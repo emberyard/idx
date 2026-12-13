@@ -43,7 +43,13 @@ export function StopErrorCard({ sessionId, message, extra }: { sessionId: string
   const store = useIdxStore();
   const sa = useSessionActions();
   const lastPromptId = useIdx((s) => (s.messages[sessionId] ?? EMPTY_MESSAGES).findLast((m) => m.role === 'user')?.id ?? null);
-  const { reason, detail, command } = describeStopError(message);
+  // ticket 1688: an account that sends its requests through a gateway names it when the connection fails.
+  const gatewayHost = useIdx((st) => {
+    const g = st.profiles.find((p) => p.id === st.sessions[sessionId]?.profileId)?.config?.gatewayUrl;
+    if (!g) return undefined;
+    try { return new URL(g).host; } catch { return undefined; }
+  });
+  const { reason, detail, command } = describeStopError(message, { gatewayHost });
   const retryable = stopIsRetryable(message);
   const [open, setOpen] = useState(false);
   // ticket 1183 (UX-55): when the CLI no longer has the conversation Retry fails the same way, so the card's one primary action is a fresh start with notes.

@@ -27,10 +27,18 @@ function PendingDocument() {
  * exact document that would be sent today. The usage and time ledgers above are local and keep their own switch.
  */
 export function UsageSignals() {
-  const [open, setOpen] = useState(false);
   return (
     <Section name="Anonymous usage counts">
       <SwitchRow k="usageSignals" label={C.switchLabel} help={C.switchHelp} testId="usage-signals-switch" />
+    </Section>
+  );
+}
+
+/** ticket 1680: the "see exactly what is sent" row sits under Advanced; the switch stays in view. */
+export function UsageSignalsSee() {
+  const [open, setOpen] = useState(false);
+  return (
+    <Section name="Anonymous usage counts" heading={false}>
       <SettingRow label={C.seeLink} help="">
         <Button size="sm" variant="secondary" aria-expanded={open} data-testid="signals-see" onClick={() => setOpen((v) => !v)}>{open ? C.seeHide : C.seeLink}</Button>
       </SettingRow>

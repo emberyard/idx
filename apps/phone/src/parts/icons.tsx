@@ -18,6 +18,8 @@ const PATHS = {
   info: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 16v-4M12 8h.01',
   mac: 'M4.5 6A1.5 1.5 0 0 1 6 4.5h12A1.5 1.5 0 0 1 19.5 6v8.5A1.5 1.5 0 0 1 18 16H6a1.5 1.5 0 0 1-1.5-1.5zM9 19.5h6M12 16v3.5',
   plus: 'M12 5v14M5 12h14',
+  /** IDX-1592: the chat menu (three dots). */
+  more: 'M4.8 12a1.2 1.2 0 1 0 2.4 0 1.2 1.2 0 1 0-2.4 0M10.8 12a1.2 1.2 0 1 0 2.4 0 1.2 1.2 0 1 0-2.4 0M16.8 12a1.2 1.2 0 1 0 2.4 0 1.2 1.2 0 1 0-2.4 0',
   mic: 'M12 4.5a2.5 2.5 0 0 1 2.5 2.5V12a2.5 2.5 0 0 1-5 0V7A2.5 2.5 0 0 1 12 4.5zM6.5 11.5a5.5 5.5 0 0 0 11 0M12 17v2.5',
   search: 'M11 6.5a4.5 4.5 0 1 1 0 9 4.5 4.5 0 0 1 0-9zM14.2 14.2 18 18',
   // IDX-1171: the six permission-mode glyphs, the same shapes as the desktop's (Lucide, ISC): the mode table names them (`PERMISSION_MODES[].icon`).

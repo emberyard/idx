@@ -31,13 +31,6 @@ describe('Settings ▸ Phone ▸ Voice notes (ticket 1247)', () => {
     expect(screen.getByRole('button', { name: S.remove })).toBeInTheDocument();
   });
 
-  it('says the Labs switch is off, and with no key says voice turns on when one is added', async () => {
-    useLabsStore.setState({ snapshot: { features: [labRow('off')] }, load: 'ready' });
-    const client = createFakeHost({ 'voice.config': () => cfg({ enabled: false }) });
-    renderWithIdx(<VoiceNotesCard />, { client });
-    expect(await screen.findByText(S.labOff)).toBeInTheDocument();
-  });
-
   it('with no key saved, the card says voice is off until a speech key is added', async () => {
     useLabsStore.setState({ snapshot: { features: [labRow('on')] }, load: 'ready' });
     renderWithIdx(<VoiceNotesCard />, { client: createFakeHost({ 'voice.config': () => cfg() }) });

@@ -473,5 +473,9 @@ export const MacActivityStatus = z.object({
   lastPassAt: z.number().nullable(),
   /** Agents whose store could not be read, named. */
   unreadable: z.array(z.string()),
+  /** IDX-1629: the first day any saved chat holds a record for (All time starts there when it is earlier than the app's own record). Absent from an older host. */
+  firstDay: z.string().nullable().optional(),
+  /** IDX-1629: the saved chats found per agent (`chats`), how many of them an app chat holds (`inApp`, counted by the per-reply record) and how many of the rest record tokens. */
+  agents: z.array(z.object({ cli: z.string(), chats: z.number().int().nonnegative(), inApp: z.number().int().nonnegative(), withTokens: z.number().int().nonnegative() })).optional(),
 });
 export type MacActivityStatus = z.infer<typeof MacActivityStatus>;

@@ -1,6 +1,6 @@
 # Working rules (default)
 
-The built-in text IDX sends to every chat. Edit rules in Settings > Memory and instructions > Working rules; this file is the reset target.
+The built-in text IDX sends to every chat. Edit rules in Settings > Tools and memory > Memory and instructions > Working rules; this file is the reset target.
 
 ## Parallel thinking
 

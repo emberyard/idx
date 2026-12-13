@@ -83,6 +83,21 @@ describe('phone pairing lockout (review 3)', () => {
 });
 
 describe('phone guard', () => {
+  it('IDX-1592: the chat menu calls (Rename, Pin, Bring back) pass with only their named, typed fields; nothing else rides along', async () => {
+    expect(await guardCall('session.rename', { id: 's1', title: '  New name ', path: '/etc', mode: 'bypass' }, noFolders)).toEqual({ ok: true, params: { id: 's1', title: 'New name' } });
+    expect(await guardCall('session.rename', { id: 's1', title: '   ' }, noFolders)).toEqual({ ok: false, message: GUARD_COPY.title });
+    expect(await guardCall('session.rename', { id: 's1', title: 'x'.repeat(PHONE_REMOTE.titleMaxChars + 1) }, noFolders)).toEqual({ ok: false, message: GUARD_COPY.title });
+    expect(await guardCall('session.rename', { id: 5, title: 'a' }, noFolders)).toEqual({ ok: false, message: GUARD_COPY.title });
+    expect(await guardCall('session.setPinned', { id: 's1', pinned: true, extra: 1 }, noFolders)).toEqual({ ok: true, params: { id: 's1', pinned: true } });
+    expect(await guardCall('session.setPinned', { id: 's1', pinned: 'yes' }, noFolders)).toEqual({ ok: false, message: GUARD_COPY.method });
+    expect(await guardCall('session.unarchive', { id: 's1', anything: 'else' }, noFolders)).toEqual({ ok: true, params: { id: 's1' } });
+    expect(await guardCall('session.unarchive', {}, noFolders)).toEqual({ ok: false, message: GUARD_COPY.method });
+    // What a phone still may never do to a chat: delete it, fork it, rewind or revert its files, or change its settings.
+    for (const m of ['session.delete', 'session.fork', 'session.revert', 'session.rewind', 'session.setModel', 'session.runShell', 'session.setAccount']) {
+      expect(await guardCall(m, { id: 's1' }, noFolders)).toEqual({ ok: false, message: GUARD_COPY.method });
+    }
+  });
+
   it('refuses every method outside the allow-list', async () => {
     // IDX-746: a phone may read the Labs switches (to see whether phone.v2 is on) and never move one.
     expect(await guardCall('labs.get', {}, noFolders)).toMatchObject({ ok: true });
@@ -272,6 +287,21 @@ describe('phone folders and Tailscale', () => {
     });
     expect(withLogin.selfLogin).toBe('owner@example.com');
     expect(calls).toEqual([['status', '--json'], ['serve', 'status', '--json']]);
+  });
+
+  it('IDX-1684: reads the CLI path, Tailscale\'s state word and whether HTTPS certificates exist, without running anything else', async () => {
+    const calls: string[][] = [];
+    const cli = PHONE_REMOTE.tailscale.cliPaths[0]!;
+    const probe = (status: unknown) => probeTailscale(1234, { exists: (p) => p === cli, run: async (_f, args) => { calls.push([...args]); return args[0] === 'status' ? JSON.stringify(status) : ''; } });
+    expect(await probe({ BackendState: 'NeedsLogin', CertDomains: null })).toEqual({ installed: true, running: false, serveCommand: PHONE_REMOTE.tailscale.serveCommand(1234), cliPath: cli, backendState: 'NeedsLogin', httpsCerts: false });
+    expect(await probe({ BackendState: 'Running', CertDomains: ['mac.tail1.ts.net'], Self: { DNSName: 'mac.tail1.ts.net.' } })).toMatchObject({ backendState: 'Running', httpsCerts: true, cliPath: cli });
+    expect(await probe({ BackendState: 'Running', CertDomains: [] })).toMatchObject({ httpsCerts: false });
+    const unknown = await probe({ BackendState: 'Running' });
+    expect(unknown.httpsCerts).toBeUndefined();
+    expect(calls.every((a) => a[0] === 'status' || (a[0] === 'serve' && a[1] === 'status'))).toBe(true);
+    const silent = await probeTailscale(1234, { exists: (p) => p === cli, run: async () => null });
+    expect(silent.backendState).toBeUndefined();
+    expect(silent.httpsCerts).toBeUndefined();
   });
 });
 
@@ -570,7 +600,9 @@ describe('phone gateway end to end', () => {
   let tsLogin: string | null = null;
   /** IDX-1344: this Mac's home addresses and Bonjour name for the test (lan mode lists them). */
   let lanIps: string[] = ['192.168.1.4'];
-  const tailscale = async (port: number): Promise<PhoneTailscale> => (tsName
+  let tsCalls = 0;
+  let tsFail = false;
+  const tailscale = async (port: number): Promise<PhoneTailscale> => (tsCalls += 1, tsFail ? Promise.reject(new Error('tailscale gone')) : tsName
     ? { installed: true, running: true, dnsName: tsName, serving: tsServing, serveCommand: PHONE_REMOTE.tailscale.serveCommand(port), ...(tsLogin ? { selfLogin: tsLogin } : {}) }
     : { installed: false, running: false, serveCommand: PHONE_REMOTE.tailscale.serveCommand(port) });
 
@@ -592,6 +624,8 @@ describe('phone gateway end to end', () => {
     tsName = null;
     tsServing = false;
     tsLogin = null;
+    tsFail = false;
+    tsCalls = 0;
     lanIps = ['192.168.1.4'];
     delete process.env[ENV_PHONE_LOOPBACK_PAIRING];
     for (const w of phones.splice(0)) { try { w.terminate(); } catch { /* never opened */ } }
@@ -831,6 +865,45 @@ describe('phone gateway end to end', () => {
     const r = await http(port, 'POST', '/api/pair', { ...serveHeaders, origin: 'https://mac.tail1.ts.net', 'content-type': 'application/json' }, JSON.stringify({ code: p.code }));
     expect(r.status).toBe(PHONE_REMOTE.http.ok);
     expect(String(r.headers['set-cookie'])).toMatch(/Secure/);
+  });
+
+  describe('IDX-1683: Tailscale login learned after the host started', () => {
+    const serve = (login: string) => ({ host: 'mac.tail1.ts.net', 'x-forwarded-proto': 'https', 'tailscale-user-login': login });
+    const start = async (): Promise<number> => {
+      tsName = 'mac.tail1.ts.net'; tsServing = true; tsLogin = null; // Tailscale signed in only later: the host starts with no login
+      const port = await enable();
+      await desk!.call('phone.status', {});
+      return port;
+    };
+
+    it('a Serve request with the matching header passes once the fresh probe confirms the login, without Settings being opened', async () => {
+      const port = await start();
+      tsLogin = 'owner@example.com';
+      expect((await http(port, 'GET', '/', serve('owner@example.com'))).status).toBe(PHONE_REMOTE.http.unauthorized); // the pairing page, not 403
+    });
+
+    it('a header that the fresh probe does not confirm is still 403', async () => {
+      const port = await start();
+      tsLogin = 'owner@example.com';
+      expect((await http(port, 'GET', '/', serve('someone-else@example.com'))).status).toBe(PHONE_REMOTE.http.forbidden);
+    });
+
+    it('a probe failure stays a refusal, even for a header that would match', async () => {
+      const port = await start();
+      tsLogin = 'owner@example.com';
+      tsFail = true;
+      expect((await http(port, 'GET', '/', serve('owner@example.com'))).status).toBe(PHONE_REMOTE.http.forbidden);
+    });
+
+    it('the probe is rate limited: a burst of unconfirmed requests reads Tailscale at most once', async () => {
+      const port = await start();
+      tsLogin = null;
+      const before = tsCalls;
+      await Promise.all(Array.from({ length: 6 }, () => http(port, 'GET', '/', serve('owner@example.com'))));
+      expect(tsCalls - before).toBeLessThanOrEqual(1);
+      await http(port, 'GET', '/', serve('owner@example.com'));
+      expect(tsCalls - before).toBeLessThanOrEqual(1);
+    });
   });
 
   it('2. X-Forwarded-For is never trusted: a forged one cannot reset the per-address limit', async () => {

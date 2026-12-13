@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { RefreshControl, ScrollView } from 'react-native';
-import { chatsOf, needsYou, projectRows, type Connection } from '@idx/phone-core';
+import { chatsOf, needsYou, projectRows, splitSnoozed, unreadIds, type Connection } from '@idx/phone-core';
 import { GLOSSARY, PHONE_REMOTE, SIDEBAR_NAV } from '@idx/protocol/config';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
@@ -8,7 +8,9 @@ import type { ChatResult, Session } from '@idx/protocol/schemas';
 import { loadCards } from '../net';
 import { back, go, useApp } from '../store';
 import { ConnectionLine, Screen, ago, statusWord } from '../ui';
-import { EmptyState, Icon, InfoRow, NavBar, Row, Section, T } from '../kit';
+import { EmptyState, Icon, InfoRow, NavBar, Row, Section, Skeleton, T } from '../kit';
+import { macLineOf } from '../macOnly';
+import { PutAwayFold } from './PutAway';
 import { SPACE, TYPE, useTheme } from '../theme';
 import { statusLine } from './Projects';
 import { useProbe } from '../probe';
@@ -31,7 +33,14 @@ export function ProjectDetail({ id, conn }: { id: string; conn?: Connection | un
   const card = useApp((x) => x.cards[id]);
   const project = projects.find((p) => p.id === id);
   const row = useMemo(() => { const r = projectRows({ projects, sessions, attention }); return [...r.pinned, ...r.rest].find((x) => x.project.id === id); }, [projects, sessions, attention, id]);
-  const chats = useMemo(() => chatsOf({ sessions }, id).slice(0, CHATS_MAX), [sessions, id]);
+  const snoozes = useApp((x) => x.snoozes);
+  const profiles = useApp((x) => x.profiles);
+  const loaded = useApp((x) => x.homeLoaded);
+  const state = useApp((x) => x.conn);
+  // IDX-1592: put-away chats leave the list and wait in one fold (a chat that needs you never does), as on the web phone.
+  const split = useMemo(() => splitSnoozed(chatsOf({ sessions }, id), { snoozes, attention }), [sessions, id, snoozes, attention]);
+  const chats = useMemo(() => split.listed.slice(0, CHATS_MAX), [split]);
+  const unread = useMemo(() => unreadIds({ attention, sessions }), [attention, sessions]);
   // IDX-1529: "Needs you" is the one definition (attention items, ticket 410), the same as the Inbox and the Projects list; a bare
   // `needs_you` status with nothing waiting no longer counts.
   const waiting = useMemo(() => new Set(needsYou({ attention, sessions, projects }).map((r) => r.session.id)), [attention, sessions, projects]);
@@ -58,13 +67,18 @@ export function ProjectDetail({ id, conn }: { id: string; conn?: Connection | un
       </Screen>
     );
   }
-  const chatRow = (x: Session, i: number) => (
-    <Row key={x.id} testID={`chat-${x.id}`} first={i === 0} kind={x.kind} age={ago(x.lastEventAt)} title={x.title || GLOSSARY.newChat} detail={statusWord(x.status) ?? undefined}
-      detailTone={x.status === 'needs_you' ? 'needs' : x.status === 'error' ? 'error' : x.status === 'working' ? 'running' : undefined} onPress={() => go({ name: 'chat', id: x.id })} />
-  );
+  // The second line: the state word when there is one, a new reply in words, else the chat's first message (the web phone's preview line).
+  const chatRow = (x: Session, i: number) => {
+    const fresh = unread.has(x.id) && x.status !== 'needs_you' && x.status !== 'error' && x.status !== 'working';
+    return (
+      <Row key={x.id} testID={`chat-${x.id}`} first={i === 0} kind={x.kind} age={ago(x.lastEventAt)} title={x.title || GLOSSARY.newChat} strong={fresh}
+        detail={fresh ? A.newReply : statusWord(x.status) ?? x.preview ?? undefined} macLine={macLineOf(x, profiles)}
+        detailTone={x.status === 'needs_you' ? 'needs' : x.status === 'error' ? 'error' : x.status === 'working' ? 'running' : fresh ? 'new' : undefined} onPress={() => go({ name: 'chat', id: x.id })} />
+    );
+  };
   return (
     <Screen testID="screen-project" edges={['top', 'left', 'right']}>
-      <NavBar title={project.name} subtitle={row ? statusLine(row, null) : undefined} onBack={back} backLabel={A.back} />
+      <NavBar title={project.quick ? GLOSSARY.chats : project.name} subtitle={row ? statusLine(row, null) : undefined} onBack={back} backLabel={A.back} />
       <ConnectionLine />
       <ScrollView ref={viewport} testID="project-detail" contentContainerStyle={{ paddingBottom: SPACE.xxl }}
         refreshControl={conn ? <RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} tintColor={c['ink-2']} /> : undefined}>
@@ -72,7 +86,8 @@ export function ProjectDetail({ id, conn }: { id: string; conn?: Connection | un
           <Row variant="nav" first title={SIDEBAR_NAV.copy.newChatNamed(project.name)} onPress={() => go({ name: 'new-chat', projectId: id })} testID="project-new-chat"
             accessory={<Icon name="compose" color={c.link} size={SPACE.lg + SPACE.xs} />} />
         </Section>
-        {chats.length === 0 ? <T style={[TYPE.secondary, { color: c['ink-2'], marginHorizontal: SPACE.lg, marginTop: SPACE.xl }]} testID="project-no-chats">{P.noChats}</T> : null}
+        {!loaded && state !== 'offline' ? <Skeleton testID="project-loading" rows={4} /> : chats.length === 0 && split.snoozed.length === 0 ? <T style={[TYPE.secondary, { color: c['ink-2'], marginHorizontal: SPACE.lg, marginTop: SPACE.xl }]} testID="project-no-chats">{P.noChats}</T> : null}
+        <PutAwayFold items={split.snoozed.map((z) => ({ session: z.chat, project, snooze: z.snooze }))} conn={conn} online={state === 'online'} profiles={profiles} projectName={(p) => (p && !p.quick ? p.name : GLOSSARY.noProject)} />
         {groups.map((g) => <Section key={g.id} title={g.title} count={g.rows.length} testID={`project-group-${g.id}`}>{g.rows.map(chatRow)}</Section>)}
         <Section grouped title={P.branch} testID="project-branch">
           <InfoRow testID="project-branch-row" first title={card?.branch ?? P.branchNone} detail={card?.branch ? P.unsaved(card.dirty, card.unpushed) : undefined} />

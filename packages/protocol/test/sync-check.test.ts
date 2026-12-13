@@ -37,6 +37,11 @@ describe('Sync check rules (IDX-520)', () => {
     expect(parseGitLog('')).toEqual([]);
   });
 
+  it('IDX-1715: keeps a SHA-256 (64 hex) commit id and drops a 65-hex one', () => {
+    const out = `${RS}${'d'.repeat(64)}${FS}1700000000${FS}IDX-2: sha256${RS}${'e'.repeat(65)}${FS}1700000100${FS}too long\n`;
+    expect(parseGitLog(out).map((x) => x.sha)).toEqual(['d'.repeat(64)]);
+  });
+
   it('finds ticket keys on word boundaries only', () => {
     expect(keysIn('IDX-520: x (ROS-12, #7) and idx-9 and XIDX-1y and ABC-0')).toEqual(['IDX-520', 'ROS-12']);
     expect(keysIn('Merge pull request #5 from o/feat/IDX-520-sync')).toEqual(['IDX-520']);

@@ -13,7 +13,7 @@ import { agentOf, modeForProject, modeKey, rememberMode } from '../store/modes';
 import { usePrefs } from '../theme/prefs';
 import { buildModelMenu, chipModel } from '../composer/models';
 import { CLI_PATH } from '#config';
-import { GrokClaudeSetupRow, GrokStartRows, grokStatusLine } from '../settings/GrokCliPath';
+import { GrokClaudeSetupRow, grokStatusLine } from '../settings/GrokCliPath';
 import { placeMenu } from '../shell/placeMenu';
 import { findMenuEntry } from '../ui';
 import { rememberGrokModels } from '../store/grokStart';
@@ -115,36 +115,6 @@ describe('ticket 499: Grok start defaults (Settings) and the project pin', () =>
     { value: 'g-a', displayName: 'Grok A', supportsEffort: true, effortLevels: ['xhigh', 'high', 'low'] },
     { value: 'g-b', displayName: 'Grok B Fast', supportsEffort: true, effortLevels: ['high', 'low'] },
   ];
-  it('Settings offers the models Grok last listed and the levels of the picked one; the choice is a pref', async () => {
-    usePrefs.getState().update({ grokStart: { model: null, effort: null }, grokStartByProject: {} });
-    const client = createFakeHost({ 'account.models': () => ({ models: LIST, source: 'acp' }) } as never);
-    const { user } = renderWithIdx(<GrokStartRows />, { client, state: withGrok });
-    await user.click(await screen.findByRole('button', { name: `${GROK_START.modelLabel}: ${GROK_START.cliDefault}` }));
-    await user.click(screen.getByRole('menuitemcheckbox', { name: /Grok B Fast/ }));
-    expect(usePrefs.getState().grokStart.model).toBe('g-b');
-    await user.click(screen.getByRole('button', { name: `${GROK_START.effortLabel}: ${GROK_START.cliDefault}` }));
-    expect(screen.queryByRole('menuitemcheckbox', { name: /Extra high/ })).toBeNull(); // g-b lists no xhigh
-    await user.click(screen.getByRole('menuitemcheckbox', { name: /^Low/ }));
-    expect(usePrefs.getState().grokStart).toEqual({ model: 'g-b', effort: 'low' });
-  });
-
-  it('IDX-557: Context window offers 256k and 500k and stores the pick', async () => {
-    usePrefs.getState().update({ grokContextWindow: 256_000 });
-    const client = createFakeHost({ 'account.models': () => ({ models: [], source: 'none' }) } as never);
-    const { user } = renderWithIdx(<GrokStartRows />, { client, state: withGrok });
-    await user.click(await screen.findByRole('button', { name: `${GROK_CONTEXT.settingLabel}: 256k` }));
-    await user.click(screen.getByRole('menuitemcheckbox', { name: '500k' }));
-    expect(usePrefs.getState().grokContextWindow).toBe(500_000);
-  });
-
-  it('Settings before Grok has run says so instead of offering a made-up list', async () => {
-    const client = createFakeHost({ 'account.models': () => ({ models: [], source: 'none' }) } as never);
-    const { user } = renderWithIdx(<GrokStartRows />, { client, state: withGrok });
-    const modelRow = await waitFor(() => { const r = document.querySelector<HTMLElement>('[data-setting-key="grokStart.model"]'); expect(r).not.toBeNull(); return r!; });
-    await user.click(within(modelRow).getByRole('button', { name: 'More' })); // ticket 1165: the note sits behind the row's More
-    expect((await screen.findAllByText(GROK_START.notListed)).length).toBeGreaterThan(0);
-  });
-
   it('project menu: pin a model and an effort for this project, or follow Settings', () => {
     usePrefs.getState().update({ grokStart: { model: null, effort: null }, grokStartByProject: {} });
     rememberGrokModels(LIST as never);

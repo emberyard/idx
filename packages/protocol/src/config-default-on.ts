@@ -19,6 +19,8 @@ export const CAPABILITIES_PAGE = {
   icon: 'ListChecks',
   palette: `What ${PRODUCT_NAME} can do`,
   intro: 'Everything that works is on. A switch you turned off stays off.',
+  /** IDX-1680: the heading of the closed fold that holds the rows with no switch of their own. */
+  notesSection: 'Always on',
   showMe: 'Show me',
   groups: {
     agents: 'Agents on this Mac',
@@ -27,35 +29,26 @@ export const CAPABILITIES_PAGE = {
   },
   states: { on: 'On', off: 'Off', needs: 'Needs setup', always: 'Always on' },
   toastTitle: 'New things are on',
-  toastBody: 'Working features are on. Open the list to see each one, and turn any off.',
-  toastAction: 'See the list',
+  toastBody: 'Working features are on. Each one has its switch in Settings, on the page it belongs to.',
+  toastAction: 'Open Settings',
   firstRunHeading: 'On for you',
 } as const;
 
 /** Where a still-switchable lab is edited. An id that is missing stays on Labs (including a test row). */
 export const LAB_HOMES = {
   'agents.codex': 'profiles',
-  'chats.auto-park': 'data',
-  'run.watch': 'diagnostics',
-  'chats.gemini-terminal': 'profiles',
+  'opencode.venice-catalog': 'profiles',
+  'chats.auto-park': 'general',
   'chats.started-elsewhere': 'data',
   'app.signals': 'data',
-  'chats.started-agents': 'general',
   'master.chat': 'general',
   'master.fresh': 'general',
-  'chats.context-changes': 'general',
-  'chats.context-review': 'general',
-  'chats.memory-record': 'rules',
-  'files.turn-snapshots': 'data',
   'usage.archive': 'data',
-  'help.guide': 'general',
-  'chats.worktree-per-task': 'general',
-  'chats.memory-vectors': 'connections',
+  'data.event-feed': 'data',
   'settings.cli-bridge': 'connections',
   'desktop.browser': 'phone',
-  'phone.voice-notes': 'phone',
   'phone.keep-awake': 'phone',
-  'claude.code-mode': 'profiles',
+  'claude.code-mode': 'general',
 } as const;
 export type LabHomeId = keyof typeof LAB_HOMES;
 export type LabHome = (typeof LAB_HOMES)[LabHomeId];
@@ -126,7 +119,7 @@ export const CAPABILITIES: readonly Capability[] = [
   { id: 'kimi', agent: 'kimi', name: 'Kimi', line: 'Kimi is in the agent picker.', group: 'agents', control: { kind: 'setting', key: 'kimiEnabled' }, defaultOn: true, show: show('profiles', 'kimiEnabled') },
   { id: 'opencode', agent: 'opencode', name: 'OpenCode', line: 'OpenCode is in the agent picker.', group: 'agents', control: { kind: 'setting', key: 'opencodeEnabled' }, defaultOn: true, show: show('profiles', 'opencodeEnabled') },
   { id: 'deepseek', name: 'DeepSeek Harness', line: 'Listed with the other agents. A key is needed before a chat can run.', group: 'needs', control: { kind: 'note' }, defaultOn: false, reason: 'Save a DeepSeek key on Accounts before a chat runs.', show: show('profiles') },
-  { id: 'run-watch', name: 'Run watch', line: 'One list of what runs, flagging long runs, silence and no owner.', group: 'chats', control: { kind: 'lab', labId: 'run.watch' }, defaultOn: true, show: show('diagnostics') },
+  { id: 'run-watch', name: 'Watch running work', line: 'One list of what runs, flagging long runs, silence and no owner.', group: 'chats', control: { kind: 'lab', labId: 'run.watch' }, defaultOn: true, show: show('diagnostics') },
   { id: 'gemini-terminal', name: 'Gemini runs commands here', line: 'Gemini’s shell commands run here, after the usual approval.', group: 'agents', control: { kind: 'lab', labId: 'chats.gemini-terminal' }, defaultOn: true, show: show('profiles') },
   { id: 'past-chats', name: 'Chats can look up past chats', line: 'A chat can search and read past chats on this Mac.', group: 'chats', control: { kind: 'setting', key: 'recallTools' }, defaultOn: true, show: show('connections', 'recallTools') },
   { id: 'search', name: 'Search all past chats', line: 'Past chats are indexed on this Mac so search can find them.', group: 'chats', control: { kind: 'setting', key: 'recallIndex' }, defaultOn: true, show: { kind: 'past' } },
@@ -138,12 +131,13 @@ export const CAPABILITIES: readonly Capability[] = [
   { id: 'context', name: 'Context changes', line: 'Remembers what the chat was using after each reply.', group: 'chats', control: { kind: 'lab', labId: 'chats.context-changes' }, defaultOn: true, show: show('general') },
   { id: 'review', name: 'Review a shorter note', line: 'Asks you to check a compaction note before the next message.', group: 'chats', control: { kind: 'lab', labId: 'chats.context-review' }, defaultOn: true, show: show('general') },
   { id: 'started-agents', name: 'Agents a chat started', line: 'Lanes a chat ran on its own, under that chat, with their last status.', group: 'chats', control: { kind: 'lab', labId: 'chats.started-agents' }, defaultOn: true, show: show('general') },
-  { id: 'work-list', name: 'CEO and Team Lead', line: 'Off hides the CEO, Team Leads and work list. Nothing is deleted.', group: 'chats', control: { kind: 'lab', labId: 'master.chat' }, defaultOn: false, show: show('general') },
-  { id: 'fresh-starts', name: 'Fresh starts for the CEO and Team Lead', line: 'A long CEO or Team Lead chat starts anew, with a brief you can read.', group: 'chats', control: { kind: 'lab', labId: 'master.fresh' }, defaultOn: false, show: show('general') },
+  { id: 'work-list', name: 'Chats that hand out work', line: 'Off hides the CEO, Team Leads and work list. Nothing is deleted.', group: 'chats', control: { kind: 'lab', labId: 'master.chat' }, defaultOn: false, show: show('general') },
+  { id: 'fresh-starts', name: 'Restart long coordinator chats with a brief', line: 'A long CEO or Team Lead chat starts anew, with a brief you can read.', group: 'chats', control: { kind: 'lab', labId: 'master.fresh' }, defaultOn: false, show: show('general') },
   { id: 'elsewhere', name: 'Chats started elsewhere', line: 'Lists chats each agent saved outside the app.', group: 'chats', control: { kind: 'lab', labId: 'chats.started-elsewhere' }, defaultOn: true, show: show('data') },
   { id: 'signals', name: 'Anonymous usage counts', line: 'Daily counts of which features are used. Never chats, files or names.', group: 'chats', control: { kind: 'lab', labId: 'app.signals' }, defaultOn: true, show: show('data', 'usageSignals', 'Anonymous usage counts') },
   { id: 'snapshots', name: 'Reply snapshots', line: 'Saves the project folder before and after each reply, so a reply can be undone.', group: 'chats', control: { kind: 'lab', labId: 'files.turn-snapshots' }, defaultOn: true, show: show('data') },
   { id: 'usage-archive', name: 'Keep a copy of agents\' chat files', line: 'Keeps a copy of agents\' chat files, so usage outlives their clean-up.', group: 'chats', control: { kind: 'lab', labId: 'usage.archive' }, defaultOn: true, show: show('data') },
+  { id: 'event-feed', name: 'Daily event file', line: 'Writes each day\'s events to a file other apps can read, never chat text.', group: 'chats', control: { kind: 'lab', labId: 'data.event-feed' }, defaultOn: true, show: show('data') },
   { id: 'archive', name: 'Auto-archive old chats', line: 'Archives a chat after 7 idle days. Restore it from Archive.', group: 'needs', control: { kind: 'lab', labId: 'chats.auto-park' }, defaultOn: false, reason: 'Moving chats out of your lists needs your yes.', show: show('data') },
   // Ticket 1382: on by default. Limits keep it safe without a prompt (a day-old chat, a crash loop, a chat stopped by you stay put).
   { id: 'restart', name: 'Carry on after a restart', line: 'Chats that were working carry on by themselves. Chats waiting for you ask again.', group: 'chats', control: { kind: 'setting', key: 'autoContinueInterrupted' }, defaultOn: true, show: show('general', 'autoContinueInterrupted') },
@@ -169,6 +163,7 @@ export const CAPABILITIES: readonly Capability[] = [
   { id: 'phone-keep-awake', name: 'Keep the Mac awake for the phone', line: 'On the power adapter the Mac stays awake so the phone can reach it.', group: 'needs', control: { kind: 'lab', labId: 'phone.keep-awake' }, defaultOn: false, reason: 'It keeps the Mac awake while nothing is working.', show: show('phone') },
   { id: 'claude-code-mode', name: 'Code Mode (experimental, Claude Code)', line: 'Claude terminal chats start in its experimental Code Mode.', group: 'needs', control: { kind: 'lab', labId: 'claude.code-mode' }, defaultOn: false, reason: 'It is experimental and Claude Code may change or remove it.', show: show('profiles') },
   { id: 'codex', agent: 'codex', name: 'Codex as an agent', line: 'Codex is in the agent picker, and you approve each change it makes.', group: 'agents', control: { kind: 'lab', labId: 'agents.codex' }, defaultOn: true, show: show('profiles') },
+  { id: 'venice-catalog', agent: 'opencode', name: 'Venice price and privacy', line: 'Venice models in the picker show price, privacy tier and an Uncensored mark.', group: 'agents', control: { kind: 'lab', labId: 'opencode.venice-catalog' }, defaultOn: true, show: show('profiles') },
 ];
 
 /** A stored boolean wins. Anything else means the catalogue default. */

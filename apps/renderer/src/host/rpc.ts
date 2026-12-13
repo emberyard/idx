@@ -390,7 +390,7 @@ export interface RpcMap {
   'found.restore': { params: Record<string, never>; result: FoundListResult };
   'found.config': { params: Record<string, never>; result: FoundConfigSchema };
   'found.setConfig': { params: { roots?: string[]; excludes?: string[]; depth?: number; reset?: boolean }; result: FoundConfigSchema };
-  /** ticket 708: Settings ▸ Labs and the rollback kit. */
+  /** ticket 708: Settings ▸ Chats ▸ Beta features and the rollback kit. */
   'labs.get': { params: Empty; result: LabsSnapshot };
   'labs.set': { params: LabsSetParams; result: LabsSnapshot };
   /** ticket 831: Settings ▸ Connections ▸ CLI access (the state, and Undo for a change a CLI made). */
@@ -586,6 +586,7 @@ export interface RpcMap {
   /** Ticket 1113: the update centre's agent rows. */
   'agentUpdates.get': { params: { fresh?: boolean }; result: AgentUpdatesState };
   'agentUpdates.run': { params: { ids?: string[] }; result: AgentUpdatesState };
+  'agentUpdates.undo': { params: { id: string }; result: AgentUpdatesState };
   'agentUpdates.inventory': { params: Empty; result: AgentInventoryRow[] };
   'acpAgents.list': { params: Empty; result: AcpAgentRow[] };
   'acpAgents.catalog': { params: Empty; result: AcpCatalogRow[] };
@@ -655,6 +656,7 @@ export interface RpcMap {
     params: { id?: string; baseUrl?: string; authToken?: string; authHeader?: string };
     result: { ok: boolean; url: string; status?: number; models: string[]; detail: string };
   };
+  'account.checkGateway': { params: { url: string }; result: { ok: boolean; url: string; status?: number; detail: string } };
   /** "Continue with another account…": the chat moves to this account (user choice only). */
   'session.setAccount': { params: { sessionId: string; profileId: string; meteredConsent?: boolean }; result: Session };
   'host.version': { params: Empty; result: { version: string } };

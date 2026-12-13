@@ -41,7 +41,7 @@ import { LabsSetParams, LabsSnapshot, RollbackLosses, RollbackLossesParams } fro
 import { Snooze, SnoozeSetParams } from './snooze.js';
 import { ChatAgentProc } from './chat-agents.js';
 import { LimitResume, LimitResumeArmParams } from './limit-resume.js';
-import { AgentUpdatesGetParams, AgentUpdatesRunParams, AgentUpdatesState } from './agent-updates.js';
+import { AgentUpdatesGetParams, AgentUpdatesRunParams, AgentUpdatesState, AgentUpdatesUndoParams } from './agent-updates.js';
 import { AcpAgentRow, AcpAgentsAddParams, AcpAgentsRemoveParams, AcpCatalogRow, AgentInventoryRow } from './acp-agents.js';
 import { ChatTimeline, HealthSummary, HealthSummaryParams } from './health.js';
 import { Annotation, AnnotateAddParams, AnnotateListParams, AnnotateRemoveParams, AnnotateResolveParams } from './annotation.js';
@@ -266,7 +266,7 @@ export const TerminalOpenParams = z.object({
    * never run, even when no saved record is left (expired, deleted, corrupt). A live id still just reattaches.
    */
   restore: z.boolean().optional(),
-  /** IDX-316: lines of scrollback to keep for this tab's replay (Settings ▸ General ▸ Terminal scrollback); absent = the default. */
+  /** IDX-316: lines of scrollback to keep for this tab's replay (Settings ▸ General ▸ Terminal history); absent = the default. */
   scrollbackLines: z.number().int().min(TERMINAL.scrollbackMin).max(TERMINAL.scrollbackMax).optional(),
 });
 export const TerminalOpenResult = z.object({
@@ -462,6 +462,11 @@ export const methods = {
     params: z.object({ id: Id.optional(), baseUrl: z.string().max(2048).optional(), authToken: z.string().max(4096).optional(), authHeader: z.string().max(20).optional() }),
     result: z.object({ ok: z.boolean(), url: z.string(), status: z.number().int().optional(), models: z.array(z.string()), detail: z.string() }),
   },
+  /** IDX-1688 "Check" for a gateway address: one GET with nothing sent along; any HTTP answer is Reachable. */
+  'account.checkGateway': {
+    params: z.object({ url: z.string().max(2048) }),
+    result: z.object({ ok: z.boolean(), url: z.string(), status: z.number().int().optional(), detail: z.string() }),
+  },
   /** One-time confirm of a metered account for a project. */
   'account.consent': { params: z.object({ id: Id, projectId: ProjectId }), result: Account },
   /** IDX-68 "Continue with another account…": the chat's next turn runs on this account (never automatic). */
@@ -503,14 +508,14 @@ export const methods = {
    */
   'syncCheck.run': { params: z.object({ projectId: ProjectId.optional(), refresh: z.boolean().optional() }), result: SyncCheckResult },
   /**
-   * IDX-725 (IDX-706 phase 2): Found folders, behind Settings ▸ Labs. `found.list` answers at once from IDX's own cache (and, only when `kick` is true and the
+   * IDX-725 (IDX-706 phase 2): Found folders, behind Settings ▸ Chats ▸ Beta features. `found.list` answers at once from IDX's own cache (and, only when `kick` is true and the
    * last pass is old, starts one); `found.scan` starts a pass now. A pass reads folders and the CLIs' history, capped per tick, and writes only IDX's own rows.
    * `found.ignore` hides a folder (or, with scope `parent`, every folder directly inside its parent); `found.restore` brings ignored ones back.
    * `found.config` / `found.setConfig` are the roots, excludes and depth. Nothing here adds a project or touches a folder on disk.
    */
   'found.list': { params: z.object({ kick: z.boolean().optional() }), result: FoundListResult },
   /**
-   * IDX-236: Background agents, behind Settings ▸ Labs. `bgAgents.list` runs the Claude CLI's own list command and answers what it reports, each agent matched to a project
+   * IDX-236: Background agents, behind Settings ▸ Chats ▸ Beta features. `bgAgents.list` runs the Claude CLI's own list command and answers what it reports, each agent matched to a project
    * by its folder; Off answers `enabled: false` and runs nothing. `bgAgents.stop` re-reads the list, stops the agent only if the CLI still lists it as running, and answers the new list.
    * Nothing here starts an agent or writes a file.
    */
@@ -1118,6 +1123,7 @@ export const methods = {
    */
   'agentUpdates.get': { params: AgentUpdatesGetParams, result: AgentUpdatesState },
   'agentUpdates.run': { params: AgentUpdatesRunParams, result: AgentUpdatesState },
+  'agentUpdates.undo': { params: AgentUpdatesUndoParams, result: AgentUpdatesState },
   /** Installed against newest, including agents that are already current. */
   'agentUpdates.inventory': { params: Empty, result: z.array(AgentInventoryRow) },
   /** Agents added by command. `list` is what is saved; `catalog` is the public registry; `add` stores a row and does not download. */
@@ -1202,7 +1208,7 @@ export const methods = {
   'defaults.texts': { params: z.object({ projectId: Id.optional() }), result: z.record(z.string(), z.string()) },
   /** IDX-547: what a chat got (system prompt or hidden first message) or will get; shown by "IDX rules: on (view)". */
   'rules.forChat': { params: z.object({ sessionId: Id }), result: ChatRules },
-  /** Ticket 487: what writing context pointers into a project would do (nothing is written). */
+  /** Ticket 487: what writing notes for agents into a project would do (nothing is written). */
   'intel.preview': { params: z.object({ projectId: Id }), result: IntelPreview },
   /** Ticket 487: writes the pointer block and manifests for one project; only while the master switch is on. */
   'intel.apply': { params: z.object({ projectId: Id }), result: IntelPreview },
@@ -1294,7 +1300,7 @@ export const methods = {
   /** IDX-1265: the chats kept awake on purpose (in memory: quitting lets go). With `sessionId` and `on`, turns one on or off first. */
   'power.chatAwake': { params: z.object({ sessionId: Id.optional(), on: z.boolean().optional() }), result: z.object({ ids: z.array(Id) }) },
   /** IDX-412: the safety prefs (Trust levels, Always use Bypass, Bypass confirmations) held by the host. */
-  /** IDX-708: Settings ▸ Labs: every registered switch with its position (host-owned, stored in the settings table). */
+  /** IDX-708: Settings ▸ Chats ▸ Beta features: every registered switch with its position (host-owned, stored in the settings table). */
   'labs.get': { params: Empty, result: LabsSnapshot },
   /** IDX-708: move one switch (or its Limited choice); returns the full answer, every window gets `labs.changed`. Never deletes the feature's data. */
   'labs.set': { params: LabsSetParams, result: LabsSnapshot },

@@ -169,8 +169,9 @@ describe('retired sidebar and tab settings', () => {
   });
 });
 
-describe('IDX-1593: copy on select and background replies default on', () => {
-  it.each(['terminalCopyOnSelect', 'openBackgroundReplies'] as const)('%s: never set reads On; an old stored false follows; a chosen Off stays Off', (k) => {
+describe('IDX-1593: copy on select defaults on', () => {
+  it('terminalCopyOnSelect: never set reads On; an old stored false follows; a chosen Off stays Off', () => {
+    const k = 'terminalCopyOnSelect' as const;
     expect(DEFAULT_PREFS[k]).toBe(true);
     expect(sanitizePrefs({}, 'prod')[k]).toBe(true);
     for (const flavor of ['prod', 'nightly', 'dev'] as const) {

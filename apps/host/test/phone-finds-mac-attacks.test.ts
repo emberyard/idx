@@ -131,7 +131,7 @@ describe('IDX-1356 round 4 attacks, refused', { timeout: 120_000 }, () => {
     for (let attempt = 0; ; attempt += 1) {
       port = await freePort();
       // legacyRow: a row the owner's switch wrote before IDX-1362 (enabled stored, no `find`): find:null keeps `find` unwritten.
-      const st = await desk.call('phone.configure', { ...(opts.defaultOn ? {} : { enabled: true }), ...(opts.legacyRow ? { find: null } : {}), lan: opts.lan ?? false, port, findPair: opts.findPair ?? true, ...(opts.find === undefined ? {} : { find: opts.find }) });
+      const st = await desk.call('phone.configure', { ...(opts.defaultOn ? {} : { enabled: true }), ...(opts.legacyRow ? { find: null } : {}), lan: opts.lan ?? false, ...(opts.lan ? { plainHome: true } : {}), port, findPair: opts.findPair ?? true, ...(opts.find === undefined ? {} : { find: opts.find }) });
       if (!st.error && st.listening !== 'off') break;
       if (attempt >= 4) throw new Error(`phone access could not listen: ${st.error ?? st.listening}`);
     }

@@ -7,7 +7,9 @@ import { makeMessage, makeProfile, textPart } from '../src/test/fixtures';
  * an agent that reports no limits (Gemini), a long list (Cursor), a model with no options (Haiku-style row), and a carried chat.
  * Names here are fixture strings for pictures, not a product list: the app reads every name from the agent's own model list.
  */
-export const SWITCH_SCENES = ['model', 'model-search', 'model-carry', 'model-new', 'carried', 'carry-draft', 'model-local', 'model-local-search', 'model-local-typo', 'model-local-empty', 'model-across', 'model-across-empty', 'model-scope', 'picker-settings', 'reply-model'] as const;
+export const SWITCH_SCENES = ['model-many', 'model-many-new', 'model', 'model-search', 'model-carry', 'model-new', 'carried', 'carry-draft', 'model-local', 'model-local-search', 'model-local-typo', 'model-local-empty', 'model-across', 'model-across-empty', 'model-scope', 'picker-settings', 'reply-model'] as const;
+/** IDX-1657: an agent with very many models (OpenCode-style): a started chat on it, and a new chat with starred and recent models. */
+export const MANY_SCENES: readonly string[] = ['model-many', 'model-many-new'];
 /** IDX-1370: the long-name scenes: a local server account (Ollama-style) with many long model names. */
 export const LOCAL_SCENES: readonly string[] = ['model-local', 'model-local-search', 'model-local-typo', 'model-local-empty', 'model-across', 'model-across-empty', 'model-scope', 'picker-settings'];
 /** Ticket 1370 (owner): search across every agent, its empty view, the provider filter row, and the Settings switches. */
@@ -19,7 +21,8 @@ export const LOCAL_CURRENT = 'hf.co/acme-labs/orchid-coder-32b-instruct-ablitera
 export type SwitchScene = (typeof SWITCH_SCENES)[number];
 export const isSwitchScene = (s: string): s is SwitchScene => (SWITCH_SCENES as readonly string[]).includes(s);
 
-export const switchProfiles = (local = false): Profile[] => [
+export const switchProfiles = (local = false, many = false): Profile[] => [
+  ...(many ? [makeProfile({ id: 'opencode', label: 'OpenCode', provider: 'opencode', kind: 'opencode-default' } as never)] : []),
   ...(local ? [makeProfile({ id: 'ollama', label: 'Ollama (local)', provider: 'claude', kind: 'claude-custom', config: { endpointMode: 'local', baseUrl: 'http://127.0.0.1:11434' } })] : []),
   makeProfile({ id: 'personal', label: 'Personal', provider: 'claude', kind: 'claude-subscription' }),
   makeProfile({ id: 'work', label: 'Work', provider: 'claude', kind: 'claude-subscription' }),
@@ -61,7 +64,17 @@ export function localModels(): ModelInfo[] {
   return out;
 }
 
+/** IDX-1657: invented providers in the shape OpenCode lists them (the provider, a slash, the model); one provider has 60 models. */
+export function manyModels(): ModelInfo[] {
+  const out: ModelInfo[] = [m('default', 'Default', { isDefault: true })];
+  const spec: Array<[string, string, number]> = [['Nova', 'nova', 60], ['Quill', 'quill', 24], ['Delta', 'delta', 18], ['Harbor', 'harbor', 12], ['Pine', 'pine', 8]];
+  for (const [label, id, n] of spec) for (let i = 1; i <= n; i++) out.push(m(`${id}/${id}-${i}`, `${label}/${label} ${i}${i % 5 === 0 ? ' Flash' : i % 7 === 0 ? ' Mini' : ''}`, i % 3 === 0 ? effort : {}));
+  out.push(m('opencode/beam-free', 'OpenCode/Beam Free'));
+  return out;
+}
+
 export function switchModels(id: string): ModelInfo[] {
+  if (id === 'opencode') return manyModels();
   if (id === 'ollama') return localModels();
   if (id === 'personal' || id === 'work') {
     return [

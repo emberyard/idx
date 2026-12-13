@@ -78,20 +78,11 @@ describe('IDX-1247 voice notes: the host method', () => {
     expect(voice.status()).toMatchObject({ ready: false, engine: null, reason: 'noEngine' });
   });
 
-  it('says why it cannot before the phone uploads anything: Labs off, no engine', async () => {
-    expect(await reasonOf(make({ lab: 'off', local: true }).voice.transcribe(piece(0, 2)))).toBe('off');
-    expect(make({ lab: 'off' }).voice.status()).toMatchObject({ ready: false, reason: 'off' });
+  it('says why it cannot before the phone uploads anything: no engine (IDX-1680: the lab is finished, always on)', async () => {
     expect(await reasonOf(make().voice.transcribe(piece(0, 2)))).toBe('noEngine');
     const { voice } = make();
     await voice.save({ engine: 'assemblyai' });
     expect(voice.status()).toMatchObject({ ready: false, reason: 'noEngine' });
-  });
-
-  it('Off takes effect at once, even in the middle of a note', async () => {
-    const { voice, labs } = make({ local: true });
-    await voice.transcribe(piece(0, 2));
-    labs.set({ id: VOICE_NOTES.labId, state: 'off' });
-    expect(await reasonOf(voice.transcribe(piece(1, 2)))).toBe('off');
   });
 
   it('refuses pieces out of order, a piece too large, a note over the limit, and an unknown note', async () => {

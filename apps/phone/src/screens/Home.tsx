@@ -11,11 +11,12 @@ import { ALLOW_ALL_SAFE } from '@idx/protocol/config-allow-all-safe';
 import { filesLine } from '../parts/ResultCard';
 import { pressPendingAllowAll, riskFor } from '../parts/Approve';
 import { NeedsCard } from '../parts/NeedsCard';
+import { MacRowParts, MacRowTag } from '../parts/MacOnly';
 import { Icon } from '../parts/icons';
 import { PrChip } from '../parts/PrChip';
 import { useAttentionLoad, useNeedsFacts } from '../attention';
 import { usePr } from '../ship';
-import { CliMark, Section, SnoozedList, shortModel, when } from '../parts/ui';
+import { CliMark, ModelMark, Section, SnoozedList, shortModel, when } from '../parts/ui';
 import { Badge, Button, ButtonLink, EmptyAction, EmptyBlock, EmptyState, Loader, RowFlag, RowLead, RowLink, RowMain, RowMeta, RowPr, RowSub, RowSummaryText, RowTitle, SearchField, Skeleton as SkeletonRows } from '../kit';
 import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
 import { useV2 } from '../v2';
@@ -85,7 +86,7 @@ function SearchResults({ query, now }: { query: string; now: number }) {
             {hit.chats.slice(0, 50).map((c) => (
               <li key={c.id}><RowLink size="lg" href={hrefOf({ name: 'chat', id: c.id })}>
                 <RowMain><RowTitle dir="auto">{c.title || GLOSSARY.newChat}</RowTitle>
-                  <RowMeta><CliMark session={c} />{shortModel(c.model) ? <span>{shortModel(c.model)}</span> : null}<span className="shrink">{projects.find((p) => p.id === c.projectId && !p.quick)?.name ?? GLOSSARY.chats}</span><span>{when(c.lastEventAt, now)}</span></RowMeta></RowMain>
+                  <RowMeta><CliMark session={c} /><ModelMark session={c} />{shortModel(c.model) ? <span>{shortModel(c.model)}</span> : null}<span className="shrink">{projects.find((p) => p.id === c.projectId && !p.quick)?.name ?? GLOSSARY.chats}</span><span>{when(c.lastEventAt, now)}</span></RowMeta></RowMain>
                 <Icon name="chevron" className="chev" /></RowLink></li>
             ))}
           </ul>
@@ -156,6 +157,9 @@ export function Home() {
   // Every waiting request, newest by project, each with its own buttons. The order is decided once in needsYou.
   const waiting = usePhone((s) => s.waiting);
   const needs = inbox.needsYou;
+  // IDX-1592: with two or more waiting every request is one compact row; a tap opens that one as the full card (one at a time).
+  const [expanded, setExpanded] = useState<string | null>(null);
+  const compactCards = needs.length >= A.triage.compactMin;
   // IDX-1256: an answered card fades out instead of vanishing.
   const leavingNeeds = useLeaving(needs, (r) => r.session.id, LEAVE_MS);
   // IDX-1529: the one "Allow all safe" rule, shared with the iPhone app (the Mac's low verdict AND the shared low tier).
@@ -200,7 +204,7 @@ export function Home() {
         <>
           {inbox.needsYou.length > 0 ? (
             <Section title={W.needs.heading(load.count)} action={allowAll} tone="needs">
-              <div className={`cards${needs.length === 1 ? ' cards-solo' : ''}`} data-testid="needs-you" aria-label={PHONE_WORDS.groups.needs}>{leavingNeeds.map(({ item: r, leaving }) => (leaving ? <div key={`gone-${r.session.id}`} className="leaving-wrap" data-leaving aria-hidden inert><NeedsCard row={r} now={now} quiet={r.session.id === openId} current={r.session.id === openId} result={results.get(r.session.id)} /></div> : <NeedsCard key={r.session.id} row={r} now={now} quiet={r.session.id === openId} current={r.session.id === openId} result={results.get(r.session.id)} />))}</div>
+              <div className={`cards${needs.length === 1 ? ' cards-solo' : ''}`} data-testid="needs-you" aria-label={PHONE_WORDS.groups.needs}>{leavingNeeds.map(({ item: r, leaving }) => (leaving ? <div key={`gone-${r.session.id}`} className="leaving-wrap" data-leaving aria-hidden inert><NeedsCard row={r} now={now} quiet={r.session.id === openId} current={r.session.id === openId} result={results.get(r.session.id)} compact={compactCards && r.session.id !== expanded} /></div> : <NeedsCard key={r.session.id} row={r} now={now} quiet={r.session.id === openId} current={r.session.id === openId} result={results.get(r.session.id)} compact={compactCards && r.session.id !== expanded} onExpand={() => setExpanded(r.session.id)} {...(compactCards && r.session.id === expanded ? { onCollapse: () => setExpanded(null) } : {})} />))}</div>
             </Section>
           ) : inbox.running.length > 0 ? null : load.count === 0 && (known || fromCache || state === 'offline') ? (
             <EmptyAction style={split ? { width: '100%' } : { alignItems: 'center', textAlign: 'center', justifyContent: 'center', minHeight: '40vh', width: '100%' }}>
@@ -220,8 +224,11 @@ export function Home() {
                     <RowMain>
                       <RowTitle dir="auto">{session.title || GLOSSARY.newChat}</RowTitle>
                       {session.preview ? <RowSummaryText dir="auto">{session.preview}</RowSummaryText> : null}
+                      <MacRowParts session={session} />
                       <RowMeta>
+                        <MacRowTag session={session} />
                         <CliMark session={session} />
+                        <ModelMark session={session} />
                         {shortModel(session.model) ? <span>{shortModel(session.model)}</span> : null}
                         {projectName(project) ? <span className="shrink">{projectName(project)}</span> : null}
                         <span>{when(session.lastEventAt, now)}</span>
@@ -242,7 +249,9 @@ export function Home() {
                       <RowMain>
                         <RowTitle dir="auto">{session.title || GLOSSARY.newChat}</RowTitle>
                         {session.preview ? <RowSummaryText dir="auto">{session.preview}</RowSummaryText> : null}
+                        <MacRowParts session={session} />
                         <RowMeta>
+                          <MacRowTag session={session} />
                           <CliMark session={session} />
                           {projectName(project) ? <span className="shrink">{projectName(project)}</span> : null}
                           <span>{when(session.lastEventAt, now)}</span>
@@ -272,8 +281,10 @@ export function Home() {
                             <RowTitle dir="auto">{session.title || GLOSSARY.newChat}</RowTitle>
                             <RowSummaryText dir="auto" danger={failed}>{doneLine(session, r, failed)}</RowSummaryText>
                             <PrWord id={session.id} />
+                            <MacRowParts session={session} />
                             {unread ? <Badge status="new" data-testid="chat-unread">{PHONE_WORDS.state.new_reply}</Badge> : null}
                             <RowMeta wrap>
+                              <MacRowTag session={session} />
                               {projectName(project) ? <span className="shrink">{projectName(project)}</span> : null}
                               {files ? <span>{files}</span> : null}
                               <span>{when(session.lastEventAt, now)}</span>

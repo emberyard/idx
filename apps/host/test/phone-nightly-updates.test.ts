@@ -137,6 +137,27 @@ describe('IDX-1113 Nightly phone updates on the host', () => {
     expect((await get(port, `${PHONE_UPDATES.assetsPath}aaa/_expo/index.hbc`, key)).status).toBe(200);
   });
 
+  it('answers through Tailscale Serve: the Mac\'s ts.net name, asset links on that https name; Funnel traffic is refused (IDX-1682)', async () => {
+    await gw.close();
+    const dns = 'mac.tail1.ts.net';
+    port = await freePort();
+    gw = await startGateway('127.0.0.1', port, {
+      store, pairing: new PairingCodes(Date.now), staticDir: null, now: Date.now, log: () => undefined, onChange: () => undefined,
+      upstreamUrl: () => 'ws://127.0.0.1:1', guard: async (_m, p) => ({ ok: true, params: p }), allowedHosts: (p) => new Set([`127.0.0.1:${p}`, dns]), macLogin: () => 'owner@example.com',
+      nightly: { dir, privateKey: () => keys.privateKey, findByKey: (k) => store.findByHash(k), log: () => undefined },
+    });
+    writeBundle(dir, 'away', { builtAt: '2026-11-21T02:00:00Z' });
+    const viaServe = expoHeaders({ host: dns, 'x-forwarded-proto': 'https', 'tailscale-user-login': 'owner@example.com' });
+    const r = await get(port, PHONE_UPDATES.manifestPath, viaServe);
+    expect(r.status).toBe(200);
+    const [part] = parts(r.body, String(r.headers['content-type']));
+    const m = JSON.parse(part!.body) as { launchAsset: { url: string } };
+    expect(m.launchAsset.url.startsWith(`https://${dns}${PHONE_UPDATES.assetsPath}`)).toBe(true);
+    const asset = await get(port, new URL(m.launchAsset.url).pathname, { host: dns, 'tailscale-user-login': 'owner@example.com', [PHONE_UPDATES.keyHeader]: expoHeaders()[PHONE_UPDATES.keyHeader]! });
+    expect(asset.status).toBe(200);
+    expect((await get(port, PHONE_UPDATES.manifestPath, { ...viaServe, 'tailscale-funnel-request': '?1' })).status).not.toBe(200);
+  });
+
   it('a host started without the Nightly folder has no such routes', async () => {
     const p2 = await freePort();
     const plain = await startGateway('127.0.0.1', p2, {

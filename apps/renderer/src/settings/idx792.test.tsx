@@ -10,8 +10,9 @@ import { Row } from './parts';
 const ui = <><SettingsNav /><SettingsView /></>;
 
 describe('IDX-792 settings round 2', () => {
-  it('S15 (IDX-1165): Data has Archive rules that name where the archive is, no Open the Archive button and no Archive tab', () => {
-    renderWithIdx(ui, { state: { view: 'settings', settingsSection: 'data' } });
+  it('S15 (IDX-1165): Data has Archive rules that name where the archive is, no Open the Archive button and no Archive tab', async () => {
+    const { user } = renderWithIdx(ui, { state: { view: 'settings', settingsSection: 'data' } });
+    await user.click(document.querySelector('[data-advanced-toggle="data"]')!); // IDX-1680: Archive rules sit in the closed Advanced fold
     expect(screen.queryByRole('tab', { name: 'Archive' })).toBeNull();
     expect(screen.queryByRole('tab', { name: 'Data' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Open the Archive' })).toBeNull();
@@ -31,6 +32,7 @@ describe('IDX-792 settings round 2', () => {
     usePrefs.getState().update({ displaySize: 'large', displaySizeByWindow: { [preload().windowId]: 'xlarge' } });
     const { user } = renderWithIdx(ui, { state: { view: 'settings', settingsSection: 'appearance' } });
     expect(screen.getByRole('button', { name: /^Display size:/ })).toBeInTheDocument();
+    await user.click(document.querySelector('[data-advanced-toggle="appearance"]')!); // IDX-1680: the per-window size row sits in the closed Advanced fold
     expect(screen.queryByText(DISPLAY.copy.thisWindow)).toBeNull();
     expect(screen.getByText(DISPLAY.copy.windowOwn(DISPLAY.labels.xlarge, '', ).split(' (')[0]!, { exact: false })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: DISPLAY.copy.useEverywhere }));

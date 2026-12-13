@@ -20,7 +20,7 @@ export interface ComposerChip {
  * `voice` replaces the text and the bottom row while a note is being recorded or written down. `micSlot` stays mounted in every phase
  * (a held press must not lose its button), so it hides itself when it is not wanted.
  */
-export function Composer({ value, onChangeText, placeholder, onSend, sendEnabled, sendLabel, working, onStop, optionsLabel, onOptions, chips, micSlot, notice, voice, autoFocus, compact, attachments }: {
+export function Composer({ value, onChangeText, placeholder, onSend, sendEnabled, sendLabel, working, onStop, optionsLabel, onOptions, chips, micSlot, notice, voice, autoFocus, compact, attachments, keyboardUp, onFocusChange }: {
   value: string; onChangeText: (t: string) => void; placeholder: string;
   onSend: () => void; sendEnabled: boolean; sendLabel: string;
   working: boolean; onStop: () => void;
@@ -38,6 +38,10 @@ export function Composer({ value, onChangeText, placeholder, onSend, sendEnabled
   compact?: boolean;
   /** The picture thumbnails, above the text. */
   attachments?: ReactNode;
+  /** IDX-1592: the on-screen keyboard is up: the pill is the text and Send only (the add and mic buttons come back with the keyboard down). */
+  keyboardUp?: boolean | undefined;
+  /** The text field gained or lost focus (the chat pins a waiting request above the box while the person types a reply). */
+  onFocusChange?: ((focused: boolean) => void) | undefined;
 }) {
   const { c } = useTheme();
   const showStop = working && value.trim() === '';
@@ -53,14 +57,15 @@ export function Composer({ value, onChangeText, placeholder, onSend, sendEnabled
           <View style={st.pill}>
             {voice ?? (
               <>
-                <RoundButton icon="attach" label={optionsLabel} onPress={onOptions} testID="composer-options" />
+                {keyboardUp ? null : <RoundButton icon="attach" label={optionsLabel} onPress={onOptions} testID="composer-options" />}
                 <View style={st.pillInput}>
                   <Textarea value={value} onChangeText={onChangeText} placeholder={placeholder} autoFocus={!!autoFocus} accessibilityLabel={placeholder} testID="composer" selectionColor={c.link}
+                    onFocus={() => onFocusChange?.(true)} onBlur={() => onFocusChange?.(false)}
                     style={[st.input, st.inputPill, { color: c['foreground-strong'], backgroundColor: 'transparent', borderWidth: 0, borderRadius: 0 }]} />
                 </View>
               </>
             )}
-            {micSlot ? <View key="mic" testID="composer-mic-slot">{micSlot}</View> : null}
+            {micSlot && (voice || !keyboardUp) ? <View key="mic" testID="composer-mic-slot">{micSlot}</View> : null}
             {voice ? null : showStop ? <StopButton label={PHONE_REMOTE.app.stop} onPress={onStop} />
               : <RoundButton icon="arrow-up" label={sendLabel} onPress={onSend} testID="send" tone={hasText ? 'accent' : 'quiet'} disabled={!sendEnabled} />}
           </View>

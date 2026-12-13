@@ -1,25 +1,29 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
-import { needsYouCount, projectRows, matches, type Connection, type ProjectRow } from '@idx/phone-core';
+import { chatsOf, needsYouCount, projectRows, matches, unreadIds, type Connection, type ProjectRow } from '@idx/phone-core';
+import { GLOSSARY, PHONE_REMOTE } from '@idx/protocol/config';
+import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
+import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import { loadCards } from '../net';
 import { go, useApp } from '../store';
 import { SPACE, TYPE, useTheme } from '../theme';
 import { LargeHeader, Screen, ago, useCompactHeader } from '../ui';
-import { EmptyState, MetaPath, Row, SearchField, Section, T } from '../kit';
+import { EmptyState, MetaPath, Row, SearchField, Section, Skeleton, T } from '../kit';
 import { useProbe } from '../probe';
 
 const P = PHONE_V2.copy.projects;
 
 /** The status words of a project row: what needs you, what runs, the branch. Calm ("Quiet") when nothing does. */
-export function statusLine(r: ProjectRow, branch: string | null | undefined): string {
-  const { needs, rest } = statusParts(r, branch);
+export function statusLine(r: ProjectRow, branch: string | null | undefined, fresh = 0): string {
+  const { needs, rest } = statusParts(r, branch, fresh);
   return [needs, rest].filter(Boolean).join(' \u00b7 ');
 }
 
 /** The same words in two parts, so a row can colour the "needs you" part and keep the rest quiet. */
-export function statusParts(r: ProjectRow, branch: string | null | undefined): { needs: string | null; rest: string } {
-  const parts = [r.running > 0 ? P.running(r.running) : null].filter(Boolean) as string[];
+export function statusParts(r: ProjectRow, branch: string | null | undefined, fresh = 0): { needs: string | null; rest: string } {
+  // IDX-1592: unread replies count in words, as on the web phone ("2 new"); they are not Needs you.
+  const parts = [r.running > 0 ? P.running(r.running) : null, fresh > 0 ? PHONE_REMOTE.app.unreadCount(fresh) : null].filter(Boolean) as string[];
   if (parts.length === 0 && r.needs === 0) parts.push(P.quiet);
   if (branch) parts.push(branch);
   return { needs: r.needs > 0 ? needsYouCount(r.needs) : null, rest: parts.join(' \u00b7 ') };
@@ -34,6 +38,8 @@ export function ProjectsScreen({ conn }: { conn?: Connection | undefined }) {
   const sessions = useApp((x) => x.sessions);
   const attention = useApp((x) => x.attention);
   const cards = useApp((x) => x.cards);
+  const loaded = useApp((x) => x.homeLoaded);
+  const state = useApp((x) => x.conn);
   const [q, setQ] = useState('');
   const [refreshing, setRefreshing] = useState(false);
   const refresh = useCallback(async () => {
@@ -44,15 +50,18 @@ export function ProjectsScreen({ conn }: { conn?: Connection | undefined }) {
   }, [conn]);
   useEffect(() => { if (conn) void loadCards(conn); }, [conn]);
   const { pinned, rest } = useMemo(() => projectRows({ projects, sessions, attention }), [projects, sessions, attention]);
+  const unread = useMemo(() => unreadIds({ attention, sessions }), [attention, sessions]);
+  const freshOf = (id: string) => chatsOf({ sessions }, id).filter((x) => unread.has(x.id)).length;
+  const quick = useMemo(() => projects.filter((p) => p.quick && !p.archived).map((p) => ({ p, chats: chatsOf({ sessions }, p.id) })).filter((x) => x.chats.length > 0), [projects, sessions]);
   const keep = (r: ProjectRow) => !q.trim() || matches(r.project.name, q);
   const pin = pinned.filter(keep);
   const all = rest.filter(keep);
   const list = (rows: ProjectRow[]) => rows.map((r, i) => {
     const branch = cards[r.project.id]?.branch;
-    const { needs, rest } = statusParts(r, null);
+    const { needs, rest } = statusParts(r, null, freshOf(r.project.id));
     return (
       <Row key={r.project.id} testID={`project-${r.project.id}`} first={i === 0} onPress={() => go({ name: 'project', id: r.project.id })}
-        accessibilityLabel={`${r.project.name}, ${statusLine(r, cards[r.project.id]?.branch)}, ${ago(r.lastAt)}`}>
+        accessibilityLabel={`${r.project.name}, ${statusLine(r, cards[r.project.id]?.branch, freshOf(r.project.id))}, ${ago(r.lastAt)}`}>
         <View style={st.titleRow}>
           <T style={[TYPE.rowTitle, st.grow, { color: c['foreground-strong'] }]} numberOfLines={1} cutOk>{r.project.name}</T>
           <T style={[TYPE.meta, TYPE.num, { color: c['ink-3'] }]}>{ago(r.lastAt)}</T>
@@ -69,10 +78,17 @@ export function ProjectsScreen({ conn }: { conn?: Connection | undefined }) {
       </View>
       <ScrollView ref={viewport} style={{ flex: 1 }} testID="projects-list" contentContainerStyle={st.list} keyboardShouldPersistTaps="handled" onScroll={compact.onScroll} scrollEventThrottle={compact.scrollEventThrottle}
         refreshControl={conn ? <RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} tintColor={c['ink-2']} testID="projects-refresh" /> : undefined}>
-        {pin.length + all.length === 0 ? <EmptyState icon="folder" title={q.trim() ? P.noMatch : P.empty} testID="projects-empty" /> : (
+        {!loaded ? (state === 'offline' ? <EmptyState variant="compact" title={PHONE_NATIVE.inbox.offlineTitle} testID="projects-offline" /> : state === 'unpaired' ? null : <Skeleton testID="projects-loading" rows={4} />) : pin.length + all.length === 0 && (q.trim() || quick.length === 0) ? <EmptyState icon="folder" title={q.trim() ? P.noMatch : P.empty} testID="projects-empty" /> : (
           <>
             {pin.length > 0 ? <Section first title={P.pinned}>{list(pin)}</Section> : null}
             {all.length > 0 ? <Section first={pin.length === 0} title={P.all}>{list(all)}</Section> : null}
+            {!q.trim() && quick.length > 0 ? (
+              <Section first={pin.length + all.length === 0}>
+                {quick.map(({ p, chats }, i) => (
+                  <Row key={p.id} testID={`quick-chats-${p.id}`} first={i === 0} title={GLOSSARY.chats} detail={PHONE_WEB.copy.projectFacts.chats(chats.length)} age={ago(chats[0]!.lastEventAt)} onPress={() => go({ name: 'project', id: p.id })} />
+                ))}
+              </Section>
+            ) : null}
           </>
         )}
       </ScrollView>

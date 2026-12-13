@@ -1,4 +1,4 @@
-import { APP_MEMORY, BACKGROUND_WORK, BROWSER_LOAD, CHAT_MEMORY, CLI_FEATURES, CLI_LOADED, CONTEXT_CHANGES, CONTEXT_INTEL, DETAILS, HEALTH, keysFor, LIST_CAPS, PANEL_EMPTY, shortcutInfo } from '#config';
+import { APP_MEMORY, BACKGROUND_REPLY, BACKGROUND_WORK, BROWSER_LOAD, CHAT_MEMORY, CLI_FEATURES, CLI_LOADED, CONTEXT_CHANGES, CONTEXT_INTEL, DETAILS, HEALTH, keysFor, LIST_CAPS, PANEL_EMPTY, shortcutInfo } from '#config';
 import { useMemoryShown } from './memoryShown';
 import { Bot, BookOpen, Copy, Ellipsis, FileCode, FileImage, FileJson, FileSpreadsheet, FileText, FileType, History, Layers, type LucideIcon, PanelRight, Radio, Square, SquareTerminal } from 'lucide-react';
 import { type KeyboardEvent, type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
@@ -38,6 +38,7 @@ import { DiffItemView, OutputView, PlanView, TodosView } from './ItemViews';
 import { FileView } from './FileView';
 import { AgentVersionLine } from './AgentVersionLine';
 import { JobLogView } from './JobLogView';
+import { ReplyView } from './ReplyView';
 import { jobTitle } from '../chat/jobs';
 import { chatTasks } from '../chat/timeline';
 import type { Message } from '../host/rpc';
@@ -88,6 +89,7 @@ function tabInfo(items: ReturnType<typeof useChatTimeline>, ref: ItemRef, root: 
     return { label: BACKGROUND_WORK.log.tab(name).slice(0, DETAILS.tabLabelMaxChars), tip: t?.description || name, Icon: SquareTerminal };
   }
   const r = resolveItem(items, ref);
+  if (r?.kind === 'reply') { const n = r.title.replace(/^[^:]+: /, ''); return { label: BACKGROUND_REPLY.details.tab(n).slice(0, DETAILS.tabLabelMaxChars), tip: r.title, Icon: FileText }; }
   const one = (label: string, Icon: LucideIcon) => ({ label, tip: label, Icon });
   if (!r) return one('Unavailable', Bot);
   if (r.kind === 'agent') {
@@ -250,6 +252,7 @@ function ItemBody({ resolved, chat, root, timeline, title }: { resolved: Resolve
     case 'plan': return <PlanView call={resolved.call} live={resolved.live} />;
     case 'todos': return <TodosView chat={chat} />;
     case 'file': return <FileView key={resolved.path} path={resolved.path} root={root} timeline={timeline} {...(title ? { title } : {})} />;
+    case 'reply': return <ReplyView id={resolved.id} title={resolved.title} text={resolved.text} />;
     case 'job': return <JobLogView key={resolved.taskId} chat={chat} taskId={resolved.taskId} />;
   }
 }

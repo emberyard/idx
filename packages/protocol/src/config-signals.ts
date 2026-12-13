@@ -47,7 +47,7 @@ export const SIGNALS = {
   copy: {
     /** The one quiet line, shown once after first run and once after updating. */
     noticeTitle: 'Anonymous usage counts',
-    noticeBody: 'This app sends anonymous usage counts once a day: which features are used and how often, never your chats, files or names. Turn it off in Settings > Data and privacy.',
+    noticeBody: 'This app sends anonymous usage counts once a day: which features are used and how often, never your chats, files or names. Turn it off in Settings > Data and about.',
     noticeAction: 'Settings',
     switchLabel: 'Send anonymous usage counts',
     switchHelp: 'Daily counts of features used. Never chats or files.',

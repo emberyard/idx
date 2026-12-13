@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { LAYOUT } from '#config';
 import { createFakeHost } from '../test/fakeHost';
 import { renderWithIdx } from '../test/render';
+import { openFolds } from '../test/openFolds';
 import { SettingsView } from './SettingsView';
 
 const page = (section: string, extra: Record<string, unknown> = {}) => renderWithIdx(<SettingsView />, { client: createFakeHost({ 'settings.get': () => ({}), ...extra } as never), state: { view: 'settings', settingsSection: section as never } });
@@ -10,6 +11,7 @@ const page = (section: string, extra: Record<string, unknown> = {}) => renderWit
 describe('IDX-1183 round 2: Settings', () => {
   it('R2-46: the status line with a path and an env name is behind Details, not on the page', async () => {
     const { user } = page('profiles', { 'claude.check': () => ({ found: true, path: '/private/tmp/x/claude', source: 'env', version: '2.1.295', signedIn: true, tried: [] }) });
+    await openFolds();
     await screen.findByRole('textbox', { name: 'Claude Code path' });
     expect(screen.queryByText(/IDX_CLAUDE_PATH/)).toBeNull();
     await user.click((await screen.findAllByRole('button', { name: 'Details' }))[0]!);
@@ -44,7 +46,7 @@ describe('IDX-1183 round 2: Settings', () => {
 
   it('R2-49: a `command` in a help line is drawn as code, never as backticks', async () => {
     page('connections', { 'jira.status': () => ({ configured: false }), 'mcp.status': () => ({ servers: [], sessionId: null }) });
-    await screen.findByRole('heading', { level: 1, name: 'Toolbox' });
+    await screen.findByRole('heading', { level: 1, name: 'Tools and memory' });
     await waitFor(() => expect(document.body.textContent ?? '').not.toContain('`'));
   });
 

@@ -142,7 +142,7 @@ describe('IDX-1356 phone finds the Mac on the same Wi-Fi', { timeout: 60_000 }, 
     // "Let a new phone pair by finding this Mac" is off by default; these tests pair by finding, so they turn it on unless told not to.
     for (let attempt = 0; ; attempt += 1) {
       port = await freePort();
-      const st = await desk.call('phone.configure', { enabled: true, lan: opts.lan ?? false, port, findPair: opts.findPair ?? true, ...(opts.find === false ? {} : { find: true }) });
+      const st = await desk.call('phone.configure', { enabled: true, lan: opts.lan ?? false, ...(opts.lan ? { plainHome: true } : {}), port, findPair: opts.findPair ?? true, ...(opts.find === false ? {} : { find: true }) });
       if (!st.error && st.listening !== 'off') break;
       if (attempt >= 4) throw new Error(`phone access could not listen: ${st.error ?? st.listening}`);
     }

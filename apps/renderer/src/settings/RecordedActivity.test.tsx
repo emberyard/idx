@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { createFakeHost } from '../test/fakeHost';
 import { renderWithIdx } from '../test/render';
-import { RecordedActivity } from './RecordedActivity';
+import { LedgerRows } from './RecordedActivity';
 
 /** ticket 1602: the size limit of the chat-file archive sits with the other usage data controls (Settings ▸ Data ▸ Recorded activity), default 20 GB, with Reset. */
 describe('Settings ▸ Data ▸ Recorded activity: the archive size limit', () => {
@@ -14,7 +14,7 @@ describe('Settings ▸ Data ▸ Recorded activity: the archive size limit', () =
       'settings.get': () => saved as never,
       'settings.set': (p) => { saved = { ...saved, ...(p as Record<string, unknown>) }; return saved as never; },
     });
-    renderWithIdx(<RecordedActivity />, { client, state: { view: 'settings' } });
+    renderWithIdx(<LedgerRows />, { client, state: { view: 'settings' } });
     const field = await screen.findByRole('textbox', { name: 'Size limit of the chat-file archive' });
     expect(field).toHaveAttribute('placeholder', '20');
     expect(document.querySelectorAll('[data-setting-key="usageArchiveCapGb"]')).toHaveLength(1);

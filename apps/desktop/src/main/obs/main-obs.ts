@@ -132,6 +132,9 @@ export class MainObservability {
         return false;
       }
       b.keys.add(key);
+      // IDX-1679: the first sight of each distinct error per window per minute also leaves one line in logs/main.jsonl
+      // (the records file alone is not where a person reading the logs looks). Component, kind, message, stack: never chat text.
+      this.logger('renderer')('error', `Window error in ${e.component} (${e.kind}): ${e.message}`, { windowId, err: Object.assign(new Error(e.message), { stack: e.stack ?? '' }) });
     }
     this.record({ component: `renderer.${e.component}`, kind: e.kind, message: e.message, ...(e.stack ? { stack: e.stack } : {}), context: { windowId } }, notify);
     return true;
@@ -147,7 +150,10 @@ export class MainObservability {
   /** A renderer / GPU / utility process died (Electron `render-process-gone` / `child-process-gone`). */
   processGone(component: string, reason: string, exitCode: number, notify: boolean): void {
     if (reason === 'clean-exit') return;
-    this.record({ component, kind: 'gone', message: `${component} process ended: ${reason} (exit ${exitCode})`, context: { reason, exitCode } }, notify);
+    const message = `${component} process ended: ${reason} (exit ${exitCode})`;
+    // IDX-1710: also a line in logs/main.jsonl; the error record alone left the main log with no trace of why a window went blank.
+    this.logger('main')('error', message, { reason, exitCode });
+    this.record({ component, kind: 'gone', message, context: { reason, exitCode } }, notify);
   }
 
   /**

@@ -9,7 +9,9 @@ import { LazySlot, LazyTerminalView, preloadTerminalView } from '../app/lazySurf
 import { Button, Popover, TextLink } from '../ui';
 import { StartFailure } from '../startfailure/StartFailure';
 import { markWorking, setDraftStartFailure, useDraftStartFailure } from '../startfailure/failedStarts';
-import { CliPicker, ModePicker } from '../composer/Pickers';
+import { ModePicker } from '../composer/Pickers';
+import { StartToolbar } from '../composer/pickers/StartToolbar';
+import { ContextStrip } from '../composer/ContextStrip';
 import { decodeBox } from '../composer/shellMode';
 import { draftMemory } from '../store/restoreMemory';
 import { cn } from '../lib/cn';
@@ -126,16 +128,13 @@ export function AntigravityStart() {
   return (
     <div data-testid="antigravity-start" data-starting={busy || undefined} className={cn('mx-auto flex w-full flex-col px-gutter text-left', width)}>
       {/* The box keeps the look of the message box; its one action opens the terminal. The draft stays in it. */}
+      <ContextStrip sessionId={null} />
       <div className="composer-surface flex flex-col">
         <p data-testid="antigravity-kept-draft" className={cn('min-h-[calc(var(--idx-size-spacing)*19.5)] break-words ps-6 pe-3.5 pt-5 text-read', draftText ? 'text-foreground' : 'text-composer-placeholder')}>
           {draftText ? draftText.slice(0, CLI_SWITCH.antigravityDraft.previewChars) : COMPOSER.placeholderNew}
         </p>
-        <div data-composer-row className="flex items-center gap-1.5 px-3.5 pb-3">
-          <CliPicker terminalStart />
-          <ModePicker />
-          <span className="flex-1" />
-          <Button disabled={busy} onClick={start} data-send data-ready data-open-terminal>{AGY_CHAT.copy.openInTerminal}</Button>
-        </div>
+        {/* ticket 1707: the same row as the message box: +, Mode, the four picker words, the mic; "Open in terminal" stands where Send is. */}
+        <StartToolbar onOpen={start} busy={busy} />
       </div>
       {/* ticket 663: the click shows at once; the terminal follows when agy has started. */}
       {busy ? <p role="status" className="px-6 pt-2 type-meta text-muted-foreground">{SEND_LATENCY.copy.startingAntigravity}</p> : null}

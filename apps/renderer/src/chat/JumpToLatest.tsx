@@ -65,6 +65,8 @@ export function useFollowLatest(ref: RefObject<HTMLElement | null>, content: rea
         pinning.current = false;
       },
       now: () => performance.now(),
+      // ticket 1690: the reader scrolled up while this pin waited: never pull them back down.
+      wanted: () => following.current,
       later: (fn, ms) => { const id = window.setTimeout(fn, ms); return () => window.clearTimeout(id); },
     }, RENDERER.pinQuietMs);
     return writer.current;
@@ -118,7 +120,11 @@ export function useFollowLatest(ref: RefObject<HTMLElement | null>, content: rea
       // different amount than the height, including a small upward nudge while the height drops.
       const heightDrop = lastHeight.current - height;
       const topDrop = lastTop.current - top;
-      const pulledByLayout = scrolledUp && heightDrop > 1 && Math.abs(topDrop - heightDrop) <= 1;
+      // ticket 1709: a scroll up that ends exactly at the end is the browser clamping, never the reader (a reader scrolling up leaves
+      // the end). The scroller growing does it: the "Latest" band leaving gives back its height, so reaching the bottom unmounted the
+      // band, the clamp read as "scrolled up", the band came back, and the status line under it flickered until Latest stuck.
+      const atEnd = height - el.clientHeight - top <= 1;
+      const pulledByLayout = scrolledUp && (atEnd || (heightDrop > 1 && Math.abs(topDrop - heightDrop) <= 1));
       lastTop.current = top;
       lastHeight.current = height;
       const mem = memRef.current;
@@ -264,6 +270,7 @@ export function useFollowLatest(ref: RefObject<HTMLElement | null>, content: rea
  */
 export function JumpToLatest({ onJump, count = 0 }: { onJump: () => void; /** Messages that arrived since the reader scrolled away. */ count?: number }) {
   return (
+    // ticket 1655: the band is mounted only while the pill shows (scrolled away from the bottom); at the bottom it takes no height at all.
     <div data-jump-band className="pointer-events-none flex h-10 shrink-0 items-center justify-center">
       <div className="flex justify-center">
         <Tooltip label="Jump to latest" keys={keysFor('transcript.jumpLatest')}><Button variant="secondary" size="sm" aria-label="Jump to latest" onClick={onJump} className="pointer-events-auto animate-popup-in shadow-menu">

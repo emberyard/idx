@@ -124,8 +124,8 @@ export const DictationButton = memo(function DictationButton({ box, onText, disa
     ctl.toggle();
   };
 
-  // Without a speech key the box is text only: no mic, no error.
-  if (status && !status.ready && status.reason === 'noEngine' && phase === 'idle') return null;
+  // Ticket 1680: until dictation is set up (no speech key, or switched off) the box is text only: no mic, no error. It appears once it is ready.
+  if (status && !status.ready && (status.reason === 'noEngine' || status.reason === 'off') && phase === 'idle') return null;
   return (
     <div data-dictation data-phase={phase} className={cn('ml-auto flex min-w-0 shrink items-center justify-end gap-1', className)}>
       {recording ? (

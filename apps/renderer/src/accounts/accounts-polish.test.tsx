@@ -148,3 +148,27 @@ describe('ticket 78: the calm usage warning near the composer', () => {
     expect(screen.getByTestId('usage-warning')).not.toHaveTextContent('Personal has used');
   });
 });
+
+describe('IDX-1688: gateway address on a Claude subscription account', () => {
+  it('lives under Advanced in Edit, saves with the account, and Check says Reachable or Not reachable', async () => {
+    const answers = [{ ok: true, url: 'https://gw.example.com', status: 200, detail: 'Reachable (HTTP 200)' }, { ok: false, url: 'https://gw.example.com', detail: 'Not reachable (timed out)' }];
+    const { client, list } = host({ 'account.checkGateway': (() => answers.shift()) as never });
+    list.push(makeProfile({ id: 'sub', label: 'Work sub', kind: 'claude-subscription' }));
+    const { user } = open(client);
+    await user.click(await screen.findByRole('button', { name: 'Work sub: more' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Edit…' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Edit Work sub' });
+    expect(within(dialog).queryByLabelText(ACCOUNTS.gateway.copy.label)).toBeNull(); // hidden until Advanced
+    await user.click(within(dialog).getByText('Advanced…'));
+    const field = within(dialog).getByLabelText(ACCOUNTS.gateway.copy.label);
+    expect(within(dialog).getByText(ACCOUNTS.gateway.copy.hint)).toBeInTheDocument();
+    await user.type(field, 'https://gw.example.com');
+    await user.click(within(dialog).getByRole('button', { name: ACCOUNTS.gateway.copy.check }));
+    expect(await within(dialog).findByTestId('gateway-check-result')).toHaveTextContent('Reachable (HTTP 200)');
+    expect(client.calls).toContainEqual({ method: 'account.checkGateway', params: { url: 'https://gw.example.com' } });
+    await user.click(within(dialog).getByRole('button', { name: ACCOUNTS.gateway.copy.check }));
+    await waitFor(() => expect(within(dialog).getByTestId('gateway-check-result')).toHaveTextContent('Not reachable'));
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(client.calls).toContainEqual({ method: 'account.update', params: { id: 'sub', config: { gatewayUrl: 'https://gw.example.com' } } }));
+  });
+});

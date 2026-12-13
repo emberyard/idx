@@ -28,9 +28,9 @@ describe('Always use Run without asking (IDX-26)', () => {
     expect(sanitizePrefs({ alwaysBypass: true }).alwaysBypass).toBe(true);
   });
 
-  it('default resolution: off = project memory → last used → Settings default; on = Run without asking, memory ignored and not written', () => {
+  it('default resolution: off = last used anywhere → project memory → Settings default; on = Run without asking, memory ignored and not written', () => {
     usePrefs.getState().update({ defaultMode: 'plan', modeByProject: { p1: 'accept-edits' }, lastMode: 'auto' });
-    expect(modeForProject('p1')).toBe('accept-edits');
+    expect(modeForProject('p1')).toBe('auto'); // ticket 1720: the last use anywhere comes first
     expect(modeForProject('p2')).toBe('auto');
     usePrefs.getState().update({ alwaysBypass: true });
     expect(modeForProject('p1')).toBe('bypass');
@@ -39,7 +39,7 @@ describe('Always use Run without asking (IDX-26)', () => {
     rememberMode('p1', 'dont-ask');
     expect(usePrefs.getState().modeByProject).toEqual({ p1: 'accept-edits' });
     usePrefs.getState().update({ alwaysBypass: false });
-    expect(modeForProject('p1')).toBe('accept-edits'); // switching it off returns to the memory from before
+    expect(modeForProject('p1')).toBe('auto'); // switching it off returns to the memory from before
   });
 
   it('every new session starts in Run without asking: ⌘T after switching one session to Ask, New chat, opening a project, Home', async () => {
@@ -83,7 +83,7 @@ describe('Always use Run without asking (IDX-26)', () => {
   it('Settings ▸ Trust & permissions: the first Full access shows the one-time sheet (Cancel keeps it off); later switches apply directly', async () => {
     usePrefs.getState().update({ defaultMode: 'ask', rememberModeChoice: false });
     const { user, store } = renderWithIdx(<SettingsView />, { state: { view: 'settings', settingsSection: 'permissions', draft: { model: null, mode: 'ask', profileId: null } } });
-    expect(screen.getByRole('heading', { name: 'Trust and permissions' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Safety' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Default permission mode/ })).toBeNull();
     const group = screen.getByRole('tablist', { name: 'Trust level' });
     expect(within(group).getByRole('tab', { name: 'Ask first' })).toHaveAttribute('aria-selected', 'true');

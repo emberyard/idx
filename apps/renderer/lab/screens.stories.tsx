@@ -37,6 +37,9 @@ export const ModelMenu: Story = scene('model');
 export const ModelSearch: Story = scene('model-search');
 export const ModelCarry: Story = scene('model-carry');
 export const ModelNewChat: Story = scene('model-new');
+/** IDX-1657: an agent with very many models: providers as lines, the one in use open; and a new chat with Starred and Recent on top. */
+export const ModelManyProviders: Story = scene('model-many');
+export const ModelManyFavourites: Story = scene('model-many-new');
 /** Ticket 1384: a Mac with only Claude and Gemini (Grok off, no Codex, no Ollama). */
 export const MissingAgentsNewChat: Story = scene('missing-new');
 export const MissingAgentsPicker: Story = scene('missing-picker');

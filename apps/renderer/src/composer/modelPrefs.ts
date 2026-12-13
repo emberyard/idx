@@ -45,17 +45,23 @@ const subscribe = (cb: () => void) => {
   return () => { listeners.delete(cb); window.removeEventListener('storage', onStorage); };
 };
 
+/** The Claude model last used on any chat (a Grok id an older build stored here is not one). */
+function claudeLast(): string | null {
+  const last = usePrefs.getState().lastModel ?? lastModelForCli();
+  return last !== null && looksGrok(last) ? null : last;
+}
+
 /**
  * Model preselected for a new session: the project's last pick for that CLI, else (Claude only) the model last used anywhere,
  * else `null` (the CLI default).
  */
 export function preferredModel(projectId: string | null, provider?: string): string | null {
   // ticket 499: Grok starts on the project's pin, else the project's last pick, else the Settings default (null = Grok's own default).
-  if (provider === 'grok') return (projectId ? usePrefs.getState().grokStartByProject[projectId]?.model : undefined) ?? modelForProject(projectId, provider) ?? lastModelForCli(provider) ?? usePrefs.getState().grokStart.model;
+  if (provider === 'grok') return (projectId ? usePrefs.getState().grokStartByProject[projectId]?.model : undefined) ?? lastModelForCli(provider) ?? modelForProject(projectId, provider) ?? usePrefs.getState().grokStart.model;
   // ticket 827: then the model last used with that CLI anywhere (Gemini, Cursor too), not only in this project.
-  if (provider !== undefined && OWN_MEMORY.has(provider)) return modelForProject(projectId, provider) ?? lastModelForCli(provider);
-  const last = usePrefs.getState().lastModel;
-  return modelForProject(projectId) ?? (last !== null && looksGrok(last) ? null : last);
+  // ticket 1720: what was used last on any chat comes first; the project's own pick is only a fallback.
+  if (provider !== undefined && OWN_MEMORY.has(provider)) return lastModelForCli(provider) ?? modelForProject(projectId, provider);
+  return claudeLast() ?? modelForProject(projectId);
 }
 
 /** Records a pick (or a session started with an explicit model): globally, and for the project when there is one. */
@@ -82,6 +88,14 @@ export function forgetModels(provider?: string): void {
   for (const cb of listeners) cb();
 }
 
+/**
+ * Ticket 1699: the store's model list belongs to ONE account (`modelsAccount`, the one the composer last loaded). Judging another account's remembered
+ * model against it called a model "not offered any more" while its own CLI still listed it. For any other account the list is not known here: empty.
+ */
+export function listFor<M>(s: { models: readonly M[]; modelsAccount: string | null }, profileId: string | null | undefined): readonly M[] {
+  return profileId != null && s.modelsAccount === profileId ? s.models : [];
+}
+
 /** A remembered id still on the account's list, else null (the CLI default). An empty list means the list is not known yet, so the id stays. */
 export function modelStillListed(model: string | null, listed: readonly { value: string; resolvedModel?: string | undefined }[]): { model: string | null; dropped: boolean } {
   if (model === null || listed.length === 0) return { model, dropped: false };
@@ -92,6 +106,7 @@ export function modelStillListed(model: string | null, listed: readonly { value:
 /** `preferredModel`, re-rendering when a pick is made here or in another window. */
 export function usePreferredModel(projectId: string | null): string | null {
   const project = useSyncExternalStore(subscribe, () => modelForProject(projectId));
-  const last = usePrefs((p) => p.lastModel);
-  return project ?? (last !== null && looksGrok(last) ? null : last);
+  const any = useSyncExternalStore(subscribe, () => lastModelForCli());
+  const last = usePrefs((p) => p.lastModel ?? any);
+  return (last !== null && looksGrok(last) ? null : last) ?? project;
 }

@@ -154,7 +154,7 @@ function checkDistributionProject() {
   if (read(plist, 'ITSAppUsesNonExemptEncryption').stdout.trim() !== 'false') fail('Info.plist: ITSAppUsesNonExemptEncryption must be false (app.json ios.infoPlist)');
   // The update address is plain HTTP to <mac>.local: App Transport Security needs the local-networking allowance.
   if (read(plist, 'NSAppTransportSecurity:NSAllowsLocalNetworking').stdout.trim() !== 'true') fail('Info.plist: NSAppTransportSecurity NSAllowsLocalNetworking must be true');
-  const want = { EXUpdatesEnabled: 'true', EXUpdatesRuntimeVersion: runtime, EXUpdatesURL: nightlyUrl() };
+  const want = { EXUpdatesEnabled: 'true', EXUpdatesRuntimeVersion: runtime, EXUpdatesURL: nightlyUrl(), EXUpdatesDisableAntiBrickingMeasures: 'true' };
   for (const [k, v] of Object.entries(want)) {
     const got = read(expo, k).stdout.trim();
     if (got !== v) fail(`Expo.plist ${k} is "${got}", expected "${v}": the TestFlight app would not take the Mac's updates`);

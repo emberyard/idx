@@ -147,7 +147,7 @@ export class UsageLedger {
   }
 
   /** IDX-972: the Activity panel's rows (grouped and filtered turns, the period before, the filter menus). Read only. */
-  activity(q: ActivityQuery): ActivityResult { return queryActivity(this.d.db, q, this.d.now()); }
+  activity(q: ActivityQuery, lean = false): ActivityResult { return queryActivity(this.d.db, q, this.d.now(), lean); }
 
   /** IDX-972: the same rows as CSV or JSON in the Downloads folder. */
   exportActivity(p: ActivityExportParams, run?: (q: ActivityQuery) => ActivityResult): { path: string; rows: number } { return exportActivity(this.d.db, p.query, p.format, p.filterText, this.d.exportDir(), this.d.now(), run); }

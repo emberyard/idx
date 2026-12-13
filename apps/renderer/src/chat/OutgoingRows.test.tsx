@@ -86,4 +86,20 @@ describe('ticket 663: the bubble of a message on its way', () => {
     expect(container.querySelector('[data-outgoing=failed]')).not.toBeNull();
     for (const n of [SEND_LATENCY.copy.retry, SEND_LATENCY.copy.edit, SEND_LATENCY.copy.discard]) expect(screen.getByRole('button', { name: n })).toBeInTheDocument();
   });
+  it('IDX-1668: with the oldest failed copy folded away, the failed bubble on screen still has Retry, and it sends that copy', async () => {
+    const msgs = [
+      makeMessage({ id: 'u0', sessionId: 's1', role: 'user', ts: 1, parts: [textPart('earlier')] }),
+      makeMessage({ id: 'a1', sessionId: 's1', role: 'assistant', ts: 5000, parts: [textPart('answer')] }),
+    ];
+    const old = out({ id: 'o1', text: 'folded one', state: 'failed', at: 2000, starting: false, error: 'no' });
+    const fresh = out({ id: 'o2', text: 'on screen', state: 'failed', at: Date.now() + 10_000, starting: false, error: 'no' });
+    const { user, client, container } = renderWithIdx(<Transcript sessionId="s1" />, { state: state([old, fresh], msgs) });
+    expect(screen.getByTestId('stale-not-sent')).toBeInTheDocument();
+    const bubble = container.querySelector('[data-outgoing-id="o2"]');
+    const retry = bubble?.querySelector('[data-outgoing-retry]');
+    expect(retry).not.toBeNull();
+    await user.click(retry as HTMLElement);
+    const sent = client.calls.filter((c) => c.method === 'session.send').map((c) => (c.params as { text: string }).text);
+    expect(sent).toEqual(['on screen']);
+  });
 });

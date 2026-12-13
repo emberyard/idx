@@ -116,6 +116,7 @@ describe('Settings in the whole app', () => {
     await waitFor(() => expect(document.querySelector('[data-project-row]')).not.toBeNull());
     act(() => { store.setState({ view: 'settings', settingsSection: 'labs' }); });
     await screen.findByRole('region', { name: SETTINGS_NAV.copy.title });
-    await waitFor(() => expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Labs'));
+    // IDX-1680: the Labs page is gone; its stored entry draws as the Beta features part of Chats.
+    await waitFor(() => expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Chats'));
   });
 });

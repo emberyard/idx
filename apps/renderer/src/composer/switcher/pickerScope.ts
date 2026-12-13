@@ -2,7 +2,7 @@ import { MODEL_SWITCHER, MODELS } from '#config';
 import type { PickRow, SwitchAccount } from './switcherModel';
 
 /**
- * Ticket 1370 (owner, 16:57): which providers the model search shows. These are pure rules; the tray and Settings › Agents and accounts
+ * Ticket 1370 (owner, 16:57): which providers the model search shows. These are pure rules; the tray and Settings › Agents
  * keep the choice in prefs, so it lasts across chats and restarts.
  *
  * Scope keys:

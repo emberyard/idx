@@ -13,7 +13,7 @@ const make = (o: Parameters<typeof makeSessionEnv>[0] = {}) => {
 };
 afterEach(async () => { vi.useRealTimers(); await env.sessions.stopAll(); env.cleanup(); });
 
-const notes = (): string[] => env.made.flatMap((d) => d.calls.filter((c) => c.method === 'send').map((c) => (c.args[0] as { text: string }).text)).filter((t) => t === RESTART_RESUME.note);
+const notes = (): string[] => env.made.flatMap((d) => d.calls.filter((c) => c.method === 'send').map((c) => (c.args[0] as { text: string }).text)).filter((t) => t.startsWith(RESTART_RESUME.noteStart));
 const noticeRows = (id: string) => env.sessions.messages(id).messages.filter((m) => m.parts.some((p) => p.type === 'notice' && p.kind === 'restarted'));
 
 /** A chat mid-turn when the app quits: the quit path writes the snapshot, then the host stops everything. */
@@ -114,7 +114,7 @@ describe('IDX-422 Continue', () => {
     expect(await env.sessions.continueAfterRestart(s.id)).toEqual({ sent: false });
     expect(notes()).toHaveLength(1);
     const texts = env.sessions.messages(s.id).messages.flatMap((m) => m.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])));
-    expect(texts).toContain(RESTART_RESUME.note);
+    expect(texts.some((t) => t.startsWith(RESTART_RESUME.noteStart))).toBe(true);
   });
 
   it('a failed send puts the mark back so Continue can be pressed again', async () => {
@@ -225,7 +225,7 @@ describe('IDX-422 terminal chats', () => {
     expect(t.writes).toEqual([]); // nothing is typed before the CLI is up
     env.sessions.terminalSignal('t1', { kind: 'session', providerSessionId: `fake-${s.id}`, source: 'resume' });
     await vi.advanceTimersByTimeAsync(RESTART_RESUME.terminalTypeDelayMs * 3);
-    expect(t.writes).toEqual([RESTART_RESUME.note, '\r']);
+    expect(t.writes).toEqual([expect.stringContaining(RESTART_RESUME.noteStart), '\r']);
     env.sessions.terminalSignal('t1', { kind: 'session', providerSessionId: `fake-${s.id}`, source: 'resume' });
     await vi.advanceTimersByTimeAsync(RESTART_RESUME.terminalTypeDelayMs * 3);
     expect(t.writes).toHaveLength(2); // exactly once
@@ -295,7 +295,7 @@ describe('IDX-422 terminal chats', () => {
     settings = {};
     env.sessions.terminalSignal('t1', { kind: 'session', providerSessionId: `fake-${s.id}`, source: 'resume' });
     await vi.advanceTimersByTimeAsync(RESTART_RESUME.terminalTypeDelayMs * 3);
-    expect(t.writes).toEqual([RESTART_RESUME.note, '\r']);
+    expect(t.writes).toEqual([expect.stringContaining(RESTART_RESUME.noteStart), '\r']);
   });
 
   it('IDX-429: a Gemini terminal chat resumes the saved CLI and types nothing', async () => {
@@ -329,6 +329,6 @@ describe('IDX-422 terminal chats', () => {
     const p = env.sessions.continueAfterRestart(s.id);
     await vi.advanceTimersByTimeAsync(RESTART_RESUME.terminalTypeDelayMs * 3);
     expect(await p).toEqual({ sent: true, typed: 'now' });
-    expect(t.writes).toEqual([RESTART_RESUME.note, '\r']);
+    expect(t.writes).toEqual([expect.stringContaining(RESTART_RESUME.noteStart), '\r']);
   });
 });

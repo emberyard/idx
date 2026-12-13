@@ -157,10 +157,10 @@ describe('Searchable model list in the one picker (tickets 812, 1266)', () => {
     const tray = await openModelTray(user, 'Model: Fam A 5.5');
     const options = within(tray).getByRole('radiogroup', { name: MODEL_SWITCHER.copy.effort });
     expect(within(options).getAllByRole('radio').map((b) => b.textContent)).toEqual(['Low', 'Medium', 'High']);
-    // ticket 1573: the panel follows the highlighted model: one without levels shows only the note, picking back shows the levels again.
+    // ticket 1573: the panel follows the highlighted model: one without levels shows no pane, picking back shows the levels again.
     await user.hover(trayRow(tray, /^Fam F 5\.1/));
     await vi.waitFor(() => expect(within(tray).queryByRole('radiogroup', { name: MODEL_SWITCHER.copy.effort })).toBeNull());
-    expect(tray.querySelector('[data-effort-none]')).not.toBeNull();
+    expect(tray.querySelector('[data-effort-panel]')).toBeNull(); // IDX-1657: no empty pane
     await user.click(trayRow(tray, /^Fam F 5\.1/));
     await user.click(trayRow(tray, /^Fam A 5\.5/));
     await vi.waitFor(() => expect(within(tray).getByRole('radiogroup', { name: MODEL_SWITCHER.copy.effort })).toBeInTheDocument());

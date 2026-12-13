@@ -88,7 +88,6 @@ const NONE = 'zzzz-not-a-setting';
 
 /** A query that hits this page's own words. Keyboard uses its filter instead, because Settings search replaces the page. */
 const SEARCH_QUERY: Record<SettingsSection, string> = {
-  capabilities: 'features',
   general: 'keep awake',
   notifications: 'email',
   appearance: 'theme',

@@ -57,7 +57,8 @@ export function openLink(url: string, o: OpenOptions = {}): void {
   const normal = resolveRoute({ url, mode: prefs.linkMode, sites: prefs.linkSites });
   const how = o.how ?? 'setting';
   if (how === 'panel' || how === 'browser') return go(url, how, o, hasPanel);
-  if (how === 'other') return go(url, otherWay(normal), o, hasPanel);
+  // ticket 1658: a sign-in link always goes to the person's own browser, also with the other-way gesture (⌘-click).
+  if (how === 'other') return go(url, normal.reason === 'sign-in' ? 'browser' : otherWay(normal), o, hasPanel);
   if (normal.to === 'ask') {
     if (!hasPanel) return go(url, 'browser', o, hasPanel);
     useLinkAsk.getState().ask({ url, openInPanel: o.openInPanel });

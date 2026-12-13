@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { Children, cloneElement, isValidElement, useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react';
 import { reportMeasure } from '../truncation';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { ScrollView, StyleSheet, useWindowDimensions, View, type LayoutChangeEvent } from 'react-native';
 import {
   allowStep,
   alwaysAllowOffered,
@@ -12,6 +12,7 @@ import {
   INBOX_COMMAND_LINES,
   questionsOf,
   requestDetail,
+  stackAnswers,
   wrappedCommandLines,
   type Connection,
 } from '@idx/phone-core';
@@ -261,10 +262,10 @@ export function Approval({ p, sessionId, conn, more, sheet, openSheet: openSheet
           </View>
         ))}
         {err}
-        <View style={st.actions}>
+        <AnswerRow labels={[APPROVAL_FLOW.copy.skip, PHONE_WORDS.buttons.sendAnswer]}>
           <Button variant="secondary" label={APPROVAL_FLOW.copy.skip} disabled={off} onPress={() => denyWithNote(denyNoteMessage(''))} testID={APPROVAL_TEST_IDS.questionSkip} style={st.answer} />
           <Button variant="primary" label={PHONE_WORDS.buttons.sendAnswer} disabled={off} onPress={send} testID={APPROVAL_TEST_IDS.questionSend} style={st.answer} />
-        </View>
+        </AnswerRow>
       </>
     );
   } else if (isPlan) {
@@ -279,10 +280,10 @@ export function Approval({ p, sessionId, conn, more, sheet, openSheet: openSheet
       <>
         {plan ? <ScrollView style={[st.plan, { backgroundColor: c.well }]} nestedScrollEnabled><T style={[TYPE.secondary, { color: c.foreground }]} selectable>{plan}</T></ScrollView> : null}
         {err}
-        <View style={st.actions}>
+        <AnswerRow labels={[PHONE_WORDS.buttons.approvePlan, PHONE_WORDS.buttons.keepPlanning]}>
           {planButton(left.action, left.emphasis)}
           {planButton(right.action, right.emphasis)}
-        </View>
+        </AnswerRow>
       </>
     );
   } else {
@@ -359,10 +360,10 @@ export function Approval({ p, sessionId, conn, more, sheet, openSheet: openSheet
       : <Button variant={right.emphasis === 'primary' ? 'primary' : 'secondary'} label={PHONE_WORDS.buttons.allow} disabled={off} onPress={press} testID={APPROVAL_TEST_IDS.allow} style={st.answer} />;
     footer = (
       <>
-        <View style={st.actions} onLayout={(e) => { answersBox.current = e.nativeEvent.layout; reportAlways(); }}>
+        <AnswerRow labels={[PHONE_WORDS.buttons.deny, serious ? PHONE_WORDS.buttons.review : PHONE_WORDS.buttons.allow]} onLayout={(e) => { answersBox.current = e.nativeEvent.layout; reportAlways(); }}>
           {left.action === 'deny' ? denyButton : allowButton}
           {right.action === 'deny' ? denyButton : allowButton}
-        </View>
+        </AnswerRow>
         {/* IDX-1343: one visible tap, 44 pt tall, set apart from Deny and Allow by its own gap so a thumb on either cannot reach it. */}
         {offerAlways ? (
           <View style={st.always} onLayout={(e) => { alwaysBox.current = e.nativeEvent.layout; reportAlways(); }}>
@@ -387,6 +388,22 @@ export function Approval({ p, sessionId, conn, more, sheet, openSheet: openSheet
   );
 }
 
+/**
+ * IDX-1592 (as the web phone app): an answer pair keeps its whole labels. Side by side while both words fit on one line at this text size;
+ * otherwise one under the other, each as wide as the card. Decided from the row's measured width and the person's text scale
+ * (phone-core `stackAnswers`), so a long word or a large text size never wraps a label or cuts it.
+ */
+function AnswerRow({ labels, children, onLayout }: { labels: readonly string[]; children: ReactNode; onLayout?: (e: LayoutChangeEvent) => void }) {
+  const [width, setWidth] = useState(0);
+  const { fontScale } = useWindowDimensions();
+  const stacked = stackAnswers({ width, labels, fontScale, gap: SPACE.sm, pad: SPACE.lg });
+  return (
+    <View style={[st.actions, stacked ? st.stacked : null]} testID="answer-row" accessibilityHint={stacked ? 'stacked' : undefined} onLayout={(e) => { setWidth(e.nativeEvent.layout.width); onLayout?.(e); }}>
+      {Children.map(children, (child) => (isValidElement(child) ? cloneElement(child as ReactElement<{ style?: unknown }>, { style: stacked ? st.answerFull : st.answer }) : child))}
+    </View>
+  );
+}
+
 /** The risk stripe on the card's left edge (DESIGN-V3: 3 px). */
 const STRIPE = HAIRLINE * 3;
 const st = StyleSheet.create({
@@ -404,6 +421,9 @@ const st = StyleSheet.create({
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: SPACE.sm, marginTop: SPACE.xs },
   /** Side by side until the words no longer fit, then each takes the row. The label wraps; it is never cut. */
   answer: { flexGrow: 1, flexShrink: 1, flexBasis: '48%', minWidth: '48%' },
+  /** Stacked: each answer takes the whole row. */
+  stacked: { flexDirection: 'column', flexWrap: 'nowrap' },
+  answerFull: { alignSelf: 'stretch' },
   scrollInner: { gap: SPACE.md },
   always: { marginTop: SPACE.sm },
   plan: { maxHeight: TYPE.subhead.lineHeight! * 8, padding: SPACE.md, borderRadius: RADIUS.control, flexGrow: 0 },

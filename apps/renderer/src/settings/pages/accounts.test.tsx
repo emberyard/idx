@@ -8,6 +8,7 @@ import { profileForProject, rememberProfile } from '../../store/profiles';
 import { createFakeHost } from '../../test/fakeHost';
 import { makeProfile } from '../../test/fixtures';
 import { renderWithIdx } from '../../test/render';
+import { openFolds } from '../../test/openFolds';
 import { preferredModel, rememberModel } from '../../composer/modelPrefs';
 import { sanitizePrefs, usePrefs } from '../../theme/prefs';
 import { SettingsView } from '../SettingsView';
@@ -49,10 +50,9 @@ describe('IDX-1165 Accounts & agents: every key once', () => {
     const { user } = setup({ 'grok.check': () => ({ found: true, path: '/g', tried: [], auth: 'login', version: '1.0.70' }) as never });
     await screen.findByRole('region', { name: 'Claude' });
     await settle();
-    await user.click(await screen.findByRole('button', { name: /^Advanced/ }));
+    await openFolds();
     await settle();
-    const keys = ['claudePath', 'geminiPath', 'grokPath', 'cursorPath', 'kimiPath', 'opencodePath', 'dshPath', 'grokUseClaudeSetup', 'kimiEnabled', 'opencodeEnabled', 'readAgyUsage', 'readGrokUsage',
-      'readCursorUsage', 'grokStart.model', 'grokStart.effort', 'grokContextWindow'];
+    const keys = ['claudePath', 'geminiPath', 'grokPath', 'cursorPath', 'kimiPath', 'opencodePath', 'dshPath', 'grokUseClaudeSetup', 'readAgyUsage', 'readGrokUsage', 'readCursorUsage'];
     for (const k of keys) expect(document.querySelectorAll(`[data-setting-key="${k}"]`), k).toHaveLength(1);
     // dshEnabled is retired: no control. An action is marked as an action, not as a key.
     expect(document.querySelector('[data-setting-key="dshEnabled"]')).toBeNull();
@@ -84,12 +84,13 @@ describe('IDX-1165 Accounts & agents: every key once', () => {
 });
 
 describe('added agents on the accounts page', () => {
-  it('ticket 1383: Codex is no longer held: it has a card, and its switch sits on this page', async () => {
+  it('ticket 1383: Codex is no longer held: it has a card, and its lab switch sits under Advanced (IDX-1680)', async () => {
     useLabsStore.setState({ snapshot: { features: [codexLab('on')] } as never });
     setup({});
     expect(await screen.findByRole('region', { name: 'Claude' })).toBeInTheDocument();
     expect(await screen.findByRole('region', { name: 'Codex' })).toBeInTheDocument();
-    expect(screen.getAllByText('Codex as an agent').length).toBeGreaterThan(0);
+    await openFolds();
+    expect(await screen.findByText('Codex as an agent')).toBeInTheDocument();
   });
   it('Codex takes another account by name, Add agent opens, and DeepSeek says why it stays one account', async () => {
     // ticket 1327: the Codex card is there only once its switch is on.
@@ -199,29 +200,14 @@ describe('IDX-1165 card ⋯: Forget remembered choices… clears one agent and n
 });
 
 describe('IDX-1165 settings writes keep their payloads', () => {
-  it('the Kimi and OpenCode switches start on; turning one off writes false', async () => {
-    const { user, client } = setup();
-    const kimi = await screen.findByRole('switch', { name: 'Offer Kimi in the agent picker' });
-    await waitFor(() => expect(kimi).not.toBeDisabled());
-    expect(kimi).toBeChecked();
-    await user.click(kimi);
-    await waitFor(() => expect(calls(client, 'settings.set')).toContainEqual({ method: 'settings.set', params: { kimiEnabled: false } }));
-    const opencode = screen.getByRole('switch', { name: 'Offer OpenCode in the agent picker' });
-    expect(opencode).toBeChecked();
-    await user.click(opencode);
-    await waitFor(() => expect(calls(client, 'settings.set')).toContainEqual({ method: 'settings.set', params: { opencodeEnabled: false } }));
-  });
-
   it('Read plan usage is on by default on Grok, Cursor and Antigravity; switching it off writes false, as before', async () => {
     const { user, client } = setup();
     // Not-installed CLIs sit in a closed fold once their check returns (IDX-1183 r3). Re-query after it opens: the first switch unmounts when the card moves.
     await user.click(await screen.findByRole('button', { name: /Not installed/ }));
+    await openFolds(); // IDX-1680: the Read plan usage switches sit in Advanced ▸ Plan usage
     for (const [cardName, key] of [['Grok', 'readGrokUsage'], ['Cursor', 'readCursorUsage'], ['Antigravity', 'readAgyUsage']] as const) {
-      await waitFor(() => {
-        const card = screen.getByRole('region', { name: cardName });
-        expect(within(card).getByRole('switch', { name: 'Read plan usage' })).not.toBeDisabled();
-      });
-      const sw = within(screen.getByRole('region', { name: cardName })).getByRole('switch', { name: 'Read plan usage' });
+      const sw = await screen.findByRole('switch', { name: `Read ${cardName} plan usage` });
+      await waitFor(() => expect(sw).not.toBeDisabled());
       expect(sw).toBeChecked();
       await user.click(sw);
       await waitFor(() => expect(calls(client, 'settings.set')).toContainEqual({ method: 'settings.set', params: { [key]: false } }));
@@ -230,6 +216,8 @@ describe('IDX-1165 settings writes keep their payloads', () => {
 
   it('a typed Claude path is saved trimmed with settings.set { claudePath }', async () => {
     const { user, client } = setup();
+    await screen.findByRole('region', { name: 'Claude' });
+    await openFolds();
     const field = await screen.findByRole('textbox', { name: 'Claude Code path' });
     await waitFor(() => expect(field).not.toBeDisabled());
     await user.type(field, '  /x/claude  {Enter}');
@@ -266,18 +254,6 @@ describe('IDX-1165 Detect all', () => {
 });
 
 describe('IDX-1165 the card Grok More and the Advanced fold', () => {
-  it('Grok More holds the Claude-setup switch, model, effort and context window (kept in the page, shown when opened)', async () => {
-    const { user } = setup({ 'grok.check': () => ({ found: true, path: '/g', tried: [], auth: 'login', version: '1.0.70' }) as never });
-    const card = await screen.findByRole('region', { name: 'Grok' });
-    await waitFor(() => expect(within(card).getByTestId('cli-chip')).toHaveAttribute('data-found', 'true'));
-    expect(within(card).queryByRole('switch', { name: /Claude Code setup/ })).toBeNull(); // hidden until More is opened
-    await user.click(within(card).getByRole('button', { name: 'More' }));
-    const sw = await within(card).findByRole('switch', { name: /Claude Code setup/ });
-    await waitFor(() => expect(sw).not.toBeDisabled());
-    await user.click(sw);
-    expect(within(card).getByRole('button', { name: /Context window: 256k/ })).toBeInTheDocument();
-  });
-
   it('Advanced: DeepSeek Harness path, Share setup; Reset saved keys only when the store is sealed', async () => {
     const { user } = setup({ 'secrets.status': () => ({ state: 'unavailable', message: 'No keychain', sealed: true, keyRequested: false }) as never });
     await user.click(await screen.findByRole('button', { name: /^Advanced/ }));

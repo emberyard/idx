@@ -5,7 +5,7 @@ import { SETTINGS_LOOK } from '@idx/protocol/config-settings-look';
 import { cn } from '../../lib/cn';
 import { Button, Card as KitCard, Dialog, DialogFooter, DropdownMenu, FoldToggle, IconButton, InlineCode, Input, Kbd, Segmented, Switch, type MenuEntry, Tooltip } from '../../ui';
 import { StackContext } from './context';
-import { useFoldWanted } from '../reveal';
+import { useFoldWanted, useSectionWanted, useSettingReveal } from '../reveal';
 import { type Encoding, type HomeValue, useHomeValue } from './homeValue';
 
 const C = SETTINGS_NAV.copy;
@@ -314,6 +314,37 @@ export function ListRow({ k, label, help, more, items, onAdd, onRemove, placehol
   );
 }
 
+/**
+ * Ticket 1680: one row that stands for a short list of settings. Closed at rest (Show), it opens the rows in place under it (Hide). A search result or a link
+ * that names one of `keys` opens it. The rows inside keep their own home keys, defaults and resets.
+ */
+export function OpenListRow({ name, label, help, keys, children }: { name: string; label: string; help?: string; keys: readonly string[]; children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const id = useId();
+  useOpenWhenRevealed(keys, setOpen);
+  return (
+    <>
+      <ListToggleRow name={name} label={label} {...(help ? { help } : {})} open={open} controls={id} onToggle={() => setOpen(!open)} />
+      {open ? <div id={id} data-open-list={name} className="flex flex-col border-t border-border">{children}</div> : null}
+    </>
+  );
+}
+
+/** Opens a list when a search result or a link names one of its keys. */
+export function useOpenWhenRevealed(keys: readonly string[], setOpen: (open: boolean) => void): void {
+  const wanted = useSettingReveal((s) => s.target?.key !== undefined && keys.includes(s.target.key));
+  useEffect(() => { if (wanted) setOpen(true); }, [wanted, setOpen]);
+}
+
+/** The row of an `OpenListRow`: its name, one line, and the Show / Hide button. A page that draws the opened list somewhere else uses it alone. */
+export function ListToggleRow({ name, label, help, open, controls, onToggle }: { name: string; label: string; help?: string; open: boolean; controls?: string; onToggle(): void }) {
+  return (
+    <SettingRow label={label} {...(help ? { help } : {})}>
+      <Button size="sm" variant="secondary" data-list-toggle={name} aria-expanded={open} {...(controls ? { 'aria-controls': controls } : {})} onClick={onToggle}>{open ? C.listHide : C.listShow}</Button>
+    </SettingRow>
+  );
+}
+
 /** A button that changes or deletes stored data. Never one click: the dialog names exactly what goes. */
 export function DangerRow({ k, label, help, more, action, title, body, confirm, run, disabled }: { k: string; label?: string; help?: string; more?: ReactNode; action: string; title: string; body: ReactNode; confirm: string; run(): void | Promise<void>; disabled?: boolean }) {
   const w = wordsOf(k, label, help);
@@ -371,6 +402,9 @@ export function Section({ name, title, mark, menu, menuKey, more, bare = false, 
   );
 }
 
+/** The Beta features section: a route that names it opens the page's Advanced fold. */
+export const BETA_SECTION = 'Beta features';
+
 /**
  * One per page, after the last section: "Advanced · n settings", closed by default and opened by a search result. It holds titled sections with the same
  * card and row anatomy, so its children are `Section`s.
@@ -380,7 +414,8 @@ export function AdvancedFold({ count, children }: { count: number; children: Rea
   const page = useContext(PageContext);
   const filter = useContext(SettingsFilterContext);
   const wanted = useFoldWanted(page ?? '');
-  useEffect(() => { if (wanted) setOpen(true); }, [wanted]);
+  const betaWanted = useSectionWanted(BETA_SECTION);
+  useEffect(() => { if (wanted || betaWanted) setOpen(true); }, [wanted, betaWanted]);
   const id = useId();
   if (filter && page) {
     const names = [...new Set(settingsOf(page).filter((row) => row.home.advanced).map((row) => row.home.section))];

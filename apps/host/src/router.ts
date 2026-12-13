@@ -273,7 +273,7 @@ export function registerCoreHandlers(
   server.handle('safety.get', () => ({ ...safety().get(), bypassHeld: s.settings.get().approvalBypassHeld ?? [] }));
   server.handle('safety.set', (p) => safety().set(p));
   server.handle('safety.import', (p) => safety().import(p));
-  // IDX-708: Settings ▸ Labs. Without the service (old test wiring) the list is empty: every feature reads Off.
+  // IDX-708: Settings ▸ Chats ▸ Beta features. Without the service (old test wiring) the list is empty: every feature reads Off.
   server.handle('labs.get', () => s.labs?.get() ?? { features: [] });
   server.handle('labs.set', (p) => {
     if (!s.labs) {
@@ -337,6 +337,7 @@ export function registerCoreHandlers(
   const noUpdates = { rows: [], running: false, done: 0, total: 0, current: null, checkedAt: null };
   server.handle('agentUpdates.get', (p) => s.agentUpdates?.get(p) ?? noUpdates);
   server.handle('agentUpdates.run', (p) => s.agentUpdates?.run(p) ?? noUpdates);
+  server.handle('agentUpdates.undo', (p) => s.agentUpdates?.undo(p.id) ?? noUpdates);
   server.handle('agentUpdates.inventory', () => s.agentUpdates?.inventory() ?? []);
   const added = (): AcpAgentService => { if (!s.acpAgents) throw new RpcError(RpcErrorCode.Conflict, 'Added agents are not available'); return s.acpAgents; };
   server.handle('acpAgents.list', () => added().list());
@@ -491,7 +492,7 @@ export function registerCoreHandlers(
   server.handle('profile.list', () => { s.agentPresence?.refreshIfStale(); return s.profiles.listPublic(); });
   server.handle('profile.setEnv', (p) => {
     // Leaving the Antigravity chat view would end the live turn and cancel its waiting request: refuse until it is answered.
-    if (p.name === AGY_CHAT.personalChatEnv && p.value !== AGY_CHAT.personalChatValue && s.sessions.waitingOnAccount(p.id)) throw new Error(AGY_CHAT.copy.switchOffWaiting);
+    if (p.name === AGY_CHAT.personalChatOffEnv && p.value === AGY_CHAT.personalChatOffValue && s.sessions.waitingOnAccount(p.id)) throw new Error(AGY_CHAT.copy.switchOffWaiting);
     return s.profiles.setEnv(p.id, p.name, p.value);
   });
   server.handle('gemini.adoptShellKey', async (p) => {
@@ -585,6 +586,10 @@ export function registerCoreHandlers(
   server.handle('account.checkEndpoint', (p) => {
     if (!s.accounts) throw new Error('Account checks are not available in this host');
     return s.accounts.checkEndpoint(p);
+  });
+  server.handle('account.checkGateway', (p) => {
+    if (!s.accounts) throw new Error('Account checks are not available in this host');
+    return s.accounts.checkGateway(p);
   });
   server.handle('session.setAccount', (p) => s.sessions.setAccount(p.id, p.profileId, p.meteredConsent));
   server.handle('secrets.status', () => s.secrets.status());
@@ -740,7 +745,7 @@ export function registerCoreHandlers(
   server.handle('session.fork', (p) => s.sessions.fork(p.id));
   server.handle('session.rewindPlan', (p) => { s.signals?.feature('rewind'); return s.sessions.rewindPlan(p.id, p.messageId); }); // ticket 1583: counted when the panel opens
   server.handle('session.rewind', (p) => s.sessions.rewind(p.id, p.messageId, p.mode));
-  // IDX-625 P1: turn snapshots (Settings ▸ Labs ▸ Turn snapshots).
+  // IDX-625 P1: turn snapshots (Settings ▸ Chats ▸ Beta features ▸ Turn snapshots).
   server.handle('session.snapshotPlan', (p) => { s.signals?.feature('snapshots'); return s.sessions.snapshotPlan(p.id, p.messageId); });
   server.handle('session.snapshotRestore', (p) => s.sessions.snapshotRestore(p.id, p.messageId, p.paths));
   server.handle('session.snapshotFileDiff', (p) => s.sessions.snapshotFileDiff(p.id, p.messageId, p.path));
@@ -928,7 +933,7 @@ export function registerCoreHandlers(
   server.handle('memory.decide', (p) => appMemory().decide(p.sessionId, p.accept, p.reject, p.scope ?? 'project'));
   server.handle('memory.importCopy', (p) => appMemory().importCopy(p.id, p.scope, p.projectId));
   // Ticket 487: opt-in context pointer files (preview, write for one project, take back).
-  const intel = (): IntelService => { if (!s.intel) throw new Error('Context pointers are not available'); return s.intel; };
+  const intel = (): IntelService => { if (!s.intel) throw new Error('Notes for agents are not available'); return s.intel; };
   server.handle('intel.preview', (p) => intel().preview(p.projectId));
   server.handle('intel.apply', (p) => intel().apply(p.projectId));
   server.handle('intel.remove', (p) => intel().remove(p.projectId));

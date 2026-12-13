@@ -34,6 +34,8 @@ export interface BackgroundJobsDeps {
   changed?: (() => void) | undefined;
   /** IDX-1644: the SDK tasks (helpers and background shells) of one chat changed. */
   sdkChanged?: ((sessionId: string) => void) | undefined;
+  /** IDX-1644: at launch a detached job of a chat was found again: `running` (its process survived) or `cut` (it died with the restart). */
+  adopted?: ((sessionId: string, task: { name: string; startedAt: number | null }, state: 'cut' | 'running') => void) | undefined;
   /** IDX-699: whether the chat's CLI process is running (a job reported by a CLI that has gone is not counted). */
   isLive?: ((sessionId: string) => boolean) | undefined;
   /** IDX-732 P5: the job history (started / ended / watched again), kept across restarts. Optional so older wiring and tests compile. */
@@ -446,7 +448,8 @@ export class BackgroundJobs {
       if (!t || !t.detached || t.status !== 'running' || t.pid === undefined) continue;
       if (!this.survives(m.sessionId)) { this.d.history?.jobResume(t.taskId); this.watch({ sessionId: m.sessionId, messageId: m.id, pid: t.pid }); continue; }
       const rec = this.d.ledger!.get(t.taskId);
-      const watch = (): void => { this.d.history?.jobResume(t.taskId); this.watch({ sessionId: m.sessionId, messageId: m.id, pid: t.pid! }); };
+      const name = t.purpose ?? plainCommand(t.description);
+      const watch = (): void => { this.d.adopted?.(m.sessionId, { name, startedAt: t.startedAt ?? null }, 'running'); this.d.history?.jobResume(t.taskId); this.watch({ sessionId: m.sessionId, messageId: m.id, pid: t.pid! }); };
       if (!this.alive(t.pid)) { this.finishGone(m, t, BACKGROUND_JOBS.survive.copy.goneAfterRestart); continue; }
       const row = ps.find((r) => r.pid === t.pid);
       if (!rec || !row) { watch(); continue; }
@@ -456,6 +459,7 @@ export class BackgroundJobs {
   }
 
   private finishGone(m: Message, t: TaskPart, reason: string): void {
+    this.d.adopted?.(m.sessionId, { name: t.purpose ?? plainCommand(t.description), startedAt: t.startedAt ?? null }, 'cut');
     const part: TaskPart = { ...t, status: 'completed', endedAt: this.d.now(), exitUnknown: true };
     this.d.put(m.sessionId, { ...m, parts: [part] });
     this.ended(m.sessionId, part, m.id, reason);

@@ -74,10 +74,10 @@ function PriorityCell({ item, title }: { item: WorkRow; title: string }) {
   );
 }
 
-interface RowProps { c: AllChatItem; idx: number; domId: string; now: number; active: boolean; onOpen(idx: number): void; onHover(idx: number): void; workOn: boolean; view: PageView; link: WorkRow | undefined }
+interface RowProps { c: AllChatItem; idx: number; domId: string; now: number; active: boolean; onOpen(idx: number): void; onHover(idx: number): void; workOn: boolean; view: PageView; link: WorkRow | undefined; /** ticket 1711: the Project column, on the every-project page only. */ showProject: boolean }
 
 /** One chat: agent mark, title over the one line of what it did, where it started, its state, the time, and Pin to sidebar / Open on hover or keyboard focus. */
-const ChatRow = memo(function ChatRow({ c, idx, domId, now, active, onOpen, onHover, workOn, view, link }: RowProps) {
+const ChatRow = memo(function ChatRow({ c, idx, domId, now, active, onOpen, onHover, workOn, view, link, showProject }: RowProps) {
   const actions = useActions();
   const client = useClient();
   const outside = c.kind === 'outside';
@@ -107,6 +107,8 @@ const ChatRow = memo(function ChatRow({ c, idx, domId, now, active, onOpen, onHo
         </span>
         {c.summary ? <span data-chat-summary className="min-w-0 truncate type-meta text-muted-foreground">{c.summary}</span> : null}
       </span>
+      {/* ticket 1711: the project a chat lives in, open as a tab or closed, so the latest chats of every project read at a glance. */}
+      {showProject ? <span data-col="project" data-testid="all-chats-project" className="hidden w-36 shrink-0 type-meta text-muted-foreground @xl/list:flex"><Truncate text={c.projectName} /></span> : null}
       <span data-col="where" className={cn('hidden w-32 shrink-0 items-center gap-1.5 truncate type-meta text-muted-foreground', view === 'chats' ? '@3xl/list:flex' : '')}>
         {outside ? <Tooltip bare label={C.outsideHint} className="flex min-w-0"><span className="inline-flex items-center gap-1.5"><SquareArrowOutUpRight aria-hidden className="size-icon-status" />{C.where.outside}</span></Tooltip> : C.where.app}
       </span>
@@ -250,6 +252,7 @@ function AllChatsBody({ projectId, noProject = false, back }: { projectId: strin
         <div aria-hidden className="flex h-8 shrink-0 items-center gap-3 pr-2 pl-3 type-caption text-muted-foreground">
           <span className="w-5 shrink-0" />
           <span className="min-w-0 flex-1">{C.columns.chat}</span>
+          {scopeId === null && !noProject ? <span className="hidden w-36 shrink-0 @xl/list:block">{C.columns.project}</span> : null}
           {view === 'chats' ? <span className="hidden w-32 shrink-0 @3xl/list:block">{C.columns.where}</span> : null}
           <span className="hidden w-28 shrink-0 @2xl/list:block">{C.columns.state}</span>
           {workOn ? <><span className="hidden w-24 shrink-0 @2xl/list:block">{W.columns.priority}</span><span className="hidden w-24 shrink-0 @3xl/list:block">{W.columns.ticket}</span></> : null}
@@ -267,7 +270,7 @@ function AllChatsBody({ projectId, noProject = false, back }: { projectId: strin
                 <Truncate text={l.title} className="type-ui font-medium text-foreground" />
                 <span className="shrink-0 type-meta text-muted-foreground">{W.groupChats(l.count)}</span>
               </div>
-            ) : <ChatRow c={l.c} idx={idx} domId={rowId(idx)} now={now} active={idx === active} onOpen={open} onHover={hover} workOn={workOn} view={view} link={l.c.kind === 'app' ? links.get(l.c.id) : undefined} />} />
+            ) : <ChatRow c={l.c} idx={idx} domId={rowId(idx)} now={now} active={idx === active} onOpen={open} onHover={hover} workOn={workOn} view={view} showProject={scopeId === null && !noProject} link={l.c.kind === 'app' ? links.get(l.c.id) : undefined} />} />
         )}
         <footer className="flex shrink-0 items-center gap-3 px-3 pt-2 type-caption text-muted-foreground">
           <span data-testid="all-chats-showing" className="tabular-nums">{C.showing(list.length, filter === 'all' ? total : counts[filter])}</span>

@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { create } from 'zustand';
 import { RECALL } from '#config';
-import type { HostClient, RecallCounts, RecallHit, Session } from '../host/rpc';
+import type { HostClient, Project, RecallCounts, RecallHit, Session } from '../host/rpc';
 import { useClientOr, useIdx } from '../store/context';
 import { isQuickChat } from '../store/selectors';
 
@@ -62,13 +62,37 @@ export function outsideCount(index: OutsideIndex, path: string | null, inApp: re
   return Math.max(0, folder - heldCount(inApp));
 }
 
+/**
+ * ticket 1676: the chats a count line may include, grouped by project, built once per (sessions, projects, pendingArchive) triple. Before, every project's
+ * "All chats" line filtered every chat of the app on every store change (60 x 3,000 per change, 1.4 s of a 14.7 s profile).
+ */
+interface LiveChats { sessions: object; projects: object; pending: object; byProject: Map<string, Session[]>; all: Session[]; quick: Session[] }
+let liveCache: LiveChats | null = null;
+function liveChats(sessions: Readonly<Record<string, Session>>, projects: Readonly<Record<string, Project | undefined>>, pending: Readonly<Record<string, unknown>>): LiveChats {
+  const c = liveCache;
+  if (c && c.sessions === sessions && c.projects === projects && c.pending === pending) return c;
+  const byProject = new Map<string, Session[]>(); const all: Session[] = []; const quick: Session[] = [];
+  for (const x of Object.values(sessions)) {
+    const p = projects[x.projectId];
+    if (x.archived || pending[x.id] || x.kind === 'shell' || !p || p.archived) continue;
+    all.push(x);
+    if (isQuickChat(p)) quick.push(x);
+    const g = byProject.get(x.projectId);
+    if (g) g.push(x); else byProject.set(x.projectId, [x]);
+  }
+  liveCache = { sessions, projects, pending, byProject, all, quick };
+  return liveCache;
+}
+const NONE: Session[] = [];
+
 /** The number on a sidebar "All chats · N" line: the in-app chats plus the outside ones when they are known. */
 export function useAllChatsCount(projectId: string | null, noProject = false): number {
   const index = useOutsideIndexLoaded();
   const sessions = useIdx((s) => s.sessions);
   const projects = useIdx((s) => s.projects);
   const pending = useIdx((s) => s.pendingArchive);
-  const live = Object.values(sessions).filter((x) => !x.archived && !pending[x.id] && x.kind !== 'shell' && (projectId === null || x.projectId === projectId) && projects[x.projectId] && !projects[x.projectId]!.archived && (!noProject || isQuickChat(projects[x.projectId]!)));
+  const idx = liveChats(sessions, projects, pending);
+  const live = projectId === null ? (noProject ? idx.quick : idx.all) : (idx.byProject.get(projectId) ?? NONE).filter((x) => !noProject || isQuickChat(projects[x.projectId]!));
   const path = projectId === null ? null : projects[projectId]?.path ?? null;
   const outside = noProject ? null : projectId !== null && (path === null || isQuickChat(projects[projectId]!)) ? null : outsideCount(index, path, live);
   return live.length + (outside ?? 0);

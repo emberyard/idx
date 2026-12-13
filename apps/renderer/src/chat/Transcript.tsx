@@ -28,6 +28,7 @@ import { useRawTranscript } from './replayRepair';
 import { usePrefs } from '../theme/prefs';
 import { TranscriptRow } from './TranscriptRow';
 import { OutgoingRows, StaleNotSent, useHasOutgoing } from './OutgoingRows';
+import { NoAnswerCard } from './NoAnswerCard';
 import { TranscriptStopError } from './StopErrorCard';
 import { useDelayedFlag, useHistoryPaging } from './useHistoryPaging';
 import { chatSwitchPainted } from '../obs/obs';
@@ -329,6 +330,8 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
         {/* ticket 705: where the chat stands, when it is opened after being idle (one per chat: keyed so the open time is per chat). */}
         {/* ticket 926: a chat that stopped with an error ends with what went wrong and Retry, where the reader's eye already is. */}
         <TranscriptStopErrorMemo sessionId={sessionId} />
+        {/* ticket 1642: the last message got nothing back: said in words, with Retry. */}
+        {sessionId ? <NoAnswerCard key={`noanswer-${sessionId}`} sessionId={sessionId} /> : null}
         <LiveStatusLine sessionId={sessionId} items={items} slot="after" />
         <ModelSubstitutedNote sessionId={sessionId} />
         {/* ticket 1497: the chats that continue this one. */}

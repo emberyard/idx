@@ -11,7 +11,8 @@ import { useAsync } from '../lib/useAsync';
 import { useActions } from '../store/context';
 import { AsyncBoundary, Badge, Button, EmptyState, FoldAllTextButton, FoldChevron, FoldHeader, IconButton, Input, SkeletonList, toast, type FoldMemory, useFold, useFoldGroup } from '../ui';
 import { Card } from './parts';
-import { Section, Sections, SettingRow } from './row';
+import { AdvancedFold, Section, Sections, SettingRow } from './row';
+import { ReportDetails } from './LookExtras';
 import { useUpdateStatus } from '../shell/UpdatePill';
 import { UpdateControls } from '../shell/UpdateControls';
 import { checkFailure, describeUpdate } from '../shell/updateText';
@@ -109,6 +110,7 @@ export function About() {
         )}
         {note && !nightly ? <UpdateCheckNote failure={failure!} onDismiss={() => setDismissed(failure!.key)} /> : null}
       </Section>
+      <AdvancedFold count={nightly ? 9 : 10}>
       <WhatsNewList version={preload().appVersion} />
       {nightly ? null : <Section name={P.sections.previous}><PreviousVersion /></Section>}
       <Section name={P.sections.links} more={<><span className="block">{ABOUT.bringYourOwn}</span><span className="mt-1 block">{ABOUT.gemini}</span><span className="mt-1 block">{ABOUT.independence}</span></>}>
@@ -131,6 +133,8 @@ export function About() {
           <Button size="sm" variant="secondary" aria-label="Open Chromium and Node.js licences" onClick={() => void openRuntimeLicences()}>Open</Button>
         </SettingRow>
       </Section>
+      <ReportDetails />
+      </AdvancedFold>
     </Sections>
   );
 }

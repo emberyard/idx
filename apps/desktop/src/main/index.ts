@@ -852,9 +852,15 @@ async function main(): Promise<void> {
   // only inside Settings ▸ About, so a ready update went unnoticed).
   const N = C.UPDATE_NOTICE;
   const updatePrefsFile = join(userData, C.UPDATE_PREFS_FILE);
+  // IDX-1636 / IDX-1558: Restart to Update from the menu or a notification opens the window's own restart guard (chats and jobs listed, Cancel the default),
+  // never a native box. With no window to ask in, the controller's own native question still guards it.
+  const restartInWindow = (): void => {
+    createLogger('updater')('info', 'restart to update asked from the menu or a notification: opening the restart guard in the window');
+    sendMenuCommand(C.UPDATE_RESTART_SHEET.menuCommand);
+  };
   const notifyUpdate = (n: UpdateNotice): void => {
     if (n.kind === 'ready') {
-      const restart = { label: N.restartButton, run: () => updater.install() };
+      const restart = { label: N.restartButton, run: () => restartInWindow() };
       if (!n.manual) {
         showNotification({ title: N.readyTitle(PRODUCT_NAME, n.version), body: N.readyBody(PRODUCT_NAME) }, () => { void restart.run(); }, [restart]);
         return;
@@ -906,6 +912,7 @@ async function main(): Promise<void> {
   // IDX-1113: a script-built Nightly shows its staged build in the same quiet "Update ready" pill; one click runs the update script's
   // --apply (it asks before stopping a running chat, quits and reopens Nightly). "Check for updates" runs the script.
   let nightlyStaged: string | null = null;
+  let nightlyLaunchError: { why: string; at: number } | null = null; // IDX-1636
   const stagedNow = (): { sha: string; prs: string[]; applyError?: string; failedAt?: number } | null => {
     if (!NIGHTLY_LOCAL) return null;
     const i = readNightlyInfo({ resourcesPath: process.resourcesPath, appPath: app.getAppPath(), home: homedir(), userData });
@@ -913,11 +920,17 @@ async function main(): Promise<void> {
     return i.staged ? { sha: i.staged.sha.slice(0, 9), prs: [], ...(i.applyFailed ? { applyError: i.applyFailed.why, failedAt: i.applyFailed.at } : {}) } : null;
   };
   const nightlyAwareUpdater: Pick<UpdaterController, 'check' | 'install' | 'skip' | 'getStatus'> = !NIGHTLY_LOCAL ? updater : {
-    getStatus: () => { const st = stagedNow(); return st ? { phase: 'ready', version: `Nightly ${st.sha}`, ...(st.applyError ? { applyError: st.applyError, failedAt: st.failedAt } : {}) } : { phase: 'current', version: app.getVersion(), checkedAt: Date.now() }; },
+    getStatus: () => { const st = stagedNow(); const err = st?.applyError ?? nightlyLaunchError?.why; return st ? { phase: 'ready', version: `Nightly ${st.sha}`, ...(err ? { applyError: err, failedAt: st.failedAt ?? nightlyLaunchError?.at ?? 0 } : {}) } : { phase: 'current', version: app.getVersion(), checkedAt: Date.now() }; },
     check: () => { startNightlyScript({ info: readNightlyInfo({ resourcesPath: process.resourcesPath, appPath: app.getAppPath(), home: homedir(), userData }).build, action: 'update', execPath: process.execPath, home: homedir() }); },
-    install: async () => {
-      if (!(await confirmStopChats(NIGHTLY_CHANNEL.words.updateNow))) return;
-      startNightlyScript({ info: readNightlyInfo({ resourcesPath: process.resourcesPath, appPath: app.getAppPath(), home: homedir(), userData }).build, action: 'apply', execPath: process.execPath, home: homedir() });
+    // IDX-1636: the click is logged; `confirmed` = the window's own guard already asked (no native box); a script that cannot start is shown on the card, never silent.
+    install: async (opts) => {
+      const log = createLogger('updater');
+      log('info', `nightly restart requested (confirmed=${opts?.confirmed === true}, staged=${stagedNow()?.sha ?? 'none'})`);
+      if (opts?.confirmed !== true && !(await confirmStopChats(NIGHTLY_CHANNEL.words.updateNow))) { log('info', 'nightly restart declined (chats running)'); return; }
+      const started = startNightlyScript({ info: readNightlyInfo({ resourcesPath: process.resourcesPath, appPath: app.getAppPath(), home: homedir(), userData }).build, action: 'apply', execPath: process.execPath, home: homedir() });
+      log(started ? 'info' : 'error', started ? 'nightly update script started' : 'nightly update script could not start (no repo or scripts/nightly/update.mjs)');
+      nightlyLaunchError = started ? null : { why: NIGHTLY_CHANNEL.words.applyNoScript, at: Date.now() };
+      if (!started) windows.broadcast(IPC.updateStatus, nightlyAwareUpdater.getStatus());
     },
     skip: () => undefined,
   };
@@ -1114,7 +1127,7 @@ async function main(): Promise<void> {
         appName: PRODUCT_NAME,
         platform: process.platform,
         update: updater.getStatus(),
-        installUpdate: () => { void updater.install(); },
+        installUpdate: () => { restartInWindow(); },
         isDev: !app.isPackaged,
         send: sendMenuCommand,
         newWindow: () => { windows.openNew([]); },

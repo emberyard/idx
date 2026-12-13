@@ -47,7 +47,7 @@ describe('Settings > Phone (ticket 624)', () => {
     expect(screen.queryByText(C.notListening)).toBeNull();
     expect(screen.queryByTestId('phone-turn-off')).toBeNull();
     expect(screen.queryByRole('switch', { name: UN })).toBeNull();
-    expect(document.querySelector('[data-advanced-toggle]')).toBeNull();
+    expect(document.querySelector('[data-advanced-toggle]')).toHaveAttribute('aria-expanded', 'false'); // ticket 1680: always there, closed
     expect(screen.getByText(DEVICES.none)).toBeInTheDocument();
   });
 
@@ -119,8 +119,7 @@ describe('Settings > Phone (ticket 624)', () => {
     expect(at('Add a device')).toBe(1);
     expect(at('How devices reach this Mac')).toBe(2);
     expect(at('Phone access')).toBe(3);
-    expect(at('Run without asking')).toBe(4);
-    expect(at('Turned away')).toBe(5);
+    expect(at('Turned away')).toBe(4); // ticket 1680: Run without asking moved inside Advanced
     // A new phone pairs by finding here, so Add a device says where the code is instead of showing one.
     expect(screen.getByText(DEVICES.findPairs)).toBeInTheDocument();
     expect(order.at(-1)).toBe('Advanced');
@@ -132,7 +131,8 @@ describe('Settings > Phone (ticket 624)', () => {
     const toggle = document.querySelector('[data-advanced-toggle]') as HTMLElement;
     expect(toggle.textContent).toMatch(/^Advanced · \d+ settings$/);
     await user.click(toggle);
-    for (const id of ['phone-unencrypted-home', 'phone-away-input', 'phone-relay-input', 'phone-pair-relay', 'phone-pair-lan', 'phone-serve-command']) {
+    expect(document.querySelector('[data-advanced-rows] [data-settings-section="Run without asking"]')).not.toBeNull();
+    for (const id of ['phone-unencrypted-home', 'phone-away-input', 'phone-relay-input', 'phone-pair-relay', 'phone-pair-lan', 'phone-setup-installed']) {
       expect(document.querySelector(`[data-advanced-rows] [data-testid="${id}"]`), id).not.toBeNull();
     }
     expect(screen.getByText(C.pairAnother)).toBeInTheDocument();
@@ -157,6 +157,41 @@ describe('Settings > Phone (ticket 624)', () => {
     expect(PHONE_FIND.copy.pairSwitchHelp).toBe('Off: a new phone pairs by scanning the QR code. On: a phone on the same Wi-Fi can ask to connect and you click its number here.');
     await user.click(sw);
     expect(client.calls.filter((c) => c.method === 'phone.configure').map((c) => c.params)).toContainEqual({ findPair: true });
+  });
+
+  it('IDX-1682: turning phone access on shows the Tailscale QR only when Serve forwards it; Tailscale running without Serve starts the Wi-Fi QR', async () => {
+    for (const [serving, want] of [[true, 'tailscale'], [false, 'lan']] as const) {
+      let status = on({ enabled: false, listening: 'off' });
+      const client = createFakeHost({
+        'phone.status': () => status,
+        'phone.configure': () => { status = on({ lan: false, listening: 'loopback', lanUrls: ['http://192.168.1.5:47624'], tailscale: { installed: true, running: true, dnsName: 'studio.tail1.ts.net', serving, serveCommand: PHONE_REMOTE.tailscale.serveCommand(47624) } }); return status; },
+        'phone.startPairing': () => ({ code: 'ABCD2345', url: 'https://studio.tail1.ts.net/pair', expiresAt: Date.now() + 60_000, qr: [[true]] }) as never,
+      });
+      const { user, unmount } = renderWithIdx(ui, { ...phone, client });
+      await openMore();
+      await user.click(await screen.findByTestId('phone-pair-off'));
+      await waitFor(() => expect(client.calls.some((c) => c.method === 'phone.startPairing')).toBe(true));
+      expect(client.calls.find((c) => c.method === 'phone.startPairing')?.params).toEqual({ via: want });
+      unmount();
+    }
+  });
+
+  it('IDX-1684: Check again reads Tailscale again and the steps follow it (installed, then signed in, then serving)', async () => {
+    let ts: PhoneRemoteStatus['tailscale'] = base().tailscale;
+    const client = createFakeHost({ 'phone.status': () => on({ tailscale: ts }) });
+    const { user } = renderWithIdx(ui, { ...phone, client });
+    await openMore();
+    await openAdvanced(user);
+    expect(await screen.findByTestId('phone-setup-installed')).toHaveAttribute('data-state', 'todo');
+    ts = { installed: true, running: false, backendState: 'NeedsLogin', cliPath: '/Applications/Tailscale.app/Contents/MacOS/Tailscale', serveCommand: '' };
+    await user.click(screen.getByTestId('phone-setup-check'));
+    await waitFor(() => expect(screen.getByTestId('phone-setup-installed')).toHaveAttribute('data-state', 'done'));
+    expect(screen.getByTestId('phone-setup-signedIn-command')).toHaveTextContent('/Applications/Tailscale.app/Contents/MacOS/Tailscale login');
+    ts = { ...ts, running: true, backendState: 'Running', dnsName: 'studio.tail1.ts.net', selfLogin: 'ada@example.com', httpsCerts: true, serving: false };
+    await user.click(screen.getByTestId('phone-setup-check'));
+    await waitFor(() => expect(screen.getByTestId('phone-setup-signedIn')).toHaveAttribute('data-state', 'done'));
+    expect(screen.getByTestId('phone-serve-command')).toHaveTextContent(`/Applications/Tailscale.app/Contents/MacOS/Tailscale serve --bg --https=443 http://127.0.0.1:${PHONE_REMOTE.defaultPort}`);
+    expect(screen.getByTestId('phone-setup-phone')).toHaveTextContent('ada@example.com');
   });
 
   it('ticket 1362: "Let phones on this Wi-Fi find this Mac" is the one off-switch, in Advanced ▸ Home Wi-Fi, and writes find; Tailscale is named once', async () => {
@@ -223,6 +258,7 @@ describe('Settings > Phone (ticket 624)', () => {
     });
     const { user } = renderWithIdx(ui, { ...phone, client });
     await openMore();
+    await openAdvanced(user);
     const sw = await screen.findByRole('switch', { name: C.bypassFromPhone });
     expect(sw).toBeChecked();
     expect(screen.getByText(C.bypassFromPhoneHelp)).toBeInTheDocument();
@@ -319,8 +355,8 @@ describe('Settings > Phone (ticket 624)', () => {
     await openAdvanced(user);
     expect(await screen.findByText(new RegExp(C.tailscaleMissing))).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Get Tailscale' })).toBeInTheDocument();
-    expect(screen.getByTestId('phone-serve-command')).toHaveTextContent(`tailscale serve --bg --https=443 http://127.0.0.1:${PHONE_REMOTE.defaultPort}`);
-    for (const step of C.tailscaleSteps) expect(screen.getByText(step)).toBeInTheDocument();
+    expect(screen.getByTestId('phone-setup-installed')).toHaveAttribute('data-state', 'todo');
+    expect(screen.getByTestId('phone-setup-signedIn')).toHaveAttribute('data-state', 'waiting');
     expect(screen.queryByTestId('phone-pair-tailscale')).toBeNull();
     expect(screen.getByTestId('phone-pair-lan')).toBeDisabled();
     expect(screen.getByText(C.pairNeedsAddress)).toBeInTheDocument();
@@ -487,6 +523,7 @@ describe('Settings > Phone (ticket 624)', () => {
     const { user } = renderWithIdx(ui, { ...phone, client });
     await openMore();
     await screen.findByTestId('phone-pair-off');
+    await user.click(document.querySelector('[data-advanced-toggle]') as HTMLElement);
     expect(document.querySelectorAll('[data-setting-key="phoneAccessDefault"]')).toHaveLength(1);
     const trigger = await screen.findByRole('button', { name: 'Claude Remote Control for new chats: Off' });
     await waitFor(() => expect(trigger).toBeEnabled());

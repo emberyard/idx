@@ -36,13 +36,21 @@ function DeleteRow({ label, help, action, title, body, confirm, disabled, run }:
  * and names. Export moved to Activity. Each delete names exactly what goes and asks first.
  */
 export function RecordedActivity() {
+  return (
+    <Section name={P.sections.recorded}>
+      <SwitchRow k="usageTracking" more={`${U.blurb} ${T.switchNote}`} />
+    </Section>
+  );
+}
+
+/** ticket 1680: the archive size limit and the two deletes sit under Advanced; the switch above stays in view. */
+export function LedgerRows() {
   const client = useClient();
   const usage = useAsync(() => client.call('usage.status', {}), [client]);
   const time = useAsync(() => client.call('time.status', {}), [client]);
   const fail = (title: string) => (err: unknown) => { toast({ title, description: err instanceof Error ? err.message : String(err), tone: 'error' }); };
   return (
     <Section name={P.sections.recorded}>
-      <SwitchRow k="usageTracking" more={`${U.blurb} ${T.switchNote}`} />
       <NumberRow k="usageArchiveCapGb" enc={CAP_ENC} unit="GB" min={USAGE_LEDGER_STORE.capGb.min} max={USAGE_LEDGER_STORE.capGb.max} placeholder={String(USAGE_LEDGER_STORE.capGb.default)} />
       <DeleteRow label={P.usageDeleteLabel} help={P.usageDeleteHelp(usage.data ? usage.data.rows : null)} action={P.deleteAction}
         title={P.usageDeleteTitle} body={<p>{P.usageDeleteBody}</p>} confirm={P.usageDeleteConfirm} disabled={!usage.data || usage.data.rows === 0}

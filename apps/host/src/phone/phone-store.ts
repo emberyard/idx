@@ -33,7 +33,7 @@ const Config = z.object({ enabled: z.boolean(), lan: z.boolean(), port: z.number
   relay: z.string().nullable().optional(),
   /** IDX-1335 (finding 5): Run without asking from the phone, Settings ▸ Phone on the Mac. Absent = on (what every phone could do before). */
   bypassFromPhone: z.boolean().optional(),
-  /** IDX-1347: false = unsealed home Wi-Fi connections are refused. Absent = allowed (as before). */
+  /** IDX-1347, IDX-1675: true = unsealed (plain http) home Wi-Fi connections are allowed. Absent or false = refused. A store written before IDX-1675 with home Wi-Fi on and no value is read as true (that owner's choice is kept). */
   plainHome: z.boolean().optional(),
   /** IDX-1356 R4-6: "Let phones on this Wi-Fi find this Mac". Absent or null = decided by what the Mac already had (`findOnFor`). */
   find: z.boolean().nullable().optional(),
@@ -201,7 +201,11 @@ export class PhoneStore {
     if (!row) return fallback;
     let parsed: ReturnType<typeof StoredConfig.safeParse> | null = null;
     try { parsed = StoredConfig.safeParse(JSON.parse(row.value)); } catch { parsed = null; }
-    if (parsed?.success) { this.damagedRow = false; return parsed.data; }
+    if (parsed?.success) {
+      this.damagedRow = false;
+      // IDX-1675: before this, home Wi-Fi on with no stored value meant plain http was allowed; that stays the choice of an owner who already had it.
+      return parsed.data.lan && parsed.data.plainHome === undefined ? { ...parsed.data, plainHome: true } : parsed.data;
+    }
     this.damagedRow = true;
     return { ...fallback, enabled: false };
   }
@@ -223,7 +227,11 @@ export class PhoneStore {
   }
 
   setConfig(patch: { [K in keyof PhoneConfig]?: PhoneConfig[K] | undefined }): PhoneConfig {
-    const raw = StoredConfig.parse({ ...this.stored(), ...Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined)) });
+    const before = this.stored();
+    const merged = { ...before, ...Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined)) };
+    // IDX-1675: turning home Wi-Fi on newly never turns plain http on with it; plain http is its own switch. (A stored legacy "on" was read as true above.)
+    if (patch.lan === true && before.plainHome === undefined && patch.plainHome === undefined) merged.plainHome = false;
+    const raw = StoredConfig.parse(merged);
     this.write(CONFIG_KEY, raw);
     return { ...raw, enabled: raw.enabled ?? this.defaultOn };
   }

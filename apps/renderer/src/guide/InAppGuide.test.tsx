@@ -2,7 +2,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { act, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { GUIDE, LABS, SHORTCUTS, keysFor, renderKnowledgeTransfer, type ShortcutId } from '#config';
+import { GUIDE, LABS, finishedLab, SHORTCUTS, keysFor, renderKnowledgeTransfer, type ShortcutId } from '#config';
 import { formatShortcut } from '../lib/format';
 import { renderWithIdx } from '../test/render';
 import { PAGE_LIST } from '../settings/settingsIndex';
@@ -50,21 +50,12 @@ describe('ticket 205 in-app guide', () => {
     expect(store.getState().view).toBe('settings');
   });
 
-  it('ships On, and Off hides the body', () => {
-    expect(LABS.features.find((f) => f.id === GUIDE.labId)).toMatchObject({ name: 'Guide', ships: 'on' });
+  it('is a finished lab (IDX-1680): always on, a stored Off is not read', () => {
+    expect(finishedLab(GUIDE.labId)).toBe(true);
+    expect(LABS.features.find((f) => f.id === GUIDE.labId)).toBeUndefined();
     useInAppGuide.setState({ open: true });
-    useLabsStore.setState({
-      snapshot: {
-        features: [{
-          id: GUIDE.labId, name: 'Guide', what: 'w', writes: 'w', since: '0.1.61', ships: 'on',
-          limited: { kind: 'projects' }, state: 'off', projects: [], cap: null,
-        }],
-      },
-      load: 'ready',
-    });
     renderWithIdx(<InAppGuide />);
-    expect(screen.getByTestId('in-app-guide-off')).toBeInTheDocument();
-    expect(screen.queryByTestId('in-app-guide')).toBeNull();
+    expect(screen.queryByTestId('in-app-guide-off')).toBeNull();
   });
 
   it('docs/KT.md matches the shortcut list, the Settings pages and the Labs list', () => {

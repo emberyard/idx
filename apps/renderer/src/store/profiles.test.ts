@@ -46,7 +46,7 @@ describe('profiles', () => {
     expect(host.calls.find((c) => c.method === 'session.create')?.params).toMatchObject({ projectId: 'p2', profileId: 'bedrock' });
 
     await actions.openProject('p1');
-    expect(store.getState().draft.profileId).toBe('gemini');
+    expect(store.getState().draft.profileId).toBe('bedrock'); // ticket 1720: the account last used on any chat, not p1's own memory
     expect(profileForProject([personal], 'p1')).toBe('personal'); // a vanished profile falls back
   });
 });

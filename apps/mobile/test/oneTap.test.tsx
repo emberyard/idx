@@ -152,7 +152,7 @@ describe('Run without asking, once per project (item 2)', () => {
   it('asks once in a project, then switching is one tap with no prompt; every call carries confirmBypass', async () => {
     const { conn, calls } = fake();
     await chat(conn);
-    await fireEvent.press(screen.getByTestId('chat-details'));
+    await fireEvent.press(screen.getByTestId('chat-menu-open')); await fireEvent.press(screen.getByTestId('chat-menu-settings'));
     await fireEvent.press(screen.getByTestId('mode-bypass'));
     expect(screen.getByTestId('bypass-confirm')).toBeTruthy();
     await act(async () => { await fireEvent.press(screen.getByTestId('bypass-ok')); });
@@ -165,7 +165,7 @@ describe('Run without asking, once per project (item 2)', () => {
   it('a project the Mac already confirmed never asks, and still sends the flag a released Mac checks', async () => {
     const { conn, calls } = fake();
     await chat(conn, { ...NO_FACTS, bypassConfirmed: { p: true } });
-    await fireEvent.press(screen.getByTestId('chat-details'));
+    await fireEvent.press(screen.getByTestId('chat-menu-open')); await fireEvent.press(screen.getByTestId('chat-menu-settings'));
     await act(async () => { await fireEvent.press(screen.getByTestId('mode-bypass')); });
     expect(screen.queryByTestId('bypass-confirm')).toBeNull();
     expect(setModes(calls)).toEqual([{ id: 's', mode: 'bypass', confirmBypass: true }]);

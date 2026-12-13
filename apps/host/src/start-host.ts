@@ -103,6 +103,8 @@ import { RUN_WATCH } from '@idx/protocol/config-run-watch';
 import { RunWatchService, readTokens } from './runwatch/run-watch-service.js';
 import { RealSmokeScheduler, SmokeStore, runRealSmoke } from './smoke/real-smoke.js';
 import { TimeLedger } from './time/time-ledger.js';
+import { EventFeed } from './events/event-feed.js';
+import { EVENT_FEED } from '@idx/protocol/config-event-feed';
 import { SignalsService, type SignalsSender } from './signals/signals-service.js';
 import { postSignals } from './signals/signals-send.js';
 import { macProductVersion } from './signals/signals-machine.js';
@@ -128,6 +130,7 @@ import { ShipRunner, ghBinaryFor } from './git/git-run.js';
 import { buildShipHost } from './git/ship-wiring.js';
 import { PrService } from './links/pr-service.js';
 import { shipHoldReason } from './git/ship-hold.js';
+import { SelfKillGuard } from './approvals/self-kill-guard.js';
 import { SyncCheckService } from './sync/sync-check-service.js';
 import { ChatRecapReader } from './recap/chat-recap.js';
 import { SafetyPrefsService } from './safety/safety-prefs.js';
@@ -169,6 +172,8 @@ import { RecallService } from './recall/recall-service.js';
 import { MacActivityIndex } from './usage/mac-index.js';
 import { warmFixedEvents } from './usage/usage-cost-cache.js';
 import { startLoopWatch, type LoopWatch } from './health/loop-watch.js';
+import { nameTimers } from './health/timer-names.js';
+import { accountOfFileLookup } from './usage/account-of-file.js';
 import { recallHomes as defaultRecallHomes } from './recall/sources.js';
 import { samePlace } from './accounts/account-folders.js';
 import type { RecallHomes } from './recall/sources.js';
@@ -176,7 +181,7 @@ import type { StoreHomes } from './outside/stores.js';
 import { KeepAwakeService } from './power/keep-awake-service.js';
 import { ErrorStore } from '@idx/protocol/log-file';
 import { FRECENCY } from '@idx/protocol/config-frecency';
-import { ACCOUNT_KIND_INFO, ENV_FAKE_DRIVER, AGENT_CHOICE_LABEL, AGENT_PRESENCE, agentSwitchedOff, ANTIGRAVITY, APPROVALS, CODEX_CLI, COMPOSER, QUIET_FILES, CLI_BRIDGE, CHAT_MEMORY, CHAT_PROCESSES, CONTEXT_CHANGES, CONTEXT_INTEL, CONTEXT_REVIEW, GROK_CLI, HEALTH, LABS, LESSONS, LIMIT_CARD, OBSERVABILITY, REAL_SMOKE, TURN, UNITS, USAGE_BAR, USAGE_LEDGER, USAGE_SAMPLES, type LabFeature } from '@idx/protocol/config';
+import { ACCOUNT_KIND_INFO, AGENT_UPDATES, ENV_FAKE_DRIVER, AGENT_CHOICE_LABEL, AGENT_PRESENCE, agentSwitchedOff, ANTIGRAVITY, APPROVALS, CODEX_CLI, COMPOSER, QUIET_FILES, CLI_BRIDGE, CHAT_MEMORY, CHAT_PROCESSES, CONTEXT_CHANGES, CONTEXT_INTEL, CONTEXT_REVIEW, GROK_CLI, HEALTH, LABS, LESSONS, LIMIT_CARD, OBSERVABILITY, REAL_SMOKE, TURN, UNITS, USAGE_BAR, USAGE_LEDGER, USAGE_SAMPLES, type LabFeature } from '@idx/protocol/config';
 import { TIME_LEDGER } from '@idx/protocol/config-time-ledger';
 import { describeError } from '@idx/protocol/observability';
 import { dirname, join } from 'node:path';
@@ -192,6 +197,8 @@ import { createAddedAcpDriver, createKimiDriver } from '@idx/adapter-kimi';
 import { ACP_COPY, ACP_USAGE } from '@idx/protocol/config-acp-agents';
 import { AcpAgentService } from './acp/acp-agent-service.js';
 import { OpenCodeCliService } from './opencode/opencode-cli-service.js';
+import { VeniceCatalog, type VeniceFetch } from './opencode/venice-catalog.js';
+import { VENICE } from '@idx/protocol/config-venice';
 import { createOpenCodeDriver } from '@idx/adapter-opencode';
 import { DshCliService } from './dsh/dsh-cli-service.js';
 import { createDshDriver } from '@idx/adapter-dsh';
@@ -273,6 +280,8 @@ export interface StartHostOptions {
   kimiProbe?: ((ctx: { kimiCli: KimiCliService; paths: IdxPaths }) => NonNullable<AccountServiceDeps['kimiProbe']>) | undefined;
   /** IDX-970: the same for an OpenCode account. */
   opencodeProbe?: ((ctx: { opencodeCli: OpenCodeCliService; paths: IdxPaths }) => NonNullable<AccountServiceDeps['opencodeProbe']>) | undefined;
+  /** IDX-1700: the fetch used to read Venice's public model list (tests pass a fake; a fake-driver host never reads it). */
+  veniceFetch?: VeniceFetch | undefined;
   /** Tests: a resolver with injected filesystem / shell. */
   claudeCli?: ClaudeCliService | undefined;
   /** IDX-38: injectable Gemini CLI finder (tests). */
@@ -330,6 +339,8 @@ export interface StartHostOptions {
   /** Ticket 1583 tests: a stand-in sender (no real request ever leaves a test) and an environment, so each off switch can be driven. */
   /** IDX-1601: the second-thread stall watch (names what held the thread; writes to `host.jsonl`). Default on, except under vitest. `blockedMs` / `pollMs` shorten it for a test. */
   loopWatch?: boolean | { blockedMs?: number; pollMs?: number } | undefined;
+  /** IDX-1716 tests: no event feed timer (the feed still writes at start and before each tool answer). */
+  eventFeedTimers?: boolean | undefined;
   signals?: { send?: SignalsSender; env?: Record<string, string | undefined>; channel?: 'stable' | 'nightly' | 'dev'; fakeDriver?: boolean; timers?: boolean } | undefined;
   /** IDX-1362: phone access for a Mac that never switched it. Default on, except under vitest or with `ENV_PHONE_DEFAULT_OFF=1`. */
   phoneDefaultOn?: boolean | undefined;
@@ -501,6 +512,8 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   const loopWatch: LoopWatch | null = watchOpt === false
     ? null
     : startLoopWatch(join(paths.logs, OBSERVABILITY.log.hostFile), { onError: (err) => { log('the stall watch could not start', err); }, ...(typeof watchOpt === 'object' ? watchOpt : {}) });
+  // IDX-1670: every timer callback is a named section too, so a stall inside a timer names the timer (it read "no named task" before).
+  const unnameTimers = loopWatch ? nameTimers(loopWatch) : null;
   try {
     server = await startRpcServer({
       ...(loopWatch ? { trace: loopWatch } : {}),
@@ -518,7 +531,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
       },
     });
   } catch (err) {
-    loopWatch?.stop();
+    unnameTimers?.(); loopWatch?.stop();
     db.close();
     releaseLock(paths.lockfile);
     throw err;
@@ -540,7 +553,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   let accountsRef: AccountService | null = null;
   let settingsRef: SettingsService | null = null;
   let presenceRef: AgentPresence | null = null;
-  /** Ticket 1387: the person switched this agent off (Settings › Agents and accounts, the old Kimi/OpenCode switches, Labs › Codex). Read live. */
+  /** Ticket 1387: the person switched this agent off (Settings › Agents, the old Kimi/OpenCode switches, Labs › Codex). Read live. */
   const agentOff = (agent: string): boolean => agentSwitchedOff(settingsRef?.get(), agent) || (agent === 'codex' && labs.state(CODEX_CLI.labId) === 'off');
   /** Switched off, or known to be missing here: nothing runs it, nothing offers it. */
   const agentCannotRun = (agent: string): boolean => agentOff(agent) || (presenceRef !== null && !presenceRef.usable(agent as PresenceAgent));
@@ -603,6 +616,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     changed: (state) => deps.broadcast('agentUpdates.changed', { state }),
     busy: () => new Set(snoozeStore.listSessions({}).filter((x) => x.status === 'working').map((x) => x.kind)),
     off: agentOff, // Ticket 1387: no update check for a switched-off agent
+    backupDir: join(paths.root, AGENT_UPDATES.major.backupFolder), // IDX-1706
   }) : undefined;
   const rules = new RulesService({ db: deps.db, now: deps.now, settings });
   const intel = new IntelService({ paths: deps.paths, now: deps.now, log: deps.log, settings, projects });
@@ -623,7 +637,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   }, now, log });
   if (!options.noSmokeScheduler) smokeScheduler.start();
   const safety = new SafetyPrefsService({ db, now, changed: (snap) => deps.broadcast('safety.changed', snap) });
-  // IDX-708: Settings ▸ Labs. The test row exists only when a test asks for it (never in a shipped registry).
+  // IDX-708: Settings ▸ Chats ▸ Beta features. The test row exists only when a test asks for it (never in a shipped registry).
   // IDX-742: first run of a brand-new data folder: Autonomous (Bypass + the held list). An existing install is never changed here (it gets the one-time offer).
   if (options.autonomousDefault === true && !safety.get().imported && (db.prepare('SELECT COUNT(*) AS n FROM sessions').get() as { n: number }).n === 0) {
     safety.set({ alwaysBypass: true, alwaysBypassIntroduced: true });
@@ -692,8 +706,10 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   const usageResets = new UsageResets({ db, now, log, enabled: () => usage.enabled() });
   const liveUsage = new LiveRecorder({ ledger: msgLedger, db, now, account: (id) => ({ kind: profiles.kind(id) }) });
   const usageSamples = new UsageSamples({ db, now, log, enabled: () => usage.enabled(), onRollover: (accountId, windowId) => { usageResets.onRollover(accountId, windowId); } });
+  const venice = new VeniceCatalog({ allowed: () => labs.allows(VENICE.labId) && (options.veniceFetch !== undefined || process.env[ENV_FAKE_DRIVER] !== '1'), now, log: (m) => log(m), ...(options.veniceFetch ? { fetch: options.veniceFetch } : {}) });
   const accounts = new AccountService({
     samples: usageSamples,
+    veniceJoin: (models) => venice.join(models),
     profiles, now, log, claudePath: () => claudeCli.ensure(), geminiPath: () => geminiCli.path(),
     agentOff, // Ticket 1387: no warm-up probe for a switched-off agent
     showLocalModels: () => settings.get().showLocalModels !== false,
@@ -726,7 +742,9 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   }
   // IDX-1166: the chat's ship hold (table `ship_state`), read on every request of a Claude chat in Bypass and by the approval service.
   const shipStore = new ShipStore(db);
-  const given = typeof options.drivers === 'function' ? options.drivers({ claudeCli, settings, paths, labs, shipHold: (sid, tool, input) => { let held = true; try { held = shipStore.held(sid); } catch { /* a failing lookup holds a push rather than letting it through */ } return shipHoldReason(held, tool, input); } }) : options.drivers;
+  // IDX-1719: a kill by name that would stop IDX itself (read against the live process list) is held in every mode, Bypass included.
+  const selfKillGuard = new SelfKillGuard({ log });
+  const given = typeof options.drivers === 'function' ? options.drivers({ claudeCli, settings, paths, labs, shipHold: (sid, tool, input) => { let held = true; try { held = shipStore.held(sid); } catch { /* a failing lookup holds a push rather than letting it through */ } return shipHoldReason(held, tool, input) ?? selfKillGuard.reason(tool, input); } }) : options.drivers;
   // Mutable on purpose: subsystem E adds its drivers after the services exist (SessionService keeps this reference).
   const drivers: DriverRegistry = { ...given };
   const modelProbe = options.modelProbe?.({ claudeCli, paths });
@@ -782,6 +800,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     ran: (r) => bypassNotifier.add(r),
     // IDX-1166: the agent's own push and PR writes are held in every mode while the chat's ship hold is on.
     shipHeld: (sid) => shipStore.held(sid),
+    selfKill: (tool, input) => selfKillGuard.reason(tool, input),
   });
   let sessionsRef: SessionService | null = null;
   let masterFreshRef: MasterFresh | null = null;
@@ -912,6 +931,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     toolboxHandsServer: (kind, chatId) => toolboxRef.current?.handsServer(kind, chatId) === true,
     toolboxCommands: (kind, projectId) => toolboxRef.current?.commands(kind, projectId) ?? [],
     ship: shipStore,
+    selfKill: (tool, input) => selfKillGuard.reason(tool, input),
     jobHistory: history,
     laneWorkspace: (sessionId) => laneWorktreeOf(db, sessionId),
     copyWorkspace: (sessionId) => copies?.pathFor(sessionId) ?? null,
@@ -1152,7 +1172,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     skip: usageAgentsOff,
     held: (sessionId) => { const x = sessions.heldBy([sessionId]); return x ? { sessionId: x.id, projectId: x.projectId, profileId: x.profileId } : undefined; },
     projectOf: (folder) => projects.list().find((p) => !p.archived && p.path === folder)?.id,
-    accountOfFile: (file) => { const a = claudeAccountFolders().filter((x) => file.startsWith(x.folder.endsWith('/') ? x.folder : `${x.folder}/`)).sort((x, y) => y.folder.length - x.folder.length)[0]; return a ? { id: a.id, plan: a.plan } : undefined; },
+    accountOfFile: accountOfFileLookup(claudeAccountFolders, now), // IDX-1681: one folder list per 10 s, not a realpath per file
     afterPass: () => { usageResets.sweep(); },
   });
   const usageArchive = new FileArchive({
@@ -1165,7 +1185,8 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     // IDX-1595: the Usage tab's one question asks the older source only for what the ledger does not cover.
     activity: {
       metered: (id) => { try { return profiles.isMetered(id); } catch { return undefined; } },
-      older: (q) => { if (q.scope === 'mac') { macActivity.ensureStarted(); return macActivity.query(q); } return usage.activity(q); },
+      // IDX-1575: lean = the grouped rows only (this line reads nothing else), so the host's one thread is not held for the full answer.
+      older: (q) => { if (q.scope === 'mac') { macActivity.ensureStarted(); return macActivity.query(q, true); } return usage.activity(q, true); },
       describeOutside: (cli, nativeId) => recall.describe(cli as never, nativeId),
     } });
   onAccountAnswered = (id) => { void usageMonitor.afterReply(id); };
@@ -1192,7 +1213,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   // into counts, and leaves a chat the app itself ran to the usage ledger. An agent that is off or not on this Mac is never read.
   const macActivity = new MacActivityIndex({
     db, log, now,
-    ledger: (q) => usage.activity(q),
+    ledger: (q, lean) => usage.activity(q, lean),
     describe: (cli, nativeId) => recall.describe(cli as never, nativeId),
     projects: { byPath: (folder) => { const p = projects.list().find((x) => !x.archived && x.path === folder); return p ? { id: p.id, name: p.name } : undefined; } },
     homes: () => {
@@ -1247,6 +1268,13 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   // Before any handler is registered, so no focus report can open a span that recovery would then close: closes what a crash left open
   // (at its last heartbeat) and writes the "IDX closed" gap since the last run.
   try { time.start(); } catch (err) { log('time ledger start failed', err); }
+  // IDX-1716: the daily event file, a read-only view over the ledgers above (after the time ledger's start, which closes what a crash left open).
+  const eventFeed = new EventFeed({
+    db, now, root: paths.root, settings, log, labOn: () => labs.allows(EVENT_FEED.labId),
+    approvalsFile: join(paths.root, APPROVALS.logFile), errorsFile: errors.path,
+    ...(options.eventFeedTimers === false ? { timers: false } : {}),
+  });
+  try { eventFeed.start(); } catch (err) { log('event feed start failed', err); }
   keepAwake.start();
   allowOnce = (sid, pid, rule) => sessions.answerPermission(sid, pid, 'allow', rule === undefined ? {} : { rule });
   applyNavMigration(projects, db, log);
@@ -1648,6 +1676,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     machine: () => ({ load1: loadavg()[0] ?? 0, cores: cpus().length }),
     drive: (p) => browserDrive.ask(p),
     toolbox: (tool, args, chatId) => toolbox.handle(tool, args, chatId),
+    events: eventFeed,
   });
   // IDX-1334: a scoped connection (an agent's tool server) is told to the bridge, which refuses the tools that approve, change settings or modes.
   server.handle('mcp.call', (p, client) => cliBridge.call(p.tool, p.args, p.caller, p.callerToken, { scoped: client.role !== undefined && client.role !== 'full' }));
@@ -1676,9 +1705,10 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     close: (id) => subsystemE.terminals.close(id), has: (id) => subsystemE.terminals.has(id),
     // IDX-422: Continue after a restart resumes a restored tab and types the note.
     restoredPending: (id) => subsystemE.terminals.restoredPending(id), rerun: async (id) => { await subsystemE.terminals.rerun(id); },
+    relaunch: (id) => subsystemE.terminals.rerun(id, true, true), // IDX-1652
     write: (id, d) => subsystemE.terminals.write(id, d), listen: (id, cb) => subsystemE.terminals.listen(id, cb),
     text: (id) => subsystemE.terminals.text(id),
-    acceptsPaste: (id) => subsystemE.terminals.acceptsPaste(id), quietMs: (id) => subsystemE.terminals.quietMs(id), writeAgent: (id, d) => subsystemE.terminals.writeAgent(id, d), // IDX-1662
+    acceptsPaste: (id) => subsystemE.terminals.acceptsPaste(id), quietMs: (id) => subsystemE.terminals.quietMs(id), lineOpen: (id) => subsystemE.terminals.lineOpen(id), writeAgent: (id, d) => subsystemE.terminals.writeAgent(id, d), // IDX-1662
   });
   // IDX-458: Grok chats over ACP, wherever a real CLI runs (the fake-driver host has no Grok).
   if (options.claudePreflight && drivers.grok === undefined) drivers.grok = (sessionId) => new GrokDriver(sessionId, { grokPath: () => grokCli.path(), baseEnv: { ...process.env }, clientVersion: HOST_VERSION, extraEnv: () => (settings.get().grokUseClaudeSetup === true ? {} : { ...GROK_CLI.leanEnv }) });
@@ -1742,7 +1772,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     // IDX-1601: the Activity page's corrected costs are worked out in the background, a chat at a time, so its first question is not the one that pays.
     setTimeout(() => { try { if (db.open) warmFixedEvents(db).catch((err: unknown) => { log('activity cost warm-up failed', err); }); } catch (err) { log('activity cost warm-up failed', err); } }, 20_000).unref();
   } catch (err) {
-    loopWatch?.stop();
+    unnameTimers?.(); loopWatch?.stop();
     toolbox.stop();
     await subsystemE.dispose();
     await server.close();
@@ -1755,7 +1785,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   void phone.start();
   // IDX-158: a previous host that died hard left its process groups recorded; stop them before anything starts.
   phase('backups', () => { backups.start(); }, undefined);
-  const childRegistry = new ChildRegistry({ path: join(paths.root, CHAT_PROCESSES.childrenFile), log: (m) => log(m) });
+  const childRegistry = new ChildRegistry({ path: join(paths.root, CHAT_PROCESSES.childrenFile), dataDir: paths.root, log: (m) => log(m) });
   const reapedGroups = childRegistry.start().catch((err: unknown) => { log('child reap failed', err); return []; });
   phase('resource budget', () => { budget.start(envNumber(CHAT_PROCESSES.envCheckIntervalMs)); }, undefined);
   // IDX-192: the v0.1.17/18 blank-chat leftovers are archived once (with the usual notice); after that only if the person opts in.
@@ -1861,11 +1891,12 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
         copies?.stopSweep();
         orchestration.stop_();
         outside.stop();
-        loopWatch?.stop();
+        unnameTimers?.(); loopWatch?.stop();
         macActivity.stop();
         recall.stop();
         toolbox.stop();
         time.close();
+        eventFeed.stop();
         macPresence.stop();
         await phone.close();
         await subsystemE.dispose();
@@ -1878,7 +1909,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
       } finally {
         // Always, even when a step above throws or a chat never finishes starting.
         try { db.close(); } catch (err) { log('database close failed', err); }
-        recordCleanState(paths.root, migrations.length, now());
+        recordCleanState(paths.root, migrations.length, now(), { stop: true });
         releaseLock(paths.lockfile);
       }
     },

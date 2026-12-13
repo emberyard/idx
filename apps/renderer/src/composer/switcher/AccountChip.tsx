@@ -1,10 +1,11 @@
-import { ACCOUNT_REFUSED, LIMITS_TABLE, MODEL_SWITCHER, USAGE_STRIP, type AgentChoice } from '#config';
+import { ACCOUNT_REFUSED, LIMIT_REACHED, LIMITS_TABLE, MODEL_SWITCHER, USAGE_STRIP, type AgentChoice } from '#config';
 import { brandIconForAccountKind } from '@idx/protocol/brand-icons';
 import { limitBar, limitBarOf, limitView, type AccountLimitView } from '@idx/protocol/limit-view';
 import { limitsRow, planRank, windowUseFirst } from '@idx/protocol/limit-table';
 import { ChevronDown, Laptop } from 'lucide-react';
-import { type KeyboardEvent, useMemo, useRef, useState } from 'react';
+import { type KeyboardEvent, type ReactNode, useMemo, useRef, useState } from 'react';
 import { accountTag, agentNameOf } from '../../accounts/shortName';
+import { whenText } from '../../accounts/limit';
 import { capabilitiesOf } from '../../accounts/capabilities';
 import { accountRefusal, planOf, useAccountMeta } from '../../accounts/meta';
 import { useSwitchFlow } from '../../accounts/SwitchAccount';
@@ -20,7 +21,7 @@ import { Button, LimitMeter, limitTextTone, Popover, Row, Tooltip } from '../../
 import { CliMark } from '../../ui/CliMark';
 import { useLimitChip } from '../../usage/useLimitChip';
 import { accountControlShown, isLocalAccount } from './accountChoices';
-import { accountReaches, chatsForReach, pickerProfiles, planSwitch, switchAccount, type SwitchAccount } from './switcherModel';
+import { accountModelCaps, accountReaches, chatsForReach, pickerProfiles, planSwitch, switchAccount, type SwitchAccount } from './switcherModel';
 
 /**
  * ticket 1573: the account control, its own chip left of the model chip. It shows the agent mark, the account's name and what is left
@@ -51,6 +52,8 @@ interface Entry {
   bar: ReturnType<typeof limitBarOf> | undefined;
   useFirst: boolean;
   note: string | undefined;
+  /** ticket 1672: a cap on one model of this account, said quietly beside the all-models figure. */
+  cap?: string | undefined;
   low: boolean;
   reached: boolean;
   /** Ticket 1649: the CLI's own words when it refused this account. */
@@ -58,7 +61,8 @@ interface Entry {
 }
 interface Group { key: string; name: string; local: boolean; mark: Profile; entries: Entry[] }
 
-export function AccountChip({ scope, anchorRef }: { scope: string; anchorRef?: React.RefObject<HTMLButtonElement | null> }) {
+/** ticket 1707: the account choices of the chat in front (the account chip and the Account picker read the same list and the same rule). */
+export function useAccountChoices({ ownAgentOnly = false }: { /** ticket 1707: the Account picker lists the accounts of the harness in use only (the Harness picker changes harness). */ ownAgentOnly?: boolean } = {}) {
   const chatId = useChatSessionId();
   const actions = useActions();
   const store = useIdxStore();
@@ -76,22 +80,18 @@ export function AccountChip({ scope, anchorRef }: { scope: string; anchorRef?: R
   const sessionsAll = useIdx((s) => s.sessions);
   const messagesAll = useIdx((s) => s.messages);
   const reaches = useMemo(() => accountReaches(profiles, usage, chatsForReach(sessionsAll, messagesAll), now, chatId), [profiles, usage, sessionsAll, messagesAll, now, chatId]);
-  const [open, setOpen] = useState(false);
+  const modelCaps = useMemo(() => accountModelCaps(profiles, usage, chatsForReach(sessionsAll, messagesAll), now, chatId), [profiles, usage, sessionsAll, messagesAll, now, chatId]);
   const [askMetered, setAskMetered] = useState<Profile | null>(null);
-  const own = useRef<HTMLButtonElement>(null);
-  const ref = anchorRef ?? own;
   const flow = useSwitchFlow(chatId);
-  const limit = useLimitChip(profile, null);
-  const show = accountControlShown(profiles, profile);
 
   const groups = useMemo((): Group[] => {
     if (!profile) return [];
     const offered = pickerProfiles(profiles, profile.id).shown.filter((p) => p.off !== true);
     // A started chat keeps its agent (the CLI is fixed after the first send): only accounts of that agent are offered.
-    const pool = chatId ? offered.filter((p) => kindInfo(p).agent === cli && (cli !== 'acp' || (p.config?.acpAgentId ?? p.id) === (profile.config?.acpAgentId ?? profile.id))) : offered;
+    const pool = chatId || ownAgentOnly ? offered.filter((p) => kindInfo(p).agent === cli && (cli !== 'acp' || (p.config?.acpAgentId ?? p.id) === (profile.config?.acpAgentId ?? profile.id))) : offered;
     const entryOf = (p: Profile): Entry => {
       const planWindows = capabilitiesOf(p).usageStyle === 'plan-windows';
-      const view: AccountLimitView | undefined = planWindows ? limitView(usage[p.id], now, {}) : undefined;
+      const view: AccountLimitView | undefined = planWindows ? limitView(usage[p.id], now, { model: '' }) : undefined;
       const row = limitsRow(p.label, view, now);
       const tight = view?.tightest;
       const useFirst = (view?.windows ?? []).some((w) => windowUseFirst(w, now));
@@ -99,7 +99,9 @@ export function AccountChip({ scope, anchorRef }: { scope: string; anchorRef?: R
       if (refusal !== undefined) return { profile: p, name: accountTag(p, offered) ?? agentNameOf(p), plan: planOf(details[p.id]), left: undefined, resetIn: undefined, bar: undefined, useFirst: false, note: undefined, low: false, reached: false, refusal };
       const reach = reaches[p.id] ?? null;
       const note = row.left !== undefined || reach ? undefined : capabilitiesOf(p).billing === 'per-token' ? T.payPerUse : isLocalAccount(p) ? C.localMeta : T.notReported;
-      return { profile: p, name: accountTag(p, offered) ?? agentNameOf(p), plan: planOf(details[p.id]), left: reach ? 0 : row.left, resetIn: row.resetIn, bar: reach ? limitBar({ percent: 100, reached: true }) : tight && row.left !== undefined ? limitBarOf(tight) : undefined, useFirst: reach ? false : useFirst, note, low: reach ? false : row.low, reached: reach ? true : row.reached, refusal: undefined };
+      // ticket 1672: the row is the all-models figure (model '' binds no per-model window); a model's own cap is the quiet note.
+      const cap = modelCaps[p.id];
+      return { cap: cap?.model ? LIMIT_REACHED.copy.modelTitle(cap.model, cap.resetsAt !== undefined ? whenText(cap.resetsAt, now) : null) : undefined, profile: p, name: accountTag(p, offered) ?? agentNameOf(p), plan: planOf(details[p.id]), left: reach ? 0 : row.left, resetIn: row.resetIn, bar: reach ? limitBar({ percent: 100, reached: true }) : tight && row.left !== undefined ? limitBarOf(tight) : undefined, useFirst: reach ? false : useFirst, note, low: reach ? false : row.low, reached: reach ? true : row.reached, refusal: undefined };
     };
     const by = new Map<string, Group>();
     for (const p of pool) {
@@ -121,25 +123,31 @@ export function AccountChip({ scope, anchorRef }: { scope: string; anchorRef?: R
       });
     }
     return order;
-  }, [profiles, profile, chatId, cli, usage, details, now, reaches]);
-
-  if (!profile || !show) return null;
-  const name = accountTag(profile, profiles) ?? agentNameOf(profile);
-  const ownRefusal = accountRefusal(usage[profile.id]);
-  const ownReach = ownRefusal === undefined ? reaches[profile.id] ?? null : null;
-  const tone = ownRefusal !== undefined || ownReach || limit?.reached ? 'reached' : limit?.low ? 'near' : null;
-  const aria = C.chipAria(name, ownRefusal !== undefined ? `${ACCOUNT_REFUSED.short}: ${ownRefusal}` : ownReach ? C.reached : limit ? limit.text : null);
+  }, [profiles, profile, chatId, cli, usage, details, now, reaches, modelCaps, ownAgentOnly]);
   const asSwitch = (p: Profile): SwitchAccount => switchAccount(p, usage[p.id], now, () => '');
+  /** Follows the one rule: a new chat switches at once (metered accounts ask once); a started chat asks first (ticket 288). */
   const choose = (p: Profile) => {
-    setOpen(false);
-    if (p.id === profile.id) return;
+    if (!profile || p.id === profile.id) return;
     const plan = planSwitch({ hasChat: chatId !== null, currentAccountId: profile.id, currentAgent: cli, ...(cli === 'acp' ? { currentAcpId: profile.config?.acpAgentId ?? null } : {}), target: asSwitch(p), ready: !notReady.includes(kindInfo(p).agent as never), hasMessages });
     if (plan.kind === 'draft') {
       if (kindInfo(p).metered && !consentedIn(p, projectId) && store.getState().draft.consentFor !== p.id) { setAskMetered(p); return; }
       actions.setDraftProfile(p.id);
     } else if (plan.kind === 'account') flow.ask(p);
   };
-  const menuStyle = { width: `min(calc(100vw - ${2 * MENU_MARGIN}px), ${MODEL_SWITCHER.accountMenuPx}px)` };
+  const dialogs = (
+    <>
+      {flow.dialogs}
+      <MeteredConfirm account={askMetered} open={askMetered !== null} onCancel={() => setAskMetered(null)}
+        onConfirm={() => { const m = askMetered; setAskMetered(null); if (m) void actions.confirmMetered(m.id).then((ok) => { if (ok) actions.setDraftProfile(m.id); }); }} />
+    </>
+  );
+  return { chatId, profile, profiles, cli, groups, usage, reaches, now, choose, dialogs };
+}
+export type AccountChoices = ReturnType<typeof useAccountChoices>;
+
+/** ticket 1707: the account list (grouped by agent, plan, bar, what is left and the reset), shared by the chip's menu and the Account picker. */
+export function AccountList({ choices, onPicked, heading, footer }: { choices: AccountChoices; onPicked: () => void; heading?: ((g: { name: string }) => ReactNode) | undefined; footer?: ReactNode }) {
+  const { groups, profile } = choices;
   const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
     const items = Array.from(e.currentTarget.querySelectorAll<HTMLElement>('[role="radio"]'));
@@ -147,6 +155,57 @@ export function AccountChip({ scope, anchorRef }: { scope: string; anchorRef?: R
     e.preventDefault();
     items[(at + (e.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length]?.focus();
   };
+  if (!profile) return null;
+  return (
+    <div role="radiogroup" aria-label={C.menuLabel} data-account-menu onKeyDown={onKey} className="flex flex-col py-1 text-foreground">
+      {groups.map((g, gi) => (
+        <div key={g.key} role="group" aria-label={g.name} data-account-group={g.key} className={cn('flex flex-col', gi > 0 && 'mt-1 border-t border-border pt-1')}>
+          <div className="flex items-center gap-2 px-3 pb-1 pt-1.5 type-meta text-muted-foreground">
+            {g.local ? <Laptop aria-hidden className="size-icon-sm" /> : <AccountMark profile={g.mark} />}
+            {heading ? heading(g) : <span className="truncate">{g.name}</span>}
+          </div>
+          {g.entries.map((a) => {
+            const inUse = a.profile.id === profile.id;
+            const figure = a.refusal !== undefined ? `${ACCOUNT_REFUSED.short} \u00b7 ${a.refusal}` : a.reached ? C.reached : a.left !== undefined ? C.left(a.left, a.resetIn) : (a.note ?? '');
+            const toneText = a.refusal !== undefined || a.reached ? limitTextTone('reached') : a.low ? limitTextTone('near') : 'text-muted-foreground';
+            return (
+              <Row key={a.profile.id} variant="selectable" size="lg" title={a.name} titleData={{ 'data-account-name': '' }} selected={inUse} onClick={() => { onPicked(); choices.choose(a.profile); }}
+                leading={<span aria-hidden className={cn('flex size-3.5 items-center justify-center rounded-full border', inUse ? 'border-foreground' : 'border-border')}>{inUse ? <span className="size-1.5 rounded-full bg-foreground" /> : null}</span>}
+                meta={a.plan ? <span data-account-plan className="type-meta text-muted-foreground">{a.plan}</span> : undefined}
+                note={<span className="flex min-w-0 flex-col gap-1 pb-1">
+                  {a.bar ? <LimitMeter bar={a.bar} label={`${a.name} ${figure}`} className="w-full" attrs={{ 'data-account-bar': true }} /> : null}
+                  <span className="flex min-w-0 flex-wrap items-center gap-x-2">
+                    <span data-account-left className={cn('type-meta tabular-nums', toneText)}>{figure}</span>
+                    {a.cap ? <span data-account-model-cap className="type-meta text-muted-foreground">{a.cap}</span> : null}
+                    {a.useFirst ? <span data-account-use-first className="rounded-full border border-border px-1.5 type-caption text-foreground">{T.useBefore}</span> : null}
+                  </span>
+                </span>}
+                controlProps={{ role: 'radio', 'aria-checked': inUse, 'aria-label': C.rowAria(a.name, a.plan ?? null, figure, inUse), 'data-account-row': a.profile.id, 'data-in-use': inUse ? '' : undefined }} />
+            );
+          })}
+        </div>
+      ))}
+      {footer}
+    </div>
+  );
+}
+
+export function AccountChip({ scope, anchorRef }: { scope: string; anchorRef?: React.RefObject<HTMLButtonElement | null> }) {
+  const choices = useAccountChoices();
+  const { chatId, profile, profiles, usage, reaches } = choices;
+  const [open, setOpen] = useState(false);
+  const own = useRef<HTMLButtonElement>(null);
+  const ref = anchorRef ?? own;
+  const limit = useLimitChip(profile, null);
+  const show = accountControlShown(profiles, profile);
+
+  if (!profile || !show) return null;
+  const name = accountTag(profile, profiles) ?? agentNameOf(profile);
+  const ownRefusal = accountRefusal(usage[profile.id]);
+  const ownReach = ownRefusal === undefined ? reaches[profile.id] ?? null : null;
+  const tone = ownRefusal !== undefined || ownReach || limit?.reached ? 'reached' : limit?.low ? 'near' : null;
+  const aria = C.chipAria(name, ownRefusal !== undefined ? `${ACCOUNT_REFUSED.short}: ${ownRefusal}` : ownReach ? C.reached : limit ? limit.text : null);
+  const menuStyle = { width: `min(calc(100vw - ${2 * MENU_MARGIN}px), ${MODEL_SWITCHER.accountMenuPx}px)` };
   return (
     <>
       <Tooltip label={ownRefusal !== undefined ? ACCOUNT_REFUSED.hover(name, ownRefusal) : limit ? `${name} · ${limit.hover}` : name} className="min-w-0 shrink">
@@ -164,39 +223,12 @@ export function AccountChip({ scope, anchorRef }: { scope: string; anchorRef?: R
         </Button>
       </Tooltip>
       <Popover open={open} onOpenChange={setOpen} anchorRef={ref} label={C.menuLabel} side={chatId === null ? 'bottom' : 'top'} align="end" className="p-0">
-        <div role="radiogroup" aria-label={C.menuLabel} data-account-menu onKeyDown={onKey} style={menuStyle} className="flex max-h-[60vh] flex-col overflow-y-auto py-1 text-foreground">
-          {groups.map((g, gi) => (
-            <div key={g.key} role="group" aria-label={g.name} data-account-group={g.key} className={cn('flex flex-col', gi > 0 && 'mt-1 border-t border-border pt-1')}>
-              <div className="flex items-center gap-2 px-3 pb-1 pt-1.5 type-meta text-muted-foreground">
-                {g.local ? <Laptop aria-hidden className="size-icon-sm" /> : <AccountMark profile={g.mark} />}
-                <span className="truncate">{g.name}</span>
-              </div>
-              {g.entries.map((a) => {
-                const inUse = a.profile.id === profile.id;
-                const figure = a.refusal !== undefined ? `${ACCOUNT_REFUSED.short} \u00b7 ${a.refusal}` : a.reached ? C.reached : a.left !== undefined ? C.left(a.left, a.resetIn) : (a.note ?? '');
-                const toneText = a.refusal !== undefined || a.reached ? limitTextTone('reached') : a.low ? limitTextTone('near') : 'text-muted-foreground';
-                return (
-                  <Row key={a.profile.id} variant="selectable" size="lg" title={a.name} titleData={{ 'data-account-name': '' }} selected={inUse} onClick={() => choose(a.profile)}
-                    leading={<span aria-hidden className={cn('flex size-3.5 items-center justify-center rounded-full border', inUse ? 'border-foreground' : 'border-border')}>{inUse ? <span className="size-1.5 rounded-full bg-foreground" /> : null}</span>}
-                    meta={a.plan ? <span data-account-plan className="type-meta text-muted-foreground">{a.plan}</span> : undefined}
-                    note={<span className="flex min-w-0 flex-col gap-1 pb-1">
-                      {a.bar ? <LimitMeter bar={a.bar} label={`${a.name} ${figure}`} className="w-full" attrs={{ 'data-account-bar': true }} /> : null}
-                      <span className="flex min-w-0 flex-wrap items-center gap-x-2">
-                        <span data-account-left className={cn('type-meta tabular-nums', toneText)}>{figure}</span>
-                        {a.useFirst ? <span data-account-use-first className="rounded-full border border-border px-1.5 type-caption text-foreground">{T.useBefore}</span> : null}
-                      </span>
-                    </span>}
-                    controlProps={{ role: 'radio', 'aria-checked': inUse, 'aria-label': C.rowAria(a.name, a.plan ?? null, figure, inUse), 'data-account-row': a.profile.id, 'data-in-use': inUse ? '' : undefined }} />
-                );
-              })}
-            </div>
-          ))}
-          <p className="whitespace-normal px-3 pb-1.5 pt-2 type-caption text-subtle-foreground [overflow-wrap:anywhere]">{C.note}</p>
+        <div style={menuStyle} className="flex max-h-[60vh] flex-col overflow-y-auto">
+          <AccountList choices={choices} onPicked={() => setOpen(false)}
+            footer={<p className="whitespace-normal px-3 pb-1.5 pt-2 type-caption text-subtle-foreground [overflow-wrap:anywhere]">{C.note}</p>} />
         </div>
       </Popover>
-      {flow.dialogs}
-      <MeteredConfirm account={askMetered} open={askMetered !== null} onCancel={() => setAskMetered(null)}
-        onConfirm={() => { const m = askMetered; setAskMetered(null); if (m) void actions.confirmMetered(m.id).then((ok) => { if (ok) actions.setDraftProfile(m.id); }); }} />
+      {choices.dialogs}
     </>
   );
 }

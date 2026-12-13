@@ -14,6 +14,7 @@ import { useLive } from './useLive';
 import { barShare, cacheShare, coverageOf, ledgerParams, noThreads, numbersOf, tableOf } from './usageModel';
 import { rangeWords } from './rangeModel';
 import { Cell, Daily, nameCell } from './usageParts';
+import { ProviderMark } from '../ui/ProviderMark';
 import { LedgerHealth } from './LedgerHealth';
 
 const T = ACTIVITY_TABS;
@@ -102,7 +103,7 @@ export function UsageTab({ filters, set, query, nonce, now, enabled, health }: {
   const totalOut = data?.totals.out ?? null;
   const cols: Column<ActivityRow>[] = [
     { id: 'name', label: T.table.name[group] ?? '', width: 'minmax(0,1fr)', sort: (r) => rowName(group, r).toLowerCase(),
-      cell: (r) => <NameWithBar name={rowName(group, r)} pct={barShare(r, totalOut)}>{group === 'chat' || group === 'cli' || group === 'account' || group === 'project' ? nameCell(group, r, open, filterBy) : <Truncate text={rowName(group, r)} />}</NameWithBar> },
+      cell: (r) => <NameWithBar name={rowName(group, r)} pct={barShare(r, totalOut)}>{group === 'chat' || group === 'cli' || group === 'account' || group === 'project' ? nameCell(group, r, open, filterBy) : group === 'model' ? <span className="flex min-w-0 items-center gap-2"><ProviderMark model={r.key} name={rowName(group, r)} size="icon-sm" /><Truncate text={rowName(group, r)} /></span> : <Truncate text={rowName(group, r)} />}</NameWithBar> },
     { id: 'replies', label: T.table.replies, width: '5rem', right: true, sort: (r) => r.turns, cell: (r) => <span className="tabular-nums">{r.turns.toLocaleString('en-US')}</span> },
     { id: 'read', label: T.table.read, width: '6.5rem', right: true, sort: (r) => r.inTotal, cell: (r) => <Cell text={tokenText(r.inTotal)} /> },
     { id: 'written', label: T.table.written, width: '7rem', right: true, sort: (r) => r.out, cell: (r) => <Cell text={tokenText(r.out)} /> },

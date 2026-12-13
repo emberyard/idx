@@ -315,6 +315,7 @@ export class PhoneService {
   async close(): Promise<void> {
     if (this.changeTimer) clearTimeout(this.changeTimer);
     await this.applying;
+    this.stopTailscaleTimer();
     this.stopRelay();
     this.stopAdvert();
     this.find.close();
@@ -327,6 +328,7 @@ export class PhoneService {
     this.applying = this.applying.then(async () => {
       this.stopRelay();
       this.stopAdvert();
+      this.stopTailscaleTimer();
       this.find.close();
       const old = this.gateway;
       this.gateway = null;
@@ -364,6 +366,10 @@ export class PhoneService {
       this.startAdvert();
       this.syncRelay();
       void this.tailscale(gateway.port, true).catch(() => undefined); // learn the Tailscale name for the Host check
+      // IDX-1683: and keep it current while the phone feature is on (no need to open Settings after Tailscale is installed).
+      const gwPort = gateway.port;
+      this.tailscaleTimer = setInterval(() => { void this.tailscale(gwPort, true).catch(() => undefined); }, PHONE_REMOTE.tailscale.refreshMs);
+      this.tailscaleTimer.unref?.();
     });
     return this.applying;
   }
@@ -387,6 +393,7 @@ export class PhoneService {
       onStop: (sessionId) => this.push.noteOwnStop(sessionId),
       allowedHosts: (port) => this.allowedHosts(port),
       macLogin: () => this.tailscaleCache?.value.selfLogin,
+      refreshMacLogin: () => this.refreshLogin(port),
       awayHost: () => this.awayHost(),
       addresses: () => this.phoneAddresses(),
       onUnknownHost: (h) => { if (h.split(':')[0]!.endsWith('.ts.net')) void this.tailscale(port, false, true).catch(() => undefined); },
@@ -395,7 +402,8 @@ export class PhoneService {
       ...(this.deps.desktopEnabled ? { desktopEnabled: this.deps.desktopEnabled } : {}),
       ...(this.nightlyDir ? { nightly: this.nightlyUpdates(this.nightlyDir) } : {}),
       stepUpMacId: () => this.store.stepUpMacId(),
-      plainHome: () => { const c = this.store.config(); return c.lan && c.plainHome !== false; },
+      relayBase: () => { const r = this.store.config().relay; return r ? cleanRelayBase(r) : null; },
+      plainHome: () => { const c = this.store.config(); return c.lan && c.plainHome === true; },
       onPairRefused: (reason) => this.noteRefusal(reason),
       onCodeExposed: () => { this.dropCode(); this.codeEndedAt = this.deps.now(); this.changed(); },
       // IDX-1356: the sealed listener and advert, on every network, only where the owner already let phones on his Wi-Fi in, paired one
@@ -453,6 +461,28 @@ export class PhoneService {
   }
 
   private lastUnknownProbe = 0;
+  private lastLoginProbe = 0;
+  private loginProbe: Promise<unknown> | null = null;
+  private tailscaleTimer: ReturnType<typeof setInterval> | null = null;
+
+  /**
+   * IDX-1683: a Serve request carried a login the cached reading does not confirm (Tailscale may have been installed or signed in
+   * after the host started). Read Tailscale again, at most once per cache period, one read at a time; the gateway then checks the
+   * fresh login. A read inside the period reuses the cache, so a flood of requests cannot make the host run the CLI over and over.
+   */
+  private refreshLogin(port: number): Promise<unknown> {
+    if (this.loginProbe) return this.loginProbe;
+    if (this.deps.now() - this.lastLoginProbe < PHONE_REMOTE.tailscale.cacheMs && this.tailscaleCache) return Promise.resolve();
+    this.lastLoginProbe = this.deps.now();
+    const p = this.tailscale(port, true).catch(() => undefined).finally(() => { if (this.loginProbe === p) this.loginProbe = null; });
+    this.loginProbe = p;
+    return p;
+  }
+
+  private stopTailscaleTimer(): void {
+    if (this.tailscaleTimer) clearInterval(this.tailscaleTimer);
+    this.tailscaleTimer = null;
+  }
 
   private async tailscale(port: number, fresh = false, unknownHost = false): Promise<PhoneTailscale> {
     const c = this.tailscaleCache;
@@ -517,7 +547,7 @@ export class PhoneService {
     const listening = this.gateway ? (cfg.lan ? 'lan' : 'loopback') : 'off';
     const tailscale = await this.tailscale(port, fresh);
     // IDX-1365: a plain (unsealed) pairing has no way in with unencrypted home Wi-Fi off and no Tailscale or away address.
-    const plainBlocked = !(cfg.lan && cfg.plainHome !== false) && !tailscale.running && !this.awayOrigin();
+    const plainBlocked = !(cfg.lan && cfg.plainHome === true) && !tailscale.running && !this.awayOrigin();
     const refusal = this.refusal && this.deps.now() - this.refusal.at < PAIR_REFUSAL_SHOWN_MS ? this.refusal : null;
     return {
       enabled: cfg.enabled,
@@ -532,8 +562,8 @@ export class PhoneService {
       ...(this.gateway?.sealedPort != null ? { sealedPort: this.gateway.sealedPort, sealedUrls: this.lan().map((ip) => `http://${ip}:${this.gateway!.sealedPort}`) } : {}),
       ...(this.gateway && this.gateway.port !== cfg.port ? { wantedPort: cfg.port } : {}),
       bypassFromPhone: cfg.bypassFromPhone !== false,
-      plainHome: cfg.plainHome !== false,
-      unencryptedHome: cfg.lan && cfg.plainHome !== false,
+      plainHome: cfg.plainHome === true,
+      unencryptedHome: cfg.lan && cfg.plainHome === true,
       findOn: findOnFor(cfg, this.store.enabledChosen()),
       findPair: cfg.findPair === true,
       tailscale,
@@ -614,7 +644,7 @@ export class PhoneService {
     // The advert says whether a new phone may pair by finding (the phone picks Connect or Scan the QR code from it).
     if (!restart && (before.findPair === true) !== (next.findPair === true) && this.advertName) { this.deps.advertiser?.stop(); this.advertName = null; this.startAdvert(); }
     // IDX-1347: plain home Wi-Fi turned off: unsealed home Wi-Fi sockets that are open now end at once.
-    if (before.plainHome !== false && next.plainHome === false) this.gateway?.dropPlainHome();
+    if (before.plainHome === true && next.plainHome !== true) this.gateway?.dropPlainHome();
     const s = await this.status(true);
     this.deps.broadcast('phone.changed', s);
     return s;

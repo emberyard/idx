@@ -1,11 +1,9 @@
-import { BROWSER_ATTACH, BROWSER_PREFS, resolveAttachErrors, resolveSearchTemplate, resolveStartUrl } from '#config';
+import { BROWSER_PREFS } from '#config';
 import { useEffect, useState } from 'react';
 import { preload } from '../host/preload';
 import { usePrefs } from '../theme/prefs';
 import { Button, Input } from '../ui';
-import { nullableNumber } from './pages/models';
 import { Row } from './parts';
-import { NumberRow, TextRow } from './row';
 
 /** ticket 527: keeps main in step with Settings ▸ General ▸ Browser (main decides what a typed address means and what a new tab opens). */
 export function useBrowserPrefsSync(): void {
@@ -32,31 +30,5 @@ export function PrefRow({ label, help, value, placeholder, onCommit, onReset, ch
         {bad ? <p role="alert" className="text-xs text-error-foreground">{invalid}</p> : null}
       </div>
     </Row>
-  );
-}
-
-const SEARCH_ENC = {
-  read: (raw: unknown): string => (typeof raw === 'string' && raw !== '' ? raw : BROWSER_PREFS.defaultSearch),
-  write: (v: string): string | null => (v.trim() === '' || v.trim() === BROWSER_PREFS.defaultSearch ? null : v.trim()),
-  default: BROWSER_PREFS.defaultSearch,
-};
-/** Stored null = the default start page; '' = the app's own start page; anything else an http(s) address. */
-const START_ENC = {
-  read: (raw: unknown): string => (typeof raw === 'string' ? raw : BROWSER_PREFS.defaultStart),
-  write: (v: string): string | null => (v.trim() === BROWSER_PREFS.defaultStart ? null : v.trim()),
-  default: BROWSER_PREFS.defaultStart,
-};
-const ATTACH_ENC = nullableNumber(BROWSER_ATTACH.defaultMaxErrors);
-
-/** Settings ▸ General ▸ Advanced ▸ Browser: the search address, the new-tab page and the console errors a chat gets with a page. */
-export function BrowserRows() {
-  const C = BROWSER_PREFS.copy;
-  const A = BROWSER_ATTACH.copy;
-  return (
-    <>
-      <TextRow k="browserSearch" enc={SEARCH_ENC} placeholder={BROWSER_PREFS.defaultSearch} more={C.searchHelp} validate={(v) => (v.trim() === '' || resolveSearchTemplate(v) === v.trim() ? null : C.invalid)} />
-      <TextRow k="browserStart" enc={START_ENC} placeholder={C.placeholderStart} more={C.startHelp} validate={(v) => (v.trim() === '' || resolveStartUrl(v) === v.trim() ? null : C.invalid)} />
-      <NumberRow k="browserAttachErrors" enc={ATTACH_ENC} unit="errors" min={0} max={BROWSER_ATTACH.maxErrorsLimit} placeholder={String(BROWSER_ATTACH.defaultMaxErrors)} more={A.settingHelp} />
-    </>
   );
 }

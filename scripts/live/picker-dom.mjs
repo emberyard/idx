@@ -1,9 +1,10 @@
 // Ticket 1573: the account is its own control and the model picker is one list grouped by agent. What the suites read:
 //   - the model tray, `[data-model-tray]`: a listbox of groups (Starred, then one group per agent with its mark, then "On this Mac");
 //     a model row's DOM id ends in `-opt-<accountId>:<model>`, the chat's current row carries the "In use" check; an agent that is not set up
-//     says so in `[data-not-ready-agent=<agent>]` ("Cursor: Not set up"); the effort levels are `[data-effort-panel] [role=radio]` (beside the
-//     list, or under it in a narrow window) for the highlighted model, and only models that take effort have them;
-//   - the account control, `[data-account-chip]` (aria-label "Account: <name>, <left>"), only when the agent has several accounts; its menu
+//     says so in `[data-not-ready-agent=<agent>]` ("Cursor: Not set up"); the effort levels are `[data-effort-panel] [role=radio]` (one line under the
+//     list) for the highlighted model, and only models that take effort have them;
+//   - the account control, `[data-account-chip]` or (ticket 1707) the Account picker word `[data-picker="account"]` (aria-label "Account: <name>"),
+//     whose limit state is the plan figure in the folder row above the box (`[data-figure="plan"]`, `data-tone`); its menu
 //     `[data-account-menu]` has one `[data-account-row=<id>]` (role radio in a radiogroup, aria-checked = in use, `[data-account-left]` its words)
 //     per account, grouped by agent.
 // Each export is a plain page function: suites pass it to M.eval as `(${fn})(args)`, and the renderer test runs the same function on the
@@ -40,13 +41,20 @@ export function accountRow() {
   });
 }
 
-/** Ticket 1573: the account control's chip (null when the agent has one account): its limit state and words. */
+/**
+ * Ticket 1573: the account control (null when there is none): its limit state and words. Ticket 1707: the control is the Account picker word and
+ * the limit state is the plan figure in the folder row (`[data-figure="plan"]` `data-tone`); the harness mark sits on the Harness word.
+ */
 export function agentMark(agent) {
-  const chip = document.querySelector('[data-account-chip]');
+  const chip = document.querySelector('[data-picker="account"]') ?? document.querySelector('[data-account-chip]');
   if (!chip) return null;
-  const mine = chip.querySelector(`[data-cli-mark="${agent}"]`) !== null;
-  const fig = chip.querySelector('[data-account-figure]');
-  return { pressed: false, limit: chip.hasAttribute('data-reached') ? 'limited' : chip.hasAttribute('data-low') ? 'near' : (fig ? 'ok' : null), label: chip.getAttribute('aria-label') ?? '', agent: mine ? agent : null };
+  const marks = document.querySelector('[data-picker="harness"]') ?? chip;
+  const mine = marks.querySelector(`[data-cli-mark="${agent}"]`) !== null || chip.querySelector(`[data-cli-mark="${agent}"]`) !== null;
+  const fig = document.querySelector('[data-figure="plan"]');
+  const tone = fig?.getAttribute('data-tone');
+  const limit = fig ? (tone === 'reached' ? 'limited' : tone === 'near' ? 'near' : fig.hasAttribute('data-known') ? 'ok' : null)
+    : chip.hasAttribute('data-reached') ? 'limited' : chip.hasAttribute('data-low') ? 'near' : null;
+  return { pressed: false, limit, label: chip.getAttribute('aria-label') ?? '', agent: mine ? agent : null };
 }
 
 /**
@@ -58,7 +66,7 @@ export function showAgent(agent) {
   if (document.querySelector('[data-account-menu]')) return true;
   const tray = document.querySelector('[data-model-tray]');
   if (tray) { (tray.querySelector('[data-model-search]') ?? tray).dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); return false; }
-  const chip = document.querySelector('[data-account-chip]');
+  const chip = document.querySelector('[data-picker="account"]') ?? document.querySelector('[data-account-chip]') ?? document.querySelector('[data-picker="all"]');
   if (!chip) return false;
   chip.click();
   return false;
@@ -101,7 +109,7 @@ export function pickInTray(re, account) {
     const menu = document.querySelector('[data-account-menu]');
     if (!menu) {
       if (tray) { closeTray(); return false; }
-      document.querySelector('[data-account-chip]')?.click();
+      (document.querySelector('[data-picker="account"]') ?? document.querySelector('[data-account-chip]') ?? document.querySelector('[data-picker="all"]'))?.click();
       return false;
     }
     const row = menu.querySelector(`[data-account-row="${account.id}"]`);
@@ -138,7 +146,8 @@ export function pickInTray(re, account) {
  */
 export function effortRow() {
   const row = document.querySelector('[data-model-tray] [data-effort-panel]');
-  if (!row) return null;
+  // IDX-1657: a model with no effort draws no row at all (no empty pane): the open tray then reads as `none`.
+  if (!row) return document.querySelector('[data-model-tray]') ? { none: true, levels: [], current: null, canReset: false } : null;
   const text = (e) => String(e?.innerText ?? e?.textContent ?? '').replace(/\s+/g, ' ').trim();
   const radios = [...row.querySelectorAll('[role=radio]')];
   return {

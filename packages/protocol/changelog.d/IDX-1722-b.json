@@ -1,0 +1,10 @@
+{
+  "headline": "Find in chat reaches folded and closed text, and a window that crashes comes back with its projects.",
+  "improved": [
+    "Find in chat opens folded steps, closed code blocks and tool output, and scrolls to the match.",
+    "A finished sub-agent's report shows as one line in the chat; the full report opens in Details."
+  ],
+  "fixed": [
+    "A window whose page crashed reloads and keeps its projects."
+  ]
+}

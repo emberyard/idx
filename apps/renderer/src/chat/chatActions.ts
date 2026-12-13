@@ -1,5 +1,5 @@
-import { CHAT_ACTIONS, CHAT_MEMORY, CHAT_STOP, CLI_FEATURES, MENU_DANGER, OBSERVER, type SnoozePresetId, TURN, type ChatActionId, type ChatActionSurface, keysFor, type ShortcutId } from '#config';
-import { AlarmClock, Archive, ArrowDownToLine, CheckCheck, CircleCheckBig, Undo2, Columns2, Copy, Flag, FlagOff, GitBranch, GitFork, MessageSquare, Pencil, PictureInPicture2, Pin, PinOff, Play, PowerOff, RefreshCw, Rewind, SquareTerminal, type LucideIcon } from 'lucide-react';
+import { CHAT_ACTIONS, CHAT_MEMORY, CHAT_STOP, CLI_FEATURES, MENU_DANGER, MODEL_SWITCHER, OBSERVER, TURN, type ChatActionId, type ChatActionSurface, keysFor, type ShortcutId } from '#config';
+import { Archive, ArrowDownToLine, Undo2, Columns2, Copy, GitBranch, GitFork, MessageSquare, Pencil, PictureInPicture2, Pin, PinOff, Play, PowerOff, RefreshCw, Rewind, SquareTerminal, type LucideIcon } from 'lucide-react';
 import type { MenuEntry } from '../ui';
 import type { Message } from '../host/rpc';
 import type { IdxState } from '../store/store';
@@ -83,6 +83,8 @@ export interface ChatActionOps {
   forkSummary?(): void;
   /** ticket 460 A3: Fork to another CLI (opens its dialog). */
   forkTo?(): void;
+  /** ticket 1697: open the model picker on the other agents; a pick opens a new chat draft with a brief in the box (nothing is sent). */
+  continueElsewhere?(): void;
   retry(promptId: string): void;
   rewind(): void;
   stop(): void;
@@ -101,25 +103,8 @@ export interface ChatActionOps {
   copyMarkdown?(): void;
   copyId?(): void;
   copyResume?(): void;
-  /** ticket 502: flag the chat to come back to (`reminderId` from `TURN.flag.reminders`), clear the flag, or mark its finished reply handled. */
-  comeBack?(reminderId: string): void;
-  clearComeBack?(): void;
-  markHandled?(): void;
-  /** ticket 617: Done with this (park) / Bring back to the list. */
-  park?(): void;
-  unpark?(): void;
-  /** ticket 698: Snooze for a `SNOOZE.presets` id ("Pick a time" opens the dialog) and Wake now. */
-  snoozePreset?(id: SnoozePresetId): void;
-  wakeNow?(): void;
-  /** ticket 514: Watch alerts of this chat: snooze for `OBSERVER.snooze[].id`, stop snoozing; say what to expect (minutes or dollars), clear it. */
-  snooze?(id: string): void;
-  clearSnooze?(): void;
-  /** ticket 737 (Simpler layout): Put away for a `PUT_AWAY.presets` id (plain = until it replies; "Pick a time" opens its dialog) and Bring back. */
-  putAway?(id: SnoozePresetId): void;
+  /** A chat already put away (snoozed, or parked by an older build) comes back. */
   bringBack?(): void;
-  expectTime?(minutes: number): void;
-  expectCost?(usd: number): void;
-  clearExpect?(): void;
   /** Summarise this chat now. */
   summarise?(): void;
 }
@@ -150,7 +135,7 @@ const DANGER: Partial<Record<ChatActionId, string>> = { retry: MENU_DANGER.retry
 const ICON: Partial<Record<ChatActionId, LucideIcon>> = {
   rename: Pencil, pin: Pin, unpin: PinOff, fork: GitFork, forkTo: GitBranch, retry: RefreshCw, rewind: Rewind, stop: PowerOff, archive: Archive,
   showTerminal: SquareTerminal, showChat: MessageSquare, popOut: PictureInPicture2, dockBack: ArrowDownToLine, goToWindow: PictureInPicture2,
-  openColumn: Columns2, copyAnswer: Copy, runShell: Play, copyTranscript: Copy, copyMarkdown: Copy, copyId: Copy, copyResume: Copy, comeBack: Flag, clearComeBack: FlagOff, markHandled: CheckCheck, park: CircleCheckBig, unpark: Undo2, snoozeChat: AlarmClock, wakeChat: AlarmClock, putAway: AlarmClock, bringBack: Undo2,
+  openColumn: Columns2, copyAnswer: Copy, runShell: Play, copyTranscript: Copy, copyMarkdown: Copy, copyId: Copy, copyResume: Copy, bringBack: Undo2,
 };
 const ENTRY_ID: Partial<Record<ChatActionId, string>> = {
   stop: 'stop-chat', popOut: 'pop-out', dockBack: 'dock-back', goToWindow: 'go-to-window', openColumn: 'open-column', copyTranscript: 'copy',
@@ -248,6 +233,11 @@ function addTail(f: ChatFacts, ops: ChatActionOps, add: Add): void {
   if (ops.forkTo && f.forkToCli) {
     const ready = f.started || f.hasMessages;
     add('forkTo', ops.forkTo, { disabled: !ready, ...(ready ? {} : { reason: R.forkToCliOnly }) });
+  }
+  // ticket 1697: the same hand-off without the Labs switch, from the model picker (the person chooses the agent and the model there).
+  if (ops.continueElsewhere) {
+    const ready = f.started || f.hasMessages;
+    add('continueElsewhere', ops.continueElsewhere, { disabled: !ready, ...(ready ? { hint: MODEL_SWITCHER.copy.continueElsewhere.rowHint } : { reason: R.forkToCliOnly }) });
   }
   // Retry and Rewind work on the transcript in front; a chat in its own window has no transcript here.
   const where = !f.inFront ? R.notInFront : f.poppedViewId !== null && !f.inViewWindow ? R.inOwnWindow : undefined;

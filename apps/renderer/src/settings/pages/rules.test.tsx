@@ -28,7 +28,7 @@ describe('Rules & memory page (IDX-1165)', () => {
     await user.click(document.querySelector('[data-advanced-toggle]') as HTMLElement);
     await screen.findAllByText('Hand-off: opening line');
     for (const k of ['workingRulesEnabled', 'workingRules', 'intelFilesEnabled', 'layeredDefaults']) once(k);
-    expect([...document.querySelectorAll('[data-settings-section]')].map((e) => (e as HTMLElement).dataset.settingsSection).slice(0, 4)).toEqual(['Working rules', 'Shared instructions', 'Context pointers', 'Lessons']);
+    expect([...document.querySelectorAll('[data-settings-section]')].map((e) => (e as HTMLElement).dataset.settingsSection).slice(0, 4)).toEqual(['Working rules', 'Shared instructions', 'Notes for agents', 'Lessons']);
     const ids = [...document.querySelectorAll('[data-layered-id]')].map((e) => (e as HTMLElement).dataset.layeredId!);
     expect(ids.some((i) => i.startsWith('rule:'))).toBe(false);
     expect(ids).toHaveLength(4);
@@ -43,10 +43,10 @@ describe('Rules & memory page (IDX-1165)', () => {
     useLessonsUi.setState({ list: false });
   });
 
-  it('turning on context pointers writes only intelFilesEnabled', async () => {
+  it('turning on notes for agents writes only intelFilesEnabled', async () => {
     const client = host();
     const { user } = renderWithIdx(<SettingsView />, { client, state });
-    const box = await screen.findByRole('switch', { name: 'Write context pointers into projects' });
+    const box = await screen.findByRole('switch', { name: 'Write notes for agents into projects' });
     await act(async () => { await new Promise((r) => setTimeout(r, 40)); });
     await user.click(box);
     expect(client.calls.filter((c) => c.method === 'settings.set').map((c) => c.params)).toEqual([{ intelFilesEnabled: true }]);

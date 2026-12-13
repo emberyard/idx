@@ -303,7 +303,11 @@ function writeJson(file: string, value: unknown): void {
   writeFileSync(file, JSON.stringify(value), { mode: DATA_PERMISSIONS.fileMode });
 }
 
-export interface DbMarker { size: number; schema: number; at: number }
+/**
+ * `clean` is true only in the marker a CLEAN STOP wrote; the start's own marker leaves it out, so a crash never looks clean. IDX-1676: with `mtimeMs` (idx.db's modified time at that
+ * stop) and `checkedAt` (when a full check last passed) the next start can skip re-reading a file nobody has touched.
+ */
+export interface DbMarker { size: number; schema: number; at: number; clean?: boolean; mtimeMs?: number; checkedAt?: number }
 export const readMarker = (dataDir: string): DbMarker | null => readJson<DbMarker>(control(dataDir, DB_SAFETY.files.marker));
 export const writeMarker = (dataDir: string, m: DbMarker): void => { writeJson(control(dataDir, DB_SAFETY.files.marker), m); };
 

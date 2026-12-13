@@ -12,7 +12,7 @@ describe('createGeminiDriverFactory', () => {
     const terminals = new TerminalService({
       spawn: FakePty.spawn, emit: () => {}, profileEnv: async () => ({ FROM_LOOKUP: '1' }),
       pauseChatForHandoff: async () => { throw new Error('unused') }, exists: () => true,
-      timings: { launchDelayMs: 1 },
+      timings: { launchDelayMs: 1, launchReadyMaxMs: 2, launchPollMs: 1 },
     })
     const factory = createGeminiDriverFactory(terminals, { which: async (b) => `/bin/${b}`, newId: () => U, tickMs: 5, projectIdFor: () => 'p' })
     const driver = factory('s')

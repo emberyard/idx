@@ -49,6 +49,7 @@ export const resendTransport: EmailTransport = async (key, mail) => {
 };
 
 const cut = (t: string): string => (t.length > N.commandChars ? `${t.slice(0, N.commandChars - 1)}…` : t);
+const lineOf = (ns: readonly { line?: string | undefined }[]): { line?: string } => { const l = ns.find((n) => n.line !== undefined)?.line; return l === undefined ? {} : { line: l }; };
 const labelOf = (c: string): string => BYPASS_HELD.categories[c as HeldCategory]?.label ?? c;
 const kindsOf = (items: readonly BypassRan[]): string[] => [...new Set(items.flatMap((r) => r.notices.map((n) => labelOf(n.category))))];
 
@@ -80,7 +81,7 @@ export class BypassNotifier {
     const names = this.d.describe(r.sessionId);
     this.#log.unshift({
       id: r.id, ts: r.ts, sessionId: r.sessionId, project: names?.project ?? '', chat: names?.chat ?? '', tool: r.tool, command: cut(r.command),
-      kinds: [...new Set(r.notices.map((n) => n.category))], reasons: r.notices.map((n) => n.reason), told: [],
+      kinds: [...new Set(r.notices.map((n) => n.category))], reasons: r.notices.map((n) => n.reason), told: [], ...lineOf(r.notices),
     });
     this.#log.length = Math.min(this.#log.length, N.logMax);
     this.#batch.push(r);

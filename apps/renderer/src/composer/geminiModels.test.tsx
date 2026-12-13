@@ -200,7 +200,8 @@ describe('ticket 98: a new chat shows the chosen agent’s real models and modes
     await pickAgent(user, /^Gemini/);
     await user.keyboard('{Escape}');
     // The Claude pick is not a Gemini model: back to Auto; Claude's "auto" mode has no Gemini twin: the draft takes the mode a Gemini chat starts in (nothing remembered: the Settings default).
-    await vi.waitFor(() => expect(store.getState().draft).toMatchObject({ model: 'auto', mode: 'accept-edits', profileId: 'gemini' })); // A new Gemini chat uses the remembered mode, or the Settings default when nothing is remembered.
+    await vi.waitFor(() => expect(store.getState().draft).toMatchObject({ mode: 'accept-edits', profileId: 'gemini' }));
+    expect([null, 'auto']).toContain(store.getState().draft.model); // ticket 1707: the Harness picker does not load the list first, so Default may read null // A new Gemini chat uses the remembered mode, or the Settings default when nothing is remembered.
     const gtray = await openModelTray(user);
     expect(trayRow(gtray, /Gemini 3\.1 Pro · Preview/)).toBeInTheDocument();
     // ticket 1573: a new chat lists every agent, each under its own heading; Gemini's heading holds no Claude model.

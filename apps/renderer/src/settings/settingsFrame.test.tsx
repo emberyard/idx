@@ -2,17 +2,18 @@ import { act, screen, waitFor, within } from '@testing-library/react';
 import { useState } from 'react';
 import { describe, expect, it } from 'vitest';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
-import { CHAT_LIST, SETTING_HOMES, SETTINGS_NAV } from '#config';
+import { SETTING_HOMES, SETTINGS_NAV } from '#config';
 import { ProjectsPage } from '../projects/ProjectsPage';
 import { Sidebar } from '../sidebar/Sidebar';
 import { createFakeHost } from '../test/fakeHost';
 import { makeProject } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
+import { openFolds } from '../test/openFolds';
 import { useIdx } from '../store/context';
 import { DEFAULT_PREFS, usePrefs } from '../theme/prefs';
 import { ToastViewport, useToasts } from '../ui/Toast';
 import { ActivityPage } from '../activity/ActivityPage';
-import { HostSettingsProvider, ListRow, DangerRow, NumberRow, SwitchRow, TextRow } from './row';
+import { HostSettingsProvider, ListRow, DangerRow, SwitchRow } from './row';
 import { SettingsNav } from './SettingsNav';
 import { SettingsShell, SettingsView } from './SettingsView';
 
@@ -26,14 +27,14 @@ describe('IDX-1165: the frame', () => {
     renderWithIdx(ui, { state: { view: 'settings' } });
     const nav = screen.getByTestId('settings-nav');
     const order = [...nav.querySelectorAll('[data-testid^="settings-nav-"]')].map((e) => e.getAttribute('data-testid'));
-    expect(order).toEqual(['settings-nav-capabilities', 'settings-nav-agents', 'settings-nav-trust', 'settings-nav-limits', 'settings-nav-chats', 'settings-nav-memory', 'settings-nav-toolbox', 'settings-nav-phone', 'settings-nav-voice', 'settings-nav-notifications', 'settings-nav-appearance', 'settings-nav-privacy', 'settings-nav-labs', 'settings-nav-updates']);
+    expect(order).toEqual(['settings-nav-agents', 'settings-nav-safety', 'settings-nav-chats', 'settings-nav-notifications', 'settings-nav-appearance', 'settings-nav-tools', 'settings-nav-phone', 'settings-nav-data']);
     expect(screen.queryByTestId('settings-nav-advanced')).toBeNull();
     expect(document.querySelector('[data-testid="settings-group-tabs"]')).toBeNull();
   });
-  it('About and updates is current when Diagnostics is the stored page', () => {
+  it('IDX-1680: Diagnostics is a page of its own: no section of the list is current, and its heading says Diagnostics', () => {
     renderWithIdx(ui, { state: { view: 'settings', settingsSection: 'diagnostics' } });
-    expect(screen.getByTestId('settings-nav-updates')).toHaveAttribute('aria-current', 'true');
-    expect(screen.getByRole('heading', { name: 'About and updates' })).toBeInTheDocument();
+    expect(document.querySelector('[data-testid^="settings-nav-"][aria-current="true"]')).toBeNull();
+    expect(screen.getByRole('heading', { name: 'Diagnostics' })).toBeInTheDocument();
   });
   it('Esc from Settings opened from Home returns to Home; Back says where it goes', async () => {
     const { user, store } = renderWithIdx(ui, { state: { view: 'home' } });
@@ -46,6 +47,7 @@ describe('IDX-1165: the frame', () => {
   });
   it('the nav and every row are reachable by keyboard: a switch takes Space, and a changed row\'s reset is a real button in the tab order', async () => {
     const { user } = renderWithIdx(ui, { state: { view: 'settings', settingsSection: 'appearance' } });
+    await openFolds(); // IDX-1680: Chat columns sits in Advanced
     for (const row of document.querySelectorAll('[data-settings-row][data-setting-key]')) {
       const key = row.getAttribute('data-setting-key');
       // Empty muted hints are a status line. A muted hint's way back is a button, covered when one is muted.
@@ -123,38 +125,6 @@ describe('IDX-1165: the row components', () => {
     expect(client.calls.find((c) => c.method === 'settings.reset')?.params).toEqual({ keys: ['notifySound'] });
     await waitFor(() => expect(sw).toBeChecked());
   });
-  it('a number row rejects a value out of range (the help line becomes the reason), keeps the saved one, and an empty field puts the default back', async () => {
-    usePrefs.getState().update({ chatListPerProject: 20 });
-    const { user } = renderWithIdx(<SettingsView />, { state: { view: 'settings', settingsSection: 'appearance' } });
-    const box = screen.getByRole('textbox', { name: 'Chats shown per project' });
-    expect(box).toHaveValue('20');
-    await user.clear(box);
-    await user.type(box, '500');
-    await user.tab();
-    expect(usePrefs.getState().chatListPerProject).toBe(20);
-    const row = document.querySelector('[data-setting-key="chatListPerProject"]') as HTMLElement;
-    expect(row.querySelector('[data-setting-help]')).toHaveTextContent('Enter a whole number from 3 to 100.');
-    expect(row.querySelector('[data-setting-help]')).not.toHaveAttribute('data-help-rest');
-    expect(row.className).toMatch(/\bmin-h-13\b/);
-    await user.clear(box);
-    await user.type(box, '15{Enter}');
-    expect(usePrefs.getState().chatListPerProject).toBe(15);
-    await user.clear(box);
-    await user.tab();
-    expect(usePrefs.getState().chatListPerProject).toBeNull();
-    expect(box).toHaveAttribute('placeholder', String(CHAT_LIST.perProject));
-  });
-  it('a text row commits on Enter and Esc puts the saved value back', async () => {
-    const client = host({ bypassNoticeKeyFile: '/a' });
-    const { user } = renderWithIdx(<HostSettingsProvider><TextRow k="bypassNoticeKeyFile" path /></HostSettingsProvider>, { client });
-    const box = await screen.findByRole('textbox', { name: 'Resend key file' });
-    await waitFor(() => expect(box).toBeEnabled());
-    await user.type(box, 'bc');
-    await user.keyboard('{Escape}');
-    expect(box).toHaveValue('/a');
-    await user.type(box, 'bc{Enter}');
-    expect(client.calls.find((c) => c.method === 'settings.set')?.params).toEqual({ bypassNoticeKeyFile: '/abc' });
-  });
   it('a list row adds and removes items, says so when empty, and a danger row asks first', async () => {
     const items: string[] = [];
     const Probe = () => {
@@ -173,7 +143,6 @@ describe('IDX-1165: the row components', () => {
     expect(ran).toBe(0);
     await user.click(screen.getByTestId('danger-confirm'));
     expect(ran).toBe(1);
-    void NumberRow;
   });
   it('the Undo on a reset lasts as long as the phone\'s (PHONE_V2.undoMs)', () => {
     expect(SETTINGS_NAV.undoMs).toBe(PHONE_V2.undoMs);

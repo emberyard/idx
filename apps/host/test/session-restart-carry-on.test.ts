@@ -18,7 +18,7 @@ const make = (o: Parameters<typeof makeSessionEnv>[0] = {}) => {
 afterEach(async () => { vi.useRealTimers(); await env.sessions.stopAll(); env.cleanup(); });
 
 const sends = (): string[] => env.made.flatMap((d) => d.calls.filter((c) => c.method === 'send').map((c) => (c.args[0] as { text: string }).text));
-const notes = (): string[] => sends().filter((t) => t === RESTART_RESUME.note);
+const notes = (): string[] => sends().filter((t) => t.startsWith(RESTART_RESUME.noteStart));
 const restartRow = (id: string) => env.sessions.messages(id).messages.filter((m) => m.parts.some((p) => p.type === 'notice' && p.kind === 'restarted')).at(-1)?.parts[0];
 /** The next launch: the snapshot and settling, then the carry-on pass (its waits recorded instead of slept). */
 const waits: number[] = [];
@@ -135,7 +135,7 @@ describe('ticket 1382: limits', () => {
 
   it('the same chat carried on twice with no new reply is not carried on a third time', async () => {
     // the note starts a tool call that never finishes: each carry-on dies before a completed step
-    make({ autoReply: false, configure: (d) => { Object.assign(d, { holdMatch: 'restarted while you were working' }); } });
+    make({ autoReply: false, configure: (d) => { Object.assign(d, { holdMatch: 'Please resume the task' }); } });
     const s = await quitMidTurn();
     expect(await launch()).toEqual([s.id]);
     await env.sessions.stopAll();
@@ -240,10 +240,10 @@ describe('ticket 1382: queued messages survive the restart', () => {
     await vi.advanceTimersByTimeAsync(1_000);
     vi.useRealTimers();
     const mine = () => env.lastDriver().calls.filter((c) => c.method === 'send').map((c) => (c.args[0] as { text: string }).text);
-    await vi.waitFor(() => expect(mine()).toEqual([RESTART_RESUME.note, 'then add tests']));
+    await vi.waitFor(() => expect(mine()).toEqual([expect.stringContaining(RESTART_RESUME.noteStart), 'then add tests']));
     expect(env.sessions.messages(s.id).messages.filter((m) => m.queued).length).toBe(1); // the last one waits for that reply to end
     env.lastDriver().setStatus({ status: 'idle' });
-    await vi.waitFor(() => expect(mine()).toEqual([RESTART_RESUME.note, 'then add tests', 'and update the docs']));
+    await vi.waitFor(() => expect(mine()).toEqual([expect.stringContaining(RESTART_RESUME.noteStart), 'then add tests', 'and update the docs']));
   });
 
   it('Gemini (held by the app): the same', async () => {
@@ -258,7 +258,7 @@ describe('ticket 1382: queued messages survive the restart', () => {
     await vi.advanceTimersByTimeAsync(RESTART_RESUME.autoContinueDelayMs + RESTART_RESUME.autoContinueSpacingMs * 4);
     expect(await p).toEqual([s.id]);
     vi.useRealTimers();
-    expect(sends().at(-1)).toBe(RESTART_RESUME.note); // the note went first, ahead of the held message
+    expect(sends().at(-1)).toEqual(expect.stringContaining(RESTART_RESUME.noteStart)); // the note went first, ahead of the held message
     env.lastDriver().setStatus({ status: 'working' }); // the reply to the note runs, then ends
     env.lastDriver().setStatus({ status: 'idle' });
     await vi.waitFor(() => expect(sends().at(-1)).toBe('then add tests'));
@@ -330,7 +330,7 @@ describe('review K-1, K-2, K-5', () => {
   });
 
   it('the note says not to repeat a command that may already have run, and is sent once', async () => {
-    expect(RESTART_RESUME.note).toMatch(/Do not repeat a command that may already have run \(a push, deploy, migration, delete, reset or message sent\)/);
+    expect(RESTART_RESUME.note).toMatch(/Before you repeat a push, deploy, migration, delete, reset or message sent, check that it did not already run/);
     make({ autoReply: true });
     await quitMidTurn();
     await launch();

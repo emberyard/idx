@@ -26,7 +26,7 @@ export interface TrustDeps {
   projects: Pick<ProjectService, 'get' | 'list'>;
   log: (message: string) => void;
   runtime?: TrustRuntime | undefined;
-  /** IDX-703: shared context pointers are written for this project (then the CLAUDE.md import is offered). */
+  /** IDX-703: shared notes for agents are written for this project (then the CLAUDE.md import is offered). */
   sharing?: ((projectId: string) => boolean) | undefined;
   /** IDX-851: setting `quietFilesAskFirst` (absent = QUIET_FILES.askFirstDefault). */
   askFirst?: (() => boolean) | undefined;

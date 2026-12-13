@@ -107,6 +107,7 @@ if (guardTests.length) {
 // Renderer guards.
 const rv = (name, tests, fix, when) => add(name, when ? vitest('apps/renderer', ['run', ...tests]) : 'skip', fix);
 rv('product name + tokens guard (renderer)', ['src/lib/tokenGuard.test.ts'], 'use PRODUCT_NAME / tokens; the literal product name is banned even in comments', flags.rendererGuards);
+rv('wording guards: glossary + plain words (renderer)', ['src/glossary.test.ts', 'src/uxWriting.test.ts'], 'use the GLOSSARY word (see GLOSSARY.banned in packages/protocol/src/config.ts) and the plain wording the failure names; edit the text, not the test', flags.wording);
 rv('one definition of waiting for you (renderer)', ['src/store/needsYouSites.test.ts'], 'count through store/needsYou.ts, or add the file to NOT_A_COUNT with the reason', flags.renderer);
 rv('docs/KT.md in sync', ['src/guide/InAppGuide.test.tsx'], 'UPDATE_KT=1 pnpm --filter @idx/renderer exec vitest run src/guide/InAppGuide.test.tsx', flags.kt);
 rv('transcript row-count budgets', ['src/chat/TranscriptPaging.test.tsx', 'src/app/perf-budgets.test.tsx'], 'keep rendered rows within the budgets in config.ts (see the failure below)', flags.renderer);
@@ -121,6 +122,15 @@ add('icons + focus-ring rules', flags.styleScan ? node(['scripts/lint/icons.mjs'
 add('third-party notices up to date', flags.notices ? vitest('apps/desktop', ['run', 'src/notices/notices.test.ts']) : 'skip', 'pnpm --filter @idx/desktop notices');
 
 // Host-side cheap guards CI runs in `check`.
+// IDX-1635: the journeys. Real CLI sentences (packages/protocol/fixtures/real-cli) through the host, chat<->terminal handoff at every timing, and a
+// Claude terminal launch against slow login shells on the chat's own account. Runs whenever host code, the protocol or the journeys change. About 25 s.
+add('journeys: real CLI shapes + host flows (IDX-1635)', flags.host || files.some((f) => /^(apps\/host\/(src|test\/journeys)\/|packages\/salvage-pty\/|packages\/protocol\/(fixtures\/real-cli|test\/real-shapes))/.test(f))
+  ? { seq: [vitest('packages/protocol', ['run', 'test/real-shapes.test.ts']), vitest('apps/host', ['run', 'test/journeys'])] } : 'skip',
+  'pnpm check:journeys; a fake printed a sentence the real CLI never did (fix the fake, or add the real line with its source to packages/protocol/fixtures/real-cli), or a flow broke under a slow shell / a late Back to chat');
+// IDX-1635 step 2: the renderer journeys. The real host in-process, the real client and store boot, the real picker and account menu. About 6 s warm, 18 s cold.
+add('journeys: renderer on the real host (IDX-1635)', flags.host || files.some((f) => /^(apps\/renderer\/(journeys\/|vitest\.journeys|src\/(composer|accounts|usage|host|store\/(hydrate|actions|profiles))\b)|apps\/host\/src\/(accounts|sessions)\/|packages\/protocol\/src\/(limit|config-limit))/.test(f))
+  ? vitest('apps/renderer', ['run', '-c', 'vitest.journeys.config.ts']) : 'skip',
+  'pnpm --dir apps/renderer exec vitest run -c vitest.journeys.config.ts; a chip, picker row or account figure disagrees with what the real host holds (fix the component, not the journey)');
 add('fake CLIs match captures', flags.host ? node(['scripts/drift-fakes.mjs']) : 'skip', 'pnpm drift:fakes shows the drift; update the fake or record again');
 add('phone protocol compatible', flags.host ? node(['scripts/compat/snapshot.mjs', '--check']) : 'skip', 'a method/event/field a phone uses was removed or renamed: restore it');
 // IDX-1365: every iPhone app build that is out still pairs with and connects to a Mac from this tree, as a caller on the Wi-Fi (each app's own

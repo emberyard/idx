@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, truncateSync, writeFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, utimesSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, truncateSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import Database from 'better-sqlite3';
@@ -10,7 +10,7 @@ import {
   backupFileName, listAsides, listBackups, moveAside, parseBackupName, pruneBackups, readBackupKeep, readBackupPrefs, readMarker, restoreBackup, startFresh, writeAck, writeBackupKeep, writeMarker, writeShortenDays,
   writeRestoreRequest,
 } from '../src/db/recovery-files.js';
-import { BackupService, DbProblemError, backupBeforeMigration, backupDatabase, inspectDatabaseFile, preflightDatabase, problemFromOpenError, recordCleanState } from '../src/db/safety.js';
+import { BackupService, DbProblemError, backupBeforeMigration, backupDatabase, inspectDatabaseFile, preflightDatabase, problemFromOpenError, recordCleanState, startCheckCanSkip } from '../src/db/safety.js';
 import { startHost } from '../src/start-host.js';
 import { handleStartFailure } from '../src/startup-failure.js';
 import { FakeDriver } from '../src/testing.js';
@@ -430,5 +430,76 @@ describe('recovery actions never delete', () => {
     const err = await preflightDatabase(dir, { appSchema: migrations.length, now: () => 6, log, appVersion: '9.9.9' }).catch((e: unknown) => e) as DbProblemError;
     expect(err.report.backups.map((b) => b.reason)).toEqual(['manual', 'daily']);
     expect(err.report.appVersion).toBe('9.9.9');
+  });
+});
+
+// IDX-1676: the startup check is skipped only when a clean stop, an untouched file and a recent passing check prove nothing changed. Any doubt = the check runs.
+describe('startup check shortcut (IDX-1676)', () => {
+  const NOW = 1_800_000_000_000;
+  const schema = migrations.length;
+  const flip = (f: string): void => { const b = readFileSync(f); const at = Math.floor(b.length / 2); for (let i = 0; i < 40; i++) b[at + i * 997]! ^= 0xff; writeFileSync(f, b); };
+  /** A data dir whose file is damaged but looks untouched (same size, same modified time) and whose marker says: clean stop, checked `checkedAgoMs` ago. */
+  function damagedLookingClean(name: string, over: Partial<{ clean: boolean; checkedAgoMs: number | null; mtimeShift: number; schema: number }> = {}): string {
+    const { dir, file } = scratch(name);
+    const before = statSync(file);
+    flip(file);
+    utimesSync(file, before.atimeMs / 1000, before.mtimeMs / 1000);
+    const m = statSync(file);
+    writeMarker(dir, {
+      size: m.size, schema: over.schema ?? schema, at: NOW - 1000, ...(over.clean === false ? {} : { clean: true }), mtimeMs: m.mtimeMs + (over.mtimeShift ?? 0),
+      ...(over.checkedAgoMs === null ? {} : { checkedAt: NOW - (over.checkedAgoMs ?? 60_000) }),
+    });
+    return dir;
+  }
+  const run = (dir: string): Promise<void> => preflightDatabase(dir, { appSchema: schema, now: () => NOW, log, appVersion: 'test' });
+
+  it('skips the full read when the last stop was clean, the file is untouched and a check passed recently', async () => {
+    const dir = damagedLookingClean('skip');
+    await expect(run(dir)).resolves.toBeUndefined();
+    expect(readMarker(dir)?.checkedAt).toBe(NOW - 60_000); // a skipped check does not renew the date
+  });
+  it('control: without the proof the same damaged file is caught (no clean stop, a changed time, an old check, no check on record, another schema)', async () => {
+    for (const [name, over] of Object.entries({
+      noClean: { clean: false }, moved: { mtimeShift: 1000 }, old: { checkedAgoMs: DB_SAFETY.startCheckSkipMs + 1 }, never: { checkedAgoMs: null }, other: { schema: schema - 1 },
+    })) {
+      await expect(run(damagedLookingClean(name, over)), name).rejects.toBeInstanceOf(DbProblemError);
+    }
+  });
+  it('a write-ahead file with content, or a file of another size, is never skipped', () => {
+    const { dir, file } = scratch('wal');
+    const st = statSync(file);
+    const marker = { size: st.size, schema, at: NOW, clean: true, mtimeMs: st.mtimeMs, checkedAt: NOW - 1 };
+    expect(startCheckCanSkip(file, marker, schema, NOW)).toBe(true);
+    writeFileSync(`${file}-wal`, 'x');
+    expect(startCheckCanSkip(file, marker, schema, NOW)).toBe(false);
+    rmSync(`${file}-wal`);
+    expect(startCheckCanSkip(file, { ...marker, size: st.size + 1 }, schema, NOW)).toBe(false);
+    expect(startCheckCanSkip(file, { ...marker, checkedAt: NOW + 10 }, schema, NOW)).toBe(false);
+    expect(dir).toBeTruthy();
+  });
+  it('only a clean stop writes the proof; a start writes none; the check date is kept', () => {
+    const { dir } = scratch('mark');
+    writeMarker(dir, { size: 1, schema, at: NOW, checkedAt: NOW });
+    recordCleanState(dir, schema, NOW);
+    expect(readMarker(dir)).toMatchObject({ schema, at: NOW, checkedAt: NOW });
+    expect(readMarker(dir)?.clean).toBeUndefined();
+    recordCleanState(dir, schema, NOW + 5, { stop: true });
+    expect(readMarker(dir)).toMatchObject({ clean: true, checkedAt: NOW, mtimeMs: statSync(join(dir, 'idx.db')).mtimeMs });
+    recordCleanState(dir, schema, NOW + 9, {});
+    expect(readMarker(dir)?.clean).toBeUndefined();
+    expect(readMarker(dir)?.checkedAt).toBe(NOW);
+  });
+});
+
+describe('a check that ran is remembered (IDX-1676)', () => {
+  it('a healthy file that was checked records the date, and the next start after a clean stop skips', async () => {
+    const { dir, file } = scratch('remember');
+    const NOW = 1_800_000_000_000;
+    const pf = (now: number): Promise<void> => preflightDatabase(dir, { appSchema: migrations.length, now: () => now, log, appVersion: 'test' });
+    writeMarker(dir, { size: statSync(file).size, schema: migrations.length, at: NOW - 5 }); // a start wrote this
+    await pf(NOW);
+    expect(readMarker(dir)?.checkedAt).toBe(NOW);
+    recordCleanState(dir, migrations.length, NOW + 1, { stop: true });
+    expect(startCheckCanSkip(file, readMarker(dir), migrations.length, NOW + 2)).toBe(true);
   });
 });

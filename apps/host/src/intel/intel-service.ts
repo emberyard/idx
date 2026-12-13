@@ -109,7 +109,7 @@ export class IntelService {
   }
 
   apply(projectId: string): IntelPreview {
-    if (this.deps.settings.get().intelFilesEnabled !== true) throw conflict('Context pointers are switched off in Settings');
+    if (this.deps.settings.get().intelFilesEnabled !== true) throw conflict('Notes for agents are switched off in Settings');
     const project = this.project(projectId);
     const { preview, agents, data } = this.plan(project);
     if (preview.blocked) throw conflict(`Nothing written: ${agents.reason ?? 'the project file is blocked'}`);

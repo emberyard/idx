@@ -59,7 +59,9 @@ export interface Prefs {
   latestModelsFirst: boolean;
   /** Model menu order. */
   modelListSort: 'recent' | 'most' | 'az';
-  /** Starred model ids. */
+  /** Ticket 1698: starred model ids per CLI (agent id -> ids, newest first). A star belongs to its CLI. */
+  starredModels: Record<string, string[]>;
+  /** The old flat starred list: ids not yet placed under a CLI (they move once their catalogue is seen; never dropped). */
   pinnedModels: string[];
   /** Models picked in this app, newest first. Not a use count. */
   recentModelIds: string[];
@@ -136,6 +138,8 @@ export interface Prefs {
   chatSurfaceByProject: Record<string, OpenMode>;
   /** ticket 293: the surface last used in each project (a Chat | Terminal switch, or a chat opened in either). */
   lastSurfaceByProject: Record<string, ChatSurface>;
+  /** ticket 1720: the surface (chat or terminal) a Claude chat was last opened in, on any project; "same as last time" follows it. */
+  lastSurface: ChatSurface | null;
   /** ticket 117: a Claude terminal restored after a relaunch resumes its conversation when it is first shown (off = offer Resume). */
   autoResumeClaude: boolean;
   /** ticket 167: Settings ▸ General ▸ Show shortcut hints (a quiet once-a-day tip when a button or menu has a key). On by default since ticket 1383. */
@@ -176,7 +180,7 @@ export interface Prefs {
   terminalCopyOnSelect: boolean;
   /** ticket 320: the terminal's own text size: steps (px) above or below the design size; 0 = as designed. Display size scales the page on top. */
   terminalFontStep: number;
-  /** ticket 316: Settings ▸ General ▸ Terminal scrollback: lines a new terminal tab keeps (one of TERMINAL.scrollbackChoices). */
+  /** ticket 316: Settings ▸ General ▸ Terminal history: lines a new terminal tab keeps (one of TERMINAL.scrollbackChoices). */
   terminalScrollback: number;
   /** ticket 294: Settings ▸ General ▸ Open links in: the built-in Browser panel, the default browser, or ask each time. */
   linkMode: OpenLinkMode;
@@ -284,9 +288,9 @@ function parseGrokPin(v: unknown): GrokPin | null {
 }
 const parseGrokStart = (v: unknown): GrokStart => { const p = parseGrokPin(v); return { model: p?.model ?? null, effort: p?.effort ?? null }; };
 export const DEFAULT_PREFS: Prefs = {
-defaultMode: trustLevelMode(DEFAULT_TRUST_LEVEL), defaultProfileId: null, chatWidth: CHAT_WIDTH.default, chatWidthByProject: {}, chatWidthByWindow: {}, detailLevel: DETAIL_LEVEL.default, sessionHeader: true, showTurnUsage: false, openBackgroundReplies: true, showLongAnswersInFull: true, latestModelsFirst: true, modelListSort: 'recent', pinnedModels: [], recentModelIds: [], pickerInclude: [], pickerHidden: [], pickerOnlyModels: {}, profileByProject: {}, defaultAccountByProject: {}, accentByProject: {}, modeByProject: {}, bypassConfirmed: {}, billedModelsConfirmed: {}, alwaysBypass: false, alwaysBypassIntroduced: false,
+defaultMode: trustLevelMode(DEFAULT_TRUST_LEVEL), defaultProfileId: null, chatWidth: CHAT_WIDTH.default, chatWidthByProject: {}, chatWidthByWindow: {}, detailLevel: DETAIL_LEVEL.default, sessionHeader: true, showTurnUsage: false, openBackgroundReplies: false, showLongAnswersInFull: true, latestModelsFirst: true, modelListSort: 'recent', pinnedModels: [], starredModels: {}, recentModelIds: [], pickerInclude: [], pickerHidden: [], pickerOnlyModels: {}, profileByProject: {}, defaultAccountByProject: {}, accentByProject: {}, modeByProject: {}, bypassConfirmed: {}, billedModelsConfirmed: {}, alwaysBypass: false, alwaysBypassIntroduced: false,
   lastModel: null, lastMode: null, lastGeminiMode: null, lastGrokMode: null, lastCursorMode: null, lastKimiMode: null, lastOpenCodeMode: null, lastDshMode: null, lastAcpMode: null, newChatCli: NEW_CHAT_CLI.default, newChatCliByProject: {}, grokStart: { model: null, effort: null }, grokContextWindow: grokContextWindow(undefined), grokStartByProject: {}, lastProfileId: null, lastProfileByCli: {}, lastTerminalProfileId: null, lastWorking: null, editor: null, geminiSignIn: {},
-  chatSurface: OPEN_MODE.default, chatSurfaceChosen: false, chatSurfaceByProject: {}, lastSurfaceByProject: {}, autoResumeClaude: true, showShortcutHints: true, prefsChosen: [], bypassNoticeDismissed: false, runWithoutAskingSeen: false, moreModesInMenu: false, shortcutHintMode: SHORTCUT_LEARNING.hints.defaultMode, trustByProject: {}, rememberModeChoice: true, permissionsIntroSeen: false, firstRunSeen: false, tuning: {}, permissionsSeenGranted: {}, permissionsDriftHidden: {},
+  chatSurface: OPEN_MODE.default, chatSurfaceChosen: false, chatSurfaceByProject: {}, lastSurfaceByProject: {}, lastSurface: null, autoResumeClaude: true, showShortcutHints: true, prefsChosen: [], bypassNoticeDismissed: false, runWithoutAskingSeen: false, moreModesInMenu: false, shortcutHintMode: SHORTCUT_LEARNING.hints.defaultMode, trustByProject: {}, rememberModeChoice: true, permissionsIntroSeen: false, firstRunSeen: false, tuning: {}, permissionsSeenGranted: {}, permissionsDriftHidden: {},
   displaySize: DISPLAY.default, displaySizeByWindow: {}, chatColumns: true, stopWithSingleEsc: false, terminalScrollback: TERMINAL.scrollbackLines, terminalCopyOnSelect: true, terminalFontStep: 0, linkMode: OPEN_LINKS.default, linkModeChosen: false, fileOpen: FILE_OPEN.default, openPins: {}, linkSites: {}, runShellEnabled: true, runShellConfirmAll: false, runShellOff: [], runShellCustom: [], browserSearch: null, browserStart: null, browserAttachErrors: null, chatListPerProject: null, chatsSectionShown: null, chatIdleHideHours: null, projectQuietDays: null, sidebarSectionOrder: [], chatOrder: null, chatAboutLine: null, chatHeaderLabels: null, chatAboutChars: null, endOfTurnSeconds: null, endOfTurnSteps: null, stuckJobMinutes: null, recapOn: true, recapMinutes: null, newChatSuggest: true, autoParkStamps: {}, cliMarkColour: null, showRowModel: null, autoParkConfirmed: false, turnMarks: {}, observerOff: [], observerOn: [], parked: {}, sidebarItems: {}, sidebarFolds: {}, infoTabOrder: [], infoTabHidden: [], nestFolds: {}, chatSections: [], observerLimits: {}, observerSnooze: {}, observerExpect: {}, putAwayMigrated: null, putAwayArchived: null, simplerSeenAt: null, rowLine: null, usageStrip: USAGE_STRIP.default, usageCredit: {},
 };
 const isTrust = (v: unknown): v is TrustLevelId => typeof v === 'string' && (TRUST_LEVEL_IDS as readonly string[]).includes(v);
@@ -374,7 +378,8 @@ function sectionOrderOf(raw: unknown): SidebarSection[] {
 export const FLIPPED_PREFS = {
   showShortcutHints: { was: false, oldDefaultOn: ['nightly', 'dev'] },
   terminalCopyOnSelect: { was: false, oldDefaultOn: ['prod', 'nightly', 'dev'] },
-  openBackgroundReplies: { was: false, oldDefaultOn: ['prod', 'nightly', 'dev'] },
+  // ticket 1724: the owner does not want a sub-agent's whole report in the thread, so replies are folded by default again; a stored true that was never chosen follows.
+  openBackgroundReplies: { was: true, oldDefaultOn: ['prod', 'nightly', 'dev'] },
 } as const satisfies Partial<Record<keyof Prefs, { was: unknown; oldDefaultOn: readonly BuildFlavor[] }>>;
 /** The flavor of this window's app, from the product name main reports (stable when there is no desktop bridge). */
 export function prefsFlavor(): BuildFlavor {
@@ -406,11 +411,12 @@ function sanitizeKnown(raw: unknown): Prefs {
     detailLevel: isDetailLevel(r.detailLevel) ? r.detailLevel : DETAIL_LEVEL.default,
     sessionHeader: r.sessionHeader !== false,
     showTurnUsage: r.showTurnUsage === true,
-    openBackgroundReplies: r.openBackgroundReplies !== false,
+    openBackgroundReplies: r.openBackgroundReplies === true,
     showLongAnswersInFull: r.showLongAnswersInFull !== false,
     latestModelsFirst: r.latestModelsFirst !== false,
     modelListSort: r.modelListSort === 'most' || r.modelListSort === 'az' ? r.modelListSort : 'recent',
     pinnedModels: Array.isArray(r.pinnedModels) ? r.pinnedModels.filter((id): id is string => typeof id === 'string' && id.length > 0).slice(0, MODEL_MENU.copy.pinnedMax) : [],
+    starredModels: isRecord(r.starredModels) ? Object.fromEntries(Object.entries(r.starredModels as Record<string, unknown>).map(([k, v]) => [k, Array.isArray(v) ? v.filter((id): id is string => typeof id === 'string' && id.length > 0).slice(0, MODEL_MENU.copy.pinnedMax) : []] as const).filter(([, v]) => v.length > 0)) : {},
     recentModelIds: Array.isArray(r.recentModelIds) ? r.recentModelIds.filter((id): id is string => typeof id === 'string' && id.length > 0).slice(0, MODEL_MENU.copy.recentMax) : [],
     pickerInclude: cleanKeys(r.pickerInclude),
     pickerHidden: cleanKeys(r.pickerHidden),
@@ -448,6 +454,7 @@ function sanitizeKnown(raw: unknown): Prefs {
     chatSurface: migrateOpenMode(r.chatSurface, r.chatSurfaceChosen === true),
     chatSurfaceChosen: r.chatSurfaceChosen === true || r.chatSurface === 'terminal',
     chatSurfaceByProject: isRecord(r.chatSurfaceByProject) ? Object.fromEntries(Object.entries(r.chatSurfaceByProject).filter((e): e is [string, OpenMode] => isOpenMode(e[1]))) : {},
+    lastSurface: isSurface(r.lastSurface) ? r.lastSurface : null,
     lastSurfaceByProject: isRecord(r.lastSurfaceByProject) ? Object.fromEntries(Object.entries(r.lastSurfaceByProject).filter((e): e is [string, ChatSurface] => isSurface(e[1]))) : {},
     autoResumeClaude: r.autoResumeClaude !== false,
     showShortcutHints: typeof r.showShortcutHints === 'boolean' ? r.showShortcutHints : DEFAULT_PREFS.showShortcutHints,
@@ -723,11 +730,12 @@ export interface ResolvedSurface { surface: ChatSurface; source: SurfaceSource; 
  * ticket 115 / ticket 293: how a new Claude chat in this project opens. Precedence: the project's own rule, then the Settings
  * rule; "same as last time" uses the project's last surface, or OPEN_MODE.fallback when it has no history. Pure.
  */
-export function resolveSurface(p: Pick<Prefs, 'chatSurface' | 'chatSurfaceByProject' | 'lastSurfaceByProject'>, projectId: string | null): ResolvedSurface {
+export function resolveSurface(p: Pick<Prefs, 'chatSurface' | 'chatSurfaceByProject' | 'lastSurfaceByProject'> & { lastSurface?: ChatSurface | null }, projectId: string | null): ResolvedSurface {
   const own = projectId ? p.chatSurfaceByProject[projectId] : undefined;
   const mode: OpenMode = own ?? p.chatSurface;
   if (mode === 'chat' || mode === 'terminal') return { surface: mode, source: own !== undefined ? 'project' : 'setting' };
-  const last = projectId ? p.lastSurfaceByProject[projectId] : undefined;
+  // ticket 1720: the surface last used on any project first; the project's own history only when nothing was used yet.
+  const last = p.lastSurface ?? (projectId ? p.lastSurfaceByProject[projectId] : undefined);
   return last !== undefined ? { surface: last, source: 'last' } : { surface: OPEN_MODE.fallback, source: 'fallback' };
 }
 
@@ -745,7 +753,7 @@ export function setProjectSurface(projectId: string, mode: OpenMode | null): voi
 
 /** ticket 293: remember the surface a project last used. Never switches an open chat; only fresh chats read it. */
 export function rememberSurface(projectId: string, surface: ChatSurface): void {
-  const { lastSurfaceByProject, update } = usePrefs.getState();
-  if (lastSurfaceByProject[projectId] === surface) return;
-  update({ lastSurfaceByProject: { ...lastSurfaceByProject, [projectId]: surface } });
+  const { lastSurfaceByProject, lastSurface, update } = usePrefs.getState();
+  if (lastSurfaceByProject[projectId] === surface && lastSurface === surface) return;
+  update({ lastSurfaceByProject: { ...lastSurfaceByProject, [projectId]: surface }, lastSurface: surface });
 }

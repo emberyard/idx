@@ -28,6 +28,8 @@ import { go, upsertSession, useApp } from '../store';
 import { CHROME_SCALE, HAIRLINE, HIT, MEDIUM, MOTION, RADIUS, SPACE, TYPE, useReduceMotion, useTheme } from '../theme';
 import { Screen, UsageGlance, ago, clock, s, statusWord } from '../ui';
 import { Button, EmptyState, GlassButton, Icon, Input, Loader, MacCard, MenuSheet, Press, Row, Section, Skeleton, T, Textarea, TextButton, type IconName, type MenuItem } from '../kit';
+import { macLineOf } from '../macOnly';
+import { PutAwayFold } from './PutAway';
 import { ProbeLayer, layerIn, useProbe } from '../probe';
 
 /** Ticket 1375: the New chat bar at the foot of the page (a 52 pt field-like capsule), used to keep the toasts and the list's end above it. */
@@ -54,13 +56,13 @@ const SWIPE_PX = SPACE.xxl * 2;
 const SWIPE_SPEED = 20;
 
 /** IDX-1166: a quiet row (Recent). When the Mac has said the chat has a pull request, its chip's words follow the state ("#894 ✕ Checks failing"); nothing is read for the row. */
-function DoneRow({ r, word, first, projectName, gauge }: { r: { session: { id: string; kind: string; title?: string | null; lastEventAt: number }; project: { name: string; quick?: boolean | undefined } | undefined; unread: boolean; failed: boolean }; word: string | null; first: boolean; projectName: (p: { name: string; quick?: boolean | undefined } | undefined) => string; gauge?: LimitBar | undefined }) {
+function DoneRow({ r, word, first, projectName, gauge, macLine }: { r: { session: { id: string; kind: string; title?: string | null; lastEventAt: number }; project: { name: string; quick?: boolean | undefined } | undefined; unread: boolean; failed: boolean }; word: string | null; first: boolean; projectName: (p: { name: string; quick?: boolean | undefined } | undefined) => string; gauge?: LimitBar | undefined; macLine?: string | undefined }) {
   const { pr, checks } = usePr(r.session.id);
   const ship = pr ? phoneShip(pr, checks) : null;
   const state = r.unread ? A.newReply : word ?? undefined;
   const detail = state || undefined;
   return (
-    <Row testID={`chat-${r.session.id}`} first={first} kind={r.session.kind} strong={r.unread} accessory={null} gauge={gauge}
+    <Row testID={`chat-${r.session.id}`} first={first} kind={r.session.kind} strong={r.unread} accessory={null} gauge={gauge} macLine={macLine}
       eyebrow={projectName(r.project)} age={ago(r.session.lastEventAt)} title={r.session.title || GLOSSARY.newChat}
       detail={detail} detailTone={r.unread ? 'new' : r.failed || ship?.kind === 'failing' ? 'error' : undefined} footer={ship ? <View style={st.prChip}><PrChip ship={ship} /></View> : undefined}
       onPress={() => go({ name: 'chat', id: r.session.id })} />
@@ -214,14 +216,14 @@ function NeedsRow({ r, p, online, first, onSwipeDeny, onDenyNote, onLater, onAll
 }
 
 /** A working chat: what it is doing right now in present tense and how long that has gone on, ticking each second. An older Mac sends no step: "Working" and the time since the turn began. */
-function RunningRow({ r, first, projectName, gauge, onLater }: { r: { session: Session; project: { name: string; quick?: boolean | undefined } | undefined }; first: boolean; projectName: (p: { name: string; quick?: boolean | undefined } | undefined) => string; gauge: LimitBar | undefined; onLater: () => void }) {
+function RunningRow({ r, first, projectName, gauge, onLater, macLine }: { r: { session: Session; project: { name: string; quick?: boolean | undefined } | undefined }; first: boolean; projectName: (p: { name: string; quick?: boolean | undefined } | undefined) => string; gauge: LimitBar | undefined; onLater: () => void; macLine?: string | undefined }) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, []);
   const id = r.session.id;
   const since = r.session.activity?.since ?? r.session.turnStartedAt ?? r.session.lastEventAt;
   const step = r.session.activity?.step ?? A.working;
   return (
-    <Row testID={`chat-${id}`} first={first} kind={r.session.kind} eyebrow={projectName(r.project)} accessory={null} gauge={gauge}
+    <Row testID={`chat-${id}`} first={first} kind={r.session.kind} eyebrow={projectName(r.project)} accessory={null} gauge={gauge} macLine={macLine}
       title={r.session.title || GLOSSARY.newChat} detail={`${step} · ${elapsedText(now - since)}`} detailTone="running" onPress={() => go({ name: 'chat', id })}
       menu={[{ id: 'open', title: V.open, icon: 'open', onPress: () => go({ name: 'chat', id }) }, { id: 'later', title: V.later, icon: 'later', onPress: onLater }]} />
   );
@@ -276,6 +278,7 @@ export function InboxV2({ conn }: { conn?: Connection }) {
   const attention = useApp((x) => x.attention);
   const projects = useApp((x) => x.projects);
   const snoozes = useApp((x) => x.snoozes);
+  const profiles = useApp((x) => x.profiles);
   const waiting = useApp((x) => x.waiting);
   const note = useApp((x) => x.inboxNote);
   const loaded = useApp((x) => x.homeLoaded);
@@ -432,7 +435,7 @@ export function InboxV2({ conn }: { conn?: Connection }) {
           <Section first={!hasNeeds} title={PHONE_WORDS.groups.working} count={inbox.running.length} testID="inbox-running">
             {inbox.running.map((r, i) => (
               <Swipe key={r.session.id} right={{ word: PHONE_WORDS.buttons.later, run: () => armed.arm(V.undoLater, () => void later(r.session.id)) }}>
-                <RunningRow r={r} first={i === 0} projectName={projectName} gauge={gaugeOf(r.session)} onLater={() => void later(r.session.id)} />
+                <RunningRow r={r} first={i === 0} projectName={projectName} gauge={gaugeOf(r.session)} macLine={macLineOf(r.session, profiles)} onLater={() => void later(r.session.id)} />
               </Swipe>
             ))}
           </Section>
@@ -444,7 +447,7 @@ export function InboxV2({ conn }: { conn?: Connection }) {
               const word = statusWord(r.session.status);
               return (
                 <Swipe key={r.session.id} right={{ word: PHONE_WORDS.buttons.later, run: () => armed.arm(V.undoLater, () => void later(r.session.id)) }} left={conn ? { word: CHAT_ACTIONS.archive.label, run: () => armed.arm(I.undoArchive, () => void archive(r.session.id)) } : undefined}>
-                  <DoneRow r={r} word={word} first={i === 0} projectName={projectName} gauge={gaugeOf(r.session)} />
+                  <DoneRow r={r} word={word} first={i === 0} projectName={projectName} gauge={gaugeOf(r.session)} macLine={macLineOf(r.session, profiles)} />
                 </Swipe>
               );
             })}
@@ -452,14 +455,7 @@ export function InboxV2({ conn }: { conn?: Connection }) {
           </Section>
         ) : null}
 
-        {inbox.putAway.length > 0 ? (
-          <Section title={N.putAway(inbox.putAway.length)}>
-            {inbox.putAway.map((r, i) => (
-              <Row key={r.session.id} testID={`away-${r.session.id}`} first={i === 0} kind={r.session.kind} eyebrow={projectName(r.project)}
-                title={r.session.title || GLOSSARY.newChat} accessory={null} onPress={() => go({ name: 'chat', id: r.session.id })} />
-            ))}
-          </Section>
-        ) : null}
+        <PutAwayFold items={inbox.putAway} conn={conn} online={online} profiles={profiles} projectName={projectName} />
 
         <View style={st.tail}>
           <Row variant="nav" first title={I.seeResults} onPress={() => go({ name: 'results' })} disabled={!hasResults} testID="open-results" />

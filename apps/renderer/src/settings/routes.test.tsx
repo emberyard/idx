@@ -11,7 +11,7 @@ import { normalizeProjectsTab, resolveSettingsTarget, SETTINGS_PAGE_IDS, SETTING
  * `actions.openSettings` reads it, so a call site that compiled before still lands on the right entry.
  */
 const EXPECTED: Record<SettingsTarget, unknown> = {
-  capabilities: { view: 'settings', section: 'capabilities' },
+  capabilities: { view: 'settings', section: 'profiles' },
   general: { view: 'settings', section: 'general' },
   notifications: { view: 'settings', section: 'notifications' },
   appearance: { view: 'settings', section: 'appearance' },
@@ -22,12 +22,12 @@ const EXPECTED: Record<SettingsTarget, unknown> = {
   rules: { view: 'settings', section: 'rules' },
   permissions: { view: 'settings', section: 'permissions' },
   data: { view: 'settings', section: 'data' },
-  labs: { view: 'settings', section: 'labs' },
+  labs: { view: 'settings', section: 'general', reveal: { section: 'Beta features' } }, // IDX-1680: the Labs page is gone
   diagnostics: { view: 'settings', section: 'diagnostics' },
   about: { view: 'settings', section: 'about' },
   chats: { view: 'settings', section: 'general', reveal: { key: 'smartTitles' } },
   instructions: { view: 'settings', section: 'rules', reveal: { section: 'Shared instructions' } },
-  context: { view: 'settings', section: 'rules', reveal: { section: 'Context pointers' } },
+  context: { view: 'settings', section: 'rules', reveal: { section: 'Notes for agents' } },
   notices: { view: 'settings', section: 'about', sub: 'notices' },
   usage: { view: 'activity' },
   time: { view: 'activity', region: 'time' },

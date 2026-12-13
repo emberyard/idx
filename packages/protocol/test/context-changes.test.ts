@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CONTEXT_CHANGES, LABS } from '../src/config.js';
+import { CONTEXT_CHANGES, finishedLab } from '../src/config.js';
 import { contextChangePhrases, diffContextSnapshots, formatTokenDelta } from '../src/context-changes.js';
 import { ContextDiff, ContextSnapshot, type ContextSnapshot as Snap } from '../src/schemas/context-changes.js';
 
@@ -64,7 +64,7 @@ describe('IDX-757 diffContextSnapshots', () => {
     expect(contextChangePhrases(bare, d, 'Gemini CLI').rows).toEqual([]);
   });
 
-  it('the Labs switch ships off', () => {
-    expect(LABS.features.find((f) => f.id === CONTEXT_CHANGES.labId)).toMatchObject({ name: 'Context changes', ships: 'on' });
+  it('the Labs switch is finished: always on, no switch (IDX-1680)', () => {
+    expect(finishedLab(CONTEXT_CHANGES.labId)).toBe(true);
   });
 });

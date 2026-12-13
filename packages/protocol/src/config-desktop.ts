@@ -83,6 +83,12 @@ export const TRAFFIC_LIGHT_POSITION = trafficGeometry(1).position;
 export const WINDOW_DEFAULT_SIZE = { width: 1440, height: 900 } as const;
 export const WINDOW_MIN_SIZE = { width: LAYOUT.window.minWidth, height: LAYOUT.window.minHeight } as const;
 export const WINDOW_SAVE_DEBOUNCE_MS = 400;
+/**
+ * IDX-1710: a window whose page process died (killed by a stray `pkill`, crashed, out of memory) reloads itself, at most
+ * `maxReloads` times in `windowMs`, so a page that keeps dying does not loop. Closing a window while its page is gone never
+ * saves an empty tab strip: its projects come back at the next start (and with Reopen Closed Window now).
+ */
+export const WINDOW_PAGE_RECOVERY = { maxReloads: 3, windowMs: 60_000 } as const;
 /** IDX-30: first window's id + bounds (in the data dir), so the next launch opens it before the host is up. */
 export const WINDOW_HINT_FILE = 'window-hint.json';
 /** Ticket 719: last bounds, display and role of every window, written as they change so a crash still restores them. */
@@ -310,6 +316,8 @@ const helpersJobsWords = (helpers: number, jobs: number): string =>
  * show a native Mac box). Words only here; the chat list and the "could not check" lines come from QUIT_GUARD.
  */
 export const UPDATE_RESTART_SHEET = {
+  /** IDX-1636: the menu command the Restart to Update menu item and the ready notification send, so the window's own sheet answers (never a native box). */
+  menuCommand: 'update-restart-sheet',
   label: 'Restart to update',
   checking: 'Checking chats\u2026',
   /** IDX-1597: one word for the act, everywhere: Restart. */
@@ -352,9 +360,9 @@ export const UPDATE_READY = {
   whenFinish: 'When they finish',
   chats: (working: number, waiting: number): string => {
     const part = (n: number, what: string): string => `${n} ${n === 1 ? 'chat' : 'chats'} ${what}`;
-    return [working > 0 ? part(working, 'working') : '', waiting > 0 ? part(waiting, 'waiting for you') : ''].filter(Boolean).join(' and ');
+    return [working > 0 ? part(working, 'to finish') : '', waiting > 0 ? part(waiting, 'for your answer') : ''].filter(Boolean).join(' and ');
   },
-  waiting: (chats: string, jobs: string): string => [chats ? `Waiting: ${chats}.` : '', jobs ? `${jobs}.` : ''].filter(Boolean).join(' '),
+  waiting: (chats: string, jobs: string): string => [chats ? `Waiting for ${chats}.` : '', jobs ? `${jobs}.` : ''].filter(Boolean).join(' '),
   /** IDX-1644: helpers (sub-agents) and background jobs still live; a restart cuts them. */
   helpersJobs: (helpers: number, jobs: number): string => {
     return `${helpersJobsWords(helpers, jobs)} ${helpers + jobs === 1 ? 'is' : 'are'} still working`;
@@ -374,6 +382,7 @@ export const HELP_MENU = {
   releaseNotes: 'Release Notes',
   releaseNotesUrl: 'https://github.com/emberyard/idx-releases/releases',
   reportIssue: 'Report an Issue…',
+  diagnostics: 'Diagnostics',
 } as const;
 
 /** IDX-41: ⌘Q while chats are mid-turn asks first (quitting stops the host, which ends those turns). */
@@ -402,12 +411,12 @@ export const QUIT_GUARD = {
 } as const;
 
 /**
- * IDX-51: Settings ▸ Data and privacy ▸ "Remove all IDX data…" and Help ▸ "Uninstall IDX…". Every place IDX writes
+ * IDX-51: Settings ▸ Data and about ▸ "Remove all IDX data…" and Help ▸ "Uninstall IDX…". Every place IDX writes
  * on disk, relative to the user's home (`{appId}`, `{productName}` filled in per flavour). The data folder itself
  * (userData) is added at run time, since IDX_DATA_DIR can move it. Sources: docs/uninstall.md.
  */
 export const DATA_REMOVAL = {
-  /** Help ▸ Uninstall IDX… → renderer opens Settings ▸ Data and privacy. */
+  /** Help ▸ Uninstall IDX… → renderer opens Settings ▸ Data and about. */
   menuCommand: 'show-data-settings',
   menuLabel: (name: string) => `Uninstall ${name}…`,
   /** Library paths outside the data folder (home-relative). Absent ones are skipped. */

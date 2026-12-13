@@ -161,7 +161,7 @@ describe('IDX-1347 sealed home Wi-Fi path', { timeout: 60_000 }, () => {
     clients.push(desk);
     await desk.ready;
     const port = await freePort();
-    await desk.call('phone.configure', { enabled: true, lan: true, port });
+    await desk.call('phone.configure', { enabled: true, lan: true, plainHome: true, port });
     const project = await desk.call('project.createSandbox', { name: 'Sealed proof' });
     const chat = await desk.call('session.create', { projectId: project.id, kind: 'claude', title: 'sealed chat' });
     const origin = `http://${ADDR}:${port}`;

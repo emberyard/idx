@@ -23,33 +23,33 @@ const models = [
 
 beforeEach(() => usePrefs.setState(sanitizePrefs({})));
 
-describe('new-session preselection: project last → global last → default', () => {
-  it('model: agent default, then the global last, then the project pick', () => {
+describe('new-session preselection: global last → project pick → default (ticket 1720)', () => {
+  it('model: agent default, then the last used anywhere (the project pick is only a fallback)', () => {
     expect(preferredModel('p1')).toBeNull(); // CLI default
     rememberModel('p2', 'fam-b');
     expect(preferredModel('p1')).toBe('fam-b'); // last used anywhere
     rememberModel('p1', 'fam-a');
     rememberModel('p3', 'fam-b');
-    expect(preferredModel('p1')).toBe('fam-a'); // the project's own pick wins
+    expect(preferredModel('p1')).toBe('fam-b'); // ticket 1720: the last use anywhere wins over p1's own pick
     expect(preferredModel(null)).toBe('fam-b');
   });
-  it('mode: Settings default, then the global last, then the project pick', () => {
+  it('mode: Settings default, then the last used anywhere (the project pick is only a fallback)', () => {
     usePrefs.getState().update({ defaultMode: 'plan' });
     expect(modeForProject('p1')).toBe('plan');
     rememberMode('p2', 'accept-edits');
     expect(modeForProject('p1')).toBe('accept-edits');
     rememberMode('p1', 'auto');
     rememberMode('p3', 'dont-ask');
-    expect(modeForProject('p1')).toBe('auto');
+    expect(modeForProject('p1')).toBe('dont-ask'); // ticket 1720
   });
-  it('profile: Settings default, then the global last, then the project pick (only existing ids)', () => {
+  it('profile: Settings default, then the last used anywhere (only existing ids)', () => {
     usePrefs.getState().update({ defaultProfileId: 'personal' });
     expect(profileForProject(profiles, 'p1')).toBe('personal');
     rememberProfile('p2', 'work');
     expect(profileForProject(profiles, 'p1')).toBe('work');
     rememberProfile('p1', 'personal');
     rememberProfile('p3', 'work');
-    expect(profileForProject(profiles, 'p1')).toBe('personal');
+    expect(profileForProject(profiles, 'p1')).toBe('work'); // ticket 1720: p3 was the latest use
     expect(profileForProject([personal], 'p4')).toBe('personal'); // a vanished global last falls through
   });
   it('a session started with an explicit model/mode/profile updates the global last', async () => {
@@ -115,5 +115,37 @@ describe('IDX-78: the model picker reads the per-account model API', () => {
     renderWithIdx(<ModelPicker />, { client, state: state('personal') });
     await screen.findByRole('button', { name: /^Model:/ });
     await vi.waitFor(() => expect(client.calls.some((c) => c.method === 'session.models')).toBe(true));
+  });
+});
+
+describe('ticket 1699: a remembered model is judged against its own account\'s list', () => {
+  const claude = makeProfile({ id: 'claude-1', label: 'Claude', provider: 'claude' });
+  const oc = makeProfile({ id: 'oc-1', label: 'OpenCode', provider: 'opencode', kind: 'opencode-default' });
+  const venice = 'venice/deepseek-v4-1-flash-1017-uncensored';
+  it('switching the draft to OpenCode keeps its Venice model while the store holds Claude\'s list', () => {
+    rememberModel('p1', venice, 'opencode');
+    const store = createIdxStore('w1', {
+      activeProjectId: 'p1', windowProjectIds: ['p1'], profiles: [claude, oc],
+      models, modelsAccount: 'claude-1',
+      draft: { model: null, mode: 'ask', profileId: 'claude-1' }, boot: { status: 'ready', error: null },
+    });
+    const actions = createActions(createFakeHost({}), store);
+    actions.setDraftProfile('oc-1');
+    expect(store.getState().draft.model).toBe(venice);
+    expect(store.getState().draft.switchNote ?? '').not.toMatch(/not offered any more/);
+    actions.dispose();
+  });
+  it('a model really missing from the OpenCode list is still dropped, with the note', () => {
+    rememberModel('p1', venice, 'opencode');
+    const store = createIdxStore('w1', {
+      activeProjectId: 'p1', windowProjectIds: ['p1'], profiles: [claude, oc],
+      models: [{ value: 'opencode/big-pickle', displayName: 'Big Pickle' }], modelsAccount: 'oc-1',
+      draft: { model: null, mode: 'ask', profileId: 'claude-1' }, boot: { status: 'ready', error: null },
+    });
+    const actions = createActions(createFakeHost({}), store);
+    actions.setDraftProfile('oc-1');
+    expect(store.getState().draft.model).toBeNull();
+    expect(store.getState().draft.switchNote).toMatch(/not offered any more/);
+    actions.dispose();
   });
 });

@@ -14,6 +14,7 @@ import { loadModels, useV2 } from '../v2';
 import { BypassOnce, BypassSheet, bypassNoticeDismissed, dismissBypassNotice } from '../parts/ui';
 import { Icon } from '../parts/icons';
 import { takeShareDraft } from '../share';
+import { useKeyboardHeight } from '../keyboard';
 import { accountFor, agentsOf } from './NewChat';
 import { Button, ButtonLink, Chip, EmptyState, Field, Input, Notice, Select, Textarea } from '../kit';
 
@@ -60,6 +61,8 @@ export function NewChatSheet({ projectId: initialProject }: { projectId: string 
   const [text, setText] = useState(() => takeShareDraft());
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // IDX-1592 area 6: the form scrolls between the header and the Start bar; with the keyboard up the screen is the visible height.
+  const keyboardHeight = useKeyboardHeight();
 
   useEffect(() => { void loadSafety(conn); }, [conn]);
   useEffect(() => { if (!touched.current && pid) setMode(phoneStartMode(safety, pid, PHONE_REMOTE.modes) as PhoneMode); }, [safety, pid]);
@@ -113,7 +116,8 @@ export function NewChatSheet({ projectId: initialProject }: { projectId: string 
   };
 
   return (
-    <main className="screen screen-form" data-testid="new-chat-sheet">
+    <main className="screen screen-form screen-form-split" data-testid="new-chat-sheet"
+      {...(keyboardHeight !== null ? { 'data-keyboard': '', style: { '--idx-vv-height': `${keyboardHeight}px` } as React.CSSProperties } : {})}>
       <header className="bar bar-sheet">
         <Button variant="quiet" className="bar-text-btn" data-testid="sheet-cancel" onClick={() => (window.history.length > 1 ? window.history.back() : window.location.replace('#/'))}>{N.cancel}</Button>
         <div className="bar-title bar-title-center"><h1>{N.title}</h1>{pid ? <p className="bar-sub" data-testid="new-chat-sub">{[choices.find((p) => p.id === pid)?.name, agent ? AGENT_CHOICE_LABEL[agent] : null].filter(Boolean).join(' · ')}</p> : null}</div>

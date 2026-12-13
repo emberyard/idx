@@ -119,7 +119,11 @@ export class FileArchive {
     let used = this.stats().bytes;
     const cap = this.d.capBytes();
     this.#capReached = false;
+    // IDX-1681: a file that has not changed is skipped with a hash and a lookup and no pause, so a long list was one unbroken stretch of the host's thread.
+    // The walk gives the thread back after every `work.sliceMs`.
+    let sliceAt = Date.now();
     for (const f of listed) {
+      if (Date.now() - sliceAt >= W.sliceMs) { await this.#pause(busy() ? W.busyPauseMs : W.pauseMs); sliceAt = Date.now(); }
       if (this.#stopped || !this.d.enabled()) { out.stopped = true; break; }
       if (skip.has(f.cli)) continue;
       const key = keyOf(f.path);
@@ -138,8 +142,11 @@ export class FileArchive {
     return out;
   }
 
+  /** IDX-1681: prepared once (one lookup per listed file, thousands per pass). */
+  #latestStmt: ReturnType<Db['prepare']> | null = null;
   #latest(key: string): Held | undefined {
-    return this.d.db.prepare('SELECT version, rel_name, bytes, sha256 FROM usage_archive WHERE source_key = ? ORDER BY version DESC LIMIT 1').get(key) as Held | undefined;
+    this.#latestStmt ??= this.d.db.prepare('SELECT version, rel_name, bytes, sha256 FROM usage_archive WHERE source_key = ? ORDER BY version DESC LIMIT 1');
+    return this.#latestStmt.get(key) as Held | undefined;
   }
 
   /** Copies one file (or just its grown tail). Returns the bytes added to the archive. Nothing is recorded unless the whole piece was read. */

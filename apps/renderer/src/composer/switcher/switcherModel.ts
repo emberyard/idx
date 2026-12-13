@@ -1,14 +1,16 @@
+import { COMPOSER_PICKERS } from '@idx/protocol/config-pickers';
+import { veniceIdOf } from '@idx/protocol/config-venice';
 import { limitBar, limitLeft, limitUsed, limitWindowName } from '@idx/protocol/limit-view';
 import {
-  ACCOUNTS, AGENT_CHOICE_LABEL, agentAccountName, CHAT_FORK, LIMIT_REACHED, CHAT_OPTIONS, DEFAULT_PERMISSION_MODE, DSH_CLI, MODELS, MODEL_SWITCHER, PERMISSION_MODES,
+  ACCOUNTS, AGENT_CHOICE_LABEL, modelScopeOf, agentAccountName, CHAT_FORK, LIMIT_REACHED, CHAT_OPTIONS, DEFAULT_PERMISSION_MODE, DSH_CLI, MODELS, MODEL_SWITCHER, PERMISSION_MODES,
   agyPermissionModes, codexPermissionModes, cursorPermissionModes, geminiPermissionModes, grokPermissionModes, kimiPermissionModes,
   opencodePermissionModes, permissionModeInfo, type AgentChoice,
 } from '#config';
 import type { AccountUsage, Message, ModelInfo, PermissionMode, Profile, Session } from '../../host/rpc';
 import { capabilitiesOf } from '../../accounts/capabilities';
 import { formatTokens } from '../../lib/format';
-import { chatReach, reachFromMessages, reachFromUsage, type LimitReach } from '../../accounts/limit';
-import { topWindow } from '../../accounts/meta';
+import { chatReach, modelOfWindow, reachFromMessages, reachFromUsage, type LimitReach } from '../../accounts/limit';
+import { isReached, topWindow } from '../../accounts/meta';
 import { chatCli, type ChatCli } from '../../chat/cliFeatures';
 import { isAntigravity, isAntigravityAgent, isMetered, kindInfo } from '../../store/profiles';
 import { effortControl } from '../ChatOptionsPickers';
@@ -39,12 +41,14 @@ export interface LimitState { tone: LimitTone; text: string; percentUsed?: numbe
  */
 export function limitState(account: Pick<Profile, 'kind' | 'provider'>, usage: AccountUsage | undefined, now: number, when: (at: number) => string, known?: LimitReach | null): LimitState {
   // ticket 1340: the caller may pass the reach the limit bar sees (usage plus the chat's own limit notice), so a row never shows room the bar denies.
+  // ticket 1672: a cap on one model (reach.model) is not the account's limit: the row keeps the all-models figure; the cap is a quiet note beside it.
   const reach = known === undefined ? reachFromUsage(usage, now) : known;
-  if (reach) return { tone: 'limited', text: C.limit.limited(reach.resetsAt !== undefined ? when(reach.resetsAt) : null, reach.name === LIMIT_REACHED.fallbackName ? undefined : reach.name), percentUsed: 100 };
+  if (reach && !reach.model) return { tone: 'limited', text: C.limit.limited(reach.resetsAt !== undefined ? when(reach.resetsAt) : null, reach.name === LIMIT_REACHED.fallbackName ? undefined : reach.name), percentUsed: 100 };
   const caps = capabilitiesOf(account);
   if (caps.billing === 'per-token') return { tone: 'pay', text: C.limit.payPerUse };
   if (caps.usageStyle !== 'plan-windows') return { tone: 'none', text: '' };
-  const top = topWindow(usage, now);
+  // ticket 1672: the all-models figure: a per-model window (Fable's own weekly) never stands for the account.
+  const top = topWindow(usage && { ...usage, windows: usage.windows.filter((w) => modelScopeOf(w.id) === undefined) }, now);
   if (!top || top.percent === undefined) return { tone: 'none', text: '', unread: true };
   const used = limitUsed(top.percent)!;
   const text = C.limit.left(limitLeft(used)!, limitWindowName(top.id, top.resetsAt), top.resetsAt !== undefined ? when(top.resetsAt) : null);
@@ -133,16 +137,39 @@ export interface PickRow {
   mark?: string;
   /** ticket 1370: the quiet second line (size, quantisation, context, local), from the agent's own list. */
   facts?: string;
+  /** Ticket 1700: Venice's own facts for a `venice/*` row (absent = not reported). */
+  venice?: NonNullable<ModelInfo['venice']>;
+  /** a provider line of a long list (not a model): picking it opens or closes the provider's models. */
+  header?: { provider: string; count: number; open: boolean };
 }
 export interface RowSection { id: string; label: string; rows: PickRow[]; /** Ticket 1573: only the newest few of a long list are drawn; "All N models" opens the rest. */ compact?: boolean }
+
+/** Ticket 1700: the privacy tier and the Uncensored mark of a Venice row, in the words of `COMPOSER_PICKERS.venice`. */
+export const veniceTags = (v: PickRow['venice']): string[] => (v === undefined ? [] : [v.privacy ? COMPOSER_PICKERS.venice.privacy[v.privacy] : '', v.uncensored === true ? COMPOSER_PICKERS.venice.uncensoredTag : ''].filter((t) => t !== ''));
+/** The right-hand price of a Venice row; null for any other row. A price Venice did not report says so (never $0). */
+export const venicePrice = (r: { value: string; venice?: PickRow['venice'] | undefined }): string | null => {
+  if (veniceIdOf(r.value) === null || r.venice === undefined) return null;
+  const V = COMPOSER_PICKERS.venice;
+  return r.venice.inputPerM !== undefined && r.venice.outputPerM !== undefined ? V.price(r.venice.inputPerM, r.venice.outputPerM) : V.priceNotReported;
+};
+/** The hover lines of a Venice row: tier, price, and the uncensored note; one line saying nothing was reported when Venice's list was not read. */
+export const veniceHover = (r: { value: string; venice?: PickRow['venice'] | undefined }): string[] => {
+  if (veniceIdOf(r.value) === null) return [];
+  const V = COMPOSER_PICKERS.venice;
+  if (r.venice === undefined) return [V.notReported];
+  return [r.venice.privacy ? V.privacyHover[r.venice.privacy] : '', V.priceHover(r.venice.inputPerM ?? null, r.venice.outputPerM ?? null), r.venice.uncensored === true ? V.uncensoredHover : ''].filter((t) => t !== '');
+};
+/** True for a Venice model Venice marks uncensored (the Uncensored filter). */
+export const isUncensoredRow = (r: { venice?: PickRow['venice'] | undefined; auto: boolean; header?: unknown }): boolean => r.header === undefined && !r.auto && r.venice?.uncensored === true;
 
 const toRow = (a: Pick<SwitchAccount, 'id' | 'agent' | 'cliName' | 'label' | 'mark' | 'short'>, menu: ModelMenu, r: ModelRow, auto: boolean): PickRow => ({
   key: `${a.id}:${r.value}`, accountId: a.id, agent: a.agent, cliName: a.cliName, accountLabel: a.label, accountShort: a.short ?? a.label, value: r.value, label: r.label,
   ...(r.description && !r.unsourced ? { description: r.description } : {}),
-  tags: [r.early ? MODELS.early.tag : '', menu.provider === 'cursor' && r.billing !== undefined && r.billing !== 'included' ? MODELS.cursorGroups.billedTag : ''].filter((t) => t !== '') as string[],
+  tags: [r.early ? MODELS.early.tag : '', menu.provider === 'cursor' && r.billing !== undefined && r.billing !== 'included' ? MODELS.cursorGroups.billedTag : '', ...veniceTags(r.venice)].filter((t) => t !== '') as string[],
   auto, custom: r.custom === true, billed: menu.provider === 'cursor' && r.billing !== undefined && r.billing !== 'included',
   ...(a.mark ? { mark: a.mark } : {}),
   ...(r.facts ? { facts: r.facts } : {}),
+  ...(r.venice ? { venice: r.venice } : {}),
 });
 
 /** The model menu of one account. An added agent uses only the models that account reported, under its own name. */
@@ -227,18 +254,72 @@ export function oneRowPerModel(rows: readonly PickRow[], groupOf: (r: PickRow) =
 }
 
 /**
- * Favourites across agents: the starred ids, each under the account in front for its agent (the chat's own account when it is that
- * agent's, else the agent's first account). A model id two agents share shows once per agent.
+ * Favourites of one CLI (ticket 1698): the starred ids of each group's own CLI, each under the account in front for it (the chat's own
+ * account when it is that agent's, else the agent's first account). Another CLI's stars never show here.
  */
-export function favouriteRows(byAccount: ReadonlyMap<string, readonly PickRow[]>, groups: readonly AgentGroup[], pinned: readonly string[], currentAccountId: string | null): PickRow[] {
+export function favouriteRows(byAccount: ReadonlyMap<string, readonly PickRow[]>, groups: readonly AgentGroup[], starred: Readonly<Record<string, readonly string[]>>, currentAccountId: string | null): PickRow[] {
   const out: PickRow[] = [];
   for (const g of groups) {
     const acc = g.accounts.find((a) => a.id === currentAccountId) ?? g.accounts[0];
     if (!acc) continue;
-    for (const id of pinned) {
+    for (const id of starred[g.agent] ?? []) {
       const row = byAccount.get(acc.id)?.find((r) => r.value === id && !r.auto);
       if (row && !out.some((o) => o.key === row.key)) out.push(row);
     }
+  }
+  return out;
+}
+
+/**
+ * recently used models across agents, newest first, each under the account in front for its agent (like favourites). Starred models
+ * and the keys in `skip` are left out (they are drawn above), and at most `max` are kept.
+ */
+export function recentRows(byAccount: ReadonlyMap<string, readonly PickRow[]>, groups: readonly AgentGroup[], recent: readonly string[], currentAccountId: string | null, skip: ReadonlySet<string>, max: number): PickRow[] {
+  const out: PickRow[] = [];
+  for (const id of recent) {
+    for (const g of groups) {
+      const acc = g.accounts.find((a) => a.id === currentAccountId) ?? g.accounts[0];
+      const row = acc ? byAccount.get(acc.id)?.find((r) => r.value === id && !r.auto) : undefined;
+      if (row && !skip.has(row.key) && !out.some((o) => o.key === row.key)) out.push(row);
+    }
+    if (out.length >= max) break;
+  }
+  return out.slice(0, max);
+}
+
+/**
+ * the provider of a model of an agent that names it in the model's name ("Venice/DeepSeek V4.1" or the id "venice/deepseek-v4"), with the
+ * name that is left. The agent's own prefix ("OpenCode/Beam Free") is the agent, not a provider, and is left as the agent's own models.
+ */
+export function providerSplit(row: Pick<PickRow, 'label' | 'value' | 'cliName'>): { provider: string; name: string } | null {
+  const m = /^([^/]{1,40}?)\s*\/\s*(.+)$/.exec(row.label) ?? /^([^/]{1,40}?)\/(.+)$/.exec(row.value);
+  if (!m) return null;
+  const provider = m[1]!.trim();
+  return provider === '' ? null : { provider, name: m[2]!.trim() };
+}
+
+/**
+ * one agent's rows by provider (a long list such as OpenCode's: provider, then model). Each provider is a header row followed by its models
+ * when `isOpen(provider)`; models with no provider sit first under the agent's own name, then the provider `first` (the one holding the model in use), then the rest A to Z. Fewer than two providers, or no more models than `min`,
+ * returns the rows as they are (null), so a short list never grows a layer.
+ */
+export function providerRows(rows: readonly PickRow[], agentKey: string, agentName: string, accountId: string, min: number, isOpen: (provider: string) => boolean, first: string | null = null): PickRow[] | null {
+  const models = rows.filter((r) => !r.auto);
+  if (models.length <= min) return null;
+  const by = new Map<string, PickRow[]>();
+  for (const r of models) {
+    const p = providerSplit(r)?.provider ?? agentName;
+    by.set(p, [...(by.get(p) ?? []), r]);
+  }
+  if (by.size < 2) return null;
+  const out: PickRow[] = rows.filter((r) => r.auto);
+  const head = (provider: string, list: PickRow[], open: boolean): PickRow => ({
+    key: `provider:${agentKey}:${provider}`, accountId, agent: list[0]!.agent, cliName: list[0]!.cliName, accountLabel: list[0]!.accountLabel, value: '', label: provider,
+    tags: [], auto: false, custom: false, billed: false, header: { provider, count: list.length, open },
+  });
+  for (const [provider, list] of [...by].sort((a, b) => (a[0] === agentName ? -1 : b[0] === agentName ? 1 : a[0] === first ? -1 : b[0] === first ? 1 : a[0].localeCompare(b[0])))) {
+    const open = isOpen(provider);
+    out.push(head(provider, list, open), ...(open ? list : []));
   }
   return out;
 }
@@ -421,7 +502,19 @@ export function limitShort(l: LimitState): { text: string; hot: boolean } {
  */
 export function compactRows(all: readonly PickRow[], menu: ModelMenu, inUse: (r: PickRow) => boolean, max = 6): PickRow[] {
   const latest = splitLatest(menu).latest.flatMap((m) => all.filter((r) => !r.auto && r.value === m.value));
-  const rows = latest.length > 0 ? latest : all.slice(0, max);
+  const base = latest.length > 0 ? latest : all.slice(0, max);
+  // Ticket 1699: every provider the list holds shows a few of its own models, so a provider the person set up (Venice under OpenCode) is not hidden behind "All N models".
+  const seen = new Set(base.map((r) => providerSplit(r)?.provider).filter((p): p is string => p !== undefined));
+  const taken = new Map<string, number>();
+  const extra = all.filter((r) => {
+    const p = r.auto || r.header ? undefined : providerSplit(r)?.provider;
+    if (p === undefined || seen.has(p)) return false;
+    const n = taken.get(p) ?? 0;
+    if (n >= MODEL_SWITCHER.compactPerProvider) return false;
+    taken.set(p, n + 1);
+    return true;
+  });
+  const rows = [...base, ...extra];
   const cur = all.find(inUse);
   return cur && !rows.includes(cur) ? [cur, ...rows] : rows;
 }
@@ -437,19 +530,48 @@ export function accountReaches(
   profiles: readonly Pick<Profile, 'id'>[], usage: Record<string, AccountUsage | undefined>,
   chats: readonly { id: string; profileId: string; messages: readonly Message[]; model?: string | null | undefined }[], now: number, front?: string | null,
 ): Record<string, LimitReach | null> {
-  const out: Record<string, LimitReach | null> = {};
+  return reachesAndCaps(profiles, usage, chats, now, front).reaches;
+}
+
+/** ticket 1672: an account's cap on ONE model ("Fable"), from the same source as `accountReaches`; the account's other models still answer. */
+export function accountModelCaps(
+  profiles: readonly Pick<Profile, 'id'>[], usage: Record<string, AccountUsage | undefined>,
+  chats: readonly { id: string; profileId: string; messages: readonly Message[]; model?: string | null | undefined }[], now: number, front?: string | null,
+): Record<string, LimitReach | null> {
+  return reachesAndCaps(profiles, usage, chats, now, front).caps;
+}
+
+function modelReachFromUsage(u: AccountUsage | undefined, now: number): LimitReach | null {
+  for (const w of u?.windows ?? []) {
+    const scope = modelScopeOf(w.id);
+    const model = modelOfWindow(w.id);
+    if (scope !== undefined && model && isReached(w, now, scope)) return { windowId: w.id, name: model, resetsAt: w.resetsAt, model };
+  }
+  return null;
+}
+
+function reachesAndCaps(
+  profiles: readonly Pick<Profile, 'id'>[], usage: Record<string, AccountUsage | undefined>,
+  chats: readonly { id: string; profileId: string; messages: readonly Message[]; model?: string | null | undefined }[], now: number, front?: string | null,
+): { reaches: Record<string, LimitReach | null>; caps: Record<string, LimitReach | null> } {
+  const reaches: Record<string, LimitReach | null> = {};
+  const caps: Record<string, LimitReach | null> = {};
   for (const p of profiles) {
     const u = usage[p.id];
     // The chat in front first: it is the one whose limit bar the person is looking at.
     const mine = chats.filter((c) => c.profileId === p.id).sort((a, b) => Number(b.id === front) - Number(a.id === front));
     let reach: LimitReach | null = reachFromUsage(u, now);
+    // The account's own report of a per-model window at its cap: a model-only reach, not the account's.
+    if (!reach) reach = modelReachFromUsage(u, now);
     for (const c of mine) {
-      if (reach) break;
-      reach = c.id === front ? chatReach(u, c.messages, now, c.model ?? null, p.id) : reachFromMessages(c.messages, now, u, c.model ?? null, p.id);
+      if (reach && !reach.model) break;
+      const r = c.id === front ? chatReach(u, c.messages, now, c.model ?? null, p.id) : reachFromMessages(c.messages, now, u, c.model ?? null, p.id);
+      if (r && !r.model) reach = r;
+      else if (r && !reach) reach = r;
     }
-    out[p.id] = reach;
+    if (reach?.model) { caps[p.id] = reach; reaches[p.id] = null; } else { reaches[p.id] = reach; caps[p.id] = null; }
   }
-  return out;
+  return { reaches, caps };
 }
 
 /** The chats a picker reads limits from: every loaded chat that has an account. */

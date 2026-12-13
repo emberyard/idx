@@ -15,7 +15,7 @@ type Ev = { name: string; payload: Record<string, unknown> }
 let events: Ev[]
 const of = (name: string) => events.filter((e) => e.name === name).map((e) => e.payload)
 let clock: number
-const timings = { launchDelayMs: 5, flushMs: 1, quickDeathMs: 50, scrollbackLines: 5000, persistDebounceMs: 5,
+const timings = { launchDelayMs: 5, launchSettleMs: 1, launchReadyMaxMs: 10, launchPollMs: 1, flushMs: 1, quickDeathMs: 50, scrollbackLines: 5000, persistDebounceMs: 5,
   claudePoll: { initialDelayMs: 0, intervalMs: 5, maxAttempts: 40, startSkewMs: 15_000 } }
 
 function make(over: Partial<TerminalServiceDeps> = {}): TerminalService {
@@ -50,6 +50,24 @@ describe('TerminalService', () => {
     clock += 3000
     expect(svc.quietMs('t1')).toBe(3000)
     await new Promise((r) => setTimeout(r, 30)) // let the output flush before the next test
+    svc.close('t1')
+    events = []
+  })
+
+  it('IDX-1675: the person\'s open input line is tracked from their own keystrokes: `!rm` is open, Enter or Ctrl-U closes it, IDX typing never counts', async () => {
+    const svc = make(); await svc.open(params)
+    expect(svc.lineOpen('t1')).toBe(false)
+    svc.write('t1', '!rm')
+    expect(svc.lineOpen('t1')).toBe(true)
+    svc.write('t1', '\x1b[I') // a focus report is not typing
+    expect(svc.lineOpen('t1')).toBe(true)
+    svc.write('t1', '\r')
+    expect(svc.lineOpen('t1')).toBe(false)
+    svc.write('t1', 'ab'); svc.write('t1', '\x15')
+    expect(svc.lineOpen('t1')).toBe(false)
+    svc.writeAgent('t1', 'phone text')
+    expect(svc.lineOpen('t1')).toBe(false)
+    await new Promise((r) => setTimeout(r, 30))
     svc.close('t1')
     events = []
   })
@@ -408,6 +426,32 @@ describe('TerminalService persistence (IDX-69)', () => {
       await svc.rerun('t1', true)
       expect(last().req.env.CLAUDE_CONFIG_DIR).toBe('/accounts/third')
       expect(last().written.join('')).toContain("CLAUDE_CONFIG_DIR='/accounts/third' command claude")
+    })
+
+    it('IDX-1652 account switch of a live chat tab: the shell (and the CLI in it) is replaced under the new account, then `--resume` of the SAME id is typed', async () => {
+      let profile = 'acct'
+      const svc = make({ profileEnv, pauseChatForHandoff: async () => ({ providerSessionId: 'prov-1', cwd: '/proj', profileId: profile }) })
+      await svc.open({ ...params, launch: handoff }, { persist: true })
+      await vi.waitFor(() => expect(last().written).toHaveLength(1))
+      const old = last()
+      profile = 'acct2'
+      expect(await svc.rerun('t1', true, true)).toBe(true)
+      expect(last()).not.toBe(old)
+      expect(old.killed).toBe(true)
+      expect(last().req.env.CLAUDE_CONFIG_DIR).toBe('/accounts/third')
+      await vi.waitFor(() => expect(last().written).toHaveLength(1))
+      expect(last().written[0]).toContain("CLAUDE_CONFIG_DIR='/accounts/third' command claude")
+      expect(last().written[0]).toContain('--resume prov-1')
+    })
+
+    it('IDX-1652 replaceShell replaces the shell even when the two accounts have the same env (the old CLI must end)', async () => {
+      const svc = make({ profileEnv: async () => ({}), pauseChatForHandoff: onAcct() })
+      await svc.open({ ...params, launch: handoff }, { persist: true })
+      const old = last()
+      const before = FakePty.spawned.length
+      await svc.rerun('t1', true, true)
+      expect(FakePty.spawned.length).toBe(before + 1)
+      expect(old.killed).toBe(true)
     })
 
     it('a shell whose profile env changed under the same account id is replaced too (compares the env, not only the id)', async () => {

@@ -3,7 +3,7 @@ import { PERF, RESTART_RESUME, type RestartHeld } from '@idx/protocol/config';
 import type { HostSettings, Message, Session } from '@idx/protocol/schemas';
 import { conflict } from '../errors.js';
 import {
-  autoContinueOn, classifyInterrupted, crashLoop, heldNeedsYou, heldReason, mayAutoContinue, noteLaunch, parseCutTasks, progressSince, restartAbility, restartNoteFor, stoppedByUser, transcriptTail,
+  autoContinueOn, classifyInterrupted, crashLoop, heldNeedsYou, heldReason, mayAutoContinue, noteLaunch, parseCutTasks, progressSince, lastUserTask, restartAbility, restartNoteFor, stoppedByUser, transcriptTail,
   type AutoRun, type CutTask, type InterruptKind,
 } from './restart-resume.js';
 import type { SessionStore } from './session-store.js';
@@ -133,6 +133,21 @@ export class RestartService {
     } catch (err) { this.p.log(`recording the live tasks of ${sessionId} failed`, err); }
   }
 
+  /**
+   * IDX-1644: a detached job of a chat that a restart cut off, found again at launch. `running` = its process survived (watched again);
+   * else it died with the restart. Kept for the restart note only; IDX never runs a command by itself. Chats not marked are left alone.
+   */
+  noteAdopted(sessionId: string, task: { name: string; startedAt: number | null }, state: 'cut' | 'running'): void {
+    try {
+      if (!this.p.store.getSession(sessionId)?.restartInterrupt) return;
+      const key = `${RESTART_RESUME.ledger.cutTasksPrefix}${sessionId}`;
+      const list = parseCutTasks(this.p.store.ledgerGet(key));
+      if (list.some((t) => t.kind === 'job' && t.name === task.name && t.startedAt === task.startedAt)) return;
+      list.push({ name: task.name, kind: 'job', startedAt: task.startedAt, ...(state === 'running' ? { state: 'running' as const } : {}) });
+      this.p.store.ledgerSet(key, JSON.stringify(list));
+    } catch (err) { this.p.log(`recording an adopted job of ${sessionId} failed`, err); }
+  }
+
   /** The chat was marked: what ran then is what the restart cut off. Moved to its own row so new tasks cannot overwrite it. */
   private keepCut(sessionId: string): void {
     const live = `${RESTART_RESUME.ledger.liveTasksPrefix}${sessionId}`;
@@ -187,7 +202,8 @@ export class RestartService {
         if (r.typed !== 'later') this.continued(sessionId, opts.auto === true, startedAt);
         return r;
       }
-      await this.p.send(sessionId, restartNoteFor(this.cutTasks(sessionId)));
+      this.noteSentAt.set(sessionId, this.p.now());
+      await this.p.send(sessionId, restartNoteFor(this.cutTasks(sessionId), lastUserTask(this.recent(sessionId))));
       this.dropCut(sessionId);
       this.p.log(`session ${sessionId}: restart note sent${opts.auto ? ' (auto)' : ''}`);
       this.continued(sessionId, opts.auto === true, startedAt);
@@ -298,7 +314,7 @@ export class RestartService {
     const sleep = this.p.sleep ?? wait;
     await sleep(RESTART_RESUME.terminalTypeDelayMs);
     if (!terminals.has(terminalId)) return false;
-    terminals.write(terminalId, restartNoteFor(sessionId === undefined ? [] : this.cutTasks(sessionId)));
+    terminals.write(terminalId, restartNoteFor(sessionId === undefined ? [] : this.cutTasks(sessionId), sessionId === undefined ? undefined : lastUserTask(this.recent(sessionId))));
     await sleep(RESTART_RESUME.terminalTypeDelayMs); // typed text and Enter apart: Claude Code reads one chunk as a paste
     if (!terminals.has(terminalId)) return false;
     terminals.write(terminalId, '\r');
@@ -326,6 +342,14 @@ export class RestartService {
       const v = JSON.parse(this.p.store.ledgerGet(`${RESTART_RESUME.ledger.autoPrefix}${sessionId}`) ?? 'null') as AutoRun | null;
       return v && typeof v.n === 'number' && typeof v.since === 'number' ? v : undefined;
     } catch { return undefined; }
+  }
+
+  /** IDX-1703: when the restart note last went to each chat (memory only). */
+  private readonly noteSentAt = new Map<string, number>();
+  /** IDX-1703: the note went to this chat lately, so rows read back from its own store answer it. */
+  noteRecent(sessionId: string): boolean {
+    const at = this.noteSentAt.get(sessionId);
+    return at !== undefined && this.p.now() - at <= RESTART_RESUME.markerWindowMs;
   }
 
   private recent(sessionId: string): Message[] {

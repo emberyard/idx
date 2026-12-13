@@ -34,20 +34,6 @@ const handlers = (c: { handlers: unknown }) => c.handlers as Record<string, (p: 
 afterEach(() => { act(() => { useRewind.getState().close(); useLabsStore.setState({ snapshot: null, load: 'loading' }); }); });
 
 describe('IDX-684 Undo this turn (Rewind panel)', () => {
-  it('Labs Off, or Limited without this project: not shown, never asked', async () => {
-    for (const [st, projects] of [['off', ['p1']], ['limited', ['other']]] as const) {
-      const { client, unmount } = renderWithIdx(<Harness />, { state: state() });
-      setLab(st, [...projects]);
-      handlers(client)['session.rewindPlan'] = () => rewindPlan;
-      act(() => useRewind.getState().open('s1', 'u2'));
-      await screen.findByTestId('rewind-prompt');
-      expect(screen.queryByTestId('snapshot-section')).toBeNull();
-      expect(client.calls.some((c) => c.method === 'session.snapshotPlan')).toBe(false);
-      unmount();
-      act(() => useRewind.getState().close());
-    }
-  });
-
   it('a Gemini chat (no checkpoints): lists the files, asks once more, puts them back, then offers Undo the undo', async () => {
     const { user, client } = renderWithIdx(<Harness />, { state: state() });
     setLab('limited', ['p1']);

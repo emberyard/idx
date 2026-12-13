@@ -9,7 +9,7 @@ import { syncedDataFolder } from './synced-folder.js';
 import type { Log } from '../context.js';
 import { migrations, type Db } from './database.js';
 import {
-  backupFileName, backupsDir, backupsFolderBytes, buildReport, clearRestoreRequest, dbFile, hasAck, listAsides, listBackups, parseBackupName, pruneBackups, readBackupKeep,
+  type DbMarker, backupFileName, backupsDir, backupsFolderBytes, buildReport, clearRestoreRequest, dbFile, hasAck, listAsides, listBackups, parseBackupName, pruneBackups, readBackupKeep,
   readBackupPrefs, readMarker, readRestoreRequest, removeStalePartials, restoreBackup, writeBackupKeep, writeMarker, writeRestoreRequest, writeShortenDays,
 } from './recovery-files.js';
 import { hostIsQuiet, incrementalVacuum, maintenanceIsDue, readMaintenanceNote, trimLargeBlobs, vacuumInto, writeMaintenanceNote, type MaintenanceNote } from './retention.js';
@@ -21,7 +21,7 @@ import { hostIsQuiet, incrementalVacuum, maintenanceIsDue, readMaintenanceNote, 
  */
 
 export type Inspection =
-  | { ok: true; schema: number; bytes: number; check: 'integrity' | 'quick' }
+  | { ok: true; schema: number; bytes: number; check: 'integrity' | 'quick' | 'skipped' }
   | { ok: false; kind: DbProblemKind; detail: string; schema: number | null; bytes: number };
 
 /** What SQLite's error code means for the person. */
@@ -50,7 +50,7 @@ export function problemFromOpenError(dataDir: string, err: unknown, o: { appSche
 }
 
 /** Looks at one database file without changing it. Never throws. */
-export function inspectDatabaseFile(file: string, appSchema: number): Inspection {
+export function inspectDatabaseFile(file: string, appSchema: number, o: { skipCheck?: boolean } = {}): Inspection {
   let bytes = 0;
   try { bytes = statSync(file).size; } catch (err) {
     return (err as NodeJS.ErrnoException).code === 'ENOENT' ? { ok: false, kind: 'missing', detail: 'The file does not exist.', schema: null, bytes: 0 } : { ok: false, ...kindOfError(err), schema: null, bytes: 0 };
@@ -65,6 +65,7 @@ export function inspectDatabaseFile(file: string, appSchema: number): Inspection
     db.pragma('busy_timeout = 2000');
     schema = db.pragma('user_version', { simple: true }) as number;
     if (schema > appSchema) return { ok: false, kind: 'newer', detail: `The file is schema v${schema}; this build knows up to v${appSchema}.`, schema, bytes };
+    if (o.skipCheck) return { ok: true, schema, bytes, check: 'skipped' };
     const full = bytes <= DB_SAFETY.fullCheckMaxBytes;
     const rows = db.pragma(full ? 'integrity_check(5)' : 'quick_check(5)') as Array<Record<string, string>>;
     const lines = rows.map((r) => Object.values(r)[0] ?? '');
@@ -218,9 +219,33 @@ export async function backupBeforeMigration(dataDir: string, appSchema: number, 
   }
 }
 
-/** The main file's size at a clean moment, so a later start can tell a file that shrank. */
-export function recordCleanState(dataDir: string, schema: number, now: number): void {
-  try { writeMarker(dataDir, { size: statSync(dbFile(dataDir)).size, schema, at: now }); } catch { /* the marker is a convenience; never block a start or a quit */ }
+/**
+ * The main file's size at a clean moment, so a later start can tell a file that shrank. IDX-1676: a clean STOP (`stop: true`) also records the file's modified time and
+ * that nothing waits in the write-ahead file; `checkedAt` is when a full check last passed (written by the preflight when it ran one; kept here).
+ */
+export function recordCleanState(dataDir: string, schema: number, now: number, o: { stop?: boolean } = {}): void {
+  try {
+    const file = dbFile(dataDir);
+    const st = statSync(file);
+    const before = readMarker(dataDir);
+    const checkedAt = before?.checkedAt;
+    let walBytes = 0;
+    try { walBytes = statSync(`${file}-wal`).size; } catch { /* no write-ahead file */ }
+    writeMarker(dataDir, { size: st.size, schema, at: now, ...(o.stop && walBytes === 0 ? { clean: true, mtimeMs: st.mtimeMs } : {}), ...(checkedAt !== undefined ? { checkedAt } : {}) });
+  } catch { /* the marker is a convenience; never block a start or a quit */ }
+}
+
+/** True when the startup check may be skipped: see `DB_SAFETY.startCheckSkipMs`. Every condition is a proof that nothing wrote to the file since a clean stop that followed a passing check. */
+export function startCheckCanSkip(file: string, marker: DbMarker | null, appSchema: number, now: number): boolean {
+  const limit = DB_SAFETY.startCheckSkipMs;
+  if (limit <= 0 || !marker || marker.clean !== true || marker.checkedAt === undefined || marker.mtimeMs === undefined) return false;
+  if (marker.schema !== appSchema || now - marker.checkedAt >= limit || marker.checkedAt > now) return false;
+  try {
+    const st = statSync(file);
+    if (st.size !== marker.size || st.mtimeMs !== marker.mtimeMs) return false;
+    try { if (statSync(`${file}-wal`).size > 0) return false; } catch { /* no write-ahead file: good */ }
+    return true;
+  } catch { return false; }
 }
 
 /**
@@ -262,8 +287,11 @@ export async function preflightDatabase(dataDir: string, o: { appSchema: number;
     if (marker || markerOnDisk) throw problem('missing', 'idx.db is not in the data folder, but a previous start recorded one.', 0, null);
     return; // a first run
   }
-  const found = inspectDatabaseFile(file, o.appSchema);
+  const skipCheck = startCheckCanSkip(file, marker, o.appSchema, o.now());
+  const found = inspectDatabaseFile(file, o.appSchema, { skipCheck });
   if (!found.ok) throw problem(found.kind, found.detail, found.bytes, found.schema);
+  // IDX-1676: a check that really ran and passed is remembered (without the clean-stop proof: that only a clean stop may write), so a later start can skip it.
+  if (!skipCheck) { try { writeMarker(dataDir, { size: marker?.size ?? found.bytes, schema: marker?.schema ?? (found.schema ?? o.appSchema), at: marker?.at ?? o.now(), checkedAt: o.now() }); } catch { /* the marker is a convenience */ } }
   try { accessSync(file, constants.W_OK); } catch (err) {
     throw problem('unreadable', `idx.db is read-only for this user (${(err as NodeJS.ErrnoException).code ?? 'no write access'}); it needs to be writable.`, found.bytes, found.schema);
   }

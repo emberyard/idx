@@ -16,6 +16,7 @@ import { DeviceList, HowCards, waysInUse } from './Devices';
 import { useSettingReveal } from './reveal';
 import { PlacedLabs } from './LabsSettings';
 import { PhoneAccessDefault } from './PhoneAccessDefault';
+import { PhoneTailscaleSetup } from './PhoneTailscaleSetup';
 import { VoiceNotesCard } from './VoiceNotesCard';
 import { Row } from './parts';
 import { AdvancedFold, Section, SettingRow } from './row';
@@ -315,7 +316,7 @@ export function PhoneSettings() {
       // Turned on here, in the form this page shows: encrypted, on this Wi-Fi (finding included; Advanced has its off-switch).
       const next = await client.call('phone.configure', { enabled: true, find: true });
       setStatus(next);
-      const via = next.tailscale.running && next.tailscale.dnsName ? 'tailscale' : next.lanUrls.length > 0 || (next.sealedUrls ?? []).length > 0 ? 'lan' : null;
+      const via = next.tailscale.running && next.tailscale.serving === true && next.tailscale.dnsName ? 'tailscale' : next.lanUrls.length > 0 || (next.sealedUrls ?? []).length > 0 ? 'lan' : null;
       if (via && next.listening !== 'off') {
         setPairVia(via);
         setPairing(await client.call('phone.startPairing', { via }));
@@ -378,8 +379,8 @@ export function PhoneSettings() {
         : <Button size="sm" variant="primary" disabled={!canPair} data-testid={tailscaleReady ? 'phone-pair-tailscale' : 'phone-pair-lan'} onClick={() => void pair(tailscaleReady ? 'tailscale' : 'lan')}>{tailscaleReady ? C.pairViaTailscale : C.pairViaLan}</Button>}
     </SettingRow>
   ) : null;
-  const tailscaleRows = s.tailscale.serving ? 1 : 2;
-  const advancedCount = 1 + (s.findOn === undefined ? 0 : 1) + (findPairingOn() && s.findPair !== undefined ? 1 : 0) + 2 + 1 + (awayPairRow && !pairAtTop ? 1 : 0) + (pairRow && !pairAtTop ? 1 : 0) + tailscaleRows;
+  const tailscaleRows = 1;
+  const advancedCount = 3 + (s.findOn === undefined ? 0 : 1) + (findPairingOn() && s.findPair !== undefined ? 1 : 0) + 2 + 1 + (awayPairRow && !pairAtTop ? 1 : 0) + (pairRow && !pairAtTop ? 1 : 0) + tailscaleRows;
 
   const inUse = waysInUse(s, unencrypted);
   const withAlerts = s.devices.filter((d) => d.alerts);
@@ -428,15 +429,6 @@ export function PhoneSettings() {
           </Section>
         ) : null}
 
-      {s.enabled ? (
-        <Section name="Run without asking" heading={false}>
-          {/* ticket 1335 (finding 5): on by default (absent = on); off means only this Mac can turn on Run without asking. */}
-          <SettingRow label={C.bypassFromPhone} help={C.bypassFromPhoneHelp}>
-            <Switch aria-label={C.bypassFromPhone} data-testid="phone-bypass-from-phone" checked={s.bypassFromPhone !== false} disabled={busy} onChange={(e) => void configure({ bypassFromPhone: e.target.checked })} />
-          </SettingRow>
-        </Section>
-      ) : null}
-
       {/* ticket 1356: phones turned away three times from the Wi-Fi prompt; Clear lets one ask again. */}
       {findPairingOn() && s.findIgnored && s.findIgnored.length > 0 ? (
         <Section name="Turned away" title={PHONE_FIND.copy.ignoredTitle} more={PHONE_FIND.copy.ignoredHelp}>
@@ -450,6 +442,16 @@ export function PhoneSettings() {
         </Section>
       ) : null}
 
+      <AdvancedFold count={advancedCount}>
+      {s.enabled ? (
+  <Section name="Run without asking" heading={false}>
+    {/* ticket 1335 (finding 5): on by default (absent = on); off means only this Mac can turn on Run without asking. */}
+    <SettingRow label={C.bypassFromPhone} help={C.bypassFromPhoneHelp}>
+      <Switch aria-label={C.bypassFromPhone} data-testid="phone-bypass-from-phone" checked={s.bypassFromPhone !== false} disabled={busy} onChange={(e) => void configure({ bypassFromPhone: e.target.checked })} />
+    </SettingRow>
+  </Section>
+) : null}
+
       <Section name="New chats" title="New chats">
         <PhoneAccessDefault />
       </Section>
@@ -458,8 +460,9 @@ export function PhoneSettings() {
       <VoiceNotesCard />
       <PlacedLabs home="phone" name="From the phone" />
 
-      {s.enabled ? (
-        <AdvancedFold count={advancedCount}>
+
+          {s.enabled ? (
+          <>
           {/* ticket 1356: ONE switch for the plain path (was "Also allow home Wi-Fi" and "Plain home Wi-Fi"). Sealed home Wi-Fi and finding the
               Mac follow phone access and need no switch. */}
           <Section name="Home Wi-Fi" title={PHONE_FIND.copy.homeTitle}>
@@ -517,25 +520,12 @@ export function PhoneSettings() {
           {pairAtTop || !pairRow ? null : <Section name="Another phone" heading={false}>{pairRow}</Section>}
           {/* One "Tailscale (recommended)": the row's label, no section heading repeating it. */}
           <Section name="Tailscale setup" heading={false}>
-            <SettingRow label={C.tailscaleTitle} legacyHelp={`${C.tailscaleWhy} ${tailscaleLine(s)}`}>
-              {!s.tailscale.installed ? <Tooltip label={PHONE_REMOTE.tailscale.downloadUrl}><Button size="sm" variant="secondary" onClick={() => void openLink(PHONE_REMOTE.tailscale.downloadUrl)}>Get Tailscale</Button></Tooltip> : null}
-            </SettingRow>
-            {s.tailscale.serving ? null : (
-              <SettingRow label={C.copyCommand}
-                below={(
-                  <div className="flex flex-col gap-2">
-                    <code data-testid="phone-serve-command" className="min-w-0 overflow-x-auto rounded-md bg-muted px-2 py-1 type-code whitespace-nowrap">{s.tailscale.serveCommand}</code>
-                    <ol className="list-decimal space-y-1 pl-5 type-meta text-muted-foreground">
-                      {C.tailscaleSteps.map((step) => <li key={step}>{step}</li>)}
-                    </ol>
-                  </div>
-                )}>
-                <Button size="sm" variant="secondary" onClick={() => copy(s.tailscale.serveCommand)}><Copy aria-hidden className="size-icon" />{C.copyCommand}</Button>
-              </SettingRow>
-            )}
+            <SettingRow label={C.tailscaleTitle} legacyHelp={`${C.tailscaleWhy} ${tailscaleLine(s)}`}
+              below={<PhoneTailscaleSetup status={s} onCheck={async () => { setStatus(await client.call('phone.status', {})); }} />} />
           </Section>
+          </>
+          ) : null}
         </AdvancedFold>
-      ) : null}
       </MoreFold>
 
       <Dialog open={removing !== null} onOpenChange={(o) => { if (!o) setRemoving(null); }} title={`${C.revoke} ${removing?.name ?? ''}`} description={C.revokeConfirm} severity="danger">

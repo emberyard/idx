@@ -1,7 +1,6 @@
 import { ChevronLeft, Ellipsis, Search } from 'lucide-react';
 import { LAYOUT, SETTINGS_NAV } from '#config';
 import { type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
-import { devFlavor } from '../lib/devMarker';
 import { useEdgeFadeY } from '../lib/useEdgeFade';
 import { useNarrowerThan } from '../lib/useElementWidth';
 import { useWindowSize } from '../lib/useWindowSize';
@@ -11,9 +10,9 @@ import { Button, DropdownMenu, FoldToggle, IconButton, Kbd, Tooltip, Truncate, u
 import { cn } from '../lib/cn';
 import { useShell } from '../shell/AppShell';
 import { defaultLook, lookById, lookFits, useSettingsLook, visibleLooks } from './look';
-import type { LookId, SettingsLookItem } from '@idx/protocol/config-settings-look';
+import type { LookId } from '@idx/protocol/config-settings-look';
 import { PAGES } from './pages';
-import { LimitsPage } from './pages/limits';
+import { LookExtras } from './LookExtras';
 import { HostSettingsProvider, PageContext, PageTitleContext, SettingsFilterContext, type SettingsFilter } from './row';
 import { StackContext } from './row/context';
 import { HeadSlotContext } from './pages/headSlot';
@@ -27,17 +26,8 @@ import { useSettingsReset } from './SettingsReset';
 /** Is the keyboard in a place that owns Esc itself (a text field, a menu, a dialog)? */
 const isTyping = (t: EventTarget | null): boolean => t instanceof HTMLElement && !t.closest('[data-settings-search]') && (t.isContentEditable || /^(input|textarea|select)$/i.test(t.tagName));
 
-function filterFor(spec: SettingsLookItem, page: SettingsSection): SettingsFilter | null {
-  if (page === spec.section) {
-    if (spec.only) return { only: spec.only };
-    if (spec.except) return { except: spec.except };
-  }
-  return null;
-}
-
 function revealPages(section: SettingsSection, lens: LookId | null): readonly string[] {
   if (!lens || !lookFits(lens, section)) return [section];
-  if (lens === 'limits') return ['notifications', 'general'];
   const spec = lookById(lens);
   return [spec.section, ...(spec.also ?? [])];
 }
@@ -75,20 +65,21 @@ function AlsoFold({ page, asked, children }: { page: SettingsSection; asked: boo
 function LookBodies({ section }: { section: SettingsSection }) {
   const active = useSettingsLook((s) => s.active);
   const lens = useSettingsLook((s) => (active ? s.lens : null));
-  if (lens === 'limits' && lookFits(lens, section)) return <Filtered page="notifications" filter={null}><LimitsPage /></Filtered>;
   const spec = lens && lookFits(lens, section) ? lookById(lens) : null;
   if (!spec) {
     const Body = PAGES[section] ?? PAGES.general;
     return <Filtered page={section} filter={null}><Body /></Filtered>;
   }
   const pages: SettingsSection[] = [spec.section, ...(spec.also ?? [])];
+  const closed: readonly string[] = spec.closedPages ?? [];
   return (
     <>
-      {pages.map((id, i) => {
+      {pages.map((id) => {
         const Body = PAGES[id];
-        const body = <Filtered key={id} page={id} filter={filterFor(spec, id)}><Body /></Filtered>;
-        return i > 0 && spec.alsoClosed ? <AlsoFold key={id} page={id} asked={section === id}>{body}</AlsoFold> : body;
+        const body = <Filtered key={id} page={id} filter={null}><Body /></Filtered>;
+        return closed.includes(id) ? <AlsoFold key={id} page={id} asked={section === id}>{body}</AlsoFold> : body;
       })}
+      <LookExtras spec={spec} />
     </>
   );
 }
@@ -104,7 +95,7 @@ function TopNav({ section }: { section: SettingsSection }) {
   const lens = useSettingsLook((s) => s.lens);
   const title = active && lookFits(lens, section) && lens ? lookById(lens).label : pageLabel(section);
   const current = active && lookFits(lens, section) && lens ? lens : defaultLook(section);
-  const items = visibleLooks(devFlavor());
+  const items = visibleLooks();
   return (
     <div data-testid="settings-top-nav" className="flex flex-col gap-2">
       <div className="flex min-w-0 items-center gap-2">

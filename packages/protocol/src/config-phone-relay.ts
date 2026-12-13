@@ -25,6 +25,8 @@ export const PHONE_RELAY = {
   connectsPerIp: 30,
   connectWindowMs: 60_000,
   pingMs: 25_000,
+  /** How long a phone waits for the seal and the pairing exchange (IDX-1685). */
+  handshakeMs: 15_000,
   /** Frames a phone may send before the Mac has joined. */
   pendingFrames: 8,
   retryMs: [500, 1000, 2000, 4000, 8000] as readonly number[],
@@ -41,9 +43,22 @@ export const PHONE_RELAY = {
     badAddress: 'Use a wss address. A ws address works only on this computer.',
     needsAddress: 'Add the relay address first.',
     pairButton: 'Show QR code (relay)',
-    pairHelp: 'This phone app cannot use the relay yet. A scan will not pair. Home Wi-Fi and Tailscale still work.',
-    /** The phone app has no secure random source of its own, so it does not open a relay socket. */
-    phoneUnavailable: 'This phone cannot use the relay yet. Pair on home Wi-Fi or Tailscale.',
+    pairHelp: 'Scan with the IDX phone app, or paste the link in the web phone app (Settings). The relay is used only when home Wi-Fi and Tailscale do not answer.',
+    /** Shown only when this phone has no secure random source (an app build from before the relay, or a browser without one). */
+    phoneUnavailable: 'This phone cannot use the relay yet. Update the app, or pair on home Wi-Fi or Tailscale.',
+    web: {
+      title: 'Away from home',
+      help: 'Paste the relay link the Mac shows. The relay only passes sealed messages on.',
+      placeholder: 'idxr1:wss://…',
+      pair: 'Pair through the relay',
+      working: 'Pairing…',
+      done: 'Paired through the relay',
+      failed: 'Could not pair through the relay. Check the link, that the Mac is on and that the code is still open.',
+      badLink: 'This is not a relay link from the Mac.',
+      noRandom: 'This browser has no secure random source, so it cannot use the relay.',
+      linked: 'Relay linked',
+      remove: 'Remove relay',
+    },
     via: 'Through the relay',
     unpairAll: 'Unpair all',
     unpairConfirm: 'Every phone is removed and must pair again. This cannot be undone.',

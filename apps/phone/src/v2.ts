@@ -29,11 +29,13 @@ export interface V2State {
   quickStart: boolean | null;
   /** IDX-1247: the paired Mac lists voice.transcribe (voice notes turned into text on the Mac). Null until the Mac has answered. */
   voice: boolean | null;
+  /** IDX-1592: the paired Mac lists session.setPinned (the chat menu's Rename, Pin and Bring back). Null until the Mac has answered. */
+  menu: boolean | null;
   models: Record<string, { models: ModelInfo[]; loading: boolean } | undefined>;
   theme: ThemeChoice;
 }
 
-export const useV2 = create<V2State>(() => ({ on: false, checked: false, usage: null, usageAt: null, host: null, quickStart: null, voice: null, models: {}, theme: readTheme() }));
+export const useV2 = create<V2State>(() => ({ on: false, checked: false, usage: null, usageAt: null, host: null, quickStart: null, voice: null, menu: null, models: {}, theme: readTheme() }));
 
 export function readTheme(): ThemeChoice {
   try {
@@ -67,7 +69,8 @@ export async function loadV2(conn: Connection): Promise<void> {
   const protocol = hello ? hello.protocol.current : legacy ? legacy.protocol : null;
   const quickStart = hello ? hello.methods.includes('session.quickStart') : version ? legacyFeatures(version).includes('quick.chat') : false;
   const voice = hello ? hello.methods.includes('voice.transcribe') : version ? legacyFeatures(version).includes('voice.notes') : false;
-  useV2.setState({ quickStart, voice, ...(version && protocol !== null ? { host: { version, protocol } } : {}) });
+  const menu = hello ? hello.methods.includes('session.setPinned') : version ? legacyFeatures(version).includes('chat.menu') : false;
+  useV2.setState({ quickStart, voice, menu, ...(version && protocol !== null ? { host: { version, protocol } } : {}) });
 }
 
 export async function loadUsage(conn: Connection): Promise<void> {

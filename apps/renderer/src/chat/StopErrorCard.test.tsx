@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { STOP_ERROR } from '#config';
 import { createFakeHost } from '../test/fakeHost';
-import { makeProject, makeSession } from '../test/fixtures';
+import { makeProfile, makeProject, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { Composer } from '../composer/Composer';
 import { TranscriptStopError } from './StopErrorCard';
@@ -114,5 +114,20 @@ describe('one sentence, raw text only behind Details', () => {
     renderWithIdx(<TranscriptStopError sessionId="s1" />, { client: createFakeHost({}), state: state(RAW) });
     expect(screen.queryByText(STOP_ERROR.title)).toBeNull();
     expect(screen.getByTestId('stop-reason')).toHaveTextContent(STOP_ERROR.statuses[529]!);
+  });
+});
+
+describe('IDX-1688: a failed connection on an account with a gateway address names the gateway', () => {
+  const withGateway = (gatewayUrl: string | undefined, lastError: string) => ({
+    ...state(lastError),
+    profiles: [makeProfile({ id: 'a1', kind: 'claude-subscription', ...(gatewayUrl ? { config: { gatewayUrl } } : {}) })],
+    sessions: { s1: makeSession({ id: 's1', projectId: 'p1', status: 'error', lastError, profileId: 'a1' }) },
+  });
+  it('says Could not reach the gateway <host>; without an address it keeps the generic line', () => {
+    const { unmount } = renderWithIdx(<TranscriptStopError sessionId="s1" />, { client: createFakeHost({}), state: withGateway('https://aperture.example.ts.net', 'connect ECONNREFUSED 100.64.0.9:443') });
+    expect(screen.getByTestId('stop-reason')).toHaveTextContent(STOP_ERROR.gateway('aperture.example.ts.net'));
+    unmount();
+    renderWithIdx(<TranscriptStopError sessionId="s1" />, { client: createFakeHost({}), state: withGateway(undefined, 'connect ECONNREFUSED 100.64.0.9:443') });
+    expect(screen.getByTestId('stop-reason')).toHaveTextContent(STOP_ERROR.serverDown);
   });
 });

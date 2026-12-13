@@ -39,6 +39,8 @@ export const PHONE_WEB = {
   textScaleMax: 1.6,
   /** The body size the scale is measured against (the iPhone body text, 17 px). */
   textScaleBase: 17,
+  /** IDX-1592 area 1: the on-screen keyboard counts as open when the visible height is this much shorter than the layout height (a pinch zoom or a small browser bar never does). */
+  keyboard: { minShrinkPx: 120, maxScale: 1.05 },
   copy: {
     title: 'Inbox',
     /** Wide window, no chat open: the pane beside the list. */
@@ -162,6 +164,8 @@ export const PHONE_WEB = {
     },
     composer: {
       replyInstead: 'Reply instead…',
+      /** IDX-1592 area 1: under a pinned request while the keyboard is up. */
+      replyingInstead: 'Replying instead of answering. Nothing is allowed yet.',
       send: 'Send',
       stop: 'Stop',
       offline: 'Your Mac is not reachable. A message you send waits here until it is back.',
@@ -209,6 +213,37 @@ export const PHONE_WEB = {
       showLess: 'Show less',
       copy: 'Copy output',
       copied: 'Copied',
+    },
+    /** IDX-1592: the chat menu and the read-only Details sheet. The action names come from `CHAT_ACTIONS` (phone-core `chatMenu.ts`), never spelled here. */
+    chatMenu: {
+      open: 'Chat menu',
+      renameLabel: 'Chat name',
+      renameSave: 'Save',
+      cancel: 'Cancel',
+      copied: 'Copied',
+      noAnswer: 'No answer to copy yet',
+      archivedNote: 'Archived. It is hidden from your lists.',
+      archivedTag: 'Archived',
+      stopFailed: 'Could not stop the chat.',
+      failed: 'The Mac did not take that. Nothing changed.',
+      macOld: 'Update IDX on your Mac to use this from the phone.',
+    },
+    details: {
+      open: 'Details',
+      title: 'Details',
+      readOnly: 'Read only',
+      changed: (n: number): string => `Changed ${n}`,
+      outputs: (n: number): string => `Outputs ${n}`,
+      noChanges: 'No files changed in the last answer.',
+      noOutputs: 'Nothing the last answer produced to show here.',
+      moreOnMac: (n: number): string => `${n} more on the Mac.`,
+      checks: 'Checks that ran',
+      pictures: 'Pictures and documents',
+      openInChanges: 'Open in Changes',
+      macOnly: 'Undo and edits stay on the Mac.',
+      loading: 'Loading the details',
+      failed: 'Could not load the details.',
+      close: 'Close',
     },
     changes: {
       loading: 'Loading the changes',

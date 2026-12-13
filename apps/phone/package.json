@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@idx/phone-core": "workspace:*",
+    "@idx/phone-relay": "workspace:*",
     "@idx/protocol": "workspace:*",
     "@idx/tokens": "workspace:*",
     "mermaid": "11.17.2",

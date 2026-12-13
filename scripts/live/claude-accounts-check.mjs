@@ -149,8 +149,9 @@ try {
     await resizeTo(z);
     await dark(); await openChat(s.id);
     // ticket 1573: the account control (left of the model chip) names the account; the model chip names the model and nothing in either is cut.
-    const chip = await M.eval(`(() => { const b = document.querySelector('[data-account-chip]'); const l = b?.querySelector('[data-picker-label]'); const m = document.querySelector('[data-picker=model]'); const r = b?.getBoundingClientRect(); return b ? { text: b.innerText.replace(/\\s+/g, ' ').trim(), aria: b.getAttribute('aria-label'), labelCut: !!l && l.scrollWidth > l.clientWidth + 1, modelHasAccount: !!m?.querySelector('[data-picker-account]'), rect: r ? [r.left, r.top, r.width, r.height] : null, dpr: devicePixelRatio } : null; })()`);
-    check(`${z.n}: the account control names the account ("Work"), nothing in it is cut, and the model chip does not repeat it`, /^Work/.test(chip?.text ?? '') && chip?.labelCut === false && chip?.modelHasAccount === false, chip);
+    // Ticket 1707: the control is the Account picker word; a narrow box merges the four words into one chip (\`merged\`), which names no account.
+    const chip = await M.eval(`(() => { const b = document.querySelector('[data-picker=account]') ?? document.querySelector('[data-account-chip]'); if (!b && document.querySelector('[data-picker=all]')) return { merged: true, modelHasAccount: false, labelCut: false }; const l = b?.querySelector('[data-picker-label]'); const m = document.querySelector('[data-picker=model]'); const r = b?.getBoundingClientRect(); return b ? { text: b.innerText.replace(/\\s+/g, ' ').trim(), aria: b.getAttribute('aria-label'), labelCut: !!l && l.scrollWidth > l.clientWidth + 1, modelHasAccount: !!m?.querySelector('[data-picker-account]'), rect: r ? [r.left, r.top, r.width, r.height] : null, dpr: devicePixelRatio } : null; })()`);
+    check(`${z.n}: the account control names the account ("Work"), nothing in it is cut, and the model chip does not repeat it`, (chip?.merged === true || /^Work/.test(chip?.text ?? '')) && chip?.labelCut === false && chip?.modelHasAccount === false, chip);
     await shot(`after-chat-on-work-${z.n}.png`);
     writeFileSync(join(OUT, `chip-rect-${z.n}.json`), q(chip));
   }

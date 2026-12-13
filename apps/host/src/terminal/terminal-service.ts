@@ -1,11 +1,12 @@
 import { randomUUID } from 'node:crypto'
 import { isTyping } from './claude-hooks.js'
+import { emptyLine, lineOpen, trackInputLine, type InputLine } from './input-line.js'
 import { loginEnvReady } from '../env/login-shell.js'
-import { existsSync } from 'node:fs'
+import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import {
-  ScrollbackBuffer, buildPtyEnv, loadEnvFile, looksLikePasswordPrompt, renderRestored, resolveCwd, restoreDivider, watchClaudeSessionId,
+  ScrollbackBuffer, buildPtyEnv, shellQuote, loadEnvFile, looksLikePasswordPrompt, renderRestored, resolveCwd, restoreDivider, watchClaudeSessionId,
   type PtyExit, type PtyLike, type SavedTerminal, type SessionWatch, type SpawnFn, type TerminalHandle, type TerminalStore,
 } from '@idx/salvage-pty'
 import { ACCOUNTS, ANTIGRAVITY, CLAUDE_SESSION_POLL, TERMINAL, scrubClaudeSessionEnv, type EventPayload, type TerminalLaunch, type TerminalOpenParams, type TerminalOpenResult } from '@idx/protocol'
@@ -13,6 +14,10 @@ import { planLaunch, withAccountEnv, type HandoffTarget, type LaunchDeps, type L
 
 export interface TerminalTimings {
   launchDelayMs: number
+  /** IDX-1669: see TERMINAL.launchSettleMs / launchReadyMaxMs / launchPollMs. */
+  launchSettleMs: number
+  launchReadyMaxMs: number
+  launchPollMs: number
   flushMs: number
   quickDeathMs: number
   scrollbackLines: number
@@ -21,6 +26,9 @@ export interface TerminalTimings {
 }
 export const DEFAULT_TIMINGS: TerminalTimings = {
   launchDelayMs: TERMINAL.launchDelayMs,
+  launchSettleMs: TERMINAL.launchSettleMs,
+  launchReadyMaxMs: TERMINAL.launchReadyMaxMs,
+  launchPollMs: TERMINAL.launchPollMs,
   flushMs: TERMINAL.flushMs,
   quickDeathMs: TERMINAL.quickDeathMs,
   scrollbackLines: TERMINAL.scrollbackLines,
@@ -54,6 +62,10 @@ export interface TerminalServiceDeps {
   /** IDX-77: a tab closed or its process exited for good (a chat it held comes back). */
   onEnded?: ((terminalId: string) => void) | undefined
   onClaudeSession?: ((terminalId: string, providerSessionId: string) => void) | undefined
+  /** IDX-1669: a Claude launch line was typed into this tab and IDX's hooks will report when it is up. */
+  onAgentTyped?: ((terminalId: string) => void) | undefined
+  /** IDX-1669: IDX's own folder for launch files (a long agent line goes there; the tab shows only `. '<file>'`). Absent = typed as is. */
+  launchDir?: string | undefined
   onDimsChanged?: ((terminalId: string, cols: number, rows: number) => void) | undefined
   home?: string | undefined
   shell?: string | undefined
@@ -128,6 +140,14 @@ interface Entry {
   /** IDX-1662: the program asked for bracketed paste (ESC[?2004h) and has not turned it off, and when a person last typed in this tab. */
   bracketed?: boolean | undefined
   lastKeyAt?: number | undefined
+  /** IDX-1675: the person's current input line, from the bytes their window wrote. */
+  line?: InputLine | undefined
+  /** IDX-1669: the current shell's readiness for a typed line (ESC[?2004h seen, last output time), and whether the plan's line went in. */
+  shellReady?: boolean | undefined
+  shellOutAt?: number | undefined
+  launchTyped?: boolean | undefined
+  typing?: ReturnType<typeof setTimeout> | undefined
+  typingDone?: ((typed: boolean) => void) | undefined
   dataL: Set<(d: string) => void>
   inputL: Set<(d: string) => void>
   exitL: Set<(e: PtyExit) => void>
@@ -162,6 +182,12 @@ export class TerminalService {
   quietMs(id: string): number {
     const at = this.#terms.get(id)?.lastKeyAt
     return at === undefined ? Infinity : this.#now() - at
+  }
+
+  /** IDX-1675: a person's half-typed line is open in this tab (conservative: unsure counts as open). */
+  lineOpen(id: string): boolean {
+    const l = this.#terms.get(id)?.line
+    return l !== undefined && lineOpen(l)
   }
 
   /** IDX-1662: write on behalf of IDX (a phone message). Same path as `write`, but it never counts as the person typing here. */
@@ -220,7 +246,7 @@ export class TerminalService {
 
   /** IDX-69: Run again / Resume on a restored tab: its saved launch, planned now (a handoff pauses the chat first). */
   /** Returns true when it typed a launch line (IDX-1446: only then did an agent start). */
-  async rerun(id: string, again = false): Promise<boolean> {
+  async rerun(id: string, again = false, replaceShell = false): Promise<boolean> {
     const e = this.#terms.get(id)
     // IDX-375: `again`: a live chat tab can be launched again too (Start this chat over: the CLI refused the chat and the shell is back at its prompt).
     const launch = e?.restored?.launch ?? (again && e?.launch?.type === 'claude-handoff' ? e.launch : undefined)
@@ -231,11 +257,11 @@ export class TerminalService {
     e.agentAt = this.#now()
     // IDX-1665 / IDX-1667: a restored tab's shell was spawned before the chat was known, or the chat moved to another account since. The shell
     // that types the launch line always has the chat profile's env; one that does not is replaced first.
-    if (!(await this.#ensureProfileShell(e, plan.profileId))) return false
+    if (!(await this.#ensureProfileShell(e, plan.profileId, replaceShell))) return false
     // IDX-68: the restored tab's account env goes on the line, as for a fresh launch.
     const line = withAccountEnv(plan.launchLine, e.unset, Object.fromEntries(Object.entries(e.env).filter(([k]) => ACCOUNTS.nonSecretEnv.includes(k))))
-    e.pty.write(`${line}\r`)
-    return true
+    e.launchTyped = true
+    return this.#typeWhenReady(e, e.pty, line)
   }
 
   /** IDX-1667: THE one place a tab's shell env for a chat's profile is resolved (the profile's env, and the inherited vars it removes). */
@@ -248,13 +274,14 @@ export class TerminalService {
   /**
    * IDX-1667: before an agent CLI line is typed into a live tab, the tab's shell must have the profile's env. If its env (or removed vars)
    * differ, the shell is replaced by one started with them (same tab id, same scrollback). False = the tab went away meanwhile.
+   * IDX-1652 `force`: the shell is always replaced, which ends the CLI that runs in it (an account switch of a live terminal chat).
    */
-  async #ensureProfileShell(e: Entry, profileId: string | undefined): Promise<boolean> {
+  async #ensureProfileShell(e: Entry, profileId: string | undefined, force = false): Promise<boolean> {
     const want = await this.#profileLaunchEnv(profileId)
     if (this.#terms.get(e.id) !== e) return false
     const key = (r: Record<string, string>): string => JSON.stringify(Object.entries(r).sort())
     const same = key(want.env) === key(e.env) && JSON.stringify([...want.unset].sort()) === JSON.stringify([...e.unset].sort())
-    if (same) { e.plan = { ...e.plan, profileId }; return true }
+    if (same && !force) { e.plan = { ...e.plan, profileId }; return true }
     e.env = want.env
     e.unset = want.unset
     e.plan = { ...e.plan, profileId }
@@ -295,7 +322,7 @@ export class TerminalService {
   #writeTo(id: string, data: string, person: boolean): void {
     const e = this.#terms.get(id)
     if (!e) return
-    if (person && isTyping(data)) e.lastKeyAt = this.#now()
+    if (person && isTyping(data)) { e.lastKeyAt = this.#now(); e.line = trackInputLine(e.line ?? emptyLine(), data) }
     writeChunked(e.pty, data)
     for (const l of e.inputL) l(data)
     this.#deps.hooks?.input(id, data)
@@ -421,6 +448,8 @@ export class TerminalService {
     }
     e.pty = pty
     e.createdAt = now
+    e.shellReady = false
+    e.shellOutAt = undefined
     this.#terms.set(id, e)
     if (extra.saved && !prior) {
       // Old output first (dimmed, cursor/mode sequences stripped), then the divider; the new shell prints below.
@@ -434,14 +463,19 @@ export class TerminalService {
     const dataSub = pty.onData((d) => {
       // A replaced or closed pty must not write into the tab that took its place, or into one that is already gone.
       if (e.pty !== pty || this.#terms.get(id) !== e) return
+      e.shellOutAt = Date.now()
+      if (d.includes('\x1b[?2004h')) e.shellReady = true
       this.#push(e, d); this.#deps.activity?.output(e.id, d.length, d)
     })
     const exitSub = pty.onExit((x) => this.#onExit(e, pty, x))
     e.offData = () => { dataSub.dispose() }
     e.offExit = () => { exitSub.dispose() }
-    if (plan.launchLine !== undefined) {
+    // IDX-1669: the plan's line is typed ONCE per tab. A replaced shell (quick-death retry, a shell swapped for the chat's account) never
+    // types it again: a second copy was what the person saw, cut off, with Claude never started. Run again / Resume types through rerun().
+    if (plan.launchLine !== undefined && e.launchTyped !== true) {
       const line = withAccountEnv(plan.launchLine, unset, Object.fromEntries(Object.entries(env).filter(([k]) => ACCOUNTS.nonSecretEnv.includes(k))))
-      e.timers.push(setTimeout(() => { if (e.pty === pty && this.#terms.get(id) === e) pty.write(`${line}\r`) }, this.#t.launchDelayMs))
+      e.launchTyped = true
+      this.#typeWhenReady(e, pty, line)
     }
     if (plan.captureClaude && e.watch === undefined) {
       const w = watchClaudeSessionId({
@@ -458,6 +492,61 @@ export class TerminalService {
       })
     }
     return e
+  }
+
+  /**
+   * IDX-1669: types an agent line into this shell once it is ready for it: it turned on bracketed paste (zsh's line editor is up), or it
+   * printed and then went quiet for `launchSettleMs`; never before `launchDelayMs`, at the latest `launchReadyMaxMs` after the shell
+   * started. One pending line per tab (a newer one replaces it); nothing is typed into a shell that was replaced or closed meanwhile.
+   */
+  #typeWhenReady(e: Entry, pty: PtyLike, line: string): Promise<boolean> {
+    if (e.typing) { clearTimeout(e.typing); e.timers = e.timers.filter((t) => t !== e.typing); e.typing = undefined; e.typingDone?.(false) }
+    const started = Date.now()
+    let done: (typed: boolean) => void = () => undefined
+    const result = new Promise<boolean>((r) => { done = r })
+    e.typingDone = done
+    const tick = (): void => {
+      e.typing = undefined
+      if (e.pty !== pty || this.#terms.get(e.id) !== e || e.closed) { done(false); return }
+      const now = Date.now()
+      const waited = now - started
+      const settled = e.shellOutAt !== undefined && now - e.shellOutAt >= this.#t.launchSettleMs
+      if (waited < this.#t.launchReadyMaxMs && !(waited >= this.#t.launchDelayMs && (e.shellReady === true || settled))) {
+        e.typing = setTimeout(tick, this.#t.launchPollMs)
+        e.timers.push(e.typing)
+        return
+      }
+      e.typingDone = undefined
+      const typed = this.#shortLine(e.id, line)
+      pty.write(`${typed}\r`)
+      if (/(?:^|[ ;])command claude(?: |$)/.test(line) && this.#deps.hooks?.settingsPath()) {
+        try { this.#deps.onAgentTyped?.(e.id) } catch { /* a listener never breaks the terminal */ }
+      }
+      done(true)
+    }
+    e.typing = setTimeout(tick, Math.min(this.#t.launchDelayMs, this.#t.launchPollMs))
+    e.timers.push(e.typing)
+    return result
+  }
+
+  /** IDX-1669: a long line goes into `<launchDir>/<tab id>.sh` (owner-only) and the tab is given `. '<file>'`; a short one, or no folder, as is. */
+  #shortLine(id: string, line: string): string {
+    const dir = this.#deps.launchDir
+    if (dir === undefined || line.length <= TERMINAL.launchScriptOverChars) return line
+    try {
+      mkdirSync(dir, { recursive: true, mode: 0o700 })
+      const file = join(dir, `${id.replace(/[^A-Za-z0-9-]/g, '')}.sh`)
+      writeFileSync(file, `${line}\n`, { mode: 0o600 })
+      return `. ${shellQuote(file)}`
+    } catch {
+      return line // a folder that cannot be written: the long line still works, it is only longer on screen
+    }
+  }
+
+  #dropLaunchFile(id: string): void {
+    const dir = this.#deps.launchDir
+    if (dir === undefined) return
+    try { rmSync(join(dir, `${id.replace(/[^A-Za-z0-9-]/g, '')}.sh`), { force: true }) } catch { /* already gone */ }
   }
 
   #push(e: Entry, d: string): void {
@@ -541,6 +630,7 @@ export class TerminalService {
   }
 
   #ended(id: string): void {
+    this.#dropLaunchFile(id)
     this.#deps.hooks?.forget(id)
     this.#deps.activity?.forget(id)
     try { this.#deps.onEnded?.(id) } catch { /* a listener never breaks the terminal */ }
@@ -554,6 +644,9 @@ export class TerminalService {
     e.watch?.cancel()
     for (const t of e.timers) clearTimeout(t)
     e.timers = []
+    e.typing = undefined
+    e.typingDone?.(false)
+    e.typingDone = undefined
     if (e.saveTimer !== null) { clearTimeout(e.saveTimer); e.saveTimer = null }
   }
 }

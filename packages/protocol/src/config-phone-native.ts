@@ -17,6 +17,8 @@ export const PHONE_NATIVE = {
     /** Only when this phone is actually showing saved lists. */
     listsFrom: (time: string): string => `Showing what we saw at ${time}`,
     asleep: 'Is your Mac asleep? Open IDX on it.',
+    /** IDX-1682: the Mac is not reachable and this phone has a Tailscale or away address for it: the two usual causes, in one line. */
+    awayUnreachable: 'Mac not reachable: is Tailscale on on this iPhone and the Mac awake?',
     noLists: 'Nothing saved on this phone yet',
     retry: 'Try again',
     pairAgain: 'Pair again',

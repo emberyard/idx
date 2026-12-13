@@ -113,6 +113,24 @@ export function normalizeBaseUrl(raw: string | undefined): string | undefined {
   }
 }
 
+/**
+ * IDX-1688: why a gateway address cannot be used, or undefined when it is fine. https to any host; plain http only to this
+ * Mac or a Tailscale address (`ACCOUNTS.gateway.httpHosts`). Never a user:password in it.
+ */
+export function gatewayUrlProblem(raw: string | undefined): string | undefined {
+  if (!has(raw)) return undefined;
+  const base = normalizeBaseUrl(raw);
+  const bad = ACCOUNTS.gateway.copy.invalid;
+  if (base === undefined) return bad;
+  if (base.startsWith('https:')) return undefined;
+  return ACCOUNTS.gateway.httpHosts.some((re) => re.test(hostOf(base))) ? undefined : bad;
+}
+
+/** IDX-1688: the normalised gateway address of a subscription account, or undefined (unset or not usable). */
+export function gatewayBase(raw: string | undefined): string | undefined {
+  return gatewayUrlProblem(raw) === undefined ? normalizeBaseUrl(raw) : undefined;
+}
+
 /** The Claude config folder a subscription account uses (its own, or the advanced "existing folder"). */
 export function claudeConfigDirFor(i: Pick<AccountEnvInput, 'id' | 'config' | 'dataRoot'>): string {
   return has(i.config.configDir) ? i.config.configDir : accountFolder(i.dataRoot, i.id, 'claude-subscription')!;
@@ -182,12 +200,15 @@ export function buildAccountEnv(i: AccountEnvInput): LaunchEnv {
     case 'claude-subscription':
       env[E.claudeConfigDir] = claudeConfigDirFor(i);
       if (has(c.secureStorageDir)) env[E.claudeSecureStorage] = c.secureStorageDir;
+      // IDX-1688: a gateway address sets ONLY the base URL; the saved sign-in stays the credential (no key, token or helper).
+      { const gw = gatewayBase(c.gatewayUrl); if (gw !== undefined) env[E.anthropicBaseUrl] = gw; }
       unsetFrom = [...ACCOUNTS.claudeCredentialEnv, ...ACCOUNTS.claudeLoginDirEnv, ...ACCOUNTS.awsCredentialEnv, ...ACCOUNTS.claudeVertexEnv];
       break;
     case 'claude-keychain':
       // IDX-1340: the default Claude folder (shared on purpose), its own Keychain slot. CLAUDE_CONFIG_DIR is left as the default
       // setup has it; only the credentials that would outrank this login are removed.
       if (has(c.secureStorageDir)) env[E.claudeSecureStorage] = c.secureStorageDir;
+      { const gw = gatewayBase(c.gatewayUrl); if (gw !== undefined) env[E.anthropicBaseUrl] = gw; } // IDX-1688, as above
       unsetFrom = [...ACCOUNTS.claudeCredentialEnv, ...ACCOUNTS.awsCredentialEnv, ...ACCOUNTS.claudeVertexEnv];
       break;
     case 'claude-api-key':

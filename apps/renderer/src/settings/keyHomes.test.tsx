@@ -20,7 +20,7 @@ import { CLI_BRIDGE } from '#config';
  * exceptions after lane L0, which converted only Appearance. Lanes L1 and L2 convert pages and delete their keys from this list; a key listed here that
  * becomes reachable fails the test (so the list can only shrink), and a key that is not listed must be reachable exactly once, in its own entry.
  */
-const PAGES: SettingsSection[] = ['general', 'notifications', 'appearance', 'shortcuts', 'profiles', 'connections', 'phone', 'rules', 'permissions', 'data', 'labs', 'diagnostics', 'about'];
+const PAGES: SettingsSection[] = ['general', 'notifications', 'appearance', 'shortcuts', 'profiles', 'connections', 'phone', 'rules', 'permissions', 'data', 'diagnostics', 'about'];
 const settle = () => act(async () => { await new Promise((r) => setTimeout(r, 40)); });
 
 const UNCONVERTED: readonly string[] = [
@@ -51,10 +51,27 @@ const rendered = async () => {
     });
     const r = renderWithIdx(<SettingsView />, { client, state: { view: 'settings', settingsSection: page, projects: { p1: makeProject({ id: 'p1', name: 'demo' }) } } });
     await settle();
-    for (const t of document.querySelectorAll<HTMLButtonElement>('[data-advanced-toggle][aria-expanded=false], [data-cli-access-toggle][aria-expanded=false]')) await act(async () => { t.click(); });
-    await settle();
+    // IDX-1680: rows sit in closed Advanced folds (some hold more folds) and in list rows that show one list at a time: open every fold, then each list in turn.
+    for (let round = 0; round < 4; round++) {
+      const closed = [...document.querySelectorAll<HTMLButtonElement>('[data-advanced-toggle][aria-expanded=false], [data-cli-access-toggle][aria-expanded=false]')];
+      if (closed.length === 0) break;
+      for (const t of closed) await act(async () => { t.click(); });
+      await settle();
+    }
     const counts = new Map<string, number>();
-    for (const el of document.querySelectorAll<HTMLElement>('[data-setting-key]')) counts.set(el.dataset.settingKey!, (counts.get(el.dataset.settingKey!) ?? 0) + 1);
+    const snap = () => {
+      const now = new Map<string, number>();
+      for (const el of document.querySelectorAll<HTMLElement>('[data-setting-key]')) now.set(el.dataset.settingKey!, (now.get(el.dataset.settingKey!) ?? 0) + 1);
+      for (const [k, n] of now) counts.set(k, Math.max(counts.get(k) ?? 0, n));
+    };
+    snap();
+    for (const name of [...document.querySelectorAll<HTMLElement>('[data-list-toggle]')].map((b) => b.dataset.listToggle!)) {
+      const btn = document.querySelector<HTMLButtonElement>(`[data-list-toggle="${name}"]`);
+      if (!btn) continue;
+      if (btn.getAttribute('aria-expanded') !== 'true') await act(async () => { btn.click(); });
+      await settle();
+      snap();
+    }
     for (const [k, n] of counts) found.set(k, [...(found.get(k) ?? []), { page, n }]);
     r.unmount();
   }

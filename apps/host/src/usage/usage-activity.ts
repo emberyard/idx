@@ -22,6 +22,7 @@ const TOTAL_COLUMNS = `
   SUM(CASE WHEN e.duration_ms BETWEEN 0 AND ${Math.trunc(USAGE_LEDGER.maxTurnMs)} THEN e.duration_ms END) AS duration_ms,
   COUNT(DISTINCT CASE WHEN s.status = 'error' THEN e.session_id END) AS error_chats`;
 // ticket 1602: the thread of work a chat belongs to (work list): one row per chat (the newest-named item when a chat is linked to several), joined only when the question groups by it.
+const LEAN_COLUMNS = TOTAL_COLUMNS.replace(/,\s*COUNT\(DISTINCT CASE WHEN s\.status = 'error' THEN e\.session_id END\) AS error_chats/, '');
 const WORK_JOIN = ` LEFT JOIN (SELECT c.session_id AS session_id, MAX(c.work_item_id) AS item_id FROM work_item_chats c GROUP BY c.session_id) wm ON wm.session_id = e.session_id LEFT JOIN work_items wi ON wi.id = wm.item_id`;
 const fromOf = (events: string, withWork = false): string => `FROM ${events} e LEFT JOIN sessions s ON s.id = e.session_id LEFT JOIN projects p ON p.id = e.project_id LEFT JOIN profiles pr ON pr.id = e.account_id${withWork ? WORK_JOIN : ''}`;
 
@@ -86,10 +87,16 @@ const GROUP: Record<ActivityGroupBy, { key: string; label: string }> = {
   work: { key: `COALESCE(wm.item_id, '')`, label: 'wi.title' },
 };
 
-export function queryActivity(db: Db, q: ActivityQuery, now: number): ActivityResult {
+/**
+ * IDX-1575: `lean` answers only the grouped rows (one statement). The "older estimate" line under the Usage tab needs nothing else, and the full answer
+ * (totals, the period before, the days, the filter menus) costs about five times as much on a large ledger, all on the host's one thread.
+ */
+export function queryActivity(db: Db, q: ActivityQuery, now: number, lean = false): ActivityResult {
   const until = q.untilMs ?? now + 1;
   const span = Math.max(1, until - q.sinceMs);
-  const FROM = fromOf(fixedEvents(db), q.groupBy === 'work'); // IDX-1601: corrected costs made once, not read from every message per statement
+  // IDX-1601: corrected costs made once, not read from every message per statement.
+  // IDX-1575: a lean answer by agent joins nothing the question does not name (the chat's state only when a filter asks for it): about half the time at 200,000 turns.
+  const FROM = lean && q.groupBy === 'cli' ? `FROM ${fixedEvents(db)} e${q.status?.length || q.bypassOnly ? ' LEFT JOIN sessions s ON s.id = e.session_id' : ''}` : fromOf(fixedEvents(db), q.groupBy === 'work');
   const w = where(q, q.sinceMs, until, true, FROM);
   const g = GROUP[q.groupBy];
   const limit = Math.min(q.limit ?? USAGE_ACTIVITY.rowsMax, USAGE_ACTIVITY.rowsMax);
@@ -97,12 +104,13 @@ export function queryActivity(db: Db, q: ActivityQuery, now: number): ActivityRe
   const extra = q.groupBy === 'chat' || q.groupBy === 'project'
     ? `, MAX(e.project_id) AS project_id, MAX(p.name) AS project_name, MAX(e.cli) AS cli_one, MAX(s.status) AS status_one, MAX(e.model) AS model_one`
     : q.groupBy === 'cli' || q.groupBy === 'model' ? `, MAX(e.model) AS model_one` : '';
-  const grouped = db.prepare(`SELECT ${g.key} AS gkey, ${g.label} AS label, MAX(e.ts) AS last_ts, ${TOTAL_COLUMNS}${extra} ${FROM} WHERE ${w.sql} GROUP BY gkey ORDER BY ${order}`).all(...w.args) as Array<Record<string, unknown>>;
+  const grouped = db.prepare(`SELECT ${g.key} AS gkey, ${g.label} AS label, MAX(e.ts) AS last_ts, ${lean && q.groupBy === 'cli' ? LEAN_COLUMNS : TOTAL_COLUMNS}${extra} ${FROM} WHERE ${w.sql} GROUP BY gkey ORDER BY ${order}`).all(...w.args) as Array<Record<string, unknown>>;
   const rows: ActivityRow[] = grouped.slice(0, limit).map((r) => ({
     ...totalsOf(r), key: String(r['gkey'] ?? ''), label: typeof r['label'] === 'string' && r['label'] !== '' ? r['label'] : null, lastTs: count(r['last_ts']),
     ...(q.groupBy === 'chat' || q.groupBy === 'project' ? { projectId: (r['project_id'] as string | null) ?? null, projectName: (r['project_name'] as string | null) ?? null } : {}),
     ...(q.groupBy === 'chat' ? { cli: (r['cli_one'] as string | null) ?? null, status: (r['status_one'] as string | null) ?? null, model: (r['model_one'] as string | null) ?? null } : {}),
   }));
+  if (lean) return { ...emptyActivity(), rows, rowCount: grouped.length, totals: sumTotals(grouped.map((r) => ({ ...totalsOf(r), key: '', label: null, lastTs: 0 }))) };
   const totals = totalsOf(db.prepare(`SELECT ${TOTAL_COLUMNS} ${FROM} WHERE ${w.sql}`).get(...w.args) as Record<string, unknown>);
   const pw = where(q, q.sinceMs - span, q.sinceMs, true, FROM);
   const prev = totalsOf(db.prepare(`SELECT ${TOTAL_COLUMNS} ${FROM} WHERE ${pw.sql}`).get(...pw.args) as Record<string, unknown>);
@@ -149,6 +157,12 @@ export function exportActivity(db: Db, q: ActivityQuery, format: 'csv' | 'json',
     : JSON.stringify({ schema: 1, exportedAt: now, filter: oneLine(filterText), covers: scope, groupBy: q.groupBy, query: q, totals: res.totals, rows: res.rows }, null, 1);
   writeFileSync(path, text, { mode: DATA_PERMISSIONS.fileMode });
   return { path, rows: res.rows.length };
+}
+
+/** The totals of grouped rows (a lean answer: the groups are every group, so their sum is the whole). A figure no group reported stays null. */
+function sumTotals(rows: readonly ActivityRow[]): ActivityTotals {
+  const add = (a: number | null, b: number | null): number | null => (b === null ? a : (a ?? 0) + b);
+  return rows.reduce<ActivityTotals>((t, r) => ({ ...t, turns: t.turns + r.turns, chats: t.chats + r.chats, inTotal: add(t.inTotal, r.inTotal), out: add(t.out, r.out), costCliUsd: add(t.costCliUsd, r.costCliUsd), unpricedTurns: t.unpricedTurns + r.unpricedTurns }), { ...NO_TOTALS });
 }
 
 const NO_TOTALS: ActivityTotals = { turns: 0, chats: 0, inTotal: null, cacheRead: null, cacheWrite: null, out: null, reasoning: null, costCliUsd: null, unpricedTurns: 0, durationMs: null, errorChats: 0 };

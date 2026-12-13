@@ -3,7 +3,6 @@ import { describe, expect, it, vi } from 'vitest';
 import { RUN_WATCH } from '@idx/protocol/config-run-watch';
 import { EMPTY_RUN_LIST, buildRunList, type RunFact, type RunList } from '@idx/protocol/run-watch';
 import { RunningNow } from '../settings/RunningNow';
-import { RunWatchSettings } from '../settings/RunWatchSettings';
 import { createFakeHost } from '../test/fakeHost';
 import { getPreloadMock } from '../test/preloadMock';
 import { renderWithIdx } from '../test/render';
@@ -105,26 +104,6 @@ describe('IDX-1604 Diagnostics ▸ Running now', () => {
     renderWithIdx(<RunningNow />, { client });
     expect(await screen.findByText('Fix the build')).toBeTruthy();
     expect(screen.queryByTestId('run-watch-list')).toBeNull();
-  });
-});
-
-describe('IDX-1604 rule settings', () => {
-  it('switches and thresholds save, Reset puts the defaults back, the pause opt-in starts Off', async () => {
-    const saved: Array<Record<string, unknown>> = [];
-    const client = createFakeHost({ 'settings.get': () => ({}) as never, 'settings.set': (p) => { saved.push(p as Record<string, unknown>); return {} as never; } });
-    const { user } = renderWithIdx(<RunWatchSettings />, { client });
-    const sw = await screen.findByRole('switch', { name: `${RUN_WATCH.rules.long.word}: ${RUN_WATCH.rules.long.label}` });
-    expect(sw).toBeChecked();
-    await user.click(sw);
-    await waitFor(() => expect(saved).toContainEqual({ runWatchOff: ['long'] }));
-    const input = screen.getByRole('textbox', { name: `${RUN_WATCH.rules.silent.word}: ${RUN_WATCH.rules.silent.unit}` });
-    await user.type(input, '45{Enter}');
-    await waitFor(() => expect(saved).toContainEqual({ runWatchLimits: { silent: 45 } }));
-    expect(screen.getByRole('switch', { name: RUN_WATCH.copy.pauseTitle })).not.toBeChecked();
-    await user.clear(input);
-    await user.type(input, '0');
-    await user.tab();
-    expect(screen.getByText(RUN_WATCH.copy.invalid(1, 1_440))).toBeTruthy();
   });
 });
 

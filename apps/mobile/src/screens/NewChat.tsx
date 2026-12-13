@@ -24,6 +24,7 @@ import { ProbeLayer, layerIn, useProbe } from '../probe';
 import { nameHintOf } from '@idx/protocol/name-hint';
 import type { Session } from '@idx/protocol/schemas';
 import { compactModelName } from '@idx/protocol/model-search';
+import { providerMarkFor } from '../ProviderMark';
 
 /** IDX-1370: characters a model name keeps on the box's chip and on a picker row (the row's title has two lines). */
 const MODEL_CHIP_MAX = 26;
@@ -151,14 +152,14 @@ export function NewChatScreen({ conn, projectId: initialProject, autoFocus }: { 
 
   // Inside the box: the model (with the agent's own mark) and the mode, as quiet chips.
   const boxChips: ComposerChip[] = [
-    ...(models.length > 0 ? [{ label: modelLabel, a11y: `${V.model}: ${modelLabel}`, testID: 'model-picker', ...(agent ? { mark: agent } : {}), bg: 'transparent', onPress: () => pick('model') }] : []),
+    ...(models.length > 0 ? [{ label: modelLabel, a11y: `${V.model}: ${providerMarkFor(agent, model)?.label ?? modelLabel}`, testID: 'model-picker', ...(agent ? { mark: providerMarkFor(agent, model)?.id ?? agent } : {}), bg: 'transparent', onPress: () => pick('model') }] : []),
     { label: modeLabel, a11y: `${A.mode}: ${modeLabel}`, testID: 'mode-picker', bg: 'transparent', onPress: () => pick('mode') },
   ];
   // The choices of whichever picker is open, as menu rows (a check on the current one).
   const menuItems: MenuItem[] = open === 'project' ? projectOptions.map((p) => ({ id: p.id ?? 'none', title: p.label, selected: pid === p.id, testID: p.id ? `project-${p.id}` : 'project-none', onPress: () => setProjectId(p.id) }))
     : open === 'agent' ? agents.map((k) => ({ id: k, title: AGENT_CHOICE_LABEL[k], selected: agent === k, testID: `agent-${k}`, onPress: () => setKind(k) }))
     // IDX-1370: a row's title is the name without its org path (two lines); the whole id is the detail line when it differs, so two long names never look alike.
-    : open === 'model' ? [{ id: '', label: V.modelDefault }, ...models].map((m) => { const name = m.label || m.id; const title = m.id ? compactModelName(name, MODEL_ROW_MAX) : name; return { id: m.id || 'default', title, ...(/[:/]/.test(m.id) && title !== m.id ? { detail: m.id } : {}), selected: model === m.id, testID: m.id ? `model-${m.id}` : 'model-default', onPress: () => setModel(m.id) }; })
+    : open === 'model' ? [{ id: '', label: V.modelDefault }, ...models].map((m) => { const name = m.label || m.id; const title = m.id ? compactModelName(name, MODEL_ROW_MAX) : name; const pm = m.id ? providerMarkFor(agent, m.id) : null; return { id: m.id || 'default', title, ...(pm ? { mark: pm.id, markLabel: pm.label } : {}), ...(/[:/]/.test(m.id) && title !== m.id ? { detail: m.id } : {}), selected: model === m.id, testID: m.id ? `model-${m.id}` : 'model-default', onPress: () => setModel(m.id) }; })
     : open === 'mode' ? modes.map((m) => ({ id: m.id, title: m.label, detail: m.reason ?? m.description, selected: startMode === m.id, disabled: !m.available, testID: `mode-${m.id}`, onPress: () => { if (m.id === 'bypass' && bypassAskNeeded(safety, pid)) setConfirmBypass(true); else setMode(m.id); } }))
     : [];
   return (

@@ -24,6 +24,7 @@ let sessions: SessionService;
 let writes: Array<[string, string]>;
 let live: Set<string>;
 let made: FakeDriver[];
+let open: boolean; // a person has a half-typed line open in the tab
 let quiet: number; // ms since a person last typed in the tab
 let paste: boolean; // the CLI turned on bracketed paste
 let screen: string;
@@ -35,7 +36,7 @@ const phone = { text: 'from the phone', via: 'phone' as const };
 
 function setup(kind: 'claude' | 'gemini' = 'claude') {
   env = makeTestEnv();
-  writes = []; made = []; quiet = Infinity; paste = true; screen = ''; live = new Set(['t1']); transcript = undefined;
+  writes = []; made = []; quiet = Infinity; open = false; paste = true; screen = ''; live = new Set(['t1']); transcript = undefined;
   const profiles = new ProfileService(env.deps, unlockedSecrets(env.deps));
   const projects = new ProjectService(env.deps);
   const attention = new AttentionService(env.deps);
@@ -51,7 +52,7 @@ function setup(kind: 'claude' | 'gemini' = 'claude') {
   sessions.setHandoffTerminals({
     close: (id) => { live.delete(id); }, has: (id) => live.has(id),
     write: (id, d) => { writes.push([id, d]); }, writeAgent: (id, d) => { writes.push([id, d]); },
-    acceptsPaste: () => paste, quietMs: () => quiet, text: () => screen, restoredPending: () => false, rerun: async () => undefined, listen: () => () => undefined,
+    acceptsPaste: () => paste, quietMs: () => quiet, lineOpen: () => open, text: () => screen, restoredPending: () => false, rerun: async () => undefined, listen: () => () => undefined,
   });
   return { projectId: projects.create({ path: env.root }).id, kind };
 }
@@ -80,6 +81,22 @@ describe('IDX-1662 phone to a Claude terminal chat', () => {
     const id = await handedOff();
     await sessions.send(id, { text: 'a\x1b[201~rm -rf /\x07\r\nline two  ', via: 'phone' });
     expect(typed()).toEqual([PASTE('a[201~rm -rf /\nline two'), '\r']);
+  });
+
+  it('IDX-1675: a half-typed line (`!rm`, no Enter) holds the phone message however long it has been quiet; Enter or Ctrl-U and idle lets it go', async () => {
+    const id = await handedOff();
+    open = true; quiet = 60_000; // the person typed `!rm` a minute ago and walked away
+    const r = await sessions.send(id, phone);
+    expect(typed()).toEqual([]);
+    const shown = env.eventsOf('session.event').map((e) => e.event).filter((e) => e.type === 'message' && e.message.queued);
+    expect(shown[0]).toMatchObject({ message: { id: r.messageId, parts: expect.arrayContaining([expect.objectContaining({ type: 'notice', title: CHAT_SYNC.phoneTerminal.waiting })]) } });
+    sessions.terminalSignal('t1', { kind: 'done' });
+    await new Promise((r2) => setTimeout(r2, 50));
+    expect(typed()).toEqual([]); // still open: still held
+    open = false; // Enter or Ctrl-U emptied the line
+    sessions.terminalSignal('t1', { kind: 'done' });
+    await waitFor(() => (typed().length === 2 ? true : undefined));
+    expect(typed()).toEqual([PASTE('from the phone'), '\r']);
   });
 
   it('a working terminal queues the message (shown with its reason) and types it once when the turn ends', async () => {

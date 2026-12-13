@@ -4,7 +4,7 @@
  *
  *   node scripts/nightly/update.mjs            build if origin/dev moved, then install (or stage, if Nightly is in use)
  *   node scripts/nightly/update.mjs --now      same, and install even while Nightly is in use (it asks before stopping chats)
- *   node scripts/nightly/update.mjs --auto     the schedule: also waits 30 min between builds and skips during a hold
+ *   node scripts/nightly/update.mjs --auto     the schedule: builds once dev has been still for 3 min (or its oldest unbuilt commit is 20 min old), skips during a hold
  *   node scripts/nightly/update.mjs --apply    install the staged build now
  *   node scripts/nightly/update.mjs --rollback swap back to the previous Nightly
  *   node scripts/nightly/update.mjs --here     build this worktree's HEAD as it is (no fetch, no checkout)
@@ -23,6 +23,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { APPLY, applyStaged, bundleSwap, manifestAfterCrash, repairHalfSwap } from './apply.mjs';
 import { classifyAppProcesses } from './process-match.mjs';
+import { classifyChanges, decideBuild, designatedRequirement, pickDeveloperId, tokensMainReach } from './quick-path.mjs';
 import { realDeps, verifyDevRange } from './verify-dev.mjs';
 
 const HOME = homedir();
@@ -45,7 +46,6 @@ const RETRY = join(CH, 'apply-retry');
 const BUILT = join(REPO, 'apps/desktop/release/mac-arm64', `${APP_NAME}.app`);
 /** Inside the bundle; written into apps/desktop/out before packaging, so the signature covers it and nothing changes after signing. */
 const INFO_IN_APP = 'Contents/Resources/app/out/nightly-build.json';
-const MIN_GAP_MS = 30 * 60_000;
 const IDLE_MS = 5 * 60_000;
 const ACTIVITY_FRESH_MS = 90_000;
 
@@ -260,15 +260,96 @@ function phoneBundle(sha, protocol) {
 /** The Developer ID Application identity on this Mac (name only; never prints a key), or IDX_NIGHTLY_IDENTITY, or null = ad hoc. */
 function signingIdentity() {
   if (process.env.IDX_NIGHTLY_IDENTITY) return process.env.IDX_NIGHTLY_IDENTITY === 'adhoc' ? null : process.env.IDX_NIGHTLY_IDENTITY;
+  const p = developerId();
+  if (!p) { say('no Developer ID Application identity on this Mac: signing ad hoc (macOS will ask for permissions again after each update)'); return null; }
+  return p.name;
+}
+
+/** IDX-1714: the identity's SHA-1 hash for codesign (a name is a substring match); null when none or IDX_NIGHTLY_IDENTITY overrides. */
+function codesignIdentity(name) {
+  if (!name) return null;
+  const p = developerId();
+  return p && p.name === name ? p.hash : name;
+}
+function developerId() {
   const r = spawnSync('security', ['find-identity', '-v', '-p', 'codesigning'], { encoding: 'utf8' });
-  const m = /"Developer ID Application: ([^"]+)"/.exec(r.stdout ?? '');
-  if (!m) { say('no Developer ID Application identity on this Mac: signing ad hoc (macOS will ask for permissions again after each update)'); return null; }
-  return m[1];
+  return pickDeveloperId(r.stdout);
 }
 
 function lockHash() { return createHash('sha256').update(readFileSync(join(REPO, 'pnpm-lock.yaml'))).digest('hex'); }
 
+/** IDX-1701: the build to start from (the staged one, else the installed one) when it is intact and its commit is known. */
+function quickBase(m) {
+  const stagedOk = m?.staged?.sha && existsSync(STAGED);
+  const app = stagedOk ? STAGED : (existsSync(INSTALLED) ? INSTALLED : null);
+  if (!app) return null;
+  const info = readJson(join(app, INFO_IN_APP));
+  const sha = stagedOk ? m.staged.sha : m?.sha;
+  if (!info?.sha || info.sha !== sha) return null; // the folder is not the build the manifest names
+  return { app, sha, info };
+}
+
+/**
+ * IDX-1701: window-only changes. Rebuild only the renderer, copy the base app (APFS clone), swap in the new window files and re-seal
+ * the bundle with the same identity. Returns the build info, or null when it cannot prove the shortcut is safe (the caller then
+ * runs the full build). Measured: the swap + re-seal takes about 1.5 s; electron-builder is the ~5 min it replaces.
+ */
+async function quickBuild(target, m) {
+  if (process.env.IDX_NIGHTLY_NO_QUICK === '1' || args.has('--here') || args.has('--force')) return null;
+  const base = quickBase(m);
+  if (!base) { say('quick path: no intact base build; full build'); return null; }
+  let paths;
+  try { paths = git('diff', '--name-only', `${base.sha}..${target}`).split('\n').filter(Boolean); } catch { say('quick path: base commit unknown here; full build'); return null; }
+  const c = classifyChanges(paths, { tokensMainFiles: tokensMainReach(REPO) });
+  if (!c.quick) { say(`quick path: no (${c.why}); full build`); return null; }
+  const vb = spawnSync('codesign', ['--verify', '--deep', '--strict', base.app], { encoding: 'utf8' });
+  if (vb.status !== 0) { say('quick path: the base build does not verify; full build'); return null; }
+  const t0 = Date.now();
+  const tmp = join(CH, `quick-${Date.now()}.app`);
+  try {
+    git('checkout', '-q', '--detach', target);
+    const sha = git('rev-parse', 'HEAD');
+    const short = sha.slice(0, 9);
+    if (!existsSync(join(REPO, 'node_modules')) || readJson(join(CH, 'build-state.json'))?.lockHash !== lockHash()) throw new Error('dependencies are not those of the last full build');
+    heavy('pnpm', ['--dir', REPO, '--filter', '@idx/renderer...', '--if-present', 'build']);
+    const dist = join(REPO, 'apps/renderer/dist');
+    if (!existsSync(join(dist, 'index.html'))) throw new Error('the renderer build produced no index.html');
+    moveAway(tmp);
+    run('cp', ['-cR', base.app, tmp]);
+    const res = join(tmp, 'Contents/Resources/renderer');
+    rmSync(res, { recursive: true, force: true });
+    cpSync(dist, res, { recursive: true, verbatimSymlinks: true });
+    const identity = signingIdentity();
+    const prs = prsBetween(m?.sha, sha);
+    const info = { ...base.info, sha, short, builtAt: new Date().toISOString(), protocolVersion: protocolVersion(), prs, previous: m?.sha ? { sha: m.sha, builtAt: m.builtAt } : null, quickFrom: base.sha.slice(0, 9) };
+    writeFileSync(join(tmp, INFO_IN_APP), `${JSON.stringify(info, null, 2)}\n`);
+    // The seal covers the swapped files and the info file, so the bundle is re-sealed (nested code keeps its own signatures).
+    run('codesign', ['--force', '--sign', codesignIdentity(identity) ?? '-', ...(identity ? ['--options', 'runtime', '--timestamp'] : []), '--preserve-metadata=entitlements,requirements,flags,runtime', tmp]);
+    run('codesign', ['--verify', '--deep', '--strict', tmp]);
+    const dr = (app) => designatedRequirement(spawnSync('codesign', ['-d', '-r-', app], { encoding: 'utf8' }));
+    if (identity) {
+      const [after, before] = [dr(tmp), dr(base.app)];
+      if (!after || !before) throw new Error('could not read the designated requirement to compare');
+      if (after !== before) throw new Error(`the designated requirement changed after re-signing: ${before} -> ${after}`);
+    }
+    const s = await smoke(tmp);
+    if (!s.ok) throw new Error(`smoke start failed: ${s.why}`);
+    say(`smoke ok: ${s.why}`);
+    moveAway(STAGED);
+    mkdirSync(dirname(STAGED), { recursive: true });
+    renameSync(tmp, STAGED);
+    writeJson(MANIFEST, { ...(m ?? { schema: 1, previous: null, phone: null }), staged: { sha, builtAt: info.builtAt, prs } });
+    logLine('built', { sha: short, prs: prs.map((p) => `#${p.number}`).join(','), how: 'quick', from: base.sha.slice(0, 9), files: paths.length, took: `${Math.round((Date.now() - t0) / 1000)}s` });
+    return info;
+  } catch (err) {
+    try { moveAway(tmp); } catch { /* */ }
+    logLine('quick-failed', { why: String(err.message ?? err).replace(/\s+/g, ' ') });
+    return null;
+  }
+}
+
 async function build(target) {
+  const tStart = Date.now();
   const state = readJson(join(CH, 'build-state.json')) ?? {};
   if (!args.has('--here')) {
     if (git('status', '--porcelain', '--untracked-files=no') !== '') throw new Error(`the build worktree ${REPO} has local changes; refusing to check out over them`);
@@ -307,7 +388,7 @@ async function build(target) {
   mkdirSync(dirname(STAGED), { recursive: true });
   cpSync(BUILT, STAGED, { recursive: true, verbatimSymlinks: true });
   writeJson(MANIFEST, { ...(m ?? { schema: 1, previous: null, phone: null }), staged: { sha, builtAt: info.builtAt, prs }, ...(phone ? { phone } : {}) });
-  logLine('built', { sha: short, prs: prs.map((p) => `#${p.number}`).join(','), took: '' });
+  logLine('built', { sha: short, prs: prs.map((p) => `#${p.number}`).join(','), how: 'full', took: `${Math.round((Date.now() - tStart) / 1000)}s` });
   return info;
 }
 
@@ -343,8 +424,14 @@ async function main() {
     // 30-min gap: it installs as soon as Nightly is closed or idle.
     const stagedForTip = m?.staged?.sha === target && existsSync(STAGED);
     if (AUTO && !stagedForTip) {
-      const last = Math.max(Date.parse(m?.builtAt ?? 0) || 0, Date.parse(m?.staged?.builtAt ?? 0) || 0);
-      if (Date.now() - last < MIN_GAP_MS) { say(`last Nightly built ${Math.round((Date.now() - last) / 60_000)} min ago; next after 30 min`); return; }
+      // IDX-1701: no fixed gap. Build when dev has been still for a few minutes, or when the oldest unbuilt commit has waited too long.
+      const baseSha = m?.staged?.sha ?? m?.sha;
+      const tipAt = Number(git('log', '-1', '--format=%ct', target)) * 1000;
+      let oldestUnbuiltAt = tipAt;
+      try { oldestUnbuiltAt = Number(git('log', '--reverse', '--format=%ct', ...(baseSha ? [`${baseSha}..${target}`] : ['-1', target])).split('\n')[0]) * 1000 || tipAt; } catch { /* base not in this clone: use the tip */ }
+      const d = decideBuild({ now: Date.now(), tipAt, oldestUnbuiltAt });
+      if (!d.build) { say(`${d.why}; next check in the schedule`); return; }
+      say(`building ${target.slice(0, 9)}: ${d.why}`);
     }
     // IDX-1342 (finding 9): only a dev tip GitHub merged and signed for a trusted account is built and signed here.
     const v = verifyDevRange({ base: m?.sha ?? null, head: target, ...realDeps(REPO) });
@@ -357,7 +444,7 @@ async function main() {
     info.short = info.sha.slice(0, 9);
     say(`already built and staged: ${info.short}`);
   } else {
-    info = await build(target);
+    info = (await quickBuild(target, m)) ?? await build(target);
   }
   const first = !existsSync(INSTALLED);
   const u = usage();

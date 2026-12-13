@@ -37,7 +37,7 @@ export const SPEND_ALERTS = {
       change: 'Change alert',
       dismiss: 'Dismiss for today',
     },
-    stopped: (spent: string, limit: string) => `New API-key chats are paused: ${spent} spent this month, past your ${limit} limit. Raise it in Settings ▸ Limits ▸ Spend alerts, or use a plan account.`,
+    stopped: (spent: string, limit: string) => `New API-key chats are paused: ${spent} spent this month, past your ${limit} limit. Raise it in Settings ▸ Notifications ▸ Spend alerts, or use a plan account.`,
     pace: {
       /** "Personal: 5-hour 18% left. At this pace it runs out ~15:55, before the 16:40 reset." */
       runsOut: (account: string, window: string, figure: string, runsOutAt: string, resetAt: string) => `${account}: ${window} ${figure}. At this pace it runs out ~${runsOutAt}, before the ${resetAt} reset.`,

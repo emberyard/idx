@@ -60,6 +60,12 @@ export interface GatewayDeps {
    * Absent (Tailscale not probed, or no login) fails closed for those requests.
    */
   macLogin?: (() => string | undefined) | undefined;
+  /**
+   * IDX-1683: read the Mac's Tailscale login again (read-only probe, rate limited by the host). Called only for a Serve-shaped
+   * request whose login header is not confirmed by `macLogin()` (unknown, or different): the request waits for the answer (at most
+   * `PHONE_REMOTE.tailscale.statusTimeoutMs`), then `macLogin()` is checked again. A failure or timeout leaves the refusal in place.
+   */
+  refreshMacLogin?: (() => Promise<unknown>) | undefined;
   /** IDX-1113: the name of the away address the person set (lower case host), or undefined. Requests through it skip the Tailscale login check. */
   awayHost?: (() => string | undefined) | undefined;
   /** IDX-1113: the other addresses of this Mac, sent to a paired native phone so it can try them in turn (home Wi-Fi, away). */
@@ -78,6 +84,8 @@ export interface GatewayDeps {
   nightly?: NightlyUpdateDeps | undefined;
   /** IDX-1335: this Mac's id in step-up challenges, sent to a native phone that registered a step-up key when it paired. */
   stepUpMacId?: (() => string) | undefined;
+  /** IDX-1685: the relay base (`wss://host`) this Mac is set up with, or null. The web phone app's page may open a socket there. */
+  relayBase?: (() => string | null) | undefined;
   /**
    * IDX-1347: false = unsealed home Wi-Fi connections are refused (only the sealed path, the probe and the Nightly update routes answer a
    * home Wi-Fi address). Absent or true = plain home Wi-Fi works as before.
@@ -380,8 +388,9 @@ function securityHeaders(res: ServerResponse, csp: string): void {
   res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
 }
 
-const appCsp = (req: IncomingMessage): string => {
-  const sockets = namedHosts(req).flatMap((h) => [`ws://${h}`, `wss://${h}`]).join(' ');
+const appCsp = (req: IncomingMessage, relayBase?: string | null): string => {
+  // IDX-1685: the web phone app may open the one relay this Mac is set up with (the sealed socket), and no other address.
+  const sockets = [...namedHosts(req).flatMap((h) => [`ws://${h}`, `wss://${h}`]), ...(relayBase ? [relayBase] : [])].join(' ');
   return `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' ${sockets}; manifest-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'`;
 };
 
@@ -553,7 +562,7 @@ export async function startGateway(host: string, port: number, deps: GatewayDeps
     if (!isFile && extname(pathname) !== '') return send(res, S.notFound, '');
     if (!isFile) file = join(staticRoot, 'index.html');
     const ext = extname(file);
-    securityHeaders(res, appCsp(req));
+    securityHeaders(res, appCsp(req, deps.relayBase?.() ?? null));
     res.statusCode = S.ok;
     res.setHeader('Content-Type', TYPES[ext] ?? 'application/octet-stream');
     res.setHeader('Cache-Control', file.includes(`${sep}assets${sep}`) ? 'public, max-age=31536000, immutable' : 'no-store');
@@ -588,7 +597,29 @@ export async function startGateway(host: string, port: number, deps: GatewayDeps
    */
   const wifiInfo = (): string => JSON.stringify({ app: 'idx', hostVersion: hostVersion(), protocol: { ...PHONE_COMPAT.protocol }, features: [PHONE_LINK.feature], pairing: { native: true }, link: { path: PHONE_LINK.path, room: deps.store.linkRoom() } });
 
+  /** IDX-1683: a Serve request with a login header the cached probe does not confirm: ask the host to read Tailscale again, then decide. */
+  const needsLoginRefresh = (req: IncomingMessage): boolean =>
+    deps.refreshMacLogin !== undefined && !isFunnelRequest(req) && !isAwayRequest(req, awayHost()) && serveShaped(req)
+    && header(req, 'tailscale-user-login') !== undefined && !serveLoginOk(req, deps.macLogin?.());
+  let unknownLoginLogged = false;
+  const refreshLogin = async (): Promise<void> => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      await Promise.race([
+        deps.refreshMacLogin!(),
+        new Promise<void>((resolve) => { timer = setTimeout(resolve, PHONE_REMOTE.tailscale.statusTimeoutMs); }),
+      ]);
+    } catch { /* a failed probe stays a refusal */ } finally { if (timer) clearTimeout(timer); }
+    const known = typeof deps.macLogin?.() === 'string' && deps.macLogin?.() !== '';
+    if (known) unknownLoginLogged = false;
+    else if (!unknownLoginLogged) { unknownLoginLogged = true; deps.log("phone: a Tailscale Serve request was refused because this Mac's Tailscale login is not known (Tailscale not running or not signed in?)"); }
+  };
+
   const server = createServer((req, res) => {
+    if (needsLoginRefresh(req)) { void refreshLogin().then(() => handleRequest(req, res)); return; }
+    handleRequest(req, res);
+  });
+  const handleRequest = (req: IncomingMessage, res: ServerResponse): void => {
     if (blocked(req)) return send(res, S.forbidden, '');
     if (misdirected(req)) return send(res, PHONE_REMOTE.misdirected, '');
     const pathname = new URL(req.url ?? '/', 'http://phone').pathname;
@@ -643,7 +674,7 @@ export async function startGateway(host: string, port: number, deps: GatewayDeps
       return servePair(req, res, pathname === '/pair' ? S.ok : S.unauthorized);
     }
     serveStatic(req, res, pathname);
-  });
+  };
   server.headersTimeout = PHONE_REMOTE.limits.preAuthTimeoutMs;
   server.requestTimeout = PHONE_REMOTE.limits.preAuthTimeoutMs;
   capSockets(server);
@@ -742,6 +773,10 @@ export async function startGateway(host: string, port: number, deps: GatewayDeps
   };
 
   server.on('upgrade', (req: IncomingMessage, socket: Duplex, head: Buffer) => {
+    if (needsLoginRefresh(req)) { void refreshLogin().then(() => handleUpgrade(req, socket, head)); return; }
+    handleUpgrade(req, socket, head);
+  });
+  const handleUpgrade = (req: IncomingMessage, socket: Duplex, head: Buffer): void => {
     try {
       const url = new URL(req.url ?? '/', 'http://phone');
       const pathname = url.pathname;
@@ -772,7 +807,7 @@ export async function startGateway(host: string, port: number, deps: GatewayDeps
     } catch {
       socket.destroy();
     }
-  });
+  };
 
   function onPhone(link: PhoneLink, device: StoredDevice, via: Via, origin: string | undefined, surface: 'phone' | 'desktop', sealed: boolean): void {
     const set = sockets.get(device.id) ?? new Set<PhoneLink>();

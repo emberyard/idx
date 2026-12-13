@@ -1,9 +1,7 @@
-import { OBSERVER, observerRuleOn, type ObserverRuleId, STUCK_JOBS } from '#config';
+import { OBSERVER, observerRuleOn, type ObserverRuleId } from '#config';
 import { usePrefs } from '../theme/prefs';
-import { ownModel, nullableNumber } from './pages/models';
-import { NumberRow, SwitchRow } from './row';
-
-const STUCK_MINUTES = nullableNumber(STUCK_JOBS.capMinutes);
+import { ownModel } from './pages/models';
+import { SwitchRow } from './row';
 
 /**
  * One Watch rule as a switch. ticket 617: a rule that is off by default is remembered in `observerOn`, every other rule in `observerOff`.
@@ -25,14 +23,6 @@ function WatchRule({ id, k }: { id: ObserverRuleId; k: string }) {
   return <SwitchRow k={k} label={shown} model={model} more={r.help} />;
 }
 
-/** ticket 514, Settings ▸ Notifications ▸ Watch alerts: silent background jobs, and the two chat rules that also alert (Stuck, Failing). */
-export function ObserverSettings() {
-  const C = STUCK_JOBS.copy;
-  return (
-    <>
-      <WatchRule id="stuck" k="observer.stuck" />
-      <WatchRule id="loop" k="observer.failing" />
-      <NumberRow k="stuckJobMinutes" enc={STUCK_MINUTES} unit="min" min={STUCK_JOBS.limits.min} max={STUCK_JOBS.limits.max} placeholder={String(STUCK_JOBS.capMinutes)} more={C.settingHelp} />
-    </>
-  );
-}
+/** ticket 514, ticket 1680: Settings ▸ Notifications: the Stuck rule is one of the seven rows, the Failing rule is in Advanced. */
+export const WatchStuckRow = () => <WatchRule id="stuck" k="observer.stuck" />;
+export const WatchFailingRow = () => <WatchRule id="loop" k="observer.failing" />;

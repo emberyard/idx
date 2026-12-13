@@ -21,6 +21,7 @@ function world() {
   const stored = new Map<string, Message>();
   const killed: Array<{ pid: number; group: boolean }> = [];
   const ended: Array<{ taskId: string; outcome: string }> = [];
+  const adopted: Array<{ sessionId: string; name: string; state: string }> = [];
   const state = { now: 100_000, alive: new Set<number>(), ps: [] as ProcRow[], psFails: false, files: { [LOG]: 'a\nb\nc\nd\ne\nf\ng\n' } as Record<string, string> };
   const host = () => new BackgroundJobs({
     now: () => state.now,
@@ -39,6 +40,7 @@ function world() {
     setInterval: () => 1,
     clearInterval: () => undefined,
     ledger,
+    adopted: (sessionId, t, st) => { adopted.push({ sessionId, name: t.name, state: st }); },
   });
   const start = async (jobs: BackgroundJobs, pid = 4242, opts: { pgid?: number } = {}) => {
     state.alive.add(pid);
@@ -49,7 +51,7 @@ function world() {
   };
   const row = () => stored.get('job:tu1:0')!.parts.find((p) => p.type === 'task') as Extract<Message['parts'][number], { type: 'task' }>;
   const notice = () => stored.get('job-ended:job:tu1:0')?.parts[0] as { detail?: string } | undefined;
-  return { db, ledger, stored, killed, ended, state, host, start, row, notice };
+  return { db, ledger, stored, killed, ended, adopted, state, host, start, row, notice };
 }
 const settle = () => new Promise((r) => setTimeout(r, 0));
 
@@ -172,5 +174,23 @@ describe('IDX-566 background work survives a restart', () => {
     w.state.ps = [{ pid: 4242, pgid: 4242, elapsedMs: 2000, args: 'python3 pull2.py' }, { pid: process.pid, pgid: 4242, elapsedMs: 9e6, args: 'idx host' }];
     await jobs.stop('s1', 'detached-tu1-0');
     expect(w.killed).toEqual([{ pid: 4242, group: false }]);
+  });
+
+  it('IDX-1644: a survivor is reported as running, a job that died with the restart as cut (for the restart note; nothing is re-run)', async () => {
+    const live = world();
+    await live.start(live.host());
+    live.state.now += 3_600_000;
+    live.state.ps = [{ pid: 4242, pgid: 777, elapsedMs: 3_602_000, args: 'python3 pull2.py' }];
+    live.host().adopt([...live.stored.values()]);
+    await settle();
+    expect(live.adopted).toEqual([{ sessionId: 's1', name: expect.stringContaining('pull2.py'), state: 'running' }]);
+
+    const dead = world();
+    await dead.start(dead.host());
+    dead.state.alive.clear();
+    dead.host().adopt([...dead.stored.values()]);
+    await settle();
+    expect(dead.adopted).toEqual([{ sessionId: 's1', name: expect.stringContaining('pull2.py'), state: 'cut' }]);
+    expect(dead.killed).toEqual([]);
   });
 });

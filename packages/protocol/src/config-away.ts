@@ -15,7 +15,7 @@ export const AWAY_ANSWER = {
   minuteMs: 60_000,
   minMinutes: 0.05,
   maxMinutes: 120,
-  /** Choices in Settings ▸ Trust and permissions (minutes). */
+  /** Choices in Settings ▸ Safety (minutes). */
   minuteChoices: [1, 2, 3, 5, 10, 15, 30] as readonly number[],
   /** The Trust row “Answer questions and plans for me”: Wait, or these minute waits. */
   unansweredMinutes: [1, 5, 15] as readonly number[],
@@ -54,7 +54,7 @@ export const AWAY_ANSWER = {
     minutesText: (m: number) => (m < 1 ? `${Math.round(m * 60)} s` : `${m} min`),
     reset: 'Reset',
     note: (what: string) => `${PRODUCT_NAME} chose "${what}" because you were away`,
-    noteReason: 'First option. It answered once your wait passed the time in Settings ▸ Trust and permissions.',
+    noteReason: 'First option. It answered once your wait passed the time in Settings ▸ Safety.',
     change: 'Change',
     changeDraft: (what: string) => `About the choice ${PRODUCT_NAME} made while I was away ("${what}"): I want to change it. Instead, please `,
     diagnostics: 'Chose for you (away)',

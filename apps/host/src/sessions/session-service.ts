@@ -12,7 +12,7 @@ import type { RulesService } from '../rules/rules-service.js';
 import type { MasterService } from '../work/master-service.js';
 import type { MasterFresh } from '../work/master-fresh.js';
 import { randomUUID } from 'node:crypto';
-import { existsSync, realpathSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, realpathSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { loginEnvReady } from '../env/login-shell.js';
@@ -29,7 +29,7 @@ import { findGrokSessionFile, grokRecordsToMessages, grokTerminalHolds, newGrokR
 import { agyConversationMark, decodeProviderId, findGeminiSessionFile, geminiRecordsToMessages, newGeminiRecords, readGeminiSnapshot, readGeminiSummary, type StoreMark } from '@idx/adapter-gemini';
 import { pastePayload } from './terminal-paste.js';
 import { screenModeOf, terminalSendRefusal, type TerminalFacts } from '../phone/terminal-send.js';
-import { ACCOUNT_KIND_INFO, AGY_CHAT, ANTIGRAVITY, CODEX_CLI, agyChatDeclared, REWIND, CHAT_TITLE, CHAT_PROCESSES, ACCOUNTS, KEEP_STORES, CLAUDE_CLI, CLAUDE_PARITY, TRANSCRIPT_CHECK, DAY_MS, PRODUCT_NAME, TERMINAL_CHATS, TERMINAL_START, DEFAULT_PROFILE_ID, DEFAULT_SESSION_TITLE, LEGACY_DEFAULT_SESSION_TITLES, COMPOSER, LAST_USED, WORKING_WATCHDOG, DIFFS, MESSAGE_PAGE_SIZE, MODELS, PERF, PROMPT_HISTORY, SEARCH, GEMINI_CLI, GROK_CLI, CURSOR_CLI, KIMI_CLI, OPENCODE_CLI, DSH_CLI, CHAT_TERMINAL, CHAT_SYNC, UNSEEN_OWN_MAX, PHONE_ACCESS, INTERRUPT, SENDING, SHELL_MODE, sendingCopy, isSendingKind, SEND_MODE, LIMIT_CARD, LIMIT_REACHED, NEXT_STEPS, modeFromCliSurface, CLI_READINESS, AGENT_UPDATES, type SendingKind } from '@idx/protocol/config';
+import { ACCOUNT_KIND_INFO, AGY_CHAT, ANTIGRAVITY, CODEX_CLI, agyChatDeclared, REWIND, CHAT_TITLE, CHAT_PROCESSES, ACCOUNTS, KEEP_STORES, CLAUDE_CLI, CLAUDE_PARITY, TRANSCRIPT_CHECK, DAY_MS, PRODUCT_NAME, TERMINAL_CHATS, TERMINAL_START, DEFAULT_PROFILE_ID, DEFAULT_SESSION_TITLE, LEGACY_DEFAULT_SESSION_TITLES, COMPOSER, LAST_USED, WORKING_WATCHDOG, DIFFS, MESSAGE_PAGE_SIZE, MODELS, PERF, PROMPT_HISTORY, SEARCH, GEMINI_CLI, GROK_CLI, CURSOR_CLI, KIMI_CLI, OPENCODE_CLI, DSH_CLI, CHAT_TERMINAL, CHAT_SYNC, UNSEEN_OWN_MAX, PHONE_ACCESS, INTERRUPT, SENDING, SHELL_MODE, sendingCopy, isSendingKind, SEND_MODE, LIMIT_CARD, LIMIT_REACHED, NEXT_STEPS, modeFromCliSurface, CLI_READINESS, AGENT_UPDATES, CROSS_ORG_NOTE, type SendingKind } from '@idx/protocol/config';
 import { ACP_COPY } from '@idx/protocol/config-acp-agents';
 import type {
   ClaudeSessionDriver, DriverEvents, DriverFactory, DriverMessage, DriverPermission, DriverRegistry, SendInput, SessionDriver, StartOptions,
@@ -92,7 +92,7 @@ import { parseSearchQuery, type ChatSearchIndex } from '../search/chat-search-in
 import { ChatRecapReader } from '../recap/chat-recap.js';
 import { SharedResult } from '../recap/merged-cache.js';
 import { ChatResultReader } from '../recap/chat-result.js';
-import { findTranscriptDir, scopedSessionFns, transcriptFilePath } from './transcript-file.js';
+import { findTranscriptDir, isInsideDir, isPlainSessionId, scopedSessionFns, transcriptFilePath } from './transcript-file.js';
 import type { ChatRecap, ChatResult, ChatResultsParams, ChatSuggestion, MergedChat, SuggestParams } from '@idx/protocol/schemas';
 import { isRealReply, SessionStore, type OutboxEntry, type SessionPatch } from './session-store.js';
 import { ShellRuns, shellContextText } from './shell-runs.js';
@@ -127,7 +127,7 @@ export interface SessionServiceDeps extends HostDeps {
     installed(agent: string): string | undefined;
     state(agent: string, started: { version: string; at: number } | undefined): { started: string | null; newer: string | null };
   } | undefined;
-  /** IDX-708: Settings ▸ Labs (IDX-625 turn snapshots ask it at the moment they act). Absent = every Labs feature Off. */
+  /** IDX-708: Settings ▸ Chats ▸ Beta features (IDX-625 turn snapshots ask it at the moment they act). Absent = every Labs feature Off. */
   readonly labs?: { allows(id: string, ctx?: { projectId?: string | null }): boolean } | undefined;
   /** IDX-702: reads the branch of a chat's folder for its labels (default: git). Tests pass a fake. */
   readonly labelBranch?: ((folder: string) => Promise<string | undefined>) | undefined;
@@ -135,6 +135,8 @@ export interface SessionServiceDeps extends HostDeps {
   readonly laneWorkspace?: ((sessionId: string) => string | null) | undefined;
   /** IDX-1166 lane C: what shipping a chat has done (`ship_state`): lane B's review reads the fix count and the ship hold from it. Absent = no ship state (0, off). */
   readonly ship?: Pick<ShipStore, 'get' | 'remove'> | undefined;
+  /** IDX-1719: the words when a request would stop one of IDX's own processes (a kill by name), else null. Asked with the ship hold, in every mode. */
+  readonly selfKill?: ((tool: string, input: unknown) => string | null) | undefined;
   /** Ticket 625: this chat's own copy (a worktree). Null = none. */
   readonly copyWorkspace?: ((sessionId: string) => string | null) | undefined;
   /** Ticket 625: make the copy before the first launch. Absent = the chat stays in the project folder. */
@@ -315,6 +317,8 @@ export interface HandoffTerminals {
   /** IDX-422: Continue after a restart types into the tab (all absent in tests that only hand off). */
   restoredPending?(terminalId: string): boolean;
   rerun?(terminalId: string): Promise<void>;
+  /** IDX-1652: ends the CLI in the tab (its shell is replaced under the chat's account) and types `claude --resume` again. */
+  relaunch?(terminalId: string): Promise<boolean>;
   write?(terminalId: string, data: string): void;
   listen?(terminalId: string, cb: () => void): () => void;
   /** ticket 178: the tab's screen, read before Return to chat closes it. */
@@ -322,6 +326,8 @@ export interface HandoffTerminals {
   /** IDX-1662: the program turned on bracketed paste; ms since a person last typed in the tab; IDX's own typing (never counts as a person). */
   acceptsPaste?(terminalId: string): boolean;
   quietMs?(terminalId: string): number;
+  /** IDX-1675: a person has a half-typed line open in the tab (from the keystrokes the host relayed, never the screen). */
+  lineOpen?(terminalId: string): boolean;
   writeAgent?(terminalId: string, data: string): void;
 }
 
@@ -405,6 +411,11 @@ export type TerminalClaudeSignal =
   | { kind: 'session'; providerSessionId: string; source?: string | undefined }
   | { kind: 'working' | 'permission' | 'question' | 'done' | 'seen' | 'interrupted' }
   | { kind: 'error'; message?: string | undefined };
+
+/** IDX-1668: a driver refused an action because of its own state ("Cannot resume: the chat is running"), not because the CLI failed. */
+export function isDriverStateError(err: unknown): boolean {
+  return err instanceof Error && /^Cannot [a-z ]+: the chat is (new|running|paused|stopped|dead)\b/.test(err.message);
+}
 
 /** Where a paused chat session continues in a terminal (`claude --resume <providerSessionId>` in `cwd`). */
 export interface HandoffTarget {
@@ -632,7 +643,7 @@ export class SessionService {
   /** ticket 823: chats whose next user message was typed on the paired phone (the phone gateway marks the input). */
   private readonly phonePrompt = new Set<string>();
   readonly snapshots: TurnSnapshots;
-  /** IDX-625 P1: shadow snapshots of the chat's folder at every turn edge, for every CLI (Settings ▸ Labs ▸ Turn snapshots). */
+  /** IDX-625 P1: shadow snapshots of the chat's folder at every turn edge, for every CLI (Settings ▸ Chats ▸ Beta features ▸ Turn snapshots). */
   readonly turnSnaps: SnapshotService;
   /** IDX-1166 (wave 5 lane B): review of what the agent changed: scopes, reverts and their undo, accepted marks, line comments, the note after a revert. */
   readonly review: ReviewService;
@@ -789,6 +800,7 @@ export class SessionService {
           .filter((j) => j.sessionId === sessionId && j.kind === 'sdk' && j.proven)
           .map((j) => ({ name: j.name, kind: j.helper ? 'helper' as const : 'job' as const, startedAt: j.startedAt })));
       },
+      adopted: (sessionId, task, state) => { this.restart.noteAdopted(sessionId, task, state); },
       isLive: (id) => this.isLive(id),
       history: deps.jobHistory,
       ledger: this.jobLedger,
@@ -1383,6 +1395,8 @@ export class SessionService {
       }
       const resumed = await this.resume(id);
       if (this.needsLaunch(id)) {
+        // IDX-1668: no CLI runs a turn for this chat, so it cannot stay Working behind the failed send.
+        if (this.get(id).status === 'working') this.setStatus(id, 'idle');
         const cause = this.launchErrors.get(id);
         if (isClaudeNotFound(cause)) throw cause;
         throw conflict(resumed.lastError ?? 'Session could not be resumed');
@@ -1591,6 +1605,8 @@ export class SessionService {
     // Just typed: the CLI's own 'working' hook may not have arrived yet; a second message waits for it (or for the settle time).
     const left = (this.terminalTypedAt.get(session.id) ?? -Infinity) + CHAT_SYNC.phoneTerminal.settleMs - this.deps.now();
     if (left > 0) { this.scheduleTerminalDelivery(session.id, left); return false; }
+    // IDX-1675: a half-typed line is open (a person's keys, since their last Enter / Ctrl-C / Ctrl-U): held however long it has been quiet, and checked again later.
+    if (this.terminals?.lineOpen?.(terminalId)) { this.scheduleTerminalDelivery(session.id, CHAT_SYNC.phoneTerminal.quietMs); return false; }
     // A person typed in this tab a moment ago: their line may be open. Held; checked again when the quiet time is over. IDX never clears their line.
     const quiet = this.terminals?.quietMs?.(terminalId) ?? Infinity;
     if (quiet < CHAT_SYNC.phoneTerminal.quietMs) { this.scheduleTerminalDelivery(session.id, CHAT_SYNC.phoneTerminal.quietMs - quiet); return false; }
@@ -1632,9 +1648,9 @@ export class SessionService {
     if (this.terminalTyping.has(id)) return;
     const s = this.store.getSession(id);
     const tid = s?.handoff?.terminalId;
-    if (!s || !tid || s.kind !== 'claude' || !this.terminalIdle(s, tid)) return;
+    if (!s || !tid || s.kind !== 'claude') return;
     const next = this.store.outboxQueued(id, 'host').find((e) => e.reason === CHAT_SYNC.phoneTerminal.queueMark);
-    if (!next) return;
+    if (!next || !this.terminalIdle(s, tid)) return;
     const facts = this.terminalFacts(id);
     const why = facts ? terminalSendRefusal(next.text, facts) : null;
     if (why || (this.terminals?.acceptsPaste && !this.terminals.acceptsPaste(tid))) { // the mode or the screen changed while it waited: back to the message box, with the reason
@@ -2165,7 +2181,9 @@ export class SessionService {
     const now = this.deps.now();
     const out: string[] = [];
     for (const s of this.store.listSessions({ includeArchived: false })) {
-      if (s.status !== 'working' || s.handoff || (s.kind !== 'grok' && s.kind !== 'gemini' && s.kind !== 'cursor')) continue;
+      // IDX-1668: Claude too: its driver reports turns exactly, so Working with no live driver running a turn is a lost end.
+      if (s.status !== 'working' || s.handoff || (s.kind !== 'grok' && s.kind !== 'gemini' && s.kind !== 'cursor' && s.kind !== 'claude')) continue;
+      if (this.launching.has(s.id)) continue;
       if (this.resuming.has(s.id)) continue;
       const since = this.workingSince.get(s.id);
       if (since === undefined) { this.workingSince.set(s.id, now); continue; } // first sight (host start): the grace begins now
@@ -2494,6 +2512,16 @@ export class SessionService {
         parts: [{ type: 'notice', kind: 'info', title, ...(session.model !== undefined && !isAgentDefault(session.model) ? { switchedModel: session.model } : {}), ...(last.model ? { switchedFrom: last.model } : {}) }],
       };
       this.emit(id, { type: 'message', message: this.store.upsertMessage(message) });
+      // IDX-1660: a move between two Claude accounts: the next reply rereads the chat. One calm row, and a ledger mark so the cost of the switch can be told apart.
+      const fromProfile = accountMoved && last.profileId ? this.deps.profiles.list().find((p) => p.id === last.profileId) : undefined;
+      if (session.kind === 'claude' && fromProfile?.provider === 'claude' && this.deps.profiles.get(session.profileId).provider === 'claude') {
+        const note: Message = {
+          id: `${CROSS_ORG_NOTE.idPrefix}${newId()}`, sessionId: id, role: 'system', ts: this.deps.now(),
+          parts: [{ type: 'notice', kind: 'info', title: CROSS_ORG_NOTE.title, detail: CROSS_ORG_NOTE.detail, tone: 'info' }],
+        };
+        this.emit(id, { type: 'message', message: this.store.upsertMessage(note) });
+        this.deps.usage?.recordEvent('switch', CROSS_ORG_NOTE.ledgerFeature, { sessionId: id, projectId: session.projectId, cli: session.kind });
+      }
     } catch (err) {
       this.deps.log(`session ${id}: switch notice failed`, err);
     }
@@ -2853,7 +2881,9 @@ export class SessionService {
    */
   async setAccount(id: string, profileId: string, meteredConsent?: boolean): Promise<Session> {
     const session = this.get(id);
-    if (session.handoff) throw conflict(CHAT_SYNC.lockedMessage); // IDX-77: before anything changes
+    // IDX-1652: a Claude chat held by its own terminal can move to another Claude account (below); a chat held by another CLI's terminal cannot.
+    const inTerminal = session.handoff !== undefined && session.kind === 'claude';
+    if (session.handoff && !inTerminal) throw conflict(CHAT_SYNC.lockedMessage); // IDX-77: before anything changes
     const target = this.deps.profiles.get(profileId);
     if (session.kind === 'acp' || target.provider === 'acp') {
       const current = this.deps.profiles.get(session.profileId);
@@ -2868,6 +2898,7 @@ export class SessionService {
     }
     this.deps.profiles.requireConsent(profileId, session.projectId, meteredConsent);
     if (session.profileId === profileId) return session;
+    if (inTerminal) return this.setTerminalAccount(session, profileId);
     // Ticket 1647: the account changes FIRST, so a start that begins from now on uses the new sign-in. A start already running
     // was resolved for the old account: wait for it, then stop that CLI. (Before, the account changed after the stop, so a
     // start or resume racing in that gap launched the old account's CLI and the resume below joined it.)
@@ -2875,6 +2906,49 @@ export class SessionService {
     await Promise.allSettled([this.launching.get(id), this.resuming.get(id)]);
     await this.stop(id);
     return this.resume(id); // ticket 187: the switch line is written once, with the next message (net change)
+  }
+
+  /**
+   * IDX-1652: a Claude terminal chat continues on another Claude account. Never while a turn runs or the CLI waits on the person. The
+   * conversation file is copied (never moved) into the new account's folder when it is not there, the chat's account is set, and the tab's
+   * shell is replaced under the new account's env (that ends the old CLI) and `claude --resume <same id>` is typed again.
+   */
+  private async setTerminalAccount(session: Session, profileId: string): Promise<Session> {
+    const id = session.id;
+    if (session.status === 'working' || session.status === 'needs_you') throw conflict(CHAT_TERMINAL.accountSwitch.busy);
+    const tid = session.handoff?.terminalId;
+    if (!tid || !this.terminals?.relaunch || !this.terminals.has(tid)) throw conflict(CHAT_TERMINAL.accountSwitch.noTerminal);
+    const cwd = this.cwdFor(session);
+    if (session.providerSessionId && !isPlainSessionId(session.providerSessionId)) {
+      this.deps.log(`session ${id}: account switch refused: the conversation id is not a plain id`);
+      throw conflict(CHAT_TERMINAL.accountSwitch.badId);
+    }
+    if (session.providerSessionId) {
+      const dirs = await this.claudeConfigDirs(session);
+      const from = findTranscriptDir(dirs, cwd, session.providerSessionId);
+      let to: string | undefined;
+      try {
+        const r = await this.deps.profiles.resolveLaunch(profileId);
+        to = r.env.CLAUDE_CONFIG_DIR ?? (r.unset.includes('CLAUDE_CONFIG_DIR') ? undefined : process.env.CLAUDE_CONFIG_DIR);
+      } catch { /* a locked secret store: the default folder below */ }
+      to ||= join(this.deps.home ?? homedir(), KEEP_STORES.claudeDefaultConfigDir);
+      if (from && from !== to) {
+        const dest = transcriptFilePath(to, cwd, session.providerSessionId);
+        if (!isInsideDir(to, dest)) {
+          this.deps.log(`session ${id}: account switch refused: the copy would land outside the account folder`);
+          throw conflict(CHAT_TERMINAL.accountSwitch.badId);
+        }
+        if (!existsSync(dest)) {
+          mkdirSync(dirname(dest), { recursive: true });
+          copyFileSync(transcriptFilePath(from, cwd, session.providerSessionId), dest);
+        }
+      }
+    }
+    this.update(id, { profileId });
+    this.terminalReady.delete(id);
+    this.deps.log(`session ${id}: terminal ${tid} continues on another account`);
+    await this.terminals.relaunch(tid);
+    return this.get(id);
   }
 
   /**
@@ -2956,6 +3030,10 @@ export class SessionService {
   }
 
   private async pauseForHandoffLocked(id: string, terminalId?: string): Promise<HandoffTarget> {
+    // IDX-1668: a resume still starting the chat's CLI (Back to chat a moment ago) is finished first. Its entry still read "paused", so the
+    // terminal was handed the conversation while the chat's own CLI came up beside it (two writers), and the two disagreed afterwards.
+    const starting = this.launching.get(id) ?? this.resuming.get(id);
+    if (starting) await starting.then(() => undefined, () => undefined);
     const held = this.get(id).handoff;
     // One terminal per chat: a second tab on a chat another live tab holds would be a second writer.
     if (held?.terminalId && held.terminalId !== terminalId && this.terminals?.has(held.terminalId)) {
@@ -3022,6 +3100,10 @@ export class SessionService {
    * store behind an "Updated from terminal" marker, and the chat's CLI restarts from that latest state.
    */
   async returnToChat(id: string, opts: { terminalClosed?: boolean } = {}): Promise<Session> {
+    // IDX-1668: a pause still in progress (driver.pause() waits for the interrupt and the turn end) is finished first. Returning before it
+    // ended read "no handoff", did nothing, and then the pause locked the chat to a terminal that was already gone.
+    const pausing = this.handoffChain.get(id);
+    if (pausing) await pausing.catch(() => undefined);
     const session = this.get(id);
     const h = session.handoff;
     const screen = h?.terminalId ? (this.terminals?.text?.(h.terminalId) ?? '') : '';
@@ -3108,6 +3190,8 @@ export class SessionService {
     try {
       const s = this.store.findByHandoffTerminal(terminalId);
       if (!s || s.archived) return;
+      // IDX-1669: any report from Claude Code in the tab means it is up: the chat stops saying "Starting" (or the failure it showed).
+      if (s.handoff && s.handoff.agent !== 'started') { this.store.setHandoff(s.id, { ...s.handoff, agent: 'started' }); this.update(s.id, {}); }
       switch (signal.kind) {
         case 'session':
           // IDX-422: the CLI in this tab is up: a pending Continue types its note now.
@@ -3154,6 +3238,33 @@ export class SessionService {
       if (s.status === 'done' || s.status === 'needs_you') this.setStatus(s.id, 'idle');
     } catch (err) {
       this.deps.log(`terminal activity ${kind} for ${terminalId} failed`, err);
+    }
+  }
+
+  /**
+   * IDX-1669: the terminal typed Claude Code's launch line into the tab that holds a chat (only where IDX's hooks run). The chat says
+   * "Starting" until a hook reports from that tab; after CHAT_TERMINAL.agentStart.startWaitMs with no report it says the start failed.
+   * Never throws.
+   */
+  terminalAgentTyped(terminalId: string): void {
+    try {
+      const s = this.store.findByHandoffTerminal(terminalId);
+      if (!s?.handoff || s.kind !== 'claude') return;
+      this.store.setHandoff(s.id, { ...s.handoff, agent: 'starting' });
+      this.update(s.id, {});
+      const since = s.handoff.since;
+      const t = setTimeout(() => {
+        try {
+          const now = this.store.getSession(s.id);
+          if (!now?.handoff || now.handoff.terminalId !== terminalId || now.handoff.since !== since || now.handoff.agent !== 'starting') return;
+          this.deps.log(`session ${s.id}: claude did not report from terminal ${terminalId} within ${CHAT_TERMINAL.agentStart.startWaitMs} ms`);
+          this.store.setHandoff(s.id, { ...now.handoff, agent: 'failed' });
+          this.update(s.id, {});
+        } catch (err) { this.deps.log(`terminal start check for ${s.id} failed`, err); }
+      }, CHAT_TERMINAL.agentStart.startWaitMs);
+      t.unref?.();
+    } catch (err) {
+      this.deps.log(`terminal agent typed for ${terminalId} failed`, err);
     }
   }
 
@@ -3724,7 +3835,6 @@ export class SessionService {
   /** Ticket 830 / IDX-1230: terminal only when the chat-view switch is off and the account did not opt in. */
   private terminalAgy(profileId: string): boolean {
     if (ACCOUNT_KIND_INFO[this.deps.profiles.kind(profileId)].agent !== 'antigravity') return false;
-    if (AGY_CHAT.consumerChatAllowed) return false;
     return !agyChatDeclared(Object.keys(this.deps.profiles.get(profileId).env));
   }
 
@@ -4004,7 +4114,7 @@ export class SessionService {
     return stopped;
   }
 
-  /** Ticket 1387: the chat's agent is switched off (Settings › Agents and accounts). */
+  /** Ticket 1387: the chat's agent is switched off (Settings › Agents). */
   private agentOffFor(s: Session): string | null {
     if (!this.deps.agentOff || s.kind === 'shell' || s.kind === 'acp') return null;
     const agent = this.agyAgent(s) ? 'antigravity' : s.kind;
@@ -4029,7 +4139,7 @@ export class SessionService {
   }
 
   /**
-   * IDX-1167: Codex is an agent only while Settings > Labs > "Codex as an agent" is on (or Limited to this project). No Labs service = refused:
+   * IDX-1167: Codex is an agent only while Settings > Chats > Beta features > "Codex as an agent" is on (or Limited to this project). No Labs service = refused:
    * the adapter has never run against a real Codex, so nothing unproven starts by default.
    */
   private requireCodex(projectId: string): void {
@@ -4041,7 +4151,7 @@ export class SessionService {
     driver.setShipHold?.((tool, input) => {
       let held = true;
       try { held = this.deps.ship?.get(sessionId)?.shipHold === true; } catch { /* a failing lookup holds a push rather than letting it through */ }
-      return shipHoldReason(held, tool, input);
+      return shipHoldReason(held, tool, input) ?? this.deps.selfKill?.(tool, input) ?? null;
     });
     return driver;
   }
@@ -4076,7 +4186,16 @@ export class SessionService {
 
   private async launchTracked(session: Session, from: LaunchFrom): Promise<void> {
     try {
-      await this.launchOnce(session, from);
+      try {
+        await this.launchOnce(session, from);
+      } catch (err) {
+        // IDX-1668: the live driver refused because its own state disagrees with the host's ("Cannot resume: the chat is running" after a
+        // terminal handoff raced a turn). That driver is dropped and the chat launches once on a fresh one, instead of failing every send.
+        if (!isDriverStateError(err) || !this.live.has(session.id)) throw err;
+        this.deps.log(`session ${session.id}: driver state disagreed (${errorMessage(err)}); starting a fresh one`);
+        await this.stop(session.id);
+        await this.launchOnce(this.store.getSession(session.id) ?? session, from);
+      }
       this.launchErrors.delete(session.id);
     } catch (err) {
       const cause = this.deps.claudeCli && session.kind === 'claude' && !isClaudeNotFound(err) && SDK_MISSING_BINARY.test(errorMessage(err))
@@ -5337,7 +5456,7 @@ export class SessionService {
     const chatLeaf = o.chatLeaf ?? was?.chatLeaf;
     const marker: Message = {
       id: markerId, sessionId: id, role: 'system', ts: this.store.getMessage(markerId)?.ts ?? o.now,
-      parts: [{ type: 'synced', source: o.source ?? 'terminal', count: (was?.count ?? 0) + o.count, ...(o.note ? { note: o.note } : {}), ...(fork ? { fork: true } : {}), ...(chatLeaf ? { chatLeaf } : {}) }],
+      parts: [{ type: 'synced', source: o.source ?? 'terminal', count: (was?.count ?? 0) + o.count, ...(was?.restart || this.restart?.noteRecent(id) ? { restart: true } : {}), ...(o.note ? { note: o.note } : {}), ...(fork ? { fork: true } : {}), ...(chatLeaf ? { chatLeaf } : {}) }],
     };
     this.emit(id, { type: 'message', message: this.store.upsertMessage(marker) });
     const followed = this.get(id).handoff ? this.followSet(id) : undefined;

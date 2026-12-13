@@ -33,16 +33,15 @@ describe('profile.setEnv and the Antigravity chat view', () => {
   it('refuses to switch the chat view off while a chat of that account waits on an answer, and allows it once answered', async () => {
     const { call } = wire(undefined, undefined, { gemini: true });
     const a = await env.profiles.create('antigravity-google', 'Pro one');
-    await call('profile.setEnv', { id: a.id, name: 'IDX_AGY_PERSONAL_CHAT', value: 'on' });
     const chat = await env.sessions.create({ projectId: env.projectId, profileId: a.id, kind: 'gemini', permissionMode: 'ask' });
     env.lastDriver().requestPermission({ id: 'p1', tool: 'Bash', input: { command: 'rm -rf build' } });
     await new Promise((r) => setTimeout(r, 20));
-    await expect(call('profile.setEnv', { id: a.id, name: 'IDX_AGY_PERSONAL_CHAT', value: null })).rejects.toThrow(/waiting for you/);
+    await expect(call('profile.setEnv', { id: a.id, name: 'IDX_AGY_PERSONAL_CHAT_OFF', value: 'off' })).rejects.toThrow(/waiting for you/);
     expect(env.sessions.messages(chat.id).pendingPermissions.map((p) => p.id)).toEqual(['p1']);
-    expect(env.profiles.get(a.id).env).toHaveProperty('IDX_AGY_PERSONAL_CHAT');
+    expect(env.profiles.get(a.id).env).not.toHaveProperty('IDX_AGY_PERSONAL_CHAT_OFF');
     await env.sessions.answerPermission(chat.id, 'p1', 'allow');
-    await call('profile.setEnv', { id: a.id, name: 'IDX_AGY_PERSONAL_CHAT', value: null });
-    expect(env.profiles.get(a.id).env).not.toHaveProperty('IDX_AGY_PERSONAL_CHAT');
+    await call('profile.setEnv', { id: a.id, name: 'IDX_AGY_PERSONAL_CHAT_OFF', value: 'off' });
+    expect(env.profiles.get(a.id).env).toHaveProperty('IDX_AGY_PERSONAL_CHAT_OFF');
   });
 });
 

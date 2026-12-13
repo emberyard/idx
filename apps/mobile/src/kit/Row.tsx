@@ -83,13 +83,15 @@ export interface RowProps {
   icon?: IconName;
   /** A chat on an account near or at its limit: the one limit bar rule's figure ("9% left" / "Limit reached") in its state colour, with a small gauge glyph. */
   gauge?: LimitBar | undefined;
+  /** IDX-1592: a third quiet line for a chat that needs the Mac ("Needs the Mac · terminal chat"). */
+  macLine?: string | undefined;
 }
 
 /**
  * A list row: the chat title first (full width, with its age), then the CLI mark and project, then what happened behind a status dot. The mark and the dot
  * share one 16 pt column, so every line starts on the same edge. `strong` bolds the title (an unread reply).
  */
-export function Row({ title = '', eyebrow, kind, age, detail, detailTone, detailLines = 2, detailMark, flag, strong, first, onPress, testID, accessory, variant = 'list', selected, accessibilityLabel, accessibilityHint, accessibilityState, disabled, children, role = 'button', footer, menu, icon, gauge }: RowProps) {
+export function Row({ title = '', eyebrow, kind, age, detail, detailTone, detailLines = 2, detailMark, flag, strong, first, onPress, testID, accessory, variant = 'list', selected, accessibilityLabel, accessibilityHint, accessibilityState, disabled, children, role = 'button', footer, menu, icon, gauge, macLine }: RowProps) {
   const { c } = useTheme();
   // PH6 (phone web, mirrored): Working draws the loader glyph, an unread reply a dot at the row's right edge; needs and failed keep their dots.
   // IDX-1256: one status mark per row, in a fixed 16 pt column before the title: working spins, needs you and failed are dots in
@@ -156,8 +158,9 @@ export function Row({ title = '', eyebrow, kind, age, detail, detailTone, detail
     <>
       <View style={st.markCol} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">{kind && isBrandIcon(kind === 'shell' ? 'terminal' : kind) ? <BrandMark id={kind === 'shell' ? 'terminal' : kind} size={20} /> : null}</View>
       <View style={st.chatMain}>
-        <T style={[TYPE.rowTitle, MEDIUM, { color: c['foreground-strong'] }, strong || detailTone === 'new' ? SEMIBOLD : null]} numberOfLines={1} cutOk>{title}</T>
+        <T style={[TYPE.rowTitle, MEDIUM, { color: c['foreground-strong'] }, strong || detailTone === 'new' ? SEMIBOLD : null]} numberOfLines={2} cutOk>{title}</T>
         {statusText ? <T style={[TYPE.secondary, detailTone === 'running' ? TYPE.num : null, { color: statusColor }]} numberOfLines={1} cutOk>{markText(statusText, detailMark, c['foreground-strong'])}</T> : null}
+        {macLine ? <T style={[TYPE.secondary, { color: c['ink-3'] }]} numberOfLines={1} testID={`${testID}-mac`}>{macLine}</T> : null}
         {footer ? <View>{footer}</View> : null}
       </View>
       {gauge !== undefined ? <View style={st.gauge} accessible accessibilityLabel={limitWords(gauge)} testID={`${testID}-gauge`}><Icon name="gauge" color={limitTone(c, gauge.state).text} size={TYPE.footnote.fontSize!} /><T style={[TYPE.metaStrong, TYPE.num, { color: limitTone(c, gauge.state).text }]}>{gauge.short}</T></View> : null}

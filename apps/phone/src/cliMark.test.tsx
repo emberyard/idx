@@ -2,7 +2,7 @@ import { render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { CLI_MARK } from '@idx/protocol/config';
 import type { Profile, Session } from '@idx/protocol/schemas';
-import { CliMark, agentOf } from './parts/ui';
+import { CliMark, ModelMark, agentOf } from './parts/ui';
 import { usePhone } from './store';
 
 const session = (over: Partial<Session> = {}): Session => ({
@@ -37,3 +37,16 @@ describe('phone CLI mark (IDX-712)', () => {
     expect(mark.querySelector('[data-brand-icon]')).toBeNull();
   });
 });
+
+describe('phone model mark (IDX-1674)', () => {
+  it('an OpenCode chat shows the model\'s company, named "Company · model"; an unknown one the neutral mark', () => {
+    const { container } = render(<><ModelMark session={session({ kind: 'opencode' as never, model: 'openai/gpt-5.5' })} /><ModelMark session={session({ kind: 'opencode' as never, model: 'orbit/orb-1' })} /></>);
+    expect(screen.getByRole('img', { name: 'OpenAI \u00b7 Gpt 5.5' }).querySelector('[data-brand-icon]')).toHaveAttribute('data-brand-icon', 'openai');
+    expect(container.querySelector('[data-provider-mark="generic"]')).not.toBeNull();
+  });
+  it('a Claude chat has none (its own mark already names the company)', () => {
+    const { container } = render(<ModelMark session={session({ kind: 'claude', model: 'claude-opus-5' })} />);
+    expect(container).toBeEmptyDOMElement();
+  });
+});
+

@@ -22,10 +22,16 @@ export async function openModelTray(user: UserEvent, chip: string | RegExp = /^M
 export const trayRows = (tray: HTMLElement): HTMLElement[] => within(tray).queryAllByRole('option');
 export const trayRow = (tray: HTMLElement, name: string | RegExp): HTMLElement => within(tray).getByRole('option', { name: typeof name === 'string' ? new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`) : name });
 
-/** Opens the panel from the model chip and picks the first row (the agent's own default) of the group named like `name` (ticket 1573: agents are group headings). */
+/**
+ * Picks the harness named like `name` (ticket 1707: the Harness picker is its own word; the Model picker lists one harness). A started chat
+ * keeps its harness, so it falls back to the model list's group of that name (a search there still reaches every harness).
+ */
 export async function pickAgent(user: UserEvent, name: RegExp): Promise<void> {
-  const tray = await openModelTray(user);
-  const group = within(tray).getAllByRole('group').find((g) => name.test(g.getAttribute('aria-label') ?? ''));
-  if (!group) throw new Error(`no group named ${name} in the model list`);
-  await user.click(within(group).getAllByRole('option')[0]!);
+  const open = screen.queryByRole('dialog', { name: MODEL_SWITCHER.copy.label });
+  if (open) await user.keyboard('{Escape}');
+  await user.click(await screen.findByRole('button', { name: /^Harness: / }));
+  const picker = await screen.findByRole('dialog', { name: 'Harness' });
+  const row = within(picker).queryAllByRole('radio').find((r) => r.hasAttribute('data-harness-row') && name.test((r.textContent ?? '').trim()));
+  if (!row) throw new Error(`no harness named ${name} in the Harness picker`);
+  await user.click(row);
 }

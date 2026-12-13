@@ -49,7 +49,7 @@ describe('IDX-757 Since last turn', () => {
     expect(box).not.toHaveTextContent('Kept the skill review');
   });
 
-  it('the popover shows the table only while the switch allows the project', async () => {
+  it('the popover shows the table (a finished lab, always on; IDX-1680)', async () => {
     const shown = { ...view, diff: diffContextSnapshots(view.previous, view.current!) };
     const map: ContextMap = {
       sessionId: 's1', cli: 'claude', level: 'breakdown', usedTokens: 46_100, maxTokens: 200_000, takenAt: 2,
@@ -63,16 +63,6 @@ describe('IDX-757 Since last turn', () => {
       messages: { s1: [makeMessage({ id: 'c', sessionId: 's1', role: 'system' as const, parts: [{ type: 'context' as const, usedTokens: 170_000, maxTokens: 200_000, percentage: 85 }], ts: 1 })] },
       messagesLoad: { s1: { status: 'ready' as const, error: null } },
     };
-    const off = renderWithIdx(<ContextMeter sessionId="s1" />, { state, client });
-    await off.user.click(screen.getByTestId('context-meter'));
-    await off.user.click(screen.getByTestId('context-map-toggle'));
-    expect(await screen.findByTestId('context-map')).toBeInTheDocument();
-    expect(screen.queryByTestId('context-changes')).toBeNull();
-    off.unmount();
-    useLabsStore.setState({
-      snapshot: { features: [{ ...feature, state: 'on', projects: [], cap: null }] },
-      load: 'ready',
-    });
     const on = renderWithIdx(<ContextMeter sessionId="s1" />, { state, client });
     await on.user.click(screen.getByTestId('context-meter'));
     await on.user.click(screen.getByTestId('context-map-toggle'));

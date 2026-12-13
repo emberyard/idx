@@ -3,7 +3,7 @@ import { PRODUCT_NAME } from './config.js';
 /**
  * IDX-549: database safety. Safe backups of idx.db, the checks at startup, and the Recovery screen. One new file (not
  * config.ts) so parallel work on other tables does not collide. Browser-safe: no node built-ins.
- * Every number here is a default; the one the person can change (how many backups to keep) has Reset in Settings > Data and privacy.
+ * Every number here is a default; the one the person can change (how many backups to keep) has Reset in Settings > Data and about.
  */
 
 /** What a startup check found wrong. `shrunk`, `backup-failed` and `restore-failed` are warnings: the person may open anyway. */
@@ -113,6 +113,13 @@ export const DB_SAFETY = {
   checkEveryMs: 60 * 60 * 1000,
   /** Up to this size the startup check is PRAGMA integrity_check; above it quick_check (a full check of a huge file takes minutes). */
   fullCheckMaxBytes: 128 * 1024 * 1024,
+  /**
+   * IDX-1676: the startup check reads the whole file on the host's one thread before anything else starts (2.3 s at 342 MB, measured 8 Dec 2026; the owner's
+   * file is 894 MB). It is skipped when ALL of these hold: the last stop was clean (the marker says so), idx.db has the same size and modified time it had at that
+   * stop, there is no write-ahead file with content, the schema is the same, and a full check passed less than this long ago. Any doubt = the check runs as before.
+   * 0 turns the shortcut off.
+   */
+  startCheckSkipMs: 24 * 60 * 60 * 1000,
   /** A file under this share of its size at the last clean start, and at least `minBytes` then, is a shrunk file: asked, not trusted. */
   shrunk: { ratio: 0.5, minBytes: 1024 * 1024 },
   /** The host exits with this code (EX_CONFIG) when the database needs the person; the desktop does not restart it blindly. */
@@ -180,7 +187,7 @@ export const DB_SAFETY = {
 
 const exit = (label: string, hint = '') => ({ label, hint });
 
-/** Every word of the Recovery screen and the Settings > Data and privacy backup card, in one place. */
+/** Every word of the Recovery screen and the Settings > Data and about backup card, in one place. */
 export const DB_RECOVERY = {
   kinds: {
     empty: { title: 'Your chats file is empty', reason: `${PRODUCT_NAME} found idx.db with no data in it (0 bytes). It did not start a blank copy, so nothing is overwritten.`, warn: false },

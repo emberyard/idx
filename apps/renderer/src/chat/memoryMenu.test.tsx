@@ -35,13 +35,4 @@ describe('chat menu: the memory record', () => {
     expect(useMemoryShown.getState().chat).toBe('s1');
     expect(useSubagentBoard.getState().open).toBe(false);
   });
-
-  it('no row while the switch does not allow the project', async () => {
-    useLabsStore.setState({ snapshot: lab([]), load: 'ready' });
-    const { user } = render();
-    await user.click(await screen.findByRole('button', { name: 'More chat actions' }));
-    await user.click(within(screen.getByRole('menu', { name: 'Chat' })).getByRole('menuitem', { name: /^All actions/ }));
-    await screen.findAllByRole('option', { name: /^Chat width/ });
-    expect(screen.queryByRole('option', { name: new RegExp(`^${CHAT_MEMORY.copy.open}`) })).toBeNull();
-  });
 });

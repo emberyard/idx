@@ -123,6 +123,9 @@ export interface UpdateItem {
   available: string | undefined;
   /** The person runs it (the app does not): no tick, a "Run it yourself" link, not counted. */
   manual: boolean;
+  /** ticket 1706: a new major version, and a saved copy of the old program that Undo can put back. */
+  major?: boolean;
+  undoable?: boolean;
   command: string | undefined;
   state: ItemState;
   error: string | undefined;
@@ -139,7 +142,7 @@ export function itemsOf(view: CentreView, s: CentreState, appInstalled: string |
   const running = s.phase !== 'idle';
   const rows = running ? s.agents.rows.filter((r) => s.ids.includes(r.id)) : [...view.auto, ...view.manual];
   const agents: UpdateItem[] = rows.map((r) => ({
-    id: r.id, kind: 'agent' as const, name: agentName(r.name), installed: known(r.installed), available: known(r.available), manual: r.mode === 'manual', command: r.command,
+    id: r.id, kind: 'agent' as const, name: agentName(r.name), installed: known(r.installed), available: known(r.available), manual: r.mode === 'manual', major: r.major === true, undoable: r.undoable === true, command: r.command,
     state: r.status === 'updated' ? 'updated' : r.status === 'updating' ? 'updating' : r.status === 'failed' ? 'failed' : r.status === 'blocked' ? 'waiting' : running ? 'queued' : 'ready',
     error: r.error,
   }));

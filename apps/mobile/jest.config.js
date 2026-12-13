@@ -10,6 +10,7 @@ module.exports = {
     '^@idx/phone-relay/link$': '<rootDir>/../../packages/phone-relay/src/link-client.ts',
     // IDX-1356: the find pairing (one tap on the phone, one click on the Mac).
     '^@idx/phone-relay/find$': '<rootDir>/../../packages/phone-relay/src/find-client.ts',
+    '^@idx/phone-relay/phone$': '<rootDir>/../../packages/phone-relay/src/phone-client.ts',
     '^@idx/phone-relay/client$': '<rootDir>/../../packages/phone-relay/src/client.ts',
     '^@idx/link$': '<rootDir>/../../packages/link/src/index.ts',
     '^(\\.{1,2}/.*)\\.js$': '$1',

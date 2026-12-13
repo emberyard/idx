@@ -23,6 +23,7 @@
   },
   "include": [
     "src",
+    "journeys",
     "lab",
     ".storybook",
     "vite.config.ts"

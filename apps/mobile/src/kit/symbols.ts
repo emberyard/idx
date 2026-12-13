@@ -47,6 +47,9 @@ export const SF_SYMBOL = {
   keyboard: 'keyboard',
   later: 'clock',
   archive: 'archivebox',
+  /** IDX-1592: the chat menu's Pin and Rename. */
+  pin: 'pin',
+  rename: 'pencil',
   open: 'arrow.up.forward',
   copy: 'doc.on.doc',
   share: 'square.and.arrow.up',

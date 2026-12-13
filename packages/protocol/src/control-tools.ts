@@ -14,6 +14,7 @@ import { CHAT_LINK } from './config-chat-links.js';
 import { MASTER_CHAT as W, MASTER_HANDOFF as H, WORK_PRIORITIES } from './config-master.js';
 import { ASK_STATES, DECISION_WHO } from './config-master-memory.js';
 import { browserDriveTool } from './browser-drive.js';
+import { EVENT_FEED } from './config-event-feed.js';
 import { EffortId, PermissionMode, PhoneAlertKinds, ProjectId, SessionKind } from './schemas/entities.js';
 
 const chatId = z.string().min(1).max(128).describe('A chat id from idx_chats_list.');
@@ -81,7 +82,7 @@ export const CONTROL_TOOLS: readonly ControlTool[] = [
   t('idx_my_attachments', 'read', 'read', true, 'My chat\'s attachments', 'The pictures and files the person gave THIS chat: id, name, kind, size and when. Pass ids in `attachments` of idx_worker_start, idx_worker_note or idx_chat_send. Only your own chat; never a path.', {
     limit: z.number().int().min(1).max(H.attachments.listMax).optional(),
   }),
-  // IDX-920: past chats (any CLI's saved chats on this Mac). Read-only; also needs Settings > Toolbox > Chats can look up past chats.
+  // IDX-920: past chats (any CLI's saved chats on this Mac). Read-only; also needs Settings > Tools and memory > Chats can look up past chats.
   t(RECALL.tools.bridgeSearch, 'read', 'read', true, 'Search past chats', RECALL.copy.toolSearchHelp, {
     query: z.string().min(1).max(RECALL.tools.queryMaxChars).describe('Words you remember from the chat.'),
     cli: z.enum(RECALL_CLIS).optional().describe('Only chats of this tool.'),
@@ -112,6 +113,18 @@ export const CONTROL_TOOLS: readonly ControlTool[] = [
     maxChars: z.number().int().min(1).max(M.readMaxChars).optional(),
   }),
   t('idx_project_summary', 'read', 'read', true, 'Summarise this project', 'Counts and the newest chat titles in this chat’s project. No message text.', {}),
+  // IDX-1716: the daily event file, read-only. Both read the same lines as events/YYYY-MM-DD.jsonl, so the numbers match the file.
+  t('idx_events', 'read', 'read', true, 'Events from the daily event file', EVENT_FEED.copy.eventsHelp, {
+    day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().describe('One local day, YYYY-MM-DD. Default: today (or since/until).'),
+    since: z.number().int().min(0).optional().describe('Only events at or after this time (ms since 1970).'),
+    until: z.number().int().min(0).optional().describe('Only events before this time (ms since 1970). Default now.'),
+    kinds: z.array(z.enum(EVENT_FEED.kinds)).min(1).max(EVENT_FEED.kinds.length).optional().describe('Only these kinds.'),
+    projectId: projectId.optional(), chatId: chatId.optional(), limit, cursor: cursorField,
+  }),
+  t('idx_day_summary', 'read', 'read', true, 'One day in numbers', EVENT_FEED.copy.summaryHelp, {
+    day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().describe('A local day, YYYY-MM-DD. Default today.'),
+    projectId: projectId.optional().describe('Only this project.'),
+  }),
   // IDX-1271: the swarm and app-owned memory. Read-only (a proposal is only a suggestion the person keeps or dismisses).
   t('idx_swarm', 'read', 'read', true, 'Every chat and worker now', 'All chats on every agent and account: state (working, needs_you, limit, failed, idle, queued), what it is doing in plain words, how long, why it waits (and when a limit resets), its lead, and machine load. Poll with since.', {
     projectId: projectId.optional(),
@@ -125,7 +138,7 @@ export const CONTROL_TOOLS: readonly ControlTool[] = [
     scope: z.enum(['user', 'project', 'both']).optional().describe('Default both (project = this chat\'s project).'),
     limit: z.number().int().min(1).max(M.listMax).optional(),
   }),
-  t('idx_memory_propose', 'memory', 'change', false, 'Suggest a memory', 'Suggest something the app should remember. Nothing is saved until the person keeps it in Settings > Toolbox. Never include keys or passwords.', {
+  t('idx_memory_propose', 'memory', 'change', false, 'Suggest a memory', 'Suggest something the app should remember. Nothing is saved until the person keeps it in Settings > Tools and memory. Never include keys or passwords.', {
     scope: z.enum(['user', 'project']).describe('user = for the person everywhere; project = this chat\'s project.'),
     text: z.string().min(1).max(L.memoryTextChars), why: z.string().max(L.memoryWhyChars).optional().describe('Where this came from.'),
     expiresInDays: z.number().int().min(1).max(L.memoryExpiryMaxDays).optional(),

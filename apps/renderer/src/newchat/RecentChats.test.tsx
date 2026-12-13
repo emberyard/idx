@@ -28,6 +28,18 @@ describe('ticket 1259: New chat lists recent chats', () => {
     await waitFor(() => expect(store.getState().activeProjectId).toBe('p1'));
   });
 
+  it('IDX-1711: each row shows its project, a closed one too; a click opens the chat and reopens the project as a tab', async () => {
+    const sessions = Object.fromEntries([chat('c', 'p1', 'Newest', 1_000), chat('b', 'p2', 'Landing copy', 2_000)].map((s) => [s.id, s]));
+    // Only idx is open as a tab; website was closed (e.g. after a restart).
+    const { user, store } = renderWithIdx(<RecentChats />, { state: { projects, sessions, windowProjectIds: ['p1'] } });
+    const row = screen.getByRole('button', { name: /Landing copy/ });
+    expect(within(row).getByTestId('recent-chat-project')).toHaveTextContent('website');
+    expect(within(screen.getByRole('button', { name: /Newest/ })).getByTestId('recent-chat-project')).toHaveTextContent('idx');
+    await user.click(row);
+    await waitFor(() => expect(store.getState().windowProjectIds).toContain('p2'));
+    expect(store.getState().activeProjectId).toBe('p2');
+  });
+
   it('steps aside while the person types (the matching-chat suggestions take that place)', () => {
     renderWithIdx(<RecentChats />, { state: { projects, sessions: { c: chat('c', 'p1', 'Newest', 1_000) } } });
     expect(screen.getByRole('region', { name: PROJECTS_PAGE.recentHeading })).toBeInTheDocument();

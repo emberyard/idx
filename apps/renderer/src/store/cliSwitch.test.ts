@@ -97,6 +97,7 @@ describe('IDX-471: one remembered model per CLI', () => {
 
 describe('IDX-471: one remembered mode per CLI', () => {
   it('Cursor does not share Gemini mode memory', () => {
+    usePrefs.getState().update({ bypassConfirmed: { p1: true } }); // ticket 1720: Bypass applies only where it was confirmed
     rememberMode('p1', 'plan', 'gemini');
     rememberMode('p1', 'bypass', 'cursor');
     expect(modeForProject('p1', 'gemini')).toBe('plan');
@@ -120,7 +121,7 @@ describe('IDX-471: which CLI a new chat starts on', () => {
   const gem = makeProfile({ id: 'gem', label: 'Gem', provider: 'gemini', kind: 'gemini-default' });
   const grok = makeProfile({ id: 'grok', label: 'Grok', provider: 'grok', kind: 'grok-default' });
   const cursor = makeProfile({ id: 'cur', label: 'Cursor', provider: 'cursor', kind: 'cursor-default' });
-  const agy = makeProfile({ id: 'agy', label: 'Agy', provider: 'gemini', kind: 'antigravity-default' });
+  const agy = makeProfile({ id: 'agy', label: 'Agy', provider: 'gemini', kind: 'antigravity-default', env: { IDX_AGY_PERSONAL_CHAT_OFF: '••••' } });
   const all = [claude, gem, agy, grok, cursor];
 
   it('default is Last used: unchanged behaviour (the last account used wins)', () => {
@@ -159,7 +160,7 @@ describe('IDX-471: switching CLI in a blank chat (actions)', () => {
   const claude = makeProfile({ id: 'personal', label: 'Personal' });
   const grok = makeProfile({ id: 'grok', label: 'Grok', provider: 'grok', kind: 'grok-default' });
   const cursor = makeProfile({ id: 'cur', label: 'Cursor', provider: 'cursor', kind: 'cursor-default' });
-  const agy = makeProfile({ id: 'agy', label: 'Agy', provider: 'gemini', kind: 'antigravity-default' });
+  const agy = makeProfile({ id: 'agy', label: 'Agy', provider: 'gemini', kind: 'antigravity-default', env: { IDX_AGY_PERSONAL_CHAT_OFF: '••••' } });
   const setup = (mode: PermissionModeId, model: string | null = null) => {
     const store = createIdxStore('w1', {
       activeProjectId: 'p1', windowProjectIds: ['p1'], profiles: [claude, agy, grok, cursor], boot: { status: 'ready', error: null },
@@ -180,7 +181,8 @@ describe('IDX-471: switching CLI in a blank chat (actions)', () => {
   });
   it('a CLI with no memory starts on its own default, and a vanished model falls back quietly', async () => {
     const { store, actions } = setup('auto', 'opus');
-    store.setState({ models: [{ value: 'sonnet', displayName: 'Sonnet' }] });
+    // ticket 1699: the list in the store is judged only for the account it belongs to.
+    store.setState({ models: [{ value: 'sonnet', displayName: 'Sonnet' }], modelsAccount: 'cur' });
     rememberModel('p1', 'gone-model', 'cursor');
     actions.setDraftProfile('cur');
     expect(store.getState().draft.model).toBeNull();

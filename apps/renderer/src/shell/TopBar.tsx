@@ -20,7 +20,6 @@ import { useHeaderSlot } from './headerSlot';
 import { crumbProjectOf } from './headerCrumb';
 import { useKeepAwake } from './KeepAwakeNote';
 import { PanelToggles } from './PanelToggles';
-import { UsageStrip } from '../usage/UsageStrip';
 import { UpdatePill } from './UpdatePill';
 import { LockToggle } from './WindowLock';
 import { useWindowMenuEntries } from './WindowControls';
@@ -145,8 +144,6 @@ export function TopBar() {
       {/* Pages without a chat name themselves here; a chat draws its own header into the slot. */}
       {!claimed && TOP_BAR.viewTitle[view] ? <span data-testid="topbar-title" className="min-w-0 shrink truncate pl-1 card-title">{TOP_BAR.viewTitle[view]}</span> : null}
       <div ref={useHeaderSlot.getState().setEl} data-testid="topbar-chat" className="flex min-w-0 flex-1 items-center overflow-hidden" />
-      {/* ticket 626: the usage strip when the person put it in the top bar (Settings ▸ General ▸ Usage strip). */}
-      <UsageStrip place="topbar" />
       <LockToggle />
       {/* R3-27: search stays on ⌘K and in the page menu. A second icon in the bar pushed the header past 7 items. */}
       {/* Needs you lives in the sidebar group and the Inbox only; the Dock badge and the window title carry the count. */}

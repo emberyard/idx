@@ -79,6 +79,8 @@ export const AccountConfig = z.object({
   haikuModel: ConfigText.optional(),
   /** IDX-78 claude-custom: the Anthropic-compatible base URL (ANTHROPIC_BASE_URL). */
   baseUrl: ConfigText.optional(),
+  /** IDX-1688 Claude subscription: optional gateway address (ANTHROPIC_BASE_URL only; the sign-in stays the credential). */
+  gatewayUrl: ConfigText.optional(),
   /** IDX-78 claude-custom: the endpoint's token (secret; ANTHROPIC_AUTH_TOKEN or ANTHROPIC_API_KEY per authHeader). */
   authToken: ConfigText.optional(),
   /** IDX-78 claude-custom: `bearer` (ANTHROPIC_AUTH_TOKEN, default) or `x-api-key` (ANTHROPIC_API_KEY). */
@@ -133,7 +135,7 @@ export const Profile = z.object({
   sharingMode: z.enum(['share', 'clean', 'selected']).optional(),
   /** Ticket 1384: false when this account's agent is not installed or does not work on this Mac. Absent = usable or not known yet. */
   available: z.boolean().optional(),
-  /** Ticket 1387: the person switched this account's agent off (Settings › Agents and accounts). Also `available: false`. Old phones ignore it. */
+  /** Ticket 1387: the person switched this account's agent off (Settings › Agents). Also `available: false`. Old phones ignore it. */
   off: z.boolean().optional(),
 });
 export type Profile = z.infer<typeof Profile>;
@@ -463,7 +465,7 @@ export const Session = z.object({
    * IDX-77: the chat is continuing in a terminal (one writer at a time). While set, IDX never runs or sends to this
    * chat; Return to chat (or closing that terminal tab) clears it. Survives a relaunch.
    */
-  handoff: z.object({ terminalId: z.string().min(1).optional(), since: Timestamp }).optional(),
+  handoff: z.object({ terminalId: z.string().min(1).optional(), since: Timestamp, /** IDX-1669: the CLI typed into the tab: starting until its hooks report it, failed after the wait. */ agent: z.enum(['starting', 'started', 'failed']).optional() }).optional(),
   /**
    * IDX-422: the chat was working or waiting when IDX restarted (update, quit, crash, host restart): "Interrupted by restart" with
    * a Continue action. `was`: 'working' = a turn was running; 'waiting' = it waited on an approval or an answer (asked again, never
@@ -504,6 +506,8 @@ export type PhoneAlertKind = z.infer<typeof PhoneAlertKind>;
 export const BypassNoticeLogEntry = z.object({
   id: z.string(), ts: Timestamp, sessionId: z.string(), project: z.string(), chat: z.string(), tool: z.string(), command: z.string(),
   kinds: z.array(z.string()), reasons: z.array(z.string()), told: z.array(z.enum(['phone', 'email'])),
+  /** IDX-1512: the step of the command that named IDX's own data. */
+  line: z.string().optional(),
 });
 export type BypassNoticeLogEntry = z.infer<typeof BypassNoticeLogEntry>;
 /** IDX-624 S2: how alerts reach a phone (a subscription is stored per phone and channel). */
@@ -613,6 +617,12 @@ export const PhoneTailscale = z.object({
   selfLogin: z.string().optional(),
   /** `tailscale serve` already forwards HTTPS to the phone port (unknown = absent). */
   serving: z.boolean().optional(),
+  /** IDX-1684: the CLI the probe found (a full path), so the commands Settings shows run as written. Absent when only the app was found. */
+  cliPath: z.string().optional(),
+  /** IDX-1684: Tailscale's own state word (`NeedsLogin`, `Stopped`, `Running`, ...); absent when it did not answer. */
+  backendState: z.string().optional(),
+  /** IDX-1684: the tailnet issues HTTPS certificates (`status --json` CertDomains is not empty); absent when unknown. */
+  httpsCerts: z.boolean().optional(),
   serveCommand: z.string(),
 });
 export type PhoneTailscale = z.infer<typeof PhoneTailscale>;
@@ -814,6 +824,8 @@ export const AgentNotePart = z.object({ type: z.literal('agent_note'), text: z.s
 export const SyncedPart = z.object({
   /** IDX-650: `self` = turns the chat's own running CLI ran on its own (a timer or background job woke it), not a terminal. */
   type: z.literal('synced'), source: z.enum(['terminal', 'self']), count: z.number().int().nonnegative(),
+  /** IDX-1703: the turns answer the note IDX sent after an app restart (the marker says "App restarted · resumed this chat"). */
+  restart: z.boolean().optional(),
   /** IDX-77: why the turns themselves are not shown (agy keeps its history encrypted). */
   note: z.string().optional(),
   /** IDX-77: the terminal continued from an earlier point than the chat: the rows above and below are two branches. */
@@ -1465,6 +1477,16 @@ export const ModelInfo = z.object({
     quantization: z.string().max(32).optional(),
     contextTokens: z.number().int().positive().optional(),
   }).optional(),
+  /**
+   * IDX-1700: what Venice's own model list says about a `venice/*` OpenCode model (host-joined, never stored with the remembered list).
+   * A number or tier that Venice did not report is left out: absent = not reported, never 0.
+   */
+  venice: z.object({
+    inputPerM: z.number().nonnegative().optional(),
+    outputPerM: z.number().nonnegative().optional(),
+    privacy: z.enum(['private', 'anonymized', 'e2ee']).optional(),
+    uncensored: z.boolean().optional(),
+  }).optional(),
 });
 export type ModelInfo = z.infer<typeof ModelInfo>;
 /** One file's unified patch for a single assistant turn (subsystem D). */
@@ -1554,7 +1576,7 @@ export const HostSettings = z.object({
   kimiPath: z.string().max(KIMI_CLI.pathMaxLength).optional(),
   /** Kimi is listed unless this is stored false. A missing value means listed. */
   kimiEnabled: z.boolean().optional(),
-  /** Ticket 1387: agents the person switched off (Settings › Agents and accounts). Off = never looked for, never offered, never run. Kept across updates. */
+  /** Ticket 1387: agents the person switched off (Settings › Agents). Off = never looked for, never offered, never run. Kept across updates. */
   agentsOff: z.array(z.string().max(32)).max(24).optional(),
   /** Ticket 1387: the model picker's old Hide list was moved into `agentsOff` once. */
   agentsOffMigrated: z.boolean().optional(),
@@ -1707,7 +1729,7 @@ export const HostSettings = z.object({
   layeredDefaults: z.record(z.string().max(100), z.string().max(8000)).optional(),
   /** IDX-509: per-project layer (project id -> item id -> text); wins over the user's layer. Kept in IDX's own data, never in the project folder. */
   layeredDefaultsByProject: z.record(z.string().max(64), z.record(z.string().max(100), z.string().max(8000))).optional(),
-  /** Ticket 487: master switch for writing context pointers into projects. Absent = off. */
+  /** Ticket 487: master switch for writing notes for agents into projects. Absent = off. */
   intelFilesEnabled: z.boolean().optional(),
   /** Ticket 487: what the app added per project (project id -> record); removal reads this and nothing else. */
   intelFiles: z.record(z.string().max(64), z.object({

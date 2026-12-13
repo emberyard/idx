@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { MODELS } from '@idx/protocol/config';
+import { CROSS_ORG_NOTE, MODELS } from '@idx/protocol/config';
 import type { Message } from '@idx/protocol/schemas';
 import { makeSessionEnv, type SessionEnv } from './session-env.js';
 
@@ -99,10 +99,29 @@ describe('IDX-155 model and account per turn', () => {
     await env.sessions.setAccount(s.id, work.id);
     expect(notices(env, s.id)).toEqual([]);
     await env.sessions.send(s.id, { text: 'next' });
-    expect(notices(env, s.id).map((n) => n.title)).toEqual([MODELS.switched.title(MODELS.autoLabel, 'Work Max')]);
+    expect(notices(env, s.id).map((n) => n.title)).toEqual([MODELS.switched.title(MODELS.autoLabel, 'Work Max'), CROSS_ORG_NOTE.title]);
     // The turn after the move records the new account.
     env.lastDriver().events.emit('message', turn('turn:after', s.id));
     expect(usageOf(env.sessions.messages(s.id).messages.find((m) => m.id === 'turn:after'))).toMatchObject({ profileId: work.id });
+  });
+
+  it('IDX-1660: a Claude to Claude account move writes one calm note and one ledger mark; the same account or a second send adds none', async () => {
+    const events: Array<[string, string]> = [];
+    env = makeSessionEnv({ usage: { recordTurn: () => undefined, recordEvent: (kind: string, feature: string) => { events.push([kind, feature]); } } as never });
+    const work = await env.profiles.create('claude-subscription', 'Work Max');
+    const s = await env.sessions.create({ projectId: env.projectId, kind: 'claude' });
+    await env.sessions.send(s.id, { text: 'hi' });
+    env.lastDriver().events.emit('message', turn('turn:1', s.id, { model: 'model-a-1' }));
+    await env.sessions.send(s.id, { text: 'same account' });
+    expect(notices(env, s.id).filter((n) => n.title === CROSS_ORG_NOTE.title)).toHaveLength(0);
+    await env.sessions.setAccount(s.id, work.id);
+    await env.sessions.send(s.id, { text: 'next' });
+    const note = notices(env, s.id).filter((n) => n.title === CROSS_ORG_NOTE.title);
+    expect(note).toHaveLength(1);
+    expect(note[0]).toMatchObject({ kind: 'info', tone: 'info' });
+    expect(events.filter(([k, f]) => k === 'switch' && f === CROSS_ORG_NOTE.ledgerFeature)).toHaveLength(1);
+    await env.sessions.send(s.id, { text: 'again' });
+    expect(notices(env, s.id).filter((n) => n.title === CROSS_ORG_NOTE.title)).toHaveLength(1);
   });
 
   it('ticket 1380: a turn is stamped with the model it was SENT with, not one picked while it ran or after', async () => {
@@ -146,5 +165,35 @@ describe('IDX-155 model and account per turn', () => {
     expect(counts).toContainEqual(['tokens.out.model-y-2', 20]);
     expect(counts).toContainEqual(['cost.model-y-2', 0.01]);
     expect(counts.map(([k]) => k)).not.toContain('tokens.in.m-alias');
+  });
+});
+
+describe('ticket 1671: the model the person picked is the model the next send runs on', () => {
+  let env: SessionEnv;
+  afterEach(async () => { await env.sessions.stopAll(); env.cleanup(); });
+
+  it('a pick on a chat whose CLI is not running (after a stop or a compaction restart) is what the resumed CLI is started with', async () => {
+    env = makeSessionEnv();
+    const s = await env.sessions.create({ projectId: env.projectId, kind: 'claude', model: 'fable' });
+    await env.sessions.send(s.id, { text: 'hello' });
+    await env.sessions.stopAll();
+    await env.sessions.setModel(s.id, 'opus');
+    await env.sessions.send(s.id, { text: 'continue' });
+    expect(env.lastDriver().started).toMatchObject({ model: 'opus' });
+    expect(env.sessions.get(s.id).model).toBe('opus');
+  });
+
+  it('a pick on a running CLI is handed to it, and the next reply is stamped with the picked model as requested', async () => {
+    env = makeSessionEnv();
+    const s = await env.sessions.create({ projectId: env.projectId, kind: 'claude', model: 'fable' });
+    await env.sessions.send(s.id, { text: 'hello' });
+    await env.sessions.setModel(s.id, 'opus');
+    expect(env.lastDriver().calls.some((c) => c.method === 'setModel')).toBe(true);
+    const d = env.lastDriver();
+    d.events.emit('status', { status: 'idle' });
+    d.events.emit('status', { status: 'working' });
+    d.events.emit('message', turn('turn:after', s.id, { model: 'fable' }));
+    const u = usageOf(env.sessions.messages(s.id).messages.find((m) => m.id === 'turn:after'));
+    expect(u).toMatchObject({ requestedModel: 'opus', model: 'fable' });
   });
 });

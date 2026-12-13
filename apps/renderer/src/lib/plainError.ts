@@ -5,7 +5,7 @@ import { START_FAILURE, classifyStartFailure } from '@idx/protocol/config-start-
  * programmer (a stack line, an error code, JSON, an internal call name, a path inside the app, "undefined") is never shown: the caller's own
  * title already says what failed, and the fallback says the one thing that helps. The full message stays in the log and Diagnostics.
  */
-export const PLAIN_ERROR_FALLBACK = 'Try again. If it keeps failing, Settings › About and updates › Diagnostics has the details.';
+export const PLAIN_ERROR_FALLBACK = 'Try again. If it keeps failing, Settings › Diagnostics has the details.';
 
 /** Text that must never reach the screen. Kept in step with the live check (`scripts/live/state-check.mjs`, kind `raw`). */
 export const RAW_ERROR_PATTERNS: readonly RegExp[] = [

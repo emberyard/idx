@@ -1,13 +1,13 @@
 import { CHAT_INFO, keysFor, PANEL_MENU, TOP_BAR } from '#config';
 import { useChatRoster } from '../agentruns/useRoster';
-import { Bot, ClipboardList, FileDiff, FolderTree, Globe, ListChecks, type LucideIcon, Server, SquareTerminal } from 'lucide-react';
+import { Bot, ClipboardList, FileDiff, FolderTree, Globe, ListChecks, type LucideIcon, PanelRight, Server, SquareTerminal } from 'lucide-react';
 import { useActions, useIdx } from '../store/context';
 import { selectPanelOpen } from '../store/selectors';
 import { hasPane } from '../panes/paneLayout';
 import { usePaneCommands, useScopedPaneKey } from '../panel/RightPanel';
 import { usePaneStore } from '../panes/paneStore';
 import { useChatScope, useChatSessionId } from '../store/chatScope';
-import { Button, IconButton, type MenuEntry, Tooltip } from '../ui';
+import { Button, DropdownMenu, IconButton, type MenuEntry, Tooltip } from '../ui';
 import { useHostUi } from '../host/hostSession';
 import { waitCauseOf } from '../store/needsYou';
 import { cn } from '../lib/cn';
@@ -95,8 +95,27 @@ export function PanelToggles() {
   const root = useRef<HTMLDivElement>(null);
   const headerW = useHeaderWidth(root);
   const labelled = headerW === null || headerW >= TOP_BAR.panelLabelsFrom;
+  // ticket 1655: a very narrow header (a 720 px window) keeps ONE button; the four panels are its menu rows, so the title keeps its room.
+  const oneMenu = headerW !== null && headerW < TOP_BAR.panelGroupBelow;
   const chat = useChatSessionId();
   const needs = useIdx((s) => { const x = chat ? s.sessions[chat] : undefined; return chat && x && waitCauseOf(s, x) !== null ? Math.max(1, s.permissions[chat]?.length ?? 0) : 0; });
+  if (oneMenu) {
+    const anyLit = TOP_BAR.panelToggles.some((t) => on(t));
+    return (
+      <div ref={root} data-testid="panel-toggles" data-grouped="" className="app-no-drag flex shrink-0 items-center gap-0.5">
+        <DropdownMenu label={TOP_BAR.panelsMenu} side="bottom" align="end"
+          entries={TOP_BAR.panelToggles.map((t): MenuEntry => ({ kind: 'item', id: `panel-${t}`, label: PANEL_MENU.tabLabel[t], icon: ICON[t], checked: on(t), keys: keysFor(KEY[t]), onSelect: () => toggle(t, on(t)) }))}
+          trigger={(p) => (
+            <IconButton {...p} size="md" variant="quiet" label={needs > 0 ? `${TOP_BAR.panelsMenu}. ${TOP_BAR.panelMore.needsYou(needs)}` : TOP_BAR.panelsMenu} aria-pressed={anyLit}>
+              <span className="relative inline-grid place-items-center">
+                <PanelRight aria-hidden />
+                {needs > 0 ? <span data-needs-dot aria-hidden className="absolute -right-1 -top-1 size-1.5 rounded-full bg-attn-text" /> : null}
+              </span>
+            </IconButton>
+          )} />
+      </div>
+    );
+  }
   return (
     <div ref={root} data-testid="panel-toggles" data-labelled={labelled || undefined} className="app-no-drag flex shrink-0 items-center gap-0.5">
       {TOP_BAR.panelToggles.map((t) => {

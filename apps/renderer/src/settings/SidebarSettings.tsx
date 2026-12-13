@@ -9,7 +9,7 @@ import { Row } from './parts';
  * line and the "did" line) and the mode badge. `advanced`: the sections that can be hidden, the CLI mark on rows and Reset. Gone: the Watch
  * and Your turn filter switches (their stored values are kept).
  */
-const ADVANCED_ITEMS: readonly SidebarItemId[] = ['archived', 'cliMark', 'chatsSection', 'projectsSection'];
+const ADVANCED_ITEMS: readonly SidebarItemId[] = ['cliMark', 'chatsSection', 'projectsSection'];
 export function SimplerSidebarRows({ part }: { part: 'main' | 'advanced' }) {
   const C = SIDEBAR_LAYOUT.copy;
   const items = usePrefs((p) => p.sidebarItems);

@@ -85,11 +85,12 @@ describe('search every model, from every agent', () => {
     expect(usePrefs.getState()).toMatchObject({ pickerHidden: [], pickerInclude: [] });
   });
 
-  it('ticket 1573: no row of agent marks and no per-agent menu; every agent is a group heading with its mark', async () => {
+  it('ticket 1573 / ticket 1707: no row of agent marks; the Model picker lists the harness in use only (the Harness picker switches harness)', async () => {
     const { tray } = await open();
     expect(tray.querySelector('[data-switch-agent]')).toBeNull();
+    expect(tray.querySelector('[data-agent-switch]')).toBeNull();
     expect(within(tray).queryByRole('group', { name: C.scopeLabel })).toBeNull();
-    expect(Array.from(tray.querySelectorAll('[role="group"][aria-label]')).map((g) => g.getAttribute('aria-label')).filter((l) => !l?.includes(' \u00b7 '))).toEqual(['Claude', 'Codex', 'Gemini', 'Grok', 'Cursor']);
+    expect(Array.from(tray.querySelectorAll('[role="group"][aria-label]')).map((g) => g.getAttribute('aria-label')).filter((l) => !l?.includes(' \u00b7 '))).toEqual(['Claude']);
   });
 
   it('typed: -gemini hides Gemini for this search only; an empty result shows the typed-filter tip once', async () => {
@@ -102,18 +103,21 @@ describe('search every model, from every agent', () => {
     expect(await within(tray).findByText(new RegExp(C.scopeTyped.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')))).toBeInTheDocument();
   });
 
-  it('ticket 1573: an empty search opens on Starred (3 at most, from any agent), then every agent as a group; there is no Recent list', async () => {
-    usePrefs.getState().update({ pinnedModels: ['grok-5-heavy'], recentModelIds: ['gemini-3-flash', 'gpt-5.5-mini', 'cursor-fast', 'gpt-5.5-codex'] });
+  it('ticket 1573 / ticket 1707: an empty search opens on Starred (the stars of the CLI in use only, ticket 1698), then Recent, then the harness in use', async () => {
+    usePrefs.getState().update({ starredModels: { claude: ['opus'], grok: ['grok-5-heavy'] }, recentModelIds: ['haiku', 'gemini-3-flash', 'gpt-5.5-mini', 'cursor-fast', 'gpt-5.5-codex'] });
     const { tray } = await open();
-    await waitFor(() => expect(within(tray).getByText(C.starredHeading)).toBeInTheDocument());
-    expect(within(tray).queryByText(C.recentHeading)).toBeNull();
+    await waitFor(() => expect(within(within(tray).getByRole('listbox')).getByRole('group', { name: C.starredHeading })).toBeInTheDocument());
     const heads = within(within(tray).getByRole('listbox')).getAllByRole('group').map((g) => g.getAttribute('aria-label'));
-    expect(heads[0]).toBe(C.starredHeading);
-    expect(heads.slice(1).filter((l) => !l?.includes(' \u00b7 '))).toEqual(['Claude', 'Codex', 'Gemini', 'Grok', 'Cursor']); // Cursor's price group is its own heading
+    expect(heads.slice(0, 2)).toEqual([C.starredHeading, C.recentHeading]); // IDX-1657: Recent sits under Starred, across agents
+    const recent = within(within(tray).getByRole('listbox')).getByRole('group', { name: C.recentHeading });
+    expect(within(recent).getAllByRole('option').map((o) => o.textContent ?? '').join(' ')).toContain('Fam H 5.5'); // only this harness's recent models
+    expect(heads.slice(2).filter((l) => !l?.includes(' \u00b7 '))).toEqual(['Claude']);
     const names = within(tray).getAllByRole('option').map((o) => o.textContent ?? '');
-    expect(names[0]).toContain('grok-5-heavy');
+    const starredNames = within(within(tray).getByRole('listbox')).getByRole('group', { name: C.starredHeading }).textContent ?? '';
+    expect(starredNames).toContain('Fam A 5.5'); // the chat's own CLI
+    expect(starredNames).not.toContain('grok-5-heavy'); // another CLI's star stays in its own group
     expect(names.some((n) => n.includes('Fam A 5.5'))).toBe(true);
-    await waitFor(() => expect(within(tray).getAllByRole('option').some((o) => (o.textContent ?? '').includes('Gemini 3 Pro'))).toBe(true)); // a new chat lists every agent's models
+    expect(names.some((n) => n.includes('Gemini 3 Pro'))).toBe(false); // other harnesses: through the Harness picker or a search
   });
 
   it('ticket 1573: in a chat already started only that agent\'s models are listed (search still reaches the others)', async () => {

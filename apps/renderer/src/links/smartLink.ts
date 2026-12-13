@@ -39,6 +39,9 @@ function lineRange(hash: string): string | null {
   return m[2] && m[2] !== m[1] ? `L${m[1]}–${m[2]}` : `L${m[1]}`;
 }
 
+/** A git commit id, SHA-1 (40 hex) or SHA-256 (64 hex, the Git 3.0 default) or an abbreviation of either (7 or more). */
+const COMMIT_ID = /^[0-9a-f]{7,64}$/i;
+
 function github(u: URL): SmartLink | null {
   const [owner, repo, kind, ...rest] = u.pathname.split('/').filter(Boolean).map(decode);
   if (!owner || !repo) return null;
@@ -49,7 +52,7 @@ function github(u: URL): SmartLink | null {
     const pr = kind === 'pull';
     return { kind: pr ? 'pr' : 'issue', label: `${repo}#${id}`, title: `${pr ? 'Pull request' : 'Issue'} ${id} in ${full}` };
   }
-  if (kind === 'commit' && id && /^[0-9a-f]{7,40}$/i.test(id)) return { kind: 'commit', label: `${repo}@${id.slice(0, SMART_LINKS.shortShaChars)}`, title: `Commit ${id.slice(0, SMART_LINKS.titleShaChars)} in ${full}` };
+  if (kind === 'commit' && id && COMMIT_ID.test(id)) return { kind: 'commit', label: `${repo}@${id.slice(0, SMART_LINKS.shortShaChars)}`, title: `Commit ${id.slice(0, SMART_LINKS.titleShaChars)} in ${full}` };
   if (kind === 'tree' && rest.length > 0) {
     const branch = rest.join('/');
     return { kind: 'branch', label: `${repo}:${branch}`, title: `Branch ${branch} in ${full}` };

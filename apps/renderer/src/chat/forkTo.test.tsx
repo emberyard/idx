@@ -14,13 +14,13 @@ import { ForkToCli, forkTargets, startFork, useForkTo } from './ForkToCli';
 /** ticket 460 A3: Fork to another CLI: the dialog, the draft it opens (pack in the box, nothing sent), the menu row behind Labs. */
 
 const P = '11111111-1111-4111-8111-111111111111';
-const profiles = [makeProfile(), makeProfile({ id: 'grok1', label: 'Grok', provider: 'grok' }), makeProfile({ id: 'agy', label: 'Agy', provider: 'gemini', kind: 'antigravity-default' } as never)];
+const profiles = [makeProfile(), makeProfile({ id: 'grok1', label: 'Grok', provider: 'grok' }), makeProfile({ id: 'agy', label: 'Agy', provider: 'gemini', kind: 'antigravity-default', env: { IDX_AGY_PERSONAL_CHAT_OFF: '••••' } } as never)];
 const parent = makeSession({ id: 's1', projectId: P, kind: 'claude', title: 'Parent', providerSessionId: 'prov-1' });
 const lab = (state: 'on' | 'off'): LabsSnapshot => ({ features: [{ id: CHAT_MEMORY.labId, name: 'Chat memory record', what: 'w', writes: 'w', since: '0.1.57', ships: 'limited', limited: { kind: 'projects' }, state, projects: [], cap: null }] });
 afterEach(() => { useForkTo.getState().close(); useLabsStore.setState({ snapshot: null, load: 'loading' }); });
 
 describe('Fork to another CLI', () => {
-  it('lists every chat-view account (Antigravity is terminal-only, left out)', () => {
+  it('lists every chat-view account (an Antigravity account stored as Off, i.e. a terminal one, is left out)', () => {
     expect(forkTargets(profiles).map((p) => p.id)).toEqual(['personal', 'grok1']);
   });
 
@@ -67,12 +67,10 @@ describe('Fork to another CLI', () => {
     expect(screen.getByRole('button', { name: CHAT_FORK.copy.confirm })).toBeInTheDocument();
   });
 
-  it('the chat menus offer it only while Labs allows the project, and only once something was said', () => {
+  it('the chat menus offer it once something was said (finished lab, IDX-1680)', () => {
     const st = createIdxStore('w1', { sessions: { s1: parent }, profiles }).getState();
     const ops = { rename() {}, pin() {}, fork() {}, forkTo() {}, retry() {}, rewind() {}, stop() {}, archive() {}, popOut() {}, dockBack() {}, showTerminal() {}, showChat() {} };
     const ids = () => buildChatActions('sidebar', chatFacts(st, 's1', { inFront: false, resume: null })!, ops).filter((a) => !a.disabled).map((a) => a.id);
-    useLabsStore.setState({ snapshot: lab('off'), load: 'ready' });
-    expect(ids()).not.toContain('forkTo');
     useLabsStore.setState({ snapshot: lab('on'), load: 'ready' });
     expect(ids()).toContain('forkTo');
     expect(CHAT_ACTIONS.forkTo.label).toBe(CHAT_FORK.copy.action);

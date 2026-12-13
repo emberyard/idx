@@ -22,10 +22,8 @@ import type { ModelInfo } from '../host/rpc';
 import { AsyncBoundary, Badge, Button, EmptyState, Fold, FoldAllTextButton, FoldChevron, FoldHeader, SkeletonList, toast, type FoldMemory, useFold, useFoldGroup } from '../ui';
 import { Card, Row } from './parts';
 import { PageActions } from './pages/headSlot';
-import { PermissionsCenter } from './Permissions';
 import { ActionRow, Section, Sections, SwitchRow } from './row';
 import { RunningNow } from './RunningNow';
-import { RunWatchSettings } from './RunWatchSettings';
 import { SupervisorCard } from './SupervisorCard';
 import { SyncCheckCard } from './SyncCheckCard';
 import { ListFilter, NoMatches, ShowAllButton, useCappedList } from '../ui/ListControls';
@@ -48,9 +46,9 @@ function SyncCheckSection() {
  * Refresh, Show logs and Report an issue sit in the page head. ticket 1419: Show logs opens the Logs section here (readable lines), never a
  * folder of `.jsonl` files in Finder that macOS has no app for.
  */
-export function Diagnostics() {
+export function useDiagnosticsData() {
   const client = useClient();
-  const data = useAsync(async () => {
+  return useAsync(async () => {
     const [main, host, claude, gemini, week] = await Promise.all([
       preload().obs.diagnostics(),
       settle(client.call('diagnostics.info', {})),
@@ -60,6 +58,12 @@ export function Diagnostics() {
     ]);
     return { main, host, claude, gemini, week };
   }, [client]);
+}
+
+export type DiagnosticsData = NonNullable<ReturnType<typeof useDiagnosticsData>['data']>;
+
+export function Diagnostics() {
+  const data = useDiagnosticsData();
   const healthOn = useLab(HEALTH.labId).allows();
   const d = data.data;
   // Diagnostics can sit below another page's content (About and updates), so opening Logs scrolls to it; the margin keeps its
@@ -110,7 +114,7 @@ export function Diagnostics() {
           <Row label="Crash reports kept" description={OBSERVABILITY.crashes.kept} compact><Value>{String(d.main.crashDumps)}</Value></Row>
         </Section>
       ) : null}
-      <Section name={CHAT_PROCESSES.section} bare><RunningNow /><RunWatchSettings /></Section>
+      <Section name={CHAT_PROCESSES.section} bare><RunningNow /></Section>
       <Section name={SUPERVISOR.copy.section} bare><SupervisorCard /></Section>
       <Section name="Approvals log"><ApprovalsLog /></Section>
       <Section name={BYPASS_HELD.copy.logTitle} bare><BypassLog /></Section>
@@ -119,35 +123,42 @@ export function Diagnostics() {
       <SyncCheckSection />
       {d ? (
         <>
-          <Section name="Versions">
-            <Row label={d.main.app.name} compact><Value>{d.main.app.version}{d.main.app.packaged ? '' : ' (not packaged)'}</Value></Row>
-            <Row label="Background service version" compact><Value>{d.host ? `${d.host.hostVersion} · protocol ${d.host.protocol} · Node ${d.host.nodeVersion}` : 'Not reachable'}</Value></Row>
-            <Row label="Electron" compact><Value>{`${d.main.runtime.electron} · Chromium ${d.main.runtime.chrome} · Node ${d.main.runtime.node}`}</Value></Row>
-            <Row label="Claude Code" description={d.claude?.path} compact><Value>{d.claude?.found ? d.claude.version ?? 'found' : 'Not found'}</Value></Row>
-            {!d.claude?.found && d.claude?.tried?.length ? (
-              <Fold id="diagnostics-claude-places" label={CLAUDE_CLI.checkedHeading(d.claude.tried.length)} data-testid="claude-checked-places" panelClassName="px-2 pb-2">
-                <ul className="flex flex-col gap-0.5 type-code text-muted-foreground">{d.claude.tried.map((t) => <li key={t} className="break-all">{t}</li>)}</ul>
-              </Fold>
-            ) : null}
-            <GeminiCliRow gemini={d.gemini} />
-            {Object.entries(d.host?.sdk ?? {}).map(([name, v]) => <Row key={name} label={name} compact><Value>{v}</Value></Row>)}
-            <Row label="macOS" compact><Value>{`${d.main.os.release} · ${d.main.os.arch}`}</Value></Row>
-          </Section>
           <Section name="Performance"><Performance week={d.week} startupMs={d.main.startupMs} /></Section>
           <Section name="Disk">
             <Row label="Data folder" description={d.main.dataDir} compact><Value>{formatBytes(d.main.disk.totalBytes)}</Value></Row>
             {d.main.disk.parts.filter((p) => p.bytes > 0).map((p) => <Row key={p.label} label={p.label} compact><Value>{formatBytes(p.bytes)}</Value></Row>)}
           </Section>
-          <Section name="Recent errors" title={`Recent errors (${d.main.errors.length})`} bare>
-            <RecentErrors errors={d.main.errors} onCleared={data.retry} />
-          </Section>
         </>
       ) : null}
-      <Section name={PERMISSIONS.section} bare><PermissionsCenter guard={false} /></Section>
       <Section name="Tools PATH"><ToolsPath /></Section>
       <Section name="Rebuild indexes"><RebuildIndexes /></Section>
     </Sections>
   );
+}
+
+/** ticket 1680: the Versions rows, for Data and about > Report a problem (they left this page: a person reads them to report a bug). */
+export function VersionsRows({ d }: { d: DiagnosticsData }) {
+  return (
+    <>
+      <Row label={d.main.app.name} compact><Value>{d.main.app.version}{d.main.app.packaged ? '' : ' (not packaged)'}</Value></Row>
+      <Row label="Background service version" compact><Value>{d.host ? `${d.host.hostVersion} · protocol ${d.host.protocol} · Node ${d.host.nodeVersion}` : 'Not reachable'}</Value></Row>
+      <Row label="Electron" compact><Value>{`${d.main.runtime.electron} · Chromium ${d.main.runtime.chrome} · Node ${d.main.runtime.node}`}</Value></Row>
+      <Row label="Claude Code" description={d.claude?.path} compact><Value>{d.claude?.found ? d.claude.version ?? 'found' : 'Not found'}</Value></Row>
+      {!d.claude?.found && d.claude?.tried?.length ? (
+        <Fold id="diagnostics-claude-places" label={CLAUDE_CLI.checkedHeading(d.claude.tried.length)} data-testid="claude-checked-places" panelClassName="px-2 pb-2">
+          <ul className="flex flex-col gap-0.5 type-code text-muted-foreground">{d.claude.tried.map((t) => <li key={t} className="break-all">{t}</li>)}</ul>
+        </Fold>
+      ) : null}
+      <GeminiCliRow gemini={d.gemini} />
+      {Object.entries(d.host?.sdk ?? {}).map(([name, v]) => <Row key={name} label={name} compact><Value>{v}</Value></Row>)}
+      <Row label="macOS" compact><Value>{`${d.main.os.release} · ${d.main.os.arch}`}</Value></Row>
+    </>
+  );
+}
+
+/** ticket 1680: the recent-errors list, for Data and about > Report a problem. */
+export function RecentErrorsList({ d, onCleared }: { d: DiagnosticsData; onCleared: () => void }) {
+  return <RecentErrors errors={d.main.errors} onCleared={onCleared} />;
 }
 
 /**
@@ -191,7 +202,7 @@ function ToolsPath() {
   return (
     <>
       <Row label="Tools PATH" description={shell?.path} compact><Value>{shell ? shellEnvSummary(shell) : 'Not resolved'}</Value></Row>
-      <ActionRow k="action:refreshLoginShell" action="Refresh login shell" busy={busy} onClick={() => void refresh()} />
+      <ActionRow k="action:refreshLoginShell" action="Refresh tool paths" busy={busy} onClick={() => void refresh()} />
     </>
   );
 }
@@ -226,7 +237,6 @@ function RealCliCheck() {
   const label: Record<string, string> = { pass: C.pass, fail: C.fail, 'signed-out': C.signedOut, timeout: C.timeout, missing: C.missing };
   return (
     <>
-      <SwitchRow k="dailyRealCliCheck" />
       {last ? (
         <>
           <Row label={C.lastRun(new Date(last.at).toLocaleString())} description={C.handCommand} compact><Value>{`${last.results.filter((r) => r.status === 'pass').length} of ${last.results.filter((r) => r.status !== 'missing').length} answered`}</Value></Row>

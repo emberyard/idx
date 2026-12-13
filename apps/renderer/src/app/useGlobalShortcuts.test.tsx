@@ -8,6 +8,8 @@ import { DEFAULT_NAV } from '../store/nav';
 import { useOverlayStore } from '../ui/overlay';
 import { useGlobalShortcuts } from './useGlobalShortcuts';
 import { usePanelPopOut } from '../panel/panelPopOut';
+import { UPDATE_RESTART_SHEET } from '#config';
+import { resetRestartSheet, sheetState } from '../shell/restartSheetState';
 
 function Probe() { useGlobalShortcuts(); return <input aria-label="Other field" />; }
 const state = (status: 'idle' | 'working') => ({
@@ -298,5 +300,18 @@ describe('IDX-1183 (R2A2, UX-60): the resize handles are not Tab stops; the side
     const wider = store.getState().sizes.panel!;
     await user.keyboard('{Control>}{Meta>}{Shift>}{ArrowRight}{ArrowRight}{/Shift}{/Meta}{/Control}');
     expect(store.getState().sizes.panel!).toBe(wider - 32);
+  });
+});
+
+describe('Restart to Update from the menu (IDX-1636)', () => {
+  it('opens the window\'s own restart sheet (Checking chats), never a native box', () => {
+    resetRestartSheet();
+    const fires: ((c: MenuCommand) => void)[] = [];
+    vi.mocked(pm().onMenuCommand).mockImplementation((cb) => { fires.push(cb); return () => {}; });
+    renderWithIdx(<Probe />, { state: state('idle') });
+    expect(sheetState().stage).toBe('closed');
+    act(() => { for (const f of fires) f(UPDATE_RESTART_SHEET.menuCommand); });
+    expect(sheetState().stage).toBe('checking');
+    resetRestartSheet();
   });
 });

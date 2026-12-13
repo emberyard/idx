@@ -1,11 +1,12 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { LABS, LAYOUT } from '#config';
+import { LAYOUT } from '#config';
 import { Segmented } from '../ui/Segmented';
 import { Tabs } from '../ui/Tabs';
 import { EmptyState } from '../ui/EmptyState';
 import { createFakeHost } from '../test/fakeHost';
 import { renderWithIdx } from '../test/render';
+import { openFolds } from '../test/openFolds';
 import { SettingsNav } from './SettingsNav';
 import { SettingsView } from './SettingsView';
 import { Sections } from './row';
@@ -18,16 +19,14 @@ describe('IDX-1183 Settings', () => {
   it('Notifications: every figure field (Watch alerts and Spend alerts) is the same width and right-aligned', async () => {
     page('notifications');
     await screen.findByRole('heading', { level: 1, name: 'Notifications' });
+    await openFolds(); // IDX-1680: the limits are in Advanced
     const fields = [...document.querySelectorAll<HTMLInputElement>('[data-settings-row] input:not([type=checkbox])')].filter((i) => /limit|after|quiet for/i.test(i.getAttribute('aria-label') ?? ''));
-    expect(fields.length).toBeGreaterThanOrEqual(4);
+    expect(fields.length).toBeGreaterThanOrEqual(3);
     for (const f of fields) { expect(f.className, f.getAttribute('aria-label') ?? '').toContain('w-28'); expect(f.className).toContain('text-right'); }
   });
 
-  it('Labs: the section heading is not the page title again, and Off looks different from On when picked', async () => {
-    page('labs');
-    expect(await screen.findByRole('heading', { level: 1, name: 'Labs' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { level: 2, name: LABS.copy.sectionTitle })).toBeInTheDocument();
-    expect(screen.queryByRole('heading', { level: 2, name: 'Labs' })).toBeNull();
+  it('Off looks different from On when picked', () => {
+    // IDX-1680: the Labs page became Chats ▸ Beta features (its heading is covered by the Labs tests).
     const { container } = render(<Segmented label="x" value="off" onValueChange={() => undefined} options={[{ value: 'off', label: 'Off', quiet: true }, { value: 'on', label: 'On' }]} />);
     const off = within(container).getByRole('radio', { name: 'Off' });
     expect(off.className).not.toContain('bg-overlay-selected');
@@ -50,6 +49,7 @@ describe('IDX-1183 Settings', () => {
   it('Keyboard: "None muted" is said once, and the filter field has its search icon', async () => {
     page('shortcuts');
     await screen.findByRole('heading', { level: 1, name: 'Keyboard shortcuts' });
+    await openFolds(); // IDX-1680: Muted hints sit in Advanced
     const row = document.querySelector('[data-setting-key="mutedShortcuts"]') as HTMLElement;
     expect(row.textContent!.match(/None muted/g)).toHaveLength(1);
     expect(screen.getByTestId('muted-none')).toBeInTheDocument();

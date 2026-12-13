@@ -197,7 +197,9 @@ export function ChatsList({ labelled = false, fill = false, section = false }: {
     const isSnoozed = (r: ChatRow) => r.session !== undefined && snoozeIds[r.session.id] !== undefined && !urgent.has(r.project.id);
     const isParked = (r: ChatRow) => r.session !== undefined && parkedIds[r.session.id] !== undefined && !calls(r) && !isSnoozed(r);
     const snoozedRows = rows.filter(isSnoozed);
-    const isIdle = (r: ChatRow) => !fill && r.session !== undefined && !r.project.pinned && !must(r) && idleSystem.isIdle(r.session, 'quick');
+    // ticket 1686: `keep` (listed earlier in this window) never exempts a chat from the idle rule; it only lifts the cap.
+    const mustNow = (r: ChatRow) => calls(r) || r.project.id === activeId || urgent.has(r.project.id);
+    const isIdle = (r: ChatRow) => !fill && r.session !== undefined && !r.project.pinned && !mustNow(r) && idleSystem.isIdle(r.session, 'quick');
     // ticket 1571: a chat with a live helper or background job, or an unsent draft, is listed even past the number.
     const isLive = (r: ChatRow) => r.session !== undefined && idleSystem.isLive(r.session, 'quick');
     const idleRows = rows.filter((r) => !isParked(r) && !isSnoozed(r) && isIdle(r));

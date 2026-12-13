@@ -37,7 +37,7 @@ import { type ChatSurface, rememberSurface, surfaceForProject, usePrefs, tuned }
 import { chatTerminalTab } from '../chat/chatTerminalTab';
 import { agentChoiceOf, canStartInTerminal, terminalStartProfile, isAntigravity, isAntigravityAgent, newChatAccount, profileForProject, rememberProfile, sortProfiles } from './profiles';
 import { recoverDraft, markWorking, setDraftStartFailure } from '../startfailure/failedStarts';
-import { modelStillListed, preferredModel, rememberModel } from '../composer/modelPrefs';
+import { listFor, modelStillListed, preferredModel, rememberModel } from '../composer/modelPrefs';
 import { pendingCopyChoice } from '../composer/copyChoiceMemory';
 import { appMasterIdOf, masterIdOf } from '../master/masterId';
 import { chatOptionsForProject, rememberChatOptions } from '../composer/chatOptionsPrefs';
@@ -92,6 +92,8 @@ export interface Actions {
   startClaudeTerminal(): Promise<Session | null>;
   /** ticket 423: turn a blank terminal draft into the chat composer (still nothing created). */
   switchDraftToChat(): void;
+  /** ticket 1707: the Harness picker's "Opens as: Terminal" on a draft whose CLI can start in a terminal (still nothing created). */
+  switchDraftToTerminal(): void;
   /** ticket 275: opens Antigravity (agy) in a terminal chat for the draft's Antigravity account. Nothing is typed for the user. */
   startAntigravity(): Promise<Session | null>;
   /** ticket 275: ⌘K / New Antigravity chat: a draft on the last-used (else the built-in) Antigravity account, ready for Open Antigravity. */
@@ -495,7 +497,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     const profileId = rec?.profileId ?? wanted;
     const profile = s.profiles.find((p) => p.id === profileId);
     const mode = rec?.mode && rec.mode !== 'bypass' && (PERMISSION_MODE_IDS as readonly string[]).includes(rec.mode) ? (rec.mode as PermissionMode) : modeForProject(projectId, agentOf(profile?.provider));
-    const settled = modelStillListed(preferredModel(projectId, profile?.provider), s.models);
+    const settled = modelStillListed(preferredModel(projectId, profile?.provider), listFor(s, profileId));
     const rememberedId = profile ? usePrefs.getState().lastProfileByCli[agentChoiceOf(profile)] : undefined;
     const accountGone = rememberedId !== undefined && !s.profiles.some((p) => p.id === rememberedId);
     const fellBack = pick?.gone && profile && !announcedGone.has(pick.gone.id) ? AGENT_PRESENCE.fellBack(AGENT_CHOICE_LABEL[agentChoiceOf(pick.gone)], AGENT_CHOICE_LABEL[agentChoiceOf(profile)]) : undefined;
@@ -510,6 +512,21 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     if (accountGone && profile) { const { [agentChoiceOf(profile)]: _forgotten, ...rest } = usePrefs.getState().lastProfileByCli; usePrefs.getState().update({ lastProfileByCli: rest }); }
     const switchNote = rec?.note ?? fellBack ?? goneNote;
     return { surface: undefined, profileId, chatOptions: chatOptionsForProject(projectId, profile?.provider), model: settled.model, mode, modelAgent: undefined, switchNote };
+  };
+
+  /**
+   * ticket 1720: one "last used" record per field (account, model, mode, effort and the rest), written whenever the person changes one
+   * or sends with it, on any chat. A new chat anywhere starts from it; a project's own memory is only a fallback.
+   */
+  const rememberUsed = (session: Session | undefined): void => {
+    if (!session || session.kind === 'shell') return;
+    const profile = get().profiles.find((p) => p.id === session.profileId);
+    const agy = isAntigravityAgent(profile);
+    rememberProfile(session.projectId, session.profileId, profile ? agentChoiceOf(profile) : agentOf(session.kind));
+    if (agy) return;
+    if (session.permissionMode) rememberMode(session.projectId, session.permissionMode, agentOf(session.kind));
+    if (session.model) rememberModel(session.projectId, session.model, session.kind);
+    if (session.kind === 'claude' || session.kind === 'grok') rememberChatOptions(session.projectId, session.chatOptions ?? {}, session.kind);
   };
 
   /** ticket 499: the options a new chat of this CLI is created with: Claude's three, Grok's effort only, none for the rest. */
@@ -1606,6 +1623,11 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     startTerminal,
     startClaudeTerminal,
     switchDraftToChat: () => { set((st) => ({ draft: { ...st.draft, surface: undefined }, composerFocus: st.composerFocus + 1 })); },
+    switchDraftToTerminal: () => {
+      const st = get();
+      if (!st.activeProjectId || !canStartInTerminal(st.profiles.find((p) => p.id === st.draft.profileId))) return;
+      set((x) => ({ draft: { ...x.draft, surface: 'terminal' }, composerFocus: x.composerFocus + 1 }));
+    },
     startAntigravity,
     newAntigravityChat: async () => {
       const list = get().profiles.filter((p) => isAntigravityAgent(p));
@@ -1650,6 +1672,14 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       if (!get().windowProjectIds.includes(projectId)) {
         const r = await preload().openPlace(projectId, { ...(sessionId ? { sessionId } : {}), ...(mode && mode !== 'default' ? { mode } : {}) });
         if (!r.here) return;
+      }
+      // ticket 1572: a chat of a project this window already holds is selected AT ONCE (its messages are asked for now), while the host
+      // records the open; before, the click waited for the project.open round trip (240 ms on a busy window) before asking for the chat.
+      if (sessionId && get().sessions[sessionId] && get().sessionsLoad[projectId]) {
+        const opening = openProject(projectId);
+        selectSession(projectId, sessionId);
+        await opening;
+        return;
       }
       await openProject(projectId);
       const st = get();
@@ -2259,19 +2289,24 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       if (get().startingChat && !joinsStart) return { sent: false, cliMissing: false };
       lastFailure = null;
       inSend += 1;
+      const before = selectActiveSessionId(get());
       try {
-        return await sendInner(text, attachments, mode);
+        const result = await sendInner(text, attachments, mode);
+        // ticket 1720: a message sent in a running chat makes ITS settings the ones a new chat starts with.
+        if (result.sent && before !== null) rememberUsed(get().sessions[before]);
+        return result;
       } finally {
         inSend -= 1;
       }
     },
     async retryOutgoing(key, id) {
       const list = get().outgoing[key] ?? [];
-      const oldest = list.find((o) => o.state === 'failed');
-      const out = list.find((o) => o.id === id);
-      // Ticket 777: only the oldest failed copy has Retry, and it sends every failed copy of this chat, in order.
-      if (!out || out.state !== 'failed' || oldest?.id !== id) return { sent: false, cliMissing: false };
-      const queue = list.filter((o) => o.state === 'failed').map((o) => o.id);
+      const at0 = list.findIndex((o) => o.id === id);
+      const out = list[at0];
+      // Ticket 777: Retry sits on the oldest failed copy of a group and sends it and every later failed copy of this chat, in order.
+      // Ticket 1668: the bubbles on screen have their own Retry when the oldest is folded away; folded older copies keep theirs.
+      if (!out || out.state !== 'failed') return { sent: false, cliMissing: false };
+      const queue = list.slice(at0).filter((o) => o.state === 'failed').map((o) => o.id);
       inSend += 1;
       try {
         let last: SendResult = { sent: true };
@@ -2583,7 +2618,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
         if (to !== 'antigravity' && from !== to) {
           const agent = agentOf(next.provider);
           const resolved = resolveMode(projectId, agent);
-          const settled = modelStillListed(preferredModel(projectId, next.provider), st.models);
+          const settled = modelStillListed(preferredModel(projectId, next.provider), listFor(st, profileId));
           const quiet = resolved.source === 'project' || resolved.source === 'last' ? LAST_USED.fromLastTime : undefined;
           const gone = settled.dropped ? LAST_USED.goneModel(preferredModel(projectId, next.provider) ?? 'That model', next.label) : undefined;
           set((s) => ({
@@ -2632,6 +2667,8 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       try {
         const session = await client.call('session.setAccount', { sessionId, profileId, ...(meteredConsent ? { meteredConsent: true } : {}) });
         set((s) => ({ sessions: { ...s.sessions, [session.id]: session } }));
+        const moved = get().profiles.find((p) => p.id === session.profileId);
+        if (moved) rememberProfile(session.projectId, session.profileId, agentChoiceOf(moved)); // ticket 1720
         if (meteredConsent) await api.refreshProfiles();
       } catch (e) {
         fail("Couldn't switch the account")(e);

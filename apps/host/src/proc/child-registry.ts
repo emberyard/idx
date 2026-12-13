@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process';
-import { readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
-import { basename } from 'node:path';
+import { readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { basename, dirname, resolve } from 'node:path';
 import { CHAT_PROCESSES } from '@idx/protocol/config';
 import { children, killGroup, type TrackedChild } from '@idx/protocol/proc';
 import type { PtyLike, SpawnFn } from '@idx/salvage-pty';
@@ -12,7 +12,15 @@ import type { PtyLike, SpawnFn } from '@idx/salvage-pty';
  * node-pty's spawn-helper for a terminal), or when the leader is gone and only its group remains (a pid is never
  * reused while its process group exists). A reused pid running anything else is left alone.
  */
-export interface ChildrenFile { hostPid: number; writtenAt: number; children: TrackedChild[] }
+export interface ChildrenFile { hostPid: number; writtenAt: number; children: TrackedChild[]; /** IDX-1702: real path of the data folder that wrote it (absent in older files). */ dataDir?: string }
+
+/** IDX-1702: is a process with this pid running? (EPERM = it runs, as another user.) */
+export function pidAlive(pid: number): boolean {
+  if (!Number.isInteger(pid) || pid <= 0) return false;
+  try { process.kill(pid, 0); return true; } catch (err) { return (err as NodeJS.ErrnoException).code === 'EPERM'; }
+}
+
+const realDir = (p: string): string => { try { return realpathSync(p); } catch { return resolve(p); } };
 
 /** One `ps -axo pid=,pgid=,rss=,command=` row. */
 export interface PsRow { pid: number; pgid: number; rssKb: number; command: string }
@@ -78,6 +86,9 @@ export function leftoverGroups(file: ChildrenFile, rows: readonly PsRow[], selfP
 
 export interface ChildRegistryDeps {
   path: string;
+  /** IDX-1702: this host's data folder; written into the record, and a record from another folder is never reaped. */
+  dataDir?: string;
+  alive?: (pid: number) => boolean;
   log: (msg: string) => void;
   ps?: () => Promise<PsRow[]>;
   kill?: (pgid: number) => Promise<void>;
@@ -103,6 +114,17 @@ export class ChildRegistry {
     let file: ChildrenFile;
     try { file = JSON.parse(readFileSync(this.d.path, 'utf8')) as ChildrenFile; } catch { return []; }
     if (!Array.isArray(file.children) || file.children.length === 0) return [];
+    // IDX-1702: a data folder copied elsewhere carries the old record; its groups belong to the folder they came from.
+    const mine = realDir(this.d.dataDir ?? dirname(this.d.path));
+    if (file.dataDir && file.dataDir !== mine) {
+      this.d.log(`ignored children.json from another data folder (${file.dataDir}); its process groups are not ours`);
+      return [];
+    }
+    // IDX-1702: a previous host that is still running owns its groups (e.g. a second host on a copy of the folder).
+    if (file.hostPid !== process.pid && (this.d.alive ?? pidAlive)(file.hostPid)) {
+      this.d.log(`left process groups alone: the host that recorded them (pid ${file.hostPid}) is still running`);
+      return [];
+    }
     // Called under the host lock: no other host of this data dir runs, so whatever is recorded and still there is a leftover.
     const rows = await (this.d.ps ?? readPs)();
     const left = leftoverGroups(file, rows, process.pid);
@@ -112,7 +134,7 @@ export class ChildRegistry {
   }
 
   write(): void {
-    const body: ChildrenFile = { hostPid: process.pid, writtenAt: Date.now(), children: children.list() };
+    const body: ChildrenFile = { hostPid: process.pid, writtenAt: Date.now(), children: children.list(), dataDir: realDir(this.d.dataDir ?? dirname(this.d.path)) };
     try {
       const tmp = `${this.d.path}.tmp`;
       writeFileSync(tmp, JSON.stringify(body));

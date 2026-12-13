@@ -11,7 +11,9 @@ import { activityAt } from './selectors';
  * Nothing is archived, parked, snoozed or deleted and no flag is written: the rule is recomputed from the last activity every time, so a chat
  * or project is back the moment something happens in it or a chat in it is opened.
  * Never idle, whatever the age: working; waiting on the person; a reply not yet read; a live helper or background job (or the host cannot say);
- * pinned; in front; listed earlier in this window's life; an unsent draft.
+ * pinned; in front; an unsent draft.
+ * ticket 1686: "listed earlier in this window's life" (listKeep) is NOT an idle exemption. It only lets a row past the list's cap; as an exemption it kept every chat
+ * that was ever in front or working in a window open for days, so nothing ever left. Not vanishing under the pointer is the sidebar hold (useIdleSystem).
  */
 
 /** Tests of other features use fixed old fixture times; they turn the rule off (test/setup.ts) and the ticket 1571 tests turn it on. */
@@ -54,23 +56,28 @@ export const quietMsOf = (days: number | null): number => resolveProjectQuietDay
 /** True when something about the chat means it must stay listed whatever its age. `list` = the list the chat is shown in (a project id, or 'quick'). */
 export function isExempt(x: ChatFacts, f: IdleFacts, list: string = x.projectId): boolean {
   // The host not answering yet is unknown: it keeps a chat from being called idle, but it is not a reason to list every chat (`isLiveChat`).
-  return f.busy === null || isLiveChat(x, f, list);
+  return f.busy === null || isActiveChat(x, f);
+}
+
+/** ticket 1686: something is happening in or around the chat right now (or it is yours to finish). Never the window's memory of what was listed. */
+export function isActiveChat(x: ChatFacts, f: IdleFacts): boolean {
+  if (x.status === 'working' || x.pinned) return true;
+  if (f.waiting.has(x.id) || f.unread.has(x.id) || f.front.has(x.id)) return true;
+  if (f.busy?.has(x.id) === true) return true;
+  return f.draft(x.id);
 }
 
 /** Something is happening in or around the chat (or it is yours to finish): it is listed even past the list's cap. Unknown does not count here. */
 export function isLiveChat(x: ChatFacts, f: IdleFacts, list: string = x.projectId): boolean {
-  if (x.status === 'working' || x.pinned) return true;
-  if (f.waiting.has(x.id) || f.unread.has(x.id) || f.front.has(x.id)) return true;
-  if (f.busy?.has(x.id) === true) return true;
-  if (f.kept(list)?.has(x.id) === true) return true;
-  return f.draft(x.id);
+  if (isActiveChat(x, f)) return true;
+  return f.kept(list)?.has(x.id) === true;
 }
 
 /** Idle = old enough and nothing exempts it. A clock that went back never hides anything. */
 export function isIdleChat(x: ChatFacts, f: IdleFacts, list: string = x.projectId): boolean {
   if (!IDLE_RULE.on || f.busy === null) return false;
   if (f.now - activityAt(x) < f.idleMs) return false;
-  return !isLiveChat(x, f, list);
+  return !isActiveChat(x, f);
 }
 
 /**

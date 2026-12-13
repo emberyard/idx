@@ -1,5 +1,5 @@
 import { LAYOUT, LIFECYCLE, TILE_LIMITS, WINDOW_PLACE } from '@idx/protocol/config';
-import { TEAR_OFF_GRAB_PX, TOP_BAR_HEIGHT_PX, VIEW_WINDOW, WINDOW_CASCADE_PX, WINDOW_DEFAULT_SIZE, WINDOW_MIN_SIZE } from '@idx/protocol/config-desktop';
+import { TEAR_OFF_GRAB_PX, TOP_BAR_HEIGHT_PX, VIEW_WINDOW, WINDOW_CASCADE_PX, WINDOW_DEFAULT_SIZE, WINDOW_MIN_SIZE, WINDOW_PAGE_RECOVERY } from '@idx/protocol/config-desktop';
 import type { MoveOutcome, Point, WindowPatch, WindowState } from '../../shared/bridge';
 import { IPC } from '../../shared/ipc';
 import type { HostApi } from '../host/host-api';
@@ -26,6 +26,12 @@ export interface WindowHandle {
   close(): void;
   send(channel: string, payload: unknown): void;
   on(event: WindowHandleEvent, cb: () => void): void;
+  /** IDX-1710: the page (renderer) process ended while the window stays open. Absent in tests that predate it. */
+  onPageGone?(cb: (reason: string, exitCode: number) => void): void;
+  /** IDX-1710: the page finished loading (first load or a reload). */
+  onPageLoaded?(cb: () => void): void;
+  /** IDX-1710: load the page again (after its process died). */
+  reload?(): void;
 }
 
 export interface WindowFactory {
@@ -53,6 +59,8 @@ export interface WindowManagerDeps {
   persister: WindowPersister;
   newId: () => string;
   log: Log;
+  /** IDX-1710: clock for the page-reload budget (tests). */
+  now?: () => number;
   /** IDX-7: popped-out views for restore (absent in tests that predate views = no view windows restore). */
   viewHost?: Pick<HostApi, 'viewList' | 'viewClose' | 'sessionTitles'>;
   /** Ticket 719: place and role of every window, written as they change (a crash reads this, not only the debounced host save). */
@@ -119,6 +127,14 @@ export class WindowManager {
   private readonly closedWindows: SavedWindow[] = [];
   /** Ticket 719: ids the user closed, so a crash before the host save does not bring them back. */
   private readonly closedIds = new Set<string>();
+  /** IDX-1710: windows whose page process is gone right now (closing one is not the person closing its projects). */
+  private readonly pageGone = new Set<string>();
+  /** IDX-1710: when each window's page was last reloaded after dying (the reload budget). */
+  private readonly pageReloads = new Map<string, number[]>();
+  /** IDX-1710: windows being closed (a page ending then is part of the close, not a crash). */
+  private readonly closing = new Set<string>();
+  /** IDX-1710: closed while their page was gone: the host record still holds these projects for the next start. */
+  private readonly keptOnClose = new Map<string, SavedWindow>();
 
   constructor(private readonly d: WindowManagerDeps) {}
 
@@ -261,6 +277,8 @@ export class WindowManager {
       void this.register(record);
       this.focus(record.id);
       this.d.log('info', `reopenClosed: ${rec.id} → ${record.id} with ${projectIds.length} project(s)`);
+      // IDX-1710: a window closed while its page was gone kept its record for the next start; it lives on under the new id now.
+      if (this.keptOnClose.delete(rec.id)) void this.unregister(rec.id);
       return record.id;
     }
     return undefined;
@@ -714,8 +732,14 @@ export class WindowManager {
       if (screen) h.send(IPC.displayChanged, screen);
       this.emit({ type: 'resized', windowId: w.id });
     });
+    this.reconcileKept();
     h.on('close', () => this.onClose(w.id));
+    h.onPageGone?.((reason, exitCode) => this.onPageGone(w.id, reason, exitCode));
+    h.onPageLoaded?.(() => { this.pageGone.delete(w.id); });
     h.on('closed', () => {
+      this.pageGone.delete(w.id);
+      this.pageReloads.delete(w.id);
+      this.closing.delete(w.id);
       this.handles.delete(w.id);
       this.pushSeq.delete(w.id);
       this.appliedRev.delete(w.id);
@@ -725,11 +749,63 @@ export class WindowManager {
     });
   }
 
+  /**
+   * IDX-1710: the window's page process ended (a stray `pkill` matching its command line, a crash, out of memory) while the
+   * window stays open. Electron leaves a dead, blank window; it is reloaded (the page hydrates its tabs from main's record),
+   * at most `WINDOW_PAGE_RECOVERY.maxReloads` times a minute, and the window is marked so closing it keeps its projects.
+   */
+  private onPageGone(windowId: string, reason: string, exitCode: number): void {
+    const h = this.handles.get(windowId);
+    if (!h || h.isDestroyed() || this.quitting || this.closing.has(windowId)) return;
+    this.pageGone.add(windowId);
+    const now = (this.d.now ?? Date.now)();
+    const recent = (this.pageReloads.get(windowId) ?? []).filter((t) => now - t < WINDOW_PAGE_RECOVERY.windowMs);
+    const reload = h.reload !== undefined && recent.length < WINDOW_PAGE_RECOVERY.maxReloads;
+    if (reload) recent.push(now);
+    this.pageReloads.set(windowId, recent);
+    this.d.log('error', `window ${windowId}: page process gone (${reason}, exit ${exitCode}); ${reload
+      ? `reloading it (${recent.length}/${WINDOW_PAGE_RECOVERY.maxReloads} this minute)`
+      : 'not reloading again this minute; closing it keeps its projects'}`);
+    if (reload) h.reload?.();
+  }
+
+  /**
+   * IDX-1710: a project the person opened again in a live window leaves the kept record of a window closed while its page was
+   * gone, so the next start does not take it back from the window it is in now. A kept record with nothing left is retired.
+   */
+  private reconcileKept(): void {
+    for (const [id, rec] of this.keptOnClose) {
+      const left = rec.projectIds.filter((p) => this.model.windowOf(p) === undefined);
+      if (left.length === rec.projectIds.length) continue;
+      if (left.length === 0) {
+        this.keptOnClose.delete(id);
+        void this.unregister(id);
+        continue;
+      }
+      const next: SavedWindow = { ...rec, projectIds: left, activeProjectId: rec.activeProjectId !== null && left.includes(rec.activeProjectId) ? rec.activeProjectId : left[0] ?? null };
+      this.keptOnClose.set(id, next);
+      void this.d.persister.saveNow(next);
+    }
+  }
+
   private onClose(windowId: string): void {
+    this.closing.add(windowId);
     if (this.quitting) return; // keep the record: quit-time windows restore next launch
+    const r = this.model.get(windowId);
+    if (r && !isViewWindow(r) && this.pageGone.has(windowId)) {
+      // IDX-1710: the person closed a dead (blank) window, not its projects. Keep the record with its tabs so the next start
+      // brings them back; Reopen Closed Window brings them back now. No closed mark, and not in the roster's closed list.
+      this.d.log('warn', `window ${windowId} closed while its page was gone: its ${r.projectIds.length} project(s) are kept for Reopen Closed Window and the next start`);
+      if (r.projectIds.length > 0) {
+        this.closedWindows.push({ ...r, projectIds: [...r.projectIds] });
+        if (this.closedWindows.length > LIFECYCLE.closedWindowsMax) this.closedWindows.shift();
+        this.keptOnClose.set(windowId, { ...r, projectIds: [...r.projectIds] });
+      }
+      void this.d.persister.saveNow({ ...r, projectIds: [...r.projectIds], layout: layoutObj(r.layout) });
+      return;
+    }
     this.closedIds.add(windowId);
     this.publishRoster();
-    const r = this.model.get(windowId);
     if (!r) return;
     if (isViewWindow(r)) {
       // IDX-7: closing a popped-out window docks its views back (nothing is lost); its record leaves the restore set.
@@ -769,6 +845,7 @@ export class WindowManager {
   }
 
   private schedule(windowId: string, structural = false): void {
+    this.reconcileKept();
     this.publishRoster();
     if (structural) this.d.persister.scheduleNow(windowId, () => this.snapshot(windowId));
     else this.d.persister.schedule(windowId, () => this.snapshot(windowId));

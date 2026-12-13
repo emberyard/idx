@@ -99,6 +99,14 @@ export function namesAppData(command: string): boolean {
   return appLine.test(actionText(command).toLowerCase().replace(/\\ /g, ' '));
 }
 
+/** IDX-1512: the step of the command that named IDX's own data (first match, one line, capped), so the notice can show which part matched. */
+export function appDataLine(command: string): string | undefined {
+  const hit = actionText(command).split('\n').find((l) => appLine.test(l.toLowerCase().replace(/\\ /g, ' ')));
+  if (hit === undefined) return undefined;
+  const t = hit.replace(/\s+/g, ' ').trim();
+  return t.length > 200 ? `${t.slice(0, 199)}…` : t;
+}
+
 /** Programs whose words are only text they print (when nothing reads their output). */
 const TEXT_PROGRAMS = new Set(['echo', 'printf', ':']);
 /** A here-doc opener: `<<EOF`, `<<-'EOF'`; never a here-string `<<<` or a shift `a<<b` inside `$(( ))`. */

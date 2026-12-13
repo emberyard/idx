@@ -6,6 +6,7 @@ import { makeProject, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { DEFAULT_NAV } from '../store/nav';
 import { DEFAULT_PREFS, sanitizePrefs, usePrefs } from '../theme/prefs';
+import { SIDEBAR_ITEM_IDS } from '#config';
 import { SettingsView } from '../settings/SettingsView';
 import { Sidebar } from './Sidebar';
 import { itemShown } from './layout';
@@ -21,6 +22,15 @@ const state = { recentLoad: { status: 'ready' as const, error: null }, projects,
 const sections = () => [...document.querySelectorAll('[data-sidebar-section]')].map((e) => e.getAttribute('data-sidebar-section'));
 
 beforeEach(() => { localStorage.clear(); usePrefs.setState({ ...DEFAULT_PREFS }); });
+
+describe('IDX-1680: retired sidebar parts', () => {
+  it('Your reply filter and Second line are not parts any more; a stored value for them is ignored, not a crash', () => {
+    expect(SIDEBAR_ITEM_IDS).not.toContain('turnFilter');
+    expect(SIDEBAR_ITEM_IDS).not.toContain('rowMeta');
+    const stored = sanitizePrefs({ ...DEFAULT_PREFS, sidebarItems: { turnFilter: true, rowMeta: true, modeBadge: false } } as never);
+    expect(stored.sidebarItems).toEqual({ modeBadge: false });
+  });
+});
 
 describe('sidebar highlights: one calm language', () => {
   it('the chat in front is the kit selected fill, never an outline; an empty project line is a quiet secondary line', () => {

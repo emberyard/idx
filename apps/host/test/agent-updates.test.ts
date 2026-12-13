@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import Database from 'better-sqlite3';
 import { AGENT_UPDATES } from '@idx/protocol/config';
 import { migrations } from '../src/db/database.js';
-import { AgentUpdatesService, compareVersions, installMethodOf, lastLine, parseVersion, type Runner } from '../src/agent-updates/agent-updates-service.js';
+import { AgentUpdatesUndoParams } from '@idx/protocol/schemas';
+import { AgentUpdatesService, compareVersions, installMethodOf, lastLine, parseVersion, type BackupFs, type Runner } from '../src/agent-updates/agent-updates-service.js';
 
 describe('migration v59 (IDX-1113)', () => {
   it('adds agent_updates and nothing else', () => {
@@ -40,7 +41,7 @@ describe('version helpers', () => {
 });
 
 /** A fake Mac: which agents exist at which version, what the vendors say is newest, and what each update command does. Nothing real runs. */
-function world(over: { installed?: Record<string, string>; newest?: Record<string, string>; busy?: string[]; onUpdate?: (file: string, args: readonly string[], installed: Record<string, string>) => { code: number | null; stderr?: string; timedOut?: boolean; error?: string } } = {}) {
+function world(over: { files?: BackupFs; installed?: Record<string, string>; newest?: Record<string, string>; busy?: string[]; onUpdate?: (file: string, args: readonly string[], installed: Record<string, string>) => { code: number | null; stderr?: string; timedOut?: boolean; error?: string } } = {}) {
   const installed: Record<string, string> = { claude: '2.1.322', gemini: '0.68.0', opencode: '1.19.6', grok: '1.0.92', ...(over.installed ?? {}) };
   const newest: Record<string, string> = { claude: '2.1.322', gemini: '0.70.0', opencode: '1.19.6', grok: '1.0.92', codex: '0.171.0', ...(over.newest ?? {}) };
   const dirOf: Record<string, string> = { claude: '/h/.local/bin', gemini: '/h/.nvm/bin', opencode: '/h/.opencode/bin', grok: '/h/.grok/bin', codex: '/h/.npm-global/bin' };
@@ -70,7 +71,7 @@ function world(over: { installed?: Record<string, string>; newest?: Record<strin
     db: db as never, now: () => 1_000, log: () => undefined, changed: (s) => changes.push(s.done), home: '/h', env: { SHELL: '/bin/zsh' }, io, run, fetchText,
     realpath: async (p) => (p.includes('/gemini') ? '/h/.nvm/lib/node_modules/@google/gemini-cli/bundle/gemini.js' : p),
     writable: async () => true, claudeChannel: async () => 'latest', schedule: false,
-    busy: () => new Set(over.busy ?? []),
+    busy: () => new Set(over.busy ?? []), backupDir: '/b', ...(over.files ? { files: over.files } : {}),
   });
   const settle = async () => { for (let i = 0; i < 50 && svc.state().running; i++) await new Promise((r) => setTimeout(r, 5)); };
   return { svc, db, installed, calls, settle, changes };
@@ -145,10 +146,104 @@ describe('AgentUpdatesService (IDX-1113)', () => {
     expect(svc.state().running).toBe(false);
   });
 
-  it('leaves a new major OpenCode to the person and shows the command', async () => {
-    const w = world({ installed: { opencode: '1.19.6' }, newest: { opencode: '2.2.5' } });
+  /** An in-memory file system that records every mode asked for; `links` maps a path to where its real path leads. */
+  function memFs(mem: Map<string, string>, links: Record<string, string> = {}) {
+    const modes = new Map<string, number>(); const restored: string[][] = [];
+    const files: BackupFs = {
+      mkdir: async (d, m) => { modes.set(d, m); }, copy: async (a, b, m) => { const t = mem.get(a); if (t === undefined) throw new Error('no such file'); mem.set(b, t); modes.set(b, m); },
+      write: async (p, t, m) => { mem.set(p, t); modes.set(p, m); }, read: async (p) => mem.get(p), exists: async (p) => mem.has(p),
+      list: async (d) => [...new Set([...mem.keys()].filter((k) => k.startsWith(`${d}/`)).map((k) => k.slice(d.length + 1).split('/')[0]!))],
+      realpath: async (p) => links[p] ?? p,
+      restore: async (a, b) => { restored.push([a, b]); mem.set(b, mem.get(a)!); },
+    };
+    return { files, modes, restored };
+  }
+  const upgradeTo2 = (mem: Map<string, string>) => (file: string, args: readonly string[], installed: Record<string, string>) => { if (args.join(' ') === 'upgrade --major') { installed.opencode = '2.5.1'; mem.set('/h/.opencode/bin/opencode', 'BIN-2.5.1'); } return { code: 0 }; };
+
+  it('IDX-1706: a new major OpenCode is offered with one click, marked, and runs upgrade --major after copying the program and settings aside', async () => {
+    const mem = new Map<string, string>([['/h/.opencode/bin/opencode', 'BIN-1.19.6'], ['/h/.config/opencode/opencode.json', '{"a":1}']]);
+    const { files, modes, restored } = memFs(mem);
+    const w = world({ installed: { opencode: '1.19.6' }, newest: { opencode: '2.5.1' }, files, onUpdate: upgradeTo2(mem) });
     const s = await w.svc.get();
-    expect(s.rows.find((r) => r.id === 'opencode')).toMatchObject({ mode: 'manual', command: AGENT_UPDATES.commands.opencodeMajor, why: AGENT_UPDATES.why.bigJump });
+    expect(s.rows.find((r) => r.id === 'opencode')).toMatchObject({ mode: 'auto', major: true, command: AGENT_UPDATES.commands.opencodeMajor });
+    await w.svc.run({ ids: ['opencode'] }); await w.settle();
+    const row = w.svc.state().rows.find((r) => r.id === 'opencode')!;
+    expect(row).toMatchObject({ status: 'updated', installed: '2.5.1', undoable: true });
+    expect(w.calls).toContain('/h/.opencode/bin/opencode upgrade --major');
+    const backups = [...mem.keys()].filter((k) => k.startsWith('/b/opencode/'));
+    const program = backups.find((k) => k.endsWith('/program'))!;
+    expect(mem.get(program)).toBe('BIN-1.19.6');
+    const config = backups.find((k) => k.endsWith('opencode.json'))!;
+    expect(mem.has(config)).toBe(true);
+    // Private copies: folders 0700, the program 0700, settings and the manifest 0600.
+    expect(modes.get('/b/opencode')).toBe(0o700);
+    expect(modes.get(program.replace('/program', ''))).toBe(0o700);
+    expect(modes.get(program)).toBe(0o700);
+    expect(modes.get(config)).toBe(0o600);
+    expect(modes.get(backups.find((k) => k.endsWith('manifest.json'))!)).toBe(0o600);
+    // Undo puts the old program back onto the agent's own file and proves it.
+    w.installed.opencode = '1.19.6';
+    const after = await w.svc.undo('opencode');
+    expect(restored).toEqual([[program, '/h/.opencode/bin/opencode']]);
+    expect(mem.get('/h/.opencode/bin/opencode')).toBe('BIN-1.19.6');
+    expect(after.rows.find((r) => r.id === 'opencode')).toMatchObject({ installed: '1.19.6', major: true });
+    expect(backups.every((k) => mem.has(k))).toBe(true); // backups are never deleted
+  });
+
+  it('IDX-1706: when the old program cannot be copied aside, nothing is run', async () => {
+    const files: BackupFs = { ...memFs(new Map()).files, copy: async () => { throw new Error('disk full'); } };
+    const w = world({ installed: { opencode: '1.19.6' }, newest: { opencode: '2.5.1' }, files });
+    await w.svc.get(); await w.svc.run({ ids: ['opencode'] }); await w.settle();
+    expect(w.svc.state().rows.find((r) => r.id === 'opencode')).toMatchObject({ status: 'failed', error: AGENT_UPDATES.major.backupFailed });
+    expect(w.calls.some((c) => c.includes('upgrade'))).toBe(false);
+  });
+
+  it('IDX-1706 security: an id that is not a known agent is refused (no path traversal), by the schema and by the service', async () => {
+    expect(AgentUpdatesUndoParams.safeParse({ id: '../../etc' }).success).toBe(false);
+    expect(AgentUpdatesUndoParams.safeParse({ id: 'opencode' }).success).toBe(true);
+    const mem = new Map<string, string>([['/h/.opencode/bin/opencode', 'BIN-1.19.6']]);
+    const { files, restored, modes } = memFs(mem);
+    const w = world({ installed: { opencode: '1.19.6' }, newest: { opencode: '2.5.1' }, files });
+    await w.svc.get();
+    const out = await w.svc.undo('../../etc');
+    expect(restored).toEqual([]);
+    expect(modes.size).toBe(0); // nothing was created
+    expect(out.rows.some((r) => r.error?.includes(AGENT_UPDATES.major.unknownAgent))).toBe(false); // no row for it
+  });
+
+  it('IDX-1706 security: a backup folder that leads outside the backup root is refused: nothing is copied and nothing is run', async () => {
+    const mem = new Map<string, string>([['/h/.opencode/bin/opencode', 'BIN-1.19.6']]);
+    const { files } = memFs(mem, { '/b/opencode': '/somewhere/else' });
+    const w = world({ installed: { opencode: '1.19.6' }, newest: { opencode: '2.5.1' }, files, onUpdate: upgradeTo2(mem) });
+    await w.svc.get(); await w.svc.run({ ids: ['opencode'] }); await w.settle();
+    expect(w.svc.state().rows.find((r) => r.id === 'opencode')).toMatchObject({ status: 'failed', error: AGENT_UPDATES.major.backupFailed });
+    expect([...mem.keys()].filter((k) => k.includes('/program'))).toEqual([]);
+    expect(w.calls.some((c) => c.includes('upgrade'))).toBe(false);
+  });
+
+  it('IDX-1706 security: a manifest is only information: Undo never restores from or onto a path it names, and runs --version only on the found program', async () => {
+    const mem = new Map<string, string>([
+      ['/h/.opencode/bin/opencode', 'BIN-2.5.1'],
+      ['/b/opencode/5/program', 'GOOD-OLD'],
+      ['/b/opencode/5/manifest.json', JSON.stringify({ agent: 'opencode', at: 5, version: '1.19.6', configs: [], target: '/usr/bin/evil', binary: '/tmp/evil', file: '/tmp/evil' })],
+      ['/tmp/evil', 'EVIL'],
+    ]);
+    const { files, restored } = memFs(mem);
+    const w = world({ installed: { opencode: '1.19.6' }, newest: { opencode: '2.5.1' }, files });
+    await w.svc.get();
+    await w.svc.undo('opencode');
+    expect(restored).toEqual([['/b/opencode/5/program', '/h/.opencode/bin/opencode']]);
+    expect(w.calls.filter((c) => c.includes('evil'))).toEqual([]);
+    expect(mem.get('/usr/bin/evil')).toBeUndefined();
+  });
+
+  it('IDX-1706 security: with no discovered program Undo fails with a clear reason and restores nothing', async () => {
+    const mem = new Map<string, string>([['/b/opencode/5/program', 'OLD'], ['/b/opencode/5/manifest.json', '{}']]);
+    const { files, restored } = memFs(mem);
+    const w = world({ installed: { opencode: '' }, newest: { opencode: '2.5.1' }, files });
+    const out = await w.svc.undo('opencode');
+    expect(restored).toEqual([]);
+    expect(out.rows).toEqual([]); // nothing found, no row to mark
   });
 
   it('waits for a chat that uses an agent whose files are replaced in place', async () => {

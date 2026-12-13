@@ -55,16 +55,20 @@ describe('ticket 1580 All chats: what is listed', () => {
     expect(ids(listChats(all, { filter: 'needsYou', query: '' }))).toEqual(['d']);
     expect(ids(listChats(all, { filter: 'pinned', query: '' }))).toEqual(['c']);
   });
-  it('search: every word must match in the title or the one line of what the chat did', () => {
-    expect(ids(listChats(items, { filter: 'all', query: 'billing' }))).toEqual(['b']);
+  it('search: every word must match in the title, the one line of what the chat did or the project name', () => {
+    expect(ids(listChats(items, { filter: 'all', query: 'billing export' }))).toEqual(['b']);
     expect(ids(listChats(items, { filter: 'all', query: 'striped rows' }))).toEqual(['c']);
     expect(listChats(items, { filter: 'all', query: 'nothing here' })).toEqual([]);
+  });
+  it('IDX-1711: a project name finds that project\'s chats, newest first, its tab open or closed', () => {
+    expect(ids(listChats(items, { filter: 'all', query: 'billing' }))).toEqual(['b', 'c', 'd']);
+    expect(items.find((c) => c.id === 'c')).toMatchObject({ projectName: 'billing' });
   });
   it('the pills count what the list shows; the index count stands in for outside chats not read yet', () => {
     const all = [...items, toOutsideItem(hit('1'))];
     expect(filterCounts(all)).toEqual({ all: 6, app: 5, outside: 1, needsYou: 1, pinned: 1 });
     expect(filterCounts(all, '', 35)).toEqual({ all: 40, app: 5, outside: 35, needsYou: 1, pinned: 1 });
-    expect(filterCounts(all, 'billing', 35)).toMatchObject({ all: 1, outside: 0 });
+    expect(filterCounts(all, 'export', 35)).toMatchObject({ all: 1, outside: 0 });
   });
 });
 

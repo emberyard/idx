@@ -17,6 +17,7 @@ import { usePrefs } from '../theme/prefs';
 import { TurnTag } from '../chat/TurnTag';
 import { SettingsView } from '../settings/SettingsView';
 import { SettingsNav } from '../settings/SettingsNav';
+import { useSettingsLook, visibleLooks } from '../settings/look';
 
 /** ticket 737 S0 (Labs ▸ Simpler layout, ships On): one Put away, one fold, no Watch / Your turn, one vocabulary, a short chat menu, nine Settings sections. */
 const now = Date.now();
@@ -42,8 +43,7 @@ const noop = () => undefined;
 const ops = (): ChatActionOps => ({
   rename: noop, pin: noop, fork: noop, retry: noop, rewind: noop, stop: noop, archive: noop, popOut: noop, dockBack: noop, showTerminal: noop, showChat: noop,
   copyAnswer: noop, copyTranscript: noop, copyMarkdown: noop, copyId: noop, copyResume: noop, runShell: noop,
-  comeBack: noop, clearComeBack: noop, markHandled: noop, park: noop, unpark: noop, snoozePreset: noop, wakeNow: noop,
-  snooze: noop, clearSnooze: noop, expectTime: noop, expectCost: noop, clearExpect: noop, putAway: noop, bringBack: noop,
+  bringBack: noop,
 });
 const LEGACY = ['comeBack', 'clearComeBack', 'markHandled', 'park', 'unpark', 'snoozeChat', 'wakeChat', 'snooze', 'clearSnooze', 'expect'];
 
@@ -151,7 +151,7 @@ describe('Put away in the sidebar', () => {
     expect(screen.getByRole('menuitem', { name: new RegExp(`^${CHAT_ACTIONS.archive.label}`) })).toBeInTheDocument();
     await user.click(screen.getByRole('menuitem', { name: /^All actions/ }));
     await screen.findByRole('textbox', { name: 'Actions for this chat' }, { timeout: 15_000 });
-    for (const gone of [PUT_AWAY.copy.menu, SNOOZE.copy.menu, CHAT_ACTIONS.park.label, CHAT_ACTIONS.comeBack.label, CHAT_ACTIONS.markHandled.label, CHAT_ACTIONS.snooze.label]) {
+    for (const gone of [PUT_AWAY.copy.menu, SNOOZE.copy.menu, 'Done with this', 'Come back to this', 'Mark as handled', 'Snooze Watch alerts']) {
       expect(screen.queryByRole('option', { name: gone }), gone).toBeNull();
     }
   });
@@ -208,12 +208,23 @@ describe('one attention vocabulary', () => {
 
 describe('Settings sections', () => {
   const visibleRows = () => [...document.querySelectorAll('[data-settings-row]')].filter((r) => !r.closest('[data-advanced-rows]')).length;
-  it('the nav lists the sections a person directing agents uses', () => {
+  it('the nav lists 8 sections, in this order; Diagnostics, Labs and What IDX can do are not in it', () => {
     renderWithIdx(<SettingsNav />, { state: { view: 'settings', settingsSection: 'general' } });
     const nav = screen.getByRole('navigation', { name: 'Settings' });
     const labels = within(nav).getAllByRole('button').map((b) => b.textContent);
-    expect(labels).toEqual(['What IDX can do', 'Agents and accounts', 'Trust and permissions', 'Limits', 'Chats', 'Memory and instructions', 'Toolbox', 'Phone', 'Voice', 'Notifications', 'Appearance', 'Data and privacy', 'Labs', 'About and updates']);
+    expect(labels).toEqual(['Agents', 'Safety', 'Chats', 'Notifications', 'Appearance', 'Tools and memory', 'Phone', 'Data and about']);
+    expect(labels).toHaveLength(8);
+    expect(SIMPLER.copy.wayBackBody).toContain('Settings in 8 sections');
     expect(screen.queryByTestId('settings-nav-advanced')).toBeNull();
+    expect(screen.queryByTestId('settings-nav-diagnostics')).toBeNull();
+  });
+  it.each(visibleLooks().map((item) => [item.label, item.id, item.section] as const))('%s shows at most its row budget before Advanced is opened (IDX-1680)', (_label, id, section) => {
+    useSettingsLook.getState().setActive(true);
+    useSettingsLook.getState().set(id);
+    renderWithIdx(<SettingsView />, { client: createFakeHost({ 'mcp.status': () => ({ servers: [], sessionId: null }) } as never), state: { view: 'settings', settingsSection: section } });
+    const n = visibleRows();
+    expect(n).toBeLessThanOrEqual(SIMPLER.maxSectionRows[id]!);
+    useSettingsLook.getState().clear();
   });
   it('General shows a short list before Advanced is opened; Advanced opens the rest', async () => {
     const { user } = renderWithIdx(<SettingsView />, { state: { view: 'settings', settingsSection: 'general' } });
@@ -225,8 +236,9 @@ describe('Settings sections', () => {
     expect(screen.getByRole('switch', { name: 'Copy on select' })).toBeInTheDocument();
     expect(screen.queryByRole('tab', { name: 'Chats' })).toBeNull();
   });
-  it('the Chat header and Show usage switches are gone; the line under each chat is one switch on Appearance', () => {
-    renderWithIdx(<SettingsView />, { state: { view: 'settings', settingsSection: 'appearance' } });
+  it('the Chat header and Show usage switches are gone; the line under each chat is one switch inside What chat rows show on Appearance', async () => {
+    const { user } = renderWithIdx(<SettingsView />, { state: { view: 'settings', settingsSection: 'appearance' } });
+    await user.click(document.querySelector<HTMLButtonElement>('[data-list-toggle="chat-rows"]')!); // IDX-1680: the chat-row switches are one list row
     expect(screen.getByRole('switch', { name: SIMPLER.copy.rowLineLabel })).toBeChecked();
     expect(screen.queryByRole('switch', { name: 'Chat header' })).toBeNull();
     expect(screen.queryByText('Watch')).toBeNull();

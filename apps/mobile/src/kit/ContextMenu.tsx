@@ -5,11 +5,15 @@ import { HAIRLINE, MEDIUM, RADIUS, SPACE, TYPE, useTheme } from '../theme';
 import { Icon, T, type IconName } from './base';
 import { Sheet } from './Sheet';
 import { useProbe } from '../probe';
+import { BrandMark } from '../BrandMark';
 
 export interface MenuItem {
   id: string; title: string; onPress: () => void;
   /** The SF Symbol at the start of the row. */
   icon?: IconName;
+  /** IDX-1677: a company mark (a `BrandIconId`) at the start of the row, drawn in the muted ink; `markLabel` is what VoiceOver hears for it. */
+  mark?: string;
+  markLabel?: string;
   /** A one-line explanation under the title (a mode's meaning). */
   detail?: string;
   /** The current choice: a check at the end, and "selected" for VoiceOver. */
@@ -33,6 +37,7 @@ export function MenuRow({ item, first, onPick }: { item: MenuItem; first: boolea
       style={({ pressed }) => [st.row, pressed ? { backgroundColor: c.hover } : null, item.disabled ? st.off : null]}>
       {!first ? <View style={[st.line, { backgroundColor: c.separator }, item.icon ? st.lineInset : null]} /> : null}
       {item.icon ? <Icon name={item.icon} color={item.destructive ? c['danger-text'] : c.foreground} size={SPACE.lg + SPACE.xs} /> : null}
+      {item.mark ? <BrandMark id={item.mark} size={16} mono={c['muted-foreground']} {...(item.markLabel ? { label: item.markLabel } : {})} /> : null}
       <View style={st.text}>
         <T style={[TYPE.body, MEDIUM, { color: ink }]} numberOfLines={2}>{item.title}</T>
         {item.detail ? <T style={[TYPE.footnote, { color: c['muted-foreground'] }]} numberOfLines={3}>{item.detail}</T> : null}

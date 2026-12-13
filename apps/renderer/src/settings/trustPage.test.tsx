@@ -27,26 +27,41 @@ function mount(initial: Record<string, unknown> = {}) {
   const r = renderWithIdx(<SettingsView />, { client, state: { view: 'settings', settingsSection: 'permissions' } });
   return { ...r, sets, resets };
 }
+type U = ReturnType<typeof mount>['user'];
+/** Open a closed list row (ticket 1680) so its rows mount. */
+const openList = async (user: U, name: 'away' | 'shell' | 'held') => { await user.click(document.querySelector(`[data-list-toggle="${name}"]`) as HTMLElement); await settle(); };
+const openAdvanced = async (user: U) => { for (const t of document.querySelectorAll<HTMLElement>('[data-advanced-toggle][aria-expanded=false]')) await user.click(t); await settle(); };
 const row = (k: string): HTMLElement => document.querySelector(`[data-setting-key="${k}"]`) as HTMLElement;
 
 beforeEach(() => usePrefs.setState({ ...DEFAULT_PREFS }));
 
 describe('IDX-1165 Trust: layout only', () => {
   it('every Trust key is on the page once, in the order of the spec', async () => {
-    mount();
+    const { user } = mount();
     await settle();
-    const keys = ['rememberModeChoice', 'approvalAwayMinutes', 'approvalCautionWhenAway', 'approvalBypassHeld', 'shellMode', 'runShellEnabled', 'runShellConfirmAll', 'runShellOff', 'runShellCustom', 'quietFilesAskFirst'];
-    for (const k of keys) expect(document.querySelectorAll(`[data-setting-key="${k}"]`), k).toHaveLength(1);
-    const sections = [...document.querySelectorAll('[data-settings-section]')].map((s) => s.getAttribute('data-settings-section'));
-    expect(sections).toEqual(['New chats start in', 'When I’m away', 'When a chat runs without asking', 'Shell commands', 'Always allowed', 'Files IDX changed', 'Agents on this Mac']);
+    const once = (ks: string[]) => { for (const k of ks) expect(document.querySelectorAll(`[data-setting-key="${k}"]`), k).toHaveLength(1); };
+    once(['rememberModeChoice']);
+    // One list opens at a time (ticket 1680): each list's keys are checked as it opens.
+    await openList(user, 'away');
+    once(['approvalAwayMinutes', 'approvalCautionWhenAway']);
+    await openList(user, 'shell');
+    once(['shellMode', 'runShellEnabled', 'runShellConfirmAll', 'runShellOff', 'runShellCustom']);
+    await openList(user, 'held');
+    once(['approvalBypassHeld']);
     expect(document.querySelectorAll('[data-held-category]')).toHaveLength(12); // IDX-1406: + Touch IDX’s own data
+    await openAdvanced(user);
+    once(['quietFilesAskFirst']);
+    const sections = [...document.querySelectorAll('[data-settings-section]')].map((s) => s.getAttribute('data-settings-section'));
+    expect(sections).toEqual(['New chats start in', 'When a chat runs without asking', 'Always allowed', 'Files IDX changed', 'Agents on this Mac', 'Advanced']);
   });
 
   it('a fresh install shows the defaults: Last used, every Run without asking kind Run and tell me, wait for me, Never (IDX-1183), cautious off', async () => {
-    mount();
+    const { user } = mount();
     await settle();
-    expect(within(row('rememberModeChoice')).getByRole('tab', { name: 'Last used' })).toHaveAttribute('aria-selected', 'true');
+    await openList(user, 'held');
     for (const el of document.querySelectorAll('[data-held-category]')) expect(el.getAttribute('data-held-choice')).toBe('notify');
+    await openList(user, 'away');
+    expect(within(row('rememberModeChoice')).getByRole('tab', { name: 'Last used' })).toHaveAttribute('aria-selected', 'true');
     expect(within(row('approvalTimeoutSec')).getByRole('button', { name: /Allow safe requests after: Never/ })).toBeInTheDocument();
     expect(within(row('approvalAwayMinutes')).getByRole('button', { name: /Answer questions for me: Wait/ })).toBeInTheDocument();
     expect(within(row('approvalCautionWhenAway')).getByRole('switch')).not.toBeChecked();
@@ -65,6 +80,7 @@ describe('IDX-1165 Trust: layout only', () => {
   it('an old safe-request timer stays visible as itself and never turns on answering questions and plans', async () => {
     const { user, sets } = mount({ approvalTimeoutSec: 60 });
     await settle();
+    await openList(user, 'away');
     expect(within(row('approvalTimeoutSec')).getByRole('button', { name: /Allow safe requests after: Within 60 s/ })).toBeInTheDocument();
     expect(within(row('approvalAwayMinutes')).getByRole('button', { name: /Answer questions for me: Wait/ })).toBeInTheDocument();
     await user.click(within(row('approvalTimeoutSec')).getByRole('button', { name: /Allow safe requests after:/ }));
@@ -75,6 +91,7 @@ describe('IDX-1165 Trust: layout only', () => {
   it('Answer questions for me: After 5 min writes only the minute wait; Wait writes 0 and never touches the seconds timer', async () => {
     const { user, sets } = mount();
     await settle();
+    await openList(user, 'away');
     await user.click(within(row('approvalAwayMinutes')).getByRole('button', { name: /Answer questions for me:/ }));
     await user.click(await screen.findByRole('menuitemcheckbox', { name: 'After 5 min' }));
     await waitFor(() => expect(sets.at(-1)).toEqual({ approvalAwayMinutes: 5 }));
@@ -87,6 +104,7 @@ describe('IDX-1165 Trust: layout only', () => {
   it('Allow cautious requests when I’m away writes {approvalCautionWhenAway}', async () => {
     const { user, sets } = mount();
     await settle();
+    await openList(user, 'away');
     await user.click(within(row('approvalCautionWhenAway')).getByRole('switch'));
     await waitFor(() => expect(sets.at(-1)).toEqual({ approvalCautionWhenAway: true }));
   });
@@ -94,6 +112,7 @@ describe('IDX-1165 Trust: layout only', () => {
   it('Run without asking kinds: Ask me first writes the same list; Reset all asks first and names the change', async () => {
     const { user, sets } = mount();
     await settle();
+    await openList(user, 'held');
     const publish = document.querySelector('[data-held-category=publish]') as HTMLElement;
     await user.click(within(publish).getByRole('radio', { name: BYPASS_HELD.copy.holdChoice }));
     await waitFor(() => expect(sets.at(-1)).toEqual({ approvalBypassHeld: ['publish'] }));
@@ -109,6 +128,7 @@ describe('IDX-1165 Trust: layout only', () => {
   it('You said stop asking: Ask again drops one kind in one project; the reset asks first', async () => {
     const { user, sets } = mount({ approvalBypassAllowed: { p1: ['publish:vercel deploy', 'download:ollama pull'] } });
     await settle();
+    await openList(user, 'held');
     const learned = document.querySelectorAll('[data-bypass-learned]');
     expect(learned).toHaveLength(2);
     await user.click(within(learned[0] as HTMLElement).getByRole('button', { name: BYPASS_HELD.copy.remove }));
@@ -125,6 +145,7 @@ describe('IDX-1165 Trust: layout only', () => {
   it('Shell commands: ! in the message box writes {shellMode}; the Run rows write the same prefs', async () => {
     const { user, sets } = mount();
     await settle();
+    await openList(user, 'shell');
     await user.click(within(row('shellMode')).getByRole('switch'));
     await waitFor(() => expect(sets.at(-1)).toEqual({ shellMode: false }));
     await user.click(within(row('runShellConfirmAll')).getByRole('switch'));
@@ -136,6 +157,7 @@ describe('IDX-1165 Trust: layout only', () => {
   it('Ask before skipping an agent’s trust question writes {quietFilesAskFirst} and has no reset icon', async () => {
     const { user, sets } = mount();
     await settle();
+    await openAdvanced(user);
     await user.click(within(row('quietFilesAskFirst')).getByRole('switch'));
     await waitFor(() => expect(sets.at(-1)).toEqual({ quietFilesAskFirst: true }));
     expect(row('quietFilesAskFirst').querySelector('[data-testid=setting-reset]')).toBeNull();

@@ -32,7 +32,7 @@ describe('Settings > Shared context (ticket 487)', () => {
     await waitFor(() => expect(box).toBeEnabled());
     expect(box).not.toBeChecked();
     expect(screen.queryByRole('button', { name: `${U.previewButton}: site` })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Context pointers: more' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Notes for agents: more' })).toBeNull();
     expect(document.querySelectorAll('[data-setting-key="intelFilesEnabled"]')).toHaveLength(1);
     expect(calls(h.client, 'intel.apply')).toEqual([]);
   });
@@ -92,7 +92,7 @@ describe('Settings > Shared context (ticket 487)', () => {
     const h = host({ intelFilesEnabled: true, intelFiles: { p1: { file: 'AGENTS.md', created: true, at: 1 } } });
     const { user } = renderWithIdx(<IntelSettings />, { client: h.client, state });
     await screen.findByText(U.writtenCreated);
-    await user.click(screen.getByRole('button', { name: 'Context pointers: more' }));
+    await user.click(screen.getByRole('button', { name: 'Notes for agents: more' }));
     await user.click(await screen.findByRole('menuitem', { name: U.resetButton }));
     const dlg = await screen.findByRole('dialog');
     expect(calls(h.client, 'intel.remove')).toEqual([]);

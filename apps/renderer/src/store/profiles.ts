@@ -1,4 +1,4 @@
-import { ACCOUNT_KIND_INFO, AGY_CHAT, DEFAULT_PROFILE_ID, agyChatDeclared, TERMINAL_START_CLIS, type AccountKindInfo, type AgentChoice } from '#config';
+import { ACCOUNT_KIND_INFO, DEFAULT_PROFILE_ID, agyChatDeclared, TERMINAL_START_CLIS, type AccountKindInfo, type AgentChoice } from '#config';
 import type { Profile } from '../host/rpc';
 import { usePrefs } from '../theme/prefs';
 
@@ -11,10 +11,10 @@ export const isAntigravityAgent = (p: Pick<Profile, 'kind' | 'provider'> | undef
   p !== undefined && kindInfo(p).agent === 'antigravity';
 /**
  * ticket 275: an Antigravity account whose chats still open in the terminal.
- * Chats open in the chat view only for an account that turned on the chat view switch (or is a business account).
+ * ticket 1705: chats open in the chat view by default; only an account with a stored Off (and not a business one) is a terminal account.
  */
 export const isAntigravity = (p: (Pick<Profile, 'kind' | 'provider'> & { env?: Profile['env'] | undefined }) | undefined): boolean =>
-  isAntigravityAgent(p) && !AGY_CHAT.consumerChatAllowed && !agyChatDeclared(Object.keys(p?.env ?? {}));
+  isAntigravityAgent(p) && !agyChatDeclared(Object.keys(p?.env ?? {}));
 /** Billed per token: never auto-selected, never a fallback, one confirm per project. */
 export const isMetered = (p: Pick<Profile, 'kind' | 'provider' | 'metered'>): boolean => p.metered ?? kindInfo(p).metered;
 /** The user confirmed this metered account for this project (always true for a non-metered one). */
@@ -43,7 +43,8 @@ function accountOfCli(profiles: readonly Profile[], projectId: string | null, cl
   const mine = new Set(profiles.filter((p) => !isMetered(p) && agentChoiceOf(p) === cli).map((p) => p.id));
   const prefs = usePrefs.getState();
   const used = (id: string | undefined | null) => (id !== undefined && id !== null && mine.has(id) ? id : undefined);
-  return used(projectId ? prefs.profileByProject[projectId] : undefined) ?? used(prefs.lastProfileByCli[cli]) ?? used(prefs.lastProfileId) ?? used(prefs.defaultProfileId) ?? [...mine][0];
+  // ticket 1720: the account last used with this CLI on ANY chat comes first; a project's own memory is only a fallback.
+  return used(prefs.lastProfileByCli[cli]) ?? used(projectId ? prefs.profileByProject[projectId] : undefined) ?? used(prefs.lastProfileId) ?? used(prefs.defaultProfileId) ?? [...mine][0];
 }
 
 /**
@@ -79,8 +80,8 @@ function pickAccount(profiles: readonly Profile[], projectId: string | null, rec
   const candidates = [
     projectId ? prefs.defaultAccountByProject[projectId] : undefined, // ticket 288: the pinned default wins over the last one used
     cli ? accountOfCli(profiles, projectId, cli) : undefined,
+    prefs.lastProfileId ?? undefined, // ticket 1720: the account last used on any chat beats the project's own memory
     projectId ? prefs.profileByProject[projectId] : undefined,
-    prefs.lastProfileId ?? undefined,
     prefs.defaultProfileId ?? undefined,
     ...recent,
     DEFAULT_PROFILE_ID,

@@ -16,7 +16,7 @@ import { diagnoseFindings, type DiagnoseFacts, type DiagnoseLinkFact } from '@id
 import type { AccountConfig, AccountDetails, AccountDiagnosis, AccountFolderState, AccountStatus, AccountUsage, ModelInfo, UsageCheck } from '@idx/protocol/schemas';
 import type { Log } from '../context.js';
 import type { ProfileService } from '../profiles/profile-service.js';
-import { customModels, geminiAuthTypeFor, hostOf, isLocalUrl, normalizeBaseUrl, probeHomeBlock, type LaunchEnv } from './account-env.js';
+import { customModels, gatewayBase, gatewayUrlProblem, geminiAuthTypeFor, hostOf, isLocalUrl, normalizeBaseUrl, probeHomeBlock, type LaunchEnv } from './account-env.js';
 import { clearAnswered, freshUsage, mergeRateLimit, type AccountMetaStore } from './account-meta.js';
 
 /** IDX-78: what one model probe under an account's env reports (models + the SDK's accountInfo()). */
@@ -120,6 +120,8 @@ export interface AccountServiceDeps {
   kimiProbe?: ((launch: LaunchEnv) => Promise<{ models: ModelInfo[]; modes: string[] }>) | undefined;
   /** IDX-970: the same for an OpenCode account (models + modes from `session/new`). Never sends `authenticate` or a prompt. */
   opencodeProbe?: ((launch: LaunchEnv) => Promise<{ models: ModelInfo[]; modes: string[] }>) | undefined;
+  /** IDX-1700: puts Venice's own price, privacy and uncensored facts on the `venice/*` rows of an OpenCode list (never stored with the remembered list; a failure returns the list unchanged). */
+  veniceJoin?: ((models: readonly ModelInfo[]) => Promise<ModelInfo[]>) | undefined;
   /** IDX-370: when this account's newest real reply (any chat, not a limit message) was written, from the chat store. Absent = unknown. */
   lastAnswerAt?: ((accountId: string) => number | undefined) | undefined;
   /** IDX-277: Reveal in Finder for a folder (tests pass a recorder). Default: `open -R`. */
@@ -311,7 +313,7 @@ export class AccountService {
     if (info.agent === 'kimi') throw new Error(KIMI_CLI.signInHint('kimi')); // IDX-969: IDX never starts a Kimi sign-in
     if (info.agent === 'codex') throw new Error(CODEX_CLI.signInHint('codex')); // IDX-1167: IDX never starts a Codex sign-in (the owner runs `codex login` in a terminal)
     if (info.agent === 'opencode') throw new Error(OPENCODE_CLI.signInHint('opencode')); // IDX-970: IDX never starts an OpenCode sign-in
-    if (!info.signIn) throw new Error(`${info.label} has no sign-in; it uses the details saved in Settings ▸ Agents and accounts`);
+    if (!info.signIn) throw new Error(`${info.label} has no sign-in; it uses the details saved in Settings ▸ Agents`);
     if (info.agent === 'antigravity') {
       if (logout) throw new Error('Sign out inside agy (its own /logout); IDX does not do it for you');
       if (!this.d.agyPath) throw new Error(ANTIGRAVITY.copy.notFound);
@@ -363,7 +365,7 @@ export class AccountService {
       launch = await this.d.profiles.resolveLaunch(id);
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
-      return { ...base, state: 'incomplete', detail: msg.replace(/^[^:]*: /, '').replace(/\. Finish it in Settings ▸ Agents and accounts\.$/, '') };
+      return { ...base, state: 'incomplete', detail: msg.replace(/^[^:]*: /, '').replace(/\. Finish it in Settings ▸ Agents\.$/, '') };
     }
     if (kind === 'claude-custom') {
       const p = this.d.profiles.get(id);
@@ -724,6 +726,12 @@ export class AccountService {
    * remembered this waits for the promptless probe (the menu shows "Loading models…"), and says why when it fails.
    */
   async #agentModels(id: string, agent: 'grok' | 'cursor' | 'kimi' | 'opencode' | 'codex' | 'dsh', probing = true): Promise<AccountModels> {
+    const got = await this.#agentModelsRaw(id, agent, probing);
+    if (agent !== 'opencode' || !this.d.veniceJoin || got.models.length === 0) return got;
+    return { ...got, models: await this.d.veniceJoin(got.models).catch(() => got.models) };
+  }
+
+  async #agentModelsRaw(id: string, agent: 'grok' | 'cursor' | 'kimi' | 'opencode' | 'codex' | 'dsh', probing = true): Promise<AccountModels> {
     const probed = agent === 'dsh' ? undefined : agent;
     const probe = probed === undefined ? undefined : this.#probeOf(probed);
     const name = agent === 'grok' ? 'Grok' : agent === 'codex' ? 'Codex' : agent === 'kimi' ? 'Kimi' : agent === 'opencode' ? 'OpenCode' : agent === 'dsh' ? 'DeepSeek Harness' : 'Cursor';
@@ -881,7 +889,7 @@ export class AccountService {
         const host = url ? new URL(url).host : (c.baseUrl ?? '');
         return { models: configured(ids), source: 'configured', detail: ACCOUNTS.custom.discoverCopy.notRunning(host) };
       }
-      return { models: configured(ids), source: 'configured', ...(ids.length ? {} : { detail: 'Add model ids in Settings ▸ Agents and accounts' }) };
+      return { models: configured(ids), source: 'configured', ...(ids.length ? {} : { detail: 'Add model ids in Settings ▸ Agents' }) };
     }
     if (kind === 'claude-bedrock' || kind === 'claude-vertex') {
       const ids = [...new Set([c.model, c.opusModel, c.sonnetModel, c.haikuModel].filter((v): v is string => typeof v === 'string' && v.trim() !== ''))];
@@ -1024,6 +1032,25 @@ export class AccountService {
       }
     }
     return last;
+  }
+
+  /**
+   * IDX-1688 "Check" for a gateway address: one GET to the address, nothing sent with it (no token, no key, no login), no redirect
+   * followed, capped at `ACCOUNTS.gateway.checkTimeoutMs`. Any HTTP answer means the gateway is there; only no answer is "Not reachable".
+   */
+  async checkGateway(p: { url: string }): Promise<{ ok: boolean; url: string; status?: number; detail: string }> {
+    const G = ACCOUNTS.gateway.copy;
+    const bad = gatewayUrlProblem(p.url);
+    const url = gatewayBase(p.url);
+    if (url === undefined) return { ok: false, url: p.url, detail: p.url.trim() === '' ? G.enterFirst : bad ?? G.invalid };
+    const doFetch: FetchFn = this.d.fetch ?? ((u, init) => fetch(u, init));
+    try {
+      const r = await doFetch(url, { method: 'GET', headers: { accept: '*/*' }, redirect: 'manual', signal: AbortSignal.timeout(ACCOUNTS.gateway.checkTimeoutMs) });
+      return { ok: true, url, status: r.status, detail: `${G.reachable} (HTTP ${r.status})` };
+    } catch (e) {
+      const why = e instanceof Error ? (e.name === 'TimeoutError' ? 'timed out' : e.message) : String(e);
+      return { ok: false, url, detail: `${G.notReachable} (${why})` };
+    }
   }
 
   private async claudeStatus(launch: LaunchEnv, patient = false): Promise<Pick<AccountStatus, 'state' | 'detail' | 'details' | 'problem' | 'elapsedMs'>> {
@@ -1177,7 +1204,7 @@ export class AccountService {
     let incomplete: string | undefined;
     try { launch = await this.d.profiles.resolveLaunch(id, { prepare: false }); } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
-      incomplete = msg.replace(/^[^:]*: /, '').replace(/\. Finish it in Settings ▸ Agents and accounts\.$/, '');
+      incomplete = msg.replace(/^[^:]*: /, '').replace(/\. Finish it in Settings ▸ Agents\.$/, '');
       lines.push(`Account setup: ${msg}`);
     }
     await loginEnvReady();

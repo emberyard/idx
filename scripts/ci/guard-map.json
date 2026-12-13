@@ -291,6 +291,12 @@
         "apps/renderer/src/",
         "apps/desktop/src/"
       ]
+    },
+    {
+      "test": "apps/host/test/journeys/limit-real-lines.journey.test.ts",
+      "scans": [
+        "packages/protocol/fixtures/real-cli/"
+      ]
     }
   ],
   "notGuards": {

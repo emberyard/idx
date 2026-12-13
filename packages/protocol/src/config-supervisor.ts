@@ -44,7 +44,7 @@ export const SUPERVISOR = {
     },
     budget: {
       word: 'Budget', label: 'Chat spend crossed its budget',
-      help: 'The chat\'s cost, as its agent reports it, reached the chat budget in Settings ▸ Limits ▸ Spend alerts. Without a budget there is nothing to cross; an agent that reports no cost is "not measured", never zero.',
+      help: 'The chat\'s cost, as its agent reports it, reached the chat budget in Settings ▸ Notifications ▸ Spend alerts. Without a budget there is nothing to cross; an agent that reports no cost is "not measured", never zero.',
       unit: '', defaultValue: 0, limits: limits(0, 0),
     },
   } as Readonly<Record<SupervisorRuleId, RuleRow>>,
@@ -68,7 +68,7 @@ export const SUPERVISOR = {
   /** Characters of a tool name and its input kept in a reason. */
   maxCallChars: 80,
   copy: {
-    section: 'Supervisor',
+    section: 'Chat flags',
     hint: 'Watches every working chat by rules, with no model and no cost. A flag says what it saw and the numbers behind it; it never stops or changes a chat.',
     empty: 'No flags. Every working chat looks fine.',
     off: 'The Supervisor is off.',
@@ -91,7 +91,7 @@ export const SUPERVISOR = {
     on: 'On', off2: 'Off',
     reset: 'Reset to default',
     invalid: (min: number, max: number): string => `Enter a whole number from ${min} to ${max}.`,
-    settingsNote: 'Rules only: nothing here calls a model or the network. Changes apply on the next check. The chat budget is Settings ▸ Limits ▸ Spend alerts.',
+    settingsNote: 'Rules only: nothing here calls a model or the network. Changes apply on the next check. The chat budget is Settings ▸ Notifications ▸ Spend alerts.',
   },
 } as const;
 

@@ -44,7 +44,7 @@ export interface QuietFilesDeps {
   dataDir: string;
   projects: { get(id: string): { id: string; name: string; path: string }; list(): Array<{ id: string; name: string; path: string }> };
   runtime?: TrustRuntime | undefined;
-  /** IDX-703: true when shared context pointers were written into this project's AGENTS.md (then the CLAUDE.md import is offered). */
+  /** IDX-703: true when shared notes for agents were written into this project's AGENTS.md (then the CLAUDE.md import is offered). */
   sharing?: ((projectId: string) => boolean) | undefined;
   now?: (() => number) | undefined;
   log?: ((message: string) => void) | undefined;

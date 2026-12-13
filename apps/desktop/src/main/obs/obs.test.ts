@@ -46,6 +46,14 @@ describe('MainObservability capture paths', () => {
     expect(raw).toContain('~/x');
   });
 
+  it('IDX-1710: a renderer that is gone leaves a line in logs/main.jsonl with its reason; a clean exit does not', () => {
+    const { obs } = setup();
+    obs.processGone('renderer', 'killed', 15, true);
+    obs.processGone('renderer', 'clean-exit', 0, true);
+    const lines = readFileSync(obs.logFile.path, 'utf8').trim().split('\n').map((l) => JSON.parse(l) as { level: string; msg: string });
+    expect(lines.filter((l) => l.msg.includes('process ended'))).toEqual([expect.objectContaining({ level: 'error', msg: 'renderer process ended: killed (exit 15)' })]);
+  });
+
   it('caps renderer reports per window per minute', () => {
     let t = 0;
     const { obs } = setup(() => t);
@@ -55,6 +63,23 @@ describe('MainObservability capture paths', () => {
     t += 61_000;
     expect(obs.rendererError('w1', { component: 'x', kind: 'onerror', message: 'later' }, false)).toBe(true);
     expect(obs.diagnostics().errors[0]).toMatchObject({ component: 'renderer.x', context: { windowId: 'w1' } });
+  });
+
+  it('IDX-1679: a window error also leaves one line in logs/main.jsonl, once per distinct error per minute, without chat text', () => {
+    let t = 0;
+    const { obs, dataDir } = setup(() => t);
+    const e = { component: 'The transcript', kind: 'boundary', message: `render failed at ${HOME}/x`, stack: `Error: render failed\n    at ${HOME}/y.tsx:1:1` };
+    for (let i = 0; i < 20; i++) obs.rendererError('w1', e, false);
+    const lines = readFileSync(join(dataDir, 'logs', OBSERVABILITY.log.mainFile), 'utf8').trim().split('\n').map((l) => JSON.parse(l) as Record<string, unknown>);
+    const mine = lines.filter((l) => l.component === 'renderer');
+    expect(mine).toHaveLength(1);
+    expect(mine[0]).toMatchObject({ level: 'error' });
+    expect(String(mine[0]!.msg)).toContain('The transcript');
+    expect(JSON.stringify(mine[0])).not.toContain(HOME);
+    t += 61_000;
+    obs.rendererError('w1', e, false);
+    const again = readFileSync(join(dataDir, 'logs', OBSERVABILITY.log.mainFile), 'utf8').trim().split('\n').filter((l) => l.includes('"renderer"'));
+    expect(again).toHaveLength(2);
   });
 
   it('records each new crash dump once and keeps at most maxDumps', () => {

@@ -187,7 +187,7 @@ describe('IDX-1558: Restart to Update asks in the app, at once', () => {
     await act(async () => { armUpdate(); });
     const card = await ui.findByTestId('update-progress');
     expect(card.getAttribute('data-waiting')).toBe('true');
-    expect(within(card).getByTestId('update-ready-reason')).toHaveTextContent('Waiting: 1 chat working.');
+    expect(within(card).getByTestId('update-ready-reason')).toHaveTextContent('Waiting for 1 chat to finish.');
     expect(within(card).getByRole('button', { name: UPDATE_READY.restartNow })).toBeTruthy();
     await userEvent.click(within(card).getByTestId('update-ready-cancel'));
     expect(sheetState().armed).toBe(false);

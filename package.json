@@ -28,6 +28,7 @@
     "smoke:real": "node scripts/smoke-real.mjs",
     "record:acp": "node scripts/record-acp.mjs",
     "drift:fakes": "node scripts/drift-fakes.mjs",
+    "check:journeys": "pnpm --dir packages/protocol exec vitest run test/real-shapes.test.ts && pnpm --dir apps/host exec vitest run test/journeys && pnpm --dir apps/renderer exec vitest run -c vitest.journeys.config.ts",
     "check:models": "node scripts/check-models.mjs",
     "check:harness-versions": "node scripts/check-harness-versions.mjs",
     "live:affected": "node scripts/live/select-suites.mjs --run",
@@ -144,6 +145,7 @@
     "live:permissions": "node scripts/live/permissions-test.mjs",
     "live:sendnow": "node --no-warnings scripts/live/sendnow-check.mjs",
     "live:firstopen": "node --no-warnings scripts/live/chat-first-open.mjs",
+    "live:firstopensteps": "node --no-warnings scripts/live/first-open-steps.mjs",
     "live:latency": "node --no-warnings scripts/live/send-latency-check.mjs",
     "live:links": "node --no-warnings scripts/live/links-check.mjs",
     "live:pagescope": "node --no-warnings scripts/live/local-page-scope-check.mjs",
@@ -185,7 +187,8 @@
     "live:explore": "node --no-warnings scripts/live/explore-sweep.mjs",
     "live:heavytiming": "node --no-warnings scripts/live/heavy-timing.mjs",
     "live:restart": "node --no-warnings scripts/live/restart-check.mjs",
-    "bench:chat": "node scripts/bench/chat-bench.mjs"
+    "bench:chat": "node scripts/bench/chat-bench.mjs",
+    "bench:hot": "node --no-warnings scripts/bench/host-hot-paths.mjs"
   },
   "devDependencies": {
     "typescript": "7.0.2",

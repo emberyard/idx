@@ -108,7 +108,7 @@ describe('tickets 1437 + 1438: one short welcome card', () => {
     expect(within(dlg).queryByText(/Let agents talk to/)).toBeNull();
     await user.click(within(dlg).getByRole('button', { name: FIRST_RUN.copy.moreInSettings }));
     expect(usePrefs.getState().firstRunSeen).toBe(true);
-    expect(store.getState()).toMatchObject({ view: 'settings', settingsSection: 'capabilities' });
+    expect(store.getState()).toMatchObject({ view: 'settings', settingsSection: 'profiles' });
   });
   it('a signed-in Codex is in Your agents', async () => {
     const client = host();

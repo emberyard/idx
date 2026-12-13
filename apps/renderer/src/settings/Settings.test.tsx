@@ -37,19 +37,14 @@ describe('Settings', () => {
     await user.click(screen.getByRole('button', { name: 'Back to chats' }));
     expect(store.getState().view).toBe('chat');
   });
-  it('ticket 1327: Diagnostics is one closed row under About and updates; a click or a link to it opens it in place', async () => {
-    const { user, unmount } = renderWithIdx(ui, { state: { view: 'settings', settingsSection: 'about' } });
-    const toggle = () => document.querySelector('[data-also-toggle="diagnostics"]') as HTMLElement;
-    expect(toggle()).toHaveAttribute('aria-expanded', 'false');
-    expect(toggle()).toHaveTextContent('Diagnostics');
-    expect(document.querySelector('[data-settings-section="Health"]')).toBeNull();
+  it('IDX-1680: the Labs page is gone; its old entry draws as the Beta features part of Chats, and Data and about has no Labs row', async () => {
+    const { unmount } = renderWithIdx(ui, { state: { view: 'settings', settingsSection: 'about' } });
+    expect(document.querySelector('[data-also-toggle="labs"]')).toBeNull();
+    expect(document.querySelector('[data-also-toggle="diagnostics"]')).toBeNull();
     expect(document.querySelector('[data-settings-section="Version and updates"]')).not.toBeNull();
-    await user.click(toggle());
-    expect(toggle()).toHaveAttribute('aria-expanded', 'true');
-    expect(document.querySelector('[data-settings-section="Health"]')).not.toBeNull();
     unmount();
-    renderWithIdx(ui, { state: { view: 'settings', settingsSection: 'diagnostics' } });
-    expect(toggle()).toHaveAttribute('aria-expanded', 'true');
+    renderWithIdx(ui, { state: { view: 'settings', settingsSection: 'labs' } });
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Chats');
   });
   it('IDX-498: Shortcuts lists the muted hints and "Remind me again" undoes one', async () => {
     const { useLearn } = await import('../keys/learnStore');
@@ -57,6 +52,7 @@ describe('Settings', () => {
     useLearn.setState({ state: { ...EMPTY_LEARN, muted: { 'sidebar.toggle': true } } });
     const { user } = renderWithIdx(ui, { state: { view: 'settings' } });
     await user.click(screen.getByRole('button', { name: 'Appearance' }));
+    for (const t of document.querySelectorAll('[data-advanced-toggle][aria-expanded=false]')) await user.click(t);
     const list = screen.getByTestId('muted-hints');
     expect(list).toHaveTextContent('Toggle sidebar');
     await user.click(within(list).getByRole('button', { name: 'Remind me again' }));
@@ -110,7 +106,7 @@ describe('Settings', () => {
   });
   it('IDX-786 S1: new chats start in one control, with no second mode switch or dropdown', async () => {
     const { user } = renderWithIdx(ui, { state: { view: 'settings' } });
-    await user.click(screen.getByRole('button', { name: 'Trust and permissions' }));
+    await user.click(screen.getByRole('button', { name: 'Safety' }));
     expect(screen.queryByRole('switch', { name: 'Start new chats in the mode I used last' })).toBeNull();
     expect(screen.queryByRole('button', { name: /Default permission mode/ })).toBeNull();
     const group = screen.getByRole('tablist', { name: 'Trust level' });
@@ -127,7 +123,7 @@ describe('Settings', () => {
     let days = 0;
     const client = createFakeHost({ 'settings.get': () => ({ sandboxCleanupDays: days }), 'settings.set': (p) => { days = p.sandboxCleanupDays ?? days; return { sandboxCleanupDays: days }; } });
     const { user } = renderWithIdx(ui, { client, state: { view: 'settings', settingsSection: 'data' } });
-    void user;
+    await openAdvanced(user, 'data');
     expect(screen.getByText('Archive idle sandboxes after')).toBeInTheDocument();
     expect(screen.getByText(DATA_PAGE.copy.sandboxHelp)).toBeInTheDocument();
     const trigger = await screen.findByRole('button', { name: 'Archive idle sandboxes after: Never' });
@@ -143,6 +139,7 @@ describe('Settings', () => {
     let on: boolean | undefined;
     const client = createFakeHost({ 'settings.get': () => ({ sandboxCleanupDays: 0, ...(on === undefined ? {} : { tidyEmptyChats: on }) }), 'settings.set': (p) => { on = p.tidyEmptyChats ?? on; return { sandboxCleanupDays: 0, ...(on === undefined ? {} : { tidyEmptyChats: on }) }; } });
     const { user } = renderWithIdx(ui, { client, state: { view: 'settings', settingsSection: 'data' } });
+    await openAdvanced(user, 'data');
     const box = await screen.findByRole('switch', { name: 'Archive empty chats' });
     await waitFor(() => expect(box).toBeEnabled());
     expect(box).toBeChecked();
@@ -195,7 +192,7 @@ describe('Settings', () => {
         : { id: p.id, state: 'signed-in', detail: 'Claude Max', checkedAt: 1 }),
     });
     const { user } = renderWithIdx(ui, { client, state: { view: 'settings', settingsSection: 'profiles' } });
-    expect(await screen.findByRole('heading', { name: 'Agents and accounts' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Agents' })).toBeInTheDocument();
     const bedrock = await screen.findByText('Bedrock', { selector: '[data-testid="account-name"]' }); // the at-a-glance strip names it too
     const row = bedrock.closest('[data-account]') as HTMLElement;
     expect(within(row).getByText('Metered')).toBeInTheDocument();

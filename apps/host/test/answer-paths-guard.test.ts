@@ -23,6 +23,7 @@ const ALLOWED: Record<string, { n: number; why: string }> = {
   'apps/phone/src/parts/Approve.tsx': { n: 4, why: 'phone press (Deny, medium confirm, hold, and Deny on the Undo toast for the Allow just pressed); low-risk Allow sends only after that press, when the shared Undo window ends (two bindings of the same sender: the page host and the card)' },
   'apps/phone/src/parts/PermissionCard.tsx': { n: 1, why: 'phone press' },
   'apps/mobile/src/chat/Approval.tsx': { n: 2, why: 'native phone press (Deny, medium confirm, hold, questions); low-risk Allow sends only after that press, when the shared Undo window ends (the sender registered with safeAllow)' },
+  'apps/mobile/src/chat/ReplyPin.tsx': { n: 1, why: 'native press on the request pinned above the message box (IDX-1592): Deny, or Allow only where the card itself takes one tap (medium, whole command); Low and High say Review and answer nothing' },
   'apps/mobile/src/net.ts': { n: 2, why: 'phone Inbox press (Allow after Undo, only the pressed request; Deny)' },
   'apps/mobile/src/screens/InboxV2.tsx': { n: 1, why: 'native Inbox Deny with a note, on a press' },
   // Plumbing

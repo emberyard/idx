@@ -21,6 +21,11 @@
       "types": "./dist/link-client.d.ts",
       "default": "./dist/link-client.js"
     },
+    "./phone": {
+      "@idx/source": "./src/phone-client.ts",
+      "types": "./dist/phone-client.d.ts",
+      "default": "./dist/phone-client.js"
+    },
     "./find": {
       "@idx/source": "./src/find-client.ts",
       "types": "./dist/find-client.d.ts",

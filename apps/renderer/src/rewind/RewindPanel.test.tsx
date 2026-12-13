@@ -125,6 +125,8 @@ describe('IDX-227 Rewind panel', () => {
     const { client, user, store } = renderWithIdx(<Harness />, { state: state('gemini') });
     handlers(client)['session.rewindPlan'] = () => ok({ provider: 'gemini', terminalFallback: true, code: { available: false, reason: C.geminiUnavailable, ...none }, conversation: { available: false, reason: C.geminiUnavailable } });
     handlers(client)['context.pack'] = () => ({ text: 'PACK BEFORE' });
+    handlers(client)['session.contextReview'] = () => ({ flags: [] }); // ticket 1680: the review lab is finished, so the card asks the host
+
     open();
     expect(await screen.findByTestId('rewind-restart')).toHaveTextContent(C.restartHereHelp('Gemini'));
     await user.click(screen.getByRole('button', { name: C.restartHere }));

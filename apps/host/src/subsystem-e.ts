@@ -63,6 +63,8 @@ export interface SubsystemEContext {
   onClaudeSession?: ((terminalId: string, providerSessionId: string) => void) | undefined;
   /** IDX-116: Claude Code's hook signals from a terminal tab (the chat it holds shows them). */
   onTerminalSignal?: ((terminalId: string, signal: HookSignal) => void) | undefined;
+  /** IDX-1669: a Claude launch line was typed into a tab (IDX hooks will report when it is up). */
+  onTerminalAgentTyped?: ((terminalId: string) => void) | undefined;
   /** IDX-416: working / finished derived from a hook-less CLI's terminal output (Gemini, agy). */
   onTerminalActivity?: ((terminalId: string, kind: ActivityKind) => void) | undefined;
   log?: Log | undefined;
@@ -145,6 +147,8 @@ export function registerSubsystemE(ctx: SubsystemEContext): SubsystemE {
     pauseChatForHandoff: (sid, tid) => ctx.pauseChatForHandoff(sid, tid),
     onEnded: ctx.onTerminalEnded,
     onClaudeSession: ctx.onClaudeSession,
+    onAgentTyped: ctx.onTerminalAgentTyped,
+    ...(ctx.dataDir === undefined ? {} : { launchDir: join(ctx.dataDir, TERMINAL.launchScriptDirName) }),
   });
   terminalsRef = terminals;
   const agentStarted = (id: string): void => {
@@ -197,6 +201,7 @@ export function subsystemEContextFrom(
     pauseChatForHandoff: (sessionId, terminalId) => host.sessions.pauseForHandoff(sessionId, terminalId),
     onTerminalEnded: (terminalId) => host.sessions.terminalEnded(terminalId),
     onTerminalSignal: (terminalId, signal) => host.sessions.terminalSignal(terminalId, signal),
+    onTerminalAgentTyped: (terminalId) => host.sessions.terminalAgentTyped(terminalId),
     onTerminalActivity: (terminalId, kind) => host.sessions.terminalActivity(terminalId, kind),
     profileEnv: (profileId) => host.profiles.resolveEnv(profileId ?? DEFAULT_PROFILE_ID),
     profileEnvUnset: async (profileId) => (await host.profiles.resolveLaunch(profileId ?? DEFAULT_PROFILE_ID)).unset,
