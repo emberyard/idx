@@ -2,7 +2,7 @@ import { plainMcpStep } from '@idx/protocol/job-failure';
 import { CHANGED_FILES, DETAILS, FOLDS, HOOK_BLOCK, PERMISSION_ANSWER, QUIET_WORK, RENDERER, STEP_ROWS } from '#config';
 import { tuned } from '../theme/prefs';
 import { Check, Code, Copy, FilePen, FileText, Globe, ImageOff, type LucideIcon, PanelRight, Search, SquareTerminal, Wrench } from 'lucide-react';
-import { createContext, useContext, useMemo, useState } from 'react';
+import { createContext, useContext, useMemo, useRef, useState } from 'react';
 import { useNow } from '../lib/useNow';
 import { cn } from '../lib/cn';
 import { useEditor } from '../lib/editor';
@@ -13,6 +13,7 @@ import { commandTitle } from './commandTitle';
 import { liveOutputNote, outputTail } from './liveOutput';
 import { commandHint, markedExitCode, stepResult, type StepResult } from './stepResult';
 import { LazyMarkdown as Markdown } from './LazyMarkdown';
+import { useFindHidden } from '../ui/findReveal';
 import { Disclosure } from './Disclosure';
 import { Linkified } from '../links/Linkified';
 import { WebLink } from './ChatLinks';
@@ -90,8 +91,11 @@ export function OutputBlock({ text: raw, error = false, label, lines = tuned('to
   }, [text, lines, fromEnd]);
   const shown = full ? text.slice(0, RENDERER.toolOutputMaxChars) : head;
   const omitted = full && text.length > RENDERER.toolOutputMaxChars ? text.length - RENDERER.toolOutputMaxChars : 0;
+  // ticket 1718: the part of a long output behind Show more is not in the page; find counts it and opens it for a match there.
+  const outRef = useRef<HTMLDivElement>(null);
+  useFindHidden(outRef, cut && !full && !(chipFor && chat && refOfCall(chipFor)?.kind === 'output'), () => (fromEnd ? text.slice(0, Math.max(0, text.length - head.length)) : text.slice(head.length)), () => setFull(true));
   return (
-    <div data-output data-error={error || undefined} className="min-w-0">
+    <div ref={outRef} data-output data-error={error || undefined} className="min-w-0">
       {label ? <p className="mb-1 text-xs text-muted-foreground">{label}</p> : null}
       {markdown && !error ? (
         // ticket 944: formatted, in the normal flow (no well, no inner scroll); the head is cut by lines like any output, with its fence closed.
@@ -515,6 +519,9 @@ export function ToolStep({ call, live, now }: { call: ToolCall; live: boolean; n
   // ticket 1259 polish: a running command with nothing printed yet has nothing to show under it, so it does not read as open.
   // A running shell command opens to its tail or to the plain note; any other running step with nothing to show stays closed.
   const open = fold.open && !(status === 'running' && call.name !== 'Bash' && (call.output === null || call.output.trim() === ''));
+  // ticket 1718: a closed step's output is not in the page; find counts it from the stored result and opens this step for a match in it.
+  const stepRef = useRef<HTMLDivElement>(null);
+  useFindHidden(stepRef, !open && call.output !== null && call.output.trim() !== '', () => call.output ?? '', () => { if (!fold.open) fold.toggle(); });
   const rel = useRel();
   const detailsItem = useMemo(() => refOfCall(call), [call.name, call.input, call.output, call.isError]); // eslint-disable-line react-hooks/exhaustive-deps
   const bash = call.name === 'Bash' ? bashTitle(call.input) : null;
@@ -561,7 +568,7 @@ export function ToolStep({ call, live, now }: { call: ToolCall; live: boolean; n
   );
   const headButton = <button {...fold.buttonProps} className={cn(FOLD_HEADER, 'min-h-control-sm min-w-0 flex-1 rounded-md', STEP_GRID.row)}>{head}</button>;
   return (
-    <div data-reveal-group="" data-tool-step={call.name} data-status={unrun ? 'retried' : blocked ? 'blocked' : status} className="group/step min-w-0">
+    <div ref={stepRef} data-reveal-group="" data-tool-step={call.name} data-status={unrun ? 'retried' : blocked ? 'blocked' : status} className="group/step min-w-0">
       <div className="relative flex min-w-0 items-center rounded-md hover:bg-hover">
         {bash?.described ? <Tooltip label={bash.title} className="flex min-w-0 flex-1">{headButton}</Tooltip> : headButton}
         {/* ticket 1177 T4: the row's actions show on hover or focus only (opacity, so nothing reflows). */}
