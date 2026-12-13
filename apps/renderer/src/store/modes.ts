@@ -1,4 +1,4 @@
-import { type TrustLevelId, trustLevelMode, trustLevelOfMode } from '#config';
+import { type TrustLevelId, permissionModeInfo, trustLevelMode, trustLevelOfMode } from '#config';
 import type { PermissionMode } from '../host/rpc';
 import { usePrefs } from '../theme/prefs';
 import { claudeDefaultMode } from './claudeDefaults';
@@ -61,11 +61,13 @@ export function resolveMode(projectId: string | null, agent: ModeAgent = 'claude
   if (prefs.alwaysBypass) return { mode: 'bypass', source: 'always-bypass' };
   const fromClaude = agent === 'claude' ? claudeDefaultMode() : null;
   if (prefs.rememberModeChoice) {
-    // ticket 1720: the mode last used with this CLI on ANY chat comes first (Bypass too: no extra friction), then the project's own memory.
+    // ticket 1720: the mode last used with this CLI on ANY chat comes first, then the project's own memory. A dangerous mode (Bypass) only
+    // travels into a project that already confirmed it (the existing one-time confirm); otherwise the next candidate applies, as before.
+    const allowed = (m: PermissionMode | null | undefined): m is PermissionMode => !!m && !(permissionModeInfo(m).dangerous && !bypassConfirmed(projectId));
     const last = prefs[LAST_MODE_KEY[agent]];
-    if (last) return { mode: last, source: 'last' };
+    if (allowed(last)) return { mode: last, source: 'last' };
     const mine = projectId ? prefs.modeByProject[modeKey(projectId, agent)] : undefined;
-    if (mine) return { mode: mine, source: 'project' };
+    if (allowed(mine)) return { mode: mine, source: 'project' };
     if (fromClaude) return { mode: fromClaude, source: 'claude-settings' };
     return { mode: prefs.defaultMode, source: 'default' };
   }

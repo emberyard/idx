@@ -79,10 +79,14 @@ describe('ticket 1720: a new chat starts with what was last used on any chat', (
     expect(profileForProject(profiles, 'A')).toBe('work');
   });
 
-  it('mode: Bypass used last on any chat starts the next new chat in Bypass', () => {
-    usePrefs.getState().update({ lastMode: 'bypass', modeByProject: { B: 'plan' } });
+  it('mode: the last used mode wins over a project\'s own; Bypass only travels into a project that confirmed it', () => {
+    usePrefs.getState().update({ lastMode: 'plan', modeByProject: { B: 'accept-edits' } });
+    expect(modeForProject('B')).toBe('plan');
+    usePrefs.getState().update({ lastMode: 'bypass', defaultMode: 'ask', modeByProject: { B: 'accept-edits' } });
+    expect(modeForProject('B')).toBe('accept-edits'); // B never confirmed Bypass: falls through to its own memory
+    expect(modeForProject(null)).toBe('ask');
+    usePrefs.getState().update({ bypassConfirmed: { B: true } });
     expect(modeForProject('B')).toBe('bypass');
-    expect(modeForProject(null)).toBe('bypass');
   });
 
   it('surface: "same as last time" follows the last chat or terminal opened anywhere; a project rule still wins', () => {

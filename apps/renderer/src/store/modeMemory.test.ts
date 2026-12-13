@@ -34,12 +34,14 @@ describe('ticket 330: new chats start in the mode last used', () => {
     usePrefs.getState().update({ alwaysBypass: true });
     expect(resolveMode('p2')).toEqual({ mode: 'bypass', source: 'always-bypass' });
   });
-  it('ticket 1720: a Bypass used on any chat is carried into every new chat (no extra friction)', () => {
+  it('ticket 1720: a Bypass used in p1 does not auto-apply to an unconfirmed p2 (or no project), but does to a confirmed one', () => {
     usePrefs.getState().update({ defaultMode: 'ask', bypassConfirmed: { p1: true } });
     rememberMode('p1', 'bypass');
     expect(modeForProject('p1')).toBe('bypass');
+    expect(resolveMode('p2')).toEqual({ mode: 'ask', source: 'default' });
+    expect(resolveMode(null)).toEqual({ mode: 'ask', source: 'default' });
+    usePrefs.getState().update({ bypassConfirmed: { p1: true, p2: true } });
     expect(resolveMode('p2')).toEqual({ mode: 'bypass', source: 'last' });
-    expect(resolveMode(null)).toEqual({ mode: 'bypass', source: 'last' });
   });
   it('the opt-out: off reads and writes no memory, new chats start in the Default permission mode', () => {
     usePrefs.getState().update({ defaultMode: 'ask' });
