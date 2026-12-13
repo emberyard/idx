@@ -361,6 +361,8 @@ export const APP_ICON = {
   // IDX-1259 (21 Nov): Nightly has its own icon, the same bubble on a midnight-blue field with a crescent moon tucked
   // behind it, so the silhouette (not only the colour) tells it from stable and from the DEV band. The layer image is a
   // full-bleed 1024 square without transparency; it is also the iPhone Nightly app icon (`iosIcon`).
+  // IDX-1712: the Flock icon (layered bundle, 3-bird art in the 16/32 px slots) is Nightly and Dev only; stable keeps the IDX-16 icon.
+  // The iPhone master stays the 1024 square in Assets/nightly.png (not named by the bundle manifest any more).
   nightly: { bundle: 'build/icon-nightly.icon', icns: 'build/icon-nightly.icns', dockPng: 'build/icon-nightly.png', iosIcon: 'build/icon-nightly.icon/Assets/nightly.png' },
 } as const;
 
