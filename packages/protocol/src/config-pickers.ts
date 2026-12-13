@@ -6,6 +6,9 @@
  */
 
 /** The toolbar slots in order. Every harness shows every slot (a slot that cannot act there is dimmed with the reason, never left out). */
+/** USD for a per-million price: two decimals, three below a cent-ish ($0.165 stays $0.165). */
+const money = (n: number): string => (Math.round(n * 100) / 100 === n ? n.toFixed(2) : String(Math.round(n * 1000) / 1000));
+
 export const COMPOSER_SLOTS = ['plus', 'mode', 'harness', 'account', 'model', 'effort', 'mic', 'send'] as const;
 export type ComposerSlot = (typeof COMPOSER_SLOTS)[number];
 
@@ -71,9 +74,28 @@ export const COMPOSER_PICKERS = {
     filterAll: 'All',
     filterStarred: 'Starred',
     filterLocal: 'Local',
+    filterUncensored: 'Uncensored',
     /** The dimmed plus and mic of a box that opens a terminal (the terminal takes files and voice itself). */
     inTerminal: 'Type, paste and attach in the terminal once it opens.',
     openInTerminal: 'Open in terminal',
+  },
+  /** IDX-1700: what a Venice model row says (OpenCode's `venice/*` models), from Venice's own list. Never a made-up price or tier. */
+  venice: {
+    uncensoredTag: 'Uncensored',
+    privacy: { private: 'Private', anonymized: 'Anonymized', e2ee: 'E2EE' },
+    privacyHover: {
+      private: 'Private: Venice keeps no copy of your prompts or replies.',
+      anonymized: 'Anonymized: the model\'s maker may see the request, but not who sent it.',
+      e2ee: 'End-to-end encrypted: only you and the model can read the request.',
+    },
+    /** The right-hand figure of a row: "$0.20 / $0.90". */
+    price: (input: number, output: number): string => `$${money(input)} / $${money(output)}`,
+    priceHover: (input: number | null, output: number | null): string => `Per million tokens: ${input === null ? 'input not reported' : `$${money(input)} in`}, ${output === null ? 'output not reported' : `$${money(output)} out`}.`,
+    priceNotReported: 'Price not reported',
+    /** A Venice row whose list could not be read (offline, switched off, or the model is not in it). */
+    notReported: 'Venice price and privacy: not reported',
+    /** Venice's note on the uncensored mark. */
+    uncensoredHover: 'Uncensored: Venice applies minimal content filtering to this model. The model\'s maker may still filter.',
   },
   figures: {
     label: 'Context and limits',

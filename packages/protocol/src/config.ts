@@ -17245,6 +17245,13 @@ export const LABS = {
       since: '0.1.82', ships: 'on', limited: { kind: 'projects' },
     },
 {
+      // IDX-1700: a read-only GET of Venice's public model list (no key, no chat call). Off = Venice rows show no price, privacy or Uncensored tag.
+      id: 'opencode.venice-catalog', name: 'Venice price and privacy in the model list',
+      what: 'Shows the price per million tokens, the privacy tier and an Uncensored mark on Venice models in the model picker, and lets you filter to the uncensored ones.',
+      writes: 'Reads Venice\'s public model list (api.venice.ai, no key, no chat call, no cost) at most every 6 hours. Writes nothing; sends no message text.',
+      since: '0.1.98', ships: 'on', limited: { kind: 'projects' },
+    },
+{
       id: 'chats.auto-park', name: 'Auto-archive old chats',
       what: 'Moves a chat to Archive on its own after 7 idle days, or once the chat merged its own pull request. Never a chat that works, waits on you, is flagged, pinned or snoozed. Restore it from Archive.',
       writes: 'Archives the chat in IDX (the same as Archive in its menu). Nothing is stopped or deleted.',
@@ -17329,6 +17336,7 @@ export const LABS = {
       'master.chat': 'Off hides the CEO, the Team Leads and their work list. Nothing is deleted.',
       'chats.auto-park': 'Archives a chat on its own after 7 idle days.',
       'agents.codex': 'Chat with Codex here. You approve each change.',
+      'opencode.venice-catalog': 'Venice models show price, privacy and Uncensored.',
       'chats.gemini-terminal': 'Lets the app run the shell commands Gemini asks for.',
       'chats.started-elsewhere': 'Lists chats each agent saved outside the app.',
       'chats.context-changes': 'Remembers what the chat was using after each reply.',

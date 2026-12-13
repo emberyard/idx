@@ -1477,6 +1477,16 @@ export const ModelInfo = z.object({
     quantization: z.string().max(32).optional(),
     contextTokens: z.number().int().positive().optional(),
   }).optional(),
+  /**
+   * IDX-1700: what Venice's own model list says about a `venice/*` OpenCode model (host-joined, never stored with the remembered list).
+   * A number or tier that Venice did not report is left out: absent = not reported, never 0.
+   */
+  venice: z.object({
+    inputPerM: z.number().nonnegative().optional(),
+    outputPerM: z.number().nonnegative().optional(),
+    privacy: z.enum(['private', 'anonymized', 'e2ee']).optional(),
+    uncensored: z.boolean().optional(),
+  }).optional(),
 });
 export type ModelInfo = z.infer<typeof ModelInfo>;
 /** One file's unified patch for a single assistant turn (subsystem D). */

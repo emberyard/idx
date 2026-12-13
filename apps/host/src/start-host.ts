@@ -194,6 +194,8 @@ import { createAddedAcpDriver, createKimiDriver } from '@idx/adapter-kimi';
 import { ACP_COPY, ACP_USAGE } from '@idx/protocol/config-acp-agents';
 import { AcpAgentService } from './acp/acp-agent-service.js';
 import { OpenCodeCliService } from './opencode/opencode-cli-service.js';
+import { VeniceCatalog, type VeniceFetch } from './opencode/venice-catalog.js';
+import { VENICE } from '@idx/protocol/config-venice';
 import { createOpenCodeDriver } from '@idx/adapter-opencode';
 import { DshCliService } from './dsh/dsh-cli-service.js';
 import { createDshDriver } from '@idx/adapter-dsh';
@@ -275,6 +277,8 @@ export interface StartHostOptions {
   kimiProbe?: ((ctx: { kimiCli: KimiCliService; paths: IdxPaths }) => NonNullable<AccountServiceDeps['kimiProbe']>) | undefined;
   /** IDX-970: the same for an OpenCode account. */
   opencodeProbe?: ((ctx: { opencodeCli: OpenCodeCliService; paths: IdxPaths }) => NonNullable<AccountServiceDeps['opencodeProbe']>) | undefined;
+  /** IDX-1700: the fetch used to read Venice's public model list (tests pass a fake; a fake-driver host never reads it). */
+  veniceFetch?: VeniceFetch | undefined;
   /** Tests: a resolver with injected filesystem / shell. */
   claudeCli?: ClaudeCliService | undefined;
   /** IDX-38: injectable Gemini CLI finder (tests). */
@@ -697,8 +701,10 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   const usageResets = new UsageResets({ db, now, log, enabled: () => usage.enabled() });
   const liveUsage = new LiveRecorder({ ledger: msgLedger, db, now, account: (id) => ({ kind: profiles.kind(id) }) });
   const usageSamples = new UsageSamples({ db, now, log, enabled: () => usage.enabled(), onRollover: (accountId, windowId) => { usageResets.onRollover(accountId, windowId); } });
+  const venice = new VeniceCatalog({ allowed: () => labs.allows(VENICE.labId) && (options.veniceFetch !== undefined || process.env[ENV_FAKE_DRIVER] !== '1'), now, log: (m) => log(m), ...(options.veniceFetch ? { fetch: options.veniceFetch } : {}) });
   const accounts = new AccountService({
     samples: usageSamples,
+    veniceJoin: (models) => venice.join(models),
     profiles, now, log, claudePath: () => claudeCli.ensure(), geminiPath: () => geminiCli.path(),
     agentOff, // Ticket 1387: no warm-up probe for a switched-off agent
     showLocalModels: () => settings.get().showLocalModels !== false,

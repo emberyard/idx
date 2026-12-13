@@ -32,7 +32,7 @@ import { chipModel, isAutoChoice, modelInUseSwap, modelChipLabel, savedCustomMod
 const EMPTY_MODELS: readonly ModelInfo[] = [];
 import { tallyModelUse } from '../modelUse';
 import { useChatOptionsState } from '../ChatOptionsPickers';
-import { oneRowPerModel, autoResolvedValue, chipNameOf, compactRows, concreteModelLabel, limitShort, carryMode, effortShown, effortWord, favouriteRows, groupResults, providerRows, providerSplit, recentRows, isCurrentRow, menuFor, modelInfoOf, modesOf, moveHighlight, optionsFor, planSwitch, rowsOf, searchRows, sectionsOf, shortcutOf, tokensText, agentGroups, pickerProfiles, accountReaches, chatsForReach, type AgentGroup, type PickRow, type RowSection, type SwitchAccount, type SwitchPlan, } from './switcherModel';
+import { oneRowPerModel, autoResolvedValue, chipNameOf, compactRows, concreteModelLabel, limitShort, carryMode, effortShown, effortWord, favouriteRows, groupResults, providerRows, providerSplit, recentRows, isCurrentRow, isUncensoredRow, menuFor, modelInfoOf, modesOf, moveHighlight, optionsFor, planSwitch, rowsOf, searchRows, sectionsOf, shortcutOf, tokensText, agentGroups, pickerProfiles, venicePrice, veniceHover, accountReaches, chatsForReach, type AgentGroup, type PickRow, type RowSection, type SwitchAccount, type SwitchPlan, } from './switcherModel';
 import { continueInAgent } from './carry';
 import { startFork } from '../../chat/ForkToCli';
 import { migratedStars, starsOf, toggleStar as toggleStarOf } from './stars';
@@ -435,23 +435,25 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
     return out;
   }, [searching, searchResult, topSections, agentViews, rowsBy, menus, expandedGroups, providerToggled, current, resolved, latestFirst, stats, sort, starred, recent]); // eslint-disable-line react-hooks/exhaustive-deps
   // ticket 1707: All / Starred / Local, each offered only when this harness has such models (never a made-up tag or price).
-  const [show, setShow] = useState<'all' | 'starred' | 'local'>('all');
+  const [show, setShow] = useState<'all' | 'starred' | 'local' | 'uncensored'>('all');
   const ownRows = useMemo(() => agentViews.flatMap((v) => [v.account, ...v.extra]).flatMap((a) => rowsBy.get(a.id) ?? []), [agentViews, rowsBy]);
   const showOptions = useMemo(() => {
-    const out: { value: 'all' | 'starred' | 'local'; label: string }[] = [];
+    const out: { value: 'all' | 'starred' | 'local' | 'uncensored'; label: string }[] = [];
     const starredHere = ownRows.some((r) => !r.auto && isStarred(r));
     const localHere = ownRows.some((r) => isLocalRow(r, accountOf(r.accountId)));
-    if (starredHere || localHere) out.push({ value: 'all', label: PICK.filterAll });
+    const uncensoredHere = ownRows.some((r) => isUncensoredRow(r)); // IDX-1700: only when Venice's own list marked a model uncensored
+    if (starredHere || localHere || uncensoredHere) out.push({ value: 'all', label: PICK.filterAll });
     if (starredHere) out.push({ value: 'starred', label: PICK.filterStarred });
     if (localHere) out.push({ value: 'local', label: PICK.filterLocal });
+    if (uncensoredHere) out.push({ value: 'uncensored', label: PICK.filterUncensored });
     return out;
   }, [ownRows, starred]); // eslint-disable-line react-hooks/exhaustive-deps
   const showing = showOptions.some((o) => o.value === show) ? show : 'all';
   const shownSections: RowSection[] = useMemo(() => {
     if (showing === 'all' || searching) return sections;
-    const keep = (r: PickRow) => r.header === undefined && (showing === 'starred' ? !r.auto && isStarred(r) : isLocalRow(r, accountOf(r.accountId)));
+    const keep = (r: PickRow) => r.header === undefined && (showing === 'starred' ? !r.auto && isStarred(r) : showing === 'uncensored' ? isUncensoredRow(r) : isLocalRow(r, accountOf(r.accountId)));
     const rows = ownRows.filter(keep);
-    return rows.length > 0 ? [{ id: `show:${showing}`, label: showing === 'starred' ? PICK.filterStarred : PICK.filterLocal, rows }] : [];
+    return rows.length > 0 ? [{ id: `show:${showing}`, label: showing === 'starred' ? PICK.filterStarred : showing === 'uncensored' ? PICK.filterUncensored : PICK.filterLocal, rows }] : [];
   }, [showing, searching, sections, ownRows, starred]); // eslint-disable-line react-hooks/exhaustive-deps
   const visible = useMemo(() => shownSections.flatMap((s) => s.rows), [shownSections]);
   /** The models of the list as drawn (provider lines are not models): ⌘1–⌘9 count these. */
@@ -660,9 +662,9 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
     // under its provider line a model is named without the provider.
     const shortName = (name: string): string => { const n = ownSection ? dropAgentPrefix(name, r.cliName) : name; const ps = ownSection && section?.rows.some((x) => x.header !== undefined) ? providerSplit({ ...r, label: n }) : null; return ps ? ps.name : n; };
     const label = shortName(rowLabel(r, section?.compact === true));
-    const meta = factsOf(r);
+    const meta = venicePrice(r) ?? factsOf(r);
     const company = multiCompany(r) ? resolveProviderMark({ provider: providerSplit(r)?.provider, model: r.value }).company : null;
-    const tip = [company ? `${company} \u00b7 ${label}` : label, !r.auto && r.value !== label ? r.value : null, r.description, r.facts, multi(r.agent) ? agentAccountName(r.cliName, r.accountLabel, ' \u00b7 ') : r.cliName].filter(Boolean).join('\n');
+    const tip = [company ? `${company} \u00b7 ${label}` : label, !r.auto && r.value !== label ? r.value : null, r.description, r.facts, ...veniceHover(r), multi(r.agent) ? agentAccountName(r.cliName, r.accountLabel, ' \u00b7 ') : r.cliName].filter(Boolean).join('\n');
     const open = keyNav && active === r.key && (r.value.length > label.length || label.length > MODEL_SWITCHER.openRowChars);
     return {
       id: r.key,

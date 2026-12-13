@@ -61,7 +61,7 @@ export const isDefaultModel = (m: ModelInfo): boolean => m.isDefault === true ||
 
 export type ModelProvider = keyof typeof MODELS.providerLabel;
 
-export interface ModelRow { value: string; label: string; description?: string; /** Ticket 812: the CLI list gave no description, so `description` is the muted "no description from …" line. */ unsourced?: boolean; /** ticket 710: the id its family and version are read from (the resolved model when the CLI gives one). */ familyId?: string; /** ticket 97: typed by the user, saved on the account. */ custom?: boolean; /** ticket 153: built-in early model (shows the Early tag). */ early?: boolean; /** ticket 470, Cursor: the model draws on the plan (`included`) or bills per token (`billed`); unset on other CLIs. */ billing?: 'included' | 'billed'; /** ticket 1370: the quiet facts line (Local · 32B · Q5_K_M · 18 GB · 128k context), when the server reported them. */ facts?: string }
+export interface ModelRow { value: string; label: string; description?: string; /** Ticket 812: the CLI list gave no description, so `description` is the muted "no description from …" line. */ unsourced?: boolean; /** ticket 710: the id its family and version are read from (the resolved model when the CLI gives one). */ familyId?: string; /** ticket 97: typed by the user, saved on the account. */ custom?: boolean; /** ticket 153: built-in early model (shows the Early tag). */ early?: boolean; /** ticket 470, Cursor: the model draws on the plan (`included`) or bills per token (`billed`); unset on other CLIs. */ billing?: 'included' | 'billed'; /** ticket 1370: the quiet facts line (Local · 32B · Q5_K_M · 18 GB · 128k context), when the server reported them. */ facts?: string; /** IDX-1700: Venice's own price, privacy tier and uncensored flag for a `venice/*` model (absent = not reported). */ venice?: NonNullable<ModelInfo['venice']> }
 
 /** Ticket 812: the CLI's own words, cut to the cap, or the muted line. Never a hint invented from the id. */
 function cliDescription(provider: ModelProvider, text: string | null | undefined): { description: string; unsourced?: boolean } {
@@ -187,7 +187,7 @@ export function buildModelMenu(models: readonly ModelInfo[], provider: ModelProv
     if (provider === 'opencode') {
       const idBit = `\`${m.value}\``;
       const description = said.unsourced ? idBit : [said.description, idBit].filter(Boolean).join(MODELS.gemini.separator);
-      return { value: m.value, label: effortParenToDot(m.displayName), ...fam(m), description, ...(said.unsourced ? { unsourced: true } : {}) };
+      return { value: m.value, label: effortParenToDot(m.displayName), ...fam(m), description, ...(said.unsourced ? { unsourced: true } : {}), ...(m.venice ? { venice: m.venice } : {}) };
     }
     return { value: m.value, label: effortParenToDot(m.displayName), ...fam(m), description: said.description, ...(said.unsourced ? { unsourced: true } : {}) };
   });
