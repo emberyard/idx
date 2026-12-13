@@ -147,20 +147,20 @@ export interface RowSection { id: string; label: string; rows: PickRow[]; /** Ti
 /** Ticket 1700: the privacy tier and the Uncensored mark of a Venice row, in the words of `COMPOSER_PICKERS.venice`. */
 export const veniceTags = (v: PickRow['venice']): string[] => (v === undefined ? [] : [v.privacy ? COMPOSER_PICKERS.venice.privacy[v.privacy] : '', v.uncensored === true ? COMPOSER_PICKERS.venice.uncensoredTag : ''].filter((t) => t !== ''));
 /** The right-hand price of a Venice row; null for any other row. A price Venice did not report says so (never $0). */
-export const venicePrice = (r: Pick<PickRow, 'value' | 'venice'>): string | null => {
+export const venicePrice = (r: { value: string; venice?: PickRow['venice'] | undefined }): string | null => {
   if (veniceIdOf(r.value) === null || r.venice === undefined) return null;
   const V = COMPOSER_PICKERS.venice;
   return r.venice.inputPerM !== undefined && r.venice.outputPerM !== undefined ? V.price(r.venice.inputPerM, r.venice.outputPerM) : V.priceNotReported;
 };
 /** The hover lines of a Venice row: tier, price, and the uncensored note; one line saying nothing was reported when Venice's list was not read. */
-export const veniceHover = (r: Pick<PickRow, 'value' | 'venice'>): string[] => {
+export const veniceHover = (r: { value: string; venice?: PickRow['venice'] | undefined }): string[] => {
   if (veniceIdOf(r.value) === null) return [];
   const V = COMPOSER_PICKERS.venice;
   if (r.venice === undefined) return [V.notReported];
   return [r.venice.privacy ? V.privacyHover[r.venice.privacy] : '', V.priceHover(r.venice.inputPerM ?? null, r.venice.outputPerM ?? null), r.venice.uncensored === true ? V.uncensoredHover : ''].filter((t) => t !== '');
 };
 /** True for a Venice model Venice marks uncensored (the Uncensored filter). */
-export const isUncensoredRow = (r: Pick<PickRow, 'venice' | 'auto' | 'header'>): boolean => r.header === undefined && !r.auto && r.venice?.uncensored === true;
+export const isUncensoredRow = (r: { venice?: PickRow['venice'] | undefined; auto: boolean; header?: unknown }): boolean => r.header === undefined && !r.auto && r.venice?.uncensored === true;
 
 const toRow = (a: Pick<SwitchAccount, 'id' | 'agent' | 'cliName' | 'label' | 'mark' | 'short'>, menu: ModelMenu, r: ModelRow, auto: boolean): PickRow => ({
   key: `${a.id}:${r.value}`, accountId: a.id, agent: a.agent, cliName: a.cliName, accountLabel: a.label, accountShort: a.short ?? a.label, value: r.value, label: r.label,
