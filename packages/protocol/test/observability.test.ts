@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, readdirSync, utimesSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdtempSync, readFileSync, readdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -92,6 +92,32 @@ describe('RotatingFile', () => {
     utimesSync(`${p}.1`, old, old);
     new RotatingFile(p, { maxBytes: 1000, maxFiles: 5, maxAgeDays: 14 });
     expect(readdirSync(dir)).toEqual(['host.jsonl.2']);
+  });
+
+  it('IDX-1710: recovers when its folder disappears mid-run', () => {
+    const dir = join(tmp(), 'logs');
+    const f = new RotatingFile(join(dir, 'main.jsonl'), { maxBytes: 10_000, maxFiles: 2, maxAgeDays: 14 });
+    f.append('before');
+    rmSync(dir, { recursive: true, force: true });
+    f.append('after the folder went');
+    const text = readFileSync(join(dir, 'main.jsonl'), 'utf8');
+    expect(text).toContain('after the folder went');
+  });
+
+  it('IDX-1710: a write that fails is counted, and the next write that works notes the gap', () => {
+    const dir = tmp();
+    const p = join(dir, 'main.jsonl');
+    const f = new RotatingFile(p, { maxBytes: 10_000, maxFiles: 2, maxAgeDays: 14 });
+    f.append('one');
+    chmodSync(p, 0o400);
+    f.append('lost-a');
+    f.append('lost-b');
+    chmodSync(p, 0o600);
+    f.append('two');
+    const lines = readFileSync(p, 'utf8').trim().split('\n');
+    expect(lines[0]).toBe('one');
+    expect(lines.some((l) => l.includes('2 log line(s) could not be written'))).toBe(true);
+    expect(lines.at(-1)).toBe('two');
   });
 
   it('uses the configured defaults (10 MB × 5, 14 days)', () => {

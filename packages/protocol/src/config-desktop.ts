@@ -83,6 +83,12 @@ export const TRAFFIC_LIGHT_POSITION = trafficGeometry(1).position;
 export const WINDOW_DEFAULT_SIZE = { width: 1440, height: 900 } as const;
 export const WINDOW_MIN_SIZE = { width: LAYOUT.window.minWidth, height: LAYOUT.window.minHeight } as const;
 export const WINDOW_SAVE_DEBOUNCE_MS = 400;
+/**
+ * IDX-1710: a window whose page process died (killed by a stray `pkill`, crashed, out of memory) reloads itself, at most
+ * `maxReloads` times in `windowMs`, so a page that keeps dying does not loop. Closing a window while its page is gone never
+ * saves an empty tab strip: its projects come back at the next start (and with Reopen Closed Window now).
+ */
+export const WINDOW_PAGE_RECOVERY = { maxReloads: 3, windowMs: 60_000 } as const;
 /** IDX-30: first window's id + bounds (in the data dir), so the next launch opens it before the host is up. */
 export const WINDOW_HINT_FILE = 'window-hint.json';
 /** Ticket 719: last bounds, display and role of every window, written as they change so a crash still restores them. */

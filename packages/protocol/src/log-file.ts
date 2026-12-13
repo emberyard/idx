@@ -19,6 +19,8 @@ export interface RotationLimits { maxBytes: number; maxFiles: number; maxAgeDays
  */
 export class RotatingFile {
   private size: number;
+  /** IDX-1710: lines that could not be written since the last write that worked. */
+  private dropped = 0;
   constructor(readonly path: string, private readonly limits: RotationLimits = OBSERVABILITY.log, private readonly now: () => number = Date.now) {
     mkdirSync(dirname(path), { recursive: true });
     this.size = existsSync(path) ? statSync(path).size : 0;
@@ -30,10 +32,32 @@ export class RotatingFile {
   append(line: string): void {
     const bytes = Buffer.byteLength(line) + 1;
     if (this.size > 0 && this.size + bytes > this.limits.maxBytes) this.rotate();
+    // IDX-1710: every write opens the file again, so one failure never sticks. A folder removed mid-run is made again; lines
+    // that still could not be written are counted and the next write that works says so (a silent gap reads as a dead logger).
+    if (this.write(line) || (this.remakeFolder() && this.write(line))) return;
+    this.dropped++;
+  }
+
+  private write(line: string): boolean {
     try {
-      appendFileSync(this.path, `${line}\n`, { mode: FILE_MODE });
-      this.size += bytes;
-    } catch { /* logging never throws into the caller */ }
+      const gap = this.dropped > 0 ? `${JSON.stringify({ ts: new Date(this.now()).toISOString(), level: 'warn', component: 'log', msg: `${this.dropped} log line(s) could not be written before this one` })}\n` : '';
+      const text = `${gap}${line}\n`;
+      appendFileSync(this.path, text, { mode: FILE_MODE });
+      this.size += Buffer.byteLength(text);
+      this.dropped = 0;
+      return true;
+    } catch {
+      return false; // logging never throws into the caller
+    }
+  }
+
+  private remakeFolder(): boolean {
+    try {
+      if (existsSync(dirname(this.path))) return false;
+      mkdirSync(dirname(this.path), { recursive: true });
+      this.size = 0;
+      return true;
+    } catch { return false; }
   }
 
   /** The live file and its rotated siblings, newest first. */

@@ -46,6 +46,14 @@ describe('MainObservability capture paths', () => {
     expect(raw).toContain('~/x');
   });
 
+  it('IDX-1710: a renderer that is gone leaves a line in logs/main.jsonl with its reason; a clean exit does not', () => {
+    const { obs } = setup();
+    obs.processGone('renderer', 'killed', 15, true);
+    obs.processGone('renderer', 'clean-exit', 0, true);
+    const lines = readFileSync(obs.logFile.path, 'utf8').trim().split('\n').map((l) => JSON.parse(l) as { level: string; msg: string });
+    expect(lines.filter((l) => l.msg.includes('process ended'))).toEqual([expect.objectContaining({ level: 'error', msg: 'renderer process ended: killed (exit 15)' })]);
+  });
+
   it('caps renderer reports per window per minute', () => {
     let t = 0;
     const { obs } = setup(() => t);
