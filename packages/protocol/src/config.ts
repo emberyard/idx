@@ -5089,7 +5089,8 @@ export const ALL_CHATS = {
     summary: (n: number, waiting: number, working: number): string => [n === 1 ? '1 chat' : `${n.toLocaleString('en-US')} chats`, waiting > 0 ? `${waiting} need you` : '', working > 0 ? `${working} working` : ''].filter(Boolean).join(' \u00b7 '),
     filters: { all: 'All', app: 'In the app', outside: 'Outside', needsYou: 'Needs you', pinned: 'Pinned' } as Readonly<Record<'all' | 'app' | 'outside' | 'needsYou' | 'pinned', string>>,
     /** ticket 1580: the table's columns, the two places a chat can start, and the row actions. */
-    columns: { chat: 'Chat', where: 'Where it started', state: 'State', last: 'Last activity' },
+    /** IDX-1711: `project` names where each chat lives (closed projects included), so every project's latest chats read at a glance. */
+    columns: { chat: 'Chat', project: 'Project', where: 'Where it started', state: 'State', last: 'Last activity' },
     where: { app: 'In the app', outside: 'Outside' },
     outsideHint: 'Started directly in an agent\u2019s own tool',
     pinToSidebar: 'Pin to sidebar',

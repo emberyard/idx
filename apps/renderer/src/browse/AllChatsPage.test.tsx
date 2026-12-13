@@ -45,6 +45,16 @@ describe('ticket 1580 All chats page', () => {
     await user.click(screen.getByTestId('all-chats-filter-needsYou'));
     expect(shown()).toEqual(['c7']);
   });
+  it('IDX-1711: every project page names each chat\'s project; a project\'s own page leaves the column out', () => {
+    useOutsideIndex.setState({ on: false, ready: false, byFolder: new Map(), total: 0, askedAt: Date.now() });
+    const { unmount } = renderWithIdx(<AllChatsPage />, { state: { ...state, windowProjectIds: ['p1'] } });
+    const row = (id: string) => list().querySelector<HTMLElement>(`[data-all-chat="${id}"]`)!;
+    expect(within(row('c1')).getByTestId('all-chats-project')).toHaveTextContent('billing');
+    expect(within(row('c0')).getByTestId('all-chats-project')).toHaveTextContent('idx');
+    unmount();
+    renderWithIdx(<AllChatsPage />, { state: { ...state, chatsFor: 'p1' } });
+    expect(screen.queryAllByTestId('all-chats-project')).toHaveLength(0);
+  });
   it('shows the one line of what a chat did under its title, and none when there is none', () => {
     useOutsideIndex.setState({ on: false, ready: false, byFolder: new Map(), total: 0, askedAt: Date.now() });
     renderWithIdx(<AllChatsPage />, { state });
