@@ -1,12 +1,14 @@
 import { ThreadMarker } from './ThreadMarker';
 import { SMART_LINKS, AGENT_ACTIVITY, BACKGROUND_REPLY, TASK_END_ROWS, BACKGROUND_WORK, HOOK_BLOCK, LIMIT_REACHED, QUIET_WORK, RENDERER, REWIND, TRANSCRIPT_CHECK } from '#config';
 import { Bot, Check, CircleAlert, CircleCheck, CircleStop, Gauge, Info, type LucideIcon, Minimize2, RotateCw, Rewind, Square, Webhook, Copy } from 'lucide-react';
-import { memo, useState } from 'react';
+import { memo, useRef, useState } from 'react';
+import { useDetails } from '../details/useDetails';
+import { useFindHidden } from '../ui/findReveal';
 import { cn } from '../lib/cn';
 import { formatDuration, formatTokens, plural } from '../lib/format';
 import { useNow } from '../lib/useNow';
 import { useActions, useIdx, useIdxOr } from '../store/context';
-import { Button, Fold, FOLD_HEADER, FoldChevron, type GlyphKind, StatusGlyph, Tooltip, Truncate, useFold } from '../ui';
+import { Button, Fold, FOLD_HEADER, FoldChevron, type GlyphKind, IconButton, StatusGlyph, Tooltip, Truncate, useFold } from '../ui';
 import type { NoticePart, TaskPart, TimelineItem } from './timeline';
 import { Entry } from './WorkRow';
 import { useFoldDefault } from './detailLevel';
@@ -218,6 +220,20 @@ function HookBlockNotice({ part, id, repeat }: { part: NoticePart; id: string | 
   );
 }
 
+/** ticket 1724: a finished reply's one line: the arrow opens the report in the thread, the rest of the line reads it in Details (a click never moves focus). */
+function ReplyHead({ chat, refId, open, toggle, controls, children }: { chat: string; refId: string; open: boolean; toggle: () => void; controls: string | undefined; children: React.ReactNode }) {
+  const details = useDetails(chat);
+  const ref = { kind: 'reply' as const, id: refId };
+  return (
+    <div className="flex min-w-0 items-center">
+      <IconButton label={open ? BACKGROUND_REPLY.hideReply : BACKGROUND_REPLY.showReply} size="sm" variant="quiet" aria-expanded={open} aria-controls={controls} onClick={toggle}><FoldChevron open={open} /></IconButton>
+      <Tooltip label={BACKGROUND_REPLY.details.openHint}>
+        <Button look="text" variant="quiet" size="sm" data-reply-open={refId} onClick={(e) => details.toggle(ref, e.detail === 0 ? 'keyboard' : 'mouse')} className="min-w-0 flex-1 justify-start gap-1.5">{children}</Button>
+      </Tooltip>
+    </div>
+  );
+}
+
 /** ticket 926: a finished background task whose summary is a reply written for the person (not a one-line status). */
 export const isBackgroundReply = (p: NoticePart): boolean => isReplyText(p.kind === 'task_done' ? noticeDetail(p) : undefined);
 /** ticket 1599: the task part a notice belongs to, when the chat still holds it. */
@@ -256,6 +272,10 @@ function NoticeRowImpl({ part, group, id, repeat = 1, sessionId }: { part: Notic
   const asJob = part.kind === 'task_done' && !(group && group.length > 1) && (isJobTask(jobTask) || (!jobTask && hostEnd));
   const fold = useFold(id ?? null, useFoldDefault('notice') || (reply && openReplies), { disabled: !detail });
   const open = fold.open;
+  // ticket 1724: a finished reply is one line in the thread; a click on the line reads the full report in Details, the chevron opens it in place.
+  const detailsChat = reply && !!detail && !!sessionId && !!id ? sessionId : null;
+  const replyRef = useRef<HTMLDivElement>(null);
+  useFindHidden(replyRef, reply && !!detail && !open, () => detail ?? '', () => { if (!fold.open) fold.toggle(); });
   if (asJob) return <JobEndRow part={part} task={jobTask} id={id} />;
   if (group && group.length > 1 && part.kind === 'task_done') return <TaskEndGroup parts={group} id={id ?? `task-ends-${group.length}`} sessionId={sessionId} />;
   if (group && group.length > 1) return <HookGroup parts={group} id={id ?? `hooks-${group.length}`} />;
@@ -281,18 +301,30 @@ function NoticeRowImpl({ part, group, id, repeat = 1, sessionId }: { part: Notic
   // ticket 222: a hook's problem opens to the hook's own message, and says the hook is the user's (their Claude settings).
   const problem = isHookProblem(part);
   return (
-    <div data-notice={part.kind} className="text-xs text-muted-foreground">
-      <Button look="text" variant="quiet" size="sm" {...fold.buttonProps} aria-expanded={detail ? open : undefined} disabled={!detail} className="w-full justify-start gap-1.5 disabled:opacity-100">
-        {detail ? <FoldChevron open={open} /> : <span aria-hidden className="size-icon shrink-0" />}
-        {/* ticket 1177 T15: one leading glyph. The "Claude Code isn't saving this chat" note has no action: ink, the chevron alone and the word Note first. */}
-        {noteOnly ? null : <Icon aria-hidden className={cn('size-icon-sm shrink-0', toned && part.tone === 'error' && 'text-danger', toned && part.tone === 'warning' && 'text-muted-foreground')} />}
-        {/* ticket 926: the title never shrinks to a letter next to the summary ("I · All six …" was "Background task finished" squeezed). */}
-        <span className={cn('truncate', part.kind === 'task_done' && !taskName ? 'shrink-0' : 'min-w-0')}>{taskName && end ? BACKGROUND_REPLY.endTitle(taskName, end.verb) : noteOnly ? `Note: ${titleOf(part)}` : titleOf(part)}</span>
-        {suffix ? <span className="shrink-0">· {suffix}</span> : null}
-        {/* A reply's first sentence is shown, unless it only repeats the task's name (the row already says it). A job that ended has its note behind the chevron. */}
-        {part.kind === 'task_done' && detail && !open && (reply ? !repeatsName(taskName, replySummary(detail)) : detail.length <= SMART_LINKS.inlineNoteMaxChars)
-          ? <Truncate data-reply-summary text={`· ${reply ? replySummary(detail) : taskName ? noteRest(detail) : detail}`} full={reply ? undefined : detail} className="opacity-80" /> : null}
-      </Button>
+    <div ref={replyRef} data-notice={part.kind} className="text-xs text-muted-foreground">
+      {(() => {
+        const label = (
+          <>
+            {/* ticket 1177 T15: one leading glyph. The "Claude Code isn't saving this chat" note has no action: ink, the chevron alone and the word Note first. */}
+            {noteOnly ? null : <Icon aria-hidden className={cn('size-icon-sm shrink-0', toned && part.tone === 'error' && 'text-danger', toned && part.tone === 'warning' && 'text-muted-foreground')} />}
+            {/* ticket 926: the title never shrinks to a letter next to the summary ("I · All six …" was "Background task finished" squeezed). */}
+            <span className={cn('truncate', part.kind === 'task_done' && !taskName ? 'shrink-0' : 'min-w-0')}>{taskName && end ? BACKGROUND_REPLY.endTitle(taskName, end.verb) : noteOnly ? `Note: ${titleOf(part)}` : titleOf(part)}</span>
+            {suffix ? <span className="shrink-0">· {suffix}</span> : null}
+            {/* A reply's first sentence is shown, unless it only repeats the task's name (the row already says it). A job that ended has its note behind the chevron. */}
+            {part.kind === 'task_done' && detail && !open && (reply ? !repeatsName(taskName, replySummary(detail)) : detail.length <= SMART_LINKS.inlineNoteMaxChars)
+              ? <Truncate data-reply-summary text={`· ${reply ? replySummary(detail) : taskName ? noteRest(detail) : detail}`} full={reply ? undefined : detail} className="opacity-80" /> : null}
+          </>
+        );
+        if (!detailsChat) {
+          return (
+            <Button look="text" variant="quiet" size="sm" {...fold.buttonProps} aria-expanded={detail ? open : undefined} disabled={!detail} className="w-full justify-start gap-1.5 disabled:opacity-100">
+              {detail ? <FoldChevron open={open} /> : <span aria-hidden className="size-icon shrink-0" />}
+              {label}
+            </Button>
+          );
+        }
+        return <ReplyHead chat={detailsChat} refId={id!.replace(/^calm:/, '')} open={open} toggle={fold.toggle} controls={fold.buttonProps['aria-controls']}>{label}</ReplyHead>;
+      })()}
       {open && problem ? <p data-hook-source className="mb-1 ml-6 text-xs text-muted-foreground">{QUIET_WORK.hookSource}</p> : null}
       {open && detail && reply ? (
         // ticket 926: a reply reads like any answer: markdown at the reading size, full height (a very long one folds after its opening block).
