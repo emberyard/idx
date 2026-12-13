@@ -64,7 +64,8 @@ describe('build flavour identity (IDX-41)', () => {
     expect(readFileSync(at(APP_ICON.nightly.dockPng)).subarray(1, 4).toString('latin1')).toBe('PNG');
     const manifest = JSON.parse(readFileSync(at(`${APP_ICON.nightly.bundle}/icon.json`), 'utf8')) as { groups: { layers: { 'image-name': string }[] }[] };
     const names = manifest.groups.flatMap((g) => g.layers.map((l) => l['image-name']));
-    expect(names).toEqual(['nightly.png']);
+    // IDX-1712: the Dock icon is now layered art (followers + lead); Assets/nightly.png stays only as the iPhone master below.
+    expect(names.sort()).toEqual(['followers.svg', 'lead.svg']);
     // iPhone icon: a 1024 square PNG with no alpha channel (IHDR colour type 2 = RGB), i.e. no transparency for the App Store.
     const ios = readFileSync(at(APP_ICON.nightly.iosIcon));
     expect(ios.subarray(1, 4).toString('latin1')).toBe('PNG');
@@ -110,7 +111,8 @@ describe('build flavour identity (IDX-41)', () => {
     expect(readFileSync(at(APP_ICON.dev.dockPng)).subarray(1, 4).toString('latin1')).toBe('PNG');
     const manifest = JSON.parse(readFileSync(at(`${APP_ICON.dev.bundle}/icon.json`), 'utf8')) as { groups: { layers: { 'image-name': string }[] }[] };
     const names = manifest.groups.flatMap((g) => g.layers.map((l) => l['image-name']));
-    expect(names).toContain('dev-band.png');
+    // IDX-1712: the Dev icon is the graphite Flock art, no DEV band layer any more.
+    expect(names.sort()).toEqual(['followers.svg', 'lead.svg']);
     for (const n of names) expect(statSync(at(`${APP_ICON.dev.bundle}/Assets/${n}`)).size).toBeGreaterThan(0);
     expect(icns.equals(readFileSync(at(APP_ICON.prod.icns)))).toBe(false);
   });

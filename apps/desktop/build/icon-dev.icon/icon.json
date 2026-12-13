@@ -1,1 +1,88 @@
-{"fill":{"automatic-gradient":"extended-srgb:0.176,0.169,0.192,1.0"},"groups":[{"layers":[{"image-name":"dev-band.png","name":"Dev badge"}],"specular":false,"shadow":{"kind":"neutral","opacity":0.3},"translucency":{"enabled":false,"value":0.5}},{"layers":[{"image-name":"glyph.png","name":"Glyph"}],"specular":false,"shadow":{"kind":"neutral","opacity":0.4},"translucency":{"enabled":false,"value":0.5}}],"supported-platforms":{"squares":["macOS"]}}
+{
+ "fill-specializations": [
+  {
+   "value": {
+    "linear-gradient": [
+     "srgb:0.3608,0.3725,0.4000,1.0",
+     "srgb:0.1647,0.1725,0.1922,1.0"
+    ],
+    "orientation": {
+     "start": {
+      "x": 0.5,
+      "y": 0
+     },
+     "stop": {
+      "x": 0.5,
+      "y": 1
+     }
+    }
+   }
+  },
+  {
+   "appearance": "dark",
+   "value": {
+    "linear-gradient": [
+     "srgb:0.2431,0.2510,0.2745,1.0",
+     "srgb:0.0784,0.0824,0.0941,1.0"
+    ],
+    "orientation": {
+     "start": {
+      "x": 0.5,
+      "y": 0
+     },
+     "stop": {
+      "x": 0.5,
+      "y": 1
+     }
+    }
+   }
+  }
+ ],
+ "groups": [
+  {
+   "name": "lead",
+   "layers": [
+    {
+     "image-name": "lead.svg",
+     "name": "lead",
+     "glass": true
+    }
+   ],
+   "specular": true,
+   "lighting": "individual",
+   "shadow": {
+    "kind": "neutral",
+    "opacity": 0.6
+   },
+   "translucency": {
+    "enabled": false,
+    "value": 0.5
+   }
+  },
+  {
+   "name": "flock",
+   "layers": [
+    {
+     "image-name": "followers.svg",
+     "name": "followers",
+     "glass": true
+    }
+   ],
+   "specular": true,
+   "lighting": "individual",
+   "shadow": {
+    "kind": "neutral",
+    "opacity": 0.5
+   },
+   "translucency": {
+    "enabled": false,
+    "value": 0.5
+   }
+  }
+ ],
+ "supported-platforms": {
+  "squares": [
+   "macOS"
+  ]
+ }
+}
