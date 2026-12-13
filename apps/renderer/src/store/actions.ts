@@ -514,6 +514,21 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     return { surface: undefined, profileId, chatOptions: chatOptionsForProject(projectId, profile?.provider), model: settled.model, mode, modelAgent: undefined, switchNote };
   };
 
+  /**
+   * ticket 1720: one "last used" record per field (account, model, mode, effort and the rest), written whenever the person changes one
+   * or sends with it, on any chat. A new chat anywhere starts from it; a project's own memory is only a fallback.
+   */
+  const rememberUsed = (session: Session | undefined): void => {
+    if (!session || session.kind === 'shell') return;
+    const profile = get().profiles.find((p) => p.id === session.profileId);
+    const agy = isAntigravityAgent(profile);
+    rememberProfile(session.projectId, session.profileId, profile ? agentChoiceOf(profile) : agentOf(session.kind));
+    if (agy) return;
+    if (session.permissionMode) rememberMode(session.projectId, session.permissionMode, agentOf(session.kind));
+    if (session.model) rememberModel(session.projectId, session.model, session.kind);
+    if (session.kind === 'claude' || session.kind === 'grok') rememberChatOptions(session.projectId, session.chatOptions ?? {}, session.kind);
+  };
+
   /** ticket 499: the options a new chat of this CLI is created with: Claude's three, Grok's effort only, none for the rest. */
   const sendableOptions = (o: ChatOptions | undefined, provider: string | undefined): { chatOptions?: ChatOptions } => {
     const grok: ChatOptions = { ...(o?.effort !== undefined ? { effort: o.effort } : {}), ...(o?.contextWindow !== undefined ? { contextWindow: o.contextWindow } : {}) };
@@ -2274,8 +2289,12 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       if (get().startingChat && !joinsStart) return { sent: false, cliMissing: false };
       lastFailure = null;
       inSend += 1;
+      const before = selectActiveSessionId(get());
       try {
-        return await sendInner(text, attachments, mode);
+        const result = await sendInner(text, attachments, mode);
+        // ticket 1720: a message sent in a running chat makes ITS settings the ones a new chat starts with.
+        if (result.sent && before !== null) rememberUsed(get().sessions[before]);
+        return result;
       } finally {
         inSend -= 1;
       }
@@ -2648,6 +2667,8 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       try {
         const session = await client.call('session.setAccount', { sessionId, profileId, ...(meteredConsent ? { meteredConsent: true } : {}) });
         set((s) => ({ sessions: { ...s.sessions, [session.id]: session } }));
+        const moved = get().profiles.find((p) => p.id === session.profileId);
+        if (moved) rememberProfile(session.projectId, session.profileId, agentChoiceOf(moved)); // ticket 1720
         if (meteredConsent) await api.refreshProfiles();
       } catch (e) {
         fail("Couldn't switch the account")(e);

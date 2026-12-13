@@ -23,33 +23,33 @@ const models = [
 
 beforeEach(() => usePrefs.setState(sanitizePrefs({})));
 
-describe('new-session preselection: project last → global last → default', () => {
-  it('model: agent default, then the global last, then the project pick', () => {
+describe('new-session preselection: global last → project pick → default (ticket 1720)', () => {
+  it('model: agent default, then the last used anywhere (the project pick is only a fallback)', () => {
     expect(preferredModel('p1')).toBeNull(); // CLI default
     rememberModel('p2', 'fam-b');
     expect(preferredModel('p1')).toBe('fam-b'); // last used anywhere
     rememberModel('p1', 'fam-a');
     rememberModel('p3', 'fam-b');
-    expect(preferredModel('p1')).toBe('fam-a'); // the project's own pick wins
+    expect(preferredModel('p1')).toBe('fam-b'); // ticket 1720: the last use anywhere wins over p1's own pick
     expect(preferredModel(null)).toBe('fam-b');
   });
-  it('mode: Settings default, then the global last, then the project pick', () => {
+  it('mode: Settings default, then the last used anywhere (the project pick is only a fallback)', () => {
     usePrefs.getState().update({ defaultMode: 'plan' });
     expect(modeForProject('p1')).toBe('plan');
     rememberMode('p2', 'accept-edits');
     expect(modeForProject('p1')).toBe('accept-edits');
     rememberMode('p1', 'auto');
     rememberMode('p3', 'dont-ask');
-    expect(modeForProject('p1')).toBe('auto');
+    expect(modeForProject('p1')).toBe('dont-ask'); // ticket 1720
   });
-  it('profile: Settings default, then the global last, then the project pick (only existing ids)', () => {
+  it('profile: Settings default, then the last used anywhere (only existing ids)', () => {
     usePrefs.getState().update({ defaultProfileId: 'personal' });
     expect(profileForProject(profiles, 'p1')).toBe('personal');
     rememberProfile('p2', 'work');
     expect(profileForProject(profiles, 'p1')).toBe('work');
     rememberProfile('p1', 'personal');
     rememberProfile('p3', 'work');
-    expect(profileForProject(profiles, 'p1')).toBe('personal');
+    expect(profileForProject(profiles, 'p1')).toBe('work'); // ticket 1720: p3 was the latest use
     expect(profileForProject([personal], 'p4')).toBe('personal'); // a vanished global last falls through
   });
   it('a session started with an explicit model/mode/profile updates the global last', async () => {

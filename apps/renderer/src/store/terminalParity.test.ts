@@ -80,11 +80,14 @@ describe('ticket 63: timeline', () => {
 
 describe("ticket 63: new chats start in Claude Code's default mode", () => {
   it("ticket 330: the project's own remembered mode wins over claude.defaults, which wins over the last mode used elsewhere; Always use Bypass wins over all", () => {
-    usePrefs.getState().update({ modeByProject: { p1: 'plan' }, lastMode: 'accept-edits' });
+    usePrefs.getState().update({ modeByProject: { p1: 'plan' }, lastMode: null });
     expect(modeForProject('p1')).toBe('plan');
     useClaudeDefaults.setState({ defaults: defaults('auto') });
     expect(modeForProject('p1')).toBe('plan');
     expect(modeForProject('p2')).toBe('auto');
+    usePrefs.getState().update({ lastMode: 'accept-edits' }); // ticket 1720: the mode last used anywhere wins over both
+    expect(modeForProject('p1')).toBe('accept-edits');
+    usePrefs.getState().update({ lastMode: null });
     expect(modeFromClaudeSettings()).toBe('auto');
     usePrefs.getState().update({ alwaysBypass: true });
     expect(modeForProject('p1')).toBe('bypass');
