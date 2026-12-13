@@ -10,7 +10,7 @@ const expect = (v) => ({
   toEqual: (x) => assert.deepEqual(v, x),
   toMatch: (re) => assert.match(v, re),
 });
-import { DEBOUNCE_MS, MAX_WAIT_MS, classifyChanges, decideBuild, tokensMainReach } from './quick-path.mjs';
+import { DEBOUNCE_MS, MAX_WAIT_MS, classifyChanges, decideBuild, designatedRequirement, pickDeveloperId, tokensMainReach } from './quick-path.mjs';
 
 const T = 1_000_000_000_000;
 
@@ -99,5 +99,36 @@ describe('tokensMainReach', () => {
     writeFileSync(join(d, 'color.ts'), 'export const dark = "#000";\n');
     writeFileSync(join(d, 'kit.ts'), 'export const k = 1;\n');
     expect([...tokensMainReach(repo)].sort()).toEqual(['packages/tokens/src/color.ts', 'packages/tokens/src/win.ts']);
+  });
+});
+
+describe('pickDeveloperId (IDX-1714)', () => {
+  const H = 'AFE8FC33DEFAB38BCDCEA0FC08AAA58AE492C3A9';
+  it('returns the hash and the name of the Developer ID Application line, skipping Apple Development', () => {
+    const out = `  1) 798E4708E0EC82C3AF0C0861546AE2D8F540C194 "Apple Development: Created via API (6UF8QJM4PK)"\n  2) ${H} "Developer ID Application: Rahul Soni (83QS27FD9B)"\n     2 valid identities found\n`;
+    expect(pickDeveloperId(out)).toEqual({ hash: H, name: 'Rahul Soni (83QS27FD9B)', full: 'Developer ID Application: Rahul Soni (83QS27FD9B)' });
+  });
+  it('skips an expired or revoked Developer ID line and takes the next', () => {
+    const out = `  1) ${'B'.repeat(40)} "Developer ID Application: Old (AAAA) (CSSMERR_TP_CERT_EXPIRED)"\n  2) ${H} "Developer ID Application: New (BBBB)"\n`;
+    expect(pickDeveloperId(out)?.hash).toBe(H);
+  });
+  it('is null with no Developer ID identity, or no output', () => {
+    expect(pickDeveloperId('  1) ' + 'A'.repeat(40) + ' "Apple Development: x (Y)"')).toBe(null);
+    expect(pickDeveloperId('')).toBe(null);
+    expect(pickDeveloperId(undefined)).toBe(null);
+  });
+});
+
+describe('designatedRequirement (IDX-1714)', () => {
+  const dr = 'identifier "x" and anchor apple generic';
+  it('reads stdout, where codesign -d -r- puts it when piped (the old stderr-only read always failed)', () => {
+    expect(designatedRequirement({ stdout: `designated => ${dr}\n`, stderr: 'Executable=/a/b\n' })).toBe(dr);
+  });
+  it('still reads stderr when a macOS version uses it', () => {
+    expect(designatedRequirement({ stdout: '', stderr: `Executable=/a\ndesignated => ${dr}\n` })).toBe(dr);
+  });
+  it('is undefined when there is none', () => {
+    expect(designatedRequirement({ stdout: '', stderr: 'Executable=/a\n' })).toBe(undefined);
+    expect(designatedRequirement(undefined)).toBe(undefined);
   });
 });

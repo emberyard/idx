@@ -11,6 +11,33 @@
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 
+/**
+ * IDX-1714: the Developer ID Application identity from `security find-identity -v -p codesigning` output. Returns the SHA-1 hash
+ * (what codesign should be given: a name is a substring match and can be ambiguous) and the name without its prefix (what
+ * electron-builder takes). Expired or non-Developer-ID lines (Apple Development) are never picked; the first valid one wins.
+ * @param {string} out
+ * @returns {{ hash: string, name: string, full: string } | null}
+ */
+export function pickDeveloperId(out) {
+  for (const line of String(out ?? '').split('\n')) {
+    if (/CSSMERR_|\(REVOKED|EXPIRED/i.test(line)) continue;
+    const m = /^\s*\d+\)\s+([0-9A-F]{40})\s+"Developer ID Application: ([^"]+)"/.exec(line);
+    if (m) return { hash: m[1], name: m[2], full: `Developer ID Application: ${m[2]}` };
+  }
+  return null;
+}
+
+/**
+ * IDX-1714: the designated requirement printed by `codesign -d -r- <app>`. With piped output codesign writes it to STDOUT (only
+ * "Executable=" goes to stderr); the quick path used to read stderr, so it never saw one and always fell back to a full build.
+ * Reads both streams, so it works whichever one a macOS version uses.
+ * @param {{ stdout?: string, stderr?: string }} r  a spawnSync result
+ * @returns {string | undefined}
+ */
+export function designatedRequirement(r) {
+  return (`${r?.stdout ?? ''}\n${r?.stderr ?? ''}`.match(/designated => (.*)/) ?? [])[1];
+}
+
 export const DEBOUNCE_MS = 3 * 60_000;
 export const MAX_WAIT_MS = 20 * 60_000;
 
