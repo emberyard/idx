@@ -150,7 +150,10 @@ export class MainObservability {
   /** A renderer / GPU / utility process died (Electron `render-process-gone` / `child-process-gone`). */
   processGone(component: string, reason: string, exitCode: number, notify: boolean): void {
     if (reason === 'clean-exit') return;
-    this.record({ component, kind: 'gone', message: `${component} process ended: ${reason} (exit ${exitCode})`, context: { reason, exitCode } }, notify);
+    const message = `${component} process ended: ${reason} (exit ${exitCode})`;
+    // IDX-1710: also a line in logs/main.jsonl; the error record alone left the main log with no trace of why a window went blank.
+    this.logger('main')('error', message, { reason, exitCode });
+    this.record({ component, kind: 'gone', message, context: { reason, exitCode } }, notify);
   }
 
   /**

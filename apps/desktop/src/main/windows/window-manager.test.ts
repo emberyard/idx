@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { WINDOW_CASCADE_PX } from '@idx/protocol/config-desktop';
+import { WINDOW_CASCADE_PX, WINDOW_PAGE_RECOVERY } from '@idx/protocol/config-desktop';
 import { IPC } from '../../shared/ipc';
 import type { ProjectSummary } from '../host/host-api';
 import type { Rect } from './bounds';
@@ -17,6 +17,9 @@ class FakeHandle implements WindowHandle {
   focusedFlag = false;
   sent: Array<[string, unknown]> = [];
   private readonly handlers = new Map<WindowHandleEvent, Array<() => void>>();
+  private readonly goneCbs: Array<(reason: string, exitCode: number) => void> = [];
+  private readonly loadedCbs: Array<() => void> = [];
+  reloads = 0;
   constructor(public readonly windowId: string, public bounds: Rect, public readonly armedAtCreate: boolean) {}
   getBounds(): Rect { return { ...this.bounds }; }
   setBounds(b: Rect): void { this.bounds = { ...b }; }
@@ -27,6 +30,12 @@ class FakeHandle implements WindowHandle {
   send(channel: string, payload: unknown): void { this.sent.push([channel, payload]); }
   on(event: WindowHandleEvent, cb: () => void): void { this.handlers.set(event, [...(this.handlers.get(event) ?? []), cb]); }
   fire(event: WindowHandleEvent): void { for (const cb of this.handlers.get(event) ?? []) cb(); }
+  onPageGone(cb: (reason: string, exitCode: number) => void): void { this.goneCbs.push(cb); }
+  onPageLoaded(cb: () => void): void { this.loadedCbs.push(cb); }
+  reload(): void { this.reloads++; }
+  /** IDX-1710: the page process dies (killed, crashed, out of memory). */
+  pageGone(reason = 'killed', exitCode = 15): void { for (const cb of this.goneCbs) cb(reason, exitCode); }
+  pageLoaded(): void { for (const cb of this.loadedCbs) cb(); }
 }
 
 const win = (id: string, projectIds: string[], active: string | null = projectIds[0] ?? null): SavedWindow =>
@@ -640,5 +649,78 @@ describe('WindowManager window-state sequence numbers (IDX-731)', () => {
     wm.moveProject('p2', 'w3');
     handle('w3').close();
     expect(wm.getState('w3')).toBeUndefined();
+  });
+});
+
+describe('IDX-1710: a window whose page died keeps its projects', () => {
+  it('reloads the page when its process is gone, and logs why', async () => {
+    const logs: string[] = [];
+    const s = setup([win('w1', ['p1', 'p2'], 'p2')], [proj('p1'), proj('p2')]);
+    (s.wm as unknown as { d: { log: (l: string, m: string) => void } }).d.log = (l, m) => { logs.push(`${l} ${m}`); };
+    await s.wm.restore();
+    s.handle('w1').pageGone('killed', 15);
+    expect(s.handle('w1').reloads).toBe(1);
+    expect(logs.some((l) => l.startsWith('error') && l.includes('w1') && l.includes('killed') && l.includes('exit 15'))).toBe(true);
+  });
+
+  it('stops reloading a page that keeps dying (no crash loop)', async () => {
+    const s = setup([win('w1', ['p1'])], [proj('p1')]);
+    await s.wm.restore();
+    for (let i = 0; i < 10; i++) s.handle('w1').pageGone('crashed', 11);
+    expect(s.handle('w1').reloads).toBe(WINDOW_PAGE_RECOVERY.maxReloads);
+  });
+
+  it('closing a window whose page is gone does not save an empty strip: the next start brings its projects back', async () => {
+    // Rahul, 13 Dec 2026: an agent's `pkill -f "server.py" -0` killed the window's page; the blank window was closed 40 s
+    // later and its 7 projects were saved as [] with the closed mark, so neither the restart nor anything else brought them back.
+    const s = setup([win('w1', ['p1', 'p2'], 'p2'), win('w3', ['p3'])], [proj('p1'), proj('p2'), proj('p3')]);
+    await s.wm.restore();
+    s.calls.length = 0;
+    s.handle('w1').pageGone('killed', 15);
+    s.handle('w1').close();
+    await s.persister.flush();
+    expect(s.calls).not.toContain('save:w1:');
+    expect(s.calls).toContain('save:w1:p1,p2');
+    // ⌘⇧T still brings it back in this run, and the kept record is then retired (no second window with the same tabs at the next start).
+    expect(s.wm.canReopenClosed()).toBe(true);
+    const id = await s.wm.reopenClosed();
+    expect(s.wm.getState(id!)).toMatchObject({ projectIds: ['p1', 'p2'] });
+    expect(s.calls).toContain('unregister:w1');
+  });
+
+  it('a kept project opened again in a live window leaves the kept record, so the next start does not take it back', async () => {
+    const s = setup([win('w1', ['p1', 'p2'], 'p2'), win('w3', ['p3'])], [proj('p1'), proj('p2'), proj('p3')]);
+    await s.wm.restore();
+    s.handle('w1').pageGone();
+    s.handle('w1').close();
+    await s.persister.flush();
+    s.calls.length = 0;
+    // Rahul reopened his projects by hand in another window.
+    s.wm.openNew(['p2']);
+    await s.persister.flush();
+    expect(s.calls).toContain('save:w1:p1');
+    s.wm.openNew(['p1']);
+    await s.persister.flush();
+    expect(s.calls).toContain('unregister:w1');
+  });
+
+  it('a page that loaded again is healthy: closing it afterwards is an ordinary close', async () => {
+    const s = await restored();
+    s.handle('w1').pageGone();
+    s.handle('w1').pageLoaded();
+    s.handle('w1').close();
+    await s.persister.flush();
+    expect(s.calls).toContain('save:w1:');
+  });
+
+  it('a page that ends while its window closes or the app quits is not reloaded', async () => {
+    const a = await restored();
+    a.handle('w1').fire('close');
+    a.handle('w1').pageGone('clean-exit', 0);
+    expect(a.handle('w1').reloads).toBe(0);
+    const b = await restored();
+    b.wm.setQuitting();
+    b.handle('w1').pageGone('killed', 15);
+    expect(b.handle('w1').reloads).toBe(0);
   });
 });

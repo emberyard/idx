@@ -88,6 +88,10 @@ function toHandle(win: BrowserWindow, hidden: boolean): WindowHandle {
       win.focus();
     },
     close: () => { if (!win.isDestroyed()) win.close(); },
+    // IDX-1710: the page process died while the window stays open (Electron leaves it blank); main reloads it.
+    onPageGone: (cb) => { win.webContents.on('render-process-gone', (_e, details) => cb(details.reason, details.exitCode)); },
+    onPageLoaded: (cb) => { win.webContents.on('did-finish-load', cb); },
+    reload: () => { if (!win.isDestroyed() && !win.webContents.isDestroyed()) win.webContents.reload(); },
     send: (channel, payload) => {
       if (!win.isDestroyed() && !win.webContents.isDestroyed()) win.webContents.send(channel, payload);
     },
