@@ -7,13 +7,13 @@ import { PRODUCT_NAME } from '../../packages/protocol/src/config.ts';
 
 /**
  * IDX-624: the Home Screen bits made at build time (nothing generated is committed): the web app manifest (name from
- * PRODUCT_NAME) and the app icon, copied from the desktop app's master icon.
+ * PRODUCT_NAME) and the app icon, copied from the iPhone app icon (IDX-1712: the Flock mark, a full-bleed square with no alpha, so the Home Screen does not draw white corners).
  */
 function homeScreen(): Plugin {
   return {
     name: 'idx-phone-home-screen',
     generateBundle() {
-      this.emitFile({ type: 'asset', fileName: 'icon.png', source: readFileSync(new URL('../desktop/build/icon-master.png', import.meta.url)) });
+      this.emitFile({ type: 'asset', fileName: 'icon.png', source: readFileSync(new URL('../mobile/assets/icon.png', import.meta.url)) });
       this.emitFile({
         type: 'asset',
         fileName: 'manifest.webmanifest',

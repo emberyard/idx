@@ -1,0 +1,10 @@
+/**
+ * IDX-1712: the menu-bar glyph, the Flock mark (three birds, black on clear) as a macOS template image. Two embedded PNGs, 18 pt at
+ * 1x (18 px) and 2x (36 px), so no file has to be found inside the packaged app. Black pixels and alpha only: macOS tints it.
+ * Source art: the flock-18 menu-bar set in the icon pack (IDX-1712).
+ */
+export const TRAY_GLYPH = {
+  points: 18,
+  png1x: 'iVBORw0KGgoAAAANSUhEUgAAABIAAAASCAYAAABWzo5XAAABFElEQVR4nJVTPRoBQQzNLoXOOgFOgBPYUqnUoVLiBpzAHoEbuAE65eqUdEo6pcRkiNi/ed/3vt1M8r2Zecn44IZ2WsKH4ugyd8iGTnoFBAJkhByKtTtyjwz5Oy4iZDFiwapabyIvLkIE8mjHpySceO3PozBDhHIrIbKR9R4nphz36ZjIObKFPIDxwyLgPAnEchdP7LaF//svkQsR2/bHqu6nawGLdTk+QcbcaPhqtzr/05Vm4ADdtQUYTyJwRFnFF+Q6oS7VG4uSiuMEgQlyAOaUdNoKmOZckc80IY0bsgNfv3pgJryGPIO5wRtFHm3EYg+xRt3dy6Iy5MMObJXFSHiti1zeGvkXwu+kf5DnkcQRhCcaL9BPL5SH+AtZAAAAAElFTkSuQmCC',
+  png2x: 'iVBORw0KGgoAAAANSUhEUgAAACQAAAAkCAYAAADhAJiYAAACNklEQVR4nL2Y3VXcMBCFbyAvecqmgigVJKkA0QEdxKkg5C1vWSoIqQBTAVABSwUsFWAqACpY5h6NQcdYP/ZKfOfcs6wlr6/l0cyYHdRjgRnsoB5G9A8TqWloLfokuhZ9yz3pPcqxN/huRBs1Q1NL0VHiN/AOZeBFW9HXxDyu2m+ddyCyeh6NdiUNEQbxsegHpvMIZ25dMoYeRI3op14gF843cKtXdIV8jOgc6Uf4ykOtXdbBxdX/xLyr4YGa254cilaR8W54IGRogZmZ1sOKbvVzyB1c7DTINMQAbeG25lSM6FJlMG7E6O8j1xBhUJ6ppqxWJ9qHC9bv3vEbvOSrIL0hTuSqbDyd6BhXiZnW6jzWJ959Tr5ZeGasXiOKv+Vys63PBeKP1cIlyywzxH9kaz3xFHnsIx1jiylmSCgxNnB39jEwfoXx3bM1oaBu9YI3gfEOlYi1H2wnPo8c5+ocoxJjhizcDjN4bWSJeObdmqGhfpsyYBmI9/qdPUy1VYkZoomV/m318+itzJDdyJiB24WHyMdiy4CPlY4OI8UvgYWLv9mFuUSDxgzf5ysaYQ3s4IroChPZxpBBuitk7PUV4EDnPzf0pQ35F/01YT7rX4NAOSnVU/PuW4RLTc8XJIK+ZJNv4EztBcb5JpIM9pI9dYd4t7BGBiUN8e7/Yrxxo8kGGZR6t6eJJcbrHxNr1uqQGi+KG/1kHmoxkZL//fBhMW4xg12UhVn7g+gPZlL6kTGws/vnMZ4AV5xloVklIekAAAAASUVORK5CYII=',
+} as const;

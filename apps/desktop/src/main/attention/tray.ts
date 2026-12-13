@@ -4,6 +4,7 @@
  */
 import { Menu, Tray, nativeImage, type MenuItemConstructorOptions } from 'electron';
 import { ATTENTION_INBOX } from '@idx/protocol/config-attention-inbox';
+import { TRAY_GLYPH } from './tray-glyph';
 import { menuBarModel, menuBarOff, type MenuBarAction, type MenuBarEntry, type MenuChat } from './menu-bar';
 
 export interface MenuBarHandle { refresh(): Promise<void>; stop(): void }
@@ -16,16 +17,10 @@ export interface MenuBarDeps {
   act(action: MenuBarAction): void;
 }
 
-/** A 16×16 template image: black pixels and alpha, so macOS tints it. */
+/** The Flock mark as a template image: black pixels and alpha, so macOS tints it. 1x and 2x so it is sharp on every display. */
 function glyph(): Electron.NativeImage {
-  const buf = Buffer.alloc(16 * 16 * 4);
-  for (let y = 3; y < 13; y++) {
-    for (let x = 6; x < 10; x++) {
-      const i = (y * 16 + x) * 4;
-      buf[i + 3] = 255;
-    }
-  }
-  const image = nativeImage.createFromBitmap(buf, { width: 16, height: 16 });
+  const image = nativeImage.createFromBuffer(Buffer.from(TRAY_GLYPH.png1x, 'base64'), { scaleFactor: 1 });
+  image.addRepresentation({ scaleFactor: 2, buffer: Buffer.from(TRAY_GLYPH.png2x, 'base64') });
   image.setTemplateImage(true);
   return image;
 }
