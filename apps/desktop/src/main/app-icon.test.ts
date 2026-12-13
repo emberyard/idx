@@ -111,7 +111,8 @@ describe('build flavour identity (IDX-41)', () => {
     expect(readFileSync(at(APP_ICON.dev.dockPng)).subarray(1, 4).toString('latin1')).toBe('PNG');
     const manifest = JSON.parse(readFileSync(at(`${APP_ICON.dev.bundle}/icon.json`), 'utf8')) as { groups: { layers: { 'image-name': string }[] }[] };
     const names = manifest.groups.flatMap((g) => g.layers.map((l) => l['image-name']));
-    expect(names).toContain('dev-band.png');
+    // IDX-1712: the Dev icon is the graphite Flock art, no DEV band layer any more.
+    expect(names.sort()).toEqual(['followers.svg', 'lead.svg']);
     for (const n of names) expect(statSync(at(`${APP_ICON.dev.bundle}/Assets/${n}`)).size).toBeGreaterThan(0);
     expect(icns.equals(readFileSync(at(APP_ICON.prod.icns)))).toBe(false);
   });
