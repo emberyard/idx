@@ -28,7 +28,9 @@ export function decideBuild({ now, tipAt, oldestUnbuiltAt }) {
   return { build: false, why: `dev moved ${Math.round(tipAge / 1000)} s ago; building after ${DEBOUNCE_MS / 60_000} min of quiet`, waitMs };
 }
 
-const isNeutral = (p) => /\.(test|spec)\.[cm]?[jt]sx?$/.test(p) || /\.md$/.test(p) || p.startsWith('docs/');
+// Markdown counts as neutral only in docs/ or at the repo root: some .md files ship in the app (for example
+// packages/protocol/rules/working-rules.default.md is an app resource), and a quick build would leave the old copy in place.
+const isNeutral = (p) => /\.(test|spec)\.[cm]?[jt]sx?$/.test(p) || p.startsWith('docs/') || (/\.md$/.test(p) && !p.includes('/'));
 
 /**
  * @param {string[]} paths  repo-relative, as `git diff --name-only` prints them

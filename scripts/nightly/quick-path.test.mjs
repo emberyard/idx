@@ -64,9 +64,14 @@ describe('classifyChanges (quick path)', () => {
       expect(r.blockers).toEqual([p]);
     }
   });
+  it('markdown that ships in the app is never neutral', () => {
+    expect(classifyChanges(['apps/renderer/src/a.tsx', 'packages/protocol/rules/working-rules.default.md']).quick).toBe(false);
+    expect(classifyChanges(['apps/renderer/src/a.tsx', 'apps/desktop/resources/notes.md']).quick).toBe(false);
+    expect(classifyChanges(['apps/renderer/src/a.tsx', 'README.md', 'docs/x.md']).quick).toBe(true);
+  });
   it('protocol is never shown to be renderer-only', () => {
     expect(classifyChanges(['packages/protocol/src/config.ts']).quick).toBe(false);
-    expect(classifyChanges(['packages/protocol/rules/working-rules.default.md']).quick).toBe(true); // markdown, not code
+    expect(classifyChanges(['packages/protocol/rules/working-rules.default.md']).quick).toBe(false); // ships as an app resource
   });
   it('dependency, lockfile, build config and updater changes are full', () => {
     for (const p of ['pnpm-lock.yaml', 'package.json', 'apps/renderer/package.json', 'apps/desktop/electron-builder.ts', 'scripts/nightly/update.mjs', 'apps/desktop/build/entitlements.mac.plist']) {
