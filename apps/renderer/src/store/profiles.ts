@@ -43,7 +43,8 @@ function accountOfCli(profiles: readonly Profile[], projectId: string | null, cl
   const mine = new Set(profiles.filter((p) => !isMetered(p) && agentChoiceOf(p) === cli).map((p) => p.id));
   const prefs = usePrefs.getState();
   const used = (id: string | undefined | null) => (id !== undefined && id !== null && mine.has(id) ? id : undefined);
-  return used(projectId ? prefs.profileByProject[projectId] : undefined) ?? used(prefs.lastProfileByCli[cli]) ?? used(prefs.lastProfileId) ?? used(prefs.defaultProfileId) ?? [...mine][0];
+  // ticket 1720: the account last used with this CLI on ANY chat comes first; a project's own memory is only a fallback.
+  return used(prefs.lastProfileByCli[cli]) ?? used(projectId ? prefs.profileByProject[projectId] : undefined) ?? used(prefs.lastProfileId) ?? used(prefs.defaultProfileId) ?? [...mine][0];
 }
 
 /**
@@ -79,8 +80,8 @@ function pickAccount(profiles: readonly Profile[], projectId: string | null, rec
   const candidates = [
     projectId ? prefs.defaultAccountByProject[projectId] : undefined, // ticket 288: the pinned default wins over the last one used
     cli ? accountOfCli(profiles, projectId, cli) : undefined,
+    prefs.lastProfileId ?? undefined, // ticket 1720: the account last used on any chat beats the project's own memory
     projectId ? prefs.profileByProject[projectId] : undefined,
-    prefs.lastProfileId ?? undefined,
     prefs.defaultProfileId ?? undefined,
     ...recent,
     DEFAULT_PROFILE_ID,

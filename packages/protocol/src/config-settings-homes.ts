@@ -194,6 +194,7 @@ export const SETTING_HOMES: Readonly<Record<string, Home>> = {
   prefsChosen: state('Ticket 1383: the flipped window prefs the person set, so a stored copy of an old default can follow the new one.'),
   chatSurfaceByProject: place('project-menu', 'Project ⋯ Chat or Terminal'),
   lastSurfaceByProject: state(REMEMBERED),
+  lastSurface: state(REMEMBERED),
   autoResumeClaude: adv('general', 'After a restart', 'Claude terminals after a restart', 'Resume each chat when shown, or offer Resume.'),
   showShortcutHints: set('shortcuts', 'Hints', 'Show shortcut hints', 'A short reminder of a key after you use the mouse.'),
   shortcutHintMode: adv('shortcuts', 'Hints', 'Hint style', 'How often a hint repeats.'),

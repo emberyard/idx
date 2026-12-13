@@ -17,26 +17,29 @@ describe('ticket 330: new chats start in the mode last used', () => {
     expect(agentOf(undefined)).toBe('claude');
     expect(agentOf('cursor')).toBe('cursor'); // IDX-471: Cursor has its own bucket (it offers Gemini's modes but not its memory)
   });
-  it('order: own Trust, Always use Bypass, the project memory, Claude Code settings, the last mode used, the Settings default', () => {
+  it('order: own Trust, Always use Bypass, the mode last used anywhere, the project memory, Claude Code settings, the Settings default', () => {
     usePrefs.getState().update({ defaultMode: 'ask' });
     expect(resolveMode('p1')).toEqual({ mode: 'ask', source: 'default' });
     rememberMode('p9', 'plan');
     expect(resolveMode('p1')).toEqual({ mode: 'plan', source: 'last' });
     useClaudeDefaults.setState({ defaults: claude('plan') });
     usePrefs.getState().update({ lastMode: 'accept-edits' });
+    expect(resolveMode('p1')).toEqual({ mode: 'accept-edits', source: 'last' });
+    usePrefs.getState().update({ lastMode: null });
     expect(resolveMode('p1')).toEqual({ mode: 'plan', source: 'claude-settings' });
-    rememberMode('p1', 'auto');
+    usePrefs.getState().update({ modeByProject: { p1: 'auto' } });
     expect(resolveMode('p1')).toEqual({ mode: 'auto', source: 'project' });
     setProjectTrust('p1', 'careful');
     expect(resolveMode('p1').source).toBe('trust');
     usePrefs.getState().update({ alwaysBypass: true });
     expect(resolveMode('p2')).toEqual({ mode: 'bypass', source: 'always-bypass' });
   });
-  it('a Bypass used in one project is not carried into a project that never confirmed it; its own project keeps it', () => {
+  it('ticket 1720: a Bypass used in p1 does not auto-apply to an unconfirmed p2 (or no project), but does to a confirmed one', () => {
     usePrefs.getState().update({ defaultMode: 'ask', bypassConfirmed: { p1: true } });
     rememberMode('p1', 'bypass');
     expect(modeForProject('p1')).toBe('bypass');
     expect(resolveMode('p2')).toEqual({ mode: 'ask', source: 'default' });
+    expect(resolveMode(null)).toEqual({ mode: 'ask', source: 'default' });
     usePrefs.getState().update({ bypassConfirmed: { p1: true, p2: true } });
     expect(resolveMode('p2')).toEqual({ mode: 'bypass', source: 'last' });
   });
@@ -50,7 +53,7 @@ describe('ticket 330: new chats start in the mode last used', () => {
     useClaudeDefaults.setState({ defaults: claude('plan') });
     expect(resolveMode('p1')).toEqual({ mode: 'plan', source: 'claude-settings' });
     usePrefs.getState().update({ rememberModeChoice: true });
-    expect(resolveMode('p1')).toEqual({ mode: 'plan', source: 'project' });
+    expect(resolveMode('p1')).toEqual({ mode: 'plan', source: 'last' });
   });
   it('a stored older prefs record (no Gemini memory yet) loads', async () => {
     const { sanitizePrefs } = await import('../theme/prefs');

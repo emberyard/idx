@@ -14,7 +14,7 @@ describe('ticket 827: a new chat starts on what that CLI was last used with', ()
     expect(preferredModel('p2', 'grok')).toBe('g-fast');
     rememberModel('p2', 'gem-flash', 'gemini'); // the latest pick wins
     expect(preferredModel('p3', 'gemini')).toBe('gem-flash');
-    expect(preferredModel('p1', 'gemini')).toBe('gem-pro'); // the project's own pick still comes first
+    expect(preferredModel('p1', 'gemini')).toBe('gem-flash'); // ticket 1720: the last use anywhere beats the project's own pick
     expect(preferredModel('p3', 'cursor')).toBe('cur-a');
   });
 
@@ -26,7 +26,7 @@ describe('ticket 827: a new chat starts on what that CLI was last used with', ()
   it('effort: the last level chosen with Claude / Grok applies to a new chat in any project; Default clears it', () => {
     rememberChatOptions('p1', { effort: 'high', fastMode: true });
     rememberChatOptions('p1', { effort: 'low' }, 'grok');
-    expect(chatOptionsForProject('p2')).toEqual({ effort: 'high' }); // effort only travels; fast mode stays per project
+    expect(chatOptionsForProject('p2')).toEqual({ effort: 'high', fastMode: true }); // ticket 1720: fast mode travels too
     expect(chatOptionsForProject('p1')).toEqual({ effort: 'high', fastMode: true });
     expect(chatOptionsForProject('p2', 'grok')?.effort).toBe('low');
     rememberChatOptions('p1', {});

@@ -20,14 +20,18 @@ export const chatOptionsForProject = (projectId: string | null, provider?: strin
   if (provider === 'grok') {
     // The project's pin, else its last pick, else the Settings default.
     const prefs = usePrefs.getState();
-    const effort = (projectId ? prefs.grokStartByProject[projectId]?.effort : undefined) ?? (projectId ? read()[keyFor(projectId, provider)]?.effort : undefined) ?? read()[keyFor(LAST_USED.anyProjectKey, provider)]?.effort ?? prefs.grokStart.effort ?? undefined;
+    const all = read();
+    const anyUse = all[keyFor(LAST_USED.anyProjectKey, provider)];
+    // ticket 1720: the level last used on any chat first (an entry with no level = Default was chosen), the project's own pick only when nothing was used yet.
+    const effort = (projectId ? prefs.grokStartByProject[projectId]?.effort : undefined) ?? (anyUse !== undefined ? anyUse.effort : projectId ? all[keyFor(projectId, provider)]?.effort : undefined) ?? prefs.grokStart.effort ?? undefined;
     return { ...(effort === undefined ? {} : { effort }), contextWindow: grokContextWindow(prefs.grokContextWindow) };
   }
-  const o = projectId ? read()[projectId] : undefined;
-  if (o && Object.keys(o).length > 0) return o;
-  // ticket 827: no choice in this project yet: the effort last chosen with Claude anywhere.
-  const effort = read()[LAST_USED.anyProjectKey]?.effort;
-  return effort === undefined ? undefined : { effort };
+  // ticket 1720: the options (effort, fast mode, output style) last used on ANY chat; an empty record = Default was chosen last.
+  const all = read();
+  const anyUse = all[LAST_USED.anyProjectKey];
+  if (anyUse !== undefined) return Object.keys(anyUse).length > 0 ? anyUse : undefined;
+  const o = projectId ? all[projectId] : undefined;
+  return o && Object.keys(o).length > 0 ? o : undefined;
 };
 
 /** Ticket 1126: drop this CLI's remembered options (project and global). */
@@ -46,9 +50,9 @@ export function rememberChatOptions(projectId: string | null, options: ChatOptio
   try {
     const all = read();
     const kept: ChatOptions = provider === 'grok' ? (options.effort === undefined ? {} : { effort: options.effort }) : options;
-    // ticket 827: also kept for the CLI as a whole (effort only), so a new chat in any project starts on it.
+    // ticket 827: also kept for the CLI as a whole (so a new chat in any project starts on it; ticket 1720: all options, an empty record when Default was chosen).
     const anyKey = keyFor(LAST_USED.anyProjectKey, provider);
-    if (kept.effort === undefined) delete all[anyKey]; else all[anyKey] = { effort: kept.effort };
+    all[anyKey] = provider === 'grok' ? (kept.effort === undefined ? {} : { effort: kept.effort }) : { ...kept };
     if (projectId) {
       const key = keyFor(projectId, provider);
       if (Object.keys(kept).length === 0) delete all[key]; else all[key] = kept;

@@ -97,6 +97,7 @@ describe('IDX-471: one remembered model per CLI', () => {
 
 describe('IDX-471: one remembered mode per CLI', () => {
   it('Cursor does not share Gemini mode memory', () => {
+    usePrefs.getState().update({ bypassConfirmed: { p1: true } }); // ticket 1720: Bypass applies only where it was confirmed
     rememberMode('p1', 'plan', 'gemini');
     rememberMode('p1', 'bypass', 'cursor');
     expect(modeForProject('p1', 'gemini')).toBe('plan');
