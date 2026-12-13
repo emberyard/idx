@@ -37,6 +37,7 @@ export const CAPABILITIES_PAGE = {
 /** Where a still-switchable lab is edited. An id that is missing stays on Labs (including a test row). */
 export const LAB_HOMES = {
   'agents.codex': 'profiles',
+  'opencode.venice-catalog': 'profiles',
   'chats.auto-park': 'general',
   'chats.started-elsewhere': 'data',
   'app.signals': 'data',
@@ -160,6 +161,7 @@ export const CAPABILITIES: readonly Capability[] = [
   { id: 'phone-keep-awake', name: 'Keep the Mac awake for the phone', line: 'On the power adapter the Mac stays awake so the phone can reach it.', group: 'needs', control: { kind: 'lab', labId: 'phone.keep-awake' }, defaultOn: false, reason: 'It keeps the Mac awake while nothing is working.', show: show('phone') },
   { id: 'claude-code-mode', name: 'Code Mode (experimental, Claude Code)', line: 'Claude terminal chats start in its experimental Code Mode.', group: 'needs', control: { kind: 'lab', labId: 'claude.code-mode' }, defaultOn: false, reason: 'It is experimental and Claude Code may change or remove it.', show: show('profiles') },
   { id: 'codex', agent: 'codex', name: 'Codex as an agent', line: 'Codex is in the agent picker, and you approve each change it makes.', group: 'agents', control: { kind: 'lab', labId: 'agents.codex' }, defaultOn: true, show: show('profiles') },
+  { id: 'venice-catalog', agent: 'opencode', name: 'Venice price and privacy', line: 'Venice models in the picker show price, privacy tier and an Uncensored mark.', group: 'agents', control: { kind: 'lab', labId: 'opencode.venice-catalog' }, defaultOn: true, show: show('profiles') },
 ];
 
 /** A stored boolean wins. Anything else means the catalogue default. */

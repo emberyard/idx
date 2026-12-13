@@ -441,7 +441,7 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
     const out: { value: 'all' | 'starred' | 'local' | 'uncensored'; label: string }[] = [];
     const starredHere = ownRows.some((r) => !r.auto && isStarred(r));
     const localHere = ownRows.some((r) => isLocalRow(r, accountOf(r.accountId)));
-    const uncensoredHere = ownRows.some((r) => isUncensoredRow(r)); // IDX-1700: only when Venice's own list marked a model uncensored
+    const uncensoredHere = ownRows.some((r) => isUncensoredRow(r)); // Ticket 1700: only when Venice's own list marked a model uncensored
     if (starredHere || localHere || uncensoredHere) out.push({ value: 'all', label: PICK.filterAll });
     if (starredHere) out.push({ value: 'starred', label: PICK.filterStarred });
     if (localHere) out.push({ value: 'local', label: PICK.filterLocal });

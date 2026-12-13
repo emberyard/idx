@@ -137,14 +137,14 @@ export interface PickRow {
   mark?: string;
   /** ticket 1370: the quiet second line (size, quantisation, context, local), from the agent's own list. */
   facts?: string;
-  /** IDX-1700: Venice's own facts for a `venice/*` row (absent = not reported). */
+  /** Ticket 1700: Venice's own facts for a `venice/*` row (absent = not reported). */
   venice?: NonNullable<ModelInfo['venice']>;
   /** a provider line of a long list (not a model): picking it opens or closes the provider's models. */
   header?: { provider: string; count: number; open: boolean };
 }
 export interface RowSection { id: string; label: string; rows: PickRow[]; /** Ticket 1573: only the newest few of a long list are drawn; "All N models" opens the rest. */ compact?: boolean }
 
-/** IDX-1700: the privacy tier and the Uncensored mark of a Venice row, in the words of `COMPOSER_PICKERS.venice`. */
+/** Ticket 1700: the privacy tier and the Uncensored mark of a Venice row, in the words of `COMPOSER_PICKERS.venice`. */
 export const veniceTags = (v: PickRow['venice']): string[] => (v === undefined ? [] : [v.privacy ? COMPOSER_PICKERS.venice.privacy[v.privacy] : '', v.uncensored === true ? COMPOSER_PICKERS.venice.uncensoredTag : ''].filter((t) => t !== ''));
 /** The right-hand price of a Venice row; null for any other row. A price Venice did not report says so (never $0). */
 export const venicePrice = (r: Pick<PickRow, 'value' | 'venice'>): string | null => {
