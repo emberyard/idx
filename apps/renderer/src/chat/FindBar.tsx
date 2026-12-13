@@ -5,6 +5,7 @@ import { ChevronDown, ChevronUp, X } from 'lucide-react';
 import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Card, IconButton, Input, Tooltip } from '../ui';
 import { findRanges, paintMatches } from './find';
+import { revealMatch } from '../ui/findReveal';
 
 /**
  * ⌘F in the transcript: matches in what is loaded (older pages load as you scroll up), painted with the CSS Custom
@@ -28,7 +29,15 @@ export function FindBar({ scope, version, onClose }: { scope: RefObject<HTMLElem
   const currentRef = useRef(current);
   currentRef.current = current;
   useEffect(() => { paintMatches(ranges, current); }, [ranges, current]);
-  useEffect(() => { if (go > 0) currentRef.current?.startContainer.parentElement?.scrollIntoView({ block: 'center' }); }, [go]);
+  // IDX-1713: a match inside a fold (a clamped long message, a closed panel) opens that fold first, then the view moves once it has re-rendered open.
+  const [shown, setShown] = useState(0);
+  useEffect(() => {
+    if (go === 0) return;
+    const r = currentRef.current;
+    if (r && revealMatch(r)) setShown((s) => s + 1);
+    else r?.startContainer.parentElement?.scrollIntoView({ block: 'center' });
+  }, [go]);
+  useEffect(() => { if (shown > 0) currentRef.current?.startContainer.parentElement?.scrollIntoView({ block: 'center' }); }, [shown]);
   useEffect(() => () => paintMatches([], undefined), []);
   const step = (d: 1 | -1) => { if (n > 0) { setAt((index + d + n) % n); setGo((g) => g + 1); } };
   return (
