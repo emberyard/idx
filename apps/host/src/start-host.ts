@@ -103,6 +103,8 @@ import { RUN_WATCH } from '@idx/protocol/config-run-watch';
 import { RunWatchService, readTokens } from './runwatch/run-watch-service.js';
 import { RealSmokeScheduler, SmokeStore, runRealSmoke } from './smoke/real-smoke.js';
 import { TimeLedger } from './time/time-ledger.js';
+import { EventFeed } from './events/event-feed.js';
+import { EVENT_FEED } from '@idx/protocol/config-event-feed';
 import { SignalsService, type SignalsSender } from './signals/signals-service.js';
 import { postSignals } from './signals/signals-send.js';
 import { macProductVersion } from './signals/signals-machine.js';
@@ -128,6 +130,7 @@ import { ShipRunner, ghBinaryFor } from './git/git-run.js';
 import { buildShipHost } from './git/ship-wiring.js';
 import { PrService } from './links/pr-service.js';
 import { shipHoldReason } from './git/ship-hold.js';
+import { SelfKillGuard } from './approvals/self-kill-guard.js';
 import { SyncCheckService } from './sync/sync-check-service.js';
 import { ChatRecapReader } from './recap/chat-recap.js';
 import { SafetyPrefsService } from './safety/safety-prefs.js';
@@ -336,6 +339,8 @@ export interface StartHostOptions {
   /** Ticket 1583 tests: a stand-in sender (no real request ever leaves a test) and an environment, so each off switch can be driven. */
   /** IDX-1601: the second-thread stall watch (names what held the thread; writes to `host.jsonl`). Default on, except under vitest. `blockedMs` / `pollMs` shorten it for a test. */
   loopWatch?: boolean | { blockedMs?: number; pollMs?: number } | undefined;
+  /** IDX-1716 tests: no event feed timer (the feed still writes at start and before each tool answer). */
+  eventFeedTimers?: boolean | undefined;
   signals?: { send?: SignalsSender; env?: Record<string, string | undefined>; channel?: 'stable' | 'nightly' | 'dev'; fakeDriver?: boolean; timers?: boolean } | undefined;
   /** IDX-1362: phone access for a Mac that never switched it. Default on, except under vitest or with `ENV_PHONE_DEFAULT_OFF=1`. */
   phoneDefaultOn?: boolean | undefined;
@@ -737,7 +742,9 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   }
   // IDX-1166: the chat's ship hold (table `ship_state`), read on every request of a Claude chat in Bypass and by the approval service.
   const shipStore = new ShipStore(db);
-  const given = typeof options.drivers === 'function' ? options.drivers({ claudeCli, settings, paths, labs, shipHold: (sid, tool, input) => { let held = true; try { held = shipStore.held(sid); } catch { /* a failing lookup holds a push rather than letting it through */ } return shipHoldReason(held, tool, input); } }) : options.drivers;
+  // IDX-1719: a kill by name that would stop IDX itself (read against the live process list) is held in every mode, Bypass included.
+  const selfKillGuard = new SelfKillGuard({ log });
+  const given = typeof options.drivers === 'function' ? options.drivers({ claudeCli, settings, paths, labs, shipHold: (sid, tool, input) => { let held = true; try { held = shipStore.held(sid); } catch { /* a failing lookup holds a push rather than letting it through */ } return shipHoldReason(held, tool, input) ?? selfKillGuard.reason(tool, input); } }) : options.drivers;
   // Mutable on purpose: subsystem E adds its drivers after the services exist (SessionService keeps this reference).
   const drivers: DriverRegistry = { ...given };
   const modelProbe = options.modelProbe?.({ claudeCli, paths });
@@ -793,6 +800,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     ran: (r) => bypassNotifier.add(r),
     // IDX-1166: the agent's own push and PR writes are held in every mode while the chat's ship hold is on.
     shipHeld: (sid) => shipStore.held(sid),
+    selfKill: (tool, input) => selfKillGuard.reason(tool, input),
   });
   let sessionsRef: SessionService | null = null;
   let masterFreshRef: MasterFresh | null = null;
@@ -923,6 +931,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     toolboxHandsServer: (kind, chatId) => toolboxRef.current?.handsServer(kind, chatId) === true,
     toolboxCommands: (kind, projectId) => toolboxRef.current?.commands(kind, projectId) ?? [],
     ship: shipStore,
+    selfKill: (tool, input) => selfKillGuard.reason(tool, input),
     jobHistory: history,
     laneWorkspace: (sessionId) => laneWorktreeOf(db, sessionId),
     copyWorkspace: (sessionId) => copies?.pathFor(sessionId) ?? null,
@@ -1259,6 +1268,13 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   // Before any handler is registered, so no focus report can open a span that recovery would then close: closes what a crash left open
   // (at its last heartbeat) and writes the "IDX closed" gap since the last run.
   try { time.start(); } catch (err) { log('time ledger start failed', err); }
+  // IDX-1716: the daily event file, a read-only view over the ledgers above (after the time ledger's start, which closes what a crash left open).
+  const eventFeed = new EventFeed({
+    db, now, root: paths.root, settings, log, labOn: () => labs.allows(EVENT_FEED.labId),
+    approvalsFile: join(paths.root, APPROVALS.logFile), errorsFile: errors.path,
+    ...(options.eventFeedTimers === false ? { timers: false } : {}),
+  });
+  try { eventFeed.start(); } catch (err) { log('event feed start failed', err); }
   keepAwake.start();
   allowOnce = (sid, pid, rule) => sessions.answerPermission(sid, pid, 'allow', rule === undefined ? {} : { rule });
   applyNavMigration(projects, db, log);
@@ -1660,6 +1676,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     machine: () => ({ load1: loadavg()[0] ?? 0, cores: cpus().length }),
     drive: (p) => browserDrive.ask(p),
     toolbox: (tool, args, chatId) => toolbox.handle(tool, args, chatId),
+    events: eventFeed,
   });
   // IDX-1334: a scoped connection (an agent's tool server) is told to the bridge, which refuses the tools that approve, change settings or modes.
   server.handle('mcp.call', (p, client) => cliBridge.call(p.tool, p.args, p.caller, p.callerToken, { scoped: client.role !== undefined && client.role !== 'full' }));
@@ -1879,6 +1896,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
         recall.stop();
         toolbox.stop();
         time.close();
+        eventFeed.stop();
         macPresence.stop();
         await phone.close();
         await subsystemE.dispose();

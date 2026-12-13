@@ -1,7 +1,8 @@
 
 import { TURN_ACTUALS, WORK_ROW } from '#config';
 import { Brain, Ellipsis } from 'lucide-react';
-import { type ReactNode, useMemo, useState } from 'react';
+import { type ReactNode, useMemo, useRef, useState } from 'react';
+import { useFindHidden } from '../ui/findReveal';
 import { useTurnModelLabel } from '../composer/models';
 import { cn } from '../lib/cn';
 import { formatDuration, formatUsd, plural } from '../lib/format';
@@ -92,6 +93,10 @@ export function WorkRow({ item, now, metered = false, sessionId, ended = false }
   const stoppedOnError = useIdxOr((s) => (sessionId ? s.sessions[sessionId]?.status === 'error' : false), false);
   const fold = useFold(item.id, followWorkDefault(useFollow(), item.id, useFoldDefault('work') || (stoppedOnError && failed > 0)), { disabled: empty });
   const level = useDetailLevelInForce();
+  // ticket 1718: a closed work group renders none of its steps; find counts their results (and the agent's notes) from the stored entries and opens the group for a match.
+  const rowRef = useRef<HTMLDivElement>(null);
+  const rowShows = !(empty && item.live && !item.expected) && !(item.live && steps === 0 && (item.fileCount ?? counted) === 0 && !item.expected);
+  useFindHidden(rowRef, rowShows && !fold.open && !empty, () => item.entries.map((e) => (e.kind === 'tool' ? e.call.output ?? '' : e.kind === 'note' ? e.text : '')).join('\n'), () => { if (!fold.open) fold.toggle(); });
   // ticket 1656: thoughts listed beside the steps are counted apart, so "3 steps" is never over six rows.
   const thoughts = steps > 0 && !hidesThinking(level) ? item.entries.filter((e) => e.kind === 'thinking').length : 0;
   // ticket 149: a turn whose only work was thinking "Thought", not "Worked · 1 step".
@@ -186,7 +191,7 @@ export function WorkRow({ item, now, metered = false, sessionId, ended = false }
     </Button>
   );
   return (
-    <div className="relative py-0.5" data-fold={item.id} data-work-row>
+    <div ref={rowRef} className="relative py-0.5" data-fold={item.id} data-work-row>
       {/* ticket 1486: the kit Button is shrink-0; the work line shrinks (and cuts its words) so Open changes stays inside a narrow chat. */}
       <div data-work-head className="group/work flex min-w-0 items-center gap-2">
       {usageTitle ? <Tooltip label={usageTitle} className="min-w-0 max-w-full">{workButton}</Tooltip> : workButton}

@@ -4,6 +4,7 @@ import { useContext, useEffect, useRef, useState } from 'react';
 import { cn } from '../lib/cn';
 import { IconButton, Reveal } from '../ui';
 import { FoldChevron, useFold } from '../ui/Fold';
+import { useFindHidden } from '../ui/findReveal';
 import { CodeFoldMinContext, codeFoldId, codeFolds, codeLineCount, codePreview } from './codeFold';
 import { useFoldDefault } from './detailLevel';
 import { RunButtons, RunConfirm, useRunShell } from './RunShell';
@@ -78,6 +79,9 @@ export function CodeBlock({ code, lang, lineNumbers = false, targetLine, targetN
   const key = paintedKey(lang, shown);
   const [highlighted, setHighlighted] = useState<{ of: string; html: string } | null>(null);
   const html = highlighted?.of === shown ? highlighted.html : painted.get(key) ?? null;
+  const root = useRef<HTMLDivElement>(null);
+  // ticket 1718: while folded, the lines past the preview are not in the page; find still counts them and opens the block for a match there.
+  useFindHidden(root, folded, () => code.split('\n').slice(CODE_FOLD.previewLines).join('\n'), () => { if (!fold.open) fold.toggle(); });
   const run = useRunShell(code, lang, runnable);
   const [copied, setCopied] = useState(false);
   const copiedTimer = useRef<number | null>(null);
@@ -118,7 +122,7 @@ export function CodeBlock({ code, lang, lineNumbers = false, targetLine, targetN
     el.scrollIntoView({ block: 'center' });
   }, [html, targetLine, targetNonce]);
   return (
-    <div data-reveal-group="" data-testid="code-block" data-block data-wide-block data-folded={folded || undefined} className="group/code relative overflow-hidden rounded-lg bg-well text-well-foreground">
+    <div ref={root} data-reveal-group="" data-testid="code-block" data-block data-wide-block data-folded={folded || undefined} className="group/code relative overflow-hidden rounded-lg bg-well text-well-foreground">
       {/* ticket 1339: a slim header strip in the flow (language left, actions right), so the actions never sit on the end of a long first line. */}
       <div data-code-header className="flex h-control-sm items-center gap-0.5 border-b border-well-border pl-3 pr-1 type-code">
         <span className="mr-auto min-w-0 truncate text-well-muted">{lang ? lang : 'Code'}{foldable ? ` · ${CODE_FOLD.copy.lines(total)}` : ''}</span>

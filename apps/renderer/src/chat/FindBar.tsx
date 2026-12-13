@@ -2,10 +2,26 @@ import { keysFor } from '#config';
 import { hitShortcut } from '../keys/shortcuts';
 import { formatShortcut } from '../lib/format';
 import { ChevronDown, ChevronUp, X } from 'lucide-react';
-import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Card, IconButton, Input, Tooltip } from '../ui';
 import { findRanges, paintMatches } from './find';
-import { revealMatch } from '../ui/findReveal';
+import { closedFoldsStore, type HiddenMatch, hiddenMatches, revealMatch } from '../ui/findReveal';
+
+/** ticket 1718: a match in the page (a range) or in text a closed fold holds (opened when the reader steps to it). */
+type Match = { range: Range } | { hidden: HiddenMatch };
+
+/** The page's matches and the closed folds' matches in document order (both lists are already sorted: one merge). */
+function mergeMatches(ranges: Range[], hidden: HiddenMatch[]): Match[] {
+  const out: Match[] = [];
+  let i = 0;
+  let j = 0;
+  while (i < ranges.length || j < hidden.length) {
+    // A fold's matches sort after the page text inside its box (the part already showing) and before what follows the box.
+    if (j >= hidden.length || (i < ranges.length && ranges[i]!.compareBoundaryPoints(Range.START_TO_START, hidden[j]!.at) <= 0)) out.push({ range: ranges[i++]! });
+    else out.push({ hidden: hidden[j++]! });
+  }
+  return out;
+}
 
 /**
  * ⌘F in the transcript: matches in what is loaded (older pages load as you scroll up), painted with the CSS Custom
@@ -18,33 +34,46 @@ export function FindBar({ scope, version, onClose }: { scope: RefObject<HTMLElem
   const box = useRef<HTMLInputElement>(null);
   useEffect(() => { box.current?.focus(); box.current?.select(); }, []);
   // Searched after the DOM commit (not during render), so the count is for what is on screen now, not for the previous update.
-  const [ranges, setRanges] = useState<Range[]>([]);
-  useLayoutEffect(() => { setRanges(scope.current ? findRanges(scope.current, query) : []); }, [scope, query, version]);
-  const n = ranges.length;
+  // ticket 1718: closed folds are counted from their stored text; the count changes when a fold registers or leaves (`folds`).
+  const folds = useSyncExternalStore(closedFoldsStore.subscribe, closedFoldsStore.version);
+  const [matches, setMatches] = useState<Match[]>([]);
+  useLayoutEffect(() => {
+    const root = scope.current;
+    if (!root) { setMatches([]); return; }
+    setMatches(mergeMatches(findRanges(root, query), hiddenMatches(root, query)));
+  }, [scope, query, version, folds]);
+  const n = matches.length;
   const index = n === 0 ? 0 : Math.min(at, n - 1);
-  const current = ranges[index];
+  const currentMatch = matches[index];
+  const current = currentMatch && 'range' in currentMatch ? currentMatch.range : undefined;
+  const ranges = useMemo(() => matches.flatMap((m) => ('range' in m ? [m.range] : [])), [matches]);
   // Painting follows the transcript (new text keeps its highlights); the VIEW moves only when the reader asks: a new query or Enter/next/previous
   // (`go`). Streamed text re-runs the search under the open bar and must never carry the reader back to the current match.
   const [go, setGo] = useState(0);
+  const asked = useRef(false);
   const currentRef = useRef(current);
   currentRef.current = current;
   useEffect(() => { paintMatches(ranges, current); }, [ranges, current]);
   // ticket 1713: a match inside a fold (a clamped long message, a closed panel) opens that fold first, then the view moves once it has re-rendered open.
+  // ticket 1718: a match in text a closed fold holds opens ONLY that fold (and, one pass later, the fold inside it); the pass repeats until the match is
+  // a real range in the page, then the view moves. Folds opened stay open.
   const [shown, setShown] = useState(0);
   useEffect(() => {
-    if (go === 0) return;
+    if (go === 0 || !asked.current) return;
+    if (currentMatch && 'hidden' in currentMatch) { currentMatch.hidden.open(); return; }
+    asked.current = false;
     const r = currentRef.current;
     if (r && revealMatch(r)) setShown((s) => s + 1);
     else r?.startContainer.parentElement?.scrollIntoView({ block: 'center' });
-  }, [go]);
+  }, [go, currentMatch]);
   useEffect(() => { if (shown > 0) currentRef.current?.startContainer.parentElement?.scrollIntoView({ block: 'center' }); }, [shown]);
   useEffect(() => () => paintMatches([], undefined), []);
-  const step = (d: 1 | -1) => { if (n > 0) { setAt((index + d + n) % n); setGo((g) => g + 1); } };
+  const step = (d: 1 | -1) => { if (n > 0) { setAt((index + d + n) % n); asked.current = true; setGo((g) => g + 1); } };
   return (
     <Card variant="raised" padded={false} role="search" aria-label="Find in transcript" data-find-ignore
       className="absolute right-3 top-2 layer-float flex items-center gap-1 p-1 shadow-menu">
       <Input ref={box} type="search" aria-label="Find in transcript" placeholder="Find" value={query} size="sm" className="w-find-input"
-        onChange={(e) => { setQuery(e.target.value); setAt(0); setGo((g) => g + 1); }}
+        onChange={(e) => { setQuery(e.target.value); setAt(0); asked.current = true; setGo((g) => g + 1); }}
         onKeyDown={(e) => {
           if (hitShortcut(e.nativeEvent, 'find.prev')) { e.preventDefault(); step(-1); }
           else if (hitShortcut(e.nativeEvent, 'find.next')) { e.preventDefault(); step(1); }

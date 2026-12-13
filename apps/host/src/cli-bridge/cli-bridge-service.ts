@@ -12,6 +12,9 @@ import { PANES_DRIVE } from '@idx/protocol/config-panes';
 import type { BrowserDriveAsk, BrowserDriveOp, BrowserDriveResult } from '@idx/protocol/browser-drive';
 import { CONTROL_TOOLS, controlTool, type ControlTool } from '@idx/protocol/control-tools';
 import { RECALL } from '@idx/protocol/config-recall';
+import { EVENT_FEED, type EventKind } from '@idx/protocol/config-event-feed';
+import type { DaySummary, FeedEvent } from '@idx/protocol/event-feed';
+import { localDay } from '@idx/protocol/observability';
 import { chatLinkMarkdown } from '@idx/protocol/config-chat-links';
 import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
 import { HostSettings, type McpAuditRow, type CliBridgeCallResult, type CliBridgeChange, type CliBridgeState, type LabsSnapshot, type OrchBoard, type OrchBringIn, type OrchDelegateParams, type OrchDelegateResult, type OrchRow } from '@idx/protocol/schemas';
@@ -25,6 +28,11 @@ import { attachmentCandidates, cursorBilled, defaultStat, mentionsText, withFact
 import { activityOf, limitOf, type CallerIdentity, type McpAudit, type MemoryItems } from './orchestrate.js';
 
 type Json = boolean | number | string | null | Json[] | { [k: string]: Json };
+/** IDX-1716: what the bridge needs of the event feed (the host's EventFeed). */
+export interface EventFeedReader {
+  events(q: { day?: string | undefined; since?: number | undefined; until?: number | undefined; kinds?: readonly EventKind[] | undefined; projectId?: string | undefined; chatId?: string | undefined; limit?: number | undefined; cursor?: string | undefined }): { on: boolean; events: FeedEvent[]; total: number; nextCursor: string | null; days: string[] };
+  summary(day: string, projectId?: string): DaySummary & { on: boolean };
+}
 type Data = Record<string, Json>;
 type Switches = Record<ControlGroup, boolean>;
 /** Calls a host method exactly as a window of the app does (same checks, same side effects). */
@@ -94,6 +102,8 @@ export interface CliBridgeDeps {
   machine?: (() => { load1: number; cores: number }) | undefined;
   /** Drive this project's browser in the app. Absent when the app is not listening. */
   drive?: ((p: BrowserDriveAsk) => Promise<BrowserDriveResult>) | undefined;
+  /** IDX-1716: the daily event file (idx_events / idx_day_summary read its lines). Absent = those tools answer that the feed is off. */
+  events?: EventFeedReader | undefined;
   /** Toolbox tools answer here, even when the control switch is off. Absent = those names are unknown. */
   toolbox?: ((tool: string, args: Record<string, unknown>, chatId: string | undefined) => Promise<{ text: string; isError?: boolean | undefined }>) | undefined;
 }
@@ -364,6 +374,8 @@ export class CliBridge {
       case 'idx_list_chats': return this.memoryCall((m) => m.listChats(caller, this.d.settings.get(), a));
       case 'idx_read_chat': return this.memoryCall((m) => m.readChat(caller, this.d.settings.get(), a, { anyProject: this.reachOf(caller, 'idx_read_chat') === 'all', ...(this.scopeCaller(caller) === 'teamLead' ? { otherProject: MASTER_CHAT.copy.otherProject } : {}) }));
       case 'idx_project_summary': return this.memoryCall((m) => m.summary(caller, this.d.settings.get()));
+      case 'idx_events': return this.feedEvents(a, lim(), this.feedProject(a, await this.masterScope(claimed ?? caller)));
+      case 'idx_day_summary': return this.feedSummary(s('day'), this.feedProject(a, await this.masterScope(claimed ?? caller)));
       case 'idx_swarm': return this.swarm(a, sw.chatText, caller);
       case 'idx_memory_search': return this.memorySearch(a, caller);
       case 'idx_memory_propose': return this.memoryPropose(a, caller);
@@ -1579,6 +1591,55 @@ export class CliBridge {
       if (it) projects.push(it.projectId ?? null);
     }
     if (projects.some((p) => p !== own)) refuse();
+  }
+
+  /**
+   * IDX-1716: lines of the daily event file (the same lines the file holds, read from it). A project master sees its own project unless it
+   * names one (`inOwnProject` refuses another).
+   */
+  /**
+   * IDX-1716: the project an event read is held to. A caller held to its own project (`scope`) always gets that project: naming another
+   * project, or a chat in another project, is refused. A chat id must name a chat of the project in force. Unscoped callers see every project.
+   */
+  private feedProject(a: Record<string, unknown>, scope: string | undefined): string | undefined {
+    const named = typeof a.projectId === 'string' ? a.projectId : undefined;
+    if (scope !== undefined && named !== undefined && named !== scope) throw new ControlError('not_allowed', MASTER_CHAT.copy.otherProject);
+    const pid = scope ?? named;
+    if (typeof a.chatId === 'string') {
+      const row = this.d.db.prepare('SELECT project_id FROM sessions WHERE id = ?').get(a.chatId) as { project_id: string } | undefined;
+      if (pid !== undefined && row?.project_id !== pid) throw new ControlError('not_allowed', MASTER_CHAT.copy.otherProject);
+    }
+    return pid;
+  }
+
+  private feedEvents(a: Record<string, unknown>, limit: number, projectId: string | undefined): Data {
+    const ev = this.d.events;
+    if (!ev) return { on: false, note: EVENT_FEED.copy.off, events: [], total: 0, nextCursor: null };
+    const num = (k: string): number | undefined => (typeof a[k] === 'number' ? a[k] as number : undefined);
+    const str = (k: string): string | undefined => (typeof a[k] === 'string' ? a[k] as string : undefined);
+    const since = num('since');
+    const until = num('until') ?? this.d.now();
+    if (since !== undefined && (since >= until || until - since > EVENT_FEED.tools.rangeMaxDays * 86_400_000)) throw new ControlError('bad_input', EVENT_FEED.copy.badRange(EVENT_FEED.tools.rangeMaxDays));
+    const day = str('day') ?? (since === undefined && num('until') === undefined ? localDay(this.d.now()) : undefined);
+    const page = ev.events({
+      ...(day !== undefined ? { day } : { since: since ?? until - 86_400_000, until }),
+      ...(Array.isArray(a.kinds) ? { kinds: a.kinds as EventKind[] } : {}),
+      ...(projectId !== undefined ? { projectId } : {}),
+      ...(str('chatId') ? { chatId: str('chatId') } : {}),
+      limit, ...(str('cursor') ? { cursor: str('cursor') } : {}),
+    });
+    if (!page.on) return { on: false, note: EVENT_FEED.copy.off, events: [], total: 0, nextCursor: null };
+    const from = pageStart(str('cursor'));
+    return { on: true, schema: EVENT_FEED.schema, days: page.days, events: page.events as unknown as Json[], total: page.total, ...pageInfo(from, limit, page.total) };
+  }
+
+  /** IDX-1716: one local day in numbers, computed from that day's file lines (so it matches the file). */
+  private feedSummary(day: string | undefined, projectId: string | undefined): Data {
+    const ev = this.d.events;
+    const d = day ?? localDay(this.d.now());
+    if (!ev) return { on: false, note: EVENT_FEED.copy.off, day: d };
+    const sum = ev.summary(d, projectId);
+    return sum.on ? (JSON.parse(JSON.stringify(sum)) as Data) : { on: false, note: EVENT_FEED.copy.off, day: d };
   }
 
   /** A project master's own project (its tools default to it); undefined for any other chat. */

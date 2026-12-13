@@ -1,0 +1,8 @@
+{
+  "headline": "A daily event file other apps on this Mac can read",
+  "new": [
+    "Each day's replies, tool calls, tests, builds, file changes, commits, approvals, waits on you, agent time, limit hits, errors and crashes are written as one line each to events/YYYY-MM-DD.jsonl in the data folder. Ids, times, counts and cost only: never message text, prompts, tool input or output, or file contents.",
+    "Agents can read the same lines and one day in numbers (per project and per agent) through the app's tool server, and the numbers match the file."
+  ],
+  "switches": ["Daily event file"]
+}
