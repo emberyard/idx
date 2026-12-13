@@ -103,6 +103,8 @@ import { RUN_WATCH } from '@idx/protocol/config-run-watch';
 import { RunWatchService, readTokens } from './runwatch/run-watch-service.js';
 import { RealSmokeScheduler, SmokeStore, runRealSmoke } from './smoke/real-smoke.js';
 import { TimeLedger } from './time/time-ledger.js';
+import { EventFeed } from './events/event-feed.js';
+import { EVENT_FEED } from '@idx/protocol/config-event-feed';
 import { SignalsService, type SignalsSender } from './signals/signals-service.js';
 import { postSignals } from './signals/signals-send.js';
 import { macProductVersion } from './signals/signals-machine.js';
@@ -337,6 +339,8 @@ export interface StartHostOptions {
   /** Ticket 1583 tests: a stand-in sender (no real request ever leaves a test) and an environment, so each off switch can be driven. */
   /** IDX-1601: the second-thread stall watch (names what held the thread; writes to `host.jsonl`). Default on, except under vitest. `blockedMs` / `pollMs` shorten it for a test. */
   loopWatch?: boolean | { blockedMs?: number; pollMs?: number } | undefined;
+  /** IDX-1716 tests: no event feed timer (the feed still writes at start and before each tool answer). */
+  eventFeedTimers?: boolean | undefined;
   signals?: { send?: SignalsSender; env?: Record<string, string | undefined>; channel?: 'stable' | 'nightly' | 'dev'; fakeDriver?: boolean; timers?: boolean } | undefined;
   /** IDX-1362: phone access for a Mac that never switched it. Default on, except under vitest or with `ENV_PHONE_DEFAULT_OFF=1`. */
   phoneDefaultOn?: boolean | undefined;
@@ -1264,6 +1268,13 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   // Before any handler is registered, so no focus report can open a span that recovery would then close: closes what a crash left open
   // (at its last heartbeat) and writes the "IDX closed" gap since the last run.
   try { time.start(); } catch (err) { log('time ledger start failed', err); }
+  // IDX-1716: the daily event file, a read-only view over the ledgers above (after the time ledger's start, which closes what a crash left open).
+  const eventFeed = new EventFeed({
+    db, now, root: paths.root, settings, log, labOn: () => labs.allows(EVENT_FEED.labId),
+    approvalsFile: join(paths.root, APPROVALS.logFile), errorsFile: errors.path,
+    ...(options.eventFeedTimers === false ? { timers: false } : {}),
+  });
+  try { eventFeed.start(); } catch (err) { log('event feed start failed', err); }
   keepAwake.start();
   allowOnce = (sid, pid, rule) => sessions.answerPermission(sid, pid, 'allow', rule === undefined ? {} : { rule });
   applyNavMigration(projects, db, log);
@@ -1665,6 +1676,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     machine: () => ({ load1: loadavg()[0] ?? 0, cores: cpus().length }),
     drive: (p) => browserDrive.ask(p),
     toolbox: (tool, args, chatId) => toolbox.handle(tool, args, chatId),
+    events: eventFeed,
   });
   // IDX-1334: a scoped connection (an agent's tool server) is told to the bridge, which refuses the tools that approve, change settings or modes.
   server.handle('mcp.call', (p, client) => cliBridge.call(p.tool, p.args, p.caller, p.callerToken, { scoped: client.role !== undefined && client.role !== 'full' }));
@@ -1884,6 +1896,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
         recall.stop();
         toolbox.stop();
         time.close();
+        eventFeed.stop();
         macPresence.stop();
         await phone.close();
         await subsystemE.dispose();

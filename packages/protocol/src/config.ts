@@ -6062,7 +6062,7 @@ export const PLAIN_TOOLS = {
     idx_chat_wait: 'Waiting for a chat to finish', idx_jobs_list: 'Listing background jobs', idx_running_list: 'Checking what is still running',
     idx_approvals_list: 'Listing approvals', idx_alerts_get: 'Reading alert settings', idx_accounts_list: 'Listing accounts',
     idx_my_attachments: 'Reading attachments', idx_changes_list: 'Listing changes', idx_search: 'Searching the project', idx_list_chats: 'Listing chats',
-    idx_read_chat: 'Reading a chat', idx_project_summary: 'Summarising the project', idx_swarm: 'Looking at every chat and worker',
+    idx_read_chat: 'Reading a chat', idx_project_summary: 'Summarising the project', idx_events: 'Reading the event file', idx_day_summary: 'Summing up a day', idx_swarm: 'Looking at every chat and worker',
     idx_memory_search: 'Searching memory', idx_memory_propose: 'Suggesting a memory', idx_work_list: 'Reading the work list', idx_work_find: 'Finding work items',
     idx_work_add: 'Adding to the work list', idx_work_update: 'Updating a work item', idx_ask_note: 'Noting what was asked', idx_ask_update: 'Updating an ask',
     idx_asks_list: 'Listing asks', idx_decision_note: 'Noting a decision', idx_worker_review: 'Reviewing a worker', idx_brief: 'Briefing on the project',
@@ -17292,6 +17292,14 @@ export const LABS = {
       what: 'Copies each agent\'s saved chat files (Claude, Codex, Gemini, Grok, Cursor and more) into a private archive, only while the Mac is idle, so usage can still be counted after the agent deletes its own files (Claude Code does after about 30 days).',
       writes: `Copies into ${PRODUCT_NAME}'s data folder only (usage-archive). The originals are never changed or deleted, and the archive is never deleted by this switch. A size limit applies.`,
       since: '0.1.96', ships: 'on', limited: { kind: 'projects' },
+    },
+    {
+      // IDX-1716: EVENT_FEED.labId (config-event-feed.ts; a test keeps them equal). Writes files outside the database, so it has a row; ships On
+      // (the owner's rule: features ship on) and follows Record usage too. Off writes nothing and deletes nothing.
+      id: 'data.event-feed', name: 'Daily event file',
+      what: 'Writes what happened each day (replies, tool calls, tests, builds, approvals, waits on you, agent time, errors) as one line each to a file per day, so another app on this Mac can read it. Agents can read the same lines and the day in numbers.',
+      writes: 'Appends to events/YYYY-MM-DD.jsonl in the data folder. Ids, times, counts and cost only: never message text, prompts, tool input or output, or file contents. Nothing is sent anywhere, and Off never deletes a file.',
+      since: '0.1.98', ships: 'on', limited: { kind: 'projects' },
     },
     {
       id: 'settings.cli-bridge', name: `Let agents talk to ${PRODUCT_NAME}`,
