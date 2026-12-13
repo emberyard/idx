@@ -211,6 +211,39 @@ describe('Jump to latest', () => {
     } finally { ro.restore(); }
   });
 
+  it('IDX-1709: reaching the bottom during a turn does not flicker Latest and the status line (the band leaving is not the reader scrolling up)', () => {
+    const ro = installResizeObserver();
+    try {
+      renderWithIdx(<ChatView />, { state: state('working') });
+      const el = scroller();
+      const band = () => document.querySelector('[data-jump-band]') !== null;
+      // Like a browser: the "Latest" band takes 40px from the scroller while it shows, and a taller scroller clamps scrollTop to the new end.
+      const geo = { scroll: 2000 };
+      Object.defineProperty(el, 'scrollHeight', { configurable: true, get: () => geo.scroll });
+      Object.defineProperty(el, 'clientHeight', { configurable: true, get: () => (band() ? 460 : 500) });
+      const settle = () => { for (let i = 0; i < 4; i++) { const max = geo.scroll - el.clientHeight; if (el.scrollTop > max) scrollTo(el, max); } };
+      scrollTo(el, 1500);
+      settle();
+      // The reader scrolls up: Latest shows.
+      scrollTo(el, 1000);
+      settle();
+      expect(band()).toBe(true);
+      // Then a trackpad flick back down: momentum keeps sending scroll events at the end of the list.
+      let toggles = 0;
+      let was = band();
+      for (let i = 0; i < 10; i++) {
+        scrollTo(el, geo.scroll - el.clientHeight);
+        if (band() !== was) { toggles += 1; was = band(); }
+        settle();
+        if (band() !== was) { toggles += 1; was = band(); }
+      }
+      // One change: Latest leaves once and stays gone, and the view rests on the very end (where the live status line is).
+      expect(toggles).toBe(1);
+      expect(screen.queryByRole('button', { name: 'Jump to latest' })).toBeNull();
+      expect(el.scrollTop).toBe(geo.scroll - el.clientHeight);
+    } finally { ro.restore(); }
+  });
+
   it('a small real upward scroll while the height changes is not treated as layout, and is not yanked back', () => {
     const ro = installResizeObserver();
     try {
