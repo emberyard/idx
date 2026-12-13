@@ -38,7 +38,7 @@ describe('IDX-346 a sent message with a pasted block', () => {
   it('a long prompt read back from a terminal chat folds, and Show all opens it', async () => {
     const long = Array.from({ length: 60 }, (_, i) => `log line ${i}`).join('\n');
     const { user } = renderWithIdx(<SentText text={long} />);
-    expect(screen.getByText(/log line 30/)).not.toBeVisible(); // kept in the page, hidden, so find can count and open it (IDX-1713)
+    expect(screen.getByText(/log line 30/)).not.toBeVisible(); // kept in the page, hidden, so find can count and open it (ticket 1713)
     await user.click(screen.getByRole('button', { name: PASTE_CHIP.showAll(60) }));
     expect(document.body.textContent).toContain('log line 59');
     await user.click(screen.getByRole('button', { name: PASTE_CHIP.copy }));

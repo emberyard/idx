@@ -1,7 +1,7 @@
 import { type RefObject, useEffect, useRef } from 'react';
 
 /**
- * IDX-1713: text that is in the page but hidden by a fold (a line-clamped long message, a closed retained panel) can be a find match.
+ * ticket 1713: text that is in the page but hidden by a fold (a line-clamped long message, a closed retained panel) can be a find match.
  * The fold registers how to open itself while it is closed; find asks `revealMatch` before it scrolls, so the match is shown, not just counted.
  * A fold find opened stays open (nothing folds it back).
  */

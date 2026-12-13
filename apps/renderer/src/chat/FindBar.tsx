@@ -29,7 +29,7 @@ export function FindBar({ scope, version, onClose }: { scope: RefObject<HTMLElem
   const currentRef = useRef(current);
   currentRef.current = current;
   useEffect(() => { paintMatches(ranges, current); }, [ranges, current]);
-  // IDX-1713: a match inside a fold (a clamped long message, a closed panel) opens that fold first, then the view moves once it has re-rendered open.
+  // ticket 1713: a match inside a fold (a clamped long message, a closed panel) opens that fold first, then the view moves once it has re-rendered open.
   const [shown, setShown] = useState(0);
   useEffect(() => {
     if (go === 0) return;

@@ -55,7 +55,7 @@ function Words({ text }: { text: string }) {
   const ref = useRef<HTMLParagraphElement>(null);
   const [open, setOpen] = useState(false);
   const clamped = useClamped(ref, [text, open]);
-  useFindReveal(ref, clamped && !open, () => setOpen(true)); // IDX-1713: find opens a folded message
+  useFindReveal(ref, clamped && !open, () => setOpen(true)); // ticket 1713: find opens a folded message
   const fold = !open ? { display: '-webkit-box', WebkitBoxOrient: 'vertical', WebkitLineClamp: COMPOSER.userFoldLines, overflow: 'hidden' } as const : undefined;
   return (
     <div data-sent-words className="flex min-w-0 flex-col gap-1">
@@ -69,7 +69,7 @@ function Words({ text }: { text: string }) {
 function LongText({ text, shown, lines }: { text: string; shown: string; lines: number }) {
   const [open, setOpen] = useState(false);
   const rest = useRef<HTMLParagraphElement>(null);
-  // IDX-1713: the folded part stays in the page, hidden, so find counts it and opens it (it is reachable: Show all).
+  // ticket 1713: the folded part stays in the page, hidden, so find counts it and opens it (it is reachable: Show all).
   useFindReveal(rest, !open, () => setOpen(true));
   const kept = shown.replace(/\u2026$/, '');
   return (

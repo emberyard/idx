@@ -123,7 +123,7 @@ export interface FoldProps {
 export function Fold({ id, memory, defaultOpen = false, label, disabled = false, actions, children, className, headerClassName, panelClassName, title, retain = false, ...rest }: FoldProps) {
   const fold = useFold(id ?? null, defaultOpen, { disabled, ...(memory ? { memory } : {}) });
   const panel = useRef<HTMLDivElement>(null);
-  useFindReveal(panel, retain && !fold.open && !disabled, () => { if (!fold.open) fold.toggle(); }); // IDX-1713
+  useFindReveal(panel, retain && !fold.open && !disabled, () => { if (!fold.open) fold.toggle(); }); // ticket 1713
   return (
     <div data-fold={id} data-kit="fold" data-variant="default" data-open={fold.open || undefined} className={cn('min-w-0', className)} {...rest}>
       <div data-fold-head className="flex min-w-0 items-center gap-1">
