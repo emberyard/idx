@@ -9,6 +9,7 @@ import { APPROVAL_CARD } from '@idx/protocol/config-approval-card';
 import { AWAY_ANSWER, awayAnswers, classifyWaiting, isAway, type AwayKind, type AwayPresence } from '@idx/protocol/config-away';
 import type { HostSettings, PermissionRisk } from '@idx/protocol/schemas';
 import { SHIP_HOLD_RULE, shipHoldReason } from '../git/ship-hold.js';
+import { SELF_KILL } from '@idx/protocol/config-self-kill';
 
 /** ticket 179: what happened to one request. `asked` = waiting for the user (a card is showing). */
 export type ApprovalOutcome = 'asked' | 'held' | 'allowed-away' | 'allowed-timeout' | 'allowed-bypass' | 'you-allowed' | 'you-denied' | 'away-chose';
@@ -22,6 +23,8 @@ export interface ApprovalEntry {
   notices?: BypassNotice[] | undefined;
   /** IDX-1166: held because the chat's ship hold is on (the agent's own push or PR write while a fix from failed checks runs). Held in every mode. */
   shipHold?: boolean | undefined;
+  /** IDX-1719: held because the command would stop one of IDX's own processes (a kill by name that matches the app, a window, the host). Held in every mode. */
+  selfKill?: boolean | undefined;
 }
 
 /** IDX-916: one request that ran in Bypass with something risky in it: what the notices (chat line, phone, email, log) are made of. */
@@ -56,6 +59,8 @@ export interface ApprovalDeps {
   ran?: ((r: BypassRan) => void) | undefined;
   /** IDX-1166 (wave 5, 6.5 #2): the chat's ship hold is on: its own `git push` and `gh pr create|edit|merge|ready` are held as High risk in every mode, Bypass included. */
   shipHeld?: ((sessionId: string) => boolean) | undefined;
+  /** IDX-1719: the words when this request would stop one of IDX's own processes (read against the live process list), else null. Held in every mode, Bypass and Autonomous included. */
+  selfKill?: ((tool: string, input: unknown) => string | null) | undefined;
 }
 
 /**
@@ -140,6 +145,8 @@ export class ApprovalService {
     if (!info) return undefined;
     const held = this.#shipHold(sessionId, permission.tool, permission.input);
     if (held !== null) return { level: 'serious', reason: held, ruleId: SHIP_HOLD_RULE };
+    const stops = this.#selfKill(permission.tool, permission.input);
+    if (stops !== null) return { level: 'serious', reason: stops, ruleId: SELF_KILL.ruleId };
     const j = this.judge(permission.tool, permission.input, info.cwd);
     const command = typeof (permission.input as { command?: unknown } | null)?.command === 'string' ? (permission.input as { command: string }).command : null;
     const raised = permission.tool === 'Bash' && command ? approvalForCommand(command, { cwd: info.cwd, home: this.d.home }) : null;
@@ -152,6 +159,11 @@ export class ApprovalService {
     let held = false;
     try { held = this.d.shipHeld?.(sessionId) ?? false; } catch { held = true; }
     try { return shipHoldReason(held, tool, input); } catch { return null; }
+  }
+
+  /** IDX-1719: the reason this request is held because it would stop IDX itself, or null. A check that fails holds. */
+  #selfKill(tool: string, input: unknown): string | null {
+    try { return this.d.selfKill?.(tool, input) ?? null; } catch { return SELF_KILL.copy.unreadable; }
   }
 
   /** IDX-739: the Bypass verdict for a request in this chat (settings applied: the kinds set to Hold and ask, "Always ask for this kind"). */
@@ -213,11 +225,14 @@ export class ApprovalService {
     const info = this.d.session(sessionId);
     if (!info) return;
     const shipHeld = this.#shipHold(sessionId, tool, input);
-    const j = shipHeld !== null ? { level: 'serious' as const, ruleId: SHIP_HOLD_RULE, reason: shipHeld } : this.judge(tool, input, info.cwd);
+    const stops = shipHeld === null ? this.#selfKill(tool, input) : null;
+    const j = shipHeld !== null ? { level: 'serious' as const, ruleId: SHIP_HOLD_RULE, reason: shipHeld }
+      : stops !== null ? { level: 'serious' as const, ruleId: SELF_KILL.ruleId, reason: stops } : this.judge(tool, input, info.cwd);
     const next: ApprovalEntry = {
       ...e, tool, summary: summarizeTool(tool, input), level: j.level, ruleId: j.ruleId, reason: j.reason, outcome: j.level === 'serious' ? 'held' : 'asked',
     };
     if (shipHeld !== null) next.shipHold = true; else delete next.shipHold;
+    if (stops !== null) next.selfKill = true; else delete next.selfKill;
     this.#record(next);
     if (j.level !== 'safe') this.#dropTimer(id); // the countdown belonged to the previous command
   }
@@ -249,6 +264,15 @@ export class ApprovalService {
       this.#record({
         id: permission.id, ts: this.d.now(), sessionId, tool: permission.tool, summary: summarizeTool(permission.tool, permission.input), level: 'serious', ruleId: SHIP_HOLD_RULE, reason: shipHeld,
         outcome: 'held', shipHold: true, ...(info.projectId === undefined ? {} : { projectId: info.projectId }),
+      });
+      return false;
+    }
+    // IDX-1719: a kill that would stop IDX itself waits for the owner, Bypass and Autonomous included. No "Always allow" or learned key lifts it.
+    const stops = this.#selfKill(permission.tool, permission.input);
+    if (stops !== null) {
+      this.#record({
+        id: permission.id, ts: this.d.now(), sessionId, tool: permission.tool, summary: summarizeTool(permission.tool, permission.input), level: 'serious', ruleId: SELF_KILL.ruleId, reason: stops,
+        outcome: 'held', selfKill: true, ...(info.projectId === undefined ? {} : { projectId: info.projectId }),
       });
       return false;
     }
@@ -287,6 +311,7 @@ export class ApprovalService {
   heldOf(permissionId: string): { reason: string; label: string; key: string } | undefined {
     const e = this.#entries.get(permissionId);
     if (e?.shipHold === true && e.outcome === 'held') return { reason: e.reason, label: REVIEW.copy.chip.letAgentPush, key: SHIP_HOLD_RULE };
+    if (e?.selfKill === true && e.outcome === 'held') return { reason: e.reason, label: SELF_KILL.label, key: SELF_KILL.ruleId };
     if (!e || e.bypassKey === undefined || e.outcome !== 'held') return undefined;
     return { reason: e.reason, label: heldKeyLabel(e.bypassKey), key: e.bypassKey };
   }
@@ -304,13 +329,15 @@ export class ApprovalService {
     const info = this.d.session(sessionId);
     if (!info || info.mode === 'bypass') return {};
     const shipHeld = this.#shipHold(sessionId, permission.tool, permission.input);
-    const judged = shipHeld !== null ? { level: 'serious' as const, ruleId: SHIP_HOLD_RULE, reason: shipHeld } : this.judge(permission.tool, permission.input, info.cwd);
+    const stops = shipHeld === null ? this.#selfKill(permission.tool, permission.input) : null;
+    const judged = shipHeld !== null ? { level: 'serious' as const, ruleId: SHIP_HOLD_RULE, reason: shipHeld }
+      : stops !== null ? { level: 'serious' as const, ruleId: SELF_KILL.ruleId, reason: stops } : this.judge(permission.tool, permission.input, info.cwd);
     const command = permission.tool === 'Bash' && typeof (permission.input as { command?: unknown } | null)?.command === 'string' ? (permission.input as { command: string }).command : null;
     const raised = command ? approvalForCommand(command, { cwd: info.cwd, home: this.d.home }) : null;
     const j = raised && worseLevel(judged.level, raised.level) !== judged.level ? { ...judged, level: raised.level, reason: raised.reason } : judged;
     const entry: ApprovalEntry = {
       id: permission.id, ts: this.d.now(), sessionId, tool: permission.tool, summary: summarizeTool(permission.tool, permission.input),
-      level: j.level, ruleId: j.ruleId, reason: j.reason, outcome: j.level === 'serious' ? 'held' : 'asked', ...(shipHeld !== null ? { shipHold: true } : {}),
+      level: j.level, ruleId: j.ruleId, reason: j.reason, outcome: j.level === 'serious' ? 'held' : 'asked', ...(shipHeld !== null ? { shipHold: true } : {}), ...(stops !== null ? { selfKill: true } : {}),
     };
     this.#record(entry);
     const s = this.d.settings.get();

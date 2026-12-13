@@ -135,6 +135,8 @@ export interface SessionServiceDeps extends HostDeps {
   readonly laneWorkspace?: ((sessionId: string) => string | null) | undefined;
   /** IDX-1166 lane C: what shipping a chat has done (`ship_state`): lane B's review reads the fix count and the ship hold from it. Absent = no ship state (0, off). */
   readonly ship?: Pick<ShipStore, 'get' | 'remove'> | undefined;
+  /** IDX-1719: the words when a request would stop one of IDX's own processes (a kill by name), else null. Asked with the ship hold, in every mode. */
+  readonly selfKill?: ((tool: string, input: unknown) => string | null) | undefined;
   /** Ticket 625: this chat's own copy (a worktree). Null = none. */
   readonly copyWorkspace?: ((sessionId: string) => string | null) | undefined;
   /** Ticket 625: make the copy before the first launch. Absent = the chat stays in the project folder. */
@@ -4149,7 +4151,7 @@ export class SessionService {
     driver.setShipHold?.((tool, input) => {
       let held = true;
       try { held = this.deps.ship?.get(sessionId)?.shipHold === true; } catch { /* a failing lookup holds a push rather than letting it through */ }
-      return shipHoldReason(held, tool, input);
+      return shipHoldReason(held, tool, input) ?? this.deps.selfKill?.(tool, input) ?? null;
     });
     return driver;
   }
