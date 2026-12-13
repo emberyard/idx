@@ -121,7 +121,7 @@ export function useFollowLatest(ref: RefObject<HTMLElement | null>, content: rea
       const heightDrop = lastHeight.current - height;
       const topDrop = lastTop.current - top;
       // IDX-1709: a scroll up that ends exactly at the end is the browser clamping, never the reader (a reader scrolling up leaves
-      // the end). The scroller growing does it: the "Latest" band leaving gives back its 40px, so reaching the bottom unmounted the
+      // the end). The scroller growing does it: the "Latest" band leaving gives back its height, so reaching the bottom unmounted the
       // band, the clamp read as "scrolled up", the band came back, and the status line under it flickered until Latest stuck.
       const atEnd = height - el.clientHeight - top <= 1;
       const pulledByLayout = scrolledUp && (atEnd || (heightDrop > 1 && Math.abs(topDrop - heightDrop) <= 1));
