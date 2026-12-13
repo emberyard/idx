@@ -3,6 +3,7 @@ import { Tooltip } from './Tooltip';
 import { createContext, type MouseEvent, type ReactNode, useCallback, useContext, useId, useLayoutEffect, useRef, useState } from 'react';
 import { cn } from '../lib/cn';
 import { foldMemory, useFoldMemory } from '../store/foldMemory';
+import { useFindReveal } from './findReveal';
 import { Disclosure } from './Disclosure';
 
 /**
@@ -121,6 +122,8 @@ export interface FoldProps {
 /** A header row with a chevron and a panel under it. */
 export function Fold({ id, memory, defaultOpen = false, label, disabled = false, actions, children, className, headerClassName, panelClassName, title, retain = false, ...rest }: FoldProps) {
   const fold = useFold(id ?? null, defaultOpen, { disabled, ...(memory ? { memory } : {}) });
+  const panel = useRef<HTMLDivElement>(null);
+  useFindReveal(panel, retain && !fold.open && !disabled, () => { if (!fold.open) fold.toggle(); }); // ticket 1713
   return (
     <div data-fold={id} data-kit="fold" data-variant="default" data-open={fold.open || undefined} className={cn('min-w-0', className)} {...rest}>
       <div data-fold-head className="flex min-w-0 items-center gap-1">
@@ -134,7 +137,7 @@ export function Fold({ id, memory, defaultOpen = false, label, disabled = false,
         {actions}
       </div>
       {retain
-        ? <div {...fold.panelProps} {...(fold.open ? {} : { inert: true, 'aria-hidden': true })} className={cn(!fold.open && 'h-0 overflow-hidden', panelClassName)}>{children}</div>
+        ? <div ref={panel} {...fold.panelProps} {...(fold.open ? {} : { inert: true, 'aria-hidden': true })} className={cn(!fold.open && 'h-0 overflow-hidden', panelClassName)}>{children}</div>
         : <Disclosure open={fold.open}><div {...fold.panelProps} className={panelClassName}>{children}</div></Disclosure>}
     </div>
   );
