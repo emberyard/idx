@@ -120,6 +120,8 @@ export interface AccountServiceDeps {
   kimiProbe?: ((launch: LaunchEnv) => Promise<{ models: ModelInfo[]; modes: string[] }>) | undefined;
   /** IDX-970: the same for an OpenCode account (models + modes from `session/new`). Never sends `authenticate` or a prompt. */
   opencodeProbe?: ((launch: LaunchEnv) => Promise<{ models: ModelInfo[]; modes: string[] }>) | undefined;
+  /** IDX-1700: puts Venice's own price, privacy and uncensored facts on the `venice/*` rows of an OpenCode list (never stored with the remembered list; a failure returns the list unchanged). */
+  veniceJoin?: ((models: readonly ModelInfo[]) => Promise<ModelInfo[]>) | undefined;
   /** IDX-370: when this account's newest real reply (any chat, not a limit message) was written, from the chat store. Absent = unknown. */
   lastAnswerAt?: ((accountId: string) => number | undefined) | undefined;
   /** IDX-277: Reveal in Finder for a folder (tests pass a recorder). Default: `open -R`. */
@@ -724,6 +726,12 @@ export class AccountService {
    * remembered this waits for the promptless probe (the menu shows "Loading models…"), and says why when it fails.
    */
   async #agentModels(id: string, agent: 'grok' | 'cursor' | 'kimi' | 'opencode' | 'codex' | 'dsh', probing = true): Promise<AccountModels> {
+    const got = await this.#agentModelsRaw(id, agent, probing);
+    if (agent !== 'opencode' || !this.d.veniceJoin || got.models.length === 0) return got;
+    return { ...got, models: await this.d.veniceJoin(got.models).catch(() => got.models) };
+  }
+
+  async #agentModelsRaw(id: string, agent: 'grok' | 'cursor' | 'kimi' | 'opencode' | 'codex' | 'dsh', probing = true): Promise<AccountModels> {
     const probed = agent === 'dsh' ? undefined : agent;
     const probe = probed === undefined ? undefined : this.#probeOf(probed);
     const name = agent === 'grok' ? 'Grok' : agent === 'codex' ? 'Codex' : agent === 'kimi' ? 'Kimi' : agent === 'opencode' ? 'OpenCode' : agent === 'dsh' ? 'DeepSeek Harness' : 'Cursor';
