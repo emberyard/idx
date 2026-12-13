@@ -9,6 +9,7 @@ import { localDay } from '@idx/protocol/observability';
 import { openDatabase, type Db } from '../src/db/database.js';
 import { EventFeed } from '../src/events/event-feed.js';
 import { CliBridge } from '../src/cli-bridge/cli-bridge-service.js';
+import { CallerIdentity } from '../src/cli-bridge/orchestrate.js';
 import { SettingsService } from '../src/settings/settings-service.js';
 
 const T0 = new Date(2026, 11, 13, 10).getTime(); // 13 Dec 2026, 10:00 local
@@ -188,6 +189,45 @@ describe('event feed (IDX-1716)', () => {
     expect(range.data.events).toEqual(file.filter((e) => Date.parse(e.ts) >= T0 && Date.parse(e.ts) < T0 + 6 * MIN));
   });
 
+  it('scope: a chat held to its own project never reads another project, by project or by chat; an unscoped caller sees all', async () => {
+    const r = rig();
+    seed(r.db, r.root);
+    r.clock.t = T0 + 30 * MIN;
+    r.db.prepare("INSERT INTO sessions (id, project_id, profile_id, kind, title, status, created_at, updated_at, last_event_at) VALUES ('lead', ?, 'personal', 'claude', 'l', 'idle', 1, 1, 1)").run(P1);
+    const bridge = bridgeFor(r, { lead: P1 });
+    const refused = async (tool: string, args: Record<string, unknown>) => {
+      const res = await bridge.call(tool, args, 'lead');
+      expect(res.ok, `${tool} ${JSON.stringify(args)}`).toBe(false);
+      expect((res as { code?: string }).code).toBe('not_allowed');
+    };
+    await refused('idx_events', { day: DAY, projectId: P2 });
+    await refused('idx_events', { day: DAY, chatId: 's2' });
+    await refused('idx_day_summary', { day: DAY, projectId: P2 });
+    // idx_day_summary takes no chat id at all (strict input).
+    expect(((await bridge.call('idx_day_summary', { day: DAY, chatId: 's2' }, 'lead')) as { code?: string }).code).toBe('bad_input');
+    // With no project named, the scope is applied: only its own project's lines and numbers.
+    const own = (await bridge.call('idx_events', { day: DAY, limit: 200 }, 'lead')) as { ok: boolean; data: { events: FeedEvent[] } };
+    expect(own.ok).toBe(true);
+    expect(own.data.events.length).toBeGreaterThan(0);
+    expect(own.data.events.every((e) => e.projectId === P1)).toBe(true);
+    const ownChat = (await bridge.call('idx_events', { day: DAY, chatId: 's1' }, 'lead')) as { ok: boolean };
+    expect(ownChat.ok).toBe(true);
+    const sum = (await bridge.call('idx_day_summary', { day: DAY }, 'lead')) as { data: { byProject: Array<{ projectId: string }> } };
+    expect(sum.data.byProject.map((x) => x.projectId)).toEqual([P1]);
+    // An unscoped caller sees every project and any chat.
+    const all = (await bridge.call('idx_events', { day: DAY, limit: 200 }, 's1')) as { data: { events: FeedEvent[] } };
+    expect(new Set(all.data.events.map((e) => e.projectId))).toEqual(new Set([P1, P2, null]));
+    expect(((await bridge.call('idx_events', { day: DAY, chatId: 's2' }, 's1')) as { ok: boolean }).ok).toBe(true);
+    expect(((await bridge.call('idx_day_summary', { day: DAY, projectId: P2 }, 's1')) as { ok: boolean }).ok).toBe(true);
+    // A caller that only CLAIMS to be the Team Lead (no valid token) skips the verified-chat check, but its claim still holds it to that project.
+    const claimed = bridgeFor(r, { lead: P1 }, new CallerIdentity(r.db));
+    for (const args of [{ day: DAY, projectId: P2 }, { day: DAY, chatId: 's2' }]) {
+      const res = await claimed.call('idx_events', args, 'lead', 'bad-token');
+      expect((res as { code?: string }).code, JSON.stringify(args)).toBe('not_allowed');
+    }
+    expect(((await claimed.call('idx_day_summary', { day: DAY, projectId: P2 }, 'lead', 'bad-token')) as { code?: string }).code).toBe('not_allowed');
+  });
+
   it('append-only across a restart: nothing written twice, a past line never changes, a torn tail is closed and its line written again', () => {
     const r = rig();
     seed(r.db, r.root);
@@ -283,11 +323,18 @@ describe('event feed (IDX-1716)', () => {
   });
 });
 
-function bridgeFor(r: ReturnType<typeof rig>): CliBridge {
+/** `scoped`: chat id -> the project it is held to (a project's Team Lead). */
+function bridgeFor(r: ReturnType<typeof rig>, scoped: Record<string, string> = {}, identity?: ConstructorParameters<typeof CliBridge>[0]['identity']): CliBridge {
   const settings = new SettingsService({ db: r.db, log: () => undefined });
   return new CliBridge({
     db: r.db, now: () => r.clock.t, log: () => undefined, allowed: () => true, labs: () => ({ features: [] }), settings,
     projects: { list: () => [] }, sessions: { list: () => [] }, attention: { list: () => [] }, version: '0.0.0', command: () => 'x',
     events: r.feed,
+    masterOf: (id) => (id in scoped ? 'project' : null),
+    ...(identity ? { identity } : {}),
+    rpc: (async (method: string) => {
+      if (method === 'session.list') return (r.db.prepare('SELECT id, project_id AS projectId FROM sessions').all() as Array<{ id: string; projectId: string }>);
+      throw new Error(`unexpected ${method}`);
+    }) as unknown as ConstructorParameters<typeof CliBridge>[0]['rpc'],
   });
 }

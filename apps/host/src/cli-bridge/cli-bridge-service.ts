@@ -374,8 +374,8 @@ export class CliBridge {
       case 'idx_list_chats': return this.memoryCall((m) => m.listChats(caller, this.d.settings.get(), a));
       case 'idx_read_chat': return this.memoryCall((m) => m.readChat(caller, this.d.settings.get(), a, { anyProject: this.reachOf(caller, 'idx_read_chat') === 'all', ...(this.scopeCaller(caller) === 'teamLead' ? { otherProject: MASTER_CHAT.copy.otherProject } : {}) }));
       case 'idx_project_summary': return this.memoryCall((m) => m.summary(caller, this.d.settings.get()));
-      case 'idx_events': return this.feedEvents(a, lim(), await this.masterScope(claimed ?? caller));
-      case 'idx_day_summary': return this.feedSummary(s('day'), s('projectId') ?? await this.masterScope(claimed ?? caller));
+      case 'idx_events': return this.feedEvents(a, lim(), this.feedProject(a, await this.masterScope(claimed ?? caller)));
+      case 'idx_day_summary': return this.feedSummary(s('day'), this.feedProject(a, await this.masterScope(claimed ?? caller)));
       case 'idx_swarm': return this.swarm(a, sw.chatText, caller);
       case 'idx_memory_search': return this.memorySearch(a, caller);
       case 'idx_memory_propose': return this.memoryPropose(a, caller);
@@ -1597,7 +1597,22 @@ export class CliBridge {
    * IDX-1716: lines of the daily event file (the same lines the file holds, read from it). A project master sees its own project unless it
    * names one (`inOwnProject` refuses another).
    */
-  private feedEvents(a: Record<string, unknown>, limit: number, scope: string | undefined): Data {
+  /**
+   * IDX-1716: the project an event read is held to. A caller held to its own project (`scope`) always gets that project: naming another
+   * project, or a chat in another project, is refused. A chat id must name a chat of the project in force. Unscoped callers see every project.
+   */
+  private feedProject(a: Record<string, unknown>, scope: string | undefined): string | undefined {
+    const named = typeof a.projectId === 'string' ? a.projectId : undefined;
+    if (scope !== undefined && named !== undefined && named !== scope) throw new ControlError('not_allowed', MASTER_CHAT.copy.otherProject);
+    const pid = scope ?? named;
+    if (typeof a.chatId === 'string') {
+      const row = this.d.db.prepare('SELECT project_id FROM sessions WHERE id = ?').get(a.chatId) as { project_id: string } | undefined;
+      if (pid !== undefined && row?.project_id !== pid) throw new ControlError('not_allowed', MASTER_CHAT.copy.otherProject);
+    }
+    return pid;
+  }
+
+  private feedEvents(a: Record<string, unknown>, limit: number, projectId: string | undefined): Data {
     const ev = this.d.events;
     if (!ev) return { on: false, note: EVENT_FEED.copy.off, events: [], total: 0, nextCursor: null };
     const num = (k: string): number | undefined => (typeof a[k] === 'number' ? a[k] as number : undefined);
@@ -1609,7 +1624,7 @@ export class CliBridge {
     const page = ev.events({
       ...(day !== undefined ? { day } : { since: since ?? until - 86_400_000, until }),
       ...(Array.isArray(a.kinds) ? { kinds: a.kinds as EventKind[] } : {}),
-      ...(str('projectId') ?? scope ? { projectId: str('projectId') ?? scope } : {}),
+      ...(projectId !== undefined ? { projectId } : {}),
       ...(str('chatId') ? { chatId: str('chatId') } : {}),
       limit, ...(str('cursor') ? { cursor: str('cursor') } : {}),
     });
