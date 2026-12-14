@@ -283,7 +283,7 @@ describe('Composer', () => {
     expect(tools.className).toContain('pb-3'); // 12 px under the 32 px buttons
     expect(form.parentElement?.className).toContain('pb-4'); // ticket 1259: 16 px above the window edge
     const css = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../styles.css'), 'utf8');
-    const rule = css.slice(css.indexOf('.composer-surface {'), css.indexOf('.composer-surface[data-queue-lid]'));
+    const rule = css.slice(css.indexOf('.composer-surface {'), css.indexOf('.composer-surface[data-in-chat]'));
     expect(rule).toContain('border-radius: calc(var(--idx-size-spacing) * 6.5)');
     expect(rule).not.toMatch(/^\s*min-height:/m);
     // v5 (the drawing): the field is 16 above two reading lines (76 min), the tools are the 32 px buttons plus 10 below; the strip (38) is attached above;

@@ -300,7 +300,8 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
   const compact = useNarrowerThan(hintRow, LAYOUT.composerCompactMaxWidth);
   // ticket 1707: narrow, the four picker words merge into one chip and the figures above the box into one meter.
   const fit = pickersFit(useElementWidth(hintRow), COMPOSER_PICKERS);
-  const stripShown = queuedCount === 0 && !shell && !coordinator;
+  // ticket 1727: the strip stays while a message is queued (the queue tray it made room for is gone).
+  const stripShown = !shell && !coordinator;
   const readingWidth = useReadingWidth();
   // Only a NEW nudge (or this composer mounting after one) takes the caret: a column becoming the focused one because a menu
   // or the pointer went into it must not pull the caret out of that menu.
@@ -1024,7 +1025,6 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
       {/* v5: the strip (project, where it runs, branch) is attached above the box. */}
       {stripShown ? <ContextStripMemo sessionId={sessionId} figures={fit.figures} /> : null}
       <div
-        data-queue-lid={queuedCount > 0 ? '' : undefined}
         data-in-chat={sessionId ? '' : undefined}
         className={cn(
           'composer-surface relative flex flex-col transition-quick',

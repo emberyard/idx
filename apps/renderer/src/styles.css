@@ -832,11 +832,6 @@ html[data-file-drag] .app-drag { -webkit-app-region: no-drag; }
 /* Typed text and placeholder: 17/26 on New chat, 16/26 in a chat. */
 .composer-surface textarea { font-size: calc(var(--idx-size-spacing) * 4.25); line-height: calc(var(--idx-size-spacing) * 6.5); }
 .composer-surface[data-in-chat] textarea { font-size: calc(var(--idx-size-spacing) * 4); padding-top: calc(var(--idx-size-spacing) * 4); padding-inline-start: calc(var(--idx-size-spacing) * 5.5); min-height: calc(var(--idx-size-spacing) * 12.5); }
-.composer-surface[data-queue-lid] {
-  border-top-left-radius: 0;
-  border-top-right-radius: 0;
-  border-top-color: transparent;
-}
 /* Selectors under the field are words, not chips. The chevron stays at 60% (10 px), including at rest. */
 [data-pickers] {
   gap: calc(var(--idx-size-spacing) * 3);
