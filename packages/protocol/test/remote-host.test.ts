@@ -57,3 +57,11 @@ describe('remote host checks', () => {
     expect(argvWithoutDetach(['start', '--data', '/x', '--detach'])).toEqual(['--headless', '--data', '/x']);
   });
 });
+
+describe('IDX-1731: an ssh target is never read as an ssh option', () => {
+  it('refuses a target or host part that starts with a dash, keeps ordinary ones', async () => {
+    const { sshTargetOk } = await import('../src/remote-host.js');
+    for (const bad of ['-D1080', '-L8080', '-oProxyCommand', 'user@-W', '-F']) expect(sshTargetOk(bad), bad).toBe(false);
+    for (const ok of ['studio', 'me@studio.local', 'build-box', 'r@10.0.0.4', 'ci_user@host-1.example.com']) expect(sshTargetOk(ok), ok).toBe(true);
+  });
+});
