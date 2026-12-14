@@ -25,6 +25,11 @@ export interface ApprovalEntry {
   shipHold?: boolean | undefined;
   /** IDX-1719: held because the command would stop one of IDX's own processes (a kill by name that matches the app, a window, the host). Held in every mode. */
   selfKill?: boolean | undefined;
+  /**
+   * IDX-1726: Run without asking (Bypass, Autonomous) never holds a kill. A kill that would hit one of IDX's own processes ran and the person
+   * was warned (`warned`, with `hits` = which IDX process); a kill IDX could not evaluate ran with a quiet row only (`warned` false). Not held.
+   */
+  selfKillWarned?: { warned: boolean; hits?: string | undefined; pid?: number | undefined } | undefined;
 }
 
 /** IDX-916: one request that ran in Bypass with something risky in it: what the notices (chat line, phone, email, log) are made of. */
@@ -61,6 +66,8 @@ export interface ApprovalDeps {
   shipHeld?: ((sessionId: string) => boolean) | undefined;
   /** IDX-1719: the words when this request would stop one of IDX's own processes (read against the live process list), else null. Held in every mode, Bypass and Autonomous included. */
   selfKill?: ((tool: string, input: unknown) => string | null) | undefined;
+  /** IDX-1726: what Run without asking warns about (definite = kind is not `unreadable`), never holds. */
+  selfKillWarn?: ((tool: string, input: unknown) => { kind: string; reason: string; pid?: number | undefined } | null) | undefined;
 }
 
 /**
@@ -145,7 +152,7 @@ export class ApprovalService {
     if (!info) return undefined;
     const held = this.#shipHold(sessionId, permission.tool, permission.input);
     if (held !== null) return { level: 'serious', reason: held, ruleId: SHIP_HOLD_RULE };
-    const stops = this.#selfKill(permission.tool, permission.input);
+    const stops = this.#selfKill(permission.tool, permission.input, sessionId);
     if (stops !== null) return { level: 'serious', reason: stops, ruleId: SELF_KILL.ruleId };
     const j = this.judge(permission.tool, permission.input, info.cwd);
     const command = typeof (permission.input as { command?: unknown } | null)?.command === 'string' ? (permission.input as { command: string }).command : null;
@@ -162,7 +169,9 @@ export class ApprovalService {
   }
 
   /** IDX-1719: the reason this request is held because it would stop IDX itself, or null. A check that fails holds. */
-  #selfKill(tool: string, input: unknown): string | null {
+  #selfKill(tool: string, input: unknown, sessionId: string): string | null {
+    // IDX-1726: Run without asking (Bypass, Autonomous) never holds a kill: it warns and audits instead (`bypassAllows`). The asking modes still hold.
+    if (this.d.session(sessionId)?.mode === 'bypass') return null;
     try { return this.d.selfKill?.(tool, input) ?? null; } catch { return SELF_KILL.copy.unreadable; }
   }
 
@@ -225,7 +234,7 @@ export class ApprovalService {
     const info = this.d.session(sessionId);
     if (!info) return;
     const shipHeld = this.#shipHold(sessionId, tool, input);
-    const stops = shipHeld === null ? this.#selfKill(tool, input) : null;
+    const stops = shipHeld === null ? this.#selfKill(tool, input, sessionId) : null;
     const j = shipHeld !== null ? { level: 'serious' as const, ruleId: SHIP_HOLD_RULE, reason: shipHeld }
       : stops !== null ? { level: 'serious' as const, ruleId: SELF_KILL.ruleId, reason: stops } : this.judge(tool, input, info.cwd);
     const next: ApprovalEntry = {
@@ -267,15 +276,12 @@ export class ApprovalService {
       });
       return false;
     }
-    // IDX-1719: a kill that would stop IDX itself waits for the owner, Bypass and Autonomous included. No "Always allow" or learned key lifts it.
-    const stops = this.#selfKill(permission.tool, permission.input);
-    if (stops !== null) {
-      this.#record({
-        id: permission.id, ts: this.d.now(), sessionId, tool: permission.tool, summary: summarizeTool(permission.tool, permission.input), level: 'serious', ruleId: SELF_KILL.ruleId, reason: stops,
-        outcome: 'held', selfKill: true, ...(info.projectId === undefined ? {} : { projectId: info.projectId }),
-      });
-      return false;
-    }
+    // IDX-1726: a kill that would hit IDX itself is NOT held here (IDX-1719 held it): it runs, the person is warned, and the audit row says so.
+    let selfWarn: { kind: string; reason: string; pid?: number | undefined } | null = null;
+    try { selfWarn = this.d.selfKillWarn?.(permission.tool, permission.input) ?? null; } catch { selfWarn = { kind: 'unreadable', reason: SELF_KILL.copy.unreadable }; }
+    const definite = selfWarn !== null && selfWarn.kind !== 'unreadable';
+    const selfNotice: BypassNotice | null = definite ? { category: 'system', key: SELF_KILL.ruleId, reason: selfWarn!.reason, ruleId: SELF_KILL.ruleId } : null;
+    const selfMark = selfWarn === null ? {} : { selfKillWarned: { warned: definite, ...(definite ? { hits: selfWarn.reason } : {}), ...(selfWarn.pid === undefined ? {} : { pid: selfWarn.pid }) } };
     const v = this.bypassVerdict(permission.tool, permission.input, info.cwd);
     const entry = {
       id: permission.id, ts: this.d.now(), sessionId, tool: permission.tool, summary: summarizeTool(permission.tool, permission.input), level: v.level, ruleId: v.ruleId, reason: v.reason,
@@ -292,9 +298,10 @@ export class ApprovalService {
       this.#record({ ...entry, outcome: 'allowed-bypass', bypassKey: v.key, reason: BYPASS_HELD.copy.learnedReason });
       return 'noted';
     }
-    if (v.notices) {
-      this.#record({ ...entry, level: 'serious', outcome: 'allowed-bypass', notices: v.notices });
-      this.ranInBypass(sessionId, { id: permission.id, tool: permission.tool, input: permission.input, notices: v.notices });
+    const notices = [...(selfNotice ? [selfNotice] : []), ...(v.notices ?? [])];
+    if (notices.length > 0) {
+      this.#record({ ...entry, level: 'serious', ...(selfNotice ? { ruleId: selfNotice.ruleId, reason: selfNotice.reason } : {}), ...selfMark, outcome: 'allowed-bypass', notices });
+      this.ranInBypass(sessionId, { id: permission.id, tool: permission.tool, input: permission.input, notices });
       return 'noted';
     }
     // IDX-1002: the command is not in the request yet. Bypass still runs it (it does not ask) and the chat says so. The later command replaces this row.
@@ -303,7 +310,8 @@ export class ApprovalService {
       return 'noted';
     }
     // Routine commands (a safe or merely cautious one, e.g. `python3 -c`) run with no row in the chat; the log keeps them. Only the risky kinds above speak.
-    this.#record({ ...entry, outcome: 'allowed-bypass' });
+    // IDX-1726: a kill IDX could not evaluate runs with no notice; the log keeps a quiet row for it.
+    this.#record({ ...entry, ...(selfWarn !== null ? { ruleId: SELF_KILL.ruleId, reason: SELF_KILL.copy.unreadable, ...selfMark } : {}), outcome: 'allowed-bypass' });
     return 'quiet';
   }
 
@@ -329,7 +337,7 @@ export class ApprovalService {
     const info = this.d.session(sessionId);
     if (!info || info.mode === 'bypass') return {};
     const shipHeld = this.#shipHold(sessionId, permission.tool, permission.input);
-    const stops = shipHeld === null ? this.#selfKill(permission.tool, permission.input) : null;
+    const stops = shipHeld === null ? this.#selfKill(permission.tool, permission.input, sessionId) : null;
     const judged = shipHeld !== null ? { level: 'serious' as const, ruleId: SHIP_HOLD_RULE, reason: shipHeld }
       : stops !== null ? { level: 'serious' as const, ruleId: SELF_KILL.ruleId, reason: stops } : this.judge(permission.tool, permission.input, info.cwd);
     const command = permission.tool === 'Bash' && typeof (permission.input as { command?: unknown } | null)?.command === 'string' ? (permission.input as { command: string }).command : null;

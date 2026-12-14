@@ -4151,7 +4151,7 @@ export class SessionService {
     driver.setShipHold?.((tool, input) => {
       let held = true;
       try { held = this.deps.ship?.get(sessionId)?.shipHold === true; } catch { /* a failing lookup holds a push rather than letting it through */ }
-      return shipHoldReason(held, tool, input) ?? this.deps.selfKill?.(tool, input) ?? null;
+      return shipHoldReason(held, tool, input) ?? (this.get(sessionId).permissionMode === 'bypass' ? null : this.deps.selfKill?.(tool, input)) ?? null;
     });
     return driver;
   }
