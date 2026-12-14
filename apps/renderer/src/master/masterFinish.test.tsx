@@ -6,7 +6,6 @@ import type { ToolCall } from '../chat/timeline';
 import type { WorkRow, WorkUpdate } from '../host/rpc';
 import { SessionHeader } from '../chat/SessionHeader';
 import { PanelToggles } from '../shell/PanelToggles';
-import { pinnedChatIds } from '../sidebar/pinned';
 import { sessionLabel } from '../store/selectors';
 import { useLabsStore } from '../store/labs';
 import { createFakeHost } from '../test/fakeHost';
@@ -402,16 +401,6 @@ describe('IDX-1587 finish: naming and Pinned', () => {
     expect(sessionLabel({ title: 'Make the sidebar calmer', role: 'master' })).toBe(MASTER_CHAT.master.copy.chatTitle(''));
     expect(sessionLabel({ title: MASTER_CHAT.master.copy.chatTitle('site'), titleSource: 'user', role: 'master' })).toBe('Team Lead · site');
     expect(sessionLabel({ title: 'Make the sidebar calmer' })).toBe('Make the sidebar calmer');
-  });
-  it('a pinned master chat is not listed in Pinned (it is the Team Lead row); an ordinary pinned chat is', () => {
-    const sessions = {
-      m1: makeSession({ id: 'm1', projectId: P, role: 'master', pinned: true, providerSessionId: 'a' }),
-      c1: makeSession({ id: 'c1', projectId: P, pinned: true, providerSessionId: 'b' }),
-    };
-    const st = { sessions, projects: { [P]: project }, pendingArchive: {} };
-    expect(pinnedChatIds(st, new Set())).toEqual(['c1']);
-    useLabsStore.setState({ snapshot: lab(false), load: 'ready' });
-    expect(pinnedChatIds(st, new Set()).sort()).toEqual(['c1', 'm1']); // switch off: a master chat is an ordinary chat
   });
 });
 

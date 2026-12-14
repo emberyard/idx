@@ -4,5 +4,3 @@
  */
 export const NO_IDS: ReadonlySet<string> = new Set<string>();
 
-/** ticket 1264: a pinned chat is listed in the Pinned group, not in its project group (one row per chat). */
-export const notPinned = (x: { pinned: boolean }): boolean => !x.pinned;

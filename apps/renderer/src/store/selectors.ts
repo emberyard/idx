@@ -301,6 +301,12 @@ export function otherChatWorking(s: Pick<IdxState, 'sessions' | 'pendingArchive'
 
 // ---- ticket 66 project-first navigation ----
 
+/** ticket 1728: the projects that hold a live pinned chat (not archived, not mid-Undo, not a terminal); the sidebar lists them even when their tab is closed. */
+export function pinnedProjectIds(s: Pick<IdxState, 'sessions' | 'pendingArchive'>): string[] {
+  const ids = new Set<string>();
+  for (const x of Object.values(s.sessions)) if (x.pinned && !x.archived && !s.pendingArchive[x.id] && x.kind !== 'shell') ids.add(x.projectId);
+  return [...ids];
+}
 /** A project's chats as the sidebar lists them: conversations (no terminals), not archived or mid-Undo; pinned, then newest first. */
 export function projectChats(s: Pick<IdxState, 'sessions' | 'pendingArchive'>, projectId: string): Session[] {
   return ofProject(s.sessions, projectId)
