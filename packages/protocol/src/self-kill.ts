@@ -8,7 +8,7 @@ import { SELF_KILL, type OwnKind } from './config-self-kill.js';
  * `bash -c`, `eval`, `xargs`, `sudo`/`env`/`nohup` prefixes, `$( )` and back-ticks); every pattern pkill would use is checked, stray ones
  * after the first included (BSD `pkill -f server.py -0` takes `-0` as a second pattern). The host passes the live process list at decision
  * time (`ProcRow[]`); `null` = the list could not be read, which holds. A kill-by-name that cannot match an IDX process is not held here.
- * Not covered: pids found by other means (`lsof -ti :port`, `awk` over `ps`), `kill` of a pid, and a pattern the shell builds at run time.
+ * Not covered: pids found by other means (`lsof -ti :port`, `awk` over `ps`) and a pattern the shell builds at run time.
  */
 
 export interface ProcRow { pid: number; ppid: number; /** The process name (macOS p_comm, at most 16 characters). */ name: string; /** The full command line. */ command: string }
@@ -28,7 +28,19 @@ export interface NameRequest {
   /** The pattern is literal text (grep -F), not a regex. */
   literal: boolean;
 }
-export interface KillScan { requests: NameRequest[]; /** A pattern or a pid source IDX cannot evaluate. */ unevaluable: boolean }
+export interface KillScan {
+  requests: NameRequest[];
+  /** IDX-1726: literal numeric pids a plain `kill [-SIG] <pid>` names (also `xargs kill <pid>`). */
+  pids: number[];
+  /** A pattern or a pid source IDX cannot evaluate. */
+  unevaluable: boolean;
+}
+/**
+ * IDX-1726: in Run without asking (Bypass, Autonomous) only a DEFINITE match holds: some process the command would signal is one of IDX's own.
+ * Not being able to evaluate the command (a `$VAR` pattern, awk over `ps`, an unreadable process list) runs. The asking modes keep the
+ * IDX-1719 behaviour (unsure = hold).
+ */
+export interface SelfKillOptions { definiteOnly?: boolean | undefined }
 export interface SelfKillHit { kind: OwnKind | 'unreadable'; pattern?: string | undefined; pid?: number | undefined; reason: string }
 
 const base = (w: string): string => w.split('/').pop() ?? w;
@@ -159,6 +171,17 @@ function parseGrep(cmd: string, args: readonly string[]): { pattern: string; ign
 
 function pushRequest(scan: KillScan, r: NameRequest | null): void { if (r) scan.requests.push(r); }
 
+/** The literal numeric pids in `kill`'s arguments (after the signal and its flags). `$p`, `%1` and the like are not evaluated here. */
+function killPids(args: readonly string[]): number[] {
+  const out: number[] = [];
+  for (let i = 0; i < args.length; i++) {
+    const w = args[i]!;
+    if (w === '-s' || w === '-n') { i++; continue; }
+    if (/^\d+$/.test(w)) out.push(Number(w));
+  }
+  return out;
+}
+
 /** One step's words: what it asks to kill by name (always), and whether it is a pid sink (`kill`, `xargs kill`). Returns the step's own program. */
 function stepRequests(words: string[], scan: KillScan, depth: number, sink: { v: boolean }): void {
   const w = stripPrefixes(words);
@@ -167,7 +190,7 @@ function stepRequests(words: string[], scan: KillScan, depth: number, sink: { v:
   const rest = w.slice(1);
   if (cmd === 'pkill') { if (!isZeroSignal(rest)) pushRequest(scan, parsePk('pkill', rest, scan)); return; }
   if (cmd === 'killall') { pushRequest(scan, parseKillall(rest, scan)); return; }
-  if (cmd === 'kill') { if (!isZeroSignal(rest)) sink.v = true; return; }
+  if (cmd === 'kill') { if (!isZeroSignal(rest)) { sink.v = true; scan.pids.push(...killPids(rest)); } return; }
   if (/^(bash|sh|zsh|dash|ksh)$/.test(cmd)) {
     const ci = rest.findIndex((x) => /^-[a-z]*c[a-z]*$/.test(x));
     if (ci >= 0 && rest[ci + 1] !== undefined) scanLine(rest[ci + 1]!, scan, depth + 1, false);
@@ -181,7 +204,7 @@ function stepRequests(words: string[], scan: KillScan, depth: number, sink: { v:
     if (inner.length > 0) {
       // `xargs pkill -f x` has its own pattern; `xargs kill` takes pids from the pipe.
       const ic = base(stripPrefixes(inner)[0] ?? '');
-      if (ic === 'kill') { if (!isZeroSignal(stripPrefixes(inner).slice(1))) sink.v = true; } else stepRequests(inner, scan, depth + 1, sink);
+      if (ic === 'kill') { const ia = stripPrefixes(inner).slice(1); if (!isZeroSignal(ia)) { sink.v = true; scan.pids.push(...killPids(ia)); } } else stepRequests(inner, scan, depth + 1, sink);
     }
   }
 }
@@ -227,7 +250,7 @@ function scanLine(command: string, scan: KillScan, depth: number, inheritedSink:
 
 /** What a shell command asks to kill by name. Empty = nothing to check. */
 export function scanKillByName(command: string): KillScan {
-  const scan: KillScan = { requests: [], unevaluable: false };
+  const scan: KillScan = { requests: [], pids: [], unevaluable: false };
   scanLine(command, scan, 0, false);
   return scan;
 }
@@ -275,33 +298,46 @@ const unreadable = (): SelfKillHit => ({ kind: 'unreadable', reason: SELF_KILL.c
 
 /**
  * The hold for one shell command, or null. `procs` is read by the caller only when `needsProcessList(command)` says so; null = unreadable.
- * Every pattern of every request is tried against every process; the first IDX process hit names the card.
+ * Every pattern of every request is tried against every process; the first IDX process hit names the card. A literal pid is checked
+ * against the process list and IDX's own pids. `definiteOnly` (Run without asking): only such a hit holds, never "could not tell".
  */
-export function selfKillHit(command: string, procs: readonly ProcRow[] | null, roots: SelfRoots): SelfKillHit | null {
+export function selfKillHit(command: string, procs: readonly ProcRow[] | null, roots: SelfRoots, opts: SelfKillOptions = {}): SelfKillHit | null {
+  const definite = opts.definiteOnly === true;
   const scan = scanKillByName(command);
-  if (scan.requests.length === 0 && !scan.unevaluable) return null;
-  if (procs === null) return unreadable();
+  const unsure = scan.unevaluable && !definite;
+  if (scan.requests.length === 0 && scan.pids.length === 0 && !unsure) return null;
+  const hostHit = (pid: number): SelfKillHit | null => (pid === roots.pid ? { kind: 'host', pid, reason: SELF_KILL.copy.held(SELF_KILL.copy.host) } : null);
+  if (procs === null) {
+    for (const pid of scan.pids) { const h = hostHit(pid); if (h) return h; }
+    return scan.requests.length > 0 || unsure ? (definite ? null : unreadable()) : null;
+  }
   roots = appRoots(procs, roots);
+  for (const pid of scan.pids) {
+    const p = procs.find((x) => x.pid === pid);
+    const kind = p ? ownKind(p, roots) : null;
+    if (kind !== null) return { kind, pid, reason: SELF_KILL.copy.held(SELF_KILL.copy[kind]) };
+    if (!p) { const h = hostHit(pid); if (h) return h; }
+  }
   for (const r of scan.requests) {
     for (const p of procs) {
       const kind = ownKind(p, roots);
       if (kind === null) continue;
       let hit = false;
-      try { hit = matches(r, p); } catch { return unreadable(); }
+      try { hit = matches(r, p); } catch { if (definite) continue; return unreadable(); }
       if (hit) {
         const pattern = r.patterns.find((pat) => { try { return matches({ ...r, patterns: [pat], invert: false }, p); } catch { return false; } }) ?? r.patterns[0];
         return { kind, pattern, pid: p.pid, reason: SELF_KILL.copy.held(SELF_KILL.copy[kind], pattern) };
       }
     }
   }
-  return scan.unevaluable ? unreadable() : null;
+  return unsure ? unreadable() : null;
 }
 
 /** Cheap pre-check: does this command say anything about killing by name? (The host reads the process list only then.) */
-export function needsProcessList(command: string): boolean {
+export function needsProcessList(command: string, opts: SelfKillOptions = {}): boolean {
   if (!SELF_KILL.triggerWords.some((w) => command.includes(w))) return false;
   const scan = scanKillByName(command);
-  return scan.requests.length > 0 || scan.unevaluable;
+  return scan.requests.length > 0 || scan.pids.length > 0 || (scan.unevaluable && opts.definiteOnly !== true);
 }
 
 /** The shell command of a tool request (Bash and the other CLIs' shell tools), or null. */

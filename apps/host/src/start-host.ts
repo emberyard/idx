@@ -249,7 +249,7 @@ export interface StartHostOptions {
   /** IDX-701: a headless host's own secrets key (Secret Service or key file), instead of waiting for the desktop. */
   secretsSelfProvide?: (() => Promise<SecretsProvision>) | undefined;
   /** A registry, or a builder that gets the host's `claude` resolver (IDX-46) for the real Claude driver. */
-  drivers?: DriverRegistry | ((ctx: { claudeCli: ClaudeCliService; settings: SettingsService; paths: IdxPaths; labs: LabsService; /** IDX-1166: the reason a request is held while the chat's ship hold is on (the agent's own push or PR write during a fix), else null. */ shipHold: (sessionId: string, tool: string, input: unknown) => string | null }) => DriverRegistry) | undefined;
+  drivers?: DriverRegistry | ((ctx: { claudeCli: ClaudeCliService; settings: SettingsService; paths: IdxPaths; labs: LabsService; /** IDX-1166: the reason a request is held while the chat's ship hold is on (the agent's own push or PR write during a fix), else null. */ shipHold: (sessionId: string, tool: string, input: unknown) => string | null; /** IDX-1726: the same without the self-kill hold (Run without asking never holds one). */ shipHoldOnly: (sessionId: string, tool: string, input: unknown) => string | null; /** IDX-1726: the words when this request would hit one of IDX's own processes (a definite match only), else null. Run without asking warns with it. */ selfKillWarn: (tool: string, input: unknown) => string | null }) => DriverRegistry) | undefined;
   /** IDX-46: check that a `claude` CLI exists before every Claude launch (the daemon with the real driver). */
   claudePreflight?: boolean | undefined;
   /** Ticket 1384: which agents can run (tests pass one with fake probes). Default: the real look when `claudePreflight` is on, else none. */
@@ -744,7 +744,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   const shipStore = new ShipStore(db);
   // IDX-1719: a kill by name that would stop IDX itself (read against the live process list) is held in every mode, Bypass included.
   const selfKillGuard = new SelfKillGuard({ log });
-  const given = typeof options.drivers === 'function' ? options.drivers({ claudeCli, settings, paths, labs, shipHold: (sid, tool, input) => { let held = true; try { held = shipStore.held(sid); } catch { /* a failing lookup holds a push rather than letting it through */ } return shipHoldReason(held, tool, input) ?? selfKillGuard.reason(tool, input); } }) : options.drivers;
+  const given = typeof options.drivers === 'function' ? options.drivers({ claudeCli, settings, paths, labs, shipHold: (sid, tool, input) => { let held = true; try { held = shipStore.held(sid); } catch { /* a failing lookup holds a push rather than letting it through */ } return shipHoldReason(held, tool, input) ?? selfKillGuard.reason(tool, input); }, shipHoldOnly: (sid, tool, input) => { let held = true; try { held = shipStore.held(sid); } catch { /* a failing lookup holds a push rather than letting it through */ } return shipHoldReason(held, tool, input); }, selfKillWarn: (tool, input) => { const a = selfKillGuard.assess(tool, input); return a !== null && a.kind !== 'unreadable' ? a.reason : null; } }) : options.drivers;
   // Mutable on purpose: subsystem E adds its drivers after the services exist (SessionService keeps this reference).
   const drivers: DriverRegistry = { ...given };
   const modelProbe = options.modelProbe?.({ claudeCli, paths });
@@ -801,6 +801,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     // IDX-1166: the agent's own push and PR writes are held in every mode while the chat's ship hold is on.
     shipHeld: (sid) => shipStore.held(sid),
     selfKill: (tool, input) => selfKillGuard.reason(tool, input),
+    selfKillWarn: (tool, input) => selfKillGuard.assess(tool, input),
   });
   let sessionsRef: SessionService | null = null;
   let masterFreshRef: MasterFresh | null = null;

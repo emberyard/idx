@@ -25,11 +25,21 @@ describe('SelfKillGuard', () => {
     let reads = 0;
     const g = guard(() => { reads++; return procs; });
     g.reason('Bash', { command: 'pnpm test' });
-    g.reason('Bash', { command: 'kill 123' });
+    g.reason('Bash', { command: 'kill $PID' });
     g.reason('Write', { file_path: '/x' });
     expect(reads).toBe(0);
     g.reason('Bash', { command: 'pkill -f x' });
     expect(reads).toBe(1);
+  });
+  it('IDX-1726: definiteOnly never holds on "could not tell"; assess reports it as unreadable', () => {
+    const only = { definiteOnly: true };
+    expect(guard(() => null).reason('Bash', { command: 'pkill -f my-server' }, only)).toBeNull();
+    expect(guard(() => { throw new Error('boom'); }).reason('Bash', { command: 'pkill -f my-server' }, only)).toBeNull();
+    expect(guard().reason('Bash', { command: 'kill 4101' }, only)).toBe('This would close an IDX window.');
+    expect(guard().reason('Bash', { command: 'kill 6002' }, only)).toBeNull();
+    expect(guard().assess('Bash', { command: 'kill 4101' })).toMatchObject({ kind: 'window', pid: 4101 });
+    expect(guard().assess('Bash', { command: "kill $(ps -ax | awk '{print $1}')" })).toMatchObject({ kind: 'unreadable' });
+    expect(guard().assess('Bash', { command: 'ls' })).toBeNull();
   });
   it('holds when the process list cannot be read or the check throws', () => {
     expect(guard(() => null).reason('Bash', { command: 'pkill -f my-server' })).toBe(SELF_KILL.copy.unreadable);
@@ -61,36 +71,71 @@ function approvals(mode: string, guard: SelfKillGuard | null, held: HostSettings
 const incident = { command: 'pkill -f "server.py" -0' };
 const g = () => new SelfKillGuard({ list: () => procs, roots: () => roots });
 
-describe('ApprovalService: held in every mode', () => {
-  it('Bypass with no kind held (the default) still holds it, says why, and no learned key lifts it', () => {
-    const { svc } = approvals('bypass', g());
-    expect(svc.bypassAllows('s1', { id: 'a', tool: 'Bash', input: incident })).toBe(false);
-    expect(svc.entries().find((e) => e.id === 'a')).toMatchObject({ outcome: 'held', level: 'serious', ruleId: SELF_KILL.ruleId, selfKill: true });
-    expect(svc.heldOf('a')).toEqual({ reason: 'This would close an IDX window. It matches “-0”.', label: SELF_KILL.label, key: SELF_KILL.ruleId });
+describe('ApprovalService: Run without asking warns and audits, the asking modes hold', () => {
+  const wired = (mode: string, guard: SelfKillGuard | null) => {
+    const store: Partial<HostSettings> = { approvalTimeoutSec: 30, approvalBypassHeld: [] };
+    const ran: unknown[] = [];
+    const svc = new ApprovalService({
+      now: () => 1_000, log: () => {}, home: '/Users/me', file: null,
+      settings: { get: () => ({ sandboxCleanupDays: 14, ...store }) as HostSettings, set: (p) => { Object.assign(store, p); return { sandboxCleanupDays: 14, ...store } as HostSettings; } },
+      session: () => ({ cwd: '/Users/me/proj', mode, projectId: 'pr1' }),
+      allow: async () => {},
+      ran: (r) => { ran.push(r); },
+      ...(guard ? { selfKill: (tool: string, input: unknown) => guard.reason(tool, input), selfKillWarn: (tool: string, input: unknown) => guard.assess(tool, input) } : {}),
+    });
+    return { svc, ran };
+  };
+  it('Bypass: the incident command RUNS, the person is warned, and the audit row says warned and ran', () => {
+    const { svc, ran } = wired('bypass', g());
+    expect(svc.bypassAllows('s1', { id: 'a', tool: 'Bash', input: incident })).toBe('noted');
+    const row = svc.entries().find((e) => e.id === 'a')!;
+    expect(row).toMatchObject({
+      outcome: 'allowed-bypass', level: 'serious', ruleId: SELF_KILL.ruleId, sessionId: 's1', ts: 1_000, projectId: 'pr1',
+      reason: 'This would close an IDX window. It matches “-0”.', selfKillWarned: { warned: true, pid: 4101 },
+    });
+    expect(row.summary).toContain('server.py');
+    expect(row.selfKill).toBeUndefined();
+    expect(svc.heldOf('a')).toBeUndefined();
+    expect(ran).toHaveLength(1);
+    expect(ran[0]).toMatchObject({ id: 'a', command: incident.command, notices: expect.arrayContaining([expect.objectContaining({ reason: 'This would close an IDX window. It matches “-0”.', ruleId: SELF_KILL.ruleId })]) });
   });
-  it('a kill that cannot touch IDX is not held in Bypass (no new friction)', () => {
-    const { svc } = approvals('bypass', g());
-    expect(svc.bypassAllows('s1', { id: 'b', tool: 'Bash', input: { command: 'pkill -f my-server' } })).not.toBe(false);
-    expect(svc.entries().find((e) => e.id === 'b')?.outcome).toBe('allowed-bypass');
+  it('Bypass: a literal kill of an IDX window warns; the owner’s tracker kill and a kill IDX cannot evaluate just run', () => {
+    const { svc, ran } = wired('bypass', g());
+    expect(svc.bypassAllows('s1', { id: 'k', tool: 'Bash', input: { command: 'kill 4101' } })).toBe('noted');
+    expect(svc.entries().find((e) => e.id === 'k')).toMatchObject({ outcome: 'allowed-bypass', reason: 'This would close an IDX window.', selfKillWarned: { warned: true } });
+    expect(svc.bypassAllows('s1', { id: 't', tool: 'Bash', input: { command: 'kill 6002' } })).toBe('quiet');
+    expect(svc.entries().find((e) => e.id === 't')?.selfKillWarned).toBeUndefined();
+    expect(ran).toHaveLength(1);
+    // Cannot evaluate: no notice, a quiet audit row, not held.
+    const unsure = { command: "kill $(ps -ax | awk '/x/ {print $1}')" };
+    expect(svc.bypassAllows('s1', { id: 'u', tool: 'Bash', input: unsure })).not.toBe(false);
+    const quiet = svc.entries().find((e) => e.id === 'u')!;
+    expect(quiet).toMatchObject({ outcome: 'allowed-bypass', selfKillWarned: { warned: false } });
+    expect(quiet.notices?.some((n) => n.ruleId === SELF_KILL.ruleId) ?? false).toBe(false);
+    expect(ran.every((r) => JSON.stringify(r).includes('could not tell') === false)).toBe(true);
   });
-  it('Ask, Balanced and the other modes show it as a serious card that is never auto-allowed', () => {
-    const { svc, allowed } = approvals('ask', g());
+  it('Ask: the same incident and the same unsure command are still held with a serious card', () => {
+    const { svc, ran } = wired('ask', g());
     expect(svc.riskOf('s1', { tool: 'Bash', input: incident })).toMatchObject({ level: 'serious', ruleId: SELF_KILL.ruleId });
     expect(svc.plan('s1', { id: 'c', tool: 'Bash', input: incident })).toEqual({});
     expect(svc.entries().find((e) => e.id === 'c')).toMatchObject({ outcome: 'held', level: 'serious', selfKill: true });
-    expect(allowed).toEqual([]);
+    const unsure = { command: "kill $(ps -ax | awk '/x/ {print $1}')" };
+    expect(svc.plan('s1', { id: 'c2', tool: 'Bash', input: unsure })).toEqual({});
+    expect(svc.entries().find((e) => e.id === 'c2')).toMatchObject({ outcome: 'held', selfKill: true, reason: SELF_KILL.copy.unreadable });
+    expect(ran).toEqual([]);
   });
   it('a card that waited on a placeholder is re-judged when the real command arrives', () => {
-    const { svc } = approvals('ask', g());
+    const { svc } = wired('ask', g());
     svc.plan('s1', { id: 'd', tool: 'Bash', input: { command: 'pnpm test' } });
     svc.rejudge('s1', 'd', 'Bash', incident);
     expect(svc.entries().find((e) => e.id === 'd')).toMatchObject({ outcome: 'held', selfKill: true, ruleId: SELF_KILL.ruleId });
   });
-  it('a failing check holds; no check wired = today’s behaviour', () => {
-    const boom = approvals('bypass', null);
-    expect(boom.svc.bypassAllows('s1', { id: 'e', tool: 'Bash', input: incident })).not.toBe(false);
-    const { svc } = approvals('bypass', { reason: () => { throw new Error('x'); } } as unknown as SelfKillGuard);
-    expect(svc.bypassAllows('s1', { id: 'f', tool: 'Bash', input: { command: 'ls' } })).toBe(false);
-    expect(svc.heldOf('f')?.reason).toBe(SELF_KILL.copy.unreadable);
+  it('a failing check never holds in Bypass; it holds in Ask', () => {
+    const boom = { reason: () => { throw new Error('x'); }, assess: () => { throw new Error('x'); } } as unknown as SelfKillGuard;
+    const b = wired('bypass', boom);
+    expect(b.svc.bypassAllows('s1', { id: 'f', tool: 'Bash', input: { command: 'ls' } })).toBe('quiet');
+    expect(b.svc.entries().find((e) => e.id === 'f')).toMatchObject({ outcome: 'allowed-bypass', ruleId: SELF_KILL.ruleId, selfKillWarned: { warned: false } });
+    const a = wired('ask', boom);
+    expect(a.svc.riskOf('s1', { tool: 'Bash', input: { command: 'ls' } })).toMatchObject({ ruleId: SELF_KILL.ruleId });
   });
 });
