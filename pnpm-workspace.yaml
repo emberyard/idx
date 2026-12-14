@@ -31,3 +31,6 @@ overrides:
   'node-forge@<1.4.3': 1.4.3
   '@hono/node-server@>=2.0.0 <2.1.6': 2.1.6
   'hono@<4.13.16': 4.13.16
+  # Security pass 15 Dec 2026 (IDX-1731): same rule; packages/protocol/test/dependency-floors.test.ts keeps them.
+  'ws@>=8.0.0 <8.23.0': 8.23.2
+  'dompurify@<3.5.0': 3.5.1
