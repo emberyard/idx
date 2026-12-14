@@ -10,6 +10,7 @@ import { AWAY_ANSWER, awayAnswers, classifyWaiting, isAway, type AwayKind, type 
 import type { HostSettings, PermissionRisk } from '@idx/protocol/schemas';
 import { SHIP_HOLD_RULE, shipHoldReason } from '../git/ship-hold.js';
 import { SELF_KILL } from '@idx/protocol/config-self-kill';
+import { foldSelfKillNotices } from '@idx/protocol/self-kill';
 
 /** ticket 179: what happened to one request. `asked` = waiting for the user (a card is showing). */
 export type ApprovalOutcome = 'asked' | 'held' | 'allowed-away' | 'allowed-timeout' | 'allowed-bypass' | 'you-allowed' | 'you-denied' | 'away-chose';
@@ -29,7 +30,7 @@ export interface ApprovalEntry {
    * IDX-1726: Run without asking (Bypass, Autonomous) never holds a kill. A kill that would hit one of IDX's own processes ran and the person
    * was warned (`warned`, with `hits` = which IDX process); a kill IDX could not evaluate ran with a quiet row only (`warned` false). Not held.
    */
-  selfKillWarned?: { warned: boolean; hits?: string | undefined; pid?: number | undefined } | undefined;
+  selfKillWarned?: { warned: boolean; hits?: string | undefined; pid?: number | undefined; /** IDX-1729: the held-list notice keys folded into the one notice shown (the audit keeps both facts). */ alsoMatched?: string[] | undefined } | undefined;
 }
 
 /** IDX-916: one request that ran in Bypass with something risky in it: what the notices (chat line, phone, email, log) are made of. */
@@ -188,12 +189,13 @@ export class ApprovalService {
    */
   ranInBypass(sessionId: string, r: { id: string; tool: string; input: unknown; notices: readonly BypassNotice[] }): void {
     if (r.notices.length === 0) return;
+    const self = r.notices.find((n) => n.ruleId === SELF_KILL.ruleId);
     const info = this.d.session(sessionId);
     const notices = [...r.notices];
     const first = notices[0]!;
     if (!this.#entries.has(r.id)) {
       this.#record({
-        id: r.id, ts: this.d.now(), sessionId, tool: r.tool, summary: summarizeTool(r.tool, r.input), level: 'serious', ruleId: first.ruleId, reason: first.reason, outcome: 'allowed-bypass', notices,
+        id: r.id, ts: this.d.now(), sessionId, tool: r.tool, summary: summarizeTool(r.tool, r.input), level: 'serious', ruleId: first.ruleId, reason: first.reason, outcome: 'allowed-bypass', notices, ...(self ? { selfKillWarned: { warned: true, hits: self.reason } } : {}),
         ...(info?.projectId === undefined ? {} : { projectId: info.projectId }),
       });
     }
@@ -204,6 +206,16 @@ export class ApprovalService {
     try {
       this.d.ran?.({ id: r.id, ts: this.d.now(), sessionId, ...(info?.projectId === undefined ? {} : { projectId: info.projectId }), tool: r.tool, command, notices, ...(why ? { why } : {}) });
     } catch (err) { this.d.log(`bypass notice failed: ${String(err)}`); }
+  }
+
+  /** IDX-1729: Claude let a kill through that IDX could not evaluate: the same quiet audit row `bypassAllows` writes for the other CLIs. Never throws. */
+  selfKillUnsure(sessionId: string, r: { id: string; tool: string; input: unknown }): void {
+    if (this.#entries.has(r.id)) return;
+    const info = this.d.session(sessionId);
+    this.#record({
+      id: r.id, ts: this.d.now(), sessionId, tool: r.tool, summary: summarizeTool(r.tool, r.input), level: 'caution', ruleId: SELF_KILL.ruleId, reason: SELF_KILL.copy.unreadable,
+      outcome: 'allowed-bypass', selfKillWarned: { warned: false }, ...(info?.projectId === undefined ? {} : { projectId: info.projectId }),
+    });
   }
 
   /**
@@ -298,9 +310,10 @@ export class ApprovalService {
       this.#record({ ...entry, outcome: 'allowed-bypass', bypassKey: v.key, reason: BYPASS_HELD.copy.learnedReason });
       return 'noted';
     }
-    const notices = [...(selfNotice ? [selfNotice] : []), ...(v.notices ?? [])];
+    // IDX-1729: one command, one notice: the held-list kill notice folds into the self-kill one; the row names both.
+    const { shown: notices, folded } = foldSelfKillNotices(selfNotice, v.notices ?? []);
     if (notices.length > 0) {
-      this.#record({ ...entry, level: 'serious', ...(selfNotice ? { ruleId: selfNotice.ruleId, reason: selfNotice.reason } : {}), ...selfMark, outcome: 'allowed-bypass', notices });
+      this.#record({ ...entry, level: 'serious', ...(selfNotice ? { ruleId: selfNotice.ruleId, reason: selfNotice.reason } : {}), ...(folded.length > 0 && 'selfKillWarned' in selfMark ? { selfKillWarned: { ...selfMark.selfKillWarned, alsoMatched: folded } } : selfMark), outcome: 'allowed-bypass', notices });
       this.ranInBypass(sessionId, { id: permission.id, tool: permission.tool, input: permission.input, notices });
       return 'noted';
     }

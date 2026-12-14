@@ -91,7 +91,7 @@ describe('IDX-739 Claude Bypass hold callback', () => {
       askSecrets: true, alwaysAsk: [], heldCategories: [],
       shipHold: (_t, input) => (/kill 4101/.test(String((input as { command?: string }).command)) ? words : null),
       shipHoldOnly: () => null,
-      selfKillWarn: (_t, input) => (/kill 4101/.test(String((input as { command?: string }).command)) ? words : null),
+      selfKillWarn: (_t, input) => (/kill 4101/.test(String((input as { command?: string }).command)) ? { kind: 'window', reason: words } : null),
     }), '/Users/me', same, (e) => { ran.push(e as never); });
     expect(await h(pre('Bash', { command: 'kill 4101' }, 'bypassPermissions'), 't', { signal })).toEqual({ continue: true });
     expect(ran).toHaveLength(1);
@@ -99,6 +99,23 @@ describe('IDX-739 Claude Bypass hold callback', () => {
     expect(await h(pre('Bash', { command: 'kill 6002' }, 'bypassPermissions'), 't', { signal })).toEqual({ continue: true });
     expect(ran).toHaveLength(1);
     expect(await h(pre('Bash', { command: 'kill 4101' }, 'default'), 't', { signal })).toEqual(ask(/close an IDX window/));
+  });
+
+  it('IDX-1729: pkill that hits IDX gives ONE notice; a kill IDX cannot evaluate writes a quiet audit callback and no notice', async () => {
+    const words = 'This would close an IDX window.';
+    const ran: Array<{ notices: Array<{ reason: string; ruleId: string }> }> = [];
+    const unsure: unknown[] = [];
+    let warn: { kind: string; reason: string } | null = { kind: 'window', reason: words };
+    const h = bypassHoldHook('/Users/me/proj', () => ({ askSecrets: true, alwaysAsk: [], heldCategories: [], selfKillWarn: () => warn }), '/Users/me', same, (e) => { ran.push(e as never); }, (e) => { unsure.push(e); });
+    expect(await h(pre('Bash', { command: 'pkill -f server.py' }, 'bypassPermissions'), 't', { signal })).toEqual({ continue: true });
+    expect(ran).toHaveLength(1);
+    expect(ran[0]!.notices).toHaveLength(1);
+    expect(ran[0]!.notices[0]).toMatchObject({ ruleId: 'self.kill', reason: words });
+    expect(unsure).toEqual([]);
+    warn = { kind: 'unreadable', reason: 'could not tell' };
+    expect(await h(pre('Bash', { command: 'pkill -f server.py' }, 'bypassPermissions'), 'u', { signal })).toEqual({ continue: true });
+    expect(unsure).toEqual([expect.objectContaining({ tool: 'Bash', toolUseId: 't' })]);
+    expect(ran.flatMap((r) => r.notices.map((n) => n.reason))).not.toContain('could not tell');
   });
 
   it('is registered for every tool (no matcher)', () => {

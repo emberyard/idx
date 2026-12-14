@@ -270,7 +270,7 @@ export interface SessionServiceDeps extends HostDeps {
   /** IDX-157: idle stop (ms; 0 = never) and the live cap, read at each check (Settings may change the first). */
   readonly lifecycle?: ChatLifecycleSettings | undefined;
   /** ticket 190: smart approvals (judge, timeout, away). Absent in tests that don't check them. */
-  readonly approvals?: (Pick<ApprovalService, 'plan' | 'resolved'> & Partial<Pick<ApprovalService, 'riskOf' | 'bypassAllows' | 'heldOf' | 'answerOffer' | 'watchAway' | 'ranInBypass' | 'noticesOf' | 'revealCommand' | 'rejudge'>>) | undefined;
+  readonly approvals?: (Pick<ApprovalService, 'plan' | 'resolved'> & Partial<Pick<ApprovalService, 'riskOf' | 'bypassAllows' | 'heldOf' | 'answerOffer' | 'watchAway' | 'ranInBypass' | 'noticesOf' | 'revealCommand' | 'rejudge' | 'selfKillUnsure'>>) | undefined;
   /**
    * An answers-only run. `allow` and `refuse` are answered here, before Run without asking.
    * `ask` and null follow the chat's own mode. Absent outside that feature.
@@ -4405,6 +4405,8 @@ export class SessionService {
       // IDX-209: a Diagnostics line for every osascript attempt (never the command itself: it may hold private text).
       on('automationAttempt', (e) => { this.deps.log(PERMISSIONS.automationGuard.diagnosticsLine(e.blocked)); }),
       // IDX-916: Claude ran a risky call in Bypass without a card: a line in the chat, and the person is told (phone, email, log).
+      // IDX-1729: a kill IDX could not evaluate ran in Bypass: a quiet audit row, the same as the other CLIs write.
+      on('selfKillUnsure', (e) => { try { this.deps.approvals?.selfKillUnsure?.(sessionId, { id: e.toolUseId ?? newId(), tool: e.tool, input: e.input }); } catch (err) { this.deps.log(`self-kill audit for ${sessionId} failed`, err); } }),
       on('bypassRan', (e) => { this.noteBypassRan(sessionId, e.toolUseId ?? newId(), e.tool, e.input, e.notices as BypassNotice[]); }),
       on('activity', (activity) => {
         if (activity.kind === 'compacting') this.compacting.add(sessionId); else this.compacting.delete(sessionId);
