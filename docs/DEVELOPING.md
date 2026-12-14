@@ -266,6 +266,7 @@ Each of these starts a hidden scratch app through the file in the root `package.
 - `pnpm live:simpler` — Hidden scratch app: simpler check (`scripts/live/simpler-check.mjs`). What it asserts is the Live checks table when this name has a row.
 - `pnpm live:loaders` — Hidden scratch app: loader check (`scripts/live/loader-check.mjs`). What it asserts is the Live checks table when this name has a row.
 - `pnpm live:motion` — Hidden scratch app: motion check (`scripts/live/motion-check.mjs`). What it asserts is the Live checks table when this name has a row.
+- `pnpm live:nightlylabel` — Hidden scratch app: pictures of the Nightly update card (`scripts/live/nightly-label-shots.mjs`). What it asserts is the Live checks table when this name has a row.
 - `pnpm live:chatworking` — Hidden scratch app: chat working audit (`scripts/live/chat-working-audit.mjs`). What it asserts is the Live checks table when this name has a row.
 - `pnpm live:chatstream` — Hidden scratch app: chat stream dogfood (`scripts/live/chat-stream-dogfood.mjs`). What it asserts is the Live checks table when this name has a row.
 - `pnpm live:display` — Hidden scratch app: display check (`scripts/live/display-check.mjs`). What it asserts is the Live checks table when this name has a row.
