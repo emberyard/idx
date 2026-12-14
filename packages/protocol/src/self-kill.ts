@@ -349,3 +349,14 @@ export function shellCommandOf(tool: string, input: unknown): string | null {
   if (Array.isArray(c) && c.every((x) => typeof x === 'string')) return (c as string[]).join(' ');
   return null;
 }
+
+/**
+ * IDX-1729: one command, one notice. When a kill-by-name also matches the app's own processes, the self-kill notice already says it, so the
+ * generic held-list notice for the same kill ("kill by name", `pkill`, `killall`) is folded into it: not shown, but named in `folded` so the audit row keeps both facts.
+ */
+export function foldSelfKillNotices<T extends { category: string; key: string }>(self: T | null, notices: readonly T[]): { shown: T[]; folded: string[] } {
+  if (self === null) return { shown: [...notices], folded: [] };
+  const kill = new Set(SELF_KILL.foldKeys as readonly string[]);
+  const isKill = (n: T): boolean => n.category === 'system' && kill.has(n.key);
+  return { shown: [self, ...notices.filter((n) => !isKill(n))], folded: notices.filter(isKill).map((n) => n.key) };
+}

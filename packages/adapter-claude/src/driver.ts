@@ -45,7 +45,7 @@ export interface ClaudeDriverConfig {
   /** IDX-401: read when a chat's CLI starts; true = the CLI predicts a next message after each turn (one extra, cached model call). */
   promptSuggestions?: (() => boolean) | undefined;
   /** IDX-739: the host's Bypass settings, read at every tool call (secret switch, "Always ask for this kind"). Absent = defaults. */
-  bypassPolicy?: (() => { askSecrets: boolean; alwaysAsk: readonly string[]; heldCategories?: readonly HeldCategory[] | undefined; shipHold?: ((tool: string, input: unknown) => string | null) | undefined; shipHoldOnly?: ((tool: string, input: unknown) => string | null) | undefined; selfKillWarn?: ((tool: string, input: unknown) => string | null) | undefined }) | undefined;
+  bypassPolicy?: (() => { askSecrets: boolean; alwaysAsk: readonly string[]; heldCategories?: readonly HeldCategory[] | undefined; shipHold?: ((tool: string, input: unknown) => string | null) | undefined; shipHoldOnly?: ((tool: string, input: unknown) => string | null) | undefined; selfKillWarn?: ((tool: string, input: unknown) => { kind: string; reason: string } | null) | undefined }) | undefined;
   /** ticket 271: saves a picture a tool returned (a Read of a PNG, a screenshot) as a file and returns its path; null = not kept. Absent = pictures stay the text "[image]". */
   saveImage?: SaveImage | undefined;
 }
@@ -520,6 +520,7 @@ export class ClaudeDriver implements ClaudeSessionDriver {
       macAutomationAllowed: this.#cfg.macAutomationAllowed,
       bypassPolicy: this.#cfg.bypassPolicy,
       onBypassRan: (e) => { this.events.emit('bypassRan', e); },
+      onSelfKillUnsure: (e) => { this.events.emit('selfKillUnsure', e); },
       ...(this.#cfg.agentProgressSummaries === undefined ? {} : { agentProgressSummaries: this.#cfg.agentProgressSummaries() }),
       ...(this.#cfg.chrome === undefined ? {} : { chrome: this.#cfg.chrome() }),
       ...(this.#cfg.promptSuggestions === undefined ? {} : { promptSuggestions: this.#cfg.promptSuggestions() }),

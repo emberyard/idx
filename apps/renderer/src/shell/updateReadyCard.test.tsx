@@ -74,6 +74,25 @@ describe('IDX-1597: the update card says what is ready and why it waits', () => 
   });
 });
 
+describe('ticket 1696: the card agrees with the sidebar row about what is working', () => {
+  beforeEach(() => resetRestartSheet());
+  afterEach(() => resetRestartSheet());
+
+  it('a chat whose row reads running because of programs it started is counted, never "nothing is running"', async () => {
+    const a = sess('a', 'idle');
+    const proc = { pid: 1, kind: 'agent', alive: true, statusLine: null, statusAt: null } as never;
+    setup({ sessions: { a }, chatAgents: { a: [proc] } }, [a]);
+    const reason = await screen.findByTestId('update-ready-reason');
+    expect(reason).not.toHaveTextContent(UPDATE_READY.nothing);
+    expect(reason).toHaveTextContent('Waiting for 1 chat to finish.');
+  });
+
+  it('when the running list cannot be read the card says it could not check', async () => {
+    setup({}, [], {}, () => { throw new Error('down'); });
+    await waitFor(() => expect(screen.getByTestId('update-ready-reason')).toHaveTextContent(UPDATE_READY.unknown));
+  });
+});
+
 describe('IDX-1597: the confirm after Restart now', () => {
   beforeEach(() => resetRestartSheet());
   afterEach(() => resetRestartSheet());

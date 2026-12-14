@@ -117,6 +117,27 @@ describe('ApprovalService: Run without asking warns and audits, the asking modes
     expect(quiet.notices?.some((n) => n.ruleId === SELF_KILL.ruleId) ?? false).toBe(false);
     expect(ran.every((r) => JSON.stringify(r).includes('could not tell') === false)).toBe(true);
   });
+  it('IDX-1729: pkill that hits IDX is ONE notice; the audit row keeps both facts', () => {
+    const { svc, ran } = wired('bypass', g());
+    expect(svc.bypassAllows('s1', { id: 'p', tool: 'Bash', input: incident })).toBe('noted');
+    const row = svc.entries().find((e) => e.id === 'p')!;
+    expect(row.notices).toHaveLength(1);
+    expect(row.notices![0]).toMatchObject({ ruleId: SELF_KILL.ruleId });
+    expect(row.selfKillWarned).toMatchObject({ warned: true, alsoMatched: ['system:pkill'] });
+    expect((ran[0] as { notices: unknown[] }).notices).toHaveLength(1);
+    // A kill that does not hit IDX keeps its own held-list notice.
+    expect(svc.bypassAllows('s1', { id: 'q', tool: 'Bash', input: { command: 'pkill -f my-server' } })).toBe('noted');
+    expect(svc.entries().find((e) => e.id === 'q')!.notices).toEqual([expect.objectContaining({ key: 'system:pkill' })]);
+  });
+  it('IDX-1729: Claude reports a kill it ran through ranInBypass and an unsure one through selfKillUnsure, same rows as the other CLIs', () => {
+    const { svc } = wired('bypass', g());
+    svc.ranInBypass('s1', { id: 'c1', tool: 'Bash', input: incident, notices: [{ category: 'system', key: SELF_KILL.ruleId, reason: 'This would close an IDX window.', ruleId: SELF_KILL.ruleId }] });
+    expect(svc.entries().find((e) => e.id === 'c1')).toMatchObject({ outcome: 'allowed-bypass', selfKillWarned: { warned: true } });
+    svc.selfKillUnsure('s1', { id: 'c2', tool: 'Bash', input: { command: "kill $(ps -ax | awk '/x/ {print $1}')" } });
+    const quiet = svc.entries().find((e) => e.id === 'c2')!;
+    expect(quiet).toMatchObject({ outcome: 'allowed-bypass', ruleId: SELF_KILL.ruleId, selfKillWarned: { warned: false }, projectId: 'pr1' });
+    expect(quiet.notices).toBeUndefined();
+  });
   it('IDX-1726: the audit row is on disk and the notice already handed over at the moment the allow is returned', () => {
     const file = join(mkdtempSync(join(tmpdir(), 'idx-1726-')), 'approvals.jsonl');
     const ran: unknown[] = [];
