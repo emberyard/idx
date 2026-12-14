@@ -25,7 +25,7 @@ describe('SelfKillGuard', () => {
     let reads = 0;
     const g = guard(() => { reads++; return procs; });
     g.reason('Bash', { command: 'pnpm test' });
-    g.reason('Bash', { command: 'kill 123' });
+    g.reason('Bash', { command: 'kill $PID' });
     g.reason('Write', { file_path: '/x' });
     expect(reads).toBe(0);
     g.reason('Bash', { command: 'pkill -f x' });

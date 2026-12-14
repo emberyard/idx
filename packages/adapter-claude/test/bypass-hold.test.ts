@@ -84,6 +84,23 @@ describe('IDX-739 Claude Bypass hold callback', () => {
     expect(await broken(pre('Bash', { command: 'git push' }, 'bypassPermissions'), 't', { signal })).toEqual({ continue: true }); // the host wraps the lookup (a failing one holds a push there); here it only must not break the call
   });
 
+  it('IDX-1726: a kill that would hit IDX runs in Bypass with a warning notice, and is still held in the asking modes', async () => {
+    const words = 'This would close an IDX window.';
+    const ran: Array<{ notices: Array<{ reason: string; ruleId: string }> }> = [];
+    const h = bypassHoldHook('/Users/me/proj', () => ({
+      askSecrets: true, alwaysAsk: [], heldCategories: [],
+      shipHold: (_t, input) => (/kill 4101/.test(String((input as { command?: string }).command)) ? words : null),
+      shipHoldOnly: () => null,
+      selfKillWarn: (_t, input) => (/kill 4101/.test(String((input as { command?: string }).command)) ? words : null),
+    }), '/Users/me', same, (e) => { ran.push(e as never); });
+    expect(await h(pre('Bash', { command: 'kill 4101' }, 'bypassPermissions'), 't', { signal })).toEqual({ continue: true });
+    expect(ran).toHaveLength(1);
+    expect(ran[0]!.notices[0]).toMatchObject({ reason: words, ruleId: 'self.kill' });
+    expect(await h(pre('Bash', { command: 'kill 6002' }, 'bypassPermissions'), 't', { signal })).toEqual({ continue: true });
+    expect(ran).toHaveLength(1);
+    expect(await h(pre('Bash', { command: 'kill 4101' }, 'default'), 't', { signal })).toEqual(ask(/close an IDX window/));
+  });
+
   it('is registered for every tool (no matcher)', () => {
     const o = buildQueryOptions({ cwd: '/p', claudeExecutable: 'claude', baseEnv: {}, profileEnv: {}, mode: 'bypass', canUseTool: async () => ({ behavior: 'deny', message: 'x' }) });
     expect(o.hooks?.PreToolUse?.some((m) => m.matcher === undefined && m.hooks.length === 1)).toBe(true);
