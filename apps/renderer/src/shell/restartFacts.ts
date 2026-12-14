@@ -3,6 +3,7 @@ import type { Message } from '../host/rpc';
 import type { IdxState } from '../store/store';
 import { chatTasks } from '../chat/timeline';
 import { type OneChatFacts, waitCauseOf } from '../store/needsYou';
+import { chatAgentsOf, runningChatAgents } from '../chat/chatAgents';
 
 /**
  * ticket 1597: what a restart would do right now, read from live data the window already holds (never typed, never a guess).
@@ -29,13 +30,14 @@ export function stoppingJobs(messages: readonly Message[]): number {
   return n;
 }
 
-export function restartFacts(s: Pick<IdxState, 'sessions' | 'messages' | 'live'> & OneChatFacts): RestartFacts {
+export function restartFacts(s: Pick<IdxState, 'sessions' | 'messages' | 'live'> & Partial<Pick<IdxState, 'chatAgents'>> & OneChatFacts): RestartFacts {
   let working = 0; let waiting = 0; let jobsStop = 0;
   for (const x of Object.values(s.sessions)) {
     if (x.archived) continue;
     // Waiting for the person is decided in one place (store/needsYou.ts); a bare status never counts.
     if (waitCauseOf(s, x) !== null) waiting += 1;
-    else if (x.status === 'working') working += 1;
+    // ticket 1696: a row the sidebar shows as running counts too: its turn, or programs it started that still run (`chatAttention`'s own rule).
+    else if (x.status === 'working' || runningChatAgents(chatAgentsOf({ chatAgents: s.chatAgents ?? {} }, x.id)).length > 0) working += 1;
     // A job exists only while the chat's CLI is up.
     if (s.live[x.id] === true) { const m = s.messages[x.id]; if (m) jobsStop += stoppingJobs(m); }
   }
