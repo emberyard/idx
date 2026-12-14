@@ -15,9 +15,13 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { colors, effect, font, radius, shadow, size, text } from '../../../packages/tokens/src/tokens.ts';
-import { DMG_LAYOUT } from '../../../packages/protocol/src/config.ts';
+import { DMG_LAYOUT, PRODUCT_NAME } from '../../../packages/protocol/src/config.ts';
 
 const t = colors.dark;
+/** The product drives several agent CLIs, so the line names none of them. */
+export const TAGLINE = 'Chat-first cockpit for your coding agents';
+/** One line: the box is centred on the arrow and never wraps. */
+export const HINT = 'DRAG TO INSTALL';
 /** Icon "slot" around each Finder icon + its label, in window points. */
 const SLOT = { width: 156, height: 168, labelRoom: 22 } as const;
 
@@ -58,13 +62,13 @@ export function backgroundHtml(glyphDataUri: string, scale: 1 | 2): string {
     box-shadow: inset 0 1px 0 ${t['well-raised']}, ${shadow.dark.dialog};
   }
   svg.arrow { position: absolute; left: 0; top: 0; overflow: visible; }
-  .hint { position: absolute; left: ${ax0}px; width: ${ax1 - ax0}px; top: ${ay + 16}px; text-align: center;
+  .hint { position: absolute; left: ${(ax0 + ax1) / 2 - 90}px; width: 180px; top: ${ay + 16}px; text-align: center; white-space: nowrap;
     font-size: ${text['2xs'][0]}; line-height: ${text['2xs'][1]}; color: ${t['subtle-foreground']}; letter-spacing: 0.04em; }
   .foot { position: absolute; left: 28px; right: 28px; bottom: 22px; padding-top: 14px; border-top: ${size.hairline} solid ${t.border};
     display: flex; justify-content: space-between; font-size: ${text['2xs'][0]}; line-height: ${text['2xs'][1]}; color: ${t['subtle-foreground']}; }
   .foot b { font-weight: 500; color: ${t['muted-foreground']}; }
 </style></head><body>
-  <div class="lockup"><img src="${glyphDataUri}" alt=""><span class="name">IDX</span><span class="dot"></span><span class="tag">Chat-first cockpit for Claude Code</span></div>
+  <div class="lockup"><img src="${glyphDataUri}" alt=""><span class="name">${PRODUCT_NAME}</span><span class="dot"></span><span class="tag">${TAGLINE}</span></div>
   ${slot(app.x, app.y)}
   ${slot(applications.x, applications.y)}
   <svg class="arrow" width="${win.width}" height="${win.height}" viewBox="0 0 ${win.width} ${win.height}">
@@ -74,8 +78,8 @@ export function backgroundHtml(glyphDataUri: string, scale: 1 | 2): string {
     <path d="M${ax0} ${ay} H${ax1 - 2}" stroke="url(#a)" stroke-width="1.5" stroke-linecap="round" stroke-dasharray="2 5"/>
     <path d="M${ax1 - 7} ${ay - 6} L${ax1} ${ay} L${ax1 - 7} ${ay + 6}" fill="none" stroke="${t['muted-foreground']}" stroke-opacity="0.85" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
   </svg>
-  <div class="hint">DRAG TO INSTALL</div>
-  <div class="foot"><span>Drag <b>IDX</b> onto <b>Applications</b>, then open it from Launchpad or Spotlight.</span><span>emberyard</span></div>
+  <div class="hint">${HINT}</div>
+  <div class="foot"><span>Drag <b>${PRODUCT_NAME}</b> onto <b>Applications</b>, then open it from Launchpad or Spotlight.</span><span>emberyard</span></div>
 </body></html>`;
 }
 

@@ -1,7 +1,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ABOUT, DMG_LAYOUT } from '@idx/protocol/config';
+import { ABOUT, DMG_LAYOUT, PRODUCT_NAME } from '@idx/protocol/config';
 import { MAC_BUNDLE_INFO } from '@idx/protocol/config-desktop';
 import { colors } from '@idx/tokens';
 import { describe, expect, it } from 'vitest';
@@ -189,6 +189,11 @@ describe('packaging: branded DMG window (IDX-50)', () => {
       expect(html).toContain('data:image/png;base64,AA==');
       expect(html).not.toMatch(/#[0-9a-f]{3,8}\b/i);
       expect(html).toContain(colors.dark.background);
+      // IDX-1730: one-line instruction, no single agent named, product name from the config.
+      expect(html).toMatch(/\.hint \{[^}]*white-space: nowrap/);
+      expect(html).toContain('DRAG TO INSTALL');
+      expect(html).not.toContain('Claude Code');
+      expect(html).toContain(`<span class="name">${PRODUCT_NAME}</span>`);
     }
   });
 });
