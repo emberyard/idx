@@ -34,6 +34,7 @@ import { usePrefs } from '../theme/prefs';
 import { ContextTab } from './ContextTab';
 import { type InfoTab, hiddenTabs, hideInfoTab, moveInfoTab, shownTabs, showInfoTab, useInfoTab } from './infoTab';
 import { OutputsTab } from './OutputsTab';
+import { OverviewTab } from './OverviewTab';
 import { limitIsReached, useChatCli } from './shared';
 import { ToolsTab } from './ToolsTab';
 import { UsageTab } from './UsageTab';
@@ -219,7 +220,8 @@ function InfoTabs({ sessionId }: { sessionId: string }) {
       ) : null}
       {menu ? <DropdownMenu label={menu.kind === 'tab' ? L.menuLabel(label(menu.id)) : L.showHidden(hidden.length)} entries={entries} anchorRef={anchor} open onOpenChange={(o) => { if (!o) setMenu(null); }} /> : null}
       <div role="tabpanel" id={`info-panel-${tab}`} aria-labelledby={`info-tab-${tab}`} data-info-tabpanel={tab} tabIndex={0} className="pt-3 focus-visible:outline-2 focus-visible:outline-ring">
-        {tab === 'work' ? <WorkTab sessionId={sessionId} projectId={session.projectId} />
+        {tab === 'overview' ? <OverviewTab sessionId={sessionId} projectId={session.projectId} goTo={set} />
+          : tab === 'work' ? <WorkTab sessionId={sessionId} projectId={session.projectId} />
           : tab === 'outputs' ? <OutputsTab sessionId={sessionId} />
           : tab === 'usage' ? <UsageTab sessionId={sessionId} />
           : tab === 'context' ? <ContextTab sessionId={sessionId} />

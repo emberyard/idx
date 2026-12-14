@@ -73,16 +73,18 @@ const host = (rows: OrchRow[] = []) => createFakeHost({
 const openTab = (user: ReturnType<typeof renderWithIdx>['user'], name: string) => user.click(screen.getByRole('tab', { name }));
 const nestedFolds = (el: ParentNode) => el.querySelectorAll('[data-kit="fold"] [data-kit="fold"]').length;
 
-beforeEach(() => { try { localStorage.clear(); } catch { /* none */ } resetInfoTab(); usePrefs.getState().update({ infoTabOrder: [], infoTabHidden: [] }); useAccountMeta.setState({ usage: {}, details: {} }); });
+beforeEach(() => { try { localStorage.clear(); } catch { /* none */ } resetInfoTab(); useInfoTab.getState().set('work'); usePrefs.getState().update({ infoTabOrder: [], infoTabHidden: [] }); useAccountMeta.setState({ usage: {}, details: {} }); });
 afterEach(() => { useLabsStore.setState({ snapshot: null, load: 'loading' }); });
 
 describe('ticket 1600: five flat tabs', () => {
-  it('Work, Outputs, Usage, Context, Tools in a tablist; Work opens first; one panel at a time; arrow keys move along the tabs', async () => {
+  it('Overview, Work, Outputs, Usage, Context, Tools in a tablist; Overview opens first; one panel at a time; arrow keys move along the tabs', async () => {
+    resetInfoTab();
     const { user } = renderWithIdx(<ChatInfo sessionId="s1" />, { client: host(), state: base() });
     const list = screen.getByRole('tablist', { name: 'Details sections' });
-    expect(within(list).getAllByRole('tab').map((t) => t.textContent)).toEqual(['Work', 'Outputs', 'Usage', 'Context', 'Tools']);
-    expect(screen.getByRole('tab', { name: 'Work' })).toHaveAttribute('aria-selected', 'true');
+    expect(within(list).getAllByRole('tab').map((t) => t.textContent)).toEqual(['Overview', 'Work', 'Outputs', 'Usage', 'Context', 'Tools']);
+    expect(screen.getByRole('tab', { name: 'Overview' })).toHaveAttribute('aria-selected', 'true');
     expect(screen.getAllByRole('tabpanel')).toHaveLength(1);
+    await openTab(user, 'Work');
     screen.getByRole('tab', { name: 'Work' }).focus();
     await user.keyboard('{ArrowRight}');
     expect(screen.getByRole('tab', { name: 'Outputs' })).toHaveAttribute('aria-selected', 'true');
@@ -162,12 +164,13 @@ describe('ticket 1600: Work', () => {
   });
 
   it('a master chat keeps its own Work list: the Work tab is left out and the next tab opens', () => {
+    resetInfoTab();
     useLabsStore.setState({ snapshot: { features: [{ id: MASTER_CHAT.labId, name: 'Work list', what: 'w', writes: 'w', since: '0.1.90', ships: 'on' as const, limited: { kind: 'projects' as const }, state: 'on' as const, projects: [], cap: null }] } as never, load: 'ready' });
     const s = base();
     s.sessions = { s1: makeSession({ id: 's1', projectId: 'p1', role: 'master', profileId: 'acc1' }) } as never;
     renderWithIdx(<ChatInfo sessionId="s1" />, { client: host(), state: s });
-    expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['Outputs', 'Usage', 'Context', 'Tools']);
-    expect(screen.getByRole('tab', { name: 'Outputs' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['Overview', 'Outputs', 'Usage', 'Context', 'Tools']);
+    expect(screen.getByRole('tab', { name: 'Overview' })).toHaveAttribute('aria-selected', 'true');
   });
 });
 
@@ -293,14 +296,11 @@ describe('ticket 1600: the person places the tabs', () => {
 
   it('right-click a tab: Move left puts it first, it opens first, and only the difference from the default is stored; moving it back stores nothing', async () => {
     const { user } = renderWithIdx(<ChatInfo sessionId="s1" />, { client: host(), state: base() });
-    fireEvent.contextMenu(screen.getByRole('tab', { name: 'Outputs' }));
-    await user.click(await menuItem('Move left'));
-    expect(names()).toEqual(['Outputs', 'Work', 'Usage', 'Context', 'Tools']);
-    expect(usePrefs.getState().infoTabOrder).toEqual(['outputs', 'work', 'usage', 'context', 'tools']);
-    expect(screen.getByRole('tab', { name: 'Outputs' })).toHaveAttribute('aria-selected', 'true');
-    fireEvent.contextMenu(screen.getByRole('tab', { name: 'Outputs' }));
-    await user.click(await menuItem('Move right'));
-    expect(names()).toEqual(['Work', 'Outputs', 'Usage', 'Context', 'Tools']);
+    for (let i = 0; i < 2; i++) { fireEvent.contextMenu(screen.getByRole('tab', { name: 'Outputs' })); await user.click(await menuItem('Move left')); }
+    expect(names()).toEqual(['Outputs', 'Overview', 'Work', 'Usage', 'Context', 'Tools']);
+    expect(usePrefs.getState().infoTabOrder).toEqual(['outputs', 'overview', 'work', 'usage', 'context', 'tools']);
+    for (let i = 0; i < 2; i++) { fireEvent.contextMenu(screen.getByRole('tab', { name: 'Outputs' })); await user.click(await menuItem('Move right')); }
+    expect(names()).toEqual(['Overview', 'Work', 'Outputs', 'Usage', 'Context', 'Tools']);
     expect(usePrefs.getState().infoTabOrder).toEqual([]);
     expect(isDefaultInfoTabs(usePrefs.getState())).toBe(true);
   });
@@ -309,14 +309,14 @@ describe('ticket 1600: the person places the tabs', () => {
     const { user } = renderWithIdx(<ChatInfo sessionId="s1" />, { client: host(), state: base() });
     fireEvent.contextMenu(screen.getByRole('tab', { name: 'Context' }));
     await user.click(await menuItem('Hide this tab'));
-    expect(names()).toEqual(['Work', 'Outputs', 'Usage', 'Tools']);
+    expect(names()).toEqual(['Overview', 'Work', 'Outputs', 'Usage', 'Tools']);
     expect(usePrefs.getState().infoTabHidden).toEqual(['context']);
     await user.click(screen.getByRole('button', { name: 'Show hidden tabs (1)' }));
     await user.click(await menuItem('Show Context'));
-    expect(names()).toEqual(['Work', 'Outputs', 'Usage', 'Context', 'Tools']);
+    expect(names()).toEqual(['Overview', 'Work', 'Outputs', 'Usage', 'Context', 'Tools']);
     expect(usePrefs.getState().infoTabHidden).toEqual([]);
     expect(screen.queryByRole('button', { name: /Show hidden tabs/ })).toBeNull();
-    fireEvent.contextMenu(screen.getByRole('tab', { name: 'Work' }));
+    fireEvent.contextMenu(screen.getByRole('tab', { name: 'Overview' }));
     await screen.findByRole('menuitem', { name: 'Move right' });
     expect(screen.queryByRole('menuitem', { name: 'Move left' })).toBeNull();
   });
@@ -335,7 +335,7 @@ describe('ticket 1600: the person places the tabs', () => {
   });
 
   it('Reset (Settings > Chats) puts the order and the hidden tabs back', () => {
-    usePrefs.getState().update({ infoTabOrder: ['tools', 'work', 'outputs', 'usage', 'context'], infoTabHidden: ['usage'] });
+    usePrefs.getState().update({ infoTabOrder: ['tools', 'overview', 'work', 'outputs', 'usage', 'context'], infoTabHidden: ['usage'] });
     expect(isDefaultInfoTabs(usePrefs.getState())).toBe(false);
     resetInfoTabs();
     expect(usePrefs.getState().infoTabOrder).toEqual([]);
@@ -345,6 +345,6 @@ describe('ticket 1600: the person places the tabs', () => {
   it('a stored order with unknown or repeated ids is cleaned on load, and a tab missing from it is put last in the default order', () => {
     usePrefs.getState().update({ infoTabOrder: ['usage', 'nope', 'usage', 'work'] });
     renderWithIdx(<ChatInfo sessionId="s1" />, { client: host(), state: base() });
-    expect(names()).toEqual(['Usage', 'Work', 'Outputs', 'Context', 'Tools']);
+    expect(names()).toEqual(['Usage', 'Work', 'Overview', 'Outputs', 'Context', 'Tools']);
   });
 });
