@@ -20,6 +20,8 @@ export const SELF_KILL = {
     { kind: 'helper', re: '/IDX[^/]*\\.app/Contents/Frameworks/' },
     { kind: 'app', re: '/IDX[^/]*\\.app/Contents/MacOS/' },
   ] as readonly { kind: OwnKind; re: string }[],
+  /** IDX-1729: the held-list notice keys (category system) for a kill by name; one is folded into the self-kill notice when both fire for one command. */
+  foldKeys: ['system:pkill', 'system:killall', 'system:kill by name'] as readonly string[],
   /** A kill-by-name needs a look only when the command says one of these words. */
   triggerWords: ['kill', 'pgrep', 'pidof'] as readonly string[],
   /** Signal names (without SIG) so `pkill -TERM x` reads as a signal and `pkill -fl x` as flags. */
