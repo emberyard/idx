@@ -20,8 +20,9 @@ export function hostAddressOk(address: string): boolean {
   return /^[A-Za-z0-9._:-]+$/.test(address) || address.includes(':');
 }
 
+/** IDX-1731: neither the target nor its host part may start with `-` (ssh would read `-D1080`, `-W…` as an option). */
 export function sshTargetOk(target: string): boolean {
-  return /^[A-Za-z0-9._~-]+(@[A-Za-z0-9._~:-]+)?$/.test(target) && target.length <= 200;
+  return /^(?!-)[A-Za-z0-9._~-]+(@(?!-)[A-Za-z0-9._~:-]+)?$/.test(target) && target.length <= 200;
 }
 
 const GIT_FORBIDDEN = /[\s\u0000`$|&;<>(){}\\]/;
