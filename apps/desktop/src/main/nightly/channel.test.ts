@@ -39,7 +39,7 @@ describe('readNightlyInfo and the manifest (IDX-1630: old and new manifests both
     const s = read(h).staged!;
     expect(s.sha).toBe('b'.repeat(40));
     const l = nightlyLabel({ builtAt: s.builtAt, buildOfDay: s.buildOfDay, baseVersion: s.baseVersion, sha: s.sha, prCount: s.prs?.length, timeZone: 'UTC' });
-    expect(l.title).toBe('Nightly 3 Dec · build 2');
+    expect(l.title).toBe('0.1.90-nightly.20261203.2');
     expect(l.detail).toBe('0.1.90 · bbbbbbbbb');
   });
   it('an old manifest (no new fields) still reads: the staged sha is the same and the label falls back to the time', () => {

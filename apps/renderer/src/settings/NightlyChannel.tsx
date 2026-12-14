@@ -9,7 +9,7 @@ import { Section, SettingRow } from './row';
 
 const W = NIGHTLY_CHANNEL.words;
 
-/** "Nightly 3 Dec · build 4 · built 05:40" (ticket 1630; the commit id is in the hover text). `now` is passed so a test can fix the clock. */
+/** "0.1.98-nightly.20261215.1 · built 05:40" (ticket 1630; the commit id is in the hover text). `now` is passed so a test can fix the clock. */
 export function nightlyLine(info: NightlyInfo | null, now: number): string | null {
   const b = info?.build;
   if (!b) return null;

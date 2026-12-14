@@ -14,7 +14,7 @@ export interface NightlyLabelInput {
 }
 
 export interface NightlyLabel {
-  /** "Nightly 3 Dec · build 4", or "Nightly 3 Dec · 14:05" for a record with no build number. Never the commit id. */
+  /** "0.1.98-nightly.20261215.1" (base version, local date, build of the day); with no base version or no build number "Nightly 3 Dec · build 4" / "Nightly 3 Dec · 14:05". Never the commit id. */
   title: string;
   /** "2 changes", or null when the number of changes is not known. */
   changes: string | null;
@@ -49,7 +49,8 @@ export function nightlyLabel(i: NightlyLabelInput): NightlyLabel {
   const tail = hasBuild ? L.build(i.buildOfDay as number) : `${two(t.h)}:${two(t.mi)}`;
   const date8 = `${t.y}${two(t.mo)}${two(t.d)}`;
   const order = hasBuild ? String(i.buildOfDay).padStart(4, '0') : `t${two(t.h)}${two(t.mi)}`;
-  return { title: `${L.name} ${day}${L.sep}${tail}`, changes, detail, sortKey: `${date8}-${order}` };
+  const title = hasBuild && i.baseVersion ? L.version(i.baseVersion, date8, i.buildOfDay as number) : `${L.name} ${day}${L.sep}${tail}`;
+  return { title, changes, detail, sortKey: `${date8}-${order}` };
 }
 
 /** Oldest first. Builds from different days order by time; the build number breaks a tie inside a day. */

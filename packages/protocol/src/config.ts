@@ -474,12 +474,14 @@ export const NIGHTLY_CHANNEL = {
   /** The phone bundle namespace on the Nightly host (reserved; IDX-1113 phone half). */
   hostRoutePrefix: '/nightly/',
   maxChanges: 40,
-  /** IDX-1630: how a Nightly build is named for a person ("Nightly 3 Dec · build 4"); the pure builder is `@idx/protocol/nightly-label`. The commit id is detail only. */
+  /** IDX-1630: how a Nightly build is named for a person ("0.1.98-nightly.20261215.1"; "Nightly 3 Dec · 14:05" for an old record); the pure builder is `@idx/protocol/nightly-label`. The commit id is detail only. */
   label: {
     name: 'Nightly',
     months: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'],
     sep: ' \u00b7 ',
     build: (n: number): string => `build ${n}`,
+    /** The readable version: base version from package.json, local date, build of the day ("0.1.98-nightly.20261215.1"). */
+    version: (base: string, date8: string, n: number): string => `${base}-nightly.${date8}.${n}`,
     changes: (n: number): string => (n === 1 ? '1 change' : `${n} changes`),
   },
   words: {

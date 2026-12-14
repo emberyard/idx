@@ -30,13 +30,13 @@ function setup(state: Record<string, unknown>, list: Session[] = [], settings: R
 describe('IDX-1630: a Nightly update card is named by date and build, with the rest in the hover text', () => {
   beforeEach(() => resetRestartSheet());
   afterEach(() => resetRestartSheet());
-  it('shows "Nightly 3 Dec · build 4" and keeps the commit id out of the visible text', async () => {
+  it('shows "0.1.90-nightly.20261203.4" and keeps the commit id out of the visible text', async () => {
     const p = preloadMock();
-    vi.mocked(p.update.getStatus).mockResolvedValue({ state: 'ready', version: 'Nightly 3 Dec · build 4', notes: ['2 changes', '0.1.90 · bf84164c0'] });
+    vi.mocked(p.update.getStatus).mockResolvedValue({ state: 'ready', version: '0.1.90-nightly.20261203.4', notes: ['2 changes', '0.1.90 · bf84164c0'] });
     vi.mocked(p.update.onStatus).mockImplementation(() => () => {});
     renderWithIdx(<UpdateProgress />, { client: createFakeHost({ 'session.list': () => [] }), state: {} as never });
     const title = await screen.findByTestId('update-ready-title');
-    expect(title).toHaveTextContent('Update ready · Nightly 3 Dec · build 4');
+    expect(title).toHaveTextContent('Update ready · 0.1.90-nightly.20261203.4');
     expect(title.textContent).not.toContain('bf84164');
     expect(title).toHaveAttribute('aria-description', '2 changes. 0.1.90 · bf84164c0');
   });

@@ -1,6 +1,7 @@
 // IDX-1630: the day's build number and the additive manifest fields.
 //   node --test scripts/nightly/build-number.test.mjs
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
 import { manifestAfterCrash } from './apply.mjs';
 import { buildRef, localDay, nextBuildOfDay } from './build-number.mjs';
@@ -55,5 +56,17 @@ describe('manifest compatibility', () => {
     assert.equal(fixed.baseVersion, '0.1.90');
     assert.equal(fixed.previous.sha, oldManifest.sha);
     assert.equal(manifestAfterCrash(m, { sha: 'c', builtAt: 't' }).buildOfDay, undefined, 'an installed build file from before this change');
+  });
+
+  it('both build paths (full and quick) stage a record with the number of the day and the base version', () => {
+    const src = readFileSync(new URL('./update.mjs', import.meta.url), 'utf8');
+    const staged = src.split('\n').filter((l) => /writeJson\(MANIFEST, \{ \.\.\.\(m \?\? /.test(l) && l.includes('staged:'));
+    assert.equal(staged.length, 2, 'a full and a quick build');
+    for (const l of staged) assert.match(l, /staged: buildRef\(\{ sha, builtAt: info\.builtAt, prs, buildOfDay: info\.buildOfDay, baseVersion: info\.baseVersion \}\)/);
+  });
+
+  it('the label never changes which commit is staged: the record keeps the full sha', () => {
+    const r = buildRef({ sha: 'abc123', builtAt: 't', buildOfDay: 3, baseVersion: '0.1.98' });
+    assert.equal(r.sha, 'abc123');
   });
 });

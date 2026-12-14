@@ -322,7 +322,10 @@ async function quickBuild(target, m) {
     cpSync(dist, res, { recursive: true, verbatimSymlinks: true });
     const identity = signingIdentity();
     const prs = prsBetween(m?.sha, sha);
-    const info = { ...base.info, sha, short, builtAt: new Date().toISOString(), protocolVersion: protocolVersion(), prs, previous: m?.sha ? { sha: m.sha, builtAt: m.builtAt } : null, quickFrom: base.sha.slice(0, 9) };
+    const builtAt = new Date().toISOString();
+    const day = nextBuildOfDay(m, builtAt);
+    // IDX-1630: a quick build is a new build of the day too; the version is this checkout's, the commit comparison is unchanged.
+    const info = { ...base.info, sha, short, builtAt, buildOfDay: day.n, baseVersion: readJson(join(REPO, 'package.json'))?.version, protocolVersion: protocolVersion(), prs, previous: m?.sha ? { sha: m.sha, builtAt: m.builtAt } : null, quickFrom: base.sha.slice(0, 9) };
     writeFileSync(join(tmp, INFO_IN_APP), `${JSON.stringify(info, null, 2)}\n`);
     // The seal covers the swapped files and the info file, so the bundle is re-sealed (nested code keeps its own signatures).
     run('codesign', ['--force', '--sign', codesignIdentity(identity) ?? '-', ...(identity ? ['--options', 'runtime', '--timestamp'] : []), '--preserve-metadata=entitlements,requirements,flags,runtime', tmp]);
@@ -339,7 +342,7 @@ async function quickBuild(target, m) {
     moveAway(STAGED);
     mkdirSync(dirname(STAGED), { recursive: true });
     renameSync(tmp, STAGED);
-    writeJson(MANIFEST, { ...(m ?? { schema: 1, previous: null, phone: null }), staged: { sha, builtAt: info.builtAt, prs } });
+    writeJson(MANIFEST, { ...(m ?? { schema: 1, previous: null, phone: null }), staged: buildRef({ sha, builtAt: info.builtAt, prs, buildOfDay: info.buildOfDay, baseVersion: info.baseVersion }), buildDay: { date: day.day, n: day.n } });
     logLine('built', { sha: short, prs: prs.map((p) => `#${p.number}`).join(','), how: 'quick', from: base.sha.slice(0, 9), files: paths.length, took: `${Math.round((Date.now() - t0) / 1000)}s` });
     return info;
   } catch (err) {

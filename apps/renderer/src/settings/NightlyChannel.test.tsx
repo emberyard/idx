@@ -15,7 +15,7 @@ describe('Settings ▸ About ▸ Nightly (IDX-1113)', () => {
   it('says what it is, the build, the changes since the previous Nightly, and that data flows one way', async () => {
     vi.mocked(pm().nightly.info).mockResolvedValue(info());
     renderWithIdx(<NightlyChannel />);
-    expect(await screen.findByText(/^Nightly 21 Nov · build 2 · built /)).toBeInTheDocument();
+    expect(await screen.findByText(/^0\.1\.90-nightly\.20261121\.2 · built /)).toBeInTheDocument();
     expect(screen.getByTestId('nightly-changes')).toHaveTextContent('#1161 IDX-1247 iPhone v2 foundation');
     expect(screen.getByText(W.what)).toBeInTheDocument();
     expect(W.flow).toContain('one way');
