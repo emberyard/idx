@@ -19,7 +19,6 @@ import { ChatListTail, useProjectChatList } from './ChatListTail';
 import { StartedElsewhereRow } from './StartedElsewhereRow';
 import { ROW_EMPTY, ROW_NESTED } from './geometry';
 import { SessionRow } from './SessionRow';
-import { notPinned } from './waitingOnce';
 import { nestedUnder, useNestRev, workersUnder } from './nest';
 import { useSettledIds } from './settled';
 import { useSectionIndex } from './sections';
@@ -60,7 +59,7 @@ export function ThisProject({ projectId, header = true }: { projectId: string; h
   const nestRev = useNestRev();
   const masterOn = useMasterOn(); // ticket 1587: the master chat has its own Master row, not a place in this list
   // ticket 1329: a worker is listed under its lead's row, not as a chat of its own.
-  const chats = useMemo(() => { const st = { sessions, pendingArchive: pending }; return projectChats(st, projectId).filter((x) => notPinned(x) && !isMasterShown(x, masterOn) && !sectioned.has(x.id) && nestedUnder(x, st, sectioned) === null && !settled.has(x.id)); }, [sessions, pending, projectId, settled, sectioned, hideRev, nestRev, masterOn]);
+  const chats = useMemo(() => { const st = { sessions, pendingArchive: pending }; return projectChats(st, projectId).filter((x) => !isMasterShown(x, masterOn) && !sectioned.has(x.id) && nestedUnder(x, st, sectioned) === null && !settled.has(x.id)); }, [sessions, pending, projectId, settled, sectioned, hideRev, nestRev, masterOn]);
   // A window of one project has no project line, so its rows start at the edge. Once a row has rows under it the list takes the tree step, so the fold button has its gap.
   const tree = header || triesFor(projectId).length > 0 || chats.some((x) => workersUnder(x.id, { sessions, pendingArchive: pending }, sectioned).length > 0);
   const list = useProjectChatList(projectId, chats, activeSession, now);

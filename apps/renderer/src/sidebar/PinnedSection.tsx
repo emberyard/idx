@@ -1,17 +1,15 @@
 import { ALL_CHATS, CHAT_LIST, CHAT_SECTIONS, RENDERER } from '#config';
 import { ShowAllChats } from './ProjectRow';
 import { useChatListLimits } from './ChatListTail';
-import { Ellipsis, Folder, ListFilter, Pencil, Pin, Trash2 } from 'lucide-react';
+import { Ellipsis, ListFilter, Pencil, Trash2 } from 'lucide-react';
 import { type ReactNode, useEffect, useMemo, useState } from 'react';
 import { hintSwitch } from '../keys/hints';
 import { useNow } from '../lib/useNow';
-import { chatAttention, rollupOf } from '../store/attention';
 import { useActions, useIdx } from '../store/context';
-import { byActivity, focusedProjectId, isQuickChat, isUnread, projectLabel, selectActiveSessionId } from '../store/selectors';
+import { byActivity, focusedProjectId, isQuickChat, projectLabel, selectActiveSessionId } from '../store/selectors';
 import { useMergedChats } from './autoPark';
 import { useMergedPrs, useSettledIds } from './settled';
-import { nestedUnder, useNestRev, workersUnder } from './nest';
-import { pinnedChatIds } from './pinned';
+import { nestedUnder, useNestRev } from './nest';
 import { Button, DropdownMenu, IconButton, Tooltip } from '../ui';
 import { cn } from '../lib/cn';
 import { InlineEdit } from '../ui/InlineEdit';
@@ -21,9 +19,7 @@ import { FoldChevron } from '../ui/Fold';
 import { ICON_SLOT } from './geometry';
 import { useSidebarFold } from './layout';
 import { SectionRollup } from './RollupMark';
-import { SectionHead } from './marks';
 import { SessionRow } from './SessionRow';
-import { useStableOrder } from './stableOrder';
 import { NO_IDS } from './waitingOnce';
 
 /**
@@ -47,42 +43,6 @@ export function GroupHead({ label, count, open, onToggle, icon, rollup, actions,
       </Tooltip>
       {actions ? <span data-reveal="" className="flex shrink-0 items-center gap-0.5 pr-1 transition-quick">{actions}</span> : null}
     </div>
-  );
-}
-
-export function PinnedSection() {
-  const actions = useActions();
-  const now = useNow(RENDERER.ageTickMs);
-  const waiting = NO_IDS;
-  const openId = useIdx((s) => (s.view === 'chat' ? selectActiveSessionId(s) : null));
-  const sessions = useIdx((s) => s.sessions);
-  const projects = useIdx((s) => s.projects);
-  const pendingArchive = useIdx((s) => s.pendingArchive);
-  const only = useIdx(focusedProjectId);
-  const sectioned = useSectionIndex();
-  const wanted = useMemo(() => pinnedChatIds({ sessions, projects, pendingArchive }, waiting, openId, only).filter((id) => !sectioned.has(id)),
-    [sessions, projects, pendingArchive, waiting, openId, only, sectioned]);
-  // Newest activity first, but never moved under the pointer (the new order lands once it leaves the sidebar). Pin / Unpin shows at once.
-  const ids = useStableOrder(wanted, '', { newOnTop: true });
-  const shown = ids.filter((id) => wanted.includes(id));
-  // ticket 1329: a pinned lead keeps its workers under it. The group takes the tree step once a row has rows under it, so the fold button has its gap.
-  useNestRev();
-  const tree = shown.some((id) => workersUnder(id, { sessions, pendingArchive }, sectioned).length > 0);
-  if (shown.length === 0) return null;
-  return (
-    <section aria-label={ALL_CHATS.copy.pinnedGroup} data-sidebar-section="pinned" data-testid="pinned-group" data-count={shown.length} className="flex flex-col">
-      {/* Design v5: a plain label; Pinned is a short list, so it does not fold. */}
-      <SectionHead label={ALL_CHATS.copy.pinnedGroup} testId="pinned" />
-      <div className="flex flex-col">
-          {shown.map((id) => {
-            const x = sessions[id];
-            if (!x) return null;
-            const p = projects[x.projectId];
-            return <SessionRow key={id} session={x} now={now} nested={tree} active={openId === id} place={p ? (isQuickChat(p) ? ALL_CHATS.copy.noProject : projectLabel(p)) : undefined}
-              onSelect={() => { if (openId !== id) hintSwitch('chat'); void actions.openChat(x.projectId, id); }} />;
-          })}
-      </div>
-    </section>
   );
 }
 
@@ -127,7 +87,7 @@ export function SettledSection() {
 }
 
 /**
- * ticket 1264 (part 2): the sections the person made (sidebar/sections.ts), under Pinned. Each folds (remembered with the section), its ⋯ renames or
+ * ticket 1264 (part 2): the sections the person made (sidebar/sections.ts), after the chats of the open projects. Each folds (remembered with the section), its ⋯ renames or
  * deletes it (its chats go back to their projects), and an empty one says so. A chat in a section is listed there only.
  */
 export function UserSections() {

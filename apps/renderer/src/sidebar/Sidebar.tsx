@@ -35,7 +35,7 @@ import { NestEngine } from './NestRows';
 import { ObserverEngine } from './ObserverEngine';
 import { SupervisorEngine } from './SupervisorEngine';
 import { RunWatchEngine } from '../runwatch/RunWatchEngine';
-import { PinnedSection, SettledSection, UserSections } from './PinnedSection';
+import { SettledSection, UserSections } from './PinnedSection';
 import { useOpenOnlyMigration } from './openOnlyMigration';
 import { useAutoUnpark } from './park';
 import { usePutAwayArchiveMigration } from '../store/putAway';
@@ -131,10 +131,9 @@ export function Sidebar() {
         <div ref={scroller} onScroll={scrollFade.onScroll} data-fade={scrollFade.fade === 'none' ? undefined : scrollFade.fade}
           // ticket 1164 (K2): under 16rem (the narrow window's sidebar) a chat nested under a project moves 16 px right instead of 24, so a title keeps its room.
           className="scroll-overlay edge-fade-y min-h-0 flex-1 pt-0 pb-2 pr-2 pl-3 [--spacing-tree-indent:--spacing(5)]">
-          {/* ticket 1264: pinned chats from every project, above the project groups (a pinned chat is listed here only). */}
+          {/* ticket 1728: a pinned chat stays in its project, first in its list; there is no separate Pinned group. */}
           {/* ticket 1563: Needs you stays at the top on both sides. */}
           {focused ? null : <NeedsYouSection />}
-          <PinnedSection />
           <UserSections />
           <div>
             {focused ? (

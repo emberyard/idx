@@ -146,13 +146,13 @@ describe('IDX-1329 workers under their lead in the sidebar', () => {
   });
 });
 
-describe('IDX-1329 nesting in the Pinned group, in a window of one project, and the hover text', () => {
+describe('IDX-1329 nesting of a pinned lead, in a window of one project, and the hover text', () => {
   const taskLinks = [{ childId: 'c2', mainId: 'lead', sessionId: 'w2', task: 'Update the API docs with the new limit headers and examples, and link them from the README' }, { childId: 'c1', mainId: 'lead', sessionId: 'w1' }];
-  it('a pinned lead keeps its workers under it in Pinned, and they are not listed under the project as well', async () => {
+  it('a pinned lead keeps its workers under it, in its project, and they are listed once', async () => {
     const sessions = { ...base, lead: { ...base.lead, pinned: true }, w1: { ...base.w1, status: 'working' as const } };
     renderWithIdx(<Sidebar />, { client: host(), state: state(sessions) });
     await waitFor(() => expect(nestOf('lead')).not.toBeNull());
-    const pinned = document.querySelector('[data-sidebar-section="pinned"]')!;
+    const pinned = document.querySelector('[data-project-row="p1"]')!;
     expect(pinned.contains(chatRow('lead'))).toBe(true);
     expect(pinned.contains(nestOf('lead'))).toBe(true);
     expect(document.querySelectorAll('[data-chat-row="w1"]')).toHaveLength(1);

@@ -201,10 +201,10 @@ try {
   } else {
     // 1. sections
     await C.eval(`window.__idxTest.prefs.getState().update({ chatListPerProject: 10 })`); // IDX-1593: the list caps at 4 rows now; the seed has more
-    // IDX-1433: design v5 has no Needs you section and no "This project" section in a main window: a pinned chat is listed once in Pinned (all projects), then Projects (every open project, the one in front included), then Chats.
-    // ticket 1563: one column, no switch: Needs you only while a chat waits, then Pinned, then the Chats section, then the Projects section (each folds, remembered).
+    // IDX-1433: design v5 has no Needs you section and no "This project" section in a main window: ticket 1728: a pinned chat stays in its project, first in its list (no Pinned group); Projects (every open project, the one in front included), then Chats.
+    // ticket 1563: one column, no switch: Needs you only while a chat waits, then the Chats section, then the Projects section (each folds, remembered).
     check('no Chats | Projects switch', await C.eval(`!document.querySelector('[data-testid=sidebar-switch], [data-testid=sidebar-switch-chats], [data-testid=sidebar-switch-projects]')`), null);
-    check('One column: Pinned, then Chats, then Projects (no This project section)', JSON.stringify((await sections(C)).filter((x) => x !== 'needs-you')) === JSON.stringify(['pinned', 'quick-chats', 'other-projects']), await sections(C));
+    check('One column: Chats, then Projects (no Pinned group, no This project section)', JSON.stringify((await sections(C)).filter((x) => x !== 'needs-you')) === JSON.stringify(['quick-chats', 'other-projects']), await sections(C));
     check('Chats: the chats with no project in one list under a folding header with an All action', await C.eval(`!!document.querySelector('[data-section-id=chats] [data-section-toggle]') && !!document.querySelector('[data-section-id=chats] [data-testid=chats-head-all-chats]') && document.querySelectorAll('[data-sidebar-section=quick-chats] [data-quick-chat]').length >= 1`), await sections(C));
     // Each section folds and remembers; folding Projects lets Chats fill the column, and the folded header is one line.
     await C.eval(`document.querySelector('[data-section-toggle=projects]')?.click()`);
@@ -215,9 +215,9 @@ try {
     await until('projects open', () => C.eval(`document.querySelector('[data-section-toggle=projects]')?.getAttribute('aria-expanded') === 'true'`), 4000).catch(() => null);
     await T(C, `s.actions.toggleExpanded(${JSON.stringify(ids.alpha)}, true); return 1`);
     await until('alpha chats listed', () => C.eval(`!!document.querySelector('[data-project-row="${ids.alpha}"] [data-chat-row]')`), 5000).catch(() => undefined);
-    const pinnedRows = await C.eval(`[...document.querySelectorAll('[data-sidebar-section=pinned] [data-chat-row]')].map((e) => e.getAttribute('data-chat-row'))`);
+    const pinnedRows = await C.eval(`[...document.querySelectorAll('[data-project-row="${ids.alpha}"] [data-chat-row]')].slice(0, 1).map((e) => e.getAttribute('data-chat-row'))`);
     const alphaRecent = await chatsOf(C, `chats:${ids.alpha}:recent`);
-    check('the pinned chat is listed once, in Pinned; the front project lists its other chats, newest first', JSON.stringify(pinnedRows) === '["00000000-0000-4000-8000-000000000002"]' && alphaRecent[0] === '00000000-0000-4000-8000-000000000001' && !alphaRecent.includes('00000000-0000-4000-8000-000000000002'), { pinnedRows, alphaRecent });
+    check('the pinned chat is the first row of its project (no Pinned group); the other chats follow, newest first', JSON.stringify(pinnedRows) === '["00000000-0000-4000-8000-000000000002"]' && alphaRecent[0] === '00000000-0000-4000-8000-000000000001' && !alphaRecent.includes('00000000-0000-4000-8000-000000000002') && !(await C.eval(`!!document.querySelector('[data-sidebar-section=pinned]')`)), { pinnedRows, alphaRecent });
     const others = await C.eval(`[...document.querySelectorAll('[data-sidebar-section=other-projects] [data-project-row]')].map((e) => e.getAttribute('data-project-row'))`);
     check('Projects: every open project (the one in front too), the pinned one first, all folded but the one in front', others.length >= 4 && others[0] === ids.gamma && others.includes(ids.alpha) && (await C.eval(`[...document.querySelectorAll('[data-project-row][data-expanded]')].every((e) => e.getAttribute('data-project-row') === ${JSON.stringify(ids.alpha)})`)), others);
     // IDX-382 / IDX-1496: a folded line is the project's name + its latest activity (a <time>) or one labelled mark while something happens.
