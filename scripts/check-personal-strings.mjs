@@ -21,6 +21,8 @@ export const RULES = [
   { id: 'publisher', re: /emberyard/i, what: 'the publisher handle (allow-list it if it is the publisher identity)' },
   { id: 'users-path', re: /(?<![A-Za-z0-9._])\/Users\/(?!(r|you|me|x|a|name|user|username|someone|\$|<|\{)(\/|\b))[A-Za-z0-9._-]+/, what: 'an absolute /Users path' },
   { id: 'home-path', re: /(?<![A-Za-z0-9._])\/home\/(?!(user|you|me|x|name|runner|\$|<|\{)(\/|\b))[a-z][A-Za-z0-9._-]*/, what: 'an absolute /home path' },
+  // IDX-1731: a real Tailscale tailnet name (`tail` + 6 hex with a letter); placeholders such as `tail1234` / `tail1` pass.
+  { id: 'tailnet', re: /\btail(?=[0-9a-f]{0,5}[a-f])[0-9a-f]{6}\.ts\.net\b/i, what: 'a real tailnet name' },
   { id: 'email', re: /[A-Za-z0-9._%+-]+@(?!example\.|test\.|localhost|users\.noreply\.github\.com|anthropic\.com|idx\b)[A-Za-z0-9-]+\.(com|dev|io|net|org|in|co)\b/i, what: 'an e-mail address' },
 ];
 
@@ -43,6 +45,12 @@ export function scan(files, allow, read = (f) => readFileSync(join(root, f), 'ut
     });
   }
   return hits;
+}
+
+/** IDX-1731: every tracked file under apps/ and packages/, tests and fixtures included (the repo is public), for the rules that apply there. */
+export function allTrackedFiles() {
+  return execFileSync('git', ['-C', root, 'ls-files'], { encoding: 'utf8' }).split('\n')
+    .filter((f) => f && ROOTS.some((r) => f.startsWith(r)) && EXT.test(f) && !/(^|\/)node_modules\//.test(f));
 }
 
 export function sourceFiles() {
