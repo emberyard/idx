@@ -181,8 +181,10 @@ export async function guardCall(method: string, raw: unknown, ctx: GuardContext)
       if (!gate.ok) return refuse(gate.message);
       if (p.permissionMode !== undefined && (typeof p.permissionMode !== 'string' || !MODES.has(p.permissionMode))) return refuse(GUARD_COPY.mode);
       if (p.meteredConsent !== undefined) return refuse(GUARD_COPY.metered);
-      if (ctx.account && typeof p.profileId === 'string') {
-        const acct = ctx.account(p.profileId);
+      // IDX-1731: no profileId = the host's default account (session.create does the same); it is checked like a named one, so a
+      // billed or Antigravity default account cannot be started from a phone by leaving the account out.
+      if (ctx.account) {
+        const acct = ctx.account(typeof p.profileId === 'string' ? p.profileId : undefined);
         if (!acct || acct.provider !== kind || String(acct.kind ?? '').startsWith('antigravity')) return refuse(GUARD_COPY.account);
         if (acct.metered) return refuse(GUARD_COPY.metered);
       }
