@@ -1,0 +1,102 @@
+import { CHAT_INFO } from '#config';
+import { FileCode, FileText, Image as ImageIcon } from 'lucide-react';
+import { useMemo } from 'react';
+import { useWorkOpen } from '../agentruns/agentsMemory';
+import { RunDot } from '../agentruns/RunDot';
+import { type RosterEntry, isActive } from '../agentruns/roster';
+import { type RunState } from '../agentruns/runs';
+import { useChatRoster } from '../agentruns/useRoster';
+import { detailsMemory } from '../details/detailsMemory';
+import { useChatTimeline } from '../details/useChatItems';
+import { useActions, useIdx } from '../store/context';
+import { Button, Row } from '../ui';
+import { chatOutputs, type OutputKind } from './outputs';
+import { shownPath } from './paths';
+import type { InfoTab } from './infoTab';
+
+const ICON: Record<OutputKind, typeof FileText> = { report: FileText, picture: ImageIcon, changed: FileCode };
+const dotOf = (e: RosterEntry): RunState => (e.state === 'needs' ? 'needs' : e.state === 'failed' || e.state === 'stopped' ? 'stopped' : e.state === 'done' ? 'done' : 'working');
+
+const Part = ({ id, title, children }: { id: string; title: string; children: React.ReactNode }) => (
+  <section data-overview-part={id} aria-label={title} className="flex flex-col pb-3">
+    <div role="heading" aria-level={3} className="pb-1 type-caption text-muted-foreground">{title}</div>
+    {children}
+  </section>
+);
+
+/**
+ * ticket 1725: the chat at a glance, first tab of Details. Reads only what the window already holds (the thread, the roster and its board); no host
+ * call, no model. Every row opens where it opens today. A part with nothing in it is left out, a zero is never printed, and it never takes focus.
+ */
+export function OverviewTab({ sessionId, projectId, goTo }: { sessionId: string; projectId: string; goTo(tab: InfoTab): void }) {
+  const actions = useActions();
+  const T = CHAT_INFO.overview;
+  const items = useChatTimeline(sessionId);
+  const root = useIdx((s) => s.projects[projectId]?.path ?? '');
+  const { entries, counts, board } = useChatRoster(sessionId);
+  const outputs = useMemo(() => chatOutputs(items, root, board && !board.child ? board.rows : []), [items, root, board]);
+  const chats = entries.filter((e) => e.worker);
+  const helpers = entries.filter((e) => !e.worker);
+  const running = helpers.filter((e) => isActive(e.state));
+  const done = helpers.filter((e) => e.state === 'done').length;
+  const failed = helpers.filter((e) => e.state === 'failed' || e.state === 'stopped').length;
+  const helperRows = [...running, ...helpers.filter((e) => !isActive(e.state))].slice(0, T.rowsMax);
+  const workTotal = helpers.length + counts.jobs;
+  const openFile = (path: string) => { detailsMemory.open(sessionId, { kind: 'file', id: path }); actions.openPanel('details'); };
+  const openHelper = (key: string) => { useWorkOpen.getState().set(sessionId, key); goTo('work'); };
+  if (outputs.length === 0 && chats.length === 0 && workTotal === 0) {
+    return <p data-testid="info-overview-empty" className="py-1 type-meta text-subtle-foreground">{T.nothing}</p>;
+  }
+  return (
+    <div data-info-overview aria-label={T.label} className="flex flex-col">
+      {outputs.length > 0 ? (
+        <Part id="made" title={T.made}>
+          <ul className="flex flex-col">
+            {outputs.slice(0, T.rowsMax).map((r) => {
+              const shown = shownPath(r.path, root);
+              const Icon = ICON[r.kind];
+              return (
+                <li key={r.path}>
+                  <Row size="lg" title={shown.name} leading={<Icon aria-hidden className="size-icon-sm text-subtle-foreground" />}
+                    note={<span className="type-caption text-subtle-foreground">{CHAT_INFO.outputsTab.kinds[r.kind]}{r.by ? ` · ${r.by}` : ''}</span>}
+                    onClick={() => openFile(r.path)} controlProps={{ 'aria-label': CHAT_INFO.outputs.open(shown.name), 'data-overview-output': shown.name }} />
+                </li>
+              );
+            })}
+          </ul>
+          {outputs.length > T.rowsMax ? <div><Button size="sm" variant="quiet" data-overview-more="outputs" onClick={() => goTo('outputs')}>{T.showAllOutputs(outputs.length)}</Button></div> : null}
+        </Part>
+      ) : null}
+      {chats.length > 0 ? (
+        <Part id="chats" title={T.chats}>
+          <ul className="flex flex-col">
+            {chats.slice(0, T.rowsMax).map((e) => (
+              <li key={e.key}>
+                <Row size="lg" title={e.title} leading={<RunDot state={dotOf(e)} label={e.word} />}
+                  note={<span className="type-caption text-subtle-foreground">{e.word}</span>}
+                  {...(e.worker?.sessionId ? { onClick: () => { void actions.openChat(projectId, e.worker!.sessionId!); } } : {})}
+                  controlProps={{ 'aria-label': T.openRow(e.title), 'data-overview-chat': e.key }} />
+              </li>
+            ))}
+          </ul>
+        </Part>
+      ) : null}
+      {workTotal > 0 ? (
+        <Part id="helpers" title={T.helpers}>
+          <p data-overview-counts className="pb-1 type-meta text-muted-foreground">{T.counts(running.length, done, failed, counts.jobs)}</p>
+          <ul className="flex flex-col">
+            {helperRows.map((e) => (
+              <li key={e.key}>
+                <Row size="lg" title={e.title} leading={<RunDot state={dotOf(e)} label={e.word} />}
+                  note={<span className="type-caption text-subtle-foreground">{e.word}{e.line ? ` · ${e.line}` : ''}</span>}
+                  onClick={() => openHelper(e.key)} controlProps={{ 'aria-label': T.openRow(e.title), 'data-overview-helper': e.key }} />
+              </li>
+            ))}
+          </ul>
+          {workTotal > helperRows.length ? <div><Button size="sm" variant="quiet" data-overview-more="work" onClick={() => goTo('work')}>{T.showAllWork(workTotal)}</Button></div> : null}
+        </Part>
+      ) : null}
+      <p data-overview-notkept className="type-caption text-subtle-foreground">{T.notKept}</p>
+    </div>
+  );
+}

@@ -3083,7 +3083,7 @@ export const CHAT_INFO = {
   /** IDX-1600: the chat column as five flat tabs, one open at a time (remembered per window). No fold sits inside a fold in it. */
   tabs: {
     label: 'Details sections',
-    work: 'Work', outputs: 'Outputs', usage: 'Usage', context: 'Context', tools: 'Tools',
+    overview: 'Overview', work: 'Work', outputs: 'Outputs', usage: 'Usage', context: 'Context', tools: 'Tools',
     /** The window's own memory of the open tab (sessionStorage key). */
     memoryKey: 'idx.info.tab',
     /** Rows listed before the one "Show all (N)" link. */
@@ -3113,6 +3113,31 @@ export const CHAT_INFO = {
       allSteps: (n: number): string => `Show all ${n} step${n === 1 ? '' : 's'}`,
       hideSteps: 'Show fewer',
     },
+  },
+  /**
+   * ticket 1725: the Overview tab, first in Details: a calm list of what the chat made, the chats it started and its helpers and jobs. Each part is
+   * left out when it is empty; each row opens the item where it already opens (Outputs file in Details, a Worker chat, the Work tab's own row).
+   * What the app does not keep yet (files read, links opened) is not listed, and says so once.
+   */
+  overview: {
+    label: 'Overview of this chat',
+    made: 'Made in this chat',
+    chats: 'Chats it started',
+    helpers: 'Helpers and jobs',
+    /** Rows shown per part before its one "Show all" link. */
+    rowsMax: 3,
+    showAllOutputs: (n: number): string => `Show all (${n})`,
+    showAllWork: (n: number): string => `Show all in Work (${n})`,
+    /** "3 running \u00b7 13 done": a zero part is left out. */
+    counts: (running: number, done: number, failed: number, jobs: number): string => [
+      running > 0 ? `${running} running` : '',
+      done > 0 ? `${done} done` : '',
+      failed > 0 ? `${failed} failed` : '',
+      jobs > 0 ? `${jobs} background job${jobs === 1 ? '' : 's'}` : '',
+    ].filter(Boolean).join(' \u00b7 '),
+    nothing: 'Nothing made, started or running in this chat yet.',
+    notKept: 'Files read and links opened are not listed here yet.',
+    openRow: (name: string): string => `Open ${name}`,
   },
   outputsTab: {
     lead: 'From this chat and its helpers, newest first',
@@ -3160,6 +3185,7 @@ export const CHAT_INFO = {
  * and Reset (Settings > Chats) clears both. Same pattern as `SIDEBAR_ITEMS`.
  */
 export const INFO_TAB_ITEMS = [
+  { id: 'overview', label: 'Overview', default: true },
   { id: 'work', label: 'Work', default: true },
   { id: 'outputs', label: 'Outputs', default: true },
   { id: 'usage', label: 'Usage', default: true },

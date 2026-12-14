@@ -8,9 +8,9 @@ import { renderWithIdx } from '../test/render';
 import { ChatInfo } from './ChatInfoView';
 import { useAccountMeta } from '../accounts/meta';
 import { CONTEXT_METER } from '#config';
-import { resetInfoTab } from './infoTab';
+import { resetInfoTab, useInfoTab } from './infoTab';
 
-beforeEach(() => { try { localStorage.clear(); } catch { /* none */ } resetInfoTab(); useAccountMeta.setState({ usage: {}, details: {} }); });
+beforeEach(() => { try { localStorage.clear(); } catch { /* none */ } resetInfoTab(); useInfoTab.getState().set('work'); useAccountMeta.setState({ usage: {}, details: {} }); });
 
 const base = (kind: 'claude' | 'codex', extra: Record<string, unknown> = {}) => ({
   activeProjectId: 'p1', projects: { p1: makeProject({ id: 'p1', name: 'Repo', path: '/r' }) },
@@ -166,7 +166,8 @@ describe('Details column (v5)', () => {
     expect(block.querySelector('[data-bucket-row]')).toBeNull();
   });
 
-  it('ticket 1600: one compact line first (state, model, branch as chips; no Runs on, no phone switch), then five flat tabs; Work opens first', () => {
+  it('ticket 1600: one compact line first (state, model, branch as chips; no Runs on, no phone switch), then six flat tabs; Overview opens first', () => {
+    resetInfoTab();
     const permission = makePermission({ id: 'p', sessionId: 's1', tool: 'Bash', input: { command: 'ls' } });
     renderWithIdx(<ChatInfo sessionId="s1" />, { client: NO_SERVERS(), state: base('claude', { permissions: { s1: [permission] } }) });
     const status = section('Status');
@@ -175,8 +176,8 @@ describe('Details column (v5)', () => {
     expect(screen.getAllByRole('region').map((r) => r.getAttribute('aria-label')).slice(0, 1)).toEqual(['Status']);
     expect(status.querySelector('[data-info-model]')).not.toBeNull();
     expect(screen.queryByRole('switch', { name: 'Phone access' })).toBeNull(); // the phone is the chat menu's Phone entry
-    expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['Work', 'Outputs', 'Usage', 'Context', 'Tools']);
-    expect(screen.getByRole('tab', { name: 'Work' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['Overview', 'Work', 'Outputs', 'Usage', 'Context', 'Tools']);
+    expect(screen.getByRole('tab', { name: 'Overview' })).toHaveAttribute('aria-selected', 'true');
   });
 
   it('Context is one line: the share of the window and the window in mono', async () => {
