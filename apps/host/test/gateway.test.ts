@@ -7,7 +7,7 @@ import { ProfileService } from '../src/profiles/profile-service.js';
 import { makeTestEnv, unlockedSecrets, type TestEnv } from './helpers.js';
 
 const ROOT = '/data/IDX';
-const GW = 'https://aperture.tail6f5c9e.ts.net';
+const GW = 'https://aperture.tail1234.ts.net';
 const sub = (config: Record<string, string>, kind: 'claude-subscription' | 'claude-keychain' = 'claude-subscription') =>
   buildAccountEnv({ id: 's1', kind, config: kind === 'claude-keychain' ? { secureStorageDir: '/slot', ...config } : config, dataRoot: ROOT });
 const CREDENTIAL_VARS = ['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'CLAUDE_CODE_OAUTH_TOKEN'];
@@ -39,7 +39,7 @@ describe('IDX-1688 gateway address on a subscription account: launch env', () =>
 
 describe('IDX-1688 gateway address: what is accepted', () => {
   it('https anywhere; plain http only to this Mac or a Tailscale address; never a user:password', () => {
-    for (const ok of [GW, 'https://gw.example.com/path', 'http://localhost:8080', 'http://127.0.0.1:3000', 'http://100.101.102.103', 'http://aperture.tail6f5c9e.ts.net']) {
+    for (const ok of [GW, 'https://gw.example.com/path', 'http://localhost:8080', 'http://127.0.0.1:3000', 'http://100.101.102.103', 'http://aperture.tail1234.ts.net']) {
       expect(gatewayUrlProblem(ok), ok).toBeUndefined();
     }
     for (const bad of ['http://gw.example.com', 'http://8.8.8.8', 'http://100.63.0.1', 'http://100.128.0.1', 'https://u:p@gw.example.com', 'ftp://gw.example.com', 'not a url']) {
