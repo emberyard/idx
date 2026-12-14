@@ -1,3 +1,6 @@
+import { mkdtempSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { HostSettings } from '@idx/protocol/schemas';
 import type { ProcRow } from '@idx/protocol/self-kill';
@@ -113,6 +116,23 @@ describe('ApprovalService: Run without asking warns and audits, the asking modes
     expect(quiet).toMatchObject({ outcome: 'allowed-bypass', selfKillWarned: { warned: false } });
     expect(quiet.notices?.some((n) => n.ruleId === SELF_KILL.ruleId) ?? false).toBe(false);
     expect(ran.every((r) => JSON.stringify(r).includes('could not tell') === false)).toBe(true);
+  });
+  it('IDX-1726: the audit row is on disk and the notice already handed over at the moment the allow is returned', () => {
+    const file = join(mkdtempSync(join(tmpdir(), 'idx-1726-')), 'approvals.jsonl');
+    const ran: unknown[] = [];
+    const svc = new ApprovalService({
+      now: () => 1_000, log: () => {}, home: '/Users/me', file,
+      settings: { get: () => ({ sandboxCleanupDays: 14, approvalBypassHeld: [] }) as HostSettings, set: () => ({}) as HostSettings },
+      session: () => ({ cwd: '/Users/me/proj', mode: 'bypass', projectId: 'pr1' }),
+      allow: async () => {}, ran: (r) => { ran.push(r); },
+      selfKillWarn: (tool, input) => g().assess(tool, input),
+    });
+    const answer = svc.bypassAllows('s1', { id: 'w', tool: 'Bash', input: incident });
+    // Read straight after the answer, before anything else runs: a kill that takes the host down cannot lose the record.
+    const rows = readFileSync(file, 'utf8').trim().split('\n').map((l) => JSON.parse(l) as { id: string; outcome: string; selfKillWarned?: { warned: boolean } });
+    expect(answer).toBe('noted');
+    expect(rows.find((r) => r.id === 'w')).toMatchObject({ outcome: 'allowed-bypass', selfKillWarned: { warned: true } });
+    expect(ran).toHaveLength(1);
   });
   it('Ask: the same incident and the same unsure command are still held with a serious card', () => {
     const { svc, ran } = wired('ask', g());
