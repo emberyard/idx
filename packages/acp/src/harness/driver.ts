@@ -323,7 +323,12 @@ export class AcpHarnessDriver implements SessionDriver {
     if (this.running && (resumeId === undefined || resumeId === this.#providerSessionId)) {
       // IDX-1737: a chat that failed (a model the CLI does not list) keeps its process; the host relaunches it after the person picks another
       // model. The chip's model is applied here, or the next prompt would run on the old one and fail the same way. A refusal is said by #applyModel.
-      if (opts.model !== undefined && opts.model !== this.#currentModel) await this.#applyModel(opts.model)
+      if (opts.model !== undefined && opts.model !== this.#currentModel && !(await this.#applyModel(opts.model))) {
+        // A refusal keeps the model the CLI runs on and says so, instead of reading as ready.
+        this.#model = this.#currentModel
+        this.#setStatus('error', `${this.#cfg.label} kept ${this.#currentModel ?? 'its current model'}; it did not accept "${opts.model}".`)
+        return
+      }
       this.#setStatus('idle')
       return
     }
