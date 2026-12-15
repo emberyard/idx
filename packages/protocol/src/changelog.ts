@@ -216,6 +216,33 @@ export function fragmentProblems(items: readonly { key: string; fragment: unknow
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    version: '0.1.99', date: '2026-12-15',
+    headlines: [
+      'Pinned chats stay in their project, and Details opens on an Overview of the chat.',
+    ],
+    new: [
+      'Details has a first tab, Overview: what the chat made, the chats it started, and its helpers and jobs. Each row opens the item where it already opens.',
+      'The phone web app keeps Stop beside Send while a chat works, so you can send a message without stopping the turn.',
+    ],
+    improved: [
+      'New chat at the top starts a chat with no project, each project row has its own New chat, and a New sandbox button sits beside New chat.',
+      'A pinned chat stays in its own project, first in that project\'s list. The separate Pinned group in the sidebar is gone; a project that holds a pinned chat stays listed even with its tab closed.',
+      'Run without asking never holds a kill. When a kill would hit the app itself it runs with one plain notice and a row in the approvals log; when the app cannot tell, it keeps a quiet log row.',
+      'The Update ready card counts every chat the sidebar shows as working, including chats whose programs still run.',
+      'Nightly builds read as a version with a date and a build number, for example 0.1.98-nightly.20261215.1. The commit id stays in the details.',
+      'The install window of the download says Drag to install on one line and names any coding agent.',
+    ],
+    fixed: [
+      'The strip above the message box (project, branch, context, limits) no longer hides while a message is queued.',
+    ],
+    behind: [
+      'Security pass: two shipped libraries moved to fixed versions (a WebSocket server and an HTML cleaner).',
+      'Security pass: a phone can no longer start a chat on a billed or Antigravity default account by leaving the account out.',
+      'Security pass: a remote host address can never be read as an ssh option.',
+      'Security pass: no private network name in the public source, and a check that keeps it out.',
+    ],
+  },
+  {
     version: '0.1.98', date: '2026-12-14',
     headlines: [
       'A new app icon, and new chats start with the settings you used last.',
