@@ -1,9 +1,11 @@
 import { UPDATE_CENTRE, UPDATE_READY, UPDATE_RESTART_SHEET } from '#config';
 import { Download, RotateCw } from 'lucide-react';
+import { useEffect } from 'react';
 import { cn } from '../lib/cn';
 import { useClient, useIdx } from '../store/context';
 import { useShallow } from 'zustand/react/shallow';
 import { Button, Loader, Meter, Tooltip } from '../ui';
+import { autoOpenCard, putOffCard, useReadyCard } from './readyCardState';
 import { armUpdate, disarmUpdate, requestRestart, useRestartSheet } from './restartSheetState';
 import { type RestartFacts, type RunCuts, restartFacts, runCuts } from './restartFacts';
 import { useRunList } from '../runwatch/useRunList';
@@ -27,7 +29,7 @@ export function UpdateProgress() {
   const stage = useRestartSheet().stage;
   // ticket 1597: the app's own update is one card from the first second: ready, why it waits, what the buttons do. Agents updating, a download and a failure keep their lines.
   const waiting = armed || p?.kind === 'waiting';
-  if (appReady(app) && stage !== 'installing' && (waiting || p === null)) return <ReadyCard version={app.version} notes={app.notes} waiting={waiting} onCancel={() => { disarmUpdate(); if (s.phase === 'app-wait') setCentre({ phase: 'idle' }); }} />;
+  if (appReady(app) && stage !== 'installing' && (waiting || p === null)) return <ReadyGate version={app.version} notes={app.notes} waiting={waiting} onCancel={() => { disarmUpdate(); if (s.phase === 'app-wait') setCentre({ phase: 'idle' }); }} />;
   if (!p) return null;
   const G = C.progress;
   const row = (icon: React.ReactNode, text: string, action?: React.ReactNode, extra?: React.ReactNode) => (
@@ -68,6 +70,21 @@ export function reasonOf(f: RestartFacts, run?: RunCuts | null): string {
 }
 
 /**
+ * Ticket 1735: decides whether the card is on screen. Waiting ("When they finish" chosen) always shows it. Otherwise it opens by itself only when
+ * nothing is running and the build was not put off, stays open once open, and is brought back by the footer icon. Never takes focus.
+ */
+function ReadyGate(props: { version: string; notes?: string[] | undefined; waiting: boolean; onCancel: () => void }) {
+  const facts = useIdx(useShallow((st) => restartFacts(st)));
+  const { list } = useRunList();
+  const run = runCuts(list);
+  const idle = run !== null && facts.working + facts.waiting + facts.jobsStop + run.helpers + run.jobs === 0;
+  const card = useReadyCard();
+  useEffect(() => { if (idle) autoOpenCard(props.version); }, [idle, props.version]);
+  if (!props.waiting && card.openFor !== props.version) return null;
+  return <ReadyCard {...props} />;
+}
+
+/**
  * ticket 1597: "Update ready · <version>" with, when work runs, why it is waiting in plain words, then two buttons: Restart now (opens the confirm
  * when work runs) and When they finish (the restart happens by itself once no chat is working or waiting). While it is already waiting the second
  * button is Cancel. The version is shown whole (it wraps, it is never cut in the middle).
@@ -91,6 +108,7 @@ export function ReadyCard({ version, notes, waiting, onCancel }: { version: stri
         {waiting
           ? <Button size="sm" variant="secondary" data-testid="update-ready-cancel" onClick={onCancel}>{UPDATE_RESTART_SHEET.armedCancel}</Button>
           : idle ? null : <Button size="sm" variant="secondary" data-testid="update-ready-wait" onClick={() => armUpdate()}>{UPDATE_READY.whenFinish}</Button>}
+        {waiting ? null : <Button size="sm" variant="quiet" data-testid="update-ready-later" onClick={() => putOffCard(version)}>{UPDATE_READY.later}</Button>}
       </div>
     </section>
   );
