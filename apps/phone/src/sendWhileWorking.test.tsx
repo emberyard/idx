@@ -22,9 +22,13 @@ describe('send while the chat works (ticket 1692)', () => {
     const box = await screen.findByTestId('composer');
     expect(screen.getByTestId('stop')).toBeTruthy();
     fireEvent.change(box, { target: { value: 'also check the footer' } });
-    expect(screen.queryByTestId('stop')).toBeNull();
+    expect(screen.getByTestId('stop')).toBeTruthy(); // Stop stays as its own button
+    expect(screen.getByTestId('send')).toBeTruthy();
     fireEvent.click(screen.getByTestId('send'));
     await waitFor(() => expect(call).toHaveBeenCalledWith('session.send', expect.objectContaining({ id: 's1' })));
     expect(call).not.toHaveBeenCalledWith('session.interrupt', expect.anything());
+    fireEvent.change(box, { target: { value: 'more' } });
+    fireEvent.click(screen.getByTestId('stop'));
+    await waitFor(() => expect(call).toHaveBeenCalledWith('session.interrupt', { id: 's1' }));
   });
 });

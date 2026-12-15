@@ -300,8 +300,9 @@ describe('actions', () => {
     store.setState({ dedicatedProjectId: null, paletteOpen: false, activeProjectId: 'p1' });
     // ticket 1388: in a main window New chat is always the start screen (no project), also with a project in front; the In chip picks a project.
     await actions.newChat();
-    expect(store.getState()).toMatchObject({ activeProjectId: null, homeIn: 'p1', view: 'chat' }); // the front project stays selected
-    expect(homeTargetProject(store.getState())).toBe('p1');
+    expect(store.getState()).toMatchObject({ activeProjectId: null, homeIn: null, view: 'chat' }); // ticket 1734: a normal chat, the front project is not selected
+    expect(homeTargetProject(store.getState())).toBeNull();
+    store.setState({ homeIn: 'p1' });
     await actions.newChat(); // again, on the start screen: the choice stays
     expect(store.getState().homeIn).toBe('p1');
     actions.placeNewChat(null);

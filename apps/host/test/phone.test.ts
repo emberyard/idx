@@ -233,6 +233,15 @@ describe('phone guard', () => {
     expect(await guardCall('session.create', { projectId: 'p', kind: 'claude' }, ctx)).toMatchObject({ ok: true });
   });
 
+  it('IDX-1731: a chat with no project and no account named is checked against the default account', async () => {
+    const billed = { ...noFolders, account: (id: string | undefined) => (id === undefined ? { provider: 'claude', metered: true } : { provider: 'claude' }) };
+    expect(await guardCall('session.quickStart', { kind: 'claude', permissionMode: 'ask' }, billed)).toMatchObject({ ok: false, message: GUARD_COPY.metered });
+    const agy = { ...noFolders, account: (id: string | undefined) => (id === undefined ? { provider: 'gemini', kind: 'antigravity-default' } : null) };
+    expect(await guardCall('session.quickStart', { kind: 'gemini', permissionMode: 'ask' }, agy)).toMatchObject({ ok: false, message: GUARD_COPY.account });
+    const plain = { ...noFolders, account: () => ({ provider: 'claude' }) };
+    expect(await guardCall('session.quickStart', { kind: 'claude', permissionMode: 'ask' }, plain)).toMatchObject({ ok: true });
+  });
+
   it('never passes a Mac file path from a phone', async () => {
     expect(await guardCall('session.send', { id: 's', input: { text: 'hi', images: ['/etc/passwd'] } }, noFolders)).toMatchObject({ ok: false, message: GUARD_COPY.images });
     expect(await guardCall('session.send', { id: 's', input: { text: 'hi', images: [] } }, noFolders)).toEqual({ ok: true, params: { id: 's', input: { text: 'hi', via: 'phone' } } }); // ticket 823: marked as typed on the phone

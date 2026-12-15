@@ -1,9 +1,11 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
-const { scan, sourceFiles } = (await import(new URL('../../../scripts/check-personal-strings.mjs', import.meta.url).href)) as {
+const { scan, sourceFiles, allTrackedFiles, RULES } = (await import(new URL('../../../scripts/check-personal-strings.mjs', import.meta.url).href)) as {
   scan: (files: string[], allow: { file: string; text: string }[], read?: (f: string) => string) => { file: string; line: number; rule: string }[];
   sourceFiles: () => string[];
+  allTrackedFiles: () => string[];
+  RULES: { id: string; re: RegExp }[];
 };
 const files = (text: string, allow: { file: string; text: string }[] = []) => scan(['a.ts'], allow, () => text);
 
@@ -24,6 +26,18 @@ describe('IDX-517: personal strings check', () => {
     const allow = [{ file: 'a.ts', text: 'Copyright © 2026 Rahul Soni' }];
     expect(files("const c = 'Copyright © 2026 Rahul Soni';", allow)).toEqual([]);
     expect(scan(['b.ts'], allow, () => "const c = 'Copyright © 2026 Rahul Soni';").length).toBe(1);
+  });
+  it('IDX-1731: flags a real tailnet name, lets placeholders through', () => {
+    const made = ['tail', 'ab12cd', '.ts.net'].join(''); // built here so this file does not hold one itself
+    expect(files(`const g = 'https://box.${made}';`).map((h) => h.rule)).toEqual(['tailnet']);
+    expect(files("const g = 'https://studio.tail1234.ts.net'; const h = 'mac.tail1.ts.net'; const i = 'x.tail000000.ts.net';")).toEqual([]);
+  });
+  it('IDX-1731: no tracked file under apps/ or packages/ (tests included: the repo is public) names a real tailnet', async () => {
+    const { readFileSync: read } = await import('node:fs');
+    const tailnet = RULES.find((r) => r.id === 'tailnet')!.re;
+    const root = new URL('../../../', import.meta.url);
+    const hits = allTrackedFiles().filter((f) => { try { return tailnet.test(read(new URL(f, root), 'utf8')); } catch { return false; } });
+    expect(hits).toEqual([]);
   });
   it('the shipped source of this repo is clean', () => {
     const allow = JSON.parse(readFileSync(new URL('../../../scripts/personal-strings.allow.json', import.meta.url), 'utf8')).allow;

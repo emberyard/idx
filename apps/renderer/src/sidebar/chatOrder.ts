@@ -2,7 +2,6 @@ import { effectiveChatSort } from '../store/nav';
 import { chatListLimits } from './ChatListTail';
 import type { IdxState } from '../store/store';
 import { chatSections, focusedProjectId, projectChats, selectActiveSessionId } from '../store/selectors';
-import { pinnedChatIds } from './pinned';
 import { settledNow } from './settled';
 import { sectionIndex } from './sections';
 import { applyManualOrder } from './manualOrder';
@@ -22,11 +21,11 @@ import { idleCheckNow } from './useIdleHide';
  */
 export function visibleChatIds(st: IdxState, projectId: string, now: number): string[] {
   // Design v5: a chat that waits on you stays in its project's rows (it wears the amber dot there), so the keys walk it too (⌘⇧U walks only the waiting ones).
-  // ticket 1264: pinned chats are in the Pinned group, walked before the project's rows.
+  // ticket 1728: pinned chats are the first rows of their project.
   // ticket 1264: in a project's own window settled chats are in their own folded group; the main window lists them in their project (design v5: no Earlier group).
   const settled = focusedProjectId(st) ? settledNow(st) : new Set<string>();
   const sectioned = sectionIndex(usePrefs.getState().chatSections);
-  const chats = projectChats(st, projectId).filter((c) => !c.pinned && !settled.has(c.id) && !sectioned.has(c.id));
+  const chats = projectChats(st, projectId).filter((c) => !settled.has(c.id) && !sectioned.has(c.id));
   const current = st.activeProjectId === projectId ? selectActiveSessionId(st) : null;
   const { cap } = chatListLimits();
   // ticket 1650: unpinned chats follow the sort; pinned chats keep the order they were moved into (the same rule as the sidebar list).
@@ -57,11 +56,10 @@ export interface WalkStop { projectId: string; sessionId: string }
 export function walkOrder(st: IdxState, projectId: string | null, now: number): WalkStop[] {
   const waiting = waitingChats(st);
   const group: WalkStop[] = waiting.map((w) => ({ projectId: w.projectId, sessionId: w.sessionId }));
-  // ticket 1264: then the Pinned group (every project, newest activity first), then the rows of the project in front.
-  const pinned: WalkStop[] = pinnedChatIds(st, new Set(waiting.map((w) => w.sessionId)), null, focusedProjectId(st)).map((sessionId) => ({ projectId: st.sessions[sessionId]!.projectId, sessionId }));
+  // ticket 1728: a pinned chat is first in its own project's rows (no separate Pinned group any more).
   const inGroup = new Set(waiting.map((w) => w.sessionId));
   const rows: WalkStop[] = projectId ? visibleChatIds(st, projectId, now).filter((sessionId) => !inGroup.has(sessionId)).map((sessionId) => ({ projectId, sessionId })) : [];
-  return [...group, ...pinned, ...rows];
+  return [...group, ...rows];
 }
 
 /** The stop before / after the chat in front in a walk; wraps; none in front = the first / last. */

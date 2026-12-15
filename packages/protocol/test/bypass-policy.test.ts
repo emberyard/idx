@@ -290,10 +290,42 @@ describe('IDX-1719: a kill by name that would stop IDX is held in every mode', (
     expect(hit('pkill -f my-server', null)).toMatchObject({ kind: 'unreadable' });
     expect(hit('ls', null)).toBeNull(); // no kill in it: the list is not even needed
   });
-  it('the process list is read only when a command kills by name', () => {
+  it('IDX-1726: a literal pid is checked against the live list and IDX’s own processes', () => {
+    expect(hit('kill 4101')).toMatchObject({ kind: 'window', pid: 4101, reason: 'This would close an IDX window.' });
+    expect(hit('kill -9 4000')).toMatchObject({ kind: 'app' });
+    expect(hit('kill -s TERM 5000')).toMatchObject({ kind: 'host' }); // kill -9 <host pid>
+    expect(hit('kill 5000', null)).toMatchObject({ kind: 'host' }); // the host's own pid needs no list
+    expect(hit('echo go; kill -TERM 6002 4101')).toMatchObject({ kind: 'window' });
+    expect(hit('kill 6002')).toBeNull(); // a python server
+    expect(hit('kill 99999')).toBeNull();
+    expect(hit('kill -0 4101')).toBeNull(); // signal 0 sends nothing
+  });
+  it('IDX-1726: the owner’s tracker command is not IDX, and only a definite match holds in Run without asking', () => {
+    const tracker: ProcRow[] = [...procs, { pid: 94761, ppid: 94755, name: 'Python', command: '/usr/bin/Python /Users/me/tracker/tracker.py' }];
+    const cmd = "ps -o pid,ppid,command -p 94761 | tail -1 | cut -c1-140; kill 94761; for i in $(seq 1 30); do P=$(ps -axo pid,ppid,command | awk '$2==94755 && /Python.*\/tracker\.py$/ {print $1; exit}'); [ -n \"$P\" ] && [ \"$P\" != 94761 ] && break; sleep 2; done; echo \"new tracker $P\""; 
+    expect(selfKillHit(cmd, tracker, roots, { definiteOnly: true })).toBeNull();
+    // Before the fix the awk over ps could not be evaluated and held in every mode; the asking modes still say so.
+    expect(selfKillHit(cmd, tracker, roots)).toMatchObject({ kind: 'unreadable' });
+    // The same command aimed at an IDX window is a definite hit in both.
+    const aimed = cmd.replaceAll('94761', '4101');
+    expect(selfKillHit(aimed, tracker, roots, { definiteOnly: true })).toMatchObject({ kind: 'window', pid: 4101 });
+    // Cannot evaluate: runs in Run without asking, asks in Ask / Balanced.
+    for (const c of ['kill $(ps -ax | awk \'/x/ {print $1}\')', 'pkill -f "$NAME"', 'pkill -u me']) {
+      expect(selfKillHit(c, procs, roots, { definiteOnly: true }), c).toBeNull();
+      expect(selfKillHit(c, procs, roots), c).toMatchObject({ kind: 'unreadable' });
+    }
+    expect(selfKillHit('pkill -f my-server', null, roots, { definiteOnly: true })).toBeNull();
+    expect(selfKillHit('pkill -f "[unclosed"', procs, roots, { definiteOnly: true })).toBeNull();
+    // The IDX-1719 incident is a definite match in both.
+    expect(selfKillHit('pkill -f "server.py" -0', procs, roots, { definiteOnly: true })).toMatchObject({ kind: 'window' });
+    expect(selfKillHit('killall Electron', procs, roots, { definiteOnly: true })).toMatchObject({ kind: 'app' });
+    expect(needsProcessList('kill $(ps -ax | awk \'{print $1}\')', { definiteOnly: true })).toBe(false);
+  });
+  it('the process list is read only when a command kills by name or by a literal pid', () => {
     expect(needsProcessList('pkill -f idx')).toBe(true);
     expect(needsProcessList('kill $(pgrep -f x)')).toBe(true);
-    expect(needsProcessList('kill 123')).toBe(false);
+    expect(needsProcessList('kill 123')).toBe(true);
+    expect(needsProcessList('kill $PID')).toBe(false);
     expect(needsProcessList('pnpm test')).toBe(false);
     expect(needsProcessList('git log --grep=skill')).toBe(false);
   });

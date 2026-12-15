@@ -179,7 +179,10 @@ export function ChatsList({ labelled = false, fill = false, section = false }: {
     const all = sort === 'recent' ? byActivity : [...byActivity].sort((a, b) => b.project.createdAt - a.project.createdAt || a.project.id.localeCompare(b.project.id));
     const by = new Map(all.map((r) => [r.project.id, r]));
     const pinnedIds = new Set(all.filter((r) => r.project.pinned).map((r) => r.project.id));
-    return applyManualOrder(all.map((r) => r.project.id), manual?.filter((id) => pinnedIds.has(id))).flatMap((id) => { const r = by.get(id); return r ? [r] : []; });
+    const ordered = applyManualOrder(all.map((r) => r.project.id), manual?.filter((id) => pinnedIds.has(id))).flatMap((id) => { const r = by.get(id); return r ? [r] : []; });
+    // ticket 1728: a pinned chat with no project is first in Chats (its pin mark shows on the row); the rest keep the sort.
+    const pin = (r: ChatRow) => r.project.pinned || r.session?.pinned === true;
+    return [...ordered.filter(pin), ...ordered.filter((r) => !pin(r))];
   }, [projects, sessions, hidden, manualKey, sort, hideRev]); // eslint-disable-line react-hooks/exhaustive-deps -- `manualKey` is `manual` by value
   // ticket 410: "waiting" is the one selector's list (`store/needsYou.ts`), the same chats the Needs you rail lists.
   const urgent = useMemo(() => new Set(waitingAll.map((w) => w.projectId)), [waitingAll]);
@@ -192,14 +195,14 @@ export function ChatsList({ labelled = false, fill = false, section = false }: {
     const calls = (r: ChatRow) => r.session?.status === 'working';
     const keep = keepIds('quick', rows.flatMap((r) => (calls(r) || r.project.id === activeId || urgent.has(r.project.id) ? [r.project.id] : [])));
     // ticket 1580: working, waiting on you, pinned (a sandbox pin) or in front chats are always listed; the newest fill the list up to the cap.
-    const must = (r: ChatRow) => calls(r) || r.project.id === activeId || urgent.has(r.project.id) || keep.has(r.project.id);
+    const must = (r: ChatRow) => calls(r) || r.session?.pinned === true || r.project.id === activeId || urgent.has(r.project.id) || keep.has(r.project.id);
     // ticket 698: a snoozed chat folds into its own row unless it waits on the person (`urgent`); a working one still folds.
     const isSnoozed = (r: ChatRow) => r.session !== undefined && snoozeIds[r.session.id] !== undefined && !urgent.has(r.project.id);
     const isParked = (r: ChatRow) => r.session !== undefined && parkedIds[r.session.id] !== undefined && !calls(r) && !isSnoozed(r);
     const snoozedRows = rows.filter(isSnoozed);
     // ticket 1686: `keep` (listed earlier in this window) never exempts a chat from the idle rule; it only lifts the cap.
     const mustNow = (r: ChatRow) => calls(r) || r.project.id === activeId || urgent.has(r.project.id);
-    const isIdle = (r: ChatRow) => !fill && r.session !== undefined && !r.project.pinned && !mustNow(r) && idleSystem.isIdle(r.session, 'quick');
+    const isIdle = (r: ChatRow) => !fill && r.session !== undefined && !r.project.pinned && !r.session.pinned && !mustNow(r) && idleSystem.isIdle(r.session, 'quick');
     // ticket 1571: a chat with a live helper or background job, or an unsent draft, is listed even past the number.
     const isLive = (r: ChatRow) => r.session !== undefined && idleSystem.isLive(r.session, 'quick');
     const idleRows = rows.filter((r) => !isParked(r) && !isSnoozed(r) && isIdle(r));

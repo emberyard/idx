@@ -4,8 +4,9 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { ALL_CHATS } from '#config';
 import { makeAttention, makeProject, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
+import { navFromSaved } from '../store/nav';
 import { usePrefs } from '../theme/prefs';
-import { pinnedChatIds } from './pinned';
+import { pinnedProjectIds } from '../store/selectors';
 import { isSettled, SETTLE_RULE, type SettleFacts } from './settled';
 import { Sidebar } from './Sidebar';
 
@@ -33,27 +34,32 @@ const state = {
 beforeEach(() => { SETTLE_RULE.on = true; });
 afterEach(() => { SETTLE_RULE.on = false; });
 
-describe('ticket 1264 Pinned group', () => {
-  it('pinned chats from every project, newest activity first, in one group above the projects, with the project name; not repeated in the project', () => {
-    renderWithIdx(<Sidebar />, { state });
-    const sections = [...document.querySelectorAll('[data-sidebar-section]')].map((e) => e.getAttribute('data-sidebar-section'));
-    expect(sections.indexOf('pinned')).toBeLessThan(sections.indexOf('other-projects'));
-    const pinned = screen.getByRole('region', { name: 'Pinned' });
-    expect([...pinned.querySelectorAll('[data-chat-row]')].map((e) => e.getAttribute('data-chat-row'))).toEqual(['c', 'b']);
-    expect([...pinned.querySelectorAll('[data-row-place]')].map((e) => e.textContent)).toEqual(['website', 'idx']);
-    expect(document.querySelector('[data-sidebar-section="other-projects"] [data-chat-row="b"]')).toBeNull();
+describe('ticket 1728 pinned chats stay in their project', () => {
+  it('a pinned chat is the first row of its own project, with its pin mark, and there is no top-level Pinned group', () => {
+    renderWithIdx(<Sidebar />, { state: { ...state, nav: navFromSaved({ expanded: ['p1', 'p2'] }) } });
+    expect(screen.queryByRole('region', { name: 'Pinned' })).toBeNull();
+    expect(document.querySelector('[data-sidebar-section="pinned"]')).toBeNull();
+    const rowsOf = (id: string) => [...document.querySelectorAll(`[data-project-row="${id}"] [data-chat-row]`)].map((e) => e.getAttribute('data-chat-row'));
+    expect(rowsOf('p1')[0]).toBe('b'); // older than the rest, still first: pinned
+    expect(rowsOf('p2')).toEqual(['c']);
+    expect(document.querySelector('[data-chat-row="b"] [role="img"][aria-label="Pinned"]')).not.toBeNull();
   });
-  it('design v5: Pinned is a plain label over its rows; it has no fold button', () => {
-    renderWithIdx(<Sidebar />, { state });
-    expect(screen.queryByTestId('pinned-fold')).toBeNull();
-    const group = screen.getByRole('region', { name: 'Pinned' });
-    expect(group.querySelector('[data-section-head="pinned"]')).toHaveTextContent('Pinned');
-    expect(group.querySelectorAll('[data-chat-row]').length).toBeGreaterThan(0);
+  it('a project whose tab is closed but that holds a pinned chat is still listed', () => {
+    renderWithIdx(<Sidebar />, { state: { ...state, windowProjectIds: ['p1'] } });
+    expect(document.querySelector('[data-project-row="p2"]')).not.toBeNull();
+    expect(pinnedProjectIds({ sessions, pendingArchive: {} }).sort()).toEqual(['p1', 'p2']);
+    expect(pinnedProjectIds({ sessions, pendingArchive: { b: true, c: true } })).toEqual([]);
   });
-  it('a pinned chat that waits on you is in Needs you only; a project window lists only its own pinned chats', () => {
-    expect(pinnedChatIds({ sessions, projects, pendingArchive: {} }, new Set(['c']))).toEqual(['b']);
-    expect(pinnedChatIds({ sessions, projects, pendingArchive: {} }, new Set(), null, 'p2')).toEqual(['c']);
-    expect(pinnedChatIds({ sessions, projects, pendingArchive: { b: true } }, new Set())).toEqual(['c']);
+  it('a pinned chat with no project is first under Chats', () => {
+    const q = { ...state, projects: { ...projects, q1: makeProject({ id: 'q1', name: 'Quick one', kind: 'sandbox', createdAt: 1 }), q2: makeProject({ id: 'q2', name: 'Quick two', kind: 'sandbox', createdAt: 2 }) },
+      sessions: { ...sessions, s1: makeSession({ id: 's1', projectId: 'q1', title: 'Older pinned loose', pinned: true, ...at(DAY) }), s2: makeSession({ id: 's2', projectId: 'q2', title: 'Newer loose', ...at(1000) }) } };
+    renderWithIdx(<Sidebar />, { state: q as never });
+    const rows = [...document.querySelectorAll('[data-quick-chat]')].map((e) => e.getAttribute('data-quick-chat'));
+    expect(rows.slice(0, 2)).toEqual(['q1', 'q2']);
+  });
+  it('a project with no pinned chat and a closed tab is not listed', () => {
+    renderWithIdx(<Sidebar />, { state: { ...state, windowProjectIds: ['p1'], sessions: { ...sessions, c: { ...sessions.c, pinned: false } } } });
+    expect(document.querySelector('[data-project-row="p2"]')).toBeNull();
   });
 });
 

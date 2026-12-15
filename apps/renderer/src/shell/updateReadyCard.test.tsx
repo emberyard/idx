@@ -27,6 +27,21 @@ function setup(state: Record<string, unknown>, list: Session[] = [], settings: R
   return { p, ui };
 }
 
+describe('IDX-1630: a Nightly update card is named by date and build, with the rest in the hover text', () => {
+  beforeEach(() => resetRestartSheet());
+  afterEach(() => resetRestartSheet());
+  it('shows "0.1.90-nightly.20261203.4" and keeps the commit id out of the visible text', async () => {
+    const p = preloadMock();
+    vi.mocked(p.update.getStatus).mockResolvedValue({ state: 'ready', version: '0.1.90-nightly.20261203.4', notes: ['2 changes', '0.1.90 · bf84164c0'] });
+    vi.mocked(p.update.onStatus).mockImplementation(() => () => {});
+    renderWithIdx(<UpdateProgress />, { client: createFakeHost({ 'session.list': () => [] }), state: {} as never });
+    const title = await screen.findByTestId('update-ready-title');
+    expect(title).toHaveTextContent('Update ready · 0.1.90-nightly.20261203.4');
+    expect(title.textContent).not.toContain('bf84164');
+    expect(title).toHaveAttribute('aria-description', '2 changes. 0.1.90 · bf84164c0');
+  });
+});
+
 describe('IDX-1597: the update card says what is ready and why it waits', () => {
   beforeEach(() => resetRestartSheet());
   afterEach(() => resetRestartSheet());
@@ -71,6 +86,25 @@ describe('IDX-1597: the update card says what is ready and why it waits', () => 
     expect(f).toEqual({ working: 1, waiting: 0, jobsStop: 1 }); // b is not live: its job is gone
     expect(reasonOf(f)).toBe('Waiting for 1 chat to finish. 1 background job will stop.');
     expect(reasonOf({ working: 0, waiting: 0, jobsStop: 3 })).toBe('3 background jobs will stop.');
+  });
+});
+
+describe('ticket 1696: the card agrees with the sidebar row about what is working', () => {
+  beforeEach(() => resetRestartSheet());
+  afterEach(() => resetRestartSheet());
+
+  it('a chat whose row reads running because of programs it started is counted, never "nothing is running"', async () => {
+    const a = sess('a', 'idle');
+    const proc = { pid: 1, kind: 'agent', alive: true, statusLine: null, statusAt: null } as never;
+    setup({ sessions: { a }, chatAgents: { a: [proc] } }, [a]);
+    const reason = await screen.findByTestId('update-ready-reason');
+    expect(reason).not.toHaveTextContent(UPDATE_READY.nothing);
+    expect(reason).toHaveTextContent('Waiting for 1 chat to finish.');
+  });
+
+  it('when the running list cannot be read the card says it could not check', async () => {
+    setup({}, [], {}, () => { throw new Error('down'); });
+    await waitFor(() => expect(screen.getByTestId('update-ready-reason')).toHaveTextContent(UPDATE_READY.unknown));
   });
 });
 

@@ -474,9 +474,19 @@ export const NIGHTLY_CHANNEL = {
   /** The phone bundle namespace on the Nightly host (reserved; IDX-1113 phone half). */
   hostRoutePrefix: '/nightly/',
   maxChanges: 40,
+  /** IDX-1630: how a Nightly build is named for a person ("0.1.98-nightly.20261215.1"; "Nightly 3 Dec · 14:05" for an old record); the pure builder is `@idx/protocol/nightly-label`. The commit id is detail only. */
+  label: {
+    name: 'Nightly',
+    months: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'],
+    sep: ' \u00b7 ',
+    build: (n: number): string => `build ${n}`,
+    /** The readable version: base version from package.json, local date, build of the day ("0.1.98-nightly.20261215.1"). */
+    version: (base: string, date8: string, n: number): string => `${base}-nightly.${date8}.${n}`,
+    changes: (n: number): string => (n === 1 ? '1 change' : `${n} changes`),
+  },
   words: {
     section: 'Nightly',
-    line: (short: string, built: string) => `Nightly · ${short} · built ${built}`,
+    line: (label: string, built: string) => `${label} · built ${built}`,
     what: 'The newest dev build. It updates many times a day and may break. Stable releases are tested and signed.',
     flow: 'Data flows one way: from the stable app into Nightly. Nightly never writes to the stable app’s folder.',
     changesLabel: 'Changed since the previous Nightly',
@@ -489,7 +499,7 @@ export const NIGHTLY_CHANNEL = {
     checkNow: 'Check for updates',
     checking: 'Checking. Nightly reopens if a newer build installs.',
     rollBack: 'Roll back to the previous Nightly',
-    rollBackHelp: (short: string) => `Goes back to ${short} and reopens Nightly.`,
+    rollBackHelp: (label: string) => `Goes back to ${label} and reopens Nightly.`,
     noPrevious: 'No previous Nightly kept yet.',
     bringData: 'Bring my data over again',
     bringDataHelp: 'Copies projects, chats and settings from the stable app again, then reopens Nightly.',
@@ -503,11 +513,14 @@ export const NIGHTLY_CHANNEL = {
   },
 } as const;
 /** `signing`: 'adhoc' or 'developer-id:<team>'. macOS keeps permission grants per signing identity, so the drift memory follows it. */
-export interface NightlyBuildInfo { sha: string; short: string; builtAt: string; protocolVersion: number; prs: Array<{ number: number; title: string }>; repo: string; previous: { sha: string; builtAt: string } | null; signing?: string }
+/** IDX-1630: `buildOfDay` (the count of Nightly builds that local day, 1 first) and `baseVersion` are additive; a record without them reads as an old build. */
+export interface NightlyBuildInfo { sha: string; short: string; builtAt: string; buildOfDay?: number; baseVersion?: string; protocolVersion: number; prs: Array<{ number: number; title: string }>; repo: string; previous: { sha: string; builtAt: string } | null; signing?: string }
+/** A build the manifest names (staged or previous): enough to label it. */
+export interface NightlyBuildRef { sha: string; builtAt: string; buildOfDay?: number; baseVersion?: string; prs?: Array<{ number: number; title: string }> }
 export interface NightlySeedRecord { at: number; source: 'backup' | 'live'; name: string; files: string[] }
 /** IDX-1363: the last apply of the staged build failed or was refused (`why` is plain words from the update script). */
 export interface NightlyApplyFailure { sha: string; at: number; why: string }
-export interface NightlyInfo { build: NightlyBuildInfo | null; staged: { sha: string; builtAt: string } | null; previous: { sha: string; builtAt: string } | null; seed: NightlySeedRecord | null; applyFailed?: NightlyApplyFailure | null }
+export interface NightlyInfo { build: NightlyBuildInfo | null; staged: NightlyBuildRef | null; previous: NightlyBuildRef | null; seed: NightlySeedRecord | null; applyFailed?: NightlyApplyFailure | null }
 export type NightlyAction = 'update' | 'apply' | 'rollback' | 'reseed';
 
 export const DEV_MARKER = {
@@ -3083,7 +3096,7 @@ export const CHAT_INFO = {
   /** IDX-1600: the chat column as five flat tabs, one open at a time (remembered per window). No fold sits inside a fold in it. */
   tabs: {
     label: 'Details sections',
-    work: 'Work', outputs: 'Outputs', usage: 'Usage', context: 'Context', tools: 'Tools',
+    overview: 'Overview', work: 'Work', outputs: 'Outputs', usage: 'Usage', context: 'Context', tools: 'Tools',
     /** The window's own memory of the open tab (sessionStorage key). */
     memoryKey: 'idx.info.tab',
     /** Rows listed before the one "Show all (N)" link. */
@@ -3113,6 +3126,31 @@ export const CHAT_INFO = {
       allSteps: (n: number): string => `Show all ${n} step${n === 1 ? '' : 's'}`,
       hideSteps: 'Show fewer',
     },
+  },
+  /**
+   * ticket 1725: the Overview tab, first in Details: a calm list of what the chat made, the chats it started and its helpers and jobs. Each part is
+   * left out when it is empty; each row opens the item where it already opens (Outputs file in Details, a Worker chat, the Work tab's own row).
+   * What the app does not keep yet (files read, links opened) is not listed, and says so once.
+   */
+  overview: {
+    label: 'Overview of this chat',
+    made: 'Made in this chat',
+    chats: 'Chats it started',
+    helpers: 'Helpers and jobs',
+    /** Rows shown per part before its one "Show all" link. */
+    rowsMax: 3,
+    showAllOutputs: (n: number): string => `Show all (${n})`,
+    showAllWork: (n: number): string => `Show all in Work (${n})`,
+    /** "3 running \u00b7 13 done": a zero part is left out. */
+    counts: (running: number, done: number, failed: number, jobs: number): string => [
+      running > 0 ? `${running} running` : '',
+      done > 0 ? `${done} done` : '',
+      failed > 0 ? `${failed} failed` : '',
+      jobs > 0 ? `${jobs} background job${jobs === 1 ? '' : 's'}` : '',
+    ].filter(Boolean).join(' \u00b7 '),
+    nothing: 'Nothing made, started or running in this chat yet.',
+    notKept: 'Files read and links opened are not listed here yet.',
+    openRow: (name: string): string => `Open ${name}`,
   },
   outputsTab: {
     lead: 'From this chat and its helpers, newest first',
@@ -3160,6 +3198,7 @@ export const CHAT_INFO = {
  * and Reset (Settings > Chats) clears both. Same pattern as `SIDEBAR_ITEMS`.
  */
 export const INFO_TAB_ITEMS = [
+  { id: 'overview', label: 'Overview', default: true },
   { id: 'work', label: 'Work', default: true },
   { id: 'outputs', label: 'Outputs', default: true },
   { id: 'usage', label: 'Usage', default: true },

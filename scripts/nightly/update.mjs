@@ -22,6 +22,7 @@ import { homedir, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { APPLY, applyStaged, bundleSwap, manifestAfterCrash, repairHalfSwap } from './apply.mjs';
+import { buildRef, nextBuildOfDay } from './build-number.mjs';
 import { classifyAppProcesses } from './process-match.mjs';
 import { classifyChanges, decideBuild, designatedRequirement, pickDeveloperId, tokensMainReach } from './quick-path.mjs';
 import { realDeps, verifyDevRange } from './verify-dev.mjs';
@@ -153,12 +154,12 @@ function takeLock() {
 async function install(build, how) {
   const prs = build.prs.map((p) => `#${p.number}`).join(',');
   const m = readJson(MANIFEST) ?? {};
-  const previous = m.sha ? { sha: m.sha, builtAt: m.builtAt, prs: m.prs ?? [] } : (m.previous ?? null);
+  const previous = m.sha ? buildRef({ ...m, prs: m.prs ?? [] }) : (m.previous ?? null);
   mkdirSync(dirname(PREVIOUS), { recursive: true });
   mkdirSync(dirname(INSTALLED), { recursive: true });
   const swap = bundleSwap({
     installed: INSTALLED, staged: STAGED, previous: PREVIOUS, scratch: CH, moveAway,
-    onDone: () => writeJson(MANIFEST, { schema: 1, sha: build.sha, short: build.short, builtAt: build.builtAt, protocolVersion: build.protocolVersion, prs: build.prs, previous, staged: null, phone: m.phone ?? null }),
+    onDone: () => writeJson(MANIFEST, { schema: 1, sha: build.sha, short: build.short, builtAt: build.builtAt, ...buildRef({ sha: build.sha, builtAt: build.builtAt, buildOfDay: build.buildOfDay, baseVersion: build.baseVersion }), protocolVersion: build.protocolVersion, prs: build.prs, previous, staged: null, phone: m.phone ?? null, ...(m.buildDay ? { buildDay: m.buildDay } : {}) }),
   });
   const r = await applyStaged({
     sha: build.short,
@@ -201,7 +202,7 @@ async function rollback() {
   renameSync(INSTALLED, tmp);
   renameSync(PREVIOUS, INSTALLED);
   renameSync(tmp, PREVIOUS);
-  writeJson(MANIFEST, { ...m, sha: m.previous.sha, short: m.previous.sha.slice(0, 9), builtAt: m.previous.builtAt, prs: m.previous.prs ?? [], previous: { sha: m.sha, builtAt: m.builtAt, prs: m.prs ?? [] }, staged: null });
+  writeJson(MANIFEST, { ...m, sha: m.previous.sha, short: m.previous.sha.slice(0, 9), builtAt: m.previous.builtAt, buildOfDay: m.previous.buildOfDay, baseVersion: m.previous.baseVersion, prs: m.previous.prs ?? [], previous: buildRef({ ...m, prs: m.prs ?? [] }), staged: null });
   logLine('rolled-back', { sha: m.previous.sha.slice(0, 9), from: m.short });
   openNightly();
 }
@@ -321,7 +322,10 @@ async function quickBuild(target, m) {
     cpSync(dist, res, { recursive: true, verbatimSymlinks: true });
     const identity = signingIdentity();
     const prs = prsBetween(m?.sha, sha);
-    const info = { ...base.info, sha, short, builtAt: new Date().toISOString(), protocolVersion: protocolVersion(), prs, previous: m?.sha ? { sha: m.sha, builtAt: m.builtAt } : null, quickFrom: base.sha.slice(0, 9) };
+    const builtAt = new Date().toISOString();
+    const day = nextBuildOfDay(m, builtAt);
+    // IDX-1630: a quick build is a new build of the day too; the version is this checkout's, the commit comparison is unchanged.
+    const info = { ...base.info, sha, short, builtAt, buildOfDay: day.n, baseVersion: readJson(join(REPO, 'package.json'))?.version, protocolVersion: protocolVersion(), prs, previous: m?.sha ? { sha: m.sha, builtAt: m.builtAt } : null, quickFrom: base.sha.slice(0, 9) };
     writeFileSync(join(tmp, INFO_IN_APP), `${JSON.stringify(info, null, 2)}\n`);
     // The seal covers the swapped files and the info file, so the bundle is re-sealed (nested code keeps its own signatures).
     run('codesign', ['--force', '--sign', codesignIdentity(identity) ?? '-', ...(identity ? ['--options', 'runtime', '--timestamp'] : []), '--preserve-metadata=entitlements,requirements,flags,runtime', tmp]);
@@ -338,7 +342,7 @@ async function quickBuild(target, m) {
     moveAway(STAGED);
     mkdirSync(dirname(STAGED), { recursive: true });
     renameSync(tmp, STAGED);
-    writeJson(MANIFEST, { ...(m ?? { schema: 1, previous: null, phone: null }), staged: { sha, builtAt: info.builtAt, prs } });
+    writeJson(MANIFEST, { ...(m ?? { schema: 1, previous: null, phone: null }), staged: buildRef({ sha, builtAt: info.builtAt, prs, buildOfDay: info.buildOfDay, baseVersion: info.baseVersion }), buildDay: { date: day.day, n: day.n } });
     logLine('built', { sha: short, prs: prs.map((p) => `#${p.number}`).join(','), how: 'quick', from: base.sha.slice(0, 9), files: paths.length, took: `${Math.round((Date.now() - t0) / 1000)}s` });
     return info;
   } catch (err) {
@@ -366,7 +370,9 @@ async function build(target) {
   }
   heavy('pnpm', ['--dir', REPO, '-r', '--if-present', '--filter', '!@idx/mobile', 'build']);
   const identity = signingIdentity();
-  const info = { sha, short, builtAt: new Date().toISOString(), protocolVersion: protocolVersion(), prs, repo: REPO, previous: m?.sha ? { sha: m.sha, builtAt: m.builtAt } : null, signing: identity ? `developer-id:${/\(([A-Z0-9]+)\)$/.exec(identity)?.[1] ?? identity}` : `adhoc:${short}` };
+  const builtAt = new Date().toISOString();
+  const day = nextBuildOfDay(m, builtAt);
+  const info = { sha, short, builtAt, buildOfDay: day.n, baseVersion: readJson(join(REPO, 'package.json'))?.version, protocolVersion: protocolVersion(), prs, repo: REPO, previous: m?.sha ? { sha: m.sha, builtAt: m.builtAt, buildOfDay: m.buildOfDay } : null, signing: identity ? `developer-id:${/\(([A-Z0-9]+)\)$/.exec(identity)?.[1] ?? identity}` : `adhoc:${short}` };
   writeFileSync(join(REPO, 'apps/desktop/out/nightly-build.json'), `${JSON.stringify(info, null, 2)}\n`);
   // One stable signing identity for every Nightly (Developer ID, hardened runtime, the stable app's entitlements; not notarized):
   // macOS keeps privacy grants (Full Disk Access, Accessibility, ...) by the app's designated requirement, which is then the same
@@ -387,7 +393,7 @@ async function build(target) {
   moveAway(STAGED);
   mkdirSync(dirname(STAGED), { recursive: true });
   cpSync(BUILT, STAGED, { recursive: true, verbatimSymlinks: true });
-  writeJson(MANIFEST, { ...(m ?? { schema: 1, previous: null, phone: null }), staged: { sha, builtAt: info.builtAt, prs }, ...(phone ? { phone } : {}) });
+  writeJson(MANIFEST, { ...(m ?? { schema: 1, previous: null, phone: null }), staged: buildRef({ sha, builtAt: info.builtAt, prs, buildOfDay: info.buildOfDay, baseVersion: info.baseVersion }), buildDay: { date: day.day, n: day.n }, ...(phone ? { phone } : {}) });
   logLine('built', { sha: short, prs: prs.map((p) => `#${p.number}`).join(','), how: 'full', took: `${Math.round((Date.now() - tStart) / 1000)}s` });
   return info;
 }

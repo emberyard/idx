@@ -25,13 +25,13 @@ describe('IDX-1557: the per-project New chat mark', () => {
     await user.click(btn);
     expect(run).toHaveBeenCalledTimes(1);
   });
-  it('newChatAlways keeps it outside the hover reveal, faint at rest', () => {
+  it('ticket 1734: newChatAlways keeps it outside every hover reveal, at full strength', () => {
     renderWithIdx(<RowActions inRow newChatAlways {...props} />);
-    const holder = screen.getByTestId('row-new-chat').parentElement!.closest('[data-reveal-faint]');
-    expect(holder).not.toBeNull();
-    expect(holder).toHaveAttribute('data-reveal');
-    // the other actions reveal on their own, not through the faint holder
-    expect(screen.getByRole('button', { name: 'Project actions' }).closest('[data-reveal]')).not.toBe(holder);
+    const btn = screen.getByTestId('row-new-chat');
+    expect(btn.closest('[data-reveal]')).toBeNull();
+    expect(btn.closest('[data-always-new-chat]')).not.toBeNull();
+    // the other actions reveal on their own
+    expect(screen.getByRole('button', { name: 'Project actions' }).closest('[data-reveal]')).not.toBeNull();
   });
 });
 

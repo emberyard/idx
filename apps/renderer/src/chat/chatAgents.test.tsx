@@ -36,11 +36,12 @@ describe('ticket 1399 agents a chat started on its own', () => {
   it('Details: the top line says "1 agent working", never "Ready… Nothing needs you", and says the one count; the Background work block lists each', async () => {
     const agents = [lane(700), lane(710, { statusLine: 'DONE', alive: false, endedAt: now }), lane(720, { kind: 'job', cli: undefined, name: 'writer', statusLine: undefined, statusPath: undefined })];
     const info = renderWithIdx(<ChatInfo sessionId="s1" />, { client: host(), state: state(agents) });
+    await info.user.click(screen.getByRole('tab', { name: 'Work' }));
     const status = screen.getByRole('region', { name: 'Status' });
     // The bare job (no STATUS.log) is listed but never counts as the chat's work (a daemon would keep it Working forever).
     expect(status).toHaveTextContent(CHAT_AGENTS.copy.count(1));
     expect(status).not.toHaveTextContent(/Nothing needs you/);
-    // ticket 1600: the Work tab (open first) counts what runs behind the chat as background jobs, and keeps the finished count on the element.
+    // ticket 1600: the Work tab counts what runs behind the chat as background jobs, and keeps the finished count on the element.
     const line = document.querySelector('[data-info-background]')!;
     expect(line.querySelector('[data-roster-line]')).not.toBeNull(); // the roster's own line (agent programs are rows below it, not part of its count)
     expect(line.getAttribute('data-finished')).toBe('1');

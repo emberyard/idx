@@ -783,6 +783,8 @@ b, strong, .rich strong { font-weight: 600; }
 .composer-mic .dictate-btn.is-hot { background: var(--idx-muted); color: var(--idx-foreground); }
 .composer-send:disabled { background: var(--idx-muted); color: var(--idx-subtle-foreground); opacity: 1; }
 .composer-bar .composer-stop { flex: none; min-height: var(--touch); padding: 0 calc(var(--s) * 4); border-radius: var(--idx-size-phone-pill); }
+.composer-stop-mini { flex: none; }
+.composer-stop-mini .stop-glyph { width: calc(var(--s) * 3); height: calc(var(--s) * 3); border-radius: calc(var(--s) * 0.5); background: currentColor; }
 .composer-stop .stop-glyph { width: calc(var(--s) * 3); height: calc(var(--s) * 3); border-radius: calc(var(--s) * 0.5); }
 .sheet-note { margin: calc(var(--s) * 2) 0 0; color: var(--idx-muted-foreground); font-size: var(--idx-ios-footnote); line-height: var(--idx-ios-leading-footnote); }
 

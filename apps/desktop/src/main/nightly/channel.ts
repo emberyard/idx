@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { NIGHTLY_CHANNEL, type NightlyAction, type NightlyApplyFailure, type NightlyBuildInfo, type NightlyInfo, type NightlySeedRecord } from '@idx/protocol/config';
+import { NIGHTLY_CHANNEL, type NightlyAction, type NightlyBuildRef, type NightlyApplyFailure, type NightlyBuildInfo, type NightlyInfo, type NightlySeedRecord } from '@idx/protocol/config';
 
 /**
  * IDX-1113 (21 Nov): the running Nightly app's side of the channel. The update script (`scripts/nightly/update.mjs` in the
@@ -15,7 +15,7 @@ function readJson<T>(file: string): T | null {
 
 export function channelDir(home: string): string { return join(home, NIGHTLY_CHANNEL.dir); }
 
-interface Manifest { sha?: string; staged?: { sha: string; builtAt: string } | null; previous?: { sha: string; builtAt: string } | null }
+interface Manifest { sha?: string; staged?: NightlyBuildRef | null; previous?: NightlyBuildRef | null }
 
 /** The build info the update script put into the bundle (inside the app folder since 21 Nov, so the signature covers it). */
 export function nightlyBuildFile(o: { resourcesPath: string; appPath: string }): string | null {

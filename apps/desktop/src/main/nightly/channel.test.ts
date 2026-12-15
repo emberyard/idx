@@ -3,7 +3,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { NIGHTLY_CHANNEL } from '@idx/protocol/config';
-import { applyFailure, channelDir } from './channel';
+import { applyFailure, channelDir, readNightlyInfo } from './channel';
+import { nightlyLabel } from '@idx/protocol/nightly-label';
 
 const home = () => { const h = join(tmpdir(), `idx-1363-${Date.now()}-${Math.random().toString(16).slice(2)}`); mkdirSync(channelDir(h), { recursive: true }); return h; };
 const write = (h: string, v: unknown) => writeFileSync(join(channelDir(h), NIGHTLY_CHANNEL.applyResultFile), JSON.stringify(v));
@@ -24,5 +25,28 @@ describe('applyFailure (IDX-1363: the update pill says why a Restart did not ins
     expect(applyFailure(h, undefined)).toBeNull();
     writeFileSync(join(channelDir(h), NIGHTLY_CHANNEL.applyResultFile), '{');
     expect(applyFailure(h, 'abc')).toBeNull();
+  });
+});
+
+describe('readNightlyInfo and the manifest (IDX-1630: old and new manifests both read)', () => {
+  const putManifest = (h: string, m: unknown) => writeFileSync(join(channelDir(h), NIGHTLY_CHANNEL.manifestFile), JSON.stringify(m));
+  const read = (h: string) => readNightlyInfo({ resourcesPath: join(h, 'none'), appPath: join(h, 'none'), home: h, userData: join(h, 'ud') });
+  const old = { schema: 1, sha: 'a'.repeat(40), builtAt: '2026-12-03T08:00:00.000Z', staged: { sha: 'b'.repeat(40), builtAt: '2026-12-03T09:00:00.000Z', prs: [{ number: 1, title: 'x' }] }, previous: null };
+
+  it('a new manifest (build number, base version) reads, and its label names the build of the day', () => {
+    const h = home();
+    putManifest(h, { ...old, buildDay: { date: '2026-12-03', n: 2 }, staged: { ...old.staged, buildOfDay: 2, baseVersion: '0.1.90' } });
+    const s = read(h).staged!;
+    expect(s.sha).toBe('b'.repeat(40));
+    const l = nightlyLabel({ builtAt: s.builtAt, buildOfDay: s.buildOfDay, baseVersion: s.baseVersion, sha: s.sha, prCount: s.prs?.length, timeZone: 'UTC' });
+    expect(l.title).toBe('0.1.90-nightly.20261203.2');
+    expect(l.detail).toBe('0.1.90 · bbbbbbbbb');
+  });
+  it('an old manifest (no new fields) still reads: the staged sha is the same and the label falls back to the time', () => {
+    const h = home();
+    putManifest(h, old);
+    const s = read(h).staged!;
+    expect(s.sha).toBe('b'.repeat(40));
+    expect(nightlyLabel({ builtAt: s.builtAt, buildOfDay: s.buildOfDay, sha: s.sha, timeZone: 'UTC' }).title).toBe('Nightly 3 Dec · 09:00');
   });
 });

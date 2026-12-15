@@ -7,7 +7,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useNow } from '../lib/useNow';
 import { PlaceIcon } from '../shell/PlaceIcon';
 import { useActions, useIdx, useIdxStore } from '../store/context';
-import { isListedProject, projectLabel, selectActiveSessionId, stripProjectIds } from '../store/selectors';
+import { isListedProject, pinnedProjectIds, projectLabel, selectActiveSessionId, stripProjectIds } from '../store/selectors';
 import { DropdownMenu, Fold, IconButton, type MenuEntry, menuModel, Row, StatusGlyph, TextLink, Tooltip, Truncate } from '../ui';
 import { ProjectRow } from './ProjectRow';
 import { usePrefs } from '../theme/prefs';
@@ -41,9 +41,13 @@ export function OtherProjects({ currentId, labelled = false }: { currentId: stri
   const sort = useIdx((s) => effectiveProjectSort(s.nav));
   const sortChoice = useIdx((s) => s.nav.projectSort);
   const manual = useIdx((s) => s.nav.order.projects);
+  // ticket 1728: a project holding a pinned chat is listed here even when its tab is closed, so the pinned chat stays reachable (it is not a tab again).
+  const allSessions = useIdx((s) => s.sessions);
+  const pendingArchive = useIdx((s) => s.pendingArchive);
+  const withPins = useMemo(() => pinnedProjectIds({ sessions: allSessions, pendingArchive }), [allSessions, pendingArchive]);
   const ordered = useMemo(
-    () => sharedProjectOrder(stripProjectIds(here, projects), projects, { projectSort: sortChoice, order: { projects: manual, chats: {} } }).filter((id) => id !== currentId),
-    [here, projects, sortChoice, manual, currentId],
+    () => sharedProjectOrder([...stripProjectIds(here, projects), ...withPins.filter((id) => !here.includes(id) && isListedProject(projects[id]))], projects, { projectSort: sortChoice, order: { projects: manual, chats: {} } }).filter((id) => id !== currentId),
+    [here, projects, sortChoice, manual, currentId, withPins],
   );
   const pinned = ordered.flatMap((id) => (projects[id]?.pinned ? [projects[id]!] : []));
   const active = ordered.flatMap((id) => (projects[id] && !projects[id]!.pinned ? [projects[id]!] : []));

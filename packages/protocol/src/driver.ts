@@ -266,6 +266,8 @@ export type DriverEvents = {
    * unless the person set that kind to Hold and ask). The host reports it (chat line, phone alert, email). Optional: Claude only;
    * other CLIs ask IDX, which reports it there.
    */
+  /** IDX-1729: Run without asking let a kill through that IDX could not evaluate against its own processes: a quiet audit row only, no notice. */
+  selfKillUnsure: [{ tool: string; input: unknown; toolUseId?: string | undefined }];
   bypassRan: [{ tool: string; input: unknown; toolUseId?: string | undefined; notices: ReadonlyArray<{ category: string; key: string; reason: string; ruleId: string }> }];
   /** IDX-63: a queued user message was withdrawn before delivery (cancel/edit, pause); the host drops it. */
   messageRemoved: [{ id: string }];

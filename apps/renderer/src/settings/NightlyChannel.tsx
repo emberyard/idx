@@ -1,4 +1,5 @@
 import { NIGHTLY_CHANNEL, type NightlyAction, type NightlyInfo } from '#config';
+import { nightlyLabel } from '@idx/protocol/nightly-label';
 import { useState } from 'react';
 import { preload } from '../host/preload';
 import { compactTime } from '../lib/format';
@@ -8,11 +9,15 @@ import { Section, SettingRow } from './row';
 
 const W = NIGHTLY_CHANNEL.words;
 
-/** "Nightly · 2399a5eaf · built 05:40". `now` is passed so a test can fix the clock. */
+/** "0.1.98-nightly.20261215.1 · built 05:40" (ticket 1630; the commit id is in the hover text). `now` is passed so a test can fix the clock. */
 export function nightlyLine(info: NightlyInfo | null, now: number): string | null {
   const b = info?.build;
   if (!b) return null;
-  return W.line(b.short, compactTime(Date.parse(b.builtAt), now));
+  return W.line(buildLabel(b).title, compactTime(Date.parse(b.builtAt), now));
+}
+
+function buildLabel(b: { builtAt: string; buildOfDay?: number; baseVersion?: string; sha: string; prs?: unknown[] }) {
+  return nightlyLabel({ builtAt: b.builtAt, buildOfDay: b.buildOfDay, baseVersion: b.baseVersion, sha: b.sha, prCount: b.prs?.length });
 }
 
 /**
@@ -46,6 +51,7 @@ export function NightlyChannel() {
         )}
       </SettingRow>
       <div data-testid="nightly-changes" className="border-b border-border px-4 py-2">
+        {data?.build ? <div data-testid="nightly-detail" className="type-meta text-muted-foreground tabular-nums">{[buildLabel(data.build).changes, buildLabel(data.build).detail].filter(Boolean).join(' · ')}</div> : null}
         <div className="type-ui text-foreground">{W.changesLabel}</div>
         {prs.length === 0 ? <div className="type-meta text-muted-foreground">{W.noChanges}</div> : (
           <ul className="mt-1 flex flex-col gap-0.5">
@@ -55,7 +61,7 @@ export function NightlyChannel() {
           </ul>
         )}
       </div>
-      <SettingRow label={W.rollBack} help={data?.previous ? W.rollBackHelp(data.previous.sha.slice(0, 9)) : W.noPrevious}>
+      <SettingRow label={W.rollBack} help={data?.previous ? W.rollBackHelp(buildLabel(data.previous).title) : W.noPrevious}>
         <Button size="sm" variant="secondary" data-testid="nightly-rollback" disabled={!data?.previous || busy !== null} onClick={() => run('rollback')}>{W.rollBack}</Button>
       </SettingRow>
       <SettingRow label={W.bringData} help={seed ? W.seededFrom(seed.source === 'backup' ? W.seedBackup : W.seedLive, compactTime(seed.at, now)) : W.bringDataHelp} more={W.bringDataWarn}>

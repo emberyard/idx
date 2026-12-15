@@ -37,25 +37,22 @@ describe('IDX-295 sidebar sections', () => {
     expect(screen.queryByRole('region', { name: 'Needs you' })).toBeNull();
   });
 
-  it('ticket 1563: Needs you first, then Pinned, then Chats and Projects', () => {
+  it('ticket 1563: Needs you first, then Chats and Projects (no Pinned group, ticket 1728)', () => {
     renderWithIdx(<Sidebar />, { state: { ...state, attention: [makeAttention({ sessionId: 'c', projectId: 'p2', kind: 'permission', since: now })] } });
     const names = [...document.querySelectorAll('[data-sidebar-section]')].map((e) => e.getAttribute('data-sidebar-section'));
     // ticket 879: an empty No project fold is not drawn. IDX-1163: Needs you is pinned first again, from the one list.
-    // ticket 1264: Pinned (every project's pinned chats) sits under Needs you, above the project groups.
-    expect(names).toEqual(['needs-you', 'pinned', 'quick-chats', 'other-projects']); // ticket 1563: one column, Chats then Projects
+    expect(names).toEqual(['needs-you', 'quick-chats', 'other-projects']); // ticket 1563: one column, Chats then Projects
     expect(screen.getByRole('region', { name: 'Needs you' })).toHaveAttribute('data-count', '1');
   });
 
-  it('design v5: the project in front is open in the Projects list; its pinned chat is in Pinned (ticket 1264), not repeated in it; the other project is one folded row', () => {
+  it('design v5: the project in front is open in the Projects list; its pinned chat is its first row (ticket 1728); the other project is one folded row', () => {
     renderWithIdx(<Sidebar />, { state });
     const list = screen.getByRole('region', { name: 'Projects' });
     expect([...list.querySelectorAll('[data-project-row]')].map((e) => e.getAttribute('data-project-row'))).toEqual(['p1', 'p2']);
     const mine = list.querySelector('[data-project-row="p1"]') as HTMLElement;
     expect(mine).toHaveAttribute('data-expanded');
-    expect([...mine.querySelectorAll('[data-chat-row]')].map((e) => e.getAttribute('data-chat-row'))).toEqual(['a']);
-    const pinned = screen.getByRole('region', { name: 'Pinned' });
-    expect([...pinned.querySelectorAll('[data-chat-row]')].map((e) => e.getAttribute('data-chat-row'))).toEqual(['b']);
-    expect(pinned.querySelector('[data-row-place]')).toHaveTextContent('idx');
+    expect([...mine.querySelectorAll('[data-chat-row]')].map((e) => e.getAttribute('data-chat-row'))).toEqual(['b', 'a']);
+    expect(screen.queryByRole('region', { name: 'Pinned' })).toBeNull();
     expect(list.querySelector('[data-project-row="p2"]')).not.toHaveAttribute('data-expanded');
   });
 
@@ -125,8 +122,29 @@ describe('IDX-249 sidebar folds', () => {
     await user.click(nav);
     await waitFor(() => expect(store.getState().activeProjectId).toBeNull());
     expect(store.getState().view).toBe('chat');
-    expect(store.getState().homeIn).toBe('p1'); // the project in front stays selected in the In row: a chat started there goes to it
-    expect(homeTargetProject(store.getState())).toBe('p1');
+    // ticket 1734: a normal chat, no project selected, whatever project is in front.
+    expect(store.getState().homeIn).toBeNull();
+    expect(homeTargetProject(store.getState())).toBeNull();
+  });
+
+  it('ticket 1734: every project header has its own always-shown New chat that opens a draft in that project', async () => {
+    const { user, store } = renderWithIdx(<Sidebar />, { state: { ...state, nav: navFromSaved({ expanded: ['p1'] }) } });
+    for (const id of ['p1', 'p2']) {
+      const b = document.querySelector<HTMLElement>(`[data-project-row="${id}"] [data-row-new-chat], [data-this-project="${id}"] [data-this-project-row] [data-row-new-chat]`);
+      expect(b).not.toBeNull();
+      expect(b!.closest('[data-reveal]')).toBeNull();
+      expect(b).toHaveAccessibleName(/^New chat in /);
+    }
+    await user.click(document.querySelector<HTMLElement>('[data-project-row="p2"] [data-row-new-chat]')!);
+    await waitFor(() => expect(store.getState().activeProjectId).toBe('p2'));
+  });
+
+  it('ticket 1734: New sandbox sits beside the top New chat and runs the sandbox action', async () => {
+    const { user, client } = renderWithIdx(<Sidebar />, { state });
+    const b = screen.getByTestId('sidebar-new-sandbox');
+    expect(b).toHaveAccessibleName(/New sandbox/);
+    await user.click(b);
+    await waitFor(() => expect(client.calls.some((c: { method: string }) => c.method === 'project.createSandbox')).toBe(true));
   });
 
   it('ticket 1259: New chat always shows its key, with a project in front too (⌘N follows the project in front, ticket 1162)', () => {
@@ -165,7 +183,10 @@ describe('IDX-249 sidebar folds', () => {
     const { store } = renderWithIdx(<Sidebar />, { state });
     act(() => store.setState({ activeProjectId: null }));
     expect(document.querySelector('[data-project-row="p1"]')).not.toBeNull();
+    // ticket 1728: p1 holds a pinned chat, so it stays listed after its tab closes; unpinned, it leaves.
     act(() => store.setState({ windowProjectIds: ['p2'] }));
+    expect(document.querySelector('[data-project-row="p1"]')).not.toBeNull();
+    act(() => store.setState({ sessions: { ...store.getState().sessions, b: { ...store.getState().sessions.b!, pinned: false } } }));
     expect(document.querySelector('[data-project-row="p1"]')).toBeNull();
   });
 });
