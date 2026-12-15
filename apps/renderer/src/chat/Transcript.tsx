@@ -286,7 +286,9 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
           </Button>
         </div>
       ) : null}
-      <div ref={logRef} role="log" aria-label="Transcript" aria-relevant="additions" aria-atomic="false" className={cn('mx-auto flex min-h-full w-full flex-col justify-start gap-transcript px-gutter pb-6 pt-6 [overflow-anchor:none] [&>:empty]:hidden', width)}>
+      {/* ticket 1738: shrink-0. A short chat's scroller is a flex column (bottom-aligned); this column used to shrink to the window's height while a
+          tall card overflowed it, so the sticky bottom fade (placed after it) sat in the middle of the card as a hard band. */}
+      <div ref={logRef} data-transcript-log role="log" aria-label="Transcript" aria-relevant="additions" aria-atomic="false" className={cn('mx-auto flex min-h-full w-full shrink-0 flex-col justify-start gap-transcript px-gutter pb-6 pt-6 [overflow-anchor:none] [&>:empty]:hidden', width)}>
         <div aria-hidden className="pointer-events-none sticky top-0 layer-sticky -mb-4 h-4 shrink-0 bg-linear-to-b from-background to-transparent" />
         <h2 className="sr-only">Transcript</h2>
         {/* ticket 1266: the earlier part of a chat that went on in another agent, as it was, above this chat's own messages. */}

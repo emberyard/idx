@@ -64,9 +64,26 @@ const messages = scene === 'empty'
   ? []
   : scene === 'queued'
     ? [user, assistant, queued]
-    : scene === 'long' || scene === 'error' || scene === 'approval' || scene === 'bypass'
+    : scene === 'long' || scene === 'error' || scene === 'approval' || scene === 'question' || scene === 'bypass'
       ? [user, assistant, makeMessage({ id: 'u2', sessionId: 's1', role: 'user', parts: [textPart('Show the approval on the same column.')], ts: now - CAPTURE_FIXTURE.fortySecMs }), makeMessage({ id: 'a2', sessionId: 's1', role: 'assistant', parts: [textPart('Waiting on you before I run the suite again.')], ts: now - CAPTURE_FIXTURE.twentySecMs })]
       : [user, assistant];
+
+/** ticket 1738: the owner's question card (a long question, three described options and Other) to check the card's box at any width. */
+const questionAsk = makePermission({
+  id: 'permq', sessionId: 's1', tool: 'AskUserQuestion', isQuestion: true, ts: now - CAPTURE_FIXTURE.fortyFiveSecMs,
+  input: { questions: [{
+    question: 'The phone build is ready and the learning step is still half done. Ship the phone build now with the learning step hidden, ship it without learning at all, or hold the release until learning is finished and tested end to end on a real phone?',
+    header: 'Ship', multiSelect: false,
+    options: [
+      { label: 'Ship now (Recommended)', description: 'Release today with the learning step hidden behind its switch; turn it on once it is tested.' },
+      { label: 'Phone first, no learning', description: 'Release the phone build alone and take the learning step out of this release entirely.' },
+      { label: 'Hold', description: 'Wait until learning is finished and tested on a real phone, then release both together.' },
+    ],
+  }] },
+});
+const pending = scene === 'approval'
+  ? [makePermission({ id: 'perm1', sessionId: 's1', tool: 'Bash', input: { command: 'pnpm test' }, ts: now - CAPTURE_FIXTURE.fortyFiveSecMs })]
+  : scene === 'question' ? [questionAsk] : [];
 
 const host = createFakeHost({
   'project.list': () => [project],
@@ -84,8 +101,8 @@ const host = createFakeHost({
     layout: { sidebarOpen: true, activeSessionByProject: scene === 'empty' || draftOnly ? {} : { p1: 's1' }, rightPanel: acct && !draftOnly ? 'details' : 'closed' },
   } as never],
   'session.list': () => scene === 'empty' ? [] : [session],
-  'session.messages': () => ({ messages, pendingPermissions: scene === 'approval' ? [makePermission({ id: 'perm1', sessionId: 's1', tool: 'Bash', input: { command: 'pnpm test' }, ts: now - CAPTURE_FIXTURE.fortyFiveSecMs })] : [] }),
-  'attention.list': () => scene === 'approval' ? [{ sessionId: 's1', projectId: 'p1', kind: 'permission', since: now - CAPTURE_FIXTURE.fortyFiveSecMs }] as never : [],
+  'session.messages': () => ({ messages, pendingPermissions: pending }),
+  'attention.list': () => pending.length > 0 ? [{ sessionId: 's1', projectId: 'p1', kind: 'permission', since: now - CAPTURE_FIXTURE.fortyFiveSecMs }] as never : [],
 });
 
 const store = createIdxStore('w1', {
@@ -98,7 +115,7 @@ const store = createIdxStore('w1', {
   activeSessionByProject: scene === 'empty' || draftOnly ? {} : { p1: 's1' },
   messages: scene === 'empty' ? {} : { s1: messages },
   messagesLoad: scene === 'empty' ? {} : { s1: { status: 'ready', error: null } },
-  permissions: scene === 'approval' ? { s1: [makePermission({ id: 'perm1', sessionId: 's1', tool: 'Bash', input: { command: 'pnpm test' }, ts: now - CAPTURE_FIXTURE.fortyFiveSecMs })] } : {},
+  permissions: pending.length > 0 ? { s1: pending } : {},
   sidebarOpen: true,
   view: 'chat',
   draft: scene === 'bypass' ? { model: null, mode: 'bypass', profileId: 'personal' } : { model: null, mode: 'ask', profileId: acct ? 'claude-main' : profiles.some((p) => p.id === q.get('cli')) ? q.get('cli')! : 'personal' },

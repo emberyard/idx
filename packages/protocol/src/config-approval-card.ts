@@ -123,8 +123,9 @@ export const SERIOUS_APPROVAL = {
 } as const;
 
 export const APPROVAL_CARD = {
-  /** A request card never takes more than this share of the thread's height; past it the card scrolls inside, so the text it refers to stays readable above. */
-  maxShare: 0.55,
+  /** A request card grows to its content up to this share of the thread's visible height (its padding left out); past it the middle scrolls
+   *  inside the card and the answer buttons stay in view (ticket 1738: 0.55 cut a three-option question in half on a wide, short window). */
+  maxShare: 1,
   /** ...but never less than this many px: room for the header, the question, two options and the answer buttons. */
   minPx: 300,
   /** The quiet decision line in the transcript names the command, cut to this many characters. */
