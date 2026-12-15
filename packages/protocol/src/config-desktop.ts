@@ -358,6 +358,10 @@ export const UPDATE_READY = {
   nothing: 'Nothing is running.',
   restartNow: 'Restart now',
   whenFinish: 'When they finish',
+  /** IDX-1735: folds the card away; the footer icon brings it back. */
+  later: 'Later',
+  /** IDX-1735: local-storage key holding the build the person put off (this window's prefs). */
+  putOffKey: 'idx.updateReady.putOff',
   chats: (working: number, waiting: number): string => {
     const part = (n: number, what: string): string => `${n} ${n === 1 ? 'chat' : 'chats'} ${what}`;
     return [working > 0 ? part(working, 'to finish') : '', waiting > 0 ? part(waiting, 'for your answer') : ''].filter(Boolean).join(' and ');
