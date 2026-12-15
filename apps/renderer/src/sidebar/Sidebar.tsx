@@ -1,9 +1,9 @@
 import { useEdgeFadeY } from '../lib/useEdgeFade';
 import { useProjectCardsSync } from '../projects/cards';
 import { hintShortcut } from '../keys/hints';
-import { APP_MEMORY, keysFor, PHONE_ENTRY, SIDEBAR_FOOTER, SIDEBAR_LAYOUT, SIDEBAR_NAV, shortcutInfo } from '#config';
+import { ACTION_COPY, APP_MEMORY, keysFor, PHONE_ENTRY, SIDEBAR_FOOTER, SIDEBAR_LAYOUT, SIDEBAR_NAV, shortcutInfo } from '#config';
 
-import { Bell, BookOpen, ChevronDown, CircleAlert, Gauge, MessageSquarePlus, Search, Settings, Smartphone, SquarePen } from 'lucide-react';
+import { Bell, BookOpen, ChevronDown, CircleAlert, FlaskConical, Gauge, MessageSquarePlus, Search, Settings, Smartphone, SquarePen } from 'lucide-react';
 import type React from 'react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { useArchive } from '../archive/useArchive';
@@ -43,11 +43,12 @@ import { usePrefs } from '../theme/prefs';
 import { UpdateCentreEngine } from '../shell/UpdateCentre';
 import { StatusUpdateSlot } from '../shell/StatusUpdateSlot';
 
-function NavItem({ icon, label, keys, current, onClick, testId, roving, strong = false, hideKey = false }: { icon: ReactNode; label: string; keys?: string | undefined; current: boolean; onClick: () => void; testId?: string; roving?: boolean; /** The row that does the daily thing (New chat) reads in the full ink; the others in the quiet one. */ strong?: boolean; /** The key still opens the row's hint when it is pressed; it is just not drawn. */ hideKey?: boolean }) {
+function NavItem({ icon, label, keys, current, onClick, testId, roving, strong = false, hideKey = false, trailing }: { icon: ReactNode; label: string; keys?: string | undefined; current: boolean; onClick: () => void; testId?: string; roving?: boolean; /** The row that does the daily thing (New chat) reads in the full ink; the others in the quiet one. */ strong?: boolean; /** The key still opens the row's hint when it is pressed; it is just not drawn. */ hideKey?: boolean; /** ticket 1734: a button kept at the row's right edge, always shown. */ trailing?: ReactNode }) {
   // ticket 1164 (K2): the nav row is the kit `Row` (nav, 32). The key hint sits at the right edge.
   const shownKeys = hideKey ? undefined : keys;
   return (
     <Row variant="nav" size="md" title={label} leading={icon} selected={false}
+      {...(trailing ? { trailing, trailingOnHover: false } : {})}
       onClick={() => { onClick(); if (keys) hintShortcut(keys, label); }}
       controlProps={{ ...(testId ? { 'data-testid': testId } : {}), ...(roving ? { 'data-roving': 'nav' } : {}), 'aria-current': current ? 'true' : undefined, className: cn(strong ? '[&_[data-row-title]]:text-sidebar-foreground' : '[&_[data-row-title]]:text-sidebar-muted-foreground', current && '[&_[data-row-title]]:text-sidebar-foreground') }}
       {...(shownKeys ? { meta: <span data-nav-key className="font-mono type-caption text-sidebar-header-foreground">{formatShortcut(shownKeys)}</span> } : {})} />
@@ -113,6 +114,11 @@ export function Sidebar() {
                 row starts a chat in it. */}
             {/* Design v5: three rows, one look. New chat reads in the full ink and carries its key; the project in front is where it starts (ticket 886, 1162). */}
             <NavItem roving strong testId="sidebar-new-chat" icon={<SquarePen aria-hidden className="size-icon shrink-0 text-sidebar-muted-foreground" />} label="New chat" keys={keysFor('chat.new')} current={onNewChat}
+              trailing={(
+                <Tooltip label={ACTION_COPY.newSandbox} keys={keysFor('sandbox.new')}>
+                  <IconButton label={ACTION_COPY.newSandbox} size="xs" variant="quiet" data-testid="sidebar-new-sandbox" onClick={() => void actions.newSandbox()}><FlaskConical /></IconButton>
+                </Tooltip>
+              )}
               onClick={() => { void actions.newChat(); const k = keysFor('chat.new'); if (k) hintShortcut(k, 'New chat'); }} />
             <NavItem roving testId="nav-search" icon={<Search aria-hidden className="size-icon shrink-0 text-sidebar-muted-foreground" />} label="Search" keys={keysFor('palette')} current={false}
               onClick={() => store.setState({ paletteOpen: true })} />

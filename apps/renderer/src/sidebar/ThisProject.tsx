@@ -2,7 +2,7 @@ import { hintSwitch } from '../keys/hints';
 import { ALL_CHATS, RENDERER, SIDEBAR_LAYOUT, SIDEBAR_NAV } from '#config';
 import { useSidebarFold } from './layout';
 import { MessageSquarePlus } from 'lucide-react';
-import { Button, Row, Tooltip, Truncate } from '../ui';
+import { Button, IconButton, Row, Tooltip, Truncate } from '../ui';
 import { useMemo, useRef, useState } from 'react';
 import { useOpenInEntries } from '../lib/editor';
 import { useNow } from '../lib/useNow';
@@ -93,7 +93,7 @@ export function ThisProject({ projectId, header = true }: { projectId: string; h
             </div>
           ) : (
             <div className="group relative mt-1" data-reveal-group="" data-menu-open={menuOpen || undefined} data-this-project-row>
-              <h2 data-section-head className={cn('group-label flex h-control-sm items-center gap-2 rounded-md pr-2 transition-quick group-hover:pr-24 group-focus-within:pr-24 group-data-[menu-open]:pr-24')}>
+              <h2 data-section-head className={cn('group-label flex h-control-sm items-center gap-2 rounded-md pr-8 transition-quick group-hover:pr-24 group-focus-within:pr-24 group-data-[menu-open]:pr-24')}>
                 <Tooltip label={SIDEBAR_LAYOUT.copy.foldHint} className="flex min-w-0 flex-1">
                   <Button variant="quiet" size="xs" aria-expanded={fold.open} onClick={() => fold.set(!fold.open)}
                     className="min-w-0 flex-1 justify-start gap-2 text-sidebar-header-foreground hover:text-sidebar-foreground">
@@ -103,8 +103,14 @@ export function ThisProject({ projectId, header = true }: { projectId: string; h
                   </Button>
                 </Tooltip>
               </h2>
-              <RowActions label="Project actions" menuOpen={menuOpen} onMenuOpenChange={setMenuOpen} dotsRef={dots} className="top-0.5"
-                {...(fold.open ? { find: { label: ALL_CHATS.copy.viewAllIn(name), run: () => actions.openAllChats(projectId) }, newChat: { label: ALL_CHATS.copy.newChatIn(name), run: () => void actions.newChatInProject(projectId) } } : {})}
+              {/* ticket 1734: the project's New chat is always on its header, folded or open, hover or not; the other actions reveal beside it. */}
+              <span className="absolute top-0.5 right-1 flex items-center">
+                <Tooltip label={SIDEBAR_NAV.copy.newChatNamed(name)}>
+                  <IconButton label={SIDEBAR_NAV.copy.newChatNamed(name)} size="xs" variant="quiet" data-row-new-chat data-testid="row-new-chat" onClick={() => void actions.newChatInProject(projectId)}><MessageSquarePlus /></IconButton>
+                </Tooltip>
+              </span>
+              <RowActions label="Project actions" menuOpen={menuOpen} onMenuOpenChange={setMenuOpen} dotsRef={dots} className="top-0.5 right-8"
+                {...(fold.open ? { find: { label: ALL_CHATS.copy.viewAllIn(name), run: () => actions.openAllChats(projectId) } } : {})}
                 entries={() => placeMenu(project, actions, { rename: () => setRenaming(true), openIn, places: placeTargets(store.getState(), projectId), close: () => actions.closeProject(projectId) })} />
             </div>
           )}

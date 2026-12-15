@@ -19,7 +19,7 @@ export function RowActions({ label, newChat, newChatAlways = false, find, menuOp
   newChat?: { label: string; keys?: string | undefined; run: () => void } | undefined;
   /** ticket 1264: an open project group's button: all its chats on the All chats page (search, filters, select many); the same chat-list icon as the All chats page. */
   find?: { label: string; run: () => void } | undefined;
-  /** ticket 1557: the New chat mark stays on screen, faint, and goes to full strength with the row's other actions. Only with `inRow` and a Row that has `trailingOnHover={false}` (the column is always there, so nothing moves on hover). */
+  /** ticket 1557, ticket 1734: the New chat mark stays on screen at full strength, hover or not. Only with `inRow` and a Row that has `trailingOnHover={false}` (the column is always there, so nothing moves on hover). */
   newChatAlways?: boolean;
   menuOpen: boolean;
   onMenuOpenChange(open: boolean): void;
@@ -37,7 +37,7 @@ export function RowActions({ label, newChat, newChatAlways = false, find, menuOp
   ) : null;
   return (
     <>
-    {always ? <span data-reveal="" data-reveal-faint="" className="flex items-center">{newChatButton}</span> : null}
+    {always ? <span data-always-new-chat="" className="flex items-center">{newChatButton}</span> : null}
     {/* ticket 1339: in a kit Row the Row's trailing slot is the reveal; elsewhere these actions are a kit Reveal inside the header's reveal group. */}
     <Reveal as="div" shown={menuOpen} className={inRow ? 'flex items-center gap-0.5' : cn('absolute right-1 top-1 flex items-center gap-0.5', className)}
       {...(inRow && !always ? { 'data-reveal': undefined } : {})}>

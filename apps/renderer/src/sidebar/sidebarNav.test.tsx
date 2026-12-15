@@ -122,8 +122,29 @@ describe('IDX-249 sidebar folds', () => {
     await user.click(nav);
     await waitFor(() => expect(store.getState().activeProjectId).toBeNull());
     expect(store.getState().view).toBe('chat');
-    expect(store.getState().homeIn).toBe('p1'); // the project in front stays selected in the In row: a chat started there goes to it
-    expect(homeTargetProject(store.getState())).toBe('p1');
+    // ticket 1734: a normal chat, no project selected, whatever project is in front.
+    expect(store.getState().homeIn).toBeNull();
+    expect(homeTargetProject(store.getState())).toBeNull();
+  });
+
+  it('ticket 1734: every project header has its own always-shown New chat that opens a draft in that project', async () => {
+    const { user, store } = renderWithIdx(<Sidebar />, { state: { ...state, nav: navFromSaved({ expanded: ['p1'] }) } });
+    for (const id of ['p1', 'p2']) {
+      const b = document.querySelector<HTMLElement>(`[data-project-row="${id}"] [data-row-new-chat], [data-this-project="${id}"] [data-this-project-row] [data-row-new-chat]`);
+      expect(b).not.toBeNull();
+      expect(b!.closest('[data-reveal]')).toBeNull();
+      expect(b).toHaveAccessibleName(/^New chat in /);
+    }
+    await user.click(document.querySelector<HTMLElement>('[data-project-row="p2"] [data-row-new-chat]')!);
+    await waitFor(() => expect(store.getState().activeProjectId).toBe('p2'));
+  });
+
+  it('ticket 1734: New sandbox sits beside the top New chat and runs the sandbox action', async () => {
+    const { user, client } = renderWithIdx(<Sidebar />, { state });
+    const b = screen.getByTestId('sidebar-new-sandbox');
+    expect(b).toHaveAccessibleName(/New sandbox/);
+    await user.click(b);
+    await waitFor(() => expect(client.calls.some((c: { method: string }) => c.method === 'project.createSandbox')).toBe(true));
   });
 
   it('ticket 1259: New chat always shows its key, with a project in front too (⌘N follows the project in front, ticket 1162)', () => {
