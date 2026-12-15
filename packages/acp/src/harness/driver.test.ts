@@ -418,6 +418,14 @@ describe('AcpHarnessDriver', () => {
     expect(a.spawnArgs).toHaveLength(1)
   })
 
+  it('IDX-1737: a model the running CLI refuses on relaunch reads as an error, never as ready', async () => {
+    const a = agent()
+    const { d } = make(a)
+    await d.start({ cwd: '/tmp', mode: 'ask', profileEnv: {}, model: 'm1' })
+    await d.resume({ cwd: '/tmp', mode: 'ask', profileEnv: {}, providerSessionId: d.providerSessionId!, model: 'nope' })
+    expect(d.status).toBe('error')
+  })
+
   it('no resume support at all fails out loud', async () => {
     const a = agent()
     const { d, ev } = make(a, { ...SAMPLE, capabilities: { ...SAMPLE.capabilities, resume: 'none' } })
