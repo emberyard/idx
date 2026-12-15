@@ -137,7 +137,7 @@ describe('Sidebar (ticket 66): project-first', () => {
       const mark = document.querySelector(`[data-project-row="${id}"] [data-row-new-chat]`);
       expect(mark).not.toBeNull();
       expect(mark).toHaveAccessibleName(/^New chat in /);
-      expect(mark!.closest('[data-reveal-faint]')).not.toBeNull();
+      expect(mark!.closest('[data-reveal]')).toBeNull(); // ticket 1734: full strength, never a reveal
     }
     // the row's body never narrows on hover: the actions column is always there
     expect(document.querySelector('[data-project-row="p1"] [data-reveal-narrow]')).toBeNull();

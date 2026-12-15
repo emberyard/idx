@@ -1274,10 +1274,9 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
         draft: { ...s.draft, ...draftDefaults(s, own) },
       };
     }
-    // The project in front stays selected in the start screen's In row (so a chat started there still goes to it); a start screen already open keeps its
-    // choice; with nothing in front (launch, Home, a quick chat) no project is selected.
-    const front = s.activeProjectId ? thisProjectId(s) : null;
-    const keep = front && !isQuickChat(s.projects[front]) ? front : s.activeProjectId ? null : s.homeIn ?? null;
+    // ticket 1734: New chat (the top button, the key, the menu) is a normal chat with no project, whatever project is in front; a start screen already open keeps
+    // its In choice. A chat in one project starts from that project's own New chat mark.
+    const keep = s.activeProjectId ? null : s.homeIn ?? null;
     return {
     activeProjectId: null,
     homeIn: keep,

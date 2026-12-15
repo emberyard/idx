@@ -89,8 +89,8 @@ async function sendText(M, text) {
 // ticket 790: the "New chat" text row exists only while the project has no chats. After that, the same action is the header +.
 const newChatIn = (M, projectId) => M.eval(`(() => {
   const empty = document.querySelector('[data-new-chat-in="${projectId}"]');
-  // IDX-1221 (#1100) / IDX-1259 (#1137): the project-in-front header lost its +; the sidebar's one New chat button starts a chat there.
-  const plus = document.querySelector('[data-this-project-row] [data-row-new-chat]') ?? document.querySelector('[data-testid=sidebar-new-chat]');
+  // IDX-1734: the project-in-front header has its + (always shown); the sidebar's top New chat starts a chat with no project.
+  const plus = document.querySelector('[data-this-project-row] [data-row-new-chat]');
   const b = empty ?? plus;
   if (b) b.click();
   return !!b;
