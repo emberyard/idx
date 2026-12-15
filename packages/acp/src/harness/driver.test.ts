@@ -407,6 +407,17 @@ describe('AcpHarnessDriver', () => {
     await expect(d.setModel('nope')).rejects.toThrow(/kept m2/)
   })
 
+  it('IDX-1737: relaunching a running chat with another model applies that model (a failed chat keeps its process)', async () => {
+    const a = agent()
+    const { d } = make(a)
+    await d.start({ cwd: '/tmp', mode: 'ask', profileEnv: {}, model: 'm1' })
+    const sets = () => a.sent.filter((m) => m.method === 'session/set_config_option' && (m.params as { configId: string }).configId === 'model').map((m) => (m.params as { value: string }).value)
+    expect(sets()).toEqual([])
+    await d.resume({ cwd: '/tmp', mode: 'ask', profileEnv: {}, providerSessionId: d.providerSessionId!, model: 'm2' })
+    expect(sets()).toEqual(['m2'])
+    expect(a.spawnArgs).toHaveLength(1)
+  })
+
   it('no resume support at all fails out loud', async () => {
     const a = agent()
     const { d, ev } = make(a, { ...SAMPLE, capabilities: { ...SAMPLE.capabilities, resume: 'none' } })
