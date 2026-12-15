@@ -5,6 +5,7 @@
     "The phone web app keeps Stop beside Send while a chat works, so you can send a message without stopping the turn."
   ],
   "improved": [
+    "New chat at the top starts a chat with no project, each project row has its own New chat, and a New sandbox button sits beside New chat.",
     "A pinned chat stays in its own project, first in that project's list. The separate Pinned group in the sidebar is gone; a project that holds a pinned chat stays listed even with its tab closed.",
     "Run without asking never holds a kill. When a kill would hit the app itself it runs with one plain notice and a row in the approvals log; when the app cannot tell, it keeps a quiet log row.",
     "The Update ready card counts every chat the sidebar shows as working, including chats whose programs still run.",
