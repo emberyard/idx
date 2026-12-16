@@ -514,7 +514,7 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
       {/* ticket 817: one line: a long title gives way (ellipsis, full text on hover) instead of pushing the CLI mark onto a second header line. */}
       {/* The title sizes to its text and gives way first; the CLI mark sits right after it on the same line (never under it, where the
           title's box ran over the mark), and the model name shrinks after the title. The row itself never grows past the header. */}
-      <div className="flex min-h-control-sm min-w-0 max-w-full flex-initial shrink flex-nowrap items-center gap-2 overflow-hidden text-sm">
+      <div className={cn('flex min-h-control-sm min-w-0 max-w-full shrink flex-nowrap items-center gap-2 overflow-hidden text-sm', editing ? 'flex-1' : 'flex-initial')} data-testid="header-title-row">
         {place ? <Truncate text={projectLabel(place)} className="max-w-1/3 shrink-0 text-muted-foreground" /> : null}
         {place ? <ChevronRight aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" /> : null}
         {crumb ? (
@@ -535,7 +535,7 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
           </span>
         ) : crumb !== null && crumb.itemTitle !== null ? null : editing ? (
           // ticket 180: the field opens with the FULL text behind a shortened title; leaving it as is renames nothing.
-          <InlineEdit label="Chat title" className={cn('min-w-0 flex-1 font-medium', noDrag)} value={session.titleFull ?? title} onDone={(next) => { setEditing(false); if (next !== null && next.trim() !== (session.titleFull ?? title)) void sa.renameSession(sessionId, next); }} />
+          <InlineEdit label="Chat title" className={cn('w-full min-w-0 flex-1 font-medium', noDrag)} value={session.titleFull ?? title} onDone={(next) => { setEditing(false); if (next !== null && next.trim() !== (session.titleFull ?? title)) void sa.renameSession(sessionId, next); }} />
         ) : (
           // ticket 1207: the title never collapses (it keeps room for about 12 characters, the marks after it give way first) and a long one
           // is cut in the middle, so both its start and its end stay readable (full text on hover).

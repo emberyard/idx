@@ -1,7 +1,8 @@
 import type { ComponentProps } from 'react';
 import { cn } from '../lib/cn';
 import { Loader } from './Loader';
-import { Tooltip } from './Tooltip';
+import { useContext } from 'react';
+import { Tooltip, TipScope } from './Tooltip';
 
 /** ticket 1164 (wave 3): the variants of the contract (`KIT.Button`). */
 export type ButtonVariantName = 'primary' | 'secondary' | 'ghost' | 'quiet' | 'danger';
@@ -91,11 +92,13 @@ export interface IconButtonProps extends Omit<ButtonProps, 'aria-label' | 'varia
   /** The four contract variants; the other Button names still pass through so today's call sites keep their look. */
   variant?: IconButtonVariant | ButtonVariant;
   shape?: 'square' | 'round';
-  /** Wraps the button in a `Tooltip` with `label` (and `keys`). Off by default: a button that already sits in its own Tooltip keeps one. */
+  /** Wraps the button in a `Tooltip` with `label` (and `keys`). ticket 1802: ON by default, so every icon button names itself on hover; off inside a Tooltip or a menu row (which already name it), or with `tooltip={false}`. */
   tooltip?: boolean;
   keys?: string;
 }
-export function IconButton({ label, variant = 'ghost', size = 'md', shape = 'square', tooltip = false, keys, className, ...rest }: IconButtonProps) {
+export function IconButton({ label, variant = 'ghost', size = 'md', shape = 'square', tooltip, keys, className, ...rest }: IconButtonProps) {
+  const inTip = useContext(TipScope);
+  const showTip = tooltip ?? !inTip;
   const isSubtle = variant === 'subtle';
   const button = (
     <Button
@@ -109,5 +112,5 @@ export function IconButton({ label, variant = 'ghost', size = 'md', shape = 'squ
       data-variant={isSubtle ? 'subtle' : canonical(variant)}
     />
   );
-  return tooltip ? <Tooltip label={label} {...(keys ? { keys } : {})}>{button}</Tooltip> : button;
+  return showTip ? <Tooltip bare describe={false} label={label} {...(keys ? { keys } : {})}>{button}</Tooltip> : button;
 }
