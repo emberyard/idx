@@ -149,14 +149,14 @@ function PreviewPane({ c, now, onOpen }: { c: AllChatItem | null; now: number; o
   return (
     <aside data-testid="all-chats-preview" data-preview-chat={c.id} aria-label={P.label} className="flex w-2/5 min-w-0 shrink-0 flex-col gap-3 overflow-y-auto border-l border-border pl-5">
       <div className="flex min-w-0 flex-col gap-1">
-        <h2 className="type-ui font-semibold text-foreground">{c.title}</h2>
+        <h2 className="card-title text-foreground">{c.title}</h2>
         <p className="flex items-center gap-1.5 type-meta text-muted-foreground">
           {c.agent ? <CliMark agent={c.agent} always /> : null}
           <span>{P.meta([c.projectName, formatAge(now - c.lastAt)])}</span>
         </p>
       </div>
-      {c.summary ? <section className="flex flex-col gap-1"><h3 className="type-caption text-muted-foreground">{P.now}</h3><p data-testid="all-chats-preview-summary" className="type-ui text-foreground">{c.summary}</p></section> : null}
-      {last && last !== c.summary ? <section className="flex flex-col gap-1"><h3 className="type-caption text-muted-foreground">{P.lastMessage}</h3><p className="border-l border-border pl-3 type-ui text-muted-foreground">{last}</p></section> : null}
+      {c.summary ? <section className="flex flex-col gap-1"><h3 className="group-label text-muted-foreground">{P.now}</h3><p data-testid="all-chats-preview-summary" className="type-ui text-foreground">{c.summary}</p></section> : null}
+      {last && last !== c.summary ? <section className="flex flex-col gap-1"><h3 className="group-label text-muted-foreground">{P.lastMessage}</h3><p className="border-l border-border pl-3 type-ui text-muted-foreground">{last}</p></section> : null}
       <div className="flex items-center gap-2">
         <Button size="sm" variant="secondary" data-testid="all-chats-preview-open" onClick={onOpen}>{C.open}</Button>
         {c.session ? <Button size="sm" variant="quiet" data-testid="all-chats-preview-pin" onClick={() => void actions.setPinned(c.id, !c.pinned)}>{c.pinned ? C.unpinFromSidebar : C.pinToSidebar}</Button> : null}
