@@ -5157,10 +5157,13 @@ export const ALL_CHATS = {
   settleIdleMs: 2 * 24 * 60 * 60_000,
   settleMergedQuietMs: 60 * 60_000,
   sorts: ['recent', 'name', 'project'] as const,
-  /** Row height (px) of the list: two lines (title, then project and preview). */
-  rowPx: 56,
-  /** The preview pane shows from this page width (px); narrower pages show the list alone. */
-  previewMinPx: 1100,
+  /** Row height (px) of the list: one line (ticket 1790: the title with what it did after it). */
+  rowPx: 36,
+  /** ticket 1790: the preview pane beside the list shows from this page width (px); narrower pages show the list alone. */
+  previewMinPx: 1600,
+  /** ticket 1790: the list is grouped by when the chat last had activity, newest group first. A chat is in the first group it fits. `weekDays` = days back that still count as this week. */
+  groups: ['today', 'yesterday', 'week', 'older'] as const,
+  weekDays: 7,
   /** The last messages the preview pane reads for the highlighted chat, and the wait before it asks (ms) while the arrow keys move. */
   previewMessages: 6,
   previewDelayMs: 120,
@@ -5177,6 +5180,15 @@ export const ALL_CHATS = {
     /** IDX-1711: `project` names where each chat lives (closed projects included), so every project's latest chats read at a glance. */
     columns: { chat: 'Chat', project: 'Project', where: 'Where it started', state: 'State', last: 'Last activity' },
     where: { app: 'In the app', outside: 'Outside' },
+    /** ticket 1790: the group headings of the list (by last activity) and the preview pane beside it. */
+    groupTitles: { today: 'Today', yesterday: 'Yesterday', week: 'This week', older: 'Older' } as Readonly<Record<'today' | 'yesterday' | 'week' | 'older', string>>,
+    preview: {
+      label: 'Chat preview',
+      now: 'What it did',
+      lastMessage: 'Last message',
+      meta: (parts: readonly string[]): string => parts.filter(Boolean).join(' \u00b7 '),
+      empty: 'Pick a chat to see it here.',
+    },
     outsideHint: 'Started directly in an agent\u2019s own tool',
     pinToSidebar: 'Pin to sidebar',
     unpinFromSidebar: 'Unpin from sidebar',
@@ -7039,6 +7051,10 @@ export function editorLabel(choice: EditorChoice): string {
 
 /** Files panel (audit Next): the filter box lists the whole project once (host caps at FILES.treeMaxEntries). */
 export const FILES_PANEL = {
+  /** ticket 1778: the tree's width in px (the same numbers as the `file-tree*` size tokens; a test ties them), and the least width the preview keeps beside it. */
+  tree: { default: 288, min: 180, max: 560, previewMin: 240 },
+  /** ticket 1778: the tree's divider, for the screen reader. */
+  resizeTree: 'Resize file list',
   /** IDX-512: rows drawn per folder at first; the rest sit behind "Show more" (a folder can hold thousands). */
   rowChunk: 300,
   /** A folder still loading after this long shows what it is doing. */

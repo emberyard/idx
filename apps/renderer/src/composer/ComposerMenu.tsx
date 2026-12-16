@@ -1,11 +1,11 @@
 import { COMPOSER, REWIND } from '#config';
-import { File, Folder, SquareSlash, SquareTerminal } from 'lucide-react';
+import { SquareSlash, SquareTerminal } from 'lucide-react';
 import { size } from '@idx/tokens';
 import { useEffect, useMemo, useRef } from 'react';
 import type { SlashCommand } from '../host/rpc';
 import { useAsync } from '../lib/useAsync';
 import { useClient, useIdx } from '../store/context';
-import { Card, Listbox, TextLink, type ListboxOption, SkeletonList } from '../ui';
+import { Card, FileIcon, Listbox, TextLink, type ListboxOption, SkeletonList } from '../ui';
 import { AnchoredLayer } from '../ui/AnchoredLayer';
 import { flattenEntries, isTerminalOnly, rankCommands, rankPaths, type Trigger } from './trigger';
 
@@ -59,7 +59,7 @@ export function ComposerMenu({ trigger, projectId, sessionId, activeId, onActive
           id: e.kind === 'dir' ? `${e.path}/` : e.path,
           label: e.kind === 'dir' ? `${base}/` : base,
           ...(dir ? { description: dir } : {}),
-          icon: e.kind === 'dir' ? <Folder aria-hidden /> : <File aria-hidden />,
+          icon: <FileIcon name={base} kind={e.kind === 'dir' ? 'dir' : 'file'} />,
         };
       });
     }

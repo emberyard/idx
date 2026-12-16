@@ -567,7 +567,8 @@ export const size = {
   'panel-rail': '44px',
   /** IDX-1259: the risk stripe on the left edge of an approval, question or form card, and the tallest a command well grows before it scrolls. */
   'risk-stripe': '3px', 'code-well-max': '240px',
-  panel: '540px', 'panel-min': '320px', 'rewind-panel': '480px', 'file-tree': '240px',
+  panel: '540px', 'panel-min': '320px', 'rewind-panel': '480px', /** ticket 1778: the Files tree's default width, and the least and most the divider allows (FILES_PANEL.tree holds the same numbers). */
+  'file-tree': '288px', 'file-tree-min': '180px', 'file-tree-max': '560px',
   /**
    * IDX-65 Browser panel: device W/H fields, the console drawer, the start page column, a tab title's cap. IDX-631: a tab never
    * shrinks below `browser-tab-min` (its title stays readable; tabs that do not fit go to "N more", by measured width). The minimum
@@ -733,6 +734,9 @@ export const effect = {
   'disabled-opacity': '0.60',
   /* ticket 1557: a control that is always there but quiet until its row is active (the per-project New chat mark). Live ink at rest, just under the held-control .60 so it reads quiet but is never mistaken for disabled by its tooltip and hover. */
   'faint-opacity': '0.55',
+  /** ticket 1777: file-type and folder icons keep their own hues, a little calmer so a long tree stays quiet in dark and light. One pair, used by ui/FileIcon.tsx only. */
+  'file-icon-saturate': '0.85',
+  'file-icon-opacity': '0.92',
   'backdrop-blur': '4px',
   grain:
     `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='256' height='256'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")`,

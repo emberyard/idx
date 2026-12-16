@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { MASTER_CHAT } from '#config';
 import { useLabsStore } from '../store/labs';
@@ -229,5 +229,99 @@ describe('IDX-1587 Work view on the All chats page', () => {
     client.emit('work.changed', { itemIds: [data[1]!.id], at: now });
     await waitFor(() => expect(cell('c1', 'priority')).toHaveTextContent('Low'));
     expect(cell('c1', 'ticket')).toHaveTextContent('IDX-9');
+  });
+});
+
+describe('ticket 1790 All chats: one line per chat, groups, preview at wide widths', () => {
+  const startOfToday = new Date(new Date(now).getFullYear(), new Date(now).getMonth(), new Date(now).getDate()).getTime();
+  const mk = (id: string, lastActivityAt: number, over: Record<string, unknown> = {}) => makeSession({ id, projectId: 'p1', title: `Title ${id}`, titleSource: 'user', lastEventAt: lastActivityAt, lastActivityAt, createdAt: lastActivityAt - 1, ...over });
+  const dated = { ...state, attention: [], sessions: {
+    t1: mk('t1', now - 1000, { preview: 'compared the two prices' }),
+    t2: mk('t2', now - 2000),
+    y1: mk('y1', startOfToday - 3_600_000),
+    o1: mk('o1', startOfToday - 30 * 86_400_000),
+  } };
+  const width = (w: number) => Object.defineProperty(HTMLElement.prototype, 'clientWidth', { configurable: true, get: () => w });
+  afterEach(() => { delete (HTMLElement.prototype as { clientWidth?: number }).clientWidth; });
+
+  it('groups chats under Today / Yesterday / Older by last activity, one line each', () => {
+    noOutside();
+    renderWithIdx(<AllChatsPage />, { state: dated });
+    expect(groups()).toEqual(['Today2 chats', 'Yesterday1 chat', 'Older1 chat']);
+    expect(shown()).toEqual(['t1', 't2', 'y1', 'o1']);
+    const row = list().querySelector<HTMLElement>('[data-all-chat="t1"]')!;
+    expect(row.querySelector('[data-chat-line]')).toHaveTextContent('Title t1');
+    expect(within(row).getByText('compared the two prices').closest('[data-chat-line]')).not.toBeNull();
+  });
+  it('the preview pane shows only on a wide page', async () => {
+    noOutside();
+    width(1200);
+    const { unmount } = renderWithIdx(<AllChatsPage />, { state: dated });
+    expect(screen.queryByTestId('all-chats-preview')).toBeNull();
+    unmount();
+    width(1800);
+    renderWithIdx(<AllChatsPage />, { state: dated });
+    const pane = await screen.findByTestId('all-chats-preview');
+    expect(pane).toHaveAttribute('data-preview-chat', 't1');
+    expect(screen.getByTestId('all-chats-preview-summary')).toHaveTextContent('compared the two prices');
+  });
+  it('Up / Down move over chats (headings skipped), the preview follows, Enter opens', async () => {
+    noOutside();
+    width(1800);
+    const { user, store } = renderWithIdx(<AllChatsPage />, { state: dated });
+    await screen.findByTestId('all-chats-preview');
+    const search = screen.getByRole('searchbox');
+    fireEvent.keyDown(search, { key: 'ArrowDown' });
+    fireEvent.keyDown(search, { key: 'ArrowDown' });
+    await waitFor(() => expect(screen.getByTestId('all-chats-preview')).toHaveAttribute('data-preview-chat', 'y1'));
+    await user.keyboard('{Enter}');
+    await waitFor(() => expect(store.getState().activeProjectId).toBe('p1'));
+  });
+});
+
+describe('ticket 1790 All chats: one line per chat, groups, preview at wide widths', () => {
+  const startOfToday = new Date(new Date(now).getFullYear(), new Date(now).getMonth(), new Date(now).getDate()).getTime();
+  const mk = (id: string, lastActivityAt: number, over: Record<string, unknown> = {}) => makeSession({ id, projectId: 'p1', title: `Title ${id}`, titleSource: 'user', lastEventAt: lastActivityAt, lastActivityAt, createdAt: lastActivityAt - 1, ...over });
+  const dated = { ...state, attention: [], sessions: {
+    t1: mk('t1', now - 1000, { preview: 'compared the two prices' }),
+    t2: mk('t2', now - 2000),
+    y1: mk('y1', startOfToday - 3_600_000),
+    o1: mk('o1', startOfToday - 30 * 86_400_000),
+  } };
+  const width = (w: number) => Object.defineProperty(HTMLElement.prototype, 'clientWidth', { configurable: true, get: () => w });
+  afterEach(() => { delete (HTMLElement.prototype as { clientWidth?: number }).clientWidth; });
+
+  it('groups chats under Today / Yesterday / Older by last activity, one line each', () => {
+    noOutside();
+    renderWithIdx(<AllChatsPage />, { state: dated });
+    expect(groups()).toEqual(['Today2 chats', 'Yesterday1 chat', 'Older1 chat']);
+    expect(shown()).toEqual(['t1', 't2', 'y1', 'o1']);
+    const row = list().querySelector<HTMLElement>('[data-all-chat="t1"]')!;
+    expect(row.querySelector('[data-chat-line]')).toHaveTextContent('Title t1');
+    expect(within(row).getByText('compared the two prices').closest('[data-chat-line]')).not.toBeNull();
+  });
+  it('the preview pane shows only on a wide page', async () => {
+    noOutside();
+    width(1200);
+    const { unmount } = renderWithIdx(<AllChatsPage />, { state: dated });
+    expect(screen.queryByTestId('all-chats-preview')).toBeNull();
+    unmount();
+    width(1800);
+    renderWithIdx(<AllChatsPage />, { state: dated });
+    const pane = await screen.findByTestId('all-chats-preview');
+    expect(pane).toHaveAttribute('data-preview-chat', 't1');
+    expect(screen.getByTestId('all-chats-preview-summary')).toHaveTextContent('compared the two prices');
+  });
+  it('Up / Down move over chats (headings skipped), the preview follows, Enter opens', async () => {
+    noOutside();
+    width(1800);
+    const { user, store } = renderWithIdx(<AllChatsPage />, { state: dated });
+    await screen.findByTestId('all-chats-preview');
+    const search = screen.getByRole('searchbox');
+    fireEvent.keyDown(search, { key: 'ArrowDown' });
+    fireEvent.keyDown(search, { key: 'ArrowDown' });
+    await waitFor(() => expect(screen.getByTestId('all-chats-preview')).toHaveAttribute('data-preview-chat', 'y1'));
+    await user.keyboard('{Enter}');
+    await waitFor(() => expect(store.getState().activeProjectId).toBe('p1'));
   });
 });

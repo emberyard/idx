@@ -202,13 +202,13 @@ describe('ticket 112 All chats page (in the window, never a modal)', () => {
     const { user, store } = renderWithIdx(<AllChatsPage />, { state: { ...ready, ...big(), view: 'chats', chatsFor: 'p1', windowProjectIds: ['p1'], activeProjectId: 'p1' } });
     expect(screen.getByRole('region', { name: 'All chats' })).toBeInTheDocument();
     const list = () => screen.getByRole('listbox', { name: 'All chats' });
-    expect(Number(list().getAttribute('data-total'))).toBe(401);
+    expect(Number(list().getAttribute('data-total'))).toBe(402); // 401 chats and the one Today heading (ticket 1790)
     expect(Number(list().getAttribute('data-rendered'))).toBeLessThan(100);
     expect(screen.queryByRole('dialog')).toBeNull();
     const box = screen.getByRole('searchbox', { name: 'Search titles and what they did' });
     expect(box).toHaveFocus();
     await user.click(screen.getByTestId('all-chats-filter-needsYou'));
-    expect(list().getAttribute('data-total')).toBe('1');
+    expect(list().getAttribute('data-total')).toBe('2'); // the one chat and its heading
     await user.click(screen.getByTestId('all-chats-filter-all'));
     await user.type(box, 'Thread 13');
     await user.keyboard('{Escape}');

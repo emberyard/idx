@@ -1,14 +1,14 @@
 import { filesFoldScope } from './filesFoldScope';
 import { FILE_ERRORS, FILES_PANEL, PANES } from '#config';
 import { withTimeout } from '../lib/withTimeout';
-import { File, FileX, Folder, Link2 } from 'lucide-react';
+import { Link2 } from 'lucide-react';
 import { createContext, type KeyboardEvent, useContext, useEffect, useRef, useState } from 'react';
 import type { FileList, FileNode } from '../host/rpc';
 import { cn } from '../lib/cn';
 import { isContextMenuKey } from '../lib/dom';
 import { useAsync } from '../lib/useAsync';
 import { useClient } from '../store/context';
-import { Button, FoldChevron, FoldScopeContext, Skeleton, Tooltip, Truncate, useFold } from '../ui';
+import { Button, FileIcon, FoldChevron, FoldScopeContext, MiddleText, Skeleton, Tooltip, useFold } from '../ui';
 
 /** A folder still loading after FILES_PANEL.slowLoadAfterMs says what it is doing (a huge folder can take seconds); never a silent skeleton. */
 export function SlowLoadNote({ className }: { className?: string }) {
@@ -135,8 +135,9 @@ function Node({ root, version, node, depth, selected, tabStop, onSelect, onMenu 
         )}
       >
         {isDir ? <FoldChevron open={open} /> : <span aria-hidden className="size-icon shrink-0" />}
-        {isDir ? <Folder aria-hidden className="size-icon-sm text-muted-foreground" /> : special ? <FileX aria-hidden className="size-icon-sm text-muted-foreground" /> : <File aria-hidden className="size-icon-sm text-muted-foreground" />}
-        <Truncate text={node.name} />
+        <FileIcon name={node.name} kind={isDir ? 'dir' : special ? 'other' : 'file'} open={open} />
+        {/* ticket 1778: a long name is cut in the middle (its extension stays); the whole name is in the tooltip. data-kit/full-name feed the panel-fit measure (filesFit). */}
+        <span data-kit="truncate" data-full-name={node.name} className="min-w-0 flex-1"><MiddleText text={node.name} /></span>
         {link ? <Link2 aria-label={FILE_ERRORS.linkMark} data-link-mark role="img" className="size-icon-sm shrink-0 text-subtle-foreground" /> : null}
         {mark ? (
           isDir
