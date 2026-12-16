@@ -12,6 +12,14 @@ export interface ColumnsState { slots: (string | null)[]; focus: number; weights
 /** The mime type a dragged sidebar chat row carries (its id): dropping it on the chat area opens it in a column. */
 export const CHAT_DRAG_MIME = 'application/x-chat-row';
 
+/**
+ * ticket 1773: the browser hides a drag's data until the drop, so while it is over the chat area the dragged chat's id comes from here
+ * (set on dragstart, cleared on dragend). Null = unknown (a drag from another window): the zone then offers to open.
+ */
+let draggedChat: string | null = null;
+export const setDraggedChat = (id: string | null): void => { draggedChat = id; };
+export const getDraggedChat = (): string | null => draggedChat;
+
 export const columnsOf = (cols: Record<string, ColumnsState>, projectId: string | null, active: string | null): ColumnsState =>
   (projectId ? cols[projectId] : undefined) ?? { slots: [active], focus: 0 };
 
