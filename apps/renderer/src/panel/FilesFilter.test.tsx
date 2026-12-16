@@ -29,14 +29,14 @@ const host = (truncated = false) => createFakeHost({
 });
 
 describe('Files panel: filter box (audit Next)', () => {
-  it('typing searches the whole project (one deep listing), files only, best match first; Esc clears', async () => {
+  it('typing searches the whole project (one deep listing), files and folders, best match first; Esc clears', async () => {
     const client = host();
     const { user } = renderWithIdx(<FilesView projectId="p1" />, { client, state });
     await screen.findByRole('treeitem', { name: 'README.md' });
     const box = screen.getByRole('searchbox', { name: 'Filter files' });
     await user.type(box, 'greet');
     const results = await screen.findByRole('list', { name: 'Matching files' });
-    expect(within(results).getAllByRole('button').map((b) => b.textContent)).toEqual(['src/greet.js', 'src/util/greeting.test.ts']);
+    expect(within(results).getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['src/greet.js', 'src/util/greeting.test.ts']);
     expect(client.calls.filter((c) => c.method === 'files.scan').at(-1)?.params).toEqual({ root: '/work/idx', depth: FILES_PANEL.filterDepth });
     expect(screen.queryByRole('note')).toBeNull();
     expect(screen.queryByRole('tree')).toBeNull();

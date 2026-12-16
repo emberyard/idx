@@ -14,22 +14,45 @@ import { joinPath } from '../lib/fileUrl';
 import { useNarrowerThan } from '../lib/useElementWidth';
 import { useAsync } from '../lib/useAsync';
 import { isContextMenuKey } from '../lib/dom';
-import { fuzzyScore } from '../lib/fuzzy';
+import { fuzzyMatch } from '../lib/fuzzy';
+import { preload } from '../host/preload';
+import { ancestorsOf, revealInTree, useFilesReveal } from '../files/filesReveal';
 import { useActions, useClient, useIdx } from '../store/context';
 import { foldMemory } from '../store/foldMemory';
 import { useFoldRegion } from '../store/foldRegions';
-import { AsyncBoundary, Button, DropdownMenu, EmptyState, FileIcon, ResizeHandle, FoldAllIconButton, IconButton, Input, MiddleText, SkeletonList, TruncatePath, Tooltip, useScopeFolds } from '../ui';
+import { AsyncBoundary, Button, DropdownMenu, EmptyState, FileIcon, ResizeHandle, FoldAllIconButton, IconButton, Input, MiddleText, SkeletonList, Tooltip, useScopeFolds } from '../ui';
 import { FileView } from '../details/FileView';
 import { GroupTabs } from './GroupSlot';
 import { useChatTimeline } from '../details/useChatItems';
-import { ChangedInChat, changedSets, FileTree, filesFoldScope, GitStatusView, gitView, NO_GIT, ShowIgnored, SlowLoadNote, type RowMenu } from './FileTree';
+import { ChangedInChat, changedSets, CompactFolders, FileTree, filesFoldScope, GitStatusView, gitView, NO_GIT, ShowIgnored, SlowLoadNote, type RowMenu } from './FileTree';
 import { projectRelative } from '../chat/paths';
 import { EMPTY_MESSAGES } from '../store/store';
 import { applyRootChanges, splitChanges } from './filesRefresh';
 import type { FileList, FsChange } from '../host/rpc';
+import type { FileNode } from '../host/rpc';
 import type { GitFileState } from '#config';
 import { usePaneStore } from '../panes/paneStore';
 import { treeWant } from './filesFit';
+
+/** Ticket 1786: the filter's last listing per project, reused for FILES_PANEL.scanReuseMs unless a file changed (or a Try again asked for a new one). */
+type Scan = { entries: FileNode[]; truncated: boolean; limit?: 'entries' | 'time' | undefined; timedOut?: boolean };
+const scanCaches = new WeakMap<object, Map<string, { at: number; scan: Scan }>>();
+const scanCacheOf = (client: object): Map<string, { at: number; scan: Scan }> => { let m = scanCaches.get(client); if (!m) { m = new Map(); scanCaches.set(client, m); } return m; };
+
+/** `text` with the characters at `at` (indexes in the whole string, shifted by `offset`) marked. */
+function MatchText({ text, at, offset = 0 }: { text: string; at: ReadonlySet<number>; offset?: number }) {
+  const out: React.ReactNode[] = [];
+  let run = '';
+  let hit = false;
+  const flush = (k: number) => { if (run) out.push(hit ? <mark key={k} data-match="" className="bg-transparent text-foreground-strong underline underline-offset-2">{run}</mark> : run); run = ''; };
+  [...text].forEach((ch, i) => {
+    const h = at.has(i + offset);
+    if (h !== hit) { flush(i); hit = h; }
+    run += ch;
+  });
+  flush(text.length);
+  return <>{out}</>;
+}
 
 export function FilesView({ projectId }: { projectId: string }) {
   useEditor(); // loads the installed editors, so the file menu names the right one the first time it opens
@@ -173,28 +196,45 @@ export function FilesView({ projectId }: { projectId: string }) {
   const git = useMemo(() => (gitFiles ? gitView(gitFiles) : NO_GIT), [gitFiles]);
   // Ticket 1782: ignored files are listed dimmed unless the Files menu switches them off.
   const showIgnored = usePrefs((st) => st.filesShowIgnored);
+  const compactFolders = usePrefs((st) => st.filesCompactFolders);
+  const autoReveal = usePrefs((st) => st.filesAutoReveal);
   const [optionsOpen, setOptionsOpen] = useState(false);
   const optionsAnchor = useRef<HTMLDivElement>(null);
 
-  // Filter: one deep listing per root/version while a query is typed; fuzzy-ranked, files only.
+  // Filter: one deep listing per root while a query is typed (reused for a short time); fuzzy-ranked, files and folders, the matched letters marked.
   const [query, setQuery] = useState('');
   const filtering = query.trim().length > 0;
-  const all = useAsync(
-    () => (root && filtering ? client.call('files.scan', { root, depth: FILES_PANEL.filterDepth }) : Promise.resolve(null)),
+  const filterBox = useRef<HTMLInputElement>(null);
+  const all = useAsync<Scan | null>(
+    async () => {
+      if (!root || !filtering) return null;
+      const hit = scanCacheOf(client).get(root);
+      if (hit && Date.now() - hit.at < FILES_PANEL.scanReuseMs && scanGen === 0) return hit.scan;
+      try {
+        const scan = await withTimeout(client.call('files.scan', { root, depth: FILES_PANEL.filterDepth }), FILES_PANEL.filterTimeoutMs, 'timeout');
+        scanCacheOf(client).set(root, { at: Date.now(), scan });
+        return scan;
+      } catch (e) {
+        if (e instanceof Error && e.message === 'timeout') return { entries: [], truncated: true, limit: 'time' as const, timedOut: true };
+        throw e;
+      }
+    },
     [root, scanGen, filtering],
   );
+  useEffect(() => client.on('files.changed', (e) => { if (e.root === root && e.changes.length > 0) scanCacheOf(client).delete(root); }), [client, root]);
   const matches = useMemo(() => {
     if (!filtering || !all.data) return [];
+    const q = query.trim();
     return all.data.entries
-      .filter((n) => n.kind === 'file' && (showIgnored || !n.ignored))
-      .flatMap((n) => { const s = fuzzyScore(query.trim(), n.path); return s === null ? [] : [{ path: n.path, s }]; })
+      .filter((n) => (n.kind === 'file' || n.kind === 'dir') && (showIgnored || !n.ignored))
+      .flatMap((n) => { const m = fuzzyMatch(q, n.path); return m === null ? [] : [{ path: n.path, name: n.name, kind: n.kind, s: m.score, at: new Set(m.at) }]; })
       .sort((a, b) => b.s - a.s || a.path.length - b.path.length)
-      .slice(0, FILES_PANEL.filterMaxResults)
-      .map((m) => m.path);
+      .slice(0, FILES_PANEL.filterMaxResults);
   }, [all.data, filtering, query, showIgnored]);
 
-  // The listing stopped short: the host's entry cap, or folders at the depth limit (their contents were not listed).
-  const capped = all.data !== null && all.data !== undefined && (all.data.truncated
+  // The listing stopped short: the host's entry cap, its time box, or folders at the depth limit (their contents were not listed).
+  const stoppedByTime = all.data?.limit === 'time';
+  const capped = all.data !== null && all.data !== undefined && !stoppedByTime && (all.data.truncated
     || all.data.entries.some((n) => n.kind === 'dir' && n.path.split('/').length >= FILES_PANEL.filterDepth));
 
   // Row menu (tree rows and filter results): Reveal, Copy path, Mention in chat, Open in <editor>.
@@ -210,6 +250,19 @@ export function FilesView({ projectId }: { projectId: string }) {
     const files = (overlay ?? tree.data ?? []).filter((n) => n.kind === 'file' && /\.(md|markdown)$/i.test(n.name));
     return (files.find((n) => /^readme/i.test(n.name)) ?? files[0])?.path ?? null;
   }, [overlay, tree.data]);
+  // ticket 1784: the file opened anywhere (or a folder named from the filter) is marked in the tree and its row brought into view; a pick here takes over.
+  const reveal = useFilesReveal((st) => (st.at?.projectId === projectId ? st.at : null));
+  const [revealed, setRevealed] = useState<string | null>(null);
+  useEffect(() => {
+    if (!reveal) return undefined;
+    setRevealed(reveal.dir ? null : reveal.path);
+    const t = window.setTimeout(() => {
+      const box = treeBox.current;
+      const row = box?.querySelector<HTMLElement>(`[role=treeitem][data-path="${CSS.escape(reveal.path)}"]`) ?? box?.querySelector<HTMLElement>(`[role=treeitem][data-chain*="|${CSS.escape(reveal.path)}|"]`);
+      row?.scrollIntoView({ block: 'nearest' });
+    }, FILES_PANEL.revealFolderMs);
+    return () => window.clearTimeout(t);
+  }, [reveal]);
   const abs = selected ? joinPath(root, selected) : null;
   // ticket 7: a file popped out into its own window previews there only; a docked-back file is selected here once.
   const filePopped = useIdx((s) => (selected ? poppedElsewhere(s, { kind: 'file', projectId, ref: { path: selected } }) : null));
@@ -218,24 +271,27 @@ export function FilesView({ projectId }: { projectId: string }) {
   const fileTarget = useIdx((s) => (s.fileTarget?.projectId === projectId ? s.fileTarget : null));
   useEffect(() => {
     if (!fileTarget) return undefined;
-    if (!fileTarget.dir) { setSelected(fileTarget.path); setShowPreview(true); return undefined; }
+    if (!fileTarget.dir) { setSelected(fileTarget.path); setShowPreview(true); if (autoReveal) revealInTree(projectId, fileTarget.path); return undefined; }
     // ticket 1331: a folder a chat names: the tree, opened down to it, with its row brought into view (a narrow pane leaves the preview for the tree).
     if (fileTarget.path !== '') foldMemory.setMany(filesFoldScope(projectId), ancestorsOf(fileTarget.path), true);
     setShowPreview(false);
     const t = window.setTimeout(() => { treeBox.current?.querySelector<HTMLElement>(`[role=treeitem][data-path="${CSS.escape(fileTarget.path)}"]`)?.scrollIntoView({ block: 'nearest' }); }, FILES_PANEL.revealFolderMs);
     return () => window.clearTimeout(t);
-  }, [fileTarget, projectId]);
+  }, [fileTarget, projectId]); // eslint-disable-line react-hooks/exhaustive-deps
   const frame = useRef<HTMLDivElement>(null);
   // Wide: tree left, preview right. Narrow: the tree fills the panel; a picked file replaces it, with a way back.
   const narrow = useNarrowerThan(frame, LAYOUT.filesSplitMinWidth);
   const [showPreview, setShowPreview] = useState(false);
   // ticket 365: the tree's click is the setting's way (here: shown in this panel; ⌘-click: the editor), like every other file.
-  const deps = useMemo<FileOpenDeps>(() => ({ actions, chat: null, projectId, root }), [actions, projectId, root]);
+  const deps = useMemo<FileOpenDeps>(() => ({ actions, chat: null, projectId, root, inFiles: true }), [actions, projectId, root]);
   const pick = (path: string, other = false) => {
     if (wayFor(prefs.fileOpen, other) === 'editor') { openInEditor(deps, { abs: joinPath(root, path) }); return; }
     useFileLine.getState().set(joinPath(root, path), undefined); // a tree click has no line: clear a stale one
-    setSelected(path); setShowPreview(true);
+    setSelected(path); setRevealed(null); setShowPreview(true);
   };
+  // A folder picked from the filter: the filter clears and the tree opens down to the folder.
+  const pickDir = (path: string) => { setQuery(''); revealInTree(projectId, path, true); setShowPreview(false); };
+  const openResult = (m: { path: string; kind: 'file' | 'dir' | 'other' }, other = false) => (m.kind === 'dir' ? pickDir(m.path) : pick(m.path, other));
   const previewOnly = narrow && showPreview && selected !== null;
   const treeOnly = narrow && !previewOnly;
   // ticket 1778: wide with no file open, the tree takes the whole panel (a slim hint under it); a file brings the preview back beside it.
@@ -305,8 +361,27 @@ export function FilesView({ projectId }: { projectId: string }) {
   const toggleFolders = () => (folders.closed ? expandFolders() : collapseFolders());
   // ticket 252: ⌥⌘E / ⇧⌥⌘E act here while focus is in the Files list.
   useFoldRegion('files', { expand: expandFolders, collapse: collapseFolders });
+  const focusFilter = () => {
+    const go = () => { filterBox.current?.focus(); filterBox.current?.select(); };
+    if (previewOnly) { setShowPreview(false); window.setTimeout(go, 0); } else go();
+  };
+  const focusFilterRef = useRef(focusFilter);
+  focusFilterRef.current = focusFilter;
+  // The native Find menu item (⌘F) arrives as a menu command: take it when the focus is in this panel.
+  useEffect(() => preload().onMenuCommand((c) => { if (c === 'find-in-transcript' && frame.current?.contains(document.activeElement)) focusFilterRef.current(); }), []);
+  // ticket 1784: a sticky folder row needs the fill the panel really has (it changes with the theme and the placement): the nearest opaque one above the tree.
+  useEffect(() => {
+    const el = treeBox.current;
+    if (!el) return;
+    for (let n: HTMLElement | null = el; n; n = n.parentElement) {
+      const c = getComputedStyle(n).backgroundColor;
+      if (c && c !== 'transparent' && !/^rgba\(.*,\s*0\)$/.test(c)) { el.style.setProperty('--files-stick-bg', c); return; }
+    }
+  });
   return (
-    <div ref={frame} data-fold-region="files" className="flex min-h-0 flex-1">
+    <div ref={frame} data-fold-region="files" className="flex min-h-0 flex-1"
+      // ticket 1786: ⌘F with the focus in the Files panel goes to its filter (the chat's find stands down there).
+      onKeyDown={(e) => { if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'f') { e.preventDefault(); focusFilter(); } }}>
       {/* The Files group's tab is the folder it shows. */}
       {root ? <GroupTabs><span data-group-tab="files" className="inline-flex h-7 min-w-0 items-center rounded-md bg-overlay-selected px-2.5 text-sm text-foreground"><span className="truncate">{root.split('/').filter(Boolean).at(-1) ?? root}</span></span></GroupTabs> : null}
       <div hidden={previewOnly} data-testid="files-tree-column" data-tree-full={treeFull || undefined}
@@ -323,8 +398,13 @@ export function FilesView({ projectId }: { projectId: string }) {
         <div className="flex shrink-0 items-center gap-1 px-3 py-2">
           <div className="relative min-w-0 flex-1">
             <Search aria-hidden className="pointer-events-none absolute left-3 top-1/2 size-icon -translate-y-1/2 text-muted-foreground" />
-            <Input type="search" size="sm" aria-label="Filter files" placeholder="Filter files" value={query} className="pl-8 text-sm"
-              onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape' && query) { e.preventDefault(); e.stopPropagation(); setQuery(''); } }} />
+            <Input ref={filterBox} type="search" size="sm" aria-label={FILES_PANEL.copy.filterLabel} placeholder={FILES_PANEL.copy.filterLabel} value={query} className="pl-8 text-sm" data-testid="files-filter"
+              onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => {
+                if (e.key === 'Escape' && query) { e.preventDefault(); e.stopPropagation(); setQuery(''); return; }
+                // ticket 1786: Enter opens the best match; Down walks into the list.
+                if (e.key === 'Enter' && matches[0]) { e.preventDefault(); openResult(matches[0], e.metaKey); return; }
+                if (e.key === 'ArrowDown' && matches.length > 0) { e.preventDefault(); treeBox.current?.querySelector<HTMLElement>('ul[aria-label="Matching files"] button[tabindex="0"]')?.focus(); }
+              }} />
           </div>
           {!filtering && folders.any ? (
             <FoldAllIconButton allOpen={!folders.closed} onToggle={toggleFolders} expandLabel={FOLDS.copy.expandAllFolders} collapseLabel={FOLDS.copy.collapseAllFolders} />
@@ -335,16 +415,21 @@ export function FilesView({ projectId }: { projectId: string }) {
             </Tooltip>
           </div>
           <DropdownMenu label={FILES_PANEL.copy.menuLabel} anchorRef={optionsAnchor} open={optionsOpen} onOpenChange={setOptionsOpen}
-            entries={[{ kind: 'item', id: 'show-ignored', label: FILES_PANEL.copy.showIgnored, checked: showIgnored, onSelect: () => usePrefs.getState().update({ filesShowIgnored: !showIgnored }) }]} />
+            entries={[
+              { kind: 'item', id: 'show-ignored', label: FILES_PANEL.copy.showIgnored, checked: showIgnored, onSelect: () => usePrefs.getState().update({ filesShowIgnored: !showIgnored }) },
+              { kind: 'item', id: 'compact-folders', label: FILES_PANEL.copy.compactFolders, checked: compactFolders, onSelect: () => usePrefs.getState().update({ filesCompactFolders: !compactFolders }) },
+              { kind: 'item', id: 'auto-reveal', label: FILES_PANEL.copy.autoReveal, checked: autoReveal, onSelect: () => usePrefs.getState().update({ filesAutoReveal: !autoReveal }) },
+            ]} />
         </div>
         <div ref={treeBox} className="min-h-0 flex-1 overflow-y-auto px-3">
         {fallback ? <p role="status" className="px-1.5 py-1 text-xs text-muted-foreground">{FILES_PANEL.copy.largeProject}</p> : null}
+        {filtering && stoppedByTime ? <p role="note" data-testid="files-filter-stopped" className="px-1.5 py-1 text-xs text-muted-foreground">{FILES_PANEL.copy.filterStopped(all.data?.entries.length ?? 0)}</p> : null}
         {filtering && capped ? <p role="note" className="px-1.5 py-1 text-xs text-muted-foreground">{FILES_PANEL.filterCappedNotice}</p> : null}
         {filtering ? (
           <AsyncBoundary status={all.status} error={all.error} isEmpty={matches.length === 0} onRetry={all.retry} errorTitle="Files didn't load"
-            skeleton={<div className="p-2"><SkeletonList rows={4} rowClassName="h-control-xs" label="Searching files" /></div>}
+            skeleton={<div className="p-2"><SkeletonList rows={4} rowClassName="h-control-xs" label="Searching files" /><SlowLoadNote className="px-1.5 pt-2" text={FILES_PANEL.copy.filterSearching} testId="files-filter-searching" /></div>}
             empty={<p role="status" className="p-3 text-xs text-muted-foreground">{ACTION_COPY.noMatch('files', query)}</p>}>
-            <ul aria-label="Matching files" className="flex flex-col py-1" onKeyDown={(e) => {
+            <ul aria-label="Matching files" data-testid="files-filter-results" className="flex flex-col py-1" onKeyDown={(e) => {
               if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
               const buttons = [...e.currentTarget.querySelectorAll('button')];
               const i = buttons.indexOf(document.activeElement as HTMLButtonElement);
@@ -354,19 +439,29 @@ export function FilesView({ projectId }: { projectId: string }) {
               const next = buttons[n];
               next?.focus();
               const label = next?.getAttribute('aria-label');
-              if (label) { setSelected(label); if (!narrow) setShowPreview(true); }
+              if (label && next?.dataset.kind === 'file') { setSelected(label); setRevealed(null); if (!narrow) setShowPreview(true); }
             }}>
-              {matches.map((path) => (
+              {matches.map((m) => {
+                const path = m.path;
+                const cut = path.length - m.name.length;
+                const dir = cut > 0 ? path.slice(0, cut - 1) : '';
+                return (
                 <li key={path}>
-                  <button type="button" aria-label={path} aria-current={path === selected || undefined} tabIndex={path === (matches.includes(filterStop ?? '') ? filterStop : matches[0]) ? 0 : -1} onFocus={() => setFilterStop(path)} onClick={(e) => pick(path, e.metaKey)}
+                  <Tooltip bare label={path}>
+                  <button type="button" aria-label={path} data-kind={m.kind} data-testid="files-filter-row" aria-current={path === selected || undefined} tabIndex={path === (matches.some((x) => x.path === filterStop) ? filterStop : matches[0]?.path) ? 0 : -1} onFocus={() => setFilterStop(path)} onClick={(e) => openResult(m, e.metaKey)}
                     onContextMenu={(e) => { e.preventDefault(); openMenu(path, e.currentTarget); }}
                     onKeyDown={(e) => { if (isContextMenuKey(e)) { e.preventDefault(); openMenu(path, e.currentTarget); } }}
                     className={cn('flex min-h-control-xs w-full items-center gap-1.5 rounded-sm px-1.5 text-left text-xs transition-quick hover:bg-overlay-hover focus-ring-inset', path === selected && 'bg-overlay-selected text-foreground-strong')}>
-                    <FileIcon name={path} />
-                    <TruncatePath path={path} className="flex-1" />
+                    <FileIcon name={m.name} kind={m.kind === 'dir' ? 'dir' : 'file'} />
+                    <span className="min-w-0 flex-1 truncate">
+                      <span data-match-name=""><MatchText text={m.name} at={m.at} offset={cut} /></span>
+                      {dir ? <span data-match-dir="" className="ml-2 text-muted-foreground"><MatchText text={dir} at={m.at} /></span> : null}
+                    </span>
                   </button>
+                  </Tooltip>
                 </li>
-              ))}
+                );
+              })}
             </ul>
           </AsyncBoundary>
         ) : (
@@ -374,7 +469,7 @@ export function FilesView({ projectId }: { projectId: string }) {
           skeleton={<div className="p-2"><SkeletonList rows={8} rowClassName="h-control-xs" label="Loading files" /><SlowLoadNote className="px-1.5 pt-2" /></div>}
           empty={<EmptyState compact icon={FolderTree} title={FILES_PANEL.copy.emptyFolder} />}>
           {/* ticket 1181 (1b-29): the list fades in where the skeleton rows were (same row height), so nothing pops in or shifts. */}
-          <div className="animate-reveal"><ChangedInChat.Provider value={changed}><ShowIgnored.Provider value={showIgnored}><GitStatusView.Provider value={git}><FileTree root={root} projectId={projectId} version={version} dirTicks={dirTicks} nodes={overlay ?? tree.data ?? []} selected={selected} onSelect={pick} onMenu={openMenu} /></GitStatusView.Provider></ShowIgnored.Provider></ChangedInChat.Provider></div>
+          <div className="animate-reveal"><ChangedInChat.Provider value={changed}><ShowIgnored.Provider value={showIgnored}><CompactFolders.Provider value={compactFolders}><GitStatusView.Provider value={git}><FileTree root={root} projectId={projectId} version={version} dirTicks={dirTicks} nodes={overlay ?? tree.data ?? []} selected={revealed ?? selected} onSelect={pick} onMenu={openMenu} /></GitStatusView.Provider></CompactFolders.Provider></ShowIgnored.Provider></ChangedInChat.Provider></div>
         </AsyncBoundary>
         )}
         </div>
@@ -402,8 +497,6 @@ export function FilesView({ projectId }: { projectId: string }) {
   );
 }
 
-/** `a/b/c` → `a`, `a/b`, `a/b/c`: the folders to open so `c` shows in the tree. */
-const ancestorsOf = (dir: string): string[] => dir.split('/').map((_, i, parts) => parts.slice(0, i + 1).join('/'));
 
 /**
  * ticket 1247 r2: where the open file sits, as steps back: Files (the whole tree), each folder (opens it in the tree), then the file. A deep

@@ -7084,6 +7084,13 @@ export const FILES_PANEL = {
   slowLoadAfterMs: 1500,
   /** IDX-1331: a folder asked for from a chat is scrolled into view this long after the tree has opened down to it (its rows are drawn by then). */
   revealFolderMs: 120,
+  /** Ticket 1784: sticky folder headers stack only this many levels deep (a deeper stack would fill the pane). */
+  stickyMaxDepth: 4,
+  /** Ticket 1785: a compact row joins at most this many folders (a guard against a very deep chain; each joined folder is one listing). */
+  compactMaxChain: 12,
+  /** Ticket 1786: the filter's listing is given up after this long (the host also stops at FILES.listTimeBudgetMs), and the last listing is reused this long. */
+  filterTimeoutMs: 8000,
+  scanReuseMs: 30_000,
   /** Re-list at most this often when the window gains focus while the project is in fallback. */
   focusRefreshMinMs: 2000,
   /** Debounce before the open folders are sent to the host after a fold changes. */
@@ -7111,6 +7118,15 @@ export const FILES_PANEL = {
     changedInChatFolder: 'Holds files changed in this chat',
     /** Ticket 1782: the Files menu switch (on = ignored files show dimmed), and what hovering a dimmed row says. */
     showIgnored: 'Show ignored files',
+    /** Ticket 1784 / 1785: the other two Files menu switches. */
+    autoReveal: 'Reveal the open file',
+    compactFolders: 'Compact folders',
+    /** Ticket 1785: what joins the folder names of a compact row (each name is its own click target). */
+    compactJoin: '/',
+    /** Ticket 1786: the filter's status lines and the folder icon's words. */
+    filterSearching: 'Still searching. Large projects can take a few seconds.',
+    filterStopped: (n: number) => `Stopped after ${n.toLocaleString('en-US')} items. Narrow the query or browse the tree.`,
+    filterLabel: 'Filter files',
     menuLabel: 'Files options',
     ignoredHint: 'Ignored by git',
     /** ticket 1247 r2: the breadcrumb's first step, back to the whole tree. */
@@ -7256,6 +7272,8 @@ export const FILE_OPEN = {
     reveal: 'Reveal in Finder',
     /** IDX-634: the macOS default app for this file type (shown when the editor setting is not already the default app). */
     openWithDefault: 'Open with default app',
+    /** Ticket 1784: the file menu row that opens the tree down to the file and marks its row. */
+    revealInFiles: 'Reveal in Files',
     /** IDX-634: a folder a chat mentions opens in Finder (click and menu). */
     openFolder: 'Open in Finder',
     /** IDX-1331: a folder of the project a chat mentions opens in the Files tab, at that folder; Finder is the other way. */

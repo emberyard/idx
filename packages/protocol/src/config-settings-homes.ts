@@ -277,6 +277,8 @@ export const SETTING_HOMES: Readonly<Record<string, Home>> = {
   infoTabHidden: state('The Details tabs you hid (right-click a tab). "Show hidden tabs" in Details or Reset in Settings > Chats brings them back.'),
   filesTreeWidth: state('How wide the Files list is in each project, when you dragged its divider (double-click the divider to reset).'),
   filesShowIgnored: state('Whether the Files list shows files git ignores (dimmed). Switch it in the Files panel menu: Show ignored files.'),
+  filesAutoReveal: state('Whether a file you open opens its folders in the Files list and marks its row. Switch it in the Files panel menu: Reveal the open file.'),
+  filesCompactFolders: state('Whether a chain of folders that each hold one folder shows as one row (a / b / c). Switch it in the Files panel menu: Compact folders.'),
   nestFolds: state('Which lead chats and tries show their workers and runs in the sidebar.'),
   chatSections: state('The sections you made in the sidebar chat list and which chats are in them. Managed from the sidebar.'),
   // Ticket 1747: the host's copy of the sidebar prefs above (the window keeps a local copy for its first paint).

@@ -245,7 +245,7 @@ const T: Partial<Record<keyof RpcMap, Translator>> = {
   'files.scan': {
     method: 'files.tree',
     params: (p: { root: string; depth: number }) => ({ root: p.root, dir: '', depth: p.depth }),
-    result: (r: { entries: FileNode[]; truncated?: boolean }) => ({ entries: r.entries, truncated: r.truncated === true }),
+    result: (r: { entries: FileNode[]; truncated?: boolean; limit?: 'entries' | 'time' }) => ({ entries: r.entries, truncated: r.truncated === true, ...(r.limit ? { limit: r.limit } : {}) }),
   },
   'files.read': { params: (p: { root: string; path: string; maxBytes?: number }) => ({ root: p.root, path: p.path, as: 'text', ...(p.maxBytes !== undefined ? { maxBytes: p.maxBytes } : {}) }), result: (r: WireFile) => fileFromWire(r) },
   'files.watch': { result: (r?: { fallback?: 'budget' | 'emfile' | null }) => ({ fallback: r?.fallback ?? null }) },
