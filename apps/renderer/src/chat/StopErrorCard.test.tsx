@@ -1,7 +1,8 @@
 import { fireEvent, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
-import { STOP_ERROR } from '#config';
+import { STOP_ERROR, SIGN_IN_STOP } from '#config';
+import { CLAUDE_REPORTED } from '@idx/protocol/config';
 import { createFakeHost } from '../test/fakeHost';
 import { makeProfile, makeProject, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
@@ -129,5 +130,46 @@ describe('IDX-1688: a failed connection on an account with a gateway address nam
     unmount();
     renderWithIdx(<TranscriptStopError sessionId="s1" />, { client: createFakeHost({}), state: withGateway(undefined, 'connect ECONNREFUSED 100.64.0.9:443') });
     expect(screen.getByTestId('stop-reason')).toHaveTextContent(STOP_ERROR.serverDown);
+  });
+});
+
+describe('ticket 1743: a chat that says it is signed out asks the account before it says so', () => {
+  const NOT_LOGGED_IN = CLAUDE_REPORTED.signInExpired;
+  const withAccount = (lastError: string) => ({
+    ...state(lastError),
+    profiles: [makeProfile({ id: 'a1', label: 'Dubmate', kind: 'claude-subscription' })],
+    sessions: { s1: makeSession({ id: 's1', projectId: 'p1', status: 'error', lastError, profileId: 'a1' }) },
+  });
+  const status = (state: string) => ({ 'account.status': (p: unknown) => ({ id: (p as { id: string }).id, state, checkedAt: 1 }) });
+
+  it('the account is still signed in: no "expired" claim, Retry is the primary action', async () => {
+    const client = createFakeHost(status('signed-in'));
+    renderWithIdx(<TranscriptStopError sessionId="s1" />, { client, state: withAccount(NOT_LOGGED_IN) });
+    await vi.waitFor(() => expect(screen.getByTestId('stop-reason')).toHaveTextContent(SIGN_IN_STOP.copy.stillSignedIn('Dubmate')));
+    expect(client.calls.find((c) => c.method === 'account.status')?.params).toMatchObject({ id: 'a1' });
+    expect(screen.getByTestId('session-stopped')).not.toHaveTextContent(/has expired/);
+    expect(screen.getByRole('button', { name: new RegExp(`^${STOP_ERROR.retry}$`) })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: SIGN_IN_STOP.copy.signIn })).toBeNull();
+  });
+
+  it('the account really is signed out: one click to sign in on the account, Retry kept', async () => {
+    const client = createFakeHost(status('not-signed-in'));
+    const { user } = renderWithIdx(<TranscriptStopError sessionId="s1" />, { client, state: withAccount('Not logged in · Please run /login') });
+    await vi.waitFor(() => expect(screen.getByTestId('stop-reason')).toHaveTextContent(SIGN_IN_STOP.copy.signedOut('Dubmate')));
+    expect(screen.getByRole('button', { name: new RegExp(`^${STOP_ERROR.retry}$`) })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: SIGN_IN_STOP.copy.signIn }));
+  });
+
+  it('a check that fails or times out never says signed out', async () => {
+    const client = createFakeHost({ 'account.status': () => ({ id: 'a1', state: 'unknown', problem: 'timed-out', checkedAt: 1 }) });
+    renderWithIdx(<TranscriptStopError sessionId="s1" />, { client, state: withAccount('API Error: 401 {"type":"error"}') });
+    await vi.waitFor(() => expect(screen.getByTestId('stop-reason')).toHaveTextContent(SIGN_IN_STOP.copy.couldNotCheck('Dubmate')));
+    expect(screen.getByTestId('session-stopped')).not.toHaveTextContent(/is signed out/);
+  });
+
+  it('another failure does not ask the account', () => {
+    const client = createFakeHost(status('signed-in'));
+    renderWithIdx(<TranscriptStopError sessionId="s1" />, { client, state: withAccount(RAW) });
+    expect(client.calls.some((c) => c.method === 'account.status')).toBe(false);
   });
 });

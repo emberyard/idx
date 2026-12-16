@@ -1,6 +1,6 @@
 import { CircleAlert, Copy, FileText, RotateCw } from 'lucide-react';
-import { type ReactNode, useState } from 'react';
-import { CLAUDE_CLI, CURSOR_CLI, cursorBuildIsOld, cursorVersionFromHint, describeStopError, stopIsRetryable, GEMINI_CLI, GEMINI_ERRORS, GROK_CLI, GROK_ERRORS, STOP_ERROR } from '#config';
+import { type ReactNode, useEffect, useState } from 'react';
+import { CLAUDE_CLI, CURSOR_CLI, cursorBuildIsOld, cursorVersionFromHint, describeStopError, stopIsRetryable, GEMINI_CLI, GEMINI_ERRORS, GROK_CLI, GROK_ERRORS, SIGN_IN_STOP, STOP_ERROR } from '#config';
 import { ContinueWithAccount } from '../accounts/ContinueWithAccount';
 import { isLimitText } from '../accounts/limitText';
 import { copyText } from '../lib/clipboard';
@@ -37,6 +37,30 @@ export function TranscriptStopError({ sessionId }: { sessionId: string }) {
   return <StopErrorCard sessionId={sessionId} message={reason} extra={reason === GEMINI_ERRORS.quota ? <ContinueWithAccount sessionId={sessionId} /> : undefined} />;
 }
 
+
+type SignInCheck = 'checking' | 'signed-in' | 'signed-out' | 'unknown';
+
+/**
+ * ticket 1743: the CLI's "not logged in" is often passing (the account is still signed in a moment later). Before the card repeats it, it
+ * asks the chat's own account once (`account.status`, the CLI's own read-only status call). Only a clear "not signed in" says signed out;
+ * a slow or failed check says it could not check, never signed out.
+ */
+function useSignInCheck(profileId: string | undefined, active: boolean, message: string): SignInCheck | null {
+  const client = useClient();
+  const [state, setState] = useState<SignInCheck | null>(active ? 'checking' : null);
+  useEffect(() => {
+    if (!active || !profileId) { setState(active ? 'unknown' : null); return; }
+    let live = true;
+    setState('checking');
+    client.call('account.status', { id: profileId, patient: true }).then(
+      (st) => { if (live) setState(st.state === 'signed-in' ? 'signed-in' : st.state === 'not-signed-in' || st.state === 'expired' ? 'signed-out' : 'unknown'); },
+      () => { if (live) setState('unknown'); },
+    );
+    return () => { live = false; };
+  }, [client, profileId, active, message]);
+  return state;
+}
+
 export function StopErrorCard({ sessionId, message, extra }: { sessionId: string; message: string; extra?: ReactNode }) {
   const actions = useActions();
   const client = useClient();
@@ -49,7 +73,18 @@ export function StopErrorCard({ sessionId, message, extra }: { sessionId: string
     if (!g) return undefined;
     try { return new URL(g).host; } catch { return undefined; }
   });
-  const { reason, detail, command } = describeStopError(message, { gatewayHost });
+  const profileId = useIdx((st) => st.sessions[sessionId]?.profileId);
+  const accountName = useIdx((st) => st.profiles.find((p) => p.id === st.sessions[sessionId]?.profileId)?.label) ?? SIGN_IN_STOP.copy.thisAccount;
+  const signIn = useSignInCheck(profileId, SIGN_IN_STOP.pattern.test(message), message);
+  const described = describeStopError(message, { gatewayHost });
+  const command = described.command;
+  // The agent's own words stay behind Details when the card says the checked answer instead.
+  const detail = signIn !== null ? described.detail ?? message : described.detail;
+  const reason = signIn === null ? described.reason
+    : signIn === 'checking' ? SIGN_IN_STOP.copy.checking(accountName)
+    : signIn === 'signed-in' ? SIGN_IN_STOP.copy.stillSignedIn(accountName)
+    : signIn === 'signed-out' ? SIGN_IN_STOP.copy.signedOut(accountName)
+    : SIGN_IN_STOP.copy.couldNotCheck(accountName);
   const retryable = stopIsRetryable(message);
   const [open, setOpen] = useState(false);
   // ticket 1183 (UX-55): when the CLI no longer has the conversation Retry fails the same way, so the card's one primary action is a fresh start with notes.
@@ -69,6 +104,13 @@ export function StopErrorCard({ sessionId, message, extra }: { sessionId: string
           <div className="mt-3 flex flex-wrap items-center gap-2">
             {gone ? (
               <Tooltip label={STOP_ERROR.startFreshHint}><Button size="sm" variant="primary" onClick={() => void startFreshWithNotes(client, actions, store, sessionId)}>{STOP_ERROR.startFresh}</Button></Tooltip>
+            ) : signIn === 'signed-out' ? (
+              <>
+                <Button size="sm" variant="primary" onClick={() => actions.openSettings('profiles')}>{SIGN_IN_STOP.copy.signIn}</Button>
+                <Tooltip label={retryHint}><Button size="sm" variant="secondary" aria-description={retryHint} onClick={retry}>
+                  <RotateCw aria-hidden />{lastPromptId ? STOP_ERROR.retry : STOP_ERROR.restart}
+                </Button></Tooltip>
+              </>
             ) : command ? (
               <Button size="sm" variant="primary" onClick={() => void copyText(command, STOP_ERROR.copyCommand)}><Copy aria-hidden />{STOP_ERROR.copyCommand}</Button>
             ) : (
@@ -76,6 +118,7 @@ export function StopErrorCard({ sessionId, message, extra }: { sessionId: string
                 <RotateCw aria-hidden />{lastPromptId ? STOP_ERROR.retry : STOP_ERROR.restart}
               </Button></Tooltip>
             )}
+            {signIn === 'unknown' ? <Button size="sm" variant="quiet" onClick={() => actions.openSettings('profiles')}>{SIGN_IN_STOP.copy.openAccounts}</Button> : null}
             <Button size="sm" variant="quiet" aria-expanded={open} onClick={() => setOpen((o) => !o)}>{open ? STOP_ERROR.hideDetail : STOP_ERROR.details}</Button>
             {extra}
           </div>
