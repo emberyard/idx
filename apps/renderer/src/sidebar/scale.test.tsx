@@ -208,7 +208,7 @@ describe('ticket 112 All chats page (in the window, never a modal)', () => {
     const box = screen.getByRole('searchbox', { name: 'Search titles and what they did' });
     expect(box).toHaveFocus();
     await user.click(screen.getByTestId('all-chats-filter-needsYou'));
-    expect(list().getAttribute('data-total')).toBe('1');
+    expect(list().getAttribute('data-total')).toBe('2'); // the one chat and its heading
     await user.click(screen.getByTestId('all-chats-filter-all'));
     await user.type(box, 'Thread 13');
     await user.keyboard('{Escape}');
