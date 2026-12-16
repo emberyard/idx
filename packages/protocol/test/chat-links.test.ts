@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CHAT_LINK, chatHref, chatIdFromHref, chatLinkMarkdown } from '../src/config-chat-links.js';
+import { CHAT_LINK, chatHref, chatIdFromHref, chatLinkMarkdown, chatReferenceText, chatRefsIn, stripChatRef } from '../src/config-chat-links.js';
 
 const ID = '0b6f2c3e-8a1d-4c1e-9a77-3d2b1f0e9c55';
 
@@ -33,5 +33,24 @@ describe('IDX-1497 chat links', () => {
       `idx://user@chat/${ID}`, `idx://chat:80/${ID}`, `idx://chat/%2e%2e`, `https://chat/${ID}`, `javascript://chat/${ID}`,
       `idx:chat/${ID}`, `idx:///chat/${ID}`, undefined, null, `idx://chat/${'a'.repeat(300)}`,
     ]) expect(chatIdFromHref(bad as string)).toBeNull();
+  });
+});
+
+describe('ticket 1758 chat references', () => {
+  const OTHER = '11111111-2222-4333-8444-555555555555';
+  it('copies the link with the title, then the bare id', () => {
+    expect(chatReferenceText('Fix [it]', ID)).toBe(`[Fix \\[it\\]](idx://chat/${ID})\n${ID}`);
+    expect(chatReferenceText('x', 'a/b')).toBeNull();
+  });
+  it('finds links and bare UUIDs once each, in order, and nothing else', () => {
+    expect(chatRefsIn(`see [A](idx://chat/${ID}) and ${OTHER} and ${ID}`)).toEqual([ID, OTHER]);
+    expect(chatRefsIn('idx-nightly://chat/abc_1-x')).toEqual(['abc_1-x']);
+    expect(chatRefsIn('no id here, 1234 or idx://pair?code=1')).toEqual([]);
+    expect(chatRefsIn(undefined)).toEqual([]);
+  });
+  it('strips one chat from a text and keeps the rest', () => {
+    const text = `Look at [A \\] b](idx://chat/${ID})\n${ID}\nand ${OTHER}`;
+    expect(stripChatRef(text, ID)).toBe(`Look at\n\nand ${OTHER}`.replace('\n\n', '\n\n'));
+    expect(chatRefsIn(stripChatRef(text, ID))).toEqual([OTHER]);
   });
 });

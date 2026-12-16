@@ -732,7 +732,9 @@ export type ClaudeDefaults = z.infer<typeof ClaudeDefaults>;
 
 export const TextPart = z.object({ type: z.literal('text'), text: z.string(),
   /** ticket 823: a prompt typed on the paired phone (absent = typed in this window). */
-  via: z.enum(['phone']).optional() });
+  via: z.enum(['phone']).optional(),
+  /** ticket 1758: typed by the person (a window or the paired phone), not sent by an agent or the app. Only a person's words can name a chat of another project for an agent to read. Absent = unknown, never counted. */
+  by: z.enum(['person']).optional() });
 export const ImagePart = z.object({ type: z.literal('image'), path: z.string().min(1) });
 export const ToolUsePart = z.object({ type: z.literal('tool_use'), id: Id, name: z.string().min(1), input: z.unknown() });
 export const ToolResultPart = z.object({ type: z.literal('tool_result'), id: Id, output: z.string(), isError: z.boolean(),

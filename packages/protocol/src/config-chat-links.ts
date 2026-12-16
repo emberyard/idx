@@ -31,6 +31,16 @@ export const CHAT_LINK = {
     continuedMore: (n: number) => `and ${n} more`,
     /** The lookup of a chat this window does not hold failed (the host did not answer); nothing is opened. */
     lookupFailed: 'Could not look up this chat. Try again.',
+    /** ticket 1758: the toast after Copy chat reference ("<what> copied"). */
+    copiedWhat: 'Chat reference',
+    /** ticket 1758: a hand-off names the chat it came from and how to read it. `link` is the Markdown link. */
+    sourceLine: (link: string) => `Source chat: ${link}`,
+    readIt: 'Read it with idx_read_chat if something is missing.',
+    /** ticket 1758: the change-log line of a read that a person's own message unlocked (the chat is in another project). */
+    namedRead: (title: string) => `Read the chat \u201C${title}\u201D from another project (the person named it in a message)`,
+    /** ticket 1758: the chip in the message box for a chat named in the text; the remove button says what it does. */
+    chipLabel: 'Chats named in this message',
+    chipRemove: (title: string) => `Remove the reference to ${title}`,
     /** One sentence the read tools add to their help. */
     toolHelp: 'Each chat has "link": a Markdown link that opens that chat when the person clicks it. Paste it as is.',
   },
@@ -73,4 +83,39 @@ export function chatIdFromHref(href: string | null | undefined): string | null {
   if (!CHAT_LINK.schemes.includes(scheme!.toLowerCase())) return null;
   if (host!.toLowerCase() !== CHAT_LINK.host) return null;
   return isChatLinkId(id!) ? id! : null;
+}
+
+const LINK_ANY = /\b(?:idx|idx-nightly):\/\/chat\/([A-Za-z0-9_-]{1,128})/gi;
+const UUID_ANY = /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi;
+
+/**
+ * ticket 1758: what Copy chat reference puts on the clipboard: the Markdown link (with the title), then the bare id on its own line
+ * (a person can paste either; the message box and an agent read both). Null for an id a link may not carry.
+ */
+export function chatReferenceText(title: string | null | undefined, id: string): string | null {
+  const md = chatLinkMarkdown(title, id);
+  return md ? `${md}\n${id}` : null;
+}
+
+/**
+ * ticket 1758: every chat id a text names: an `idx://chat/<id>` link, or a bare id of the shape this app makes (a UUID). Order of first
+ * appearance, no repeats. A word that merely looks like an id (not a UUID, not inside a link) is not one.
+ */
+export function chatRefsIn(text: string | null | undefined): string[] {
+  if (typeof text !== 'string' || text === '') return [];
+  const found: Array<{ at: number; id: string }> = [];
+  for (const m of text.matchAll(LINK_ANY)) found.push({ at: m.index ?? 0, id: m[1]! });
+  for (const m of text.matchAll(UUID_ANY)) found.push({ at: m.index ?? 0, id: m[0] });
+  found.sort((a, b) => a.at - b.at);
+  return [...new Set(found.map((f) => f.id))];
+}
+
+/** ticket 1758: the text without any mention of chat `id` (its Markdown link, bare links and bare ids); blank lines it leaves are tidied. */
+export function stripChatRef(text: string, id: string): string {
+  const e = id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return text
+    .replace(new RegExp(`\\[(?:\\\\.|[^\\]\\\\])*\\]\\((?:idx|idx-nightly)://chat/${e}\\)`, 'gi'), '')
+    .replace(new RegExp(`(?:idx|idx-nightly)://chat/${e}\\b`, 'gi'), '')
+    .replace(new RegExp(`\\b${e}\\b`, 'gi'), '')
+    .replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').replace(/^\n+/, '');
 }

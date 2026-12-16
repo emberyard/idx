@@ -2720,6 +2720,8 @@ export const CHAT_ID_CARD = {
   label: 'Chat details',
   tooltip: 'Chat ID, resume command, rename',
   idLabel: 'Chat ID',
+  /** The button on the Chat ID row copies the bare id (the menu action copies the reference). */
+  copyIdLabel: 'Copy chat ID',
   resumeLabel: 'Resume',
   copy: 'Copy',
   rename: 'Rename',
@@ -3354,7 +3356,8 @@ export const CHAT_ACTIONS = {
   copyTranscript: { label: 'Copy transcript', shortcut: 'session.copyTranscript', on: ['header', 'palette', 'menubar'] },
   copyMarkdown: { label: 'Copy chat as Markdown', shortcut: 'session.copyMarkdown', on: ['header', 'palette', 'menubar'] },
   runShell: { label: 'Run last shell command', shortcut: 'shell.runLast', on: ['header', 'palette', 'menubar'] },
-  copyId: { label: 'Copy chat ID', on: ['header', 'sidebar'] },
+  /** ticket 1758: one action for pointing a chat at another: a Markdown idx://chat link with the title, then the bare id. */
+  copyId: { label: 'Copy chat reference', on: ['header', 'sidebar', 'palette'] },
   copyResume: { label: 'Copy resume command', on: ['header', 'sidebar'] },
   /** IDX-737: a chat that is already put away (snoozed, or parked by an older build) keeps its Bring back; nothing new is put away from a menu (Archive is the one way out of view). Words: `PUT_AWAY`. */
   bringBack: { label: 'Bring back', on: ['header', 'sidebar', 'palette'] },

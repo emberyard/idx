@@ -2,7 +2,7 @@ import { AgentStateLine, AllAgentsOffLine, agentLineShown, everyAgentOff } from 
 import { MASTER_CHAT } from '@idx/protocol/config-master';
 import { useMasterHere } from '../master/useMaster';
 import { COORDINATOR_DRAFT_KEY } from '../master/masterId';
-import { AGENT_ACTIVITY, SEND_HOLD, NEXT_STEPS, CHAT_SYNC, CLAUDE_CLI, CLI_READINESS, COMPOSER, CONTEXT_REVIEW, CURSOR_CLI, cursorBuildIsOld, cursorVersionFromHint, FOLDER_DROP, GEMINI_CLI, GROK_CLI, GROK_ERRORS, LAYOUT, LIFECYCLE, LIMIT_REACHED, MENU_DANGER, PERMISSION_MODES, RENDERER, REWIND, SENDING, SEND_MENU, sendingCopyFor, DRAFT_EDIT, SHELL_MODE, VIM_COMPOSER, geminiPermissionModes, cursorPermissionModes, kimiPermissionModes, codexPermissionModes, opencodePermissionModes, grokPermissionModes, permissionModeInfo, shortcutInfo, keysFor } from '#config';
+import { AGENT_ACTIVITY, SEND_HOLD, NEXT_STEPS, CHAT_SYNC, CLAUDE_CLI, CLI_READINESS, COMPOSER, CONTEXT_REVIEW, CURSOR_CLI, cursorBuildIsOld, cursorVersionFromHint, FOLDER_DROP, GEMINI_CLI, GROK_CLI, GROK_ERRORS, LAYOUT, LIFECYCLE, LIMIT_REACHED, MENU_DANGER, PERMISSION_MODES, RENDERER, REWIND, SENDING, SEND_MENU, sendingCopyFor, DRAFT_EDIT, SHELL_MODE, VIM_COMPOSER, geminiPermissionModes, cursorPermissionModes, kimiPermissionModes, codexPermissionModes, opencodePermissionModes, grokPermissionModes, permissionModeInfo, shortcutInfo, keysFor, stripChatRef } from '#config';
 import { HighRiskArrivals } from '../approval/HighRiskArrivals';
 import { StartFailure } from '../startfailure/StartFailure';
 import { armLimitReminder, useChatLimit, whenText } from '../accounts/limit';
@@ -40,6 +40,7 @@ import { COMPOSER_CLEAR_EVENT, useNewChatText } from '../store/newChatText';
 import type { IdxStore } from '../store/store';
 import { classifyPaste, composeMessage, spliceText } from './paste';
 import { AttachmentStrip } from './AttachmentStrip';
+import { ChatRefChips } from './ChatRefChips';
 import { useComposerResize } from './ComposerResize';
 import { COMPOSER_MENU_ID, ComposerMenu } from './ComposerMenu';
 import { ComposerPlus } from './ComposerPlus';
@@ -1069,6 +1070,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
           setText((t) => `${t}${t && !/\s$/.test(t) ? '\n' : ''}${a.text}`);
           box.current?.focus();
         }} />
+        <ChatRefChips text={text} onRemove={(id) => { setText((t) => stripChatRef(t, id)); box.current?.focus(); }} />
         <textarea
           ref={box}
           onPaste={(e) => {

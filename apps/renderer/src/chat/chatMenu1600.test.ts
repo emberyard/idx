@@ -61,7 +61,7 @@ describe('the short chat menu', () => {
     expect(byLabel.get('Chat width: Wide')).toBeDefined();
     expect(byLabel.get('Allow phone access')!.on).toBe(true);
     expect(rows.some((r) => r.label.startsWith('More'))).toBe(false);
-    expect(byLabel.get('Copy chat ID')).toBeDefined();
+    expect(byLabel.get('Copy chat reference')).toBeDefined();
     expect(byLabel.get('Copy resume command')).toBeDefined();
   });
 });

@@ -15,7 +15,7 @@ import { RECALL } from '@idx/protocol/config-recall';
 import { EVENT_FEED, type EventKind } from '@idx/protocol/config-event-feed';
 import type { DaySummary, FeedEvent } from '@idx/protocol/event-feed';
 import { localDay } from '@idx/protocol/observability';
-import { chatLinkMarkdown } from '@idx/protocol/config-chat-links';
+import { CHAT_LINK, chatLinkMarkdown } from '@idx/protocol/config-chat-links';
 import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
 import { HostSettings, type McpAuditRow, type CliBridgeCallResult, type CliBridgeChange, type CliBridgeState, type LabsSnapshot, type OrchBoard, type OrchBringIn, type OrchDelegateParams, type OrchDelegateResult, type OrchRow } from '@idx/protocol/schemas';
 import type { AskRow, DecisionRow, MethodName, MethodParams, MethodResult, ModelInfo, WorkRow } from '@idx/protocol/schemas';
@@ -375,7 +375,7 @@ export class CliBridge {
       case RECALL.tools.bridgeSearch: case RECALL.tools.bridgeRead: return this.pastChats(def.name, a, caller);
       case 'idx_search': return this.memoryCall((m) => m.search(caller, this.d.settings.get(), a));
       case 'idx_list_chats': return this.memoryCall((m) => m.listChats(caller, this.d.settings.get(), a));
-      case 'idx_read_chat': return this.memoryCall((m) => m.readChat(caller, this.d.settings.get(), a, { anyProject: this.reachOf(caller, 'idx_read_chat') === 'all', ...(this.scopeCaller(caller) === 'teamLead' ? { otherProject: MASTER_CHAT.copy.otherProject } : {}) }));
+      case 'idx_read_chat': return this.memoryCall((m) => m.readChat(caller, this.d.settings.get(), a, { anyProject: this.reachOf(caller, 'idx_read_chat') === 'all', onNamedRead: (c) => { this.record({ key: 'idx_read_chat', tool: 'idx_read_chat', what: CHAT_LINK.copy.namedRead(c.title), caller, group: 'read' }); }, ...(this.scopeCaller(caller) === 'teamLead' ? { otherProject: MASTER_CHAT.copy.otherProject } : {}) }));
       case 'idx_project_summary': return this.memoryCall((m) => m.summary(caller, this.d.settings.get()));
       case 'idx_events': return this.feedEvents(a, lim(), this.feedProject(a, await this.masterScope(claimed ?? caller)));
       case 'idx_day_summary': return this.feedSummary(s('day'), this.feedProject(a, await this.masterScope(claimed ?? caller)));
@@ -1007,7 +1007,12 @@ export class CliBridge {
     });
     const change = this.record({ key: 'idx_chat_create', tool: 'idx_chat_create', what: `Started a ${AGENT_CHOICE_LABEL[a.cli as AgentChoice] ?? (a.cli as string)} chat`, caller, group: mode === 'bypass' ? 'dangerous' : 'chats', undo: { kind: 'archive', target: session.id } });
     let messageId: string | null = null;
-    if (typeof a.message === 'string') messageId = (await rpc('session.send', { id: session.id, input: { text: a.message } })).messageId;
+    if (typeof a.message === 'string') {
+      // ticket 1758: a chat started by another chat is told which one and how to read it.
+      const source = from && caller ? chatLinkMarkdown(from.title, caller) : null;
+      const text = source ? `${a.message}\n\n${CHAT_LINK.copy.sourceLine(source)}\n${CHAT_LINK.copy.readIt}` : a.message;
+      messageId = (await rpc('session.send', { id: session.id, input: { text } })).messageId;
+    }
     return { chatId: session.id, projectId: session.projectId, cli: session.kind, model: session.model ?? null, mode: session.permissionMode ?? null, ...(inheritedFrom === undefined && mode !== asked ? { modeLowered: { asked, used: mode } } : {}), ...this.inheritNote(from, { mode: inheritedFrom !== undefined, account: account !== undefined && account === inheritedAccount, model: typeof a.model !== 'string' && model !== undefined, effort: typeof a.effort !== 'string' && effort !== undefined }), messageId, changeId: change.id };
   }
 
