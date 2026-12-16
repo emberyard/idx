@@ -14,7 +14,7 @@ import { triesFor, tryNeedsCount, useTryHideRev } from '../compare/tryHide';
 import { InlineEdit } from '../ui/InlineEdit';
 import { cn } from '../lib/cn';
 import { RowActions } from './RowActions';
-import { PROJECT_CHATS, PROJECT_CHATS_NESTED, ProjectMarks } from './ProjectRow';
+import { IndentGuide, PROJECT_CHATS, PROJECT_CHATS_NESTED, ProjectMarks } from './ProjectRow';
 import { ChatListTail, useProjectChatList } from './ChatListTail';
 import { StartedElsewhereRow } from './StartedElsewhereRow';
 import { ROW_EMPTY, ROW_NESTED } from './geometry';
@@ -113,7 +113,7 @@ export function ThisProject({ projectId, header = true }: { projectId: string; h
           )}
         </>
       ) : null}
-      {header && !fold.open ? null : <div ref={listRef} className={header ? PROJECT_CHATS_NESTED : PROJECT_CHATS}>
+      {header && !fold.open ? null : <div ref={listRef} className={header ? PROJECT_CHATS_NESTED : PROJECT_CHATS}>{header ? <IndentGuide /> : null}
         <MasterRow projectId={projectId} nested={tree} />
         <TryRows projectId={projectId} nested={tree} />
         {pinnedIds.map(row(pinnedGroup))}

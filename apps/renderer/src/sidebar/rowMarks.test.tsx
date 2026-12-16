@@ -29,7 +29,7 @@ describe('the chat row state mark', () => {
     expect(failed.className).not.toMatch(/rounded-full|bg-danger/);
   });
 
-  it('ticket 1748: a waiting row has the 2 px amber edge and its reason word, a failed row the red edge and Failed; a calm row has neither', () => {
+  it('ticket 1756: a waiting row has its reason word and a failed row Failed, at the right; no row has an edge bar; a calm row has neither', () => {
     const rowFor = (status: 'needs_you' | 'error' | 'idle') => {
       const session = makeSession({ id: status, title: `Chat ${status}`, status, lastEventAt: Date.now(), lastActivityAt: Date.now() });
       const attention = status === 'idle' ? [] : [makeAttention({ sessionId: session.id, projectId: session.projectId, kind: status === 'error' ? 'error' : 'permission', since: Date.now() - 60_000 })];
@@ -38,12 +38,14 @@ describe('the chat row state mark', () => {
       return { r, el };
     };
     const w = rowFor('needs_you');
-    expect(w.el.className).toContain('before:bg-attn');
+    expect(w.el.className).not.toMatch(/before:bg-(attn|danger)/);
+    expect(w.el.querySelector('[data-row-meta] [data-row-mark-slot] [data-row-mark-shape="triangle"]')).not.toBeNull();
     expect(w.el.querySelector('[data-row-reason]')).toHaveTextContent('Approve');
     expect(w.el.querySelector('[data-row-mark-shape="triangle"]')).not.toBeNull();
     w.r.unmount();
     const f = rowFor('error');
-    expect(f.el.className).toContain('before:bg-danger');
+    expect(f.el.className).not.toMatch(/before:bg-(attn|danger)/);
+    expect(f.el.querySelector('[data-row-meta] [data-row-mark-slot] [data-row-mark-shape="cross"]')).not.toBeNull();
     expect(f.el.querySelector('[data-row-reason]')).toHaveTextContent('Failed');
     expect(f.el.querySelector('[data-row-mark-shape="cross"]')).not.toBeNull();
     f.r.unmount();

@@ -108,14 +108,14 @@ describe('agent mark in every list (IDX-474)', () => {
   afterEach(() => { usePrefs.setState({ sidebarItems: {} }); });
   const title = 'A very long chat title that must be cut with an ellipsis long before the mark or the time ever lose their room in the row';
 
-  it('sidebar row: the mark after the title in its slot, the title still truncates, the time is still there (ticket 1746)', () => {
+  it('sidebar row: the mark first in its slot (ticket 1756), the title still truncates, the time is still there', () => {
     renderWithIdx(<SessionRow session={makeSession({ title, profileId: 'grk', kind: 'grok', lastEventAt: Date.now() })} active={false} now={Date.now()} onSelect={() => {}} />, { state: { profiles } });
     const row = screen.getByRole('button', { name: new RegExp(title.slice(0, 20)) }).closest('[data-chat-row]') as HTMLElement;
-    const mark = row.querySelector<HTMLElement>('[data-agent-slot] [data-cli-mark="grok"]')!;
+    const mark = row.querySelector<HTMLElement>('[data-row-leading] [data-agent-slot] [data-cli-mark="grok"]')!;
     expect(tipOf(mark)).toMatch(/^Runs on Grok Build/);
     expect(mark.className).toContain('shrink-0');
     const titleEl = row.querySelector('[data-row-title]')!;
-    expect(titleEl.compareDocumentPosition(mark) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(titleEl.compareDocumentPosition(mark) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
     expect(row).toHaveTextContent(title);
   });
 

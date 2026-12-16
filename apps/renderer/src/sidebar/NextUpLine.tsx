@@ -7,7 +7,7 @@ import { type NeedsYouEntry, useNeedsYouList } from '../store/attention';
 import { useActions, useIdx } from '../store/context';
 import { isQuickChat, projectLabel, selectActiveSessionId, sessionLabel } from '../store/selectors';
 import { IconButton, Row, Tooltip, Truncate } from '../ui';
-import { ReasonWord, RowMark, type RowMarkKind, rowRail, WaitCounter } from './marks';
+import { ReasonWord, RowMark, type RowMarkKind, WaitCounter } from './marks';
 import { askLine, waitReason } from './nextUp';
 
 /**
@@ -36,7 +36,7 @@ export function NextUpLine() {
   const title = sessionLabel(head.session);
   return (
     <section aria-label={COPY.label} data-sidebar-section="needs-you" data-testid="next-up" data-count={list.length} className="shrink-0 pr-2 pl-3 pt-1">
-      <div data-next-up className={cn('relative flex min-h-11 min-w-0 items-center gap-1 rounded-md bg-overlay-selected/60 pr-1', rowRail(markOf(head)))}>
+      <div data-next-up className="relative flex min-h-11 min-w-0 items-center gap-1 rounded-md bg-overlay-selected/60 pr-1">
         <Row variant="list" size="lg" className="min-w-0 flex-1" testId="next-up-open" rootProps={{ 'data-session': head.sessionId }} controlProps={{ 'aria-label': COPY.open(title) }}
           onClick={() => go(head)} title={title} titleFull={`${COPY.open(title)} · ${keys}`}
           leading={<RowMark kind={markOf(head)} label={COPY.reason[word]} />}
@@ -64,7 +64,7 @@ export function NextUpLine() {
             const k = markOf(e);
             return (
               <li key={e.sessionId} data-next-up-row={e.sessionId}>
-                <Row variant="list" size="md" className={cn('w-full', rowRail(k))} onClick={() => go(e)} title={sessionLabel(e.session)} controlProps={{ 'aria-label': `${sessionLabel(e.session)}, ${place(e)}, ${COPY.reason[w]}` }}
+                <Row variant="list" size="md" className="w-full" onClick={() => go(e)} title={sessionLabel(e.session)} controlProps={{ 'aria-label': `${sessionLabel(e.session)}, ${place(e)}, ${COPY.reason[w]}` }}
                   leading={<RowMark kind={k} label={COPY.reason[w]} />}
                   meta={<span className="inline-flex items-center gap-2"><span className="max-w-24 truncate text-sidebar-subtle-foreground">{place(e)}</span><ReasonWord reason={w} rest={false} /></span>} />
               </li>

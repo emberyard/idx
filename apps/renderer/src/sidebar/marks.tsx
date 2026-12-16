@@ -1,7 +1,6 @@
 import type { ReactNode } from 'react';
 import { SquareTerminal, X } from 'lucide-react';
 import { type AgentChoice, CLI_MARK, SIDEBAR_COLUMN } from '#config';
-import { ATTENTION_VISUAL } from '../ui/attentionVisual';
 import type { WaitReason } from './nextUp';
 import type { Session } from '../host/rpc';
 import { useIdx } from '../store/context';
@@ -165,20 +164,6 @@ export function RowMark({ kind, label, quiet = false, title }: { kind: RowMarkKi
   );
 }
 
-/**
- * ticket 1748: the 2 px edge at the left of a waiting or failed row. The colour is the one `ATTENTION_VISUAL` names for the reason (amber for a wait, red for a
- * failure); the literal class strings below are only what lets the build see them.
- */
-const RAIL_CLASS: Readonly<Record<string, string>> = {
-  'bg-attn': 'before:absolute before:inset-y-1 before:left-0 before:w-0.5 before:rounded-full before:bg-attn',
-  'bg-danger': 'before:absolute before:inset-y-1 before:left-0 before:w-0.5 before:rounded-full before:bg-danger',
-};
-export function rowRail(kind: RowMarkKind | null): string | undefined {
-  if (kind !== 'needs' && kind !== 'failed') return undefined;
-  const rail = ATTENTION_VISUAL.reason[kind === 'failed' ? 'error' : 'approve'].rail;
-  return rail ? RAIL_CLASS[rail] : undefined;
-}
-
 /** ticket 1748: "1 of N" on the Next up line, in the amber ink of a wait. */
 export function WaitCounter({ text }: { text: string }) {
   return <span data-testid="next-up-counter" className="shrink-0 whitespace-nowrap type-caption tabular-nums text-attn-text">{text}</span>;
@@ -213,20 +198,30 @@ export function StateWord({ kind, stopped = false }: { kind: GlyphKind; stopped?
   return <span data-state-word={w.word} className={cn('shrink-0 whitespace-nowrap text-xs', always ? 'inline' : 'hidden @3xs:inline', w.tone)}>{w.word}</span>;
 }
 
-/** The leading slot of a chat row (control class): a 14 px mark and an 8 px gap, so the title starts 22 px in. */
-export const LEADING = '[&_[data-row-leading]]:w-5.5 [&_[data-row-leading]]:justify-items-start [&_[data-row-leading]]:pr-2';
+/** The leading slot of a chat row (control class): the 16 px agent slot and an 8 px gap, so every title starts 24 px in. */
+export const LEADING = '[&_[data-row-leading]]:w-6 [&_[data-row-leading]]:justify-items-start [&_[data-row-leading]]:pr-2';
 
 /**
- * The agent the chat runs on now: 14 px, always shown (the default agent too, ticket 1746: it tells chats apart); in a chat row it sits in its own fixed slot at the right, before the time. A terminal-only chat has no agent and
+ * The agent the chat runs on now: 14 px, always shown (the default agent too, ticket 1746: it tells chats apart); ticket 1756: in a chat row it is the FIRST thing, in its own fixed slot at the left, in company colours (Settings can make it monochrome). A terminal-only chat has no agent and
  * shows the terminal icon in the same slot. Quiet at rest, full strength on a hovered or selected row.
  */
-export function RowAgentMark({ session, mono = false }: { session: Session; /** ticket 1746: the sidebar's chat rows draw it monochrome until the person chooses Colour. */ mono?: boolean }) {
+export function RowAgentMark({ session }: { session: Session }) {
   const cls = 'size-3.5 opacity-80 transition-quick group-hover/row:opacity-100 in-data-[selected]:opacity-100';
   // Decorative to a screen reader: the row's own description already names the agent, and the mark must not prefix the chat's name.
   if (session.kind === 'shell') return <SquareTerminal aria-hidden data-row-agent="terminal" className={cn(cls, 'text-sidebar-subtle-foreground')} />;
   const profiles = useIdx((st) => st.profiles);
   // Codex and DeepSeek chats are not one of the five the mark helper names; their own kind still has a mark.
   const own = agentOfSession(session, profiles) ?? (session.kind in CLI_MARK.names ? (session.kind as AgentChoice) : undefined);
-  return <span aria-hidden className="inline-flex"><CliMark session={session} {...(own ? { agent: own } : {})} always {...(mono ? { monoUnlessChosen: true } : {})} className={cn(cls, '[&_svg]:size-3.5')} /></span>;
+  return <span aria-hidden className="inline-flex"><CliMark session={session} {...(own ? { agent: own } : {})} always className={cn(cls, '[&_svg]:size-3.5')} /></span>;
 }
 
+
+/** ticket 1756: the agent slot at the left of a chat row: one fixed 16 px box, so every title starts on one edge (empty when the agent mark is off or the chat has none). */
+export function AgentSlot({ session, on = true }: { session: Session | undefined; on?: boolean }) {
+  return <span data-agent-slot className="inline-flex size-4 shrink-0 items-center justify-center">{session && on ? <RowAgentMark session={session} /> : null}</span>;
+}
+
+/** ticket 1756: the state mark (waiting triangle, failed cross, working ring) in its own fixed slot at the right of a chat row, left of the reason word or the time; empty when nothing waits. */
+export function MarkSlot({ children }: { children?: ReactNode }) {
+  return <span data-row-mark-slot className="inline-flex size-4 shrink-0 items-center justify-center">{children}</span>;
+}
