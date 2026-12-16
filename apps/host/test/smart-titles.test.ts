@@ -8,7 +8,7 @@ import type { Message } from '@idx/protocol/schemas';
 import { migrate, migrations, openDatabase } from '../src/db/database.js';
 import { seedProject, sessionFixture } from './helpers.js';
 import { SessionStore } from '../src/sessions/session-store.js';
-import { SmartTitles, decideUpdate, mergeSmart, parseProposal, rollingInput } from '../src/sessions/smart-title.js';
+import { SmartTitles, chooseTitle, decideUpdate, mergeSmart, parseProposal, rollingInput } from '../src/sessions/smart-title.js';
 
 const answer = JSON.stringify({
   title: 'Quiet sidebar labels',
@@ -44,6 +44,31 @@ function harness(engine: 'off' | 'local' = 'local', reply: string | null | Error
   });
   return { db, store, smart, seen, setNow: (n: number) => { now = n; } };
 }
+
+describe('short names (IDX-1766)', () => {
+  it('cleans the model title before saving', () => {
+    const p = parseProposal(JSON.stringify({ title: 'Higgsfield playground: AI video tests, UGC ads', summary: 'Now: testing video.', tags: ['video', 'tests'] }))!;
+    const m = mergeSmart(undefined, p, 'auto-local', 5, 5);
+    expect(m?.title).toBe('Higgsfield playground');
+    expect(p.summary.startsWith('Now:')).toBe(true);
+  });
+  it('keeps the current name on the same topic, renames on a new one, never touches a typed name', () => {
+    expect(chooseTitle('Higgsfield video tests', 'Higgsfield video ads', 'auto-local')).toBe('Higgsfield video tests');
+    expect(chooseTitle('Higgsfield video tests', 'IDX release 0.1.100', 'auto-local')).toBe('IDX release 0.1.100');
+    expect(chooseTitle('Higgsfield video tests', 'IDX release 0.1.100', 'user')).toBeUndefined();
+  });
+  it('a bad or generic proposal leaves the old name; an old long name is replaced', () => {
+    expect(chooseTitle('Venice refusal bug', 'Fix bug', 'auto-local')).toBe('Venice refusal bug');
+    expect(chooseTitle('Venice refusal bug', 'Refactor', 'auto-local')).toBe('Venice refusal bug');
+    const long = 'Higgsfield playground: AI video tests, UGC ads, Kling 4.5 stories';
+    expect(chooseTitle(long, 'Higgsfield video tests', 'auto-local')).toBe('Higgsfield video tests');
+  });
+  it('asks for short names', () => {
+    expect(SMART_TITLES.copy.promptAsk).toContain('2 to 5 words');
+    expect(SMART_TITLES.copy.promptAsk).toContain('Now: ');
+    expect(SMART_TITLES.titleMax).toBeLessThanOrEqual(30);
+  });
+});
 
 describe('smart titles', () => {
   it('stays idle and off, and a user title is never replaced', async () => {

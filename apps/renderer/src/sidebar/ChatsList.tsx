@@ -104,7 +104,7 @@ function ChatRowView({ row, active, now, onOpen, duplicate, reorder }: { row: Ch
   }
   return (
     <li data-menu-open={menuOpen || undefined} data-quick-chat={row.project.id} className={cn('group relative flex items-start rounded-md', DROP_LINE)} {...target}>
-      <Row variant="list" size="md" selected={active} trailingOnHover={false} trailingOverlay className="w-full" rootProps={{ 'data-menu-open': menuOpen || undefined, 'data-waiting-block': actionLine ? '' : undefined } as never}
+      <Row variant="list" size="md" selected={active} trailingOnHover={false} trailingOverlay oneBox={actionLine} className="w-full" rootProps={{ 'data-menu-open': menuOpen || undefined, 'data-waiting-block': actionLine ? '' : undefined } as never}
         onClick={() => { if (!active) hintSwitch('chat'); onOpen(); }}
         title={title} titleFull={[row.session?.titleFull ?? title, rowWhenLine(lastAt, now, stands)].join(' \u00b7 ')}
         // ticket 1756: the agent mark first in a fixed slot, the state mark at the right.

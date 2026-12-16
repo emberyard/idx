@@ -411,13 +411,13 @@ export const ChatLabels = z.object({
 export type ChatLabels = z.infer<typeof ChatLabels>;
 /** IDX-1132: one saved smart pass, plus the few versions before it. */
 export const ChatSmartVersion = z.object({
-  title: z.string().max(SMART_TITLES.titleMax).optional(),
+  title: z.string().max(SMART_TITLES.titleStoredMax).optional(),
   summary: z.string().max(SMART_TITLES.summaryMax),
   tags: z.array(z.string().max(SMART_TITLES.tagMax)).max(SMART_TITLES.tagsMax),
   at: Timestamp,
 });
 export const ChatSmart = z.object({
-  title: z.string().max(SMART_TITLES.titleMax).optional(),
+  title: z.string().max(SMART_TITLES.titleStoredMax).optional(),
   summary: z.string().max(SMART_TITLES.summaryMax),
   tags: z.array(z.string().max(SMART_TITLES.tagMax)).max(SMART_TITLES.tagsMax),
   updatedAt: Timestamp,

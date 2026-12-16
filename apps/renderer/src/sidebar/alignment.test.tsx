@@ -55,6 +55,14 @@ describe('ticket 1757: "N more chats" only when chats are hidden', () => {
     expect(line).toHaveAttribute('data-hidden-count', '4');
     expect(line).toHaveTextContent('4 more chats');
   });
+  it('ticket 1767: the line starts at the chat icon column: no empty leading slot before its text, same indent as the chat rows', () => {
+    renderWithIdx(<Sidebar />, { state: chats(9) });
+    const line = screen.getByTestId('all-chats-line-p1');
+    expect(line.querySelector('[data-row-leading]')).toBeNull();
+    const chat = document.querySelector('[data-chat-row="c0"] > button')!;
+    expect(line.className).toContain('ms-[calc(var(--spacing-tree-indent)*2)]');
+    expect(chat.className).toContain('ms-[calc(var(--spacing-tree-indent)*2)]');
+  });
 });
 
 describe('ticket 1757: the shelf headers keep + and one ⋯ menu', () => {
