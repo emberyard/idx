@@ -133,8 +133,8 @@ describe('ticket 1707: narrow box', () => {
 });
 
 describe('ticket 1707: a started chat hands off from the Harness and Account pickers', () => {
-  for (const word of ['Harness', 'Account'] as const) {
-    it(`the ${word} picker ends with Continue in another harness and Move to another account`, async () => {
+  for (const word of ['Agent', 'Account'] as const) {
+    it(`the ${word} picker ends with Continue with another agent and Move to another account`, async () => {
       const { user } = renderWithIdx(<Composer />, { client: host(), state: started() });
       await user.click(await screen.findByRole('button', { name: new RegExp(`^${word}: `) }));
       const cont = await screen.findByTestId('hand-off-continue');
@@ -146,9 +146,9 @@ describe('ticket 1707: a started chat hands off from the Harness and Account pic
     });
   }
 
-  it('Continue in another harness opens the hand-off list', async () => {
+  it('Continue with another agent opens the hand-off list', async () => {
     const { user } = renderWithIdx(<Composer />, { client: host(), state: started() });
-    await user.click(await screen.findByRole('button', { name: /^Harness: / }));
+    await user.click(await screen.findByRole('button', { name: /^Agent: / }));
     await user.click(await screen.findByTestId('hand-off-continue'));
     await waitFor(() => expect(useSwitcher.getState()).toMatchObject({ handoff: true }));
   });

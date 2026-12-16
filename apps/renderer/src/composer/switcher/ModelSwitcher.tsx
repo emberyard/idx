@@ -184,7 +184,7 @@ export function SwitchChip({ scope, anchorRef }: { scope: string; anchorRef?: Re
     <Tooltip label={tipWithKeys} className="min-w-0 shrink">
       <Button look="text" ref={anchorRef} variant="ghost" data-picker="model" data-slot="model" data-cli={cli} data-locked={locked || undefined} aria-label={`Model: ${shown}`} {...(modelTitle !== `Model: ${shown}` ? { 'aria-description': modelTitle } : {})}
         aria-haspopup="dialog" aria-expanded={open} aria-controls={open ? trayId(scope) : undefined}
-        onClick={toggle} size="sm" className="min-w-0 max-w-96 shrink gap-1 border-0 text-foreground shadow-none">
+        onClick={toggle} size="sm" className="min-w-0 max-w-96 shrink gap-1.5 border-0 text-foreground shadow-none">
         {/* ticket 1370: a long name reads short (the part after its org path), cut in the middle with its tag kept; the hover has the whole name. */}
         <span data-picker-label className="flex min-w-14 max-w-56 shrink font-medium text-foreground"><ModelName text={shortModelName(label)} className="min-w-0" /></span>
         {/* ticket 1651: a small mark when the CLI answered on another model than this chat asked for (the hover says both). */}
@@ -674,7 +674,8 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
       // The keyboard on a long row: the whole name on a wrapped second line, so it can be read without a pointer (and no tooltip over the rows above).
       ...(open ? { second: { text: r.auto ? (r.description ?? '') : r.value, wrap: true } } : { tip }),
       ...(section?.label ? { group: section.label } : {}),
-      icon: rowMark(r),
+      // the agent's mark sits once on its group heading; a row repeats it only where the section mixes agents (search) or companies
+      ...(ownSection && !multiCompany(r) ? {} : { icon: rowMark(r) }),
       ...(tags.length > 0 ? { tag: tags.join(' \u00b7 ') } : {}),
       ...(meta ? { meta } : {}),
       trail: (
@@ -702,7 +703,7 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
         {levels.map((l) => (
           <Button key={l.id} variant="quiet" size="sm" role="radio" aria-checked={shownEffort === l.id} data-effort={l.id} onClick={() => choose(effortRow, l.id)}
             className={cn('justify-start gap-2', shownEffort === l.id && 'font-medium text-foreground')}>
-            <span aria-hidden className={cn('size-3 shrink-0 rounded-full border border-border', shownEffort === l.id && 'border-4 border-foreground')} />
+            <span aria-hidden className="inline-grid size-icon-sm shrink-0 place-items-center">{shownEffort === l.id ? <Check data-selection-mark className="size-icon-sm text-foreground" /> : null}</span>
             {l.label}
           </Button>
         ))}
@@ -798,7 +799,8 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
   };
   // Sizes are measured at open and then frozen, so they are set as styles here, outside the markup.
   // A long list (the agent has more models than the opening view shows) gets the whole room at once, so "All N models" never meets a box cut to the few rows it opened with.
-  const roomy = agentViews.some((v) => [v.account, ...v.extra].reduce((n, x) => n + viewRows(x).length, 0) > COMPACT_MAX);
+  // The box takes the whole room only once a long list is opened with "All N models" (or searched); the opening view is as tall as its rows.
+  const roomy = (searching || expandedGroups.size > 0) && agentViews.some((v) => [v.account, ...v.extra].reduce((n, x) => n + viewRows(x).length, 0) > COMPACT_MAX);
   const trayStyle = { width: panelW, ...(roomy ? { height: boxH } : frozenH !== null ? { height: `min(${frozenH}px, ${boxH})` } : { maxHeight: boxH }) };
   const effortRowStyle = { height: S.menuEffortPx };
   return (

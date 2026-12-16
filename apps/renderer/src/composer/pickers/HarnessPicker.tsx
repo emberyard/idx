@@ -61,7 +61,7 @@ function HarnessRow({ g, current, onPick, meta, blocked }: { g: AgentGroup; curr
       {...(reason ? { description: reason } : {})}
       leading={first ? <span aria-hidden className="contents"><AccountMark profile={first.profile} /></span> : undefined}
       meta={<span className="type-meta text-muted-foreground">{meta}</span>}
-      trailing={current ? <Check aria-hidden className="size-icon-sm text-foreground" /> : undefined} trailingOnHover={false}
+      trailing={current ? <Check aria-hidden data-selection-mark className="size-icon-sm text-foreground" /> : undefined} trailingOnHover={false}
       controlProps={{ role: 'radio', 'aria-checked': current, 'data-harness-row': groupKey(g), 'data-current': current ? '' : undefined }} />
   );
 }
@@ -167,7 +167,7 @@ export function OpensAs({ h }: { h: HarnessChoices }) {
             { value: 'terminal', label: K.terminal, testId: 'opens-as-terminal', ...(terminalBlocked ? { disabled: true, hint: terminalBlocked } : {}) },
           ]} />
       </div>
-      <p className="type-caption text-subtle-foreground">{h.agy ? K.terminalOnly(h.name) : terminalBlocked ?? K.opensAsHint}</p>
+      <p className="type-meta text-subtle-foreground">{h.agy ? K.terminalOnly(h.name) : terminalBlocked ?? K.opensAsHint}</p>
     </div>
   );
 }
@@ -182,9 +182,9 @@ function StartedHarness({ h, scope, onDone, choices }: { h: HarnessChoices; scop
           {h.profile ? <AccountMark profile={h.profile} /> : null}
           <span className="font-medium">{h.name}</span>
           {accountName && accountName !== h.name ? <span className="text-muted-foreground">{accountName}</span> : null}
-          <Check aria-hidden className="ml-auto size-icon-sm" />
+          <Check aria-hidden data-selection-mark className="ml-auto size-icon-sm" />
         </div>
-        <p className="px-3 pb-1 type-caption text-subtle-foreground">{K.keepsHarness}</p>
+        <p className="px-3 pb-1 type-meta text-subtle-foreground">{K.keepsHarness}</p>
       </Section>
       <HandOff scope={scope} from="harness" onDone={onDone} choices={choices} />
     </div>
@@ -208,9 +208,9 @@ export function HandOff({ scope, from, onDone, onMove, choices }: { scope: strin
   return (
     <div role="group" aria-label={K.handOff} data-hand-off={from} className={cn('mt-1 flex flex-col border-t border-border pt-1')}>
       <p className="px-3 pb-0.5 pt-1 type-meta text-muted-foreground">{K.handOff}</p>
-      <Row variant="list" size="lg" title={K.continueElsewhere} description={canHandOff ? K.continueHint : K.continueNothing} disabled={!canHandOff} onClick={continueOn}
+      <Row variant="list" size="lg" title={K.continueElsewhere} description={canHandOff ? K.continueHint : K.continueNothing} descriptionLines={2} disabled={!canHandOff} onClick={continueOn}
         controlProps={{ 'data-testid': 'hand-off-continue', 'data-continue-elsewhere': '' }} />
-      <Row variant="list" size="lg" title={K.moveAccount} description={others.length > 0 ? K.moveHint : K.noOtherAccount(h.name)} disabled={others.length === 0} onClick={move}
+      <Row variant="list" size="lg" title={K.moveAccount} description={others.length > 0 ? K.moveHint : K.noOtherAccount(h.name)} descriptionLines={2} disabled={others.length === 0} onClick={move}
         controlProps={{ 'data-testid': 'hand-off-move' }} />
     </div>
   );

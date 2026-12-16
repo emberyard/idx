@@ -25,7 +25,7 @@ describe('a started chat never shows a nameless model chip or a wordless mode ch
     renderWithIdx(<Composer />, { client: host(), state: state({ model: 'fam-b' }) });
     const chip = await screen.findByRole('button', { name: 'Model: Fam B 4.6' });
     expect(chip.querySelector('[data-picker-label]')).toHaveTextContent('Fam B 4.6');
-    expect(screen.getByRole('button', { name: /^Harness: / }).querySelector('svg')).not.toBeNull(); // ticket 1707: the mark is on the harness word
+    expect(screen.getByRole('button', { name: /^Agent: / }).querySelector('svg')).not.toBeNull(); // ticket 1707: the mark is on the harness word
     const mode = screen.getByRole('button', { name: /^Mode: / });
     expect(mode).toHaveTextContent(permissionModeInfo('ask').label);
   });

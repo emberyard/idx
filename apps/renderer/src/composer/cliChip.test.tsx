@@ -59,7 +59,7 @@ describe('ticket 472: agent chip first, named by the agent', () => {
   it('ticket 1707: the Antigravity card has the same row (IDX-734: its Mode menu included)', async () => {
     renderWithIdx(<AntigravityStart />, { client: host(CLAUDE), state: draftState('agy') as never });
     await waitFor(() => expect(order()).toEqual(['mode', 'harness', 'account', 'model', 'effort']));
-    expect(screen.getByRole('button', { name: 'Harness: Antigravity' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Agent: Antigravity' })).toBeInTheDocument();
   });
   for (const [id, cli] of [['personal', 'claude'], ['gem', 'gemini'], ['agy', 'antigravity'], ['grok', 'grok'], ['cur', 'cursor']] as const) {
     it(`the chip reads "${AGENT_CHOICE_LABEL[cli]}" for ${cli}`, () => {
@@ -145,8 +145,8 @@ describe('ticket 472 / ticket 476: the Start card only offers agents that can st
     const { user, store } = renderWithIdx(<TerminalDraftStart />, { client: host(CLAUDE), state: draftState('personal', { surface: 'terminal' }) as never });
     expect(TERMINAL_START_CLIS).toEqual({ claude: true, codex: false, antigravity: true, gemini: false, grok: true, cursor: true, kimi: false, opencode: false, dsh: false, acp: false });
     // ticket 1707: the Harness picker; on a terminal draft a harness that cannot start there is dimmed with the reason.
-    await user.click(screen.getByRole('button', { name: /^Harness: / }));
-    const menu = await screen.findByRole('dialog', { name: 'Harness' });
+    await user.click(screen.getByRole('button', { name: /^Agent: / }));
+    const menu = await screen.findByRole('dialog', { name: 'Agent' });
     const row = menu.querySelector<HTMLElement>('[data-harness-row="gemini"]')!;
     expect(row).toBeDisabled();
     expect(menu).toHaveTextContent(COMPOSER_PICKERS.copy.noTerminal('Gemini'));

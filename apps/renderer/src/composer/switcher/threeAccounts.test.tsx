@@ -128,7 +128,7 @@ describe('ticket 1573 three accounts of one agent', () => {
 
   it('ticket 1707: a new chat takes another harness from the Harness picker', async () => {
     const { user, store } = renderWithIdx(<Composer />, { client: host(), state: draft() });
-    await user.click(await screen.findByRole('button', { name: /^Harness: / }));
+    await user.click(await screen.findByRole('button', { name: /^Agent: / }));
     const row = await screen.findByRole('radio', { name: /^Gemini/ });
     await user.click(row);
     expect(store.getState().draft.profileId).toBe('gem');
