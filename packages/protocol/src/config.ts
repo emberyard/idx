@@ -7171,7 +7171,7 @@ export type FileErrorKind = (typeof FILE_ERROR_KINDS)[number];
 export const FILE_ERRORS = {
   copy: {
     'not-found': 'This file is no longer there. It was moved or deleted.',
-    'too-large': 'This file is too large to open here. Open it in your editor instead.',
+    'too-large': 'This file is too large to show. Open it in your editor instead.',
     binary: 'This is not a text file, so there is nothing to show as text.',
     'outside-project': 'This file is outside the project folder, so it is not read here.',
     'no-permission': 'This Mac does not let IDX read this file. Check its permissions.',
