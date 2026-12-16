@@ -589,6 +589,23 @@ describe('ticket 1708: the chat ID card under the title', () => {
     await user.click(screen.getByTestId('chat-id-rename'));
     expect(screen.getByRole('textbox', { name: 'Chat title' })).toBeInTheDocument();
   });
+  it('ticket 1802: Copy and Rename sit in the one ID row (a kit Row), on one line, not loose', async () => {
+    const { user } = setup();
+    await user.click(screen.getByTestId('header-title'));
+    const row = within(screen.getByTestId('chat-id-card')).getByTestId('chat-id-row');
+    expect(row).toHaveAttribute('data-kit', 'row');
+    expect(within(row).getByTestId('chat-id-row-copy')).toBeInTheDocument();
+    expect(within(row).getByTestId('chat-id-rename')).toBeInTheDocument();
+    expect(within(row).getByTestId('chat-id-rename').parentElement).toBe(within(row).getByTestId('chat-id-row-copy').parentElement);
+  });
+  it('ticket 1802: while renaming, the field takes the header room (w-full) and the row grows; the start of the title is in view', async () => {
+    const { user } = setup();
+    await user.dblClick(screen.getByTestId('header-title'));
+    const input = screen.getByRole('textbox', { name: 'Chat title' }) as HTMLInputElement;
+    expect(input.className).toMatch(/\bw-full\b/);
+    expect(screen.getByTestId('header-title-row').className).toMatch(/\bflex-1\b/);
+    expect(input.scrollLeft).toBe(0);
+  });
   it('the title still renames on a double click', async () => {
     const { user } = setup();
     await user.dblClick(screen.getByTestId('header-title'));

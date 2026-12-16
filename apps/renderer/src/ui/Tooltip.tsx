@@ -1,7 +1,7 @@
 import { cn } from '../lib/cn';
 import { tuned } from '../theme/prefs';
 import { RENDERER } from '#config';
-import { cloneElement, type ReactElement, type ReactNode, type RefObject, type SyntheticEvent, useEffect, useId, useRef, useState } from 'react';
+import { cloneElement, createContext, type ReactElement, type ReactNode, type RefObject, type SyntheticEvent, useEffect, useId, useRef, useState } from 'react';
 import { useFloating } from './floating';
 import { hintShortcut } from '../keys/hints';
 import { wasJustHandedBack } from './focus';
@@ -123,6 +123,8 @@ export function useAnchoredTooltip(label: string | undefined, anchor: RefObject<
  *
  * `className` styles the anchor wrapper, e.g. `min-w-0` so a truncating trigger can shrink inside a flex row.
  * ticket 1191: a blank label is the old `title=""`: no layer, but the wrapper stays so a controlled field is not recreated when the label arrives. */
+/** ticket 1802: true inside a Tooltip or a menu row. An IconButton there does not add a second tooltip of its own (it names itself by default everywhere else). */
+export const TipScope = createContext(false);
 export const TOOLTIP_VARIANTS = ['label', 'label-key'] as const;
 export function Tooltip({ label, keys, side = 'top', className, gap, show: keep, bare = false, describe, children }: { label: string; keys?: string; side?: 'top' | 'bottom'; className?: string; /** Extra offset above the anchor, so a tip can clear a bar that already sits there. */ gap?: number; /** ticket 1370: shown while true, at once (a list row the keyboard is on: the row itself never takes focus). */ show?: boolean;
   /** ticket 1191: no wrapper; the child itself is the anchor (its own ref and handlers still run). For a child whose box the layout sizes (a flex-1 segment, a tab, a fold header). The child must take a ref and pointer events (not a disabled button). */ bare?: boolean; /** ticket 1191: false when the child already carries these words (aria-label / aria-description / a `-desc` span): no aria-describedby, so they are not read twice. */ describe?: boolean; children: ReactElement<Record<string, unknown>> }) {
@@ -139,15 +141,15 @@ export function Tooltip({ label, keys, side = 'top', className, gap, show: keep,
     };
     const describedBy = [own['aria-describedby'], tip.describedBy].filter(Boolean).join(' ') || undefined;
     return (
-      <>
+      <TipScope.Provider value>
         {cloneElement(children, { ref, 'aria-describedby': describedBy, onPointerEnter: chain('onPointerEnter'), onPointerLeave: chain('onPointerLeave'), onPointerDown: chain('onPointerDown'), onFocus: chain('onFocus'), onBlur: chain('onBlur') })}
         {tip.node}
-      </>
+      </TipScope.Provider>
     );
   }
   return (
     <span ref={anchor as RefObject<HTMLSpanElement | null>} className={cn('inline-flex', className)} {...tip.handlers} onClick={keys ? () => { hintShortcut(keys, label); } : undefined}>
-      {cloneElement(children, { 'aria-describedby': tip.describedBy })}
+      <TipScope.Provider value>{cloneElement(children, { 'aria-describedby': tip.describedBy })}</TipScope.Provider>
       {tip.node}
     </span>
   );
