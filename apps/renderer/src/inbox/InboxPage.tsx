@@ -28,6 +28,7 @@ import { InboxLimitsLine } from '../activity/InboxLimitsLine';
 import { RunWatchLine } from '../runwatch/RunWatchLine';
 import { HomeMaster } from '../home/HomeMaster';
 import { HomeLinks } from './HomeLinks';
+import { CutOffCard } from './CutOffCard';
 import { ExtraLine, FinishedLine, GroupHead, NeedsLine, QuietLine, ReadyLine, WorkingLine } from './HomeRows';
 import type { WorkUpdate } from '@idx/protocol/schemas';
 import { useMasterOn, useReadyForReview, useWorkCountsByProject } from '../master/useMaster';
@@ -446,6 +447,7 @@ function Body() {
           <InboxLimitsLine />
           <RunWatchLine />
         </header>
+        <CutOffCard />
         <HomeMaster rows={countRows} />
         <CalmEmpty />
       </div>
@@ -461,6 +463,7 @@ function Body() {
             <InboxLimitsLine />
           <RunWatchLine />
           </header>
+          <CutOffCard />
           <HomeMaster rows={countRows} />
           <div data-testid="home-list" className="flex min-w-0 flex-col gap-6">
             <NeedsGroup list={sortedNeeds} extras={extras} fetched={fetched} now={now} activeKey={live} keysLive={keysLive} onCopied={markCopied} copied={copied} />

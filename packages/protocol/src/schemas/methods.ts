@@ -229,6 +229,13 @@ export interface MethodSpec {
 }
 
 const Empty = z.object({});
+/** IDX-1765: one row of the list of chats a restart cut off. `outcome` is read from the chat now (carried = it carried on by itself and stays listed until dismissed). */
+export const RestartCutOffItem = z.object({
+  sessionId: Id, was: z.enum(['working', 'waiting']),
+  outcome: z.enum(['carried', 'asking', 'pending', 'held']), held: z.string().optional(),
+});
+export const RestartCutOff = z.object({ at: z.number().nullable(), items: z.array(RestartCutOffItem) });
+export type RestartCutOff = z.infer<typeof RestartCutOff>;
 
 /** IDX-549: one backup of idx.db (a file in the backups folder). */
 export const BackupInfoSchema = z.object({
@@ -692,6 +699,10 @@ export const methods = {
   'session.continueAfterRestart': { params: ById, result: z.object({ sent: z.boolean(), typed: z.enum(['now', 'later', 'no']).optional() }) },
   /** Ticket 1382: the chats that carried on by themselves after this launch (null = none, or the notice was already shown). */
   'session.restartCarriedOn': { params: Empty, result: z.object({ sessionIds: z.array(Id), at: z.number() }).nullable() },
+  /** IDX-1765: the main chats the last restart cut off and what happened to each (read only). */
+  'restart.cutOff': { params: Empty, result: RestartCutOff },
+  /** IDX-1765: remove one row (or, with no id, the whole list) from that list. Stored; nothing is sent to any chat. */
+  'restart.cutOffDismiss': { params: z.object({ sessionId: Id.optional() }), result: Ok },
   /** IDX-422: drop the "Interrupted by restart" mark without sending anything. */
   'session.dismissRestart': { params: ById, result: Ok },
   /** IDX-422: write the run-state snapshot now (called before quit / restart-to-update): marks every working or waiting chat. Returns how many. */

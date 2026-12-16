@@ -8,6 +8,15 @@ import {
 } from './restart-resume.js';
 import type { SessionStore } from './session-store.js';
 
+/** IDX-1765: the stored list of main chats a restart cut off (the `restart.cutoff` settings row). */
+interface CutOffRecord {
+  at: number;
+  /** Written by a quit-time snapshot and not yet joined by the launch snapshot of the same restart. */
+  open: boolean;
+  items: Array<{ id: string; was: 'working' | 'waiting'; carried?: true }>;
+}
+export interface CutOffView { at: number | null; items: Array<{ sessionId: string; was: 'working' | 'waiting'; outcome: 'carried' | 'asking' | 'pending' | 'held'; held?: string }> }
+
 /** The terminal side of a chat held by a tab (wired once the terminal service exists). */
 export interface RestartTerminals {
   has(terminalId: string): boolean;
@@ -57,6 +66,10 @@ export interface RestartPorts {
   /** IDX-1644: timer seam for the stable-period re-check (tests). */
   setTimer?(fn: () => void, ms: number): unknown;
   clearTimer?(t: unknown): void;
+  /** IDX-1765: false for a helper, worker, sub-agent, lead worker or try lane (only the person's own chats are listed as cut off). Absent = a main chat. */
+  isMain?(session: Session): boolean;
+  /** IDX-1765: the cut-off list changed (windows read it again). */
+  cutOffChanged?(at: number): void;
 }
 
 const wait = (ms: number): Promise<void> => new Promise((r) => { setTimeout(r, ms).unref?.(); });
@@ -70,7 +83,7 @@ export class RestartService {
   /** Terminal chats whose CLI said it started in this host run (Claude SessionStart hook). */
   private readonly claudeUp = new Set<string>();
   /** Terminal chats waiting for their CLI before the note is typed: session id -> terminal id. */
-  private readonly armed = new Map<string, { terminalId: string; mark: NonNullable<Session['restartInterrupt']>; cancel: () => void }>();
+  private readonly armed = new Map<string, { terminalId: string; mark: NonNullable<Session['restartInterrupt']>; auto: boolean; cancel: () => void }>();
 
   constructor(private readonly p: RestartPorts) {}
 
@@ -106,6 +119,7 @@ export class RestartService {
   snapshot(opts: { fromTranscript: boolean }): number {
     let marked = 0;
     const now = this.p.now();
+    const cut: Array<{ id: string; was: 'working' | 'waiting' }> = [];
     for (const s of this.p.store.listSessions({ includeArchived: false })) {
       if (s.restartInterrupt) continue;
       const busy = s.status === 'working' || s.status === 'needs_you';
@@ -113,8 +127,9 @@ export class RestartService {
       if (!busy && !(opts.fromTranscript && recent && s.status !== 'error' && s.kind !== 'shell' && !s.handoff)) continue; // a terminal chat's rows are the CLI's own: status only
       const tail = !busy && opts.fromTranscript ? transcriptTail(this.p.store.listMessages(s.id, { limit: RESTART_RESUME.transcriptTailRows })) : 'complete';
       const kind = classifyInterrupted({ session: s, pendingPermissions: s.status === 'needs_you' ? this.p.store.pendingPermissions(s.id).length : 0, tail, now });
-      if (kind && this.mark(s, kind)) marked++;
+      if (kind && this.mark(s, kind)) { marked++; if (this.isMain(s)) cut.push({ id: s.id, was: kind }); }
     }
+    try { this.recordCutOff(cut, opts.fromTranscript); } catch (err) { this.p.log('recording the chats the restart cut off failed', err); }
     // IDX-1644: at launch nothing runs yet, so a live list of a chat that was not marked is left over from a crash: drop it.
     if (opts.fromTranscript) {
       for (const s of this.p.store.listSessions({ includeArchived: true })) {
@@ -172,12 +187,85 @@ export class RestartService {
       this.armed.get(sessionId)?.cancel();
       if (this.p.store.takeRestartInterrupt(sessionId) === undefined) return;
       this.dropCut(sessionId);
+      this.settleCutOff(sessionId); // IDX-1765: the chat works or was answered again: it leaves the list
       this.p.clearNeedsYou?.(sessionId);
       const fresh = this.p.store.getSession(sessionId);
       if (fresh) this.p.emitSession(fresh);
     } catch (err) {
       this.p.log(`clearing the restart mark of ${sessionId} failed`, err);
     }
+  }
+
+  // ---- IDX-1765: the one list of main chats the restart cut off ----
+
+  private isMain(s: Session): boolean {
+    return s.kind !== 'shell' && this.p.isMain?.(s) !== false;
+  }
+
+  private readCutOff(): CutOffRecord | null {
+    try {
+      const v = JSON.parse(this.p.store.ledgerGet(RESTART_RESUME.ledger.cutOff) ?? 'null') as CutOffRecord | null;
+      return v && typeof v.at === 'number' && Array.isArray(v.items) ? v : null;
+    } catch { return null; }
+  }
+
+  private writeCutOff(rec: CutOffRecord | null): void {
+    const raw = rec === null ? undefined : JSON.stringify(rec);
+    if (this.p.store.ledgerGet(RESTART_RESUME.ledger.cutOff) === raw) return;
+    this.p.store.ledgerSet(RESTART_RESUME.ledger.cutOff, raw);
+    this.p.cutOffChanged?.(this.p.now());
+  }
+
+  /**
+   * A snapshot found these main chats working or waiting. The quit snapshot and the launch snapshot of ONE restart are joined (the launch adds
+   * the chats a crash left unmarked); the next restart replaces the list.
+   */
+  private recordCutOff(found: ReadonlyArray<{ id: string; was: 'working' | 'waiting' }>, atLaunch: boolean): void {
+    const prev = this.readCutOff();
+    const join = prev !== null && prev.open;
+    const items = join ? [...prev.items] : [];
+    for (const f of found) if (!items.some((i) => i.id === f.id)) items.push({ id: f.id, was: f.was });
+    this.writeCutOff({ at: join ? prev.at : this.p.now(), open: !atLaunch, items });
+  }
+
+  private markCarried(sessionId: string): void {
+    const rec = this.readCutOff();
+    const item = rec?.items.find((i) => i.id === sessionId);
+    if (!rec || !item || item.carried) return;
+    item.carried = true;
+    this.writeCutOff(rec);
+  }
+
+  /** The chat works or was answered again by the person: its row leaves the list. */
+  private settleCutOff(sessionId: string): void {
+    const rec = this.readCutOff();
+    if (!rec || !rec.items.some((i) => i.id === sessionId)) return;
+    this.writeCutOff({ ...rec, items: rec.items.filter((i) => i.id !== sessionId) });
+  }
+
+  /** What happened to each chat the last restart cut off, read from the chat now. A row that settled (worked or answered again) is not listed. */
+  cutOff(): CutOffView {
+    const rec = this.readCutOff();
+    if (!rec) return { at: null, items: [] };
+    const items: CutOffView['items'] = [];
+    for (const i of rec.items) {
+      const s = this.p.store.getSession(i.id);
+      if (!s || s.archived) continue;
+      if (i.carried) { items.push({ sessionId: i.id, was: i.was, outcome: 'carried' }); continue; }
+      const m = s.restartInterrupt;
+      if (!m) continue; // answered or working again: settled
+      if (i.was === 'waiting') items.push({ sessionId: i.id, was: i.was, outcome: 'asking' });
+      else if (m.held) items.push({ sessionId: i.id, was: i.was, outcome: 'held', held: m.held });
+      else items.push({ sessionId: i.id, was: i.was, outcome: 'pending' });
+    }
+    return { at: rec.at, items };
+  }
+
+  /** Remove one row (or, with no id, all) from the list. Stored, so it survives a relaunch; nothing is sent to any chat. */
+  dismissCutOff(sessionId?: string): void {
+    const rec = this.readCutOff();
+    if (!rec) return;
+    this.writeCutOff({ ...rec, items: sessionId === undefined ? [] : rec.items.filter((i) => i.id !== sessionId) });
   }
 
   // ---- Continue ----
@@ -235,7 +323,7 @@ export class RestartService {
     if (terminals.restoredPending(tid)) {
       this.claudeUp.delete(tid);
       if (agy) { await terminals.rerun(tid); return { sent: true, typed: 'no' }; } // Antigravity: resume only, never typed into
-      this.arm(s, tid, mark);
+      this.arm(s, tid, mark, opts.auto === true);
       await terminals.rerun(tid);
       return { sent: true, typed: 'later' };
     }
@@ -244,11 +332,11 @@ export class RestartService {
       if (!(await this.type(tid, opts.auto ? 'auto' : 'continue', s.id))) throw conflict("Open this chat's terminal first, then press Continue");
       return { sent: true, typed: 'now' };
     }
-    this.arm(s, tid, mark); // Claude is starting: the note is typed when SessionStart arrives
+    this.arm(s, tid, mark, opts.auto === true); // Claude is starting: the note is typed when SessionStart arrives
     return { sent: true, typed: 'later' };
   }
 
-  private arm(s: Session, tid: string, mark: NonNullable<Session['restartInterrupt']>): void {
+  private arm(s: Session, tid: string, mark: NonNullable<Session['restartInterrupt']>, auto: boolean): void {
     this.armed.get(s.id)?.cancel();
     const done = (): void => { clearTimeout(cap); this.armed.delete(s.id); };
     const cap = setTimeout(() => {
@@ -260,7 +348,7 @@ export class RestartService {
     }, RESTART_RESUME.terminalReadyCapMs);
     cap.unref?.();
     const cancel = (): void => done();
-    this.armed.set(s.id, { terminalId: tid, mark, cancel });
+    this.armed.set(s.id, { terminalId: tid, mark, auto, cancel });
   }
 
   /** The CLI in a chat's terminal started (Claude SessionStart): types the note if Continue armed it, or the setting allows. */
@@ -269,10 +357,11 @@ export class RestartService {
     const armed = this.armed.get(sessionId);
     if (armed && armed.terminalId === terminalId) {
       const mark = armed.mark;
+      const auto = armed.auto;
       armed.cancel();
       const at = this.p.now();
       void this.type(terminalId, 'continue', sessionId).then((typed) => {
-        if (typed) this.continued(sessionId, false, at);
+        if (typed) this.continued(sessionId, auto, at);
         else this.restoreMark(sessionId, mark);
       }, (err: unknown) => {
         this.restoreMark(sessionId, mark);
@@ -403,6 +492,9 @@ export class RestartService {
 
   /** The note went: the restart line becomes "Continued after restart" where the chat carried on; an automatic one counts toward the loop check. */
   private continued(sessionId: string, auto: boolean, since: number): void {
+    try {
+      if (auto) this.markCarried(sessionId); else this.settleCutOff(sessionId); // IDX-1765
+    } catch (err) { this.p.log(`cut-off list not updated for ${sessionId}`, err); }
     try {
       if (auto) {
         // `since` = just before the note went: the reply to this note is the progress the next restart looks for.

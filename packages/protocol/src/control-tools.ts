@@ -8,7 +8,7 @@ import { z } from 'zod';
 import { CONTROL_LIMITS as L, PROJECT_MEMORY as M, type ControlGroup } from './config-control.js';
 import { LEAD } from './config-lead.js';
 import { RUN_WATCH } from './config-run-watch.js';
-import { CLI_BRIDGE, SEND_LATENCY } from './config.js';
+import { CLI_BRIDGE, RESTART_RESUME, SEND_LATENCY } from './config.js';
 import { RECALL, RECALL_CLIS } from './config-recall.js';
 import { CHAT_LINK } from './config-chat-links.js';
 import { MASTER_CHAT as W, MASTER_HANDOFF as H, WORK_PRIORITIES } from './config-master.js';
@@ -74,6 +74,7 @@ export const CONTROL_TOOLS: readonly ControlTool[] = [
   t('idx_running_list', 'read', 'read', true, 'What is still running', RUN_WATCH.copy.tool.help, {
     flaggedOnly: z.boolean().optional().describe('Only things with a flag (long run, silent, no owner, token cap, leftover).'), limit,
   }),
+  t('idx_restart_cutoff', 'read', 'read', true, RESTART_RESUME.cutOff.tool.title, RESTART_RESUME.cutOff.tool.help, {}),
   t('idx_approvals_list', 'read', 'read', true, 'List approvals waiting', 'Approvals and questions waiting for the person, oldest first: chat, approval id, tool, kind, risk and since. What it asks (command, path, question) only with "Chat titles and text". Pages: total says how many in all; pass nextCursor as cursor.', { limit, cursor: cursorField }),
   t('idx_alerts_get', 'read', 'read', true, 'Read alert settings', 'Mac notification switches and, per paired phone, whether alerts are on and which kinds.', {}),
   t('idx_accounts_list', 'read', 'read', true, 'List accounts', 'Accounts per CLI: id, label, CLI, kind, billed per token or not, signed-in state, plan usage and percent left as last reported, and the models each can run now (ids, effort levels) from the model list the app holds. Never keys, tokens or environment values.', {

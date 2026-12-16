@@ -27,6 +27,7 @@ import { IdleRunsFeeder } from './useIdleHide';
 import { useRovingSidebar } from './roving';
 import { ThisProject } from './ThisProject';
 import { TurnReminders } from './TurnFilter';
+import { CutOffLine } from './CutOffLine';
 import { NextUpLine } from './NextUpLine';
 import { RowEnd } from './RowEnd';
 import { AppMasterRow } from '../master/AppMasterRow';
@@ -132,6 +133,7 @@ export function Sidebar() {
         <NestEngine />
         {/* ticket 1748: Next up is one fixed line above the scrolling lists (it never scrolls away and never changes height). */}
         {focused ? null : <NextUpLine />}
+        {focused ? null : <CutOffLine />}
         {/* ticket 82: rows scrolled under New chat / Projects fade out instead of showing half a row under a hard edge. */}
         <div ref={scroller} onScroll={scrollFade.onScroll} data-fade={scrollFade.fade === 'none' ? undefined : scrollFade.fade}
           // ticket 1757: one 24 px step per level at every width (the narrow-window 20 px override is gone; titles get their room back on the right instead); 12 px of air after the last list.

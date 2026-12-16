@@ -6285,7 +6285,7 @@ export const PLAIN_TOOLS = {
   idx: {
     idx_about: 'Reading about the app', idx_status: 'Checking the app status', idx_settings_list: 'Listing settings', idx_settings_get: 'Reading a setting',
     idx_projects_list: 'Listing projects', idx_overview: 'Looking over the projects', idx_chats_list: 'Listing chats', idx_chat_status: 'Checking a chat',
-    idx_chat_wait: 'Waiting for a chat to finish', idx_jobs_list: 'Listing background jobs', idx_running_list: 'Checking what is still running',
+    idx_chat_wait: 'Waiting for a chat to finish', idx_jobs_list: 'Listing background jobs', idx_running_list: 'Checking what is still running', idx_restart_cutoff: 'Checking which chats the restart cut off',
     idx_approvals_list: 'Listing approvals', idx_alerts_get: 'Reading alert settings', idx_accounts_list: 'Listing accounts',
     idx_my_attachments: 'Reading attachments', idx_changes_list: 'Listing changes', idx_search: 'Searching the project', idx_list_chats: 'Listing chats',
     idx_read_chat: 'Reading a chat', idx_project_summary: 'Summarising the project', idx_events: 'Reading the event file', idx_day_summary: 'Summing up a day', idx_swarm: 'Looking at every chat and worker',
@@ -12045,6 +12045,50 @@ export const RESTART_RESUME = {
     launches: 'restart.launches', autoPrefix: 'restart.auto.', stopPrefix: 'restart.stop.',
     /** IDX-1644: helpers and background jobs of a chat that run now (liveTasksPrefix) and the ones a restart cut off (cutTasksPrefix). */
     liveTasksPrefix: 'restart.live.', cutTasksPrefix: 'restart.cut.',
+    /** IDX-1765: the one list of main chats the last restart cut off (JSON; survives a relaunch, replaced by the next restart). */
+    cutOff: 'restart.cutoff',
+  },
+  /**
+   * IDX-1765: ONE list of the person's own chats that were working or waiting on them when the app restarted (never helpers, workers, background
+   * jobs, shells or try lanes). It shows on Home and as one line in the sidebar. A row leaves when the chat works or the person answers again,
+   * or on Dismiss; a chat that carried on by itself stays (so the person sees what was cut) until dismissed. A later restart replaces the list.
+   */
+  cutOff: {
+    title: 'Cut off by the restart',
+    dismiss: 'Dismiss',
+    dismissAll: 'Dismiss all',
+    continue: 'Continue',
+    /** The one sidebar line. */
+    line: (n: number): string => `${n} ${n === 1 ? 'chat' : 'chats'} cut off by the restart`,
+    lineHelp: 'Show them on Home',
+    lineLabel: 'Cut off',
+    /** The most rows the card shows; the rest are counted. */
+    maxRows: 50,
+    more: (n: number): string => `and ${n} more`,
+    outcome: {
+      carried: 'Carried on',
+      asking: 'Asking you again',
+      pending: 'Not continued yet',
+      held: (reason: string): string => `Not continued: ${reason}`,
+    },
+    reasons: {
+      off: 'carrying on after a restart is off for this chat',
+      stale: 'its last activity was more than a day ago',
+      'app-loop': 'the app restarted too often',
+      'chat-loop': 'it was carried on twice with no new reply',
+      stopped: 'you stopped it',
+      metered: 'it uses a paid key',
+      antigravity: 'Antigravity is resumed only',
+      terminal: 'it resumes in its terminal',
+      'no-resume': 'this agent cannot reopen it',
+      limit: 'its account is at its usage limit, it carries on at the reset',
+      failed: 'it could not carry on by itself',
+    } as Readonly<Record<string, string>>,
+    /** The idx MCP read tool. */
+    tool: {
+      title: 'Chats cut off by the restart',
+      help: 'The list of your own chats that were working, or waiting on the person, when the app last restarted, and what happened to each: carried on, asking again, or not continued (with the reason). Never helpers, workers, background jobs or shells. Read only; a chat is continued from the app. Titles only with "Chat titles and text".',
+    },
   },
   /**
    * IDX-1644: a chat that was cut off and is NOT carried on by itself asks for the person (Needs you, with Continue), except for the reasons here:
