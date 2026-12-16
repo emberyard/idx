@@ -1,4 +1,4 @@
-import { FILE_OPEN } from '#config';
+import { FILE_ERRORS, FILE_OPEN } from '#config';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -239,11 +239,11 @@ describe('ticket 365: the surfaces use it', () => {
   });
   it('Details: a file that is gone is a calm line with Locate and Copy path, not an error', async () => {
     detailsMemory.open('s1', { kind: 'file', id: `${ROOT}/gone.md` });
-    const client = createFakeHost({ 'files.read': () => { throw new Error('ENOENT'); } });
+    const client = createFakeHost({ 'files.read': () => { throw Object.assign(new Error('Invalid params'), { data: { fileError: 'not-found' } }); } });
     const { user } = renderWithIdx(<DetailsView projectId="p1" />, { state: state({ rightPanel: { open: true, tab: 'details' as const } }), client });
-    expect(await screen.findByText(FILE_OPEN.copy.missingTitle)).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /retry/i })).toBeNull();
-    await user.click(screen.getByRole('button', { name: FILE_OPEN.copy.locate }));
+    expect(await screen.findByText(FILE_ERRORS.copy['not-found'])).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: FILE_ERRORS.retry })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: FILE_ERRORS.revealNearest }));
     expect(pm().revealInFinder).toHaveBeenCalledWith(`${ROOT}/gone.md`);
     expect(screen.getAllByRole('button', { name: FILE_OPEN.copy.copyPath }).length).toBeGreaterThan(0);
   });

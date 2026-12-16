@@ -1204,6 +1204,8 @@ export const FileEntry = z.object({
   kind: z.enum(['file', 'dir', 'other']),
   size: z.number().int().nonnegative().optional(),
   mtimeMs: z.number().optional(),
+  /** Ticket 1779: this entry is a symbolic link. `target` is what it points at as written; `outside` = it leads out of the project; `broken` = nothing is there. */
+  link: z.object({ target: z.string(), outside: z.boolean(), broken: z.boolean() }).optional(),
 });
 export type FileEntry = z.infer<typeof FileEntry>;
 

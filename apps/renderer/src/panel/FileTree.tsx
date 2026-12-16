@@ -1,7 +1,7 @@
 import { filesFoldScope } from './filesFoldScope';
-import { FILES_PANEL, PANES } from '#config';
+import { FILE_ERRORS, FILES_PANEL, PANES } from '#config';
 import { withTimeout } from '../lib/withTimeout';
-import { File, FileX, Folder } from 'lucide-react';
+import { File, FileX, Folder, Link2 } from 'lucide-react';
 import { createContext, type KeyboardEvent, useContext, useEffect, useRef, useState } from 'react';
 import type { FileList, FileNode } from '../host/rpc';
 import { cn } from '../lib/cn';
@@ -101,24 +101,28 @@ function Node({ root, version, node, depth, selected, tabStop, onSelect, onMenu 
   const open = isDir && fold.open;
   // Sockets, FIFOs, devices: listed so the tree is honest, but they cannot be read or previewed.
   const special = node.kind === 'other';
-  const dim = node.name.startsWith('.') || special;
+  // ticket 1779: a symbolic link shows a small link mark and where it leads; one whose target is gone is dimmed.
+  const link = node.link;
+  const linkLabel = link ? (link.broken ? FILE_ERRORS.linkMissing : link.outside ? FILE_ERRORS.linkOutside(link.target) : FILE_ERRORS.linkTo(link.target)) : '';
+  const dim = node.name.startsWith('.') || special || link?.broken === true;
   const changed = useContext(ChangedInChat);
   const mark = isDir ? changed.dirs.has(node.path) : changed.files.has(node.path);
   return (
     <li role="none">
-      <Tooltip bare label={special ? 'Special file (socket, pipe or device): no preview' : ''}>
+      <Tooltip bare label={special ? 'Special file (socket, pipe or device): no preview' : linkLabel}>
       <button
         type="button"
         role="treeitem"
         data-path={node.path}
         data-depth={depth}
+        {...(link ? { 'data-link': link.broken ? 'broken' : link.outside ? 'outside' : 'inside' } : {})}
         // One tab stop for the whole tree (roving): arrow keys move between rows.
         tabIndex={node.path === tabStop ? 0 : -1}
         aria-expanded={isDir ? open : undefined}
         aria-controls={isDir ? fold.buttonProps['aria-controls'] : undefined}
         aria-selected={node.path === selected}
         aria-disabled={special || undefined}
-        aria-description={special ? 'Special file (socket, pipe or device): no preview' : undefined}
+        aria-description={special ? 'Special file (socket, pipe or device): no preview' : link ? linkLabel : undefined}
         onClick={(e) => { if (special) return; if (isDir) fold.toggle(e); else onSelect(node.path, e.metaKey); }}
         onContextMenu={(e) => { if (special || !onMenu) return; e.preventDefault(); onMenu(node.path, e.currentTarget); }}
         onKeyDown={(e) => { if (!special && onMenu && isContextMenuKey(e)) { e.preventDefault(); onMenu(node.path, e.currentTarget); } }}
@@ -133,6 +137,7 @@ function Node({ root, version, node, depth, selected, tabStop, onSelect, onMenu 
         {isDir ? <FoldChevron open={open} /> : <span aria-hidden className="size-icon shrink-0" />}
         {isDir ? <Folder aria-hidden className="size-icon-sm text-muted-foreground" /> : special ? <FileX aria-hidden className="size-icon-sm text-muted-foreground" /> : <File aria-hidden className="size-icon-sm text-muted-foreground" />}
         <Truncate text={node.name} />
+        {link ? <Link2 aria-label={FILE_ERRORS.linkMark} data-link-mark role="img" className="size-icon-sm shrink-0 text-subtle-foreground" /> : null}
         {mark ? (
           isDir
             ? <Tooltip bare label={FILES_PANEL.copy.changedInChatFolder}><span data-changed-mark="dir" role="img" aria-label={FILES_PANEL.copy.changedInChatFolder} className="ml-auto size-1.5 shrink-0 rounded-full bg-muted-foreground" /></Tooltip>
