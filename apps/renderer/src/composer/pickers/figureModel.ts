@@ -35,7 +35,7 @@ export interface FigureInput {
   /** The chat has started (a new chat holds nothing in its context yet). */
   started: boolean;
   /** What is left of the plan window that binds first; undefined when not reported. */
-  plan: { left: number; resetIn: string | undefined; low: boolean; reached: boolean } | undefined;
+  plan: { left: number; resetIn: string | undefined; resetDate: string | undefined; windowShort: string; windowId: string | undefined; low: boolean; reached: boolean } | undefined;
   /** The chat's own limit notice says the account is at its limit. */
   reached: boolean;
   /** The reset of a reached limit, in words ("3h"). */
@@ -45,7 +45,7 @@ export interface FigureInput {
   /** The account is billed per token (no plan window, no week). */
   perToken: boolean;
   /** The week window: share used and time left; undefined when not reported. */
-  week: { used: number; left: string | undefined } | undefined;
+  week: { id: string; short: string; left: number; resetIn: string | undefined; resetDate: string | undefined } | undefined;
 }
 
 export function stripFigures(i: FigureInput): Figure[] {
@@ -73,7 +73,7 @@ export function stripFigures(i: FigureInput): Figure[] {
     out.push({ id: 'plan', known: true, text: t, short: t, hover: t, card: t, tone: 'reached', used: 100 });
   } else if (i.plan) {
     const p = i.plan;
-    out.push({ id: 'plan', known: true, text: F.plan(p.left, p.resetIn), short: F.planShort(p.left, p.resetIn), hover: F.planHover(p.left, p.resetIn), card: F.plan(p.left, p.resetIn),
+    out.push({ id: 'plan', known: true, text: F.plan(p.windowShort, p.left, p.resetDate), short: F.planShort(p.windowShort, p.left), hover: F.planHover(p.windowShort, p.left, p.resetIn, p.resetDate), card: F.plan(p.windowShort, p.left, p.resetDate),
       tone: p.reached ? 'reached' : p.low ? 'near' : 'calm', used: 100 - p.left });
   } else if (i.perToken) {
     out.push({ id: 'plan', known: true, text: F.billedPerToken, short: F.billedPerToken, hover: F.billedPerToken, card: F.billedPerToken, tone: 'calm' });
@@ -82,11 +82,13 @@ export function stripFigures(i: FigureInput): Figure[] {
     out.push({ id: 'plan', known: false, text: t, short: F.what.plan, hover: t, card: t, tone: 'unknown' });
   }
   // Week: share used and the days left; none for per-token billing.
-  if (i.week) {
+  // ticket 1754: the plan figure already IS the week when its tightest window is the weekly one: never the same window twice.
+  if (i.week && !(i.plan && !i.reached && !i.refused && i.plan.windowId === i.week.id)) {
     const w = i.week;
-    out.push({ id: 'week', known: true, text: F.week(w.used, w.left), short: F.weekShort(w.used, w.left), hover: F.weekHover(w.used, w.left), card: F.weekShort(w.used, w.left),
-      tone: w.used >= 100 ? 'reached' : w.used >= 80 ? 'near' : 'calm', used: w.used });
-  } else if (!i.perToken) {
+    const used = 100 - w.left;
+    out.push({ id: 'week', known: true, text: F.week(w.short, w.left, w.resetDate), short: F.weekShort(w.short, w.left), hover: F.weekHover(w.short, w.left, w.resetIn, w.resetDate), card: F.week(w.short, w.left, w.resetDate),
+      tone: used >= 100 ? 'reached' : used >= 80 ? 'near' : 'calm', used });
+  } else if (!i.week && !i.perToken) {
     const t = F.notReported(F.what.week, i.cliName);
     out.push({ id: 'week', known: false, text: t, short: F.what.week, hover: t, card: t, tone: 'unknown' });
   }

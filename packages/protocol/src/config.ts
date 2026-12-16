@@ -16289,8 +16289,9 @@ export const MODEL_SWITCHER = {
       /** The group of accounts that run on this Mac, and the line on one that has no plan window. */
       localGroup: 'On this Mac',
       localMeta: 'local \u00b7 no limit',
-      /** A row: what is left and when the window resets ("35% left \u00b7 resets in 1d 13h"). */
-      left: (leftPercent: number, when: string | undefined): string => (when ? `${leftPercent}% left \u00b7 resets in ${when}` : `${leftPercent}% left`),
+      /** A row (ticket 1754): the window, what is LEFT, then the reset as a clock day ("Week 35% left \u00b7 resets Thu 03:10"); the countdown is the hover. */
+      left: (window: string, leftPercent: number, clock: string | undefined): string => `${window} ${leftPercent}% left${clock ? ` \u00b7 resets ${clock}` : ''}`,
+      leftHover: (window: string, leftPercent: number, countdown: string | undefined, clock: string | undefined): string => `${window}: ${leftPercent}% left${clock ? `, resets ${clock}` : ''}${countdown ? ` (in ${countdown})` : ''}`,
       reached: 'Limit reached',
       inUse: 'In use',
       note: 'Higher plans first. Switching an account on a started chat asks first.',
