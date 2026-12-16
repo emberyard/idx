@@ -66,6 +66,7 @@ export const SETTING_HOMES: Readonly<Record<string, Home>> = {
   recallTools: set('connections', 'Past chats tools', 'Chats can look up past chats', 'Gives a chat two read-only tools for past chats.'),
   recallIndex: set('data', 'Search', 'Search all past chats on this Mac', 'Reads other agents’ saved chats so they can be found.'),
   smartTitlesModel: adv('general', 'Chats', 'Model', 'Which installed model writes them. Automatic picks the smallest.'),
+  smartTitlesOffer: state('Set once by the "Chat titles are off" line in Settings; never edited directly.'),
   smartTitles: set('general', 'Chats', 'Chat titles and summaries', 'Who writes a chat’s short title and summary.'),
   grokUseClaudeSetup: adv('profiles', 'Grok', 'Use my Claude Code setup in Grok chats', 'Grok also loads your Claude servers, skills and hooks.'),
   kimiEnabled: retired('IDX-1680: removed from Settings. The agent on/off switch on Agents writes agentsOff and also counts this stored value, so there is one switch.'),

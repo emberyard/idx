@@ -160,9 +160,9 @@ describe('smart titles', () => {
 });
 
 describe('ticket 1383: the unset engine', () => {
-  it('is the local one in the app, and off in test runs and the hidden live scripts', async () => {
+  it('is the default engine in the app, and off in test runs and the hidden live scripts', async () => {
     const { smartTitleDefault } = await import('../src/sessions/session-service.js');
-    expect(smartTitleDefault({})).toBe('local');
+    expect(smartTitleDefault({})).toBe(SMART_TITLES.defaultEngine);
     expect(smartTitleDefault({ VITEST: 'true' })).toBe('off');
     expect(smartTitleDefault({ IDX_PHONE_DEFAULT_OFF: '1' })).toBe('off');
   });

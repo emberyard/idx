@@ -42,6 +42,7 @@ describe('IDX-1165 L1: General, Notifications, Keyboard, Appearance', () => {
       await page(section);
       for (const { key, home } of settingsOf(entry)) {
         if (key === 'displaySizeByWindow') continue; // only while this window has its own size
+        if (key === 'smartTitlesModel') continue; // only while the chat-title engine is the local model (IDX-1553 below)
         const hits = document.querySelectorAll(`[data-setting-key="${key}"]`);
         expect(hits.length, `${entry}: ${key}`).toBe(1);
         const help = hits[0]!.querySelector('[data-setting-help] > span:first-child')?.textContent ?? '';
@@ -140,7 +141,7 @@ describe('IDX-1553: Smart titles model row', () => {
   const help = (key: string) => row(key).querySelector('[data-setting-help] > span:first-child')?.textContent;
 
   it('shows Automatic plus the installed models, saves a choice, and Reset puts Automatic back', async () => {
-    const h = withOllama({ reachable: true, models: [{ name: 'a:1b', size: 1 }, { name: 'b:9b', size: 9 }] });
+    const h = withOllama({ reachable: true, models: [{ name: 'a:1b', size: 1 }, { name: 'b:9b', size: 9 }] }, { smartTitles: 'local' });
     await mount(h);
     const trigger = within(row('smartTitlesModel')).getByRole('button', { name: /^Model: Automatic/ });
     await act(async () => { trigger.click(); });
@@ -155,12 +156,34 @@ describe('IDX-1553: Smart titles model row', () => {
   });
 
   it('says in one line when the engine is Local and no chat model is installed, or Ollama is not running', async () => {
-    await mount(withOllama({ reachable: true, models: [] }));
+    await mount(withOllama({ reachable: true, models: [] }, { smartTitles: 'local' }));
     expect(help('smartTitlesModel')).toBe(SMART_TITLES.copy.noLocalModel);
     expect(help('smartTitles')).toBe(SMART_TITLES.copy.noLocalModel);
     cleanup();
-    await mount(withOllama({ reachable: false, models: [] }));
+    await mount(withOllama({ reachable: false, models: [] }, { smartTitles: 'local' }));
     expect(help('smartTitlesModel')).toBe(SMART_TITLES.copy.noOllama);
+  });
+
+  it('IDX-1763: a stored Off gets one offer line; Turn on picks Claude, and the line does not come back', async () => {
+    const h = withOllama({ reachable: true, models: [] }, { smartTitles: 'off' });
+    await mount(h);
+    expect(screen.getByTestId('smart-titles-offer').textContent).toContain(SMART_TITLES.copy.offerLine);
+    await act(async () => { screen.getByTestId('smart-titles-offer-yes').click(); });
+    await settle();
+    expect(h.saved()).toMatchObject({ smartTitles: 'claude', smartTitlesOffer: 'yes' });
+    expect(screen.queryByTestId('smart-titles-offer')).toBeNull();
+  });
+
+  it('IDX-1763: Keep off answers the offer once and leaves the engine Off; an unset engine shows no offer', async () => {
+    const h = withOllama({ reachable: true, models: [] }, { smartTitles: 'off' });
+    await mount(h);
+    await act(async () => { screen.getByTestId('smart-titles-offer-no').click(); });
+    await settle();
+    expect(h.saved()).toMatchObject({ smartTitles: 'off', smartTitlesOffer: 'no' });
+    expect(screen.queryByTestId('smart-titles-offer')).toBeNull();
+    cleanup();
+    await mount(withOllama({ reachable: true, models: [] }));
+    expect(screen.queryByTestId('smart-titles-offer')).toBeNull();
   });
 
   it('is not on the page when the engine is not Local', async () => {

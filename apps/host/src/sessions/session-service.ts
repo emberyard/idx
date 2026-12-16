@@ -115,7 +115,7 @@ import type { LiveRecorder } from '../usage/live-record.js';
 import { scheduledJobs } from '@idx/protocol/scheduled';
 import type { MemoryDelivery } from '@idx/protocol/app-memory';
 import { copyWanted } from '@idx/protocol/config-worktree';
-import { ACCOUNT_REFUSED, AGENT_RUNS, JOB_FAILURE, CODE_MODE, AGENT_PRESENCE, AGENT_CHOICE_LABEL, SMART_TITLES, ENV_PHONE_DEFAULT_OFF, APPROVALS, CLI_BRIDGE, TASK_ENDS, SCHEDULED_WORK, COMPACT_ROW, CONTEXT_MAP, MID_RUN, OBSERVABILITY, PERMISSIONS, PHONE_REMOTE, RESTART_RESUME, SNAPSHOTS, LINE_WHY, type AccountKindId } from '@idx/protocol/config';
+import { ACCOUNT_REFUSED, AGENT_RUNS, JOB_FAILURE, CODE_MODE, AGENT_PRESENCE, AGENT_CHOICE_LABEL, SMART_TITLES, resolveSmartEngine, type SmartTitleEngine, ENV_PHONE_DEFAULT_OFF, APPROVALS, CLI_BRIDGE, TASK_ENDS, SCHEDULED_WORK, COMPACT_ROW, CONTEXT_MAP, MID_RUN, OBSERVABILITY, PERMISSIONS, PHONE_REMOTE, RESTART_RESUME, SNAPSHOTS, LINE_WHY, type AccountKindId } from '@idx/protocol/config';
 import { PHONE_RELAY } from '@idx/protocol/config-phone-relay';
 
 /** IDX-625: where a chat works. `host` is a value now so a later remote host is data, not a rewrite. */
@@ -181,6 +181,8 @@ export interface SessionServiceDeps extends HostDeps {
   readonly agentsKnown?: (() => Promise<void>) | undefined;
   /** Ticket 1387: the person switched this agent off. No process starts for it; smart titles never use it. */
   readonly agentOff?: ((agent: string) => boolean) | undefined;
+  /** IDX-1763: one small tool-less Claude call for a chat title (the adapter's `claudeTitleCall`, wired by the host). Absent = Claude cannot write titles. */
+  readonly titleCall?: ((input: string) => Promise<string | null>) | undefined;
   /** Ticket 1382: chats that carried on by themselves after a launch (the windows show one notice). */
   readonly restartCarriedOn?: ((sessionIds: readonly string[]) => void) | undefined;
   /** IDX-707: the env `!` commands start from (tests pass a fixed fake one; the host leaves it unset = its own env). */
@@ -545,7 +547,7 @@ export function isActivityMessage(m: Pick<Message, 'role' | 'parts'>): boolean {
  * Ticket 1383: an unset Smart titles engine means the local one. Test runs (VITEST) and the hidden live scripts (they set
  * IDX_PHONE_DEFAULT_OFF=1 for the same reason) keep it off, so no test ever talks to the owner's own Ollama.
  */
-export function smartTitleDefault(env: NodeJS.ProcessEnv): 'off' | 'local' | 'gemini' {
+export function smartTitleDefault(env: NodeJS.ProcessEnv): SmartTitleEngine {
   return env.VITEST || env[ENV_PHONE_DEFAULT_OFF] === '1' ? 'off' : SMART_TITLES.defaultEngine;
 }
 
@@ -701,6 +703,18 @@ export class SessionService {
   /** IDX-1132: rolling smart titles. Off until Settings chooses an engine. Never on the send path. */
   private readonly smartTitles: SmartTitles;
 
+  /** IDX-1763: Claude writes titles only when the call is wired and the agent is neither switched off nor gone (ticket 1387: never a switched-off agent). */
+  private claudeTitlesUsable(): boolean {
+    return this.deps.titleCall !== undefined && this.deps.agentOff?.('claude') !== true && this.deps.agentGone?.('claude') !== true;
+  }
+
+  /** The engine that really runs now: the stored choice, else the default (Claude when usable, else local). Tests and a phone-default-off host start with none. */
+  private smartEngine(): SmartTitleEngine {
+    const stored = this.deps.settings?.get().smartTitles;
+    if (stored === undefined && smartTitleDefault(process.env) === 'off') return 'off';
+    return resolveSmartEngine(stored, { claudeUsable: this.claudeTitlesUsable(), geminiOff: this.deps.agentOff?.('gemini') === true });
+  }
+
   constructor(private readonly deps: SessionServiceDeps) {
     this.store = new SessionStore(deps.db);
     this.store.onChatText = (id) => { try { this.whenChatText?.(id); } catch (err) { this.deps.log('chat index note failed', err); } };
@@ -725,8 +739,10 @@ export class SessionService {
     });
     this.smartTitles = new SmartTitles({
       now: () => this.deps.now(),
-      engine: () => { const e = this.deps.settings?.get().smartTitles ?? smartTitleDefault(process.env); return e === 'gemini' && this.deps.agentOff?.('gemini') === true ? 'off' : e; }, // Ticket 1387: never a switched-off agent
-      complete: (input) => completeFor(this.deps.settings?.get().smartTitles ?? smartTitleDefault(process.env), input, this.deps.settings?.get().smartTitlesModel ?? null),
+      engine: () => this.smartEngine(),
+      complete: (input) => this.smartEngine() === 'claude'
+        ? (this.deps.titleCall ? this.deps.titleCall(input) : Promise.resolve(null)) // IDX-1763: one tool-less Claude call, after a turn, never on the send path
+        : completeFor(this.smartEngine(), input, this.deps.settings?.get().smartTitlesModel ?? null),
       getSession: (id) => this.store.getSession(id),
       messagesSince: (id, after) => this.store.messagesSince(id, after),
       save: (id, smart) => {

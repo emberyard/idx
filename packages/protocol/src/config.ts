@@ -5521,8 +5521,17 @@ export function labelsMatch(l: { ticket?: string | undefined; branch?: string | 
  * never read. A title the person wrote is never replaced. Numbers here are the only copy of the caps.
  */
 export const SMART_TITLES = {
-  engines: ['off', 'local', 'gemini'] as const,
-  defaultEngine: 'local' as 'off' | 'local' | 'gemini',
+  engines: ['off', 'claude', 'local', 'gemini'] as const,
+  /**
+   * IDX-1763: with nothing chosen the titles are written by a light Claude model on the person's own plan when Claude is usable here,
+   * otherwise by an installed Ollama model (and by nothing when there is none). See `resolveSmartEngine`.
+   */
+  defaultEngine: 'claude' as 'off' | 'claude' | 'local' | 'gemini',
+  /** IDX-1763: a model alias the Claude CLI resolves itself (never a dated id). One tool-less turn, low effort, an empty scratch folder. */
+  claudeModel: 'haiku',
+  claudeScratchDir: 'smart-titles-scratch',
+  claudeMaxChars: 1500,
+  claudeSystem: 'You write short chat titles and summaries. Reply with the JSON object asked for and nothing else. Use no tools.',
   /** A chat counts as active when it is in front, working, waiting, or had a turn inside this window. */
   activeWindowMs: 15 * 60 * 1000,
   /** Automatic update after this many new assistant replies since the last summary. */
@@ -5572,14 +5581,19 @@ export const SMART_TITLES = {
     settingsLabel: 'Smart titles',
     settingsHelp: 'A short title, a short description and a few topic tags for a chat you are working in. Idle chats are left alone. A name you typed stays.',
     off: 'Off',
+    claude: 'Claude Haiku, on your Claude plan',
     local: 'Local model',
     gemini: 'Fast online model (Google)',
     caps: (daily: number) => `At most one update a minute per chat, and ${daily} a day.`,
     costNote: (usdIn: number, usdOut: number, inn: number, out: number) =>
-      `A model on this Mac is free when it is already installed. Nothing is downloaded. The fast online model is about $${usdIn} per million tokens in and $${usdOut} out (Google list, November 2026). One update sends about ${inn} tokens and asks for about ${out} back, well under a cent. Off until you choose.`,
+      `Claude Haiku uses your own signed-in Claude plan: one small call with no tools and no access to your project, after a reply, never while you wait. A model on this Mac is free when it is already installed. Nothing is downloaded. The fast online model is about $${usdIn} per million tokens in and $${usdOut} out (Google list, November 2026). One update sends about ${inn} tokens and asks for about ${out} back, well under a cent. Nothing is sent to anyone until a chat has replies.`,
     modelHelp: 'Automatic picks the smallest chat model installed in Ollama on this Mac and never an embedding model. To use another one, install it yourself and pick it here. Nothing is downloaded. If Ollama is not running or has no chat model, no titles are written; the online model is the other choice.',
     modelAutomatic: 'Automatic',
     /** Shown on the Model row when the engine is Local and Ollama has no chat model to use. */
+    /** IDX-1763: shown once on the row when the engine was stored as Off (it cannot be told from a choice). */
+    offerLine: 'Chat titles are off. Let Claude Haiku name your chats from what they are about, in the background, on your Claude plan?',
+    offerYes: 'Turn on',
+    offerNo: 'Keep off',
     noLocalModel: 'No chat model is installed in Ollama, so no titles are written.',
     /** The same, when Ollama itself does not answer. */
     noOllama: 'Ollama is not running, so no titles are written.',
@@ -5601,6 +5615,17 @@ export const SMART_TITLES = {
   },
 } as const;
 export type SmartTitleEngine = (typeof SMART_TITLES.engines)[number];
+
+/**
+ * IDX-1763: the engine that really runs. A stored choice is kept; Claude chosen but not usable here (switched off, not installed, no call wired) does nothing.
+ * Nothing stored: Claude when it is usable, else the local model (which writes nothing when Ollama has no chat model).
+ */
+export function resolveSmartEngine(stored: SmartTitleEngine | undefined, o: { claudeUsable: boolean; geminiOff?: boolean }): SmartTitleEngine {
+  if (stored === undefined) return o.claudeUsable ? 'claude' : 'local';
+  if (stored === 'claude') return o.claudeUsable ? 'claude' : 'off';
+  if (stored === 'gemini' && o.geminiOff === true) return 'off';
+  return stored;
+}
 
 /** The name on a row. A title the person typed always wins. Otherwise the smart title, then the stored title. */
 export function smartDisplayTitle(s: { title: string; titleSource?: string | undefined; smart?: { title?: string | undefined } | undefined }): string {

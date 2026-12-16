@@ -1570,7 +1570,9 @@ export const HostSettings = z.object({
   recallTools: z.boolean().optional(),
   /** IDX-1127: a chat may search and read its own project's chats and text files. Absent = on. */
   projectMemory: z.boolean().optional(),
-  /** IDX-1132: smart titles. Absent = off. */
+  /** IDX-1763: the one-time offer to turn titles on when the stored engine is Off. Absent = not answered. */
+  smartTitlesOffer: z.enum(['yes', 'no']).optional(),
+  /** IDX-1132: smart titles. Absent = the default engine (Claude when usable, else local). */
   smartTitles: z.enum(SMART_TITLES.engines).optional(),
   /** IDX-1553: which installed Ollama model writes smart titles. Null or absent = Automatic (the smallest installed chat model). */
   smartTitlesModel: z.string().min(1).max(SMART_TITLES.modelNameMax).nullable().optional(),
