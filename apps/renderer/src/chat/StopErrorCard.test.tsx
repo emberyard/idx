@@ -222,6 +222,20 @@ describe('ticket 1750: a refused prompt', () => {
     expect(screen.getByTestId('stop-detail')).toHaveTextContent(REFUSAL.modelLine('deepseek-v3'));
     expect(screen.getByTestId('stop-detail')).toHaveTextContent('usually its content filter');
   });
+  it('ticket 1774: Retry clicked again and again sends the message once and stays busy until that send is settled', async () => {
+    let settle: () => void = () => undefined;
+    const client = createFakeHost({ 'session.send': () => new Promise<void>((r) => { settle = r; }) });
+    renderWithIdx(<TranscriptStopError sessionId="s1" />, { client, state: refusedState(refusalMessage('deepseek-v3', 'OpenCode'), 'deepseek-v3') });
+    const retry = screen.getByTestId('stop-retry');
+    fireEvent.click(retry);
+    fireEvent.click(retry);
+    fireEvent.click(retry);
+    await vi.waitFor(() => expect(client.calls.filter((c) => c.method === 'session.send')).toHaveLength(1));
+    expect(retry).toBeDisabled();
+    settle();
+    await vi.waitFor(() => expect(screen.getByTestId('stop-retry')).not.toBeDisabled());
+    expect(client.calls.filter((c) => c.method === 'session.send')).toHaveLength(1);
+  });
   it('also offers Continue in a new chat, which asks for the chat recap and sends nothing', async () => {
     const client = createFakeHost({ 'session.recap': () => ({ sessionId: 's1', kind: 'claude', firstAsks: ['hi'], lastAsks: ['hi'], lastReply: 'ok', files: { count: 0, add: 0, del: 0, paths: [] }, ticket: null, pr: null, contextTokens: null, compacted: false, transcriptPath: null, messageCount: 2 }), 'defaults.texts': () => ({}) });
     renderWithIdx(<TranscriptStopError sessionId="s1" />, { client, state: refusedState(refusalMessage('deepseek-v3', 'OpenCode'), 'deepseek-v3') });

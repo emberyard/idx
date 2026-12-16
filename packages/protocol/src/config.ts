@@ -8253,6 +8253,19 @@ export type GeminiErrorCode = keyof typeof GEMINI_ERRORS;
  */
 export const ACP_TURN = {
   cancelGraceMs: 5000,
+  /**
+   * IDX-1774: one prompt per chat on the CLI. Before a new prompt, IDX waits this long for the CLI to answer a prompt it ended on its own side
+   * (a Stop whose cancel grace ran out). OpenCode 2.5.1 drains a cancelled prompt for up to 5 s before it answers.
+   */
+  settleWaitMs: 8000,
+  /** IDX-1774: the CLI said a prompt is still open: IDX sends `session/cancel`, waits this long (or for the open prompt's answer), and resends once. */
+  busyRetryMs: 1500,
+  /** IDX-1774: the CLI's answer when a prompt is still open (OpenCode: "Session already has an active ACP prompt: <id>"). */
+  busyPattern: /already has an active (?:ACP )?prompt/i,
+  copy: {
+    /** IDX-1774: still busy after one cancel and one resend. `cli` is the CLI's name. */
+    stillBusy: (cli: string): string => `${cli} was still finishing the previous reply, so this message was not sent. Wait a moment, then Retry.`,
+  },
   imagesLeftOut: '{cli} cannot take pictures, so they stay on the message and were not sent.',
   /** One picture. `{cli}` is the tool name, `{name}` is the file name. */
   imagesLeftOutOne: '{cli} cannot take {name}, so it stays on the message and was not sent.',

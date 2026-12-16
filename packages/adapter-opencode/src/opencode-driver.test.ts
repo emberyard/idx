@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, describe, expect, it } from 'vitest'
-import { OPENCODE_CLI } from '@idx/protocol/config'
+import { ACP_TURN, OPENCODE_CLI } from '@idx/protocol/config'
 import type { DriverMessage, DriverPermission, IdxPermissionMode, SessionStatus } from '@idx/protocol/driver'
 import type { AcpHarnessDriver } from '@idx/acp'
 import { createOpenCodeDriver } from './opencode-driver.js'
@@ -27,10 +27,10 @@ function setup(env: Record<string, string> = {}) {
   const logFile = join(dir, 'log.jsonl')
   writeFileSync(logFile, '')
   const baseEnv = { ...process.env, FAKE_OPENCODE_LOG: logFile, ...env }
-  const make = () => {
-    const d = createOpenCodeDriver('s1', { opencodePath: () => FAKE, baseEnv, quietHintMs: 60_000 })
+  const make = (extra: { cancelGraceMs?: number } = {}) => {
+    const d = createOpenCodeDriver('s1', { opencodePath: () => FAKE, baseEnv, quietHintMs: 60_000, ...extra })
     drivers.push(d)
-    const ev = { messages: [] as DriverMessage[], statuses: [] as Array<{ status: SessionStatus; detail?: string | undefined }>, permissions: [] as DriverPermission[], failures: [] as Array<{ message: string; code?: string | undefined }> }
+    const ev = { messages: [] as DriverMessage[], statuses: [] as Array<{ status: SessionStatus; detail?: string | undefined; stop?: { kind: string } | undefined }>, permissions: [] as DriverPermission[], failures: [] as Array<{ message: string; code?: string | undefined }> }
     d.events.on('message', (m) => ev.messages.push(m))
     d.events.on('status', (s) => ev.statuses.push(s))
     d.events.on('permission', (p) => ev.permissions.push(p))
@@ -215,6 +215,61 @@ describe('OpenCode driver against the fake opencode', () => {
     await d.send({ text: 'hi' })
     await until('done', () => d.status === 'done')
     expect(ev.failures).toHaveLength(0)
+  })
+
+  // IDX-1774: OpenCode takes one prompt per session; a second one while it is open is refused with "Session already has an active ACP prompt".
+  const busyText = /active ACP prompt/
+  it('IDX-1774: after a refusal, Retry gets an answer, not "already has an active ACP prompt"', async () => {
+    const s = setup({ FAKE_OPENCODE_STICKY: '1' }) // worst case: the refused prompt keeps OpenCode's slot until a cancel
+    const { d, ev } = s.make()
+    await start(d)
+    await d.send({ text: '!refuse' })
+    await until('refused', () => d.status === 'error')
+    expect(ev.statuses.at(-1)?.stop?.kind).toBe('refusal')
+    await d.send({ text: 'again' })
+    await until('done', () => d.status === 'done')
+    expect(ev.failures.filter((f) => busyText.test(f.message))).toHaveLength(0)
+    expect(textOf(ev.messages)).toContain('Hello from fake OpenCode')
+    expect(s.log().filter((l) => l.event === 'busy')).toHaveLength(1) // OpenCode still held the slot: one cancel, one resend
+    expect(s.log().filter((l) => l.event === 'prompt').map((l) => l.text)).toEqual(['!refuse', 'again'])
+    expect(s.log().some((l) => l.event === 'cancel')).toBe(true)
+  })
+
+  it('IDX-1774: two sends at once (a double Retry) never put two prompts on OpenCode at the same time', async () => {
+    const s = setup()
+    const { d, ev } = s.make()
+    await start(d)
+    await d.send({ text: '!refuse 50' })
+    await until('refused', () => d.status === 'error')
+    await Promise.all([d.send({ text: '!slow 150' }), d.send({ text: 'second' })])
+    await until('both answered', () => s.log().filter((l) => l.event === 'prompt').length === 3 && d.status === 'done')
+    expect(s.log().filter((l) => l.event === 'busy')).toHaveLength(0)
+    expect(ev.failures.filter((f) => busyText.test(f.message))).toHaveLength(0)
+  })
+
+  it('IDX-1774: a Stop that ended the turn before OpenCode answered: the next message waits for that answer instead of failing', async () => {
+    const s = setup()
+    const { d, ev } = s.make({ cancelGraceMs: 30 })
+    await start(d)
+    await d.send({ text: '!slow 400' }) // ignores the cancel, like a CLI still draining
+    await until('working', () => d.status === 'working')
+    await d.interrupt()
+    await until('idle', () => d.status === 'idle')
+    await d.send({ text: 'next' })
+    await until('done', () => d.status === 'done' && s.log().filter((l) => l.event === 'prompt').length === 2)
+    expect(s.log().filter((l) => l.event === 'busy')).toHaveLength(0)
+    expect(ev.failures).toHaveLength(0)
+  })
+
+  it('IDX-1774: when OpenCode still says busy after one cancel and one resend, the chat says so in plain words', async () => {
+    const s = setup({ FAKE_OPENCODE_BUSY: '1' }) // every prompt is refused as busy, a cancel changes nothing
+    const { d, ev } = s.make()
+    await start(d)
+    await d.send({ text: 'hi' })
+    await until('error', () => d.status === 'error')
+    expect(s.log().filter((l) => l.event === 'busy')).toHaveLength(2) // the first try and exactly one resend
+    expect(s.log().filter((l) => l.event === 'cancel')).toHaveLength(1)
+    expect(ev.failures.at(-1)!.message).toBe(ACP_TURN.copy.stillBusy('OpenCode'))
   })
 
   it('a crash mid-turn ends in an error with the update hint', async () => {

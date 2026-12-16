@@ -46,6 +46,18 @@ describe('session actions facade (one implementation each, in actions.ts)', () =
     expect(await sa.retryPrompt('s1', 'u1')).toBe(false);
     expect(await sa.retryPrompt('s1', 'missing')).toBe(false);
   });
+  it('ticket 1774: retry is one send per click burst, and never a second copy of a prompt already waiting', async () => {
+    const prompt = makeMessage({ id: 'u1', sessionId: 's1', role: 'user', parts: [textPart('rate this video')] });
+    const { host, store, sa } = setup({ messages: { s1: [prompt] } });
+    const results = await Promise.all([sa.retryPrompt('s1', 'u1'), sa.retryPrompt('s1', 'u1'), sa.retryPrompt('s1', 'u1')]);
+    expect(results).toEqual([true, false, false]);
+    expect(host.calls.filter((c) => c.method === 'session.send')).toHaveLength(1);
+    // The host held the copy (the agent was busy): another click does not queue it again.
+    const queued = makeMessage({ id: 'q1', sessionId: 's1', role: 'user', queued: true, parts: [textPart('rate this video')] });
+    store.setState((s) => ({ messages: { ...s.messages, s1: [prompt, queued] } }));
+    expect(await sa.retryPrompt('s1', 'u1')).toBe(false);
+    expect(host.calls.filter((c) => c.method === 'session.send')).toHaveLength(1);
+  });
   it('stop puts queued text and images back into the composer', async () => {
     const { host, store, sa } = setup();
     host.handlers['session.takeQueued'] = () => ({ count: 1, returned: [{ text: 'hold', images: ['/tmp/a.png'] }] });

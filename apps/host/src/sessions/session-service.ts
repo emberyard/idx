@@ -686,6 +686,12 @@ export class SessionService {
   private readonly compacting = new Set<string>();
   /** IDX-199: a chat whose held messages are being sent right now (one at a time, in order). */
   private readonly dispatching = new Set<string>();
+  /**
+   * IDX-1774: chats whose message is being handed to the agent right now (`driver.send` has not returned). The chat is not Working yet in that
+   * gap, so a second send (a double Retry) went straight to the agent beside the first and OpenCode refused it ("already has an active ACP
+   * prompt"). A send in that gap counts as busy: it is held and goes when the turn ends.
+   */
+  private readonly handing = new Set<string>();
   /** IDX-199: a redirect is in flight: held messages wait for ITS turn to end, they never jump in front of it. */
   private readonly holdDispatch = new Set<string>();
 
@@ -1445,7 +1451,7 @@ export class SessionService {
     const busy = this.get(id).status === 'working' || this.get(id).status === 'needs_you';
     // IDX-505: Grok queues a second prompt itself (and does not abort the running one), so it gets the message at once; it cannot steer, so Send now is refused.
     const queuesItself = driver.queuesMidTurn === true;
-    const waiting = busy || (!this.noteAhead.has(id) && this.store.outboxQueued(id, 'host').length > 0);
+    const waiting = busy || this.handing.has(id) || this.dispatching.has(id) || (!this.noteAhead.has(id) && this.store.outboxQueued(id, 'host').length > 0);
     if (driver.midTurnInput !== true && delivery === 'now' && waiting && isSendingKind(session.kind)) throw conflict(sendingCopy(session.kind).nowRefused);
     if (driver.midTurnInput !== true && !queuesItself && delivery !== 'redirect' && waiting) return this.holdMessage(id, input);
     const redirecting = delivery === 'redirect' && driver.midTurnInput !== true && busy;
@@ -1473,6 +1479,7 @@ export class SessionService {
       const freshBrief = this.deps.fresh?.takeBrief(id);
       const context = [freshBrief?.text, masterText, rulesText, memText, measured, shellContext?.text, noteInContext ? note.text : undefined].filter((t): t is string => t !== undefined && t !== '').join('\n\n');
       const toSend = toSendInput(input);
+      this.handing.add(id);
       const sent = await driver.send({ ...(note !== null && !noteInContext ? { ...toSend, text: `${note.text}\n\n${toSend.text}` } : toSend), ...(context !== '' ? { context } : {}) });
       if (note !== null) this.noteSpent(id, sent.messageId, note.text, noteInContext ? undefined : toSend.text);
       freshBrief?.commit(sent.messageId);
@@ -1491,6 +1498,7 @@ export class SessionService {
       this.setStatus(id, 'error', { error: `Send failed: ${errorMessage(err)}` });
       throw err;
     } finally {
+      this.handing.delete(id);
       this.phonePrompt.delete(id);
       this.personPrompt.delete(id);
       if (redirecting) this.holdDispatch.delete(id);
