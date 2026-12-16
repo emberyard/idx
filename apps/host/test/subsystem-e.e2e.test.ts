@@ -114,7 +114,7 @@ describe('files.* path jail and hostile roots (verifier round 2)', () => {
 
   const invalidParams = { code: RpcErrorCode.InvalidParams };
 
-  it('only registered project roots are served; paths and symlinks escaping them are refused', async () => {
+  it('only registered project roots are served; paths escaping them are refused; links are read only', async () => {
     const c = await boot();
     const proj = join(dataDir, 'proj'); mkdirSync(proj); writeFileSync(join(proj, 'in.txt'), 'in');
     symlinkSync(join(outside, 'secret'), join(proj, 'link-file'));
@@ -130,9 +130,10 @@ describe('files.* path jail and hostile roots (verifier round 2)', () => {
     await expect(c.call('files.watch', { root: outside, on: true })).rejects.toMatchObject(invalidParams);
     await expect(c.call('files.reveal', { path: join(outside, 'secret'), app: 'finder' })).rejects.toMatchObject(invalidParams);
     await expect(c.call('files.read', { root: proj, path: '../proj/../../etc/hosts' })).rejects.toMatchObject(invalidParams);
-    // symlinks escaping the project
-    await expect(c.call('files.read', { root: proj, path: 'link-file' })).rejects.toMatchObject(invalidParams);
-    await expect(c.call('files.tree', { root: proj, dir: 'link-dir' })).rejects.toMatchObject(invalidParams);
+    // IDX-1779: a link the person put in their project may point outside it; it is read (read only) and
+    // listed one level, never walked or watched. Only local windows can call files.* (not the phone or idx MCP).
+    expect(await c.call('files.read', { root: proj, path: 'link-file' })).toMatchObject({ path: 'link-file' });
+    await c.call('files.tree', { root: proj, dir: 'link-dir' });
     await expect(c.call('files.reveal', { path: join(proj, 'link-file'), app: 'finder' })).rejects.toMatchObject(invalidParams);
     expect(await c.call('host.ping', {})).toMatchObject({ pong: true });
   });
