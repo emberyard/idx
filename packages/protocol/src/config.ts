@@ -5905,6 +5905,8 @@ export const SIDEBAR_NAV = {
     /** IDX-755: a section header counts its projects only. How many chats need you is said once (the Needs you list's count); the folded header keeps its roll-up mark. */
     sectionCount: (open: number): string => `${open}`,
     archived: GLOSSARY.archive,
+    /** ticket 1772: the Projects heading's folder-with-plus button (the old bare +): the same action as Add folder as project, named plainly. */
+    openProjectFolder: 'Open a project folder\u2026',
     collapseAll: 'Collapse all',
     expandAll: 'Expand all',
     listOptions: 'Project list options',

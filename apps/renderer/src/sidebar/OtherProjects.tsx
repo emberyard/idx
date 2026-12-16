@@ -2,10 +2,11 @@ import { useFoldRegion } from '../store/foldRegions';
 import { ACTION_COPY, ALL_CHATS, CHAT_LIST, CHAT_SECTIONS, GLOSSARY, keysFor, PROJECT_CLOSE, RENDERER, shortcutInfo, SIDEBAR_COLUMN, SIDEBAR_NAV } from '#config';
 import { useSimpler } from '../store/labs';
 import { cn } from '../lib/cn';
-import { Bell, Folders, ChevronsDownUp, CircleCheckBig, ListStart, ChevronsUpDown, Clock, Ellipsis, FlaskConical, FolderPlus, GripVertical, LayoutList, Plus } from 'lucide-react';
+import { Bell, Folders, ChevronsDownUp, CircleCheckBig, ListStart, ChevronsUpDown, Clock, Ellipsis, FlaskConical, FolderPlus, GripVertical, LayoutList } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useNow } from '../lib/useNow';
 import { PlaceIcon } from '../shell/PlaceIcon';
+import { FolderFlask } from '../shell/SandboxIcons';
 import { useActions, useIdx, useIdxStore } from '../store/context';
 import { isListedProject, pinnedProjectIds, projectLabel, selectActiveSessionId, stripProjectIds } from '../store/selectors';
 import { DropdownMenu, Fold, IconButton, type MenuEntry, menuModel, Row, StatusGlyph, TextLink, Tooltip, Truncate } from '../ui';
@@ -115,13 +116,9 @@ export function OtherProjects({ currentId, labelled = false }: { currentId: stri
   if (labelled) {
     return (
       <SectionFold id="projects" icon={<Folders />} label={SIDEBAR_COLUMN.projects} needs={needsInProjects} open={sectionOpen.open} onOpenChange={sectionOpen.set} testId="projects-head"
-        fold={<FoldAllButton ids={ids} expandedCount={ids.filter((id) => expanded.includes(id)).length} />}
-        // ticket 1757: two hover actions over the right grid: + (add a project folder) in R2, ⋯ (the list menu: Projects page, New sandbox, sort, fold all) in R1.
-        add={(
-          <Tooltip label={ACTION_COPY.addFolderAsProject} keys={keysFor('project.open')}>
-            <IconButton label={ACTION_COPY.addFolderAsProject} size="xs" variant="quiet" data-testid="projects-add" onClick={() => void actions.addFolder()}><Plus /></IconButton>
-          </Tooltip>
-        )}
+        // ticket 1772: the heading's hover actions, left to right: Open a project folder (folder + plus), New sandbox (the sandbox's own folder + flask), Collapse / Expand all (R2), then the list menu (R1).
+        fold={<ProjectCreateButtons />}
+        add={<FoldAllButton ids={ids} expandedCount={ids.filter((id) => expanded.includes(id)).length} />}
         menu={(m) => <HeaderActions ids={ids} expandedCount={ids.filter((id) => expanded.includes(id)).length} sort={sort} open={m.open} onOpenChange={m.setOpen} />}>
         <div data-fold-region="sidebar" className="flex flex-col gap-0">{body}</div>
       </SectionFold>
@@ -174,6 +171,25 @@ function ClosedRunning({ rows }: { rows: { projectId: string; sessionId: string;
           controlProps={{ 'data-closed-running-row': r.projectId, 'aria-description': `${projectLabel(projects[r.projectId]!)} is closed; ${r.n === 1 ? 'a chat is' : `${r.n} chats are`} still working. Click to reopen it.` }} />
       ))}
     </div>
+  );
+}
+
+/**
+ * ticket 1772: the two create actions of the Projects heading, each with a hover name (the bare + said nothing about what it adds).
+ * Open a project folder = the old + (same action, same key); New sandbox = the same action as the list menu's entry. The flask is only
+ * an action's mark here, so it carries the sandbox's own folder-with-flask icon (the one its rows wear), not a bare flask.
+ */
+function ProjectCreateButtons() {
+  const actions = useActions();
+  return (
+    <>
+      <Tooltip label={SIDEBAR_NAV.copy.openProjectFolder} keys={keysFor('project.open')}>
+        <IconButton label={SIDEBAR_NAV.copy.openProjectFolder} size="xs" variant="quiet" data-testid="projects-add" onClick={() => void actions.addFolder()}><FolderPlus /></IconButton>
+      </Tooltip>
+      <Tooltip label={ACTION_COPY.newSandbox} keys={keysFor('sandbox.new')}>
+        <IconButton label={ACTION_COPY.newSandbox} size="xs" variant="quiet" data-testid="projects-new-sandbox" onClick={() => void actions.newSandbox()}><FolderFlask /></IconButton>
+      </Tooltip>
+    </>
   );
 }
 
