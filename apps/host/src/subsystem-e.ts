@@ -10,6 +10,7 @@ import type { AccountService } from './accounts/account-service.js';
 import type { DriverRegistry } from '@idx/protocol/driver';
 import type { RpcServer } from '@idx/protocol/rpc/server';
 import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { nodePtySpawn, TerminalStore, type SpawnFn } from '@idx/salvage-pty';
 import { trackedPtySpawn } from './proc/child-registry.js';
@@ -18,6 +19,7 @@ import { invalid } from './errors.js';
 import { FilesService, NotAFileError, PathOutsideRootError, fileErrorKind } from './files/files-service.js';
 import { FilesWatcher, WatchRootError } from './files/files-watcher.js';
 import { GitStatusService } from './files/git-status.js';
+import { convertImage, type RunFn } from './files/image-convert.js';
 import { ProjectRootGuard } from './files/project-roots.js';
 import { revealPath, type ExecFn } from './files/reveal.js';
 import type { Which } from '@idx/adapter-gemini';
@@ -75,6 +77,8 @@ export interface SubsystemEContext {
   probe?: TtyProbe | undefined;
   spawn?: SpawnFn | undefined;
   exec?: ExecFn | undefined;
+  /** Ticket 1788: how the picture converter runs `sips` (tests give a fake). */
+  convertRun?: RunFn | undefined;
   /** IDX-690: how a terminal Gemini chat finds `gemini` / `agy` (absent = the user's login shell). Tests pass a fake so no real shell runs. */
   geminiWhich?: Which | undefined;
 }
@@ -185,6 +189,8 @@ export function registerSubsystemE(ctx: SubsystemEContext): SubsystemE {
       return asInvalid(() => Promise.reject(err));
     }
   });
+  // Ticket 1788: HEIC and the like as a PNG (sips, scratch file in the data folder, deleted at once); a failure is a plain reason in the answer.
+  ctx.server.handle('files.convertImage', (p) => asInvalid(async () => convertImage({ root: await guard.root(p.root), path: p.path }, { dataDir: ctx.dataDir ?? tmpdir(), ...(ctx.convertRun ? { run: ctx.convertRun } : {}) })));
   ctx.server.handle('files.watch', (p) => asInvalid(async () => watcher.set(await guard.root(p.root), p.on, p.owner)));
   ctx.server.handle('files.watchDirs', (p) => asInvalid(async () => watcher.setDirs(await guard.root(p.root), p.owner, p.dirs)));
   ctx.server.handle('files.gitStatus', (p) => asInvalid(async () => gitStatus.get(await guard.root(p.root))));

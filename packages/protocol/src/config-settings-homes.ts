@@ -278,6 +278,8 @@ export const SETTING_HOMES: Readonly<Record<string, Home>> = {
   filesTreeWidth: state('How wide the Files list is in each project, when you dragged its divider (double-click the divider to reset).'),
   filesShowIgnored: state('Whether the Files list shows files git ignores (dimmed). Switch it in the Files panel menu: Show ignored files.'),
   filesAutoReveal: state('Whether a file you open opens its folders in the Files list and marks its row. Switch it in the Files panel menu: Reveal the open file.'),
+  filesNesting: state('Whether related files nest under their parent in the Files list (a lock file under package.json, x.test.ts under x.ts). Switch it in the Files panel menu: Nest related files.'),
+  filesSort: state('How the Files list is sorted in each project: name, type or modified (folders always first). Change it in the Files panel menu: Sort by.'),
   filesCompactFolders: state('Whether a chain of folders that each hold one folder shows as one row (a / b / c). Switch it in the Files panel menu: Compact folders.'),
   nestFolds: state('Which lead chats and tries show their workers and runs in the sidebar.'),
   chatSections: state('The sections you made in the sidebar chat list and which chats are in them. Managed from the sidebar.'),

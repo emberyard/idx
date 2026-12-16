@@ -433,6 +433,8 @@ export const TOOL_SCOPE: Readonly<Record<string, readonly ToolReach[]>> = {
   idx_overview: LOOK, idx_events: LOOK, idx_day_summary: LOOK, idx_chats_list: LOOK, idx_swarm: LOOK, idx_work_list: LOOK, idx_work_find: LOOK, idx_asks_list: LOOK, idx_chat_status: LOOK, idx_chat_wait: LOOK,
   // Reads of the caller's own project (no target to name).
   idx_search: CALLER_PROJECT, idx_list_chats: CALLER_PROJECT, idx_project_summary: CALLER_PROJECT,
+  // Ticket 1789: the Files panel's reads name a project (default: the caller's own); a Team Lead stays in its own.
+  idx_files_list: LOOK, idx_file_read: LOOK, idx_file_reveal: LOOK,
   // Reads of one chat's text: the CEO may read a chat in any project.
   idx_read_chat: CEO_READS, idx_worker_review: CEO_READS,
   // Acting tools.

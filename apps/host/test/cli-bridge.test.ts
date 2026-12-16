@@ -1,4 +1,4 @@
-import { CLI_BRIDGE } from '@idx/protocol/config';
+import { CLI_BRIDGE, FILES, FILE_ERRORS } from '@idx/protocol/config';
 import { LEAD, isLeadGate } from '@idx/protocol/config-lead';
 import { CONTROL_COPY, CONTROL_GROUPS, CONTROL_LIMITS as L, CONTROL_SETTINGS, ORCH_MCP, PERSON_ONLY, PROJECT_MEMORY, SCOPED_COPY, type ControlGroup } from '@idx/protocol/config-control';
 import { CONTROL_TOOLS } from '@idx/protocol/control-tools';
@@ -41,6 +41,15 @@ class FakeApp {
   snoozes: Array<{ sessionId: string; projectId: string; wakeAt: number | null; since: number }> = [];
   msgs: Record<string, Message[]> = {};
   fail: Partial<Record<string, Error>> = {};
+  fsTree: Record<string, Array<Record<string, unknown>>> = {
+    '': [{ name: 'src', path: 'src', kind: 'dir', size: 0, mtimeMs: 5 }, { name: 'README.md', path: 'README.md', kind: 'file', size: 40, mtimeMs: 6 }, { name: 'dist', path: 'dist', kind: 'dir', size: 0, ignored: true }, { name: 'out.png', path: 'out.png', kind: 'file', size: 9 }, { name: 'link', path: 'link', kind: 'file', size: 0, link: { target: '/etc/hosts', outside: true, broken: false } }],
+    src: [{ name: 'a.ts', path: 'src/a.ts', kind: 'file', size: 10, mtimeMs: 7 }],
+  };
+  fsFiles: Record<string, Record<string, unknown>> = {
+    'README.md': { path: 'README.md', size: 40, kind: 'text', encoding: 'utf8', content: `# Hi\nline two\nkey ${SECRET} oops\nlast` },
+    'big.txt': { path: 'big.txt', size: 9_000_000, kind: 'text', encoding: 'utf8', content: 'x'.repeat(30_000), charset: 'utf16le', shownBytes: 524_288 },
+    'out.png': { path: 'out.png', size: 9, kind: 'binary' },
+  };
   /** IDX-1587: a tiny work list (the real service is tested in work-list.test.ts; this checks what the TOOLS ask of it). */
   works: WorkRow[] = [];
   private work(id: string): WorkRow {
@@ -171,6 +180,18 @@ class FakeApp {
       case 'project.setPinned': { const x = this.projects.find((y) => y.id === p.id)!; x.pinned = p.pinned as boolean; if (x.pinned) x.pinRank = Math.max(0, ...this.projects.map((y) => y.pinRank ?? 0)) + 1; else delete x.pinRank; return x; }
       case 'project.reorderPinned': { (p.ids as string[]).forEach((id, i) => { this.projects.find((y) => y.id === id)!.pinRank = i + 1; }); return this.projects.filter((y) => y.pinned).sort((a, b) => (a.pinRank ?? 0) - (b.pinRank ?? 0)); }
       case 'project.rename': { const x = this.projects.find((y) => y.id === p.id)!; x.name = p.name as string; return x; }
+      // Ticket 1789: the Files panel's own methods, over a tiny in-memory tree.
+      case 'files.tree': {
+        if (p.root !== '/work/alpha') throw new RpcError(RpcErrorCode.InvalidParams, 'Not a project root');
+        const entries = this.fsTree[(p.dir as string) ?? ''];
+        if (!entries) throw new RpcError(RpcErrorCode.InvalidParams, 'gone', { fileError: 'not-found' });
+        return { root: p.root, dir: p.dir, entries, truncated: false };
+      }
+      case 'files.read': {
+        const f = this.fsFiles[p.path as string];
+        if (!f) throw new RpcError(RpcErrorCode.InvalidParams, 'gone', { fileError: 'not-found' });
+        return f;
+      }
       default: throw new Error(`fake app has no ${m}`);
     }
   }
@@ -230,6 +251,7 @@ const VALID: Record<string, Record<string, unknown>> = {
   idx_chat_pin: { chatId: 's3', pinned: true }, idx_chat_put_away: { chatId: 's3' }, idx_chat_bring_back: { chatId: 's3' }, idx_chat_move: { chatId: 's3', sectionId: null },
   idx_project_pin: { projectId: P2, pinned: true }, idx_project_order: { projectIds: [P1] }, idx_project_rename: { projectId: P2, name: 'Beta renamed' }, idx_project_colour: { projectId: P2, colour: 3 }, idx_sidebar_fold: { id: 'chats', open: false },
   idx_browser: { op: 'read' },
+  idx_files_list: { path: 'src' }, idx_file_read: { path: 'README.md' }, idx_file_reveal: { path: 'src/a.ts' },
   idx_team_lead: { projectId: P1 }, idx_work_add: { title: 'Ship the thing' }, idx_work_update: { id: 'w1', priority: 'high' }, idx_work_find: { query: 'Ship' },
   idx_ask_note: { text: 'Ship it' }, idx_ask_update: { id: 'a1', state: 'dropped' }, idx_decision_note: { text: 'Never on Fridays', who: 'person_said' },
 };
@@ -2132,5 +2154,66 @@ describe('ticket 1761 a chat knows its own id: idx_about, rename with no chatId,
     await ok(chat('s1', 'idx_chat_rename', { chatId: 's2', title: 'same project' }));
     await ok(b.call('idx_chat_rename', { chatId: 's3', title: 'person tool' }));
     expect(title('s3')).toBe('person tool');
+  });
+});
+
+describe('ticket 1789: a chat reads what the Files panel shows (list a folder, read a file, show it), read only', () => {
+  let env: TestEnv; let r: Rig; let shown: Array<{ projectId: string; path: string; dir: boolean }>;
+  beforeEach(() => {
+    env = makeTestEnv(); r = rig(env); shown = [];
+    (r.bridge as unknown as { d: { showFile: (p: { projectId: string; path: string; dir: boolean }) => void } }).d.showFile = (p) => { shown.push(p); };
+  });
+  afterEach(() => env.cleanup());
+  const as = (chat: string | undefined, tool: string, a: Record<string, unknown>) => r.bridge.call(tool, a, chat);
+
+  it('lists one folder of the caller\'s project: kinds, sizes, times, ignored and links; nothing written', async () => {
+    const d = await ok(as('s1', 'idx_files_list', {}));
+    expect(d).toMatchObject({ projectId: P1, path: '', total: 5, moreRows: 0, listedInPart: false });
+    const rows = d.entries as Array<Record<string, unknown>>;
+    expect(rows.map((x) => x.name)).toEqual(['src', 'README.md', 'dist', 'out.png', 'link']);
+    expect(rows[2]).toMatchObject({ ignoredByGit: true });
+    expect(rows[1]).toMatchObject({ kind: 'file', size: 40, modified: 6 });
+    expect(rows[4]).toMatchObject({ link: { target: '/etc/hosts', outsideProject: true, broken: false } });
+    expect((await ok(as('s1', 'idx_files_list', { path: 'src/' }))).entries).toMatchObject([{ path: 'src/a.ts' }]);
+    expect(((await ok(as('s1', 'idx_files_list', { limit: 2 }))).entries as unknown[]).length).toBe(2);
+    expect(r.app.calls.filter((c) => /write|delete|create/i.test(c.method))).toEqual([]);
+  });
+  it('a path that climbs out, a missing folder and a project that is not there say why, in the panel\'s words', async () => {
+    await err(as('s1', 'idx_files_list', { path: '../beta' }), 'not_allowed');
+    await err(as('s1', 'idx_files_list', { path: 'nope' }), 'not_found');
+    await err(as('s1', 'idx_files_list', { projectId: '99999999-9999-4999-8999-999999999999' }), 'not_found');
+    await err(as(undefined, 'idx_files_list', {}), 'bad_input');
+    // Beta's folder is not the fake's one project root: the host refuses it (the jail), and so does the tool.
+    await err(as('s3', 'idx_files_list', {}));
+  });
+  it('reads a file: its text, with key-like lines hidden; an absolute path of the project reads as the relative one', async () => {
+    const d = await ok(as('s1', 'idx_file_read', { path: '/work/alpha/README.md' }));
+    expect(d).toMatchObject({ kind: 'text', path: 'README.md', size: 40, truncated: false, hiddenLines: 1 });
+    expect(d.text).toBe('# Hi\nline two\n•••• (hidden: looks like a key)\nlast');
+    expect(String(d.text)).not.toContain('SECRETSECRET');
+  });
+  it('a big file comes in part and is cut to maxChars, with the panel\'s own sentence and its charset', async () => {
+    r.app.fsFiles['big.txt'] = r.app.fsFiles['big.txt']!;
+    const d = await ok(as('s1', 'idx_file_read', { path: 'big.txt', maxChars: 100 }));
+    expect(String(d.text).length).toBe(100);
+    expect(d).toMatchObject({ truncated: true, shownBytes: 524_288, charset: 'utf16le' });
+    expect(String(d.partial)).toMatch(/Showing the first/);
+    await err(as('s1', 'idx_file_read', { path: 'big.txt', maxChars: 999_999 }), 'bad_input');
+  });
+  it('a picture or binary says it is not text; a missing file says it is gone', async () => {
+    expect(await ok(as('s1', 'idx_file_read', { path: 'out.png' }))).toMatchObject({ kind: 'binary', reason: FILES.tools.copy.binary });
+    expect(await err(as('s1', 'idx_file_read', { path: 'gone.md' }), 'not_found')).toBe(FILE_ERRORS.copy['not-found']);
+    await err(as('s1', 'idx_file_read', { path: '' }), 'bad_input');
+  });
+  it('shows a file or a folder in the Files panel: only an event, and only for a path that exists', async () => {
+    expect(await ok(as('s1', 'idx_file_reveal', { path: 'src/a.ts' }))).toMatchObject({ shown: true, path: 'src/a.ts' });
+    expect(await ok(as('s1', 'idx_file_reveal', { path: 'src' }))).toMatchObject({ shown: true });
+    expect(shown).toEqual([{ projectId: P1, path: 'src/a.ts', dir: false }, { projectId: P1, path: 'src', dir: true }]);
+    await err(as('s1', 'idx_file_reveal', { path: 'src/zzz.ts' }), 'not_found');
+    expect(shown.length).toBe(2);
+  });
+  it('is a Read-switch tool: Run chats and Act for me are not needed, and the switch turns it off', async () => {
+    r.settings.set({ mcpReadTools: false });
+    for (const t of ['idx_files_list', 'idx_file_read', 'idx_file_reveal']) await err(as('s1', t, { path: 'src' }), 'switch_off');
   });
 });
