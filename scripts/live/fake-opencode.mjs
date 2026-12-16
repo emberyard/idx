@@ -13,11 +13,19 @@
 // It REJECTS wrong shapes like the real agent's schema would: initialize without protocolVersion, session/new without an absolute `cwd` or without
 // `mcpServers`, session/load without sessionId, session/prompt with an unknown session or a malformed block, set_config_option with an unknown
 // configId or a value the select does not list (-32602); an unknown method is -32601. A failed check is also written to FAKE_OPENCODE_LOG.
-// ASSUMED (not captured): a model with no provider key answers the prompt with -32000 "No API key ..." (FAKE_OPENCODE_STATE=no_key);
-// a second prompt mid-turn is answered after the first ends. `session/cancel` is captured: the open prompt ends at once with stopReason cancelled.
+// ASSUMED (not captured): a model with no provider key answers the prompt with -32000 "No API key ..." (FAKE_OPENCODE_STATE=no_key).
+// `session/cancel` is captured: the open prompt ends at once with stopReason cancelled.
+// IDX-1774, read from the source inside the installed OpenCode 2.5.1 binary (not run): one prompt per session at a time. A second session/prompt while
+// one is open is answered at once with an internal error whose text is "Session already has an active ACP prompt: <session id>" (IDX showed it as
+// "Internal error: Session already has an active ACP prompt: ses_…" on 16 Dec 2026, so the wire shape is message "Internal error" + data.details).
+// The open prompt leaves that slot before its answer is written; session/cancel ends it. A provider content filter ends the prompt with
+// stopReason refusal ("provider.content-filter" is mapped to refusal, not to an error).
+// FAKE_OPENCODE_STICKY=1 (worst case, NOT seen in the source): a refused prompt keeps the slot until session/cancel.
+// FAKE_OPENCODE_BUSY=1: every session/prompt is refused as busy (another holder of the slot that a cancel does not clear).
 // Control: FAKE_OPENCODE_FIXTURE=<handshake fixture path> (when the script is copied), FAKE_OPENCODE_STATE=no_key|ok (default ok), FAKE_OPENCODE_VERSION, FAKE_OPENCODE_LOG=<file> (one JSON line per call that matters).
 // Prompts: "!permission <cmd>" runs a shell command; "!edit <abs path>" writes a file; "!hold" waits for session/cancel; "!empty" ends end_turn with
-//          nothing; "!crash" exits 3; anything else streams a short reply.
+//          nothing; "!crash" exits 3; "!refuse [ms]" ends with stopReason refusal (after ms, default 0); "!slow <ms>" replies after ms;
+//          anything else streams a short reply.
 import { appendFileSync, readFileSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 import { randomUUID } from 'node:crypto';
@@ -58,20 +66,35 @@ const askClient = (method, params) => new Promise((resolve) => { const id = ++ne
 const chunk = (sid, text) => upd(sid, { sessionUpdate: 'agent_message_chunk', messageId: `msg_${randomUUID().slice(0, 8)}`, content: { type: 'text', text } });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const holds = new Map();
+/** IDX-1774: the session ids with a prompt open (the real CLI's one-prompt-per-session slot). */
+const active = new Set();
+const sticky = new Set();
+const STICKY = process.env.FAKE_OPENCODE_STICKY === '1';
+/** The answer to a prompt: the slot is freed first, as in the real CLI. */
+const answer = (sid, msg) => { if (!sticky.has(sid)) active.delete(sid); out(msg); };
 
 async function prompt(id, p) {
   const s = sessions.get(p.sessionId);
   const texts = p.prompt.filter((b) => b.type === 'text').map((b) => b.text);
   const text = texts.join('\n');
-  const said = texts.find((t) => /^!(permission|edit|hold|empty|crash)/.test(t)) ?? text;
+  const said = texts.find((t) => /^!(permission|edit|hold|empty|crash|refuse|slow)/.test(t)) ?? text;
   log({ event: 'prompt', sessionId: p.sessionId, model: s.model, mode: s.mode, text: text.slice(0, 200), blocks: p.prompt.map((b) => b.type), permissionEnv: permissions });
-  if (noKey && !s.model.startsWith('opencode/')) return err(id, -32000, `No API key found for provider ${s.model.split('/')[0]}`, 'no key (assumed shape)');
+  if (noKey && !s.model.startsWith('opencode/')) { active.delete(p.sessionId); return err(id, -32000, `No API key found for provider ${s.model.split('/')[0]}`, 'no key (assumed shape)'); }
   if (/^!crash/.test(said)) process.exit(3);
-  if (/^!empty/.test(said)) return out({ id, result: { stopReason: 'end_turn' } });
+  if (/^!empty/.test(said)) return answer(p.sessionId, { id, result: { stopReason: 'end_turn' } });
   if (/^!hold/.test(said)) {
     const cancelled = await new Promise((r) => { holds.set(p.sessionId, r); });
-    return out({ id, result: { stopReason: cancelled ? 'cancelled' : 'end_turn', _meta: {} } });
+    return answer(p.sessionId, { id, result: { stopReason: cancelled ? 'cancelled' : 'end_turn', _meta: {} } });
   }
+  const refuse = /^!refuse(?:\s+(\d+))?/.exec(said);
+  if (refuse) {
+    const cancelled = await new Promise((r) => { holds.set(p.sessionId, r); setTimeout(() => r(false), Number(refuse[1] ?? 0)); });
+    holds.delete(p.sessionId);
+    if (STICKY && !cancelled) sticky.add(p.sessionId);
+    return answer(p.sessionId, { id, result: { stopReason: cancelled ? 'cancelled' : 'refusal', _meta: {} } });
+  }
+  const slow = /^!slow\s+(\d+)/.exec(said);
+  if (slow) await sleep(Number(slow[1]));
   const perm = /^!permission (.+)$/s.exec(said);
   const edit = /^!edit (\S+)$/.exec(said);
   let reply = `Hello from fake OpenCode (${s.model.split('/').pop()}, ${s.mode}).`;
@@ -97,7 +120,7 @@ async function prompt(id, p) {
   }
   for (const w of [reply.slice(0, Math.ceil(reply.length / 2)), reply.slice(Math.ceil(reply.length / 2))]) { chunk(p.sessionId, w); await sleep(5); }
   upd(p.sessionId, { sessionUpdate: 'usage_update', used: 5478, size: 200000, cost: { amount: 0, currency: 'USD' } });
-  out({ id, result: { stopReason: 'end_turn', usage: { inputTokens: 7420, outputTokens: 42, totalTokens: 10918, cachedReadTokens: 3456 }, _meta: {} } });
+  answer(p.sessionId, { id, result: { stopReason: 'end_turn', usage: { inputTokens: 7420, outputTokens: 42, totalTokens: 10918, cachedReadTokens: 3456 }, _meta: {} } });
 }
 
 createInterface({ input: process.stdin }).on('line', (line) => {
@@ -105,7 +128,12 @@ createInterface({ input: process.stdin }).on('line', (line) => {
   try { m = JSON.parse(line); } catch { process.stderr.write('fake opencode: not JSON\n'); return; }
   const { id, method, params } = m;
   if (method === undefined && id !== undefined) { asked.get(id)?.(m.result); asked.delete(id); return; } // client answering a request of ours
-  if (method === 'session/cancel') { log({ event: 'cancel' }); holds.get(params?.sessionId)?.(true); holds.delete(params?.sessionId); return; }
+  if (method === 'session/cancel') {
+    log({ event: 'cancel' });
+    // A cancel frees the slot (the real CLI interrupts the prompt); a held prompt answers cancelled.
+    if (sticky.delete(params?.sessionId)) active.delete(params?.sessionId);
+    holds.get(params?.sessionId)?.(true); holds.delete(params?.sessionId); return;
+  }
   if (id === undefined) return;
   switch (method) {
     case 'initialize':
@@ -141,6 +169,11 @@ createInterface({ input: process.stdin }).on('line', (line) => {
     case 'session/prompt':
       if (!sessions.has(params?.sessionId)) return err(id, -32602, 'Invalid params: unknown session');
       if (badBlocks(params.prompt)) return err(id, -32602, 'Invalid params: malformed prompt blocks');
+      if (active.has(params.sessionId) || process.env.FAKE_OPENCODE_BUSY === '1') {
+        log({ event: 'busy', sessionId: params.sessionId });
+        return out({ id, error: { code: -32603, message: 'Internal error', data: { details: `Session already has an active ACP prompt: ${params.sessionId}` } } });
+      }
+      active.add(params.sessionId);
       return void prompt(id, params);
     default:
       return err(id, -32601, `Method not found: ${method}`);

@@ -56,14 +56,12 @@ export function TranscriptStopError({ sessionId }: { sessionId: string }) {
 
 /** ticket 1753: the card after Dismiss: one quiet line. Retry stays one click away; Show brings the card back. Nothing was deleted. */
 function DismissedNote({ sessionId, onShow }: { sessionId: string; onShow(): void }) {
-  const actions = useActions();
-  const sa = useSessionActions();
   const lastPromptId = useIdx((s) => (s.messages[sessionId] ?? EMPTY_MESSAGES).findLast((m) => m.role === 'user')?.id ?? null);
-  const retry = () => { if (lastPromptId) void sa.retryPrompt(sessionId, lastPromptId); else void actions.retrySession(); };
+  const { retry, busy } = useRetry(sessionId, lastPromptId);
   return (
     <div data-testid="session-stopped-dismissed" data-stop-card={sessionId} className="transcript-card flex flex-wrap items-center gap-2 px-4 py-2 text-sm text-muted-foreground">
       <span>{STOP_ERROR.dismissedNote}</span>
-      <Button size="sm" variant="ghost" onClick={retry}><RotateCw aria-hidden />{lastPromptId ? STOP_ERROR.retry : STOP_ERROR.restart}</Button>
+      <Button size="sm" variant="ghost" data-testid="stop-retry" disabled={busy} aria-busy={busy} onClick={retry}><RotateCw aria-hidden />{lastPromptId ? STOP_ERROR.retry : STOP_ERROR.restart}</Button>
       <Button size="sm" variant="ghost" onClick={onShow}>{STOP_ERROR.showAgain}</Button>
     </div>
   );
@@ -93,11 +91,29 @@ export function useSignInCheck(profileId: string | undefined, active: boolean, m
   return state;
 }
 
+/**
+ * Ticket 1774: Retry sends once per click. The button stays busy (disabled) until that send is settled, so a burst of clicks is one
+ * resend, never several copies queued behind each other.
+ */
+function useRetry(sessionId: string, lastPromptId: string | null): { retry(): void; busy: boolean } {
+  const actions = useActions();
+  const sa = useSessionActions();
+  const [busy, setBusy] = useState(false);
+  const busyRef = useRef(false);
+  const retry = () => {
+    if (busyRef.current) return;
+    busyRef.current = true;
+    setBusy(true);
+    const sent: Promise<unknown> = lastPromptId ? sa.retryPrompt(sessionId, lastPromptId) : actions.retrySession();
+    void sent.catch(() => undefined).finally(() => { busyRef.current = false; setBusy(false); });
+  };
+  return { retry, busy };
+}
+
 export function StopErrorCard({ sessionId, message, extra, onDismiss }: { sessionId: string; message: string; extra?: ReactNode; /** ticket 1753: given only while the chat waits on you for this error: Dismiss clears that mark. */ onDismiss?: (() => void) | undefined }) {
   const actions = useActions();
   const client = useClient();
   const store = useIdxStore();
-  const sa = useSessionActions();
   const lastPromptId = useIdx((s) => (s.messages[sessionId] ?? EMPTY_MESSAGES).findLast((m) => m.role === 'user')?.id ?? null);
   // ticket 1688: an account that sends its requests through a gateway names it when the connection fails.
   const gatewayHost = useIdx((st) => {
@@ -131,7 +147,7 @@ export function StopErrorCard({ sessionId, message, extra, onDismiss }: { sessio
   const [open, setOpen] = useState(false);
   // ticket 1183 (UX-55): when the CLI no longer has the conversation Retry fails the same way, so the card's one primary action is a fresh start with notes.
   const gone = kind === 'gone';
-  const retry = () => { if (lastPromptId) void sa.retryPrompt(sessionId, lastPromptId); else void actions.retrySession(); };
+  const { retry, busy } = useRetry(sessionId, lastPromptId);
   const retryHint = lastPromptId ? STOP_ERROR.retryHint : STOP_ERROR.restartHint;
   return (
     <div role="alert" data-testid="session-stopped" data-stop-card={sessionId} data-stop-kind={retryable ? 'stopped' : 'failed'} className="transcript-card border-border bg-card p-4 text-sm text-foreground">
@@ -149,14 +165,14 @@ export function StopErrorCard({ sessionId, message, extra, onDismiss }: { sessio
             ) : signIn === 'signed-out' ? (
               <>
                 <Button size="sm" variant="primary" onClick={() => actions.openSettings('profiles')}>{SIGN_IN_STOP.copy.signIn}</Button>
-                <Tooltip label={retryHint}><Button size="sm" variant="secondary" aria-description={retryHint} onClick={retry}>
+                <Tooltip label={retryHint}><Button size="sm" variant="secondary" data-testid="stop-retry" disabled={busy} aria-busy={busy} aria-description={retryHint} onClick={retry}>
                   <RotateCw aria-hidden />{lastPromptId ? STOP_ERROR.retry : STOP_ERROR.restart}
                 </Button></Tooltip>
               </>
             ) : command ? (
               <Button size="sm" variant="primary" onClick={() => void copyText(command, STOP_ERROR.copyCommand)}><Copy aria-hidden />{STOP_ERROR.copyCommand}</Button>
             ) : (
-              <Tooltip label={retryHint}><Button size="sm" variant="primary" aria-description={retryHint} onClick={retry}>
+              <Tooltip label={retryHint}><Button size="sm" variant="primary" data-testid="stop-retry" disabled={busy} aria-busy={busy} aria-description={retryHint} onClick={retry}>
                 <RotateCw aria-hidden />{lastPromptId ? STOP_ERROR.retry : STOP_ERROR.restart}
               </Button></Tooltip>
             )}

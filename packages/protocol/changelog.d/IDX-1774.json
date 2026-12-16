@@ -1,0 +1,7 @@
+{
+  "headline": "Retry after a refused prompt sends once and gets through",
+  "fixed": [
+    "Retry after a refused prompt on OpenCode no longer fails with \"Session already has an active ACP prompt\"; if the agent is still finishing, the app cancels it once and sends again.",
+    "Clicking Retry several times sends the message once, instead of queuing copies that later came back to the message box."
+  ]
+}

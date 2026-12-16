@@ -35,6 +35,9 @@ export interface AcpHarnessDeps {
   quietHintMs?: number | undefined
   /** Overrides `timing.cancelGraceMs` in tests. Stop ends the turn locally after this if `session/cancel` is ignored. */
   cancelGraceMs?: number | undefined
+  /** IDX-1774: overrides `ACP_TURN.settleWaitMs` / `ACP_TURN.busyRetryMs` in tests. */
+  settleWaitMs?: number | undefined
+  busyRetryMs?: number | undefined
   /** The installed CLI's version (host: from `--version`), named in the hint on an unexplained failure. */
   cliVersion?: (() => string | undefined) | undefined
   readImage?: ((path: string) => Promise<{ data: string; mimeType: string }>) | undefined
@@ -112,6 +115,10 @@ export class AcpHarnessDriver implements SessionDriver {
     if (!this.#shipHold) return false
     try { return this.#shipHold(tool, input) !== null } catch { return true }
   }
+  /** IDX-1774: the tail of the send gate (one send at a time). */
+  #sendGate: Promise<void> = Promise.resolve()
+  /** IDX-1774: settles when the last `session/prompt` is answered, also after IDX ended its turn locally; null once it has. */
+  #inflight: Promise<void> | null = null
   #totalCost = 0
   #costSeen = false
   #totalTokens = 0
@@ -148,11 +155,82 @@ export class AcpHarnessDriver implements SessionDriver {
   }
 
   async send(input: SendInput): Promise<{ messageId: string }> {
-    const conn = this.#require()
-    if (this.#turn) {
-      if (input.redirect === true) await this.interrupt()
-      await this.#turn?.done
+    this.#require()
+    if (this.#turn && input.redirect === true) await this.interrupt()
+    // IDX-1774: one send at a time. Two sends that both waited on the same turn (a double Retry) used to put two prompts on the CLI at
+    // once, and OpenCode refused the second ("Session already has an active ACP prompt").
+    const release = await this.#enterSend()
+    try {
+      while (this.#turn) await this.#turn.done
+      const conn = this.#require()
+      // A turn IDX ended on its own side (Stop, then the cancel grace ran out) may still be open on the CLI: wait for its answer first.
+      await this.#settlePrevious(conn)
+      return await this.#sendNow(conn, input)
+    } finally {
+      release()
     }
+  }
+
+  /** IDX-1774: the send gate. Resolves with the release once every earlier send has registered its turn (or failed). */
+  async #enterSend(): Promise<() => void> {
+    const before = this.#sendGate
+    let release: () => void = () => undefined
+    this.#sendGate = new Promise<void>((r) => { release = r })
+    await before
+    return release
+  }
+
+  /** IDX-1774: the prompt still open on the CLI (its answer not in yet), cancelled again and waited for, bounded. */
+  async #settlePrevious(conn: AcpConnection): Promise<void> {
+    const open = this.#inflight
+    if (!open) return
+    conn.notify('session/cancel', { sessionId: this.#acpSessionId })
+    await this.#within(open, this.#d.settleWaitMs ?? ACP_TURN.settleWaitMs)
+  }
+
+  async #within(p: Promise<void>, ms: number): Promise<void> {
+    let t: ReturnType<typeof setTimeout> | undefined
+    await Promise.race([p, new Promise<void>((r) => { t = setTimeout(r, ms); t.unref?.() })])
+    if (t) clearTimeout(t)
+  }
+
+  /**
+   * IDX-1774: one `session/prompt`. The CLI saying a prompt is still open ("already has an active ACP prompt") gets one `session/cancel`,
+   * a short wait and one resend; a second such answer is a plain error, never the raw text.
+   */
+  async #prompt(conn: AcpConnection, turn: Turn, blocks: AcpContentBlock[]): Promise<void> {
+    for (let attempt = 0; ; attempt++) {
+      const req = conn.request<AcpPromptResult>('session/prompt', { sessionId: this.#acpSessionId, prompt: blocks })
+      const settled = req.then(() => undefined, () => undefined)
+      this.#inflight = settled
+      const answered = (): void => { if (this.#inflight === settled) this.#inflight = null }
+      try {
+        const result = await req
+        answered()
+        this.#endTurn(turn, result, undefined)
+        return
+      } catch (err) {
+        answered()
+        const busy = err instanceof AcpRequestError && ACP_TURN.busyPattern.test(err.message)
+        if (!busy || this.#turn !== turn || turn.interrupted || this.#stopping || conn.closed) {
+          this.#endTurn(turn, undefined, busy ? new Error(ACP_TURN.copy.stillBusy(this.#cfg.label)) : err)
+          return
+        }
+        if (attempt >= 1) {
+          this.#endTurn(turn, undefined, new Error(ACP_TURN.copy.stillBusy(this.#cfg.label)))
+          return
+        }
+        conn.notify('session/cancel', { sessionId: this.#acpSessionId })
+        await new Promise<void>((r) => { const t = setTimeout(r, this.#d.busyRetryMs ?? ACP_TURN.busyRetryMs); t.unref?.() })
+        if (this.#turn !== turn || turn.interrupted || this.#stopping || conn.closed) {
+          this.#endTurn(turn, undefined, new Error(ACP_TURN.copy.stillBusy(this.#cfg.label)))
+          return
+        }
+      }
+    }
+  }
+
+  async #sendNow(conn: AcpConnection, input: SendInput): Promise<{ messageId: string }> {
     const now = this.#d.now ?? Date.now
     const messageId = (this.#d.newId ?? randomUUID)()
     // IDX-1626: messages sent together keep their own row and pictures; one prompt reads them in order.
@@ -177,10 +255,7 @@ export class AcpHarnessDriver implements SessionDriver {
     this.#turn = turn
     this.#setStatus('working')
     this.#armQuiet(turn)
-    conn.request<AcpPromptResult>('session/prompt', { sessionId: this.#acpSessionId, prompt: prompt.blocks }).then(
-      (result) => this.#endTurn(turn, result, undefined),
-      (err: unknown) => this.#endTurn(turn, undefined, err),
-    ).finally(finish)
+    void this.#prompt(conn, turn, prompt.blocks).finally(finish)
     return { messageId }
   }
 
@@ -735,6 +810,7 @@ export class AcpHarnessDriver implements SessionDriver {
   #teardown(): void {
     this.#conn = null
     this.#turn = null
+    this.#inflight = null
   }
 
   #require(): AcpConnection {

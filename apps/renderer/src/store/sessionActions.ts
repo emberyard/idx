@@ -61,6 +61,9 @@ export interface SessionActions {
   dismissRestart(sessionId: string): Promise<void>;
 }
 
+/** Ticket 1774: the chats with a Retry on its way to the host, per store (every Retry button of a window shares it). */
+const retrying = new WeakMap<IdxStore, Set<string>>();
+
 type Delegates = Pick<Actions, 'renameSession' | 'forkSession' | 'archiveSession' | 'setPinned' | 'withdrawQueued'>;
 
 /**
@@ -91,11 +94,19 @@ export function createSessionActions(client: HostClient, store: IdxStore, action
       const prompt = get().messages[sessionId]?.find((m) => m.id === promptId && m.role === 'user');
       if (!prompt) return false;
       const text = prompt.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n');
+      // Ticket 1774: one resend per click burst. A Retry already on its way, or the same words already waiting in the queue, is not sent again
+      // (five clicks used to queue the message five times).
+      const inFlight = retrying.get(store) ?? new Set<string>();
+      retrying.set(store, inFlight);
+      if (inFlight.has(sessionId)) return false;
+      const textOf = (m: { parts: Array<{ type: string; text?: string }> }) => m.parts.flatMap((p) => (p.type === 'text' && p.text !== undefined ? [p.text] : [])).join('\n');
+      if (get().messages[sessionId]?.some((m) => m.queued === true && m.role === 'user' && textOf(m) === text)) return false;
       const attachments: AttachmentRef[] = prompt.parts.flatMap((p) => (p.type === 'image' ? [{ path: p.path, kind: 'image' as const }] : []));
+      inFlight.add(sessionId);
       return client.call('session.send', { sessionId, text, attachments }).then(() => true, (e: unknown) => {
         toast({ title: "Couldn't retry", description: e instanceof Error ? e.message : String(e), tone: 'error', sessionId });
         return false;
-      });
+      }).finally(() => { inFlight.delete(sessionId); });
     },
     async stopTurn(sessionId) {
       // The host takes every queued message back (from any CLI, Grok's own queue included) and then stops the turn. Always through the host:

@@ -436,3 +436,46 @@ describe('IDX-948 a plain Stop (the phone, a chat tool) also takes back what Cla
     expect(env.sessions.takeReturned(s.id)).toEqual([]);
   });
 });
+
+describe('IDX-1774 Retry after a refusal on an agent that takes one prompt at a time', () => {
+  async function refused() {
+    env = makeSessionEnv({ holdPrefix: '!hold', gemini: true });
+    const s = await env.sessions.create({ projectId: env.projectId, kind: 'gemini' });
+    await env.sessions.send(s.id, { text: '!hold first' });
+    env.lastDriver().setStatus({ status: 'error', detail: 'refused' }); // the turn ended with a refusal
+    await new Promise((r) => setTimeout(r, 20));
+    return s;
+  }
+  /** The agent takes a moment to accept a prompt (it reads pictures, builds the bundle) before it says Working. */
+  function slowSend() {
+    const d = env.lastDriver();
+    const real = d.send.bind(d);
+    let open = 0;
+    let most = 0;
+    d.send = async (input) => { open++; most = Math.max(most, open); try { await new Promise((r) => setTimeout(r, 30)); return await real(input); } finally { open-- } };
+    return () => most;
+  }
+
+  it('two Retries at once never hand the agent two prompts side by side: the second waits as one queued message', async () => {
+    const s = await refused();
+    const most = slowSend();
+    await Promise.all([env.sessions.send(s.id, { text: '!hold again' }), env.sessions.send(s.id, { text: '!hold again' })]);
+    expect(most()).toBe(1);
+    expect(sends().map((x) => (x as { text: string }).text)).toEqual(['!hold first', '!hold again']);
+    expect(queuedIn(s.id)).toHaveLength(1);
+  });
+
+  it('a failed turn hands a held message back once and leaves no queued copy of it', async () => {
+    const s = await refused();
+    slowSend();
+    await Promise.all([env.sessions.send(s.id, { text: '!hold again' }), env.sessions.send(s.id, { text: 'behind it' })]);
+    env.events.length = 0;
+    env.lastDriver().setStatus({ status: 'error', detail: 'refused again' });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(queuedIn(s.id)).toHaveLength(0);
+    expect(sessionEvents().filter((e) => e.type === 'message_removed')).toHaveLength(1);
+    expect(sessionEvents().filter((e) => e.type === 'message_returned')).toHaveLength(1);
+    expect(env.sessions.takeReturned(s.id)[0]!.messages.map((m) => m.text)).toEqual(['behind it']);
+    expect(sends().map((x) => (x as { text: string }).text)).toEqual(['!hold first', '!hold again']);
+  });
+});
