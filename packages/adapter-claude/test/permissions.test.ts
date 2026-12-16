@@ -2,6 +2,7 @@ import type { CanUseTool } from '@anthropic-ai/claude-agent-sdk';
 import { describe, expect, it } from 'vitest';
 import type { DriverPermission, PermissionResolution } from '@idx/protocol/driver';
 import { PermissionBroker, UnknownPermissionError } from '../src/permissions.js';
+import { CLAUDE_PARITY } from '@idx/protocol/config';
 
 type Opts = Parameters<CanUseTool>[2];
 const opts = (over: Partial<Opts> = {}): Opts => ({ signal: new AbortController().signal, toolUseID: 'toolu_1', requestId: 'req_1', ...over });
@@ -106,3 +107,22 @@ describe('PermissionBroker plan approval and questions (IDX-64)', () => {
     });
   });
 });
+
+describe('IDX-1736 Auto mode could not check the call', () => {
+  it('reaches the card marked unchecked, with no "always" and a plain reason; Always answers this one call only', async () => {
+    const { broker, requests, resolved } = harness();
+    const pending = broker.canUseTool('Bash', { command: 'npm publish' }, opts({ autoModeUnchecked: true, suggestions: [{ type: 'addRules', rules: [{ toolName: 'Bash' }], behavior: 'allow', destination: 'localSettings' }] }));
+    expect(requests[0]).toMatchObject({ autoModeUnchecked: true, allowAlways: false, decisionReason: CLAUDE_PARITY.autoModeUnchecked.reason });
+    broker.answer('req_1', { decision: 'always' });
+    await expect(pending).resolves.toEqual({ behavior: 'allow', updatedInput: { command: 'npm publish' } });
+    expect(resolved).toEqual([{ id: 'req_1', resolvedAs: 'allow' }]);
+  });
+  it('an ordinary request carries no mark (and keeps the CLI\'s own reason)', () => {
+    const { broker, requests } = harness();
+    void broker.canUseTool('Bash', { command: 'ls' }, opts({ decisionReason: 'rule' }));
+    expect(requests[0]).not.toHaveProperty('autoModeUnchecked');
+    expect(requests[0]!.decisionReason).toBe('rule');
+    expect(requests[0]!.allowAlways).toBe(true);
+  });
+});
+

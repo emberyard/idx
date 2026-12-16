@@ -129,10 +129,11 @@ export class FakeQuery implements QueryHandle {
   }
 
   interrupt(): Promise<undefined> { this.calls.push({ method: 'interrupt', args: [] }); this.#wake(); return Promise.resolve(undefined); }
-  setPermissionMode(...args: Parameters<QueryHandle['setPermissionMode']>): Promise<void> {
+  // SDK 0.3.332: resolves with `{ mode }`, the mode now in effect (or undefined).
+  setPermissionMode(...args: Parameters<QueryHandle['setPermissionMode']>): ReturnType<QueryHandle['setPermissionMode']> {
     this.calls.push({ method: 'setPermissionMode', args });
     this.modeChanges.push({ mode: args[0], inputsBefore: this.inputs.length });
-    return Promise.resolve();
+    return Promise.resolve({ mode: args[0] });
   }
   setModel(...args: Parameters<QueryHandle['setModel']>): Promise<void> { this.calls.push({ method: 'setModel', args }); return Promise.resolve(); }
   supportedModels(): Promise<ModelInfo[]> { return Promise.resolve(this.#fixture.models ?? []); }

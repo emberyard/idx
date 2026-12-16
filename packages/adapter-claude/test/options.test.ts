@@ -48,6 +48,28 @@ describe('buildQueryOptions', () => {
     expect(buildQueryOptions({ ...base, mcpConfig: '/d/accounts/a/claude/idx-mcp.json' }).extraArgs).toMatchObject({ 'mcp-config': '/d/accounts/a/claude/idx-mcp.json' });
     expect(buildQueryOptions(base).extraArgs).not.toHaveProperty('mcp-config');
   });
+  it('IDX-1736: askWhenAutoModeCannotCheck is on in Auto mode, and Bypass keeps exactly its permission options', () => {
+    const auto = buildQueryOptions({ ...base, mode: 'auto' });
+    expect(auto.permissionMode).toBe('auto');
+    expect(auto.askWhenAutoModeCannotCheck).toBe(true);
+    expect(auto.canUseTool).toBe(canUseTool); // the SDK needs the callback for the option to do anything
+    // Bypass: same mode, same skip switch, same callback and the same held-list hook as before; the option is inert there (no Auto check runs).
+    const bypass = buildQueryOptions({ ...base, mode: 'bypass' });
+    expect(bypass).toMatchObject({ permissionMode: 'bypassPermissions', allowDangerouslySkipPermissions: true });
+    expect(bypass.canUseTool).toBe(canUseTool);
+    expect(bypass.hooks?.PreToolUse?.map((m) => m.matcher ?? null)).toEqual(buildQueryOptions({ ...base, mode: 'auto' }).hooks?.PreToolUse?.map((m) => m.matcher ?? null));
+    expect(bypass.extraArgs).toEqual(auto.extraArgs);
+  });
+  it('IDX-1736: settings and MCP servers keep going on the command line (today\'s delivery, any CLI version)', () => {
+    const o = buildQueryOptions(base);
+    expect(o.settingsDelivery).toBe('argv');
+    expect(o.mcpServersDelivery).toBe('argv');
+  });
+  it('IDX-1736: --allow-account-switch only on a resume the driver allowed, never on a new chat', () => {
+    expect(buildQueryOptions({ ...base, resume: 'p1' }).extraArgs).not.toHaveProperty('allow-account-switch');
+    expect(buildQueryOptions({ ...base, resume: 'p1', allowAccountSwitch: true }).extraArgs).toMatchObject({ 'allow-account-switch': null });
+    expect(buildQueryOptions({ ...base, sessionId: 's1', allowAccountSwitch: true }).extraArgs).not.toHaveProperty('allow-account-switch');
+  });
   it('applies the spec §6 fixed options', () => {
     const o = buildQueryOptions(base);
     expect(o).toMatchObject({
