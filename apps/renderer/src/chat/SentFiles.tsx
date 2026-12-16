@@ -1,17 +1,17 @@
 import { FILE_OPEN, SENT_FILES } from '#config';
-import { FileText, Globe, Image as ImageIcon } from 'lucide-react';
+import { Image as ImageIcon } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { cn } from '../lib/cn';
 import { basename, fileUrl } from '../lib/fileUrl';
 import { formatBytes } from '../lib/format';
 import { fileKindOf, FILE_KIND_LABEL } from '../details/fileKinds';
 import { useFileMenu } from '../files/useFileMenu';
-import { Tooltip, type MenuEntry } from '../ui';
+import { FileIcon, Tooltip, type MenuEntry } from '../ui';
 import { revealGroup } from '../ui/Reveal';
 import { AttachmentMoreButton } from '../attachments/AttachmentMenu';
 import { attachmentEntries } from '../attachments/attachmentRows';
 import { type FileInfo, useChatLinks } from './ChatLinks';
-import { isHtmlPath, isImagePath, resolveMentioned, sentFiles } from './links';
+import { isImagePath, resolveMentioned, sentFiles } from './links';
 import { sentCalls, type ToolCall, type WorkEntry } from './timeline';
 
 /*
@@ -81,7 +81,6 @@ function Thumb({ abs, info, onBroken }: { abs: string; info: FileInfo | null; on
 function FileCard({ abs, info }: { abs: string; info: FileInfo | null }) {
   const links = useChatLinks();
   const missing = info !== null && !info.exists;
-  const Icon = isHtmlPath(abs) ? Globe : FileText;
   const menu = useFileMenu<HTMLButtonElement>(() => links?.fileMenu(abs, attachExtra(abs)) ?? [], abs);
   const hint = missing ? `${FILE_OPEN.copy.missingTitle}: ${abs}` : abs;
   return (
@@ -90,7 +89,7 @@ function FileCard({ abs, info }: { abs: string; info: FileInfo | null }) {
         onClick={(e) => links?.openFile(abs, { other: e.metaKey, by: e.detail === 0 ? 'keyboard' : 'mouse' })} onContextMenu={menu.onContextMenu}
         // v5: a result is one 34 px chip on the raised fill with an inner hairline: its icon, its name, and a short tertiary hint.
         className={cn('type-ui flex h-result-chip min-w-0 max-w-full items-center gap-2 overflow-hidden rounded-md bg-card pl-2.5 pr-3 text-left ring-1 ring-inset ring-separator transition-quick hover:bg-hover', missing && 'text-muted-foreground')}>
-        <Icon aria-hidden className="size-icon shrink-0 text-muted-foreground" />
+        <FileIcon name={basename(abs)} className="size-icon" />
         <span className={cn('min-w-0 truncate', missing ? 'text-muted-foreground' : 'text-foreground')}>{basename(abs)}</span>
         <span className="type-meta min-w-0 shrink truncate text-subtle-foreground">{facts(abs, info, null)}</span>
       </button></Tooltip>

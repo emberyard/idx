@@ -26,6 +26,7 @@ export * from './Tabs';
 export * from './ResizeHandle';
 export * from './Truncate';
 export * from './MiddleText';
+export * from './FileIcon';
 export * from './presence';
 export * from './VirtualList';
 export * from './Segmented';
