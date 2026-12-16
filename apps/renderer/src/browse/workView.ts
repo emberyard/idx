@@ -1,4 +1,4 @@
-import { MASTER_CHAT, type WorkPriority } from '#config';
+import { ALL_CHATS, MASTER_CHAT, type WorkPriority } from '#config';
 import type { WorkRow } from '@idx/protocol/schemas';
 import type { AllChatItem } from './allChats';
 
@@ -26,6 +26,37 @@ export function linkIndex(rows: readonly WorkRow[]): Map<string, WorkRow> {
 }
 
 export const chatLines = (list: readonly AllChatItem[]): WorkLine[] => list.map((c) => ({ t: 'chat', id: c.id, c }));
+
+export type ActivityGroup = (typeof ALL_CHATS.groups)[number];
+const DAY_MS = 86_400_000;
+
+/** ticket 1790: which group a chat's last activity falls in, by the local calendar day (Today, Yesterday, the last `weekDays` days, Older). Pure. */
+export function groupOf(at: number, now: number): ActivityGroup {
+  const d = new Date(now);
+  const midnight = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  if (at >= midnight) return 'today';
+  if (at >= midnight - DAY_MS) return 'yesterday';
+  if (at >= midnight - (ALL_CHATS.weekDays - 1) * DAY_MS) return 'week';
+  return 'older';
+}
+
+/** ticket 1790: the chats (already newest first) under one plain heading per group of last activity; a group with nothing in it has no heading. */
+export function dayLines(list: readonly AllChatItem[], now: number): WorkLine[] {
+  const by = new Map<ActivityGroup, AllChatItem[]>();
+  for (const c of list) {
+    const g = groupOf(c.lastAt, now);
+    const got = by.get(g);
+    if (got) got.push(c); else by.set(g, [c]);
+  }
+  const out: WorkLine[] = [];
+  for (const g of ALL_CHATS.groups) {
+    const chats = by.get(g);
+    if (!chats) continue;
+    out.push({ t: 'group', id: `group:${g}`, title: ALL_CHATS.copy.groupTitles[g], count: chats.length });
+    for (const c of chats) out.push({ t: 'chat', id: c.id, c });
+  }
+  return out;
+}
 
 /**
  * The chats under their threads of work: one plain group row per item (title and how many of the shown chats it holds), in the host's order (what
