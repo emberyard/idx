@@ -201,3 +201,20 @@ describe('IDX-1587: a CEO or Team Lead window is named by its role and found by 
     expect(poppedSession({ ...st, windowId: 'vw1' }, 'p1', 'm1')).toBeNull(); // the window that shows it is not "elsewhere"
   });
 });
+
+describe('ticket 1762: a rename or other metadata change never moves a chat in the sidebar', () => {
+  const quiet = makeSession({ id: 'q1', title: 'Old name', createdAt: T0, lastActivityAt: T0 + DAY, lastEventAt: T0 + DAY, updatedAt: T0 + DAY });
+  const busy = makeSession({ id: 'q2', title: 'Busy', createdAt: T0 + 1, lastActivityAt: T0 + 2 * DAY, lastEventAt: T0 + 2 * DAY, updatedAt: T0 + 2 * DAY });
+  const order = (list: readonly ReturnType<typeof makeSession>[]) => list.slice().sort(byActivity).map((x) => x.id);
+
+  it('keeps the order and the age when only the title and updatedAt change', () => {
+    const renamed = { ...quiet, title: 'Brand new name', titleSource: 'user' as const, updatedAt: T0 + 5 * DAY, pinned: false };
+    expect(order([quiet, busy])).toEqual(['q2', 'q1']);
+    expect(order([renamed, busy])).toEqual(['q2', 'q1']);
+    expect(activityAt(renamed)).toBe(activityAt(quiet));
+  });
+
+  it('a real message still moves it up', () => {
+    expect(order([{ ...quiet, lastActivityAt: T0 + 3 * DAY }, busy])).toEqual(['q1', 'q2']);
+  });
+});
