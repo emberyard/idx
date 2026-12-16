@@ -79,7 +79,7 @@ export type WireWindow = Omit<ProtocolWindow, 'layout'> & { layout: PanelLayout 
 export type PanelTab = 'files' | 'browser' | 'diff' | 'terminal' | 'details' | 'reports' | 'info' | 'agents' | 'work';
 export type ConnectionStatus = 'connecting' | 'open' | 'closed';
 /** `other` = socket, FIFO or device: listed, never readable. */
-export interface FileNode { name: string; path: string; kind: 'file' | 'dir' | 'other'; size?: number; children?: FileNode[]; /** Ticket 1779: a symbolic link: where it leads, and whether that is outside the project or missing. */ link?: { target: string; outside: boolean; broken: boolean }; /** Ticket 1782: ignored by git (shown dimmed). */ ignored?: boolean }
+export interface FileNode { name: string; path: string; kind: 'file' | 'dir' | 'other'; size?: number; /** Ticket 1789: last change (ms), for Sort by Modified. */ mtimeMs?: number; children?: FileNode[]; /** Ticket 1779: a symbolic link: where it leads, and whether that is outside the project or missing. */ link?: { target: string; outside: boolean; broken: boolean }; /** Ticket 1782: ignored by git (shown dimmed). */ ignored?: boolean }
 /** A folder listing. `truncated` (ticket 512) says why it stopped short: the host's entry cap, or its time box on a very large folder. */
 export type FileList = FileNode[] & { truncated?: 'entries' | 'time' };
 /** What the host can keep live for a project. `fallback` = too big to watch fully: folders refresh on open and on window focus. */
@@ -546,6 +546,8 @@ export interface RpcMap {
   /** The Files filter's one-shot listing (wire: files.tree at `depth`); `truncated` = the host hit its entry cap. */
   /** Ticket 1783: `git status` per file; `known: false` = not a repository or unreadable (show nothing). */
   'files.gitStatus': { params: { root: string }; result: { known: boolean; files: Record<string, GitFileState>; truncated?: boolean } };
+  /** Ticket 1788: a HEIC / TIFF picture as a PNG (the host's `sips`); one plain reason when it cannot. */
+  'files.convertImage': { params: { root: string; path: string }; result: { ok: true; dataUrl: string } | { ok: false; reason: 'unsupported' | 'unavailable' | 'too-large' | 'timeout' | 'failed' | 'not-found' } };
   'files.scan': { params: { root: string; depth: number }; result: { entries: FileNode[]; truncated: boolean; limit?: 'entries' | 'time' } };
   'files.read': { params: { root: string; path: string; maxBytes?: number }; result: FileContent };
   /** Refcounted per root on the host: `on: false` releases this view's hold. */
@@ -792,6 +794,8 @@ export interface EventMap {
   'profiles.changed': { profiles: Profile[] };
   'supervisor.flag': SupervisorFlag;
   'ui.chatAttach': { projectId: string; sessionId: string; paths: string[] };
+  /** Ticket 1789: a chat asked to show this path of the project in the Files panel. */
+  'ui.revealFile': { projectId: string; path: string; dir: boolean };
   'running.changed': { at: number };
   'running.flag': { id: string; name: string; sessionId: string | null; projectId: string | null; flag: RunFlag };
   'context.changed': ContextChanged;

@@ -156,7 +156,7 @@ export function FileView({ path, root, timeline = NO_EDITS, showPath = true, tit
   if (shownMode === 'changes') content = <Changes calls={edits} />;
   else if (!isTextKind(kind)) {
     // ticket 1247: the app's window has no PDF viewer (plugins are off), so a PDF gets the open-elsewhere card instead of a blank frame.
-    content = kind === 'image' || kind === 'svg' ? <ImagePreview abs={abs} />
+    content = kind === 'image' || kind === 'svg' ? <ImagePreview abs={abs} root={root} rel={rel} />
       : kind === 'pdf' ? <NoPreview abs={abs} why={C.noPreviewWhy(FILE_KIND_LABEL.pdf)} thumbnail />
       : <MediaPreview abs={abs} kind={kind === 'audio' ? 'audio' : 'video'} />;
   } else if (rel === null && !(kind === 'markdown' && (text.status === 'loading' || text.data != null))) {

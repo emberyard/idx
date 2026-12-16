@@ -33,6 +33,7 @@ const MIN: Record<string, Record<string, unknown>> = {
   idx_chat_archive: { chatId: 'c1' }, idx_chat_dismiss_error: { chatId: 'c1' }, idx_chat_rename: { chatId: 'c1', title: 't' }, idx_chat_set: { chatId: 'c1', mode: 'plan' }, idx_job_stop: { chatId: 'c1' }, idx_running_stop: { jobId: 'task:a' },
   idx_approval_answer: { chatId: 'c1', approvalId: 'p1', decision: 'allow' },
   idx_browser: { op: 'read' },
+  idx_files_list: { path: 'src' }, idx_file_read: { path: 'README.md' }, idx_file_reveal: { path: 'src/a.ts' },
   idx_chats_search: { query: 'rotis' }, idx_chats_read: { id: '12' },
   idx_search: { query: 'certificate' }, idx_read_chat: { chatId: 'c1' },
   idx_memory_propose: { scope: 'user', text: 'Prefers dark theme' }, idx_worker_start: { cli: 'gemini', task: 'Write ok' }, idx_worker_stop: { workerId: 'w1' }, idx_worker_note: { workerId: 'w1', text: 'look left' }, idx_worker_bring_in: { workerId: 'w1' }, idx_worker_review: { chatId: 'c1' },

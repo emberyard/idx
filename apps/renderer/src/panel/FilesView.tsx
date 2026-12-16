@@ -11,6 +11,7 @@ import { useEditor } from '../lib/editor';
 import { fileMenu, openInEditor, useFileLine, wayFor, type FileOpenDeps } from '../files/openFile';
 import { usePrefs } from '../theme/prefs';
 import { joinPath } from '../lib/fileUrl';
+import { fileHref, isHtmlPath } from '../chat/links';
 import { useNarrowerThan } from '../lib/useElementWidth';
 import { useAsync } from '../lib/useAsync';
 import { isContextMenuKey } from '../lib/dom';
@@ -20,11 +21,11 @@ import { ancestorsOf, revealInTree, useFilesReveal } from '../files/filesReveal'
 import { useActions, useClient, useIdx } from '../store/context';
 import { foldMemory } from '../store/foldMemory';
 import { useFoldRegion } from '../store/foldRegions';
-import { AsyncBoundary, Button, DropdownMenu, EmptyState, FileIcon, ResizeHandle, FoldAllIconButton, IconButton, Input, MiddleText, SkeletonList, Tooltip, useScopeFolds } from '../ui';
+import { AsyncBoundary, Button, DropdownMenu, EmptyState, FileIcon, ResizeHandle, FoldAllIconButton, IconButton, Input, type MenuEntry, MiddleText, SkeletonList, Tooltip, useScopeFolds } from '../ui';
 import { FileView } from '../details/FileView';
 import { GroupTabs } from './GroupSlot';
 import { useChatTimeline } from '../details/useChatItems';
-import { ChangedInChat, changedSets, CompactFolders, FileTree, filesFoldScope, GitStatusView, gitView, NO_GIT, ShowIgnored, SlowLoadNote, type RowMenu } from './FileTree';
+import { ChangedInChat, changedSets, CompactFolders, FileTree, filesFoldScope, GitStatusView, gitView, NestFiles, NO_GIT, ShowIgnored, SlowLoadNote, SortBy, type RowMenu } from './FileTree';
 import { projectRelative } from '../chat/paths';
 import { EMPTY_MESSAGES } from '../store/store';
 import { applyRootChanges, splitChanges } from './filesRefresh';
@@ -198,6 +199,8 @@ export function FilesView({ projectId }: { projectId: string }) {
   const showIgnored = usePrefs((st) => st.filesShowIgnored);
   const compactFolders = usePrefs((st) => st.filesCompactFolders);
   const autoReveal = usePrefs((st) => st.filesAutoReveal);
+  const nesting = usePrefs((st) => st.filesNesting);
+  const sortBy = usePrefs((st) => st.filesSort[projectId]) ?? FILES_PANEL.sortDefault;
   const [optionsOpen, setOptionsOpen] = useState(false);
   const optionsAnchor = useRef<HTMLDivElement>(null);
 
@@ -287,6 +290,8 @@ export function FilesView({ projectId }: { projectId: string }) {
   const pick = (path: string, other = false) => {
     if (wayFor(prefs.fileOpen, other) === 'editor') { openInEditor(deps, { abs: joinPath(root, path) }); return; }
     useFileLine.getState().set(joinPath(root, path), undefined); // a tree click has no line: clear a stale one
+    // Ticket 1788: a web page runs in the Browser tab (its scripts and linked styles work there; the framed preview in Details is for pages that must stay inert).
+    if (isHtmlPath(path)) { actions.openUrlInPanel(projectId, fileHref(joinPath(root, path)), null); return; }
     setSelected(path); setRevealed(null); setShowPreview(true);
   };
   // A folder picked from the filter: the filter clears and the tree opens down to the folder.
@@ -419,6 +424,13 @@ export function FilesView({ projectId }: { projectId: string }) {
               { kind: 'item', id: 'show-ignored', label: FILES_PANEL.copy.showIgnored, checked: showIgnored, onSelect: () => usePrefs.getState().update({ filesShowIgnored: !showIgnored }) },
               { kind: 'item', id: 'compact-folders', label: FILES_PANEL.copy.compactFolders, checked: compactFolders, onSelect: () => usePrefs.getState().update({ filesCompactFolders: !compactFolders }) },
               { kind: 'item', id: 'auto-reveal', label: FILES_PANEL.copy.autoReveal, checked: autoReveal, onSelect: () => usePrefs.getState().update({ filesAutoReveal: !autoReveal }) },
+              { kind: 'item', id: 'nesting', label: FILES_PANEL.copy.nesting, checked: nesting, onSelect: () => usePrefs.getState().update({ filesNesting: !nesting }) },
+              { kind: 'separator', id: 'sort-sep' },
+              { kind: 'label', id: 'sort-label', label: FILES_PANEL.copy.sortBy },
+              ...FILES_PANEL.sortIds.map((id): MenuEntry => ({ kind: 'item', id: `sort-${id}`, label: FILES_PANEL.copy.sort[id], checked: sortBy === id, tooltip: FILES_PANEL.copy.sortFoldersFirst, onSelect: () => {
+                const { [projectId]: _was, ...rest } = usePrefs.getState().filesSort;
+                usePrefs.getState().update({ filesSort: id === FILES_PANEL.sortDefault ? rest : { ...rest, [projectId]: id } });
+              } })),
             ]} />
         </div>
         <div ref={treeBox} className="min-h-0 flex-1 overflow-y-auto px-3">
@@ -469,7 +481,7 @@ export function FilesView({ projectId }: { projectId: string }) {
           skeleton={<div className="p-2"><SkeletonList rows={8} rowClassName="h-control-xs" label="Loading files" /><SlowLoadNote className="px-1.5 pt-2" /></div>}
           empty={<EmptyState compact icon={FolderTree} title={FILES_PANEL.copy.emptyFolder} />}>
           {/* ticket 1181 (1b-29): the list fades in where the skeleton rows were (same row height), so nothing pops in or shifts. */}
-          <div className="animate-reveal"><ChangedInChat.Provider value={changed}><ShowIgnored.Provider value={showIgnored}><CompactFolders.Provider value={compactFolders}><GitStatusView.Provider value={git}><FileTree root={root} projectId={projectId} version={version} dirTicks={dirTicks} nodes={overlay ?? tree.data ?? []} selected={revealed ?? selected} onSelect={pick} onMenu={openMenu} /></GitStatusView.Provider></CompactFolders.Provider></ShowIgnored.Provider></ChangedInChat.Provider></div>
+          <div className="animate-reveal"><ChangedInChat.Provider value={changed}><ShowIgnored.Provider value={showIgnored}><CompactFolders.Provider value={compactFolders}><NestFiles.Provider value={nesting}><SortBy.Provider value={sortBy}><GitStatusView.Provider value={git}><FileTree root={root} projectId={projectId} version={version} dirTicks={dirTicks} nodes={overlay ?? tree.data ?? []} selected={revealed ?? selected} onSelect={pick} onMenu={openMenu} /></GitStatusView.Provider></SortBy.Provider></NestFiles.Provider></CompactFolders.Provider></ShowIgnored.Provider></ChangedInChat.Provider></div>
         </AsyncBoundary>
         )}
         </div>
