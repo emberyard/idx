@@ -5304,7 +5304,7 @@ export const SIDEBAR_COLUMN = {
   /** The sections in their default order. */
   sections: ['projects', 'chats'] as const,
   /** IDX-1746: the shelf heading says what the chats are (they have no project); the Projects and Chats shelves each get an icon and a rule above (the Needs you section is unchanged, ticket 1748 owns it). */
-  chats: GLOSSARY.noProject,
+  chats: 'Chats without a project',
   projects: 'Projects',
   /**
    * IDX-1748 "Next up": the one fixed line at the top that names the chat that has waited longest (replaces the Needs you list at rest). The reason words are
@@ -5932,6 +5932,7 @@ export const SIDEBAR_NAV = {
     newChatNamed: (name: string) => `New chat in ${name}`,
     /** The line under a project's chats; the same words in every project row. */
     newChatRow: 'New chat',
+    noChatsNewChat: 'No chats yet. New chat',
     needsYouRow: (n: number) => NEEDS_YOU.count(n),
     /** IDX-383: what each place is for (tooltips and empty states say it the same way). */
     otherProjectsHint: 'The projects you have open, in the same order as the project tabs. Drag a project, or use its menu, to change the order. Closing one removes it here (its chats keep running); open others from Projects, \u2318K or Go to project\u2026.',

@@ -36,7 +36,7 @@ export function SectionFold({ id, label, icon, count, needs = 0, open, onOpenCha
   const panelId = `sidebar-section-${id}`;
   const hasActions = Boolean(add) || Boolean(menu) || Boolean(fold);
   const empty = count === 0 && !hasActions;
-  const countText = count ? <span data-section-count>{count}</span> : null;
+  const countText = count !== undefined && count !== null ? <span data-section-count>{count}</span> : null;
   const needsDot = !open && needs > 0 ? <span role="img" data-section-needs={needs} aria-label={C.foldedNeeds(needs)} className="size-1.5 shrink-0 rounded-full bg-attn-text" /> : null;
   return (
     <section aria-label={label} data-sidebar-section={id === 'chats' ? 'quick-chats' : 'other-projects'} data-section-id={id} data-open={open || undefined} data-reveal-group="" className="group/other flex flex-col">

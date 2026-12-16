@@ -110,7 +110,7 @@ function ChatRowView({ row, active, now, onOpen, duplicate, reorder }: { row: Ch
           <span className="flex items-center justify-end gap-1.5">
             {secondary ? <span data-chat-secondary data-reveal-in className="min-w-0 max-w-32 truncate">{secondary}</span> : null}
             {/* ticket 1757: the same two right columns as every row: the one quiet mark in R2, the time in R1 (the menu takes R1 on hover). */}
-            <RowEnd r1Replaced dropEmptyR2
+            <RowEnd r1Replaced
               r2={rowMark && !(actionLine && (rowMark === 'needs' || rowMark === 'failed')) ? <RowMark kind={rowMark} label={g.label} {...(limitTip ? { title: `${STATUS_HINTS[g.kind]} \u00b7 ${limitTip}` } : reason ? { title: SIDEBAR_COLUMN.nextUp.reason[reason] } : {})} /> : null}
               r1={ageOn ? <RestAge at={lastAt} now={now} /> : null} />
           </span>

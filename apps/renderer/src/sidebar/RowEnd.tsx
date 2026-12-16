@@ -8,16 +8,14 @@ import { R_COLUMNS } from './geometry';
  * only when a hover action takes its place, so a working ring or a pin stays while the pointer is on the row. A cell is always drawn, empty or not, so nothing moves.
  * `span` puts one value across both columns (the Next up counter).
  */
-export function RowEnd({ r2, r1, span, r2Replaced = false, r1Replaced = false, dropEmptyR2 = false, className }: {
+export function RowEnd({ r2, r1, span, r2Replaced = false, r1Replaced = false, className }: {
   r2?: ReactNode; r1?: ReactNode; /** One value over both columns, right-aligned. */ span?: ReactNode;
-  /** A hover action sits over this column: the resting content gives way to it. */ r2Replaced?: boolean; r1Replaced?: boolean;
-  /** ticket 1801: a row whose hover action sits in R1 only gives the empty R2 column back to the title (the 16 px and its gap), so the time stays on the shared right edge. */ dropEmptyR2?: boolean; className?: string | undefined;
+  /** A hover action sits over this column: the resting content gives way to it. */ r2Replaced?: boolean; r1Replaced?: boolean; className?: string | undefined;
 }) {
   if (span !== undefined) return <span data-row-end data-row-end-span className={cn('inline-flex shrink-0 items-center justify-end', className)} style={{ width: 'calc(var(--spacing-sidebar-r2) + var(--spacing-sidebar-r-gap) + var(--spacing-sidebar-r1))' }}>{span}</span>;
-  const noR2 = dropEmptyR2 && (r2 === undefined || r2 === null);
   return (
-    <span data-row-end {...(noR2 ? { 'data-r2-dropped': '' } : {})} className={cn('inline-grid shrink-0 items-center', noR2 ? 'grid-cols-[var(--spacing-sidebar-r1)]' : R_COLUMNS, className)}>
-      {noR2 ? null : <span data-r2 className="inline-flex size-(--spacing-sidebar-r2) items-center justify-center">{r2 !== undefined && r2 !== null ? <span {...(r2Replaced ? { 'data-reveal-rest': '' } : {})} className="inline-flex">{r2}</span> : null}</span>}
+    <span data-row-end className={cn('inline-grid shrink-0 items-center', R_COLUMNS, className)}>
+      <span data-r2 className="inline-flex size-(--spacing-sidebar-r2) items-center justify-center">{r2 !== undefined && r2 !== null ? <span {...(r2Replaced ? { 'data-reveal-rest': '' } : {})} className="inline-flex">{r2}</span> : null}</span>
       <span data-r1 className="inline-flex w-(--spacing-sidebar-r1) items-center justify-end type-caption tabular-nums text-sidebar-subtle-foreground">{r1 !== undefined && r1 !== null ? <span {...(r1Replaced ? { 'data-reveal-rest': '' } : {})} className="inline-flex">{r1}</span> : null}</span>
     </span>
   );

@@ -1,7 +1,7 @@
 import { APP_MEMORY, keysFor, LAYOUT, SIDEBAR_NAV, shortcutInfo } from '#config';
 import { attentionBadge } from '@idx/protocol/chat-facts';
 import { Bell, BookOpen, Gauge, LayoutList, Settings, SquarePen } from 'lucide-react';
-import { useProjectAccent } from '../lib/projectAccent';
+import { PlaceIcon } from '../shell/PlaceIcon';
 import { type ReactNode, useMemo } from 'react';
 import { useNeedsYouList } from '../store/attention';
 import { useActions, useIdx } from '../store/context';
@@ -21,16 +21,6 @@ function RailButton({ label, keys, selected = false, onClick, children, testId }
         {children}
       </IconButton>
     </Tooltip>
-  );
-}
-
-/** ticket 1801: a project in the rail is its first letter (its chosen colour when it has one), so five projects are five different marks; the name is the tooltip. */
-export const railInitial = (name: string): string => (name.match(/[\p{L}\p{N}]/u)?.[0] ?? '?').toLocaleUpperCase();
-function ProjectMark({ id, name }: { id: string; name: string }) {
-  const accent = useProjectAccent(id);
-  return (
-    <span aria-hidden data-rail-initial data-project-colour={accent?.slot ?? undefined} style={accent ? { color: accent.color } : undefined}
-      className="inline-flex size-icon items-center justify-center rounded-sm border border-current type-caption text-sidebar-muted-foreground">{railInitial(name)}</span>
   );
 }
 
@@ -68,8 +58,8 @@ export function SidebarRail() {
           return (
             <li key={id}>
               <RailButton label={projectLabel(p)} selected={inFront === id && view === 'chat'} testId={`rail-project-${id}`} onClick={() => void actions.openProject(id)}>
-                {/* A project is told apart by its first letter (identical folder icons read as one): the name is the tooltip and the button's label. */}
-                <ProjectMark id={id} name={projectLabel(p)} />
+                {/* A project is told apart by its first letter (three folder icons read as one): the name is the tooltip and the button's label. */}
+                <PlaceIcon project={p} className="size-icon" />
               </RailButton>
             </li>
           );

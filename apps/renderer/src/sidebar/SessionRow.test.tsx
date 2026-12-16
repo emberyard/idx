@@ -269,10 +269,9 @@ describe('agent mark first, in its own slot at the left (ticket 1756)', () => {
     expect(w.querySelector('[data-row-meta] [data-r2] [data-row-mark-kind]')).not.toBeNull();
     expect(w.querySelector('[data-row-leading] [data-row-mark-kind]')).toBeNull();
   });
-  it('ticket 1756 / 1801: an idle chat keeps the time column on the shared right edge and gives the empty mark column back to the title', () => {
+  it('ticket 1756: an idle chat keeps both slots so titles and times line up', () => {
     const i = rowOn({ status: 'idle' });
-    expect(i.querySelector('[data-row-meta] [data-r2]')).toBeNull();
-    expect(i.querySelector('[data-row-meta] [data-row-end][data-r2-dropped] [data-r1]')).not.toBeNull();
+    expect(i.querySelector('[data-row-meta] [data-r2]')).not.toBeNull();
     expect(i.querySelector('[data-r2] [data-row-mark-kind]')).toBeNull();
     expect(i.querySelector('[data-row-leading] [data-agent-slot]')).not.toBeNull();
   });
