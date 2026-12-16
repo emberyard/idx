@@ -18,6 +18,7 @@ const ALLOWED: Record<string, { n: number; why: string }> = {
   'apps/renderer/src/chat/ElicitationCard.tsx': { n: 1, why: 'press (MCP form)' },
   'apps/renderer/src/composer/Composer.tsx': { n: 1, why: 'the person typed the answer to a question' },
   'apps/renderer/src/inbox/NeedsRow.tsx': { n: 1, why: 'press on a question option in the Inbox' },
+  'apps/renderer/src/sidebar/ActionLine.tsx': { n: 1, why: 'press on a short choice of a one-question ask in the sidebar action line (IDX-1757; armed, pointer must arrive, never a key)' },
   'apps/desktop/src/main/host/host-api.ts': { n: 3, why: 'press on Allow or Deny in a macOS notification; both go through one private sender' },
   'apps/host/src/phone/desktop-page.ts': { n: 1, why: 'press on the paired desktop browser page' },
   'apps/phone/src/parts/Approve.tsx': { n: 4, why: 'phone press (Deny, medium confirm, hold, and Deny on the Undo toast for the Allow just pressed); low-risk Allow sends only after that press, when the shared Undo window ends (two bindings of the same sender: the page host and the card)' },
