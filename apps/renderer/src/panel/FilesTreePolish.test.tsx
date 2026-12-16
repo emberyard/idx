@@ -70,7 +70,7 @@ describe('IDX-1784: reveal the open file', () => {
     expect(screen.getByRole('treeitem', { name: 'src' })).toHaveAttribute('data-files-sticky');
     expect(screen.getByRole('treeitem', { name: 'lib' }).style.getPropertyValue('--stick-depth')).toBe('1');
     expect(screen.getByRole('treeitem', { name: 'apps' })).not.toHaveAttribute('data-files-sticky');
-    const groups = [...document.querySelectorAll('[data-indent-guide]')];
+    const groups = [...document.querySelectorAll('[data-tree-guide]')];
     expect(groups).toHaveLength(2);
     expect(groups.some((g) => g.hasAttribute('data-guide-active'))).toBe(false);
     await user.click(await screen.findByRole('treeitem', { name: 'deep.ts' }));
@@ -78,7 +78,9 @@ describe('IDX-1784: reveal the open file', () => {
     expect(document.querySelector('[data-guide-active]')).toContainElement(screen.getByRole('treeitem', { name: 'deep.ts' }));
     const css = readFileSync(join(process.cwd(), 'src/styles.css'), 'utf8');
     expect(css).toMatch(/\[data-files-sticky\]\s*\{[^}]*position:\s*sticky/);
-    expect(css).toMatch(/\[data-indent-guide\]::before\s*\{[^}]*var\(--idx-separator\)/);
+    // owner 17 Dec: a global rule on the sidebar's own [data-indent-guide] collapsed the sidebar guide line to no height.
+    expect(css).not.toMatch(/\[data-indent-guide\]/);
+    expect(css).toMatch(/\[data-tree-guide\]::before\s*\{[^}]*var\(--idx-separator\)/);
   });
 });
 
