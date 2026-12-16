@@ -1,4 +1,4 @@
-import { SMART_TITLES, type SmartTitleEngine } from '@idx/protocol/config';
+import { SMART_TITLES, cleanSmartTitle, sameTopic, type SmartTitleEngine } from '@idx/protocol/config';
 import { ChatSmart, type ChatSmart as Smart, type Message, type Session } from '@idx/protocol/schemas';
 
 /** What an engine returns, or null when it should not write. */
@@ -88,7 +88,7 @@ export function parseProposal(raw: string): Proposal | null {
   const o = data as { title?: unknown; summary?: unknown; tags?: unknown };
   const summary = clean(typeof o.summary === 'string' ? o.summary : '', SMART_TITLES.summaryMax);
   if (!summary) return null;
-  const title = clean(typeof o.title === 'string' ? o.title : '', SMART_TITLES.titleMax);
+  const title = clean(typeof o.title === 'string' ? o.title : '', SMART_TITLES.titleStoredMax * 3);
   const tags = Array.isArray(o.tags)
     ? [...new Set(o.tags.filter((t): t is string => typeof t === 'string').map((t) => clean(t, SMART_TITLES.tagMax)).filter(Boolean))].slice(0, SMART_TITLES.tagsMax)
     : [];
@@ -96,6 +96,7 @@ export function parseProposal(raw: string): Proposal | null {
   return { ...(title ? { title } : {}), summary, tags };
 }
 
+/** A stored title worth keeping: not generic, not empty. */
 function titleOk(title: string | undefined): title is string {
   if (!title) return false;
   if (title.length < SMART_TITLES.titleMin) return false;
@@ -103,19 +104,22 @@ function titleOk(title: string | undefined): title is string {
 }
 
 /**
- * Keep a good title. A user-owned chat stores no smart title (the typed name wins).
- * A generic or short proposal never replaces a title already saved.
+ * IDX-1766: the name to save. A user-owned chat stores none (the typed name wins). The model's title is cleaned first (short, plain);
+ * one that cleans to nothing never replaces the saved one, and one on the same topic as the current short name leaves it alone,
+ * so a name changes only when the topic did. A current name longer than the cap is replaced by any good short one.
  */
+export function chooseTitle(current: string | undefined, proposed: string | undefined, titleSource: Session['titleSource']): string | undefined {
+  if (titleSource === 'user') return undefined;
+  const next = cleanSmartTitle(proposed);
+  const keep = titleOk(current) ? current : undefined;
+  if (!next) return keep;
+  if (keep && keep.length <= SMART_TITLES.titleMax && sameTopic(next, keep)) return keep;
+  return next;
+}
+
+/** Keep a good title (see `chooseTitle`) and always take the new summary and tags. */
 export function mergeSmart(current: Smart | undefined, proposal: Proposal, titleSource: Session['titleSource'], now: number, throughTs: number): Smart | null {
-  const keepTitle = titleSource === 'user' ? undefined : titleOk(proposal.title) ? proposal.title : titleOk(current?.title) ? current?.title : undefined;
-  if (!keepTitle && titleSource !== 'user' && current?.title && titleOk(current.title)) {
-    // proposal was worse; still allow a better summary under the old title
-  }
-  const title = titleSource === 'user' ? undefined : (titleOk(proposal.title) ? proposal.title : current?.title);
-  if (titleSource !== 'user' && current?.title && title !== current.title && !titleOk(proposal.title)) {
-    // explicit: do not adopt the worse title
-  }
-  const nextTitle = titleSource === 'user' ? undefined : titleOk(proposal.title) ? proposal.title : (current?.title && titleOk(current.title) ? current.title : undefined);
+  const nextTitle = chooseTitle(current?.title, proposal.title, titleSource);
   const history = current
     ? [...(current.history ?? []), { ...(current.title ? { title: current.title } : {}), summary: current.summary, tags: current.tags, at: current.updatedAt }].slice(-SMART_TITLES.historyKeep)
     : undefined;
