@@ -163,7 +163,7 @@ function Children({ root, version, node, depth, selected, tabStop, onSelect, onM
   // Ticket 1784: thin guide under the chevron; stronger for the folder the open file sits in.
   const active = selected !== null && dirOf(selected) === tail.path;
   return (
-    <ul role="group" id={panelId} data-indent-guide="" {...(active ? { 'data-guide-active': '' } : {})}
+    <ul role="group" id={panelId} data-tree-guide="" {...(active ? { 'data-guide-active': '' } : {})}
       style={{ '--guide-x': `calc(var(--idx-size-spacing) * ${2 + depth * 3} + var(--idx-size-icon) / 2)` } as React.CSSProperties}>
       <Rows list={lazy.data.list} depth={depth + 1} render={(c, nested) => <Node key={c.path} root={root} version={version} node={c} nested={nested} depth={depth + 1} selected={selected} tabStop={tabStop} onSelect={onSelect} onMenu={onMenu} />} />
     </ul>
@@ -277,7 +277,7 @@ function Node({ root, version, node, nested = NO_NESTED, depth, selected, tabSto
       </Tooltip>
       {open && isDir ? <Children root={root} version={version} node={node} depth={depth} selected={selected} tabStop={tabStop} onSelect={onSelect} onMenu={onMenu} panelId={fold.panelProps.id} onChain={setChain} /> : null}
       {open && nestParent ? (
-        <ul role="group" id={fold.panelProps.id} data-nested-group data-indent-guide=""
+        <ul role="group" id={fold.panelProps.id} data-nested-group data-tree-guide=""
           style={{ '--guide-x': `calc(var(--idx-size-spacing) * ${2 + depth * 3} + var(--idx-size-icon) / 2)` } as React.CSSProperties}>
           {nested.map((c) => <Node key={c.path} root={root} version={version} node={c} depth={depth + 1} selected={selected} tabStop={tabStop} onSelect={onSelect} onMenu={onMenu} />)}
         </ul>

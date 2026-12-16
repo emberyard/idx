@@ -1153,8 +1153,8 @@ html:not([data-focus-kbd]) [data-one-box] { outline: none; }
   background-color: var(--files-stick-bg, var(--idx-background));
 }
 [data-files-sticky]:hover::after { content: ''; position: absolute; inset: 0; border-radius: inherit; background-color: var(--idx-overlay-hover); pointer-events: none; }
-[data-indent-guide] { position: relative; }
-[data-indent-guide]::before {
+[data-tree-guide] { position: relative; }
+[data-tree-guide]::before {
   content: '';
   position: absolute;
   top: 0;
@@ -1164,4 +1164,4 @@ html:not([data-focus-kbd]) [data-one-box] { outline: none; }
   background-color: var(--idx-separator);
   pointer-events: none;
 }
-[data-indent-guide][data-guide-active]::before { background-color: var(--idx-border); }
+[data-tree-guide][data-guide-active]::before { background-color: var(--idx-border); }
