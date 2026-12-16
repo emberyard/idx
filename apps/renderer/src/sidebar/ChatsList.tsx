@@ -117,7 +117,7 @@ function ChatRowView({ row, active, now, onOpen, duplicate, reorder }: { row: Ch
           onKeyDown: (e: KeyboardEvent<HTMLElement>) => { if (isContextMenuKey(e)) { e.preventDefault(); setMenuOpen(true); } },
         }}
         trailing={
-        <RowActions inRow mid={null} label="Chat actions" menuOpen={menuOpen} onMenuOpenChange={setMenuOpen} dotsRef={dots}
+        <RowActions inRow rest={null} label="Chat actions" menuOpen={menuOpen} onMenuOpenChange={setMenuOpen} dotsRef={dots}
         entries={() => {
           const order = reorder ? moveEntries(reorder.visible, row.project.id, (to) => move(row.project.id, to)) : [];
           // ticket 529: a chat with no project gets the chat menu (the one chat-actions builder), never the project menu (Archive project, Discard sandbox).

@@ -15,14 +15,14 @@ export const OPEN_NEW_COLUMN = 'Open beside';
  * ticket 1744: a project header has exactly two right-hand slots, [New chat +] [⋯], both always in the layout at the same x on every row; only the ⋯ fades in
  * (opacity, never layout). The "all chats" button that used to appear on hover is gone: View all chats sits at the end of the list and the All chats page is one click away.
  */
-export function RowActions({ label, newChat, newChatAlways = false, mid, menuOpen, onMenuOpenChange, entries, dotsRef, className, inRow = false }: {
+export function RowActions({ label, newChat, newChatAlways = false, rest, menuOpen, onMenuOpenChange, entries, dotsRef, className, inRow = false }: {
   label: string;
   /** ticket 382: a project row's "+": a new chat in it (on hover and focus, so it is not repeated under every project). */
   newChat?: { label: string; keys?: string | undefined; run: () => void } | undefined;
   /** ticket 1557, ticket 1734: the New chat mark stays on screen at full strength, hover or not. Only with `inRow` and a Row that has `trailingOnHover={false}` (the column is always there, so nothing moves on hover). */
   newChatAlways?: boolean;
-  /** ticket 1744: a chat row's middle slot (the pinned mark): the same column as a project row's New chat +, always reserved so nothing moves. */
-  mid?: ReactNode;
+  /** ticket 1744: a chat row has ONE right slot, the project rows' ⋯ column: `rest` (the pinned mark, or null) shows there at rest and gives way to the ⋯ on hover or focus (opacity only). */
+  rest?: ReactNode;
   menuOpen: boolean;
   onMenuOpenChange(open: boolean): void;
   entries: () => MenuEntry[];
@@ -31,17 +31,14 @@ export function RowActions({ label, newChat, newChatAlways = false, mid, menuOpe
   /** ticket 1164 (K2): the actions sit in a kit `Row`'s trailing slot, which positions them and reveals them on hover or focus (pass `trailingOnHover={!menuOpen}` there so an open menu keeps them shown). */
   inRow?: boolean;
 }) {
-  const always = inRow && (Boolean(newChatAlways && newChat) || mid !== undefined);
+  const always = inRow && (Boolean(newChatAlways && newChat) || rest !== undefined);
   const newChatButton = newChat ? (
     <Tooltip label={newChat.label} {...(newChat.keys ? { keys: newChat.keys } : {})}>
       <IconButton label={newChat.label} size="xs" variant="quiet" data-row-new-chat data-testid="row-new-chat" onClick={newChat.run}><MessageSquarePlus /></IconButton>
     </Tooltip>
   ) : null;
-  return (
-    <>
-    {always ? <span data-slot="mid" data-always-new-chat="" className="flex size-control-xs shrink-0 items-center justify-center">{newChat ? newChatButton : mid}</span> : null}
-    {/* ticket 1339: in a kit Row the Row's trailing slot is the reveal; elsewhere these actions are a kit Reveal inside the header's reveal group. */}
-    <Reveal as="div" shown={menuOpen} data-slot="more" className={inRow ? 'flex size-control-xs shrink-0 items-center' : cn('absolute right-1 top-1 flex items-center gap-0.5', className)}
+  const menu = (
+    <Reveal as="div" shown={menuOpen} {...(rest !== undefined ? {} : { 'data-slot': 'more' })} className={inRow ? 'flex size-control-xs shrink-0 items-center' : cn('absolute right-1 top-1 flex items-center gap-0.5', className)}
       {...(inRow && !always ? { 'data-reveal': undefined } : {})}>
       {always ? null : newChatButton}
       <DropdownMenu label={label} align="end" open={menuOpen} onOpenChange={onMenuOpenChange}
@@ -56,6 +53,17 @@ export function RowActions({ label, newChat, newChatAlways = false, mid, menuOpe
           </IconButton>
         )} />
     </Reveal>
+  );
+  return (
+    <>
+    {always && newChat ? <span data-slot="mid" data-always-new-chat="" className="flex size-control-xs shrink-0 items-center justify-center">{newChatButton}</span> : null}
+    {/* ticket 1339: in a kit Row the Row's trailing slot is the reveal; elsewhere these actions are a kit Reveal inside the header's reveal group. */}
+    {rest !== undefined ? (
+      <span data-slot="more" className="inline-grid size-control-xs shrink-0 place-items-center">
+        <span data-reveal-rest className="col-start-1 row-start-1 inline-flex">{rest}</span>
+        <span className="col-start-1 row-start-1 inline-flex">{menu}</span>
+      </span>
+    ) : menu}
     </>
   );
 }

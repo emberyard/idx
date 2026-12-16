@@ -35,15 +35,17 @@ describe('ticket 1744: fixed right-hand slots', () => {
       expect(r.querySelector('[data-row-find]')).toBeNull(); // the second "chats" icon is gone
     }
   });
-  it('a chat row reserves the same two slots; a pinned chat puts its pin in the middle one, an unpinned chat leaves it empty', () => {
+  it('a chat row has ONE right slot (the project rows\' menu column): the pin shows there at rest and gives way to the menu, an unpinned chat leaves it empty', () => {
     renderWithIdx(<Sidebar />, { state });
     const pinned = document.querySelector('[data-chat-row="a"]')!;
     const plain = document.querySelector('[data-chat-row="b"]')!;
     for (const r of [pinned, plain]) {
-      expect([...r.querySelectorAll('[data-row-trailing] [data-slot]')].map((s) => s.getAttribute('data-slot'))).toEqual(['mid', 'more']);
+      expect([...r.querySelectorAll('[data-row-trailing] [data-slot]')].map((s) => s.getAttribute('data-slot'))).toEqual(['more']);
+      expect(r.querySelector('[data-slot="more"] button[aria-label="Chat actions"]')).not.toBeNull();
     }
-    expect(pinned.querySelector('[data-slot="mid"] [data-testid="row-pinned-mark"]')).not.toBeNull();
+    expect(pinned.querySelector('[data-slot="more"] [data-reveal-rest] [data-testid="row-pinned-mark"]')).not.toBeNull();
     expect(plain.querySelector('[data-testid="row-pinned-mark"]')).toBeNull();
+    expect(pinned.querySelector('[data-row-meta] [data-status-slot]')).not.toBeNull();
   });
   it('hover changes no layout: the row and its slots keep their classes, the age stays, no reveal hides it', async () => {
     const { user } = renderWithIdx(<Sidebar />, { state });
