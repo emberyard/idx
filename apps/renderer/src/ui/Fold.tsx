@@ -148,11 +148,11 @@ export function Fold({ id, memory, defaultOpen = false, label, disabled = false,
  * stays mounted, a setting remembered elsewhere). Same chevron, 28 high, same ink and ring as the `Fold` header; the caller wires `aria-controls` to its panel.
  */
 export const FOLD_TOGGLE_VARIANTS = ['default'] as const;
-export function FoldToggle({ open, onToggle, controls, className, children, ...rest }: { open: boolean; onToggle: () => void; controls?: string | undefined; className?: string | undefined; children: ReactNode } & Record<`data-${string}`, string | boolean | undefined>) {
+export function FoldToggle({ open, onToggle, controls, className, children, chevron = true, ...rest }: { open: boolean; onToggle: () => void; controls?: string | undefined; className?: string | undefined; children: ReactNode; /** ticket 1757: false = the caller draws its own chevron (a sidebar shelf heading swaps its icon for it on hover). */ chevron?: boolean } & Record<`data-${string}`, string | boolean | undefined>) {
   return (
     <button type="button" aria-expanded={open} aria-controls={controls} onClick={onToggle} data-kit="fold-toggle" data-variant="default" {...rest}
       className={cn('inline-flex min-h-control-sm w-fit items-center gap-1.5 rounded-md px-1 type-caption text-muted-foreground transition-quick hover:text-foreground focus-ring', className)}>
-      <FoldChevron open={open} />
+      {chevron ? <FoldChevron open={open} /> : null}
       {children}
     </button>
   );

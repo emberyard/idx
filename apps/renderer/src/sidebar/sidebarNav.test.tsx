@@ -127,12 +127,12 @@ describe('IDX-249 sidebar folds', () => {
     expect(homeTargetProject(store.getState())).toBeNull();
   });
 
-  it('ticket 1734: every project header has its own always-shown New chat that opens a draft in that project', async () => {
+  it('ticket 1734: every project header has its own New chat pen (on hover) that opens a draft in that project', async () => {
     const { user, store } = renderWithIdx(<Sidebar />, { state: { ...state, nav: navFromSaved({ expanded: ['p1'] }) } });
     for (const id of ['p1', 'p2']) {
       const b = document.querySelector<HTMLElement>(`[data-project-row="${id}"] [data-row-new-chat], [data-this-project="${id}"] [data-this-project-row] [data-row-new-chat]`);
       expect(b).not.toBeNull();
-      expect(b!.closest('[data-reveal]')).toBeNull();
+      expect(b!.closest('[data-reveal]')).not.toBeNull(); // ticket 1757: the pen shows on hover
       expect(b).toHaveAccessibleName(/^New chat in /);
     }
     await user.click(document.querySelector<HTMLElement>('[data-project-row="p2"] [data-row-new-chat]')!);
@@ -141,10 +141,10 @@ describe('IDX-249 sidebar folds', () => {
 
   it('ticket 1756: New sandbox sits in the Projects shelf header (not on the New chat line) and runs the sandbox action', async () => {
     const { user, client } = renderWithIdx(<Sidebar />, { state });
-    const b = screen.getByTestId('sidebar-new-sandbox');
-    expect(b).toHaveAccessibleName(/New sandbox/);
-    expect(screen.getByTestId('projects-head').contains(b)).toBe(true);
+    expect(screen.queryByTestId('sidebar-new-sandbox')).toBeNull(); // ticket 1757: the header keeps +; sandbox and the Projects page are in its ⋯ menu
     expect(screen.getByTestId('projects-head').contains(screen.getByTestId('projects-add'))).toBe(true);
+    await user.click(screen.getByTestId('projects-head-menu'));
+    const b = await screen.findByRole('menuitem', { name: /New sandbox/ });
     expect(screen.getByTestId('sidebar-new-chat').contains(b)).toBe(false);
     await user.click(b);
     await waitFor(() => expect(client.calls.some((c: { method: string }) => c.method === 'project.createSandbox')).toBe(true));

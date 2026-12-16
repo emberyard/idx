@@ -205,7 +205,7 @@ try {
     // ticket 1563: one column, no switch: Needs you only while a chat waits, then the Chats section, then the Projects section (each folds, remembered).
     check('no Chats | Projects switch', await C.eval(`!document.querySelector('[data-testid=sidebar-switch], [data-testid=sidebar-switch-chats], [data-testid=sidebar-switch-projects]')`), null);
     check('One column: Projects, then Chats without a project (no Pinned group, no This project section; ticket 1746)', JSON.stringify((await sections(C)).filter((x) => x !== 'needs-you')) === JSON.stringify(['other-projects', 'quick-chats']), await sections(C));
-    check('Chats: the chats with no project in one list under a folding header with an All action', await C.eval(`!!document.querySelector('[data-section-id=chats] [data-section-toggle]') && !!document.querySelector('[data-section-id=chats] [data-testid=chats-head-all-chats]') && document.querySelectorAll('[data-sidebar-section=quick-chats] [data-quick-chat]').length >= 1`), await sections(C));
+    check('Chats: the chats with no project in one list under a folding header with + and a menu (All chats is its first entry)', await C.eval(`!!document.querySelector('[data-section-id=chats] [data-section-toggle]') && !!document.querySelector('[data-section-id=chats] [data-testid=chats-head-menu]') && document.querySelectorAll('[data-sidebar-section=quick-chats] [data-quick-chat]').length >= 1`), await sections(C));
     // Each section folds and remembers; folding Projects lets Chats fill the column, and the folded header is one line.
     await C.eval(`document.querySelector('[data-section-toggle=projects]')?.click()`);
     await until('projects folded', () => C.eval(`document.querySelector('[data-section-toggle=projects]')?.getAttribute('aria-expanded') === 'false'`), 4000).catch(() => null);
@@ -238,8 +238,8 @@ try {
       const words = (t) => t.toLowerCase().replace(/…$/, '').split(/[^\\p{L}\\p{N}]+/u).filter(Boolean).join(' ');
       return {
         rows: rows.length,
-        // IDX-1259 (#1137, DESIGN-V3 §2): ticket 1756: the state mark sits at the right ([data-row-meta] [data-row-mark-slot] [data-row-mark]); an idle row has no mark and keeps an empty slot; the agent mark leads.
-        glyphFirst: rows.every((b) => { const row = b.closest('[data-chat-row], [data-quick-chat]') ?? b; const mark = row.querySelector('[data-row-mark]'); const g = mark?.querySelector('[role=img]'); return mark ? !!g && !!(g.getAttribute('aria-label') || g.getAttribute('title')) : true; }),
+        // IDX-1259 (#1137, DESIGN-V3 §2): ticket 1756: the state mark sits at the right ([data-row-meta] [data-r2]); an idle row has no mark and keeps an empty slot; the agent mark leads.
+        glyphFirst: rows.every((b) => { const row = b.closest('[data-chat-row], [data-quick-chat]') ?? b; const mark = row.querySelector('[data-row-meta] [data-r2]'); const g = mark?.querySelector('[role=img]'); if (mark && !g) return true; return mark ? !!g && !!(g.getAttribute('aria-label') || g.getAttribute('title')) : true; }),
         repeats: rows.filter((b) => { const t = b.querySelector('span.truncate')?.textContent ?? ''; const p = b.querySelector('[data-preview]')?.textContent ?? ''; return p && t && (words(p).startsWith(words(t)) || words(t).startsWith(words(p))); }).length,
         badges: [...nav.querySelectorAll('[data-mode-badge]')].map((e) => e.closest('[data-chat-row]')?.getAttribute('data-chat-row') ?? e.closest('[data-project-row]')?.getAttribute('data-project-row') ?? 'other'),
         modeText: /Mode:/.test(nav.innerText),

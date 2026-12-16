@@ -76,9 +76,8 @@ describe('ticket 1563 (2): the Chats section', () => {
     expect(head).toHaveTextContent('Chats');
     expect(head.querySelector('[data-fold-chevron]')).not.toBeNull();
     expect(head.querySelector('[data-section-count]')).toHaveTextContent('60'); // the chats with no project only
-    const all = screen.getByTestId('chats-head-all-chats');
-    expect(all).toHaveTextContent(SIDEBAR_COLUMN.copy.all);
-    await user.click(all);
+    await user.click(screen.getByTestId('chats-head-menu'));
+    await user.click(await screen.findByRole('menuitem', { name: new RegExp(`^${SIDEBAR_COLUMN.copy.all}`) }));
     expect(store.getState()).toMatchObject({ view: 'chats', chatsFor: null, chatsNoProject: true });
     const st = store.getState();
     expect(liveItems({ sessions: st.sessions, projects: st.projects, pendingArchive: st.pendingArchive, profiles: st.profiles }, new Set(), null, true)).toHaveLength(60);
@@ -121,7 +120,7 @@ describe('ticket 1563 (3, 4): the Projects section and the folds', () => {
   it('Projects header keeps its two actions with hover names; each project is as before', () => {
     renderWithIdx(<Sidebar />, { state: seed(2, 2) });
     const head = screen.getByTestId('projects-head');
-    expect(within(head).getByTestId('projects-page')).toBeInTheDocument();
+    expect(within(head).getByTestId('projects-head-menu')).toBeInTheDocument(); // ticket 1757: + and ⋯ (Projects page, New sandbox and the sorts are in the menu)
     expect(within(head).getByTestId('projects-add')).toBeInTheDocument();
     expect(document.querySelector('[data-project-row="repo"]')).not.toBeNull();
   });
@@ -233,7 +232,7 @@ describe('ticket 1563: layout at sidebar widths 200 to 420', () => {
       const head = section(id)!.querySelector<HTMLElement>('[data-fold-head]')!;
       expect(head.className).toContain('flex');
       expect(head.className).not.toContain('flex-wrap');
-      expect(head.querySelectorAll('.absolute')).toHaveLength(0);
+      for (const a of head.querySelectorAll('.absolute')) expect(a.matches('[data-row-end-actions]'), a.outerHTML.slice(0, 200)).toBe(true); // ticket 1757: only the hover actions overlay the right columns, never the name
       const label = head.querySelector<HTMLElement>('[data-section-toggle]')!;
       expect(label.className).toContain('min-w-0'); // the name shrinks before the actions do
     }

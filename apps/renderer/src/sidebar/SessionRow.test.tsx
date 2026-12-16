@@ -149,11 +149,11 @@ describe('SessionRow (IDX-15)', () => {
     const b = row({ status: 'working' });
     const glyph = screen.getByRole('img', { name: 'Working' });
     // ticket 1756: the agent mark leads the row; the state mark and the time sit at the right.
-    expect(b.querySelector('[data-row-meta] [data-row-mark-slot] [data-row-mark]')?.contains(glyph)).toBe(true);
+    expect(b.querySelector('[data-row-meta] [data-r2] [data-row-mark-kind]')?.contains(glyph) || b.querySelector('[data-row-meta] [data-r2]')?.contains(glyph)).toBe(true);
     expect(b.querySelector('[data-row-meta] [data-cli-mark]')).toBeNull();
     expect(b.querySelector('[data-row-leading] [data-agent-slot] [data-cli-mark]')).not.toBeNull();
-    expect(b.querySelector('[data-age]')).toHaveAttribute('aria-label', expect.stringMatching(/^Last activity: /));
-    expect(b.querySelector('[data-age]')).not.toHaveAttribute('title');
+    // ticket 1757: the time sits in the fixed R1 column; the exact time is in the row's hover text.
+    expect(b.querySelector('[data-row-meta] [data-r1] [data-row-age-rest]')).not.toBeNull();
   });
   it('ticket 1159 (bug): a chat waiting for a go-ahead is never idle: it wears the Needs you mark and word even with no attention item or request held', () => {
     const b = row({ status: 'needs_you' });
@@ -176,12 +176,12 @@ describe('SessionRow (IDX-15)', () => {
     expect(b.querySelector('[data-glyph]')).toBeNull();
     expect(b.querySelector('[data-row-mark]')).toBeNull();
     // ticket 1496 (H1): the age at rest (data-row-age-rest, hidden from screen readers) and the hover copy (data-row-age) beside it.
-    expect(b).toHaveTextContent(/^Row\s*now\s*now$/);
     expect(b.querySelector('[data-row-age-rest]')).toHaveTextContent('now');
     // A row too short for everything (200 px sidebar, nested): the meta is packed to its right end, so the time is the last thing kept.
-    const meta = b.querySelector('[data-row-meta] > span') as HTMLElement;
-    expect(meta).toHaveClass('justify-end');
-    expect(meta.lastElementChild?.matches('[data-status-slot]')).toBe(true); // ticket 1744: the mark / age slot is the last thing before the fixed action slots
+    const end = b.querySelector('[data-row-meta] [data-row-end]') as HTMLElement; // ticket 1757: the two fixed right columns (R2 mark, R1 time) are the last thing in the meta
+    expect(end).not.toBeNull();
+    expect(end.querySelector('[data-r1]')).toHaveTextContent('now');
+    expect(end.parentElement!.lastElementChild).toBe(end);
     expect(b.querySelector('[data-preview]')).toBeNull();
     expect(b).not.toHaveTextContent('Claude');
     expect(b).not.toHaveTextContent('ask');
@@ -266,13 +266,13 @@ describe('agent mark first, in its own slot at the left (ticket 1756)', () => {
   });
   it('ticket 1756: the one state mark is at the right, in its own fixed slot; an idle chat keeps both slots empty-sized so titles and times line up', () => {
     const w = rowOn({ status: 'working' });
-    expect(w.querySelector('[data-row-meta] [data-row-mark-slot] [data-row-mark]')).not.toBeNull();
-    expect(w.querySelector('[data-row-leading] [data-row-mark]')).toBeNull();
+    expect(w.querySelector('[data-row-meta] [data-r2] [data-row-mark-kind]')).not.toBeNull();
+    expect(w.querySelector('[data-row-leading] [data-row-mark-kind]')).toBeNull();
   });
   it('ticket 1756: an idle chat keeps both slots so titles and times line up', () => {
     const i = rowOn({ status: 'idle' });
-    expect(i.querySelector('[data-row-mark-slot]')).not.toBeNull();
-    expect(i.querySelector('[data-row-mark]')).toBeNull();
+    expect(i.querySelector('[data-row-meta] [data-r2]')).not.toBeNull();
+    expect(i.querySelector('[data-r2] [data-row-mark-kind]')).toBeNull();
     expect(i.querySelector('[data-row-leading] [data-agent-slot]')).not.toBeNull();
   });
   it('the Settings switch for the agent mark still hides it', () => {

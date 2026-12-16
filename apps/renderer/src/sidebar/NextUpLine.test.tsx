@@ -40,7 +40,7 @@ describe('ticket 1748: Next up', () => {
     const line = screen.getByTestId('next-up');
     expect(line).toHaveAttribute('data-count', '7');
     expect(screen.getByTestId('next-up-open')).toHaveAttribute('data-session', 'w0');
-    expect(line.querySelector('[data-next-up-place]')).toHaveTextContent('idx');
+    expect(screen.getByTestId('next-up-open').closest('[data-next-up]')!.querySelectorAll('[data-row-title]').length).toBe(1); // one line: shape, label, title
     expect(line.querySelector('[data-row-reason]')).toHaveAttribute('data-row-reason', 'approve');
     expect(screen.getByTestId('next-up-counter')).toHaveTextContent('1 of 7');
     expect(screen.queryByTestId('needs-you-section')).toBeNull();
@@ -53,7 +53,7 @@ describe('ticket 1748: Next up', () => {
     a.unmount();
     renderWithIdx(<Sidebar />, { state: waiting(7) });
     expect(document.querySelector('[data-next-up]')!.className).toBe(two);
-    expect(two).toContain('h-11');
+    expect(two).toContain('h-control');
   });
 
   it('a click opens that chat; the chevron unfolds every waiting chat in the same order, once more folds it', async () => {
@@ -75,7 +75,7 @@ describe('ticket 1748: Next up', () => {
     for (const id of ['w0', 'w1', 'w2']) {
       const row = nav.querySelector(`[data-chat-row="${id}"]`)!;
       expect(row.querySelector('[data-row-mark-shape="triangle"]')).not.toBeNull();
-      expect(row.querySelector('[data-row-meta] [data-row-mark-slot] [data-row-mark-shape="triangle"]')).not.toBeNull();
+      expect(row.querySelector('[data-row-meta] [data-r2] [data-row-mark-shape="triangle"]')).not.toBeNull();
       expect(row.className).not.toMatch(/before:bg-(attn|danger)/);
       expect(row.querySelector('[data-row-reason]')).not.toBeNull();
     }

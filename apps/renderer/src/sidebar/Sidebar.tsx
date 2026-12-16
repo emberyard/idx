@@ -28,6 +28,7 @@ import { useRovingSidebar } from './roving';
 import { ThisProject } from './ThisProject';
 import { TurnReminders } from './TurnFilter';
 import { NextUpLine } from './NextUpLine';
+import { RowEnd } from './RowEnd';
 import { AppMasterRow } from '../master/AppMasterRow';
 import { useFrontChatOpensSection, useSectionOpen, useSectionOrder, useSectionShown } from './columnSections';
 import { FrecencyEngine } from './FrecencyEngine';
@@ -51,7 +52,8 @@ function NavItem({ icon, label, keys, current, onClick, testId, roving, strong =
       {...(trailing ? { trailing, trailingOnHover: false } : {})}
       onClick={() => { onClick(); if (keys) hintShortcut(keys, label); }}
       controlProps={{ ...(testId ? { 'data-testid': testId } : {}), ...(roving ? { 'data-roving': 'nav' } : {}), 'aria-current': current ? 'true' : undefined, className: cn(strong ? '[&_[data-row-title]]:text-sidebar-foreground' : '[&_[data-row-title]]:text-sidebar-muted-foreground', current && '[&_[data-row-title]]:text-sidebar-foreground') }}
-      {...(shownKeys ? { meta: <span data-nav-key className="font-mono type-caption text-sidebar-header-foreground">{formatShortcut(shownKeys)}</span> } : {})} />
+      // ticket 1757: the key is the value of R1, the same column as every time and count.
+      {...(shownKeys ? { meta: <RowEnd r1={<span data-nav-key className="font-mono type-caption text-sidebar-header-foreground">{formatShortcut(shownKeys)}</span>} /> } : {})} />
   );
 }
 
@@ -132,8 +134,8 @@ export function Sidebar() {
         {focused ? null : <NextUpLine />}
         {/* ticket 82: rows scrolled under New chat / Projects fade out instead of showing half a row under a hard edge. */}
         <div ref={scroller} onScroll={scrollFade.onScroll} data-fade={scrollFade.fade === 'none' ? undefined : scrollFade.fade}
-          // ticket 1164 (K2): under 16rem (the narrow window's sidebar) a chat nested under a project moves 16 px right instead of 24, so a title keeps its room.
-          className="scroll-overlay edge-fade-y min-h-0 flex-1 pt-0 pb-2 pr-2 pl-3 [--spacing-tree-indent:--spacing(5)]">
+          // ticket 1757: one 24 px step per level at every width (the narrow-window 20 px override is gone; titles get their room back on the right instead); 12 px of air after the last list.
+          className="scroll-overlay edge-fade-y min-h-0 flex-1 pt-0 pb-sidebar-gap-group pr-2 pl-3">
           {/* ticket 1728: a pinned chat stays in its project, first in its list; there is no separate Pinned group. */}
           <UserSections />
           <div>

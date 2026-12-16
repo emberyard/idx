@@ -36,7 +36,7 @@ export function AppMasterRow() {
   const n = counts?.open ?? 0;
   return (
     <Row variant="list" size="md" title={label} leading={<Network aria-hidden />} selected={active} accent={active}
-      rootProps={{ 'data-menu-open': c.menuOpen || undefined } as never}
+      rootProps={{ 'data-menu-open': c.menuOpen || undefined } as never} trailingOverlay
       trailing={<RowActions inRow label="Chat actions" menuOpen={c.menuOpen} onMenuOpenChange={c.setMenuOpen} dotsRef={c.dots} entries={() => c.entries(active)} />}
       meta={<span className="inline-flex items-center gap-1.5 text-xs text-sidebar-subtle-foreground"><BetaMark labId={MASTER_CHAT.labId} narrow />{c.poppedViewId ? <Tooltip bare label="Open in its own window"><PictureInPicture2 aria-label="Open in its own window" data-popped-mark className="size-icon-status shrink-0" /></Tooltip> : null}{n > 0 ? <OpenCount n={n} scope="all" /> : C.scope}</span>}
       onClick={() => { if (c.poppedViewId) void preload().views.focus(c.poppedViewId); else void actions.openAppMaster(); }}

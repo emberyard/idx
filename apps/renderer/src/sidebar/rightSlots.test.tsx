@@ -21,7 +21,7 @@ const state = { recentLoad: { status: 'ready' as const, error: null }, projects,
 const projectRows = () => [...document.querySelectorAll<HTMLElement>('[data-project-row]')];
 
 describe('ticket 1744: fixed right-hand slots', () => {
-  it('every project row has a New chat slot and a menu slot, with or without an age, in the same order', () => {
+  it('every project row has a New chat cell (R2) and a menu cell (R1), with or without an age, in the same order', () => {
     renderWithIdx(<Sidebar />, { state });
     const rows = projectRows();
     expect(rows.length).toBeGreaterThanOrEqual(3);
@@ -29,8 +29,8 @@ describe('ticket 1744: fixed right-hand slots', () => {
       const trailing = r.querySelector('[data-row-trailing]')!;
       expect(trailing).not.toBeNull();
       const slots = [...trailing.querySelectorAll('[data-slot]')].map((s) => s.getAttribute('data-slot'));
-      expect(slots).toEqual(['mid', 'more']);
-      expect(trailing.querySelector('[data-slot="mid"] [data-testid="row-new-chat"]')).not.toBeNull();
+      expect(slots).toEqual(['more']);
+      expect(trailing.querySelector('[data-r2-action] [data-testid="row-new-chat"]')).not.toBeNull(); // ticket 1757: the pen is the R2 cell, the menu the R1 cell, both hover-only over the fixed columns
       expect(trailing.querySelector('[data-slot="more"] button[aria-label="Project actions"]')).not.toBeNull();
       expect(r.querySelector('[data-row-find]')).toBeNull(); // the second "chats" icon is gone
     }
@@ -43,19 +43,19 @@ describe('ticket 1744: fixed right-hand slots', () => {
       expect([...r.querySelectorAll('[data-row-trailing] [data-slot]')].map((s) => s.getAttribute('data-slot'))).toEqual(['more']);
       expect(r.querySelector('[data-slot="more"] button[aria-label="Chat actions"]')).not.toBeNull();
     }
-    expect(pinned.querySelector('[data-slot="more"] [data-reveal-rest] [data-testid="row-pinned-mark"]')).not.toBeNull();
+    expect(pinned.querySelector('[data-row-meta] [data-r2] [data-testid="row-pinned-mark"]')).not.toBeNull();
     expect(plain.querySelector('[data-testid="row-pinned-mark"]')).toBeNull();
-    expect(pinned.querySelector('[data-row-meta] [data-status-slot]')).not.toBeNull();
+    expect(pinned.querySelector('[data-row-meta] [data-row-end]')).not.toBeNull();
   });
   it('hover changes no layout: the row and its slots keep their classes, the age stays, no reveal hides it', async () => {
     const { user } = renderWithIdx(<Sidebar />, { state });
     const row = projectRows()[1]!;
-    const snap = () => [row, ...row.querySelectorAll('[data-slot], [data-row-trailing], [data-row-body], [data-project-age], [data-status-slot]')].map((e) => `${e.tagName}.${e.className}`).join('|');
+    const snap = () => [row, ...row.querySelectorAll('[data-slot], [data-row-trailing], [data-row-body], [data-project-age], [data-row-end]')].map((e) => `${e.tagName}.${e.className}`).join('|');
     const before = snap();
     expect(row.querySelector('[data-row-body]')).not.toHaveAttribute('data-reveal-narrow');
     await user.hover(row.querySelector('[data-project-open]')!);
     expect(snap()).toBe(before);
-    expect(row.querySelector('[data-status-slot]')!.closest('[data-reveal-out]')).toBeNull();
+    expect(row.querySelector('[data-row-end]')!.closest('[data-reveal-out]')).toBeNull();
     // the menu slot is opacity-only: it is a kit reveal inside the row's group, never display or width
     expect(row.querySelector('[data-slot="more"]')).toHaveAttribute('data-reveal');
     expect(screen.getAllByRole('button', { name: 'Project actions' }).length).toBe(projectRows().length);

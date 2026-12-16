@@ -206,7 +206,7 @@ describe('IDX-688 one activity time drives both the label and the order', () => 
     chat(3, 0, { lastActivityAt: now - 10 * 3_600_000, lastEventAt: now - 3 * DAY_MS }),
     chat(4, 0, { lastActivityAt: now - 3_600_000 }),
   ].map((c) => [c.id, c]));
-  const ageOf = (id: string) => new Date(document.querySelector(`[data-sidebar-section="other-projects"] [data-chat-row="${id}"] [data-age]`)!.getAttribute('datetime')!).getTime();
+  const ageOf = (id: string) => new Date(document.querySelector(`[data-sidebar-section="other-projects"] [data-chat-row="${id}"] [data-row-age-rest]`)!.getAttribute('datetime')!).getTime();
 
   it('each row shows its activity time and the rows read newest to oldest top-down', () => {
     const s = mixed();

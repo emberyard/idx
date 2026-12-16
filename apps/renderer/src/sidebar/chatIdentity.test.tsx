@@ -108,19 +108,17 @@ describe('chat identity row (ticket 599)', () => {
   it('IDX-608: the time and the mode key always fit: the cause text truncates (with the full sentence as its title), the trail can shrink, the age never does', () => {
     renderWithIdx(<Sidebar />, { state: state() });
     const r = btn('c').parentElement!;
-    const trail = r.querySelector('[data-row-trail]')!;
-    // ticket 609: the trail (mark, mode chip, time) never shrinks; the turn tag is its own shrinking item before it.
+    const trail = r.querySelector('[data-row-end]')!;
+    // ticket 1757: the two fixed right columns (mark, time) never shrink; the turn tag is its own shrinking item before them.
     expect(trail.className).toMatch(/(^|\s)shrink-0(\s|$)/);
     expect(trail.className).not.toMatch(/(^|\s)min-w-0(\s|$)/);
     expect(trail.querySelector('[data-turn-tag]')).toBeNull();
     expect(trail.querySelector('[data-cli-mark]')).toBeNull(); // IDX-1259: the agent mark leads the title now
     // IDX-1183: the age is its own element beside the trail, hidden until the row is hovered or focused (a waiting chat keeps its age in the Needs you group).
-    const age = r.querySelector('[data-row-age]')!;
-    expect(age.closest('[data-reveal-in]')).not.toBeNull(); // ticket 1339: joins the row on hover or focus (kit reveal)
-    const stamp = age.querySelector('[data-age]')!;
+    // ticket 1757: the time is the row's R1 column (always there, the hover actions overlay it).
+    const stamp = r.querySelector('[data-r1] [data-row-age-rest]')!;
     expect(stamp).not.toBeNull();
     expect(stamp.className).toContain('type-caption');
-    expect(stamp.className).toContain('text-muted-foreground');
   });
   it('ticket 614: a mouse press never draws a focus ring, a list key does; the rail is a thin hairline; a finished tag is quiet', () => {
     renderWithIdx(<Sidebar />, { state: state() });

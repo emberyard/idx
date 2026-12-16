@@ -86,12 +86,13 @@ describe('ticket 1264 Settled', () => {
     expect(document.querySelector('[data-sidebar-section="other-projects"] [data-chat-row="d"]')).not.toBeNull();
     expect(document.querySelector('[data-sidebar-section="other-projects"] [data-chat-row="e"]')).not.toBeNull();
   });
-  it('the Chats header has an All action, which opens the All chats page', async () => {
+  it('the Chats header menu has an All chats entry, which opens the All chats page', async () => {
     const user = userEvent.setup();
     // ticket 1580: the Chats side counts and opens the chats with no project, so it needs one.
     const withQuick = { ...state, projects: { ...projects, q1: makeProject({ id: 'q1', name: 'Quick', kind: 'sandbox' }) }, sessions: { ...sessions, q: makeSession({ id: 'q', projectId: 'q1', title: 'Quick one', ...at(1000) }) } };
     const { store } = renderWithIdx(<Sidebar />, { state: withQuick });
-    await user.click(screen.getByTestId('chats-head-all-chats'));
+    await user.click(screen.getByTestId('chats-head-menu'));
+    await user.click(await screen.findByRole('menuitem', { name: /^All chats/ }));
     expect(store.getState()).toMatchObject({ view: 'chats', chatsFor: null, chatsNoProject: true });
   });
 });

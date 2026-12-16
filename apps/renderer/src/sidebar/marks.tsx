@@ -40,9 +40,7 @@ export function Age({ at, now, what = 'Last activity' }: { at: number; now: numb
  */
 export function RestAge({ at, now }: { at: number; now: number }) {
   return (
-    <span data-row-age-rest data-reveal-out className="inline-flex shrink-0 pl-2">
-      <time dateTime={new Date(at).toISOString()} aria-hidden className="type-caption text-sidebar-subtle-foreground tabular-nums">{formatAge(Math.max(0, now - at))}</time>
-    </span>
+    <time data-row-age-rest dateTime={new Date(at).toISOString()} aria-hidden className="type-caption text-sidebar-subtle-foreground tabular-nums">{formatAge(Math.max(0, now - at))}</time>
   );
 }
 
@@ -74,17 +72,6 @@ export function SectionLabel({ label, count }: { label: string; count?: ReactNod
     <>
       <span className="sidebar-head shrink-0 whitespace-nowrap">{label}</span>
       {count !== undefined && count !== null ? <span data-section-count className="min-w-0 truncate whitespace-nowrap type-caption tabular-nums">{' '}{count}</span> : null}
-    </>
-  );
-}
-
-/** ticket 1746 (labelled shelves): the heading of a folding shelf of the sidebar (Projects, Chats without a project): an icon, the name in the sidebar ink and the count as a caption. */
-export function ShelfLabel({ icon, label, count }: { icon: ReactNode; label: string; count?: ReactNode }) {
-  return (
-    <>
-      <span aria-hidden data-shelf-icon className="inline-flex size-icon shrink-0 items-center justify-center text-sidebar-muted-foreground [&_svg]:size-icon">{icon}</span>
-      <Truncate text={label} data-shelf-label="" className="group-label min-w-0 whitespace-nowrap text-sidebar-foreground" />
-      {count !== undefined && count !== null ? <span data-section-count className="shrink-0 whitespace-nowrap type-caption tabular-nums text-sidebar-subtle-foreground">{count}</span> : null}
     </>
   );
 }
@@ -142,7 +129,7 @@ export function rowMarkKind(kind: GlyphKind): RowMarkKind | null {
 export function projectMarkKind({ waiting, failed, working }: { waiting: number; failed: number; working: boolean }): RowMarkKind | null {
   return waiting > 0 ? 'needs' : failed > 0 ? 'failed' : working ? 'running' : null;
 }
-export function RowMark({ kind, label, quiet = false, title }: { kind: RowMarkKind; label: string; quiet?: boolean | undefined; title?: string | undefined }) {
+export function RowMark({ kind, label, quiet = false, title, reason }: { kind: RowMarkKind; label: string; quiet?: boolean | undefined; title?: string | undefined; reason?: string | undefined }) {
   if (kind === 'running') {
     return (
       <svg role="img" aria-label={label} data-row-mark-kind="running" data-loader-mark={quiet ? 'quiet' : 'moving'} viewBox="0 0 16 16" fill="none"
@@ -156,7 +143,7 @@ export function RowMark({ kind, label, quiet = false, title }: { kind: RowMarkKi
   // ticket 1748: a waiting chat wears a 14 px filled triangle, a failed one a cross: a shape plus the reason word at the row's right edge, never colour alone. No dot, no halo.
   const failed = kind === 'failed';
   return (
-    <span role="img" aria-label={label} data-row-mark-kind={kind} data-row-mark-shape={failed ? 'cross' : 'triangle'} {...(title ? { title } : {})} className={cn('inline-flex size-3.5 shrink-0 items-center justify-center', failed ? 'text-danger' : 'text-attn')}>
+    <span role="img" aria-label={label} data-row-mark-kind={kind} data-row-mark-shape={failed ? 'cross' : 'triangle'} {...(reason ? { 'data-row-reason': reason } : {})} {...(title ? { title } : {})} className={cn('inline-flex size-3.5 shrink-0 items-center justify-center', failed ? 'text-danger' : 'text-attn')}>
       {failed
         ? <X aria-hidden strokeWidth={2} className="size-3.5" />
         : <svg aria-hidden viewBox="0 0 24 24" className="size-3.5"><polygon points="12,2 22,21 2,21" fill="currentColor" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" /></svg>}
@@ -221,7 +208,3 @@ export function AgentSlot({ session, on = true }: { session: Session | undefined
   return <span data-agent-slot className="inline-flex size-4 shrink-0 items-center justify-center">{session && on ? <RowAgentMark session={session} /> : null}</span>;
 }
 
-/** ticket 1756: the state mark (waiting triangle, failed cross, working ring) in its own fixed slot at the right of a chat row, left of the reason word or the time; empty when nothing waits. */
-export function MarkSlot({ children }: { children?: ReactNode }) {
-  return <span data-row-mark-slot className="inline-flex size-4 shrink-0 items-center justify-center">{children}</span>;
-}

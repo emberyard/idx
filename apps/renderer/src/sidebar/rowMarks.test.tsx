@@ -39,14 +39,14 @@ describe('the chat row state mark', () => {
     };
     const w = rowFor('needs_you');
     expect(w.el.className).not.toMatch(/before:bg-(attn|danger)/);
-    expect(w.el.querySelector('[data-row-meta] [data-row-mark-slot] [data-row-mark-shape="triangle"]')).not.toBeNull();
-    expect(w.el.querySelector('[data-row-reason]')).toHaveTextContent('Approve');
+    expect(w.el.querySelector('[data-row-meta] [data-r2] [data-row-mark-shape="triangle"]')).not.toBeNull();
+    expect(w.el.querySelector('[data-row-reason]')).toHaveAttribute('data-row-reason', 'approve'); // the word is the mark's hover text (ticket 1757)
     expect(w.el.querySelector('[data-row-mark-shape="triangle"]')).not.toBeNull();
     w.r.unmount();
     const f = rowFor('error');
     expect(f.el.className).not.toMatch(/before:bg-(attn|danger)/);
-    expect(f.el.querySelector('[data-row-meta] [data-row-mark-slot] [data-row-mark-shape="cross"]')).not.toBeNull();
-    expect(f.el.querySelector('[data-row-reason]')).toHaveTextContent('Failed');
+    expect(f.el.querySelector('[data-row-meta] [data-r2] [data-row-mark-shape="cross"]')).not.toBeNull();
+    expect(f.el.querySelector('[data-row-reason]')).toHaveAttribute('data-row-reason', 'error');
     expect(f.el.querySelector('[data-row-mark-shape="cross"]')).not.toBeNull();
     f.r.unmount();
     const q = rowFor('idle');

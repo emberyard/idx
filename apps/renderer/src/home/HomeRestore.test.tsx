@@ -60,7 +60,9 @@ describe('restore (IDX-25)', () => {
     mockMatchMedia(() => true);
     render(<App client={host([])} store={createIdxStore('w1')} />);
     expect(await screen.findByRole('heading', { name: HOME_PAGE.copy.title })).toBeInTheDocument();
-    fireEvent.click(screen.getByTestId('projects-page'));
+    fireEvent.pointerDown(screen.getByTestId('projects-head-menu'), { button: 0, ctrlKey: false });
+    fireEvent.click(screen.getByTestId('projects-head-menu'));
+    fireEvent.click(await screen.findByRole('menuitem', { name: /Projects/ }));
     expect(await screen.findByRole('heading', { name: PROJECTS_PAGE.title })).toBeInTheDocument();
     expect(screen.queryByText('No projects yet')).toBeNull();
     expect(screen.getByRole('navigation', { name: 'Sidebar' })).toHaveAttribute('data-projects');

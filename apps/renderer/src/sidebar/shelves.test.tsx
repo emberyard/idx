@@ -69,9 +69,9 @@ describe('ticket 1746: project lines and the open block', () => {
     expect(open.querySelector('[data-project-summary]')).toBeNull();
   });
 
-  it('the New chat + stays in its fixed slot on every project line, hover or not', () => {
+  it('the New chat pen has its fixed R2 cell on every project line (shown on hover)', () => {
     renderWithIdx(<Sidebar />, { state: seed() as never });
-    for (const id of ['a', 'b', 'c']) expect(document.querySelector(`[data-project-row="${id}"] [data-always-new-chat] [data-row-new-chat]`)).not.toBeNull();
+    for (const id of ['a', 'b', 'c']) expect(document.querySelector(`[data-project-row="${id}"] [data-r2-action] [data-row-new-chat]`)).not.toBeNull();
   });
 });
 
@@ -81,10 +81,10 @@ describe('ticket 1746: quieter chat rows', () => {
     const pinned = document.querySelector<HTMLElement>('[data-chat-row="sp"]')!;
     expect(pinned.querySelector('[data-row-pinned]')).not.toBeNull();
     expect(pinned.querySelector('[data-row-leading] [data-agent-slot] [data-cli-mark]')).toHaveAttribute('data-cli-tone', 'colour');
-    expect(pinned.querySelector('[data-status-slot] [data-row-age-rest]')).not.toBeNull();
+    expect(pinned.querySelector('[data-r1] [data-row-age-rest]')).not.toBeNull();
     // an idle chat has no state mark, but its slot at the right stays so the times line up
-    expect(pinned.querySelector('[data-row-meta] [data-row-mark-slot]')).not.toBeNull();
-    expect(pinned.querySelector('[data-row-mark]')).toBeNull();
+    expect(pinned.querySelector('[data-row-meta] [data-r2]')).not.toBeNull();
+    expect(pinned.querySelector('[data-r2] [data-row-mark-kind]')).toBeNull();
   });
 });
 
