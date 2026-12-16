@@ -15895,6 +15895,15 @@ export const TASKS_CHIP = {
   /** A running task the current turn is waiting on: listed (it can move to the background) but not counted as running work. */
   inTurn: 'Part of this reply',
   title: (running: number, finished: number): string => `Jobs and sub-agents of this chat: ${running} running, ${finished} finished. Click for the list.`,
+  /**
+   * IDX-1796: the quiet chip in the chat header's right group (the card above the message box is gone). Layers icon, the count, the word "running"
+   * only while the header has room; the hover names the first `namedInHover` jobs, then "and N more". Never amber or red: a failed job still raises Needs you.
+   */
+  jobsChip: {
+    namedInHover: 3,
+    label: (n: number): string => `${n} running`,
+    hover: (n: number, names: readonly string[], more: number): string => `${n} background ${n === 1 ? 'job' : 'jobs'} running${names.length > 0 ? `: ${names.join(', ')}` : ''}${more > 0 ? ` and ${more} more` : ''}. Click to open the Work list.`,
+  },
 } as const;
 
 /**
