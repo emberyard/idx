@@ -388,6 +388,8 @@ export const CONTROL_COPY = {
   approvalAboveCaller: 'This chat may not allow that: it would let the other chat do more than this chat may do without asking. Deny it, or leave it for the person.',
   approvalHeld: 'That request is on the held list. Only the person can allow it.',
   needsMetered: 'That account is billed per token and this project has not been confirmed for it. The person confirms it once in the app.',
+  /** ticket 1739: told to the agent when a chat it started took its settings from the calling chat. */
+  inherited: (parts: readonly string[]): string => `Not named, so this chat took the ${parts.join(', ')} of the chat that started it. Name one to choose another.`,
   bypassNeedsDangerous: `Starting or switching a chat to Run without asking needs "${CONTROL_GROUPS.dangerous.label}".`,
   replayed: 'Same key as an earlier call: the first answer is returned and nothing ran again.',
   undoNotPossible: 'This change cannot be undone.',

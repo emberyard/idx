@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
-import { AGENT_CHOICE_LABEL, CLI_BRIDGE, COMPOSER, DEFAULT_PROFILE_ID, PRODUCT_NAME, PROTOCOL_VERSION, UNITS, type AgentChoice } from '@idx/protocol/config';
+import { AGENT_CHOICE_LABEL, CLI_BRIDGE, COMPOSER, DEFAULT_PROFILE_ID, PRODUCT_NAME, PROTOCOL_VERSION, UNITS, bypassConfirmedFor, phoneStartMode, type AgentChoice } from '@idx/protocol/config';
 import {
-  CONTROL_COPY, CONTROL_GROUP_IDS, CONTROL_GROUPS, CONTROL_LIMITS as L, CONTROL_SETTINGS, ORCH_MCP, PROJECT_MEMORY, SCOPED_COPY, SCOPED_REFUSED_TOOLS, controlChatState, stricterMode, NO_RUNNING, fullRunning,
+  CONTROL_COPY, CONTROL_GROUP_IDS, CONTROL_GROUPS, CONTROL_LIMITS as L, CONTROL_SETTINGS, ORCH_MCP, PROJECT_MEMORY, SCOPED_COPY, SCOPED_REFUSED_TOOLS, controlChatState, stricterMode, MODE_STRICTNESS, NO_RUNNING, fullRunning,
   type ChatRunning, type ChatRunningFull, type ControlGroup, type SettingRow,
 } from '@idx/protocol/config-control';
 import { ORCHESTRATION } from '@idx/protocol/config-orchestration';
@@ -819,8 +819,12 @@ export class CliBridge {
   }
 
   /** A mode a coordinator asked for, clamped to the strictest of its own limits and the person's default for new chats. */
-  private async workerMode(asked: string | undefined, sw: Switches, caller: string | undefined): Promise<{ mode?: string; lowered?: { asked: string; used: string } }> {
-    if (asked === undefined) return {};
+  private async workerMode(asked: string | undefined, sw: Switches, caller: string | undefined): Promise<{ mode?: string; inherited?: boolean; lowered?: { asked: string; used: string } }> {
+    // ticket 1739: no mode named = the lead's own mode (inheriting is never more than the lead has, so it needs no clamp).
+    if (asked === undefined) {
+      const mine = caller ? await this.inheritedMode(caller, undefined) : undefined;
+      return mine ? { mode: mine, inherited: true } : {};
+    }
     const own = await this.modeCeiling(sw, caller);
     const person = await this.rpc()('safety.get', {}).then((x) => x.defaultMode ?? DEFAULT_MODE, () => DEFAULT_MODE);
     const used = stricterMode(asked, own ? stricterMode(own, person) : person);
@@ -905,6 +909,20 @@ export class CliBridge {
   }
 
   /**
+   * ticket 1739: the mode a chat an agent starts gets when the agent names none: the calling chat's own mode. Never an escalation, so no
+   * "Act for me" is needed. Into another project where Run without asking was never confirmed by the person, that project's own default.
+   */
+  private async inheritedMode(caller: string, projectId: string | undefined): Promise<string | undefined> {
+    const from = await this.session(caller).catch(() => undefined);
+    const own = from?.permissionMode;
+    if (!from || !own) return undefined;
+    if (own !== 'bypass' || projectId === undefined || projectId === from.projectId) return own;
+    const facts = await this.rpc()('safety.get', {}).catch(() => undefined);
+    if (!facts) return DEFAULT_MODE;
+    return bypassConfirmedFor(facts, projectId) ? own : phoneStartMode(facts, projectId, MODE_STRICTNESS);
+  }
+
+  /**
    * IDX-1271: the most permissive mode an agent may give a chat it starts or changes. Without "Act for me": the stricter of the caller's own
    * mode and the default (Ask first), so a chat in Ask first cannot start one that accepts edits. With it: never above the calling chat's
    * own mode (an unknown caller then gets what it asked for, as the person allowed).
@@ -919,16 +937,31 @@ export class CliBridge {
     const rpc = this.rpc();
     if (a.mode === 'bypass' && !sw.dangerous) throw new ControlError('switch_off', CONTROL_COPY.bypassNeedsDangerous);
     const ceiling = await this.modeCeiling(sw, caller);
+    // ticket 1739: what the agent leaves out follows the calling chat (mode always; account, model and effort when it is the same CLI).
+    const from = caller ? await this.session(caller).catch(() => undefined) : undefined;
+    const sameCli = from !== undefined && from.kind === a.cli;
+    const inheritedAccount = a.accountId === undefined && sameCli && from.profileId ? from.profileId : undefined;
     // IDX-1411: an agent starts chats only on agents whose approvals the app controls, as idx_worker_start does. No account named = the
     // default account session.create would use; that one must be controlled. Nothing is picked by label.
-    const named = typeof a.accountId === 'string' ? a.accountId : undefined;
-    const picked = await this.controlledAccount(a.cli as string, named ?? DEFAULT_PROFILE_ID, named !== undefined);
+    let named = typeof a.accountId === 'string' ? a.accountId : undefined;
+    let picked: { id: string; label: string } | undefined;
+    if (named === undefined && inheritedAccount !== undefined) {
+      // The calling chat's own account; if it cannot be used for a started chat (billed, off), the usual default applies instead.
+      picked = await this.controlledAccount(a.cli as string, inheritedAccount, true).catch(() => undefined);
+      if (picked) named = inheritedAccount;
+    }
+    picked ??= await this.controlledAccount(a.cli as string, named ?? DEFAULT_PROFILE_ID, named !== undefined);
     const account = named;
     // IDX-1587: a coordinator names only a model its account offers now (the same check as a Worker); an effort only a level that model offers.
     const coordinator = claimed !== undefined || caller !== undefined ? this.d.masterOf?.(caller ?? claimed ?? '') ?? null : null;
     if (coordinator) await this.checkChoice(a.cli as string, { id: picked.id, label: picked.label }, typeof a.model === 'string' ? a.model : undefined, typeof a.effort === 'string' ? a.effort : undefined);
-    const asked = typeof a.mode === 'string' ? a.mode : DEFAULT_MODE;
-    const mode = ceiling ? stricterMode(asked, ceiling) : asked;
+    const model = typeof a.model === 'string' ? a.model : sameCli && account === inheritedAccount ? from.model : undefined;
+    const callerEffort = from?.chatOptions?.effort;
+    const effort = typeof a.effort === 'string' ? a.effort : sameCli && account === inheritedAccount && H.effortAgents.includes(a.cli as string) && model === from.model ? callerEffort : undefined;
+    const inheritedFrom = typeof a.mode === 'string' || !caller ? undefined : await this.inheritedMode(caller, a.projectId as string);
+    const asked = typeof a.mode === 'string' ? a.mode : inheritedFrom ?? DEFAULT_MODE;
+    // An inherited mode is never above the caller's own, so it skips the ceiling an agent's asked-for mode meets.
+    const mode = inheritedFrom !== undefined ? inheritedFrom : ceiling ? stricterMode(asked, ceiling) : asked;
     void claimed;
     this.brake('create');
     const projectId = a.projectId as string;
@@ -936,20 +969,27 @@ export class CliBridge {
     if (typeof a.message === 'string') this.brake('send');
     const session = await rpc('session.create', {
       projectId, kind: a.cli as 'claude',
-      ...(typeof a.model === 'string' ? { model: a.model } : {}),
+      ...(model !== undefined ? { model } : {}),
       // Always explicit: left out, a new chat takes the last mode used, which could be more permissive than the caller may give.
       permissionMode: mode as 'ask',
-      ...(typeof a.effort === 'string' ? { chatOptions: { effort: a.effort as 'low' } } : {}),
+      ...(effort !== undefined ? { chatOptions: { effort: effort as 'low' } } : {}),
       ...(typeof a.title === 'string' ? { title: a.title } : {}),
       ...(account !== undefined ? { profileId: account } : {}),
     }).catch((err: unknown) => {
       if (err instanceof RpcError && /metered|billed per token|consent/i.test(err.message)) throw new ControlError('needs_person', CONTROL_COPY.needsMetered);
       throw err;
     });
-    const change = this.record({ key: 'idx_chat_create', tool: 'idx_chat_create', what: `Started a ${AGENT_CHOICE_LABEL[a.cli as AgentChoice] ?? (a.cli as string)} chat`, caller, group: a.mode === 'bypass' ? 'dangerous' : 'chats', undo: { kind: 'archive', target: session.id } });
+    const change = this.record({ key: 'idx_chat_create', tool: 'idx_chat_create', what: `Started a ${AGENT_CHOICE_LABEL[a.cli as AgentChoice] ?? (a.cli as string)} chat`, caller, group: mode === 'bypass' ? 'dangerous' : 'chats', undo: { kind: 'archive', target: session.id } });
     let messageId: string | null = null;
     if (typeof a.message === 'string') messageId = (await rpc('session.send', { id: session.id, input: { text: a.message } })).messageId;
-    return { chatId: session.id, projectId: session.projectId, cli: session.kind, model: session.model ?? null, mode: session.permissionMode ?? null, ...(mode !== asked ? { modeLowered: { asked, used: mode } } : {}), messageId, changeId: change.id };
+    return { chatId: session.id, projectId: session.projectId, cli: session.kind, model: session.model ?? null, mode: session.permissionMode ?? null, ...(inheritedFrom === undefined && mode !== asked ? { modeLowered: { asked, used: mode } } : {}), ...this.inheritNote(from, { mode: inheritedFrom !== undefined, account: account !== undefined && account === inheritedAccount, model: typeof a.model !== 'string' && model !== undefined, effort: typeof a.effort !== 'string' && effort !== undefined }), messageId, changeId: change.id };
+  }
+
+  /** ticket 1739: one short field telling the agent what its new chat took from the calling chat. Nothing inherited = no field. */
+  private inheritNote(from: { id: string; title?: string | undefined } | undefined, got: { mode: boolean; account: boolean; model: boolean; effort: boolean }): Data {
+    const parts = (['mode', 'account', 'model', 'effort'] as const).filter((k) => got[k]);
+    if (!from || parts.length === 0) return {};
+    return { inherited: { from: from.id, ...Object.fromEntries(parts.map((k) => [k, true])), note: CONTROL_COPY.inherited(parts) } };
   }
 
   private async send(chatId: string, text: string, delivery: 'queue' | 'now' | 'redirect' | undefined, caller: string | undefined, sw: Switches, verified: string | undefined, attach?: unknown, approved = false): Promise<Data> {
@@ -1255,6 +1295,7 @@ export class CliBridge {
       chosen: H.copy.chosen(AGENT_CHOICE_LABEL[cli as AgentChoice] ?? cli, r.row.model ?? model ?? null),
       ...(att.names.length > 0 ? { attached: att.names, ...(att.images.length > 0 ? { note: H.copy.pictureNote } : {}) } : {}),
       ...(chosenMode.lowered ? { modeLowered: chosenMode.lowered, modeNote: H.copy.modeLowered } : {}),
+      ...(chosenMode.inherited ? { inherited: { from: caller, mode: true, note: CONTROL_COPY.inherited(['mode']) } } : {}),
     };
   }
 
