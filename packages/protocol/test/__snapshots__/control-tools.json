@@ -549,6 +549,98 @@
     }
   },
   {
+    "name": "idx_files_list",
+    "group": "read",
+    "effect": "read",
+    "idempotent": true,
+    "input": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "projectId": {
+          "description": "A project id. Empty means this chat's project.",
+          "type": "string",
+          "format": "uuid",
+          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+        },
+        "path": {
+          "description": "A folder, relative to the project folder. Empty = the top.",
+          "type": "string",
+          "maxLength": 1000
+        },
+        "limit": {
+          "description": "Most rows to return (default 100, at most 300).",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 300
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "idx_file_read",
+    "group": "read",
+    "effect": "read",
+    "idempotent": true,
+    "input": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "projectId": {
+          "description": "A project id. Empty means this chat's project.",
+          "type": "string",
+          "format": "uuid",
+          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+        },
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000,
+          "description": "A file, relative to the project folder."
+        },
+        "maxChars": {
+          "description": "Most characters to return (default 20000, at most 60000).",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 60000
+        }
+      },
+      "required": [
+        "path"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "idx_file_reveal",
+    "group": "read",
+    "effect": "read",
+    "idempotent": true,
+    "input": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "projectId": {
+          "description": "A project id. Empty means this chat's project.",
+          "type": "string",
+          "format": "uuid",
+          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+        },
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000,
+          "description": "A file or folder, relative to the project folder."
+        }
+      },
+      "required": [
+        "path"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
     "name": "idx_project_summary",
     "group": "read",
     "effect": "read",

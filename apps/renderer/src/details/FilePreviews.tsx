@@ -1,4 +1,4 @@
-import { DETAILS } from '#config';
+import { DETAILS, FILE_ERRORS, FILES } from '#config';
 import { AppWindow, ArrowDown, ArrowUp, ChevronRight, Copy, FileQuestion, Maximize2, Minus, Plus, Search, X } from 'lucide-react';
 import { preload } from '../host/preload';
 import { type ReactNode, useEffect, useMemo, useState } from 'react';
@@ -7,6 +7,9 @@ import { LazyMarkdown as Markdown } from '../chat/LazyMarkdown';
 import { copyText } from '../lib/clipboard';
 import { cn } from '../lib/cn';
 import { basename, fileUrl } from '../lib/fileUrl';
+import { useAsync } from '../lib/useAsync';
+import { useClient } from '../store/context';
+import { extOf } from './fileKinds';
 import { Button, EmptyState, IconButton, Input, Reveal, revealGroup, Tooltip } from '../ui';
 import { csvKey, parseCsv, sortRows } from './csv';
 import { type Json, childPath, entriesOf, isContainer, matchPaths, summary } from './jsonTree';
@@ -20,6 +23,8 @@ const C = DETAILS.file.copy;
  * opens only on a click.
  */
 export function NoPreview({ abs, why, title = C.noPreviewTitle, thumbnail = false }: { abs: string; why: string; title?: string; /** ticket 1247 r2: ask the system for a first-page picture (a PDF). */ thumbnail?: boolean }) {
+  // Ticket 1788: a PDF's one button names the kind of app; every other file keeps "Open in default app".
+  const openLabel = thumbnail ? C.openPdf : C.openWithDefault;
   const [thumb, setThumb] = useState<string | null>(null);
   useEffect(() => {
     if (!thumbnail) return undefined;
@@ -37,7 +42,7 @@ export function NoPreview({ abs, why, title = C.noPreviewTitle, thumbnail = fals
       {thumb ? <img data-testid="file-thumbnail" src={thumb} alt={C.firstPage(basename(abs))} className="min-h-24 max-h-details-output min-w-0 max-w-full shrink rounded-md border border-well-border bg-well object-contain" /> : null}
       <EmptyState variant="page" icon={FileQuestion} title={thumb ? C.firstPageTitle : title} description={thumb ? C.firstPageWhy : why}
         // Reveal and Copy path are already in the file's Open in… menu above: the card adds the one way that is missing.
-        action={<Button size="sm" variant="secondary" data-testid="open-default" onClick={() => void preload().openInEditor(abs, 'default')}><AppWindow />{C.openWithDefault}</Button>} />
+        action={<Button size="sm" variant="secondary" data-testid="open-default" onClick={() => void preload().openInEditor(abs, 'default')}><AppWindow />{openLabel}</Button>} />
       </div>
     </div>
   );
@@ -56,8 +61,29 @@ export function MediaPreview({ abs, kind }: { abs: string; kind: 'video' | 'audi
   );
 }
 
-/** ticket 263: an image or SVG (an SVG is shown as a picture, so it cannot run anything): fit, zoom, a checkerboard behind transparency. */
-export function ImagePreview({ abs }: { abs: string }) {
+const CONVERTIBLE: readonly string[] = FILES.convert.extensions;
+
+/**
+ * ticket 263: an image or SVG (an SVG is shown as a picture, so it cannot run anything): fit, zoom, a checkerboard behind transparency.
+ * Ticket 1788: a HEIC / TIFF picture (which Chromium cannot draw) is first made into a PNG by the host (the Mac's own converter); when that fails,
+ * one plain reason and the open-elsewhere card, never a blank frame. `root` and `rel` say where the file is inside the project (the host only converts there).
+ */
+export function ImagePreview({ abs, root, rel }: { abs: string; root?: string | undefined; rel?: string | null | undefined }) {
+  if (!CONVERTIBLE.includes(extOf(abs))) return <PictureStage abs={abs} src={fileUrl(abs)} />;
+  if (!root || !rel) return <NoPreview abs={abs} why={FILE_ERRORS.convert.unsupported} />;
+  return <ConvertedPicture abs={abs} root={root} rel={rel} />;
+}
+
+function ConvertedPicture({ abs, root, rel }: { abs: string; root: string; rel: string }) {
+  const client = useClient();
+  const made = useAsync(() => client.call('files.convertImage', { root, path: rel }), [root, rel]);
+  if (made.status === 'loading') return <p data-testid="image-converting" role="status" className="text-xs text-muted-foreground">{C.converting}</p>;
+  if (made.status === 'error' || made.data === null) return <NoPreview abs={abs} why={FILE_ERRORS.convert.failed} />;
+  if (!made.data.ok) return <NoPreview abs={abs} why={FILE_ERRORS.convert[made.data.reason]} />;
+  return <PictureStage abs={abs} src={made.data.dataUrl} converted />;
+}
+
+function PictureStage({ abs, src, converted = false }: { abs: string; src: string; converted?: boolean }) {
   const [zoom, setZoom] = useState<'fit' | number>('fit');
   const [natural, setNatural] = useState<number | null>(null);
   const [broken, setBroken] = useState(false);
@@ -81,7 +107,7 @@ export function ImagePreview({ abs }: { abs: string }) {
       <div data-testid="image-stage" className="idx-checker min-h-0 flex-1 overflow-auto rounded-md border border-well-border">
         {/* ticket 1247: a click on the picture switches between Fit and actual size (the buttons above still step the zoom). */}
         <Tooltip bare label={zoom === 'fit' ? C.clickToZoom : C.clickToFit}>
-        <img src={fileUrl(abs)} alt={C.imageAlt(basename(abs))} onError={() => setBroken(true)} onLoad={(e) => setNatural(e.currentTarget.naturalWidth)}
+        <img src={src} alt={C.imageAlt(basename(abs))} {...(converted ? { 'data-converted': '' } : {})} onError={() => setBroken(true)} onLoad={(e) => setNatural(e.currentTarget.naturalWidth)}
           aria-description={zoom === 'fit' ? C.clickToZoom : C.clickToFit} onClick={() => setZoom(zoom === 'fit' ? 100 : 'fit')} data-testid="image-picture"
           className={cn('m-auto block', zoom === 'fit' ? 'max-h-full max-w-full cursor-zoom-in object-contain' : 'max-w-none cursor-zoom-out')}
           style={zoom !== 'fit' && natural ? { width: `${(natural * zoom) / 100}px` } : undefined} />

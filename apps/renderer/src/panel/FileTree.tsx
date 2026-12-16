@@ -10,6 +10,7 @@ import { useAsync } from '../lib/useAsync';
 import { dirOf } from '../files/filesReveal';
 import { useClient } from '../store/context';
 import { Button, FileIcon, FoldChevron, FoldScopeContext, MiddleText, Skeleton, Tooltip, useFold } from '../ui';
+import { nestNodes, sortNodes, type FilesSort } from './fileOrder';
 
 /** A folder still loading after FILES_PANEL.slowLoadAfterMs says what it is doing (a huge folder can take seconds); never a silent skeleton. */
 export function SlowLoadNote({ className, text = FILES_PANEL.copy.slowLoad, testId }: { className?: string; text?: string; testId?: string }) {
@@ -22,16 +23,20 @@ export function SlowLoadNote({ className, text = FILES_PANEL.copy.slowLoad, test
  * The rows of one folder, drawn FILES_PANEL.rowChunk at a time (a folder can hold thousands: drawing them all froze the panel), with
  * "Show N more" for the rest and a calm line when the host stopped listing short (entry cap or time box).
  */
-function Rows({ list: all, depth, render }: { list: FileList; depth: number; render: (n: FileNode) => React.ReactNode }) {
+function Rows({ list: all, depth, render }: { list: FileList; depth: number; render: (n: FileNode, nested: FileNode[]) => React.ReactNode }) {
   const [shown, setShown] = useState<number>(FILES_PANEL.rowChunk);
   // Ticket 1782: ignored entries are in the listing; the Files menu switch decides whether they are drawn (dimmed) or left out.
   const showIgnored = useContext(ShowIgnored);
-  const list = (showIgnored ? all : Object.assign(all.filter((n) => !n.ignored), { truncated: all.truncated })) as FileList;
+  const sortBy = useContext(SortBy);
+  const nesting = useContext(NestFiles);
+  const visible = (showIgnored ? all : Object.assign(all.filter((n) => !n.ignored), { truncated: all.truncated })) as FileList;
+  // Ticket 1789: the chosen order (folders first), then related files grouped under their parent (a lock file under package.json). A group counts as one row.
+  const list = useMemo(() => Object.assign(nestNodes(sortNodes(visible, sortBy), nesting), { truncated: visible.truncated }), [visible, sortBy, nesting]);
   const pad = { paddingInlineStart: `calc(var(--idx-size-spacing) * ${2 + depth * 3})` };
   const left = list.length - shown;
   return (
     <>
-      {list.slice(0, shown).map(render)}
+      {list.slice(0, shown).map((g) => render(g.node, g.nested))}
       {left > 0 ? (
         <li role="none"><Button variant="quiet" size="sm" tabIndex={-1} data-show-more style={pad} className="w-full justify-start"
           onClick={(e) => {
@@ -53,7 +58,8 @@ function Rows({ list: all, depth, render }: { list: FileList; depth: number; ren
 
 /** Right-click / menu key on a row: the row's path and element (the menu anchors to it). */
 export type RowMenu = (path: string, el: HTMLElement) => void;
-interface NodeProps { root: string; version: number; node: FileNode; depth: number; selected: string | null; tabStop: string | null; onSelect: (p: string, other?: boolean) => void; onMenu?: RowMenu | undefined }
+const NO_NESTED: readonly FileNode[] = [];
+interface NodeProps { root: string; version: number; node: FileNode; /** Ticket 1789: files nested under this one (a file with some is a fold of its own). */ nested?: readonly FileNode[]; depth: number; selected: string | null; tabStop: string | null; onSelect: (p: string, other?: boolean) => void; onMenu?: RowMenu | undefined }
 
 /**
  * ticket 1247 r2: the files this chat changed (project-relative) and every folder above them. A changed file shows its mark at the row's end,
@@ -70,6 +76,10 @@ export function changedSets(paths: Iterable<string>): { files: ReadonlySet<strin
   }
   return { files, dirs };
 }
+
+/** Ticket 1789: how a folder's rows are ordered (folders first in every choice), and whether related files nest (on by default). */
+export const SortBy = createContext<FilesSort>(FILES_PANEL.sortDefault);
+export const NestFiles = createContext(true);
 
 /** Ticket 1782: draw the entries git ignores (dimmed). On by default. */
 export const ShowIgnored = createContext(true);
@@ -155,7 +165,7 @@ function Children({ root, version, node, depth, selected, tabStop, onSelect, onM
   return (
     <ul role="group" id={panelId} data-indent-guide="" {...(active ? { 'data-guide-active': '' } : {})}
       style={{ '--guide-x': `calc(var(--idx-size-spacing) * ${2 + depth * 3} + var(--idx-size-icon) / 2)` } as React.CSSProperties}>
-      <Rows list={lazy.data.list} depth={depth + 1} render={(c) => <Node key={c.path} root={root} version={version} node={c} depth={depth + 1} selected={selected} tabStop={tabStop} onSelect={onSelect} onMenu={onMenu} />} />
+      <Rows list={lazy.data.list} depth={depth + 1} render={(c, nested) => <Node key={c.path} root={root} version={version} node={c} nested={nested} depth={depth + 1} selected={selected} tabStop={tabStop} onSelect={onSelect} onMenu={onMenu} />} />
     </ul>
   );
 }
@@ -180,14 +190,20 @@ function CompactName({ segs, onCut }: { segs: FileNode[]; onCut: (path: string) 
  * A row. A folder is the one fold primitive (ticket 245): a right chevron before the name, the whole row is the button, and what the
  * user opened is remembered per project (the tree sits in a FoldScope), keyed by the folder's path.
  */
-function Node({ root, version, node, depth, selected, tabStop, onSelect, onMenu }: NodeProps) {
+function Node({ root, version, node, nested = NO_NESTED, depth, selected, tabStop, onSelect, onMenu }: NodeProps) {
   const isDir = node.kind === 'dir';
-  const fold = useFold(isDir ? node.path : null, false);
-  const open = isDir && fold.open;
+  // Ticket 1789: a file with related files nested under it folds like a folder (its chevron toggles; the row itself still opens the file).
+  const nestParent = !isDir && nested.length > 0;
+  const foldable = isDir || nestParent;
+  const fold = useFold(foldable ? node.path : null, false);
+  const holdsSelected = nestParent && selected !== null && nested.some((n) => n.path === selected);
+  // The file opened (or revealed) from elsewhere is one of the nested ones: open its parent so the row is there to mark.
+  useEffect(() => { if (holdsSelected && !fold.open) fold.toggle(); }, [holdsSelected]); // eslint-disable-line react-hooks/exhaustive-deps
+  const open = foldable && fold.open;
   const cuts = useContext(CompactCuts);
   const [chain, setChain] = useState<FileNode[] | null>(null);
   const segs = open && chain && chain.length > 1 ? chain : null;
-  const sticky = open && depth < FILES_PANEL.stickyMaxDepth;
+  const sticky = isDir && open && depth < FILES_PANEL.stickyMaxDepth;
   // Sockets, FIFOs, devices: listed so the tree is honest, but they cannot be read or previewed.
   const special = node.kind === 'other';
   // ticket 1779: a symbolic link shows a small link mark and where it leads; one whose target is gone is dimmed.
@@ -201,7 +217,7 @@ function Node({ root, version, node, depth, selected, tabStop, onSelect, onMenu 
   const gitInfo = gitState ? FILES_GIT.states[gitState] : null;
   // The git mark is the fuller answer in a repository: it stands in for the "changed in this chat" mark on the same row.
   const mark = !gitState && (isDir ? changed.dirs.has(node.path) : changed.files.has(node.path));
-  const hint = special ? 'Special file (socket, pipe or device): no preview' : linkLabel || (ignored ? FILES_PANEL.copy.ignoredHint : '');
+  const hint = special ? 'Special file (socket, pipe or device): no preview' : linkLabel || (ignored ? FILES_PANEL.copy.ignoredHint : '') || (nestParent ? FILES_PANEL.copy.nestedCount(nested.length) : '');
   return (
     <li role="none">
       <Tooltip bare label={hint}>
@@ -219,8 +235,9 @@ function Node({ root, version, node, depth, selected, tabStop, onSelect, onMenu 
         {...(gitState && !isDir ? { 'data-git': gitState } : {})}
         // One tab stop for the whole tree (roving): arrow keys move between rows.
         tabIndex={node.path === tabStop ? 0 : -1}
-        aria-expanded={isDir ? open : undefined}
-        aria-controls={isDir ? fold.buttonProps['aria-controls'] : undefined}
+        {...(nestParent ? { 'data-nest-parent': nested.length } : {})}
+        aria-expanded={foldable ? open : undefined}
+        aria-controls={foldable ? fold.buttonProps['aria-controls'] : undefined}
         aria-selected={node.path === selected}
         aria-disabled={special || undefined}
         aria-description={hint || undefined}
@@ -237,7 +254,9 @@ function Node({ root, version, node, depth, selected, tabStop, onSelect, onMenu 
           gitState && !isDir && GIT_TEXT[gitState],
         )}
       >
-        {isDir ? <FoldChevron open={open} /> : <span aria-hidden className="size-icon shrink-0" />}
+        {nestParent
+          ? <span data-nest-toggle aria-hidden onClick={(e) => { e.stopPropagation(); fold.toggle(e); }} className="grid shrink-0 cursor-pointer place-items-center"><FoldChevron open={open} /></span>
+          : isDir ? <FoldChevron open={open} /> : <span aria-hidden className="size-icon shrink-0" />}
         <FileIcon name={node.name} kind={isDir ? 'dir' : special ? 'other' : 'file'} open={open} />
         {/* ticket 1778: a long name is cut in the middle (its extension stays); the whole name is in the tooltip. data-kit/full-name feed the panel-fit measure (filesFit). */}
         {segs
@@ -256,7 +275,13 @@ function Node({ root, version, node, depth, selected, tabStop, onSelect, onMenu 
         ) : null}
       </button>
       </Tooltip>
-      {open ? <Children root={root} version={version} node={node} depth={depth} selected={selected} tabStop={tabStop} onSelect={onSelect} onMenu={onMenu} panelId={fold.panelProps.id} onChain={setChain} /> : null}
+      {open && isDir ? <Children root={root} version={version} node={node} depth={depth} selected={selected} tabStop={tabStop} onSelect={onSelect} onMenu={onMenu} panelId={fold.panelProps.id} onChain={setChain} /> : null}
+      {open && nestParent ? (
+        <ul role="group" id={fold.panelProps.id} data-nested-group data-indent-guide=""
+          style={{ '--guide-x': `calc(var(--idx-size-spacing) * ${2 + depth * 3} + var(--idx-size-icon) / 2)` } as React.CSSProperties}>
+          {nested.map((c) => <Node key={c.path} root={root} version={version} node={c} depth={depth + 1} selected={selected} tabStop={tabStop} onSelect={onSelect} onMenu={onMenu} />)}
+        </ul>
+      ) : null}
     </li>
   );
 }
@@ -266,6 +291,8 @@ export interface FileTreeProps { root: string; projectId: string; version: numbe
 /** The scope a project's Files folds are remembered under (also read by Expand all / Collapse all). */
 export { filesFoldScope } from './filesFoldScope';
 
+/** What a press on a row's fold does: a nested-file parent folds from its chevron (the row itself opens the file), a folder from the row. */
+const toggler = (row: HTMLElement): HTMLElement => row.querySelector<HTMLElement>('[data-nest-toggle]') ?? row;
 const items = (tree: HTMLElement): HTMLElement[] => [...tree.querySelectorAll<HTMLElement>('[role=treeitem]:not([aria-disabled=true])')];
 /** Tree rows plus a "Show more" control, in document order, so arrows can reach the control. */
 const rowsAndMore = (tree: HTMLElement): HTMLElement[] => [...tree.querySelectorAll<HTMLElement>('[role=treeitem]:not([aria-disabled=true]), [data-show-more]')];
@@ -305,11 +332,11 @@ export function FileTree({ root, projectId, version, nodes, selected, onSelect, 
       case 'End': go(rows.at(-1)); break;
       case 'ArrowRight':
         if (cur.hasAttribute('data-show-more')) break;
-        if (isDir && !expanded) { e.preventDefault(); cur.click(); } else if (isDir && expanded) { const next = rows[i + 1]; if (next && Number(next.dataset.depth) > depth) go(next); }
+        if (isDir && !expanded) { e.preventDefault(); toggler(cur).click(); } else if (isDir && expanded) { const next = rows[i + 1]; if (next && Number(next.dataset.depth) > depth) go(next); }
         break;
       case 'ArrowLeft':
         if (cur.hasAttribute('data-show-more')) { go(rows[i - 1]); break; }
-        if (isDir && expanded) { e.preventDefault(); cur.click(); } else { for (let j = i - 1; j >= 0; j--) if (Number(rows[j]!.dataset.depth) < depth) { go(rows[j]); break; } }
+        if (isDir && expanded) { e.preventDefault(); toggler(cur).click(); } else { for (let j = i - 1; j >= 0; j--) if (Number(rows[j]!.dataset.depth) < depth) { go(rows[j]); break; } }
         break;
       default:
     }
@@ -319,7 +346,7 @@ export function FileTree({ root, projectId, version, nodes, selected, onSelect, 
     <DirTicks.Provider value={dirTicks ?? {}}><CompactCuts.Provider value={cuts}>
       <ul ref={tree} role="tree" aria-label="Project files" className="flex flex-col p-1" onKeyDown={onKeyDown}
         onFocus={(e) => { const p = (e.target as HTMLElement).closest<HTMLElement>('[role=treeitem]')?.dataset.path; if (p) setTabStop(p); }}>
-        <Rows list={nodes} depth={0} render={(n) => <Node key={n.path} root={root} version={version} node={n} depth={0} selected={selected} tabStop={tabStop} onSelect={onSelect} onMenu={onMenu} />} />
+        <Rows list={nodes} depth={0} render={(n, nested) => <Node key={n.path} root={root} version={version} node={n} nested={nested} depth={0} selected={selected} tabStop={tabStop} onSelect={onSelect} onMenu={onMenu} />} />
       </ul>
     </CompactCuts.Provider></DirTicks.Provider>
     </FoldScopeContext.Provider>

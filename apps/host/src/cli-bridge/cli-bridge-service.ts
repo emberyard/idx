@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { AGENT_CHOICE_LABEL, CLI_BRIDGE, COMPOSER, DEFAULT_PROFILE_ID, PRODUCT_NAME, PROTOCOL_VERSION, SIDEBAR_LAYOUT, UNITS, bypassConfirmedFor, phoneStartMode, type AgentChoice } from '@idx/protocol/config';
+import { AGENT_CHOICE_LABEL, CLI_BRIDGE, COMPOSER, DEFAULT_PROFILE_ID, FILES, FILE_ERRORS, PRODUCT_NAME, PROTOCOL_VERSION, SIDEBAR_LAYOUT, UNITS, bypassConfirmedFor, phoneStartMode, type AgentChoice } from '@idx/protocol/config';
 import {
   CONTROL_COPY, CONTROL_GROUP_IDS, CONTROL_GROUPS, CONTROL_LIMITS as L, CONTROL_SETTINGS, ORCH_MCP, PERSON_ONLY, PROJECT_MEMORY, SCOPED_COPY, SCOPED_REFUSED_TOOLS, controlChatState, stricterMode, MODE_STRICTNESS, NO_RUNNING, fullRunning,
   type ChatRunning, type ChatRunningFull, type ControlGroup, type SettingRow,
@@ -58,6 +58,8 @@ export interface CliBridgeDeps {
   rpc?: HostRpc | undefined;
   /** IDX-932: bring a chat or project to the front on the Mac. */
   reveal?: ((p: { projectId: string; sessionId?: string | undefined }) => void) | undefined;
+  /** Ticket 1789: show a path of a project in its Files panel on the Mac (an event each window answers); opens and changes nothing. */
+  showFile?: ((p: { projectId: string; path: string; dir: boolean }) => void) | undefined;
   /** IDX-1764: put stored files in a chat's message box (an event each window answers); never sends. */
   attachToBox?: ((p: { projectId: string; sessionId: string; paths: string[] }) => void) | undefined;
   /** IDX-920: the past-chat tools (they check their own switch, caps and secrets). */
@@ -390,6 +392,9 @@ export class CliBridge {
       case 'idx_approval_answer': return this.answer(a, claimed, caller);
       case PANES_DRIVE.tool: return this.driveBrowser(a, caller);
       case RECALL.tools.bridgeSearch: case RECALL.tools.bridgeRead: return this.pastChats(def.name, a, caller);
+      case 'idx_files_list': return this.filesList(a, caller);
+      case 'idx_file_read': return this.fileRead(a, caller);
+      case 'idx_file_reveal': return this.fileReveal(a, caller);
       case 'idx_search': return this.memoryCall((m) => m.search(caller, this.d.settings.get(), a));
       case 'idx_list_chats': return this.memoryCall((m) => m.listChats(caller, this.d.settings.get(), a));
       case 'idx_read_chat': return this.memoryCall((m) => m.readChat(caller, this.d.settings.get(), a, { anyProject: this.reachOf(caller, 'idx_read_chat') === 'all', onNamedRead: (c) => { this.record({ key: 'idx_read_chat', tool: 'idx_read_chat', what: CHAT_LINK.copy.namedRead(c.title), caller, group: 'read' }); }, ...(this.scopeCaller(caller) === 'teamLead' ? { otherProject: MASTER_CHAT.copy.otherProject } : {}) }));
@@ -1660,6 +1665,84 @@ export class CliBridge {
     });
     if (!out.ok) throw new ControlError('failed', out.error ?? PANES_DRIVE.copy.noAnswer);
     return { tabId: out.tabId ?? null, url: out.url ?? null, title: out.title ?? null, ...(out.text ? { text: out.text } : {}) };
+  }
+
+  // ── Files (ticket 1789): the Files panel's reads. Same host methods as the panel, so the same project jail, limits and plain reasons. Never writes. ──
+
+  private async fileProject(a: Record<string, unknown>, caller: string | undefined): Promise<{ id: string; root: string }> {
+    const id = (typeof a.projectId === 'string' ? a.projectId : undefined) ?? await this.callerProject(caller);
+    if (!id) throw new ControlError('bad_input', FILES.tools.copy.noProject);
+    const p = (await this.rpc()('project.list', { includeArchived: false })).find((x) => x.id === id);
+    if (!p) throw new ControlError('not_found', FILES.tools.copy.notFound);
+    return { id: p.id, root: p.path };
+  }
+
+  /** A path inside the project, as the host reads it: relative, no `..` out of the folder. */
+  private filePath(a: Record<string, unknown>, root: string): string {
+    let raw = typeof a.path === 'string' ? a.path.trim() : '';
+    const base = root.replace(/\/+$/, '');
+    if (raw === base) raw = '';
+    else if (raw.startsWith(`${base}/`)) raw = raw.slice(base.length + 1); // an absolute path of the project reads as the relative one
+    const rel = raw.replace(/^\/+/, '').replace(/\/+$/, '');
+    if (rel.split('/').some((seg) => seg === '..')) throw new ControlError('not_allowed', FILES.tools.copy.outside);
+    return rel;
+  }
+
+  /** The panel's plain sentence for a failed file call (the host sets `fileError` on it), else the generic failure. */
+  private fileFailure(err: unknown): ControlError {
+    const kind = (err as { data?: { fileError?: keyof typeof FILE_ERRORS.copy } } | null)?.data?.fileError;
+    if (kind && FILE_ERRORS.copy[kind]) return new ControlError(kind === 'not-found' ? 'not_found' : kind === 'outside-project' ? 'not_allowed' : 'failed', FILE_ERRORS.copy[kind]);
+    return err instanceof ControlError ? err : new ControlError('failed', CONTROL_COPY.failed);
+  }
+
+  private async filesList(a: Record<string, unknown>, caller: string | undefined): Promise<Data> {
+    const { id, root } = await this.fileProject(a, caller);
+    const dir = this.filePath(a, root);
+    const limit = Math.min(typeof a.limit === 'number' ? a.limit : FILES.tools.listDefault, FILES.tools.listMax);
+    let r;
+    try { r = await this.rpc()('files.tree', { root, dir, depth: 1 }); } catch (e) { throw this.fileFailure(e); }
+    const rows = r.entries.slice(0, limit).map((e) => ({
+      name: e.name, path: e.path, kind: e.kind, ...(e.size !== undefined && e.kind === 'file' ? { size: e.size } : {}),
+      ...(e.mtimeMs !== undefined ? { modified: e.mtimeMs } : {}), ...(e.ignored ? { ignoredByGit: true } : {}),
+      ...(e.link ? { link: { target: clip(e.link.target, FILES.tools.pathMax), outsideProject: e.link.outside, broken: e.link.broken } } : {}),
+    }));
+    return { projectId: id, path: dir, entries: rows, total: r.entries.length, moreRows: Math.max(0, r.entries.length - rows.length), listedInPart: r.truncated, ...(r.limit ? { why: r.limit } : {}) };
+  }
+
+  private async fileRead(a: Record<string, unknown>, caller: string | undefined): Promise<Data> {
+    const { id, root } = await this.fileProject(a, caller);
+    const path = this.filePath(a, root);
+    if (path === '') throw new ControlError('bad_input', 'Give the file to read.');
+    const maxChars = Math.min(typeof a.maxChars === 'number' ? a.maxChars : FILES.tools.readDefaultChars, FILES.tools.readMaxChars);
+    let f;
+    try { f = await this.rpc()('files.read', { root, path, as: 'text' }); } catch (e) { throw this.fileFailure(e); }
+    if (f.kind === 'binary') return { projectId: id, path, kind: 'binary', size: f.size, reason: FILES.tools.copy.binary };
+    if (f.kind === 'too_large') return { projectId: id, path, kind: 'too_large', size: f.size, reason: FILE_ERRORS.copy['too-large'] };
+    // Lines that look like a key or token are hidden, as every other tool hides them; the rest of the file is returned as it is.
+    let masked = 0;
+    const text = (f.content ?? '').split('\n').map((line) => (CLI_BRIDGE.secretPatterns.some((p) => p.test(line)) ? (masked++, FILES.tools.copy.hiddenLine) : line)).join('\n');
+    const cut = text.length > maxChars;
+    return {
+      projectId: id, path, kind: 'text', size: f.size, text: cut ? text.slice(0, maxChars) : text, truncated: cut || f.shownBytes !== undefined,
+      ...(f.charset && f.charset !== 'utf8' ? { charset: f.charset } : {}),
+      ...(f.shownBytes !== undefined ? { shownBytes: f.shownBytes, partial: FILE_ERRORS.partial(`${f.shownBytes} bytes`, `${f.size} bytes`) } : {}),
+      ...(masked > 0 ? { hiddenLines: masked } : {}),
+      note: FILES.tools.copy.textIsData,
+    };
+  }
+
+  private async fileReveal(a: Record<string, unknown>, caller: string | undefined): Promise<Data> {
+    const { id, root } = await this.fileProject(a, caller);
+    const path = this.filePath(a, root);
+    if (path === '') throw new ControlError('bad_input', 'Give the file or folder to show.');
+    // The same jail the panel's own reads use: the path must exist inside the project (a read of its folder, never of the file).
+    let siblings;
+    try { siblings = await this.rpc()('files.tree', { root, dir: path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '', depth: 1 }); } catch (e) { throw this.fileFailure(e); }
+    const entry = siblings.entries.find((e) => e.path === path);
+    if (!siblings.truncated && !entry) throw new ControlError('not_found', FILE_ERRORS.copy['not-found']);
+    if (!this.d.showFile) throw new ControlError('failed', FILES.tools.copy.notWired);
+    this.d.showFile({ projectId: id, path, dir: entry?.kind === 'dir' });
+    return { shown: true, projectId: id, path, note: FILES.tools.copy.shown };
   }
 
   private async callerProject(caller: string | undefined): Promise<string | null> {
