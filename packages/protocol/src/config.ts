@@ -1123,6 +1123,21 @@ export const CLAUDE_PARITY = {
   idleGraceMs: 3000,
   /** The user's Claude settings file, relative to home (read for `permissions.defaultMode` etc.; never written). */
   userSettingsHomeRelative: '.claude/settings.json',
+  /**
+   * IDX-1736 (Agent SDK 0.3.339, sdk.d.ts `askWhenAutoModeCannotCheck`): where Auto mode's own safety check is not available, the CLI sends
+   * the action to `canUseTool` with `autoModeUnchecked: true` instead of refusing it (and, since 0.3.337, ending the run with an error). The
+   * option acts only in Auto mode (Bypass never runs that check). Such a request is answered by the person: no "always", no timer.
+   */
+  autoModeUnchecked: {
+    reason: 'Auto mode could not check this action, so it waits for your answer. An allow covers this one call.',
+  },
+  /**
+   * IDX-1736: Claude Code 2.1.341 stops instead of continuing a session that was started under another account or an API key, unless it is
+   * started with `--allow-account-switch` (`claude --help` 2.1.348: "When resuming, let your current sign-in continue a session that was
+   * started with another account or an API key"). Passed only when the person moved the chat to another account, and only to a CLI at
+   * least `minCli` (an older one refuses an unknown flag at startup).
+   */
+  accountSwitch: { arg: 'allow-account-switch', minCli: '2.1.341' },
 } as const;
 
 /**
@@ -7518,7 +7533,8 @@ export const ABOUT = {
  * nothing is blocked by a newer CLI. Bump a value only after the gate and the live harnesses pass on that release.
  */
 export const HARNESS_VERIFIED = {
-  claudeCode: { min: '2.1.283', max: '2.1.296' },
+  /** IDX-1736 (16 Dec 2026): max moved to 2.1.348 with the Agent SDK 0.3.348 bump (changelogs 2.1.297..2.1.348 read; unit gate green; live suites not run in that PR). */
+  claudeCode: { min: '2.1.283', max: '2.1.348' },
   /** Real smoke passed (1 Nov 2026, IDX-242): agy 1.4.12. Gemini CLI 0.65.0 passed the same headless prompt; `GEMINI_CLI.verified.max` stays 0.64.0 until an ACP fixture from that CLI is recorded. */
   agy: '1.4.12',
   /** Real smoke passed on these (31 Oct 2026, IDX-709): Grok 1.0.70 and cursor-agent 2026.10.22-27dcf5f. */

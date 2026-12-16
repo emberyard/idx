@@ -160,6 +160,8 @@ export interface DriverPermission {
   allowAlways: boolean;
   defaultToNo: boolean;
   isQuestion: boolean;
+  /** IDX-1736 (Claude Auto mode): the mode's own safety check did not run for this call; only the person answers it (no timer, no "always"). */
+  autoModeUnchecked?: boolean | undefined;
 }
 
 export type PermissionAnswer =
@@ -331,6 +333,11 @@ export interface StartOptions {
    * observe and direct workers. Claude takes it through the SDK; other agents later, one by one after a live check. Absent = not offered.
    */
   idxServer?: IdxServerSpec | undefined;
+  /**
+   * IDX-1736 (Claude, resume only): the person moved this chat to another account, so the CLI may continue a session started under another
+   * sign-in (`--allow-account-switch`, CLI 2.1.341+; the driver leaves it out for an older or unknown CLI). Absent = the CLI's own check.
+   */
+  allowAccountSwitch?: boolean | undefined;
 }
 /** IDX-1271: how to start the app's MCP server for one chat. */
 export interface IdxServerSpec {

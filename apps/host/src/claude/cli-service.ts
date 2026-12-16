@@ -76,6 +76,8 @@ export class ClaudeCliService {
   private lastFound: string | null = null;
   /** Paths whose `--version` answered like Claude Code. */
   private readonly verified = new Set<string>();
+  /** IDX-1736: the version each verified path printed (refreshed by every pre-flight `check`). */
+  private readonly versions = new Map<string, string>();
   private readonly env: Readonly<Record<string, string | undefined>>;
   private readonly home: string;
   private readonly io: ResolverIo;
@@ -136,7 +138,8 @@ export class ClaudeCliService {
     if (!r.found) throw claudeNotFoundError(this.notFound(r));
     if (!this.verified.has(r.path)) {
       const ver = await this.run(r.path, CLAUDE_CLI.versionArgs, CLAUDE_CLI.versionTimeoutMs);
-      if (ver.code !== 0 || !parseVersion(ver.stdout)) {
+      const parsed = ver.code === 0 ? parseVersion(ver.stdout) : undefined;
+      if (!parsed) {
         this.invalidate();
         throw claudeNotFoundError({
           found: false, path: r.path, signedIn: null, tried: r.tried, error: notWorking(r.path, ver),
@@ -144,9 +147,15 @@ export class ClaudeCliService {
         });
       }
       this.verified.add(r.path);
+      this.versions.set(r.path, parsed);
     }
     this.found(r.path);
     return r.path;
+  }
+
+  /** IDX-1736: the version `claude --version` printed for this path when it was last checked; undefined = not known (never guessed). */
+  versionOf(path: string): string | undefined {
+    return this.versions.get(path);
   }
 
   /** IDX-47 pre-flight: found? which version? signed in? Always a fresh lookup (Home / Settings ▸ Check). */
@@ -160,11 +169,13 @@ export class ClaudeCliService {
     const version = ver.code === 0 ? parseVersion(ver.stdout) : undefined;
     if (!version) {
       this.verified.delete(r.path);
+      this.versions.delete(r.path);
       const error = notWorking(r.path, ver);
       this.deps.log?.(`claude check: ${error}`);
       return { ...base, found: false, signedIn: null, error };
     }
     this.verified.add(r.path);
+    this.versions.set(r.path, version);
     const auth = await this.run(r.path, CLAUDE_CLI.authStatusArgs, CLAUDE_CLI.authTimeoutMs);
     let signedIn: boolean | null = null;
     let authMethod: string | undefined;

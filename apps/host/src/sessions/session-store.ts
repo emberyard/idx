@@ -92,7 +92,7 @@ interface PermissionRow {
 
 /** Optional driver-contract detail stored in `permissions.meta`. */
 const PERMISSION_META_KEYS = [
-  'toolUseId', 'title', 'description', 'displayName', 'blockedPath', 'decisionReason', 'allowAlways', 'defaultToNo', 'isQuestion', 'elicitation',
+  'toolUseId', 'title', 'description', 'displayName', 'blockedPath', 'decisionReason', 'allowAlways', 'defaultToNo', 'isQuestion', 'elicitation', 'autoModeUnchecked',
 ] as const satisfies ReadonlyArray<keyof Permission>;
 type PermissionMeta = Partial<Pick<Permission, (typeof PERMISSION_META_KEYS)[number]>>;
 
@@ -518,6 +518,19 @@ export class SessionStore {
       return { ts: r.ts, ...(typeof u.model === 'string' ? { model: u.model } : {}), ...(typeof u.requestedModel === 'string' ? { requestedModel: u.requestedModel } : {}), ...(typeof u.profileId === 'string' ? { profileId: u.profileId } : {}) };
     }
     return undefined;
+  }
+
+  /**
+   * IDX-1736: true when a reply of this chat was made under another account than `profileId` (the person moved the chat; IDX never moves
+   * one by itself). Read from the stored usage parts (`profileId`, ticket 187); a reply with no account recorded does not count.
+   */
+  repliedUnderOtherAccount(sessionId: string, profileId: string): boolean {
+    const rows = this.db.prepare(`SELECT ts, parts FROM messages WHERE session_id = ? AND parts LIKE '%"type":"usage"%' AND parts LIKE '%"profileId":%'`).all(sessionId) as Array<{ ts: number; parts: string }>;
+    for (const r of rows) {
+      const u = (parseColumn<Array<Record<string, unknown>>>(r.parts, [], { table: 'messages', id: String(r.ts), column: 'parts' })).find((p) => p.type === 'usage');
+      if (typeof u?.profileId === 'string' && u.profileId !== profileId) return true;
+    }
+    return false;
   }
 
   /** IDX-1519: the running `total_cost_usd` the CLI reported at this chat's newest turn (forks carry the copied history's), or undefined when none was stored. */

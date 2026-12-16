@@ -346,7 +346,7 @@ export class ApprovalService {
     this.d.settings.set({ approvalBypassOffered: offered, ...(accept ? { approvalBypassAllowed: add(s.approvalBypassAllowed ?? {}, projectId, key) } : {}) });
   }
 
-  plan(sessionId: string, permission: { id: string; tool: string; input: unknown }): { autoAllowAt?: number } {
+  plan(sessionId: string, permission: { id: string; tool: string; input: unknown; autoModeUnchecked?: boolean | undefined }): { autoAllowAt?: number } {
     const info = this.d.session(sessionId);
     if (!info || info.mode === 'bypass') return {};
     const shipHeld = this.#shipHold(sessionId, permission.tool, permission.input);
@@ -366,7 +366,8 @@ export class ApprovalService {
     // IDX-1183 (R3-04): nothing is answered for the person unless they chose it. "If I don't answer" is the only rule here and it does what it
     // says: Never = never, N s = after N s, whether or not anyone is looking. (Was: a safe request in a chat nobody had in focus, the Inbox
     // included, was allowed at once, whatever this setting said.)
-    if (timeoutSec === APPROVALS.timeout.never || j.level === 'serious') { this.#dropTimer(permission.id); return {}; }
+    // IDX-1736: Auto mode's own check did not run for this call; the SDK lets it through only because a person answers, so no countdown.
+    if (timeoutSec === APPROVALS.timeout.never || j.level === 'serious' || permission.autoModeUnchecked === true) { this.#dropTimer(permission.id); return {}; }
     if (j.level === 'safe') {
       this.#timer(permission.id, timeoutSec * APPROVALS.secondMs, () => this.#fire(sessionId, permission.id, timeoutSec));
       return { autoAllowAt: this.d.now() + timeoutSec * APPROVALS.secondMs };

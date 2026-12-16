@@ -1,0 +1,7 @@
+{
+  "headline": "Claude chats keep up with the newest Claude Code",
+  "fixed": [
+    "In Auto mode, an action Claude Code could not safety-check now waits on a card for your answer instead of being refused and ending the reply.",
+    "A Claude chat you move to another account continues the same conversation on newer Claude Code versions, which otherwise stop such a resume."
+  ]
+}

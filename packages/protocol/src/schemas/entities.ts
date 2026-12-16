@@ -1067,6 +1067,8 @@ export const Permission = z.object({
   allowAlways: z.boolean().optional(),
   defaultToNo: z.boolean().optional(),
   isQuestion: z.boolean().optional(),
+  /** IDX-1736 (Claude Auto mode): the mode's own safety check did not run for this call; never answered by a timer. */
+  autoModeUnchecked: z.boolean().optional(),
   /** ticket 190: when the judge will allow this request itself (a SAFE one, after the timeout); absent = it waits for the user. Not stored. */
   autoAllowAt: Timestamp.optional(),
   /** IDX-585: how risky the judge thinks this is, with the reason. Computed by the host when the request is sent or read back; not stored. */

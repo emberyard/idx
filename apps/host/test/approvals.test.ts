@@ -72,6 +72,16 @@ describe('smart approvals (ticket 179)', () => {
     expect(a.entries()[0]).toMatchObject({ outcome: 'allowed-timeout', level: 'safe' });
   });
 
+  it('IDX-1736: a call Auto mode could not check never gets the countdown, even a SAFE one with a chosen timeout', async () => {
+    settings = { approvalTimeoutSec: 30 };
+    mode = 'auto';
+    const a = make();
+    expect(a.plan('s1', { ...req('p1', 'Bash', safe), autoModeUnchecked: true })).toEqual({});
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(allowed).toEqual([]);
+    expect(a.plan('s1', req('p2', 'Bash', safe))).toEqual({ autoAllowAt: now + 30_000 }); // an ordinary one keeps the person's rule
+  });
+
   it('the user answering first cancels the timer and is logged as theirs', async () => {
     settings = { approvalTimeoutSec: 30 };
     const a = make();

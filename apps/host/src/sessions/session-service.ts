@@ -4302,6 +4302,8 @@ export class SessionService {
         // IDX-1519: Claude Code restores the session's earlier spend into a resumed call's totals; the reply's cost is the total minus it.
         const prior = this.store.lastTotalCost(session.id);
         if (prior !== undefined) opts.priorTotalCostUsd = prior;
+        // IDX-1736: the person moved this chat to another account (setAccount); Claude Code 2.1.341+ stops such a resume without the flag.
+        if (this.store.repliedUnderOtherAccount(session.id, session.profileId)) opts.allowAccountSwitch = true;
       }
       if (from.kind === 'resume') await procContext.run(ctx, () => entry.driver.resume({ ...opts, providerSessionId: from.providerSessionId, fork: from.fork, ...(from.at ? { resumeAt: from.at } : {}) }));
       else await procContext.run(ctx, () => entry.driver.start(opts));
@@ -4712,6 +4714,7 @@ export class SessionService {
       ...(p.blockedPath === undefined ? {} : { blockedPath: p.blockedPath }),
       ...(p.decisionReason === undefined ? {} : { decisionReason: p.decisionReason }),
       ...(p.elicitation === undefined ? {} : { elicitation: p.elicitation }),
+      ...(p.autoModeUnchecked === true ? { autoModeUnchecked: true } : {}),
     };
     const earlier = this.store.getPermission(permission.id);
     if (earlier) { this.onPermissionRevised(sessionId, earlier, p); return; }

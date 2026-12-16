@@ -22,6 +22,7 @@ import { PermissionBroker } from './permissions.js';
 import { TurnTracker, turnDurationMs } from './turn.js';
 import type { SaveImage } from './sessions.js';
 import { diagnoseStart, startNoOutputMs } from '@idx/protocol/config-start-failure';
+import { compareVersions } from '@idx/protocol/config-compat';
 import { groupSpawner, newStdoutTap, realQuery, realSessionFns, type QueryFn, type QueryHandle, type SessionStoreFns } from './transport.js';
 
 export interface ClaudeDriverConfig {
@@ -46,6 +47,8 @@ export interface ClaudeDriverConfig {
   promptSuggestions?: (() => boolean) | undefined;
   /** IDX-739: the host's Bypass settings, read at every tool call (secret switch, "Always ask for this kind"). Absent = defaults. */
   bypassPolicy?: (() => { askSecrets: boolean; alwaysAsk: readonly string[]; heldCategories?: readonly HeldCategory[] | undefined; shipHold?: ((tool: string, input: unknown) => string | null) | undefined; shipHoldOnly?: ((tool: string, input: unknown) => string | null) | undefined; selfKillWarn?: ((tool: string, input: unknown) => { kind: string; reason: string } | null) | undefined }) | undefined;
+  /** IDX-1736: the version of the `claude` this driver spawns (`claude --version`, read at each launch); undefined = not known. */
+  claudeVersion?: (() => string | undefined) | undefined;
   /** ticket 271: saves a picture a tool returned (a Read of a PNG, a screenshot) as a file and returns its path; null = not kept. Absent = pictures stay the text "[image]". */
   saveImage?: SaveImage | undefined;
 }
@@ -61,6 +64,10 @@ const errorMessage = (e: unknown): string => (e instanceof Error ? e.message : S
 /** IDX-158: stderr kept per CLI, and how much of it a failure shows. */
 const STDERR_TAIL_CHARS = 4000;
 const STDERR_TAIL_SHOWN = 600;
+
+/** IDX-1736: true when this `claude` knows `--allow-account-switch` (an older one refuses an unknown flag at startup; unknown = no). */
+export const cliHasAccountSwitch = (version: string | undefined): boolean =>
+  version !== undefined && /^\d+\.\d+\.\d+/.test(version) && compareVersions(version, CLAUDE_PARITY.accountSwitch.minCli) >= 0;
 
 /** IDX-551: nothing came from the CLI within the start wait. */
 class NoOutputError extends Error { name = 'NoOutputError'; }
@@ -524,6 +531,7 @@ export class ClaudeDriver implements ClaudeSessionDriver {
       ...(this.#cfg.agentProgressSummaries === undefined ? {} : { agentProgressSummaries: this.#cfg.agentProgressSummaries() }),
       ...(this.#cfg.chrome === undefined ? {} : { chrome: this.#cfg.chrome() }),
       ...(this.#cfg.promptSuggestions === undefined ? {} : { promptSuggestions: this.#cfg.promptSuggestions() }),
+      ...(opts.allowAccountSwitch === true && ids.resume !== undefined && cliHasAccountSwitch(this.#cfg.claudeVersion?.()) ? { allowAccountSwitch: true } : {}),
       onAutomationAttempt: (command, blocked) => { this.events.emit('automationAttempt', { command, blocked }); },
       midRun: { tracker: this.#midRun, onAsk: (quotes) => { this.#noteReask(quotes.length); } },
     }), stderr: onStderr, spawnClaudeCodeProcess: groupSpawner(onStderr, tap) } });
