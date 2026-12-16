@@ -94,8 +94,8 @@ describe('limitsRow and limitChip', () => {
     expect(row(usage(100, H, { status: 'rejected' }))).toMatchObject({ left: 0, low: false, reached: true });
   });
   it('writes the message-box figure and leaves it out when not reported', () => {
-    expect(limitChip(row(usage(65, 37 * H)))?.text).toBe('35% left \u00b7 1d 13h');
-    expect(limitChip(row(usage(61, undefined)))?.text).toBe('39% left');
+    expect(limitChip(row(usage(65, 37 * H)))?.text).toMatch(/^Week 35% left \u00b7 resets .+ \d\d:\d\d$/);
+    expect(limitChip(row(usage(61, undefined)))?.text).toBe('Week 39% left');
     expect(limitChip(row(undefined))).toBeUndefined();
     expect(limitChip(undefined)).toBeUndefined();
   });

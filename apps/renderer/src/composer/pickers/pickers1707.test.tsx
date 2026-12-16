@@ -95,8 +95,8 @@ describe('ticket 1707: figures above the box', () => {
     const none = stripFigures(base);
     expect(none.map((f) => [f.id, f.known])).toEqual([['context', false], ['plan', false], ['week', false]]);
     expect(none[0]!.text).toBe(F.notReported(F.what.context, 'Grok'));
-    const read = stripFigures({ ...base, contextPct: 42.4, contextReports: true, plan: { left: 61, resetIn: '2h', low: false, reached: false }, week: { used: 30, left: '4d' } });
-    expect(read.map((f) => f.text)).toEqual([F.context(42), F.plan(61, '2h'), F.week(30, '4d')]);
+    const read = stripFigures({ ...base, contextPct: 42.4, contextReports: true, plan: { left: 61, resetIn: '2h', resetDate: 'Today 18:00', windowShort: '5-hour', windowId: 'five_hour', low: false, reached: false }, week: { id: 'seven_day', short: 'Week', left: 70, resetIn: '4d', resetDate: 'Thu 03:10' } });
+    expect(read.map((f) => f.text)).toEqual([F.context(42), '5-hour 61% left · resets Today 18:00', 'Week 70% left · resets Thu 03:10']);
     expect(stripFigures({ ...base, perToken: true }).map((f) => f.id)).toEqual(['context', 'plan']);
     expect(stripFigures({ ...base, refused: { short: 'Not usable', hover: 'x' } })[1]).toMatchObject({ text: 'Not usable', tone: 'reached' });
     expect(stripFigures({ ...base, contextReports: true, started: false })[0]).toMatchObject({ known: true, text: F.context(0) });

@@ -53,6 +53,15 @@ export const LIMIT_VIEW = {
       /** Antigravity reports one bucket per model group. */
       groupFiveHour: (group: string): string => `${group} · 5-hour window`,
       groupWeek: (group: string): string => `${group} this week`,
+      /** ticket 1754: the short names that stand before a figure ("Week 1% left"). An unknown window says its raw id. */
+      short: {
+        fiveHour: '5-hour',
+        week: 'Week',
+        month: 'Month',
+        modelWeek: (model: string): string => `Week \u00b7 ${model}`,
+        groupFiveHour: (group: string): string => `${group} \u00b7 5-hour`,
+        groupWeek: (group: string): string => `${group} \u00b7 Week`,
+      },
     },
     /** A share USED, beside a bar: both figures, "81% used · 19% left". The word is always beside the number. */
     figure: (usedPct: number): string => `${usedPct}% used · ${Math.max(0, 100 - usedPct)}% left`,
@@ -145,8 +154,12 @@ export const LIMITS_TABLE = {
     useFirstLine: (account: string, window: string, leftPercent: number, when: string): string => `${account} \u00b7 ${window} \u00b7 ${leftPercent}% left \u00b7 resets in ${when}`,
     notReported: 'Not reported',
     payPerUse: 'Pay per use',
-    /** Message box: "35% left \u00b7 1d 13h" (what is left, then the time to reset). */
-    chip: (leftPercent: number, when: string | undefined): string => (when ? `${leftPercent}% left \u00b7 ${when}` : `${leftPercent}% left`),
-    chipHover: (account: string, name: string, leftPercent: number, resets: string | undefined): string => `${account} \u00b7 ${name} \u00b7 ${leftPercent}% left${resets ? ` \u00b7 resets ${resets}` : ''}`,
+    /** ticket 1754: ONE figure convention on every surface: the window, what is LEFT, then the reset as a clock day ("Week 1% left \u00b7 resets Thu 03:10"). */
+    figure: (window: string, leftPercent: number, clock: string | undefined): string => `${window} ${leftPercent}% left${clock ? ` \u00b7 resets ${clock}` : ''}`,
+    /** The same figure without the reset (a narrow chip). */
+    figureShort: (window: string, leftPercent: number): string => `${window} ${leftPercent}% left`,
+    /** The hover form: the countdown lives here. */
+    figureHover: (window: string, leftPercent: number, countdown: string | undefined, clock: string | undefined): string => `${window}: ${leftPercent}% left${clock ? `, resets ${clock}` : ''}${countdown ? ` (in ${countdown})` : ''}`,
+    chipHover: (account: string, name: string, leftPercent: number, resets: string | undefined, countdown?: string): string => `${account} \u00b7 ${name} \u00b7 ${leftPercent}% left${resets ? ` \u00b7 resets ${resets}` : ''}${countdown ? ` (in ${countdown})` : ''}`,
   },
 } as const;

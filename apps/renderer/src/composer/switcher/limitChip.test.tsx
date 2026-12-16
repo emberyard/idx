@@ -23,14 +23,14 @@ const work = makeProfile({ id: 'work', label: 'Work', kind: 'claude-subscription
 beforeEach(() => { act(() => { useAccountMeta.setState({ usage: {}, details: {}, loaded: true }); useSwitcher.getState().close(); }); });
 
 describe('message box: what is left on this chat\'s account', () => {
-  it('shows "39% · 2d 5h" beside the model name', async () => {
+  it('shows "Week 39% left · resets <day> <time>" beside the model name', async () => {
     const now = Date.now();
     act(() => useAccountMeta.setState({ usage: { work: { accountId: 'work', updatedAt: now, windows: [{ id: 'seven_day', percent: 61, resetsAt: now + 53 * H + 30_000, at: now }] } } } as never));
     renderWithIdx(<Composer />, { client: client(), state: chat([work], 'work') });
     const chip = await screen.findByRole('button', { name: /^Model: Opus/ });
     expect(chip.textContent).not.toMatch(/%/); // ticket 1707: no usage text on a picker word
     const limit = await waitForFigure();
-    expect(limit).toHaveTextContent(/^39% left · 2d 5h$/);
+    expect(limit).toHaveTextContent(/^Week 39% left · resets .+ \d\d:\d\d$/);
     expect(limit).toHaveAttribute('data-tone', 'calm');
   });
   it('turns amber only when the account is low', async () => {
@@ -38,7 +38,7 @@ describe('message box: what is left on this chat\'s account', () => {
     act(() => useAccountMeta.setState({ usage: { work: { accountId: 'work', updatedAt: now, windows: [{ id: 'seven_day', percent: 90, resetsAt: now + 5 * H, at: now }] } } } as never));
     renderWithIdx(<Composer />, { client: client(), state: chat([work], 'work') });
     const limit = await waitForFigure();
-    expect(limit).toHaveTextContent(/^10% left · 5h$/);
+    expect(limit).toHaveTextContent(/^Week 10% left · resets .+ \d\d:\d\d$/);
     expect(limit).toHaveAttribute('data-tone', 'near');
     expect(limit.className).toContain('text-attn-text');
   });

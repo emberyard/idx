@@ -49,6 +49,9 @@ interface Entry {
   plan: string | undefined;
   left: number | undefined;
   resetIn: string | undefined;
+  /** ticket 1754: the window the figure is about and its reset as a clock day. */
+  windowShort?: string | undefined;
+  resetDate?: string | undefined;
   bar: ReturnType<typeof limitBarOf> | undefined;
   useFirst: boolean;
   note: string | undefined;
@@ -101,7 +104,7 @@ export function useAccountChoices({ ownAgentOnly = false }: { /** ticket 1707: t
       const note = row.left !== undefined || reach ? undefined : capabilitiesOf(p).billing === 'per-token' ? T.payPerUse : isLocalAccount(p) ? C.localMeta : T.notReported;
       // ticket 1672: the row is the all-models figure (model '' binds no per-model window); a model's own cap is the quiet note.
       const cap = modelCaps[p.id];
-      return { cap: cap?.model ? LIMIT_REACHED.copy.modelTitle(cap.model, cap.resetsAt !== undefined ? whenText(cap.resetsAt, now) : null) : undefined, profile: p, name: accountTag(p, offered) ?? agentNameOf(p), plan: planOf(details[p.id]), left: reach ? 0 : row.left, resetIn: row.resetIn, bar: reach ? limitBar({ percent: 100, reached: true }) : tight && row.left !== undefined ? limitBarOf(tight) : undefined, useFirst: reach ? false : useFirst, note, low: reach ? false : row.low, reached: reach ? true : row.reached, refusal: undefined };
+      return { cap: cap?.model ? LIMIT_REACHED.copy.modelTitle(cap.model, cap.resetsAt !== undefined ? whenText(cap.resetsAt, now) : null) : undefined, profile: p, name: accountTag(p, offered) ?? agentNameOf(p), plan: planOf(details[p.id]), left: reach ? 0 : row.left, resetIn: row.resetIn, windowShort: row.windowShort ?? row.window, resetDate: row.resetDate, bar: reach ? limitBar({ percent: 100, reached: true }) : tight && row.left !== undefined ? limitBarOf(tight) : undefined, useFirst: reach ? false : useFirst, note, low: reach ? false : row.low, reached: reach ? true : row.reached, refusal: undefined };
     };
     const by = new Map<string, Group>();
     for (const p of pool) {
@@ -166,7 +169,7 @@ export function AccountList({ choices, onPicked, heading, footer }: { choices: A
           </div>
           {g.entries.map((a) => {
             const inUse = a.profile.id === profile.id;
-            const figure = a.refusal !== undefined ? `${ACCOUNT_REFUSED.short} \u00b7 ${a.refusal}` : a.reached ? C.reached : a.left !== undefined ? C.left(a.left, a.resetIn) : (a.note ?? '');
+            const figure = a.refusal !== undefined ? `${ACCOUNT_REFUSED.short} \u00b7 ${a.refusal}` : a.reached ? C.reached : a.left !== undefined ? C.left(a.windowShort ?? '', a.left, a.resetDate) : (a.note ?? '');
             const toneText = a.refusal !== undefined || a.reached ? limitTextTone('reached') : a.low ? limitTextTone('near') : 'text-muted-foreground';
             return (
               <Row key={a.profile.id} variant="selectable" size="lg" title={a.name} titleData={{ 'data-account-name': '' }} selected={inUse} onClick={() => { onPicked(); choices.choose(a.profile); }}
@@ -175,7 +178,7 @@ export function AccountList({ choices, onPicked, heading, footer }: { choices: A
                 note={<span className="flex min-w-0 flex-col gap-1 pb-1">
                   {a.bar ? <LimitMeter bar={a.bar} label={`${a.name} ${figure}`} className="w-full" attrs={{ 'data-account-bar': true }} /> : null}
                   <span className="flex min-w-0 flex-wrap items-center gap-x-2">
-                    <span data-account-left className={cn('type-meta tabular-nums', toneText)}>{figure}</span>
+                    <Tooltip label={a.left !== undefined && !a.reached && a.refusal === undefined ? C.leftHover(a.windowShort ?? '', a.left, a.resetIn, a.resetDate) : figure}><span data-account-left className={cn('type-meta tabular-nums', toneText)}>{figure}</span></Tooltip>
                     {a.cap ? <span data-account-model-cap className="type-meta text-muted-foreground">{a.cap}</span> : null}
                     {a.useFirst ? <span data-account-use-first className="rounded-full border border-border px-1.5 type-caption text-foreground">{T.useBefore}</span> : null}
                   </span>
@@ -216,7 +219,7 @@ export function AccountChip({ scope, anchorRef }: { scope: string; anchorRef?: R
           <span data-picker-label className="min-w-8 max-w-32 shrink truncate whitespace-nowrap font-medium text-foreground">{name}</span>
           {ownRefusal !== undefined ? <span data-account-figure data-account-refused className={cn('shrink-0 whitespace-nowrap', limitTextTone('reached'))}>{ACCOUNT_REFUSED.short}</span> : ownReach ? <span data-account-figure className={cn('shrink-0 whitespace-nowrap', limitTextTone('reached'))}>{C.reached}</span> : limit ? (
             <span data-account-figure className={cn('shrink-0 whitespace-nowrap tabular-nums', tone ? limitTextTone(tone) : 'text-muted-foreground')}>
-              {`${limit.left}%`}<span data-picker-extra>{` left${limit.resetIn ? ` · ${limit.resetIn}` : ''}`}</span>
+              <span data-account-window>{`${limit.windowShort} `}</span>{`${limit.left}%`}<span data-picker-extra>{` left${limit.resetDate ? ` · ${limit.resetDate}` : ''}`}</span>
             </span>
           ) : null}
           <ChevronDown className="shrink-0" />
