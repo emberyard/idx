@@ -5453,9 +5453,14 @@ export class SessionService {
   private isOwnCommand(id: string, m: { role: Message['role']; parts: Message['parts'] }): boolean {
     if (m.role !== 'user' || m.parts.length !== 1) return false;
     const p = m.parts[0]!;
-    if (p.type !== 'text' || !p.text.trim().startsWith('/')) return false;
+    if (p.type !== 'text') return false;
     const text = p.text.trim();
-    const recent = this.store.listMessages(id, { limit: CHAT_SYNC.ownCommandLookBack * 4 }).filter((x) => x.role === 'user' && !x.parentToolUseId).slice(-CHAT_SYNC.ownCommandLookBack);
+    const slash = text.startsWith('/');
+    if (text === '') return false;
+    // IDX-1755: the CLI may deliver the person's typed message bundled after a task notice or context reminder and write it back under a
+    // new id (the blocks are already stripped from its text). A plain message equal to the chat's newest prompt is that one, already on screen.
+    // Only the newest prompt counts for plain text, so a person who types the same words later in a terminal is still seen.
+    const recent = this.store.listMessages(id, { limit: CHAT_SYNC.ownCommandLookBack * 4 }).filter((x) => x.role === 'user' && !x.parentToolUseId).slice(slash ? -CHAT_SYNC.ownCommandLookBack : -1);
     return recent.some((x) => x.parts.some((q) => q.type === 'text' && q.text.trim() === text));
   }
 

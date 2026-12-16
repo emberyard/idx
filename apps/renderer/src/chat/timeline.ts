@@ -1,4 +1,4 @@
-import { AGENT_ACTIVITY, APPROVALS, STEP_ROWS, CHAT_LINKS, CLI_MARKUP, COMPACT_ROW, EMPTY_REPLIES, INTERRUPT, PROVENANCE, RESTART_RESUME, THINKING_SWITCH, LIMIT_CONTINUE_COPY, MODELS, TRANSCRIPT_REPAIR } from '#config';
+import { AGENT_ACTIVITY, APPROVALS, STEP_ROWS, CHAT_LINKS, CLI_MARKUP, COMPACT_ROW, EMPTY_REPLIES, UNACTED_TURN, INTERRUPT, PROVENANCE, RESTART_RESUME, THINKING_SWITCH, LIMIT_CONTINUE_COPY, MODELS, TRANSCRIPT_REPAIR } from '#config';
 import { isRunningWork } from './runningWork';
 import { formatTokens } from '../lib/format';
 import { isHookBlockNotice, sameBlock } from './hookBlock';
@@ -604,6 +604,11 @@ export function buildTimeline(stored: readonly Message[], working: boolean, summ
       const live = i === lastTurn && working;
       const items = groupItems(grp, live, working, side, taskMsgs, names, summaryLimits);
       out.push(...((!live && grp.prompt === null ? foldEmptyReply(items, grp.restart === true) : null) ?? withLead(items, grp.prompt === null, replyModels[i], live, grp.restart === true)));
+      // ticket 1755: a turn the person typed that the agent did not act on says so, with Resend.
+      if (!live && grp.prompt && !grp.prompt.queued && promptText(grp.prompt) !== '' && !promptText(grp.prompt).startsWith('/')
+        && UNACTED_TURN.isUnacted({ typed: true, replies: items.flatMap((it) => (it.kind === 'text' ? [it.text] : [])), acted: items.some((it) => it.kind === 'agent' || it.kind === 'files' || it.kind === 'shell' || (it.kind === 'work' && it.entries.length > 0)) })) {
+        out.push({ kind: 'notice', id: `${UNACTED_TURN.idPrefix}${grp.prompt.id}`, part: { type: 'notice', kind: 'info', title: UNACTED_TURN.copy.line } });
+      }
     }
   });
   foldCompactions(out);

@@ -12527,6 +12527,19 @@ export const EMPTY_REPLIES = {
 } as const;
 
 /**
+ * IDX-1755: a turn the person typed that the agent did not act on (no tool step, and a reply that is empty or a stock non-answer such
+ * as "No response requested.") gets one calm line under it with Resend (the same text goes again as its own turn). Never for a turn the
+ * person did not start, and never for a slash command.
+ */
+export const UNACTED_TURN = {
+  idPrefix: 'unacted:',
+  copy: { line: "The agent didn't act on your message", resend: 'Resend', resendHint: 'Send the same message again as its own turn' },
+  /** `typed`: the turn began with a message the person typed (not a slash command). `replies`: the agent's text rows. `acted`: any tool step, sub-agent or file change. */
+  isUnacted: (turn: { typed: boolean; replies: readonly string[]; acted: boolean }): boolean =>
+    turn.typed && !turn.acted && turn.replies.length > 0 && turn.replies.every((t) => EMPTY_REPLIES.isEmpty(t)),
+} as const;
+
+/**
  * IDX-704 (P1): sub-agents shown well. The tree under a chat in the sidebar and the Sub-agents board in Details list what each CLI itself
  * reports (Claude: task events; Gemini CLI: the `invoke_agent` tool). A CLI that reports nothing says so ("not reported"), never an empty list
  * that reads as "none running". Progress (the last line, the elapsed time) refreshes at most once per `refreshMs`; a state change shows at once.
