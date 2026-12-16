@@ -2,6 +2,7 @@ import { ChevronDown } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AGENT_CHOICE_LABEL, AGENT_UPDATES, CLI_CHIP, CLI_READINESS, FIRST_RUN, TERMINAL_START } from '#config';
 import { classifyStartFailure, START_FAILURE, type StartFailureKind } from '@idx/protocol/config-start-failure';
+import { useSignInCheck } from '../chat/StopErrorCard';
 import { copyText } from '../lib/clipboard';
 import { ModelPicker } from '../composer/Pickers';
 import { chatTerminalToggle } from '../chat/chatTerminalToggle';
@@ -39,7 +40,7 @@ export function StartFailure({ sessionId, message, kind: kindIn, surface, onRetr
   const actions = useActions();
   const client = useClient();
   const centre = useCentre();
-  const kind = kindIn ?? classifyStartFailure(message);
+  const classified = kindIn ?? classifyStartFailure(message);
   const session = useIdx((s) => (sessionId ? s.sessions[sessionId] : undefined));
   const profiles = useIdx((s) => s.profiles);
   const sessions = useIdx((s) => s.sessions);
@@ -47,6 +48,11 @@ export function StartFailure({ sessionId, message, kind: kindIn, surface, onRetr
   const draftProfileId = useIdx((s) => s.draft.profileId);
   const profile = profiles.find((p) => p.id === (session?.profileId ?? draftProfileId));
   const cli = profile ? agentChoiceOf(profile) : 'claude';
+  // IDX-1745: the same rule as the chat stop card (ticket 1743): "not signed in" is a claim until the account's own status says so.
+  const signInCheck = useSignInCheck(profile?.id, classified === 'not-signed-in', message);
+  const SI = C.signIn;
+  const accountName = profile?.label ?? SI.thisAccount;
+  const kind: StartFailureKind = classified === 'not-signed-in' && signInCheck !== 'signed-out' ? 'unknown' : classified;
   const cliName = AGENT_CHOICE_LABEL[cli];
   const activeProjectId = useIdx((s) => s.activeProjectId);
   const projectId = session?.projectId ?? activeProjectId;
@@ -68,6 +74,11 @@ export function StartFailure({ sessionId, message, kind: kindIn, surface, onRetr
   useEffect(() => { if (kind === 'no-model' && modelNow && modelNow !== firstModel.current) { firstModel.current = modelNow; onRetry(); } }, [kind, modelNow]); // eslint-disable-line react-hooks/exhaustive-deps
   const [busy, setBusy] = useState(false);
   const info = START_FAILURE.kinds[kind];
+  const checked = classified === 'not-signed-in' && signInCheck !== 'signed-out'
+    ? signInCheck === 'signed-in' ? { title: SI.stillSignedInTitle, reason: SI.stillSignedIn(accountName) }
+      : signInCheck === 'unknown' ? { title: SI.couldNotCheckTitle, reason: SI.couldNotCheck(accountName) }
+        : { title: SI.checkingTitle, reason: SI.checking(accountName) }
+    : undefined;
   const install = installCommandOf(cli);
   let fix: FailureExit | null = null;
   let fixBody: ReactNode = null;
@@ -119,6 +130,8 @@ export function StartFailure({ sessionId, message, kind: kindIn, surface, onRetr
     fixBody = <span>{info.fixHint}</span>;
   }
 
+  if (checked && signInCheck === 'unknown') fix = { label: C.openAccounts, onClick: () => actions.openSettings('profiles') };
+
   // Switch: the other surface of this same chat, when it has one.
   let switchTo: FailureExit | null = null;
   if (!session && canSwitch && surface === 'terminal') switchTo = { label: C.switchToChat, onClick: () => actions.switchDraftToChat() };
@@ -147,7 +160,7 @@ export function StartFailure({ sessionId, message, kind: kindIn, surface, onRetr
   ) : null;
 
   return (
-    <StartFailureView kind={kind} message={message} cliName={cliName} retry={{ label: C.retry, onClick: onRetry, busy: retrying }} fix={fix} fixBody={fixBody}
+    <StartFailureView kind={kind} copy={checked} message={message} cliName={cliName} retry={{ label: C.retry, onClick: onRetry, busy: retrying }} fix={fix} fixBody={fixBody}
       switchTo={switchTo} chooseCli={chooseCli} back={back}
       extra={sessionId ? <Button size="sm" variant="quiet" data-testid="start-failure-remove" onClick={() => actions.archiveSession(sessionId)}>{C.removeChat}</Button> : null} />
   );
