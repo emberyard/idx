@@ -10,6 +10,7 @@ import { pruneMarks, type TurnMark } from '../store/turnMarks';
 import { parseExpectations, parseObserverLimits, parseObserverOff, pruneSnoozes, type Expectation } from '../store/observerPrefs';
 import type { SafetyPrefsPatch as SafetyPatch } from '@idx/protocol/schemas';
 import { LEAD } from '@idx/protocol/config-lead';
+import { UI_HOST_PREFS, UI_HOST_PREF_KEYS } from '@idx/protocol/config-control';
 
 /** ticket 231: Auto / Narrow / Medium / Wide / Full (older builds stored normal | wide | full: see `CHAT_WIDTH.legacy`). */
 export type ChatWidth = ChatWidthId;
@@ -647,6 +648,20 @@ export function setSafetySink(sink: ((patch: SafetyPatch) => void) | null): void
 
 const same = (a: unknown, b: unknown): boolean => a === b || JSON.stringify(a) === JSON.stringify(b);
 
+/**
+ * ticket 1747 (phase 1a): the sidebar prefs in `UI_HOST_PREFS` are owned by the host (host settings, one `ui...` key each). This window keeps
+ * its copy in local storage for the first paint and as a mirror an older build can still read. A change made here is sent to the host
+ * (`store/uiPrefs.ts` registers the sink); a change that came from the host is adopted with `adoptUiHost`, which does not send it back.
+ */
+let uiSink: ((patch: Record<string, unknown>) => void) | null = null;
+let uiMuted = false;
+export function setUiHostSink(sink: ((patch: Record<string, unknown>) => void) | null): void { uiSink = sink; }
+/** Takes values the host holds into this window (and its local mirror) without sending them back. */
+export function adoptUiHost(patch: Partial<Prefs>): void {
+  uiMuted = true;
+  try { usePrefs.getState().update(patch); } finally { uiMuted = false; }
+}
+
 function readStored(): Prefs | null {
   try {
     const raw = localStorage.getItem(RENDERER.storage.prefs);
@@ -710,6 +725,11 @@ export const usePrefs = create<Prefs & { update(p: Partial<Prefs>): void }>((set
     try { localStorage.setItem(RENDERER.storage.prefs, JSON.stringify(blobFor(next))); } catch { /* quota or blocked: keep it in memory */ }
     set(next);
     if (patch && safetySink) safetySink(patch);
+    if (uiSink && !uiMuted) {
+      const hostPatch: Record<string, unknown> = {};
+      for (const k of UI_HOST_PREF_KEYS) if ((p as Record<string, unknown>)[k] !== undefined && !same(next[k], cur[k])) hostPatch[UI_HOST_PREFS[k].host] = next[k];
+      if (Object.keys(hostPatch).length > 0) uiSink(hostPatch);
+    }
   },
 }));
 const pickDefined = (p: Partial<Prefs>): Partial<SafetyPrefs> => { const o: Record<string, unknown> = {}; for (const k of SAFETY_KEYS) if (p[k] !== undefined) o[k] = p[k]; return o as Partial<SafetyPrefs>; };

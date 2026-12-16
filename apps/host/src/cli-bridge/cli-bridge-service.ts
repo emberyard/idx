@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { AGENT_CHOICE_LABEL, CLI_BRIDGE, COMPOSER, DEFAULT_PROFILE_ID, PRODUCT_NAME, PROTOCOL_VERSION, UNITS, bypassConfirmedFor, phoneStartMode, type AgentChoice } from '@idx/protocol/config';
+import { AGENT_CHOICE_LABEL, CLI_BRIDGE, COMPOSER, DEFAULT_PROFILE_ID, PRODUCT_NAME, PROTOCOL_VERSION, SIDEBAR_LAYOUT, UNITS, bypassConfirmedFor, phoneStartMode, type AgentChoice } from '@idx/protocol/config';
 import {
   CONTROL_COPY, CONTROL_GROUP_IDS, CONTROL_GROUPS, CONTROL_LIMITS as L, CONTROL_SETTINGS, ORCH_MCP, PERSON_ONLY, PROJECT_MEMORY, SCOPED_COPY, SCOPED_REFUSED_TOOLS, controlChatState, stricterMode, MODE_STRICTNESS, NO_RUNNING, fullRunning,
   type ChatRunning, type ChatRunningFull, type ControlGroup, type SettingRow,
@@ -368,6 +368,15 @@ export class CliBridge {
       case 'idx_chat_archive': return this.archive(s('chatId')!, claimed);
       case 'idx_chat_dismiss_error': return this.dismissError(s('chatId')!, claimed);
       case 'idx_chat_rename': return this.rename(s('chatId')!, s('title')!, caller);
+      case 'idx_chat_pin': return this.pinChat(s('chatId')!, a.pinned === true, claimed, caller);
+      case 'idx_chat_put_away': return this.putAway(s('chatId')!, typeof a.wakeAt === 'number' ? a.wakeAt : null, claimed, caller);
+      case 'idx_chat_bring_back': return this.bringBack(s('chatId')!, claimed, caller);
+      case 'idx_chat_move': return this.moveChat(s('chatId')!, typeof a.sectionId === 'string' ? a.sectionId : null, claimed, caller);
+      case 'idx_project_pin': return this.pinProject(s('projectId')!, a.pinned === true, caller);
+      case 'idx_project_order': return this.orderProjects(a.projectIds as string[], caller);
+      case 'idx_project_rename': return this.renameProject(s('projectId')!, s('name')!, caller);
+      case 'idx_project_colour': return this.colourProject(s('projectId')!, typeof a.colour === 'number' ? a.colour : null, caller);
+      case 'idx_sidebar_fold': return this.foldSidebar(s('id')!, a.open === true, caller);
       case 'idx_chat_set': return this.setChat(s('chatId')!, s('model'), s('mode'), sw, claimed, caller);
       case 'idx_job_stop': return this.stopJob(s('chatId'), s('agentId'), claimed);
       case 'idx_approval_answer': return this.answer(a, claimed, caller);
@@ -1141,6 +1150,135 @@ export class CliBridge {
     await this.rpc()('session.rename', { id: chatId, title });
     const change = this.record({ key: 'idx_chat_rename', from: x.title, to: title, tool: 'idx_chat_rename', what: 'Renamed a chat', caller, group: 'chats', undo: { kind: 'rename', target: chatId } });
     return { chatId, changed: true, changeId: change.id };
+  }
+
+  // ── Ticket 1747: organise the sidebar (pin, put away, move, project pin / order / name / colour, folds) ───────────────────────────
+
+  /** One host-owned sidebar setting changed by a tool: checked against its schema, logged with Undo, announced to every window. */
+  private async uiSetting(key: string, next: unknown, tool: string, what: string, caller: string | undefined, group: ControlGroup): Promise<{ changed: boolean; changeId?: string }> {
+    const row = this.settingRow(key);
+    const checked = settingShape(key)!.safeParse(next);
+    if (!checked.success || checked.data === undefined) throw new ControlError('bad_input', CONTROL_COPY.badValue(key, checked.success ? 'a value is needed.' : clip(z.prettifyError(checked.error), L.errorChars)));
+    const wasSet = this.stored()[key] !== undefined;
+    const old = this.value(key, row);
+    if (sameJson(old, checked.data as Json)) return { changed: false };
+    await this.applySettings({ [key]: checked.data });
+    const now = this.value(key, row);
+    const change = this.record({ key, from: old, to: now, tool, what, caller, group, undo: { kind: 'setting', target: key, data: { wasSet } } });
+    this.announce(key, caller, change.id);
+    return { changed: true, changeId: change.id };
+  }
+
+  private async pinChat(chatId: string, pinned: boolean, claimed: string | undefined, caller: string | undefined): Promise<Data> {
+    this.notSelf(claimed, chatId);
+    const x = await this.session(chatId);
+    if (x.pinned === pinned) return { chatId, pinned, changed: false };
+    await this.rpc()('session.setPinned', { id: chatId, pinned });
+    const change = this.record({ key: 'idx_chat_pin', from: x.pinned, to: pinned, tool: 'idx_chat_pin', what: pinned ? 'Pinned a chat' : 'Unpinned a chat', caller, group: 'chats', undo: { kind: 'pin', target: chatId } });
+    return { chatId, pinned, changed: true, changeId: change.id };
+  }
+
+  private async awayOf(chatId: string): Promise<{ away: boolean; wakeAt: number | null }> {
+    const row = (await this.rpc()('snooze.list', {})).find((z0) => z0.sessionId === chatId);
+    return row ? { away: true, wakeAt: row.wakeAt } : { away: false, wakeAt: null };
+  }
+
+  private async putAway(chatId: string, wakeAt: number | null, claimed: string | undefined, caller: string | undefined): Promise<Data> {
+    this.notSelf(claimed, chatId);
+    if (wakeAt !== null && wakeAt <= this.d.now()) throw new ControlError('bad_input', 'wakeAt must be a time in the future (milliseconds since 1970). Leave it out to bring the chat back when it replies.');
+    await this.session(chatId);
+    const before = await this.awayOf(chatId);
+    if (before.away && before.wakeAt === wakeAt) return { chatId, away: true, wakeAt, changed: false };
+    await this.rpc()('snooze.set', { sessionId: chatId, wakeAt });
+    const change = this.record({ key: 'idx_chat_put_away', from: before as unknown as Json, to: { away: true, wakeAt }, tool: 'idx_chat_put_away', what: 'Put a chat away', caller, group: 'chats', undo: { kind: 'putAway', target: chatId } });
+    return { chatId, away: true, wakeAt, changed: true, changeId: change.id };
+  }
+
+  private async bringBack(chatId: string, claimed: string | undefined, caller: string | undefined): Promise<Data> {
+    this.notSelf(claimed, chatId);
+    await this.session(chatId);
+    const before = await this.awayOf(chatId);
+    if (!before.away) return { chatId, away: false, changed: false };
+    await this.rpc()('snooze.wake', { sessionId: chatId, quiet: true });
+    const change = this.record({ key: 'idx_chat_bring_back', from: before as unknown as Json, to: { away: false, wakeAt: null }, tool: 'idx_chat_bring_back', what: 'Brought a chat back', caller, group: 'chats', undo: { kind: 'putAway', target: chatId } });
+    return { chatId, away: false, changed: true, changeId: change.id };
+  }
+
+  private sections(): Array<{ id: string; name: string; open: boolean; chatIds: string[] }> {
+    return (this.d.settings.get().uiChatSections ?? []).map((s0) => ({ ...s0, chatIds: [...s0.chatIds] }));
+  }
+
+  private async moveChat(chatId: string, sectionId: string | null, claimed: string | undefined, caller: string | undefined): Promise<Data> {
+    this.notSelf(claimed, chatId);
+    await this.session(chatId);
+    const list = this.sections();
+    if (sectionId !== null && !list.some((s0) => s0.id === sectionId)) throw new ControlError('not_found', CONTROL_COPY.notFound('section', clip(sectionId, L.echoIdChars)));
+    const next = list.map((s0) => {
+      const rest = s0.chatIds.filter((c) => c !== chatId);
+      return s0.id === sectionId ? { ...s0, chatIds: [chatId, ...rest] } : { ...s0, chatIds: rest };
+    });
+    const r = await this.uiSetting('uiChatSections', next, 'idx_chat_move', sectionId === null ? 'Took a chat out of its sidebar section' : 'Moved a chat to a sidebar section', caller, 'chats');
+    return { chatId, sectionId, ...r };
+  }
+
+  private async projectRow(projectId: string): Promise<MethodResult<'project.list'>[number]> {
+    const row = (await this.rpc()('project.list', { includeArchived: true })).find((p) => p.id === projectId);
+    if (!row) throw new ControlError('not_found', CONTROL_COPY.notFound('project', clip(projectId, L.echoIdChars)));
+    return row;
+  }
+
+  private async pinnedIds(): Promise<string[]> {
+    return (await this.rpc()('project.list', { includeArchived: false })).filter((p) => p.pinned).sort((x, y) => (x.pinRank ?? Infinity) - (y.pinRank ?? Infinity)).map((p) => p.id);
+  }
+
+  private async pinProject(projectId: string, pinned: boolean, caller: string | undefined): Promise<Data> {
+    const x = await this.projectRow(projectId);
+    if (x.pinned === pinned) return { projectId, pinned, changed: false };
+    await this.rpc()('project.setPinned', { id: projectId, pinned });
+    const change = this.record({ key: 'idx_project_pin', from: x.pinned, to: pinned, tool: 'idx_project_pin', what: pinned ? 'Pinned a project' : 'Unpinned a project', caller, group: 'chats', undo: { kind: 'projectPin', target: projectId } });
+    return { projectId, pinned, changed: true, changeId: change.id };
+  }
+
+  private async orderProjects(ids: string[], caller: string | undefined): Promise<Data> {
+    const before = await this.pinnedIds();
+    const bad = ids.find((i) => !before.includes(i));
+    if (bad !== undefined) throw new ControlError('bad_input', `Project "${clip(bad, L.echoIdChars)}" is not pinned. Pin it first (idx_project_pin).`);
+    const want = [...new Set(ids), ...before.filter((i) => !ids.includes(i))];
+    if (sameJson(want, before)) return { projectIds: before, changed: false };
+    const after = (await this.rpc()('project.reorderPinned', { ids: want })).map((p) => p.id);
+    const change = this.record({ key: 'idx_project_order', from: before, to: after, tool: 'idx_project_order', what: 'Reordered the pinned projects', caller, group: 'chats', undo: { kind: 'projectOrder', target: 'pinned' } });
+    return { projectIds: after, changed: true, changeId: change.id };
+  }
+
+  private async renameProject(projectId: string, name: string, caller: string | undefined): Promise<Data> {
+    const x = await this.projectRow(projectId);
+    const clean = name.trim();
+    if (x.name === clean) return { projectId, changed: false };
+    await this.rpc()('project.rename', { id: projectId, name: clean });
+    const change = this.record({ key: 'idx_project_rename', from: x.name, to: clean, tool: 'idx_project_rename', what: 'Renamed a project', caller, group: 'chats', undo: { kind: 'projectRename', target: projectId } });
+    return { projectId, changed: true, changeId: change.id };
+  }
+
+  private async colourProject(projectId: string, colour: number | null, caller: string | undefined): Promise<Data> {
+    await this.projectRow(projectId);
+    const map = { ...(this.d.settings.get().uiAccentByProject ?? {}) };
+    if (colour === null) delete map[projectId]; else map[projectId] = colour;
+    const r = await this.uiSetting('uiAccentByProject', map, 'idx_project_colour', colour === null ? 'Cleared a project colour' : 'Set a project colour', caller, 'settings');
+    return { projectId, colour, ...r };
+  }
+
+  private async foldSidebar(id: string, open: boolean, caller: string | undefined): Promise<Data> {
+    const shelf = Object.hasOwn(SIDEBAR_LAYOUT.folds, id);
+    if (shelf) {
+      const next = { ...(this.d.settings.get().uiSidebarFolds ?? {}) };
+      if (open === SIDEBAR_LAYOUT.folds[id]) delete next[id]; else next[id] = open;
+      const r = await this.uiSetting('uiSidebarFolds', next, 'idx_sidebar_fold', open ? 'Opened a sidebar section' : 'Folded a sidebar section', caller, 'settings');
+      return { id, open, ...r };
+    }
+    const list = this.sections();
+    if (!list.some((s0) => s0.id === id)) throw new ControlError('not_found', CONTROL_COPY.notFound('sidebar section', clip(id, L.echoIdChars)));
+    const r = await this.uiSetting('uiChatSections', list.map((s0) => (s0.id === id ? { ...s0, open } : s0)), 'idx_sidebar_fold', open ? 'Opened a sidebar section' : 'Folded a sidebar section', caller, 'settings');
+    return { id, open, ...r };
   }
 
   private async setChat(chatId: string, model: string | undefined, asked: string | undefined, sw: Switches, caller: string | undefined, verified?: string | undefined): Promise<Data> {
@@ -2026,6 +2164,37 @@ export class CliBridge {
       case 'decision': {
         const gone = await this.rpc()('decisions.remove', { id: u.target });
         if (gone.removed === null) stale();
+        break;
+      }
+      case 'pin': {
+        const x = await this.session(u.target);
+        if (x.pinned !== change.to) stale();
+        await this.rpc()('session.setPinned', { id: u.target, pinned: change.from === true });
+        break;
+      }
+      case 'putAway': {
+        const now = await this.awayOf(u.target);
+        if (!sameJson(now as unknown as Json, change.to ?? null)) stale();
+        const from = (change.from ?? { away: false, wakeAt: null }) as { away: boolean; wakeAt: number | null };
+        if (from.away) await this.rpc()('snooze.set', { sessionId: u.target, wakeAt: from.wakeAt });
+        else await this.rpc()('snooze.wake', { sessionId: u.target, quiet: true });
+        break;
+      }
+      case 'projectPin': {
+        const x = await this.projectRow(u.target);
+        if (x.pinned !== change.to) stale();
+        await this.rpc()('project.setPinned', { id: u.target, pinned: change.from === true });
+        break;
+      }
+      case 'projectRename': {
+        const x = await this.projectRow(u.target);
+        if (x.name !== change.to) stale();
+        await this.rpc()('project.rename', { id: u.target, name: String(change.from) });
+        break;
+      }
+      case 'projectOrder': {
+        if (!sameJson(await this.pinnedIds(), change.to ?? null)) stale();
+        await this.rpc()('project.reorderPinned', { ids: change.from as string[] });
         break;
       }
       case 'alerts': {

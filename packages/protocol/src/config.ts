@@ -5791,7 +5791,7 @@ export type SidebarItemId = (typeof SIDEBAR_ITEMS)[number]['id'];
 export const SIDEBAR_ITEM_IDS: readonly SidebarItemId[] = SIDEBAR_ITEMS.map((i) => i.id);
 export const SIDEBAR_LAYOUT = {
   /** The sections that fold (header click), with their default state. Chats and Open projects keep their own remembered folds (nav). */
-  folds: { thisProject: true, watch: true, needsYou: true, pinned: true, settled: false, chats: true, projects: true } as Readonly<Record<string, boolean>>, // IDX-1264: Needs you, Pinned and Settled fold too (Settled starts folded)
+  folds: { thisProject: true, watch: true, needsYou: true, pinned: true, settled: false, chats: true, projects: true, nextUp: false } as Readonly<Record<string, boolean>>, // ticket 1747: the Next up list is a fold too (starts folded), so a chat can open or fold it // IDX-1264: Needs you, Pinned and Settled fold too (Settled starts folded)
   copy: {
     title: 'Sidebar',
     reset: 'Reset sidebar',
@@ -6222,6 +6222,8 @@ export const PLAIN_TOOLS = {
     idx_alerts_set: 'Changing alerts', idx_undo: 'Undoing a change', idx_team_lead: 'Finding the team lead', idx_chat_open: 'Showing a chat',
     idx_chat_create: 'Starting a chat', idx_chat_send: 'Sending a message to a chat', idx_chat_interrupt: 'Stopping a chat', idx_chat_archive: 'Archiving a chat', idx_chat_dismiss_error: 'Dismissing a chat error',
     idx_chat_rename: 'Renaming a chat', idx_chat_set: 'Changing a chat', idx_job_stop: 'Stopping a background job', idx_approval_answer: 'Answering an approval',
+    idx_chat_pin: 'Pinning a chat', idx_chat_put_away: 'Putting a chat away', idx_chat_bring_back: 'Bringing a chat back', idx_chat_move: 'Moving a chat to a section', idx_project_pin: 'Pinning a project',
+    idx_project_order: 'Ordering pinned projects', idx_project_rename: 'Renaming a project', idx_project_colour: 'Colouring a project', idx_sidebar_fold: 'Folding a sidebar section',
     idx_browser: 'Using the browser', idx_chats_search: 'Searching chats', idx_chats_read: 'Reading a chat',
   } as Readonly<Record<string, string>>,
   /** The server of the app's own tools (`mcp__idx__idx_chat_wait`). */

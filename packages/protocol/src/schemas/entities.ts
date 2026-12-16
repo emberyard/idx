@@ -1750,6 +1750,28 @@ export const HostSettings = z.object({
     created: z.boolean(),
     at: z.number(),
   })).optional(),
+  /**
+   * Ticket 1747 (phase 1a): the sidebar prefs the HOST owns. A window keeps a local copy only for its first paint (`UI_HOST_PREFS` in
+   * config-control.ts maps each window pref to its key here). Absent = the default; null = the default for a pref that can be unset.
+   */
+  uiSidebarItems: z.record(z.string().max(64), z.boolean()).optional(),
+  uiSidebarFolds: z.record(z.string().max(64), z.boolean()).optional(),
+  uiNestFolds: z.record(z.string().max(128), z.boolean()).optional(),
+  uiSidebarSectionOrder: z.array(z.string().max(32)).max(8).optional(),
+  uiChatOrder: z.enum(['recent', 'created']).nullable().optional(),
+  uiChatListPerProject: z.number().int().min(0).max(1000).nullable().optional(),
+  uiChatsSectionShown: z.number().int().min(0).max(1000).nullable().optional(),
+  uiChatIdleHideHours: z.number().int().min(0).max(100_000).nullable().optional(),
+  uiProjectQuietDays: z.number().int().min(0).max(100_000).nullable().optional(),
+  uiCliMarkColour: z.boolean().nullable().optional(),
+  uiShowRowModel: z.boolean().nullable().optional(),
+  uiRowLine: z.boolean().nullable().optional(),
+  /** The sections the person made in the chat list: name, open, and the chats in it. */
+  uiChatSections: z.array(z.object({ id: z.string().min(1).max(64), name: z.string().max(40), open: z.boolean(), chatIds: z.array(z.string().max(128)).max(2000) })).max(30).optional(),
+  /** A project's chosen colour slot (project id -> slot). */
+  uiAccentByProject: z.record(z.string().max(64), z.number().int().min(1).max(16)).optional(),
+  /** Set once the window's older local copy of these prefs was handed to the host (the import never runs twice). */
+  uiPrefsImported: z.boolean().optional(),
 });
 export type HostSettings = z.infer<typeof HostSettings>;
 
