@@ -10472,8 +10472,8 @@ export const STOP_ERROR = {
   restartHint: 'Start the chat again; nothing is sent',
   copy: 'Copy output',
   copyWhat: 'Output',
-  log: 'Open log',
-  logHint: 'Open Settings > Diagnostics: the app and agent logs',
+  log: 'See all logs in Diagnostics',
+  logHint: 'Leaves this chat for Settings > Diagnostics: the app and agent logs',
   showDetail: 'Show details',
   hideDetail: 'Hide details',
   /** The CLI's text is folded under its first line past this many characters. */

@@ -171,12 +171,12 @@ export function StopErrorCard({ sessionId, message, extra, onDismiss }: { sessio
             <div className="mt-3 flex flex-col gap-2">
               {refused ? (
                 <pre data-testid="stop-detail" className="max-h-tray-list-max overflow-y-auto whitespace-pre-wrap break-words rounded-md bg-well px-3 py-2 type-code text-well-foreground">{[REFUSAL.stopReason, stop?.model ? REFUSAL.modelLine(stop.model) : null, message].filter(Boolean).join('\n')}</pre>
-              ) : detail !== null ? (
-                <pre data-testid="stop-detail" className="max-h-tray-list-max overflow-y-auto whitespace-pre-wrap break-words rounded-md bg-well px-3 py-2 type-code text-well-foreground">{detail}</pre>
+              ) : (detail ?? message.trim()) !== '' ? (
+                <pre data-testid="stop-detail" className="max-h-tray-list-max overflow-y-auto whitespace-pre-wrap break-words rounded-md bg-well px-3 py-2 type-code text-well-foreground">{detail ?? message}</pre>
               ) : null}
               <div className="flex flex-wrap items-center gap-2">
                 {message.trim() !== '' ? <Button size="sm" variant="ghost" onClick={() => void copyText(message, STOP_ERROR.copyWhat)}><Copy aria-hidden />{STOP_ERROR.copy}</Button> : null}
-                <Tooltip label={STOP_ERROR.logHint}><Button size="sm" variant="ghost" onClick={() => actions.openSettings('diagnostics')}><FileText aria-hidden />{STOP_ERROR.log}</Button></Tooltip>
+                <Tooltip label={STOP_ERROR.logHint}><Button size="sm" look="text" variant="quiet" data-testid="stop-log-link" onClick={() => actions.openSettings('diagnostics')}><FileText aria-hidden />{STOP_ERROR.log}</Button></Tooltip>
               </div>
             </div>
           ) : null}
