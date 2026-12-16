@@ -5300,6 +5300,8 @@ export const SIDEBAR_COLUMN = {
     label: 'Next up',
     /** "1 of 7": where the named chat stands in the Needs you list (oldest wait first, the order of the next-waiting key). */
     counter: (at: number, of: number): string => `${at} of ${of}`,
+    /** ticket 1768: the collapsed line names how many chats wait, not one chat's title. */
+    count: (n: number): string => (n === 1 ? '1 chat needs you' : `${n} chats need you`),
     showAll: 'Show all chats that need you',
     hideAll: 'Hide the list',
     open: (title: string): string => `Open ${title}`,
