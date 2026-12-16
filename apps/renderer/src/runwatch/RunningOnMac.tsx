@@ -3,7 +3,7 @@ import { runAge, runningOnMac, type RunItem, type RunResource, type RunResources
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { formatBytes } from '../lib/format';
 import { useActions, useClient } from '../store/context';
-import { Button, Dialog, DialogFooter, toast, Truncate } from '../ui';
+import { Button, Dialog, DialogFooter, Tooltip, toast, Truncate } from '../ui';
 import { useRunList } from './useRunList';
 
 const C = RUN_WATCH.view.copy;
@@ -88,9 +88,9 @@ export function RunningOnMac() {
                     <p className="type-meta flex flex-wrap items-baseline gap-x-1 text-muted-foreground">
                       <span>{C.startedBy}</span>
                       {i.sessionId && i.projectId
-                        ? <Button look="text" variant="quiet" size="sm" data-testid="running-chat-link" aria-label={`${C.openChat}: ${i.startedBy.chatName ?? ''}`} className="inline-flex h-auto min-w-0 p-0 text-foreground underline underline-offset-2" onClick={() => void actions.openChat(i.projectId!, i.sessionId!)}>{i.startedBy.chatName ?? C.noChat}</Button>
+                        ? <Button look="text" variant="quiet" size="sm" data-testid="running-chat-link" aria-label={`${C.openChat}: ${i.startedBy.chatName ?? ''}`} className="inline-flex min-w-0 text-foreground underline underline-offset-2" onClick={() => void actions.openChat(i.projectId!, i.sessionId!)}>{i.startedBy.chatName ?? C.noChat}</Button>
                         : <span>{C.noChat}</span>}
-                      <span data-testid="running-facts" title={i.flags.some((f) => f.rule === 'long') ? C.longRunTitle(list?.limits.longHours ?? RUN_WATCH.rules.long.defaultValue) : undefined}>{rowFacts(i, resOf.get(i.id), now).map((f) => `· ${f}`).join(' ')}</span>
+                      <span data-testid="running-facts">{rowFacts(i, resOf.get(i.id), now).map((f) => `· ${f}`).join(' ')}</span>
                     </p>
                   </div>
                   {i.canStop ? <Button size="sm" variant="ghost" data-testid="running-stop" aria-label={`${C.stop} ${i.name}`} onClick={() => setAsking(i)}>{C.stop}</Button> : null}
@@ -120,8 +120,10 @@ export function RunningFooterLine() {
   const n = list && list.enabled ? runningOnMac(list.items).length : 0;
   if (n === 0) return null;
   return (
-    <Button look="text" variant="quiet" size="sm" data-testid="running-footer-line" title={RUN_WATCH.view.copy.footerHelp} onClick={() => actions.openRunning()} className="mx-2 mb-1 max-w-full justify-start tabular-nums text-muted-foreground">
-      {RUN_WATCH.view.copy.footerLine(n)}
-    </Button>
+    <Tooltip label={RUN_WATCH.view.copy.footerHelp}>
+      <Button look="text" variant="quiet" size="sm" data-testid="running-footer-line" onClick={() => actions.openRunning()} className="mx-2 mb-1 max-w-full justify-start tabular-nums text-muted-foreground">
+        {RUN_WATCH.view.copy.footerLine(n)}
+      </Button>
+    </Tooltip>
   );
 }

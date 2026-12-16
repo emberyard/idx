@@ -106,7 +106,6 @@ export const RUN_WATCH = {
       running: (age: string): string => `running ${age}`,
       cpu: (pct: number): string => `${pct < 10 ? pct.toFixed(1) : String(Math.round(pct))}% CPU`,
       longRun: 'Long run',
-      longRunTitle: (hours: number): string => `Running for longer than ${hours} h`,
       stop: 'Stop',
       stopAsk: (name: string): string => `Stop ${name}?`,
       stopBody: 'It is stopped for good. The chat that started it stays as it is.',
