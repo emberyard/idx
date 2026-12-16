@@ -5304,6 +5304,46 @@ export const SIDEBAR_COLUMN = {
     listLabel: 'Chats that need you',
     reason: { approve: 'Approve', question: 'Question', plan: 'Plan', error: 'Failed', limit: 'Limit' },
   },
+  /**
+   * ticket 1757: the action line under a waiting chat. Line 2 = a lead word (amber, red for a failure) and what is asked; line 3 = the buttons.
+   * Allow is offered only for a Low or Medium request whose whole command is on screen; anything else is Review (opens the chat). `maxChoices` / `maxChoiceChars`:
+   * a one-question ask is answered by buttons only when it has at most this many short choices. A press counts only `APPROVALS.armMs` after the line appears or changes.
+   */
+  action: {
+    maxChoices: 3,
+    maxChoiceChars: 24,
+    /** A command longer than this is never shown whole on a sidebar line: Allow becomes Review. */
+    maxCommandChars: 140,
+    copy: {
+      wants: 'Wants to run',
+      wantsEdit: 'Wants to change',
+      asks: 'Asks',
+      asksMany: (n: number): string => `${n} questions`,
+      planReady: 'Plan ready',
+      failed: 'Failed',
+      highRisk: 'High risk',
+      held: 'Held',
+      allow: 'Allow',
+      deny: 'Deny',
+      cancel: 'Cancel',
+      review: 'Review',
+      reviewPlan: 'Review plan',
+      answer: 'Answer',
+      open: 'Open',
+      retry: 'Retry',
+      dismiss: 'Dismiss',
+      undo: 'Undo',
+      runNow: 'Run now',
+      allowing: (seconds: number): string => `Allowing in ${seconds} s`,
+      sent: 'Sent',
+      stopped: 'Stopped while waiting',
+      terminal: 'Waiting for you in the terminal',
+      loading: 'Waiting for you',
+      /** The approvals log and the chat's decision line say where the answer came from. */
+      fromSidebar: 'from sidebar',
+      buttons: 'Answer from the sidebar',
+    },
+  },
   copy: {
     /** ticket 1757: the Chats shelf's menu entry that opens the All chats page for chats with no project. */
     all: 'All chats',

@@ -75,7 +75,7 @@ describe('ticket 1748: Next up', () => {
     for (const id of ['w0', 'w1', 'w2']) {
       const row = nav.querySelector(`[data-chat-row="${id}"]`)!;
       expect(row.querySelector('[data-row-mark-shape="triangle"]')).not.toBeNull();
-      expect(row.querySelector('[data-row-meta] [data-r2] [data-row-mark-shape="triangle"]')).not.toBeNull();
+      expect(row.querySelector('[data-action-mark] [data-row-mark-shape="triangle"]')).not.toBeNull();
       expect(row.className).not.toMatch(/before:bg-(attn|danger)/);
       expect(row.querySelector('[data-row-reason]')).not.toBeNull();
     }

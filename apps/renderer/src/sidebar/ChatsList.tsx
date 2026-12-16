@@ -1,3 +1,5 @@
+import { ActionLine } from './ActionLine';
+import { useNeedsYouWaiting } from '../store/attention';
 import { useWaitingChats } from '../store/useWaiting';
 import { hintSwitch } from '../keys/hints';
 import { ALL_CHATS, CHAT_LIST, GLOSSARY, keysFor, LISTS, RENDERER, SIDEBAR_COLUMN, STATUS_HINTS } from '#config';
@@ -86,6 +88,9 @@ function ChatRowView({ row, active, now, onOpen, duplicate, reorder }: { row: Ch
   const cliOn = usePrefs((p) => itemShown(p, 'cliMark'));
   const stands = useIdx((s) => (row.session ? standsLine(row.session, title, s.messages[row.session.id], s.permissions[row.session.id], LISTS.previewChars) : ''));
   const lastAt = row.activity ?? row.lastAt;
+  // ticket 1757: a waiting or failed chat draws the action line under its title (see SessionRow).
+  const wait = useNeedsYouWaiting(row.session?.id ?? '');
+  const actionLine = wait !== undefined && row.session !== undefined;
   if (renaming) {
     return (
       <li className="flex min-h-row-slim items-center px-1">
@@ -99,7 +104,7 @@ function ChatRowView({ row, active, now, onOpen, duplicate, reorder }: { row: Ch
   }
   return (
     <li data-menu-open={menuOpen || undefined} data-quick-chat={row.project.id} className={cn('group relative flex items-start rounded-md', DROP_LINE)} {...target}>
-      <Row variant="list" size="md" selected={active} trailingOnHover={false} trailingOverlay className="w-full" rootProps={{ 'data-menu-open': menuOpen || undefined } as never}
+      <Row variant="list" size="md" selected={active} trailingOnHover={false} trailingOverlay className="w-full" rootProps={{ 'data-menu-open': menuOpen || undefined, 'data-waiting-block': actionLine ? '' : undefined } as never}
         onClick={() => { if (!active) hintSwitch('chat'); onOpen(); }}
         title={title} titleFull={[row.session?.titleFull ?? title, rowWhenLine(lastAt, now, stands)].join(' \u00b7 ')}
         // ticket 1756: the agent mark first in a fixed slot, the state mark at the right.
@@ -110,7 +115,7 @@ function ChatRowView({ row, active, now, onOpen, duplicate, reorder }: { row: Ch
             {secondary ? <span data-chat-secondary data-reveal-in className="min-w-0 max-w-32 truncate">{secondary}</span> : null}
             {/* ticket 1757: the same two right columns as every row: the one quiet mark in R2, the time in R1 (the menu takes R1 on hover). */}
             <RowEnd r1Replaced
-              r2={rowMark ? <RowMark kind={rowMark} label={g.label} {...(limitTip ? { title: `${STATUS_HINTS[g.kind]} \u00b7 ${limitTip}` } : reason ? { title: SIDEBAR_COLUMN.nextUp.reason[reason] } : {})} /> : null}
+              r2={rowMark && !(actionLine && (rowMark === 'needs' || rowMark === 'failed')) ? <RowMark kind={rowMark} label={g.label} {...(limitTip ? { title: `${STATUS_HINTS[g.kind]} \u00b7 ${limitTip}` } : reason ? { title: SIDEBAR_COLUMN.nextUp.reason[reason] } : {})} /> : null}
               r1={ageOn ? <RestAge at={lastAt} now={now} /> : null} />
           </span>
         }
@@ -138,7 +143,9 @@ function ChatRowView({ row, active, now, onOpen, duplicate, reorder }: { row: Ch
           return placeMenu(row.project, actions, { rename: () => setRenaming(true), ...(order.length > 0 ? { move: order } : {}), openIn, places: placeTargets(store.getState(), row.project.id) });
         }} />
         }
-      />
+      >
+        {actionLine && wait ? <ActionLine wait={wait} nested={false} /> : null}
+      </Row>
       {handoff.dialog}
     </li>
   );

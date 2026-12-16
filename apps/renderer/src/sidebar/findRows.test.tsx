@@ -31,7 +31,7 @@ describe('ticket 1496 H1: time and where it stands on a chat row', () => {
 
   it('ticket 1748: a chat that needs you keeps its state mark (at the right) and says why at the right (Approve, Question, Plan) in the place of its time', () => {
     const r = row({ status: 'needs_you' });
-    expect(r.querySelector('[data-row-meta] [data-r2] [data-row-mark-kind]')).not.toBeNull();
+    expect(r.querySelector('[data-action-mark] [data-row-mark-kind]')).not.toBeNull();
     expect(r.querySelector('[data-row-reason]')).toHaveAttribute('data-row-reason', 'question'); // the word is the mark's hover text (ticket 1757)
     expect(r.querySelector('[data-r1] [data-row-age-rest]')).not.toBeNull();
   });

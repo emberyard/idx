@@ -31,7 +31,7 @@ export const ApprovalEntry = z.object({
   level: z.enum(['safe', 'caution', 'serious']), ruleId: z.string(), reason: z.string(),
   outcome: z.enum(['asked', 'held', 'allowed-away', 'allowed-timeout', 'allowed-bypass', 'you-allowed', 'you-denied', 'away-chose']),
   /** IDX-624: answered from a paired phone (`always` = Always allow from the phone). */
-  via: z.enum(['phone']).optional(),
+  via: z.enum(['phone', 'sidebar']).optional(),
   always: z.boolean().optional(),
   /** IDX-739: held by the Bypass held list (learn key) and the project it was asked in. */
   bypassKey: z.string().optional(),

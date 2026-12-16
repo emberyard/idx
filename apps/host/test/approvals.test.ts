@@ -328,3 +328,13 @@ describe('IDX-1406 Run without asking holds nothing by default (Gemini / Grok / 
     expect(a.bypassAllows('s1', req('y', 'Bash', { command: "cat > b.md <<'EOF'\nidx.db\nEOF" }))).not.toBe(false);
   });
 });
+
+describe('IDX-1757 an answer from the sidebar action line', () => {
+  it('the approvals log says it came from the sidebar', () => {
+    const a = make();
+    a.plan('s1', req('p1', 'Bash', caution));
+    a.answeredFromSidebar('p1');
+    a.resolved('p1', 'allow');
+    expect(a.entries().find((e) => e.id === 'p1')).toMatchObject({ outcome: 'you-allowed', via: 'sidebar' });
+  });
+});

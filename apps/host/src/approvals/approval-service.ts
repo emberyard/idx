@@ -19,7 +19,7 @@ export interface ApprovalEntry {
   level: ApprovalLevel; ruleId: string; reason: string; outcome: ApprovalOutcome;
   /** IDX-739: held by the Bypass held list (its learn key) and the chat's project. */
   bypassKey?: string | undefined; projectId?: string | undefined; learnable?: boolean | undefined;
-  via?: 'phone' | undefined; always?: boolean | undefined;
+  via?: 'phone' | 'sidebar' | undefined; always?: boolean | undefined;
   /** IDX-916: the risky kinds this request did in Bypass without a card (it ran and the person was told). */
   notices?: BypassNotice[] | undefined;
   /** IDX-1166: held because the chat's ship hold is on (the agent's own push or PR write while a fix from failed checks runs). Held in every mode. */
@@ -378,6 +378,13 @@ export class ApprovalService {
   }
 
   readonly #fromPhone = new Map<string, string>();
+  /** IDX-1757: requests answered from the sidebar's action line (the approvals log says "from sidebar"). */
+  readonly #fromSidebar = new Set<string>();
+
+  answeredFromSidebar(permissionId: string): void {
+    this.#fromSidebar.add(permissionId);
+    if (this.#fromSidebar.size > APPROVALS.logMax * 2) this.#fromSidebar.delete(this.#fromSidebar.values().next().value!);
+  }
 
   /** IDX-624: a paired phone is answering this request (called just before the answer reaches the chat). */
   answeredFromPhone(permissionId: string, decision: string): void {
@@ -389,13 +396,14 @@ export class ApprovalService {
   resolved(permissionId: string, resolution: string): BypassOffer | undefined {
     const phone = this.#fromPhone.get(permissionId);
     this.#fromPhone.delete(permissionId);
+    const sidebar = this.#fromSidebar.delete(permissionId);
     const t = this.#timers.get(permissionId);
     if (t !== undefined) { this.#t.clear(t); this.#timers.delete(permissionId); }
     const at = this.#awayTimers.get(permissionId);
     if (at !== undefined) { this.#t.clear(at); this.#awayTimers.delete(permissionId); }
     const e = this.#entries.get(permissionId);
     if (e && (e.outcome === 'asked' || e.outcome === 'held') && resolution !== 'cancelled') {
-      this.#record({ ...e, outcome: resolution === 'deny' ? 'you-denied' : 'you-allowed', ...(phone !== undefined ? { via: 'phone' as const } : {}), ...(resolution === 'always' ? { always: true } : {}) });
+      this.#record({ ...e, outcome: resolution === 'deny' ? 'you-denied' : 'you-allowed', ...(phone !== undefined ? { via: 'phone' as const } : sidebar ? { via: 'sidebar' as const } : {}), ...(resolution === 'always' ? { always: true } : {}) });
       // IDX-891: "Always allow" on a card Bypass held means this held key, in this project, from now on (the CLI's own rule never reached
       // the hook that holds it, so the same key used to come back every time).
       if (resolution === 'always' && this.#rememberAlways(e)) return undefined;

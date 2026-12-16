@@ -66,7 +66,7 @@ function waitingById(st: Parameters<typeof waitingChats>[0] & { sessions: unknow
   cache = { key, byId: new Map(waitingChats(st).map((w) => [w.sessionId, w])) };
   return cache.byId;
 }
-function useNeedsYouWaiting(sessionId: string): WaitingChat | undefined {
+export function useNeedsYouWaiting(sessionId: string): WaitingChat | undefined {
   return useIdx((s) => waitingById(s).get(sessionId));
 }
 
