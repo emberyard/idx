@@ -13529,6 +13529,9 @@ export const OBSERVABILITY = {
     process: (n: number) => `Process number ${n}`,
     /** One line: when the background service last stopped and why. */
     lastStopped: (when: string, reason: string) => `Last stopped ${when}: ${reason}`,
+    /** Ticket 1751: the data folder is measured in the background; this shows until the figure is in, and the page asks again after this long. */
+    measuring: 'Measuring…',
+    measureAgainMs: 2_500,
   },
   /**
    * IDX-1419: "Show logs" (Settings ▸ Diagnostics, the background-service-stopped screen) opens the logs here, readable, never

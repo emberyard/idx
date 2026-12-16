@@ -102,6 +102,22 @@ describe('MainObservability capture paths', () => {
     expect(again.diagnostics().errors.map((e) => e.message)).toEqual(['first run']);
   });
 
+  it('ticket 1751: the data folder is measured in the background; diagnostics() answers at once and never walks it itself', async () => {
+    const { obs, dataDir } = setup();
+    mkdirSync(join(dataDir, 'sandboxes', 'a'), { recursive: true });
+    for (let i = 0; i < 300; i++) writeFileSync(join(dataDir, 'sandboxes', 'a', `f${i}.txt`), 'x'.repeat(100));
+    writeFileSync(join(dataDir, 'idx.db'), 'd'.repeat(500));
+    const first = obs.diagnostics();
+    // Nothing measured yet: an empty figure marked as measuring, not a walk of the folder.
+    expect(first.disk).toMatchObject({ totalBytes: 0, parts: [], measuring: true });
+    await obs.diskReady();
+    const done = obs.diagnostics().disk;
+    expect(done.measuring).toBeUndefined();
+    expect(done.parts.find((p) => p.label === 'Chats with no project')?.bytes).toBe(30_000);
+    expect(done.parts.find((p) => p.label === 'Database')?.bytes).toBe(500);
+    expect(done.totalBytes).toBeGreaterThanOrEqual(30_500);
+  });
+
   it('gives the startup time to the first window only', () => {
     const { obs } = setup();
     expect(obs.claimStartup()).toBe(731);

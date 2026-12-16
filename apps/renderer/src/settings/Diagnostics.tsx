@@ -65,6 +65,14 @@ export type DiagnosticsData = NonNullable<ReturnType<typeof useDiagnosticsData>[
 export function Diagnostics() {
   const data = useDiagnosticsData();
   const healthOn = useLab(HEALTH.labId).allows();
+  // Ticket 1751: the disk figures are measured in the background; ask again until they are in.
+  const measuring = data.data?.main.disk.measuring === true;
+  const retryDisk = data.retry;
+  useEffect(() => {
+    if (!measuring) return;
+    const t = window.setTimeout(retryDisk, OBSERVABILITY.page.measureAgainMs);
+    return () => window.clearTimeout(t);
+  }, [measuring, data.data, retryDisk]);
   const d = data.data;
   // Diagnostics can sit below another page's content (About and updates), so opening Logs scrolls to it; the margin keeps its
   // picker clear of the pane's top fade.
@@ -125,7 +133,7 @@ export function Diagnostics() {
         <>
           <Section name="Performance"><Performance week={d.week} startupMs={d.main.startupMs} /></Section>
           <Section name="Disk">
-            <Row label="Data folder" description={d.main.dataDir} compact><Value>{formatBytes(d.main.disk.totalBytes)}</Value></Row>
+            <Row label="Data folder" description={d.main.dataDir} compact><Value>{d.main.disk.measuring && d.main.disk.totalBytes === 0 ? OBSERVABILITY.page.measuring : formatBytes(d.main.disk.totalBytes)}</Value></Row>
             {d.main.disk.parts.filter((p) => p.bytes > 0).map((p) => <Row key={p.label} label={p.label} compact><Value>{formatBytes(p.bytes)}</Value></Row>)}
           </Section>
         </>
