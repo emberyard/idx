@@ -147,10 +147,10 @@ const MIME: Record<string, string> = {
 export const mimeFromPath = (path: string): string =>
   MIME[path.slice(path.lastIndexOf('.') + 1).toLowerCase()] ?? 'application/octet-stream';
 
-interface WireFile { path: string; size: number; kind: 'text' | 'binary' | 'too_large'; encoding?: 'utf8' | 'base64'; content?: string }
+interface WireFile { path: string; size: number; kind: 'text' | 'binary' | 'too_large'; encoding?: 'utf8' | 'base64'; content?: string; shownBytes?: number }
 function fileFromWire(f: WireFile): FileContent {
   if (f.kind === 'too_large') return { kind: 'too_large', size: f.size };
-  if (f.kind === 'text' && f.encoding !== 'base64') return { kind: 'text', text: f.content ?? '' };
+  if (f.kind === 'text' && f.encoding !== 'base64') return { kind: 'text', text: f.content ?? '', ...(f.shownBytes !== undefined ? { partial: { shown: f.shownBytes, total: f.size } } : {}) };
   return { kind: 'binary', mime: mimeFromPath(f.path), size: f.size };
 }
 
@@ -247,7 +247,7 @@ const T: Partial<Record<keyof RpcMap, Translator>> = {
     params: (p: { root: string; depth: number }) => ({ root: p.root, dir: '', depth: p.depth }),
     result: (r: { entries: FileNode[]; truncated?: boolean }) => ({ entries: r.entries, truncated: r.truncated === true }),
   },
-  'files.read': { params: (p: { root: string; path: string }) => ({ root: p.root, path: p.path, as: 'text' }), result: (r: WireFile) => fileFromWire(r) },
+  'files.read': { params: (p: { root: string; path: string; maxBytes?: number }) => ({ root: p.root, path: p.path, as: 'text', ...(p.maxBytes !== undefined ? { maxBytes: p.maxBytes } : {}) }), result: (r: WireFile) => fileFromWire(r) },
   'files.watch': { result: (r?: { fallback?: 'budget' | 'emfile' | null }) => ({ fallback: r?.fallback ?? null }) },
   'files.watchDirs': { result: (r?: { fallback?: 'budget' | 'emfile' | null }) => ({ fallback: r?.fallback ?? null }) },
   'attention.dismiss': { result: ok },

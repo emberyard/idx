@@ -7006,6 +7006,12 @@ export const FILES = {
   /** A listing lstat's this many entries of one folder at once. */
   statChunk: 64,
   binarySniffBytes: 8192,
+  /** Ticket 1781: a text file over `readMaxBytes` opens in part: the first this many bytes (a Load more asks for `loadMoreBytes` more, up to `partialMaxBytes`). */
+  partialBytes: 512 * 1024,
+  loadMoreBytes: 1024 * 1024,
+  partialMaxBytes: 16 * 1024 * 1024,
+  /** Ticket 1780: a read that has not finished after this long (a network drive, a dead mount) ends as a timeout. */
+  readTimeoutMs: 10_000,
   editorAppName: 'Cursor',
   defaultIgnores: ['.git', 'node_modules', 'dist', 'out', 'build', '.next', '.turbo', 'coverage', '.cache', '.DS_Store'],
 } as const
@@ -7170,6 +7176,36 @@ export const CHANGED_FILES = {
   thisTurn: 'this reply',
   /** IDX-926: the Diff panel when the host no longer has a turn's snapshot ("Unknown diff: <id>" was shown as is). */
   diffGone: 'The saved copy of this reply is gone. Your files are not affected.',
+} as const;
+
+/**
+ * Ticket 1779, 1780, 1781: why a file could not be opened, the one sentence for each, and the words of a link and of a partly shown file.
+ * The host names the kind (`FilesService.read` throws it as `data.fileError` on an InvalidParams error); the window shows the sentence.
+ */
+export const FILE_ERROR_KINDS = ['not-found', 'too-large', 'binary', 'outside-project', 'no-permission', 'not-a-file', 'timeout', 'unknown'] as const
+export type FileErrorKind = (typeof FILE_ERROR_KINDS)[number];
+export const FILE_ERRORS = {
+  copy: {
+    'not-found': 'This file is no longer there. It was moved or deleted.',
+    'too-large': 'This file is too large to show. Open it in your editor instead.',
+    binary: 'This is not a text file, so there is nothing to show as text.',
+    'outside-project': 'This file is outside the project folder, so it is not read here.',
+    'no-permission': 'This Mac does not let IDX read this file. Check its permissions.',
+    'not-a-file': 'This is a folder or a special file, not a document.',
+    timeout: 'Reading this file took too long. A network or external drive may be slow. Try again.',
+    unknown: 'This file could not be opened. Try again.',
+  } as Readonly<Record<FileErrorKind, string>>,
+  retry: 'Try again',
+  /** The part of the project the Reveal action opens when the file itself is gone. */
+  revealNearest: 'Show the nearest folder',
+  partial: (shown: string, total: string): string => `Showing the first ${shown} of ${total}.`,
+  loadMore: 'Load more',
+  /** Shown beside Load more once the partial read reached `FILES.partialMaxBytes`. */
+  partialEnd: 'That is as much as can be shown here.',
+  linkTo: (target: string): string => `Link to ${target}`,
+  linkOutside: (target: string): string => `Link to ${target} (outside the project, read only)`,
+  linkMissing: 'Link target missing',
+  linkMark: 'Link',
 } as const;
 
 export const FILE_OPEN = {

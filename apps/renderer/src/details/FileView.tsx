@@ -1,4 +1,4 @@
-import { DETAILS, editorLabel, FILE_OPEN, UNITS } from '#config';
+import { DETAILS, editorLabel, FILE_ERRORS, FILE_OPEN, FILES, UNITS, type FileErrorKind } from '#config';
 import { AppWindow, ChevronDown, Code, Copy, FileQuestion, FolderOpen, Globe, WrapText } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { CodeBlock } from '../chat/CodeBlock';
@@ -13,9 +13,11 @@ import { preload } from '../host/preload';
 import { copyText } from '../lib/clipboard';
 import { basename, fileUrl } from '../lib/fileUrl';
 import { useEditor, useInstalledEditors } from '../lib/editor';
-import { plural } from '../lib/format';
+import { fileErrorKindOf } from '../lib/fileError';
+import { formatBytes, plural } from '../lib/format';
 import { useAsync } from '../lib/useAsync';
 import { UnifiedLines } from '../panel/DiffLines';
+import type { FileContent } from '../host/rpc';
 import { useClient } from '../store/context';
 import { AsyncBoundary, Button, DropdownMenu, EmptyState, IconButton, type MenuEntry, MiddleText, SkeletonList, Tabs, Tooltip } from '../ui';
 import { CsvPreview, HtmlPreview, ImagePreview, JsonPreview, MediaPreview, NoPreview, NotebookPreview } from './FilePreviews';
@@ -59,10 +61,17 @@ export function FileView({ path, root, timeline = NO_EDITS, showPath = true, tit
   // "Now": read again whenever an edit of this file lands (its count or result changes).
   const version = edits.map((e) => (e.output === null ? 'r' : e.isError ? 'e' : 'o')).join('');
   // ticket 917: a markdown note outside every project is read by the desktop (markdown only) so it opens as a page, not as raw text in the Browser tab.
-  const text = useAsync(
-    () => (rel !== null && isTextKind(kind) ? client.call('files.read', { root, path: rel })
+  // ticket 1781: a long file opens in part; Load more asks the host for more of it (the answer replaces the text, the view stays put).
+  const [limit, setLimit] = useState<number | undefined>(undefined);
+  useEffect(() => setLimit(undefined), [path, root]);
+  type Read = FileContent | { kind: 'failed'; reason: FileErrorKind } | null;
+  const text = useAsync<Read>(
+    () => (rel !== null && isTextKind(kind)
+      ? client.call('files.read', { root, path: rel, ...(limit !== undefined ? { maxBytes: limit } : {}) })
+        // ticket 1780: the host says why a read failed; that reason picks the sentence (anything else is a failed call, shown with Retry).
+        .catch((e: unknown): Read => { const reason = fileErrorKindOf(e); if (reason === null) throw e; return { kind: 'failed', reason }; })
       : rel === null && kind === 'markdown' ? preload().readMarkdown(path) : Promise.resolve(null)),
-    [root, rel, kind, version, path],
+    [root, rel, kind, version, path, limit],
   );
   const tabs: { value: Mode; label: string }[] = [
     { value: 'preview', label: C.preview },
@@ -125,6 +134,16 @@ export function FileView({ path, root, timeline = NO_EDITS, showPath = true, tit
       {tabs.length > 1 ? <Tabs label="File view" value={shownMode} onValueChange={setMode} items={tabs} className="self-start" /> : null}
     </div>
   );
+  const failed = (reason: FileErrorKind) => (
+    <EmptyState compact icon={FileQuestion} title={FILE_ERRORS.copy[reason]}
+      action={(
+        <div data-testid="file-failed" data-reason={reason} className="flex flex-wrap items-center justify-center gap-1.5">
+          <Button size="sm" variant="secondary" data-testid="file-retry" onClick={text.retry}>{FILE_ERRORS.retry}</Button>
+          {reason === 'not-found'
+            ? <Tooltip label={FILE_OPEN.copy.locateTitle}><Button size="sm" variant="quiet" data-testid="file-reveal-nearest" onClick={() => locate({ abs })}><FolderOpen />{FILE_ERRORS.revealNearest}</Button></Tooltip>
+            : <Button size="sm" variant="quiet" onClick={() => void copyText(abs, 'the path')}><Copy />{FILE_OPEN.copy.copyPath}</Button>}
+        </div>) } />
+  );
   const calm = (title: string, description?: string, withLocate = false) => (
     <EmptyState compact icon={FileQuestion} title={title} {...(description ? { description } : {})}
       {...(withLocate ? { action: (
@@ -146,14 +165,27 @@ export function FileView({ path, root, timeline = NO_EDITS, showPath = true, tit
       ? <EmptyState compact icon={FileQuestion} title={C.outside} description={C.outsideHint} action={<Button size="sm" variant="secondary" onClick={() => links.openInPanel(fileHref(abs))}><Globe />{C.openBrowser}</Button>} />
       : calm(C.outside, C.outsideHint);
   }
-  else if (text.status === 'error') content = calm(C.gone, C.goneHint, true);
+  else if (text.status === 'error') content = failed('unknown');
+  else if (text.data?.kind === 'failed') content = failed(text.data.reason);
   else {
     content = (
-      <AsyncBoundary status={text.status} error={text.error} isEmpty={false} onRetry={text.retry} errorTitle={C.gone}
-        skeleton={<SkeletonList rows={6} rowClassName="h-control-xs" label="Loading file" />} empty={calm(C.gone, C.goneHint, true)}>
+      <AsyncBoundary status={text.status} error={text.error} isEmpty={false} onRetry={text.retry} errorTitle={FILE_ERRORS.copy.unknown}
+        skeleton={<SkeletonList rows={6} rowClassName="h-control-xs" label="Loading file" />} empty={failed('not-found')}>
         {text.data?.kind === 'binary' ? <NoPreview abs={abs} why={C.noPreviewWhy(extLabel(abs))} />
           : text.data?.kind === 'too_large' ? <NoPreview abs={abs} why={C.tooLarge(Math.round(text.data.size / UNITS.kb))} />
-          : body !== null ? <TextBody kind={kind} mode={shownMode} text={body} path={abs} name={name} wrap={wrap} {...(at ? { line: at.line, nonce: at.nonce } : {})} />
+          : body !== null ? (
+            <>
+              <TextBody kind={kind} mode={shownMode} text={body} path={abs} name={name} wrap={wrap} {...(at ? { line: at.line, nonce: at.nonce } : {})} />
+              {text.data?.kind === 'text' && text.data.partial ? (
+                <div data-testid="file-partial" className="flex flex-wrap items-center gap-2 type-meta text-muted-foreground">
+                  <span>{FILE_ERRORS.partial(formatBytes(text.data.partial.shown), formatBytes(text.data.partial.total))}</span>
+                  {text.data.partial.shown < Math.min(text.data.partial.total, FILES.partialMaxBytes)
+                    ? <Button size="sm" variant="secondary" data-testid="file-load-more" disabled={text.status === 'loading'} onClick={() => setLimit(text.data?.kind === 'text' && text.data.partial ? text.data.partial.shown + FILES.loadMoreBytes : undefined)}>{FILE_ERRORS.loadMore}</Button>
+                    : <span>{FILE_ERRORS.partialEnd}</span>}
+                  <Button size="sm" variant="quiet" data-testid="file-partial-editor" onClick={() => void preload().openInEditor(abs, 'default')}>{C.openEditor}</Button>
+                </div>
+              ) : null}
+            </>)
           : null}
       </AsyncBoundary>
     );

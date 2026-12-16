@@ -23,7 +23,7 @@ beforeAll(() => {
 describe('FilesService.read', () => {
   const svc = new FilesService({ readMaxBytes: 20 })
   it('reads utf8 text', async () => {
-    expect(await svc.read({ root, path: 'a.md', as: 'text' })).toEqual({ path: 'a.md', size: 4, kind: 'text', encoding: 'utf8', content: '# hi' })
+    expect(await svc.read({ root, path: 'a.md', as: 'text' })).toEqual({ path: 'a.md', size: 4, kind: 'text', encoding: 'utf8', content: '# hi', charset: 'utf8' })
   })
   it('flags binary without content in text mode', async () => {
     expect(await svc.read({ root, path: 'img.bin', as: 'text' })).toEqual({ path: 'img.bin', size: 4, kind: 'binary' })
@@ -32,12 +32,18 @@ describe('FilesService.read', () => {
     const r = await svc.read({ root, path: 'img.bin', as: 'base64' })
     expect(r).toMatchObject({ kind: 'binary', encoding: 'base64', content: Buffer.from([0x89, 0x50, 0x00, 0x47]).toString('base64') })
   })
-  it('refuses over the cap', async () => {
-    expect(await svc.read({ root, path: 'big.txt', as: 'text' })).toEqual({ path: 'big.txt', size: 50, kind: 'too_large' })
+  it('opens a file over the cap in part (ticket 1781)', async () => {
+    const part = new FilesService({ readMaxBytes: 20, partialBytes: 10 })
+    expect(await part.read({ root, path: 'big.txt', as: 'text' })).toMatchObject({ kind: 'text', size: 50, content: 'x'.repeat(10), shownBytes: 10 })
+    expect(await part.read({ root, path: 'big.txt', as: 'text', maxBytes: 30 })).toMatchObject({ content: 'x'.repeat(30), shownBytes: 30 })
+    expect(await part.read({ root, path: 'big.txt', as: 'text', maxBytes: 500 })).not.toHaveProperty('shownBytes')
   })
-  it('refuses traversal and symlink escape', async () => {
+  it('still refuses a base64 read over the cap', async () => {
+    expect(await svc.read({ root, path: 'big.txt', as: 'base64' })).toEqual({ path: 'big.txt', size: 50, kind: 'too_large' })
+  })
+  it('refuses traversal, but reads a link that leads outside, read only (ticket 1779)', async () => {
     await expect(svc.read({ root, path: '../x', as: 'text' })).rejects.toBeInstanceOf(PathOutsideRootError)
-    await expect(svc.read({ root, path: 'link', as: 'text' })).rejects.toBeInstanceOf(PathOutsideRootError)
+    expect(await svc.read({ root, path: 'link', as: 'text' })).toMatchObject({ kind: 'text', content: 's' })
   })
   it('looksBinary detects NUL in the sniff window', () => {
     expect(looksBinary(Buffer.from('abc'))).toBe(false)
