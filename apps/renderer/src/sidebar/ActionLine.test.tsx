@@ -79,25 +79,24 @@ describe('ticket 1757: the action line', () => {
     expect(answers(client)[0]!.params).toMatchObject({ decision: 'deny' });
   });
 
-  it('High risk: Review opens the chat and answers nothing', async () => {
-    const { user, client, store } = renderWithIdx(<Sidebar />, { state: world({ input: { command: 'rm -rf dist/' }, risk: { level: 'serious', reason: 'Deletes files.' } as never }) });
-    await armed();
-    await user.hover(screen.getByTestId('action-review'));
-    await user.click(screen.getByTestId('action-review'));
+  it('IDX-1775: High risk has no Review (the row click opens the chat) and Allow is not offered; Deny still works', async () => {
+    const { client } = renderWithIdx(<Sidebar />, { state: world({ input: { command: 'rm -rf dist/' }, risk: { level: 'serious', reason: 'Deletes files.' } as never }) });
+    expect(screen.queryByTestId('action-review')).toBeNull();
+    expect(screen.queryByTestId('action-allow')).toBeNull();
+    expect(screen.getByTestId('action-deny')).toBeInTheDocument();
     expect(answers(client)).toHaveLength(0);
-    await waitFor(() => expect(store.getState().activeProjectId).toBe('p1'));
   });
 
-  it('a held request is Review, never Allow', () => {
+  it('a held request is never Allow, and has no Review', () => {
     renderWithIdx(<Sidebar />, { state: world({ held: { key: 'k', category: 'publish', reason: 'Publishes' } as never }) });
     expect(screen.queryByTestId('action-allow')).toBeNull();
-    expect(screen.getByTestId('action-review')).toBeInTheDocument();
+    expect(screen.queryByTestId('action-review')).toBeNull();
   });
 
-  it('a command too long to show whole is Review, not Allow', () => {
+  it('a command too long to show whole is not Allow, and has no Review', () => {
     renderWithIdx(<Sidebar />, { state: world({ input: { command: `git commit -m ${'x'.repeat(300)}` }, ...safe }) });
     expect(screen.queryByTestId('action-allow')).toBeNull();
-    expect(screen.getByTestId('action-review')).toBeInTheDocument();
+    expect(screen.queryByTestId('action-review')).toBeNull();
   });
 
   it('one question with short choices: the choices are buttons and a click answers with that choice; the key 1 answers nothing', async () => {
@@ -122,11 +121,36 @@ describe('ticket 1757: the action line', () => {
     expect(screen.getByTestId('action-open')).toHaveTextContent('Review plan');
   });
 
-  it('Failed: Dismiss is offered with Retry or Open; nothing is deleted', () => {
-    renderWithIdx(<Sidebar />, { state: world(null, { status: 'error', error: 'API Error: 529 overloaded' }) });
+  it('IDX-1775: a failed row that cannot be retried has Dismiss and no Open; clicking the row opens the chat', async () => {
+    const { user, store } = renderWithIdx(<Sidebar />, { state: world(null, { status: 'error', error: 'Claude Code stopped with an error' }) });
     const row = document.querySelector('[data-chat-row="w"]')!;
     expect(row.querySelector('[data-action-kind="error"]')).not.toBeNull();
     expect(screen.getByTestId('action-dismiss')).toBeInTheDocument();
+    expect(screen.queryByTestId('action-open')).toBeNull();
+    await user.click(row.querySelector(':scope > button') as HTMLElement);
+    await waitFor(() => expect(store.getState().activeSessionByProject.p1).toBe('w'));
+  });
+
+  it('IDX-1775: a retryable failure keeps Retry and Dismiss, still no Open', () => {
+    renderWithIdx(<Sidebar />, { state: world(null, { status: 'error', error: 'API Error: 529 overloaded' }) });
+    expect(screen.getByTestId('action-retry')).toBeInTheDocument();
+    expect(screen.getByTestId('action-dismiss')).toBeInTheDocument();
+    expect(screen.queryByTestId('action-open')).toBeNull();
+  });
+
+  it('IDX-1775: a question with choices has no Open next to the choices', () => {
+    const input = { questions: [{ question: 'Which branch?', header: 'b', multiSelect: false, options: [{ label: 'main', description: '' }] }] };
+    renderWithIdx(<Sidebar />, { state: world({ tool: 'AskUserQuestion', isQuestion: true, input }) });
+    expect(screen.getAllByTestId('action-choice')).toHaveLength(1);
+    expect(screen.queryByTestId('action-open')).toBeNull();
+  });
+
+  it('IDX-1775: the Failed mark and line clear when the chat works again (no stale Failed)', () => {
+    const w = world(null, { status: 'error', error: 'API Error: 529 overloaded' }) as { sessions: { w: { status: string } } };
+    const { store } = renderWithIdx(<Sidebar />, { state: w as never });
+    expect(document.querySelector('[data-action-kind="error"]')).not.toBeNull();
+    act(() => { store.setState((s) => ({ sessions: { ...s.sessions, w: { ...s.sessions.w!, status: 'working' } } })); });
+    expect(document.querySelector('[data-action-kind="error"]')).toBeNull();
   });
 
   it('the buttons are not Tab stops of the list', () => {

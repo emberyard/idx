@@ -1,4 +1,4 @@
-import { fireEvent, screen, within } from '@testing-library/react';
+import { act, fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { REFUSAL, STOP_ERROR, SIGN_IN_STOP, refusalMessage } from '#config';
@@ -22,6 +22,31 @@ const state = (lastError: string, withPrompt = true) => ({
   projects: { p1: makeProject({ id: 'p1', kind: 'repo' }) },
   sessions: { s1: makeSession({ id: 's1', projectId: 'p1', status: 'error', lastError }) },
   messages: { s1: withPrompt ? [{ id: 'u1', sessionId: 's1', role: 'user' as const, parts: [{ type: 'text' as const, text: 'Run the tests' }], ts: 1 }] : [] },
+});
+
+describe('IDX-1775: Details expands in place and never navigates', () => {
+  it('Details shows the output in the card and leaves the view alone; the Diagnostics jump is a separate quiet link inside', () => {
+    const { store } = renderWithIdx(<TranscriptStopError sessionId="s1" />, { client: createFakeHost({}), state: state(RAW) });
+    const before = store.getState().view;
+    expect(screen.queryByTestId('stop-log-link')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: STOP_ERROR.details }));
+    expect(screen.getByTestId('stop-detail')).toHaveTextContent('overloaded_error');
+    expect(store.getState().view).toBe(before);
+    expect(store.getState().settingsSection).not.toBe('diagnostics');
+    fireEvent.click(screen.getByTestId('stop-log-link'));
+    expect(store.getState().settingsSection).toBe('diagnostics');
+  });
+  it('a short message with no separate detail still shows the raw output on Details', () => {
+    renderWithIdx(<TranscriptStopError sessionId="s1" />, { client: createFakeHost({}), state: state('Claude Code stopped with an error') });
+    fireEvent.click(screen.getByRole('button', { name: STOP_ERROR.details }));
+    expect(screen.getByTestId('stop-detail')).toHaveTextContent('Claude Code stopped with an error');
+  });
+  it('after a retry the chat works again and the card is gone', () => {
+    const { store } = renderWithIdx(<TranscriptStopError sessionId="s1" />, { client: createFakeHost({}), state: state(RAW) });
+    expect(screen.getByTestId('session-stopped')).toBeInTheDocument();
+    act(() => { store.setState((s) => ({ sessions: { ...s.sessions, s1: { ...s.sessions.s1!, status: 'working' } } })); });
+    expect(screen.queryByTestId('session-stopped')).toBeNull();
+  });
 });
 
 describe('ticket 926: stop error card', () => {

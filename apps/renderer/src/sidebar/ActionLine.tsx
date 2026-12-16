@@ -22,7 +22,7 @@ import { waitReason, type WaitReason } from './nextUp';
  * same paths as the cards (useAnswerFlow, singleQuestion, dismissAttention, retryPrompt). Keeping a stray click from answering:
  *  - a press counts only APPROVALS.armMs after the line appeared or changed (mouse included), and only if the pointer ARRIVED after that (a button that slid under a resting pointer does nothing);
  *  - nothing here takes focus; the buttons are not Tab stops; 1 / 2 / 3 never answer from the sidebar;
- *  - High risk or held, a command cut by the width, an edit, several questions, a form or a plan are never answered here: Review / Answer open the chat (Deny still works).
+ *  - High risk or held, a command cut by the width, an edit, several questions, a form or a plan are never answered here (Deny still works; Answer / Review plan open the chat). A line never offers a bare Open or Review: the row click already opens the chat.
  */
 const A = SIDEBAR_COLUMN.action;
 const C = A.copy;
@@ -100,7 +100,7 @@ function Act({ primary = false, className, ...rest }: Omit<ButtonProps, 'variant
 const LINE = 'relative flex flex-wrap items-baseline gap-x-2 gap-y-0.5';
 
 /** Allow / Deny (and Review) for one tool request, through the card's own flow. */
-function ToolLine({ permission, open, edit, wait }: { permission: Permission; open(): void; edit: boolean; wait: WaitingChat }) {
+function ToolLine({ permission, edit, wait }: { permission: Permission; edit: boolean; wait: WaitingChat }) {
   const flow = useAnswerFlow(permission, 'sidebar');
   const tier = riskTier(permission);
   const command = oneLine(askText(permission));
@@ -149,9 +149,7 @@ function ToolLine({ permission, open, edit, wait }: { permission: Permission; op
         <Ask lead={lead} failed={false} text={`${command}${held ? ` · ${permission.held !== undefined ? C.held : C.highRisk}` : ''}`} mono onCut={setCut} />
         {failed && flow.error ? <p data-action-error className="type-caption basis-full text-danger-text">{flow.error}</p> : null}
         <Buttons>
-          {canAllow
-            ? <Act primary data-testid="action-allow" {...arming.guard('allow', press('allow'))}>{C.allow}</Act>
-            : <Act primary data-testid="action-review" {...arming.guard('review', () => open())}>{C.review}</Act>}
+          {canAllow ? <Act primary data-testid="action-allow" {...arming.guard('allow', press('allow'))}>{C.allow}</Act> : null}
           <Act data-testid="action-deny" {...arming.guard('deny', press('deny'))}>{C.deny}</Act>
         </Buttons>
       </>
@@ -161,7 +159,7 @@ function ToolLine({ permission, open, edit, wait }: { permission: Permission; op
 }
 
 /** One question with a few short choices: the choices are the buttons. */
-function ChoiceLine({ permission, open }: { permission: Permission; open(): void }) {
+function ChoiceLine({ permission }: { permission: Permission }) {
   const actions = useActions();
   const q = singleQuestion(permission);
   const arming = useArming(`${permission.id}|choice`);
@@ -179,7 +177,6 @@ function ChoiceLine({ permission, open }: { permission: Permission; open(): void
         {q.options.map((o, i) => (
           <Act key={o.label} data-testid="action-choice" {...arming.guard(`c${i}`, () => pick(o.label))}>{o.label}</Act>
         ))}
-        <Act data-testid="action-open" {...arming.guard('open', () => open())}>{C.open}</Act>
       </Buttons>
       {arming.bar}
     </div>
@@ -187,21 +184,23 @@ function ChoiceLine({ permission, open }: { permission: Permission; open(): void
 }
 
 /** A line that only opens the chat (several questions, a form, a plan, a stopped chat, a terminal prompt). */
-function OpenLine({ lead, text, button, failed = false, kind, open, children }: { lead: string; text: string; button: string; failed?: boolean; kind: string; open(): void; children?: React.ReactNode }) {
+function OpenLine({ lead, text, button, failed = false, kind, open, children }: { lead: string; text: string; button?: string; failed?: boolean; kind: string; open(): void; children?: React.ReactNode }) {
   const arming = useArming(`${kind}|${text}`);
   return (
     <div data-action-line data-action-kind={kind} className={LINE}>
       <Ask lead={lead} failed={failed} text={text} />
-      <Buttons>
-        <Act primary data-testid="action-open" {...arming.guard('open', () => open())}>{button}</Act>
-        {children}
-      </Buttons>
+      {button !== undefined || children ? (
+        <Buttons>
+          {button !== undefined ? <Act primary data-testid="action-open" {...arming.guard('open', () => open())}>{button}</Act> : null}
+          {children}
+        </Buttons>
+      ) : null}
       {arming.bar}
     </div>
   );
 }
 
-function FailedLine({ wait, open }: { wait: WaitingChat; open(): void }) {
+function FailedLine({ wait }: { wait: WaitingChat }) {
   const actions = useActions();
   const sa = useSessionActions();
   const sessionId = wait.sessionId;
@@ -216,9 +215,7 @@ function FailedLine({ wait, open }: { wait: WaitingChat; open(): void }) {
     <div data-action-line data-action-kind="error" className={LINE}>
       <Ask lead={C.failed} failed text={text} />
       <Buttons>
-        {retryable
-          ? <Act primary data-testid="action-retry" {...arming.guard('retry', () => retry())}>{C.retry}</Act>
-          : <Act primary data-testid="action-open" {...arming.guard('open', () => open())}>{C.open}</Act>}
+        {retryable ? <Act primary data-testid="action-retry" {...arming.guard('retry', () => retry())}>{C.retry}</Act> : null}
         {limit ? null : <Act data-testid="action-dismiss" {...arming.guard('dismiss', () => void actions.dismissAttention(sessionId))}>{C.dismiss}</Act>}
       </Buttons>
       {arming.bar}
@@ -235,18 +232,18 @@ export function ActionLine({ wait, nested }: { wait: WaitingChat; nested: boolea
   // The block starts at the title's left edge (`--ps`); the guide line hangs from the status mark, which sits under the agent mark.
   const level = nested ? '[--ps:calc(var(--spacing-tree-indent)*2+2rem)]' : '[--ps:calc(var(--spacing-tree-indent)+2rem)]';
   let line: React.ReactNode;
-  if (stopped && kind !== 'error') line = <OpenLine lead={C.asks} text={C.stopped} button={C.open} kind="stopped" open={open} />;
-  else if ((kind === 'tool' || kind === 'edit') && p) line = <ToolLine permission={p} open={open} edit={kind === 'edit'} wait={wait} />;
+  if (stopped && kind !== 'error') line = <OpenLine lead={C.asks} text={C.stopped} kind="stopped" open={open} />;
+  else if ((kind === 'tool' || kind === 'edit') && p) line = <ToolLine permission={p} edit={kind === 'edit'} wait={wait} />;
   else if (kind === 'question' && p) {
     const q = singleQuestion(p);
     const short = q !== null && q.options.length > 0 && q.options.length <= A.maxChoices && q.options.every((o) => o.label.length <= A.maxChoiceChars);
-    line = short ? <ChoiceLine permission={p} open={open} /> : <OpenLine lead={C.asks} text={oneLine(q?.question ?? '')} button={C.answer} kind="question-open" open={open} />;
+    line = short ? <ChoiceLine permission={p} /> : <OpenLine lead={C.asks} text={oneLine(q?.question ?? '')} button={C.answer} kind="question-open" open={open} />;
   } else if (kind === 'questions' && p) line = <OpenLine lead={C.asks} text={C.asksMany(parseQuestions(p.input).length)} button={C.answer} kind="questions" open={open} />;
   else if (kind === 'plan' && p) {
     const plan = typeof (p.input as { plan?: unknown } | null)?.plan === 'string' ? (p.input as { plan: string }).plan.split('\n').find((l) => l.trim() !== '') ?? '' : '';
     line = <OpenLine lead={C.planReady} text={oneLine(plan.replace(/^#+\s*/, ''))} button={C.reviewPlan} kind="plan" open={open} />;
   } else if (kind === 'form' && p) line = <OpenLine lead={C.asks} text={oneLine(p.title ?? p.elicitation?.message ?? '')} button={C.answer} kind="form" open={open} />;
-  else if (kind === 'error') line = <FailedLine wait={wait} open={open} />;
-  else line = <OpenLine lead={C.asks} text={kind === 'terminal' ? C.terminal : C.loading} button={C.open} kind={kind} open={open} />;
+  else if (kind === 'error') line = <FailedLine wait={wait} />;
+  else line = <OpenLine lead={C.asks} text={kind === 'terminal' ? C.terminal : C.loading} kind={kind} open={open} />;
   return <ReasonCtx.Provider value={waitReason(wait.cause, wait.requests)}><div data-action-block className={cn('relative ps-(--ps) pe-2 pb-2', level)}><span aria-hidden data-action-guide className="pointer-events-none absolute start-[calc(var(--ps)-1rem)] top-5 bottom-2 w-px bg-overlay-selected" />{line}</div></ReasonCtx.Provider>;
 }
