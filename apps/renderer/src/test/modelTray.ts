@@ -29,8 +29,8 @@ export const trayRow = (tray: HTMLElement, name: string | RegExp): HTMLElement =
 export async function pickAgent(user: UserEvent, name: RegExp): Promise<void> {
   const open = screen.queryByRole('dialog', { name: MODEL_SWITCHER.copy.label });
   if (open) await user.keyboard('{Escape}');
-  await user.click(await screen.findByRole('button', { name: /^Harness: / }));
-  const picker = await screen.findByRole('dialog', { name: 'Harness' });
+  await user.click(await screen.findByRole('button', { name: /^Agent: / }));
+  const picker = await screen.findByRole('dialog', { name: 'Agent' });
   const row = within(picker).queryAllByRole('radio').find((r) => r.hasAttribute('data-harness-row') && name.test((r.textContent ?? '').trim()));
   if (!row) throw new Error(`no harness named ${name} in the Harness picker`);
   await user.click(row);

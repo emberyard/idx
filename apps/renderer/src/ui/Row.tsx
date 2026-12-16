@@ -33,6 +33,8 @@ export interface RowProps {
   /** `data-*` hooks for the title element (a test or a script reads them there). */
   titleData?: Record<`data-${string}`, string | undefined>;
   description?: string;
+  /** A long hint wraps to this many lines instead of cutting at one (menu rows; the row grows, its minimum height stays). */
+  descriptionLines?: 1 | 2;
   leading?: ReactNode;
   meta?: ReactNode;
   trailing?: ReactNode;
@@ -65,7 +67,7 @@ export interface RowProps {
   /** ticket 1799: an inline rename field in place of the title: the row keeps its indent, leading mark, meta and height, stops being a control and hides its hover actions. */
   editor?: ReactNode;
 }
-export function Row({ variant = 'list', size = 'sm', title, titleFull, titleData, description, leading, meta, trailing, trailingOnHover = true, trailingOverlay = false, oneBox = false, selected = false, accent = false, disabled = false, loading = false, href, onClick, className, controlProps, testId, rootProps, rootRef, children, note, editor, 'aria-describedby': ariaDescribedBy }: RowProps) {
+export function Row({ variant = 'list', size = 'sm', title, titleFull, titleData, description, descriptionLines = 1, leading, meta, trailing, trailingOnHover = true, trailingOverlay = false, oneBox = false, selected = false, accent = false, disabled = false, loading = false, href, onClick, className, controlProps, testId, rootProps, rootRef, children, note, editor, 'aria-describedby': ariaDescribedBy }: RowProps) {
   const editing = editor !== undefined && editor !== null;
   const interactive = !editing && (onClick !== undefined || href !== undefined);
   if (editing) trailing = undefined;
@@ -79,7 +81,7 @@ export function Row({ variant = 'list', size = 'sm', title, titleFull, titleData
       {/* ticket 1345: the title keeps a floor (6rem, or half a narrow row) before `meta` may take room; meta then shrinks and cuts with "…". */}
       {editing ? <span data-row-editor className="flex min-w-0 flex-1 items-center">{editor}</span> : <span className={cn('flex min-w-0 flex-1 flex-col', meta ? 'min-w-[min(6rem,50%)]' : undefined)}>
         <Truncate text={titleFull && titleFull !== title ? withoutCutMark(title) : title} full={titleFull} className={cn('type-ui', selected ? 'text-foreground-strong' : 'text-foreground')} data-row-title="" {...titleData} />
-        {description ? <Truncate text={description} className="type-meta text-muted-foreground" data-row-description="" /> : null}
+        {description ? <Truncate text={description} lines={descriptionLines} className="type-meta text-muted-foreground" data-row-description="" /> : null}
         {note}
       </span>}
       {meta ? <span data-row-meta className="ml-auto inline-flex h-5 min-w-0 shrink items-center justify-end overflow-hidden pl-2 text-right text-meta tabular-nums text-muted-foreground [&_*]:min-w-0 [&_span]:truncate">{meta}</span> : null}

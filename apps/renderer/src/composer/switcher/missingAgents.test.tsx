@@ -64,13 +64,13 @@ describe('pickerProfiles (pure)', () => {
 describe('model picker on a Mac with only Claude and Gemini', () => {
   it('lists models of Claude and Gemini only, never asks the missing agents for models, and offers one quiet Add an agent', async () => {
     const { tray, client, user } = await open();
-    // Ticket 1707: the model list holds the harness in use; the harnesses (and Add a harness) are the Harness picker's.
+    // Ticket 1707: the model list holds the harness in use; the harnesses (and Add an agent) are the Harness picker's.
     await waitFor(() => expect(Array.from(tray.querySelectorAll('[role="group"][aria-label]')).map((g) => g.getAttribute('aria-label'))).toEqual(['Claude']));
     const asked = client.calls.filter((c) => c.method === 'account.models').map((c) => (c.params as { id: string }).id);
     expect(asked).not.toEqual(expect.arrayContaining(['cx']));
     expect(asked.some((id) => ['cx', 'gk', 'cur', 'kimi', 'oc'].includes(id))).toBe(false);
     await user.keyboard('{Escape}');
-    await user.click(screen.getByRole('button', { name: /^Harness: / }));
+    await user.click(screen.getByRole('button', { name: /^Agent: / }));
     const rows = await screen.findAllByRole('radio');
     expect(rows.filter((r) => r.hasAttribute('data-harness-row')).map((r) => r.getAttribute('data-harness-row'))).toEqual(['claude', 'gemini']);
     const add = screen.getByTestId('add-harness');

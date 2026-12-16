@@ -44,7 +44,7 @@ beforeEach(() => usePrefs.setState(sanitizePrefs({})));
 describe('ticket 1697: the agent is a visible choice', () => {
   it('ticket 1707: the harness is its own word before the model', async () => {
     renderWithIdx(<Composer />, { client: host(), state: draftState() });
-    const harness = await screen.findByRole('button', { name: 'Harness: Claude' });
+    const harness = await screen.findByRole('button', { name: 'Agent: Claude' });
     const chip = await screen.findByRole('button', { name: /^Model: / });
     expect(harness.compareDocumentPosition(chip) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(chip.querySelector('[data-picker-label]')).not.toBeNull();
@@ -52,8 +52,8 @@ describe('ticket 1697: the agent is a visible choice', () => {
 
   it('ticket 1707: a new chat picks its harness in the Harness picker; the draft moves and the Model picker lists that harness', async () => {
     const { user, store } = renderWithIdx(<Composer />, { client: host(), state: draftState() });
-    await user.click(await screen.findByRole('button', { name: /^Harness: / }));
-    const picker = await screen.findByRole('dialog', { name: 'Harness' });
+    await user.click(await screen.findByRole('button', { name: /^Agent: / }));
+    const picker = await screen.findByRole('dialog', { name: 'Agent' });
     expect(within(picker).getAllByRole('radio').filter((r) => r.hasAttribute('data-harness-row')).map((r) => r.getAttribute('data-harness-row'))).toEqual(['claude', 'gemini', 'grok']);
     expect(picker.querySelector('[data-harness-row="claude"]')).toHaveAttribute('aria-checked', 'true');
     await user.click(picker.querySelector('[data-harness-row="grok"]')!);
@@ -64,14 +64,14 @@ describe('ticket 1697: the agent is a visible choice', () => {
     await waitFor(() => expect(within(tray).getAllByRole('option').map((o) => o.textContent).join('|')).toMatch(/Grok 5/));
   });
 
-  it('a started chat: the Harness picker ends with Hand off; Continue in another harness opens the other harnesses; a model there opens a draft with the brief and sends nothing', async () => {
+  it('a started chat: the Harness picker ends with Hand off; Continue with another agent opens the other harnesses; a model there opens a draft with the brief and sends nothing', async () => {
     const { user, store, client } = renderWithIdx(<Composer />, { client: host(), state: startedState() });
     const put: string[] = []; // the box takes the text at once, so it is read as it is put
     store.subscribe((st) => { if (st.composerPut) put.push(st.composerPut.text); });
     await user.click(await screen.findByRole('button', { name: /^Model: / }));
     const own = await screen.findByRole('dialog', { name: C.label });
     expect(within(own).queryByTestId('agent-switch')).toBeNull();
-    await user.click(await screen.findByRole('button', { name: /^Harness: / }));
+    await user.click(await screen.findByRole('button', { name: /^Agent: / }));
     await user.click(await screen.findByTestId('hand-off-continue'));
     const tray = await screen.findByRole('dialog', { name: C.label });
     const sw = within(tray).getByTestId('agent-switch');

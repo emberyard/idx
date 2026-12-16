@@ -83,7 +83,10 @@ function PlainFigure({ f, short }: { f: Figure; short: boolean }) {
 
 /** The figures, wide (words) or short (numbers; the hover keeps the words). The context figure is the ring: a click opens its breakdown. */
 export const StripFigures = memo(function StripFigures({ sessionId, short }: { sessionId: string | null; short: boolean }) {
-  const list = useStripFigures(sessionId);
+  const all = useStripFigures(sessionId);
+  // Short form: a figure with no value would be a bare word ("Context", "Plan", "Week") that reads like a broken label, so it waits until there is a figure (the wide form and the card say why it has none).
+  const list = short ? all.filter((f) => f.known) : all;
+  if (list.length === 0) return null;
   return (
     <span role="group" aria-label={F.label} data-strip-figures data-short={short || undefined} className="ml-auto flex min-w-0 shrink-0 items-center gap-4">
       {list.map((f) => (f.id === 'context'

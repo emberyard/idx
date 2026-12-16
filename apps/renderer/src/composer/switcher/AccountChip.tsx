@@ -2,7 +2,7 @@ import { ACCOUNT_REFUSED, LIMIT_REACHED, LIMITS_TABLE, MODEL_SWITCHER, USAGE_STR
 import { brandIconForAccountKind } from '@idx/protocol/brand-icons';
 import { limitBar, limitBarOf, limitView, type AccountLimitView } from '@idx/protocol/limit-view';
 import { limitsRow, planRank, windowUseFirst } from '@idx/protocol/limit-table';
-import { ChevronDown, Laptop } from 'lucide-react';
+import { Check, ChevronDown, Laptop } from 'lucide-react';
 import { type KeyboardEvent, type ReactNode, useMemo, useRef, useState } from 'react';
 import { accountTag, agentNameOf } from '../../accounts/shortName';
 import { whenText } from '../../accounts/limit';
@@ -173,7 +173,7 @@ export function AccountList({ choices, onPicked, heading, footer }: { choices: A
             const toneText = a.refusal !== undefined || a.reached ? limitTextTone('reached') : a.low ? limitTextTone('near') : 'text-muted-foreground';
             return (
               <Row key={a.profile.id} variant="selectable" size="lg" title={a.name} titleData={{ 'data-account-name': '' }} selected={inUse} onClick={() => { onPicked(); choices.choose(a.profile); }}
-                leading={<span aria-hidden className={cn('flex size-3.5 items-center justify-center rounded-full border', inUse ? 'border-foreground' : 'border-border')}>{inUse ? <span className="size-1.5 rounded-full bg-foreground" /> : null}</span>}
+                trailing={inUse ? <Check aria-hidden data-selection-mark className="size-icon-sm text-foreground" /> : undefined} trailingOnHover={false}
                 meta={a.plan ? <span data-account-plan className="type-meta text-muted-foreground">{a.plan}</span> : undefined}
                 note={<span className="flex min-w-0 flex-col gap-1 pb-1">
                   {a.bar ? <LimitMeter bar={a.bar} label={`${a.name} ${figure}`} className="w-full" attrs={{ 'data-account-bar': true }} /> : null}
