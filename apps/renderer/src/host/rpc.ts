@@ -43,7 +43,7 @@ import type { ChatTimeline, HealthNotice, HealthSummary } from '@idx/protocol/sc
 export type { ChatTimeline, HealthNotice, HealthSummary };
 import type { Annotation, Lesson, LessonAddParams, LessonCheckParams, LessonConflict, LessonContextParams, LessonContextResult, LessonEvidence, LessonSearchParams, OrchBoard, OrchBringIn, OrchLinks, OrchDelegateParams, OrchDelegateResult, OrchRow, OrchWaiting, SafetyPrefsLegacy, SafetyPrefsPatch, SafetyPrefsSnapshot, Snooze, LimitResume } from '@idx/protocol/schemas';
 export type { Annotation, Lesson, LessonConflict, LessonEvidence, OrchBoard, OrchDelegateResult, OrchRow, Snooze, LimitResume };
-import type { AnnotationKind, AnnotationTarget } from '@idx/protocol/config';
+import type { AnnotationKind, AnnotationTarget, GitFileState } from '@idx/protocol/config';
 import type { PanelLayout as WirePanelLayout, AppWindow as ProtocolWindow, ApprovalEntry, BypassNoticeLogEntry, RewindMode, RewindPlan, RewindResult, SnapshotPlan, SnapshotRestoreResult, SnapshotFileDiff, LineWhy } from '@idx/protocol/schemas';
 export type { RewindMode, RewindPlan, RewindResult, SnapshotPlan, SnapshotRestoreResult, SnapshotFileDiff, LineWhy };
 export type { ChatMeasured };
@@ -79,7 +79,7 @@ export type WireWindow = Omit<ProtocolWindow, 'layout'> & { layout: PanelLayout 
 export type PanelTab = 'files' | 'browser' | 'diff' | 'terminal' | 'details' | 'reports' | 'info' | 'agents' | 'work';
 export type ConnectionStatus = 'connecting' | 'open' | 'closed';
 /** `other` = socket, FIFO or device: listed, never readable. */
-export interface FileNode { name: string; path: string; kind: 'file' | 'dir' | 'other'; size?: number; children?: FileNode[]; /** Ticket 1779: a symbolic link: where it leads, and whether that is outside the project or missing. */ link?: { target: string; outside: boolean; broken: boolean } }
+export interface FileNode { name: string; path: string; kind: 'file' | 'dir' | 'other'; size?: number; children?: FileNode[]; /** Ticket 1779: a symbolic link: where it leads, and whether that is outside the project or missing. */ link?: { target: string; outside: boolean; broken: boolean }; /** Ticket 1782: ignored by git (shown dimmed). */ ignored?: boolean }
 /** A folder listing. `truncated` (ticket 512) says why it stopped short: the host's entry cap, or its time box on a very large folder. */
 export type FileList = FileNode[] & { truncated?: 'entries' | 'time' };
 /** What the host can keep live for a project. `fallback` = too big to watch fully: folders refresh on open and on window focus. */
@@ -90,7 +90,7 @@ export type FileContent =
   | { kind: 'binary'; mime: string; size: number }
   | { kind: 'too_large'; size: number };
 /** One watched-filesystem change, path relative to the watched root. */
-export interface FsChange { type: 'add' | 'change' | 'unlink' | 'addDir' | 'unlinkDir'; path: string }
+export interface FsChange { type: 'add' | 'change' | 'unlink' | 'addDir' | 'unlinkDir'; path: string; ignored?: boolean }
 export interface AttachmentRef { path: string; kind: 'image' | 'file' }
 /** `sizes` (px) are optional so callers that only toggle panels need not know them; the wire omits absent sizes. */
 export interface RendererLayout {
@@ -544,6 +544,8 @@ export interface RpcMap {
   /** `depth` > 1 (the Files filter) returns every entry that deep as one flat list, paths relative to the root. */
   'files.tree': { params: { root: string; dir?: string; depth?: number }; result: FileList };
   /** The Files filter's one-shot listing (wire: files.tree at `depth`); `truncated` = the host hit its entry cap. */
+  /** Ticket 1783: `git status` per file; `known: false` = not a repository or unreadable (show nothing). */
+  'files.gitStatus': { params: { root: string }; result: { known: boolean; files: Record<string, GitFileState>; truncated?: boolean } };
   'files.scan': { params: { root: string; depth: number }; result: { entries: FileNode[]; truncated: boolean } };
   'files.read': { params: { root: string; path: string; maxBytes?: number }; result: FileContent };
   /** Refcounted per root on the host: `on: false` releases this view's hold. */

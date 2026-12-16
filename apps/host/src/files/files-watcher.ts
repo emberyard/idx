@@ -2,13 +2,12 @@ import { constants, lstatSync, readdirSync, watch, type FSWatcher } from 'node:f
 import { access, lstat, stat } from 'node:fs/promises'
 import { isAbsolute, join } from 'node:path'
 import { FILES, type FilesChangedEvent, type FilesWatchState, type FsChange } from '@idx/protocol'
-import type { Ignore } from 'ignore'
-import { isIgnored, loadIgnore } from './ignore.js'
+import { isHidden, isIgnored, loadIgnore, type GitIgnore } from './ignore.js'
 
 type Fallback = 'budget' | 'emfile' | null
 interface Slot {
   refs: number
-  ig: Ignore | null
+  ig: GitIgnore | null
   /** Folders each view (owner) has open; the union is what gets watched, shallowest first, up to the budget. */
   owners: Map<string, Set<string>>
   /** One non-recursive fs.watch per folder ('' = the project root). */
@@ -266,7 +265,12 @@ export class FilesWatcher {
     slot.dirty.clear()
     const changes: FsChange[] = []
     const ig = slot.ig
+    ig?.refresh() // a .gitignore may have changed: read the rules again
     const covered = new Set<string>()
+    // Ticket 1782: an ignored entry in a watched folder is still reported (the tree shows it dimmed); a hidden one (.git) never is.
+    // The folders themselves are never watched when ignored (reconcile): only their own row in the parent changes.
+    const flag = (rel: string, isDir: boolean): { ignored?: true } => (ig !== null && isIgnored(ig, rel, isDir) ? { ignored: true } : {})
+    const flagEither = (rel: string): { ignored?: true } => (ig !== null && (isIgnored(ig, rel, false) || isIgnored(ig, rel, true)) ? { ignored: true } : {})
     // Diff the folder itself. A null filename, or a late `change` for a file that already exists, still reports the add.
     for (const dir of dirty) {
       const abs = dir === '' ? root : join(root, dir)
@@ -280,15 +284,15 @@ export class FilesWatcher {
         let st
         try { st = lstatSync(join(abs, name)) } catch { continue }
         now.set(name, st.mtimeMs)
-        if (ig === null || isIgnored(ig, rel, st.isDirectory()) || (!st.isFile() && !st.isDirectory())) continue
-        if (!prev.has(name)) changes.push({ type: st.isDirectory() ? 'addDir' : 'add', path: rel })
-        else if (prev.get(name) !== st.mtimeMs) changes.push({ type: 'change', path: rel })
+        if (ig === null || isHidden(rel) || (!st.isFile() && !st.isDirectory())) continue
+        if (!prev.has(name)) changes.push({ type: st.isDirectory() ? 'addDir' : 'add', path: rel, ...flag(rel, st.isDirectory()) })
+        else if (prev.get(name) !== st.mtimeMs) changes.push({ type: 'change', path: rel, ...flag(rel, st.isDirectory()) })
         covered.add(rel)
       }
       for (const name of prev.keys()) {
         if (now.has(name)) continue
         const rel = dir === '' ? name : `${dir}/${name}`
-        if (ig !== null && !isIgnored(ig, rel, false) && !isIgnored(ig, rel, true)) changes.push({ type: 'unlink', path: rel })
+        if (ig !== null && !isHidden(rel)) changes.push({ type: 'unlink', path: rel, ...flagEither(rel) })
         covered.add(rel)
       }
       slot.seen.set(dir, now)
@@ -299,20 +303,20 @@ export class FilesWatcher {
     let again = false
     await Promise.all(rest.map(async ([rel, kind]) => {
       if (ig === null) return
-      if (cheap) { if (!isIgnored(ig, rel, false) && !isIgnored(ig, rel, true)) changes.push({ type: 'change', path: rel }); return }
+      if (cheap) { if (!isHidden(rel)) changes.push({ type: 'change', path: rel, ...flagEither(rel) }); return }
       let st
       try { st = await lstat(join(root, rel)) } catch {
-        if (ig !== null && !isIgnored(ig, rel, false) && !isIgnored(ig, rel, true)) {
+        if (ig !== null && !isHidden(rel)) {
           if (!slot.missed.has(rel)) { slot.missed.add(rel); slot.pending.set(rel, kind); again = true; return }
           slot.missed.delete(rel)
-          changes.push({ type: kind === 'rename' ? 'unlink' : 'change', path: rel })
+          changes.push({ type: kind === 'rename' ? 'unlink' : 'change', path: rel, ...flagEither(rel) })
         }
         return
       }
       slot.missed.delete(rel)
       if (!st.isFile() && !st.isDirectory()) return // FIFOs, sockets and devices are never reported
-      if (isIgnored(ig, rel, st.isDirectory())) return
-      changes.push({ type: st.isDirectory() ? (kind === 'rename' ? 'addDir' : 'change') : kind === 'rename' ? 'add' : 'change', path: rel })
+      if (isHidden(rel)) return
+      changes.push({ type: st.isDirectory() ? (kind === 'rename' ? 'addDir' : 'change') : kind === 'rename' ? 'add' : 'change', path: rel, ...flag(rel, st.isDirectory()) })
     }))
     if (slot.closed) return
     if (again && !slot.timer) slot.timer = setTimeout(() => { slot.timer = null; void this.#flush(root, slot) }, this.#debounceMs)

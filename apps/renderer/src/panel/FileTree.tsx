@@ -1,5 +1,5 @@
 import { filesFoldScope } from './filesFoldScope';
-import { FILE_ERRORS, FILES_PANEL, PANES } from '#config';
+import { FILE_ERRORS, FILES_GIT, FILES_PANEL, PANES, type GitFileState } from '#config';
 import { withTimeout } from '../lib/withTimeout';
 import { Link2 } from 'lucide-react';
 import { createContext, type KeyboardEvent, useContext, useEffect, useRef, useState } from 'react';
@@ -21,8 +21,11 @@ export function SlowLoadNote({ className }: { className?: string }) {
  * The rows of one folder, drawn FILES_PANEL.rowChunk at a time (a folder can hold thousands: drawing them all froze the panel), with
  * "Show N more" for the rest and a calm line when the host stopped listing short (entry cap or time box).
  */
-function Rows({ list, depth, render }: { list: FileList; depth: number; render: (n: FileNode) => React.ReactNode }) {
+function Rows({ list: all, depth, render }: { list: FileList; depth: number; render: (n: FileNode) => React.ReactNode }) {
   const [shown, setShown] = useState<number>(FILES_PANEL.rowChunk);
+  // Ticket 1782: ignored entries are in the listing; the Files menu switch decides whether they are drawn (dimmed) or left out.
+  const showIgnored = useContext(ShowIgnored);
+  const list = (showIgnored ? all : Object.assign(all.filter((n) => !n.ignored), { truncated: all.truncated })) as FileList;
   const pad = { paddingInlineStart: `calc(var(--idx-size-spacing) * ${2 + depth * 3})` };
   const left = list.length - shown;
   return (
@@ -67,6 +70,37 @@ export function changedSets(paths: Iterable<string>): { files: ReadonlySet<strin
   return { files, dirs };
 }
 
+/** Ticket 1782: draw the entries git ignores (dimmed). On by default. */
+export const ShowIgnored = createContext(true);
+
+/**
+ * Ticket 1783: git state per file and, worked out from it, per folder (the worst state inside). Empty when the project is not a repository
+ * or git did not answer: the tree then shows no mark at all.
+ */
+export interface GitView { files: Readonly<Record<string, GitFileState>>; dirs: Readonly<Record<string, GitFileState>> }
+export const NO_GIT: GitView = { files: {}, dirs: {} };
+export const GitStatusView = createContext<GitView>(NO_GIT);
+export function gitView(files: Readonly<Record<string, GitFileState>>): GitView {
+  const rank = new Map<string, number>(FILES_GIT.severity.map((k, i) => [k, i]));
+  const dirs: Record<string, GitFileState> = {};
+  for (const [p, st] of Object.entries(files)) {
+    const parts = p.split('/');
+    for (let i = 1; i < parts.length; i++) {
+      const d = parts.slice(0, i).join('/');
+      const cur = dirs[d];
+      if (cur === undefined || (rank.get(st) ?? 99) < (rank.get(cur) ?? 99)) dirs[d] = st;
+    }
+  }
+  return { files, dirs };
+}
+/** The row's name colour per state (token classes, written out so the style scanner sees them). */
+const GIT_TEXT: Record<GitFileState, string> = {
+  modified: 'text-git-modified', added: 'text-git-added', untracked: 'text-git-untracked', deleted: 'text-git-deleted', renamed: 'text-git-renamed', conflict: 'text-git-conflict',
+};
+const GIT_DOT: Record<GitFileState, string> = {
+  modified: 'bg-git-modified', added: 'bg-git-added', untracked: 'bg-git-untracked', deleted: 'bg-git-deleted', renamed: 'bg-git-renamed', conflict: 'bg-git-conflict',
+};
+
 /** Per-folder refresh counts. A change inside `src` bumps `src` only, not the root listing. */
 export const DirTicks = createContext<Readonly<Record<string, number>>>({});
 
@@ -104,25 +138,33 @@ function Node({ root, version, node, depth, selected, tabStop, onSelect, onMenu 
   // ticket 1779: a symbolic link shows a small link mark and where it leads; one whose target is gone is dimmed.
   const link = node.link;
   const linkLabel = link ? (link.broken ? FILE_ERRORS.linkMissing : link.outside ? FILE_ERRORS.linkOutside(link.target) : FILE_ERRORS.linkTo(link.target)) : '';
+  const ignored = node.ignored === true;
   const dim = node.name.startsWith('.') || special || link?.broken === true;
   const changed = useContext(ChangedInChat);
-  const mark = isDir ? changed.dirs.has(node.path) : changed.files.has(node.path);
+  const git = useContext(GitStatusView);
+  const gitState = isDir ? git.dirs[node.path] : git.files[node.path];
+  const gitInfo = gitState ? FILES_GIT.states[gitState] : null;
+  // The git mark is the fuller answer in a repository: it stands in for the "changed in this chat" mark on the same row.
+  const mark = !gitState && (isDir ? changed.dirs.has(node.path) : changed.files.has(node.path));
+  const hint = special ? 'Special file (socket, pipe or device): no preview' : linkLabel || (ignored ? FILES_PANEL.copy.ignoredHint : '');
   return (
     <li role="none">
-      <Tooltip bare label={special ? 'Special file (socket, pipe or device): no preview' : linkLabel}>
+      <Tooltip bare label={hint}>
       <button
         type="button"
         role="treeitem"
         data-path={node.path}
         data-depth={depth}
         {...(link ? { 'data-link': link.broken ? 'broken' : link.outside ? 'outside' : 'inside' } : {})}
+        {...(ignored ? { 'data-ignored': '' } : {})}
+        {...(gitState && !isDir ? { 'data-git': gitState } : {})}
         // One tab stop for the whole tree (roving): arrow keys move between rows.
         tabIndex={node.path === tabStop ? 0 : -1}
         aria-expanded={isDir ? open : undefined}
         aria-controls={isDir ? fold.buttonProps['aria-controls'] : undefined}
         aria-selected={node.path === selected}
         aria-disabled={special || undefined}
-        aria-description={special ? 'Special file (socket, pipe or device): no preview' : link ? linkLabel : undefined}
+        aria-description={hint || undefined}
         onClick={(e) => { if (special) return; if (isDir) fold.toggle(e); else onSelect(node.path, e.metaKey); }}
         onContextMenu={(e) => { if (special || !onMenu) return; e.preventDefault(); onMenu(node.path, e.currentTarget); }}
         onKeyDown={(e) => { if (!special && onMenu && isContextMenuKey(e)) { e.preventDefault(); onMenu(node.path, e.currentTarget); } }}
@@ -132,6 +174,9 @@ function Node({ root, version, node, depth, selected, tabStop, onSelect, onMenu 
           special ? 'cursor-default' : 'hover:bg-overlay-hover',
           node.path === selected && 'bg-overlay-selected text-foreground-strong',
           dim && 'text-muted-foreground',
+          // Ticket 1782: an ignored entry is dimmed like VS Code does. Ticket 1783: a changed file takes its git colour (a changed file is never ignored).
+          ignored && 'text-subtle-foreground opacity-70',
+          gitState && !isDir && GIT_TEXT[gitState],
         )}
       >
         {isDir ? <FoldChevron open={open} /> : <span aria-hidden className="size-icon shrink-0" />}
@@ -139,6 +184,11 @@ function Node({ root, version, node, depth, selected, tabStop, onSelect, onMenu 
         {/* ticket 1778: a long name is cut in the middle (its extension stays); the whole name is in the tooltip. data-kit/full-name feed the panel-fit measure (filesFit). */}
         <span data-kit="truncate" data-full-name={node.name} className="min-w-0 flex-1"><MiddleText text={node.name} /></span>
         {link ? <Link2 aria-label={FILE_ERRORS.linkMark} data-link-mark role="img" className="size-icon-sm shrink-0 text-subtle-foreground" /> : null}
+        {gitState && gitInfo ? (
+          isDir
+            ? <Tooltip bare label={FILES_GIT.folderLabel}><span data-git-mark="dir" data-git-dir={gitState} role="img" aria-label={FILES_GIT.folderLabel} className={cn('ml-auto size-1.5 shrink-0 rounded-full', GIT_DOT[gitState])} /></Tooltip>
+            : <Tooltip bare label={gitInfo.label}><span data-git-mark="file" aria-description={gitInfo.label} className={cn('ml-auto shrink-0 type-caption font-medium', GIT_TEXT[gitState])}>{gitInfo.letter}</span></Tooltip>
+        ) : null}
         {mark ? (
           isDir
             ? <Tooltip bare label={FILES_PANEL.copy.changedInChatFolder}><span data-changed-mark="dir" role="img" aria-label={FILES_PANEL.copy.changedInChatFolder} className="ml-auto size-1.5 shrink-0 rounded-full bg-muted-foreground" /></Tooltip>

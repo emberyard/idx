@@ -265,6 +265,9 @@ export const PAIRS: readonly Pair[] = [
   T('badge attn', 'attn-text', ['sidebar', 'grain', 'attn-surface']),
   T('badge danger', 'danger-text', ['background', 'danger-surface']),
   T('badge ok', 'ok-text', ['background', 'ok-surface']),
+  // Ticket 1783: the Files tree's git colours are row text on the window, also when the row is selected.
+  ...(['git-modified', 'git-added', 'git-untracked', 'git-deleted', 'git-renamed', 'git-conflict'] as const)
+    .flatMap((r) => [T(`${r} on window`, r, ['background']), T(`${r} on a selected row`, r, ['background', 'overlay-selected'])]),
   // Code wells, syntax, diff
   // Dark: the well is a darker fill. Light (claude.ai): a near-white fill whose hairline carries the edge.
   S('code well vs window', ['well'], ['background'], { themes: ['dark'], min: 1.05 }),

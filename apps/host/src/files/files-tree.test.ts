@@ -19,15 +19,16 @@ beforeAll(() => {
 })
 
 describe('FilesService.tree', () => {
-  it('lists dirs first, applies default + .gitignore rules', async () => {
+  it('lists dirs first and marks default + .gitignore matches as ignored instead of hiding them (ticket 1782)', async () => {
     const r = await new FilesService().tree({ root, dir: '', depth: 1 })
-    expect(r.entries.map((e) => e.path)).toEqual(['src', '.gitignore', 'B.md'])
-    expect(r.entries[0]).toMatchObject({ kind: 'dir', size: 0 })
+    expect(r.entries.map((e) => e.path)).toEqual(['node_modules', 'src', '.gitignore', 'B.md', 'secret.txt'])
+    expect(r.entries.find((e) => e.path === 'src')).toMatchObject({ kind: 'dir', size: 0 })
+    expect(r.entries.filter((e) => e.ignored).map((e) => e.path)).toEqual(['node_modules', 'secret.txt'])
     expect(r.truncated).toBe(false)
   })
-  it('recurses to depth', async () => {
+  it('recurses to depth but never walks into an ignored folder', async () => {
     const r = await new FilesService().tree({ root, dir: '', depth: 2 })
-    expect(r.entries.map((e) => e.path)).toEqual(['src', 'src/a.ts', '.gitignore', 'B.md'])
+    expect(r.entries.map((e) => e.path)).toEqual(['node_modules', 'src', 'src/a.ts', '.gitignore', 'B.md', 'secret.txt'])
   })
   it('lists a subdirectory', async () => {
     expect((await new FilesService().tree({ root, dir: 'src', depth: 1 })).entries.map((e) => e.path)).toEqual(['src/a.ts'])
@@ -38,6 +39,28 @@ describe('FilesService.tree', () => {
   })
   it('refuses paths outside the root', async () => {
     await expect(new FilesService().tree({ root, dir: '../', depth: 1 })).rejects.toBeInstanceOf(PathOutsideRootError)
+  })
+})
+
+describe('FilesService.tree ignore rules (ticket 1782)', () => {
+  it('reads nested .gitignore files: rules apply below their own folder, a deeper negation wins, a hidden .git never lists', async () => {
+    const r0 = mkTmp('idx-tree-nested-')
+    mkdirSync(join(r0, '.git')); writeFileSync(join(r0, '.git', 'HEAD'), 'x'); writeFileSync(join(r0, '.DS_Store'), 'x')
+    writeFileSync(join(r0, '.env'), 'K=v'); writeFileSync(join(r0, '.gitignore'), '.env\n*.log\n')
+    mkdirSync(join(r0, 'apps', 'mobile', 'gen'), { recursive: true })
+    writeFileSync(join(r0, 'apps', 'mobile', '.gitignore'), 'gen/\nlocal.txt\n!keep.log\n')
+    writeFileSync(join(r0, 'apps', 'mobile', 'local.txt'), 'x'); writeFileSync(join(r0, 'apps', 'mobile', 'keep.log'), 'x'); writeFileSync(join(r0, 'apps', 'mobile', 'drop.log'), 'x')
+    writeFileSync(join(r0, 'apps', 'mobile', 'gen', 'a.ts'), 'x'); writeFileSync(join(r0, 'apps', 'local.txt'), 'x')
+    const top = await new FilesService().tree({ root: r0, dir: '', depth: 1 })
+    expect(top.entries.map((e) => e.path)).toEqual(['apps', '.env', '.gitignore'])
+    expect(top.entries.find((e) => e.path === '.env')?.ignored).toBe(true)
+    const mobile = await new FilesService().tree({ root: r0, dir: 'apps/mobile', depth: 1 })
+    const flags = Object.fromEntries(mobile.entries.map((e) => [e.name, e.ignored === true]))
+    expect(flags).toEqual({ gen: true, '.gitignore': false, 'drop.log': true, 'keep.log': false, 'local.txt': true })
+    // a nested rule does not leak upward or sideways
+    expect((await new FilesService().tree({ root: r0, dir: 'apps', depth: 1 })).entries.find((e) => e.name === 'local.txt')?.ignored).toBeUndefined()
+    // everything inside an ignored folder is ignored too
+    expect((await new FilesService().tree({ root: r0, dir: 'apps/mobile/gen', depth: 1 })).entries[0]?.ignored).toBe(true)
   })
 })
 

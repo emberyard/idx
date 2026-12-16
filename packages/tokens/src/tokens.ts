@@ -66,6 +66,7 @@ export const COLOR_ROLES = [
   'syntax-parameter', 'syntax-punctuation',
   'backdrop',
   'project-1', 'project-2', 'project-3', 'project-4', 'project-5', 'project-6', 'project-7',
+  'git-modified', 'git-added', 'git-untracked', 'git-deleted', 'git-renamed', 'git-conflict',
   'cli-claude', 'cli-gemini', 'cli-antigravity', 'cli-grok', 'cli-cursor', 'cli-kimi', 'cli-codex', 'cli-opencode', 'cli-dsh',
   'chart-1', 'chart-2', 'chart-3', 'chart-4',
   'context-messages', 'context-memory', 'context-servers', 'context-tools', 'context-other',
@@ -163,6 +164,12 @@ export const CONTEXT_HUES = { messages: 255, memory: 210, servers: 155, tools: 1
 const contextSeries = (l: number, c: number) => ({
   'context-messages': oklch(l, c, CONTEXT_HUES.messages), 'context-memory': oklch(l, c, CONTEXT_HUES.memory), 'context-servers': oklch(l, c, CONTEXT_HUES.servers), 'context-tools': oklch(l + 0.04, c, CONTEXT_HUES.tools),
 });
+/**
+ * Ticket 1783: the Files tree's git colours, the way VS Code reads them (modified ochre, added and untracked green, deleted red, renamed teal,
+ * conflict orange). Text on the panel: 4.5:1 on the window and on a selected row in both themes (contrast.ts). `ls` is the lightness, `c` the chroma.
+ */
+const GIT_HUES = { modified: 70, added: 150, untracked: 168, deleted: 24, renamed: 205, conflict: 48 } as const;
+const gitColours = (l: number, c: number) => Object.fromEntries(Object.entries(GIT_HUES).map(([k, h]) => [`git-${k}`, oklch(l, c, h)])) as Record<`git-${keyof typeof GIT_HUES}`, string>;
 const cliAccents = (l: number, c: number) => Object.fromEntries(Object.entries(CLI_MARK_HUES).map(([k, h]) => [`cli-${k}`, oklch(l, c, h)])) as Record<`cli-${keyof typeof CLI_MARK_HUES}`, string>;
 
 /**
@@ -273,6 +280,7 @@ const light: Table = {
   backdrop: n(0.3, 0.02, 0.3),
   ...projectAccents(0.55, 0.13),
   ...cliAccents(0.55, 0.13),
+  ...gitColours(0.45, 0.12),
   ...cliBrandOthers('light'),
   ...chartSeries(0.55, 0.13),
   ...contextSeries(0.56, 0.15),
@@ -335,6 +343,7 @@ const dark: Table = {
   backdrop: n(0.13, 0.005, 0.55),
   ...projectAccents(0.78, 0.15),
   ...cliAccents(0.78, 0.15),
+  ...gitColours(0.78, 0.12),
   ...cliBrandOthers('dark'),
   ...chartSeries(0.76, 0.11),
   ...contextSeries(0.7, 0.14),

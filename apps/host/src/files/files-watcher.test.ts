@@ -25,7 +25,7 @@ function fakeWatch(): { watch: typeof fsWatch; byPath: Map<string, FakeWatcher> 
 afterEach(async () => { await w?.closeAll() })
 
 describe('FilesWatcher', { timeout: 30_000 }, () => {
-  it('emits batched relative changes and skips ignored paths', async () => {
+  it('emits batched relative changes, flags ignored paths and never reports hidden ones (ticket 1782)', async () => {
     const root = mkTmp('idx-watch-'); mkdirSync(join(root, 'node_modules'))
     const events: FilesChangedEvent[] = []
     const fw = fakeWatch()
@@ -38,7 +38,11 @@ describe('FilesWatcher', { timeout: 30_000 }, () => {
     rootWatch.emit('change', 'rename', 'node_modules')
     await vi.waitFor(() => expect(events.flatMap((e) => e.changes).some((c) => c.type === 'add' && c.path === 'new.txt')).toBe(true), { timeout: 10_000 })
     expect(events.every((e) => e.root === root)).toBe(true)
-    expect(events.flatMap((e) => e.changes).some((c) => c.path.startsWith('node_modules'))).toBe(false)
+    // An ignored entry in a watched folder is reported, flagged, so the tree can draw it dimmed; its folder is not watched.
+    expect(events.flatMap((e) => e.changes).find((c) => c.path === 'new.txt')?.ignored).toBeUndefined()
+    expect(events.flatMap((e) => e.changes).filter((c) => c.path.startsWith('node_modules')).every((c) => c.ignored === true)).toBe(true)
+    expect(events.flatMap((e) => e.changes).some((c) => c.path.startsWith('node_modules/'))).toBe(false)
+    expect(w.watchedCountForTests(root)).toBe(1)
   }, 30_000)
   it('is refcounted per root', async () => {
     const root = mkTmp('idx-watch-')

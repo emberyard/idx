@@ -37,7 +37,7 @@ export function applyRootChanges(nodes: readonly FileNode[], changes: readonly F
       continue;
     }
     if (next.some((n) => n.path === c.path)) continue;
-    next = [...next, { name: nameOf(c.path), path: c.path, kind: c.type === 'addDir' ? 'dir' : 'file' }];
+    next = [...next, { name: nameOf(c.path), path: c.path, kind: c.type === 'addDir' ? 'dir' : 'file', ...(c.ignored ? { ignored: true } : {}) }];
   }
   const out = next as FileList;
   const mark = (nodes as FileList).truncated;

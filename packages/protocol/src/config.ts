@@ -7013,7 +7013,12 @@ export const FILES = {
   /** Ticket 1780: a read that has not finished after this long (a network drive, a dead mount) ends as a timeout. */
   readTimeoutMs: 10_000,
   editorAppName: 'Cursor',
-  defaultIgnores: ['.git', 'node_modules', 'dist', 'out', 'build', '.next', '.turbo', 'coverage', '.cache', '.DS_Store'],
+  /** Ticket 1782: listed dimmed, never walked into by a deep listing and never watched. */
+  defaultIgnores: ['node_modules', 'dist', 'out', 'build', '.next', '.turbo', 'coverage', '.cache'],
+  /** Ticket 1782: never listed at all (not the person's files). */
+  hidden: ['.git', '.DS_Store'],
+  /** Ticket 1783: `git status` for the tree's colours and letters. Read only, never longer than `timeoutMs` (unknown shows nothing), reused for `cacheMs`. */
+  git: { timeoutMs: 4000, cacheMs: 1500, maxEntries: 20_000, concurrency: 2 },
 } as const
 
 /**
@@ -7049,6 +7054,24 @@ export function editorLabel(choice: EditorChoice): string {
   return choice === 'default' ? SYSTEM_EDITOR_LABEL : EDITORS.find((e) => e.id === choice)?.label ?? SYSTEM_EDITOR_LABEL;
 }
 
+/**
+ * Ticket 1783: git state in the Files tree, like VS Code: the name takes the state's colour, its letter sits at the row's end, and a folder
+ * holding a change gets a dot. Colours are the `git-*` tokens. `severity` is the order a folder's dot follows (the worst state inside).
+ */
+export const FILES_GIT = {
+  states: {
+    conflict: { letter: '!', label: 'Merge conflict' },
+    deleted: { letter: 'D', label: 'Deleted' },
+    modified: { letter: 'M', label: 'Modified' },
+    renamed: { letter: 'R', label: 'Renamed' },
+    added: { letter: 'A', label: 'Added' },
+    untracked: { letter: 'U', label: 'Untracked' },
+  },
+  severity: ['conflict', 'deleted', 'modified', 'renamed', 'added', 'untracked'],
+  folderLabel: 'Holds changes in git',
+} as const;
+export type GitFileState = keyof typeof FILES_GIT.states;
+
 /** Files panel (audit Next): the filter box lists the whole project once (host caps at FILES.treeMaxEntries). */
 export const FILES_PANEL = {
   /** ticket 1778: the tree's width in px (the same numbers as the `file-tree*` size tokens; a test ties them), and the least width the preview keeps beside it. */
@@ -7067,6 +7090,8 @@ export const FILES_PANEL = {
   watchDirsDebounceMs: 150,
   /** Trailing wait before a burst of files.changed updates the listing. One quiet batch, not a re-list per event. */
   changedDebounceMs: 200,
+  /** Ticket 1783: the git colours are asked for again this long after the last file change (one quiet batch). */
+  gitRefreshMs: 400,
   copy: {
     /** Shown once, calmly, when the host cannot watch every folder (too many open folders, or the OS ran out of file handles). */
     largeProject: 'Large project: folders refresh when you open them',
@@ -7084,6 +7109,10 @@ export const FILES_PANEL = {
     changedLetter: 'M',
     changedInChat: 'Changed in this chat',
     changedInChatFolder: 'Holds files changed in this chat',
+    /** Ticket 1782: the Files menu switch (on = ignored files show dimmed), and what hovering a dimmed row says. */
+    showIgnored: 'Show ignored files',
+    menuLabel: 'Files options',
+    ignoredHint: 'Ignored by git',
     /** ticket 1247 r2: the breadcrumb's first step, back to the whole tree. */
     crumbRoot: 'Files',
     crumbLabel: 'File location',
