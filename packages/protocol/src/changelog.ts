@@ -216,6 +216,87 @@ export function fragmentProblems(items: readonly { key: string; fragment: unknow
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    version: '0.1.99', date: '2026-12-15',
+    headlines: [
+      'Pinned chats stay in their project, and Details opens on an Overview of the chat.',
+    ],
+    new: [
+      'Details has a first tab, Overview: what the chat made, the chats it started, and its helpers and jobs. Each row opens the item where it already opens.',
+      'The phone web app keeps Stop beside Send while a chat works, so you can send a message without stopping the turn.',
+    ],
+    improved: [
+      'New chat at the top starts a chat with no project, each project row has its own New chat, and a New sandbox button sits beside New chat.',
+      'A pinned chat stays in its own project, first in that project\'s list. The separate Pinned group in the sidebar is gone; a project that holds a pinned chat stays listed even with its tab closed.',
+      'Run without asking never holds a kill. When a kill would hit the app itself it runs with one plain notice and a row in the approvals log; when the app cannot tell, it keeps a quiet log row.',
+      'The Update ready card counts every chat the sidebar shows as working, including chats whose programs still run.',
+      'Nightly builds read as a version with a date and a build number, for example 0.1.98-nightly.20261215.1. The commit id stays in the details.',
+      'The install window of the download says Drag to install on one line and names any coding agent.',
+    ],
+    fixed: [
+      'The strip above the message box (project, branch, context, limits) no longer hides while a message is queued.',
+    ],
+    behind: [
+      'Security pass: two shipped libraries moved to fixed versions (a WebSocket server and an HTML cleaner).',
+      'Security pass: a phone can no longer start a chat on a billed or Antigravity default account by leaving the account out.',
+      'Security pass: a remote host address can never be read as an ssh option.',
+      'Security pass: no private network name in the public source, and a check that keeps it out.',
+    ],
+  },
+  {
+    version: '0.1.98', date: '2026-12-14',
+    headlines: [
+      'A new app icon, and new chats start with the settings you used last.',
+      'Find in chat reaches folded and closed text, and a window that crashes comes back with its projects.',
+    ],
+    new: [
+      'A new app icon, the Flock, on the Mac, in the menu bar, on the iPhone and in the phone web app.',
+      'New chats start with the account, model, effort, mode and Chat or Terminal you used last on any chat.',
+      'A daily event file other apps on this Mac can read: replies, tool calls, tests, builds, commits, approvals, waits on you, agent time, limit hits and errors, one line each. Ids, times, counts and cost only, never message text, prompts or file contents.',
+      'Agents can read the same events, and one day in numbers per project and per agent, through the app\'s tool server.',
+      'Major agent updates install with one click, keep a backup and can be undone. A network error card offers Update.',
+      'Switch a Claude terminal chat to another Claude account.',
+      'A chat\'s ID sits under its title, ready to copy.',
+      'Venice models show their price, privacy tier and an Uncensored filter in the model picker.',
+    ],
+    improved: [
+      'Recent and All chats name each chat\'s project, closed projects too.',
+      'The message box row is the same for every agent: Harness, Account, Model and Effort, each with its own picker. Context used and what is left of the plan sit in the row above the box.',
+      'The model picker shows recent models, the agent in use first, and each provider\'s mark.',
+      'Settings has 8 sections with at most 7 rows each.',
+      'The phone apps reach your Mac over Tailscale from any network, and Settings > Phone walks you through the setup.',
+      'After a restart, the agent is asked to resume its task and the chat says it was resumed.',
+      'Antigravity opens in the chat view by default.',
+      'Small windows: one strip above the message box, one Panels menu and fewer toasts.',
+      'Idle chats and quiet projects leave the sidebar even in a window that stays open for days.',
+      'Sign-in links always open in your own browser.',
+      'Activity loads reliably, All time counts every record, and Whole Mac says what it counts.',
+      'Find in chat opens folded steps, closed code blocks and tool output, and scrolls to the match.',
+      'A finished sub-agent\'s report shows as one line in the chat; the full report opens in Details.',
+    ],
+    fixed: [
+      'A kill command that would stop the app itself is held for your answer, so an agent can no longer close an IDX window.',
+      'Reaching the bottom of a chat while it works no longer flickers and hides the status line.',
+      'Scrolling up in a chat is never pulled back to the bottom, on the Mac and on the phone.',
+      'Back to chat during a running turn no longer breaks every send after it.',
+      '/compact and other slash commands run even when the app adds hidden context.',
+      'A reply with no output shows a plain No answer line with Retry.',
+      'Restart now always answers.',
+      'The app never stops processes that belong to another running copy of it.',
+      'A window whose page crashed reloads and keeps its projects.',
+    ],
+    removed: [
+      'The account chip with its usage figure left the message box row: the account is the Account word, and its figures are in the row above the box.',
+    ],
+    behind: [
+      'The Nightly is built soon after each merge.',
+      'The sidebar and the usage readers do less work on large histories.',
+      'The live window checks are still switched off; type checks, unit tests and the build run before every release.',
+    ],
+    switches: [
+      'Daily event file',
+    ],
+  },
+  {
     version: '0.1.97', date: '2026-12-05',
     headlines: [
       'Plan limits are counted for the right account, and a limit on one model offers to continue on another.',
