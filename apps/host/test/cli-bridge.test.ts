@@ -635,7 +635,7 @@ describe('IDX-932 CLI control surface (host side)', () => {
       on(r, 'chats', 'settings');
       const res = await Promise.all([
         r.bridge.call('idx_chat_rename', { chatId: 's3', title: 'A' }), r.bridge.call('idx_chat_archive', { chatId: 's2' }),
-        r.bridge.call('idx_settings_set', { key: 'composerVim', value: true }), r.bridge.call('idx_settings_set', { key: 'notifyFinished', value: false }),
+        r.bridge.call('idx_settings_set', { key: 'composerVim', value: true }), r.bridge.call('idx_settings_set', { key: 'tidyEmptyChats', value: false }),
       ]);
       expect(res.every((x) => x.ok)).toBe(true);
       expect(r.bridge.state().changes.map((c) => c.tool).sort()).toEqual(['idx_chat_archive', 'idx_chat_rename', 'idx_settings_set', 'idx_settings_set']);
@@ -763,6 +763,26 @@ describe('IDX-1747 a chat inside the app changes ordinary settings; person-only 
     expect(b.state().changes[0]).toMatchObject({ key: 'notifyAttention', caller: 's3' });
     expect(await err(chat('s3', 'idx_undo', { changeId: String(held.changeId) }), 'not_allowed')).toBe(SCOPED_COPY.undoPersonOnly);
     expect(r.settings.get().notifyAttention).toBe(false);
+    // Fails closed: only setting changes. A chat's own archive and a phone-alert change under its name stay the person's to undo.
+    on(r, 'chats', 'settings');
+    const archived = await ok(chat('s3', 'idx_chat_archive', { chatId: 's2' }));
+    expect(await err(chat('s3', 'idx_undo', { changeId: String(archived.changeId) }), 'not_allowed')).toBe(SCOPED_COPY.undoOnlySettings);
+    expect(r.app.sessions.find((x) => x.id === 's2')?.archived).toBe(true);
+    const alerts = await ok(helper('s3', 'idx_alerts_set', { deviceId: 'ph1', kinds: { finished: true } }));
+    expect(b.state().changes[0]).toMatchObject({ key: 'phone alerts', caller: 's3' });
+    expect(await err(chat('s3', 'idx_undo', { changeId: String(alerts.changeId) }), 'not_allowed')).toBe(SCOPED_COPY.undoOnlySettings);
+    expect(r.app.alerts.kinds.finished).toBe(true);
+  });
+
+  it('the ticket address is the person\'s (it leaves the Mac) and only an https address is stored', async () => {
+    expect(await err(chat('s3', 'idx_settings_set', { key: 'trackerBaseUrl', value: 'https://t.example/browse/{key}' }), 'not_allowed')).toContain('only the person');
+    on(r, 'dangerous');
+    for (const value of ['http://t.example/browse/{key}', 'javascript:alert(1)', 't.example/browse']) {
+      expect(await err(helper('s3', 'idx_settings_set', { key: 'trackerBaseUrl', value }), 'bad_input'), value).toContain('was not changed');
+    }
+    expect(await ok(helper('s3', 'idx_settings_set', { key: 'trackerBaseUrl', value: 'https://t.example/browse/{key}' }))).toMatchObject({ changed: true });
+    expect(() => r.settings.set({ trackerBaseUrl: 'http://t.example/{key}' })).toThrow();
+    expect(r.settings.get().trackerBaseUrl).toBe('https://t.example/browse/{key}');
   });
 
   it('every other guard holds: the Change settings switch, hidden settings, approvals and phone alerts', async () => {

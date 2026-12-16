@@ -52,10 +52,17 @@ describe('IDX-932 control catalogue (contract)', () => {
   it('IDX-1747: what a chat can never change: approvals, trust, Run without asking, program paths, email keys and senders, rules sent to every chat, recording, needs-you alerts, wider access', () => {
     for (const [k, row] of Object.entries(CONTROL_SETTINGS)) {
       if (row.access === 'hidden') continue;
-      if (/Path$|^approval|^autonomous|^agentsControl|^workingRules|^layeredDefaults|^intelFilesEnabled|^quietFiles|^bypassNotice|^emailDomain$|^emailSenders$|^usageTracking$|^read[A-Z][a-z]+Usage$|^notifyAttention$|^notifyKind(Approval|Question|Failure|Worker)$|^notifyQuiet|^shellMode$|^projectMemory$|^spendAlerts$/.test(k)) {
+      if (/Path$|^approval|^autonomous|^agentsControl|^workingRules|^layeredDefaults|^intelFilesEnabled|^quietFiles|^bypassNotice|^emailDomain$|^emailSenders$|^usageTracking$|^read[A-Z][a-z]+Usage$|^notifyAttention$|^notifyKind(Approval|Question|Failure|Worker)$|^notifyQuiet|^shellMode$|^projectMemory$|^spendAlerts$|^notify|^email|^trackerBaseUrl$/.test(k)) {
         expect(row.access, k).toBe('person');
       }
     }
+    // Every alert channel (notify*, email*) is the person's, including any added later.
+    for (const k of Object.keys(HostSettings.shape).filter((x) => /^(notify|email)/.test(x))) expect(CONTROL_SETTINGS[k]?.access, k).toBe('person');
+    // The ticket address leaves the Mac: only empty or https is stored.
+    const tracker = (HostSettings.shape as Record<string, z.ZodType>).trackerBaseUrl!;
+    expect(tracker.safeParse('https://t.example/browse/{key}').success).toBe(true);
+    expect(tracker.safeParse('').success).toBe(true);
+    for (const bad of ['http://t.example/{key}', 'javascript:alert(1)', 'nope']) expect(tracker.safeParse(bad).success, bad).toBe(false);
     // Approving and phone alerts stay refused for a chat's tool server; settings and Undo are held by the class instead.
     expect([...SCOPED_REFUSED_TOOLS].sort()).toEqual(['idx_alerts_set', 'idx_approval_answer']);
   });

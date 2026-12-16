@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { AWAY_ANSWER } from '../config-away.js';
 import { LEAD } from '../config-lead.js';
 import { SPEND_ALERTS } from '../config-spend.js';
+import { validTrackerBase } from '../time-ledger.js';
 import { ACCOUNT_KINDS, ACCOUNTS, CLAUDE_CLI, CONNECTIONS, PERMISSION_MODE_IDS, PHONE_ACCESS, PHONE_REMOTE, SANDBOX_CLEANUP_MAX_DAYS, GEMINI_CLI, GROK_CLI, CURSOR_CLI, CODEX_CLI, KIMI_CLI, OPENCODE_CLI, DSH_CLI, CHAT_PROCESSES, APPROVALS, WORKING_RULES, KEEP_AWAKE, USAGE_SAMPLES, SMART_TITLES } from '../config.js';
 
 export const Id = z.string().min(1);
@@ -1655,7 +1656,8 @@ export const HostSettings = z.object({
     atMonthLimit: z.enum(['warn', 'stop']).optional(),
   }).optional(),
   /** IDX-732 P3: where tickets live, for "Open ticket" on a worklog suggestion: an https:// address with `{key}` for the ticket key, or the part before the key. Absent / empty = ask once. */
-  trackerBaseUrl: z.string().max(300).optional(),
+  /** IDX-1747: an outbound address, so only empty or an https address `ticketUrl` can use is stored. */
+  trackerBaseUrl: z.string().max(300).refine((v) => v === '' || validTrackerBase(v), { message: 'An https:// address, with {key} for the ticket key.' }).optional(),
   /** ticket 506: supervisor rule ids the person turned off (absent = every rule on). */
   supervisorOff: z.array(z.enum(['stuck', 'failing', 'loop', 'budget'])).max(8).optional(),
   /** ticket 506: thresholds the person changed (whole numbers inside each rule's range; absent = the default). */

@@ -1907,12 +1907,15 @@ export class CliBridge {
   private async undoFor(id: string, sw: Switches, who: Caller): Promise<Data> {
     const change = this.changes().find((c) => c.id === id);
     if (!change) throw new ControlError('not_found', CONTROL_COPY.notFound('change', clip(id, L.echoIdChars)));
-    // IDX-1747: a chat undoes only a change it made itself (a verified chat), and never one to a person-only setting.
+    // IDX-1747: fails closed. A chat (a verified chat id) undoes only a change it made itself, and only one to a setting whose row is
+    // `change`. Every other kind (alerts, archive, rename, chat, work, ask, decision...) and every person-only or dangerous setting is refused.
     if (who.scoped) {
       if (who.chat === undefined || change.caller !== who.chat) throw new ControlError('not_allowed', SCOPED_COPY.undoNotOwn);
-      const target = change.undo?.kind === 'setting' || (change.undo === undefined && change.tool === undefined) ? (change.undo?.target ?? change.key) : undefined;
-      const row = target !== undefined && Object.hasOwn(CONTROL_SETTINGS, target) ? CONTROL_SETTINGS[target] : undefined;
-      if (change.group === 'dangerous' || row?.access === 'person' || row?.access === 'dangerous') throw new ControlError('not_allowed', SCOPED_COPY.undoPersonOnly);
+      const legacySetting = change.undo === undefined && change.tool === undefined;
+      if (!legacySetting && change.undo?.kind !== 'setting') throw new ControlError('not_allowed', SCOPED_COPY.undoOnlySettings);
+      const target = change.undo?.target ?? change.key;
+      const row = Object.hasOwn(CONTROL_SETTINGS, target) ? CONTROL_SETTINGS[target] : undefined;
+      if (!row || row.access !== 'change' || change.group === 'dangerous') throw new ControlError('not_allowed', SCOPED_COPY.undoPersonOnly);
     }
     const group = (change.group ?? 'settings') as ControlGroup;
     this.need(sw, group);
