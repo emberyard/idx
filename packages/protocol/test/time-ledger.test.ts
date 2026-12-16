@@ -118,6 +118,7 @@ describe('worklog suggestions (IDX-732 P3)', () => {
     expect(ticketUrl('https://x.test/', '../etc')).toBeNull();
     expect(validTrackerBase('https://x.test/browse/')).toBe(true);
     expect(validTrackerBase('x.test/browse')).toBe(false);
+    expect(validTrackerBase('http://x.test/browse/')).toBe(false); // IDX-1747: https only
   });
 });
 

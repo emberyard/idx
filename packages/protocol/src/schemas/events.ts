@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { KEEP_AWAKE } from '../config.js';
-import { AccountUsage, Activity, Attention, AttentionKind, AppWindow, FsChange, Id, LiveUsage, Message, Permission, PhoneRemoteStatus, PhoneState, Profile, Project, ProjectId, ReturnedMessage, SecretsStatus, Session, SessionStatus, View } from './entities.js';
+import { AccountUsage, Activity, Attention, AttentionKind, AppWindow, FsChange, HostSettings, Id, LiveUsage, Message, Permission, PhoneRemoteStatus, PhoneState, Profile, Project, ProjectId, ReturnedMessage, SecretsStatus, Session, SessionStatus, View } from './entities.js';
 import { SafetyPrefsSnapshot } from './safety.js';
 import { LabsSnapshot } from './labs.js';
 import { Snooze } from './snooze.js';
@@ -100,6 +100,11 @@ export const events = {
   'account.usage': AccountUsage,
   /** IDX-412: a safety pref changed (any window); every window takes the new answer. */
   'safety.changed': SafetyPrefsSnapshot,
+  /**
+   * IDX-1747: host settings changed (a window, Reset, or a chat through the idx tools). Every window takes `settings` at once. `by` is set
+   * only when a chat made the change: the window shows one line with Undo (`mcp.undo` with `changeId`).
+   */
+  'settings.changed': z.object({ keys: z.array(z.string()), settings: HostSettings, by: z.object({ chatId: z.string(), changeId: z.string() }).optional() }),
   /** IDX-708: a Labs switch moved (any window); every window takes the new answer at once, no restart. */
   'labs.changed': LabsSnapshot,
   /** Ticket 1384: the account list changed on its own (an agent was found or went missing on this Mac). */

@@ -15,7 +15,7 @@ import { CHAT_PROCESSES, KEEP_AWAKE, PHONE_ACCESS, PRODUCT_NAME, QUIET_FILES, SA
 export const CONTROL_GROUPS = {
   read: { setting: 'mcpReadTools', default: true, label: 'Read', help: `Status, settings, projects, chats (no titles), jobs, approvals waiting, alerts and accounts (never keys).` },
   chatText: { setting: 'mcpReadChats', default: true, label: 'Chat titles and text', help: 'Adds chat titles, the last answer and what an approval asks for to what an agent reads.' },
-  settings: { setting: 'mcpWriteSettings', default: true, label: 'Change settings', help: 'Change, reset and undo ordinary settings and alert choices. Every change shows below, with Undo.' },
+  settings: { setting: 'mcpWriteSettings', default: true, label: 'Change settings', help: 'A chat may change, reset and undo ordinary settings (layout, display, chat view, limits). Every change shows in the window with Undo. Approvals, trust, tracking, needs-you alerts, program paths and rules stay yours.' },
   chats: { setting: 'mcpControlChats', default: true, label: 'Run chats', help: 'Start, message, stop, rename and archive chats, change their model or mode, stop jobs. Never deletes a chat.' },
   dangerous: { setting: 'mcpDangerous', default: false, label: 'Act for me', help: 'Answer approvals and questions, use Run without asking, and change approval, trust and program-path settings.' },
   // IDX-1271: suggestions only; nothing is remembered until the person keeps it, so it can ship on.
@@ -237,28 +237,49 @@ export const NO_RUNNING: ChatRunningFull = { helpers: 0, jobs: 0, leftover: 0, s
 export const fullRunning = (b: ChatRunning): ChatRunningFull => ({ helpers: b.helpers, jobs: b.jobs, leftover: b.leftover ?? 0, stale: b.stale ?? 0 });
 
 /**
- * Every host setting, and what a CLI may do with it. `change` = the settings switch; `dangerous` = the settings switch AND "Act for me";
+ * Every host setting, and what a CLI may do with it. `change` = the settings switch (a chat inside the app may change it; IDX-1747);
+ * `person` = only the person: a chat's tool server (a scoped caller) is always refused with `PERSON_ONLY.why[row.why]`, and the app's own
+ * full-token helpers need the settings switch AND "Act for me"; `dangerous` = the settings switch AND "Act for me", never a scoped caller;
  * `hidden` = never listed, read or written by a CLI (the CLI server's own switches, bookkeeping and records). A setting added to the schema
- * without a row here fails `control-catalogue.test.ts`, so nothing new becomes reachable by accident.
+ * without a row here fails `control-catalogue.test.ts`, so nothing new becomes reachable by accident; a `person` row must name its reason.
  * `default` is what the app uses when the setting was never set (`null` = the built-in behaviour described in `help`).
  */
-export type SettingAccess = 'change' | 'dangerous' | 'hidden';
-export interface SettingRow { access: SettingAccess; help: string; default: unknown }
+export type SettingAccess = 'change' | 'person' | 'dangerous' | 'hidden';
+/** IDX-1747: why a setting is the person's alone. Each reason is one plain line a refused chat reads. */
+export const PERSON_ONLY = {
+  why: {
+    safety: 'it decides what agents may do without asking (approvals, trust, Run without asking)',
+    programs: 'it decides which program runs as an agent',
+    email: 'it holds an email key or sender, so it could send mail in your name',
+    rules: 'it is text or a switch that reaches every chat',
+    tracking: 'it decides what this Mac records, and only you switch recording off',
+    alerts: 'it decides how you hear that a chat needs you',
+    access: 'it widens what agents can reach',
+    spend: 'it decides when spending is flagged or stopped',
+    outbound: 'it sends something off this Mac (an address or chat text)',
+  },
+  /** The refusal an agent reads. */
+  refused: (key: string, why: string): string => `"${key}" was not changed: only the person can change it, in the app, because ${why}.`,
+  /** idx_settings_list / idx_settings_get: the access word for a person-only row. */
+  access: 'only the person, in the app',
+} as const;
+export type PersonWhy = keyof typeof PERSON_ONLY.why;
+export interface SettingRow { access: SettingAccess; help: string; default: unknown; why?: PersonWhy }
 export const CONTROL_SETTINGS: Readonly<Record<string, SettingRow>> = {
   sandboxCleanupDays: { access: 'change', default: SANDBOX_CLEANUP_DEFAULT_DAYS, help: 'Archive scratch folders idle this many days when the app starts. 0 = never.' },
-  claudePath: { access: 'dangerous', default: '', help: 'The claude program to run. Empty = find it automatically.' },
-  geminiPath: { access: 'dangerous', default: '', help: 'The gemini program to run. Empty = find it automatically.' },
-  grokPath: { access: 'dangerous', default: '', help: 'The grok program to run. Empty = find it automatically.' },
-  codexPath: { access: 'dangerous', default: '', help: 'The codex program to run. Empty = find it automatically.' },
+  claudePath: { access: 'person', why: 'programs', default: '', help: 'The claude program to run. Empty = find it automatically.' },
+  geminiPath: { access: 'person', why: 'programs', default: '', help: 'The gemini program to run. Empty = find it automatically.' },
+  grokPath: { access: 'person', why: 'programs', default: '', help: 'The grok program to run. Empty = find it automatically.' },
+  codexPath: { access: 'person', why: 'programs', default: '', help: 'The codex program to run. Empty = find it automatically.' },
   codexEnabled: { access: 'hidden', default: false, help: '' },
-  kimiPath: { access: 'dangerous', default: '', help: 'The kimi program to run. Empty = find it automatically.' },
+  kimiPath: { access: 'person', why: 'programs', default: '', help: 'The kimi program to run. Empty = find it automatically.' },
   kimiEnabled: { access: 'hidden', default: true, help: '' },
   agentsOff: { access: 'change', default: [], help: 'Agents switched off: never looked for, never offered, never run. Their chats stay readable.' },
   agentsOffMigrated: { access: 'hidden', default: false, help: '' },
-  cursorPath: { access: 'dangerous', default: '', help: 'The cursor-agent program to run. Empty = find it automatically.' },
-  opencodePath: { access: 'dangerous', default: '', help: 'The opencode program to run. Empty = find it automatically.' },
+  cursorPath: { access: 'person', why: 'programs', default: '', help: 'The cursor-agent program to run. Empty = find it automatically.' },
+  opencodePath: { access: 'person', why: 'programs', default: '', help: 'The opencode program to run. Empty = find it automatically.' },
   opencodeEnabled: { access: 'change', default: true, help: 'Offer OpenCode as an agent in the agent picker.' },
-  dshPath: { access: 'dangerous', default: '', help: 'The dsh program (DeepSeek Harness, preview) to run. Empty = find it automatically.' },
+  dshPath: { access: 'person', why: 'programs', default: '', help: 'The dsh program (DeepSeek Harness, preview) to run. Empty = find it automatically.' },
   dshEnabled: { access: 'change', default: false, help: 'Offer DeepSeek Harness (preview) as an agent for new chats. Needs a DeepSeek API key that you add yourself.' },
   mcpReadTools: { access: 'hidden', default: CONTROL_GROUPS.read.default, help: '' },
   mcpWriteSettings: { access: 'hidden', default: CONTROL_GROUPS.settings.default, help: '' },
@@ -272,66 +293,66 @@ export const CONTROL_SETTINGS: Readonly<Record<string, SettingRow>> = {
   // IDX-920: Past chats. A CLI never turns its own access to past chats on or off.
   recallIndex: { access: 'hidden', default: true, help: '' },
   recallTools: { access: 'hidden', default: true, help: '' },
-  projectMemory: { access: 'change', default: PROJECT_MEMORY.defaultOn, help: PROJECT_MEMORY.copy.help },
+  projectMemory: { access: 'person', why: 'access', default: PROJECT_MEMORY.defaultOn, help: PROJECT_MEMORY.copy.help },
   smartTitlesModel: { access: 'change', default: null, help: SMART_TITLES.copy.modelHelp },
   smartTitles: { access: 'change', default: SMART_TITLES.defaultEngine, help: SMART_TITLES.copy.settingsHelp },
-  grokUseClaudeSetup: { access: 'change', default: false, help: 'Grok chats also load your Claude Code MCP servers, skills and hooks.' },
-  readAgyUsage: { access: 'change', default: true, help: 'Read Antigravity plan usage.' },
+  grokUseClaudeSetup: { access: 'person', why: 'access', default: false, help: 'Grok chats also load your Claude Code MCP servers, skills and hooks.' },
+  readAgyUsage: { access: 'person', why: 'tracking', default: true, help: 'Read Antigravity plan usage.' },
   showLocalModels: { access: 'change', default: true, help: 'When Ollama is running on this Mac, list its installed models in the model picker.' },
-  readGrokUsage: { access: 'change', default: true, help: 'Read Grok plan usage from its saved sign-in.' },
-  readCursorUsage: { access: 'change', default: true, help: 'Read Cursor plan usage from its saved sign-in.' },
-  readKimiUsage: { access: 'change', default: true, help: 'Read Kimi plan usage, or the API key balance, from what kimi saved.' },
-  phoneAccessDefault: { access: 'change', default: PHONE_ACCESS.defaultChoice, help: 'Whether new chats can be reached from the phone.' },
+  readGrokUsage: { access: 'person', why: 'tracking', default: true, help: 'Read Grok plan usage from its saved sign-in.' },
+  readCursorUsage: { access: 'person', why: 'tracking', default: true, help: 'Read Cursor plan usage from its saved sign-in.' },
+  readKimiUsage: { access: 'person', why: 'tracking', default: true, help: 'Read Kimi plan usage, or the API key balance, from what kimi saved.' },
+  phoneAccessDefault: { access: 'person', why: 'access', default: PHONE_ACCESS.defaultChoice, help: 'Whether new chats can be reached from the phone.' },
   chatIdleStopMinutes: { access: 'change', default: CHAT_PROCESSES.idleStopAutomatic, help: 'A chat\'s agent stops after this many idle minutes. 0 = never, -1 = automatic.' },
-  approvalTimeoutSec: { access: 'dangerous', default: null, help: 'Seconds before a safe request is allowed for you (0 = never).' },
-  approvalCautionWhenAway: { access: 'dangerous', default: false, help: 'Also allow caution requests on timeout while no window is in front.' },
-  autonomousStart: { access: 'dangerous', default: false, help: 'New chats start in Autonomous (Run without asking with the held list).' },
+  approvalTimeoutSec: { access: 'person', why: 'safety', default: null, help: 'Seconds before a safe request is allowed for you (0 = never).' },
+  approvalCautionWhenAway: { access: 'person', why: 'safety', default: false, help: 'Also allow caution requests on timeout while no window is in front.' },
+  autonomousStart: { access: 'person', why: 'safety', default: false, help: 'New chats start in Autonomous (Run without asking with the held list).' },
   autonomousOffer: { access: 'hidden', default: null, help: '' },
-  approvalAwayMinutes: { access: 'dangerous', default: 0, help: 'Minutes a simple question waits while you are away before it is answered for you with its first option. Plans always wait. 0 = wait for you.' },
-  quietFilesAskFirst: { access: 'dangerous', default: QUIET_FILES.askFirstDefault, help: 'Ask before letting an agent skip its "trust this folder" question.' },
+  approvalAwayMinutes: { access: 'person', why: 'safety', default: 0, help: 'Minutes a simple question waits while you are away before it is answered for you with its first option. Plans always wait. 0 = wait for you.' },
+  quietFilesAskFirst: { access: 'person', why: 'safety', default: QUIET_FILES.askFirstDefault, help: 'Ask before letting an agent skip its "trust this folder" question.' },
   approvalBypassAskSecrets: { access: 'hidden', default: null, help: '' },
-  approvalBypassHeld: { access: 'dangerous', default: [...BYPASS_HELD.defaultHeld], help: 'The kinds of risky action set to "Hold and ask" in Run without asking; every other kind runs and you are told.' },
-  bypassNoticeEmail: { access: 'dangerous', default: '', help: 'Where Run without asking emails what it ran. Empty = no email.' },
-  bypassNoticeEmailFrom: { access: 'dangerous', default: '', help: 'The sender of those emails.' },
-  bypassNoticeKeyFile: { access: 'dangerous', default: '', help: 'A file holding the email service key (the key itself is never read by an agent).' },
-  emailDomain: { access: 'dangerous', default: '', help: 'The domain emails are sent from; each kind of email gets its own sender on it. Empty = the email service test sender.' },
-  emailSenders: { access: 'dangerous', default: {}, help: 'Your own sender per kind of email (Alerts, Activity, Releases); empty = the default for the domain.' },
-  emailIncludeSaid: { access: 'change', default: true, help: 'Emails quote the agent’s last few lines under Why.' },
-  emailChatFinished: { access: 'change', default: true, help: 'Email when a chat you left running finishes (needs the email address above).' },
-  emailChatFailed: { access: 'change', default: true, help: 'Email when a chat you left running stops with an error.' },
-  emailUsageLimit: { access: 'change', default: true, help: 'Email when an account reaches a usage limit.' },
-  emailRelease: { access: 'change', default: true, help: 'Email what is new the first time this Mac runs a new version.' },
+  approvalBypassHeld: { access: 'person', why: 'safety', default: [...BYPASS_HELD.defaultHeld], help: 'The kinds of risky action set to "Hold and ask" in Run without asking; every other kind runs and you are told.' },
+  bypassNoticeEmail: { access: 'person', why: 'email', default: '', help: 'Where Run without asking emails what it ran. Empty = no email.' },
+  bypassNoticeEmailFrom: { access: 'person', why: 'email', default: '', help: 'The sender of those emails.' },
+  bypassNoticeKeyFile: { access: 'person', why: 'email', default: '', help: 'A file holding the email service key (the key itself is never read by an agent).' },
+  emailDomain: { access: 'person', why: 'email', default: '', help: 'The domain emails are sent from; each kind of email gets its own sender on it. Empty = the email service test sender.' },
+  emailSenders: { access: 'person', why: 'email', default: {}, help: 'Your own sender per kind of email (Alerts, Activity, Releases); empty = the default for the domain.' },
+  emailIncludeSaid: { access: 'person', why: 'outbound', default: true, help: 'Emails quote the agent’s last few lines under Why.' },
+  emailChatFinished: { access: 'person', why: 'alerts', default: true, help: 'Email when a chat you left running finishes (needs the email address above).' },
+  emailChatFailed: { access: 'person', why: 'alerts', default: true, help: 'Email when a chat you left running stops with an error.' },
+  emailUsageLimit: { access: 'person', why: 'alerts', default: true, help: 'Email when an account reaches a usage limit.' },
+  emailRelease: { access: 'person', why: 'alerts', default: true, help: 'Email what is new the first time this Mac runs a new version.' },
   tidyEmptyChats: { access: 'change', default: true, help: 'Archive chats that never got a message after they sat idle.' },
-  dailyRealCliCheck: { access: 'change', default: false, help: 'Once a day, send one tiny prompt to each installed agent to see that it answers.' },
-  usageTracking: { access: 'change', default: true, help: 'Record each reply\'s usage on this Mac.' },
-  usageArchiveCapGb: { access: 'change', default: 20, help: 'Size limit in GB of the archive of agents\' saved chat files kept on this Mac (the archive never deletes; at the limit, new files are not copied).' },
+  dailyRealCliCheck: { access: 'person', why: 'spend', default: false, help: 'Once a day, send one tiny prompt to each installed agent to see that it answers.' },
+  usageTracking: { access: 'person', why: 'tracking', default: true, help: 'Record each reply\'s usage on this Mac.' },
+  usageArchiveCapGb: { access: 'person', why: 'tracking', default: 20, help: 'Size limit in GB of the archive of agents\' saved chat files kept on this Mac (the archive never deletes; at the limit, new files are not copied).' },
   usageSignals: { access: 'hidden', default: true, help: '' },
   usageSignalsNoticeSeen: { access: 'hidden', default: false, help: '' },
-  spendAlerts: { access: 'change', default: null, help: 'Alert lines in dollars for accounts billed per token (dayUsd, monthUsd, chatUsd; 0 = off) and atMonthLimit: warn or stop.' },
-  trackerBaseUrl: { access: 'change', default: '', help: 'Where tickets live, for Open ticket: an https:// address with {key} for the ticket key.' },
-  supervisorOff: { access: 'change', default: [], help: 'Supervisor rules turned off (stuck, failing, loop, budget).' },
-  supervisorLimits: { access: 'change', default: null, help: 'Supervisor thresholds per rule (whole numbers).' },
-  runWatchOff: { access: 'change', default: [], help: 'Run watch rules turned off (long, silent, orphan, token, leftover).' },
-  runWatchLimits: { access: 'change', default: null, help: 'Run watch thresholds per rule (whole numbers: long in hours, silent in minutes, token in thousand tokens).' },
-  runWatchPause: { access: 'change', default: false, help: 'Stop a Worker\'s current reply and ask when it passes the token cap.' },
-  notifyAttention: { access: 'change', default: true, help: 'Notify when a chat needs you and you are not looking at it.' },
-  notifySound: { access: 'change', default: true, help: 'The notification plays a sound.' },
-  notifyFinished: { access: 'change', /** IDX-1593: on (a helpful alert, no spend/delete/publish). It never fires for the chat in front of a focused window. Only a hand-set false turns it off. */ default: true, help: 'Also notify when a reply finishes in a chat you are not looking at.' },
-  notifyKindApproval: { access: 'change', default: true, help: 'A banner when a chat is waiting for an approval.' },
-  notifyKindQuestion: { access: 'change', default: true, help: 'A banner when a chat is waiting for an answer.' },
-  notifyKindFailure: { access: 'change', default: true, help: 'A banner when a chat stops with an error.' },
-  notifyKindLimit: { access: 'change', default: true, help: 'A banner when an account hits a limit.' },
-  notifyKindWorker: { access: 'change', default: true, help: 'A banner when a worker is waiting to start or waiting on you.' },
-  notifyQuietStart: { access: 'change', default: null, help: 'The local hour banners go quiet. Off until an end hour is set too.' },
-  notifyQuietEnd: { access: 'change', default: null, help: 'The local hour banners start again. The same hour as the start means off.' },
+  spendAlerts: { access: 'person', why: 'spend', default: null, help: 'Alert lines in dollars for accounts billed per token (dayUsd, monthUsd, chatUsd; 0 = off) and atMonthLimit: warn or stop.' },
+  trackerBaseUrl: { access: 'person', why: 'outbound', default: '', help: 'Where tickets live, for Open ticket: an https:// address with {key} for the ticket key.' },
+  supervisorOff: { access: 'person', why: 'alerts', default: [], help: 'Supervisor rules turned off (stuck, failing, loop, budget).' },
+  supervisorLimits: { access: 'person', why: 'alerts', default: null, help: 'Supervisor thresholds per rule (whole numbers).' },
+  runWatchOff: { access: 'person', why: 'alerts', default: [], help: 'Run watch rules turned off (long, silent, orphan, token, leftover).' },
+  runWatchLimits: { access: 'person', why: 'alerts', default: null, help: 'Run watch thresholds per rule (whole numbers: long in hours, silent in minutes, token in thousand tokens).' },
+  runWatchPause: { access: 'person', why: 'spend', default: false, help: 'Stop a Worker\'s current reply and ask when it passes the token cap.' },
+  notifyAttention: { access: 'person', why: 'alerts', default: true, help: 'Notify when a chat needs you and you are not looking at it.' },
+  notifySound: { access: 'person', why: 'alerts', default: true, help: 'The notification plays a sound.' },
+  notifyFinished: { access: 'person', why: 'alerts', /** IDX-1593: on (a helpful alert, no spend/delete/publish). It never fires for the chat in front of a focused window. Only a hand-set false turns it off. */ default: true, help: 'Also notify when a reply finishes in a chat you are not looking at.' },
+  notifyKindApproval: { access: 'person', why: 'alerts', default: true, help: 'A banner when a chat is waiting for an approval.' },
+  notifyKindQuestion: { access: 'person', why: 'alerts', default: true, help: 'A banner when a chat is waiting for an answer.' },
+  notifyKindFailure: { access: 'person', why: 'alerts', default: true, help: 'A banner when a chat stops with an error.' },
+  notifyKindLimit: { access: 'person', why: 'alerts', default: true, help: 'A banner when an account hits a limit.' },
+  notifyKindWorker: { access: 'person', why: 'alerts', default: true, help: 'A banner when a worker is waiting to start or waiting on you.' },
+  notifyQuietStart: { access: 'person', why: 'alerts', default: null, help: 'The local hour banners go quiet. Off until an end hour is set too.' },
+  notifyQuietEnd: { access: 'person', why: 'alerts', default: null, help: 'The local hour banners start again. The same hour as the start means off.' },
   keepAwake: { access: 'change', default: KEEP_AWAKE.defaultMode, help: 'Keep the Mac awake while chats work: always, ac (on power adapter only) or never.' },
-  approvalAlwaysAsk: { access: 'dangerous', default: [], help: 'Kinds of request you are always asked about.' },
-  approvalBypassAllowed: { access: 'dangerous', default: null, help: 'Per project, the held kinds Run without asking stopped asking about.' },
+  approvalAlwaysAsk: { access: 'person', why: 'safety', default: [], help: 'Kinds of request you are always asked about.' },
+  approvalBypassAllowed: { access: 'person', why: 'safety', default: null, help: 'Per project, the held kinds Run without asking stopped asking about.' },
   approvalBypassOffered: { access: 'hidden', default: null, help: '' },
-  agentsControlMacApps: { access: 'dangerous', default: false, help: 'Agents may script other Mac apps (osascript).' },
+  agentsControlMacApps: { access: 'person', why: 'safety', default: false, help: 'Agents may script other Mac apps (osascript).' },
   agentProgressSummaries: { access: 'change', default: true, help: 'A running sub-agent shows a short progress line.' },
   claudeChrome: { access: 'hidden', default: true, help: '' }, // IDX-1566: browser control; only the Settings switch changes it, never a tool
-  shellMode: { access: 'change', default: true, help: '! shell mode in the message box.' },
+  shellMode: { access: 'person', why: 'safety', default: true, help: '! shell mode in the message box.' },
   composerVim: { access: 'change', default: false, help: 'Vim keys in the message box.' },
   shellModeExplained: { access: 'hidden', default: false, help: '' },
   autoContinueInterrupted: { access: 'change', default: true, help: 'After a restart, chats that were working carry on by themselves. Chats waiting for you ask again.' },
@@ -340,31 +361,46 @@ export const CONTROL_SETTINGS: Readonly<Record<string, SettingRow>> = {
   limitContinueMode: { access: 'change', default: 'auto', help: 'Automatic: waits for the reset and carries on (the fallback order, if you set one, comes first). Ask me first is a choice.' },
   limitOnHitByProject: { access: 'change', default: null, help: 'Per project, ask or automatic when a usage limit hits. Absent follows the setting.' },
   limitFallbackByProject: { access: 'change', default: null, help: 'Per project, the order of waits, accounts and agents after a usage limit.' },
-  workingRulesEnabled: { access: 'change', default: true, help: 'Send the working rules pack to chats.' },
-  workingRules: { access: 'dangerous', default: null, help: 'Your edits to the working rules (rule id -> on, text). Sent to every chat.' },
-  workingRulesByProject: { access: 'dangerous', default: null, help: 'Per project edits to the working rules.' },
-  layeredDefaults: { access: 'dangerous', default: null, help: 'Your templates and instructions (item id -> text). Sent to chats.' },
-  layeredDefaultsByProject: { access: 'dangerous', default: null, help: 'Per project templates and instructions.' },
-  intelFilesEnabled: { access: 'dangerous', default: false, help: 'Write notes for agents into project folders.' },
+  workingRulesEnabled: { access: 'person', why: 'rules', default: true, help: 'Send the working rules pack to chats.' },
+  workingRules: { access: 'person', why: 'rules', default: null, help: 'Your edits to the working rules (rule id -> on, text). Sent to every chat.' },
+  workingRulesByProject: { access: 'person', why: 'rules', default: null, help: 'Per project edits to the working rules.' },
+  layeredDefaults: { access: 'person', why: 'rules', default: null, help: 'Your templates and instructions (item id -> text). Sent to chats.' },
+  layeredDefaultsByProject: { access: 'person', why: 'rules', default: null, help: 'Per project templates and instructions.' },
+  intelFilesEnabled: { access: 'person', why: 'rules', default: false, help: 'Write notes for agents into project folders.' },
   intelFiles: { access: 'hidden', default: null, help: '' },
 };
 
 /**
- * IDX-1334: tools an agent's tool server (a scoped connection) may never run, whatever the switches say: they approve something, change a
- * setting or alert choice, or undo one. `idx_chat_set` is refused only when it asks for a mode (a model change is fine). A new chat or worker
- * never gets more than the default mode from a scoped caller (`Act for me` counts as off for it). Only the person, in the app, does these.
+ * IDX-1334, loosened by IDX-1747: tools an agent's tool server (a scoped connection) may never run, whatever the switches say: they approve
+ * something or change the person's phone alerts. Settings tools and Undo are allowed for a chat since IDX-1747, held by the setting's class
+ * (`person` and `dangerous` rows are refused) and, for Undo, by "only a change this chat made, never a person-only one". `idx_chat_set` is
+ * refused only when it asks for a mode (a model change is fine). A new chat or worker never gets more than the default mode from a scoped
+ * caller (`Act for me` counts as off for it).
  */
-export const SCOPED_REFUSED_TOOLS: readonly string[] = ['idx_approval_answer', 'idx_settings_set', 'idx_settings_reset', 'idx_alerts_set', 'idx_undo'];
+export const SCOPED_REFUSED_TOOLS: readonly string[] = ['idx_approval_answer', 'idx_alerts_set'];
 /**
  * IDX-1334: the switches an agent's tool server can never use (its calls are scoped), so Settings does not show them as working switches. The
- * settings themselves stay (a full-token caller of the app's own still reads them).
+ * settings themselves stay (a full-token caller of the app's own still reads them). IDX-1747: "Change settings" works for a chat again.
  */
-export const SCOPED_DEAD_GROUPS: readonly string[] = ['settings', 'dangerous'];
+export const SCOPED_DEAD_GROUPS: readonly string[] = ['dangerous'];
 export const SCOPED_COPY = {
-  /** Settings ▸ What agents may do: said once in place of the two switches. */
-  onlyYou: 'Agents cannot change settings or answer approvals. Only you can, in the app.',
-  refused: 'Only the person can do this, in the app. An agent cannot approve, change settings or change a chat\'s mode.',
+  /** Settings ▸ What agents may do: said once above the switches. */
+  onlyYou: 'Agents may change ordinary settings, and you see each change with Undo. Only you answer approvals and change trust, tracking, needs-you alerts, program paths and rules.',
+  refused: 'Only the person can do this, in the app. An agent cannot approve, change phone alerts or change a chat\'s mode.',
   mode: 'Only the person can change a chat\'s mode, in the app. The model can be changed without a mode.',
+  /** IDX-1747: a chat may undo only an ordinary setting it changed itself; anything else is the person's to undo. */
+  undoNotOwn: 'A chat can undo only a change it made itself.',
+  undoOnlySettings: 'A chat can undo only an ordinary setting it changed. The person undoes the rest, in the app.',
+  undoPersonOnly: 'That change is to a setting only the person changes. Only the person can undo it, in the app.',
+} as const;
+
+/** IDX-1747: the window's line when a chat changed a setting (one toast, with Undo). Words only; the toast look is the app's. */
+export const SETTINGS_CHANGED = {
+  line: (chat: string, setting: string): string => `${chat} changed ${setting}`,
+  someChat: 'A chat',
+  undo: 'Undo',
+  undone: 'Put back',
+  undoFailed: 'Could not undo: it has changed since',
 } as const;
 
 export const CONTROL_COPY = {
