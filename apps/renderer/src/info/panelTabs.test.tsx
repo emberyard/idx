@@ -127,7 +127,8 @@ describe('ticket 1600: Work', () => {
     await waitFor(() => expect(document.querySelector(`[data-roster-row="${U(1)}"]`)).not.toBeNull());
     // One count for one thing: the Work tab header, the line above the message box and the Agents panel's header say the same words.
     const header = document.querySelector('[data-info-background] [data-roster-line]')!.textContent!;
-    expect(header).toBe(document.querySelector('[data-testid="status-line"] [data-roster-line]')!.textContent);
+    // ticket 1796: the line above the box names helpers only (the jobs are the header chip's); the Work header keeps the whole count.
+    expect(header.startsWith(document.querySelector('[data-testid="status-line"] [data-roster-line]')!.textContent!)).toBe(true);
     expect(document.querySelectorAll('[data-info-background]')).toHaveLength(1); // ticket 1600: ONE list, no second roster
     expect(header).toMatch(/helpers? working/);
     expect(header).toContain('1 background job');

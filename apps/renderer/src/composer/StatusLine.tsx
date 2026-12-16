@@ -19,15 +19,17 @@ export function StatusLine({ sessionId, inline = false }: { sessionId: string; /
   const { counts, entries, extraHelper } = useChatRoster(sessionId);
   const working = useIdx((s) => s.sessions[sessionId]?.status === 'working');
   const panes = usePaneCommands();
-  if (!hasRosterWork(counts)) return null;
+  // ticket 1796: background jobs are a chip in the chat header now; this line speaks only of helpers and what needs the person.
+  const shown = { ...counts, jobs: 0 };
+  if (!hasRosterWork(shown)) return null;
   // ticket 1643: the reply has ended but work still runs behind the chat (and nothing needs the person): say what, in words, calmly.
-  const behind = !working && counts.needs === 0 ? idleBehindLine(entries, counts, extraHelper) : null;
-  const label = behind ?? rosterLine(counts);
+  const behind = !working && counts.needs === 0 ? idleBehindLine(entries, shown, extraHelper) : null;
+  const label = behind ?? rosterLine(shown);
   const open = () => openWork({ openPanel: (t) => panes.open(t) }, sessionId);
   return (
     <div role="status" data-testid="status-line" aria-label={label} className={cn('flex min-w-0 items-center gap-2 rounded-lg bg-muted px-3 type-meta text-muted-foreground', inline ? 'shrink py-1' : 'mb-1 w-full py-1.5')}>
       <Layers aria-hidden className="size-icon-sm shrink-0" />
-      {behind ? <span data-roster-line data-behind className="min-w-0 flex-1 truncate">{behind}</span> : <RosterLine counts={counts} className="min-w-0 flex-1 truncate" />}
+      {behind ? <span data-roster-line data-behind className="min-w-0 flex-1 truncate">{behind}</span> : <RosterLine counts={shown} className="min-w-0 flex-1 truncate" />}
       <Button look="text" variant="quiet" size="sm" data-status-open aria-label={STEP_ROWS.status.openLabel} onClick={open} className="shrink-0">{STEP_ROWS.status.open}</Button>
     </div>
   );

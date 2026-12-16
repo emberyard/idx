@@ -5,6 +5,7 @@ import { useIdx } from '../store/context';
 import { useSessionActions } from '../store/sessionActions';
 import { EMPTY_MESSAGES } from '../store/store';
 import { Button, StatusGlyph, Tooltip } from '../ui';
+import { useBackgroundCount } from './backgroundCount';
 import { noAnswerOf } from './noAnswer';
 
 /**
@@ -17,10 +18,12 @@ export function NoAnswerCard({ sessionId }: { sessionId: string }) {
   const held = useIdx((s) => s.sessions[sessionId]?.restartInterrupt != null);
   // A copy still on its way or marked Not sent has its own line and Retry.
   const outgoing = useIdx((s) => (s.outgoing[sessionId]?.length ?? 0) > 0);
+  // Ticket 1797: programs the chat started and work left running count as activity, the same count the live line and Details read.
+  const behind = useBackgroundCount(sessionId).running > 0;
   const sa = useSessionActions();
   const [now, setNow] = useState(() => Date.now());
   const [busy, setBusy] = useState(false);
-  const found = held || outgoing ? null : noAnswerOf(messages, status, now);
+  const found = held || outgoing ? null : noAnswerOf(messages, status, now, behind);
   const last = messages.at(-1);
   // Re-read the clock while a message is waiting for its answer (or its silence limit), and not otherwise.
   const waiting = !held && last !== undefined && messages.some((m) => m.role === 'user');

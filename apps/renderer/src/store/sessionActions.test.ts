@@ -58,6 +58,12 @@ describe('session actions facade (one implementation each, in actions.ts)', () =
     expect(await sa.retryPrompt('s1', 'u1')).toBe(false);
     expect(host.calls.filter((c) => c.method === 'session.send')).toHaveLength(1);
   });
+  it('ticket 1797: Retry never sends a message that is still waiting in the queue', async () => {
+    const queued = makeMessage({ id: 'q1', sessionId: 's1', role: 'user', queued: true, parts: [textPart('https://example.com/a')] });
+    const { host, sa } = setup({ messages: { s1: [queued] } });
+    expect(await sa.retryPrompt('s1', 'q1')).toBe(false);
+    expect(host.calls.filter((c) => c.method === 'session.send')).toHaveLength(0);
+  });
   it('stop puts queued text and images back into the composer', async () => {
     const { host, store, sa } = setup();
     host.handlers['session.takeQueued'] = () => ({ count: 1, returned: [{ text: 'hold', images: ['/tmp/a.png'] }] });
