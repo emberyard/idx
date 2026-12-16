@@ -1,6 +1,6 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { usePrefs } from '../theme/prefs';
-import { ACTION_COPY, appIdentity, CHAT_LIST, devBadgeLabel } from '#config';
+import { ACTION_COPY, appIdentity, CHAT_LIST, devBadgeLabel, SIDEBAR_COLUMN } from '#config';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getPreloadMock as pm } from '../test/preloadMock';
 import { createFakeHost } from '../test/fakeHost';
@@ -75,10 +75,11 @@ describe('Sidebar (ticket 66): project-first', () => {
     expect(within(list).getAllByRole('listitem').map((li) => li.getAttribute('data-project-row'))).toEqual(['p1', 'p2']);
     for (const old of ['Idle', 'Settled', 'Working', 'Needs you', 'Chats in this quick chat']) expect(screen.queryByText(old, { exact: true })).toBeNull();
     // Chats section: the chats with no project, and the small All action in its header.
-    const recents = screen.getByRole('region', { name: 'Chats' });
+    const recents = screen.getByRole('region', { name: SIDEBAR_COLUMN.chats });
     expect(within(recents).getByRole('button', { name: /Quick one/ })).toBeInTheDocument();
     expect(within(recents).getByTestId('chats-head-all-chats')).toHaveTextContent('All');
-    expect(within(recents).getByTestId('recents-head')).toHaveTextContent('Chats 1'); // only the chats with no project
+    expect(within(recents).getByTestId('recents-head')).toHaveTextContent(SIDEBAR_COLUMN.chats);
+    expect(within(recents).getByTestId('recents-head').querySelector('[data-section-count]')).toHaveTextContent('1'); // only the chats with no project
     for (const gone of ['Show more', 'View all chats']) expect(screen.queryByRole('button', { name: gone })).toBeNull();
     expect(document.querySelector('[data-sandbox-badge]')).toBeNull();
   });
@@ -212,7 +213,7 @@ describe('Sidebar (ticket 66): Quick chats', () => {
 
   it('ticket 1563: with Projects open beside it, Chats lists the newest few; the header All action opens the All chats page', async () => {
     const { user, store } = renderWithIdx(<Sidebar />, { state: { ...ready, ...many() } });
-    const rows = () => within(screen.getByRole('list', { name: 'Chats' })).getAllByRole('listitem').map((li) => li.getAttribute('data-quick-chat'));
+    const rows = () => within(screen.getByRole('list', { name: SIDEBAR_COLUMN.chats })).getAllByRole('listitem').map((li) => li.getAttribute('data-quick-chat'));
     expect(rows()).toEqual(Array.from({ length: CHAT_LIST.chatsSection.shown }, (_, i) => `c${i}`));
     expect(screen.queryByRole('button', { name: /^See \d+ more$/ })).toBeNull();
     await user.click(screen.getByTestId('chats-head-all-chats'));

@@ -1,4 +1,4 @@
-import { ALL_CHATS, LISTS, NEEDS_YOU, PROJECT_ROLLUP, SIDEBAR_FIND, SIDEBAR_NAV } from '#config';
+import { ALL_CHATS, LISTS, NEEDS_YOU, PROJECT_ROLLUP, SIDEBAR_COLUMN, SIDEBAR_FIND, SIDEBAR_NAV } from '#config';
 import { ChevronDown, ChevronRight, Pin } from 'lucide-react';
 import { type DragEvent, type KeyboardEvent, type MouseEvent, memo, useMemo, useRef, useState } from 'react';
 import type { Project } from '../host/rpc';
@@ -117,6 +117,8 @@ function ProjectRowView({ project, now, reorder }: ProjectRowProps) {
   const tag = useSmartTag();
   // ticket 1496 (H2): when the newest chat in this project was last active: a folded project says it at rest, so the list reads where the latest work was.
   const latestAt = useMemo(() => { const own = projectChats({ sessions, pendingArchive: pending }, project.id); return own.length > 0 ? Math.max(...own.map(activityAt)) : null; }, [sessions, pending, project.id, hideRev]); // eslint-disable-line react-hooks/exhaustive-deps
+  // ticket 1746: how many chats of this project work now (a folded project says it at its right when nothing waits on you).
+  const workingCount = useMemo(() => projectChats({ sessions, pendingArchive: pending }, project.id).filter((x) => x.status === 'working').length, [sessions, pending, project.id, hideRev]); // eslint-disable-line react-hooks/exhaustive-deps
   const ageOn = usePrefs((p) => itemShown(p, 'rowAge'));
   const sectioned = useSectionIndex();
   const nestRev = useNestRev();
@@ -154,6 +156,7 @@ function ProjectRowView({ project, now, reorder }: ProjectRowProps) {
   const tryNeeds = tryNeedsCount(project.id, sessions);
   const waiting = (rollup?.waiting ?? 0) + tryNeeds;
   const mark = expanded ? null : projectMarkKind({ waiting, failed: rollup?.failed ?? 0, working: summary.status === 'working' });
+  const folded = !expanded;
   const markWords = mark === 'needs' ? PROJECT_ROLLUP.copy.waiting(waiting || 1) : mark === 'failed' ? PROJECT_ROLLUP.copy.failed(rollup?.failed ?? 1) : glyphFor('working').label;
   if (renaming) {
     return (
@@ -169,7 +172,8 @@ function ProjectRowView({ project, now, reorder }: ProjectRowProps) {
   // ticket 1557: every project row shows its New chat mark, faint at rest and full on hover or focus; an empty project also keeps its text row.
   const newChat = { label: SIDEBAR_NAV.copy.newChatNamed(projectLabel(project)), run: () => void actions.newChatInProject(project.id) };
   return (
-    <li className="flex flex-col" data-project-row={project.id} data-expanded={expanded || undefined}>
+    // ticket 1746: an open project is a shaded block, so the eye sees where its chats start and end.
+    <li className={cn('flex flex-col', expanded && 'my-0.5 rounded-lg bg-overlay-hover/40 pb-1')} data-project-row={project.id} data-expanded={expanded || undefined}>
       <div className="group/proj relative">
         <Row
           variant="list" size="md" selected={active && !activeSession} onClick={open} trailingOnHover={false}
@@ -178,10 +182,17 @@ function ProjectRowView({ project, now, reorder }: ProjectRowProps) {
           title={projectLabel(project)}
           {...(ageOn && latestAt !== null ? { titleFull: [projectLabel(project), SIDEBAR_FIND.projectChats(summary.chats), rowWhenLine(latestAt, now, '')].join(' \u00b7 ') } : {})}
           // Design v5: the fold chevron (down = open, right = folded) and the name; at the right, a folded project's roll-up mark or its chat count.
-          leading={expanded ? <ChevronDown aria-hidden data-fold-chevron="open" className="size-icon-sm text-sidebar-muted-foreground" /> : <ChevronRight aria-hidden data-fold-chevron="folded" className="size-icon-sm text-sidebar-muted-foreground" />}
+          // ticket 1746: the fold chevron, then the folder icon, then the name in bold: a project reads as a folder, a chat as a line of text.
+          leading={<span className="inline-flex items-center gap-1">
+            {expanded ? <ChevronDown aria-hidden data-fold-chevron="open" className="size-icon-sm text-sidebar-muted-foreground" /> : <ChevronRight aria-hidden data-fold-chevron="folded" className="size-icon-sm text-sidebar-muted-foreground" />}
+            <PlaceIcon project={project} className="size-icon" />
+          </span>}
           meta={
-            <span data-row-trail data-status-slot className="inline-flex min-w-12 items-center justify-end">
-              {mark ? <RowMark kind={mark} label={markWords} /> : expanded || summary.chats === 0 ? null : ageOn && latestAt !== null ? <span data-project-age className="inline-flex"><RestAge at={latestAt} now={now} /></span>
+            // ticket 1746: a folded project says ONE thing at its right: what waits on you, else how many chats work, else when it was last used. An open project says nothing (its chats do).
+            <span data-row-trail data-status-slot className="inline-flex w-10 shrink-0 items-center justify-end gap-1.5">
+              {mark === 'needs' || mark === 'failed' ? <><RowMark kind={mark} label={markWords} /><span data-project-summary={mark} className="type-caption tabular-nums text-sidebar-subtle-foreground">{mark === 'needs' ? waiting : rollup?.failed ?? 1}</span></>
+                : folded && workingCount > 0 ? <><RowMark kind="running" label={markWords} /><Tooltip bare label={SIDEBAR_COLUMN.copy.projectWorking(workingCount)}><span data-project-summary="working" className="type-caption tabular-nums text-sidebar-subtle-foreground">{workingCount}</span></Tooltip></>
+                : expanded || summary.chats === 0 ? null : ageOn && latestAt !== null ? <span data-project-age className="inline-flex"><RestAge at={latestAt} now={now} /></span>
                 : <span data-project-count={summary.chats} className="text-xs tabular-nums text-sidebar-subtle-foreground">{summary.chats}</span>}
             </span>
           }
@@ -191,7 +202,7 @@ function ProjectRowView({ project, now, reorder }: ProjectRowProps) {
               entries={() => placeMenu(project, actions, { rename: () => setRenaming(true), ...(reorder ? { move: moveEntries(reorder.visible, project.id, (to) => move(project.id, to)) } : {}), openIn, places: placeTargets(store.getState(), project.id), close: () => actions.closeProject(project.id) })} />
           }
           controlProps={{
-            className: '[&_[data-row-title]]:text-sidebar-foreground',
+            className: '[&_[data-row-leading]]:w-auto [&_[data-row-meta]]:shrink-0 [&_[data-row-body]>.flex-1]:min-w-10 [&_[data-row-title]]:project-title [&_[data-row-title]]:text-foreground-strong',
             'data-project-open': '',
             'aria-expanded': expanded,
             'aria-description': [`${projectLabel(project)}: click to show or hide its chats, drag to reorder`, hoverText(card, now)].filter(Boolean).join('\n\n'),

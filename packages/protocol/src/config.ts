@@ -5282,8 +5282,9 @@ export const CHAT_SECTIONS = {
  */
 export const SIDEBAR_COLUMN = {
   /** The sections in their default order. */
-  sections: ['chats', 'projects'] as const,
-  chats: 'Chats',
+  sections: ['projects', 'chats'] as const,
+  /** IDX-1746: the shelf heading says what the chats are (they have no project); the Projects and Chats shelves each get an icon and a rule above (the Needs you section is unchanged, ticket 1748 owns it). */
+  chats: 'Chats without a project',
   projects: 'Projects',
   needsYou: (n: number): string => `Needs you \u00b7 ${n}`,
   copy: {
@@ -5291,6 +5292,8 @@ export const SIDEBAR_COLUMN = {
     all: 'All',
     allHint: 'All chats with no project',
     foldedNeeds: (n: number): string => (n === 1 ? '1 chat needs you' : `${n} chats need you`),
+    /** IDX-1746: a folded project's one summary at the right when nothing waits on you: how many chats work. */
+    projectWorking: (n: number): string => `${n} working`,
     moveUp: 'Move section up',
     moveDown: 'Move section down',
     hide: 'Hide this section',

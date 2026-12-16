@@ -253,7 +253,7 @@ export const SETTING_HOMES: Readonly<Record<string, Home>> = {
   recapMinutes: retired(CUT),
   newChatSuggest: adv('general', 'Chats', 'Suggest matching chats in New chat', 'Recent chats like what you type.'),
   autoParkStamps: state('Bookkeeping for the Auto-archive lab.'),
-  cliMarkColour: adv('appearance', 'Agent marks', 'Company colours', 'On by default. Monochrome follows the text colour.'),
+  cliMarkColour: adv('appearance', 'Agent marks', 'Company colours', 'Sidebar chat rows stay monochrome until you pick Colour.'),
   showRowModel: set('appearance', 'Chat list', 'Show model on chat rows', 'The short model name next to the agent mark.'),
   autoParkConfirmed: state('Set once by the first-use confirm of the Auto-archive lab.'),
   turnMarks: state('Per chat marks ("Come back to this", "Handled"), set from the chat.'),
