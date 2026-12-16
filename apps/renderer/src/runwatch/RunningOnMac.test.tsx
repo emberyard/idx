@@ -1,5 +1,6 @@
 import { act, screen, waitFor, within } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { getPreloadMock } from '../test/preloadMock';
 import { RUN_WATCH } from '@idx/protocol/config-run-watch';
 import { EMPTY_RUN_LIST, buildRunList, runningOnMac, type RunFact, type RunList } from '@idx/protocol/run-watch';
 import { RunningNow } from '../settings/RunningNow';
@@ -48,13 +49,13 @@ describe('ticket 1792 Running on this Mac', () => {
 
   it('the chat name opens that chat', async () => {
     const client = createFakeHost({ 'running.list': () => listOf([fact()]), 'running.resources': () => ({ at: 1, rows: [] }) });
-    const { store } = renderWithIdx(<RunningOnMac />, { client, state: { sessions: { s1: { id: 's1', projectId: 'p1', title: 'Fix the pricing page', kind: 'claude' } }, projects: { p1: { id: 'p1', name: 'Website', path: '/w', kind: 'repo' } } } as never });
+    const open = getPreloadMock().openPlace;
+    vi.mocked(open).mockClear();
+    renderWithIdx(<RunningOnMac />, { client, state: { sessions: { s1: { id: 's1', projectId: 'p1', title: 'Fix the pricing page', kind: 'claude' } }, projects: { p1: { id: 'p1', name: 'Website', path: '/w', kind: 'repo' } } } as never });
     const link = await screen.findByTestId('running-chat-link');
     expect(link).toHaveTextContent('Fix the pricing page');
-    const before = store.getState().activeSessionId;
     link.click();
-    await waitFor(() => expect(store.getState().activeSessionId === 's1' || store.getState().view === 'chat').toBe(true));
-    expect(before === 's1' && store.getState().view === 'chat').toBe(false);
+    await waitFor(() => expect(open).toHaveBeenCalledWith('p1', expect.objectContaining({ sessionId: 's1' })));
   });
 
   it('Stop asks once, and only the confirm stops that one program', async () => {

@@ -188,7 +188,7 @@ describe('IDX-1604 Run watch service', () => {
 
 describe('ticket 1792 resources of the listed programs', () => {
   it('asks only for the known pids of detached programs and background jobs, never for chats; a pid with no answer gets no row; the look is cached a few seconds', async () => {
-    const r = rig({ live: ['s1'], jobs: [job({ id: 'd1', kind: 'detached', helper: false, name: 'npm run dev', pid: 9001, seenAt: null })], agents: [{ sessionId: 's1', pid: 9100, startedAt: 1, alive: true, kind: 'agent', program: 'claude', name: 'Review run', statusAt: null }] });
+    const r = rig({ live: ['s1'], jobs: [job({ id: 'd1', kind: 'detached', helper: false, name: 'npm run dev', pid: 9001, seenAt: null })], agents: [{ sessionId: 's1', pid: 9100, startedAt: 1, alive: true, kind: 'agent', program: 'claude', name: 'Review run' }] });
     r.alivePids.add(9100);
     const asked: number[][] = [];
     (r.svc as unknown as { d: RunWatchDeps }).d.resources = async (pids) => { asked.push([...pids]); return [{ pid: 9001, cpuPct: 1.5, rssBytes: 1024, ports: [3000] }]; };
