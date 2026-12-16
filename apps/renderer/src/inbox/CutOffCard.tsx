@@ -22,14 +22,12 @@ function Row({ row, onDismiss }: { row: CutOffRow; onDismiss(): void }) {
   const tone = row.outcome === 'asking' ? 'text-attn-text' : row.outcome === 'carried' ? 'text-ok-text' : 'text-muted-foreground';
   return (
     <li data-testid="cutoff-row" data-session={row.sessionId} data-outcome={row.outcome} className="flex min-w-0 items-center gap-2 rounded-md px-2 py-1.5 hover:bg-overlay-selected/60">
-      <button type="button" data-testid="cutoff-open" onClick={() => { void actions.openChat(session.projectId, row.sessionId); }} className="flex min-w-0 flex-1 flex-col items-start text-left">
-        <span className="flex min-w-0 max-w-full items-baseline gap-2">
-          {place ? <span className="type-meta shrink-0 text-muted-foreground">{place}</span> : null}
-          <span className="truncate font-medium">{sessionLabel(session)}</span>
-          <CliMark session={session} always surface="panel" />
-        </span>
-        <span data-testid="cutoff-outcome" className={cn('type-meta', tone)}>{outcomeText(row)}</span>
-      </button>
+      <Button look="text" variant="quiet" data-testid="cutoff-open" onClick={() => { void actions.openChat(session.projectId, row.sessionId); }} className="min-w-0 max-w-[60%] shrink justify-start text-left">
+        {place ? <span className="type-meta shrink-0 text-muted-foreground">{place}</span> : null}
+        <span className="truncate font-medium">{sessionLabel(session)}</span>
+        <CliMark session={session} always surface="panel" />
+      </Button>
+      <span data-testid="cutoff-outcome" className={cn('min-w-0 flex-1 truncate type-meta', tone)}>{outcomeText(row)}</span>
       {canContinue ? (
         <Button size="sm" variant="quiet" data-testid="cutoff-continue" disabled={busy} onClick={() => { setBusy(true); void sa.continueAfterRestart(row.sessionId).finally(() => setBusy(false)); }}>{C.continue}</Button>
       ) : null}
@@ -39,7 +37,7 @@ function Row({ row, onDismiss }: { row: CutOffRow; onDismiss(): void }) {
 }
 
 /**
- * IDX-1765: the top of Home after a restart cut chats off: one row per main chat that was working or waiting on the person, what happened to it, Continue where
+ * ticket 1765: the top of Home after a restart cut chats off: one row per main chat that was working or waiting on the person, what happened to it, Continue where
  * it did not carry on, Dismiss per row and for all. Nothing renders when the list is empty (or dismissed); a later restart replaces it.
  */
 export function CutOffCard() {

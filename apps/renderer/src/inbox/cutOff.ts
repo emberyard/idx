@@ -5,7 +5,7 @@ import type { Session } from '../host/rpc';
 import { useClient, useIdx } from '../store/context';
 
 /**
- * IDX-1765: the one list of the person's own chats that a restart cut off. The host keeps the list (and what carried on); a row's outcome is read from the
+ * ticket 1765: the one list of the person's own chats that a restart cut off. The host keeps the list (and what carried on); a row's outcome is read from the
  * chat in this window now, so a chat that works or is answered again leaves it at once, and a reason that arrives later shows without another read.
  */
 export type CutOffItem = RestartCutOff['items'][number];

@@ -10,7 +10,7 @@ import { InboxPage } from './InboxPage';
 import { CutOffCard } from './CutOffCard';
 import { cutOffRows, outcomeText } from './cutOff';
 
-// IDX-1765: one list of the main chats a restart cut off: Home card rows, Continue where it did not carry on, Dismiss, and the one sidebar line.
+// ticket 1765: one list of the main chats a restart cut off: Home card rows, Continue where it did not carry on, Dismiss, and the one sidebar line.
 const C = RESTART_RESUME.cutOff;
 const projects = { p1: makeProject({ id: 'p1', name: 'idx', kind: 'repo', path: '/code/idx', quick: false }) };
 const mark = (o: Record<string, unknown> = {}) => ({ at: 1, was: 'working' as const, ...o });
@@ -26,7 +26,7 @@ const list = { at: new Date(2026, 11, 16, 19, 42).getTime(), items: [
 ] };
 const host = (over: Record<string, unknown> = {}) => createFakeHost({ 'restart.cutOff': () => list, ...over } as never);
 
-describe('IDX-1765: cutOffRows', () => {
+describe('ticket 1765: cutOffRows', () => {
   it('keeps carried on, reads the rest from the chat now, leaves out a settled chat and an archived one', () => {
     const s = sessions();
     expect(cutOffRows(list.items as never, { ...s, e: makeSession({ id: 'e', projectId: 'p1', archived: true }) }).map((r) => [r.sessionId, r.outcome])).toEqual([['a', 'carried'], ['b', 'asking'], ['c', 'held']]);
@@ -34,7 +34,7 @@ describe('IDX-1765: cutOffRows', () => {
   });
 });
 
-describe('IDX-1765: the Home card', () => {
+describe('ticket 1765: the Home card', () => {
   it('one row per chat with what happened; Continue only where it did not carry on; open goes to the chat', async () => {
     const { user, store } = renderWithIdx(<CutOffCard />, { client: host(), state: { projects, sessions: sessions() } });
     await waitFor(() => expect(screen.getByTestId('cutoff-card')).toBeInTheDocument());
@@ -74,7 +74,7 @@ describe('IDX-1765: the Home card', () => {
   });
 });
 
-describe('IDX-1765: the sidebar line', () => {
+describe('ticket 1765: the sidebar line', () => {
   it('says how many chats were cut off, opens Home on a click, and is absent when the list is empty', async () => {
     const { user, store } = renderWithIdx(<CutOffLine />, { client: host(), state: { projects, sessions: sessions() } });
     await waitFor(() => expect(screen.getByTestId('cutoff-line')).toHaveTextContent(C.line(3)));
@@ -88,7 +88,7 @@ describe('IDX-1765: the sidebar line', () => {
   });
 });
 
-describe('IDX-1765: where it sits', () => {
+describe('ticket 1765: where it sits', () => {
   it('the card is at the top of Home and the one line is in the sidebar under Next up, not a section', async () => {
     const st = { projects, sessions: sessions(), view: 'home' as const, connection: 'open' as const, windowProjectIds: ['p1'] };
     const page = renderWithIdx(<InboxPage />, { client: host(), state: st });
