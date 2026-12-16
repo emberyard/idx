@@ -16,7 +16,7 @@ import { markUndone, openSheet, useHasShipBar } from '../ship/shipStore';
 import { UndoTurn } from '../ship/UndoTurn';
 import { useActions, useClient, useIdx } from '../store/context';
 import { useLab } from '../store/labs';
-import { Button, Card, FOLD_HEADER, FoldChevron, toast, Tooltip, Truncate, useFold, Reveal } from '../ui';
+import { Button, Card, FileIcon, FOLD_HEADER, FoldChevron, toast, Tooltip, Truncate, useFold, Reveal } from '../ui';
 import { fileParts, isInsideProject, projectRelative } from './paths';
 import type { ChangedFile } from './timeline';
 
@@ -49,6 +49,7 @@ function ChangedRow({ file: f, rel, sessionId, messageId, diffAvailable, reverte
   const body = (
     <>
       {word ? <Tooltip label={word} className="shrink-0">{status}</Tooltip> : status}
+      <FileIcon name={name} />
       <Truncate text={name} full={name === f.path ? undefined : f.path} className={cn('max-w-[70%] shrink-0 text-left', reverted ? 'text-muted-foreground' : 'text-foreground')} />
       <Truncate text={dir} full={dir === f.path ? undefined : f.path} data-changed-dir className="flex-1 text-left font-sans type-meta text-subtle-foreground" />
       {reverted ? <span data-testid="card-file-reverted" className="shrink-0 font-sans type-caption text-muted-foreground">{C.card.revertedWord}</span> : null}

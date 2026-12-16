@@ -275,6 +275,7 @@ export const SETTING_HOMES: Readonly<Record<string, Home>> = {
   sidebarFolds: state('Which sidebar sections are open. Reset with the sidebar.'),
   infoTabOrder: state('The order of the Details tabs, when you moved one (right-click a tab). Reset: Settings > Chats > Details tabs.'),
   infoTabHidden: state('The Details tabs you hid (right-click a tab). "Show hidden tabs" in Details or Reset in Settings > Chats brings them back.'),
+  filesTreeWidth: state('How wide the Files list is in each project, when you dragged its divider (double-click the divider to reset).'),
   nestFolds: state('Which lead chats and tries show their workers and runs in the sidebar.'),
   chatSections: state('The sections you made in the sidebar chat list and which chats are in them. Managed from the sidebar.'),
   // Ticket 1747: the host's copy of the sidebar prefs above (the window keeps a local copy for its first paint).

@@ -6,6 +6,7 @@ import { installResizeObserver } from '../test/resizeObserver';
 import { createFakeHost } from '../test/fakeHost';
 import { makeMessage, makeProject, makeSession, textPart } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
+import { usePrefs } from '../theme/prefs';
 
 vi.mock('shiki', () => ({ createCssVariablesTheme: () => ({}), codeToHtml: async (c: string) => `<pre class="shiki">${c}</pre>` }));
 const { FilesView } = await import('./FilesView');
@@ -141,6 +142,19 @@ describe('FilesView', () => {
     release({ fallback: null });
     await waitFor(() => expect(ons()).toEqual([true, false]));
   });
+  it('rows carry file-type icons; a folder swaps to its open icon when expanded (ticket 1777)', async () => {
+    const client = createFakeHost({ 'files.tree': ({ dir }: { dir?: string }) => (dir === 'src' ? [{ name: 'greet.js', path: 'src/greet.js', kind: 'file' as const }] : tree) as never });
+    const { user } = renderWithIdx(<FilesView projectId="p1" />, { client, state });
+    const icon = (name: string) => within(screen.getByRole('treeitem', { name })).getByTestId('file-icon').getAttribute('data-icon');
+    await screen.findByRole('treeitem', { name: 'src' });
+    expect(icon('src')).toBe('folder-src');
+    expect(icon('README.md')).toBe('readme');
+    expect(icon('shot.png')).toBe('image');
+    await user.click(screen.getByRole('treeitem', { name: 'src' }));
+    await screen.findByRole('treeitem', { name: 'greet.js' });
+    expect(icon('src')).toBe('folder-src-open');
+    expect(icon('greet.js')).toBe('javascript');
+  });
   it('special files (kind other) are listed but not openable', async () => {
     const client = createFakeHost({ 'files.tree': () => [{ name: 'dev.sock', path: 'dev.sock', kind: 'other' as const }] });
     const { user } = renderWithIdx(<FilesView projectId="p1" />, { client, state });
@@ -148,7 +162,7 @@ describe('FilesView', () => {
     expect(item).toHaveAttribute('aria-disabled', 'true');
     await user.click(item);
     expect(client.calls.some((c) => c.method === 'files.read')).toBe(false);
-    expect(screen.getByText(FILES_PANEL.copy.noFileTitle)).toBeInTheDocument();
+    expect(screen.getByTestId('files-slim-hint')).toBeInTheDocument();
   });
 });
 
@@ -157,15 +171,44 @@ describe('FilesView placement (IDX-15)', () => {
   let ro: ReturnType<typeof installResizeObserver>;
   afterEach(() => ro.restore());
 
-  it('tree first on the left; the preview pane is a page empty state with its next action until a file is picked (IDX-1178 RP3)', async () => {
+  it('with no file open the tree fills the panel (no preview pane), a slim hint and the README action under it (ticket 1778)', async () => {
     ro = installResizeObserver();
     const withReadme = createFakeHost({ 'files.tree': () => [...tree, { name: 'README.md', path: 'README.md', kind: 'file' }], 'files.read': () => ({ kind: 'text', text: '# hi' }) });
     renderWithIdx(<FilesView projectId="p1" />, { client: withReadme, state });
-    const treeEl = await screen.findByRole('tree', { name: 'Project files' });
-    const preview = screen.getByRole('region', { name: 'Preview' });
-    expect(treeEl.compareDocumentPosition(preview) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(within(preview).getByText(FILES_PANEL.copy.noFileTitle)).toBeInTheDocument();
-    expect(await within(preview).findByTestId('files-open-readme')).toHaveTextContent('Open README.md');
+    await screen.findByRole('tree', { name: 'Project files' });
+    ro.resizeAll(LAYOUT.filesSplitMinWidth + 100);
+    expect(screen.queryByRole('region', { name: 'Preview' })).toBeNull();
+    expect(screen.getByTestId('files-tree-column')).toHaveAttribute('data-tree-full');
+    expect(screen.queryByRole('separator', { name: FILES_PANEL.resizeTree })).toBeNull();
+    const hint = screen.getByTestId('files-slim-hint');
+    expect(hint).toHaveTextContent(FILES_PANEL.copy.noFileHint);
+    expect(await within(hint).findByTestId('files-open-readme')).toHaveTextContent('Open README.md');
+  });
+
+  it('a picked file brings the preview back beside a tree with a divider; the width is clamped and kept per project (ticket 1778)', async () => {
+    ro = installResizeObserver();
+    const { user } = renderWithIdx(<FilesView projectId="p1" />, { client: client(), state });
+    await screen.findByRole('tree', { name: 'Project files' });
+    ro.resizeAll(LAYOUT.filesSplitMinWidth + 100);
+    await user.click(screen.getByRole('treeitem', { name: 'README.md' }));
+    const col = screen.getByTestId('files-tree-column');
+    expect(col).not.toHaveAttribute('data-tree-full');
+    expect(col.style.width).toBe(`${FILES_PANEL.tree.default}px`);
+    const bar = screen.getByRole('separator', { name: FILES_PANEL.resizeTree });
+    expect(bar).toHaveAttribute('aria-valuemin', String(FILES_PANEL.tree.min));
+    expect(bar).toHaveAttribute('aria-valuemax', String(FILES_PANEL.tree.max));
+    bar.focus();
+    await user.keyboard('{Home}');
+    expect(col.style.width).toBe(`${FILES_PANEL.tree.min}px`);
+    expect(usePrefs.getState().filesTreeWidth.p1).toBe(FILES_PANEL.tree.min);
+    await user.keyboard('{End}');
+    expect(col.style.width).toBe(`${FILES_PANEL.tree.max}px`);
+    await user.dblClick(bar);
+    expect(col.style.width).toBe(`${FILES_PANEL.tree.default}px`);
+    expect(usePrefs.getState().filesTreeWidth.p1).toBeUndefined();
+    // back to the tree alone: the preview goes, the tree fills the panel again
+    await user.click(within(screen.getByTestId('files-breadcrumb')).getByRole('button', { name: 'Files' }));
+    expect(screen.getByTestId('files-tree-column')).toHaveAttribute('data-tree-full');
   });
 
   it('narrow panel: the tree fills it; picking a file replaces the tree with the preview and a breadcrumb back (ticket 1247 r2)', async () => {
