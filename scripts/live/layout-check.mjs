@@ -244,11 +244,11 @@ try {
       await M.eval(`(() => { const log = document.querySelector('[role=log]'); const s = [...document.querySelectorAll('*')].find((e) => e.scrollHeight > e.clientHeight + 50 && /auto|scroll/.test(getComputedStyle(e).overflowY) && e.contains(log)); if (s) s.scrollTop = 0; })()`);
       await sleep(400);
       await sweep('chat (hostile transcript, top)');
-      // a long "changed files" card scrolled so its sticky header sits over its own rows
-      await M.eval(`(() => { const card = document.querySelector('[aria-label="Changed files"]'); const s = card && [...document.querySelectorAll('*')].find((e) => e.scrollHeight > e.clientHeight + 50 && /auto|scroll/.test(getComputedStyle(e).overflowY) && e.contains(card)); if (s) s.scrollTop += card.getBoundingClientRect().top - s.getBoundingClientRect().top + 120; })()`);
+      // the changed-files chip on the answer row (ticket 1798; it replaced the card) scrolled into view
+      await M.eval(`(() => { const card = document.querySelector('[data-testid="changed-chip"]'); const s = card && [...document.querySelectorAll('*')].find((e) => e.scrollHeight > e.clientHeight + 50 && /auto|scroll/.test(getComputedStyle(e).overflowY) && e.contains(card)); if (s) s.scrollTop += card.getBoundingClientRect().top - s.getBoundingClientRect().top + 120; })()`);
       await sleep(400);
       await M.shot(join(OUT, 'changed-files-stuck.png'));
-      await sweep('chat (changed-files card, header stuck)', SIZES.filter((z) => z[0] <= 1920));
+      await sweep('chat (changed-files chip)', SIZES.filter((z) => z[0] <= 1920));
       await splitters('chat');
     }
   }

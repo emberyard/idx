@@ -8,6 +8,7 @@ import { usePrefs } from '../theme/prefs';
 import { useActions, useIdx } from '../store/context';
 import { useSessionActions } from '../store/sessionActions';
 import { DropdownMenu, IconButton, type MenuEntry, Tooltip } from '../ui';
+import { ChangedChip } from './ChangedChip';
 import type { Answer } from './timeline';
 import { TurnFooter } from './TurnFooter';
 
@@ -42,10 +43,11 @@ export function AnswerActions({ sessionId, answer, latest, inFlow = false, ended
   return (
     // Measured 21 Nov: an earlier answer's hidden buttons held a row of space between turns (60 px against the reference's 42). Without a
     // footer they now sit over the gap under the answer and take no room; the latest answer keeps them in the flow.
-    <div data-answer-actions className={cn('flex min-w-0 items-center gap-2', !latest && !footerShown && !inFlow ? 'absolute left-0 top-full layer-sticky' : 'mt-1', ended && 'animate-footer-in')}>
+    <div data-answer-actions className={cn('flex min-w-0 items-center gap-2', !latest && !footerShown && !inFlow && !answer.changed ? 'absolute left-0 top-full layer-sticky' : 'mt-1', ended && 'animate-footer-in')}>
       {/* ticket 381: the buttons' tips open BELOW the row: above it they sat on the answer text being read. */}
       {/* ticket 187: the footer is always visible; only the buttons wait for hover or focus (except on the latest answer). */}
       {answer.usage ? <TurnFooter sessionId={sessionId} usage={answer.usage} sameModel={answer.sameModel === true} omitTime={answer.timeShown === true} className="min-w-0 truncate" /> : null}
+      {answer.changed ? <ChangedChip sessionId={sessionId} changed={answer.changed} /> : null}
       <div role="group" aria-label="Answer actions"
         data-latest={latest || undefined}
         data-reveal="" data-shown={latest ? '' : undefined} className="flex shrink-0 items-center gap-1">

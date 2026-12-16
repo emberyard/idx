@@ -362,6 +362,14 @@ export const REVIEW = {
     notNow: APPROVAL_FLOW.copy.notNow,
     risk: APPROVAL_FLOW.copy.risk,
     // ---- 2. the turn-end card ----
+    /** Ticket 1798: the quiet chip on the answer's action row (it replaced the big card). */
+    answerChip: {
+      files: (n: number): string => `${n} ${n === 1 ? 'file' : 'files'}`,
+      aria: (n: number): string => `${n} ${n === 1 ? 'file' : 'files'} changed. Open changes`,
+      listLabel: 'Changed files',
+      listToggle: 'Show the changed files',
+      undone: (n: number): string => `Undone · ${n} ${n === 1 ? 'file' : 'files'} put back`,
+    },
     card: {
       files: (n: number): string => `${n} ${n === 1 ? 'file' : 'files'} changed`,
       large: 'Large change',
