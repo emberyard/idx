@@ -1,7 +1,7 @@
 import { ACTION_COPY, FILES_PANEL, FOLDS, LAYOUT, PANES } from '#config';
 import { useChatScope } from '../store/chatScope';
 import { withTimeout } from '../lib/withTimeout';
-import { ChevronRight, FolderTree, Search } from 'lucide-react';
+import { ChevronRight, FolderTree, MoreHorizontal, Search } from 'lucide-react';
 import { useRegisterPopOut } from './panelPopOut';
 import { poppedElsewhere } from '../store/selectors';
 import { PoppedOutStub } from '../views/PoppedOutStub';
@@ -22,11 +22,12 @@ import { AsyncBoundary, Button, DropdownMenu, EmptyState, FileIcon, ResizeHandle
 import { FileView } from '../details/FileView';
 import { GroupTabs } from './GroupSlot';
 import { useChatTimeline } from '../details/useChatItems';
-import { ChangedInChat, changedSets, FileTree, filesFoldScope, SlowLoadNote, type RowMenu } from './FileTree';
+import { ChangedInChat, changedSets, FileTree, filesFoldScope, GitStatusView, gitView, NO_GIT, ShowIgnored, SlowLoadNote, type RowMenu } from './FileTree';
 import { projectRelative } from '../chat/paths';
 import { EMPTY_MESSAGES } from '../store/store';
 import { applyRootChanges, splitChanges } from './filesRefresh';
 import type { FileList, FsChange } from '../host/rpc';
+import type { GitFileState } from '#config';
 import { usePaneStore } from '../panes/paneStore';
 import { treeWant } from './filesFit';
 
@@ -146,6 +147,35 @@ export function FilesView({ projectId }: { projectId: string }) {
     return () => window.removeEventListener('focus', onFocus);
   }, [fallback]);
 
+  // Ticket 1783: git state per file (read only, by the host). Asked for again after a quiet batch of file changes, when the window gets focus
+  // and after a full re-list; `known: false` (no repository, git missing or too slow) shows no mark at all.
+  const [gitFiles, setGitFiles] = useState<Record<string, GitFileState> | null>(null);
+  const [gitGen, setGitGen] = useState(0);
+  useEffect(() => {
+    if (!root) return undefined;
+    let live = true;
+    void client.call('files.gitStatus', { root }).then((r) => { if (live) setGitFiles(r.known ? r.files : null); }).catch(() => { if (live) setGitFiles(null); });
+    return () => { live = false; };
+  }, [client, root, gitGen, version]);
+  useEffect(() => {
+    if (!root) return undefined;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const off = client.on('files.changed', (e) => {
+      if (e.root !== root || e.changes.length === 0) return;
+      clearTimeout(timer);
+      timer = setTimeout(() => setGitGen((g) => g + 1), FILES_PANEL.gitRefreshMs);
+    });
+    let last = 0;
+    const onFocus = () => { const now = Date.now(); if (now - last >= FILES_PANEL.focusRefreshMinMs) { last = now; setGitGen((g) => g + 1); } };
+    window.addEventListener('focus', onFocus);
+    return () => { off(); clearTimeout(timer); window.removeEventListener('focus', onFocus); };
+  }, [client, root]);
+  const git = useMemo(() => (gitFiles ? gitView(gitFiles) : NO_GIT), [gitFiles]);
+  // Ticket 1782: ignored files are listed dimmed unless the Files menu switches them off.
+  const showIgnored = usePrefs((st) => st.filesShowIgnored);
+  const [optionsOpen, setOptionsOpen] = useState(false);
+  const optionsAnchor = useRef<HTMLDivElement>(null);
+
   // Filter: one deep listing per root/version while a query is typed; fuzzy-ranked, files only.
   const [query, setQuery] = useState('');
   const filtering = query.trim().length > 0;
@@ -156,12 +186,12 @@ export function FilesView({ projectId }: { projectId: string }) {
   const matches = useMemo(() => {
     if (!filtering || !all.data) return [];
     return all.data.entries
-      .filter((n) => n.kind === 'file')
+      .filter((n) => n.kind === 'file' && (showIgnored || !n.ignored))
       .flatMap((n) => { const s = fuzzyScore(query.trim(), n.path); return s === null ? [] : [{ path: n.path, s }]; })
       .sort((a, b) => b.s - a.s || a.path.length - b.path.length)
       .slice(0, FILES_PANEL.filterMaxResults)
       .map((m) => m.path);
-  }, [all.data, filtering, query]);
+  }, [all.data, filtering, query, showIgnored]);
 
   // The listing stopped short: the host's entry cap, or folders at the depth limit (their contents were not listed).
   const capped = all.data !== null && all.data !== undefined && (all.data.truncated
@@ -299,6 +329,13 @@ export function FilesView({ projectId }: { projectId: string }) {
           {!filtering && folders.any ? (
             <FoldAllIconButton allOpen={!folders.closed} onToggle={toggleFolders} expandLabel={FOLDS.copy.expandAllFolders} collapseLabel={FOLDS.copy.collapseAllFolders} />
           ) : null}
+          <div ref={optionsAnchor} className="shrink-0">
+            <Tooltip label={FILES_PANEL.copy.menuLabel}>
+              <IconButton label={FILES_PANEL.copy.menuLabel} size="sm" variant="quiet" data-testid="files-options" aria-haspopup="menu" aria-expanded={optionsOpen} onClick={() => setOptionsOpen((o) => !o)}><MoreHorizontal /></IconButton>
+            </Tooltip>
+          </div>
+          <DropdownMenu label={FILES_PANEL.copy.menuLabel} anchorRef={optionsAnchor} open={optionsOpen} onOpenChange={setOptionsOpen}
+            entries={[{ kind: 'item', id: 'show-ignored', label: FILES_PANEL.copy.showIgnored, checked: showIgnored, onSelect: () => usePrefs.getState().update({ filesShowIgnored: !showIgnored }) }]} />
         </div>
         <div ref={treeBox} className="min-h-0 flex-1 overflow-y-auto px-3">
         {fallback ? <p role="status" className="px-1.5 py-1 text-xs text-muted-foreground">{FILES_PANEL.copy.largeProject}</p> : null}
@@ -337,7 +374,7 @@ export function FilesView({ projectId }: { projectId: string }) {
           skeleton={<div className="p-2"><SkeletonList rows={8} rowClassName="h-control-xs" label="Loading files" /><SlowLoadNote className="px-1.5 pt-2" /></div>}
           empty={<EmptyState compact icon={FolderTree} title={FILES_PANEL.copy.emptyFolder} />}>
           {/* ticket 1181 (1b-29): the list fades in where the skeleton rows were (same row height), so nothing pops in or shifts. */}
-          <div className="animate-reveal"><ChangedInChat.Provider value={changed}><FileTree root={root} projectId={projectId} version={version} dirTicks={dirTicks} nodes={overlay ?? tree.data ?? []} selected={selected} onSelect={pick} onMenu={openMenu} /></ChangedInChat.Provider></div>
+          <div className="animate-reveal"><ChangedInChat.Provider value={changed}><ShowIgnored.Provider value={showIgnored}><GitStatusView.Provider value={git}><FileTree root={root} projectId={projectId} version={version} dirTicks={dirTicks} nodes={overlay ?? tree.data ?? []} selected={selected} onSelect={pick} onMenu={openMenu} /></GitStatusView.Provider></ShowIgnored.Provider></ChangedInChat.Provider></div>
         </AsyncBoundary>
         )}
         </div>

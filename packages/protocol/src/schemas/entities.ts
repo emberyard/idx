@@ -1206,11 +1206,13 @@ export const FileEntry = z.object({
   mtimeMs: z.number().optional(),
   /** Ticket 1779: this entry is a symbolic link. `target` is what it points at as written; `outside` = it leads out of the project; `broken` = nothing is there. */
   link: z.object({ target: z.string(), outside: z.boolean(), broken: z.boolean() }).optional(),
+  /** Ticket 1782: git (or the default heavy folders) ignores this entry; the tree shows it dimmed. Absent = not ignored. */
+  ignored: z.boolean().optional(),
 });
 export type FileEntry = z.infer<typeof FileEntry>;
 
 /** One watched-filesystem change, path relative to the watched root. */
-export const FsChange = z.object({ type: z.enum(['add', 'change', 'unlink', 'addDir', 'unlinkDir']), path: z.string() });
+export const FsChange = z.object({ type: z.enum(['add', 'change', 'unlink', 'addDir', 'unlinkDir']), path: z.string(), /** Ticket 1782: the path is ignored by git (its row shows dimmed). */ ignored: z.boolean().optional() });
 export type FsChange = z.infer<typeof FsChange>;
 
 const SafeProviderId = z.string().regex(/^[A-Za-z0-9-]+$/);

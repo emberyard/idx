@@ -320,6 +320,11 @@ export const FilesWatchState = z.object({
   fallback: z.enum(['budget', 'emfile']).nullable().optional(),
 });
 export type FilesWatchState = z.infer<typeof FilesWatchState>;
+/** Ticket 1783: git state per file. `known: false` = not a repository, git missing, or it took too long: the tree shows nothing (never a guess). Paths are project-relative; a folder's dot is worked out by the window. */
+export const GitState = z.enum(['conflict', 'deleted', 'modified', 'renamed', 'added', 'untracked']);
+export const FilesGitStatusParams = z.object({ root: Id });
+export const FilesGitStatusResult = z.object({ known: z.boolean(), files: z.record(z.string(), GitState), truncated: z.boolean().optional() });
+export type FilesGitStatusResult = z.infer<typeof FilesGitStatusResult>;
 export const FilesRevealParams = z.object({ path: Id, app: z.enum(['finder', 'cursor']) });
 
 const ProtocolRange = z.object({ current: z.number().int(), min: z.number().int() });
@@ -1092,6 +1097,8 @@ export const methods = {
   'files.watch': { params: FilesWatchParams, result: FilesWatchState },
   /** IDX-512: the folders this view has open (project-relative); the host watches the root level plus these, within FILES.watchDirBudget. */
   'files.watchDirs': { params: FilesWatchDirsParams, result: FilesWatchState },
+  /** Ticket 1783: `git status` of the project (read only, cached by the host); the tree's colours and letters. */
+  'files.gitStatus': { params: FilesGitStatusParams, result: FilesGitStatusResult },
   /** IDX addition: Open in Finder / Cursor (spec §9). */
   'files.reveal': { params: FilesRevealParams, result: Ok },
 

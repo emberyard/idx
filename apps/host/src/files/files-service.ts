@@ -2,7 +2,7 @@ import type { Dirent, Stats } from 'node:fs'
 import { lstat, open, readdir, readlink, realpath, stat } from 'node:fs/promises'
 import { join, resolve, sep } from 'node:path'
 import { FILES, type FileErrorKind, type FileEntry, type FilesReadParams, type FilesReadResult, type FilesTreeParams, type FilesTreeResult } from '@idx/protocol'
-import { isIgnored, loadIgnore } from './ignore.js'
+import { isHidden, isIgnored, loadIgnore } from './ignore.js'
 import { decodeText } from './text-decode.js'
 
 /** Read of a directory, FIFO, socket or device. A user error (InvalidParams), never an internal one. */
@@ -87,13 +87,14 @@ export class FilesService {
       }
       // The entries of this folder that will be listed (cap + 1 so "more existed" is known), then lstat in parallel chunks.
       const room = this.#treeMax - entries.length
-      const keep: { d: Dirent; rel: string }[] = []
+      const keep: { d: Dirent; rel: string; ignored: boolean }[] = []
       for (const d of dirents) {
         if (keep.length > room) break
         const rel = relDir ? `${relDir}/${d.name}` : d.name
-        // A link's kind is only known after following it: hide it if either reading is ignored.
-        if (d.isSymbolicLink() ? isIgnored(ig, rel, false) || isIgnored(ig, rel, true) : isIgnored(ig, rel, d.isDirectory())) continue
-        keep.push({ d, rel })
+        if (isHidden(rel)) continue // .git and .DS_Store never show
+        // Ticket 1782: an ignored entry is listed (the tree dims it). A link's kind is only known after following it: ignored if either reading is.
+        const ignored = d.isSymbolicLink() ? isIgnored(ig, rel, false) || isIgnored(ig, rel, true) : isIgnored(ig, rel, d.isDirectory())
+        keep.push({ d, rel, ignored })
       }
       const stats = new Map<string, Stats | null>()
       const statChunk = async (from: number): Promise<void> => {
@@ -108,18 +109,19 @@ export class FilesService {
           await statChunk(i)
         }
         if (entries.length >= this.#treeMax) { limit = 'entries'; return }
-        const { d, rel } = keep[i]!
+        const { d, rel, ignored } = keep[i]!
         const st = stats.get(rel)
         if (!st) continue
         if (st.isSymbolicLink()) {
           // Ticket 1779: a link is listed with where it leads. It is never walked into here (no loops, no escape through the filter's deep scan);
           // opening it in the tree lists it one level at a time, and the watcher never opens it.
-          entries.push(await linkEntry(join(abs, d.name), rel, d.name, realRoot))
+          entries.push({ ...(await linkEntry(join(abs, d.name), rel, d.name, realRoot)), ...(ignored ? { ignored: true } : {}) })
           continue
         }
         const kind = st.isDirectory() ? 'dir' : st.isFile() ? 'file' : 'other'
-        entries.push({ path: rel, name: d.name, kind, size: kind === 'file' ? st.size : 0, mtimeMs: st.mtimeMs })
-        if (d.isDirectory() && depth > 1) {
+        entries.push({ path: rel, name: d.name, kind, size: kind === 'file' ? st.size : 0, mtimeMs: st.mtimeMs, ...(ignored ? { ignored: true } : {}) })
+        // An ignored folder (node_modules, dist) is listed but a deep listing never walks into it.
+        if (d.isDirectory() && depth > 1 && !ignored) {
           await walk(rel, depth - 1)
           if (limit) return
         }

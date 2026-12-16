@@ -17,6 +17,7 @@ import type { Log } from './context.js';
 import { invalid } from './errors.js';
 import { FilesService, NotAFileError, PathOutsideRootError, fileErrorKind } from './files/files-service.js';
 import { FilesWatcher, WatchRootError } from './files/files-watcher.js';
+import { GitStatusService } from './files/git-status.js';
 import { ProjectRootGuard } from './files/project-roots.js';
 import { revealPath, type ExecFn } from './files/reveal.js';
 import type { Which } from '@idx/adapter-gemini';
@@ -157,7 +158,8 @@ export function registerSubsystemE(ctx: SubsystemEContext): SubsystemE {
     void Promise.resolve().then(() => ctx.onAgentTerminal?.(id)).catch((err: unknown) => log('agent terminal budget check failed', err));
   };
   const files = new FilesService();
-  const watcher = new FilesWatcher((e) => ctx.server.broadcast('files.changed', e), undefined, log);
+  const gitStatus = new GitStatusService();
+  const watcher = new FilesWatcher((e) => { if (e.changes.length > 0) gitStatus.invalidate(e.root); ctx.server.broadcast('files.changed', e); }, undefined, log);
 
   // Params arrive already parsed by the server against the one protocol schema; results are validated on the way out.
   ctx.server.handle('terminal.open', async (p) => {
@@ -185,6 +187,7 @@ export function registerSubsystemE(ctx: SubsystemEContext): SubsystemE {
   });
   ctx.server.handle('files.watch', (p) => asInvalid(async () => watcher.set(await guard.root(p.root), p.on, p.owner)));
   ctx.server.handle('files.watchDirs', (p) => asInvalid(async () => watcher.setDirs(await guard.root(p.root), p.owner, p.dirs)));
+  ctx.server.handle('files.gitStatus', (p) => asInvalid(async () => gitStatus.get(await guard.root(p.root))));
   ctx.server.handle('files.reveal', (p) => asInvalid(async () => {
     await revealPath({ ...p, path: await guard.inside(p.path) }, ctx.exec);
     return ok;
