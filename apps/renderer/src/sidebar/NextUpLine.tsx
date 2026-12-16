@@ -44,7 +44,7 @@ export function NextUpLine() {
         <Row variant="list" size="md" className="min-w-0" testId="next-up-open" rootProps={{ 'data-session': head.sessionId }} trailingOverlay trailingOnHover={list.length > 1}
           controlProps={{ 'aria-label': COPY.open(title), className: '[&_[data-row-leading]]:w-auto [&_[data-row-meta]]:pl-0 [&_[data-row-meta]]:shrink-0 [&_[data-row-body]>.flex-1]:min-w-8 [&_[data-row-title]]:text-sidebar-foreground' }}
           onClick={() => go(head)} title={title} titleFull={`${full} \u00b7 ${keys}`}
-          leading={<span className="inline-flex items-center gap-2"><RowMark kind={markOf(head)} label={COPY.reason[word]} reason={word} /><span data-next-up-label className="type-caption font-semibold text-sidebar-muted-foreground">{COPY.label}</span></span>}
+          leading={<span className="inline-flex items-center gap-2"><RowMark kind={markOf(head)} label={COPY.reason[word]} reason={word} /><span data-next-up-label className="type-caption text-sidebar-muted-foreground">{COPY.label}</span></span>}
           meta={<RowEnd span={<span data-reveal-rest={list.length > 1 ? '' : undefined} className="inline-flex"><WaitCounter text={COPY.counter(1, list.length)} /></span>} />}
           trailing={list.length > 1 ? (
             <span className="flex w-[calc(var(--spacing-sidebar-r2)+var(--spacing-sidebar-r-gap)+var(--spacing-sidebar-r1))] justify-end [&_button]:-mr-1">
