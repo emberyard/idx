@@ -64,7 +64,13 @@ export function CardShell({ label, tone, icon, title, enter, sessionId, risk, wh
     const el = cardRef.current;
     const scroller = el ? scrollParent(el) : null;
     if (!el || !scroller) return;
-    const fit = () => { if (footer && scroller.clientHeight > 0) el.style.setProperty('--card-max', `${Math.max(APPROVAL_CARD.minPx, Math.floor(scroller.clientHeight * APPROVAL_CARD.maxShare))}px`); };
+    // ticket 1738: the room is what the thread shows, less the column's own top and bottom padding, so the whole card (footer included) fits in view.
+    const fit = () => {
+      if (!footer || scroller.clientHeight <= 0) return;
+      const col = el.parentElement ? getComputedStyle(el.parentElement) : null;
+      const pad = col ? (parseFloat(col.paddingTop) || 0) + (parseFloat(col.paddingBottom) || 0) : 0;
+      el.style.setProperty('--card-max', `${Math.max(APPROVAL_CARD.minPx, Math.floor((scroller.clientHeight - pad) * APPROVAL_CARD.maxShare))}px`);
+    };
     fit();
     const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(fit);
     ro?.observe(scroller);

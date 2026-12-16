@@ -14,7 +14,7 @@ import { triesFor, tryNeedsCount, useTryHideRev } from '../compare/tryHide';
 import { InlineEdit } from '../ui/InlineEdit';
 import { cn } from '../lib/cn';
 import { RowActions } from './RowActions';
-import { PROJECT_CHATS, PROJECT_CHATS_NESTED, ProjectMarks } from './ProjectRow';
+import { IndentGuide, PROJECT_CHATS, PROJECT_CHATS_NESTED, ProjectMarks } from './ProjectRow';
 import { ChatListTail, useProjectChatList } from './ChatListTail';
 import { StartedElsewhereRow } from './StartedElsewhereRow';
 import { ROW_EMPTY, ROW_NESTED } from './geometry';
@@ -93,7 +93,7 @@ export function ThisProject({ projectId, header = true }: { projectId: string; h
             </div>
           ) : (
             <div className="group relative mt-1" data-reveal-group="" data-menu-open={menuOpen || undefined} data-this-project-row>
-              <h2 data-section-head className={cn('group-label flex h-control-sm items-center gap-2 rounded-md pr-8 transition-quick group-hover:pr-24 group-focus-within:pr-24 group-data-[menu-open]:pr-24')}>
+              <h2 data-section-head className={cn('group-label flex h-control-sm items-center gap-2 rounded-md pr-14')}>
                 <Tooltip label={SIDEBAR_LAYOUT.copy.foldHint} className="flex min-w-0 flex-1">
                   <Button variant="quiet" size="xs" aria-expanded={fold.open} onClick={() => fold.set(!fold.open)}
                     className="min-w-0 flex-1 justify-start gap-2 text-sidebar-header-foreground hover:text-sidebar-foreground">
@@ -103,20 +103,17 @@ export function ThisProject({ projectId, header = true }: { projectId: string; h
                   </Button>
                 </Tooltip>
               </h2>
-              {/* ticket 1734: the project's New chat is always on its header, folded or open, hover or not; the other actions reveal beside it. */}
-              <span className="absolute top-0.5 right-1 flex items-center">
-                <Tooltip label={SIDEBAR_NAV.copy.newChatNamed(name)}>
-                  <IconButton label={SIDEBAR_NAV.copy.newChatNamed(name)} size="xs" variant="quiet" data-row-new-chat data-testid="row-new-chat" onClick={() => void actions.newChatInProject(projectId)}><MessageSquarePlus /></IconButton>
-                </Tooltip>
-              </span>
-              <RowActions label="Project actions" menuOpen={menuOpen} onMenuOpenChange={setMenuOpen} dotsRef={dots} className="top-0.5 right-8"
-                {...(fold.open ? { find: { label: ALL_CHATS.copy.viewAllIn(name), run: () => actions.openAllChats(projectId) } } : {})}
-                entries={() => placeMenu(project, actions, { rename: () => setRenaming(true), openIn, places: placeTargets(store.getState(), projectId), close: () => actions.closeProject(projectId) })} />
+              {/* ticket 1744: the same two right-hand slots as every project row: [New chat +] [⋯], both always in the layout; only the ⋯ fades in. */}
+              <div className="absolute top-0.5 right-2 flex items-center gap-1">
+                <RowActions inRow label="Project actions" menuOpen={menuOpen} onMenuOpenChange={setMenuOpen} dotsRef={dots}
+                  newChat={{ label: SIDEBAR_NAV.copy.newChatNamed(name), run: () => void actions.newChatInProject(projectId) }}
+                  entries={() => placeMenu(project, actions, { rename: () => setRenaming(true), openIn, places: placeTargets(store.getState(), projectId), close: () => actions.closeProject(projectId) })} />
+              </div>
             </div>
           )}
         </>
       ) : null}
-      {header && !fold.open ? null : <div ref={listRef} className={header ? PROJECT_CHATS_NESTED : PROJECT_CHATS}>
+      {header && !fold.open ? null : <div ref={listRef} className={header ? PROJECT_CHATS_NESTED : PROJECT_CHATS}>{header ? <IndentGuide /> : null}
         <MasterRow projectId={projectId} nested={tree} />
         <TryRows projectId={projectId} nested={tree} />
         {pinnedIds.map(row(pinnedGroup))}

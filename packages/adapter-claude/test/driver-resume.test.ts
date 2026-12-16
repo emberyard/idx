@@ -1,6 +1,6 @@
 import type { SDKSessionInfo } from '@anthropic-ai/claude-agent-sdk';
 import { describe, expect, it } from 'vitest';
-import { DriverStartError } from '../src/driver.js';
+import { DriverStartError, cliHasAccountSwitch } from '../src/driver.js';
 import { FakeTransport, until } from './fake-transport.js';
 import { failingTurn, idleOnly } from './fixtures/scenarios.js';
 import { fakeSessions, idN, makeDriver, startOpts } from './driver-harness.js';
@@ -68,5 +68,39 @@ describe('ClaudeDriver resume/fork', () => {
     const { driver, seen } = makeDriver(t, { sessions: fakeSessions([]) });
     await expect(driver.resume({ ...startOpts, providerSessionId: existing })).rejects.toThrow(DriverStartError);
     expect(seen.statuses.at(-1)).toMatchObject({ status: 'error', attention: 'error' });
+  });
+});
+
+describe('IDX-1736 account switch flag', () => {
+  it('a resume the host marked as an account switch gets --allow-account-switch on a CLI that has it', async () => {
+    const t = new FakeTransport(idleOnly());
+    const { driver } = makeDriver(t, { sessions: fakeSessions(known), claudeVersion: () => '2.1.348' });
+    await driver.resume({ ...startOpts, providerSessionId: existing, allowAccountSwitch: true });
+    expect(t.last.options.extraArgs).toHaveProperty('allow-account-switch', null);
+    await driver.stop();
+  });
+  it('no flag without the mark, on an older CLI, on an unknown version, or on a new chat', async () => {
+    const cases: Array<{ version: string | undefined; mark: boolean }> = [
+      { version: '2.1.348', mark: false }, { version: '2.1.340', mark: true }, { version: undefined, mark: true },
+    ];
+    for (const c of cases) {
+      const t = new FakeTransport(idleOnly());
+      const { driver } = makeDriver(t, { sessions: fakeSessions(known), claudeVersion: () => c.version });
+      await driver.resume({ ...startOpts, providerSessionId: existing, ...(c.mark ? { allowAccountSwitch: true } : {}) });
+      expect(t.last.options.extraArgs, JSON.stringify(c)).not.toHaveProperty('allow-account-switch');
+      await driver.stop();
+    }
+    const t = new FakeTransport(idleOnly());
+    const { driver } = makeDriver(t, { claudeVersion: () => '2.1.348' });
+    await driver.start({ ...startOpts, allowAccountSwitch: true });
+    expect(t.last.options.extraArgs).not.toHaveProperty('allow-account-switch');
+    await driver.stop();
+  });
+  it('version gate: 2.1.341 and later only', () => {
+    expect(cliHasAccountSwitch('2.1.341')).toBe(true);
+    expect(cliHasAccountSwitch('2.2.0')).toBe(true);
+    expect(cliHasAccountSwitch('2.1.340')).toBe(false);
+    expect(cliHasAccountSwitch(undefined)).toBe(false);
+    expect(cliHasAccountSwitch('garbage')).toBe(false);
   });
 });

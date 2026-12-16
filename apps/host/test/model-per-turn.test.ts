@@ -105,6 +105,26 @@ describe('IDX-155 model and account per turn', () => {
     expect(usageOf(env.sessions.messages(s.id).messages.find((m) => m.id === 'turn:after'))).toMatchObject({ profileId: work.id });
   });
 
+  it('IDX-1736: only the resume after the person moved the chat to another account asks the CLI to allow the account switch', async () => {
+    env = makeSessionEnv();
+    const work = await env.profiles.create('claude-subscription', 'Work Max');
+    const s = await env.sessions.create({ projectId: env.projectId, kind: 'claude' });
+    await env.sessions.send(s.id, { text: 'hi' });
+    env.lastDriver().events.emit('message', turn('turn:1', s.id, { model: 'model-a-1' }));
+    // A plain stop and resume on the same account: no flag.
+    await (env.sessions as unknown as { stop(id: string): Promise<void> }).stop(s.id);
+    await env.sessions.resume(s.id);
+    const resumes = () => env.made.flatMap((d) => d.calls).filter((c) => c.method === 'resume').map((c) => c.args[0] as { allowAccountSwitch?: boolean });
+    expect(resumes().at(-1)?.allowAccountSwitch).toBeUndefined();
+    await env.sessions.setAccount(s.id, work.id);
+    expect(resumes().at(-1)?.allowAccountSwitch).toBe(true);
+    // A start of a brand-new chat never carries it.
+    const fresh = await env.sessions.create({ projectId: env.projectId, kind: 'claude' });
+    await env.sessions.send(fresh.id, { text: 'hi' });
+    const starts = env.made.flatMap((d) => d.calls).filter((c) => c.method === 'start').map((c) => c.args[0] as { allowAccountSwitch?: boolean });
+    expect(starts.every((o) => o.allowAccountSwitch === undefined)).toBe(true);
+  });
+
   it('IDX-1660: a Claude to Claude account move writes one calm note and one ledger mark; the same account or a second send adds none', async () => {
     const events: Array<[string, string]> = [];
     env = makeSessionEnv({ usage: { recordTurn: () => undefined, recordEvent: (kind: string, feature: string) => { events.push([kind, feature]); } } as never });

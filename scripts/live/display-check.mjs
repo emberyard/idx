@@ -164,13 +164,13 @@ const FOCUS_AUDIT = `(() => {
   for (const row of nav.querySelectorAll('[data-chat-row] > button')) {
     const r = row.getBoundingClientRect(); if (r.width === 0) continue;
     const label = (row.textContent || '').trim().slice(0, 24);
-    const parts = [...row.querySelectorAll('[data-row-trail] > [data-cli-mark], [data-row-trail] [data-mode-badge], [data-row-trail] [data-age]')].filter((e) => e.getBoundingClientRect().width > 0 && getComputedStyle(e.closest('[data-row-trail]')).opacity !== '0');
+    const parts = [...row.querySelectorAll('[data-row-leading] [data-agent-slot] [data-cli-mark], [data-row-trail] [data-age]')].filter((e) => e.getBoundingClientRect().width > 0 && getComputedStyle(e.closest('[data-row-trail]') ?? e).opacity !== '0');
     for (const e of parts) { const b = e.getBoundingClientRect(); if (b.right > Math.min(edge, r.right) + 0.5 || b.left < r.left - 0.5) out.push('mark/chip/time sticks out: ' + e.tagName + ' in ' + label); }
     for (let i = 0; i < parts.length; i++) for (let j = i + 1; j < parts.length; j++) { const a = parts[i].getBoundingClientRect(); const b = parts[j].getBoundingClientRect(); if (Math.min(a.right, b.right) - Math.max(a.left, b.left) > 0.5) out.push('overlap: ' + (parts[i].dataset.cliMark ? 'mark' : parts[i].dataset.modeBadge ? 'chip' : 'time') + ' x ' + (parts[j].dataset.cliMark ? 'mark' : parts[j].dataset.modeBadge ? 'chip' : 'time') + ' in ' + label); }
     const mark = row.querySelector('[data-cli-mark]'); const age = row.querySelector('[data-age]');
-    if (mark && !mark.closest('[data-row-trail]')) out.push('mark outside the trail in ' + label);
-    if (mark && age) { const m = mark.getBoundingClientRect(); const g = age.getBoundingClientRect(); if (m.right > g.left + 0.5) out.push('mark after the time in ' + label); }
-    const title = row.querySelector('span.truncate'); const t = title && title.getBoundingClientRect(); if (mark && t && t.right > mark.getBoundingClientRect().left + 0.5) out.push('title runs under the mark in ' + label);
+    if (mark && !mark.closest('[data-agent-slot]')) out.push('mark outside its slot in ' + label);
+    if (mark && age && age.getBoundingClientRect().width > 0) { const m = mark.getBoundingClientRect(); const g = age.getBoundingClientRect(); if (m.left > g.left + 0.5) out.push('mark (first on the row, ticket 1756) after the time in ' + label); }
+    const title = row.querySelector('span.truncate'); const t = title && title.getBoundingClientRect(); if (mark && t && mark.getBoundingClientRect().right > t.left + 0.5) out.push('title runs under the mark in ' + label);
     if (/grok-\d/.test(row.textContent || '')) out.push('raw model id in ' + label);
   }
   return [...new Set(out)];

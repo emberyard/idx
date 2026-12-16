@@ -56,7 +56,7 @@ describe('ticket 1573 three accounts of one agent', () => {
     const acct = await screen.findByRole('button', { name: 'Account: Dubmate' });
     expect(acct.querySelector('[data-account-figure]')).toBeNull();
     expect(document.querySelectorAll('[data-figure="plan"]')).toHaveLength(1);
-    expect(document.querySelector('[data-figure="plan"]')?.textContent).toMatch(/^92% left/);
+    expect(document.querySelector('[data-figure="plan"]')?.textContent).toMatch(/^Week 92% left/);
   });
 
   it('the account menu groups by agent, higher plans first, with a bar that fills with what is USED and the words for what is left', async () => {
@@ -69,7 +69,7 @@ describe('ticket 1573 three accounts of one agent', () => {
     expect(rows.map((r) => r.querySelector('[data-account-name]')?.textContent)).toEqual(['Dubmate', 'Second', 'Main']); // Max 20x, Max 5x, Pro
     expect(rows.map((r) => r.querySelector('[data-account-plan]')?.textContent)).toEqual(['Max 20x', 'Max 5x', 'Pro']);
     expect(rows.map((r) => r.querySelector('[data-account-bar]')?.getAttribute('aria-valuenow'))).toEqual(['8', '11', '100']); // USED, never left
-    expect(rows.map((r) => r.querySelector('[data-account-left]')?.textContent)).toEqual([A.left(92, '1d'), A.left(89, '1d'), A.reached]);
+    expect(rows.map((r) => r.querySelector('[data-account-left]')?.textContent)).toEqual([expect.stringMatching(/^Week 92% left · resets .+ \d\d:\d\d$/), expect.stringMatching(/^Week 89% left · resets .+ \d\d:\d\d$/), A.reached]);
     expect(rows[0]).toHaveAttribute('aria-checked', 'true');
     expect(rows[1]).toHaveAttribute('aria-checked', 'false');
   });
@@ -94,7 +94,7 @@ describe('ticket 1573 three accounts of one agent', () => {
     renderWithIdx(<Composer />, { client: host(), state: one });
     const chip = await screen.findByRole('button', { name: 'Model: Opus 5.5' });
     expect(chip.querySelector('[data-picker-limit]')).toBeNull();
-    expect(document.querySelector('[data-figure="plan"]')?.textContent).toMatch(/^92% left/);
+    expect(document.querySelector('[data-figure="plan"]')?.textContent).toMatch(/^Week 92% left/);
     expect(document.querySelectorAll('[data-account-figure], [data-picker-limit]')).toHaveLength(0);
   });
 

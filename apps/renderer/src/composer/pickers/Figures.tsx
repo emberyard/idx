@@ -1,7 +1,7 @@
-import { ACCOUNT_REFUSED, AGENT_CHOICE_LABEL, CONTEXT_MAP, LIMITS_TABLE, USAGE_STRIP } from '#config';
+import { ACCOUNT_REFUSED, AGENT_CHOICE_LABEL, CONTEXT_MAP, USAGE_STRIP } from '#config';
 import { COMPOSER_PICKERS } from '@idx/protocol/config-pickers';
 import { limitBar, limitView } from '@idx/protocol/limit-view';
-import { limitTimeLeft } from '@idx/protocol/limit-table';
+import { limitResetDate, limitTimeLeft } from '@idx/protocol/limit-table';
 import { memo, useMemo, useRef, useState } from 'react';
 import { useChatLimit } from '../../accounts/limit';
 import { capabilitiesOf } from '../../accounts/capabilities';
@@ -26,7 +26,6 @@ import { meterFigure, stripFigures, type Figure } from './figureModel';
  * figure the harness does not report says so, dimmed.
  */
 const F = COMPOSER_PICKERS.figures;
-const DAY = 24 * 60 * 60 * 1000;
 
 export function useStripFigures(sessionId: string | null): Figure[] {
   const session = useIdx((s) => (sessionId ? s.sessions[sessionId] : undefined));
@@ -57,15 +56,13 @@ export function useStripFigures(sessionId: string | null): Figure[] {
     if (!profile || capabilitiesOf(profile).usageStyle !== 'plan-windows') return undefined;
     const w = limitView(usage, now, { model }).windows.find((x) => x.role === 'weekly' && x.model === undefined && x.used !== undefined);
     if (!w || w.used === undefined) return undefined;
-    const ms = w.resetsAt !== undefined ? w.resetsAt - now : undefined;
-    const left = ms === undefined || ms <= 0 ? undefined : ms >= DAY ? LIMITS_TABLE.copy.days(Math.round(ms / DAY), 0) : limitTimeLeft(w.resetsAt, now);
-    return { used: w.used, left };
+    return { id: w.id, short: w.short, left: w.left ?? 0, resetIn: limitTimeLeft(w.resetsAt, now), resetDate: limitResetDate(w.resetsAt, now) };
   }, [profile, usage, now, model]);
   const refusal = accountRefusal(usage);
   const refusedHover = refusal !== undefined && profile ? ACCOUNT_REFUSED.hover(profile.label, refusal) : undefined;
   return useMemo(() => stripFigures({
     cliName, refused: refusedHover !== undefined ? { short: ACCOUNT_REFUSED.short, hover: refusedHover } : undefined, contextPct, contextReports, started: sessionId !== null, perToken, week,
-    plan: plan ? { left: plan.left, resetIn: plan.resetIn, low: plan.low, reached: plan.reached } : undefined,
+    plan: plan ? { left: plan.left, resetIn: plan.resetIn, resetDate: plan.resetDate, windowShort: plan.windowShort, windowId: plan.windowId, low: plan.low, reached: plan.reached } : undefined,
     reached: reach !== null, reachedReset: reach?.resetsAt !== undefined ? limitTimeLeft(reach.resetsAt, limitNow) : undefined,
   }), [cliName, refusedHover, contextPct, contextReports, sessionId, perToken, week, plan, reach, limitNow]);
 }

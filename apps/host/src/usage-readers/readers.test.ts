@@ -74,6 +74,17 @@ describe('grok billing reader (captured grok 1.0.70)', () => {
       windows: [{ name: 'Weekly limit', id: 'weekly', usedPct: 79, resetsAt: Date.parse('2026-11-06T08:52:02.866+00:00') }],
     }]);
   });
+  it('IDX-1743: an expired saved token is not "refused": no call, and it says Grok renews it', async () => {
+    let calls = 0;
+    const counting = async () => { calls += 1; return { status: 401, body: {} }; };
+    const old = { 'https://auth.x.ai::x': { key: 'token-value', expires_at: new Date(NOW - 60_000).toISOString() } };
+    expect(await readGrok({ now: NOW, readAuth: () => old, fetch: counting })).toEqual({ error: USAGE_READERS.grok.stale });
+    expect(calls).toBe(0);
+    expect(USAGE_READERS.grok.stale).not.toMatch(/refused|not signed in|signed out/i);
+    const fresh = { 'https://auth.x.ai::x': { key: 'token-value', expires_at: new Date(NOW + 60_000).toISOString() } };
+    expect(await readGrok({ now: NOW, readAuth: () => fresh, fetch: counting })).toEqual({ error: USAGE_READERS.grok.unauthorized });
+    expect(USAGE_READERS.cursor.expired).not.toMatch(/login|not signed in|signed out/i);
+  });
   it('rejects a shape that is not the billing config', () => {
     expect(parseGrokBilling({ status: 'ok' }, NOW)).toEqual({ error: 'shape' });
     expect(parseGrokBilling({ config: { creditUsagePercent: 200, currentPeriod: { type: 'USAGE_PERIOD_TYPE_WEEKLY' } } }, NOW)).toEqual({ error: 'shape' });

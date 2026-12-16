@@ -1,6 +1,6 @@
 import { CLI_BRIDGE } from '@idx/protocol/config';
 import { LEAD, isLeadGate } from '@idx/protocol/config-lead';
-import { CONTROL_COPY, CONTROL_GROUPS, CONTROL_LIMITS as L, CONTROL_SETTINGS, ORCH_MCP, PROJECT_MEMORY, type ControlGroup } from '@idx/protocol/config-control';
+import { CONTROL_COPY, CONTROL_GROUPS, CONTROL_LIMITS as L, CONTROL_SETTINGS, ORCH_MCP, PERSON_ONLY, PROJECT_MEMORY, SCOPED_COPY, type ControlGroup } from '@idx/protocol/config-control';
 import { CONTROL_TOOLS } from '@idx/protocol/control-tools';
 import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
 import { MASTER_CHAT } from '@idx/protocol/config-master';
@@ -26,7 +26,7 @@ type R = Awaited<ReturnType<CliBridge['call']>>;
 class FakeApp {
   calls: Array<{ method: string; params: unknown }> = [];
   projects: Project[] = [
-    { id: P1, name: 'Alpha project', path: '/work/alpha', kind: 'repo', createdAt: 1, lastOpenedAt: 1, pinned: true, archived: false },
+    { id: P1, name: 'Alpha project', path: '/work/alpha', kind: 'repo', createdAt: 1, lastOpenedAt: 1, pinned: true, pinRank: 1, archived: false },
     { id: P2, name: 'Beta project', path: '/work/beta', kind: 'repo', createdAt: 1, lastOpenedAt: 1, pinned: false, archived: false },
   ];
   sessions: Session[] = [
@@ -34,10 +34,11 @@ class FakeApp {
     this.chat({ id: 's2', projectId: P1, title: 'Other', status: 'working', lastEventAt: 20 }),
     this.chat({ id: 's3', projectId: P2, title: 'Idle one', status: 'idle', lastEventAt: 10, model: 'm-small', permissionMode: 'ask' }),
   ];
-  attention = [{ sessionId: 's1', projectId: P1, kind: 'permission' as const, since: 5 }];
+  attention: Array<{ sessionId: string; projectId: string; kind: 'permission' | 'error'; since: number }> = [{ sessionId: 's1', projectId: P1, kind: 'permission', since: 5 }];
   pending: Permission[] = [{ id: 'perm1', sessionId: 's1', tool: 'Bash', input: { command: `curl -H "Authorization: Bearer ${SECRET}" x` }, ts: 4, title: 'Run a command', risk: { level: 'caution', reason: 'network' } }];
   alerts = { enabled: true, kinds: { approval: true, finished: false, failed: true, stopped: true, supervisor: true } as Record<string, boolean> };
   nextId = 100;
+  snoozes: Array<{ sessionId: string; projectId: string; wakeAt: number | null; since: number }> = [];
   msgs: Record<string, Message[]> = {};
   fail: Partial<Record<string, Error>> = {};
   /** IDX-1587: a tiny work list (the real service is tested in work-list.test.ts; this checks what the TOOLS ask of it). */
@@ -53,6 +54,7 @@ class FakeApp {
   models: Record<string, Array<Record<string, unknown>>> = {};
   leads: Record<string, string> = {};
   defaultMode: string | null = null;
+  confirmedBypass: Record<string, boolean> = {};
   /** Accounts listed before 'personal' (a test that needs several accounts of one agent). */
   firstProfiles: Array<Record<string, unknown>> = [];
 
@@ -79,6 +81,7 @@ class FakeApp {
       case 'project.list': return this.projects.filter((x) => p.includeArchived === true || !x.archived);
       case 'session.list': return this.sessions.filter((x) => (p.includeArchived === true || !x.archived) && (!p.projectId || x.projectId === p.projectId));
       case 'attention.list': return this.attention;
+      case 'attention.dismiss': this.attention = this.attention.filter((a) => a.sessionId !== p.sessionId); return { ok: true };
       case 'session.messages': this.s(p.id as string); return { messages: this.msgs[p.id as string] ?? [], pendingPermissions: this.pending.filter((x) => x.sessionId === p.id) };
       case 'session.result': return null;
       case 'processes.list': return { processes: [{ pid: 42, kind: 'claude', sessionId: 's2', title: 'Other', projectName: 'Alpha project', rssBytes: 104_857_600, processCount: 2, startedAt: 1, busy: 'working' }], terminals: { count: 1, rssBytes: 1 }, totalRssBytes: 2, idleStopMinutes: 30, maxLive: 8, budget: { automatic: true, pressure: 'normal', totalBytes: 1, availableBytes: 1, perChatBytes: 1, maxBytes: 1 } };
@@ -94,7 +97,7 @@ class FakeApp {
       }
       case 'profile.list': return [...this.firstProfiles, { id: 'personal', label: 'Personal', provider: 'claude', env: { ANTHROPIC_API_KEY: SECRET }, kind: 'claude-subscription', metered: false }];
       case 'account.models': return { models: this.models[p.id as string] ?? [], source: (this.models[p.id as string] ?? []).length > 0 ? 'cli' : 'none' };
-      case 'safety.get': return { trustByProject: {}, bypassConfirmed: {}, alwaysBypass: false, alwaysBypassIntroduced: false, defaultMode: this.defaultMode, imported: true };
+      case 'safety.get': return { trustByProject: {}, bypassConfirmed: this.confirmedBypass, alwaysBypass: false, alwaysBypassIntroduced: false, defaultMode: this.defaultMode, imported: true };
       case 'session.setChatOptions': { const x = this.s(p.id as string); x.chatOptions = { ...(x.chatOptions ?? {}), ...(p.effort === null ? {} : { effort: p.effort as 'low' }) }; if (p.effort === null) delete x.chatOptions.effort; return x; }
       case 'master.get': return { sessionId: this.leads[p.projectId as string] ?? null };
       case 'master.ensure': {
@@ -157,6 +160,13 @@ class FakeApp {
       case 'decisions.list': return this.asksSvc!.decisionsList(p as never);
       case 'decisions.note': return this.asksSvc!.decisionNote(p as never);
       case 'decisions.remove': return this.asksSvc!.decisionRemove(p.id as string);
+      case 'session.setPinned': { const x = this.s(p.id as string); x.pinned = p.pinned as boolean; return x; }
+      case 'snooze.list': return this.snoozes;
+      case 'snooze.set': { this.snoozes = [...this.snoozes.filter((z0) => z0.sessionId !== p.sessionId), { sessionId: p.sessionId as string, projectId: this.s(p.sessionId as string).projectId, wakeAt: p.wakeAt as number | null, since: 1 }]; return this.snoozes; }
+      case 'snooze.wake': this.snoozes = this.snoozes.filter((z0) => z0.sessionId !== p.sessionId); return { ok: true };
+      case 'project.setPinned': { const x = this.projects.find((y) => y.id === p.id)!; x.pinned = p.pinned as boolean; if (x.pinned) x.pinRank = Math.max(0, ...this.projects.map((y) => y.pinRank ?? 0)) + 1; else delete x.pinRank; return x; }
+      case 'project.reorderPinned': { (p.ids as string[]).forEach((id, i) => { this.projects.find((y) => y.id === id)!.pinRank = i + 1; }); return this.projects.filter((y) => y.pinned).sort((a, b) => (a.pinRank ?? 0) - (b.pinRank ?? 0)); }
+      case 'project.rename': { const x = this.projects.find((y) => y.id === p.id)!; x.name = p.name as string; return x; }
       default: throw new Error(`fake app has no ${m}`);
     }
   }
@@ -210,8 +220,10 @@ const VALID: Record<string, Record<string, unknown>> = {
   idx_settings_reset: { key: 'composerVim' }, idx_alerts_set: { deviceId: 'ph1', enabled: false }, idx_undo: { changeId: 'nope' },
   idx_memory_propose: { scope: 'user', text: 'Prefers dark theme' }, idx_worker_start: { cli: 'claude', task: 'Write ok' }, idx_worker_stop: { workerId: 'w1' }, idx_worker_bring_in: { workerId: 'w1' }, idx_worker_note: { workerId: 'w1', text: 'look left' }, idx_worker_review: { chatId: 's3' },
   idx_chat_open: { chatId: 's3' }, idx_chat_create: { projectId: P1, cli: 'claude' }, idx_chat_send: { chatId: 's3', text: 'hi' }, idx_chat_interrupt: { chatId: 's2' },
-  idx_chat_archive: { chatId: 's3' }, idx_chat_rename: { chatId: 's3', title: 'New name' }, idx_chat_set: { chatId: 's3', model: 'm-large' },
+  idx_chat_archive: { chatId: 's3' }, idx_chat_dismiss_error: { chatId: 's3' }, idx_chat_rename: { chatId: 's3', title: 'New name' }, idx_chat_set: { chatId: 's3', model: 'm-large' },
   idx_job_stop: { chatId: 's2' }, idx_approval_answer: { chatId: 's1', approvalId: 'perm1', decision: 'deny' },
+  idx_chat_pin: { chatId: 's3', pinned: true }, idx_chat_put_away: { chatId: 's3' }, idx_chat_bring_back: { chatId: 's3' }, idx_chat_move: { chatId: 's3', sectionId: null },
+  idx_project_pin: { projectId: P2, pinned: true }, idx_project_order: { projectIds: [P1] }, idx_project_rename: { projectId: P2, name: 'Beta renamed' }, idx_project_colour: { projectId: P2, colour: 3 }, idx_sidebar_fold: { id: 'chats', open: false },
   idx_browser: { op: 'read' },
   idx_team_lead: { projectId: P1 }, idx_work_add: { title: 'Ship the thing' }, idx_work_update: { id: 'w1', priority: 'high' }, idx_work_find: { query: 'Ship' },
   idx_ask_note: { text: 'Ship it' }, idx_ask_update: { id: 'a1', state: 'dropped' }, idx_decision_note: { text: 'Never on Fridays', who: 'person_said' },
@@ -251,7 +263,7 @@ describe('IDX-932 CLI control surface (host side)', () => {
         expect(x.help).not.toBe('');
         expect(x.schema, String(x.key)).toBeTypeOf('object');
       }
-      expect(list.find((x) => x.key === 'claudePath')?.access).toBe('needs "Act for me"');
+      expect(list.find((x) => x.key === 'claudePath')?.access).toBe(PERSON_ONLY.access);
       expect(list.find((x) => x.key === 'composerVim')).toMatchObject({ value: false, default: false, isDefault: true, access: 'change', schema: { type: 'boolean' } });
     });
 
@@ -371,7 +383,7 @@ describe('IDX-932 CLI control surface (host side)', () => {
     });
 
     it('validates against the setting\'s own schema (type, range, enum, object shape) and size', async () => {
-      on(r, 'settings');
+      on(r, 'settings', 'dangerous');
       for (const [key, value] of [['tidyEmptyChats', 1], ['sandboxCleanupDays', true], ['sandboxCleanupDays', 1.5], ['sandboxCleanupDays', 1_000_000], ['chatIdleStopMinutes', -50],
         ['keepAwake', 'sometimes'], ['spendAlerts', { dayUsd: -1 }], ['supervisorOff', ['nope']], ['composerVim', null]] as Array<[string, unknown]>) {
         expect(await err(r.bridge.call('idx_settings_set', { key, value }), 'bad_input'), `${key}=${JSON.stringify(value)}`).toContain('was not changed');
@@ -450,9 +462,20 @@ describe('IDX-932 CLI control surface (host side)', () => {
       expect(await err(r.bridge.call('idx_job_stop', { chatId: 's2', agentId: 'ag1' }), 'bad_input')).toBeTruthy();
     });
 
+    it('IDX-1753: dismiss error clears only the error item; the chat stays; a chat cannot do it to itself', async () => {
+      r.app.attention.push({ sessionId: 's3', projectId: P2, kind: 'error', since: 7 });
+      expect(await ok(r.bridge.call('idx_chat_dismiss_error', { chatId: 's3' }, 's2'))).toMatchObject({ chatId: 's3', dismissed: true, changed: true });
+      expect(r.app.attention.map((a) => a.sessionId)).toEqual(['s1']);
+      expect(r.app.sessions.find((x) => x.id === 's3')).toBeTruthy();
+      expect(await ok(r.bridge.call('idx_chat_dismiss_error', { chatId: 's3' }, 's2'))).toMatchObject({ dismissed: false, changed: false });
+      r.app.attention.push({ sessionId: 's2', projectId: P1, kind: 'error', since: 8 });
+      expect(await err(r.bridge.call('idx_chat_dismiss_error', { chatId: 's2' }, 's2'), 'not_allowed')).toBe('A chat cannot do this to itself.');
+      expect(r.app.attention.some((a) => a.sessionId === 's2')).toBe(true);
+    });
+
     it('a chat cannot act on itself (send, stop, archive, change, answer)', async () => {
       on(r, 'dangerous');
-      for (const [tool, a] of [['idx_chat_send', { chatId: 's1', text: 'x' }], ['idx_chat_interrupt', { chatId: 's1' }], ['idx_chat_archive', { chatId: 's1' }],
+      for (const [tool, a] of [['idx_chat_send', { chatId: 's1', text: 'x' }], ['idx_chat_interrupt', { chatId: 's1' }], ['idx_chat_archive', { chatId: 's1' }], ['idx_chat_dismiss_error', { chatId: 's1' }],
         ['idx_chat_set', { chatId: 's1', model: 'x' }], ['idx_job_stop', { chatId: 's1' }], ['idx_approval_answer', { chatId: 's1', approvalId: 'perm1', decision: 'allow' }]] as Array<[string, Record<string, unknown>]>) {
         expect(await err(r.bridge.call(tool, a, 's1'), 'not_allowed'), tool).toBe('A chat cannot do this to itself.');
       }
@@ -634,7 +657,7 @@ describe('IDX-932 CLI control surface (host side)', () => {
       on(r, 'chats', 'settings');
       const res = await Promise.all([
         r.bridge.call('idx_chat_rename', { chatId: 's3', title: 'A' }), r.bridge.call('idx_chat_archive', { chatId: 's2' }),
-        r.bridge.call('idx_settings_set', { key: 'composerVim', value: true }), r.bridge.call('idx_settings_set', { key: 'notifySound', value: true }),
+        r.bridge.call('idx_settings_set', { key: 'composerVim', value: true }), r.bridge.call('idx_settings_set', { key: 'tidyEmptyChats', value: false }),
       ]);
       expect(res.every((x) => x.ok)).toBe(true);
       expect(r.bridge.state().changes.map((c) => c.tool).sort()).toEqual(['idx_chat_archive', 'idx_chat_rename', 'idx_settings_set', 'idx_settings_set']);
@@ -704,6 +727,97 @@ describe('IDX-932 CLI control surface (host side)', () => {
 });
 
 /** IDX-1271: a lead agent through the app's own server: who calls, the swarm, workers, memory suggestions, mode ceilings and the audit. */
+describe('IDX-1747 a chat inside the app changes ordinary settings; person-only ones stay the person\'s', () => {
+  let env: TestEnv; let r: Rig; let b: CliBridge; let id: CallerIdentity;
+  const told: Array<{ keys: string[]; by: { chatId: string; changeId: string } }> = [];
+  /** A chat's own tool server: verified chat id and token, scoped connection (what every chat started in the app gets). */
+  const chat = (who: string, tool: string, a: Record<string, unknown> = {}) => b.call(tool, a, who, id.token(who), { scoped: true });
+  /** The app's own full-token helper, acting for a chat id it names. */
+  const helper = (who: string, tool: string, a: Record<string, unknown> = {}) => b.call(tool, a, who, id.token(who));
+  beforeEach(() => {
+    env = makeTestEnv(); r = rig(env); told.length = 0;
+    id = new CallerIdentity(env.deps.db);
+    b = new CliBridge({ ...(r.bridge as unknown as { d: ConstructorParameters<typeof CliBridge>[0] }).d, identity: id, settingChangedBy: (p) => { told.push(p); } });
+  });
+  afterEach(() => env.cleanup());
+
+  it('a chat changes an ordinary setting, the windows are told who did it, and the chat can Undo its own change', async () => {
+    const d = await ok(chat('s3', 'idx_settings_set', { key: 'keepAwake', value: 'never' }));
+    expect(d).toMatchObject({ key: 'keepAwake', new: 'never', changed: true });
+    expect(r.settings.get().keepAwake).toBe('never');
+    expect(told).toEqual([{ keys: ['keepAwake'], by: { chatId: 's3', changeId: d.changeId } }]);
+    expect(b.state().changes[0]).toMatchObject({ key: 'keepAwake', caller: 's3', group: 'settings' });
+    expect(await ok(chat('s3', 'idx_undo', { changeId: String(d.changeId) }))).toMatchObject({ undone: true });
+    expect(r.settings.get().keepAwake).toBeUndefined();
+    const reset = await ok(chat('s3', 'idx_settings_set', { key: 'composerVim', value: true }));
+    expect(reset.changed).toBe(true);
+    expect(await ok(chat('s3', 'idx_settings_reset', { key: 'composerVim' }))).toMatchObject({ changed: true });
+    expect(r.settings.get().composerVim).toBeUndefined();
+  });
+
+  it('every person-only setting is refused for a chat with its plain reason, set and reset, even with every switch on; nothing changes or is logged', async () => {
+    on(r, 'settings', 'dangerous');
+    const person = Object.entries(CONTROL_SETTINGS).filter(([, row]) => row.access === 'person');
+    expect(person.length).toBeGreaterThan(20);
+    for (const [key, row] of person) {
+      env.tick(60_000); // past the per-minute settings limit: every refusal here is the class, never the rate
+      const value = row.default === null || row.default === undefined ? true : row.default;
+      const why = await err(chat('s3', 'idx_settings_set', { key, value }), 'not_allowed');
+      expect(why, key).toBe(PERSON_ONLY.refused(key, PERSON_ONLY.why[row.why!]));
+      expect(await err(chat('s3', 'idx_settings_reset', { key }), 'not_allowed'), key).toContain('only the person');
+    }
+    for (const key of ['approvalTimeoutSec', 'claudePath', 'bypassNoticeKeyFile', 'workingRules', 'usageTracking', 'notifyAttention', 'notifyKindApproval', 'notifyKindQuestion', 'notifyKindFailure', 'autonomousStart', 'quietFilesAskFirst']) {
+      expect(CONTROL_SETTINGS[key]?.access, key).toBe('person');
+    }
+    expect(b.state().changes).toEqual([]);
+    expect(told).toEqual([]);
+    expect(r.settings.get().usageTracking).toBeUndefined();
+  });
+
+  it('Undo: a chat undoes only its own change, never a person-only one (even one made under its name), and an unknown caller undoes nothing', async () => {
+    on(r, 'dangerous');
+    const mine = await ok(chat('s3', 'idx_settings_set', { key: 'keepAwake', value: 'always' }));
+    expect(await err(chat('s1', 'idx_undo', { changeId: String(mine.changeId) }), 'not_allowed')).toBe(SCOPED_COPY.undoNotOwn);
+    expect(await err(b.call('idx_undo', { changeId: String(mine.changeId) }, 's3', undefined, { scoped: true }), 'not_allowed')).toBe(SCOPED_COPY.undoNotOwn);
+    expect(r.settings.get().keepAwake).toBe('always');
+    // The app's own helper changes a person-only setting for chat s3 ("Act for me" on): s3's tool server still cannot take it back.
+    const held = await ok(helper('s3', 'idx_settings_set', { key: 'notifyAttention', value: false }));
+    expect(b.state().changes[0]).toMatchObject({ key: 'notifyAttention', caller: 's3' });
+    expect(await err(chat('s3', 'idx_undo', { changeId: String(held.changeId) }), 'not_allowed')).toBe(SCOPED_COPY.undoPersonOnly);
+    expect(r.settings.get().notifyAttention).toBe(false);
+    // Fails closed: only setting changes. A chat's own archive and a phone-alert change under its name stay the person's to undo.
+    on(r, 'chats', 'settings');
+    const archived = await ok(chat('s3', 'idx_chat_archive', { chatId: 's2' }));
+    expect(await err(chat('s3', 'idx_undo', { changeId: String(archived.changeId) }), 'not_allowed')).toBe(SCOPED_COPY.undoOnlySettings);
+    expect(r.app.sessions.find((x) => x.id === 's2')?.archived).toBe(true);
+    const alerts = await ok(helper('s3', 'idx_alerts_set', { deviceId: 'ph1', kinds: { finished: true } }));
+    expect(b.state().changes[0]).toMatchObject({ key: 'phone alerts', caller: 's3' });
+    expect(await err(chat('s3', 'idx_undo', { changeId: String(alerts.changeId) }), 'not_allowed')).toBe(SCOPED_COPY.undoOnlySettings);
+    expect(r.app.alerts.kinds.finished).toBe(true);
+  });
+
+  it('the ticket address is the person\'s (it leaves the Mac) and only an https address is stored', async () => {
+    expect(await err(chat('s3', 'idx_settings_set', { key: 'trackerBaseUrl', value: 'https://t.example/browse/{key}' }), 'not_allowed')).toContain('only the person');
+    on(r, 'dangerous');
+    for (const value of ['http://t.example/browse/{key}', 'javascript:alert(1)', 't.example/browse']) {
+      expect(await err(helper('s3', 'idx_settings_set', { key: 'trackerBaseUrl', value }), 'bad_input'), value).toContain('was not changed');
+    }
+    expect(await ok(helper('s3', 'idx_settings_set', { key: 'trackerBaseUrl', value: 'https://t.example/browse/{key}' }))).toMatchObject({ changed: true });
+    expect(() => r.settings.set({ trackerBaseUrl: 'http://t.example/{key}' })).toThrow();
+    expect(r.settings.get().trackerBaseUrl).toBe('https://t.example/browse/{key}');
+  });
+
+  it('every other guard holds: the Change settings switch, hidden settings, approvals and phone alerts', async () => {
+    r.settings.set({ mcpWriteSettings: false });
+    expect(await err(chat('s3', 'idx_settings_set', { key: 'keepAwake', value: 'never' }), 'switch_off')).toContain(CONTROL_GROUPS.settings.label);
+    on(r, 'settings', 'dangerous');
+    for (const key of ['mcpWriteSettings', 'mcpDangerous', 'workersAtOnce', 'claudeChrome']) expect(await err(chat('s3', 'idx_settings_set', { key, value: true }), 'not_allowed'), key).toContain('not a setting an agent may use');
+    expect(await err(chat('s3', 'idx_alerts_set', { deviceId: 'ph1', enabled: false }), 'not_allowed')).toBe(SCOPED_COPY.refused);
+    expect(await err(chat('s3', 'idx_approval_answer', { chatId: 's1', approvalId: 'perm1', decision: 'allow' }), 'not_allowed')).toBe(SCOPED_COPY.refused);
+    expect(r.settings.get().keepAwake).toBeUndefined();
+  });
+});
+
 describe('IDX-1271 orchestration over the agent server', () => {
   let env: TestEnv; let r: Rig; let b: CliBridge; let id: CallerIdentity; let audit: McpAudit; let mem: MemoryItems;
   const workers: OrchRow[] = [];
@@ -993,7 +1107,7 @@ describe('IDX-1271 orchestration over the agent server', () => {
     r.lab.on = false;
     const w = await ok(as('s3', 'idx_worker_start', { cli: 'claude', task: 'Write ok', accountId: 'personal' }));
     expect(w).toMatchObject({ status: 'started', workerId: 'w1', chatId: 's2', cli: 'claude' });
-    expect(delegated).toEqual([{ mainId: 's3', task: 'Write ok', cli: 'claude', profileId: 'personal' }]);
+    expect(delegated).toEqual([{ mainId: 's3', task: 'Write ok', cli: 'claude', profileId: 'personal', mode: 'ask' }]);
     expect((await ok(as('s3', 'idx_workers'))).workers).toHaveLength(1);
     expect(await err(as('s1', 'idx_worker_stop', { workerId: 'w1' }), 'not_allowed')).toBe(ORCH_MCP.notYourWorker);
     expect(await err(as('s2', 'idx_worker_start', { cli: 'claude', task: 'more' }), 'not_allowed')).toBe(ORCH_MCP.workerCannotLead);
@@ -1073,6 +1187,51 @@ describe('IDX-1271 orchestration over the agent server', () => {
     on(r, 'dangerous');
     expect(await ok(as('s3', 'idx_chat_create', { projectId: P1, cli: 'claude', mode: 'auto' }))).toMatchObject({ mode: 'accept-edits' });
     expect(await ok(as('s3', 'idx_chat_create', { projectId: P1, cli: 'claude', mode: 'plan' }))).toMatchObject({ mode: 'plan' });
+  });
+
+  it('ticket 1739: a chat an agent starts with no mode named follows the calling chat; an asked mode keeps the old rules', async () => {
+    on(r, 'chats'); // no "Act for me"
+    const set = (id: string, patch: Record<string, unknown>) => Object.assign(r.app.sessions.find((x) => x.id === id)!, patch);
+    // Bypass caller, no mode: child is Bypass without the dangerous switch, and the answer says it was inherited.
+    set('s1', { permissionMode: 'bypass', model: 'm-big', chatOptions: { effort: 'high' } });
+    // An inherited model meets the same check as a named one: not in the account's list = dropped (the default is used), never refused.
+    r.app.models.personal = [];
+    const dropped = await ok(as('s1', 'idx_chat_create', { projectId: P1, cli: 'claude' }));
+    expect(dropped).toMatchObject({ mode: 'bypass' });
+    expect(r.app.calls.filter((c) => c.method === 'session.create').at(-1)?.params).not.toHaveProperty('model');
+    r.app.models.personal = [{ value: 'm-big', displayName: 'M-BIG', supportsEffort: true, effortLevels: ['low', 'high'] }];
+    const d = await ok(as('s1', 'idx_chat_create', { projectId: P1, cli: 'claude' }));
+    expect(d).toMatchObject({ mode: 'bypass', model: 'm-big', inherited: { from: 's1', mode: true, account: true, model: true, effort: true } });
+    expect(r.app.calls.filter((c) => c.method === 'session.create').at(-1)?.params).toMatchObject({ permissionMode: 'bypass', model: 'm-big', profileId: 'personal', chatOptions: { effort: 'high' } });
+    // Explicit Bypass still needs the switch; an explicit other mode is still clamped.
+    expect(await err(as('s1', 'idx_chat_create', { projectId: P1, cli: 'claude', mode: 'bypass' }), 'switch_off')).toBeTruthy();
+    expect(await ok(as('s1', 'idx_chat_create', { projectId: P1, cli: 'claude', mode: 'accept-edits' }))).toMatchObject({ mode: 'ask', modeLowered: { asked: 'accept-edits', used: 'ask' } });
+    // Ask caller, no mode: Ask. Naming a model keeps it and inherits nothing for it.
+    set('s3', { permissionMode: 'ask' });
+    expect(await ok(as('s3', 'idx_chat_create', { projectId: P2, cli: 'claude', model: 'm-x' }))).toMatchObject({ mode: 'ask', model: 'm-x', inherited: { mode: true } });
+    // Another project where Bypass was never confirmed: that project's own default (Ask here); confirmed: Bypass.
+    expect(await ok(as('s1', 'idx_chat_create', { projectId: P2, cli: 'claude' }))).toMatchObject({ mode: 'ask' });
+    r.app.confirmedBypass[P2] = true;
+    expect(await ok(as('s1', 'idx_chat_create', { projectId: P2, cli: 'claude' }))).toMatchObject({ mode: 'bypass' });
+    // Any mode, not only Bypass, is held to the other project's own default (Ask here).
+    env.tick(61_000); // past the per-minute create brake
+    set('s1', { permissionMode: 'accept-edits' });
+    expect(await ok(as('s1', 'idx_chat_create', { projectId: P2, cli: 'claude' }))).toMatchObject({ mode: 'ask' });
+    set('s1', { permissionMode: 'bypass' });
+    // Another CLI: no model, account or effort inherited. No calling chat: today's behaviour.
+    const other = await ok(as('s1', 'idx_chat_create', { projectId: P1, cli: 'gemini' }).catch(() => ({ ok: true, data: {} }) as never)).catch(() => ({}) as Record<string, unknown>);
+    expect(other.model ?? null).toBeNull();
+    expect(await ok(r.bridge.call('idx_chat_create', { projectId: P1, cli: 'claude' }))).toMatchObject({ mode: 'ask' });
+  });
+
+  it('ticket 1742: a chat in Run without asking hands work to another chat in Run without asking, without "Act for me"', async () => {
+    on(r, 'chats'); // no "Act for me"
+    const mode = (id: string, m: string) => { r.app.sessions.find((x) => x.id === id)!.permissionMode = m as 'ask'; };
+    mode('s1', 'bypass'); mode('s2', 'bypass');
+    expect(await ok(as('s1', 'idx_chat_send', { chatId: 's2', text: 'take over the console work' }))).toMatchObject({ chatId: 's2' });
+    // Never upward: an Ask chat still cannot write into a Run without asking chat.
+    mode('s3', 'ask');
+    expect(await err(as('s3', 'idx_chat_send', { chatId: 's2', text: 'x' }), 'not_allowed')).toBeTruthy();
   });
 
   it('IDX-1411: an agent\'s chat tools keep its ceiling: no message into a chat more permissive than the caller may give; no account the app cannot control', async () => {
@@ -1401,8 +1560,10 @@ describe('IDX-1587 hand-off: attachments, choosing how a Worker runs, changing i
       r.app.defaultMode = null; // never chosen: the app default (Ask first) applies
       await ok(as('s1', 'idx_worker_start', { cli: 'claude', task: 'x', accountId: 'personal', mode: 'accept-edits' }));
       expect(delegated.at(-1)).toMatchObject({ mode: 'ask' });
-      await ok(as('s1', 'idx_worker_start', { cli: 'claude', task: 'no mode asked', accountId: 'personal' }));
-      expect(delegated.at(-1)).not.toHaveProperty('mode');
+      // ticket 1739: no mode named = the lead's own mode (here Run without asking), said in the answer.
+      const inh = await ok(as('s1', 'idx_worker_start', { cli: 'claude', task: 'no mode asked', accountId: 'personal' }));
+      expect(delegated.at(-1)).toMatchObject({ mode: 'bypass' });
+      expect(inh).toMatchObject({ inherited: { from: 's1', mode: true } });
     });
 
     it('the result says which agent and model the coordinator chose', async () => {
@@ -1754,5 +1915,115 @@ describe('IDX-1587 hand-off: attachments, choosing how a Worker runs, changing i
       expect(r.app.calls.filter((c) => c.method === 'session.answerPermission')).toEqual([]);
       expect(r.app.pending.find((x) => x.id === 'perm-w')?.resolvedAs).toBeUndefined();
     });
+  });
+});
+
+describe('IDX-1747 (phase 1b) a chat organises the sidebar: pin, put away, move, project pin / order / name / colour, folds', () => {
+  let env: TestEnv; let r: Rig; let b: CliBridge; let id: CallerIdentity;
+  const told: Array<{ keys: string[]; by: { chatId: string; changeId: string } }> = [];
+  const chat = (who: string, tool: string, a: Record<string, unknown> = {}) => b.call(tool, a, who, id.token(who), { scoped: true });
+  beforeEach(() => {
+    env = makeTestEnv(); r = rig(env); told.length = 0;
+    id = new CallerIdentity(env.deps.db);
+    b = new CliBridge({ ...(r.bridge as unknown as { d: ConstructorParameters<typeof CliBridge>[0] }).d, identity: id, settingChangedBy: (p) => { told.push(p); } });
+  });
+  afterEach(() => env.cleanup());
+  const sess = (sid: string) => r.app.sessions.find((x) => x.id === sid)!;
+
+  it('pin and unpin a chat; the same value changes nothing; Undo puts it back (the person undoes it, a chat undoes only settings)', async () => {
+    const d = await ok(chat('s1', 'idx_chat_pin', { chatId: 's3', pinned: true }));
+    expect(d).toMatchObject({ pinned: true, changed: true });
+    expect(sess('s3').pinned).toBe(true);
+    expect(await ok(chat('s1', 'idx_chat_pin', { chatId: 's3', pinned: true }))).toMatchObject({ changed: false });
+    expect(b.state().changes[0]).toMatchObject({ tool: 'idx_chat_pin', caller: 's1', group: 'chats' });
+    await ok(b.call('idx_undo', { changeId: String(d.changeId) }));
+    expect(sess('s3').pinned).toBe(false);
+  });
+
+  it('a chat never does it to itself: pin, put away, bring back and move are refused with the one self-target line', async () => {
+    for (const [tool, a] of [['idx_chat_pin', { chatId: 's1', pinned: true }], ['idx_chat_put_away', { chatId: 's1' }], ['idx_chat_bring_back', { chatId: 's1' }], ['idx_chat_move', { chatId: 's1', sectionId: null }]] as Array<[string, Record<string, unknown>]>) {
+      expect(await err(chat('s1', tool, a), 'not_allowed'), tool).toBe(CONTROL_COPY.selfTarget);
+    }
+    expect(sess('s1').pinned).toBe(false);
+    expect(r.app.snoozes).toEqual([]);
+  });
+
+  it('put away until it replies or until a time, bring back, and Undo each; a time in the past is refused', async () => {
+    const away = await ok(chat('s1', 'idx_chat_put_away', { chatId: 's3' }));
+    expect(away).toMatchObject({ away: true, wakeAt: null, changed: true });
+    expect(r.app.snoozes).toMatchObject([{ sessionId: 's3', wakeAt: null }]);
+    const later = env.deps.now() + 3_600_000;
+    const moved = await ok(chat('s1', 'idx_chat_put_away', { chatId: 's3', wakeAt: later }));
+    expect(r.app.snoozes).toMatchObject([{ sessionId: 's3', wakeAt: later }]);
+    await ok(b.call('idx_undo', { changeId: String(moved.changeId) }));
+    expect(r.app.snoozes).toMatchObject([{ sessionId: 's3', wakeAt: null }]);
+    expect(await err(chat('s1', 'idx_chat_put_away', { chatId: 's3', wakeAt: 5 }), 'bad_input')).toContain('future');
+    const back = await ok(chat('s1', 'idx_chat_bring_back', { chatId: 's3' }));
+    expect(back).toMatchObject({ away: false, changed: true });
+    expect(r.app.snoozes).toEqual([]);
+    expect(await ok(chat('s1', 'idx_chat_bring_back', { chatId: 's3' }))).toMatchObject({ changed: false });
+    await ok(b.call('idx_undo', { changeId: String(back.changeId) }));
+    expect(r.app.snoozes).toMatchObject([{ sessionId: 's3', wakeAt: null }]);
+    expect(await err(chat('s1', 'idx_chat_put_away', { chatId: 'nope' }), 'not_found')).toBeTruthy();
+  });
+
+  it('project pin, order, rename: each logged with Undo; ordering names only pinned projects; a rename to the same name changes nothing', async () => {
+    const pin = await ok(chat('s1', 'idx_project_pin', { projectId: P2, pinned: true }));
+    expect(r.app.projects.find((p) => p.id === P2)).toMatchObject({ pinned: true, pinRank: 2 });
+    const order = await ok(chat('s1', 'idx_project_order', { projectIds: [P2, P1] }));
+    expect(order).toMatchObject({ projectIds: [P2, P1], changed: true });
+    expect(await ok(chat('s1', 'idx_project_order', { projectIds: [P2, P1] }))).toMatchObject({ changed: false });
+    await ok(b.call('idx_undo', { changeId: String(order.changeId) }));
+    expect(r.app.projects.map((p) => [p.id, p.pinRank])).toEqual([[P1, 1], [P2, 2]]);
+    await ok(b.call('idx_undo', { changeId: String(pin.changeId) }));
+    expect(r.app.projects.find((p) => p.id === P2)?.pinned).toBe(false);
+    expect(await err(chat('s1', 'idx_project_order', { projectIds: [P2] }), 'bad_input')).toContain('not pinned');
+    const ren = await ok(chat('s1', 'idx_project_rename', { projectId: P2, name: '  Beta two ' }));
+    expect(r.app.projects.find((p) => p.id === P2)?.name).toBe('Beta two');
+    expect(await ok(chat('s1', 'idx_project_rename', { projectId: P2, name: 'Beta two' }))).toMatchObject({ changed: false });
+    await ok(b.call('idx_undo', { changeId: String(ren.changeId) }));
+    expect(r.app.projects.find((p) => p.id === P2)?.name).toBe('Beta project');
+    expect(await err(chat('s1', 'idx_project_pin', { projectId: '33333333-3333-4333-8333-333333333333', pinned: true }), 'not_found')).toBeTruthy();
+  });
+
+  it('project colour and folds are host settings: every window is told who changed them; the chat can Undo its own change', async () => {
+    const c = await ok(chat('s1', 'idx_project_colour', { projectId: P2, colour: 3 }));
+    expect(r.settings.get().uiAccentByProject).toEqual({ [P2]: 3 });
+    expect(told).toEqual([{ keys: ['uiAccentByProject'], by: { chatId: 's1', changeId: c.changeId } }]);
+    expect(await ok(chat('s1', 'idx_undo', { changeId: String(c.changeId) }))).toMatchObject({ undone: true });
+    expect(r.settings.get().uiAccentByProject).toBeUndefined();
+    await ok(chat('s1', 'idx_project_colour', { projectId: P2, colour: 3 }));
+    await ok(chat('s1', 'idx_project_colour', { projectId: P2, colour: null }));
+    expect(r.settings.get().uiAccentByProject).toEqual({});
+    expect(await err(chat('s1', 'idx_project_colour', { projectId: P2, colour: 9 }), 'bad_input')).toBeTruthy();
+
+    const f = await ok(chat('s1', 'idx_sidebar_fold', { id: 'chats', open: false }));
+    expect(r.settings.get().uiSidebarFolds).toEqual({ chats: false });
+    expect(await ok(chat('s1', 'idx_sidebar_fold', { id: 'nextUp', open: true }))).toMatchObject({ changed: true });
+    expect(r.settings.get().uiSidebarFolds).toEqual({ chats: false, nextUp: true });
+    await ok(chat('s1', 'idx_sidebar_fold', { id: 'chats', open: true })); // back to the default: no entry kept
+    expect(r.settings.get().uiSidebarFolds).toEqual({ nextUp: true });
+    expect(await err(chat('s1', 'idx_undo', { changeId: String(f.changeId) }), 'conflict')).toBe(CONTROL_COPY.undoStale); // it changed since: not put back over the newer state
+    expect(await err(chat('s1', 'idx_sidebar_fold', { id: 'nope', open: true }), 'not_found')).toBeTruthy();
+  });
+
+  it('move a chat between sidebar sections (and out), fold a section; a missing section is not found; nothing is deleted', async () => {
+    r.settings.set({ uiChatSections: [{ id: 'a', name: 'Now', open: true, chatIds: ['s3'] }, { id: 'b', name: 'Later', open: true, chatIds: [] }] });
+    const m = await ok(chat('s1', 'idx_chat_move', { chatId: 's3', sectionId: 'b' }));
+    expect(m).toMatchObject({ changed: true });
+    expect(r.settings.get().uiChatSections).toMatchObject([{ id: 'a', chatIds: [] }, { id: 'b', chatIds: ['s3'] }]);
+    await ok(chat('s1', 'idx_chat_move', { chatId: 's3', sectionId: null }));
+    expect(r.settings.get().uiChatSections?.flatMap((s0) => s0.chatIds)).toEqual([]);
+    expect(await err(chat('s1', 'idx_chat_move', { chatId: 's3', sectionId: 'zzz' }), 'not_found')).toBeTruthy();
+    await ok(chat('s1', 'idx_sidebar_fold', { id: 'a', open: false }));
+    expect(r.settings.get().uiChatSections?.[0]).toMatchObject({ id: 'a', open: false });
+    expect(r.app.calls.some((c) => /delete/.test(c.method))).toBe(false);
+  });
+
+  it('the Run chats and Change settings switches gate them: off is a plain refusal', async () => {
+    r.settings.set({ mcpControlChats: false, mcpWriteSettings: false });
+    expect(await err(chat('s1', 'idx_chat_pin', { chatId: 's3', pinned: true }), 'switch_off')).toContain('Run chats');
+    expect(await err(chat('s1', 'idx_sidebar_fold', { id: 'chats', open: false }), 'switch_off')).toContain('Change settings');
+    expect(sess('s3').pinned).toBe(false);
   });
 });

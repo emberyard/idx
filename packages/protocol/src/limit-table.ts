@@ -149,6 +149,9 @@ export interface LimitsRow {
   /** Share left, 0 to 100; undefined = not reported. */
   left: number | undefined;
   window: string | undefined;
+  /** ticket 1754: the window's short name ("Week"). */
+  windowShort: string | undefined;
+  windowId: string | undefined;
   resetIn: string | undefined;
   resetDate: string | undefined;
   /** Amber: low, never from an old reading. */
@@ -159,16 +162,16 @@ export interface LimitsRow {
 
 export function limitsRow(name: string, view: AccountLimitView | undefined, now: number): LimitsRow {
   const w = view?.tightest;
-  if (!w || (w.used === undefined && !w.reached)) return { name, left: undefined, window: undefined, resetIn: undefined, resetDate: undefined, low: false, reached: false };
+  if (!w || (w.used === undefined && !w.reached)) return { name, left: undefined, window: undefined, windowShort: undefined, windowId: undefined, resetIn: undefined, resetDate: undefined, low: false, reached: false };
   const left = w.reached ? 0 : w.left;
   const reached = w.reached || left === 0;
   // An old reading is never painted amber: it may no longer be true (same rule as `limitBar`).
   const low = !w.stale && !reached && (w.state === 'near' || (left !== undefined && left <= LIMIT_VIEW.bar.lowLeftPercent));
-  return { name, left, window: w.name, resetIn: limitTimeLeft(w.resetsAt, now), resetDate: limitResetDate(w.resetsAt, now), low, reached };
+  return { name, left, window: w.name, windowShort: w.short, windowId: w.id, resetIn: limitTimeLeft(w.resetsAt, now), resetDate: limitResetDate(w.resetsAt, now), low, reached };
 }
 
 /** The message-box figure for the account this chat uses: "35% left \u00b7 1d 13h". Undefined when the account reports nothing. */
 export function limitChip(own: LimitsRow | undefined): { text: string; hover: string } | undefined {
   if (!own || own.left === undefined) return undefined;
-  return { text: LIMITS_TABLE.copy.chip(own.left, own.resetIn), hover: LIMITS_TABLE.copy.chipHover(own.name, own.window ?? '', own.left, own.resetDate) };
+  return { text: LIMITS_TABLE.copy.figure(own.windowShort ?? own.window ?? '', own.left, own.resetDate), hover: LIMITS_TABLE.copy.chipHover(own.name, own.window ?? '', own.left, own.resetDate, own.resetIn) };
 }

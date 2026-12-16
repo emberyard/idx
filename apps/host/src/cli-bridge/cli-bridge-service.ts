@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
-import { AGENT_CHOICE_LABEL, CLI_BRIDGE, COMPOSER, DEFAULT_PROFILE_ID, PRODUCT_NAME, PROTOCOL_VERSION, UNITS, type AgentChoice } from '@idx/protocol/config';
+import { AGENT_CHOICE_LABEL, CLI_BRIDGE, COMPOSER, DEFAULT_PROFILE_ID, PRODUCT_NAME, PROTOCOL_VERSION, SIDEBAR_LAYOUT, UNITS, bypassConfirmedFor, phoneStartMode, type AgentChoice } from '@idx/protocol/config';
 import {
-  CONTROL_COPY, CONTROL_GROUP_IDS, CONTROL_GROUPS, CONTROL_LIMITS as L, CONTROL_SETTINGS, ORCH_MCP, PROJECT_MEMORY, SCOPED_COPY, SCOPED_REFUSED_TOOLS, controlChatState, stricterMode, NO_RUNNING, fullRunning,
+  CONTROL_COPY, CONTROL_GROUP_IDS, CONTROL_GROUPS, CONTROL_LIMITS as L, CONTROL_SETTINGS, ORCH_MCP, PERSON_ONLY, PROJECT_MEMORY, SCOPED_COPY, SCOPED_REFUSED_TOOLS, controlChatState, stricterMode, MODE_STRICTNESS, NO_RUNNING, fullRunning,
   type ChatRunning, type ChatRunningFull, type ControlGroup, type SettingRow,
 } from '@idx/protocol/config-control';
 import { ORCHESTRATION } from '@idx/protocol/config-orchestration';
@@ -15,7 +15,7 @@ import { RECALL } from '@idx/protocol/config-recall';
 import { EVENT_FEED, type EventKind } from '@idx/protocol/config-event-feed';
 import type { DaySummary, FeedEvent } from '@idx/protocol/event-feed';
 import { localDay } from '@idx/protocol/observability';
-import { chatLinkMarkdown } from '@idx/protocol/config-chat-links';
+import { CHAT_LINK, chatLinkMarkdown } from '@idx/protocol/config-chat-links';
 import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
 import { HostSettings, type McpAuditRow, type CliBridgeCallResult, type CliBridgeChange, type CliBridgeState, type LabsSnapshot, type OrchBoard, type OrchBringIn, type OrchDelegateParams, type OrchDelegateResult, type OrchRow } from '@idx/protocol/schemas';
 import type { AskRow, DecisionRow, MethodName, MethodParams, MethodResult, ModelInfo, WorkRow } from '@idx/protocol/schemas';
@@ -104,6 +104,8 @@ export interface CliBridgeDeps {
   drive?: ((p: BrowserDriveAsk) => Promise<BrowserDriveResult>) | undefined;
   /** IDX-1716: the daily event file (idx_events / idx_day_summary read its lines). Absent = those tools answer that the feed is off. */
   events?: EventFeedReader | undefined;
+  /** IDX-1747: a chat changed a setting through the tools; every window shows one line with Undo. Absent = no line (tests, old wiring). */
+  settingChangedBy?: ((p: { keys: string[]; by: { chatId: string; changeId: string } }) => void) | undefined;
   /** Toolbox tools answer here, even when the control switch is off. Absent = those names are unknown. */
   toolbox?: ((tool: string, args: Record<string, unknown>, chatId: string | undefined) => Promise<{ text: string; isError?: boolean | undefined }>) | undefined;
 }
@@ -355,16 +357,26 @@ export class CliBridge {
       case 'idx_accounts_list': return this.accounts(a.models !== false);
       case 'idx_my_attachments': return this.myAttachments(caller, typeof a.limit === 'number' ? a.limit : H.attachments.listMax);
       case 'idx_changes_list': { const all = this.changes(); const from = pageStart(s('cursor')); return { changes: all.slice(from, from + lim()).map((c) => this.changeRow(c)), total: all.length, ...pageInfo(from, lim(), all.length) }; }
-      case 'idx_settings_set': return this.setSetting(s('key')!, a.value, sw, caller);
-      case 'idx_settings_reset': return this.resetSetting(s('key')!, sw, caller);
+      case 'idx_settings_set': return this.setSetting(s('key')!, a.value, sw, who);
+      case 'idx_settings_reset': return this.resetSetting(s('key')!, sw, who);
       case 'idx_alerts_set': return this.setAlerts(a, caller);
-      case 'idx_undo': return this.undoFor(s('changeId')!, sw);
+      case 'idx_undo': return this.undoFor(s('changeId')!, sw, who);
       case 'idx_chat_open': return this.open(s('chatId'), s('projectId'), caller);
       case 'idx_chat_create': return this.create(a, sw, caller, claimed);
       case 'idx_chat_send': return this.send(s('chatId')!, s('text')!, s('delivery') as 'queue' | 'now' | 'redirect' | undefined, claimed, sw, caller, a.attachments);
       case 'idx_chat_interrupt': return this.interrupt(s('chatId')!, claimed);
       case 'idx_chat_archive': return this.archive(s('chatId')!, claimed);
+      case 'idx_chat_dismiss_error': return this.dismissError(s('chatId')!, claimed);
       case 'idx_chat_rename': return this.rename(s('chatId')!, s('title')!, caller);
+      case 'idx_chat_pin': return this.pinChat(s('chatId')!, a.pinned === true, claimed, caller);
+      case 'idx_chat_put_away': return this.putAway(s('chatId')!, typeof a.wakeAt === 'number' ? a.wakeAt : null, claimed, caller);
+      case 'idx_chat_bring_back': return this.bringBack(s('chatId')!, claimed, caller);
+      case 'idx_chat_move': return this.moveChat(s('chatId')!, typeof a.sectionId === 'string' ? a.sectionId : null, claimed, caller);
+      case 'idx_project_pin': return this.pinProject(s('projectId')!, a.pinned === true, caller);
+      case 'idx_project_order': return this.orderProjects(a.projectIds as string[], caller);
+      case 'idx_project_rename': return this.renameProject(s('projectId')!, s('name')!, caller);
+      case 'idx_project_colour': return this.colourProject(s('projectId')!, typeof a.colour === 'number' ? a.colour : null, caller);
+      case 'idx_sidebar_fold': return this.foldSidebar(s('id')!, a.open === true, caller);
       case 'idx_chat_set': return this.setChat(s('chatId')!, s('model'), s('mode'), sw, claimed, caller);
       case 'idx_job_stop': return this.stopJob(s('chatId'), s('agentId'), claimed);
       case 'idx_approval_answer': return this.answer(a, claimed, caller);
@@ -372,7 +384,7 @@ export class CliBridge {
       case RECALL.tools.bridgeSearch: case RECALL.tools.bridgeRead: return this.pastChats(def.name, a, caller);
       case 'idx_search': return this.memoryCall((m) => m.search(caller, this.d.settings.get(), a));
       case 'idx_list_chats': return this.memoryCall((m) => m.listChats(caller, this.d.settings.get(), a));
-      case 'idx_read_chat': return this.memoryCall((m) => m.readChat(caller, this.d.settings.get(), a, { anyProject: this.reachOf(caller, 'idx_read_chat') === 'all', ...(this.scopeCaller(caller) === 'teamLead' ? { otherProject: MASTER_CHAT.copy.otherProject } : {}) }));
+      case 'idx_read_chat': return this.memoryCall((m) => m.readChat(caller, this.d.settings.get(), a, { anyProject: this.reachOf(caller, 'idx_read_chat') === 'all', onNamedRead: (c) => { this.record({ key: 'idx_read_chat', tool: 'idx_read_chat', what: CHAT_LINK.copy.namedRead(c.title), caller, group: 'read' }); }, ...(this.scopeCaller(caller) === 'teamLead' ? { otherProject: MASTER_CHAT.copy.otherProject } : {}) }));
       case 'idx_project_summary': return this.memoryCall((m) => m.summary(caller, this.d.settings.get()));
       case 'idx_events': return this.feedEvents(a, lim(), this.feedProject(a, await this.masterScope(claimed ?? caller)));
       case 'idx_day_summary': return this.feedSummary(s('day'), this.feedProject(a, await this.masterScope(claimed ?? caller)));
@@ -482,7 +494,7 @@ export class CliBridge {
       delete j.$schema;
       schema = j;
     } catch { schema = null; }
-    return { key, value: this.value(key, row), default: (row.default ?? null) as Json, isDefault: this.stored()[key] === undefined, access: row.access === 'dangerous' ? 'needs "Act for me"' : 'change', schema, help: row.help };
+    return { key, value: this.value(key, row), default: (row.default ?? null) as Json, isDefault: this.stored()[key] === undefined, access: row.access === 'person' ? PERSON_ONLY.access : row.access === 'dangerous' ? 'needs "Act for me"' : 'change', schema, help: row.help };
   }
 
   private async projects(includeArchived: boolean, limit: number, cursor?: string | undefined): Promise<Data> {
@@ -819,8 +831,12 @@ export class CliBridge {
   }
 
   /** A mode a coordinator asked for, clamped to the strictest of its own limits and the person's default for new chats. */
-  private async workerMode(asked: string | undefined, sw: Switches, caller: string | undefined): Promise<{ mode?: string; lowered?: { asked: string; used: string } }> {
-    if (asked === undefined) return {};
+  private async workerMode(asked: string | undefined, sw: Switches, caller: string | undefined): Promise<{ mode?: string; inherited?: boolean; lowered?: { asked: string; used: string } }> {
+    // ticket 1739: no mode named = the lead's own mode (inheriting is never more than the lead has, so it needs no clamp).
+    if (asked === undefined) {
+      const mine = caller ? await this.inheritedMode(caller, undefined) : undefined;
+      return mine ? { mode: mine, inherited: true } : {};
+    }
     const own = await this.modeCeiling(sw, caller);
     const person = await this.rpc()('safety.get', {}).then((x) => x.defaultMode ?? DEFAULT_MODE, () => DEFAULT_MODE);
     const used = stricterMode(asked, own ? stricterMode(own, person) : person);
@@ -840,14 +856,27 @@ export class CliBridge {
     else throw new ControlError('failed', CONTROL_COPY.failed);
   }
 
-  private settingGroup(row: SettingRow, sw: Switches): ControlGroup {
-    if (row.access === 'dangerous') this.need(sw, 'dangerous');
-    return row.access === 'dangerous' ? 'dangerous' : 'settings';
+  /**
+   * IDX-1747: a person-only setting is refused for a chat's tool server (a scoped caller) with its plain reason, whatever the switches say;
+   * the app's own full-token helpers need "Act for me" for it, as for a dangerous one.
+   */
+  private settingGroup(key: string, row: SettingRow, sw: Switches, who: Caller): ControlGroup {
+    if (row.access === 'person' && who.scoped) throw new ControlError('not_allowed', PERSON_ONLY.refused(key, PERSON_ONLY.why[row.why ?? 'safety']));
+    const strict = row.access === 'dangerous' || row.access === 'person';
+    if (strict) this.need(sw, 'dangerous');
+    return strict ? 'dangerous' : 'settings';
   }
 
-  private async setSetting(key: string, value: unknown, sw: Switches, caller: string | undefined): Promise<Data> {
+  /** IDX-1747: a change a chat made shows in every window as one line with Undo. */
+  private announce(key: string, caller: string | undefined, changeId: string): void {
+    if (caller === undefined) return;
+    try { this.d.settingChangedBy?.({ keys: [key], by: { chatId: caller, changeId } }); } catch (err) { this.d.log('settings changed notice failed', err); }
+  }
+
+  private async setSetting(key: string, value: unknown, sw: Switches, who: Caller): Promise<Data> {
+    const caller = who.chat;
     const row = this.settingRow(key);
-    const group = this.settingGroup(row, sw);
+    const group = this.settingGroup(key, row, sw, who);
     if (JSON.stringify(value ?? null).length > L.valueMaxBytes) throw new ControlError('too_big', CONTROL_COPY.badValue(key, 'the value is too big.'));
     const checked = settingShape(key)!.safeParse(value);
     if (!checked.success || checked.data === undefined) throw new ControlError('bad_input', CONTROL_COPY.badValue(key, checked.success ? 'a value is needed (use idx_settings_reset for the default).' : clip(z.prettifyError(checked.error), L.errorChars)));
@@ -857,17 +886,20 @@ export class CliBridge {
     await this.applySettings({ [key]: checked.data });
     const now = this.value(key, row);
     const change = this.record({ key, from: old, to: now, tool: 'idx_settings_set', what: `Changed ${words(key)}: ${shown(old)} → ${shown(now)}`, caller, group, undo: { kind: 'setting', target: key, data: { wasSet } } });
+    this.announce(key, caller, change.id);
     return { key, old, new: now, changed: true, changeId: change.id };
   }
 
-  private async resetSetting(key: string, sw: Switches, caller: string | undefined): Promise<Data> {
+  private async resetSetting(key: string, sw: Switches, who: Caller): Promise<Data> {
+    const caller = who.chat;
     const row = this.settingRow(key);
-    const group = this.settingGroup(row, sw);
+    const group = this.settingGroup(key, row, sw, who);
     const old = this.value(key, row);
     if (this.stored()[key] === undefined) return { key, old, default: (row.default ?? null) as Json, changed: false };
     await this.resetSettings([key]);
     const now = this.value(key, row);
     const change = this.record({ key, from: old, to: now, tool: 'idx_settings_reset', what: `Reset ${words(key)} to its default (${shown(now)})`, caller, group, undo: { kind: 'setting', target: key, data: { wasSet: true } } });
+    this.announce(key, caller, change.id);
     return { key, old, new: now, default: (row.default ?? null) as Json, changed: true, changeId: change.id };
   }
 
@@ -905,6 +937,22 @@ export class CliBridge {
   }
 
   /**
+   * ticket 1739: the mode a chat an agent starts gets when the agent names none: the calling chat's own mode. Never an escalation, so no
+   * "Act for me" is needed. Into another project where Run without asking was never confirmed by the person, that project's own default.
+   */
+  private async inheritedMode(caller: string, projectId: string | undefined): Promise<string | undefined> {
+    const from = await this.session(caller).catch(() => undefined);
+    const own = from?.permissionMode;
+    if (!from || !own) return undefined;
+    if (projectId === undefined || projectId === from.projectId) return own;
+    // Into another project the inherited mode never goes above that project's own default, except Bypass the person confirmed there.
+    const facts = await this.rpc()('safety.get', {}).catch(() => undefined);
+    if (!facts) return stricterMode(own, DEFAULT_MODE);
+    if (own === 'bypass' && bypassConfirmedFor(facts, projectId)) return own;
+    return stricterMode(own, phoneStartMode(facts, projectId, MODE_STRICTNESS));
+  }
+
+  /**
    * IDX-1271: the most permissive mode an agent may give a chat it starts or changes. Without "Act for me": the stricter of the caller's own
    * mode and the default (Ask first), so a chat in Ask first cannot start one that accepts edits. With it: never above the calling chat's
    * own mode (an unknown caller then gets what it asked for, as the person allowed).
@@ -919,16 +967,36 @@ export class CliBridge {
     const rpc = this.rpc();
     if (a.mode === 'bypass' && !sw.dangerous) throw new ControlError('switch_off', CONTROL_COPY.bypassNeedsDangerous);
     const ceiling = await this.modeCeiling(sw, caller);
+    // ticket 1739: what the agent leaves out follows the calling chat (mode always; account, model and effort when it is the same CLI).
+    const from = caller ? await this.session(caller).catch(() => undefined) : undefined;
+    const sameCli = from !== undefined && from.kind === a.cli;
+    const inheritedAccount = a.accountId === undefined && sameCli && from.profileId ? from.profileId : undefined;
     // IDX-1411: an agent starts chats only on agents whose approvals the app controls, as idx_worker_start does. No account named = the
     // default account session.create would use; that one must be controlled. Nothing is picked by label.
-    const named = typeof a.accountId === 'string' ? a.accountId : undefined;
-    const picked = await this.controlledAccount(a.cli as string, named ?? DEFAULT_PROFILE_ID, named !== undefined);
+    let named = typeof a.accountId === 'string' ? a.accountId : undefined;
+    let picked: { id: string; label: string } | undefined;
+    if (named === undefined && inheritedAccount !== undefined) {
+      // The calling chat's own account; if it cannot be used for a started chat (billed, off), the usual default applies instead.
+      picked = await this.controlledAccount(a.cli as string, inheritedAccount, true).catch(() => undefined);
+      if (picked) named = inheritedAccount;
+    }
+    picked ??= await this.controlledAccount(a.cli as string, named ?? DEFAULT_PROFILE_ID, named !== undefined);
     const account = named;
     // IDX-1587: a coordinator names only a model its account offers now (the same check as a Worker); an effort only a level that model offers.
     const coordinator = claimed !== undefined || caller !== undefined ? this.d.masterOf?.(caller ?? claimed ?? '') ?? null : null;
     if (coordinator) await this.checkChoice(a.cli as string, { id: picked.id, label: picked.label }, typeof a.model === 'string' ? a.model : undefined, typeof a.effort === 'string' ? a.effort : undefined);
-    const asked = typeof a.mode === 'string' ? a.mode : DEFAULT_MODE;
-    const mode = ceiling ? stricterMode(asked, ceiling) : asked;
+    let model = typeof a.model === 'string' ? a.model : sameCli && account === inheritedAccount ? from.model : undefined;
+    const callerEffort = from?.chatOptions?.effort;
+    let effort = typeof a.effort === 'string' ? a.effort : sameCli && account === inheritedAccount && H.effortAgents.includes(a.cli as string) && model === from.model ? callerEffort : undefined;
+    // An inherited model and effort meet the same check as a named one (account list, per-token models); one that fails is dropped, not refused.
+    if (typeof a.model !== 'string' && model !== undefined) {
+      const ok = await this.checkChoice(a.cli as string, { id: picked.id, label: picked.label }, model ?? undefined, typeof a.effort === 'string' ? undefined : effort ?? undefined).then(() => true, () => false);
+      if (!ok) { model = undefined; if (typeof a.effort !== 'string') effort = undefined; }
+    }
+    const inheritedFrom = typeof a.mode === 'string' || !caller ? undefined : await this.inheritedMode(caller, a.projectId as string);
+    const asked = typeof a.mode === 'string' ? a.mode : inheritedFrom ?? DEFAULT_MODE;
+    // An inherited mode is never above the caller's own, so it skips the ceiling an agent's asked-for mode meets.
+    const mode = inheritedFrom !== undefined ? inheritedFrom : ceiling ? stricterMode(asked, ceiling) : asked;
     void claimed;
     this.brake('create');
     const projectId = a.projectId as string;
@@ -936,20 +1004,32 @@ export class CliBridge {
     if (typeof a.message === 'string') this.brake('send');
     const session = await rpc('session.create', {
       projectId, kind: a.cli as 'claude',
-      ...(typeof a.model === 'string' ? { model: a.model } : {}),
+      ...(model !== undefined ? { model } : {}),
       // Always explicit: left out, a new chat takes the last mode used, which could be more permissive than the caller may give.
       permissionMode: mode as 'ask',
-      ...(typeof a.effort === 'string' ? { chatOptions: { effort: a.effort as 'low' } } : {}),
+      ...(effort !== undefined ? { chatOptions: { effort: effort as 'low' } } : {}),
       ...(typeof a.title === 'string' ? { title: a.title } : {}),
       ...(account !== undefined ? { profileId: account } : {}),
     }).catch((err: unknown) => {
       if (err instanceof RpcError && /metered|billed per token|consent/i.test(err.message)) throw new ControlError('needs_person', CONTROL_COPY.needsMetered);
       throw err;
     });
-    const change = this.record({ key: 'idx_chat_create', tool: 'idx_chat_create', what: `Started a ${AGENT_CHOICE_LABEL[a.cli as AgentChoice] ?? (a.cli as string)} chat`, caller, group: a.mode === 'bypass' ? 'dangerous' : 'chats', undo: { kind: 'archive', target: session.id } });
+    const change = this.record({ key: 'idx_chat_create', tool: 'idx_chat_create', what: `Started a ${AGENT_CHOICE_LABEL[a.cli as AgentChoice] ?? (a.cli as string)} chat`, caller, group: mode === 'bypass' ? 'dangerous' : 'chats', undo: { kind: 'archive', target: session.id } });
     let messageId: string | null = null;
-    if (typeof a.message === 'string') messageId = (await rpc('session.send', { id: session.id, input: { text: a.message } })).messageId;
-    return { chatId: session.id, projectId: session.projectId, cli: session.kind, model: session.model ?? null, mode: session.permissionMode ?? null, ...(mode !== asked ? { modeLowered: { asked, used: mode } } : {}), messageId, changeId: change.id };
+    if (typeof a.message === 'string') {
+      // ticket 1758: a chat started by another chat is told which one and how to read it.
+      const source = from && caller ? chatLinkMarkdown(from.title, caller) : null;
+      const text = source ? `${a.message}\n\n${CHAT_LINK.copy.sourceLine(source)}\n${CHAT_LINK.copy.readIt}` : a.message;
+      messageId = (await rpc('session.send', { id: session.id, input: { text } })).messageId;
+    }
+    return { chatId: session.id, projectId: session.projectId, cli: session.kind, model: session.model ?? null, mode: session.permissionMode ?? null, ...(inheritedFrom === undefined && mode !== asked ? { modeLowered: { asked, used: mode } } : {}), ...this.inheritNote(from, { mode: inheritedFrom !== undefined, account: account !== undefined && account === inheritedAccount, model: typeof a.model !== 'string' && model !== undefined, effort: typeof a.effort !== 'string' && effort !== undefined }), messageId, changeId: change.id };
+  }
+
+  /** ticket 1739: one short field telling the agent what its new chat took from the calling chat. Nothing inherited = no field. */
+  private inheritNote(from: { id: string; title?: string | undefined } | undefined, got: { mode: boolean; account: boolean; model: boolean; effort: boolean }): Data {
+    const parts = (['mode', 'account', 'model', 'effort'] as const).filter((k) => got[k]);
+    if (!from || parts.length === 0) return {};
+    return { inherited: { from: from.id, ...Object.fromEntries(parts.map((k) => [k, true])), note: CONTROL_COPY.inherited(parts) } };
   }
 
   private async send(chatId: string, text: string, delivery: 'queue' | 'now' | 'redirect' | undefined, caller: string | undefined, sw: Switches, verified: string | undefined, attach?: unknown, approved = false): Promise<Data> {
@@ -970,7 +1050,10 @@ export class CliBridge {
     }
     // IDX-1411: the same ceiling as a new chat (modeCeiling): an agent's text runs under the target's own mode, so never into a more permissive one.
     // No verified caller gets the default (Ask first) unless "Act for me" is on; a Plan chat's earlier mode is not stored, so Plan counts as Plan.
-    const ceiling = await this.modeCeiling(sw, verified);
+    // ticket 1742: a known calling chat may write into any chat no more permissive than itself (never an escalation, so no "Act for me"):
+    // a chat in Run without asking hands work to another chat in Run without asking.
+    const callerOwn = verified ? (await this.session(verified).catch(() => undefined))?.permissionMode : undefined;
+    const ceiling = callerOwn ?? await this.modeCeiling(sw, verified);
     const target = x.permissionMode ?? DEFAULT_MODE;
     // IDX-1587: a coordinator may pass a note to any chat of its scope whatever that chat's mode, but only in a turn the person started. The note
     // never changes the target's mode, and the target's own held list still holds there. Starting chats and changing modes keep the ceiling.
@@ -1041,6 +1124,17 @@ export class CliBridge {
     return { chatId, stopped: true };
   }
 
+  /** IDX-1753: clears a failed chat's Needs you item. Nothing is deleted: the chat, its messages and the error text stay. A chat never does this to itself. */
+  private async dismissError(chatId: string, caller: string | undefined): Promise<Data> {
+    this.notSelf(caller, chatId);
+    await this.session(chatId);
+    const items = await this.rpc()('attention.list', {});
+    if (!items.some((a) => a.sessionId === chatId && a.kind === 'error')) return { chatId, dismissed: false, changed: false };
+    await this.rpc()('attention.dismiss', { sessionId: chatId });
+    this.record({ key: 'idx_chat_dismiss_error', tool: 'idx_chat_dismiss_error', what: 'Dismissed a chat\'s error', caller, group: 'chats' });
+    return { chatId, dismissed: true, changed: true };
+  }
+
   private async archive(chatId: string, caller: string | undefined): Promise<Data> {
     this.notSelf(caller, chatId);
     const x = await this.session(chatId);
@@ -1056,6 +1150,135 @@ export class CliBridge {
     await this.rpc()('session.rename', { id: chatId, title });
     const change = this.record({ key: 'idx_chat_rename', from: x.title, to: title, tool: 'idx_chat_rename', what: 'Renamed a chat', caller, group: 'chats', undo: { kind: 'rename', target: chatId } });
     return { chatId, changed: true, changeId: change.id };
+  }
+
+  // ── Ticket 1747: organise the sidebar (pin, put away, move, project pin / order / name / colour, folds) ───────────────────────────
+
+  /** One host-owned sidebar setting changed by a tool: checked against its schema, logged with Undo, announced to every window. */
+  private async uiSetting(key: string, next: unknown, tool: string, what: string, caller: string | undefined, group: ControlGroup): Promise<{ changed: boolean; changeId?: string }> {
+    const row = this.settingRow(key);
+    const checked = settingShape(key)!.safeParse(next);
+    if (!checked.success || checked.data === undefined) throw new ControlError('bad_input', CONTROL_COPY.badValue(key, checked.success ? 'a value is needed.' : clip(z.prettifyError(checked.error), L.errorChars)));
+    const wasSet = this.stored()[key] !== undefined;
+    const old = this.value(key, row);
+    if (sameJson(old, checked.data as Json)) return { changed: false };
+    await this.applySettings({ [key]: checked.data });
+    const now = this.value(key, row);
+    const change = this.record({ key, from: old, to: now, tool, what, caller, group, undo: { kind: 'setting', target: key, data: { wasSet } } });
+    this.announce(key, caller, change.id);
+    return { changed: true, changeId: change.id };
+  }
+
+  private async pinChat(chatId: string, pinned: boolean, claimed: string | undefined, caller: string | undefined): Promise<Data> {
+    this.notSelf(claimed, chatId);
+    const x = await this.session(chatId);
+    if (x.pinned === pinned) return { chatId, pinned, changed: false };
+    await this.rpc()('session.setPinned', { id: chatId, pinned });
+    const change = this.record({ key: 'idx_chat_pin', from: x.pinned, to: pinned, tool: 'idx_chat_pin', what: pinned ? 'Pinned a chat' : 'Unpinned a chat', caller, group: 'chats', undo: { kind: 'pin', target: chatId } });
+    return { chatId, pinned, changed: true, changeId: change.id };
+  }
+
+  private async awayOf(chatId: string): Promise<{ away: boolean; wakeAt: number | null }> {
+    const row = (await this.rpc()('snooze.list', {})).find((z0) => z0.sessionId === chatId);
+    return row ? { away: true, wakeAt: row.wakeAt } : { away: false, wakeAt: null };
+  }
+
+  private async putAway(chatId: string, wakeAt: number | null, claimed: string | undefined, caller: string | undefined): Promise<Data> {
+    this.notSelf(claimed, chatId);
+    if (wakeAt !== null && wakeAt <= this.d.now()) throw new ControlError('bad_input', 'wakeAt must be a time in the future (milliseconds since 1970). Leave it out to bring the chat back when it replies.');
+    await this.session(chatId);
+    const before = await this.awayOf(chatId);
+    if (before.away && before.wakeAt === wakeAt) return { chatId, away: true, wakeAt, changed: false };
+    await this.rpc()('snooze.set', { sessionId: chatId, wakeAt });
+    const change = this.record({ key: 'idx_chat_put_away', from: before as unknown as Json, to: { away: true, wakeAt }, tool: 'idx_chat_put_away', what: 'Put a chat away', caller, group: 'chats', undo: { kind: 'putAway', target: chatId } });
+    return { chatId, away: true, wakeAt, changed: true, changeId: change.id };
+  }
+
+  private async bringBack(chatId: string, claimed: string | undefined, caller: string | undefined): Promise<Data> {
+    this.notSelf(claimed, chatId);
+    await this.session(chatId);
+    const before = await this.awayOf(chatId);
+    if (!before.away) return { chatId, away: false, changed: false };
+    await this.rpc()('snooze.wake', { sessionId: chatId, quiet: true });
+    const change = this.record({ key: 'idx_chat_bring_back', from: before as unknown as Json, to: { away: false, wakeAt: null }, tool: 'idx_chat_bring_back', what: 'Brought a chat back', caller, group: 'chats', undo: { kind: 'putAway', target: chatId } });
+    return { chatId, away: false, changed: true, changeId: change.id };
+  }
+
+  private sections(): Array<{ id: string; name: string; open: boolean; chatIds: string[] }> {
+    return (this.d.settings.get().uiChatSections ?? []).map((s0) => ({ ...s0, chatIds: [...s0.chatIds] }));
+  }
+
+  private async moveChat(chatId: string, sectionId: string | null, claimed: string | undefined, caller: string | undefined): Promise<Data> {
+    this.notSelf(claimed, chatId);
+    await this.session(chatId);
+    const list = this.sections();
+    if (sectionId !== null && !list.some((s0) => s0.id === sectionId)) throw new ControlError('not_found', CONTROL_COPY.notFound('section', clip(sectionId, L.echoIdChars)));
+    const next = list.map((s0) => {
+      const rest = s0.chatIds.filter((c) => c !== chatId);
+      return s0.id === sectionId ? { ...s0, chatIds: [chatId, ...rest] } : { ...s0, chatIds: rest };
+    });
+    const r = await this.uiSetting('uiChatSections', next, 'idx_chat_move', sectionId === null ? 'Took a chat out of its sidebar section' : 'Moved a chat to a sidebar section', caller, 'chats');
+    return { chatId, sectionId, ...r };
+  }
+
+  private async projectRow(projectId: string): Promise<MethodResult<'project.list'>[number]> {
+    const row = (await this.rpc()('project.list', { includeArchived: true })).find((p) => p.id === projectId);
+    if (!row) throw new ControlError('not_found', CONTROL_COPY.notFound('project', clip(projectId, L.echoIdChars)));
+    return row;
+  }
+
+  private async pinnedIds(): Promise<string[]> {
+    return (await this.rpc()('project.list', { includeArchived: false })).filter((p) => p.pinned).sort((x, y) => (x.pinRank ?? Infinity) - (y.pinRank ?? Infinity)).map((p) => p.id);
+  }
+
+  private async pinProject(projectId: string, pinned: boolean, caller: string | undefined): Promise<Data> {
+    const x = await this.projectRow(projectId);
+    if (x.pinned === pinned) return { projectId, pinned, changed: false };
+    await this.rpc()('project.setPinned', { id: projectId, pinned });
+    const change = this.record({ key: 'idx_project_pin', from: x.pinned, to: pinned, tool: 'idx_project_pin', what: pinned ? 'Pinned a project' : 'Unpinned a project', caller, group: 'chats', undo: { kind: 'projectPin', target: projectId } });
+    return { projectId, pinned, changed: true, changeId: change.id };
+  }
+
+  private async orderProjects(ids: string[], caller: string | undefined): Promise<Data> {
+    const before = await this.pinnedIds();
+    const bad = ids.find((i) => !before.includes(i));
+    if (bad !== undefined) throw new ControlError('bad_input', `Project "${clip(bad, L.echoIdChars)}" is not pinned. Pin it first (idx_project_pin).`);
+    const want = [...new Set(ids), ...before.filter((i) => !ids.includes(i))];
+    if (sameJson(want, before)) return { projectIds: before, changed: false };
+    const after = (await this.rpc()('project.reorderPinned', { ids: want })).map((p) => p.id);
+    const change = this.record({ key: 'idx_project_order', from: before, to: after, tool: 'idx_project_order', what: 'Reordered the pinned projects', caller, group: 'chats', undo: { kind: 'projectOrder', target: 'pinned' } });
+    return { projectIds: after, changed: true, changeId: change.id };
+  }
+
+  private async renameProject(projectId: string, name: string, caller: string | undefined): Promise<Data> {
+    const x = await this.projectRow(projectId);
+    const clean = name.trim();
+    if (x.name === clean) return { projectId, changed: false };
+    await this.rpc()('project.rename', { id: projectId, name: clean });
+    const change = this.record({ key: 'idx_project_rename', from: x.name, to: clean, tool: 'idx_project_rename', what: 'Renamed a project', caller, group: 'chats', undo: { kind: 'projectRename', target: projectId } });
+    return { projectId, changed: true, changeId: change.id };
+  }
+
+  private async colourProject(projectId: string, colour: number | null, caller: string | undefined): Promise<Data> {
+    await this.projectRow(projectId);
+    const map = { ...(this.d.settings.get().uiAccentByProject ?? {}) };
+    if (colour === null) delete map[projectId]; else map[projectId] = colour;
+    const r = await this.uiSetting('uiAccentByProject', map, 'idx_project_colour', colour === null ? 'Cleared a project colour' : 'Set a project colour', caller, 'settings');
+    return { projectId, colour, ...r };
+  }
+
+  private async foldSidebar(id: string, open: boolean, caller: string | undefined): Promise<Data> {
+    const shelf = Object.hasOwn(SIDEBAR_LAYOUT.folds, id);
+    if (shelf) {
+      const next = { ...(this.d.settings.get().uiSidebarFolds ?? {}) };
+      if (open === SIDEBAR_LAYOUT.folds[id]) delete next[id]; else next[id] = open;
+      const r = await this.uiSetting('uiSidebarFolds', next, 'idx_sidebar_fold', open ? 'Opened a sidebar section' : 'Folded a sidebar section', caller, 'settings');
+      return { id, open, ...r };
+    }
+    const list = this.sections();
+    if (!list.some((s0) => s0.id === id)) throw new ControlError('not_found', CONTROL_COPY.notFound('sidebar section', clip(id, L.echoIdChars)));
+    const r = await this.uiSetting('uiChatSections', list.map((s0) => (s0.id === id ? { ...s0, open } : s0)), 'idx_sidebar_fold', open ? 'Opened a sidebar section' : 'Folded a sidebar section', caller, 'settings');
+    return { id, open, ...r };
   }
 
   private async setChat(chatId: string, model: string | undefined, asked: string | undefined, sw: Switches, caller: string | undefined, verified?: string | undefined): Promise<Data> {
@@ -1255,6 +1478,7 @@ export class CliBridge {
       chosen: H.copy.chosen(AGENT_CHOICE_LABEL[cli as AgentChoice] ?? cli, r.row.model ?? model ?? null),
       ...(att.names.length > 0 ? { attached: att.names, ...(att.images.length > 0 ? { note: H.copy.pictureNote } : {}) } : {}),
       ...(chosenMode.lowered ? { modeLowered: chosenMode.lowered, modeNote: H.copy.modeLowered } : {}),
+      ...(chosenMode.inherited ? { inherited: { from: caller, mode: true, note: CONTROL_COPY.inherited(['mode']) } } : {}),
     };
   }
 
@@ -1835,9 +2059,19 @@ export class CliBridge {
     };
   }
 
-  private async undoFor(id: string, sw: Switches): Promise<Data> {
+  private async undoFor(id: string, sw: Switches, who: Caller): Promise<Data> {
     const change = this.changes().find((c) => c.id === id);
     if (!change) throw new ControlError('not_found', CONTROL_COPY.notFound('change', clip(id, L.echoIdChars)));
+    // IDX-1747: fails closed. A chat (a verified chat id) undoes only a change it made itself, and only one to a setting whose row is
+    // `change`. Every other kind (alerts, archive, rename, chat, work, ask, decision...) and every person-only or dangerous setting is refused.
+    if (who.scoped) {
+      if (who.chat === undefined || change.caller !== who.chat) throw new ControlError('not_allowed', SCOPED_COPY.undoNotOwn);
+      const legacySetting = change.undo === undefined && change.tool === undefined;
+      if (!legacySetting && change.undo?.kind !== 'setting') throw new ControlError('not_allowed', SCOPED_COPY.undoOnlySettings);
+      const target = change.undo?.target ?? change.key;
+      const row = Object.hasOwn(CONTROL_SETTINGS, target) ? CONTROL_SETTINGS[target] : undefined;
+      if (!row || row.access !== 'change' || change.group === 'dangerous') throw new ControlError('not_allowed', SCOPED_COPY.undoPersonOnly);
+    }
     const group = (change.group ?? 'settings') as ControlGroup;
     this.need(sw, group);
     await this.undoChange(change);
@@ -1930,6 +2164,37 @@ export class CliBridge {
       case 'decision': {
         const gone = await this.rpc()('decisions.remove', { id: u.target });
         if (gone.removed === null) stale();
+        break;
+      }
+      case 'pin': {
+        const x = await this.session(u.target);
+        if (x.pinned !== change.to) stale();
+        await this.rpc()('session.setPinned', { id: u.target, pinned: change.from === true });
+        break;
+      }
+      case 'putAway': {
+        const now = await this.awayOf(u.target);
+        if (!sameJson(now as unknown as Json, change.to ?? null)) stale();
+        const from = (change.from ?? { away: false, wakeAt: null }) as { away: boolean; wakeAt: number | null };
+        if (from.away) await this.rpc()('snooze.set', { sessionId: u.target, wakeAt: from.wakeAt });
+        else await this.rpc()('snooze.wake', { sessionId: u.target, quiet: true });
+        break;
+      }
+      case 'projectPin': {
+        const x = await this.projectRow(u.target);
+        if (x.pinned !== change.to) stale();
+        await this.rpc()('project.setPinned', { id: u.target, pinned: change.from === true });
+        break;
+      }
+      case 'projectRename': {
+        const x = await this.projectRow(u.target);
+        if (x.name !== change.to) stale();
+        await this.rpc()('project.rename', { id: u.target, name: String(change.from) });
+        break;
+      }
+      case 'projectOrder': {
+        if (!sameJson(await this.pinnedIds(), change.to ?? null)) stale();
+        await this.rpc()('project.reorderPinned', { ids: change.from as string[] });
         break;
       }
       case 'alerts': {

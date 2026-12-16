@@ -45,13 +45,13 @@ beforeEach(() => { usePrefs.setState({ ...usePrefs.getState(), ...DEFAULT_PREFS 
 afterEach(() => { vi.unstubAllGlobals(); });
 
 describe('ticket 1563 (1): one column, no switch', () => {
-  it('there is no Chats | Projects switch and no stored side; both sections are there, Chats above Projects', () => {
+  it('there is no Chats | Projects switch and no stored side; both sections are there, Projects above Chats (ticket 1746)', () => {
     renderWithIdx(<Sidebar />, { state: seed(3, 2) });
     expect(screen.queryByTestId('sidebar-switch')).toBeNull();
     expect(screen.queryByTestId('sidebar-switch-row')).toBeNull();
     expect('sidebarSide' in usePrefs.getState()).toBe(false);
     const ids = [...document.querySelectorAll('[data-section-id]')].map((e) => e.getAttribute('data-section-id'));
-    expect(ids).toEqual(['chats', 'projects']);
+    expect(ids).toEqual(['projects', 'chats']);
     expect(screen.getAllByRole('button', { name: /^New chat/ }).length).toBeGreaterThan(0);
   });
   it('a new chat with no project shows at once under Chats while Projects is open', () => {
@@ -76,9 +76,8 @@ describe('ticket 1563 (2): the Chats section', () => {
     expect(head).toHaveTextContent('Chats');
     expect(head.querySelector('[data-fold-chevron]')).not.toBeNull();
     expect(head.querySelector('[data-section-count]')).toHaveTextContent('60'); // the chats with no project only
-    const all = screen.getByTestId('chats-head-all-chats');
-    expect(all).toHaveTextContent(SIDEBAR_COLUMN.copy.all);
-    await user.click(all);
+    await user.click(screen.getByTestId('chats-head-menu'));
+    await user.click(await screen.findByRole('menuitem', { name: new RegExp(`^${SIDEBAR_COLUMN.copy.all}`) }));
     expect(store.getState()).toMatchObject({ view: 'chats', chatsFor: null, chatsNoProject: true });
     const st = store.getState();
     expect(liveItems({ sessions: st.sessions, projects: st.projects, pendingArchive: st.pendingArchive, profiles: st.profiles }, new Set(), null, true)).toHaveLength(60);
@@ -121,7 +120,7 @@ describe('ticket 1563 (3, 4): the Projects section and the folds', () => {
   it('Projects header keeps its two actions with hover names; each project is as before', () => {
     renderWithIdx(<Sidebar />, { state: seed(2, 2) });
     const head = screen.getByTestId('projects-head');
-    expect(within(head).getByTestId('projects-page')).toBeInTheDocument();
+    expect(within(head).getByTestId('projects-head-menu')).toBeInTheDocument(); // ticket 1757: + and ⋯ (Projects page, New sandbox and the sorts are in the menu)
     expect(within(head).getByTestId('projects-add')).toBeInTheDocument();
     expect(document.querySelector('[data-project-row="repo"]')).not.toBeNull();
   });
@@ -176,14 +175,14 @@ describe('ticket 1563 (5): the chat in front is always visible', () => {
 
 describe('ticket 1563 (6): placement', () => {
   const menu = () => screen.getByRole('menu', { name: SIDEBAR_COLUMN.copy.sectionMenu });
-  it('right-click a header: Move down puts Projects above Chats; only the difference is stored; Move up goes back and stores nothing', async () => {
+  it('right-click a header: Move up puts Chats above Projects; only the difference is stored; Move down goes back and stores nothing', async () => {
     const { user } = renderWithIdx(<Sidebar />, { state: seed(3, 2) });
     fireEvent.contextMenu(screen.getByTestId('recents-head'));
-    await user.click(within(menu()).getByRole('menuitem', { name: SIDEBAR_COLUMN.copy.moveDown }));
-    expect(usePrefs.getState().sidebarSectionOrder).toEqual(['projects', 'chats']);
-    expect([...document.querySelectorAll('[data-section-id]')].map((e) => e.getAttribute('data-section-id'))).toEqual(['projects', 'chats']);
-    fireEvent.contextMenu(screen.getByTestId('recents-head'));
     await user.click(within(menu()).getByRole('menuitem', { name: SIDEBAR_COLUMN.copy.moveUp }));
+    expect(usePrefs.getState().sidebarSectionOrder).toEqual(['chats', 'projects']);
+    expect([...document.querySelectorAll('[data-section-id]')].map((e) => e.getAttribute('data-section-id'))).toEqual(['chats', 'projects']);
+    fireEvent.contextMenu(screen.getByTestId('recents-head'));
+    await user.click(within(menu()).getByRole('menuitem', { name: SIDEBAR_COLUMN.copy.moveDown }));
     expect(usePrefs.getState().sidebarSectionOrder).toEqual([]);
   });
   it('Hide removes the section (a row of the sidebar items, switchable in Settings); nothing else is stored', async () => {
@@ -199,9 +198,9 @@ describe('ticket 1563 (6): placement', () => {
     const st = seed(3, 2);
     st.sessions.s1 = { ...st.sessions.s1!, status: 'needs_you' };
     renderWithIdx(<Sidebar />, { state: { ...st, attention: [makeAttention({ sessionId: 's1', projectId: 'q1', kind: 'question', since: now })] } });
-    fireEvent.contextMenu(screen.getByTestId('needs-you'));
+    fireEvent.contextMenu(screen.getByTestId('next-up'));
     expect(screen.queryByRole('menu', { name: SIDEBAR_COLUMN.copy.sectionMenu })).toBeNull();
-    expect(screen.getByRole('region', { name: 'Needs you' })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Next up' })).toBeInTheDocument();
   });
 });
 
@@ -209,11 +208,11 @@ describe('ticket 1563 (7): the jump key', () => {
   it('the jump moves focus from one section header to the other and wraps', () => {
     renderWithIdx(<Sidebar />, { state: seed(3, 2) });
     expect(jumpSidebarSection()).toBe(true);
-    expect(toggle('chats')).toHaveFocus();
-    jumpSidebarSection();
     expect(toggle('projects')).toHaveFocus();
     jumpSidebarSection();
     expect(toggle('chats')).toHaveFocus();
+    jumpSidebarSection();
+    expect(toggle('projects')).toHaveFocus();
   });
 });
 
@@ -233,7 +232,7 @@ describe('ticket 1563: layout at sidebar widths 200 to 420', () => {
       const head = section(id)!.querySelector<HTMLElement>('[data-fold-head]')!;
       expect(head.className).toContain('flex');
       expect(head.className).not.toContain('flex-wrap');
-      expect(head.querySelectorAll('.absolute')).toHaveLength(0);
+      for (const a of head.querySelectorAll('.absolute')) expect(a.matches('[data-row-end-actions]'), a.outerHTML.slice(0, 200)).toBe(true); // ticket 1757: only the hover actions overlay the right columns, never the name
       const label = head.querySelector<HTMLElement>('[data-section-toggle]')!;
       expect(label.className).toContain('min-w-0'); // the name shrinks before the actions do
     }

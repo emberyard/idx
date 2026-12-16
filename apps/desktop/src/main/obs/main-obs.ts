@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { basename, join, relative } from 'node:path';
 import { DATA_PERMISSIONS, OBSERVABILITY } from '@idx/protocol/config';
-import { ErrorStore, RotatingFile, createJsonLogger, folderBytes, readTail, type JsonLog } from '@idx/protocol/log-file';
+import { ErrorStore, RotatingFile, createJsonLogger, folderUsageAsync, readTail, type JsonLog } from '@idx/protocol/log-file';
 import { isLogName } from '@idx/protocol/log-view';
 import type { LogRead } from '../../shared/bridge';
 import { describeError, redact, scrubConfig, type ErrorRecord, type ErrorRecordInput } from '@idx/protocol/observability';
@@ -17,7 +17,8 @@ export interface MainDiagnostics {
   main: { pid: number; uptimeMs: number; rssBytes: number };
   host: { pid: number | null; restarts: number; lastDown: { ts: number; reason: string } | null };
   startupMs: number | null;
-  disk: { totalBytes: number; parts: Array<{ label: string; bytes: number }> };
+  /** `measuring`: the folder walk is still running in the background (the figures are the last finished ones, or empty); ask again shortly. */
+  disk: { totalBytes: number; parts: Array<{ label: string; bytes: number }>; measuring?: boolean };
   crashDumps: number;
   logs: Array<{ name: string; bytes: number }>;
   errors: ErrorRecord[];
@@ -42,6 +43,8 @@ export interface MainObsDeps {
 }
 
 const E = OBSERVABILITY.errors;
+/** Disk figures older than this are measured again (in the background) the next time Diagnostics asks. */
+const DISK_MAX_AGE_MS = 60_000;
 
 /**
  * IDX-67: the Electron main process's observability: `logs/main.jsonl`, the shared error records, crash dumps,
@@ -190,26 +193,47 @@ export class MainObservability {
 
   get hostRestarts(): number { return this.restarts; }
 
+  private diskCache: { totalBytes: number; parts: Array<{ label: string; bytes: number }> } | null = null;
+  private diskRun: Promise<void> | null = null;
+  private diskAt = 0;
+
+  /**
+   * Ticket 1751: the data folder can hold 150,000 files (65 GB measured); walking it synchronously froze the whole app for 8 to 13 s each time
+   * Diagnostics opened. The walk now runs in the background (one at a time, async); this returns the last finished figures at once, with
+   * `measuring` while a walk is running (the page asks again), and starts a new walk when the figures are older than `DISK_MAX_AGE_MS`.
+   */
+  private diskFigures(): MainDiagnostics['disk'] {
+    if (this.diskRun === null && (this.diskCache === null || this.now() - this.diskAt > DISK_MAX_AGE_MS)) this.measureDisk();
+    return { ...(this.diskCache ?? { totalBytes: 0, parts: [] }), ...(this.diskRun !== null ? { measuring: true } : {}) };
+  }
+
+  /** Resolves when the walk that is running (if any) has finished. */
+  diskReady(): Promise<void> { return this.diskRun ?? Promise.resolve(); }
+
+  private measureDisk(): void {
+    const root = this.d.dataDir;
+    const labels: Array<[string, string]> = [['Logs', 'logs'], ['Diagnostics', E.dir], ['Crash reports', OBSERVABILITY.crashes.dir], ['Chats with no project', 'sandboxes'], ['Screenshots', 'screenshots']];
+    this.diskRun = (async () => {
+      try {
+        const u = await folderUsageAsync(root, labels.map(([, rel]) => rel));
+        const dbBytes = ['idx.db', 'idx.db-wal', 'idx.db-shm'].reduce((n, f) => { try { return n + statSync(join(root, f)).size; } catch { return n; } }, 0);
+        const parts = [{ label: 'Database', bytes: dbBytes }, ...labels.map(([label, rel]) => ({ label, bytes: u.groups[rel] ?? 0 }))];
+        this.diskCache = { totalBytes: u.total, parts: [...parts, { label: 'Other', bytes: Math.max(0, u.total - parts.reduce((n, p) => n + p.bytes, 0)) }] };
+        this.diskAt = this.now();
+      } catch { /* keep the last figures */ } finally { this.diskRun = null; }
+    })();
+  }
+
   diagnostics(): MainDiagnostics {
     const root = this.d.dataDir;
-    const part = (label: string, rel: string): { label: string; bytes: number } => ({ label, bytes: folderBytes(join(root, rel)) });
-    const dbBytes = ['idx.db', 'idx.db-wal', 'idx.db-shm'].reduce((n, f) => { try { return n + statSync(join(root, f)).size; } catch { return n; } }, 0);
-    const parts = [
-      { label: 'Database', bytes: dbBytes },
-      part('Logs', 'logs'),
-      part('Diagnostics', E.dir),
-      part('Crash reports', OBSERVABILITY.crashes.dir),
-      part('Chats with no project', 'sandboxes'),
-      part('Screenshots', 'screenshots'),
-    ];
-    const totalBytes = folderBytes(root);
+    const disk = this.diskFigures();
     return {
       app: this.d.app, runtime: this.d.runtime, os: this.d.os,
       dataDir: redact(root, { home: this.d.home }),
       main: { pid: process.pid, uptimeMs: Math.round(this.d.uptimeMs()), rssBytes: this.d.rssBytes() },
       host: { pid: this.d.hostPid() ?? null, restarts: this.restarts, lastDown: this.lastDown },
       startupMs: this.startup,
-      disk: { totalBytes, parts: [...parts, { label: 'Other', bytes: Math.max(0, totalBytes - parts.reduce((n, p) => n + p.bytes, 0)) }] },
+      disk,
       crashDumps: listDumps(this.crashDir).length,
       logs: this.logFiles().map((p) => ({ name: relative(join(root, 'logs'), p), bytes: safeSize(p) })),
       errors: this.errors.list(E.shown),

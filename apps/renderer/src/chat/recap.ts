@@ -1,4 +1,4 @@
-import { RECAP, REOPEN_COST, resolveRecapMinutes, UNITS } from '#config';
+import { CHAT_LINK, chatLinkMarkdown, RECAP, REOPEN_COST, resolveRecapMinutes, UNITS } from '#config';
 import type { ChatRecap } from '@idx/protocol/schemas';
 import { cleanAsk, cutLine, isAck } from '../sidebar/aboutLine';
 
@@ -123,7 +123,8 @@ export function costHint(f: Pick<ChatRecap, 'contextTokens' | 'compacted'>, idle
 export function handoffMessage(f: ChatRecap, chat: { id: string; title: string }, texts: Readonly<Record<string, string>> = {}): string {
   const H = { ...RECAP.copy.handoff, heading: texts['template:handoff.heading'] ?? RECAP.copy.handoff.heading, noTranscript: texts['template:handoff.noTranscript'] ?? RECAP.copy.handoff.noTranscript, next: texts['template:handoff.next'] ?? RECAP.copy.handoff.next };
   const v = recapView(f);
-  const out: string[] = [H.heading, '', H.from(chat.title, chat.id), f.transcriptPath ? H.transcript(f.transcriptPath) : H.noTranscript];
+  const link = chatLinkMarkdown(chat.title, chat.id);
+  const out: string[] = [H.heading, '', H.from(chat.title, chat.id), ...(link ? [CHAT_LINK.copy.sourceLine(link), CHAT_LINK.copy.readIt] : []), f.transcriptPath ? H.transcript(f.transcriptPath) : H.noTranscript];
   if (f.ticket) out.push(H.ticket(f.ticket));
   if (f.pr) out.push(H.pr(f.pr.url, f.pr.merged));
   if (f.files.count > 0) {

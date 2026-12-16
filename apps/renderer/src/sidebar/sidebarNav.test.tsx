@@ -1,7 +1,7 @@
 import { homeTargetProject } from '../store/selectors';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { GLOSSARY, NEEDS_YOU, SIDEBAR_NAV } from '#config';
+import { GLOSSARY, NEEDS_YOU, SIDEBAR_COLUMN, SIDEBAR_NAV } from '#config';
 import { makeAttention, makeProject, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { navFromSaved } from '../store/nav';
@@ -34,15 +34,15 @@ describe('IDX-755 sidebar section names', () => {
 describe('IDX-295 sidebar sections', () => {
   it('no Needs you section while nothing waits', () => {
     renderWithIdx(<Sidebar />, { state: { ...state, attention: [], sessions: { ...sessions, c: { ...sessions.c, status: 'idle' } } } });
-    expect(screen.queryByRole('region', { name: 'Needs you' })).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Next up' })).toBeNull();
   });
 
-  it('ticket 1563: Needs you first, then Chats and Projects (no Pinned group, ticket 1728)', () => {
+  it('ticket 1563: Needs you first, then Projects and Chats (no Pinned group, ticket 1728)', () => {
     renderWithIdx(<Sidebar />, { state: { ...state, attention: [makeAttention({ sessionId: 'c', projectId: 'p2', kind: 'permission', since: now })] } });
     const names = [...document.querySelectorAll('[data-sidebar-section]')].map((e) => e.getAttribute('data-sidebar-section'));
     // ticket 879: an empty No project fold is not drawn. IDX-1163: Needs you is pinned first again, from the one list.
-    expect(names).toEqual(['needs-you', 'quick-chats', 'other-projects']); // ticket 1563: one column, Chats then Projects
-    expect(screen.getByRole('region', { name: 'Needs you' })).toHaveAttribute('data-count', '1');
+    expect(names).toEqual(['needs-you', 'other-projects', 'quick-chats']); // ticket 1563: one column; ticket 1746: Projects, then Chats without a project
+    expect(screen.getByRole('region', { name: 'Next up' })).toHaveAttribute('data-count', '1');
   });
 
   it('design v5: the project in front is open in the Projects list; its pinned chat is its first row (ticket 1728); the other project is one folded row', () => {
@@ -61,7 +61,7 @@ describe('IDX-295 sidebar sections', () => {
     const row = document.querySelector('[data-project-row="p2"]')!;
     expect(row).not.toHaveAttribute('data-expanded');
     // ticket 1176 (SB13): the count says it; the triangle is dropped on a project row.
-    expect(within(row as HTMLElement).queryByRole('img', { name: 'Needs you' })).toBeNull();
+    expect(within(row as HTMLElement).queryByRole('img', { name: 'Next up' })).toBeNull();
     expect(within(row as HTMLElement).queryByLabelText('1 needs you')).toBeNull(); // IDX-1183 (R2A2): one sign for "needs you": the chat's row in the group; no triangle on the project row
     expect(within(row as HTMLElement).queryByText('Hero copy')).toBeNull();
   });
@@ -127,22 +127,25 @@ describe('IDX-249 sidebar folds', () => {
     expect(homeTargetProject(store.getState())).toBeNull();
   });
 
-  it('ticket 1734: every project header has its own always-shown New chat that opens a draft in that project', async () => {
+  it('ticket 1734: every project header has its own New chat pen (on hover) that opens a draft in that project', async () => {
     const { user, store } = renderWithIdx(<Sidebar />, { state: { ...state, nav: navFromSaved({ expanded: ['p1'] }) } });
     for (const id of ['p1', 'p2']) {
       const b = document.querySelector<HTMLElement>(`[data-project-row="${id}"] [data-row-new-chat], [data-this-project="${id}"] [data-this-project-row] [data-row-new-chat]`);
       expect(b).not.toBeNull();
-      expect(b!.closest('[data-reveal]')).toBeNull();
+      expect(b!.closest('[data-reveal]')).not.toBeNull(); // ticket 1757: the pen shows on hover
       expect(b).toHaveAccessibleName(/^New chat in /);
     }
     await user.click(document.querySelector<HTMLElement>('[data-project-row="p2"] [data-row-new-chat]')!);
     await waitFor(() => expect(store.getState().activeProjectId).toBe('p2'));
   });
 
-  it('ticket 1734: New sandbox sits beside the top New chat and runs the sandbox action', async () => {
+  it('ticket 1756: New sandbox sits in the Projects shelf header (not on the New chat line) and runs the sandbox action', async () => {
     const { user, client } = renderWithIdx(<Sidebar />, { state });
-    const b = screen.getByTestId('sidebar-new-sandbox');
-    expect(b).toHaveAccessibleName(/New sandbox/);
+    expect(screen.queryByTestId('sidebar-new-sandbox')).toBeNull(); // ticket 1757: the header keeps +; sandbox and the Projects page are in its ⋯ menu
+    expect(screen.getByTestId('projects-head').contains(screen.getByTestId('projects-add'))).toBe(true);
+    await user.click(screen.getByTestId('projects-head-menu'));
+    const b = await screen.findByRole('menuitem', { name: /New sandbox/ });
+    expect(screen.getByTestId('sidebar-new-chat').contains(b)).toBe(false);
     await user.click(b);
     await waitFor(() => expect(client.calls.some((c: { method: string }) => c.method === 'project.createSandbox')).toBe(true));
   });
@@ -165,7 +168,7 @@ describe('IDX-249 sidebar folds', () => {
 
   it('design v5: a quick chat that waits on you is listed in Chats with the amber dot', () => {
     renderWithIdx(<Sidebar />, { state: { ...state, projects: { ...projects, c1: makeProject({ id: 'c1', name: 'Quick', kind: 'sandbox' }) }, sessions: { ...sessions, q: makeSession({ id: 'q', projectId: 'c1', title: 'Quick', status: 'needs_you' }) }, attention: [makeAttention({ sessionId: 'q', projectId: 'c1', kind: 'question', since: now })] } });
-    expect(screen.getByRole('region', { name: 'Chats' })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: SIDEBAR_COLUMN.chats })).toBeInTheDocument();
     expect(document.querySelector('[data-quick-chat="c1"] [data-row-mark-kind="needs"]')).not.toBeNull();
   });
 

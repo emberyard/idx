@@ -5,7 +5,7 @@ export {
   ACCOUNTS, ACCOUNT_DIAGNOSE, ACCOUNT_KINDS, ACCOUNT_KIND_INFO, CONNECTIONS, ACCOUNT_CAPABILITIES, CAPABILITY_IDS, CAPABILITY_LABELS, CAPABILITY_COPY, ACCOUNT_WIZARD, GOOGLE_ROUTES, googleRoute, AGENT_CHOICE_LABEL, ANTIGRAVITY, GEMINI,
   BROWSER, BROWSER_ATTACH, ANNOTATE, annotationPageKey, formatAnnotation, formatPageContext, resolveAttachErrors, BROWSER_DEVICES, BROWSER_LOAD, BROWSER_PREFS, resolveSearchTemplate, resolveStartUrl, isSignInPage, isLocalHostName, recentUrl, searchQueryOf, BROWSER_THROTTLE, LISTS, LIST_CAPS, ARCHIVE_PAGE, PROJECTS_PAGE, GLOSSARY,
   APPROVALS, APPROVAL_RISK, approvalRiskLine, PERMISSIONS, TRUST, TRUST_LEVELS, TRUST_LEVEL_IDS, DEFAULT_TRUST_LEVEL, trustLevelMode, trustLevelOfMode,
-  INTERRUPT, HOST_WINDOW, ACP_TURN, STOP_ERROR, describeStopError, echoesStopError, stopExcerpt, stopIsRetryable, CHAT_PILL, QUEUED_WORD, SENDING, SEND_LATENCY, sendingCopyFor, TURN_USAGE, TURN_ACTUALS, CHANGED_FILES, STOP_CONFIRM, QUIET_WORK, BACKGROUND_REPLY, TASK_END_ROWS, COMPACT_ROW, CHAT_STOP, MENUS, YANTRA_IMPORT, WINDOW_TITLE, CHAT_PROCESSES, parseModelIds, checkModelId, geminiPermissionModes, cursorPermissionModes, cursorUnavailableModes, geminiVersionStatus, grokPermissionModes,
+  INTERRUPT, HOST_WINDOW, ACP_TURN, REFUSAL, refusalMessage, STOP_ERROR, describeStopError, echoesStopError, stopExcerpt, stopIsRetryable, CHAT_PILL, QUEUED_WORD, SENDING, SEND_LATENCY, sendingCopyFor, TURN_USAGE, TURN_ACTUALS, CHANGED_FILES, STOP_CONFIRM, QUIET_WORK, BACKGROUND_REPLY, TASK_END_ROWS, COMPACT_ROW, CHAT_STOP, MENUS, YANTRA_IMPORT, WINDOW_TITLE, CHAT_PROCESSES, parseModelIds, checkModelId, geminiPermissionModes, cursorPermissionModes, cursorUnavailableModes, geminiVersionStatus, grokPermissionModes,
 } from '@idx/protocol/config';
 export { CONTEXT_MAP, CONTEXT_CHANGES, CONTEXT_REVIEW, CONTEXT_RING } from '@idx/protocol/config';
 export { TRANSCRIPT_CHECK } from '@idx/protocol/config';
@@ -17,7 +17,7 @@ export type { PermissionModeId, PermissionModeInfo, ModeAgent, BrowserLoadErrorK
 export { CURSOR_CLI, DSH_CLI, KIMI_CLI, kimiPermissionModes, codexPermissionModes, OPENCODE_CLI, opencodePermissionModes, CLI_CHIP, TERMINAL_START_CLIS, GEMINI_TERMINAL_START, TERMINAL_START, BILLED_MODEL_CONFIRM } from '@idx/protocol/config';
 export { TUNING, resolveTuning, FIRST_RUN, CLI_SWITCH, GROK_START, GROK_CONTEXT, grokContextWindow, NEW_CHAT_CLI, USAGE_LEDGER, USAGE_READERS } from '@idx/protocol/config';
 export type { ChatPillState } from '@idx/protocol/config';
-export { TOP_BAR, HEADER_TITLE, CHAT_ID_CARD, SEND_HOLD, SEND_MENU } from '@idx/protocol/config';
+export { TOP_BAR, HEADER_TITLE, CHAT_ID_CARD, SEND_HOLD, SEND_MENU, SIGN_IN_STOP } from '@idx/protocol/config';
 export type { GrokContextWindow } from '@idx/protocol/config';
 export { TIME_LEDGER } from '@idx/protocol/config-time-ledger';
 export { APP_MEMORY } from '@idx/protocol/config-memory';
@@ -53,7 +53,7 @@ export { CHAT_HISTORY } from '@idx/protocol/config';
 export { SIDEBAR_NAV, LIVE_REORDER, PROJECT_CLOSE, TAB_WARM, TAB_MODE_MARK, STRIP_SLOTS, TAB_DRAG, NEEDS_YOU, FILE_OPEN, SENT_FILES, AGE_LABELS, COMPACT_TIME, revealInFolderLabel, showInFolderLabel, showHereLabel, otherClickHint } from '@idx/protocol/config';
 export { FOLDER_DROP, ACTION_COPY, PANEL_MENU, CHAT_INFO, PANES, GROUPS, PANEL_EMPTY, CHAT_ACTIONS, CHAT_MENU, MENU_DANGER, CHAT_ACTION_SURFACES, menuBarLabel } from '@idx/protocol/config';
 export type { ChatActionId, ChatActionSurface, ChatMenuCommand } from '@idx/protocol/config';
-export { CLI_MARK, PROVIDER_MARK_COPY, EMPTY_REPLIES, THINKING_SWITCH, PROVENANCE, SNOOZE, OUTSIDE_CHATS, LESSONS } from '@idx/protocol/config';
+export { CLI_MARK, PROVIDER_MARK_COPY, EMPTY_REPLIES, UNACTED_TURN, THINKING_SWITCH, PROVENANCE, SNOOZE, OUTSIDE_CHATS, LESSONS } from '@idx/protocol/config';
 export type { SnoozePresetId } from '@idx/protocol/config';
 export { CLI_FEATURES, CHAT_SETTINGS, INTEL_POINTERS, RUN_SHELL, WORKING_RULES, WORK_ROW, JUMP_LATEST, SMART_LINKS, MID_RUN, LONG_REPLY } from '@idx/protocol/config';
 export type { FileOpenMode } from '@idx/protocol/config';
@@ -115,7 +115,7 @@ export { LIMIT_CONTINUE, LIMIT_CONTINUE_COPY, agentAccountName, detectLimitMessa
 export { CONTEXT_METER, LIMIT_VIEW, LIMITS_TABLE } from '@idx/protocol/config-limits';
 export { RECALL, RECALL_CLI_NAMES, RECALL_CLIS, recallWords, isRecallTool, type RecallCliId } from '@idx/protocol/config-recall';
 // ticket 1497: one chat link form (idx://chat/<id>) for answers, tools and the phone.
-export { CHAT_LINK, chatHref, chatIdFromHref, chatLinkMarkdown } from '@idx/protocol/config-chat-links';
+export { CHAT_LINK, chatHref, chatIdFromHref, chatLinkMarkdown, chatReferenceText, chatRefsIn, stripChatRef } from '@idx/protocol/config-chat-links';
 export { LIBRARY, OUTPUTS, libraryDateSince, parseLibraryQuery, outputContinueText, type LibraryDatePreset } from '@idx/protocol/config-search';
 export { DATA_PAGE } from '@idx/protocol/config';
 // ticket 1340: Claude sign-ins already on this Mac (a Keychain slot or a folder of their own).
@@ -155,3 +155,4 @@ export { INFO_TAB_ITEMS, INFO_TAB_IDS, INFO_TABS_LAYOUT } from '@idx/protocol/co
 export type { InfoTabId } from '@idx/protocol/config';
 export { STEP_ROWS } from '@idx/protocol/config';
 export { NO_ANSWER } from '@idx/protocol/config';
+export { PINNED_MARK } from '@idx/protocol/config';

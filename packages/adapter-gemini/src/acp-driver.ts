@@ -6,7 +6,7 @@ import { homedir } from 'node:os'
 import { dirname, extname, isAbsolute, join } from 'node:path'
 import { ACP_TURN, resolvedChangePath, takeFileMentions, unreadablePictures } from '@idx/protocol'
 import { buildBundle } from '@idx/protocol/send-bundle'
-import { CHAT_SYNC, GEMINI_CLI, GEMINI_ERRORS, GEMINI_TERMINAL, INTERRUPT, MODELS } from '@idx/protocol/config'
+import { CHAT_SYNC, GEMINI_CLI, GEMINI_ERRORS, GEMINI_TERMINAL, INTERRUPT, MODELS, refusalMessage, safeModelId } from '@idx/protocol/config'
 import { agentPathInside } from '@idx/protocol/safe-path'
 import { AlwaysAllowMemory } from '@idx/protocol/command-steps'
 import { diagnoseStart, startNoOutputMs } from '@idx/protocol/config-start-failure'
@@ -15,6 +15,7 @@ import type {
   PermissionAnswer, ResumeOptions, SendInput, SessionDriver, SessionStatus, StartOptions,
 } from '@idx/protocol/driver'
 import { acpMcpServers } from '@idx/protocol/driver'
+import type { DriverStop } from '@idx/protocol/driver'
 import { AcpClosedError, AcpConnection, AcpRequestError, realAcpSpawn, type AcpSpawn } from './acp-connection.js'
 import { AcpTerminals, type AcpTerminal, type TerminalSpawn } from './acp-terminals.js'
 import { ACP_MODE, aggregateChanges, fileChanges, geminiFailureText, geminiToolName, isUntrustedFolderError, permissionOutcome, planAsTodos, planFileText, presentTool, toolOutput } from './acp-map.js'
@@ -760,7 +761,11 @@ export class GeminiAcpDriver implements SessionDriver {
       return
     }
     if (turn.interrupted || result?.stopReason === 'cancelled') { this.#setStatus('idle'); return }
-    if (result?.stopReason === 'refusal') { this.#setStatus('error', 'Gemini declined to answer this prompt.'); return }
+    if (result?.stopReason === 'refusal') {
+      const model = safeModelId(this.#currentModel ?? this.#model, this.#models.map((m) => m.modelId));
+      this.#setStatus('error', refusalMessage(model, 'Gemini'), undefined, { kind: 'refusal', ...(model ? { model } : {}) })
+      return
+    }
     if (result?.stopReason === 'max_tokens' || result?.stopReason === 'max_turn_requests') {
       this.#setStatus('done', result.stopReason === 'max_tokens' ? 'Stopped at the output token limit.' : 'Stopped at the turn limit.')
       return
@@ -831,10 +836,10 @@ export class GeminiAcpDriver implements SessionDriver {
 
   #handshakeMs(): number { return this.#d.handshakeTimeoutMs ?? GEMINI_CLI.handshakeTimeoutMs }
 
-  #setStatus(s: SessionStatus, detail?: string, attention?: 'question'): void {
+  #setStatus(s: SessionStatus, detail?: string, attention?: 'question', stop?: DriverStop): void {
     this.#status = s
     const att = attention ?? (s === 'needs_you' ? 'permission' : s === 'done' ? 'done' : s === 'error' ? 'error' : undefined)
-    this.events.emit('status', { status: s, ...(att ? { attention: att } : {}), ...(detail ? { detail } : {}) })
+    this.events.emit('status', { status: s, ...(att ? { attention: att } : {}), ...(detail ? { detail } : {}), ...(stop ? { stop } : {}) })
   }
 }
 

@@ -19,6 +19,8 @@ export interface LimitWindowView {
   role: UsageLimitRole;
   /** The window's name as the vendor calls it, within the glossary ("This week", "5-hour window", "Fable this week"). */
   name: string;
+  /** ticket 1754: the short name that stands before a figure ("Week", "5-hour"). */
+  short: string;
   /** Share used, 0 to 100, rounded once; undefined = not reported. */
   used: number | undefined;
   /** Share left (100 - used); undefined = not reported. */
@@ -152,6 +154,22 @@ export function limitWindowName(id: string, resetsAt?: number): string {
   return usageLimitLabel(id, resetsAt).label;
 }
 
+/** ticket 1754: the window's short name for a figure ("5-hour", "Week", "Week \u00b7 Opus"). Never empty: an unknown window says its raw id. */
+export function limitWindowShort(id: string, resetsAt?: number): string {
+  const n = LIMIT_VIEW.copy.names.short;
+  if (id === 'five_hour') return n.fiveHour;
+  if (id === 'seven_day' || id === 'weekly') return n.week;
+  if (id === 'monthly') return n.month;
+  if (id.startsWith(MODEL_WINDOW_PREFIX)) return n.modelWeek(titleCase(id.slice(MODEL_WINDOW_PREFIX.length)));
+  const fixed = ACCOUNTS.usage.modelScoped[id];
+  if (fixed !== undefined) return n.modelWeek(titleCase(fixed));
+  if ((USAGE_READERS.cursor.windowIds as readonly string[]).includes(id)) return usageLimitLabel(id, resetsAt).label;
+  if (id.endsWith('_5h')) return n.groupFiveHour(titleCase(id.slice(0, -'_5h'.length)));
+  if (id.endsWith('_weekly')) return n.groupWeek(titleCase(id.slice(0, -'_weekly'.length)));
+  const l = usageLimitLabel(id, resetsAt);
+  return l.role === 'other' || l.role === 'cloud' ? id : l.short;
+}
+
 /**
  * Everything a surface shows about a window's identity: its name (the vendor's, `limitWindowName`), its short form, its role, the raw id
  * for hover and who a credit applies to. Every surface names a window through this; none reads `usageLimitLabel` for words.
@@ -200,7 +218,7 @@ export function limitView(u: AccountUsage | undefined, now: number, opts: { mode
     const label = usageLimitLabel(w.id, w.resetsAt);
     const state: LimitState = reached || full ? 'reached' : used === undefined ? 'unknown' : limitLeft(used)! <= LIMIT_VIEW.bar.lowLeftPercent || w.status === 'allowed_warning' ? 'near' : 'ok';
     windows.push({
-      id: w.id, role: label.role, name: limitWindowName(w.id, w.resetsAt), used, left: limitLeft(used), state, reached,
+      id: w.id, role: label.role, name: limitWindowName(w.id, w.resetsAt), short: limitWindowShort(w.id, w.resetsAt), used, left: limitLeft(used), state, reached,
       resetsAt: w.resetsAt, reset: limitResetText(w.resetsAt, now), readAt, stale,
       age: stale && readAt !== undefined ? LIMIT_VIEW.copy.asOf(limitAgeText(now - readAt)) : undefined,
       estimated, model: modelScopeOf(w.id),

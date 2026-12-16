@@ -69,18 +69,16 @@ describe('IDX-1183: a sidebar row title is never covered by chips', () => {
   });
 });
 
-describe('a Bypass chat row keeps an ink shield and never yields a red one', () => {
-  it('wide or squeezed, the shield stays ink and the yield level stays within the title rules', () => {
+describe('a Bypass chat row has no shield and never yields', () => {
+  it('wide or squeezed, no mode badge shows and the yield level stays within the title rules', () => {
     widths.titleBox = LAYOUT.sidebarRowMinTitle + 30; widths.titleText = 400;
     let r = mount('A very long title that would not fit even without any chip at all', 'bypass');
-    const badge = r.querySelector('[data-mode-badge]');
-    expect(badge).toHaveAttribute('data-mode', 'bypass');
-    expect(badge!.className).not.toMatch(/danger/);
+    expect(r.querySelector('[data-mode-badge]')).toBeNull();
     expect(r.getAttribute('data-yield')).not.toBe('3');
     document.body.innerHTML = '';
     widths.titleBox = LAYOUT.sidebarRowMinTitle - 30;
     r = mount('A very long title that would not fit even without any chip at all', 'bypass');
-    expect(r.querySelector('[data-mode-badge]')).toHaveAttribute('data-mode', 'bypass');
+    expect(r.querySelector('[data-mode-badge]')).toBeNull();
     expect(r.getAttribute('data-yield')).not.toBe('3');
   });
 });

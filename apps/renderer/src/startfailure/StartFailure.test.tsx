@@ -144,10 +144,41 @@ describe('ticket 531: the shared failure screen, one exit at a time', () => {
     expect(writeText).toHaveBeenCalledWith(FIRST_RUN.install.claude);
   });
 
-  it('not signed in: the steps in words, a button to Accounts, never a login run', () => {
-    mount('Not signed in. Run `cursor-agent login` in a terminal.');
-    expect(screen.getByTestId('start-failure-fix-body')).toHaveTextContent('cursor-agent login');
+  it('not signed in: the steps in words, a button to Accounts, never a login run', async () => {
+    mount('Not signed in. Run `cursor-agent login` in a terminal.', { client: createFakeHost({ 'account.status': () => ({ id: 'cur', state: 'not-signed-in', checkedAt: 1 }) }) });
+    await waitFor(() => expect(screen.getByTestId('start-failure-fix-body')).toHaveTextContent('cursor-agent login'));
     expect(exits()).toContain('fix');
+  });
+
+  describe('IDX-1745: a sign-in-looking failure asks the account before it says signed out', () => {
+    const SAYS = 'Sign in to continue';
+    const status = (state: 'signed-in' | 'not-signed-in' | 'unknown', extra: { problem?: 'timed-out' } = {}) => createFakeHost({ 'account.status': () => ({ id: 'cur', state, checkedAt: 1, ...extra }) });
+    it('the account is signed in: not the sign-in screen, plain reason, Retry first', async () => {
+      const client = status('signed-in');
+      mount(SAYS, { client });
+      await waitFor(() => expect(screen.getByTestId('start-failure-reason')).toHaveTextContent(C.signIn.stillSignedIn('Cursor')));
+      expect(client.calls.find((c) => c.method === 'account.status')?.params).toMatchObject({ id: 'cur' });
+      expect(screen.getByTestId('start-failure')).not.toHaveAttribute('data-kind', 'not-signed-in');
+      expect(screen.queryByTestId('start-failure-fix-body')).toBeNull();
+      expect(exits()[0]).toBe('retry');
+      expect(exits()).toContain('copy');
+    });
+    it('really signed out: the sign-in exit shows, Retry stays first', async () => {
+      mount(SAYS, { client: status('not-signed-in') });
+      await waitFor(() => expect(screen.getByTestId('start-failure')).toHaveAttribute('data-kind', 'not-signed-in'));
+      expect(exits()[0]).toBe('retry');
+      expect(exits()).toContain('fix');
+    });
+    it('the check times out: could not be checked, never signed out', async () => {
+      mount(SAYS, { client: status('unknown', { problem: 'timed-out' }) });
+      await waitFor(() => expect(screen.getByTestId('start-failure-reason')).toHaveTextContent(C.signIn.couldNotCheck('Cursor')));
+      expect(screen.getByTestId('start-failure')).not.toHaveAttribute('data-kind', 'not-signed-in');
+      expect(exits()[0]).toBe('retry');
+    });
+    it('the words are whole phrases, not any "sign in" or "unauthorized"', () => {
+      for (const t of ['Not logged in · Please run /login', 'Login expired', 'Not signed in', 'API Error: 401 Unauthorized', 'HTTP/1.1 401 Unauthorized']) expect(classifyStartFailure(t)).toBe('not-signed-in');
+      for (const t of ['The README says how to sign in to the dashboard', 'Unauthorized access to /etc was blocked by the sandbox', 'Cannot read property login of undefined']) expect(classifyStartFailure(t)).toBe('unknown');
+    });
   });
 
   it('trust refused: explains that the app never answers for you; Retry starts it again', () => {

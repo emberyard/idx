@@ -19,6 +19,12 @@ const chat = (messages: Message[], status: 'idle' | 'working' = 'idle', permissi
 const log = () => screen.getByRole('log', { name: 'Transcript' });
 
 describe('transcript rhythm (IDX-27)', () => {
+  it('ticket 1738: the transcript column never shrinks below its content (a bottom-aligned short chat used to squeeze it, so the sticky fade cut a tall question card in half)', () => {
+    renderWithIdx(<Transcript sessionId="s1" />, chat([makeMessage({ id: 'u1', sessionId: 's1', role: 'user', parts: [textPart('hi')], ts: 1 })]));
+    expect(log()).toHaveClass('shrink-0');
+    expect(log()).toHaveClass('min-h-full');
+  });
+
   it('every rhythm class used here maps to a size token (`gap-transcript` needs a `transcript` key, not `transcript-gap`)', () => {
     for (const k of ['transcript', 'block-gap', 'bubble-max', 'attachment', 'attachment-name-max', 'lightbox-w', 'lightbox-h', 'control-sm']) {
       expect(size, k).toHaveProperty([k]);

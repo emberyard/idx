@@ -344,9 +344,9 @@ export function ticketUrl(base: string | undefined | null, key: string): string 
   try { const u = new URL(url); return u.protocol === 'https:' || u.protocol === 'http:' ? u.toString() : null; } catch { return null; }
 }
 
-/** True when the text is an address `ticketUrl` can use (the Settings field's check). */
+/** True when the text is an https address `ticketUrl` can use (the Settings field's check, and the host setting's schema since IDX-1747). */
 export function validTrackerBase(base: string): boolean {
-  return ticketUrl(base, 'ABC-1') !== null;
+  return ticketUrl(base, 'ABC-1')?.startsWith('https://') === true;
 }
 
 // ---- P5: Diagnostics history ----

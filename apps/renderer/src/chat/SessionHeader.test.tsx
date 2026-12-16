@@ -39,7 +39,7 @@ const openMenu = async (user: ReturnType<typeof setup>['user']) => {
 };
 
 const TOP = ['Rename chat⌘⇧E', 'Pin chat', 'Fork chat', 'Copy', 'Archive', 'Show terminal', 'Pop out to new window⌘⌥N', 'Retry last answer', 'Rewind…Goes back to an earlier point. Restored files are not un-restored', 'This Mac', 'Phone', 'All actions…Search every action for this chat']; // ticket 1600: This chat, View, Work, Panels, All actions…
-const COPY = ['Copy', 'Copy last answer⌘⇧C', 'Copy transcript⌘⇧M', 'Copy session as Markdown⌘⌥O', 'Copy chat ID', 'Copy resume command']; // first row is Back
+const COPY = ['Copy', 'Copy last answer⌘⇧C', 'Copy transcript⌘⇧M', 'Copy session as Markdown⌘⌥O', 'Copy chat reference', 'Copy resume command']; // first row is Back
 // ticket 1600: the groups below are rows of the palette now.
 const MORE = ['More', 'Chat width⌃⌘W', 'Detail level⌘⌥L', 'Continue on phone via terminal', 'Open in terminal', 'Open in']; // first row is Back. Watch alerts and Expect left with Put away. ticket 639: New chats here moved to the project menu, What closing means… to Help
 
@@ -114,6 +114,15 @@ describe('IDX-1215 D14: the terminal control keeps its place', () => {
       useHeaderSlot.getState().setEl(null);
       slot.remove();
     }
+  });
+  it('ticket 1750: a failed Grok chat with a provider session offers Terminal; a chat waiting on an approval still holds it', () => {
+    const grok = { ...s1, kind: 'grok' as const, providerSessionId: 'grok:abc', profileId: 'grok' };
+    const profiles = [makeProfile({ id: 'grok', label: 'Grok', provider: 'grok', kind: 'grok-default' })];
+    const failed = renderWithIdx(<SessionHeader />, { state: { ...state, profiles, sessions: { s1: makeSession({ ...grok, status: 'error' }) }, attention: [makeAttention({ sessionId: 's1', projectId: 'p1', kind: 'error', since: 1, summary: 'Stopped' })] } });
+    expect(within(screen.getByRole('banner', { name: 'Chat' })).getByTestId('chat-cli-toggle')).not.toHaveAttribute('aria-disabled', 'true');
+    failed.unmount();
+    renderWithIdx(<SessionHeader />, { state: { ...state, profiles, sessions: { s1: makeSession({ ...grok, status: 'needs_you' }) }, permissions: { s1: [{ id: 'p', sessionId: 's1', tool: 'Bash', input: { command: 'git push' }, suggestions: [], ts: 1 }] } } });
+    expect(within(screen.getByRole('banner', { name: 'Chat' })).getByTestId('chat-cli-toggle')).toHaveAttribute('aria-disabled', 'true');
   });
   it('a failed chat keeps the same switch', () => {
     renderWithIdx(<SessionHeader />, { state: { ...state, sessions: { s1: makeSession({ ...s1, status: 'error' }) }, attention: [makeAttention({ sessionId: 's1', projectId: 'p1', kind: 'error', since: 1, summary: 'Stopped' })] } });
@@ -535,6 +544,15 @@ describe('IDX-1207: the header title never collapses', () => {
     renderWithIdx(<SessionHeader />, { state: { ...state, sessions: { s1: makeSession({ ...s1, title: 'Short one' }) } } });
     expect(screen.getByTestId('header-title').parentElement).not.toHaveClass('min-w-header-title-min');
     expect(screen.getByTestId('header-title').querySelector('[data-middle-title]')).toBeNull();
+  });
+});
+
+describe('ticket 1758: Copy chat reference in the header menu', () => {
+  it('copies the Markdown idx://chat link with the title, then the bare id; the card\'s Chat ID row still copies only the id', async () => {
+    const { user } = setup();
+    await openMenu(user);
+    await user.click((await openGroup(user, 'More', 'Copy')).getByRole('option', { name: 'Copy chat reference' }));
+    expect(await navigator.clipboard.readText()).toBe('[Add farewell](idx://chat/s1)\ns1');
   });
 });
 

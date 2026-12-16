@@ -4,7 +4,7 @@ import { extname, join, relative } from 'node:path';
 import ignore from 'ignore';
 import { smartDisplayTitle } from '@idx/protocol/config';
 import { PROJECT_MEMORY as M } from '@idx/protocol/config-control';
-import { chatLinkMarkdown } from '@idx/protocol/config-chat-links';
+import { chatLinkMarkdown, chatRefsIn } from '@idx/protocol/config-chat-links';
 import { LINK_SYSTEM_ROOTS, realFolder, safeLinkTarget, within } from '@idx/protocol/safe-path';
 import type { Db } from '../db/database.js';
 import { ControlError } from '../cli-bridge/guard.js';
@@ -76,14 +76,18 @@ export class ProjectMemory {
   }
 
   /** IDX-1587: `anyProject` (the CEO, from the one scope table) reads a chat of any project; `otherProject` is the refusal words a coordinator sees. */
-  readChat(caller: string | undefined, settings: { projectMemory?: boolean | undefined }, a: Record<string, unknown>, scope: { anyProject?: boolean; otherProject?: string } = {}): Data {
+  readChat(caller: string | undefined, settings: { projectMemory?: boolean | undefined }, a: Record<string, unknown>, scope: { anyProject?: boolean; otherProject?: string; onNamedRead?: (chat: { id: string; title: string }) => void } = {}): Data {
     this.needOn(settings);
     if (scope.anyProject && !caller) throw new ControlError('not_allowed', M.copy.noCaller);
     const project = scope.anyProject ? undefined : this.projectOf(caller);
     const chatId = String(a.chatId);
     const row = this.d.db.prepare('SELECT id, project_id, kind, title, title_source, status, last_event_at, archived, smart FROM sessions WHERE id = ?').get(chatId) as SessionRow | undefined;
     if (!row) throw new ControlError('not_found', `No chat with id "${chatId.slice(0, M.snippetChars)}".`);
-    if (project && row.project_id !== project.id) throw new ControlError('not_allowed', scope.otherProject ?? M.copy.otherProject);
+    if (project && row.project_id !== project.id) {
+      // ticket 1758: a chat of another project may be read when the person's own message in the calling chat names it (its id or an idx://chat link).
+      if (!caller || !this.namedByPerson(caller, chatId)) throw new ControlError('not_allowed', scope.otherProject ?? M.copy.otherProject);
+      scope.onNamedRead?.({ id: row.id, title: String(chatRow(row).title) });
+    }
     const from = typeof a.from === 'number' ? a.from : 0;
     const count = typeof a.count === 'number' ? a.count : M.readTurns;
     const maxChars = typeof a.maxChars === 'number' ? a.maxChars : M.readMaxChars;
@@ -102,6 +106,23 @@ export class ProjectMemory {
       turns.push({ index: from + i, role: slice[i]!.role, ts: slice[i]!.ts, text: cut });
     }
     return { ...chatRow(row), from, turns, truncated: used >= maxChars };
+  }
+
+  /**
+   * ticket 1758: true when a message the PERSON typed in chat `callerId` (text marked `by: 'person'`) names chat `chatId`. Agent text, tool output,
+   * messages other chats sent in and anything unmarked never count, so an id an agent found or invented cannot open another project.
+   */
+  private namedByPerson(callerId: string, chatId: string): boolean {
+    const rows = this.d.db.prepare(`SELECT parts FROM messages WHERE session_id = ? AND role = 'user' AND parent_tool_use_id IS NULL AND instr(parts, ?) > 0`).all(callerId, chatId) as Array<{ parts: string }>;
+    for (const r of rows) {
+      let arr: unknown;
+      try { arr = JSON.parse(r.parts); } catch { continue; }
+      if (!Array.isArray(arr)) continue;
+      for (const p of arr as Array<{ type?: string; text?: string; by?: string }>) {
+        if (p.type === 'text' && p.by === 'person' && typeof p.text === 'string' && chatRefsIn(p.text).includes(chatId)) return true;
+      }
+    }
+    return false;
   }
 
   summary(caller: string | undefined, settings: { projectMemory?: boolean | undefined }): Data {

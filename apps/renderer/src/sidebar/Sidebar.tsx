@@ -3,7 +3,7 @@ import { useProjectCardsSync } from '../projects/cards';
 import { hintShortcut } from '../keys/hints';
 import { ACTION_COPY, APP_MEMORY, keysFor, PHONE_ENTRY, SIDEBAR_FOOTER, SIDEBAR_LAYOUT, SIDEBAR_NAV, shortcutInfo } from '#config';
 
-import { Bell, BookOpen, ChevronDown, CircleAlert, FlaskConical, Gauge, MessageSquarePlus, Search, Settings, Smartphone, SquarePen } from 'lucide-react';
+import { Bell, BookOpen, ChevronDown, CircleAlert, Gauge, MessageSquarePlus, Search, Settings, Smartphone, SquarePen } from 'lucide-react';
 import type React from 'react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { useArchive } from '../archive/useArchive';
@@ -27,7 +27,8 @@ import { IdleRunsFeeder } from './useIdleHide';
 import { useRovingSidebar } from './roving';
 import { ThisProject } from './ThisProject';
 import { TurnReminders } from './TurnFilter';
-import { NeedsYouSection } from './NeedsYouSection';
+import { NextUpLine } from './NextUpLine';
+import { RowEnd } from './RowEnd';
 import { AppMasterRow } from '../master/AppMasterRow';
 import { useFrontChatOpensSection, useSectionOpen, useSectionOrder, useSectionShown } from './columnSections';
 import { FrecencyEngine } from './FrecencyEngine';
@@ -51,7 +52,8 @@ function NavItem({ icon, label, keys, current, onClick, testId, roving, strong =
       {...(trailing ? { trailing, trailingOnHover: false } : {})}
       onClick={() => { onClick(); if (keys) hintShortcut(keys, label); }}
       controlProps={{ ...(testId ? { 'data-testid': testId } : {}), ...(roving ? { 'data-roving': 'nav' } : {}), 'aria-current': current ? 'true' : undefined, className: cn(strong ? '[&_[data-row-title]]:text-sidebar-foreground' : '[&_[data-row-title]]:text-sidebar-muted-foreground', current && '[&_[data-row-title]]:text-sidebar-foreground') }}
-      {...(shownKeys ? { meta: <span data-nav-key className="font-mono type-caption text-sidebar-header-foreground">{formatShortcut(shownKeys)}</span> } : {})} />
+      // ticket 1757: the key is the value of R1, the same column as every time and count.
+      {...(shownKeys ? { meta: <RowEnd r1={<span data-nav-key className="font-mono type-caption text-sidebar-header-foreground">{formatShortcut(shownKeys)}</span>} /> } : {})} />
   );
 }
 
@@ -114,11 +116,6 @@ export function Sidebar() {
                 row starts a chat in it. */}
             {/* Design v5: three rows, one look. New chat reads in the full ink and carries its key; the project in front is where it starts (ticket 886, 1162). */}
             <NavItem roving strong testId="sidebar-new-chat" icon={<SquarePen aria-hidden className="size-icon shrink-0 text-sidebar-muted-foreground" />} label="New chat" keys={keysFor('chat.new')} current={onNewChat}
-              trailing={(
-                <Tooltip label={ACTION_COPY.newSandbox} keys={keysFor('sandbox.new')}>
-                  <IconButton label={ACTION_COPY.newSandbox} size="xs" variant="quiet" data-testid="sidebar-new-sandbox" onClick={() => void actions.newSandbox()}><FlaskConical /></IconButton>
-                </Tooltip>
-              )}
               onClick={() => { void actions.newChat(); const k = keysFor('chat.new'); if (k) hintShortcut(k, 'New chat'); }} />
             <NavItem roving testId="nav-search" icon={<Search aria-hidden className="size-icon shrink-0 text-sidebar-muted-foreground" />} label="Search" keys={keysFor('palette')} current={false}
               onClick={() => store.setState({ paletteOpen: true })} />
@@ -133,13 +130,13 @@ export function Sidebar() {
         <RunWatchEngine />
         <FrecencyEngine />
         <NestEngine />
+        {/* ticket 1748: Next up is one fixed line above the scrolling lists (it never scrolls away and never changes height). */}
+        {focused ? null : <NextUpLine />}
         {/* ticket 82: rows scrolled under New chat / Projects fade out instead of showing half a row under a hard edge. */}
         <div ref={scroller} onScroll={scrollFade.onScroll} data-fade={scrollFade.fade === 'none' ? undefined : scrollFade.fade}
-          // ticket 1164 (K2): under 16rem (the narrow window's sidebar) a chat nested under a project moves 16 px right instead of 24, so a title keeps its room.
-          className="scroll-overlay edge-fade-y min-h-0 flex-1 pt-0 pb-2 pr-2 pl-3 [--spacing-tree-indent:--spacing(5)]">
+          // ticket 1757: one 24 px step per level at every width (the narrow-window 20 px override is gone; titles get their room back on the right instead); 12 px of air after the last list.
+          className="scroll-overlay edge-fade-y min-h-0 flex-1 pt-0 pb-sidebar-gap-group pr-2 pl-3">
           {/* ticket 1728: a pinned chat stays in its project, first in its list; there is no separate Pinned group. */}
-          {/* ticket 1563: Needs you stays at the top on both sides. */}
-          {focused ? null : <NeedsYouSection />}
           <UserSections />
           <div>
             {focused ? (

@@ -66,7 +66,7 @@ import { CommandCache } from './command-cache.js';
 import type { CliLoaded, ContextMap, SlashCommand } from '@idx/protocol/schemas';
 import { commandsOnlyLoaded } from '@idx/protocol/cli-loaded';
 import { locateLoaded } from './loaded-paths.js';
-import type { ApiUsage, CommandInfo, ModelOption, PastChatTools, IdxServerSpec } from '@idx/protocol/driver';
+import type { ApiUsage, DriverStop, CommandInfo, ModelOption, PastChatTools, IdxServerSpec } from '@idx/protocol/driver';
 import { isRecallTool, RECALL } from '@idx/protocol/config-recall';
 import { idxReadToolOf, ORCH_MCP } from '@idx/protocol/config-control';
 import { LEAD, isWorkerStartTool } from '@idx/protocol/config-lead';
@@ -270,7 +270,7 @@ export interface SessionServiceDeps extends HostDeps {
   /** IDX-157: idle stop (ms; 0 = never) and the live cap, read at each check (Settings may change the first). */
   readonly lifecycle?: ChatLifecycleSettings | undefined;
   /** ticket 190: smart approvals (judge, timeout, away). Absent in tests that don't check them. */
-  readonly approvals?: (Pick<ApprovalService, 'plan' | 'resolved'> & Partial<Pick<ApprovalService, 'riskOf' | 'bypassAllows' | 'heldOf' | 'answerOffer' | 'watchAway' | 'ranInBypass' | 'noticesOf' | 'revealCommand' | 'rejudge' | 'selfKillUnsure'>>) | undefined;
+  readonly approvals?: (Pick<ApprovalService, 'plan' | 'resolved'> & Partial<Pick<ApprovalService, 'answeredFromSidebar' | 'riskOf' | 'bypassAllows' | 'heldOf' | 'answerOffer' | 'watchAway' | 'ranInBypass' | 'noticesOf' | 'revealCommand' | 'rejudge' | 'selfKillUnsure'>>) | undefined;
   /**
    * An answers-only run. `allow` and `refuse` are answered here, before Run without asking.
    * `ask` and null follow the chat's own mode. Absent outside that feature.
@@ -404,6 +404,8 @@ interface LiveDriver {
 interface StatusDetail {
   attention?: AttentionKind | undefined;
   error?: string | undefined;
+  /** Ticket 1750: the stop the driver named (a refused prompt). */
+  stop?: DriverStop | undefined;
 }
 
 /** IDX-116: Claude Code's hook events in a terminal tab, reduced to what a chat shows. */
@@ -526,7 +528,7 @@ export interface AnswerExtra {
   /** IDX-234: the reply to an MCP elicitation. */
   elicitation?: ElicitationAnswer | undefined;
   /** IDX-1183: a person answered (from this Mac or the phone), or another chat did (Act for me): the transcript gets a quiet line saying who decided what and when. */
-  via?: 'mac' | 'phone' | 'agent' | 'away' | undefined;
+  via?: 'mac' | 'phone' | 'agent' | 'away' | 'sidebar' | undefined;
   /** IDX-1185: the paired phone's name and path, set by the gateway. Absent keeps the older "your phone" line. */
   phoneName?: string | undefined;
   phonePath?: 'tailscale' | 'lan' | 'away' | 'relay' | undefined;
@@ -642,6 +644,9 @@ export class SessionService {
   private readonly wakeKeys = new Map<string, string>();
   /** ticket 823: chats whose next user message was typed on the paired phone (the phone gateway marks the input). */
   private readonly phonePrompt = new Set<string>();
+  /** ticket 1758: the prompt this send creates was typed by the person; `personMsgs` keeps the ids so a queued message keeps its mark when it is delivered. */
+  private readonly personPrompt = new Set<string>();
+  private readonly personMsgs = new Set<string>();
   readonly snapshots: TurnSnapshots;
   /** IDX-625 P1: shadow snapshots of the chat's folder at every turn edge, for every CLI (Settings ▸ Chats ▸ Beta features ▸ Turn snapshots). */
   readonly turnSnaps: SnapshotService;
@@ -660,6 +665,8 @@ export class SessionService {
   private lifecycleInFlight = false;
   /** IDX-561: when each chat last turned Working (the sweep gives a chat that is Working with nothing running a grace), and its sweep timer. */
   private readonly workingSince = new Map<string, number>();
+  /** Ticket 1750: the stop a driver named, per chat, while the chat is in error. */
+  private readonly stopNotes = new Map<string, DriverStop>();
   /** IDX-1627: when each chat's latest turn began (any turn, the agent's own wake turns too): the proof that the agent took a job's result. */
   private readonly turnBeganAt = new Map<string, number>();
   /** IDX-1627: failed jobs on an idle chat waiting to see whether the agent takes the result (task id -> timer). */
@@ -843,6 +850,9 @@ export class SessionService {
 
   /** IDX-1163: the running turn's start (kept in memory like `workingSince`, so a restart never shows a stale one) on a working chat. */
   private withTurnStart(s: Session): Session {
+    // Ticket 1750: a named stop rides on the session while it is in error (memory only; a restart leaves the plain error card).
+    const stop = s.status === 'error' ? this.stopNotes.get(s.id) : undefined;
+    if (stop !== undefined) s = { ...s, lastStop: stop };
     const at = this.workingSince.get(s.id);
     if (s.status !== 'working' || at === undefined) return s;
     const activity = this.stepNow.get(s.id);
@@ -924,6 +934,8 @@ export class SessionService {
     const session: Session = {
       id: newId(), projectId: project.id, profileId: profile.id, kind: input.kind,
       title: input.title?.trim() || this.antigravityTitle(profile.id, project.name, now) || DEFAULT_SESSION_TITLE, status: 'idle',
+      // Ticket 1759: a title given at create (the person, a tool, the phone, a worker) is a name chosen on purpose: the CLI's own title never replaces it.
+      ...(input.title?.trim() ? { titleSource: 'user' as const } : {}),
       ...(model === undefined ? {} : { model }),
       // IDX-63: like a terminal `claude`, a new chat starts in the user's `permissions.defaultMode`. IDX-827: else the CLI's last mode (never Bypass: that is asked for, not inherited).
       permissionMode: input.permissionMode ?? (last.mode !== undefined && last.mode !== 'bypass' ? last.mode : null) ?? (input.kind === 'claude' ? this.claudeDefaults().permissionMode : null) ?? 'ask',
@@ -1420,6 +1432,7 @@ export class SessionService {
     try {
       if (session.status !== 'working') this.sentAt.set(id, this.deps.now());
       if (input.via === 'phone') this.phonePrompt.add(id);
+      if (byPerson || input.via === 'phone') this.personPrompt.add(id);
       this.noteOwnPrompt(id, input.text);
       this.wakeKeys.delete(id); // IDX-650: turns the CLI runs on its own after this message get a divider of their own
       const shellContext = this.takeShellContext(id, driver);
@@ -1458,6 +1471,7 @@ export class SessionService {
       throw err;
     } finally {
       this.phonePrompt.delete(id);
+      this.personPrompt.delete(id);
       if (redirecting) this.holdDispatch.delete(id);
       if (delivery === 'redirect') this.endRedirectHold(id);
     }
@@ -2349,6 +2363,7 @@ export class SessionService {
     if (this.hostAsks.has(permissionId)) return this.answerHostAsk(id, permissionId, decision, extra);
     const driver = this.requireLive(id);
     this.decisionBy.set(permissionId, extra);
+    if (extra.via === 'sidebar') { try { this.deps.approvals?.answeredFromSidebar?.(permissionId); } catch (err) { this.deps.log(`approvals sidebar note failed for ${id}`, err); } }
     if (extra.via === 'away' && extra.answers) this.awayAnswersOf.set(permissionId, extra.answers);
     if (permission.elicitation !== undefined) {
       // IDX-234: accept needs the reply object; decline / cancel close it. Nothing else can answer an elicitation.
@@ -2444,6 +2459,7 @@ export class SessionService {
     if (by.via === 'phone') {
       return `${verb} by you from ${this.phoneLabel(by)}: ${what}`;
     }
+    if (by.via === 'sidebar') return `${verb} by you from the sidebar: ${what}`;
     return `${verb} by you from your Mac: ${what}`;
   }
 
@@ -4302,6 +4318,8 @@ export class SessionService {
         // IDX-1519: Claude Code restores the session's earlier spend into a resumed call's totals; the reply's cost is the total minus it.
         const prior = this.store.lastTotalCost(session.id);
         if (prior !== undefined) opts.priorTotalCostUsd = prior;
+        // IDX-1736: the person moved this chat to another account (setAccount); Claude Code 2.1.341+ stops such a resume without the flag.
+        if (this.store.repliedUnderOtherAccount(session.id, session.profileId)) opts.allowAccountSwitch = true;
       }
       if (from.kind === 'resume') await procContext.run(ctx, () => entry.driver.resume({ ...opts, providerSessionId: from.providerSessionId, fork: from.fork, ...(from.at ? { resumeAt: from.at } : {}) }));
       else await procContext.run(ctx, () => entry.driver.start(opts));
@@ -4344,7 +4362,7 @@ export class SessionService {
         const was = this.store.getSession(sessionId)?.status;
         if (st.status === 'working' && was !== 'working') { this.stopRequested.delete(sessionId); this.store.ledgerSet(`${RESTART_RESUME.ledger.stopPrefix}${sessionId}`, undefined); }
         if (st.status === 'error') this.noteAccountRefused(sessionId, entry, st.detail);
-        this.setStatus(sessionId, st.status, { attention: st.attention, error: st.detail });
+        this.setStatus(sessionId, st.status, { attention: st.attention, error: st.detail, stop: st.stop });
         // IDX-839: a working CLI's own words about a quiet turn ("Still waiting on Gemini. It retries quietly when it is rate-limited") used to
         // stop here (only an error keeps its detail). They reach the chat's live line now, until the CLI's next output.
         if (st.status === 'working' && st.detail !== undefined && st.detail.trim() !== '') this.emit(sessionId, { type: 'activity', activity: { kind: 'note', text: st.detail } });
@@ -4434,11 +4452,14 @@ export class SessionService {
   private onMessage(sessionId: string, m: DriverMessage, launchedAs?: string): void {
     // ticket 823: the prompt this send created says it came from the phone.
     const fromPhone = m.role === 'user' && !m.partial && this.phonePrompt.delete(sessionId);
+    // ticket 1758: the person's own words are marked (a queued one keeps the mark when the CLI delivers it).
+    if (m.role === 'user' && !m.partial && this.personPrompt.delete(sessionId)) { this.personMsgs.add(m.id); if (this.personMsgs.size > 2000) this.personMsgs.delete(this.personMsgs.values().next().value as string); }
+    const fromPerson = m.role === 'user' && this.personMsgs.has(m.id);
     // ticket 1648: a limit notice the CLI wrote (Claude's rate_limit_event) belongs to the account that CLI was started with.
     const limitOwner = launchedAs ?? this.limitAccountOf(sessionId);
     const owned = limitOwner ? m.parts.map((p) => (p.type === 'notice' && p.kind === 'limit' ? { ...p, accountId: (p as { accountId?: string }).accountId ?? limitOwner } : p)) : m.parts;
     const message: Message = {
-      id: m.id, sessionId, role: m.role, parts: this.stampUsage(sessionId, fromPhone ? owned.map((p) => (p.type === 'text' ? { ...p, via: 'phone' as const } : p)) : owned), ts: m.ts,
+      id: m.id, sessionId, role: m.role, parts: this.stampUsage(sessionId, fromPhone || fromPerson ? owned.map((p) => (p.type === 'text' ? { ...p, ...(fromPhone ? { via: 'phone' as const } : {}), by: 'person' as const } : p)) : owned), ts: m.ts,
       ...(m.queued ? { queued: true } : {}),
       ...(m.parentToolUseId ? { parentToolUseId: m.parentToolUseId } : {}),
     };
@@ -4712,6 +4733,7 @@ export class SessionService {
       ...(p.blockedPath === undefined ? {} : { blockedPath: p.blockedPath }),
       ...(p.decisionReason === undefined ? {} : { decisionReason: p.decisionReason }),
       ...(p.elicitation === undefined ? {} : { elicitation: p.elicitation }),
+      ...(p.autoModeUnchecked === true ? { autoModeUnchecked: true } : {}),
     };
     const earlier = this.store.getPermission(permission.id);
     if (earlier) { this.onPermissionRevised(sessionId, earlier, p); return; }
@@ -5441,9 +5463,14 @@ export class SessionService {
   private isOwnCommand(id: string, m: { role: Message['role']; parts: Message['parts'] }): boolean {
     if (m.role !== 'user' || m.parts.length !== 1) return false;
     const p = m.parts[0]!;
-    if (p.type !== 'text' || !p.text.trim().startsWith('/')) return false;
+    if (p.type !== 'text') return false;
     const text = p.text.trim();
-    const recent = this.store.listMessages(id, { limit: CHAT_SYNC.ownCommandLookBack * 4 }).filter((x) => x.role === 'user' && !x.parentToolUseId).slice(-CHAT_SYNC.ownCommandLookBack);
+    const slash = text.startsWith('/');
+    if (text === '') return false;
+    // IDX-1755: the CLI may deliver the person's typed message bundled after a task notice or context reminder and write it back under a
+    // new id (the blocks are already stripped from its text). A plain message equal to the chat's newest prompt is that one, already on screen.
+    // Only the newest prompt counts for plain text, so a person who types the same words later in a terminal is still seen.
+    const recent = this.store.listMessages(id, { limit: CHAT_SYNC.ownCommandLookBack * 4 }).filter((x) => x.role === 'user' && !x.parentToolUseId).slice(slash ? -CHAT_SYNC.ownCommandLookBack : -1);
     return recent.some((x) => x.parts.some((q) => q.type === 'text' && q.text.trim() === text));
   }
 
@@ -5566,10 +5593,12 @@ export class SessionService {
     const now = this.deps.now();
     // IDX-1434: a CLI's own output can carry its launch line (the chat token, env, --mcp-config): never stored or shown raw.
     const lastError = status === 'error' ? (detail.error === undefined ? before.lastError : redactCliOutput(detail.error)) : undefined;
+    if (status === 'error' && detail.stop !== undefined) this.stopNotes.set(id, detail.stop); else if (status !== 'error' || detail.error !== undefined) this.stopNotes.delete(id);
     const session = this.store.updateSession(id, { status, lastError, updatedAt: now, lastEventAt: now });
     if (before.status !== status || before.lastError !== session.lastError) {
       this.emit(id, {
         type: 'status', status,
+        ...(this.stopNotes.has(id) ? { stop: this.stopNotes.get(id) } : {}),
         ...(detail.attention === undefined ? {} : { attention: detail.attention }),
         ...(session.lastError === undefined ? {} : { error: session.lastError }),
       });

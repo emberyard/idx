@@ -26,10 +26,14 @@ export async function read(opts?: {
   const rawAuth = opts?.readAuth ? safeRead(opts.readAuth) : readAuthFile(opts?.authPath ?? join(homedir(), '.grok', 'auth.json'));
   if (rawAuth === 'missing') return { error: USAGE_READERS.grok.signedOut };
   if (rawAuth === 'bad') return { error: USAGE_READERS.grok.badAuth };
-  const token = tokenFrom(rawAuth);
-  if (!token) return { error: USAGE_READERS.grok.signedOut };
-  const fetchImpl = opts?.fetch ?? defaultFetch;
+  const saved = tokenFrom(rawAuth);
+  if (!saved) return { error: USAGE_READERS.grok.signedOut };
+  const token = saved.key;
   const now = opts?.now ?? Date.now();
+  // IDX-1743: the saved access token expires a few hours after Grok last ran (Grok renews it itself). Asking with it only gets a 401, which
+  // used to read as "refused the saved sign-in" while Grok chats worked. An old token is not a sign-out: say Grok renews it, call nothing.
+  if (saved.expiresAt !== undefined && saved.expiresAt <= now) return { error: USAGE_READERS.grok.stale };
+  const fetchImpl = opts?.fetch ?? defaultFetch;
   let credits: { status: number; body: unknown };
   try { credits = await fetchImpl(CREDITS, token); } catch { return { error: USAGE_READERS.grok.failed }; }
   if (credits.status === USAGE_READERS.httpUnauthorized || credits.status === USAGE_READERS.httpForbidden) return { error: USAGE_READERS.grok.unauthorized };
@@ -84,11 +88,15 @@ function roundPct(n: number): number {
   return Math.round(n * USAGE_READERS.pctScale) / USAGE_READERS.pctScale;
 }
 
-function tokenFrom(raw: unknown): string | undefined {
+/** The saved key and, when the file says it, when it expires (`expires_at`, ISO time; written by grok 1.0.104, seen 16 Dec 2026). */
+function tokenFrom(raw: unknown): { key: string; expiresAt?: number } | undefined {
   if (!isObj(raw)) return undefined;
   for (const [key, entry] of Object.entries(raw)) {
     if (!key.startsWith('https://auth.x.ai')) continue;
-    if (isObj(entry) && typeof entry.key === 'string' && entry.key.length > 0) return entry.key;
+    if (isObj(entry) && typeof entry.key === 'string' && entry.key.length > 0) {
+      const at = typeof entry.expires_at === 'string' ? Date.parse(entry.expires_at) : NaN;
+      return Number.isFinite(at) ? { key: entry.key, expiresAt: at } : { key: entry.key };
+    }
   }
   return undefined;
 }

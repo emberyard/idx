@@ -300,8 +300,8 @@ describe('IDX-145 CLI-internal rows are not terminal turns', () => {
     await sessions.send(s.id, { text: 'back' });
     const marks = synced(s.id);
     expect(marks).toHaveLength(1);
-    // The fake CLI stores IDX's own turn under other ids, so u1/a1 read back too: 5 turns; the output line is not one.
-    expect(marks[0]!.parts[0]).toMatchObject({ type: 'synced', count: 5 });
+    // The fake CLI stores IDX's own turn under other ids: a1 reads back (4 turns); u1 is the chat's own newest prompt (IDX-1755) and the output line is not a turn.
+    expect(marks[0]!.parts[0]).toMatchObject({ type: 'synced', count: 4 });
     const all = sessions.messages(s.id, { limit: 500 }).messages;
     expect(all.find((m) => m.id === 'c1')?.parts[0]).toMatchObject({ type: 'text', text: '/model opus' });
     expect(all.find((m) => m.id === 'o1')).toMatchObject({ role: 'system', parts: [{ type: 'notice', kind: 'info', title: 'Set model to Opus' }] });
@@ -336,6 +336,31 @@ describe('IDX-1495: a slash command sent from the chat is not "from terminal"', 
     const out = sessions.messages(s.id, { limit: 500 }).messages.find((m) => m.id === 'cli-o1');
     expect(out?.parts[0]).toMatchObject({ type: 'notice', title: 'Set model to fable (claude-fable-5-2)' });
     expect(out?.parts[0]).not.toHaveProperty('detail');
+  });
+});
+
+describe('IDX-1755: a message typed in the chat, delivered bundled after a task notice, is not "from terminal"', () => {
+  const at = (n: number) => ({ lastModified: n, fileSize: n * 10, cwd: env.root }) as unknown as SDKSessionInfo;
+  it('the CLI writes the typed text back under a new id with the notice ahead of it: no marker, no second bubble', async () => {
+    const projectId = setup();
+    const s = await sessions.create({ projectId, kind: 'claude' });
+    const pid = made[0]!.providerSessionId!;
+    const own = () => sessions.messages(s.id, { limit: 500 }).messages.filter((m) => m.role === 'user');
+    await sessions.send(s.id, { text: 'hi' });
+    const hiId = own().at(-1)!.id;
+    transcripts.set(pid, { info: { ...at(1), sessionId: pid, summary: 'c' }, rows: [crow('user', hiId, 'hi')] });
+    made[0]!.events.emit('status', { status: 'working' });
+    made[0]!.events.emit('status', { status: 'done' });
+    await new Promise((r) => setTimeout(r, 20));
+    await sessions.send(s.id, { text: 'cotinnue' });
+    transcripts.set(pid, { info: { ...at(9), sessionId: pid, summary: 'c' }, rows: [crow('user', hiId, 'hi'),
+      crow('user', 'cli-b1', '<task-notification>\n<task-id>x1</task-id>\n<status>completed</status>\n</task-notification>\ncotinnue')] });
+    made[0]!.events.emit('status', { status: 'working' });
+    made[0]!.events.emit('status', { status: 'done' });
+    await new Promise((r) => setTimeout(r, 20));
+    await sessions.send(s.id, { text: 'next' });
+    expect(synced(s.id)).toHaveLength(0);
+    expect(own().filter((m) => m.parts.some((p) => p.type === 'text' && p.text.includes('cotinnue')))).toHaveLength(1);
   });
 });
 

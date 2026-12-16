@@ -106,6 +106,8 @@ export interface BuildOptionsInput {
   chrome?: boolean | undefined;
   /** IDX-401: `promptSuggestions` (a predicted next message after each turn). Read at chat start; Labs ▸ Next-step chips. */
   promptSuggestions?: boolean | undefined;
+  /** IDX-1736: `--allow-account-switch` (resume after the person moved the chat to another account). The driver sets it only for a CLI that has the flag. */
+  allowAccountSwitch?: boolean | undefined;
 }
 
 /** True when a Bash command scripts other Mac apps (osascript and friends). */
@@ -239,6 +241,7 @@ export function buildQueryOptions(i: BuildOptionsInput): Options {
       'replay-user-messages': null,
       ...(i.mcpConfig === undefined ? {} : { 'mcp-config': i.mcpConfig }),
       ...(i.chrome === true ? { chrome: null } : {}),
+      ...(i.allowAccountSwitch === true && i.resume !== undefined ? { [CLAUDE_PARITY.accountSwitch.arg]: null } : {}),
       ...(i.thinkingDisplay === undefined ? {} : { [CLAUDE_PARITY.thinkingDisplayArg]: i.thinkingDisplay }),
     },
     permissionMode: toSdkMode(i.mode),
@@ -248,6 +251,14 @@ export function buildQueryOptions(i: BuildOptionsInput): Options {
     // default"), so a live setMode('bypass') works; the session still starts in `permissionMode`.
     allowDangerouslySkipPermissions: true,
     canUseTool: i.canUseTool,
+    // IDX-1736 (SDK 0.3.339): where Auto mode's safety check is not available, the call comes to `canUseTool` (IDX's card, answered by the
+    // person) instead of being refused and ending the run with an error (0.3.337). It acts only in Auto mode, so it is set for every chat: a
+    // chat switched to Auto mid-run has it too. Bypass and the other modes never run that check, so nothing changes for them.
+    askWhenAutoModeCannotCheck: true,
+    // IDX-1736: today's delivery, written out. `settingsDelivery` unset is deprecated (0.3.345; its default is still 'argv'); the MCP default
+    // moved to 'initialize' in 0.3.333, which needs Claude Code 2.1.326+ and IDX still supports older CLIs (HARNESS_VERIFIED.claudeCode.min).
+    settingsDelivery: 'argv',
+    mcpServersDelivery: 'argv',
     ...(i.onElicitation ? { onElicitation: i.onElicitation } : {}),
     ...(i.agentProgressSummaries === undefined ? {} : { agentProgressSummaries: i.agentProgressSummaries }),
     ...(i.promptSuggestions === true ? { promptSuggestions: true } : {}),

@@ -1,14 +1,17 @@
-import { CircleAlert, Copy, FileText, RotateCw } from 'lucide-react';
-import { type ReactNode, useState } from 'react';
-import { CLAUDE_CLI, CURSOR_CLI, cursorBuildIsOld, cursorVersionFromHint, describeStopError, stopIsRetryable, GEMINI_CLI, GEMINI_ERRORS, GROK_CLI, GROK_ERRORS, STOP_ERROR } from '#config';
+import { CircleAlert, Copy, FileText, RotateCw, X } from 'lucide-react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { CLAUDE_CLI, CURSOR_CLI, cursorBuildIsOld, cursorVersionFromHint, describeStopError, stopIsRetryable, GEMINI_CLI, GEMINI_ERRORS, GROK_CLI, GROK_ERRORS, REFUSAL, SIGN_IN_STOP, STOP_ERROR } from '#config';
 import { ContinueWithAccount } from '../accounts/ContinueWithAccount';
 import { isLimitText } from '../accounts/limitText';
 import { copyText } from '../lib/clipboard';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { startFreshWithNotes } from './RecapCard';
 import { EMPTY_MESSAGES } from '../store/store';
+import { useDismissedErrors } from '../store/dismissedErrors';
+import { waitCauseOf } from '../store/needsYou';
 import { useSessionActions } from '../store/sessionActions';
 import { Button, StatusGlyph, Tooltip } from '../ui';
+import { switcherScope, useSwitcher } from '../composer/switcher/ModelSwitcher';
 
 /**
  * ticket 926: the end of a chat that stopped with an error. Desktop critique: the reason was a grey 12 px line ("This chat stopped:
@@ -30,14 +33,67 @@ export function TranscriptStopError({ sessionId }: { sessionId: string }) {
   // ticket 1158: a chat in the error state always gets the card; when the host kept no text (lastError empty) it says the plain fallback.
   const reason = useIdx((s) => (s.sessions[sessionId]?.status === 'error' ? s.sessions[sessionId]?.lastError ?? '' : null));
   const hasMessages = useIdx((s) => (s.messages[sessionId]?.length ?? 0) > 0);
+  // ticket 1753: the red Needs you mark is what Dismiss clears. `waiting` is that mark; once it is gone (here or from another place) the card folds.
+  const actions = useActions();
+  const waiting = useIdx((s) => { const x = s.sessions[sessionId]; return x !== undefined && x.status === 'error' && waitCauseOf(s, x) === 'error'; });
+  const dismissedFor = useDismissedErrors((s) => s.bySession[sessionId]);
+  const failed = reason !== null;
+  const seenWaiting = useRef(false);
+  useEffect(() => {
+    const dd = useDismissedErrors.getState();
+    if (!failed) { seenWaiting.current = false; dd.clear(sessionId); return; }
+    if (waiting) seenWaiting.current = true;
+    else if (seenWaiting.current) { seenWaiting.current = false; dd.mark(sessionId, reason ?? ''); }
+  }, [failed, waiting, sessionId, reason]);
+  const [reopened, setReopened] = useState(false);
   if (reason === null || !hasMessages || (reason !== '' && hasSetupNotice(reason))) return null;
   // ticket 1328: a usage limit is said once in the transcript (the Stopped line) and acted on in the banner above the message box. No red card, no Retry.
   if (isLimitText(reason)) return null;
+  if (dismissedFor === reason && !reopened) return <DismissedNote sessionId={sessionId} onShow={() => setReopened(true)} />;
   // ticket 68: a usage limit offers another account, by hand only.
-  return <StopErrorCard sessionId={sessionId} message={reason} extra={reason === GEMINI_ERRORS.quota ? <ContinueWithAccount sessionId={sessionId} /> : undefined} />;
+  return <StopErrorCard sessionId={sessionId} message={reason} extra={reason === GEMINI_ERRORS.quota ? <ContinueWithAccount sessionId={sessionId} /> : undefined} onDismiss={waiting ? () => void actions.dismissAttention(sessionId) : undefined} />;
 }
 
-export function StopErrorCard({ sessionId, message, extra }: { sessionId: string; message: string; extra?: ReactNode }) {
+/** ticket 1753: the card after Dismiss: one quiet line. Retry stays one click away; Show brings the card back. Nothing was deleted. */
+function DismissedNote({ sessionId, onShow }: { sessionId: string; onShow(): void }) {
+  const actions = useActions();
+  const sa = useSessionActions();
+  const lastPromptId = useIdx((s) => (s.messages[sessionId] ?? EMPTY_MESSAGES).findLast((m) => m.role === 'user')?.id ?? null);
+  const retry = () => { if (lastPromptId) void sa.retryPrompt(sessionId, lastPromptId); else void actions.retrySession(); };
+  return (
+    <div data-testid="session-stopped-dismissed" data-stop-card={sessionId} className="transcript-card flex flex-wrap items-center gap-2 px-4 py-2 text-sm text-muted-foreground">
+      <span>{STOP_ERROR.dismissedNote}</span>
+      <Button size="sm" variant="ghost" onClick={retry}><RotateCw aria-hidden />{lastPromptId ? STOP_ERROR.retry : STOP_ERROR.restart}</Button>
+      <Button size="sm" variant="ghost" onClick={onShow}>{STOP_ERROR.showAgain}</Button>
+    </div>
+  );
+}
+
+
+export type SignInCheck = 'checking' | 'signed-in' | 'signed-out' | 'unknown';
+
+/**
+ * ticket 1743: the CLI's "not logged in" is often passing (the account is still signed in a moment later). Before the card repeats it, it
+ * asks the chat's own account once (`account.status`, the CLI's own read-only status call). Only a clear "not signed in" says signed out;
+ * a slow or failed check says it could not check, never signed out.
+ */
+export function useSignInCheck(profileId: string | undefined, active: boolean, message: string): SignInCheck | null {
+  const client = useClient();
+  const [state, setState] = useState<SignInCheck | null>(active ? 'checking' : null);
+  useEffect(() => {
+    if (!active || !profileId) { setState(active ? 'unknown' : null); return; }
+    let live = true;
+    setState('checking');
+    client.call('account.status', { id: profileId, patient: true }).then(
+      (st) => { if (live) setState(st.state === 'signed-in' ? 'signed-in' : st.state === 'not-signed-in' || st.state === 'expired' ? 'signed-out' : 'unknown'); },
+      () => { if (live) setState('unknown'); },
+    );
+    return () => { live = false; };
+  }, [client, profileId, active, message]);
+  return state;
+}
+
+export function StopErrorCard({ sessionId, message, extra, onDismiss }: { sessionId: string; message: string; extra?: ReactNode; /** ticket 1753: given only while the chat waits on you for this error: Dismiss clears that mark. */ onDismiss?: (() => void) | undefined }) {
   const actions = useActions();
   const client = useClient();
   const store = useIdxStore();
@@ -49,11 +105,32 @@ export function StopErrorCard({ sessionId, message, extra }: { sessionId: string
     if (!g) return undefined;
     try { return new URL(g).host; } catch { return undefined; }
   });
-  const { reason, detail, command } = describeStopError(message, { gatewayHost });
-  const retryable = stopIsRetryable(message);
+  const profileId = useIdx((st) => st.sessions[sessionId]?.profileId);
+  const accountName = useIdx((st) => st.profiles.find((p) => p.id === st.sessions[sessionId]?.profileId)?.label) ?? SIGN_IN_STOP.copy.thisAccount;
+  // Ticket 1750: ONE kind per card. A refusal is named by the driver (`lastStop`), never read from the words; the other kinds read the text
+  // only when no stop was named, and only the first that matches counts. A model name or any sentence inside the text cannot change the kind.
+  const stop = useIdx((st) => st.sessions[sessionId]?.lastStop);
+  const refused = stop?.kind === 'refusal';
+  const goneText = STOP_ERROR.conversationGonePattern.test(message);
+  const signInText = SIGN_IN_STOP.pattern.test(message);
+  const kind: 'refusal' | 'gone' | 'signin' | 'plain' = refused ? 'refusal' : goneText ? 'gone' : signInText ? 'signin' : 'plain';
+  const signIn = useSignInCheck(profileId, kind === 'signin', message);
+  const described = describeStopError(message, { gatewayHost });
+  const command = kind === 'plain' ? described.command : null;
+  // The agent's own words stay behind Details when the card says the checked answer instead.
+  const detail = signIn !== null ? described.detail ?? message : described.detail;
+  const reason = signIn === null ? described.reason
+    : signIn === 'checking' ? SIGN_IN_STOP.copy.checking(accountName)
+    : signIn === 'signed-in' ? SIGN_IN_STOP.copy.stillSignedIn(accountName)
+    : signIn === 'signed-out' ? SIGN_IN_STOP.copy.signedOut(accountName)
+    : SIGN_IN_STOP.copy.couldNotCheck(accountName);
+  const retryable = !refused && stopIsRetryable(message);
+  // The same model usually refuses again, so the card also offers this chat's own model picker.
+  const projectId = useIdx((st) => st.sessions[sessionId]?.projectId);
+  const chooseModel = () => { if (projectId !== undefined) useSwitcher.getState().open(switcherScope(sessionId, projectId), 'search'); };
   const [open, setOpen] = useState(false);
   // ticket 1183 (UX-55): when the CLI no longer has the conversation Retry fails the same way, so the card's one primary action is a fresh start with notes.
-  const gone = STOP_ERROR.conversationGonePattern.test(message);
+  const gone = kind === 'gone';
   const retry = () => { if (lastPromptId) void sa.retryPrompt(sessionId, lastPromptId); else void actions.retrySession(); };
   const retryHint = lastPromptId ? STOP_ERROR.retryHint : STOP_ERROR.restartHint;
   return (
@@ -65,10 +142,17 @@ export function StopErrorCard({ sessionId, message, extra }: { sessionId: string
         <div className="min-w-0 flex-1">
           {/* R2-14: a title and the reason under it; the red is the icon alone (no rail). */}
           {/* ticket 1183: said once. A reason that starts with the title ("The agent stopped before it answered.") is the title line itself. */}
-          <p data-testid="stop-reason" className="card-title">{reason}</p>
+          <p data-testid="stop-reason" className="card-title">{refused ? message : reason}</p>
           <div className="mt-3 flex flex-wrap items-center gap-2">
             {gone ? (
               <Tooltip label={STOP_ERROR.startFreshHint}><Button size="sm" variant="primary" onClick={() => void startFreshWithNotes(client, actions, store, sessionId)}>{STOP_ERROR.startFresh}</Button></Tooltip>
+            ) : signIn === 'signed-out' ? (
+              <>
+                <Button size="sm" variant="primary" onClick={() => actions.openSettings('profiles')}>{SIGN_IN_STOP.copy.signIn}</Button>
+                <Tooltip label={retryHint}><Button size="sm" variant="secondary" aria-description={retryHint} onClick={retry}>
+                  <RotateCw aria-hidden />{lastPromptId ? STOP_ERROR.retry : STOP_ERROR.restart}
+                </Button></Tooltip>
+              </>
             ) : command ? (
               <Button size="sm" variant="primary" onClick={() => void copyText(command, STOP_ERROR.copyCommand)}><Copy aria-hidden />{STOP_ERROR.copyCommand}</Button>
             ) : (
@@ -76,12 +160,18 @@ export function StopErrorCard({ sessionId, message, extra }: { sessionId: string
                 <RotateCw aria-hidden />{lastPromptId ? STOP_ERROR.retry : STOP_ERROR.restart}
               </Button></Tooltip>
             )}
+            {signIn === 'unknown' ? <Button size="sm" variant="quiet" onClick={() => actions.openSettings('profiles')}>{SIGN_IN_STOP.copy.openAccounts}</Button> : null}
             <Button size="sm" variant="quiet" aria-expanded={open} onClick={() => setOpen((o) => !o)}>{open ? STOP_ERROR.hideDetail : STOP_ERROR.details}</Button>
+            {refused ? <Tooltip label={REFUSAL.chooseModelHint}><Button size="sm" variant="secondary" data-testid="refusal-choose-model" onClick={chooseModel}>{REFUSAL.chooseModel}</Button></Tooltip> : null}
+            {refused ? <Tooltip label={REFUSAL.continueNewHint}><Button size="sm" variant="secondary" data-testid="refusal-continue-new" aria-description={REFUSAL.continueNewHint} onClick={() => void startFreshWithNotes(client, actions, store, sessionId)}>{REFUSAL.continueNew}</Button></Tooltip> : null}
             {extra}
+            {onDismiss ? <Tooltip label={STOP_ERROR.dismissHint}><Button size="sm" variant="ghost" data-testid="stop-dismiss" onClick={onDismiss}><X aria-hidden />{STOP_ERROR.dismiss}</Button></Tooltip> : null}
           </div>
           {open ? (
             <div className="mt-3 flex flex-col gap-2">
-              {detail !== null ? (
+              {refused ? (
+                <pre data-testid="stop-detail" className="max-h-tray-list-max overflow-y-auto whitespace-pre-wrap break-words rounded-md bg-well px-3 py-2 type-code text-well-foreground">{[REFUSAL.stopReason, stop?.model ? REFUSAL.modelLine(stop.model) : null, message].filter(Boolean).join('\n')}</pre>
+              ) : detail !== null ? (
                 <pre data-testid="stop-detail" className="max-h-tray-list-max overflow-y-auto whitespace-pre-wrap break-words rounded-md bg-well px-3 py-2 type-code text-well-foreground">{detail}</pre>
               ) : null}
               <div className="flex flex-wrap items-center gap-2">

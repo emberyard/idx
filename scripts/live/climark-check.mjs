@@ -107,7 +107,7 @@ try {
   for (const c of CHATS) {
     const m = await marksIn(C, `[data-chat-row="${c.sid}"] [data-cli-mark]`);
     const hover = await C.eval(`document.querySelector('[data-chat-row="${c.sid}"] button')?.getAttribute('aria-description') ?? ''`);
-    // IDX-1433 (v5 sidebar, IDX-1259): the CLI mark is the leading glyph of every chat row, Claude included; the hover text still names the CLI.
+    // IDX-1433 (v5 sidebar, IDX-1259): the CLI mark is on every chat row, Claude included (ticket 1746: in its own slot at the right, before the time); the hover text still names the CLI.
     const ok = m.length === 1 && m[0].agent === c.agent && m[0].brand === c.agent && m[0].name.startsWith(`Runs on ${c.product}`) && hover.includes(`Runs on ${c.product}`);
     check(`sidebar: the ${c.agent} chat row names "${c.product}" (company mark and hover text)`, ok, { m, hover });
   }
@@ -144,8 +144,8 @@ try {
   const before = await marksIn(C, '[data-project-row][data-expanded] [data-cli-mark]');
   const claudeHover = await C.eval(`document.querySelector('[data-chat-row="${CHATS[0].sid}"] button')?.getAttribute('aria-description') ?? ''`);
   const needsNow = await C.eval(`(() => { const e = document.createElement('span'); e.style.color = 'var(--idx-attn-needs)'; document.body.append(e); const c = getComputedStyle(e).color; e.remove(); return c; })()`);
-  const paintedDefault = (agent) => (agent === 'grok' || agent === 'cursor' ? 'colour' : 'colour');
-  check('colour by default: every list mark (Claude included, IDX-1433) keeps its company mark in colour, none is the Needs you amber, and Claude is named in the hover text', before.length === 5 && before.every((m) => m.tone === 'colour' && m.brand && m.brandTone === paintedDefault(m.agent) && m.colour !== needsNow) && claudeHover.includes('Runs on Claude'), { before, claudeHover, needsNow });
+  // ticket 1756: the sidebar's chat rows are in company colours by default (the mark of every chat, Claude included), the first thing on the row; a stored Monochrome choice is kept.
+  check('sidebar rows are in company colour by default: every list mark (Claude included) is the company mark, none is the Needs you amber, and Claude is named in the hover text', before.length === 5 && before.every((m) => m.tone === 'colour' && m.brand && m.colour !== needsNow) && claudeHover.includes('Runs on Claude'), { before, claudeHover, needsNow });
   await T(C, 'return s.prefs.getState().update({ cliMarkColour: true })');
   await sleep(400);
   for (const t of ['dark', 'light']) {

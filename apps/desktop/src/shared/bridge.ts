@@ -179,7 +179,7 @@ export interface MainDiagnostics {
   main: { pid: number; uptimeMs: number; rssBytes: number };
   host: { pid: number | null; restarts: number; lastDown: { ts: number; reason: string } | null };
   startupMs: number | null;
-  disk: { totalBytes: number; parts: Array<{ label: string; bytes: number }> };
+  disk: { totalBytes: number; parts: Array<{ label: string; bytes: number }>; measuring?: boolean };
   crashDumps: number;
   logs: Array<{ name: string; bytes: number }>;
   errors: ErrorRecord[];

@@ -45,7 +45,7 @@ export function MasterRow({ projectId, nested }: { projectId: string; nested: bo
           {counts !== null && counts.open > 0 ? <OpenCount n={counts.open} scope="project" /> : null}
         </span>
       ) } : {})}
-      rootProps={{ 'data-menu-open': c.menuOpen || undefined } as never}
+      rootProps={{ 'data-menu-open': c.menuOpen || undefined } as never} trailingOverlay
       trailing={<RowActions inRow label="Chat actions" menuOpen={c.menuOpen} onMenuOpenChange={c.setMenuOpen} dotsRef={c.dots} entries={() => c.entries(active)} />}
       onClick={() => { if (c.poppedViewId) void preload().views.focus(c.poppedViewId); else void actions.openMaster(projectId); }}
       controlProps={{ className: cn(nested && ROW_NESTED), 'data-master-row': projectId, 'aria-description': C.rowHover(name), ...(c.poppedViewId ? { 'data-popped': '' } : {}), ...c.rowProps, ...(masterId !== null ? { onDoubleClick: () => c.setRenaming(true) } : {}) }} />

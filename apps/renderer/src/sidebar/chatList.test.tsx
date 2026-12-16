@@ -206,7 +206,7 @@ describe('IDX-688 one activity time drives both the label and the order', () => 
     chat(3, 0, { lastActivityAt: now - 10 * 3_600_000, lastEventAt: now - 3 * DAY_MS }),
     chat(4, 0, { lastActivityAt: now - 3_600_000 }),
   ].map((c) => [c.id, c]));
-  const ageOf = (id: string) => new Date(document.querySelector(`[data-sidebar-section="other-projects"] [data-chat-row="${id}"] [data-age]`)!.getAttribute('datetime')!).getTime();
+  const ageOf = (id: string) => new Date(document.querySelector(`[data-sidebar-section="other-projects"] [data-chat-row="${id}"] [data-row-age-rest]`)!.getAttribute('datetime')!).getTime();
 
   it('each row shows its activity time and the rows read newest to oldest top-down', () => {
     const s = mixed();
@@ -228,11 +228,11 @@ describe('IDX-688 one activity time drives both the label and the order', () => 
 });
 
 describe('Recents rows carry the agent mark (IDX-1259)', () => {
-  it('a chat with no project shows the mark of its agent before the title', () => {
+  it('a chat with no project shows the mark of its agent in its slot after the title', () => {
     const q = makeProject({ id: 'q1', name: 'Plan the trip', kind: 'sandbox', path: '/tmp/q1' });
     const s = makeSession({ id: 'qs', projectId: 'q1', kind: 'grok', title: 'Plan the trip', lastEventAt: now });
     renderWithIdx(<Sidebar />, { state: { ...ready, projects: { p1: project, q1: q }, sessions: { qs: s }, activeProjectId: 'p1', windowProjectIds: ['p1'] } });
     const row = document.querySelector('[data-quick-chat="q1"]')!;
-    expect(row.querySelector('[data-row-leading] [data-cli-mark="grok"]')).not.toBeNull();
+    expect(row.querySelector('[data-agent-slot] [data-cli-mark="grok"]')).not.toBeNull();
   });
 });

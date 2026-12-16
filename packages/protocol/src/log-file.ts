@@ -258,6 +258,33 @@ export function readTail(path: string, maxBytes: number): string {
   }
 }
 
+/**
+ * Bytes under a folder, in one pass and without blocking the caller's event loop (ticket 1751): every directory read and stat is awaited, so
+ * a 150,000-file data folder is measured in the background while the app keeps answering. `groups` are top-level names; each file is
+ * counted into its group (by its first path part) and into the total. Files only, symlinks not followed, stops after `maxEntries`.
+ */
+export async function folderUsageAsync(dir: string, groups: readonly string[], maxEntries = 200_000): Promise<{ total: number; groups: Record<string, number> }> {
+  const { readdir, stat } = await import('node:fs/promises');
+  const out: Record<string, number> = Object.fromEntries(groups.map((g) => [g, 0]));
+  let total = 0;
+  let seen = 0;
+  const walk = async (d: string, group: string | null): Promise<void> => {
+    let entries: import('node:fs').Dirent[];
+    try { entries = await readdir(d, { withFileTypes: true }); } catch { return; }
+    for (const e of entries) {
+      if (++seen > maxEntries) return;
+      const p = join(d, e.name);
+      const g = group ?? (groups.includes(e.name) ? e.name : null);
+      if (e.isDirectory()) await walk(p, g);
+      else if (e.isFile()) {
+        try { const n = (await stat(p)).size; total += n; if (g !== null) out[g] = (out[g] ?? 0) + n; } catch { /* raced */ }
+      }
+    }
+  };
+  await walk(dir, null);
+  return { total, groups: out };
+}
+
 /** Total bytes under a folder (files only, symlinks not followed). */
 export function folderBytes(dir: string, maxEntries = 200_000): number {
   let total = 0;

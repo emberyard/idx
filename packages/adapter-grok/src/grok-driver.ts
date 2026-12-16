@@ -5,13 +5,13 @@ import { dirname, extname } from 'node:path'
 import { resolvedChangePath, takeFileMentions } from '@idx/protocol'
 import { unreadablePictures } from '@idx/protocol'
 import { editPathsOf, editsAutoAllowed } from '@idx/protocol/safe-path'
-import { GROK_CLI, GROK_ERRORS, INTERRUPT, MODELS, STEP_ROWS } from '@idx/protocol/config'
+import { GROK_CLI, GROK_ERRORS, INTERRUPT, MODELS, refusalMessage, safeModelId, STEP_ROWS } from '@idx/protocol/config'
 import { AlwaysAllowMemory } from '@idx/protocol/command-steps'
 import { diagnoseStart, startNoOutputMs } from '@idx/protocol/config-start-failure'
 import {
   acpMcpServers,
   type CommandInfo, type DriverEvents, type EffortId, type DriverMessage, type DriverPermission, type FileChange, type IdxPermissionMode, type ModelOption, type Part,
-  type PermissionAnswer, type ResumeOptions, type SendInput, type SessionDriver, type SessionStatus, type StartOptions,
+  type DriverStop, type PermissionAnswer, type ResumeOptions, type SendInput, type SessionDriver, type SessionStatus, type StartOptions,
 } from '@idx/protocol/driver'
 import { AcpClosedError, AcpConnection, AcpRequestError, realAcpSpawn, type AcpSpawn } from './acp-connection.js'
 import type {
@@ -809,7 +809,11 @@ export class GrokDriver implements SessionDriver {
       return
     }
     if (turn.interrupted || result?.stopReason === 'cancelled') { this.#setStatus('idle'); return }
-    if (result?.stopReason === 'refusal') { this.#setStatus('error', 'Grok declined to answer this prompt.'); return }
+    if (result?.stopReason === 'refusal') {
+      const model = safeModelId(this.#currentModel ?? this.#model, this.#models.map((m) => m.modelId));
+      this.#setStatus('error', refusalMessage(model, 'Grok'), { kind: 'refusal', ...(model ? { model } : {}) })
+      return
+    }
     if (result?.stopReason === 'max_tokens' || result?.stopReason === 'max_turn_requests') {
       this.#setStatus('done', result.stopReason === 'max_tokens' ? 'Stopped at the output token limit.' : 'Stopped at the turn limit.')
       return
@@ -936,10 +940,10 @@ export class GrokDriver implements SessionDriver {
 
   #handshakeMs(): number { return this.#d.handshakeTimeoutMs ?? GROK_CLI.handshakeTimeoutMs }
 
-  #setStatus(s: SessionStatus, detail?: string): void {
+  #setStatus(s: SessionStatus, detail?: string, stop?: DriverStop): void {
     this.#status = s
     const att = s === 'needs_you' ? 'permission' : s === 'done' ? 'done' : s === 'error' ? 'error' : undefined
-    this.events.emit('status', { status: s, ...(att ? { attention: att } : {}), ...(detail ? { detail } : {}) })
+    this.events.emit('status', { status: s, ...(att ? { attention: att } : {}), ...(detail ? { detail } : {}), ...(stop ? { stop } : {}) })
   }
 }
 

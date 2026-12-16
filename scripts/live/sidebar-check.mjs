@@ -204,8 +204,8 @@ try {
     // IDX-1433: design v5 has no Needs you section and no "This project" section in a main window: ticket 1728: a pinned chat stays in its project, first in its list (no Pinned group); Projects (every open project, the one in front included), then Chats.
     // ticket 1563: one column, no switch: Needs you only while a chat waits, then the Chats section, then the Projects section (each folds, remembered).
     check('no Chats | Projects switch', await C.eval(`!document.querySelector('[data-testid=sidebar-switch], [data-testid=sidebar-switch-chats], [data-testid=sidebar-switch-projects]')`), null);
-    check('One column: Chats, then Projects (no Pinned group, no This project section)', JSON.stringify((await sections(C)).filter((x) => x !== 'needs-you')) === JSON.stringify(['quick-chats', 'other-projects']), await sections(C));
-    check('Chats: the chats with no project in one list under a folding header with an All action', await C.eval(`!!document.querySelector('[data-section-id=chats] [data-section-toggle]') && !!document.querySelector('[data-section-id=chats] [data-testid=chats-head-all-chats]') && document.querySelectorAll('[data-sidebar-section=quick-chats] [data-quick-chat]').length >= 1`), await sections(C));
+    check('One column: Projects, then Chats without a project (no Pinned group, no This project section; ticket 1746)', JSON.stringify((await sections(C)).filter((x) => x !== 'needs-you')) === JSON.stringify(['other-projects', 'quick-chats']), await sections(C));
+    check('Chats: the chats with no project in one list under a folding header with + and a menu (All chats is its first entry)', await C.eval(`!!document.querySelector('[data-section-id=chats] [data-section-toggle]') && !!document.querySelector('[data-section-id=chats] [data-testid=chats-head-menu]') && document.querySelectorAll('[data-sidebar-section=quick-chats] [data-quick-chat]').length >= 1`), await sections(C));
     // Each section folds and remembers; folding Projects lets Chats fill the column, and the folded header is one line.
     await C.eval(`document.querySelector('[data-section-toggle=projects]')?.click()`);
     await until('projects folded', () => C.eval(`document.querySelector('[data-section-toggle=projects]')?.getAttribute('aria-expanded') === 'false'`), 4000).catch(() => null);
@@ -238,8 +238,8 @@ try {
       const words = (t) => t.toLowerCase().replace(/…$/, '').split(/[^\\p{L}\\p{N}]+/u).filter(Boolean).join(' ');
       return {
         rows: rows.length,
-        // IDX-1259 (#1137, DESIGN-V3 §2): the state mark sits at the right edge ([data-row-mark]); an idle row has no mark and reserves no slot.
-        glyphFirst: rows.every((b) => { const row = b.closest('[data-chat-row], [data-quick-chat]') ?? b; const mark = row.querySelector('[data-row-mark]'); const g = mark?.querySelector('[role=img]'); return mark ? !!g && !!(g.getAttribute('aria-label') || g.getAttribute('title')) : true; }),
+        // IDX-1259 (#1137, DESIGN-V3 §2): ticket 1756: the state mark sits at the right ([data-row-meta] [data-r2]); an idle row has no mark and keeps an empty slot; the agent mark leads.
+        glyphFirst: rows.every((b) => { const row = b.closest('[data-chat-row], [data-quick-chat]') ?? b; const mark = row.querySelector('[data-row-meta] [data-r2]'); const g = mark?.querySelector('[role=img]'); if (mark && !g) return true; return mark ? !!g && !!(g.getAttribute('aria-label') || g.getAttribute('title')) : true; }),
         repeats: rows.filter((b) => { const t = b.querySelector('span.truncate')?.textContent ?? ''; const p = b.querySelector('[data-preview]')?.textContent ?? ''; return p && t && (words(p).startsWith(words(t)) || words(t).startsWith(words(p))); }).length,
         badges: [...nav.querySelectorAll('[data-mode-badge]')].map((e) => e.closest('[data-chat-row]')?.getAttribute('data-chat-row') ?? e.closest('[data-project-row]')?.getAttribute('data-project-row') ?? 'other'),
         modeText: /Mode:/.test(nav.innerText),
@@ -251,7 +251,7 @@ try {
     check('IDX-382 every chat row mark (right edge) is a labelled status glyph; an idle row has none', rules.rows >= 4 && rules.glyphFirst, rules);
     check('IDX-382 no row repeats its title as its preview (second line on)', rules.repeats === 0 && rules.rows > 0, rules);
     await C.eval(`window.__idxTest.prefs.getState().update({ sidebarItems: {} })`);
-    check('IDX-755 Bypass is the composer chip only: the seeded Bypass chat leads with its danger mark (never "Mode:" text) and no other row carries a mode badge', JSON.stringify(rules.badges) === '["00000000-0000-4000-8000-000000000001"]' && !rules.modeText, rules);
+    check('ticket 1756 no chat row carries a mode badge (the hover text names the mode), and no "Mode:" text', rules.badges.every((b) => !/^0{8}-0{4}-4000-8000-/.test(b)) && !rules.modeText, rules);
     check('IDX-790 no per-project New chat row while the project has chats; every section header in one style; every time says what it counts', rules.newChatLines === 0 && rules.headers === 1 && rules.ages, rules);
 
     // 2. A waiting chat is counted on the attention bell and is a row with the needs mark under its own project (IDX-1433: the Needs you section and its rows are gone; the project list and the Inbox icon's count carry it).

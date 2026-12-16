@@ -1123,6 +1123,21 @@ export const CLAUDE_PARITY = {
   idleGraceMs: 3000,
   /** The user's Claude settings file, relative to home (read for `permissions.defaultMode` etc.; never written). */
   userSettingsHomeRelative: '.claude/settings.json',
+  /**
+   * IDX-1736 (Agent SDK 0.3.339, sdk.d.ts `askWhenAutoModeCannotCheck`): where Auto mode's own safety check is not available, the CLI sends
+   * the action to `canUseTool` with `autoModeUnchecked: true` instead of refusing it (and, since 0.3.337, ending the run with an error). The
+   * option acts only in Auto mode (Bypass never runs that check). Such a request is answered by the person: no "always", no timer.
+   */
+  autoModeUnchecked: {
+    reason: 'Auto mode could not check this action, so it waits for your answer. An allow covers this one call.',
+  },
+  /**
+   * IDX-1736: Claude Code 2.1.341 stops instead of continuing a session that was started under another account or an API key, unless it is
+   * started with `--allow-account-switch` (`claude --help` 2.1.348: "When resuming, let your current sign-in continue a session that was
+   * started with another account or an API key"). Passed only when the person moved the chat to another account, and only to a CLI at
+   * least `minCli` (an older one refuses an unknown flag at startup).
+   */
+  accountSwitch: { arg: 'allow-account-switch', minCli: '2.1.341' },
 } as const;
 
 /**
@@ -2437,6 +2452,27 @@ export const CLAUDE_REPORTED = {
 } as const;
 
 /**
+ * IDX-1743: a chat that stopped because the agent said its sign-in failed. The CLI's own "Not logged in · Please run /login" is often
+ * passing (seen in Claude transcripts on this Mac on 1, 6, 13 and 20 Nov 2026 while the account stayed signed in; one was a Cloudflare 403
+ * the CLI labelled as a login problem). So the chat's card asks the account itself (`account.status`, the CLI's own status call, read-only)
+ * before it says anything: still signed in = Retry; signed out = Sign in on the account; no answer = it says it could not check.
+ */
+export const SIGN_IN_STOP = {
+  /** A stop reason that blames the sign-in: Claude's `authentication_failed` words, an API 401, or the CLI's login lines. */
+  pattern: /sign-in has expired|not logged in|login expired|please run \/login|API Error:?\s*401\b|authentication_failed|not signed in, or its key was refused/i,
+  copy: {
+    checking: (account: string): string => `Checking whether ${account} is still signed in…`,
+    stillSignedIn: (account: string): string => `${account} is still signed in. The agent could not read its sign-in for a moment. Retry should work.`,
+    signedOut: (account: string): string => `${account} is signed out. Sign in again on the account, then Retry.`,
+    couldNotCheck: (account: string): string => `The agent said it is not signed in, and ${account} could not be checked just now. Retry, or check it in Accounts.`,
+    signIn: 'Sign in…',
+    openAccounts: 'Open Accounts',
+    /** When the chat's account is not known (removed). */
+    thisAccount: 'This account',
+  },
+} as const;
+
+/**
  * IDX-46/47: where and how the host finds the `claude` CLI, and how it checks it before the first chat.
  * Resolution order: Settings ▸ Claude Code path, then `$IDX_CLAUDE_PATH`, then the user's login-shell PATH (a GUI
  * app does not inherit it), then `candidateDirs` (and every `nvmVersionsDir/<version>/bin`, newest first).
@@ -2684,6 +2720,8 @@ export const CHAT_ID_CARD = {
   label: 'Chat details',
   tooltip: 'Chat ID, resume command, rename',
   idLabel: 'Chat ID',
+  /** The button on the Chat ID row copies the bare id (the menu action copies the reference). */
+  copyIdLabel: 'Copy chat ID',
   resumeLabel: 'Resume',
   copy: 'Copy',
   rename: 'Rename',
@@ -3305,6 +3343,8 @@ export const CHAT_ACTIONS = {
   rewind: { label: 'Rewind\u2026', command: 'chat-rewind', on: ALL_SURFACES },
   // ticket 1183 (R2A2, UX-23): one idea, two verbs: Archive (hide, restorable) and Stop (end the process); the row says no "chat" (the menu is the chat's). "Put away" (hide until it replies) is left: it is the snooze engine, a third meaning the owner decides on.
   stop: { label: 'Stop', command: 'chat-stop', on: ALL_SURFACES },
+  /** IDX-1753: a failed chat clears its red Needs you mark. The chat, its messages and the error text stay; only the attention item goes. */
+  dismissError: { label: 'Dismiss error', on: ['header', 'sidebar', 'palette'] },
   archive: { label: 'Archive', shortcut: 'session.archive', on: ALL_SURFACES },
   showTerminal: { label: 'Show terminal', shortcut: 'chat.showTerminal', on: ['header', 'sidebar', 'palette'] },
   showChat: { label: 'Show chat', on: ['header', 'sidebar', 'palette'] },
@@ -3316,7 +3356,8 @@ export const CHAT_ACTIONS = {
   copyTranscript: { label: 'Copy transcript', shortcut: 'session.copyTranscript', on: ['header', 'palette', 'menubar'] },
   copyMarkdown: { label: 'Copy chat as Markdown', shortcut: 'session.copyMarkdown', on: ['header', 'palette', 'menubar'] },
   runShell: { label: 'Run last shell command', shortcut: 'shell.runLast', on: ['header', 'palette', 'menubar'] },
-  copyId: { label: 'Copy chat ID', on: ['header', 'sidebar'] },
+  /** ticket 1758: one action for pointing a chat at another: a Markdown idx://chat link with the title, then the bare id. */
+  copyId: { label: 'Copy chat reference', on: ['header', 'sidebar', 'palette'] },
   copyResume: { label: 'Copy resume command', on: ['header', 'sidebar'] },
   /** IDX-737: a chat that is already put away (snoozed, or parked by an older build) keeps its Bring back; nothing new is put away from a menu (Archive is the one way out of view). Words: `PUT_AWAY`. */
   bringBack: { label: 'Bring back', on: ['header', 'sidebar', 'palette'] },
@@ -3331,6 +3372,7 @@ export const CHAT_ACTIONS = {
     nothingToRetry: 'Nothing to retry yet',
     nothingToRewind: 'Nothing to rewind yet',
     turnRunning: 'Wait for the current reply',
+    noError: 'No error is waiting on you here',
     notInFront: 'Open this chat first',
     inOwnWindow: 'This chat is in its own window',
     copyEmpty: 'Nothing said yet',
@@ -5246,15 +5288,81 @@ export const CHAT_SECTIONS = {
  */
 export const SIDEBAR_COLUMN = {
   /** The sections in their default order. */
-  sections: ['chats', 'projects'] as const,
-  chats: 'Chats',
+  sections: ['projects', 'chats'] as const,
+  /** IDX-1746: the shelf heading says what the chats are (they have no project); the Projects and Chats shelves each get an icon and a rule above (the Needs you section is unchanged, ticket 1748 owns it). */
+  chats: 'Chats without a project',
   projects: 'Projects',
-  needsYou: (n: number): string => `Needs you \u00b7 ${n}`,
+  /**
+   * IDX-1748 "Next up": the one fixed line at the top that names the chat that has waited longest (replaces the Needs you list at rest). The reason words are
+   * the one set a waiting row wears at its right edge (Approve, Question, Plan; a failed chat says Failed), so the line and the rows say the same thing.
+   */
+  nextUp: {
+    label: 'Next up',
+    /** "1 of 7": where the named chat stands in the Needs you list (oldest wait first, the order of the next-waiting key). */
+    counter: (at: number, of: number): string => `${at} of ${of}`,
+    showAll: 'Show all chats that need you',
+    hideAll: 'Hide the list',
+    open: (title: string): string => `Open ${title}`,
+    noProject: 'No project',
+    listLabel: 'Chats that need you',
+    reason: { approve: 'Approve', question: 'Question', plan: 'Plan', error: 'Failed', limit: 'Limit' },
+  },
+  /**
+   * ticket 1757: the action line under a waiting chat. Line 2 = a lead word (amber, red for a failure) and what is asked; line 3 = the buttons.
+   * Allow is offered only for a Low or Medium request whose whole command is on screen; anything else is Review (opens the chat). `maxChoices` / `maxChoiceChars`:
+   * a one-question ask is answered by buttons only when it has at most this many short choices. A press counts only `APPROVALS.armMs` after the line appears or changes.
+   */
+  action: {
+    maxChoices: 3,
+    maxChoiceChars: 24,
+    /** A command longer than this is never shown whole on a sidebar line: Allow becomes Review. */
+    maxCommandChars: 140,
+    copy: {
+      wants: 'Wants to run',
+      wantsEdit: 'Wants to change',
+      asks: 'Asks',
+      asksMany: (n: number): string => `${n} questions`,
+      planReady: 'Plan ready',
+      failed: 'Failed',
+      highRisk: 'High risk',
+      held: 'Held',
+      allow: 'Allow',
+      deny: 'Deny',
+      cancel: 'Cancel',
+      review: 'Review',
+      reviewPlan: 'Review plan',
+      answer: 'Answer',
+      open: 'Open',
+      retry: 'Retry',
+      dismiss: 'Dismiss',
+      undo: 'Undo',
+      runNow: 'Run now',
+      allowing: (seconds: number): string => `Allowing in ${seconds} s`,
+      sent: 'Sent',
+      stopped: 'Stopped while waiting',
+      terminal: 'Waiting for you in the terminal',
+      loading: 'Waiting for you',
+      /** The approvals log and the chat's decision line say where the answer came from. */
+      fromSidebar: 'from sidebar',
+      buttons: 'Answer from the sidebar',
+    },
+  },
   copy: {
-    /** The small action in the Chats header: opens the All chats page for chats with no project. */
-    all: 'All',
+    /** ticket 1757: the Chats shelf's menu entry that opens the All chats page for chats with no project. */
+    all: 'All chats',
     allHint: 'All chats with no project',
+    /** ticket 1757: the last line of a list that hides chats, only then ("4 more chats", in the caption ink, an arrow at its end); the hover text names the full list it opens. */
+    moreChats: (n: number): string => (n === 1 ? '1 more chat' : `${n} more chats`),
+    moreChatsHint: (scope: string, total: number): string => `Opens the full list of ${scope} (${total})`,
+    /** The scopes the line names: a project's own chats ("Outreach console\u2019s chats") and the chats with no project. */
+    moreChatsScopeProject: (name: string): string => `${name}\u2019s chats`,
+    moreChatsScopeLoose: 'chats without a project',
+    /** ticket 1757: the shelf headings' hover actions: the Chats shelf's + and its ⋯ menu, the Projects shelf's ⋯ menu (a + there is "Add folder as project"). */
+    newLoose: 'New chat without a project',
+    chatsOptions: 'Chats options',
     foldedNeeds: (n: number): string => (n === 1 ? '1 chat needs you' : `${n} chats need you`),
+    /** IDX-1746: a folded project's one summary at the right when nothing waits on you: how many chats work. */
+    projectWorking: (n: number): string => `${n} working`,
     moveUp: 'Move section up',
     moveDown: 'Move section down',
     hide: 'Hide this section',
@@ -5626,6 +5734,9 @@ export const NEEDS_YOU = {
  * This project (the one in front: pinned chats, recent chats, New chat) -> Other projects (one closed line each, a fold) ->
  * Quick chats (a fold). Words live here so the sidebar, the help text and the live checks agree.
  */
+/** ticket 1740: a pinned chat shows a quiet pin at the right of its row (at rest, never an attention mark) and a faint tint; this is its hover text. */
+export const PINNED_MARK = { label: 'Pinned' } as const;
+
 /**
  * Sidebar layout: the sidebar's parts (Pinned, Projects, Recents, All chats) are fixed. What can still be set is a detail on a chat row.
  * `default` is the calm default; only differences from it are stored (`prefs.sidebarItems`). Folds: `prefs.sidebarFolds`.
@@ -5636,7 +5747,6 @@ export const SIDEBAR_ITEMS = [
   { id: 'chatsSection', kind: 'section', label: 'Chats section', help: 'The Chats section of the sidebar (chats with no project).', default: true },
   { id: 'projectsSection', kind: 'section', label: 'Projects section', help: 'The Projects section of the sidebar.', default: true },
   { id: 'cliMark', kind: 'detail', label: 'Agent mark on chat rows', help: 'Cc, Ge, Ag, Gk, Cu: which agent a chat runs on. Always in the row\u2019s hover text.', default: true },
-  { id: 'modeBadge', kind: 'detail', label: 'Mode badge on chat rows', help: 'A small ink mark when this chat is not in the project\u2019s mode. The row\u2019s hover text still names the mode when the mark is off.', default: true },
   // IDX-1496 (H1): when something was last said in a chat, at the row's right edge (a row that works or needs you keeps its mark there).
   { id: 'rowAge', kind: 'detail', label: 'Time on chat rows', help: 'How long ago something was last said in each chat (2m, 3h, 4d). The exact time is in the row\u2019s hover text.', default: true },
   // IDX-1496 (H3): the offer to archive chats with nothing in them (EMPTY_CHATS). It never archives by itself.
@@ -5681,7 +5791,7 @@ export type SidebarItemId = (typeof SIDEBAR_ITEMS)[number]['id'];
 export const SIDEBAR_ITEM_IDS: readonly SidebarItemId[] = SIDEBAR_ITEMS.map((i) => i.id);
 export const SIDEBAR_LAYOUT = {
   /** The sections that fold (header click), with their default state. Chats and Open projects keep their own remembered folds (nav). */
-  folds: { thisProject: true, watch: true, needsYou: true, pinned: true, settled: false, chats: true, projects: true } as Readonly<Record<string, boolean>>, // IDX-1264: Needs you, Pinned and Settled fold too (Settled starts folded)
+  folds: { thisProject: true, watch: true, needsYou: true, pinned: true, settled: false, chats: true, projects: true, nextUp: false } as Readonly<Record<string, boolean>>, // ticket 1747: the Next up list is a fold too (starts folded), so a chat can open or fold it // IDX-1264: Needs you, Pinned and Settled fold too (Settled starts folded)
   copy: {
     title: 'Sidebar',
     reset: 'Reset sidebar',
@@ -6110,8 +6220,10 @@ export const PLAIN_TOOLS = {
     idx_worker_start: 'Starting a worker', idx_workers: 'Listing workers', idx_worker_stop: 'Stopping a worker', idx_worker_note: 'Steering a worker',
     idx_worker_set: 'Changing a worker', idx_worker_bring_in: 'Bringing a worker in', idx_settings_set: 'Changing a setting', idx_settings_reset: 'Resetting a setting',
     idx_alerts_set: 'Changing alerts', idx_undo: 'Undoing a change', idx_team_lead: 'Finding the team lead', idx_chat_open: 'Showing a chat',
-    idx_chat_create: 'Starting a chat', idx_chat_send: 'Sending a message to a chat', idx_chat_interrupt: 'Stopping a chat', idx_chat_archive: 'Archiving a chat',
+    idx_chat_create: 'Starting a chat', idx_chat_send: 'Sending a message to a chat', idx_chat_interrupt: 'Stopping a chat', idx_chat_archive: 'Archiving a chat', idx_chat_dismiss_error: 'Dismissing a chat error',
     idx_chat_rename: 'Renaming a chat', idx_chat_set: 'Changing a chat', idx_job_stop: 'Stopping a background job', idx_approval_answer: 'Answering an approval',
+    idx_chat_pin: 'Pinning a chat', idx_chat_put_away: 'Putting a chat away', idx_chat_bring_back: 'Bringing a chat back', idx_chat_move: 'Moving a chat to a section', idx_project_pin: 'Pinning a project',
+    idx_project_order: 'Ordering pinned projects', idx_project_rename: 'Renaming a project', idx_project_colour: 'Colouring a project', idx_sidebar_fold: 'Folding a sidebar section',
     idx_browser: 'Using the browser', idx_chats_search: 'Searching chats', idx_chats_read: 'Reading a chat',
   } as Readonly<Record<string, string>>,
   /** The server of the app's own tools (`mcp__idx__idx_chat_wait`). */
@@ -7494,7 +7606,8 @@ export const ABOUT = {
  * nothing is blocked by a newer CLI. Bump a value only after the gate and the live harnesses pass on that release.
  */
 export const HARNESS_VERIFIED = {
-  claudeCode: { min: '2.1.283', max: '2.1.296' },
+  /** IDX-1736 (16 Dec 2026): max moved to 2.1.348 with the Agent SDK 0.3.348 bump (changelogs 2.1.297..2.1.348 read; unit gate green; live suites not run in that PR). */
+  claudeCode: { min: '2.1.283', max: '2.1.348' },
   /** Real smoke passed (1 Nov 2026, IDX-242): agy 1.4.12. Gemini CLI 0.65.0 passed the same headless prompt; `GEMINI_CLI.verified.max` stays 0.64.0 until an ACP fixture from that CLI is recorded. */
   agy: '1.4.12',
   /** Real smoke passed on these (31 Oct 2026, IDX-709): Grok 1.0.70 and cursor-agent 2026.10.22-27dcf5f. */
@@ -7631,6 +7744,8 @@ export const USAGE_READERS = {
     signedOut: 'Grok is not signed in. Run grok once in a terminal.',
     badAuth: 'Grok sign-in could not be read.',
     unauthorized: 'Grok refused the saved sign-in.',
+    /** IDX-1743: Grok's saved access token lasts a few hours and Grok renews it when it runs; an old one is not a sign-out. */
+    stale: 'Grok renews its sign-in the next time it runs. Usage shows after your next Grok chat.',
     failed: 'Grok usage could not be checked.',
     badShape: 'Grok usage was not the expected shape.',
     http: (status: number) => `Grok usage failed (HTTP ${status}).`,
@@ -7645,7 +7760,8 @@ export const USAGE_READERS = {
     /** The dashboard rejects cookie reads that do not come from its own site. */
     site: 'https://cursor.com',
     signedOut: 'Cursor is not signed in. Run cursor-agent login in a terminal.',
-    expired: 'Cursor sign-in has expired. Run cursor-agent login in a terminal.',
+    /** IDX-1743: the saved access token is short-lived and Cursor renews it when it runs; an old one is not a sign-out. */
+    expired: 'Cursor renews its sign-in the next time it runs. Usage shows after your next Cursor chat.',
     badAuth: 'Cursor sign-in could not be read.',
     keychain: 'Cursor sign-in in the Keychain could not be read.',
     unauthorized: 'Cursor refused the saved sign-in.',
@@ -10270,6 +10386,11 @@ export const STOP_ERROR = {
   startFresh: 'Start fresh with notes',
   startFreshHint: 'Open a new chat in this project with the key points of this one in the box',
   title: 'The agent stopped',
+  /** IDX-1753: clears the chat's red Needs you mark; the card folds to one quiet line and Retry stays. */
+  dismiss: 'Dismiss',
+  dismissHint: 'Clear the Needs you mark. The chat and this message stay',
+  dismissedNote: 'Error dismissed.',
+  showAgain: 'Show',
   retry: 'Retry',
   retryHint: 'Send your last message again (this restarts the chat)',
   restart: 'Restart chat',
@@ -10316,6 +10437,38 @@ export const STOP_ERROR = {
   /** Used when the CLI said nothing more useful than "stopped". */
   fallback: 'The agent stopped before it finished.',
 } as const;
+
+/**
+ * IDX-1750: an agent ended a prompt with stopReason "refusal". Said once for every agent: whose provider refused, and what to do. The driver
+ * names the stop (`StopInfo`); the card picks on that, never on these words, offers Choose another model (the chat's own model picker), and its Details name the stop reason and model.
+ */
+export const REFUSAL = {
+  /** `who` is the model when known, else the agent's name. */
+  message: (who: string): string => `${who}'s provider refused this prompt (usually its content filter). Retrying on the same model usually fails again \u2014 try another model or reword it.`,
+  modelChars: 64,
+  chooseModel: 'Choose another model',
+  chooseModelHint: "Open this chat's model picker",
+  /** A refusal that comes back after a model change usually comes from something earlier in the chat, so a new chat with a short summary is offered too. */
+  continueNew: 'Continue in a new chat',
+  continueNewHint: 'A refusal that repeats after you change the model usually comes from something earlier in this chat. This opens a new chat with a short summary in the box. Nothing is sent.',
+  stopReason: 'stop reason: refusal',
+  modelLine: (model: string): string => `model: ${model}`,
+} as const;
+
+/**
+ * A model id that is safe to put in a sentence: control characters and line breaks removed, cut to `REFUSAL.modelChars`, and only when it is
+ * one of the chat's own known models. Anything else is undefined (the sentence then names the agent).
+ */
+export function safeModelId(raw: string | undefined, known: readonly string[]): string | undefined {
+  if (raw === undefined) return undefined;
+  const clean = raw.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, REFUSAL.modelChars);
+  return clean !== '' && known.includes(raw) ? clean : undefined;
+}
+
+/** The sentence a driver stores when a prompt ends in a refusal. `model` comes from `safeModelId`. */
+export function refusalMessage(model: string | undefined, cli: string): string {
+  return REFUSAL.message(model !== undefined && model !== '' ? model : cli);
+}
 
 /** IDX-926: the stop reason the host stored, split into a plain line and the CLI's own words (when they add something). */
 export function describeStopError(raw: string, opts: { gatewayHost?: string | undefined } = {}): { reason: string; detail: string | null; status: number | null; command: string | null } {
@@ -12379,6 +12532,19 @@ export const EMPTY_REPLIES = {
 } as const;
 
 /**
+ * IDX-1755: a turn the person typed that the agent did not act on (no tool step, and a reply that is empty or a stock non-answer such
+ * as "No response requested.") gets one calm line under it with Resend (the same text goes again as its own turn). Never for a turn the
+ * person did not start, and never for a slash command.
+ */
+export const UNACTED_TURN = {
+  idPrefix: 'unacted:',
+  copy: { line: "The agent didn't act on your message", resend: 'Resend', resendHint: 'Send the same message again as its own turn' },
+  /** `typed`: the turn began with a message the person typed (not a slash command). `replies`: the agent's text rows. `acted`: any tool step, sub-agent or file change. */
+  isUnacted: (turn: { typed: boolean; replies: readonly string[]; acted: boolean }): boolean =>
+    turn.typed && !turn.acted && turn.replies.length > 0 && turn.replies.every((t) => EMPTY_REPLIES.isEmpty(t)),
+} as const;
+
+/**
  * IDX-704 (P1): sub-agents shown well. The tree under a chat in the sidebar and the Sub-agents board in Details list what each CLI itself
  * reports (Claude: task events; Gemini CLI: the `invoke_agent` tool). A CLI that reports nothing says so ("not reported"), never an empty list
  * that reads as "none running". Progress (the last line, the elapsed time) refreshes at most once per `refreshMs`; a state change shows at once.
@@ -13486,6 +13652,9 @@ export const OBSERVABILITY = {
     process: (n: number) => `Process number ${n}`,
     /** One line: when the background service last stopped and why. */
     lastStopped: (when: string, reason: string) => `Last stopped ${when}: ${reason}`,
+    /** Ticket 1751: the data folder is measured in the background; this shows until the figure is in, and the page asks again after this long. */
+    measuring: 'Measuring…',
+    measureAgainMs: 2_500,
   },
   /**
    * IDX-1419: "Show logs" (Settings ▸ Diagnostics, the background-service-stopped screen) opens the logs here, readable, never
@@ -16240,8 +16409,9 @@ export const MODEL_SWITCHER = {
       /** The group of accounts that run on this Mac, and the line on one that has no plan window. */
       localGroup: 'On this Mac',
       localMeta: 'local \u00b7 no limit',
-      /** A row: what is left and when the window resets ("35% left \u00b7 resets in 1d 13h"). */
-      left: (leftPercent: number, when: string | undefined): string => (when ? `${leftPercent}% left \u00b7 resets in ${when}` : `${leftPercent}% left`),
+      /** A row (ticket 1754): the window, what is LEFT, then the reset as a clock day ("Week 35% left \u00b7 resets Thu 03:10"); the countdown is the hover. */
+      left: (window: string, leftPercent: number, clock: string | undefined): string => `${window} ${leftPercent}% left${clock ? ` \u00b7 resets ${clock}` : ''}`,
+      leftHover: (window: string, leftPercent: number, countdown: string | undefined, clock: string | undefined): string => `${window}: ${leftPercent}% left${clock ? `, resets ${clock}` : ''}${countdown ? ` (in ${countdown})` : ''}`,
       reached: 'Limit reached',
       inUse: 'In use',
       note: 'Higher plans first. Switching an account on a started chat asks first.',

@@ -198,6 +198,8 @@ describe('ClaudeCliService (IDX-46/47)', () => {
     setting = '/custom/claude';
     expect(await svc.ensure()).toBe('/custom/claude');
     expect(svc.currentPath()).toBe('/custom/claude');
+    expect(svc.versionOf('/custom/claude')).toBe('2.1.295'); // IDX-1736: what the driver gates `--allow-account-switch` on
+    expect(svc.versionOf('/never/checked')).toBeUndefined();
   });
 
   it('ensure re-checks a cached path: a deleted CLI is not trusted (verifier defect 1)', async () => {

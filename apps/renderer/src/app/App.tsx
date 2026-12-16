@@ -136,6 +136,7 @@ import { readLastKnownChats, useLastKnownChatsSnapshot } from './lastKnownChats'
 import { BootSkeleton, BootVeil } from '../shell/BootSkeleton';
 import { CapabilitiesNotice } from '../shell/CapabilitiesNotice';
 import { SignalsNotice } from '../shell/SignalsNotice';
+import { ChatChangedSetting } from '../settings/ChatChangedSetting';
 import { PhoneFindPrompt } from '../shell/PhoneFindPrompt';
 import { WhatsNewCard } from '../shell/WhatsNew';
 import { ChatColumns } from './ChatColumns';
@@ -368,6 +369,7 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
       <FocusReporter />
       <PendingAllowWatch />
       <ToastViewport />
+      <ChatChangedSetting />
       <WorktreeDialogs />
       <WhatsNewCard />
       <CapabilitiesNotice />

@@ -2,6 +2,7 @@ import { showHealthNotice } from '../obs/healthNotice';
 import { showLowMemoryNotice } from '../obs/lowMemoryNotice';
 import { showCarriedOn } from '../chat/restartNotice';
 import { startAccountMetaFeed } from '../accounts/meta';
+import { startUiPrefsFeed } from './uiPrefs';
 import { startSafetyFeed } from './safetyPrefs';
 import { startLabsFeed } from './labs';
 import { AGENT_CHOICE_LABEL, AGENT_PRESENCE, CHAT_STOP, HISTORY, SEARCH } from '#config';
@@ -377,6 +378,8 @@ export async function hydrate(client: HostClient, store: IdxStore): Promise<() =
   // ticket 412: the safety prefs come from the host; a new chat's mode is picked only after the first answer (or its failure: the most careful values).
   const safety = startSafetyFeed(client);
   offs.push(safety.off);
+  // ticket 1747: the sidebar prefs are host-owned too (one-time import from local storage, then live through settings.changed).
+  offs.push(startUiPrefsFeed(client).off);
   // ticket 708: Settings ▸ Chats ▸ Beta features switches (host-owned, broadcast to every window).
   offs.push(startLabsFeed(client));
   set({ boot: LOADING });

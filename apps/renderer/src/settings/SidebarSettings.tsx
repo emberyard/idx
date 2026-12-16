@@ -27,7 +27,6 @@ export function SimplerSidebarRows({ part }: { part: 'main' | 'advanced' }) {
         <Row label={SIMPLER.copy.rowLineLabel} description={SIMPLER.copy.rowLineHelp}>
           <Switch aria-label={SIMPLER.copy.rowLineLabel} data-setting="row-line" checked={rowLine !== false} onChange={(e) => update({ rowLine: e.target.checked ? null : false })} />
         </Row>
-        {SIDEBAR_ITEMS.filter((i) => i.id === 'modeBadge').map(row)}
       </>
     );
   }

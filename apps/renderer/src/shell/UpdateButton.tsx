@@ -9,7 +9,8 @@ import { useClient } from '../store/context';
 import { BrandIcon } from '../ui/BrandIcon';
 import { Button, Check, Dialog, DialogFooter, Fold, IconButton, Loader, Popover, TextLink, Tooltip } from '../ui';
 import { startUpdate } from './UpdateCentre';
-import { requestRestart } from './restartSheetState';
+import { requestRestart, useRestartSheet } from './restartSheetState';
+import { showCard, useReadyCard } from './readyCardState';
 import { useUpdateStatus } from './UpdatePill';
 import { APP_ROW_ID, centreView, highlightsOf, itemsOf, pickedOf, setCentre, toggleTick, updateLabel, useCentre, type CentreView, type UpdateItem } from './updateCentreState';
 
@@ -28,6 +29,11 @@ export function UpdateButton() {
   const anchor = useRef<HTMLSpanElement>(null);
   const idle = s.phase === 'idle';
   const show = (view.ready && idle) || s.popover;
+  // Ticket 1735: with the app's card folded away (or not opened because chats are running) the icon carries a calm dot, and a click shows the card.
+  const card = useReadyCard();
+  const armed = useRestartSheet().armed;
+  const version = view.app?.version;
+  const cardHidden = version !== undefined && !armed && card.openFor !== version;
   // The popover never shows an empty list: when the last thing is done, it closes.
   useEffect(() => { if (s.popover && idle && !view.ready) setCentre({ popover: false }); }, [s.popover, idle, view.ready]);
   return (
@@ -35,9 +41,10 @@ export function UpdateButton() {
       {show ? (
         <span ref={anchor} className="inline-flex" data-testid="update-centre-button">
           <Tooltip label={C.button}>
-            <IconButton label={C.button} size="sm" variant="quiet" shape="round" aria-expanded={s.popover} aria-haspopup="dialog" onClick={() => setCentre({ popover: !s.popover })}
-              className="border border-border">
+            <IconButton label={C.button} size="sm" variant="quiet" shape="round" aria-expanded={s.popover} aria-haspopup="dialog" onClick={() => (cardHidden && version !== undefined ? showCard(version) : setCentre({ popover: !s.popover }))}
+              className="relative border border-border">
               <Download />
+              {cardHidden ? <span aria-hidden data-testid="update-ready-dot" className="absolute right-0 top-0 size-1.5 rounded-full bg-muted-foreground" /> : null}
             </IconButton>
           </Tooltip>
         </span>

@@ -231,6 +231,8 @@ export interface HostServices {
   agentPresence?: AgentPresence | undefined;
   /** The app reports what a browser drive did. Absent when nothing is listening. */
   browserDrive?: { answer(p: BrowserDriveResult): void } | undefined;
+  /** IDX-1747: tells every window that host settings changed (`settings.changed`). Absent in old test wiring. */
+  settingsChanged?: ((keys: string[]) => void) | undefined;
 }
 
 const ok = { ok: true as const };
@@ -953,6 +955,7 @@ export function registerCoreHandlers(
     if (has('dshEnabled')) s.profiles.ensureDshDefault();
     if (has('keepAwake')) s.keepAwake?.refresh(); // IDX-699: main hears the new choice at once
     if (has('agentsOff') || has('kimiEnabled') || has('opencodeEnabled')) { s.agentPresence?.switched(); void s.sessions.stopSwitchedOff().catch(() => undefined); } // Ticket 1387: windows and phones hear the switch at once; idle processes of an off agent stop
+    if (keys.length > 0) s.settingsChanged?.([...keys]); // IDX-1747: every open window takes the change live
   };
   server.handle('settings.set', (p) => {
     const next = s.settings.set(p);

@@ -727,7 +727,7 @@ export type SessionEvent =
   | { sessionId: string; type: 'message'; message: Message }
   | { sessionId: string; type: 'delta'; messageId: string; kind: 'text' | 'thinking'; text: string }
   | { sessionId: string; type: 'permission'; permission: Permission }
-  | { sessionId: string; type: 'status'; status: Session['status']; /** The stop reason when status is error (schemas events.ts). */ error?: string | undefined }
+  | { sessionId: string; type: 'status'; status: Session['status']; /** The stop reason when status is error (schemas events.ts). */ error?: string | undefined; /** Ticket 1750: a stop the driver named. */ stop?: Session['lastStop'] | undefined }
   | { sessionId: string; type: 'session'; session: Session }
   /** ticket 63: a queued message was withdrawn before Claude saw it. */
   | { sessionId: string; type: 'message_removed'; messageId: string }
@@ -778,6 +778,8 @@ export interface EventMap {
   'account.usage': AccountUsage;
   'safety.changed': SafetyPrefsSnapshot;
   'labs.changed': LabsSnapshot;
+  /** ticket 1747: host settings changed; `by` = a chat made the change (the window shows a line with Undo). */
+  'settings.changed': { keys: string[]; settings: HostSettings; by?: { chatId: string; changeId: string } };
   'profiles.changed': { profiles: Profile[] };
   'supervisor.flag': SupervisorFlag;
   'running.changed': { at: number };
@@ -804,4 +806,6 @@ export interface PermissionAnswerExtra {
   mode?: PermissionMode | undefined;
   /** ticket 234: the reply to an MCP elicitation (accept with fields / decline / cancel). */
   elicitation?: WireElicitationAnswer | undefined;
+  /** ticket 1757: answered from the sidebar's action line (the approvals log says "from sidebar"). */
+  via?: 'sidebar' | undefined;
 }

@@ -92,7 +92,7 @@ interface PermissionRow {
 
 /** Optional driver-contract detail stored in `permissions.meta`. */
 const PERMISSION_META_KEYS = [
-  'toolUseId', 'title', 'description', 'displayName', 'blockedPath', 'decisionReason', 'allowAlways', 'defaultToNo', 'isQuestion', 'elicitation',
+  'toolUseId', 'title', 'description', 'displayName', 'blockedPath', 'decisionReason', 'allowAlways', 'defaultToNo', 'isQuestion', 'elicitation', 'autoModeUnchecked',
 ] as const satisfies ReadonlyArray<keyof Permission>;
 type PermissionMeta = Partial<Pick<Permission, (typeof PERMISSION_META_KEYS)[number]>>;
 
@@ -181,11 +181,11 @@ export class SessionStore {
 
   insertSession(s: Session): void {
     this.db.prepare(`INSERT INTO sessions (id, project_id, profile_id, kind, title, status, provider_session_id, model,
-      permission_mode, last_error, created_at, updated_at, last_event_at, last_activity_at, pinned, archived, chat_options)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
+      permission_mode, last_error, created_at, updated_at, last_event_at, last_activity_at, pinned, archived, chat_options, title_source)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
       s.id, s.projectId, s.profileId, s.kind, s.title, s.status, s.providerSessionId ?? null, s.model ?? null,
       s.permissionMode ?? null, s.lastError ?? null, s.createdAt, s.updatedAt, s.lastEventAt, s.lastActivityAt ?? null, s.pinned ? 1 : 0, s.archived ? 1 : 0,
-      s.chatOptions && Object.keys(s.chatOptions).length > 0 ? JSON.stringify(s.chatOptions) : null,
+      s.chatOptions && Object.keys(s.chatOptions).length > 0 ? JSON.stringify(s.chatOptions) : null, s.titleSource ?? null,
     );
     try { this.onCreated?.(s); } catch { /* a count must never break a chat */ }
   }
@@ -518,6 +518,19 @@ export class SessionStore {
       return { ts: r.ts, ...(typeof u.model === 'string' ? { model: u.model } : {}), ...(typeof u.requestedModel === 'string' ? { requestedModel: u.requestedModel } : {}), ...(typeof u.profileId === 'string' ? { profileId: u.profileId } : {}) };
     }
     return undefined;
+  }
+
+  /**
+   * IDX-1736: true when a reply of this chat was made under another account than `profileId` (the person moved the chat; IDX never moves
+   * one by itself). Read from the stored usage parts (`profileId`, ticket 187); a reply with no account recorded does not count.
+   */
+  repliedUnderOtherAccount(sessionId: string, profileId: string): boolean {
+    const rows = this.db.prepare(`SELECT ts, parts FROM messages WHERE session_id = ? AND parts LIKE '%"type":"usage"%' AND parts LIKE '%"profileId":%'`).all(sessionId) as Array<{ ts: number; parts: string }>;
+    for (const r of rows) {
+      const u = (parseColumn<Array<Record<string, unknown>>>(r.parts, [], { table: 'messages', id: String(r.ts), column: 'parts' })).find((p) => p.type === 'usage');
+      if (typeof u?.profileId === 'string' && u.profileId !== profileId) return true;
+    }
+    return false;
   }
 
   /** IDX-1519: the running `total_cost_usd` the CLI reported at this chat's newest turn (forks carry the copied history's), or undefined when none was stored. */

@@ -28,7 +28,8 @@ describe('IDX-1680: retired sidebar parts', () => {
     expect(SIDEBAR_ITEM_IDS).not.toContain('turnFilter');
     expect(SIDEBAR_ITEM_IDS).not.toContain('rowMeta');
     const stored = sanitizePrefs({ ...DEFAULT_PREFS, sidebarItems: { turnFilter: true, rowMeta: true, modeBadge: false } } as never);
-    expect(stored.sidebarItems).toEqual({ modeBadge: false });
+    expect(stored.sidebarItems).toEqual({});
+    expect(SIDEBAR_ITEM_IDS).not.toContain('modeBadge'); // ticket 1756: no mode badge on chat rows
   });
 });
 
@@ -83,8 +84,8 @@ describe('sidebar layout (ticket 617)', () => {
     const quick = { q1: makeProject({ id: 'q1', name: 'chat-q1', kind: 'sandbox' }) };
     usePrefs.setState({ ...DEFAULT_PREFS, ...sanitizePrefs({ sidebarOrder: ['chats', 'thisProject', 'openProjects'] }) });
     renderWithIdx(<Sidebar />, { state: { ...state, projects: { ...projects, ...quick }, sessions: { ...sessions, q: makeSession({ id: 'q', projectId: 'q1', title: 'Quick one', createdAt: now, lastEventAt: now }) } } });
-    // ticket 1563: one column, Chats then Projects; an old saved section order changes nothing.
-    expect(sections()).toEqual(['quick-chats', 'other-projects']);
+    // ticket 1563: one column; ticket 1746: Projects then Chats without a project; an old saved section order changes nothing.
+    expect(sections()).toEqual(['other-projects', 'quick-chats']);
   });
 
   it('design v5: a project folds its chats from its row, remembered per project; the row stays', async () => {

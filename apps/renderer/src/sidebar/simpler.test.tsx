@@ -80,10 +80,10 @@ describe('one lifecycle verb (pure)', () => {
     const top = labels.slice(0, labels.indexOf('Changes'));
     expect(top.length).toBeLessThanOrEqual(SIMPLER.maxMenuRows);
     expect(menu.filter((e) => e.kind === 'label').map((e) => (e.kind === 'label' ? e.label : ''))).toEqual(['This chat', 'View', 'Work', 'Panels']);
-    for (const copy of ['Copy last answer', 'Copy transcript', 'Copy chat ID']) expect(labels, copy).not.toContain(copy);
+    for (const copy of ['Copy last answer', 'Copy transcript', 'Copy chat reference']) expect(labels, copy).not.toContain(copy);
     const full = buildFullChatMenu(acts, { inFront: true });
     const group = full.find((e) => e.kind === 'item' && e.id === 'copy-group');
-    expect(group && group.kind === 'item' ? group.submenu!.map((e) => (e.kind === 'item' ? e.label : '')) : []).toEqual(expect.arrayContaining(['Copy last answer', 'Copy transcript', 'Copy chat ID', 'Copy resume command']));
+    expect(group && group.kind === 'item' ? group.submenu!.map((e) => (e.kind === 'item' ? e.label : '')) : []).toEqual(expect.arrayContaining(['Copy last answer', 'Copy transcript', 'Copy chat reference', 'Copy resume command']));
   });
 });
 

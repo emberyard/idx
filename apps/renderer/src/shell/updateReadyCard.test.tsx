@@ -9,6 +9,8 @@ import { getPreloadMock as preloadMock } from '../test/preloadMock';
 import { renderWithIdx } from '../test/render';
 import { RestartSheet } from './RestartSheet';
 import { resetRestartSheet, sheetState } from './restartSheetState';
+import { putOffCard, resetReadyCard, showCard } from './readyCardState';
+import { UpdateButton } from './UpdateButton';
 import { restartFacts, stoppingJobs } from './restartFacts';
 import { UpdateProgress, reasonOf } from './UpdateProgress';
 
@@ -17,18 +19,21 @@ const sess = (id: string, status: string, over: Record<string, unknown> = {}) =>
 const task = (taskId: string, over: Record<string, unknown> = {}) => ({ type: 'task', taskId, taskType: 'local_bash', description: 'dev server', background: true, status: 'running', ...over });
 const msg = (id: string, sessionId: string, parts: unknown[]): Message => makeMessage({ id, sessionId, role: 'assistant', parts: parts as never });
 
-function setup(state: Record<string, unknown>, list: Session[] = [], settings: Record<string, unknown> = {}, running?: () => unknown) {
+/** Ticket 1735: the card opens by itself only when nothing runs; these older tests look at the card itself, so it starts opened (as after a click on the icon). */
+let forceShown = true;
+function setup(state: Record<string, unknown>, list: Session[] = [], settings: Record<string, unknown> = {}, running?: () => unknown, version = VERSION) {
+  if (forceShown) showCard(version);
   const p = preloadMock();
-  vi.mocked(p.update.getStatus).mockResolvedValue({ state: 'ready', version: VERSION });
+  vi.mocked(p.update.getStatus).mockResolvedValue({ state: 'ready', version });
   vi.mocked(p.update.onStatus).mockImplementation(() => () => {});
   vi.mocked(p.update.install).mockResolvedValue(undefined);
   const host = createFakeHost({ 'session.list': () => list, 'settings.get': (() => settings) as never, ...(running ? { 'running.list': running as never } : {}) });
-  const ui = renderWithIdx(<><UpdateProgress /><RestartSheet /></>, { client: host, state: state as never });
+  const ui = renderWithIdx(<><UpdateProgress /><UpdateButton /><RestartSheet /></>, { client: host, state: state as never });
   return { p, ui };
 }
 
 describe('IDX-1630: a Nightly update card is named by date and build, with the rest in the hover text', () => {
-  beforeEach(() => resetRestartSheet());
+  beforeEach(() => { resetRestartSheet(); resetReadyCard(); });
   afterEach(() => resetRestartSheet());
   it('shows "0.1.90-nightly.20261203.4" and keeps the commit id out of the visible text', async () => {
     const p = preloadMock();
@@ -43,7 +48,7 @@ describe('IDX-1630: a Nightly update card is named by date and build, with the r
 });
 
 describe('IDX-1597: the update card says what is ready and why it waits', () => {
-  beforeEach(() => resetRestartSheet());
+  beforeEach(() => { resetRestartSheet(); resetReadyCard(); });
   afterEach(() => resetRestartSheet());
 
   it('from the first second: "Update ready · <whole version>", never "Updating…"; nothing running says so and has one button', async () => {
@@ -90,7 +95,7 @@ describe('IDX-1597: the update card says what is ready and why it waits', () => 
 });
 
 describe('ticket 1696: the card agrees with the sidebar row about what is working', () => {
-  beforeEach(() => resetRestartSheet());
+  beforeEach(() => { resetRestartSheet(); resetReadyCard(); });
   afterEach(() => resetRestartSheet());
 
   it('a chat whose row reads running because of programs it started is counted, never "nothing is running"', async () => {
@@ -109,7 +114,7 @@ describe('ticket 1696: the card agrees with the sidebar row about what is workin
 });
 
 describe('IDX-1597: the confirm after Restart now', () => {
-  beforeEach(() => resetRestartSheet());
+  beforeEach(() => { resetRestartSheet(); resetReadyCard(); });
   afterEach(() => resetRestartSheet());
 
   const open = async (state: Record<string, unknown>, list: Session[], settings: Record<string, unknown> = {}) => {
@@ -132,7 +137,7 @@ describe('IDX-1597: the confirm after Restart now', () => {
     expect(now).toHaveTextContent(UPDATE_RESTART_SHEET.restartNow);
     expect(now.className).not.toMatch(/danger/);
     expect(screen.getByTestId('restart-sheet-cancel')).toHaveFocus(); // the standing guard rule: Cancel is the default
-    expect(screen.queryByText(/Update now|Update anyway|Later|idle/)).toBeNull();
+    expect(within(screen.getByTestId('restart-sheet-chats').parentElement as HTMLElement).queryByText(/Update now|Update anyway|Later|idle/)).toBeNull();
   });
 
   it('no jobs line when no job stops', async () => {
@@ -151,7 +156,7 @@ describe('IDX-1597: the confirm after Restart now', () => {
 });
 
 describe('IDX-1644: the card never says "Nothing is running" while a helper or background job is live', () => {
-  beforeEach(() => resetRestartSheet());
+  beforeEach(() => { resetRestartSheet(); resetReadyCard(); });
   afterEach(() => resetRestartSheet());
   const live = (kind: string, id: string, sessionId = 'a', over: Record<string, unknown> = {}) => ({ id, kind, name: id, sessionId, alive: 'proven', startedBy: { chatName: 'Chat a' }, ...over });
   const runList = (items: unknown[], enabled = true) => () => ({ enabled, checkedAt: 1, truncated: false, items, counts: { total: items.length, flagged: 0, long: 0, silent: 0, orphan: 0, token: 0, leftover: 0, keepsRunning: 0 }, limits: { longHours: 6, silentMinutes: 30, tokenThousands: 5000 } });
@@ -193,5 +198,89 @@ describe('IDX-1644: the card never says "Nothing is running" while a helper or b
     await user.click(await screen.findByTestId('update-ready-restart'));
     expect(await screen.findByTestId('restart-sheet-retry')).toBeTruthy();
     expect(vi.mocked(p.update.install)).not.toHaveBeenCalled();
+  });
+});
+
+describe('ticket 1735: Later, the footer icon and a card that stays out of the way', () => {
+  beforeEach(() => { resetRestartSheet(); resetReadyCard(); forceShown = false; });
+  afterEach(() => { resetRestartSheet(); resetReadyCard(); forceShown = true; });
+  const busy = { sessions: { a: sess('a', 'working') } };
+
+  it('buttons read Restart now, When they finish, Later in that order, with Later quiet', async () => {
+    forceShown = true;
+    setup(busy, [sess('a', 'working')]);
+    await screen.findByTestId('update-ready-later');
+    const ids = screen.getByTestId('update-progress').querySelectorAll('button');
+    expect([...ids].map((b) => b.textContent)).toEqual([UPDATE_READY.restartNow, UPDATE_READY.whenFinish, UPDATE_READY.later]);
+  });
+
+  it('nothing running: the card opens by itself; Later folds it away and keeps the footer icon', async () => {
+    const user = userEvent.setup();
+    setup({});
+    await user.click(await screen.findByTestId('update-ready-later'));
+    expect(screen.queryByTestId('update-progress')).toBeNull();
+    expect(screen.getByTestId('update-centre-button')).toBeTruthy();
+    expect(sheetState().armed).toBe(false);
+  });
+
+  it('the icon brings the card back, and a click on Later never takes focus anywhere odd', async () => {
+    const user = userEvent.setup();
+    setup({});
+    await user.click(await screen.findByTestId('update-ready-later'));
+    await user.click(within(screen.getByTestId('update-centre-button')).getByRole('button'));
+    expect(await screen.findByTestId('update-ready-title')).toBeTruthy();
+    expect(screen.getByTestId('update-progress').contains(document.activeElement)).toBe(false);
+  });
+
+  it('the same build does not come back by itself; a newer one does', async () => {
+    const first = setup({});
+    await userEvent.setup().click(await screen.findByTestId('update-ready-later'));
+    await waitFor(() => expect(screen.queryByTestId('update-progress')).toBeNull());
+    first.ui.unmount();
+    setup({}, [], {}, undefined, VERSION);
+    await new Promise((r) => setTimeout(r, 50));
+    expect(screen.queryByTestId('update-progress')).toBeNull();
+    screen.getByTestId('update-centre-button');
+  });
+
+  it('a newer build brings the card back (nothing running)', async () => {
+    putOffCard(VERSION);
+    setup({}, [], {}, undefined, '0.1.87-nightly.20261210.aaaaaaaaaaaa');
+    expect(await screen.findByTestId('update-ready-title')).toHaveTextContent('0.1.87-nightly');
+  });
+
+  it('chats working: the card does not open by itself; the icon shows a calm dot; a click opens the card', async () => {
+    const user = userEvent.setup();
+    setup(busy, [sess('a', 'working')]);
+    await screen.findByTestId('update-centre-button');
+    expect(screen.queryByTestId('update-progress')).toBeNull();
+    expect(screen.getByTestId('update-ready-dot')).toBeTruthy();
+    await user.click(within(screen.getByTestId('update-centre-button')).getByRole('button'));
+    expect(await screen.findByTestId('update-ready-reason')).toHaveTextContent('Waiting for 1 chat to finish.');
+    expect(screen.queryByTestId('update-ready-dot')).toBeNull();
+  });
+
+  it('chats waiting on the person count the same: no card by itself', async () => {
+    setup({ sessions: { c: sess('c', 'needs_you') }, permissions: { c: [{ id: 'p', sessionId: 'c', tool: 'Bash', input: {}, suggestions: [], ts: 1 }] } }, [sess('c', 'needs_you')]);
+    await screen.findByTestId('update-ready-dot');
+    expect(screen.queryByTestId('update-progress')).toBeNull();
+  });
+
+  it('a put-off build stays out of the way even when everything goes idle', async () => {
+    putOffCard(VERSION);
+    const s = setup({});
+    await screen.findByTestId('update-ready-dot');
+    expect(screen.queryByTestId('update-progress')).toBeNull();
+    s.ui.unmount();
+  });
+
+  it('When they finish already chosen keeps the card up and has no Later', async () => {
+    const user = userEvent.setup();
+    forceShown = true;
+    setup(busy, [sess('a', 'working')]);
+    await user.click(await screen.findByTestId('update-ready-wait'));
+    expect(sheetState().armed).toBe(true);
+    expect(screen.queryByTestId('update-ready-later')).toBeNull();
+    expect(screen.getByTestId('update-ready-cancel')).toBeTruthy();
   });
 });

@@ -20,10 +20,10 @@ describe('chat actions builder (ticket 529)', () => {
   it('IDX-1680: every row of CHAT_ACTIONS is offered by the builder on some surface (no dead rows)', () => {
     const variants: Partial<ChatFacts>[] = [
       {}, { chatSnoozed: true }, { parked: true }, { forkToCli: true }, { masterNamed: true }, { poppedViewId: 'v1' }, { inViewWindow: true }, { chatTerm: true },
-      { cli: 'gemini' }, { pinned: true }, { toggle: { state: 'disabled', hint: 'h', reason: 'x' } },
+      { cli: 'gemini' }, { errorWaiting: true }, { pinned: true }, { toggle: { state: 'disabled', hint: 'h', reason: 'x' } },
     ];
     const offered = new Set<string>();
-    const full = { ...ops(), forkSummary: vi.fn(), forkTo: vi.fn(), continueElsewhere: vi.fn(), useDefaultName: vi.fn(), summarise: vi.fn() };
+    const full = { ...ops(), forkSummary: vi.fn(), forkTo: vi.fn(), continueElsewhere: vi.fn(), useDefaultName: vi.fn(), summarise: vi.fn(), dismissError: vi.fn() };
     for (const surface of CHAT_ACTION_SURFACES) for (const v of variants) for (const a of buildChatActions(surface, facts(v), full)) offered.add(a.id);
     const rows = Object.keys(CHAT_ACTIONS).filter((k) => k !== 'reasons');
     expect(rows.filter((k) => !offered.has(k))).toEqual([]);

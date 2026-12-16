@@ -125,13 +125,8 @@ describe('every mode in every place (ticket 1171)', () => {
       const named = id !== 'ask' && id !== modeForProject(null);
       const session = makeSession({ id: 'r1', title: 'Row', lastEventAt: Date.now(), lastActivityAt: Date.now(), permissionMode: id });
       const { unmount } = renderWithIdx(<SessionRow session={session} active={false} now={Date.now()} onSelect={() => {}} />, { state: { profiles, sessions: { r1: session } } });
-      const chatBadge = document.querySelector('[data-chat-row] [data-mode-badge]');
-      if (!named) expect(chatBadge, 'sidebar chat row').toBeNull();
-      else {
-        expectTone(chatBadge!, id, 'sidebar chat row');
-        expectIcon(chatBadge!, id, 'sidebar chat row');
-        expect(chatBadge!.className).not.toMatch(/danger/);
-      }
+      // ticket 1756: a chat row never draws a mode badge; the mode is in its hover text.
+      expect(document.querySelector('[data-chat-row] [data-mode-badge]'), 'sidebar chat row').toBeNull();
       unmount();
       // Project row: badged when the project starts chats in a mode other than New chat does (Bypass always).
       const project = makeProject({ id: 'p9', name: 'Alpha' });
@@ -216,7 +211,6 @@ const MODE_PLACES: Record<string, string> = {
   'store/cliSwitch.ts': 'a text note about a mode change',
   'store/modes.ts': 'mode memory (no drawing)',
   'sidebar/ProjectRow.tsx': 'mounts ModeBadge',
-  'sidebar/SessionRow.tsx': 'mounts ModeBadge',
   'shell/placeMenu.ts': 'a text label of the trust level',
   'schedules/ScheduledPage.tsx': 'the schedule form picks a mode by name (schedules/ScheduledPage.test.tsx)',
 };

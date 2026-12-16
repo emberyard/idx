@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { AWAY_ANSWER } from '../config-away.js';
 import { LEAD } from '../config-lead.js';
 import { SPEND_ALERTS } from '../config-spend.js';
+import { validTrackerBase } from '../time-ledger.js';
 import { ACCOUNT_KINDS, ACCOUNTS, CLAUDE_CLI, CONNECTIONS, PERMISSION_MODE_IDS, PHONE_ACCESS, PHONE_REMOTE, SANDBOX_CLEANUP_MAX_DAYS, GEMINI_CLI, GROK_CLI, CURSOR_CLI, CODEX_CLI, KIMI_CLI, OPENCODE_CLI, DSH_CLI, CHAT_PROCESSES, APPROVALS, WORKING_RULES, KEEP_AWAKE, USAGE_SAMPLES, SMART_TITLES } from '../config.js';
 
 export const Id = z.string().min(1);
@@ -378,6 +379,9 @@ export const AccountLabel = z.string().trim().min(1).max(ACCOUNTS.labelMax);
 export const SessionKind = z.enum(['claude', 'codex', 'gemini', 'grok', 'cursor', 'kimi', 'opencode', 'dsh', 'acp', 'shell']);
 export type SessionKind = z.infer<typeof SessionKind>;
 export const SessionStatus = z.enum(['idle', 'working', 'needs_you', 'done', 'error']);
+/** Ticket 1750: a stop the driver names itself (today only a refused prompt), so the card never guesses from the words. `model` is already checked against the chat's own model list. */
+export const StopInfo = z.object({ kind: z.literal('refusal'), model: z.string().max(64).optional() });
+export type StopInfo = z.infer<typeof StopInfo>;
 export type SessionStatus = z.infer<typeof SessionStatus>;
 export const PermissionMode = z.enum(PERMISSION_MODE_IDS);
 export type PermissionMode = z.infer<typeof PermissionMode>;
@@ -439,6 +443,8 @@ export const Session = z.object({
   permissionMode: PermissionMode.optional(),
   /** IDX extension: reason shown with "Resume failed · Retry". */
   lastError: z.string().optional(),
+  /** Ticket 1750: why the chat stopped, as a kind the card can pick on (never read from the text). Kept in memory by the host, not stored. */
+  lastStop: StopInfo.optional(),
   createdAt: Timestamp,
   updatedAt: Timestamp,
   lastEventAt: Timestamp,
@@ -726,7 +732,9 @@ export type ClaudeDefaults = z.infer<typeof ClaudeDefaults>;
 
 export const TextPart = z.object({ type: z.literal('text'), text: z.string(),
   /** ticket 823: a prompt typed on the paired phone (absent = typed in this window). */
-  via: z.enum(['phone']).optional() });
+  via: z.enum(['phone']).optional(),
+  /** ticket 1758: typed by the person (a window or the paired phone), not sent by an agent or the app. Only a person's words can name a chat of another project for an agent to read. Absent = unknown, never counted. */
+  by: z.enum(['person']).optional() });
 export const ImagePart = z.object({ type: z.literal('image'), path: z.string().min(1) });
 export const ToolUsePart = z.object({ type: z.literal('tool_use'), id: Id, name: z.string().min(1), input: z.unknown() });
 export const ToolResultPart = z.object({ type: z.literal('tool_result'), id: Id, output: z.string(), isError: z.boolean(),
@@ -1067,6 +1075,8 @@ export const Permission = z.object({
   allowAlways: z.boolean().optional(),
   defaultToNo: z.boolean().optional(),
   isQuestion: z.boolean().optional(),
+  /** IDX-1736 (Claude Auto mode): the mode's own safety check did not run for this call; never answered by a timer. */
+  autoModeUnchecked: z.boolean().optional(),
   /** ticket 190: when the judge will allow this request itself (a SAFE one, after the timeout); absent = it waits for the user. Not stored. */
   autoAllowAt: Timestamp.optional(),
   /** IDX-585: how risky the judge thinks this is, with the reason. Computed by the host when the request is sent or read back; not stored. */
@@ -1653,7 +1663,8 @@ export const HostSettings = z.object({
     atMonthLimit: z.enum(['warn', 'stop']).optional(),
   }).optional(),
   /** IDX-732 P3: where tickets live, for "Open ticket" on a worklog suggestion: an https:// address with `{key}` for the ticket key, or the part before the key. Absent / empty = ask once. */
-  trackerBaseUrl: z.string().max(300).optional(),
+  /** IDX-1747: an outbound address, so only empty or an https address `ticketUrl` can use is stored. */
+  trackerBaseUrl: z.string().max(300).refine((v) => v === '' || validTrackerBase(v), { message: 'An https:// address, with {key} for the ticket key.' }).optional(),
   /** ticket 506: supervisor rule ids the person turned off (absent = every rule on). */
   supervisorOff: z.array(z.enum(['stuck', 'failing', 'loop', 'budget'])).max(8).optional(),
   /** ticket 506: thresholds the person changed (whole numbers inside each rule's range; absent = the default). */
@@ -1739,6 +1750,28 @@ export const HostSettings = z.object({
     created: z.boolean(),
     at: z.number(),
   })).optional(),
+  /**
+   * Ticket 1747 (phase 1a): the sidebar prefs the HOST owns. A window keeps a local copy only for its first paint (`UI_HOST_PREFS` in
+   * config-control.ts maps each window pref to its key here). Absent = the default; null = the default for a pref that can be unset.
+   */
+  uiSidebarItems: z.record(z.string().max(64), z.boolean()).optional(),
+  uiSidebarFolds: z.record(z.string().max(64), z.boolean()).optional(),
+  uiNestFolds: z.record(z.string().max(128), z.boolean()).optional(),
+  uiSidebarSectionOrder: z.array(z.string().max(32)).max(8).optional(),
+  uiChatOrder: z.enum(['recent', 'created']).nullable().optional(),
+  uiChatListPerProject: z.number().int().min(0).max(1000).nullable().optional(),
+  uiChatsSectionShown: z.number().int().min(0).max(1000).nullable().optional(),
+  uiChatIdleHideHours: z.number().int().min(0).max(100_000).nullable().optional(),
+  uiProjectQuietDays: z.number().int().min(0).max(100_000).nullable().optional(),
+  uiCliMarkColour: z.boolean().nullable().optional(),
+  uiShowRowModel: z.boolean().nullable().optional(),
+  uiRowLine: z.boolean().nullable().optional(),
+  /** The sections the person made in the chat list: name, open, and the chats in it. */
+  uiChatSections: z.array(z.object({ id: z.string().min(1).max(64), name: z.string().max(40), open: z.boolean(), chatIds: z.array(z.string().max(128)).max(2000) })).max(30).optional(),
+  /** A project's chosen colour slot (project id -> slot). */
+  uiAccentByProject: z.record(z.string().max(64), z.number().int().min(1).max(16)).optional(),
+  /** Set once the window's older local copy of these prefs was handed to the host (the import never runs twice). */
+  uiPrefsImported: z.boolean().optional(),
 });
 export type HostSettings = z.infer<typeof HostSettings>;
 

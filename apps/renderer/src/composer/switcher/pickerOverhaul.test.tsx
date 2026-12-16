@@ -70,7 +70,7 @@ describe('the picker with an agent of very many models', () => {
     await user.click(await screen.findByRole('button', { name: /^Model: / }));
     const tray = await screen.findByRole('dialog', { name: C.label });
     await waitFor(() => expect(within(tray).getAllByRole('option').length).toBeGreaterThan(0));
-    expect(heads(tray)).toEqual(['OpenCode']);
+    expect(heads(tray)[0]).toBe('OpenCode'); // ticket 1752: a provider's models sit under their own heading after it
     expect(within(tray).getAllByRole('option').length).toBeLessThanOrEqual(MODEL_SWITCHER.starredAcross + 8);
     expect(within(tray).getByRole('button', { name: /^All OpenCode models$/ })).toBeInTheDocument();
   });
@@ -99,7 +99,7 @@ describe('the picker with an agent of very many models', () => {
     await waitFor(() => expect(within(tray).getAllByRole('option').length).toBeGreaterThan(0));
     expect(within(tray).getAllByRole('option').length).toBeLessThan(40);
     expect(within(tray).getAllByRole('option').some((o) => /Model 17\b/.test(o.textContent ?? ''))).toBe(true);
-    expect(heads(tray)).toEqual(['OpenCode']);
+    expect(heads(tray)).toEqual(['OpenCode \u00b7 Venus']); // ticket 1752: the provider is the heading
   });
 
   it('keyboard: arrows reach a provider line, → opens it, Enter on a model picks it and the chip names it', async () => {
@@ -140,7 +140,7 @@ describe('favourites and recent on top', () => {
     await user.click(await screen.findByRole('button', { name: /^Model: / }));
     const tray = await screen.findByRole('dialog', { name: C.label });
     await waitFor(() => expect(heads(tray).length).toBeGreaterThan(0));
-    expect(heads(tray)).toEqual(['OpenCode']);
+    expect(heads(tray)[0]).toBe('OpenCode'); // ticket 1752: a provider's models sit under their own heading after it
   });
 });
 

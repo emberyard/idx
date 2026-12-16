@@ -1,5 +1,5 @@
 import type { CanUseTool, ElicitationRequest, ElicitationResult, OnElicitation, PermissionResult, PermissionUpdate } from '@anthropic-ai/claude-agent-sdk';
-import { ELICITATION } from '@idx/protocol/config';
+import { CLAUDE_PARITY, ELICITATION } from '@idx/protocol/config';
 import type { DriverPermission, PermissionAnswer, PermissionResolution } from '@idx/protocol/driver';
 import { toSdkMode } from './options.js';
 
@@ -59,12 +59,15 @@ export class PermissionBroker {
     const promise = new Promise<PermissionResult>((resolve) => {
       const suggestions = options.suggestions ?? [];
       const isQuestion = toolName === 'AskUserQuestion';
+      // IDX-1736: Auto mode's check did not run (askWhenAutoModeCannotCheck). The SDK: "an allow covers this call only", so no "always".
+      const unchecked = options.autoModeUnchecked === true;
       const permission: DriverPermission = {
         id: options.requestId, sessionId: this.#sessionId, tool: toolName, input, suggestions, toolUseId: options.toolUseID,
         title: options.title, description: options.description, displayName: options.displayName,
-        blockedPath: options.blockedPath, decisionReason: options.decisionReason,
-        allowAlways: options.suppressAlwaysAllowRule !== true && !isQuestion,
+        blockedPath: options.blockedPath, decisionReason: options.decisionReason ?? (unchecked ? CLAUDE_PARITY.autoModeUnchecked.reason : undefined),
+        allowAlways: options.suppressAlwaysAllowRule !== true && !isQuestion && !unchecked,
         defaultToNo: options.defaultToNo === true, isQuestion,
+        ...(unchecked ? { autoModeUnchecked: true } : {}),
       };
       this.#pending.set(permission.id, { permission, input, suggestions, resolve });
       // An already-aborted signal never fires its listener, so the card would sit forever.

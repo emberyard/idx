@@ -124,7 +124,8 @@ describe('IDX-1571 the sidebar list', () => {
     await answered();
     expect(CHAT_LIST.perProject).toBe(5);
     expect(rows()).toEqual(['c0', 'c1', 'c2', 'c3', 'c4']);
-    expect(screen.getByTestId('all-chats-line-p1')).toHaveTextContent('All chats · 9');
+    expect(screen.getByTestId('all-chats-line-p1')).toHaveTextContent('4 more chats'); // ticket 1757: the line counts what is hidden, and exists only then
+    expect(screen.getByTestId('all-chats-line-p1')).toHaveAttribute('data-hidden-count', '4');
   });
 
   it('a chat idle for 2 days is not listed but counted in All chats, with the idle count in its hover text; nothing is stored for it', async () => {
@@ -133,7 +134,7 @@ describe('IDX-1571 the sidebar list', () => {
     await answered();
     expect(rows()).toEqual(['fresh']);
     const line = screen.getByTestId('all-chats-line-p1');
-    expect(line).toHaveTextContent('All chats · 3');
+    expect(line).toHaveTextContent('2 more chats');
     expect(line.getAttribute('aria-description')).toBe(CHAT_LIST.copy.idleCount(2));
     // a pure display rule: the chats are untouched and no flag exists
     expect(store.getState().sessions.idle1).toBe(sessions.idle1);

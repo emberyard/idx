@@ -74,7 +74,7 @@ describe('RM-22 / R2-20: a waiting chat is listed once', () => {
     renderWithIdx(<Sidebar />, { state: world({ ...base(), w: chat('w', 'Please answer', 1, { status: 'needs_you' }) }, { attention: [makeAttention({ sessionId: 'w', projectId: 'p1', kind: 'question', since: now })] }) });
     // ticket 1563: once in its project list, and once more in the Needs you section above it.
     expect(screen.getAllByText('Please answer')).toHaveLength(2);
-    expect(within(screen.getByRole('region', { name: 'Needs you' })).getAllByText('Please answer')).toHaveLength(1);
+    expect(within(screen.getByRole('region', { name: 'Next up' })).getAllByText('Please answer')).toHaveLength(1);
     expect(rows()).toEqual(['w', 'a', 'b', 'c']);
     expect(document.querySelector('[data-chat-row="w"] [data-row-mark-kind="needs"]')).not.toBeNull();
     expect(document.querySelector('[data-project-row="p2"] [data-badge-tone]')).toBeNull();
@@ -161,7 +161,7 @@ describe('RM-25 / RM-28 / R2-23: quieter rows, Activity as a row', () => {
   it('a chat row shows no age at rest (it is revealed on hover) and no state word', () => {
     renderWithIdx(<Sidebar />, { state: world(base()) });
     const row = document.querySelector('[data-chat-row="b"]')!;
-    expect(row.querySelector('[data-row-age]')!.closest('[data-reveal-in]')).not.toBeNull(); // ticket 1339: kit reveal
+    expect(row.querySelector('[data-r1] [data-row-age-rest]')).not.toBeNull(); // ticket 1757: the time is the row's fixed R1 column
     expect(row.querySelector('[data-state-word]')).toBeNull();
   });
 

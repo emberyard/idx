@@ -1,17 +1,18 @@
-import { ALL_CHATS, CHAT_LIST, SNOOZE, resolveChatListPerProject, resolveChatsSectionShown } from '#config';
-import { AlarmClock, ChevronRight } from 'lucide-react';
+import { CHAT_LIST, SIDEBAR_COLUMN, SNOOZE, resolveChatListPerProject, resolveChatsSectionShown } from '#config';
+import { ArrowRight, ChevronRight } from 'lucide-react';
 import { Fragment, type ReactNode, useMemo, useState } from 'react';
 import type { Session } from '../host/rpc';
 import { cn } from '../lib/cn';
 import { useActions, useIdx } from '../store/context';
-import { chatSections } from '../store/selectors';
+import { chatSections, projectLabel } from '../store/selectors';
 import { effectiveChatSort } from '../store/nav';
 import { usePrefs } from '../theme/prefs';
 import { useAllChatsCount } from '../browse/outside';
 import { useChatOrder } from './useChatOrder';
 import { useIdleSystem } from './useIdleHide';
 import { keepListed } from './listKeep';
-import { LABEL_PAD, LABEL_PAD_NESTED, ROW_NESTED } from './geometry';
+import { LABEL_PAD_NESTED, LABEL_PAD_SHELF, ROW_NESTED, ROW_SHELF } from './geometry';
+import { RowEnd } from './RowEnd';
 import { Button, Row } from '../ui';
 import { wakeWords } from '../lib/snoozeTime';
 import { useSnoozeOps } from '../store/useSnooze';
@@ -27,17 +28,23 @@ export function useChatListLimits(): { cap: number; chatsShown: number } {
 }
 
 /**
- * ticket 1580: "All chats · N", the last line of a project's list and of the Chats list. N is every chat of the scope, the ones started outside the
- * app included when the host knows them. It opens the All chats page in the main area (the sidebar stays).
+ * ticket 1757: the last line of a list that hides chats, ONLY then: "4 more chats" (caption ink, an arrow at its end) at the title column. N is what the list leaves out of every chat of the scope
+ * (the ones started outside the app included when the host knows them); it opens the All chats page in the main area (the sidebar stays). When nothing is hidden there is no line; the full
+ * list stays in the project's menu and in ⌘⇧K. (ticket 1580 had an always-there "All chats · N" line.)
  */
-export function AllChatsLine({ projectId, nested = false, noProject = false, idle = 0 }: { projectId: string | null; nested?: boolean; /** ticket 1580: the Chats side: N and the page are the chats with no project. */ noProject?: boolean; /** ticket 1571: how many idle chats the list above leaves out; the hover text says so. */ idle?: number }) {
+export function AllChatsLine({ projectId, nested = false, noProject = false, idle = 0, listed }: { projectId: string | null; nested?: boolean; /** ticket 1580: the Chats side: N and the page are the chats with no project. */ noProject?: boolean; /** ticket 1571: how many of the hidden chats are idle ones (said in the hover text). */ idle?: number; /** How many chats the list shows (rows, folds included). */ listed: number }) {
   const actions = useActions();
   const n = useAllChatsCount(projectId, noProject);
-  if (n === 0) return null;
+  const name = useIdx((s) => (projectId ? projectLabel(s.projects[projectId]) : ''));
+  const C = SIDEBAR_COLUMN.copy;
+  const hidden = n - listed;
+  if (hidden <= 0) return null;
+  const scope = projectId === null ? C.moreChatsScopeLoose : C.moreChatsScopeProject(name);
   return (
-    <Row variant="list" size="sm" title={ALL_CHATS.copy.allChatsRow(n)} leading={<span aria-hidden />}
+    <Row variant="list" size="sm" title={C.moreChats(hidden)} titleFull={C.moreChatsHint(scope, n)} leading={<span aria-hidden />}
+      meta={<RowEnd r1={<ArrowRight aria-hidden className="size-icon-status" />} />}
       onClick={() => actions.openAllChats(projectId, undefined, { noProject })}
-      controlProps={{ className: cn(nested && ROW_NESTED, '[&_[data-row-title]]:text-sidebar-subtle-foreground'), ...(idle > 0 ? { 'aria-description': CHAT_LIST.copy.idleCount(idle) } : {}), 'data-testid': projectId === null ? 'sidebar-view-all-chats' : `all-chats-line-${projectId}`, 'data-all-chats-line': projectId ?? 'quick', 'data-roving': 'chat' }} />
+      controlProps={{ className: cn(nested ? ROW_NESTED : ROW_SHELF, '[&_[data-row-meta]]:shrink-0 [&_[data-row-title]]:type-caption [&_[data-row-title]]:text-sidebar-subtle-foreground'), ...(idle > 0 ? { 'aria-description': CHAT_LIST.copy.idleCount(idle) } : {}), 'data-testid': projectId === null ? 'sidebar-view-all-chats' : `all-chats-line-${projectId}`, 'data-all-chats-line': projectId ?? 'quick', 'data-hidden-count': String(hidden), 'data-roving': 'chat' }} />
   );
 }
 
@@ -94,7 +101,7 @@ export function ChatListTail<T>({ projectId, listed, total, moreCount, older, ex
   idle?: number;
 }) {
   const C = CHAT_LIST.copy;
-  const pad = nested ? LABEL_PAD_NESTED : LABEL_PAD;
+  const pad = nested ? LABEL_PAD_NESTED : LABEL_PAD_SHELF;
   const [snoozedOpen, setSnoozedOpen] = useState(false);
   // Archive is the one way out of view: no "put away" fold. A chat an older build parked is listed like any other (the one-time move to
   // Archive takes it out of the list); the only fold left is the snooze fold of the old layout, in its own words.
@@ -107,12 +114,12 @@ export function ChatListTail<T>({ projectId, listed, total, moreCount, older, ex
           <>
             <Row variant="list" size="sm" title={SNOOZE.copy.row(snoozed.length)} onClick={() => setSnoozedOpen(!snoozedOpen)}
               leading={<ChevronRight aria-hidden className={cn('size-icon-sm transition-quick', snoozedOpen && 'rotate-90')} />}
-              controlProps={{ ...(nested ? { className: ROW_NESTED } : {}), 'data-snoozed-chats': projectId ?? 'quick', 'aria-expanded': snoozedOpen, 'aria-description': SNOOZE.copy.rowHint }} />
+              controlProps={{ className: nested ? ROW_NESTED : ROW_SHELF, 'data-snoozed-chats': projectId ?? 'quick', 'aria-expanded': snoozedOpen, 'aria-description': SNOOZE.copy.rowHint }} />
             {shown.map((x) => <Fragment key={snoozedId(x)}>{renderRow(x)}<SnoozeLine sessionId={snoozedId(x)} pad={pad} /></Fragment>)}
           </>
         ) : null}
         {/* ticket 1580: the one plain line after a short list; no fold, no "See more". */}
-        <AllChatsLine projectId={projectId} nested={nested} idle={idle} />
+        <AllChatsLine projectId={projectId} nested={nested} idle={idle} noProject={projectId === null} listed={listed + older.length + snoozed.length} />
       </>
     );
   }

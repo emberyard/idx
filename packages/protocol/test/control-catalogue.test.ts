@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
-import { CONTROL_GROUPS, CONTROL_SETTINGS, controlChatState } from '../src/config-control.js';
+import { CHAT_ACTIONS } from '../src/config.js';
+import { CHAT_ACTION_PARITY, CONTROL_GROUPS, CONTROL_SETTINGS, PERSON_ONLY, SCOPED_REFUSED_TOOLS, controlChatState } from '../src/config-control.js';
 import { CONTROL_TOOLS } from '../src/control-tools.js';
 import { MASTER_CHAT } from '../src/config-master.js';
 import { HostSettings } from '../src/schemas/entities.js';
@@ -40,11 +41,31 @@ describe('IDX-932 control catalogue (contract)', () => {
     for (const [k, row] of Object.entries(CONTROL_SETTINGS)) if (/^mcp/.test(k)) expect(row.access, k).toBe('hidden');
   });
 
-  it('paths to programs, approval and trust settings, and text sent to every chat need "Act for me"', () => {
+  it('IDX-1747: every setting declares its class; a person-only row names its reason; nothing is left in the old "dangerous" middle', () => {
     for (const [k, row] of Object.entries(CONTROL_SETTINGS)) {
-      if (/Path$|^approval|^autonomous|^agentsControl|^workingRules$|^workingRulesByProject|^layeredDefaults|^intelFilesEnabled|^quietFiles/.test(k) && row.access !== 'hidden') expect(row.access, k).toBe('dangerous');
+      expect(['change', 'person', 'hidden'], k).toContain(row.access);
+      if (row.access === 'person') expect(Object.keys(PERSON_ONLY.why), k).toContain(row.why);
+      else expect(row.why, k).toBeUndefined();
       if (row.access !== 'hidden') expect(row.help, k).not.toBe('');
     }
+  });
+
+  it('IDX-1747: what a chat can never change: approvals, trust, Run without asking, program paths, email keys and senders, rules sent to every chat, recording, needs-you alerts, wider access', () => {
+    for (const [k, row] of Object.entries(CONTROL_SETTINGS)) {
+      if (row.access === 'hidden') continue;
+      if (/Path$|^approval|^autonomous|^agentsControl|^workingRules|^layeredDefaults|^intelFilesEnabled|^quietFiles|^bypassNotice|^emailDomain$|^emailSenders$|^usageTracking$|^read[A-Z][a-z]+Usage$|^notifyAttention$|^notifyKind(Approval|Question|Failure|Worker)$|^notifyQuiet|^shellMode$|^projectMemory$|^spendAlerts$|^notify|^email|^trackerBaseUrl$/.test(k)) {
+        expect(row.access, k).toBe('person');
+      }
+    }
+    // Every alert channel (notify*, email*) is the person's, including any added later.
+    for (const k of Object.keys(HostSettings.shape).filter((x) => /^(notify|email)/.test(x))) expect(CONTROL_SETTINGS[k]?.access, k).toBe('person');
+    // The ticket address leaves the Mac: only empty or https is stored.
+    const tracker = (HostSettings.shape as Record<string, z.ZodType>).trackerBaseUrl!;
+    expect(tracker.safeParse('https://t.example/browse/{key}').success).toBe(true);
+    expect(tracker.safeParse('').success).toBe(true);
+    for (const bad of ['http://t.example/{key}', 'javascript:alert(1)', 'nope']) expect(tracker.safeParse(bad).success, bad).toBe(false);
+    // Approving and phone alerts stay refused for a chat's tool server; settings and Undo are held by the class instead.
+    expect([...SCOPED_REFUSED_TOOLS].sort()).toEqual(['idx_alerts_set', 'idx_approval_answer']);
   });
 
   it('every default that is not "built-in" is a valid value of its setting', () => {
@@ -95,5 +116,28 @@ describe('IDX-932 control catalogue (contract)', () => {
 describe('IDX-1271 phase 2: tool schemas every agent can take', () => {
   it('no tool input schema refers to itself ($ref/$defs): Gemini refuses a chat whose tool schema has a ref loop', () => {
     for (const t of CONTROL_TOOLS) expect(JSON.stringify(z.toJSONSchema(t.input, { io: 'input', unrepresentable: 'any' })), t.name).not.toMatch(/\$ref|\$defs/);
+  });
+});
+
+describe('ticket 1747 parity: what a person can do to a chat, a chat can do', () => {
+  const ids = Object.keys(CHAT_ACTIONS).filter((k) => k !== 'reasons');
+  it('every chat action has a row: a tool that exists, a read, a stated person-only reason, or a named pending phase', () => {
+    expect(Object.keys(CHAT_ACTION_PARITY).sort()).toEqual(ids.sort());
+    const names = CONTROL_TOOLS.map((t) => t.name);
+    for (const [id, row] of Object.entries(CHAT_ACTION_PARITY)) {
+      if ('tool' in row) expect(names, id).toContain(row.tool);
+      else for (const why of Object.values(row)) expect(why.length, id).toBeGreaterThan(10);
+    }
+  });
+  it('the pending list only shrinks: these are what is left for later phases', () => {
+    const pending = Object.entries(CHAT_ACTION_PARITY).filter(([, r]) => 'pending' in r).map(([id]) => id).sort();
+    expect(pending).toEqual(['continueElsewhere', 'dockBack', 'fork', 'forkTo', 'goToWindow', 'openColumn', 'popOut', 'retry', 'showChat', 'showTerminal', 'summarise', 'useDefaultName']);
+  });
+  it('an organising tool is a chats-group or settings-group tool and never deletes', () => {
+    for (const n of ['idx_chat_pin', 'idx_chat_put_away', 'idx_chat_bring_back', 'idx_chat_move', 'idx_project_pin', 'idx_project_order', 'idx_project_rename', 'idx_project_colour', 'idx_sidebar_fold']) {
+      const tool = CONTROL_TOOLS.find((x) => x.name === n)!;
+      expect(tool.effect, n).toBe('undoable');
+      expect(['chats', 'settings'], n).toContain(tool.group);
+    }
   });
 });

@@ -552,13 +552,28 @@ describe('request card context and borders', () => {
     const ch = vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(400);
     renderWithIdx(<div style={{ overflowY: 'auto', height: 400 }}><PermissionCard permission={withPreview} active /></div>);
     const card = document.querySelector<HTMLElement>('[data-permission-card]')!;
-    // 55% of 400 is 220, under the 300 px floor: the floor wins.
-    expect(card.style.getPropertyValue('--card-max')).toBe('300px');
+    // ticket 1738: the card may fill the visible thread (400 px here, no padding).
+    expect(card.style.getPropertyValue('--card-max')).toBe('400px');
     expect(card.querySelector('[data-card-body]')?.className).toContain('overflow-y-auto');
     expect(calls).toEqual([{ block: 'end' }]);
     raf.mockRestore();
     ch.mockRestore();
     Element.prototype.scrollIntoView = orig;
+  });
+  it('ticket 1738: the card grows to the whole visible thread less the column padding, never cut to half of it; a tiny thread keeps the floor', () => {
+    const raf = vi.spyOn(window, 'requestAnimationFrame').mockImplementation(() => 1);
+    let h = 900;
+    const ch = vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(() => h);
+    const { unmount } = renderWithIdx(<div style={{ overflowY: 'auto', height: 900 }}><div style={{ paddingTop: 24, paddingBottom: 24 }}><PermissionCard permission={withPreview} active /></div></div>);
+    const card = document.querySelector<HTMLElement>('[data-permission-card]')!;
+    expect(card.style.getPropertyValue('--card-max')).toBe('852px');
+    expect(card.querySelector('[data-card-footer]')?.closest('[data-permission-card]')).toBe(card);
+    unmount();
+    h = 200;
+    renderWithIdx(<div style={{ overflowY: 'auto', height: 200 }}><PermissionCard permission={withPreview} active /></div>);
+    expect(document.querySelector<HTMLElement>('[data-permission-card]')!.style.getPropertyValue('--card-max')).toBe('300px');
+    raf.mockRestore();
+    ch.mockRestore();
   });
   it('script focus draws no ring (CSS), Tab does; the card keeps the amber rail only', () => {
     const css = readFileSync(join(__dirname, '..', 'styles.css'), 'utf8');

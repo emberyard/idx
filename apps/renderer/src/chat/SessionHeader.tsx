@@ -1,7 +1,7 @@
 import { RulesDialog, useChatRules } from './RulesDisclosure';
 import { isAntigravityAgent } from '../store/profiles';
 import { PanelToggles } from '../shell/PanelToggles';
-import { AGENT_CHOICE_LABEL, CHAT_IDENTITY, CHAT_MEMORY, CHAT_MENU, CHAT_SETTINGS, CHAT_TERMINAL, CLI_CHIP, CLI_FEATURES, DETAIL_LEVEL, DETAILS, GEMINI, GEMINI_CLI, keysFor, LAYOUT, MCP, NEEDS_YOU, SESSION_COPY, RENDERER, START_OVER, TASKS_CHIP, TOP_BAR, HEADER_TITLE, CHAT_ID_CARD, TURN, WORKING_RULES, KEEP_AWAKE } from '#config';
+import { AGENT_CHOICE_LABEL, CHAT_IDENTITY, CHAT_MEMORY, CHAT_MENU, CHAT_SETTINGS, CHAT_TERMINAL, CLI_CHIP, CLI_FEATURES, DETAIL_LEVEL, DETAILS, GEMINI, GEMINI_CLI, keysFor, LAYOUT, MCP, NEEDS_YOU, SESSION_COPY, RENDERER, START_OVER, TASKS_CHIP, TOP_BAR, HEADER_TITLE, CHAT_ID_CARD, CHAT_LINK, chatReferenceText, TURN, WORKING_RULES, KEEP_AWAKE } from '#config';
 import { useElementWidth } from '../lib/useElementWidth';
 import { formatShortcut } from '../lib/format';
 import { Archive, ArrowDownToLine, BookOpen, Coffee, ChevronLeft, ChevronRight, ExternalLink, GitBranch, GitPullRequest, ListChecks, Copy, ChevronsDownUp, Ellipsis, Gauge, GitFork, Layers, MoveHorizontal, Pencil, PictureInPicture2, Pin, PinOff, Plug, PowerOff, RotateCcw, ScrollText, Smartphone, ShieldAlert, SquareTerminal, Trash2, X } from 'lucide-react';
@@ -272,7 +272,8 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
   const agyAgent = useIdx((s) => { const sess = sessionId ? s.sessions[sessionId] : undefined; return sess !== undefined && isAntigravityAgent(s.profiles.find((p) => p.id === sess.profileId)); });
   const toggle = session ? chatTerminalToggle(session, { inViewWindow }) : ({ state: 'hidden' } as const);
   // A waiting chat keeps the terminal control in this slot, dimmed. Removing it made the icons jump.
-  const terminalHold = toggle.state === 'disabled' ? toggle.reason : isBlocker(turn) ? turn?.text ?? CHAT_TERMINAL.copy.needsYou : null;
+  // Ticket 1750: only a live approval or question holds it. A failed chat never does: the terminal is where its real error can be read.
+  const terminalHold = toggle.state === 'disabled' ? toggle.reason : isBlocker(turn) && turn?.cause !== 'error' ? turn?.text ?? CHAT_TERMINAL.copy.needsYou : null;
   const terminals = useOptionalTerminalRegistry();
   const copyTools = useSessionCopyPrefs((s) => s.tools);
   const startedId = session?.providerSessionId !== undefined ? sessionId : null;
@@ -368,7 +369,7 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
     const facts = chatFacts(store.getState(), sessionId, { inFront: true, resume });
     const acts = facts ? buildChatActions('header', facts, makeOps(sessionId, {
       rename: () => setEditing(true), copyAnswer, copyTranscript, copyMarkdown: () => { void copySessionMarkdown({ client, store, sessionId, title }, { kind: 'whole' }, copyTools); },
-      copyId: () => void copyText(sessionId, 'Chat ID'), ...(resume ? { copyResume: () => void copyText(resume, 'Resume command') } : {}),
+      copyId: () => { const ref = chatReferenceText(title, sessionId); if (ref) void copyText(ref, CHAT_LINK.copy.copiedWhat); }, ...(resume ? { copyResume: () => void copyText(resume, 'Resume command') } : {}),
     })) : [];
     // ticket 632 (menus audit ticket 635): the one chat menu (buildChatMenu), the same list the sidebar row shows; this header adds only its
     // own rows under Copy ▸ and More ▸. Chat width and Detail level sit under More (⌃⌘W, ⌘⌥L and ⌘K too); Fast mode and Output style
