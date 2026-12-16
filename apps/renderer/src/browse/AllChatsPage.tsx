@@ -7,7 +7,8 @@ import { cn } from '../lib/cn';
 import { formatAge } from '../lib/format';
 import { useNow } from '../lib/useNow';
 import { ChatMark, RowAgentMark } from '../sidebar/marks';
-import { glyphFor } from '../sidebar/status';
+import { lookOf } from '../ui/attentionVisual';
+import { useElementWidth } from '../lib/useElementWidth';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { useChatAttention } from '../store/attention';
 import { loadAllSessions } from '../store/hydrate';
@@ -18,9 +19,9 @@ import { CliMark } from '../ui/CliMark';
 import { useTryHideRev } from '../compare/tryHide';
 import { projectLabel, sessionLabel } from '../store/selectors';
 import { ChatRowMenu } from './RowMenus';
-import { type AllChatItem, filterCounts, liveItems, listChats, toOutsideItem } from './allChats';
+import { type AllChatItem, filterCounts, liveItems, listChats, plainPreview, toOutsideItem } from './allChats';
 import { outsideCount, useOutsideIndexLoaded } from './outside';
-import { chatLines, firstChat, linkIndex, stepChat, workLines, type WorkLine, type WorkRow } from './workView';
+import { dayLines, firstChat, linkIndex, stepChat, workLines, type WorkLine, type WorkRow } from './workView';
 import { useWorkRows } from './useWorkRows';
 
 const C = ALL_CHATS.copy;
@@ -84,7 +85,7 @@ const ChatRow = memo(function ChatRow({ c, idx, domId, now, active, onOpen, onHo
   // The state is the one attention state of an app chat (ATTENTION_STATE words); an outside chat has none the app could know.
   const att = useChatAttention(c.session?.id ?? '');
   const stateWord = outside ? '' : ATTENTION_STATE.states[att.state].word;
-  const g = c.waiting ? { kind: 'approval' as const, label: ATTENTION_STATE.states.needs_you.word } : c.working ? { ...glyphFor('working'), kind: 'running' as const } : null;
+  const look = lookOf(att);
   const pin = () => void actions.setPinned(c.id, !c.pinned);
   const addToWork = (): void => {
     if (!c.session) return;
@@ -97,25 +98,24 @@ const ChatRow = memo(function ChatRow({ c, idx, domId, now, active, onOpen, onHo
       onMouseEnter={() => onHover(idx)} onClick={() => onOpen(idx)}
       data-reveal-group="" data-reveal-on={active ? '' : undefined}
       className={cn('group relative flex h-full cursor-default items-center gap-3 rounded-md border-b border-border pr-2 pl-3 transition-quick', active ? 'bg-overlay-selected' : 'hover:bg-overlay-hover')}>
+      {/* ticket 1790: one line: the state mark (nothing at rest), the agent, the title with what it did after it, then the quiet columns. */}
+      <span data-all-chats-state className="flex w-4 shrink-0 items-center justify-center">
+        {outside ? null : <ChatMark kind={look.glyph} label={stateWord} />}
+      </span>
       <span data-all-chats-agent className="flex w-5 shrink-0 items-center justify-center">
         {c.session ? <RowAgentMark session={c.session} /> : c.agent ? <CliMark agent={c.agent} always /> : null}
       </span>
-      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <span className="flex min-w-0 items-center gap-1.5">
+      <span data-chat-line className="flex min-w-0 flex-1 items-baseline gap-2.5">
+        <span className="flex min-w-0 max-w-2/3 shrink-0 items-center gap-1.5">
           <Truncate text={c.title} className="type-ui font-medium text-foreground" />
           {c.pinned ? <Tooltip bare label={C.pinnedGroup}><span data-testid="row-pinned-mark" role="img" aria-label={C.pinnedGroup} className="inline-flex shrink-0 text-foreground"><Pin aria-hidden className="size-icon-status" /></span></Tooltip> : null}
         </span>
-        {c.summary ? <span data-chat-summary className="min-w-0 truncate type-meta text-muted-foreground">{c.summary}</span> : null}
+        {c.summary ? <span data-chat-summary className="min-w-0 flex-1 truncate type-meta text-muted-foreground">{c.summary}</span> : null}
       </span>
       {/* ticket 1711: the project a chat lives in, open as a tab or closed, so the latest chats of every project read at a glance. */}
       {showProject ? <span data-col="project" data-testid="all-chats-project" className="hidden w-36 shrink-0 type-meta text-muted-foreground @xl/list:flex"><Truncate text={c.projectName} /></span> : null}
-      <span data-col="where" className={cn('hidden w-32 shrink-0 items-center gap-1.5 truncate type-meta text-muted-foreground', view === 'chats' ? '@3xl/list:flex' : '')}>
-        {outside ? <Tooltip bare label={C.outsideHint} className="flex min-w-0"><span className="inline-flex items-center gap-1.5"><SquareArrowOutUpRight aria-hidden className="size-icon-status" />{C.where.outside}</span></Tooltip> : C.where.app}
-      </span>
-      <span data-col="state" className="hidden w-28 shrink-0 items-center gap-1.5 truncate type-meta @2xl/list:flex">
-        {g ? <ChatMark kind={g.kind} label={g.label} /> : null}
-        <span className={cn(c.waiting ? 'text-attn-text' : 'text-muted-foreground')}>{stateWord}</span>
-      </span>
+      {outside ? <Tooltip bare label={C.outsideHint}><span data-col="where" className="hidden shrink-0 items-center gap-1.5 type-meta text-muted-foreground @2xl/list:inline-flex"><SquareArrowOutUpRight aria-hidden className="size-icon-status" />{C.where.outside}</span></Tooltip> : null}
+      {c.waiting ? <span data-col="state" className="hidden shrink-0 type-meta text-attn-text @2xl/list:inline">{stateWord}</span> : null}
       {workOn ? (
         <>
           <span data-col="priority" className="hidden w-24 shrink-0 items-center @2xl/list:flex" onClick={(e: MouseEvent) => e.stopPropagation()}>
@@ -126,8 +126,8 @@ const ChatRow = memo(function ChatRow({ c, idx, domId, now, active, onOpen, onHo
           </span>
         </>
       ) : null}
-      <span data-col="last" className="w-16 shrink-0 text-right type-meta tabular-nums text-muted-foreground">{formatAge(now - c.lastAt)}</span>
-      <span data-reveal="" className="flex w-36 shrink-0 items-center justify-end gap-0.5 transition-quick" onClick={(e: MouseEvent) => e.stopPropagation()}>
+      <span data-col="last" className="w-12 shrink-0 text-right type-meta tabular-nums text-muted-foreground">{formatAge(now - c.lastAt)}</span>
+      <span data-reveal="" className="flex w-32 shrink-0 items-center justify-end gap-0.5 transition-quick" onClick={(e: MouseEvent) => e.stopPropagation()}>
         {c.session ? (
           <Tooltip label={c.pinned ? C.unpinFromSidebar : C.pinToSidebar}>
             <IconButton label={`${c.pinned ? C.unpinFromSidebar : C.pinToSidebar}: ${c.title}`} size="xs" variant="quiet" data-testid="all-chats-pin" onClick={pin}>{c.pinned ? <PinOff /> : <Pin />}</IconButton>
@@ -139,6 +139,31 @@ const ChatRow = memo(function ChatRow({ c, idx, domId, now, active, onOpen, onHo
     </div>
   );
 });
+
+/** ticket 1790: the highlighted chat beside the list on a wide page: what it did, its last message, Open and Pin. Only what the row already holds; nothing is read from the host. */
+function PreviewPane({ c, now, onOpen }: { c: AllChatItem | null; now: number; onOpen(): void }) {
+  const actions = useActions();
+  const P = C.preview;
+  if (!c) return <aside data-testid="all-chats-preview" aria-label={P.label} className="flex w-2/5 shrink-0 flex-col gap-2 border-l border-border pl-5"><p className="type-meta text-muted-foreground">{P.empty}</p></aside>;
+  const last = c.session ? plainPreview(c.session.preview ?? '').split('\n')[0]?.trim() ?? '' : '';
+  return (
+    <aside data-testid="all-chats-preview" data-preview-chat={c.id} aria-label={P.label} className="flex w-2/5 min-w-0 shrink-0 flex-col gap-3 overflow-y-auto border-l border-border pl-5">
+      <div className="flex min-w-0 flex-col gap-1">
+        <h2 className="card-title text-foreground">{c.title}</h2>
+        <p className="flex items-center gap-1.5 type-meta text-muted-foreground">
+          {c.agent ? <CliMark agent={c.agent} always /> : null}
+          <span>{P.meta([c.projectName, formatAge(now - c.lastAt)])}</span>
+        </p>
+      </div>
+      {c.summary ? <section className="flex flex-col gap-1"><h3 className="group-label text-muted-foreground">{P.now}</h3><p data-testid="all-chats-preview-summary" className="type-ui text-foreground">{c.summary}</p></section> : null}
+      {last && last !== c.summary ? <section className="flex flex-col gap-1"><h3 className="group-label text-muted-foreground">{P.lastMessage}</h3><p className="border-l border-border pl-3 type-ui text-muted-foreground">{last}</p></section> : null}
+      <div className="flex items-center gap-2">
+        <Button size="sm" variant="secondary" data-testid="all-chats-preview-open" onClick={onOpen}>{C.open}</Button>
+        {c.session ? <Button size="sm" variant="quiet" data-testid="all-chats-preview-pin" onClick={() => void actions.setPinned(c.id, !c.pinned)}>{c.pinned ? C.unpinFromSidebar : C.pinToSidebar}</Button> : null}
+      </div>
+    </aside>
+  );
+}
 
 /**
  * ticket 1580: All chats, in this window's main area (never a dialog; the sidebar stays). One chat per row, newest first: the app's own chats and the
@@ -171,6 +196,10 @@ function AllChatsBody({ projectId, noProject = false, back }: { projectId: strin
   const [filter, setFilter] = useState<AllChatsFilter>(startFilter ?? 'all');
   const [active, setActive] = useState(0);
   const handle = useRef<VirtualListHandle>(null);
+  const pageEl = useRef<HTMLElement>(null);
+  const pageW = useElementWidth(pageEl);
+  // ticket 1790: an unmeasured page shows the list alone (the pane is an extra, never a flicker on mount).
+  const wide = pageW !== null && pageW >= ALL_CHATS.previewMinPx;
   const searchEl = useRef<HTMLInputElement>(null);
   const hideRev = useTryHideRev();
   const scopeProject = projectId !== null ? projects[projectId] ?? null : null;
@@ -193,7 +222,7 @@ function AllChatsBody({ projectId, noProject = false, back }: { projectId: strin
   const setView = (v: PageView) => { setPick(v); setActive(0); try { localStorage.setItem(MASTER_CHAT.workView.viewKey, v); } catch { /* private mode */ } };
   const work = useWorkRows(scopeId, workOn);
   const links = useMemo(() => linkIndex(work.rows), [work.rows]);
-  const lines = useMemo<WorkLine[]>(() => (view === 'work' ? workLines(list, work.rows, links) : chatLines(list)), [view, list, work.rows, links]);
+  const lines = useMemo<WorkLine[]>(() => (view === 'work' ? workLines(list, work.rows, links) : dayLines(list, now)), [view, list, work.rows, links, now]);
   useEffect(() => { if (active >= lines.length) setActive(Math.max(0, lines.length - 1)); }, [lines.length, active]);
   useEffect(() => { if (lines[active]?.t === 'group') setActive(firstChat(lines)); }, [lines, active]);
 
@@ -227,7 +256,7 @@ function AllChatsBody({ projectId, noProject = false, back }: { projectId: strin
   const filterWord = C.filters[filter];
   const countsLine = view === 'work' && work.counts ? ` \u00b7 ${W.countsLine(work.counts.open, work.counts.needsYou)}` : '';
   return (
-    <section aria-label={C.title} data-all-chats-page data-testid="all-chats-page"
+    <section ref={pageEl} aria-label={C.title} data-all-chats-page data-testid="all-chats-page" data-wide={wide || undefined}
       onKeyDown={(e) => { if (e.key === 'Escape' && !e.defaultPrevented) { e.preventDefault(); back(); } }}
       className="@container flex h-full min-h-0 w-full flex-col gap-4 px-page-gutter pt-8 pb-5">
       <header className="flex flex-wrap items-end justify-between gap-x-4 gap-y-3">
@@ -248,16 +277,15 @@ function AllChatsBody({ projectId, noProject = false, back }: { projectId: strin
       </div>
       {index.on === false ? <p data-testid="all-chats-outside-off" className="type-caption text-muted-foreground">{C.outsideOff}</p>
         : outsideOn && (outside.loading && outside.items.length === 0) ? <p role="status" className="type-caption text-muted-foreground">{C.outsideLoading}</p> : null}
+      <div className="flex min-h-0 min-w-0 flex-1 gap-5">
       <div className="@container/list flex min-h-0 min-w-0 flex-1 flex-col">
         <div aria-hidden className="flex h-8 shrink-0 items-center gap-3 pr-2 pl-3 type-caption text-muted-foreground">
-          <span className="w-5 shrink-0" />
+          <span className="w-4 shrink-0" /><span className="w-5 shrink-0" />
           <span className="min-w-0 flex-1">{C.columns.chat}</span>
           {scopeId === null && !noProject ? <span className="hidden w-36 shrink-0 @xl/list:block">{C.columns.project}</span> : null}
-          {view === 'chats' ? <span className="hidden w-32 shrink-0 @3xl/list:block">{C.columns.where}</span> : null}
-          <span className="hidden w-28 shrink-0 @2xl/list:block">{C.columns.state}</span>
           {workOn ? <><span className="hidden w-24 shrink-0 @2xl/list:block">{W.columns.priority}</span><span className="hidden w-24 shrink-0 @3xl/list:block">{W.columns.ticket}</span></> : null}
-          <span className="w-16 shrink-0 text-right">{C.columns.last}</span>
-          <span className="w-36 shrink-0" />
+          <span className="w-12 shrink-0 text-right">{C.columns.last}</span>
+          <span className="w-32 shrink-0" />
         </div>
         {list.length === 0 ? (
           <EmptyState variant="page" icon={MessagesSquare} title={query.trim() ? C.noMatch(query.trim()) : filter === 'all' ? C.empty : C.filterEmpty(filterWord)}
@@ -276,6 +304,8 @@ function AllChatsBody({ projectId, noProject = false, back }: { projectId: strin
           <span data-testid="all-chats-showing" className="tabular-nums">{C.showing(list.length, filter === 'all' ? total : counts[filter])}</span>
           {outside.more && filter !== 'app' && filter !== 'needsYou' && filter !== 'pinned' ? <Button size="sm" variant="quiet" data-testid="all-chats-more" disabled={outside.loading} onClick={outside.loadMore}>{C.moreOutside}</Button> : null}
         </footer>
+      </div>
+      {wide && view === 'chats' ? <PreviewPane c={lines[active]?.t === 'chat' ? lines[active]!.c : null} now={now} onOpen={() => open(active)} /> : null}
       </div>
     </section>
   );
