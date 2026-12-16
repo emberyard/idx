@@ -45,13 +45,13 @@ beforeEach(() => { usePrefs.setState({ ...usePrefs.getState(), ...DEFAULT_PREFS 
 afterEach(() => { vi.unstubAllGlobals(); });
 
 describe('ticket 1563 (1): one column, no switch', () => {
-  it('there is no Chats | Projects switch and no stored side; both sections are there, Chats above Projects', () => {
+  it('there is no Chats | Projects switch and no stored side; both sections are there, Projects above Chats (ticket 1746)', () => {
     renderWithIdx(<Sidebar />, { state: seed(3, 2) });
     expect(screen.queryByTestId('sidebar-switch')).toBeNull();
     expect(screen.queryByTestId('sidebar-switch-row')).toBeNull();
     expect('sidebarSide' in usePrefs.getState()).toBe(false);
     const ids = [...document.querySelectorAll('[data-section-id]')].map((e) => e.getAttribute('data-section-id'));
-    expect(ids).toEqual(['chats', 'projects']);
+    expect(ids).toEqual(['projects', 'chats']);
     expect(screen.getAllByRole('button', { name: /^New chat/ }).length).toBeGreaterThan(0);
   });
   it('a new chat with no project shows at once under Chats while Projects is open', () => {
@@ -176,14 +176,14 @@ describe('ticket 1563 (5): the chat in front is always visible', () => {
 
 describe('ticket 1563 (6): placement', () => {
   const menu = () => screen.getByRole('menu', { name: SIDEBAR_COLUMN.copy.sectionMenu });
-  it('right-click a header: Move down puts Projects above Chats; only the difference is stored; Move up goes back and stores nothing', async () => {
+  it('right-click a header: Move up puts Chats above Projects; only the difference is stored; Move down goes back and stores nothing', async () => {
     const { user } = renderWithIdx(<Sidebar />, { state: seed(3, 2) });
     fireEvent.contextMenu(screen.getByTestId('recents-head'));
-    await user.click(within(menu()).getByRole('menuitem', { name: SIDEBAR_COLUMN.copy.moveDown }));
-    expect(usePrefs.getState().sidebarSectionOrder).toEqual(['projects', 'chats']);
-    expect([...document.querySelectorAll('[data-section-id]')].map((e) => e.getAttribute('data-section-id'))).toEqual(['projects', 'chats']);
-    fireEvent.contextMenu(screen.getByTestId('recents-head'));
     await user.click(within(menu()).getByRole('menuitem', { name: SIDEBAR_COLUMN.copy.moveUp }));
+    expect(usePrefs.getState().sidebarSectionOrder).toEqual(['chats', 'projects']);
+    expect([...document.querySelectorAll('[data-section-id]')].map((e) => e.getAttribute('data-section-id'))).toEqual(['chats', 'projects']);
+    fireEvent.contextMenu(screen.getByTestId('recents-head'));
+    await user.click(within(menu()).getByRole('menuitem', { name: SIDEBAR_COLUMN.copy.moveDown }));
     expect(usePrefs.getState().sidebarSectionOrder).toEqual([]);
   });
   it('Hide removes the section (a row of the sidebar items, switchable in Settings); nothing else is stored', async () => {
@@ -209,11 +209,11 @@ describe('ticket 1563 (7): the jump key', () => {
   it('the jump moves focus from one section header to the other and wraps', () => {
     renderWithIdx(<Sidebar />, { state: seed(3, 2) });
     expect(jumpSidebarSection()).toBe(true);
-    expect(toggle('chats')).toHaveFocus();
-    jumpSidebarSection();
     expect(toggle('projects')).toHaveFocus();
     jumpSidebarSection();
     expect(toggle('chats')).toHaveFocus();
+    jumpSidebarSection();
+    expect(toggle('projects')).toHaveFocus();
   });
 });
 

@@ -2,7 +2,7 @@ import { useFoldRegion } from '../store/foldRegions';
 import { ACTION_COPY, ALL_CHATS, CHAT_LIST, CHAT_SECTIONS, GLOSSARY, keysFor, PROJECT_CLOSE, RENDERER, shortcutInfo, SIDEBAR_COLUMN, SIDEBAR_NAV } from '#config';
 import { useSimpler } from '../store/labs';
 import { cn } from '../lib/cn';
-import { Bell, ChevronsDownUp, CircleCheckBig, ListStart, ChevronsUpDown, Clock, Ellipsis, FlaskConical, FolderPlus, GripVertical, LayoutList } from 'lucide-react';
+import { Bell, Folders, ChevronsDownUp, CircleCheckBig, ListStart, ChevronsUpDown, Clock, Ellipsis, FlaskConical, FolderPlus, GripVertical, LayoutList } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useNow } from '../lib/useNow';
 import { PlaceIcon } from '../shell/PlaceIcon';
@@ -114,7 +114,7 @@ export function OtherProjects({ currentId, labelled = false }: { currentId: stri
   );
   if (labelled) {
     return (
-      <SectionFold id="projects" label={SIDEBAR_COLUMN.projects} needs={needsInProjects} open={sectionOpen.open} onOpenChange={sectionOpen.set} testId="projects-head"
+      <SectionFold id="projects" icon={<Folders />} label={SIDEBAR_COLUMN.projects} needs={needsInProjects} open={sectionOpen.open} onOpenChange={sectionOpen.set} testId="projects-head"
         actions={<span className="flex items-center gap-0.5">
           <span data-reveal="" className="flex shrink-0 items-center transition-quick"><HeaderActions ids={ids} expandedCount={ids.filter((id) => expanded.includes(id)).length} sort={sort} /></span>
           <Tooltip label={shortcutInfo('projects.go').label} keys={keysFor('projects.go')}>

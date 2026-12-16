@@ -81,10 +81,10 @@ describe('chat identity row (ticket 599)', () => {
     renderWithIdx(<Sidebar />, { state: st });
     expect(rowOf(/Keep me/)).toHaveAttribute('aria-description', expect.stringContaining('fix the sidebar overflow'));
   });
-  it('IDX-1259: every chat row shows the mark of its agent at the left, the default agent included', () => {
+  it('ticket 1746: every chat row shows the mark of its agent in its own slot at the right, the default agent included', () => {
     renderWithIdx(<Sidebar />, { state: state() });
-    expect(btn('c').parentElement!.querySelector('[data-row-leading] [data-brand-icon]')).toHaveAttribute('data-brand-icon', 'grok');
-    expect(btn('e').parentElement!.querySelector('[data-row-leading] [data-cli-mark="claude"]')).not.toBeNull();
+    expect(btn('c').parentElement!.querySelector('[data-agent-slot] [data-brand-icon]')).toHaveAttribute('data-brand-icon', 'grok');
+    expect(btn('e').parentElement!.querySelector('[data-agent-slot] [data-cli-mark="claude"]')).not.toBeNull();
   });
   it('IDX-755 / design v5: a chat that waits is listed once, in its project, with one mark (the amber dot; no cause word, no rail)', () => {
     renderWithIdx(<Sidebar />, { state: state() });

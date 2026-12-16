@@ -6,7 +6,7 @@ import { useIdx } from '../store/context';
 import { agentOfSession, CliMark } from '../ui/CliMark';
 import { STATUS_RULE } from '@idx/tokens';
 import { cn } from '../lib/cn';
-import { StatusGlyph, TextLink, Tooltip, type GlyphKind } from '../ui';
+import { StatusGlyph, TextLink, Tooltip, Truncate, type GlyphKind } from '../ui';
 import { formatAge, plainWhen } from '../lib/format';
 import { modeIcon } from '../composer/modeIcons';
 import { CHAT_PILL, permissionModeInfo, SIDEBAR_FIND } from '#config';
@@ -73,6 +73,17 @@ export function SectionLabel({ label, count }: { label: string; count?: ReactNod
     <>
       <span className="sidebar-head shrink-0 whitespace-nowrap">{label}</span>
       {count !== undefined && count !== null ? <span data-section-count className="min-w-0 truncate whitespace-nowrap type-caption tabular-nums">{' '}{count}</span> : null}
+    </>
+  );
+}
+
+/** ticket 1746 (labelled shelves): the heading of a folding shelf of the sidebar (Projects, Chats without a project): an icon, the name in the sidebar ink and the count as a caption. */
+export function ShelfLabel({ icon, label, count }: { icon: ReactNode; label: string; count?: ReactNode }) {
+  return (
+    <>
+      <span aria-hidden data-shelf-icon className="inline-flex size-icon shrink-0 items-center justify-center text-sidebar-muted-foreground [&_svg]:size-icon">{icon}</span>
+      <Truncate text={label} data-shelf-label="" className="group-label min-w-0 whitespace-nowrap text-sidebar-foreground" />
+      {count !== undefined && count !== null ? <span data-section-count className="shrink-0 whitespace-nowrap type-caption tabular-nums text-sidebar-subtle-foreground">{count}</span> : null}
     </>
   );
 }
@@ -174,16 +185,16 @@ export function StateWord({ kind, stopped = false }: { kind: GlyphKind; stopped?
 export const LEADING = '[&_[data-row-leading]]:w-5.5 [&_[data-row-leading]]:justify-items-start [&_[data-row-leading]]:pr-2';
 
 /**
- * The agent the chat runs on now, at the left of the title: 14 px, always shown (the default agent too). A terminal-only chat has no agent and
+ * The agent the chat runs on now: 14 px, always shown (the default agent too, ticket 1746: it tells chats apart); in a chat row it sits in its own fixed slot at the right, before the time. A terminal-only chat has no agent and
  * shows the terminal icon in the same slot. Quiet at rest, full strength on a hovered or selected row.
  */
-export function RowAgentMark({ session }: { session: Session }) {
+export function RowAgentMark({ session, mono = false }: { session: Session; /** ticket 1746: the sidebar's chat rows draw it monochrome until the person chooses Colour. */ mono?: boolean }) {
   const cls = 'size-3.5 opacity-80 transition-quick group-hover/row:opacity-100 in-data-[selected]:opacity-100';
   // Decorative to a screen reader: the row's own description already names the agent, and the mark must not prefix the chat's name.
   if (session.kind === 'shell') return <SquareTerminal aria-hidden data-row-agent="terminal" className={cn(cls, 'text-sidebar-subtle-foreground')} />;
   const profiles = useIdx((st) => st.profiles);
   // Codex and DeepSeek chats are not one of the five the mark helper names; their own kind still has a mark.
   const own = agentOfSession(session, profiles) ?? (session.kind in CLI_MARK.names ? (session.kind as AgentChoice) : undefined);
-  return <span aria-hidden className="inline-flex"><CliMark session={session} {...(own ? { agent: own } : {})} always className={cn(cls, '[&_svg]:size-3.5')} /></span>;
+  return <span aria-hidden className="inline-flex"><CliMark session={session} {...(own ? { agent: own } : {})} always {...(mono ? { monoUnlessChosen: true } : {})} className={cn(cls, '[&_svg]:size-3.5')} /></span>;
 }
 

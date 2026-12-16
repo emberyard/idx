@@ -10,7 +10,7 @@ import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { loadAllSessions } from '../store/hydrate';
 import { isTryLane, useTryHideRev } from '../compare/tryHide';
 import { type ChatRow, chatTitle, isProjectBusy, isSandbox, sidebarChats } from '../store/selectors';
-import { FolderInput } from 'lucide-react';
+import { FolderInput, MessageSquare } from 'lucide-react';
 import { useLimitTip } from '../accounts/limit';
 import { Fold, Row } from '../ui';
 import { InlineEdit } from '../ui/InlineEdit';
@@ -79,6 +79,7 @@ function ChatRowView({ row, active, now, onOpen, duplicate, reorder }: { row: Ch
   const limitTip = useLimitTip(row.session?.profileId, row.session?.model, row.session?.id);
   // ticket 1496 (H1): the time at rest (unless a state mark is there) and, in the hover text, when and where the chat stands.
   const ageOn = usePrefs((p) => itemShown(p, 'rowAge'));
+  const cliOn = usePrefs((p) => itemShown(p, 'cliMark'));
   const stands = useIdx((s) => (row.session ? standsLine(row.session, title, s.messages[row.session.id], s.permissions[row.session.id], LISTS.previewChars) : ''));
   const lastAt = row.activity ?? row.lastAt;
   if (renaming) {
@@ -97,17 +98,21 @@ function ChatRowView({ row, active, now, onOpen, duplicate, reorder }: { row: Ch
       <Row variant="list" size="md" selected={active} trailingOnHover={false} className="w-full" rootProps={{ 'data-menu-open': menuOpen || undefined } as never}
         onClick={() => { if (!active) hintSwitch('chat'); onOpen(); }}
         title={title} titleFull={[row.session?.titleFull ?? title, rowWhenLine(lastAt, now, stands)].join(' \u00b7 ')}
-        {...(row.session ? { leading: <RowAgentMark session={row.session} /> } : {})}
+        // ticket 1746: the status mark at the left, the agent mark of every chat in a fixed slot at the right.
+        leading={rowMark ? <RowMark kind={rowMark} label={g.label} {...(limitTip ? { title: `${STATUS_HINTS[g.kind]} \u00b7 ${limitTip}` } : {})} /> : <span aria-hidden data-mark-slot className="inline-block size-icon" />}
         // Design v5: the one state mark at the right at rest; the age takes its place on hover (the hover actions overlay it).
         meta={
-          <span data-row-trail data-status-slot className="flex min-w-12 items-center justify-end gap-1.5">
+          <span className="flex items-center justify-end gap-1.5">
             {secondary ? <span data-chat-secondary data-reveal-in className="min-w-0 max-w-32 truncate">{secondary}</span> : null}
-            {rowMark ? <span data-row-mark data-reveal-out className="inline-flex pl-2"><RowMark kind={rowMark} label={g.label} {...(limitTip ? { title: `${STATUS_HINTS[g.kind]} \u00b7 ${limitTip}` } : {})} /></span> : ageOn ? <RestAge at={lastAt} now={now} /> : null}
-            <span data-reveal-in><Age at={lastAt} now={now} /></span>
+            {row.session && cliOn ? <span data-agent-slot className="inline-flex size-4 shrink-0 items-center justify-center"><RowAgentMark session={row.session} mono /></span> : null}
+            <span data-row-trail data-status-slot className="flex w-9 shrink-0 items-center justify-end gap-1.5">
+              {ageOn ? <RestAge at={lastAt} now={now} /> : null}
+              <span data-reveal-in><Age at={lastAt} now={now} /></span>
+            </span>
           </span>
         }
         controlProps={{
-          className: cn(row.session && LEADING, 'gap-0 [&_[data-row-meta]]:pl-0 [&_[data-row-title]]:text-sidebar-muted-foreground', active && '[&_[data-row-title]]:text-sidebar-foreground'),
+          className: cn(row.session && LEADING, 'gap-0 [&_[data-row-meta]]:pl-0 [&_[data-row-body]>.flex-1]:min-w-[min(3.5rem,35%)] [&_[data-row-title]]:text-sidebar-muted-foreground', active && '[&_[data-row-title]]:text-sidebar-foreground'),
           onDoubleClick: () => setRenaming(true),
           ...pressToDrag,
           onDragStart: (e: DragEvent<HTMLElement>) => { e.dataTransfer.setData(PROJECT_MIME, row.project.id); e.dataTransfer.effectAllowed = 'move'; dragSlop.begin(e); if (reorder) reorderDrag.start(reorder.list, row.project.id); preload().drag.start(row.project.id); },
@@ -239,7 +244,7 @@ export function ChatsList({ labelled = false, fill = false, section = false }: {
   if (section) {
     if (rows.length === 0 && total === 0) return null;
     return (
-      <SectionFold id="chats" label={SIDEBAR_COLUMN.chats} count={allCount > 0 ? allCount : rows.length} needs={waiting} open={open} onOpenChange={sectionOpen.set} testId="recents-head"
+      <SectionFold id="chats" icon={<MessageSquare />} label={SIDEBAR_COLUMN.chats} count={allCount > 0 ? allCount : rows.length} needs={waiting} open={open} onOpenChange={sectionOpen.set} testId="recents-head"
         actions={allCount > 0 ? (
           <Button size="xs" variant="quiet" aria-description={idleCount > 0 ? `${SIDEBAR_COLUMN.copy.allHint} \u00b7 ${CHAT_LIST.copy.idleCount(idleCount)}` : SIDEBAR_COLUMN.copy.allHint} data-testid="chats-head-all-chats" onClick={() => actions.openAllChats(null, undefined, { noProject: true })}>{SIDEBAR_COLUMN.copy.all}</Button>
         ) : null}>

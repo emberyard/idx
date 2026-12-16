@@ -1,7 +1,7 @@
 import { homeTargetProject } from '../store/selectors';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { GLOSSARY, NEEDS_YOU, SIDEBAR_NAV } from '#config';
+import { GLOSSARY, NEEDS_YOU, SIDEBAR_COLUMN, SIDEBAR_NAV } from '#config';
 import { makeAttention, makeProject, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { navFromSaved } from '../store/nav';
@@ -37,11 +37,11 @@ describe('IDX-295 sidebar sections', () => {
     expect(screen.queryByRole('region', { name: 'Needs you' })).toBeNull();
   });
 
-  it('ticket 1563: Needs you first, then Chats and Projects (no Pinned group, ticket 1728)', () => {
+  it('ticket 1563: Needs you first, then Projects and Chats (no Pinned group, ticket 1728)', () => {
     renderWithIdx(<Sidebar />, { state: { ...state, attention: [makeAttention({ sessionId: 'c', projectId: 'p2', kind: 'permission', since: now })] } });
     const names = [...document.querySelectorAll('[data-sidebar-section]')].map((e) => e.getAttribute('data-sidebar-section'));
     // ticket 879: an empty No project fold is not drawn. IDX-1163: Needs you is pinned first again, from the one list.
-    expect(names).toEqual(['needs-you', 'quick-chats', 'other-projects']); // ticket 1563: one column, Chats then Projects
+    expect(names).toEqual(['needs-you', 'other-projects', 'quick-chats']); // ticket 1563: one column; ticket 1746: Projects, then Chats without a project
     expect(screen.getByRole('region', { name: 'Needs you' })).toHaveAttribute('data-count', '1');
   });
 
@@ -165,7 +165,7 @@ describe('IDX-249 sidebar folds', () => {
 
   it('design v5: a quick chat that waits on you is listed in Chats with the amber dot', () => {
     renderWithIdx(<Sidebar />, { state: { ...state, projects: { ...projects, c1: makeProject({ id: 'c1', name: 'Quick', kind: 'sandbox' }) }, sessions: { ...sessions, q: makeSession({ id: 'q', projectId: 'c1', title: 'Quick', status: 'needs_you' }) }, attention: [makeAttention({ sessionId: 'q', projectId: 'c1', kind: 'question', since: now })] } });
-    expect(screen.getByRole('region', { name: 'Chats' })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: SIDEBAR_COLUMN.chats })).toBeInTheDocument();
     expect(document.querySelector('[data-quick-chat="c1"] [data-row-mark-kind="needs"]')).not.toBeNull();
   });
 
