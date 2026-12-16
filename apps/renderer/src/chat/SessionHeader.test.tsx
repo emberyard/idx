@@ -115,6 +115,15 @@ describe('IDX-1215 D14: the terminal control keeps its place', () => {
       slot.remove();
     }
   });
+  it('ticket 1750: a failed Grok chat with a provider session offers Terminal; a chat waiting on an approval still holds it', () => {
+    const grok = { ...s1, kind: 'grok' as const, providerSessionId: 'grok:abc', profileId: 'grok' };
+    const profiles = [makeProfile({ id: 'grok', label: 'Grok', provider: 'grok', kind: 'grok-default' })];
+    const failed = renderWithIdx(<SessionHeader />, { state: { ...state, profiles, sessions: { s1: makeSession({ ...grok, status: 'error' }) }, attention: [makeAttention({ sessionId: 's1', projectId: 'p1', kind: 'error', since: 1, summary: 'Stopped' })] } });
+    expect(within(screen.getByRole('banner', { name: 'Chat' })).getByTestId('chat-cli-toggle')).not.toHaveAttribute('aria-disabled', 'true');
+    failed.unmount();
+    renderWithIdx(<SessionHeader />, { state: { ...state, profiles, sessions: { s1: makeSession({ ...grok, status: 'needs_you' }) }, permissions: { s1: [{ id: 'p', sessionId: 's1', tool: 'Bash', input: { command: 'git push' }, suggestions: [], ts: 1 }] } } });
+    expect(within(screen.getByRole('banner', { name: 'Chat' })).getByTestId('chat-cli-toggle')).toHaveAttribute('aria-disabled', 'true');
+  });
   it('a failed chat keeps the same switch', () => {
     renderWithIdx(<SessionHeader />, { state: { ...state, sessions: { s1: makeSession({ ...s1, status: 'error' }) }, attention: [makeAttention({ sessionId: 's1', projectId: 'p1', kind: 'error', since: 1, summary: 'Stopped' })] } });
     const group = within(screen.getByRole('banner', { name: 'Chat' })).getByRole('radiogroup', { name: 'Show this chat as' });
