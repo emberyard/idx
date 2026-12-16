@@ -8,6 +8,8 @@ import { AutoParkEngine } from '../sidebar/AutoParkEngine';
 import { PlugZap } from 'lucide-react';
 import { YantraPickerHost } from '../yantra-import/YantraPicker';
 import { CompareDialogHost } from '../compare/CompareDialog';
+import { AttachDeliveryEngine } from '../attachments/AttachDeliveryEngine';
+import { AttachTargetDialog } from '../attachments/AttachTargetDialog';
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { preloadMarkdown } from '../chat/LazyMarkdown';
 import { REMOTE_HOST } from '@idx/protocol/config-remote-host';
@@ -357,6 +359,8 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
       <CloseProjectDialog />
       <YantraPickerHost />
       <CompareDialogHost />
+      <AttachTargetDialog />
+      <AttachDeliveryEngine />
       <ProjectTrustDialog />
       <OpenNowDialog />
       <BgAgentsDialog />

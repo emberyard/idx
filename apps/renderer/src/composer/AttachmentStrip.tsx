@@ -5,7 +5,9 @@ import { preload } from '../host/preload';
 import { formatBytes } from '../lib/format';
 import { Button, IconButton, Tooltip, Truncate } from '../ui';
 import { ImageChip } from '../chat/ImageChip';
-import { attachmentFromPath, type Attachment, type TextAttachment } from './attachments';
+import { revealGroup } from '../ui/Reveal';
+import { useAttachmentMenu } from '../attachments/AttachmentMenu';
+import { attachmentFromPath, type Attachment, type PathAttachment, type TextAttachment } from './attachments';
 import { plural } from '../lib/format';
 
 const PREVIEW_ID = 'composer-paste-preview';
@@ -15,6 +17,27 @@ export function fileFacts(a: { kind: string; name: string; size?: number | undef
   if (a.kind === 'dir') return 'Folder';
   const ext = /\.([A-Za-z0-9]{1,6})$/.exec(a.name)?.[1]?.toUpperCase();
   return [a.size !== undefined ? formatBytes(a.size) : null, ext ?? null].filter(Boolean).join(' \u00b7 ');
+}
+
+/** ticket 346: a file or folder is a labelled chip: name, size and type; Enter shows it in Finder. ticket 1764: right-click or the ⋯ for Copy, Copy path, Send / Move to another chat. */
+function FileChip({ a, onRemove }: { a: PathAttachment; onRemove: () => void }) {
+  const menu = useAttachmentMenu<HTMLButtonElement>({ path: a.path, name: a.name, kind: a.kind, size: a.size }, { onMove: onRemove });
+  return (
+    <>
+      <Tooltip label={a.path} className="min-w-0 max-w-full">
+        <button ref={menu.ref} onContextMenu={menu.onContextMenu} type="button" data-chip-main aria-description={a.path} aria-label={`${a.name}${fileFacts(a) ? `, ${fileFacts(a)}` : ''}: ${PASTE_CHIP.revealFile(a.name)}`}
+          onClick={() => { void preload().revealInFinder(a.path).catch(() => {}); }}
+          className="flex min-h-control-sm min-w-0 items-center gap-1.5 rounded-lg pl-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring">
+          {a.kind === 'dir'
+            ? <Folder aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" />
+            : <FileText aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" />}
+          <span className="truncate">{a.name}{a.kind === 'dir' ? '/' : ''}</span>
+          {fileFacts(a) ? <span className="shrink-0 text-muted-foreground">{fileFacts(a)}</span> : null}
+        </button>
+      </Tooltip>
+      {menu.node}
+    </>
+  );
 }
 
 export function AttachmentStrip({ items, onRemove, onReplace, onInline }: {
@@ -54,7 +77,7 @@ export function AttachmentStrip({ items, onRemove, onReplace, onInline }: {
     <div className="flex flex-col gap-2 px-3 pt-3">
       <ul ref={list} aria-label={COMPOSER.attachmentsLabel} className="flex flex-wrap gap-2">
         {items.map((a) => (
-          <li key={a.id} data-kind={a.kind} onKeyDown={(e) => onChipKey(e, a.id)} className={a.kind === 'image' ? 'group relative flex max-w-full items-center text-xs' : 'group relative flex max-w-full items-center gap-1.5 rounded-lg border border-border bg-muted pr-1 text-xs'}>
+          <li key={a.id} data-kind={a.kind} {...revealGroup()} onKeyDown={(e) => onChipKey(e, a.id)} className={a.kind === 'image' ? 'group relative flex max-w-full items-center text-xs' : 'group relative flex max-w-full items-center gap-1.5 rounded-lg border border-border bg-muted pr-1 text-xs'}>
             {a.kind === 'text' ? (
               <button
                 type="button"
@@ -70,21 +93,10 @@ export function AttachmentStrip({ items, onRemove, onReplace, onInline }: {
                 <Truncate text={a.preview ?? ''} className="font-mono text-muted-foreground" />
               </button>
             ) : a.kind === 'image' ? (
-              <ImageChip path={a.path} name={a.name} source={a.source} failed={a.error} onRemove={() => onRemove(a.id)}
+              <ImageChip path={a.path} name={a.name} source={a.source} failed={a.error} onRemove={() => onRemove(a.id)} attach={a.error === undefined ? { onMove: () => onRemove(a.id) } : undefined}
                 onRecovered={(r) => onReplace?.(a.id, attachmentFromPath(r.path, 'image', a.name, a.source))} />
             ) : (
-              // ticket 346: a file or folder is a labelled chip: name, size and type; Enter shows it in Finder.
-              <Tooltip label={a.path} className="min-w-0 max-w-full">
-              <button type="button" data-chip-main aria-description={a.path} aria-label={`${a.name}${fileFacts(a) ? `, ${fileFacts(a)}` : ''}: ${PASTE_CHIP.revealFile(a.name)}`}
-                onClick={() => { void preload().revealInFinder(a.path).catch(() => {}); }}
-                className="flex min-h-control-sm min-w-0 items-center gap-1.5 rounded-lg pl-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring">
-                {a.kind === 'dir'
-                  ? <Folder aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" />
-                  : <FileText aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" />}
-                <span className="truncate">{a.name}{a.kind === 'dir' ? '/' : ''}</span>
-                {fileFacts(a) ? <span className="shrink-0 text-muted-foreground">{fileFacts(a)}</span> : null}
-              </button>
-              </Tooltip>
+              <FileChip a={a} onRemove={() => onRemove(a.id)} />
             )}
             {a.kind === 'image' ? null : <IconButton label={`Remove ${a.name}`} size="xs" variant="quiet" onClick={() => { if (open === a.id) setOpen(null); onRemove(a.id); }}><X /></IconButton>}
           </li>

@@ -782,6 +782,7 @@ export interface EventMap {
   'settings.changed': { keys: string[]; settings: HostSettings; by?: { chatId: string; changeId: string } };
   'profiles.changed': { profiles: Profile[] };
   'supervisor.flag': SupervisorFlag;
+  'ui.chatAttach': { projectId: string; sessionId: string; paths: string[] };
   'running.changed': { at: number };
   'running.flag': { id: string; name: string; sessionId: string | null; projectId: string | null; flag: RunFlag };
   'context.changed': ContextChanged;

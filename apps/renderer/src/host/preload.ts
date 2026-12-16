@@ -115,6 +115,8 @@ export interface IdxPreload {
   /** ticket 636: this window's Needs you list (chat ids, `needsYouList`) for the Dock badge; a no-op without the bridge. */
   reportNeedsYou(sessionIds: string[]): void;
   revealInFinder(absPath: string): Promise<void>;
+  /** ticket 1764: one stored file on the system clipboard (a picture as an image, a file as a file reference); `ok: false` says why. */
+  copyFileToClipboard(absPath: string, as: 'image' | 'file'): Promise<{ ok: true } | { ok: false; reason: 'missing' | 'not-a-file' | 'unreadable-image' | 'unsupported' }>;
   /** True when an editor (or the system default app) opened the file. */
   openInEditor(absPath: string, editor: EditorChoice): Promise<boolean>;
   /** ticket 634: per path (absolute or `~/…`), a readable file or folder or null; null overall when this main cannot check (older build, tests). */
@@ -348,6 +350,7 @@ export function adaptBridge(b: IdxBridge): IdxPreload {
     cancelReminder: (key) => (b.reminders ? b.reminders.cancel(key).catch(() => {}) : Promise.resolve()),
     reportNeedsYou: (ids) => { if (b.attention) void b.attention.report(ids).catch(() => {}); },
     revealInFinder: (abs) => b.shell.revealInFinder(abs),
+    copyFileToClipboard: async (abs, as) => (b.shell.copyFileToClipboard ? b.shell.copyFileToClipboard(abs, as) : { ok: false as const, reason: 'unsupported' as const }),
     openInEditor: (abs, editor) => b.shell.openInEditor(abs, editor),
     pathInfo: (paths) => (b.shell.pathInfo ? b.shell.pathInfo(paths).catch(() => paths.map(() => null)) : Promise.resolve(null)),
     readMarkdown: (abs) => (b.shell.readMarkdown ? b.shell.readMarkdown(abs).catch(() => null) : Promise.resolve(null)),

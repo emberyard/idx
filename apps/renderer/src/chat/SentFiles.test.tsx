@@ -43,7 +43,8 @@ describe('IDX-152 files Claude sent (SendUserFile)', () => {
     ]);
     const card = screen.getByLabelText('Files sent to you');
     expect(screen.getByText('Two screens')).toBeInTheDocument();
-    expect(within(card).getAllByRole('button')).toHaveLength(2);
+    // ticket 1764: each file also has its own ⋯ menu button (Copy, Send to another chat…); it opens a menu, never the file.
+    expect(within(card).getAllByRole('button').filter((b) => !/^More for /.test(b.getAttribute('aria-label') ?? ''))).toHaveLength(2);
     expect(within(card).queryByRole('button', { name: /^Preview/ })).toBeNull();
     const thumb = within(card).getByRole('button', { name: 'Open card-top.png' });
     expect(thumb.querySelector('img')).toHaveAttribute('src', 'idx-file://local/Users/r/fit/card-top.png');

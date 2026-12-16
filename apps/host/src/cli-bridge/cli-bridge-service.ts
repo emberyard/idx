@@ -58,6 +58,8 @@ export interface CliBridgeDeps {
   rpc?: HostRpc | undefined;
   /** IDX-932: bring a chat or project to the front on the Mac. */
   reveal?: ((p: { projectId: string; sessionId?: string | undefined }) => void) | undefined;
+  /** IDX-1764: put stored files in a chat's message box (an event each window answers); never sends. */
+  attachToBox?: ((p: { projectId: string; sessionId: string; paths: string[] }) => void) | undefined;
   /** IDX-920: the past-chat tools (they check their own switch, caps and secrets). */
   recall?: { toolSearch(args: Record<string, unknown>): { text: string; isError?: boolean | undefined }; toolRead(caller: string, args: Record<string, unknown>): { text: string; isError?: boolean | undefined } } | undefined;
   /** IDX-1127: search and read the calling chat's project. */
@@ -116,7 +118,7 @@ interface Caller { chat: string | undefined; claimed: string | undefined; verifi
 const fail = (error: string, code: NonNullable<Extract<CliBridgeCallResult, { ok: false }>['code']> = 'failed', retryAfterMs?: number): CliBridgeCallResult =>
   ({ ok: false, error, code, ...(retryAfterMs !== undefined ? { retryAfterMs } : {}) });
 /** ticket 1761: chat-changing tools a chat may not aim at a chat of another project (unless the person named it). */
-const OTHER_PROJECT_GUARDED: readonly string[] = ['idx_chat_rename', 'idx_chat_pin', 'idx_chat_put_away', 'idx_chat_bring_back', 'idx_chat_move', 'idx_chat_archive', 'idx_chat_dismiss_error', 'idx_chat_set'];
+const OTHER_PROJECT_GUARDED: readonly string[] = ['idx_chat_rename', 'idx_chat_pin', 'idx_chat_put_away', 'idx_chat_bring_back', 'idx_chat_move', 'idx_chat_archive', 'idx_chat_dismiss_error', 'idx_chat_set', 'idx_chat_attach'];
 const DEFAULT_MODE = 'ask';
 const NEEDS: Record<string, 'approve' | 'answer' | 'error'> = { permission: 'approve', question: 'answer', error: 'error' };
 const settingShape = (key: string): z.ZodType | undefined => (HostSettings.shape as Record<string, z.ZodType>)[key];
@@ -367,6 +369,7 @@ export class CliBridge {
       case 'idx_chat_open': return this.open(s('chatId'), s('projectId'), caller);
       case 'idx_chat_create': return this.create(a, sw, caller, claimed);
       case 'idx_chat_send': return this.send(s('chatId')!, s('text')!, s('delivery') as 'queue' | 'now' | 'redirect' | undefined, claimed, sw, caller, a.attachments);
+      case 'idx_chat_attach': return this.attachToBox(s('chatId')!, a.attachments, claimed, caller);
       case 'idx_chat_interrupt': return this.interrupt(s('chatId')!, claimed);
       case 'idx_chat_archive': return this.archive(s('chatId')!, claimed);
       case 'idx_chat_dismiss_error': return this.dismissError(s('chatId')!, claimed);
@@ -1127,6 +1130,19 @@ export class CliBridge {
     await this.rpc()('session.interrupt', { id: chatId });
     this.record({ key: 'idx_chat_interrupt', tool: 'idx_chat_interrupt', what: 'Stopped a chat\'s turn', caller, group: 'chats' });
     return { chatId, stopped: true };
+  }
+
+  /** IDX-1764: the caller's own attachments (by id) land in another chat's message box as chips. Nothing is sent and nothing is copied or read. */
+  private async attachToBox(chatId: string, ids: unknown, claimed: string | undefined, caller: string | undefined): Promise<Data> {
+    this.notSelf(claimed, chatId);
+    const x = await this.session(chatId);
+    if (x.archived) throw new ControlError('conflict', H.copy.attachArchived);
+    if (!this.d.attachToBox) throw new ControlError('failed', CONTROL_COPY.failed);
+    const att = await this.takeAttachments(caller, ids);
+    const paths = [...att.images, ...att.files];
+    this.d.attachToBox({ projectId: x.projectId, sessionId: chatId, paths });
+    this.record({ key: 'idx_chat_attach', tool: 'idx_chat_attach', what: `Put ${att.names.length} attachment${att.names.length === 1 ? '' : 's'} in a chat's message box`, caller: claimed, group: 'chats' });
+    return { chatId, attached: att.names, sent: false, note: H.copy.attachNote };
   }
 
   /** IDX-1753: clears a failed chat's Needs you item. Nothing is deleted: the chat, its messages and the error text stay. A chat never does this to itself. */

@@ -6,7 +6,7 @@ import { promisify } from 'node:util';
 import { accessSync, constants as fsConstants } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
-import { app, clipboard, dialog, nativeImage, shell, type BrowserWindow } from 'electron';
+import { app, clipboard, ClipboardItem, dialog, nativeImage, shell, type BrowserWindow } from 'electron';
 import { TERMINAL_COPY } from '@idx/protocol/config';
 import type { EditorChoice, PickFolderOptions, SaveTextResult } from '../../shared/bridge';
 import { detectEditors, findOnPath, openInEditor } from './editor';
@@ -21,6 +21,7 @@ import { isPngBytes, pickImageType, saveClipboardImage } from './clipboard-image
 import { storeImage } from './attachment-store';
 import { pixelSize } from './image-header';
 import { runtimeLicencesPath } from './licences';
+import { copyFileToClipboard, type ClipboardAs, type ClipboardFileResult } from './clipboard-file';
 import { guardedOpenPath, nearestExisting, type GuardedOpenDeps } from './open-guard';
 
 const run = promisify(execFile);
@@ -108,6 +109,15 @@ const guardDeps: GuardedOpenDeps = {
     ? async (p) => { try { await run('open', ['-t', p], { timeout: SHELL_TIMEOUT_MS.openEditor }); return true; } catch { return false; } }
     : undefined,
 };
+
+/** IDX-1764: one stored attachment onto the system clipboard (Electron's own clipboard; the logic and its tests are in clipboard-file.ts). */
+export function copyFileToClipboardNow(absPath: string, as: ClipboardAs): Promise<ClipboardFileResult> {
+  return copyFileToClipboard({
+    isFile: async () => { try { return (await stat(absPath)).isFile(); } catch { return null; } },
+    readPng: async (p) => { const img = nativeImage.createFromPath(p); return img.isEmpty() ? null : img.toPNG(); },
+    write: (entries) => clipboard.write([new ClipboardItem(Object.fromEntries(Object.entries(entries).map(([type, v]) => [type, typeof v === 'string' ? v : new Blob([new Uint8Array(v)], { type })])))]),
+  }, absPath, as);
+}
 
 export function revealInFinder(absPath: string): void {
   if (existsSync(absPath)) { shell.showItemInFolder(absPath); return; }

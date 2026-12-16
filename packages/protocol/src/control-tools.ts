@@ -262,6 +262,9 @@ export const CONTROL_TOOLS: readonly ControlTool[] = [
   t('idx_chat_send', 'chats', 'change', false, 'Send a message', 'Send a message to a chat. delivery: queue (default; read at its next step), now (cuts the answer being written) or redirect (stops it and sends).', {
     chatId, text: z.string().min(1).max(L.textMaxChars).refine((t) => t.trim() !== '', { message: SEND_LATENCY.copy.blank }), delivery: z.enum(['queue', 'now', 'redirect']).optional(), attachments: attachments.optional(), idempotencyKey,
   }),
+  t('idx_chat_attach', 'chats', 'change', true, 'Put an attachment in a chat\'s message box', 'Put pictures or files the person gave THIS chat into another chat\'s message box, as attachment chips. Nothing is sent: the person reads them there and sends. Ids from idx_my_attachments; never a path. A chat in another project only when the person named it.', {
+    chatId, attachments,
+  }),
   t('idx_chat_interrupt', 'chats', 'change', true, 'Stop a chat\'s turn', 'Stop what a chat is doing now. The chat and its history stay.', { chatId }),
   t('idx_chat_archive', 'chats', 'undoable', true, 'Archive a chat', 'Move a chat to Archive (never deleted; undo brings it back).', { chatId }),
   t('idx_chat_dismiss_error', 'chats', 'change', true, 'Dismiss a chat\'s error', 'Clear the red Needs you mark of a chat that failed. The chat, its messages and the error text stay; nothing is deleted. A chat cannot do this to itself.', { chatId }),

@@ -14,7 +14,7 @@ export function BubbleAttachments({ paths, names, held = false }: { paths: strin
   return (
     <ul aria-label={held ? 'Not sent' : 'Attached images'} data-held={held || undefined} className="flex flex-wrap justify-end gap-2">
       {paths.map((p) => (
-        <li key={p} className="min-w-0"><ImageChip path={p} name={nameOf(p)} showName mark={held ? ACP_TURN.pictureMark : undefined} /></li>
+        <li key={p} className="min-w-0"><ImageChip path={p} name={nameOf(p)} showName mark={held ? ACP_TURN.pictureMark : undefined} attach={{}} /></li>
       ))}
     </ul>
   );

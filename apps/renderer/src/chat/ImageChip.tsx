@@ -5,6 +5,8 @@ import { REASONS } from '../composer/attachments';
 import { preload } from '../host/preload';
 import { basename, fileUrl } from '../lib/fileUrl';
 import { Dialog, IconButton, Tooltip } from '../ui';
+import { revealGroup } from '../ui/Reveal';
+import { useAttachmentMenu } from '../attachments/AttachmentMenu';
 
 /** ticket 224: what a picture that cannot be shown says (never a blank box). */
 export const IMAGE_LOAD_FAILED = "The picture couldn't be loaded";
@@ -22,6 +24,8 @@ export interface ImageChipProps {
   /** The original file, tried again by Retry (the composer keeps it; the transcript falls back to `path`). */
   source?: string | undefined;
   onRemove?: (() => void) | undefined;
+  /** ticket 1764: show the attachment menu (right-click and a ⋯): Copy, Copy path, Send to another chat…; `onMove` (a chip not yet sent) adds Move. Left out for a held or failed picture. */
+  attach?: { onMove?: (() => void) | undefined } | undefined;
   /** Retry found the picture again, now at this path. */
   onRecovered?: ((r: { path: string; width?: number | undefined; height?: number | undefined }) => void) | undefined;
 }
@@ -31,13 +35,14 @@ export interface ImageChipProps {
  * a larger preview with the pixel size; if the picture cannot be loaded it becomes an error row with the file name,
  * the reason, Retry (re-reads the original into the app's folder) and Remove: never a silent blank.
  */
-export function ImageChip({ path, name, showName = false, mark, failed, source, onRemove, onRecovered }: ImageChipProps) {
+export function ImageChip({ path, name, showName = false, mark, failed, source, onRemove, onRecovered, attach }: ImageChipProps) {
   const [shown, setShown] = useState(path);
   const [error, setError] = useState<string | null>(failed ?? null);
   const [nonce, setNonce] = useState(0);
   const [busy, setBusy] = useState(false);
   const [dims, setDims] = useState<{ w: number; h: number } | null>(null);
   const [open, setOpen] = useState(false);
+  const menu = useAttachmentMenu<HTMLDivElement>({ path: shown, name, kind: 'image' }, { onMove: attach?.onMove }, 'absolute right-1 top-1 bg-card shadow-menu');
   // A new path from the parent (a re-attach) starts over.
   const [seen, setSeen] = useState(path);
   if (seen !== path) { setSeen(path); setShown(path); setError(failed ?? null); setDims(null); }
@@ -83,6 +88,7 @@ export function ImageChip({ path, name, showName = false, mark, failed, source, 
   return (
     // ticket 1183 (UX-34): a chip with a remove button is ONE chip, the × inside its edge (like a file chip), not a button floating beside it.
     <div data-image-chip-frame={onRemove ? 'removable' : undefined} className={cn('flex min-w-0 items-center gap-1', onRemove && !mark && 'rounded-lg border border-border bg-card')}>
+      <div ref={attach && !mark ? menu.ref : undefined} onContextMenu={attach && !mark ? menu.onContextMenu : undefined} {...revealGroup()} className="relative min-w-0 max-w-full">
       <Tooltip label={previewTip} className="min-w-0 max-w-full">
         <button type="button" aria-label={mark ? `Preview ${name}, ${mark}` : `Preview ${name}`} aria-description={previewTip} onClick={() => setOpen(true)}
           className={mark
@@ -96,6 +102,8 @@ export function ImageChip({ path, name, showName = false, mark, failed, source, 
           {showName && mark ? <span data-image-mark className="shrink-0 text-subtle-foreground">· {mark}</span> : null}
         </button>
       </Tooltip>
+      {attach && !mark ? menu.node : null}
+      </div>
       {onRemove ? <IconButton label={`Remove ${name}`} size="xs" variant="quiet" onClick={onRemove}><X /></IconButton> : null}
       <Dialog open={open} onOpenChange={setOpen} title={basename(name) || 'Image'} {...(dims || mark ? { description: [mark, dims ? `${dims.w} × ${dims.h} px` : ''].filter(Boolean).join(' · ') } : {})} className="w-auto max-w-lightbox-w">
         <div className="p-4 pt-3">

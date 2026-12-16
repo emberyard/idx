@@ -6245,7 +6245,7 @@ export const PLAIN_TOOLS = {
     idx_worker_start: 'Starting a worker', idx_workers: 'Listing workers', idx_worker_stop: 'Stopping a worker', idx_worker_note: 'Steering a worker',
     idx_worker_set: 'Changing a worker', idx_worker_bring_in: 'Bringing a worker in', idx_settings_set: 'Changing a setting', idx_settings_reset: 'Resetting a setting',
     idx_alerts_set: 'Changing alerts', idx_undo: 'Undoing a change', idx_team_lead: 'Finding the team lead', idx_chat_open: 'Showing a chat',
-    idx_chat_create: 'Starting a chat', idx_chat_send: 'Sending a message to a chat', idx_chat_interrupt: 'Stopping a chat', idx_chat_archive: 'Archiving a chat', idx_chat_dismiss_error: 'Dismissing a chat error',
+    idx_chat_create: 'Starting a chat', idx_chat_send: 'Sending a message to a chat', idx_chat_attach: 'Putting an attachment in a chat\'s box', idx_chat_interrupt: 'Stopping a chat', idx_chat_archive: 'Archiving a chat', idx_chat_dismiss_error: 'Dismissing a chat error',
     idx_chat_rename: 'Renaming a chat', idx_chat_set: 'Changing a chat', idx_job_stop: 'Stopping a background job', idx_approval_answer: 'Answering an approval',
     idx_chat_pin: 'Pinning a chat', idx_chat_put_away: 'Putting a chat away', idx_chat_bring_back: 'Bringing a chat back', idx_chat_move: 'Moving a chat to a section', idx_project_pin: 'Pinning a project',
     idx_project_order: 'Ordering pinned projects', idx_project_rename: 'Renaming a project', idx_project_colour: 'Colouring a project', idx_sidebar_fold: 'Folding a sidebar section',

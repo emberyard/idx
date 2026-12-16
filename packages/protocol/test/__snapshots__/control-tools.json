@@ -1925,6 +1925,40 @@
     }
   },
   {
+    "name": "idx_chat_attach",
+    "group": "chats",
+    "effect": "change",
+    "idempotent": true,
+    "input": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "chatId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "A chat id from idx_chats_list."
+        },
+        "attachments": {
+          "minItems": 1,
+          "maxItems": 20,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "description": "Ids from idx_my_attachments: pictures and files the person gave THIS chat. The target gets them as if the person had attached them there. Never a file path."
+        }
+      },
+      "required": [
+        "chatId",
+        "attachments"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
     "name": "idx_chat_interrupt",
     "group": "chats",
     "effect": "change",
