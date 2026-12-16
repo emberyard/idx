@@ -19,8 +19,8 @@ const GROUPS = [
   { id: 'chats', setting: 'mcpControlChats', label: 'Run chats', help: 'Chats.', on: false, isDefault: true },
   { id: 'dangerous', setting: 'mcpDangerous', label: 'Act for me', help: 'Approvals.', on: false, isDefault: true },
 ];
-/** IDX-1334: the switches Settings shows; "Change settings" and "Act for me" do nothing for an agent and are not shown. */
-const SHOWN = GROUPS.filter((g) => g.id !== 'settings' && g.id !== 'dangerous');
+/** IDX-1334: "Act for me" does nothing for an agent and is not shown. ticket 1747: "Change settings" works for a chat again and is shown. */
+const SHOWN = GROUPS.filter((g) => g.id !== 'dangerous');
 const bridge = (over: Record<string, unknown> = {}) => ({
   on: true, readTools: true, writeSettings: false, readChats: false, command: 'claude mcp add x -- y', groups: GROUPS,
   tools: [{ name: 'idx_about', kind: 'read', help: 'h', group: 'read', title: 'About the app' }, { name: 'idx_chat_send', kind: 'write', help: 'h', group: 'chats', title: 'Send a message' }],
@@ -54,7 +54,7 @@ describe('Settings ▸ Connections ▸ CLI access (ticket 831, IDX-932)', () => 
     expect(screen.getByRole('switch', { name: name('mcpReadTools') })).toBeChecked();
     // IDX-1334: no switch that does nothing; one plain line says who can.
     expect(screen.queryByRole('switch', { name: name('mcpDangerous') })).toBeNull();
-    expect(screen.queryByRole('switch', { name: name('mcpWriteSettings') })).toBeNull();
+    expect(screen.getByRole('switch', { name: name('mcpWriteSettings') })).not.toBeChecked();
     expect(document.querySelector('[data-cli-only-you]')).toHaveTextContent(SCOPED_COPY.onlyYou);
     // each key once, on its own row
     for (const k of ['projectMemory', ...SHOWN.map((g) => g.setting)]) expect(document.querySelectorAll(`[data-setting-key="${k}"]`), k).toHaveLength(1);

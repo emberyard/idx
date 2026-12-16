@@ -1452,7 +1452,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     flagged: (e) => deps.broadcast('running.flag', e),
   });
   runWatch.start();
-  registerCoreHandlers(server, { work, master, asks, masterFresh, browserDrive, supervisor, runWatch, profiles, accounts, projects, windows, views, attention, sessions, worktrees: copies, settings, rules, appMemory, layered, intel, secrets, claudeCli, geminiCli, grokCli, cursorCli, kimiCli, codexCli, codexSafety, opencodeCli, dshCli, metrics, usage, signals, usageSamples, macActivity, usageMonitor, lastingUsage, smoke: { store: smokeStore }, time, usageTimeline, presence: macPresence, outside, recall, library, outputs, safety, labs, projectCards, syncCheck, foundFolders, bgAgents, frecency, compare, links, voice, git: gitService, pr: prService, memory, contextChanges, contextIntel, acpAgents, contextReview: (p) => {
+  registerCoreHandlers(server, { settingsChanged: (keys) => deps.broadcast('settings.changed', { keys, settings: settings.get() }), work, master, asks, masterFresh, browserDrive, supervisor, runWatch, profiles, accounts, projects, windows, views, attention, sessions, worktrees: copies, settings, rules, appMemory, layered, intel, secrets, claudeCli, geminiCli, grokCli, cursorCli, kimiCli, codexCli, codexSafety, opencodeCli, dshCli, metrics, usage, signals, usageSamples, macActivity, usageMonitor, lastingUsage, smoke: { store: smokeStore }, time, usageTimeline, presence: macPresence, outside, recall, library, outputs, safety, labs, projectCards, syncCheck, foundFolders, bgAgents, frecency, compare, links, voice, git: gitService, pr: prService, memory, contextChanges, contextIntel, acpAgents, contextReview: (p) => {
     const allowed = labs.allows(CONTEXT_REVIEW.labId, { projectId: p.projectId }) && labs.allows(CONTEXT_CHANGES.labId, { projectId: p.projectId });
     let projectPath: string | null = null;
     try { projectPath = projects.get(p.projectId).path; } catch { projectPath = null; }
@@ -1665,6 +1665,8 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     masterOf: (id) => { const r = master.restrictionFor(id); return r === null ? null : r.instructions === MASTER_CHAT.appMaster.instructions ? 'all' : 'project'; },
     // IDX-932: tools act through the same methods the app's windows call; "show on the Mac" goes to desktop main as an event.
     rpc: (method, params) => server.invoke(method, params), reveal: (p) => server.broadcast('ui.openChat', p), recall,
+    // IDX-1747: a chat changed a setting; every window shows one line with Undo (the plain settings.changed from settings.set came first).
+    settingChangedBy: (p) => deps.broadcast('settings.changed', { ...p, settings: settings.get() }),
     // IDX-1271: verified callers, the audit, app-owned memory and the orchestration queue for lead agents.
     identity: callerIdentity, audit: new McpAudit(db, now), memoryItems: (keptMemory = memoryItems),
     orchestration: {

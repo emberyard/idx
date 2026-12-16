@@ -778,6 +778,8 @@ export interface EventMap {
   'account.usage': AccountUsage;
   'safety.changed': SafetyPrefsSnapshot;
   'labs.changed': LabsSnapshot;
+  /** ticket 1747: host settings changed; `by` = a chat made the change (the window shows a line with Undo). */
+  'settings.changed': { keys: string[]; settings: HostSettings; by?: { chatId: string; changeId: string } };
   'profiles.changed': { profiles: Profile[] };
   'supervisor.flag': SupervisorFlag;
   'running.changed': { at: number };

@@ -46,6 +46,18 @@ describe('Settings ▸ Diagnostics (ticket 67)', () => {
     expect(screen.getByText(tried[1]!)).toBeInTheDocument();
   });
 
+  it('ticket 1751: while the data folder is still being measured the page says so, then asks again and shows the figure', async () => {
+    const real = (await pm().obs.diagnostics());
+    const calls = vi.mocked(pm().obs.diagnostics);
+    calls.mockResolvedValueOnce({ ...real, disk: { totalBytes: 0, parts: [], measuring: true } });
+    calls.mockResolvedValue({ ...real, disk: { totalBytes: 7 * 1024 * 1024, parts: [] } });
+    calls.mockClear();
+    renderWithIdx(<><SettingsNav /><SettingsView /></>, { ...diag, client: host() });
+    expect(await screen.findByText(OBSERVABILITY.page.measuring)).toBeInTheDocument();
+    expect(await screen.findByText('7 MB', {}, { timeout: OBSERVABILITY.page.measureAgainMs + 3000 })).toBeInTheDocument();
+    expect(screen.queryByText(OBSERVABILITY.page.measuring)).toBeNull();
+  });
+
   it('shows versions, health, budgets with measured values, disk use and recent errors', async () => {
     const { user } = renderWithIdx(<><SettingsNav /><SettingsView /><ReportDetails /></>, { ...diag, client: host() });
     expect(screen.getByRole('heading', { name: 'Diagnostics' })).toBeInTheDocument();
