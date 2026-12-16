@@ -1,5 +1,5 @@
 import type { VoiceEngine } from '@idx/protocol/config-voice';
-import type { MethodParams, WorkCounts, WorkCountsRow, WorkRow, WorkUpdate, WorkUpdates } from '@idx/protocol/schemas';
+import type { RestartCutOff, MethodParams, WorkCounts, WorkCountsRow, WorkRow, WorkUpdate, WorkUpdates } from '@idx/protocol/schemas';
 /**
  * The renderer's view of the host. One of exactly two files that know the protocol's shapes
  * (the other is `client.ts`, which translates between this map and the wire).
@@ -235,6 +235,9 @@ export interface RpcMap {
   /** ticket 422: Continue on a chat marked "Interrupted by restart": the restart note is sent once (typed into a terminal chat's CLI). */
   'session.continueAfterRestart': { params: { sessionId: string }; result: { sent: boolean; typed?: 'now' | 'later' | 'no' } };
   'session.dismissRestart': { params: { sessionId: string }; result: void };
+  /** IDX-1765: the main chats the last restart cut off and what happened to each; the dismiss removes one row (or all) from that list. */
+  'restart.cutOff': { params: Record<string, never>; result: RestartCutOff };
+  'restart.cutOffDismiss': { params: { sessionId?: string }; result: void };
   /** Ticket 1382: the chats that carried on by themselves after this launch (null = none). */
   'session.restartCarriedOn': { params: Record<string, never>; result: { sessionIds: string[]; at: number } | null };
   /** ticket 304: the chat's turns read straight from the CLI's own saved transcript now (read-only); for "Copy session as Markdown". */
@@ -757,6 +760,8 @@ export interface EventMap {
   'limitResume.changed': { items: LimitResume[] };
   /** Ticket 1382: after a launch, the chats that carried on by themselves. */
   'restart.carriedOn': { sessionIds: string[]; at: number };
+  /** IDX-1765: the list of chats the restart cut off changed; read `restart.cutOff` again. */
+  'restart.cutOffChanged': { at: number };
   'agentUpdates.changed': { state: AgentUpdatesState };
   /** ticket 1166: a chat's pull request or its checks changed; read this, never poll. */
   pr: PrEvent;

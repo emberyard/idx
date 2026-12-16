@@ -86,6 +86,7 @@ class FakeApp {
       case 'session.result': return null;
       case 'processes.list': return { processes: [{ pid: 42, kind: 'claude', sessionId: 's2', title: 'Other', projectName: 'Alpha project', rssBytes: 104_857_600, processCount: 2, startedAt: 1, busy: 'working' }], terminals: { count: 1, rssBytes: 1 }, totalRssBytes: 2, idleStopMinutes: 30, maxLive: 8, budget: { automatic: true, pressure: 'normal', totalBytes: 1, availableBytes: 1, perChatBytes: 1, maxBytes: 1 } };
       case 'running.list': return this.runList();
+      case 'restart.cutOff': return { at: 1000, items: [{ sessionId: 's2', was: 'working', outcome: 'held', held: 'off' }, { sessionId: 's3', was: 'waiting', outcome: 'asking' }] };
       case 'bgAgents.list': return { enabled: false, state: 'off', agents: [], dropped: 0, claudePath: null, readAt: null };
       case 'bgAgents.stop': return { enabled: true, state: 'ok', agents: [], dropped: 0, claudePath: null, readAt: 1, stopped: p.id === 'ag1' ? 'stopped' : 'not-listed' };
       case 'phone.status': return { enabled: true, lan: false, port: 7777, listening: 'loopback', lanUrls: [], tailscale: { installed: false, running: false, serveCommand: '' }, devices: [{ id: 'ph1', name: 'Phone', pairedAt: 1, connected: 0 }] };
@@ -1815,6 +1816,20 @@ describe('IDX-1587 hand-off: attachments, choosing how a Worker runs, changing i
       expect(((await ok(as('s3', 'idx_running_list', {}))).items as unknown[]).length).toBe(2); // not a Team Lead: everything
       r.app.running = false;
       expect(await ok(r.bridge.call('idx_running_list', {}))).toMatchObject({ enabled: false, items: [] });
+    });
+
+    it('idx_restart_cutoff (IDX-1765): the chats the restart cut off and what happened to each; titles only with "Chat titles and text"', async () => {
+      r.settings.set({ mcpReadChats: false });
+      const bare = await ok(r.bridge.call('idx_restart_cutoff', {}));
+      expect(bare).toMatchObject({ at: 1000, count: 2 });
+      expect(bare.items).toEqual([
+        expect.objectContaining({ chatId: 's2', was: 'working', outcome: 'held', held: 'off' }),
+        expect.objectContaining({ chatId: 's3', was: 'waiting', outcome: 'asking' }),
+      ]);
+      expect(JSON.stringify(bare.items)).not.toContain('title');
+      r.settings.set({ mcpReadChats: true });
+      const named = await ok(r.bridge.call('idx_restart_cutoff', {}));
+      expect((named.items as Array<{ title?: string }>).every((i) => typeof i.title === 'string')).toBe(true);
     });
 
     it('idx_overview: one row per project with counts and the top chats, busiest first; pages; leaves out its own chat', async () => {

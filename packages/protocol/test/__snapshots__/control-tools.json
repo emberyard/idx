@@ -256,6 +256,18 @@
     }
   },
   {
+    "name": "idx_restart_cutoff",
+    "group": "read",
+    "effect": "read",
+    "idempotent": true,
+    "input": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    }
+  },
+  {
     "name": "idx_approvals_list",
     "group": "read",
     "effect": "read",

@@ -185,6 +185,8 @@ export interface SessionServiceDeps extends HostDeps {
   readonly titleCall?: ((input: string) => Promise<string | null>) | undefined;
   /** Ticket 1382: chats that carried on by themselves after a launch (the windows show one notice). */
   readonly restartCarriedOn?: ((sessionIds: readonly string[]) => void) | undefined;
+  /** IDX-1765: the list of chats the restart cut off changed. */
+  readonly restartCutOffChanged?: ((at: number) => void) | undefined;
   /** IDX-707: the env `!` commands start from (tests pass a fixed fake one; the host leaves it unset = its own env). */
   readonly shellBaseEnv?: NodeJS.ProcessEnv | undefined;
   /** IDX-46: when set, every Claude launch first checks a `claude` CLI exists (absent in tests with fake drivers). */
@@ -789,6 +791,9 @@ export class SessionService {
       atLimit: (s) => this.recentRejectedLimit(s.id, s.profileId) || this.deps.accountAtLimit?.(s.profileId) === true,
       checkAgentQueue: (sessionId) => this.checkAgentQueue(sessionId),
       carriedOn: (sessionIds) => { this.carried = { sessionIds: [...sessionIds], at: deps.now() }; this.deps.restartCarriedOn?.(sessionIds); },
+      // IDX-1765: only the person's own chats are listed as cut off: never a worker, a helper chat of the Team Lead or a try lane.
+      isMain: (session) => !this.workerSessions.has(session.id) && this.deps.orchestration?.isChild?.(session.id) !== true && !this.deps.laneWorkspace?.(session.id),
+      cutOffChanged: (at) => { this.deps.restartCutOffChanged?.(at); },
       terminals: () => {
         const t = this.terminals;
         if (!t?.write || !t.rerun || !t.listen) return undefined;
@@ -3107,6 +3112,12 @@ export class SessionService {
     this.get(id);
     return this.restart.continue(id);
   }
+
+  /** IDX-1765: the main chats the last restart cut off and what happened to each. */
+  restartCutOff(): ReturnType<RestartService['cutOff']> { return this.restart.cutOff(); }
+
+  /** IDX-1765: remove one row (or all) from that list. */
+  dismissRestartCutOff(sessionId?: string): void { this.restart.dismissCutOff(sessionId); }
 
   /** IDX-422: drop the mark without sending anything. */
   dismissRestart(id: string): void {
