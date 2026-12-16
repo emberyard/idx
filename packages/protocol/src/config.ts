@@ -10360,12 +10360,32 @@ export const STOP_ERROR = {
   fallback: 'The agent stopped before it finished.',
 } as const;
 
+/**
+ * IDX-1750: an agent ended a prompt with stopReason "refusal". Said once for every agent: whose provider refused, and what to do. The card
+ * recognises the sentence by `pattern`, offers Choose another model (the chat's own model picker), and its Details name the stop reason and model.
+ */
+export const REFUSAL = {
+  /** `who` is the model when known, else the agent's name. */
+  message: (who: string): string => `${who}'s provider refused this prompt (usually its content filter). Retrying on the same model usually fails again \u2014 try another model or reword it.`,
+  pattern: /provider refused this prompt \(usually its content filter\)/i,
+  chooseModel: 'Choose another model',
+  chooseModelHint: "Open this chat's model picker",
+  stopReason: 'stop reason: refusal',
+  modelLine: (model: string): string => `model: ${model}`,
+} as const;
+
+/** The sentence a driver stores when a prompt ends in a refusal. */
+export function refusalMessage(model: string | undefined, cli: string): string {
+  return REFUSAL.message(model !== undefined && model.trim() !== '' ? model : cli);
+}
+
 /** IDX-926: the stop reason the host stored, split into a plain line and the CLI's own words (when they add something). */
 export function describeStopError(raw: string, opts: { gatewayHost?: string | undefined } = {}): { reason: string; detail: string | null; status: number | null; command: string | null } {
   const text = raw.trim().replace(/^(Start|Resume|Send) failed:\s*/, '');
   const api = /API Error:?\s*(\d{3})\b/i.exec(text);
   const status = api ? Number(api[1]) : null;
   const known = status !== null ? STOP_ERROR.statuses[status] : undefined;
+  if (REFUSAL.pattern.test(text)) return { reason: text, detail: null, status, command: null };
   if (known) return { reason: known, detail: text, status, command: null };
   if (STOP_ERROR.modelMissingPattern.test(text)) {
     const named = /model ['"]?([\w.:/-]+)['"]?/i.exec(text)?.[1] ?? /pull(?:ing)?\s+['"]?([\w.:/-]+)['"]?/i.exec(text)?.[1] ?? null;

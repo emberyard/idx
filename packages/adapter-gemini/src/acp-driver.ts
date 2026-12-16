@@ -6,7 +6,7 @@ import { homedir } from 'node:os'
 import { dirname, extname, isAbsolute, join } from 'node:path'
 import { ACP_TURN, resolvedChangePath, takeFileMentions, unreadablePictures } from '@idx/protocol'
 import { buildBundle } from '@idx/protocol/send-bundle'
-import { CHAT_SYNC, GEMINI_CLI, GEMINI_ERRORS, GEMINI_TERMINAL, INTERRUPT, MODELS } from '@idx/protocol/config'
+import { CHAT_SYNC, GEMINI_CLI, GEMINI_ERRORS, GEMINI_TERMINAL, INTERRUPT, MODELS, refusalMessage } from '@idx/protocol/config'
 import { agentPathInside } from '@idx/protocol/safe-path'
 import { AlwaysAllowMemory } from '@idx/protocol/command-steps'
 import { diagnoseStart, startNoOutputMs } from '@idx/protocol/config-start-failure'
@@ -760,7 +760,7 @@ export class GeminiAcpDriver implements SessionDriver {
       return
     }
     if (turn.interrupted || result?.stopReason === 'cancelled') { this.#setStatus('idle'); return }
-    if (result?.stopReason === 'refusal') { this.#setStatus('error', 'Gemini declined to answer this prompt.'); return }
+    if (result?.stopReason === 'refusal') { this.#setStatus('error', refusalMessage(this.#currentModel ?? this.#model, 'Gemini')); return }
     if (result?.stopReason === 'max_tokens' || result?.stopReason === 'max_turn_requests') {
       this.#setStatus('done', result.stopReason === 'max_tokens' ? 'Stopped at the output token limit.' : 'Stopped at the turn limit.')
       return

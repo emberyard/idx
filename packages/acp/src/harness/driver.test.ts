@@ -1,6 +1,7 @@
 import { PassThrough } from 'node:stream'
 import { describe, expect, it } from 'vitest'
 import type { DriverMessage, DriverPermission, SessionStatus } from '@idx/protocol/driver'
+import { refusalMessage } from '@idx/protocol/config'
 import type { AcpProcess, AcpSpawn } from '../connection.js'
 import { AcpHarnessDriver } from './driver.js'
 import type { AcpHarnessConfig } from './config.js'
@@ -195,6 +196,19 @@ describe('AcpHarnessDriver', () => {
     await d.send({ text: 'hi' })
     await until('done', () => d.status === 'done')
     expect(ev.statuses.at(-1)?.detail).toBe('Sample sent an empty reply.')
+  })
+
+  it('IDX-1750: a refusal says whose provider refused, names the model, and suggests another model', async () => {
+    const a = agent()
+    a.on('session/prompt', () => ({ stopReason: 'refusal' }))
+    const { d, ev } = make(a)
+    await d.start({ cwd: '/tmp', mode: 'ask', profileEnv: {} })
+    await d.send({ text: 'hi' })
+    await until('error', () => d.status === 'error')
+    const detail = ev.statuses.at(-1)?.detail ?? ''
+    expect(detail).toBe(refusalMessage('m1', 'Sample'))
+    expect(detail).toMatch(/m1's provider refused this prompt \(usually its content filter\)/)
+    expect(detail).toMatch(/another model or reword it/)
   })
 
   it('maps the IDX mode to the CLI mode at start and on a switch, and does not repeat a no-op', async () => {

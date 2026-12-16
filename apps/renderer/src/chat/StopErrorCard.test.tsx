@@ -1,7 +1,8 @@
 import { fireEvent, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
-import { STOP_ERROR, SIGN_IN_STOP } from '#config';
+import { REFUSAL, STOP_ERROR, SIGN_IN_STOP, refusalMessage } from '#config';
+import { useSwitcher } from '../composer/switcher/ModelSwitcher';
 import { CLAUDE_REPORTED } from '@idx/protocol/config';
 import { createFakeHost } from '../test/fakeHost';
 import { makeProfile, makeProject, makeSession } from '../test/fixtures';
@@ -171,5 +172,24 @@ describe('ticket 1743: a chat that says it is signed out asks the account before
     const client = createFakeHost(status('signed-in'));
     renderWithIdx(<TranscriptStopError sessionId="s1" />, { client, state: withAccount(RAW) });
     expect(client.calls.some((c) => c.method === 'account.status')).toBe(false);
+  });
+});
+
+describe('ticket 1750: a refused prompt', () => {
+  it('says the reason, keeps Retry and Details, offers Choose another model, and Details name the stop reason and model', () => {
+    const st = state(refusalMessage('deepseek-v3', 'OpenCode'));
+    st.sessions.s1 = makeSession({ id: 's1', projectId: 'p1', status: 'error', lastError: refusalMessage('deepseek-v3', 'OpenCode'), model: 'deepseek-v3' });
+    renderWithIdx(<TranscriptStopError sessionId="s1" />, { client: createFakeHost({}), state: st });
+    expect(screen.getByTestId('stop-reason')).toHaveTextContent("deepseek-v3's provider refused this prompt");
+    expect(screen.getByRole('button', { name: new RegExp(`^${STOP_ERROR.retry}$`) })).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('refusal-choose-model'));
+    expect(useSwitcher.getState().nonce).toBeGreaterThan(0);
+    fireEvent.click(screen.getByRole('button', { name: STOP_ERROR.details }));
+    expect(screen.getByTestId('stop-detail')).toHaveTextContent(REFUSAL.stopReason);
+    expect(screen.getByTestId('stop-detail')).toHaveTextContent('deepseek-v3');
+  });
+  it('another error does not offer Choose another model', () => {
+    renderWithIdx(<TranscriptStopError sessionId="s1" />, { client: createFakeHost({}), state: state(RAW) });
+    expect(screen.queryByTestId('refusal-choose-model')).toBeNull();
   });
 });

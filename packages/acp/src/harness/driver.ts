@@ -4,7 +4,7 @@ import { EventEmitter } from 'node:events'
 import { readFile } from 'node:fs/promises'
 import { basename, dirname, extname } from 'node:path'
 import { picturesLeftOut, unreadablePictures } from '@idx/protocol'
-import { ACP_TURN, INTERRUPT } from '@idx/protocol/config'
+import { ACP_TURN, INTERRUPT, refusalMessage } from '@idx/protocol/config'
 import { diagnoseStart, startNoOutputMs } from '@idx/protocol/config-start-failure'
 import type {
   CommandInfo, DriverEvents, DriverMessage, DriverPermission, FileChange, IdxPermissionMode, ModelOption, Part,
@@ -663,7 +663,7 @@ export class AcpHarnessDriver implements SessionDriver {
       return
     }
     if (turn.interrupted || result?.stopReason === 'cancelled') { this.#setStatus('idle'); return }
-    if (result?.stopReason === 'refusal') { this.#setStatus('error', `${label} declined to answer this prompt.`); return }
+    if (result?.stopReason === 'refusal') { this.#setStatus('error', refusalMessage(this.#currentModel ?? this.#model, label)); return }
     if (result?.stopReason === 'max_tokens' || result?.stopReason === 'max_turn_requests') {
       this.#setStatus('done', result.stopReason === 'max_tokens' ? 'Stopped at the output token limit.' : 'Stopped at the turn limit.')
       return

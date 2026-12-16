@@ -5,7 +5,7 @@ import { dirname, extname } from 'node:path'
 import { resolvedChangePath, takeFileMentions } from '@idx/protocol'
 import { unreadablePictures } from '@idx/protocol'
 import { editPathsOf, editsAutoAllowed } from '@idx/protocol/safe-path'
-import { GROK_CLI, GROK_ERRORS, INTERRUPT, MODELS, STEP_ROWS } from '@idx/protocol/config'
+import { GROK_CLI, GROK_ERRORS, INTERRUPT, MODELS, refusalMessage, STEP_ROWS } from '@idx/protocol/config'
 import { AlwaysAllowMemory } from '@idx/protocol/command-steps'
 import { diagnoseStart, startNoOutputMs } from '@idx/protocol/config-start-failure'
 import {
@@ -809,7 +809,7 @@ export class GrokDriver implements SessionDriver {
       return
     }
     if (turn.interrupted || result?.stopReason === 'cancelled') { this.#setStatus('idle'); return }
-    if (result?.stopReason === 'refusal') { this.#setStatus('error', 'Grok declined to answer this prompt.'); return }
+    if (result?.stopReason === 'refusal') { this.#setStatus('error', refusalMessage(this.#currentModel ?? this.#model, 'Grok')); return }
     if (result?.stopReason === 'max_tokens' || result?.stopReason === 'max_turn_requests') {
       this.#setStatus('done', result.stopReason === 'max_tokens' ? 'Stopped at the output token limit.' : 'Stopped at the turn limit.')
       return

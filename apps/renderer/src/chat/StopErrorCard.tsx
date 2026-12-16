@@ -1,6 +1,6 @@
 import { CircleAlert, Copy, FileText, RotateCw } from 'lucide-react';
 import { type ReactNode, useEffect, useState } from 'react';
-import { CLAUDE_CLI, CURSOR_CLI, cursorBuildIsOld, cursorVersionFromHint, describeStopError, stopIsRetryable, GEMINI_CLI, GEMINI_ERRORS, GROK_CLI, GROK_ERRORS, SIGN_IN_STOP, STOP_ERROR } from '#config';
+import { CLAUDE_CLI, CURSOR_CLI, cursorBuildIsOld, cursorVersionFromHint, describeStopError, stopIsRetryable, GEMINI_CLI, GEMINI_ERRORS, GROK_CLI, GROK_ERRORS, REFUSAL, SIGN_IN_STOP, STOP_ERROR } from '#config';
 import { ContinueWithAccount } from '../accounts/ContinueWithAccount';
 import { isLimitText } from '../accounts/limitText';
 import { copyText } from '../lib/clipboard';
@@ -9,6 +9,7 @@ import { startFreshWithNotes } from './RecapCard';
 import { EMPTY_MESSAGES } from '../store/store';
 import { useSessionActions } from '../store/sessionActions';
 import { Button, StatusGlyph, Tooltip } from '../ui';
+import { switcherScope, useSwitcher } from '../composer/switcher/ModelSwitcher';
 
 /**
  * ticket 926: the end of a chat that stopped with an error. Desktop critique: the reason was a grey 12 px line ("This chat stopped:
@@ -86,6 +87,11 @@ export function StopErrorCard({ sessionId, message, extra }: { sessionId: string
     : signIn === 'signed-out' ? SIGN_IN_STOP.copy.signedOut(accountName)
     : SIGN_IN_STOP.copy.couldNotCheck(accountName);
   const retryable = stopIsRetryable(message);
+  // ticket 1750: the provider refused the prompt. The same model usually refuses again, so the card also offers this chat's own model picker.
+  const refused = REFUSAL.pattern.test(message);
+  const projectId = useIdx((st) => st.sessions[sessionId]?.projectId);
+  const model = useIdx((st) => st.sessions[sessionId]?.model) ?? null;
+  const chooseModel = () => { if (projectId !== undefined) useSwitcher.getState().open(switcherScope(sessionId, projectId), 'search'); };
   const [open, setOpen] = useState(false);
   // ticket 1183 (UX-55): when the CLI no longer has the conversation Retry fails the same way, so the card's one primary action is a fresh start with notes.
   const gone = STOP_ERROR.conversationGonePattern.test(message);
@@ -120,11 +126,14 @@ export function StopErrorCard({ sessionId, message, extra }: { sessionId: string
             )}
             {signIn === 'unknown' ? <Button size="sm" variant="quiet" onClick={() => actions.openSettings('profiles')}>{SIGN_IN_STOP.copy.openAccounts}</Button> : null}
             <Button size="sm" variant="quiet" aria-expanded={open} onClick={() => setOpen((o) => !o)}>{open ? STOP_ERROR.hideDetail : STOP_ERROR.details}</Button>
+            {refused ? <Tooltip label={REFUSAL.chooseModelHint}><Button size="sm" variant="secondary" data-testid="refusal-choose-model" onClick={chooseModel}>{REFUSAL.chooseModel}</Button></Tooltip> : null}
             {extra}
           </div>
           {open ? (
             <div className="mt-3 flex flex-col gap-2">
-              {detail !== null ? (
+              {refused ? (
+                <pre data-testid="stop-detail" className="max-h-tray-list-max overflow-y-auto whitespace-pre-wrap break-words rounded-md bg-well px-3 py-2 type-code text-well-foreground">{[REFUSAL.stopReason, model ? REFUSAL.modelLine(model) : null].filter(Boolean).join('\n')}</pre>
+              ) : detail !== null ? (
                 <pre data-testid="stop-detail" className="max-h-tray-list-max overflow-y-auto whitespace-pre-wrap break-words rounded-md bg-well px-3 py-2 type-code text-well-foreground">{detail}</pre>
               ) : null}
               <div className="flex flex-wrap items-center gap-2">
