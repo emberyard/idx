@@ -16,6 +16,7 @@ import { APP_MEMORY, keysFor, GUIDE, PROJECT_CLOSE, LAYOUT, LIST_CAPS, RENDERER,
 import { isGuideOn, labs, useLab } from '../store/labs';
 import { CAPABILITIES_PAGE } from '@idx/protocol/config-default-on';
 import { TRY_N_WAYS } from '@idx/protocol/config-try-n-ways';
+import { RUN_WATCH } from '@idx/protocol/config-run-watch';
 import { SCHEDULES } from '@idx/protocol/config-schedules';
 import { openCompare } from '../compare/CompareDialog';
 import { openLessons } from '../lessons/lessonsUi';
@@ -287,6 +288,7 @@ export function CommandPalette() {
       // ticket 1165: Activity (limits, cost, scheduled work, time) and Past chats are places; "Usage", "Time ledger" and "Archive" below open them too.
       sc('activity.go', 'Activity', () => actions.openActivity()),
       cmd('memory', APP_MEMORY.copy.pageTitle, () => actions.openMemory()),
+      cmd('running-on-mac', RUN_WATCH.view.copy.command, () => actions.openRunning()),
       cmd('scheduled', SCHEDULES.copy.palette, () => actions.openScheduled()),
       { ...cmd('past-chats', RECALL.page.title, () => actions.openProjects('past')), hint: RECALL.page.paletteHint, match: RECALL.page.paletteMatch }, // ticket 1405
       // ticket 522: the lessons ledger (Labs ▸ Lessons), on demand only.

@@ -2382,6 +2382,28 @@
     }
   },
   {
+    "name": "idx_running_stop",
+    "group": "chats",
+    "effect": "change",
+    "idempotent": true,
+    "input": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "jobId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300,
+          "description": "An id from idx_running_list of a background shell, detached job or detached agent (starts with task: or proc:)."
+        }
+      },
+      "required": [
+        "jobId"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
     "name": "idx_approval_answer",
     "group": "dangerous",
     "effect": "dangerous",

@@ -186,6 +186,31 @@ describe('IDX-1604 Run watch service', () => {
   });
 });
 
+describe('ticket 1792 resources of the listed programs', () => {
+  it('asks only for the known pids of detached programs and background jobs, never for chats; a pid with no answer gets no row; the look is cached a few seconds', async () => {
+    const r = rig({ live: ['s1'], jobs: [job({ id: 'd1', kind: 'detached', helper: false, name: 'npm run dev', pid: 9001, seenAt: null })], agents: [{ sessionId: 's1', pid: 9100, startedAt: 1, alive: true, kind: 'agent', program: 'claude', name: 'Review run' }] });
+    r.alivePids.add(9100);
+    const asked: number[][] = [];
+    (r.svc as unknown as { d: RunWatchDeps }).d.resources = async (pids) => { asked.push([...pids]); return [{ pid: 9001, cpuPct: 1.5, rssBytes: 1024, ports: [3000] }]; };
+    const a = await r.svc.resources();
+    expect(asked[0]!.slice().sort()).toEqual([9001, 9100]); // not the chat's own pid 7001
+    expect(a.rows).toEqual([{ id: 'task:d1', pid: 9001, cpuPct: 1.5, rssBytes: 1024, ports: [3000] }]);
+    await r.svc.resources();
+    expect(asked).toHaveLength(1);
+    r.clock.t += RUN_WATCH.view.resourcesCacheMs + 1;
+    await r.svc.resources();
+    expect(asked).toHaveLength(2);
+  });
+
+  it('with Run watch Off it looks at nothing', async () => {
+    const r = rig({ allowed: false, jobs: [job({ id: 'd1', kind: 'detached', helper: false, pid: 9001 })] });
+    let asked = 0;
+    (r.svc as unknown as { d: RunWatchDeps }).d.resources = async () => { asked++; return []; };
+    expect((await r.svc.resources()).rows).toEqual([]);
+    expect(asked).toBe(0);
+  });
+});
+
 describe('IDX-1604 tokens from the per-reply usage record', () => {
   it('sums input and output per chat and per helper in bounded queries; replies with unreported tokens are not zero; other chats are not read', () => {
     const db = openDatabase(':memory:');

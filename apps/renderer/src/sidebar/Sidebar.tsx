@@ -66,6 +66,7 @@ function NavItem({ icon, label, keys, current, onClick, testId, roving, strong =
  * A project's own window (ticket 76) swaps New chat / Projects for a switcher (the project's name opens the project browser) and
  * has no Other projects: one project, one window. Rows never move under the pointer (stableOrder.ts).
  */
+import { RunningFooterLine } from '../runwatch/RunningOnMac';
 import { FooterUpdateSlot } from '../shell/FooterUpdateSlot';
 import { LimitDot, useBuildLabel, useLowestAccount } from '../usage/lowLimit';
 export function Sidebar() {
@@ -159,6 +160,8 @@ export function Sidebar() {
         {/* ticket 1113: the update centre. The progress line sits above the footer; the round button is in the footer row, only when something is ready. */}
         <UpdateCentreEngine />
         <StatusUpdateSlot />
+        {/* ticket 1792: one quiet line while background programs your chats started are running; nothing at zero. */}
+        <RunningFooterLine />
         {/* A shortcut tip shows here, in the flow, never floating over the composer or the chat (ui/Toast `useHintSlot`). */}
         <div ref={useHintSlotStore.getState().set} data-hint-slot className="shrink-0 pr-2 pl-3 empty:hidden" />
         {/* The foot is one row of icons: Inbox (its Needs you count), Activity (its near-limit dot), Memory, Settings and the phone; at the right the update button when one is ready.

@@ -102,6 +102,7 @@ import { SupervisorService } from './supervisor/supervisor-service.js';
 import { SUPERVISOR } from '@idx/protocol/config-supervisor';
 import { RUN_WATCH } from '@idx/protocol/config-run-watch';
 import { RunWatchService, readTokens } from './runwatch/run-watch-service.js';
+import { readPidResources } from './runwatch/proc-resources.js';
 import { RealSmokeScheduler, SmokeStore, runRealSmoke } from './smoke/real-smoke.js';
 import { TimeLedger } from './time/time-ledger.js';
 import { EventFeed } from './events/event-feed.js';
@@ -1448,6 +1449,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     workers: (limit) => (orchestrationRef ? orchestrationRef.runningChildren(limit) : []),
     tokens: (ids) => readTokens(db, ids),
     alive: (pid) => { try { process.kill(pid, 0); return true; } catch (err) { return (err as NodeJS.ErrnoException).code === 'EPERM'; } },
+    resources: (pids) => readPidResources(pids),
     stopChat: (id) => sessions.release(id, { force: true }),
     stopTask: (id, taskId) => sessions.stopTask(id, taskId),
     stopAgent: (id, pid) => chatAgents.stop(id, pid),

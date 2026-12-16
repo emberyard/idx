@@ -30,7 +30,7 @@ const MIN: Record<string, Record<string, unknown>> = {
   idx_chat_pin: { chatId: 'c1', pinned: true }, idx_chat_put_away: { chatId: 'c1' }, idx_chat_bring_back: { chatId: 'c1' }, idx_chat_move: { chatId: 'c1', sectionId: null },
   idx_project_pin: { projectId: '11111111-1111-4111-8111-111111111111', pinned: true }, idx_project_order: { projectIds: ['11111111-1111-4111-8111-111111111111'] }, idx_project_rename: { projectId: '11111111-1111-4111-8111-111111111111', name: 'n' },
   idx_project_colour: { projectId: '11111111-1111-4111-8111-111111111111', colour: 2 }, idx_sidebar_fold: { id: 'nextUp', open: true },
-  idx_chat_archive: { chatId: 'c1' }, idx_chat_dismiss_error: { chatId: 'c1' }, idx_chat_rename: { chatId: 'c1', title: 't' }, idx_chat_set: { chatId: 'c1', mode: 'plan' }, idx_job_stop: { chatId: 'c1' },
+  idx_chat_archive: { chatId: 'c1' }, idx_chat_dismiss_error: { chatId: 'c1' }, idx_chat_rename: { chatId: 'c1', title: 't' }, idx_chat_set: { chatId: 'c1', mode: 'plan' }, idx_job_stop: { chatId: 'c1' }, idx_running_stop: { jobId: 'task:a' },
   idx_approval_answer: { chatId: 'c1', approvalId: 'p1', decision: 'allow' },
   idx_browser: { op: 'read' },
   idx_chats_search: { query: 'rotis' }, idx_chats_read: { id: '12' },

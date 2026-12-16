@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { AGENT_UPDATES, CHAT_PROCESSES, CLI_MARK, UNITS } from '#config';
 import type { RunningProcess, RunningProcesses } from '../host/rpc';
 import { formatBytes, formatDuration } from '../lib/format';
-import { useClient } from '../store/context';
+import { RUN_WATCH } from '@idx/protocol/config-run-watch';
+import { useActions, useClient } from '../store/context';
 import { Button, toast } from '../ui';
 import { Card, Row } from './parts';
 import { RunWatchRows } from './RunWatchRows';
@@ -33,6 +34,7 @@ export function budgetSentence(d: RunningProcesses): string {
  */
 export function RunningNow() {
   const client = useClient();
+  const actions = useActions();
   const [data, setData] = useState<RunningProcesses | null>(null);
   const [failed, setFailed] = useState(false);
   // ticket 1604: the host's one list of everything running. Null or Off = the process rows below stay as they were.
@@ -67,6 +69,8 @@ export function RunningNow() {
   if (!data) return <p className="text-xs text-muted-foreground">{failed ? 'The background service did not answer.' : 'Reading…'}</p>;
   return (
     <div className="flex flex-col gap-2" data-testid="running-now">
+      {/* ticket 1792: the calm page for the programs chats started. */}
+      <Button look="text" variant="quiet" size="sm" data-testid="running-now-open-page" className="self-start" onClick={() => actions.openRunning()}>{RUN_WATCH.view.copy.diagnosticsLink}</Button>
       {run && run.enabled ? (
         <RunWatchRows list={run} now={Date.now()} rss={new Map(data.processes.flatMap((p) => (p.sessionId ? [[p.sessionId, p.rssBytes] as const] : [])))} onChanged={() => setTick((n) => n + 1)} />
       ) : null}
