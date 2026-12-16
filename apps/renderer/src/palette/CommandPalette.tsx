@@ -609,19 +609,19 @@ export function CommandPalette() {
   return (
     <>
         <Dialog open={open} onOpenChange={(o) => !o && close()} title={scope === 'chat' ? CHAT_MENU.paletteChat : scope === 'switch' ? 'Switch project or chat' : scope === 'projects' ? 'Go to a project' : 'Command palette'} hideTitle placement="top" className="max-w-palette ![background-color:var(--idx-popover)] ![backdrop-filter:none]" initialFocusRef={input}>
-      <div className="flex min-h-control shrink-0 items-center gap-2 border-b border-border px-4 py-2">
+      <div className="flex min-h-control shrink-0 items-center gap-2 px-4 py-2">
         <Search aria-hidden className="size-icon text-muted-foreground" />
         <input ref={input} aria-label={prompt} placeholder={prompt}
           aria-controls={LIST_ID} aria-activedescendant={activeId ? optionDomId(LIST_ID, activeId) : undefined}
           value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={onKeyDown}
-          className="min-h-control-xs min-w-0 flex-1 rounded-sm bg-transparent text-title-card outline-none focus-ring placeholder:text-muted-foreground" />
+          className="min-h-control-xs min-w-0 flex-1 rounded-sm bg-transparent text-read outline-none focus-ring placeholder:text-muted-foreground" />
       </div>
       {!recentOnly && !chatScope ? (
-        <div data-testid="palette-kinds" className="flex min-h-control shrink-0 items-center gap-3 border-b border-border px-3 py-1">
+        <div data-testid="palette-kinds" className="flex shrink-0 items-center gap-2 border-b border-border px-3 pb-1.5">
           <Tabs label={PALETTE_VIEW.copy.filters} value={kind} onValueChange={pickKind}
             items={kinds.map((k) => ({ value: k, label: PALETTE_VIEW.copy.kinds[k], title: PALETTE_VIEW.copy.kindKeys, keys: 'tab', testId: `palette-kind-${k}` }))} />
           <Tooltip label={PALETTE_VIEW.copy.prefixesTip} className="ml-auto min-w-0">
-            <span data-testid="palette-prefixes" className="block min-w-0 truncate whitespace-pre text-xs text-subtle-foreground">{PALETTE_VIEW.copy.prefixes}</span>
+            <span data-testid="palette-prefixes" className="block min-w-0 truncate whitespace-pre text-meta text-subtle-foreground">{PALETTE_VIEW.copy.prefixes}</span>
           </Tooltip>
         </div>
       ) : null}
@@ -644,16 +644,14 @@ export function CommandPalette() {
               : dot ? <StatusGlyph kind={dot.kind} {...(dot.hollow ? { hollow: true } : {})} label={dot.label} />
               // A chat not held by this app (started in a terminal) is not running here: the quiet dot, so it lines up with the rest.
               : r.group === 'From terminal' ? <StatusGlyph kind="idle" label={glyphFor('idle', false, null).label} /> : null;
-            // The project and the agent mark are fixed columns (the same place on every row); lists leave the default agent unmarked.
-            const aside = r.project !== undefined ? <>
-              <span data-palette-project className="w-1/4 max-w-44 shrink-0 truncate text-xs text-muted-foreground">{r.project}</span>
-              <span data-palette-agent className="grid size-icon shrink-0 place-items-center">{chat ? <CliMark session={chat} surface="panel" bare /> : null}</span>
-            </> : null;
-            return { id: r.id, label: r.label, group: headingOf(r), icon: <span data-palette-icon className="grid size-icon shrink-0 place-items-center">{icon}</span>, ...(r.hint ? { description: r.hint } : {}), ...(aside ? { aside } : {}), ...(r.meta ? { meta: r.meta } : {}), ...(r.keys ? { keys: r.keys } : {}), ...(hitTag(r) ? { tag: hitTag(r) } : {}), ...(r.marks ? { marks: r.marks } : {}), ...(r.snippet ? { second: { text: r.snippet.text, ...(r.snippet.marks ? { marks: r.snippet.marks } : {}) } } : {}), ...(r.disabled ? { disabled: true } : {}) };
+            // ticket 1770: the agent mark sits first (a fixed cell, so titles line up; lists leave the default agent unmarked); the project is a quiet suffix right after the title.
+            const agent = r.project !== undefined ? <span data-palette-agent className="grid size-icon shrink-0 place-items-center">{chat ? <CliMark session={chat} surface="panel" bare /> : null}</span> : null;
+            const suffix = r.project ? <span data-palette-project>{r.project}</span> : null;
+            return { id: r.id, label: r.label, group: headingOf(r), icon: <><span data-palette-icon className="grid size-icon shrink-0 place-items-center">{icon}</span>{agent}</>, ...(suffix ? { suffix } : {}), ...(r.hint ? { description: r.hint } : {}), ...(r.meta ? { meta: r.meta } : {}), ...(r.keys ? { keys: r.keys } : {}), ...(hitTag(r) ? { tag: hitTag(r) } : {}), ...(r.marks ? { marks: r.marks } : {}), ...(r.snippet ? { second: { text: r.snippet.text, ...(r.snippet.marks ? { marks: r.snippet.marks } : {}) } } : {}), ...(r.disabled ? { disabled: true } : {}) };
           })} />
         )}
       </div>
-      <footer className="flex min-h-control shrink-0 flex-nowrap items-center gap-x-3 border-t border-border px-4 py-1.5 text-xs text-muted-foreground">
+      <footer className="flex shrink-0 flex-nowrap items-center gap-x-3 border-t border-border px-4 py-1 text-meta text-muted-foreground">
         <div className="flex min-w-0 flex-1 items-center gap-x-3 overflow-hidden">
         <span className="flex shrink-0 items-center gap-1"><Kbd keys="up" /><Kbd keys="down" /> Move</span>
         <span className="flex items-center gap-1"><Kbd keys="enter" /> Open</span>
@@ -663,7 +661,7 @@ export function CommandPalette() {
         {/* ticket 1497: while typing, one line says what a search matches (unless the index has something more pressing to say). */}
         {!searching && !indexNote && query.trim() ? <span data-testid="palette-how" className="min-w-0 truncate">{SEARCH.copy.howItMatches}</span> : null}
         </div>
-        <span data-testid="palette-count" role="status" className="shrink-0 tabular-nums">{PALETTE_VIEW.copy.count(counts)}</span>
+        <span data-testid="palette-count" role="status" className="sr-only">{PALETTE_VIEW.copy.count(counts)}</span>
       </footer>
     </Dialog>
     {handoff.dialog}

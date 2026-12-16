@@ -6,7 +6,7 @@ import { Kbd } from './Kbd';
 import { ModelNameEnd } from './ModelName';
 import { Tooltip } from './Tooltip';
 
-export interface ListboxOption { id: string; label: string; description?: string; /** ticket 1327: a second line under the label (a search hit's matching text), with its own [start, length] highlights. The row is two lines tall; `marks` then belong to this line's owner. */ second?: { text: string; marks?: ReadonlyArray<readonly [number, number]>; /** ticket 1379: wrap the whole line (a long name opened for the keyboard) instead of cutting it. */ wrap?: boolean }; icon?: ReactNode; keys?: string; group?: string; /** ticket 174: a small tag after the label (e.g. Archived). */ tag?: string; /** ticket 529: dimmed, with its reason in `description`; choosing it does nothing. */ disabled?: boolean; /** ticket 700: [start, length] ranges of `label` drawn as highlighted matches. */ marks?: ReadonlyArray<readonly [number, number]>; /** ticket 712: a small mark right after the label (a chat's mark). */ trail?: ReactNode; /** Fixed cells between the label and `meta` (the palette's project column and agent mark), so every row of a kind lines up. */ aside?: ReactNode; /** ticket 935: right-aligned, after the description: a time or a value, the same on every row of a kind. */ meta?: ReactNode; /** ticket 1370: the label is a model name: cut in the middle with its tag kept (`ModelName`), the search's letters marked. */ fit?: 'model'; /** ticket 1370: the app tooltip on the label (hover, and while the keyboard is on the row when the list says `tipActive`). */ tip?: string }
+export interface ListboxOption { id: string; label: string; description?: string; /** ticket 1327: a second line under the label (a search hit's matching text), with its own [start, length] highlights. The row is two lines tall; `marks` then belong to this line's owner. */ second?: { text: string; marks?: ReadonlyArray<readonly [number, number]>; /** ticket 1379: wrap the whole line (a long name opened for the keyboard) instead of cutting it. */ wrap?: boolean }; icon?: ReactNode; keys?: string; group?: string; /** ticket 174: a small tag after the label (e.g. Archived). */ tag?: string; /** ticket 529: dimmed, with its reason in `description`; choosing it does nothing. */ disabled?: boolean; /** ticket 700: [start, length] ranges of `label` drawn as highlighted matches. */ marks?: ReadonlyArray<readonly [number, number]>; /** ticket 712: a small mark right after the label (a chat's mark). */ trail?: ReactNode; /** Fixed cells between the label and `meta` (the palette's project column and agent mark), so every row of a kind lines up. */ aside?: ReactNode; /** ticket 1770: a quiet muted suffix right after the label (the palette's project name); it gives way before the label does. */ suffix?: ReactNode; /** ticket 935: right-aligned, after the description: a time or a value, the same on every row of a kind. */ meta?: ReactNode; /** ticket 1370: the label is a model name: cut in the middle with its tag kept (`ModelName`), the search's letters marked. */ fit?: 'model'; /** ticket 1370: the app tooltip on the label (hover, and while the keyboard is on the row when the list says `tipActive`). */ tip?: string }
 
 function enabledIds(options: readonly ListboxOption[]): string[] {
   return options.filter((o) => !o.disabled).map((o) => o.id);
@@ -116,10 +116,11 @@ export function Listbox({ id, label, options, activeId, onActiveChange, onSelect
               {o.second ? (
                 <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                   <span className="flex min-w-0 items-center gap-2">
-                    {titleOf(o, query, o.description ? 'min-w-0 truncate' : 'min-w-0 flex-1 truncate', tipActive && o.id === activeId)}
+                    {titleOf(o, query, o.description || o.suffix ? 'min-w-0 truncate' : 'min-w-0 flex-1 truncate', tipActive && o.id === activeId)}
                     {o.trail}
                     {o.tag ? <Badge>{o.tag}</Badge> : null}
                     {o.description ? <span className={descClass}>{o.description}</span> : null}
+                    {o.suffix ? <span className={cn(descClass, 'ml-0')}>{o.suffix}</span> : null}
                   </span>
                   <span data-option-second className={cn('min-w-0 text-xs text-muted-foreground', o.second.wrap ? 'break-all' : 'truncate')}>{o.second.marks && o.second.marks.length > 0 ? <Marked text={o.second.text} marks={o.second.marks} /> : o.second.text}</span>
                 </span>
@@ -140,10 +141,11 @@ export function Listbox({ id, label, options, activeId, onActiveChange, onSelect
                 </>
               ) : (
                 <>
-                  {titleOf(o, query, !o.description ? 'min-w-0 flex-1 truncate' : titleFirst ? 'min-w-0 truncate' : 'min-w-0 max-w-3/5 shrink-0 truncate', tipActive && o.id === activeId)}
+                  {titleOf(o, query, !o.description && !o.suffix ? 'min-w-0 flex-1 truncate' : titleFirst ? 'min-w-0 truncate' : 'min-w-0 max-w-3/5 shrink-0 truncate', tipActive && o.id === activeId)}
                   {o.trail}
                   {o.tag ? <Badge className="shrink-0">{o.tag}</Badge> : null}
                   {o.description ? <span className={descClass}>{o.description}</span> : null}
+                  {o.suffix ? <span className={descClass}>{o.suffix}</span> : null}
                 </>
               )}
               {o.aside}

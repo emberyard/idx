@@ -187,7 +187,7 @@ it('ticket 76: 500 projects and 300 "hi" chats stay bounded per group, still off
   expect(screen.queryByTestId('palette-more')).toBeNull(); // IDX-1178 P5: the footer counts results once, with no "type to search" line
   // the count says what it counts, and the list has a height cap that does not need the whole screen.
   expect(screen.getByTestId('palette-count')).toHaveTextContent(/^6 chats · 4 projects · 6 commands$/);
-  expect(screen.getByTestId('palette-list').getAttribute('style')).toContain('min(60vh');
+  expect(screen.getByTestId('palette-list').getAttribute('style')).toContain('min(50vh');
   expect(screen.getByTestId('palette-list').nextElementSibling?.className).toMatch(/flex-nowrap/);
   expect(screen.getByTestId('palette-list').nextElementSibling?.className).not.toMatch(/overflow-hidden/);
   // one Recent chats group, capped, ending in Show N more (it opens the Chats filter).
@@ -313,4 +313,26 @@ it('ticket 1758: Copy chat reference is a command for the chat in front and copi
   expect(screen.getAllByRole('option')[0]).toHaveTextContent('Copy chat reference');
   await user.keyboard('{Enter}');
   expect(await navigator.clipboard.readText()).toBe('[Plan the launch](idx://chat/s9)\ns9');
+});
+
+// ticket 1770: a calm ⌘K.
+it('is a fixed comfortable width from the token, with the project as a suffix in the title row', async () => {
+  renderWithIdx(<CommandPalette />, { state });
+  const dialog = screen.getByRole('dialog', { name: 'Command palette' });
+  expect(dialog.className).toContain('max-w-palette');
+  const tokens = await import('@idx/tokens');
+  expect(tokens.size.palette).toBe('min(680px, calc(100vw - 48px))');
+  const row = within(screen.getByRole('group', { name: 'Recent chats' })).getByRole('option');
+  const title = row.querySelector('[data-option-title]')!;
+  const project = row.querySelector('[data-palette-project]')!;
+  expect(title.className).not.toContain('flex-1'); // the title does not push the project to a far column
+  // the project sits right after the title in the same row, not in a far column; the age is the last cell.
+  expect(title.nextElementSibling).toContainElement(project as HTMLElement);
+  expect(row.querySelector('[data-palette-agent]')!.compareDocumentPosition(title) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(row.lastElementChild).toBe(row.querySelector('[data-option-meta]'));
+});
+it('lists Needs you only when something needs you; the count is for screen readers only', () => {
+  renderWithIdx(<CommandPalette />, { state });
+  expect(screen.queryByRole('group', { name: 'Needs you' })).toBeNull();
+  expect(screen.getByTestId('palette-count')).toHaveClass('sr-only');
 });

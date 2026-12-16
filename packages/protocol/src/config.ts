@@ -3716,9 +3716,9 @@ export const LAYOUT = {
   /** IDX-218: a command palette footer shows Move, Open and Close always, and each of these hints from this width up (it wrapped them). */
   paletteFooter: { newWindow: 380, more: 540, bringHere: 640 },
   /** IDX-790: the palette list grows to this share of the window so Commands are not stuck under the fold. */
-  paletteListVh: 60,
+  paletteListVh: 50,
   /** IDX-1538: and never taller than this (rem, so it follows Display size): on a tall screen the palette stays a palette, not a page. */
-  paletteListMaxRem: 40,
+  paletteListMaxRem: 28,
   /** IDX-18: a Settings page narrower than this stacks each row's control under its label (one column). */
   settingsSplitMinWidth: 560,
   /**
