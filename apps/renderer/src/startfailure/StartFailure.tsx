@@ -48,7 +48,7 @@ export function StartFailure({ sessionId, message, kind: kindIn, surface, onRetr
   const draftProfileId = useIdx((s) => s.draft.profileId);
   const profile = profiles.find((p) => p.id === (session?.profileId ?? draftProfileId));
   const cli = profile ? agentChoiceOf(profile) : 'claude';
-  // IDX-1745: the same rule as the chat stop card (ticket 1743): "not signed in" is a claim until the account's own status says so.
+  // ticket 1745: the same rule as the chat stop card (ticket 1743): "not signed in" is a claim until the account's own status says so.
   const signInCheck = useSignInCheck(profile?.id, classified === 'not-signed-in', message);
   const SI = C.signIn;
   const accountName = profile?.label ?? SI.thisAccount;
