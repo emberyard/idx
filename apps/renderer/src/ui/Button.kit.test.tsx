@@ -1,6 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, it, vi } from 'vitest';
+import { Tooltip } from './Tooltip';
 import { BUTTON_ALIASES, BUTTON_VARIANTS, Button, IconButton } from './Button';
 
 it('has the five contract variants and the three old names are aliases with the same look', () => {
@@ -101,4 +102,23 @@ it('ticket 1355: look="text" is the one named regular-weight look, marked for th
   expect(plain).not.toHaveAttribute('data-look');
   expect(plain.className).toContain('font-medium');
   expect(screen.getByRole('button', { name: 'Send' })).toHaveAttribute('data-shape', 'round');
+});
+
+it('ticket 1802: an IconButton names itself on hover by default; inside a Tooltip or with tooltip={false} it adds no second one', async () => {
+  const user = userEvent.setup();
+  const { unmount } = render(<IconButton label="More"><span /></IconButton>);
+  await user.tab();
+  expect(await screen.findByRole('tooltip')).toHaveTextContent('More');
+  unmount();
+  render(<Tooltip label="Outer"><IconButton label="Inner"><span /></IconButton></Tooltip>);
+  await user.tab();
+  const tips = await screen.findAllByRole('tooltip');
+  expect(tips).toHaveLength(1);
+  expect(tips[0]).toHaveTextContent('Outer');
+});
+it('ticket 1802: tooltip={false} turns the default name off', async () => {
+  const user = userEvent.setup();
+  render(<IconButton label="Quiet" tooltip={false}><span /></IconButton>);
+  await user.tab();
+  expect(screen.queryByRole('tooltip')).toBeNull();
 });

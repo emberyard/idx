@@ -27,6 +27,7 @@ export function InlineEdit({ value, label, onDone, allowEmpty = false, className
   useEffect(() => {
     ref.current?.focus();
     ref.current?.select();
+    if (ref.current) ref.current.scrollLeft = 0; // ticket 1802: select-all scrolls to the end; the start of the title stays in view
   }, []);
   const finish = (save: boolean) => {
     if (finished.current) return;
