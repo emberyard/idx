@@ -68,7 +68,7 @@ describe('ticket 1747: the sidebar prefs are owned by the host', () => {
     const { host, state } = settingsHost({ uiPrefsImported: true });
     const feed = startUiPrefsFeed(host); off = feed.off;
     await feed.ready;
-    act(() => host.emit('settings.changed', { keys: ['uiSidebarFolds', 'uiAccentByProject'], settings: { ...state, uiSidebarFolds: { nextUp: true }, uiAccentByProject: { p1: 3 } } as HostSettings, by: { chatId: 's1', changeId: 'c1' } }));
+    act(() => host.emit('settings.changed', { keys: ['uiSidebarFolds', 'uiAccentByProject'], settings: { ...state, uiSidebarFolds: { nextUp: true }, uiAccentByProject: { p1: 3 } } as unknown as HostSettings, by: { chatId: 's1', changeId: 'c1' } }));
     expect(usePrefs.getState()).toMatchObject({ sidebarFolds: { nextUp: true }, accentByProject: { p1: 3 } });
     // the local mirror (first paint, an older build) follows
     expect(JSON.parse(localStorage.getItem('idx.prefs') ?? '{}')).toMatchObject({ sidebarFolds: { nextUp: true }, accentByProject: { p1: 3 } });
