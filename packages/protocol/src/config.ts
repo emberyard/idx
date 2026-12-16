@@ -2738,8 +2738,10 @@ export const TOP_BAR = {
   /** IDX-1655: a header narrower than this many px groups the four panel buttons into ONE Panels menu, so the title keeps its room (a 720 px window left "St… running chat"). */
   panelGroupBelow: 760,
   panelsMenu: 'Panels',
-  /** IDX-1570: the chat's measured total (time) sits after the Chat | Terminal switch while the title row (the room the header leaves the title, switch and chip) is at least this wide in px; a narrower row drops it. */
-  measuredFrom: 560,
+  /** IDX-1771: the chat's measured total ("Worked 8h 16m · 1661 steps") is the first thing the right group gives up: it shows while the top bar is at least this wide in px (more than `panelLabelsFrom`, so the panel names go to icons only after it is gone); a narrower bar drops it (the same figure is a row of the ⋯ menu). */
+  measuredFrom: 1100,
+  /** IDX-1771: the same, for a header that is not in the top bar (a chat column, a pop-out): the row's own width in px. */
+  measuredFromRow: 560,
   /**
    * IDX-1570: the panels that are not one of the four buttons live under one "More" menu (a menu with the name of each and one line of what it is).
    * The names are the panels' own (`PANEL_MENU.tabLabel`); `hostLine` is the row of the machine the chat runs on (its name is the row's name).

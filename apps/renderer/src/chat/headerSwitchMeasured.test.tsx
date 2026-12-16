@@ -27,7 +27,7 @@ describe('IDX-1570: the Chat | Terminal switch', () => {
 });
 
 describe('IDX-1570: the measured chip', () => {
-  it('shows the chat total (time and steps) after the switch once something is measured', async () => {
+  it('shows the chat total (time and steps) before the switch (ticket 1771) once something is measured', async () => {
     const client = createFakeHost();
     (client.handlers as Record<string, unknown>)['session.measured'] = () => ({ turns: 1, ms: 65_000, steps: 3 });
     renderWithIdx(<SessionHeader />, { client, state: { ...base, messages: { s1: [...said, worked] } } });
@@ -35,7 +35,7 @@ describe('IDX-1570: the measured chip', () => {
     expect(chip.textContent).toContain('3 steps');
     const header = screen.getByRole('banner', { name: 'Chat' });
     const sw = within(header).getByRole('radiogroup', { name: CHAT_TERMINAL.copy.switchLabel });
-    expect(sw.compareDocumentPosition(chip) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(chip.compareDocumentPosition(sw) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
   it('is not there while nothing is measured', async () => {
     renderWithIdx(<SessionHeader />, { state: { ...base, messages: { s1: said } } });
@@ -43,6 +43,6 @@ describe('IDX-1570: the measured chip', () => {
     expect(screen.queryByTestId('chat-measured')).toBeNull();
   });
   it('the row width that drops it is a config number', () => {
-    expect(TOP_BAR.measuredFrom).toBeGreaterThan(0);
+    expect(TOP_BAR.measuredFromRow).toBeGreaterThan(0);
   });
 });
