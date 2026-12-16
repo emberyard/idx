@@ -1081,6 +1081,12 @@ describe('IDX-1271 orchestration over the agent server', () => {
     const set = (id: string, patch: Record<string, unknown>) => Object.assign(r.app.sessions.find((x) => x.id === id)!, patch);
     // Bypass caller, no mode: child is Bypass without the dangerous switch, and the answer says it was inherited.
     set('s1', { permissionMode: 'bypass', model: 'm-big', chatOptions: { effort: 'high' } });
+    // An inherited model meets the same check as a named one: not in the account's list = dropped (the default is used), never refused.
+    r.app.models.personal = [];
+    const dropped = await ok(as('s1', 'idx_chat_create', { projectId: P1, cli: 'claude' }));
+    expect(dropped).toMatchObject({ mode: 'bypass' });
+    expect(r.app.calls.filter((c) => c.method === 'session.create').at(-1)?.params).not.toHaveProperty('model');
+    r.app.models.personal = [{ value: 'm-big', displayName: 'M-BIG', supportsEffort: true, effortLevels: ['low', 'high'] }];
     const d = await ok(as('s1', 'idx_chat_create', { projectId: P1, cli: 'claude' }));
     expect(d).toMatchObject({ mode: 'bypass', model: 'm-big', inherited: { from: 's1', mode: true, account: true, model: true, effort: true } });
     expect(r.app.calls.filter((c) => c.method === 'session.create').at(-1)?.params).toMatchObject({ permissionMode: 'bypass', model: 'm-big', profileId: 'personal', chatOptions: { effort: 'high' } });
@@ -1094,6 +1100,11 @@ describe('IDX-1271 orchestration over the agent server', () => {
     expect(await ok(as('s1', 'idx_chat_create', { projectId: P2, cli: 'claude' }))).toMatchObject({ mode: 'ask' });
     r.app.confirmedBypass[P2] = true;
     expect(await ok(as('s1', 'idx_chat_create', { projectId: P2, cli: 'claude' }))).toMatchObject({ mode: 'bypass' });
+    // Any mode, not only Bypass, is held to the other project's own default (Ask here).
+    env.tick(61_000); // past the per-minute create brake
+    set('s1', { permissionMode: 'accept-edits' });
+    expect(await ok(as('s1', 'idx_chat_create', { projectId: P2, cli: 'claude' }))).toMatchObject({ mode: 'ask' });
+    set('s1', { permissionMode: 'bypass' });
     // Another CLI: no model, account or effort inherited. No calling chat: today's behaviour.
     const other = await ok(as('s1', 'idx_chat_create', { projectId: P1, cli: 'gemini' }).catch(() => ({ ok: true, data: {} }) as never)).catch(() => ({}) as Record<string, unknown>);
     expect(other.model ?? null).toBeNull();

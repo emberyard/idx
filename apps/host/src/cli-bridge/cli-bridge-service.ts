@@ -916,10 +916,12 @@ export class CliBridge {
     const from = await this.session(caller).catch(() => undefined);
     const own = from?.permissionMode;
     if (!from || !own) return undefined;
-    if (own !== 'bypass' || projectId === undefined || projectId === from.projectId) return own;
+    if (projectId === undefined || projectId === from.projectId) return own;
+    // Into another project the inherited mode never goes above that project's own default, except Bypass the person confirmed there.
     const facts = await this.rpc()('safety.get', {}).catch(() => undefined);
-    if (!facts) return DEFAULT_MODE;
-    return bypassConfirmedFor(facts, projectId) ? own : phoneStartMode(facts, projectId, MODE_STRICTNESS);
+    if (!facts) return stricterMode(own, DEFAULT_MODE);
+    if (own === 'bypass' && bypassConfirmedFor(facts, projectId)) return own;
+    return stricterMode(own, phoneStartMode(facts, projectId, MODE_STRICTNESS));
   }
 
   /**
@@ -955,9 +957,14 @@ export class CliBridge {
     // IDX-1587: a coordinator names only a model its account offers now (the same check as a Worker); an effort only a level that model offers.
     const coordinator = claimed !== undefined || caller !== undefined ? this.d.masterOf?.(caller ?? claimed ?? '') ?? null : null;
     if (coordinator) await this.checkChoice(a.cli as string, { id: picked.id, label: picked.label }, typeof a.model === 'string' ? a.model : undefined, typeof a.effort === 'string' ? a.effort : undefined);
-    const model = typeof a.model === 'string' ? a.model : sameCli && account === inheritedAccount ? from.model : undefined;
+    let model = typeof a.model === 'string' ? a.model : sameCli && account === inheritedAccount ? from.model : undefined;
     const callerEffort = from?.chatOptions?.effort;
-    const effort = typeof a.effort === 'string' ? a.effort : sameCli && account === inheritedAccount && H.effortAgents.includes(a.cli as string) && model === from.model ? callerEffort : undefined;
+    let effort = typeof a.effort === 'string' ? a.effort : sameCli && account === inheritedAccount && H.effortAgents.includes(a.cli as string) && model === from.model ? callerEffort : undefined;
+    // An inherited model and effort meet the same check as a named one (account list, per-token models); one that fails is dropped, not refused.
+    if (typeof a.model !== 'string' && model !== undefined) {
+      const ok = await this.checkChoice(a.cli as string, { id: picked.id, label: picked.label }, model ?? undefined, typeof a.effort === 'string' ? undefined : effort ?? undefined).then(() => true, () => false);
+      if (!ok) { model = undefined; if (typeof a.effort !== 'string') effort = undefined; }
+    }
     const inheritedFrom = typeof a.mode === 'string' || !caller ? undefined : await this.inheritedMode(caller, a.projectId as string);
     const asked = typeof a.mode === 'string' ? a.mode : inheritedFrom ?? DEFAULT_MODE;
     // An inherited mode is never above the caller's own, so it skips the ceiling an agent's asked-for mode meets.
