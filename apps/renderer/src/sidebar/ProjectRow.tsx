@@ -180,7 +180,7 @@ function ProjectRowView({ project, now, reorder }: ProjectRowProps) {
           // Design v5: the fold chevron (down = open, right = folded) and the name; at the right, a folded project's roll-up mark or its chat count.
           leading={expanded ? <ChevronDown aria-hidden data-fold-chevron="open" className="size-icon-sm text-sidebar-muted-foreground" /> : <ChevronRight aria-hidden data-fold-chevron="folded" className="size-icon-sm text-sidebar-muted-foreground" />}
           meta={
-            <span data-row-trail data-reveal-out className="inline-flex items-center justify-end">
+            <span data-row-trail data-status-slot className="inline-flex min-w-12 items-center justify-end">
               {mark ? <RowMark kind={mark} label={markWords} /> : expanded || summary.chats === 0 ? null : ageOn && latestAt !== null ? <span data-project-age className="inline-flex"><RestAge at={latestAt} now={now} /></span>
                 : <span data-project-count={summary.chats} className="text-xs tabular-nums text-sidebar-subtle-foreground">{summary.chats}</span>}
             </span>
@@ -188,7 +188,6 @@ function ProjectRowView({ project, now, reorder }: ProjectRowProps) {
           trailing={
             <RowActions inRow label="Project actions" menuOpen={menuOpen} onMenuOpenChange={setMenuOpen} dotsRef={dots}
               newChat={{ label: newChat.label, run: newChat.run }} newChatAlways
-              {...(expanded ? { find: { label: ALL_CHATS.copy.viewAllIn(projectLabel(project)), run: () => actions.openAllChats(project.id) } } : {})}
               entries={() => placeMenu(project, actions, { rename: () => setRenaming(true), ...(reorder ? { move: moveEntries(reorder.visible, project.id, (to) => move(project.id, to)) } : {}), openIn, places: placeTargets(store.getState(), project.id), close: () => actions.closeProject(project.id) })} />
           }
           controlProps={{

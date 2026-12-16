@@ -48,7 +48,7 @@ describe('New chat doors: the sidebar button, the key, the palette, and the mark
   // Ticket 1557 (owner, 30 Nov 2026): a project row carries its own New chat mark, always visible (faint at rest). The other doors stay closed.
   it('a project row has the mark; no project-menu row and no top-bar menu row starts a chat', () => {
     expect(code('sidebar/ProjectRow.tsx')).toMatch(/newChatAlways/);
-    expect(code('sidebar/ThisProject.tsx')).not.toMatch(/newChat=\{/);
+    expect(code('sidebar/ThisProject.tsx')).toMatch(/newChatAlways/); // ticket 1744: the same mark, in the same slot, on the project's own header
     expect(code('shell/placeMenu.ts')).not.toMatch(/id: 'new-chat'/);
     expect(code('shell/TopBar.tsx')).not.toMatch(/app-new-chat/);
   });
