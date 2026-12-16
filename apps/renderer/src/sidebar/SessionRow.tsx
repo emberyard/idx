@@ -33,7 +33,8 @@ import { quietModelName } from '../composer/models';
 import { START_FAILURE } from '@idx/protocol/config-start-failure';
 import { useFailedStarts } from '../startfailure/failedStarts';
 import { distinctPreview, limitLine, modeBadge, modeHoverLabel, previewLine, rowDetail, standsLine } from './rowDetail';
-import { Age, LEADING, ModeBadge, RestAge, RowAgentMark, RowMark, rowMarkKind, rowWhenLine, STATE_WORD } from './marks';
+import { Age, LEADING, ModeBadge, RestAge, RowAgentMark, RowMark, rowMarkKind, rowRail, ReasonWord, rowWhenLine, STATE_WORD } from './marks';
+import { reasonOfGlyph } from './nextUp';
 import { itemShown } from './layout';
 import { useMediaQuery } from '../lib/useMediaQuery';
 import { useActions, useIdx, useIdxStore } from '../store/context';
@@ -184,6 +185,8 @@ export function SessionRow({ session, active: activeIn, slim = false, nested = f
   const rowMark = workerDot === 'needs' ? 'needs' : ownMark ?? (workerDot === 'failed' ? 'failed' : null);
   const markLabel = workerDot !== null && rowMark !== ownMark ? (workerDot === 'needs' ? LEAD.needsYouTitle : LEAD.failedTitle) : glyph.label;
   // ticket 1176: a waiting chat is also in the pinned Needs you group (the one list, store/attention.ts), which says it: here the row keeps its mark and age, not the word, so the title is cut once.
+  // ticket 1748: a waiting or failed chat says why at its right edge (Approve, Question, Plan, Failed) in the place the time takes; the amber or red edge and the shape back it up.
+  const reason = useIdx((s) => (ownMark === 'needs' || ownMark === 'failed' ? reasonOfGlyph(markKind, s.permissions[session.id]) : null));
   const stateWord = STATE_WORD[markKind]?.word ?? '';
   const droppable = false; // ticket 1183: the state word is not drawn on a row (the glyph says it); nothing to drop
   // ticket 1183: the PR number and a quiet mode badge yield after the word: a title is never covered by chips (branch and PR are in the hover text and the chat header).
@@ -257,7 +260,7 @@ export function SessionRow({ session, active: activeIn, slim = false, nested = f
                   entries={() => sessionRowEntries({ store, actions, makeOps, session, inFront: active, rename: () => setRenaming(true), openColumn, order: reorder ? moveEntries(reorder.visible, session.id, (to) => move(session.id, to)) : [],
                     extra: branch?.copy ? [{ kind: 'item', id: 'remove-copy', label: WORKTREE_TASK.copy.remove, icon: Trash2, onSelect: () => useRemoveCopy.getState().open(session.id) }] : [] })} />
         }
-        className={cn('group w-full', DROP_LINE)}
+        className={cn('group w-full', DROP_LINE, rowRail(ownMark))}
         title={withoutInnerCutMark(title)} titleFull={rowFull}
         meta={
           // Packed to the right end: in a row too short for all of it (a nested chat in a 200 px sidebar) the mode badge is cut, never the time.
@@ -272,8 +275,9 @@ export function SessionRow({ session, active: activeIn, slim = false, nested = f
             {slim ? null : <BehindMark sessionId={session.id} />}
             {/* ticket 1744: the mark, the age and what replaces them on hover share one slot, so the right edge never moves. */}
             {cliOn ? <span data-agent-slot className="inline-flex size-4 shrink-0 items-center justify-center"><RowAgentMark session={session} mono /></span> : null}
-            <span data-status-slot className="inline-flex w-9 shrink-0 items-center justify-end">
-            {!slim && ageOn && !behind ? <RestAge at={attn.state === 'needs_you' && attn.since !== null ? attn.since : activityAt(session)} now={now} /> : null}
+            <span data-status-slot className={cn('inline-flex shrink-0 items-center justify-end', reason ? 'min-w-9' : 'w-9')}>
+            {reason ? <ReasonWord reason={reason} /> : null}
+            {!reason && !slim && ageOn && !behind ? <RestAge at={attn.state === 'needs_you' && attn.since !== null ? attn.since : activityAt(session)} now={now} /> : null}
           {/* ticket 1339: these join the row while it is active, left of the actions (the Row's title narrows to make room; nothing is drawn over it). */}
           <span data-reveal-in className="grid">
             {/* Ticket 1183 (R3): at rest the title has the row. Age and secondary marks (CLI, pin, PR) appear on hover. One leading glyph only. */}

@@ -76,7 +76,7 @@ describe('ticket 415: the sidebar lists open projects only', () => {
     renderWithIdx(<Sidebar />, { state: { ...state, sessions: working, attention: [makeAttention({ sessionId: 'c', projectId: 'p2', kind: 'permission', since: now })], windowProjectIds: ['p1'] } });
     expect(rowsOf()).toEqual(['p1']);
     // ticket 1563: Needs you lists the waiting chat (its row reopens the project); the project list does not.
-    expect(within(screen.getByRole('region', { name: 'Needs you' })).getAllByRole('button').length).toBeGreaterThan(0);
+    expect(within(screen.getByRole('region', { name: 'Next up' })).getAllByRole('button').length).toBeGreaterThan(0);
     expect(document.querySelector('[data-closed-running]')).toBeNull();
     expect(document.querySelector('[data-open-projects-empty]')).toBeNull();
   });

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { screen } from '@testing-library/react';
 import type { GlyphKind } from '../ui';
-import { makeSession } from '../test/fixtures';
+import { makeAttention, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { RowMark, rowMarkKind } from './marks';
 import { SessionRow } from './SessionRow';
@@ -15,11 +15,41 @@ describe('the chat row state mark', () => {
     ['idle', null], ['done', null], ['unread', null],
   ])('%s draws %s', (kind, want) => { expect(rowMarkKind(kind)).toBe(want); });
 
-  it('draws a ring, a 7 px amber dot with a halo and a red dot, each with its plain word', () => {
+  it('ticket 1748: draws a ring, a 14 px filled amber triangle and a red cross, each with its plain word, and no dot or halo', () => {
     renderWithIdx(<><RowMark kind="running" label="Working" /><RowMark kind="needs" label="Needs you" /><RowMark kind="failed" label="Failed" /></>);
     expect(screen.getByRole('img', { name: 'Working' })).toHaveClass('size-icon-status', 'animate-loader');
-    expect(screen.getByRole('img', { name: 'Needs you' })).toHaveClass('size-dot-state', 'bg-attn', 'ring-3');
-    expect(screen.getByRole('img', { name: 'Failed' })).toHaveClass('size-dot-state', 'bg-danger');
+    const needs = screen.getByRole('img', { name: 'Needs you' });
+    expect(needs).toHaveClass('size-3.5', 'text-attn');
+    expect(needs).toHaveAttribute('data-row-mark-shape', 'triangle');
+    expect(needs.querySelector('polygon')).not.toBeNull();
+    expect(needs.className).not.toMatch(/ring|rounded-full|bg-attn/);
+    const failed = screen.getByRole('img', { name: 'Failed' });
+    expect(failed).toHaveClass('size-3.5', 'text-danger');
+    expect(failed).toHaveAttribute('data-row-mark-shape', 'cross');
+    expect(failed.className).not.toMatch(/rounded-full|bg-danger/);
+  });
+
+  it('ticket 1748: a waiting row has the 2 px amber edge and its reason word, a failed row the red edge and Failed; a calm row has neither', () => {
+    const rowFor = (status: 'needs_you' | 'error' | 'idle') => {
+      const session = makeSession({ id: status, title: `Chat ${status}`, status, lastEventAt: Date.now(), lastActivityAt: Date.now() });
+      const attention = status === 'idle' ? [] : [makeAttention({ sessionId: session.id, projectId: session.projectId, kind: status === 'error' ? 'error' : 'permission', since: Date.now() - 60_000 })];
+      const r = renderWithIdx(<SessionRow session={session} active={false} now={Date.now()} onSelect={() => {}} />, { state: { sessions: { [session.id]: session }, attention } });
+      const el = document.querySelector('[data-kit="row"]')!;
+      return { r, el };
+    };
+    const w = rowFor('needs_you');
+    expect(w.el.className).toContain('before:bg-attn');
+    expect(w.el.querySelector('[data-row-reason]')).toHaveTextContent('Approve');
+    expect(w.el.querySelector('[data-row-mark-shape="triangle"]')).not.toBeNull();
+    w.r.unmount();
+    const f = rowFor('error');
+    expect(f.el.className).toContain('before:bg-danger');
+    expect(f.el.querySelector('[data-row-reason]')).toHaveTextContent('Failed');
+    expect(f.el.querySelector('[data-row-mark-shape="cross"]')).not.toBeNull();
+    f.r.unmount();
+    const q = rowFor('idle');
+    expect(q.el.className).not.toMatch(/before:bg-(attn|danger)/);
+    expect(q.el.querySelector('[data-row-reason]')).toBeNull();
   });
 
   it('a row at rest has the title and at most the one mark: no age, no preview, no badge', () => {

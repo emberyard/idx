@@ -89,7 +89,7 @@ describe('chat identity row (ticket 599)', () => {
   it('IDX-755 / design v5: a chat that waits is listed once, in its project, with one mark (the amber dot; no cause word, no rail)', () => {
     renderWithIdx(<Sidebar />, { state: state() });
     // ticket 1563: the Needs you section lists it too (its own row, same mark); the project list keeps its row.
-    expect(screen.getByRole('region', { name: 'Needs you' })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Next up' })).toBeInTheDocument();
     const r = btn('d');
     expect(r.querySelector('[data-turn-tag]')).toBeNull();
     // d failed: its one mark is the red dot (a failure is still a chat that needs you, so the bell lists it too).

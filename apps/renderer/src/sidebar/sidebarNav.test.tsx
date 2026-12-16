@@ -34,7 +34,7 @@ describe('IDX-755 sidebar section names', () => {
 describe('IDX-295 sidebar sections', () => {
   it('no Needs you section while nothing waits', () => {
     renderWithIdx(<Sidebar />, { state: { ...state, attention: [], sessions: { ...sessions, c: { ...sessions.c, status: 'idle' } } } });
-    expect(screen.queryByRole('region', { name: 'Needs you' })).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Next up' })).toBeNull();
   });
 
   it('ticket 1563: Needs you first, then Projects and Chats (no Pinned group, ticket 1728)', () => {
@@ -42,7 +42,7 @@ describe('IDX-295 sidebar sections', () => {
     const names = [...document.querySelectorAll('[data-sidebar-section]')].map((e) => e.getAttribute('data-sidebar-section'));
     // ticket 879: an empty No project fold is not drawn. IDX-1163: Needs you is pinned first again, from the one list.
     expect(names).toEqual(['needs-you', 'other-projects', 'quick-chats']); // ticket 1563: one column; ticket 1746: Projects, then Chats without a project
-    expect(screen.getByRole('region', { name: 'Needs you' })).toHaveAttribute('data-count', '1');
+    expect(screen.getByRole('region', { name: 'Next up' })).toHaveAttribute('data-count', '1');
   });
 
   it('design v5: the project in front is open in the Projects list; its pinned chat is its first row (ticket 1728); the other project is one folded row', () => {
@@ -61,7 +61,7 @@ describe('IDX-295 sidebar sections', () => {
     const row = document.querySelector('[data-project-row="p2"]')!;
     expect(row).not.toHaveAttribute('data-expanded');
     // ticket 1176 (SB13): the count says it; the triangle is dropped on a project row.
-    expect(within(row as HTMLElement).queryByRole('img', { name: 'Needs you' })).toBeNull();
+    expect(within(row as HTMLElement).queryByRole('img', { name: 'Next up' })).toBeNull();
     expect(within(row as HTMLElement).queryByLabelText('1 needs you')).toBeNull(); // IDX-1183 (R2A2): one sign for "needs you": the chat's row in the group; no triangle on the project row
     expect(within(row as HTMLElement).queryByText('Hero copy')).toBeNull();
   });

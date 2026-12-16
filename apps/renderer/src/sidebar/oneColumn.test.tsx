@@ -199,9 +199,9 @@ describe('ticket 1563 (6): placement', () => {
     const st = seed(3, 2);
     st.sessions.s1 = { ...st.sessions.s1!, status: 'needs_you' };
     renderWithIdx(<Sidebar />, { state: { ...st, attention: [makeAttention({ sessionId: 's1', projectId: 'q1', kind: 'question', since: now })] } });
-    fireEvent.contextMenu(screen.getByTestId('needs-you'));
+    fireEvent.contextMenu(screen.getByTestId('next-up'));
     expect(screen.queryByRole('menu', { name: SIDEBAR_COLUMN.copy.sectionMenu })).toBeNull();
-    expect(screen.getByRole('region', { name: 'Needs you' })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Next up' })).toBeInTheDocument();
   });
 });
 

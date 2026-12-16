@@ -146,7 +146,7 @@ describe('Sidebar (ticket 66): project-first', () => {
 
   it('design v5 + ticket 1563: an open waiting chat is current once, in its project list, with the amber dot; the Needs you section above lists it too', () => {
     renderWithIdx(<Sidebar />, { state: { ...base, activeProjectId: 'p1', windowProjectIds: ['p1'], activeSessionByProject: { p1: 'a' }, nav: { ...DEFAULT_NAV, expanded: ['p1'] }, attention: [makeAttention({ sessionId: 'a', projectId: 'p1', kind: 'question', since: now })] } });
-    expect(screen.getByRole('region', { name: 'Needs you' })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Next up' })).toBeInTheDocument();
     const current = screen.getAllByRole('button').filter((b) => b.getAttribute('aria-current') === 'true' && /Fix login/.test(b.textContent ?? ''));
     expect(current).toHaveLength(1);
     expect(current[0]!.closest('[data-chat-row="a"]')).not.toBeNull();
@@ -224,7 +224,7 @@ describe('Sidebar (ticket 66): Quick chats', () => {
     const st = many();
     st.sessions.s5 = { ...st.sessions.s5!, status: 'needs_you' };
     renderWithIdx(<Sidebar />, { state: { ...ready, ...st, attention: [{ sessionId: 's5', projectId: 'c5', kind: 'question', since: now }] } });
-    expect(screen.getByRole('region', { name: 'Needs you' })).toHaveAttribute('data-count', '1');
+    expect(screen.getByRole('region', { name: 'Next up' })).toHaveAttribute('data-count', '1');
     expect(document.querySelector('[data-quick-chat="c5"] [data-row-mark-kind="needs"]')).not.toBeNull();
   });
 

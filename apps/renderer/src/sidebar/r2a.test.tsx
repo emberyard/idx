@@ -74,7 +74,7 @@ describe('RM-22 / R2-20: a waiting chat is listed once', () => {
     renderWithIdx(<Sidebar />, { state: world({ ...base(), w: chat('w', 'Please answer', 1, { status: 'needs_you' }) }, { attention: [makeAttention({ sessionId: 'w', projectId: 'p1', kind: 'question', since: now })] }) });
     // ticket 1563: once in its project list, and once more in the Needs you section above it.
     expect(screen.getAllByText('Please answer')).toHaveLength(2);
-    expect(within(screen.getByRole('region', { name: 'Needs you' })).getAllByText('Please answer')).toHaveLength(1);
+    expect(within(screen.getByRole('region', { name: 'Next up' })).getAllByText('Please answer')).toHaveLength(1);
     expect(rows()).toEqual(['w', 'a', 'b', 'c']);
     expect(document.querySelector('[data-chat-row="w"] [data-row-mark-kind="needs"]')).not.toBeNull();
     expect(document.querySelector('[data-project-row="p2"] [data-badge-tone]')).toBeNull();

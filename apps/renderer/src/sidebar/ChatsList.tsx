@@ -41,10 +41,11 @@ import { useIdleSystem } from './useIdleHide';
 import { usePrefs } from '../theme/prefs';
 import { glyphFor } from './status';
 import { glyphOfRisk, worstRisk } from '../chat/risk';
-import { Age, LEADING, RestAge, RowAgentMark, RowMark, rowMarkKind, rowWhenLine, SectionHead, SectionLabel } from './marks';
+import { Age, LEADING, RestAge, RowAgentMark, RowMark, rowMarkKind, rowRail, ReasonWord, rowWhenLine, SectionHead, SectionLabel } from './marks';
 import { LABEL_PAD, SECTION_HEAD } from './geometry';
 import { distinctPreview, standsLine } from './rowDetail';
 import { itemShown } from './layout';
+import { reasonOfGlyph } from './nextUp';
 import { SectionFold } from './SectionFold';
 import { useSectionOpen } from './columnSections';
 
@@ -75,6 +76,8 @@ function ChatRowView({ row, active, now, onOpen, duplicate, reorder }: { row: Ch
   const base = busy === 'needs_you' ? glyphFor('needs_you') : busy === 'working' ? { ...glyphFor('working'), kind: 'running' as const } : glyphFor(row.session?.status ?? 'idle', busy === 'done', row.session?.lastError);
   const g = worst ? { ...base, kind: glyphOfRisk(worst) } : base;
   const rowMark = g.hollow ? null : rowMarkKind(g.kind);
+  // ticket 1748: a waiting or failed chat says why at its right edge, with the shape at the left and the 2 px edge.
+  const reason = useIdx((st) => (rowMark === 'needs' || rowMark === 'failed' ? reasonOfGlyph(g.kind, row.session ? st.permissions[row.session.id] : undefined) : null));
   // ticket 314: a chat whose account has reached a plan limit says so, quietly, on its dot's tooltip.
   const limitTip = useLimitTip(row.session?.profileId, row.session?.model, row.session?.id);
   // ticket 1496 (H1): the time at rest (unless a state mark is there) and, in the hover text, when and where the chat stands.
@@ -95,7 +98,7 @@ function ChatRowView({ row, active, now, onOpen, duplicate, reorder }: { row: Ch
   }
   return (
     <li data-menu-open={menuOpen || undefined} data-quick-chat={row.project.id} className={cn('group relative flex items-start rounded-md', DROP_LINE)} {...target}>
-      <Row variant="list" size="md" selected={active} trailingOnHover={false} className="w-full" rootProps={{ 'data-menu-open': menuOpen || undefined } as never}
+      <Row variant="list" size="md" selected={active} trailingOnHover={false} className={cn('w-full', rowRail(rowMark))} rootProps={{ 'data-menu-open': menuOpen || undefined } as never}
         onClick={() => { if (!active) hintSwitch('chat'); onOpen(); }}
         title={title} titleFull={[row.session?.titleFull ?? title, rowWhenLine(lastAt, now, stands)].join(' \u00b7 ')}
         // ticket 1746: the status mark at the left, the agent mark of every chat in a fixed slot at the right.
@@ -105,8 +108,9 @@ function ChatRowView({ row, active, now, onOpen, duplicate, reorder }: { row: Ch
           <span className="flex items-center justify-end gap-1.5">
             {secondary ? <span data-chat-secondary data-reveal-in className="min-w-0 max-w-32 truncate">{secondary}</span> : null}
             {row.session && cliOn ? <span data-agent-slot className="inline-flex size-4 shrink-0 items-center justify-center"><RowAgentMark session={row.session} mono /></span> : null}
-            <span data-row-trail data-status-slot className="flex w-9 shrink-0 items-center justify-end gap-1.5">
-              {ageOn ? <RestAge at={lastAt} now={now} /> : null}
+            <span data-row-trail data-status-slot className={cn('flex shrink-0 items-center justify-end gap-1.5', reason ? 'min-w-9' : 'w-9')}>
+              {reason ? <ReasonWord reason={reason} /> : null}
+              {ageOn && !reason ? <RestAge at={lastAt} now={now} /> : null}
               <span data-reveal-in><Age at={lastAt} now={now} /></span>
             </span>
           </span>
