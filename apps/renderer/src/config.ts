@@ -155,3 +155,4 @@ export { INFO_TAB_ITEMS, INFO_TAB_IDS, INFO_TABS_LAYOUT } from '@idx/protocol/co
 export type { InfoTabId } from '@idx/protocol/config';
 export { STEP_ROWS } from '@idx/protocol/config';
 export { NO_ANSWER } from '@idx/protocol/config';
+export { PINNED_MARK } from '@idx/protocol/config';
