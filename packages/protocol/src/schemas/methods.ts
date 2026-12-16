@@ -309,6 +309,17 @@ export const FilesReadResult = z.object({
   charset: z.enum(['utf8', 'utf16le', 'utf16be', 'latin1']).optional(),
   shownBytes: z.number().int().nonnegative().optional(),
 });
+/**
+ * Ticket 1788: a picture Chromium cannot draw (HEIC, HEIF, TIFF, JPEG 2000) as a PNG made by the Mac's `sips` in the host. The answer is a data URL
+ * (the scratch file is gone by then) or one plain reason; it never throws for a file that cannot be converted.
+ */
+export const FILES_CONVERT_FAILURES = ['unsupported', 'unavailable', 'too-large', 'timeout', 'failed', 'not-found'] as const;
+export const FilesConvertImageParams = z.object({ root: Id, path: Id });
+export const FilesConvertImageResult = z.discriminatedUnion('ok', [
+  z.object({ ok: z.literal(true), dataUrl: z.string() }),
+  z.object({ ok: z.literal(false), reason: z.enum(FILES_CONVERT_FAILURES) }),
+]);
+export type FilesConvertImageResult = z.infer<typeof FilesConvertImageResult>;
 /** `owner` = one Files view; its open folders (files.watchDirs) are dropped when it releases the root. */
 export const FilesWatchParams = z.object({ root: Id, on: z.boolean(), owner: Id.optional() });
 export const FilesWatchDirsParams = z.object({ root: Id, owner: Id, dirs: z.array(z.string().max(4096)).max(5000) });
@@ -1097,6 +1108,8 @@ export const methods = {
   'files.watch': { params: FilesWatchParams, result: FilesWatchState },
   /** IDX-512: the folders this view has open (project-relative); the host watches the root level plus these, within FILES.watchDirBudget. */
   'files.watchDirs': { params: FilesWatchDirsParams, result: FilesWatchState },
+  /** Ticket 1788: a HEIC / TIFF picture as a PNG (the Mac's own sips, a scratch file that is deleted at once). */
+  'files.convertImage': { params: FilesConvertImageParams, result: FilesConvertImageResult },
   /** Ticket 1783: `git status` of the project (read only, cached by the host); the tree's colours and letters. */
   'files.gitStatus': { params: FilesGitStatusParams, result: FilesGitStatusResult },
   /** IDX addition: Open in Finder / Cursor (spec §9). */
