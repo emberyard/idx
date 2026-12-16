@@ -877,7 +877,7 @@ export const methods = {
       /** IDX-234: the reply to an MCP elicitation (decision allow = accept, deny = decline; `cancel` closes it unanswered). */
       elicitation: ElicitationAnswer.optional(),
       /** IDX-1183: where the answer came from, for the quiet decision line in the transcript. Set by the host for a phone and for another chat (Act for me); absent = this Mac. */
-      via: z.enum(['mac', 'phone', 'agent']).optional(),
+      via: z.enum(['mac', 'phone', 'agent', 'sidebar']).optional(),
       /** IDX-1185: set by the phone gateway from the paired device, never trusted from the client. */
       phoneName: z.string().min(1).max(60).optional(),
       phonePath: z.enum(['tailscale', 'lan', 'away', 'relay']).optional(),

@@ -270,7 +270,7 @@ export interface SessionServiceDeps extends HostDeps {
   /** IDX-157: idle stop (ms; 0 = never) and the live cap, read at each check (Settings may change the first). */
   readonly lifecycle?: ChatLifecycleSettings | undefined;
   /** ticket 190: smart approvals (judge, timeout, away). Absent in tests that don't check them. */
-  readonly approvals?: (Pick<ApprovalService, 'plan' | 'resolved'> & Partial<Pick<ApprovalService, 'riskOf' | 'bypassAllows' | 'heldOf' | 'answerOffer' | 'watchAway' | 'ranInBypass' | 'noticesOf' | 'revealCommand' | 'rejudge' | 'selfKillUnsure'>>) | undefined;
+  readonly approvals?: (Pick<ApprovalService, 'plan' | 'resolved'> & Partial<Pick<ApprovalService, 'answeredFromSidebar' | 'riskOf' | 'bypassAllows' | 'heldOf' | 'answerOffer' | 'watchAway' | 'ranInBypass' | 'noticesOf' | 'revealCommand' | 'rejudge' | 'selfKillUnsure'>>) | undefined;
   /**
    * An answers-only run. `allow` and `refuse` are answered here, before Run without asking.
    * `ask` and null follow the chat's own mode. Absent outside that feature.
@@ -528,7 +528,7 @@ export interface AnswerExtra {
   /** IDX-234: the reply to an MCP elicitation. */
   elicitation?: ElicitationAnswer | undefined;
   /** IDX-1183: a person answered (from this Mac or the phone), or another chat did (Act for me): the transcript gets a quiet line saying who decided what and when. */
-  via?: 'mac' | 'phone' | 'agent' | 'away' | undefined;
+  via?: 'mac' | 'phone' | 'agent' | 'away' | 'sidebar' | undefined;
   /** IDX-1185: the paired phone's name and path, set by the gateway. Absent keeps the older "your phone" line. */
   phoneName?: string | undefined;
   phonePath?: 'tailscale' | 'lan' | 'away' | 'relay' | undefined;
@@ -2356,6 +2356,7 @@ export class SessionService {
     if (this.hostAsks.has(permissionId)) return this.answerHostAsk(id, permissionId, decision, extra);
     const driver = this.requireLive(id);
     this.decisionBy.set(permissionId, extra);
+    if (extra.via === 'sidebar') { try { this.deps.approvals?.answeredFromSidebar?.(permissionId); } catch (err) { this.deps.log(`approvals sidebar note failed for ${id}`, err); } }
     if (extra.via === 'away' && extra.answers) this.awayAnswersOf.set(permissionId, extra.answers);
     if (permission.elicitation !== undefined) {
       // IDX-234: accept needs the reply object; decline / cancel close it. Nothing else can answer an elicitation.
@@ -2451,6 +2452,7 @@ export class SessionService {
     if (by.via === 'phone') {
       return `${verb} by you from ${this.phoneLabel(by)}: ${what}`;
     }
+    if (by.via === 'sidebar') return `${verb} by you from the sidebar: ${what}`;
     return `${verb} by you from your Mac: ${what}`;
   }
 

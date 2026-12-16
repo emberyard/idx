@@ -806,4 +806,6 @@ export interface PermissionAnswerExtra {
   mode?: PermissionMode | undefined;
   /** ticket 234: the reply to an MCP elicitation (accept with fields / decline / cancel). */
   elicitation?: WireElicitationAnswer | undefined;
+  /** ticket 1757: answered from the sidebar's action line (the approvals log says "from sidebar"). */
+  via?: 'sidebar' | undefined;
 }

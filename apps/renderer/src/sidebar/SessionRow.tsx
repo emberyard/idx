@@ -36,6 +36,8 @@ import { distinctPreview, limitLine, modeBadge, modeHoverLabel, previewLine, row
 import { Age, AgentSlot, LEADING, RestAge, RowMark, rowMarkKind, rowWhenLine, STATE_WORD } from './marks';
 import { RowEnd } from './RowEnd';
 import { reasonOfGlyph } from './nextUp';
+import { ActionLine } from './ActionLine';
+import { useNeedsYouWaiting } from '../store/attention';
 import { itemShown } from './layout';
 import { useMediaQuery } from '../lib/useMediaQuery';
 import { useActions, useIdx, useIdxStore } from '../store/context';
@@ -187,6 +189,9 @@ export function SessionRow({ session, active: activeIn, slim = false, nested = f
   // ticket 1176: a waiting chat is also in the pinned Needs you group (the one list, store/attention.ts), which says it: here the row keeps its mark and age, not the word, so the title is cut once.
   // ticket 1748: a waiting or failed chat says why at its right edge (Approve, Question, Plan, Failed) in the place the time takes; the amber or red edge and the shape back it up.
   const reason = useIdx((s) => (ownMark === 'needs' || ownMark === 'failed' ? reasonOfGlyph(markKind, s.permissions[session.id]) : null));
+  // ticket 1757: a waiting or failed chat draws the action line under its title (the shape and the lead word are on that line); R2 keeps only the quiet marks.
+  const wait = useNeedsYouWaiting(session.id);
+  const actionLine = wait !== undefined && !slim && workerDot !== 'needs';
   const stateWord = STATE_WORD[markKind]?.word ?? '';
   const droppable = false; // ticket 1183: the state word is not drawn on a row (the glyph says it); nothing to drop
   // ticket 1183: the PR number and a quiet mode badge yield after the word: a title is never covered by chips (branch and PR are in the hover text and the chat header).
@@ -251,7 +256,7 @@ export function SessionRow({ session, active: activeIn, slim = false, nested = f
       <Row
         variant="list" size="md" selected={active || onScreen} onClick={() => { onSelect(); actions.focusComposer(); }} trailingOnHover={false}
         rootRef={rowBtn} trailingOverlay
-        rootProps={{ 'data-menu-open': menuOpen || undefined, 'data-pinned-row': session.pinned && !(active || onScreen) ? '' : undefined, 'data-chat-row': session.id, 'data-limit-wait': limitWaitAt, 'data-chips-yielded': yieldLevel >= 2 || undefined, 'data-yield': yieldLevel || undefined, ...target } as never}
+        rootProps={{ 'data-menu-open': menuOpen || undefined, 'data-pinned-row': session.pinned && !(active || onScreen) ? '' : undefined, 'data-chat-row': session.id, 'data-waiting-block': actionLine ? '' : undefined, 'data-limit-wait': limitWaitAt, 'data-chips-yielded': yieldLevel >= 2 || undefined, 'data-yield': yieldLevel || undefined, ...target } as never}
         // ticket 1746: ONE status mark at the left (needs you, working, failed; nothing for an idle chat, its place stays so titles line up); the agent mark (every chat, the default agent too) is monochrome in a fixed slot at the right, before the time.
         // ticket 1756: the agent mark is the first thing on the row, in a fixed slot (company colours); the state mark sits at the right, before the reason word or the time.
         leading={<AgentSlot session={session} on={cliOn} />}
@@ -277,7 +282,7 @@ export function SessionRow({ session, active: activeIn, slim = false, nested = f
               {!slim && yieldLevel < 2 ? <span data-row-chip className="inline-flex"><PrMeta sessionId={session.id} /></span> : null}
             </span>
             <RowEnd r1Replaced
-              r2={rowMark ? (
+              r2={rowMark && !(actionLine && (rowMark === 'needs' || rowMark === 'failed')) ? (
                 <span data-row-mark data-nest-dot={workerDot ?? undefined} className="inline-flex">
                   <RowMark kind={rowMark} label={markLabel} quiet={quietMark} {...(reason && !quietMark ? { reason } : {})} {...(quietMark ? { title: MOTION_RULES.quietTitle } : reason ? { title: SIDEBAR_COLUMN.nextUp.reason[reason] } : {})} />
                 </span>
@@ -309,6 +314,7 @@ export function SessionRow({ session, active: activeIn, slim = false, nested = f
           <Age at={session.smart.updatedAt} now={now} />
         </span>
       ) : null}
+      {actionLine && wait ? <ActionLine wait={wait} nested={nested} /> : null}
       {/* ticket 704: the chat's sub-agents and background jobs, a closed fold under the row (absent when the CLI reported none). */}
       {/* ticket 1329: the fold button, in the tree gap. */}
       {workers.length > 0 ? <NestToggle parentId={session.id} open={nestFold.open} label={nestFold.open ? LEAD.nest.hide(workers.length) : LEAD.nest.show(workers.length)} onToggle={() => nestFold.set(!nestFold.open)} /> : null}

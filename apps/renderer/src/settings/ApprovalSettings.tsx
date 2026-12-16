@@ -1,4 +1,4 @@
-import { APPROVALS, PHONE_REMOTE } from '#config';
+import { APPROVALS, PHONE_REMOTE, SIDEBAR_COLUMN } from '#config';
 import { AWAY_ANSWER } from '@idx/protocol/config-away';
 import { BYPASS_HELD, type HeldCategory } from '@idx/protocol/config-bypass';
 import { useEffect, useState } from 'react';
@@ -59,7 +59,7 @@ export function ApprovalsLog() {
         <li key={e.id} data-setting-item={e.id} className="flex flex-col gap-1 border-b border-border/70 py-2 last:border-b-0">
           <div className="flex items-center gap-2">
             <Tooltip bare label={e.summary}><code className="min-w-0 flex-1 truncate text-xs">{e.summary}</code></Tooltip>
-            <span className="shrink-0 text-xs text-muted-foreground">{e.level} · {OUTCOME[e.outcome]}{e.always ? ` (${PHONE_REMOTE.copy.logAlways})` : ''}{e.via === 'phone' ? ` · ${PHONE_REMOTE.copy.logFromPhone}` : ''}</span>
+            <span className="shrink-0 text-xs text-muted-foreground">{e.level} · {OUTCOME[e.outcome]}{e.always ? ` (${PHONE_REMOTE.copy.logAlways})` : ''}{e.via === 'phone' ? ` · ${PHONE_REMOTE.copy.logFromPhone}` : e.via === 'sidebar' ? ` · ${SIDEBAR_COLUMN.action.copy.fromSidebar}` : ''}</span>
           </div>
           <div className="flex items-center gap-2">
             <span className="min-w-0 flex-1 text-xs text-muted-foreground">{e.reason} <span className="font-mono">({e.ruleId})</span></span>

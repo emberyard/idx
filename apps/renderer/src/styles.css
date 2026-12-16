@@ -1139,3 +1139,6 @@ button[data-picker] .lucide-chevron-down { display: none; }
 
 /* ticket 1740: a pinned chat row (not the selected one) carries a faint tint of the hover token, so pinned rows read as a group at rest. */
 /* ticket 1746: a pinned row has no fill (its pin mark says it); the one fill in the list is the selected row. */
+
+/* ticket 1757: a waiting chat's three lines (title, action line, buttons) read as one soft block. */
+[data-waiting-block] { border-radius: var(--radius-md); background-color: color-mix(in srgb, var(--color-overlay-hover) 40%, transparent); }

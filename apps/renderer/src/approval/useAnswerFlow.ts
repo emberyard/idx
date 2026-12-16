@@ -38,7 +38,7 @@ export interface AnswerFlow {
   secondsLeft(now: number): number;
 }
 
-export function useAnswerFlow(permission: Permission): AnswerFlow {
+export function useAnswerFlow(permission: Permission, via?: 'sidebar'): AnswerFlow {
   const actions = useActions();
   const store = useIdxStore();
   const { id, sessionId } = permission;
@@ -51,7 +51,7 @@ export function useAnswerFlow(permission: Permission): AnswerFlow {
   const stage = useRef(0);
 
   const sender = (decision: PendingDecision, extra?: PermissionAnswerExtra): Sender => ({
-    run: () => actions.answerPermission(sessionId, id, decision, extra),
+    run: () => actions.answerPermission(sessionId, id, decision, via ? { ...extra, via } : extra),
     stillPending: () => (store.getState().permissions[sessionId] ?? []).some((p) => p.id === id),
     // A stopped chat resumes on this answer; the request may stay until it re-asks, so it is not checked.
     check: !stopped,
