@@ -244,14 +244,14 @@ export function SessionRow({ session, active: activeIn, slim = false, nested = f
       <Row
         variant="list" size="md" selected={active || onScreen} onClick={() => { onSelect(); actions.focusComposer(); }}
         rootRef={rowBtn}
-        rootProps={{ 'data-menu-open': menuOpen || undefined, 'data-chat-row': session.id, 'data-limit-wait': limitWaitAt, 'data-chips-yielded': yieldLevel >= 2 || undefined, 'data-yield': yieldLevel || undefined, ...target } as never}
+        rootProps={{ 'data-menu-open': menuOpen || undefined, 'data-pinned-row': session.pinned && !(active || onScreen) ? '' : undefined, 'data-chat-row': session.id, 'data-limit-wait': limitWaitAt, 'data-chips-yielded': yieldLevel >= 2 || undefined, 'data-yield': yieldLevel || undefined, ...target } as never}
         leading={<RowAgentMark session={session} />}
         trailing={
           <RowActions inRow label="Chat actions" menuOpen={menuOpen} onMenuOpenChange={setMenuOpen} dotsRef={dots}
                   entries={() => sessionRowEntries({ store, actions, makeOps, session, inFront: active, rename: () => setRenaming(true), openColumn, order: reorder ? moveEntries(reorder.visible, session.id, (to) => move(session.id, to)) : [],
                     extra: branch?.copy ? [{ kind: 'item', id: 'remove-copy', label: WORKTREE_TASK.copy.remove, icon: Trash2, onSelect: () => useRemoveCopy.getState().open(session.id) }] : [] })} />
         }
-        className={cn('group w-full', DROP_LINE, session.pinned && !(active || onScreen) && 'bg-[color-mix(in_oklab,var(--idx-overlay-hover)_55%,transparent)]')}
+        className={cn('group w-full', DROP_LINE)}
         title={withoutInnerCutMark(title)} titleFull={rowFull}
         meta={
           // Packed to the right end: in a row too short for all of it (a nested chat in a 200 px sidebar) the mode badge is cut, never the time.

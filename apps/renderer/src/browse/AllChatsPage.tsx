@@ -103,7 +103,7 @@ const ChatRow = memo(function ChatRow({ c, idx, domId, now, active, onOpen, onHo
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="flex min-w-0 items-center gap-1.5">
           <Truncate text={c.title} className="type-ui font-medium text-foreground" />
-          {c.pinned ? <span data-testid="row-pinned-mark" role="img" aria-label={C.pinnedGroup} title={C.pinnedGroup} className="inline-flex shrink-0 text-foreground"><Pin aria-hidden className="size-icon-status" /></span> : null}
+          {c.pinned ? <Tooltip bare label={C.pinnedGroup}><span data-testid="row-pinned-mark" role="img" aria-label={C.pinnedGroup} className="inline-flex shrink-0 text-foreground"><Pin aria-hidden className="size-icon-status" /></span></Tooltip> : null}
         </span>
         {c.summary ? <span data-chat-summary className="min-w-0 truncate type-meta text-muted-foreground">{c.summary}</span> : null}
       </span>
