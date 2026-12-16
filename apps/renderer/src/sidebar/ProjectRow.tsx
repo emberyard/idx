@@ -188,7 +188,6 @@ function ProjectRowView({ project, now, reorder }: ProjectRowProps) {
           trailing={
             <RowActions inRow label="Project actions" menuOpen={menuOpen} onMenuOpenChange={setMenuOpen} dotsRef={dots}
               newChat={{ label: newChat.label, run: newChat.run }} newChatAlways
-              {...(expanded ? { find: { label: ALL_CHATS.copy.viewAllIn(projectLabel(project)), run: () => actions.openAllChats(project.id) } } : {})}
               entries={() => placeMenu(project, actions, { rename: () => setRenaming(true), ...(reorder ? { move: moveEntries(reorder.visible, project.id, (to) => move(project.id, to)) } : {}), openIn, places: placeTargets(store.getState(), project.id), close: () => actions.closeProject(project.id) })} />
           }
           controlProps={{
