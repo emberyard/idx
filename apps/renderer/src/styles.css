@@ -1140,5 +1140,6 @@ button[data-picker] .lucide-chevron-down { display: none; }
 /* ticket 1740: a pinned chat row (not the selected one) carries a faint tint of the hover token, so pinned rows read as a group at rest. */
 /* ticket 1746: a pinned row has no fill (its pin mark says it); the one fill in the list is the selected row. */
 
-/* ticket 1757: a waiting chat's three lines (title, action line, buttons) read as one soft block. */
-[data-waiting-block] { border-radius: var(--radius-md); background-color: color-mix(in srgb, var(--color-overlay-hover) 40%, transparent); }
+/* ticket 1767: no tint of its own any more: the row and its action line are ONE box (Row `oneBox`: one hover and selected fill, one keyboard ring on the box). */
+[data-one-box]:has(> button:focus-visible, > a:focus-visible) { outline: var(--idx-size-focus-ring) solid var(--idx-focus); outline-offset: calc(var(--idx-size-focus-offset) * -1); }
+html:not([data-focus-kbd]) [data-one-box] { outline: none; }

@@ -133,4 +133,34 @@ describe('ticket 1757: the action line', () => {
     renderWithIdx(<Sidebar />, { state: world(safe) });
     for (const b of document.querySelectorAll('[data-action-buttons] button')) expect(b).toHaveAttribute('tabindex', '-1');
   });
+
+  it('ticket 1767: the action line is inside the row box, which carries the one hover and selected fill', () => {
+    renderWithIdx(<Sidebar />, { state: world(safe) });
+    const box = document.querySelector('[data-chat-row="w"]') as HTMLElement;
+    expect(box).toHaveAttribute('data-one-box');
+    expect(box.contains(document.querySelector('[data-action-line]'))).toBe(true);
+    expect(box.className).toContain('hover:bg-overlay-hover');
+    // the title control paints no fill of its own, so the line is never outside the highlighted box
+    const control = box.querySelector(':scope > button') as HTMLElement;
+    expect(control.className).not.toContain('state-fill');
+    expect(control.className).not.toContain('bg-overlay-selected');
+  });
+
+  it('ticket 1767: the actions are quiet text actions, never filled buttons', () => {
+    renderWithIdx(<Sidebar />, { state: world(safe) });
+    const buttons = [...document.querySelectorAll('[data-action-buttons] button')];
+    expect(buttons.length).toBeGreaterThan(0);
+    for (const b of buttons) {
+      expect(b).toHaveAttribute('data-variant', 'quiet');
+      expect(b.className.split(/\s+/).filter((c) => /^bg-/.test(c))).toEqual([]);
+    }
+  });
+
+  it('ticket 1767: clicking the empty space of the line opens the chat like the row; a button press does not', async () => {
+    const { user, store } = renderWithIdx(<Sidebar />, { state: world(safe) });
+    await user.click(screen.getByTestId('action-allow'));
+    expect(store.getState().activeSessionByProject['p1']).not.toBe('w');
+    await user.click(document.querySelector('[data-action-block]') as HTMLElement);
+    await waitFor(() => expect(store.getState().activeSessionByProject['p1']).toBe('w'));
+  });
 });

@@ -255,7 +255,7 @@ export function SessionRow({ session, active: activeIn, slim = false, nested = f
     <>
       <Row
         variant="list" size="md" selected={active || onScreen} onClick={() => { onSelect(); actions.focusComposer(); }} trailingOnHover={false}
-        rootRef={rowBtn} trailingOverlay
+        rootRef={rowBtn} trailingOverlay oneBox={actionLine}
         rootProps={{ 'data-menu-open': menuOpen || undefined, 'data-pinned-row': session.pinned && !(active || onScreen) ? '' : undefined, 'data-chat-row': session.id, 'data-waiting-block': actionLine ? '' : undefined, 'data-limit-wait': limitWaitAt, 'data-chips-yielded': yieldLevel >= 2 || undefined, 'data-yield': yieldLevel || undefined, ...target } as never}
         // ticket 1746: ONE status mark at the left (needs you, working, failed; nothing for an idle chat, its place stays so titles line up); the agent mark (every chat, the default agent too) is monochrome in a fixed slot at the right, before the time.
         // ticket 1756: the agent mark is the first thing on the row, in a fixed slot (company colours); the state mark sits at the right, before the reason word or the time.

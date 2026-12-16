@@ -28,7 +28,7 @@ export function useChatListLimits(): { cap: number; chatsShown: number } {
 }
 
 /**
- * ticket 1757: the last line of a list that hides chats, ONLY then: "4 more chats" (caption ink, an arrow at its end) at the title column. N is what the list leaves out of every chat of the scope
+ * ticket 1757: the last line of a list that hides chats, ONLY then: "4 more chats" (caption ink, an arrow at its end) at the icon column (ticket 1767: the text starts where the chat marks start, no empty slot before it). N is what the list leaves out of every chat of the scope
  * (the ones started outside the app included when the host knows them); it opens the All chats page in the main area (the sidebar stays). When nothing is hidden there is no line; the full
  * list stays in the project's menu and in ⌘⇧K. (ticket 1580 had an always-there "All chats · N" line.)
  */
@@ -41,7 +41,7 @@ export function AllChatsLine({ projectId, nested = false, noProject = false, idl
   if (hidden <= 0) return null;
   const scope = projectId === null ? C.moreChatsScopeLoose : C.moreChatsScopeProject(name);
   return (
-    <Row variant="list" size="sm" title={C.moreChats(hidden)} titleFull={C.moreChatsHint(scope, n)} leading={<span aria-hidden />}
+    <Row variant="list" size="sm" title={C.moreChats(hidden)} titleFull={C.moreChatsHint(scope, n)}
       meta={<RowEnd r1={<ArrowRight aria-hidden className="size-icon-status" />} />}
       onClick={() => actions.openAllChats(projectId, undefined, { noProject })}
       controlProps={{ className: cn(nested ? ROW_NESTED : ROW_SHELF, '[&_[data-row-meta]]:shrink-0 [&_[data-row-title]]:type-caption [&_[data-row-title]]:text-sidebar-subtle-foreground'), ...(idle > 0 ? { 'aria-description': CHAT_LIST.copy.idleCount(idle) } : {}), 'data-testid': projectId === null ? 'sidebar-view-all-chats' : `all-chats-line-${projectId}`, 'data-all-chats-line': projectId ?? 'quick', 'data-hidden-count': String(hidden), 'data-roving': 'chat' }} />
