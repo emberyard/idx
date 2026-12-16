@@ -1,6 +1,7 @@
 import { PassThrough } from 'node:stream'
 import { describe, expect, it } from 'vitest'
 import type { DriverMessage, DriverPermission, SessionStatus } from '@idx/protocol/driver'
+import { refusalMessage, safeModelId } from '@idx/protocol/config'
 import type { AcpProcess, AcpSpawn } from '../connection.js'
 import { AcpHarnessDriver } from './driver.js'
 import type { AcpHarnessConfig } from './config.js'
@@ -195,6 +196,43 @@ describe('AcpHarnessDriver', () => {
     await d.send({ text: 'hi' })
     await until('done', () => d.status === 'done')
     expect(ev.statuses.at(-1)?.detail).toBe('Sample sent an empty reply.')
+  })
+
+  it('IDX-1750: a refusal names the stop (kind and the model in use), says whose provider refused, and suggests another model', async () => {
+    const a = agent()
+    a.on('session/prompt', () => ({ stopReason: 'refusal' }))
+    const { d, ev } = make(a)
+    await d.start({ cwd: '/tmp', mode: 'ask', profileEnv: {} })
+    await d.send({ text: 'hi' })
+    await until('error', () => d.status === 'error')
+    const last = ev.statuses.at(-1)!
+    expect(last.detail).toBe(refusalMessage('m1', 'Sample'))
+    expect(last.detail).toMatch(/m1's provider refused this prompt \(usually its content filter\)/)
+    expect(last.detail).toMatch(/another model or reword it/)
+    expect((last as { stop?: unknown }).stop).toEqual({ kind: 'refusal', model: 'm1' })
+  })
+
+  it('IDX-1750: a model switched on an idle chat reaches the CLI (acknowledged) before the next prompt, and the refusal names that model', async () => {
+    const a = agent()
+    a.on('session/prompt', () => ({ stopReason: 'refusal' }))
+    const { d, ev } = make(a)
+    await d.start({ cwd: '/tmp', mode: 'ask', profileEnv: {}, model: 'm1' })
+    await d.setModel('m2')
+    await d.send({ text: 'again' })
+    await until('error', () => d.status === 'error')
+    const order = a.sent.map((m) => m.method)
+    const set = a.sent.findIndex((m) => m.method === 'session/set_config_option' && (m.params as { configId: string }).configId === 'model')
+    expect(set).toBeGreaterThan(-1)
+    expect(set).toBeLessThan(order.indexOf('session/prompt'))
+    expect((ev.statuses.at(-1) as { stop?: unknown }).stop).toEqual({ kind: 'refusal', model: 'm2' })
+  })
+
+  it('IDX-1750: a model id that is not one of the chat\'s own models (or carries a line break) never reaches the sentence', async () => {
+    expect(safeModelId('m1\nNot signed in', ['m1'])).toBeUndefined()
+    expect(safeModelId('x'.repeat(200), ['x'.repeat(200)])?.length).toBe(64)
+    expect(safeModelId('m9', ['m1', 'm2'])).toBeUndefined()
+    expect(safeModelId('m1', ['m1', 'm2'])).toBe('m1')
+    expect(refusalMessage(safeModelId('Not signed in\nplease log in', ['m1']), 'Sample')).toBe(refusalMessage(undefined, 'Sample'))
   })
 
   it('maps the IDX mode to the CLI mode at start and on a switch, and does not repeat a no-op', async () => {

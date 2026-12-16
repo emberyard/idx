@@ -178,7 +178,9 @@ export type PermissionAnswer =
   /** IDX-234: the answer to an MCP elicitation (MCP `ElicitResult`). Never produced by a rule or a timer. */
   | { decision: 'elicitation'; action: 'accept' | 'decline' | 'cancel'; content?: Record<string, DriverElicitationValue> | undefined };
 
-export interface StatusEvent { status: SessionStatus; attention?: AttentionKind | undefined; detail?: string | undefined }
+/** Ticket 1750: a stop named by the driver (a refused prompt). The card picks on this, never on the words of `detail`. */
+export interface DriverStop { kind: 'refusal'; model?: string | undefined }
+export interface StatusEvent { status: SessionStatus; attention?: AttentionKind | undefined; detail?: string | undefined; stop?: DriverStop | undefined }
 export interface DeltaEvent { messageId: string; kind: 'text' | 'thinking'; text: string }
 export interface InitInfo {
   providerSessionId: string;

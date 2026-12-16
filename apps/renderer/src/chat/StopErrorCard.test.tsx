@@ -1,7 +1,8 @@
 import { fireEvent, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
-import { STOP_ERROR, SIGN_IN_STOP } from '#config';
+import { REFUSAL, STOP_ERROR, SIGN_IN_STOP, refusalMessage } from '#config';
+import { useSwitcher } from '../composer/switcher/ModelSwitcher';
 import { CLAUDE_REPORTED } from '@idx/protocol/config';
 import { createFakeHost } from '../test/fakeHost';
 import { makeProfile, makeProject, makeSession } from '../test/fixtures';
@@ -171,5 +172,50 @@ describe('ticket 1743: a chat that says it is signed out asks the account before
     const client = createFakeHost(status('signed-in'));
     renderWithIdx(<TranscriptStopError sessionId="s1" />, { client, state: withAccount(RAW) });
     expect(client.calls.some((c) => c.method === 'account.status')).toBe(false);
+  });
+});
+
+describe('ticket 1750: a refused prompt', () => {
+  const refusedState = (message: string, model: string | undefined) => {
+    const st = state(message);
+    st.sessions.s1 = makeSession({ id: 's1', projectId: 'p1', status: 'error', lastError: message, model: 'deepseek-v3', lastStop: { kind: 'refusal', ...(model ? { model } : {}) } });
+    return st;
+  };
+  it('says the reason, keeps Retry and Details, offers Choose another model, and Details name the stop reason, the model in use and the raw message', () => {
+    const msg = refusalMessage('deepseek-v3', 'OpenCode');
+    renderWithIdx(<TranscriptStopError sessionId="s1" />, { client: createFakeHost({}), state: refusedState(msg, 'deepseek-v3') });
+    expect(screen.getByTestId('stop-reason')).toHaveTextContent("deepseek-v3's provider refused this prompt");
+    expect(screen.getByRole('button', { name: new RegExp(`^${STOP_ERROR.retry}$`) })).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('refusal-choose-model'));
+    expect(useSwitcher.getState().nonce).toBeGreaterThan(0);
+    fireEvent.click(screen.getByRole('button', { name: STOP_ERROR.details }));
+    expect(screen.getByTestId('stop-detail')).toHaveTextContent(REFUSAL.stopReason);
+    expect(screen.getByTestId('stop-detail')).toHaveTextContent(REFUSAL.modelLine('deepseek-v3'));
+    expect(screen.getByTestId('stop-detail')).toHaveTextContent('usually its content filter');
+  });
+  it('also offers Continue in a new chat, which asks for the chat recap and sends nothing', async () => {
+    const client = createFakeHost({ 'session.recap': () => ({ sessionId: 's1', kind: 'claude', firstAsks: ['hi'], lastAsks: ['hi'], lastReply: 'ok', files: { count: 0, add: 0, del: 0, paths: [] }, ticket: null, pr: null, contextTokens: null, compacted: false, transcriptPath: null, messageCount: 2 }), 'defaults.texts': () => ({}) });
+    renderWithIdx(<TranscriptStopError sessionId="s1" />, { client, state: refusedState(refusalMessage('deepseek-v3', 'OpenCode'), 'deepseek-v3') });
+    fireEvent.click(screen.getByTestId('refusal-continue-new'));
+    await vi.waitFor(() => expect(client.calls.some((c) => c.method === 'session.recap')).toBe(true));
+    expect(client.calls.some((c) => c.method === 'session.send')).toBe(false);
+  });
+  it('a plain error that happens to say the refusal words is not a refusal (no stop was named)', () => {
+    renderWithIdx(<TranscriptStopError sessionId="s1" />, { client: createFakeHost({}), state: state(refusalMessage('x', 'OpenCode')) });
+    expect(screen.queryByTestId('refusal-choose-model')).toBeNull();
+    expect(screen.queryByTestId('refusal-continue-new')).toBeNull();
+  });
+  it('a model name that reads like a sign-in or lost-chat message does not change the card kind', () => {
+    const client = createFakeHost({});
+    const msg = refusalMessage('Not signed in. Please log in', 'OpenCode');
+    renderWithIdx(<TranscriptStopError sessionId="s1" />, { client, state: refusedState(msg, 'Not signed in. Please log in') });
+    expect(screen.getByTestId('refusal-choose-model')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: SIGN_IN_STOP.copy.signIn })).toBeNull();
+    expect(client.calls.some((c) => c.method === 'account.status')).toBe(false);
+  });
+  it('another error does not offer Choose another model', () => {
+    renderWithIdx(<TranscriptStopError sessionId="s1" />, { client: createFakeHost({}), state: state(RAW) });
+    expect(screen.queryByTestId('refusal-choose-model')).toBeNull();
+    expect(screen.queryByTestId('refusal-continue-new')).toBeNull();
   });
 });

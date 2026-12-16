@@ -272,7 +272,8 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
   const agyAgent = useIdx((s) => { const sess = sessionId ? s.sessions[sessionId] : undefined; return sess !== undefined && isAntigravityAgent(s.profiles.find((p) => p.id === sess.profileId)); });
   const toggle = session ? chatTerminalToggle(session, { inViewWindow }) : ({ state: 'hidden' } as const);
   // A waiting chat keeps the terminal control in this slot, dimmed. Removing it made the icons jump.
-  const terminalHold = toggle.state === 'disabled' ? toggle.reason : isBlocker(turn) ? turn?.text ?? CHAT_TERMINAL.copy.needsYou : null;
+  // Ticket 1750: only a live approval or question holds it. A failed chat never does: the terminal is where its real error can be read.
+  const terminalHold = toggle.state === 'disabled' ? toggle.reason : isBlocker(turn) && turn?.cause !== 'error' ? turn?.text ?? CHAT_TERMINAL.copy.needsYou : null;
   const terminals = useOptionalTerminalRegistry();
   const copyTools = useSessionCopyPrefs((s) => s.tools);
   const startedId = session?.providerSessionId !== undefined ? sessionId : null;

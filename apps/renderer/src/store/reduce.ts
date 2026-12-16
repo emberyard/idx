@@ -75,7 +75,7 @@ export function applySessionEvent(s: IdxState, ev: SessionEvent): Partial<IdxSta
       const lastError = ev.status === 'error' ? (ev.error ?? sess?.lastError) : undefined;
       // A new turn makes the last turn's suggestions stale.
       const nextSteps = ev.status === 'working' && s.nextSteps[ev.sessionId] ? { nextSteps: withoutKey(s.nextSteps, ev.sessionId) } : {};
-      return sess ? { sessions: { ...s.sessions, [ev.sessionId]: { ...sess, status: ev.status, lastError } }, ...activity, ...liveUsage, ...nextSteps } : { ...activity, ...liveUsage, ...nextSteps };
+      return sess ? { sessions: { ...s.sessions, [ev.sessionId]: { ...sess, status: ev.status, lastError, lastStop: ev.status === 'error' ? ev.stop : undefined } }, ...activity, ...liveUsage, ...nextSteps } : { ...activity, ...liveUsage, ...nextSteps };
     }
     case 'activity':
       return { activity: ev.activity.kind === 'none' ? withoutKey(s.activity, ev.sessionId) : { ...s.activity, [ev.sessionId]: ev.activity } };

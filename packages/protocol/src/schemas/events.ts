@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { KEEP_AWAKE } from '../config.js';
-import { AccountUsage, Activity, Attention, AttentionKind, AppWindow, FsChange, HostSettings, Id, LiveUsage, Message, Permission, PhoneRemoteStatus, PhoneState, Profile, Project, ProjectId, ReturnedMessage, SecretsStatus, Session, SessionStatus, View } from './entities.js';
+import { AccountUsage, Activity, Attention, AttentionKind, AppWindow, FsChange, HostSettings, Id, LiveUsage, Message, Permission, PhoneRemoteStatus, PhoneState, Profile, Project, ProjectId, ReturnedMessage, SecretsStatus, Session, SessionStatus, StopInfo, View } from './entities.js';
 import { SafetyPrefsSnapshot } from './safety.js';
 import { LabsSnapshot } from './labs.js';
 import { Snooze } from './snooze.js';
@@ -24,7 +24,7 @@ export const SessionEvent = z.discriminatedUnion('type', [
   z.object({ type: z.literal('message'), message: Message }),
   z.object({ type: z.literal('delta'), messageId: Id, kind: z.enum(['text', 'thinking']), text: z.string() }),
   z.object({ type: z.literal('permission'), permission: Permission }),
-  z.object({ type: z.literal('status'), status: SessionStatus, attention: AttentionKind.optional(), error: z.string().optional() }),
+  z.object({ type: z.literal('status'), status: SessionStatus, attention: AttentionKind.optional(), error: z.string().optional(), stop: StopInfo.optional() }),
   z.object({ type: z.literal('session'), session: Session }),
   /** IDX-63: a queued message was withdrawn (cancelled or taken back to edit) before Claude saw it. */
   z.object({ type: z.literal('message_removed'), messageId: Id }),

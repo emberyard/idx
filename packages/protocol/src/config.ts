@@ -10363,6 +10363,38 @@ export const STOP_ERROR = {
   fallback: 'The agent stopped before it finished.',
 } as const;
 
+/**
+ * IDX-1750: an agent ended a prompt with stopReason "refusal". Said once for every agent: whose provider refused, and what to do. The driver
+ * names the stop (`StopInfo`); the card picks on that, never on these words, offers Choose another model (the chat's own model picker), and its Details name the stop reason and model.
+ */
+export const REFUSAL = {
+  /** `who` is the model when known, else the agent's name. */
+  message: (who: string): string => `${who}'s provider refused this prompt (usually its content filter). Retrying on the same model usually fails again \u2014 try another model or reword it.`,
+  modelChars: 64,
+  chooseModel: 'Choose another model',
+  chooseModelHint: "Open this chat's model picker",
+  /** A refusal that comes back after a model change usually comes from something earlier in the chat, so a new chat with a short summary is offered too. */
+  continueNew: 'Continue in a new chat',
+  continueNewHint: 'A refusal that repeats after you change the model usually comes from something earlier in this chat. This opens a new chat with a short summary in the box. Nothing is sent.',
+  stopReason: 'stop reason: refusal',
+  modelLine: (model: string): string => `model: ${model}`,
+} as const;
+
+/**
+ * A model id that is safe to put in a sentence: control characters and line breaks removed, cut to `REFUSAL.modelChars`, and only when it is
+ * one of the chat's own known models. Anything else is undefined (the sentence then names the agent).
+ */
+export function safeModelId(raw: string | undefined, known: readonly string[]): string | undefined {
+  if (raw === undefined) return undefined;
+  const clean = raw.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, REFUSAL.modelChars);
+  return clean !== '' && known.includes(raw) ? clean : undefined;
+}
+
+/** The sentence a driver stores when a prompt ends in a refusal. `model` comes from `safeModelId`. */
+export function refusalMessage(model: string | undefined, cli: string): string {
+  return REFUSAL.message(model !== undefined && model !== '' ? model : cli);
+}
+
 /** IDX-926: the stop reason the host stored, split into a plain line and the CLI's own words (when they add something). */
 export function describeStopError(raw: string, opts: { gatewayHost?: string | undefined } = {}): { reason: string; detail: string | null; status: number | null; command: string | null } {
   const text = raw.trim().replace(/^(Start|Resume|Send) failed:\s*/, '');
