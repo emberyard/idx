@@ -38,14 +38,14 @@ export function TranscriptStopError({ sessionId }: { sessionId: string }) {
 }
 
 
-type SignInCheck = 'checking' | 'signed-in' | 'signed-out' | 'unknown';
+export type SignInCheck = 'checking' | 'signed-in' | 'signed-out' | 'unknown';
 
 /**
  * ticket 1743: the CLI's "not logged in" is often passing (the account is still signed in a moment later). Before the card repeats it, it
  * asks the chat's own account once (`account.status`, the CLI's own read-only status call). Only a clear "not signed in" says signed out;
  * a slow or failed check says it could not check, never signed out.
  */
-function useSignInCheck(profileId: string | undefined, active: boolean, message: string): SignInCheck | null {
+export function useSignInCheck(profileId: string | undefined, active: boolean, message: string): SignInCheck | null {
   const client = useClient();
   const [state, setState] = useState<SignInCheck | null>(active ? 'checking' : null);
   useEffect(() => {

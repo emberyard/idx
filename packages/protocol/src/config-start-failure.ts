@@ -23,7 +23,9 @@ export const START_FAILURE = {
     { kind: 'silent-exit', re: /closed right away without printing anything/i },
     { kind: 'no-model', re: /listed no (included )?models?|no included model/i },
     { kind: 'cli-missing', re: /not installed|not found|exited with code 127|ENOENT|could not be found|was not found|no such file or directory/i },
-    { kind: 'not-signed-in', re: /not signed in|not logged in|sign in|log in first|login required|unauthori[sz]ed|authentication required/i },
+    // IDX-1745: whole phrases the CLIs print, never a bare "sign in" or "unauthorized" in any sentence. "Unauthorized" counts only as an HTTP
+    // status line ("401 Unauthorized", "HTTP 401", "API Error: 401"). The screen then asks the account's real status before it says signed out.
+    { kind: 'not-signed-in', re: /not signed in|not logged in|please run \/login|login expired|log ?in expired|session expired, please|please (sign|log) ?in|(sign|log) ?in to continue|log in first|login required|authentication required|\b401\s+unauthori[sz]ed|unauthori[sz]ed\s*\(?(HTTP\s*)?401\)?|HTTP\/[\d.]+\s+401\b|API Error:?\s*401\b|status(?: code)?:?\s*401\b/i },
     { kind: 'trust', re: /trust (the|this) (folder|workspace)|workspace trust|trust was (refused|declined)|declined to trust|not trusted/i },
     // IDX-1706: the agent could not reach its server (a TLS or socket error). An old version can fail like this on a network a newer one handles.
     { kind: 'network', re: /EPROTO|TLS handshake|\bSSL\b|ECONNRESET|ECONNREFUSED|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|socket hang up|network (is )?unreachable|certificate/i },
@@ -70,6 +72,16 @@ export const START_FAILURE = {
     updating: 'Updating…',
     updateDone: (cli: string): string => `${cli} is updated. Try again.`,
     updateFailed: (why: string): string => `Couldn't update: ${why}`,
+    /** IDX-1745: a start that said "not signed in" is checked against the account's own status first (the same rule as the chat stop card). */
+    signIn: {
+      checkingTitle: 'Checking the sign-in',
+      checking: (account: string): string => `Checking whether ${account} is still signed in…`,
+      stillSignedInTitle: 'Said it was not signed in',
+      stillSignedIn: (account: string): string => `The agent said it was not signed in, but ${account} is signed in. Retry should work.`,
+      couldNotCheckTitle: 'Sign-in could not be checked',
+      couldNotCheck: (account: string): string => `The agent said it is not signed in, and ${account} could not be checked just now. Retry, or check it in Accounts.`,
+      thisAccount: 'This account',
+    },
     copyDetails: 'Copy details',
     copied: 'Details',
     keys: 'Enter tries again. Esc goes back.',
