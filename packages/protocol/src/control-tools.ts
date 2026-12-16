@@ -50,7 +50,7 @@ const t = (name: string, group: ControlGroup, effect: ToolEffect, idempotent: bo
 
 export const CONTROL_TOOLS: readonly ControlTool[] = [
   // Read
-  t('idx_about', 'read', 'read', true, 'About the app', 'Version, which switches are on (what you may do), the Labs features that are on, and the tool names.', {}),
+  t('idx_about', 'read', 'read', true, 'About the app', 'Version, which switches are on (what you may do), the Labs features that are on, and the tool names. Called from a chat, it also names that chat: `you` holds its own chatId, title and project (use this id, not your CLI session id).', {}),
   t('idx_status', 'read', 'read', true, 'Status at a glance', 'Counts of projects and chats, which chats need the person, and spend today and this month when usage is recorded.', {}),
   t('idx_settings_list', 'read', 'read', true, 'List settings', 'Every setting you may read: key, value, default, whether changing it needs "Act for me", the allowed values (JSON schema) and one line of help. Secret-looking values are masked.', {}),
   t('idx_settings_get', 'read', 'read', true, 'Read one setting', 'One setting: value, default, access, allowed values (JSON schema), help.', { key: settingKey }),
@@ -265,7 +265,7 @@ export const CONTROL_TOOLS: readonly ControlTool[] = [
   t('idx_chat_interrupt', 'chats', 'change', true, 'Stop a chat\'s turn', 'Stop what a chat is doing now. The chat and its history stay.', { chatId }),
   t('idx_chat_archive', 'chats', 'undoable', true, 'Archive a chat', 'Move a chat to Archive (never deleted; undo brings it back).', { chatId }),
   t('idx_chat_dismiss_error', 'chats', 'change', true, 'Dismiss a chat\'s error', 'Clear the red Needs you mark of a chat that failed. The chat, its messages and the error text stay; nothing is deleted. A chat cannot do this to itself.', { chatId }),
-  t('idx_chat_rename', 'chats', 'undoable', true, 'Rename a chat', 'Give a chat a new title.', { chatId, title: z.string().min(1).max(L.titleMaxChars) }),
+  t('idx_chat_rename', 'chats', 'undoable', true, 'Rename a chat', 'Give a chat a new title. Leave chatId out to rename THIS chat (the one calling), which is always allowed. A chat in another project is renamed only when the person named it in their own message.', { chatId: chatId.optional().describe('Leave out for this chat. Otherwise a chat id from idx_chats_list.'), title: z.string().min(1).max(L.titleMaxChars) }),
   // Ticket 1747 (phase 1b): organise the sidebar. A chat never does these to itself; nothing is deleted; each change has an Undo.
   t('idx_chat_pin', 'chats', 'undoable', true, 'Pin or unpin a chat', 'Pin a chat to the top of its list, or unpin it. A chat cannot do this to itself.', { chatId, pinned: z.boolean() }),
   t('idx_chat_put_away', 'chats', 'undoable', true, 'Put a chat away', 'Put a chat away: it folds out of the list and comes back at the time you give (wakeAt, milliseconds since 1970, in the future) or, with no time, when it replies. Nothing is stopped or archived. A chat cannot do this to itself.', {

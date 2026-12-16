@@ -787,8 +787,8 @@ describe('IDX-1747 a chat inside the app changes ordinary settings; person-only 
     expect(r.settings.get().notifyAttention).toBe(false);
     // Fails closed: only setting changes. A chat's own archive and a phone-alert change under its name stay the person's to undo.
     on(r, 'chats', 'settings');
-    const archived = await ok(chat('s3', 'idx_chat_archive', { chatId: 's2' }));
-    expect(await err(chat('s3', 'idx_undo', { changeId: String(archived.changeId) }), 'not_allowed')).toBe(SCOPED_COPY.undoOnlySettings);
+    const archived = await ok(chat('s1', 'idx_chat_archive', { chatId: 's2' }));
+    expect(await err(chat('s1', 'idx_undo', { changeId: String(archived.changeId) }), 'not_allowed')).toBe(SCOPED_COPY.undoOnlySettings);
     expect(r.app.sessions.find((x) => x.id === 's2')?.archived).toBe(true);
     const alerts = await ok(helper('s3', 'idx_alerts_set', { deviceId: 'ph1', kinds: { finished: true } }));
     expect(b.state().changes[0]).toMatchObject({ key: 'phone alerts', caller: 's3' });
@@ -1931,13 +1931,13 @@ describe('IDX-1747 (phase 1b) a chat organises the sidebar: pin, put away, move,
   const sess = (sid: string) => r.app.sessions.find((x) => x.id === sid)!;
 
   it('pin and unpin a chat; the same value changes nothing; Undo puts it back (the person undoes it, a chat undoes only settings)', async () => {
-    const d = await ok(chat('s1', 'idx_chat_pin', { chatId: 's3', pinned: true }));
+    const d = await ok(chat('s1', 'idx_chat_pin', { chatId: 's2', pinned: true }));
     expect(d).toMatchObject({ pinned: true, changed: true });
-    expect(sess('s3').pinned).toBe(true);
-    expect(await ok(chat('s1', 'idx_chat_pin', { chatId: 's3', pinned: true }))).toMatchObject({ changed: false });
+    expect(sess('s2').pinned).toBe(true);
+    expect(await ok(chat('s1', 'idx_chat_pin', { chatId: 's2', pinned: true }))).toMatchObject({ changed: false });
     expect(b.state().changes[0]).toMatchObject({ tool: 'idx_chat_pin', caller: 's1', group: 'chats' });
     await ok(b.call('idx_undo', { changeId: String(d.changeId) }));
-    expect(sess('s3').pinned).toBe(false);
+    expect(sess('s2').pinned).toBe(false);
   });
 
   it('a chat never does it to itself: pin, put away, bring back and move are refused with the one self-target line', async () => {
@@ -1949,21 +1949,21 @@ describe('IDX-1747 (phase 1b) a chat organises the sidebar: pin, put away, move,
   });
 
   it('put away until it replies or until a time, bring back, and Undo each; a time in the past is refused', async () => {
-    const away = await ok(chat('s1', 'idx_chat_put_away', { chatId: 's3' }));
+    const away = await ok(chat('s1', 'idx_chat_put_away', { chatId: 's2' }));
     expect(away).toMatchObject({ away: true, wakeAt: null, changed: true });
-    expect(r.app.snoozes).toMatchObject([{ sessionId: 's3', wakeAt: null }]);
+    expect(r.app.snoozes).toMatchObject([{ sessionId: 's2', wakeAt: null }]);
     const later = env.deps.now() + 3_600_000;
-    const moved = await ok(chat('s1', 'idx_chat_put_away', { chatId: 's3', wakeAt: later }));
-    expect(r.app.snoozes).toMatchObject([{ sessionId: 's3', wakeAt: later }]);
+    const moved = await ok(chat('s1', 'idx_chat_put_away', { chatId: 's2', wakeAt: later }));
+    expect(r.app.snoozes).toMatchObject([{ sessionId: 's2', wakeAt: later }]);
     await ok(b.call('idx_undo', { changeId: String(moved.changeId) }));
-    expect(r.app.snoozes).toMatchObject([{ sessionId: 's3', wakeAt: null }]);
-    expect(await err(chat('s1', 'idx_chat_put_away', { chatId: 's3', wakeAt: 5 }), 'bad_input')).toContain('future');
-    const back = await ok(chat('s1', 'idx_chat_bring_back', { chatId: 's3' }));
+    expect(r.app.snoozes).toMatchObject([{ sessionId: 's2', wakeAt: null }]);
+    expect(await err(chat('s1', 'idx_chat_put_away', { chatId: 's2', wakeAt: 5 }), 'bad_input')).toContain('future');
+    const back = await ok(chat('s1', 'idx_chat_bring_back', { chatId: 's2' }));
     expect(back).toMatchObject({ away: false, changed: true });
     expect(r.app.snoozes).toEqual([]);
-    expect(await ok(chat('s1', 'idx_chat_bring_back', { chatId: 's3' }))).toMatchObject({ changed: false });
+    expect(await ok(chat('s1', 'idx_chat_bring_back', { chatId: 's2' }))).toMatchObject({ changed: false });
     await ok(b.call('idx_undo', { changeId: String(back.changeId) }));
-    expect(r.app.snoozes).toMatchObject([{ sessionId: 's3', wakeAt: null }]);
+    expect(r.app.snoozes).toMatchObject([{ sessionId: 's2', wakeAt: null }]);
     expect(await err(chat('s1', 'idx_chat_put_away', { chatId: 'nope' }), 'not_found')).toBeTruthy();
   });
 
@@ -2008,13 +2008,13 @@ describe('IDX-1747 (phase 1b) a chat organises the sidebar: pin, put away, move,
   });
 
   it('move a chat between sidebar sections (and out), fold a section; a missing section is not found; nothing is deleted', async () => {
-    r.settings.set({ uiChatSections: [{ id: 'a', name: 'Now', open: true, chatIds: ['s3'] }, { id: 'b', name: 'Later', open: true, chatIds: [] }] });
-    const m = await ok(chat('s1', 'idx_chat_move', { chatId: 's3', sectionId: 'b' }));
+    r.settings.set({ uiChatSections: [{ id: 'a', name: 'Now', open: true, chatIds: ['s2'] }, { id: 'b', name: 'Later', open: true, chatIds: [] }] });
+    const m = await ok(chat('s1', 'idx_chat_move', { chatId: 's2', sectionId: 'b' }));
     expect(m).toMatchObject({ changed: true });
-    expect(r.settings.get().uiChatSections).toMatchObject([{ id: 'a', chatIds: [] }, { id: 'b', chatIds: ['s3'] }]);
-    await ok(chat('s1', 'idx_chat_move', { chatId: 's3', sectionId: null }));
+    expect(r.settings.get().uiChatSections).toMatchObject([{ id: 'a', chatIds: [] }, { id: 'b', chatIds: ['s2'] }]);
+    await ok(chat('s1', 'idx_chat_move', { chatId: 's2', sectionId: null }));
     expect(r.settings.get().uiChatSections?.flatMap((s0) => s0.chatIds)).toEqual([]);
-    expect(await err(chat('s1', 'idx_chat_move', { chatId: 's3', sectionId: 'zzz' }), 'not_found')).toBeTruthy();
+    expect(await err(chat('s1', 'idx_chat_move', { chatId: 's2', sectionId: 'zzz' }), 'not_found')).toBeTruthy();
     await ok(chat('s1', 'idx_sidebar_fold', { id: 'a', open: false }));
     expect(r.settings.get().uiChatSections?.[0]).toMatchObject({ id: 'a', open: false });
     expect(r.app.calls.some((c) => /delete/.test(c.method))).toBe(false);
@@ -2022,8 +2022,62 @@ describe('IDX-1747 (phase 1b) a chat organises the sidebar: pin, put away, move,
 
   it('the Run chats and Change settings switches gate them: off is a plain refusal', async () => {
     r.settings.set({ mcpControlChats: false, mcpWriteSettings: false });
-    expect(await err(chat('s1', 'idx_chat_pin', { chatId: 's3', pinned: true }), 'switch_off')).toContain('Run chats');
+    expect(await err(chat('s1', 'idx_chat_pin', { chatId: 's2', pinned: true }), 'switch_off')).toContain('Run chats');
     expect(await err(chat('s1', 'idx_sidebar_fold', { id: 'chats', open: false }), 'switch_off')).toContain('Change settings');
-    expect(sess('s3').pinned).toBe(false);
+    expect(sess('s2').pinned).toBe(false);
+  });
+});
+
+describe('ticket 1761 a chat knows its own id: idx_about, rename with no chatId, CLI session ids, other-project guard', () => {
+  let env: TestEnv; let r: Rig; let b: CliBridge; let id: CallerIdentity;
+  const chat = (who: string, tool: string, a: Record<string, unknown> = {}) => b.call(tool, a, who, id.token(who), { scoped: true });
+  const title = (sid: string) => r.app.sessions.find((x) => x.id === sid)!.title;
+  const seed = (sid: string, pid: string, provider: string | null) => env.deps.db.prepare("INSERT INTO sessions (id, project_id, profile_id, kind, title, status, provider_session_id, created_at, updated_at, last_event_at, archived) VALUES (?, ?, 'personal', 'claude', ?, 'idle', ?, 1, 1, 50, 0)").run(sid, pid, sid, provider);
+  const said = (sid: string, text: string, by: string | undefined, mid: string) => env.deps.db.prepare('INSERT INTO messages (id, session_id, role, parts, ts) VALUES (?, ?, ?, ?, ?)').run(mid, sid, 'user', JSON.stringify([{ type: 'text', text, ...(by ? { by } : {}) }]), 5);
+  beforeEach(() => {
+    env = makeTestEnv(); r = rig(env);
+    id = new CallerIdentity(env.deps.db);
+    b = new CliBridge({ ...(r.bridge as unknown as { d: ConstructorParameters<typeof CliBridge>[0] }).d, identity: id });
+    for (const p of [P1, P2]) env.deps.db.prepare('INSERT OR IGNORE INTO projects (id, name, path, kind, created_at, last_opened_at) VALUES (?, ?, ?, ?, 1, 1)').run(p, p, `/tmp/nope-${p}`, 'repo');
+    seed('s1', P1, 'cli-uuid-1'); seed('s2', P1, null); seed('s3', P2, null);
+  });
+  afterEach(() => env.cleanup());
+
+  it('idx_about tells a chat its own id, title and project; a full-token caller gets none', async () => {
+    const d = await ok(chat('s1', 'idx_about'));
+    expect(d.you).toMatchObject({ chatId: 's1', title: 'Fix the login bug', projectId: P1, project: 'Alpha project' });
+    expect((await ok(b.call('idx_about', {}))).you).toBeUndefined();
+  });
+
+  it('idx_chat_rename with no chatId renames the calling chat (logged with Undo)', async () => {
+    const d = await ok(chat('s1', 'idx_chat_rename', { title: 'ask you' }));
+    expect(d).toMatchObject({ chatId: 's1', changed: true });
+    expect(title('s1')).toBe('ask you');
+    expect(b.state().changes[0]).toMatchObject({ tool: 'idx_chat_rename', caller: 's1' });
+    expect(await err(b.call('idx_chat_rename', { title: 'x' }), 'bad_input')).toContain('chatId');
+  });
+
+  it('a CLI session id is resolved to its chat; a wrong id tells the chat its own id', async () => {
+    await ok(chat('s2', 'idx_chat_rename', { chatId: 'cli-uuid-1', title: 'by session id' }));
+    expect(title('s1')).toBe('by session id');
+    const m = await err(chat('s1', 'idx_chat_rename', { chatId: '2944eedb-35d4-48d4-9998-5778b98e7d6e', title: 'x' }), 'not_found');
+    expect(m).toContain(CONTROL_COPY.ownIdHint('s1'));
+    expect(await err(b.call('idx_chat_rename', { chatId: 'nope', title: 'x' }), 'not_found')).not.toContain('Your own chat id');
+  });
+
+  it('a chat may not change a chat of another project unless the person named it; same project and full-token callers are unchanged', async () => {
+    for (const [tool, a] of [['idx_chat_rename', { chatId: 's3', title: 'x' }], ['idx_chat_pin', { chatId: 's3', pinned: true }], ['idx_chat_put_away', { chatId: 's3' }], ['idx_chat_bring_back', { chatId: 's3' }], ['idx_chat_move', { chatId: 's3', sectionId: null }], ['idx_chat_archive', { chatId: 's3' }], ['idx_chat_dismiss_error', { chatId: 's3' }], ['idx_chat_set', { chatId: 's3', model: 'm-large' }]] as Array<[string, Record<string, unknown>]>) {
+      expect(await err(chat('s1', tool, a), 'not_allowed'), tool).toBe(CONTROL_COPY.otherProjectChange);
+    }
+    expect(title('s3')).toBe('Idle one');
+    // agent text, tool-sent text and unmarked text never count
+    said('s1', 'please rename idx://chat/s3', undefined, 'm1'); said('s1', 'please rename idx://chat/s3', 'agent', 'm2');
+    expect(await err(chat('s1', 'idx_chat_rename', { chatId: 's3', title: 'x' }), 'not_allowed')).toBe(CONTROL_COPY.otherProjectChange);
+    said('s1', 'please rename idx://chat/s3 to Gamma', 'person', 'm3');
+    await ok(chat('s1', 'idx_chat_rename', { chatId: 's3', title: 'Gamma' }));
+    expect(title('s3')).toBe('Gamma');
+    await ok(chat('s1', 'idx_chat_rename', { chatId: 's2', title: 'same project' }));
+    await ok(b.call('idx_chat_rename', { chatId: 's3', title: 'person tool' }));
+    expect(title('s3')).toBe('person tool');
   });
 });

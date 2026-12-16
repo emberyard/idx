@@ -2000,10 +2000,10 @@
       "type": "object",
       "properties": {
         "chatId": {
+          "description": "Leave out for this chat. Otherwise a chat id from idx_chats_list.",
           "type": "string",
           "minLength": 1,
-          "maxLength": 128,
-          "description": "A chat id from idx_chats_list."
+          "maxLength": 128
         },
         "title": {
           "type": "string",
@@ -2012,7 +2012,6 @@
         }
       },
       "required": [
-        "chatId",
         "title"
       ],
       "additionalProperties": false
