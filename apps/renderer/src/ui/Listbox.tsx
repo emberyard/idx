@@ -3,7 +3,7 @@ import { type KeyboardEvent, type ReactNode, useEffect, useRef } from 'react';
 import { cn } from '../lib/cn';
 import { Badge } from './Badge';
 import { Kbd } from './Kbd';
-import { ModelName } from './ModelName';
+import { ModelNameEnd } from './ModelName';
 import { Tooltip } from './Tooltip';
 
 export interface ListboxOption { id: string; label: string; description?: string; /** ticket 1327: a second line under the label (a search hit's matching text), with its own [start, length] highlights. The row is two lines tall; `marks` then belong to this line's owner. */ second?: { text: string; marks?: ReadonlyArray<readonly [number, number]>; /** ticket 1379: wrap the whole line (a long name opened for the keyboard) instead of cutting it. */ wrap?: boolean }; icon?: ReactNode; keys?: string; group?: string; /** ticket 174: a small tag after the label (e.g. Archived). */ tag?: string; /** ticket 529: dimmed, with its reason in `description`; choosing it does nothing. */ disabled?: boolean; /** ticket 700: [start, length] ranges of `label` drawn as highlighted matches. */ marks?: ReadonlyArray<readonly [number, number]>; /** ticket 712: a small mark right after the label (a chat's mark). */ trail?: ReactNode; /** Fixed cells between the label and `meta` (the palette's project column and agent mark), so every row of a kind lines up. */ aside?: ReactNode; /** ticket 935: right-aligned, after the description: a time or a value, the same on every row of a kind. */ meta?: ReactNode; /** ticket 1370: the label is a model name: cut in the middle with its tag kept (`ModelName`), the search's letters marked. */ fit?: 'model'; /** ticket 1370: the app tooltip on the label (hover, and while the keyboard is on the row when the list says `tipActive`). */ tip?: string }
@@ -123,6 +123,21 @@ export function Listbox({ id, label, options, activeId, onActiveChange, onSelect
                   </span>
                   <span data-option-second className={cn('min-w-0 text-xs text-muted-foreground', o.second.wrap ? 'break-all' : 'truncate')}>{o.second.marks && o.second.marks.length > 0 ? <Marked text={o.second.text} marks={o.second.marks} /> : o.second.text}</span>
                 </span>
+              ) : o.fit === 'model' && !o.description ? (
+                <>
+                  {/* ticket 1752: the name takes the room first; the badge and the price drop to a second line before it is cut, and only a name longer than the row ends in an ellipsis. */}
+                  <span data-option-body className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-0.5">
+                    {titleOf(o, query, 'min-w-0 max-w-full', tipActive && o.id === activeId)}
+                    {/* the badge and the price move as one piece, so a narrow row puts them together under the name. */}
+                    {o.tag || o.meta ? (
+                      <span className="flex min-w-0 shrink-0 grow items-center gap-2">
+                        {o.tag ? <Badge className="shrink-0">{o.tag}</Badge> : null}
+                        {o.meta ? <span data-option-meta className="ml-auto shrink-0 whitespace-nowrap text-right text-xs tabular-nums text-muted-foreground">{o.meta}</span> : null}
+                      </span>
+                    ) : null}
+                  </span>
+                  {o.trail}
+                </>
               ) : (
                 <>
                   {titleOf(o, query, !o.description ? 'min-w-0 flex-1 truncate' : titleFirst ? 'min-w-0 truncate' : 'min-w-0 max-w-3/5 shrink-0 truncate', tipActive && o.id === activeId)}
@@ -132,7 +147,7 @@ export function Listbox({ id, label, options, activeId, onActiveChange, onSelect
                 </>
               )}
               {o.aside}
-              {o.meta ? <span data-option-meta className="max-w-[40%] min-w-24 shrink-0 whitespace-nowrap text-right text-xs tabular-nums text-muted-foreground">{o.meta}</span> : null}
+              {o.meta && !(o.fit === 'model' && !o.second && !o.description) ? <span data-option-meta className="max-w-[40%] min-w-24 shrink-0 whitespace-nowrap text-right text-xs tabular-nums text-muted-foreground">{o.meta}</span> : null}
               {o.keys ? <Kbd keys={o.keys} /> : null}
             </div>
           ))}
@@ -145,11 +160,11 @@ export function Listbox({ id, label, options, activeId, onActiveChange, onSelect
 /** A row's label: plain (with its marks), or a model name (ticket 1370), inside the app tooltip when the row has one. */
 function titleOf(o: ListboxOption, query: string | undefined, cls: string, keyTip: boolean): ReactNode {
   const body = o.fit === 'model'
-    ? <ModelName text={o.label} query={query} className={cls.replace(' truncate', '')} />
+    ? <ModelNameEnd text={o.label} query={query} className={cls.replace(' truncate', '')} />
     : <span data-option-title className={cls}>{o.marks && o.marks.length > 0 ? <Marked text={o.label} marks={o.marks} /> : o.label}</span>;
   const titled = o.fit === 'model' ? <span data-option-title className={cn('flex', cls.replace(' truncate', ''))}>{body}</span> : body;
   if (!o.tip) return titled;
-  return <Tooltip label={o.tip} show={keyTip} className={cn('min-w-0', cls.includes('flex-1') && 'flex-1')}>{titled}</Tooltip>;
+  return <Tooltip label={o.tip} show={keyTip} className={cn('min-w-0', cls.includes('flex-1') && 'flex-1', cls.includes('max-w-full') && 'max-w-full')}>{titled}</Tooltip>;
 }
 
 /** ticket 700: `text` with the given [start, length] ranges in <mark> (ranges outside the text are ignored). */

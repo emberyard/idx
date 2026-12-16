@@ -142,7 +142,7 @@ export interface PickRow {
   /** a provider line of a long list (not a model): picking it opens or closes the provider's models. */
   header?: { provider: string; count: number; open: boolean };
 }
-export interface RowSection { id: string; label: string; rows: PickRow[]; /** Ticket 1573: only the newest few of a long list are drawn; "All N models" opens the rest. */ compact?: boolean }
+export interface RowSection { id: string; label: string; rows: PickRow[]; /** Ticket 1573: only the newest few of a long list are drawn; "All N models" opens the rest. */ compact?: boolean; /** Ticket 1752: a group of one provider's models: its rows show the model name only; the provider is the heading. */ provider?: string }
 
 /** Ticket 1700: the privacy tier and the Uncensored mark of a Venice row, in the words of `COMPOSER_PICKERS.venice`. */
 export const veniceTags = (v: PickRow['venice']): string[] => (v === undefined ? [] : [v.privacy ? COMPOSER_PICKERS.venice.privacy[v.privacy] : '', v.uncensored === true ? COMPOSER_PICKERS.venice.uncensoredTag : ''].filter((t) => t !== ''));
@@ -320,6 +320,42 @@ export function providerRows(rows: readonly PickRow[], agentKey: string, agentNa
   for (const [provider, list] of [...by].sort((a, b) => (a[0] === agentName ? -1 : b[0] === agentName ? 1 : a[0] === first ? -1 : b[0] === first ? 1 : a[0].localeCompare(b[0])))) {
     const open = isOpen(provider);
     out.push(head(provider, list, open), ...(open ? list : []));
+  }
+  return out;
+}
+
+/**
+ * Ticket 1752: the provider a row names in its own name ("Venice/Dolphin Mistral" with the id `venice/dolphin-mistral`); null when it names none.
+ * Stricter than `providerSplit`: the id must carry the same provider, so "Claude Opus 4.5 / thinking" is not a provider "Claude Opus 4.5".
+ */
+export function namedProvider(row: Pick<PickRow, 'label' | 'value' | 'cliName' | 'auto' | 'header'>): { provider: string; name: string } | null {
+  if (row.auto || row.header !== undefined) return null;
+  const ps = providerSplit(row);
+  if (!ps || ps.provider.toLowerCase() === row.cliName.toLowerCase()) return null;
+  const slug = ps.provider.toLowerCase().replace(/\s+/g, '-');
+  return row.value.toLowerCase().startsWith(`${slug}/`) ? ps : null;
+}
+
+/**
+ * Ticket 1752: one heading per provider instead of the provider repeated on every row. A section whose rows name a provider is cut into one
+ * section per provider (rows of the same provider together, in the order they were listed); rows that name none stay in the section's own
+ * first part, which keeps the section's id (the agent's action sits on it). A section of provider lines (`header` rows) is left as it is.
+ */
+export function splitByProvider(sections: readonly RowSection[], skip: (r: PickRow) => boolean = () => false): RowSection[] {
+  const named = (r: PickRow) => (skip(r) ? null : namedProvider(r));
+  const out: RowSection[] = [];
+  for (const sec of sections) {
+    if (sec.id === 'starred' || sec.id === 'recent' || sec.rows.some((r) => r.header !== undefined) || !sec.rows.some((r) => named(r) !== null)) { out.push(sec); continue; }
+    const plain = sec.rows.filter((r) => named(r) === null);
+    const by = new Map<string, PickRow[]>();
+    for (const r of sec.rows) { const p = named(r)?.provider; if (p !== undefined) by.set(p, [...(by.get(p) ?? []), r]); }
+    const head = (p: string) => (sec.label ? `${sec.label} \u00b7 ${p}` : p);
+    let first = true;
+    if (plain.length > 0) { out.push({ ...sec, rows: plain }); first = false; }
+    for (const [p, rows] of by) {
+      out.push({ id: first ? sec.id : `${sec.id}:provider:${p}`, label: head(p), rows, provider: p, ...(sec.compact ? { compact: true } : {}) });
+      first = false;
+    }
   }
   return out;
 }
