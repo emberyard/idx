@@ -96,3 +96,19 @@ describe('a question the host raises for the person (a held note)', () => {
     await vi.waitFor(() => expect(got).toEqual([null]));
   });
 });
+
+/** ticket 1758: the person's own words are marked in the stored text; a message another chat or the app sent is not. */
+describe('the person\'s words are marked', () => {
+  it('a window\'s send is stored with by: person; a note from another chat is not', async () => {
+    env = makeSessionEnv({ autoReply: true });
+    const s = await env.sessions.create({ projectId: env.projectId, kind: 'claude' });
+    env.sessions.expectPerson(s.id);
+    await env.sessions.send(s.id, { text: 'typed by the person' });
+    await vi.waitFor(() => expect(env.sessions.get(s.id).status).not.toBe('working'));
+    await env.sessions.send(s.id, { text: 'sent by another chat' });
+    await vi.waitFor(() => expect(env.sessions.get(s.id).status).not.toBe('working'));
+    const users = env.sessions.messages(s.id).messages.filter((m) => m.role === 'user');
+    const textOf = (m: (typeof users)[number]) => m.parts.find((p) => p.type === 'text') as { text: string; by?: string } | undefined;
+    expect(users.map((m) => [textOf(m)?.text, textOf(m)?.by])).toEqual([['typed by the person', 'person'], ['sent by another chat', undefined]]);
+  });
+});

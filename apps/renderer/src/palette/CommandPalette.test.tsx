@@ -305,3 +305,12 @@ it('a filter lasts while the palette is open; closed any way, it opens next time
   expect(screen.getByTestId('palette-kind-all')).toHaveAttribute('aria-selected', 'true');
   expect(screen.getByRole('textbox', { name: 'Search projects, chats and commands' })).toHaveValue('');
 });
+
+it('ticket 1758: Copy chat reference is a command for the chat in front and copies its idx://chat link with the title, then the bare id', async () => {
+  const front = { ...state, activeSessionByProject: { p1: 's9' }, sessions: { s9: makeSession({ id: 's9', projectId: 'p1', title: 'Plan the launch' }) } };
+  const { user } = renderWithIdx(<CommandPalette />, { state: front });
+  await user.type(screen.getByRole('textbox', { name: 'Search projects, chats and commands' }), 'Copy chat reference');
+  expect(screen.getAllByRole('option')[0]).toHaveTextContent('Copy chat reference');
+  await user.keyboard('{Enter}');
+  expect(await navigator.clipboard.readText()).toBe('[Plan the launch](idx://chat/s9)\ns9');
+});

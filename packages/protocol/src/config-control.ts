@@ -62,7 +62,7 @@ export const PROJECT_MEMORY = {
     help: 'A chat can search and read this project’s chats and text files. Read-only, and it stays on this Mac.',
     off: 'Project memory is off in Settings > Tools and memory.',
     noCaller: 'This tool only runs inside a chat, so it stays in that chat’s project.',
-    otherProject: 'That chat is in another project.',
+    otherProject: 'That chat is in another project. If the person pastes its reference (Copy chat reference) or id into a message in this chat, you can read it.',
     noProject: 'This chat has no project folder to read.',
     notWired: 'Project memory is not available in this app build.',
   },

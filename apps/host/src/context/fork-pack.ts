@@ -1,4 +1,5 @@
 import { CHAT_FORK, CHAT_MEMORY } from '@idx/protocol/config';
+import { CHAT_LINK, chatLinkMarkdown } from '@idx/protocol/config-chat-links';
 import type { ContextEntry, ForkPack, Message } from '@idx/protocol/schemas';
 import { cut } from './context-extract.js';
 
@@ -87,7 +88,8 @@ export function buildForkPack(p: PackInput): ForkPack {
   const budget = p.budget ?? CHAT_FORK.budgetChars;
   const P = CHAT_FORK.copy.pack;
   const notes = p.beforeNext ?? [];
-  const head: string[] = [P.heading(p.cli, p.title, p.chatId), ...(p.preface ? [p.preface] : []), ...(p.model ? [P.modelThere(p.model)] : []), p.transcriptPath ? P.transcript(p.transcriptPath) : P.noTranscript, '', ...notes, ...(notes.length > 0 ? [''] : [])];
+  const link = chatLinkMarkdown(p.title, p.chatId);
+  const head: string[] = [P.heading(p.cli, p.title, p.chatId), ...(link ? [CHAT_LINK.copy.sourceLine(link), CHAT_LINK.copy.readIt] : []), ...(p.preface ? [p.preface] : []), ...(p.model ? [P.modelThere(p.model)] : []), p.transcriptPath ? P.transcript(p.transcriptPath) : P.noTranscript, '', ...notes, ...(notes.length > 0 ? [''] : [])];
   const lines: string[] = [];
   let entries = 0;
   for (const kind of CHAT_MEMORY.kinds) {

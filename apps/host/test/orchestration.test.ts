@@ -1,4 +1,5 @@
 import { LEAD } from '@idx/protocol/config-lead';
+import { CHAT_LINK } from '@idx/protocol/config-chat-links';
 import { ORCHESTRATION, type GateAccount } from '@idx/protocol/config-orchestration';
 import { WORKTREE_TASK } from '@idx/protocol/config-worktree';
 import { RpcErrorCode } from '@idx/protocol/rpc';
@@ -35,6 +36,8 @@ function setup(opts: { started?: OrchestrationDeps['started']; cap?: number; on?
   const created: Array<{ kind: SessionKind; profileId: string; permissionMode: string; projectId: string; meteredConsent: boolean; effort?: string | undefined }> = [];
   const sentImages: Array<string[] | undefined> = [];
   const sent: Array<[string, string]> = [];
+  /** ticket 1758: every worker start ends with the lead's link and the idx_read_chat line; `sent` holds the text without it, `sentRaw` with it. */
+  const sentRaw: Array<[string, string]> = [];
   let n = 0;
   const mk = (id: string, patch: Partial<Session> = {}): Session => {
     const s = { id, projectId: 'p1', profileId: 'acc1', kind: 'claude', title: id, status: 'idle', permissionMode: 'ask', createdAt: t, updatedAt: t, lastEventAt: t, pinned: false, archived: false, ...patch } as Session;
@@ -53,7 +56,7 @@ function setup(opts: { started?: OrchestrationDeps['started']; cap?: number; on?
       created.push({ kind: p.kind, profileId: p.profileId, permissionMode: p.permissionMode, projectId: p.projectId, meteredConsent: p.meteredConsent, ...(p.effort ? { effort: p.effort } : {}) });
       return mk(`child${++n}`, { kind: p.kind, profileId: p.profileId, permissionMode: p.permissionMode, title: p.title });
     },
-    send: async (id, text, images) => { sent.push([id, text]); sentImages.push(images); mk(id, { ...sessions.get(id)!, status: 'working', lastEventAt: t }); },
+    send: async (id, text, images) => { sentRaw.push([id, text]); sent.push([id, text.replace(/\n\nSource chat: [^\n]*\nRead it with idx_read_chat[^\n]*$/, '')]); sentImages.push(images); mk(id, { ...sessions.get(id)!, status: 'working', lastEventAt: t }); },
     interrupt: async (id) => { interrupted.push(id); },
     accounts: () => accounts,
     post: (_m, message) => { posted.push(message); },
@@ -73,7 +76,7 @@ function setup(opts: { started?: OrchestrationDeps['started']; cap?: number; on?
     mk(id, { ...sessions.get(id)!, status });
     svc.statusChanged(id, status);
   };
-  return { svc, db, posted, changed, interrupted, created, sent, sentImages, sessions, rows, finish, mk, advance: (ms: number) => { t += ms; } };
+  return { svc, db, posted, changed, interrupted, created, sent, sentRaw, sentImages, sessions, rows, finish, mk, advance: (ms: number) => { t += ms; } };
 }
 
 const task = (extra: object = {}) => ({ mainId: 'main', task: 'Write the parser tests', cli: 'claude' as const, ...extra });
@@ -89,6 +92,12 @@ describe('OrchestrationService', () => {
     expect(board.rows).toHaveLength(1);
     expect(board.rows[0]).toMatchObject({ state: 'working', cli: 'claude', sessionId: 'child1' });
     expect(h.changed).toContain('main');
+  });
+
+  it('ticket 1758: a worker is told which chat started it and how to read it', async () => {
+    const h = setup();
+    await h.svc.delegate(task());
+    expect(h.sentRaw[0]![1]).toBe(`Write the parser tests\n\n${CHAT_LINK.copy.sourceLine("[main](idx://chat/main)")}\n${CHAT_LINK.copy.readIt}`);
   });
 
   // IDX-1587 (hand-off): what the lead chose (effort, a stricter mode, pictures and files it was given) reaches the worker's chat, also when the worker waits in the queue first.

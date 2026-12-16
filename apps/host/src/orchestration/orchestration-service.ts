@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
 import { AGENT_CHOICE_LABEL } from '@idx/protocol/config';
 import { pickWorkerAccount } from '@idx/protocol/config-approval-control';
+import { CHAT_LINK, chatLinkMarkdown } from '@idx/protocol/config-chat-links';
 import { LEAD, leadPath } from '@idx/protocol/config-lead';
 import { boardCounts, childState, ORCHESTRATION, quotaGate, type GateAccount } from '@idx/protocol/config-orchestration';
 import { ATTENTION_INBOX } from '@idx/protocol/config-attention-inbox';
@@ -254,6 +255,9 @@ export class OrchestrationService {
         if (brief) text = `${brief}\n\nTask:\n${r.task}`;
       } catch (e) { this.d.log(`orchestration: brief ${r.child_id}: ${(e as Error).message}`); }
       if (opts.files?.length) text = `${text}\n\n${mentionsText(opts.files)}`;
+      // ticket 1758: the worker is told which chat started it and how to read it.
+      const lead = chatLinkMarkdown(main.title, main.id);
+      if (lead) text = `${text}\n\n${CHAT_LINK.copy.sourceLine(lead)}\n${CHAT_LINK.copy.readIt}`;
       await this.d.send(child.id, text, opts.images);
     } catch (e) {
       this.d.log(`orchestration: child ${r.child_id} could not start: ${(e as Error).message}`);

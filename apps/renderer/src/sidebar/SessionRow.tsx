@@ -1,4 +1,4 @@
-import { ACTION_COPY, CHAT_IDENTITY, CHAT_LABELS, CHAT_STOP, type ChatActionId, LAYOUT, LISTS, MOTION_RULES, PINNED_MARK, RESTART_RESUME, SIDEBAR_COLUMN, SMART_TITLES, resolveAboutChars, STATUS_HINTS } from '#config';
+import { ACTION_COPY, CHAT_LINK, chatReferenceText, CHAT_IDENTITY, CHAT_LABELS, CHAT_STOP, type ChatActionId, LAYOUT, LISTS, MOTION_RULES, PINNED_MARK, RESTART_RESUME, SIDEBAR_COLUMN, SMART_TITLES, resolveAboutChars, STATUS_HINTS } from '#config';
 import { useLimitTip } from '../accounts/limit';
 import { resumeCommand } from '../lib/resumeCommand';
 import { preload } from '../host/preload';
@@ -81,7 +81,7 @@ export function sessionRowEntries(a: {
   const { session } = a;
   const facts = chatFacts(a.store.getState(), session.id, { inFront: a.inFront, resume: resumeCommand(session) });
   const acts = facts ? buildChatActions('sidebar', facts, a.makeOps(session.id, {
-    rename: a.rename, openColumn: a.openColumn, copyId: () => copy(session.id, 'Chat ID'),
+    rename: a.rename, openColumn: a.openColumn, copyId: () => { const ref = chatReferenceText(session.title, session.id); if (ref) copy(ref, CHAT_LINK.copy.copiedWhat); },
     copyResume: () => { const r = resumeCommand(session); if (r) copy(r, 'resume command'); },
   })) : [];
   // ticket 1264 (part 2): every chat menu can move the chat into a section the person made.

@@ -277,3 +277,11 @@ describe('IDX-1183 UX-56: a failed chat has no second card', () => {
     expect(client.calls.some((c) => c.method === 'session.recap')).toBe(false);
   });
 });
+
+describe('ticket 1758: the hand-off names its source chat', () => {
+  it('carries the idx://chat link with the title and the idx_read_chat line', () => {
+    const text = handoffMessage(facts(), { id: 'abc-1', title: 'Fix login' });
+    expect(text).toContain('[Fix login](idx://chat/abc-1)');
+    expect(text).toContain('idx_read_chat');
+  });
+});

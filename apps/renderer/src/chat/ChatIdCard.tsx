@@ -26,7 +26,7 @@ export function ChatIdCard({ open, onOpenChange, anchorRef, sessionId, resume, o
   return (
     <Popover open={open} onOpenChange={onOpenChange} anchorRef={anchorRef} label={CHAT_ID_CARD.label} className="flex w-96 max-w-[90vw] flex-col gap-2 p-3 text-sm">
       <div data-testid="chat-id-card" className="flex min-w-0 flex-col gap-2">
-        {row('chat-id-row', CHAT_ID_CARD.idLabel, sessionId, CHAT_ACTIONS.copyId.label, onCopyId)}
+        {row('chat-id-row', CHAT_ID_CARD.idLabel, sessionId, CHAT_ID_CARD.copyIdLabel, onCopyId)}
         {resume ? row('chat-resume-row', CHAT_ID_CARD.resumeLabel, resume, CHAT_ACTIONS.copyResume.label, onCopyResume) : null}
         <div className="flex justify-end">
           <Button size="sm" variant="quiet" data-testid="chat-id-rename" onClick={() => { onOpenChange(false); onRename(); }}>{CHAT_ID_CARD.rename}</Button>
