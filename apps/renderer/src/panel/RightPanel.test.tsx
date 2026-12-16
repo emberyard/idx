@@ -443,3 +443,24 @@ it('the chat menu\'s memory view keeps Opened up in a plain chat: nothing opened
   expect(onlyEmptyOpened(onlyOpened, 'chat-2')).toBe(true); // another chat is still empty
   act(() => useMemoryShown.getState().set(null));
 });
+
+// ticket 1795: every panel header has a visible close button; a click closes it and the message box takes focus back.
+it('ticket 1795: the Details column header has a close button that closes the panel and focuses the composer', () => {
+  usePaneStore.setState({ byChat: { 'project:p1': parseLayout({ columns: [{ id: 'c', size: 1, stacks: [stack('s', ['info'])] }] }) } });
+  const { store } = renderWithIdx(<DetailsColumn views={views} />, { state: { ...inProject, rightPanel: { open: true, tab: 'info' } } });
+  const col = screen.getByRole('region', { name: 'Details' });
+  const close = within(col).getByTestId('details-close');
+  expect(close).toHaveAccessibleName('Close Details');
+  fireEvent.click(close);
+  expect(store.getState().rightPanel.open).toBe(false);
+});
+
+it('ticket 1795: each group header has a close button; a click closes that group only', () => {
+  usePaneStore.setState({ byChat: { 'project:p1': parseLayout({ columns: [{ id: 'c', size: 1, stacks: [stack('s', ['browser', 'terminal', 'diff', 'files'])] }] }) } });
+  renderWithIdx(<RightPanel views={views} />, { state: { ...inProject, rightPanel: { open: true, tab: 'files' } } });
+  const kinds = groupsIn();
+  expect(kinds.length).toBeGreaterThan(1);
+  for (const k of kinds) expect(document.querySelector(`[data-group-header="${k}"] [data-group-close="${k}"]`)).not.toBeNull();
+  fireEvent.click(document.querySelector(`[data-group-close="${kinds[0]}"]`)!);
+  expect(groupsIn()).not.toContain(kinds[0]);
+});

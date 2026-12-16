@@ -1,4 +1,4 @@
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft, X } from 'lucide-react';
 import { useMemoryShown } from '../details/memoryShown';
 import { poppedElsewhere, selectActiveSessionId } from '../store/selectors';
 import { PANEL_MENU, PANES } from '#config';
@@ -8,7 +8,7 @@ import { cn } from '../lib/cn';
 import type { PanelTab } from '../host/rpc';
 import { useActions, useIdx } from '../store/context';
 import { useDetailsFit, useShell } from '../shell/AppShell';
-import { Button, ResizeHandle } from '../ui';
+import { Button, IconButton, ResizeHandle, Tooltip } from '../ui';
 import { activate, allPanes, closePane, EMPTY_LAYOUT, hasPane, type Limits, openPane, type PaneLayout } from '../panes/paneLayout';
 import { groupKey, paneKey, usePaneStore } from '../panes/paneStore';
 import { type GroupKind, groupKinds } from '../panes/tiling';
@@ -112,6 +112,8 @@ export function DetailsColumn({ views, alone = false }: { views: Partial<Record<
   const resizable = !alone && fit !== null;
   const width = fit?.width ?? PANES.detailsWidth;
   const actions = useActions();
+  const cmd = usePaneCommands();
+  const closeLabel = PANES.copy.close(PANEL_MENU.tabLabel.info);
   return (
     <section aria-label={PANEL_MENU.tabLabel.info} data-details-column data-alone={alone || undefined}
       style={alone ? undefined : { width }}
@@ -122,7 +124,12 @@ export function DetailsColumn({ views, alone = false }: { views: Partial<Record<
           onChange={(v) => usePaneStore.getState().setDetailsWidth(v)} onReset={() => usePaneStore.getState().setDetailsWidth(null)} onDragChange={actions.setResizing}
           stretch={false} className="absolute inset-y-0 left-0 z-raised -translate-x-1/2" />
       )}
-      <div className="flex h-chat-header shrink-0 items-center border-b border-separator px-4.5 type-ui font-medium text-foreground">{PANEL_MENU.tabLabel.info}</div>
+      <div className="flex h-chat-header shrink-0 items-center border-b border-separator pl-4.5 pr-1.5 type-ui font-medium text-foreground [&_button]:app-no-drag">
+        <span className="min-w-0 flex-1 truncate">{PANEL_MENU.tabLabel.info}</span>
+        <Tooltip label={closeLabel}>
+          <IconButton label={closeLabel} size="sm" variant="quiet" data-testid="details-close" data-pane-close="info" onClick={() => { cmd.close('info'); actions.focusComposer(); }}><X /></IconButton>
+        </Tooltip>
+      </div>
       <div className="flex min-h-0 flex-1 flex-col">{views.info ?? null}</div>
     </section>
   );
@@ -177,7 +184,7 @@ export function RightPanel({ views, group }: { views: Partial<Record<PanelTab, R
   const visible = useMemo(() => (openedEmpty ? withoutEmptyOpened(base) : base), [base, openedEmpty]);
   const kinds = useMemo(() => groupKinds(visible), [visible]);
   // Closing a group returns its space; the tool's own shells and pages keep running and come back when it is opened again.
-  const closeGroup = useCallback((k: GroupKind) => { cmd.close(k); }, [cmd]);
+  const closeGroup = useCallback((k: GroupKind) => { cmd.close(k); actions.focusComposer(); }, [cmd, actions]);
   // One expand per window: the panel covers the chat. A chat beside other chats, or a window so narrow the panel already covers the chat, has nothing to change.
   const expand = useMemo<PanelExpand>(() => ({
     expanded: maximized,
