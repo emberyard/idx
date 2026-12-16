@@ -2738,8 +2738,10 @@ export const TOP_BAR = {
   /** IDX-1655: a header narrower than this many px groups the four panel buttons into ONE Panels menu, so the title keeps its room (a 720 px window left "St… running chat"). */
   panelGroupBelow: 760,
   panelsMenu: 'Panels',
-  /** IDX-1570: the chat's measured total (time) sits after the Chat | Terminal switch while the title row (the room the header leaves the title, switch and chip) is at least this wide in px; a narrower row drops it. */
-  measuredFrom: 560,
+  /** IDX-1771: the chat's measured total ("Worked 8h 16m · 1661 steps") is the first thing the right group gives up: it shows while the top bar is at least this wide in px (more than `panelLabelsFrom`, so the panel names go to icons only after it is gone); a narrower bar drops it (the same figure is a row of the ⋯ menu). */
+  measuredFrom: 1100,
+  /** IDX-1771: the same, for a header that is not in the top bar (a chat column, a pop-out): the row's own width in px. */
+  measuredFromRow: 560,
   /**
    * IDX-1570: the panels that are not one of the four buttons live under one "More" menu (a menu with the name of each and one line of what it is).
    * The names are the panels' own (`PANEL_MENU.tabLabel`); `hostLine` is the row of the machine the chat runs on (its name is the row's name).
@@ -3716,9 +3718,9 @@ export const LAYOUT = {
   /** IDX-218: a command palette footer shows Move, Open and Close always, and each of these hints from this width up (it wrapped them). */
   paletteFooter: { newWindow: 380, more: 540, bringHere: 640 },
   /** IDX-790: the palette list grows to this share of the window so Commands are not stuck under the fold. */
-  paletteListVh: 60,
+  paletteListVh: 50,
   /** IDX-1538: and never taller than this (rem, so it follows Display size): on a tall screen the palette stays a palette, not a page. */
-  paletteListMaxRem: 40,
+  paletteListMaxRem: 28,
   /** IDX-18: a Settings page narrower than this stacks each row's control under its label (one column). */
   settingsSplitMinWidth: 560,
   /**
@@ -5905,6 +5907,8 @@ export const SIDEBAR_NAV = {
     /** IDX-755: a section header counts its projects only. How many chats need you is said once (the Needs you list's count); the folded header keeps its roll-up mark. */
     sectionCount: (open: number): string => `${open}`,
     archived: GLOSSARY.archive,
+    /** ticket 1772: the Projects heading's folder-with-plus button (the old bare +): the same action as Add folder as project, named plainly. */
+    openProjectFolder: 'Open a project folder\u2026',
     collapseAll: 'Collapse all',
     expandAll: 'Expand all',
     listOptions: 'Project list options',

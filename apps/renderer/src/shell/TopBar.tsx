@@ -153,11 +153,13 @@ export function TopBar() {
           so a page (Inbox, Projects, Activity, Settings) has none. The generic panel toggle left the bar: each button toggles its own tab,
           and ⌘J and View ▸ Toggle Right Panel still toggle the panel. */}
       {/* ticket 1273: with chats side by side each chat has its own pane buttons in its header. */}
-      {chatView && !groupsOn ? <PanelToggles /> : null}
-      {/* The chat's ⋯ menu draws here (SessionHeader portals into this slot), so ⋯ is always the last control. */}
-      {/* ticket 1570: in a chat the machine it runs on is a row of the panel group's More menu; a page keeps its own chip. */}
-      {chatView && !groupsOn ? null : <HostChip compact={compact} />}
-      <span ref={useHeaderSlot.getState().setMoreEl} data-testid="topbar-more-slot" className="flex shrink-0 items-center empty:hidden" />
+      {/* ticket 1771: the right group, left to right: what the chat draws (turn tag, Worked text, Chat | Terminal), the panel buttons, ⋯. */}
+      <div data-testid="header-right" className="flex shrink-0 items-center gap-1">
+        <span ref={useHeaderSlot.getState().setTrailEl} data-testid="topbar-trail" className="flex shrink-0 items-center gap-2 empty:hidden" />
+        {chatView && !groupsOn ? <PanelToggles /> : null}
+        {/* ticket 1570: in a chat the machine it runs on is a row of the panel group's More menu; a page keeps its own chip. */}
+        {chatView && !groupsOn ? null : <HostChip compact={compact} />}
+        <span ref={useHeaderSlot.getState().setMoreEl} data-testid="topbar-more-slot" className="flex shrink-0 items-center empty:hidden" />
       {claimed ? null : (
         <DropdownMenu label="More" align="end" entries={menuOpen ? buildEntries() : []} anchorRef={menuAnchor} open={menuOpen}
           onOpenChange={(o) => { if (o) void actions.refreshWindowLocks().catch(() => {}); setMenuOpen(o); }}
@@ -165,6 +167,7 @@ export function TopBar() {
             <Tooltip label={TOP_BAR.copy.moreMenu}><IconButton {...p} label={TOP_BAR.copy.moreMenu} data-testid="topbar-more" size="md" variant="quiet" className="app-no-drag"><Ellipsis /></IconButton></Tooltip>
           )} />
       )}
+      </div>
     </header>
   );
 }

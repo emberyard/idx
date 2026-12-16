@@ -1,6 +1,6 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { usePrefs } from '../theme/prefs';
-import { ACTION_COPY, appIdentity, CHAT_LIST, devBadgeLabel, SIDEBAR_COLUMN } from '#config';
+import { appIdentity, CHAT_LIST, devBadgeLabel, SIDEBAR_COLUMN, SIDEBAR_NAV } from '#config';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getPreloadMock as pm } from '../test/preloadMock';
 import { createFakeHost } from '../test/fakeHost';
@@ -128,10 +128,10 @@ describe('Sidebar (ticket 66): project-first', () => {
     const addProject = iconOf(screen.queryByTestId('projects-add'));
     const inProject = iconOf(document.querySelector('[data-project-row="p1"] [data-row-new-chat]'));
     expect(newChat).toBe('lucide-square-pen');
-    expect(addProject).toBe('lucide-plus'); // ticket 1757: the shelf header's + adds; the pen on a project row (on hover) starts a chat there, like New chat on top
+    expect(addProject).toBe('lucide-folder-plus'); // ticket 1772: the shelf header's folder-with-plus opens a project folder (it was a bare +); the pen on a project row (on hover) starts a chat there, like New chat on top
     expect(inProject).toBe('lucide-square-pen');
     expect(addProject).not.toBe(newChat);
-    expect(screen.getByTestId('projects-add')).toHaveAccessibleName(ACTION_COPY.addFolderAsProject);
+    expect(screen.getByTestId('projects-add')).toHaveAccessibleName(SIDEBAR_NAV.copy.openProjectFolder);
     expect(screen.getByTestId('sidebar-new-chat')).toHaveAccessibleName(/^New chat/);
   });
 

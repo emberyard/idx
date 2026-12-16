@@ -38,7 +38,7 @@ const facts = {};
 /** Every loader on screen, by where it is: the element that animates. */
 const SPOTS = {
   // The chat header no longer carries a working spinner. The live line is the one moving mark; the sidebar row's leading glyph is the list mark.
-  header: ['[data-testid=live-status] [data-glyph=working] [data-loader-mark]', 'header[aria-label=Chat] [data-loader-mark]', '[data-testid=topbar-chat] [data-glyph=working] [data-loader-mark]'],
+  header: ['[data-testid=live-status] [data-glyph=working] [data-loader-mark]', 'header[aria-label=Chat] [data-loader-mark]', '[data-testid=topbar-chat] [data-glyph=working] [data-loader-mark]', '[data-testid=topbar-trail] [data-glyph=working] [data-loader-mark]'],
   liveLine: ['[data-testid=live-status] [data-loader-mark]', '[data-testid=live-status] [data-glyph=working] > span'],
   // IDX-1433: design v5 (marks.tsx RowMark) — a working row's one state mark is a turning ring at the right, `[data-row-mark-kind=running]`; the leading glyph is the CLI mark.
   sidebarRow: ['[data-chat-row] [data-row-mark-kind=running][data-loader-mark]', '[data-chat-row] [data-row-mark-kind=running]'],

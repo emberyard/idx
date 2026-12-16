@@ -16,8 +16,8 @@ import { RowEnd } from './RowEnd';
  */
 export function SectionFold({ id, label, icon, count, needs = 0, open, onOpenChange, fold, add, menu, children, testId }: {
   id: SidebarSection; label: string; icon: ReactNode; count?: number | undefined; needs?: number; open: boolean; onOpenChange: (open: boolean) => void;
-  /** ticket 1769: a hover action left of the `+` (Collapse all / Expand all); it takes no column of its own. */ fold?: ReactNode;
-  /** The second hover action (R2): a `+` button. */ add?: ReactNode;
+  /** ticket 1769: hover actions left of R2 (ticket 1772: Open a project folder, New sandbox); they take no column of their own. */ fold?: ReactNode;
+  /** The second hover action (R2): ticket 1772, Collapse all / Expand all. */ add?: ReactNode;
   /** The ⋯ menu (R1): given its open state so the actions stay shown while it is open. */ menu?: ((m: { open: boolean; setOpen: (v: boolean) => void }) => ReactNode) | undefined;
   children: ReactNode; testId?: string;
 }) {

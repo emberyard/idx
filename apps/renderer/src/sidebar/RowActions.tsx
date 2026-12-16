@@ -1,7 +1,7 @@
 import { Ellipsis, SquarePen } from 'lucide-react';
 import type { DragEvent, MouseEvent, ReactNode, Ref } from 'react';
 import { cn } from '../lib/cn';
-import { CHAT_DRAG_MIME } from '../store/columns';
+import { CHAT_DRAG_MIME, setDraggedChat } from '../store/columns';
 import { reorderDrag } from './reorder';
 import { dragSlop } from '../lib/clickSlop';
 import { DropdownMenu, IconButton, type MenuEntry, Reveal, Tooltip } from '../ui';
@@ -93,7 +93,7 @@ export function dragOutProps(title: string, onOut: () => void, chatId?: string, 
       e.dataTransfer.effectAllowed = 'move';
       e.dataTransfer.setData('text/plain', title);
       // ticket 217, ticket 1273: dropped on the chat area of a wide window, the chat opens beside the focused one.
-      if (chatId) e.dataTransfer.setData(CHAT_DRAG_MIME, chatId);
+      if (chatId) { e.dataTransfer.setData(CHAT_DRAG_MIME, chatId); setDraggedChat(chatId); }
       if (reorder) reorderDrag.start(reorder.list, reorder.id);
       document.addEventListener('dragleave', onLeave);
       document.addEventListener('dragenter', onEnter);
@@ -101,6 +101,7 @@ export function dragOutProps(title: string, onOut: () => void, chatId?: string, 
     onDrag: (e: DragEvent) => dragSlop.note(e),
     onDragEnd: (e: DragEvent) => {
       const wasClick = dragSlop.end(e);
+      setDraggedChat(null);
       disarm(e);
       reorderDrag.end();
       document.removeEventListener('dragleave', onLeave);
