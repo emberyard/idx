@@ -76,9 +76,16 @@ export function StopErrorCard({ sessionId, message, extra }: { sessionId: string
   });
   const profileId = useIdx((st) => st.sessions[sessionId]?.profileId);
   const accountName = useIdx((st) => st.profiles.find((p) => p.id === st.sessions[sessionId]?.profileId)?.label) ?? SIGN_IN_STOP.copy.thisAccount;
-  const signIn = useSignInCheck(profileId, SIGN_IN_STOP.pattern.test(message), message);
+  // Ticket 1750: ONE kind per card. A refusal is named by the driver (`lastStop`), never read from the words; the other kinds read the text
+  // only when no stop was named, and only the first that matches counts. A model name or any sentence inside the text cannot change the kind.
+  const stop = useIdx((st) => st.sessions[sessionId]?.lastStop);
+  const refused = stop?.kind === 'refusal';
+  const goneText = STOP_ERROR.conversationGonePattern.test(message);
+  const signInText = SIGN_IN_STOP.pattern.test(message);
+  const kind: 'refusal' | 'gone' | 'signin' | 'plain' = refused ? 'refusal' : goneText ? 'gone' : signInText ? 'signin' : 'plain';
+  const signIn = useSignInCheck(profileId, kind === 'signin', message);
   const described = describeStopError(message, { gatewayHost });
-  const command = described.command;
+  const command = kind === 'plain' ? described.command : null;
   // The agent's own words stay behind Details when the card says the checked answer instead.
   const detail = signIn !== null ? described.detail ?? message : described.detail;
   const reason = signIn === null ? described.reason
@@ -86,15 +93,13 @@ export function StopErrorCard({ sessionId, message, extra }: { sessionId: string
     : signIn === 'signed-in' ? SIGN_IN_STOP.copy.stillSignedIn(accountName)
     : signIn === 'signed-out' ? SIGN_IN_STOP.copy.signedOut(accountName)
     : SIGN_IN_STOP.copy.couldNotCheck(accountName);
-  const retryable = stopIsRetryable(message);
-  // ticket 1750: the provider refused the prompt. The same model usually refuses again, so the card also offers this chat's own model picker.
-  const refused = REFUSAL.pattern.test(message);
+  const retryable = !refused && stopIsRetryable(message);
+  // The same model usually refuses again, so the card also offers this chat's own model picker.
   const projectId = useIdx((st) => st.sessions[sessionId]?.projectId);
-  const model = useIdx((st) => st.sessions[sessionId]?.model) ?? null;
   const chooseModel = () => { if (projectId !== undefined) useSwitcher.getState().open(switcherScope(sessionId, projectId), 'search'); };
   const [open, setOpen] = useState(false);
   // ticket 1183 (UX-55): when the CLI no longer has the conversation Retry fails the same way, so the card's one primary action is a fresh start with notes.
-  const gone = STOP_ERROR.conversationGonePattern.test(message);
+  const gone = kind === 'gone';
   const retry = () => { if (lastPromptId) void sa.retryPrompt(sessionId, lastPromptId); else void actions.retrySession(); };
   const retryHint = lastPromptId ? STOP_ERROR.retryHint : STOP_ERROR.restartHint;
   return (
@@ -106,7 +111,7 @@ export function StopErrorCard({ sessionId, message, extra }: { sessionId: string
         <div className="min-w-0 flex-1">
           {/* R2-14: a title and the reason under it; the red is the icon alone (no rail). */}
           {/* ticket 1183: said once. A reason that starts with the title ("The agent stopped before it answered.") is the title line itself. */}
-          <p data-testid="stop-reason" className="card-title">{reason}</p>
+          <p data-testid="stop-reason" className="card-title">{refused ? message : reason}</p>
           <div className="mt-3 flex flex-wrap items-center gap-2">
             {gone ? (
               <Tooltip label={STOP_ERROR.startFreshHint}><Button size="sm" variant="primary" onClick={() => void startFreshWithNotes(client, actions, store, sessionId)}>{STOP_ERROR.startFresh}</Button></Tooltip>
@@ -127,12 +132,13 @@ export function StopErrorCard({ sessionId, message, extra }: { sessionId: string
             {signIn === 'unknown' ? <Button size="sm" variant="quiet" onClick={() => actions.openSettings('profiles')}>{SIGN_IN_STOP.copy.openAccounts}</Button> : null}
             <Button size="sm" variant="quiet" aria-expanded={open} onClick={() => setOpen((o) => !o)}>{open ? STOP_ERROR.hideDetail : STOP_ERROR.details}</Button>
             {refused ? <Tooltip label={REFUSAL.chooseModelHint}><Button size="sm" variant="secondary" data-testid="refusal-choose-model" onClick={chooseModel}>{REFUSAL.chooseModel}</Button></Tooltip> : null}
+            {refused ? <Tooltip label={REFUSAL.continueNewHint}><Button size="sm" variant="secondary" data-testid="refusal-continue-new" aria-description={REFUSAL.continueNewHint} onClick={() => void startFreshWithNotes(client, actions, store, sessionId)}>{REFUSAL.continueNew}</Button></Tooltip> : null}
             {extra}
           </div>
           {open ? (
             <div className="mt-3 flex flex-col gap-2">
               {refused ? (
-                <pre data-testid="stop-detail" className="max-h-tray-list-max overflow-y-auto whitespace-pre-wrap break-words rounded-md bg-well px-3 py-2 type-code text-well-foreground">{[REFUSAL.stopReason, model ? REFUSAL.modelLine(model) : null].filter(Boolean).join('\n')}</pre>
+                <pre data-testid="stop-detail" className="max-h-tray-list-max overflow-y-auto whitespace-pre-wrap break-words rounded-md bg-well px-3 py-2 type-code text-well-foreground">{[REFUSAL.stopReason, stop?.model ? REFUSAL.modelLine(stop.model) : null, message].filter(Boolean).join('\n')}</pre>
               ) : detail !== null ? (
                 <pre data-testid="stop-detail" className="max-h-tray-list-max overflow-y-auto whitespace-pre-wrap break-words rounded-md bg-well px-3 py-2 type-code text-well-foreground">{detail}</pre>
               ) : null}

@@ -66,7 +66,7 @@ import { CommandCache } from './command-cache.js';
 import type { CliLoaded, ContextMap, SlashCommand } from '@idx/protocol/schemas';
 import { commandsOnlyLoaded } from '@idx/protocol/cli-loaded';
 import { locateLoaded } from './loaded-paths.js';
-import type { ApiUsage, CommandInfo, ModelOption, PastChatTools, IdxServerSpec } from '@idx/protocol/driver';
+import type { ApiUsage, DriverStop, CommandInfo, ModelOption, PastChatTools, IdxServerSpec } from '@idx/protocol/driver';
 import { isRecallTool, RECALL } from '@idx/protocol/config-recall';
 import { idxReadToolOf, ORCH_MCP } from '@idx/protocol/config-control';
 import { LEAD, isWorkerStartTool } from '@idx/protocol/config-lead';
@@ -404,6 +404,8 @@ interface LiveDriver {
 interface StatusDetail {
   attention?: AttentionKind | undefined;
   error?: string | undefined;
+  /** Ticket 1750: the stop the driver named (a refused prompt). */
+  stop?: DriverStop | undefined;
 }
 
 /** IDX-116: Claude Code's hook events in a terminal tab, reduced to what a chat shows. */
@@ -660,6 +662,8 @@ export class SessionService {
   private lifecycleInFlight = false;
   /** IDX-561: when each chat last turned Working (the sweep gives a chat that is Working with nothing running a grace), and its sweep timer. */
   private readonly workingSince = new Map<string, number>();
+  /** Ticket 1750: the stop a driver named, per chat, while the chat is in error. */
+  private readonly stopNotes = new Map<string, DriverStop>();
   /** IDX-1627: when each chat's latest turn began (any turn, the agent's own wake turns too): the proof that the agent took a job's result. */
   private readonly turnBeganAt = new Map<string, number>();
   /** IDX-1627: failed jobs on an idle chat waiting to see whether the agent takes the result (task id -> timer). */
@@ -843,6 +847,9 @@ export class SessionService {
 
   /** IDX-1163: the running turn's start (kept in memory like `workingSince`, so a restart never shows a stale one) on a working chat. */
   private withTurnStart(s: Session): Session {
+    // Ticket 1750: a named stop rides on the session while it is in error (memory only; a restart leaves the plain error card).
+    const stop = s.status === 'error' ? this.stopNotes.get(s.id) : undefined;
+    if (stop !== undefined) s = { ...s, lastStop: stop };
     const at = this.workingSince.get(s.id);
     if (s.status !== 'working' || at === undefined) return s;
     const activity = this.stepNow.get(s.id);
@@ -4346,7 +4353,7 @@ export class SessionService {
         const was = this.store.getSession(sessionId)?.status;
         if (st.status === 'working' && was !== 'working') { this.stopRequested.delete(sessionId); this.store.ledgerSet(`${RESTART_RESUME.ledger.stopPrefix}${sessionId}`, undefined); }
         if (st.status === 'error') this.noteAccountRefused(sessionId, entry, st.detail);
-        this.setStatus(sessionId, st.status, { attention: st.attention, error: st.detail });
+        this.setStatus(sessionId, st.status, { attention: st.attention, error: st.detail, stop: st.stop });
         // IDX-839: a working CLI's own words about a quiet turn ("Still waiting on Gemini. It retries quietly when it is rate-limited") used to
         // stop here (only an error keeps its detail). They reach the chat's live line now, until the CLI's next output.
         if (st.status === 'working' && st.detail !== undefined && st.detail.trim() !== '') this.emit(sessionId, { type: 'activity', activity: { kind: 'note', text: st.detail } });
@@ -5569,10 +5576,12 @@ export class SessionService {
     const now = this.deps.now();
     // IDX-1434: a CLI's own output can carry its launch line (the chat token, env, --mcp-config): never stored or shown raw.
     const lastError = status === 'error' ? (detail.error === undefined ? before.lastError : redactCliOutput(detail.error)) : undefined;
+    if (status === 'error' && detail.stop !== undefined) this.stopNotes.set(id, detail.stop); else if (status !== 'error' || detail.error !== undefined) this.stopNotes.delete(id);
     const session = this.store.updateSession(id, { status, lastError, updatedAt: now, lastEventAt: now });
     if (before.status !== status || before.lastError !== session.lastError) {
       this.emit(id, {
         type: 'status', status,
+        ...(this.stopNotes.has(id) ? { stop: this.stopNotes.get(id) } : {}),
         ...(detail.attention === undefined ? {} : { attention: detail.attention }),
         ...(session.lastError === undefined ? {} : { error: session.lastError }),
       });

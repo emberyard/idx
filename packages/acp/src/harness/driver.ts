@@ -4,13 +4,14 @@ import { EventEmitter } from 'node:events'
 import { readFile } from 'node:fs/promises'
 import { basename, dirname, extname } from 'node:path'
 import { picturesLeftOut, unreadablePictures } from '@idx/protocol'
-import { ACP_TURN, INTERRUPT, refusalMessage } from '@idx/protocol/config'
+import { ACP_TURN, INTERRUPT, refusalMessage, safeModelId } from '@idx/protocol/config'
 import { diagnoseStart, startNoOutputMs } from '@idx/protocol/config-start-failure'
 import type {
   CommandInfo, DriverEvents, DriverMessage, DriverPermission, FileChange, IdxPermissionMode, ModelOption, Part,
   EffortId, PermissionAnswer, ResumeOptions, SendInput, SessionDriver, SessionStatus, StartOptions,
 } from '@idx/protocol/driver'
 import { acpMcpServers } from '@idx/protocol/driver'
+import type { DriverStop } from '@idx/protocol/driver'
 import { buildBundle } from '@idx/protocol/send-bundle'
 import { AcpClosedError, AcpConnection, AcpRequestError, realAcpSpawn, type AcpSpawn } from '../connection.js'
 import type {
@@ -663,7 +664,11 @@ export class AcpHarnessDriver implements SessionDriver {
       return
     }
     if (turn.interrupted || result?.stopReason === 'cancelled') { this.#setStatus('idle'); return }
-    if (result?.stopReason === 'refusal') { this.#setStatus('error', refusalMessage(this.#currentModel ?? this.#model, label)); return }
+    if (result?.stopReason === 'refusal') {
+      const model = safeModelId(this.#currentModel ?? this.#model, this.#setup.models.map((m) => m.id));
+      this.#setStatus('error', refusalMessage(model, label), { kind: 'refusal', ...(model ? { model } : {}) })
+      return
+    }
     if (result?.stopReason === 'max_tokens' || result?.stopReason === 'max_turn_requests') {
       this.#setStatus('done', result.stopReason === 'max_tokens' ? 'Stopped at the output token limit.' : 'Stopped at the turn limit.')
       return
@@ -739,9 +744,9 @@ export class AcpHarnessDriver implements SessionDriver {
 
   #handshakeMs(): number { return this.#d.handshakeTimeoutMs ?? this.#cfg.timing.handshakeTimeoutMs }
 
-  #setStatus(s: SessionStatus, detail?: string): void {
+  #setStatus(s: SessionStatus, detail?: string, stop?: DriverStop): void {
     this.#status = s
     const att = s === 'needs_you' ? 'permission' : s === 'done' ? 'done' : s === 'error' ? 'error' : undefined
-    this.events.emit('status', { status: s, ...(att ? { attention: att } : {}), ...(detail ? { detail } : {}) })
+    this.events.emit('status', { status: s, ...(att ? { attention: att } : {}), ...(detail ? { detail } : {}), ...(stop ? { stop } : {}) })
   }
 }

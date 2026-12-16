@@ -378,6 +378,9 @@ export const AccountLabel = z.string().trim().min(1).max(ACCOUNTS.labelMax);
 export const SessionKind = z.enum(['claude', 'codex', 'gemini', 'grok', 'cursor', 'kimi', 'opencode', 'dsh', 'acp', 'shell']);
 export type SessionKind = z.infer<typeof SessionKind>;
 export const SessionStatus = z.enum(['idle', 'working', 'needs_you', 'done', 'error']);
+/** Ticket 1750: a stop the driver names itself (today only a refused prompt), so the card never guesses from the words. `model` is already checked against the chat's own model list. */
+export const StopInfo = z.object({ kind: z.literal('refusal'), model: z.string().max(64).optional() });
+export type StopInfo = z.infer<typeof StopInfo>;
 export type SessionStatus = z.infer<typeof SessionStatus>;
 export const PermissionMode = z.enum(PERMISSION_MODE_IDS);
 export type PermissionMode = z.infer<typeof PermissionMode>;
@@ -439,6 +442,8 @@ export const Session = z.object({
   permissionMode: PermissionMode.optional(),
   /** IDX extension: reason shown with "Resume failed · Retry". */
   lastError: z.string().optional(),
+  /** Ticket 1750: why the chat stopped, as a kind the card can pick on (never read from the text). Kept in memory by the host, not stored. */
+  lastStop: StopInfo.optional(),
   createdAt: Timestamp,
   updatedAt: Timestamp,
   lastEventAt: Timestamp,
