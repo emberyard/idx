@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
-import { CONTROL_GROUPS, CONTROL_SETTINGS, PERSON_ONLY, SCOPED_REFUSED_TOOLS, controlChatState } from '../src/config-control.js';
+import { CHAT_ACTIONS } from '../src/config.js';
+import { CHAT_ACTION_PARITY, CONTROL_GROUPS, CONTROL_SETTINGS, PERSON_ONLY, SCOPED_REFUSED_TOOLS, controlChatState } from '../src/config-control.js';
 import { CONTROL_TOOLS } from '../src/control-tools.js';
 import { MASTER_CHAT } from '../src/config-master.js';
 import { HostSettings } from '../src/schemas/entities.js';
@@ -115,5 +116,28 @@ describe('IDX-932 control catalogue (contract)', () => {
 describe('IDX-1271 phase 2: tool schemas every agent can take', () => {
   it('no tool input schema refers to itself ($ref/$defs): Gemini refuses a chat whose tool schema has a ref loop', () => {
     for (const t of CONTROL_TOOLS) expect(JSON.stringify(z.toJSONSchema(t.input, { io: 'input', unrepresentable: 'any' })), t.name).not.toMatch(/\$ref|\$defs/);
+  });
+});
+
+describe('ticket 1747 parity: what a person can do to a chat, a chat can do', () => {
+  const ids = Object.keys(CHAT_ACTIONS).filter((k) => k !== 'reasons');
+  it('every chat action has a row: a tool that exists, a read, a stated person-only reason, or a named pending phase', () => {
+    expect(Object.keys(CHAT_ACTION_PARITY).sort()).toEqual(ids.sort());
+    const names = CONTROL_TOOLS.map((t) => t.name);
+    for (const [id, row] of Object.entries(CHAT_ACTION_PARITY)) {
+      if ('tool' in row) expect(names, id).toContain(row.tool);
+      else for (const why of Object.values(row)) expect(why.length, id).toBeGreaterThan(10);
+    }
+  });
+  it('the pending list only shrinks: these are what is left for later phases', () => {
+    const pending = Object.entries(CHAT_ACTION_PARITY).filter(([, r]) => 'pending' in r).map(([id]) => id).sort();
+    expect(pending).toEqual(['continueElsewhere', 'dockBack', 'fork', 'forkTo', 'goToWindow', 'openColumn', 'popOut', 'retry', 'showChat', 'showTerminal', 'summarise', 'useDefaultName']);
+  });
+  it('an organising tool is a chats-group or settings-group tool and never deletes', () => {
+    for (const n of ['idx_chat_pin', 'idx_chat_put_away', 'idx_chat_bring_back', 'idx_chat_move', 'idx_project_pin', 'idx_project_order', 'idx_project_rename', 'idx_project_colour', 'idx_sidebar_fold']) {
+      const tool = CONTROL_TOOLS.find((x) => x.name === n)!;
+      expect(tool.effect, n).toBe('undoable');
+      expect(['chats', 'settings'], n).toContain(tool.group);
+    }
   });
 });

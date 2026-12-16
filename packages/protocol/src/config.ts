@@ -5788,7 +5788,7 @@ export type SidebarItemId = (typeof SIDEBAR_ITEMS)[number]['id'];
 export const SIDEBAR_ITEM_IDS: readonly SidebarItemId[] = SIDEBAR_ITEMS.map((i) => i.id);
 export const SIDEBAR_LAYOUT = {
   /** The sections that fold (header click), with their default state. Chats and Open projects keep their own remembered folds (nav). */
-  folds: { thisProject: true, watch: true, needsYou: true, pinned: true, settled: false, chats: true, projects: true } as Readonly<Record<string, boolean>>, // IDX-1264: Needs you, Pinned and Settled fold too (Settled starts folded)
+  folds: { thisProject: true, watch: true, needsYou: true, pinned: true, settled: false, chats: true, projects: true, nextUp: false } as Readonly<Record<string, boolean>>, // ticket 1747: the Next up list is a fold too (starts folded), so a chat can open or fold it // IDX-1264: Needs you, Pinned and Settled fold too (Settled starts folded)
   copy: {
     title: 'Sidebar',
     reset: 'Reset sidebar',

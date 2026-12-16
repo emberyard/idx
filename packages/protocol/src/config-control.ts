@@ -5,7 +5,7 @@
  */
 import { BYPASS_HELD } from './config-bypass.js';
 import { LEAD } from './config-lead.js';
-import { CHAT_PROCESSES, KEEP_AWAKE, PHONE_ACCESS, PRODUCT_NAME, QUIET_FILES, SANDBOX_CLEANUP_DEFAULT_DAYS, SMART_TITLES } from './config.js';
+import { CHAT_PROCESSES, KEEP_AWAKE, type ChatActionId, PHONE_ACCESS, PRODUCT_NAME, QUIET_FILES, SANDBOX_CLEANUP_DEFAULT_DAYS, SMART_TITLES } from './config.js';
 
 /**
  * Who may do what. Each group is one switch in Settings > Tools and memory (a host setting); the Labs switch for the whole server sits above them.
@@ -368,7 +368,48 @@ export const CONTROL_SETTINGS: Readonly<Record<string, SettingRow>> = {
   layeredDefaultsByProject: { access: 'person', why: 'rules', default: null, help: 'Per project templates and instructions.' },
   intelFilesEnabled: { access: 'person', why: 'rules', default: false, help: 'Write notes for agents into project folders.' },
   intelFiles: { access: 'hidden', default: null, help: '' },
+  // Ticket 1747 (phase 1a): the sidebar prefs the host owns. A chat may change all of them (layout only; nothing is deleted).
+  uiSidebarItems: { access: 'change', default: {}, help: 'Which optional parts of the sidebar are shown or hidden (part id -> true/false). Only differences from the default are kept.' },
+  uiSidebarFolds: { access: 'change', default: {}, help: 'Which sidebar sections are open or folded (section id -> open). Only differences from the default are kept.' },
+  uiNestFolds: { access: 'change', default: {}, help: 'Which lead chats and tries show their workers in the sidebar (chat id -> open).' },
+  uiSidebarSectionOrder: { access: 'change', default: [], help: 'The order of the sidebar sections when you moved one (empty = the default order).' },
+  uiChatOrder: { access: 'change', default: null, help: 'How chats are ordered in the sidebar: recent (latest activity) or created (newest first). Null = the default.' },
+  uiChatListPerProject: { access: 'change', default: null, help: 'Chats listed per project in the sidebar before "See more". Null = the default.' },
+  uiChatsSectionShown: { access: 'change', default: null, help: 'Chats listed under Chats in the sidebar before "See more". Null = the default.' },
+  uiChatIdleHideHours: { access: 'change', default: null, help: 'Hours of no activity before a chat leaves the sidebar list. Null = the default.' },
+  uiProjectQuietDays: { access: 'change', default: null, help: 'Days of no activity before a project folds into Quiet projects. Null = the default.' },
+  uiCliMarkColour: { access: 'change', default: null, help: 'Agent marks in company colours (true or null) or monochrome (false).' },
+  uiShowRowModel: { access: 'change', default: null, help: 'Show the short model name on chat rows (true or null) or the agent mark only (false).' },
+  uiRowLine: { access: 'change', default: null, help: 'The one line under each chat row: on (true or null) or off (false).' },
+  uiChatSections: { access: 'change', default: [], help: 'The sections made in the sidebar chat list: id, name, open, and the chat ids in it. A chat is in one section at most.' },
+  uiAccentByProject: { access: 'change', default: {}, help: 'Each project\'s chosen colour slot, 1 to 7 (project id -> slot). A project not listed has the calm default.' },
+  uiPrefsImported: { access: 'hidden', default: false, help: '' },
 };
+
+/**
+ * Ticket 1747 (phase 1a): the window prefs the host owns now. `host` is the HostSettings key; `empty` is what an absent host value means
+ * (the pref's own default). The window keeps a copy in local storage for its first paint and as a mirror an older build can still read.
+ */
+export const UI_HOST_PREFS = {
+  sidebarItems: { host: 'uiSidebarItems', empty: {} },
+  sidebarFolds: { host: 'uiSidebarFolds', empty: {} },
+  nestFolds: { host: 'uiNestFolds', empty: {} },
+  sidebarSectionOrder: { host: 'uiSidebarSectionOrder', empty: [] },
+  chatOrder: { host: 'uiChatOrder', empty: null },
+  chatListPerProject: { host: 'uiChatListPerProject', empty: null },
+  chatsSectionShown: { host: 'uiChatsSectionShown', empty: null },
+  chatIdleHideHours: { host: 'uiChatIdleHideHours', empty: null },
+  projectQuietDays: { host: 'uiProjectQuietDays', empty: null },
+  cliMarkColour: { host: 'uiCliMarkColour', empty: null },
+  showRowModel: { host: 'uiShowRowModel', empty: null },
+  rowLine: { host: 'uiRowLine', empty: null },
+  chatSections: { host: 'uiChatSections', empty: [] },
+  accentByProject: { host: 'uiAccentByProject', empty: {} },
+} as const;
+export type UiHostPrefKey = keyof typeof UI_HOST_PREFS;
+export const UI_HOST_PREF_KEYS = Object.keys(UI_HOST_PREFS) as UiHostPrefKey[];
+/** The host key that records the one-time import of the window's older local copy. */
+export const UI_PREFS_IMPORTED_KEY = 'uiPrefsImported';
 
 /**
  * IDX-1334, loosened by IDX-1747: tools an agent's tool server (a scoped connection) may never run, whatever the switches say: they approve
@@ -433,3 +474,42 @@ export const CONTROL_COPY = {
   undoDone: 'Undone.',
   failed: 'The app could not do that.',
 } as const;
+
+/**
+ * Ticket 1747 (parity ratchet): every chat action a person has (`CHAT_ACTIONS`) is reachable from a chat through a tool, is a plain read
+ * the read tools already give, is the person's alone with a stated reason, or is pending a named phase. A new chat action without a row here
+ * fails `control-catalogue.test.ts`; `pending` may only shrink (the test pins the list). `tool` must be a row of `CONTROL_TOOLS`.
+ */
+export type ChatActionParity =
+  | { tool: string }
+  | { read: string }
+  | { person: string }
+  | { pending: string };
+export const CHAT_ACTION_PARITY: Readonly<Record<ChatActionId, ChatActionParity>> = {
+  rename: { tool: 'idx_chat_rename' },
+  useDefaultName: { pending: 'phase 1c: idx_chat_rename takes no empty title yet' },
+  pin: { tool: 'idx_chat_pin' },
+  unpin: { tool: 'idx_chat_pin' },
+  fork: { pending: 'phase 3: chat tools (fork)' },
+  forkTo: { pending: 'phase 3: chat tools (fork to another agent)' },
+  continueElsewhere: { pending: 'phase 3: chat tools (continue in another agent)' },
+  retry: { pending: 'phase 3: chat tools (retry)' },
+  rewind: { person: 'it puts files back to an earlier state, so it is the person\'s click' },
+  stop: { tool: 'idx_chat_interrupt' },
+  dismissError: { tool: 'idx_chat_dismiss_error' },
+  archive: { tool: 'idx_chat_archive' },
+  showTerminal: { pending: 'phase 3: window actions (UiCommandHub)' },
+  showChat: { pending: 'phase 3: window actions (UiCommandHub)' },
+  popOut: { pending: 'phase 3: window actions (UiCommandHub)' },
+  dockBack: { pending: 'phase 3: window actions (UiCommandHub)' },
+  goToWindow: { pending: 'phase 3: window actions (UiCommandHub)' },
+  openColumn: { pending: 'phase 3: window actions (UiCommandHub)' },
+  copyAnswer: { read: 'idx_chat_status returns the last answer; the clipboard itself is not needed' },
+  copyTranscript: { read: 'idx_read_chat returns the text; the clipboard itself is not needed' },
+  copyMarkdown: { read: 'idx_read_chat returns the text; the clipboard itself is not needed' },
+  runShell: { person: 'it runs a command in the person\'s own shell' },
+  copyId: { read: 'every chat tool already gives the chat id' },
+  copyResume: { read: 'the resume command is built from the chat id, which every chat tool gives' },
+  bringBack: { tool: 'idx_chat_bring_back' },
+  summarise: { pending: 'phase 3: chat tools (summarise)' },
+};

@@ -1,5 +1,5 @@
 import { ChevronDown } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import { SIDEBAR_COLUMN, shortcutInfo } from '#config';
 import { hintSwitch } from '../keys/hints';
 import { cn } from '../lib/cn';
@@ -7,6 +7,7 @@ import { type NeedsYouEntry, useNeedsYouList } from '../store/attention';
 import { useActions, useIdx } from '../store/context';
 import { isQuickChat, projectLabel, selectActiveSessionId, sessionLabel } from '../store/selectors';
 import { IconButton, Row, Tooltip, Truncate } from '../ui';
+import { useSidebarFold } from './layout';
 import { ReasonWord, RowMark, type RowMarkKind, WaitCounter } from './marks';
 import { RowEnd } from './RowEnd';
 import { askLine, waitReason } from './nextUp';
@@ -25,8 +26,9 @@ export function NextUpLine() {
   const list = useNeedsYouList();
   const projects = useIdx((s) => s.projects);
   const openId = useIdx((s) => (s.view === 'chat' ? selectActiveSessionId(s) : null));
-  const [open, setOpen] = useState(false);
-  useEffect(() => { if (list.length <= 1) setOpen(false); }, [list.length]);
+  // ticket 1747: the fold is a host-owned sidebar fold (`nextUp`), so it survives a relaunch and a chat can open it.
+  const { open, set: setOpen } = useSidebarFold('nextUp');
+  useEffect(() => { if (list.length <= 1 && open) setOpen(false); }, [list.length, open, setOpen]);
   const head = list[0];
   if (!head) return null;
   const place = (e: NeedsYouEntry): string => { const p = projects[e.projectId]; return p ? (isQuickChat(p) ? COPY.noProject : projectLabel(p)) : ''; };
@@ -49,7 +51,7 @@ export function NextUpLine() {
           trailing={list.length > 1 ? (
             <span className="flex w-[calc(var(--spacing-sidebar-r2)+var(--spacing-sidebar-r-gap)+var(--spacing-sidebar-r1))] justify-end [&_button]:-mr-1">
               <Tooltip label={open ? COPY.hideAll : COPY.showAll}>
-                <IconButton label={open ? COPY.hideAll : COPY.showAll} size="xs" variant="quiet" data-testid="next-up-toggle" aria-expanded={open} aria-controls="next-up-list" onClick={() => setOpen((v) => !v)}>
+                <IconButton label={open ? COPY.hideAll : COPY.showAll} size="xs" variant="quiet" data-testid="next-up-toggle" aria-expanded={open} aria-controls="next-up-list" onClick={() => setOpen(!open)}>
                   <ChevronDown aria-hidden className={cn('transition-quick', open && 'rotate-180')} />
                 </IconButton>
               </Tooltip>

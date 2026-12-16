@@ -266,6 +266,22 @@ export const CONTROL_TOOLS: readonly ControlTool[] = [
   t('idx_chat_archive', 'chats', 'undoable', true, 'Archive a chat', 'Move a chat to Archive (never deleted; undo brings it back).', { chatId }),
   t('idx_chat_dismiss_error', 'chats', 'change', true, 'Dismiss a chat\'s error', 'Clear the red Needs you mark of a chat that failed. The chat, its messages and the error text stay; nothing is deleted. A chat cannot do this to itself.', { chatId }),
   t('idx_chat_rename', 'chats', 'undoable', true, 'Rename a chat', 'Give a chat a new title.', { chatId, title: z.string().min(1).max(L.titleMaxChars) }),
+  // Ticket 1747 (phase 1b): organise the sidebar. A chat never does these to itself; nothing is deleted; each change has an Undo.
+  t('idx_chat_pin', 'chats', 'undoable', true, 'Pin or unpin a chat', 'Pin a chat to the top of its list, or unpin it. A chat cannot do this to itself.', { chatId, pinned: z.boolean() }),
+  t('idx_chat_put_away', 'chats', 'undoable', true, 'Put a chat away', 'Put a chat away: it folds out of the list and comes back at the time you give (wakeAt, milliseconds since 1970, in the future) or, with no time, when it replies. Nothing is stopped or archived. A chat cannot do this to itself.', {
+    chatId, wakeAt: z.number().int().positive().optional().describe('When it comes back (ms since epoch, in the future). Leave out for "until it replies".'),
+  }),
+  t('idx_chat_bring_back', 'chats', 'undoable', true, 'Bring a put-away chat back', 'Bring a chat that was put away back into its list now.', { chatId }),
+  t('idx_chat_move', 'chats', 'undoable', true, 'Move a chat to a sidebar section', 'Move a chat into one of the sections made in the sidebar chat list (ids from idx_settings_get uiChatSections), or out of every section with sectionId null. A chat is in one section at most. A chat cannot move itself.', {
+    chatId, sectionId: z.string().min(1).max(64).nullable().describe('A section id, or null to take the chat out of its section.'),
+  }),
+  t('idx_project_pin', 'chats', 'undoable', true, 'Pin or unpin a project', 'Pin a project (it joins the end of the Pinned order) or unpin it.', { projectId, pinned: z.boolean() }),
+  t('idx_project_order', 'chats', 'undoable', true, 'Order the pinned projects', 'Set the order of the pinned projects, top first. Pinned projects you leave out keep their place after the ones you list.', { projectIds: z.array(projectId).min(1).max(L.listMax) }),
+  t('idx_project_rename', 'chats', 'undoable', true, 'Rename a project', 'Change a project\'s display name. The folder is not moved or renamed.', { projectId, name: z.string().trim().min(1).max(L.titleMaxChars) }),
+  t('idx_project_colour', 'settings', 'undoable', true, 'Set a project\'s colour', 'Pick a project\'s colour slot (1 to 7), or null for the calm default.', { projectId, colour: z.number().int().min(1).max(7).nullable() }),
+  t('idx_sidebar_fold', 'settings', 'undoable', true, 'Fold or unfold a sidebar section', 'Fold or unfold a part of the sidebar: a shelf (thisProject, watch, needsYou, pinned, settled, chats, projects, nextUp) or a section made in the chat list (use its id from idx_settings_get uiChatSections). A project row\'s own fold belongs to one window and is not reachable from here.', {
+    id: z.string().min(1).max(64).describe('A shelf id or a chat-list section id.'), open: z.boolean(),
+  }),
   t('idx_chat_set', 'chats', 'undoable', true, 'Change a chat\'s model or mode', 'Change the model and/or permission mode of a chat. Takes effect at its next turn.', {
     chatId, model: z.string().min(1).max(200).optional(), mode: mode.optional(),
   }),
