@@ -96,6 +96,8 @@ export function makeSessionEnv(opts: {
   ship?: SessionServiceDeps['ship'];
   /** Wire usage-limit continue (wait, another account, or another agent) over this env. */
   wireLimit?: boolean;
+  /** IDX-1763: the one small Claude call for chat titles. */
+  titleCall?: SessionServiceDeps['titleCall'];
   /** IDX-1497 */
   linkChats?: (parentId: string, childId: string) => void;
   limitSettings?: () => {
@@ -203,6 +205,7 @@ export function makeSessionEnv(opts: {
     ...(opts.lastUsed ? { lastUsed: new LastUsedStore(env.deps.db) } : {}),
     ...(opts.accountModels ? { accountModels: opts.accountModels } : {}),
     ...(opts.ship ? { ship: opts.ship } : {}),
+    ...(opts.titleCall ? { titleCall: opts.titleCall } : {}),
     ...(limitResume ? { limitResume } : {}),
     ...(limitContinue ? { limitContinue } : {}),
   });

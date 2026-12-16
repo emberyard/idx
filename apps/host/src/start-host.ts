@@ -265,6 +265,8 @@ export interface StartHostOptions {
   /** IDX-78: per-account model list + accountInfo() (Settings ▸ Accounts, the picker's host API). Absent = none. */
   accountProbe?: ((ctx: { claudeCli: ClaudeCliService; paths: IdxPaths }) => AccountProbe) | undefined;
   /** IDX-747: the raw SDK usage answer for one Claude account (no chat, no turn). Absent = Re-check says this Mac cannot read it (fake driver, tests). */
+  /** IDX-1763: one small tool-less Claude call for chat titles. Absent (tests, fake driver) = Claude does not write titles. */
+  titleCall?: ((ctx: { claudeCli: ClaudeCliService; paths: IdxPaths }) => ((input: string) => Promise<string | null>) | undefined) | undefined;
   usageReader?: ((ctx: { claudeCli: ClaudeCliService; paths: IdxPaths; resolveLaunch: (accountId: string) => Promise<LaunchEnv> }) => ((accountId: string) => Promise<unknown>) | undefined) | undefined;
   /** IDX-78: the custom endpoint "Check" fetch (tests). */
   accountFetch?: FetchFn | undefined;
@@ -748,6 +750,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   // Mutable on purpose: subsystem E adds its drivers after the services exist (SessionService keeps this reference).
   const drivers: DriverRegistry = { ...given };
   const modelProbe = options.modelProbe?.({ claudeCli, paths });
+  const titleCall = options.titleCall?.({ claudeCli, paths });
   // IDX-164: the live-chat limit and the Automatic idle stop come from the machine's memory, read once now and then every few seconds.
   // IDX-1446: Claude terminal tabs count in the same budget; the terminal service exists later (subsystem E), hence the reference.
   let terminalTabs = (): ReadonlyArray<{ id: string; pid: number; agentLaunch: boolean; agentAt: number }> => [];
@@ -950,7 +953,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
         return monthStopApplies(monthUsd, limits) ? SPEND_ALERTS.copy.stopped(formatUsd(monthUsd), formatUsd(limits.monthUsd)) : null;
       } catch { return null; }
     },
-    drivers, workChanged: () => keepAwake.refresh(), restartCarriedOn: (ids) => deps.broadcast('restart.carriedOn', { sessionIds: [...ids], at: now() }), accountAtLimit: (profileId) => resetForResume?.(profileId) !== undefined, agentGone: (agent) => agentCannotRun(agent), agentOff, agentsKnown: () => agentsKnown(), approvals, projects, profiles, attention, snooze, limitResume, limitContinue, orchestration: { statusChanged: (id, st) => orchestrationRef?.statusChanged(id, st), isChild: (id) => orchestrationRef?.isChild(id) ?? false }, memory, contextChanges, settings, rules, labs, answersOnly: (sessionId, tool, input) => answersOnlyGate?.(sessionId, tool, input) ?? null, ...(options.claudePreflight ? { claudeCli, geminiCli, grokCli, cursorCli, kimiCli, codexCli, opencodeCli, dshCli } : {}), ...(modelProbe ? { modelProbe } : {}),
+    drivers, workChanged: () => keepAwake.refresh(), restartCarriedOn: (ids) => deps.broadcast('restart.carriedOn', { sessionIds: [...ids], at: now() }), accountAtLimit: (profileId) => resetForResume?.(profileId) !== undefined, agentGone: (agent) => agentCannotRun(agent), agentOff, agentsKnown: () => agentsKnown(), approvals, projects, profiles, attention, snooze, limitResume, limitContinue, orchestration: { statusChanged: (id, st) => orchestrationRef?.statusChanged(id, st), isChild: (id) => orchestrationRef?.isChild(id) ?? false }, memory, contextChanges, settings, rules, labs, answersOnly: (sessionId, tool, input) => answersOnlyGate?.(sessionId, tool, input) ?? null, ...(options.claudePreflight ? { claudeCli, geminiCli, grokCli, cursorCli, kimiCli, codexCli, opencodeCli, dshCli } : {}), ...(modelProbe ? { modelProbe } : {}), ...(titleCall ? { titleCall } : {}),
     // IDX-63: real Claude settings only where a real CLI runs (tests and fake-driver runs pass their own or none).
     ...(options.claudeDefaults ? { claudeDefaults: options.claudeDefaults } : {}),
     ...(options.checkTranscripts ? { checkTranscripts: true } : {}),

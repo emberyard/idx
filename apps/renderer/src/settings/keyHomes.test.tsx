@@ -43,6 +43,8 @@ const rendered = async () => {
     useLabsStore.setState({ snapshot: { features: [{ id: CLI_BRIDGE.labId, name: CLI_BRIDGE.copy.section, what: '', writes: '', since: '0.1.73', ships: 'off', limited: { kind: 'projects' }, state: 'on', projects: [], cap: null }] } as never, load: 'ready' });
     const group = (id: string, setting: string) => ({ id, setting, label: id, help: 'h', on: false, isDefault: true });
     const client = createFakeHost({
+      // IDX-1763: the Model row (which Ollama model writes chat titles) shows only while the engine is the local one.
+      'settings.get': () => ({ smartTitles: 'local' }) as never,
       'mcp.status': () => ({ sessionId: null, servers: [] }),
       // Accounts & CLIs shows "Reset saved keys" only when the secret store is sealed or unusable.
       'secrets.status': () => ({ state: 'unavailable', message: 'No keychain', sealed: true, keyRequested: false }) as never,
