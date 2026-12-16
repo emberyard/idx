@@ -207,6 +207,7 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
   const slotEl = useHeaderSlot((s) => s.el);
   const navEl = useHeaderSlot((s) => s.navEl);
   const moreEl = useHeaderSlot((s) => s.moreEl);
+  const trailEl = useHeaderSlot((s) => s.trailEl);
   const inBar = !embedded && !multi && slotEl !== null;
   // ticket 737 (Simpler layout): the Chat header switch is gone; the header always shows (the stored value is kept for the old layout).
   const simplerHeader = useSimpler();
@@ -306,6 +307,11 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
   const rowRaw = useElementWidth(rowRef);
   // ticket 217: a column header also holds the close button and the Needs you badge: its chips give way sooner.
   const rowW = rowRaw === null ? null : rowRaw - (multi ? LAYOUT.columns.headerExtraPx : 0);
+  // ticket 1771: in the top bar the room for the right group is the bar's own width (the slot row is only the name's room and grows when the
+  // Worked text goes, so it cannot decide that); elsewhere the row is the whole header.
+  const barRef = useMemo(() => ({ get current(): HTMLElement | null { return slotEl?.parentElement ?? null; } }), [slotEl]);
+  const barW = useElementWidth(barRef);
+  const workedShown = inBar ? barW === null || barW >= TOP_BAR.measuredFrom : rowW === null || rowW >= TOP_BAR.measuredFromRow;
   const branch = useBranchBadge(sessionId || 'none');
   const conflictPrompt = useConflictPrompt(sessionId || 'none');
   const putConflictPrompt = usePutConflictPrompt(sessionId || 'none');
@@ -458,6 +464,65 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
         trigger={(p) => <IconButton {...p} label="More chat actions" size="md" variant="quiet" className={noDrag}><Ellipsis /></IconButton>} />
     </span>
   );
+  const trail = (
+    <>
+      {/* ticket 1771: everything but the name sits in ONE right group, left to right: the turn tag, anything that needs you, the checklist and
+          context, the Worked text, then the Chat | Terminal switch. In the top bar the panel buttons and the three dots follow it. */}
+      <HeaderTurn sessionId={sessionId} hidden={rowW !== null && rowW < TURN.headerHideBelow} column={multi && !focused} className={noDrag} compact={rowW !== null && rowW < LAYOUT.headerPhoneLabelMinWidth} />
+      {multi && !focused && pendingHere > 0 ? (
+        // Icon and count only: a column header is crowded, and the title must keep its room.
+        <Tooltip label="This chat is waiting on you" className="shrink-0">
+          <span data-testid="column-pending" role="img" aria-label={`${NEEDS_YOU.label} (${pendingHere})`} aria-description="This chat is waiting on you" className={cn(chip, 'shrink-0 gap-0.5 px-1 tabular-nums text-foreground')}>
+            <ShieldAlert aria-hidden />{pendingHere}
+          </span>
+        </Tooltip>
+      ) : null}
+      {/* ticket 147: the running cost only for a metered account (API key, Bedrock, Vertex, gateway). On a subscription the
+          chat is included in the plan: no dollar figure, and the context meter beside this says what is in context.
+          totalTokens is every turn's input + output summed (each turn re-sends the conversation), so it is labelled
+          "processed", never shown as if it were the context size. */}
+      {/* ticket 662: the chat's total on the app's clock; the hover text has turns, steps, tokens and cost where reported. */}
+      {/* Needs you is the status. A second "Worked 1m" beside it is another voice in the same header. */}
+      {usage && metered && !inBar ? (
+        <Tooltip label={usageTitle}>
+          <span data-testid="session-usage" className={cn(chip, 'tabular-nums')} aria-description={usageTitle}>
+            {hasCost(usage) && usage.totalCostUsd !== null ? formatUsd(usage.totalCostUsd) : `${formatTokens(usage.totalTokens)} processed`}
+          </span>
+        </Tooltip>
+      ) : null}
+      {/* ticket 62: background tasks / subagents of this chat, and how full its context window is.
+          :empty misses the newline text nodes between these children, which would stay a flex item and open the icon pitch. */}
+      <span className={cn('flex shrink-0 items-center gap-0.5 [&:not(:has(*))]:hidden', noDrag)}>
+        {/* ticket 504: an Antigravity chat is only a terminal (no composer), so its Chat settings (CLI, account, plan, what it leaves to its terminal) sit here. */}
+        {agyChat ? <ChatSettingsChip toolbar={false} compact={rowW !== null && rowW < LAYOUT.headerPhoneLabelMinWidth} /> : null}
+        {/* ticket 632 (W1): at rest the header holds the title, Chat | Terminal and ⋯. These show only while they have something to say:
+            the agent's checklist, work left running (while its list at the foot is out of view), a context past the warn level. */}
+        <RunningTray sessionId={sessionId} open={jobsOpen} onOpenChange={setJobsOpen} anchor={moreRef} chip={false} />
+        {/* The header meter already draws the percent. This stays for the chat menu's Context window, with no second chip. */}
+        <ContextMeter sessionId={sessionId} showChip={false} open={contextOpen} onOpenChange={setContextOpen} anchor={moreRef} />
+        {/* ticket 626 / ticket 1176 (H1): "cache warm ~Nm" moved into the meter button's hover text (ChatHeaderMeter). */}
+      </span>
+      {/* ticket 1570: the chat's measured total as one quiet chip after the switch; nothing measured, or a narrow header: nothing. */}
+      {!workedShown ? null : <MeasuredChip sessionId={sessionId} withSteps className="shrink-0 text-xs text-muted-foreground" />}
+      {/* Needs you (an approval, a question, an error) owns the header. A finished reply is still your turn to type, and Chat | CLI stays: it is the switch for every CLI that can hand off. */}
+      {/* Fixed slot. The status pill and this control both stay: dropping the control made the icons jump between chats. A waiting chat dims it. The reason sits on a wrapper, because a disabled button does not receive hover. The dim is the shared disabled opacity over the full ink, so it is measurably weaker than the live control and stays above the 3:1 icon floor in both themes (the muted ink at that opacity falls under it on a light header). */}
+      {/* ticket 1259 (header): in the bar the switch shows only while the chat is shown as its terminal (the way back, ⌘⇧.).
+          Showing it as a terminal is ⋯ ▸ Show terminal (chatActions `showTerminal`), so the bar's right zone is the panels and ⋯. */}
+      {/* ticket 1273: a chat group's header is narrow: like the bar, it shows the switch only while the chat is shown as its terminal (⋯ has Show terminal). */}
+      {/* ticket 1570: the switch is always visible (owner, 2 Dec 2026), also in the top bar and in a chat column: two icons, Chat | Terminal, the same
+          action as ⋯ ▸ Show terminal / Show chat (`switchSurface`). Where the chat cannot offer the terminal now, its icon stays in place, dimmed, with the reason on hover. */}
+      {/* ticket 1570: one labelled two-part switch in every place the header is drawn (bar, column, pop-out); where the chat cannot offer the terminal now, Terminal stays in place, dimmed, with the reason on hover. */}
+      {toggle.state !== 'hidden' ? (
+        <span data-terminal-hold={terminalHold !== null && !chatTerm ? '' : undefined} className="inline-flex shrink-0">
+          <Segmented<ChatSurface> label={CHAT_TERMINAL.copy.switchLabel} className={cn('shrink-0 flex-nowrap', noDrag)} value={chatTerm ? 'terminal' : 'chat'} size="xs"
+            options={[
+              { value: 'chat', label: CHAT_TERMINAL.copy.chatLabel, hint: withKey(CHAT_TERMINAL.copy.chatHint, keysFor('chat.back')), testId: 'chat-cli-chat' },
+              { value: 'terminal', label: CHAT_TERMINAL.copy.terminalLabel, hint: terminalHold && !chatTerm ? terminalHold : withKey(toggle.hint, keysFor('chat.showTerminal')), disabled: terminalHold !== null && !chatTerm, testId: 'chat-cli-toggle' }]}
+            onValueChange={switchSurface} />
+        </span>
+      ) : null}
+    </>
+  );
   const row = (
     // Embedded in a window's <header> (or drawn into the top bar) it is a group: a nested <header> would be a second banner landmark.
     <Row ref={rowRef as never} aria-label="Chat" role={embedded || inBar ? 'group' : undefined} data-embedded={embedded || undefined} data-in-bar={inBar || undefined}
@@ -503,75 +568,34 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
         {sessionId ? <ChatIdCard open={cardOpen && !editing} onOpenChange={setCardOpen} anchorRef={titleRef} sessionId={sessionId} resume={resume}
           onCopyId={() => void copyText(sessionId, 'Chat ID')} onCopyResume={() => { if (resume) void copyText(resume, 'Resume command'); }} onRename={() => setEditing(true)} /> : null}
         {/* Owner 21 Nov (v5): no agent mark in the header. The agent shows on each reply and in the message box. */}
-        <HeaderTurn sessionId={sessionId} hidden={rowW !== null && rowW < TURN.headerHideBelow} column={multi && !focused} className={noDrag} compact={rowW !== null && rowW < LAYOUT.headerPhoneLabelMinWidth} />
       </div>
       {/* ticket 1587: one click from a worker the master started back to the master chat. */}
       {crumb ? (
         <Button size="sm" variant="quiet" data-master-back className={cn('shrink-0', noDrag)} onClick={() => void actions.openChat(session!.projectId, crumb.masterId)}><ChevronLeft aria-hidden />{MASTER_CHAT.master.copy.backToMaster}</Button>
       ) : null}
       {/* ticket 1183 (R2A2, RM-29): after the title the header says at most two things (the CLI in muted ink and one status pill). The model, mode, branch, pull request, ticket, labels and meters are not chips here: the facts that need an action are rows of the one ⋯ menu below (chat actions only), the rest live in the message box and the panel. */}
-      {multi && !focused && pendingHere > 0 ? (
-        // Icon and count only: a column header is crowded, and the title must keep its room.
-        <Tooltip label="This chat is waiting on you" className="shrink-0">
-          <span data-testid="column-pending" role="img" aria-label={`${NEEDS_YOU.label} (${pendingHere})`} aria-description="This chat is waiting on you" className={cn(chip, 'shrink-0 gap-0.5 px-1 tabular-nums text-foreground')}>
-            <ShieldAlert aria-hidden />{pendingHere}
-          </span>
-        </Tooltip>
-      ) : null}
-      {/* ticket 147: the running cost only for a metered account (API key, Bedrock, Vertex, gateway). On a subscription the
-          chat is included in the plan: no dollar figure, and the context meter beside this says what is in context.
-          totalTokens is every turn's input + output summed (each turn re-sends the conversation), so it is labelled
-          "processed", never shown as if it were the context size. */}
-      {/* ticket 662: the chat's total on the app's clock; the hover text has turns, steps, tokens and cost where reported. */}
-      {/* Needs you is the status. A second "Worked 1m" beside it is another voice in the same header. */}
-      {usage && metered && !inBar ? (
-        <Tooltip label={usageTitle}>
-          <span data-testid="session-usage" className={cn(chip, 'tabular-nums')} aria-description={usageTitle}>
-            {hasCost(usage) && usage.totalCostUsd !== null ? formatUsd(usage.totalCostUsd) : `${formatTokens(usage.totalTokens)} processed`}
-          </span>
-        </Tooltip>
-      ) : null}
-      {/* Needs you (an approval, a question, an error) owns the header. A finished reply is still your turn to type, and Chat | CLI stays: it is the switch for every CLI that can hand off. */}
-      {/* Fixed slot. The status pill and this control both stay: dropping the control made the icons jump between chats. A waiting chat dims it. The reason sits on a wrapper, because a disabled button does not receive hover. The dim is the shared disabled opacity over the full ink, so it is measurably weaker than the live control and stays above the 3:1 icon floor in both themes (the muted ink at that opacity falls under it on a light header). */}
-      {/* ticket 1259 (header): in the bar the switch shows only while the chat is shown as its terminal (the way back, ⌘⇧.).
-          Showing it as a terminal is ⋯ ▸ Show terminal (chatActions `showTerminal`), so the bar's right zone is the panels and ⋯. */}
-      {/* ticket 1273: a chat group's header is narrow: like the bar, it shows the switch only while the chat is shown as its terminal (⋯ has Show terminal). */}
-      {/* ticket 1570: the switch is always visible (owner, 2 Dec 2026), also in the top bar and in a chat column: two icons, Chat | Terminal, the same
-          action as ⋯ ▸ Show terminal / Show chat (`switchSurface`). Where the chat cannot offer the terminal now, its icon stays in place, dimmed, with the reason on hover. */}
-      {/* ticket 1570: one labelled two-part switch in every place the header is drawn (bar, column, pop-out); where the chat cannot offer the terminal now, Terminal stays in place, dimmed, with the reason on hover. */}
-      {toggle.state !== 'hidden' ? (
-        <span data-terminal-hold={terminalHold !== null && !chatTerm ? '' : undefined} className="inline-flex shrink-0">
-          <Segmented<ChatSurface> label={CHAT_TERMINAL.copy.switchLabel} className={cn('shrink-0 flex-nowrap', noDrag)} value={chatTerm ? 'terminal' : 'chat'} size="xs"
-            options={[
-              { value: 'chat', label: CHAT_TERMINAL.copy.chatLabel, hint: withKey(CHAT_TERMINAL.copy.chatHint, keysFor('chat.back')), testId: 'chat-cli-chat' },
-              { value: 'terminal', label: CHAT_TERMINAL.copy.terminalLabel, hint: terminalHold && !chatTerm ? terminalHold : withKey(toggle.hint, keysFor('chat.showTerminal')), disabled: terminalHold !== null && !chatTerm, testId: 'chat-cli-toggle' }]}
-            onValueChange={switchSurface} />
-        </span>
-      ) : null}
-      {/* ticket 1570: the chat's measured total as one quiet chip after the switch; nothing measured, or a narrow header: nothing. */}
-      {rowW !== null && rowW < TOP_BAR.measuredFrom ? null : <MeasuredChip sessionId={sessionId} withSteps className="shrink-0 text-xs text-muted-foreground" />}
-      {/* ticket 1570: the title sizes to its text so the switch sits beside it; this spacer keeps the controls after it at the far end. */}
-      <span aria-hidden className="min-w-0 flex-1" />
-      {/* ticket 62: background tasks / subagents of this chat, and how full its context window is.
-          :empty misses the newline text nodes between these children, which would stay a flex item and open the icon pitch. */}
-      <span className={cn('flex shrink-0 items-center gap-0.5 [&:not(:has(*))]:hidden', noDrag)}>
-        {/* ticket 504: an Antigravity chat is only a terminal (no composer), so its Chat settings (CLI, account, plan, what it leaves to its terminal) sit here. */}
-        {agyChat ? <ChatSettingsChip toolbar={false} compact={rowW !== null && rowW < LAYOUT.headerPhoneLabelMinWidth} /> : null}
-        {/* ticket 632 (W1): at rest the header holds the title, Chat | Terminal and ⋯. These show only while they have something to say:
-            the agent's checklist, work left running (while its list at the foot is out of view), a context past the warn level. */}
-        <RunningTray sessionId={sessionId} open={jobsOpen} onOpenChange={setJobsOpen} anchor={moreRef} chip={false} />
-        {/* The header meter already draws the percent. This stays for the chat menu's Context window, with no second chip. */}
-        <ContextMeter sessionId={sessionId} showChip={false} open={contextOpen} onOpenChange={setContextOpen} anchor={moreRef} />
-        {/* ticket 626 / ticket 1176 (H1): "cache warm ~Nm" moved into the meter button's hover text (ChatHeaderMeter). */}
-      </span>
       {/* ticket 632 (H7): no width button here: ⌃⌘W and the chat menu's Chat width set it (a hidden header puts the button in the composer). */}
       {/* ticket 58: no model / mode chips here — the composer right below shows (and changes) both. */}
-      {inBar && moreEl ? createPortal(moreSpan, moreEl) : moreSpan}
+      {/* ticket 1771: the top bar owns the right group (its panel buttons and ⋯ are there); in a column, pop-out or embedded header it is drawn here. */}
+      {inBar && trailEl ? createPortal(trail, trailEl) : null}
+      {inBar && moreEl ? createPortal(moreSpan, moreEl) : null}
+      {inBar && trailEl ? null : inBar ? (
+        <>
+          <span aria-hidden className="min-w-0 flex-1" />
+          {trail}
+          {moreEl ? null : moreSpan}
+        </>
+      ) : (
+        <div data-testid="header-right" className="ml-auto flex shrink-0 items-center gap-2">
+          {trail}
+          {moreSpan}
+          {multi && scope ? <PanelToggles /> : null}
+          {multi && scope ? <CloseColumn column={scope.column} className="ml-1" /> : null}
+        </div>
+      )}
       {rules && rules.channel !== 'none' && rulesOpen ? <RulesDialog rules={rules} open onOpenChange={setRulesOpen} /> : null}
       {/* Far end, away from the chat menu: closing a column never touches the chat (it keeps running). */}
       {/* ticket 1273: a chat group carries its own pane buttons (lit for its own panes only), then its close at the far end. */}
-      {multi && scope ? <PanelToggles /> : null}
-      {multi && scope ? <CloseColumn column={scope.column} className="ml-1" /> : null}
       {handoff.dialog}
       {mcpOpen ? (
         <Dialog open onOpenChange={setMcpOpen} title={MCP.copy.title} description="The tool servers this chat's Claude Code has.">
