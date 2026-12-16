@@ -614,14 +614,14 @@ export function CommandPalette() {
         <input ref={input} aria-label={prompt} placeholder={prompt}
           aria-controls={LIST_ID} aria-activedescendant={activeId ? optionDomId(LIST_ID, activeId) : undefined}
           value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={onKeyDown}
-          className="min-h-control-xs min-w-0 flex-1 rounded-sm bg-transparent text-base outline-none focus-ring placeholder:text-muted-foreground" />
+          className="min-h-control-xs min-w-0 flex-1 rounded-sm bg-transparent text-read outline-none focus-ring placeholder:text-muted-foreground" />
       </div>
       {!recentOnly && !chatScope ? (
         <div data-testid="palette-kinds" className="flex shrink-0 items-center gap-2 border-b border-border px-3 pb-1.5">
           <Tabs label={PALETTE_VIEW.copy.filters} value={kind} onValueChange={pickKind}
             items={kinds.map((k) => ({ value: k, label: PALETTE_VIEW.copy.kinds[k], title: PALETTE_VIEW.copy.kindKeys, keys: 'tab', testId: `palette-kind-${k}` }))} />
           <Tooltip label={PALETTE_VIEW.copy.prefixesTip} className="ml-auto min-w-0">
-            <span data-testid="palette-prefixes" className="block min-w-0 truncate whitespace-pre text-2xs text-subtle-foreground">{PALETTE_VIEW.copy.prefixes}</span>
+            <span data-testid="palette-prefixes" className="block min-w-0 truncate whitespace-pre text-meta text-subtle-foreground">{PALETTE_VIEW.copy.prefixes}</span>
           </Tooltip>
         </div>
       ) : null}
@@ -651,7 +651,7 @@ export function CommandPalette() {
           })} />
         )}
       </div>
-      <footer className="flex shrink-0 flex-nowrap items-center gap-x-3 border-t border-border px-4 py-1 text-2xs text-muted-foreground">
+      <footer className="flex shrink-0 flex-nowrap items-center gap-x-3 border-t border-border px-4 py-1 text-meta text-muted-foreground">
         <div className="flex min-w-0 flex-1 items-center gap-x-3 overflow-hidden">
         <span className="flex shrink-0 items-center gap-1"><Kbd keys="up" /><Kbd keys="down" /> Move</span>
         <span className="flex items-center gap-1"><Kbd keys="enter" /> Open</span>
