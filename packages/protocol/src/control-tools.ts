@@ -264,6 +264,7 @@ export const CONTROL_TOOLS: readonly ControlTool[] = [
   }),
   t('idx_chat_interrupt', 'chats', 'change', true, 'Stop a chat\'s turn', 'Stop what a chat is doing now. The chat and its history stay.', { chatId }),
   t('idx_chat_archive', 'chats', 'undoable', true, 'Archive a chat', 'Move a chat to Archive (never deleted; undo brings it back).', { chatId }),
+  t('idx_chat_dismiss_error', 'chats', 'change', true, 'Dismiss a chat\'s error', 'Clear the red Needs you mark of a chat that failed. The chat, its messages and the error text stay; nothing is deleted. A chat cannot do this to itself.', { chatId }),
   t('idx_chat_rename', 'chats', 'undoable', true, 'Rename a chat', 'Give a chat a new title.', { chatId, title: z.string().min(1).max(L.titleMaxChars) }),
   t('idx_chat_set', 'chats', 'undoable', true, 'Change a chat\'s model or mode', 'Change the model and/or permission mode of a chat. Takes effect at its next turn.', {
     chatId, model: z.string().min(1).max(200).optional(), mode: mode.optional(),

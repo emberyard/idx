@@ -63,7 +63,7 @@ export function buildShortChatMenu(acts: readonly ChatAction[], x: ChatMenuExtra
   return oneLine([
     ...group('chat', CHAT_MENU.groups.chat, [...pick('rename', 'pin', 'fork'), ...copyGroup, ...pick('archive')]),
     ...group('view', CHAT_MENU.groups.view, pick('showTerminal', 'showChat', 'popOut', 'dockBack', 'goToWindow')),
-    ...group('work', CHAT_MENU.groups.work, pick(...(x.inFront ? (['retry'] as const) : []), 'stop', ...(x.inFront ? (['rewind'] as const) : []))),
+    ...group('work', CHAT_MENU.groups.work, pick(...(x.inFront ? (['retry'] as const) : []), 'dismissError', 'stop', ...(x.inFront ? (['rewind'] as const) : []))),
     ...group('panels', CHAT_MENU.panels, x.panels ?? []),
     sep('sep-all'),
     all,
@@ -86,7 +86,7 @@ export function buildFullChatMenu(acts: readonly ChatAction[], x: ChatMenuExtras
       ...(x.extra ?? []),
       ...(copy.length > 0 ? [{ kind: 'item' as const, id: 'copy-group', label: CHAT_MENU.copy, icon: Copy, submenu: copy, onSelect: () => undefined }] : []),
       ...more,
-      ...pick('stop', ...(x.inFront ? (['rewind'] as const) : [])),
+      ...pick('dismissError', 'stop', ...(x.inFront ? (['rewind'] as const) : [])),
     ]);
     return oneLine(tidyChatMenu([
       ...top,
@@ -105,6 +105,6 @@ export function buildFullChatMenu(acts: readonly ChatAction[], x: ChatMenuExtras
     { kind: 'item', id: 'more-group', label: CHAT_MENU.more, icon: Ellipsis, submenu: [...pick('showTerminal', 'showChat', 'runShell'), ...(x.more ?? [])], onSelect: () => undefined },
     ...(x.extra ?? []),
     sep('sep-end'),
-    ...pick('stop', ...(x.inFront ? (['rewind'] as const) : []), 'archive'),
+    ...pick('dismissError', 'stop', ...(x.inFront ? (['rewind'] as const) : []), 'archive'),
   ]));
 }

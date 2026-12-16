@@ -1,5 +1,5 @@
-import { CHAT_ACTIONS, CHAT_MEMORY, CHAT_STOP, CLI_FEATURES, MENU_DANGER, MODEL_SWITCHER, OBSERVER, TURN, type ChatActionId, type ChatActionSurface, keysFor, type ShortcutId } from '#config';
-import { Archive, ArrowDownToLine, Undo2, Columns2, Copy, GitBranch, GitFork, MessageSquare, Pencil, PictureInPicture2, Pin, PinOff, Play, PowerOff, RefreshCw, Rewind, SquareTerminal, type LucideIcon } from 'lucide-react';
+import { CHAT_ACTIONS, CHAT_MEMORY, CHAT_STOP, STOP_ERROR, CLI_FEATURES, MENU_DANGER, MODEL_SWITCHER, OBSERVER, TURN, type ChatActionId, type ChatActionSurface, keysFor, type ShortcutId } from '#config';
+import { Archive, ArrowDownToLine, BellOff, Undo2, Columns2, Copy, GitBranch, GitFork, MessageSquare, Pencil, PictureInPicture2, Pin, PinOff, Play, PowerOff, RefreshCw, Rewind, SquareTerminal, type LucideIcon } from 'lucide-react';
 import type { MenuEntry } from '../ui';
 import type { Message } from '../host/rpc';
 import type { IdxState } from '../store/store';
@@ -10,6 +10,7 @@ import { isAntigravityAgent } from '../store/profiles';
 import { chatTerminalToggle, type ChatTerminalToggle } from './chatTerminalToggle';
 import { buildTimeline } from './timeline';
 import { turnFor } from '../store/turn';
+import { waitCauseOf } from '../store/needsYou';
 import { measuredCost } from '../store/observer';
 import { usePrefs } from '../theme/prefs';
 import { lastAnswerMarkdown } from './transcriptMarkdown';
@@ -66,6 +67,8 @@ export interface ChatFacts {
   forkToCli?: boolean;
   /** ticket 1587 (rename): a CEO or Team Lead chat that carries the person's own name (Use the default name is offered). */
   masterNamed?: boolean;
+  /** ticket 1753: the chat waits on you because it failed (a red Needs you mark the person can clear). Absent = no. */
+  errorWaiting?: boolean;
   /** ticket 1587: a CEO or Team Lead chat: always pinned (no Pin row), not archived from a menu. */
   coordinator?: boolean;
   /** ticket 1587: a CEO or Team Lead with no chat yet (a draft until the first send): it can leave for its own window; nothing else applies. */
@@ -88,6 +91,8 @@ export interface ChatActionOps {
   retry(promptId: string): void;
   rewind(): void;
   stop(): void;
+  /** ticket 1753: clear the failed chat's Needs you mark (the chat and its text stay). */
+  dismissError?(): void;
   archive(): void;
   popOut(): void;
   /** `viewId` is the popped-out window seen from the main window; null inside that window. */
@@ -133,7 +138,7 @@ export interface ChatAction {
 const DANGER: Partial<Record<ChatActionId, string>> = { retry: MENU_DANGER.retry, rewind: MENU_DANGER.rewind, stop: MENU_DANGER.stop, archive: MENU_DANGER.archive };
 
 const ICON: Partial<Record<ChatActionId, LucideIcon>> = {
-  rename: Pencil, pin: Pin, unpin: PinOff, fork: GitFork, forkTo: GitBranch, retry: RefreshCw, rewind: Rewind, stop: PowerOff, archive: Archive,
+  rename: Pencil, pin: Pin, unpin: PinOff, fork: GitFork, forkTo: GitBranch, retry: RefreshCw, rewind: Rewind, stop: PowerOff, dismissError: BellOff, archive: Archive,
   showTerminal: SquareTerminal, showChat: MessageSquare, popOut: PictureInPicture2, dockBack: ArrowDownToLine, goToWindow: PictureInPicture2,
   openColumn: Columns2, copyAnswer: Copy, runShell: Play, copyTranscript: Copy, copyMarkdown: Copy, copyId: Copy, copyResume: Copy, bringBack: Undo2,
 };
@@ -162,6 +167,7 @@ export function chatFacts(st: IdxState, sessionId: string, o: { inFront: boolean
     parked: usePrefs.getState().parked[sessionId] !== undefined,
     chatSnoozed: st.snoozes[sessionId] !== undefined,
     simpler: isSimpler(),
+    errorWaiting: waitCauseOf(st, session) === 'error',
     forkToCli: labs.allows(CHAT_MEMORY.labId, { projectId: session.projectId }),
     masterNamed: session.role === 'master' && session.masterName !== undefined,
     ...(session.role === 'master' ? { coordinator: true } : {}),
@@ -247,6 +253,8 @@ function addTail(f: ChatFacts, ops: ChatActionOps, add: Add): void {
   add('rewind', ops.rewind, { disabled: rewindReason !== undefined, ...(rewindReason ? { reason: rewindReason } : {}) });
   // ticket 232: frees this chat's memory and keeps it in the list; a busy chat asks first.
   add('stop', ops.stop, { disabled: !f.live, ...(f.live ? {} : { reason: CHAT_STOP.copy.menuAlready }) });
+  // ticket 1753: a failed chat can clear its red mark; the row stays in place, dimmed with the reason, when there is none.
+  if (ops.dismissError) add('dismissError', ops.dismissError, f.errorWaiting ? { hint: STOP_ERROR.dismissHint } : { disabled: true, reason: R.noError });
   add('archive', ops.archive, f.coordinator ? { disabled: true, reason: R.coordinatorArchive } : {});
   if (ops.summarise) {
     const ready = f.hasMessages || f.started;

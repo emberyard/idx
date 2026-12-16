@@ -435,7 +435,7 @@ export const TOOL_SCOPE: Readonly<Record<string, readonly ToolReach[]>> = {
   idx_read_chat: CEO_READS, idx_worker_review: CEO_READS,
   // Acting tools.
   idx_work_add: ACT, idx_work_update: ACT, idx_ask_note: ACT, idx_ask_update: ACT, idx_worker_start: ACT, idx_worker_stop: ACT, idx_worker_note: ACT, idx_worker_set: ACT,
-  idx_worker_bring_in: ACT, idx_team_lead: ACT, idx_chat_open: ACT, idx_chat_create: ACT, idx_chat_send: ACT, idx_chat_interrupt: ACT, idx_chat_archive: ACT,
+  idx_worker_bring_in: ACT, idx_team_lead: ACT, idx_chat_open: ACT, idx_chat_create: ACT, idx_chat_send: ACT, idx_chat_interrupt: ACT, idx_chat_archive: ACT, idx_chat_dismiss_error: ACT,
   idx_chat_rename: ACT, idx_chat_set: ACT, idx_job_stop: ACT, idx_approval_answer: ACT, idx_browser: ACT,
 };
 const CALLER_INDEX: Readonly<Record<ScopeCaller, number>> = { ordinary: 0, teamLead: 1, ceo: 2 };
