@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
-import { CONTROL_GROUPS, CONTROL_SETTINGS, controlChatState } from '../src/config-control.js';
+import { CONTROL_GROUPS, CONTROL_SETTINGS, PERSON_ONLY, SCOPED_REFUSED_TOOLS, controlChatState } from '../src/config-control.js';
 import { CONTROL_TOOLS } from '../src/control-tools.js';
 import { MASTER_CHAT } from '../src/config-master.js';
 import { HostSettings } from '../src/schemas/entities.js';
@@ -40,11 +40,24 @@ describe('IDX-932 control catalogue (contract)', () => {
     for (const [k, row] of Object.entries(CONTROL_SETTINGS)) if (/^mcp/.test(k)) expect(row.access, k).toBe('hidden');
   });
 
-  it('paths to programs, approval and trust settings, and text sent to every chat need "Act for me"', () => {
+  it('IDX-1747: every setting declares its class; a person-only row names its reason; nothing is left in the old "dangerous" middle', () => {
     for (const [k, row] of Object.entries(CONTROL_SETTINGS)) {
-      if (/Path$|^approval|^autonomous|^agentsControl|^workingRules$|^workingRulesByProject|^layeredDefaults|^intelFilesEnabled|^quietFiles/.test(k) && row.access !== 'hidden') expect(row.access, k).toBe('dangerous');
+      expect(['change', 'person', 'hidden'], k).toContain(row.access);
+      if (row.access === 'person') expect(Object.keys(PERSON_ONLY.why), k).toContain(row.why);
+      else expect(row.why, k).toBeUndefined();
       if (row.access !== 'hidden') expect(row.help, k).not.toBe('');
     }
+  });
+
+  it('IDX-1747: what a chat can never change: approvals, trust, Run without asking, program paths, email keys and senders, rules sent to every chat, recording, needs-you alerts, wider access', () => {
+    for (const [k, row] of Object.entries(CONTROL_SETTINGS)) {
+      if (row.access === 'hidden') continue;
+      if (/Path$|^approval|^autonomous|^agentsControl|^workingRules|^layeredDefaults|^intelFilesEnabled|^quietFiles|^bypassNotice|^emailDomain$|^emailSenders$|^usageTracking$|^read[A-Z][a-z]+Usage$|^notifyAttention$|^notifyKind(Approval|Question|Failure|Worker)$|^notifyQuiet|^shellMode$|^projectMemory$|^spendAlerts$/.test(k)) {
+        expect(row.access, k).toBe('person');
+      }
+    }
+    // Approving and phone alerts stay refused for a chat's tool server; settings and Undo are held by the class instead.
+    expect([...SCOPED_REFUSED_TOOLS].sort()).toEqual(['idx_alerts_set', 'idx_approval_answer']);
   });
 
   it('every default that is not "built-in" is a valid value of its setting', () => {

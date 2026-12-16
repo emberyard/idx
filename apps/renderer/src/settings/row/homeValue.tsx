@@ -104,6 +104,15 @@ function useHostLoad(enabled: boolean): HostState {
     chain.current = run.then(() => undefined, () => undefined);
     return settle(mine, run, "Setting wasn't reset");
   }, [client, settle]);
+  // ticket 1747: a change made anywhere (another window, a chat through the tools) reaches this page at once. The host's answer is newer than
+  // any write of ours still in flight, so it wins, and that write's own event follows with the record that includes it.
+  useEffect(() => {
+    if (!enabled) return;
+    return client.on('settings.changed', (ev) => {
+      const mine = ++epoch.current;
+      apply(mine, (ev.settings ?? {}) as HostSettings);
+    });
+  }, [client, enabled, apply]);
   const peek = useCallback(() => dataRef.current, []);
   return useMemo(() => ({ status, data, peek, patch, reset }), [status, data, peek, patch, reset]);
 }

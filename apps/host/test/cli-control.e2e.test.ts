@@ -68,10 +68,10 @@ describe('IDX-932 CLI control surface on a real host', { timeout: 30_000 }, () =
   it('on when unset; an explicit off refuses everything; run chats is on by default and an explicit off is refused', async () => {
     const r = await rig();
     expect(await r.data('idx_status')).toMatchObject({ projects: 0, chats: 0 });
-    expect(await r.code('idx_settings_set', { key: 'composerVim', value: true })).toBe('not_allowed');
-    expect((await r.app.call('settings.get', {})).composerVim).toBeUndefined();
-    await r.fdata('idx_settings_set', { key: 'composerVim', value: true });
+    // IDX-1747: "Change settings" is on when unset, and an agent may change an ordinary setting; a person-only one stays refused.
+    await r.data('idx_settings_set', { key: 'composerVim', value: true });
     expect((await r.app.call('settings.get', {})).composerVim).toBe(true);
+    expect(await r.code('idx_settings_set', { key: 'workingRulesEnabled', value: false })).toBe('not_allowed');
     // IDX-1646: Run chats is on when unset (the switch lets the call through; the made-up project is what fails), and a stored Off is refused.
     expect(await r.code('idx_chat_create', { projectId: '11111111-1111-4111-8111-111111111111', cli: 'claude' })).toBe('not_found');
     await r.app.call('settings.set', { mcpControlChats: false });
@@ -144,18 +144,25 @@ describe('IDX-932 CLI control surface on a real host', { timeout: 30_000 }, () =
     const r = await rig();
     await r.app.call('labs.set', { id: CLI_BRIDGE.labId, state: 'on' });
     await r.app.call('settings.set', switches(['settings']));
-    // IDX-1334: an agent's tool server changes no setting, alert or undo, with the switch on or off.
-    for (const [tool, args] of [['idx_settings_set', { key: 'keepAwake', value: 'never' }], ['idx_settings_reset', { key: 'keepAwake' }], ['idx_alerts_set', {}], ['idx_undo', { changeId: 'x' }]] as const) {
-      expect(await r.code(tool, args), tool).toBe('not_allowed');
+    // IDX-1747: an agent's tool server changes an ordinary setting; a person-only one, phone alerts and an Undo of a change it did not make are refused.
+    const seen: unknown[] = [];
+    r.app.on('settings.changed', (p) => seen.push(p));
+    expect(await r.data('idx_settings_set', { key: 'composerVim', value: true })).toMatchObject({ changed: true });
+    expect((await r.app.call('settings.get', {})).composerVim).toBe(true);
+    for (const [tool, args] of [['idx_settings_set', { key: 'usageTracking', value: false }], ['idx_settings_reset', { key: 'notifyAttention' }], ['idx_alerts_set', {}], ['idx_undo', { changeId: 'x' }]] as const) {
+      expect(await r.code(tool, args), tool).toBe(tool === 'idx_undo' ? 'not_found' : 'not_allowed');
     }
+    expect((await r.app.call('settings.get', {})).usageTracking).toBeUndefined();
+    await new Promise((res) => setTimeout(res, 50));
+    expect(seen).toContainEqual(expect.objectContaining({ keys: ['composerVim'], settings: expect.objectContaining({ composerVim: true }) }));
     expect((await r.app.call('settings.get', {})).keepAwake).toBeUndefined();
     const set = await r.fdata('idx_settings_set', { key: 'keepAwake', value: 'never' });
     expect((await r.app.call('settings.get', {})).keepAwake).toBe('never');
     await r.fdata('idx_undo', { changeId: set.changeId });
     expect((await r.app.call('settings.get', {})).keepAwake).toBeUndefined();
-    await r.fdata('idx_settings_set', { key: 'notifySound', value: true });
-    await r.fdata('idx_settings_reset', { key: 'notifySound' });
-    expect((await r.app.call('settings.get', {})).notifySound).toBeUndefined();
+    await r.fdata('idx_settings_set', { key: 'keepAwake', value: 'always' });
+    await r.fdata('idx_settings_reset', { key: 'keepAwake' });
+    expect((await r.app.call('settings.get', {})).keepAwake).toBeUndefined();
     expect(await r.fcode('idx_settings_set', { key: 'mcpDangerous', value: true })).toBe('not_allowed');
     expect((await r.app.call('settings.get', {})).mcpDangerous).toBeUndefined();
     const listed = (await r.data('idx_settings_list')).settings as Array<{ key: string }>;

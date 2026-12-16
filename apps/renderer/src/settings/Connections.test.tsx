@@ -88,11 +88,11 @@ describe('Settings ▸ Connections (audit Later)', () => {
     await waitFor(() => expect(document.querySelector('[data-cli-access-toggle]')).not.toBeNull());
     await act(async () => { (document.querySelector('[data-cli-access-toggle]') as HTMLElement).click(); });
     await screen.findByRole('switch', { name: 'Run chats' });
-    for (const k of ['mcpReadTools', 'mcpReadChats', 'mcpControlChats', 'projectMemory', 'recallTools', 'workersAtOnce']) {
+    for (const k of ['mcpReadTools', 'mcpReadChats', 'mcpWriteSettings', 'mcpControlChats', 'projectMemory', 'recallTools', 'workersAtOnce']) {
       expect(document.querySelectorAll(`[data-setting-key="${k}"]`), k).toHaveLength(1);
     }
-    // IDX-1334: an agent can never use these two, so they are not shown as switches.
-    for (const k of ['mcpWriteSettings', 'mcpDangerous']) expect(document.querySelectorAll(`[data-setting-key="${k}"]`), k).toHaveLength(0);
+    // IDX-1334: an agent can never use Act for me, so it is not shown as a switch (ticket 1747: Change settings is shown again).
+    for (const k of ['mcpDangerous']) expect(document.querySelectorAll(`[data-setting-key="${k}"]`), k).toHaveLength(0);
     expect(document.querySelector('[data-settings-section="Workers"]')).toHaveTextContent(LEAD.capLabel);
     const titles = [...document.querySelectorAll('[data-settings-section]')].map((e) => (e as HTMLElement).dataset.settingsSection);
     // ticket 1327: the changes log has nothing in it here, so it is not drawn.

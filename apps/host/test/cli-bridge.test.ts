@@ -1,6 +1,6 @@
 import { CLI_BRIDGE } from '@idx/protocol/config';
 import { LEAD, isLeadGate } from '@idx/protocol/config-lead';
-import { CONTROL_COPY, CONTROL_GROUPS, CONTROL_LIMITS as L, CONTROL_SETTINGS, ORCH_MCP, PROJECT_MEMORY, type ControlGroup } from '@idx/protocol/config-control';
+import { CONTROL_COPY, CONTROL_GROUPS, CONTROL_LIMITS as L, CONTROL_SETTINGS, ORCH_MCP, PERSON_ONLY, PROJECT_MEMORY, SCOPED_COPY, type ControlGroup } from '@idx/protocol/config-control';
 import { CONTROL_TOOLS } from '@idx/protocol/control-tools';
 import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
 import { MASTER_CHAT } from '@idx/protocol/config-master';
@@ -252,7 +252,7 @@ describe('IDX-932 CLI control surface (host side)', () => {
         expect(x.help).not.toBe('');
         expect(x.schema, String(x.key)).toBeTypeOf('object');
       }
-      expect(list.find((x) => x.key === 'claudePath')?.access).toBe('needs "Act for me"');
+      expect(list.find((x) => x.key === 'claudePath')?.access).toBe(PERSON_ONLY.access);
       expect(list.find((x) => x.key === 'composerVim')).toMatchObject({ value: false, default: false, isDefault: true, access: 'change', schema: { type: 'boolean' } });
     });
 
@@ -372,7 +372,7 @@ describe('IDX-932 CLI control surface (host side)', () => {
     });
 
     it('validates against the setting\'s own schema (type, range, enum, object shape) and size', async () => {
-      on(r, 'settings');
+      on(r, 'settings', 'dangerous');
       for (const [key, value] of [['tidyEmptyChats', 1], ['sandboxCleanupDays', true], ['sandboxCleanupDays', 1.5], ['sandboxCleanupDays', 1_000_000], ['chatIdleStopMinutes', -50],
         ['keepAwake', 'sometimes'], ['spendAlerts', { dayUsd: -1 }], ['supervisorOff', ['nope']], ['composerVim', null]] as Array<[string, unknown]>) {
         expect(await err(r.bridge.call('idx_settings_set', { key, value }), 'bad_input'), `${key}=${JSON.stringify(value)}`).toContain('was not changed');
@@ -635,7 +635,7 @@ describe('IDX-932 CLI control surface (host side)', () => {
       on(r, 'chats', 'settings');
       const res = await Promise.all([
         r.bridge.call('idx_chat_rename', { chatId: 's3', title: 'A' }), r.bridge.call('idx_chat_archive', { chatId: 's2' }),
-        r.bridge.call('idx_settings_set', { key: 'composerVim', value: true }), r.bridge.call('idx_settings_set', { key: 'notifySound', value: true }),
+        r.bridge.call('idx_settings_set', { key: 'composerVim', value: true }), r.bridge.call('idx_settings_set', { key: 'notifyFinished', value: false }),
       ]);
       expect(res.every((x) => x.ok)).toBe(true);
       expect(r.bridge.state().changes.map((c) => c.tool).sort()).toEqual(['idx_chat_archive', 'idx_chat_rename', 'idx_settings_set', 'idx_settings_set']);
@@ -705,6 +705,77 @@ describe('IDX-932 CLI control surface (host side)', () => {
 });
 
 /** IDX-1271: a lead agent through the app's own server: who calls, the swarm, workers, memory suggestions, mode ceilings and the audit. */
+describe('IDX-1747 a chat inside the app changes ordinary settings; person-only ones stay the person\'s', () => {
+  let env: TestEnv; let r: Rig; let b: CliBridge; let id: CallerIdentity;
+  const told: Array<{ keys: string[]; by: { chatId: string; changeId: string } }> = [];
+  /** A chat's own tool server: verified chat id and token, scoped connection (what every chat started in the app gets). */
+  const chat = (who: string, tool: string, a: Record<string, unknown> = {}) => b.call(tool, a, who, id.token(who), { scoped: true });
+  /** The app's own full-token helper, acting for a chat id it names. */
+  const helper = (who: string, tool: string, a: Record<string, unknown> = {}) => b.call(tool, a, who, id.token(who));
+  beforeEach(() => {
+    env = makeTestEnv(); r = rig(env); told.length = 0;
+    id = new CallerIdentity(env.deps.db);
+    b = new CliBridge({ ...(r.bridge as unknown as { d: ConstructorParameters<typeof CliBridge>[0] }).d, identity: id, settingChangedBy: (p) => { told.push(p); } });
+  });
+  afterEach(() => env.cleanup());
+
+  it('a chat changes an ordinary setting, the windows are told who did it, and the chat can Undo its own change', async () => {
+    const d = await ok(chat('s3', 'idx_settings_set', { key: 'keepAwake', value: 'never' }));
+    expect(d).toMatchObject({ key: 'keepAwake', new: 'never', changed: true });
+    expect(r.settings.get().keepAwake).toBe('never');
+    expect(told).toEqual([{ keys: ['keepAwake'], by: { chatId: 's3', changeId: d.changeId } }]);
+    expect(b.state().changes[0]).toMatchObject({ key: 'keepAwake', caller: 's3', group: 'settings' });
+    expect(await ok(chat('s3', 'idx_undo', { changeId: String(d.changeId) }))).toMatchObject({ undone: true });
+    expect(r.settings.get().keepAwake).toBeUndefined();
+    const reset = await ok(chat('s3', 'idx_settings_set', { key: 'composerVim', value: true }));
+    expect(reset.changed).toBe(true);
+    expect(await ok(chat('s3', 'idx_settings_reset', { key: 'composerVim' }))).toMatchObject({ changed: true });
+    expect(r.settings.get().composerVim).toBeUndefined();
+  });
+
+  it('every person-only setting is refused for a chat with its plain reason, set and reset, even with every switch on; nothing changes or is logged', async () => {
+    on(r, 'settings', 'dangerous');
+    const person = Object.entries(CONTROL_SETTINGS).filter(([, row]) => row.access === 'person');
+    expect(person.length).toBeGreaterThan(20);
+    for (const [key, row] of person) {
+      env.tick(60_000); // past the per-minute settings limit: every refusal here is the class, never the rate
+      const value = row.default === null || row.default === undefined ? true : row.default;
+      const why = await err(chat('s3', 'idx_settings_set', { key, value }), 'not_allowed');
+      expect(why, key).toBe(PERSON_ONLY.refused(key, PERSON_ONLY.why[row.why!]));
+      expect(await err(chat('s3', 'idx_settings_reset', { key }), 'not_allowed'), key).toContain('only the person');
+    }
+    for (const key of ['approvalTimeoutSec', 'claudePath', 'bypassNoticeKeyFile', 'workingRules', 'usageTracking', 'notifyAttention', 'notifyKindApproval', 'notifyKindQuestion', 'notifyKindFailure', 'autonomousStart', 'quietFilesAskFirst']) {
+      expect(CONTROL_SETTINGS[key]?.access, key).toBe('person');
+    }
+    expect(b.state().changes).toEqual([]);
+    expect(told).toEqual([]);
+    expect(r.settings.get().usageTracking).toBeUndefined();
+  });
+
+  it('Undo: a chat undoes only its own change, never a person-only one (even one made under its name), and an unknown caller undoes nothing', async () => {
+    on(r, 'dangerous');
+    const mine = await ok(chat('s3', 'idx_settings_set', { key: 'keepAwake', value: 'always' }));
+    expect(await err(chat('s1', 'idx_undo', { changeId: String(mine.changeId) }), 'not_allowed')).toBe(SCOPED_COPY.undoNotOwn);
+    expect(await err(b.call('idx_undo', { changeId: String(mine.changeId) }, 's3', undefined, { scoped: true }), 'not_allowed')).toBe(SCOPED_COPY.undoNotOwn);
+    expect(r.settings.get().keepAwake).toBe('always');
+    // The app's own helper changes a person-only setting for chat s3 ("Act for me" on): s3's tool server still cannot take it back.
+    const held = await ok(helper('s3', 'idx_settings_set', { key: 'notifyAttention', value: false }));
+    expect(b.state().changes[0]).toMatchObject({ key: 'notifyAttention', caller: 's3' });
+    expect(await err(chat('s3', 'idx_undo', { changeId: String(held.changeId) }), 'not_allowed')).toBe(SCOPED_COPY.undoPersonOnly);
+    expect(r.settings.get().notifyAttention).toBe(false);
+  });
+
+  it('every other guard holds: the Change settings switch, hidden settings, approvals and phone alerts', async () => {
+    r.settings.set({ mcpWriteSettings: false });
+    expect(await err(chat('s3', 'idx_settings_set', { key: 'keepAwake', value: 'never' }), 'switch_off')).toContain(CONTROL_GROUPS.settings.label);
+    on(r, 'settings', 'dangerous');
+    for (const key of ['mcpWriteSettings', 'mcpDangerous', 'workersAtOnce', 'claudeChrome']) expect(await err(chat('s3', 'idx_settings_set', { key, value: true }), 'not_allowed'), key).toContain('not a setting an agent may use');
+    expect(await err(chat('s3', 'idx_alerts_set', { deviceId: 'ph1', enabled: false }), 'not_allowed')).toBe(SCOPED_COPY.refused);
+    expect(await err(chat('s3', 'idx_approval_answer', { chatId: 's1', approvalId: 'perm1', decision: 'allow' }), 'not_allowed')).toBe(SCOPED_COPY.refused);
+    expect(r.settings.get().keepAwake).toBeUndefined();
+  });
+});
+
 describe('IDX-1271 orchestration over the agent server', () => {
   let env: TestEnv; let r: Rig; let b: CliBridge; let id: CallerIdentity; let audit: McpAudit; let mem: MemoryItems;
   const workers: OrchRow[] = [];

@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { AGENT_CHOICE_LABEL, CLI_BRIDGE, COMPOSER, DEFAULT_PROFILE_ID, PRODUCT_NAME, PROTOCOL_VERSION, UNITS, bypassConfirmedFor, phoneStartMode, type AgentChoice } from '@idx/protocol/config';
 import {
-  CONTROL_COPY, CONTROL_GROUP_IDS, CONTROL_GROUPS, CONTROL_LIMITS as L, CONTROL_SETTINGS, ORCH_MCP, PROJECT_MEMORY, SCOPED_COPY, SCOPED_REFUSED_TOOLS, controlChatState, stricterMode, MODE_STRICTNESS, NO_RUNNING, fullRunning,
+  CONTROL_COPY, CONTROL_GROUP_IDS, CONTROL_GROUPS, CONTROL_LIMITS as L, CONTROL_SETTINGS, ORCH_MCP, PERSON_ONLY, PROJECT_MEMORY, SCOPED_COPY, SCOPED_REFUSED_TOOLS, controlChatState, stricterMode, MODE_STRICTNESS, NO_RUNNING, fullRunning,
   type ChatRunning, type ChatRunningFull, type ControlGroup, type SettingRow,
 } from '@idx/protocol/config-control';
 import { ORCHESTRATION } from '@idx/protocol/config-orchestration';
@@ -104,6 +104,8 @@ export interface CliBridgeDeps {
   drive?: ((p: BrowserDriveAsk) => Promise<BrowserDriveResult>) | undefined;
   /** IDX-1716: the daily event file (idx_events / idx_day_summary read its lines). Absent = those tools answer that the feed is off. */
   events?: EventFeedReader | undefined;
+  /** IDX-1747: a chat changed a setting through the tools; every window shows one line with Undo. Absent = no line (tests, old wiring). */
+  settingChangedBy?: ((p: { keys: string[]; by: { chatId: string; changeId: string } }) => void) | undefined;
   /** Toolbox tools answer here, even when the control switch is off. Absent = those names are unknown. */
   toolbox?: ((tool: string, args: Record<string, unknown>, chatId: string | undefined) => Promise<{ text: string; isError?: boolean | undefined }>) | undefined;
 }
@@ -355,10 +357,10 @@ export class CliBridge {
       case 'idx_accounts_list': return this.accounts(a.models !== false);
       case 'idx_my_attachments': return this.myAttachments(caller, typeof a.limit === 'number' ? a.limit : H.attachments.listMax);
       case 'idx_changes_list': { const all = this.changes(); const from = pageStart(s('cursor')); return { changes: all.slice(from, from + lim()).map((c) => this.changeRow(c)), total: all.length, ...pageInfo(from, lim(), all.length) }; }
-      case 'idx_settings_set': return this.setSetting(s('key')!, a.value, sw, caller);
-      case 'idx_settings_reset': return this.resetSetting(s('key')!, sw, caller);
+      case 'idx_settings_set': return this.setSetting(s('key')!, a.value, sw, who);
+      case 'idx_settings_reset': return this.resetSetting(s('key')!, sw, who);
       case 'idx_alerts_set': return this.setAlerts(a, caller);
-      case 'idx_undo': return this.undoFor(s('changeId')!, sw);
+      case 'idx_undo': return this.undoFor(s('changeId')!, sw, who);
       case 'idx_chat_open': return this.open(s('chatId'), s('projectId'), caller);
       case 'idx_chat_create': return this.create(a, sw, caller, claimed);
       case 'idx_chat_send': return this.send(s('chatId')!, s('text')!, s('delivery') as 'queue' | 'now' | 'redirect' | undefined, claimed, sw, caller, a.attachments);
@@ -482,7 +484,7 @@ export class CliBridge {
       delete j.$schema;
       schema = j;
     } catch { schema = null; }
-    return { key, value: this.value(key, row), default: (row.default ?? null) as Json, isDefault: this.stored()[key] === undefined, access: row.access === 'dangerous' ? 'needs "Act for me"' : 'change', schema, help: row.help };
+    return { key, value: this.value(key, row), default: (row.default ?? null) as Json, isDefault: this.stored()[key] === undefined, access: row.access === 'person' ? PERSON_ONLY.access : row.access === 'dangerous' ? 'needs "Act for me"' : 'change', schema, help: row.help };
   }
 
   private async projects(includeArchived: boolean, limit: number, cursor?: string | undefined): Promise<Data> {
@@ -844,14 +846,27 @@ export class CliBridge {
     else throw new ControlError('failed', CONTROL_COPY.failed);
   }
 
-  private settingGroup(row: SettingRow, sw: Switches): ControlGroup {
-    if (row.access === 'dangerous') this.need(sw, 'dangerous');
-    return row.access === 'dangerous' ? 'dangerous' : 'settings';
+  /**
+   * IDX-1747: a person-only setting is refused for a chat's tool server (a scoped caller) with its plain reason, whatever the switches say;
+   * the app's own full-token helpers need "Act for me" for it, as for a dangerous one.
+   */
+  private settingGroup(key: string, row: SettingRow, sw: Switches, who: Caller): ControlGroup {
+    if (row.access === 'person' && who.scoped) throw new ControlError('not_allowed', PERSON_ONLY.refused(key, PERSON_ONLY.why[row.why ?? 'safety']));
+    const strict = row.access === 'dangerous' || row.access === 'person';
+    if (strict) this.need(sw, 'dangerous');
+    return strict ? 'dangerous' : 'settings';
   }
 
-  private async setSetting(key: string, value: unknown, sw: Switches, caller: string | undefined): Promise<Data> {
+  /** IDX-1747: a change a chat made shows in every window as one line with Undo. */
+  private announce(key: string, caller: string | undefined, changeId: string): void {
+    if (caller === undefined) return;
+    try { this.d.settingChangedBy?.({ keys: [key], by: { chatId: caller, changeId } }); } catch (err) { this.d.log('settings changed notice failed', err); }
+  }
+
+  private async setSetting(key: string, value: unknown, sw: Switches, who: Caller): Promise<Data> {
+    const caller = who.chat;
     const row = this.settingRow(key);
-    const group = this.settingGroup(row, sw);
+    const group = this.settingGroup(key, row, sw, who);
     if (JSON.stringify(value ?? null).length > L.valueMaxBytes) throw new ControlError('too_big', CONTROL_COPY.badValue(key, 'the value is too big.'));
     const checked = settingShape(key)!.safeParse(value);
     if (!checked.success || checked.data === undefined) throw new ControlError('bad_input', CONTROL_COPY.badValue(key, checked.success ? 'a value is needed (use idx_settings_reset for the default).' : clip(z.prettifyError(checked.error), L.errorChars)));
@@ -861,17 +876,20 @@ export class CliBridge {
     await this.applySettings({ [key]: checked.data });
     const now = this.value(key, row);
     const change = this.record({ key, from: old, to: now, tool: 'idx_settings_set', what: `Changed ${words(key)}: ${shown(old)} → ${shown(now)}`, caller, group, undo: { kind: 'setting', target: key, data: { wasSet } } });
+    this.announce(key, caller, change.id);
     return { key, old, new: now, changed: true, changeId: change.id };
   }
 
-  private async resetSetting(key: string, sw: Switches, caller: string | undefined): Promise<Data> {
+  private async resetSetting(key: string, sw: Switches, who: Caller): Promise<Data> {
+    const caller = who.chat;
     const row = this.settingRow(key);
-    const group = this.settingGroup(row, sw);
+    const group = this.settingGroup(key, row, sw, who);
     const old = this.value(key, row);
     if (this.stored()[key] === undefined) return { key, old, default: (row.default ?? null) as Json, changed: false };
     await this.resetSettings([key]);
     const now = this.value(key, row);
     const change = this.record({ key, from: old, to: now, tool: 'idx_settings_reset', what: `Reset ${words(key)} to its default (${shown(now)})`, caller, group, undo: { kind: 'setting', target: key, data: { wasSet: true } } });
+    this.announce(key, caller, change.id);
     return { key, old, new: now, default: (row.default ?? null) as Json, changed: true, changeId: change.id };
   }
 
@@ -1886,9 +1904,16 @@ export class CliBridge {
     };
   }
 
-  private async undoFor(id: string, sw: Switches): Promise<Data> {
+  private async undoFor(id: string, sw: Switches, who: Caller): Promise<Data> {
     const change = this.changes().find((c) => c.id === id);
     if (!change) throw new ControlError('not_found', CONTROL_COPY.notFound('change', clip(id, L.echoIdChars)));
+    // IDX-1747: a chat undoes only a change it made itself (a verified chat), and never one to a person-only setting.
+    if (who.scoped) {
+      if (who.chat === undefined || change.caller !== who.chat) throw new ControlError('not_allowed', SCOPED_COPY.undoNotOwn);
+      const target = change.undo?.kind === 'setting' || (change.undo === undefined && change.tool === undefined) ? (change.undo?.target ?? change.key) : undefined;
+      const row = target !== undefined && Object.hasOwn(CONTROL_SETTINGS, target) ? CONTROL_SETTINGS[target] : undefined;
+      if (change.group === 'dangerous' || row?.access === 'person' || row?.access === 'dangerous') throw new ControlError('not_allowed', SCOPED_COPY.undoPersonOnly);
+    }
     const group = (change.group ?? 'settings') as ControlGroup;
     this.need(sw, group);
     await this.undoChange(change);
