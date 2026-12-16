@@ -60,9 +60,9 @@ describe('Transcript', () => {
     // IDX-1150: the work row's open-changes button (WORK_ROW.openDiff, "Open changes" since #1149) is a 24px target. The words stay text-xs; the hit area is the control height (a minimum, so larger text grows it, IDX-1196).
     const workDiff = screen.getAllByRole('button', { name: WORK_ROW.openDiff }).find((b) => b.closest('[data-work-row]'));
     expect(workDiff).toHaveClass('min-h-control-sm');
-    const changed = screen.getByRole('region', { name: 'Changed files' });
-    expect(changed.closest('[data-fold]')).toBeNull();
-    await user.click(within(changed).getByRole('button', { name: WORK_ROW.openDiff }));
+    // ticket 1798: the changed files are a chip on the answer's action row, not a card.
+    expect(screen.queryByTestId('turn-end-card')).toBeNull();
+    await user.click(within(screen.getByTestId('changed-chip')).getByTestId('changed-chip-open'));
     expect(store.getState().diffTarget).toEqual({ sessionId: 's1', messageId: 'a2' });
     expect(store.getState().rightPanel).toEqual({ open: true, tab: 'diff' });
   });

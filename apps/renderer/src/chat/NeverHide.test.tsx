@@ -28,7 +28,7 @@ describe('never-hide rules (ticket 248)', () => {
     renderWithIdx(<Transcript sessionId="s1" />, { state: state(msgs, 'idle', { permissions: { s1: [makePermission({ id: 'perm1', sessionId: 's1' })] } }) });
     expect(insideFold(screen.getByText('All done here.'))).toBe(false);
     expect(document.querySelector('[data-answer]')).not.toBeNull();
-    const changed = screen.getByRole('region', { name: 'Changed files' });
+    const changed = screen.getByTestId('changed-chip'); // ticket 1798: the chip, not a card
     expect(changed.closest('[data-fold]')).toBeNull();
     expect(screen.getByTestId('approval-command-text')).toHaveTextContent('pnpm test');
     expect(insideFold(screen.getByTestId('approval-card'))).toBe(false);
