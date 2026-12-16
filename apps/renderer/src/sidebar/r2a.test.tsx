@@ -72,9 +72,9 @@ describe('UX-18: one stable tree, newest first', () => {
 describe('RM-22 / R2-20: a waiting chat is listed once', () => {
   it('design v5: it is in its project list once with the amber dot, and the project row shows no count', () => {
     renderWithIdx(<Sidebar />, { state: world({ ...base(), w: chat('w', 'Please answer', 1, { status: 'needs_you' }) }, { attention: [makeAttention({ sessionId: 'w', projectId: 'p1', kind: 'question', since: now })] }) });
-    // ticket 1563: once in its project list, and once more in the Needs you section above it.
-    expect(screen.getAllByText('Please answer')).toHaveLength(2);
-    expect(within(screen.getByRole('region', { name: 'Next up' })).getAllByText('Please answer')).toHaveLength(1);
+    // ticket 1768: once in its project list; the folded Next up line names the count, not the chat.
+    expect(screen.getAllByText('Please answer')).toHaveLength(1);
+    expect(within(screen.getByRole('region', { name: 'Next up' })).queryByText('Please answer')).toBeNull();
     expect(rows()).toEqual(['w', 'a', 'b', 'c']);
     expect(document.querySelector('[data-chat-row="w"] [data-row-mark-kind="needs"]')).not.toBeNull();
     expect(document.querySelector('[data-project-row="p2"] [data-badge-tone]')).toBeNull();

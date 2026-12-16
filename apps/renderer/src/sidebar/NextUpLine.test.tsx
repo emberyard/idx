@@ -6,7 +6,7 @@ import { DEFAULT_NAV } from '../store/nav';
 import { Sidebar } from './Sidebar';
 
 /*
- * ticket 1748 "Next up": one fixed line names the chat that has waited longest; the others are marked in their own project rows; the chevron unfolds the list.
+ * ticket 1748 "Next up": one fixed line names the chat that has waited longest; the others are marked in their own project rows; a click unfolds the list.
  * It finds things by test id and role, not by wording.
  */
 const now = Date.now();
@@ -35,16 +35,21 @@ describe('ticket 1748: Next up', () => {
     expect(screen.queryByTestId('needs-you-section')).toBeNull();
   });
 
-  it('names the chat that has waited longest, its project and its reason, with "1 of N"; the Needs you section is gone', () => {
+  it('names how many chats need you (1 and 2+), not one chat title; the Needs you section is gone', () => {
     renderWithIdx(<Sidebar />, { state: waiting(7) });
     const line = screen.getByTestId('next-up');
     expect(line).toHaveAttribute('data-count', '7');
-    expect(screen.getByTestId('next-up-open')).toHaveAttribute('data-session', 'w0');
-    expect(screen.getByTestId('next-up-open').closest('[data-next-up]')!.querySelectorAll('[data-row-title]').length).toBe(1); // one line: shape, label, title
-    expect(line.querySelector('[data-row-reason]')).toHaveAttribute('data-row-reason', 'approve');
-    expect(screen.getByTestId('next-up-counter')).toHaveTextContent('1 of 7');
+    const btn = screen.getByTestId('next-up-toggle');
+    expect(btn.closest('[data-next-up]')!.querySelectorAll('[data-row-title]').length).toBe(1);
+    expect(btn).toHaveTextContent('7 chats need you');
+    expect(line.querySelector('[data-row-mark-kind], [data-row-mark-shape]')).not.toBeNull(); // the leading state mark stays
     expect(screen.queryByTestId('needs-you-section')).toBeNull();
     expect(screen.queryByTestId('next-up-list')).toBeNull(); // folded at rest: no chat shown twice
+  });
+
+  it('says "1 chat needs you" for one', () => {
+    renderWithIdx(<Sidebar />, { state: waiting(1) });
+    expect(screen.getByTestId('next-up-toggle')).toHaveTextContent('1 chat needs you');
   });
 
   it('is the same height with 2 or 7 waiting (one fixed class)', () => {
@@ -56,17 +61,30 @@ describe('ticket 1748: Next up', () => {
     expect(two).toContain('h-control');
   });
 
-  it('a click opens that chat; the chevron unfolds every waiting chat in the same order, once more folds it', async () => {
+  it('a click on the line text opens and closes the list (one button with aria-expanded); the rows open their chat', async () => {
     const { user, store } = renderWithIdx(<Sidebar />, { state: waiting(4) });
-    await user.click(screen.getByTestId('next-up-toggle'));
+    const btn = screen.getByRole('button', { name: '4 chats need you' });
+    expect(btn).toHaveAttribute('aria-expanded', 'false');
+    await user.click(screen.getByText('4 chats need you'));
+    expect(btn).toHaveAttribute('aria-expanded', 'true');
     const list = screen.getByTestId('next-up-list');
     expect([...list.querySelectorAll('[data-next-up-row]')].map((e) => e.getAttribute('data-next-up-row'))).toEqual(['w0', 'w1', 'w2', 'w3']);
-    expect(within(list).getAllByText(/Waiting \d/)).toHaveLength(4);
     expect(list.querySelector('[data-next-up-row="w1"] [data-row-reason]')).toHaveAttribute('data-row-reason', 'plan');
-    await user.click(screen.getByTestId('next-up-toggle'));
-    expect(screen.queryByTestId('next-up-list')).toBeNull();
-    await user.click(screen.getByTestId('next-up-open'));
     expect(store.getState().activeProjectId).toBe('p1');
+    await user.click(within(list).getByText('Waiting 1'));
+    expect(store.getState().activeProjectId).toBe('p2');
+    await user.click(btn);
+    expect(screen.queryByTestId('next-up-list')).toBeNull();
+  });
+
+  it('Enter and Space toggle it from the keyboard', async () => {
+    const { user } = renderWithIdx(<Sidebar />, { state: waiting(3) });
+    const btn = screen.getByRole('button', { name: '3 chats need you' });
+    btn.focus();
+    await user.keyboard('{Enter}');
+    expect(screen.getByTestId('next-up-list')).toBeInTheDocument();
+    await user.keyboard(' ');
+    expect(screen.queryByTestId('next-up-list')).toBeNull();
   });
 
   it('marks every waiting chat in its own project row with the triangle at the right and its word; no edge bar, no dot, no halo, no amber fill in the sidebar', () => {
@@ -99,10 +117,10 @@ describe('ticket 1748: Next up', () => {
 
   it('the line moves on to the next chat once the first is answered (nothing opens by itself)', () => {
     const { store } = renderWithIdx(<Sidebar />, { state: waiting(3) });
-    expect(screen.getByTestId('next-up-open')).toHaveAttribute('data-session', 'w0');
+    expect(screen.getByTestId('next-up-toggle')).toHaveAttribute('data-session', 'w0');
     act(() => store.setState((s) => ({ attention: s.attention.filter((a) => a.sessionId !== 'w0'), permissions: { ...s.permissions, w0: [] }, sessions: { ...s.sessions, w0: { ...s.sessions.w0!, status: 'idle' } } })));
-    expect(screen.getByTestId('next-up-open')).toHaveAttribute('data-session', 'w1');
-    expect(screen.getByTestId('next-up-counter')).toHaveTextContent('1 of 2');
+    expect(screen.getByTestId('next-up-toggle')).toHaveAttribute('data-session', 'w1');
+    expect(screen.getByTestId('next-up-toggle')).toHaveTextContent('2 chats need you');
     expect(store.getState().activeProjectId).toBe('p1');
   });
 });
