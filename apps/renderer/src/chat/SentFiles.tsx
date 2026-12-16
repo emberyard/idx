@@ -6,7 +6,10 @@ import { basename, fileUrl } from '../lib/fileUrl';
 import { formatBytes } from '../lib/format';
 import { fileKindOf, FILE_KIND_LABEL } from '../details/fileKinds';
 import { useFileMenu } from '../files/useFileMenu';
-import { Tooltip } from '../ui';
+import { Tooltip, type MenuEntry } from '../ui';
+import { revealGroup } from '../ui/Reveal';
+import { AttachmentMoreButton } from '../attachments/AttachmentMenu';
+import { attachmentEntries } from '../attachments/attachmentRows';
 import { type FileInfo, useChatLinks } from './ChatLinks';
 import { isHtmlPath, isImagePath, resolveMentioned, sentFiles } from './links';
 import { sentCalls, type ToolCall, type WorkEntry } from './timeline';
@@ -37,11 +40,15 @@ function useInfo(abs: string): FileInfo | null {
   return info;
 }
 
+/** ticket 1764: the sent file's own rows added to the shared file menu (Copy, Send to another chat…); the menu already has Copy path. */
+const attachExtra = (abs: string): MenuEntry[] => attachmentEntries({ path: abs, name: basename(abs), kind: isImagePath(abs) ? 'image' : 'file' }, { withoutCopyPath: true });
+const moreClass = 'absolute right-1 top-1 bg-card shadow-menu';
+
 const cardBase = 'min-w-0 overflow-hidden rounded-lg border bg-card text-left transition-quick hover:bg-hover';
 
 function Thumb({ abs, info, onBroken }: { abs: string; info: FileInfo | null; onBroken: () => void }) {
   const links = useChatLinks();
-  const menu = useFileMenu<HTMLButtonElement>(() => links?.fileMenu(abs) ?? [], abs);
+  const menu = useFileMenu<HTMLButtonElement>(() => links?.fileMenu(abs, attachExtra(abs)) ?? [], abs);
   const [size, setSize] = useState<{ w: number; h: number } | null>(null);
   const maxW = SENT_FILES.thumbMaxWidth;
   const maxH = SENT_FILES.thumbMaxHeight;
@@ -65,6 +72,7 @@ function Thumb({ abs, info, onBroken }: { abs: string; info: FileInfo | null; on
           <span className="truncate text-xs text-muted-foreground tabular-nums">{facts(abs, info, size ? `${size.w}×${size.h}` : null)}{cropped ? ` · ${SENT_FILES.copy.cropped}` : ''}</span>
         </span>
       </button></Tooltip>
+      <AttachmentMoreButton name={basename(abs)} onOpen={menu.show} className={moreClass} />
       {menu.menu}
     </>
   );
@@ -74,7 +82,7 @@ function FileCard({ abs, info }: { abs: string; info: FileInfo | null }) {
   const links = useChatLinks();
   const missing = info !== null && !info.exists;
   const Icon = isHtmlPath(abs) ? Globe : FileText;
-  const menu = useFileMenu<HTMLButtonElement>(() => links?.fileMenu(abs) ?? [], abs);
+  const menu = useFileMenu<HTMLButtonElement>(() => links?.fileMenu(abs, attachExtra(abs)) ?? [], abs);
   const hint = missing ? `${FILE_OPEN.copy.missingTitle}: ${abs}` : abs;
   return (
     <>
@@ -86,6 +94,7 @@ function FileCard({ abs, info }: { abs: string; info: FileInfo | null }) {
         <span className={cn('min-w-0 truncate', missing ? 'text-muted-foreground' : 'text-foreground')}>{basename(abs)}</span>
         <span className="type-meta min-w-0 shrink truncate text-subtle-foreground">{facts(abs, info, null)}</span>
       </button></Tooltip>
+      <AttachmentMoreButton name={basename(abs)} onOpen={menu.show} className={cn(moreClass, 'top-1/2 -translate-y-1/2')} />
       {menu.menu}
     </>
   );
@@ -96,8 +105,9 @@ function SentItem({ abs, preview }: { abs: string; preview: boolean }) {
   // A picture outside every project folder cannot be read by the app's file scheme: it falls back to a card.
   const [broken, setBroken] = useState(false);
   const info = useInfo(abs);
-  if (preview && !broken && isImagePath(abs) && info?.exists !== false) return <Thumb abs={abs} info={info} onBroken={() => setBroken(true)} />;
-  return <FileCard abs={abs} info={info} />;
+  const missing = info !== null && !info.exists;
+  const card = preview && !broken && isImagePath(abs) && !missing ? <Thumb abs={abs} info={info} onBroken={() => setBroken(true)} /> : <FileCard abs={abs} info={info} />;
+  return <div data-attachment-frame {...revealGroup()} className="relative w-fit min-w-0 max-w-full">{card}</div>;
 }
 
 export function SentFilesCard({ call }: { call: ToolCall }) {

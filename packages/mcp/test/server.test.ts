@@ -25,7 +25,7 @@ const text = (r: unknown): string => ((r as { content: Array<{ text: string }> }
 /** Minimal valid arguments for each tool (forwarding checks). */
 const MIN: Record<string, Record<string, unknown>> = {
   idx_settings_get: { key: 'composerVim' }, idx_settings_set: { key: 'composerVim', value: true }, idx_settings_reset: { key: 'composerVim' },
-  idx_chat_status: { chatId: 'c1' }, idx_chat_wait: { chatId: 'c1' }, idx_alerts_set: { deviceId: 'd1', enabled: true }, idx_undo: { changeId: 'x' }, idx_chat_open: { chatId: 'c1' },
+  idx_chat_status: { chatId: 'c1' }, idx_chat_wait: { chatId: 'c1' }, idx_alerts_set: { deviceId: 'd1', enabled: true }, idx_undo: { changeId: 'x' }, idx_chat_open: { chatId: 'c1' }, idx_chat_attach: { chatId: 'c1', attachments: ['u1:p0'] },
   idx_chat_create: { projectId: '11111111-1111-4111-8111-111111111111', cli: 'claude' }, idx_chat_send: { chatId: 'c1', text: 'hi' }, idx_chat_interrupt: { chatId: 'c1' },
   idx_chat_pin: { chatId: 'c1', pinned: true }, idx_chat_put_away: { chatId: 'c1' }, idx_chat_bring_back: { chatId: 'c1' }, idx_chat_move: { chatId: 'c1', sectionId: null },
   idx_project_pin: { projectId: '11111111-1111-4111-8111-111111111111', pinned: true }, idx_project_order: { projectIds: ['11111111-1111-4111-8111-111111111111'] }, idx_project_rename: { projectId: '11111111-1111-4111-8111-111111111111', name: 'n' },

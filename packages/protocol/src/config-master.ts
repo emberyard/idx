@@ -390,6 +390,8 @@ export const MASTER_HANDOFF = {
     tooBig: (name: string, label: string): string => `${name} is over ${label}, so it was not passed on.`,
     /** Said with every answer that handed pictures on: an agent that cannot take them says so in its own chat, in the app's own words (`ACP_TURN.imagesLeftOut`, the Codex model notice). */
     pictureNote: `A picture the agent cannot take stays on the message and the agent says so in that chat. (${ACP_TURN.imagesLeftOut.replace('{cli}', 'An agent')})`,
+    attachArchived: 'That chat is archived. Undo the archive (idx_undo) or pick another chat.',
+    attachNote: 'The files are in that chat\'s message box as attachments. Nothing was sent: the person reads them there and sends.',
     listNote: 'Pass the ids in `attachments` of idx_chat_send, idx_worker_start or idx_worker_note. The target gets them as if the person had attached them there.',
     unknownModel: (model: string, account: string): string => `${model} is not a model ${account} offers now. List them with idx_accounts_list.`,
     noModelList: (account: string): string => `The app has no model list for ${account} yet, so it will not run a model by name. Leave the model empty, or ask the person to open the model picker once.`,
@@ -435,7 +437,7 @@ export const TOOL_SCOPE: Readonly<Record<string, readonly ToolReach[]>> = {
   idx_read_chat: CEO_READS, idx_worker_review: CEO_READS,
   // Acting tools.
   idx_work_add: ACT, idx_work_update: ACT, idx_ask_note: ACT, idx_ask_update: ACT, idx_worker_start: ACT, idx_worker_stop: ACT, idx_worker_note: ACT, idx_worker_set: ACT,
-  idx_worker_bring_in: ACT, idx_team_lead: ACT, idx_chat_open: ACT, idx_chat_create: ACT, idx_chat_send: ACT, idx_chat_interrupt: ACT, idx_chat_archive: ACT, idx_chat_dismiss_error: ACT,
+  idx_worker_bring_in: ACT, idx_team_lead: ACT, idx_chat_open: ACT, idx_chat_create: ACT, idx_chat_send: ACT, idx_chat_attach: ACT, idx_chat_interrupt: ACT, idx_chat_archive: ACT, idx_chat_dismiss_error: ACT,
   idx_chat_rename: ACT, idx_chat_set: ACT, idx_job_stop: ACT, idx_approval_answer: ACT, idx_browser: ACT,
   // Ticket 1747: organising the sidebar.
   idx_chat_pin: ACT, idx_chat_put_away: ACT, idx_chat_bring_back: ACT, idx_chat_move: ACT, idx_project_pin: ACT, idx_project_order: ACT, idx_project_rename: ACT, idx_project_colour: ACT, idx_sidebar_fold: ACT,

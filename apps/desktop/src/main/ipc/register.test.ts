@@ -46,6 +46,7 @@ function setup() {
     saveClipboardImage: vi.fn(async () => '/data/screenshots/u.png'),
     prepareAttachments: vi.fn(async (paths: readonly string[]) => paths.map((p) => ({ path: p, ok: true as const, kind: 'file' as const, sendPath: p, size: 1 }))),
     revealInFinder: vi.fn(),
+    copyFileToClipboard: vi.fn(async () => ({ ok: true as const })),
     openInEditor: vi.fn(async () => true),
     readMarkdown: vi.fn(async (p: string) => (p === '/n/a.md' ? { kind: 'text' as const, text: '# a' } : null)),
     fileThumbnail: vi.fn(async (p: string) => (p === '/n/a.pdf' ? 'data:image/png;base64,AA' : null)),
@@ -293,6 +294,15 @@ describe('registerIpc', () => {
     call(IPC.bootstrap, e, 'x');
     expect(e.returnValue).toBeNull();
   });
+  it('IDX-1764 copyFileToClipboard: absolute path and image|file only, trusted window only', async () => {
+    const { d, call, ev } = setup();
+    expect(await call(IPC.copyFileToClipboard, ev(), '/p/a.png', 'image')).toEqual({ ok: true });
+    expect(d.copyFileToClipboard).toHaveBeenCalledWith('/p/a.png', 'image');
+    expect(() => call(IPC.copyFileToClipboard, ev(), 'relative', 'file')).toThrow(/invalid arguments/);
+    expect(() => call(IPC.copyFileToClipboard, ev(), '/p/a.png', 'text')).toThrow(/invalid arguments/);
+    expect(() => call(IPC.copyFileToClipboard, ev('https://evil.dev/'), '/p/a.png', 'file')).toThrow(/untrusted/);
+  });
+
   it('saveClipboardImage: trusted window only, no arguments accepted', async () => {
     const { call, ev, d } = setup();
     expect(await call(IPC.saveClipboardImage, ev())).toBe('/data/screenshots/u.png');

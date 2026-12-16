@@ -422,6 +422,8 @@ export interface IdxBridge {
     pathForFile(file: File): string;
     /** Reveal a file/folder in Finder. */
     revealInFinder(absPath: string): Promise<void>;
+    /** IDX-1764: copy one file to the system clipboard (`image`: as a picture; `file`: as a file reference). Optional: an older main has none. */
+    copyFileToClipboard?(absPath: string, as: 'image' | 'file'): Promise<{ ok: true } | { ok: false; reason: 'missing' | 'not-a-file' | 'unreadable-image' }>;
     /** Open in one of EDITORS (CLI if on PATH, else `open -a`) or the OS default; false if nothing worked. */
     openInEditor(absPath: string, editor: EditorChoice): Promise<boolean>;
     /** IDX-634: per path (absolute or `~/…`): a readable file or folder, or null. Optional: an older main has none. */

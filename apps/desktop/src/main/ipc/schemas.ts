@@ -129,6 +129,7 @@ export const IPC_ARGS = {
   [IPC.saveClipboardImage]: z.tuple([]),
   [IPC.prepareAttachments]: z.tuple([z.array(AbsPath).min(1).max(COMPOSER.maxAttachments)]),
   [IPC.revealInFinder]: z.tuple([AbsPath]),
+  [IPC.copyFileToClipboard]: z.tuple([AbsPath, z.enum(['image', 'file'])]),
   [IPC.openInEditor]: z.tuple([AbsPath, EditorSchema]),
   [IPC.readMarkdown]: z.tuple([AbsPath]),
   [IPC.fileThumbnail]: z.tuple([AbsPath]),

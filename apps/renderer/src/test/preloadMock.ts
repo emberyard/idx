@@ -34,6 +34,7 @@ export function createPreloadMock(): IdxPreload {
     cancelReminder: vi.fn(async () => {}),
     reportNeedsYou: vi.fn(),
     revealInFinder: vi.fn(async () => {}),
+    copyFileToClipboard: vi.fn(async () => ({ ok: true as const })),
     openInEditor: vi.fn(async () => true),
     // ticket 634: null = "this main cannot check" (the files.tree fallback); tests that need real answers override it.
     pathInfo: vi.fn(async (): Promise<(PathInfo | null)[] | null> => null),

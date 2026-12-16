@@ -184,12 +184,13 @@ class FakeApp {
   acting(): string[] { return this.calls.map((c) => c.method).filter((m) => !/\.(list|get|messages|result|status|lastStatus|usage)$/.test(m)); }
 }
 
-interface Rig { bridge: CliBridge; settings: SettingsService; env: TestEnv; lab: { on: boolean }; app: FakeApp; revealed: unknown[]; spend: { v: { dayUsd: number; monthUsd: number } | null } }
+interface Rig { bridge: CliBridge; settings: SettingsService; env: TestEnv; lab: { on: boolean }; app: FakeApp; revealed: unknown[]; attached: Array<{ projectId: string; sessionId: string; paths: string[] }>; spend: { v: { dayUsd: number; monthUsd: number } | null } }
 function rig(env: TestEnv): Rig {
   const settings = new SettingsService(env.deps);
   const lab = { on: true };
   const app = new FakeApp();
   const revealed: unknown[] = [];
+  const attached: Array<{ projectId: string; sessionId: string; paths: string[] }> = [];
   const spend: Rig['spend'] = { v: { dayUsd: 1.5, monthUsd: 20 } };
   const labRows = (): LabRow[] => [
     { id: 'a', name: 'Alpha', what: '', writes: '', since: '0.1.0', ships: 'on', limited: { kind: 'projects' }, state: 'on', projects: [], cap: null },
@@ -201,10 +202,10 @@ function rig(env: TestEnv): Rig {
     sessions: { list: () => app.sessions.map((s) => ({ id: s.id, projectId: s.projectId, title: s.title, status: s.status, kind: s.kind })) },
     attention: { list: () => app.attention },
     spend: () => spend.v, version: '9.9.9', command: () => cliBridgeCommand({ dataDir: '/data', execPath: '/App/IDX', binPath: '/App/mcp/bin.js', embedded: true }),
-    rpc: app.rpc(settings), reveal: (p) => { revealed.push(p); },
+    rpc: app.rpc(settings), reveal: (p) => { revealed.push(p); }, attachToBox: (p) => { attached.push(p); },
     sleep: async (ms) => { env.tick(ms); },
   });
-  return { bridge, settings, env, lab, app, revealed, spend };
+  return { bridge, settings, env, lab, app, revealed, attached, spend };
 }
 const ok = async (p: Promise<R>): Promise<Record<string, unknown>> => { const r = await p; expect(r.ok, JSON.stringify(r)).toBe(true); return (r as { data: Record<string, unknown> }).data; };
 const err = async (p: Promise<R>, code?: string): Promise<string> => {
@@ -219,7 +220,7 @@ const VALID: Record<string, Record<string, unknown>> = {
   idx_settings_get: { key: 'composerVim' }, idx_chat_status: { chatId: 's3' }, idx_chat_wait: { chatId: 's3' }, idx_settings_set: { key: 'composerVim', value: true },
   idx_settings_reset: { key: 'composerVim' }, idx_alerts_set: { deviceId: 'ph1', enabled: false }, idx_undo: { changeId: 'nope' },
   idx_memory_propose: { scope: 'user', text: 'Prefers dark theme' }, idx_worker_start: { cli: 'claude', task: 'Write ok' }, idx_worker_stop: { workerId: 'w1' }, idx_worker_bring_in: { workerId: 'w1' }, idx_worker_note: { workerId: 'w1', text: 'look left' }, idx_worker_review: { chatId: 's3' },
-  idx_chat_open: { chatId: 's3' }, idx_chat_create: { projectId: P1, cli: 'claude' }, idx_chat_send: { chatId: 's3', text: 'hi' }, idx_chat_interrupt: { chatId: 's2' },
+  idx_chat_open: { chatId: 's3' }, idx_chat_attach: { chatId: 's3', attachments: ['u1:p0'] }, idx_chat_create: { projectId: P1, cli: 'claude' }, idx_chat_send: { chatId: 's3', text: 'hi' }, idx_chat_interrupt: { chatId: 's2' },
   idx_chat_archive: { chatId: 's3' }, idx_chat_dismiss_error: { chatId: 's3' }, idx_chat_rename: { chatId: 's3', title: 'New name' }, idx_chat_set: { chatId: 's3', model: 'm-large' },
   idx_job_stop: { chatId: 's2' }, idx_approval_answer: { chatId: 's1', approvalId: 'perm1', decision: 'deny' },
   idx_chat_pin: { chatId: 's3', pinned: true }, idx_chat_put_away: { chatId: 's3' }, idx_chat_bring_back: { chatId: 's3' }, idx_chat_move: { chatId: 's3', sectionId: null },
@@ -1481,6 +1482,25 @@ describe('IDX-1587 hand-off: attachments, choosing how a Worker runs, changing i
       const d = await ok(as('s1', 'idx_chat_send', { chatId: 's2', text: 'Look at these', attachments: ['u1:p0', 'u1:f0'] }));
       expect(d).toMatchObject({ chatId: 's2', attached: ['a.png', 'Spec Doc.pdf'] });
       expect(sent().at(-1)).toMatchObject({ id: 's2', input: { text: "[From Team Lead, on the Owner's request]\nLook at these\n\n@/Users/x/Spec Doc.pdf", images: [`${STORE}/a.png`] } });
+    });
+
+    it('IDX-1764 idx_chat_attach puts the caller\'s own attachments in another chat\'s message box and never sends', async () => {
+      on(r, 'chats');
+      const before = sent().length;
+      const d = await ok(as('s1', 'idx_chat_attach', { chatId: 's2', attachments: ['u1:p0', 'u1:f0'] }));
+      expect(d).toMatchObject({ chatId: 's2', attached: ['a.png', 'Spec Doc.pdf'], sent: false });
+      expect(r.attached).toEqual([{ projectId: P1, sessionId: 's2', paths: [`${STORE}/a.png`, '/Users/x/Spec Doc.pdf'] }]);
+      expect(sent().length).toBe(before);
+      expect(JSON.stringify(d)).not.toContain('/Users/x');
+    });
+
+    it('IDX-1764 idx_chat_attach refuses an id that is not the caller\'s, itself, a path, and a chat in another project the person did not name', async () => {
+      on(r, 'chats');
+      expect(await err(as('s1', 'idx_chat_attach', { chatId: 's2', attachments: ['u9:p0'] }), 'not_found')).toContain('No attachment u9:p0');
+      expect(await err(as('s1', 'idx_chat_attach', { chatId: 's2', attachments: ['/etc/passwd'] }), 'not_found')).toContain('No attachment');
+      expect(await err(as('s1', 'idx_chat_attach', { chatId: 's1', attachments: ['u1:p0'] }), 'not_allowed')).toBeTruthy();
+      expect(await err(b.call('idx_chat_attach', { chatId: 's2', attachments: ['u1:p0'] }, 's1'), 'not_verified')).toBeTruthy();
+      expect(r.attached).toEqual([]);
     });
 
     it('refuses anything that is not an id of the caller\'s own chat, before anything is sent', async () => {

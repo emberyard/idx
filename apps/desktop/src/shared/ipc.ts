@@ -70,6 +70,8 @@ export const IPC = {
   saveClipboardImage: 'idx:shell:save-clipboard-image',
   prepareAttachments: 'idx:shell:prepare-attachments',
   revealInFinder: 'idx:shell:reveal-in-finder',
+  /** IDX-1764: put one stored attachment on the system clipboard (a picture as an image, a file as a file reference). */
+  copyFileToClipboard: 'idx:shell:copy-file-to-clipboard',
   openInEditor: 'idx:shell:open-in-editor',
   /** IDX-634: is each path a readable file or folder (a chat path becomes a link only then)? Stat only, never reads or runs. */
   pathInfo: 'idx:shell:path-info',

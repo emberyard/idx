@@ -121,6 +121,8 @@ export const events = {
   'phone.changed': PhoneRemoteStatus,
   /** IDX-932: a CLI asked to show this chat (or project) on the Mac; desktop main opens it like a notification click. */
   'ui.openChat': z.object({ projectId: ProjectId, sessionId: Id.optional() }),
+  /** IDX-1764: a CLI put pictures or files in this chat's message box (never sent); every window adds them to that chat's draft. */
+  'ui.chatAttach': z.object({ projectId: ProjectId, sessionId: Id, paths: z.array(z.string().min(1)).min(1).max(20) }),
   /** The host asks the app to open or drive this project's browser. */
   'browser.drive': BrowserDriveEvent,
 } as const satisfies Record<string, z.ZodType>;

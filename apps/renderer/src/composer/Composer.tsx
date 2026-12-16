@@ -35,7 +35,8 @@ import { preload } from '../host/preload';
 import { hitShortcut, useShortcuts } from '../keys/shortcuts';
 import { toast } from '../ui';
 import { loadAttachments, saveAttachments, useAttachments } from './attachments';
-import { draftMemory, type SavedDraft } from '../store/restoreMemory';
+import { draftMemory, type SavedAttachment, type SavedDraft } from '../store/restoreMemory';
+import { ATTACH_MOVE } from '@idx/protocol/config-move-attachment';
 import { COMPOSER_CLEAR_EVENT, useNewChatText } from '../store/newChatText';
 import type { IdxStore } from '../store/store';
 import { classifyPaste, composeMessage, spliceText } from './paste';
@@ -374,6 +375,17 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
     window.addEventListener(COMPOSER_CLEAR_EVENT, on);
     return () => window.removeEventListener(COMPOSER_CLEAR_EVENT, on);
   }, [sessionId, attItemsRef]);
+  // ticket 1764: files sent here from another chat (or by a CLI) arrive for this key: the chips appear in this box at once.
+  const addAttachments = att.add;
+  useEffect(() => {
+    const on = (e: Event) => {
+      const d = (e as CustomEvent<{ key: string; attachments: SavedAttachment[] }>).detail;
+      if (d.key !== draftKey.current) return;
+      addAttachments(loadAttachments(d.attachments));
+    };
+    window.addEventListener(ATTACH_MOVE.draftEvent, on);
+    return () => window.removeEventListener(ATTACH_MOVE.draftEvent, on);
+  }, [addAttachments]);
   useEffect(() => () => {
     const k = draftKey.current;
     const value = encodeBox(shellRef.current, textRef.current);

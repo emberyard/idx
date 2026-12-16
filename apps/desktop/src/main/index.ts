@@ -62,7 +62,7 @@ import { installFileProtocol, realRoots, registerFileSchemePrivileged } from './
 import { pathInfo } from './shell/path-info';
 import { readMarkdown } from './shell/read-markdown';
 import { fileThumbnail } from './shell/file-thumbnail';
-import { lastScreenshotPath, listInstalledEditors, openPathInEditor, openRuntimeLicences, pickFolder, saveTextFile, revealInFinder, saveClipboardImageTo, screenshotFolder, prepareAttachmentsIn } from './shell/electron';
+import { copyFileToClipboardNow, lastScreenshotPath, listInstalledEditors, openPathInEditor, openRuntimeLicences, pickFolder, saveTextFile, revealInFinder, saveClipboardImageTo, screenshotFolder, prepareAttachmentsIn } from './shell/electron';
 import { keyFileIo } from './secrets/key-file';
 import { issueProviderToken, readProviderToken } from './secrets/provider-token';
 import { SecretsProvider, auditedSafeStorage } from './secrets/secret-key';
@@ -1061,6 +1061,7 @@ async function main(): Promise<void> {
       saveClipboardImage: () => saveClipboardImageTo(clipboardImageDir),
       prepareAttachments: (paths) => prepareAttachmentsIn(clipboardImageDir, paths),
       revealInFinder,
+      copyFileToClipboard: copyFileToClipboardNow,
       openInEditor: openPathInEditor,
       pathInfo,
       readMarkdown,

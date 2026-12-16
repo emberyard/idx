@@ -1,3 +1,4 @@
+import type { ClipboardFileResult } from '../shell/clipboard-file';
 import { BrowserWindow, screen, type IpcMainEvent, type IpcMainInvokeEvent, type WebContents } from 'electron';
 import type { BridgeBootstrap, EditorChoice, EditorId, MarkdownRead, PathInfo, PickFolderOptions, RecoveryResult, RecoveryRun, SaveTextResult } from '../../shared/bridge';
 import { DISPLAY, resolveSearchTemplate, resolveStartUrl, type NightlyAction, type NightlyInfo } from '@idx/protocol/config';
@@ -65,6 +66,7 @@ export interface IpcDeps {
   /** IDX-45: validate attachment paths; images Claude would refuse come back as a re-encoded copy. */
   prepareAttachments(paths: readonly string[]): Promise<PreparedAttachment[]>;
   revealInFinder(absPath: string): void;
+  copyFileToClipboard(absPath: string, as: 'image' | 'file'): Promise<ClipboardFileResult>;
   openInEditor(absPath: string, editor: EditorChoice): Promise<boolean>;
   /** IDX-634: stat only (file / folder / nothing) for chat path links. */
   pathInfo(paths: readonly string[]): Promise<(PathInfo | null)[]>;
@@ -291,6 +293,7 @@ export function registerIpc(ipc: IpcLike, d: IpcDeps): void {
   handle(IPC.saveClipboardImage, (e) => { who(e); return d.saveClipboardImage(); });
   handle(IPC.prepareAttachments, (e, [paths]) => { who(e); return d.prepareAttachments(paths); });
   handle(IPC.revealInFinder, (e, [absPath]) => { who(e); d.revealInFinder(absPath); });
+  handle(IPC.copyFileToClipboard, (e, [absPath, as]) => { who(e); return d.copyFileToClipboard(absPath, as); });
   handle(IPC.openInEditor, (e, [absPath, editor]) => { who(e); return d.openInEditor(absPath, editor); });
   handle(IPC.readMarkdown, (e, [absPath]) => { who(e); return d.readMarkdown(absPath); });
   handle(IPC.fileThumbnail, (e, [absPath]) => { who(e); return d.fileThumbnail(absPath); });

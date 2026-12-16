@@ -171,6 +171,7 @@ const bridge: IdxBridge = {
       try { return webUtils.getPathForFile(file); } catch { return ''; }
     },
     revealInFinder: (absPath) => invoke<void>(IPC.revealInFinder, absPath),
+    copyFileToClipboard: (absPath, as) => invoke(IPC.copyFileToClipboard, absPath, as),
     openInEditor: (absPath, editor) => invoke<boolean>(IPC.openInEditor, absPath, editor),
     pathInfo: (paths) => invoke<(PathInfo | null)[]>(IPC.pathInfo, paths),
     readMarkdown: (absPath) => invoke<MarkdownRead | null>(IPC.readMarkdown, absPath),
