@@ -166,17 +166,6 @@ function ProjectRowView({ project, now, reorder }: ProjectRowProps) {
   const mark = expanded ? null : projectMarkKind({ waiting, failed: rollup?.failed ?? 0, working: summary.status === 'working' });
   const folded = !expanded;
   const markWords = mark === 'needs' ? PROJECT_ROLLUP.copy.waiting(waiting || 1) : mark === 'failed' ? PROJECT_ROLLUP.copy.failed(rollup?.failed ?? 1) : glyphFor('working').label;
-  if (renaming) {
-    return (
-      <li className="flex min-h-row-slim items-center px-1">
-        <InlineEdit value={project.name} label="Rename project" className="w-full" onDone={(next) => {
-          setRenaming(false);
-          if (next) void actions.renameProject(project.id, next);
-          requestAnimationFrame(() => dots.current?.focus());
-        }} />
-      </li>
-    );
-  }
   // ticket 1557: every project row shows its New chat mark, faint at rest and full on hover or focus; an empty project also keeps its text row.
   const newChat = { label: SIDEBAR_NAV.copy.newChatNamed(projectLabel(project)), run: () => void actions.newChatInProject(project.id) };
   return (
@@ -185,6 +174,13 @@ function ProjectRowView({ project, now, reorder }: ProjectRowProps) {
       <div className="group/proj relative">
         <Row
           variant="list" size="md" selected={active && !activeSession} onClick={open} trailingOnHover={false} trailingOverlay
+          editor={renaming ? (
+            <InlineEdit value={project.name} label="Rename project" className="w-full" onDone={(next) => {
+              setRenaming(false);
+              if (next) void actions.renameProject(project.id, next);
+              requestAnimationFrame(() => dots.current?.focus());
+            }} />
+          ) : undefined}
           className={cn('group', DROP_LINE)}
           rootProps={{ 'data-menu-open': menuOpen || undefined, ...target } as never}
           title={projectLabel(project)}

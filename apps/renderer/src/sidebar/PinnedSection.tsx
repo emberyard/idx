@@ -114,7 +114,7 @@ function UserSection({ id }: { id: string }) {
   return (
     <section aria-label={section.name} data-sidebar-section="user-section" data-section-id={id} data-count={ids.length} className="mb-2 flex flex-col">
       {renaming ? (
-        <div className="flex min-h-row-slim items-center px-1">
+        <div className="flex h-control-sm items-center px-2">
           <InlineEdit value={section.name} label={C.renameLabel} className="w-full" onDone={(next) => { useSectionRename.getState().set(null); if (next) sectionOps.rename(id, next); }} />
         </div>
       ) : (

@@ -26,16 +26,10 @@ export function AppMasterRow() {
   const c = useCoordinatorRow({ kind: 'app' });
   const ceoId = useIdx((s) => appMasterIdOf(s.sessions));
   if (!on) return null;
-  if (c.renaming && ceoId !== null) {
-    return (
-      <div className="flex min-h-row-slim items-center px-1">
-        <InlineEdit value={label} label="Rename chat" className="w-full" onDone={(title) => { c.setRenaming(false); if (title) void actions.renameSession(ceoId, title); requestAnimationFrame(() => c.dots.current?.focus()); }} />
-      </div>
-    );
-  }
   const n = counts?.open ?? 0;
   return (
-    <Row variant="list" size="md" title={label} leading={<Network aria-hidden />} selected={active} accent={active}
+    <Row variant="list" size="md" title={label}
+      editor={c.renaming && ceoId !== null ? <InlineEdit value={label} label="Rename chat" className="w-full" onDone={(title) => { c.setRenaming(false); if (title) void actions.renameSession(ceoId, title); requestAnimationFrame(() => c.dots.current?.focus()); }} /> : undefined} leading={<Network aria-hidden />} selected={active} accent={active}
       rootProps={{ 'data-menu-open': c.menuOpen || undefined } as never} trailingOverlay
       trailing={<RowActions inRow label="Chat actions" menuOpen={c.menuOpen} onMenuOpenChange={c.setMenuOpen} dotsRef={c.dots} entries={() => c.entries(active)} />}
       meta={<span className="inline-flex items-center gap-1.5 text-xs text-sidebar-subtle-foreground"><BetaMark labId={MASTER_CHAT.labId} narrow />{c.poppedViewId ? <Tooltip bare label="Open in its own window"><PictureInPicture2 aria-label="Open in its own window" data-popped-mark className="size-icon-status shrink-0" /></Tooltip> : null}{n > 0 ? <OpenCount n={n} scope="all" /> : C.scope}</span>}

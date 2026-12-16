@@ -29,15 +29,9 @@ export function MasterRow({ projectId, nested }: { projectId: string; nested: bo
   const active = useIdx((s) => s.activeProjectId === projectId && s.view === 'chat' && (masterId !== null ? selectActiveSessionId(s) === masterId : s.masterPending?.projectId === projectId && selectActiveSessionId(s) === null));
   const c = useCoordinatorRow({ kind: 'project', projectId });
   if (!on) return null;
-  if (c.renaming && masterId !== null) {
-    return (
-      <div className="flex min-h-row-slim items-center px-1">
-        <InlineEdit value={leadName} label="Rename chat" className="w-full" onDone={(title) => { c.setRenaming(false); if (title) void actions.renameSession(masterId, title); requestAnimationFrame(() => c.dots.current?.focus()); }} />
-      </div>
-    );
-  }
   return (
-    <Row variant="list" size="sm" title={leadName} leading={<Network aria-hidden />} selected={active} accent={active}
+    <Row variant="list" size="sm" title={leadName}
+      editor={c.renaming && masterId !== null ? <InlineEdit value={leadName} label="Rename chat" className="w-full" onDone={(title) => { c.setRenaming(false); if (title) void actions.renameSession(masterId, title); requestAnimationFrame(() => c.dots.current?.focus()); }} /> : undefined} leading={<Network aria-hidden />} selected={active} accent={active}
       {...(c.poppedViewId || (counts !== null && counts.open > 0) || isBeta(MASTER_CHAT.labId) ? { meta: (
         <span className="inline-flex items-center gap-1.5">
           <BetaMark labId={MASTER_CHAT.labId} narrow />

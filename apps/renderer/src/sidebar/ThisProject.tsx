@@ -84,7 +84,7 @@ export function ThisProject({ projectId, header = true }: { projectId: string; h
           {/* ticket 1259: one header line per project, the same as Other projects: the fold chevron, then the project name in caption size and
               tertiary ink; its chats carry the weight. (The separate "This project" label above it was a second header for the same thing.) */}
           {renaming ? (
-            <div className="flex min-h-row-slim items-center px-1">
+            <div className="flex h-control-sm items-center px-2">
               <InlineEdit value={project.name} label="Rename project" className="w-full" onDone={(next) => {
                 setRenaming(false);
                 if (next) void actions.renameProject(projectId, next);

@@ -91,20 +91,16 @@ function ChatRowView({ row, active, now, onOpen, duplicate, reorder }: { row: Ch
   // ticket 1757: a waiting or failed chat draws the action line under its title (see SessionRow).
   const wait = useNeedsYouWaiting(row.session?.id ?? '');
   const actionLine = wait !== undefined && row.session !== undefined;
-  if (renaming) {
-    return (
-      <li className="flex min-h-row-slim items-center px-1">
-        <InlineEdit value={title} label="Rename chat" className="w-full" onDone={(next) => {
-          setRenaming(false);
-          if (next) void (row.session ? actions.renameSession(row.session.id, next) : actions.renameProject(row.project.id, next));
-          requestAnimationFrame(() => dots.current?.focus());
-        }} />
-      </li>
-    );
-  }
   return (
     <li data-menu-open={menuOpen || undefined} data-quick-chat={row.project.id} className={cn('group relative flex items-start rounded-md', DROP_LINE)} {...target}>
-      <Row variant="list" size="md" selected={active} trailingOnHover={false} trailingOverlay oneBox={actionLine} className="w-full" rootProps={{ 'data-menu-open': menuOpen || undefined, 'data-waiting-block': actionLine ? '' : undefined } as never}
+      <Row variant="list" size="md" selected={active} trailingOnHover={false} trailingOverlay oneBox={actionLine} className="w-full"
+        editor={renaming ? (
+          <InlineEdit value={title} label="Rename chat" className="w-full" onDone={(next) => {
+            setRenaming(false);
+            if (next) void (row.session ? actions.renameSession(row.session.id, next) : actions.renameProject(row.project.id, next));
+            requestAnimationFrame(() => dots.current?.focus());
+          }} />
+        ) : undefined} rootProps={{ 'data-menu-open': menuOpen || undefined, 'data-waiting-block': actionLine ? '' : undefined } as never}
         onClick={() => { if (!active) hintSwitch('chat'); onOpen(); }}
         title={title} titleFull={[row.session?.titleFull ?? title, rowWhenLine(lastAt, now, stands)].join(' \u00b7 ')}
         // ticket 1756: the agent mark first in a fixed slot, the state mark at the right.
