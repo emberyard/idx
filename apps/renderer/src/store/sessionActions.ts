@@ -92,7 +92,8 @@ export function createSessionActions(client: HostClient, store: IdxStore, action
     async retryPrompt(sessionId, promptId) {
       if (get().sessions[sessionId]?.status === 'working') return false;
       const prompt = get().messages[sessionId]?.find((m) => m.id === promptId && m.role === 'user');
-      if (!prompt) return false;
+      // Ticket 1797: a message still in the queue was never read; sending it again would make a second copy (the Stop hands queued ones back).
+      if (!prompt || prompt.queued === true) return false;
       const text = prompt.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n');
       // Ticket 1774: one resend per click burst. A Retry already on its way, or the same words already waiting in the queue, is not sent again
       // (five clicks used to queue the message five times).
