@@ -75,7 +75,7 @@ describe('sidebar session row menu', () => {
     // ticket 1600: This chat, View, Work, then ONE All actions row; Fork, Copy and the rest are in the palette's chat actions.
     expect(a.top.map(plain)).toEqual(['Rename chat', 'Pin chat', 'Fork chat', 'Copy', 'Archive', 'Show terminal', 'Pop out to new window', 'All actions…']);
     expect(a.More.join('\n')).toMatch(/Fork chat/);
-    expect(a.More.join('\n')).toMatch(/Copy chat ID/);
+    expect(a.More.join('\n')).toMatch(/Copy chat reference/);
   });
   it('is fully keyboard operable: arrows + Enter pick, Esc closes back to ⋯', async () => {
     const { user, client } = renderWithIdx(<Sidebar />, { state: state() });
@@ -110,8 +110,8 @@ describe('sidebar session row menu', () => {
   it('Copy session ID / resume command go to the clipboard; resume needs a provider session', async () => {
     const { user } = renderWithIdx(<Sidebar />, { state: state() });
     openVia('hover', 'Fix login');
-    await user.click((await openGroup(user, 'More', 'Copy')).getByRole('option', { name: 'Copy chat ID' }));
-    expect(await navigator.clipboard.readText()).toBe('a');
+    await user.click((await openGroup(user, 'More', 'Copy')).getByRole('option', { name: 'Copy chat reference' }));
+    expect(await navigator.clipboard.readText()).toBe('[Fix login](idx://chat/a)\na');
     openVia('hover', 'Fix login');
     await user.click((await openGroup(user, 'More', 'Copy')).getByRole('option', { name: 'Copy resume command' }));
     expect(await navigator.clipboard.readText()).toBe('claude --resume prov-123');

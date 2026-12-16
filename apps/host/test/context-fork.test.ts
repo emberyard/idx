@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { CHAT_FORK } from '@idx/protocol/config';
+import { CHAT_LINK } from '@idx/protocol/config-chat-links';
 import { ForkPack, type Message } from '@idx/protocol/schemas';
 import { ContextLedger } from '../src/context/context-ledger.js';
 import { askOf, buildForkPack, turnsOf } from '../src/context/fork-pack.js';
@@ -134,7 +135,9 @@ describe('IDX-460 A3 fork pack', () => {
   it('IDX-1266: the files the chat changed are carried when the record has none', () => {
     const p = buildForkPack({ chatId: 'c', title: 'T', cli: 'Gemini', entries: [], messages: [m('user', 'a'), m('assistant', 'b')], transcriptPath: null, files: ['src/a.ts', 'src/b.ts'], model: 'gem-pro' });
     expect(p.text).toContain(CHAT_FORK.copy.pack.files(['src/a.ts', 'src/b.ts'], 0));
-    expect(p.text.split('\n')[1]).toBe(CHAT_FORK.copy.pack.modelThere('gem-pro'));
+    expect(p.text.split('\n')[1]).toBe(CHAT_LINK.copy.sourceLine('[T](idx://chat/c)')); // ticket 1758
+    expect(p.text.split('\n')[2]).toBe(CHAT_LINK.copy.readIt);
+    expect(p.text.split('\n')[3]).toBe(CHAT_FORK.copy.pack.modelThere('gem-pro'));
   });
 
   it('IDX-1266: a pack never carries a pack: a carried first message counts only for what was asked after it', () => {

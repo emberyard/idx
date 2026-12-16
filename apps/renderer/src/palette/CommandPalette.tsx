@@ -1,9 +1,10 @@
-import { ACTION_COPY, ALL_CHATS, APPROVAL_RISK, ATTENTION_STATE, CLI_MARK, GLOSSARY, LIBRARY, OUTSIDE_CHATS, OUTPUTS, parseSearchQuery, revealInFolderLabel, splitLabelFilters, labelsMatch, CHAT_OPTIONS, CHAT_MENU, CHAT_STOP, CHAT_WIDTH, CHAT_WIDTH_IDS, DETAIL_LEVEL, DETAIL_LEVEL_IDS, NEEDS_YOU, OPEN_LINKS, SIDEBAR_NAV, SUBAGENT_BOARD } from '#config';
+import { ACTION_COPY, CHAT_LINK, chatReferenceText, ALL_CHATS, APPROVAL_RISK, ATTENTION_STATE, CLI_MARK, GLOSSARY, LIBRARY, OUTSIDE_CHATS, OUTPUTS, parseSearchQuery, revealInFolderLabel, splitLabelFilters, labelsMatch, CHAT_OPTIONS, CHAT_MENU, CHAT_STOP, CHAT_WIDTH, CHAT_WIDTH_IDS, DETAIL_LEVEL, DETAIL_LEVEL_IDS, NEEDS_YOU, OPEN_LINKS, SIDEBAR_NAV, SUBAGENT_BOARD } from '#config';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import { useSubagentBoard } from '../subagents/boardStore';
 import { openLastTheOtherWay } from '../links/openLink';
 import { useClosingHelp } from '../chat/stopChat';
 import { buildChatActions, chatFacts } from '../chat/chatActions';
+import { copyText } from '../lib/clipboard';
 import { useChatPalette } from '../chat/paletteChat';
 import { useChatActionOps } from '../chat/useChatActionOps';
 import { useOpenInTerminalConfirm } from '../chat/OpenInTerminalConfirm';
@@ -201,6 +202,7 @@ export function CommandPalette() {
     const chatItems: PaletteItem[] = chatFactsNow && frontChat ? buildChatActions('palette', chatFactsNow, makeChatOps(frontChat, {
       rename: () => { runShortcut('session.rename'); },
       copyAnswer: () => { runShortcut('answer.copy'); }, copyTranscript: () => { runShortcut('session.copyTranscript'); }, copyMarkdown: () => { runShortcut('session.copyMarkdown'); },
+      copyId: () => { const s = st.sessions[frontChat]; const ref = s ? chatReferenceText(s.title, s.id) : null; if (ref) void copyText(ref, CHAT_LINK.copy.copiedWhat); },
     // ticket 632 (menus audit): like the chat menus, only what can work now is listed.
     })).filter((a) => !a.disabled).flatMap((a): PaletteItem[] => ([{ id: `cmd:chat.${a.id}`, group: 'Commands' as const, label: a.label, recency: 0, running: false, run: a.run,
       ...(a.keys ? { keys: a.keys } : {}), ...(a.description ? { hint: a.description } : {}), ...(a.disabled ? { disabled: true } : {}) }])) : [];

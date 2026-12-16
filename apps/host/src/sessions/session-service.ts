@@ -644,6 +644,9 @@ export class SessionService {
   private readonly wakeKeys = new Map<string, string>();
   /** ticket 823: chats whose next user message was typed on the paired phone (the phone gateway marks the input). */
   private readonly phonePrompt = new Set<string>();
+  /** ticket 1758: the prompt this send creates was typed by the person; `personMsgs` keeps the ids so a queued message keeps its mark when it is delivered. */
+  private readonly personPrompt = new Set<string>();
+  private readonly personMsgs = new Set<string>();
   readonly snapshots: TurnSnapshots;
   /** IDX-625 P1: shadow snapshots of the chat's folder at every turn edge, for every CLI (Settings ▸ Chats ▸ Beta features ▸ Turn snapshots). */
   readonly turnSnaps: SnapshotService;
@@ -931,6 +934,8 @@ export class SessionService {
     const session: Session = {
       id: newId(), projectId: project.id, profileId: profile.id, kind: input.kind,
       title: input.title?.trim() || this.antigravityTitle(profile.id, project.name, now) || DEFAULT_SESSION_TITLE, status: 'idle',
+      // Ticket 1759: a title given at create (the person, a tool, the phone, a worker) is a name chosen on purpose: the CLI's own title never replaces it.
+      ...(input.title?.trim() ? { titleSource: 'user' as const } : {}),
       ...(model === undefined ? {} : { model }),
       // IDX-63: like a terminal `claude`, a new chat starts in the user's `permissions.defaultMode`. IDX-827: else the CLI's last mode (never Bypass: that is asked for, not inherited).
       permissionMode: input.permissionMode ?? (last.mode !== undefined && last.mode !== 'bypass' ? last.mode : null) ?? (input.kind === 'claude' ? this.claudeDefaults().permissionMode : null) ?? 'ask',
@@ -1427,6 +1432,7 @@ export class SessionService {
     try {
       if (session.status !== 'working') this.sentAt.set(id, this.deps.now());
       if (input.via === 'phone') this.phonePrompt.add(id);
+      if (byPerson || input.via === 'phone') this.personPrompt.add(id);
       this.noteOwnPrompt(id, input.text);
       this.wakeKeys.delete(id); // IDX-650: turns the CLI runs on its own after this message get a divider of their own
       const shellContext = this.takeShellContext(id, driver);
@@ -1465,6 +1471,7 @@ export class SessionService {
       throw err;
     } finally {
       this.phonePrompt.delete(id);
+      this.personPrompt.delete(id);
       if (redirecting) this.holdDispatch.delete(id);
       if (delivery === 'redirect') this.endRedirectHold(id);
     }
@@ -4445,11 +4452,14 @@ export class SessionService {
   private onMessage(sessionId: string, m: DriverMessage, launchedAs?: string): void {
     // ticket 823: the prompt this send created says it came from the phone.
     const fromPhone = m.role === 'user' && !m.partial && this.phonePrompt.delete(sessionId);
+    // ticket 1758: the person's own words are marked (a queued one keeps the mark when the CLI delivers it).
+    if (m.role === 'user' && !m.partial && this.personPrompt.delete(sessionId)) { this.personMsgs.add(m.id); if (this.personMsgs.size > 2000) this.personMsgs.delete(this.personMsgs.values().next().value as string); }
+    const fromPerson = m.role === 'user' && this.personMsgs.has(m.id);
     // ticket 1648: a limit notice the CLI wrote (Claude's rate_limit_event) belongs to the account that CLI was started with.
     const limitOwner = launchedAs ?? this.limitAccountOf(sessionId);
     const owned = limitOwner ? m.parts.map((p) => (p.type === 'notice' && p.kind === 'limit' ? { ...p, accountId: (p as { accountId?: string }).accountId ?? limitOwner } : p)) : m.parts;
     const message: Message = {
-      id: m.id, sessionId, role: m.role, parts: this.stampUsage(sessionId, fromPhone ? owned.map((p) => (p.type === 'text' ? { ...p, via: 'phone' as const } : p)) : owned), ts: m.ts,
+      id: m.id, sessionId, role: m.role, parts: this.stampUsage(sessionId, fromPhone || fromPerson ? owned.map((p) => (p.type === 'text' ? { ...p, ...(fromPhone ? { via: 'phone' as const } : {}), by: 'person' as const } : p)) : owned), ts: m.ts,
       ...(m.queued ? { queued: true } : {}),
       ...(m.parentToolUseId ? { parentToolUseId: m.parentToolUseId } : {}),
     };
@@ -5453,9 +5463,14 @@ export class SessionService {
   private isOwnCommand(id: string, m: { role: Message['role']; parts: Message['parts'] }): boolean {
     if (m.role !== 'user' || m.parts.length !== 1) return false;
     const p = m.parts[0]!;
-    if (p.type !== 'text' || !p.text.trim().startsWith('/')) return false;
+    if (p.type !== 'text') return false;
     const text = p.text.trim();
-    const recent = this.store.listMessages(id, { limit: CHAT_SYNC.ownCommandLookBack * 4 }).filter((x) => x.role === 'user' && !x.parentToolUseId).slice(-CHAT_SYNC.ownCommandLookBack);
+    const slash = text.startsWith('/');
+    if (text === '') return false;
+    // IDX-1755: the CLI may deliver the person's typed message bundled after a task notice or context reminder and write it back under a
+    // new id (the blocks are already stripped from its text). A plain message equal to the chat's newest prompt is that one, already on screen.
+    // Only the newest prompt counts for plain text, so a person who types the same words later in a terminal is still seen.
+    const recent = this.store.listMessages(id, { limit: CHAT_SYNC.ownCommandLookBack * 4 }).filter((x) => x.role === 'user' && !x.parentToolUseId).slice(slash ? -CHAT_SYNC.ownCommandLookBack : -1);
     return recent.some((x) => x.parts.some((q) => q.type === 'text' && q.text.trim() === text));
   }
 

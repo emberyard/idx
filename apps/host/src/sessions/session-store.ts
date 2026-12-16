@@ -181,11 +181,11 @@ export class SessionStore {
 
   insertSession(s: Session): void {
     this.db.prepare(`INSERT INTO sessions (id, project_id, profile_id, kind, title, status, provider_session_id, model,
-      permission_mode, last_error, created_at, updated_at, last_event_at, last_activity_at, pinned, archived, chat_options)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
+      permission_mode, last_error, created_at, updated_at, last_event_at, last_activity_at, pinned, archived, chat_options, title_source)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
       s.id, s.projectId, s.profileId, s.kind, s.title, s.status, s.providerSessionId ?? null, s.model ?? null,
       s.permissionMode ?? null, s.lastError ?? null, s.createdAt, s.updatedAt, s.lastEventAt, s.lastActivityAt ?? null, s.pinned ? 1 : 0, s.archived ? 1 : 0,
-      s.chatOptions && Object.keys(s.chatOptions).length > 0 ? JSON.stringify(s.chatOptions) : null,
+      s.chatOptions && Object.keys(s.chatOptions).length > 0 ? JSON.stringify(s.chatOptions) : null, s.titleSource ?? null,
     );
     try { this.onCreated?.(s); } catch { /* a count must never break a chat */ }
   }

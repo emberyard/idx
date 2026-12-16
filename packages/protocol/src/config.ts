@@ -2720,6 +2720,8 @@ export const CHAT_ID_CARD = {
   label: 'Chat details',
   tooltip: 'Chat ID, resume command, rename',
   idLabel: 'Chat ID',
+  /** The button on the Chat ID row copies the bare id (the menu action copies the reference). */
+  copyIdLabel: 'Copy chat ID',
   resumeLabel: 'Resume',
   copy: 'Copy',
   rename: 'Rename',
@@ -3354,7 +3356,8 @@ export const CHAT_ACTIONS = {
   copyTranscript: { label: 'Copy transcript', shortcut: 'session.copyTranscript', on: ['header', 'palette', 'menubar'] },
   copyMarkdown: { label: 'Copy chat as Markdown', shortcut: 'session.copyMarkdown', on: ['header', 'palette', 'menubar'] },
   runShell: { label: 'Run last shell command', shortcut: 'shell.runLast', on: ['header', 'palette', 'menubar'] },
-  copyId: { label: 'Copy chat ID', on: ['header', 'sidebar'] },
+  /** ticket 1758: one action for pointing a chat at another: a Markdown idx://chat link with the title, then the bare id. */
+  copyId: { label: 'Copy chat reference', on: ['header', 'sidebar', 'palette'] },
   copyResume: { label: 'Copy resume command', on: ['header', 'sidebar'] },
   /** IDX-737: a chat that is already put away (snoozed, or parked by an older build) keeps its Bring back; nothing new is put away from a menu (Archive is the one way out of view). Words: `PUT_AWAY`. */
   bringBack: { label: 'Bring back', on: ['header', 'sidebar', 'palette'] },
@@ -12526,6 +12529,19 @@ export const EMPTY_REPLIES = {
     const t = text.trim().replace(/\.+$/, '').trim().toLowerCase();
     return t === '' || EMPTY_REPLIES.phrases.some((p) => p.toLowerCase() === t);
   },
+} as const;
+
+/**
+ * IDX-1755: a turn the person typed that the agent did not act on (no tool step, and a reply that is empty or a stock non-answer such
+ * as "No response requested.") gets one calm line under it with Resend (the same text goes again as its own turn). Never for a turn the
+ * person did not start, and never for a slash command.
+ */
+export const UNACTED_TURN = {
+  idPrefix: 'unacted:',
+  copy: { line: "The agent didn't act on your message", resend: 'Resend', resendHint: 'Send the same message again as its own turn' },
+  /** `typed`: the turn began with a message the person typed (not a slash command). `replies`: the agent's text rows. `acted`: any tool step, sub-agent or file change. */
+  isUnacted: (turn: { typed: boolean; replies: readonly string[]; acted: boolean }): boolean =>
+    turn.typed && !turn.acted && turn.replies.length > 0 && turn.replies.every((t) => EMPTY_REPLIES.isEmpty(t)),
 } as const;
 
 /**

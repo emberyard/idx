@@ -53,7 +53,7 @@ export { CHAT_HISTORY } from '@idx/protocol/config';
 export { SIDEBAR_NAV, LIVE_REORDER, PROJECT_CLOSE, TAB_WARM, TAB_MODE_MARK, STRIP_SLOTS, TAB_DRAG, NEEDS_YOU, FILE_OPEN, SENT_FILES, AGE_LABELS, COMPACT_TIME, revealInFolderLabel, showInFolderLabel, showHereLabel, otherClickHint } from '@idx/protocol/config';
 export { FOLDER_DROP, ACTION_COPY, PANEL_MENU, CHAT_INFO, PANES, GROUPS, PANEL_EMPTY, CHAT_ACTIONS, CHAT_MENU, MENU_DANGER, CHAT_ACTION_SURFACES, menuBarLabel } from '@idx/protocol/config';
 export type { ChatActionId, ChatActionSurface, ChatMenuCommand } from '@idx/protocol/config';
-export { CLI_MARK, PROVIDER_MARK_COPY, EMPTY_REPLIES, THINKING_SWITCH, PROVENANCE, SNOOZE, OUTSIDE_CHATS, LESSONS } from '@idx/protocol/config';
+export { CLI_MARK, PROVIDER_MARK_COPY, EMPTY_REPLIES, UNACTED_TURN, THINKING_SWITCH, PROVENANCE, SNOOZE, OUTSIDE_CHATS, LESSONS } from '@idx/protocol/config';
 export type { SnoozePresetId } from '@idx/protocol/config';
 export { CLI_FEATURES, CHAT_SETTINGS, INTEL_POINTERS, RUN_SHELL, WORKING_RULES, WORK_ROW, JUMP_LATEST, SMART_LINKS, MID_RUN, LONG_REPLY } from '@idx/protocol/config';
 export type { FileOpenMode } from '@idx/protocol/config';
@@ -115,7 +115,7 @@ export { LIMIT_CONTINUE, LIMIT_CONTINUE_COPY, agentAccountName, detectLimitMessa
 export { CONTEXT_METER, LIMIT_VIEW, LIMITS_TABLE } from '@idx/protocol/config-limits';
 export { RECALL, RECALL_CLI_NAMES, RECALL_CLIS, recallWords, isRecallTool, type RecallCliId } from '@idx/protocol/config-recall';
 // ticket 1497: one chat link form (idx://chat/<id>) for answers, tools and the phone.
-export { CHAT_LINK, chatHref, chatIdFromHref, chatLinkMarkdown } from '@idx/protocol/config-chat-links';
+export { CHAT_LINK, chatHref, chatIdFromHref, chatLinkMarkdown, chatReferenceText, chatRefsIn, stripChatRef } from '@idx/protocol/config-chat-links';
 export { LIBRARY, OUTPUTS, libraryDateSince, parseLibraryQuery, outputContinueText, type LibraryDatePreset } from '@idx/protocol/config-search';
 export { DATA_PAGE } from '@idx/protocol/config';
 // ticket 1340: Claude sign-ins already on this Mac (a Keychain slot or a folder of their own).
