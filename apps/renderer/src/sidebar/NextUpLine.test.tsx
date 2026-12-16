@@ -69,13 +69,14 @@ describe('ticket 1748: Next up', () => {
     expect(store.getState().activeProjectId).toBe('p1');
   });
 
-  it('marks every waiting chat in its own project row with the triangle, the edge and its word; no dot, no halo, no amber fill in the sidebar', () => {
+  it('marks every waiting chat in its own project row with the triangle at the right and its word; no edge bar, no dot, no halo, no amber fill in the sidebar', () => {
     renderWithIdx(<Sidebar />, { state: waiting(3) });
     const nav = screen.getByRole('navigation', { name: 'Sidebar' });
     for (const id of ['w0', 'w1', 'w2']) {
       const row = nav.querySelector(`[data-chat-row="${id}"]`)!;
       expect(row.querySelector('[data-row-mark-shape="triangle"]')).not.toBeNull();
-      expect(row.className).toContain('before:bg-attn');
+      expect(row.querySelector('[data-row-meta] [data-row-mark-slot] [data-row-mark-shape="triangle"]')).not.toBeNull();
+      expect(row.className).not.toMatch(/before:bg-(attn|danger)/);
       expect(row.querySelector('[data-row-reason]')).not.toBeNull();
     }
     expect(nav.querySelector('.ring-attn\\/15, .size-dot-state, [class*="attn-surface"]')).toBeNull();
@@ -91,7 +92,8 @@ describe('ticket 1748: Next up', () => {
     const row = document.querySelector('[data-chat-row="w0"]')!;
     expect(row.querySelector('[data-row-mark-shape="cross"]')).not.toBeNull();
     expect(row.querySelector('[data-row-reason]')).toHaveAttribute('data-row-reason', 'error');
-    expect(row.className).toContain('before:bg-danger');
+    expect(row.className).not.toMatch(/before:bg-(attn|danger)/);
+    expect(screen.getByTestId('next-up').querySelector('[data-next-up]')!.className).not.toMatch(/before:bg-(attn|danger)/);
     expect(screen.getByTestId('next-up').querySelector('[data-row-mark-shape="cross"]')).not.toBeNull();
   });
 

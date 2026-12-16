@@ -20,7 +20,7 @@ const ORDERS: readonly Choice<'recent' | 'created'>[] = CHAT_LIST.settingsSorts.
 
 /** ticket 1680: the one row that opens what each chat row in the sidebar shows. */
 const ROW_SHOWS = { label: 'What chat rows show', help: 'The line under a chat, its model, age, mode, agent mark and empty-chat offer.' } as const;
-const ROW_KEYS = ['rowLine', 'showRowModel', 'sidebarItems.rowAge', 'sidebarItems.modeBadge', 'sidebarItems.cliMark', 'sidebarItems.emptyChats'] as const;
+const ROW_KEYS = ['rowLine', 'showRowModel', 'sidebarItems.rowAge', 'sidebarItems.cliMark', 'sidebarItems.emptyChats'] as const;
 
 const MARK_COLOUR = { read: (raw: unknown) => (raw === false ? 'mono' : 'colour') as 'mono' | 'colour', write: (v: 'mono' | 'colour') => (v === 'mono' ? false : null), default: 'colour' as const };
 const ORDER = { read: (raw: unknown) => (raw === 'created' ? 'created' : CHAT_LIST.defaultSort) as 'recent' | 'created', write: (v: 'recent' | 'created') => (v === CHAT_LIST.defaultSort ? null : v), default: CHAT_LIST.defaultSort as 'recent' | 'created' };
@@ -63,7 +63,6 @@ export function Appearance() {
           <SwitchRow k="rowLine" enc={NULL_IS_ON} />
           <SwitchRow k="showRowModel" enc={NULL_IS_ON} />
           <SwitchRow k="sidebarItems.rowAge" />
-          <SwitchRow k="sidebarItems.modeBadge" />
           <SwitchRow k="sidebarItems.cliMark" />
           <SwitchRow k="sidebarItems.emptyChats" />
         </OpenListRow>

@@ -123,6 +123,10 @@ export function OtherProjects({ currentId, labelled = false }: { currentId: stri
           <Tooltip label={ACTION_COPY.addFolderAsProject} keys={keysFor('project.open')}>
             <IconButton label={ACTION_COPY.addFolderAsProject} size="xs" variant="quiet" data-testid="projects-add" onClick={() => void actions.addFolder()}><FolderPlus /></IconButton>
           </Tooltip>
+          {/* ticket 1756: New sandbox lives in the Projects header (it was beside New chat). */}
+          <Tooltip label={ACTION_COPY.newSandbox} keys={keysFor('sandbox.new')}>
+            <IconButton label={ACTION_COPY.newSandbox} size="xs" variant="quiet" data-testid="sidebar-new-sandbox" onClick={() => void actions.newSandbox()}><FlaskConical /></IconButton>
+          </Tooltip>
         </span>}>
         <div data-fold-region="sidebar" className="flex flex-col gap-0">{body}</div>
       </SectionFold>

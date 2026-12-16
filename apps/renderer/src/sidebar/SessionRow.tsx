@@ -33,7 +33,7 @@ import { quietModelName } from '../composer/models';
 import { START_FAILURE } from '@idx/protocol/config-start-failure';
 import { useFailedStarts } from '../startfailure/failedStarts';
 import { distinctPreview, limitLine, modeBadge, modeHoverLabel, previewLine, rowDetail, standsLine } from './rowDetail';
-import { Age, LEADING, ModeBadge, RestAge, RowAgentMark, RowMark, rowMarkKind, rowRail, ReasonWord, rowWhenLine, STATE_WORD } from './marks';
+import { Age, AgentSlot, LEADING, MarkSlot, RestAge, RowMark, rowMarkKind, ReasonWord, rowWhenLine, STATE_WORD } from './marks';
 import { reasonOfGlyph } from './nextUp';
 import { itemShown } from './layout';
 import { useMediaQuery } from '../lib/useMediaQuery';
@@ -165,7 +165,6 @@ export function SessionRow({ session, active: activeIn, slim = false, nested = f
   const modelBit = !slim && showModel ? quietModelName(session.model, models) : null;
   const held = useHostSettings().data?.approvalBypassHeld ?? BYPASS_HELD.defaultHeld;
   const mode = slim ? null : modeBadge(session.permissionMode, inheritedMode, held);
-  const showMode = usePrefs((p) => itemShown(p, 'modeBadge'));
   const modeWord = modeHoverLabel(session.permissionMode, mode);
   const activeTag = useSmartTag();
   // ticket 1159: the title has priority over the state word. Needs you (and Limit) always show their word; Working, Failed and Done drop theirs
@@ -250,22 +249,18 @@ export function SessionRow({ session, active: activeIn, slim = false, nested = f
         rootRef={rowBtn}
         rootProps={{ 'data-menu-open': menuOpen || undefined, 'data-pinned-row': session.pinned && !(active || onScreen) ? '' : undefined, 'data-chat-row': session.id, 'data-limit-wait': limitWaitAt, 'data-chips-yielded': yieldLevel >= 2 || undefined, 'data-yield': yieldLevel || undefined, ...target } as never}
         // ticket 1746: ONE status mark at the left (needs you, working, failed; nothing for an idle chat, its place stays so titles line up); the agent mark (every chat, the default agent too) is monochrome in a fixed slot at the right, before the time.
-        leading={rowMark ? (
-          <span data-row-mark data-nest-dot={workerDot ?? undefined} className="inline-flex">
-            <RowMark kind={rowMark} label={markLabel} quiet={quietMark} {...(quietMark ? { title: MOTION_RULES.quietTitle } : {})} />
-          </span>
-        ) : <span aria-hidden data-mark-slot className="inline-block size-icon" />}
+        // ticket 1756: the agent mark is the first thing on the row, in a fixed slot (company colours); the state mark sits at the right, before the reason word or the time.
+        leading={<AgentSlot session={session} on={cliOn} />}
         trailing={
           <RowActions inRow label="Chat actions" rest={session.pinned ? <Tooltip bare label={PINNED_MARK.label}><span data-testid="row-pinned-mark" data-row-pinned role="img" aria-label={PINNED_MARK.label} className="inline-flex shrink-0 text-sidebar-foreground"><Pin aria-hidden className="size-icon-status" /></span></Tooltip> : null} menuOpen={menuOpen} onMenuOpenChange={setMenuOpen} dotsRef={dots}
                   entries={() => sessionRowEntries({ store, actions, makeOps, session, inFront: active, rename: () => setRenaming(true), openColumn, order: reorder ? moveEntries(reorder.visible, session.id, (to) => move(session.id, to)) : [],
                     extra: branch?.copy ? [{ kind: 'item', id: 'remove-copy', label: WORKTREE_TASK.copy.remove, icon: Trash2, onSelect: () => useRemoveCopy.getState().open(session.id) }] : [] })} />
         }
-        className={cn('group w-full', DROP_LINE, rowRail(ownMark))}
+        className={cn('group w-full', DROP_LINE)}
         title={withoutInnerCutMark(title)} titleFull={rowFull}
         meta={
           // Packed to the right end: in a row too short for all of it (a nested chat in a 200 px sidebar) the mode badge is cut, never the time.
           <span className="inline-flex items-center justify-end gap-1.5">
-            {showMode && mode ? <ModeBadge info={mode} /> : null}
             {/* Owner (21 Nov): no words on a row at rest; the project of a row listed outside its group shows on hover (and is in the hover text). */}
             {place ? <Tooltip bare label={place}><span data-row-place className="hidden max-w-24 truncate text-xs text-sidebar-subtle-foreground">{place}</span></Tooltip> : null}
             {workers.length > 0 ? <span data-reveal-out className="inline-flex pl-2"><NestCount count={workers.length} label={LEAD.nest.countLabel(workers.length)} /></span> : null}
@@ -274,7 +269,13 @@ export function SessionRow({ session, active: activeIn, slim = false, nested = f
             {/* The work behind the chat is one quiet count on its row (names on hover); it takes the age's place, never the state mark's. */}
             {slim ? null : <BehindMark sessionId={session.id} />}
             {/* ticket 1744: the mark, the age and what replaces them on hover share one slot, so the right edge never moves. */}
-            {cliOn ? <span data-agent-slot className="inline-flex size-4 shrink-0 items-center justify-center"><RowAgentMark session={session} mono /></span> : null}
+            <MarkSlot>
+              {rowMark ? (
+                <span data-row-mark data-nest-dot={workerDot ?? undefined} className="inline-flex">
+                  <RowMark kind={rowMark} label={markLabel} quiet={quietMark} {...(quietMark ? { title: MOTION_RULES.quietTitle } : {})} />
+                </span>
+              ) : null}
+            </MarkSlot>
             <span data-status-slot className={cn('inline-flex shrink-0 items-center justify-end', reason ? 'min-w-9' : 'w-9')}>
             {reason ? <ReasonWord reason={reason} /> : null}
             {!reason && !slim && ageOn && !behind ? <RestAge at={attn.state === 'needs_you' && attn.since !== null ? attn.since : activityAt(session)} now={now} /> : null}

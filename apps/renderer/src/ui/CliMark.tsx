@@ -68,7 +68,7 @@ export type CliMarkSize = keyof typeof SIZE;
  * Colour is the default (ticket 1190). Settings ▸ Appearance ▸ CLI marks ▸ Monochrome makes it follow the text colour. In a list it is left out for the default CLI unless `always`;
  * the chat header always shows it and follows the same colour preference as the sidebar. Tooltip and accessible name: "Runs on Claude · <model> · <account>".
  */
-export function CliMark({ session, agent: given, className, always = false, size = 'sm', surface = 'sidebar', words = false, bare = false, monoUnlessChosen = false }: {
+export function CliMark({ session, agent: given, className, always = false, size = 'sm', surface = 'sidebar', words = false, bare = false }: {
   session?: MarkSession | undefined;
   /** A mark for a CLI with no chat behind it (the Settings preview): named by the product only. */
   agent?: AgentChoice;
@@ -81,13 +81,11 @@ export function CliMark({ session, agent: given, className, always = false, size
   words?: boolean;
   /** ticket 1178 (polish P3): just the 14 px brand glyph, no box (⌘K rows). */
   bare?: boolean;
-  /** ticket 1746: the sidebar's chat rows are monochrome until the person chooses Colour in Settings (an unset choice there means colour everywhere else). */
-  monoUnlessChosen?: boolean;
 }) {
   const profiles = useIdx((s) => s.profiles);
   const models = useIdx((s) => s.models);
   const defaultId = usePrefs((s) => s.defaultProfileId);
-  const colourOn = usePrefs((s) => (monoUnlessChosen ? s.cliMarkColour === true : s.cliMarkColour !== false));
+  const colourOn = usePrefs((s) => s.cliMarkColour !== false);
   const agent = given ?? (session ? agentOfSession(session, profiles) : null);
   const hidden = !agent || (!always && agent === defaultAgent(profiles, defaultId));
   const label = hidden ? '' : session ? cliMarkLabel(agent, session, profiles, models) : CLI_MARK.copy.label(CLI_MARK.products[agent]);

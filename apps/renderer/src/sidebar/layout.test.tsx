@@ -28,7 +28,8 @@ describe('IDX-1680: retired sidebar parts', () => {
     expect(SIDEBAR_ITEM_IDS).not.toContain('turnFilter');
     expect(SIDEBAR_ITEM_IDS).not.toContain('rowMeta');
     const stored = sanitizePrefs({ ...DEFAULT_PREFS, sidebarItems: { turnFilter: true, rowMeta: true, modeBadge: false } } as never);
-    expect(stored.sidebarItems).toEqual({ modeBadge: false });
+    expect(stored.sidebarItems).toEqual({});
+    expect(SIDEBAR_ITEM_IDS).not.toContain('modeBadge'); // ticket 1756: no mode badge on chat rows
   });
 });
 

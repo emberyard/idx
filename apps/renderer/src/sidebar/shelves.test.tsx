@@ -76,13 +76,29 @@ describe('ticket 1746: project lines and the open block', () => {
 });
 
 describe('ticket 1746: quieter chat rows', () => {
-  it('one state mark at the left, the agent mark and the time in their slots at the right, the pin keeps its mark with no fill', () => {
+  it('ticket 1756: the agent mark first at the left in company colours, the state mark and the time in their slots at the right, the pin keeps its mark with no fill', () => {
     renderWithIdx(<Sidebar />, { state: seed({ workingIn: null }) as never });
     const pinned = document.querySelector<HTMLElement>('[data-chat-row="sp"]')!;
     expect(pinned.querySelector('[data-row-pinned]')).not.toBeNull();
-    expect(pinned.querySelector('[data-agent-slot] [data-cli-mark]')).not.toBeNull();
+    expect(pinned.querySelector('[data-row-leading] [data-agent-slot] [data-cli-mark]')).toHaveAttribute('data-cli-tone', 'colour');
     expect(pinned.querySelector('[data-status-slot] [data-row-age-rest]')).not.toBeNull();
-    // an idle chat has no state mark, but its slot at the left stays so titles line up
-    expect(pinned.querySelector('[data-row-leading] [data-mark-slot]')).not.toBeNull();
+    // an idle chat has no state mark, but its slot at the right stays so the times line up
+    expect(pinned.querySelector('[data-row-meta] [data-row-mark-slot]')).not.toBeNull();
+    expect(pinned.querySelector('[data-row-mark]')).toBeNull();
+  });
+});
+
+describe('ticket 1756: indent guides', () => {
+  it('an open project draws one thin neutral guide down its chat rows: the sidebar border token, never amber or red, and the project row has none', () => {
+    renderWithIdx(<Sidebar />, { state: seed({ workingIn: null }) as never });
+    const open = document.querySelector('[data-project-row="a"]')!;
+    const guide = open.querySelector('[data-indent-guide]')!;
+    expect(guide).not.toBeNull();
+    expect(guide.className).toMatch(/\bw-px\b/);
+    expect(guide.className).toContain('bg-sidebar-border');
+    expect(guide.className).not.toMatch(/attn|danger|accent|before:/);
+    expect(guide.className).toContain('inset-y-0');
+    expect(open.querySelectorAll('[data-indent-guide]')).toHaveLength(1);
+    expect(document.querySelector('[data-project-row="c"] [data-indent-guide]')).toBeNull(); // a folded project has no chats shown, so no guide
   });
 });

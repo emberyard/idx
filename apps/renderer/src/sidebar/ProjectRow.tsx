@@ -79,6 +79,13 @@ export const PROJECT_CHATS = 'flex flex-col';
  */
 export const PROJECT_CHATS_NESTED = `${PROJECT_CHATS} relative`;
 /**
+ * ticket 1756: the indent guide of an open project's chats, a file tree's hairline: 1 px, the neutral sidebar border token (never amber or red, never a state),
+ * full height of the list, in the gap left of the chat rows under the project's chevron column. It is not a state bar and carries no meaning of its own.
+ */
+export function IndentGuide() {
+  return <span aria-hidden data-indent-guide className="pointer-events-none absolute inset-y-0 left-[calc(--spacing(2)+var(--spacing-icon-sm)/2)] w-px bg-sidebar-border" />;
+}
+/**
  * ticket 1259: the project line reads as a group header, not as another row: caption size (12), medium weight, tertiary ink; hover brings it to the
  * sidebar ink. The chats under it start their titles on the header's text column (the tree indent equals the header's icon column), so no guide line is needed.
  */
@@ -223,6 +230,7 @@ function ProjectRowView({ project, now, reorder }: ProjectRowProps) {
       </div>
       {expanded ? (
         <div ref={listRef} className={PROJECT_CHATS_NESTED}>
+          <IndentGuide />
           <MasterRow projectId={project.id} nested />
           <TryRows projectId={project.id} />
           {/* ticket 1329: a row with workers under it is taller than one line, so such a list is not windowed. */}

@@ -139,10 +139,13 @@ describe('IDX-249 sidebar folds', () => {
     await waitFor(() => expect(store.getState().activeProjectId).toBe('p2'));
   });
 
-  it('ticket 1734: New sandbox sits beside the top New chat and runs the sandbox action', async () => {
+  it('ticket 1756: New sandbox sits in the Projects shelf header (not on the New chat line) and runs the sandbox action', async () => {
     const { user, client } = renderWithIdx(<Sidebar />, { state });
     const b = screen.getByTestId('sidebar-new-sandbox');
     expect(b).toHaveAccessibleName(/New sandbox/);
+    expect(screen.getByTestId('projects-head').contains(b)).toBe(true);
+    expect(screen.getByTestId('projects-head').contains(screen.getByTestId('projects-add'))).toBe(true);
+    expect(screen.getByTestId('sidebar-new-chat').contains(b)).toBe(false);
     await user.click(b);
     await waitFor(() => expect(client.calls.some((c: { method: string }) => c.method === 'project.createSandbox')).toBe(true));
   });

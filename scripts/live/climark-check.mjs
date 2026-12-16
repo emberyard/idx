@@ -144,8 +144,8 @@ try {
   const before = await marksIn(C, '[data-project-row][data-expanded] [data-cli-mark]');
   const claudeHover = await C.eval(`document.querySelector('[data-chat-row="${CHATS[0].sid}"] button')?.getAttribute('aria-description') ?? ''`);
   const needsNow = await C.eval(`(() => { const e = document.createElement('span'); e.style.color = 'var(--idx-attn-needs)'; document.body.append(e); const c = getComputedStyle(e).color; e.remove(); return c; })()`);
-  // ticket 1746: the sidebar's chat rows are monochrome until the person chooses Colour (the mark of every chat, Claude included); elsewhere colour stays the default.
-  check('sidebar rows are monochrome by default: every list mark (Claude included) is the company mark in one ink, none is the Needs you amber, and Claude is named in the hover text', before.length === 5 && before.every((m) => m.tone === 'mono' && m.brand && m.colour !== needsNow) && claudeHover.includes('Runs on Claude'), { before, claudeHover, needsNow });
+  // ticket 1756: the sidebar's chat rows are in company colours by default (the mark of every chat, Claude included), the first thing on the row; a stored Monochrome choice is kept.
+  check('sidebar rows are in company colour by default: every list mark (Claude included) is the company mark, none is the Needs you amber, and Claude is named in the hover text', before.length === 5 && before.every((m) => m.tone === 'colour' && m.brand && m.colour !== needsNow) && claudeHover.includes('Runs on Claude'), { before, claudeHover, needsNow });
   await T(C, 'return s.prefs.getState().update({ cliMarkColour: true })');
   await sleep(400);
   for (const t of ['dark', 'light']) {
