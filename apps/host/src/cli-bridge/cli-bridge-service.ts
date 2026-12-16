@@ -21,7 +21,7 @@ import { HostSettings, type McpAuditRow, type CliBridgeCallResult, type CliBridg
 import type { AskRow, DecisionRow, MethodName, MethodParams, MethodResult, ModelInfo, WorkRow } from '@idx/protocol/schemas';
 import { z } from 'zod';
 import type { Db } from '../db/database.js';
-import type { ProjectMemory } from '../search/project-memory.js';
+import { personNamedChat, type ProjectMemory } from '../search/project-memory.js';
 import { isToolboxTool } from '@idx/protocol/toolbox';
 import { clip, ControlError, Idempotency, maskSecrets, RateLimiter, sameJson } from './guard.js';
 import { attachmentCandidates, cursorBilled, defaultStat, mentionsText, withFacts, type AttachmentRow, type StatFn } from './handoff.js';
@@ -115,6 +115,8 @@ interface Caller { chat: string | undefined; claimed: string | undefined; verifi
 
 const fail = (error: string, code: NonNullable<Extract<CliBridgeCallResult, { ok: false }>['code']> = 'failed', retryAfterMs?: number): CliBridgeCallResult =>
   ({ ok: false, error, code, ...(retryAfterMs !== undefined ? { retryAfterMs } : {}) });
+/** ticket 1761: chat-changing tools a chat may not aim at a chat of another project (unless the person named it). */
+const OTHER_PROJECT_GUARDED: readonly string[] = ['idx_chat_rename', 'idx_chat_pin', 'idx_chat_put_away', 'idx_chat_bring_back', 'idx_chat_move', 'idx_chat_archive', 'idx_chat_dismiss_error', 'idx_chat_set'];
 const DEFAULT_MODE = 'ask';
 const NEEDS: Record<string, 'approve' | 'answer' | 'error'> = { permission: 'approve', question: 'answer', error: 'error' };
 const settingShape = (key: string): z.ZodType | undefined => (HostSettings.shape as Record<string, z.ZodType>)[key];
@@ -270,7 +272,8 @@ export class CliBridge {
     if (!def) return this.finish(() => this.legacy(tool, args));
     const parsed = def.input.safeParse(args);
     if (!parsed.success) return fail(clip(z.prettifyError(parsed.error), L.errorChars), 'bad_input');
-    const a = parsed.data as Record<string, unknown>;
+    let a = parsed.data as Record<string, unknown>;
+    try { a = await this.chatArg(def.name, a, who); } catch (err) { return fail(err instanceof Error ? err.message : String(err), err instanceof ControlError ? err.code : undefined); }
     // idx_undo needs the switch the change needed; it is checked against the change itself.
     if (!leadGate && def.name !== 'idx_undo' && !sw[def.group]) return fail(CONTROL_COPY.switchOff(CONTROL_GROUPS[def.group].label), 'switch_off');
     try { await this.inOwnProject(who.chat, def.name, a); } catch (err) { return fail(err instanceof Error ? err.message : String(err), err instanceof ControlError ? err.code : undefined); }
@@ -339,7 +342,7 @@ export class CliBridge {
     const s = (k: string): string | undefined => (typeof a[k] === 'string' ? a[k] as string : undefined);
     const lim = (): number => Math.min(typeof a.limit === 'number' ? a.limit : L.listDefault, L.listMax);
     switch (def.name) {
-      case 'idx_about': return this.about(sw);
+      case 'idx_about': return this.about(sw, who);
       case 'idx_status': return this.status(sw.chatText);
       case 'idx_settings_list': return { settings: this.visibleSettings().map(([k, r]) => this.describe(k, r)) };
       case 'idx_settings_get': return this.describe(s('key')!, this.settingRow(s('key')!));
@@ -426,8 +429,10 @@ export class CliBridge {
 
   // ── Read ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-  private about(sw: Switches): Data {
+  private about(sw: Switches, who: Caller): Data {
+    const me = who.scoped && who.chat ? this.d.sessions.list().find((x) => x.id === who.chat) : undefined;
     return {
+      ...(me ? { you: { chatId: me.id, title: clip(me.title, L.titleMaxChars), projectId: me.projectId, project: this.d.projects.list().find((p) => p.id === me.projectId)?.name ?? null, note: CONTROL_COPY.ownIdHint(me.id) } } : {}),
       name: PRODUCT_NAME,
       version: this.d.version,
       protocol: PROTOCOL_VERSION,
@@ -1790,6 +1795,34 @@ export class CliBridge {
   /** IDX-1587: THE scope function (table `TOOL_SCOPE`): how far this caller may reach with this tool. Every project check asks here. */
   private reachOf(chat: string | undefined, tool: string): ToolReach {
     return toolReach(this.scopeCaller(chat), tool);
+  }
+
+  /**
+   * ticket 1761: the chat a tool names. A chat that leaves chatId out of idx_chat_rename renames itself; an id that is a CLI session id
+   * (not an app chat id) becomes that chat's id; a not-found for a chat tells it its own id; a chat (scoped caller) changing a chat of
+   * ANOTHER project is refused unless the person's own typed text named it.
+   */
+  private async chatArg(tool: string, a: Record<string, unknown>, who: Caller): Promise<Record<string, unknown>> {
+    const own = who.scoped ? who.chat : undefined;
+    if (tool === 'idx_chat_rename' && a.chatId === undefined) {
+      if (!own) throw new ControlError('bad_input', 'Give chatId: there is no calling chat to rename.');
+      a = { ...a, chatId: own };
+    }
+    if (typeof a.chatId !== 'string' || !this.d.rpc) return a;
+    const given = a.chatId;
+    const all = await this.d.rpc('session.list', { includeArchived: true });
+    let target = given;
+    if (!all.some((y) => y.id === given)) {
+      const row = this.d.db.prepare('SELECT id FROM sessions WHERE provider_session_id = ?').get(given) as { id: string } | undefined;
+      if (row && all.some((y) => y.id === row.id)) { target = row.id; a = { ...a, chatId: row.id }; }
+      else if (own) throw new ControlError('not_found', `${CONTROL_COPY.notFound('chat', clip(given, L.echoIdChars))} ${CONTROL_COPY.ownIdHint(own)}`);
+    }
+    if (own && target !== own && OTHER_PROJECT_GUARDED.includes(tool)) {
+      const mine = all.find((y) => y.id === own);
+      const theirs = all.find((y) => y.id === target);
+      if (mine && theirs && mine.projectId !== theirs.projectId && !personNamedChat(this.d.db, own, target)) throw new ControlError('not_allowed', CONTROL_COPY.otherProjectChange);
+    }
+    return a;
   }
 
   private async inOwnProject(chat: string | undefined, tool: string, a: Record<string, unknown>): Promise<void> {

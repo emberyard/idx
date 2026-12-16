@@ -452,6 +452,10 @@ export const CONTROL_COPY = {
   rateLimited: (seconds: number) => `Too many calls. Try again in ${seconds} s.`,
   tooBig: 'The answer is too big. Ask for fewer rows (limit) or one item.',
   selfTarget: 'A chat cannot do this to itself.',
+  /** ticket 1761: a chat's own id is not found by its CLI session id or a guess: say what its own id is. */
+  ownIdHint: (own: string) => `Your own chat id is ${own}; leave chatId out to act on this chat.`,
+  /** ticket 1761: a chat changing a chat of another project: only a chat the person named in their own typed text. */
+  otherProjectChange: 'That chat is in another project. Ask the person to name it in a message to you (its id or link), or ask them to do it.',
   /** IDX-1411: the account list could not be read, or the account cannot be used. */
   accountsUnknown: 'The app could not read its accounts, so it cannot check this one. Try again.',
   accountUnusable: 'That account is switched off or not available on this Mac.',
