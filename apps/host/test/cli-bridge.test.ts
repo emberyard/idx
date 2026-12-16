@@ -68,6 +68,7 @@ class FakeApp {
   }
   /** IDX-1604: two things running, one per project, and one flagged. */
   running = true;
+  stops: string[] = [];
   private runList(): unknown {
     const base = { sessionId: 's2', startedBy: { chatId: 's2', chatName: 'Other', leadId: null, leadName: null, leadRole: null }, startedAt: 1, lastActivityAt: 2, activityObserved: true, tokens: 5, parent: 'alive', alive: 'proven', pid: null, turn: false, canStop: true, canClear: false };
     const items = [
@@ -86,6 +87,8 @@ class FakeApp {
       case 'session.result': return null;
       case 'processes.list': return { processes: [{ pid: 42, kind: 'claude', sessionId: 's2', title: 'Other', projectName: 'Alpha project', rssBytes: 104_857_600, processCount: 2, startedAt: 1, busy: 'working' }], terminals: { count: 1, rssBytes: 1 }, totalRssBytes: 2, idleStopMinutes: 30, maxLive: 8, budget: { automatic: true, pressure: 'normal', totalBytes: 1, availableBytes: 1, perChatBytes: 1, maxBytes: 1 } };
       case 'running.list': return this.runList();
+      case 'running.resources': return { at: 1, rows: [{ id: 'task:b', pid: 9001, cpuPct: 0.5, rssBytes: 20 * 1024 * 1024, ports: [8000] }] };
+      case 'running.stop': this.stops.push(p.id as string); return { stopped: p.id !== 'task:gone' };
       case 'restart.cutOff': return { at: 1000, items: [{ sessionId: 's2', was: 'working', outcome: 'held', held: 'off' }, { sessionId: 's3', was: 'waiting', outcome: 'asking' }] };
       case 'bgAgents.list': return { enabled: false, state: 'off', agents: [], dropped: 0, claudePath: null, readAt: null };
       case 'bgAgents.stop': return { enabled: true, state: 'ok', agents: [], dropped: 0, claudePath: null, readAt: 1, stopped: p.id === 'ag1' ? 'stopped' : 'not-listed' };
@@ -223,7 +226,7 @@ const VALID: Record<string, Record<string, unknown>> = {
   idx_memory_propose: { scope: 'user', text: 'Prefers dark theme' }, idx_worker_start: { cli: 'claude', task: 'Write ok' }, idx_worker_stop: { workerId: 'w1' }, idx_worker_bring_in: { workerId: 'w1' }, idx_worker_note: { workerId: 'w1', text: 'look left' }, idx_worker_review: { chatId: 's3' },
   idx_chat_open: { chatId: 's3' }, idx_chat_attach: { chatId: 's3', attachments: ['u1:p0'] }, idx_chat_create: { projectId: P1, cli: 'claude' }, idx_chat_send: { chatId: 's3', text: 'hi' }, idx_chat_interrupt: { chatId: 's2' },
   idx_chat_archive: { chatId: 's3' }, idx_chat_dismiss_error: { chatId: 's3' }, idx_chat_rename: { chatId: 's3', title: 'New name' }, idx_chat_set: { chatId: 's3', model: 'm-large' },
-  idx_job_stop: { chatId: 's2' }, idx_approval_answer: { chatId: 's1', approvalId: 'perm1', decision: 'deny' },
+  idx_job_stop: { chatId: 's2' }, idx_running_stop: { jobId: 'task:b' }, idx_approval_answer: { chatId: 's1', approvalId: 'perm1', decision: 'deny' },
   idx_chat_pin: { chatId: 's3', pinned: true }, idx_chat_put_away: { chatId: 's3' }, idx_chat_bring_back: { chatId: 's3' }, idx_chat_move: { chatId: 's3', sectionId: null },
   idx_project_pin: { projectId: P2, pinned: true }, idx_project_order: { projectIds: [P1] }, idx_project_rename: { projectId: P2, name: 'Beta renamed' }, idx_project_colour: { projectId: P2, colour: 3 }, idx_sidebar_fold: { id: 'chats', open: false },
   idx_browser: { op: 'read' },
@@ -1816,6 +1819,21 @@ describe('IDX-1587 hand-off: attachments, choosing how a Worker runs, changing i
       expect(((await ok(as('s3', 'idx_running_list', {}))).items as unknown[]).length).toBe(2); // not a Team Lead: everything
       r.app.running = false;
       expect(await ok(r.bridge.call('idx_running_list', {}))).toMatchObject({ enabled: false, items: [] });
+    });
+
+    it('idx_running_list adds the port, processor and memory of a program; idx_running_stop (ticket 1792) stops one background program, is logged, never stops a chat or Worker, and a Team Lead reaches only its own project', async () => {
+      r.app.stops.length = 0;
+      const list = await ok(r.bridge.call('idx_running_list', {}));
+      expect((list.items as Array<Record<string, unknown>>).find((i) => i.id === 'task:b')).toMatchObject({ ports: [8000], cpuPercent: 0.5, memoryMb: 20 });
+      expect((list.items as Array<Record<string, unknown>>).find((i) => i.id === 'task:a')).not.toHaveProperty('ports');
+      expect(await ok(r.bridge.call('idx_running_stop', { jobId: 'task:b' }))).toEqual({ jobId: 'task:b', stopped: true });
+      expect(r.app.stops).toEqual(['task:b']);
+      expect(await err(r.bridge.call('idx_running_stop', { jobId: 'chat:s2' }), 'bad_input')).toBeTruthy();
+      expect(await err(r.bridge.call('idx_running_stop', { jobId: 'worker:c1' }), 'bad_input')).toBeTruthy();
+      expect(await err(r.bridge.call('idx_running_stop', { jobId: 'task:nope' }), 'not_found')).toBeTruthy();
+      expect(r.app.stops).toEqual(['task:b']); // nothing was signalled for the refused ones
+      expect(await err(as('s1', 'idx_running_stop', { jobId: 'task:b' }), 'not_allowed')).toBeTruthy(); // s1 is a Team Lead of another project than task:b's
+      expect(await ok(as('s1', 'idx_running_stop', { jobId: 'task:a' }))).toMatchObject({ stopped: true }); // its own project
     });
 
     it('idx_restart_cutoff (IDX-1765): the chats the restart cut off and what happened to each; titles only with "Chat titles and text"', async () => {

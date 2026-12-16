@@ -12,9 +12,9 @@ export type { UsageCostBar };
 import type { TimeInsights, TimeSessionTotals, TimeStatus, TimeSummary } from '@idx/protocol/time-ledger';
 export type { TimeInsights, TimeSessionTotals, TimeStatus, TimeSummary };
 import type { SupervisorFlag, SupervisorList } from '@idx/protocol/supervisor';
-import type { RunFlag, RunList, RunItem } from '@idx/protocol/run-watch';
+import type { RunFlag, RunList, RunItem, RunResources } from '@idx/protocol/run-watch';
 export type { SupervisorFlag, SupervisorList };
-export type { RunFlag, RunList, RunItem };
+export type { RunFlag, RunList, RunItem, RunResources };
 import type { UsageTimeline } from '@idx/protocol/usage-timeline';
 import type { SignalFeature } from '@idx/protocol/config-signals';
 import type { SignalsDoc } from '@idx/protocol/signals';
@@ -440,6 +440,7 @@ export interface RpcMap {
   'supervisor.list': { params: Record<string, never>; result: SupervisorList };
   /** ticket 1604 */
   'running.list': { params: Record<string, never>; result: RunList };
+  'running.resources': { params: Record<string, never>; result: RunResources };
   'running.stop': { params: { id: string }; result: { stopped: boolean } };
   'running.clear': { params: { id: string }; result: { cleared: boolean } };
   'usage.timeline': { params: { from: number; to: number }; result: UsageTimeline };

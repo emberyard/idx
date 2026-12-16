@@ -441,6 +441,7 @@ export function registerCoreHandlers(
   server.handle('supervisor.list', () => s.supervisor?.list() ?? { enabled: false, watching: 0, checkedAt: null, chats: [] });
   // IDX-1604: Run watch.
   server.handle('running.list', () => s.runWatch?.list() ?? EMPTY_RUN_LIST);
+  server.handle('running.resources', async () => (await s.runWatch?.resources()) ?? { at: Date.now(), rows: [] });
   server.handle('running.stop', async (p) => ({ stopped: (await s.runWatch?.stopItem(p.id)) ?? false }));
   server.handle('running.clear', (p) => ({ cleared: s.runWatch?.clearItem(p.id) ?? false }));
   // IDX-732: the time ledger (same switch as the usage ledger; local only, ids and times).

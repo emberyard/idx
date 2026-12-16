@@ -386,6 +386,7 @@ export class CliBridge {
       case 'idx_sidebar_fold': return this.foldSidebar(s('id')!, a.open === true, caller);
       case 'idx_chat_set': return this.setChat(s('chatId')!, s('model'), s('mode'), sw, claimed, caller);
       case 'idx_job_stop': return this.stopJob(s('chatId'), s('agentId'), claimed);
+      case 'idx_running_stop': return this.stopRunning(s('jobId')!, claimed ?? caller);
       case 'idx_approval_answer': return this.answer(a, claimed, caller);
       case PANES_DRIVE.tool: return this.driveBrowser(a, caller);
       case RECALL.tools.bridgeSearch: case RECALL.tools.bridgeRead: return this.pastChats(def.name, a, caller);
@@ -694,6 +695,9 @@ export class CliBridge {
     if (!list.enabled) return { enabled: false, items: [], counts: list.counts };
     const scoped = project === undefined ? list.items : list.items.filter((i) => i.projectId === project);
     const rows = (flaggedOnly ? scoped.filter((i) => i.flags.length > 0) : scoped).slice(0, limit);
+    // ticket 1792: the processor, memory and listening ports of the programs' known pids (best effort; a figure it could not read is null).
+    const res = new Map<string, { cpuPct: number | null; rssBytes: number | null; ports: number[] }>();
+    try { for (const r of (await this.rpc()('running.resources', {})).rows) res.set(r.id, r); } catch { /* an older host or a failed look: no figures */ }
     return {
       enabled: true, checkedAt: list.checkedAt, counts: list.counts, limits: list.limits, ...(project ? { projectId: project } : {}),
       items: rows.map((i) => ({
@@ -701,6 +705,7 @@ export class CliBridge {
         activityObserved: i.activityObserved, tokens: i.tokens, parent: i.parent, alive: i.alive, turn: i.turn,
         startedByChatId: i.startedBy.chatId, leadChatId: i.startedBy.leadId, leadRole: i.startedBy.leadRole,
         flags: i.flags.map((f) => ({ rule: f.rule, since: f.since })),
+        ...(res.has(i.id) ? { cpuPercent: res.get(i.id)!.cpuPct, memoryMb: res.get(i.id)!.rssBytes === null ? null : Math.round(res.get(i.id)!.rssBytes! / (UNITS.kb * UNITS.kb)), ports: res.get(i.id)!.ports } : {}),
         ...(titles ? { name: clip(i.name, L.titleMaxChars), project: i.project, flagText: i.flags.map((f) => f.text) } : {}),
       })),
       truncated: list.truncated || scoped.length > rows.length,
@@ -1351,6 +1356,26 @@ export class CliBridge {
     if (r.stopped === 'not-listed') throw new ControlError('not_found', CONTROL_COPY.notFound('background agent', clip(agentId!, L.echoIdChars)));
     this.record({ key: 'idx_job_stop', tool: 'idx_job_stop', what: 'Stopped a background agent', caller, group: 'chats' });
     return { agentId: agentId!, stopped: r.stopped ?? null };
+  }
+
+  /**
+   * ticket 1792: stop one background program a chat started, by its id from `idx_running_list`. Only a background shell, a detached job or a detached
+   * agent (`task:` / `proc:` ids): a chat or a Worker is never stopped here. A Team Lead reaches only its own project. Logged.
+   */
+  private async stopRunning(jobId: string, caller: string | undefined): Promise<Data> {
+    if (!jobId.startsWith('task:') && !jobId.startsWith('proc:')) throw new ControlError('bad_input', 'Give an id from idx_running_list that starts with task: or proc:.');
+    const rpc = this.rpc();
+    const list = await rpc('running.list', {});
+    const item = list.items.find((i) => i.id === jobId);
+    if (!item) throw new ControlError('not_found', CONTROL_COPY.notFound('running program', clip(jobId, L.echoIdChars)));
+    if (this.reachOf(caller, 'idx_running_stop') === 'own') {
+      const own = await this.masterScope(caller);
+      if (own === undefined || item.projectId !== own) throw new ControlError('not_allowed', MASTER_CHAT.copy.otherProject);
+    }
+    const r = await rpc('running.stop', { id: jobId });
+    if (!r.stopped) throw new ControlError('not_found', CONTROL_COPY.notFound('running program', clip(jobId, L.echoIdChars)));
+    this.record({ key: 'idx_running_stop', tool: 'idx_running_stop', what: 'Stopped a running program', caller, group: 'chats' });
+    return { jobId, stopped: true };
   }
 
   // ── IDX-1271: swarm, workers, memory ───────────────────────────────────────────────────────────────────────────────────────

@@ -1,6 +1,7 @@
 import type { ChatAgentProc } from '@idx/protocol/schemas';
 import { RUN_WATCH } from '@idx/protocol/config-run-watch';
-import { EMPTY_RUN_LIST, buildRunList, noteSleep, type RunFact, type RunFlag, type RunItem, type RunList } from '@idx/protocol/run-watch';
+import { EMPTY_RUN_LIST, buildRunList, noteSleep, runningOnMac, type RunFact, type RunFlag, type RunItem, type RunList, type RunResources } from '@idx/protocol/run-watch';
+import type { PidResource } from './proc-resources.js';
 import type { Db } from '../db/database.js';
 import type { JobSnap } from '../sessions/background-jobs.js';
 
@@ -36,6 +37,8 @@ export interface RunWatchDeps {
   /** Tokens so far per chat id and per helper id; a missing entry = not reported. */
   tokens: (chatIds: readonly string[]) => ReadonlyMap<string, ChatTokens>;
   alive: (pid: number) => boolean;
+  /** ticket 1792: processor, memory and ports of these known pids (read-only). Absent = no figures. */
+  resources?: ((pids: readonly number[]) => Promise<readonly PidResource[]>) | undefined;
   stopChat: (sessionId: string) => Promise<unknown>;
   stopTask: (sessionId: string, taskId: string) => Promise<unknown>;
   stopAgent: (sessionId: string, pid: number) => Promise<boolean>;
@@ -77,6 +80,7 @@ export class RunWatchService {
   private readonly lastPushed = new Map<string, number>();
   private active = new Set<string>();
   private lastSig = '';
+  private resCache: { at: number; value: RunResources } | null = null;
   private tokenCache: { at: number; map: ReadonlyMap<string, ChatTokens> } | null = null;
 
   constructor(private readonly d: RunWatchDeps) {}
@@ -100,6 +104,20 @@ export class RunWatchService {
     const now = this.d.now();
     if (this.cache && now >= this.cache.at && now - this.cache.at < RUN_WATCH.cacheMs) return this.cache.list;
     return this.evaluate(false);
+  }
+
+  /** ticket 1792: processor, memory and listening ports of the known pids of the listed programs (only those pids; cached a few seconds). */
+  async resources(): Promise<RunResources> {
+    const now = this.d.now();
+    if (this.resCache && now >= this.resCache.at && now - this.resCache.at < RUN_WATCH.view.resourcesCacheMs) return this.resCache.value;
+    const items = this.d.allowed() ? runningOnMac(this.list().items).filter((i) => i.pid !== null) : [];
+    let got: readonly PidResource[] = [];
+    try { got = items.length > 0 && this.d.resources ? await this.d.resources(items.map((i) => i.pid!)) : []; } catch (err) { this.d.log('run watch resource look failed', err); }
+    const byPid = new Map(got.map((g) => [g.pid, g]));
+    const rows = items.flatMap((i) => { const g = byPid.get(i.pid!); return g ? [{ id: i.id, pid: g.pid, cpuPct: g.cpuPct, rssBytes: g.rssBytes, ports: g.ports }] : []; });
+    const value = { at: now, rows };
+    this.resCache = { at: now, value };
+    return value;
   }
 
   /** The timer: note sleep, look again, raise what is new, tell the windows when the list moved. */

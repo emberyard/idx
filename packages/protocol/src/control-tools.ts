@@ -292,6 +292,9 @@ export const CONTROL_TOOLS: readonly ControlTool[] = [
   t('idx_job_stop', 'chats', 'change', true, 'Stop a background job', 'Stop a chat\'s CLI program (the chat stays and starts again on the next message), or a Claude background agent.', {
     chatId: chatId.optional().describe('Stop this chat\'s CLI program.'), agentId: z.string().min(1).max(128).optional().describe('A background agent id from idx_jobs_list.'),
   }),
+  t('idx_running_stop', 'chats', 'change', true, 'Stop a running program', RUN_WATCH.copy.tool.stopHelp, {
+    jobId: z.string().min(1).max(300).describe('An id from idx_running_list of a background shell, detached job or detached agent (starts with task: or proc:).'),
+  }),
   // Dangerous
   t('idx_approval_answer', 'dangerous', 'dangerous', true, 'Answer an approval', 'Allow or deny an approval, or answer a question, as the person would. A chat cannot answer its own. "Always" rules are left to the person.', {
     chatId, approvalId: z.string().min(1).max(128).describe('An approval id from idx_approvals_list.'), decision: z.enum(['allow', 'deny']),

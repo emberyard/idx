@@ -178,6 +178,24 @@ export function buildRunList(facts: readonly RunFact[], r: RunRulesInput, checke
   };
 }
 
+/** ticket 1792: what the host can tell, cheaply, about the known pids of the listed jobs. A figure it could not read is null (never 0); `ports` is empty when none is listening or it could not look. */
+export const RunResource = z.object({
+  id: z.string().min(1),
+  pid: z.number().int(),
+  cpuPct: z.number().nullable(),
+  rssBytes: z.number().nullable(),
+  ports: z.array(z.number().int()),
+});
+export type RunResource = z.infer<typeof RunResource>;
+export const RunResources = z.object({ at: z.number(), rows: z.array(RunResource) });
+export type RunResources = z.infer<typeof RunResources>;
+
+/** The things the page "Running on this Mac" lists, in its order: longest-running first. */
+export function runningOnMac(items: readonly RunItem[]): RunItem[] {
+  const kinds: readonly string[] = RUN_WATCH.view.kinds;
+  return items.filter((i) => kinds.includes(i.kind) && i.alive === 'proven').sort((a, b) => (a.startedAt ?? Infinity) - (b.startedAt ?? Infinity) || a.id.localeCompare(b.id));
+}
+
 export const EMPTY_RUN_LIST: RunList = {
   enabled: false, checkedAt: null, items: [], truncated: false,
   counts: { total: 0, flagged: 0, long: 0, silent: 0, orphan: 0, token: 0, leftover: 0, keepsRunning: 0 },

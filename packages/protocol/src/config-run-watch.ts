@@ -76,6 +76,50 @@ export const RUN_WATCH = {
   /** Diagnostics reads the list again this often while it is open (ms). */
   uiRefreshMs: 5_000,
   kinds: ['chat', 'helper', 'worker', 'job', 'detached', 'agent'] as const,
+  /**
+   * ticket 1792: "Running on this Mac", the calm page of the background programs chats started (background shells, detached jobs, detached
+   * agents). Reads the same list; adds the processor, memory and port of the KNOWN pids only (never a scan of other processes). Nothing here
+   * stops anything by itself; Stop asks once. A long run (the `long` rule's limit, 6 h by default) is a quiet word, never amber.
+   */
+  view: {
+    labId: 'run.watch',
+    /** The kinds the page lists. Chat programs, replies, helpers and Workers have their own homes. */
+    kinds: ['job', 'detached', 'agent'] as const,
+    /** The page reads again this often while it is open (ms), besides when the host says the list changed. */
+    refreshMs: 5_000,
+    /** The process list and the listening-port look are asked again at most this often (ms). */
+    resourcesCacheMs: 4_000,
+    /** At most this many pids per look. */
+    pidsMax: 200,
+    probeTimeoutMs: 4_000,
+    copy: {
+      title: 'Running on this Mac',
+      command: 'Running on this Mac',
+      intro: 'Background programs your chats started. Nothing here stops by itself.',
+      empty: 'Nothing is running that your chats started.',
+      off: 'Run watch is off, so this list is empty.',
+      footerLine: (n: number): string => `${n} running`,
+      footerHelp: 'Background programs your chats started. Click to see them.',
+      startedBy: 'Started by',
+      noChat: 'a chat that is gone',
+      port: (n: number): string => `port ${n}`,
+      running: (age: string): string => `running ${age}`,
+      cpu: (pct: number): string => `${pct < 10 ? pct.toFixed(1) : String(Math.round(pct))}% CPU`,
+      longRun: 'Long run',
+      longRunTitle: (hours: number): string => `Running for longer than ${hours} h`,
+      stop: 'Stop',
+      stopAsk: (name: string): string => `Stop ${name}?`,
+      stopBody: 'It is stopped for good. The chat that started it stays as it is.',
+      stopConfirm: 'Stop it',
+      stopKeep: 'Keep it running',
+      stopped: 'Stopped',
+      stopFailed: 'Could not stop it',
+      notRunning: 'It is not running any more.',
+      openChat: 'Open the chat',
+      diagnosticsLink: 'Open the Running on this Mac page',
+      projectNone: 'No project',
+    },
+  },
   copy: {
     section: 'Running now',
     hint: 'Everything the app started that is running: chat programs, replies, helpers, Workers and background jobs. A flag says what it saw; nothing here stops anything by itself.',
@@ -130,6 +174,7 @@ export const RUN_WATCH = {
     cleared: 'Stale record cleared',
     notFound: 'It is not running any more.',
     tool: {
+      stopHelp: 'Stop one background program a chat started (a background shell, a detached job or agent) by its id from idx_running_list. The chat that started it stays. Logged. It never stops a chat or a Worker (use the chat and Worker tools); a Team Lead reaches only its own project.',
       help: 'Everything the app started that is running now: kind, name, who started it, project, when, last activity, tokens, whether its parent is alive, and flags (long run, silent, no owner, token cap, leftover). A Team Lead sees its own project; the CEO sees all.',
     },
   },
