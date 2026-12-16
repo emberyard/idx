@@ -5626,6 +5626,9 @@ export const NEEDS_YOU = {
  * This project (the one in front: pinned chats, recent chats, New chat) -> Other projects (one closed line each, a fold) ->
  * Quick chats (a fold). Words live here so the sidebar, the help text and the live checks agree.
  */
+/** ticket 1740: a pinned chat shows a quiet pin at the right of its row (at rest, never an attention mark) and a faint tint; this is its hover text. */
+export const PINNED_MARK = { label: 'Pinned' } as const;
+
 /**
  * Sidebar layout: the sidebar's parts (Pinned, Projects, Recents, All chats) are fixed. What can still be set is a detail on a chat row.
  * `default` is the calm default; only differences from it are stored (`prefs.sidebarItems`). Folds: `prefs.sidebarFolds`.
