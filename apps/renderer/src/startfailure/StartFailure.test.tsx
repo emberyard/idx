@@ -152,7 +152,7 @@ describe('ticket 531: the shared failure screen, one exit at a time', () => {
 
   describe('IDX-1745: a sign-in-looking failure asks the account before it says signed out', () => {
     const SAYS = 'Sign in to continue';
-    const status = (state: string, extra: object = {}) => createFakeHost({ 'account.status': () => ({ id: 'cur', state, checkedAt: 1, ...extra }) });
+    const status = (state: 'signed-in' | 'not-signed-in' | 'unknown', extra: { problem?: 'timed-out' } = {}) => createFakeHost({ 'account.status': () => ({ id: 'cur', state, checkedAt: 1, ...extra }) });
     it('the account is signed in: not the sign-in screen, plain reason, Retry first', async () => {
       const client = status('signed-in');
       mount(SAYS, { client });

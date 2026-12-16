@@ -144,7 +144,8 @@ describe('ticket 1743: a chat that says it is signed out asks the account before
     profiles: [makeProfile({ id: 'a1', label: 'Dubmate', kind: 'claude-subscription' })],
     sessions: { s1: makeSession({ id: 's1', projectId: 'p1', status: 'error', lastError, profileId: 'a1' }) },
   });
-  const status = (state: string) => ({ 'account.status': (p: unknown) => ({ id: (p as { id: string }).id, state, checkedAt: 1 }) });
+  type SignState = 'signed-in' | 'not-signed-in' | 'unknown';
+  const status = (state: SignState) => ({ 'account.status': (p: unknown) => ({ id: (p as { id: string }).id, state, checkedAt: 1 }) });
 
   it('the account is still signed in: no "expired" claim, Retry is the primary action', async () => {
     const client = createFakeHost(status('signed-in'));
@@ -165,7 +166,7 @@ describe('ticket 1743: a chat that says it is signed out asks the account before
   });
 
   it('a check that fails or times out never says signed out', async () => {
-    const client = createFakeHost({ 'account.status': () => ({ id: 'a1', state: 'unknown', problem: 'timed-out', checkedAt: 1 }) });
+    const client = createFakeHost({ 'account.status': () => ({ id: 'a1', state: 'unknown' as const, problem: 'timed-out' as const, checkedAt: 1 }) });
     renderWithIdx(<TranscriptStopError sessionId="s1" />, { client, state: withAccount('API Error: 401 {"type":"error"}') });
     await vi.waitFor(() => expect(screen.getByTestId('stop-reason')).toHaveTextContent(SIGN_IN_STOP.copy.couldNotCheck('Dubmate')));
     expect(screen.getByTestId('session-stopped')).not.toHaveTextContent(/is signed out/);
