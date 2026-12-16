@@ -23,7 +23,7 @@ function gate(): { promise: Promise<string | null>; open(v?: string | null): voi
 
 function setup(o: { stored?: HostSettings['smartTitles']; titleCall?: (input: string) => Promise<string | null>; claudeOff?: boolean }) {
   vi.stubEnv('VITEST', ''); // the test host starts with titles off; here the real default applies
-  const settings: HostSettings = { ...(o.stored ? { smartTitles: o.stored } : {}) };
+  const settings = { ...(o.stored ? { smartTitles: o.stored } : {}) } as HostSettings;
   env = makeSessionEnv({
     autoReply: true,
     settings: { get: () => settings },
