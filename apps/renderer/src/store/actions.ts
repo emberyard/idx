@@ -1,4 +1,5 @@
 import { draftPartsOf } from '../composer/paste';
+import { useDismissedErrors } from './dismissedErrors';
 import { nameHintOf } from '@idx/protocol/name-hint';
 import type { AllChatsFilter } from '#config';
 import { LIBRARY, OUTPUTS, SHELL_MODE } from '#config';
@@ -2830,10 +2831,15 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     async dismissAttention(sessionId) {
       const before = get().attention;
       const item = before.find((a) => a.sessionId === sessionId);
+      // ticket 1753: a failed chat's card folds to a quiet line once its red mark is cleared (the chat and the text stay).
+      const failed = get().sessions[sessionId];
+      const foldCard = item?.kind === 'error' && failed?.status === 'error';
+      if (foldCard) useDismissedErrors.getState().mark(sessionId, failed?.lastError ?? '');
       set({ attention: before.filter((a) => a.sessionId !== sessionId) });
       try {
         await client.call('attention.dismiss', { sessionId });
       } catch (e) {
+        if (foldCard) useDismissedErrors.getState().clear(sessionId);
         if (item) set((s) => (s.attention.some((a) => a.sessionId === sessionId) ? {} : { attention: [...s.attention, item] }));
         fail("Couldn't dismiss")(e);
       }

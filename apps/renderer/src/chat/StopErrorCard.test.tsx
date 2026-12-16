@@ -1,11 +1,14 @@
-import { fireEvent, screen } from '@testing-library/react';
+import { fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { REFUSAL, STOP_ERROR, SIGN_IN_STOP, refusalMessage } from '#config';
 import { useSwitcher } from '../composer/switcher/ModelSwitcher';
 import { CLAUDE_REPORTED } from '@idx/protocol/config';
 import { createFakeHost } from '../test/fakeHost';
-import { makeProfile, makeProject, makeSession } from '../test/fixtures';
+import { makeAttention, makeProfile, makeProject, makeSession } from '../test/fixtures';
+import { waitingChats } from '../store/needsYou';
+import { chatFacts, buildChatActions } from './chatActions';
+import { useDismissedErrors } from '../store/dismissedErrors';
 import { renderWithIdx } from '../test/render';
 import { Composer } from '../composer/Composer';
 import { TranscriptStopError } from './StopErrorCard';
@@ -217,5 +220,43 @@ describe('ticket 1750: a refused prompt', () => {
     renderWithIdx(<TranscriptStopError sessionId="s1" />, { client: createFakeHost({}), state: state(RAW) });
     expect(screen.queryByTestId('refusal-choose-model')).toBeNull();
     expect(screen.queryByTestId('refusal-continue-new')).toBeNull();
+  });
+});
+
+describe('ticket 1753: Dismiss clears a failed chat from Needs you', () => {
+  const failedState = () => ({ ...state(RAW), attention: [makeAttention({ sessionId: 's1', projectId: 'p1', kind: 'error', since: 5 })] });
+  it('the card Dismiss clears the Needs you item through the host, folds to a quiet line, and keeps the chat and Retry', async () => {
+    useDismissedErrors.setState({ bySession: {} });
+    const client = createFakeHost({ 'attention.dismiss': () => undefined, 'session.send': () => undefined });
+    const { store } = renderWithIdx(<TranscriptStopError sessionId="s1" />, { client, state: failedState() });
+    expect(waitingChats(store.getState())).toHaveLength(1);
+    fireEvent.click(screen.getByTestId('stop-dismiss'));
+    await vi.waitFor(() => expect(client.calls.some((c) => c.method === 'attention.dismiss' && (c.params as { sessionId: string }).sessionId === 's1')).toBe(true));
+    expect(waitingChats(store.getState())).toHaveLength(0);
+    expect(store.getState().sessions.s1).toBeDefined();
+    expect(store.getState().messages.s1).toHaveLength(1);
+    expect(screen.queryByTestId('session-stopped')).toBeNull();
+    expect(screen.getByTestId('session-stopped-dismissed')).toBeInTheDocument();
+    fireEvent.click(within(screen.getByTestId('session-stopped-dismissed')).getByRole('button', { name: new RegExp(`^${STOP_ERROR.retry}$`) }));
+    await vi.waitFor(() => expect(client.calls.some((c) => c.method === 'session.send')).toBe(true));
+  });
+  it('a card whose chat is not waiting on you (no item) offers no Dismiss', () => {
+    useDismissedErrors.setState({ bySession: {} });
+    renderWithIdx(<TranscriptStopError sessionId="s1" />, { client: createFakeHost({}), state: state(RAW) });
+    expect(screen.queryByTestId('stop-dismiss')).toBeNull();
+  });
+  it('the chat menu action Dismiss error is offered for a failed chat, dimmed with a reason otherwise, and runs the same dismissal', () => {
+    const { store } = renderWithIdx(<div />, { client: createFakeHost({}), state: failedState() });
+    const ran = vi.fn();
+    const ops = { dismissError: ran } as never;
+    const on = chatFacts(store.getState(), 's1', { inFront: false, resume: null })!;
+    const act = buildChatActions('sidebar', on, ops).find((a) => a.id === 'dismissError')!;
+    expect(act.disabled).toBe(false);
+    act.run();
+    expect(ran).toHaveBeenCalledTimes(1);
+    const off = chatFacts(renderWithIdx(<div />, { client: createFakeHost({}), state: state(RAW) }).store.getState(), 's1', { inFront: false, resume: null })!;
+    const dim = buildChatActions('sidebar', off, ops).find((a) => a.id === 'dismissError')!;
+    expect(dim.disabled).toBe(true);
+    expect(dim.reason).toBeTruthy();
   });
 });

@@ -27,7 +27,7 @@ const MIN: Record<string, Record<string, unknown>> = {
   idx_settings_get: { key: 'composerVim' }, idx_settings_set: { key: 'composerVim', value: true }, idx_settings_reset: { key: 'composerVim' },
   idx_chat_status: { chatId: 'c1' }, idx_chat_wait: { chatId: 'c1' }, idx_alerts_set: { deviceId: 'd1', enabled: true }, idx_undo: { changeId: 'x' }, idx_chat_open: { chatId: 'c1' },
   idx_chat_create: { projectId: '11111111-1111-4111-8111-111111111111', cli: 'claude' }, idx_chat_send: { chatId: 'c1', text: 'hi' }, idx_chat_interrupt: { chatId: 'c1' },
-  idx_chat_archive: { chatId: 'c1' }, idx_chat_rename: { chatId: 'c1', title: 't' }, idx_chat_set: { chatId: 'c1', mode: 'plan' }, idx_job_stop: { chatId: 'c1' },
+  idx_chat_archive: { chatId: 'c1' }, idx_chat_dismiss_error: { chatId: 'c1' }, idx_chat_rename: { chatId: 'c1', title: 't' }, idx_chat_set: { chatId: 'c1', mode: 'plan' }, idx_job_stop: { chatId: 'c1' },
   idx_approval_answer: { chatId: 'c1', approvalId: 'p1', decision: 'allow' },
   idx_browser: { op: 'read' },
   idx_chats_search: { query: 'rotis' }, idx_chats_read: { id: '12' },

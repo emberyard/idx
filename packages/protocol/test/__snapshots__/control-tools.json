@@ -1969,6 +1969,28 @@
     }
   },
   {
+    "name": "idx_chat_dismiss_error",
+    "group": "chats",
+    "effect": "change",
+    "idempotent": true,
+    "input": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "chatId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "A chat id from idx_chats_list."
+        }
+      },
+      "required": [
+        "chatId"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
     "name": "idx_chat_rename",
     "group": "chats",
     "effect": "undoable",

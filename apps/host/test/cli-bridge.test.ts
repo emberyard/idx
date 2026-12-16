@@ -34,7 +34,7 @@ class FakeApp {
     this.chat({ id: 's2', projectId: P1, title: 'Other', status: 'working', lastEventAt: 20 }),
     this.chat({ id: 's3', projectId: P2, title: 'Idle one', status: 'idle', lastEventAt: 10, model: 'm-small', permissionMode: 'ask' }),
   ];
-  attention = [{ sessionId: 's1', projectId: P1, kind: 'permission' as const, since: 5 }];
+  attention: Array<{ sessionId: string; projectId: string; kind: 'permission' | 'error'; since: number }> = [{ sessionId: 's1', projectId: P1, kind: 'permission', since: 5 }];
   pending: Permission[] = [{ id: 'perm1', sessionId: 's1', tool: 'Bash', input: { command: `curl -H "Authorization: Bearer ${SECRET}" x` }, ts: 4, title: 'Run a command', risk: { level: 'caution', reason: 'network' } }];
   alerts = { enabled: true, kinds: { approval: true, finished: false, failed: true, stopped: true, supervisor: true } as Record<string, boolean> };
   nextId = 100;
@@ -80,6 +80,7 @@ class FakeApp {
       case 'project.list': return this.projects.filter((x) => p.includeArchived === true || !x.archived);
       case 'session.list': return this.sessions.filter((x) => (p.includeArchived === true || !x.archived) && (!p.projectId || x.projectId === p.projectId));
       case 'attention.list': return this.attention;
+      case 'attention.dismiss': this.attention = this.attention.filter((a) => a.sessionId !== p.sessionId); return { ok: true };
       case 'session.messages': this.s(p.id as string); return { messages: this.msgs[p.id as string] ?? [], pendingPermissions: this.pending.filter((x) => x.sessionId === p.id) };
       case 'session.result': return null;
       case 'processes.list': return { processes: [{ pid: 42, kind: 'claude', sessionId: 's2', title: 'Other', projectName: 'Alpha project', rssBytes: 104_857_600, processCount: 2, startedAt: 1, busy: 'working' }], terminals: { count: 1, rssBytes: 1 }, totalRssBytes: 2, idleStopMinutes: 30, maxLive: 8, budget: { automatic: true, pressure: 'normal', totalBytes: 1, availableBytes: 1, perChatBytes: 1, maxBytes: 1 } };
@@ -211,7 +212,7 @@ const VALID: Record<string, Record<string, unknown>> = {
   idx_settings_reset: { key: 'composerVim' }, idx_alerts_set: { deviceId: 'ph1', enabled: false }, idx_undo: { changeId: 'nope' },
   idx_memory_propose: { scope: 'user', text: 'Prefers dark theme' }, idx_worker_start: { cli: 'claude', task: 'Write ok' }, idx_worker_stop: { workerId: 'w1' }, idx_worker_bring_in: { workerId: 'w1' }, idx_worker_note: { workerId: 'w1', text: 'look left' }, idx_worker_review: { chatId: 's3' },
   idx_chat_open: { chatId: 's3' }, idx_chat_create: { projectId: P1, cli: 'claude' }, idx_chat_send: { chatId: 's3', text: 'hi' }, idx_chat_interrupt: { chatId: 's2' },
-  idx_chat_archive: { chatId: 's3' }, idx_chat_rename: { chatId: 's3', title: 'New name' }, idx_chat_set: { chatId: 's3', model: 'm-large' },
+  idx_chat_archive: { chatId: 's3' }, idx_chat_dismiss_error: { chatId: 's3' }, idx_chat_rename: { chatId: 's3', title: 'New name' }, idx_chat_set: { chatId: 's3', model: 'm-large' },
   idx_job_stop: { chatId: 's2' }, idx_approval_answer: { chatId: 's1', approvalId: 'perm1', decision: 'deny' },
   idx_browser: { op: 'read' },
   idx_team_lead: { projectId: P1 }, idx_work_add: { title: 'Ship the thing' }, idx_work_update: { id: 'w1', priority: 'high' }, idx_work_find: { query: 'Ship' },
@@ -451,9 +452,20 @@ describe('IDX-932 CLI control surface (host side)', () => {
       expect(await err(r.bridge.call('idx_job_stop', { chatId: 's2', agentId: 'ag1' }), 'bad_input')).toBeTruthy();
     });
 
+    it('IDX-1753: dismiss error clears only the error item; the chat stays; a chat cannot do it to itself', async () => {
+      r.app.attention.push({ sessionId: 's3', projectId: P2, kind: 'error', since: 7 });
+      expect(await ok(r.bridge.call('idx_chat_dismiss_error', { chatId: 's3' }, 's2'))).toMatchObject({ chatId: 's3', dismissed: true, changed: true });
+      expect(r.app.attention.map((a) => a.sessionId)).toEqual(['s1']);
+      expect(r.app.sessions.find((x) => x.id === 's3')).toBeTruthy();
+      expect(await ok(r.bridge.call('idx_chat_dismiss_error', { chatId: 's3' }, 's2'))).toMatchObject({ dismissed: false, changed: false });
+      r.app.attention.push({ sessionId: 's2', projectId: P1, kind: 'error', since: 8 });
+      expect(await err(r.bridge.call('idx_chat_dismiss_error', { chatId: 's2' }, 's2'), 'not_allowed')).toBe('A chat cannot do this to itself.');
+      expect(r.app.attention.some((a) => a.sessionId === 's2')).toBe(true);
+    });
+
     it('a chat cannot act on itself (send, stop, archive, change, answer)', async () => {
       on(r, 'dangerous');
-      for (const [tool, a] of [['idx_chat_send', { chatId: 's1', text: 'x' }], ['idx_chat_interrupt', { chatId: 's1' }], ['idx_chat_archive', { chatId: 's1' }],
+      for (const [tool, a] of [['idx_chat_send', { chatId: 's1', text: 'x' }], ['idx_chat_interrupt', { chatId: 's1' }], ['idx_chat_archive', { chatId: 's1' }], ['idx_chat_dismiss_error', { chatId: 's1' }],
         ['idx_chat_set', { chatId: 's1', model: 'x' }], ['idx_job_stop', { chatId: 's1' }], ['idx_approval_answer', { chatId: 's1', approvalId: 'perm1', decision: 'allow' }]] as Array<[string, Record<string, unknown>]>) {
         expect(await err(r.bridge.call(tool, a, 's1'), 'not_allowed'), tool).toBe('A chat cannot do this to itself.');
       }

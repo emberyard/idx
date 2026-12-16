@@ -3341,6 +3341,8 @@ export const CHAT_ACTIONS = {
   rewind: { label: 'Rewind\u2026', command: 'chat-rewind', on: ALL_SURFACES },
   // ticket 1183 (R2A2, UX-23): one idea, two verbs: Archive (hide, restorable) and Stop (end the process); the row says no "chat" (the menu is the chat's). "Put away" (hide until it replies) is left: it is the snooze engine, a third meaning the owner decides on.
   stop: { label: 'Stop', command: 'chat-stop', on: ALL_SURFACES },
+  /** IDX-1753: a failed chat clears its red Needs you mark. The chat, its messages and the error text stay; only the attention item goes. */
+  dismissError: { label: 'Dismiss error', on: ['header', 'sidebar', 'palette'] },
   archive: { label: 'Archive', shortcut: 'session.archive', on: ALL_SURFACES },
   showTerminal: { label: 'Show terminal', shortcut: 'chat.showTerminal', on: ['header', 'sidebar', 'palette'] },
   showChat: { label: 'Show chat', on: ['header', 'sidebar', 'palette'] },
@@ -3367,6 +3369,7 @@ export const CHAT_ACTIONS = {
     nothingToRetry: 'Nothing to retry yet',
     nothingToRewind: 'Nothing to rewind yet',
     turnRunning: 'Wait for the current reply',
+    noError: 'No error is waiting on you here',
     notInFront: 'Open this chat first',
     inOwnWindow: 'This chat is in its own window',
     copyEmpty: 'Nothing said yet',
@@ -6152,7 +6155,7 @@ export const PLAIN_TOOLS = {
     idx_worker_start: 'Starting a worker', idx_workers: 'Listing workers', idx_worker_stop: 'Stopping a worker', idx_worker_note: 'Steering a worker',
     idx_worker_set: 'Changing a worker', idx_worker_bring_in: 'Bringing a worker in', idx_settings_set: 'Changing a setting', idx_settings_reset: 'Resetting a setting',
     idx_alerts_set: 'Changing alerts', idx_undo: 'Undoing a change', idx_team_lead: 'Finding the team lead', idx_chat_open: 'Showing a chat',
-    idx_chat_create: 'Starting a chat', idx_chat_send: 'Sending a message to a chat', idx_chat_interrupt: 'Stopping a chat', idx_chat_archive: 'Archiving a chat',
+    idx_chat_create: 'Starting a chat', idx_chat_send: 'Sending a message to a chat', idx_chat_interrupt: 'Stopping a chat', idx_chat_archive: 'Archiving a chat', idx_chat_dismiss_error: 'Dismissing a chat error',
     idx_chat_rename: 'Renaming a chat', idx_chat_set: 'Changing a chat', idx_job_stop: 'Stopping a background job', idx_approval_answer: 'Answering an approval',
     idx_browser: 'Using the browser', idx_chats_search: 'Searching chats', idx_chats_read: 'Reading a chat',
   } as Readonly<Record<string, string>>,
@@ -10316,6 +10319,11 @@ export const STOP_ERROR = {
   startFresh: 'Start fresh with notes',
   startFreshHint: 'Open a new chat in this project with the key points of this one in the box',
   title: 'The agent stopped',
+  /** IDX-1753: clears the chat's red Needs you mark; the card folds to one quiet line and Retry stays. */
+  dismiss: 'Dismiss',
+  dismissHint: 'Clear the Needs you mark. The chat and this message stay',
+  dismissedNote: 'Error dismissed.',
+  showAgain: 'Show',
   retry: 'Retry',
   retryHint: 'Send your last message again (this restarts the chat)',
   restart: 'Restart chat',

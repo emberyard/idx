@@ -58,6 +58,8 @@ export function useChatActionOps(handoff: Pick<ReturnType<typeof useOpenInTermin
       retry: (promptId) => void sa.retryPrompt(sessionId, promptId),
       rewind: () => useRewind.getState().open(sessionId),
       stop: () => void stopChat(sessionId),
+      // ticket 1753: clear the failed chat's Needs you mark; nothing is deleted.
+      dismissError: () => void actions.dismissAttention(sessionId),
       archive: () => void sa.archiveSession(sessionId),
       summarise: () => {
         const C = SMART_TITLES.copy;

@@ -1,5 +1,5 @@
-import { CircleAlert, Copy, FileText, RotateCw } from 'lucide-react';
-import { type ReactNode, useEffect, useState } from 'react';
+import { CircleAlert, Copy, FileText, RotateCw, X } from 'lucide-react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { CLAUDE_CLI, CURSOR_CLI, cursorBuildIsOld, cursorVersionFromHint, describeStopError, stopIsRetryable, GEMINI_CLI, GEMINI_ERRORS, GROK_CLI, GROK_ERRORS, REFUSAL, SIGN_IN_STOP, STOP_ERROR } from '#config';
 import { ContinueWithAccount } from '../accounts/ContinueWithAccount';
 import { isLimitText } from '../accounts/limitText';
@@ -7,6 +7,8 @@ import { copyText } from '../lib/clipboard';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { startFreshWithNotes } from './RecapCard';
 import { EMPTY_MESSAGES } from '../store/store';
+import { useDismissedErrors } from '../store/dismissedErrors';
+import { waitCauseOf } from '../store/needsYou';
 import { useSessionActions } from '../store/sessionActions';
 import { Button, StatusGlyph, Tooltip } from '../ui';
 import { switcherScope, useSwitcher } from '../composer/switcher/ModelSwitcher';
@@ -31,11 +33,40 @@ export function TranscriptStopError({ sessionId }: { sessionId: string }) {
   // ticket 1158: a chat in the error state always gets the card; when the host kept no text (lastError empty) it says the plain fallback.
   const reason = useIdx((s) => (s.sessions[sessionId]?.status === 'error' ? s.sessions[sessionId]?.lastError ?? '' : null));
   const hasMessages = useIdx((s) => (s.messages[sessionId]?.length ?? 0) > 0);
+  // ticket 1753: the red Needs you mark is what Dismiss clears. `waiting` is that mark; once it is gone (here or from another place) the card folds.
+  const actions = useActions();
+  const waiting = useIdx((s) => { const x = s.sessions[sessionId]; return x !== undefined && x.status === 'error' && waitCauseOf(s, x) === 'error'; });
+  const dismissedFor = useDismissedErrors((s) => s.bySession[sessionId]);
+  const failed = reason !== null;
+  const seenWaiting = useRef(false);
+  useEffect(() => {
+    const dd = useDismissedErrors.getState();
+    if (!failed) { seenWaiting.current = false; dd.clear(sessionId); return; }
+    if (waiting) seenWaiting.current = true;
+    else if (seenWaiting.current) { seenWaiting.current = false; dd.mark(sessionId, reason ?? ''); }
+  }, [failed, waiting, sessionId, reason]);
+  const [reopened, setReopened] = useState(false);
   if (reason === null || !hasMessages || (reason !== '' && hasSetupNotice(reason))) return null;
   // ticket 1328: a usage limit is said once in the transcript (the Stopped line) and acted on in the banner above the message box. No red card, no Retry.
   if (isLimitText(reason)) return null;
+  if (dismissedFor === reason && !reopened) return <DismissedNote sessionId={sessionId} onShow={() => setReopened(true)} />;
   // ticket 68: a usage limit offers another account, by hand only.
-  return <StopErrorCard sessionId={sessionId} message={reason} extra={reason === GEMINI_ERRORS.quota ? <ContinueWithAccount sessionId={sessionId} /> : undefined} />;
+  return <StopErrorCard sessionId={sessionId} message={reason} extra={reason === GEMINI_ERRORS.quota ? <ContinueWithAccount sessionId={sessionId} /> : undefined} onDismiss={waiting ? () => void actions.dismissAttention(sessionId) : undefined} />;
+}
+
+/** ticket 1753: the card after Dismiss: one quiet line. Retry stays one click away; Show brings the card back. Nothing was deleted. */
+function DismissedNote({ sessionId, onShow }: { sessionId: string; onShow(): void }) {
+  const actions = useActions();
+  const sa = useSessionActions();
+  const lastPromptId = useIdx((s) => (s.messages[sessionId] ?? EMPTY_MESSAGES).findLast((m) => m.role === 'user')?.id ?? null);
+  const retry = () => { if (lastPromptId) void sa.retryPrompt(sessionId, lastPromptId); else void actions.retrySession(); };
+  return (
+    <div data-testid="session-stopped-dismissed" data-stop-card={sessionId} className="transcript-card flex flex-wrap items-center gap-2 px-4 py-2 text-sm text-muted-foreground">
+      <span>{STOP_ERROR.dismissedNote}</span>
+      <Button size="sm" variant="ghost" onClick={retry}><RotateCw aria-hidden />{lastPromptId ? STOP_ERROR.retry : STOP_ERROR.restart}</Button>
+      <Button size="sm" variant="ghost" onClick={onShow}>{STOP_ERROR.showAgain}</Button>
+    </div>
+  );
 }
 
 
@@ -62,7 +93,7 @@ export function useSignInCheck(profileId: string | undefined, active: boolean, m
   return state;
 }
 
-export function StopErrorCard({ sessionId, message, extra }: { sessionId: string; message: string; extra?: ReactNode }) {
+export function StopErrorCard({ sessionId, message, extra, onDismiss }: { sessionId: string; message: string; extra?: ReactNode; /** ticket 1753: given only while the chat waits on you for this error: Dismiss clears that mark. */ onDismiss?: (() => void) | undefined }) {
   const actions = useActions();
   const client = useClient();
   const store = useIdxStore();
@@ -134,6 +165,7 @@ export function StopErrorCard({ sessionId, message, extra }: { sessionId: string
             {refused ? <Tooltip label={REFUSAL.chooseModelHint}><Button size="sm" variant="secondary" data-testid="refusal-choose-model" onClick={chooseModel}>{REFUSAL.chooseModel}</Button></Tooltip> : null}
             {refused ? <Tooltip label={REFUSAL.continueNewHint}><Button size="sm" variant="secondary" data-testid="refusal-continue-new" aria-description={REFUSAL.continueNewHint} onClick={() => void startFreshWithNotes(client, actions, store, sessionId)}>{REFUSAL.continueNew}</Button></Tooltip> : null}
             {extra}
+            {onDismiss ? <Tooltip label={STOP_ERROR.dismissHint}><Button size="sm" variant="ghost" data-testid="stop-dismiss" onClick={onDismiss}><X aria-hidden />{STOP_ERROR.dismiss}</Button></Tooltip> : null}
           </div>
           {open ? (
             <div className="mt-3 flex flex-col gap-2">

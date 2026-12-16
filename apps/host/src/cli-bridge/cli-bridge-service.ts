@@ -366,6 +366,7 @@ export class CliBridge {
       case 'idx_chat_send': return this.send(s('chatId')!, s('text')!, s('delivery') as 'queue' | 'now' | 'redirect' | undefined, claimed, sw, caller, a.attachments);
       case 'idx_chat_interrupt': return this.interrupt(s('chatId')!, claimed);
       case 'idx_chat_archive': return this.archive(s('chatId')!, claimed);
+      case 'idx_chat_dismiss_error': return this.dismissError(s('chatId')!, claimed);
       case 'idx_chat_rename': return this.rename(s('chatId')!, s('title')!, caller);
       case 'idx_chat_set': return this.setChat(s('chatId')!, s('model'), s('mode'), sw, claimed, caller);
       case 'idx_job_stop': return this.stopJob(s('chatId'), s('agentId'), claimed);
@@ -1107,6 +1108,17 @@ export class CliBridge {
     await this.rpc()('session.interrupt', { id: chatId });
     this.record({ key: 'idx_chat_interrupt', tool: 'idx_chat_interrupt', what: 'Stopped a chat\'s turn', caller, group: 'chats' });
     return { chatId, stopped: true };
+  }
+
+  /** IDX-1753: clears a failed chat's Needs you item. Nothing is deleted: the chat, its messages and the error text stay. A chat never does this to itself. */
+  private async dismissError(chatId: string, caller: string | undefined): Promise<Data> {
+    this.notSelf(caller, chatId);
+    await this.session(chatId);
+    const items = await this.rpc()('attention.list', {});
+    if (!items.some((a) => a.sessionId === chatId && a.kind === 'error')) return { chatId, dismissed: false, changed: false };
+    await this.rpc()('attention.dismiss', { sessionId: chatId });
+    this.record({ key: 'idx_chat_dismiss_error', tool: 'idx_chat_dismiss_error', what: 'Dismissed a chat\'s error', caller, group: 'chats' });
+    return { chatId, dismissed: true, changed: true };
   }
 
   private async archive(chatId: string, caller: string | undefined): Promise<Data> {
