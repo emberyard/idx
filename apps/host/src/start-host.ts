@@ -32,6 +32,7 @@ import { ACCOUNTS, CLAUDE_CLI, HOST_MAC_NAME_TIMEOUT_MS, KEEP_AWAKE, OUTSIDE_CHA
 import { RECALL } from '@idx/protocol/config-recall';
 import { AccountMetaStore } from './accounts/account-meta.js';
 import { CostRepair } from './usage/cost-repair.js';
+import { repairRecency } from './sessions/recency-repair.js';
 import { read as readAgyUsage } from './usage-readers/agy.js';
 import { cursorSessionHttp, read as readCursorUsage, readCursorKeychain } from './usage-readers/cursor.js';
 import { read as readGrokUsage } from './usage-readers/grok.js';
@@ -625,6 +626,8 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     account: (id) => ({ kind: profiles.kind(id), metered: profiles.isMetered(id) }),
     exportDir: options.usageExportDir ?? (() => join(homedir(), USAGE_LEDGER.exportDir)),
   });
+  // Ticket 1762: puts chats bumped by bookkeeping back to their last real message, once (one column, nothing deleted).
+  try { repairRecency(db, log); } catch (err) { log('recency repair skipped', err); }
   // IDX-1519: rewrites cost figures stored before the driver fix, once, in the background after start (see cost-repair.ts).
   const costRepair = new CostRepair(db, { log });
   // IDX-709: Off until the person switches it on (Settings > Diagnostics); results live in the data folder.

@@ -5594,7 +5594,10 @@ export class SessionService {
     // IDX-1434: a CLI's own output can carry its launch line (the chat token, env, --mcp-config): never stored or shown raw.
     const lastError = status === 'error' ? (detail.error === undefined ? before.lastError : redactCliOutput(detail.error)) : undefined;
     if (status === 'error' && detail.stop !== undefined) this.stopNotes.set(id, detail.stop); else if (status !== 'error' || detail.error !== undefined) this.stopNotes.delete(id);
-    const session = this.store.updateSession(id, { status, lastError, updatedAt: now, lastEventAt: now });
+    // Ticket 1762: recency moves only on real work. Seeing a finished or failed chat (done / error / idle back to idle: a dismissed error,
+    // a marked-seen reply) is bookkeeping, not work, so the chat keeps its place and its age.
+    const bookkeeping = status === 'idle' && (before.status === 'done' || before.status === 'error' || before.status === 'idle');
+    const session = this.store.updateSession(id, { status, lastError, updatedAt: now, ...(bookkeeping ? {} : { lastEventAt: now }) });
     if (before.status !== status || before.lastError !== session.lastError) {
       this.emit(id, {
         type: 'status', status,
