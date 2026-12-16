@@ -202,7 +202,7 @@ function ProjectRowView({ project, now, reorder }: ProjectRowProps) {
               entries={() => placeMenu(project, actions, { rename: () => setRenaming(true), ...(reorder ? { move: moveEntries(reorder.visible, project.id, (to) => move(project.id, to)) } : {}), openIn, places: placeTargets(store.getState(), project.id), close: () => actions.closeProject(project.id) })} />
           }
           controlProps={{
-            className: '[&_[data-row-leading]]:w-auto [&_[data-row-meta]]:shrink-0 [&_[data-row-body]>.flex-1]:min-w-10 [&_[data-row-title]]:font-semibold [&_[data-row-title]]:text-foreground-strong',
+            className: '[&_[data-row-leading]]:w-auto [&_[data-row-meta]]:shrink-0 [&_[data-row-body]>.flex-1]:min-w-10 [&_[data-row-title]]:project-title [&_[data-row-title]]:text-foreground-strong',
             'data-project-open': '',
             'aria-expanded': expanded,
             'aria-description': [`${projectLabel(project)}: click to show or hide its chats, drag to reorder`, hoverText(card, now)].filter(Boolean).join('\n\n'),

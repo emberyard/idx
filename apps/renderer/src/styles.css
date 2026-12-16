@@ -529,6 +529,10 @@ button[data-loading]:not(:has(> [data-button-label] > svg)) > [data-button-loade
   font-weight: 500;
   letter-spacing: 0;
 }
+/* ticket 1746: a project's name in the sidebar reads as a folder line, not as a chat: the semibold weight, named here so no component spells it. */
+@utility project-title {
+  font-weight: 600;
+}
 /* Times, counts, key hints, chips, badges, the risk chip: never wraps. */
 @utility type-caption {
   font-size: var(--idx-text-caption);
