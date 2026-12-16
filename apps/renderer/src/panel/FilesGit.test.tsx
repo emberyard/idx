@@ -5,6 +5,7 @@ import { createFakeHost } from '../test/fakeHost';
 import { makeProject } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { usePrefs } from '../theme/prefs';
+import type { RpcMap } from '../host/rpc';
 import { applyRootChanges } from './filesRefresh';
 import { gitView } from './FileTree';
 
@@ -21,7 +22,7 @@ const tree = [
   { name: 'clean.ts', path: 'clean.ts', kind: 'file' as const },
 ];
 const state = { projects: { p1: makeProject({ id: 'p1', path: '/work/p' }) } };
-const host = (git: unknown) => createFakeHost({ 'files.tree': () => tree, 'files.gitStatus': () => git });
+const host = (git: RpcMap['files.gitStatus']['result']) => createFakeHost({ 'files.tree': () => tree, 'files.gitStatus': () => git });
 
 beforeEach(() => { usePrefs.getState().update({ filesShowIgnored: true }); });
 
@@ -54,7 +55,7 @@ describe('ignored files (ticket 1782)', () => {
 
 describe('git state in the tree (ticket 1783)', () => {
   it('a changed file shows its colour class and letter, a folder holding a change a dot, and hover says it in words', async () => {
-    const git = { known: true, files: { 'edit.ts': 'modified', 'new.ts': 'untracked', 'src/deep/x.ts': 'conflict' } };
+    const git: RpcMap['files.gitStatus']['result'] = { known: true, files: { 'edit.ts': 'modified', 'new.ts': 'untracked', 'src/deep/x.ts': 'conflict' } };
     renderWithIdx(<FilesView projectId="p1" />, { client: host(git), state });
     const edit = await screen.findByRole('treeitem', { name: /edit\.ts/ });
     await waitFor(() => expect(edit).toHaveAttribute('data-git', 'modified'));
