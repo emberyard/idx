@@ -43,7 +43,7 @@ export type TimelineItem =
   | { kind: 'work'; id: string; lead?: Lead; /** ticket 505: the turn's changed-file count, said once on this row. */ fileCount?: number; /** Message id for Open diff, when the host kept snapshots. The files card is not drawn again. */ diffMessageId?: string; durationMs: number | null; startedAt: number; /** ticket 661: a reply split by the agent's sentences: when this run of steps began (`durationMs` is then the run's own). */ runStartedAt?: number; entries: WorkEntry[]; live: boolean; usage?: Usage; /** ticket 380: the reply's sent files show under its answer text, not under this row. */ sentBelow?: true; /** ticket 187: a finished turn with no prose answer (tool-only, error, thought only): its footer sits under this row. */ footer?: true; sameModel?: true; /** ticket 693: the last row of a finished turn whose CLI reported a cost: the row shows it (metered accounts only). */ turnEnd?: true; /** ticket 693: the agent's own "Expected: …" for this reply against the app's clock for the whole turn. */ expected?: TurnExpected }
   /** ticket 661: `interim`: what the agent said between its steps (always in the flow, never the turn's answer). */
   | { kind: 'text'; id: string; lead?: Lead; text: string; streaming: boolean; answer?: Answer; interim?: true; /** ticket 380: the files Claude sent this turn (SendUserFile), shown under this text, the last of the turn. */ sent?: ToolCall[] }
-  | { kind: 'files'; id: string; messageId: string; files: ChangedFile[]; diff: boolean; source?: 'cli' | 'snapshot' }
+  | { kind: 'files'; id: string; messageId: string; files: ChangedFile[]; diff: boolean; source?: 'cli' | 'snapshot'; /** ticket 1798: the answer's chip lists these files, so the row draws only the ship line. */ chipped?: true }
   /** ticket 402: the end-of-turn card, last of a finished turn that left something to say and passed the thresholds (only when `buildTimeline` is given them). */
   | { kind: 'summary'; id: string; summary: TurnSummary }
   /** ticket 62: a subagent (Agent tool call) with its live task state and its own nested steps. */
@@ -73,7 +73,7 @@ interface Switch { to: ReplyModel; from?: ReplyModel }
 
 /** Set on the last prose of a finished turn: the whole answer as markdown and the prompt it answers. */
 /** ticket 187: `usage` on every finished answer (with or without a work row): its footer is always visible. `sameModel`: the previous footer named the same model, so this one leaves the name out. */
-export interface Answer { markdown: string; promptId: string | null; usage?: Usage; sameModel?: true; /** ticket 230: the turn's "Worked for 2m 8s" row already says the time, so the footer leaves it out */ timeShown?: true }
+export interface Answer { markdown: string; promptId: string | null; usage?: Usage; sameModel?: true; /** ticket 230: the turn's "Worked for 2m 8s" row already says the time, so the footer leaves it out */ timeShown?: true; /** ticket 1798: this reply's changed files, shown as a chip on the answer's action row (the files row then draws only the ship line). */ changed?: { messageId: string; files: ChangedFile[]; diff: boolean } }
 interface Turn { startedAt: number; promptId: string | null; parts: { part: Part; messageId: string; ts: number }[] }
 /** ticket 62: what the turn needs besides its own messages: subagent steps by Agent call, and task state by tool call. */
 interface Side { children: ReadonlyMap<string, readonly Message[]>; tasks: ReadonlyMap<string, TaskPart> }
@@ -266,6 +266,9 @@ function foldTurn(turn: Turn, live: boolean, side: Side, working: boolean, summa
     // ticket 661: rows of a split turn time their own run; the footer keeps the turn's total.
     const timed = !multi && items.some((i) => i.kind === 'work' && i.durationMs !== null);
     final.answer = { markdown: prose.map((p) => p.text.trim()).join('\n\n'), promptId: turn.promptId, ...(usage?.type === 'usage' ? { usage } : {}), ...(timed ? { timeShown: true as const } : {}) };
+    // ticket 1798: the turn's changed files ride on the answer's action row as a chip; the files row keeps only the ship line.
+    const fr = items.findLast((i): i is Extract<TimelineItem, { kind: 'files' }> => i.kind === 'files');
+    if (fr && fr.files.length > 0) { final.answer.changed = { messageId: fr.messageId, files: fr.files, diff: fr.diff }; fr.chipped = true; }
   } else if (!live && !final && usage?.type === 'usage') {
     const work = items.findLast((i): i is Extract<TimelineItem, { kind: 'work' }> => i.kind === 'work');
     if (work) work.footer = true;

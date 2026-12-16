@@ -34,7 +34,7 @@ export type CardFile = ChangedFile & { status?: 'added' | 'modified' | 'deleted'
 const Counts = DiffCounts;
 
 /** One changed file, 28 high: status letter, name (never cut), folder (dim), counts; the open-in-panel icon shows on hover and never takes room. */
-function ChangedRow({ file: f, rel, sessionId, messageId, diffAvailable, reverted, commit = null, showCounts = true }: { showCounts?: boolean; file: CardFile; rel: string; sessionId: string; messageId: string; diffAvailable: boolean; reverted: boolean; /** The short hash of the commit that took this file (the card's own commit, from this window). */ commit?: string | null }) {
+export function ChangedRow({ file: f, rel, sessionId, messageId, diffAvailable, reverted, commit = null, showCounts = true }: { showCounts?: boolean; file: CardFile; rel: string; sessionId: string; messageId: string; diffAvailable: boolean; reverted: boolean; /** The short hash of the commit that took this file (the card's own commit, from this window). */ commit?: string | null }) {
   const actions = useActions();
   const deps = useFileDeps({ chat: sessionId });
   const menu = useFileMenu<HTMLLIElement>(() => fileMenu(deps, { abs: f.path }, diffAvailable
@@ -96,6 +96,8 @@ export interface TurnEndCardProps {
   /** Tests and the transcript can pin it; absent = the newest `files_changed` message of the chat. */
   latest?: boolean | undefined;
   enter?: boolean | undefined;
+  /** Ticket 1798: the files and Undo live in the answer's chip; this card draws only the commit and pull request line (and what was left out of a commit). */
+  lean?: boolean | undefined;
 }
 
 /**
@@ -104,7 +106,7 @@ export interface TurnEndCardProps {
  * action in the rightmost slot. It never claims a number it was not given: counts come from the `files_changed` part, the ship row from git and the
  * `pr` event. `data-state` is the ship state of the newest card (committed, pr-failing, …) and otherwise the head's (changed, large, …).
  */
-export function TurnEndCard({ sessionId, messageId, files, diffAvailable, source, unknownEdits = false, latest: latestProp, enter = false }: TurnEndCardProps) {
+export function TurnEndCard({ sessionId, messageId, files, diffAvailable, source, unknownEdits = false, latest: latestProp, enter = false, lean = false }: TurnEndCardProps) {
   const actions = useActions();
   const client = useClient();
   const latest = useIsLatest(sessionId, messageId, latestProp);
@@ -172,6 +174,7 @@ export function TurnEndCard({ sessionId, messageId, files, diffAvailable, source
 
   // No files and nothing unknown: no card, the turn footer is unchanged.
   if (files.length === 0 && !unknown) return null;
+  if (lean && !shipState && left.length === 0) return null;
   const undoButton = (
     <Button size="sm" variant="quiet" data-testid="turn-end-undo" data-slot="undo" disabled={working} aria-expanded={undoOpen} {...(undoTitle ? { 'aria-description': undoTitle } : {})}
       onClick={() => setUndoOpen((v) => !v)}>{C.card.discard}</Button>
@@ -179,7 +182,7 @@ export function TurnEndCard({ sessionId, messageId, files, diffAvailable, source
   return (
     <Card shape="transcript" padded={false} role="region" aria-label="Changed files" tabIndex={0} onKeyDown={key} data-testid="turn-end-card" data-state={dataState} data-head={head} data-latest={latest || undefined}
       data-session={sessionId} className={cn('focus-ring', enter && 'animate-message-in')}>
-      <header className="group/files flex min-h-control flex-wrap items-center gap-x-2 gap-y-1 px-3 py-0.5 text-sm text-muted-foreground">
+      {lean ? null : <header className="group/files flex min-h-control flex-wrap items-center gap-x-2 gap-y-1 px-3 py-0.5 text-sm text-muted-foreground">
         <span data-testid="turn-end-head" className="min-w-0 truncate font-medium text-foreground">{headText}</span>
         {head === 'large' ? <span data-testid="turn-end-large" className="shrink-0 type-caption text-muted-foreground">{C.card.large}</span> : null}
         <span data-testid="turn-end-actions" className="ml-auto flex shrink-0 items-center gap-2">
@@ -195,8 +198,8 @@ export function TurnEndCard({ sessionId, messageId, files, diffAvailable, source
             <Button size="sm" variant="secondary" data-testid="turn-end-review" data-slot="review" onClick={review}>{diffAvailable ? C.openDiff : C.review}</Button>
           )}
         </span>
-      </header>
-      {files.length > 0 && !unknown ? (
+      </header>}
+      {!lean && files.length > 0 && !unknown ? (
         <ul className="px-1 pb-2">
           {shownInside.map(row)}
           {shownOutside.length > 0 ? <li role="presentation" data-outside className="px-2 pt-2 pb-0.5 text-xs font-medium text-muted-foreground">{CHANGED_FILES.outside}</li> : null}
