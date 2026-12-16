@@ -29,10 +29,11 @@ describe('ticket 1496 H1: time and where it stands on a chat row', () => {
     expect(rest).toHaveAttribute('data-reveal-out');
   });
 
-  it('ticket 1746: a chat that needs you keeps its state mark (at the left) and shows its time at the right too', () => {
+  it('ticket 1748: a chat that needs you keeps its state mark (at the left) and says why at the right (Approve, Question, Plan) in the place of its time', () => {
     const r = row({ status: 'needs_you' });
     expect(r.querySelector('[data-row-leading] [data-row-mark]')).not.toBeNull();
-    expect(r.querySelector('[data-row-age-rest]')).not.toBeNull();
+    expect(r.querySelector('[data-row-reason]')).toHaveTextContent('Question');
+    expect(r.querySelector('[data-row-age-rest]')).toBeNull();
   });
 
   it('Settings ▸ Chat list ▸ Time on chat rows Off hides it', () => {

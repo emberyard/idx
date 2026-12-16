@@ -76,7 +76,7 @@ describe('design v5: a waiting chat wears ONE amber dot in the sidebar, on its o
     const nav = screen.getByRole('navigation', { name: 'Sidebar' });
     expect(nav.querySelectorAll('[data-row-mark-kind="needs"]')).toHaveLength(2);
     expect(nav.querySelector('[data-sidebar-section="other-projects"] [data-chat-row="w"] [data-row-mark-kind="needs"]')).not.toBeNull();
-    expect(nav.querySelector('[data-sidebar-section="needs-you"] [data-chat-row="w"] [data-row-mark-kind="needs"]')).not.toBeNull();
+    expect(nav.querySelector('[data-sidebar-section="needs-you"] [data-testid="next-up-open"][data-session="w"] [data-row-mark-kind="needs"]')).not.toBeNull();
     const projectRow = nav.querySelector('[data-project-row="p2"]')!;
     expect(projectRow.querySelector('[data-glyph]')).toBeNull();
     expect([...nav.querySelectorAll('[data-nav-count]')].map((e) => e.closest('[data-testid]')?.getAttribute('data-testid'))).toEqual(['nav-inbox']);

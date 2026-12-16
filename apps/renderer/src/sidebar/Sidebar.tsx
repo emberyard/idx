@@ -27,7 +27,7 @@ import { IdleRunsFeeder } from './useIdleHide';
 import { useRovingSidebar } from './roving';
 import { ThisProject } from './ThisProject';
 import { TurnReminders } from './TurnFilter';
-import { NeedsYouSection } from './NeedsYouSection';
+import { NextUpLine } from './NextUpLine';
 import { AppMasterRow } from '../master/AppMasterRow';
 import { useFrontChatOpensSection, useSectionOpen, useSectionOrder, useSectionShown } from './columnSections';
 import { FrecencyEngine } from './FrecencyEngine';
@@ -133,13 +133,13 @@ export function Sidebar() {
         <RunWatchEngine />
         <FrecencyEngine />
         <NestEngine />
+        {/* ticket 1748: Next up is one fixed line above the scrolling lists (it never scrolls away and never changes height). */}
+        {focused ? null : <NextUpLine />}
         {/* ticket 82: rows scrolled under New chat / Projects fade out instead of showing half a row under a hard edge. */}
         <div ref={scroller} onScroll={scrollFade.onScroll} data-fade={scrollFade.fade === 'none' ? undefined : scrollFade.fade}
           // ticket 1164 (K2): under 16rem (the narrow window's sidebar) a chat nested under a project moves 16 px right instead of 24, so a title keeps its room.
           className="scroll-overlay edge-fade-y min-h-0 flex-1 pt-0 pb-2 pr-2 pl-3 [--spacing-tree-indent:--spacing(5)]">
           {/* ticket 1728: a pinned chat stays in its project, first in its list; there is no separate Pinned group. */}
-          {/* ticket 1563: Needs you stays at the top on both sides. */}
-          {focused ? null : <NeedsYouSection />}
           <UserSections />
           <div>
             {focused ? (

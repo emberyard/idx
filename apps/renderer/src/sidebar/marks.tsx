@@ -1,6 +1,8 @@
 import type { ReactNode } from 'react';
-import { SquareTerminal } from 'lucide-react';
-import { type AgentChoice, CLI_MARK } from '#config';
+import { SquareTerminal, X } from 'lucide-react';
+import { type AgentChoice, CLI_MARK, SIDEBAR_COLUMN } from '#config';
+import { ATTENTION_VISUAL } from '../ui/attentionVisual';
+import type { WaitReason } from './nextUp';
 import type { Session } from '../host/rpc';
 import { useIdx } from '../store/context';
 import { agentOfSession, CliMark } from '../ui/CliMark';
@@ -152,22 +154,52 @@ export function RowMark({ kind, label, quiet = false, title }: { kind: RowMarkKi
       </svg>
     );
   }
+  // ticket 1748: a waiting chat wears a 14 px filled triangle, a failed one a cross: a shape plus the reason word at the row's right edge, never colour alone. No dot, no halo.
+  const failed = kind === 'failed';
   return (
-    <span role="img" aria-label={label} data-row-mark-kind={kind} {...(title ? { title } : {})}
-      className={cn('size-dot-state shrink-0 rounded-full', kind === 'needs' ? 'bg-attn ring-3 ring-attn/15' : 'bg-danger')} />
+    <span role="img" aria-label={label} data-row-mark-kind={kind} data-row-mark-shape={failed ? 'cross' : 'triangle'} {...(title ? { title } : {})} className={cn('inline-flex size-3.5 shrink-0 items-center justify-center', failed ? 'text-danger' : 'text-attn')}>
+      {failed
+        ? <X aria-hidden strokeWidth={2} className="size-3.5" />
+        : <svg aria-hidden viewBox="0 0 24 24" className="size-3.5"><polygon points="12,2 22,21 2,21" fill="currentColor" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" /></svg>}
+    </span>
   );
+}
+
+/**
+ * ticket 1748: the 2 px edge at the left of a waiting or failed row. The colour is the one `ATTENTION_VISUAL` names for the reason (amber for a wait, red for a
+ * failure); the literal class strings below are only what lets the build see them.
+ */
+const RAIL_CLASS: Readonly<Record<string, string>> = {
+  'bg-attn': 'before:absolute before:inset-y-1 before:left-0 before:w-0.5 before:rounded-full before:bg-attn',
+  'bg-danger': 'before:absolute before:inset-y-1 before:left-0 before:w-0.5 before:rounded-full before:bg-danger',
+};
+export function rowRail(kind: RowMarkKind | null): string | undefined {
+  if (kind !== 'needs' && kind !== 'failed') return undefined;
+  const rail = ATTENTION_VISUAL.reason[kind === 'failed' ? 'error' : 'approve'].rail;
+  return rail ? RAIL_CLASS[rail] : undefined;
+}
+
+/** ticket 1748: "1 of N" on the Next up line, in the amber ink of a wait. */
+export function WaitCounter({ text }: { text: string }) {
+  return <span data-testid="next-up-counter" className="shrink-0 whitespace-nowrap type-caption tabular-nums text-attn-text">{text}</span>;
+}
+
+/** ticket 1748: the reason word at a waiting row's right edge (Approve, Question, Plan, Failed), amber or red ink, in the place the time takes when nothing waits. */
+export function ReasonWord({ reason, rest = true, className }: { reason: WaitReason; /** At a row's right edge the word leaves while the row is hovered (the time and the actions take its place). */ rest?: boolean; className?: string }) {
+  const failed = reason === 'error';
+  return <span data-row-reason={reason} {...(rest ? { 'data-reveal-out': '' } : {})} className={cn('inline-flex shrink-0 whitespace-nowrap type-caption', rest && 'pl-2', failed ? 'text-danger-text' : 'text-attn-text', className)}>{SIDEBAR_COLUMN.nextUp.reason[reason]}</span>;
 }
 
 /** The short state word beside a chat row's time (where the row has room): Needs you, Working, Failed, Done. Idle has none. */
 export const STATE_WORD: Readonly<Partial<Record<GlyphKind, { word: string; tone: string }>>> = {
-  approval: { word: STATUS_RULE.waiting.label, tone: STATUS_RULE.waiting.inkClass },
-  'approval-safe': { word: STATUS_RULE.waiting.label, tone: STATUS_RULE.waiting.inkClass },
-  'approval-serious': { word: STATUS_RULE.waiting.label, tone: STATUS_RULE.waiting.inkClass },
-  answer: { word: 'Question', tone: STATUS_RULE.waiting.inkClass },
-  input: { word: 'Question', tone: STATUS_RULE.waiting.inkClass },
-  plan: { word: 'Plan', tone: STATUS_RULE.waiting.inkClass },
-  limit: { word: 'Limit', tone: STATUS_RULE.waiting.inkClass },
-  error: { word: STATUS_RULE.failed.label, tone: STATUS_RULE.failed.inkClass },
+  approval: { word: SIDEBAR_COLUMN.nextUp.reason.approve, tone: STATUS_RULE.waiting.inkClass },
+  'approval-safe': { word: SIDEBAR_COLUMN.nextUp.reason.approve, tone: STATUS_RULE.waiting.inkClass },
+  'approval-serious': { word: SIDEBAR_COLUMN.nextUp.reason.approve, tone: STATUS_RULE.waiting.inkClass },
+  answer: { word: SIDEBAR_COLUMN.nextUp.reason.question, tone: STATUS_RULE.waiting.inkClass },
+  input: { word: SIDEBAR_COLUMN.nextUp.reason.question, tone: STATUS_RULE.waiting.inkClass },
+  plan: { word: SIDEBAR_COLUMN.nextUp.reason.plan, tone: STATUS_RULE.waiting.inkClass },
+  limit: { word: SIDEBAR_COLUMN.nextUp.reason.limit, tone: STATUS_RULE.waiting.inkClass },
+  error: { word: SIDEBAR_COLUMN.nextUp.reason.error, tone: STATUS_RULE.failed.inkClass },
   working: { word: STATUS_RULE.running.label, tone: 'text-sidebar-muted-foreground' },
   running: { word: STATUS_RULE.running.label, tone: 'text-sidebar-muted-foreground' },
   done: { word: STATUS_RULE.done.label, tone: 'text-sidebar-muted-foreground' },

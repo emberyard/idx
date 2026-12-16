@@ -5286,7 +5286,21 @@ export const SIDEBAR_COLUMN = {
   /** IDX-1746: the shelf heading says what the chats are (they have no project); the Projects and Chats shelves each get an icon and a rule above (the Needs you section is unchanged, ticket 1748 owns it). */
   chats: 'Chats without a project',
   projects: 'Projects',
-  needsYou: (n: number): string => `Needs you \u00b7 ${n}`,
+  /**
+   * IDX-1748 "Next up": the one fixed line at the top that names the chat that has waited longest (replaces the Needs you list at rest). The reason words are
+   * the one set a waiting row wears at its right edge (Approve, Question, Plan; a failed chat says Failed), so the line and the rows say the same thing.
+   */
+  nextUp: {
+    label: 'Next up',
+    /** "1 of 7": where the named chat stands in the Needs you list (oldest wait first, the order of the next-waiting key). */
+    counter: (at: number, of: number): string => `${at} of ${of}`,
+    showAll: 'Show all chats that need you',
+    hideAll: 'Hide the list',
+    open: (title: string): string => `Open ${title}`,
+    noProject: 'No project',
+    listLabel: 'Chats that need you',
+    reason: { approve: 'Approve', question: 'Question', plan: 'Plan', error: 'Failed', limit: 'Limit' },
+  },
   copy: {
     /** The small action in the Chats header: opens the All chats page for chats with no project. */
     all: 'All',
