@@ -13,7 +13,7 @@ import { type WaitingChat } from '../store/needsYou';
 import { useSessionActions } from '../store/sessionActions';
 import { EMPTY_MESSAGES } from '../store/store';
 import { lookOf } from '../ui/attentionVisual';
-import { Button } from '../ui';
+import { Button, type ButtonProps } from '../ui';
 import { RowMark } from './marks';
 import { waitReason, type WaitReason } from './nextUp';
 
@@ -77,7 +77,7 @@ function Ask({ lead, failed, text, mono, onCut, children }: { lead: string; fail
     return () => ro?.disconnect();
   }, [text, onCut]);
   return (
-    <p data-action-ask className="type-caption text-sidebar-foreground">
+    <p data-action-ask className="type-caption min-w-0 flex-[1_1_9rem] whitespace-normal text-sidebar-foreground">
       <span data-action-mark className="-ms-6 me-2 inline-flex w-4 justify-center align-middle"><RowMark kind={failed ? 'failed' : 'needs'} label={SIDEBAR_COLUMN.nextUp.reason[reason]} reason={reason} title={SIDEBAR_COLUMN.nextUp.reason[reason]} /></span>
       <Lead word={lead} failed={failed} />{' '}
       <span ref={ref} data-action-text className={cn('line-clamp-2 inline text-sidebar-muted-foreground', mono && 'font-mono')}>{text}</span>
@@ -86,9 +86,18 @@ function Ask({ lead, failed, text, mono, onCut, children }: { lead: string; fail
   );
 }
 
+/** ticket 1767: the actions sit on the reason line at its right when they fit, else wrap to one small line under it (the line is a wrapping flex row; the reason takes the spare room). */
 function Buttons({ children }: { children: React.ReactNode }) {
-  return <div data-action-buttons className="flex flex-wrap items-center gap-2 pt-1.5">{children}</div>;
+  return <div data-action-buttons className="-ms-1.5 flex shrink-0 items-center gap-0.5">{children}</div>;
 }
+
+/** One quiet text action: the row's text size or smaller, no fill at rest, a tint on hover; the safe or main one reads in the accent ink. Still a kit Button (focus, disabled, sizes), never a raw control. */
+function Act({ primary = false, className, ...rest }: Omit<ButtonProps, 'variant' | 'size'> & { primary?: boolean }) {
+  return <Button size="xs" variant="quiet" look="inline" className={cn('text-sidebar-muted-foreground hover:text-sidebar-foreground', primary && 'text-accent-text hover:text-accent-text', className)} {...rest} />;
+}
+
+/** The line's own wrapper: reason and actions on one wrapping row, positioned for the arming bar. */
+const LINE = 'relative flex flex-wrap items-baseline gap-x-2 gap-y-0.5';
 
 /** Allow / Deny (and Review) for one tool request, through the card's own flow. */
 function ToolLine({ permission, open, edit, wait }: { permission: Permission; open(): void; edit: boolean; wait: WaitingChat }) {
@@ -115,8 +124,8 @@ function ToolLine({ permission, open, edit, wait }: { permission: Permission; op
       <>
         <Ask lead={C.allowing(flow.secondsLeft(now))} failed={false} text={command} mono />
         <Buttons>
-          <Button size="sm" variant="primary" data-testid="action-undo" {...arming.guard('undo', () => flow.undo())}>{C.undo}</Button>
-          <Button size="sm" variant="secondary" data-testid="action-run-now" {...arming.guard('now', () => flow.sendNow())}>{C.runNow}</Button>
+          <Act primary data-testid="action-undo" {...arming.guard('undo', () => flow.undo())}>{C.undo}</Act>
+          <Act data-testid="action-run-now" {...arming.guard('now', () => flow.sendNow())}>{C.runNow}</Act>
         </Buttons>
       </>
     );
@@ -125,8 +134,8 @@ function ToolLine({ permission, open, edit, wait }: { permission: Permission; op
       <>
         <Ask lead={C.allow} failed={false} text={`${command}?${reason ? ` ${reason}` : ''}`} mono={false} />
         <Buttons>
-          <Button size="sm" variant="primary" data-testid="action-allow" {...arming.guard('allow', press('allow'))}>{C.allow}</Button>
-          <Button size="sm" variant="secondary" data-testid="action-cancel" {...arming.guard('cancel', () => flow.cancel())}>{C.cancel}</Button>
+          <Act primary data-testid="action-allow" {...arming.guard('allow', press('allow'))}>{C.allow}</Act>
+          <Act data-testid="action-cancel" {...arming.guard('cancel', () => flow.cancel())}>{C.cancel}</Act>
         </Buttons>
       </>
     );
@@ -138,17 +147,17 @@ function ToolLine({ permission, open, edit, wait }: { permission: Permission; op
     body = (
       <>
         <Ask lead={lead} failed={false} text={`${command}${held ? ` · ${permission.held !== undefined ? C.held : C.highRisk}` : ''}`} mono onCut={setCut} />
-        {failed && flow.error ? <p data-action-error className="type-caption text-danger-text">{flow.error}</p> : null}
+        {failed && flow.error ? <p data-action-error className="type-caption basis-full text-danger-text">{flow.error}</p> : null}
         <Buttons>
           {canAllow
-            ? <Button size="sm" variant="primary" data-testid="action-allow" {...arming.guard('allow', press('allow'))}>{C.allow}</Button>
-            : <Button size="sm" variant="primary" data-testid="action-review" {...arming.guard('review', () => open())}>{C.review}</Button>}
-          <Button size="sm" variant="secondary" data-testid="action-deny" {...arming.guard('deny', press('deny'))}>{C.deny}</Button>
+            ? <Act primary data-testid="action-allow" {...arming.guard('allow', press('allow'))}>{C.allow}</Act>
+            : <Act primary data-testid="action-review" {...arming.guard('review', () => open())}>{C.review}</Act>}
+          <Act data-testid="action-deny" {...arming.guard('deny', press('deny'))}>{C.deny}</Act>
         </Buttons>
       </>
     );
   }
-  return <div data-action-line data-action-kind={edit ? 'edit' : 'tool'} data-action-risk={tier} data-action-state={flow.state} className="relative">{body}{arming.bar}</div>;
+  return <div data-action-line data-action-kind={edit ? 'edit' : 'tool'} data-action-risk={tier} data-action-state={flow.state} className={LINE}>{body}{arming.bar}</div>;
 }
 
 /** One question with a few short choices: the choices are the buttons. */
@@ -164,13 +173,13 @@ function ChoiceLine({ permission, open }: { permission: Permission; open(): void
     void actions.answerPermission(permission.sessionId, permission.id, 'allow', { answers: { [q.question]: label }, via: 'sidebar' });
   };
   return (
-    <div data-action-line data-action-kind="question" className="relative">
+    <div data-action-line data-action-kind="question" className={LINE}>
       <Ask lead={C.asks} failed={false} text={oneLine(q.question)} />
       <Buttons>
         {q.options.map((o, i) => (
-          <Button key={o.label} size="sm" variant="secondary" data-testid="action-choice" {...arming.guard(`c${i}`, () => pick(o.label))}>{o.label}</Button>
+          <Act key={o.label} data-testid="action-choice" {...arming.guard(`c${i}`, () => pick(o.label))}>{o.label}</Act>
         ))}
-        <Button size="sm" variant="quiet" data-testid="action-open" {...arming.guard('open', () => open())}>{C.open}</Button>
+        <Act data-testid="action-open" {...arming.guard('open', () => open())}>{C.open}</Act>
       </Buttons>
       {arming.bar}
     </div>
@@ -181,10 +190,10 @@ function ChoiceLine({ permission, open }: { permission: Permission; open(): void
 function OpenLine({ lead, text, button, failed = false, kind, open, children }: { lead: string; text: string; button: string; failed?: boolean; kind: string; open(): void; children?: React.ReactNode }) {
   const arming = useArming(`${kind}|${text}`);
   return (
-    <div data-action-line data-action-kind={kind} className="relative">
+    <div data-action-line data-action-kind={kind} className={LINE}>
       <Ask lead={lead} failed={failed} text={text} />
       <Buttons>
-        <Button size="sm" variant="primary" data-testid="action-open" {...arming.guard('open', () => open())}>{button}</Button>
+        <Act primary data-testid="action-open" {...arming.guard('open', () => open())}>{button}</Act>
         {children}
       </Buttons>
       {arming.bar}
@@ -204,13 +213,13 @@ function FailedLine({ wait, open }: { wait: WaitingChat; open(): void }) {
   const arming = useArming(`error|${text}|${retryable}`);
   const retry = () => { if (lastPromptId) void sa.retryPrompt(sessionId, lastPromptId); else void actions.retrySession(); };
   return (
-    <div data-action-line data-action-kind="error" className="relative">
+    <div data-action-line data-action-kind="error" className={LINE}>
       <Ask lead={C.failed} failed text={text} />
       <Buttons>
         {retryable
-          ? <Button size="sm" variant="primary" data-testid="action-retry" {...arming.guard('retry', () => retry())}>{C.retry}</Button>
-          : <Button size="sm" variant="primary" data-testid="action-open" {...arming.guard('open', () => open())}>{C.open}</Button>}
-        {limit ? null : <Button size="sm" variant="secondary" data-testid="action-dismiss" {...arming.guard('dismiss', () => void actions.dismissAttention(sessionId))}>{C.dismiss}</Button>}
+          ? <Act primary data-testid="action-retry" {...arming.guard('retry', () => retry())}>{C.retry}</Act>
+          : <Act primary data-testid="action-open" {...arming.guard('open', () => open())}>{C.open}</Act>}
+        {limit ? null : <Act data-testid="action-dismiss" {...arming.guard('dismiss', () => void actions.dismissAttention(sessionId))}>{C.dismiss}</Act>}
       </Buttons>
       {arming.bar}
     </div>
@@ -223,7 +232,8 @@ export function ActionLine({ wait, nested }: { wait: WaitingChat; nested: boolea
   const open = useCallback(() => void actions.openChat(wait.projectId, wait.sessionId), [actions, wait.projectId, wait.sessionId]);
   const kind = useMemo(() => needsKind(wait, new Set<string>()), [wait]);
   const p = wait.requests[0];
-  const level = nested ? 'ps-[calc(var(--spacing-tree-indent)*2+2rem)]' : 'ps-[calc(var(--spacing-tree-indent)+2rem)]';
+  // The block starts at the title's left edge (`--ps`); the guide line hangs from the status mark, which sits under the agent mark.
+  const level = nested ? '[--ps:calc(var(--spacing-tree-indent)*2+2rem)]' : '[--ps:calc(var(--spacing-tree-indent)+2rem)]';
   let line: React.ReactNode;
   if (stopped && kind !== 'error') line = <OpenLine lead={C.asks} text={C.stopped} button={C.open} kind="stopped" open={open} />;
   else if ((kind === 'tool' || kind === 'edit') && p) line = <ToolLine permission={p} open={open} edit={kind === 'edit'} wait={wait} />;
@@ -238,5 +248,5 @@ export function ActionLine({ wait, nested }: { wait: WaitingChat; nested: boolea
   } else if (kind === 'form' && p) line = <OpenLine lead={C.asks} text={oneLine(p.title ?? p.elicitation?.message ?? '')} button={C.answer} kind="form" open={open} />;
   else if (kind === 'error') line = <FailedLine wait={wait} open={open} />;
   else line = <OpenLine lead={C.asks} text={kind === 'terminal' ? C.terminal : C.loading} button={C.open} kind={kind} open={open} />;
-  return <ReasonCtx.Provider value={waitReason(wait.cause, wait.requests)}><div data-action-block className={cn('pe-2 pb-2', level)}>{line}</div></ReasonCtx.Provider>;
+  return <ReasonCtx.Provider value={waitReason(wait.cause, wait.requests)}><div data-action-block className={cn('relative ps-(--ps) pe-2 pb-2', level)}><span aria-hidden data-action-guide className="pointer-events-none absolute start-[calc(var(--ps)-1rem)] top-5 bottom-2 w-px bg-overlay-selected" />{line}</div></ReasonCtx.Provider>;
 }

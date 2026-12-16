@@ -23,7 +23,7 @@ const heights: Record<RowSize, string> = { sm: 'min-h-control-sm', md: 'min-h-co
 const trailingHeights: Record<RowSize, string> = { sm: 'h-control-sm', md: 'h-control', lg: 'h-10' };
 
 /** ticket 1164 (K6): the props beyond variant and size that belong to the contract (`KIT.Row.props`); typed against `RowProps`, so a rename fails the build. */
-export const ROW_PROPS = ['rootProps', 'rootRef', 'children', 'titleFull', 'titleData', 'trailingOverlay'] as const satisfies readonly (keyof RowProps)[];
+export const ROW_PROPS = ['rootProps', 'rootRef', 'children', 'titleFull', 'titleData', 'trailingOverlay', 'oneBox'] as const satisfies readonly (keyof RowProps)[];
 export interface RowProps {
   variant?: RowVariant;
   size?: RowSize;
@@ -40,6 +40,8 @@ export interface RowProps {
   trailingOnHover?: boolean;
   /** ticket 1757: the trailing actions sit over the row's right end (they reserve no column), so the title keeps its room. */
   trailingOverlay?: boolean;
+  /** ticket 1767: `children` belong to the row: the row's outer box carries the one hover and selected fill and the one keyboard ring (the control no longer paints its own), and a click on the children's empty space is the row's own click (`onClick`). */
+  oneBox?: boolean;
   selected?: boolean;
   /** ticket 1259: the selected row paints the accent tint (the accent-surface role). Only the sidebar's open chat / project / place uses it. */
   accent?: boolean;
@@ -61,7 +63,7 @@ export interface RowProps {
   /** A second block inside the control, under the title (a result line that stays part of the click). */
   note?: ReactNode;
 }
-export function Row({ variant = 'list', size = 'sm', title, titleFull, titleData, description, leading, meta, trailing, trailingOnHover = true, trailingOverlay = false, selected = false, accent = false, disabled = false, loading = false, href, onClick, className, controlProps, testId, rootProps, rootRef, children, note, 'aria-describedby': ariaDescribedBy }: RowProps) {
+export function Row({ variant = 'list', size = 'sm', title, titleFull, titleData, description, leading, meta, trailing, trailingOnHover = true, trailingOverlay = false, oneBox = false, selected = false, accent = false, disabled = false, loading = false, href, onClick, className, controlProps, testId, rootProps, rootRef, children, note, 'aria-describedby': ariaDescribedBy }: RowProps) {
   const interactive = onClick !== undefined || href !== undefined;
   const hoverTrail = Boolean(trailing) && trailingOnHover;
   // ticket 1339: the body takes the whole row at rest; while the row is active (hover, focus inside, a menu open) and its trailing actions show,
@@ -81,8 +83,8 @@ export function Row({ variant = 'list', size = 'sm', title, titleFull, titleData
   );
   const frame = cn('col-span-full row-start-1 grid w-full min-w-0 grid-cols-subgrid items-center rounded-md px-2 text-left transition-quick', heights[size], size === 'lg' && 'py-1');
   const state = cn(
-    interactive && !disabled && 'state-fill focus-ring-inset',
-    selected && (accent ? 'bg-accent-surface' : 'bg-overlay-selected'),
+    interactive && !disabled && (oneBox ? '' : 'state-fill focus-ring-inset'),
+    selected && !oneBox && (accent ? 'bg-accent-surface' : 'bg-overlay-selected'),
     disabled && 'pointer-events-none opacity-(--idx-effect-disabled-opacity)',
   );
   const { className: controlClass, ...controlRest } = controlProps ?? {};
@@ -111,12 +113,12 @@ export function Row({ variant = 'list', size = 'sm', title, titleFull, titleData
       ? <button type="button" disabled={disabled} aria-pressed={variant === 'selectable' ? selected : undefined} onClick={onClick} {...common}>{inner}</button>
       : <div {...(common as object)}>{inner}</div>;
   return (
-    <div ref={rootRef} {...revealGroup()} {...rootProps} data-kit="row" data-variant={variant} data-size={size} data-testid={testId} data-interactive={interactive || undefined} className={cn('group/row relative grid min-w-0 items-center', trailingOverlay ? 'grid-cols-[minmax(0,1fr)]' : 'grid-cols-[minmax(0,1fr)_auto] gap-x-1', className)}>
+    <div ref={rootRef} {...revealGroup()} {...rootProps} data-kit="row" data-variant={variant} data-size={size} data-testid={testId} data-interactive={interactive || undefined} data-one-box={oneBox || undefined} className={cn('group/row relative grid min-w-0 items-center', oneBox && cn('rounded-md transition-quick', interactive && !disabled && 'hover:bg-overlay-hover active:bg-overlay-pressed', selected && (accent ? 'bg-accent-surface' : 'bg-overlay-selected')), trailingOverlay ? 'grid-cols-[minmax(0,1fr)]' : 'grid-cols-[minmax(0,1fr)_auto] gap-x-1', className)}>
       {control}
       {trailing ? (
         <div data-row-trailing {...(hoverTrail ? { 'data-reveal': '' } : {})} className={cn('flex items-center gap-1', trailingOverlay ? cn('absolute top-0 right-2 layer-raised', trailingHeights[size]) : 'relative col-start-2 row-start-1 mr-1')}>{trailing}</div>
       ) : null}
-      {children ? <div data-row-below className="col-span-full w-full">{children}</div> : null}
+      {children ? <div data-row-below className={cn('col-span-full w-full', oneBox && interactive && !disabled && 'cursor-pointer')} {...(oneBox && interactive && !disabled ? { onClick: (e: MouseEvent<HTMLElement>) => { if (!(e.target as HTMLElement).closest('button, a, input, textarea, select')) onClick?.(e); } } : {})}>{children}</div> : null}
     </div>
   );
 }
