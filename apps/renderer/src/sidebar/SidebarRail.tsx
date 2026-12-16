@@ -30,7 +30,7 @@ function ProjectMark({ id, name }: { id: string; name: string }) {
   const accent = useProjectAccent(id);
   return (
     <span aria-hidden data-rail-initial data-project-colour={accent?.slot ?? undefined} style={accent ? { color: accent.color } : undefined}
-      className="inline-flex size-icon items-center justify-center rounded-sm border border-current type-caption font-semibold leading-none text-sidebar-muted-foreground">{railInitial(name)}</span>
+      className="inline-flex size-icon items-center justify-center rounded-sm border border-current type-caption text-sidebar-muted-foreground">{railInitial(name)}</span>
   );
 }
 
