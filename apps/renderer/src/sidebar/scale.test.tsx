@@ -144,7 +144,8 @@ describe('ticket 76 sidebar windows', () => {
     const { user, store } = renderWithIdx(<Sidebar />, { state: { ...ready, ...s, activeProjectId: 'p1', windowProjectIds: ['p1', 'p400', ...Array.from({ length: 20 }, (_, i) => `p${i + 2}`)] } });
     expect(within(screen.getByRole('list', { name: 'Pinned projects' })).getAllByRole('listitem').map((li) => li.getAttribute('data-project-row'))).toEqual(['p400']);
     expect(within(screen.getByRole('list', { name: 'Open projects' })).getAllByRole('listitem')).toHaveLength(21); // design v5: the project in front is a row too; the other 479 are one Projects page away
-    await user.click(screen.getByTestId('projects-page'));
+    await user.click(screen.getByTestId('projects-head-menu'));
+    await user.click(await screen.findByRole('menuitem', { name: /Projects/ }));
     expect(store.getState()).toMatchObject({ activeProjectId: null, view: 'projects', paletteOpen: false });
     expect(screen.queryByRole('dialog')).toBeNull();
   });
@@ -162,8 +163,8 @@ describe('ticket 76 sidebar windows', () => {
     // the same parts as the main window, scoped to this project: Recents (no-project chats) under its label, then the one All chats row
     expect(screen.getByTestId('recents-head')).toBeInTheDocument();
     // ticket 1580: one "All chats · N" line under the project, one under Recents; no "See more", no fold.
-    expect(screen.getAllByRole('button', { name: /^All chats/ })).toHaveLength(2);
-    expect(screen.getByTestId('all-chats-line-p2')).toHaveTextContent(/^All chats · \d+$/);
+    expect(screen.getAllByRole('button', { name: /^\d+ more chats?/ }).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByTestId('all-chats-line-p2')).toHaveTextContent(/^\d+ more chats?$/);
     expect(screen.queryByRole('button', { name: /View all chats/ })).toBeNull();
     expect(screen.getByRole('button', { name: /New chat in this project/ })).toBeInTheDocument();
     expect(document.querySelector('[data-new-chat-in]')).toBeNull();

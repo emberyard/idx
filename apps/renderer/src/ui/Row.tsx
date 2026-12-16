@@ -19,9 +19,11 @@ export type RowSize = (typeof ROW_SIZES)[number];
 /** Row height per size, as a token name (`size.control-sm` 28, `size.control` 32) or a spacing step (lg: 10 steps of 4 = 40). */
 export const ROW_SIZE_TOKENS = { sm: 'control-sm', md: 'control', lg: 5 * 2 } as const satisfies Record<RowSize, string | number>;
 const heights: Record<RowSize, string> = { sm: 'min-h-control-sm', md: 'min-h-control', lg: 'min-h-10' };
+/** The height of the first line, for trailing actions that sit over the row's right end. */
+const trailingHeights: Record<RowSize, string> = { sm: 'h-control-sm', md: 'h-control', lg: 'h-10' };
 
 /** ticket 1164 (K6): the props beyond variant and size that belong to the contract (`KIT.Row.props`); typed against `RowProps`, so a rename fails the build. */
-export const ROW_PROPS = ['rootProps', 'rootRef', 'children', 'titleFull', 'titleData'] as const satisfies readonly (keyof RowProps)[];
+export const ROW_PROPS = ['rootProps', 'rootRef', 'children', 'titleFull', 'titleData', 'trailingOverlay'] as const satisfies readonly (keyof RowProps)[];
 export interface RowProps {
   variant?: RowVariant;
   size?: RowSize;
@@ -36,6 +38,8 @@ export interface RowProps {
   trailing?: ReactNode;
   /** Trailing actions show only on hover or keyboard focus of the row. */
   trailingOnHover?: boolean;
+  /** ticket 1757: the trailing actions sit over the row's right end (they reserve no column), so the title keeps its room. */
+  trailingOverlay?: boolean;
   selected?: boolean;
   /** ticket 1259: the selected row paints the accent tint (the accent-surface role). Only the sidebar's open chat / project / place uses it. */
   accent?: boolean;
@@ -57,14 +61,14 @@ export interface RowProps {
   /** A second block inside the control, under the title (a result line that stays part of the click). */
   note?: ReactNode;
 }
-export function Row({ variant = 'list', size = 'sm', title, titleFull, titleData, description, leading, meta, trailing, trailingOnHover = true, selected = false, accent = false, disabled = false, loading = false, href, onClick, className, controlProps, testId, rootProps, rootRef, children, note, 'aria-describedby': ariaDescribedBy }: RowProps) {
+export function Row({ variant = 'list', size = 'sm', title, titleFull, titleData, description, leading, meta, trailing, trailingOnHover = true, trailingOverlay = false, selected = false, accent = false, disabled = false, loading = false, href, onClick, className, controlProps, testId, rootProps, rootRef, children, note, 'aria-describedby': ariaDescribedBy }: RowProps) {
   const interactive = onClick !== undefined || href !== undefined;
   const hoverTrail = Boolean(trailing) && trailingOnHover;
   // ticket 1339: the body takes the whole row at rest; while the row is active (hover, focus inside, a menu open) and its trailing actions show,
   // it narrows to the first column, so the title truncates to make room and the actions never sit on its words. Nothing else moves.
-  const bodySpan = !trailing ? 'col-span-full' : hoverTrail ? undefined : 'col-span-1';
+  const bodySpan = !trailing || trailingOverlay ? 'col-span-full' : hoverTrail ? undefined : 'col-span-1';
   const inner = (
-    <span data-row-body {...(hoverTrail ? { 'data-reveal-narrow': '' } : {})} className={cn('row-start-1 flex min-w-0 items-center gap-2', bodySpan)}>
+    <span data-row-body {...(hoverTrail && !trailingOverlay ? { 'data-reveal-narrow': '' } : {})} className={cn('row-start-1 flex min-w-0 items-center gap-2', bodySpan)}>
       {loading ? <span aria-hidden data-row-leading className="inline-grid size-icon shrink-0 place-items-center"><Loader className="size-icon-status" /></span> : leading ? <span data-row-leading className="inline-grid size-icon shrink-0 place-items-center text-muted-foreground [&_svg:not([class*=size-])]:size-icon">{leading}</span> : null}
       {/* ticket 1345: the title keeps a floor (6rem, or half a narrow row) before `meta` may take room; meta then shrinks and cuts with "…". */}
       <span className={cn('flex min-w-0 flex-1 flex-col', meta ? 'min-w-[min(6rem,50%)]' : undefined)}>
@@ -107,10 +111,10 @@ export function Row({ variant = 'list', size = 'sm', title, titleFull, titleData
       ? <button type="button" disabled={disabled} aria-pressed={variant === 'selectable' ? selected : undefined} onClick={onClick} {...common}>{inner}</button>
       : <div {...(common as object)}>{inner}</div>;
   return (
-    <div ref={rootRef} {...revealGroup()} {...rootProps} data-kit="row" data-variant={variant} data-size={size} data-testid={testId} data-interactive={interactive || undefined} className={cn('group/row relative grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-1', className)}>
+    <div ref={rootRef} {...revealGroup()} {...rootProps} data-kit="row" data-variant={variant} data-size={size} data-testid={testId} data-interactive={interactive || undefined} className={cn('group/row relative grid min-w-0 items-center', trailingOverlay ? 'grid-cols-[minmax(0,1fr)]' : 'grid-cols-[minmax(0,1fr)_auto] gap-x-1', className)}>
       {control}
       {trailing ? (
-        <div data-row-trailing {...(hoverTrail ? { 'data-reveal': '' } : {})} className="relative col-start-2 row-start-1 mr-1 flex items-center gap-1">{trailing}</div>
+        <div data-row-trailing {...(hoverTrail ? { 'data-reveal': '' } : {})} className={cn('flex items-center gap-1', trailingOverlay ? cn('absolute top-0 right-2 layer-raised', trailingHeights[size]) : 'relative col-start-2 row-start-1 mr-1')}>{trailing}</div>
       ) : null}
       {children ? <div data-row-below className="col-span-full w-full">{children}</div> : null}
     </div>

@@ -88,7 +88,8 @@ describe('ticket 415: the sidebar lists open projects only', () => {
     expect(document.querySelector('[data-open-project]')).toBeNull();
     expect(document.querySelector('[data-all-projects]')).toBeNull();
     expect(screen.queryByRole('button', { name: /All projects/ })).toBeNull();
-    await user.click(screen.getByTestId('projects-page'));
+    await user.click(screen.getByTestId('projects-head-menu'));
+    await user.click(await screen.findByRole('menuitem', { name: /Projects/ }));
     expect(store.getState().view).toBe('projects');
   });
 });

@@ -5305,9 +5305,18 @@ export const SIDEBAR_COLUMN = {
     reason: { approve: 'Approve', question: 'Question', plan: 'Plan', error: 'Failed', limit: 'Limit' },
   },
   copy: {
-    /** The small action in the Chats header: opens the All chats page for chats with no project. */
-    all: 'All',
+    /** ticket 1757: the Chats shelf's menu entry that opens the All chats page for chats with no project. */
+    all: 'All chats',
     allHint: 'All chats with no project',
+    /** ticket 1757: the last line of a list that hides chats, only then ("4 more chats", in the caption ink, an arrow at its end); the hover text names the full list it opens. */
+    moreChats: (n: number): string => (n === 1 ? '1 more chat' : `${n} more chats`),
+    moreChatsHint: (scope: string, total: number): string => `Opens the full list of ${scope} (${total})`,
+    /** The scopes the line names: a project's own chats ("Outreach console\u2019s chats") and the chats with no project. */
+    moreChatsScopeProject: (name: string): string => `${name}\u2019s chats`,
+    moreChatsScopeLoose: 'chats without a project',
+    /** ticket 1757: the shelf headings' hover actions: the Chats shelf's + and its ⋯ menu, the Projects shelf's ⋯ menu (a + there is "Add folder as project"). */
+    newLoose: 'New chat without a project',
+    chatsOptions: 'Chats options',
     foldedNeeds: (n: number): string => (n === 1 ? '1 chat needs you' : `${n} chats need you`),
     /** IDX-1746: a folded project's one summary at the right when nothing waits on you: how many chats work. */
     projectWorking: (n: number): string => `${n} working`,

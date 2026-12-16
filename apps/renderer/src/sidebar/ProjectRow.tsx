@@ -1,5 +1,5 @@
 import { ALL_CHATS, LISTS, NEEDS_YOU, PROJECT_ROLLUP, SIDEBAR_COLUMN, SIDEBAR_FIND, SIDEBAR_NAV } from '#config';
-import { ChevronDown, ChevronRight, Pin } from 'lucide-react';
+import { Pin } from 'lucide-react';
 import { type DragEvent, type KeyboardEvent, type MouseEvent, memo, useMemo, useRef, useState } from 'react';
 import type { Project } from '../host/rpc';
 import { preload } from '../host/preload';
@@ -19,7 +19,8 @@ import { usePrefs } from '../theme/prefs';
 import { ModeBadge, projectMarkKind, RestAge, RowMark, rowWhenLine } from './marks';
 import { itemShown } from './layout';
 import { glyphFor } from './status';
-import { ICON_SLOT, ROW_EMPTY, ROW_NESTED } from './geometry';
+import { ICON_SLOT, ROW_EMPTY, ROW_NESTED, ROW_SHELF } from './geometry';
+import { RowEnd } from './RowEnd';
 import { BYPASS_HELD } from '@idx/protocol/config-bypass';
 import { useHostSettings } from '../settings/row';
 import { modeBadge } from './rowDetail';
@@ -82,8 +83,8 @@ export const PROJECT_CHATS_NESTED = `${PROJECT_CHATS} relative`;
  * ticket 1756: the indent guide of an open project's chats, a file tree's hairline: 1 px, the neutral sidebar border token (never amber or red, never a state),
  * full height of the list, in the gap left of the chat rows under the project's chevron column. It is not a state bar and carries no meaning of its own.
  */
-export function IndentGuide() {
-  return <span aria-hidden data-indent-guide className="pointer-events-none absolute inset-y-0 left-[calc(--spacing(2)+var(--spacing-icon-sm)/2)] w-px bg-sidebar-border" />;
+export function IndentGuide({ shelf = false }: { /** ticket 1757: under a shelf heading (the chats with no project) the guide hangs from the heading's icon, one step left of a project's. */ shelf?: boolean }) {
+  return <span aria-hidden data-indent-guide className={cn('pointer-events-none absolute inset-y-0 w-px bg-sidebar-border', shelf ? 'left-[calc(--spacing(2)+var(--spacing-icon)/2)]' : 'left-[calc(var(--spacing-tree-indent)+--spacing(2)+var(--spacing-icon)/2)]')} />;
 }
 /**
  * ticket 1259: the project line reads as a group header, not as another row: caption size (12), medium weight, tertiary ink; hover brings it to the
@@ -180,36 +181,34 @@ function ProjectRowView({ project, now, reorder }: ProjectRowProps) {
   const newChat = { label: SIDEBAR_NAV.copy.newChatNamed(projectLabel(project)), run: () => void actions.newChatInProject(project.id) };
   return (
     // ticket 1746: an open project is a shaded block, so the eye sees where its chats start and end.
-    <li className={cn('flex flex-col', expanded && 'my-0.5 rounded-lg bg-overlay-hover/40 pb-1')} data-project-row={project.id} data-expanded={expanded || undefined}>
+    <li className={cn('flex flex-col', expanded && 'mb-sidebar-gap-group rounded-lg bg-overlay-hover/40 pb-1')} data-project-row={project.id} data-expanded={expanded || undefined}>
       <div className="group/proj relative">
         <Row
-          variant="list" size="md" selected={active && !activeSession} onClick={open} trailingOnHover={false}
+          variant="list" size="md" selected={active && !activeSession} onClick={open} trailingOnHover={false} trailingOverlay
           className={cn('group', DROP_LINE)}
           rootProps={{ 'data-menu-open': menuOpen || undefined, ...target } as never}
           title={projectLabel(project)}
           {...(ageOn && latestAt !== null ? { titleFull: [projectLabel(project), SIDEBAR_FIND.projectChats(summary.chats), rowWhenLine(latestAt, now, '')].join(' \u00b7 ') } : {})}
           // Design v5: the fold chevron (down = open, right = folded) and the name; at the right, a folded project's roll-up mark or its chat count.
           // ticket 1746: the fold chevron, then the folder icon, then the name in bold: a project reads as a folder, a chat as a line of text.
-          leading={<span className="inline-flex items-center gap-1">
-            {expanded ? <ChevronDown aria-hidden data-fold-chevron="open" className="size-icon-sm text-sidebar-muted-foreground" /> : <ChevronRight aria-hidden data-fold-chevron="folded" className="size-icon-sm text-sidebar-muted-foreground" />}
-            <PlaceIcon project={project} className="size-icon" />
-          </span>}
+          // ticket 1757: ONE icon on the row (the folder, open when its chats are listed), one level in under the shelf heading; the chevron is gone (the row folds on click, → and ←).
+          leading={<PlaceIcon project={project} open={expanded} className="size-icon" />}
           meta={
-            // ticket 1746: a folded project says ONE thing at its right: what waits on you, else how many chats work, else when it was last used. An open project says nothing (its chats do).
-            <span data-row-trail data-status-slot className="inline-flex w-10 shrink-0 items-center justify-end gap-1.5">
-              {mark === 'needs' || mark === 'failed' ? <><RowMark kind={mark} label={markWords} /><span data-project-summary={mark} className="type-caption tabular-nums text-sidebar-subtle-foreground">{mark === 'needs' ? waiting : rollup?.failed ?? 1}</span></>
-                : folded && workingCount > 0 ? <><RowMark kind="running" label={markWords} /><Tooltip bare label={SIDEBAR_COLUMN.copy.projectWorking(workingCount)}><span data-project-summary="working" className="type-caption tabular-nums text-sidebar-subtle-foreground">{workingCount}</span></Tooltip></>
+            // ticket 1757 right grid: R2 a quiet mark (what waits on you, else the working ring), R1 what a folded project says: how many wait, how many work, when it was last used. An open project says nothing (its chats do).
+            <RowEnd r2Replaced r1Replaced
+              r2={mark ? <RowMark kind={mark} label={markWords} /> : null}
+              r1={mark === 'needs' || mark === 'failed' ? <span data-project-summary={mark} className="font-medium text-sidebar-foreground">{mark === 'needs' ? waiting : rollup?.failed ?? 1}</span>
+                : folded && workingCount > 0 ? <Tooltip bare label={SIDEBAR_COLUMN.copy.projectWorking(workingCount)}><span data-project-summary="working">{workingCount}</span></Tooltip>
                 : expanded || summary.chats === 0 ? null : ageOn && latestAt !== null ? <span data-project-age className="inline-flex"><RestAge at={latestAt} now={now} /></span>
-                : <span data-project-count={summary.chats} className="text-xs tabular-nums text-sidebar-subtle-foreground">{summary.chats}</span>}
-            </span>
+                : <span data-project-count={summary.chats}>{summary.chats}</span>} />
           }
           trailing={
             <RowActions inRow label="Project actions" menuOpen={menuOpen} onMenuOpenChange={setMenuOpen} dotsRef={dots}
-              newChat={{ label: newChat.label, run: newChat.run }} newChatAlways
+              newChat={{ label: newChat.label, run: newChat.run }}
               entries={() => placeMenu(project, actions, { rename: () => setRenaming(true), ...(reorder ? { move: moveEntries(reorder.visible, project.id, (to) => move(project.id, to)) } : {}), openIn, places: placeTargets(store.getState(), project.id), close: () => actions.closeProject(project.id) })} />
           }
           controlProps={{
-            className: '[&_[data-row-leading]]:w-auto [&_[data-row-meta]]:shrink-0 [&_[data-row-body]>.flex-1]:min-w-10 [&_[data-row-title]]:project-title [&_[data-row-title]]:text-foreground-strong',
+            className: cn(ROW_SHELF, '[&_[data-row-meta]]:pl-0 [&_[data-row-meta]]:shrink-0 [&_[data-row-body]>.flex-1]:min-w-10 [&_[data-row-title]]:project-title [&_[data-row-title]]:text-foreground-strong'),
             'data-project-open': '',
             'aria-expanded': expanded,
             'aria-description': [`${projectLabel(project)}: click to show or hide its chats, drag to reorder`, hoverText(card, now)].filter(Boolean).join('\n\n'),

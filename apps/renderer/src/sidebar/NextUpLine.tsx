@@ -8,6 +8,7 @@ import { useActions, useIdx } from '../store/context';
 import { isQuickChat, projectLabel, selectActiveSessionId, sessionLabel } from '../store/selectors';
 import { IconButton, Row, Tooltip, Truncate } from '../ui';
 import { ReasonWord, RowMark, type RowMarkKind, WaitCounter } from './marks';
+import { RowEnd } from './RowEnd';
 import { askLine, waitReason } from './nextUp';
 
 /**
@@ -34,28 +35,26 @@ export function NextUpLine() {
   const ask = askLine(head.waiting);
   const word = waitReason(head.waiting.cause, head.waiting.requests);
   const title = sessionLabel(head.session);
+  // ticket 1757: ONE line (the shape, "Next up", the title); the project, the reason word and what it asks are in the hover text. "1 of N" is in the right grid (both columns), and the
+  // chevron that unfolds the whole list takes its place while the line is hovered or focused, so the counter never sits on the title and the line has one height.
+  const full = [COPY.open(title), place(head), COPY.reason[word], ask].filter(Boolean).join(' \u00b7 ');
   return (
     <section aria-label={COPY.label} data-sidebar-section="needs-you" data-testid="next-up" data-count={list.length} className="shrink-0 pr-2 pl-3 pt-1">
-      <div data-next-up className="relative flex min-h-11 min-w-0 items-center gap-1 rounded-md bg-overlay-selected/60 pr-1">
-        <Row variant="list" size="lg" className="min-w-0 flex-1" testId="next-up-open" rootProps={{ 'data-session': head.sessionId }} controlProps={{ 'aria-label': COPY.open(title) }}
-          onClick={() => go(head)} title={title} titleFull={`${COPY.open(title)} · ${keys}`}
-          leading={<RowMark kind={markOf(head)} label={COPY.reason[word]} />}
-          note={(
-            <span className="flex min-w-0 items-center gap-1 type-caption text-sidebar-muted-foreground">
-              <span data-next-up-place className="max-w-24 shrink-0 truncate">{place(head)}</span>
-              <span aria-hidden>{'·'}</span>
-              <ReasonWord reason={word} rest={false} className="font-medium" />
-              {ask ? <span data-next-up-ask className="min-w-0 flex-1 truncate">{ask}</span> : null}
+      <div data-next-up className="relative h-control min-w-0 rounded-md bg-overlay-selected/60">
+        <Row variant="list" size="md" className="min-w-0" testId="next-up-open" rootProps={{ 'data-session': head.sessionId }} trailingOverlay trailingOnHover={list.length > 1}
+          controlProps={{ 'aria-label': COPY.open(title), className: '[&_[data-row-leading]]:w-auto [&_[data-row-meta]]:pl-0 [&_[data-row-meta]]:shrink-0 [&_[data-row-body]>.flex-1]:min-w-8 [&_[data-row-title]]:text-sidebar-foreground' }}
+          onClick={() => go(head)} title={title} titleFull={`${full} \u00b7 ${keys}`}
+          leading={<span className="inline-flex items-center gap-2"><RowMark kind={markOf(head)} label={COPY.reason[word]} reason={word} /><span data-next-up-label className="type-caption font-semibold text-sidebar-muted-foreground">{COPY.label}</span></span>}
+          meta={<RowEnd span={<span data-reveal-rest={list.length > 1 ? '' : undefined} className="inline-flex"><WaitCounter text={COPY.counter(1, list.length)} /></span>} />}
+          trailing={list.length > 1 ? (
+            <span className="flex w-[calc(var(--spacing-sidebar-r2)+var(--spacing-sidebar-r-gap)+var(--spacing-sidebar-r1))] justify-end [&_button]:-mr-1">
+              <Tooltip label={open ? COPY.hideAll : COPY.showAll}>
+                <IconButton label={open ? COPY.hideAll : COPY.showAll} size="xs" variant="quiet" data-testid="next-up-toggle" aria-expanded={open} aria-controls="next-up-list" onClick={() => setOpen((v) => !v)}>
+                  <ChevronDown aria-hidden className={cn('transition-quick', open && 'rotate-180')} />
+                </IconButton>
+              </Tooltip>
             </span>
-          )}
-          meta={<WaitCounter text={COPY.counter(1, list.length)} />} />
-        {list.length > 1 ? (
-          <Tooltip label={open ? COPY.hideAll : COPY.showAll}>
-            <IconButton label={open ? COPY.hideAll : COPY.showAll} size="sm" variant="quiet" data-testid="next-up-toggle" aria-expanded={open} aria-controls="next-up-list" onClick={() => setOpen((v) => !v)}>
-              <ChevronDown aria-hidden className={cn('transition-quick', open && 'rotate-180')} />
-            </IconButton>
-          </Tooltip>
-        ) : <span aria-hidden className="size-6 shrink-0" />}
+          ) : undefined} />
       </div>
       {open ? (
         <ul id="next-up-list" data-testid="next-up-list" aria-label={COPY.listLabel} className="scroll-overlay mt-1 flex max-h-64 flex-col">

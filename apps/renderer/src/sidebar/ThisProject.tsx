@@ -104,8 +104,8 @@ export function ThisProject({ projectId, header = true }: { projectId: string; h
                 </Tooltip>
               </h2>
               {/* ticket 1744: the same two right-hand slots as every project row: [New chat +] [⋯], both always in the layout; only the ⋯ fades in. */}
-              <div className="absolute top-0.5 right-1 flex items-center gap-1">
-                <RowActions inRow newChatAlways label="Project actions" menuOpen={menuOpen} onMenuOpenChange={setMenuOpen} dotsRef={dots}
+              <div className="absolute top-0.5 right-2 flex items-center gap-1">
+                <RowActions inRow label="Project actions" menuOpen={menuOpen} onMenuOpenChange={setMenuOpen} dotsRef={dots}
                   newChat={{ label: SIDEBAR_NAV.copy.newChatNamed(name), run: () => void actions.newChatInProject(projectId) }}
                   entries={() => placeMenu(project, actions, { rename: () => setRenaming(true), openIn, places: placeTargets(store.getState(), projectId), close: () => actions.closeProject(projectId) })} />
               </div>

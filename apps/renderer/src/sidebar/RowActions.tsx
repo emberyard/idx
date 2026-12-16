@@ -1,4 +1,4 @@
-import { Ellipsis, MessageSquarePlus } from 'lucide-react';
+import { Ellipsis, SquarePen } from 'lucide-react';
 import type { DragEvent, MouseEvent, ReactNode, Ref } from 'react';
 import { cn } from '../lib/cn';
 import { CHAT_DRAG_MIME } from '../store/columns';
@@ -15,56 +15,50 @@ export const OPEN_NEW_COLUMN = 'Open beside';
  * ticket 1744: a project header has exactly two right-hand slots, [New chat +] [⋯], both always in the layout at the same x on every row; only the ⋯ fades in
  * (opacity, never layout). The "all chats" button that used to appear on hover is gone: View all chats sits at the end of the list and the All chats page is one click away.
  */
-export function RowActions({ label, newChat, newChatAlways = false, rest, menuOpen, onMenuOpenChange, entries, dotsRef, className, inRow = false }: {
+export function RowActions({ label, newChat, menuOpen, onMenuOpenChange, entries, dotsRef, className, inRow = false }: {
   label: string;
-  /** ticket 382: a project row's "+": a new chat in it (on hover and focus, so it is not repeated under every project). */
-  newChat?: { label: string; keys?: string | undefined; run: () => void } | undefined;
-  /** ticket 1557, ticket 1734: the New chat mark stays on screen at full strength, hover or not. Only with `inRow` and a Row that has `trailingOnHover={false}` (the column is always there, so nothing moves on hover). */
-  newChatAlways?: boolean;
-  /** ticket 1744: a chat row has ONE right slot, the project rows' ⋯ column: `rest` (the pinned mark, or null) shows there at rest and gives way to the ⋯ on hover or focus (opacity only). */
-  rest?: ReactNode;
+  /** ticket 382: a project row's second action (a new chat in it): on hover and focus only (ticket 1757: it sits in R2, over the quiet mark). */
+  newChat?: { label: string; keys?: string | undefined; run: () => void; icon?: ReactNode } | undefined;
   menuOpen: boolean;
   onMenuOpenChange(open: boolean): void;
   entries: () => MenuEntry[];
   dotsRef?: Ref<HTMLButtonElement> | undefined;
   className?: string | undefined;
-  /** ticket 1164 (K2): the actions sit in a kit `Row`'s trailing slot, which positions them and reveals them on hover or focus (pass `trailingOnHover={!menuOpen}` there so an open menu keeps them shown). */
+  /** The actions sit in a kit `Row`'s trailing slot with `trailingOverlay`: two fixed cells over the row's R2 and R1 columns (ticket 1757); they reserve no room at rest. */
   inRow?: boolean;
 }) {
-  const always = inRow && (Boolean(newChatAlways && newChat) || rest !== undefined);
   const newChatButton = newChat ? (
     <Tooltip label={newChat.label} {...(newChat.keys ? { keys: newChat.keys } : {})}>
-      <IconButton label={newChat.label} size="xs" variant="quiet" data-row-new-chat data-testid="row-new-chat" onClick={newChat.run}><MessageSquarePlus /></IconButton>
+      <IconButton label={newChat.label} size="xs" variant="quiet" data-row-new-chat data-testid="row-new-chat" onClick={newChat.run}>{newChat.icon ?? <SquarePen />}</IconButton>
     </Tooltip>
   ) : null;
-  const menu = (
-    <Reveal as="div" shown={menuOpen} {...(rest !== undefined ? {} : { 'data-slot': 'more' })} className={inRow ? 'flex size-control-xs shrink-0 items-center' : cn('absolute right-1 top-1 flex items-center gap-0.5', className)}
-      {...(inRow && !always ? { 'data-reveal': undefined } : {})}>
-      {always ? null : newChatButton}
-      <DropdownMenu label={label} align="end" open={menuOpen} onOpenChange={onMenuOpenChange}
-        entries={menuOpen ? entries() : []}
-        trigger={(p) => (
-          <IconButton {...p} ref={(el: HTMLButtonElement | null) => {
-            p.ref(el);
-            if (typeof dotsRef === 'function') dotsRef(el);
-            else if (dotsRef) (dotsRef as { current: HTMLButtonElement | null }).current = el;
-          }} label={label} size="xs" variant="quiet">
-            <Ellipsis />
-          </IconButton>
-        )} />
-    </Reveal>
+  const dots = (
+    <DropdownMenu label={label} align="end" open={menuOpen} onOpenChange={onMenuOpenChange}
+      entries={menuOpen ? entries() : []}
+      trigger={(p) => (
+        <IconButton {...p} ref={(el: HTMLButtonElement | null) => {
+          p.ref(el);
+          if (typeof dotsRef === 'function') dotsRef(el);
+          else if (dotsRef) (dotsRef as { current: HTMLButtonElement | null }).current = el;
+        }} label={label} size="xs" variant="quiet">
+          <Ellipsis />
+        </IconButton>
+      )} />
   );
-  return (
-    <>
-    {always && newChat ? <span data-slot="mid" data-always-new-chat="" className="flex size-control-xs shrink-0 items-center justify-center">{newChatButton}</span> : null}
-    {/* ticket 1339: in a kit Row the Row's trailing slot is the reveal; elsewhere these actions are a kit Reveal inside the header's reveal group. */}
-    {rest !== undefined ? (
-      <span data-slot="more" className="inline-grid size-control-xs shrink-0 place-items-center">
-        <span data-reveal-rest className="col-start-1 row-start-1 inline-flex">{rest}</span>
-        <span className="col-start-1 row-start-1 inline-flex">{menu}</span>
+  if (inRow) {
+    // The 24 px targets are wider than their columns (16 and 28): a negative margin keeps the columns' edges the grid's, the buttons overhang into the row's padding.
+    return (
+      <span data-row-end-actions className="flex items-center gap-(--spacing-sidebar-r-gap)">
+        <Reveal as="span" shown={menuOpen} data-r2-action className="flex size-(--spacing-sidebar-r2) shrink-0 items-center justify-center [&_button]:-mx-1">{newChatButton}</Reveal>
+        <Reveal as="span" shown={menuOpen} data-slot="more" className="flex w-(--spacing-sidebar-r1) shrink-0 items-center justify-end [&_button]:-mr-1">{dots}</Reveal>
       </span>
-    ) : menu}
-    </>
+    );
+  }
+  return (
+    <Reveal as="div" shown={menuOpen} data-slot="more" className={cn('absolute right-1 top-1 flex items-center gap-0.5', className)}>
+      {newChatButton}
+      {dots}
+    </Reveal>
   );
 }
 

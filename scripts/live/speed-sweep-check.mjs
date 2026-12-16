@@ -94,6 +94,8 @@ const click = async (sel, i = 0) => {
   await M.send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', buttons: 1, clickCount: 1 });
   await M.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', buttons: 0, clickCount: 1 });
 };
+// ticket 1757: the All chats page is the first entry of the Chats header's menu (the old All button is gone).
+const allChats = async () => { await click('[data-testid=chats-head-menu]'); await sleep(150); await click('[role=menuitem]'); };
 const VK = { Escape: 27, Enter: 13, Backspace: 8 };
 const key = async (k, { meta = false, text } = {}) => {
   const vk = VK[k] ?? (k.length === 1 ? k.toUpperCase().charCodeAt(0) : 0);
@@ -186,7 +188,7 @@ async function interactions() {
   }
   if (want('allchats')) {
     const xs = [];
-    for (let i = 0; i < N; i++) { xs.push(await timed(`document.querySelectorAll('[data-testid=all-chats-page] [data-all-chat]').length >= 10`, () => click('[data-testid=chats-head-all-chats]'))); await sleep(400); await openChat(SHORT_IDS[0]); }
+    for (let i = 0; i < N; i++) { xs.push(await timed(`document.querySelectorAll('[data-testid=all-chats-page] [data-all-chat]').length >= 10`, () => allChats())); await sleep(400); await openChat(SHORT_IDS[0]); }
     record('allchats.open', 'Open All chats', xs);
   }
   if (want('panel')) {
@@ -275,7 +277,7 @@ async function renders() {
   await census('menu.model', () => click('[data-picker=model]')); await key('Escape'); await sleep(300);
   await census('search.open', () => click('[data-testid=nav-search]'));
   await census('search.type', async () => { await M.send('Input.insertText', { text: 'demo project ' }); await key('2', { text: '2' }); }); await key('Escape'); await sleep(300);
-  await census('allchats.open', () => click('[data-testid=chats-head-all-chats]')); await openChat(SHORT_IDS[0]);
+  await census('allchats.open', () => allChats()); await openChat(SHORT_IDS[0]);
   await census('panel.close', () => key('j', { meta: true }));
   await census('panel.open', () => key('j', { meta: true }));
   const pid = await st(`Object.values(s.projects).find((p) => p.name === 'demo project 20')?.id`);

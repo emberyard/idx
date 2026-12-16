@@ -2,7 +2,7 @@ import { useFoldRegion } from '../store/foldRegions';
 import { ACTION_COPY, ALL_CHATS, CHAT_LIST, CHAT_SECTIONS, GLOSSARY, keysFor, PROJECT_CLOSE, RENDERER, shortcutInfo, SIDEBAR_COLUMN, SIDEBAR_NAV } from '#config';
 import { useSimpler } from '../store/labs';
 import { cn } from '../lib/cn';
-import { Bell, Folders, ChevronsDownUp, CircleCheckBig, ListStart, ChevronsUpDown, Clock, Ellipsis, FlaskConical, FolderPlus, GripVertical, LayoutList } from 'lucide-react';
+import { Bell, Folders, ChevronsDownUp, CircleCheckBig, ListStart, ChevronsUpDown, Clock, Ellipsis, FlaskConical, FolderPlus, GripVertical, LayoutList, Plus } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useNow } from '../lib/useNow';
 import { PlaceIcon } from '../shell/PlaceIcon';
@@ -115,19 +115,13 @@ export function OtherProjects({ currentId, labelled = false }: { currentId: stri
   if (labelled) {
     return (
       <SectionFold id="projects" icon={<Folders />} label={SIDEBAR_COLUMN.projects} needs={needsInProjects} open={sectionOpen.open} onOpenChange={sectionOpen.set} testId="projects-head"
-        actions={<span className="flex items-center gap-0.5">
-          <span data-reveal="" className="flex shrink-0 items-center transition-quick"><HeaderActions ids={ids} expandedCount={ids.filter((id) => expanded.includes(id)).length} sort={sort} /></span>
-          <Tooltip label={shortcutInfo('projects.go').label} keys={keysFor('projects.go')}>
-            <IconButton label={shortcutInfo('projects.go').label} size="xs" variant="quiet" data-testid="projects-page" onClick={() => actions.openProjects()}><LayoutList /></IconButton>
-          </Tooltip>
+        // ticket 1757: two hover actions over the right grid: + (add a project folder) in R2, ⋯ (the list menu: Projects page, New sandbox, sort, fold all) in R1.
+        add={(
           <Tooltip label={ACTION_COPY.addFolderAsProject} keys={keysFor('project.open')}>
-            <IconButton label={ACTION_COPY.addFolderAsProject} size="xs" variant="quiet" data-testid="projects-add" onClick={() => void actions.addFolder()}><FolderPlus /></IconButton>
+            <IconButton label={ACTION_COPY.addFolderAsProject} size="xs" variant="quiet" data-testid="projects-add" onClick={() => void actions.addFolder()}><Plus /></IconButton>
           </Tooltip>
-          {/* ticket 1756: New sandbox lives in the Projects header (it was beside New chat). */}
-          <Tooltip label={ACTION_COPY.newSandbox} keys={keysFor('sandbox.new')}>
-            <IconButton label={ACTION_COPY.newSandbox} size="xs" variant="quiet" data-testid="sidebar-new-sandbox" onClick={() => void actions.newSandbox()}><FlaskConical /></IconButton>
-          </Tooltip>
-        </span>}>
+        )}
+        menu={(m) => <HeaderActions ids={ids} expandedCount={ids.filter((id) => expanded.includes(id)).length} sort={sort} open={m.open} onOpenChange={m.setOpen} />}>
         <div data-fold-region="sidebar" className="flex flex-col gap-0">{body}</div>
       </SectionFold>
     );
@@ -183,15 +177,22 @@ function ClosedRunning({ rows }: { rows: { projectId: string; sessionId: string;
 }
 
 /** ticket 109: a project needs no folder of yours: a sandbox is one the app keeps for you (Keep it later to move it out). */
-function HeaderActions({ ids = [], expandedCount = 0, sort }: { ids?: string[]; expandedCount?: number; sort?: ProjectSort }) {
+function HeaderActions({ ids = [], expandedCount = 0, sort, open: openIn, onOpenChange }: { ids?: string[]; expandedCount?: number; sort?: ProjectSort; /** ticket 1757: the shelf heading owns the open state (its hover actions stay shown while the menu is open). */ open?: boolean; onOpenChange?: (open: boolean) => void }) {
   const actions = useActions();
   const fallback = usePrefs((p) => p.chatOrder);
   const chatSort = useIdx((s) => chatSortChoice(s.nav, fallback));
   const simpler = useSimpler();
-  const [menuOpen, setMenuOpen] = useState(false);
+  const [ownOpen, setOwnOpen] = useState(false);
+  const menuOpen = openIn ?? ownOpen;
+  const setMenuOpen = onOpenChange ?? setOwnOpen;
   const [parkOpen, setParkOpen] = useState(false);
   // ticket 639: the list menu follows the menu model (Collapse all / Expand all only when they would change something).
   const entries = (): MenuEntry[] => menuModel([
+    // ticket 1757: the Projects page and New sandbox moved here from the heading's icons (one + and one menu).
+    ...(openIn !== undefined ? [
+      { kind: 'item', id: 'projects-page', label: shortcutInfo('projects.go').label, icon: LayoutList, keys: keysFor('projects.go'), onSelect: () => actions.openProjects() } satisfies MenuEntry,
+      { kind: 'separator', id: 'sep-page' } satisfies MenuEntry,
+    ] : []),
     // ticket 383: two choices only; the order is one per window, the tab strip follows it.
     { kind: 'item', id: 'sort-recent', label: SIDEBAR_NAV.copy.sortRecent, icon: Clock, checked: sort === 'recent', onSelect: () => actions.setNav({ projectSort: 'recent' }) },
     { kind: 'item', id: 'sort-manual', label: SIDEBAR_NAV.copy.sortManual, icon: GripVertical, checked: sort === 'manual', onSelect: () => actions.setNav({ projectSort: 'manual' }) },
@@ -212,11 +213,11 @@ function HeaderActions({ ids = [], expandedCount = 0, sort }: { ids?: string[]; 
     { kind: 'item', id: 'expand-all', label: SIDEBAR_NAV.copy.expandAll, icon: ChevronsUpDown, disabled: ids.length === 0 || expandedCount === ids.length, onSelect: () => actions.setNav({ expanded: ids }) },
   ]);
   return (
-    <div data-header-actions className={cn('flex shrink-0 items-center gap-0.5 pr-1 transition-quick', menuOpen && 'opacity-100!')}>
+    <div data-header-actions className={openIn !== undefined ? 'contents' : cn('flex shrink-0 items-center gap-0.5 pr-1 transition-quick', menuOpen && 'opacity-100!')}>
       <ParkOldChats open={parkOpen} onOpenChange={setParkOpen} />
       {/* ticket 617: always there (sorts and Park chats not used for… apply with no other project open too). */}
       <DropdownMenu label={SIDEBAR_NAV.copy.listOptions} align="end" open={menuOpen} onOpenChange={setMenuOpen} entries={menuOpen ? entries() : []}
-        trigger={(p) => <IconButton {...p} label={SIDEBAR_NAV.copy.listOptions} size="xs" variant="quiet"><Ellipsis /></IconButton>} />
+        trigger={(p) => <IconButton {...p} label={SIDEBAR_NAV.copy.listOptions} size="xs" variant="quiet" data-testid="projects-head-menu"><Ellipsis /></IconButton>} />
     </div>
   );
 }

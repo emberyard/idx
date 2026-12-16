@@ -39,7 +39,7 @@ describe('sidebar rows are the kit Row', () => {
     expect(scroller?.className).toContain('pr-2'); // design v5: 12 px on the left, 8 on the right
     expect(scroller?.className).not.toContain('px-4');
     const control = chat?.querySelector(':scope > button');
-    expect(control?.className ?? '').toContain('ms-(--spacing-tree-indent)');
+    expect(control?.className ?? '').toContain('ms-[calc(var(--spacing-tree-indent)*2)]') // ticket 1757: a chat under an open project is two levels in;
     const menu = chat?.querySelector('[data-row-trailing] button');
     expect(menu?.getAttribute('aria-label') ?? menu?.textContent ?? '').toMatch(/Chat actions|actions/i);
     expect(menu?.className ?? '').not.toContain('spacing-tree-indent');

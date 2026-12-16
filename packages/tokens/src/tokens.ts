@@ -516,6 +516,10 @@ export const size = {
   control: '32px', 'control-sm': '28px', 'control-xs': '28px', input: '32px', 'input-sm': '28px', chip: '20px',
   /** One indent step of a tree (sidebar chats under a project, files under a folder). */
   'tree-indent': '24px',
+  /** IDX-1757 sidebar gaps, all on the 4 px step: heading to its first row, below an open project's block, above a shelf's rule (8 below it). */
+  'sidebar-gap-head': '4px', 'sidebar-gap-group': '12px', 'sidebar-gap-shelf': '16px', 'sidebar-gap-shelf-in': '8px',
+  /** IDX-1757 the sidebar's two right columns: R1 (time, count, key; the menu on hover) and R2 (a quiet mark; the second action on hover), 4 px apart. */
+  'sidebar-r1': '28px', 'sidebar-r2': '16px', 'sidebar-r-gap': '4px',
   'menu-item': '32px', 'menu-min': '200px', badge: '20px', pill: '20px', kbd: '20px', 'kbd-sm': '16px',
   /** IDX-638: the one On/Off switch (every boolean setting): track and thumb; the hit target is the control-xs row around it. */
   'switch-w': '32px', 'switch-h': '18px', 'switch-thumb': '14px',
