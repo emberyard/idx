@@ -216,6 +216,38 @@ export function fragmentProblems(items: readonly { key: string; fragment: unknow
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    version: '0.1.100', date: '2026-12-16',
+    headlines: [
+      'Claude chats keep up with the newest Claude Code',
+      'A calmer sidebar you can answer from, and chats that can organise it for you.',
+    ],
+    new: [
+      'The sidebar is grouped into labelled shelves with project blocks, an indent guide shows what sits under what, and each chat row starts with its agent\'s mark in colour.',
+      'A Next up line at the top of the sidebar names the chat that waits on you; a waiting chat is marked in its own row and can be answered there (Allow or Deny, a choice, Retry or Dismiss).',
+      'Copy chat reference puts a link to the chat in the clipboard. Pasted into another chat it shows as a chip, and the agent there can read that chat even in another project, because you named it.',
+      'A chat can change ordinary settings and organise the sidebar for you: pin, put away, bring back, move a chat, pin, order, rename or colour a project, fold a section. Each change shows a line with Undo; safety settings stay yours.',
+      'A failed chat\'s error can be dismissed from its card or the chat menu.',
+    ],
+    improved: [
+      'Status marks sit at the right of each row in two fixed columns; the edge bars and the mode badge on chat rows are gone, and New sandbox moved to the Projects header.',
+      'The model picker never cuts a name in the middle and shows each provider once as a heading.',
+      'Usage reads the same everywhere: percent left, the window named, the reset as a clock time and day.',
+      'A prompt the model refuses says why and offers another model or a new chat; a failed chat can still switch to its terminal.',
+      'Chats an agent starts follow the starting chat\'s mode, account, model and effort, within the target project\'s limits.',
+      'Hand-offs (Continue in a new chat, forks, workers) carry a link to the chat they came from.',
+      'Question and approval cards are one whole box.',
+    ],
+    fixed: [
+      'In Auto mode, an action Claude Code could not safety-check now waits on a card for your answer instead of being refused and ending the reply.',
+      'A Claude chat you move to another account continues the same conversation on newer Claude Code versions, which otherwise stop such a resume.',
+      'Opening Diagnostics no longer freezes the app on a large data folder; its size is measured in the background.',
+      'A chat named when it was made keeps that name instead of the agent\'s own title.',
+      'A message the agent did not act on says so with Resend, and no longer reads as typed in the terminal.',
+      'A chat that looks signed out checks the account first, so a stale error no longer asks you to sign in again.',
+      'A model refused on relaunch shows as an error instead of ready, and a failed OpenCode chat uses the model you picked afterwards.',
+    ],
+  },
+  {
     version: '0.1.99', date: '2026-12-15',
     headlines: [
       'Pinned chats stay in their project, and Details opens on an Overview of the chat.',
