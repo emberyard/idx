@@ -37,7 +37,8 @@ import { shipMenuEntries } from '../ship/shipMenu';
 import { useBranchBadge, useConflictPrompt, usePutConflictPrompt } from './branchBadge';
 import { useRemoveCopy } from './WorktreeDialogs';
 import { WORKTREE_TASK } from '@idx/protocol/config-worktree';
-import { BetaMark, Button, Dialog, DropdownMenu, IconButton, Input, type MenuEntry, Tooltip, Truncate } from '../ui';
+import { InlineEdit } from '../ui/InlineEdit';
+import { BetaMark, Button, Dialog, DropdownMenu, IconButton, type MenuEntry, Tooltip, Truncate } from '../ui';
 import { detailsMemory } from '../details/detailsMemory';
 import { McpServers } from '../settings/McpServers';
 import { ChatSettingsChip } from '../composer/ChatSettings';
@@ -82,27 +83,6 @@ import { useMasterCrumb, useMasterOn } from '../master/useMaster';
 const withKey = (text: string, keys: string | undefined): string => (keys ? `${text} (${keys})` : text);
 
 const chip = 'inline-flex min-h-control-xs min-w-0 shrink items-center gap-1 rounded-md px-1.5 text-xs text-muted-foreground [&_svg]:size-icon-sm [&_svg]:shrink-0';
-
-function TitleEditor({ initial, onDone, className }: { initial: string; onDone: (title: string | null) => void; className?: string | undefined }) {
-  const [value, setValue] = useState(initial);
-  const ref = useRef<HTMLInputElement>(null);
-  const done = useRef(false);
-  useEffect(() => { ref.current?.focus(); ref.current?.select(); }, []);
-  const finish = (title: string | null) => {
-    if (done.current) return;
-    done.current = true;
-    onDone(title);
-  };
-  const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'Enter') { e.preventDefault(); finish(value); }
-    else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); finish(null); }
-  };
-  return (
-    <Input size="sm" ref={ref} aria-label="Chat title" value={value} onChange={(e) => setValue(e.target.value)} onKeyDown={onKeyDown}
-      onBlur={() => finish(value)}
-      className={cn('min-w-0 flex-1 font-medium', className)} />
-  );
-}
 
 /** ticket 217: ✕ on a column's header: closes the column, not the chat (it keeps running and stays in the sidebar; ⌘⇧T brings it back). */
 function CloseColumn({ column, className }: { column: number; className?: string | undefined }) {
@@ -546,7 +526,7 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
         ) : null}
         {isMaster && editing ? (
           // ticket 1587 (rename): the person renames a CEO or Team Lead chat here; blank or the default name goes back to the default.
-          <TitleEditor className={noDrag} initial={session?.masterName ?? ''} onDone={(next) => { setEditing(false); if (next !== null && sessionId) void sa.renameSession(sessionId, next.trim() === (session?.masterScope === 'all' ? MASTER_CHAT.appMaster.title : MASTER_CHAT.master.copy.headerTitle) ? '' : next); }} />
+          <InlineEdit label="Chat title" allowEmpty className={cn('min-w-0 flex-1 font-medium', noDrag)} value={session?.masterName ?? ''} onDone={(next) => { setEditing(false); if (next !== null && sessionId) void sa.renameSession(sessionId, next.trim() === (session?.masterScope === 'all' ? MASTER_CHAT.appMaster.title : MASTER_CHAT.master.copy.headerTitle) ? '' : next); }} />
         ) : isMaster ? (
           <span data-master-title className={cn('inline-flex min-w-0 items-center gap-2 px-1 font-medium text-foreground', inBar && 'header-title')}>
             {session?.masterName ?? (session?.masterScope === 'all' ? MASTER_CHAT.appMaster.title : MASTER_CHAT.master.copy.headerTitle)}
@@ -555,7 +535,7 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
           </span>
         ) : crumb !== null && crumb.itemTitle !== null ? null : editing ? (
           // ticket 180: the field opens with the FULL text behind a shortened title; leaving it as is renames nothing.
-          <TitleEditor className={noDrag} initial={session.titleFull ?? title} onDone={(next) => { setEditing(false); if (next !== null && next.trim() !== (session.titleFull ?? title)) void sa.renameSession(sessionId, next); }} />
+          <InlineEdit label="Chat title" className={cn('min-w-0 flex-1 font-medium', noDrag)} value={session.titleFull ?? title} onDone={(next) => { setEditing(false); if (next !== null && next.trim() !== (session.titleFull ?? title)) void sa.renameSession(sessionId, next); }} />
         ) : (
           // ticket 1207: the title never collapses (it keeps room for about 12 characters, the marks after it give way first) and a long one
           // is cut in the middle, so both its start and its end stay readable (full text on hover).

@@ -208,22 +208,6 @@ export function SessionRow({ session, active: activeIn, slim = false, nested = f
   // ticket 1757: R1 holds the time (the work behind the chat takes its place); a waiting chat counts from when it began to wait.
   const ageAt = attn.state === 'needs_you' && attn.since !== null ? attn.since : activityAt(session);
   const r1 = slim ? null : behind ? <BehindMark sessionId={session.id} /> : ageOn ? <RestAge at={ageAt} now={now} /> : null;
-  if (renaming) {
-    return (
-      <div className="flex min-h-row-slim items-center px-1">
-        <InlineEdit
-          value={sessionLabel(session)}
-          label="Rename chat"
-          className="w-full"
-          onDone={(title) => {
-            setRenaming(false);
-            if (title) void actions.renameSession(session.id, title);
-            requestAnimationFrame(() => dots.current?.focus());
-          }}
-        />
-      </div>
-    );
-  }
   const popOut = () => (poppedViewId ? void preload().views.focus(poppedViewId) : void actions.popOut(popOutSpecOf(session)));
   // The title is the stored name; the about line always goes beneath it.
   const fullName = sessionLabel(session);
@@ -255,6 +239,13 @@ export function SessionRow({ session, active: activeIn, slim = false, nested = f
     <>
       <Row
         variant="list" size="md" selected={active || onScreen} onClick={() => { onSelect(); actions.focusComposer(); }} trailingOnHover={false}
+        editor={renaming ? (
+          <InlineEdit value={sessionLabel(session)} label="Rename chat" className="w-full" onDone={(next) => {
+            setRenaming(false);
+            if (next) void actions.renameSession(session.id, next);
+            requestAnimationFrame(() => dots.current?.focus());
+          }} />
+        ) : undefined}
         rootRef={rowBtn} trailingOverlay oneBox={actionLine}
         rootProps={{ 'data-menu-open': menuOpen || undefined, 'data-pinned-row': session.pinned && !(active || onScreen) ? '' : undefined, 'data-chat-row': session.id, 'data-waiting-block': actionLine ? '' : undefined, 'data-limit-wait': limitWaitAt, 'data-chips-yielded': yieldLevel >= 2 || undefined, 'data-yield': yieldLevel || undefined, ...target } as never}
         // ticket 1746: ONE status mark at the left (needs you, working, failed; nothing for an idle chat, its place stays so titles line up); the agent mark (every chat, the default agent too) is monochrome in a fixed slot at the right, before the time.
