@@ -19,7 +19,8 @@ export function useFoldRegion(name: string, handlers: Region): void {
 
 /** Runs Expand all (`open`) or Collapse all in the focused region; false when focus is not inside one (the caller acts on the chat). */
 export function runFoldAllInRegion(open: boolean, from: Element | null = typeof document === 'undefined' ? null : document.activeElement): boolean {
-  const name = from?.closest('[data-fold-region]')?.getAttribute('data-fold-region');
+  // ticket 1769: focus anywhere in the sidebar (heading, footer, a chat row) folds the project sections; the chat's steps keep the keys when focus is in a chat.
+  const name = from?.closest('[data-fold-region]')?.getAttribute('data-fold-region') ?? (from?.closest('nav[data-sidebar-edge]') ? 'sidebar' : undefined);
   const region = name ? regions.get(name) : undefined;
   if (!region) return false;
   if (open) region.expand(); else region.collapse();

@@ -9813,8 +9813,8 @@ export const SHORTCUTS = [
   { id: 'chat.width', keys: ['ctrl+mod+w'], label: 'Chat width: next size', scope: 'app', menu: 'chat', menuLabel: 'Chat Width: Next Size', command: 'next-chat-width' },
   // IDX-247: folds. ⌥⌘E, ⌥⌘⇧E and ⌥⌘L are free in the app and in macOS (checked with shortcutCollisions). The design proposed ⌥⌘C for Collapse all,
   // but ⌥⌘C is New chat in a new column (IDX-217), so Collapse all is ⇧⌥⌘E, next to Expand all.
-  { id: 'folds.expandAll', keys: ['mod+alt+e'], label: 'Expand all (the focused list, else this chat\'s steps)', scope: 'app', menu: 'chat', menuLabel: 'Expand All', command: 'expand-all-steps' },
-  { id: 'folds.collapseAll', keys: ['mod+alt+shift+e'], label: 'Collapse all (the focused list, else this chat\'s steps)', scope: 'app', menu: 'chat', menuLabel: 'Collapse All', command: 'collapse-all-steps' },
+  { id: 'folds.expandAll', keys: ['mod+alt+e'], label: 'Expand all (the focused list or the sidebar\'s projects, else this chat\'s steps)', scope: 'app', menu: 'chat', menuLabel: 'Expand All', command: 'expand-all-steps' },
+  { id: 'folds.collapseAll', keys: ['mod+alt+shift+e'], label: 'Collapse all (the focused list or the sidebar\'s projects, else this chat\'s steps)', scope: 'app', menu: 'chat', menuLabel: 'Collapse All', command: 'collapse-all-steps' },
   { id: 'detail.cycle', keys: ['mod+alt+l'], label: 'Detail level: next', scope: 'app', menu: 'chat', menuLabel: 'Detail Level: Next', command: 'next-detail-level' },
   { id: 'composer.focus', keys: ['mod+l'], label: 'Focus the message box', scope: 'app', menu: 'chat', menuLabel: 'Focus Message Box', command: 'focus-composer' },
   // Session and transcript actions (IDX-22). Bound where the chat lives; ⌘⇧C is the audit's "copy last answer".

@@ -115,6 +115,7 @@ export function OtherProjects({ currentId, labelled = false }: { currentId: stri
   if (labelled) {
     return (
       <SectionFold id="projects" icon={<Folders />} label={SIDEBAR_COLUMN.projects} needs={needsInProjects} open={sectionOpen.open} onOpenChange={sectionOpen.set} testId="projects-head"
+        fold={<FoldAllButton ids={ids} expandedCount={ids.filter((id) => expanded.includes(id)).length} />}
         // ticket 1757: two hover actions over the right grid: + (add a project folder) in R2, ⋯ (the list menu: Projects page, New sandbox, sort, fold all) in R1.
         add={(
           <Tooltip label={ACTION_COPY.addFolderAsProject} keys={keysFor('project.open')}>
@@ -173,6 +174,20 @@ function ClosedRunning({ rows }: { rows: { projectId: string; sessionId: string;
           controlProps={{ 'data-closed-running-row': r.projectId, 'aria-description': `${projectLabel(projects[r.projectId]!)} is closed; ${r.n === 1 ? 'a chat is' : `${r.n} chats are`} still working. Click to reopen it.` }} />
       ))}
     </div>
+  );
+}
+
+/** ticket 1769: one state-aware button in the Projects heading: Collapse all while any project is open, Expand all when every one is closed (same as the list menu and the two keys). */
+function FoldAllButton({ ids, expandedCount }: { ids: string[]; expandedCount: number }) {
+  const actions = useActions();
+  const collapse = expandedCount > 0;
+  const label = collapse ? SIDEBAR_NAV.copy.collapseAll : SIDEBAR_NAV.copy.expandAll;
+  const Icon = collapse ? ChevronsDownUp : ChevronsUpDown;
+  return (
+    <Tooltip label={label} keys={keysFor(collapse ? 'folds.collapseAll' : 'folds.expandAll')}>
+      <IconButton label={label} size="xs" variant="quiet" data-testid="projects-fold-all" data-state={collapse ? 'collapse' : 'expand'} disabled={ids.length === 0}
+        onClick={() => actions.setNav({ expanded: collapse ? [] : ids })}><Icon /></IconButton>
+    </Tooltip>
   );
 }
 
