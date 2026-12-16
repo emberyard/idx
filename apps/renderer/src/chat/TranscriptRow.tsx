@@ -1,4 +1,4 @@
-import { APP_MEMORY, CHAT_SYNC, echoesStopError, EDIT_PROMPT, TRANSCRIPT_REPAIR, PROVENANCE, RESTART_RESUME, MID_RUN, QUEUED_WORD, COMPACT_ROW, RENDERER, SENDING, sendingCopyFor } from '#config';
+import { UNACTED_TURN, APP_MEMORY, CHAT_SYNC, echoesStopError, EDIT_PROMPT, TRANSCRIPT_REPAIR, PROVENANCE, RESTART_RESUME, MID_RUN, QUEUED_WORD, COMPACT_ROW, RENDERER, SENDING, sendingCopyFor } from '#config';
 import { SHIP_UI } from '@idx/protocol/config-review';
 import { ArrowDown, ArrowUp, CircleAlert, Ellipsis, GripVertical } from 'lucide-react';
 import { memo, useContext, useMemo, useRef, useState } from 'react';
@@ -36,6 +36,7 @@ import { EditPrompt } from './EditPrompt';
 import { SummaryRow } from './TurnSummaryCard';
 import { LazyMarkdown as Markdown } from './LazyMarkdown';
 import { ShellRunRow } from './ShellRunRow';
+import { UnactedRow } from './UnactedRow';
 import { StoppedRow } from './StoppedRow';
 import { RestartedRow } from './RestartedRow';
 import { StreamingMarkdown } from './StreamingMarkdown';
@@ -468,6 +469,7 @@ function Row({ item, sessionId, latest, actionsInFlow, enter: enterProp }: RowPr
       // Sub-agents are drawn as the one block of their reply (Transcript groups them); the live line still reads these items.
       return null;
     case 'notice':
+      if (item.id.startsWith(UNACTED_TURN.idPrefix)) return <UnactedRow sessionId={sessionId} promptId={item.id.slice(UNACTED_TURN.idPrefix.length)} />;
       if (item.id.startsWith(HELPER_JOBS_PREFIX)) return <HelperJobsLine title={item.part.title} sessionId={sessionId} />;
       if (item.part.childResult) return <ChildResultRow part={{ ...item.part, childResult: item.part.childResult }} sessionId={sessionId} />;
       if (item.part.approval) return <ApprovalRow part={{ ...item.part, approval: item.part.approval }} id={item.id} repeat={item.repeat} />;
