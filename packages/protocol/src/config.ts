@@ -7033,6 +7033,10 @@ export function editorLabel(choice: EditorChoice): string {
 
 /** Files panel (audit Next): the filter box lists the whole project once (host caps at FILES.treeMaxEntries). */
 export const FILES_PANEL = {
+  /** ticket 1778: the tree's width in px (the same numbers as the `file-tree*` size tokens; a test ties them), and the least width the preview keeps beside it. */
+  tree: { default: 288, min: 180, max: 560, previewMin: 240 },
+  /** ticket 1778: the tree's divider, for the screen reader. */
+  resizeTree: 'Resize file list',
   /** IDX-512: rows drawn per folder at first; the rest sit behind "Show more" (a folder can hold thousands). */
   rowChunk: 300,
   /** A folder still loading after this long shows what it is doing. */

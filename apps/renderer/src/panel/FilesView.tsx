@@ -1,7 +1,7 @@
 import { ACTION_COPY, FILES_PANEL, FOLDS, LAYOUT, PANES } from '#config';
 import { useChatScope } from '../store/chatScope';
 import { withTimeout } from '../lib/withTimeout';
-import { ChevronRight, File, FileText, FolderTree, Search } from 'lucide-react';
+import { ChevronRight, FolderTree, Search } from 'lucide-react';
 import { useRegisterPopOut } from './panelPopOut';
 import { poppedElsewhere } from '../store/selectors';
 import { PoppedOutStub } from '../views/PoppedOutStub';
@@ -18,7 +18,7 @@ import { fuzzyScore } from '../lib/fuzzy';
 import { useActions, useClient, useIdx } from '../store/context';
 import { foldMemory } from '../store/foldMemory';
 import { useFoldRegion } from '../store/foldRegions';
-import { AsyncBoundary, Button, DropdownMenu, EmptyState, FoldAllIconButton, IconButton, Input, MiddleText, SkeletonList, TruncatePath, Tooltip, useScopeFolds } from '../ui';
+import { AsyncBoundary, Button, DropdownMenu, EmptyState, FileIcon, ResizeHandle, FoldAllIconButton, IconButton, Input, MiddleText, SkeletonList, TruncatePath, Tooltip, useScopeFolds } from '../ui';
 import { FileView } from '../details/FileView';
 import { GroupTabs } from './GroupSlot';
 import { useChatTimeline } from '../details/useChatItems';
@@ -208,6 +208,19 @@ export function FilesView({ projectId }: { projectId: string }) {
   };
   const previewOnly = narrow && showPreview && selected !== null;
   const treeOnly = narrow && !previewOnly;
+  // ticket 1778: wide with no file open, the tree takes the whole panel (a slim hint under it); a file brings the preview back beside it.
+  const treeFull = !narrow && selected === null;
+  // ticket 1778: the tree's width, per project; a drag shows at once and is saved when it ends (keys and a reset save at once).
+  const savedTreeW = usePrefs((st) => st.filesTreeWidth[projectId]);
+  const [dragW, setDragW] = useState<number | null>(null);
+  const treeW = dragW ?? savedTreeW ?? FILES_PANEL.tree.default;
+  const dragging = useRef(false);
+  const lastW = useRef<number | null>(null);
+  const saveTreeW = (w: number | null) => {
+    const { [projectId]: _was, ...rest } = usePrefs.getState().filesTreeWidth;
+    usePrefs.getState().update({ filesTreeWidth: w === null || w === FILES_PANEL.tree.default ? rest : { ...rest, [projectId]: w } });
+    setDragW(null);
+  };
   // ticket 250: one Expand all / Collapse all toggle for the folders shown now (never walks the disk: a folder's contents load when it opens,
   // so a second press goes one level deeper). State-aware: it says Expand while any shown folder is closed.
   const foldScope = filesFoldScope(projectId);
@@ -266,7 +279,17 @@ export function FilesView({ projectId }: { projectId: string }) {
     <div ref={frame} data-fold-region="files" className="flex min-h-0 flex-1">
       {/* The Files group's tab is the folder it shows. */}
       {root ? <GroupTabs><span data-group-tab="files" className="inline-flex h-7 min-w-0 items-center rounded-md bg-overlay-selected px-2.5 text-sm text-foreground"><span className="truncate">{root.split('/').filter(Boolean).at(-1) ?? root}</span></span></GroupTabs> : null}
-      <div hidden={previewOnly} className={cn('flex flex-col', treeOnly ? 'min-w-0 flex-1' : 'w-file-tree shrink-0 border-r border-border')}>
+      <div hidden={previewOnly} data-testid="files-tree-column" data-tree-full={treeFull || undefined}
+        style={treeOnly || treeFull ? undefined : { width: treeW, maxWidth: `calc(100% - ${FILES_PANEL.tree.previewMin}px)` }}
+        className={cn('relative flex flex-col', treeOnly || treeFull ? 'min-w-0 flex-1' : 'shrink-0 border-r border-border')}>
+        {treeOnly || treeFull || previewOnly ? null : (
+          <ResizeHandle orientation="vertical" label={FILES_PANEL.resizeTree} direction={1}
+            value={treeW} min={FILES_PANEL.tree.min} max={FILES_PANEL.tree.max} defaultValue={FILES_PANEL.tree.default}
+            onChange={(v) => { lastW.current = v; setDragW(v); if (!dragging.current) saveTreeW(v); }}
+            onReset={() => saveTreeW(null)}
+            onDragChange={(d) => { dragging.current = d; actions.setResizing(d); if (!d && lastW.current !== null) saveTreeW(lastW.current); }}
+            stretch={false} className="absolute inset-y-0 right-0 z-raised translate-x-1/2" />
+        )}
         <div className="flex shrink-0 items-center gap-1 px-3 py-2">
           <div className="relative min-w-0 flex-1">
             <Search aria-hidden className="pointer-events-none absolute left-3 top-1/2 size-icon -translate-y-1/2 text-muted-foreground" />
@@ -302,7 +325,7 @@ export function FilesView({ projectId }: { projectId: string }) {
                     onContextMenu={(e) => { e.preventDefault(); openMenu(path, e.currentTarget); }}
                     onKeyDown={(e) => { if (isContextMenuKey(e)) { e.preventDefault(); openMenu(path, e.currentTarget); } }}
                     className={cn('flex min-h-control-xs w-full items-center gap-1.5 rounded-sm px-1.5 text-left text-xs transition-quick hover:bg-overlay-hover focus-ring-inset', path === selected && 'bg-overlay-selected text-foreground-strong')}>
-                    <File aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" />
+                    <FileIcon name={path} />
                     <TruncatePath path={path} className="flex-1" />
                   </button>
                 </li>
@@ -318,10 +341,16 @@ export function FilesView({ projectId }: { projectId: string }) {
         </AsyncBoundary>
         )}
         </div>
+        {treeFull ? (
+          <div data-testid="files-slim-hint" className="flex shrink-0 items-center gap-2 border-t border-border px-3 py-1.5 type-meta text-muted-foreground">
+            <span className="min-w-0 flex-1 truncate">{FILES_PANEL.copy.noFileHint}</span>
+            {readme ? <Button size="sm" variant="quiet" data-testid="files-open-readme" onClick={() => pick(readme)}>{FILES_PANEL.copy.openNamed(readme)}</Button> : null}
+          </div>
+        ) : null}
         <DropdownMenu label="File" anchorRef={menuAnchor} open={menuPath !== null} onOpenChange={(o) => { if (!o) setMenuPath(null); }}
           entries={menuPath ? fileMenu(deps, { abs: menuAbs }) : []} />
       </div>
-      {treeOnly ? null : (
+      {treeOnly || treeFull ? null : (
         <section aria-label="Preview" className="flex min-w-0 flex-1 flex-col">
           {selected && abs ? (
             <>
@@ -329,12 +358,7 @@ export function FilesView({ projectId }: { projectId: string }) {
                 onFolder={(dir) => { foldMemory.setMany(foldScope, ancestorsOf(dir), true); if (previewOnly) setShowPreview(false); }} />
               {filePopped ? <PoppedOutStub view={filePopped} /> : <div className="flex min-h-0 flex-1 flex-col overflow-auto"><FileView key={`${abs}:${previewGen}`} root={root} path={abs} timeline={timeline} showPath={false} /></div>}
             </>
-          ) : (
-            <div className="flex min-h-0 flex-1 overflow-auto">
-              <EmptyState variant="page" icon={FileText} title={FILES_PANEL.copy.noFileTitle} description={FILES_PANEL.copy.noFileHint}
-                action={readme ? <Button size="sm" variant="secondary" data-testid="files-open-readme" onClick={() => pick(readme)}>{FILES_PANEL.copy.openNamed(readme)}</Button> : undefined} />
-            </div>
-          )}
+          ) : null}
         </section>
       )}
     </div>
