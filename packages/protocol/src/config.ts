@@ -2437,6 +2437,27 @@ export const CLAUDE_REPORTED = {
 } as const;
 
 /**
+ * IDX-1743: a chat that stopped because the agent said its sign-in failed. The CLI's own "Not logged in · Please run /login" is often
+ * passing (seen in Claude transcripts on this Mac on 1, 6, 13 and 20 Nov 2026 while the account stayed signed in; one was a Cloudflare 403
+ * the CLI labelled as a login problem). So the chat's card asks the account itself (`account.status`, the CLI's own status call, read-only)
+ * before it says anything: still signed in = Retry; signed out = Sign in on the account; no answer = it says it could not check.
+ */
+export const SIGN_IN_STOP = {
+  /** A stop reason that blames the sign-in: Claude's `authentication_failed` words, an API 401, or the CLI's login lines. */
+  pattern: /sign-in has expired|not logged in|login expired|please run \/login|API Error:?\s*401\b|authentication_failed|not signed in, or its key was refused/i,
+  copy: {
+    checking: (account: string): string => `Checking whether ${account} is still signed in…`,
+    stillSignedIn: (account: string): string => `${account} is still signed in. The agent could not read its sign-in for a moment. Retry should work.`,
+    signedOut: (account: string): string => `${account} is signed out. Sign in again on the account, then Retry.`,
+    couldNotCheck: (account: string): string => `The agent said it is not signed in, and ${account} could not be checked just now. Retry, or check it in Accounts.`,
+    signIn: 'Sign in…',
+    openAccounts: 'Open Accounts',
+    /** When the chat's account is not known (removed). */
+    thisAccount: 'This account',
+  },
+} as const;
+
+/**
  * IDX-46/47: where and how the host finds the `claude` CLI, and how it checks it before the first chat.
  * Resolution order: Settings ▸ Claude Code path, then `$IDX_CLAUDE_PATH`, then the user's login-shell PATH (a GUI
  * app does not inherit it), then `candidateDirs` (and every `nvmVersionsDir/<version>/bin`, newest first).
@@ -7634,6 +7655,8 @@ export const USAGE_READERS = {
     signedOut: 'Grok is not signed in. Run grok once in a terminal.',
     badAuth: 'Grok sign-in could not be read.',
     unauthorized: 'Grok refused the saved sign-in.',
+    /** IDX-1743: Grok's saved access token lasts a few hours and Grok renews it when it runs; an old one is not a sign-out. */
+    stale: 'Grok renews its sign-in the next time it runs. Usage shows after your next Grok chat.',
     failed: 'Grok usage could not be checked.',
     badShape: 'Grok usage was not the expected shape.',
     http: (status: number) => `Grok usage failed (HTTP ${status}).`,
@@ -7648,7 +7671,8 @@ export const USAGE_READERS = {
     /** The dashboard rejects cookie reads that do not come from its own site. */
     site: 'https://cursor.com',
     signedOut: 'Cursor is not signed in. Run cursor-agent login in a terminal.',
-    expired: 'Cursor sign-in has expired. Run cursor-agent login in a terminal.',
+    /** IDX-1743: the saved access token is short-lived and Cursor renews it when it runs; an old one is not a sign-out. */
+    expired: 'Cursor renews its sign-in the next time it runs. Usage shows after your next Cursor chat.',
     badAuth: 'Cursor sign-in could not be read.',
     keychain: 'Cursor sign-in in the Keychain could not be read.',
     unauthorized: 'Cursor refused the saved sign-in.',
