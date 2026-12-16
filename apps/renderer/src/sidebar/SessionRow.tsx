@@ -242,12 +242,12 @@ export function SessionRow({ session, active: activeIn, slim = false, nested = f
     // ticket 1164 (K2): the row is the kit `Row` (list, 28): its outer element carries the reorder target, the yield measure and the data hooks; the meta sits on the Row's right edge and the hover actions overlay it.
     <>
       <Row
-        variant="list" size="md" selected={active || onScreen} onClick={() => { onSelect(); actions.focusComposer(); }}
+        variant="list" size="md" selected={active || onScreen} onClick={() => { onSelect(); actions.focusComposer(); }} trailingOnHover={false}
         rootRef={rowBtn}
         rootProps={{ 'data-menu-open': menuOpen || undefined, 'data-pinned-row': session.pinned && !(active || onScreen) ? '' : undefined, 'data-chat-row': session.id, 'data-limit-wait': limitWaitAt, 'data-chips-yielded': yieldLevel >= 2 || undefined, 'data-yield': yieldLevel || undefined, ...target } as never}
         leading={<RowAgentMark session={session} />}
         trailing={
-          <RowActions inRow label="Chat actions" menuOpen={menuOpen} onMenuOpenChange={setMenuOpen} dotsRef={dots}
+          <RowActions inRow label="Chat actions" rest={session.pinned ? <Tooltip bare label={PINNED_MARK.label}><span data-testid="row-pinned-mark" data-row-pinned role="img" aria-label={PINNED_MARK.label} className="inline-flex shrink-0 text-sidebar-foreground"><Pin aria-hidden className="size-icon-status" /></span></Tooltip> : null} menuOpen={menuOpen} onMenuOpenChange={setMenuOpen} dotsRef={dots}
                   entries={() => sessionRowEntries({ store, actions, makeOps, session, inFront: active, rename: () => setRenaming(true), openColumn, order: reorder ? moveEntries(reorder.visible, session.id, (to) => move(session.id, to)) : [],
                     extra: branch?.copy ? [{ kind: 'item', id: 'remove-copy', label: WORKTREE_TASK.copy.remove, icon: Trash2, onSelect: () => useRemoveCopy.getState().open(session.id) }] : [] })} />
         }
@@ -257,8 +257,6 @@ export function SessionRow({ session, active: activeIn, slim = false, nested = f
           // Packed to the right end: in a row too short for all of it (a nested chat in a 200 px sidebar) the mode badge is cut, never the time.
           <span className="inline-flex items-center justify-end gap-1.5">
             {showMode && mode ? <ModeBadge info={mode} /> : null}
-            {/* ticket 1740: a pinned chat says so at rest, quietly: ink glyph, never a state colour, and it never takes the state mark's place. */}
-            {session.pinned ? <Tooltip bare label={PINNED_MARK.label}><span data-testid="row-pinned-mark" data-row-pinned role="img" aria-label={PINNED_MARK.label} className="inline-flex shrink-0 text-sidebar-foreground"><Pin aria-hidden className="size-icon-status" /></span></Tooltip> : null}
             {/* Owner (21 Nov): no words on a row at rest; the project of a row listed outside its group shows on hover (and is in the hover text). */}
             {place ? <Tooltip bare label={place}><span data-row-place className="hidden max-w-24 truncate text-xs text-sidebar-subtle-foreground">{place}</span></Tooltip> : null}
             {workers.length > 0 ? <span data-reveal-out className="inline-flex pl-2"><NestCount count={workers.length} label={LEAD.nest.countLabel(workers.length)} /></span> : null}
@@ -266,6 +264,8 @@ export function SessionRow({ session, active: activeIn, slim = false, nested = f
             {/* Design v5: one state mark at the right at rest and nothing else (the terminal and own-window marks show on hover, in the trail). */}
             {/* The work behind the chat is one quiet count on its row (names on hover); it takes the age's place, never the state mark's. */}
             {slim ? null : <BehindMark sessionId={session.id} />}
+            {/* ticket 1744: the mark, the age and what replaces them on hover share one slot, so the right edge never moves. */}
+            <span data-status-slot className="inline-flex min-w-12 shrink-0 items-center justify-end">
             {rowMark ? (
               <span data-row-mark data-reveal-out data-nest-dot={workerDot ?? undefined} className="inline-flex pl-2">
                 <RowMark kind={rowMark} label={markLabel} quiet={quietMark} {...(quietMark ? { title: MOTION_RULES.quietTitle } : {})} />
@@ -288,6 +288,7 @@ export function SessionRow({ session, active: activeIn, slim = false, nested = f
               </span>
             )}
           </span>
+            </span>
           </span>
         }
         controlProps={{

@@ -1,5 +1,5 @@
-import { Ellipsis, MessagesSquare, MessageSquarePlus } from 'lucide-react';
-import type { DragEvent, MouseEvent, Ref } from 'react';
+import { Ellipsis, MessageSquarePlus } from 'lucide-react';
+import type { DragEvent, MouseEvent, ReactNode, Ref } from 'react';
 import { cn } from '../lib/cn';
 import { CHAT_DRAG_MIME } from '../store/columns';
 import { reorderDrag } from './reorder';
@@ -12,15 +12,17 @@ export const OPEN_NEW_COLUMN = 'Open beside';
  * ticket 66: a sidebar / home row's hover actions: a project's "+" (new chat) and the ⋯ menu (also the row's right-click menu).
  * ticket 565: no "open in new window / tab" button lives on a row any more (it was clicked by mistake); that action is in the menu
  * (placeMenu for a project, the one chat-actions builder for a chat), ⌘-click, the drag-out and ⌘K. Opacity only (design language §7.0).
+ * ticket 1744: a project header has exactly two right-hand slots, [New chat +] [⋯], both always in the layout at the same x on every row; only the ⋯ fades in
+ * (opacity, never layout). The "all chats" button that used to appear on hover is gone: View all chats sits at the end of the list and the All chats page is one click away.
  */
-export function RowActions({ label, newChat, newChatAlways = false, find, menuOpen, onMenuOpenChange, entries, dotsRef, className, inRow = false }: {
+export function RowActions({ label, newChat, newChatAlways = false, rest, menuOpen, onMenuOpenChange, entries, dotsRef, className, inRow = false }: {
   label: string;
   /** ticket 382: a project row's "+": a new chat in it (on hover and focus, so it is not repeated under every project). */
   newChat?: { label: string; keys?: string | undefined; run: () => void } | undefined;
-  /** ticket 1264: an open project group's button: all its chats on the All chats page (search, filters, select many); the same chat-list icon as the All chats page. */
-  find?: { label: string; run: () => void } | undefined;
   /** ticket 1557, ticket 1734: the New chat mark stays on screen at full strength, hover or not. Only with `inRow` and a Row that has `trailingOnHover={false}` (the column is always there, so nothing moves on hover). */
   newChatAlways?: boolean;
+  /** ticket 1744: a chat row has ONE right slot, the project rows' ⋯ column: `rest` (the pinned mark, or null) shows there at rest and gives way to the ⋯ on hover or focus (opacity only). */
+  rest?: ReactNode;
   menuOpen: boolean;
   onMenuOpenChange(open: boolean): void;
   entries: () => MenuEntry[];
@@ -29,23 +31,15 @@ export function RowActions({ label, newChat, newChatAlways = false, find, menuOp
   /** ticket 1164 (K2): the actions sit in a kit `Row`'s trailing slot, which positions them and reveals them on hover or focus (pass `trailingOnHover={!menuOpen}` there so an open menu keeps them shown). */
   inRow?: boolean;
 }) {
-  const always = newChatAlways && inRow && newChat;
+  const always = inRow && (Boolean(newChatAlways && newChat) || rest !== undefined);
   const newChatButton = newChat ? (
     <Tooltip label={newChat.label} {...(newChat.keys ? { keys: newChat.keys } : {})}>
       <IconButton label={newChat.label} size="xs" variant="quiet" data-row-new-chat data-testid="row-new-chat" onClick={newChat.run}><MessageSquarePlus /></IconButton>
     </Tooltip>
   ) : null;
-  return (
-    <>
-    {always ? <span data-always-new-chat="" className="flex items-center">{newChatButton}</span> : null}
-    {/* ticket 1339: in a kit Row the Row's trailing slot is the reveal; elsewhere these actions are a kit Reveal inside the header's reveal group. */}
-    <Reveal as="div" shown={menuOpen} className={inRow ? 'flex items-center gap-0.5' : cn('absolute right-1 top-1 flex items-center gap-0.5', className)}
+  const menu = (
+    <Reveal as="div" shown={menuOpen} {...(rest !== undefined ? {} : { 'data-slot': 'more' })} className={inRow ? 'flex size-control-xs shrink-0 items-center' : cn('absolute right-1 top-1 flex items-center gap-0.5', className)}
       {...(inRow && !always ? { 'data-reveal': undefined } : {})}>
-      {find ? (
-        <Tooltip label={find.label}>
-          <IconButton label={find.label} size="xs" variant="quiet" data-row-find onClick={find.run}><MessagesSquare /></IconButton>
-        </Tooltip>
-      ) : null}
       {always ? null : newChatButton}
       <DropdownMenu label={label} align="end" open={menuOpen} onOpenChange={onMenuOpenChange}
         entries={menuOpen ? entries() : []}
@@ -59,6 +53,17 @@ export function RowActions({ label, newChat, newChatAlways = false, find, menuOp
           </IconButton>
         )} />
     </Reveal>
+  );
+  return (
+    <>
+    {always && newChat ? <span data-slot="mid" data-always-new-chat="" className="flex size-control-xs shrink-0 items-center justify-center">{newChatButton}</span> : null}
+    {/* ticket 1339: in a kit Row the Row's trailing slot is the reveal; elsewhere these actions are a kit Reveal inside the header's reveal group. */}
+    {rest !== undefined ? (
+      <span data-slot="more" className="inline-grid size-control-xs shrink-0 place-items-center">
+        <span data-reveal-rest className="col-start-1 row-start-1 inline-flex">{rest}</span>
+        <span className="col-start-1 row-start-1 inline-flex">{menu}</span>
+      </span>
+    ) : menu}
     </>
   );
 }

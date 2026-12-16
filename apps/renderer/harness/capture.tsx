@@ -85,8 +85,16 @@ const pending = scene === 'approval'
   ? [makePermission({ id: 'perm1', sessionId: 's1', tool: 'Bash', input: { command: 'pnpm test' }, ts: now - CAPTURE_FIXTURE.fortyFiveSecMs })]
   : scene === 'question' ? [questionAsk] : [];
 
+/** ticket 1744: several projects (ages, none, working, expanded, one without chats) to check the sidebar's right-hand slots. */
+const sidebarScene = scene === 'sidebar';
+const extraProjects = sidebarScene ? ['Alpha', 'Beta service', 'Gamma', 'Delta lab', 'Epsilon'].map((name, i) => makeProject({ id: `x${i}`, name, path: `/tmp/idx-capture/${name}`, kind: 'repo', createdAt: now - 86_400_000, lastOpenedAt: now - 60_000 - i })) : [];
+const ageMs = [86_400_000, 3 * 3_600_000, 9 * 86_400_000, 0, 45 * 60_000];
+const extraSessions = extraProjects.flatMap((p, i) => i === 3 ? [] : [makeSession({ id: `xs${i}`, projectId: p.id, profileId: 'personal', title: `Chat in ${p.name}`, status: i === 1 ? 'working' : 'idle', pinned: i === 0, createdAt: now - ageMs[i]!, updatedAt: now - ageMs[i]!, lastEventAt: now - ageMs[i]! })]);
+const allProjects = [project, ...extraProjects];
+const allSessions = [session, ...extraSessions, ...(sidebarScene ? [makeSession({ id: 'xp', projectId: 'p1', profileId: 'personal', title: 'Pinned chat that is quite long indeed', pinned: true, status: 'idle', createdAt: now - 5 * 86_400_000, updatedAt: now - 5 * 86_400_000, lastEventAt: now - 5 * 86_400_000 })] : [])];
+
 const host = createFakeHost({
-  'project.list': () => [project],
+  'project.list': () => allProjects,
   'profile.list': () => profiles,
   'account.models': (p: { id: string }) => (acct ? { models: sceneModels(p.id), source: 'cli' as const } : {
     models: p.id === 'grok'
@@ -96,22 +104,22 @@ const host = createFakeHost({
   }),
   ...(acct ? { 'session.models': () => sceneModels('claude-dubmate'), 'account.usage': () => sceneUsage(now) } : {}),
   'window.list': () => [{
-    id: 'w1', kind: 'project', bounds: { x: 0, y: 0, width: CAPTURE_FIXTURE.width, height: CAPTURE_FIXTURE.height },
-    projectIds: ['p1'], activeProjectId: 'p1',
+    id: 'w1', kind: sidebarScene && q.get('win') !== 'project' ? 'main' : 'project', bounds: { x: 0, y: 0, width: CAPTURE_FIXTURE.width, height: CAPTURE_FIXTURE.height },
+    projectIds: allProjects.map((x) => x.id), activeProjectId: 'p1',
     layout: { sidebarOpen: true, activeSessionByProject: scene === 'empty' || draftOnly ? {} : { p1: 's1' }, rightPanel: acct && !draftOnly ? 'details' : 'closed' },
   } as never],
-  'session.list': () => scene === 'empty' ? [] : [session],
+  'session.list': () => scene === 'empty' ? [] : allSessions,
   'session.messages': () => ({ messages, pendingPermissions: pending }),
   'attention.list': () => pending.length > 0 ? [{ sessionId: 's1', projectId: 'p1', kind: 'permission', since: now - CAPTURE_FIXTURE.fortyFiveSecMs }] as never : [],
 });
 
 const store = createIdxStore('w1', {
   connection: 'open',
-  projects: { p1: project },
+  projects: Object.fromEntries(allProjects.map((x) => [x.id, x])),
   profiles,
-  windowProjectIds: ['p1'],
+  windowProjectIds: allProjects.map((x) => x.id),
   activeProjectId: 'p1',
-  sessions: scene === 'empty' ? {} : { s1: session },
+  sessions: scene === 'empty' ? {} : Object.fromEntries(allSessions.map((x) => [x.id, x])),
   activeSessionByProject: scene === 'empty' || draftOnly ? {} : { p1: 's1' },
   messages: scene === 'empty' ? {} : { s1: messages },
   messagesLoad: scene === 'empty' ? {} : { s1: { status: 'ready', error: null } },

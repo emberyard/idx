@@ -188,7 +188,7 @@ describe('SessionRow (IDX-15)', () => {
     // A row too short for the mode badge and the time (200 px sidebar, nested): the meta is packed to its right end, so the badge is cut, never the time.
     const meta = b.querySelector('[data-row-meta] > span') as HTMLElement;
     expect(meta).toHaveClass('justify-end');
-    expect(meta.lastElementChild?.matches('[data-reveal-in]') || meta.lastElementChild?.matches('[data-row-age-rest]')).toBe(true);
+    expect(meta.lastElementChild?.matches('[data-status-slot]')).toBe(true); // ticket 1744: the mark / age slot is the last thing before the fixed action slots
     expect(b.querySelector('[data-preview]')).toBeNull();
     expect(b).not.toHaveTextContent('Claude');
     expect(b).not.toHaveTextContent('ask');

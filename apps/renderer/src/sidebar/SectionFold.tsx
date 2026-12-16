@@ -31,7 +31,7 @@ export function SectionFold({ id, label, count, needs = 0, open, onOpenChange, a
   return (
     <section aria-label={label} data-sidebar-section={id === 'chats' ? 'quick-chats' : 'other-projects'} data-section-id={id} data-open={open || undefined} data-reveal-group="" className="group/other flex flex-col">
       <div ref={head} data-section-head={testId ?? id} data-fold-head data-testid={testId} onContextMenu={(e: MouseEvent) => { e.preventDefault(); setMenu(true); }}
-        className="sticky top-0 layer-sticky mt-3 flex h-control-sm shrink-0 items-center gap-1 bg-sidebar pr-0 pl-1.5">
+        className="sticky top-0 layer-sticky mt-3 flex h-control-sm shrink-0 items-center gap-1 bg-sidebar pr-1 pl-1.5">
         {empty ? (
           // ticket 1617: a section with nothing in it is quiet words, no chevron (there is nothing to fold).
           <span data-section-empty={id} className="inline-flex h-full min-w-0 items-center gap-1.5 type-meta font-normal text-sidebar-header-foreground"><SectionLabel label={label} count={count} /></span>
