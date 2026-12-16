@@ -4,7 +4,7 @@ import { useShallow } from 'zustand/react/shallow';
 import { cn } from '../lib/cn';
 import { useElementWidth } from '../lib/useElementWidth';
 import { columnPlan } from '../shell/layout';
-import { CHAT_DRAG_MIME } from '../store/columns';
+import { CHAT_DRAG_MIME, getDraggedChat } from '../store/columns';
 import { selectActiveSessionId, selectPanelOpen } from '../store/selectors';
 import { ChatScopeProvider } from '../store/chatScope';
 import { useActions, useIdx } from '../store/context';
@@ -86,7 +86,7 @@ export function ChatColumns() {
   }, [actions, row]);
 
   return (
-    <ColumnsDropZone enabled={fit > 1} boxRef={box} overflow={row?.overflow ?? false} multi={multi}>
+    <ColumnsDropZone enabled={fit > 1} onRow={cols.slots} boxRef={box} overflow={row?.overflow ?? false} multi={multi}>
       {shown.map((slot, k) => {
         const g = row?.groups[slot];
         return (
@@ -158,12 +158,14 @@ function ChatGroup({ slot, chat, count, focused, width, chatWidth, panesWidth, p
 }
 
 /** A sidebar chat dragged over the chat area offers "Open beside" on the right edge; dropping opens it there. */
-function ColumnsDropZone({ enabled, boxRef, overflow, multi, children }: { enabled: boolean; boxRef: React.RefObject<HTMLDivElement | null>; overflow: boolean; multi: boolean; children: ReactNode }) {
+function ColumnsDropZone({ enabled, onRow, boxRef, overflow, multi, children }: { enabled: boolean; onRow: readonly (string | null)[]; boxRef: React.RefObject<HTMLDivElement | null>; overflow: boolean; multi: boolean; children: ReactNode }) {
   const actions = useActions();
   const over = useRef(0);
-  const hint = useRef<HTMLDivElement>(null);
+  const [zone, setZone] = useState<'off' | 'open' | 'already'>('off');
   const isChat = (e: React.DragEvent) => e.dataTransfer.types.includes(CHAT_DRAG_MIME);
-  const show = (on: boolean) => { if (hint.current) hint.current.dataset.on = on ? 'true' : 'false'; };
+  // ticket 1773: a chat already on the row cannot open beside itself, so the zone says so and takes no drop (never a silent no-op).
+  const already = () => { const id = getDraggedChat(); return id !== null && onRow.includes(id); };
+  const show = (on: boolean) => setZone(on ? (already() ? 'already' : 'open') : 'off');
   // ticket 1273: a row wider than the window scrolls sideways; each edge with more chats beyond it says so and steps one chat over.
   const [edges, setEdges] = useState({ left: false, right: false });
   const readEdges = useCallback(() => {
@@ -189,19 +191,20 @@ function ColumnsDropZone({ enabled, boxRef, overflow, multi, children }: { enabl
         className={cn('relative flex min-h-0 min-w-0 flex-1', overflow ? 'scroll-smooth snap-x snap-proximity overflow-x-auto overflow-y-hidden' : 'overflow-hidden')}
         onDragEnter={(e) => { if (enabled && isChat(e)) { over.current += 1; show(true); } }}
         onDragLeave={(e) => { if (enabled && isChat(e)) { over.current = Math.max(0, over.current - 1); if (over.current === 0) show(false); } }}
-        onDragOver={(e) => { if (enabled && isChat(e)) { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; } }}
+        onDragOver={(e) => { if (enabled && isChat(e) && !already()) { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; } }}
         onDrop={(e) => {
           if (!enabled || !isChat(e)) return;
-          e.preventDefault();
           over.current = 0; show(false);
+          if (already()) return;
+          e.preventDefault();
           const id = e.dataTransfer.getData(CHAT_DRAG_MIME);
           if (id) actions.openInColumn(id);
         }}>
         {children}
       </div>
-      <div ref={hint} aria-hidden data-on="false" data-testid="column-drop-hint"
-        className="pointer-events-none absolute inset-y-2 right-2 layer-popup hidden w-1/4 min-w-40 items-center justify-center rounded-lg border-2 border-dashed border-ring/60 bg-background/80 text-sm font-medium text-foreground data-[on=true]:flex">
-        {GROUPS.copy.dropBeside.right}
+      <div aria-hidden data-on={zone !== 'off'} data-zone={zone} data-testid="column-drop-hint"
+        className="pointer-events-none absolute inset-y-2 right-2 layer-popup hidden w-1/4 min-w-40 items-center justify-center rounded-lg border-2 border-dashed border-ring/60 bg-background/80 text-sm font-medium text-foreground data-[on=true]:flex data-[zone=already]:border-border data-[zone=already]:text-muted-foreground">
+        {zone === 'already' ? GROUPS.copy.alreadyOpen : GROUPS.copy.dropBeside.right}
       </div>
     </div>
   );
