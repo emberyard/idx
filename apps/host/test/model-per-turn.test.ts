@@ -112,7 +112,7 @@ describe('IDX-155 model and account per turn', () => {
     await env.sessions.send(s.id, { text: 'hi' });
     env.lastDriver().events.emit('message', turn('turn:1', s.id, { model: 'model-a-1' }));
     // A plain stop and resume on the same account: no flag.
-    await env.sessions.stop(s.id);
+    await (env.sessions as unknown as { stop(id: string): Promise<void> }).stop(s.id);
     await env.sessions.resume(s.id);
     const resumes = () => env.made.flatMap((d) => d.calls).filter((c) => c.method === 'resume').map((c) => c.args[0] as { allowAccountSwitch?: boolean });
     expect(resumes().at(-1)?.allowAccountSwitch).toBeUndefined();
