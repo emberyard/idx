@@ -5533,7 +5533,7 @@ export const SMART_TITLES = {
   claudeModel: 'haiku',
   claudeScratchDir: 'smart-titles-scratch',
   claudeMaxChars: 1500,
-  claudeSystem: 'You write short chat titles and summaries. Reply with the JSON object asked for and nothing else. Use no tools.',
+  claudeSystem: 'You write very short chat names (2 to 5 words, at most 30 characters, plain words a person would say) and short summaries that start with "Now: ". Reply with the JSON object asked for and nothing else. Use no tools.',
   /** A chat counts as active when it is in front, working, waiting, or had a turn inside this window. */
   activeWindowMs: 15 * 60 * 1000,
   /** Automatic update after this many new assistant replies since the last summary. */
@@ -5545,9 +5545,16 @@ export const SMART_TITLES = {
   /** Automatic and on-demand updates share this cap per UTC day. */
   dailyCap: 40,
   dayMs: 24 * 60 * 60 * 1000,
-  titleMax: 60,
+  /** IDX-1766: a name is 2 to 5 words and at most this many characters. A longer one is cut at a word boundary (`cleanSmartTitle`). */
+  titleMax: 30,
+  /** IDX-1766: the longest title a stored row may hold (names written before the short rule stay readable). */
+  titleStoredMax: 60,
   /** A title shorter than this, or one on the generic list, does not replace a better one. */
-  titleMin: 12,
+  titleMin: 6,
+  titleMinWords: 2,
+  titleMaxWords: 5,
+  /** IDX-1766: a new title that shares at least this share of its words with the current one is the same topic: the current name stays. */
+  sameTopicOverlap: 0.6,
   summaryMax: 360,
   tagMax: 32,
   tagsMin: 2,
@@ -5613,7 +5620,7 @@ export const SMART_TITLES = {
     tagsLabel: 'Topics',
     filterTag: (tag: string) => `Show chats tagged ${tag}`,
     clearFilter: 'Show every chat',
-    promptAsk: 'Reply with one JSON object only, keys title, summary, tags. title is at most 60 characters, specific, plain words. summary is 2 or 3 short lines: what the chat is about, where it is now, the last decision. tags is 2 to 4 short topic words. Do not invent files or decisions.',
+    promptAsk: 'Reply with one JSON object only, keys title, summary, tags. title is 2 to 5 words and at most 30 characters: the name of the thing being worked on, the way a person would say it (good: "Higgsfield video tests", "IDX release 0.1.100", "Venice refusal bug"). No colons, lists, "&", commas, emoji, quotes or trailing punctuation, and no filler such as exploring, comprehensive, discussion or chat about. summary is 2 or 3 short lines: the first line is "Now: " plus one plain sentence on what is happening now, then where the chat stands and the last decision. tags is 2 to 4 short topic words. Do not invent files or decisions.',
   },
 } as const;
 export type SmartTitleEngine = (typeof SMART_TITLES.engines)[number];
@@ -5627,6 +5634,43 @@ export function resolveSmartEngine(stored: SmartTitleEngine | undefined, o: { cl
   if (stored === 'claude') return o.claudeUsable ? 'claude' : 'off';
   if (stored === 'gemini' && o.geminiOff === true) return 'off';
   return stored;
+}
+
+/** IDX-1766: words that are not a name. */
+const TITLE_TOKEN = /[\p{L}\p{N}][\p{L}\p{N}.'-]*/gu;
+const titleWords = (t: string): string[] => (t.match(TITLE_TOKEN) ?? []).map((w) => w.toLowerCase());
+
+/**
+ * IDX-1766: make a model's title short and plain. Strips quotes and emoji, cuts a colon tail and a list or "&" tail, drops trailing
+ * punctuation, cuts a title that is still too long at a word boundary. Returns null (keep the old name) when fewer than
+ * `titleMinWords` words are left, it is shorter than `titleMin`, or it is on the generic list.
+ */
+export function cleanSmartTitle(raw: string | undefined | null): string | null {
+  if (!raw) return null;
+  let t = raw.replace(/[\p{Extended_Pictographic}\uFE0F\u200D]/gu, '').replace(/["'`\u201C\u201D\u2018\u2019]/g, (m) => (m === "'" || m === '\u2019' ? m : ''));
+  t = t.replace(/\s+/g, ' ').trim();
+  t = t.split(/:(?:\s|$)|[,;&|]|\s[-\u2013\u2014]\s|\s\+\s/)[0] ?? '';
+  t = t.replace(/^[\s'.\-\u2013\u2014]+|[\s.,;:!?'\-\u2013\u2014]+$/g, '');
+  if (t.length > SMART_TITLES.titleMax) {
+    const cut = t.slice(0, SMART_TITLES.titleMax + 1);
+    const at = cut.lastIndexOf(' ');
+    t = (at > 0 ? cut.slice(0, at) : t.slice(0, SMART_TITLES.titleMax)).replace(/[\s.,;:!?'\-\u2013\u2014]+$/g, '');
+  }
+  if (t.length < SMART_TITLES.titleMin) return null;
+  if (t.split(' ').filter(Boolean).length < SMART_TITLES.titleMinWords) return null;
+  if (SMART_TITLES.genericTitles.includes(t.toLowerCase())) return null;
+  return t;
+}
+
+/** IDX-1766: do two titles name the same topic? Word overlap against the shorter one. */
+export function sameTopic(a: string, b: string): boolean {
+  const wa = new Set(titleWords(a));
+  const wb = new Set(titleWords(b));
+  const small = Math.min(wa.size, wb.size);
+  if (small === 0) return false;
+  let shared = 0;
+  for (const w of wa) if (wb.has(w)) shared += 1;
+  return shared / small >= SMART_TITLES.sameTopicOverlap;
 }
 
 /** The name on a row. A title the person typed always wins. Otherwise the smart title, then the stored title. */
