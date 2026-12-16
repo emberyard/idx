@@ -5618,7 +5618,7 @@ export const SMART_TITLES = {
     tagsLabel: 'Topics',
     filterTag: (tag: string) => `Show chats tagged ${tag}`,
     clearFilter: 'Show every chat',
-    promptAsk: 'Reply with one JSON object only, keys title, summary, tags. title is 2 to 5 words and at most 30 characters: the name of the thing being worked on, the way a person would say it (good: "Higgsfield video tests", "IDX release 0.1.100", "Venice refusal bug"). No colons, lists, "&", commas, emoji, quotes or trailing punctuation, and no filler such as exploring, comprehensive, session, discussion or chat about. summary is 2 or 3 short lines: the first line is "Now: " plus one plain sentence on what is happening now, then where the chat stands and the last decision. tags is 2 to 4 short topic words. Do not invent files or decisions.',
+    promptAsk: 'Reply with one JSON object only, keys title, summary, tags. title is 2 to 5 words and at most 30 characters: the name of the thing being worked on, the way a person would say it (good: "Higgsfield video tests", "IDX release 0.1.100", "Venice refusal bug"). No colons, lists, "&", commas, emoji, quotes or trailing punctuation, and no filler such as exploring, comprehensive, discussion or chat about. summary is 2 or 3 short lines: the first line is "Now: " plus one plain sentence on what is happening now, then where the chat stands and the last decision. tags is 2 to 4 short topic words. Do not invent files or decisions.',
   },
 } as const;
 export type SmartTitleEngine = (typeof SMART_TITLES.engines)[number];
