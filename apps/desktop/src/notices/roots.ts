@@ -11,6 +11,6 @@ export const NOTICES_VENDORED = [
   { name: 'JetBrains Mono (font)', version: '2.304', license: 'OFL-1.1', repository: 'https://github.com/JetBrains/JetBrainsMono', dir: '../renderer/src/assets/fonts/jetbrains-mono' },
   // IDX-1674: the company marks bundled in packages/protocol/src/brand-icons.ts (Claude, Cursor, Mistral AI, Qwen, Meta and others). CC0 asks for nothing; the text travels with them anyway.
   { name: 'simple-icons (company marks)', version: '16.40.0', license: 'CC0-1.0', repository: 'https://github.com/simple-icons/simple-icons', dir: '../renderer/src/assets/marks/simple-icons' },
-  // ticket 1777: the file-type and folder icons in apps/renderer/src/assets/file-icons/material (a curated subset; MIT asks for its notice to travel with them).
+  // ticket 1777: the file-type and folder icons in apps/renderer/src/assets/file-icons/material (the full upstream set, ticket 1794; MIT asks for its notice to travel with them).
   { name: 'Material Icon Theme (file icons)', version: '5.41.0', license: 'MIT', repository: 'https://github.com/material-extensions/vscode-material-icon-theme', dir: '../renderer/src/assets/file-icons/material' },
 ] as const;

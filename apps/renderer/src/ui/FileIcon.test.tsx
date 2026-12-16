@@ -14,4 +14,14 @@ describe('FileIcon (ticket 1777)', () => {
     rerender(<FileIcon name="dev.sock" kind="other" />);
     expect(screen.getByTestId('file-icon')).toHaveAttribute('data-icon', 'special');
   });
+
+  it('a name with an upstream light icon also renders it, marked for the light theme', () => {
+    const { rerender } = render(<FileIcon name="pnpm-lock.yaml" />);
+    expect(screen.getByTestId('file-icon-light')).toHaveAttribute('data-icon', 'pnpm_light');
+    rerender(<FileIcon name="CLAUDE.md" />);
+    expect(screen.queryByTestId('file-icon-light')).toBeNull();
+    expect(screen.getByTestId('file-icon')).toHaveAttribute('data-icon', 'claude');
+    rerender(<FileIcon name="proj/.claude" kind="dir" />);
+    expect(screen.getByTestId('file-icon')).toHaveAttribute('data-icon', 'folder-claude');
+  });
 });

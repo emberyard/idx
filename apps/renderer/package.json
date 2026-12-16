@@ -12,7 +12,8 @@
     "test": "vitest run",
     "lab": "pnpm --filter @idx/tokens build && storybook dev -p 6016 --no-open",
     "lab:build": "pnpm --filter @idx/tokens build && storybook build --output-dir storybook-static",
-    "lab:shots": "node scripts/lab-shots.mjs"
+    "lab:shots": "node scripts/lab-shots.mjs",
+    "gen:file-icons": "node scripts/gen-file-icons.mjs"
   },
   "dependencies": {
     "@idx/protocol": "workspace:*",
@@ -37,6 +38,7 @@
     "#config": "./src/config.ts"
   },
   "devDependencies": {
+    "material-icon-theme": "5.41.0",
     "@idx/desktop": "workspace:*",
     "@storybook/addon-mcp": "10.6.7",
     "@storybook/react-vite": "10.6.7",
