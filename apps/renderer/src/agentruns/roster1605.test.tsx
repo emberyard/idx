@@ -45,7 +45,7 @@ describe('IDX-1605 (a) every helper that is drawn is counted, by kind', () => {
     await waitFor(() => expect(document.querySelector('[data-info-background]')).not.toBeNull());
     const header = document.querySelector('[data-info-background]')!.textContent;
     expect(header).toBe('3 helpers working · 3 background jobs');
-    expect(screen.getByTestId('status-line').querySelector('[data-roster-line]')!.textContent).toBe(header);
+    expect(screen.getByTestId('status-line').querySelector('[data-roster-line]')!.textContent).toBe('3 helpers working'); // ticket 1796: jobs are the header chip's
   });
 });
 
