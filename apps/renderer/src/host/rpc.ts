@@ -546,7 +546,7 @@ export interface RpcMap {
   /** The Files filter's one-shot listing (wire: files.tree at `depth`); `truncated` = the host hit its entry cap. */
   /** Ticket 1783: `git status` per file; `known: false` = not a repository or unreadable (show nothing). */
   'files.gitStatus': { params: { root: string }; result: { known: boolean; files: Record<string, GitFileState>; truncated?: boolean } };
-  'files.scan': { params: { root: string; depth: number }; result: { entries: FileNode[]; truncated: boolean } };
+  'files.scan': { params: { root: string; depth: number }; result: { entries: FileNode[]; truncated: boolean; limit?: 'entries' | 'time' } };
   'files.read': { params: { root: string; path: string; maxBytes?: number }; result: FileContent };
   /** Refcounted per root on the host: `on: false` releases this view's hold. */
   'files.watch': { params: { root: string; on: boolean; owner?: string }; result: FilesWatchState | void };

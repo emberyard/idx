@@ -1,10 +1,11 @@
 import { FILE_OPEN, editorLabel, otherClickHint, revealInFolderLabel, type EditorChoice } from '#config';
-import { AtSign, Code, Copy, ExternalLink, FolderOpen, PanelRight } from 'lucide-react';
+import { AtSign, Code, Copy, ExternalLink, FolderOpen, FolderTree, PanelRight } from 'lucide-react';
 import { create } from 'zustand';
 import { fileOpenTarget, insideProject, isHtmlPath } from '../chat/links';
 import { fileKindOf, isTextKind } from '../details/fileKinds';
 import { showInDetails } from '../details/useDetails';
 import { openPlaceNow } from './openPlace';
+import { revealInTree } from './filesReveal';
 import { preload } from '../host/preload';
 import { copyText } from '../lib/clipboard';
 import { uiPlatform } from '../lib/format';
@@ -50,6 +51,8 @@ export interface FileOpenDeps {
   projectId: string | null;
   /** The project folder; relative paths and the "inside the project" test use it. */
   root: string;
+  /** Ticket 1784: the menu is the Files tree's own, so it does not offer Reveal in Files. */
+  inFiles?: boolean | undefined;
 }
 export interface OpenOptions {
   /** ⌘-click: the other way than the setting. */
@@ -83,6 +86,8 @@ export function openInApp(d: FileOpenDeps, t: FileTarget, by: 'mouse' | 'keyboar
     if (d.projectId) d.actions.openUrlInPanel(d.projectId, target.url, d.chat);
     return;
   }
+  // Ticket 1784: whichever way it opens, the Files tree opens down to the file and marks its row (Files options > Reveal the open file).
+  if (target.kind === 'files' && d.projectId && usePrefs.getState().filesAutoReveal) revealInTree(d.projectId, target.rel);
   const place = inDetails ? 'details' : openPlaceNow('file');
   // The Files tab reads only inside the project and needs a project; anything else is Details'.
   if (place === 'files' && d.projectId && target.kind === 'files') { d.actions.openFileInPanel(d.projectId, target.rel, t.line); return; }
@@ -122,6 +127,8 @@ export function fileMenu(d: FileOpenDeps, t: FileTarget, extra: MenuEntry[] = []
   const editor = currentEditor();
   const primary = usePrefs.getState().fileOpen;
   const other = otherClickHint(uiPlatform());
+  // Ticket 1784: Reveal in Files, for a file inside the project.
+  const revealable = d.projectId && !d.inFiles ? insideProject(d.root, t.abs) : null;
   const app: MenuEntry = { kind: 'item', id: 'file-open-idx', label: C.openIn, icon: PanelRight, ...(primary === 'idx' ? { tooltip: 'Click' } : { tooltip: other }), onSelect: () => openFile(d, t, { way: 'idx' }) };
   const ed: MenuEntry = { kind: 'item', id: 'file-open-editor', label: C.openInEditor(editor.label), icon: Code, ...(primary === 'editor' ? { tooltip: 'Click' } : { tooltip: other }), onSelect: () => openFile(d, t, { way: 'editor' }) };
   return [
@@ -129,6 +136,7 @@ export function fileMenu(d: FileOpenDeps, t: FileTarget, extra: MenuEntry[] = []
     // ticket 634: the macOS default app for the file type, one row away when the editor setting is something else.
     ...(editor.choice !== 'default' ? [{ kind: 'item' as const, id: 'file-open-default', label: C.openWithDefault, icon: ExternalLink, onSelect: () => { void preload().openInEditor(t.abs, 'default'); } }] : []),
     { kind: 'separator', id: 'file-sep-reveal' },
+    ...(revealable ? [{ kind: 'item' as const, id: 'file-reveal-files', label: C.revealInFiles, icon: FolderTree, onSelect: () => { d.actions.openPanel('files'); revealInTree(d.projectId!, revealable); } }] : []),
     { kind: 'item', id: 'file-reveal', label: revealInFolderLabel(uiPlatform()), icon: FolderOpen, onSelect: () => { void preload().revealInFinder(t.abs); } },
     { kind: 'item', id: 'file-copy-path', label: C.copyPath, icon: Copy, onSelect: () => { void copyText(t.abs, 'Path'); } },
     ...(t.line !== undefined ? [{ kind: 'item' as const, id: 'file-copy-path-line', label: C.copyPathLine, icon: Copy, onSelect: () => { void copyText(pathWithLine(t), 'Path'); } }] : []),

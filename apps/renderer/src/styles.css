@@ -1143,3 +1143,25 @@ button[data-picker] .lucide-chevron-down { display: none; }
 /* ticket 1767: no tint of its own any more: the row and its action line are ONE box (Row `oneBox`: one hover and selected fill, one keyboard ring on the box). */
 [data-one-box]:has(> button:focus-visible, > a:focus-visible) { outline: var(--idx-size-focus-ring) solid var(--idx-focus); outline-offset: calc(var(--idx-size-focus-offset) * -1); }
 html:not([data-focus-kbd]) [data-one-box] { outline: none; }
+
+/* Ticket 1784: Files tree. An open folder's row stays at the top while its rows scroll, one row lower per level; a thin guide runs under each
+   chevron, stronger for the folder the open file sits in. Colours are tokens; the fill is the one the panel really has (FilesView measures it). */
+[data-files-sticky] {
+  position: sticky;
+  top: calc(var(--idx-size-control-sm) * var(--stick-depth, 0));
+  z-index: var(--idx-layer-sticky);
+  background-color: var(--files-stick-bg, var(--idx-background));
+}
+[data-files-sticky]:hover::after { content: ''; position: absolute; inset: 0; border-radius: inherit; background-color: var(--idx-overlay-hover); pointer-events: none; }
+[data-indent-guide] { position: relative; }
+[data-indent-guide]::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  inset-inline-start: var(--guide-x);
+  width: var(--idx-size-hairline);
+  background-color: var(--idx-separator);
+  pointer-events: none;
+}
+[data-indent-guide][data-guide-active]::before { background-color: var(--idx-border); }

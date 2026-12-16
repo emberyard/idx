@@ -49,6 +49,7 @@ import { useSwipeHistory } from '../chat/useHistoryNav';
 import { DockFlip, useExitHold } from './useDockFlip';
 import { ChatTerminal, useChatTerminalTab } from '../chat/ChatTerminal';
 import { focusedTerminalView } from '../terminal';
+import { focusedFilesPanel } from '../files/filesFocus';
 import { AntigravityChat, AntigravityStart, useIsAntigravityChat, useIsAntigravityDraft } from '../antigravity/AntigravityChat';
 import { useOpenTryFor } from '../compare/tryHide';
 import { TryPage } from '../compare/TryPage';
@@ -124,7 +125,7 @@ export function ChatView() {
     'folds.expandAll': () => { if (runFoldAllInRegion(true)) return; if (sessionId) setAllFolds(sessionId, buildTimeline(messages, working), true); },
     'folds.collapseAll': () => { if (runFoldAllInRegion(false)) return; if (sessionId) setAllFolds(sessionId, buildTimeline(messages, working), false); },
     // ⌘F again while open re-focuses the field (the bar remounts on the nonce).
-    'transcript.find': () => { if (sessionId && !empty && !focusedTerminalView()) setFind((n) => n + 1); }, // ticket 315: in a terminal, ⌘F finds in the terminal
+    'transcript.find': () => { if (sessionId && !empty && !focusedTerminalView() && !focusedFilesPanel()) setFind((n) => n + 1); }, // ticket 315: in a terminal, ⌘F finds in the terminal
   }, focused);
   const [find, setFind] = useState(0);
   const [findOpen, setFindOpen] = useState(false);

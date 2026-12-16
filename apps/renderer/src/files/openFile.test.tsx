@@ -196,7 +196,7 @@ describe('ticket 365: the file-open model (one function, every surface)', () => 
   });
   it('the menu is the same everywhere: app, editor, Reveal, Copy path, and Copy path:line only with a line', () => {
     const ids = (e: ReturnType<typeof fileMenu>) => e.filter((x) => x.kind === 'item').map((x) => x.kind === 'item' ? x.label : '');
-    expect(ids(fileMenu(deps(), { abs: `${ROOT}/a.ts` }))).toEqual([FILE_OPEN.copy.openIn, 'Open with default app', 'Reveal in Finder', 'Copy path']); // IDX-1247: no editor until one is chosen
+    expect(ids(fileMenu(deps(), { abs: `${ROOT}/a.ts` }))).toEqual([FILE_OPEN.copy.openIn, 'Open with default app', FILE_OPEN.copy.revealInFiles, 'Reveal in Finder', 'Copy path']); // IDX-1247: no editor until one is chosen
     expect(ids(fileMenu(deps(), { abs: `${ROOT}/a.ts`, line: 3 }))).toContain('Copy path:line');
     usePrefs.getState().update({ fileOpen: 'editor' });
     expect(ids(fileMenu(deps(), { abs: `${ROOT}/a.ts` }))[0]).toMatch(/^Open (in|with) (?!IDX)/);
