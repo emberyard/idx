@@ -58,6 +58,21 @@ describe('IDX-180 title pipeline: precedence user > cli > auto-local', () => {
     expect(e.projects.get(project.id).name).toBe('Handle expired auth tokens');
   });
 
+  it('ticket 1759: a title given at create is kept against the CLI title; no title lets the CLI name it', async () => {
+    const cli = cliStore();
+    const e = makeSessionEnv({ autoReply: true, claudeSessions: cli.fns });
+    env = e;
+    const named = await e.sessions.create({ projectId: e.projectId, kind: 'claude', title: 'Status and what is new' });
+    const plain = await e.sessions.create({ projectId: e.projectId, kind: 'claude' });
+    await e.sessions.send(named.id, { text: LONG });
+    await e.sessions.send(plain.id, { text: LONG });
+    cli.set('Dashboard chat');
+    await e.sessions.refreshCliTitle(named.id);
+    await e.sessions.refreshCliTitle(plain.id);
+    expect(e.sessions.get(named.id)).toMatchObject({ title: 'Status and what is new', titleSource: 'user' });
+    expect(e.sessions.get(plain.id)).toMatchObject({ title: 'Dashboard chat', titleSource: 'cli' });
+  });
+
   it('a user rename always wins and is never overwritten by a CLI title or a first prompt', async () => {
     const cli = cliStore();
     const e = makeSessionEnv({ autoReply: true, claudeSessions: cli.fns });

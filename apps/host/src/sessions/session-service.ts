@@ -931,6 +931,8 @@ export class SessionService {
     const session: Session = {
       id: newId(), projectId: project.id, profileId: profile.id, kind: input.kind,
       title: input.title?.trim() || this.antigravityTitle(profile.id, project.name, now) || DEFAULT_SESSION_TITLE, status: 'idle',
+      // Ticket 1759: a title given at create (the person, a tool, the phone, a worker) is a name chosen on purpose: the CLI's own title never replaces it.
+      ...(input.title?.trim() ? { titleSource: 'user' as const } : {}),
       ...(model === undefined ? {} : { model }),
       // IDX-63: like a terminal `claude`, a new chat starts in the user's `permissions.defaultMode`. IDX-827: else the CLI's last mode (never Bypass: that is asked for, not inherited).
       permissionMode: input.permissionMode ?? (last.mode !== undefined && last.mode !== 'bypass' ? last.mode : null) ?? (input.kind === 'claude' ? this.claudeDefaults().permissionMode : null) ?? 'ask',
