@@ -1111,6 +1111,16 @@ describe('IDX-1271 orchestration over the agent server', () => {
     expect(await ok(r.bridge.call('idx_chat_create', { projectId: P1, cli: 'claude' }))).toMatchObject({ mode: 'ask' });
   });
 
+  it('ticket 1742: a chat in Run without asking hands work to another chat in Run without asking, without "Act for me"', async () => {
+    on(r, 'chats'); // no "Act for me"
+    const mode = (id: string, m: string) => { r.app.sessions.find((x) => x.id === id)!.permissionMode = m as 'ask'; };
+    mode('s1', 'bypass'); mode('s2', 'bypass');
+    expect(await ok(as('s1', 'idx_chat_send', { chatId: 's2', text: 'take over the console work' }))).toMatchObject({ chatId: 's2' });
+    // Never upward: an Ask chat still cannot write into a Run without asking chat.
+    mode('s3', 'ask');
+    expect(await err(as('s3', 'idx_chat_send', { chatId: 's2', text: 'x' }), 'not_allowed')).toBeTruthy();
+  });
+
   it('IDX-1411: an agent\'s chat tools keep its ceiling: no message into a chat more permissive than the caller may give; no account the app cannot control', async () => {
     on(r, 'chats');
     const mode = (id: string, m: string) => { r.app.sessions.find((x) => x.id === id)!.permissionMode = m as 'ask'; };

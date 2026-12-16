@@ -1017,7 +1017,10 @@ export class CliBridge {
     }
     // IDX-1411: the same ceiling as a new chat (modeCeiling): an agent's text runs under the target's own mode, so never into a more permissive one.
     // No verified caller gets the default (Ask first) unless "Act for me" is on; a Plan chat's earlier mode is not stored, so Plan counts as Plan.
-    const ceiling = await this.modeCeiling(sw, verified);
+    // ticket 1742: a known calling chat may write into any chat no more permissive than itself (never an escalation, so no "Act for me"):
+    // a chat in Run without asking hands work to another chat in Run without asking.
+    const callerOwn = verified ? (await this.session(verified).catch(() => undefined))?.permissionMode : undefined;
+    const ceiling = callerOwn ?? await this.modeCeiling(sw, verified);
     const target = x.permissionMode ?? DEFAULT_MODE;
     // IDX-1587: a coordinator may pass a note to any chat of its scope whatever that chat's mode, but only in a turn the person started. The note
     // never changes the target's mode, and the target's own held list still holds there. Starting chats and changing modes keep the ceiling.
