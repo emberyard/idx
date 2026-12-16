@@ -1,7 +1,7 @@
 import { ACTION_COPY, DANGER_DIALOGS, LIMIT_CONTINUE, OUTPUTS, PROJECTS_PAGE } from '#config';
 import { LimitOrderDialog } from './LimitOrder';
 import { folderShown } from '@idx/protocol/config';
-import { Ellipsis, FolderOpen, MessageSquare, Pencil, Trash2 } from 'lucide-react';
+import { Ellipsis, FolderOpen, MessageSquare, Trash2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { Project, Session } from '../host/rpc';
 import { useOpenInTerminalConfirm } from '../chat/OpenInTerminalConfirm';
@@ -49,15 +49,6 @@ export function ChatRowMenu({ session, rename, extra }: { session: Session; rena
       {handoff.dialog}
     </>
   );
-}
-
-/** The entry with this id anywhere in a menu (the place menu's colour, trust, pin and archive rows are reused, never copied). */
-function findEntry(entries: readonly MenuEntry[], id: string): MenuEntry | undefined {
-  for (const e of entries) {
-    if (e.id === id) return e;
-    if (e.kind === 'item' && e.submenu) { const hit = findEntry(e.submenu, id); if (hit) return hit; }
-  }
-  return undefined;
 }
 
 type RestartChoice = 'follow' | 'on' | 'off';
@@ -111,17 +102,13 @@ export function ProjectManageMenu({ project, onAllChats }: { project: Project; o
       return client.call('settings.set', { limitOnHitByProject: next });
     }).catch((err: unknown) => toast({ title: "Setting wasn't saved", description: err instanceof Error ? err.message : String(err), tone: 'error' }));
   };
-  const place = open ? placeMenu(project, actions, { openIn: () => [], places: placeTargets(store.getState(), project.id) }) : [];
-  const pick = (id: string): MenuEntry[] => { const e = findEntry(place, id); return e ? [e] : []; };
+  // ticket 1801: the SAME menu as the sidebar row and the strip tab (placeMenu, one builder): same rows, same words, same icons. This page only adds the rows that
+  // belong to a list of projects after them (all chats, outputs, the restart and limit choices, Reveal, Remove from list…).
   const entries: MenuEntry[] = open ? [
-    { kind: 'item', id: 'new-window', label: ACTION_COPY.openNewWindow, onSelect: () => void actions.openProjectWindow(project.id) },
+    ...placeMenu(project, actions, { rename: () => setRenaming(true), openIn, places: placeTargets(store.getState(), project.id), ...(openHere(store.getState(), project.id) ? { close: () => actions.closeProject(project.id) } : {}) }),
+    { kind: 'separator', id: 'sep-page' },
     { kind: 'item', id: 'all-chats', label: PROJECTS_PAGE.allChats, icon: MessageSquare, onSelect: onAllChats },
     { kind: 'item', id: 'outputs', label: OUTPUTS.copy.command, onSelect: () => actions.openOutputs(project.id) },
-    { kind: 'separator', id: 'sep-organise' },
-    { kind: 'item', id: 'rename', label: PROJECTS_PAGE.renameTitle + '\u2026', icon: Pencil, onSelect: () => setRenaming(true) },
-    ...pick('colour'),
-    ...pick('unpin'), ...pick('pin'),
-    ...pick('trust'),
     { kind: 'item', id: 'after-restart', label: PROJECTS_PAGE.afterRestart, onSelect: () => undefined,
       submenu: PROJECTS_PAGE.afterRestartChoices.map((c): MenuEntry => ({ kind: 'item', id: `restart-${c.id}`, label: c.label, checked: restart === c.id, onSelect: () => chooseRestart(c.id) })) },
     { kind: 'item', id: 'on-hit', label: LIMIT_CONTINUE.projectMode, onSelect: () => undefined,
@@ -132,15 +119,11 @@ export function ProjectManageMenu({ project, onAllChats }: { project: Project; o
       ] },
     { kind: 'item', id: 'fallback-order', label: LIMIT_CONTINUE.projectOrder, onSelect: () => setOrderOpen(true) },
     { kind: 'item', id: 'reveal', label: PROJECTS_PAGE.reveal, icon: FolderOpen, onSelect: () => void preload().revealInFinder(project.path) },
-    { kind: 'separator', id: 'sep-end' },
-    ...pick('archive'), ...pick('discard'),
     { kind: 'item', id: 'remove', label: sandbox ? PROJECTS_PAGE.deleteSandbox : PROJECTS_PAGE.removeFromList, icon: Trash2, destructive: true, onSelect: () => setRemoving(true) },
   ] : [];
-  // ticket 1183 r2: icons on some items only put the labels on two edges: this menu has none (the words carry it).
-  const plain = entries.map((e): MenuEntry => { if (e.kind !== 'item' || !('icon' in e)) return e; const { icon: _icon, ...rest } = e; return rest as MenuEntry; });
   return (
     <>
-      <DropdownMenu label="Project actions" align="end" open={open} onOpenChange={setOpen} entries={plain}
+      <DropdownMenu label="Project actions" align="end" open={open} onOpenChange={setOpen} entries={entries}
         trigger={(p) => <IconButton {...p} label={`Project actions: ${name}`} size="xs" variant="quiet" data-row-menu><Ellipsis /></IconButton>} />
       {renaming ? <RenameDialog project={project} onClose={() => setRenaming(false)} /> : null}
       {removing ? <RemoveDialog project={project} onClose={() => setRemoving(false)} /> : null}

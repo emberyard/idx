@@ -1,7 +1,7 @@
 import { hintSwitch } from '../keys/hints';
 import { ALL_CHATS, RENDERER, SIDEBAR_LAYOUT, SIDEBAR_NAV } from '#config';
 import { useSidebarFold } from './layout';
-import { MessageSquarePlus } from 'lucide-react';
+import { Plus } from 'lucide-react';
 import { Button, IconButton, Row, Tooltip, Truncate } from '../ui';
 import { useMemo, useRef, useState } from 'react';
 import { useOpenInEntries } from '../lib/editor';
@@ -124,8 +124,8 @@ export function ThisProject({ projectId, header = true }: { projectId: string; h
         <StartedElsewhereRow projectId={projectId} nested={tree} />
         {/* ticket 790: the text row only when the project has no chats. With chats, the header + is the same action. */}
         {chats.length === 0 && activeSession === null && triesFor(projectId).length === 0 ? (
-          <Row variant="list" size="sm" title={SIDEBAR_NAV.copy.noChatsNewChat} leading={<MessageSquarePlus aria-hidden />}
-            onClick={() => void actions.newChatInProject(projectId)} controlProps={{ className: cn(tree && ROW_NESTED, ROW_EMPTY), 'data-new-chat-in': projectId, 'aria-label': SIDEBAR_NAV.copy.newChatNamed(name), 'aria-description': newChatTitle }} />
+          <Row variant="list" size="sm" title={SIDEBAR_NAV.copy.newChatRow} leading={<Plus aria-hidden />}
+            onClick={() => void actions.newChatInProject(projectId)} controlProps={{ className: cn(tree && ROW_NESTED, ROW_EMPTY), 'data-new-chat-in': projectId, 'data-testid': 'new-chat-row', 'aria-label': SIDEBAR_NAV.copy.newChatNamed(name), 'aria-description': newChatTitle }} />
         ) : null}
       </div>}
     </section>

@@ -272,7 +272,7 @@ export function SessionRow({ session, active: activeIn, slim = false, nested = f
               {slim ? null : <ObserverMark sessionId={session.id} now={now} />}
               {!slim && yieldLevel < 2 ? <span data-row-chip className="inline-flex"><PrMeta sessionId={session.id} /></span> : null}
             </span>
-            <RowEnd r1Replaced
+            <RowEnd r1Replaced dropEmptyR2
               r2={rowMark && !(actionLine && (rowMark === 'needs' || rowMark === 'failed')) ? (
                 <span data-row-mark data-nest-dot={workerDot ?? undefined} className="inline-flex">
                   <RowMark kind={rowMark} label={markLabel} quiet={quietMark} {...(reason && !quietMark ? { reason } : {})} {...(quietMark ? { title: MOTION_RULES.quietTitle } : reason ? { title: SIDEBAR_COLUMN.nextUp.reason[reason] } : {})} />
