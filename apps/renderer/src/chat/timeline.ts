@@ -73,7 +73,7 @@ interface Switch { to: ReplyModel; from?: ReplyModel }
 
 /** Set on the last prose of a finished turn: the whole answer as markdown and the prompt it answers. */
 /** ticket 187: `usage` on every finished answer (with or without a work row): its footer is always visible. `sameModel`: the previous footer named the same model, so this one leaves the name out. */
-export interface Answer { markdown: string; promptId: string | null; usage?: Usage; sameModel?: true; /** ticket 230: the turn's "Worked for 2m 8s" row already says the time, so the footer leaves it out */ timeShown?: true; /** ticket 1798: this turn's changed files, shown as a chip on the answer's action row (the files row then draws only the ship line). */ changed?: { messageId: string; files: ChangedFile[]; diff: boolean } }
+export interface Answer { markdown: string; promptId: string | null; usage?: Usage; sameModel?: true; /** ticket 230: the turn's "Worked for 2m 8s" row already says the time, so the footer leaves it out */ timeShown?: true; /** ticket 1798: this reply's changed files, shown as a chip on the answer's action row (the files row then draws only the ship line). */ changed?: { messageId: string; files: ChangedFile[]; diff: boolean } }
 interface Turn { startedAt: number; promptId: string | null; parts: { part: Part; messageId: string; ts: number }[] }
 /** ticket 62: what the turn needs besides its own messages: subagent steps by Agent call, and task state by tool call. */
 interface Side { children: ReadonlyMap<string, readonly Message[]>; tasks: ReadonlyMap<string, TaskPart> }

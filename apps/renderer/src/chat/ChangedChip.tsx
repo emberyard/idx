@@ -9,7 +9,7 @@ import { markUndone } from '../ship/shipStore';
 import { UndoTurn } from '../ship/UndoTurn';
 import { useActions, useClient, useIdx } from '../store/context';
 import { useLab } from '../store/labs';
-import { Button, FileIcon, Popover, toast } from '../ui';
+import { Button, FileIcon, IconButton, Popover, toast } from '../ui';
 import { isInsideProject, projectRelative } from './paths';
 import type { Answer } from './timeline';
 import { ChangedRow, type CardFile } from './TurnEndCard';
@@ -57,14 +57,13 @@ export function ChangedChip({ sessionId, changed }: { sessionId: string; changed
   return (
     <span ref={anchor} data-testid="changed-chip" data-files={files.length} className="relative inline-flex shrink-0 items-center"
       onMouseEnter={() => later(true, HOVER_OPEN_MS)} onMouseLeave={() => later(false, HOVER_CLOSE_MS)}>
-      <Button size="sm" variant="quiet" data-testid="changed-chip-open" aria-label={C.answerChip.aria(files.length)} className="gap-1.5 font-normal text-muted-foreground"
+      <Button size="sm" variant="quiet" data-testid="changed-chip-open" aria-label={C.answerChip.aria(files.length)} className="font-normal text-muted-foreground"
         onClick={() => actions.openDiff({ sessionId, messageId })}>
         <FileIcon name={first} />
         <span>{C.answerChip.files(files.length)}</span>
         {undone ? null : <DiffCounts add={add} del={del} />}
       </Button>
-      <Button size="sm" variant="quiet" data-testid="changed-chip-toggle" aria-label={C.answerChip.listToggle} aria-expanded={open} onClick={() => { clearTimeout(timer.current); setOpen((v) => !v); }}
-        className="w-control-xs px-0 text-muted-foreground"><ChevronDown aria-hidden /></Button>
+      <IconButton size="sm" variant="quiet" data-testid="changed-chip-toggle" label={C.answerChip.listToggle} aria-expanded={open} onClick={() => { clearTimeout(timer.current); setOpen((v) => !v); }}><ChevronDown /></IconButton>
       <Popover open={open} onOpenChange={setOpen} anchorRef={anchor} label={C.answerChip.listLabel} side="bottom" align="start" focus="stay" className="w-[min(32rem,90vw)] p-1">
         <div data-testid="changed-chip-list" onMouseEnter={keep} onMouseLeave={() => later(false, HOVER_CLOSE_MS)}>
           <ul>
