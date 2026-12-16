@@ -32,7 +32,7 @@ import { chipModel, isAutoChoice, modelInUseSwap, modelChipLabel, savedCustomMod
 const EMPTY_MODELS: readonly ModelInfo[] = [];
 import { tallyModelUse } from '../modelUse';
 import { useChatOptionsState } from '../ChatOptionsPickers';
-import { oneRowPerModel, autoResolvedValue, chipNameOf, compactRows, concreteModelLabel, limitShort, carryMode, effortShown, effortWord, favouriteRows, groupResults, providerRows, providerSplit, recentRows, isCurrentRow, isUncensoredRow, menuFor, modelInfoOf, modesOf, moveHighlight, optionsFor, planSwitch, rowsOf, searchRows, sectionsOf, shortcutOf, tokensText, agentGroups, pickerProfiles, venicePrice, veniceHover, accountReaches, chatsForReach, type AgentGroup, type PickRow, type RowSection, type SwitchAccount, type SwitchPlan, } from './switcherModel';
+import { oneRowPerModel, autoResolvedValue, chipNameOf, compactRows, concreteModelLabel, limitShort, carryMode, effortShown, effortWord, favouriteRows, groupResults, providerRows, providerSplit, splitByProvider, recentRows, isCurrentRow, isUncensoredRow, menuFor, modelInfoOf, modesOf, moveHighlight, optionsFor, planSwitch, rowsOf, searchRows, sectionsOf, shortcutOf, tokensText, agentGroups, pickerProfiles, venicePrice, veniceHover, accountReaches, chatsForReach, type AgentGroup, type PickRow, type RowSection, type SwitchAccount, type SwitchPlan, } from './switcherModel';
 import { continueInAgent } from './carry';
 import { startFork } from '../../chat/ForkToCli';
 import { migratedStars, starsOf, toggleStar as toggleStarOf } from './stars';
@@ -406,9 +406,11 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
   /** Cursor's own price groups stay headings of their own (Included in your plan, Billed per token); every other section is one list under the agent. */
   const priceGroups: readonly string[] = [MODELS.cursorGroups.included, MODELS.cursorGroups.billed];
   const viewRows = (a: SwitchAccount): PickRow[] => rowsBy.get(a.id) ?? [];
+  /** Ticket 1752: a local model's `hf.co/org/name` is a path, not a provider heading. */
+  const notProvider = (r: PickRow): boolean => isLocalRow(r, accountOf(r.accountId));
   /** v5: the agent's panel opens on its few newest models; "All N models" opens the whole list in place. */
   const sections: RowSection[] = useMemo(() => {
-    if (searching) return groupResults(searchResult.shown, multi);
+    if (searching) return splitByProvider(groupResults(searchResult.shown, multi), notProvider);
     const above = new Set(topSections.flatMap((x) => x.rows.map((r) => r.key)));
     const out: RowSection[] = [...topSections];
     for (const v of agentViews) {
@@ -432,7 +434,7 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
       // A short or opened list is drawn whole, in the agent's own sections (Included / Billed, Latest / Older...), each under the agent's heading.
       for (const a of accts) for (const sec of sectionsOf(a, menus.get(a.id)!, { latestFirst, stats, sort, pinned: starsOf(starred, a.agent), recent })) add(priceGroups.includes(sec.label) ? `${v.label} \u00b7 ${sec.label}` : v.label, sec.rows, false);
     }
-    return out;
+    return splitByProvider(out, notProvider);
   }, [searching, searchResult, topSections, agentViews, rowsBy, menus, expandedGroups, providerToggled, current, resolved, latestFirst, stats, sort, starred, recent]); // eslint-disable-line react-hooks/exhaustive-deps
   // ticket 1707: All / Starred / Local, each offered only when this harness has such models (never a made-up tag or price).
   const [show, setShow] = useState<'all' | 'starred' | 'local' | 'uncensored'>('all');
@@ -453,7 +455,7 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
     if (showing === 'all' || searching) return sections;
     const keep = (r: PickRow) => r.header === undefined && (showing === 'starred' ? !r.auto && isStarred(r) : showing === 'uncensored' ? isUncensoredRow(r) : isLocalRow(r, accountOf(r.accountId)));
     const rows = ownRows.filter(keep);
-    return rows.length > 0 ? [{ id: `show:${showing}`, label: showing === 'starred' ? PICK.filterStarred : showing === 'uncensored' ? PICK.filterUncensored : PICK.filterLocal, rows }] : [];
+    return rows.length > 0 ? splitByProvider([{ id: `show:${showing}`, label: showing === 'starred' ? PICK.filterStarred : showing === 'uncensored' ? PICK.filterUncensored : PICK.filterLocal, rows }], notProvider) : [];
   }, [showing, searching, sections, ownRows, starred]); // eslint-disable-line react-hooks/exhaustive-deps
   const visible = useMemo(() => shownSections.flatMap((s) => s.rows), [shownSections]);
   /** The models of the list as drawn (provider lines are not models): ⌘1–⌘9 count these. */
@@ -660,7 +662,7 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
     // Ticket 1388: inside an agent's own section the agent's name is the heading, so "OpenCode/Beam Free" reads "Beam Free"; the mixed top sections and search keep it.
     const ownSection = !searching && section !== undefined && section.id.startsWith('agent:');
     // under its provider line a model is named without the provider.
-    const shortName = (name: string): string => { const n = ownSection ? dropAgentPrefix(name, r.cliName) : name; const ps = ownSection && section?.rows.some((x) => x.header !== undefined) ? providerSplit({ ...r, label: n }) : null; return ps ? ps.name : n; };
+    const shortName = (name: string): string => { const n = ownSection ? dropAgentPrefix(name, r.cliName) : name; const ps = (ownSection && section?.rows.some((x) => x.header !== undefined)) || section?.provider !== undefined ? providerSplit({ ...r, label: n }) : null; return ps ? ps.name : n; };
     const label = shortName(rowLabel(r, section?.compact === true));
     const meta = venicePrice(r) ?? factsOf(r);
     const company = multiCompany(r) ? resolveProviderMark({ provider: providerSplit(r)?.provider, model: r.value }).company : null;

@@ -56,3 +56,12 @@ export function ModelName({ text, query, className }: { text: string; query?: st
     </span>
   );
 }
+
+/**
+ * Ticket 1752: a model name in a picker row is never cut in the middle. The whole name is in the page (copy, screen readers, tests); when the
+ * row is too narrow the end shows an ellipsis and the row's hover text carries the whole name. The search's letters stay marked.
+ */
+export function ModelNameEnd({ text, query, className }: { text: string; query?: string | undefined; className?: string }) {
+  const marks = query ? modelMatchMarks(query, text) : [];
+  return <span data-model-name data-end-cut className={cn('block min-w-0 max-w-full truncate', className)}>{marks.length > 0 ? <Marked text={text} marks={marks} /> : text}</span>;
+}
