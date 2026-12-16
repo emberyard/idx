@@ -29,11 +29,14 @@ describe('ticket 1757: one indent ladder and two fixed right columns', () => {
 
   it('every kind of row ends in the same fixed columns: R2 (mark) then R1 (time or count)', () => {
     renderWithIdx(<Sidebar />, { state: chats(2) });
-    for (const row of [document.querySelector('[data-project-row="p1"] [data-kit="row"]')!, document.querySelector('[data-chat-row="c0"]')!]) {
+    const cols = (row: Element) => {
       const end = row.querySelector('[data-row-meta] [data-row-end]')!;
       expect(end).not.toBeNull();
-      expect([...end.children].map((c) => c.getAttribute('data-r2') !== null ? 'r2' : c.getAttribute('data-r1') !== null ? 'r1' : '?')).toEqual(['r2', 'r1']);
-    }
+      return [...end.children].map((c) => c.getAttribute('data-r2') !== null ? 'r2' : c.getAttribute('data-r1') !== null ? 'r1' : '?');
+    };
+    expect(cols(document.querySelector('[data-project-row="p1"] [data-kit="row"]')!)).toEqual(['r2', 'r1']);
+    // ticket 1801: a quiet chat has no mark, so its empty R2 column goes to the title; the time column (R1) stays on the same right edge.
+    expect(cols(document.querySelector('[data-chat-row="c0"]')!)).toEqual(['r1']);
   });
 
   it('the hover actions are an overlay: the row body never narrows for them (titles are not starved)', () => {
