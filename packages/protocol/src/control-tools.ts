@@ -203,7 +203,7 @@ export const CONTROL_TOOLS: readonly ControlTool[] = [
     maxChars: z.number().int().min(L.briefMinChars).max(L.briefMaxChars).optional(),
   }),
   // A lead chat runs workers through the queue. The per-chat switch decides; one call may name a list.
-  t('idx_worker_start', 'orchestrate', 'change', true, 'Start a worker', 'Hand a task to one worker, or a list of workers, in this chat\'s project. Each starts at once or waits for a free slot. A worker never gets more permission than this chat; its requests come to the person. One approval covers the workers this reply starts.', {
+  t('idx_worker_start', 'orchestrate', 'change', true, 'Start a worker', 'Hand a task to one worker, or a list of workers, in this chat\'s project. Each starts at once or waits for a free slot. A worker never gets more permission than this chat; with no mode named it runs in this chat\'s own mode. its requests come to the person. One approval covers the workers this reply starts.', {
     cli: cli.optional(), task: z.string().min(1).max(4_000).optional().describe('The brief: what to do and what done looks like.'),
     accountId: z.string().min(1).max(128).optional().describe('An account id from idx_accounts_list; empty = that agent\'s first account.'),
     model: z.string().min(1).max(200).optional().describe('A model id from idx_accounts_list for that account; empty = the agent\'s default.'), idempotencyKey,
@@ -254,7 +254,7 @@ export const CONTROL_TOOLS: readonly ControlTool[] = [
   t('idx_chat_open', 'chats', 'change', true, 'Show a chat on the Mac', 'Bring a chat (or a project) to the front in the app, as a notification click would.', {
     chatId: chatId.optional(), projectId: projectId.optional(),
   }),
-  t('idx_chat_create', 'chats', 'undoable', true, 'Start a chat', 'Start a new chat in a project with a CLI, and optionally a model, mode, title and first message. Returns its id. Undo archives it.', {
+  t('idx_chat_create', 'chats', 'undoable', true, 'Start a chat', 'Start a new chat in a project with a CLI, and optionally a model, mode, title and first message. Model, mode, account and effort are optional: left out, the new chat is the same as this chat (same mode; same account, model and effort when it is the same CLI). Returns its id and what it inherited. Undo archives it.', {
     projectId, cli, model: z.string().min(1).max(200).optional().describe('A model the CLI offers; empty = its default.'), mode: mode.optional(), effort: effort.optional(),
     accountId: z.string().min(1).max(128).optional().describe('An account id from idx_accounts_list; empty = the project\'s default.'),
     title: z.string().min(1).max(L.titleMaxChars).optional(), message: z.string().min(1).max(L.textMaxChars).refine((t) => t.trim() !== '', { message: SEND_LATENCY.copy.blank }).optional().describe('First message to send.'), idempotencyKey,

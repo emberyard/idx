@@ -53,6 +53,7 @@ class FakeApp {
   models: Record<string, Array<Record<string, unknown>>> = {};
   leads: Record<string, string> = {};
   defaultMode: string | null = null;
+  confirmedBypass: Record<string, boolean> = {};
   /** Accounts listed before 'personal' (a test that needs several accounts of one agent). */
   firstProfiles: Array<Record<string, unknown>> = [];
 
@@ -94,7 +95,7 @@ class FakeApp {
       }
       case 'profile.list': return [...this.firstProfiles, { id: 'personal', label: 'Personal', provider: 'claude', env: { ANTHROPIC_API_KEY: SECRET }, kind: 'claude-subscription', metered: false }];
       case 'account.models': return { models: this.models[p.id as string] ?? [], source: (this.models[p.id as string] ?? []).length > 0 ? 'cli' : 'none' };
-      case 'safety.get': return { trustByProject: {}, bypassConfirmed: {}, alwaysBypass: false, alwaysBypassIntroduced: false, defaultMode: this.defaultMode, imported: true };
+      case 'safety.get': return { trustByProject: {}, bypassConfirmed: this.confirmedBypass, alwaysBypass: false, alwaysBypassIntroduced: false, defaultMode: this.defaultMode, imported: true };
       case 'session.setChatOptions': { const x = this.s(p.id as string); x.chatOptions = { ...(x.chatOptions ?? {}), ...(p.effort === null ? {} : { effort: p.effort as 'low' }) }; if (p.effort === null) delete x.chatOptions.effort; return x; }
       case 'master.get': return { sessionId: this.leads[p.projectId as string] ?? null };
       case 'master.ensure': {
@@ -993,7 +994,7 @@ describe('IDX-1271 orchestration over the agent server', () => {
     r.lab.on = false;
     const w = await ok(as('s3', 'idx_worker_start', { cli: 'claude', task: 'Write ok', accountId: 'personal' }));
     expect(w).toMatchObject({ status: 'started', workerId: 'w1', chatId: 's2', cli: 'claude' });
-    expect(delegated).toEqual([{ mainId: 's3', task: 'Write ok', cli: 'claude', profileId: 'personal' }]);
+    expect(delegated).toEqual([{ mainId: 's3', task: 'Write ok', cli: 'claude', profileId: 'personal', mode: 'ask' }]);
     expect((await ok(as('s3', 'idx_workers'))).workers).toHaveLength(1);
     expect(await err(as('s1', 'idx_worker_stop', { workerId: 'w1' }), 'not_allowed')).toBe(ORCH_MCP.notYourWorker);
     expect(await err(as('s2', 'idx_worker_start', { cli: 'claude', task: 'more' }), 'not_allowed')).toBe(ORCH_MCP.workerCannotLead);
@@ -1073,6 +1074,30 @@ describe('IDX-1271 orchestration over the agent server', () => {
     on(r, 'dangerous');
     expect(await ok(as('s3', 'idx_chat_create', { projectId: P1, cli: 'claude', mode: 'auto' }))).toMatchObject({ mode: 'accept-edits' });
     expect(await ok(as('s3', 'idx_chat_create', { projectId: P1, cli: 'claude', mode: 'plan' }))).toMatchObject({ mode: 'plan' });
+  });
+
+  it('ticket 1739: a chat an agent starts with no mode named follows the calling chat; an asked mode keeps the old rules', async () => {
+    on(r, 'chats'); // no "Act for me"
+    const set = (id: string, patch: Record<string, unknown>) => Object.assign(r.app.sessions.find((x) => x.id === id)!, patch);
+    // Bypass caller, no mode: child is Bypass without the dangerous switch, and the answer says it was inherited.
+    set('s1', { permissionMode: 'bypass', model: 'm-big', chatOptions: { effort: 'high' } });
+    const d = await ok(as('s1', 'idx_chat_create', { projectId: P1, cli: 'claude' }));
+    expect(d).toMatchObject({ mode: 'bypass', model: 'm-big', inherited: { from: 's1', mode: true, account: true, model: true, effort: true } });
+    expect(r.app.calls.filter((c) => c.method === 'session.create').at(-1)?.params).toMatchObject({ permissionMode: 'bypass', model: 'm-big', profileId: 'personal', chatOptions: { effort: 'high' } });
+    // Explicit Bypass still needs the switch; an explicit other mode is still clamped.
+    expect(await err(as('s1', 'idx_chat_create', { projectId: P1, cli: 'claude', mode: 'bypass' }), 'switch_off')).toBeTruthy();
+    expect(await ok(as('s1', 'idx_chat_create', { projectId: P1, cli: 'claude', mode: 'accept-edits' }))).toMatchObject({ mode: 'ask', modeLowered: { asked: 'accept-edits', used: 'ask' } });
+    // Ask caller, no mode: Ask. Naming a model keeps it and inherits nothing for it.
+    set('s3', { permissionMode: 'ask' });
+    expect(await ok(as('s3', 'idx_chat_create', { projectId: P2, cli: 'claude', model: 'm-x' }))).toMatchObject({ mode: 'ask', model: 'm-x', inherited: { mode: true } });
+    // Another project where Bypass was never confirmed: that project's own default (Ask here); confirmed: Bypass.
+    expect(await ok(as('s1', 'idx_chat_create', { projectId: P2, cli: 'claude' }))).toMatchObject({ mode: 'ask' });
+    r.app.confirmedBypass[P2] = true;
+    expect(await ok(as('s1', 'idx_chat_create', { projectId: P2, cli: 'claude' }))).toMatchObject({ mode: 'bypass' });
+    // Another CLI: no model, account or effort inherited. No calling chat: today's behaviour.
+    const other = await ok(as('s1', 'idx_chat_create', { projectId: P1, cli: 'gemini' }).catch(() => ({ ok: true, data: {} }) as never)).catch(() => ({}) as Record<string, unknown>);
+    expect(other.model ?? null).toBeNull();
+    expect(await ok(r.bridge.call('idx_chat_create', { projectId: P1, cli: 'claude' }))).toMatchObject({ mode: 'ask' });
   });
 
   it('IDX-1411: an agent\'s chat tools keep its ceiling: no message into a chat more permissive than the caller may give; no account the app cannot control', async () => {
@@ -1401,8 +1426,10 @@ describe('IDX-1587 hand-off: attachments, choosing how a Worker runs, changing i
       r.app.defaultMode = null; // never chosen: the app default (Ask first) applies
       await ok(as('s1', 'idx_worker_start', { cli: 'claude', task: 'x', accountId: 'personal', mode: 'accept-edits' }));
       expect(delegated.at(-1)).toMatchObject({ mode: 'ask' });
-      await ok(as('s1', 'idx_worker_start', { cli: 'claude', task: 'no mode asked', accountId: 'personal' }));
-      expect(delegated.at(-1)).not.toHaveProperty('mode');
+      // ticket 1739: no mode named = the lead's own mode (here Run without asking), said in the answer.
+      const inh = await ok(as('s1', 'idx_worker_start', { cli: 'claude', task: 'no mode asked', accountId: 'personal' }));
+      expect(delegated.at(-1)).toMatchObject({ mode: 'bypass' });
+      expect(inh).toMatchObject({ inherited: { from: 's1', mode: true } });
     });
 
     it('the result says which agent and model the coordinator chose', async () => {
