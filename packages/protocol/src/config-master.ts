@@ -437,6 +437,8 @@ export const TOOL_SCOPE: Readonly<Record<string, readonly ToolReach[]>> = {
   idx_work_add: ACT, idx_work_update: ACT, idx_ask_note: ACT, idx_ask_update: ACT, idx_worker_start: ACT, idx_worker_stop: ACT, idx_worker_note: ACT, idx_worker_set: ACT,
   idx_worker_bring_in: ACT, idx_team_lead: ACT, idx_chat_open: ACT, idx_chat_create: ACT, idx_chat_send: ACT, idx_chat_interrupt: ACT, idx_chat_archive: ACT, idx_chat_dismiss_error: ACT,
   idx_chat_rename: ACT, idx_chat_set: ACT, idx_job_stop: ACT, idx_approval_answer: ACT, idx_browser: ACT,
+  // Ticket 1747: organising the sidebar.
+  idx_chat_pin: ACT, idx_chat_put_away: ACT, idx_chat_bring_back: ACT, idx_chat_move: ACT, idx_project_pin: ACT, idx_project_order: ACT, idx_project_rename: ACT, idx_project_colour: ACT, idx_sidebar_fold: ACT,
 };
 const CALLER_INDEX: Readonly<Record<ScopeCaller, number>> = { ordinary: 0, teamLead: 1, ceo: 2 };
 /** The one scope function. A tool with no row is held to `own` (closed by default). */
