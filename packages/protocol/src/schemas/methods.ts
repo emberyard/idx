@@ -297,13 +297,17 @@ export const FilesTreeParams = z.object({
 });
 /** `limit` says why a listing stopped short (IDX-512): the entry cap, or the time box on a huge folder. */
 export const FilesTreeResult = z.object({ root: z.string(), dir: z.string(), entries: z.array(FileEntry), truncated: z.boolean(), limit: z.enum(['entries', 'time']).optional() });
-export const FilesReadParams = z.object({ root: Id, path: Id, as: z.enum(['text', 'base64']).default('text') });
+/** `maxBytes` (ticket 1781): how much of a text file to return from its start (Load more asks for more); absent = the whole file up to the read cap, else the first part. */
+export const FilesReadParams = z.object({ root: Id, path: Id, as: z.enum(['text', 'base64']).default('text'), maxBytes: z.number().int().positive().optional() });
 export const FilesReadResult = z.object({
   path: z.string(),
   size: z.number().int().nonnegative(),
   kind: z.enum(['text', 'binary', 'too_large']),
   encoding: z.enum(['utf8', 'base64']).optional(),
   content: z.string().optional(),
+  /** Ticket 1781: how the text was stored (content is always a string); and, when only the start was read, how many bytes of `size` it covers. */
+  charset: z.enum(['utf8', 'utf16le', 'utf16be', 'latin1']).optional(),
+  shownBytes: z.number().int().nonnegative().optional(),
 });
 /** `owner` = one Files view; its open folders (files.watchDirs) are dropped when it releases the root. */
 export const FilesWatchParams = z.object({ root: Id, on: z.boolean(), owner: Id.optional() });

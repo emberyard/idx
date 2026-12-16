@@ -2,19 +2,20 @@
  * Subsystem E entry point (terminals, files, Gemini driver). `startHost` calls `registerSubsystemE(subsystemEContextFrom(host))`
  * so a host started with no flags serves terminal.*, files.* and runs Gemini sessions. `profile.list` stays A's (router).
  */
-import { CLAUDE_HOOKS, CODE_MODE, DAY_MS, DATA_PERMISSIONS, DEFAULT_PROFILE_ID, GEMINI_TERMINAL, TERMINAL } from '@idx/protocol/config';
+import { CLAUDE_HOOKS, CODE_MODE, DAY_MS, DATA_PERMISSIONS, DEFAULT_PROFILE_ID, FILE_ERRORS, GEMINI_TERMINAL, TERMINAL } from '@idx/protocol/config';
 import { OutputIdle, type ActivityKind } from './terminal/output-idle.js';
 import { ClaudeHookServer, HookSignals, type HookSignal } from './terminal/claude-hooks.js';
 import { accountCustomModels } from './accounts/account-env.js';
 import type { AccountService } from './accounts/account-service.js';
 import type { DriverRegistry } from '@idx/protocol/driver';
 import type { RpcServer } from '@idx/protocol/rpc/server';
+import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
 import { join } from 'node:path';
 import { nodePtySpawn, TerminalStore, type SpawnFn } from '@idx/salvage-pty';
 import { trackedPtySpawn } from './proc/child-registry.js';
 import type { Log } from './context.js';
 import { invalid } from './errors.js';
-import { FilesService, NotAFileError, PathOutsideRootError } from './files/files-service.js';
+import { FilesService, NotAFileError, PathOutsideRootError, fileErrorKind } from './files/files-service.js';
 import { FilesWatcher, WatchRootError } from './files/files-watcher.js';
 import { ProjectRootGuard } from './files/project-roots.js';
 import { revealPath, type ExecFn } from './files/reveal.js';
@@ -174,7 +175,14 @@ export function registerSubsystemE(ctx: SubsystemEContext): SubsystemE {
   ctx.server.handle('terminal.foreground', async (p) => ({ command: await terminals.foreground(p.terminalId) }));
   const guard = new ProjectRootGuard(() => ctx.projectRoots());
   ctx.server.handle('files.tree', (p) => asInvalid(async () => files.tree({ ...p, root: await guard.root(p.root) })));
-  ctx.server.handle('files.read', (p) => asInvalid(async () => files.read({ ...p, root: await guard.root(p.root) })));
+  // Ticket 1780: a failed read says why (data.fileError), so the window shows one plain sentence instead of a guess.
+  ctx.server.handle('files.read', async (p) => {
+    try { return await files.read({ ...p, root: await guard.root(p.root) }); } catch (err) {
+      const kind = fileErrorKind(err);
+      if (kind !== null) throw new RpcError(RpcErrorCode.InvalidParams, FILE_ERRORS.copy[kind], { fileError: kind });
+      return asInvalid(() => Promise.reject(err));
+    }
+  });
   ctx.server.handle('files.watch', (p) => asInvalid(async () => watcher.set(await guard.root(p.root), p.on, p.owner)));
   ctx.server.handle('files.watchDirs', (p) => asInvalid(async () => watcher.setDirs(await guard.root(p.root), p.owner, p.dirs)));
   ctx.server.handle('files.reveal', (p) => asInvalid(async () => {

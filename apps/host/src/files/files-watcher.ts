@@ -209,6 +209,8 @@ export class FilesWatcher {
   }
 
   #open(root: string, slot: Slot, dir: string): void {
+    // Ticket 1779: a folder reached through a symbolic link is never watched (it may lead out of the project, or back into it: a loop).
+    if (dir !== '' && this.#viaLink(root, dir)) return
     let w: FSWatcher
     try {
       w = this.#watch(dir === '' ? root : join(root, dir), { persistent: false })
@@ -246,6 +248,15 @@ export class FilesWatcher {
       }
       if (!slot.timer) slot.timer = setTimeout(() => { slot.timer = null; void this.#flush(root, slot) }, this.#debounceMs)
     })
+  }
+
+  #viaLink(root: string, dir: string): boolean {
+    let at = root
+    for (const part of dir.split('/')) {
+      at = join(at, part)
+      try { if (lstatSync(at).isSymbolicLink()) return true } catch { return false }
+    }
+    return false
   }
 
   async #flush(root: string, slot: Slot): Promise<void> {

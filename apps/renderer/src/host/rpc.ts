@@ -79,13 +79,14 @@ export type WireWindow = Omit<ProtocolWindow, 'layout'> & { layout: PanelLayout 
 export type PanelTab = 'files' | 'browser' | 'diff' | 'terminal' | 'details' | 'reports' | 'info' | 'agents' | 'work';
 export type ConnectionStatus = 'connecting' | 'open' | 'closed';
 /** `other` = socket, FIFO or device: listed, never readable. */
-export interface FileNode { name: string; path: string; kind: 'file' | 'dir' | 'other'; size?: number; children?: FileNode[] }
+export interface FileNode { name: string; path: string; kind: 'file' | 'dir' | 'other'; size?: number; children?: FileNode[]; /** Ticket 1779: a symbolic link: where it leads, and whether that is outside the project or missing. */ link?: { target: string; outside: boolean; broken: boolean } }
 /** A folder listing. `truncated` (ticket 512) says why it stopped short: the host's entry cap, or its time box on a very large folder. */
 export type FileList = FileNode[] & { truncated?: 'entries' | 'time' };
 /** What the host can keep live for a project. `fallback` = too big to watch fully: folders refresh on open and on window focus. */
 export interface FilesWatchState { fallback: 'budget' | 'emfile' | null }
 export type FileContent =
-  | { kind: 'text'; text: string }
+  /** `partial` (ticket 1781): only the first `shown` of `total` bytes were read. */
+  | { kind: 'text'; text: string; partial?: { shown: number; total: number } }
   | { kind: 'binary'; mime: string; size: number }
   | { kind: 'too_large'; size: number };
 /** One watched-filesystem change, path relative to the watched root. */
@@ -544,7 +545,7 @@ export interface RpcMap {
   'files.tree': { params: { root: string; dir?: string; depth?: number }; result: FileList };
   /** The Files filter's one-shot listing (wire: files.tree at `depth`); `truncated` = the host hit its entry cap. */
   'files.scan': { params: { root: string; depth: number }; result: { entries: FileNode[]; truncated: boolean } };
-  'files.read': { params: { root: string; path: string }; result: FileContent };
+  'files.read': { params: { root: string; path: string; maxBytes?: number }; result: FileContent };
   /** Refcounted per root on the host: `on: false` releases this view's hold. */
   'files.watch': { params: { root: string; on: boolean; owner?: string }; result: FilesWatchState | void };
   /** ticket 512: the folders this view has open (project-relative); the host watches the root level plus these, under a budget. */

@@ -1,4 +1,4 @@
-import { DETAILS, FILE_OPEN } from '#config';
+import { DETAILS, FILE_ERRORS, FILE_OPEN } from '#config';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import type { FileContent, Message, Part } from '../host/rpc';
@@ -33,7 +33,7 @@ const state = (messages: Message[], extra: Record<string, unknown> = {}) => ({
 });
 const openFile = (path: string) => detailsMemory.open('s1', { kind: 'file', id: path });
 const view = (files: Record<string, FileContent | Error>, messages: Message[] = base()) => {
-  const client = createFakeHost({ 'files.read': ({ path }) => { const f = files[path]; if (f instanceof Error) throw f; if (!f) throw new Error('ENOENT: no such file'); return f; } });
+  const client = createFakeHost({ 'files.read': ({ path }) => { const f = files[path]; if (f instanceof Error) throw f; if (!f) throw Object.assign(new Error('Invalid params'), { data: { fileError: 'not-found' } }); return f; } });
   return renderWithIdx(<DetailsView projectId="p1" />, { state: state(messages), client });
 };
 
@@ -70,7 +70,7 @@ describe('ticket 263: a file opens in Details with Preview, Source and Changes',
     a.unmount();
     openFile(`${ROOT}/gone.md`);
     const b = view({});
-    expect(await screen.findByText(DETAILS.file.copy.gone)).toBeInTheDocument();
+    expect(await screen.findByText(FILE_ERRORS.copy['not-found'])).toBeInTheDocument();
     b.unmount();
     openFile(`${ROOT}/big.txt`);
     const c = view({ 'big.txt': { kind: 'too_large', size: 3 * 1024 * 1024 } });

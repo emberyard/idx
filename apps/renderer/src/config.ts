@@ -156,3 +156,5 @@ export type { InfoTabId } from '@idx/protocol/config';
 export { STEP_ROWS } from '@idx/protocol/config';
 export { NO_ANSWER } from '@idx/protocol/config';
 export { PINNED_MARK } from '@idx/protocol/config';
+export { FILES, FILE_ERRORS, FILE_ERROR_KINDS } from '@idx/protocol/config';
+export type { FileErrorKind } from '@idx/protocol/config';
