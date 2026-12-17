@@ -1,4 +1,5 @@
 import { RestartSheet } from '../shell/RestartSheet';
+import { showBrowserHere } from './browserShow';
 import { HOST_WINDOW, OBSERVABILITY } from '#config';
 import { LogViewer } from '../settings/LogViewer';
 import { TrafficInset } from '../lib/useTrafficInset';
@@ -222,15 +223,12 @@ function useDesktopSignals() {
     const offDocked = preload().views.onDocked((v) => { void actions.adoptDockedView(v); });
     // ticket 104: "New chat in this project" from another window: the chat starts here, composer focused.
     const offNewChat = preload().onNewChatIn(({ projectId }) => { void actions.startNewChatHere(projectId); });
+    // ticket 1812: a chat drives the browser in the background; the panel shows only when its project is already in front.
     const offBrowser = preload().onBrowserShow(({ projectId }) => {
-      void (async () => {
-        if (store.getState().activeProjectId !== projectId) {
-          try { await actions.openProject(projectId); } catch { /* the pane still opens for the project that is up */ }
-        }
-        const key = paneKey(store.getState());
-        if (key) usePaneStore.getState().set(key, openPane(usePaneStore.getState().get(key), 'browser', { cols: 1, rows: 1 }));
-        actions.openPanel('browser');
-      })();
+      if (!showBrowserHere(store.getState().activeProjectId, projectId)) return;
+      const key = paneKey(store.getState());
+      if (key) usePaneStore.getState().set(key, openPane(usePaneStore.getState().get(key), 'browser', { cols: 1, rows: 1 }));
+      actions.openPanel('browser');
     });
     // ticket 165: a move or Bring Here targeted this locked window; and the lock map follows the windows.
     const offUnlock = preload().onUnlockPrompt(({ projectId }) => { actions.askUnlock(projectId); });
