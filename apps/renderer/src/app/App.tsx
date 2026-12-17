@@ -223,7 +223,7 @@ function useDesktopSignals() {
     const offDocked = preload().views.onDocked((v) => { void actions.adoptDockedView(v); });
     // ticket 104: "New chat in this project" from another window: the chat starts here, composer focused.
     const offNewChat = preload().onNewChatIn(({ projectId }) => { void actions.startNewChatHere(projectId); });
-    // IDX-1812: a chat drives the browser in the background; the panel shows only when its project is already in front.
+    // ticket 1812: a chat drives the browser in the background; the panel shows only when its project is already in front.
     const offBrowser = preload().onBrowserShow(({ projectId }) => {
       if (!showBrowserHere(store.getState().activeProjectId, projectId)) return;
       const key = paneKey(store.getState());
