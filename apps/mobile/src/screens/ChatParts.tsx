@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Linking, ScrollView, Share, StyleSheet, useWindowDimensions, View } from 'react-native';
+import * as Clipboard from 'expo-clipboard';
+import { Linking, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { PERF_ON, perfCount } from '../perfCount';
 import { parseMarkdown, splitFences, type Inline, type ListItem } from '@idx/phone-core';
 import { PHONE_CHAT_V2 } from '@idx/protocol/config';
@@ -16,11 +17,10 @@ const WIDE = 48;
 /** Lines of a code block drawn before "Show N more". */
 export const CODE_SHOWN = 40;
 
-/** Copies when the page has a clipboard; otherwise opens the share sheet, which includes Copy. */
+/** Puts the text on the iPhone clipboard. It resolves only after the copy happened and rejects when it did not (ticket 1819). */
 export async function copyText(text: string): Promise<void> {
-  const nav = (globalThis as { navigator?: { clipboard?: { writeText?: (s: string) => Promise<void> } } }).navigator;
-  if (nav?.clipboard?.writeText) { await nav.clipboard.writeText(text); return; }
-  await Share.share({ message: text });
+  const ok = await Clipboard.setStringAsync(text);
+  if (!ok) throw new Error('copy failed');
 }
 
 /** A wrap chance inside a long unbroken token. The characters stay the same; copy still reads the original text. */
@@ -45,7 +45,7 @@ function Inlines({ items, color, style }: { items: Inline[]; color: string; styl
           );
         }
         return (
-          <T key={i} style={[TYPE.code, st.link, { color: c.link }]} accessibilityRole="link" onPress={() => void copyText(part.s)}>{breakUnbroken(part.s)}</T>
+          <T key={i} style={[TYPE.code, st.link, { color: c.link }]} accessibilityRole="link" onPress={() => void copyText(part.s).catch(() => undefined)}>{breakUnbroken(part.s)}</T>
         );
       })}
     </T>
@@ -98,7 +98,7 @@ export function CodeBlock({ text, lang, open }: { text: string; lang?: string; o
             <T style={[TYPE.footnote, { color: c.foreground }]}>{PHONE_NATIVE.chat.fullScreen}</T>
           </Press>
         ) : null}
-        <Press onPress={() => { void copyText(text).then(() => setCopied(true)); }} testID="code-copy" label={C.copyCode} style={st.inkHit}>
+        <Press onPress={() => { void copyText(text).then(() => setCopied(true), () => undefined); }} testID="code-copy" label={C.copyCode} style={st.inkHit}>
           <T style={[TYPE.footnote, { color: c.foreground }]}>{copied ? C.copied : C.copyCode}</T>
         </Press>
       </View>
@@ -118,7 +118,7 @@ export function CodeBlock({ text, lang, open }: { text: string; lang?: string; o
       {full ? <Sheet visible tall onClose={() => setFull(false)} testID="code-sheet">
         <View style={[st.sheetHead]}>
           <T style={[TYPE.headline, s.grow, { color: c['foreground-strong'] }]}>{label}</T>
-          <Press onPress={() => void copyText(text)} testID="code-sheet-copy" label={C.copyCode} style={st.inkHit}>
+          <Press onPress={() => void copyText(text).catch(() => undefined)} testID="code-sheet-copy" label={C.copyCode} style={st.inkHit}>
             <T style={[TYPE.subhead, { color: c.foreground }]}>{C.copyCode}</T>
           </Press>
         </View>

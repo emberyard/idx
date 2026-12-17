@@ -511,7 +511,7 @@ function ThreadRowBody({ item }: { item: ThreadItem }) {
   const answer = item.pieces.flatMap((p) => (p.kind === 'prose' ? [p.text] : [])).join('\n').trim();
   return (
     <ContextMenu triggerTestID="msg-agent" style={st.agent} opensOn="manual" items={answer ? [
-      { id: 'copy', title: C.copyAnswer, onPress: () => void copyText(answer) },
+      { id: 'copy', title: C.copyAnswer, onPress: () => void copyText(answer).catch(() => undefined) },
       { id: 'share', title: C.share, onPress: () => void Share.share({ message: answer }) },
     ] : []}>
       {(open) => <><AnswerLabel /><TurnBody pieces={item.pieces} {...(answer ? { onMenu: open } : {})} /></>}

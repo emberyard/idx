@@ -166,6 +166,8 @@ export const PHONE_WEB = {
       replyInstead: 'Reply instead…',
       /** IDX-1592 area 1: under a pinned request while the keyboard is up. */
       replyingInstead: 'Replying instead of answering. Nothing is allowed yet.',
+      /** Ticket 1819: the pinned request shows one line; this says how much of the command is not shown, and that Review shows it all. */
+      pinMoreLines: (n: number): string => `${n === 1 ? '1 more line' : `${n} more lines`} not shown. Review to read it all.`,
       send: 'Send',
       stop: 'Stop',
       offline: 'Your Mac is not reachable. A message you send waits here until it is back.',

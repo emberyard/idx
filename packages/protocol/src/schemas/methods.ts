@@ -795,6 +795,8 @@ export const methods = {
     params: z.object({ deviceId: Id, action: z.enum(['setMode', 'create', 'quickStart', 'answer']), target: z.string().regex(/^[A-Za-z0-9_-]{1,100}$/) }),
     result: z.object({ id: z.string(), message: z.string(), actionText: z.string(), expiresAtSec: z.number().int(), macId: z.string() }),
   },
+  /** Ticket 1819: the calling phone asks the Mac to remove its own device row (the guard sets `deviceId` to the caller). Answers before the socket is closed. */
+  'phone.forgetSelf': { params: z.object({ deviceId: Id }), result: z.object({ ok: z.literal(true) }) },
   'phone.alerts.get': { params: z.object({ deviceId: Id }), result: PhoneAlerts },
   'phone.alerts.set': {
     params: z.object({ deviceId: Id, enabled: z.boolean().optional(), kinds: PhoneAlertKinds.partial().optional(), reset: z.literal(true).optional() }),

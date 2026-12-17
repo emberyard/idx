@@ -1,4 +1,4 @@
-import type { FileChange, Message } from '@idx/protocol/schemas';
+import type { ChatResult, FileChange, Message } from '@idx/protocol/schemas';
 
 /** Longest summary shown on a result card before it is cut (the full answer is one tap away). */
 export const SUMMARY_MAX_CHARS = 280;
@@ -43,6 +43,19 @@ export interface ResultCard {
   at: number;
   summary: string | null;
   files: FileChange[];
+}
+
+/**
+ * Ticket 1819: the Mac's one-call answer (`session.results`) as the same cards the Results screen draws, keyed by chat. A chat the Mac
+ * did not list has no entry. A reply with no written answer (`replyId` null) is not a result.
+ */
+export function cardsFromResults(results: readonly ChatResult[]): Record<string, ResultCard> {
+  const out: Record<string, ResultCard> = {};
+  for (const r of results) {
+    if (r.replyId === null || out[r.sessionId]) continue;
+    out[r.sessionId] = { sessionId: r.sessionId, messageId: r.replyId, at: r.finishedAt, summary: r.spokenSummary, files: r.files.list.map((f) => ({ path: f.path, add: f.add, del: f.del })) };
+  }
+  return out;
 }
 
 /** The latest finished answer of a chat: its summary and the files the turn changed (the last `files_changed` after it). */

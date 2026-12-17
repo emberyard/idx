@@ -28,6 +28,7 @@ import type { Permission, PermissionDecision } from '@idx/protocol/schemas';
 import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
 import { allowSentHaptic, denyHaptic } from '../haptic';
 import { bindAllowSender, pendingAllows, PendingAllowToast } from '../safeAllow';
+import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import { copyText } from '../screens/ChatParts';
 import { useApp } from '../store';
 import { BIG, CHROME_SCALE, HAIRLINE, HIT, RADIUS, SEMIBOLD, SPACE, TYPE, useTheme, type Palette } from '../theme';
@@ -124,7 +125,7 @@ export function CommandWell({ text, full, testID = 'command' }: { text: string; 
   const moreLabel = open ? P.showLess : `${P.showAll} · ${PHONE_NATIVE.needs.moreLines(lines - COMMAND_FOLD_LINES)}`;
   // Phone v2: the command sits in the kit well (no header row); copy is a quiet icon in its corner; a long one folds with a fade.
   return (
-    <CodeWell text={text} testID={testID} onCopy={() => void copyText(text)} copyLabel={C.copyCode} lines={shown ? undefined : COMMAND_FOLD_LINES}
+    <CodeWell text={text} testID={testID} onCopy={() => void copyText(text).catch(() => undefined)} copyLabel={C.copyCode} lines={shown ? undefined : COMMAND_FOLD_LINES}
       footer={
         <>
           {!shown ? (
@@ -178,6 +179,8 @@ export function Approval({ p, sessionId, conn, more, sheet, openSheet: openSheet
     bindAllowSender((item) => {
       void conn.call('session.answerPermission', { id: item.sessionId, permissionId: item.requestId, decision: 'allow' }).catch((e: unknown) => {
         setError(e instanceof Error ? e.message : String(e));
+        // Ticket 1819: if the person has left this chat by now, the Inbox shows the failure instead of nothing.
+        useApp.setState({ inboxNote: PHONE_V2.copy.approveFailed });
       });
     });
   }, [conn]);

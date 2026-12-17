@@ -1779,6 +1779,9 @@ export const PHONE_REMOTE = {
       putAway: (n: number): string => `${n} archived`,
       project: 'Project',
       noResults: 'No finished answers yet.',
+      /** Ticket 1819: the Mac did not answer; this is not the same as nothing having finished. */
+      resultsFailed: 'Could not load results.',
+      resultsFailedHint: 'Pull down to try again.',
       resultsEmpty: 'Finished chats appear here.',
       summaryMissing: 'Open the chat to read the answer.',
       lastSeen: (when: string): string => `Mac unreachable since ${when}`,
@@ -1849,6 +1852,8 @@ export const PHONE_REMOTE = {
     'phone.alerts.get', 'phone.alerts.set', 'phone.alerts.subscribe', 'phone.alerts.unsubscribe', 'phone.alerts.test',
     // IDX-1134: Android alerts. A phone that does not advertise `alerts-fcm` is refused these and never sees `fcm` on phone.alerts.*.
     'phone.alerts.fcm.get', 'phone.alerts.fcm.subscribe', 'phone.alerts.fcm.unsubscribe',
+    // Ticket 1819: "Forget this Mac" on the phone also removes this phone's own row on the Mac. Device-scoped: only the calling phone, never another.
+    'phone.forgetSelf',
     // IDX-698: the phone shows snoozed chats and can Wake one. IDX-746: Later on a Needs-you row uses the same snooze (`wakeAt: null` = until it replies).
     'snooze.list', 'snooze.wake', 'snooze.set',
     // IDX-674 P0: read-only results. A finished answer's short summary and files (`session.result`), what finished while you were away
@@ -1872,7 +1877,7 @@ export const PHONE_REMOTE = {
     'phone.stepUp.start',
   ] as const,
   /** Methods about the calling phone itself: the gateway overwrites `deviceId` with the paired device's own id (a phone never names another). */
-  deviceScoped: ['phone.alerts.get', 'phone.alerts.set', 'phone.alerts.subscribe', 'phone.alerts.unsubscribe', 'phone.alerts.test', 'phone.alerts.fcm.get', 'phone.alerts.fcm.subscribe', 'phone.alerts.fcm.unsubscribe', 'phone.attachment.put', 'phone.stepUp.start'] as const,
+  deviceScoped: ['phone.alerts.get', 'phone.alerts.set', 'phone.alerts.subscribe', 'phone.alerts.unsubscribe', 'phone.alerts.test', 'phone.alerts.fcm.get', 'phone.alerts.fcm.subscribe', 'phone.alerts.fcm.unsubscribe', 'phone.forgetSelf', 'phone.attachment.put', 'phone.stepUp.start'] as const,
   /** Host events a phone receives. */
   events: ['session.event', 'attention.changed', 'project.changed', 'project.removed', 'snooze.changed', 'limitResume.changed', 'pr'] as const,
   /** Chat kinds a phone may start (Antigravity is terminal-only; plain shells are not chats). */

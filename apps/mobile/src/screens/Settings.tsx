@@ -67,9 +67,9 @@ export function SettingsScreen({ conn, origin }: { conn: Connection; origin: str
   const profiles = useApp((x) => x.profiles);
   const glance = usageTopLine(usage, Date.now(), { profiles, usage: accountUsage });
   const remove = () => {
-    Alert.alert(S.removeMac, C.revokeConfirm, [
+    Alert.alert(S.removeMac, NS.forgetConfirm, [
       { text: C.keep, style: 'cancel' },
-      { text: C.revoke, style: 'destructive', onPress: () => void unpairMac(origin) },
+      { text: C.revoke, style: 'destructive', onPress: () => void unpairMac(origin, conn) },
     ]);
   };
   return (

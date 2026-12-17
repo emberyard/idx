@@ -29,3 +29,10 @@ jest.mock('expo-speech-recognition', () => {
   global.__speech = api;
   return { ExpoSpeechRecognitionModule: api };
 });
+
+// Ticket 1819: a fake clipboard. A test reads `global.__clipboard.text`, or sets `.fail` to make a copy fail.
+jest.mock('expo-clipboard', () => {
+  const api = { text: null, fail: false, setStringAsync: jest.fn(async (t) => { if (api.fail) return false; api.text = t; return true; }) };
+  global.__clipboard = api;
+  return api;
+});

@@ -86,7 +86,7 @@ function ToolBody({ card }: { card: ToolCardData }) {
         <View style={st.outHead}>
           {out.hidden > 0 ? <T style={[TYPE.footnote, { color: c['well-muted'] }]} testID="output-hidden">{C.earlierLines(out.hidden)}</T> : <View />}
           {out.lines.length > 0 ? (
-            <Press onPress={() => void copyText(out.lines.join('\n'))} testID="output-copy" label={C.copyOutput} style={{ minHeight: HIT, justifyContent: 'center' }}>
+            <Press onPress={() => void copyText(out.lines.join('\n')).catch(() => undefined)} testID="output-copy" label={C.copyOutput} style={{ minHeight: HIT, justifyContent: 'center' }}>
               <T style={[TYPE.footnote, { color: c.foreground }]}>{C.copyCode}</T>
             </Press>
           ) : null}
