@@ -1,5 +1,4 @@
 import { Folder, FolderOpen, MessageSquare } from 'lucide-react';
-import { FolderFlask, FolderOpenFlask } from './SandboxIcons';
 import type { Project } from '../host/rpc';
 import { isQuickChat, isSandbox, SANDBOX_LABEL } from '../store/selectors';
 import { Badge, Tooltip } from '../ui';
@@ -8,10 +7,10 @@ import { useProjectAccent } from '../lib/projectAccent';
 
 /**
  * ticket 108/113: one glyph per kind of place, the same on every surface (strip tab, sidebar row, Home, browsers, ⌘K):
- * a folder project, a sandbox project ((the app owns its folder)) and a quick chat.
+ * a folder for every project (ticket 1815: a sandbox is the same plain folder, no special mark) and a quick chat.
  */
 export function PlaceIcon({ project, className, open = false }: { project: Pick<Project, 'kind' | 'quick'> & { id?: string } | undefined; className?: string; /** ticket 1757: a folder or sandbox project that is open in the list draws the open folder (the state, in the one icon of its row). */ open?: boolean }) {
-  const Icon = isQuickChat(project) ? MessageSquare : isSandbox(project) ? (open ? FolderOpenFlask : FolderFlask) : open ? FolderOpen : Folder;
+  const Icon = isQuickChat(project) ? MessageSquare : open ? FolderOpen : Folder;
   const accent = useProjectAccent(project?.id);
   // ticket 424: one calm folder colour for every project (token `project-icon`); a colour only when the person picked one for this project.
   const icon = <Icon aria-hidden data-kind={isQuickChat(project) ? 'quick' : project?.kind} data-project-icon={accent ? '' : undefined} data-project-colour={accent?.slot ?? undefined} className={className}
