@@ -115,6 +115,8 @@ export const PHONE_WEB = {
     startChat: 'Start a chat',
     /** A finished chat whose reply had no sentence. */
     noMessage: 'Done. No message from the agent.',
+    /** Ticket 1818: the line under a Done row while the Mac has not yet said what the answer was. */
+    resultLoading: 'Loading the answer',
     willSend: 'Will send next',
     editQueued: 'Edit',
     removeQueued: 'Remove',
