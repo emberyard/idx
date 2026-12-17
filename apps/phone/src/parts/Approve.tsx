@@ -90,6 +90,19 @@ export function settleAnswerFailure(err: unknown, requestId: string, decision: P
   return friendlyRpc(raw).text;
 }
 
+/**
+ * Ticket 1818: Deny on the undo row goes through the same settling as the card. A Deny that did not reach the Mac is kept as unsent,
+ * so the request's card says so and offers Try again; it never looks as if the Deny worked.
+ */
+async function denyFromToast(conn: ReturnType<typeof useConn>, sessionId: string, requestId: string): Promise<void> {
+  try {
+    await conn.call('session.answerPermission', { id: sessionId, permissionId: requestId, decision: 'deny' });
+    clearAnswerUnsent(requestId);
+  } catch (e) {
+    if (settleAnswerFailure(e, requestId, 'deny') !== null) markAnswerUnsent(requestId, 'deny');
+  }
+}
+
 const pendingAllows = createPendingAllows((item) => {
   bumpAllows();
   allowSender(item);
@@ -155,7 +168,7 @@ function AllowToast({ rows, batch }: { rows: readonly ArmedAllow[]; batch: boole
     <div data-batch={batch ? first.batchId ?? '' : undefined}>
       <Toast variant="undo" data-testid={APPROVAL_TEST_IDS.undo} actionLabel={row.undo} actionTestId={APPROVAL_TEST_IDS.undoButton} onAction={undo}>{row.line}</Toast>
       {titles.length > 0 ? <ul data-testid="allow-undo-list">{titles.map((title) => <li key={title}>{title}</li>)}</ul> : null}
-      <Button small variant="quiet" data-testid={APPROVAL_TEST_IDS.deny} onClick={() => { pendingAllows.deny(first.requestId); bumpAllows(); void conn.call('session.answerPermission', { id: first.sessionId, permissionId: first.requestId, decision: 'deny' }); }}>{PHONE_WORDS.buttons.deny}</Button>
+      <Button small variant="quiet" data-testid={APPROVAL_TEST_IDS.deny} onClick={() => { pendingAllows.deny(first.requestId); bumpAllows(); void denyFromToast(conn, first.sessionId, first.requestId); }}>{PHONE_WORDS.buttons.deny}</Button>
       <Button small variant="quiet" data-testid={APPROVAL_TEST_IDS.runNow} onClick={runNow}>{row.runNow}</Button>
     </div>
   );

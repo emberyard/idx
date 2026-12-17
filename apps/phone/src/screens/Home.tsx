@@ -114,9 +114,12 @@ function PrWord({ id }: { id: string }) {
 }
 
 /** The one-line summary of a finished answer: its own first sentence, else Finished / Stopped with an error. */
-function doneLine(session: Session, r: ChatResult | undefined, failed: boolean): string {
+function doneLine(session: Session, r: ChatResult | undefined, failed: boolean, loaded: boolean): string | null {
   if (failed) return r?.outcome === 'failed' || !r ? PHONE_WORDS.state.failed : r.spokenSummary ?? PHONE_WORDS.state.failed;
-  return r?.spokenSummary ?? W.noMessage;
+  // Ticket 1818: "no message" is only true once the Mac has answered and this chat's result is there with no sentence. Before that the line says it is loading; a chat finished before the last Clear has no result here and says nothing.
+  if (!loaded) return W.resultLoading;
+  if (!r) return null;
+  return r.spokenSummary ?? W.noMessage;
 }
 
 /**
@@ -131,6 +134,7 @@ export function Home() {
   const attention = usePhone((s) => s.attention);
   const snoozes = usePhone((s) => s.snoozes);
   const catchUp = usePhone((s) => s.catchUp ?? []);
+  const catchUpLoaded = usePhone((s) => s.catchUpLoaded === true);
   const loadedAt = usePhone((s) => s.loadedAt);
   const state = usePhone((s) => s.conn);
   const known = useListsKnown();
@@ -279,7 +283,7 @@ export function Home() {
                         <RowLink size="lg" href={hrefOf({ name: 'chat', id: session.id })} aria-current={here(session.id)} data-unread={unread || undefined} data-testid="done-row">
                           <RowMain>
                             <RowTitle dir="auto">{session.title || GLOSSARY.newChat}</RowTitle>
-                            <RowSummaryText dir="auto" danger={failed}>{doneLine(session, r, failed)}</RowSummaryText>
+                            {(() => { const line = doneLine(session, r, failed, catchUpLoaded); return line ? <RowSummaryText dir="auto" danger={failed} data-testid="done-line">{line}</RowSummaryText> : null; })()}
                             <PrWord id={session.id} />
                             <MacRowParts session={session} />
                             {unread ? <Badge status="new" data-testid="chat-unread">{PHONE_WORDS.state.new_reply}</Badge> : null}

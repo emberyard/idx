@@ -123,7 +123,10 @@ export function ChatScreen({ id }: { id: string }) {
   const keyboardHeight = useKeyboardHeight();
   const [sending, setSending] = useState(false);
   /** The text of a send that failed, kept so Try again resends exactly that. */
-  const [failedText, setFailedText] = useState<string | null>(null);
+  // Ticket 1818: every refused message is kept (a queued one the Mac refuses never replaces an earlier one); Retry works on the first.
+  const [failedList, setFailedList] = useState<readonly string[]>([]);
+  const failedText = failedList[0] ?? null;
+  const addFailed = (t: string) => setFailedList((l) => (l.includes(t) ? l : [...l, t]));
   /** The message this phone sent last (by id, from the host's answer): only it says "Sent". The Mac's clock is never compared with the phone's. */
   const [sentId, setSentId] = useState<string | null>(null);
   const [dropping, setDropping] = useState(false);
@@ -251,9 +254,9 @@ export function ChatScreen({ id }: { id: string }) {
   const submit = async (t: string, alreadyQueued = false): Promise<'sent' | 'queued' | 'failed'> => {
     // IDX-1529: too long for the phone is said in words, not as the Mac's schema refusal; the text stays in the box.
     const tooLong = phoneTooLong(t);
-    if (tooLong) { setError(tooLong); return 'failed'; }
+    if (tooLong) { setError(tooLong); if (alreadyQueued) addFailed(t); return 'failed'; }
     setSending(true);
-    setFailedText(null);
+    setFailedList((l) => l.filter((x) => x !== t));
     setError(null);
     try {
       const r = await conn.call('session.send', { id, input: { text: t } }) as { messageId?: string } | undefined;
@@ -272,7 +275,7 @@ export function ChatScreen({ id }: { id: string }) {
       }
       setError(raw);
       markFailedSend(id);
-      setFailedText(t);
+      addFailed(t);
       return 'failed';
     } finally {
       setSending(false);
@@ -317,11 +320,14 @@ export function ChatScreen({ id }: { id: string }) {
     const next = queued[0]!;
     flushing.current = true;
     void submit(next, true).then((how) => {
-      if (how !== 'sent') return;
+      // Ticket 1818: a message the Mac refused leaves the queue (submit kept it as the failed send, with Retry), so it never blocks the ones behind it and is never sent twice.
+      if (how !== 'sent' && how !== 'failed') return;
       // The queue may have grown while this send was in flight. Drop this text from the latest list, not the snapshot this effect closed over.
       const latest = readOutbox()[id] ?? [];
       const at = latest.indexOf(next);
       if (at < 0) return;
+      // The next head goes out as soon as the shorter queue renders, so the guard is released first.
+      flushing.current = false;
       remember([...latest.slice(0, at), ...latest.slice(at + 1)]);
     }).finally(() => { flushing.current = false; });
   }, [online, queued.length, id]);
@@ -456,13 +462,13 @@ export function ChatScreen({ id }: { id: string }) {
           <div className="run-after" data-testid="run-after-error">
             <p role="status">{messages.some((m) => m.parts.some((p) => p.type === 'task' && p.status === 'running')) ? LIVE_STATUS.copy.stillWorking : LIVE_STATUS.copy.stoppedWaiting}</p>
             <div className="run-after-actions">
-              <Button variant="primary" data-testid="error-retry" onClick={() => {
+              <Button variant="primary" data-testid="error-retry" disabled={sending} onClick={() => {
+                // Ticket 1818: the same send path as the box (busy state, offline queue, error words). Pictures are Mac file paths a phone may not send: the text goes again.
                 const last = [...messages].reverse().find((m) => m.role === 'user');
                 const text = last?.parts.map((p) => (p.type === 'text' ? p.text : '')).join('\n').trim();
-                const images = last?.parts.flatMap((p) => (p.type === 'image' ? [p.path] : [])) ?? [];
-                if (text) void conn.call('session.send', { id, input: { text, ...(images.length > 0 ? { images } : {}) } }).catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)));
+                if (text) void submit(text);
               }}>{STOP_ERROR.retry}</Button>
-              <Button data-testid="error-ask-fix" onClick={() => { void conn.call('session.send', { id, input: { text: W.runError.askFixText } }).catch((e: unknown) => setError(e instanceof Error ? e.message : String(e))); }}>{PHONE_WORDS.buttons.askFix}</Button>
+              <Button data-testid="error-ask-fix" disabled={sending} onClick={() => { void submit(W.runError.askFixText); }}>{PHONE_WORDS.buttons.askFix}</Button>
             </div>
           </div>
         ) : null}
