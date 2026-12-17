@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState } from 'react';
-import { ScrollView, StyleSheet } from 'react-native';
-import { latestResult, unreadIds, type Connection, type ResultCard } from '@idx/phone-core';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { RefreshControl, ScrollView, StyleSheet } from 'react-native';
+import { cardsFromResults, unreadIds, type Connection, type ResultCard } from '@idx/phone-core';
 import { GLOSSARY, PHONE_REMOTE } from '@idx/protocol/config';
 import { back, go, useApp } from '../store';
 import { SPACE } from '../theme';
@@ -28,18 +28,32 @@ export function ResultsScreen({ conn }: { conn: Connection }) {
   const [cards, setCards] = useState<Record<string, ResultCard | null>>({});
   // IDX-1354: until the Mac has answered, the list is loading, not empty (it said "No finished answers yet" and then jumped to rows).
   const [loaded, setLoaded] = useState(false);
+  // Ticket 1819: a failed read is an error with a way to retry, never "No finished answers yet".
+  const [failed, setFailed] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
   const ids = finished.map((x) => x.id).join(',');
+  const live = useRef(true);
+  useEffect(() => { live.current = true; return () => { live.current = false; }; }, []);
 
+  /** One `session.results` call (not one `session.messages` per chat). `since: 0` = every live chat's latest answer, newest first. */
+  const load = useCallback(async () => {
+    try {
+      const r = await conn.call('session.results', { since: 0, limit: PHONE_REMOTE.results.catchupMax });
+      if (!live.current) return;
+      setCards(cardsFromResults(r));
+      setFailed(false);
+    } catch {
+      if (live.current) setFailed(true);
+    } finally {
+      if (live.current) setLoaded(true);
+    }
+  }, [conn]);
   useEffect(() => {
     if (!online) return;
-    let live = true;
-    void Promise.all(finished.map(async (x) => {
-      const r = await conn.call('session.messages', { id: x.id, limit: RESULT_PAGE }).catch(() => null);
-      return [x.id, r ? latestResult(x.id, r.messages) : null] as const;
-    })).then((rows) => { if (live) { setCards(Object.fromEntries(rows)); setLoaded(true); } });
-    return () => { live = false; };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- reload when the list of chats changes, not on every event
-  }, [conn, online, ids]);
+    void load();
+    // reload when the list of chats changes, not on every event
+  }, [load, online, ids]);
+  const refresh = async () => { setRefreshing(true); await load(); setRefreshing(false); };
 
   const shown = finished.filter((x) => cards[x.id]);
   const projectOf = (pid: string) => projects.find((p) => p.id === pid);
@@ -47,8 +61,10 @@ export function ResultsScreen({ conn }: { conn: Connection }) {
     <Screen testID="screen-results">
       <NavBar title={N.results} onBack={back} backLabel={A.back} />
       <ConnectionLine />
-      <ScrollView ref={viewport} testID="results-list" contentContainerStyle={st.list}>
-        {shown.length === 0 && !loaded && online && finished.length > 0 ? <Skeleton testID="results-loading" rows={4} />
+      <ScrollView ref={viewport} testID="results-list" contentContainerStyle={st.list}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} />}>
+        {shown.length === 0 && failed ? <EmptyState title={N.resultsFailed} hint={N.resultsFailedHint} testID="results-error" />
+          : shown.length === 0 && !loaded && online && finished.length > 0 ? <Skeleton testID="results-loading" rows={4} />
           : shown.length === 0 ? <EmptyState title={N.noResults} hint={N.resultsEmpty} testID="results-empty" /> : (
           <Section first>
             {shown.map((x, i) => {

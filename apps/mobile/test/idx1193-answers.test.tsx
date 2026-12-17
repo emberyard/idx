@@ -197,7 +197,7 @@ describe('approval answers', () => {
     expect(pendingAllows.list()).toEqual([]);
   });
 
-  it('runs an armed action after the wait, and cancel or leaving the screen drops it', async () => {
+  it('runs an armed action after the wait; Undo drops it; leaving the screen does not (ticket 1819)', async () => {
     jest.useFakeTimers();
     const ran = { n: 0 };
     const shown = await view(<ArmHarness ms={1000} ran={ran} />);
@@ -213,7 +213,7 @@ describe('approval answers', () => {
     await fireEvent.press(screen.getByTestId('arm'));
     await shown.unmount();
     await act(async () => { jest.advanceTimersByTime(1000); });
-    expect(ran.n).toBe(1);
+    expect(ran.n).toBe(2);
   });
 });
 

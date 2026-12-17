@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import { View } from 'react-native';
 import { ALLOW_ALL_SAFE } from '@idx/protocol/config-allow-all-safe';
 import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
@@ -118,23 +118,50 @@ export function PendingAllowToast({ testID = APPROVAL_TEST_IDS.undo }: { testID?
   );
 }
 
-/** Arm an action that is not an Allow (Later). It runs after `ms` unless Undo runs first. Leaving the screen cancels it. */
+/**
+ * Arm an action that is not an Allow (Later, Deny, Archive). It runs after `ms` unless Undo runs first.
+ * Ticket 1819: arming a second action runs the first at once (its toast promised it), and leaving the screen does not cancel it:
+ * the timer lives here, not in the screen, so the action still happens.
+ */
+type Armed = { run: () => void; timer: ReturnType<typeof setTimeout> };
+let armedNow: Armed | null = null;
+const armedListeners = new Set<(note: string | null) => void>();
+let armedNote: string | null = null;
+function setArmedNote(note: string | null): void {
+  armedNote = note;
+  for (const l of armedListeners) l(note);
+}
+function commitArmed(): void {
+  const a = armedNow;
+  if (!a) return;
+  clearTimeout(a.timer);
+  armedNow = null;
+  setArmedNote(null);
+  a.run();
+}
+/** Undo: the armed action is dropped and nothing is sent. */
+function cancelArmed(): void {
+  if (armedNow) clearTimeout(armedNow.timer);
+  armedNow = null;
+  setArmedNote(null);
+}
+/** Tests start from nothing armed. */
+export function resetArmedActions(): void { cancelArmed(); }
+
 export function useArmedAction(ms: number) {
-  const [note, setNote] = useState<string | null>(null);
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const cancel = useCallback(() => {
-    if (timer.current) clearTimeout(timer.current);
-    timer.current = null;
-    setNote(null);
+  const [note, setNote] = useState<string | null>(armedNote);
+  useEffect(() => {
+    armedListeners.add(setNote);
+    return () => { armedListeners.delete(setNote); };
   }, []);
-  useEffect(() => cancel, [cancel]);
   const arm = useCallback((text: string, run: () => void) => {
-    cancel();
+    commitArmed();
     tapHaptic();
-    setNote(text);
-    timer.current = setTimeout(() => { timer.current = null; setNote(null); run(); }, ms);
-  }, [cancel, ms]);
-  return { note, cancel, arm };
+    const entry: Armed = { run, timer: setTimeout(() => { if (armedNow === entry) commitArmed(); }, ms) };
+    armedNow = entry;
+    setArmedNote(text);
+  }, [ms]);
+  return { note, cancel: cancelArmed, arm };
 }
 
 /** The Undo line for Later. Nothing has been sent yet. */

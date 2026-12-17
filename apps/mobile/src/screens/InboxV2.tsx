@@ -322,7 +322,11 @@ export function InboxV2({ conn }: { conn?: Connection }) {
   useEffect(() => { if (conn && online && ids) void loadWaiting(conn, ids.split(',')); }, [conn, ids, online]);
   useEffect(() => {
     if (!conn) return;
-    bindAllowSender((item) => { void allowFromInbox(conn, item.sessionId, item.requestId); });
+    // Ticket 1819: an armed Allow that fails says so in plain words (it used to vanish after "Allowing in 5 s").
+    bindAllowSender((item) => {
+      useApp.setState({ inboxNote: null });
+      void allowFromInbox(conn, item.sessionId, item.requestId).then((ok) => { if (!ok) useApp.setState({ inboxNote: V.approveFailed }); });
+    });
   }, [conn]);
 
   const projectName = (p: { name: string; quick?: boolean | undefined } | undefined) => (p && !p.quick ? p.name : GLOSSARY.noProject);

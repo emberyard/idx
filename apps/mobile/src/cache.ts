@@ -1,5 +1,5 @@
 import { File, Paths } from 'expo-file-system';
-import type { CoreState } from '@idx/phone-core';
+import type { Connection, CoreState } from '@idx/phone-core';
 import type { Session } from '@idx/protocol/schemas';
 import { forgetHost } from './hosts';
 import { cancelPhoneLoads } from './net';
@@ -55,8 +55,22 @@ export function forgetLists(origin: string): void {
   } catch { /* already gone */ }
 }
 
-/** Forget this Mac on the phone: its token, its saved lists and everything on screen, then back to pairing. */
-export async function unpairMac(origin: string): Promise<void> {
+/** How long Forget this Mac waits for the Mac to answer before it clears the phone anyway. */
+const FORGET_WAIT_MS = 3000;
+
+/**
+ * Forget this Mac on the phone: it first asks the Mac to remove this phone's own row (best effort, ticket 1819: a Mac that is off, far away or
+ * too old does not stop the phone from forgetting), then clears its token, its saved lists and everything on screen, then back to pairing.
+ */
+export async function unpairMac(origin: string, conn?: Pick<Connection, 'call'> | null): Promise<void> {
+  if (conn && useApp.getState().conn === 'online' && useApp.getState().compat?.features.has('phone.forgetSelf')) {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    await Promise.race([
+      conn.call('phone.forgetSelf', { deviceId: 'self' }).then(() => undefined, () => undefined),
+      new Promise<void>((resolve) => { timer = setTimeout(resolve, FORGET_WAIT_MS); }),
+    ]);
+    if (timer) clearTimeout(timer);
+  }
   cancelPhoneLoads();
   const hosts = await forgetHost(origin);
   forgetLists(origin);

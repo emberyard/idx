@@ -126,6 +126,8 @@ export const PHONE_NATIVE = {
     alertsOffline: 'Alerts load when your Mac is reachable.',
     loading: 'Loading…',
     removeRow: 'Forget this Mac',
+    /** Ticket 1819: what Forget this Mac really does. The phone is cleared at once; the Mac is asked to remove it when it can be reached. */
+    forgetConfirm: 'This iPhone forgets this Mac and asks the Mac to remove it. If the Mac cannot be reached now, remove this iPhone in IDX Settings, Phone, on the Mac. Pair again to use it.',
     pasteLink: 'Paste the whole link from the Mac into Address. The code fills in.',
     oneMac: 'This iPhone keeps one Mac. Scanning a new code replaces it.',
     pairHow: 'On your Mac, open Settings, then Phone, and show the code.',

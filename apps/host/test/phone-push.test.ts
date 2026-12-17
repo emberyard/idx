@@ -396,6 +396,18 @@ describe('phone alerts end to end', () => {
     expect(pushes.length).toBe(count);
   });
 
+  it('ticket 1819: a phone can remove only itself; another phone and its own row behave', async () => {
+    const port = await freePort();
+    await desk!.call('phone.configure', { enabled: true, port });
+    const a = await phone(port, 'Phone A');
+    const b = await phone(port, 'Phone B');
+    // The id in the params is replaced by the calling phone: A naming B removes A, never B.
+    expect(await a.c.call('phone.forgetSelf', { deviceId: b.id })).toEqual({ ok: true });
+    await until(async () => !(await desk!.call('phone.status', {})).devices.some((d) => d.id === a.id));
+    const left = (await desk!.call('phone.status', {})).devices.map((d) => d.id);
+    expect(left).toEqual([b.id]);
+  });
+
   it('serves the service worker without pairing (it holds no data)', async () => {
     const port = await freePort();
     await desk!.call('phone.configure', { enabled: true, port });

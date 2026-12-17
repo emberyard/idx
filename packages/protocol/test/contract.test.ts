@@ -47,6 +47,7 @@ const ADDED_METHODS = ['account.create', 'account.update', 'account.delete', 'ac
   // IDX-624: the phone remote.
   'phone.status', 'phone.configure', 'phone.startPairing', 'phone.cancelPairing', 'phone.revoke', 'phone.unpairAll', 'phone.folders', 'phone.usage',
   // IDX-624 S2: phone alerts.
+  'phone.forgetSelf', // ticket 1819: a phone removes only itself
   'phone.stepUp.start', // IDX-1335: Run without asking from a phone needs a signed single-use challenge
   'phone.alerts.get', 'phone.alerts.set', 'phone.alerts.subscribe', 'phone.alerts.unsubscribe', 'phone.alerts.test',
   'phone.alerts.fcm.get', 'phone.alerts.fcm.subscribe', 'phone.alerts.fcm.unsubscribe',
@@ -90,7 +91,7 @@ describe('rpc contract', () => {
     expect(phone.has('safety.get')).toBe(true);
     // IDX-624 S2: every method about the phone itself is device-scoped (the gateway sets its deviceId), and only those.
     for (const m of PHONE_REMOTE.deviceScoped) expect(phone.has(m)).toBe(true);
-    expect([...phone].filter((m) => m.startsWith('phone.alerts.') || m === 'phone.attachment.put' || m === 'phone.stepUp.start')).toEqual([...PHONE_REMOTE.deviceScoped]); // IDX-1113: one picture per call, for the calling phone only
+    expect([...phone].filter((m) => m.startsWith('phone.alerts.') || m === 'phone.attachment.put' || m === 'phone.stepUp.start' || m === 'phone.forgetSelf')).toEqual([...PHONE_REMOTE.deviceScoped]); // IDX-1113: one picture per call, for the calling phone only
   });
 
   it('covers every event in spec §5', () => {

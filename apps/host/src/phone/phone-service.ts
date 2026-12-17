@@ -16,6 +16,8 @@ import { listPhoneFolders } from './folders.js';
 import { type Gateway, type PairRefusal, startGateway } from './gateway.js';
 
 /** IDX-1365: how long the Mac shows a refused pairing attempt. */
+/** Ticket 1819: how long the Mac waits before removing a phone that asked to be forgotten, so the phone reads the answer first. */
+const FORGET_SELF_DELAY_MS = 250;
 const PAIR_REFUSAL_SHOWN_MS = 15 * 60_000;
 /** IDX-1369: repeated refusals are announced at most this often. */
 const REFUSAL_BROADCAST_MS = 5_000;
@@ -777,6 +779,15 @@ export class PhoneService {
     const s = await this.status();
     this.deps.broadcast('phone.changed', s);
     return s;
+  }
+
+  /**
+   * Ticket 1819: a phone that is forgetting this Mac asks to be removed. The answer goes out first; the row and the sockets go a moment later,
+   * so the phone is not cut off before it reads "ok". Same result as Remove in Settings.
+   */
+  forgetSelf(deviceId: string): { ok: true } {
+    setTimeout(() => { void this.revoke(deviceId).catch(() => undefined); }, FORGET_SELF_DELAY_MS);
+    return { ok: true };
   }
 
   /** An alert setting changed (on the phone or here): Settings ▸ Phone shows it. */

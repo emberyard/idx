@@ -8,7 +8,7 @@ import { denyHaptic } from '../haptic';
 import { useApp } from '../store';
 import { HAIRLINE, RADIUS, SPACE, TYPE, useTheme } from '../theme';
 import { Button, T } from '../kit';
-import { RiskLabel, cardTitle, commandLines, COMMAND_FOLD_LINES, tierOf, type CardKind } from './Approval';
+import { RiskLabel, cardTitle, commandLines, tierOf, type CardKind } from './Approval';
 import { RpcNote } from './RpcNote';
 
 /**
@@ -45,12 +45,16 @@ export function ReplyPin({ p, sessionId, conn, onReview }: { p: Permission; sess
   const serious = tier === 'high' || !!p.held;
   const detail = p.description ?? requestDetail(p.input);
   const command = (detail ?? title).split('\n')[0] ?? title;
-  const whole = detail ? commandLines(detail) <= COMMAND_FOLD_LINES : true;
+  // Ticket 1819: the pin shows one line. A command with more lines than that is not allowed from here: the button is Review, and the
+  // pin says how many lines it does not show. (It used to offer one-tap Allow for up to COMMAND_FOLD_LINES lines while showing the first.)
+  const hiddenLines = detail ? Math.max(0, commandLines(detail) - 1) : 0;
+  const whole = hiddenLines === 0;
   const oneTap = allowStep(serious ? 'high' : tier, whole) === 'send';
   return (
     <View style={[st.pin, { backgroundColor: c.raised, borderColor: c.separator }]} testID="reply-pin">
       <RiskLabel kind={serious ? 'high' : tier} testID="reply-pin-risk" />
       <T style={[TYPE.code, { color: c.foreground }]} numberOfLines={1} ellipsizeMode="middle" testID="reply-pin-command">{command}</T>
+      {hiddenLines > 0 ? <T style={[TYPE.meta, { color: c['ink-2'] }]} testID="reply-pin-more">{PHONE_WEB.copy.composer.pinMoreLines(hiddenLines)}</T> : null}
       <T style={[TYPE.meta, { color: c['ink-3'] }]}>{PHONE_WEB.copy.composer.replyingInstead}</T>
       {error ? <RpcNote raw={error} testID="reply-pin-error" /> : null}
       <View style={st.row}>

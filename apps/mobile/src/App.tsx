@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { loadThemeChoice } from './theme';
 import { loadVoicePrefs } from './chat/voice';
 import { PhoneNav } from './nav';
@@ -60,14 +60,20 @@ function Paired({ host }: { host: PairedHost }) {
 }
 
 /** One waiting request opens that chat on launch and each time the app comes to the front. A chat link does the same. */
-function useOpenWaiting(): void {
-  const attention = useApp((s) => s.attention);
+export function useOpenWaiting(): void {
   const homeLoaded = useApp((s) => s.homeLoaded);
+  const launched = useRef(false);
   useEffect(() => {
     const open = (url: string | null | undefined) => { if (url) applyLink(url); };
     return subscribeLinks(open);
   }, []);
-  useEffect(() => { if (homeLoaded) openSingleWait(); }, [attention, homeLoaded]);
+  // Ticket 1819: once, when the first lists have loaded (launch). A later change in who is waiting never pulls the person into a chat;
+  // coming back to the front (below) is the only other time.
+  useEffect(() => {
+    if (!homeLoaded || launched.current) return;
+    launched.current = true;
+    openSingleWait();
+  }, [homeLoaded]);
   useEffect(() => {
     const sub = AppState.addEventListener('change', (st) => {
       if (st !== 'active') return;
