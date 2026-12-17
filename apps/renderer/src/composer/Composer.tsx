@@ -1,3 +1,4 @@
+import { QuestionDockSlot } from '../chat/questionDock';
 import { AgentStateLine, AllAgentsOffLine, agentLineShown, everyAgentOff } from '../chat/AgentStateLine';
 import { MASTER_CHAT } from '@idx/protocol/config-master';
 import { useMasterHere } from '../master/useMaster';
@@ -1044,6 +1045,8 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
           dragging && 'ring-2 ring-ring/40',
         )}
       >
+        {/* ticket 1813: a waiting question card is drawn here, inside the box's own surface, so the two read as one (chat/questionDock.ts). */}
+        {sessionId ? <QuestionDockSlot sessionId={sessionId} /> : null}
         {dragging ? (
           <div aria-hidden className="pointer-events-none absolute inset-0 layer-float flex items-center justify-center rounded-xl bg-background/80 text-sm font-medium text-foreground">
             {COMPOSER.dropToAttach}

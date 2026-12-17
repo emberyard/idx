@@ -353,6 +353,12 @@ export const QUESTION_STEPS = {
     enterSubmit: 'send',
     skippedAnswer: 'No answer',
     editLabel: (n: number): string => `Edit question ${n}`,
+    /** ticket 1813: the docked card's header ("Claude asks"; the name is the chat's own CLI) and its quiet hint line. */
+    asks: (name: string): string => `${name} asks`,
+    hintKeys: '↑↓ choose · ↵ answer · Esc skip',
+    hintKeysMulti: '↑↓ move · Space tick · ↵ answer · Esc skip',
+    hintType: 'or type below',
+    dockLabel: 'Question',
   },
   /** A label that ends with this marks the option the agent recommends (the tag shows instead; the label sent back is unchanged). */
   recommendedSuffix: /\s*\((recommended)\)\s*$/i,

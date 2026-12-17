@@ -602,8 +602,8 @@ html[data-file-drag] .app-drag { -webkit-app-region: no-drag; }
 [data-disclosure][data-fade] > div { animation: idx-fade-in var(--idx-motion-fast) var(--ease-enter) backwards; }
 /* Shortcut marks on a permission card stay out of the way until the card is the thing in hand. */
 /* ticket 1612: a whole key-hint line (its words and its keys) shows and hides together, never the keys alone (it read "–  choose · send"). */
-[data-permission-card] :is(kbd, [data-key-hint]) { opacity: 0 !important; }
-[data-permission-card]:focus-within :is(kbd, [data-key-hint]) { opacity: 1 !important; }
+[data-permission-card]:not([data-docked-question]) :is(kbd, [data-key-hint]) { opacity: 0 !important; }
+[data-permission-card]:not([data-docked-question]):focus-within :is(kbd, [data-key-hint]) { opacity: 1 !important; }
 @utility stream-in {
   transition: opacity var(--idx-motion-stream-fade) var(--ease-standard);
   @starting-style { opacity: 0; }
@@ -1165,3 +1165,6 @@ html:not([data-focus-kbd]) [data-one-box] { outline: none; }
   pointer-events: none;
 }
 [data-tree-guide][data-guide-active]::before { background-color: var(--idx-border); }
+
+/* ticket 1813: a question card docked on the message box is drawn inside the box's own surface (one joined surface); a hairline separates it from the text area. */
+[data-docked-question] { border-bottom: var(--idx-size-hairline) solid var(--idx-separator); }
