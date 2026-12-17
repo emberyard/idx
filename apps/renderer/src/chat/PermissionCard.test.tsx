@@ -228,8 +228,7 @@ describe('plan and question cards name the chat\'s agent (IDX-916)', () => {
   it('a Grok question says Grok, not Claude', async () => {
     const q = makePermission({ id: 'qq', sessionId: 'gs', tool: 'AskUserQuestion', input: { questions: [{ question: 'Which?', header: 'h', multiSelect: false, options: [{ label: 'A', description: '' }, { label: 'B', description: '' }] }] } });
     const { user } = renderWithIdx(<PermissionCard permission={q} active />, { state: { sessions: { gs: makeSession({ id: 'gs', kind: 'grok' }) } } });
-    expect(screen.getByText('Answer a question')).toBeInTheDocument();
-    expect(document.querySelector('[data-kicker]')).toHaveTextContent(/^Grok/);
+    expect(document.querySelector('[data-card-kind]')).toHaveTextContent('Grok asks');
     // A question has no Deny: it can be skipped, with a note, and the note box names this chat's own CLI.
     expect(screen.queryByRole('button', { name: /Deny/ })).toBeNull();
     await user.click(screen.getByRole('button', { name: 'Skip, with a note…' }));
@@ -244,13 +243,16 @@ describe('AskUserQuestion', () => {
   ];
   const q = makePermission({ id: 'q1', sessionId: 's1', tool: 'AskUserQuestion', isQuestion: true, allowAlways: false, input: { questions } });
 
-  it('is the same card family as an approval: raised, an amber stripe, "Question" in words above a one-line title (ticket 1259)', () => {
+  it('ticket 1813: a docked card with an amber dot, "Claude asks" and the question as a one-line title', () => {
     renderWithIdx(<PermissionCard permission={q} active />);
     const card = screen.getByRole('group', { name: 'Question' });
     expect(card).toHaveAttribute('data-stripe', 'ask');
-    expect(card.className).toMatch(/request-card/);
-    expect(card.querySelector('[data-card-kind]')).toHaveTextContent('Question');
-    expect(card.querySelector('[data-headline]')?.className).toMatch(/section-title/);
+    expect(card).toHaveAttribute('data-docked-question');
+    expect(card.querySelector('[data-attn-dot]')).not.toBeNull();
+    expect(card.querySelector('[data-card-kind]')).toHaveTextContent('Claude asks');
+    const title = card.querySelector('[data-headline]')!;
+    expect(title.className).toMatch(/truncate/);
+    expect(title).toHaveAttribute('title', 'Which format?');
   });
   it('has no "Always allow" and no Deny; it can be skipped with a note', async () => {
     const { user, client } = renderWithIdx(<PermissionCard permission={q} active />);
@@ -519,21 +521,23 @@ describe('IDX-660 command card', () => {
 describe('request card context and borders', () => {
   const withPreview = makePermission({ id: 'qp', sessionId: 's1', tool: 'AskUserQuestion', isQuestion: true, input: { questions: [{ question: 'Send both?', header: 'Send', multiSelect: false,
     options: [{ label: 'Send both', description: '', preview: 'Subject: Support ticket\nBody line' }, { label: 'Ticket only', description: '', preview: 'Subject: Only the ticket' }, { label: 'Change wording', description: '' }] }] } });
+  const plan = makePermission({ id: 'pln', sessionId: 's1', tool: 'ExitPlanMode', input: { plan: 'Step one' } });
   it('shows a preview with no hover (the Recommended option first), then the option pointed at; one without a preview says so', async () => {
-    const { user } = renderWithIdx(<PermissionCard permission={withPreview} active />);
+    renderWithIdx(<PermissionCard permission={withPreview} active />);
+    arm();
     const box = () => document.querySelector<HTMLElement>('[data-option-preview]');
     expect(box()).toHaveTextContent('Subject: Support ticket');
     expect(box()?.tagName).toBe('PRE');
-    await user.hover(document.querySelector('[data-option="Ticket only"]')!);
+    fireEvent.keyDown(window, { key: 'ArrowDown' });
     expect(box()).toHaveTextContent('Subject: Only the ticket');
-    await user.hover(document.querySelector('[data-option="Change wording"]')!);
+    fireEvent.keyDown(window, { key: 'ArrowDown' });
     expect(box()).toBeNull();
     expect(document.querySelector('[data-option-preview-none]')).not.toBeNull();
   });
   it('the answer buttons sit in the footer, outside the scrolling middle', () => {
     renderWithIdx(<PermissionCard permission={withPreview} active />);
     const body = document.querySelector<HTMLElement>('[data-card-body]')!;
-    const footer = document.querySelector<HTMLElement>('[data-card-footer]')!;
+    const footer = document.querySelector<HTMLElement>('[data-question-footer]')!;
     expect(body.className).toContain('overflow-y-auto');
     expect(footer.contains(screen.getByRole('button', { name: 'Submit answer' }))).toBe(true);
     expect(footer.contains(screen.getByTestId('question-skip'))).toBe(true);
@@ -550,7 +554,7 @@ describe('request card context and borders', () => {
     Element.prototype.scrollIntoView = function (arg?: unknown) { calls.push(arg); };
     const raf = vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => { cb(0); return 1; });
     const ch = vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(400);
-    renderWithIdx(<div style={{ overflowY: 'auto', height: 400 }}><PermissionCard permission={withPreview} active /></div>);
+    renderWithIdx(<div style={{ overflowY: 'auto', height: 400 }}><PermissionCard permission={plan} active /></div>);
     const card = document.querySelector<HTMLElement>('[data-permission-card]')!;
     // ticket 1738: the card may fill the visible thread (400 px here, no padding).
     expect(card.style.getPropertyValue('--card-max')).toBe('400px');
@@ -564,13 +568,13 @@ describe('request card context and borders', () => {
     const raf = vi.spyOn(window, 'requestAnimationFrame').mockImplementation(() => 1);
     let h = 900;
     const ch = vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(() => h);
-    const { unmount } = renderWithIdx(<div style={{ overflowY: 'auto', height: 900 }}><div style={{ paddingTop: 24, paddingBottom: 24 }}><PermissionCard permission={withPreview} active /></div></div>);
+    const { unmount } = renderWithIdx(<div style={{ overflowY: 'auto', height: 900 }}><div style={{ paddingTop: 24, paddingBottom: 24 }}><PermissionCard permission={plan} active /></div></div>);
     const card = document.querySelector<HTMLElement>('[data-permission-card]')!;
     expect(card.style.getPropertyValue('--card-max')).toBe('852px');
     expect(card.querySelector('[data-card-footer]')?.closest('[data-permission-card]')).toBe(card);
     unmount();
     h = 200;
-    renderWithIdx(<div style={{ overflowY: 'auto', height: 200 }}><PermissionCard permission={withPreview} active /></div>);
+    renderWithIdx(<div style={{ overflowY: 'auto', height: 200 }}><PermissionCard permission={plan} active /></div>);
     expect(document.querySelector<HTMLElement>('[data-permission-card]')!.style.getPropertyValue('--card-max')).toBe('300px');
     raf.mockRestore();
     ch.mockRestore();

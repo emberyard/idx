@@ -1,20 +1,21 @@
 import { PERMISSION_ANSWER, STOPPED_ASK } from '#config';
 import { APPROVAL_CARD, APPROVAL_FLOW, QUESTION_STEPS } from '@idx/protocol/config-approval-card';
-import { MessageCircleQuestion } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { cn } from '../lib/cn';
 import type { Permission, PermissionAnswerExtra, PermissionDecision } from '../host/rpc';
 import { useActions } from '../store/context';
-import { Button, Check, Input, Kbd, Radio } from '../ui';
+import { Button, Input } from '../ui';
 import { type Question, parseQuestions } from './toolSteps';
 import { loadAnswerDraft, type Picked, questionDraftId, saveAnswerDraft } from '../store/answerDrafts';
 import { useStoppedChat } from './stoppedAsk';
 import { focusCardIfIdle, focusIsIdle, guardKeyboard, useArmed } from './cardFocus';
-import { CardShell } from './PermissionCard';
+import { useQuestionDock } from './questionDock';
 import { useAgentName, ReasonBox, denyMessage, useCardKeys } from '../approval/parts';
 
 /*
- * ticket 1582: the question card (the agent's AskUserQuestion request) asks ONE question at a time: "Question 2 of 4" with progress dots,
+ * ticket 1813: the card is docked on the message box (drawn into its slot, see questionDock.tsx): header, one-line title, numbered rows where only the
+ * highlighted row shows its description, a quiet hint line. Behaviour below is ticket 1582's: the question card (the agent's AskUserQuestion request) asks ONE question at a time: "Question 2 of 4" with progress dots,
  * Back and Next, then a review step that lists every answer with an Edit link; Submit lives only there. A request with one question is
  * the same card with no dots and no review step. Keys follow the standing rule (ticket 384): number keys and Enter act only when nothing
  * else has focus and not in the first APPROVALS.armMs; the card never moves focus off the message box.
@@ -75,8 +76,9 @@ export function QuestionCard({ permission, active, enter }: { permission: Permis
     for (const id of draftIds) saveAnswerDraft(id, picks);
   }, [permission.id, picks, total]);
   const { stopped, resuming } = useStoppedChat(permission.sessionId);
-  // The option whose preview shows, per question: the one pointed at or focused last, else the chosen one.
-  const [looked, setLooked] = useState<Record<number, string>>({});
+  // ticket 1813: the highlighted row of each question (arrow keys move it; only it shows its description). Default: the chosen row, else the recommended one, else the first.
+  const [hi, setHi] = useState<Record<number, number>>({});
+  const dock = useQuestionDock(permission.sessionId);
   const [reason, setReason] = useState(false);
   const [missing, setMissing] = useState(false);
   const otherRef = useRef<HTMLInputElement | null>(null);
@@ -88,6 +90,8 @@ export function QuestionCard({ permission, active, enter }: { permission: Permis
   const p = picks[qi] ?? EMPTY_PICK;
   const complete = total > 0 && qs.every((_, i) => answered(picks[i] ?? EMPTY_PICK));
   const lastStep = total <= 1;
+  const rows = q ? q.options.length + 1 : 0;
+  const hiIndex = !q ? 0 : Math.min(hi[qi] ?? (p.labels[0] !== undefined ? Math.max(0, q.options.findIndex((o) => o.label === p.labels[0])) : p.other ? q.options.length : Math.max(0, recommendedIndex(q))), rows - 1);
 
   const update = (i: number, f: (x: Picked) => Picked) => { setMissing(false); setPicks((ps) => ps.map((x, k) => (k === i ? f(x) : x))); };
   const go = (n: number) => { setMissing(false); setStep(Math.max(0, Math.min(n, total > 1 ? total : 0))); };
@@ -101,6 +105,7 @@ export function QuestionCard({ permission, active, enter }: { permission: Permis
   const pick = (i: number, label: string) => {
     const question = qs[i];
     if (!question) return;
+    setHi((h) => ({ ...h, [i]: Math.max(0, question.options.findIndex((o) => o.label === label)) }));
     if (question.multiSelect) update(i, (x) => ({ ...x, labels: x.labels.includes(label) ? x.labels.filter((l) => l !== label) : [...x.labels, label] }));
     else update(i, (x) => ({ ...x, labels: [label], other: false }));
   };
@@ -110,6 +115,7 @@ export function QuestionCard({ permission, active, enter }: { permission: Permis
     const x = picks[i] ?? EMPTY_PICK;
     if (!question) return;
     const checking = !question.multiSelect || !x.other;
+    setHi((h) => ({ ...h, [i]: question.options.length }));
     update(i, (y) => (question.multiSelect ? { ...y, other: !y.other } : { ...y, labels: [], other: true }));
     if (checking && focusField) requestAnimationFrame(() => otherRef.current?.focus());
   };
@@ -125,8 +131,10 @@ export function QuestionCard({ permission, active, enter }: { permission: Permis
     if (!q) return;
     let now = picks;
     if (!answered(p)) {
-      const r = byKey ? recommendedIndex(q) : -1;
+      // Enter answers with the highlighted row; the "Other" row asks for its text instead.
+      const r = byKey ? hiIndex : -1;
       if (r < 0) { setMissing(true); return; }
+      if (r >= q.options.length) { pickOther(qi); setMissing(true); return; }
       now = picks.map((x, k) => (k === qi ? { ...x, labels: [q.options[r]!.label], other: false } : x));
       setPicks(now);
     }
@@ -135,6 +143,7 @@ export function QuestionCard({ permission, active, enter }: { permission: Permis
 
   const armed = useArmed(permission.id);
   useEffect(() => { if (active) focusCardIfIdle(rootRef.current); }, [active, permission.id]);
+  const move = (d: 1 | -1) => { if (!q) return; setHi((h) => ({ ...h, [qi]: (hiIndex + d + rows) % rows })); };
   useCardKeys(active, permission.id, (e) => {
     if (e.key === 'Enter') {
       // A focused button does its own click; holding the key must not run through the steps.
@@ -142,31 +151,26 @@ export function QuestionCard({ permission, active, enter }: { permission: Permis
       advance(true);
       return true;
     }
+    if (e.key === 'Escape') { if (reason) return false; setReason(true); return true; }
     if (review || !q) return false;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { move(e.key === 'ArrowDown' ? 1 : -1); return true; }
+    if (e.key === ' ' && q.multiSelect && !(e.target instanceof HTMLButtonElement)) { if (hiIndex >= q.options.length) pickOther(qi); else pick(qi, q.options[hiIndex]!.label); return true; }
     const n = Number(e.key);
     if (Number.isInteger(n) && n >= 1 && n <= q.options.length) { pick(qi, q.options[n - 1]!.label); return true; }
     if (Number.isInteger(n) && n === q.options.length + 1) { pickOther(qi); return true; }
     return false;
-  }, [permission.id, step, picks, total]);
+  }, [permission.id, step, picks, total, hiIndex, reason]);
+  // The highlighted row stays in view when the list scrolls.
+  useEffect(() => {
+    const el = rootRef.current?.querySelector<HTMLElement>('[data-highlighted="true"]');
+    if (el && typeof el.scrollIntoView === 'function') el.scrollIntoView({ block: 'nearest' });
+  }, [hiIndex, qi]);
 
   const submitLabel = stopped
     ? (resuming ? STOPPED_ASK.copy.resuming : total > 1 ? STOPPED_ASK.copy.sendAnswers : STOPPED_ASK.copy.sendAnswer)
     : total > 1 ? 'Submit answers' : 'Submit answer';
   const showsSubmit = review || lastStep;
   const C = QUESTION_STEPS.copy;
-  const qFooter = (
-    <div className="mt-3 flex flex-wrap items-center gap-2" data-question-footer>
-      {total > 1 && step > 0 ? <Button size="md" variant="secondary" data-testid="question-back" onClick={() => go(step - 1)}>{C.back}</Button> : null}
-      {!reason ? <Button size="sm" variant="quiet" className="type-meta" data-testid="question-skip" onClick={() => setReason(true)}>{APPROVAL_FLOW.copy.skipNote}</Button> : null}
-      <span className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-x-3 gap-y-1">
-        {!review && q ? <span data-testid="question-keys" data-key-hint className="type-meta inline-flex items-center gap-1 text-muted-foreground"><Kbd size="sm" keys="1" />–<Kbd size="sm" keys={String(q.options.length + 1)} /> {C.choose} · <Kbd size="sm" keys="Enter" /> {showsSubmit ? C.enterSubmit : C.enterHint}</span> : null}
-        {showsSubmit
-          ? <Button key="submit" size="md" variant="primary" data-testid="question-submit" disabled={resuming} aria-disabled={!complete || undefined} onClick={guardKeyboard(armed, () => (review ? submit() : advance(false)))}>{submitLabel}</Button>
-          : <Button key="next" size="md" variant="primary" data-testid="question-next" onClick={guardKeyboard(armed, () => advance(false))}>{C.next}</Button>}
-      </span>
-    </div>
-  );
-
   const dots = total > 1 ? (
     <span data-testid="question-dots" aria-hidden className="inline-flex items-center gap-1.5">
       {Array.from({ length: total + 1 }, (_, i) => (
@@ -174,19 +178,21 @@ export function QuestionCard({ permission, active, enter }: { permission: Permis
       ))}
     </span>
   ) : null;
-  const title = total > 1
-    ? <span className="flex min-w-0 items-center justify-between gap-3"><span data-testid="question-count" className="type-meta min-w-0 font-normal text-muted-foreground">{review ? C.reviewTitle : C.stepOf(step + 1, total)}</span>{dots}</span>
-    : APPROVAL_CARD.copy.titles.question(total);
-  const lead = !review && q
-    ? <p data-question-lead className="mt-1 break-words type-ui font-medium text-foreground">{q.question}{q.multiSelect ? <span className="ml-2 text-xs font-normal text-muted-foreground">{C.chooseAny}</span> : null}</p>
-    : null;
 
-  return (
-    <CardShell label="Question" who={agent} tone="warning" enter={enter} sessionId={permission.sessionId} icon={<MessageCircleQuestion aria-hidden className="size-icon" />}
-      title={title} lead={lead} footer={qFooter}>
-      <div ref={rootRef} className="mt-2 flex min-w-0 flex-col gap-2">
+  const card = (
+    <div ref={rootRef} role="group" aria-label={C.dockLabel} data-permission-card={permission.sessionId} data-docked-question data-tone="warning" data-stripe="ask" tabIndex={-1}
+      className={cn('flex min-w-0 flex-col gap-1 px-3 pb-2 pt-3 outline-none focus-ring', !dock && 'rounded-xl border border-border', enter && 'animate-message-in')}>
+      <header className="flex min-w-0 items-center gap-2 px-2 type-meta text-muted-foreground">
+        <span aria-hidden data-attn-dot className="size-1.5 shrink-0 rounded-full bg-attn" />
+        <span data-card-kind className="min-w-0 truncate">{C.asks(agent)}</span>
+        {total > 1 ? <span className="ml-auto flex shrink-0 items-center gap-3"><span data-testid="question-count">{review ? C.reviewTitle : C.stepOf(step + 1, total)}</span>{dots}</span> : null}
+      </header>
+      {!review && q ? (
+        <h3 data-question-lead data-headline title={q.question} className="section-title min-w-0 truncate px-2">{q.question}{q.multiSelect ? <span className="ml-2 text-xs font-normal text-muted-foreground">{C.chooseAny}</span> : null}</h3>
+      ) : null}
+      <div data-card-body className="flex max-h-[min(24rem,40dvh)] min-w-0 flex-col gap-2 overflow-y-auto overscroll-contain">
         {review ? (
-          <div data-testid="question-review" className="flex min-w-0 flex-col">
+          <div data-testid="question-review" className="flex min-w-0 flex-col px-2">
             {qs.map((x, i) => (
               <div key={i} data-review-row={i} className="flex min-w-0 items-baseline gap-3 border-b border-border/60 py-1.5 type-ui last:border-b-0">
                 <span className="w-4 shrink-0 text-xs text-muted-foreground">{i + 1}</span>
@@ -198,68 +204,75 @@ export function QuestionCard({ permission, active, enter }: { permission: Permis
           </div>
         ) : q ? (
           <fieldset key={qi} data-question={qi} className="min-w-0">
-            <div className={cn(q.options.some((o) => o.preview) && 'grid items-start gap-4 md:grid-cols-2')}>
-              <div className="flex min-w-0 flex-col gap-0.5" role={q.multiSelect ? 'group' : 'radiogroup'} aria-label={q.question}>
-                {q.options.map((o, oi) => {
-                  const chosen = p.labels.includes(o.label);
-                  const cid = `${groupId}-${qi}-${oi}`;
-                  const rec = o.recommended === true || QUESTION_STEPS.recommendedSuffix.test(o.label);
-                  return (
-                    <div key={o.label} data-option={o.label} onMouseEnter={() => setLooked((l) => ({ ...l, [qi]: o.label }))} onFocus={() => setLooked((l) => ({ ...l, [qi]: o.label }))}
-                      className={cn('flex min-w-0 cursor-pointer items-start gap-2 rounded-md border px-2 py-1 type-ui transition-quick hover:bg-hover', chosen ? 'border-input bg-hover' : 'border-transparent')}>
-                      {q.multiSelect
-                        ? <Check className="mt-0.5 shrink-0" id={cid} checked={chosen} aria-keyshortcuts={String(oi + 1)} onChange={() => pick(qi, o.label)} />
-                        : <Radio className="mt-0.5 shrink-0" id={cid} name={`${groupId}-${qi}`} checked={chosen} aria-keyshortcuts={String(oi + 1)} onChange={() => pick(qi, o.label)} />}
-                      <label htmlFor={cid} className="flex min-w-0 flex-1 items-start gap-2">
-                        <span className="min-w-0 flex-1 break-words">
-                          <span className="text-foreground">{shownLabel(o.label)}</span>
-                          {rec ? <span data-recommended className="ml-2 align-middle text-xs text-muted-foreground">{C.recommended}</span> : null}
-                          {o.description ? <span className="block break-words text-xs text-muted-foreground">{o.description}</span> : null}
-                        </span>
-                        <span data-option-number aria-hidden className="shrink-0 text-xs tabular-nums text-muted-foreground">{oi + 1}</span>
-                      </label>
-                    </div>
-                  );
-                })}
-                <div data-option="other" className={cn('flex min-w-0 cursor-pointer flex-col gap-1 rounded-md border px-2 py-1 type-ui transition-quick hover:bg-hover', p.other ? 'border-input bg-hover' : 'border-transparent')}>
-                  <div className="flex min-w-0 items-center gap-2">
-                    {q.multiSelect
-                      ? <Check className="shrink-0" checked={p.other} onChange={() => pickOther(qi)} aria-label={PERMISSION_ANSWER.otherLabel} aria-keyshortcuts={String(q.options.length + 1)} />
-                      : <Radio className="shrink-0" name={`${groupId}-${qi}`} checked={p.other} onChange={() => pickOther(qi)} aria-label={PERMISSION_ANSWER.otherLabel} aria-keyshortcuts={String(q.options.length + 1)} />}
-                    <span className="min-w-0 flex-1 text-foreground" onClick={() => pickOther(qi)}>{C.otherRow}</span>
-                    <span data-option-number aria-hidden className="shrink-0 text-xs tabular-nums text-muted-foreground">{q.options.length + 1}</span>
-                  </div>
-                  {p.other ? (
-                    <Input size="sm" ref={otherRef} type="text" aria-label={`${PERMISSION_ANSWER.otherLabel} answer for: ${q.question}`}
-                      value={p.otherText} placeholder={C.otherPlaceholder} maxLength={PERMISSION_ANSWER.messageMaxChars}
-                      onChange={(e) => { const v = e.target.value; update(qi, (x) => ({ ...x, otherText: v })); }}
-                      onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); advance(false); } }}
-                      className="min-w-0" />
-                  ) : null}
-                </div>
-              </div>
-              {q.options.some((o) => o.preview) ? (() => {
-                const shown = q.options.find((o) => o.label === (looked[qi] ?? p.labels[0]))
-                  ?? q.options.find((o) => /\(recommended\)/i.test(o.label) && o.preview) ?? q.options.find((o) => o.preview) ?? q.options[0]!;
+            <div className="flex min-w-0 flex-col gap-0.5" role={q.multiSelect ? 'group' : 'radiogroup'} aria-label={q.question}>
+              {q.options.map((o, oi) => {
+                const chosen = p.labels.includes(o.label);
+                const on = oi === hiIndex;
+                const rec = o.recommended === true || QUESTION_STEPS.recommendedSuffix.test(o.label);
                 return (
-                  <div data-option-preview-area className="flex min-w-0 flex-col gap-1">
-                    <span className="type-meta text-muted-foreground">{APPROVAL_CARD.copy.previewLabel(shownLabel(shown.label))}</span>
-                    {shown.preview ? (
-                      <pre data-option-preview={shown.label} tabIndex={0} aria-label={APPROVAL_CARD.copy.previewLabel(shownLabel(shown.label))}
-                        className="code-well min-h-28 whitespace-pre-wrap break-words rounded-md border border-border bg-background px-3 py-2 type-code text-foreground focus-ring">{shown.preview}</pre>
-                    ) : <p data-option-preview-none className="min-h-28 rounded-md border border-dashed border-border px-3 py-2 text-xs text-muted-foreground">{APPROVAL_CARD.copy.previewNone}</p>}
+                  <div key={o.label} data-option={o.label} data-highlighted={on} data-chosen={chosen || undefined} onClick={() => pick(qi, o.label)}
+                    className={cn('flex min-w-0 cursor-pointer items-start gap-3 rounded-lg px-2 py-1.5 type-ui transition-quick hover:bg-hover', on && 'bg-hover')}>
+                    <span data-option-number aria-hidden className={cn('mt-0.5 inline-flex h-kbd min-w-kbd shrink-0 items-center justify-center rounded-sm px-1 text-xs tabular-nums', chosen ? 'bg-foreground text-background' : 'bg-overlay-hover text-muted-foreground')}>{oi + 1}</span>
+                    <div className="min-w-0 flex-1">
+                      <button type="button" role={q.multiSelect ? 'checkbox' : 'radio'} aria-checked={chosen} aria-label={shownLabel(o.label)} aria-keyshortcuts={String(oi + 1)} {...(o.description ? { 'aria-description': o.description } : {})}
+                        className="block max-w-full min-w-0 break-words text-left font-medium text-foreground outline-none focus-visible:underline">
+                        {shownLabel(o.label)}
+                        {rec ? <span data-recommended className="ml-2 rounded-sm bg-overlay-hover px-1.5 align-middle text-xs font-normal text-foreground">{C.recommended}</span> : null}
+                      </button>
+                      {on && o.description ? <p data-option-description className="mt-0.5 break-words text-xs text-muted-foreground">{o.description}</p> : null}
+                    </div>
                   </div>
                 );
-              })() : null}
+              })}
+              <div data-option="other" data-highlighted={hiIndex === q.options.length} data-chosen={p.other || undefined}
+                className={cn('flex min-w-0 flex-col gap-1 rounded-lg px-2 py-1.5 type-ui transition-quick hover:bg-hover', hiIndex === q.options.length && 'bg-hover')}>
+                <div className="flex min-w-0 cursor-pointer items-start gap-3" onClick={() => pickOther(qi)}>
+                  <span data-option-number aria-hidden className={cn('mt-0.5 inline-flex h-kbd min-w-kbd shrink-0 items-center justify-center rounded-sm px-1 text-xs tabular-nums', p.other ? 'bg-foreground text-background' : 'bg-overlay-hover text-muted-foreground')}>{q.options.length + 1}</span>
+                  <button type="button" role={q.multiSelect ? 'checkbox' : 'radio'} aria-checked={p.other} aria-label={PERMISSION_ANSWER.otherLabel} aria-keyshortcuts={String(q.options.length + 1)}
+                    className="min-w-0 flex-1 text-left font-medium text-foreground outline-none focus-visible:underline">{C.otherRow}</button>
+                </div>
+                {p.other ? (
+                  <Input size="sm" ref={otherRef} type="text" aria-label={`${PERMISSION_ANSWER.otherLabel} answer for: ${q.question}`}
+                    value={p.otherText} placeholder={C.otherPlaceholder} maxLength={PERMISSION_ANSWER.messageMaxChars}
+                    onChange={(e) => { const v = e.target.value; update(qi, (x) => ({ ...x, otherText: v })); }}
+                    onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); advance(false); } }}
+                    className="ml-9 min-w-0" />
+                ) : null}
+              </div>
             </div>
+            {q.options.some((o) => o.preview) ? (() => {
+              const shown = q.options[Math.min(hiIndex, q.options.length - 1)] ?? q.options[0]!;
+              return (
+                <div data-option-preview-area className="mt-2 flex min-w-0 flex-col gap-1 px-2">
+                  {shown.preview ? (
+                    <pre data-option-preview={shown.label} tabIndex={0} aria-label={APPROVAL_CARD.copy.previewLabel(shownLabel(shown.label))}
+                      className="code-well whitespace-pre-wrap break-words rounded-md border border-border bg-background px-3 py-2 type-code text-foreground focus-ring">{shown.preview}</pre>
+                  ) : <p data-option-preview-none className="rounded-md border border-dashed border-border px-3 py-2 text-xs text-muted-foreground">{APPROVAL_CARD.copy.previewNone}</p>}
+                </div>
+              );
+            })() : null}
           </fieldset>
         ) : null}
       </div>
-      {missing && !complete ? <p data-testid="question-pick-note" role="alert" className="mt-2 text-xs text-muted-foreground">{PERMISSION_ANSWER.pickAnswer}</p> : null}
+      {missing && !complete ? <p data-testid="question-pick-note" role="alert" className="px-2 text-xs text-muted-foreground">{PERMISSION_ANSWER.pickAnswer}</p> : null}
       {reason ? (
         <ReasonBox label={APPROVAL_FLOW.copy.skipWhy(agent)} placeholder="e.g. Just pick the simplest option" submitLabel={stopped ? STOPPED_ASK.copy.denyWhy : APPROVAL_FLOW.copy.skip}
           onSubmit={(t) => answer('deny', { message: denyMessage(t) })} onClose={() => setReason(false)} />
       ) : null}
-    </CardShell>
+      <div data-question-footer className="flex flex-wrap items-center gap-2 px-1">
+        {total > 1 && step > 0 ? <Button size="sm" variant="secondary" data-testid="question-back" onClick={() => go(step - 1)}>{C.back}</Button> : null}
+        {!reason ? <Button size="sm" variant="quiet" className="type-meta" data-testid="question-skip" onClick={() => setReason(true)}>{APPROVAL_FLOW.copy.skipNote}</Button> : null}
+        <span className="ml-auto flex shrink-0 items-center gap-2">
+          {showsSubmit
+            ? <Button key="submit" size="sm" variant="primary" data-testid="question-submit" disabled={resuming} aria-disabled={!complete || undefined} onClick={guardKeyboard(armed, () => (review ? submit() : advance(false)))}>{submitLabel}</Button>
+            : <Button key="next" size="sm" variant="primary" data-testid="question-next" onClick={guardKeyboard(armed, () => advance(false))}>{C.next}</Button>}
+        </span>
+      </div>
+      <p data-testid="question-keys" className="flex min-w-0 items-center justify-between gap-3 px-2 type-meta text-subtle-foreground">
+        <span className="min-w-0 truncate">{q?.multiSelect ? C.hintKeysMulti : C.hintKeys}</span>
+        {total <= 1 ? <span className="shrink-0">{C.hintType}</span> : null}
+      </p>
+    </div>
   );
+  return dock ? createPortal(card, dock) : card;
 }

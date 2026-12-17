@@ -23,15 +23,73 @@ const count = () => screen.getByTestId('question-count');
 const next = (user: { click: (e: Element) => Promise<void> }) => user.click(screen.getByTestId('question-next'));
 
 describe('question card steps (ticket 1582)', () => {
-  it('IDX-1612: the key-hint line is one unit (words and keys) that the card style hides together until the card has focus', async () => {
-    const { readFileSync } = await import('node:fs'); const { join } = await import('node:path');
-    renderWithIdx(<PermissionCard permission={card('s1k')} active />);
+  it('ticket 1813: the hint line is always visible, says the keys, and offers typing below for a single question', () => {
+    const one = renderWithIdx(<PermissionCard permission={card('s1k', [four[3]])} active />);
     const hint = screen.getByTestId('question-keys');
-    expect(hint).toHaveAttribute('data-key-hint');
-    expect(hint.textContent).toMatch(/choose/);
-    const css = readFileSync(join(process.cwd(), 'src/styles.css'), 'utf8');
-    expect(css).toContain('[data-permission-card] :is(kbd, [data-key-hint]) { opacity: 0 !important; }');
-    expect(css).toContain('[data-permission-card]:focus-within :is(kbd, [data-key-hint]) { opacity: 1 !important; }');
+    expect(hint).toHaveTextContent('↑↓ choose · ↵ answer · Esc skip');
+    expect(hint).toHaveTextContent('or type below');
+    expect(hint).not.toHaveAttribute('data-key-hint');
+    one.unmount();
+    renderWithIdx(<PermissionCard permission={card('s1k2')} active />);
+    expect(screen.getByTestId('question-keys')).not.toHaveTextContent('or type below');
+  });
+  it('ticket 1813: only the highlighted row shows its description, and the arrow keys move the highlight', () => {
+    renderWithIdx(<PermissionCard permission={card('s1hl', [four[0]])} active />);
+    arm();
+    const row = (label: string) => document.querySelector<HTMLElement>(`[data-option="${label}"]`)!;
+    const described = () => Array.from(document.querySelectorAll('[data-option-description]')).map((d) => d.textContent);
+    // The recommended row starts highlighted; its description is the only one on screen.
+    expect(row('Own page (Recommended)')).toHaveAttribute('data-highlighted', 'true');
+    expect(described()).toEqual(['Roomy']);
+    fireEvent.keyDown(window, { key: 'ArrowUp' });
+    expect(row('Sidebar only')).toHaveAttribute('data-highlighted', 'true');
+    expect(described()).toEqual(['Compact']);
+    fireEvent.keyDown(window, { key: 'ArrowDown' });
+    fireEvent.keyDown(window, { key: 'ArrowDown' });
+    expect(row('Both')).toHaveAttribute('data-highlighted', 'true');
+    expect(described()).toEqual([]); // "Both" has no description
+    fireEvent.keyDown(window, { key: 'ArrowDown' });
+    expect(document.querySelector('[data-option="other"]')).toHaveAttribute('data-highlighted', 'true');
+    fireEvent.keyDown(window, { key: 'ArrowDown' }); // wraps to the top
+    expect(row('Sidebar only')).toHaveAttribute('data-highlighted', 'true');
+    // The number chip sits on the left of every row, before the label.
+    expect(row('Sidebar only').firstElementChild).toHaveAttribute('data-option-number');
+  });
+  it('ticket 1813: arrows only move the highlight; Enter answers with the highlighted row', () => {
+    const { client } = renderWithIdx(<PermissionCard permission={card('s1en', [four[1]])} active />);
+    arm();
+    fireEvent.keyDown(window, { key: 'ArrowDown' });
+    expect(screen.getByRole('radio', { name: '3' })).not.toBeChecked();
+    expect(screen.getByRole('radio', { name: '4' })).not.toBeChecked();
+    fireEvent.keyDown(window, { key: 'Enter' });
+    expect(answers(client.calls)).toEqual([expect.objectContaining({ decision: 'allow', answers: { 'How many chats stay?': '4' } })]);
+  });
+  it('ticket 1813: Esc opens the skip note', () => {
+    renderWithIdx(<PermissionCard permission={card('s1esc', [four[3]])} active />);
+    arm();
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.getByRole('textbox', { name: /Tell Claude what to do instead/ })).toBeInTheDocument();
+  });
+  it('ticket 1813: a multi-select ticks the highlighted row with Space', () => {
+    const { client } = renderWithIdx(<PermissionCard permission={card('s1sp', [four[2]])} active />);
+    arm();
+    fireEvent.keyDown(window, { key: ' ' });
+    fireEvent.keyDown(window, { key: 'ArrowDown' });
+    fireEvent.keyDown(window, { key: ' ' });
+    expect(screen.getByRole('checkbox', { name: 'Intro' })).toBeChecked();
+    expect(screen.getByRole('checkbox', { name: 'Outro' })).toBeChecked();
+    fireEvent.keyDown(window, { key: 'Enter' });
+    expect(answers(client.calls)[0]!.answers).toEqual({ 'Which parts?': ['Intro', 'Outro'] });
+  });
+  it('ticket 1813: drawn into the message box dock when there is one', async () => {
+    const { registerQuestionDock } = await import('./questionDock');
+    const slot = document.createElement('div');
+    document.body.appendChild(slot);
+    registerQuestionDock('s1', slot);
+    renderWithIdx(<PermissionCard permission={card('s1dk', [four[3]])} active />);
+    expect(slot.querySelector('[data-docked-question]')).not.toBeNull();
+    registerQuestionDock('s1', null);
+    slot.remove();
   });
   it('shows one question at a time with the count and dots; Next is the only way on and the review is reachable', async () => {
     const { user, client } = renderWithIdx(<PermissionCard permission={card('s1a')} active />);
@@ -71,7 +129,7 @@ describe('question card steps (ticket 1582)', () => {
     expect(screen.getByTestId('question-pick-note')).toHaveTextContent('Pick an answer');
     expect(count()).toHaveTextContent('Question 1 of 4');
     for (let i = 0; i < 4; i++) {
-      await user.click(document.querySelector<HTMLElement>('[data-option] input')!);
+      await user.click(document.querySelector<HTMLElement>('[data-option] button')!);
       await next(user);
     }
     expect(count()).toHaveTextContent('Check your answers');
@@ -123,7 +181,7 @@ describe('question card steps (ticket 1582)', () => {
     const { user, client } = renderWithIdx(<PermissionCard permission={card('s1f', [four[3]])} active />);
     expect(screen.queryByTestId('question-dots')).toBeNull();
     expect(screen.queryByTestId('question-next')).toBeNull();
-    expect(screen.getByText('Answer a question')).toBeInTheDocument();
+    expect(document.querySelector('[data-card-kind]')).toHaveTextContent('Claude asks');
     await user.click(screen.getByRole('radio', { name: /Panel/ }));
     await user.click(screen.getByRole('button', { name: 'Submit answer' }));
     expect(answers(client.calls)).toEqual([expect.objectContaining({ decision: 'allow', answers: { 'Where does it open?': 'Panel' } })]);
@@ -132,9 +190,9 @@ describe('question card steps (ticket 1582)', () => {
   it('Skip, with a note is on every step, including the review', async () => {
     const { user } = renderWithIdx(<PermissionCard permission={card('s1g', [four[3], four[1]])} active />);
     expect(screen.getByTestId('question-skip')).toBeInTheDocument();
-    await user.click(document.querySelector<HTMLElement>('[data-option] input')!);
+    await user.click(document.querySelector<HTMLElement>('[data-option] button')!);
     await next(user);
-    await user.click(document.querySelector<HTMLElement>('[data-option] input')!);
+    await user.click(document.querySelector<HTMLElement>('[data-option] button')!);
     await next(user);
     expect(count()).toHaveTextContent('Check your answers');
     expect(screen.getByTestId('question-skip')).toBeInTheDocument();
@@ -155,12 +213,12 @@ describe('question card steps (ticket 1582)', () => {
     expect(answers(client.calls)).toEqual([expect.objectContaining({ answers: { 'Where should the list live?': 'Own page (Recommended)', 'How many chats stay?': '6' } })]);
   });
 
-  it('Enter with nothing chosen and no recommended option does nothing but say so', () => {
+  it('Enter with nothing chosen and no recommended option answers with the highlighted (first) row', () => {
     renderWithIdx(<PermissionCard permission={card('s1i', [four[1], four[3]])} active />);
     arm();
     fireEvent.keyDown(window, { key: 'Enter' });
-    expect(count()).toHaveTextContent('Question 1 of 2');
-    expect(screen.getByTestId('question-pick-note')).toBeInTheDocument();
+    expect(count()).toHaveTextContent('Question 2 of 2');
+    expect(screen.queryByTestId('question-pick-note')).toBeNull();
   });
 
   it('keys obey the focus guard: nothing happens in the first armMs, nor with focus in the message box', () => {
@@ -214,11 +272,13 @@ describe('question card steps (ticket 1582)', () => {
     expect(document.querySelectorAll('[data-review-row]')).toHaveLength(2);
   });
 
-  it('long question and option text wraps instead of being cut (no truncate, no negative margins)', () => {
+  it('a long question is one line with the full text in its title; long options wrap (no truncate, no negative margins)', () => {
     const long = 'A very long question '.repeat(12);
     renderWithIdx(<PermissionCard permission={card('s1n', [{ question: long, header: 'x', multiSelect: false, options: [opt('Option '.repeat(30), 'Description '.repeat(30)), opt('B')] }])} active />);
     const root = document.querySelector<HTMLElement>('[data-card-body]')!;
     expect(root.innerHTML).not.toMatch(/-mx-|-ml-|truncate/);
-    expect(document.querySelector('[data-question-lead]')?.className).toContain('break-words');
+    const lead = document.querySelector<HTMLElement>('[data-question-lead]')!;
+    expect(lead.className).toContain('truncate');
+    expect(lead).toHaveAttribute('title', long);
   });
 });
