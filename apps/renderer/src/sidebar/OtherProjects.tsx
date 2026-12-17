@@ -10,7 +10,7 @@ import { FolderFlask } from '../shell/SandboxIcons';
 import { useActions, useIdx, useIdxStore } from '../store/context';
 import { isListedProject, pinnedProjectIds, projectLabel, selectActiveSessionId, stripProjectIds } from '../store/selectors';
 import { DropdownMenu, Fold, IconButton, type MenuEntry, menuModel, Row, StatusGlyph, TextLink, Tooltip, Truncate } from '../ui';
-import { ProjectRow } from './ProjectRow';
+import { IndentGuide, ProjectRow } from './ProjectRow';
 import { usePrefs } from '../theme/prefs';
 import { rollupFor, useAttentionByProject } from '../store/attention';
 import { SectionRollup } from './RollupMark';
@@ -120,7 +120,8 @@ export function OtherProjects({ currentId, labelled = false }: { currentId: stri
         fold={<ProjectCreateButtons />}
         add={<FoldAllButton ids={ids} expandedCount={ids.filter((id) => expanded.includes(id)).length} />}
         menu={(m) => <HeaderActions ids={ids} expandedCount={ids.filter((id) => expanded.includes(id)).length} sort={sort} open={m.open} onOpenChange={m.setOpen} />}>
-        <div data-fold-region="sidebar" className="flex flex-col gap-0">{body}</div>
+        {/* ticket 1814: the same hierarchy hairline as the Chats shelf, from the Projects heading's icon down its project rows. */}
+        <div data-fold-region="sidebar" className="relative flex flex-col gap-0"><IndentGuide shelf />{body}</div>
       </SectionFold>
     );
   }

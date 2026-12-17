@@ -102,3 +102,14 @@ describe('ticket 1756: indent guides', () => {
     expect(document.querySelector('[data-project-row="c"] [data-indent-guide]')).toBeNull(); // a folded project has no chats shown, so no guide
   });
 });
+
+describe('ticket 1814: the Projects shelf has its hierarchy line too', () => {
+  it('one neutral guide hangs from the Projects heading down its project rows, like the Chats shelf', () => {
+    renderWithIdx(<Sidebar />, { state: seed({ workingIn: null }) as never });
+    const region = document.querySelector('[data-fold-region="sidebar"]')!;
+    const guide = region.querySelector(':scope > [data-indent-guide]');
+    expect(guide).not.toBeNull();
+    expect(guide!.className).toContain('bg-sidebar-border');
+    expect(region.querySelector('[data-project-row="a"]')).not.toBeNull();
+  });
+});
