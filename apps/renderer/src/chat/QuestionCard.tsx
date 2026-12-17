@@ -5,7 +5,7 @@ import { createPortal } from 'react-dom';
 import { cn } from '../lib/cn';
 import type { Permission, PermissionAnswerExtra, PermissionDecision } from '../host/rpc';
 import { useActions } from '../store/context';
-import { Button, Input } from '../ui';
+import { Badge, Button, Input, Kbd, Truncate } from '../ui';
 import { type Question, parseQuestions } from './toolSteps';
 import { loadAnswerDraft, type Picked, questionDraftId, saveAnswerDraft } from '../store/answerDrafts';
 import { useStoppedChat } from './stoppedAsk';
@@ -21,6 +21,11 @@ import { useAgentName, ReasonBox, denyMessage, useCardKeys } from '../approval/p
  * else has focus and not in the first APPROVALS.armMs; the card never moves focus off the message box.
  */
 
+/** A row is a radio or checkbox that takes Enter and Space itself, so the window's Enter (answer) does not also fire. */
+const rowKey = (act: () => void) => (e: { key: string; preventDefault: () => void; stopPropagation: () => void; target: unknown; currentTarget: unknown }) => {
+  if (e.target !== e.currentTarget || (e.key !== 'Enter' && e.key !== ' ')) return;
+  e.preventDefault(); e.stopPropagation(); act();
+};
 const EMPTY_PICK: Picked = { labels: [], other: false, otherText: '' };
 const answered = (p: Picked): boolean => p.labels.length > 0 || (p.other && p.otherText.trim() !== '');
 
@@ -188,7 +193,7 @@ export function QuestionCard({ permission, active, enter }: { permission: Permis
         {total > 1 ? <span className="ml-auto flex shrink-0 items-center gap-3"><span data-testid="question-count">{review ? C.reviewTitle : C.stepOf(step + 1, total)}</span>{dots}</span> : null}
       </header>
       {!review && q ? (
-        <h3 data-question-lead data-headline title={q.question} className="section-title min-w-0 truncate px-2">{q.question}{q.multiSelect ? <span className="ml-2 text-xs font-normal text-muted-foreground">{C.chooseAny}</span> : null}</h3>
+        <h3 data-question-lead data-headline className="section-title flex min-w-0 items-baseline gap-2 px-2"><Truncate text={q.question} />{q.multiSelect ? <span className="shrink-0 text-xs font-normal text-muted-foreground">{C.chooseAny}</span> : null}</h3>
       ) : null}
       <div data-card-body className="flex max-h-[min(24rem,40dvh)] min-w-0 flex-col gap-2 overflow-y-auto overscroll-contain">
         {review ? (
@@ -210,15 +215,14 @@ export function QuestionCard({ permission, active, enter }: { permission: Permis
                 const on = oi === hiIndex;
                 const rec = o.recommended === true || QUESTION_STEPS.recommendedSuffix.test(o.label);
                 return (
-                  <div key={o.label} data-option={o.label} data-highlighted={on} data-chosen={chosen || undefined} onClick={() => pick(qi, o.label)}
-                    className={cn('flex min-w-0 cursor-pointer items-start gap-3 rounded-lg px-2 py-1.5 type-ui transition-quick hover:bg-hover', on && 'bg-hover')}>
-                    <span data-option-number aria-hidden className={cn('mt-0.5 inline-flex h-kbd min-w-kbd shrink-0 items-center justify-center rounded-sm px-1 text-xs tabular-nums', chosen ? 'bg-foreground text-background' : 'bg-overlay-hover text-muted-foreground')}>{oi + 1}</span>
+                  <div key={o.label} data-option={o.label} data-highlighted={on} data-chosen={chosen || undefined} role={q.multiSelect ? 'checkbox' : 'radio'} aria-checked={chosen} aria-label={shownLabel(o.label)}
+                    aria-keyshortcuts={String(oi + 1)} tabIndex={0} {...(o.description ? { 'aria-description': o.description } : {})}
+                    onClick={() => pick(qi, o.label)} onKeyDown={rowKey(() => pick(qi, o.label))}
+                    className={cn('flex min-w-0 cursor-pointer items-start gap-3 rounded-lg px-2 py-1.5 type-ui outline-none transition-quick hover:bg-hover focus-visible:bg-hover', on && 'bg-hover')}>
+                    <span data-option-number aria-hidden className="mt-0.5 shrink-0"><Kbd keys={String(oi + 1)} className={chosen ? 'bg-foreground text-background' : 'text-muted-foreground'} /></span>
                     <div className="min-w-0 flex-1">
-                      <button type="button" role={q.multiSelect ? 'checkbox' : 'radio'} aria-checked={chosen} aria-label={shownLabel(o.label)} aria-keyshortcuts={String(oi + 1)} {...(o.description ? { 'aria-description': o.description } : {})}
-                        className="block max-w-full min-w-0 break-words text-left font-medium text-foreground outline-none focus-visible:underline">
-                        {shownLabel(o.label)}
-                        {rec ? <span data-recommended className="ml-2 rounded-sm bg-overlay-hover px-1.5 align-middle text-xs font-normal text-foreground">{C.recommended}</span> : null}
-                      </button>
+                      <span className="break-words font-medium text-foreground">{shownLabel(o.label)}</span>
+                      {rec ? <Badge data-recommended className="ml-2 align-middle font-normal">{C.recommended}</Badge> : null}
                       {on && o.description ? <p data-option-description className="mt-0.5 break-words text-xs text-muted-foreground">{o.description}</p> : null}
                     </div>
                   </div>
@@ -226,10 +230,10 @@ export function QuestionCard({ permission, active, enter }: { permission: Permis
               })}
               <div data-option="other" data-highlighted={hiIndex === q.options.length} data-chosen={p.other || undefined}
                 className={cn('flex min-w-0 flex-col gap-1 rounded-lg px-2 py-1.5 type-ui transition-quick hover:bg-hover', hiIndex === q.options.length && 'bg-hover')}>
-                <div className="flex min-w-0 cursor-pointer items-start gap-3" onClick={() => pickOther(qi)}>
-                  <span data-option-number aria-hidden className={cn('mt-0.5 inline-flex h-kbd min-w-kbd shrink-0 items-center justify-center rounded-sm px-1 text-xs tabular-nums', p.other ? 'bg-foreground text-background' : 'bg-overlay-hover text-muted-foreground')}>{q.options.length + 1}</span>
-                  <button type="button" role={q.multiSelect ? 'checkbox' : 'radio'} aria-checked={p.other} aria-label={PERMISSION_ANSWER.otherLabel} aria-keyshortcuts={String(q.options.length + 1)}
-                    className="min-w-0 flex-1 text-left font-medium text-foreground outline-none focus-visible:underline">{C.otherRow}</button>
+                <div role={q.multiSelect ? 'checkbox' : 'radio'} aria-checked={p.other} aria-label={PERMISSION_ANSWER.otherLabel} aria-keyshortcuts={String(q.options.length + 1)} tabIndex={0}
+                  onClick={() => pickOther(qi)} onKeyDown={rowKey(() => pickOther(qi))} className="flex min-w-0 cursor-pointer items-start gap-3 outline-none focus-visible:underline">
+                  <span data-option-number aria-hidden className="mt-0.5 shrink-0"><Kbd keys={String(q.options.length + 1)} className={p.other ? 'bg-foreground text-background' : 'text-muted-foreground'} /></span>
+                  <span className="min-w-0 flex-1 font-medium text-foreground">{C.otherRow}</span>
                 </div>
                 {p.other ? (
                   <Input size="sm" ref={otherRef} type="text" aria-label={`${PERMISSION_ANSWER.otherLabel} answer for: ${q.question}`}

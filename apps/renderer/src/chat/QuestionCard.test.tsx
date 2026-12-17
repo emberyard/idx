@@ -129,7 +129,7 @@ describe('question card steps (ticket 1582)', () => {
     expect(screen.getByTestId('question-pick-note')).toHaveTextContent('Pick an answer');
     expect(count()).toHaveTextContent('Question 1 of 4');
     for (let i = 0; i < 4; i++) {
-      await user.click(document.querySelector<HTMLElement>('[data-option] button')!);
+      await user.click(document.querySelector<HTMLElement>('[data-option]')!);
       await next(user);
     }
     expect(count()).toHaveTextContent('Check your answers');
@@ -145,7 +145,7 @@ describe('question card steps (ticket 1582)', () => {
     expect(within(row).getByText('Own page')).toBeInTheDocument();
     expect(row.querySelector('[data-recommended]')).toHaveTextContent('Recommended');
     expect(Array.from(document.querySelectorAll('[data-option-number]')).map((n) => n.textContent)).toEqual(['1', '2', '3', '4']);
-    await user.click(within(row).getByRole('radio'));
+    await user.click(row);
     await user.click(screen.getByTestId('question-submit'));
     expect(answers(client.calls)[0]!.answers).toEqual({ 'Where should the list live?': 'Own page (Recommended)' });
   });
@@ -190,9 +190,9 @@ describe('question card steps (ticket 1582)', () => {
   it('Skip, with a note is on every step, including the review', async () => {
     const { user } = renderWithIdx(<PermissionCard permission={card('s1g', [four[3], four[1]])} active />);
     expect(screen.getByTestId('question-skip')).toBeInTheDocument();
-    await user.click(document.querySelector<HTMLElement>('[data-option] button')!);
+    await user.click(document.querySelector<HTMLElement>('[data-option]')!);
     await next(user);
-    await user.click(document.querySelector<HTMLElement>('[data-option] button')!);
+    await user.click(document.querySelector<HTMLElement>('[data-option]')!);
     await next(user);
     expect(count()).toHaveTextContent('Check your answers');
     expect(screen.getByTestId('question-skip')).toBeInTheDocument();
@@ -278,7 +278,7 @@ describe('question card steps (ticket 1582)', () => {
     const root = document.querySelector<HTMLElement>('[data-card-body]')!;
     expect(root.innerHTML).not.toMatch(/-mx-|-ml-|truncate/);
     const lead = document.querySelector<HTMLElement>('[data-question-lead]')!;
-    expect(lead.className).toContain('truncate');
-    expect(lead).toHaveAttribute('title', long);
+    expect(lead.querySelector('[data-kit=truncate]')?.className).toContain('line-clamp-1');
+    expect(lead).toHaveTextContent(long.trim());
   });
 });

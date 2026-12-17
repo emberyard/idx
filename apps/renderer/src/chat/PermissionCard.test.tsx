@@ -251,8 +251,8 @@ describe('AskUserQuestion', () => {
     expect(card.querySelector('[data-attn-dot]')).not.toBeNull();
     expect(card.querySelector('[data-card-kind]')).toHaveTextContent('Claude asks');
     const title = card.querySelector('[data-headline]')!;
-    expect(title.className).toMatch(/truncate/);
-    expect(title).toHaveAttribute('title', 'Which format?');
+    expect(title.querySelector('[data-kit=truncate]')?.className).toMatch(/line-clamp-1/);
+    expect(title).toHaveTextContent('Which format?');
   });
   it('has no "Always allow" and no Deny; it can be skipped with a note', async () => {
     const { user, client } = renderWithIdx(<PermissionCard permission={q} active />);
