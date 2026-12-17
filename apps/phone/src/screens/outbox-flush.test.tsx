@@ -91,13 +91,14 @@ describe('outbox flush', () => {
     expect(readOutbox().s1).toEqual(['b']);
   });
 
-  it('shows a non-reachability error and keeps the queued item', async () => {
+  it('shows a non-reachability error, moves the refused item out of the queue and keeps it with Retry (ticket 1818)', async () => {
     seedOnline();
     renderChat();
     await waitFor(() => expect(sends()).toHaveLength(1));
     await act(async () => { gate.reject(new RpcError(RpcErrorCode.InvalidParams, 'no')); });
     expect(await screen.findByRole('alert')).toHaveTextContent('no');
-    expect(readOutbox().s1).toEqual(['a']);
+    expect(readOutbox().s1 ?? []).toEqual([]);
+    expect(screen.getByTestId('send-retry')).toBeInTheDocument();
     await act(async () => { await new Promise((r) => setTimeout(r, 30)); });
     expect(sends()).toHaveLength(1);
     expect(screen.getByRole('alert')).toHaveTextContent('no');

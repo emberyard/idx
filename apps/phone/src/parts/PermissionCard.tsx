@@ -56,8 +56,19 @@ export function PermissionCard({ p, sessionId }: { p: Permission; sessionId: str
   };
 
   const AnswerState = () => (elsewhere ? <AnsweredNotice sessionId={sessionId} requestId={p.id} /> : missed ? <div role="alert" data-testid="answer-unsent"><p className="error-text">{PHONE_WEB.copy.approval.unsentFor(answerWord(missed))}</p><div className="actions actions-row"><Button variant="primary" data-testid="answer-retry" disabled={busy} onClick={() => void answer({ decision: missed })}>{PHONE_WEB.copy.approval.unsentRetry}</Button><Button variant="quiet" data-testid="answer-change" disabled={busy} onClick={() => clearAnswerUnsent(p.id)}>{PHONE_WEB.copy.approval.changeAnswer}</Button></div></div> : error ? <p className="error-text" role="alert">{error}</p> : null);
+  // Ticket 1818: every hook runs before the first early return, so a request that changes shape while mounted cannot change the hook order.
+  const projectPath = usePhone((s) => {
+    const projectId = s.sessions[sessionId]?.projectId;
+    return s.projects.find((project) => project.id === projectId)?.path ?? null;
+  });
+  const macName = usePhone((s) => s.macName) ?? PHONE_NATIVE.mac.fallbackName;
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 15_000);
+    return () => clearInterval(t);
+  }, []);
   const title = requestTitle(p);
-  const asker = askerOf(usePhone.getState().sessions[sessionId]);
+  const asker = askerOf(usePhone((s) => s.sessions[sessionId]));
   const detail = p.description ?? requestDetail(p.input);
 
   if (p.elicitation) {
@@ -72,11 +83,16 @@ export function PermissionCard({ p, sessionId }: { p: Permission; sessionId: str
 
   if (qs.length > 0) {
     const complete = qs.every((_, i) => (picks[i]?.length ?? 0) > 0 || (other[i] ?? '').trim() !== '');
-    const toggle = (i: number, label: string, multi: boolean) => setPicks((cur) => cur.map((sel, j) => {
-      if (j !== i) return sel;
-      if (!multi) return [label];
-      return sel.includes(label) ? sel.filter((l) => l !== label) : [...sel, label];
-    }));
+    const toggle = (i: number, label: string, multi: boolean) => {
+      setPicks((cur) => qs.map((_, j) => {
+        const sel = cur[j] ?? [];
+        if (j !== i) return sel;
+        if (!multi) return [label];
+        return sel.includes(label) ? sel.filter((l) => l !== label) : [...sel, label];
+      }));
+      // Ticket 1818: a single answer is one answer. Picking an option replaces what was typed, so what is shown is what is sent.
+      if (!multi) setOther((cur) => qs.map((_, j) => (j === i ? '' : cur[j] ?? '')));
+    };
     const submit = () => {
       const answers: Record<string, string | string[]> = {};
       qs.forEach((q, i) => {
@@ -101,7 +117,11 @@ export function PermissionCard({ p, sessionId }: { p: Permission; sessionId: str
                 ))}
               </div>
               <Input aria-label={A.otherAnswer} placeholder={A.otherAnswer} value={other[i] ?? ''}
-                onChange={(e) => { const v = e.target.value; setOther((cur) => cur.map((x, j) => (j === i ? v : x))); }} />
+                onChange={(e) => {
+                  const v = e.target.value;
+                  setOther((cur) => qs.map((_, j) => (j === i ? v : cur[j] ?? '')));
+                  if (!q.multiSelect && v.trim() !== '') setPicks((cur) => qs.map((_, j) => (j === i ? [] : cur[j] ?? [])));
+                }} />
             </fieldset>
           ))}
         </CardScroll>
@@ -134,21 +154,11 @@ export function PermissionCard({ p, sessionId }: { p: Permission; sessionId: str
 
   // IDX-922: a tool request, in the iPhone app's layout: "Needs you" and the risk in words, the title, why it is risky (red when
   // serious), the whole command, then the answer buttons (shared with the Inbox card).
-  const projectPath = usePhone((s) => {
-    const projectId = s.sessions[sessionId]?.projectId;
-    return s.projects.find((project) => project.id === projectId)?.path ?? null;
-  });
-  const macName = usePhone((s) => s.macName) ?? PHONE_NATIVE.mac.fallbackName;
   const overlay = p.judgeCwd && p.judgeHome ? judgeContextFromWire(p.judgeCwd, p.judgeHome) : projectPath && p.judgeHome ? judgeContextFromWire(projectPath, p.judgeHome) : null;
   const risk = riskFor(p, overlay);
   // The risk and its sentence come from the real command (the Mac's rating is a floor); a held request says why Bypass held it.
   const reason = p.held ? BYPASS_HELD.copy.heldLine(p.held.reason) : shownApproval(p, overlay).reason;
   const askedAt = p.ts;
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const t = setInterval(() => setNow(Date.now()), 15_000);
-    return () => clearInterval(t);
-  }, []);
   // relTime already says "2 min ago" (and "just now" under a minute): never add a second "ago".
   const asked = ago(askedAt, now);
   return (

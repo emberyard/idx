@@ -31,6 +31,8 @@ export interface PhoneState {
   results: Record<string, ChatResult | null>;
   /** IDX-674 P0: what finished since you last cleared the catch-up list, newest first. */
   catchUp: ChatResult[];
+  /** Ticket 1818: true once the Mac has answered the catch-up read (an empty list is then a real answer). */
+  catchUpLoaded?: boolean;
   /**
    * IDX-922: when the lists were last read from the Mac (null = not yet, this visit or a kept copy). An empty list means "nothing"
    * only when this is set and `fromCache` is false; otherwise the screen says it does not know yet.

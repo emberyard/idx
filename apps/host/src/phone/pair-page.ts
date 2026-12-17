@@ -56,11 +56,13 @@ button:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
 <button type="submit">${esc(c.submit)}</button><div id="msg" role="status" aria-live="polite"></div></form>
 </main><script nonce="${nonce}">
 (function(){var M=${messages};var f=document.getElementById('f'),code=document.getElementById('code'),msg=document.getElementById('msg');
-function fromHash(){var h=location.hash.replace(/^#/,'');if(!h)return false;code.value=decodeURIComponent(h);history.replaceState(null,'',location.pathname);return true;}
-f.addEventListener('submit',function(e){e.preventDefault();msg.textContent=M.pairing;
+var busy=false,btn=f.querySelector('button');
+function fromHash(){var h=location.hash.replace(/^#/,'');if(!h)return false;history.replaceState(null,'',location.pathname);try{code.value=decodeURIComponent(h);}catch(_){msg.textContent=M.wrong;return false;}return true;}
+function done(){busy=false;btn.disabled=false;}
+f.addEventListener('submit',function(e){e.preventDefault();if(busy)return;busy=true;btn.disabled=true;msg.textContent=M.pairing;
 fetch('/api/pair',{method:'POST',headers:{'content-type':'application/json'},credentials:'same-origin',body:JSON.stringify({code:code.value,name:document.getElementById('name').value})})
-.then(function(r){return r.json().catch(function(){return {};}).then(function(b){if(r.ok){location.replace('/');return;}msg.textContent=M[b.error]||M.failed;});})
-.catch(function(){msg.textContent=M.failed;});});
+.then(function(r){return r.json().catch(function(){return {};}).then(function(b){if(r.ok){location.replace('/');return;}done();msg.textContent=M[b.error]||M.failed;});})
+.catch(function(){done();msg.textContent=M.failed;});});
 if(fromHash()){f.requestSubmit();}window.addEventListener('hashchange',function(){if(fromHash())f.requestSubmit();});})();
 </script></body></html>`;
 }

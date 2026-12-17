@@ -136,7 +136,7 @@ export async function loadCatchUp(conn: Connection): Promise<void> {
     const sessions = await conn.call('session.list', {}).catch(() => null);
     if (Array.isArray(sessions)) usePhone.setState((s) => ({ sessions: { ...s.sessions, ...Object.fromEntries(sessions.map((x) => [x.id, x])) } }));
   }
-  usePhone.setState({ catchUp });
+  usePhone.setState({ catchUp, catchUpLoaded: true });
 }
 
 /**
