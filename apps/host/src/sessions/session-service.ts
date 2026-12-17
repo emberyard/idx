@@ -56,6 +56,8 @@ import { conflict, invalid, notFound } from '../errors.js';
 import type { ProfileService } from '../profiles/profile-service.js';
 import type { ProjectService } from '../projects/project-service.js';
 import { quickChatName } from '../projects/sandbox.js';
+import { CHAT_LINK } from '@idx/protocol/config-chat-links';
+import { carriedFirst } from '../context/fork-pack.js';
 import { cliTitle, importedTitle, shortTitle, titleParts } from '../projects/chat-title.js';
 import { newId } from '../util/ids.js';
 import { DeltaBatcher } from './delta-batcher.js';
@@ -4074,11 +4076,21 @@ export class SessionService {
   private titleFromFirstPrompt(id: string, text: string, images?: readonly string[] | undefined): void {
     this.guard(id, 'auto-title', () => {
       const session = this.get(id);
-      this.store.setPreview(id, text);
-      this.deps.projects.autoTitle(session.projectId, text, images);
-      const title = shortTitle(text, { images });
+      // ticket 1816: a continued chat (fork or hand-off) opens with the carried conversation: its name comes from what the person typed after it,
+      // else from the chat it continues. The carried words are never a title.
+      const carried = carriedFirst(text);
+      const typed = carried ? carried.ask : text;
+      if (carried && typed === '') {
+        if (carried.parentTitle !== null && (session.title === DEFAULT_SESSION_TITLE || LEGACY_DEFAULT_SESSION_TITLES.includes(session.title))) {
+          this.update(id, { title: CHAT_LINK.copy.continuedTitle(carried.parentTitle), titleSource: 'auto-local' });
+        }
+        return;
+      }
+      this.store.setPreview(id, typed);
+      this.deps.projects.autoTitle(session.projectId, typed, images);
+      const title = shortTitle(typed, { images });
       if (title && (session.title === DEFAULT_SESSION_TITLE || LEGACY_DEFAULT_SESSION_TITLES.includes(session.title))) {
-        this.update(id, { title, titleSource: 'auto-local', titleFull: titleParts(text, { images }).full });
+        this.update(id, { title, titleSource: 'auto-local', titleFull: titleParts(typed, { images }).full });
       }
     });
   }

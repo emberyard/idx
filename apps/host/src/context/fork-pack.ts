@@ -1,4 +1,4 @@
-import { CHAT_FORK, CHAT_MEMORY } from '@idx/protocol/config';
+import { CHAT_FORK, CHAT_MEMORY, RECAP } from '@idx/protocol/config';
 import { CHAT_LINK, chatLinkMarkdown } from '@idx/protocol/config-chat-links';
 import type { ContextEntry, ForkPack, Message } from '@idx/protocol/schemas';
 import { cut } from './context-extract.js';
@@ -42,6 +42,35 @@ export function askOf(text: string): string {
   if (!text.startsWith(HEAD_LEAD) && !LEGACY_LEAD.test(text)) return text;
   const at = text.lastIndexOf(NEXT_LINE);
   return at < 0 ? '' : text.slice(at + NEXT_LINE.length).trim();
+}
+const HANDOFF = RECAP.copy.handoff;
+const HANDOFF_NEXT = `\n${HANDOFF.next}\n`;
+/** The fixed words around the title in the pack heading and in the hand-off's "Earlier chat" line, from the one sentence each is written from. */
+const packTitle = (() => { const [a, b] = CHAT_FORK.copy.pack.heading('\u0000', '\u0001', '').split(/\u0001/); return { lead: a!.slice(a!.lastIndexOf('\u0000') + 1), tail: b!.slice(0, b!.indexOf(' ')) }; })();
+const handoffTitle = (() => { const [a, b] = HANDOFF.from('\u0000', '').split('\u0000'); return { lead: a!, tail: b!.slice(0, b!.indexOf(' ')) }; })();
+const between = (text: string, lead: string, tail: string): string | null => {
+  const at = text.indexOf(lead);
+  if (at < 0) return null;
+  const from = at + lead.length;
+  const end = text.indexOf(tail, from);
+  return end < 0 ? null : text.slice(from, end);
+};
+/**
+ * ticket 1816: a first message that starts with a carried conversation (a fork pack or a hand-off): the chat it came from (its title, when the
+ * heading names one) and what the person typed after it ('' when nothing). Null for any other message. The chat's title is made from `ask`,
+ * never from the carried words.
+ */
+export function carriedFirst(text: string): { parentTitle: string | null; ask: string } | null {
+  if (text.startsWith(HEAD_LEAD) || LEGACY_LEAD.test(text)) {
+    const title = between(text, packTitle.lead, packTitle.tail);
+    return { parentTitle: title !== null && title.trim() !== '' ? title : null, ask: askOf(text) };
+  }
+  if (text.startsWith(HANDOFF.heading)) {
+    const title = between(text, handoffTitle.lead, handoffTitle.tail);
+    const at = text.lastIndexOf(HANDOFF_NEXT);
+    return { parentTitle: title !== null && title.trim() !== '' ? title : null, ask: at < 0 ? '' : text.slice(at + HANDOFF_NEXT.length).trim() };
+  }
+  return null;
 }
 /** The first wording of the heading (before 21 Nov 08:00): chats that already carry one are read the same way. */
 const LEGACY_LEAD = /^Hand-off from an? .+? chat \u201C/;
