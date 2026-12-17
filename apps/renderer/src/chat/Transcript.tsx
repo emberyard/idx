@@ -34,7 +34,6 @@ import { useDelayedFlag, useHistoryPaging } from './useHistoryPaging';
 import { chatSwitchPainted } from '../obs/obs';
 import { useChatFocused } from '../store/chatScope';
 import { latestSummary, RecapCard } from './RecapCard';
-import { ContinuedLinks } from './ContinuedLinks';
 import { ReplyCard } from './ReplyCard';
 import { FollowContext, followTarget } from './follow';
 import { useLab } from '../store/labs';
@@ -292,8 +291,6 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
         <div aria-hidden className="pointer-events-none sticky top-0 layer-sticky -mb-4 h-4 shrink-0 bg-linear-to-b from-background to-transparent" />
         <h2 className="sr-only">Transcript</h2>
         {/* ticket 1266: the earlier part of a chat that went on in another agent, as it was, above this chat's own messages. */}
-        {/* ticket 1497: the chat this one continues, one link away. */}
-        {start === 0 ? <ContinuedLinks sessionId={sessionId} where="top" /> : null}
         {start === 0 ? <EarlierParts sessionId={sessionId} /> : null}
         <LiveItemsContext.Provider value={stableItems}>
           <FollowContext.Provider value={follow}>
@@ -336,8 +333,6 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
         {sessionId ? <NoAnswerCard key={`noanswer-${sessionId}`} sessionId={sessionId} /> : null}
         <LiveStatusLine sessionId={sessionId} items={items} slot="after" />
         <ModelSubstitutedNote sessionId={sessionId} />
-        {/* ticket 1497: the chats that continue this one. */}
-        <ContinuedLinks sessionId={sessionId} where="end" />
         <RecapCard key={`recap-${sessionId}`} sessionId={sessionId} summary={latestSummary(items)} />
         {sessionId ? <ReplyCard key={`reply-${sessionId}`} sessionId={sessionId} /> : null}
         {pending.filter((p) => p.sessionId === sessionId).map((p, i) => <PermissionCard key={p.id} permission={p} active={i === 0 && focused} enter={seen !== null && !seen.has(p.id)} />)}

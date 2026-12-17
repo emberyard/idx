@@ -53,6 +53,7 @@ import { useKeepAwake } from '../shell/KeepAwakeNote';
 import { chatTerminalToggle } from './chatTerminalToggle';
 import { TurnTag } from './TurnTag';
 import { JobsChip } from './JobsChip';
+import { LinkedChatsChip } from './LinkedChats';
 import { MeasuredChip } from './MeasuredChip';
 import { ChatStatusPill, usePillState } from './ChatStatusPill';
 import { HistoryButtons } from './HistoryButtons';
@@ -484,6 +485,8 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
         {/* ticket 626 / ticket 1176 (H1): "cache warm ~Nm" moved into the meter button's hover text (ChatHeaderMeter). */}
       </span>
       {/* ticket 1570: the chat's measured total as one quiet chip after the switch; nothing measured, or a narrow header: nothing. */}
+      {/* ticket 1816: the chats this one continues or is continued by, one quiet chip (replaces the two lines that were in the conversation). */}
+      {sessionId ? <LinkedChatsChip sessionId={sessionId} compact={rowW !== null && rowW < LAYOUT.headerPhoneLabelMinWidth} className={noDrag ?? ''} /> : null}
       {sessionId ? <JobsChip sessionId={sessionId} compact={rowW !== null && rowW < LAYOUT.headerPhoneLabelMinWidth} className={noDrag ?? ''} /> : null}
       {!workedShown ? null : <MeasuredChip sessionId={sessionId} withSteps className="shrink-0 text-xs text-muted-foreground" />}
       {/* Needs you (an approval, a question, an error) owns the header. A finished reply is still your turn to type, and Chat | CLI stays: it is the switch for every CLI that can hand off. */}

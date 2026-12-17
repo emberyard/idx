@@ -15,8 +15,6 @@ export const CHAT_LINK = {
   host: 'chat',
   /** Longest chat id a link may carry (the tools accept the same). */
   idMaxChars: 128,
-  /** IDX-1497: later chats named at the end of a chat (newest first); more are counted. */
-  continuedMax: 3,
   /** Longest link text (a title) written into a Markdown link. */
   textMaxChars: 80,
   copy: {
@@ -24,11 +22,16 @@ export const CHAT_LINK = {
     fallbackText: 'Open chat',
     /** A link to a chat this Mac does not have (deleted, or from another Mac). */
     missing: `This chat is not in ${PRODUCT_NAME} on this Mac.`,
-    /** IDX-1497: the quiet line at the top of a chat that continues an earlier one, and at the end of the earlier one. */
-    continuedFrom: 'Continued from',
-    continuedIn: 'Continued in',
-    /** More than `continuedMax` later chats: the rest are counted. */
-    continuedMore: (n: number) => `and ${n} more`,
+    /** ticket 1816: the quiet chip in the chat header (parent + children), its menu sections and its hover text. */
+    chip: (n: number) => `Linked ${n}`,
+    chipTooltip: (n: number) => (n === 1 ? 'This chat is linked to 1 other chat' : `This chat is linked to ${n} other chats`),
+    menuLabel: 'Linked chats',
+    cameFrom: 'Came from',
+    continuedInHeading: 'Continued in',
+    /** ticket 1816: a row's muted line: "<cli> · <age>". */
+    rowMeta: (cli: string, age: string) => `${cli} \u00B7 ${age}`,
+    /** ticket 1816: a continued chat whose person typed nothing yet is named after the chat it continues. */
+    continuedTitle: (title: string) => `${title} (continued)`,
     /** The lookup of a chat this window does not hold failed (the host did not answer); nothing is opened. */
     lookupFailed: 'Could not look up this chat. Try again.',
     /** ticket 1758: the toast after Copy chat reference ("<what> copied"). */
