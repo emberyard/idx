@@ -16019,7 +16019,7 @@ export const TASKS_CHIP = {
    */
   jobsChip: {
     namedInHover: 3,
-    label: (n: number): string => `${n} running`,
+    label: (n: number): string => `${n} ${n === 1 ? 'job' : 'jobs'}`,
     hover: (n: number, names: readonly string[], more: number): string => `${n} background ${n === 1 ? 'job' : 'jobs'} running${names.length > 0 ? `: ${names.join(', ')}` : ''}${more > 0 ? ` and ${more} more` : ''}. Click to open the Work list.`,
   },
 } as const;

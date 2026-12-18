@@ -293,6 +293,8 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
   // Worked text goes, so it cannot decide that); elsewhere the row is the whole header.
   const barRef = useMemo(() => ({ get current(): HTMLElement | null { return slotEl?.parentElement ?? null; } }), [slotEl]);
   const barW = useElementWidth(barRef);
+  // ticket 1832: the linked and jobs chips keep their word unless the header itself is narrow. In the bar that is the bar's width (the slot row is only the name's room, so it read narrow at any window size).
+  const factsCompact = inBar ? barW !== null && barW < LAYOUT.headerPhoneLabelMinWidth : rowW !== null && rowW < LAYOUT.headerPhoneLabelMinWidth;
   const workedShown = inBar ? barW === null || barW >= TOP_BAR.measuredFrom : rowW === null || rowW >= TOP_BAR.measuredFromRow;
   const branch = useBranchBadge(sessionId || 'none');
   const conflictPrompt = useConflictPrompt(sessionId || 'none');
@@ -486,9 +488,12 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
       </span>
       {/* ticket 1570: the chat's measured total as one quiet chip after the switch; nothing measured, or a narrow header: nothing. */}
       {/* ticket 1816: the chats this one continues or is continued by, one quiet chip (replaces the two lines that were in the conversation). */}
-      {sessionId ? <LinkedChatsChip sessionId={sessionId} compact={rowW !== null && rowW < LAYOUT.headerPhoneLabelMinWidth} className={noDrag ?? ''} /> : null}
-      {sessionId ? <JobsChip sessionId={sessionId} compact={rowW !== null && rowW < LAYOUT.headerPhoneLabelMinWidth} className={noDrag ?? ''} /> : null}
-      {!workedShown ? null : <MeasuredChip sessionId={sessionId} withSteps className="shrink-0 text-xs text-muted-foreground" />}
+      {/* ticket 1832: the chat's facts (linked, jobs, time) read as one quiet group on the left of a thin divider; the view switch and the panel buttons are the other group. */}
+      <span data-testid="header-facts" className={cn('flex shrink-0 items-center gap-0.5 [&:not(:has(*))]:hidden after:ml-1.5 after:mr-1 after:h-4 after:w-px after:bg-border', noDrag)}>
+        {sessionId ? <LinkedChatsChip sessionId={sessionId} compact={factsCompact} className={noDrag ?? ''} /> : null}
+        {sessionId ? <JobsChip sessionId={sessionId} compact={factsCompact} className={noDrag ?? ''} /> : null}
+        {!workedShown ? null : <MeasuredChip sessionId={sessionId} withSteps className="shrink-0 text-xs text-muted-foreground" />}
+      </span>
       {/* Needs you (an approval, a question, an error) owns the header. A finished reply is still your turn to type, and Chat | CLI stays: it is the switch for every CLI that can hand off. */}
       {/* Fixed slot. The status pill and this control both stay: dropping the control made the icons jump between chats. A waiting chat dims it. The reason sits on a wrapper, because a disabled button does not receive hover. The dim is the shared disabled opacity over the full ink, so it is measurably weaker than the live control and stays above the 3:1 icon floor in both themes (the muted ink at that opacity falls under it on a light header). */}
       {/* ticket 1259 (header): in the bar the switch shows only while the chat is shown as its terminal (the way back, ⌘⇧.).
@@ -499,7 +504,7 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
       {/* ticket 1570: one labelled two-part switch in every place the header is drawn (bar, column, pop-out); where the chat cannot offer the terminal now, Terminal stays in place, dimmed, with the reason on hover. */}
       {toggle.state !== 'hidden' ? (
         <span data-terminal-hold={terminalHold !== null && !chatTerm ? '' : undefined} className="inline-flex shrink-0">
-          <Segmented<ChatSurface> label={CHAT_TERMINAL.copy.switchLabel} className={cn('shrink-0 flex-nowrap', noDrag)} value={chatTerm ? 'terminal' : 'chat'} size="xs"
+          <Segmented<ChatSurface> label={CHAT_TERMINAL.copy.switchLabel} className={cn('shrink-0 flex-nowrap', noDrag)} value={chatTerm ? 'terminal' : 'chat'} size="sm" look="flat"
             options={[
               { value: 'chat', label: CHAT_TERMINAL.copy.chatLabel, hint: withKey(CHAT_TERMINAL.copy.chatHint, keysFor('chat.back')), testId: 'chat-cli-chat' },
               { value: 'terminal', label: CHAT_TERMINAL.copy.terminalLabel, hint: terminalHold && !chatTerm ? terminalHold : withKey(toggle.hint, keysFor('chat.showTerminal')), disabled: terminalHold !== null && !chatTerm, testId: 'chat-cli-toggle' }]}

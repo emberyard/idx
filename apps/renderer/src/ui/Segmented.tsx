@@ -19,6 +19,8 @@ export interface SegmentedProps<V extends string> {
   value: V | null;
   onValueChange: (v: V) => void;
   size?: 'xs' | 'sm';
+  /** ticket 1832: `flat` = no outer box and no border on the picked segment: the picked one is the same quiet fill as an open panel button (the chat header's Chat | Terminal). */
+  look?: 'boxed' | 'flat';
   className?: string;
 }
 
@@ -33,7 +35,7 @@ export interface SegmentedProps<V extends string> {
 /** ticket 1164: text segments; sizes `sm` 28 and `xs` 24 are the control tokens. */
 export const SEGMENTED_VARIANTS = ['text'] as const;
 export const SEGMENTED_SIZE_TOKENS = { sm: 'control-sm', xs: 'control-xs' } as const;
-export function Segmented<V extends string>({ label, options, value, onValueChange, size = 'sm', className }: SegmentedProps<V>) {
+export function Segmented<V extends string>({ label, options, value, onValueChange, size = 'sm', look = 'boxed', className }: SegmentedProps<V>) {
   const refs = useRef<Record<string, HTMLButtonElement | null>>({});
   const onKeyDown = (e: KeyboardEvent) => {
     const home = e.key === 'Home';
@@ -73,7 +75,7 @@ export function Segmented<V extends string>({ label, options, value, onValueChan
     return () => ro?.disconnect();
   }, [labels, menu]);
   const measure = (
-    <span ref={natural} aria-hidden data-segmented-natural className={cn('pointer-events-none invisible absolute left-0 top-0 flex h-0 w-max gap-0.5 overflow-hidden p-0.5 font-medium whitespace-nowrap', size === 'xs' ? 'text-xs' : 'text-sm')}>
+    <span ref={natural} aria-hidden data-segmented-natural className={cn('pointer-events-none invisible absolute left-0 top-0 flex h-0 w-max gap-0.5 overflow-hidden font-medium whitespace-nowrap', look === 'flat' ? 'p-0' : 'p-0.5', size === 'xs' ? 'text-xs' : 'text-sm')}>
       {options.map((o) => <span key={o.value} className="border border-transparent px-2">{o.label}{o.badge ? <span className="ml-1 px-1 text-xs">{o.badge}</span> : null}</span>)}
     </span>
   );
@@ -87,8 +89,8 @@ export function Segmented<V extends string>({ label, options, value, onValueChan
     );
   }
   return (
-    <div ref={root} role="radiogroup" aria-label={label} onKeyDown={onKeyDown} data-kit="segmented" data-variant="text" data-size={size}
-      className={cn('relative inline-flex min-w-0 max-w-full flex-nowrap items-center gap-0.5 overflow-hidden rounded-md border border-border bg-input/40 p-0.5', className)}>
+    <div ref={root} role="radiogroup" aria-label={label} onKeyDown={onKeyDown} data-kit="segmented" data-variant="text" data-size={size} data-look={look}
+      className={cn('relative inline-flex min-w-0 max-w-full flex-nowrap items-center gap-0.5 overflow-hidden rounded-md', look === 'flat' ? 'p-0' : 'border border-border bg-input/40 p-0.5', className)}>
       {measure}
       {options.map((o) => {
         const on = o.value === value;
@@ -99,7 +101,7 @@ export function Segmented<V extends string>({ label, options, value, onValueChan
             className={cn('inline-flex min-w-0 items-center rounded-sm border border-transparent px-2 font-medium whitespace-nowrap transition-quick focus-ring-inset',
               className?.includes('w-full') && 'flex-1 justify-center',
               size === 'xs' ? 'min-h-control-xs text-xs' : 'min-h-control-sm text-sm',
-              on ? (o.quiet ? 'border-muted-foreground bg-transparent text-foreground-strong' : 'border-muted-foreground bg-overlay-selected text-foreground-strong') : o.disabled ? 'cursor-not-allowed text-muted-foreground opacity-(--idx-effect-disabled-opacity)' : 'text-muted-foreground hover:bg-overlay-hover hover:text-foreground active:bg-overlay-pressed')}>
+              on ? (o.quiet ? 'border-muted-foreground bg-transparent text-foreground-strong' : look === 'flat' ? 'bg-overlay-selected text-foreground-strong' : 'border-muted-foreground bg-overlay-selected text-foreground-strong') : o.disabled ? 'cursor-not-allowed text-muted-foreground opacity-(--idx-effect-disabled-opacity)' : 'text-muted-foreground hover:bg-overlay-hover hover:text-foreground active:bg-overlay-pressed')}>
             {o.badge ? <span className="inline-flex min-w-0 items-center gap-1"><Truncate text={o.label} /><span data-segment-badge className="shrink-0 rounded-sm bg-hover px-1 text-xs tabular-nums text-foreground">{o.badge}</span></span> : <Truncate text={o.label} />}
           </button>
           </Tooltip>
