@@ -272,6 +272,61 @@ describe('OpenCode driver against the fake opencode', () => {
     expect(ev.failures.at(-1)!.message).toBe(ACP_TURN.copy.stillBusy('OpenCode'))
   })
 
+  // IDX-1811: opencode 2.5.1 advertises `_meta.steering.supported` and takes `_session/steering` into the running turn.
+  it('IDX-1811: a message sent mid-turn is steered into the running turn, never a second prompt', async () => {
+    const s = setup({ FAKE_OPENCODE_STEERING: '1' })
+    const { d, ev } = s.make()
+    await start(d)
+    expect(d.midTurnInput).toBe(true)
+    await d.send({ text: '!slow 300' })
+    await until('working', () => d.status === 'working')
+    const before = ev.messages.length
+    const sent = await d.send({ text: 'also check the tests' })
+    expect(sent.messageId).toBeTruthy()
+    // its row is on screen at once
+    expect(ev.messages.slice(before).some((m) => m.role === 'user' && m.parts.some((p) => p.type === 'text' && p.text === 'also check the tests'))).toBe(true)
+    await until('done', () => d.status === 'done')
+    expect(s.log().filter((l) => l.event === 'prompt')).toHaveLength(1)
+    expect(s.log().filter((l) => l.event === 'busy')).toHaveLength(0)
+    expect(s.log().filter((l) => l.event === 'steer').map((l) => l.text)).toEqual(['also check the tests'])
+    expect(textOf(ev.messages)).toContain('Also read: also check the tests')
+    expect(ev.failures).toHaveLength(0)
+  })
+
+  it('IDX-1811: when the CLI says no turn is running any more, the steered message goes as the next prompt (never lost, never twice)', async () => {
+    const s = setup({ FAKE_OPENCODE_STEERING: '1', FAKE_OPENCODE_STEER_NORUN: '1' })
+    const { d, ev } = s.make()
+    await start(d)
+    await d.send({ text: '!slow 200' })
+    await until('working', () => d.status === 'working')
+    await d.send({ text: 'late one' })
+    await until('both prompts', () => s.log().filter((l) => l.event === 'prompt').length === 2 && d.status === 'done')
+    expect(s.log().filter((l) => l.event === 'steer_no_turn')).toHaveLength(1)
+    expect(s.log().filter((l) => l.event === 'prompt').map((l) => l.text)).toEqual(['!slow 200', 'late one'])
+    expect(s.log().filter((l) => l.event === 'busy')).toHaveLength(0)
+    expect(ev.failures).toHaveLength(0)
+  })
+
+  it('IDX-1811: a refused steering request falls back to the next prompt, sent once', async () => {
+    const s = setup({ FAKE_OPENCODE_STEERING: '1', FAKE_OPENCODE_STEER_REFUSE: '1' })
+    const { d, ev } = s.make()
+    await start(d)
+    await d.send({ text: '!slow 200' })
+    await until('working', () => d.status === 'working')
+    await d.send({ text: 'follow up' })
+    await until('both prompts', () => s.log().filter((l) => l.event === 'prompt').length === 2 && d.status === 'done')
+    expect(s.log().filter((l) => l.event === 'prompt').map((l) => l.text)).toEqual(['!slow 200', 'follow up'])
+    expect(s.log().filter((l) => l.event === 'busy')).toHaveLength(0)
+    expect(ev.failures).toHaveLength(0)
+  })
+
+  it('IDX-1811: a CLI without the steering flag (2.2.5) keeps midTurnInput false, so the host holds the message', async () => {
+    const s = setup()
+    const { d } = s.make()
+    await start(d)
+    expect(d.midTurnInput).toBe(false)
+  })
+
   it('a crash mid-turn ends in an error with the update hint', async () => {
     const s = setup()
     const { d, ev } = s.make()

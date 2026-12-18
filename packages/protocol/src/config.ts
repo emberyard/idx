@@ -4125,7 +4125,7 @@ export const TURN_ACTUALS = {
   },
 } as const;
 
-export const SEND_MODE = { claude: 'steer', codex: 'steer', gemini: 'host-hold', grok: 'native-queue', cursor: 'host-hold', kimi: 'host-hold', opencode: 'host-hold', dsh: 'host-hold' } as const satisfies Record<keyof typeof MODELS.providerLabel, 'steer' | 'native-queue' | 'host-hold'>;
+export const SEND_MODE = { claude: 'steer', codex: 'steer', gemini: 'host-hold', grok: 'native-queue', cursor: 'host-hold', kimi: 'host-hold', opencode: 'steer', dsh: 'host-hold' } as const satisfies Record<keyof typeof MODELS.providerLabel, 'steer' | 'native-queue' | 'host-hold'>;
 export type SendingKind = keyof typeof SEND_MODE;
 /** The copy for any chat kind; a kind with no chat sending of its own (a terminal) reads like Claude. */
 export const sendingCopyFor = (kind: string | undefined): SendingCopy => sendingCopy(kind !== undefined && isSendingKind(kind) ? kind : 'claude');

@@ -85,6 +85,8 @@ export class AcpHarnessDriver implements SessionDriver {
   readonly acceptsContext: boolean
   /** The CLI queues a second prompt itself (set from `capabilities.midTurn`); otherwise IDX holds it until the turn ends. */
   readonly queuesMidTurn: boolean
+  /** IDX-1811: the CLI takes a message into the running turn (config says 'steers' AND this CLI's `initialize` advertised steering). Known after start. */
+  get midTurnInput(): boolean { return this.#cfg.capabilities.midTurn === 'steers' && this.#cfg.capabilities.steeringMethod !== undefined && this.#steering }
   readonly #cfg: AcpHarnessConfig
   readonly #d: AcpHarnessDeps
   #status: SessionStatus = 'idle'
@@ -104,6 +106,7 @@ export class AcpHarnessDriver implements SessionDriver {
   #commands: CommandInfo[] = []
   #version = ''
   #loadSession = false
+  #steering = false
   #turn: Turn | null = null
   #permissions = new Map<string, PendingPermission>()
   #stopping = false
@@ -157,6 +160,7 @@ export class AcpHarnessDriver implements SessionDriver {
   async send(input: SendInput): Promise<{ messageId: string }> {
     this.#require()
     if (this.#turn && input.redirect === true) await this.interrupt()
+    else if (this.#turn && this.midTurnInput) return this.#steer(input)
     // IDX-1774: one send at a time. Two sends that both waited on the same turn (a double Retry) used to put two prompts on the CLI at
     // once, and OpenCode refused the second ("Session already has an active ACP prompt").
     const release = await this.#enterSend()
@@ -230,7 +234,8 @@ export class AcpHarnessDriver implements SessionDriver {
     }
   }
 
-  async #sendNow(conn: AcpConnection, input: SendInput): Promise<{ messageId: string }> {
+  /** Builds the prompt blocks of one send and puts its rows on screen at once. */
+  async #prepare(input: SendInput): Promise<{ messageId: string; blocks: AcpContentBlock[] }> {
     const now = this.#d.now ?? Date.now
     const messageId = (this.#d.newId ?? randomUUID)()
     // IDX-1626: messages sent together keep their own row and pictures; one prompt reads them in order.
@@ -247,6 +252,11 @@ export class AcpHarnessDriver implements SessionDriver {
       this.events.emit('message', { id: rowIds[i]!, sessionId: this.sessionId, role: 'user', ts: now(), parts })
     })
     if (input.context && this.acceptsContext) prompt.blocks.unshift({ type: 'text', text: input.context })
+    return { messageId, blocks: prompt.blocks }
+  }
+
+  #begin(conn: AcpConnection, blocks: AcpContentBlock[]): void {
+    const now = this.#d.now ?? Date.now
     let finish: () => void = () => undefined
     const turn: Turn = {
       startedAt: now(), open: undefined, tools: new Map(), toolMsgs: new Map(), toolCount: 0, changes: [], text: '', usage: undefined, interrupted: false, quiet: undefined, endTimer: undefined,
@@ -255,7 +265,39 @@ export class AcpHarnessDriver implements SessionDriver {
     this.#turn = turn
     this.#setStatus('working')
     this.#armQuiet(turn)
-    void this.#prompt(conn, turn, prompt.blocks).finally(finish)
+    void this.#prompt(conn, turn, blocks).finally(finish)
+  }
+
+  async #sendNow(conn: AcpConnection, input: SendInput): Promise<{ messageId: string }> {
+    const { messageId, blocks } = await this.#prepare(input)
+    this.#begin(conn, blocks)
+    return { messageId }
+  }
+
+  /**
+   * IDX-1811: a message sent while a turn runs goes into that turn (`steeringMethod`, read at the CLI's next step). Its row shows at once.
+   * When the CLI says there is no running turn any more, or refuses, the message is never lost: it waits for the turn to end and goes as the next prompt.
+   */
+  async #steer(input: SendInput): Promise<{ messageId: string }> {
+    const { messageId, blocks } = await this.#prepare(input)
+    void (async () => {
+      let taken = false
+      try {
+        const conn = this.#require()
+        const r = await conn.request<{ outcome?: string } | null>(this.#cfg.capabilities.steeringMethod!, { sessionId: this.#acpSessionId, prompt: blocks }, this.#handshakeMs())
+        taken = r?.outcome === 'injected'
+      } catch { /* falls back to the next prompt below */ }
+      if (taken || this.#stopping) return
+      // Not taken: hand it to the ordinary send path (one send at a time), after the turn it missed.
+      const release = await this.#enterSend()
+      try {
+        while (this.#turn) await this.#turn.done
+        const conn = this.#conn
+        if (!conn || conn.closed || this.#stopping) return
+        await this.#settlePrevious(conn)
+        this.#begin(conn, blocks)
+      } finally { release() }
+    })().catch(() => undefined)
     return { messageId }
   }
 
@@ -462,6 +504,7 @@ export class AcpHarnessDriver implements SessionDriver {
     }, first)
     this.#version = init.agentInfo?.version ?? ''
     this.#loadSession = init.agentCapabilities?.loadSession === true
+    this.#steering = init._meta?.steering?.supported === true
     // IDX never sends `authenticate`: with no stored login it could open a browser sign-in. A signed-in CLI is already authenticated at start-up.
     let sessionId: string
     let setup: Parameters<typeof classifySetup>[1] & { sessionId?: string }

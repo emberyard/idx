@@ -38,7 +38,7 @@ const num = (v: unknown): number | undefined => (typeof v === 'number' && Number
  * - modes are agents (`build`, `plan`). In its default config OpenCode runs shell and edit tools WITHOUT asking, so IDX starts it with
  *   OPENCODE_CONFIG_CONTENT permission rules (bash and edit "ask") in every mode (it is fixed at process start, and a chat can change mode); the requests then reach IDX like any other CLI's;
  * - `initialize` says `loadSession: true`, so a chat comes back with `session/load`;
- * - `session/cancel` ends the running turn at once with stopReason `cancelled` (seen); a second prompt DURING a turn was not captured, so IDX holds it;
+ * - `session/cancel` ends the running turn at once with stopReason `cancelled` (seen); a second `session/prompt` DURING a turn is refused ("Session already has an active ACP prompt"); opencode 2.5.1 advertises `initialize._meta.steering.supported` and answers `_session/steering { sessionId, prompt }` with `{ outcome: injected | promptRequired }` (read from the binary, IDX-1811), so a message goes into the running turn; a CLI without that flag gets the message held by IDX;
  * - the prompt result carries tokens and `usage_update` carries the context size and cost (0 on the free models).
  */
 export const OPENCODE_HARNESS: AcpHarnessConfig = {
@@ -50,7 +50,7 @@ export const OPENCODE_HARNESS: AcpHarnessConfig = {
   // Every mode, Plan included: the environment is fixed when the process starts, and a chat can change mode later (Plan to Bypass must still reach IDX).
   env: () => ({ [OPENCODE_CLI.permissionEnv]: JSON.stringify(OPENCODE_CLI.askPermissions) }),
   timing: { handshakeTimeoutMs: OPENCODE_CLI.handshakeTimeoutMs, killGraceMs: OPENCODE_CLI.killGraceMs, stopWaitExtraMs: OPENCODE_CLI.stopWaitExtraMs, quietHintMs: OPENCODE_CLI.quietHintMs },
-  capabilities: { midTurn: 'cancels', interrupt: true, resume: 'session/load', images: true, acceptsContext: true, fork: false },
+  capabilities: { midTurn: 'steers', steeringMethod: '_session/steering', interrupt: true, resume: 'session/load', images: true, acceptsContext: true, fork: false },
   models: { from: 'config-option', switchWith: ['session/set_config_option'] },
   // IDX-1269: `session/set_config_option {configId: effort, value: high}` was answered with currentValue high on opencode 1.19.5 (21 Nov 2026).
   effort: { configId: OPENCODE_CLI.effortConfigId, levels: OPENCODE_CLI.effortLevels },

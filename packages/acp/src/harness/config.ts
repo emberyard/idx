@@ -52,8 +52,14 @@ export interface AcpHarnessConfig {
    * offer Send now, show a resume button, and so on. Defaults are the cautious value.
    */
   capabilities: {
-    /** `session/prompt` while a turn runs: 'cancels' = the CLI aborts the running turn (IDX holds the message), 'queues' = the CLI queues it itself. */
-    midTurn: 'cancels' | 'queues'
+    /**
+     * `session/prompt` while a turn runs: 'cancels' = the CLI aborts the running turn (IDX holds the message), 'queues' = the CLI queues it itself,
+     * 'steers' (IDX-1811) = the CLI takes a message into the running turn through `steeringMethod`, read at its next step; used only when the
+     * CLI's `initialize` answer says `_meta.steering.supported` (an older version falls back to IDX holding the message).
+     */
+    midTurn: 'cancels' | 'queues' | 'steers'
+    /** The request that injects a message into the running turn (params `{ sessionId, prompt }`, answer `{ outcome: 'injected' | 'promptRequired' }`). Needed with 'steers'. */
+    steeringMethod?: string
     /** `session/cancel` ends the turn and keeps the chat. */
     interrupt: boolean
     /** How a chat comes back: `session/load` (the CLI says `loadSession`), a launch flag, or not at all. */
