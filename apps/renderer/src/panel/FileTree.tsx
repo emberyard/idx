@@ -250,7 +250,7 @@ function Node({ root, version, node, nested = NO_NESTED, depth, selected, tabSto
           node.path === selected && 'bg-overlay-selected text-foreground-strong',
           dim && 'text-muted-foreground',
           // Ticket 1782: an ignored entry is dimmed like VS Code does. Ticket 1783: a changed file takes its git colour (a changed file is never ignored).
-          ignored && 'text-subtle-foreground opacity-70',
+          ignored && 'text-muted-foreground',
           gitState && !isDir && GIT_TEXT[gitState],
         )}
       >
