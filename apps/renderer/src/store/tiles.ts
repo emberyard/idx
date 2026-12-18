@@ -96,6 +96,8 @@ export const tileActions = {
   focus: (id: string) => act((l) => focusTile(l, id)),
   step: (dir: -1 | 1) => act((l) => stepFocus(l, dir)),
   density: (id: string, d: TileDensity) => act((l) => setDensity(l, id, d)),
+  /** ticket 1805: the view's one density switch: every tile takes it. */
+  densityAll: (d: TileDensity) => act((l) => l.projects.reduce((acc, id) => setDensity(acc, id, d), l)),
   add: (id: string) => act((l) => addTile(l, id)),
   remove: (id: string) => act((l) => removeTile(l, id)),
   move: (id: string, to: number) => act((l) => moveTile(l, id, to)),
