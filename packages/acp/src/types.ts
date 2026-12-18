@@ -10,6 +10,8 @@ export interface AcpInitializeResult {
   protocolVersion: number
   authMethods?: AcpAuthMethod[]
   agentInfo?: { name: string; title?: string; version?: string } | null
+  /** IDX-1811: OpenCode 2.5.1 says `_meta.steering.supported` when it takes `_session/steering` (a message into the running turn). */
+  _meta?: { steering?: { supported?: boolean } } | null
   agentCapabilities?: {
     loadSession?: boolean
     promptCapabilities?: { image?: boolean; audio?: boolean; embeddedContext?: boolean }

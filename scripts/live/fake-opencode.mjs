@@ -22,6 +22,10 @@
 // stopReason refusal ("provider.content-filter" is mapped to refusal, not to an error).
 // FAKE_OPENCODE_STICKY=1 (worst case, NOT seen in the source): a refused prompt keeps the slot until session/cancel.
 // FAKE_OPENCODE_BUSY=1: every session/prompt is refused as busy (another holder of the slot that a cancel does not clear).
+// IDX-1811, read from the source inside the installed OpenCode 2.5.1 binary (not run): `initialize` answers `_meta: { steering: { supported: true } }` and the
+// request `_session/steering { sessionId, prompt: ContentBlock[] }` answers `{ outcome: "injected" }` when a turn runs, else
+// `{ outcome: "promptRequired", reason: "noRunningTurn" }`. FAKE_OPENCODE_STEERING=1 turns that on (the default stays the 2.2.5 handshake, which has no steering);
+// FAKE_OPENCODE_STEER_NORUN=1 always answers promptRequired (the turn ended before the request arrived); FAKE_OPENCODE_STEER_REFUSE=1 makes the steering request fail with an internal error (a CLI that advertises it but cannot take the message).
 // Control: FAKE_OPENCODE_FIXTURE=<handshake fixture path> (when the script is copied), FAKE_OPENCODE_STATE=no_key|ok (default ok), FAKE_OPENCODE_VERSION, FAKE_OPENCODE_LOG=<file> (one JSON line per call that matters).
 // Prompts: "!permission <cmd>" runs a shell command; "!edit <abs path>" writes a file; "!hold" waits for session/cancel; "!empty" ends end_turn with
 //          nothing; "!crash" exits 3; "!refuse [ms]" ends with stopReason refusal (after ms, default 0); "!slow <ms>" replies after ms;
@@ -48,6 +52,8 @@ const MODE = FULL.find((o) => o.id === 'mode');
 
 let permissions = {};
 try { permissions = JSON.parse(process.env.OPENCODE_CONFIG_CONTENT ?? '{}').permission ?? {}; } catch { process.stderr.write('fake opencode: OPENCODE_CONFIG_CONTENT is not JSON\n'); process.exit(2); }
+const STEERING = process.env.FAKE_OPENCODE_STEERING === '1';
+const steered = new Map();
 const noKey = process.env.FAKE_OPENCODE_STATE === 'no_key';
 const sessions = new Map();
 const options = (s, full) => [
@@ -118,6 +124,9 @@ async function prompt(id, p) {
     upd(p.sessionId, { sessionUpdate: 'tool_call_update', toolCallId: tcid, status: ok ? 'completed' : 'failed', locations: [{ path: perm ? s.cwd : edit[1] }], content: [{ type: 'content', content: { type: 'text', text: ok ? (perm ? `${s.cwd}\n` : `Created file successfully: ${edit[1].split('/').pop()}`) : 'The user rejected permission to use this tool.' } }], rawOutput: { metadata: { status: ok ? 'completed' : 'failed' } } });
     reply = ok ? 'done' : 'I could not do it because the request was rejected.';
   }
+  const extra = steered.get(p.sessionId) ?? [];
+  steered.delete(p.sessionId);
+  if (extra.length > 0) reply += ` Also read: ${extra.join(' | ')}`;
   for (const w of [reply.slice(0, Math.ceil(reply.length / 2)), reply.slice(Math.ceil(reply.length / 2))]) { chunk(p.sessionId, w); await sleep(5); }
   upd(p.sessionId, { sessionUpdate: 'usage_update', used: 5478, size: 200000, cost: { amount: 0, currency: 'USD' } });
   answer(p.sessionId, { id, result: { stopReason: 'end_turn', usage: { inputTokens: 7420, outputTokens: 42, totalTokens: 10918, cachedReadTokens: 3456 }, _meta: {} } });
@@ -138,7 +147,7 @@ createInterface({ input: process.stdin }).on('line', (line) => {
   switch (method) {
     case 'initialize':
       if (typeof params?.protocolVersion !== 'number' || typeof params?.clientCapabilities !== 'object' || params.clientCapabilities === null) return err(id, -32602, 'Invalid params: initialize needs protocolVersion and clientCapabilities');
-      return out({ id, result: { ...INIT, agentInfo: { ...INIT.agentInfo, version: VERSION } } });
+      return out({ id, result: { ...INIT, ...(STEERING ? { _meta: { steering: { supported: true } } } : {}), agentInfo: { ...INIT.agentInfo, version: VERSION } } });
     case 'session/new': {
       if (!isStr(params?.cwd) || !params.cwd.startsWith('/') || !Array.isArray(params.mcpServers)) return err(id, -32602, 'Invalid params: session/new needs an absolute cwd and mcpServers');
       const sessionId = `ses_${randomUUID().replace(/-/g, '').slice(0, 24)}`;
@@ -165,6 +174,17 @@ createInterface({ input: process.stdin }).on('line', (line) => {
       s[params.configId] = params.value;
       log({ event: 'set_config_option', configId: params.configId, value: params.value });
       return out({ id, result: { configOptions: options(s, true) } });
+    }
+    case '_session/steering': {
+      if (!STEERING) return err(id, -32601, `Method not found: ${method}`);
+      if (!sessions.has(params?.sessionId)) return err(id, -32602, 'Invalid params: unknown session');
+      if (badBlocks(params.prompt)) return err(id, -32602, 'Invalid params: malformed prompt blocks');
+      const text = params.prompt.filter((b) => b.type === 'text').map((b) => b.text).join('\n');
+      if (process.env.FAKE_OPENCODE_STEER_REFUSE === '1') return out({ id, error: { code: -32603, message: 'Internal error' } });
+      if (!active.has(params.sessionId) || process.env.FAKE_OPENCODE_STEER_NORUN === '1') { log({ event: 'steer_no_turn', sessionId: params.sessionId, text: text.slice(0, 200) }); return out({ id, result: { outcome: 'promptRequired', reason: 'noRunningTurn' } }); }
+      steered.set(params.sessionId, [...(steered.get(params.sessionId) ?? []), text]);
+      log({ event: 'steer', sessionId: params.sessionId, text: text.slice(0, 200) });
+      return out({ id, result: { outcome: 'injected' } });
     }
     case 'session/prompt':
       if (!sessions.has(params?.sessionId)) return err(id, -32602, 'Invalid params: unknown session');
