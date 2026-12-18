@@ -124,7 +124,7 @@ try {
   await click('[data-drift-fix="fullDisk"]', 'Fix');
   await until('fix call', () => calls().length === n + 1, 5000);
   check('Fix is one click and reaches the backend (pane for Full Disk Access)', calls().at(-1).call === 'openPane' && calls().at(-1).id === 'fullDisk');
-  await click('[data-drift-dismiss]', 'Dismiss');
+  await click('[data-perm-drift] button[aria-label="Dismiss"]', 'Dismiss');
   await C.eval(`window.dispatchEvent(new Event('focus'))`);
   check('Dismiss quiets the banner, even on the next focus', await hold('dismiss stays quiet', async () => !(await has('[data-perm-drift]')), 800));
   check('the whole run never reached a real macOS API (only the fake recorded calls)', calls().every((c) => ['grant', 'openPane'].includes(c.call)));
