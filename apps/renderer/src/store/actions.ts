@@ -20,7 +20,7 @@ import { plural } from '../lib/format';
 import { uid } from '../lib/uid';
 import { REMOTE_HOST } from '@idx/protocol/config-remote-host';
 import { useHostUi } from '../host/hostSession';
-import { toast } from '../ui/Toast';
+import { dismissSessionToasts, toast } from '../ui/Toast';
 import { redactCliOutput } from '@idx/protocol/observability';
 import { plainSendFailure, plainStop } from '../lib/plainError';
 import { useCloseConfirm } from '../shell/closeProjectConfirm';
@@ -1264,6 +1264,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
   const bumpArchive = () => set((s) => ({ archiveRev: s.archiveRev + 1 }));
   const commitArchive = async (sessionId: string) => {
     pendingArchives.delete(sessionId);
+    dismissSessionToasts(sessionId);
     try {
       const s = await callAfterReconnect('session.archive', { sessionId });
       if (s) putSession(s);

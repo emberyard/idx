@@ -4636,6 +4636,8 @@ export const RENDERER = {
   toastEachPx: 130,
   /** ticket 387 (audit V1): most toasts shown at once per corner; a new one pushes the oldest (without an action first) out. */
   toastMax: 3,
+  /** ticket 1834: error toasts stay until closed, but at most this many: a further one pushes the oldest sticky error out. */
+  toastErrorSticky: 2,
   /** ticket 388: after the pointer or focus leaves a held toast, it stays this much longer. */
   toastResumeMs: 2000,
   /** IDX-174: the "Archived · Undo · View archived" toast stays this long; a chat's host archive waits it out (Undo). */

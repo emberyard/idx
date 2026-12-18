@@ -94,17 +94,26 @@ export const useToasts = create<{ items: ToastItem[]; push(t: ToastInput): strin
       if (same) dropped.add(i.id);
       return !same;
     });
-    const same = rest.filter((i) => (i.placement ?? 'top') === place);
+    // ticket 1834: a toast scoped to a chat that is not on screen takes no slot (it shows again with its chat).
+    const scope = useToastSession.getState();
+    const shown = (i: ToastItem): boolean => !scope.present || i.sessionId === undefined || i.sessionId === scope.id;
+    const sticky = (i: ToastItem): boolean => i.tone === 'error' && i.durationMs === undefined;
     let items = [...rest, { ...t, id }];
-    // Over the cap: drop the oldest card, preferring one with no Undo or action to lose.
-    for (let n = same.length + 1 - tuned('toastMax'); n > 0; n--) {
-      const mine = items.filter((i) => (i.placement ?? 'top') === place && i.id !== id);
-      // ticket 1834: an error toast is the last to go (it stays until closed, so nothing the person has not read is pushed out by a quiet notice).
-      const victim = mine.find((i) => !i.action && !i.secondaryAction && i.tone !== 'error') ?? mine.find((i) => i.tone !== 'error') ?? mine[0];
-      if (victim) {
-        dropped.add(victim.id);
-        items = items.filter((i) => i.id !== victim.id);
-      }
+    // Sticky errors are capped: the oldest one goes when one more arrives, so they cannot fill the stack.
+    if (sticky({ ...t, id })) {
+      const olds = items.filter((i) => i.id !== id && sticky(i) && (i.placement ?? 'top') === place && !i.leaving);
+      for (let n = olds.length + 1 - RENDERER.toastErrorSticky, k = 0; n > 0; n--, k++) { dropped.add(olds[k]!.id); items = items.filter((i) => i.id !== olds[k]!.id); }
+    }
+    // Over the cap, evict by priority: plain notices (oldest first), then older errors. Attention, warning and undo toasts are never evicted for an error.
+    const rank = (i: ToastItem): number => (i.tone === 'attn' || i.tone === 'warning' || i.undo ? 2 : i.tone === 'error' ? 1 : 0);
+    const incomingRank = rank({ ...t, id });
+    for (;;) {
+      const mine = items.filter((i) => (i.placement ?? 'top') === place && shown(i) && i.id !== id);
+      if (mine.length + 1 <= tuned('toastMax')) break;
+      const pick = [...mine].sort((x, y) => rank(x) - rank(y) || Number(Boolean(x.action || x.secondaryAction)) - Number(Boolean(y.action || y.secondaryAction)))[0];
+      if (!pick || (incomingRank === 1 && rank(pick) === 2)) break;
+      dropped.add(pick.id);
+      items = items.filter((i) => i.id !== pick.id);
     }
     for (const gone of dropped) dropTimers(gone);
     set({ items });
@@ -128,6 +137,11 @@ export const useToasts = create<{ items: ToastItem[]; push(t: ToastInput): strin
     window.setTimeout(drop, ms);
   },
 }));
+/** ticket 1834: a chat went away (archived): its toasts go with it. */
+export const dismissSessionToasts = (sessionId: string): void => {
+  const { items, dismiss } = useToasts.getState();
+  for (const i of items) if (i.sessionId === sessionId) dismiss(i.id);
+};
 export const toast = (t: ToastInput): string => useToasts.getState().push(t);
 
 /** ticket 1164: the contract's variants. A toast with an Undo action is `undo` (the phones draw it with the same 5 s window); every non-error tone is `info`. */

@@ -876,7 +876,7 @@ describe('addFolders errors', () => {
     expect(useToasts.getState().items[0]).toMatchObject({ title: "Couldn't add site", description: 'disk full' });
   });
 
-  it('IDX-1834: a dismiss that hits a closed socket waits for the reconnect and retries once, with no toast', async () => {
+  it('ticket 1834: a dismiss that hits a closed socket waits for the reconnect and retries once, with no toast', async () => {
     const { store, host, actions } = setup('idle');
     store.setState({ attention: [makeAttention({ sessionId: 's1' })] });
     let n = 0;
@@ -891,7 +891,7 @@ describe('addFolders errors', () => {
     expect(store.getState().attention).toHaveLength(0);
   });
 
-  it('IDX-1834: a dismiss that fails again after the reconnect restores the item and toasts once', async () => {
+  it('ticket 1834: a dismiss that fails again after the reconnect restores the item and toasts once', async () => {
     const { store, host, actions } = setup('idle');
     store.setState({ attention: [makeAttention({ sessionId: 's1' })] });
     host.handlers['attention.dismiss'] = () => { throw new RpcError(RpcErrorCode.Closed, 'Connection closed'); };
