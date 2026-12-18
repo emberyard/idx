@@ -2272,6 +2272,25 @@ export const PHONE_REMOTE = {
     addressTryMs: 5000,
     /** IDX-1344: a home address answers fast or not at all; a dead one must not hold the phone longer than this. */
     homeTryMs: 2000,
+    /**
+     * IDX-1693: the "is this phone still paired" question asked after a socket failed to open gets this long per address. A dead address
+     * (home Wi-Fi while away, a Local Network prompt nobody answered) used to hold it for the system's own wait, so the next address was
+     * never tried and the phone sat on "connecting". An unanswered question counts as still paired.
+     */
+    probeMs: 2500,
+    /** IDX-1693: after this many failed rounds in a row the "connecting" line says why. */
+    whyAfterFailures: 2,
+    /** IDX-1693: the plain reason the last attempt failed, one line (the way, then what happened). `where` is the way's name. */
+    why: {
+      noOpen: (where: string, seconds: number): string => `${where}: no answer in ${seconds} s`,
+      refused: (where: string, what: string): string => `${where}: the Mac said ${what}`,
+      handshake: (where: string): string => `${where}: connected, but the Mac did not finish saying hello`,
+      closed: (where: string): string => `${where}: the connection closed before it opened`,
+      home: 'Home Wi-Fi',
+      tailscale: 'Tailscale',
+      relay: 'Relay',
+      away: 'Away address',
+    },
     /** IDX-1344: while connected away, how often the home path is tried in the background (it takes over when it answers). */
     betterEveryMs: 30_000,
     /** IDX-1344: while connected, how often the Mac is pinged so a network that silently went away is noticed. */
