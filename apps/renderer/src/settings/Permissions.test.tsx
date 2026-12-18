@@ -184,6 +184,7 @@ describe('Drift banner (IDX-209)', () => {
     mac.status.accessibility = 'denied';
     await act(async () => { window.dispatchEvent(new Event('focus')); });
     const banner = await screen.findByRole('status');
+    expect(banner).toHaveAttribute('data-kit', 'notice'); // IDX-1808.2: the kit Notice, not a hand-built box
     expect(within(banner).getByText('2 permissions were turned off')).toBeInTheDocument();
     await user.click(within(banner).getByRole('button', { name: 'Fix: Full Disk Access' }));
     expect(mac.calls).toEqual(['pane:fullDisk']);
