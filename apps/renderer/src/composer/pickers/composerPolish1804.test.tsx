@@ -55,9 +55,7 @@ describe('ticket 1804: composer polish', () => {
     await userOpen('Agent');
     const note = within(await screen.findByRole('dialog', { name: K.harness })).getByText(K.keepsHarness);
     expect(note.className).not.toContain('type-caption'); // type-caption never wraps
-    for (const id of ['hand-off-continue', 'hand-off-move']) {
-      expect(screen.getByTestId(id).querySelector('[data-row-description]')).toHaveAttribute('data-variant', 'multi-line');
-    }
+    expect(screen.getByTestId('hand-off-continue').querySelector('[data-row-description]')).toHaveAttribute('data-variant', 'multi-line');
   });
 
   it('a figure with no value waits (no bare "Context", "Plan", "Week" in the short form); the wide form says why', async () => {

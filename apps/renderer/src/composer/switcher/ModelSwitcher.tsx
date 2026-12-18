@@ -177,7 +177,8 @@ export function SwitchChip({ scope, anchorRef }: { scope: string; anchorRef?: Re
     window.addEventListener('keydown', on);
     return () => window.removeEventListener('keydown', on);
   }, [activeScope, scope]); // eslint-disable-line react-hooks/exhaustive-deps
-  const tipWithKeys = `${modelTitle} (${formatShortcut(OPEN_KEYS)})`;
+  // ticket 1830: the hover names the model and its key only; the longer facts stay in the accessible description.
+  const tipWithKeys = `Model: ${shown} (${formatShortcut(OPEN_KEYS)})`;
   // ticket 1707: the model is one word of the "Harness · Account · Model · Effort" group: its name only (the harness, account and effort are
   // their own words, the figures sit in the folder row above the box). The hover keeps everything the old chip said.
   return (
@@ -186,7 +187,7 @@ export function SwitchChip({ scope, anchorRef }: { scope: string; anchorRef?: Re
         aria-haspopup="dialog" aria-expanded={open} aria-controls={open ? trayId(scope) : undefined}
         onClick={toggle} size="sm" className="min-w-0 max-w-96 shrink gap-1.5 border-0 text-foreground shadow-none">
         {/* ticket 1370: a long name reads short (the part after its org path), cut in the middle with its tag kept; the hover has the whole name. */}
-        <span data-picker-label className="flex min-w-14 max-w-56 shrink font-medium text-foreground"><ModelName text={shortModelName(label)} lead={cliName} className="min-w-0" /></span>
+        <span data-picker-label className="flex min-w-6 max-w-56 shrink font-medium text-foreground"><ModelName text={shortModelName(label)} lead={cliName} className="min-w-0" /></span>
         {/* ticket 1651: a small mark when the CLI answered on another model than this chat asked for (the hover says both). */}
         {swapped ? <CornerDownRight aria-hidden data-picker-ran className="size-icon-sm shrink-0" /> : null}
       </Button>
@@ -444,8 +445,8 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
     const starredHere = ownRows.some((r) => !r.auto && isStarred(r));
     const localHere = ownRows.some((r) => isLocalRow(r, accountOf(r.accountId)));
     const uncensoredHere = ownRows.some((r) => isUncensoredRow(r)); // Ticket 1700: only when Venice's own list marked a model uncensored
-    if (starredHere || localHere || uncensoredHere) out.push({ value: 'all', label: PICK.filterAll });
-    if (starredHere) out.push({ value: 'starred', label: PICK.filterStarred });
+    // ticket 1830: no All / Starred tabs (the Starred section is at the top of the list); the tabs stay only for Local and Uncensored.
+    if (localHere || uncensoredHere) out.push({ value: 'all', label: PICK.filterAll });
     if (localHere) out.push({ value: 'local', label: PICK.filterLocal });
     if (uncensoredHere) out.push({ value: 'uncensored', label: PICK.filterUncensored });
     return out;
@@ -675,14 +676,14 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
       ...(open ? { second: { text: r.auto ? (r.description ?? '') : r.value, wrap: true } } : { tip }),
       ...(section?.label ? { group: section.label } : {}),
       // the agent's mark sits once on its group heading; a row repeats it only where the section mixes agents (search) or companies
-      ...(ownSection && !multiCompany(r) ? {} : { icon: rowMark(r) }),
+      ...(!across && !multiCompany(r) ? {} : ownSection && !multiCompany(r) ? {} : { icon: rowMark(r) }),
       ...(tags.length > 0 ? { tag: tags.join(' \u00b7 ') } : {}),
       ...(meta ? { meta } : {}),
       trail: (
         <span className="flex shrink-0 items-center gap-1">
           {isCur(r) ? <Check aria-label={C.current} className="size-icon-sm text-foreground" /> : null}
           {!r.auto && (starred || active === r.key) ? (
-            <IconButton size="xs" variant="quiet" label={starred ? C.unstar : C.star} aria-pressed={starred} data-star tabIndex={-1} onClick={(e) => { e.stopPropagation(); toggleStar(r); }}>
+            <IconButton size="xs" variant="quiet" label={starred ? C.unstar : C.star} aria-pressed={starred} data-star tabIndex={-1} className="bg-transparent hover:bg-transparent aria-pressed:bg-transparent aria-pressed:hover:bg-transparent" onClick={(e) => { e.stopPropagation(); toggleStar(r); }}>
               <Star className={starred ? 'fill-current' : undefined} />
             </IconButton>
           ) : null}
@@ -695,22 +696,6 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
   const dialogOpen = askBilled !== null || askMetered !== null || carry !== null || customOpen;
   const S = MODEL_SWITCHER;
   const levels = effortOptions.kind === 'effort' ? effortOptions.levels : [];
-  const effortBody: ReactNode = levels.length > 0 && effortRow ? (
-    <>
-      {/* the variant choice is one line under the list, beside the name of the model it is for. */}
-      <span className="flex min-w-0 shrink items-baseline gap-1"><span>{C.effort}</span><span data-effort-model className="max-w-40 truncate font-medium text-foreground">{effortRow.label}</span></span>
-      <div role="radiogroup" aria-label={C.effort} className="flex flex-row items-center gap-1">
-        {levels.map((l) => (
-          <Button key={l.id} variant="quiet" size="sm" role="radio" aria-checked={shownEffort === l.id} data-effort={l.id} onClick={() => choose(effortRow, l.id)}
-            className={cn('justify-start gap-2', shownEffort === l.id && 'font-medium text-foreground')}>
-            <span aria-hidden className="inline-grid size-icon-sm shrink-0 place-items-center">{shownEffort === l.id ? <Check data-selection-mark className="size-icon-sm text-foreground" /> : null}</span>
-            {l.label}
-          </Button>
-        ))}
-      </div>
-      {shownEffort !== undefined ? <Button variant="quiet" size="sm" data-effort="default" onClick={() => choose(effortRow, 'default')}>{C.effortDefaultNow}</Button> : null}
-    </>
-  ) : null;
   const mark = (agent: AgentChoice, markText?: string): ReactNode => (agent === 'acp' ? <AgentMark agent={agent} mark={markText} /> : <CliMark agent={agent} always surface="panel" bare />);
   const viewOfSection = (id: string | undefined) => (id?.startsWith('agent:') ? agentViews.find((x) => id === `agent:${x.key}` || id.startsWith(`agent:${x.key}:`)) : undefined);
   const groupIconOf = (group: string): ReactNode => {
@@ -802,7 +787,6 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
   // The box takes the whole room only once a long list is opened with "All N models" (or searched); the opening view is as tall as its rows.
   const roomy = (searching || expandedGroups.size > 0) && agentViews.some((v) => [v.account, ...v.extra].reduce((n, x) => n + viewRows(x).length, 0) > COMPACT_MAX);
   const trayStyle = { width: panelW, ...(roomy ? { height: boxH } : frozenH !== null ? { height: `min(${frozenH}px, ${boxH})` } : { maxHeight: boxH }) };
-  const effortRowStyle = { height: S.menuEffortPx };
   return (
     <>
       <KitPopover open={!dialogOpen} onOpenChange={(o) => { if (!o) done(); }} anchorRef={anchorRef} label={C.label} side={chatId === null ? 'bottom' : 'top'} align="end"
@@ -882,11 +866,7 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
             ) : null}
           </div>
           </div>
-          {levels.length > 0 ? (
-            <div data-switch-options data-effort-panel style={effortRowStyle} className="flex shrink-0 items-center gap-3 overflow-x-auto border-t border-border px-3 type-meta text-muted-foreground">
-              {effortBody}
-            </div>
-          ) : null}
+          {/* ticket 1830: the effort strip is gone: Effort has its own word in the row (and its own menu). */}
           </div>
         </div>
       </KitPopover>

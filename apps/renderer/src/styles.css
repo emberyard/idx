@@ -207,6 +207,10 @@
 /* ticket 1183 (R2-52): a text field matches :focus-visible whenever it has focus, so a page that focuses its search on open drew the ring with no key pressed.
    Keyboard only: `data-focus-kbd` (ui/focus.ts) is on <html> after Tab and off after a pointer press. */
 html:not([data-focus-kbd]) :is(input, textarea, [contenteditable='true']):focus-visible { outline: none; box-shadow: none; }
+/* ticket 1830: the plan word of an account row sits on the name line, not mid-row. */
+[data-account-menu] [data-row-meta] { align-self: flex-start; }
+/* ticket 1830: the picker menus (agent, account, model, effort) draw the keyboard ring only for the keyboard; opened by a mouse click, the row the menu focuses shows no ring and the checked row is the one highlight. */
+@media not (forced-colors: active) { html:not([data-focus-kbd]) :is([data-harness-picker], [data-account-picker], [data-effort-picker], [data-model-tray], [data-model-column]) :focus-visible { outline: none; } }
 /* A request card takes focus by script when nothing else has it: no ring then (the amber rail is its edge). Tab into it and the ring shows. */
 html:not([data-focus-kbd]) :is([data-permission-card], [data-ship-card]):focus-visible { outline: none; }
 /* A fold row in the thread (a notice, a record, a work row) takes focus when it is clicked; the ring is for the keyboard only, like the card above. */
@@ -1133,7 +1137,7 @@ nav[aria-label='Sidebar'] { padding-top: 0.5rem; }
 [data-composer-row] button[data-picker] { padding-inline: calc(var(--idx-size-spacing) * 2.5); border-radius: var(--idx-radius-md); }
 [data-composer-row] button[data-picker]:hover, [data-composer-row] button[data-picker][aria-expanded='true'] { background: var(--idx-overlay-hover); }
 [data-composer-row] button[data-picker="profile"] { padding-inline-end: calc(var(--idx-size-spacing) * 0.5); }
-[data-composer-row] button[data-picker="model"] { padding-inline-start: calc(var(--idx-size-spacing) * 0.5); }
+/* ticket 1830: the model word has the same padding as every other word (it kept a 2 px start for the old chip with a mark, which made the dot before it hug it). */
 button[data-picker] .lucide-chevron-down { display: none; }
 /* Details and every pane that is alone in its stack: its name is the title (14 px, medium, primary ink), not a tab with a bar under it. */
 

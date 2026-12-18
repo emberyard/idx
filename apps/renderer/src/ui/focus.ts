@@ -72,7 +72,7 @@ export function useFocusTrap(ref: RefObject<HTMLElement | null>, active: boolean
  * any pointer press; styles.css hides the ring on text fields while it is absent. A field you click into shows its caret and border, not the ring.
  */
 export const FOCUS_KBD_ATTR = 'data-focus-kbd';
-const FOCUS_MOVING_KEYS: ReadonlySet<string> = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End', 'PageUp', 'PageDown']);
+const FOCUS_MOVING_KEYS: ReadonlySet<string> = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End', 'PageUp', 'PageDown', 'Enter', ' ']);
 export function installFocusModality(doc: Document = document): () => void {
   const root = doc.documentElement;
   const onKey = (e: KeyboardEvent) => {
