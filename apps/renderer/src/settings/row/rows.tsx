@@ -185,8 +185,9 @@ export interface Choice<V extends string> { value: V; label: string; hint?: stri
 export function SegmentedRow<V extends string>({ k, label, help, more, enc, model, disabled, options, onChange }: ModelProps<V> & { options: readonly Choice<V>[]; onChange?(v: V): void }) {
   const m = useModel<V>({ k, enc, model });
   const w = wordsOf(k, label, help);
+  const crowded = options.reduce((n, o) => n + o.label.length, 0) > SETTINGS_NAV.segmentedStackChars;
   return (
-    <SettingRow k={k} label={w.label} help={w.help} more={more} changed={m.changed} defaultLabel={defaultText(m.default, options)} onReset={() => m.reset()}>
+    <SettingRow k={k} label={w.label} help={w.help} more={more} changed={m.changed} defaultLabel={defaultText(m.default, options)} onReset={() => m.reset()} stack={crowded}>
       <Segmented label={w.label} value={m.value} options={options.map((o) => ({ value: o.value, label: o.label, ...(o.hint ? { hint: o.hint } : {}), ...(disabled || !m.ready ? { disabled: true } : {}) }))}
         onValueChange={(v) => { if (disabled || !m.ready) return; (onChange ? onChange(v) : m.set(v)); }} />
     </SettingRow>

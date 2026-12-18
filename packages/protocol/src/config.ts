@@ -17991,6 +17991,8 @@ export const SIMPLER = {
  * aliases resolved by the renderer's `SETTINGS_ROUTES`.
  */
 export const SETTINGS_NAV = {
+  /** IDX-1807.2: a Segmented row whose option words total more than this many characters puts the control under its label instead of squeezing the label. */
+  segmentedStackChars: 20,
   copy: {
     /** IDX-1259: the dialog's own name, in its header. */
     title: 'Settings',
