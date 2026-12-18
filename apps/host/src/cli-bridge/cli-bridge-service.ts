@@ -1510,6 +1510,9 @@ export class CliBridge {
   private async startOne(w: Record<string, unknown>, caller: string, o: NonNullable<CliBridgeDeps['orchestration']>, sw: Switches, record = true): Promise<Data> {
     this.takeStart(caller);
     const cli = w.cli as string;
+    // IDX-1821: a lead keeps at most ORCH_MCP.liveWorkersPerLead workers alive; one more is refused in words (it does not queue).
+    const alive = o.board(caller).rows.filter((r) => r.state === 'queued' || r.state === 'working' || r.state === 'needs_you' || r.state === 'stuck').length;
+    if (alive >= ORCH_MCP.liveWorkersPerLead) throw new ControlError('conflict', ORCH_MCP.tooManyWorkers(alive));
     const all = await this.rpc()('profile.list', {}).catch(() => []);
     if (all.length === 0) throw new ControlError('not_allowed', CONTROL_COPY.accountsUnknown);
     const wanted = typeof w.accountId === 'string' ? w.accountId : undefined;
@@ -1524,9 +1527,18 @@ export class CliBridge {
       throw new ControlError('not_allowed', ORCH_MCP.notControlled(agent ? AGENT_CHOICE_LABEL[agent as AgentChoice] ?? agent : cli, control));
     }
     // IDX-1587 (hand-off): the model, effort and mode a coordinator chose are checked against what the app offers BEFORE anything starts.
-    const model = typeof w.model === 'string' ? w.model : undefined;
-    const effort = typeof w.effort === 'string' ? w.effort : undefined;
+    let model = typeof w.model === 'string' ? w.model : undefined;
+    let effort = typeof w.effort === 'string' ? w.effort : undefined;
     await this.checkChoice(cli, account, model, effort);
+    // IDX-1821: no model named = the lead's own model when it runs the same CLI (not the CLI's auto router). Checked like a named one; one that fails is dropped.
+    if (model === undefined) {
+      const lead = await this.session(caller).catch(() => undefined);
+      if (lead && lead.kind === cli && typeof lead.model === 'string' && lead.model !== '') {
+        const leadEffort = effort === undefined && H.effortAgents.includes(cli) ? lead.chatOptions?.effort : undefined;
+        const ok = await this.checkChoice(cli, account, lead.model, leadEffort ?? effort).then(() => true, () => false);
+        if (ok) { model = lead.model; if (leadEffort !== undefined) effort = leadEffort; }
+      }
+    }
     const chosenMode = await this.workerMode(typeof w.mode === 'string' ? w.mode : undefined, sw, caller);
     const att = await this.takeAttachments(caller, w.attachments);
     this.brake('create');

@@ -10485,6 +10485,8 @@ export const LIFECYCLE = {
 export const CHAT_PROCESSES = {
   /** Settings ▸ Diagnostics value meaning "Automatic (recommended)": the idle time follows free memory. Absent = Automatic too. */
   idleStopAutomatic: -1,
+  /** IDX-1821: a worker whose turn finished and that nobody wrote to stops its CLI after this long (the chat stays; a note resumes it). Not the person's idle setting. */
+  workerIdleStopMs: 60_000,
   /** Choices offered in Settings ▸ Diagnostics after Automatic (minutes; 0 = never). */
   idleStopMinutesChoices: [5, 10, 30, 60, 0] as readonly number[],
   idleStopMinutesMax: 24 * 60,
@@ -13415,6 +13417,13 @@ export const ACCOUNTS = {
   geminiSettingsRelative: '.gemini/settings.json',
   /** Gemini CLI AuthType values (GEMINI_DEFAULT_AUTH_TYPE). */
   geminiAuthTypes: { apiKey: 'gemini-api-key', google: 'oauth-personal', vertex: 'vertex-ai' } as const,
+  /**
+   * IDX-1821: the built-in Gemini (your setup) account is billed per token unless the CLI's own settings name a plain sign-in.
+   * `planAuthTypes` = values of `security.auth.selectedType` that are a plan (Google sign-in); any other value, or an unreadable
+   * file, counts as billed (worst case). With no setting at all, one of `billedEnv` in the host env means billed. Names only, never values.
+   */
+  geminiPlanAuthTypes: ['oauth-personal', 'login-with-google'] as readonly string[],
+  geminiBilledEnv: ['GEMINI_API_KEY', 'GOOGLE_API_KEY', 'GOOGLE_GENAI_USE_VERTEXAI'] as readonly string[],
   /**
    * IDX-78 "Custom endpoint" (docs re-read live 13 Oct 2026: code.claude.com/docs/en/llm-gateway-connect,
    * /llm-gateway-protocol, /model-config, /env-vars; ollama.com/blog/claude). Claude Code gets ANTHROPIC_BASE_URL plus

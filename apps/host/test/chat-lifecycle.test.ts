@@ -55,6 +55,18 @@ describe('IDX-157 session lifecycle', () => {
     expect(texts).toEqual(['one', 'two']);
   });
 
+  it('IDX-1821: a finished worker stops its CLI after a short grace even when the idle setting is long; a person\'s chat stays', async () => {
+    env = make(120);
+    const worker = await env.sessions.create({ projectId: env.projectId, kind: 'claude', worker: true });
+    await env.sessions.send(worker.id, { text: 'task' });
+    const own = await chat('mine');
+    env.tick(CHAT_PROCESSES.workerIdleStopMs - 1000);
+    expect(await env.sessions.lifecycleTick()).toEqual([]);
+    env.tick(2000);
+    expect(await env.sessions.lifecycleTick()).toEqual([worker.id]);
+    expect(env.sessions.liveIds()).toEqual([own]);
+  });
+
   it('a quiet stop ignores the driver\'s own idle status (Gemini emits one): "done" stays done', async () => {
     env = makeSessionEnv({ autoReply: true, lifecycle: { idleStopMs: () => MIN, maxLive: () => 6 }, configure: (d) => {
       d.stop = async () => { d.calls.push({ method: 'stop', args: [] }); d.events.emit('status', { status: 'idle' }); };

@@ -1181,6 +1181,44 @@ describe('IDX-1271 orchestration over the agent server', () => {
     expect(delegated.length).toBe(before);
   });
 
+  const mdl = (value: string) => ({ value, displayName: value.toUpperCase() });
+  it('IDX-1821: a worker is never put on a billed Gemini account on its own', async () => {
+    on(r, 'orchestrate');
+    // billed account only: nothing is picked on its own
+    r.app.firstProfiles = [{ id: 'gem', label: 'Gemini', provider: 'gemini', env: {}, kind: 'gemini-default', metered: true }];
+    const before = delegated.length;
+    await as('s3', 'idx_worker_start', { cli: 'gemini', task: 'Write ok' });
+    // the bridge names no account of its own (the host's gate then asks the person for the billed one)
+    expect(delegated.length).toBe(before + 1);
+    expect(delegated.at(-1)).not.toHaveProperty('profileId');
+    delegated.length = 0; workers.length = 0;
+    // a plan account beside it is the one used
+    r.app.firstProfiles = [{ id: 'gem', label: 'Gemini', provider: 'gemini', env: {}, kind: 'gemini-default', metered: true }, { id: 'gem2', label: 'Gemini 2', provider: 'gemini', env: {}, kind: 'gemini-google', metered: false }];
+    expect(await ok(as('s3', 'idx_worker_start', { cli: 'gemini', task: 'Write ok' }))).toMatchObject({ status: 'started', accountId: 'gem2' });
+  });
+
+  it('IDX-1821: no model named = the lead\'s own model; a named one wins; one the account does not offer is dropped', async () => {
+    on(r, 'orchestrate');
+    // model: the lead's own when the CLI is the same and the account offers it; a named one wins; another CLI inherits nothing
+    r.app.models.personal = [mdl('m-small'), mdl('m-other')];
+    await ok(as('s3', 'idx_worker_start', { cli: 'claude', task: 'a', accountId: 'personal' }));
+    expect(delegated.at(-1)).toMatchObject({ model: 'm-small' });
+    await ok(as('s3', 'idx_worker_start', { cli: 'claude', task: 'b', accountId: 'personal', model: 'm-other' }));
+    expect(delegated.at(-1)).toMatchObject({ model: 'm-other' });
+    // a lead model the account does not offer is dropped, not refused
+    r.app.models.personal = [mdl('m-other')];
+    await ok(as('s3', 'idx_worker_start', { cli: 'claude', task: 'c', accountId: 'personal' }));
+    expect(delegated.at(-1)).not.toHaveProperty('model');
+  });
+
+  it('IDX-1821: a lead keeps at most liveWorkersPerLead workers alive; finished ones do not count; one more is refused in words', async () => {
+    on(r, 'orchestrate');
+    const live = (n: number, state: OrchRow['state']): void => { for (let i = 0; i < n; i++) workers.push({ childId: `x${state}${i}`, sessionId: null, mainId: 's3', task: 't', cli: 'claude', profileId: 'personal', model: null, state, createdAt: 1, startedAt: 2, finishedAt: null, lastLine: '' }); };
+    live(3, 'done'); live(ORCH_MCP.liveWorkersPerLead - 1, 'working');
+    await ok(as('s3', 'idx_worker_start', { cli: 'claude', task: 'last one', accountId: 'personal' }));
+    expect(await err(as('s3', 'idx_worker_start', { cli: 'claude', task: 'one too many', accountId: 'personal' }), 'conflict')).toBe(ORCH_MCP.tooManyWorkers(ORCH_MCP.liveWorkersPerLead));
+  });
+
   it('idx_worker_bring_in: own workers only; returns the merged files, or the conflicting ones with nothing merged; idx_workers says where the work is', async () => {
     on(r, 'orchestrate');
     const w = await ok(as('s3', 'idx_worker_start', { cli: 'claude', task: 'Write ok' }));
