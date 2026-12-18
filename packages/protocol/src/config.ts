@@ -4125,7 +4125,7 @@ export const TURN_ACTUALS = {
   },
 } as const;
 
-export const SEND_MODE = { claude: 'steer', codex: 'steer', gemini: 'host-hold', grok: 'native-queue', cursor: 'host-hold', kimi: 'host-hold', opencode: 'host-hold', dsh: 'host-hold' } as const satisfies Record<keyof typeof MODELS.providerLabel, 'steer' | 'native-queue' | 'host-hold'>;
+export const SEND_MODE = { claude: 'steer', codex: 'steer', gemini: 'host-hold', grok: 'native-queue', cursor: 'host-hold', kimi: 'host-hold', opencode: 'steer', dsh: 'host-hold' } as const satisfies Record<keyof typeof MODELS.providerLabel, 'steer' | 'native-queue' | 'host-hold'>;
 export type SendingKind = keyof typeof SEND_MODE;
 /** The copy for any chat kind; a kind with no chat sending of its own (a terminal) reads like Claude. */
 export const sendingCopyFor = (kind: string | undefined): SendingCopy => sendingCopy(kind !== undefined && isSendingKind(kind) ? kind : 'claude');
@@ -10945,6 +10945,8 @@ export const CLI_FEATURES = {
   unavailable: 'Not available',
   effortNoLevels: 'This model has no effort levels.',
   effortLoading: 'Waiting for the model list.',
+  /** Ticket 1826: the list is read but this model is not in it; say so, never claim the model has no levels. */
+  effortUnknown: 'This model is not in the list yet, so its effort levels are not known.',
   /** Ticket 499: Grok lists its models, and each model's effort levels, only once its CLI has run (the app never starts it just to ask). */
   effortGrokNotListed: 'Grok lists its effort levels once it has run in this app. Send a first message and they appear.',
   /** Context meter text where a CLI reports nothing, and where a reporting CLI has not answered yet. */
