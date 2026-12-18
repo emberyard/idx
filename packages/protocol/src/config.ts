@@ -15965,6 +15965,8 @@ export const START_OVER = {
     emptyChatTitle: 'What should we work on?',
     /** ticket 1259: an opened chat with nothing in it yet (the greeting is for a new chat only). */
     noMessagesYet: 'No messages yet',
+    /** ticket 1803: the empty chat's one line under the title; the message box below is the action. */
+    noMessagesHint: 'Write below to start this chat.',
     emptyChatHint: '',
   },
 } as const;
