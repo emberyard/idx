@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { View } from 'react-native';
 import type { Connection } from '@idx/phone-core';
 import { GLOSSARY, SNOOZE } from '@idx/protocol/config';
+import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
 import type { Profile, Project, Session, Snooze } from '@idx/protocol/schemas';
 import { wakeFromInbox } from '../net';
 import { go } from '../store';
@@ -11,7 +12,7 @@ import { macLineOf } from '../macOnly';
 
 /** IDX-698 (as on the web phone): when a put-away chat comes back, in words. */
 export function snoozeWhen(z: Pick<Snooze, 'wakeAt'>, now: number = Date.now()): string {
-  if (z.wakeAt === null) return SNOOZE.copy.untilReply;
+  if (z.wakeAt === null) return PHONE_WORDS.putAway.untilReply;
   const d = new Date(z.wakeAt);
   const time = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   const same = d.toDateString() === new Date(now).toDateString();
@@ -19,7 +20,7 @@ export function snoozeWhen(z: Pick<Snooze, 'wakeAt'>, now: number = Date.now()):
 }
 
 /**
- * IDX-1592: the put-away chats as one quiet fold ("N snoozed"), closed until opened, each row saying when it comes back, with a Wake button
+ * IDX-1592: the put-away chats as one quiet fold ("N archived"), closed until opened, each row saying when it comes back, with a Wake button
  * (44 pt) when the Mac can do it. Never loud: put-away chats are not Needs you.
  */
 export function PutAwayFold({ items, conn, online, profiles, projectName }: {
@@ -31,7 +32,7 @@ export function PutAwayFold({ items, conn, online, profiles, projectName }: {
   if (items.length === 0) return null;
   return (
     <Section testID="putaway">
-      <Row variant="nav" first title={SNOOZE.copy.row(items.length)} testID="putaway-fold" role="button" accessibilityState={{ expanded: open }}
+      <Row variant="nav" first title={PHONE_WORDS.putAway.row(items.length)} testID="putaway-fold" role="button" accessibilityState={{ expanded: open }}
         onPress={() => setOpen((v) => !v)} />
       {open ? items.map((r, i) => {
         const id = r.session.id;
@@ -39,10 +40,10 @@ export function PutAwayFold({ items, conn, online, profiles, projectName }: {
         return (
           <View key={id} style={{ flexDirection: 'row', alignItems: 'center' }}>
             <View style={{ flex: 1 }}>
-              <Row testID={`away-${id}`} first={i === 0} kind={r.session.kind} eyebrow={projectName(r.project)} detail={`${SNOOZE.copy.phoneState} · ${snoozeWhen(r.snooze)}`}
+              <Row testID={`away-${id}`} first={i === 0} kind={r.session.kind} eyebrow={projectName(r.project)} detail={`${PHONE_WORDS.putAway.state} · ${snoozeWhen(r.snooze)}`}
                 title={r.session.title || GLOSSARY.newChat} accessory={null} macLine={mac} onPress={() => go({ name: 'chat', id })} />
             </View>
-            {conn ? <View style={{ paddingRight: SPACE.md }}><TextButton label={SNOOZE.copy.phoneWake} disabled={!online} onPress={() => void wakeFromInbox(conn, id)} testID={`away-wake-${id}`} accessibilityLabel={`${SNOOZE.copy.phoneWake}: ${r.session.title || GLOSSARY.newChat}`} /></View> : null}
+            {conn ? <View style={{ paddingRight: SPACE.md }}><TextButton label={PHONE_WORDS.putAway.back} disabled={!online} onPress={() => void wakeFromInbox(conn, id)} testID={`away-wake-${id}`} accessibilityLabel={`${PHONE_WORDS.putAway.back}: ${r.session.title || GLOSSARY.newChat}`} /></View> : null}
           </View>
         );
       }) : null}

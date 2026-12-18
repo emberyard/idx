@@ -284,7 +284,6 @@ export function ToolActions({ p, sessionId, variant, onLater, onReview, ctx = nu
   const [error, setError] = useState<string | null>(null);
   const [sheet, setSheet] = useState<{ kind: 'medium' | 'high'; decision: PermissionDecision } | null>(null);
   const [note, setNote] = useState<string | null>(null);
-  const holdNote = useRef<ReturnType<typeof setTimeout> | null>(null);
   const version = useAllowVersion();
   void version;
   const hosted = useAllowHosted();
@@ -327,7 +326,7 @@ export function ToolActions({ p, sessionId, variant, onLater, onReview, ctx = nu
     setSheet({ kind: 'medium', decision });
   };
   const send = (d: PermissionDecision) => { setSheet(null); void answer(d); };
-  const openNote = () => { if (holdNote.current) clearTimeout(holdNote.current); holdNote.current = null; if (online) setNote(''); };
+  const openNote = () => { if (online) setNote(''); };
   const sendNote = () => {
     const message = denyNoteMessage(note ?? '');
     setNote(null);
@@ -350,17 +349,14 @@ export function ToolActions({ p, sessionId, variant, onLater, onReview, ctx = nu
       {missed || elsewhere ? null : armed ? (hosted ? null : <PendingAllowToasts only={p.id} />) : (
         <div className={`actions${variant === 'inbox' ? ' actions-row' : ''}`}>
           {primaryOnly ? null : <Button data-testid={APPROVAL_TEST_IDS.deny} disabled={busy || !online}
-            onClick={() => { pendingAllows.undo(p.id); bumpAllows(); void answer('deny'); }}
-            onContextMenu={(e) => { e.preventDefault(); openNote(); }}
-            onPointerDown={() => { if (holdNote.current) clearTimeout(holdNote.current); holdNote.current = setTimeout(openNote, 450); }}
-            onPointerUp={() => { if (holdNote.current) clearTimeout(holdNote.current); holdNote.current = null; }}
-            onPointerLeave={() => { if (holdNote.current) clearTimeout(holdNote.current); holdNote.current = null; }}>{PHONE_WORDS.buttons.deny}</Button>}
+            onClick={() => { pendingAllows.undo(p.id); bumpAllows(); void answer('deny'); }}>{PHONE_WORDS.buttons.deny}</Button>}
           {high
             ? <Button variant="primary" data-testid={APPROVAL_TEST_IDS.review} disabled={busy || (!online && variant === 'chat')} onClick={() => request('allow')}>{PHONE_WORDS.buttons.review}</Button>
             : <Button variant="primary" data-testid={APPROVAL_TEST_IDS.allow} disabled={busy || !online} onClick={() => request('allow')}>{PHONE_WORDS.buttons.allow}</Button>}
           {variant === 'chat' && alwaysAllowOffered(p, risk) ? <Button variant="quiet" wide className="always-allow" data-testid={APPROVAL_TEST_IDS.always} disabled={busy || !online} onClick={() => request('always')}>{W.alwaysChat}</Button> : null}
         </div>
       )}
+          {missed || elsewhere || armed || primaryOnly ? null : <Button variant="quiet" wide data-testid="deny-with-note" disabled={busy || !online} onClick={openNote}>{APPROVAL_FLOW.copy.denyNote}</Button>}
       {note !== null ? (
         <Sheet variant="tall" onClose={() => setNote(null)} aria-labelledby={`deny-note-${p.id}`} data-testid="deny-note-sheet">
           <h2 id={`deny-note-${p.id}`}>{APPROVAL_FLOW.copy.denyNote}</h2>

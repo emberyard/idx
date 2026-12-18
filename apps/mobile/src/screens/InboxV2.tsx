@@ -180,7 +180,7 @@ function NeedsRow({ r, p, online, first, onSwipeDeny, onDenyNote, onLater, onAll
   const swipeRight: SwipeAction = { word: ND.open, run: openChat };
   const menuItems: MenuItem[] = [
     { id: 'open', title: ND.open, icon: 'open', onPress: openChat },
-    { id: 'later', title: V.later, icon: 'later', onPress: onLater },
+    { id: 'later', title: PHONE_WORDS.putAway.action, icon: 'later', onPress: onLater },
     ...(online && left === 'deny' && !error ? [{ id: 'deny-note', title: APPROVAL_FLOW.copy.denyNote, icon: 'close' as const, onPress: onDenyNote }] : []),
   ];
   const command = !error && p ? requestDetail(p.input) ?? p.description ?? null : null;
@@ -225,7 +225,7 @@ function RunningRow({ r, first, projectName, gauge, onLater, macLine }: { r: { s
   return (
     <Row testID={`chat-${id}`} first={first} kind={r.session.kind} eyebrow={projectName(r.project)} accessory={null} gauge={gauge} macLine={macLine}
       title={r.session.title || GLOSSARY.newChat} detail={`${step} · ${elapsedText(now - since)}`} detailTone="running" onPress={() => go({ name: 'chat', id })}
-      menu={[{ id: 'open', title: V.open, icon: 'open', onPress: () => go({ name: 'chat', id }) }, { id: 'later', title: V.later, icon: 'later', onPress: onLater }]} />
+      menu={[{ id: 'open', title: V.open, icon: 'open', onPress: () => go({ name: 'chat', id }) }, { id: 'later', title: PHONE_WORDS.putAway.action, icon: 'later', onPress: onLater }]} />
   );
 }
 
@@ -346,7 +346,7 @@ export function InboxV2({ conn }: { conn?: Connection }) {
     if (!conn) return;
     useApp.setState({ inboxNote: null });
     const ok = await laterFromInbox(conn, id);
-    if (!ok) useApp.setState({ inboxNote: V.laterFailed });
+    if (!ok) useApp.setState({ inboxNote: PHONE_WORDS.putAway.failed });
   };
   // Ticket 1382: Continue on a chat a restart cut off (the Mac sends its one restart note; nothing is answered for you).
   const continueRestart = async (id: string) => {
@@ -419,7 +419,7 @@ export function InboxV2({ conn }: { conn?: Connection }) {
                 <NeedsRow key={sid} r={r} p={p} online={online} first={i === 0}
                   // A swipe left is Deny, but nothing is sent until the Undo time is up.
                   onSwipeDeny={() => { if (p) { const pid = p.id; armed.arm(V.undoDeny, () => void deny(sid, pid)); } }}
-                  onLater={() => armed.arm(V.undoLater, () => void later(sid))}
+                  onLater={() => armed.arm(PHONE_WORDS.putAway.undo, () => void later(sid))}
                   onContinue={() => void continueRestart(sid)}
                   onDenyNote={() => { if (p) { setDenyText(''); setDenyNote({ id: sid, permissionId: p.id }); } }}
                   onDeny={() => { if (p) { pendingAllows.undo(p.id); void deny(sid, p.id); } }}
@@ -438,7 +438,7 @@ export function InboxV2({ conn }: { conn?: Connection }) {
         {hasWorking ? (
           <Section first={!hasNeeds} title={PHONE_WORDS.groups.working} count={inbox.running.length} testID="inbox-running">
             {inbox.running.map((r, i) => (
-              <Swipe key={r.session.id} right={{ word: PHONE_WORDS.buttons.later, run: () => armed.arm(V.undoLater, () => void later(r.session.id)) }}>
+              <Swipe key={r.session.id} right={{ word: PHONE_WORDS.putAway.action, run: () => armed.arm(PHONE_WORDS.putAway.undo, () => void later(r.session.id)) }}>
                 <RunningRow r={r} first={i === 0} projectName={projectName} gauge={gaugeOf(r.session)} macLine={macLineOf(r.session, profiles)} onLater={() => void later(r.session.id)} />
               </Swipe>
             ))}
@@ -450,7 +450,7 @@ export function InboxV2({ conn }: { conn?: Connection }) {
             {done.map((r, i) => {
               const word = statusWord(r.session.status);
               return (
-                <Swipe key={r.session.id} right={{ word: PHONE_WORDS.buttons.later, run: () => armed.arm(V.undoLater, () => void later(r.session.id)) }} left={conn ? { word: CHAT_ACTIONS.archive.label, run: () => armed.arm(I.undoArchive, () => void archive(r.session.id)) } : undefined}>
+                <Swipe key={r.session.id} right={{ word: PHONE_WORDS.putAway.action, run: () => armed.arm(PHONE_WORDS.putAway.undo, () => void later(r.session.id)) }} left={conn ? { word: CHAT_ACTIONS.archive.label, run: () => armed.arm(I.undoArchive, () => void archive(r.session.id)) } : undefined}>
                   <DoneRow r={r} word={word} first={i === 0} projectName={projectName} gauge={gaugeOf(r.session)} macLine={macLineOf(r.session, profiles)} />
                 </Swipe>
               );
