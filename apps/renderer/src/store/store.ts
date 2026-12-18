@@ -190,6 +190,8 @@ export interface IdxState {
   paletteOpen: boolean;
   /** Bumped to ask the composer to take focus (e.g. after "New chat"). */
   composerFocus: number;
+  /** ticket 1837: the project whose sidebar row shows its name field (a new sandbox opens there); null = none. */
+  renamingProjectId: string | null;
   /** ticket 47 / Gemini parity: bumped to make Home's Claude Code and Gemini CLI pre-flights check again (a send just found one missing). */
   claudeCheckNonce: number;
   /**
@@ -356,6 +358,7 @@ export function createIdxStore(windowId: string, init: Partial<IdxState> = {}): 
     memoryTick: 0,
     paletteOpen: false,
     composerFocus: 0,
+    renamingProjectId: null,
     claudeCheckNonce: 0,
     composerDrafts: {},
     claudeNotice: null,
