@@ -179,6 +179,11 @@ export const TOOLBOX = {
     previewTitle: (agent: string): string => `Point ${agent} at this?`,
     previewIntro: 'Exactly this will be written. Nothing else is touched. A copy of the file is kept first.',
     apply: 'Apply',
+    /** IDX-1807.3: the one Add menu, the agents list and each agent's status. */
+    addMenu: 'Add…',
+    agentsList: 'Agents',
+    statusApplied: 'Applied',
+    statusNotApplied: 'Not applied',
     secretNote: 'Keys stay in the app. A file the app writes for an agent gets the key names only, never the values.',
     notShared: 'Not shared',
     allLater: 'On for every agent, including one added later.',
