@@ -150,22 +150,13 @@ describe('Searchable model list in the one picker (tickets 812, 1266)', () => {
     expect(trayRows(tray)).toHaveLength(claudeList.length);
     expect(within(tray).getByRole('combobox', { name: MODEL_SWITCHER.copy.searchLabel })).toBeInTheDocument();
   });
-  it('Claude: the options column lists the highlighted model’s levels and sets them', async () => {
+  it('Claude: the model list has no effort strip (ticket 1830: Effort has its own word and menu)', async () => {
     const list: ModelInfo[] = claudeList.map((m, i) => i === 1 ? { ...m, supportsEffort: true, effortLevels: ['low', 'medium', 'high'] } : m);
     const client = host(list);
-    const { user, store } = renderWithIdx(<Composer />, { client, state: { ...state(null), draft: { ...state(null).draft, model: 'fam-a' } } as never }); // a new chat: the pick lands in the draft at once
+    const { user } = renderWithIdx(<Composer />, { client, state: { ...state(null), draft: { ...state(null).draft, model: 'fam-a' } } as never });
     const tray = await openModelTray(user, 'Model: Fam A 5.5');
-    const options = within(tray).getByRole('radiogroup', { name: MODEL_SWITCHER.copy.effort });
-    expect(within(options).getAllByRole('radio').map((b) => b.textContent)).toEqual(['Low', 'Medium', 'High']);
-    // ticket 1573: the panel follows the highlighted model: one without levels shows no pane, picking back shows the levels again.
-    await user.hover(trayRow(tray, /^Fam F 5\.1/));
-    await vi.waitFor(() => expect(within(tray).queryByRole('radiogroup', { name: MODEL_SWITCHER.copy.effort })).toBeNull());
-    expect(tray.querySelector('[data-effort-panel]')).toBeNull(); // IDX-1657: no empty pane
-    await user.click(trayRow(tray, /^Fam F 5\.1/));
-    await user.click(trayRow(tray, /^Fam A 5\.5/));
-    await vi.waitFor(() => expect(within(tray).getByRole('radiogroup', { name: MODEL_SWITCHER.copy.effort })).toBeInTheDocument());
-    await user.click(within(within(tray).getByRole('radiogroup', { name: MODEL_SWITCHER.copy.effort })).getByRole('radio', { name: /^High/ }));
-    await vi.waitFor(() => expect(store.getState().draft.chatOptions?.effort).toBe('high'));
+    expect(within(tray).queryByRole('radiogroup', { name: MODEL_SWITCHER.copy.effort })).toBeNull();
+    expect(tray.querySelector('[data-effort-panel], [data-switch-options]')).toBeNull();
   });
   it('Cursor: billed rows keep their Billed tag; Included and Billed groups are in the same list', async () => {
     const list: ModelInfo[] = [

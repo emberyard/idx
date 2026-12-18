@@ -205,13 +205,14 @@ export function HandOff({ scope, from, onDone, onMove, choices }: { scope: strin
     if (others.length === 1 && others[0]) { onDone(); choices.choose(others[0].profile); return; }
     onMove?.();
   };
+  // ticket 1830: each menu holds only what belongs to it: the agent menu offers Continue with another agent, the account menu offers Move to another account.
   return (
     <div role="group" aria-label={K.handOff} data-hand-off={from} className={cn('mt-1 flex flex-col border-t border-border pt-1')}>
-      <p className="px-3 pb-0.5 pt-1 type-meta text-muted-foreground">{K.handOff}</p>
-      <Row variant="list" size="lg" title={K.continueElsewhere} description={canHandOff ? K.continueHint : K.continueNothing} descriptionLines={2} disabled={!canHandOff} onClick={continueOn}
-        controlProps={{ 'data-testid': 'hand-off-continue', 'data-continue-elsewhere': '' }} />
-      <Row variant="list" size="lg" title={K.moveAccount} description={others.length > 0 ? K.moveHint : K.noOtherAccount(h.name)} descriptionLines={2} disabled={others.length === 0} onClick={move}
-        controlProps={{ 'data-testid': 'hand-off-move' }} />
+      {from === 'harness'
+        ? <Row variant="list" size="lg" title={K.continueElsewhere} description={canHandOff ? K.continueHint : K.continueNothing} descriptionLines={2} disabled={!canHandOff} onClick={continueOn}
+            controlProps={{ 'data-testid': 'hand-off-continue', 'data-continue-elsewhere': '' }} />
+        : <Row variant="list" size="lg" title={K.moveAccount} description={others.length > 0 ? K.moveHint : K.noOtherAccount(h.name)} descriptionLines={2} disabled={others.length === 0} onClick={move}
+            controlProps={{ 'data-testid': 'hand-off-move' }} />}
     </div>
   );
 }
