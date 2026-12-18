@@ -120,12 +120,12 @@ describe('ticket 1602: Activity is three tabs', () => {
 });
 
 describe('ticket 1806: one control style per level on Activity', () => {
-  it('the page tabs are one underline tablist and every choice group (range, group by) is the same segmented size', async () => {
+  it('the page tabs are one underline tablist and every choice group (range, group by) is the same segmented size (sm; xs would add a text size to the page census)', async () => {
     renderWithIdx(<ActivityPage />, { client: host(), state });
     expect(screen.getAllByRole('tablist')).toHaveLength(1);
     const groups = await screen.findAllByRole('radiogroup');
     expect(groups.length).toBeGreaterThanOrEqual(2);
-    expect(new Set(groups.map((g) => g.getAttribute('data-size')))).toEqual(new Set(['xs']));
+    expect(new Set(groups.map((g) => g.getAttribute('data-size')))).toEqual(new Set(['sm']));
   });
 });
 
