@@ -525,7 +525,8 @@ export function chipNameOf(a: { current: string | null | undefined; menu: ModelM
 /** v5: an agent's limit in the short form for its row ("22% left", "pay per use"); amber (`hot`) below `amberUnderLeft`. No reading, no text. */
 export function limitShort(l: LimitState): { text: string; hot: boolean } {
   if (l.tone === 'pay') return { text: C.short.pay, hot: false };
-  if (l.tone === 'limited') return { text: C.short.limited, hot: true };
+  // ticket 1820: a reached row keeps its reset time (or says none was reported).
+  if (l.tone === 'limited') return { text: l.text !== '' ? l.text : C.short.limited, hot: true };
   // ticket 1350: no reading, no words. "usage not reported" under every account said nothing (the row keeps its 40 px either way).
   if (l.percentUsed === undefined) return { text: '', hot: false };
   const left = limitLeft(limitUsed(l.percentUsed))!;

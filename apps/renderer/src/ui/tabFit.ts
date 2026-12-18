@@ -86,8 +86,10 @@ export function modelTailLength(name: string): number {
 }
 
 /** Ticket 1370: `fitMiddle` for a model name: its tail (`modelTailLength`) always stays whole; the start fills what is left, then the tail grows. */
-export function fitModelName(text: string, avail: number, measure: (s: string) => number): string {
+export function fitModelName(text: string, avail: number, measure: (s: string) => number, lead?: string): string {
   if (measure(text) <= avail) return text;
+  // ticket 1824: the harness word ("Gemini") already sits in the chip beside it, so it is the first part to go; the model's own name stays whole.
+  if (lead && text.length > lead.length + 1 && text.toLowerCase().startsWith(`${lead.toLowerCase()} `)) return fitModelName(text.slice(lead.length + 1).trimStart(), avail, measure);
   const tailMin = modelTailLength(text);
   const make = (h: number, t: number): string => `${text.slice(0, h)}…${text.slice(text.length - t)}`;
   if (measure(make(1, tailMin)) > avail) return fitMiddle(text, avail, measure);
