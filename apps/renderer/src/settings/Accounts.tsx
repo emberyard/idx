@@ -509,7 +509,7 @@ function AccountRow({ account, status, checking, onCheck, onChanged, onDiagnose,
           {/* ticket 82: the row keeps the rename field's height, so starting a rename never shifts it. */}
           <p className="flex min-h-control-sm min-w-0 items-center gap-2 text-sm font-medium">
             {renaming
-              ? <InlineEdit value={account.label} label={`Rename ${account.label}`} onDone={(n) => void rename(n)} className="min-w-0 flex-1 rounded-sm bg-muted px-1 text-sm" />
+              ? <InlineEdit value={account.label} label={`Rename ${account.label}`} onDone={(n) => void rename(n)} />
               : <Truncate data-testid="account-name" text={account.label} />}
             {isMetered(account) ? <MeteredBadge /> : kind === 'claude-custom' ? <LocalBadge /> : null}
             {route?.badge ? <Tooltip label={route.why}><span data-testid="route-badge"><Badge tone="neutral">{route.label}</Badge></span></Tooltip> : null}

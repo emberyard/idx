@@ -30,4 +30,14 @@ describe('ticket 290 accounts from before the name guard', () => {
     expect(within(rowA).getByRole('textbox', { name: 'Rename Work' })).toBeInTheDocument();
     expect(within(rowA).queryByTestId('account-duplicate-name')).toBeNull(); // the prompt steps aside while renaming
   });
+
+  it('IDX-1807.4: the rename field is the kit InlineEdit as it is, with no restyling classes', async () => {
+    const a = makeProfile({ id: 'a', label: 'Work', kind: 'claude-subscription' });
+    const b = makeProfile({ id: 'b', label: 'work', kind: 'claude-subscription' });
+    const { user } = setup([personal, a, b]);
+    const rowA = await rowOf('Work');
+    await user.click(within(rowA).getByRole('button', { name: 'Rename Work (same name)' }));
+    const field = within(rowA).getByTestId('inline-edit');
+    expect(field.className).not.toMatch(/\bbg-muted\b|\brounded-sm\b|\bpx-1\b/);
+  });
 });
