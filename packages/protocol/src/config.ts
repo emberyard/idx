@@ -1419,6 +1419,8 @@ export const CHAT_SYNC = {
     filePrefix: 'session-',
     /** isIgnoredUserContent(): user records the CLI itself drops on resume. */
     ignoredUserPrefixes: ['/', '?', '<session_context>', '<hook_context>'] as readonly string[],
+    /** IDX-1825: the CLI rewrites an old picture in its session file to this literal text; it is never the person's words. */
+    omittedPlaceholder: '[Binary content omitted from previous turn to conserve memory]',
   },
   /** IDX-488: Grok 1.0.67 session store: `<grok home>/sessions/<url-encoded cwd>/<id>/chat_history.jsonl` (real capture). */
   grok: {
@@ -12026,6 +12028,8 @@ export const LIMIT_CARD = {
   noticeTitle: 'Usage limit reached',
   /** The CLI's own words are kept this long in the notice's detail. */
   detailChars: 300,
+  /** IDX-1822: rows read back to find the start of the current turn when looking for a limit notice already written. */
+  turnScanRows: 40,
   /**
    * Ticket 800, IDX-897: one Continue at the reset, kept in the host database (`limit_resumes`), so a closed app or a restart keeps it and
    * the host re-arms it at start. Armed by itself when a turn hits the limit (Settings ▸ Chats ▸ `autoKey`, absent = on), except in a
