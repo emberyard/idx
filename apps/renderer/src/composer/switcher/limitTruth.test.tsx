@@ -43,7 +43,7 @@ describe('C: a row never shows room the limit bar denies', () => {
     const groups = agentGroups([personal, work], u, [], now, when, reaches);
     const [p, w] = groups[0]!.accounts;
     expect(p!.limit.tone).toBe('limited');
-    expect(limitShort(p!.limit).text).toBe('Limit reached');
+    expect(limitShort(p!.limit).text).toBe(C.limit.limited(null));
     expect(p!.limit.text).toBe(C.limit.limited(null));
     expect(p!.limit.text).toContain('reset time not reported');
     expect(w!.limit).toMatchObject({ tone: 'ok', percentUsed: 39 });
@@ -78,7 +78,7 @@ describe('C: a row never shows room the limit bar denies', () => {
     const mine = within(menu).getByRole('radio', { name: /^Personal/ });
     expect(mine).toHaveAttribute('data-in-use');
     const left = mine.querySelector('[data-account-left]')!;
-    expect(left.textContent).toBe(C.account.reached);
+    expect(left.textContent).toMatch(/^Limit reached · /);
     expect(left.className).toContain('text-danger-text');
     expect(left.className).not.toMatch(/attn/);
     // Its bar is the one limit bar: an empty red track (nothing left) that fills with what is USED.
@@ -153,7 +153,7 @@ describe('D: Switch agent offers another account of the same agent first', () =>
   });
 
   it('the Run without asking note says what to press, and keeps the rule', () => {
-    expect(LIMIT_CONTINUE_COPY.unattended).toBe('It will not switch account by itself in Run without asking. Press Switch agent to continue.');
+    expect(LIMIT_CONTINUE_COPY.unattended).toBe('It will not switch account by itself in Run without asking. Pick another account or agent in the message box to continue.');
     expect(LIMIT_CONTINUE_COPY.cardTitle('Claude', 'Personal', undefined, true)).toBe('Claude Personal hit its limit · reset time not reported');
     expect(LIMIT_CONTINUE_COPY.cardTitle('Claude', 'Personal', '3:30pm', true)).toBe('Claude Personal hit its limit · resets 3:30pm');
   });

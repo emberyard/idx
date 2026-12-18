@@ -87,7 +87,7 @@ export const LIMIT_CONTINUE_COPY = {
   waitingForYou: 'Waiting for you.',
   noTime: 'It did not say when it resets, so this chat cannot wait on its own.',
   /** IDX-1340: the IDX-1286 rule (no account switch by itself in Run without asking or Auto) said as what to press. */
-  unattended: 'It will not switch account by itself in Run without asking. Press Switch agent to continue.',
+  unattended: 'It will not switch account by itself in Run without asking. Pick another account or agent in the message box to continue.',
   toolStill: 'A tool was still running.',
   noAccount: 'No other account of this agent is ready.',
   noAgent: 'No other agent is ready.',

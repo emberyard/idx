@@ -58,7 +58,7 @@ export const AGENT_FEATURES = {
     forkApp: (name: string): string => `${name} cannot copy a chat itself, so Fork opens a new ${name} chat with a summary of this one in the message box.`,
     rewindYes: 'Puts files and the conversation back to that message.',
     rewindApp: (name: string, extra: string): string => `${name} cannot go back in a conversation. Reply snapshots put the project files back to any reply.${extra ? ` ${extra}` : ''}`,
-    limitYes: 'When the agent stops at a limit, the chat offers Switch agent or Continue when it resets.',
+    limitYes: 'When the agent stops at a limit, the chat offers another account or agent, or Continue when it resets.',
     limitNo: (name: string): string => `${name} does not report a limit the app can recognise, so a limit stop shows as a plain error.`,
     planYes: 'Shown on Activity and in the usage bar.',
     whileSteer: (name: string): string => `${name} reads it at its next step.`,

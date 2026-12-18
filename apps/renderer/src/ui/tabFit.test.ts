@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fitMiddle, layoutTabs, TAB, tabKeepsIcon, tabNaturalWidth, tabTextWidth } from './tabFit';
+import { fitMiddle, fitModelName, layoutTabs, TAB, tabKeepsIcon, tabNaturalWidth, tabTextWidth } from './tabFit';
 
 // ticket 1338: an even-width stand-in font (7 px a letter), so widths are exact in a test.
 const m = (s: string): number => s.length * 7;
@@ -71,5 +71,13 @@ describe('ticket 1551: a row too short for one tab keeps the name, not the icon'
     expect(tabKeepsIcon(TAB.min)).toBe(true);
     expect(tabKeepsIcon(400)).toBe(true);
     expect(tabKeepsIcon(0)).toBe(true); // not measured yet
+  });
+});
+
+describe('ticket 1824: the harness word goes first from a model name', () => {
+  it('"Gemini 4 Neon" beside a Gemini chip shows "4 Neon", not "G…emini 4 Neon" or "Gemini… Neon"', () => {
+    expect(fitModelName('Gemini 4 Neon', 7 * 7, m, 'Gemini')).toBe('4 Neon');
+    expect(fitModelName('Gemini 4 Neon', 13 * 7, m, 'Gemini')).toBe('Gemini 4 Neon');
+    expect(fitModelName('Opus 5.5', 4 * 7, m, 'Gemini')).toBe(fitModelName('Opus 5.5', 4 * 7, m));
   });
 });

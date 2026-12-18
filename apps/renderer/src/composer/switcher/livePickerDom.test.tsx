@@ -53,7 +53,7 @@ describe('live picker reads (scripts/live/picker-dom.mjs) on the real picker', (
     const row = accountRow();
     const st = row.find((a) => a.id === 'studio');
     const wk = row.find((a) => a.id === 'work');
-    expect(st).toMatchObject({ limit: C.account.reached, hot: true, pressed: true, inUse: true });
+    expect(st).toMatchObject({ limit: expect.stringMatching(/^Limit reached · /), hot: true, pressed: true, inUse: true });
     expect(st?.limit).not.toMatch(/61%/);
     expect(wk).toMatchObject({ limit: expect.stringMatching(/^5-hour 80% left/), pressed: false, inUse: false });
     expect(row.some((a) => a.id === 'gem')).toBe(false); // a started chat: no other agent's account
