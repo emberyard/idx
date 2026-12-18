@@ -4636,8 +4636,6 @@ export const RENDERER = {
   toastEachPx: 130,
   /** ticket 387 (audit V1): most toasts shown at once per corner; a new one pushes the oldest (without an action first) out. */
   toastMax: 3,
-  /** ticket 388 (audit V2): an error toast stays this long (others: toastDurationMs); hovering or focusing a toast holds it. */
-  toastErrorMs: 15000,
   /** ticket 388: after the pointer or focus leaves a held toast, it stays this much longer. */
   toastResumeMs: 2000,
   /** IDX-174: the "Archived · Undo · View archived" toast stays this long; a chat's host archive waits it out (Undo). */
@@ -4675,7 +4673,7 @@ export const RENDERER = {
    * `quietMs` (IDX-49): a dropped host socket (e.g. after the Mac wakes) reconnects silently; "Reconnecting to the
    * host…" shows only when it is still down after this long.
    */
-  reconnect: { baseMs: 500, maxMs: 5000, quietMs: 4000 },
+  reconnect: { baseMs: 500, maxMs: 5000, quietMs: 4000, /** IDX-1834: an action that hit a closed socket waits this long for the reconnect, then retries once. */ retryWaitMs: 15_000 },
   /** "Move to <window>" names a window after this many of its projects, then "+N". */
   windowLabelNames: 2,
   /** "Copy resume command" on a Claude session: this, a space, then its provider session id. */
@@ -17201,7 +17199,6 @@ export interface TuningRow { id: string; label: string; help: string; unit: stri
 export const TUNING = {
   rows: [
     { id: 'toastMs', label: 'Notice time', help: 'How long a message at the corner stays before it fades. Hovering holds it.', unit: 'ms', default: RENDERER.toastDurationMs, min: 1000, max: 60_000 },
-    { id: 'toastErrorMs', label: 'Error notice time', help: 'How long an error notice stays. Errors stay longer than other notices by default.', unit: 'ms', default: RENDERER.toastErrorMs, min: 1000, max: 120_000 },
     { id: 'toastMax', label: 'Notices at once', help: 'Most notices shown together per corner; a new one pushes the oldest out.', unit: 'notices', default: RENDERER.toastMax, min: 1, max: 8 },
     { id: 'undoToastMs', label: 'Undo time after closing a project', help: 'How long “Closed <project>” offers Undo.', unit: 'ms', default: PROJECT_CLOSE.undoToastMs, min: 2000, max: 60_000 },
     { id: 'archiveToastMs', label: 'Undo time after archiving', help: 'How long an archived chat or project can be undone before it is filed away.', unit: 'ms', default: RENDERER.archiveToastMs, min: 2000, max: 60_000 },

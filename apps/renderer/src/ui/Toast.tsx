@@ -99,7 +99,8 @@ export const useToasts = create<{ items: ToastItem[]; push(t: ToastInput): strin
     // Over the cap: drop the oldest card, preferring one with no Undo or action to lose.
     for (let n = same.length + 1 - tuned('toastMax'); n > 0; n--) {
       const mine = items.filter((i) => (i.placement ?? 'top') === place && i.id !== id);
-      const victim = mine.find((i) => !i.action && !i.secondaryAction) ?? mine[0];
+      // IDX-1834: an error toast is the last to go (it stays until closed, so nothing the person has not read is pushed out by a quiet notice).
+      const victim = mine.find((i) => !i.action && !i.secondaryAction && i.tone !== 'error') ?? mine.find((i) => i.tone !== 'error') ?? mine[0];
       if (victim) {
         dropped.add(victim.id);
         items = items.filter((i) => i.id !== victim.id);
@@ -107,7 +108,9 @@ export const useToasts = create<{ items: ToastItem[]; push(t: ToastInput): strin
     }
     for (const gone of dropped) dropTimers(gone);
     set({ items });
-    const duration = t.durationMs ?? (t.tone === 'error' ? tuned('toastErrorMs') : tuned('toastMs'));
+    // IDX-1834: an error toast stays until it is closed (it used to fade after 15 s, before the person could open it); only an explicit `durationMs` shortens one.
+    if (t.tone === 'error' && t.durationMs === undefined) return id;
+    const duration = t.durationMs ?? tuned('toastMs');
     const timer = window.setTimeout(() => {
       lifeTimers.delete(id);
       if (held.has(id)) expired.add(id);

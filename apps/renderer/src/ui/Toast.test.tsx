@@ -120,8 +120,8 @@ it('the default stack floats just above the composer slot, never over the transc
   slot.remove();
 });
 
-// ticket 388 (audit V2 + K5)
-it('an error toast lasts longer than a normal one, is announced as an alert, and a hovered toast is held', async () => {
+// ticket 388 (audit V2 + K5), IDX-1834: an error toast stays until it is closed
+it('an error toast is announced as an alert and stays until closed; a normal one fades', async () => {
   vi.useFakeTimers({ shouldAdvanceTime: true });
   act(() => { useToasts.setState({ items: [] }); });
   render(<ToastViewport />);
@@ -130,15 +130,27 @@ it('an error toast lasts longer than a normal one, is announced as an alert, and
   expect(screen.getByRole('alert')).toHaveAttribute('aria-atomic', 'true');
   expect(screen.getByRole('status')).toHaveTextContent('Saved');
   expect(document.querySelector('[data-toast-region="top"]')).not.toHaveAttribute('aria-live');
-  act(() => { vi.advanceTimersByTime(6000); });
+  act(() => { vi.advanceTimersByTime(20_000); });
   expect(useToasts.getState().items.map((i) => i.title)).toEqual(["Couldn't archive"]);
-  await userEvent.hover(screen.getByRole('alert'));
-  act(() => { vi.advanceTimersByTime(20000); });
-  expect(useToasts.getState().items).toHaveLength(1); // held while hovered, even past its time
-  await userEvent.unhover(screen.getByRole('alert'));
+  act(() => { vi.advanceTimersByTime(10 * 60_000); });
+  expect(useToasts.getState().items.map((i) => i.title)).toEqual(["Couldn't archive"]);
+  act(() => { useToasts.getState().dismiss(useToasts.getState().items[0]!.id); });
   act(() => { vi.advanceTimersByTime(2500); });
   expect(useToasts.getState().items).toHaveLength(0);
   vi.useRealTimers();
+});
+
+it('IDX-1834: past the cap a quiet notice is pushed out before an error', () => {
+  act(() => { useToasts.setState({ items: [] }); });
+  act(() => {
+    toast({ title: 'Err', tone: 'error' });
+    toast({ title: 'A' });
+    toast({ title: 'B' });
+    toast({ title: 'C' });
+  });
+  const titles = useToasts.getState().items.map((i) => i.title);
+  expect(titles).toContain('Err');
+  expect(titles).toHaveLength(3);
 });
 
 it('hovering again before the resume window cancels the pending dismiss', async () => {
