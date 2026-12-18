@@ -253,7 +253,7 @@ function Item({ item, sessionId, onSet, onRemove, onCheck, onTrust }: {
   );
 }
 
-function Add({ kind, projectId, onAdd, onLook, lookBusy }: { kind: 'server' | 'skill' | 'command'; projectId: string | null; /** IDX-1807.3: Look joins the one Add menu when it has nothing to list. */ onLook?: () => void; lookBusy?: boolean; onAdd(input: { kind: 'server' | 'skill' | 'command'; name: string; about?: string; scope: 'user' | 'project'; projectId?: string; command?: string; args?: string[]; env?: Record<string, string>; url?: string; body?: string; text?: string; store?: boolean }): void }) {
+function Add({ kind, projectId, onAdd, onLook, lookBusy }: { kind: 'server' | 'skill' | 'command'; projectId: string | null; /** ticket 1807.3: Look joins the one Add menu when it has nothing to list. */ onLook?: () => void; lookBusy?: boolean; onAdd(input: { kind: 'server' | 'skill' | 'command'; name: string; about?: string; scope: 'user' | 'project'; projectId?: string; command?: string; args?: string[]; env?: Record<string, string>; url?: string; body?: string; text?: string; store?: boolean }): void }) {
   const [open, setOpen] = useState(false);
   const [store, setStore] = useState(false);
   const [name, setName] = useState('');
@@ -329,7 +329,7 @@ function Apply({ projectId, agentNote, onPreview, onApply }: {
   onPreview(p: { agent: string; scope: 'user' | 'project'; projectId?: string }): Promise<{ agent: string; note: string; files: Array<{ file: string; action: string; reason?: string | undefined; added: string[] }> }>;
   onApply(p: { agent: string; scope: 'user' | 'project'; projectId?: string }): Promise<boolean>;
 }) {
-  /** IDX-1807.3: one row per agent: its status, one button (it shows what will be written first; the same row then offers Apply). */
+  /** ticket 1807.3: one row per agent: its status, one button (it shows what will be written first; the same row then offers Apply). */
   const [notes, setNotes] = useState<Record<string, string>>({});
   const [done, setDone] = useState<Record<string, boolean>>({});
   const [pending, setPending] = useState<Record<string, { agent: string; scope: 'user' | 'project'; projectId?: string }>>({});

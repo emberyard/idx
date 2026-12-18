@@ -59,7 +59,7 @@ type HitChoice = 'follow' | 'ask' | 'auto';
  * (Follow / Continue / Don't), Archive, Remove from list…, Reveal in Finder. Colour, Trust, Pin and Archive are the place menu's own rows.
  * Remove from list… asks first: the project leaves the app (a sandbox's own folder is deleted), a folder you added is never touched.
  */
-export function ProjectManageMenu({ project, onAllChats, onRename }: { project: Project; onAllChats: () => void; /** IDX-1808.1: Rename opens the in-place field in the row (the page owns it), never a dialog. */ onRename: () => void }) {
+export function ProjectManageMenu({ project, onAllChats, onRename }: { project: Project; onAllChats: () => void; /** ticket 1808.1: Rename opens the in-place field in the row (the page owns it), never a dialog. */ onRename: () => void }) {
   const actions = useActions();
   const store = useIdxStore();
   const client = useClient();

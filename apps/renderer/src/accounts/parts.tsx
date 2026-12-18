@@ -116,7 +116,7 @@ export function detailWithout(detail: string | undefined, omit: string | undefin
 const PROBLEM_LABEL: Record<NonNullable<AccountStatus['problem']>, string> = {
   'timed-out': 'Timed out', 'cli-missing': ACCOUNTS.copy.cliMissing(CLI_MARK.names.claude), error: 'Check failed', 'no-answer': 'No answer',
 };
-/** IDX-1807.1: `agent` names whose CLI is missing; without it the old default (Claude) reads. */
+/** ticket 1807.1: `agent` names whose CLI is missing; without it the old default (Claude) reads. */
 export const stateLabel = (s: AccountStatus, agent?: AgentChoice): string =>
   s.problem === 'cli-missing' && agent ? ACCOUNTS.copy.cliMissing(CLI_MARK.names[agent]) : s.problem ? PROBLEM_LABEL[s.problem] : STATE_LABEL[s.state];
 /** "12:03" today, "Mon 12:03" before, from epoch ms. */

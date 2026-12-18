@@ -289,7 +289,7 @@ export function DriftBanner() {
   const dismiss = (): void => usePrefs.getState().update({ permissionsDriftHidden: { ...hidden, ...Object.fromEntries(drift.map((d) => [d.id, true as const])) } });
   return (
     <div data-perm-drift className="fixed right-3 bottom-14 layer-toast w-full max-w-sm">
-      {/* IDX-1808.2: the kit Notice draws the box (icon, title, dismiss); this wrapper only places it. */}
+      {/* ticket 1808.2: the kit Notice draws the box (icon, title, dismiss); this wrapper only places it. */}
       <Notice variant="warning" title={D.title(drift.length)} onDismiss={dismiss} dismissLabel={D.dismiss} className="shadow-lg">
         <p>{D.body}</p>
         <ul className="mt-1 flex flex-col gap-1">
