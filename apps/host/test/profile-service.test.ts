@@ -40,7 +40,7 @@ describe('ProfileService', () => {
       homes.push(home);
       if (settings !== undefined) { mkdirSync(join(home, '.gemini')); writeFileSync(join(home, '.gemini', 'settings.json'), settings); }
       const profiles = new ProfileService(env.deps, unlockedSecrets(env.deps), { home, env: hostEnv });
-      const fromList = profiles.list().find((p) => p.id === 'gemini')!.metered;
+      const fromList = profiles.list().find((p) => p.id === 'gemini')!.metered === true;
       expect(profiles.isMetered('gemini')).toBe(fromList);
       return fromList;
     };
