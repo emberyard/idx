@@ -18,7 +18,8 @@ import { loadAllSessions } from '../store/hydrate';
 import { isListedProject, sessionLabel } from '../store/selectors';
 import { usePrefs } from '../theme/prefs';
 import { Check, CheckCheck, CircleCheck, Loader2, MessageSquarePlus, TriangleAlert, X } from 'lucide-react';
-import { Button, Card, EmptyState, Kbd, Row } from '../ui';
+import { Button, Card, EmptyState, Kbd, PageHeader, Row } from '../ui';
+import { LaunchNotes } from './LaunchNotes';
 import { formatAge } from '../lib/format';
 import { AllowAllSafeButton, useAllowAllSafe } from '../approval/AllowAllSafeButton';
 import { isLimitText } from '../accounts/limitText';
@@ -442,11 +443,8 @@ function Body() {
   if (nothing && done.loaded) {
     return (
       <div className="flex min-h-0 w-full flex-1 flex-col px-page-gutter pb-12 pt-8">
-        <header className="flex flex-col gap-1">
-          <h1 className="page-title">{C.title}</h1>
-          <InboxLimitsLine />
-          <RunWatchLine />
-        </header>
+        <PageHeader testId="inbox-header" title={C.title} description={<><InboxLimitsLine /><RunWatchLine /></>} />
+        <LaunchNotes />
         <CutOffCard />
         <HomeMaster rows={countRows} />
         <CalmEmpty />
@@ -457,12 +455,9 @@ function Body() {
     <>
       <p data-testid="inbox-counts" aria-live="polite" className="sr-only">{counts}</p>
       <div data-testid="inbox-columns" data-columns={1} className="scrollbar-gutter-stable flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto">
-        <div className="flex w-full min-w-0 flex-col gap-6 px-page-gutter pb-12 pt-3">
-          <header className="flex flex-col gap-1 pt-5 pb-1">
-            <h1 className="page-title">{C.title}</h1>
-            <InboxLimitsLine />
-          <RunWatchLine />
-          </header>
+        <div className="flex w-full min-w-0 flex-col gap-6 px-page-gutter pb-12 pt-8">
+          <PageHeader testId="inbox-header" title={C.title} description={<><InboxLimitsLine /><RunWatchLine /></>} />
+        <LaunchNotes />
           <CutOffCard />
           <HomeMaster rows={countRows} />
           <div data-testid="home-list" className="flex min-w-0 flex-col gap-6">

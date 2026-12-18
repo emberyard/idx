@@ -33,6 +33,18 @@ describe('Scheduled page', () => {
     renderWithIdx(<ScheduledPage />, { client, state });
     expect(await screen.findByText(C.empty)).toBeInTheDocument();
     expect(screen.getByText(C.emptyHint)).toBeInTheDocument();
+    // ticket 1806: one kit empty state with the one action; the header button only shows once the list has rows.
+    expect(screen.getByTestId('scheduled-empty')).toHaveAttribute('data-kit', 'empty-state');
+    expect(screen.getAllByRole('button', { name: C.new })).toHaveLength(1);
+    expect(screen.getByTestId('scheduled-header')).toHaveAttribute('data-kit', 'page-header');
+  });
+
+  it('shows the New schedule button in the page header once there are rows', async () => {
+    const client = createFakeHost({ 'schedules.list': () => snap([item()]) });
+    renderWithIdx(<ScheduledPage />, { client, state });
+    const header = await screen.findByTestId('scheduled-header');
+    expect(within(header).getByRole('button', { name: C.new })).toBeInTheDocument();
+    expect(screen.queryByTestId('scheduled-empty')).toBeNull();
   });
 
   it('saves a prompt and shows the row', async () => {

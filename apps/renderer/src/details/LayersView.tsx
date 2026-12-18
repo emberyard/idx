@@ -1,11 +1,11 @@
 import { CONTEXT_INTEL } from '#config';
-import { CircleAlert } from 'lucide-react';
+import { CircleAlert, Inbox } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { ContextLayers } from '../host/rpc';
 import { relativeAge } from '../lib/format';
 import { errorMessage } from '../lib/useAsync';
 import { useClient } from '../store/context';
-import { Truncate } from '../ui';
+import { Truncate, EmptyState } from '../ui';
 
 const C = CONTEXT_INTEL.copy;
 
@@ -30,7 +30,7 @@ export function LayersView({ projectId, sessionId }: { projectId: string; sessio
       <p className="text-xs text-muted-foreground">{C.tip}</p>
       {error ? <p role="alert" className="flex items-start gap-1 text-xs text-danger-text"><CircleAlert aria-hidden className="mt-px size-icon-sm shrink-0" />{error}</p> : null}
       {!error && !data ? <p role="status" className="text-xs text-muted-foreground">{C.loading}</p> : null}
-      {data && data.rows.length === 0 ? <p className="text-xs text-muted-foreground">{C.empty}</p> : null}
+      {data && data.rows.length === 0 ? <EmptyState compact icon={Inbox} title={C.empty} /> : null}
       {data && data.rows.length > 0 ? (
         <ul className="flex flex-col">
           {data.rows.map((row) => (

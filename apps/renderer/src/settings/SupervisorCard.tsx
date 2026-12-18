@@ -1,10 +1,10 @@
 import { SUPERVISOR } from '@idx/protocol/config-supervisor';
-import { TriangleAlert } from 'lucide-react';
+import { TriangleAlert, Inbox } from 'lucide-react';
 import type { SupervisorChat } from '@idx/protocol/supervisor';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { formatDuration, formatUsd } from '../lib/format';
 import { useActions, useClient, useIdx } from '../store/context';
-import { TextLink, Truncate } from '../ui';
+import { TextLink, Truncate, EmptyState } from '../ui';
 import { Card, Row } from './parts';
 import type { SupervisorList } from '../host/rpc';
 
@@ -33,7 +33,7 @@ export function SupervisorCard() {
         <Row label={C.section} description={C.hint}><span /></Row>
         {list !== null && !enabled ? <p className="px-4 py-2 text-xs text-muted-foreground" data-supervisor-off>{C.off}</p> : null}
         {enabled && list ? <p className="px-4 pt-2 text-xs text-muted-foreground">{C.watching(list.watching)}</p> : null}
-        {enabled && list && list.chats.length === 0 ? <p className="px-4 py-2 text-xs text-muted-foreground" data-supervisor-empty>{C.empty}</p> : null}
+        {enabled && list && list.chats.length === 0 ? <div className="px-4" data-supervisor-empty><EmptyState compact icon={Inbox} title={C.empty} /></div> : null}
         {enabled && list && list.chats.length > 0 ? (
           <ul aria-label={C.flagsAria} className="flex flex-col divide-y divide-border">
             {list.chats.map((c) => <FlagRow key={c.sessionId} chat={c} />)}

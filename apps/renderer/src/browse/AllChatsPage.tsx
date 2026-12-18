@@ -13,7 +13,7 @@ import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { useChatAttention } from '../store/attention';
 import { loadAllSessions } from '../store/hydrate';
 import { useWaitingChats } from '../store/useWaiting';
-import { Button, DropdownMenu, EmptyState, IconButton, SearchField, Segmented, Tabs, toast, Tooltip, Truncate, VirtualList, type MenuEntry, type VirtualListHandle } from '../ui';
+import { Button, DropdownMenu, EmptyState, IconButton, PageHeader, SearchField, Segmented, Tabs, toast, Tooltip, Truncate, VirtualList, type MenuEntry, type VirtualListHandle } from '../ui';
 import { useLab } from '../store/labs';
 import { CliMark } from '../ui/CliMark';
 import { useTryHideRev } from '../compare/tryHide';
@@ -259,18 +259,13 @@ function AllChatsBody({ projectId, noProject = false, back }: { projectId: strin
     <section ref={pageEl} aria-label={C.title} data-all-chats-page data-testid="all-chats-page" data-wide={wide || undefined}
       onKeyDown={(e) => { if (e.key === 'Escape' && !e.defaultPrevented) { e.preventDefault(); back(); } }}
       className="@container flex h-full min-h-0 w-full flex-col gap-4 px-page-gutter pt-8 pb-5">
-      <header className="flex flex-wrap items-end justify-between gap-x-4 gap-y-3">
-        <div className="flex min-w-0 flex-col gap-0.5">
-          <h1 className="page-title text-foreground">{C.title}</h1>
-          <p data-testid="all-chats-summary" className="type-meta text-muted-foreground">{C.scopeLine(scope, total)}{countsLine}</p>
-        </div>
-        <div className="flex min-w-0 flex-1 basis-96 items-center justify-end gap-2">
+      <PageHeader testId="all-chats-header" title={C.title} description={<span data-testid="all-chats-summary">{C.scopeLine(scope, total)}{countsLine}</span>}
+        actions={<>
           {workOn ? <Segmented label={W.switchLabel} value={view} onValueChange={setView} options={[{ value: 'chats' as PageView, label: W.chats }, { value: 'work' as PageView, label: W.work }]} /> : null}
         <SearchField className="min-w-48 max-w-96 flex-1" label={C.search} placeholder={C.search} value={query} onValueChange={setQuery} autoFocus inputRef={searchEl}
           onKeyDown={(e) => keys(e, true)} inputProps={{ 'data-browser-search': '' }}
           listbox={{ expanded: list.length > 0, controls: listId, activeId: list.length > 0 ? rowId(active) : null }} />
-        </div>
-      </header>
+        </>} />
       <div className="flex flex-wrap items-center gap-2" data-testid="all-chats-filters">
         <Tabs idBase="all-chats" label={C.filterLabel} value={filter} onValueChange={(f: AllChatsFilter) => { setFilter(f); setActive(0); }}
           items={ALL_CHATS.filters.map((f) => ({ value: f, label: C.filters[f], testId: `all-chats-filter-${f}`, badge: counts[f] }))} />

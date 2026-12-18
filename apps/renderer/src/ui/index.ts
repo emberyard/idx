@@ -10,6 +10,7 @@ export * from './Skeleton';
 export * from './LazyFallback';
 export * from './Loader';
 export * from './EmptyState';
+export * from './PageHeader';
 export * from './AsyncBoundary';
 export * from './StatusGlyph';
 export * from './Portal';

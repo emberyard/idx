@@ -8,7 +8,7 @@ import { useArchive } from '../archive/useArchive';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { loadAllSessions } from '../store/hydrate';
 import { isListedProject, projectLabel } from '../store/selectors';
-import { Button, IconButton, Segmented, Tabs, Tooltip, Truncate } from '../ui';
+import { Button, IconButton, PageHeader, Segmented, Tabs, Tooltip, Truncate } from '../ui';
 import { AddProjectDialog } from './AddProjectDialog';
 import { ArchivedTabView } from './ArchivedTab';
 import { useProjectCardsSync } from './cards';
@@ -109,23 +109,21 @@ export function ProjectsPage() {
   );
   return (
     <section ref={columnRef} aria-label={PROJECTS_PAGE.title} data-projects-page data-page-column data-testid="projects-page" style={{ maxWidth: sideBySide ? split ?? columnMax : columnMax }} className="scrollbar-gutter-stable @container mx-auto flex h-full min-h-0 min-w-0 w-full flex-col gap-4 overflow-y-auto px-page-gutter pb-12 pt-8">
-      <header className="flex flex-wrap items-end gap-2 pb-1">
-        <div className="mr-auto flex min-w-0 flex-col gap-1">
-          <h1 className="page-title">{PROJECTS_PAGE.title}</h1>
-          {PROJECTS_PAGE.summary(needsTotal, workingTotal) ? <p data-testid="projects-summary" className="type-meta text-muted-foreground">{PROJECTS_PAGE.summary(needsTotal, workingTotal)}</p> : null}
-        </div>
+      <PageHeader testId="projects-header" title={PROJECTS_PAGE.title}
+        description={PROJECTS_PAGE.summary(needsTotal, workingTotal) ? <span data-testid="projects-summary">{PROJECTS_PAGE.summary(needsTotal, workingTotal)}</span> : null}
+        actions={<>
         <Tooltip label={ACTION_COPY.newSandboxHint(PRODUCT_NAME)} keys={keysFor('sandbox.new')}>
           <Button size="sm" variant="quiet" onClick={() => void actions.newSandbox()}><FlaskConical aria-hidden />{PROJECTS_PAGE.newSandboxLabel}</Button>
         </Tooltip>
         <Tooltip label={PROJECTS_PAGE.addProjectHint} keys={keysFor('project.open')}>
           <Button size="sm" variant="quiet" data-testid="projects-add" onClick={() => setAdding(true)}><FolderPlus aria-hidden />{PROJECTS_PAGE.addProject}</Button>
         </Tooltip>
-      </header>
-      <Tabs label={PROJECTS_PAGE.tablist} variant="underline" idBase="projects" value={pageTab} onValueChange={(t: PageTab) => choose(t === 'chats' ? (shown === 'archived' || shown === 'past' ? shown : 'idx') : 'projects')}
+        </>}
+        tabs={<Tabs label={PROJECTS_PAGE.tablist} variant="underline" idBase="projects" value={pageTab} onValueChange={(t: PageTab) => choose(t === 'chats' ? (shown === 'archived' || shown === 'past' ? shown : 'idx') : 'projects')}
         items={[
           { value: 'projects', label: PROJECTS_PAGE.tabs.projects, badge: total, testId: 'projects-tab-projects', keys: keysFor('projects.go') },
           { value: 'chats', label: PROJECTS_PAGE.tabs.chats, testId: 'projects-tab-chats', keys: keysFor('chats.go') },
-        ]} />
+        ]} />} />
       <div key={pageTab} id={`projects-panel-${pageTab}`} role="tabpanel" aria-labelledby={`projects-tab-${pageTab}`} className="tab-in flex min-h-0 min-w-0 flex-1 flex-col">{panel}</div>
       <AddProjectDialog open={adding} onClose={() => setAdding(false)} />
     </section>

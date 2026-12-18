@@ -61,4 +61,13 @@ describe('ticket 1259: New chat lists recent chats', () => {
     renderWithIdx(<RecentChats />, { state: { projects, sessions: {} } });
     expect(screen.queryByRole('region', { name: PROJECTS_PAGE.recentHeading })).toBeNull();
   });
+
+  it('ticket 1806: a failed chat\'s mark sits inside the title cell, so every row starts in the same column', () => {
+    const f = makeSession({ id: 'f', projectId: 'p1', title: 'Broken', titleSource: 'user', status: 'error', lastError: 'boom', lastEventAt: now - 10, lastActivityAt: now - 10 });
+    renderWithIdx(<RecentChats />, { state: { projects, sessions: { f, c: chat('c', 'p1', 'Fine', 1_000) } } });
+    const row = screen.getByRole('button', { name: /Broken/ });
+    const cell = row.querySelector('[data-recent-title]')!;
+    expect(cell.querySelector('[data-recent-mark]')).not.toBeNull();
+    expect(row.firstElementChild).toBe(cell);
+  });
 });

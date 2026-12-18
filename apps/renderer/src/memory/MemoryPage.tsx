@@ -1,11 +1,11 @@
 import { APP_MEMORY } from '#config';
-import { BookOpen, CircleAlert, FileText, SearchX } from 'lucide-react';
+import { BookOpen, CircleAlert, FileText, MessageSquare, SearchX } from 'lucide-react';
 import { type ReactNode, useEffect, useState } from 'react';
 import type { AppMemoryFileRow, AppMemoryImportRow, AppMemoryItem, Message } from '../host/rpc';
 import { errorMessage, useAsync } from '../lib/useAsync';
 import { usePageColumn } from '../shell/pageFrame';
 import { useActions, useClient, useIdx } from '../store/context';
-import { Button, Check, Dialog, DialogFooter, EmptyState, Input, Notice, Row, Segmented, Switch } from '../ui';
+import { Button, Check, Dialog, DialogFooter, EmptyState, Input, Notice, PageHeader, Row, Segmented, Switch } from '../ui';
 import { Textarea } from '../ui/Textarea';
 
 /** Notes the app keeps, at two levels, plus the files and chats of the project in front. */
@@ -39,22 +39,21 @@ export function MemoryPage() {
   return (
     <div data-testid="memory-page" className="flex h-full min-h-0 flex-col">
       <div className="min-h-0 flex-1 overflow-y-auto">
-        <div className="sticky top-0 layer-sticky border-b border-border bg-background py-2">
-          <div data-page-column style={{ maxWidth: max }} className="mx-auto flex min-h-12 flex-wrap items-center gap-x-3 gap-y-2 px-page-gutter">
-            <h1 className="page-title">{APP_MEMORY.copy.pageTitle}</h1>
+        <div data-page-column style={{ maxWidth: max }} className="mx-auto w-full px-page-gutter pt-8">
+          <PageHeader testId="memory-header" title={APP_MEMORY.copy.pageTitle}
+            description={`${scope === 'project' ? APP_MEMORY.copy.projectHelp : APP_MEMORY.copy.youHelp} ${APP_MEMORY.copy.pageIntro}`}
+            actions={<>
             <Segmented label={APP_MEMORY.copy.pageTitle} size="sm" value={scope === 'project' ? 'project' : 'you'} onValueChange={(v) => actions.openMemory(v)} options={[
               { value: 'you', label: APP_MEMORY.scope.you },
               { value: 'project', label: APP_MEMORY.scope.project },
             ]} />
             <Input size="sm" data-testid="memory-search" aria-label={APP_MEMORY.copy.search} placeholder={APP_MEMORY.copy.search} value={query} onChange={(e) => setQuery(e.target.value)} className="max-w-xs" />
-            <span className="flex-1" />
             <Button size="sm" data-testid="memory-add" onClick={() => actions.openRemember({
               text: '', sessionId: '', messageId: null, projectId, agent: null, title: null, scope: scope === 'project' && projectId ? 'project' : 'you',
             })}>{APP_MEMORY.copy.addNote}</Button>
-          </div>
+            </>} />
         </div>
         <div ref={ref} data-page-column style={{ maxWidth: max }} className="mx-auto flex w-full flex-col gap-6 px-page-gutter pt-6 pb-12">
-          <p className="type-meta text-muted-foreground">{scope === 'project' ? APP_MEMORY.copy.projectHelp : APP_MEMORY.copy.youHelp} {APP_MEMORY.copy.pageIntro}</p>
           {blocked ? (
             blocked === APP_MEMORY.copy.noProject
               ? <EmptyState icon={BookOpen} title={APP_MEMORY.copy.noProject} />
@@ -66,7 +65,7 @@ export function MemoryPage() {
               </Section>
               {decisions.length > 0 || scope === 'project' ? (
                 <Section title={APP_MEMORY.copy.decisions} help={null}>
-                  {decisions.length === 0 ? <p className="px-4 py-3 type-meta text-muted-foreground">{APP_MEMORY.copy.decisionsEmpty}</p> : decisions.map((item) => <NoteRow key={item.id} item={item} />)}
+                  {decisions.length === 0 ? <div className="px-4 py-1"><EmptyState compact icon={BookOpen} title={APP_MEMORY.copy.decisionsEmpty} /></div> : decisions.map((item) => <NoteRow key={item.id} item={item} />)}
                 </Section>
               ) : null}
               {(data?.instructions.length ?? 0) > 0 ? (
@@ -76,7 +75,7 @@ export function MemoryPage() {
               ) : null}
               {scope === 'project' && projectId ? (
                 <Section title={APP_MEMORY.copy.pastChats} help={null}>
-                  {chats.length === 0 ? <p className="px-4 py-3 type-meta text-muted-foreground">{APP_MEMORY.copy.pastEmpty}</p> : chats.map((c) => (
+                  {chats.length === 0 ? <div className="px-4 py-1"><EmptyState compact icon={MessageSquare} title={APP_MEMORY.copy.pastEmpty} /></div> : chats.map((c) => (
                     <Row key={c.id} size="lg" title={c.title} {...(c.preview ? { description: c.preview } : {})} onClick={() => void actions.openChat(projectId, c.id)}
                       className="border-b border-border last:border-b-0" controlProps={{ className: 'rounded-none px-4 py-2' }} />
                   ))}
@@ -84,7 +83,7 @@ export function MemoryPage() {
               ) : null}
               {scope === 'project' && projectId ? (
                 <Section title={APP_MEMORY.copy.outputs} help={null}>
-                  {said.length === 0 ? <p className="px-4 py-3 type-meta text-muted-foreground">{APP_MEMORY.copy.outputsEmpty}</p> : said.map((c) => (
+                  {said.length === 0 ? <div className="px-4 py-1"><EmptyState compact icon={FileText} title={APP_MEMORY.copy.outputsEmpty} /></div> : said.map((c) => (
                     <Row key={c.id} size="lg" title={c.title} {...(c.line ? { description: c.line } : {})} onClick={() => void actions.openChat(projectId, c.id)}
                       className="border-b border-border last:border-b-0" controlProps={{ className: 'rounded-none px-4 py-2' }} />
                   ))}
