@@ -149,9 +149,11 @@ export async function readGeminiSummary(file: string): Promise<string | undefine
 
 /** Plain text of a record's `content` (a string, or Part[] where `thought: true` parts are thinking, not reply). */
 function contentText(content: unknown, thought: boolean): string {
-  if (typeof content === 'string') return thought ? '' : content
+  // IDX-1825: the CLI's "binary content omitted" stand-in for an old picture is not text anyone wrote.
+  const strip = (t: string): string => t.split(CHAT_SYNC.gemini.omittedPlaceholder).join('')
+  if (typeof content === 'string') return thought ? '' : strip(content)
   if (!Array.isArray(content)) return ''
-  return content.map((p) => (isObj(p) && typeof p.text === 'string' && (p.thought === true) === thought ? p.text : '')).join('')
+  return content.map((p) => (isObj(p) && typeof p.text === 'string' && (p.thought === true) === thought ? strip(p.text) : '')).join('')
 }
 
 const isIgnoredUser = (text: string): boolean => {

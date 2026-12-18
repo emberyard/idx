@@ -297,18 +297,33 @@ interface SyncOpts {
  * IDX-77: the records of IDX's own turn(s) in a Gemini store read: each user record whose text IDX sent (once each)
  * and the replies that follow it. What remains was written by someone else.
  */
-function withoutOwnTurn<R extends { type: string; content?: unknown }>(records: readonly R[], ownPrompts: readonly string[], unmatched?: string[]): R[] {
+export function withoutOwnTurn<R extends { type: string; content?: unknown }>(records: readonly R[], ownPrompts: readonly string[], unmatched?: string[]): R[] {
   const left = ownPrompts.map((t) => t.trim()).filter((t) => t !== '');
   const same = (a: string, b: string): boolean => a === b || (a !== '' && (a.startsWith(b) || b.startsWith(a)));
-  const text = (c: unknown): string => (typeof c === 'string' ? c : Array.isArray(c) ? c.map((p) => (typeof p === 'object' && p !== null && typeof (p as { text?: unknown }).text === 'string' && (p as { thought?: unknown }).thought !== true ? (p as { text: string }).text : '')).join('') : '');
+  // IDX-1825: the CLI rewrites an old picture to a placeholder, so IDX's own prompt may come back with only that (or nothing) in it.
+  const text = (c: unknown): string => (typeof c === 'string' ? c : Array.isArray(c) ? c.map((p) => (typeof p === 'object' && p !== null && typeof (p as { text?: unknown }).text === 'string' && (p as { thought?: unknown }).thought !== true ? (p as { text: string }).text : '')).join('') : '').split(CHAT_SYNC.gemini.omittedPlaceholder).join('').trim();
+  // Own prompts no record with words claims: those are what an empty (picture-only) record stands for, in order.
+  const spare = [...left];
+  for (const r of records) {
+    if (r.type !== 'user') continue;
+    const t = text(r.content);
+    const i = t === '' ? -1 : spare.findIndex((x) => same(x, t));
+    if (i >= 0) spare.splice(i, 1);
+  }
   const out: R[] = [];
   let own = false;
   for (const r of records) {
     if (r.type === 'user') {
-      const t = text(r.content).trim();
-      const i = left.findIndex((x) => same(x, t));
-      own = i >= 0;
-      if (own) left.splice(i, 1);
+      const t = text(r.content);
+      if (t === '') {
+        const mine = spare.shift();
+        own = mine !== undefined;
+        if (mine !== undefined) { const j = left.indexOf(mine); if (j >= 0) left.splice(j, 1); }
+      } else {
+        const i = left.findIndex((x) => same(x, t));
+        own = i >= 0;
+        if (own) left.splice(i, 1);
+      }
     }
     if (!own) out.push(r);
   }
@@ -2277,7 +2292,13 @@ export class SessionService {
   /** A rejected limit notice already in the last few rows: a second one in the same turn would run the policy twice. */
   private recentRejectedLimit(sessionId: string, forAccount?: string): boolean {
     // ticket 1648: with an account named, only a notice written for THAT account counts (an older notice has none: it is the account's own reading that speaks then).
-    return this.store.listMessages(sessionId, { limit: 3 }).some((m) => m.parts.some((p) => p.type === 'notice' && p.kind === 'limit' && p.limitStatus === 'rejected' && (forAccount === undefined || p.accountId === forAccount)));
+    // IDX-1822: the whole current turn (back to the last user message), not a fixed few rows: the rate-limit notice and the continue notices come before the spoken line.
+    const rows = this.store.listMessages(sessionId, { limit: LIMIT_CARD.turnScanRows });
+    let from = rows.length;
+    // Only a real person prompt starts the turn: tool results, queued rows and sub-agent rows are role user too.
+    const isPrompt = (m: Message | undefined): boolean => m?.role === 'user' && m.queued !== true && m.parentToolUseId === undefined && !m.parts.some((p) => p.type === 'tool_result');
+    while (from > 0 && !isPrompt(rows[from - 1])) from -= 1;
+    return rows.slice(from).some((m) => m.parts.some((p) => p.type === 'notice' && p.kind === 'limit' && p.limitStatus === 'rejected' && (forAccount === undefined || p.accountId === forAccount)));
   }
 
   private limitAccountPart(sessionId: string): { accountId?: string } {

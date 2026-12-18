@@ -111,9 +111,8 @@ export function fileNoteLines(paths: readonly string[]): string[] {
 
 /** Pictures in scope. A missing file is named and not sent. An agent that accepts pictures receives the file; the others keep the plain "not copied" note. */
 export function picturePlan(messages: readonly Message[], accepts: boolean, exists: (path: string) => boolean): { send: string[]; lines: string[]; handled: Set<string> } {
-  const send: string[] = [];
-  const lines: string[] = [];
-  const handled = new Set<string>();
+  // IDX-1823: over the cap the NEWEST pictures are kept (the message being handed off always has its own), output stays oldest first.
+  const entries: Array<{ path: string; line: string; sendable: boolean }> = [];
   const seen = new Set<string>();
   for (const m of messages) {
     if (m.parentToolUseId !== undefined) continue;
@@ -123,16 +122,21 @@ export function picturePlan(messages: readonly Message[], accepts: boolean, exis
       if (!path || seen.has(path)) continue;
       seen.add(path);
       const name = basename(path);
-      if (!exists(path)) {
-        lines.push(HANDOVER.copy.pictureGone(name));
-        handled.add(path);
-        continue;
-      }
-      if (!accepts || send.length >= HANDOVER.picturesMax) continue;
-      send.push(path);
-      lines.push(HANDOVER.copy.pictureSent(name));
-      handled.add(path);
+      if (!exists(path)) entries.push({ path, line: HANDOVER.copy.pictureGone(name), sendable: false });
+      else if (accepts) entries.push({ path, line: HANDOVER.copy.pictureSent(name), sendable: true });
     }
+  }
+  let dropOldest = Math.max(0, entries.filter((e) => e.sendable).length - HANDOVER.picturesMax);
+  const send: string[] = [];
+  const lines: string[] = [];
+  const handled = new Set<string>();
+  for (const e of entries) {
+    if (e.sendable) {
+      if (dropOldest > 0) { dropOldest -= 1; continue; }
+      send.push(e.path);
+    }
+    lines.push(e.line);
+    handled.add(e.path);
   }
   return { send, lines, handled };
 }

@@ -259,3 +259,15 @@ describe('gemini 0.65.0: a session file after session/load rewrote its records (
     expect(fresh.map((r) => r.type)).toEqual(['user', 'gemini'])
   })
 })
+
+describe('IDX-1825: the stand-in for an old picture is not a message', () => {
+  const PH = '[Binary content omitted from previous turn to conserve memory]'
+  it('a user record that holds only the stand-in is no conversation record and emits no row; mixed text keeps its words', () => {
+    const only = { id: 'p1', timestamp: 't', type: 'user', content: [{ text: PH }] } as never
+    const mixed = { id: 'p2', timestamp: 't', type: 'user', content: [{ text: `look at it ${PH}` }] } as never
+    expect(isConversationRecord(only)).toBe(false)
+    expect(geminiRecordsToMessages([only], 's1', 5)).toEqual([])
+    const rows = geminiRecordsToMessages([mixed], 's1', 5)
+    expect(rows[0]?.parts).toEqual([{ type: 'text', text: 'look at it ' }])
+  })
+})
