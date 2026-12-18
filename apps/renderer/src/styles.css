@@ -207,6 +207,8 @@
 /* ticket 1183 (R2-52): a text field matches :focus-visible whenever it has focus, so a page that focuses its search on open drew the ring with no key pressed.
    Keyboard only: `data-focus-kbd` (ui/focus.ts) is on <html> after Tab and off after a pointer press. */
 html:not([data-focus-kbd]) :is(input, textarea, [contenteditable='true']):focus-visible { outline: none; box-shadow: none; }
+/* ticket 1830: a model row's star is a plain small icon: no filled square at rest, on hover or when starred. */
+button[data-star], button[data-star]:hover, button[data-star][aria-pressed='true'] { background-color: transparent; }
 /* ticket 1830: the plan word of an account row sits on the name line, not mid-row. */
 [data-account-menu] [data-row-meta] { align-self: flex-start; }
 /* ticket 1830: the picker menus (agent, account, model, effort) draw the keyboard ring only for the keyboard; opened by a mouse click, the row the menu focuses shows no ring and the checked row is the one highlight. */

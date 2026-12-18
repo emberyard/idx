@@ -683,7 +683,7 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
         <span className="flex shrink-0 items-center gap-1">
           {isCur(r) ? <Check aria-label={C.current} className="size-icon-sm text-foreground" /> : null}
           {!r.auto && (starred || active === r.key) ? (
-            <IconButton size="xs" variant="quiet" label={starred ? C.unstar : C.star} aria-pressed={starred} data-star tabIndex={-1} className="bg-transparent hover:bg-transparent aria-pressed:bg-transparent aria-pressed:hover:bg-transparent" onClick={(e) => { e.stopPropagation(); toggleStar(r); }}>
+            <IconButton size="xs" variant="quiet" label={starred ? C.unstar : C.star} aria-pressed={starred} data-star tabIndex={-1} onClick={(e) => { e.stopPropagation(); toggleStar(r); }}>
               <Star className={starred ? 'fill-current' : undefined} />
             </IconButton>
           ) : null}
