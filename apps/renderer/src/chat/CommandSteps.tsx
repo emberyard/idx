@@ -4,7 +4,7 @@ import { Check, Copy, TriangleAlert } from 'lucide-react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { cn } from '../lib/cn';
 import { copyText } from '../lib/clipboard';
-import { Button, IconButton, Tooltip } from '../ui';
+import { Button, IconButton, Tooltip, Well } from '../ui';
 
 /**
  * ticket 660: the command of an approval, shown ONCE: one row per step (split at `;` `&&` `||` `|`). Long lists fold after `APPROVAL_CARD.collapsedSteps` rows (a single long step after `collapsedLines` lines) with Show all;
@@ -67,13 +67,13 @@ function useCommandCopy(text: string): { copied: boolean; copy: () => Promise<vo
 export function CodeWell({ text, step, calm = false, className }: { text: string; step?: CommandStep | undefined; /** A Low card carries no danger mark. */ calm?: boolean; className?: string }) {
   const { copied, copy } = useCommandCopy(text);
   return (
-    <div data-command data-steps="1" data-code-well className={cn('relative mt-3 rounded-md border border-well-border bg-well text-well-foreground', className)}>
+    <Well flush data-command data-steps="1" data-code-well className={cn('relative mt-3', className)}>
       <div className="code-well flex items-start gap-2 py-2 pl-3 pr-10">
         {step && !calm ? <RiskMark step={step} /> : null}
         <code data-testid="approval-command-text" className="min-w-0 flex-1 whitespace-pre-wrap wrap-anywhere type-code">{wrapWords(text)}</code>
       </div>
       <CopyButton copied={copied} onCopy={() => void copy()} className="absolute right-1 top-1" />
-    </div>
+    </Well>
   );
 }
 
@@ -110,7 +110,7 @@ export function CommandSteps({ command, d, held, expanded = false, calm = false 
     return <CodeWell text={row.step.text} step={row.step} calm={calm} />;
   }
   return (
-    <div data-command data-steps={d.steps.length} data-open={foldable ? String(open) : undefined} className="mt-3 rounded-md border border-well-border bg-well text-well-foreground">
+    <Well flush data-command data-steps={d.steps.length} data-open={foldable ? String(open) : undefined} className="mt-3">
       <div className="code-well flex items-start">
       <ol aria-label={APPROVAL_CARD.copy.stepsLabel} className="flex min-w-0 flex-1 flex-col gap-1 px-3 py-2">
         {shown.map((row, i) => (
@@ -139,7 +139,7 @@ export function CommandSteps({ command, d, held, expanded = false, calm = false 
         <CopyButton copied={copied} onCopy={() => void copy()} className="ml-auto" />
       </div>
       ) : null}
-    </div>
+    </Well>
   );
 }
 
@@ -159,7 +159,7 @@ export function WholeCommand({ command, d, held, pinHeld = true, expanded = fals
   const danger = calm ? undefined : d.steps.find((s) => STEP_TAGS[s.tag].danger);
   const pinned = pinHeld && d.steps.length > 1 ? (held ?? []).filter((h, i, all) => all.findIndex((x) => x.text === h.text) === i) : [];
   return (
-    <div data-command data-whole-command data-steps={d.steps.length} data-open={long ? String(open) : undefined} className="mt-3 rounded-md border border-well-border bg-well text-well-foreground">
+    <Well flush data-command data-whole-command data-steps={d.steps.length} data-open={long ? String(open) : undefined} className="mt-3">
       {pinned.length > 0 ? (
         <ul aria-label={BYPASS_HELD_PINNED} className="flex flex-col gap-1 border-b border-well-border px-3 py-2">
           {pinned.map((h) => (
@@ -185,6 +185,6 @@ export function WholeCommand({ command, d, held, pinHeld = true, expanded = fals
           <CopyButton copied={copied} onCopy={() => void copy()} className="ml-auto" />
         </div>
       ) : null}
-    </div>
+    </Well>
   );
 }

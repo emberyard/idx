@@ -130,10 +130,10 @@ export function TerminalPanel({ projectId }: { projectId: string }) {
         {/* ticket 1247 r2: one sentence, one main action. ticket 1207: a Claude chat in a terminal stays one click from here (quiet second
             button, as in the tab row); without it a fresh project had no visible way to start one (⌥⌘T only). */}
         <EmptyState variant="page" icon={SquareTerminal} title={PANEL_EMPTY.terminal.title} description={PANEL_EMPTY.terminal.body}
-          action={<div className="flex flex-col items-center gap-2">
-            <Button size="sm" variant="secondary" onClick={() => void actions.openTerminal()}>{PANEL_EMPTY.terminal.action}</Button>
+          action={<div data-testid="terminal-empty-actions" className="flex flex-wrap items-center justify-center gap-2">
+            <Button size="sm" variant="primary" data-testid="terminal-empty-new" onClick={() => void actions.openTerminal()}>{PANEL_EMPTY.terminal.action}</Button>
             <Tooltip label={PANEL_EMPTY.terminal.claude} keys={keysFor('claude.terminal')}>
-              <Button size="sm" variant="quiet" data-testid="terminal-empty-claude" onClick={() => void actions.startClaudeTerminal()}>{PANEL_EMPTY.terminal.claude}</Button>
+              <Button size="sm" variant="secondary" data-testid="terminal-empty-claude" onClick={() => void actions.startClaudeTerminal()}>{PANEL_EMPTY.terminal.claude}</Button>
             </Tooltip>
           </div>} />
         {confirmDialog}

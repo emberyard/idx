@@ -6,7 +6,7 @@ import { copyText } from '../lib/clipboard';
 import { useNow } from '../lib/useNow';
 import { Linkified } from '../links/Linkified';
 import { useActions } from '../store/context';
-import { Button, FOLD_HEADER, FoldChevron, IconButton, StatusGlyph, Truncate, useFold } from '../ui';
+import { Button, FOLD_HEADER, FoldChevron, IconButton, StatusGlyph, Truncate, useFold, Well } from '../ui';
 import { agentTickMs } from '../details/agentFacts';
 import { OpenChip } from '../details/OpenChip';
 import { refOfCall } from '../details/itemKinds';
@@ -44,9 +44,9 @@ function LiveOutput({ text }: { text: string }) {
     el.scrollTop = el.scrollHeight;
   }, [tail]);
   return (
-    <pre ref={ref} onScroll={onScroll} data-output data-live className="max-h-composer-max overflow-y-auto whitespace-pre-wrap wrap-anywhere rounded-md border border-well-border bg-well px-2.5 py-2 type-code text-well-foreground">
+    <Well as="pre" ref={ref} onScroll={onScroll} data-output data-live className="max-h-composer-max overflow-y-auto whitespace-pre-wrap wrap-anywhere">
       <Linkified text={tail} />
-    </pre>
+    </Well>
   );
 }
 
@@ -93,7 +93,7 @@ export function ShellRunRow({ item, sessionId, enter }: { item: ShellItem; sessi
       {part.context === 'unsupported' ? <p data-shell-context="unsupported" className="ml-6 text-xs text-muted-foreground">{C.contextUnsupported}</p> : null}
       {fold.open ? (
         <div {...fold.panelProps} className="mb-2 ml-6 mt-0.5 flex min-w-0 flex-col gap-1">
-          {multi ? <pre data-shell-script className="max-h-composer-max overflow-y-auto whitespace-pre-wrap wrap-anywhere rounded-md border border-well-border bg-well px-2.5 py-2 type-code text-well-foreground">{part.command}</pre> : null}
+          {multi ? <Well as="pre" data-shell-script className="max-h-composer-max overflow-y-auto whitespace-pre-wrap wrap-anywhere">{part.command}</Well> : null}
           {part.error ? <p data-shell-error className="text-xs text-error-foreground wrap-anywhere">{part.error}</p> : null}
           {part.output.trim() === ''
             ? (running ? null : <p data-shell-empty className="text-xs text-muted-foreground">{C.noOutput}</p>)

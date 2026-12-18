@@ -35,10 +35,12 @@ describe('Transcript', () => {
   it('empty session', () => {
     renderWithIdx(<Transcript sessionId="s1" />, { state: { ...base, messages: { s1: [] }, messagesLoad: { s1: { status: 'ready', error: null } } } });
     // IDX-1259 (#1146): the greeting is for a new chat only; an opened chat with nothing in it says so quietly, centred.
-    const status = screen.getByRole('status');
+    // ticket 1803: the kit EmptyState (page) with a hint; the message box is the action.
+    const status = screen.getByTestId('no-messages-empty');
+    expect(status).toHaveAttribute('data-kit', 'empty-state');
+    expect(status).toHaveAttribute('data-variant', 'page');
     expect(status).toHaveTextContent(START_OVER.copy.noMessagesYet);
-    expect(status).toHaveClass('text-center');
-    expect(status.className).not.toMatch(/text-left/);
+    expect(status).toHaveTextContent(START_OVER.copy.noMessagesHint);
     expect(screen.queryByText(START_OVER.copy.emptyChatTitle)).toBeNull();
   });
   it('populated: bubble, folded work, prose, changed files → Open diff', async () => {

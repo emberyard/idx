@@ -1,5 +1,5 @@
 import { ThreadMarker } from './ThreadMarker';
-import { SMART_LINKS, AGENT_ACTIVITY, BACKGROUND_REPLY, TASK_END_ROWS, BACKGROUND_WORK, HOOK_BLOCK, LIMIT_REACHED, QUIET_WORK, RENDERER, REWIND, TRANSCRIPT_CHECK } from '#config';
+import { echoesStopError, SMART_LINKS, AGENT_ACTIVITY, BACKGROUND_REPLY, TASK_END_ROWS, BACKGROUND_WORK, HOOK_BLOCK, LIMIT_REACHED, QUIET_WORK, RENDERER, REWIND, TRANSCRIPT_CHECK } from '#config';
 import { Bot, Check, CircleAlert, CircleCheck, CircleStop, Gauge, Info, type LucideIcon, Minimize2, RotateCw, Rewind, Square, Webhook, Copy } from 'lucide-react';
 import { memo, useRef, useState } from 'react';
 import { useDetails } from '../details/useDetails';
@@ -8,7 +8,7 @@ import { cn } from '../lib/cn';
 import { formatDuration, formatTokens, plural } from '../lib/format';
 import { useNow } from '../lib/useNow';
 import { useActions, useIdx, useIdxOr } from '../store/context';
-import { Button, Fold, FOLD_HEADER, FoldChevron, type GlyphKind, IconButton, StatusGlyph, Tooltip, Truncate, useFold } from '../ui';
+import { Button, Fold, FOLD_HEADER, FoldChevron, type GlyphKind, IconButton, StatusGlyph, Tooltip, Truncate, useFold, Well } from '../ui';
 import type { NoticePart, TaskPart, TimelineItem } from './timeline';
 import { Entry } from './WorkRow';
 import { useFoldDefault } from './detailLevel';
@@ -213,7 +213,7 @@ function HookBlockNotice({ part, id, repeat }: { part: NoticePart; id: string | 
       {open ? (
         <div {...fold.panelProps} className="mb-1 ml-6 flex flex-col gap-1">
           <p data-hook-source>{HOOK_BLOCK.copy.source(block.event, block.tool, block.file)}. {HOOK_BLOCK.copy.sourceNote}</p>
-          {text ? <pre aria-label={HOOK_BLOCK.copy.messageLabel} className="whitespace-pre-wrap rounded-md border border-well-border bg-well p-2 type-code text-well-foreground">{text}</pre> : null}
+          {text ? <Well as="pre" aria-label={HOOK_BLOCK.copy.messageLabel} className="whitespace-pre-wrap">{text}</Well> : null}
         </div>
       ) : null}
     </div>
@@ -268,6 +268,8 @@ function NoticeRowImpl({ part, group, id, repeat = 1, sessionId }: { part: Notic
   const taskName = end ? storedName ?? end.name : null;
   // ticket 1599: a shell job's end (host "Background job ended", the CLI's finished or stopped command) is a step row, never prose or markdown.
   const jobTask = useIdxOr((s) => (part.kind === 'task_done' && sessionId && part.taskId ? taskOfId(s.messages[sessionId], part.taskId) : null), null);
+  const stopRaw = useIdxOr((s) => (sessionId && s.sessions[sessionId]?.status === 'error' ? s.sessions[sessionId]?.lastError ?? '' : ''), '');
+  const echoesCard = part.tone === 'error' && part.kind !== 'hook' && stopRaw !== '' && (echoesStopError(detail ?? '', stopRaw) || echoesStopError(part.title, stopRaw));
   const hostEnd = part.kind === 'task_done' && (part.detail ?? '').startsWith(BACKGROUND_JOBS.copy.endedDetail);
   const asJob = part.kind === 'task_done' && !(group && group.length > 1) && (isJobTask(jobTask) || (!jobTask && hostEnd));
   const fold = useFold(id ?? null, useFoldDefault('notice') || (reply && openReplies), { disabled: !detail });
@@ -276,6 +278,8 @@ function NoticeRowImpl({ part, group, id, repeat = 1, sessionId }: { part: Notic
   const detailsChat = reply && !!detail && !!sessionId && !!id ? sessionId : null;
   const replyRef = useRef<HTMLDivElement>(null);
   useFindHidden(replyRef, reply && !!detail && !open, () => detail ?? '', () => { if (!fold.open) fold.toggle(); });
+  // ticket 1803: a failed chat says it once, in the failure card: a notice that only repeats the card's reason is not drawn.
+  if (echoesCard) return null;
   if (asJob) return <JobEndRow part={part} task={jobTask} id={id} />;
   if (group && group.length > 1 && part.kind === 'task_done') return <TaskEndGroup parts={group} id={id ?? `task-ends-${group.length}`} sessionId={sessionId} />;
   if (group && group.length > 1) return <HookGroup parts={group} id={id ?? `hooks-${group.length}`} />;
@@ -334,7 +338,7 @@ function NoticeRowImpl({ part, group, id, repeat = 1, sessionId }: { part: Notic
       ) : open && detail && !detail.includes('\n') && detail.length < AGENT_ACTIVITY.shortReplyChars ? (
         <p {...fold.panelProps} className="mb-1 ml-6 text-sm text-foreground">{detail}</p>
       ) : open && detail ? (
-        <pre {...fold.panelProps} className="mb-1 ml-6 whitespace-pre-wrap rounded-md border border-well-border bg-well p-2 type-code text-well-foreground">{detail}</pre>
+        <Well as="pre" {...fold.panelProps} className="mb-1 ml-6 whitespace-pre-wrap">{detail}</Well>
       ) : null}
     </div>
   );

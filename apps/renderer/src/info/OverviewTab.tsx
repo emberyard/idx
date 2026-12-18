@@ -96,7 +96,7 @@ export function OverviewTab({ sessionId, projectId, goTo }: { sessionId: string;
           {workTotal > helperRows.length ? <div><Button size="sm" variant="quiet" data-overview-more="work" onClick={() => goTo('work')}>{T.showAllWork(workTotal)}</Button></div> : null}
         </Part>
       ) : null}
-      <p data-overview-notkept className="type-caption text-subtle-foreground">{T.notKept}</p>
+      <p data-overview-notkept className="type-caption text-pretty text-subtle-foreground [overflow-wrap:anywhere]">{T.notKept}</p>
     </div>
   );
 }

@@ -19,7 +19,7 @@ import { openReport } from '../obs/obs';
 import { useClient } from '../store/context';
 import { modelLabel } from '../composer/models';
 import type { ModelInfo } from '../host/rpc';
-import { AsyncBoundary, Badge, Button, EmptyState, Fold, FoldAllTextButton, FoldChevron, FoldHeader, SkeletonList, toast, type FoldMemory, useFold, useFoldGroup } from '../ui';
+import { AsyncBoundary, Badge, Button, EmptyState, Fold, FoldAllTextButton, FoldChevron, FoldHeader, SkeletonList, toast, type FoldMemory, useFold, useFoldGroup, Well } from '../ui';
 import { Card, Row } from './parts';
 import { PageActions } from './pages/headSlot';
 import { ActionRow, Section, Sections, SwitchRow } from './row';
@@ -325,9 +325,9 @@ function ErrorRow({ e, memory }: { e: ErrorRecord; memory: FoldMemory }) {
         </span>
       </FoldHeader>
       {fold.open ? (
-        <pre {...fold.panelProps} aria-label="Error details" className="mx-4 mb-3 max-h-licence-text-max overflow-auto whitespace-pre-wrap rounded-lg border border-border bg-well p-3 type-code text-well-foreground">
+        <Well as="pre" {...fold.panelProps} aria-label="Error details" className="mx-4 mb-3 max-h-licence-text-max overflow-auto whitespace-pre-wrap">
           {[`version ${e.version}`, `first ${new Date(e.ts).toISOString()}`, ...Object.entries(e.context).map(([k, v]) => `${k} ${v}`), '', e.stack ?? '(no stack)'].join('\n')}
-        </pre>
+        </Well>
       ) : null}
     </li>
   );

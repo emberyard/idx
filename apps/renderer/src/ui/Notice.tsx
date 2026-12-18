@@ -1,5 +1,5 @@
 import { BellRing, CircleAlert, Info, TriangleAlert, X } from 'lucide-react';
-import type { ReactNode } from 'react';
+import type { ComponentPropsWithoutRef, ReactNode } from 'react';
 import { cn } from '../lib/cn';
 import { IconButton } from './Button';
 
@@ -22,7 +22,7 @@ const tone: Record<NoticeVariant, string> = {
 };
 const glyph: Record<NoticeVariant, string> = { info: 'text-muted-foreground', warning: 'text-muted-foreground', error: 'text-danger-text', action: 'text-attn-text' };
 
-export interface NoticeProps {
+export interface NoticeProps extends Omit<ComponentPropsWithoutRef<'div'>, 'title' | 'children' | 'className' | 'role'> {
   variant?: NoticeVariant;
   layout?: 'inline' | 'bar';
   title?: string;
@@ -33,10 +33,11 @@ export interface NoticeProps {
   dismissLabel?: string;
   className?: string;
 }
-export function Notice({ variant = 'info', layout = 'inline', title, children, action, onDismiss, dismissLabel = 'Dismiss', className }: NoticeProps) {
+export function Notice({ variant = 'info', layout = 'inline', title, children, action, onDismiss, dismissLabel = 'Dismiss', className, ...rest }: NoticeProps) {
   const Icon = icons[variant];
   return (
     <div
+      {...rest}
       role={variant === 'error' ? 'alert' : 'status'}
       data-kit="notice" data-variant={variant} data-layout={layout}
       className={cn('flex min-h-10 animate-reveal items-start gap-2 border px-3 py-2 type-ui', layout === 'bar' ? 'w-full rounded-none border-x-0 border-t-0' : 'rounded-lg', tone[variant], className)}
