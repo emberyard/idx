@@ -49,13 +49,9 @@ describe('ticket 404 live usage stays off the working line', () => {
     expect(liveStatus(input(running, { status: 'error' }))!.kind).toBe('working');
     expect(liveStatus(input(running, { status: 'error' }))!.label).toBe(LIVE_STATUS.copy.stillWorking);
   });
-  it('the stopped line uses the idle mark, not a spinner', () => {
+  it('ticket 1803: a failed chat shows no "Failed - waiting for you" line (the header pill and the failure card say it once)', () => {
     renderWithIdx(<LiveStatusLine sessionId="s1" items={[]} slot="after" />, { state: { connection: 'open' as const, sessions: { s1: makeSession({ id: 's1', status: 'error' }) }, messages: { s1: msgs } } });
-    const line = screen.getByTestId('live-status');
-    expect(line).toHaveAttribute('data-kind', 'stopped');
-    expect(line.querySelector('[data-glyph-shape="loader"]')).toBeNull();
-    expect(line).toHaveTextContent(LIVE_STATUS.copy.stoppedWaiting);
-    expect(screen.queryByTestId('live-status')).toBe(line);
+    expect(screen.queryByTestId('live-status')).toBeNull();
   });
   it('the line follows the store: shown from the host event, gone when the chat stops working', () => {
     const { store } = renderWithIdx(<LiveStatusLine sessionId="s1" items={buildTimeline(msgs, true)} />, { state: { activeProjectId: 'p1', connection: 'open' as const, sessions: { s1: makeSession({ id: 's1', projectId: 'p1', status: 'working' }) }, messages: { s1: msgs }, liveUsage: { s1: { inputTokens: 900, outputTokens: 12 } } } });
