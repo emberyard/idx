@@ -4,7 +4,7 @@ import { markCapabilitiesSeen } from '../settings/pages/capabilities';
 import { useFirstRunPending } from '../setup/FirstRunSetup';
 import { useActions, useIdx } from '../store/context';
 import { useLabsStore } from '../store/labs';
-import { toast } from '../ui';
+import { addLaunchNote } from '../store/launchNotes';
 
 const readSeen = (): string | null => { try { return localStorage.getItem(CAPABILITIES_SEEN_KEY); } catch { return null; } };
 
@@ -18,9 +18,9 @@ export function CapabilitiesNotice() {
     if (boot !== 'ready' || labsLoad === 'loading' || pending) return;
     if (readSeen() === CAPABILITIES_REVISION) return;
     markCapabilitiesSeen();
-    toast({
-      title: CAPABILITIES_PAGE.toastTitle,
-      description: CAPABILITIES_PAGE.toastBody,
+    addLaunchNote({
+      id: 'capabilities',
+      text: `${CAPABILITIES_PAGE.toastTitle}. ${CAPABILITIES_PAGE.toastBody}`,
       action: { label: CAPABILITIES_PAGE.toastAction, onClick: () => actions.openSettings('capabilities') },
     });
   }, [actions, boot, labsLoad, pending]);

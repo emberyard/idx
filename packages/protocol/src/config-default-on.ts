@@ -172,3 +172,6 @@ export function unsetMeans(stored: unknown, defaultOn: boolean): boolean {
 }
 
 export const capabilityById = (id: string): Capability | undefined => CAPABILITIES.find((c) => c.id === id);
+
+/** ticket 1806: the quiet line on Home for what happened at launch (it replaces two toasts over the page). */
+export const LAUNCH_NOTES = { dismiss: 'Dismiss' } as const;
