@@ -109,6 +109,8 @@ function useLive(conn: PhoneConnection, host: PairedHost): void {
     const offs = [
       conn.onAddress(setWay),
       conn.onState((st) => useApp.setState((x) => ({ conn: st, offlineSince: st === 'online' ? null : x.offlineSince ?? Date.now() }))),
+      conn.onFailure(() => useApp.setState({ connWhy: conn.whyLine() })),
+      conn.onState((st) => { if (st === 'online') useApp.setState({ connWhy: null }); }),
       conn.onCompat((n) => { useApp.setState({ compat: n }); void learnAddresses(conn, host.origin, n.addresses); }),
       conn.onOnline(() => { void loadHome(conn).catch(() => undefined); void loadLabs(conn); }),
       conn.on('session.event', (p) => onSessionEvent(p.sessionId, p.event)),

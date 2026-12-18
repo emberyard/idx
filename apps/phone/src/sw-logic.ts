@@ -74,3 +74,69 @@ export function routeFromMessage(data: unknown): string | null {
   const url = safeUrl(d.url);
   return url === '/' ? '#/' : url.slice(1);
 }
+
+/**
+ * IDX-1694: the app shell. A Home Screen launch that cannot reach the Mac in time (Tailscale not up yet, the phone just woke) showed a
+ * blank white page, because the page itself was fetched from the Mac every time (`no-store`) and WebKit draws nothing for a failed
+ * start page. The worker now keeps the page and the built files (code and styles only: no data, nothing from a chat) and starts
+ * from them when the Mac does not answer within `SHELL_NETWORK_MS`; the app then says "Connecting" itself. Only a 200 page is kept
+ * (never the pairing page a removed phone gets), and only GET navigations to the start page and `/assets/` files are touched, so the
+ * "am I still paired" check (a HEAD to `/`), the pairing, `/ws` and `/api` always go to the Mac.
+ */
+export const SHELL_CACHE = 'idx-shell-v1';
+export const SHELL_KEY = '/__shell';
+export const SHELL_NETWORK_MS = 3000;
+
+export interface ShellRequest { url: string; method: string; mode: string }
+export type ShellRoute = 'page' | 'asset' | null;
+
+/** What the worker does with a request: the start page, a built file, or nothing (the browser goes on as it would). */
+export function shellRoute(req: ShellRequest, origin: string): ShellRoute {
+  if (req.method !== 'GET') return null;
+  let u: URL;
+  try { u = new URL(req.url); } catch { return null; }
+  if (u.origin !== origin) return null;
+  if (req.mode === 'navigate' && (u.pathname === '/' || u.pathname === '/index.html')) return 'page';
+  if (u.pathname.startsWith('/assets/')) return 'asset';
+  return null;
+}
+
+export interface ShellCache { match: (key: string) => Promise<Response | undefined>; put: (key: string, res: Response) => Promise<void> }
+export interface ShellDeps {
+  fetch: (req: ShellRequest | string) => Promise<Response>;
+  cache: ShellCache;
+  /** Resolves after `ms` (the worker passes setTimeout). */
+  later: (ms: number) => Promise<'later'>;
+  /** Keeps the worker alive for the cache write that follows an answer (`event.waitUntil`). */
+  keep?: (p: Promise<unknown>) => void;
+}
+
+const isPage = (res: Response): boolean => res.status === 200 && (res.headers.get('content-type') ?? '').includes('text/html');
+const isBuilt = (res: Response): boolean => res.status === 200 && !(res.headers.get('content-type') ?? '').includes('text/html');
+
+/** The write is always started; `keep` (when the worker has one) holds the worker open until it ends. */
+function keepIt(deps: ShellDeps, write: Promise<void>): void {
+  const done = write.catch(() => undefined);
+  deps.keep?.(done);
+}
+
+/** The answer for a request `shellRoute` accepted. */
+export async function shellRespond(route: 'page' | 'asset', req: ShellRequest, deps: ShellDeps): Promise<Response> {
+  if (route === 'asset') {
+    const hit = await deps.cache.match(req.url);
+    if (hit) return hit;
+    const res = await deps.fetch(req);
+    if (isBuilt(res)) keepIt(deps, deps.cache.put(req.url, res.clone()));
+    return res;
+  }
+  const kept = await deps.cache.match(SHELL_KEY);
+  const net = deps.fetch(req).then((res) => {
+    // 200 html only: a 401 (the pairing page) is never kept, and a kept page is replaced by every newer 200.
+    if (isPage(res)) keepIt(deps, deps.cache.put(SHELL_KEY, res.clone()));
+    return res;
+  });
+  if (!kept) return net;
+  net.catch(() => undefined);
+  const first = await Promise.race([net.then((r) => r, () => 'failed' as const), deps.later(SHELL_NETWORK_MS)]);
+  return first === 'failed' || first === 'later' ? kept : first;
+}

@@ -77,8 +77,8 @@ function jobIdOf(res: { output: string; data?: unknown }): string | null {
   return m?.[1] ?? null;
 }
 
-/** The jobs still waiting at `now`, soonest first. `since` = when the CLI process that runs them started (earlier jobs died with the old one). */
-export function scheduledJobs(messages: readonly Message[], now: number, since = 0): ScheduledJob[] {
+/** Every job the chat's calls made and nobody cancelled or replaced, in the order made (no clock applied). `since`: earlier calls are ignored. */
+function collectJobs(messages: readonly Message[], since: number, now: number): ScheduledJob[] {
   const T = SCHEDULED_WORK.tools;
   const results = new Map<string, { output: string; isError: boolean; data?: unknown }>();
   for (const m of messages) {
@@ -109,11 +109,42 @@ export function scheduledJobs(messages: readonly Message[], now: number, since =
       }
     }
   }
+  return jobs;
+}
+
+/** When the job's wait is over: a recurring job's expiry, or a one-shot's fire time (a time not known counts for the grace period only), plus the grace. */
+function waitEnd(j: ScheduledJob): number {
+  if (j.recurring) return j.createdAt + SCHEDULED_WORK.recurringExpiryMs + SCHEDULED_WORK.fireGraceMs;
+  return (j.nextAt ?? j.createdAt) + SCHEDULED_WORK.fireGraceMs;
+}
+
+/** The jobs still waiting at `now`, soonest first. `since` = when the CLI process that runs them started (earlier jobs died with the old one). */
+export function scheduledJobs(messages: readonly Message[], now: number, since = 0): ScheduledJob[] {
   // A job is waiting until its fire has passed (plus a grace: it fires only when the CLI is idle); a recurring one until it expires.
-  const live = jobs.filter((j) => {
-    if (j.recurring) return now < j.createdAt + SCHEDULED_WORK.recurringExpiryMs + SCHEDULED_WORK.fireGraceMs;
-    // A one-shot: its time is fixed when it is made (a time not known counts for the grace period only).
-    return j.nextAt === null ? now < j.createdAt + SCHEDULED_WORK.fireGraceMs : now < j.nextAt + SCHEDULED_WORK.fireGraceMs;
-  });
-  return live.sort((a, b) => (a.nextAt ?? Infinity) - (b.nextAt ?? Infinity));
+  return collectJobs(messages, since, now).filter((j) => now < waitEnd(j)).sort((a, b) => (a.nextAt ?? Infinity) - (b.nextAt ?? Infinity));
+}
+
+/**
+ * ticket 1480: a watch that stopped without the agent saying it was done. `cli_gone`: the job is still due but the CLI that held it is not running
+ * (stopped, crashed, quit, restarted: jobs live only inside the process). `expired`: a repeating job ran out its 7 days. `not_fired`: a one-shot's
+ * time passed and the chat saw nothing since (the wake never arrived or failed). Pure; `runningSince` = when the running CLI started, null = none.
+ * Only things that ended within `watch.lookbackMs` count, so an old chat never lights up.
+ */
+export type WatchEndReason = 'cli_gone' | 'expired' | 'not_fired';
+export interface EndedWatch { job: ScheduledJob; reason: WatchEndReason }
+export function endedWatches(messages: readonly Message[], now: number, opts: { runningSince: number | null; lastActivityAt: number }): EndedWatch[] {
+  const W = SCHEDULED_WORK.watch;
+  const out: EndedWatch[] = [];
+  for (const j of collectJobs(messages, 0, now)) {
+    const end = waitEnd(j);
+    const heldByRunning = opts.runningSince !== null && j.createdAt >= opts.runningSince;
+    if (now < end) {
+      if (!heldByRunning && opts.lastActivityAt >= now - W.lookbackMs) out.push({ job: j, reason: 'cli_gone' });
+      continue;
+    }
+    if (!heldByRunning || now - end > W.lookbackMs) continue;
+    if (j.recurring) out.push({ job: j, reason: 'expired' });
+    else if (opts.lastActivityAt < (j.nextAt ?? j.createdAt)) out.push({ job: j, reason: 'not_fired' });
+  }
+  return out.sort((a, b) => a.job.createdAt - b.job.createdAt);
 }

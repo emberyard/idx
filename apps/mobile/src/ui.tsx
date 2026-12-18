@@ -162,6 +162,7 @@ export function ConnectionLine() {
   const paired = useApp((x) => (x.hosts?.length ?? 0) > 0);
   // Nothing to connect to before pairing (the pairing screen says what to do).
   const way = useApp((x) => x.way);
+  const why = useApp((x) => x.connWhy ?? null);
   // IDX-1113: at home nothing is shown; away from home the line says so, and when the Mac cannot be reached it says that.
   if (!paired || (conn === 'online' && (way === null || way === 'home'))) return null;
   const text = conn === 'online' ? WAY_COPY.line('online', way) : conn === 'unpaired' ? A.unpaired : conn === 'connecting' ? A.connecting
@@ -171,6 +172,7 @@ export function ConnectionLine() {
     <View style={s.conn} testID={`conn-${conn}`} accessibilityRole="alert">
       {conn === 'connecting' ? <Loader size="tiny" /> : <View style={[s.dot, { backgroundColor: bad ? c.danger : c['ink-3'] }]} />}
       <T style={[TYPE.meta, s.shrink, { color: c['ink-2'] }]}>{text}</T>
+      {why && conn !== 'online' && conn !== 'unpaired' ? <T style={[TYPE.meta, s.shrink, { color: c['ink-3'] }]} testID="conn-why">{why}</T> : null}
     </View>
   );
 }
@@ -197,7 +199,7 @@ export const s = StyleSheet.create({
   group: { marginHorizontal: SPACE.lg, borderRadius: RADIUS.card, overflow: 'hidden' },
   dot: { width: SPACE.sm, height: SPACE.sm, borderRadius: SPACE.xs },
   /** One quiet line on the page edge: a dot (or a spinner) and the words. No pill. */
-  conn: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, marginTop: SPACE.xs, marginHorizontal: SPACE.lg, minHeight: SPACE.xl },
+  conn: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: SPACE.sm, marginTop: SPACE.xs, marginHorizontal: SPACE.lg, minHeight: SPACE.xl },
   empty: { marginHorizontal: SPACE.lg, marginVertical: SPACE.sm },
   glanceBody: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: SPACE.md },
   pad: { padding: SPACE.lg, gap: SPACE.md },

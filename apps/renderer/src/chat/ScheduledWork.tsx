@@ -1,5 +1,5 @@
 import { SCHEDULED_WORK } from '#config';
-import { scheduledJobs, type ScheduledJob } from '@idx/protocol/scheduled';
+import { endedWatches, scheduledJobs, type ScheduledJob } from '@idx/protocol/scheduled';
 import { CalendarClock } from 'lucide-react';
 import { useMemo } from 'react';
 import { compactTime } from '../lib/format';
@@ -30,7 +30,31 @@ export function ScheduledWork({ sessionId }: { sessionId: string }) {
   const client = useClient();
   const now = useNow(SCHEDULED_WORK.clockTickMs);
   const jobs = useMemo(() => (on && live ? scheduledJobs(messages, now) : []), [on, live, messages, now]);
-  if (jobs.length === 0) return null;
+  // ticket 1480: a watch that stopped without a word keeps its row, with the reason, until the chat moves on.
+  const ended = useMemo(() => {
+    if (!on) return [];
+    const last = messages.reduce((t, m) => Math.max(t, m.ts), 0);
+    return endedWatches(messages, now, { runningSince: live ? 0 : null, lastActivityAt: last }).filter((e) => !jobs.some((j) => j.key === e.job.key));
+  }, [on, live, messages, now, jobs]);
+  if (jobs.length === 0 && ended.length === 0) return null;
+  if (jobs.length === 0) {
+    return (
+      <section data-testid="scheduled-work-ended" aria-label={C.endedTitle} className="transcript-card min-w-0 shrink-0 border-border bg-card text-xs">
+        <h3 className="flex items-center gap-2 px-2 pt-1.5 group-label text-muted-foreground">
+          <CalendarClock aria-hidden className="size-icon-sm shrink-0" />
+          <span>{C.endedTitle}</span>
+        </h3>
+        <ul>
+          {ended.slice(0, SCHEDULED_WORK.maxRows).map((e) => (
+            <li key={e.job.key} data-ended-watch={e.reason} className="min-w-0 px-2 py-1">
+              <p className="text-muted-foreground">{C.ended[e.reason]}</p>
+              <Truncate text={e.job.prompt.slice(0, SCHEDULED_WORK.promptChars)} full={e.job.prompt.length > SCHEDULED_WORK.promptChars ? e.job.prompt : undefined} className="block" />
+            </li>
+          ))}
+        </ul>
+      </section>
+    );
+  }
   const shown = jobs.slice(0, SCHEDULED_WORK.maxRows);
   const cancel = (j: ScheduledJob): void => {
     void client.call('session.send', { sessionId, text: C.cancelMessage(j.kind === 'cron' ? j.jobId : null), attachments: [] }).catch(() => undefined);

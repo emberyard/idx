@@ -2272,6 +2272,25 @@ export const PHONE_REMOTE = {
     addressTryMs: 5000,
     /** IDX-1344: a home address answers fast or not at all; a dead one must not hold the phone longer than this. */
     homeTryMs: 2000,
+    /**
+     * IDX-1693: the "is this phone still paired" question asked after a socket failed to open gets this long per address. A dead address
+     * (home Wi-Fi while away, a Local Network prompt nobody answered) used to hold it for the system's own wait, so the next address was
+     * never tried and the phone sat on "connecting". An unanswered question counts as still paired.
+     */
+    probeMs: 2500,
+    /** IDX-1693: after this many failed rounds in a row the "connecting" line says why. */
+    whyAfterFailures: 2,
+    /** IDX-1693: the plain reason the last attempt failed, one line (the way, then what happened). `where` is the way's name. */
+    why: {
+      noOpen: (where: string, seconds: number): string => `${where}: no answer in ${seconds} s`,
+      refused: (where: string, what: string): string => `${where}: the Mac said ${what}`,
+      handshake: (where: string): string => `${where}: connected, but the Mac did not finish saying hello`,
+      closed: (where: string): string => `${where}: the connection closed before it opened`,
+      home: 'Home Wi-Fi',
+      tailscale: 'Tailscale',
+      relay: 'Relay',
+      away: 'Away address',
+    },
     /** IDX-1344: while connected away, how often the home path is tried in the background (it takes over when it answers). */
     betterEveryMs: 30_000,
     /** IDX-1344: while connected, how often the Mac is pinged so a network that silently went away is noticed. */
@@ -6151,7 +6170,16 @@ export const SCHEDULED_WORK = {
   maxRows: 5,
   /** Prompt text shown per row; the full text is the hover title. */
   promptChars: 120,
+  /** Ticket 1480: a watch that ends without the agent saying so asks for the person. Only ends this recent (and chats this recently active) count. */
+  watch: { lookbackMs: 24 * 60 * 60 * 1000 },
   copy: {
+    /** The Needs you line and the row's reason: plain, says what stopped and that nothing will check any more. */
+    ended: {
+      cli_gone: 'This chat stopped watching: its agent is no longer running, so the scheduled check will not happen.',
+      expired: 'This chat stopped watching: its repeating check ran out after 7 days.',
+      not_fired: 'This chat stopped watching: the scheduled check never ran.',
+    },
+    endedTitle: 'Stopped watching',
     title: 'Scheduled work',
     count: (n: number) => (n === 1 ? '1 job' : `${n} jobs`),
     next: (when: string) => `Next ${when}`,

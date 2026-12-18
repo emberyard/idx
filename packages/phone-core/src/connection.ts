@@ -29,6 +29,41 @@ export interface ConnectionOptions {
   betterEveryMs?: number;
   /** While online, the Mac is pinged this often; no answer within `resumePingMs` drops the socket (a network the system has not noticed is gone). */
   keepaliveMs?: number;
+  /** IDX-1693: what the platform's socket said when it failed (an http status or its error text), if it said anything. Read once per failed attempt. */
+  refusal?: (url: string) => string | null;
+  /** IDX-1693: the way an address is (names the line shown when attempts keep failing). */
+  way?: (url: string) => 'home' | 'tailscale' | 'relay' | 'away';
+}
+
+/** IDX-1693: why the last attempt on an address failed, for one plain line (never a token, code or full address). */
+export interface AttemptFailure {
+  url: string;
+  kind: 'noOpen' | 'refused' | 'handshake' | 'closed';
+  /** How long the attempt ran. */
+  ms: number;
+  what?: string;
+}
+
+type AttemptState = { opened: boolean; socketOpen: boolean; timedOut: boolean; url: string; at: number };
+
+/** The answer to `probe`, or `fallback` when it does not come in `ms` (or fails): a hung question must not stall the next address. */
+export function withinMs<T>(probe: () => Promise<T>, ms: number, fallback: T): Promise<T> {
+  return new Promise<T>((resolve) => {
+    const timer = setTimeout(() => resolve(fallback), ms);
+    let p: Promise<T>;
+    try { p = probe(); } catch { clearTimeout(timer); resolve(fallback); return; }
+    p.then((v) => { clearTimeout(timer); resolve(v); }, () => { clearTimeout(timer); resolve(fallback); });
+  });
+}
+
+/** The line for a failed attempt (words from `PHONE_REMOTE.app.why`). */
+export function failureLine(f: AttemptFailure, way: 'home' | 'tailscale' | 'relay' | 'away'): string {
+  const W = PHONE_REMOTE.app.why;
+  const where = W[way];
+  if (f.kind === 'refused') return W.refused(where, f.what ?? '');
+  if (f.kind === 'handshake') return W.handshake(where);
+  if (f.kind === 'noOpen') return W.noOpen(where, Math.max(1, Math.round(f.ms / 1000)));
+  return W.closed(where);
 }
 
 /**
@@ -82,6 +117,29 @@ export class Connection {
   private triedInRound = 0;
   private openTimer: ReturnType<typeof setTimeout> | null = null;
   private readonly addressListeners = new Set<(index: number) => void>();
+  /** IDX-1693: the last failed attempt, and how many failed in a row since the phone was last online. */
+  lastFailure: AttemptFailure | null = null;
+  failedAttempts = 0;
+  private readonly failureListeners = new Set<(f: AttemptFailure | null, count: number) => void>();
+
+  /** Told when an attempt fails (and with `null` when the phone is online again). */
+  onFailure(l: (f: AttemptFailure | null, count: number) => void): () => void {
+    this.failureListeners.add(l);
+    return () => { this.failureListeners.delete(l); };
+  }
+
+  /** The plain line saying why the phone is not connecting, once enough attempts failed; null when there is nothing to say. */
+  whyLine(): string | null {
+    const f = this.lastFailure;
+    if (!f || this.state === 'online' || this.failedAttempts < PHONE_REMOTE.app.whyAfterFailures) return null;
+    return failureLine(f, this.opts.way?.(f.url) ?? 'away');
+  }
+
+  private noteFailure(f: AttemptFailure | null): void {
+    this.lastFailure = f;
+    this.failedAttempts = f ? this.failedAttempts + 1 : 0;
+    for (const l of this.failureListeners) l(f, this.failedAttempts);
+  }
 
   /** The address in use (or being tried). */
   get activeUrl(): string { return this.urls[this.index]!; }
@@ -292,21 +350,23 @@ export class Connection {
     });
     this.client = client;
     this.attachHandlers(client);
-    const state = { opened: false };
+    const state: AttemptState = { opened: false, socketOpen: false, timedOut: false, url: this.activeUrl, at: Date.now() };
     // With more than one address a dead one must not hold the phone for the system's long connect wait: give up on it and try the next.
     if (this.openTimer) clearTimeout(this.openTimer);
-    if (this.urls.length > 1) this.openTimer = setTimeout(() => { if (!state.opened && this.client === client) client.close(); }, this.tryMsOf(this.activeUrl));
+    if (this.urls.length > 1) this.openTimer = setTimeout(() => { if (!state.opened && this.client === client) { state.timedOut = true; client.close(); } }, this.tryMsOf(this.activeUrl));
     const goOnline = (): void => {
       state.opened = true;
       if (this.openTimer) clearTimeout(this.openTimer);
       this.triedInRound = 0;
       this.attempt = 0;
+      this.noteFailure(null);
       this.set('online');
       this.scheduleKeepalive();
       this.scheduleBetter();
       for (const l of this.onlineListeners) l();
     };
     client.ready.then(() => {
+      state.socketOpen = true;
       if (!this.app) return goOnline();
       const app = this.app;
       // The handshake first: screens load only once the Mac's features are known. A failed one (socket closed) ends in the close handler.
@@ -321,14 +381,20 @@ export class Connection {
   }
 
   /** What happens when the socket in use closes: try the next address, or wait and start again from home. */
-  private watchClose(client: RpcClient, state: { opened: boolean } | true): void {
+  private watchClose(client: RpcClient, state: AttemptState | true): void {
     client.onClose(() => {
       if (this.abandoned.has(client)) return;
       if (this.client === client) this.client = null;
       this.clearTimers();
       if (this.stopped) return;
       const opened = state === true || state.opened;
-      void (opened ? Promise.resolve(true) : this.probePaired().catch(() => true)).then((paired) => {
+      if (typeof state === 'object' && !opened) {
+        const what = this.opts.refusal?.(state.url) ?? null;
+        const ms = Date.now() - state.at;
+        this.noteFailure({ url: state.url, ms, ...(state.socketOpen ? { kind: 'handshake' as const } : what ? { kind: 'refused' as const, what } : state.timedOut ? { kind: 'noOpen' as const } : { kind: 'closed' as const }) });
+      }
+      // IDX-1693: a question that hangs (a dead address) must not hold the next address back: no answer in time counts as still paired.
+      void (opened ? Promise.resolve(true) : withinMs(() => this.probePaired(), PHONE_REMOTE.app.probeMs, true)).then((paired) => {
         // stop(), retryNow() or a newer socket can win while the pairing probe is still in flight.
         if (this.stopped || (this.client !== null && this.client !== client)) return;
         if (!paired) {

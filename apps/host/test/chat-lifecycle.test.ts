@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { CHAT_PROCESSES } from '@idx/protocol/config';
+import { CHAT_PROCESSES, SCHEDULED_WORK } from '@idx/protocol/config';
 import { pickStops } from '../src/sessions/chat-lifecycle.js';
 import { makeSessionEnv, type SessionEnv } from './session-env.js';
 
@@ -246,5 +246,61 @@ describe('IDX-232 live events (the sidebar dims a stopped chat)', () => {
       env?.sessions.stopLifecycle();
       vi.useRealTimers();
     }
+  });
+});
+
+describe('ticket 1480: a watch never ends silently', () => {
+  let env: SessionEnv;
+  afterEach(() => env?.cleanup());
+  const setup = async () => {
+    env = makeSessionEnv({ autoReply: true, lifecycle: { idleStopMs: () => 10 * MIN, maxLive: () => 6 } });
+    const s = await env.sessions.create({ projectId: env.projectId, kind: 'claude' });
+    await env.sessions.send(s.id, { text: 'watch the inbox' });
+    const d = env.lastDriver();
+    const call = (tid: string, name: string, input: unknown, out: string): void => {
+      d.events.emit('message', { id: `u${tid}`, sessionId: s.id, role: 'assistant', ts: env.deps.now(), parts: [{ type: 'tool_use', id: tid, name, input }] });
+      d.events.emit('message', { id: `r${tid}`, sessionId: s.id, role: 'user', ts: env.deps.now(), parts: [{ type: 'tool_result', id: tid, output: out, isError: false }] });
+    };
+    const items = () => env.attention.list().filter((a) => a.sessionId === s.id);
+    return { id: s.id, call, items };
+  };
+
+  it('a watch that is still waiting raises nothing', async () => {
+    const { call, items } = await setup();
+    call('c1', 'CronCreate', { cron: '*/10 * * * *', prompt: 'check inbox' }, 'Scheduled job id job1');
+    env.tick(5 * MIN);
+    env.sessions.watchGuardTick();
+    expect(items().some((a) => a.kind === 'error')).toBe(false);
+  });
+
+  it('the CLI stops while a job is due: Needs you with the plain reason, once, and the person can dismiss it', async () => {
+    const { id, call, items } = await setup();
+    call('c1', 'CronCreate', { cron: '*/10 * * * *', prompt: 'check inbox' }, 'Scheduled job id job1');
+    expect(await env.sessions.release(id, { force: true })).toEqual({ stopped: true });
+    env.tick(MIN);
+    env.sessions.watchGuardTick();
+    const err = items().find((a) => a.kind === 'error');
+    expect(err).toBeDefined();
+    expect(err?.summary).toBe(SCHEDULED_WORK.copy.ended.cli_gone);
+    env.attention.dismiss(id);
+    env.sessions.watchGuardTick();
+    expect(items().some((a) => a.kind === 'error')).toBe(false); // asked once for this job
+  });
+
+  it('a one-shot wake-up whose time passed with nothing since asks; a cancelled watch never does', async () => {
+    const { id, call, items } = await setup();
+    call('w1', 'ScheduleWakeup', { delaySeconds: 60, prompt: 'look again', reason: 'x' }, 'ok');
+    env.tick(10 * MIN); // the grace is 30 min: not yet
+    env.sessions.watchGuardTick();
+    expect(items().some((a) => a.kind === 'error')).toBe(false);
+    env.tick(40 * MIN);
+    env.sessions.watchGuardTick();
+    expect(items().find((a) => a.kind === 'error')?.summary).toBe(SCHEDULED_WORK.copy.ended.not_fired);
+    env.attention.dismiss(id);
+    call('c1', 'CronCreate', { cron: '*/10 * * * *', prompt: 'x' }, 'Scheduled job id job9');
+    call('c2', 'CronDelete', { id: 'job9' }, 'ok');
+    await env.sessions.release(id, { force: true });
+    env.sessions.watchGuardTick();
+    expect(items().some((a) => a.kind === 'error')).toBe(false);
   });
 });
