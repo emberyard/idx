@@ -1,4 +1,4 @@
-import { UNACTED_TURN, APP_MEMORY, CHAT_SYNC, echoesStopError, EDIT_PROMPT, TRANSCRIPT_REPAIR, PROVENANCE, RESTART_RESUME, MID_RUN, QUEUED_WORD, COMPACT_ROW, RENDERER, SENDING, sendingCopyFor } from '#config';
+import { COPY_MESSAGE, UNACTED_TURN, APP_MEMORY, CHAT_SYNC, echoesStopError, EDIT_PROMPT, TRANSCRIPT_REPAIR, PROVENANCE, RESTART_RESUME, MID_RUN, QUEUED_WORD, COMPACT_ROW, RENDERER, SENDING, sendingCopyFor } from '#config';
 import { SHIP_UI } from '@idx/protocol/config-review';
 import { ArrowDown, ArrowUp, CircleAlert, Ellipsis, GripVertical } from 'lucide-react';
 import { memo, useContext, useMemo, useRef, useState } from 'react';
@@ -109,6 +109,8 @@ function taskPartsSig(messages: readonly Message[] | undefined): string {
   }
   return sig;
 }
+
+import { CopyMessageButton } from './CopyMessageButton';
 
 function QueuedBubble({ item, sessionId, enter }: { item: UserItem; sessionId: string; enter: boolean }) {
   const actions = useActions();
@@ -223,6 +225,7 @@ function QueuedBubble({ item, sessionId, enter }: { item: UserItem; sessionId: s
       </div>
       <div className="flex flex-wrap items-center justify-end gap-1 text-xs text-muted-foreground">
         <CorrectionChip sessionId={sessionId} messageId={item.id} text={item.text} queued seen={false} />
+        <span data-reveal="" className="flex items-center transition-quick"><CopyMessageButton text={item.text} size="xs" /></span>
         {reorder ? (
           <span data-reveal="" data-queue-reorder className="flex items-center transition-quick">
             <Tooltip label={SENDING.queue.handle}>
@@ -356,18 +359,21 @@ function PromptMenu({ sessionId, promptId, text, editable, onEdit }: { sessionId
   const actions = useActions();
   const session = useIdx((s) => s.sessions[sessionId]);
   const entries: MenuEntry[] = [
+    { kind: 'item', id: 'copy', label: COPY_MESSAGE.label, onSelect: () => { void navigator.clipboard.writeText(text); } },
     ...(editable ? [{ kind: 'item' as const, id: 'edit', label: EDIT_PROMPT.edit, onSelect: onEdit }] : []),
     { kind: 'item', id: 'rewind', label: SHIP_UI.restoreHere, onSelect: () => useRewind.getState().open(sessionId, promptId) },
     { kind: 'item', id: 'remember', label: APP_MEMORY.copy.remember, onSelect: () => actions.openRemember({ text, sessionId, messageId: promptId, projectId: session?.projectId ?? null, agent: session?.kind ?? null, title: session?.title ?? null }) },
   ];
   return (
-    <DropdownMenu label="Message actions" entries={entries}
-      trigger={(p) => (
-        <IconButton {...p} label="Message actions" size="sm" variant="quiet" data-testid="prompt-menu"
-          data-reveal="" className="absolute right-full top-1/2 mr-1 -translate-y-1/2 transition-quick">
-          <Ellipsis aria-hidden className="size-icon-sm" />
-        </IconButton>
-      )} />
+    <div data-prompt-actions data-reveal="" className="absolute right-full top-1/2 mr-1 flex -translate-y-1/2 items-center gap-0.5 transition-quick">
+      <CopyMessageButton text={text} />
+      <DropdownMenu label="Message actions" entries={entries}
+        trigger={(p) => (
+          <IconButton {...p} label="Message actions" size="sm" variant="quiet" data-testid="prompt-menu">
+            <Ellipsis aria-hidden className="size-icon-sm" />
+          </IconButton>
+        )} />
+    </div>
   );
 }
 

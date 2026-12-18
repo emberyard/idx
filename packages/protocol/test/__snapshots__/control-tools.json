@@ -2442,6 +2442,37 @@
     }
   },
   {
+    "name": "idx_sidebar_projects_fold",
+    "group": "settings",
+    "effect": "change",
+    "idempotent": true,
+    "input": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "open": {
+          "type": "boolean",
+          "description": "true = expand the rows, false = collapse them."
+        },
+        "projectIds": {
+          "description": "Project ids from idx_projects_list. Leave out for every project row.",
+          "maxItems": 200,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$",
+            "description": "A project id from idx_projects_list."
+          }
+        }
+      },
+      "required": [
+        "open"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
     "name": "idx_chat_set",
     "group": "chats",
     "effect": "undoable",

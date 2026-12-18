@@ -1673,7 +1673,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     masterOn: () => labs.allows(MASTER_CHAT.labId),
     masterOf: (id) => { const r = master.restrictionFor(id); return r === null ? null : r.instructions === MASTER_CHAT.appMaster.instructions ? 'all' : 'project'; },
     // IDX-932: tools act through the same methods the app's windows call; "show on the Mac" goes to desktop main as an event.
-    rpc: (method, params) => server.invoke(method, params), reveal: (p) => server.broadcast('ui.openChat', p), attachToBox: (p) => server.broadcast('ui.chatAttach', p), showFile: (p) => server.broadcast('ui.revealFile', p), recall,
+    rpc: (method, params) => server.invoke(method, params), reveal: (p) => server.broadcast('ui.openChat', p), attachToBox: (p) => server.broadcast('ui.chatAttach', p), showFile: (p) => server.broadcast('ui.revealFile', p), foldProjects: (p) => server.broadcast('ui.sidebarProjectsFold', p), recall,
     // IDX-1747: a chat changed a setting; every window shows one line with Undo (the plain settings.changed from settings.set came first).
     settingChangedBy: (p) => deps.broadcast('settings.changed', { ...p, settings: settings.get() }),
     // IDX-1271: verified callers, the audit, app-owned memory and the orchestration queue for lead agents.
