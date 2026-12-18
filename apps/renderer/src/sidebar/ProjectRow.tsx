@@ -24,6 +24,7 @@ import { RowEnd } from './RowEnd';
 import { BYPASS_HELD } from '@idx/protocol/config-bypass';
 import { useHostSettings } from '../settings/row';
 import { modeBadge } from './rowDetail';
+import { SANDBOX_NAMING } from '@idx/protocol/config';
 import { InlineEdit } from '../ui/InlineEdit';
 import { PROJECT_MIME } from '../shell/drag';
 import { RowActions, disarmDrag, pressToDrag } from './RowActions';
@@ -135,7 +136,10 @@ function ProjectRowView({ project, now, reorder }: ProjectRowProps) {
   const chats = useMemo(() => { const st = { sessions, pendingArchive: pending }; return expanded ? projectChats(st, project.id).filter((s) => !isMasterShown(s, masterOn) && !sectioned.has(s.id) && nestedUnder(s, st, sectioned) === null && (!tag || s.smart?.tags.includes(tag))) : []; }, [expanded, sessions, pending, project.id, tag, sectioned, hideRev, nestRev, masterOn]);
   const card = useProjectCard(project.id);
   const [menuOpen, setMenuOpen] = useState(false);
-  const [renaming, setRenaming] = useState(false);
+  const [renamingHere, setRenaming] = useState(false);
+  // ticket 1837: a new sandbox's row opens in rename by itself (the store says which project).
+  const forced = useIdx((s) => s.renamingProjectId === project.id);
+  const renaming = renamingHere || forced;
   const dots = useRef<HTMLButtonElement | null>(null);
   // ticket 76 / 563: pinned chats, then the recent ones (capped; See more adds a page), then N older chats and View all. Order never moves under the pointer.
   const list = useProjectChatList(project.id, chats, activeSession, now);
@@ -175,10 +179,12 @@ function ProjectRowView({ project, now, reorder }: ProjectRowProps) {
         <Row
           variant="list" size="md" selected={active && !activeSession} onClick={open} trailingOnHover={false} trailingOverlay
           editor={renaming ? (
-            <InlineEdit value={project.name} label="Rename project" className="w-full" onDone={(next) => {
+            <InlineEdit value={project.name} label={SANDBOX_NAMING.renameLabel} className="w-full" onDone={(next) => {
               setRenaming(false);
               if (next) void actions.renameProject(project.id, next);
-              requestAnimationFrame(() => dots.current?.focus());
+              // After naming a new sandbox the caret goes to its message box; a rename from the menu returns to the row's ⋯.
+              if (forced) store.setState((s) => ({ renamingProjectId: null, composerFocus: s.composerFocus + 1 }));
+              else requestAnimationFrame(() => dots.current?.focus());
             }} />
           ) : undefined}
           className={cn('group', DROP_LINE)}
@@ -204,6 +210,8 @@ function ProjectRowView({ project, now, reorder }: ProjectRowProps) {
               entries={() => placeMenu(project, actions, { rename: () => setRenaming(true), ...(reorder ? { move: moveEntries(reorder.visible, project.id, (to) => move(project.id, to)) } : {}), openIn, places: placeTargets(store.getState(), project.id), close: () => actions.closeProject(project.id) })} />
           }
           controlProps={{
+            // ticket 1837: double-click the project's name to rename it, like a chat row (single click still folds / unfolds).
+            onDoubleClick: () => setRenaming(true),
             className: cn(ROW_SHELF, '[&_[data-row-meta]]:pl-0 [&_[data-row-meta]]:shrink-0 [&_[data-row-body]>.flex-1]:min-w-10 [&_[data-row-title]]:project-title [&_[data-row-title]]:text-foreground-strong'),
             'data-project-open': '',
             'aria-expanded': expanded,
