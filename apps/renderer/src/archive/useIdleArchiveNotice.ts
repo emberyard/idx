@@ -1,8 +1,7 @@
 import { useEffect } from 'react';
-import { tuned } from '../theme/prefs';
 import { useActions, useClient, useIdx } from '../store/context';
 import { GLOSSARY, RENDERER } from '#config';
-import { toast } from '../ui';
+import { addLaunchNote } from '../store/launchNotes';
 
 /**
  * ticket 174: the host archives idle sandboxes when it starts (hidden, never deleted). Say so once, so nothing disappears
@@ -17,20 +16,18 @@ export function useIdleArchiveNotice(): void {
     client.call('archive.takeNotice', {}).then((r) => {
       const empty = r?.emptyChats ?? 0;
       if (empty > 0) {
-        toast({
-          title: empty === 1 ? '1 empty chat archived' : `${empty} empty chats archived`,
-          description: `Chats that never got a message. Hidden, not deleted: restore them from ${GLOSSARY.archive}.`,
-          durationMs: tuned('archiveToastMs'),
+        addLaunchNote({
+          id: 'archive-notice-empty',
+          text: empty === 1 ? '1 empty chat archived' : `${empty} empty chats archived`,
           action: { label: 'View', onClick: () => actions.openArchive() },
         });
       }
       const n = r?.idleSandboxes ?? 0;
       if (n <= 0) return;
-      toast({
-        title: n === 1 ? '1 idle sandbox archived' : `${n} idle sandboxes archived`,
-        description: `Hidden, not deleted. Restore them any time from ${GLOSSARY.archive}.`,
-        durationMs: tuned('archiveToastMs'),
-        action: { label: 'View', onClick: () => actions.openArchive() },
+      addLaunchNote({
+          id: 'archive-notice-sandbox',
+          text: n === 1 ? '1 idle sandbox archived' : `${n} idle sandboxes archived`,
+          action: { label: 'View', onClick: () => actions.openArchive() },
       });
     }, () => undefined);
   }, [client, actions, ready]);

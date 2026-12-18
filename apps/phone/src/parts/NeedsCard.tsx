@@ -71,7 +71,8 @@ export function NeedsCard({ row, now, quiet = false, current = false, result, co
     ? <div className="actions actions-row"><Button variant="primary" data-testid="review" disabled={!online} onClick={review}>{PHONE_WORDS.buttons.review}</Button></div>
     : p && (swipeApprovable(p) || (kind === 'high' && !p.isQuestion && !p.elicitation))
     ? <ToolActions p={p} sessionId={row.session.id} variant="inbox" onReview={review} primaryOnly={compact} />
-    : failed || kind === 'question' || kind === 'plan' ? (
+    : failed ? <FailedActions sessionId={row.session.id} online={online} onOpen={open} />
+    : kind === 'question' || kind === 'plan' ? (
       <div className="actions actions-row">
         <Button variant="primary" data-testid="open" disabled={!online && !failed} onClick={kind === 'question' && compact && onExpand ? onExpand : open}>{kind === 'question' ? PHONE_WORDS.buttons.answer : N.open}</Button>
       </div>
@@ -116,6 +117,43 @@ export function NeedsCard({ row, now, quiet = false, current = false, result, co
         {actions}
         {onCollapse ? <Button variant="quiet" small data-testid="needs-collapse" onClick={onCollapse}>{A2.less}</Button> : null}
     </SwipeLater>
+  );
+}
+
+/**
+ * Ticket 1827: a failed chat's card has Open, Retry and Dismiss, as on the Mac. Retry sends the person's last message again (the same
+ * text, no picture paths); Dismiss clears the item with `attention.dismiss` and never opens the chat.
+ */
+function FailedActions({ sessionId, online, onOpen }: { sessionId: string; online: boolean; onOpen: () => void }) {
+  const conn = useConn();
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
+  const retry = async () => {
+    setBusy(true); setNote(null);
+    try {
+      const page = await conn.call('session.messages', { id: sessionId, limit: PHONE_REMOTE.app.pageSize });
+      const last = [...page.messages].reverse().find((m) => m.role === 'user');
+      const text = last?.parts.map((q) => (q.type === 'text' ? q.text : '')).join('\n').trim();
+      if (!text) throw new Error('nothing to send');
+      await conn.call('session.send', { id: sessionId, input: { text } });
+    } catch { setNote(N.failedRetryFailed); } finally { setBusy(false); }
+  };
+  const dismiss = async () => {
+    setBusy(true); setNote(null);
+    try {
+      await conn.call('attention.dismiss', { sessionId });
+      usePhone.setState((s) => ({ attention: s.attention.filter((a) => !(a.sessionId === sessionId && a.kind === 'error')) }));
+    } catch { setNote(N.failedDismissFailed); } finally { setBusy(false); }
+  };
+  return (
+    <>
+      {note ? <Notice role="alert" data-testid="failed-note">{note}</Notice> : null}
+      <div className="actions actions-row">
+        <Button variant="primary" data-testid="open" onClick={onOpen}>{N.open}</Button>
+        <Button data-testid="failed-retry" disabled={!online || busy} onClick={() => void retry()}>{N.failedRetry}</Button>
+        <Button variant="quiet" data-testid="failed-dismiss" disabled={!online || busy} onClick={() => void dismiss()}>{N.failedDismiss}</Button>
+      </div>
+    </>
   );
 }
 

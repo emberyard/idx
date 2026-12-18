@@ -1,10 +1,11 @@
+import { Inbox } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { UNITS, USAGE_TIMELINE } from '#config';
 import type { CoverageRow, HurdleKind, UsageTimeline } from '@idx/protocol/usage-timeline';
 import { formatDuration } from '../lib/format';
 import { useAsync } from '../lib/useAsync';
 import { useClient, useIdx } from '../store/context';
-import { AsyncBoundary, Button, SkeletonList, Tooltip, Truncate } from '../ui';
+import { AsyncBoundary, Button, SkeletonList, Tooltip, Truncate, EmptyState } from '../ui';
 import { Card } from './parts';
 
 import { productName } from '../lib/productName';
@@ -124,7 +125,7 @@ function HurdlesAndWins({ t }: { t: UsageTimeline }) {
         <h3 className="section-title">{C.hurdlesTitle}</h3>
         <Card>
           <div className="flex flex-col gap-2 p-3">
-            {hurdles.length === 0 ? <p className="text-xs text-muted-foreground">{C.noneHurdles}</p> : hurdles.map((h) => (
+            {hurdles.length === 0 ? <EmptyState compact icon={Inbox} title={C.noneHurdles} /> : hurdles.map((h) => (
               <div key={h.kind} data-hurdle={h.kind} className="flex flex-col gap-0.5">
                 <span className="flex items-baseline justify-between gap-2 text-sm"><span>{C.hurdleKind[h.kind as HurdleKind]}</span><span className="text-xs tabular-nums text-muted-foreground">{C.hurdleCount(h.count)}</span></span>
                 <ul className="flex flex-col text-xs text-muted-foreground">
@@ -139,7 +140,7 @@ function HurdlesAndWins({ t }: { t: UsageTimeline }) {
         <h3 className="section-title">{C.winsTitle}</h3>
         <Card>
           <div className="flex flex-col gap-2 p-3">
-            {t.wins.count === 0 ? <p className="text-xs text-muted-foreground">{C.noneWins}</p> : (
+            {t.wins.count === 0 ? <EmptyState compact icon={Inbox} title={C.noneWins} /> : (
               <>
                 <p className="text-sm" data-win-count={t.wins.count}>{C.winLine(t.wins.count)}</p>
                 <ul className="flex flex-col text-xs text-muted-foreground">

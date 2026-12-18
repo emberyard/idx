@@ -1,10 +1,11 @@
+import { Inbox } from 'lucide-react';
 import { type ChangelogEntry, RENDERER, WHATS_NEW, changelogEntry, changelogUpTo, userNoteFor } from '#config';
 import { whatsNewGroups } from './updateText';
 import { useEffect, useId, useState } from 'react';
 import { preload } from '../host/preload';
 import { productName } from '../lib/productName';
 import { useActions } from '../store/context';
-import { Card, FoldToggle, toast } from '../ui';
+import { Card, FoldToggle, toast, EmptyState } from '../ui';
 
 const KEY = RENDERER.storage.whatsNewSeen;
 const readSeen = (): string | null => {
@@ -97,7 +98,7 @@ export function WhatsNewList({ version }: { version: string }) {
       <h2 className="group-label text-muted-foreground">{WHATS_NEW.section}</h2>
       <p className="text-xs text-muted-foreground">{WHATS_NEW.hint}</p>
       <Card padded={false}>
-        {entries.length === 0 ? <p className="px-4 py-3 text-sm text-muted-foreground">{WHATS_NEW.none}</p> : first.map((e) => <WhatsNewEntry key={e.version} entry={e} />)}
+        {entries.length === 0 ? <div className="px-4"><EmptyState compact icon={Inbox} title={WHATS_NEW.none} /></div> : first.map((e) => <WhatsNewEntry key={e.version} entry={e} />)}
       </Card>
       {older.length > 0 ? (
         <>

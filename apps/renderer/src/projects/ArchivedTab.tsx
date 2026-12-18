@@ -16,9 +16,9 @@ import { type ArchiveEntry, type ArchiveSort, type ArchiveSortKey, DEFAULT_ARCHI
 import { useArchive, useArchiveOps } from '../archive/useArchive';
 
 /** One grid for the whole table (rows are subgrids), so every row's columns line up; Name takes the free width. */
-const TABLE_COLUMNS = 'auto minmax(0,1fr) auto minmax(6rem,14rem) auto auto auto';
+const TABLE_COLUMNS = 'auto minmax(12rem,1fr) auto minmax(5rem,10rem) auto minmax(6rem,12rem) auto';
 /** ticket 469: a narrow pane drops columns instead of scrolling the table sideways (Restore must always be in reach): by + kind go first, then project + date. Hidden cells leave the grid, so the template follows. */
-const TABLE_RESPONSIVE = '[grid-template-columns:auto_minmax(0,1fr)_auto] @2xl:[grid-template-columns:auto_minmax(0,1fr)_minmax(6rem,12rem)_auto_auto] @4xl:[grid-template-columns:var(--archive-cols)]';
+const TABLE_RESPONSIVE = '[grid-template-columns:auto_minmax(0,1fr)_auto] @2xl:[grid-template-columns:auto_minmax(10rem,1fr)_minmax(5rem,10rem)_auto_auto] @4xl:[grid-template-columns:var(--archive-cols)]';
 const HIDE_BELOW: Record<ArchiveSortKey | 'actions', string> = { name: '', kind: 'hidden @4xl:block', project: 'hidden @2xl:block', archived: 'hidden @2xl:block', by: 'hidden @4xl:block', actions: '' };
 const rowClass = 'col-span-full grid min-h-row-slim grid-cols-subgrid items-center gap-x-4 border-b border-border px-4 py-1 last:border-b-0';
 const COLUMNS: readonly ArchiveSortKey[] = ['name', 'kind', 'project', 'archived', 'by'];
@@ -142,7 +142,7 @@ function Row({ e, picked, toggle, now, idleDays, busy, onRestore, onDelete }: {
       <span role="cell" className={cn('text-xs text-muted-foreground', HIDE_BELOW.kind)}>{ARCHIVE_PAGE.kind[e.group]}</span>
       <Tooltip bare label={e.where}><span role="cell" className={cn('truncate text-xs text-muted-foreground', HIDE_BELOW.project)}>{e.where}</span></Tooltip>
       <Tooltip bare label={dateOf(e)}><span role="cell" aria-description={dateOf(e)} className={cn('whitespace-nowrap text-xs text-muted-foreground tabular-nums', HIDE_BELOW.archived)}>{compactTime(e.archivedAt ?? e.lastAt, now)}</span></Tooltip>
-      <span role="cell" className={cn('whitespace-nowrap text-xs text-muted-foreground', HIDE_BELOW.by)}>{reasonText(e, idleDays)}</span>
+      <Tooltip bare label={reasonText(e, idleDays)}><span role="cell" className={cn('truncate text-xs text-muted-foreground', HIDE_BELOW.by)}>{reasonText(e, idleDays)}</span></Tooltip>
       <span role="cell" className="flex items-center justify-end gap-1">
         <Button size="sm" variant="secondary" disabled={busy} aria-label={`Restore ${e.title}`} onClick={onRestore}>Restore</Button>
         {deletable ? (

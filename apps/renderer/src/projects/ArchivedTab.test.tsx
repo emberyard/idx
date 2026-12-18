@@ -36,6 +36,8 @@ describe('ticket 174 Archive page', () => {
     expect(within(rows[1]!).getByText('Chat')).toBeInTheDocument();
     expect(within(rows[2]!).getByText(/archived by you/)).toBeInTheDocument();
     expect(screen.queryByText('Still here')).toBeNull();
+    // ticket 1806: the columns read in Title Case.
+    expect(within(table).getByRole('columnheader', { name: /^By/ })).toBeInTheDocument();
   });
 
   it('sorts by a column header and flips on a second click', async () => {

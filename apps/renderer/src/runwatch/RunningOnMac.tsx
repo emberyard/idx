@@ -3,7 +3,9 @@ import { runAge, runningOnMac, type RunItem, type RunResource, type RunResources
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { formatBytes } from '../lib/format';
 import { useActions, useClient } from '../store/context';
-import { Button, Dialog, DialogFooter, Tooltip, toast, Truncate } from '../ui';
+import { Activity } from 'lucide-react';
+import { usePageColumn } from '../shell/pageFrame';
+import { Button, Dialog, DialogFooter, EmptyState, PageHeader, Tooltip, toast, Truncate } from '../ui';
 import { useRunList } from './useRunList';
 
 const C = RUN_WATCH.view.copy;
@@ -38,6 +40,7 @@ function useResources(version: number): RunResources | null {
  * amber. Stop asks once, then stops that one program; nothing here stops anything by itself.
  */
 export function RunningOnMac() {
+  const { ref: columnRef, max } = usePageColumn<HTMLDivElement>();
   const client = useClient();
   const actions = useActions();
   const { list, reload } = useRunList();
@@ -72,11 +75,10 @@ export function RunningOnMac() {
   const resOf = new Map((res?.rows ?? []).map((r) => [r.id, r]));
   return (
     <div className="scrollbar-gutter-stable h-0 min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain" data-testid="running-page">
-      <div className="mx-auto flex w-full max-w-3xl flex-col gap-3 px-page-gutter py-6">
-        <h1 className="page-title">{C.title}</h1>
-        <p className="type-meta text-muted-foreground">{C.intro}</p>
-        {list === null ? null : list.enabled === false ? <p className="text-sm text-muted-foreground" data-testid="running-off">{C.off}</p>
-          : items.length === 0 ? <p className="text-sm text-muted-foreground" data-testid="running-empty">{C.empty}</p> : null}
+      <div ref={columnRef} data-page-column style={{ maxWidth: max }} className="mx-auto flex w-full flex-col gap-4 px-page-gutter pb-12 pt-8">
+        <PageHeader testId="running-header" title={C.title} description={C.intro} />
+        {list === null ? null : list.enabled === false ? <EmptyState variant="page" testId="running-off" icon={Activity} title={C.off} />
+          : items.length === 0 ? <EmptyState variant="page" testId="running-empty" icon={Activity} title={C.empty} /> : null}
         {[...byProject.entries()].map(([pid, g]) => (
           <section key={pid || 'none'} data-run-project={pid} className="flex flex-col gap-1">
             <p className="group-label text-muted-foreground">{g.name}</p>

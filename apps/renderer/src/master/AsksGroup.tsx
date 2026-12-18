@@ -1,3 +1,4 @@
+import { Inbox } from 'lucide-react';
 import { MASTER_ASKS as A } from '@idx/protocol/config-master-memory';
 import { useState } from 'react';
 import type { AskRow } from '../host/rpc';
@@ -5,7 +6,7 @@ import { ageWords } from '@idx/protocol/master-brief';
 import { cn } from '../lib/cn';
 import { useNow } from '../lib/useNow';
 import { useActions, useIdx } from '../store/context';
-import { Button, Row } from '../ui';
+import { Button, Row, EmptyState } from '../ui';
 import { useAsks } from './useMaster';
 
 const C = A.copy;
@@ -50,7 +51,7 @@ export function AsksGroup({ sessionId, projectId, enabled }: { sessionId: string
   return (
     <section data-asks-group aria-label={C.groupTitle} className="mt-2">
       <h3 className="group-label flex items-baseline gap-2 px-2 py-1"><span>{C.groupTitle}</span><span data-asks-count className="text-xs font-normal text-muted-foreground">{open.length}</span></h3>
-      {open.length > 0 ? <ul className="flex flex-col">{open.map((r) => <AskItem key={r.id} row={r} projectId={projectId} />)}</ul> : <p data-asks-empty className="px-3 py-1 text-sm text-muted-foreground">{C.empty}</p>}
+      {open.length > 0 ? <ul className="flex flex-col">{open.map((r) => <AskItem key={r.id} row={r} projectId={projectId} />)}</ul> : <div data-asks-empty className="px-3"><EmptyState compact icon={Inbox} title={C.empty} /></div>}
       {list.answeredCount > 0 ? (
         <div className={cn('px-2', open.length > 0 ? 'pt-1' : '')}>
           <Button type="button" size="sm" variant="quiet" data-asks-answered-toggle aria-expanded={showAnswered} onClick={() => setShowAnswered((v) => !v)}>
