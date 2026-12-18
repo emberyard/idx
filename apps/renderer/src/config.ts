@@ -159,3 +159,4 @@ export { NO_ANSWER } from '@idx/protocol/config';
 export { PINNED_MARK } from '@idx/protocol/config';
 export { FILES, FILE_ERRORS, FILE_ERROR_KINDS } from '@idx/protocol/config';
 export type { FileErrorKind } from '@idx/protocol/config';
+export { COPY_MESSAGE } from '@idx/protocol/config';

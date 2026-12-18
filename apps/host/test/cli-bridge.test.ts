@@ -210,12 +210,13 @@ class FakeApp {
   acting(): string[] { return this.calls.map((c) => c.method).filter((m) => !/\.(list|get|messages|result|status|lastStatus|usage)$/.test(m)); }
 }
 
-interface Rig { bridge: CliBridge; settings: SettingsService; env: TestEnv; lab: { on: boolean }; app: FakeApp; revealed: unknown[]; attached: Array<{ projectId: string; sessionId: string; paths: string[] }>; spend: { v: { dayUsd: number; monthUsd: number } | null } }
+interface Rig { bridge: CliBridge; settings: SettingsService; env: TestEnv; lab: { on: boolean }; app: FakeApp; revealed: unknown[]; folded: Array<{ open: boolean; projectIds?: string[] | undefined }>; attached: Array<{ projectId: string; sessionId: string; paths: string[] }>; spend: { v: { dayUsd: number; monthUsd: number } | null } }
 function rig(env: TestEnv): Rig {
   const settings = new SettingsService(env.deps);
   const lab = { on: true };
   const app = new FakeApp();
   const revealed: unknown[] = [];
+  const folded: Array<{ open: boolean; projectIds?: string[] | undefined }> = [];
   const attached: Array<{ projectId: string; sessionId: string; paths: string[] }> = [];
   const spend: Rig['spend'] = { v: { dayUsd: 1.5, monthUsd: 20 } };
   const labRows = (): LabRow[] => [
@@ -228,10 +229,10 @@ function rig(env: TestEnv): Rig {
     sessions: { list: () => app.sessions.map((s) => ({ id: s.id, projectId: s.projectId, title: s.title, status: s.status, kind: s.kind })) },
     attention: { list: () => app.attention },
     spend: () => spend.v, version: '9.9.9', command: () => cliBridgeCommand({ dataDir: '/data', execPath: '/App/IDX', binPath: '/App/mcp/bin.js', embedded: true }),
-    rpc: app.rpc(settings), reveal: (p) => { revealed.push(p); }, attachToBox: (p) => { attached.push(p); },
+    rpc: app.rpc(settings), reveal: (p) => { revealed.push(p); }, foldProjects: (p) => { folded.push(p); }, attachToBox: (p) => { attached.push(p); },
     sleep: async (ms) => { env.tick(ms); },
   });
-  return { bridge, settings, env, lab, app, revealed, attached, spend };
+  return { bridge, settings, env, lab, app, revealed, folded, attached, spend };
 }
 const ok = async (p: Promise<R>): Promise<Record<string, unknown>> => { const r = await p; expect(r.ok, JSON.stringify(r)).toBe(true); return (r as { data: Record<string, unknown> }).data; };
 const err = async (p: Promise<R>, code?: string): Promise<string> => {
@@ -250,7 +251,7 @@ const VALID: Record<string, Record<string, unknown>> = {
   idx_chat_archive: { chatId: 's3' }, idx_chat_dismiss_error: { chatId: 's3' }, idx_chat_rename: { chatId: 's3', title: 'New name' }, idx_chat_set: { chatId: 's3', model: 'm-large' },
   idx_job_stop: { chatId: 's2' }, idx_running_stop: { jobId: 'task:b' }, idx_approval_answer: { chatId: 's1', approvalId: 'perm1', decision: 'deny' },
   idx_chat_pin: { chatId: 's3', pinned: true }, idx_chat_put_away: { chatId: 's3' }, idx_chat_bring_back: { chatId: 's3' }, idx_chat_move: { chatId: 's3', sectionId: null },
-  idx_project_pin: { projectId: P2, pinned: true }, idx_project_order: { projectIds: [P1] }, idx_project_rename: { projectId: P2, name: 'Beta renamed' }, idx_project_colour: { projectId: P2, colour: 3 }, idx_sidebar_fold: { id: 'chats', open: false },
+  idx_project_pin: { projectId: P2, pinned: true }, idx_project_order: { projectIds: [P1] }, idx_project_rename: { projectId: P2, name: 'Beta renamed' }, idx_project_colour: { projectId: P2, colour: 3 }, idx_sidebar_fold: { id: 'chats', open: false }, idx_sidebar_projects_fold: { open: false },
   idx_browser: { op: 'read' },
   idx_files_list: { path: 'src' }, idx_file_read: { path: 'README.md' }, idx_file_reveal: { path: 'src/a.ts' },
   idx_team_lead: { projectId: P1 }, idx_work_add: { title: 'Ship the thing' }, idx_work_update: { id: 'w1', priority: 'high' }, idx_work_find: { query: 'Ship' },
@@ -2140,6 +2141,20 @@ describe('IDX-1747 (phase 1b) a chat organises the sidebar: pin, put away, move,
     expect(r.settings.get().uiSidebarFolds).toEqual({ nextUp: true });
     expect(await err(chat('s1', 'idx_undo', { changeId: String(f.changeId) }), 'conflict')).toBe(CONTROL_COPY.undoStale); // it changed since: not put back over the newer state
     expect(await err(chat('s1', 'idx_sidebar_fold', { id: 'nope', open: true }), 'not_found')).toBeTruthy();
+  });
+
+  it('ticket 1791: fold or unfold project rows, all or named; an unknown project is not found; logged; nothing stored', async () => {
+    const all = await ok(chat('s1', 'idx_sidebar_projects_fold', { open: false }));
+    expect(all).toMatchObject({ open: false, projectIds: null, shown: true });
+    expect(r.folded).toEqual([{ open: false }]);
+    await ok(chat('s1', 'idx_sidebar_projects_fold', { open: true, projectIds: [P2, P2] }));
+    expect(r.folded[1]).toEqual({ open: true, projectIds: [P2] });
+    expect(await err(chat('s1', 'idx_sidebar_projects_fold', { open: true, projectIds: ['99999999-9999-4999-8999-999999999999'] }), 'not_found')).toBeTruthy();
+    expect(r.folded).toHaveLength(2);
+    const log = await ok(chat('s1', 'idx_changes_list', {}));
+    expect(JSON.stringify(log)).toContain('idx_sidebar_projects_fold');
+    r.settings.set({ mcpWriteSettings: false });
+    await err(chat('s1', 'idx_sidebar_projects_fold', { open: false }), 'switch_off');
   });
 
   it('move a chat between sidebar sections (and out), fold a section; a missing section is not found; nothing is deleted', async () => {

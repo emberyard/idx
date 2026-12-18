@@ -304,6 +304,10 @@ export const CONTROL_TOOLS: readonly ControlTool[] = [
   t('idx_sidebar_fold', 'settings', 'undoable', true, 'Fold or unfold a sidebar section', 'Fold or unfold a part of the sidebar: a shelf (thisProject, watch, needsYou, pinned, settled, chats, projects, nextUp) or a section made in the chat list (use its id from idx_settings_get uiChatSections). A project row\'s own fold belongs to one window and is not reachable from here.', {
     id: z.string().min(1).max(64).describe('A shelf id or a chat-list section id.'), open: z.boolean(),
   }),
+  t('idx_sidebar_projects_fold', 'settings', 'change', true, 'Fold or unfold project rows in the sidebar', 'Collapse or expand the project rows in the sidebar on the Mac, all of them or only the projects you name (the same as the person\'s Collapse all and Expand all). It only changes what the open windows show: nothing is saved or deleted, and nothing happens when the app is not running.', {
+    open: z.boolean().describe('true = expand the rows, false = collapse them.'),
+    projectIds: z.array(projectId).max(L.listMax).optional().describe('Project ids from idx_projects_list. Leave out for every project row.'),
+  }),
   t('idx_chat_set', 'chats', 'undoable', true, 'Change a chat\'s model or mode', 'Change the model and/or permission mode of a chat. Takes effect at its next turn.', {
     chatId, model: z.string().min(1).max(200).optional(), mode: mode.optional(),
   }),

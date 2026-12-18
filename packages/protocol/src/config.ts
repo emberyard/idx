@@ -6355,7 +6355,7 @@ export const PLAIN_TOOLS = {
     idx_chat_create: 'Starting a chat', idx_chat_send: 'Sending a message to a chat', idx_chat_attach: 'Putting an attachment in a chat\'s box', idx_chat_interrupt: 'Stopping a chat', idx_chat_archive: 'Archiving a chat', idx_chat_dismiss_error: 'Dismissing a chat error',
     idx_chat_rename: 'Renaming a chat', idx_chat_set: 'Changing a chat', idx_job_stop: 'Stopping a background job', idx_running_stop: 'Stopping a running program', idx_approval_answer: 'Answering an approval',
     idx_chat_pin: 'Pinning a chat', idx_chat_put_away: 'Putting a chat away', idx_chat_bring_back: 'Bringing a chat back', idx_chat_move: 'Moving a chat to a section', idx_project_pin: 'Pinning a project',
-    idx_project_order: 'Ordering pinned projects', idx_project_rename: 'Renaming a project', idx_project_colour: 'Colouring a project', idx_sidebar_fold: 'Folding a sidebar section',
+    idx_project_order: 'Ordering pinned projects', idx_project_rename: 'Renaming a project', idx_project_colour: 'Colouring a project', idx_sidebar_fold: 'Folding a sidebar section', idx_sidebar_projects_fold: 'Folding project rows',
     idx_browser: 'Using the browser', idx_files_list: 'Listing a folder', idx_file_read: 'Reading a file', idx_file_reveal: 'Showing a file in Files', idx_chats_search: 'Searching chats', idx_chats_read: 'Reading a chat',
   } as Readonly<Record<string, string>>,
   /** The server of the app's own tools (`mcp__idx__idx_chat_wait`). */
@@ -12413,6 +12413,12 @@ export const REPLY_CARD = {
   goAheadText: 'Go ahead.',
   notNowText: 'Not now.',
   failed: "Couldn't send",
+} as const;
+
+/** Ticket 1809: copying the person's own message (the full text they typed, never the hidden reminders or context the app adds). */
+export const COPY_MESSAGE = {
+  label: 'Copy message',
+  copied: 'Copied',
 } as const;
 
 export const EDIT_PROMPT = {

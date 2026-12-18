@@ -11,6 +11,7 @@ import { YantraPickerHost } from '../yantra-import/YantraPicker';
 import { CompareDialogHost } from '../compare/CompareDialog';
 import { AttachDeliveryEngine } from '../attachments/AttachDeliveryEngine';
 import { FileRevealEngine } from '../files/FileRevealEngine';
+import { SidebarFoldEngine } from '../sidebar/SidebarFoldEngine';
 import { AttachTargetDialog } from '../attachments/AttachTargetDialog';
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { preloadMarkdown } from '../chat/LazyMarkdown';
@@ -362,6 +363,7 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
       <AttachTargetDialog />
       <AttachDeliveryEngine />
       <FileRevealEngine />
+      <SidebarFoldEngine />
       <ProjectTrustDialog />
       <OpenNowDialog />
       <BgAgentsDialog />

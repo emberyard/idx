@@ -60,6 +60,8 @@ export interface CliBridgeDeps {
   reveal?: ((p: { projectId: string; sessionId?: string | undefined }) => void) | undefined;
   /** Ticket 1789: show a path of a project in its Files panel on the Mac (an event each window answers); opens and changes nothing. */
   showFile?: ((p: { projectId: string; path: string; dir: boolean }) => void) | undefined;
+  /** Ticket 1791: fold or unfold the sidebar's project rows in every window (an event; nothing is stored). */
+  foldProjects?: ((p: { open: boolean; projectIds?: string[] | undefined }) => void) | undefined;
   /** IDX-1764: put stored files in a chat's message box (an event each window answers); never sends. */
   attachToBox?: ((p: { projectId: string; sessionId: string; paths: string[] }) => void) | undefined;
   /** IDX-920: the past-chat tools (they check their own switch, caps and secrets). */
@@ -385,6 +387,7 @@ export class CliBridge {
       case 'idx_project_order': return this.orderProjects(a.projectIds as string[], caller);
       case 'idx_project_rename': return this.renameProject(s('projectId')!, s('name')!, caller);
       case 'idx_project_colour': return this.colourProject(s('projectId')!, typeof a.colour === 'number' ? a.colour : null, caller);
+      case 'idx_sidebar_projects_fold': return this.foldProjectRows(a.open === true, a.projectIds as string[] | undefined, caller);
       case 'idx_sidebar_fold': return this.foldSidebar(s('id')!, a.open === true, caller);
       case 'idx_chat_set': return this.setChat(s('chatId')!, s('model'), s('mode'), sw, claimed, caller);
       case 'idx_job_stop': return this.stopJob(s('chatId'), s('agentId'), claimed);
@@ -1313,6 +1316,20 @@ export class CliBridge {
     if (colour === null) delete map[projectId]; else map[projectId] = colour;
     const r = await this.uiSetting('uiAccentByProject', map, 'idx_project_colour', colour === null ? 'Cleared a project colour' : 'Set a project colour', caller, 'settings');
     return { projectId, colour, ...r };
+  }
+
+  /** Ticket 1791: project rows' folds belong to each window, so the host asks every window (the event the Collapse all / Expand all buttons mirror). */
+  private async foldProjectRows(open: boolean, projectIds: string[] | undefined, caller: string | undefined): Promise<Data> {
+    const named = projectIds && projectIds.length > 0 ? [...new Set(projectIds)] : undefined;
+    if (named) {
+      const known = new Set((await this.rpc()('project.list', { includeArchived: false })).map((p) => p.id));
+      const missing = named.find((id) => !known.has(id));
+      if (missing) throw new ControlError('not_found', CONTROL_COPY.notFound('project', clip(missing, L.echoIdChars)));
+    }
+    if (!this.d.foldProjects) throw new ControlError('failed', CONTROL_COPY.failed);
+    this.d.foldProjects({ open, ...(named ? { projectIds: named } : {}) });
+    this.record({ key: 'idx_sidebar_projects_fold', tool: 'idx_sidebar_projects_fold', what: open ? 'Expanded project rows in the sidebar' : 'Collapsed project rows in the sidebar', caller, group: 'settings' });
+    return { open, projectIds: named ?? null, shown: true };
   }
 
   private async foldSidebar(id: string, open: boolean, caller: string | undefined): Promise<Data> {
