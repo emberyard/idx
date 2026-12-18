@@ -3,7 +3,8 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react-nativ
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import type { Connection } from '@idx/phone-core';
 import type { Attention, Project, Session } from '@idx/protocol/schemas';
-import { PHONE_REMOTE, SNOOZE } from '@idx/protocol/config';
+import { PHONE_REMOTE } from '@idx/protocol/config';
+import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
 import { InboxV2 } from '../src/screens/InboxV2';
 import { ProjectDetail } from '../src/screens/ProjectDetail';
 import { ProjectsScreen } from '../src/screens/Projects';
@@ -50,10 +51,10 @@ describe('Put-away fold', () => {
     const conn = { call: jest.fn(async (m: string) => { calls.push(m); return []; }) } as unknown as Connection;
     useApp.setState({ snoozes: [{ sessionId: 'd', projectId: 'p1', wakeAt: null, since: 1 }] as never });
     await render(wrap(<InboxV2 conn={conn} />));
-    expect(screen.getByTestId('putaway-fold')).toHaveTextContent(SNOOZE.copy.row(1));
+    expect(screen.getByTestId('putaway-fold')).toHaveTextContent(PHONE_WORDS.putAway.row(1));
     expect(screen.queryByTestId('away-d')).toBeNull();
     await fireEvent.press(screen.getByTestId('putaway-fold'));
-    expect(screen.getByTestId('away-d')).toHaveTextContent(SNOOZE.copy.untilReply, { exact: false });
+    expect(screen.getByTestId('away-d')).toHaveTextContent(PHONE_WORDS.putAway.untilReply, { exact: false });
     await fireEvent.press(screen.getByTestId('away-wake-d'));
     await waitFor(() => expect(calls).toContain('snooze.wake'));
     await waitFor(() => expect(useApp.getState().snoozes).toHaveLength(0));
@@ -61,7 +62,7 @@ describe('Put-away fold', () => {
   it('is on the project page, and a chat that needs you is never put away', async () => {
     useApp.setState({ snoozes: [{ sessionId: 'd', projectId: 'p1', wakeAt: null, since: 1 }, { sessionId: 'w', projectId: 'p1', wakeAt: null, since: 1 }] as never, attention: [attn('w', 'permission', 1)] });
     await render(wrap(<ProjectDetail id="p1" />));
-    expect(screen.getByTestId('putaway-fold')).toHaveTextContent(SNOOZE.copy.row(1));
+    expect(screen.getByTestId('putaway-fold')).toHaveTextContent(PHONE_WORDS.putAway.row(1));
     expect(screen.queryByTestId('chat-d')).toBeNull();
     expect(screen.getByTestId('chat-w')).toBeTruthy();
   });
