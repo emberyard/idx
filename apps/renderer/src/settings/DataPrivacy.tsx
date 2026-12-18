@@ -5,7 +5,7 @@ import { useRef, useState } from 'react';
 import { preload } from '../host/preload';
 import { useAsync } from '../lib/useAsync';
 import { useClient } from '../store/context';
-import { AsyncBoundary, Button, Dialog, IconButton, Input, SkeletonList, toast, Tooltip } from '../ui';
+import { AsyncBoundary, Button, Dialog, IconButton, Input, SkeletonList, toast, Tooltip, Well } from '../ui';
 import { useYantraFound, openYantraPicker } from '../yantra-import/YantraPicker';
 import { type Choice, type Encoding, Section, SelectRow, SettingRow, SwitchRow, useHostSettings } from './row';
 import { ChatCopies } from './CopiesCard';
@@ -130,12 +130,12 @@ export function RemoveAllData({ plan }: { plan: DataPlan }) {
       <Button size="sm" variant="secondary" className="text-danger-text" onClick={() => close(true)}>{C.button(plan.productName)}</Button>
       <Dialog open={open} onOpenChange={close} severity="danger" title={C.title(plan.productName)} description={C.body(plan.productName)} initialFocusRef={cancel}>
         <div className="flex flex-col gap-3 p-4">
-          <ul aria-label="Will be deleted" className="flex max-h-licence-text-max flex-col gap-1 overflow-y-auto rounded-lg border border-border bg-well p-3">
+          <Well as="ul" aria-label="Will be deleted" className="flex max-h-licence-text-max flex-col gap-1 overflow-y-auto">
             {(plan.paths ?? []).filter((p) => p.exists).map((p) => (
               <li key={p.path} className="type-code text-well-foreground">{p.path}</li>
             ))}
             <li className="type-code text-well-foreground">{C.keychainItem(plan.keychain.service)}</li>
-          </ul>
+          </Well>
           <label className="flex flex-col gap-1 type-meta text-muted-foreground">
             {C.typeToConfirm(plan.productName)}
             <Input value={typed} onChange={(e) => setTyped(e.target.value)} aria-label={C.typeToConfirm(plan.productName)} autoComplete="off" spellCheck={false} />

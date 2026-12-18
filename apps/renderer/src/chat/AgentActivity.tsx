@@ -8,7 +8,7 @@ import { cn } from '../lib/cn';
 import { formatDuration, formatTokens, plural } from '../lib/format';
 import { useNow } from '../lib/useNow';
 import { useActions, useIdx, useIdxOr } from '../store/context';
-import { Button, Fold, FOLD_HEADER, FoldChevron, type GlyphKind, IconButton, StatusGlyph, Tooltip, Truncate, useFold } from '../ui';
+import { Button, Fold, FOLD_HEADER, FoldChevron, type GlyphKind, IconButton, StatusGlyph, Tooltip, Truncate, useFold, Well } from '../ui';
 import type { NoticePart, TaskPart, TimelineItem } from './timeline';
 import { Entry } from './WorkRow';
 import { useFoldDefault } from './detailLevel';
@@ -213,7 +213,7 @@ function HookBlockNotice({ part, id, repeat }: { part: NoticePart; id: string | 
       {open ? (
         <div {...fold.panelProps} className="mb-1 ml-6 flex flex-col gap-1">
           <p data-hook-source>{HOOK_BLOCK.copy.source(block.event, block.tool, block.file)}. {HOOK_BLOCK.copy.sourceNote}</p>
-          {text ? <pre aria-label={HOOK_BLOCK.copy.messageLabel} className="whitespace-pre-wrap rounded-md border border-well-border bg-well p-2 type-code text-well-foreground">{text}</pre> : null}
+          {text ? <Well as="pre" aria-label={HOOK_BLOCK.copy.messageLabel} className="whitespace-pre-wrap">{text}</Well> : null}
         </div>
       ) : null}
     </div>
@@ -338,7 +338,7 @@ function NoticeRowImpl({ part, group, id, repeat = 1, sessionId }: { part: Notic
       ) : open && detail && !detail.includes('\n') && detail.length < AGENT_ACTIVITY.shortReplyChars ? (
         <p {...fold.panelProps} className="mb-1 ml-6 text-sm text-foreground">{detail}</p>
       ) : open && detail ? (
-        <pre {...fold.panelProps} className="mb-1 ml-6 whitespace-pre-wrap rounded-md border border-well-border bg-well p-2 type-code text-well-foreground">{detail}</pre>
+        <Well as="pre" {...fold.panelProps} className="mb-1 ml-6 whitespace-pre-wrap">{detail}</Well>
       ) : null}
     </div>
   );

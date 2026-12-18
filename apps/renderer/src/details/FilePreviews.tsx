@@ -10,7 +10,7 @@ import { basename, fileUrl } from '../lib/fileUrl';
 import { useAsync } from '../lib/useAsync';
 import { useClient } from '../store/context';
 import { extOf } from './fileKinds';
-import { Button, EmptyState, IconButton, Input, Reveal, revealGroup, Tooltip } from '../ui';
+import { Button, EmptyState, IconButton, Input, Reveal, revealGroup, Tooltip, Well } from '../ui';
 import { csvKey, parseCsv, sortRows } from './csv';
 import { type Json, childPath, entriesOf, isContainer, matchPaths, summary } from './jsonTree';
 import { LinesViewer } from './LinesViewer';
@@ -253,9 +253,9 @@ export function JsonPreview({ text }: { text: string }) {
         <Button size="xs" variant="ghost-muted" onClick={() => setMode({ depth: 0, nonce: mode.nonce + 1 })}>{C.collapseAll}</Button>
       </div>
       {hits !== null && hits.size === 0 ? <p data-testid="json-none" className="text-xs text-muted-foreground">{C.jsonEmpty}</p> : (
-        <ul data-testid="json-tree" key={mode.nonce} className="rounded-md border border-well-border bg-well p-2 type-code text-well-foreground">
+        <Well as="ul" data-testid="json-tree" key={mode.nonce}>
           <JsonNode k={null} v={parsed.value} path="$" depth={0} openDepth={mode.depth} query={query} hits={hits} />
-        </ul>
+        </Well>
       )}
     </div>
   );
@@ -274,7 +274,7 @@ function NbOut({ o }: { o: NbOutput }) {
   const shown = cut ? lines.slice(0, DETAILS.file.notebookOutputLines).join('\n') : lines.join('\n');
   return (
     <div>
-      <pre className={cn('overflow-x-auto whitespace-pre-wrap wrap-anywhere rounded-md border border-well-border bg-well px-2 py-2 type-code', o.kind === 'error' || o.stream === 'stderr' ? 'text-danger-text' : 'text-well-foreground')}>{shown}</pre>
+      <Well as="pre" className={cn('overflow-x-auto whitespace-pre-wrap wrap-anywhere', o.kind === 'error' || o.stream === 'stderr' ? 'text-danger-text' : 'text-well-foreground')}>{shown}</Well>
       {lines.length > DETAILS.file.notebookOutputLines ? <Button size="xs" variant="ghost-muted" className="mt-1" aria-expanded={all} onClick={() => setAll(!all)}>{all ? 'Show fewer lines' : `Show ${(lines.length - DETAILS.file.notebookOutputLines).toLocaleString('en-US')} more lines`}</Button> : null}
     </div>
   );

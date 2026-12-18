@@ -36,6 +36,7 @@ export * from './foldAll';
 export * from './StopConfirm';
 export * from './menuModel';
 export * from './Card';
+export * from './Well';
 export * from './Row';
 export * from './Notice';
 export * from './Chip';

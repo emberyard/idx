@@ -6,7 +6,7 @@ import { NoticeRow } from './AgentActivity';
 
 /** ticket 1803: a failed chat says it once. A notice that only repeats the failure card's reason is not drawn. */
 const REASON = 'The CLI ended with exit code 1: could not resolve a dependency';
-const part = (detail: string): NoticePart => ({ type: 'notice', kind: 'error', tone: 'error', title: 'The CLI stopped', detail } as NoticePart);
+const part = (detail: string): NoticePart => ({ type: 'notice', kind: 'info', tone: 'error', title: 'The CLI stopped', detail } as NoticePart);
 
 describe('ticket 1803: one failure, said once', () => {
   it('an error notice that echoes the stop reason of a failed chat is not drawn', () => {
