@@ -317,7 +317,8 @@ describe('settings: two columns when roomy, one when narrow', () => {
     const rows = [...container.querySelectorAll('[data-row-layout]')];
     expect(rows.length).toBeGreaterThan(1);
     // ticket 1176 (S1): Reset to defaults is one 'Reset a CLI…' button now, so no row of General is wide.
-    const split = rows;
+    // ticket 1807.2: a row whose options are long stacks by its own choice, at any width.
+    const split = rows.filter((r) => !r.hasAttribute('data-row-stacked-by-choice'));
     for (const r of split) expect(r).toHaveAttribute('data-row-layout', 'split');
   });
 });
