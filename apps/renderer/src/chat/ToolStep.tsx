@@ -8,7 +8,7 @@ import { cn } from '../lib/cn';
 import { useEditor } from '../lib/editor';
 import { lineDiff, trimContext, type DiffLine } from '../panel/diff';
 import { UnifiedLines } from '../panel/DiffLines';
-import { Button, FOLD_HEADER, FoldChevron, IconButton, Reveal, StatusGlyph, Tooltip, Truncate, TruncatePath, useFold } from '../ui';
+import { Button, FOLD_HEADER, FoldChevron, IconButton, Reveal, StatusGlyph, Tooltip, Truncate, TruncatePath, useFold, Well } from '../ui';
 import { commandTitle } from './commandTitle';
 import { liveOutputNote, outputTail } from './liveOutput';
 import { commandHint, markedExitCode, stepResult, type StepResult } from './stepResult';
@@ -104,14 +104,10 @@ export function OutputBlock({ text: raw, error = false, label, lines = tuned('to
           {omitted > 0 ? <p className="text-xs text-muted-foreground">… {plural(omitted, 'more character', 'more characters')} not shown</p> : null}
         </div>
       ) : (
-        <pre className={cn(
-          // ticket 1175 (polish X1): the output is a well by class (the global dark rule that painted every pre black is gone): 12 px of text inset, radius md.
-          'rounded-md bg-well px-3 py-2 whitespace-pre-wrap wrap-anywhere type-code',
-          error ? 'border border-well-border text-error-foreground' : 'text-muted-foreground',
-        )}>
+        <Well as="pre" className={cn('whitespace-pre-wrap wrap-anywhere', error ? 'text-error-foreground' : 'text-muted-foreground')}>
           <Linkified text={shown} />
           {omitted > 0 ? `\n… ${plural(omitted, 'more character', 'more characters')} not shown` : null}
-        </pre>
+        </Well>
       )}
       {cut && chipFor && chat && refOfCall(chipFor)?.kind === 'output' ? <OutputChip call={chipFor} /> : cut ? (
         <Button size="sm" variant="quiet" className="mt-1" aria-expanded={full} onClick={() => setFull(!full)}>
@@ -177,9 +173,9 @@ export function EditDiff({ name, input, panel }: { name: string; input: unknown;
   const hidden = lines.length - shown.length;
   return (
     <div data-edit-diff data-new-file={newFile || undefined} className="min-w-0">
-      <div className="overflow-x-auto overflow-y-hidden rounded-md border border-well-border bg-well py-1 type-code text-well-foreground">
+      <Well flush className="overflow-x-auto overflow-y-hidden py-1">
         <UnifiedLines lines={shown} numbers={false} />
-      </div>
+      </Well>
       {newFile && hidden > 0 && panel ? (
         <div className="mt-1 flex items-center gap-2">
           <OpenChip item={panel} label={DETAILS.copy.openInPanel}><PanelRight aria-hidden />{DETAILS.copy.openInPanel}</OpenChip>

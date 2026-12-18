@@ -26,7 +26,7 @@ describe('new-chat placement (IDX-15)', () => {
     renderWithIdx(<ChatView />, { state: state('repo') });
     expect(placement()).toBe('dock');
     expect(screen.queryByRole('heading', { name: 'What should we work on?' })).toBeNull();
-    expect(screen.getByRole('status')).toHaveTextContent(START_OVER.copy.noMessagesYet);
+    expect(screen.getByTestId('no-messages-empty')).toHaveTextContent(START_OVER.copy.noMessagesYet);
     const css = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../styles.css'), 'utf8');
     expect(css).not.toContain('margin-bottom: 28vh');
     expect(screen.getByRole('banner', { name: 'Chat' })).toBeInTheDocument();

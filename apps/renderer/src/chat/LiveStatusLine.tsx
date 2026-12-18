@@ -175,7 +175,8 @@ export function LiveStatusLine({ sessionId, items, slot = 'turn' }: { sessionId:
   const input = useMemo<LiveStatusInput>(() => ({ status, connection, items: stableItems, messages, activity, usage, pending, waiting, approval, sending, lastSignalAt: lastSignal(sessionId), now: 0 }), [status, connection, stableItems, messages, activity, usage, pending, waiting, approval, sending, sessionId]);
   // Present or not is decided here, from the chat's state; the ticking child only keeps the clock.
   const s = liveStatus(input);
-  if (!s || s.kind === 'background' || s.kind === 'waiting-you') return null;
-  if (slot === 'after' ? s.kind !== 'stopped' : s.kind === 'stopped') return null;
+  // ticket 1803: a failed chat says so in the header pill and in the one failure card; the line under the card ("Failed · waiting for you") is gone.
+  if (!s || s.kind === 'background' || s.kind === 'waiting-you' || s.kind === 'stopped') return null;
+  if (slot === 'after') return null;
   return <Line sessionId={sessionId} input={input} />;
 }

@@ -158,7 +158,7 @@ export function StopErrorCard({ sessionId, message, extra, onDismiss }: { sessio
         <div className="min-w-0 flex-1">
           {/* R2-14: a title and the reason under it; the red is the icon alone (no rail). */}
           {/* ticket 1183: said once. A reason that starts with the title ("The agent stopped before it answered.") is the title line itself. */}
-          <p data-testid="stop-reason" className="card-title">{refused ? message : reason}</p>
+          <p data-testid="stop-reason" className="type-read text-foreground-strong">{refused ? message : reason}</p>
           <div className="mt-3 flex flex-wrap items-center gap-2">
             {gone ? (
               <Tooltip label={STOP_ERROR.startFreshHint}><Button size="sm" variant="primary" onClick={() => void startFreshWithNotes(client, actions, store, sessionId)}>{STOP_ERROR.startFresh}</Button></Tooltip>

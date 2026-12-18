@@ -87,6 +87,7 @@ export function TilesView() {
   // The measured box is always rendered (same element before and after `ready`), so its width is observed from the first paint.
   return (
     <section aria-label={TILES.copy.boardLabel} aria-busy={ready ? undefined : true} data-tiles-board data-cols={plan.cols} data-count={layout.projects.length} data-maximized={maxId ?? undefined} className="flex min-h-0 min-w-0 flex-1 flex-col">
+      {ready && layout.projects.length > 0 && !maxId ? <DensityBar densities={layout.projects.map((id) => densityOf(layout, id))} focus={layout.focus ?? layout.projects[0]!} /> : null}
       <div ref={box} className="flex min-h-0 flex-1 flex-col overflow-y-auto p-2">
         {!ready ? null : layout.projects.length === 0 ? <p className="p-4 text-sm text-muted-foreground">{TILES.copy.empty}</p> : maxId ? (
           <Tile id={maxId} index={layout.projects.indexOf(maxId)} focused density={densityOf(layout, maxId)} span={spanOf(layout, maxId)} place={null} cellWidth={TILES.minTileWidth} cellHeight={TILES.minTileHeight} />
@@ -162,7 +163,6 @@ function Tile({ id, index, focused, density, span, place, cellWidth, cellHeight,
         className="flex h-control-md shrink-0 cursor-grab items-center gap-2 border-b border-border px-2">
         <Truncate text={name} className="min-w-0 flex-1 text-sm font-medium" />
         <StatusDot id={id} />
-        <DensityControl id={id} name={name} density={density} />
         <TileMenu id={id} name={name} maximised={!place} />
         <IconButton label={TILES.copy.remove(name)} size="sm" variant="quiet" onClick={() => tileActions.remove(id)}><X /></IconButton>
       </header>
@@ -279,16 +279,19 @@ function chatText(sessions: Record<string, Session>, activeId: string | null | u
   return frontSession(sessions, activeId, projectId)?.preview ?? '';
 }
 
-function DensityControl({ id, name, density }: { id: string; name: string; density: TileDensity }) {
+/** ticket 1805: one density switch for the view (a tile keeps its name, state dot and menu only). Full is the live chat and only one tile hosts it: the focused one. */
+function DensityBar({ densities, focus }: { densities: readonly TileDensity[]; focus: string }) {
   const actions = useActions();
   const store = useIdxStore();
+  const value = densities.every((d) => d === densities[0]) ? densities[0]! : null;
   return (
-    <Segmented size="xs" className="shrink-0" label={`Density for ${name}`} value={density} options={TILES.densities.map((d) => ({ value: d, label: TILES.copy.density[d], hint: TILES.copy.densityHint[d] }))}
-      onValueChange={(d) => {
-        tileActions.density(id, d);
-        // Full is the live chat, and only the focused tile hosts it. Choosing Full focuses this tile.
-        if (d === 'full') { tileActions.focus(id); void actions.openProject(id); store.setState({ view: 'tiles' }); }
-      }} />
+    <div data-tiles-density className="flex shrink-0 items-center gap-2 border-b border-border px-2 py-1">
+      <Segmented size="xs" className="shrink-0" label={TILES.copy.densityAll} value={value} options={TILES.densities.map((d) => ({ value: d, label: TILES.copy.density[d], hint: TILES.copy.densityHint[d] }))}
+        onValueChange={(d) => {
+          tileActions.densityAll(d);
+          if (d === 'full') { tileActions.focus(focus); void actions.openProject(focus); store.setState({ view: 'tiles' }); }
+        }} />
+    </div>
   );
 }
 
