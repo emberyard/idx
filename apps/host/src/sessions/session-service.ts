@@ -114,7 +114,7 @@ import { mayAutoContinue } from './restart-resume.js';
 import type { MetricsService } from '../metrics/metrics-service.js';
 import type { UsageLedger } from '../usage/usage-ledger.js';
 import type { LiveRecorder } from '../usage/live-record.js';
-import { scheduledJobs } from '@idx/protocol/scheduled';
+import { endedWatches, scheduledJobs, type EndedWatch } from '@idx/protocol/scheduled';
 import type { MemoryDelivery } from '@idx/protocol/app-memory';
 import { copyWanted } from '@idx/protocol/config-worktree';
 import { ACCOUNT_REFUSED, AGENT_RUNS, JOB_FAILURE, CODE_MODE, AGENT_PRESENCE, AGENT_CHOICE_LABEL, SMART_TITLES, resolveSmartEngine, type SmartTitleEngine, ENV_PHONE_DEFAULT_OFF, APPROVALS, CLI_BRIDGE, TASK_ENDS, SCHEDULED_WORK, COMPACT_ROW, CONTEXT_MAP, MID_RUN, OBSERVABILITY, PERMISSIONS, PHONE_REMOTE, RESTART_RESUME, SNAPSHOTS, LINE_WHY, type AccountKindId } from '@idx/protocol/config';
@@ -3973,6 +3973,7 @@ export class SessionService {
    * Never one that is busy. Returns the ids it stopped.
    */
   async lifecycleTick(): Promise<string[]> {
+    this.watchGuardTick(); // ticket 1480
     await this.archiveEmptyChats().catch(() => []); // ticket 176
     const lc = this.deps.lifecycle;
     if (!lc) return [];
@@ -4060,6 +4061,37 @@ export class SessionService {
   /** IDX-235: the chat's waiting scheduled jobs, for the host's tests and Diagnostics. */
   scheduledWork(id: string): ReturnType<typeof scheduledJobs> {
     return scheduledJobs(this.store.scheduleMessages(id), this.deps.now(), this.liveSince.get(id) ?? 0);
+  }
+
+  /** ticket 1480: job keys already raised as Needs you (a job asks once; a later one in the same chat asks again). */
+  private readonly watchRaised = new Set<string>();
+
+  /** ticket 1480: a chat's watches that ended without the agent saying so (CLI gone, repeating job expired, wake never ran). */
+  endedWatchesOf(id: string): EndedWatch[] {
+    const s = this.store.getSession(id);
+    if (!s) return [];
+    const since = this.live.has(id) ? this.liveSince.get(id) ?? 0 : null;
+    return endedWatches(this.store.scheduleMessages(id), this.deps.now(), { runningSince: since, lastActivityAt: Math.max(s.lastEventAt, s.lastActivityAt ?? 0) });
+  }
+
+  /**
+   * ticket 1480: a watch never ends silently. Each tick, every recently active Claude chat whose scheduled job ended without a word becomes
+   * Needs you with the plain reason (SCHEDULED_WORK.copy.ended), once per job. A working chat is left (it may arm the next wake itself) and
+   * so is one that already waits on you for something else (retried next tick).
+   */
+  watchGuardTick(): void {
+    const now = this.deps.now();
+    for (const s of this.store.listSessions({})) {
+      try {
+        if (s.archived || s.kind !== 'claude' || s.status === 'working' || s.lastEventAt < now - SCHEDULED_WORK.watch.lookbackMs) continue;
+        const ended = this.endedWatchesOf(s.id).filter((e) => !this.watchRaised.has(`${s.id}:${e.job.key}`));
+        const first = ended[0];
+        if (!first) continue;
+        if (!this.deps.attention.raise(s, 'error', SCHEDULED_WORK.copy.ended[first.reason])) continue;
+        for (const e of ended) this.watchRaised.add(`${s.id}:${e.job.key}`);
+        this.deps.log(`session ${s.id}: a scheduled watch ended (${first.reason}); asked the person`);
+      } catch (err) { this.deps.log('watch guard failed for one chat', err); }
+    }
   }
 
   /** ticket 1165: every waiting scheduled job across the running chats (the Activity page's Scheduled list), soonest first. A chat that fails to read is skipped. */
