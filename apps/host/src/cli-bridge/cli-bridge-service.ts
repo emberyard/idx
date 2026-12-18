@@ -350,10 +350,10 @@ export class CliBridge {
       case 'idx_status': return this.status(sw.chatText);
       case 'idx_settings_list': return { settings: this.visibleSettings().map(([k, r]) => this.describe(k, r)) };
       case 'idx_settings_get': return this.describe(s('key')!, this.settingRow(s('key')!));
-      case 'idx_projects_list': return this.projects(a.includeArchived === true, lim(), s('cursor'));
+      case 'idx_projects_list': return this.projects(a.includeArchived === true, lim(), s('cursor'), await this.ownScope(a, claimed ?? caller));
       case 'idx_overview': return this.overview(a, sw.chatText, typeof a.limit === 'number' ? lim() : L.listMax, claimed ?? caller);
       case 'idx_team_lead': return this.teamLead(s('projectId')!, a.create !== false, caller);
-      case 'idx_chats_list': return this.chats({ projectId: s('projectId') ?? await this.masterScope(claimed ?? caller), state: s('state'), includeArchived: a.includeArchived === true, limit: lim(), titles: sw.chatText, cursor: s('cursor') });
+      case 'idx_chats_list': return this.chats({ projectId: s('projectId') ?? await this.ownScope(a, claimed ?? caller), state: s('state'), includeArchived: a.includeArchived === true, limit: lim(), titles: sw.chatText, cursor: s('cursor') });
       case 'idx_chat_status': return this.chatStatus(s('chatId')!, sw.chatText);
       case 'idx_chat_wait': return this.wait(s('chatId')!, typeof a.timeoutSec === 'number' ? a.timeoutSec : L.waitDefaultSec, sw.chatText);
       case 'idx_jobs_list': return this.jobs(sw.chatText, a.includeStale === true);
@@ -399,8 +399,8 @@ export class CliBridge {
       case 'idx_list_chats': return this.memoryCall((m) => m.listChats(caller, this.d.settings.get(), a));
       case 'idx_read_chat': return this.memoryCall((m) => m.readChat(caller, this.d.settings.get(), a, { anyProject: this.reachOf(caller, 'idx_read_chat') === 'all', onNamedRead: (c) => { this.record({ key: 'idx_read_chat', tool: 'idx_read_chat', what: CHAT_LINK.copy.namedRead(c.title), caller, group: 'read' }); }, ...(this.scopeCaller(caller) === 'teamLead' ? { otherProject: MASTER_CHAT.copy.otherProject } : {}) }));
       case 'idx_project_summary': return this.memoryCall((m) => m.summary(caller, this.d.settings.get()));
-      case 'idx_events': return this.feedEvents(a, lim(), this.feedProject(a, await this.masterScope(claimed ?? caller)));
-      case 'idx_day_summary': return this.feedSummary(s('day'), this.feedProject(a, await this.masterScope(claimed ?? caller)));
+      case 'idx_events': return this.feedEvents(a, lim(), this.feedProject(a, await this.ownScope(a, claimed ?? caller)));
+      case 'idx_day_summary': return this.feedSummary(s('day'), this.feedProject(a, await this.ownScope(a, claimed ?? caller)));
       case 'idx_swarm': return this.swarm(a, sw.chatText, caller);
       case 'idx_memory_search': return this.memorySearch(a, caller);
       case 'idx_memory_propose': return this.memoryPropose(a, caller);
@@ -512,9 +512,10 @@ export class CliBridge {
     return { key, value: this.value(key, row), default: (row.default ?? null) as Json, isDefault: this.stored()[key] === undefined, access: row.access === 'person' ? PERSON_ONLY.access : row.access === 'dangerous' ? 'needs "Act for me"' : 'change', schema, help: row.help };
   }
 
-  private async projects(includeArchived: boolean, limit: number, cursor?: string | undefined): Promise<Data> {
+  private async projects(includeArchived: boolean, limit: number, cursor?: string | undefined, only?: string | undefined): Promise<Data> {
     const rpc = this.rpc();
-    const [projects, sessions, attention] = await Promise.all([rpc('project.list', { includeArchived }), rpc('session.list', {}), rpc('attention.list', {})]);
+    const [all, sessions, attention] = await Promise.all([rpc('project.list', { includeArchived }), rpc('session.list', {}), rpc('attention.list', {})]);
+    const projects = only === undefined ? all : all.filter((p) => p.id === only); // IDX-1836: a chat sees its own project unless it asks for all
     const waiting = new Set(attention.filter((x) => NEEDS[x.kind] !== undefined).map((x) => x.sessionId));
     const from = pageStart(cursor);
     const rows = projects.slice(from, from + limit).map((p) => {
@@ -533,7 +534,7 @@ export class CliBridge {
    * project gives `nextCursor`, so nothing is cut without a word.
    */
   private async overview(a: Record<string, unknown>, titles: boolean, limit: number, chat: string | undefined): Promise<Data> {
-    const scope = typeof a.projectId === 'string' ? a.projectId : await this.masterScope(chat);
+    const scope = typeof a.projectId === 'string' ? a.projectId : await this.ownScope(a, chat);
     const { sessions, needs, names } = await this.liveChats(false, scope);
     const projects = (await this.rpc()('project.list', { includeArchived: false })).filter((p) => scope === undefined || p.id === scope);
     const top = typeof a.top === 'number' ? a.top : 3;
@@ -1388,7 +1389,7 @@ export class CliBridge {
   private async swarm(a: Record<string, unknown>, titles: boolean, caller: string | undefined): Promise<Data> {
     const rpc = this.rpc();
     const now = this.d.now();
-    const { sessions, needs, names } = await this.liveChats(false, typeof a.projectId === 'string' ? a.projectId : undefined);
+    const { sessions, needs, names } = await this.liveChats(false, typeof a.projectId === 'string' ? a.projectId : await this.ownScope(a, caller));
     const profiles = new Map((await rpc('profile.list', {}).catch(() => [])).map((p) => [p.id, p.label]));
     const orch = this.d.orchestration;
     const since = typeof a.since === 'number' ? a.since : 0;
@@ -2058,9 +2059,21 @@ export class CliBridge {
     try { return (await this.session(chat)).projectId; } catch { return undefined; }
   }
 
+  /**
+   * IDX-1836: where a read that spans projects starts. A project master keeps its strict scope (`masterScope`). Any other chat
+   * defaults to its own project, so the agent is not handed the person's other projects unasked. Nothing is refused: naming a
+   * project, a chat, or `allProjects` widens it, and the app-level master (and a call from outside a chat) always sees everything.
+   */
+  private async ownScope(a: Record<string, unknown>, chat: string | undefined): Promise<string | undefined> {
+    const strict = await this.masterScope(chat);
+    if (strict !== undefined) return strict;
+    if (!chat || a.allProjects === true || typeof a.projectId === 'string' || typeof a.chatId === 'string' || this.d.masterOf?.(chat) === 'all') return undefined;
+    try { return (await this.session(chat)).projectId; } catch { return undefined; }
+  }
+
   private async workList(a: Record<string, unknown>, titles: boolean, limit: number, chat: string | undefined, cursor?: string | undefined): Promise<Data> {
     // A project master sees ITS project unless it names another one; the asking master's own chat is never in the answer.
-    const project = typeof a.projectId === 'string' ? a.projectId : await this.masterScope(chat);
+    const project = typeof a.projectId === 'string' ? a.projectId : await this.ownScope(a, chat);
     const from = pageStart(cursor);
     const except = chat && this.d.masterOf?.(chat) ? { exceptChatId: chat } : {}; // either master: never its own chat
     const rows = await this.rpc()('work.list', { ...(project ? { projectId: project } : { all: true }), includeDone: a.includeDone === true, withChats: true, limit, offset: from, ...except });
@@ -2074,7 +2087,7 @@ export class CliBridge {
   private async workFind(a: Record<string, unknown>, sw: Switches, chat: string | undefined): Promise<Data> {
     // A find quotes chat text, so it needs the same switch as reading a chat.
     if (!sw.chatText) throw new ControlError('switch_off', CONTROL_COPY.switchOff(CONTROL_GROUPS.chatText.label));
-    const project = typeof a.projectId === 'string' ? a.projectId : await this.masterScope(chat);
+    const project = typeof a.projectId === 'string' ? a.projectId : await this.ownScope(a, chat);
     const wanted = Math.min(typeof a.limit === 'number' ? a.limit : MASTER_CHAT.find.defaultRows, MASTER_CHAT.limits.findMax);
     const all = await this.rpc()('work.find', { query: a.query as string, ...(project ? { projectId: project } : {}), limit: MASTER_CHAT.limits.findMax });
     // IDX-1587: the coordinator's own chat is never a result (a find would otherwise quote its own question back).

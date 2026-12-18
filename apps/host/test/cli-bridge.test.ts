@@ -2,6 +2,7 @@ import { CLI_BRIDGE, FILES, FILE_ERRORS } from '@idx/protocol/config';
 import { LEAD, isLeadGate } from '@idx/protocol/config-lead';
 import { CONTROL_COPY, CONTROL_GROUPS, CONTROL_LIMITS as L, CONTROL_SETTINGS, ORCH_MCP, PERSON_ONLY, PROJECT_MEMORY, SCOPED_COPY, type ControlGroup } from '@idx/protocol/config-control';
 import { CONTROL_TOOLS } from '@idx/protocol/control-tools';
+import { PROJECT_CONTEXT } from '@idx/protocol/config-project-context';
 import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
 import { MASTER_CHAT } from '@idx/protocol/config-master';
 import { methods, type LabRow, type Message, type WorkRow, type MethodName, type OrchBringIn, type OrchRow, type Permission, type Project, type Session } from '@idx/protocol/schemas';
@@ -979,6 +980,27 @@ describe('IDX-1271 orchestration over the agent server', () => {
       bm = new CliBridge({ ...(b as unknown as { d: ConstructorParameters<typeof CliBridge>[0] }).d, masterOf: (c) => role[c] ?? null });
     });
 
+    it('IDX-1836: an ordinary chat reading across projects gets its own project by default; allProjects or a named project widens it, the app master and a caller outside a chat see everything', async () => {
+      role = {};
+      const ids = (x: Record<string, unknown>) => (x.chats as Array<{ id: string }>).map((c) => c.id).sort();
+      expect(ids(await ok(asM('s1', 'idx_chats_list', {})))).toEqual(['s1', 's2']);
+      expect(ids(await ok(asM('s1', 'idx_chats_list', { allProjects: true })))).toEqual(['s1', 's2', 's3']);
+      expect(ids(await ok(asM('s1', 'idx_chats_list', { projectId: P2 })))).toEqual(['s3']);
+      expect(((await ok(asM('s1', 'idx_projects_list', {}))).projects as Array<{ id: string }>).map((x) => x.id)).toEqual([P1]);
+      expect(((await ok(asM('s1', 'idx_projects_list', { allProjects: true }))).projects as unknown[]).length).toBe(2);
+      expect(ids(await ok(r.bridge.call('idx_chats_list', {})))).toEqual(['s1', 's2', 's3']);
+      role = { s1: 'all' };
+      expect(ids(await ok(asM('s1', 'idx_chats_list', {})))).toEqual(['s1', 's2', 's3']);
+    });
+
+    it('IDX-1836: every tool that can read across projects says in its description that other projects are only for when the person asks', () => {
+      for (const n of ['idx_projects_list', 'idx_overview', 'idx_chats_list', 'idx_work_list', 'idx_work_find', 'idx_swarm', 'idx_events', 'idx_day_summary']) {
+        const def = CONTROL_TOOLS.find((t) => t.name === n)!;
+        expect(def.help, n).toContain(PROJECT_CONTEXT.copy.toolScope);
+        expect(Object.keys(def.input.shape), n).toContain('allProjects');
+      }
+    });
+
     it('with the switches never set, a project coordinator sends to a chat and starts a worker; an ordinary chat is refused as before', async () => {
       expect(r.settings.get().mcpControlChats).toBeUndefined();
       expect(await ok(asM('s1', 'idx_chat_send', { chatId: 's2', text: 'status?' }))).toMatchObject({ chatId: 's2' });
@@ -1409,19 +1431,19 @@ describe('IDX-1271 orchestration over the agent server', () => {
     r.settings.set({ mcpReadChats: false });
     on(r, 'orchestrate');
     await ok(as('s3', 'idx_worker_start', { cli: 'claude', task: 'x' }));
-    const d = await ok(as('s3', 'idx_swarm'));
+    const d = await ok(as('s3', 'idx_swarm', { allProjects: true }));
     const rows = d.rows as Array<Record<string, unknown>>;
     expect(rows.find((x) => x.chatId === 's1')).toMatchObject({ state: 'needs_you', waitingFor: 'approve', activity: ORCH_MCP.activity.approve });
     expect(rows.find((x) => x.chatId === 's2')).toMatchObject({ state: 'working', activity: ORCH_MCP.activity.command, elapsedMs: 5_000, leadId: 's3', workerId: 'w1' });
     expect(rows.find((x) => x.chatId === 's3')).toMatchObject({ state: 'limit', waitingFor: 'limit', limitResetsAt: now + 60_000 });
     expect(d.machine).toEqual({ load1: 3.1, cores: 24 });
     expect(rows.some((x) => 'title' in x || 'lastLine' in x)).toBe(false); // text only with "Chat titles and text"
-    expect(((await ok(as('s3', 'idx_swarm', { mine: true }))).rows as unknown[]).length).toBe(1);
-    expect(((await ok(as('s3', 'idx_swarm', { state: 'limit' }))).rows as unknown[]).length).toBe(1);
-    const p1 = await ok(as('s3', 'idx_swarm', { limit: 2 }));
+    expect(((await ok(as('s3', 'idx_swarm', { allProjects: true, mine: true }))).rows as unknown[]).length).toBe(1);
+    expect(((await ok(as('s3', 'idx_swarm', { allProjects: true, state: 'limit' }))).rows as unknown[]).length).toBe(1);
+    const p1 = await ok(as('s3', 'idx_swarm', { allProjects: true, limit: 2 }));
     expect(p1.nextCursor).toBe('2');
-    expect(((await ok(as('s3', 'idx_swarm', { limit: 2, cursor: '2' }))).rows as unknown[]).length).toBe(1);
-    expect(((await ok(as('s3', 'idx_swarm', { since: now + 1 }))).rows as unknown[]).length).toBe(0);
+    expect(((await ok(as('s3', 'idx_swarm', { allProjects: true, limit: 2, cursor: '2' }))).rows as unknown[]).length).toBe(1);
+    expect(((await ok(as('s3', 'idx_swarm', { allProjects: true, since: now + 1 }))).rows as unknown[]).length).toBe(0);
   });
 
   it('memory: a suggestion waits for the person; secrets are refused; kept items are found; a brake per caller', async () => {
@@ -1919,7 +1941,7 @@ describe('IDX-1587 hand-off: attachments, choosing how a Worker runs, changing i
       expect(rows[0]!.top.map((x) => x.id)).toEqual(['s1', 's2']);
       expect(d).toMatchObject({ total: 2, truncated: false });
       expect(await ok(r.bridge.call('idx_overview', { limit: 1 }))).toMatchObject({ truncated: true, nextCursor: '1' });
-      const own = (await ok(as('s3', 'idx_overview', {}))).projects as Array<{ projectId: string; chats: number }>;
+      const own = (await ok(as('s3', 'idx_overview', { allProjects: true }))).projects as Array<{ projectId: string; chats: number }>;
       expect(own.find((x) => x.projectId === P2)).toMatchObject({ chats: 0 }); // a caller's own chat is not counted; its project is still a row
       expect(own.find((x) => x.projectId === P1)!.chats).toBeGreaterThan(0);
     });

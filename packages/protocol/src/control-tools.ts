@@ -7,6 +7,7 @@
 import { z } from 'zod';
 import { CONTROL_LIMITS as L, PROJECT_MEMORY as M, type ControlGroup } from './config-control.js';
 import { LEAD } from './config-lead.js';
+import { PROJECT_CONTEXT } from './config-project-context.js';
 import { RUN_WATCH } from './config-run-watch.js';
 import { CLI_BRIDGE, FILES, RESTART_RESUME, SEND_LATENCY } from './config.js';
 import { RECALL, RECALL_CLIS } from './config-recall.js';
@@ -19,6 +20,8 @@ import { EffortId, PermissionMode, PhoneAlertKinds, ProjectId, SessionKind } fro
 
 const chatId = z.string().min(1).max(128).describe('A chat id from idx_chats_list.');
 const projectId = ProjectId.describe('A project id from idx_projects_list.');
+const allProjects = z.boolean().optional().describe(PROJECT_CONTEXT.copy.allProjects);
+const scoped = (help: string): string => `${help} ${PROJECT_CONTEXT.copy.toolScope}`;
 const cursorField = z.string().max(32).optional().describe('nextCursor from the previous page of this list.');
 const limit = z.number().int().min(1).max(L.listMax).optional().describe(`Most rows to return (default ${L.listDefault}, at most ${L.listMax}).`);
 const idempotencyKey = z.string().min(1).max(L.idempotencyKeyChars).optional()
@@ -54,14 +57,14 @@ export const CONTROL_TOOLS: readonly ControlTool[] = [
   t('idx_status', 'read', 'read', true, 'Status at a glance', 'Counts of projects and chats, which chats need the person, and spend today and this month when usage is recorded.', {}),
   t('idx_settings_list', 'read', 'read', true, 'List settings', 'Every setting you may read: key, value, default, whether changing it needs "Act for me", the allowed values (JSON schema) and one line of help. Secret-looking values are masked.', {}),
   t('idx_settings_get', 'read', 'read', true, 'Read one setting', 'One setting: value, default, access, allowed values (JSON schema), help.', { key: settingKey }),
-  t('idx_projects_list', 'read', 'read', true, 'List projects', 'Projects: id, name, folder, kind, pinned, archived, and how many chats work or need the person. Pages: when nextCursor is set, pass it as cursor for the next page.', {
-    includeArchived: z.boolean().optional().describe('Also archived projects.'), limit, cursor: cursorField,
+  t('idx_projects_list', 'read', 'read', true, 'List projects', scoped('Projects: id, name, folder, kind, pinned, archived, and how many chats work or need the person. Pages: when nextCursor is set, pass it as cursor for the next page.'), {
+    includeArchived: z.boolean().optional().describe('Also archived projects.'), allProjects, limit, cursor: cursorField,
   }),
-  t('idx_overview', 'read', 'read', true, 'Overview per project', 'One row per project (busiest first): counts of chats by state, the Team Lead chat if there is one, and its top chats (working or waiting first). Start here instead of listing every chat. Every project is a row and the counts cover every chat; only the top chats per project are cut (moreChats says how many). Pages: total says how many projects in all; pass nextCursor as cursor.', {
-    projectId: projectId.optional().describe('Only this project.'), top: z.number().int().min(0).max(10).optional().describe('Top chats per project (default 3).'), limit, cursor: cursorField,
+  t('idx_overview', 'read', 'read', true, 'Overview per project', scoped('One row per project (busiest first): chat counts by state, the Team Lead chat if any, and its top chats (working or waiting first). Counts cover every chat; only the top chats are cut (moreChats says how many). Pages: total says how many projects; pass nextCursor as cursor.'), {
+    projectId: projectId.optional().describe('Only this project.'), allProjects, top: z.number().int().min(0).max(10).optional().describe('Top chats per project (default 3).'), limit, cursor: cursorField,
   }),
-  t('idx_chats_list', 'read', 'read', true, 'List chats', `Chats run in this app, all projects, newest first: id, project, CLI, model, mode, state (needs_you, working, stopped, idle), what it needs. Not listed: chats other agents saved outside the app (use ${RECALL.tools.bridgeSearch}). Titles only with "Chat titles and text". ${CHAT_LINK.copy.toolHelp}`, {
-    projectId: projectId.optional(), state: z.enum(['needs_you', 'working', 'stopped', 'idle']).optional().describe('Only chats in this state.'),
+  t('idx_chats_list', 'read', 'read', true, 'List chats', scoped(`Chats run in this app newest first: id, project, CLI, model, mode, state, what it needs. Chats saved outside the app: ${RECALL.tools.bridgeSearch}. Titles need "Chat titles and text". ${CHAT_LINK.copy.toolHelp}`), {
+    projectId: projectId.optional(), allProjects, state: z.enum(['needs_you', 'working', 'stopped', 'idle']).optional().describe('Only chats in this state.'),
     includeArchived: z.boolean().optional().describe('Also archived chats.'), limit, cursor: cursorField,
   }),
   t('idx_chat_status', 'read', 'read', true, 'One chat\'s status', 'One chat: state, what it needs, approvals waiting, model, mode, last error, and (with "Chat titles and text") its title and last answer.', { chatId }),
@@ -130,20 +133,20 @@ export const CONTROL_TOOLS: readonly ControlTool[] = [
   }),
   t('idx_project_summary', 'read', 'read', true, 'Summarise this project', 'Counts and the newest chat titles in this chat’s project. No message text.', {}),
   // IDX-1716: the daily event file, read-only. Both read the same lines as events/YYYY-MM-DD.jsonl, so the numbers match the file.
-  t('idx_events', 'read', 'read', true, 'Events from the daily event file', EVENT_FEED.copy.eventsHelp, {
+  t('idx_events', 'read', 'read', true, 'Events from the daily event file', scoped(EVENT_FEED.copy.eventsHelp), {
     day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().describe('One local day, YYYY-MM-DD. Default: today (or since/until).'),
     since: z.number().int().min(0).optional().describe('Only events at or after this time (ms since 1970).'),
     until: z.number().int().min(0).optional().describe('Only events before this time (ms since 1970). Default now.'),
     kinds: z.array(z.enum(EVENT_FEED.kinds)).min(1).max(EVENT_FEED.kinds.length).optional().describe('Only these kinds.'),
-    projectId: projectId.optional(), chatId: chatId.optional(), limit, cursor: cursorField,
+    projectId: projectId.optional(), allProjects, chatId: chatId.optional(), limit, cursor: cursorField,
   }),
-  t('idx_day_summary', 'read', 'read', true, 'One day in numbers', EVENT_FEED.copy.summaryHelp, {
+  t('idx_day_summary', 'read', 'read', true, 'One day in numbers', scoped(EVENT_FEED.copy.summaryHelp), {
     day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().describe('A local day, YYYY-MM-DD. Default today.'),
-    projectId: projectId.optional().describe('Only this project.'),
+    projectId: projectId.optional().describe('Only this project.'), allProjects,
   }),
   // IDX-1271: the swarm and app-owned memory. Read-only (a proposal is only a suggestion the person keeps or dismisses).
-  t('idx_swarm', 'read', 'read', true, 'Every chat and worker now', 'All chats on every agent and account: state (working, needs_you, limit, failed, idle, queued), what it is doing in plain words, how long, why it waits (and when a limit resets), its lead, and machine load. Poll with since.', {
-    projectId: projectId.optional(),
+  t('idx_swarm', 'read', 'read', true, 'Every chat and worker now', scoped('All chats on every agent and account: state (working, needs_you, limit, failed, idle, queued), what it is doing in plain words, how long, why it waits (and when a limit resets), its lead, and machine load. Poll with since.'), {
+    projectId: projectId.optional(), allProjects,
     state: z.enum(['working', 'needs_you', 'limit', 'failed', 'idle', 'queued']).optional().describe('Only rows in this state.'),
     mine: z.boolean().optional().describe('Only the workers this chat started.'),
     since: z.number().int().min(0).optional().describe('Only rows with activity after this time (ms since 1970); use the answer\'s asOf.'),
@@ -160,13 +163,13 @@ export const CONTROL_TOOLS: readonly ControlTool[] = [
     expiresInDays: z.number().int().min(1).max(L.memoryExpiryMaxDays).optional(),
   }),
   // IDX-1587: the work list (pieces of work the app keeps outside any chat). State is derived from the linked chats on every read.
-  t('idx_work_list', 'read', 'read', true, 'List the work list', W.copy.tools.list, {
-    projectId: projectId.optional().describe('Only this project; empty = every project.'),
+  t('idx_work_list', 'read', 'read', true, 'List the work list', scoped(W.copy.tools.list), {
+    projectId: projectId.optional().describe('Only this project; empty = this chat\'s own project.'), allProjects,
     includeDone: z.boolean().optional().describe('Also closed items (default false).'), limit, cursor: cursorField,
   }),
-  t('idx_work_find', 'read', 'read', true, 'Find chats and work items', W.copy.tools.find, {
+  t('idx_work_find', 'read', 'read', true, 'Find chats and work items', scoped(W.copy.tools.find), {
     query: z.string().trim().min(W.limits.queryMinChars).max(W.limits.queryChars).describe('Words to look for.'),
-    projectId: projectId.optional().describe('Only this project; empty = every project.'),
+    projectId: projectId.optional().describe('Only this project; empty = this chat\'s own project.'), allProjects,
     limit: z.number().int().min(1).max(W.limits.findMax).optional().describe(`Most rows to return (default ${W.find.defaultRows}). Working and waiting first, then newest; the answer says how many more exist.`),
     includeOlder: z.boolean().optional().describe(`Also rows idle for more than ${W.find.olderThanDays} days (default: only when nothing newer matches).`),
   }),

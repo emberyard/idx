@@ -1,3 +1,4 @@
+import { projectContextLine } from '@idx/protocol/config-project-context';
 import { detectLimitMessage, LIMIT_CONTINUE_COPY } from '@idx/protocol/config-limit-continue';
 import { APPROVAL_CARD } from '@idx/protocol/config-approval-card';
 import { stepTitleNow } from '@idx/protocol/step-line';
@@ -1491,10 +1492,12 @@ export class SessionService {
       const note = this.review.pendingNote(id);
       const noteInContext = note !== null && driver.acceptsContext === true;
       // IDX-1587: a master chat on another agent gets its instructions once, hidden, with the first message (it cannot be limited to reading there).
+      // IDX-1836: where the chat is, once and hidden, for the CLIs without a system-prompt channel (Claude gets it at launch).
+      const whereText = first && session.kind !== 'claude' && driver.acceptsContext === true ? this.projectContext(session) : undefined;
       const masterText = first && session.kind !== 'claude' && driver.acceptsContext === true ? this.deps.master?.restrictionFor(id)?.instructions : undefined;
       // IDX-1608: the brief of a fresh start goes first, once, hidden (the chat shows only what the person typed; the divider row shows the brief).
       const freshBrief = this.deps.fresh?.takeBrief(id);
-      const context = [freshBrief?.text, masterText, rulesText, memText, measured, shellContext?.text, noteInContext ? note.text : undefined].filter((t): t is string => t !== undefined && t !== '').join('\n\n');
+      const context = [whereText, freshBrief?.text, masterText, rulesText, memText, measured, shellContext?.text, noteInContext ? note.text : undefined].filter((t): t is string => t !== undefined && t !== '').join('\n\n');
       const toSend = toSendInput(input);
       this.handing.add(id);
       const sent = await driver.send({ ...(note !== null && !noteInContext ? { ...toSend, text: `${note.text}\n\n${toSend.text}` } : toSend), ...(context !== '' ? { context } : {}) });
@@ -2690,6 +2693,14 @@ export class SessionService {
     const lane = session.id === undefined ? null : this.deps.laneWorkspace?.(session.id) ?? null;
     if (lane) return { host: 'local', path: lane };
     return { host: 'local', path: this.deps.projects.get(session.projectId).path };
+  }
+
+  /** IDX-1836: the one plain line that says which project a chat works in (nothing is restricted). Undefined when the project is gone. */
+  private projectContext(session: Pick<Session, 'projectId'> & { id?: string | undefined }): string | undefined {
+    try {
+      const p = this.deps.projects.get(session.projectId);
+      return projectContextLine({ name: p.name, path: this.cwdFor(session), kind: p.kind });
+    } catch { return undefined; }
   }
 
   /** `workspaceFor(session).path`: the chat's working directory. */
@@ -4395,7 +4406,7 @@ export class SessionService {
     // IDX-1587: a master chat on Claude loses the edit and shell tools for real (SDK `disallowedTools`) and gets its standing instructions here.
     const master = this.deps.master?.restrictionFor(session.id) ?? null;
     if (master && session.kind === 'claude') opts.disallowedTools = [...master.disallowedTools];
-    const append = [claudeRules?.text ?? '', mem?.channel === 'system-prompt' ? mem.text : '', master && session.kind === 'claude' ? master.instructions : ''].filter((t) => t !== '').join('\n\n');
+    const append = [session.kind === 'claude' ? this.projectContext(session) ?? '' : '', claudeRules?.text ?? '', mem?.channel === 'system-prompt' ? mem.text : '', master && session.kind === 'claude' ? master.instructions : ''].filter((t) => t !== '').join('\n\n');
     if (append !== '') opts.rulesAppend = append;
     try {
       // IDX-68 defence in depth: every launch (start, resume, fork, eager) re-checks a metered account's confirm.
