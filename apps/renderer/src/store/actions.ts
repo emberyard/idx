@@ -449,7 +449,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     toast({ title, description: plainStop(redactCliOutput(plainSendFailure(e instanceof Error ? e.message : String(e)))), tone: 'error' });
   };
   /**
-   * IDX-1834: an idempotent call that hit a closed socket (the host restarting) waits for the reconnect and goes again once, silently.
+   * ticket 1834: an idempotent call that hit a closed socket (the host restarting) waits for the reconnect and goes again once, silently.
    * Only a second failure reaches the caller (and its toast).
    */
   const callAfterReconnect = async <M extends keyof RpcMap>(method: M, params: RpcMap[M]['params']): Promise<RpcMap[M]['result']> => {

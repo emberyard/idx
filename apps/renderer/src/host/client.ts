@@ -6,7 +6,7 @@ import { navFromSaved } from '../store/nav';
 import { historyFromSaved } from '../store/chatHistory';
 import { createRpcClient, RpcErrorCode, type RpcClient, type WebSocketLike } from '@idx/protocol/rpc';
 
-/** IDX-1834: the call failed because the host socket was down (a restart), not because the host refused it. */
+/** ticket 1834: the call failed because the host socket was down (a restart), not because the host refused it. */
 export const isConnectionClosed = (e: unknown): boolean =>
   typeof e === 'object' && e !== null && (e as { code?: unknown }).code === RpcErrorCode.Closed;
 
