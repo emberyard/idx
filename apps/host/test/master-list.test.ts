@@ -160,13 +160,16 @@ describe('IDX-1587: the master\'s list is not opt-in, and speaks the app\'s word
     expect(row.title).toBe(MASTER_CHAT.master.copy.chatTitle('w2-rc'));
   });
 
-  it('B: a master\'s chat listing defaults to its project; any other chat sees every project as before', async () => {
+  it('B: a master\'s chat listing defaults to its project; any other chat does too and can widen it', async () => {
     const w = world();
     w.chat('m1', { role: 'master' }); w.chat('a'); w.chat('b', { projectId: P2 });
     const mine = await ok(w.bridge.call('idx_chats_list', {}, 'm1'));
     expect((mine.chats as Array<Record<string, any>>).map((c) => c.id).sort()).toEqual(['a', 'm1']);
+    // IDX-1836: any other chat defaults to its own project too; allProjects (or naming a project) widens it.
     const other = await ok(w.bridge.call('idx_chats_list', {}, 'a'));
-    expect((other.chats as Array<Record<string, any>>).map((c) => c.id).sort()).toEqual(['a', 'b', 'm1']);
+    expect((other.chats as Array<Record<string, any>>).map((c) => c.id).sort()).toEqual(['a', 'm1']);
+    const wide = await ok(w.bridge.call('idx_chats_list', { allProjects: true }, 'a'));
+    expect((wide.chats as Array<Record<string, any>>).map((c) => c.id).sort()).toEqual(['a', 'b', 'm1']);
   });
 
   it('E: idx_status counts only what waits on the person as needing them; a finished reply is counted apart as a new reply', async () => {

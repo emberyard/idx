@@ -9,6 +9,7 @@ import { GeminiAcpDriver } from '@idx/adapter-gemini';
 import { GrokDriver } from '@idx/adapter-grok';
 import type { SessionDriver } from '@idx/protocol/driver';
 import { composePack } from '@idx/protocol/working-rules';
+import { projectContextLine } from '@idx/protocol/config-project-context';
 
 // IDX-547: the REAL drivers over the fake CLIs (scripts/live). The fakes refuse a prompt that is not an array of content blocks.
 const live = (f: string) => fileURLToPath(new URL(`../../../scripts/live/${f}`, import.meta.url));
@@ -20,7 +21,7 @@ function wrapped(script: string): string {
   return p;
 }
 const FAKES = { grok: live('fake-grok.mjs'), cursor: live('fake-cursor-acp.mjs'), gemini: wrapped(live('fake-gemini-acp.mjs')) } as const;
-const PACK = composePack().text;
+const PACK = `${projectContextLine({ name: 'Alpha', path: '/p/alpha', kind: 'sandbox' })}\n\n${composePack().text}`; // IDX-1836: the where-you-are line leads the hidden context
 
 const drivers: SessionDriver[] = [];
 afterEach(async () => { await Promise.all(drivers.splice(0).map((d) => d.stop())); });

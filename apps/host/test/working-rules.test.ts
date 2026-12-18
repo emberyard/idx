@@ -2,10 +2,13 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { WORKING_RULES } from '@idx/protocol/config';
 import type { HostSettings } from '@idx/protocol/schemas';
 import { composePack } from '@idx/protocol/working-rules';
+import { PROJECT_CONTEXT, projectContextLine } from '@idx/protocol/config-project-context';
 import { makeSessionEnv, type SessionEnv } from './session-env.js';
 
 const base = (): HostSettings => ({ sandboxCleanupDays: 0 });
 const BUILTIN = composePack().text;
+/** IDX-1836: the hidden "where you are" line every chat gets, apart from the rules pack (it is not a rule and the rules switch does not turn it off). */
+const whereOf = (e: SessionEnv): string => projectContextLine({ name: e.projects.get(e.projectId).name, path: e.projects.get(e.projectId).path, kind: e.projects.get(e.projectId).kind });
 let env: SessionEnv;
 afterEach(async () => { await env.sessions.stopAll(); env.cleanup(); });
 
@@ -18,7 +21,7 @@ describe('IDX-547 working rules: delivery by CLI', () => {
     const s = await env.sessions.create({ projectId: env.projectId, kind: 'claude' });
     await env.sessions.send(s.id, { text: 'hello' });
     const d = sentOf(env, 'claude');
-    expect(d.started?.rulesAppend).toBe(BUILTIN);
+    expect(d.started?.rulesAppend).toBe(`${whereOf(env)}\n\n${BUILTIN}`);
     expect(sendCalls(d)[0]).toEqual({ text: 'hello' });
     expect(env.rules!.forChat(s.id, 'claude', env.projectId)).toMatchObject({ channel: 'system-prompt', enabled: true, sent: { text: BUILTIN, ruleIds: composePack().ruleIds } });
   });
@@ -32,7 +35,7 @@ describe('IDX-547 working rules: delivery by CLI', () => {
       await env.sessions.send(s.id, { text: 'one' });
       const d = sentOf(env, kind);
       expect(d.started?.rulesAppend).toBeUndefined();
-      expect(sendCalls(d)[0]).toEqual({ text: 'one', context: BUILTIN });
+      expect(sendCalls(d)[0]).toEqual({ text: 'one', context: `${whereOf(env)}\n\n${BUILTIN}` });
       expect(env.rules!.forChat(s.id, kind, env.projectId).sent).toMatchObject({ text: BUILTIN });
       await env.sessions.send(s.id, { text: 'two' });
       expect(sendCalls(d)[1]).toEqual({ text: 'two' });
@@ -45,8 +48,8 @@ describe('IDX-547 working rules: delivery by CLI', () => {
     const g = await env.sessions.create({ projectId: env.projectId, kind: 'grok' });
     await env.sessions.send(c.id, { text: 'a' });
     await env.sessions.send(g.id, { text: 'b' });
-    expect(sentOf(env, 'claude').started?.rulesAppend).toBeUndefined();
-    expect(sendCalls(sentOf(env, 'grok'))[0]).toEqual({ text: 'b' });
+    expect(sentOf(env, 'claude').started?.rulesAppend).toBe(whereOf(env));
+    expect(sendCalls(sentOf(env, 'grok'))[0]).toEqual({ text: 'b', context: whereOf(env) });
     expect(env.rules!.forChat(g.id, 'grok', env.projectId)).toMatchObject({ enabled: false, pending: '' });
     expect(env.rules!.forChat(g.id, 'grok', env.projectId).sent).toBeUndefined();
   });
@@ -121,5 +124,42 @@ describe('IDX-1271 every agent program learns which chat it is; the agents that 
     expect(of(worker.id)?.started?.idxServer).toBeUndefined();
     expect(of(worker.id)?.started?.profileEnv).toMatchObject({ IDX_CHAT_ID: worker.id });
     expect(of(again.id)?.started?.idxServer).toBeUndefined();
+  });
+});
+
+describe('IDX-1836 every chat is told where it is (nothing is restricted)', () => {
+  it('a sandbox chat is told it is a scratch folder apart from the other projects; a repo chat is not', async () => {
+    env = makeSessionEnv({ rulesSettings: base(), grok: true });
+    const sb = await env.projects.createSandbox({ name: 'scratch-one' });
+    const g = await env.sessions.create({ projectId: sb.id, kind: 'grok' });
+    await env.sessions.send(g.id, { text: 'go' });
+    const ctx = sendCalls(sentOf(env, 'grok'))[0]!.context!;
+    expect(ctx.startsWith(`You are working in the project "${sb.name}" at ${sb.path}.`)).toBe(true);
+    expect(ctx).toContain(PROJECT_CONTEXT.copy.sandbox);
+    expect(ctx).toContain(PROJECT_CONTEXT.copy.others);
+    const repo = await env.sessions.create({ projectId: env.projectId, kind: 'grok' });
+    await env.sessions.send(repo.id, { text: 'go' });
+    expect(sendCalls(sentOf(env, 'grok')).at(-1)!.context).not.toContain(PROJECT_CONTEXT.copy.sandbox);
+  });
+
+  it('Claude gets the line in its system prompt at every launch, ahead of the rules; no hidden message', async () => {
+    env = makeSessionEnv({ rulesSettings: base(), autoReply: true });
+    const s = await env.sessions.create({ projectId: env.projectId, kind: 'claude' });
+    await env.sessions.send(s.id, { text: 'hello' });
+    expect(sentOf(env, 'claude').started?.rulesAppend?.startsWith(whereOf(env))).toBe(true);
+    expect(sendCalls(sentOf(env, 'claude'))[0]).toEqual({ text: 'hello' });
+  });
+
+  it('it comes with the first message only, and the rules switch does not turn it off', async () => {
+    env = makeSessionEnv({ rulesSettings: { ...base(), workingRulesEnabled: false }, gemini: true });
+    const g = await env.sessions.create({ projectId: env.projectId, kind: 'gemini' });
+    await env.sessions.send(g.id, { text: 'one' });
+    await env.sessions.send(g.id, { text: 'two' });
+    expect(sendCalls(sentOf(env, 'gemini'))).toEqual([{ text: 'one', context: whereOf(env) }, { text: 'two' }]);
+  });
+
+  it('projectContextLine: name and path, sandbox wording only for a sandbox', () => {
+    expect(projectContextLine({ name: 'Alpha', path: '/p/alpha', kind: 'repo' })).toBe('You are working in the project "Alpha" at /p/alpha. Other projects exist on this computer; only look at or touch them when the person asks.');
+    expect(projectContextLine({ name: 'x', path: '/s/x', kind: 'sandbox' })).toContain('scratch sandbox folder');
   });
 });
