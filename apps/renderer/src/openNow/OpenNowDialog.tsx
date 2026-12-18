@@ -11,7 +11,7 @@ import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { archiveMany } from '../store/putAway';
 import { projectLabel } from '../store/selectors';
 import { EMPTY_TERMINALS } from '../store/store';
-import { Button, Dialog, IconButton, Row } from '../ui';
+import { Button, Dialog, IconButton, Row, EmptyState } from '../ui';
 import { askCloseTerminals } from './closeMany';
 import { askPutAwayFinished, useOpenNow } from './state';
 import { browserRows, chatRows, finishedChats, panelTerminals, type OpenNowRow } from './model';
@@ -99,7 +99,7 @@ export function OpenNowDialog() {
   return (
     <Dialog open onOpenChange={(o) => { if (!o) close(); }} initialFocusRef={doneBtn} title={C.openNowTitle(projectName)} description={C.openNowNote}>
       <div className="flex max-h-[70vh] flex-col gap-3 overflow-y-auto p-4" data-open-now data-open-now-total={total}>
-        {total === 0 ? <p className="text-sm text-muted-foreground">{C.empty}</p> : null}
+        {total === 0 ? <EmptyState compact icon={Server} title={C.empty} /> : null}
         <Section kind="browser" title={C.sections.browser} count={browser.length}
           action={browser.length > 1 ? <Button size="sm" variant="ghost" onClick={() => closeBrowser(browser.map((r) => r.id))}>{C.closeAllIn(browser.length)}</Button> : undefined}>
           {browser.map((r) => <OpenRow key={r.id} icon={<Globe className="size-icon-sm" />} label={r.label} age={ageWords(r)} goLabel={C.openRow} closeLabel={C.closeRow}

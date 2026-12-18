@@ -1,9 +1,9 @@
-import { ChevronDown, Ellipsis, Info, X } from 'lucide-react';
+import { ChevronDown, Ellipsis, Info, X, Inbox } from 'lucide-react';
 import { createContext, type ReactNode, useContext, useEffect, useId, useRef, useState } from 'react';
 import { SETTING_HOMES, SETTINGS_NAV, SIMPLER, settingsOf, type SettingsEntryId } from '#config';
 import { SETTINGS_LOOK } from '@idx/protocol/config-settings-look';
 import { cn } from '../../lib/cn';
-import { Button, Card as KitCard, Dialog, DialogFooter, DropdownMenu, FoldToggle, IconButton, InlineCode, Input, Kbd, Segmented, Switch, type MenuEntry, Tooltip } from '../../ui';
+import { Button, Card as KitCard, Dialog, DialogFooter, DropdownMenu, FoldToggle, IconButton, InlineCode, Input, Kbd, Segmented, Switch, type MenuEntry, Tooltip, EmptyState } from '../../ui';
 import { StackContext } from './context';
 import { useFoldWanted, useSectionWanted, useSettingReveal } from '../reveal';
 import { type Encoding, type HomeValue, useHomeValue } from './homeValue';
@@ -295,7 +295,7 @@ export function ListRow({ k, label, help, more, items, onAdd, onRemove, placehol
     <SettingRow k={k} label={w.label} help={w.help} more={more} error={error}
       below={(
         <div className="flex flex-col gap-1">
-          {items.length === 0 ? <p className="type-meta text-muted-foreground">{C.emptyList}</p> : (
+          {items.length === 0 ? <EmptyState compact icon={Inbox} title={C.emptyList} /> : (
             <ul className="flex flex-col">
               {items.map((it) => (
                 <li data-reveal-group="" key={it} className="group/item flex h-7 items-center justify-between gap-2 type-ui">

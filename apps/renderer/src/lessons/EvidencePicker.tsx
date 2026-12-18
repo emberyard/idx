@@ -1,8 +1,9 @@
+import { Inbox } from 'lucide-react';
 import { LESSONS } from '#config';
 import { useMemo, useState } from 'react';
 import type { LessonEvidence } from '../host/rpc';
 import { useIdx } from '../store/context';
-import { Button, Card, Input, Row } from '../ui';
+import { Button, Card, Input, Row, EmptyState } from '../ui';
 import { collectEvidence, type EvidenceGroup, evidenceKey } from './evidenceSources';
 
 const C = LESSONS.copy.evidence;
@@ -24,7 +25,7 @@ export function EvidencePicker({ sessionId, attached, full, onAdd }: { sessionId
     <Card size="sm" variant="raised" data-evidence-picker className="flex flex-col gap-2">
       <Input aria-label={C.pickerSearch} placeholder={C.pickerSearch} value={filter} maxLength={LESSONS.limits.queryChars} onChange={(e) => setFilter(e.target.value)} />
       {full ? <p className="text-xs text-muted-foreground">{C.maxReached}</p> : null}
-      {shown.length === 0 ? <p className="text-xs text-muted-foreground">{C.nothing}</p> : GROUPS.map((g) => {
+      {shown.length === 0 ? <EmptyState compact icon={Inbox} title={C.nothing} /> : GROUPS.map((g) => {
         const rows = shown.filter((o) => o.group === g);
         if (rows.length === 0) return null;
         return (

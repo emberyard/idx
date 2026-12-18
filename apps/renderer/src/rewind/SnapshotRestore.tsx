@@ -1,10 +1,11 @@
+import { Inbox } from 'lucide-react';
 import { SNAPSHOTS } from '#config';
 import { useState } from 'react';
 import { errorMessage, useAsync } from '../lib/useAsync';
 import { cn } from '../lib/cn';
 import { useLab } from '../store/labs';
 import { useClient, useIdx } from '../store/context';
-import { Button, Check, Skeleton, Truncate } from '../ui';
+import { Button, Check, Skeleton, Truncate, EmptyState } from '../ui';
 import { parsePatch } from '../panel/diff';
 import { UnifiedLines } from '../panel/DiffLines';
 import type { SnapshotPlan, SnapshotRestoreResult } from '../host/rpc';
@@ -108,7 +109,7 @@ function Body({ sessionId, messageId }: { sessionId: string; messageId: string }
 }
 
 function FileList({ sessionId, messageId, plan, left, onToggle, disabled }: { sessionId: string; messageId: string; plan: SnapshotPlan; left: ReadonlySet<string>; onToggle: (path: string) => void; disabled: boolean }) {
-  if (plan.files.length === 0) return <p className="text-xs text-muted-foreground">{C.nothing}</p>;
+  if (plan.files.length === 0) return <EmptyState compact icon={Inbox} title={C.nothing} />;
   return (
     <ul data-testid="snapshot-files" className="flex max-h-72 flex-col gap-1 overflow-y-auto rounded-lg bg-well px-3 py-2 type-code text-well-foreground">
       {plan.files.map((f) => <FileRow key={f.path} sessionId={sessionId} messageId={messageId} file={f} left={left.has(f.path)} onToggle={() => onToggle(f.path)} disabled={disabled} />)}

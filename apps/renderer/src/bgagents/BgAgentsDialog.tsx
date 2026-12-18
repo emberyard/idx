@@ -7,7 +7,7 @@ import { uid } from '../lib/uid';
 import { useClient, useIdx, useIdxStore } from '../store/context';
 import { useLab } from '../store/labs';
 import { projectLabel } from '../store/selectors';
-import { Button, Dialog, toast, Truncate } from '../ui';
+import { Button, Dialog, toast, Truncate, EmptyState } from '../ui';
 import { StopConfirm } from '../ui/StopConfirm';
 import { useBgAgentsView } from './state';
 
@@ -110,7 +110,7 @@ export function BgAgentsDialog() {
     <Dialog open onOpenChange={(o) => { if (!o) close(); }} initialFocusRef={doneBtn} title={C.title(name)} description={C.note}>
       <div className="flex max-h-[70vh] flex-col gap-3 overflow-y-auto p-4" data-bg-agents data-bg-count={shown.length}>
         {message ? <p data-bg-message className="text-sm text-muted-foreground">{message}</p> : null}
-        {!message && res && shown.length === 0 ? <p data-bg-empty className="text-sm text-muted-foreground">{C.empty}</p> : null}
+        {!message && res && shown.length === 0 ? <div data-bg-empty><EmptyState compact icon={SquareTerminal} title={C.empty} /></div> : null}
         {note ? <p role="status" data-bg-note className="text-sm text-foreground">{note}</p> : null}
         {shown.length > 0 ? (
           <ul className="flex flex-col">

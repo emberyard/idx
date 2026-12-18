@@ -9,7 +9,7 @@ import { formatAge, uiPlatform, plainWhen } from '../lib/format';
 import { showHereLabel } from '@idx/protocol/config';
 import { useNow } from '../lib/useNow';
 import { useClient } from '../store/context';
-import { Button, DropdownMenu, IconButton, Tooltip, toast, Truncate } from '../ui';
+import { Button, DropdownMenu, IconButton, Tooltip, toast, Truncate, EmptyState } from '../ui';
 import { CliMark } from '../ui/CliMark';
 import { FoundFoldersDetail } from '../settings/labExtras';
 import { aboutLine, metaLine, unsavedWhy } from './cards';
@@ -172,7 +172,7 @@ export function FoundFoldersPanel({ onCount, compact = false }: { onCount?: (n: 
       {s.partial ? <p role="status" data-found-partial className="px-4 pt-2 text-xs text-muted-foreground">{C.partial}</p> : null}
       {res.cap !== null ? <p className="px-4 pt-2 text-xs text-muted-foreground">{C.limited(res.cap)}</p> : null}
       {res.folders.length === 0 ? (
-        s.running || s.finishedAt === null ? null : <p role="status" data-found-empty className="px-4 py-6 text-sm text-muted-foreground">{C.empty}</p>
+        s.running || s.finishedAt === null ? null : <div data-found-empty className="px-4"><EmptyState compact icon={FolderOpen} title={C.empty} /></div>
       ) : (
         <div role="table" aria-label={C.tab} className="flex min-h-0 flex-1 flex-col">
           <div role="row" className="flex items-center gap-3 border-b border-border px-4 pb-1.5 pt-1 text-xs font-medium text-muted-foreground">
