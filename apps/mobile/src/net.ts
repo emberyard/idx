@@ -119,6 +119,7 @@ export function connect(h: PairedHost): PhoneConnection {
   // IDX-1113: every address is asked in order; the first that answers decides. Unreachable ones are skipped; none answering throws (= try again).
   // IDX-1344: the list can change while the app runs (the Mac sends its current addresses): the probe reads the live one.
   let conn: PhoneConnection | null = null;
+  const refusals = new Map<string, string>();
   const probe = async (): Promise<boolean> => {
     // IDX-1347: the Mac said so inside the seal. A sealed home address is never asked with the token in the clear.
     if (ref.unpaired) return false;
@@ -131,7 +132,10 @@ export function connect(h: PairedHost): PhoneConnection {
       if (sealedPlain(ref, o)) { sealedOnly = true; continue; }
       sawHttp = true;
       try {
-        const r = await fetch(`${o}/`, { method: 'HEAD', headers: auth(ref.host) });
+        // IDX-1693: a dead address must not hold the rest back (the system's own wait is a minute or more).
+        const ctl = typeof AbortController === 'function' ? new AbortController() : null;
+        const abort = ctl ? setTimeout(() => ctl.abort(), PHONE_REMOTE.app.probeMs) : null;
+        const r = await fetch(`${o}/`, { method: 'HEAD', headers: auth(ref.host), ...(ctl ? { signal: ctl.signal } : {}) }).finally(() => { if (abort) clearTimeout(abort); });
         // IDX-1347: plain home Wi-Fi is off on the Mac: still paired, but home needs a sealed pairing. One line says so.
         const plainOff = r.status === PHONE_REMOTE.http.forbidden && wayOf(o) === 'home';
         if (plainOff !== (useApp.getState().plainOffAtHome === true)) useApp.setState({ plainOffAtHome: plainOff });
@@ -165,8 +169,12 @@ export function connect(h: PairedHost): PhoneConnection {
       sock.addEventListener('open', () => { sealRefusals.delete(h.deviceId); notKnown(false); });
       return sock;
     }
-    return new Ws(url, undefined, { headers: auth(ref.host) });
-  }, APP_IDENTITY, CONNECTION_OPTIONS);
+    // IDX-1693: what the platform said when this socket failed, kept for the "why" line (a status or its short error text only).
+    const sock = new Ws(url, undefined, { headers: auth(ref.host) });
+    sock.addEventListener('error', (e) => { refusals.set(url, socketWhy(e)); });
+    sock.addEventListener('open', () => { refusals.delete(url); });
+    return sock;
+  }, APP_IDENTITY, { ...CONNECTION_OPTIONS, refusal: (url) => { const w = refusals.get(url) ?? null; refusals.delete(url); return w === 'closed' ? null : w; } });
   conn.secure = ref;
   return conn;
 }
@@ -205,6 +213,7 @@ const WAY_RANK: Record<Way, number> = { home: 0, tailscale: 1, relay: 2, away: 3
 export const CONNECTION_OPTIONS = {
   tryMs: (url: string) => (wayOf(originOfSocketUrl(url)) === 'home' ? PHONE_REMOTE.app.homeTryMs : PHONE_REMOTE.app.addressTryMs),
   rank: (url: string) => WAY_RANK[wayOf(originOfSocketUrl(url))],
+  way: (url: string) => wayOf(originOfSocketUrl(url)),
   betterEveryMs: PHONE_REMOTE.app.betterEveryMs,
   keepaliveMs: PHONE_REMOTE.app.keepaliveMs,
 };

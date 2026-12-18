@@ -30,6 +30,8 @@ export interface AppState extends CoreState {
   /** `null` while the Keychain is read; `[]` = not paired (the pairing screen). */
   hosts: PairedHost[] | null;
   conn: ConnState;
+  /** IDX-1693: why the last connect attempts failed, in one plain line (null = nothing to say). */
+  connWhy?: string | null;
   /** IDX-1113: how the phone reaches the Mac right now (the address in use); null before the first attempt. */
   way: Way | null;
   route: Route;
