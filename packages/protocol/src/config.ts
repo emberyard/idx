@@ -13592,6 +13592,8 @@ export const ACCOUNTS = {
   },
   copy: {
     meteredBadge: 'Metered',
+    /** IDX-1807.1: the status word when an account's CLI is not on this Mac: names that agent, never a fixed one. */
+    cliMissing: (agent: string): string => `${agent} not found`,
     meterNear: 'Near limit',
     meterFull: 'Limit reached',
     localBadge: 'Local',
