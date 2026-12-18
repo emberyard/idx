@@ -92,10 +92,10 @@ export function RecentChats() {
             <li key={x.id} className="h-10.5">
               <Button variant="ghost" size="sm" data-recent-chat={x.id} data-recent-state={x.state} aria-label={PROJECTS_PAGE.recentOpen(x.title, x.place, age)}
                 onClick={() => { void actions.openChat(x.projectId, x.id); }}
-                className={cn('grid min-h-10.5 w-full min-w-0 grid-cols-[calc(var(--idx-size-spacing)*4.5)_minmax(0,calc(var(--idx-size-spacing)*75))_minmax(0,calc(var(--idx-size-spacing)*36))_minmax(0,1fr)_auto] items-center gap-3 ps-3 pe-3 text-left font-normal type-ui',
+                className={cn('grid min-h-10.5 w-full min-w-0 grid-cols-[minmax(0,calc(var(--idx-size-spacing)*75))_minmax(0,calc(var(--idx-size-spacing)*36))_minmax(0,1fr)_auto] items-center gap-3 ps-3 pe-3 text-left font-normal type-ui',
                   x.state === 'done' ? 'text-subtle-foreground' : 'text-foreground')}>
-                <span className="grid place-items-center">{mark ? <RowMark kind={mark} label={WORD[x.state]} /> : null}</span>
-                <span data-recent-title className="flex min-w-0 items-center gap-2"><RowAgentMark session={x.session} /><span className="min-w-0 truncate">{x.title}</span></span>
+                {/* ticket 1806: the status glyph sits inside the title cell, after the title, so the agent marks and titles share one column on every row. */}
+                <span data-recent-title className="flex min-w-0 items-center gap-2"><RowAgentMark session={x.session} /><span className="min-w-0 truncate">{x.title}</span>{mark ? <span data-recent-mark className="shrink-0"><RowMark kind={mark} label={WORD[x.state]} /></span> : null}</span>
                 {/* ticket 1711: the project, its tab open or closed (a click reopens it), so the latest chats of every project read at a glance. */}
                 <span data-recent-place data-testid="recent-chat-project" className="min-w-0 truncate text-muted-foreground">{x.place}</span>
                 <span data-recent-line className="min-w-0 truncate text-muted-foreground">{step}</span>
