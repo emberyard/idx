@@ -111,6 +111,7 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
   const [reconnects, setReconnects] = useState(0);
   const [queued, setQueued] = useState<readonly string[]>(() => phoneOutbox.replay(id));
   const [refreshing, setRefreshing] = useState(false);
+  const [dropping, setDropping] = useState(false);
   const remember = (t: string) => { phoneOutbox.enqueue(id, t); setQueued(phoneOutbox.replay(id)); };
   useEffect(() => { setQueued(phoneOutbox.replay(id)); }, [id]);
   const [names, setNames] = useState<Record<string, string>>({});
@@ -291,6 +292,24 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
     }
     if (await submit(t, ids)) { setText(''); attach.clear(); }
   };
+  /** IDX-1828 N12: take a queued message back from the Mac. Only a confirmed take-back counts: `cancelled: false` means the agent already read it, so the row stays. */
+  const dropQueued = async (messageId: string): Promise<boolean> => {
+    if (dropping) return false;
+    setDropping(true);
+    setError(null);
+    try {
+      const r = await conn.call('session.cancelQueued', { id, messageId }) as { cancelled?: boolean } | undefined;
+      if (r?.cancelled !== true) { setError(PHONE_WEB.copy.alreadySent); return false; }
+      // Gone from the Mac: drop the row here at once (the store row would otherwise wait for the next refresh).
+      void loadChat(conn, id).catch(() => undefined);
+      return true;
+    } catch {
+      setError(PHONE_WEB.copy.queueChangeFailed);
+      return false;
+    } finally {
+      setDropping(false);
+    }
+  };
   const pickLibrary = async () => {
     try { const got = await pickers.current.library(ATTACH.max - attach.items.length); if (got.length > 0) void attach.add(got); } catch (e) { attach.setNotice(rpcReason(e instanceof Error ? e.message : String(e)).text); }
   };
@@ -400,7 +419,7 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
         <View style={[s.fill, { overflow: 'hidden' }]}>
           <FlatList ref={list} style={s.fill} data={listItems} keyExtractor={(item) => item.key} renderItem={renderItem}
             refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); void loadChat(conn, id).finally(() => setRefreshing(false)); }} tintColor={c['ink-2']} />}
-            ListFooterComponent={<View style={st.footer} onLayout={(e) => { box.current.footerH = e.nativeEvent.layout.height; }}>{working ? <LiveLine messages={messages} cards={cardList} /> : null}{items.some((item) => item.kind === 'user' && item.queued) || queued.length > 0 ? <T style={[TYPE.meta, { color: c['ink-3'] }]}>{PHONE_WEB.copy.willSend}</T> : null}{items.filter((item) => item.kind === 'user' && item.queued).map((item) => <ThreadRow key={item.key} item={item} />)}{queued.map((q, i) => <View key={`${i}:${q}`} style={st.userWrap} testID="queued-bubble"><T style={[TYPE.meta, { color: c['ink-3'] }]}>Queued</T><Bubble testID="queued-bubble-text"><Prose text={q} color={c['foreground-strong']} /></Bubble></View>)}{failed ? <RunFailed onRetry={retry} onAskFix={askFix} /> : null}{first ? null : <ShipCard id={id} conn={conn} working={!!working} result={result} noHead={lastChanged} />}{first && !pinned ? <View ref={cardRef} style={st.flowCard} testID="flow-approval" onLayout={(e) => { box.current.cardY = e.nativeEvent.layout.y; box.current.cardH = e.nativeEvent.layout.height; showDecision(); measureCardGap(); }}><Approval key={first.id} p={first} sessionId={id} conn={conn} more={pending.length - 1} /></View> : null}{first && !pinned ? <ShipCard id={id} conn={conn} working={!!working} result={result} compact /> : first ? null : answeredHere.current ? <NextWaiting sessionId={id} /> : null}</View>}
+            ListFooterComponent={<View style={st.footer} onLayout={(e) => { box.current.footerH = e.nativeEvent.layout.height; }}>{working ? <LiveLine messages={messages} cards={cardList} /> : null}{items.some((item) => item.kind === 'user' && item.queued) || queued.length > 0 ? <T style={[TYPE.meta, { color: c['ink-3'] }]}>{PHONE_WEB.copy.willSend}</T> : null}{items.filter((item) => item.kind === 'user' && item.queued).map((item) => <View key={item.key} testID={`queued-${item.key}`}><ThreadRow item={item} /><View style={st.queueActions}><TextButton inline label={PHONE_WEB.copy.editQueued} disabled={dropping || !online} onPress={() => { void dropQueued(item.key).then((ok) => { if (ok && item.kind === 'user') setText((cur) => (cur.trim() ? `${cur.trimEnd()}\n${item.text}` : item.text)); }); }} testID={`queue-edit-${item.key}`} /><TextButton inline label={PHONE_WEB.copy.removeQueued} disabled={dropping || !online} onPress={() => { void dropQueued(item.key); }} testID={`queue-remove-${item.key}`} /></View></View>)}{queued.map((q, i) => <View key={`${i}:${q}`} style={st.userWrap} testID="queued-bubble"><T style={[TYPE.meta, { color: c['ink-3'] }]}>Queued</T><Bubble testID="queued-bubble-text"><Prose text={q} color={c['foreground-strong']} /></Bubble></View>)}{failed ? <RunFailed onRetry={retry} onAskFix={askFix} /> : null}{first ? null : <ShipCard id={id} conn={conn} working={!!working} result={result} noHead={lastChanged} />}{first && !pinned ? <View ref={cardRef} style={st.flowCard} testID="flow-approval" onLayout={(e) => { box.current.cardY = e.nativeEvent.layout.y; box.current.cardH = e.nativeEvent.layout.height; showDecision(); measureCardGap(); }}><Approval key={first.id} p={first} sessionId={id} conn={conn} more={pending.length - 1} /></View> : null}{first && !pinned ? <ShipCard id={id} conn={conn} working={!!working} result={result} compact /> : first ? null : answeredHere.current ? <NextWaiting sessionId={id} /> : null}</View>}
             contentContainerStyle={[st.thread, { paddingBottom: SPACE.xl }]} keyboardDismissMode="interactive" testID="chat-thread"
             // Small batches often (a long answer is costly to mount), and a wider window rendered ahead while idle, so scrolling meets rows already built.
             initialNumToRender={PHONE_CHAT_V2.virtualInitial} maxToRenderPerBatch={LIST_BATCH} updateCellsBatchingPeriod={LIST_BATCH_MS} windowSize={LIST_WINDOW}
@@ -651,6 +670,7 @@ const st = StyleSheet.create({
   footer: { gap: SPACE.md },
   agent: { gap: SPACE.md },
   userWrap: { alignItems: 'flex-end', gap: SPACE.xs },
+  queueActions: { flexDirection: 'row', justifyContent: 'flex-end', gap: SPACE.lg },
   noteWrap: { maxWidth: '85%', gap: SPACE.xs, alignItems: 'flex-end' },
   noteTap: { minHeight: HIT, justifyContent: 'center' },
   commentRow: { flexDirection: 'row', gap: SPACE.sm, alignItems: 'baseline' },
