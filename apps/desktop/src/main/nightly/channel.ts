@@ -43,6 +43,17 @@ export function applyFailure(home: string, stagedSha: string | undefined): Night
 
 export interface Activity { pid: number; at: number; focused: boolean; lastFocusedAt: number; chats: number; jobs: number }
 
+/**
+ * IDX-1603: what the update script reads as "running". The power-blocker snapshot counts only chats that are Working and tracked jobs; the quit
+ * guard's answer (`activeChatLabels`) also names chats waiting on the person and idle chats with helpers or background jobs still running. An
+ * update cuts all of those, so the larger count wins. `labels` is null when the host could not say (a failed or timed-out check): that reads as
+ * one busy chat, never as nothing, so an unattended update waits.
+ */
+export function busyCounts(snapshot: { chats: number; jobs: number }, labels: readonly string[] | null): { chats: number; jobs: number } {
+  const cut = labels === null ? 1 : labels.length;
+  return { chats: Math.max(snapshot.chats, cut), jobs: snapshot.jobs };
+}
+
 /** Written every `activityEveryMs`; the update script installs by itself only when this says nobody is using Nightly. */
 export function writeActivity(home: string, a: Activity): void {
   try {
