@@ -80,4 +80,25 @@ describe('IDX-757 context snapshots', () => {
     expect(svc.view('s1')?.current?.reason).toBe('compaction');
     env.cleanup();
   });
+
+  it('IDX-1834: an ordinary turn never re-reads the session file for the compaction summary, and carries the last one forward', async () => {
+    const env = makeTestEnv();
+    let reads = 0;
+    let now = 1_000;
+    const svc = new ContextChanges({
+      db: env.deps.db, now: () => now, log: () => undefined,
+      allowed: () => true,
+      tokens: () => ({ used: 1, max: 2 }),
+      map: async () => null,
+      memoryIds: () => [],
+      summary: async () => { reads += 1; return 'Kept the plan.'; },
+      cli: () => 'claude',
+    });
+    await svc.take('s1', 'compaction');
+    expect(reads).toBe(1);
+    for (let i = 0; i < 20; i++) { now += 10; await svc.take('s1', 'turn'); }
+    expect(reads).toBe(1);
+    expect(svc.view('s1')?.current?.compactionSummary).toBe('Kept the plan.');
+    env.cleanup();
+  });
 });

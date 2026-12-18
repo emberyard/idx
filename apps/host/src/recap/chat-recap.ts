@@ -107,9 +107,10 @@ export class ChatRecapReader {
     return null;
   }
 
-  /** The newest PR link the chat mentions, and whether the chat merged it itself. */
+  /** The newest PR link the chat mentions, and whether the chat merged it itself. Reads only the newest `RECAP.scanRows` rows. */
   private pr(id: string): RecapPr | null {
-    const rows = this.db.prepare(`SELECT parts FROM messages WHERE session_id = ? AND parts LIKE '%github.com/%/pull/%' ORDER BY ts DESC, rowid DESC LIMIT 40`).all(id) as Array<{ parts: string }>;
+    const rows = this.db.prepare(`SELECT parts FROM (SELECT parts, ts, rowid AS r FROM messages WHERE session_id = ? ORDER BY ts DESC, rowid DESC LIMIT ?)
+      WHERE parts LIKE '%github.com/%/pull/%' ORDER BY ts DESC, r DESC LIMIT 40`).all(id, RECAP.scanRows) as Array<{ parts: string }>;
     let url: string | null = null;
     let number: number | undefined;
     for (const r of rows) {
@@ -124,30 +125,39 @@ export class ChatRecapReader {
     return { url: link,...(number !== undefined ? { number } : merge?.number !== undefined ? { number: merge.number } : {}), merged, ...(merged ? { mergedAt: merge!.at } : {}) };
   }
 
-  /** `gh pr merge` calls (not `--auto`) whose result did not fail, newest per chat. `ids` = only these chats; absent = every live chat. */
+  /**
+   * `gh pr merge` calls (not `--auto`) whose result did not fail, newest per chat. `ids` = only these chats; absent = every live chat.
+   * IDX-1834: per chat, the newest rows only (`RECAP.scanRows`), merge commands newest first, and the first one with a successful result wins.
+   * A result is read from the few rows after its call through the (session, ts) index, never by a text scan of the whole chat per call.
+   */
   private merges(ids?: readonly string[]): Map<string, { at: number; number?: number; url?: string }> {
-    const where = ids ? `m.session_id IN (${ids.map(() => '?').join(',')})` : 's.archived = 0';
-    const rows = this.db.prepare(`SELECT m.session_id AS sid, m.parts, m.ts FROM messages m JOIN sessions s ON s.id = m.session_id
-      WHERE ${where} AND m.role = 'assistant' AND m.parts LIKE '%pr merge%' ORDER BY m.ts`).all(...(ids ?? [])) as Array<{ sid: string; parts: string; ts: number }>;
-    const uses = new Map<string, ToolUse[]>();
-    for (const r of rows) {
-      for (const p of parseParts(r.parts)) {
-        if (p.type !== 'tool_use' || typeof p.id !== 'string') continue;
-        const input = p.input as { command?: unknown } | undefined;
-        const command = typeof input?.command === 'string' ? input.command : '';
-        if (!RECAP.mergeCommand.test(command) || RECAP.mergeAuto.test(command)) continue;
-        uses.set(r.sid, [...(uses.get(r.sid) ?? []), { id: p.id, command, ts: r.ts }]);
-      }
-    }
+    const sids = ids ?? (this.db.prepare('SELECT id FROM sessions WHERE archived = 0').all() as Array<{ id: string }>).map((r) => r.id);
     const out = new Map<string, { at: number; number?: number; url?: string }>();
-    for (const [sid, list] of uses) {
-      for (const u of list) {
-        const res = this.db.prepare(`SELECT parts, ts FROM messages WHERE session_id = ? AND parts LIKE ? ORDER BY ts LIMIT 5`).all(sid, `%"tool_result"%${u.id}%`) as Array<{ parts: string; ts: number }>;
-        const hit = res.flatMap((r) => parseParts(r.parts).filter((p) => p.type === 'tool_result' && p.id === u.id).map((p) => ({ p, ts: r.ts })))[0];
-        if (!hit || hit.p.isError === true) continue;
-        const urlHit = firstMatch(RECAP.prPattern, u.command);
-        const num = /\bgh\s+pr\s+merge\s+#?(\d+)\b/.exec(u.command)?.[1] ?? urlHit?.[1];
-        out.set(sid, { at: hit.ts, ...(num ? { number: Number(num) } : {}), ...(urlHit ? { url: urlHit[0] } : {}) });
+    const newest = this.db.prepare(`SELECT parts, ts FROM (SELECT parts, ts, role, rowid AS r FROM messages WHERE session_id = ? ORDER BY ts DESC, rowid DESC LIMIT ?)
+      WHERE role = 'assistant' AND parts LIKE '%pr merge%' ORDER BY ts DESC, r DESC LIMIT ?`);
+    const after = this.db.prepare(`SELECT parts, ts FROM (SELECT parts, ts FROM messages WHERE session_id = ? AND ts >= ? ORDER BY ts LIMIT ?) WHERE parts LIKE ?`);
+    for (const sid of sids) {
+      const rows = newest.all(sid, RECAP.scanRows, RECAP.mergeCandidates) as Array<{ parts: string; ts: number }>;
+      let tried = 0;
+      search: for (const r of rows) {
+        const uses: ToolUse[] = [];
+        for (const p of parseParts(r.parts)) {
+          if (p.type !== 'tool_use' || typeof p.id !== 'string') continue;
+          const input = p.input as { command?: unknown } | undefined;
+          const command = typeof input?.command === 'string' ? input.command : '';
+          if (!RECAP.mergeCommand.test(command) || RECAP.mergeAuto.test(command)) continue;
+          uses.push({ id: p.id, command, ts: r.ts });
+        }
+        for (const u of uses.reverse()) {
+          if (++tried > RECAP.mergeCandidates) break search;
+          const res = after.all(sid, u.ts, RECAP.resultRows, `%"tool_result"%${u.id}%`) as Array<{ parts: string; ts: number }>;
+          const hit = res.flatMap((x) => parseParts(x.parts).filter((p) => p.type === 'tool_result' && p.id === u.id).map((p) => ({ p, ts: x.ts })))[0];
+          if (!hit || hit.p.isError === true) continue;
+          const urlHit = firstMatch(RECAP.prPattern, u.command);
+          const num = /\bgh\s+pr\s+merge\s+#?(\d+)\b/.exec(u.command)?.[1] ?? urlHit?.[1];
+          out.set(sid, { at: hit.ts, ...(num ? { number: Number(num) } : {}), ...(urlHit ? { url: urlHit[0] } : {}) });
+          break search;
+        }
       }
     }
     return out;

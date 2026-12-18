@@ -13,14 +13,14 @@ import { finishedChats } from '../openNow/model';
 import { askPutAwayFinished, useOpenNow } from '../openNow/state';
 import type { ChatOptions, EffortId, Message, Permission, Profile, Project, RewindMode, RewindResult, Session } from '../host/rpc';
 import { withModels } from '../composer/switcher/carry';
-import type { AttachmentRef, HostClient, OutsideChat, OutsideCli, PanelTab, PermissionAnswerExtra, PermissionDecision, PermissionMode, PhoneState, SendDelivery, TerminalChat } from '../host/rpc';
+import type { AttachmentRef, HostClient, RpcMap, OutsideChat, OutsideCli, PanelTab, PermissionAnswerExtra, PermissionDecision, PermissionMode, PhoneState, SendDelivery, TerminalChat } from '../host/rpc';
 import { type DockedView, preload, type ViewSpec } from '../host/preload';
-import { claudeNotFoundDetail, cliNotFound } from '../host/client';
+import { claudeNotFoundDetail, cliNotFound, isConnectionClosed } from '../host/client';
 import { plural } from '../lib/format';
 import { uid } from '../lib/uid';
 import { REMOTE_HOST } from '@idx/protocol/config-remote-host';
 import { useHostUi } from '../host/hostSession';
-import { toast } from '../ui/Toast';
+import { dismissSessionToasts, toast } from '../ui/Toast';
 import { redactCliOutput } from '@idx/protocol/observability';
 import { plainSendFailure, plainStop } from '../lib/plainError';
 import { useCloseConfirm } from '../shell/closeProjectConfirm';
@@ -447,6 +447,23 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
   const fail = (title: string) => (e: unknown) => {
     // ticket 1434: a CLI's output (launch line, chat token) never reaches a toast; a raw stop reads as its plain reason.
     toast({ title, description: plainStop(redactCliOutput(plainSendFailure(e instanceof Error ? e.message : String(e)))), tone: 'error' });
+  };
+  /**
+   * ticket 1834: an idempotent call that hit a closed socket (the host restarting) waits for the reconnect and goes again once, silently.
+   * Only a second failure reaches the caller (and its toast).
+   */
+  const callAfterReconnect = async <M extends keyof RpcMap>(method: M, params: RpcMap[M]['params']): Promise<RpcMap[M]['result']> => {
+    try {
+      return await client.call(method, params);
+    } catch (e) {
+      if (!isConnectionClosed(e)) throw e;
+      await new Promise<void>((resolve) => {
+        let off: () => void = () => undefined;
+        const timer = setTimeout(() => { off(); resolve(); }, RENDERER.reconnect.retryWaitMs);
+        off = client.onStatus((st) => { if (st === 'open') { clearTimeout(timer); off(); resolve(); } });
+      });
+      return client.call(method, params);
+    }
   };
   /** Why the last newSession / newChat / sendNow failed (read by `send` to tell the composer). */
   let lastFailure: unknown = null;
@@ -1247,8 +1264,9 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
   const bumpArchive = () => set((s) => ({ archiveRev: s.archiveRev + 1 }));
   const commitArchive = async (sessionId: string) => {
     pendingArchives.delete(sessionId);
+    dismissSessionToasts(sessionId);
     try {
-      const s = await client.call('session.archive', { sessionId });
+      const s = await callAfterReconnect('session.archive', { sessionId });
       if (s) putSession(s);
       else { const cur = get().sessions[sessionId]; if (cur) putSession({ ...cur, archived: true }); }
       bumpArchive();
@@ -1741,7 +1759,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       const put = (p: Project) => set((s) => ({ projects: { ...s.projects, [p.id]: p } }));
       put({ ...before, name });
       try {
-        const p = await client.call('project.rename', { projectId, name });
+        const p = await callAfterReconnect('project.rename', { projectId, name });
         if (p) put(p);
       } catch (e) {
         put(before);
@@ -1993,7 +2011,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       if (!before || !title || title === before.title) return;
       putSession({ ...before, title });
       try {
-        const s = await client.call('session.rename', { sessionId, title });
+        const s = await callAfterReconnect('session.rename', { sessionId, title });
         if (s) putSession(s);
       } catch (e) {
         putSession(before);
@@ -2840,7 +2858,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       if (foldCard) useDismissedErrors.getState().mark(sessionId, failed?.lastError ?? '');
       set({ attention: before.filter((a) => a.sessionId !== sessionId) });
       try {
-        await client.call('attention.dismiss', { sessionId });
+        await callAfterReconnect('attention.dismiss', { sessionId });
       } catch (e) {
         if (foldCard) useDismissedErrors.getState().clear(sessionId);
         if (item) set((s) => (s.attention.some((a) => a.sessionId === sessionId) ? {} : { attention: [...s.attention, item] }));
