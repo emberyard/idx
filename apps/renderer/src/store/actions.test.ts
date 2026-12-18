@@ -6,6 +6,7 @@ import { createFakeHost } from '../test/fakeHost';
 import { getPreloadMock as pm } from '../test/preloadMock';
 import { makeAttention, makeMessage, makeProject, makeSession, textPart } from '../test/fixtures';
 import { createActions } from './actions';
+import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
 import { adoptFromMain } from './adoptEcho';
 import { DEFAULT_SIZES } from '../shell/layout';
 import { createIdxStore } from './store';
@@ -873,5 +874,33 @@ describe('addFolders errors', () => {
     host.handlers['project.create'] = () => Promise.reject(new Error('disk full'));
     await actions.addFolders(['/code/site']);
     expect(useToasts.getState().items[0]).toMatchObject({ title: "Couldn't add site", description: 'disk full' });
+  });
+
+  it('IDX-1834: a dismiss that hits a closed socket waits for the reconnect and retries once, with no toast', async () => {
+    const { store, host, actions } = setup('idle');
+    store.setState({ attention: [makeAttention({ sessionId: 's1' })] });
+    let n = 0;
+    host.handlers['attention.dismiss'] = () => { n += 1; if (n === 1) throw new RpcError(RpcErrorCode.Closed, 'Connection closed'); return undefined as never; };
+    useToasts.setState({ items: [] });
+    const p = actions.dismissAttention('s1');
+    await new Promise((r) => setTimeout(r, 0));
+    host.setStatus('open');
+    await p;
+    expect(n).toBe(2);
+    expect(useToasts.getState().items).toHaveLength(0);
+    expect(store.getState().attention).toHaveLength(0);
+  });
+
+  it('IDX-1834: a dismiss that fails again after the reconnect restores the item and toasts once', async () => {
+    const { store, host, actions } = setup('idle');
+    store.setState({ attention: [makeAttention({ sessionId: 's1' })] });
+    host.handlers['attention.dismiss'] = () => { throw new RpcError(RpcErrorCode.Closed, 'Connection closed'); };
+    useToasts.setState({ items: [] });
+    const p = actions.dismissAttention('s1');
+    await new Promise((r) => setTimeout(r, 0));
+    host.setStatus('open');
+    await p;
+    expect(store.getState().attention).toHaveLength(1);
+    expect(useToasts.getState().items.map((t) => t.title)).toEqual(["Couldn't dismiss"]);
   });
 });

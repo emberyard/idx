@@ -6,6 +6,10 @@ import { navFromSaved } from '../store/nav';
 import { historyFromSaved } from '../store/chatHistory';
 import { createRpcClient, RpcErrorCode, type RpcClient, type WebSocketLike } from '@idx/protocol/rpc';
 
+/** IDX-1834: the call failed because the host socket was down (a restart), not because the host refused it. */
+export const isConnectionClosed = (e: unknown): boolean =>
+  typeof e === 'object' && e !== null && (e as { code?: unknown }).code === RpcErrorCode.Closed;
+
 /** ticket 46: the host found no usable `claude` CLI (start, quick start or send). The UI offers install / set path. */
 export const isClaudeNotFound = (e: unknown): boolean =>
   typeof e === 'object' && e !== null && (e as { code?: unknown }).code === RpcErrorCode.ClaudeNotFound;
