@@ -194,7 +194,17 @@ export const PHONE_WEB = {
       mentionHint: 'Type @ and part of a file name. The agent finds it in the project.',
       paste: 'Paste',
       pasteHint: 'What you copied on this device.',
-      filesOnMac: 'Pictures and files are added on your Mac.',
+      filesOnMac: 'Files are added on your Mac.',
+      /** IDX-1817 W-02: Add > Photo. The picture is shrunk on the phone, sent to the Mac, shown as a thumbnail, and goes with the next message. */
+      photo: 'Photo',
+      photoHint: 'Choose a picture from this device.',
+      photoLabel: (n: number): string => `Picture ${n}`,
+      photoRemove: 'Remove picture',
+      photoSending: 'Sending picture…',
+      photoMax: (n: number): string => `A message can carry ${n} pictures.`,
+      /** The longest side a picture is shrunk to before it is sent, and the JPEG quality (0 to 1). */
+      photoLongEdgePx: 2048,
+      photoQuality: 0.8,
     },
     /** IDX-1256: the right pane on a tablet or a computer before a chat is chosen. */
     split: {
