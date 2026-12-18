@@ -12,7 +12,7 @@ let pendingTap: { url: string; at: number } | null = null;
 self.addEventListener('install', () => { void self.skipWaiting(); });
 self.addEventListener('activate', (e) => {
   // IDX-1694: older shell caches go; the page and files of this build are kept as they are fetched.
-  e.waitUntil(Promise.all([self.clients.claim(), caches.keys().then((names) => Promise.all(names.filter((n) => n.startsWith('idx-shell-') && n !== SHELL_CACHE).map((n) => caches.delete(n))))]));
+  e.waitUntil(Promise.all([self.clients.claim(), (typeof caches === 'undefined' ? Promise.resolve([] as string[]) : caches.keys()).then((names) => Promise.all(names.filter((n) => n.startsWith('idx-shell-') && n !== SHELL_CACHE).map((n) => caches.delete(n))))]));
 });
 
 /** IDX-1694: the start page and built files answer from the kept copy when the Mac is slow, so a Home Screen launch is never blank. */
