@@ -9,7 +9,7 @@ import { fitModelName, fontOf, measureText, roomOf, useFontsVersion } from './ta
  * and quantisation are what tell two long names apart: `hf.co/acme…instruct-GGUF:Q5_K_M`). The letters a search matched are marked in what
  * is shown. The accessible name, and a copy, are always the whole name. Same measuring as `MiddleText` (ticket 1338).
  */
-export function ModelName({ text, query, className }: { text: string; query?: string | undefined; className?: string }) {
+export function ModelName({ text, query, className, lead }: { text: string; query?: string | undefined; className?: string; /** ticket 1824: a leading word another chip already says (the harness); it is the first part cut. */ lead?: string | undefined }) {
   const box = useRef<HTMLSpanElement>(null);
   const shownRef = useRef<HTMLSpanElement>(null);
   const [shown, setShown] = useState(text);
@@ -22,13 +22,13 @@ export function ModelName({ text, query, className }: { text: string; query?: st
       if (el.clientWidth <= 0) { setShown(text); return; }
       avail.current = roomOf(el);
       const font = fontOf(el);
-      setShown(fitModelName(text, avail.current, (s) => measureText(s, font)));
+      setShown(fitModelName(text, avail.current, (s) => measureText(s, font), lead));
     };
     fit();
     const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(fit);
     ro?.observe(el);
     return () => ro?.disconnect();
-  }, [text, fonts]);
+  }, [text, fonts, lead]);
   // Rule (ticket 1338): no letter is ever half hidden. If the drawn text still runs past the room (the canvas measured it a little
   // narrower than it paints), cut again by the excess.
   useLayoutEffect(() => {
@@ -42,10 +42,10 @@ export function ModelName({ text, query, className }: { text: string; query?: st
       const drawn = t.getBoundingClientRect().width;
       const ratio = Math.max(1, drawn / Math.max(1, measureText(shown, font)));
       avail.current = el.getBoundingClientRect().width - 1;
-      const next = fitModelName(text, avail.current, (s) => measureText(s, font) * ratio);
+      const next = fitModelName(text, avail.current, (s) => measureText(s, font) * ratio, lead);
       if (next !== shown) setShown(next);
     }
-  }, [shown, text, fonts]); // a web font that loaded after the first fit paints wider than the fallback it was measured in
+  }, [shown, text, fonts, lead]); // a web font that loaded after the first fit paints wider than the fallback it was measured in
   const cut = shown !== text;
   const marks = query ? modelMatchMarks(query, shown) : [];
   return (

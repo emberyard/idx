@@ -63,7 +63,7 @@ describe('ticket 1707: one composer row for every harness', () => {
       seen[`${id}/${surface}`] = slotOrder();
       r.unmount();
     }
-    for (const [key, order] of Object.entries(seen)) expect({ key, order }).toEqual({ key, order: SLOTS });
+    for (const [key, order] of Object.entries(seen)) expect([{ key, order: SLOTS }, { key, order: SLOTS.filter((x) => x !== 'account') }]).toContainEqual({ key, order }); // ticket 1824: a sole account named like its harness (Gemini) leaves the account word out
   });
 
   it('the picker words carry no usage text', async () => {

@@ -58,7 +58,8 @@ describe('ticket 472: agent chip first, named by the agent', () => {
   });
   it('ticket 1707: the Antigravity card has the same row (IDX-734: its Mode menu included)', async () => {
     renderWithIdx(<AntigravityStart />, { client: host(CLAUDE), state: draftState('agy') as never });
-    await waitFor(() => expect(order()).toEqual(['mode', 'harness', 'account', 'model', 'effort']));
+    // ticket 1824: a sole account named like its harness leaves the account word out.
+    await waitFor(() => expect(order()).toEqual(['mode', 'harness', 'model', 'effort']));
     expect(screen.getByRole('button', { name: 'Agent: Antigravity' })).toBeInTheDocument();
   });
   for (const [id, cli] of [['personal', 'claude'], ['gem', 'gemini'], ['agy', 'antigravity'], ['grok', 'grok'], ['cur', 'cursor']] as const) {

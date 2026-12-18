@@ -59,6 +59,8 @@ interface Entry {
   cap?: string | undefined;
   low: boolean;
   reached: boolean;
+  /** ticket 1820: a reached row says when it resets (or that no time was reported). */
+  reachedText?: string | undefined;
   /** Ticket 1649: the CLI's own words when it refused this account. */
   refusal: string | undefined;
 }
@@ -104,7 +106,7 @@ export function useAccountChoices({ ownAgentOnly = false }: { /** ticket 1707: t
       const note = row.left !== undefined || reach ? undefined : capabilitiesOf(p).billing === 'per-token' ? T.payPerUse : isLocalAccount(p) ? C.localMeta : T.notReported;
       // ticket 1672: the row is the all-models figure (model '' binds no per-model window); a model's own cap is the quiet note.
       const cap = modelCaps[p.id];
-      return { cap: cap?.model ? LIMIT_REACHED.copy.modelTitle(cap.model, cap.resetsAt !== undefined ? whenText(cap.resetsAt, now) : null) : undefined, profile: p, name: accountTag(p, offered) ?? agentNameOf(p), plan: planOf(details[p.id]), left: reach ? 0 : row.left, resetIn: row.resetIn, windowShort: row.windowShort ?? row.window, resetDate: row.resetDate, bar: reach ? limitBar({ percent: 100, reached: true }) : tight && row.left !== undefined ? limitBarOf(tight) : undefined, useFirst: reach ? false : useFirst, note, low: reach ? false : row.low, reached: reach ? true : row.reached, refusal: undefined };
+      return { cap: cap?.model ? LIMIT_REACHED.copy.modelTitle(cap.model, cap.resetsAt !== undefined ? whenText(cap.resetsAt, now) : null) : undefined, profile: p, name: accountTag(p, offered) ?? agentNameOf(p), plan: planOf(details[p.id]), left: reach ? 0 : row.left, resetIn: row.resetIn, windowShort: row.windowShort ?? row.window, resetDate: row.resetDate, bar: reach ? limitBar({ percent: 100, reached: true }) : tight && row.left !== undefined ? limitBarOf(tight) : undefined, useFirst: reach || row.reached ? false : useFirst, note, low: reach ? false : row.low, reached: reach ? true : row.reached, reachedText: reach || row.reached ? MODEL_SWITCHER.copy.limit.limited(reach?.resetsAt !== undefined ? whenText(reach.resetsAt, now) : row.resetDate ?? null) : undefined, refusal: undefined };
     };
     const by = new Map<string, Group>();
     for (const p of pool) {
@@ -169,7 +171,7 @@ export function AccountList({ choices, onPicked, heading, footer }: { choices: A
           </div>
           {g.entries.map((a) => {
             const inUse = a.profile.id === profile.id;
-            const figure = a.refusal !== undefined ? `${ACCOUNT_REFUSED.short} \u00b7 ${a.refusal}` : a.reached ? C.reached : a.left !== undefined ? C.left(a.windowShort ?? '', a.left, a.resetDate) : (a.note ?? '');
+            const figure = a.refusal !== undefined ? `${ACCOUNT_REFUSED.short} \u00b7 ${a.refusal}` : a.reached ? (a.reachedText ?? C.reached) : a.left !== undefined ? C.left(a.windowShort ?? '', a.left, a.resetDate) : (a.note ?? '');
             const toneText = a.refusal !== undefined || a.reached ? limitTextTone('reached') : a.low ? limitTextTone('near') : 'text-muted-foreground';
             return (
               <Row key={a.profile.id} variant="selectable" size="lg" title={a.name} titleData={{ 'data-account-name': '' }} selected={inUse} onClick={() => { onPicked(); choices.choose(a.profile); }}
@@ -180,7 +182,7 @@ export function AccountList({ choices, onPicked, heading, footer }: { choices: A
                   <span className="flex min-w-0 flex-wrap items-center gap-x-2">
                     <Tooltip label={a.left !== undefined && !a.reached && a.refusal === undefined ? C.leftHover(a.windowShort ?? '', a.left, a.resetIn, a.resetDate) : figure}><span data-account-left className={cn('type-meta tabular-nums', toneText)}>{figure}</span></Tooltip>
                     {a.cap ? <span data-account-model-cap className="type-meta text-muted-foreground">{a.cap}</span> : null}
-                    {a.useFirst ? <span data-account-use-first className="rounded-full border border-border px-1.5 type-caption text-foreground">{T.useBefore}</span> : null}
+                    {a.useFirst && !a.reached ? <span data-account-use-first className="rounded-full border border-border px-1.5 type-caption text-foreground">{T.useBefore}</span> : null}
                   </span>
                 </span>}
                 controlProps={{ role: 'radio', 'aria-checked': inUse, 'aria-label': C.rowAria(a.name, a.plan ?? null, figure, inUse), 'data-account-row': a.profile.id, 'data-in-use': inUse ? '' : undefined }} />

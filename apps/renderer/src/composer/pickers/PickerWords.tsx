@@ -13,6 +13,7 @@ import { Button, Popover, Row, Tooltip } from '../../ui';
 import { chipModel, isAutoChoice, shortModelName, useChatModels } from '../models';
 import { menuFor } from '../switcher/switcherModel';
 import { needsBilledConfirm } from '../billedModel';
+import { accountControlShown } from '../switcher/accountChoices';
 import { AccountList, AccountMark, useAccountChoices, type AccountChoices } from '../switcher/AccountChip';
 import { SwitchChip, useModelLabel, useSwitcher } from '../switcher/ModelSwitcher';
 import { EffortList, useEffortWord } from './EffortPicker';
@@ -139,6 +140,7 @@ export const PickerWords = memo(function PickerWords({ scope, modelAnchor, merge
   const hiddenModel = useRef<HTMLButtonElement>(null);
   const side = chatId === null ? 'bottom' : 'top';
   const accountName = h.profile ? accountShortLabel(h.profile, h.profiles) : MODEL_SWITCHER.copy.account.menuLabel;
+  const sameAsHarness = h.profile !== undefined && accountName.trim().toLowerCase() === h.name.trim().toLowerCase() && !accountControlShown(h.profiles, h.profile);
   const mark = h.profile ? <AccountMark profile={h.profile} /> : null;
   const modelName = shortModelName(useModelLabel());
   const dialogs = (
@@ -182,8 +184,8 @@ export const PickerWords = memo(function PickerWords({ scope, modelAnchor, merge
   return (
     <div role="group" aria-label={K.group} data-picker-words className="flex min-w-0 shrink items-center gap-0.5">
       <Word id="harness" label={K.harness} value={h.name} open={which === 'harness'} onClick={() => toggle('harness')} anchor={harnessRef}>{mark}</Word>
-      <Dot />
-      <Word id="account" label={K.account} value={accountName} open={which === 'account'} onClick={() => toggle('account')} anchor={accountRef} />
+      {/* ticket 1824: the only account is named like its harness ("Gemini · Gemini · Gemini 4 Neon"): the account word adds nothing, so it is left out (with several accounts it stays: it is how one is chosen). */}
+      {sameAsHarness ? null : <><Dot /><Word id="account" label={K.account} value={accountName} open={which === 'account'} onClick={() => toggle('account')} anchor={accountRef} /></>}
       <Dot />
       <SwitchChip scope={scope} anchorRef={modelAnchor} />
       <Dot />
