@@ -6,7 +6,7 @@ import { BrandIcon } from '../ui/BrandIcon';
 import { earlierLegs, type EarlierLeg } from '../chat/EarlierParts';
 import { latestUsage } from '../chat/usage';
 import { modelLabel } from '../composer/models';
-import { GitBranch, Laptop } from 'lucide-react';
+import { ChevronDown, GitBranch, Laptop } from 'lucide-react';
 import { type MouseEvent, useMemo, useRef, useState } from 'react';
 import { resetText } from '../accounts/meta';
 import { accountTag, withAccount } from '../accounts/shortName';
@@ -26,6 +26,7 @@ import { runningChatAgents, useChatAgents } from '../chat/chatAgents';
 import { liveStepText } from '../chat/ToolStep';
 import { isMasterShown, useMasterOn } from '../master/useMaster';
 import { Button, IconButton, Switch, TextLink, Tabs, Truncate } from '../ui';
+import { splitTabs, tabsToShow, useStripRoom } from '../ui/TabOverflow';
 import { DropdownMenu, type MenuEntry } from '../ui/DropdownMenu';
 import { menuModel } from '../ui/menuModel';
 import { useChatRoster } from '../agentruns/useRoster';
@@ -55,7 +56,7 @@ export function ChatInfoView() {
 
 export function ChatInfo({ sessionId }: { sessionId: string }) {
   return (
-    <div data-testid="chat-info" aria-label={CHAT_INFO.label} className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain px-4.5 pb-4">
+    <div data-testid="chat-info" aria-label={CHAT_INFO.label} className="flex min-h-0 min-w-0 flex-1 flex-col overflow-x-hidden overflow-y-auto overscroll-contain px-4.5 pb-4">
       <TopLine sessionId={sessionId} />
       <InfoTabs sessionId={sessionId} />
     </div>
@@ -178,19 +179,28 @@ function InfoTabs({ sessionId }: { sessionId: string }) {
   const hiddenIds = usePrefs((p) => p.infoTabHidden);
   const { counts } = useChatRoster(sessionId);
   const failedJobs = useBackgroundFailed(sessionId);
-  const [menu, setMenu] = useState<{ kind: 'tab'; id: InfoTab } | { kind: 'hidden' } | null>(null);
+  const [menu, setMenu] = useState<{ kind: 'tab'; id: InfoTab } | { kind: 'hidden' } | { kind: 'more' } | null>(null);
   const anchor = useRef<HTMLElement | null>(null);
+  // ticket 1805: the tabs that do not fit fold into More (the same measured strip as the panel's other tab rows), never cut to "Cont".
+  const [stripEl, setStripEl] = useState<HTMLDivElement | null>(null);
+  const stripRef = useMemo(() => ({ current: stripEl }), [stripEl]);
+  const strip = useStripRoom(stripRef);
+  const moreShown = useRef(false);
   const masterWork = isMasterShown(session, masterOn);
   const workNeedsYou = counts.needs > 0 || failedJobs > 0;
   const layout = { infoTabOrder: order, infoTabHidden: hiddenIds };
   const tabs = shownTabs(layout, { masterWork, workNeedsYou });
   const hidden = hiddenTabs(layout, tabs, masterWork);
   const tab: InfoTab = stored !== null && tabs.includes(stored) ? stored : tabs[0]!;
+  const fit = splitTabs(tabs.map((t) => ({ id: t })), tab, tabsToShow(tabs.length, strip.room, INFO_TABS_LAYOUT.tabMinPx, strip.gap, tabs.length, moreShown.current));
+  moreShown.current = fit.overflow.length > 0;
   if (!session) return null;
   const T = CHAT_INFO.tabs;
   const L = INFO_TABS_LAYOUT.copy;
   const label = (t: InfoTab): string => T[t];
-  const entries: MenuEntry[] = menu === null ? [] : menu.kind === 'hidden'
+  const entries: MenuEntry[] = menu === null ? [] : menu.kind === 'more'
+    ? menuModel(fit.overflow.map((o): MenuEntry => ({ kind: 'item', id: `more-${o.id}`, label: label(o.id as InfoTab), onSelect: () => set(o.id as InfoTab) })))
+    : menu.kind === 'hidden'
     ? menuModel(hidden.map((t): MenuEntry => ({ kind: 'item', id: `show-${t}`, label: L.showOne(label(t)), onSelect: () => { showInfoTab(t); set(t); } })))
     : (() => {
       const at = tabs.indexOf(menu.id);
@@ -212,13 +222,18 @@ function InfoTabs({ sessionId }: { sessionId: string }) {
   return (
     <section data-info-tabs className="border-t border-separator pt-1.5">
       <div onContextMenu={onContextMenu}>
-        <Tabs label={T.label} variant="underline" idBase="info" value={tab} onValueChange={set} className="gap-0 [&_[role=tab]]:px-1"
-          items={tabs.map((t) => ({ value: t, label: label(t), testId: `info-tab-${t}`, attrs: { 'data-info-tab': t } }))} />
+        <div ref={setStripEl} data-info-strip className="flex min-w-0 items-center gap-1">
+          <Tabs label={T.label} variant="underline" idBase="info" value={tab} onValueChange={set} className="min-w-0 gap-0 [&_[role=tab]]:px-1"
+            items={fit.visible.map(({ id: t }) => ({ value: t as InfoTab, label: label(t as InfoTab), testId: `info-tab-${t}`, attrs: { 'data-info-tab': t } }))} />
+          {fit.overflow.length > 0 ? (
+            <Button size="sm" variant="quiet" data-strip-tail data-info-more aria-haspopup="menu" aria-label={L.moreLabel} className="shrink-0" onClick={(e) => { anchor.current = e.currentTarget; setMenu({ kind: 'more' }); }}>{L.more}<ChevronDown aria-hidden /></Button>
+          ) : null}
+        </div>
       </div>
       {hidden.length > 0 ? (
         <div className="pt-1"><Button size="sm" variant="quiet" data-info-show-hidden aria-haspopup="menu" onClick={(e) => { anchor.current = e.currentTarget; setMenu({ kind: 'hidden' }); }}>{L.showHidden(hidden.length)}</Button></div>
       ) : null}
-      {menu ? <DropdownMenu label={menu.kind === 'tab' ? L.menuLabel(label(menu.id)) : L.showHidden(hidden.length)} entries={entries} anchorRef={anchor} open onOpenChange={(o) => { if (!o) setMenu(null); }} /> : null}
+      {menu ? <DropdownMenu label={menu.kind === 'tab' ? L.menuLabel(label(menu.id)) : menu.kind === 'more' ? L.moreLabel : L.showHidden(hidden.length)} entries={entries} anchorRef={anchor} open onOpenChange={(o) => { if (!o) setMenu(null); }} /> : null}
       <div role="tabpanel" id={`info-panel-${tab}`} aria-labelledby={`info-tab-${tab}`} data-info-tabpanel={tab} tabIndex={0} className="pt-3 focus-visible:outline-2 focus-visible:outline-ring">
         {tab === 'overview' ? <OverviewTab sessionId={sessionId} projectId={session.projectId} goTo={set} />
           : tab === 'work' ? <WorkTab sessionId={sessionId} projectId={session.projectId} />

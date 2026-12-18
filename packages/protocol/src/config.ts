@@ -3255,7 +3255,11 @@ export const INFO_TAB_ITEMS = [
 export type InfoTabId = (typeof INFO_TAB_ITEMS)[number]['id'];
 export const INFO_TAB_IDS: readonly InfoTabId[] = INFO_TAB_ITEMS.map((t) => t.id);
 export const INFO_TABS_LAYOUT = {
+  /** ticket 1805: the least room (px) one tab of the Details overview strip gets; tabs that do not fit fold into the More menu (the tab in front always shows). */
+  tabMinPx: 76,
   copy: {
+    more: 'More',
+    moreLabel: 'More tabs',
     moveLeft: 'Move left',
     moveRight: 'Move right',
     hide: 'Hide this tab',
