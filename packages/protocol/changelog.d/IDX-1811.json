@@ -1,0 +1,6 @@
+{
+  "headline": "A message sent while OpenCode works is read at its next step",
+  "fixed": [
+    "In an OpenCode chat, a message sent while the agent is working now goes into the running reply and is read at its next step, like Claude. Before, it waited until the whole reply ended. An older OpenCode that cannot take it keeps the message and sends it when the reply ends."
+  ]
+}

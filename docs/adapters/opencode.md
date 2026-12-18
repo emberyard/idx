@@ -1,6 +1,6 @@
 # OpenCode adapter (IDX-970)
 
-OpenCode (`opencode`, MIT, opencode.ai) runs on the shared ACP harness base (`packages/acp/src/harness/`, guide in [README.md](README.md)). Driver = `AcpHarnessDriver` + `OPENCODE_HARNESS` (`packages/adapter-opencode/src/opencode-config.ts`). Tags: **C** captured on opencode 2.2.5 (5 Nov 2026, fixtures in `packages/adapter-opencode/src/fixtures/`), **H** `opencode --help`, **I** the installer script (read before use), **U** unverified.
+OpenCode (`opencode`, MIT, opencode.ai) runs on the shared ACP harness base (`packages/acp/src/harness/`, guide in [README.md](README.md)). Driver = `AcpHarnessDriver` + `OPENCODE_HARNESS` (`packages/adapter-opencode/src/opencode-config.ts`). Tags: **S** read from the installed 2.5.1 binary (strings of its embedded source, not run), **C** captured on opencode 2.2.5 (5 Nov 2026, fixtures in `packages/adapter-opencode/src/fixtures/`), **H** `opencode --help`, **I** the installer script (read before use), **U** unverified.
 
 ## Install and isolation (how the captures were made)
 - Installer: `curl -fsSL https://opencode.ai/v2/install | bash` (I): downloads the platform package `@opencode/cli-darwin-arm64` from the npm registry and writes `~/.opencode/bin/opencode` plus an `opencode2` shim; edits the shell rc unless `--no-modify-path`. IDX never runs it; the Start card shows the line with Copy.
@@ -21,7 +21,8 @@ OpenCode (`opencode`, MIT, opencode.ai) runs on the shared ACP harness base (`pa
 | Tool calls | `tool_call` kind `execute` (rawInput.command) or `edit` (rawInput.path/content), then `tool_call_update` in_progress and completed | C |
 | Usage | `usage_update { used, size, cost { amount, currency } }` (size 200000, cost 0 on free models) and the prompt result `usage { inputTokens, outputTokens, totalTokens, thoughtTokens?, cachedReadTokens }` | C |
 | Stop | `session/cancel` ends the open prompt at once with `stopReason: cancelled` | C |
-| Second prompt during a turn | not captured (the first turn had already ended); IDX holds the message | U |
+| Second prompt during a turn | `session/prompt` is refused: "Session already has an active ACP prompt: <id>" (read from the opencode 2.5.1 binary, IDX-1774) | S |
+| Mid-turn input (IDX-1811) | opencode 2.5.1 answers `initialize` with `_meta: { steering: { supported: true } }` and takes the request `_session/steering { sessionId, prompt: ContentBlock[] }` -> `{ outcome: "injected" }` (delivery `steer`: read at the next step) or `{ outcome: "promptRequired", reason: "noRunningTurn" }`. Read from the binary's embedded source, not run live. 2.2.5 has no such flag | S |
 | Resume | `session/load` | I from `loadSession`; run on the fake only (U on the real CLI) |
 | Sign-in | none needed for free models; a provider key is added with `opencode auth` in a terminal. IDX never signs in. A send on a model without a key fails with the CLI's own message (shape U, see the fake) | H, U |
 
@@ -29,7 +30,7 @@ OpenCode (`opencode`, MIT, opencode.ai) runs on the shared ACP harness base (`pa
 - **Modes.** Ask, Accept edits and Bypass run `build`; Plan runs `plan`. Auto and Don't ask are dimmed (OpenCode has neither).
 - **Permission rules.** Because OpenCode asks nothing by default, IDX starts it with `OPENCODE_CONFIG_CONTENT` = bash and edit "ask" in every mode, Plan included (the environment is fixed at process start and a chat can change mode later). The requests then reach IDX like any other CLI's (cards in Ask, edits auto-answered in Accept edits, everything answered in Bypass with the held list on top). This env var wins over the user's own `opencode.json` for that chat.
 - **Context meter and usage row** from `usage_update` and the prompt result. No plan limit: "No plan limit from this CLI".
-- **Capabilities, honest:** stop yes, resume `session/load`, images yes, fork no (dimmed), mid-turn messages held by IDX, MCP/skills: OpenCode's own.
+- **Capabilities, honest:** stop yes, resume `session/load`, images yes, fork no (dimmed), mid-turn messages go into the running turn through `_session/steering` when the CLI advertises it (IDX-1811; the harness `midTurn: 'steers'`), otherwise held by IDX; a steering request that is refused or answers promptRequired goes as the next prompt, never lost, MCP/skills: OpenCode's own.
 - **Past chats (recall), read-only.** `<XDG data>/opencode/opencode.db`, tables `session_v2` (directory, title, parent_id, times) and `session_message` (type user / assistant, JSON data with text / reasoning / tool parts). Opened `readonly`; sub-agent sessions (parent_id set) and unused sessions are skipped.
 - **Settings.** Off until switched on (Settings > Agents and accounts > OpenCode), then the path field. Defaults and reset like the other CLIs.
 - **Marks.** A plain frame mark drawn by IDX in the foreground ink; no vendor colour.
