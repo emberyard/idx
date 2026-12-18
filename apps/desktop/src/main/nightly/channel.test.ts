@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { NIGHTLY_CHANNEL } from '@idx/protocol/config';
-import { applyFailure, channelDir, readNightlyInfo } from './channel';
+import { applyFailure, busyCounts, channelDir, readNightlyInfo } from './channel';
 import { nightlyLabel } from '@idx/protocol/nightly-label';
 
 const home = () => { const h = join(tmpdir(), `idx-1363-${Date.now()}-${Math.random().toString(16).slice(2)}`); mkdirSync(channelDir(h), { recursive: true }); return h; };
@@ -48,5 +48,20 @@ describe('readNightlyInfo and the manifest (IDX-1630: old and new manifests both
     const s = read(h).staged!;
     expect(s.sha).toBe('b'.repeat(40));
     expect(nightlyLabel({ builtAt: s.builtAt, buildOfDay: s.buildOfDay, sha: s.sha, timeZone: 'UTC' }).title).toBe('Nightly 3 Dec · 09:00');
+  });
+});
+
+describe('IDX-1603 busyCounts: what the update script reads as running', () => {
+  it('counts a chat waiting on you or holding background agents, which the Working count misses', () => {
+    expect(busyCounts({ chats: 0, jobs: 0 }, ['Plan (waiting on you)', 'Fix (2 helpers running)']).chats).toBe(2);
+  });
+  it('keeps the larger of the two answers and never lowers the job count', () => {
+    expect(busyCounts({ chats: 3, jobs: 1 }, ['A (working)'])).toEqual({ chats: 3, jobs: 1 });
+  });
+  it('a host that could not say reads as busy, never as nothing', () => {
+    expect(busyCounts({ chats: 0, jobs: 0 }, null).chats).toBe(1);
+  });
+  it('nothing running reads as nothing', () => {
+    expect(busyCounts({ chats: 0, jobs: 0 }, [])).toEqual({ chats: 0, jobs: 0 });
   });
 });

@@ -74,7 +74,7 @@ import { KeepAwakeController } from './power/keep-awake';
 import { createHostsController } from './hosts/controller';
 import { createShutdown, startApp } from './startup';
 import { nightlyLabel, type NightlyLabel } from '@idx/protocol/nightly-label';
-import { nightlyBuildFile, readNightlyInfo, startNightlyScript, writeActivity } from './nightly/channel';
+import { busyCounts, nightlyBuildFile, readNightlyInfo, startNightlyScript, writeActivity } from './nightly/channel';
 import { CopyStableError, seedFromStable } from './nightly/copy-stable';
 import { electronUpdaterLike, resetNetwork } from './updater/electron';
 import { UpdaterController, type UpdateNotice } from './updater/updater';
@@ -366,7 +366,12 @@ async function main(): Promise<void> {
       const focused = BrowserWindow.getFocusedWindow() !== null;
       if (focused) lastFocusedAt = Date.now();
       const s = keepAwake.snapshot();
-      writeActivity(homedir(), { pid: process.pid, at: Date.now(), focused, lastFocusedAt, chats: s.chats, jobs: s.jobs });
+      // IDX-1603: the same answer the quit guard uses (working, waiting on you, idle with helpers or jobs), not only "Working".
+      const write = (labels: readonly string[] | null): void => {
+        const c = busyCounts(s, labels);
+        writeActivity(homedir(), { pid: process.pid, at: Date.now(), focused, lastFocusedAt, chats: c.chats, jobs: c.jobs });
+      };
+      if (host.hostDown) write([]); else void host.activeChatLabels().then(write, () => { write(null); }); // a failed check reads as busy
     };
     const t = setInterval(beat, NIGHTLY_CHANNEL.activityEveryMs);
     t.unref();
