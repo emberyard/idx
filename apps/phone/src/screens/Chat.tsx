@@ -455,7 +455,7 @@ export function ChatScreen({ id }: { id: string }) {
         {chat?.loaded && more && messages.length >= A.pageSize ? <Button variant="quiet" className="load-earlier" onClick={() => void loadEarlier()}>{A.loadEarlier}</Button> : null}
         <div className="thread-fill" ref={fillRef}>
         {!chat?.loaded && messages.length === 0 ? (online ? <Skeleton rows={2} /> : queued.length > 0 ? null : <EmptyState data-testid="chat-unknown">{W.mac.chatUnknown}</EmptyState>) : null}
-        {shown.map((m) => <MessageView key={m.id} m={m} results={results} hideTools={hideTools} {...(m.role === 'user' && m.id === sentId ? { delivery: W.sent } : {})} />)}
+        {shown.map((m) => <MessageView key={m.id} m={m} results={results} hideTools={hideTools} sessionId={id} {...(m.role === 'user' && m.id === sentId ? { delivery: W.sent } : {})} />)}
         {streaming.map((t, i) => <div key={i} className="msg msg-agent msg-streaming"><RichText text={t} /></div>)}
         {working ? <LiveLine line={workingLine(messages, now, Math.max(session?.lastEventAt ?? 0, messages[messages.length - 1]?.ts ?? 0))} steps={turnSteps(messages)} results={results} /> : null}
         {session?.status === 'error' && !working ? (
@@ -480,7 +480,7 @@ export function ChatScreen({ id }: { id: string }) {
             <p className="will-send-label">{W.willSend}</p>
             {queuedNotes.map((m) => (
               <div key={m.id} className="will-send-item">
-                <MessageView m={m} results={results} />
+                <MessageView m={m} results={results} sessionId={id} />
                 <div className="will-send-actions">
                   <Button variant="quiet" small data-testid="queue-edit" disabled={dropping} onClick={() => { const t = m.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n').trim(); void dropQueued(m.id).then((ok) => { if (ok) intoBox(t); }); }}>{W.editQueued}</Button>
                   <Button variant="quiet" small data-testid="queue-remove" disabled={dropping} onClick={() => { void dropQueued(m.id); }}>{W.removeQueued}</Button>

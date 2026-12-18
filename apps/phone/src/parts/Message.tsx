@@ -1,5 +1,5 @@
-import { memo, useState, type ReactNode } from 'react';
-import { agentNoteOf, commentRef, reviewCommentsOf, taskLabel } from '@idx/phone-core';
+import { memo, useEffect, useState, type ReactNode } from 'react';
+import { agentNoteOf, commentRef, imagePreviewParams, previewDataUri, reviewCommentsOf, taskLabel } from '@idx/phone-core';
 import { PHONE_CHAT_V2, PHONE_REMOTE, STOP_ERROR, UNITS } from '@idx/protocol/config';
 import { plainToolFailure } from '@idx/protocol/tool-failure';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
@@ -9,6 +9,8 @@ import { RichText } from './rich';
 import { Disclosure, IconButton, LinkButton, Notice } from '../kit';
 import { Icon } from './icons';
 import { elapsed } from './ui';
+import { ConnContext } from '../app';
+import { useContext } from 'react';
 
 const A = PHONE_REMOTE.app;
 const C = PHONE_CHAT_V2.copy;
@@ -43,6 +45,30 @@ export function FailedOutput({ output, command }: { output: string; command?: st
       <LinkButton data-testid="output-details" aria-expanded={open} onClick={() => setOpen((v) => !v)}>{open ? STOP_ERROR.hideDetail : STOP_ERROR.showDetail}</LinkButton>
     </div>
   );
+}
+
+/** Ticket 1827: one picture of a message, asked of the Mac (`session.image`); a Mac that cannot serve it leaves a quiet line. */
+function Picture({ sessionId, messageId, index }: { sessionId: string; messageId: string; index: number }) {
+  const conn = useContext(ConnContext);
+  const [src, setSrc] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let live = true;
+    if (!conn) { setFailed(true); return undefined; }
+    void conn.call('session.image', { id: sessionId, messageId, index }).then((r) => { if (live) setSrc(previewDataUri(r)); }).catch(() => { if (live) setFailed(true); });
+    return () => { live = false; };
+  }, [conn, sessionId, messageId, index]);
+  if (failed) return <p className="msg-meta" data-testid="picture-missing">{PHONE_WEB.copy.picture.unavailable}</p>;
+  if (!src) return <span className="picture picture-loading" data-testid="picture-loading" aria-hidden />;
+  return <img className="picture" data-testid="picture" src={src} alt={PHONE_WEB.copy.picture.alt} />;
+}
+
+/** The pictures of one message, in order; nothing when it has none or the chat is unknown. */
+function Pictures({ m, sessionId }: { m: Msg; sessionId: string | undefined }) {
+  if (!sessionId) return null;
+  const calls = imagePreviewParams(sessionId, m);
+  if (calls.length === 0) return null;
+  return <div className="pictures" data-testid="pictures">{calls.map((c) => <Picture key={c.index} sessionId={sessionId} messageId={c.messageId} index={c.index} />)}</div>;
 }
 
 function partView(p: Part, results: Map<string, StepResult>, key: number, hideTools?: ReadonlySet<string>): ReactNode {
@@ -125,14 +151,15 @@ function agentBody(parts: readonly Part[], results: Map<string, StepResult>, hid
 }
 
 /** One message: the person's text as a bubble; an agent's text, steps and notices in reading order. */
-export const MessageView = memo(function MessageView({ m, results, hideTools, delivery }: { m: Msg; results: Map<string, StepResult>; hideTools?: ReadonlySet<string>; delivery?: string }) {
+export const MessageView = memo(function MessageView({ m, results, hideTools, delivery, sessionId }: { m: Msg; results: Map<string, StepResult>; hideTools?: ReadonlySet<string>; delivery?: string; sessionId?: string }) {
   if (m.role === 'tool') return null;
   if (m.role === 'user') {
     const text = m.parts.map((p) => (p.type === 'text' ? p.text : '')).join('\n').trim();
     // IDX-1166: line comments sent from the Mac are one "Review comments (n)" bubble, and the note put in front of a message after a revert is a muted line.
     const comments = reviewCommentsOf(m);
     const note = agentNoteOf(m);
-    if (!text && !note) return null;
+    const hasPicture = sessionId !== undefined && imagePreviewParams(sessionId, m).length > 0;
+    if (!text && !note && !hasPicture) return null;
     return (
       <>
         {note ? (
@@ -140,8 +167,12 @@ export const MessageView = memo(function MessageView({ m, results, hideTools, de
             <span data-testid="agent-note-detail">{note.note}</span>
           </Disclosure>
         ) : null}
+        {!text && hasPicture ? (
+          <div className="msg msg-user" data-testid="msg-user"><Pictures m={m} sessionId={sessionId} /></div>
+        ) : null}
         {text ? (
           <div className="msg msg-user" data-testid="msg-user">
+            <Pictures m={m} sessionId={sessionId} />
             {comments ? (
               <div className="review-bubble" data-testid="review-comments-bubble">
                 <span className="review-label">{comments.label}</span>
@@ -156,7 +187,8 @@ export const MessageView = memo(function MessageView({ m, results, hideTools, de
     );
   }
   const body = agentBody(m.parts, results, hideTools);
-  if (body.length === 0) return null;
+  const hasPicture = sessionId !== undefined && imagePreviewParams(sessionId, m).length > 0;
+  if (body.length === 0 && !hasPicture) return null;
   const answer = m.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n').trim();
   return (
     <div className="msg msg-agent" data-testid="msg-agent" onContextMenu={(e) => {
@@ -177,7 +209,7 @@ export const MessageView = memo(function MessageView({ m, results, hideTools, de
       document.body.append(menu);
       const close = () => { menu.remove(); document.removeEventListener('pointerdown', close); };
       setTimeout(() => document.addEventListener('pointerdown', close), 0);
-    }}>{body}</div>
+    }}>{body}<Pictures m={m} sessionId={sessionId} /></div>
   );
 });
 

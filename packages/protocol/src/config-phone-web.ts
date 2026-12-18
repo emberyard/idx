@@ -42,6 +42,8 @@ export const PHONE_WEB = {
   /** IDX-1592 area 1: the on-screen keyboard counts as open when the visible height is this much shorter than the layout height (a pinch zoom or a small browser bar never does). */
   keyboard: { minShrinkPx: 120, maxScale: 1.05 },
   copy: {
+    /** Ticket 1827: a picture in a chat (shown as a small preview the Mac cuts). */
+    picture: { alt: 'Picture in this chat', unavailable: 'Picture not available on this phone' },
     title: 'Inbox',
     /** Wide window, no chat open: the pane beside the list. */
     chooseChat: 'Choose a chat',
