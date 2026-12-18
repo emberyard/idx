@@ -165,7 +165,7 @@ export class OrchestrationService {
     if (p.cli !== 'acp' && this.d.agentOff?.(p.cli)) throw new RpcError(RpcErrorCode.Conflict, ORCHESTRATION.errors.agentOff((AGENT_CHOICE_LABEL as Readonly<Record<string, string>>)[p.cli] ?? p.cli));
     if (p.cli !== 'acp' && this.d.agentGone?.(p.cli)) throw new RpcError(RpcErrorCode.Conflict, ORCHESTRATION.errors.agentGone((AGENT_CHOICE_LABEL as Readonly<Record<string, string>>)[p.cli] ?? p.cli));
     // Without a named account: the first of the agent's accounts that can run a worker (an Antigravity account is skipped for Gemini).
-    const wanted = p.profileId ?? pickWorkerAccount(p.cli, accounts).account?.id ?? main.profileId;
+    const wanted = p.profileId ?? pickWorkerAccount(p.cli, accounts.filter((a) => !a.metered)).account?.id ?? pickWorkerAccount(p.cli, accounts).account?.id ?? main.profileId; // IDX-1821: a billed account only when it is the only one (then the gate asks)
     const gate = quotaGate(accounts, wanted, { allowMetered: p.allowMetered === true, confirmed: p.confirmQuota === true });
     const label = (id: string): string => accounts.find((a) => a.id === id)?.label ?? id;
     if (!gate.ok) {

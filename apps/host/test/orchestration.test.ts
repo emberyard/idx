@@ -321,6 +321,15 @@ describe('OrchestrationService', () => {
       expect((await h2.svc.delegate(task())).status).toBe('ask');
     });
 
+    it('IDX-1821: with no account named, a plan account of the CLI is picked over a billed one listed first; with only a billed one, it asks', async () => {
+      const h = setup({ accounts: [acc('billed', 0, { metered: true }), acc('plan', 0)] });
+      expect((await h.svc.delegate(task())).status).toBe('started');
+      expect(h.created[0]!.profileId).toBe('plan');
+      const h2 = setup({ accounts: [acc('billed', 0, { metered: true })] });
+      expect(await h2.svc.delegate(task())).toMatchObject({ status: 'ask', reason: 'metered' });
+      expect(h2.created).toEqual([]);
+    });
+
     it('a metered account needs the person\'s click', async () => {
       const h = setup({ accounts: [acc('acc1', 0, { metered: true })] });
       expect(await h.svc.delegate(task())).toMatchObject({ status: 'ask', reason: 'metered' });

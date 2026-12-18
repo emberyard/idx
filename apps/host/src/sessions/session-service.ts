@@ -3919,6 +3919,11 @@ export class SessionService {
     if (version) this.startedWith.set(id, { version, at: this.deps.now() });
   }
 
+  /** IDX-1821: this chat was started as a worker (this run's mark, else the worker row). */
+  private isWorkerChat(id: string): boolean {
+    return this.workerSessions.has(id) || this.deps.orchestration?.isChild?.(id) === true;
+  }
+
   /** IDX-1567: the version this chat's running CLI started with, and the newer one installed since (null = unknown or none). */
   runningVersion(id: string): { agent: string | null; started: string | null; newer: string | null } {
     const kind = this.store.getSession(id)?.kind;
@@ -3971,10 +3976,13 @@ export class SessionService {
     await this.archiveEmptyChats().catch(() => []); // ticket 176
     const lc = this.deps.lifecycle;
     if (!lc) return [];
+    // IDX-1821: a finished, idle worker's CLI stops after a short grace, whatever the person's idle setting says (never a busy one).
+    const doneWorkers = this.liveChats().filter((c) => !c.busy && c.idleMs >= CHAT_PROCESSES.workerIdleStopMs && this.isWorkerChat(c.id)).map((c) => c.id);
+    for (const id of doneWorkers) await this.quietStop(id, 'idle');
     const plan = pickStops(this.liveChats(), { idleStopMs: lc.idleStopMs(), maxLive: lc.maxLive() });
     for (const id of plan.idle) await this.quietStop(id, 'idle');
     for (const id of plan.overCap) await this.quietStop(id, 'over the cap');
-    return [...plan.idle, ...plan.overCap];
+    return [...doneWorkers, ...plan.idle, ...plan.overCap];
   }
 
   /** After a start: over the cap, the least recently used idle chat(s) stop (never `keep`, never a busy one). */

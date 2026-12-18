@@ -60,7 +60,7 @@ describe('unset means on (IDX-1259)', () => {
   it('Kimi and OpenCode are available unless a stored off says otherwise (then listed, marked off)', () => {
     env = makeTestEnv();
     const secrets = unlockedSecrets(env.deps);
-    const listed = new ProfileService(env.deps, secrets).listPublic().map((p) => p.provider);
+    const listed = new ProfileService(env.deps, secrets, { home: env.root, env: {} }).listPublic().map((p) => p.provider);
     expect(listed).toContain('kimi');
     expect(listed).toContain('opencode');
     const hidden = new ProfileService(env.deps, secrets, { kimiEnabled: () => false, opencodeEnabled: () => false }).listPublic().map((p) => p.provider);

@@ -33,7 +33,7 @@ function setup(opts: { checkpoints?: boolean } = {}): string {
   env = makeTestEnv();
   made = []; rows = [];
   const secrets = unlockedSecrets(env.deps);
-  const profiles = new ProfileService(env.deps, secrets);
+  const profiles = new ProfileService(env.deps, secrets, { home: env.root, env: {} });
   const projects = new ProjectService(env.deps);
   const fns: SessionStoreFns = {
     listSessions: (async () => []) as unknown as SessionStoreFns['listSessions'],
