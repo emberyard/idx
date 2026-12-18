@@ -38,6 +38,7 @@ describe('ticket 290 accounts from before the name guard', () => {
     const rowA = await rowOf('Work');
     await user.click(within(rowA).getByRole('button', { name: 'Rename Work (same name)' }));
     const field = within(rowA).getByTestId('inline-edit');
-    expect(field.className).not.toMatch(/\bbg-muted\b|\brounded-sm\b|\bpx-1\b/);
+    const classes = field.className.split(/\s+/);
+    for (const bad of ['bg-muted', 'rounded-sm', 'px-1', 'flex-1', 'text-sm']) expect(classes).not.toContain(bad);
   });
 });
