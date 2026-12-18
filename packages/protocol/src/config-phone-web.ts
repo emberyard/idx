@@ -123,6 +123,8 @@ export const PHONE_WEB = {
     },
     loading: 'Loading your chats',
     newChat: 'New chat',
+    /** IDX-1817 W-13: the word beside the folder-plus on Projects (the full name is its tooltip). */
+    newProjectWord: 'New project',
     startChat: 'Start a chat',
     /** A finished chat whose reply had no sentence. */
     noMessage: 'Done. No message from the agent.',
