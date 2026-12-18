@@ -58,7 +58,7 @@ describe('ticket 1801: one project menu', () => {
   it('the Projects page menu lists every row of the shared project menu, spelled the same', async () => {
     const shared = await names(<ProjectRowMenu project={project} />, /^Project actions/);
     cleanup();
-    const page = await names(<ProjectManageMenu project={project} onAllChats={() => undefined} />, /^Project actions/);
+    const page = await names(<ProjectManageMenu project={project} onAllChats={() => undefined} onRename={() => undefined} />, /^Project actions/);
     // Rename is the shared "Rename project…" (not "Rename…"), and the page keeps its own list-only rows after the shared ones.
     expect(page.some((t) => t.startsWith('Rename project'))).toBe(true);
     expect(page.some((t) => t === 'Rename…')).toBe(false);

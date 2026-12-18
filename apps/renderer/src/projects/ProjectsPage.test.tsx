@@ -107,6 +107,18 @@ describe('Projects page (ticket 1165)', () => {
     await waitFor(() => expect(store.getState().activeProjectId).toBe('p3'));
   });
 
+  it('IDX-1808.1: Rename in a project row opens the in-place field (no dialog); Enter renames', async () => {
+    const { user } = renderWithIdx(<ProjectsPage />, { state });
+    const row = rowsOf()[1]!;
+    await user.click(within(row).getByRole('button', { name: 'Project actions: website' }));
+    await user.click(await screen.findByRole('menuitem', { name: /^Rename/ }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    const field = within(row).getByTestId('inline-edit');
+    expect(field).toHaveFocus();
+    await user.keyboard('{Escape}');
+    expect(within(row).queryByTestId('inline-edit')).toBeNull();
+  });
+
   it('Up / Down move the highlighted row (wrapping, the No project row included) and Enter opens it', async () => {
     const { user, store } = renderWithIdx(<ProjectsPage />, { state });
     const search = screen.getByRole('searchbox', { name: 'Search projects' });
