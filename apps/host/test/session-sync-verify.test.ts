@@ -47,7 +47,7 @@ const AGY = '17dbd786-3f2f-4c9f-94e0-be359ae5f7ad';
 const j = (o: unknown): string => `${JSON.stringify(o)}\n`;
 
 function service(): SessionService {
-  const profiles = new ProfileService(env.deps, secrets);
+  const profiles = new ProfileService(env.deps, secrets, { home: env.root, env: {} });
   const projects = new ProjectService(env.deps);
   const attention = new AttentionService(env.deps);
   const fns: SessionStoreFns = {
@@ -139,7 +139,7 @@ describe('VERIFY attack 1: writes while handed off', () => {
     const { id } = geminiChat(projectId);
     await sessions.pauseForHandoff(id, 't1');
     const before = sessions.get(id).profileId;
-    const p2 = await new ProfileService(env.deps, secrets).create('gemini-google', 'other');
+    const p2 = await new ProfileService(env.deps, secrets, { home: env.root, env: {} }).create('gemini-google', 'other');
     let err = '';
     try { await sessions.setAccount(id, p2.id); } catch (e) { err = (e as Error).message; }
     expect(sessions.get(id).profileId).toBe(before);

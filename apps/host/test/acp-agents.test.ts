@@ -13,7 +13,7 @@ describe('added agents and separate account folders', () => {
   function open() {
     env = makeTestEnv();
     const secrets = unlockedSecrets(env.deps);
-    const profiles = new ProfileService(env.deps, secrets);
+    const profiles = new ProfileService(env.deps, secrets, { home: env.root, env: {} });
     const agents = new AcpAgentService({ db: env.deps.db, now: env.deps.now, profiles, env: { PATH: '' } });
     return { profiles, agents };
   }

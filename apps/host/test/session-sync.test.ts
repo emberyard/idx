@@ -46,7 +46,7 @@ const AGY = '17dbd786-3f2f-4c9f-94e0-be359ae5f7ad';
 const j = (o: unknown): string => `${JSON.stringify(o)}\n`;
 
 function service(): SessionService {
-  const profiles = new ProfileService(env.deps, secrets);
+  const profiles = new ProfileService(env.deps, secrets, { home: env.root, env: {} });
   const projects = new ProjectService(env.deps);
   const attention = new AttentionService(env.deps);
   const fns: SessionStoreFns = {
@@ -441,7 +441,7 @@ describe('IDX-488 Grok terminal read-back', () => {
     }
   }
   const grokService = (autoReply = false): SessionService => new SessionService({
-    ...env.deps, projects: new ProjectService(env.deps), profiles: new ProfileService(env.deps, secrets), attention: new AttentionService(env.deps), home: env.root,
+    ...env.deps, projects: new ProjectService(env.deps), profiles: new ProfileService(env.deps, secrets, { home: env.root, env: {} }), attention: new AttentionService(env.deps), home: env.root,
     drivers: { grok: (id: string) => { const d = new GrokFake(id, { now: env.deps.now, kind: 'grok', autoReply }); made.push(d); return d; } },
   });
 
