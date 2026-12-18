@@ -10945,6 +10945,8 @@ export const CLI_FEATURES = {
   unavailable: 'Not available',
   effortNoLevels: 'This model has no effort levels.',
   effortLoading: 'Waiting for the model list.',
+  /** Ticket 1826: the list is read but this model is not in it; say so, never claim the model has no levels. */
+  effortUnknown: 'This model is not in the list yet, so its effort levels are not known.',
   /** Ticket 499: Grok lists its models, and each model's effort levels, only once its CLI has run (the app never starts it just to ask). */
   effortGrokNotListed: 'Grok lists its effort levels once it has run in this app. Send a first message and they appear.',
   /** Context meter text where a CLI reports nothing, and where a reporting CLI has not answered yet. */

@@ -37,8 +37,8 @@ export function EffortList({ onDone }: { onDone: () => void }) {
         <Row variant="selectable" size="sm" title={K.effortDefault} disabled={!on} selected={on && shown === undefined} onClick={() => set(null)} trailing={on && shown === undefined ? <Check aria-hidden data-selection-mark className="size-icon-sm text-foreground" /> : undefined} trailingOnHover={false}
           controlProps={{ role: 'radio', 'aria-checked': on && shown === undefined, 'data-effort': 'default' }} />
         {levels.map((l) => (
-          <Row key={l.id} variant="selectable" size="sm" title={l.label} disabled={!on} selected={shown === l.id} onClick={() => set(l.id)} trailing={on && shown === l.id ? <Check aria-hidden data-selection-mark className="size-icon-sm text-foreground" /> : undefined} trailingOnHover={false}
-            controlProps={{ role: 'radio', 'aria-checked': shown === l.id, 'data-effort': l.id }} />
+          <Row key={l.id} variant="selectable" size="sm" title={l.label} disabled={!on} selected={on && shown === l.id} onClick={() => set(l.id)} trailing={on && shown === l.id ? <Check aria-hidden data-selection-mark className="size-icon-sm text-foreground" /> : undefined} trailingOnHover={false}
+            controlProps={{ role: 'radio', 'aria-checked': on && shown === l.id, 'data-effort': l.id }} />
         ))}
       </div>
       <p data-effort-note className="px-3 pb-1 pt-1 type-meta text-subtle-foreground">{reason ?? K.levelsFromModel}</p>
