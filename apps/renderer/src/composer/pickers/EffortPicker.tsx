@@ -41,7 +41,7 @@ export function EffortList({ onDone }: { onDone: () => void }) {
             controlProps={{ role: 'radio', 'aria-checked': on && shown === l.id, 'data-effort': l.id }} />
         ))}
       </div>
-      <p data-effort-note className="px-3 pb-1 pt-1 type-meta text-subtle-foreground">{reason ?? K.levelsFromModel}</p>
+      {reason ? <p data-effort-note className="px-3 pb-1 pt-1 type-meta text-subtle-foreground">{reason}</p> : null}
     </div>
   );
 }

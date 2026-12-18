@@ -29,7 +29,8 @@ const K = P.copy;
 const MENU_MARGIN = 8;
 
 const wordClass = 'min-w-0 shrink gap-1.5 border-0 text-muted-foreground shadow-none hover:text-foreground aria-expanded:text-foreground';
-const Dot = () => <span aria-hidden className="shrink-0 text-subtle-foreground">{'·'}</span>;
+/** ticket 1830: one equal gap each side, so every dot sits centred between its two words. */
+const Dot = () => <span aria-hidden className="mx-0.5 shrink-0 text-subtle-foreground">{'·'}</span>;
 
 function Word({ id, label, value, open, onClick, anchor, children, dimmed = false, reason }: {
   id: Exclude<PickerId, 'all'>; label: string; value: string; open: boolean; onClick: () => void; anchor: RefObject<HTMLButtonElement | null>; children?: ReactNode; dimmed?: boolean; reason?: string | null | undefined;
@@ -182,7 +183,7 @@ export const PickerWords = memo(function PickerWords({ scope, modelAnchor, merge
   }
 
   return (
-    <div role="group" aria-label={K.group} data-picker-words className="flex min-w-0 shrink items-center gap-0.5">
+    <div role="group" aria-label={K.group} data-picker-words className="flex min-w-0 shrink items-center gap-0">
       <Word id="harness" label={K.harness} value={h.name} open={which === 'harness'} onClick={() => toggle('harness')} anchor={harnessRef}>{mark}</Word>
       {/* ticket 1824: the only account is named like its harness ("Gemini · Gemini · Gemini 4 Neon"): the account word adds nothing, so it is left out (with several accounts it stays: it is how one is chosen). */}
       {sameAsHarness ? null : <><Dot /><Word id="account" label={K.account} value={accountName} open={which === 'account'} onClick={() => toggle('account')} anchor={accountRef} /></>}

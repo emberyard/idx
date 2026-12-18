@@ -144,15 +144,12 @@ describe('favourites and recent on top', () => {
   });
 });
 
-describe('one-line effort', () => {
-  it('the effort row names its model and offers the levels in one line; a model without effort draws nothing', async () => {
+describe('no effort strip in the model list', () => {
+  it('ticket 1830: the list never draws an effort line (Effort is its own word)', async () => {
     const { user } = renderWithIdx(<Composer />, { client: host(), state: draft('personal', 'opus') });
     const tray = await openModelTray(user);
-    const line = tray.querySelector('[data-switch-options]') as HTMLElement;
-    expect(within(line).getByRole('radiogroup', { name: C.effort })).toBeInTheDocument();
-    expect(line.querySelector('[data-effort-model]')!.textContent).toBe('Fam A 5.5');
-    await user.click(within(tray).getByRole('option', { name: rowRe('Fam H 5.5') }));
-    await waitFor(() => expect(tray.querySelector('[data-switch-options]')).toBeNull());
+    expect(tray.querySelector('[data-switch-options]')).toBeNull();
+    expect(within(tray).queryByRole('radiogroup', { name: C.effort })).toBeNull();
   });
 });
 

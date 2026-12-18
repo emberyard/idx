@@ -133,18 +133,24 @@ describe('ticket 1707: narrow box', () => {
 });
 
 describe('ticket 1707: a started chat hands off from the Harness and Account pickers', () => {
-  for (const word of ['Agent', 'Account'] as const) {
-    it(`the ${word} picker ends with Continue with another agent and Move to another account`, async () => {
-      const { user } = renderWithIdx(<Composer />, { client: host(), state: started() });
-      await user.click(await screen.findByRole('button', { name: new RegExp(`^${word}: `) }));
-      const cont = await screen.findByTestId('hand-off-continue');
-      const move = screen.getByTestId('hand-off-move');
-      expect(cont).toHaveTextContent(K.continueElsewhere);
-      expect(move).toHaveTextContent(K.moveAccount);
-      expect(cont).not.toBeDisabled();
-      expect(move).not.toBeDisabled(); // a second Claude account (Work) is there to move to
-    });
-  }
+  // ticket 1830: each menu holds only what belongs to it (no repeated Hand off block).
+  it('the Agent picker ends with Continue with another agent and has no Move to another account', async () => {
+    const { user } = renderWithIdx(<Composer />, { client: host(), state: started() });
+    await user.click(await screen.findByRole('button', { name: /^Agent: / }));
+    const cont = await screen.findByTestId('hand-off-continue');
+    expect(cont).toHaveTextContent(K.continueElsewhere);
+    expect(cont).not.toBeDisabled();
+    expect(screen.queryByTestId('hand-off-move')).toBeNull();
+  });
+
+  it('the Account picker ends with Move to another account and has no Continue with another agent', async () => {
+    const { user } = renderWithIdx(<Composer />, { client: host(), state: started() });
+    await user.click(await screen.findByRole('button', { name: /^Account: / }));
+    const move = await screen.findByTestId('hand-off-move');
+    expect(move).toHaveTextContent(K.moveAccount);
+    expect(move).not.toBeDisabled(); // a second Claude account (Work) is there to move to
+    expect(screen.queryByTestId('hand-off-continue')).toBeNull();
+  });
 
   it('Continue with another agent opens the hand-off list', async () => {
     const { user } = renderWithIdx(<Composer />, { client: host(), state: started() });

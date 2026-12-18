@@ -41,14 +41,15 @@ describe('ticket 1496 H1: time and where it stands on a chat row', () => {
     expect(row({}).querySelector('[data-row-age-rest]')).toBeNull();
   });
 
-  it('the hover text says when it was last active and where it stands', () => {
+  // ticket 1830: the hover says when the chat was last active; never an excerpt of its last message, and no repeat of a title that fits.
+  it('the hover text says when it was last active and never a message excerpt', () => {
     row({ preview: 'Add a remember-me box to the sign in form' });
     const title = screen.getByText('Fix the login page');
-    expect(title).toHaveAttribute('aria-description', expect.stringMatching(/^Fix the login page · Last activity (Today|Yesterday) \d\d:\d\d · Add a remember-me box to the sign in form$/));
+    expect(title).toHaveAttribute('aria-description', expect.stringMatching(/^Last activity (Today|Yesterday) \d\d:\d\d$/));
   });
 
-  it('where it stands says a working chat is working', () => {
+  it('a working chat hover is still only the last activity', () => {
     row({ status: 'working' });
-    expect(screen.getByText('Fix the login page')).toHaveAttribute('aria-description', expect.stringContaining('· Working…'));
+    expect(screen.getByText('Fix the login page')).toHaveAttribute('aria-description', expect.stringMatching(/^Last activity /));
   });
 });

@@ -60,7 +60,7 @@ export const COMPOSER_PICKERS = {
     continueHint: 'New chat with a summary of this one. This chat stays.',
     continueNothing: 'Send a message first: there is nothing to hand off yet.',
     moveAccount: 'Move to another account…',
-    moveHint: 'Same conversation and agent, another account. Asks first.',
+    moveHint: 'Asks first.',
     noOtherAccount: (cli: string): string => `${cli} has no other account here.`,
     accountsOf: (cli: string): string => `${cli} accounts`,
     switchingMoves: 'Switching moves this chat',
@@ -68,8 +68,7 @@ export const COMPOSER_PICKERS = {
     effortFor: (model: string): string => `Effort for ${model}`,
     effortDefault: 'Default',
     /** The toolbar word when no level is set: says what is default, so it never reads as the model. */
-    effortDefaultWord: 'Default effort',
-    levelsFromModel: 'Levels come from the chosen model.',
+    effortDefaultWord: 'Default',
     noEffort: 'This model has no effort setting.',
     searchModels: 'Search models',
     filterLabel: 'Show models',

@@ -32,7 +32,7 @@ import { usePreferredModel } from '../composer/modelPrefs';
 import { quietModelName } from '../composer/models';
 import { START_FAILURE } from '@idx/protocol/config-start-failure';
 import { useFailedStarts } from '../startfailure/failedStarts';
-import { distinctPreview, limitLine, modeBadge, modeHoverLabel, previewLine, rowDetail, standsLine } from './rowDetail';
+import { distinctPreview, limitLine, modeBadge, modeHoverLabel, previewLine, rowDetail } from './rowDetail';
 import { Age, AgentSlot, LEADING, RestAge, RowMark, rowMarkKind, rowWhenLine, STATE_WORD } from './marks';
 import { RowEnd } from './RowEnd';
 import { reasonOfGlyph } from './nextUp';
@@ -201,7 +201,6 @@ export function SessionRow({ session, active: activeIn, slim = false, nested = f
   // ticket 1176 (SB11): the first ask names a chat whose title is a raw id. Ticket 1259: read as a string, so a streamed token does not redraw the row.
   const title = useIdx((s) => displayedChatTitle(session, s.messages[session.id]));
   // ticket 1496 (H1): the hover text says when the chat was last active and where it stands; the time is drawn at rest unless a state mark is there.
-  const stands = useIdx((s) => (slim ? '' : standsLine(session, title, s.messages[session.id], s.permissions[session.id], LISTS.previewChars)));
   const ageOn = usePrefs((p) => itemShown(p, 'rowAge'));
   const cliOn = usePrefs((p) => itemShown(p, 'cliMark'));
   const behind = useHasBehind(session.id);
@@ -232,7 +231,8 @@ export function SessionRow({ session, active: activeIn, slim = false, nested = f
   const baseFull = (leaf ? workerTaskOf(session.id) : undefined) ?? session.titleFull;
   const yieldedTip = yieldLevel >= 2 && chipText ? chipText : '';
   const rowFull = slim ? (yieldedTip ? `${baseFull ?? withoutInnerCutMark(title)} \u00b7 ${yieldedTip}` : baseFull)
-    : [baseFull ?? withoutInnerCutMark(title), yieldedTip, rowWhenLine(activityAt(session), now, stands)].filter(Boolean).join(' \u00b7 ');
+        // ticket 1830: the title (the tooltip shows it only when the row cuts it), then where and when; never an excerpt of the last message.
+    : [baseFull && baseFull !== withoutInnerCutMark(title) ? baseFull : '', yieldedTip, place ?? '', rowWhenLine(activityAt(session), now, '')].filter(Boolean).join(' \u00b7 ');
   // ticket 1353: opening a chat from its row (a click or Enter) puts the caret in its message box, so the next key types.
   return (
     // ticket 1164 (K2): the row is the kit `Row` (list, 28): its outer element carries the reorder target, the yield measure and the data hooks; the meta sits on the Row's right edge and the hover actions overlay it.

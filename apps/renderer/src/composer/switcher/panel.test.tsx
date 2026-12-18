@@ -80,20 +80,12 @@ describe('the model panel floats', () => {
     expect(within(tray).getByRole('option', { name: /^Fam A 5\.5/ }).querySelector(`[aria-label="${MODEL_SWITCHER.copy.current}"]`)).not.toBeNull();
   });
 
-  it('IDX-1657: the effort choice is one line under the list, beside the name of the highlighted model; a model with none shows no empty pane', async () => {
+  it('ticket 1830: the model list carries no effort strip (it overflowed and Effort has its own word and menu)', async () => {
     const { user } = renderWithIdx(<Composer />, { client: host(), state: draft() });
     const tray = await openModelTray(user);
-    const under = tray.querySelector('[data-switch-options]') as HTMLElement;
-    expect(under.tagName).toBe('DIV');
-    expect(tray.querySelector('aside')).toBeNull();
-    expect(under.compareDocumentPosition(tray.querySelector('[data-model-scroll]') as HTMLElement) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy(); // the list comes first
-    const effort = within(under).getByRole('radiogroup', { name: MODEL_SWITCHER.copy.effort });
-    expect(within(effort).getAllByRole('radio').map((b) => b.textContent)).toEqual(['Low', 'Medium', 'High', 'Extra high', 'Max']);
-    expect(within(effort).getByRole('radio', { name: 'Medium' })).toHaveAttribute('aria-checked', 'true');
-    expect(under.querySelector('[data-effort-model]')!.textContent).toBe('Fam A 5.5');
-    await user.hover(within(tray).getByRole('option', { name: /Fam H 5\.5/ }));
-    expect(tray.querySelector('[data-switch-options]')).toBeNull(); // this one takes no effort: nothing is drawn
+    expect(tray.querySelector('[data-switch-options]')).toBeNull();
     expect(tray.querySelector('[data-effort-panel]')).toBeNull();
+    expect(within(tray).queryByRole('radiogroup', { name: MODEL_SWITCHER.copy.effort })).toBeNull();
   });
 
   for (const [win, chipTop, minListRows] of [[900, 830, 12], [480, 440, 0]] as const) {

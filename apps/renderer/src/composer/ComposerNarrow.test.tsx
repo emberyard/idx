@@ -46,7 +46,7 @@ describe('Composer toolbar structure', () => {
     const chip = toolbar.querySelector<HTMLElement>('[data-picker="model"]')!;
     // IDX-1370: it is cut in the middle (its tag kept), never at the end and never hidden.
     expect(chip.querySelector('[data-picker-label] [data-model-name]')).toHaveClass('overflow-hidden');
-    expect(chip.querySelector('[data-picker-label]')).toHaveClass('min-w-14');
+    expect(chip.querySelector('[data-picker-label]')).toHaveClass('min-w-6');
     expect(chip.querySelector('[data-picker-label]')!.textContent).not.toBe('');
   });
   it('a running turn keeps Stop in the send slot and does not put the mid-turn hint in the row', () => {
