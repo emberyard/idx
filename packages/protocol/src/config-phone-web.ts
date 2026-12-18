@@ -43,6 +43,8 @@ export const PHONE_WEB = {
   keyboard: { minShrinkPx: 120, maxScale: 1.05 },
   copy: {
     /** Ticket 1827: a picture in a chat (shown as a small preview the Mac cuts). */
+    /** Ticket 1827: why Start is off (the sheet never leaves a dead button unexplained). */
+    startWhy: { noAgent: 'No agent is ready on your Mac yet.', noText: 'Write a message to start.', noProject: 'Choose a project to start in.', confirmBypass: 'Confirm Run without asking for this project first.' },
     picture: { alt: 'Picture in this chat', unavailable: 'Picture not available on this phone' },
     title: 'Inbox',
     /** Wide window, no chat open: the pane beside the list. */
