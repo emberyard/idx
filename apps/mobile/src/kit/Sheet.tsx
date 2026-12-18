@@ -1,5 +1,5 @@
 import { useContext, useEffect, useRef, useState, type ReactNode } from 'react';
-import { Animated, Easing, LayoutAnimation, Modal, PanResponder, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Animated, Easing, Keyboard, LayoutAnimation, Modal, PanResponder, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import { PHONE_CHAT_V2 } from '@idx/protocol/config';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
@@ -14,6 +14,23 @@ import { ProbeLayer, layerIn, useProbe } from '../probe';
  */
 export const SHEET_VARIANTS = ['action', 'confirm', 'review', 'tall'] as const;
 export type SheetVariant = (typeof SHEET_VARIANTS)[number];
+/**
+ * IDX-1828 N1: the height of the on-screen keyboard while it is up (0 when down). The sheet is bottom-aligned, so it lifts by this much and
+ * the field and the buttons stay above the keys. One place: every sheet (rename, deny note, Inbox) gets it.
+ */
+export function useKeyboardHeight(): number {
+  const [kb, setKb] = useState(0);
+  useEffect(() => {
+    const show = Keyboard.addListener('keyboardWillShow', (e) => setKb(e.endCoordinates?.height ?? 0));
+    const frame = Keyboard.addListener('keyboardWillChangeFrame', (e) => setKb(e.endCoordinates?.height ?? 0));
+    const hide = Keyboard.addListener('keyboardWillHide', () => setKb(0));
+    const shown = Keyboard.addListener('keyboardDidShow', (e) => setKb(e.endCoordinates?.height ?? 0));
+    const hidden = Keyboard.addListener('keyboardDidHide', () => setKb(0));
+    return () => { show.remove(); frame.remove(); hide.remove(); shown.remove(); hidden.remove(); };
+  }, []);
+  return kb;
+}
+
 export const SHEET_SIZES = { max: Math.round(PHONE_V2.sheet.tall * 100) } as const;
 
 /** Props passed to the native form sheet (react-native-screens). The Jest sheet asserts these. */
@@ -43,7 +60,10 @@ export function Sheet({ visible, onClose, children, footer, testID, tall: _tall,
   useEffect(() => { if (visible) setSize(detent); }, [visible, detent]);
   const large = Math.round(height * PHONE_V2.sheet.tall);
   const medium = Math.round(height * PHONE_V2.sheet.mid);
-  const cap = size === 'large' ? large : medium;
+  const kb = useKeyboardHeight();
+  // The keyboard takes room from the sheet's height too, so a tall sheet shrinks (its body scrolls) instead of running off the top.
+  const room = Math.max(0, height - kb - insets.top);
+  const cap = Math.min(size === 'large' ? large : medium, room);
   const sizeRef = useRef(size);
   sizeRef.current = size;
   const grow = (to: SheetDetent) => {
@@ -84,7 +104,8 @@ export function Sheet({ visible, onClose, children, footer, testID, tall: _tall,
     },
   })).current;
 
-  const pad = Math.max(insets.bottom, SPACE.lg);
+  // With the keyboard up the home indicator is under it: the keys already cover that edge.
+  const pad = kb > 0 ? SPACE.lg : Math.max(insets.bottom, SPACE.lg);
   const [bodyH, setBodyH] = useState(0);
   const probe = useProbe('chrome', testID, label ?? 'sheet', { modal: true });
   const layer = layerIn(useContext(ProbeLayer), testID);
@@ -94,7 +115,7 @@ export function Sheet({ visible, onClose, children, footer, testID, tall: _tall,
   const translateY = Animated.add(drag, enter.interpolate({ inputRange: [0, 1], outputRange: [reduce ? 0 : cap, 0] }));
   return (
     <Modal visible={visible} transparent animationType="none" onRequestClose={onClose}>
-      <View style={st.fill}>
+      <View style={[st.fill, { paddingBottom: kb }]} testID={`${testID}-lift`}>
         <Animated.View style={[StyleSheet.absoluteFill, { opacity: enter }]}>
           <Pressable accessibilityRole="button" accessibilityLabel={PHONE_CHAT_V2.copy.close} style={[st.scrim, { backgroundColor: c.scrim }]} onPress={onClose} testID={`${testID}-scrim`} />
         </Animated.View>
