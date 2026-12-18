@@ -2277,7 +2277,11 @@ export class SessionService {
   /** A rejected limit notice already in the last few rows: a second one in the same turn would run the policy twice. */
   private recentRejectedLimit(sessionId: string, forAccount?: string): boolean {
     // ticket 1648: with an account named, only a notice written for THAT account counts (an older notice has none: it is the account's own reading that speaks then).
-    return this.store.listMessages(sessionId, { limit: 3 }).some((m) => m.parts.some((p) => p.type === 'notice' && p.kind === 'limit' && p.limitStatus === 'rejected' && (forAccount === undefined || p.accountId === forAccount)));
+    // IDX-1822: the whole current turn (back to the last user message), not a fixed few rows: the rate-limit notice and the continue notices come before the spoken line.
+    const rows = this.store.listMessages(sessionId, { limit: LIMIT_CARD.turnScanRows });
+    let from = rows.length;
+    while (from > 0 && rows[from - 1]?.role !== 'user') from -= 1;
+    return rows.slice(from).some((m) => m.parts.some((p) => p.type === 'notice' && p.kind === 'limit' && p.limitStatus === 'rejected' && (forAccount === undefined || p.accountId === forAccount)));
   }
 
   private limitAccountPart(sessionId: string): { accountId?: string } {

@@ -50,3 +50,20 @@ describe('limit card: the host note (IDX-728)', () => {
     expect((limitNotes(s.id)[0] as { detail: string }).detail).toHaveLength(LIMIT_CARD.detailChars);
   });
 });
+
+describe('limit card: one notice per turn (IDX-1822)', () => {
+  it('a rejected notice is still found past many later rows of the same turn, and not across a new user message', async () => {
+    env = makeSessionEnv({ labs: on });
+    envs.push(env);
+    const s = await env.sessions.create({ projectId: env.projectId, kind: 'claude' });
+    let ts = 1000;
+    const row = (id: string, role: 'user' | 'system' | 'assistant', part: Record<string, unknown>) => env.sessions.addRow(s.id, { id, sessionId: s.id, role, ts: (ts += 10), parts: [part] } as never);
+    const peek = () => (env.sessions as unknown as { recentRejectedLimit(id: string): boolean }).recentRejectedLimit(s.id);
+    row('u1', 'user', { type: 'text', text: 'do it' });
+    row('n1', 'system', { type: 'notice', kind: 'limit', title: 'Usage limit reached', detail: 'x', tone: 'warning', limitStatus: 'rejected' });
+    for (let i = 0; i < 5; i++) row(`c${i}`, 'system', { type: 'notice', kind: 'info', title: `later ${i}`, detail: '', tone: 'info' });
+    expect(peek()).toBe(true);
+    row('u2', 'user', { type: 'text', text: 'again' });
+    expect(peek()).toBe(false);
+  });
+});

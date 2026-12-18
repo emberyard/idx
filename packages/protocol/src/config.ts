@@ -12024,6 +12024,8 @@ export const LIMIT_CARD = {
   noticeTitle: 'Usage limit reached',
   /** The CLI's own words are kept this long in the notice's detail. */
   detailChars: 300,
+  /** IDX-1822: rows read back to find the start of the current turn when looking for a limit notice already written. */
+  turnScanRows: 40,
   /**
    * Ticket 800, IDX-897: one Continue at the reset, kept in the host database (`limit_resumes`), so a closed app or a restart keeps it and
    * the host re-arms it at start. Armed by itself when a turn hits the limit (Settings ▸ Chats ▸ `autoKey`, absent = on), except in a
