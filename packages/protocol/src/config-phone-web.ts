@@ -109,6 +109,11 @@ export const PHONE_WEB = {
       restart: 'Interrupted by restart',
       restartContinue: 'Continue',
       restartFailed: "Couldn't continue",
+      /** Ticket 1827: a failed chat's card, as on the Mac. Retry sends the last message again; Dismiss clears the item without opening the chat. */
+      failedRetry: 'Retry',
+      failedDismiss: 'Dismiss',
+      failedRetryFailed: "Couldn't retry. Open the chat to try again.",
+      failedDismissFailed: "Couldn't dismiss. Try again.",
       /** Section title with the same number as the tab badge. */
       heading: (n: number): string => `Needs you · ${n}`,
     },
