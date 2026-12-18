@@ -9,6 +9,8 @@ One window per project, chat and terminal side by side, every sub-agent one clic
 
 [Download](https://github.com/emberyard/idx-releases/releases/latest) · [What's new](https://github.com/emberyard/idx-releases/releases) · [Landing page](https://idx.irahulsoni.com) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md)
 
+Built by Rahul Soni · [irahulsoni.com](https://irahulsoni.com) · [LinkedIn](https://www.linkedin.com/in/irahulsoni/)
+
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="https://idx.irahulsoni.com/assets/img/app-light-2880.webp">
   <img src="https://idx.irahulsoni.com/assets/img/app-dark-2880.webp" alt="IDX: a project window with a chat, the sidebar of projects and chats, and the Files panel" width="100%">
