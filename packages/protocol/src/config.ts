@@ -1419,6 +1419,8 @@ export const CHAT_SYNC = {
     filePrefix: 'session-',
     /** isIgnoredUserContent(): user records the CLI itself drops on resume. */
     ignoredUserPrefixes: ['/', '?', '<session_context>', '<hook_context>'] as readonly string[],
+    /** IDX-1825: the CLI rewrites an old picture in its session file to this literal text; it is never the person's words. */
+    omittedPlaceholder: '[Binary content omitted from previous turn to conserve memory]',
   },
   /** IDX-488: Grok 1.0.67 session store: `<grok home>/sessions/<url-encoded cwd>/<id>/chat_history.jsonl` (real capture). */
   grok: {

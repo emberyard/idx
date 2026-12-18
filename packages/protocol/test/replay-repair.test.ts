@@ -28,3 +28,24 @@ describe('IDX-953 the repair that hides replayed rows is shared with the phone a
     expect(out.firstHiddenId).toBe('gemini-file:u1');
   });
 });
+
+describe('IDX-1825 the CLI stand-in for an old picture is not a message', () => {
+  const PH = '[Binary content omitted from previous turn to conserve memory]';
+  it('a read-back row that holds only the stand-in is hidden, and its divider goes when everything under it is a replay', () => {
+    const raw: Message[] = [
+      msg('u1', 'user', [text('look at this')], 1),
+      msg('a1', 'assistant', [text(REPLY)], 2),
+      msg('sync', 'system', [{ type: 'synced', count: 2 } as never], 5),
+      msg('gemini-file:p1', 'user', [text(PH)], 5),
+      msg('gemini-file:a2', 'assistant', [text(REPLY)], 5),
+    ];
+    const out = repairReplays(raw);
+    expect(out.messages.map((m) => m.id)).toEqual(['u1', 'a1']);
+    expect(out.hidden).toBe(3);
+  });
+
+  it('a chat sent by IDX with real words in a read-back row is left alone', () => {
+    const raw = [msg('u1', 'user', [text('hello')], 1), msg('gemini-file:p1', 'user', [text(`new words ${PH}`)], 2)];
+    expect(repairReplays(raw).messages).toBe(raw);
+  });
+});

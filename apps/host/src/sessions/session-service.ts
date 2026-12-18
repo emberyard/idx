@@ -297,18 +297,33 @@ interface SyncOpts {
  * IDX-77: the records of IDX's own turn(s) in a Gemini store read: each user record whose text IDX sent (once each)
  * and the replies that follow it. What remains was written by someone else.
  */
-function withoutOwnTurn<R extends { type: string; content?: unknown }>(records: readonly R[], ownPrompts: readonly string[], unmatched?: string[]): R[] {
+export function withoutOwnTurn<R extends { type: string; content?: unknown }>(records: readonly R[], ownPrompts: readonly string[], unmatched?: string[]): R[] {
   const left = ownPrompts.map((t) => t.trim()).filter((t) => t !== '');
   const same = (a: string, b: string): boolean => a === b || (a !== '' && (a.startsWith(b) || b.startsWith(a)));
-  const text = (c: unknown): string => (typeof c === 'string' ? c : Array.isArray(c) ? c.map((p) => (typeof p === 'object' && p !== null && typeof (p as { text?: unknown }).text === 'string' && (p as { thought?: unknown }).thought !== true ? (p as { text: string }).text : '')).join('') : '');
+  // IDX-1825: the CLI rewrites an old picture to a placeholder, so IDX's own prompt may come back with only that (or nothing) in it.
+  const text = (c: unknown): string => (typeof c === 'string' ? c : Array.isArray(c) ? c.map((p) => (typeof p === 'object' && p !== null && typeof (p as { text?: unknown }).text === 'string' && (p as { thought?: unknown }).thought !== true ? (p as { text: string }).text : '')).join('') : '').split(CHAT_SYNC.gemini.omittedPlaceholder).join('').trim();
+  // Own prompts no record with words claims: those are what an empty (picture-only) record stands for, in order.
+  const spare = [...left];
+  for (const r of records) {
+    if (r.type !== 'user') continue;
+    const t = text(r.content);
+    const i = t === '' ? -1 : spare.findIndex((x) => same(x, t));
+    if (i >= 0) spare.splice(i, 1);
+  }
   const out: R[] = [];
   let own = false;
   for (const r of records) {
     if (r.type === 'user') {
-      const t = text(r.content).trim();
-      const i = left.findIndex((x) => same(x, t));
-      own = i >= 0;
-      if (own) left.splice(i, 1);
+      const t = text(r.content);
+      if (t === '') {
+        const mine = spare.shift();
+        own = mine !== undefined;
+        if (mine !== undefined) { const j = left.indexOf(mine); if (j >= 0) left.splice(j, 1); }
+      } else {
+        const i = left.findIndex((x) => same(x, t));
+        own = i >= 0;
+        if (own) left.splice(i, 1);
+      }
     }
     if (!own) out.push(r);
   }
