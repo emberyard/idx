@@ -1,5 +1,5 @@
 import { MODEL_SWITCHER } from '#config';
-import { act, screen, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { AccountUsage, ModelInfo } from '../../host/rpc';
 import { useAccountMeta } from '../../accounts/meta';
@@ -69,16 +69,16 @@ describe('ticket 1573 three accounts of one agent', () => {
     expect(rows.map((r) => r.querySelector('[data-account-name]')?.textContent)).toEqual(['Dubmate', 'Second', 'Main']); // Max 20x, Max 5x, Pro
     expect(rows.map((r) => r.querySelector('[data-account-plan]')?.textContent)).toEqual(['Max 20x', 'Max 5x', 'Pro']);
     expect(rows.map((r) => r.querySelector('[data-account-bar]')?.getAttribute('aria-valuenow'))).toEqual(['8', '11', '100']); // USED, never left
-    expect(rows.map((r) => r.querySelector('[data-account-left]')?.textContent)).toEqual([expect.stringMatching(/^Week 92% left · resets .+ \d\d:\d\d$/), expect.stringMatching(/^Week 89% left · resets .+ \d\d:\d\d$/), A.reached]);
+    expect(rows.map((r) => r.querySelector('[data-account-left]')?.textContent)).toEqual([expect.stringMatching(/^Week 92% left · resets .+ \d\d:\d\d$/), expect.stringMatching(/^Week 89% left · resets .+ \d\d:\d\d$/), expect.stringMatching(/^Limit reached · resets .+/)]);
     expect(rows[0]).toHaveAttribute('aria-checked', 'true');
     expect(rows[1]).toHaveAttribute('aria-checked', 'false');
   });
 
   it('an account with no plan figure says Not reported', async () => {
-    const gemDraft = { ...base, activeSessionByProject: { p1: null }, draft: { model: null, mode: 'ask' as const, profileId: 'gem' } } as never;
+    const gemDraft = { ...base, profiles: [...profiles, makeProfile({ id: 'gem9', label: 'Gemini Spare', provider: 'gemini', kind: 'gemini-default' })], activeSessionByProject: { p1: null }, draft: { model: null, mode: 'ask' as const, profileId: 'gem' } } as never;
     const { user } = renderWithIdx(<Composer />, { client: host(), state: gemDraft });
     const menu = await openAccounts(user);
-    const gemRow = within(within(menu).getByRole('group', { name: 'Gemini' })).getByRole('radio');
+    const gemRow = within(within(menu).getByRole('group', { name: 'Gemini' })).getAllByRole('radio')[0]!;
     expect(gemRow.querySelector('[data-account-left]')?.textContent).toBe(LIMITS_TABLE.copy.notReported);
   });
 
@@ -203,5 +203,42 @@ describe('ticket 1573 three accounts of one agent', () => {
     first.focus();
     await user.keyboard('{ArrowDown}');
     expect(within(again).getAllByRole('radio')[1]).toHaveFocus();
+  });
+});
+
+describe('ticket 1820 a reached row says when it resets', () => {
+  it('shows "Limit reached · resets <day time>" and never the use-before chip, even when the week refills within a day', async () => {
+    act(() => { useAccountMeta.setState({ usage: { main: week('main', 100), second: week('second', 11), dub: week('dub', 100) } as never }); });
+    const { user } = renderWithIdx(<Composer />, { client: host(), state: draft() });
+    const menu = await openAccounts(user);
+    for (const name of [/^Dubmate/, /^Main/]) {
+      const row = within(menu).getByRole('radio', { name });
+      expect(row.querySelector('[data-account-left]')?.textContent).toMatch(/^Limit reached · resets .+ \d\d:\d\d$/);
+      expect(row.querySelector('[data-account-use-first]')).toBeNull();
+    }
+  });
+
+  it('says the reset time was not reported when none was', async () => {
+    act(() => { useAccountMeta.setState({ usage: { main: { accountId: 'main', windows: [{ id: 'seven_day', percent: 100 }], updatedAt: Date.now() }, second: week('second', 11), dub: week('dub', 8) } as never }); });
+    const { user } = renderWithIdx(<Composer />, { client: host(), state: draft() });
+    const menu = await openAccounts(user);
+    expect(within(menu).getByRole('radio', { name: /^Main/ }).querySelector('[data-account-left]')?.textContent).toBe(C.limit.limited(null));
+  });
+});
+
+describe('ticket 1824 an account named like its agent is not said twice', () => {
+  const gem2 = makeProfile({ id: 'gem2', label: 'Gemini', provider: 'gemini', kind: 'gemini-default' });
+  it('a sole account named like its harness leaves the account word out; the other words stay', async () => {
+    const st = { activeProjectId: 'p1', projects: { p1: makeProject({ id: 'p1', path: '/w' }) }, profiles: [gem2], activeSessionByProject: { p1: null }, draft: { model: null, mode: 'ask' as const, profileId: 'gem2' } } as never;
+    renderWithIdx(<Composer />, { client: host(), state: st });
+    await waitFor(() => expect(document.querySelector('[data-picker="harness"]')).not.toBeNull());
+    expect(document.querySelector('[data-picker="account"]')).toBeNull();
+    expect(document.querySelector('[data-picker="harness"]')).not.toBeNull();
+    expect(document.querySelector('[data-picker="model"]')).not.toBeNull();
+  });
+  it('with several accounts the account word stays', async () => {
+    renderWithIdx(<Composer />, { client: host(), state: draft() });
+    await screen.findByRole('button', { name: /^Account/ });
+    expect(document.querySelector('[data-picker="account"]')).not.toBeNull();
   });
 });
