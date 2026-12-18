@@ -44,12 +44,38 @@ export class UsageMonitor {
     return Promise.resolve();
   }
 
-  /** Re-check one account or all of them. A second press within `recheckGapMs` answers from the first. */
-  async recheck(accountId?: string): Promise<UsageRecheckRow[]> {
+  /**
+   * Re-check one account or all of them. A second press within `recheckGapMs` answers from the first. `reason: 'details'` is Details (or the
+   * phone chat sheet) opening: one Claude account, only when its newest reading is stale, at most once per `detailsGapMs` for everyone.
+   */
+  async recheck(accountId?: string, reason?: 'details'): Promise<UsageRecheckRow[]> {
+    if (reason === 'details') return this.#details(accountId);
     const ids = accountId ? [accountId] : [...this.d.readable(), ...(this.d.cliAccounts?.() ?? [])];
     const rows: UsageRecheckRow[] = [];
     for (const id of ids) rows.push(await this.#readOne(id, true));
     return rows;
+  }
+
+  readonly #detailsAt = new Map<string, number>();
+  readonly #detailsFails = new Map<string, number>();
+
+  /** The Details path: no reader (fake driver), an agent that is off or not installed, a fresh reading, or a read made a moment ago = nothing happens. */
+  async #details(id: string | undefined): Promise<UsageRecheckRow[]> {
+    if (!id || !this.d.read || !this.d.readable().includes(id)) return [];
+    const now = this.d.now();
+    const u = this.d.accounts.usageOf(id);
+    const newest = Math.max(u?.updatedAt ?? 0, ...(u?.windows ?? []).map((w) => w.at ?? 0));
+    if (newest > 0 && now - newest < USAGE_SAMPLES.detailsStaleAfterMs) return [];
+    const fails = this.#detailsFails.get(id) ?? 0;
+    const gap = Math.min(USAGE_SAMPLES.detailsBackoffMaxMs, USAGE_SAMPLES.detailsGapMs * 2 ** fails);
+    const last = this.#detailsAt.get(id);
+    if (last !== undefined && now - last < gap) return [];
+    this.#detailsAt.set(id, now);
+    const row = await this.#readOne(id, false);
+    const kind = row.check.failure?.kind;
+    if (!row.ok && (kind === 'rate_limited' || kind === 'timeout')) this.#detailsFails.set(id, fails + 1);
+    else this.#detailsFails.delete(id);
+    return [row];
   }
 
   /**

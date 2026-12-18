@@ -415,7 +415,7 @@ export function registerCoreHandlers(
     if (!s.lastingUsage) throw new RpcError(RpcErrorCode.Conflict, 'The usage record is not available');
     return s.lastingUsage.health();
   });
-  server.handle('usage.recheck', (p) => s.usageMonitor?.recheck(p.accountId) ?? Promise.resolve([]));
+  server.handle('usage.recheck', (p) => s.usageMonitor?.recheck(p.accountId, p.reason) ?? Promise.resolve([]));
   server.handle('usage.eaters', (p) => s.usage?.eaters(p.sinceMs, s.usageSamples, p.accountId) ?? { rows: [], unassigned: [] });
   server.handle('usage.activity', (p) => {
     if (p.scope === 'mac' && s.macActivity) { s.macActivity.ensureStarted(); return s.macActivity.query(p); }

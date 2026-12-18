@@ -22,10 +22,10 @@ import { ToolCard } from '../chat/ToolCard';
 import { VoiceMic, VoiceNotice, VoiceRow } from '../chat/VoiceNote';
 import { loadSpeech, sendStraightAway, useMacVoice, useVoiceNote } from '../chat/voice';
 import { joinVoiceText } from '@idx/protocol/config-voice';
-import { alreadyDelivered, bypassFlag, phoneTooLong, voiceStatusWords, type SessionImageParams } from '@idx/phone-core';
+import { alreadyDelivered, bypassFlag, freshReadAccount, has, phoneTooLong, voiceStatusWords, type SessionImageParams } from '@idx/phone-core';
 import { ChatMenu, type ChatMenuOpen } from '../chat/ChatMenu';
 import { ReplyPin } from '../chat/ReplyPin';
-import { loadChat, loadSafety } from '../net';
+import { loadChat, loadSafety, loadUsage } from '../net';
 import { sendHaptic } from '../haptic';
 import { afterOpen, SEEN_ON_OPEN } from '../attention';
 import { back, go, upsertSession, useApp } from '../store';
@@ -101,6 +101,15 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
   const [attachOpen, setAttachOpen] = useState(false);
   const pictureCtx = useMemo(() => ({ sessionId: id, call: (p: SessionImageParams) => conn.call('session.image', p) }), [conn, id]);
   const [settings, setSettings] = useState<DetailsPage | null>(() => (useShotMenu.getState().modeSheet ? 'mode' : useShotMenu.getState().page));
+  // ticket 1530: opening the chat sheet asks the Mac for ONE fresh read of this chat's Claude account when its figures are old.
+  const sheetOpen = settings !== null;
+  useEffect(() => {
+    if (!sheetOpen || !online) return;
+    const st = useApp.getState();
+    const account = freshReadAccount(st.sessions[id], st.profiles, st.accountUsage, has(st.compat, 'usage.fresh') && st.compat !== null);
+    if (!account) return;
+    void conn.call('usage.recheck', { accountId: account, reason: 'details' }).then(() => loadUsage(conn)).catch(() => undefined);
+  }, [sheetOpen, online, conn, id]);
   const [scrolled, setScrolled] = useState(false);
   const [menu, setMenu] = useState<ChatMenuOpen>(null);
   // IDX-1592: the person is typing in the message box (so a waiting request is pinned above it while the keyboard is up).
