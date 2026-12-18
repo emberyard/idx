@@ -4,7 +4,8 @@ import { CalendarClock, Clock, DollarSign, Ellipsis, Gauge, MessageSquarePlus } 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useAsync } from '../lib/useAsync';
 import { useActions, useClient, useIdx } from '../store/context';
-import { Button, Dialog, DropdownMenu, EmptyState, IconButton, Kbd, Segmented, Tabs, toast, type MenuEntry } from '../ui';
+import { Button, Dialog, DropdownMenu, EmptyState, IconButton, Kbd, PageHeader, Segmented, Tabs, toast, type MenuEntry } from '../ui';
+import { usePageColumn } from '../shell/pageFrame';
 import type { MacActivityStatus } from '@idx/protocol/observability';
 import { buildQuery, cliLabel, customDays, dayString, describeFilters, effectiveRange, loadFilters, parseDay, saveFilters, timeRangeOf, type ActivityFilters } from '../usage/activityModel';
 import { useRecheck } from '../usage/UsageBar';
@@ -24,6 +25,7 @@ const M = MAC_ACTIVITY.copy;
  * (remembered per window) drives Cost and Time. Each region loads and fails on its own, so one slow or failing call never blanks another.
  */
 export function ActivityPage() {
+  const { ref: columnRef, max } = usePageColumn<HTMLDivElement>();
   const client = useClient();
   const actions = useActions();
   const region = useIdx((s) => s.activityRegion);
@@ -126,23 +128,19 @@ export function ActivityPage() {
 
   return (
     <div ref={scroller} className="scrollbar-gutter-stable @container h-0 min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain" data-testid="activity-page">
-      <div className="sticky top-0 layer-sticky border-b border-border bg-background py-2">
-       <div className="flex min-h-12 w-full min-w-0 flex-wrap items-center px-page-gutter gap-x-3 gap-y-2">
-        <h1 className="page-title">{H.title}</h1>
+      <div data-page-column style={{ maxWidth: max }} className="mx-auto w-full min-w-0 px-page-gutter pt-8">
+       <PageHeader testId="activity-header" title={H.title} actions={<>
         {/* Scheduled has no sidebar icon: it opens from here (and ⌘K), next to the page that shows scheduled work. */}
         <Button look="text" variant="quiet" size="sm" data-testid="activity-open-scheduled" className="gap-1 text-muted-foreground" onClick={() => actions.openScheduled()}>
           <CalendarClock aria-hidden />{SCHEDULES.copy.title}
         </Button>
-        <span className="flex-1" />
         <Segmented label={M.switchLabel} value={filters.scope} onValueChange={(scope) => set({ scope })} options={[{ value: 'app', label: M.app }, { value: 'mac', label: M.mac }]} />
         <RangeControl filters={filters} set={(p) => { set(p); setAnchor(Date.now()); }} now={anchor} />
         <DropdownMenu label={H.title} entries={entries} align="end" trigger={(p) => <IconButton {...p} label={H.more} size="sm" variant="quiet" data-testid="activity-menu"><Ellipsis /></IconButton>} />
-       </div>
-       <div className="px-page-gutter pt-1">
-        <Tabs variant="underline" label={ACTIVITY_TABS.tabsLabel} idBase="activity" value={tab} onValueChange={pick} items={ACTIVITY_TABS.tabs.map((t) => ({ value: t.id, label: t.label, testId: `activity-tab-${t.id}` }))} />
-       </div>
+       </>}
+        tabs={<Tabs variant="underline" label={ACTIVITY_TABS.tabsLabel} idBase="activity" value={tab} onValueChange={pick} items={ACTIVITY_TABS.tabs.map((t) => ({ value: t.id, label: t.label, testId: `activity-tab-${t.id}` }))} />} />
       </div>
-      <div data-testid="activity-column" className="flex w-full min-w-0 flex-col gap-8 px-page-gutter pt-6 pb-12">
+      <div data-testid="activity-column" data-page-column ref={columnRef} style={{ maxWidth: max }} className="mx-auto flex w-full min-w-0 flex-col gap-8 px-page-gutter pt-6 pb-12">
         {/* ticket 1602: the explainer lines above the numbers are gone; only the Whole Mac notes (what it covers, how far the reading has got) stay, because they change what the numbers mean. */}
         {mac ? <div data-testid="activity-scope" className="-mb-4 flex flex-col gap-1 type-meta text-muted-foreground"><MacScope status={macStatus} /></div> : null}
         {nothing && !(mac && (macStatus?.total ?? 0) > 0) && tab === 'usage' ? <ActivityTeach /> : null}

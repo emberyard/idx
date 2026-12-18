@@ -9,7 +9,8 @@ import { CalendarClock } from 'lucide-react';
 import { errorMessage } from '../lib/useAsync';
 import { cn } from '../lib/cn';
 import { useActions, useClient, useIdx } from '../store/context';
-import { Button, Card, Check, Dialog, DialogFooter, EmptyState, Field, Input, Notice, Row, Segmented, Select, SkeletonList, Textarea } from '../ui';
+import { usePageColumn } from '../shell/pageFrame';
+import { Button, Card, Check, Dialog, DialogFooter, EmptyState, Field, Input, Notice, PageHeader, Row, Segmented, Select, SkeletonList, Textarea } from '../ui';
 
 const C = SCHEDULES.copy;
 
@@ -118,6 +119,7 @@ function CheckLine({ label, checked, onChange, testId }: { label: string; checke
  * A prompt on a cadence. The host starts it while the app is open. Results open as chats.
  */
 export function ScheduledPage() {
+  const { ref: columnRef, max } = usePageColumn<HTMLDivElement>();
   const client = useClient();
   const actions = useActions();
   const projects = useIdx((s) => s.projects);
@@ -287,20 +289,13 @@ export function ScheduledPage() {
   const showEditor = selected === 'new' || saved !== undefined;
 
   return (
-    <div data-testid="scheduled-page" className="flex h-0 min-h-0 w-full flex-1 flex-col gap-3 px-page-gutter pt-6 pb-4">
-      <header className="flex min-w-0 items-center gap-3">
-        <div className="min-w-0">
-          <h1 className="page-title">{C.title}</h1>
-          <p className="type-meta text-muted-foreground">{C.subtitle}</p>
-        </div>
-        <Button className="ml-auto shrink-0" onClick={startNew}>{C.new}</Button>
-      </header>
+    <div ref={columnRef} data-testid="scheduled-page" data-page-column style={{ maxWidth: max }} className="mx-auto flex h-0 min-h-0 w-full flex-1 flex-col gap-4 px-page-gutter pt-8 pb-4">
+      <PageHeader testId="scheduled-header" title={C.title} description={C.subtitle}
+        actions={snap && snap.items.length > 0 ? <Button data-testid="schedule-new" onClick={startNew}>{C.new}</Button> : null} />
       {problem ? <Notice variant="error" title={C.loadFailed} action={<Button size="sm" variant="secondary" onClick={() => void reload()}>{C.tryAgain}</Button>}>{problem}</Notice> : null}
       {/* ticket 1350: nothing yet is one kit empty state across the card (not a line in each pane), with the one action that fills it. */}
       {!snap && problem ? null : snap && snap.items.length === 0 && !showEditor ? (
-        <Card variant="plain" padded={false} className="flex min-h-0 flex-1 overflow-hidden">
-          <EmptyState variant="page" icon={CalendarClock} title={C.empty} description={C.emptyHint} action={<Button size="sm" onClick={startNew}>{C.new}</Button>} />
-        </Card>
+        <EmptyState variant="page" testId="scheduled-empty" icon={CalendarClock} title={C.empty} description={C.emptyHint} action={<Button size="sm" onClick={startNew}>{C.new}</Button>} />
       ) : (
       <Card variant="plain" padded={false} className="flex min-h-0 flex-1 overflow-hidden">
         <div className="flex w-80 shrink-0 flex-col overflow-y-auto border-r border-border">
