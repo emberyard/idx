@@ -2295,7 +2295,9 @@ export class SessionService {
     // IDX-1822: the whole current turn (back to the last user message), not a fixed few rows: the rate-limit notice and the continue notices come before the spoken line.
     const rows = this.store.listMessages(sessionId, { limit: LIMIT_CARD.turnScanRows });
     let from = rows.length;
-    while (from > 0 && rows[from - 1]?.role !== 'user') from -= 1;
+    // Only a real person prompt starts the turn: tool results, queued rows and sub-agent rows are role user too.
+    const isPrompt = (m: Message | undefined): boolean => m?.role === 'user' && m.queued !== true && m.parentToolUseId === undefined && !m.parts.some((p) => p.type === 'tool_result');
+    while (from > 0 && !isPrompt(rows[from - 1])) from -= 1;
     return rows.slice(from).some((m) => m.parts.some((p) => p.type === 'notice' && p.kind === 'limit' && p.limitStatus === 'rejected' && (forAccount === undefined || p.accountId === forAccount)));
   }
 

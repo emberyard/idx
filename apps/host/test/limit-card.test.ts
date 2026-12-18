@@ -63,6 +63,10 @@ describe('limit card: one notice per turn (IDX-1822)', () => {
     row('n1', 'system', { type: 'notice', kind: 'limit', title: 'Usage limit reached', detail: 'x', tone: 'warning', limitStatus: 'rejected' });
     for (let i = 0; i < 5; i++) row(`c${i}`, 'system', { type: 'notice', kind: 'info', title: `later ${i}`, detail: '', tone: 'info' });
     expect(peek()).toBe(true);
+    // A tool result (role user) and a sub-agent row are not a new person prompt.
+    row('t1', 'user', { type: 'tool_result', id: 'x', output: 'ok', isError: false });
+    env.sessions.addRow(s.id, { id: 'sub1', sessionId: s.id, role: 'user', ts: (ts += 10), parentToolUseId: 'tu', parts: [{ type: 'text', text: 'sub' }] } as never);
+    expect(peek()).toBe(true);
     row('u2', 'user', { type: 'text', text: 'again' });
     expect(peek()).toBe(false);
   });

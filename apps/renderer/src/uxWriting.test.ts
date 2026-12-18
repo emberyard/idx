@@ -14,6 +14,7 @@ const SKIP_FILE = /(\.test\.tsx?|\.stories\.tsx?|changelog\.ts)$|\/test\/|\/capt
 
 const KEEP = new Map<string, string>([
   ['New session', 'saved data: the old default title of a chat, matched to clear it'],
+  ['[Binary content omitted from previous turn to conserve memory]', "the Gemini CLI's own stand-in for an old picture, matched in its session file"],
   ['Allow for this session', "the Gemini screen's own words, matched in its output"],
   ['Allow sandbox bypass', "the agy screen's own words, matched in its output"],
   ['- Never wait idle: while something runs, start another thread.', 'a rule handed to the agent, not shown in the app'],
