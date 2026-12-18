@@ -23,7 +23,7 @@ export const CHAT_LINK = {
     /** A link to a chat this Mac does not have (deleted, or from another Mac). */
     missing: `This chat is not in ${PRODUCT_NAME} on this Mac.`,
     /** ticket 1816: the quiet chip in the chat header (parent + children), its menu sections and its hover text. */
-    chip: (n: number) => `Linked ${n}`,
+    chip: (n: number) => `${n} linked`,
     chipTooltip: (n: number) => (n === 1 ? 'This chat is linked to 1 other chat' : `This chat is linked to ${n} other chats`),
     menuLabel: 'Linked chats',
     cameFrom: 'Came from',

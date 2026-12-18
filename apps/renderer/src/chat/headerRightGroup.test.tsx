@@ -67,6 +67,25 @@ describe('ticket 1771: the chat header in the top bar', () => {
   });
 });
 
+describe('ticket 1832: the header right side is one calm row', () => {
+  it('the time is quiet text with the full sentence in the hover; the chat facts group sits before the switch; Chat | Terminal is flat', async () => {
+    mockMatchMedia(() => true);
+    renderWithIdx(ui, { client: host(), state: base });
+    const right = await screen.findByTestId('header-right');
+    const chip = await within(right).findByTestId('chat-measured');
+    expect(chip.textContent).toBe('1m 5s \u00b7 3 steps');
+    expect(chip.textContent).not.toMatch(/Worked/);
+    expect(chip.getAttribute('aria-description')).toMatch(/^Worked 1m 5s \u00b7 3 steps/);
+    const facts = within(right).getByTestId('header-facts');
+    expect(facts.contains(chip)).toBe(true);
+    const sw = within(right).getByRole('radiogroup', { name: CHAT_TERMINAL.copy.switchLabel });
+    expect(facts.compareDocumentPosition(sw) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(sw.getAttribute('data-look')).toBe('flat');
+    expect(sw.className).not.toMatch(/\bborder\b/);
+    expect(sw.getAttribute('data-size')).toBe('sm');
+  });
+});
+
 describe('ticket 1771: a header that is not in the bar (column, pop-out)', () => {
   it('draws the same right group: Worked text, then the switch, then ⋯', async () => {
     renderWithIdx(<SessionHeader />, { client: host(), state: base });

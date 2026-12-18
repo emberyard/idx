@@ -214,6 +214,11 @@ export function chatClockLabel(ms: number, live: boolean): string {
   return live ? TURN_ACTUALS.measured.workingFor(time) : TURN_ACTUALS.measured.chip(time);
 }
 
+/** ticket 1832: the header's quiet time ("4h 23m"), no "Worked"; the full sentence is `chatClockLabel` in the hover. */
+export function chatClockShort(ms: number): string {
+  return measuredDuration(ms).replace(/ 0s$/, '');
+}
+
 /** 43s · 13m 53s · 1h 2m (the renderer's `formatDuration`, kept here so the host words a time the same way). */
 export function measuredDuration(ms: number): string {
   const { secondMs, secondsPerMinute: perMin, minutesPerHour: perHour } = UNITS;

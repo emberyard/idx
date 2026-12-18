@@ -1,6 +1,6 @@
-import { chatClockLabel, chatWallMs, measuredDuration, measuredTitle, openTurnStartedAt } from '@idx/protocol/measured';
+import { chatClockLabel, chatClockShort, chatWallMs, measuredDuration, measuredTitle, openTurnStartedAt } from '@idx/protocol/measured';
 import { useEffect, useState } from 'react';
-import { MODELS, RENDERER, TIME_LEDGER } from '#config';
+import { MODELS, RENDERER, TIME_LEDGER, TURN_ACTUALS } from '#config';
 import type { ChatMeasured, Message, TimeSessionTotals } from '../host/rpc';
 import { cn } from '../lib/cn';
 import { Tooltip } from '../ui';
@@ -48,12 +48,14 @@ export function MeasuredChip({ sessionId, className, withSteps = false }: { sess
   const running = open && startedAt !== null;
   if ((!m || m.turns === 0) && !running) return null;
   const cli = kind !== undefined && Object.hasOwn(MODELS.providerLabel, kind) ? MODELS.providerLabel[kind as keyof typeof MODELS.providerLabel] : undefined;
-  const title = m && m.turns > 0 ? [measuredTitle(m, cli, { metered }), timeLine(time)].filter(Boolean).join('\n') : undefined;
+  // ticket 1832: the chip is the quiet "4h 23m · 504 steps"; the hover opens with the full sentence.
+  const full = m && m.turns > 0 ? chatClockLabel(m.ms, false) + (m.steps > 0 ? ` \u00b7 ${TURN_ACTUALS.measured.steps(m.steps)}` : '') : null;
+  const title = m && m.turns > 0 ? [full, measuredTitle(m, cli, { metered }), timeLine(time)].filter(Boolean).join('\n') : undefined;
   // A live clock has its own phrase tooltip on the duration. That sits on top, as the native title did, so the stats tip does not also open.
   const liveClock = running && !waiting;
   const chip = (
-    <span data-testid="chat-measured" className={cn('tabular-nums', className)} {...(title ? { 'aria-description': title } : {})} onPointerEnter={readTime} onFocus={readTime}>
-      {running ? <OpenClock finishedMs={m?.ms ?? 0} startedAt={startedAt} live={!waiting} /> : chatClockLabel(m?.ms ?? 0, false)}{withSteps && m && m.steps > 0 ? ` \u00b7 ${m.steps === 1 ? '1 step' : `${m.steps} steps`}` : null}
+    <span data-testid="chat-measured" className={cn('inline-flex h-control-sm items-center whitespace-nowrap px-1.5 tabular-nums', className)} {...(title ? { 'aria-description': title } : {})} onPointerEnter={readTime} onFocus={readTime}>
+      {running ? <OpenClock finishedMs={m?.ms ?? 0} startedAt={startedAt} live={!waiting} /> : chatClockShort(m?.ms ?? 0)}{withSteps && m && m.steps > 0 ? ` \u00b7 ${TURN_ACTUALS.measured.steps(m.steps)}` : null}
     </span>
   );
   return title && !liveClock ? <Tooltip label={title}>{chip}</Tooltip> : chip;
@@ -65,7 +67,7 @@ function OpenClock({ finishedMs, startedAt, live }: { finishedMs: number; starte
   const ms = chatWallMs(finishedMs, { startedAt, now });
   const full = chatClockLabel(ms, live);
   // The open fold already says Working. The header keeps the duration, and the full phrase for a pointer and a screen reader.
-  if (!live) return full;
+  if (!live) return chatClockShort(ms);
   return <Tooltip label={full}><span aria-label={full}>{measuredDuration(ms)}</span></Tooltip>;
 }
 

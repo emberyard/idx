@@ -26,7 +26,7 @@ describe('jobs chip (ticket 1796)', () => {
   it('shows the running count', async () => {
     render(10);
     const chip = await screen.findByTestId('jobs-chip');
-    expect(chip.querySelector('[data-jobs-count]')?.textContent).toBe('10 running');
+    expect(chip.querySelector('[data-jobs-count]')?.textContent).toBe('10 jobs');
   });
   it('is hidden at 0', async () => {
     render(0);
