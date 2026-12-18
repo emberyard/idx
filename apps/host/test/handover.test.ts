@@ -68,6 +68,17 @@ describe('who can come back, and what travels', () => {
     expect(messagesInScope(legs, null, false)).toHaveLength(2);
   });
 
+  it('over the picture cap the newest pictures are kept, in order (IDX-1823)', () => {
+    const old = Array.from({ length: HANDOVER.picturesMax }, (_, i) => `/tmp/old${i}.png`);
+    const msgs = [msg('user', 'earlier', old), msg('user', 'latest', ['/tmp/newest.png'])];
+    const plan = picturePlan(msgs, true, () => true);
+    expect(plan.send).toHaveLength(HANDOVER.picturesMax);
+    expect(plan.send.at(-1)).toBe('/tmp/newest.png');
+    expect(plan.send[0]).toBe('/tmp/old1.png');
+    expect(plan.handled.has('/tmp/old0.png')).toBe(false);
+    expect(plan.handled.has('/tmp/newest.png')).toBe(true);
+  });
+
   it('a picture is sent only when the file is still here and this agent accepts pictures', () => {
     const here = msg('user', 'see', ['/tmp/dot.png', '/tmp/gone.png']);
     const yes = picturePlan([here], true, (p) => p.endsWith('dot.png'));
