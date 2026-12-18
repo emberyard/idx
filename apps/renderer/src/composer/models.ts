@@ -78,7 +78,10 @@ export function findModel(models: readonly ModelInfo[], current: string | null |
   if (/^[a-z]+$/.test(want)) {
     const hits = real.filter((m) => bareId(idOf(m)).split('-').includes(want));
     if (hits.length === 0) return undefined;
-    return [...hits].sort((a, b) => compareVersions(parseModelId(idOf(a)).version, parseModelId(idOf(b)).version))[0];
+    const sorted = [...hits].sort((a, b) => compareVersions(parseModelId(idOf(a)).version, parseModelId(idOf(b)).version));
+    // Two rows of the same (or an unreadable) version: ambiguous, so no guess.
+    if (sorted.length > 1 && compareVersions(parseModelId(idOf(sorted[0]!)).version, parseModelId(idOf(sorted[1]!)).version) === 0) return undefined;
+    return sorted[0];
   }
   return undefined;
 }
@@ -413,7 +416,8 @@ const isBareDefault = (name: string): boolean => /^default(\s*\(.*\))?$/i.test(n
 
 export function modelLabel(model: string | null | undefined, models: readonly ModelInfo[]): string {
   if (!model || model === MODELS.defaultAlias) { const n = defaultName(models); return n === null ? MODELS.unknownLabel : isBareDefault(n) ? MODELS.autoLabel : n; }
-  const hit = findModel(models, model);
+  // ticket 1826: exact matching only here: a label must never hide a real model swap (substitution, turn model text compare these labels).
+  const hit = models.find((m) => m.value === model) ?? models.find((m) => !isDefaultModel(m) && m.resolvedModel === model);
   // ticket 92: a raw Gemini id reads as its friendly name; a custom id (ticket 97) too when it has that shape.
   if (hit) return isDefaultModel(hit) ? (isBareDefault(hit.displayName) ? MODELS.autoLabel : effortParenToDot(hit.displayName)) : displayNameOf(hit);
   // Gemini's Auto reads "Auto" even before its list has loaded; a bare alias never shows in lower case (ticket 176).
