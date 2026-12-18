@@ -6170,7 +6170,16 @@ export const SCHEDULED_WORK = {
   maxRows: 5,
   /** Prompt text shown per row; the full text is the hover title. */
   promptChars: 120,
+  /** Ticket 1480: a watch that ends without the agent saying so asks for the person. Only ends this recent (and chats this recently active) count. */
+  watch: { lookbackMs: 24 * 60 * 60 * 1000 },
   copy: {
+    /** The Needs you line and the row's reason: plain, says what stopped and that nothing will check any more. */
+    ended: {
+      cli_gone: 'This chat stopped watching: its agent is no longer running, so the scheduled check will not happen.',
+      expired: 'This chat stopped watching: its repeating check ran out after 7 days.',
+      not_fired: 'This chat stopped watching: the scheduled check never ran.',
+    },
+    endedTitle: 'Stopped watching',
     title: 'Scheduled work',
     count: (n: number) => (n === 1 ? '1 job' : `${n} jobs`),
     next: (when: string) => `Next ${when}`,

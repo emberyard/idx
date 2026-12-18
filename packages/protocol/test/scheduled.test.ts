@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { nextCronFire, scheduledJobs } from '../src/scheduled.js';
+import { endedWatches, nextCronFire, scheduledJobs } from '../src/scheduled.js';
 import type { Message } from '../src/schemas/entities.js';
 
 const T0 = new Date(2026, 9, 31, 10, 0, 0).getTime();
@@ -57,5 +57,35 @@ describe('scheduledJobs', () => {
   it('jobs made before the CLI process started died with it', () => {
     const msgs = use(T0, 'CronCreate', { cron: '*/5 * * * *', prompt: 'a' }, { output: 'id: j1' });
     expect(scheduledJobs(msgs, T0 + 100, T0 + 50)).toEqual([]);
+  });
+});
+
+describe('ticket 1480 endedWatches', () => {
+  const H = 3_600_000;
+  const cron = use(T0, 'CronCreate', { cron: '*/10 * * * *', prompt: 'inbox' }, { output: 'Scheduled job id j1' });
+  const wake = use(T0, 'ScheduleWakeup', { delaySeconds: 60, prompt: 'look' }, { output: 'ok' });
+  it('waiting under a running CLI: nothing ended', () => {
+    expect(endedWatches(cron, T0 + H, { runningSince: T0 - 1, lastActivityAt: T0 })).toEqual([]);
+  });
+  it('the CLI is gone (none running, or it started after the job): cli_gone while the job is still due', () => {
+    expect(endedWatches(cron, T0 + H, { runningSince: null, lastActivityAt: T0 }).map((e) => e.reason)).toEqual(['cli_gone']);
+    expect(endedWatches(cron, T0 + H, { runningSince: T0 + 10, lastActivityAt: T0 }).map((e) => e.reason)).toEqual(['cli_gone']);
+  });
+  it('a repeating job past its 7 days is expired (just now), a long-dead one is not raised', () => {
+    const day8 = T0 + 7 * 24 * H + 1.5 * H;
+    expect(endedWatches(cron, day8, { runningSince: T0 - 1, lastActivityAt: T0 }).map((e) => e.reason)).toEqual(['expired']);
+    expect(endedWatches(cron, T0 + 20 * 24 * H, { runningSince: T0 - 1, lastActivityAt: T0 })).toEqual([]);
+  });
+  it('a one-shot whose time passed with nothing since is not_fired; activity after it, or a cancel, clears it', () => {
+    const late = T0 + 2 * H;
+    expect(endedWatches(wake, late, { runningSince: T0 - 1, lastActivityAt: T0 }).map((e) => e.reason)).toEqual(['not_fired']);
+    expect(endedWatches(wake, late, { runningSince: T0 - 1, lastActivityAt: T0 + H })).toEqual([]);
+    const cancelled = [...wake, ...use(T0 + 5, 'ScheduleWakeup', { stop: true }, { output: 'ok' })];
+    expect(endedWatches(cancelled, late, { runningSince: T0 - 1, lastActivityAt: T0 })).toEqual([]);
+    const deleted = [...cron, ...use(T0 + 5, 'CronDelete', { id: 'j1' }, { output: 'ok' })];
+    expect(endedWatches(deleted, T0 + H, { runningSince: null, lastActivityAt: T0 })).toEqual([]);
+  });
+  it('a chat quiet for over a day raises nothing for a dead CLI', () => {
+    expect(endedWatches(cron, T0 + 30 * H, { runningSince: null, lastActivityAt: T0 })).toEqual([]);
   });
 });
