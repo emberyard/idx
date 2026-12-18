@@ -1,5 +1,5 @@
 import { limitBar, limitFigureText, limitReached, limitUsed } from '@idx/protocol/limit-view';
-import { ACCOUNTS, ANTIGRAVITY, UNITS, type AccountKindId } from '#config';
+import { ACCOUNTS, ANTIGRAVITY, CLI_MARK, UNITS, type AccountKindId, type AgentChoice } from '#config';
 import { brandIconForAccountKind, type BrandIconId } from '@idx/protocol/brand-icons';
 import { BrandIcon } from '../ui/BrandIcon';
 import { DollarSign } from 'lucide-react';
@@ -114,9 +114,11 @@ export function detailWithout(detail: string | undefined, omit: string | undefin
 }
 /** Ticket 274: what a check that could not say signed in / signed out is called. */
 const PROBLEM_LABEL: Record<NonNullable<AccountStatus['problem']>, string> = {
-  'timed-out': 'Timed out', 'cli-missing': 'Claude not found', error: 'Check failed', 'no-answer': 'No answer',
+  'timed-out': 'Timed out', 'cli-missing': ACCOUNTS.copy.cliMissing(CLI_MARK.names.claude), error: 'Check failed', 'no-answer': 'No answer',
 };
-export const stateLabel = (s: AccountStatus): string => (s.problem ? PROBLEM_LABEL[s.problem] : STATE_LABEL[s.state]);
+/** ticket 1807.1: `agent` names whose CLI is missing; without it the old default (Claude) reads. */
+export const stateLabel = (s: AccountStatus, agent?: AgentChoice): string =>
+  s.problem === 'cli-missing' && agent ? ACCOUNTS.copy.cliMissing(CLI_MARK.names[agent]) : s.problem ? PROBLEM_LABEL[s.problem] : STATE_LABEL[s.state];
 /** "12:03" today, "Mon 12:03" before, from epoch ms. */
 export function clockText(at: number, now = Date.now()): string {
   const d = new Date(at);
@@ -125,12 +127,12 @@ export function clockText(at: number, now = Date.now()): string {
 }
 /** "in 0.3 s" style duration for a check. */
 const tookText = (ms: number): string => `${(ms / UNITS.secondMs).toFixed(ms < UNITS.secondMs ? 1 : 0)} s`;
-export function StatusLine({ status, pending = false, omit, compact = false, hideDetail = false }: { status: AccountStatus | null | undefined; pending?: boolean; omit?: string; compact?: boolean; hideDetail?: boolean }) {
+export function StatusLine({ status, pending = false, omit, compact = false, hideDetail = false, agent }: { status: AccountStatus | null | undefined; pending?: boolean; omit?: string; compact?: boolean; hideDetail?: boolean; agent?: AgentChoice }) {
   // ticket 274: a check in progress always says so, even when an older answer is on screen.
-  if (pending) return <span role="status" data-testid="account-checking" className="text-xs text-muted-foreground">Checking…{status ? ` (last: ${stateLabel(status).toLowerCase()}, ${clockText(status.checkedAt)})` : ''}</span>;
+  if (pending) return <span role="status" data-testid="account-checking" className="text-xs text-muted-foreground">Checking…{status ? ` (last: ${stateLabel(status, agent).toLowerCase()}, ${clockText(status.checkedAt)})` : ''}</span>;
   if (!status) return <span className="text-xs text-muted-foreground">{ACCOUNTS.copy.unknown}</span>;
   const usageUnknown = status.detail === ANTIGRAVITY.copy.unknownCheck;
-  const label = usageUnknown ? ANTIGRAVITY.copy.unknownCheck : stateLabel(status);
+  const label = usageUnknown ? ANTIGRAVITY.copy.unknownCheck : stateLabel(status, agent);
   const detail = usageUnknown || hideDetail ? '' : detailWithout(status.detail, omit);
   const when = `checked ${clockText(status.checkedAt)}${status.elapsedMs !== undefined ? ` in ${tookText(status.elapsedMs)}` : ''}`;
   return (

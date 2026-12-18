@@ -2,7 +2,7 @@ import { ACCOUNTS, LIST_CAPS } from '#config';
 import { useEffect, useMemo, useState } from 'react';
 import type { AccountStatus } from '../host/rpc';
 import { useActions, useClient, useIdx } from '../store/context';
-import { isMetered } from '../store/profiles';
+import { isMetered, kindInfo } from '../store/profiles';
 import { AccountIcon, StatusLine } from './parts';
 import { ShowAllButton, useCappedList } from '../ui/ListControls';
 import type { Profile } from '../host/rpc';
@@ -46,7 +46,7 @@ export function HomeAccounts() {
           <li key={a.id} data-account={a.id} className="flex min-w-0 max-w-full items-center gap-1.5 text-xs text-muted-foreground">
             <AccountIcon account={a} className="size-icon-sm shrink-0" />
             <span className="min-w-0 truncate text-foreground">{a.label}{isMetered(a) ? ` · ${ACCOUNTS.copy.meteredBadge}` : ''}</span>
-            <StatusLine status={st} pending={!st} compact />
+            <StatusLine status={st} pending={!st} compact agent={kindInfo(a).agent} />
             {st?.state === 'not-signed-in' || st?.state === 'expired' ? (
               <TextLink className="shrink-0" onClick={() => void actions.signInAccount(a.id)}>Sign in</TextLink>
             ) : null}

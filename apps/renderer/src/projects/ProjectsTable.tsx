@@ -1,7 +1,7 @@
 import { ACTION_COPY, PROJECTS_PAGE, RENDERER } from '#config';
 import { PROJECT_CARDS } from '@idx/protocol/config-project-cards';
 import { FlaskConical, Folder, FolderPlus, GitBranch, MessageSquare, MessageSquarePlus, MessagesSquare, Pin } from 'lucide-react';
-import { type KeyboardEvent, useMemo, useRef } from 'react';
+import { type KeyboardEvent, useMemo, useRef, useState } from 'react';
 import { ProjectManageMenu } from '../browse/RowMenus';
 import { folderIdTail, shortPath, useListKeys } from '../browse/Browser';
 import type { ProjectCard } from '../host/rpc';
@@ -17,6 +17,7 @@ import { type BrowserSort, chatsByProject, isSandbox, projectInfos, projectLabel
 import type { AgentChoice } from '#config';
 import { agentOfSession, CliMark } from '../ui/CliMark';
 import { Badge, Button, Card, EmptyState, IconButton, SearchField, Segmented, Skeleton, SkeletonList, StatusGlyph, TextLink, Tooltip, Truncate, TruncatePath, type VirtualListHandle, VirtualList } from '../ui';
+import { InlineEdit } from '../ui/InlineEdit';
 import { aboutLine, hoverText, metaLine, sinceLine, unsavedWhy } from './cards';
 import { useOutsideCount, useOutsideCountsSync } from './outsideCounts';
 import { type ProjectRow, projectRows, sortProjectRows, workingByProject } from './table';
@@ -110,6 +111,7 @@ function Row({ r, now, where, active, selected, card, agents, clash, onHover, on
   r: ProjectRow; now: number; where: 'here' | 'elsewhere' | null; active: boolean; selected: boolean; card: ProjectCard | undefined; agents: readonly AgentChoice[]; onHover(): void; onSelect(): void; onAllChats(): void;
 }) {
   const actions = useActions();
+  const [renaming, setRenaming] = useState(false);
   const i = r.info;
   const name = projectLabel(i.project);
   // A sandbox is the app's own folder: its path is an id and its branch says nothing, so the line names it a sandbox instead.
@@ -124,6 +126,11 @@ function Row({ r, now, where, active, selected, card, agents, clash, onHover, on
     <div role="row" data-projects-row={i.project.id} data-active={active || undefined} data-selected={selected || undefined} aria-selected={selected} onMouseEnter={onHover}
       data-reveal-group="" data-reveal-on={active || selected ? '' : undefined} className="group relative flex h-full min-w-0 items-center gap-3 border-b border-border px-3 transition-quick hover:bg-overlay-hover data-[active]:bg-overlay-hover data-[selected]:bg-overlay-selected">
       <PlaceIcon project={i.project} className="size-icon shrink-0 text-muted-foreground" />
+      {renaming ? (
+        <div className="flex h-full min-w-16 flex-1 items-center @2xl:min-w-40">
+          <InlineEdit value={name} label={PROJECTS_PAGE.renameLabel} className="w-full" onDone={(next) => { setRenaming(false); if (next) void actions.renameProject(i.project.id, next); }} />
+        </div>
+      ) : (
       <button type="button" data-projects-open={i.project.id} onClick={(e) => (e.metaKey ? void actions.openProjectWindow(i.project.id) : e.altKey ? void actions.bringProjectHere(i.project.id) : onSelect())}
         className="flex h-full min-w-16 flex-1 flex-col justify-center gap-0.5 rounded-md text-left outline-none focus-ring @2xl:min-w-40">
         <span className="flex min-w-0 items-center gap-1.5">
@@ -141,6 +148,7 @@ function Row({ r, now, where, active, selected, card, agents, clash, onHover, on
         </span>
         </Tooltip>
       </button>
+      )}
       <StateNote card={card} now={now} name={name} />
       <FromTerminals folder={i.project.path} />
       <StatusCell r={r} />
@@ -158,7 +166,7 @@ function Row({ r, now, where, active, selected, card, agents, clash, onHover, on
           </Tooltip>
         </span>
         {/* ticket 1259 round 2 (owner sweep): every row action, the menu too, shows on hover, focus or the keyboard row; the list at rest is names only. */}
-        <span data-reveal="" className="transition-quick"><ProjectManageMenu project={i.project} onAllChats={onAllChats} /></span>
+        <span data-reveal="" className="transition-quick"><ProjectManageMenu project={i.project} onAllChats={onAllChats} onRename={() => setRenaming(true)} /></span>
       </div>
     </div>
   );

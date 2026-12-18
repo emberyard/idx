@@ -7,7 +7,7 @@ import { useActions, useClient, useIdx } from '../store/context';
 import { copyText } from '../lib/clipboard';
 import { usePrefs } from '../theme/prefs';
 import { Check, Copy } from 'lucide-react';
-import { Button, Dialog, Fold, IconButton, Segmented } from '../ui';
+import { Button, Dialog, Fold, IconButton, Segmented, Tooltip } from '../ui';
 import { markCapabilitiesSeen } from '../settings/pages/capabilities';
 import { type FirstRunChecks, type FirstRunCli, cliStates, isFreshInstall, readyClis } from './firstRun';
 
@@ -47,7 +47,7 @@ function InstallLine({ command, name }: { command: string; name: string }) {
   };
   return (
     <span data-install-command className="flex min-w-0 items-center gap-1 rounded-md bg-overlay-hover py-0.5 pl-2 pr-0.5">
-      <code className="min-w-0 flex-1 truncate type-code text-foreground" title={`${C.installRun} ${command}`}>{command}</code>
+      <Tooltip bare label={`${C.installRun} ${command}`}><code className="min-w-0 flex-1 truncate type-code text-foreground">{command}</code></Tooltip>
       <IconButton label={`${copied ? C.copied : C.copy}: ${name}`} size="xs" variant="quiet" data-copied={copied || undefined} onClick={copy}>{copied ? <Check aria-hidden /> : <Copy aria-hidden />}</IconButton>
     </span>
   );

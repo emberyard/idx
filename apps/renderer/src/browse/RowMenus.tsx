@@ -59,7 +59,7 @@ type HitChoice = 'follow' | 'ask' | 'auto';
  * (Follow / Continue / Don't), Archive, Remove from list…, Reveal in Finder. Colour, Trust, Pin and Archive are the place menu's own rows.
  * Remove from list… asks first: the project leaves the app (a sandbox's own folder is deleted), a folder you added is never touched.
  */
-export function ProjectManageMenu({ project, onAllChats }: { project: Project; onAllChats: () => void }) {
+export function ProjectManageMenu({ project, onAllChats, onRename }: { project: Project; onAllChats: () => void; /** ticket 1808.1: Rename opens the in-place field in the row (the page owns it), never a dialog. */ onRename: () => void }) {
   const actions = useActions();
   const store = useIdxStore();
   const client = useClient();
@@ -68,7 +68,6 @@ export function ProjectManageMenu({ project, onAllChats }: { project: Project; o
   const [restart, setRestart] = useState<RestartChoice>('follow');
   const [hit, setHit] = useState<HitChoice>('follow');
   const [orderOpen, setOrderOpen] = useState(false);
-  const [renaming, setRenaming] = useState(false);
   const [removing, setRemoving] = useState(false);
   const name = projectLabel(project);
   const sandbox = isSandbox(project);
@@ -105,7 +104,7 @@ export function ProjectManageMenu({ project, onAllChats }: { project: Project; o
   // ticket 1801: the SAME menu as the sidebar row and the strip tab (placeMenu, one builder): same rows, same words, same icons. This page only adds the rows that
   // belong to a list of projects after them (all chats, outputs, the restart and limit choices, Reveal, Remove from list…).
   const entries: MenuEntry[] = open ? [
-    ...placeMenu(project, actions, { rename: () => setRenaming(true), openIn, places: placeTargets(store.getState(), project.id), ...(openHere(store.getState(), project.id) ? { close: () => actions.closeProject(project.id) } : {}) }),
+    ...placeMenu(project, actions, { rename: onRename, openIn, places: placeTargets(store.getState(), project.id), ...(openHere(store.getState(), project.id) ? { close: () => actions.closeProject(project.id) } : {}) }),
     { kind: 'separator', id: 'sep-page' },
     { kind: 'item', id: 'all-chats', label: PROJECTS_PAGE.allChats, icon: MessageSquare, onSelect: onAllChats },
     { kind: 'item', id: 'outputs', label: OUTPUTS.copy.command, onSelect: () => actions.openOutputs(project.id) },
@@ -125,28 +124,9 @@ export function ProjectManageMenu({ project, onAllChats }: { project: Project; o
     <>
       <DropdownMenu label="Project actions" align="end" open={open} onOpenChange={setOpen} entries={entries}
         trigger={(p) => <IconButton {...p} label={`Project actions: ${name}`} size="xs" variant="quiet" data-row-menu><Ellipsis /></IconButton>} />
-      {renaming ? <RenameDialog project={project} onClose={() => setRenaming(false)} /> : null}
       {removing ? <RemoveDialog project={project} onClose={() => setRemoving(false)} /> : null}
       {orderOpen ? <LimitOrderDialog projectId={project.id} onClose={() => setOrderOpen(false)} /> : null}
     </>
-  );
-}
-
-function RenameDialog({ project, onClose }: { project: Project; onClose: () => void }) {
-  const actions = useActions();
-  const [value, setValue] = useState(projectLabel(project));
-  const input = useRef<HTMLInputElement>(null);
-  const save = () => { const v = value.trim(); if (v) void actions.renameProject(project.id, v); onClose(); };
-  return (
-    <Dialog open onOpenChange={(o) => { if (!o) onClose(); }} title={PROJECTS_PAGE.renameTitle} initialFocusRef={input}>
-      <form className="flex flex-col gap-3 px-4 pb-1" onSubmit={(e) => { e.preventDefault(); save(); }}>
-        <Input ref={input} aria-label={PROJECTS_PAGE.renameLabel} value={value} onChange={(e) => setValue(e.target.value)} />
-        <DialogFooter>
-          <Button type="button" variant="secondary" onClick={onClose}>{DANGER_DIALOGS.cancel}</Button>
-          <Button type="submit" disabled={value.trim() === ''}>{PROJECTS_PAGE.renameSave}</Button>
-        </DialogFooter>
-      </form>
-    </Dialog>
   );
 }
 

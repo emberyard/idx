@@ -288,19 +288,20 @@ export function DriftBanner() {
   if (drift.length === 0) return null;
   const dismiss = (): void => usePrefs.getState().update({ permissionsDriftHidden: { ...hidden, ...Object.fromEntries(drift.map((d) => [d.id, true as const])) } });
   return (
-    <div role="status" data-perm-drift className="fixed right-3 bottom-14 layer-toast flex max-w-sm flex-col gap-2 rounded-lg border border-border bg-overlay-hover p-3 text-xs text-foreground shadow-lg">
-      <p className="text-sm font-medium"><TriangleAlert aria-hidden className="mr-1 inline size-icon-sm align-text-bottom" />{D.title(drift.length)}</p>
-      <p>{D.body}</p>
-      <ul className="flex flex-col gap-1">
-        {drift.map((d) => (
-          <li key={d.id} className="flex items-center gap-2" data-drift-id={d.id}>
-            <span className="min-w-0 flex-1 truncate">{d.name}</span>
-            <Button size="sm" variant="secondary" data-drift-fix={d.id} aria-label={`${D.fix}: ${d.name}`}
-              onClick={() => { void (fixFor(d, statusOf(states, d.id)) === 'grant' ? grant(d.id) : openPane(d.id)); }}>{D.fix}</Button>
-          </li>
-        ))}
-      </ul>
-      <div className="flex justify-end"><Button size="sm" variant="ghost" data-drift-dismiss onClick={dismiss}>{D.dismiss}</Button></div>
+    <div data-perm-drift className="fixed right-3 bottom-14 layer-toast w-full max-w-sm">
+      {/* ticket 1808.2: the kit Notice draws the box (icon, title, dismiss); this wrapper only places it. */}
+      <Notice variant="warning" title={D.title(drift.length)} onDismiss={dismiss} dismissLabel={D.dismiss} className="shadow-lg">
+        <p>{D.body}</p>
+        <ul className="mt-1 flex flex-col gap-1">
+          {drift.map((d) => (
+            <li key={d.id} className="flex items-center gap-2" data-drift-id={d.id}>
+              <span className="min-w-0 flex-1 truncate">{d.name}</span>
+              <Button size="sm" variant="secondary" data-drift-fix={d.id} aria-label={`${D.fix}: ${d.name}`}
+                onClick={() => { void (fixFor(d, statusOf(states, d.id)) === 'grant' ? grant(d.id) : openPane(d.id)); }}>{D.fix}</Button>
+            </li>
+          ))}
+        </ul>
+      </Notice>
     </div>
   );
 }

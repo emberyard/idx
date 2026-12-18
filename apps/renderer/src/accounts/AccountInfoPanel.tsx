@@ -7,6 +7,7 @@ import { copyText } from './AccountFolder';
 import { infoRows } from './info';
 import { useAccountMeta } from './meta';
 import { stateLabel } from './parts';
+import { kindInfo } from '../store/profiles';
 
 const I = ACCOUNTS.info;
 
@@ -34,7 +35,7 @@ export function AccountInfoPanel({ account, status, open, onClose }: { account: 
     client.call('account.setNote', { id: account.id, note }).then(() => setInfo((cur) => (cur ? { ...cur, ...(note.trim() ? { note: note.trim() } : {}) } : cur)), (e: unknown) => toast({ title: "The note wasn't saved", description: e instanceof Error ? e.message : String(e), tone: 'error' }));
   };
   if (!open) return null;
-  const rows = infoRows({ account, details, status, usage, info, now: Date.now(), text: { status: status ? `${stateLabel(status)}${status.detail ? ` · ${status.detail}` : ''}` : undefined } });
+  const rows = infoRows({ account, details, status, usage, info, now: Date.now(), text: { status: status ? `${stateLabel(status, kindInfo(account).agent)}${status.detail ? ` · ${status.detail}` : ''}` : undefined } });
   return (
     <Dialog open onOpenChange={(o) => { if (!o) onClose(); }} title={`${account.label}`} initialFocusRef={close} description={I.tierNote}>
       <div className="flex flex-col gap-3 p-4">

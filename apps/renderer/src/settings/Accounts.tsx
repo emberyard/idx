@@ -477,7 +477,7 @@ function AccountRow({ account, status, checking, onCheck, onChanged, onDiagnose,
   };
   const problem = !checking && status?.problem ? (
     <span className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground" data-testid="account-problem">
-      {problemReason(status) ? <span><TriangleAlert aria-hidden className="mr-1 inline size-icon-sm align-text-bottom" />{problemReason(status)}</span> : null}
+      {problemReason(status, info.agent) ? <span><TriangleAlert aria-hidden className="mr-1 inline size-icon-sm align-text-bottom" />{problemReason(status, info.agent)}</span> : null}
       <Button size="sm" variant="secondary" aria-label={`Retry check ${account.label}`} onClick={() => onCheck(true)}>Retry</Button>
       {info.signIn ? null : <Button size="sm" variant="ghost" aria-label={`Diagnose ${account.label}`} onClick={onDiagnose}>Diagnose</Button>}
     </span>
@@ -509,7 +509,7 @@ function AccountRow({ account, status, checking, onCheck, onChanged, onDiagnose,
           {/* ticket 82: the row keeps the rename field's height, so starting a rename never shifts it. */}
           <p className="flex min-h-control-sm min-w-0 items-center gap-2 text-sm font-medium">
             {renaming
-              ? <InlineEdit value={account.label} label={`Rename ${account.label}`} onDone={(n) => void rename(n)} className="min-w-0 flex-1 rounded-sm bg-muted px-1 text-sm" />
+              ? <InlineEdit value={account.label} label={`Rename ${account.label}`} onDone={(n) => void rename(n)} />
               : <Truncate data-testid="account-name" text={account.label} />}
             {isMetered(account) ? <MeteredBadge /> : kind === 'claude-custom' ? <LocalBadge /> : null}
             {route?.badge ? <Tooltip label={route.why}><span data-testid="route-badge"><Badge tone="neutral">{route.label}</Badge></span></Tooltip> : null}
@@ -521,7 +521,7 @@ function AccountRow({ account, status, checking, onCheck, onChanged, onDiagnose,
           </p>
           </Tooltip>
           {/* ticket 82: the status line drops what the line above already says (plan, email). */}
-          <StatusLine status={status} pending={checking} hideDetail={Boolean(status?.problem)} omit={[autoLabel(account, details), details?.email, details?.plan].filter(Boolean).join(' ')} />
+          <StatusLine status={status} agent={info.agent} pending={checking} hideDetail={Boolean(status?.problem)} omit={[autoLabel(account, details), details?.email, details?.plan].filter(Boolean).join(' ')} />
           {problem}
           <AccountFolder account={account} hideSameIdentity={Boolean(sameEmailAs)} />
           {isolationOf(kind) ? <p data-testid="account-isolation" className="text-xs text-muted-foreground">{isolationOf(kind)}</p> : null}
@@ -609,9 +609,9 @@ function AntigravityTypeField({ values, saved, onChange }: { values: Record<stri
 const accountText = (a: Profile): string => `${a.label} ${a.kind}`;
 
 /** The status line already says the short label. The failure line keeps only the rest. */
-function problemReason(status: AccountStatus): string {
+function problemReason(status: AccountStatus, agent?: AgentChoice): string {
   const detail = status.detail ?? '';
-  const label = stateLabel(status);
+  const label = stateLabel(status, agent);
   if (detail.toLowerCase().startsWith(label.toLowerCase())) return plainText(detail.slice(label.length).replace(/^[\s:·—-]+/, ''), '');
   return plainText(detail, ''); // ticket 1350: raw detail says nothing more than the label beside it; Retry and Diagnose are the next steps
 }

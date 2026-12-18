@@ -92,6 +92,13 @@ describe('Toolbox on Connections', () => {
     const { user } = renderWithIdx(<ToolboxCard />, { client });
     expect(await screen.findByRole('button', { name: TOOLBOX.copy.previewTitle('Claude') })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: TOOLBOX.copy.previewTitle('Codex') })).toBeInTheDocument();
+    // IDX-1807.3: each agent is a row with its status and one button.
+    const rows = document.querySelectorAll('[data-toolbox-agent]');
+    expect(rows.length).toBeGreaterThanOrEqual(3);
+    for (const r of rows) {
+      expect(r.querySelector('[data-testid="toolbox-agent-status"]')).toHaveTextContent(TOOLBOX.copy.statusNotApplied);
+      expect(r.querySelectorAll('button')).toHaveLength(1);
+    }
     // The table is one closed row; opened, one row per kind, closed; a kind opened, one line per agent.
     expect(document.querySelector('[data-toolbox-compat]')).toBeNull();
     await user.click(document.querySelector('[data-toolbox-compat-all] button')!);
@@ -114,9 +121,11 @@ describe('Toolbox on Connections', () => {
     await user.click(more);
     expect(document.querySelectorAll('[data-toolbox-item]')).toHaveLength(9);
     expect(screen.queryByRole('heading', { name: TOOLBOX.copy.plugins })).not.toBeInTheDocument();
-    const look = screen.getByRole('button', { name: TOOLBOX.copy.look });
-    expect(look.parentElement).toContainElement(screen.getByRole('button', { name: TOOLBOX.copy.addServer }));
-    await user.click(look);
+    // IDX-1807.3: one Add… menu per list; Look is an entry of the tool-server menu beside Add a tool server.
+    expect(screen.queryByRole('button', { name: TOOLBOX.copy.look })).not.toBeInTheDocument();
+    await user.click(screen.getAllByRole('button', { name: TOOLBOX.copy.addMenu })[0]!);
+    expect(screen.getByRole('menuitem', { name: TOOLBOX.copy.addServer })).toBeInTheDocument();
+    await user.click(screen.getByRole('menuitem', { name: TOOLBOX.copy.look }));
     expect(client.calls.some((c) => c.method === 'toolbox.scan')).toBe(true);
   });
 
@@ -144,7 +153,8 @@ describe('Toolbox on Connections', () => {
       'toolbox.add': () => { throw new Error('Give the command that starts the tool server.'); },
     });
     const { user } = renderWithIdx(<ToolboxCard />, { client });
-    await user.click(await screen.findByRole('button', { name: TOOLBOX.copy.addServer }));
+    await user.click((await screen.findAllByRole('button', { name: TOOLBOX.copy.addMenu }))[0]!);
+    await user.click(screen.getByRole('menuitem', { name: TOOLBOX.copy.addServer }));
     await user.type(screen.getByRole('textbox', { name: TOOLBOX.copy.name }), 'Ping');
     await user.click(screen.getByRole('button', { name: TOOLBOX.copy.save }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Give the command that starts the tool server.');

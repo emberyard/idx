@@ -4765,9 +4765,7 @@ export const PROJECTS_PAGE = {
   reveal: 'Reveal in Finder',
   afterRestart: 'After a restart',
   afterRestartChoices: [{ id: 'follow', label: 'Follow the setting' }, { id: 'on', label: 'Continue where it stopped' }, { id: 'off', label: "Don't continue" }] as const,
-  renameTitle: 'Rename',
   renameLabel: 'Project name',
-  renameSave: 'Rename',
   addDialog: { title: 'Add project', choose: 'Choose a folder\u2026', drop: 'Or drop a folder anywhere in the window.', found: 'Found on this Mac', foundEmpty: 'No other project folders found.', close: 'Close' },
   archivedRule: (days: number) => `Archived after ${days} idle days`,
   archivedRuleOff: 'Idle projects are not archived on their own',
@@ -13596,6 +13594,8 @@ export const ACCOUNTS = {
   },
   copy: {
     meteredBadge: 'Metered',
+    /** IDX-1807.1: the status word when an account's CLI is not on this Mac: names that agent, never a fixed one. */
+    cliMissing: (agent: string): string => `${agent} not found`,
     meterNear: 'Near limit',
     meterFull: 'Limit reached',
     localBadge: 'Local',
@@ -17995,6 +17995,8 @@ export const SIMPLER = {
  * aliases resolved by the renderer's `SETTINGS_ROUTES`.
  */
 export const SETTINGS_NAV = {
+  /** IDX-1807.2: a Segmented row whose option words total more than this many characters puts the control under its label instead of squeezing the label. */
+  segmentedStackChars: 20,
   copy: {
     /** IDX-1259: the dialog's own name, in its header. */
     title: 'Settings',
