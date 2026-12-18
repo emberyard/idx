@@ -24,7 +24,7 @@ export function RangeControl({ filters, set, now }: { filters: ActivityFilters; 
   };
   return (
     <div data-testid="activity-range" className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-      <Segmented label={R.label} value={range} onValueChange={choose} options={R.presets.map((p) => ({ value: p.id, label: p.label }))} />
+      <Segmented size="xs" label={R.label} value={range} onValueChange={choose} options={R.presets.map((p) => ({ value: p.id, label: p.label }))} />
       <DateRange label={R.label} from={shownFrom} to={shownTo} maxDay={dayString(now)} open={open} onOpenChange={setOpen}
         triggerLabel={words} testId="activity-period" onChange={(from, to) => {
           const id = presetFor(from, to, now, filters.first, filters.ledgerFirst);
