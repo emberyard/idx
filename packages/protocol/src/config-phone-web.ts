@@ -45,6 +45,8 @@ export const PHONE_WEB = {
     /** Ticket 1827: a picture in a chat (shown as a small preview the Mac cuts). */
     /** Ticket 1827: why Start is off (the sheet never leaves a dead button unexplained). */
     startWhy: { noAgent: 'No agent is ready on your Mac yet.', noText: 'Write a message to start.', noProject: 'Choose a project to start in.', confirmBypass: 'Confirm Run without asking for this project first.' },
+    /** Ticket 1827: Load earlier messages. */
+    earlier: { loading: 'Loading earlier messages', failed: "Couldn't load earlier messages. Try again." },
     picture: { alt: 'Picture in this chat', unavailable: 'Picture not available on this phone' },
     title: 'Inbox',
     /** Wide window, no chat open: the pane beside the list. */

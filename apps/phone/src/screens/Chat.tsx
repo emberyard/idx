@@ -224,6 +224,7 @@ export function ChatScreen({ id }: { id: string }) {
 
   useLayoutEffect(() => {
     const el = list.current;
+    if (el && anchor.current) { el.scrollTop = anchor.current.top + (el.scrollHeight - anchor.current.h); anchor.current = null; return; }
     if (el) pinEnd(el);
   }, [messages.length, streaming.join('').length, pending.length, result?.finishedAt, ship?.text, ship?.kind]);
 
@@ -237,13 +238,28 @@ export function ChatScreen({ id }: { id: string }) {
     return () => ro.disconnect();
   }, [chat?.loaded]);
 
+  // Ticket 1827: Load earlier keeps the reader where they were (the new rows go above), says when it failed, and cannot be pressed twice.
+  const [loadingEarlier, setLoadingEarlier] = useState(false);
+  const [earlierNote, setEarlierNote] = useState<string | null>(null);
+  const anchor = useRef<{ h: number; top: number } | null>(null);
   const loadEarlier = async () => {
     const oldest = messages[0];
-    if (!oldest) return;
-    const page = await conn.call('session.messages', { id, beforeTs: oldest.ts, beforeId: oldest.id, limit: A.pageSize });
-    if (page.messages.length < A.pageSize) setMore(false);
-    stick.current = false;
-    prependChat(id, page.messages);
+    if (!oldest || loadingEarlier) return;
+    setLoadingEarlier(true);
+    setEarlierNote(null);
+    try {
+      const page = await conn.call('session.messages', { id, beforeTs: oldest.ts, beforeId: oldest.id, limit: A.pageSize });
+      if (page.messages.length < A.pageSize) setMore(false);
+      stick.current = false;
+      const el = list.current;
+      anchor.current = el ? { h: el.scrollHeight, top: el.scrollTop } : null;
+      prependChat(id, page.messages);
+      if (page.messages.length === 0) anchor.current = null;
+    } catch {
+      setEarlierNote(PHONE_WEB.copy.earlier.failed);
+    } finally {
+      setLoadingEarlier(false);
+    }
   };
 
   const remember = (next: readonly string[]) => {
@@ -452,7 +468,7 @@ export function ChatScreen({ id }: { id: string }) {
         onTouchEnd={() => { touch.current = null; }}
         onTouchCancel={() => { touch.current = null; }}
         onScroll={(e) => { const el = e.currentTarget; el.toggleAttribute('data-scrolled', el.scrollTop > 0); const near = el.scrollHeight - el.scrollTop - el.clientHeight < NEAR_BOTTOM_PX; stick.current = near; setAtEnd((prev) => (prev === near ? prev : near)); }}>
-        {chat?.loaded && more && messages.length >= A.pageSize ? <Button variant="quiet" className="load-earlier" onClick={() => void loadEarlier()}>{A.loadEarlier}</Button> : null}
+        {chat?.loaded && more && messages.length >= A.pageSize ? <><Button variant="quiet" className="load-earlier" data-testid="load-earlier" disabled={loadingEarlier} onClick={() => void loadEarlier()}>{loadingEarlier ? PHONE_WEB.copy.earlier.loading : A.loadEarlier}</Button>{earlierNote ? <p className="error-text" role="alert" data-testid="earlier-note">{earlierNote}</p> : null}</> : null}
         <div className="thread-fill" ref={fillRef}>
         {!chat?.loaded && messages.length === 0 ? (online ? <Skeleton rows={2} /> : queued.length > 0 ? null : <EmptyState data-testid="chat-unknown">{W.mac.chatUnknown}</EmptyState>) : null}
         {shown.map((m) => <MessageView key={m.id} m={m} results={results} hideTools={hideTools} sessionId={id} {...(m.role === 'user' && m.id === sentId ? { delivery: W.sent } : {})} />)}
