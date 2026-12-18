@@ -140,3 +140,34 @@ describe('suggest', () => {
     expect(reader.suggest({ text: 'tooltip glyphs are blurry', projectId: P1 }, { now: NOW, ftsReady: idx.ready() }).map((h) => h.sessionId)).toEqual(['a']);
   });
 });
+
+describe('IDX-1834 recap on a huge chat stays off the event loop', () => {
+  it('answers a 20,000-row chat with 300 merge calls inside the budget and still finds the newest successful merge', () => {
+    const db = seed();
+    const insert = db.prepare('INSERT INTO messages (id, session_id, role, parts, ts) VALUES (?, ?, ?, ?, ?)');
+    const filler = 'x'.repeat(400);
+    let ts = 1;
+    db.transaction(() => {
+      for (let i = 0; i < 300; i++) {
+        insert.run(`h${i}u`, 'a', 'assistant', JSON.stringify([{ type: 'tool_use', id: `tu${i}`, name: 'Bash', input: { command: `gh pr merge https://github.com/emberyard/idx/pull/${1000 + i} --squash` } }]), ts++);
+        // The newest 5 merges failed; every older one worked.
+        insert.run(`h${i}r`, 'a', 'user', JSON.stringify([{ type: 'tool_result', id: `tu${i}`, output: '', isError: i >= 295 }]), ts++);
+        for (let k = 0; k < 64; k++) insert.run(`h${i}f${k}`, 'a', k % 2 ? 'assistant' : 'user', JSON.stringify([{ type: 'text', text: filler }]), ts++);
+      }
+      insert.run('hend', 'a', 'assistant', JSON.stringify([{ type: 'text', text: 'Merged https://github.com/emberyard/idx/pull/1294' }]), ts++);
+    })();
+    const rows = (db.prepare("SELECT COUNT(*) AS n FROM messages WHERE session_id = 'a'").get() as { n: number }).n;
+    expect(rows).toBeGreaterThan(19_000);
+    const reader = new ChatRecapReader(db);
+    const t0 = performance.now();
+    const r = reader.recap({ id: 'a', kind: 'claude', labels: { ticket: 'IDX-702' } }, null);
+    const ms = performance.now() - t0;
+    expect(r.pr?.merged).toBe(true);
+    expect(r.pr?.number).toBe(1294);
+    expect(ms).toBeLessThan(300);
+    const t1 = performance.now();
+    const merged = reader.mergedChats();
+    expect(merged.find((m) => m.sessionId === 'a')).toBeDefined();
+    expect(performance.now() - t1).toBeLessThan(300);
+  });
+});

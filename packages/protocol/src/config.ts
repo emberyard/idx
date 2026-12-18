@@ -16411,6 +16411,14 @@ export const RECAP = {
   /** gh prints nothing when stdout is not a terminal (cli/cli merge.go `infof`), so the merge is read from the command and its result. */
   mergeCommand: /\bgh\s+pr\s+merge\b/,
   mergeAuto: /\s--auto\b/,
+  /**
+   * IDX-1834: bounds for the merge/PR lookups (they ran on the host's event loop: 13 s on a chat with thousands of rows and hundreds of merge calls).
+   * Only the newest `scanRows` rows of a chat are read; at most `mergeCandidates` merge commands are tried, newest first; a result is looked for
+   * only in the `resultRows` rows after its call (a tool result follows its call).
+   */
+  scanRows: 20_000,
+  mergeCandidates: 40,
+  resultRows: 40,
   /** Hand-off: the last turns quoted verbatim (person and reply), each cut at `handoffTurnChars`. */
   handoffTurns: 3,
   handoffTurnChars: 600,
