@@ -36,11 +36,11 @@ describe('a failing-checks card says it once', () => {
 });
 
 describe('offline with nothing else waiting', () => {
-  it('the Mac card sits under "Needs you · 1" and does not promise lists that are not there', () => {
+  it('the Mac card stands alone (no Needs you heading over a count it cannot show) and does not promise lists that are not there', () => {
     setHome({ projects: [], sessions: [], attention: [], profiles: [] }, now);
     usePhone.setState({ conn: 'offline', loadedAt: now, fromCache: false, lastOnlineAt: now - 60_000 });
     withConn(<Home />);
-    expect(screen.getByText(PHONE_WEB.copy.needs.heading(1))).toBeTruthy();
+    expect(screen.queryByText(PHONE_WEB.copy.needs.heading(1))).toBeNull();
     expect(screen.getByTestId('mac-card')).toBeTruthy();
     expect(screen.queryByTestId('lists-as-of')).toBeNull();
   });

@@ -1,6 +1,6 @@
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import { hrefOf, type Route } from '../app';
-import { useAttentionLoad } from '../attention';
+import { useShownNeedsCount } from '../attention';
 import { Icon, type IconName } from './icons';
 
 const T = PHONE_WEB.copy.tabs;
@@ -15,7 +15,7 @@ const TABS: ReadonlyArray<{ id: Tab; route: Route; label: string; icon: IconName
  * Needs-you count). Settings opens from the gear on the Inbox. Usage lives in Settings: a third tab made the phone feel like a dashboard.
  */
 export function TabBar({ current }: { current: Tab | null; more?: boolean }) {
-  const count = useAttentionLoad().count;
+  const count = useShownNeedsCount();
   return (
     <nav className="tabbar" aria-label={PHONE_WEB.copy.title} data-testid="tabbar">
       <div className="tabbar-row">

@@ -1099,3 +1099,8 @@ b, strong, .rich strong { font-weight: 600; }
   .screen-chat[data-asking] .dock-card .card { max-height: 100%; min-height: 0; }
   .screen-chat[data-asking] .dock-card .card > .actions, .screen-chat[data-asking] .dock-card .card > .actions-row { position: sticky; bottom: 0; background: var(--idx-card); padding-top: calc(var(--s) * 2); z-index: 1; }
 }
+
+/* Ticket 1827: pictures in the thread. */
+.pictures { display: flex; flex-wrap: wrap; gap: calc(var(--s) * 2); }
+.picture { display: block; max-width: 100%; max-height: calc(var(--s) * 60); border-radius: calc(var(--s) * 2); object-fit: contain; }
+.picture-loading { width: calc(var(--s) * 30); height: calc(var(--s) * 20); background: var(--idx-card); }

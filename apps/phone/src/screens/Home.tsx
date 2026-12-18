@@ -198,9 +198,7 @@ export function Home() {
         {state === 'unpaired' ? null : <a className="icon-btn icon-btn-tint" href={hrefOf({ name: 'settings' })} aria-label={W.settingsButton} data-testid="open-settings"><Icon name="gear" /></a>}
         {state !== 'unpaired' && v2On ? <a className="icon-btn icon-btn-tint" href={hrefOf({ name: 'new-chat', projectId: '' })} aria-label={W.newChat} data-testid="v2-new-chat"><Icon name="plus" /></a> : null}
       </header>
-      {state === 'online' ? null : state === 'offline' && inbox.needsYou.length === 0 && load.count > 0
-        ? <Section title={W.needs.heading(load.count)} tone="needs"><MacCard /></Section>
-        : split && state === 'unpaired' ? null /* the right pane says how to pair again */ : <div style={state === 'unpaired' ? { marginTop: '34vh' } : undefined}><MacCard /></div>}
+      {state === 'online' ? null : split && state === 'unpaired' ? null /* the right pane says how to pair again */ : <div style={state === 'unpaired' ? { marginTop: '34vh' } : undefined}><MacCard /></div>}
       {state === 'unpaired' || nothingYet || (!query && (split ? Object.keys(sessions).length < 2 : inbox.needsYou.length > 0 || Object.keys(sessions).length < 2)) ? null : (
         <SearchField icon={<Icon name="search" />} value={query} onChange={setQuery} clearLabel={W.search.clear} placeholder={W.search.placeholder} aria-label={W.search.placeholder} data-testid="inbox-search" enterKeyHint="search" />
       )}
