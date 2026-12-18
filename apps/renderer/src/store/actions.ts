@@ -1,5 +1,6 @@
 import { draftPartsOf } from '../composer/paste';
 import { useDismissedErrors } from './dismissedErrors';
+import { SANDBOX_NAMING } from '@idx/protocol/config';
 import { nameHintOf } from '@idx/protocol/name-hint';
 import type { AllChatsFilter } from '#config';
 import { LIBRARY, OUTPUTS, SHELL_MODE } from '#config';
@@ -2759,8 +2760,14 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     },
     setPaletteOpen: (paletteOpen, scope = 'all') => set({ paletteOpen, paletteScope: paletteOpen ? scope : 'all' }),
     async newSandbox(opts) {
-      const p = await client.call('project.createSandbox', { asProject: true, ...(opts?.gitInit === false ? { gitInit: false } : {}) }).catch(fail("Couldn't create the sandbox"));
-      if (p) await openAdded(p);
+      // ticket 1837: a default name from the next free number, its row opens in rename; the draft and the caret land as for any added folder.
+      const taken = new Set(Object.values(get().projects).map((x) => SANDBOX_NAMING.numberOf(x.name)));
+      let n = 1;
+      while (taken.has(n)) n++;
+      const p = await client.call('project.createSandbox', { name: SANDBOX_NAMING.defaultName(n), asProject: true, ...(opts?.gitInit === false ? { gitInit: false } : {}) }).catch(fail("Couldn't create the sandbox"));
+      if (!p) return;
+      await openAdded(p);
+      if (get().activeProjectId === p.id) set({ renamingProjectId: p.id });
     },
     async addFolder() {
       if (useHostUi.getState().remote) {

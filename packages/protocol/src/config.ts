@@ -691,6 +691,15 @@ export const SANDBOX_CLEANUP_COPY = {
  */
 export const SANDBOX_KEEP_DEFAULT_DIRS: readonly string[] = ['code'];
 export const SANDBOX_FOLDER_WORD = 'sandbox';
+/** IDX-1837 New sandbox: it opens with a default name ("Sandbox 1", "Sandbox 2", next free number) and its sidebar row opens in rename. */
+export const SANDBOX_NAMING = {
+  word: 'Sandbox',
+  /** The default name for the Nth sandbox. */
+  defaultName: (n: number): string => `Sandbox ${n}`,
+  /** The default names already taken: the number in "Sandbox N", else null. */
+  numberOf: (name: string): number | null => { const m = /^Sandbox (\d+)$/.exec(name.trim()); return m ? Number(m[1]) : null; },
+  renameLabel: 'Rename project',
+} as const;
 /**
  * IDX-108 Keep as project moves the CLIs' session stores with the folder (host projects/keep-stores.ts has the layouts,
  * read from Claude Code 2.1.283–2.1.296 / Agent SDK 0.3.296 and Gemini CLI 0.64.0).
