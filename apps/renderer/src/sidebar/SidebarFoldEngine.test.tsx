@@ -6,7 +6,7 @@ import { renderWithIdx } from '../test/render';
 import { DEFAULT_NAV } from '../store/nav';
 import { SidebarFoldEngine } from './SidebarFoldEngine';
 
-const state = { projects: { p1: makeProject({ id: 'p1', kind: 'folder' }), p2: makeProject({ id: 'p2', kind: 'folder' }), p3: makeProject({ id: 'p3', kind: 'folder' }) }, nav: { ...DEFAULT_NAV, expanded: ['p1'] } };
+const state = { projects: { p1: makeProject({ id: 'p1', kind: 'repo' }), p2: makeProject({ id: 'p2', kind: 'repo' }), p3: makeProject({ id: 'p3', kind: 'repo' }) }, nav: { ...DEFAULT_NAV, expanded: ['p1'] } };
 
 describe('ticket 1791: a chat folds the sidebar project rows (idx_sidebar_projects_fold)', () => {
   it('open with no names expands every project row; closed collapses them all', () => {
