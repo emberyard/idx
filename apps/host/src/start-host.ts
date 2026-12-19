@@ -1521,6 +1521,11 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
       projectOf: (sessionId) => { try { return sessions.get(sessionId).projectId; } catch { return null; } },
     },
     terminalChat: (sessionId) => sessions.terminalFacts(sessionId), // IDX-1662
+    // IDX-1689: the guard's model-change rule. A chat open as a terminal has a handoff; the list is the account's remembered one (probe: false never starts a CLI).
+    modelChange: {
+      chat: (sessionId) => { try { const s = sessions.get(sessionId); return { kind: s.kind, profileId: s.profileId, terminal: s.handoff !== undefined }; } catch { return null; } },
+      models: async (profileId) => (profiles.kind(profileId) === 'claude-default' ? await sessions.models(undefined, profileId, { probe: false }) : accounts ? (await accounts.models(profileId, { probe: false })).models : []),
+    },
     onAnswer: (permissionId, decision) => approvals.answeredFromPhone(permissionId, decision),
     // IDX-732: a phone call that names a chat (an answer, a send, a stop): a wait that clears right after was answered from the phone.
     onSessionCall: (sessionId) => { time.notePhone(sessionId); },
