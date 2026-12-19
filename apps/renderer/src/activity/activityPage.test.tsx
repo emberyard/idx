@@ -214,10 +214,10 @@ describe('ticket 1602: the Usage tab', () => {
     expect(await screen.findByTestId('activity-daily')).toHaveTextContent('Replies per day');
     expect(screen.getByTestId('activity-number-cost')).toHaveTextContent('Not reported');
     expect(screen.getByTestId('activity-number-cost')).not.toHaveTextContent('$0');
-    // ticket 1806: "Not reported" is quiet small muted text, never the big stat number style.
+    // ticket 1806 (the approved mock): "Not reported" sits at stat size so the four figures line up, muted so it reads as no figure.
     const nr = within(screen.getByTestId('activity-number-cost')).getByTestId('stat-not-reported');
-    expect(nr).toHaveClass('type-meta', 'text-muted-foreground');
-    expect(nr).not.toHaveClass('type-stat');
+    expect(nr).toHaveClass('type-stat', 'text-muted-foreground');
+    expect(nr).not.toHaveClass('text-foreground');
   });
   it('a small Usage record line says how many replies are recorded, when the last live reply and the last file scan were, and how many files are archived (usage.ledgerHealth)', async () => {
     const health = { enabled: true, rows: 12480, bySource: [], byAgent: [], firstRowAt: NOW - 90 * 24 * HOUR, lastLiveRowAt: NOW - 5 * 60_000, lastFileScanAt: NOW - 2 * HOUR, fileScanRunning: false, backfillDone: true, filesRead: 900, linesTooLong: 0, resetRows: 4, archive: { on: true, files: 1204, bytes: 1, capBytes: 2, capReached: false, line: null, lastRunAt: null } };
