@@ -1086,7 +1086,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
         {unknownCmd && text.trim() === `/${unknownCmd.typed}` ? (
           <p role="status" data-testid="unknown-command" className="px-4 pt-1 text-xs text-muted-foreground">
             {RENDERER.unknownCommand.before(unknownCmd.typed)}
-            <button type="button" data-testid="unknown-command-fill" className="underline" onClick={() => { setText(`/${unknownCmd.suggestion}`); textRef.current = `/${unknownCmd.suggestion}`; setUnknownCmd(null); focusBox(); }}>{`/${unknownCmd.suggestion}`}</button>
+            <Button size="sm" variant="quiet" data-testid="unknown-command-fill" onClick={() => { setText(`/${unknownCmd.suggestion}`); textRef.current = `/${unknownCmd.suggestion}`; setUnknownCmd(null); focusBox(); }}>{`/${unknownCmd.suggestion}`}</Button>
             {RENDERER.unknownCommand.after}
           </p>
         ) : null}
