@@ -12297,7 +12297,6 @@ export const RESTART_RESUME = {
     tasks: {
       helpers: (names: readonly string[], more: number): string => `${names.length + more === 1 ? 'Helper' : 'Helpers'} cut off: ${names.join(', ')}${more > 0 ? ` and ${more} more` : ''}`,
       jobs: (names: readonly string[], more: number): string => `${names.length + more === 1 ? 'Background job' : 'Background jobs'} ended: ${names.join(', ')}${more > 0 ? ` and ${more} more` : ''}`,
-      continueHelp: 'Continue tells the chat which helpers and jobs were cut off; nothing is started again by itself',
     },
     outcome: {
       carried: 'Carried on',

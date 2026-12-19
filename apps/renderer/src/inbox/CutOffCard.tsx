@@ -34,7 +34,7 @@ function Row({ row, onDismiss }: { row: CutOffRow; onDismiss(): void }) {
       ) : null}
       <Button size="sm" variant="quiet" data-testid="cutoff-dismiss" onClick={onDismiss}>{C.dismiss}</Button>
       </div>
-      {taskLines(row.tasks).map((line) => <span key={line} data-testid="cutoff-tasks" title={canContinue ? C.tasks.continueHelp : undefined} className="min-w-0 truncate pl-1 type-meta text-muted-foreground">{line}</span>)}
+      {taskLines(row.tasks).map((line) => <span key={line} data-testid="cutoff-tasks" className="min-w-0 truncate pl-1 type-meta text-muted-foreground">{line}</span>)}
     </li>
   );
 }
