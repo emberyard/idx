@@ -6,8 +6,8 @@ import { PHONE_NEVER_CALLS } from '../src/ship.ts';
 
 /*
  * IDX-1529: a control whose call the Mac's gateway always refuses is dead on arrival (`guardCall` refuses any method not in
- * `PHONE_REMOTE.methods`). The model picker of a started chat (`session.setModel`), Re-run failed checks (`pr.rerunFailed`) and Switch
- * account (`session.setAccount`) were. This reads both phone apps and phone-core and fails on any call to a method the phone may not make.
+ * `PHONE_REMOTE.methods`). Re-run failed checks (`pr.rerunFailed`) and Switch
+ * account (`session.setAccount`) were. (IDX-1689: `session.setModel` is now allowed, behind its own guard; Switch account stays on the Mac.) This reads both phone apps and phone-core and fails on any call to a method the phone may not make.
  */
 const REPO = join(__dirname, '../../..');
 const ROOTS = ['apps/mobile/src', 'apps/phone/src', 'packages/phone-core/src'];

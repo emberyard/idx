@@ -103,6 +103,15 @@ export const PHONE_NATIVE = {
     modelFallback: 'Default model',
     /** The chip when the chat is on the account default: name the agent so "Default model" says which one. */
     modelDefault: (agent: string): string => `Default model · ${agent}`,
+    /** IDX-1689: changing the model of a started chat. The Mac checks every pick (own list, not billed); its own refusal sentence is shown as written. */
+    modelPick: {
+      title: 'Model',
+      loading: 'Reading the models this chat\'s agent offers\u2026',
+      none: 'No models to choose from. Change it on the Mac.',
+      onMac: 'Change the model on the Mac.',
+      oldMac: 'Update IDX on your Mac to change the model from here.',
+      failed: 'The model was not changed.',
+    },
     /** A picture in a chat: the phone cannot fetch it from the Mac yet, so it says where it is. */
     pictureOnMac: (name: string): string => `Picture on the Mac: ${name}`,
     fullScreen: 'Full screen',

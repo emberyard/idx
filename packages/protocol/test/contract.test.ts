@@ -89,6 +89,9 @@ describe('rpc contract', () => {
     expect(PHONE_REMOTE.modes).not.toContain('auto');
     expect(phone.has('session.setMode')).toBe(true);
     expect(phone.has('safety.get')).toBe(true);
+    // IDX-1689: a started chat may change its model from a phone; moving it to another account, and every other chat setting, stays on the Mac.
+    expect(phone.has('session.setModel')).toBe(true);
+    for (const m of ['session.setAccount', 'session.setEffort', 'session.setChatOptions', 'session.fork', 'session.delete']) expect(phone.has(m), m).toBe(false);
     // IDX-624 S2: every method about the phone itself is device-scoped (the gateway sets its deviceId), and only those.
     for (const m of PHONE_REMOTE.deviceScoped) expect(phone.has(m)).toBe(true);
     expect([...phone].filter((m) => m.startsWith('phone.alerts.') || m === 'phone.attachment.put' || m === 'phone.stepUp.start' || m === 'phone.forgetSelf')).toEqual([...PHONE_REMOTE.deviceScoped]); // IDX-1113: one picture per call, for the calling phone only

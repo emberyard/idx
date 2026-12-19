@@ -5,7 +5,7 @@ import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import { repairReplays } from '@idx/protocol/replay-repair';
 import type { Message } from '@idx/protocol/schemas';
-import { agentLineFor, bypassAskNeeded, bypassFlag, isReachabilityError, phoneShip, rememberBypass, queueSend, stepTitleNow, voiceStatusWords, phoneTooLong } from '@idx/phone-core';
+import { agentLineFor, bypassAskNeeded, bypassFlag, isReachabilityError, phoneShip, rememberBypass, queueSend, stepTitleNow, voiceStatusWords, phoneTooLong, modelPickOf } from '@idx/phone-core';
 import { VOICE_NOTES, joinVoiceText } from '@idx/protocol/config-voice';
 import { featureSince } from '@idx/protocol/config-compat';
 import { VoiceLane, VoiceMic, canRecord, readSendStraightAway, useVoiceNote } from '../parts/VoiceNote';
@@ -20,7 +20,7 @@ import { ReplyPin } from '../parts/ReplyPin';
 import { useKeyboardHeight } from '../keyboard';
 import { TurnEndCard } from '../parts/TurnEndCard';
 import { usePr } from '../ship';
-import { useV2 } from '../v2';
+import { loadModels, useV2 } from '../v2';
 import { MacBanner, useMacOnly } from '../parts/MacOnly';
 import { BypassOnce, BypassSheet, Header, ago, bypassNoticeDismissed, dismissBypassNotice, elapsed, ModelMark, shortModel, useCliName, when } from '../parts/ui';
 import { Icon } from '../parts/icons';
@@ -171,6 +171,18 @@ export function ChatScreen({ id }: { id: string }) {
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     }
+  };
+  // IDX-1689: the model of a started chat. The Mac judges every pick (the chat's own list, never billed); a refusal it words is shown as written.
+  const [pickingModel, setPickingModel] = useState(false);
+  const macModelPick = useV2((v) => v.modelPick);
+  const profilesNow = usePhone((s) => s.profiles);
+  const modelList = useV2((v) => (session ? v.models[session.profileId] : undefined));
+  const modelPick = modelPickOf(session, profilesNow, modelList, macModelPick === true);
+  useEffect(() => { if (pickingModel && session && online && modelPick.kind === 'loading' && !modelList) void loadModels(conn, session.profileId); }, [pickingModel, session, online, modelPick.kind, modelList, conn]);
+  const chooseModel = async (model: string) => {
+    setPickingModel(false);
+    setError(null);
+    try { upsertSession(await conn.call('session.setModel', { id, model })); } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
   };
   const chooseMode = (mode: string) => {
     if (mode === 'bypass' && session && bypassAskNeeded(safety, session.projectId)) { setPicking(false); setConfirming(true); return; }
@@ -466,6 +478,17 @@ export function ChatScreen({ id }: { id: string }) {
           })}
         </Sheet>
       ) : null}
+      {pickingModel && modelPick.kind !== 'text' ? (
+        <Sheet variant="action" group onClose={() => setPickingModel(false)} aria-labelledby="model-pick-title" data-testid="model-picker">
+          <span className="pick-label" id="model-pick-title" data-sheet-title>{PHONE_NATIVE.chat.modelPick.title}</span>
+          {modelPick.kind === 'loading' ? <p role="status" data-testid="model-loading">{PHONE_NATIVE.chat.modelPick.loading}</p> : modelPick.rows.map((r) => (
+            <RowButton key={r.id} variant="selectable" className="choice-mode" data-testid={`model-${r.id}`} aria-pressed={r.selected} onClick={() => { void chooseModel(r.id); }}>
+              <span className="choice-copy"><span>{r.label}</span></span>
+              {r.selected ? <Icon name="check" className="choice-tick" /> : null}
+            </RowButton>
+          ))}
+        </Sheet>
+      ) : null}
       {confirming ? <BypassSheet onCancel={() => setConfirming(false)} onConfirm={() => { setConfirming(false); rememberBypass(session?.projectId); void setMode('bypass'); }} /> : null}
       <div className="chat-body">
       <div className="thread" ref={list} data-testid="thread"
@@ -556,12 +579,18 @@ export function ChatScreen({ id }: { id: string }) {
             <IconButton round="quiet" className="composer-add" data-testid="composer-add" aria-label={W.composer.add} aria-expanded={adding} onClick={() => setAdding(true)}><Icon name="plus" /></IconButton>
             {session ? (
               <span className="composer-runs">
-                {/* IDX-1529: the model of a started chat is shown, not offered: `session.setModel` is not on the phone's list, so a picker here
-                    was always refused by the Mac. Change it on the Mac. */}
-                <span className="mode-inline" data-kit="chip" data-variant="value" data-testid="model-button" aria-label={`${PHONE_REMOTE.v2.newChat.model}: ${shortModel(session.model) ?? PHONE_NATIVE.chat.modelFallback}`}>
-                  <ModelMark session={session} />
-                  {shortModel(session.model) ?? PHONE_NATIVE.chat.modelFallback}
-                </span>
+                {/* IDX-1689: the model of a started chat. A chat the Mac would refuse (terminal, billed account, Antigravity, an older Mac) shows it as text. */}
+                {macModelPick === true && modelPick.kind !== 'text' ? (
+                  <Chip inline variant="value" data-testid="model-button" aria-expanded={pickingModel} aria-label={`${PHONE_NATIVE.chat.modelPick.title}: ${shortModel(session.model) ?? PHONE_NATIVE.chat.modelFallback}`} disabled={!online} onClick={() => setPickingModel((v) => !v)}>
+                    <ModelMark session={session} />
+                    <span>{shortModel(session.model) ?? PHONE_NATIVE.chat.modelFallback}</span>
+                  </Chip>
+                ) : (
+                  <span className="mode-inline" data-kit="chip" data-variant="value" data-testid="model-button" title={modelPick.kind === 'text' ? modelPick.reason : undefined} aria-label={`${PHONE_REMOTE.v2.newChat.model}: ${shortModel(session.model) ?? PHONE_NATIVE.chat.modelFallback}`}>
+                    <ModelMark session={session} />
+                    {shortModel(session.model) ?? PHONE_NATIVE.chat.modelFallback}
+                  </span>
+                )}
                 <Chip inline variant="value" data-testid="mode-button" aria-expanded={picking} aria-label={`${A.changeMode}: ${permissionModeInfo((session.permissionMode ?? 'ask') as PermissionModeId).label}`} onClick={() => setPicking((v) => !v)}>
                   <span>{permissionModeInfo((session.permissionMode ?? 'ask') as PermissionModeId).label}</span>
                 </Chip>

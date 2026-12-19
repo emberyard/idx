@@ -40,7 +40,7 @@ const view = async (conn: Connection) => render(<SafeAreaProvider initialMetrics
 describe('Phone chat v2 (IDX-746 P6)', () => {
   // The first render loads the whole screen; on a busy CI box that can pass jest's 5 s default. Fake timers only where the hold needs them.
   jest.setTimeout(30_000);
-  afterEach(() => { cleanup(); jest.useRealTimers(); jest.restoreAllMocks(); useApp.setState({ conn: 'online' }); });
+  afterEach(() => { cleanup(); jest.useRealTimers(); jest.restoreAllMocks(); useApp.setState({ conn: 'online', compat: null }); });
 
   it('On: tool steps are cards; a tap opens a read-only diff or the output tail', async () => {
     setup([], on);
@@ -367,10 +367,61 @@ describe('Phone chat v2 (IDX-746 P6)', () => {
     // The model is a row in "This chat": the Mac's display name; its picker lists the full name.
     await fireEvent.press(screen.getByTestId('chat-menu-open')); await fireEvent.press(screen.getByTestId('chat-menu-settings'));
     expect(screen.getByTestId('sheet-model')).toHaveTextContent(/Opus 4.5/);
-    // IDX-1529: the Mac refuses `session.setModel` from a phone (not on its list), so the page names the model and offers no picks.
+    // IDX-1689: a Mac that has not said it has `chat.model` (compat unknown) gets no picks; the page names the model.
     await fireEvent.press(screen.getByTestId('sheet-model'));
     expect(screen.getByTestId('sheet-model-current')).toHaveTextContent('Opus 4.5');
     expect(screen.queryByTestId(`sheet-model-${id}`)).toBeNull();
+  });
+
+  const modelConn = (models: Array<{ value: string; displayName: string; description?: string }>, refusal?: string) => {
+    const calls: Array<[string, unknown]> = [];
+    const conn = { call: jest.fn(async (method: string, params: unknown) => {
+      calls.push([method, params]);
+      if (method === 'account.models') return { models, source: 'cli' };
+      if (method === 'safety.get') return { trustByProject: {}, bypassConfirmed: {}, alwaysBypass: false, defaultMode: null };
+      if (method === 'session.setModel') { if (refusal) throw new Error(refusal); return session({ model: (params as { model: string }).model, profileId: 'acct' }); }
+      if (method === 'session.messages') { const chat = useApp.getState().chats.s; return { messages: chat?.messages ?? [], pendingPermissions: chat?.pending ?? [] }; }
+      return {};
+    }) } as unknown as Connection;
+    return { conn, calls };
+  };
+  const newMac = { features: new Set(['chat.model']) } as never;
+  const openModelPage = async () => {
+    await act(async () => { await Promise.resolve(); });
+    await fireEvent.press(screen.getByTestId('chat-menu-open')); await fireEvent.press(screen.getByTestId('chat-menu-settings'));
+    await fireEvent.press(screen.getByTestId('sheet-model'));
+  };
+
+  it('IDX-1689: on a Mac with chat.model the model page lists the CLI list and a pick calls session.setModel', async () => {
+    setup([], on, { model: 'opus', profileId: 'acct' });
+    useApp.setState({ compat: newMac });
+    const { conn, calls } = modelConn([{ value: 'opus', displayName: 'Opus' }, { value: 'sonnet', displayName: 'Sonnet' }]);
+    await view(conn);
+    await openModelPage();
+    await fireEvent.press(screen.getByTestId('sheet-model-sonnet'));
+    await act(async () => { await Promise.resolve(); });
+    expect(calls.filter(([m]) => m === 'session.setModel')).toEqual([['session.setModel', { id: 's', model: 'sonnet' }]]);
+    expect(useApp.getState().sessions.s?.model).toBe('sonnet');
+  });
+
+  it('IDX-1689: the Mac\'s refusal is shown as written', async () => {
+    setup([], on, { model: 'opus', profileId: 'acct' });
+    useApp.setState({ compat: newMac });
+    const refused = modelConn([{ value: 'opus', displayName: 'Opus' }, { value: 'sonnet', displayName: 'Sonnet' }], 'This model is billed per token. Pick it on the Mac.');
+    await view(refused.conn);
+    await openModelPage();
+    await fireEvent.press(screen.getByTestId('sheet-model-sonnet'));
+    await act(async () => { await Promise.resolve(); });
+    expect(screen.getByTestId('settings-error')).toHaveTextContent('This model is billed per token. Pick it on the Mac.');
+  });
+
+  it('IDX-1689: a billed account gets no picks on the model page', async () => {
+    setup([], on, { model: 'opus', profileId: 'acct' });
+    useApp.setState({ compat: newMac, profiles: [{ id: 'acct', provider: 'claude', label: 'API', metered: true }] as never });
+    await view(modelConn([{ value: 'opus', displayName: 'Opus' }, { value: 'sonnet', displayName: 'Sonnet' }]).conn);
+    await openModelPage();
+    expect(screen.getByTestId('sheet-model-current')).toBeTruthy();
+    expect(screen.queryByTestId('sheet-model-sonnet')).toBeNull();
   });
 
   it('a long chat paints a window of rows, not every message', async () => {
