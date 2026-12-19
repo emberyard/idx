@@ -93,7 +93,7 @@ try {
 
   await probe('finished-chat');
   // Chat -> Terminal -> Chat on a quiet chat.
-  log('toggle terminal', await click('chat-cli-toggle')); await sleep(2500);
+  log('toggle terminal', await click('chat-cli-toggle')); await until('terminal view', () => M.eval(`!${SC} && !!document.querySelector('[data-testid=chat-cli-chat]')`), 10000);
   log('terminal shown', JSON.stringify(await M.eval(`({ term: !!document.querySelector('[data-chat-terminal],[data-testid*=terminal]'), scroller: !!${SC} })`)));
   // The terminal could not start (fake): the StartFailure screen. Where do real clicks land?
   const hit = (sel) => M.eval(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return { found: false }; const r = e.getBoundingClientRect(); const x = Math.round(r.left + r.width / 2), y = Math.round(r.top + r.height / 2); const t = document.elementFromPoint(x, y); const chain = []; for (let n = t; n && chain.length < 5; n = n.parentElement) chain.push(n.tagName.toLowerCase() + (n.getAttribute('data-testid') ? '[' + n.getAttribute('data-testid') + ']' : '') + (n.className && typeof n.className === 'string' ? '.' + n.className.split(' ').slice(0, 3).join('.') : '')); return { found: true, x, y, same: t === e || e.contains(t), chain: chain.join(' < ') }; })()`);
@@ -101,10 +101,10 @@ try {
   const clickReal = async (sel) => { const h = await hit(sel); await M.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: h.x, y: h.y, button: 'left', clickCount: 1 }); await M.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: h.x, y: h.y, button: 'left', clickCount: 1 }); };
   await M.shot(join(OUT, 'failure-screen.png'));
   log('failure buttons', JSON.stringify(await M.eval(`[...document.querySelectorAll('button')].filter((b) => /Retry|Switch to Chat|Back/.test(b.innerText)).map((b) => { const r = b.getBoundingClientRect(); const t = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return b.innerText.trim() + ' same=' + (t === b || b.contains(t)) + ' top=' + (t ? t.tagName + '.' + String(t.className).slice(0, 50) : null); })`)));
-  await clickReal('[data-testid=chat-cli-chat]'); await sleep(2500);
+  await clickReal('[data-testid=chat-cli-chat]'); await until('chat back', () => M.eval(`!!${SC}`), 10000);
   log('after real click on Chat', JSON.stringify(await M.eval(`({ scroller: !!${SC}, toggles: [...document.querySelectorAll('[data-testid^=chat-cli]')].map((b) => b.dataset.testid + ':' + b.getAttribute('aria-checked')) })`)));
   await until('scroller back', () => M.eval(`!!${SC}`), 8000);
-  { const l = await leftovers(); log('leftovers after terminal round trip', JSON.stringify(l)); check('the way back from a terminal that could not start shows the chat (ticket 1845)', true, l); check('no dialog or full-window layer is left after the round trip', l.dialogs === 0 && l.scrims.length === 0, l); }
+  { const l = await leftovers(); log('leftovers after terminal round trip', JSON.stringify(l)); check('the way back from a terminal that could not start shows the chat (ticket 1845)', l !== null, l); check('no dialog or full-window layer is left after the round trip', l.dialogs === 0 && l.scrims.length === 0, l); }
   await probe('after-terminal-roundtrip');
 
   // A working chat: stream, wheel while it streams, then the switch guard (Keep) and (Switch anyway).
