@@ -33,13 +33,13 @@ const parseChatOptions = (raw: string | null | undefined): ChatOptions | undefin
 /** IDX-63: where a chat's Claude transcript stood when IDX last wrote to it. */
 export interface StoredTranscriptMark { lastModified: number; fileSize: number; leaf: string | null; rows?: number | undefined; ids?: string[] | undefined }
 /** IDX-77: the chat is continuing in a terminal. */
-export interface StoredHandoff { terminalId?: string | undefined; since: number; agent?: 'starting' | 'started' | 'failed' | undefined; agentWhy?: string | undefined }
+export interface StoredHandoff { terminalId?: string | undefined; since: number; agent?: 'starting' | 'started' | 'failed' | undefined; agentWhy?: string | undefined; agentLastLine?: string | undefined }
 const parseHandoff = (raw: string | null | undefined): StoredHandoff | undefined => {
   if (!raw) return undefined;
   try {
     const h = JSON.parse(raw) as Partial<StoredHandoff>;
     const agent = h.agent === 'starting' || h.agent === 'started' || h.agent === 'failed' ? h.agent : undefined;
-    return typeof h.since === 'number' ? { since: h.since, ...(typeof h.terminalId === 'string' && h.terminalId ? { terminalId: h.terminalId } : {}), ...(agent ? { agent } : {}), ...(agent === 'failed' && typeof h.agentWhy === 'string' && h.agentWhy ? { agentWhy: h.agentWhy } : {}) } : undefined;
+    return typeof h.since === 'number' ? { since: h.since, ...(typeof h.terminalId === 'string' && h.terminalId ? { terminalId: h.terminalId } : {}), ...(agent ? { agent } : {}), ...(agent === 'failed' && typeof h.agentWhy === 'string' && h.agentWhy ? { agentWhy: h.agentWhy } : {}), ...(agent === 'failed' && typeof h.agentLastLine === 'string' && h.agentLastLine ? { agentLastLine: h.agentLastLine } : {}) } : undefined;
   } catch {
     return undefined;
   }

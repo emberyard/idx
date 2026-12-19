@@ -15857,10 +15857,12 @@ export const CHAT_TERMINAL = {
     /** IDX-1847: the same failure with the reason: the tab was closed, it went quiet (what its last line says), or printed nothing. */
     failedWhy: {
       closed: (cli: string, seconds: number) => `${cli} did not start in the terminal: the tab ended after ${seconds} seconds.`,
-      quiet: (cli: string, seconds: number, last: string) => `${cli} did not start in the terminal within ${seconds} seconds. It stopped printing at: "${last}". It may be waiting for an answer in the tab.`,
+      quiet: (cli: string, seconds: number) => `${cli} did not start in the terminal within ${seconds} seconds. It stopped printing and may be waiting for an answer in the tab.`,
       silent: (cli: string, seconds: number) => `${cli} did not start in the terminal within ${seconds} seconds. The tab printed nothing.`,
-      slow: (cli: string, seconds: number, last: string) => `${cli} was still printing after ${seconds} seconds and had not reported in. Last line: "${last}".`,
+      slow: (cli: string, seconds: number) => `${cli} was still printing after ${seconds} seconds and had not reported in.`,
     },
+    /** IDX-1847: the label of the block that shows the tab's own last line (shown as plain text, never inside a sentence). */
+    lastLineLabel: 'Last line in the terminal',
   },
   /** IDX-1652: a Claude terminal chat continues on another Claude account (the confirm is the chat view's own, CAPABILITY_COPY.switch). */
   accountSwitch: {
