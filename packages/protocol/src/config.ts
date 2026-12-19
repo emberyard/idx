@@ -12320,7 +12320,7 @@ export const RESTART_RESUME = {
     /** The idx MCP read tool. */
     tool: {
       title: 'Chats cut off by the restart',
-      help: 'The list of your own chats that were working, or waiting on the person, when the app last restarted, and what happened to each: carried on, asking again, or not continued (with the reason). With "Chat titles and text" on, each chat also names the helpers and background jobs the restart cut off (never workers or shells). Read only; a chat is continued from the app. Titles and those names only with "Chat titles and text".',
+      help: 'Your own chats that were working, or waiting on the person, when the app last restarted, and what happened to each: carried on, asking again, or not continued (with the reason). With "Chat titles and text" on, also titles and the helpers and background jobs cut off. Never workers or shells. Read only; the person continues a chat in the app.',
     },
   },
   /**
