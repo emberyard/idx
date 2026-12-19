@@ -175,6 +175,8 @@ export function Approval({ p, sessionId, conn, more, sheet, openSheet: openSheet
   const [picked, setPicked] = useState<Record<string, string[]>>({});
   const [other, setOther] = useState<Record<string, string>>({});
   const [moreOpts, setMoreOpts] = useState(false);
+  // IDX-1817 N13: the question being answered (0-based); the number of questions is the review step.
+  const [qStep, setQStep] = useState(0);
   useEffect(() => {
     bindAllowSender((item) => {
       void conn.call('session.answerPermission', { id: item.sessionId, permissionId: item.requestId, decision: 'allow' }).catch((e: unknown) => {
@@ -224,7 +226,7 @@ export function Approval({ p, sessionId, conn, more, sheet, openSheet: openSheet
   let body;
   let footer: React.ReactNode = null;
   if (formOnMac) {
-    body = <T style={muted}>{A.formOnMac}</T>;
+    body = <T style={muted} testID="form-on-mac">{P.formOnMac}</T>;
   } else if (qs.length > 0) {
     const toggle = (question: string, label: string, multi: boolean) => {
       setPicked((prev) => {
@@ -238,37 +240,74 @@ export function Approval({ p, sessionId, conn, more, sheet, openSheet: openSheet
       if (!built.ok) { setError(A.formOnMac); return; }
       void answer('allow', { answers: built.answers });
     };
-    body = (
+    const n = qs.length;
+    const choiceOf = (q: (typeof qs)[number]) => ({ question: q.question, multi: q.multiSelect, picked: picked[q.question] ?? [], other: other[q.question] ?? '' });
+    const answeredQ = (q: (typeof qs)[number]) => answerQuestion([choiceOf(q)]).ok;
+    const reviewing = n > 1 && qStep >= n;
+    const cur = qs[Math.min(qStep, n - 1)]!;
+    const answerText = (q: (typeof qs)[number]) => {
+      const r = answerQuestion([choiceOf(q)]);
+      if (!r.ok) return P.questionNoAnswer;
+      const v = r.answers[q.question];
+      return Array.isArray(v) ? v.join(', ') : String(v);
+    };
+    const last = n === 1 || qStep === n - 1;
+    const skip = <Button variant="secondary" label={APPROVAL_FLOW.copy.skip} disabled={off} onPress={() => denyWithNote(denyNoteMessage(''))} testID={APPROVAL_TEST_IDS.questionSkip} style={st.answer} />;
+    const back = <Button variant="secondary" label={P.questionBack} disabled={off} onPress={() => setQStep((i) => Math.max(0, i - 1))} testID="question-back" style={st.answer} />;
+    body = reviewing ? (
       <>
-        {qs.map((q) => (
-          <View key={q.question} style={st.scrollInner}>
-            {qs.length > 1 ? <T style={[TYPE.secondary, SEMIBOLD, { color: c.foreground }]}>{q.question}</T> : null}
-            {(moreOpts ? q.options : q.options.slice(0, 2)).map((o, i) => {
-              const on = (picked[q.question] ?? []).includes(o.label);
-              return (
-                <Press key={o.label} disabled={off} onPress={() => toggle(q.question, o.label, q.multiSelect)} testID={`answer-${i}`} hitSlop={0}
-                  state={{ selected: on }} role={q.multiSelect ? 'checkbox' : 'radio'}
-                  style={[st.option, { backgroundColor: on ? c['accent-tint'] : c.fill, borderColor: on ? c.accent : 'transparent', opacity: off ? 0.38 : 1 }]}>
-                  <View style={[q.multiSelect ? st.box : st.radio, { borderColor: on ? c.accent : c['ink-3'], backgroundColor: on && q.multiSelect ? c.accent : 'transparent' }]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-                    {on && !q.multiSelect ? <View style={[st.radioDot, { backgroundColor: c.accent }]} /> : null}
-                  </View>
-                  <View style={s.grow}>
-                    <T style={[TYPE.rowTitle, on ? SEMIBOLD : null, { color: c['foreground-strong'] }]}>{o.label}</T>
-                    {o.description ? <T style={[TYPE.secondary, { color: c['ink-2'] }]}>{o.description}</T> : null}
-                  </View>
-                </Press>
-              );
-            })}
-            {q.options.length > 2 && !moreOpts ? <Button variant="quiet" label={P.moreOptions} onPress={() => setMoreOpts(true)} testID="more-options" /> : null}
-            <Input value={other[q.question] ?? ''} onChangeText={(t) => setOther((prev) => ({ ...prev, [q.question]: t }))} placeholder={A.otherAnswer}
-              accessibilityLabel={A.otherAnswer} testID={APPROVAL_TEST_IDS.questionOther} />
-          </View>
+        <T style={[TYPE.cardTitle, { color: c['foreground-strong'] }]} accessibilityRole="header" testID="question-review">{P.questionReviewTitle}</T>
+        {qs.map((q, i) => (
+          <Press key={q.question} onPress={() => setQStep(i)} disabled={off} testID={`review-${i}`} hitSlop={0} style={[st.option, { backgroundColor: c.fill, borderColor: 'transparent' }]}>
+            <View style={s.grow}>
+              <T style={[TYPE.secondary, { color: c['ink-2'] }]}>{q.question}</T>
+              <T style={[TYPE.rowTitle, SEMIBOLD, { color: c['foreground-strong'] }]}>{answerText(q)}</T>
+            </View>
+          </Press>
         ))}
         {err}
-        <AnswerRow labels={[APPROVAL_FLOW.copy.skip, PHONE_WORDS.buttons.sendAnswer]}>
-          <Button variant="secondary" label={APPROVAL_FLOW.copy.skip} disabled={off} onPress={() => denyWithNote(denyNoteMessage(''))} testID={APPROVAL_TEST_IDS.questionSkip} style={st.answer} />
-          <Button variant="primary" label={PHONE_WORDS.buttons.sendAnswer} disabled={off} onPress={send} testID={APPROVAL_TEST_IDS.questionSend} style={st.answer} />
+        <AnswerRow labels={[P.questionBack, P.questionSendAll]}>
+          {back}
+          <Button variant="primary" label={P.questionSendAll} disabled={off || !qs.every(answeredQ)} onPress={send} testID={APPROVAL_TEST_IDS.questionSend} style={st.answer} />
         </AnswerRow>
+      </>
+    ) : (
+      <>
+        <View key={cur.question} style={st.scrollInner}>
+          {n > 1 ? <T style={[TYPE.meta, { color: c['ink-3'] }]} testID="question-step">{P.questionStep(qStep + 1, n)}</T> : null}
+          {n > 1 ? <T style={[TYPE.secondary, SEMIBOLD, { color: c.foreground }]}>{cur.question}</T> : null}
+          {(moreOpts ? cur.options : cur.options.slice(0, 2)).map((o, i) => {
+            const on = (picked[cur.question] ?? []).includes(o.label);
+            return (
+              <Press key={o.label} disabled={off} onPress={() => toggle(cur.question, o.label, cur.multiSelect)} testID={`answer-${i}`} hitSlop={0}
+                state={{ selected: on }} role={cur.multiSelect ? 'checkbox' : 'radio'}
+                style={[st.option, { backgroundColor: on ? c['accent-tint'] : c.fill, borderColor: on ? c.accent : 'transparent', opacity: off ? 0.38 : 1 }]}>
+                <View style={[cur.multiSelect ? st.box : st.radio, { borderColor: on ? c.accent : c['ink-3'], backgroundColor: on && cur.multiSelect ? c.accent : 'transparent' }]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+                  {on && !cur.multiSelect ? <View style={[st.radioDot, { backgroundColor: c.accent }]} /> : null}
+                </View>
+                <View style={s.grow}>
+                  <T style={[TYPE.rowTitle, on ? SEMIBOLD : null, { color: c['foreground-strong'] }]}>{o.label}</T>
+                  {o.description ? <T style={[TYPE.secondary, { color: c['ink-2'] }]}>{o.description}</T> : null}
+                </View>
+              </Press>
+            );
+          })}
+          {cur.options.length > 2 && !moreOpts ? <Button variant="quiet" label={P.moreOptions} onPress={() => setMoreOpts(true)} testID="more-options" /> : null}
+          <Input value={other[cur.question] ?? ''} onChangeText={(t) => setOther((prev) => ({ ...prev, [cur.question]: t }))} placeholder={A.otherAnswer}
+            accessibilityLabel={A.otherAnswer} testID={APPROVAL_TEST_IDS.questionOther} />
+        </View>
+        {err}
+        {n === 1 ? (
+          <AnswerRow labels={[APPROVAL_FLOW.copy.skip, PHONE_WORDS.buttons.sendAnswer]}>
+            {skip}
+            <Button variant="primary" label={PHONE_WORDS.buttons.sendAnswer} disabled={off} onPress={send} testID={APPROVAL_TEST_IDS.questionSend} style={st.answer} />
+          </AnswerRow>
+        ) : (
+          <AnswerRow labels={[P.questionBack, P.questionReview]}>
+            {qStep > 0 ? back : skip}
+            <Button variant="primary" label={last ? P.questionReview : P.questionNext} disabled={off || !answeredQ(cur)} onPress={() => setQStep((i) => i + 1)} testID="question-next" style={st.answer} />
+          </AnswerRow>
+        )}
       </>
     );
   } else if (isPlan) {
