@@ -33,6 +33,24 @@ describe('IDX-1564 one compaction at a time', () => {
   });
 });
 
+describe('IDX-1843 a compaction that ended never blocks /compact', () => {
+  it('a Stop clears it', async () => {
+    const { s, d } = await started();
+    d.events.emit('activity', { kind: 'compacting' });
+    await expect(env.sessions.send(s.id, { text: '/compact' })).rejects.toThrow(COMPACT_ROW.alreadyRunning);
+    await env.sessions.interrupt(s.id);
+    await expect(env.sessions.send(s.id, { text: '/compact' })).resolves.toBeDefined();
+  });
+  it('the turn ending clears it', async () => {
+    const { s, d } = await started();
+    d.events.emit('status', { status: 'working' });
+    d.events.emit('activity', { kind: 'compacting' });
+    await expect(env.sessions.send(s.id, { text: '/compact' })).rejects.toThrow(COMPACT_ROW.alreadyRunning);
+    d.events.emit('status', { status: 'idle' });
+    await expect(env.sessions.send(s.id, { text: '/compact' })).resolves.toBeDefined();
+  });
+});
+
 describe('IDX-62 agent activity in the host', () => {
   it('persists a subagent step with its parent Agent call, and pages it back', async () => {
     const { s, d } = await started();

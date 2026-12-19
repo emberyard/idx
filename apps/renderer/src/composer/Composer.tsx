@@ -71,7 +71,7 @@ import { queuedCount as countQueued } from './stopState';
 import { useRequestStop, useStopNow } from './useRequestStop';
 import { pickersFit, useHintFits } from './toolbarFit';
 import { caretRows } from './caretRows';
-import { applyCompletion, detectTrigger, isTerminalOnly, terminalCommand, type Trigger } from './trigger';
+import { applyCompletion, detectTrigger, isTerminalOnly, terminalCommand, unknownCommand, type Trigger } from './trigger';
 import type { SlashCommand } from '../host/rpc';
 import { HISTORY_IDLE, type HistoryState, historySig, historyStep, keyIntent, mergeHistory, promptHistory } from './logic';
 import { ShellFirstUse } from './ShellFirstUse';
@@ -450,7 +450,10 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
   const menuOpen = trigger !== null && (trigger.kind === '/' || projectId !== null);
   // Terminal-only names the host flagged for this session (sending one alone opens a terminal).
   const terminalNames = useRef<ReadonlySet<string>>(new Set());
+  const commandNames = useRef<readonly string[]>([]);
+  const [unknownCmd, setUnknownCmd] = useState<{ typed: string; suggestion: string } | null>(null);
   const onCommands = useCallback((list: readonly SlashCommand[]) => {
+    commandNames.current = list.map((c) => c.name);
     terminalNames.current = new Set(list.filter(isTerminalOnly).map((c) => c.name));
   }, []);
   const onOptions = useCallback((opts: ListboxOption[]) => {
@@ -674,6 +677,10 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
       useRewind.getState().open(sessionId);
       return;
     }
+    // IDX-1843: a typo of a command (`/compat`) is not sent to the agent as a message: the box offers the real name.
+    const typo = att.texts.length === 0 && att.items.length === 0 ? unknownCommand(body, commandNames.current) : null;
+    if (typo) { setUnknownCmd(typo); return; }
+    setUnknownCmd(null);
     const termCmd = att.texts.length === 0 ? terminalCommand(body, terminalNames.current) : null;
     if (termCmd) {
       setText('');
@@ -1075,6 +1082,13 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
         {search ? (
           <HistorySearchList hits={searchHits} active={search.active} onActive={(active) => setSearch({ ...search, active })}
             onPick={(at) => { const hit = searchHits[at]; setSearch(null); putBox(hit ? hit.text : search.draft); focusBox(); }} />
+        ) : null}
+        {unknownCmd && text.trim() === `/${unknownCmd.typed}` ? (
+          <p role="status" data-testid="unknown-command" className="px-4 pt-1 text-xs text-muted-foreground">
+            {RENDERER.unknownCommand.before(unknownCmd.typed)}
+            <button type="button" data-testid="unknown-command-fill" className="underline" onClick={() => { setText(`/${unknownCmd.suggestion}`); textRef.current = `/${unknownCmd.suggestion}`; setUnknownCmd(null); focusBox(); }}>{`/${unknownCmd.suggestion}`}</button>
+            {RENDERER.unknownCommand.after}
+          </p>
         ) : null}
         {menuOpen && trigger ? (
           <ComposerMenu trigger={trigger} projectId={projectId} sessionId={sessionId} activeId={activeOpt}

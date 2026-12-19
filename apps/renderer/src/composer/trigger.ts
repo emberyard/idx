@@ -95,3 +95,25 @@ export function rankPaths<T>(items: readonly T[], query: string, limit: number, 
     .slice(0, limit)
     .map((x) => x.item);
 }
+
+const editDistance = (a: string, b: string): number => {
+  let prev = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const cur = [i];
+    for (let j = 1; j <= b.length; j++) cur[j] = Math.min(prev[j]! + 1, cur[j - 1]! + 1, prev[j - 1]! + (a[i - 1] === b[j - 1] ? 0 : 1));
+    prev = cur;
+  }
+  return prev[b.length]!;
+};
+
+/** IDX-1843: `/word` alone that no command of this CLI has, but one is within a couple of edits (a typo): the typed word and the nearest name. */
+export function unknownCommand(text: string, names: readonly string[]): { typed: string; suggestion: string } | null {
+  const typed = /^\/([\w:.-]+)\s*$/.exec(text.trim())?.[1];
+  if (!typed || names.length === 0 || names.includes(typed)) return null;
+  let best: { name: string; d: number } | null = null;
+  for (const name of names) {
+    const d = editDistance(typed.toLowerCase(), name.toLowerCase());
+    if (d <= RENDERER.unknownCommand.maxDistance && (!best || d < best.d)) best = { name, d };
+  }
+  return best ? { typed, suggestion: best.name } : null;
+}
