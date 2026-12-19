@@ -17,6 +17,13 @@ describe('packaging: no asar archive', () => {
     expect(config.asarUnpack).toBeUndefined();
   });
 
+  it('ticket 1553: the Mac build says macOS 13 or newer and Apple Silicon only, so an older system gets the system refusal', () => {
+    expect(config.mac?.minimumSystemVersion).toBe('13.0');
+    const targets = (config.mac?.target ?? []) as Array<{ arch: string[] }>;
+    expect(targets.length).toBeGreaterThan(0);
+    for (const t of targets) expect(t.arch).toEqual(['arm64']);
+  });
+
   it('the packaged host entry resolves inside Resources/app', () => {
     expect(resolveHostCommand({
       execPath: '/Applications/IDX.app/Contents/MacOS/IDX',
