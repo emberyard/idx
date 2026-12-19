@@ -18,6 +18,7 @@ import { useChatTimeline } from '../details/useChatItems';
 import { cn } from '../lib/cn';
 import { useActions, useIdx } from '../store/context';
 import { useChatSessionId } from '../store/chatScope';
+import { useFreshLimitReading } from './useFreshLimits';
 import { EMPTY_MESSAGES } from '../store/store';
 import { useAccountCapabilities } from '../accounts/capabilities';
 import { agentOfSession, CliMark } from '../ui/CliMark';
@@ -55,6 +56,7 @@ export function ChatInfoView() {
 }
 
 export function ChatInfo({ sessionId }: { sessionId: string }) {
+  useFreshLimitReading(sessionId);
   return (
     <div data-testid="chat-info" aria-label={CHAT_INFO.label} className="flex min-h-0 min-w-0 flex-1 flex-col overflow-x-hidden overflow-y-auto overscroll-contain px-4.5 pb-4">
       <TopLine sessionId={sessionId} />

@@ -85,6 +85,13 @@ describe('chat results (IDX-674 P0)', () => {
     });
   });
 
+  it('IDX-1530: a phone may ask for the one fresh read of one account, and nothing wider (no all-accounts Re-check, reason forced)', async () => {
+    expect(PHONE_REMOTE.methods as readonly string[]).toContain('usage.recheck');
+    const ctx = { folders: async () => [] as string[] };
+    expect(await guardCall('usage.recheck', { accountId: 'a1', reason: 'other', extra: 1 }, ctx)).toEqual({ ok: true, params: { accountId: 'a1', reason: 'details' } });
+    expect((await guardCall('usage.recheck', {}, ctx)).ok).toBe(false);
+  });
+
   it('IDX-746 P7: usage, models and Labs are read-only for a phone; models only of an account a phone may start', async () => {
     for (const m of ['account.usage', 'account.models', 'labs.get']) expect(PHONE_REMOTE.methods as readonly string[]).toContain(m);
     for (const m of ['labs.set', 'account.details', 'usage.export']) expect(PHONE_REMOTE.methods as readonly string[]).not.toContain(m);
