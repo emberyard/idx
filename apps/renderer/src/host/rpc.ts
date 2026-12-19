@@ -415,7 +415,7 @@ export interface RpcMap {
   'signals.feature': { params: { id: SignalFeature }; result: { ok: true } };
   'signals.pending': { params: Record<string, never>; result: { on: boolean; doc: SignalsDoc | null } };
   /** ticket 1846: the incident record (what went wrong). A code is a short checked id, never text. */
-  'incidents.list': { params: { kind?: IncidentKind; since?: number; limit?: number }; result: { on: boolean; total: number; incidents: IncidentRow[] } };
+  'incidents.list': { params: { projectId?: string; kind?: IncidentKind; since?: number; limit?: number }; result: { on: boolean; total: number; incidents: IncidentRow[] } };
   'incidents.record': { params: { kind: IncidentKind; code: string; sessionId?: string; projectId?: string }; result: { ok: true } };
   'usage.event': { params: { kind: 'open' | 'switch' | 'terminal' | 'search'; featureId: string; projectId?: string; sessionId?: string }; result: { ok: true } };
   /** ticket 747: read plan usage again now (one account or all), the stored readings, and chats' use of accounts. */

@@ -1328,7 +1328,7 @@ export const methods = {
   'signals.pending': { params: z.object({}), result: z.object({ on: z.boolean(), doc: SIGNALS_DOC.nullable() }) },
   /** IDX-1846: the incident record (what went wrong), read-only list and one write for the windows. A code is checked, never free text. */
   'incidents.list': {
-    params: z.object({ kind: z.enum(INCIDENTS.kinds).optional(), since: z.number().int().min(0).optional(), limit: z.number().int().min(1).max(INCIDENTS.list.maxRows).optional() }),
+    params: z.object({ projectId: z.string().min(1).max(128).optional(), kind: z.enum(INCIDENTS.kinds).optional(), since: z.number().int().min(0).optional(), limit: z.number().int().min(1).max(INCIDENTS.list.maxRows).optional() }),
     result: z.object({ on: z.boolean(), total: z.number().int(), incidents: z.array(IncidentRow) }),
   },
   'incidents.record': {

@@ -27,7 +27,7 @@ export const INCIDENTS = {
   list: { defaultRows: 50, maxRows: 200 },
   /** The tool's help (the person reads the tool list). */
   copy: {
-    toolHelp: 'What went wrong in the app, newest first: a start that failed, a terminal that never reported, a host that stopped answering, a window error, a send that failed. Each row has a kind, a short code, how many times it repeated, when, the app version and the chat and project when known. No message text. Use it to file a ticket.',
+    toolHelp: 'What went wrong in the app, newest first: failed starts, terminal timeouts, host restarts, window errors, failed sends. Kind, short code, repeat count, time, version, chat and project. No message text. Use it to file tickets.',
     off: 'Incident recording is off (Settings > Diagnostics, usage tracking).',
   },
 } as const;

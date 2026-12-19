@@ -48,11 +48,13 @@ export class IncidentService {
     } catch (err) { this.d.log('incident not recorded', err); }
   }
 
-  list(p: { kind?: IncidentKind | undefined; since?: number | undefined; limit?: number | undefined } = {}): { on: boolean; total: number; incidents: IncidentRow[] } {
+  /** Off = nothing is read or returned (the rows stay; they are never deleted by the switch). `projectId` limits to that project's rows only. */
+  list(p: { kind?: IncidentKind | undefined; since?: number | undefined; limit?: number | undefined; projectId?: string | undefined } = {}): { on: boolean; total: number; incidents: IncidentRow[] } {
+    if (!this.enabled()) return { on: false, total: 0, incidents: [] };
     this.drain();
     const limit = Math.min(p.limit ?? INCIDENTS.list.defaultRows, INCIDENTS.list.maxRows);
-    const where = [p.kind ? 'kind = ?' : '1=1', p.since !== undefined ? 'last_ts >= ?' : '1=1'].join(' AND ');
-    const args: (string | number)[] = [...(p.kind ? [p.kind] : []), ...(p.since !== undefined ? [p.since] : [])];
+    const where = [p.kind ? 'kind = ?' : '1=1', p.since !== undefined ? 'last_ts >= ?' : '1=1', p.projectId !== undefined ? 'project_id = ?' : '1=1'].join(' AND ');
+    const args: (string | number)[] = [...(p.kind ? [p.kind] : []), ...(p.since !== undefined ? [p.since] : []), ...(p.projectId !== undefined ? [p.projectId] : [])];
     const rows = this.d.db.prepare(`SELECT * FROM incidents WHERE ${where} ORDER BY last_ts DESC, id DESC LIMIT ?`).all(...args, limit) as Row[];
     const total = (this.d.db.prepare(`SELECT COUNT(*) AS n FROM incidents WHERE ${where}`).get(...args) as { n: number }).n;
     return {

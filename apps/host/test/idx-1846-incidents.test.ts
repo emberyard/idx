@@ -116,7 +116,7 @@ describe('IDX-1846 wired into the session service', () => {
     const calls: unknown[][] = [];
     const profiles = new ProfileService(env.deps, unlockedSecrets(env.deps));
     const projects = new ProjectService(env.deps);
-    sessions = new SessionService({ ...env.deps, projects, profiles, attention: new AttentionService(env.deps), incident: (...a: unknown[]) => { calls.push(a); }, drivers: { claude: (id) => new PausableFake(id, { now: env!.deps.now }) } } as never);
+    sessions = new SessionService({ ...env.deps, projects, profiles, attention: new AttentionService(env.deps), incident: (...a: unknown[]) => { calls.push(a); }, drivers: { claude: (id: string) => new PausableFake(id, { now: env!.deps.now }) } } as never);
     const project = projects.create({ path: env.root });
     const s = await sessions.create({ projectId: project.id, kind: 'claude' });
     await sessions.pauseForHandoff(s.id, 'term-1');
@@ -131,7 +131,7 @@ describe('IDX-1846 wired into the session service', () => {
     const profiles = new ProfileService(env.deps, unlockedSecrets(env.deps));
     const projects = new ProjectService(env.deps);
     const drivers: FakeDriver[] = [];
-    sessions = new SessionService({ ...env.deps, projects, profiles, attention: new AttentionService(env.deps), incident: (...a: unknown[]) => { calls.push(a); }, drivers: { claude: (id) => { const d = new FakeDriver(id, { now: env!.deps.now }); drivers.push(d); return d; } } } as never);
+    sessions = new SessionService({ ...env.deps, projects, profiles, attention: new AttentionService(env.deps), incident: (...a: unknown[]) => { calls.push(a); }, drivers: { claude: (id: string) => { const d = new FakeDriver(id, { now: env!.deps.now }); drivers.push(d); return d; } } } as never);
     const project = projects.create({ path: env.root });
     const s = await sessions.create({ projectId: project.id, kind: 'claude' });
     await sessions.send(s.id, { text: 'hello my private prompt' } as never);

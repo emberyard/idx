@@ -407,7 +407,8 @@ export class CliBridge {
       case 'idx_read_chat': return this.memoryCall((m) => m.readChat(caller, this.d.settings.get(), a, { anyProject: this.reachOf(caller, 'idx_read_chat') === 'all', onNamedRead: (c) => { this.record({ key: 'idx_read_chat', tool: 'idx_read_chat', what: CHAT_LINK.copy.namedRead(c.title), caller, group: 'read' }); }, ...(this.scopeCaller(caller) === 'teamLead' ? { otherProject: MASTER_CHAT.copy.otherProject } : {}) }));
       case 'idx_project_summary': return this.memoryCall((m) => m.summary(caller, this.d.settings.get()));
       case 'idx_incidents_list': {
-        const r = this.d.incidents?.list({ ...(typeof a.kind === 'string' ? { kind: a.kind as IncidentKind } : {}), ...(typeof a.since === 'number' ? { since: a.since } : {}), ...(typeof a.limit === 'number' ? { limit: a.limit } : {}) });
+        const project = this.feedProject(a, await this.ownScope(a, claimed ?? caller));
+        const r = this.d.incidents?.list({ ...(project !== undefined ? { projectId: project } : {}), ...(typeof a.kind === 'string' ? { kind: a.kind as IncidentKind } : {}), ...(typeof a.since === 'number' ? { since: a.since } : {}), ...(typeof a.limit === 'number' ? { limit: a.limit } : {}) });
         return r ? { on: r.on, note: r.on ? null : INCIDENTS.copy.off, total: r.total, incidents: r.incidents as unknown as Json[] } : { on: false, note: INCIDENTS.copy.off, total: 0, incidents: [] };
       }
       case 'idx_events': return this.feedEvents(a, lim(), this.feedProject(a, await this.ownScope(a, claimed ?? caller)));

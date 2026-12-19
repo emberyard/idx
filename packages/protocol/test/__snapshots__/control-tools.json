@@ -673,6 +673,16 @@
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "type": "object",
       "properties": {
+        "projectId": {
+          "description": "Only this project; empty = this chat's own project.",
+          "type": "string",
+          "format": "uuid",
+          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+        },
+        "allProjects": {
+          "description": "Cover every project, not only this chat's own. Only when the person asks about other projects.",
+          "type": "boolean"
+        },
         "kind": {
           "description": "Only this kind.",
           "type": "string",

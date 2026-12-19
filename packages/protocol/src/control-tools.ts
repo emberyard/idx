@@ -133,7 +133,8 @@ export const CONTROL_TOOLS: readonly ControlTool[] = [
     path: z.string().min(1).max(FILES.tools.pathMax).describe('A file or folder, relative to the project folder.'),
   }),
   t('idx_project_summary', 'read', 'read', true, 'Summarise this project', 'Counts and the newest chat titles in this chat’s project. No message text.', {}),
-  t('idx_incidents_list', 'read', 'read', true, 'List incidents', INCIDENTS.copy.toolHelp, {
+  t('idx_incidents_list', 'read', 'read', true, 'List incidents', scoped(INCIDENTS.copy.toolHelp), {
+    projectId: projectId.optional().describe('Only this project; empty = this chat\'s own project.'), allProjects,
     kind: z.enum(INCIDENTS.kinds).optional().describe('Only this kind.'),
     since: z.number().int().min(0).optional().describe('Only incidents seen at or after this time (ms since 1970).'),
     limit: z.number().int().min(1).max(INCIDENTS.list.maxRows).optional().describe(`Most rows to return (default ${INCIDENTS.list.defaultRows}, at most ${INCIDENTS.list.maxRows}).`),
