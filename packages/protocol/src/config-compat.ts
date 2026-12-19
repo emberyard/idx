@@ -75,6 +75,8 @@ export const PHONE_COMPAT = {
     { id: 'restart.continue', since: '0.1.94', methods: ['session.continueAfterRestart'] },
     // IDX-1530: the chat sheet asks for a fresh reading of its Claude account. An older Mac does not list it; the sheet shows the figures it has, with their age.
     { id: 'usage.fresh', since: '0.1.101', methods: ['usage.recheck'] },
+    // IDX-1689: change the model of a started chat from the phone. An older Mac refuses the call; the phone shows the model as text.
+    { id: 'chat.model', since: '0.1.102', methods: ['session.setModel'] },
   ],
   /** TestFlight's own link scheme: opens the TestFlight app (the phone's update path). */
   testflightUrl: 'itms-beta://',

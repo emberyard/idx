@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { File, Paths } from 'expo-file-system';
 import { agentLineFor, commentRef, foldLabel, isReachabilityError, rpcReason, repairReplays, modelLabel, phoneCard, stepTitle, sticksToEnd, stepTitleNow, threadItems, toolCardsOf, pxFromEnd, type Connection, type RowPiece, type ThreadItem, type ToolCardData } from '@idx/phone-core';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
+import type { ModelInfo } from '@idx/protocol/schemas';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import { AGENT_CHOICE_LABEL, GLOSSARY, PHONE_CHAT_V2, PHONE_REMOTE, PERMISSION_MODES, UNITS, type PermissionModeId } from '@idx/protocol/config';
 import { Approval } from '../chat/Approval';
@@ -22,7 +23,7 @@ import { ToolCard } from '../chat/ToolCard';
 import { VoiceMic, VoiceNotice, VoiceRow } from '../chat/VoiceNote';
 import { loadSpeech, sendStraightAway, useMacVoice, useVoiceNote } from '../chat/voice';
 import { joinVoiceText } from '@idx/protocol/config-voice';
-import { alreadyDelivered, bypassFlag, freshReadAccount, has, phoneTooLong, voiceStatusWords, type SessionImageParams } from '@idx/phone-core';
+import { alreadyDelivered, bypassFlag, freshReadAccount, has, modelPickOf, phoneTooLong, voiceStatusWords, type SessionImageParams } from '@idx/phone-core';
 import { ChatMenu, type ChatMenuOpen } from '../chat/ChatMenu';
 import { ReplyPin } from '../chat/ReplyPin';
 import { loadChat, loadSafety, loadUsage } from '../net';
@@ -124,6 +125,9 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
   const remember = (t: string) => { phoneOutbox.enqueue(id, t); setQueued(phoneOutbox.replay(id)); };
   useEffect(() => { setQueued(phoneOutbox.replay(id)); }, [id]);
   const [names, setNames] = useState<Record<string, string>>({});
+  // IDX-1689: the CLI's own list for this chat's account (with the badges that mark a billed Cursor model).
+  const [modelRows, setModelRows] = useState<{ models: ModelInfo[]; loading: boolean } | undefined>(undefined);
+  const macCompat = useApp((x) => x.compat);
   const [showJump, setShowJump] = useState(false);
   const stick = useRef(true);
   // A tall footer (wrapped decisions) grows after the first paint. An onScroll
@@ -192,7 +196,8 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
       const next: Record<string, string> = {};
       for (const m of r.models) next[m.value] = m.displayName;
       setNames(next);
-    }, () => undefined);
+      setModelRows({ models: r.models, loading: false });
+    }, () => { if (live) setModelRows({ models: [], loading: false }); });
     return () => { live = false; };
   }, [conn, online, session?.profileId]);
 
@@ -376,6 +381,16 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
     },
   });
   const stop = () => { void conn.call('session.interrupt', { id }).catch((e: unknown) => setError(e instanceof Error ? e.message : String(e))); };
+  // IDX-1689: change the model of a started chat. The Mac judges the pick (this chat's own list, never billed); its refusal is shown as written.
+  const modelPick = modelPickOf(session, appProfiles, modelRows, macCompat !== null && has(macCompat, 'chat.model'));
+  const setModel = async (model: string) => {
+    setSheetError(null);
+    try {
+      upsertSession(await conn.call('session.setModel', { id, model }));
+    } catch (e) {
+      setSheetError(e instanceof Error && e.message ? e.message : PHONE_NATIVE.chat.modelPick.failed);
+    }
+  };
   const setMode = async (mode: PermissionModeId, confirmBypass: boolean) => {
     setSheetError(null);
     try {
@@ -481,8 +496,9 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
       <ChatMenu id={id} conn={conn} session={session} messages={messages} online={online} open={menu} onOpen={setMenu} onSettings={() => setSettings('root')} onStopError={setError} />
       <AttachSheet visible={attachOpen} onClose={() => setAttachOpen(false)} reads={agentReadsImages(session?.kind)} atMax={attach.items.length >= ATTACH.max} onLibrary={() => void pickLibrary()} onCamera={() => void pickCamera()} onOptions={() => setSettings('root')} />
       <SettingsSheet visible={settings !== null} page={settings ?? 'root'} onClose={() => { setSettings(null); setSheetError(null); }} session={session} safety={safety} changes={changesLine}
-        modelName={label.full} models={Object.entries(names).map(([modelId, modelLabelText]) => ({ id: modelId, label: modelLabelText }))}
-        /* IDX-1529: no onModel. `session.setModel` is not on the phone's list, so every pick was refused by the Mac; the sheet shows the model as text. */
+        modelName={label.full} models={modelPick.kind === 'menu' ? modelPick.rows.map((r) => ({ id: r.id, label: r.label })) : []}
+        /* IDX-1689: a picker only where the Mac would accept the pick (its own list, not billed, not a terminal or Antigravity chat, a Mac that has the call); otherwise the model is text. */
+        {...(modelPick.kind === 'menu' ? { onModel: (m: string) => void setModel(m) } : {})}
         onMode={(m, ok) => void setMode(m, ok)} error={sheetError} />
     </Screen>
   );

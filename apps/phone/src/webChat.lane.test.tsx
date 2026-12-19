@@ -18,6 +18,7 @@ import { AlertsScreen } from './screens/Alerts';
 import { ChangesScreen, lineNotesEnabled } from './screens/Changes';
 import { ChatScreen, QUIET_AFTER_MS, workingLine } from './screens/Chat';
 import { NO_SAFETY, usePhone } from './store';
+import { useV2 } from './v2';
 
 const session = (over: Partial<Session> = {}): Session => ({
   id: 's1', projectId: 'p1', profileId: 'personal', kind: 'claude', title: 'Fix login', status: 'idle', createdAt: 1, updatedAt: 1, lastEventAt: 1, pinned: false, archived: false, permissionMode: 'ask', model: 'claude-sonnet-4-5', ...over,
@@ -54,14 +55,50 @@ describe('IDX-1185 web chat lane', () => {
     expect(QUIET_AFTER_MS).toBe(60_000);
   });
 
-  it('IDX-1529: the model of a started chat is text, not a picker the Mac always refuses (session.setModel is not on the phone list)', async () => {
+  it('IDX-1689: on a Mac without session.setModel the model of a started chat stays text; with it, a picker', async () => {
     usePhone.setState({ conn: 'online', projects: [project], sessions: { s1: session() }, profiles: [{ id: 'personal', provider: 'claude', label: 'Personal' }] as Profile[], chats: { s1: { messages: [], pending: [], streaming: {}, loaded: true } } });
     const call = vi.fn(async (m: string) => (m === 'session.messages' ? { messages: [], pendingPermissions: [] } : {}));
+    useV2.setState({ modelPick: false, models: {} });
+    const { unmount } = render(<ConnContext.Provider value={connOf(call)}><ChatScreen id="s1" /></ConnContext.Provider>);
+    expect((await screen.findByTestId('model-button')).tagName).not.toBe('BUTTON');
+    unmount();
+    useV2.setState({ modelPick: true, models: { personal: { models: [{ value: 'opus', displayName: 'Opus' }], loading: false } } });
     render(<ConnContext.Provider value={connOf(call)}><ChatScreen id="s1" /></ConnContext.Provider>);
-    const chip = await screen.findByTestId('model-button');
-    expect(chip.tagName).not.toBe('BUTTON');
-    expect(PHONE_REMOTE.methods).not.toContain('session.setModel');
+    expect((await screen.findByTestId('model-button')).tagName).toBe('BUTTON');
+  });
+
+  it('IDX-1689: picking a model calls session.setModel with the chat and the model, and shows the Mac\'s refusal as written', async () => {
+    usePhone.setState({ conn: 'online', projects: [project], sessions: { s1: session() }, profiles: [{ id: 'personal', provider: 'claude', label: 'Personal' }] as Profile[], chats: { s1: { messages: [], pending: [], streaming: {}, loaded: true } } });
+    useV2.setState({ modelPick: true, models: { personal: { models: [{ value: 'claude-sonnet-4-5', displayName: 'Sonnet' }, { value: 'opus', displayName: 'Opus' }], loading: false } } });
+    let refuse = false;
+    const call = vi.fn(async (m: string, p: unknown) => {
+      if (m === 'session.messages') return { messages: [], pendingPermissions: [] };
+      if (m === 'session.setModel') { if (refuse) throw new Error('This model is billed per token. Pick it on the Mac.'); return session({ model: (p as { model: string }).model }); }
+      return {};
+    });
+    render(<ConnContext.Provider value={connOf(call)}><ChatScreen id="s1" /></ConnContext.Provider>);
+    fireEvent.click(await screen.findByTestId('model-button'));
+    expect(screen.getByTestId('model-claude-sonnet-4-5')).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(screen.getByTestId('model-opus'));
+    await vi.waitFor(() => expect(call).toHaveBeenCalledWith('session.setModel', { id: 's1', model: 'opus' }));
     expect(screen.queryByTestId('model-picker')).toBeNull();
+    await vi.waitFor(() => expect(usePhone.getState().sessions.s1?.model).toBe('opus'));
+    refuse = true;
+    fireEvent.click(screen.getByTestId('model-button'));
+    fireEvent.click(screen.getByTestId('model-claude-sonnet-4-5'));
+    expect(await screen.findByTestId('chat-error')).toHaveTextContent('This model is billed per token. Pick it on the Mac.');
+  });
+
+  it('IDX-1689: a terminal chat and a billed account show the model as text even on a new Mac', async () => {
+    useV2.setState({ modelPick: true, models: { personal: { models: [{ value: 'opus', displayName: 'Opus' }], loading: false } } });
+    const call = vi.fn(async (m: string) => (m === 'session.messages' ? { messages: [], pendingPermissions: [] } : {}));
+    usePhone.setState({ conn: 'online', projects: [project], sessions: { s1: session({ handoff: { terminalId: 't', since: 1 } }) }, profiles: [{ id: 'personal', provider: 'claude', label: 'Personal' }] as Profile[], chats: { s1: { messages: [], pending: [], streaming: {}, loaded: true } } });
+    const { unmount } = render(<ConnContext.Provider value={connOf(call)}><ChatScreen id="s1" /></ConnContext.Provider>);
+    expect((await screen.findByTestId('model-button')).tagName).not.toBe('BUTTON');
+    unmount();
+    usePhone.setState({ sessions: { s1: session() }, profiles: [{ id: 'personal', provider: 'claude', label: 'Personal', metered: true }] as Profile[] });
+    render(<ConnContext.Provider value={connOf(call)}><ChatScreen id="s1" /></ConnContext.Provider>);
+    expect((await screen.findByTestId('model-button')).tagName).not.toBe('BUTTON');
   });
 
   it('IDX-1529: a refused call shows a plain sentence, never the schema text; the raw words stay behind Details', async () => {

@@ -93,7 +93,9 @@ describe('phone guard', () => {
     expect(await guardCall('session.unarchive', { id: 's1', anything: 'else' }, noFolders)).toEqual({ ok: true, params: { id: 's1' } });
     expect(await guardCall('session.unarchive', {}, noFolders)).toEqual({ ok: false, message: GUARD_COPY.method });
     // What a phone still may never do to a chat: delete it, fork it, rewind or revert its files, or change its settings.
-    for (const m of ['session.delete', 'session.fork', 'session.revert', 'session.rewind', 'session.setModel', 'session.runShell', 'session.setAccount']) {
+    // IDX-1689: session.setModel is on the list now, but without the Mac's chat facts the guard cannot judge it and refuses (phone-model.test.ts).
+    expect(await guardCall('session.setModel', { id: 's1', model: 'opus' }, noFolders)).toEqual({ ok: false, message: GUARD_COPY.method });
+    for (const m of ['session.delete', 'session.fork', 'session.revert', 'session.rewind', 'session.runShell', 'session.setAccount']) {
       expect(await guardCall(m, { id: 's1' }, noFolders)).toEqual({ ok: false, message: GUARD_COPY.method });
     }
   });

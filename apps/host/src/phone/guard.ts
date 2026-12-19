@@ -2,6 +2,7 @@ import type { TakeResult } from './attachments.js';
 import { nameHintOf } from '@idx/protocol/name-hint';
 import type { StepUpTarget } from './step-up.js';
 import { terminalSendRefusal, type TerminalFacts } from './terminal-send.js';
+import { phoneModelRefusal, type PhoneModelRow, type PhoneModelWhy } from '@idx/protocol/phone-model';
 import { PHONE_REMOTE, SEND_LATENCY, bypassConfirmedFor, type BypassFacts } from '@idx/protocol/config';
 
 export type GuardResult = { ok: true; params: unknown } | { ok: false; message: string };
@@ -31,6 +32,16 @@ export const GUARD_COPY = {
   /** IDX-1592: a chat name must have words and fit `PHONE_REMOTE.titleMaxChars`. */
   title: `A chat name needs 1 to ${PHONE_REMOTE.titleMaxChars} characters.`,
   account: 'This account cannot start this kind of chat from a phone.',
+  /** IDX-1689: switching the model of a started chat. One sentence per refusal; moving a chat to another account stays on the Mac. */
+  model: {
+    kind: 'This kind of chat cannot change its model from a phone.',
+    terminal: 'A chat open in a terminal cannot change its model from a phone.',
+    account: 'This chat\'s account cannot change its model from a phone.',
+    antigravity: 'Antigravity chats cannot change their model from a phone.',
+    metered: 'This account is billed per token. Change its model on the Mac.',
+    unlisted: 'Pick a model from the list this chat\'s agent offers.',
+    billed: 'This model is billed per token. Pick it on the Mac.',
+  } satisfies Record<PhoneModelWhy, string>,
 } as const;
 
 /** What the guard needs to know about an account (null = no such account). */
@@ -56,6 +67,14 @@ export interface GuardContext {
   terminalChat?: ((sessionId: string) => TerminalFacts | null) | undefined;
   /** IDX-1113: the pictures this Mac holds for phones. Without it a phone cannot send any. */
   attachments?: { take: (deviceId: string, sessionId: string, ids: readonly unknown[]) => TakeResult } | undefined;
+  /**
+   * IDX-1689: what the guard needs to judge a model change on a started chat: the chat (its CLI, its account, whether it is open as a terminal)
+   * and the CLI's own remembered model list for that account (read from the Mac's cache, never a probe). Absent = a phone cannot change models.
+   */
+  modelChange?: {
+    chat: (sessionId: string) => { kind: string; profileId: string; terminal: boolean } | null;
+    models: (profileId: string) => Promise<readonly PhoneModelRow[]>;
+  } | undefined;
 }
 
 /**
@@ -153,6 +172,18 @@ export async function guardCall(method: string, raw: unknown, ctx: GuardContext)
       const target: StepUpTarget | null = typeof p.id === 'string' ? { action: 'setMode', target: p.id } : null;
       const gate = bypassGate(p.mode, target, typeof p.id === 'string' ? ctx.bypass?.projectOf(p.id) ?? null : null, p, ctx);
       return gate.ok ? { ok: true, params: gate.rest } : refuse(gate.message);
+    }
+    // IDX-1689: a started chat may switch to another model of its OWN CLI and account, from that CLI's own list. Never a billed model, a
+    // billed account, a terminal or Antigravity chat; moving the chat to another account is not offered. Only the two named fields go on.
+    case 'session.setModel': {
+      if (typeof p.id !== 'string' || typeof p.model !== 'string' || p.model.length === 0 || p.model.length > PHONE_REMOTE.modelMaxChars) return refuse(GUARD_COPY.model.unlisted);
+      if (!ctx.modelChange) return refuse(GUARD_COPY.method);
+      const chat = ctx.modelChange.chat(p.id);
+      if (!chat) return refuse(GUARD_COPY.model.kind);
+      const account = ctx.account ? ctx.account(chat.profileId) : null;
+      const models = account ? await ctx.modelChange.models(chat.profileId).catch(() => [] as PhoneModelRow[]) : [];
+      const why = phoneModelRefusal({ kind: chat.kind, terminal: chat.terminal, account, models, model: p.model });
+      return why ? refuse(GUARD_COPY.model[why]) : { ok: true, params: { id: p.id, model: p.model } };
     }
     case 'account.models': {
       // IDX-746 P7: the New chat sheet lists models only of an account a phone may start a chat with (same rule as session.create).

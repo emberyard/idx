@@ -294,9 +294,9 @@ describe('v5: the model chip always has a name', () => {
   it('the chat\'s model, else the name the default resolves to, else the agent: never blank, never a raw id', () => {
     expect(chipNameOf({ current: 'opus', menu, models: claudeModels, agentName: 'Claude' })).toBe('Opus 5.5');
     expect(chipNameOf({ current: 'default', menu, models: claudeModels, answered: 'opus', agentName: 'Claude' })).toBe('Opus 5.5');
-    // The list is not read yet, or the default names nothing: the agent's name, not "Default model", not empty.
-    expect(chipNameOf({ current: 'default', menu: menuFor({ provider: 'claude' }, []), models: [], agentName: 'Claude' })).toBe('Claude');
-    expect(chipNameOf({ current: null, menu: menuFor({ provider: 'claude' }, []), models: [], agentName: 'Claude' })).toBe('Claude');
+    // The list is not read yet, or the default names nothing: a neutral word (ticket 1804), not the agent's name again.
+    expect(chipNameOf({ current: 'default', menu: menuFor({ provider: 'claude' }, []), models: [], agentName: 'Claude' })).toBe('Model');
+    expect(chipNameOf({ current: null, menu: menuFor({ provider: 'claude' }, []), models: [], agentName: 'Claude' })).toBe('Model');
     for (const current of ['default', 'opus', null, '', 'not-in-the-list-9']) {
       const name = chipNameOf({ current, menu: menuFor({ provider: 'claude' }, []), models: [], agentName: 'Claude' });
       expect(name.trim()).not.toBe('');

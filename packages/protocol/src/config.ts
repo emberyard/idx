@@ -1846,6 +1846,8 @@ export const PHONE_REMOTE = {
   wsCloseOverflow: 1008,
   /** IDX-1592: the longest chat name a phone may set (the guard refuses more). */
   titleMaxChars: 120,
+  /** IDX-1689: the longest model id a phone may name (the guard also checks it against the CLI's own list). */
+  modelMaxChars: 200,
   /** Host methods a phone may call. Everything else is refused before it reaches the host. */
   methods: [
     'host.ping', 'host.version', 'host.hello', 'profile.list', 'project.list', 'session.list', 'session.messages', 'attention.list',
@@ -1860,6 +1862,8 @@ export const PHONE_REMOTE = {
     'project.create', 'project.createSandbox', 'phone.folders',
     // IDX-679: Bypass from a phone follows the desktop's rules. `safety.get` is read-only (the project defaults and which projects confirmed Bypass); `safety.set` stays Mac-only.
     'session.setMode', 'safety.get',
+    // IDX-1689: switch a started chat to another model of its own CLI (a model from that CLI's remembered list, never a billed one, never a terminal / Antigravity / billed-account chat; the guard checks each). Moving a chat to another account stays on the Mac.
+    'session.setModel',
     'phone.alerts.get', 'phone.alerts.set', 'phone.alerts.subscribe', 'phone.alerts.unsubscribe', 'phone.alerts.test',
     // IDX-1134: Android alerts. A phone that does not advertise `alerts-fcm` is refused these and never sees `fcm` on phone.alerts.*.
     'phone.alerts.fcm.get', 'phone.alerts.fcm.subscribe', 'phone.alerts.fcm.unsubscribe',
@@ -15868,6 +15872,18 @@ export const CHAT_TERMINAL = {
     notStarted: 'After the first reply',
     working: 'Wait for the reply to finish',
     needsYou: 'Answer the approval first',
+  },
+  /**
+   * ticket 1840: switching Chat <-> Terminal hands the conversation to the other place and ends the step the agent is on (one writer at a time).
+   * When the chat is working, waits on you, or has background work running, it asks first. Keep working is the default and Esc.
+   */
+  switchGuard: {
+    title: 'Switch now?',
+    working: 'This chat is working. Switching now stops its current step.',
+    waiting: 'This chat is waiting on you. Switching now drops the question or approval it is holding.',
+    background: 'This chat has background work running. Switching now stops it.',
+    keep: 'Keep working',
+    go: 'Switch anyway',
   },
 } as const;
 
