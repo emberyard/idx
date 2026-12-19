@@ -99,7 +99,7 @@ class FakeApp {
       case 'running.list': return this.runList();
       case 'running.resources': return { at: 1, rows: [{ id: 'task:b', pid: 9001, cpuPct: 0.5, rssBytes: 20 * 1024 * 1024, ports: [8000] }] };
       case 'running.stop': this.stops.push(p.id as string); return { stopped: p.id !== 'task:gone' };
-      case 'restart.cutOff': return { at: 1000, items: [{ sessionId: 's2', was: 'working', outcome: 'held', held: 'off' }, { sessionId: 's3', was: 'waiting', outcome: 'asking' }] };
+      case 'restart.cutOff': return { at: 1000, items: [{ sessionId: 's2', was: 'working', outcome: 'held', held: 'off', tasks: [{ name: 'Explore tests', kind: 'helper' }] }, { sessionId: 's3', was: 'waiting', outcome: 'asking' }] };
       case 'bgAgents.list': return { enabled: false, state: 'off', agents: [], dropped: 0, claudePath: null, readAt: null };
       case 'bgAgents.stop': return { enabled: true, state: 'ok', agents: [], dropped: 0, claudePath: null, readAt: 1, stopped: p.id === 'ag1' ? 'stopped' : 'not-listed' };
       case 'phone.status': return { enabled: true, lan: false, port: 7777, listening: 'loopback', lanUrls: [], tailscale: { installed: false, running: false, serveCommand: '' }, devices: [{ id: 'ph1', name: 'Phone', pairedAt: 1, connected: 0 }] };
@@ -1928,8 +1928,11 @@ describe('IDX-1587 hand-off: attachments, choosing how a Worker runs, changing i
         expect.objectContaining({ chatId: 's3', was: 'waiting', outcome: 'asking' }),
       ]);
       expect(JSON.stringify(bare.items)).not.toContain('title');
+      expect(JSON.stringify(bare.items)).not.toContain('cutOffTasks'); // helper and job names come from chat text: same gate as titles
+      expect(JSON.stringify(bare.items)).not.toContain('Explore tests');
       r.settings.set({ mcpReadChats: true });
       const named = await ok(r.bridge.call('idx_restart_cutoff', {}));
+      expect((named.items as Array<{ chatId: string; cutOffTasks?: unknown }>).find((i) => i.chatId === 's2')?.cutOffTasks).toEqual([{ kind: 'helper', name: 'Explore tests' }]);
       expect((named.items as Array<{ title?: string }>).every((i) => typeof i.title === 'string')).toBe(true);
     });
 
