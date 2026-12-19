@@ -167,7 +167,7 @@ describe('approval answers', () => {
   it('says a form has to be answered on the Mac and does not offer Allow', async () => {
     useApp.setState({ conn: 'online' });
     await view(<Approval p={perm({ elicitation: { url: 'https://mac.example/form' } as never, isQuestion: false })} sessionId="s" conn={connOf().conn} />);
-    expect(screen.getByText(PHONE_REMOTE.app.formOnMac)).toBeTruthy();
+    expect(screen.getByText(PHONE_NATIVE.approval.formOnMac)).toBeTruthy();
     expect(screen.queryByTestId('allow')).toBeNull();
     expect(screen.queryByTestId('deny')).toBeNull();
   });
