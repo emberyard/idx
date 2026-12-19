@@ -64,8 +64,10 @@ export function CliLoadedView({ sessionId }: { sessionId: string }) {
     return () => { live = false; };
   }, [client, sessionId, nonce]);
   const toTerminal = useCallback(() => {
-    if (started) handoff.confirm(() => void actions.openChatTerminal(sessionId));
-    else void actions.openChatTerminal(sessionId);
+    handoff.confirmSwitch(sessionId, () => {
+      if (started) handoff.confirm(() => void actions.openChatTerminal(sessionId));
+      else void actions.openChatTerminal(sessionId);
+    });
   }, [actions, handoff, sessionId, started]);
 
   return (
