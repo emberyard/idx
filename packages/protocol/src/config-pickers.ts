@@ -69,6 +69,9 @@ export const COMPOSER_PICKERS = {
     effortDefault: 'Default',
     /** The toolbar word when no level is set: says what is default, so it never reads as the model. */
     effortDefaultWord: 'Default',
+    /** ticket 1804: the model chip while the agent's model list is not read yet: a neutral word, never the agent's own name again. */
+    modelUnreadWord: 'Model',
+    modelUnreadName: 'list not read yet',
     noEffort: 'This model has no effort setting.',
     searchModels: 'Search models',
     filterLabel: 'Show models',

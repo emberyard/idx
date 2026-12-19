@@ -35,6 +35,6 @@ describe('IDX-1157: composer agent chip of a started chat', () => {
     const list = [{ value: 'default', displayName: 'Default', isDefault: true } as ModelInfo];
     const client = createFakeHost({ 'session.models': () => list, 'account.models': () => ({ models: list, source: 'cli' }) });
     renderWithIdx(<Composer />, { client, state: state(makeSession({ id: 's1', projectId: 'p1', kind: 'claude', profileId: 'personal' })) as never });
-    await waitFor(() => expect(document.querySelector('[data-picker=model]')).toHaveTextContent('Claude'));
+    await waitFor(() => expect(document.querySelector('[data-picker=model]')).toHaveTextContent('Model'));
   });
 });
