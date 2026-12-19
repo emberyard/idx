@@ -65,7 +65,7 @@ export const PHONE_WEB = {
       checked: (clock: string): string => `checked ${clock}`,
     },
     /** Bottom tabs, in order (ids are routes). */
-    tabs: { inbox: 'Inbox', projects: 'Projects', usage: 'Usage' } as Readonly<Record<'inbox' | 'projects' | 'usage', string>>,
+    tabs: { inbox: 'Inbox', projects: 'Projects', usage: 'Usage', settings: 'Settings' } as Readonly<Record<'inbox' | 'projects' | 'usage' | 'settings', string>>,
     /** Short words for the one-row Appearance switch ("System default" did not fit a small phone). */
     themes: PHONE_NATIVE.settings.themes as Readonly<Record<'system' | 'light' | 'dark', string>>,
     /** The Mac card. Same words as the iPhone app (PHONE_NATIVE.mac) so the two read alike. */

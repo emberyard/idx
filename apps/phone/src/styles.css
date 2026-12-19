@@ -1112,3 +1112,4 @@ b, strong, .rich strong { font-weight: 600; }
 .photo-chip[data-status='working'] img { opacity: 0.5; }
 .photo-chip[data-status='error'] { border-color: var(--idx-danger-text); }
 .photo-x { position: absolute; top: 0; right: 0; min-width: calc(var(--s) * 7); min-height: calc(var(--s) * 7); background: var(--idx-overlay-pressed); }
+.screen-settings { padding-bottom: calc(var(--tabbar-full) + var(--gap) * 2); }

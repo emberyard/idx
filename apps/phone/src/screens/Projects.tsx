@@ -53,7 +53,6 @@ export function ProjectsScreen() {
       <div className="list-col">
       <header className="large-bar">
         <h1>{W.tabs.projects}</h1>
-        <a className="icon-btn icon-btn-tint" href={hrefOf({ name: 'settings' })} aria-label={W.settingsButton} data-testid="open-settings"><Icon name="gear" /></a>
         {noProjects ? null : <Button variant="quiet" small title={A.newProject} data-testid="new-project" onClick={() => go({ name: 'new-project' })}><Icon name="folder-plus" /><span>{W.newProjectWord}</span></Button>}
       </header>
       {state === 'online' ? null : <MacCard />}
