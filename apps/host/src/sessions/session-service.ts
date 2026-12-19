@@ -3,6 +3,7 @@ import { detectLimitMessage, LIMIT_CONTINUE_COPY } from '@idx/protocol/config-li
 import { APPROVAL_CARD } from '@idx/protocol/config-approval-card';
 import { stepTitleNow } from '@idx/protocol/step-line';
 import { channelFor } from '@idx/protocol/working-rules';
+import type { IncidentKind } from '@idx/protocol/config-incidents';
 import { COPY_FAILURE, START_FAILURE, classifyStartFailure, copyFailureMessage } from '@idx/protocol/config-start-failure';
 import { redactCliOutput } from '@idx/protocol/observability';
 import { ChatLabeler } from './chat-labeler.js';
@@ -273,6 +274,8 @@ export interface SessionServiceDeps extends HostDeps {
   } | undefined;
   /** IDX-67: a chat's CLI failed (an error record; ids only, the message is redacted by the store). */
   readonly recordError?: ((message: string, sessionId: string) => void) | undefined;
+  /** IDX-1846: one incident row (a kind and a short checked code, never text). */
+  readonly incident?: ((kind: IncidentKind, code: string, ctx: { sessionId?: string | undefined; projectId?: string | undefined }) => void) | undefined;
   /** IDX-77: home used to find Gemini/agy stores when the chat's account sets none (tests: a temp dir). */
   readonly home?: string | undefined;
   /** IDX-157: idle stop (ms; 0 = never) and the live cap, read at each check (Settings may change the first). */
@@ -3369,6 +3372,8 @@ export class SessionService {
             : last ? cfg.failedWhy.quiet(cli, seconds, last)
             : cfg.failedWhy.silent(cli, seconds);
           this.deps.log(`session ${s.id}: claude did not report from terminal ${terminalId} within ${elapsed} ms (${alive ? (printing ? 'still printing at the cap' : 'tab quiet') : 'tab not running'})`);
+          // IDX-1846: one incident where the failure is decided; the code is the reason class, never the quoted screen line.
+          this.deps.incident?.('terminal-start-timeout', t === undefined ? 'silent' : !alive ? 'closed' : printing ? 'slow-cap' : last ? 'quiet' : 'silent', { sessionId: s.id, projectId: s.projectId });
           this.store.setHandoff(s.id, { ...now.handoff, agent: 'failed', agentWhy: why });
           this.update(s.id, {});
         } catch (err) { this.deps.log(`terminal start check for ${s.id} failed`, err); }
@@ -4558,6 +4563,7 @@ export class SessionService {
         if (this.quietStops.has(sessionId)) return;
         this.deps.metrics?.count('errors.session');
         this.deps.recordError?.(f.message, sessionId);
+        this.deps.incident?.('send-failed', `failure.${classifyStartFailure(f.message)}`, { sessionId, projectId: this.store.getSession(sessionId)?.projectId });
         this.noteCliLimit(sessionId, f);
         this.noteAccountRefused(sessionId, entry, f.message);
         this.setStatus(sessionId, 'error', { attention: 'error', error: f.message });

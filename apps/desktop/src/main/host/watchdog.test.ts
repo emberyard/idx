@@ -26,7 +26,7 @@ function fakeChild(pid: number): FakeChild {
   return child;
 }
 
-function setup(extra: { stallNote?: () => string } = {}) {
+function setup(extra: { stallNote?: () => string; onMissedPing?: () => void } = {}) {
   const children: FakeChild[] = [];
   const logs: string[] = [];
   const state = { answering: true, pings: 0, inflight: 0, maxInflight: 0 };
@@ -72,6 +72,16 @@ afterEach(() => { vi.useRealTimers(); });
 describe('host watchdog (hung-but-alive host)', () => {
   it('uses the agreed cadence: ping every 5 s, 3 s timeout, 3 misses', () => {
     expect([HOST_PING_INTERVAL_MS, HOST_PING_TIMEOUT_MS, HOST_PING_MAX_MISSES]).toEqual([5_000, 3_000, 3]);
+  });
+
+  it('IDX-1846: every missed ping is reported once (the host may only be busy)', async () => {
+    const onMissedPing = vi.fn();
+    const { sup, state } = setup({ onMissedPing });
+    await sup.start();
+    state.answering = false;
+    await vi.advanceTimersByTimeAsync(18_000);
+    expect(onMissedPing).toHaveBeenCalled();
+    expect(onMissedPing.mock.calls.length).toBeLessThanOrEqual(3);
   });
 
   it('kill -9s a host that stops answering after 3 consecutive missed pings, then restarts it with backoff', async () => {

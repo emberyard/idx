@@ -287,6 +287,7 @@ async function main(): Promise<void> {
       now: Date.now,
       log: createLogger('host'),
       onDown: (reason, pid) => { obs.hostDown(reason, pid); },
+      onMissedPing: () => { obs.missedPing(); },
       // IDX-1601: the kill line says what the host was doing (its own stall line) and what this app was waiting on.
       stallNote: () => stallNote(join(userData, 'logs', 'host.jsonl'), host.inFlightText()),
       // IDX-549: a database the host will not open as it is. Not restarted blindly; the Recovery screen asks the person.
