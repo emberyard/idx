@@ -98,4 +98,21 @@ describe('ticket 1765: where it sits', () => {
     await waitFor(() => expect(screen.getByTestId('cutoff-line')).toBeInTheDocument());
     expect(screen.getByTestId('cutoff-line-wrap').closest('[data-sidebar-section]')).toBeNull();
   });
+
+describe('ticket 1765: helpers and jobs cut off', () => {
+  const withTasks = { at: list.at, items: [
+    { sessionId: 'c', was: 'working', outcome: 'held', held: 'limit', tasks: [{ name: 'Explore tests', kind: 'helper' }, { name: 'npm run build', kind: 'job' }] },
+    { sessionId: 'a', was: 'working', outcome: 'carried' },
+  ] };
+  it('a row names its cut-off helpers and jobs in plain words (jobs Ended, never Done), only where there are some', async () => {
+    renderWithIdx(<CutOffCard />, { client: host({ 'restart.cutOff': () => withTasks }), state: { projects, sessions: sessions() } });
+    await waitFor(() => expect(screen.getAllByTestId('cutoff-row')).toHaveLength(2));
+    const rows = screen.getAllByTestId('cutoff-row');
+    const lines = rows[0]!.querySelectorAll('[data-testid="cutoff-tasks"]');
+    expect([...lines].map((l) => l.textContent)).toEqual([C.tasks.helpers(['Explore tests'], 0), C.tasks.jobs(['npm run build'], 0)]);
+    expect(rows[0]!.textContent).not.toMatch(/done/i);
+    expect(rows[0]!.querySelector('[data-testid="cutoff-continue"]')).not.toBeNull();
+    expect(rows[1]!.querySelector('[data-testid="cutoff-tasks"]')).toBeNull();
+  });
+});
 });

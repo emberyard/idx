@@ -118,4 +118,35 @@ describe('IDX-1765: the chats a restart cut off', () => {
     expect(env.sessions.restartCutOff().items).toEqual([]);
     expect(env.made.flatMap((d) => d.calls.filter((c) => c.method === 'send')).length).toBe(sent);
   });
+
+  it('names the helpers and background jobs of a cut-off chat; a job that survived is not listed (no Done anywhere)', async () => {
+    make({ autoReply: true });
+    const a = await working('a');
+    const b = await working('b');
+    env.sessions.restart.noteLive(a.id, [
+      { name: 'Explore the tests', kind: 'helper', startedAt: 1 },
+      { name: 'npm run build', kind: 'job', startedAt: 2 },
+      { name: 'dev server', kind: 'job', startedAt: 3, state: 'running' },
+    ]);
+    await env.sessions.stopAll();
+    settings = { autoContinueInterrupted: false };
+    await launch();
+    const items = env.sessions.restartCutOff().items;
+    expect(items.find((x) => x.sessionId === a.id)?.tasks).toEqual([{ name: 'Explore the tests', kind: 'helper' }, { name: 'npm run build', kind: 'job' }]);
+    expect(items.find((x) => x.sessionId === b.id)?.tasks).toBeUndefined();
+    // a job found again at launch is added once
+    env.sessions.restart.noteAdopted(a.id, { name: 'lint', startedAt: 5 }, 'cut');
+    expect(env.sessions.restartCutOff().items.find((x) => x.sessionId === a.id)?.tasks?.map((t) => t.name)).toEqual(['Explore the tests', 'npm run build', 'lint']);
+  });
+
+  it('a chat that carried on by itself keeps naming what was cut off', async () => {
+    make({ autoReply: true });
+    const a = await working('a');
+    env.sessions.restart.noteLive(a.id, [{ name: 'Review the diff', kind: 'helper', startedAt: 1 }]);
+    await env.sessions.stopAll();
+    await launch();
+    const it = env.sessions.restartCutOff().items[0]!;
+    expect(it.outcome).toBe('carried');
+    expect(it.tasks).toEqual([{ name: 'Review the diff', kind: 'helper' }]);
+  });
 });
