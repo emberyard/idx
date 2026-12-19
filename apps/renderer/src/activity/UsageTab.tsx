@@ -28,7 +28,7 @@ const tokenText = (v: number | null): string | null => (v === null ? null : form
 function Figure({ id, label, value, note }: { id: string; label: string; value: string | null; note?: string }) {
   return (
     <div data-testid={`activity-number-${id}`} className="flex min-w-0 flex-col gap-1 border-l border-border pl-5 first:border-l-0 first:pl-0">
-      {value === null ? <span data-testid="stat-not-reported" className="type-stat text-muted-foreground">{T.numbers.notReported}</span> : <span className="type-stat tabular-nums text-foreground">{value}</span>}
+      {value === null ? <span data-testid="stat-not-reported" className="type-meta text-muted-foreground">{T.numbers.notReported}</span> : <span className="type-stat tabular-nums text-foreground">{value}</span>}
       <span className="type-meta text-muted-foreground">{label}</span>
       {note ? <span data-testid="activity-cost-note" className="type-caption text-subtle-foreground">{note}</span> : null}
     </div>

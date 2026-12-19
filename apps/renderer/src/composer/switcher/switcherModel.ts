@@ -517,8 +517,8 @@ export function chipNameOf(a: { current: string | null | undefined; menu: ModelM
   if (isAutoChoice(current, menu) || plain === MODELS.autoLabel) label = concreteChipLabel(current, menu, models, answered);
   else if (isUnresolvedModelId(current, models)) label = answered ? modelLabel(answered, models) : concreteChipLabel(null, menu, models, null);
   const text = label.trim();
-  // The agent's default with no name read yet says the agent, not "Auto" or "Default model".
-  if (text === '' || text === MODELS.unknownLabel || text === MODELS.autoLabel || text === menu.providerLabel) return agentName;
+  // ticket 1804: the agent's default with no name read yet says a quiet neutral word: the toolbar already names the agent, so it is never repeated here.
+  if (text === '' || text === MODELS.unknownLabel || text === MODELS.autoLabel || text === menu.providerLabel || text === agentName) return COMPOSER_PICKERS.copy.modelUnreadWord;
   return text;
 }
 
