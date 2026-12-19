@@ -3341,7 +3341,7 @@ export class SessionService {
     try {
       const s = this.store.findByHandoffTerminal(terminalId);
       if (!s?.handoff || s.kind !== 'claude') return;
-      this.store.setHandoff(s.id, { ...s.handoff, agent: 'starting' });
+      { const { agentWhy: _w, agentLastLine: _l, ...fresh } = s.handoff; this.store.setHandoff(s.id, { ...fresh, agent: 'starting' }); }
       this.update(s.id, {});
       const since = s.handoff.since;
       const cfg = CHAT_TERMINAL.agentStart;
@@ -3375,7 +3375,7 @@ export class SessionService {
           this.deps.log(`session ${s.id}: claude did not report from terminal ${terminalId} within ${elapsed} ms (${alive ? (printing ? 'still printing at the cap' : 'tab quiet') : 'tab not running'})`);
           // IDX-1846: one incident where the failure is decided; the code is the reason class, never the quoted screen line.
           this.deps.incident?.('terminal-start-timeout', t === undefined ? 'silent' : !alive ? 'closed' : printing ? 'slow-cap' : last ? 'quiet' : 'silent', { sessionId: s.id, projectId: s.projectId });
-          this.store.setHandoff(s.id, { ...now.handoff, agent: 'failed', agentWhy: why, ...(last ? { agentLastLine: last } : {}) });
+          { const { agentLastLine: _old, ...base } = now.handoff; this.store.setHandoff(s.id, { ...base, agent: 'failed', agentWhy: why, ...(last ? { agentLastLine: last } : {}) }); }
           this.update(s.id, {});
         } catch (err) { this.deps.log(`terminal start check for ${s.id} failed`, err); }
       };
