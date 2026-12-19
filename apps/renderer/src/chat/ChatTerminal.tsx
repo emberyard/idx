@@ -95,10 +95,16 @@ export function ChatTerminal({ projectId, tab }: { projectId: string; tab: Termi
         renderFailure={(f) => <StartFailure sessionId={sessionId ?? null} message={f.message} surface="terminal" onRetry={f.retry} retrying={f.retrying} />}
         {...(sessionId ? { recovery: { startOver: () => actions.startChatOver(sessionId), backToChat: back } } : {})} />
       {agent === 'failed' && restart ? (
-        <div data-testid="terminal-agent-failed" className="absolute inset-0 grid place-items-center overflow-auto bg-background">
+        <div data-testid="terminal-agent-failed" className="absolute inset-0 flex flex-col items-center justify-center gap-3 overflow-auto bg-background">
           <StartFailure sessionId={sessionId ?? null} surface="terminal" retrying={retrying}
             message={session?.handoff?.agentWhy ?? CHAT_TERMINAL.agentStart.failed(cliName, Math.round(CHAT_TERMINAL.agentStart.startWaitMs / 1000))}
             onRetry={() => { setRetrying(true); void restart().finally(() => setRetrying(false)); }} />
+          {session?.handoff?.agentLastLine ? (
+            <div data-testid="terminal-agent-lastline" className="max-w-prose px-4 text-xs">
+              <div className="mb-1 text-muted-foreground">{CHAT_TERMINAL.agentStart.lastLineLabel}</div>
+              <pre className="select-text whitespace-pre-wrap rounded bg-well p-2 font-mono [overflow-wrap:anywhere]">{session.handoff.agentLastLine}</pre>
+            </div>
+          ) : null}
         </div>
       ) : null}
     </div>

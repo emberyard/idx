@@ -1,3 +1,4 @@
+import { lastScreenLine } from './terminal-line.js';
 import { projectContextLine } from '@idx/protocol/config-project-context';
 import { detectLimitMessage, LIMIT_CONTINUE_COPY } from '@idx/protocol/config-limit-continue';
 import { APPROVAL_CARD } from '@idx/protocol/config-approval-card';
@@ -3278,7 +3279,7 @@ export class SessionService {
       const s = this.store.findByHandoffTerminal(terminalId);
       if (!s || s.archived) return;
       // IDX-1669: any report from Claude Code in the tab means it is up: the chat stops saying "Starting" (or the failure it showed).
-      if (s.handoff && s.handoff.agent !== 'started') { const { agentWhy: _why, ...rest } = s.handoff; this.store.setHandoff(s.id, { ...rest, agent: 'started' }); this.update(s.id, {}); }
+      if (s.handoff && s.handoff.agent !== 'started') { const { agentWhy: _why, agentLastLine: _line, ...rest } = s.handoff; this.store.setHandoff(s.id, { ...rest, agent: 'started' }); this.update(s.id, {}); }
       switch (signal.kind) {
         case 'session':
           // IDX-422: the CLI in this tab is up: a pending Continue types its note now.
@@ -3362,14 +3363,14 @@ export class SessionService {
             next.unref?.();
             return;
           }
-          const last = screen.replace(/\x1b\[[0-9;?]*[ -/]*[@-~]/g, '').split(/\r?\n/).reverse().map((l) => l.trim()).find((l) => l.length > 0)?.slice(0, cfg.quoteChars);
+          const last = lastScreenLine(screen, cfg.quoteChars);
           const why = t === undefined ? cfg.failed(cli, seconds)
             : !alive ? cfg.failedWhy.closed(cli, seconds)
-            : printing ? cfg.failedWhy.slow(cli, seconds, last ?? '')
-            : last ? cfg.failedWhy.quiet(cli, seconds, last)
+            : printing ? cfg.failedWhy.slow(cli, seconds)
+            : last ? cfg.failedWhy.quiet(cli, seconds)
             : cfg.failedWhy.silent(cli, seconds);
           this.deps.log(`session ${s.id}: claude did not report from terminal ${terminalId} within ${elapsed} ms (${alive ? (printing ? 'still printing at the cap' : 'tab quiet') : 'tab not running'})`);
-          this.store.setHandoff(s.id, { ...now.handoff, agent: 'failed', agentWhy: why });
+          this.store.setHandoff(s.id, { ...now.handoff, agent: 'failed', agentWhy: why, ...(last ? { agentLastLine: last } : {}) });
           this.update(s.id, {});
         } catch (err) { this.deps.log(`terminal start check for ${s.id} failed`, err); }
       };

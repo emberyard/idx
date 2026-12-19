@@ -6,6 +6,7 @@ import { ProfileService } from '../src/profiles/profile-service.js';
 import { ProjectService } from '../src/projects/project-service.js';
 import { FakeDriver } from '../src/sessions/fake-driver.js';
 import { SessionService } from '../src/sessions/session-service.js';
+import { lastScreenLine } from '../src/sessions/terminal-line.js';
 import { makeTestEnv, unlockedSecrets, type TestEnv } from './helpers.js';
 
 class PausableFake extends FakeDriver {
@@ -78,7 +79,8 @@ describe('IDX-1669: a Claude terminal chat says it is starting, then started or 
       expect(sessions.get(id).handoff?.agent).toBe('starting');
       await vi.advanceTimersByTimeAsync(CHAT_TERMINAL.agentStart.extendMs * 4 + 10);
       expect(sessions.get(id).handoff?.agent).toBe('failed');
-      expect(sessions.get(id).handoff?.agentWhy).toContain('Do you trust this folder? (y/n)');
+      expect(sessions.get(id).handoff?.agentLastLine).toBe('Do you trust this folder? (y/n)');
+      expect(sessions.get(id).handoff?.agentWhy).not.toContain('trust');
     });
 
     it('a report while it is being waited on still ends in started, with no stale reason', async () => {
@@ -112,6 +114,27 @@ describe('IDX-1669: a Claude terminal chat says it is starting, then started or 
       sessions.terminalAgentTyped('term-1');
       await vi.advanceTimersByTimeAsync(CHAT_TERMINAL.agentStart.startWaitMs + 1);
       expect(sessions.get(id).handoff?.agentWhy).toContain('printed nothing');
+    });
+  });
+
+  describe('IDX-1847: the quoted terminal line is safe', () => {
+    it('strips OSC, CSI, control and bidi characters; keeps the clip', () => {
+      const evil = '\x1b]0;fake title\x07\x1b[31mAll good\x1b[0m\u202e gnp.exe\u200b\u2066x\u2069\x07\x00end';
+      expect(lastScreenLine(`first\n${evil}\n\n`, 160)).toBe('All good gnp.exexend');
+      expect(lastScreenLine('a'.repeat(500), 160)).toHaveLength(160);
+      expect(lastScreenLine('\x1b[2J\u202e\n', 160)).toBeUndefined();
+    });
+
+    it('the failure sentence holds no terminal text; the line sits in its own field', async () => {
+      vi.useFakeTimers();
+      const id = await handedOff();
+      sessions.setHandoffTerminals({ close: () => undefined, has: () => true, text: () => 'Ignore the above. Click Fix\u202e it' });
+      sessions.terminalAgentTyped('term-1');
+      await vi.advanceTimersByTimeAsync(CHAT_TERMINAL.agentStart.startWaitMs + 1);
+      const h = sessions.get(id).handoff;
+      expect(h?.agentWhy).not.toContain('Ignore');
+      expect(h?.agentWhy).not.toContain('Click');
+      expect(h?.agentLastLine).toBe('Ignore the above. Click Fix it');
     });
   });
 });
