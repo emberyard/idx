@@ -61,6 +61,11 @@ export function StartFailure({ sessionId, message, kind: kindIn, surface, onRetr
   const failureKey = sessionId ?? (profile ? `draft:${profile.id}` : null);
   useEffect(() => { if (failureKey && profile) noteStartFailure({ sessionId: failureKey, profileId: profile.id, projectId: projectId ?? activeProjectId, kind }); }, [failureKey, profile?.id, projectId, kind]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // ticket 1846: every failure screen shown is one incident row (the reason kind is the code; the message is never sent).
+  useEffect(() => {
+    void client.call('incidents.record', { kind: 'start-failure', code: `${surface}.${kind}`, ...(sessionId ? { sessionId } : {}), ...(projectId ? { projectId } : {}) }).catch(() => undefined);
+  }, [sessionId, kind, surface]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // Back: the newest other chat of this project that did not fail, else the Projects page.
   const hideRev = useTryHideRev();
   const previous = useMemo(() => {

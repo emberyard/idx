@@ -39,6 +39,17 @@ const mount = (message: string, o: { surface?: 'terminal' | 'chat'; kind?: never
 };
 const exits = () => within(screen.getByTestId('start-failure-exits')).getAllByRole('button').map((b) => b.getAttribute('data-exit'));
 
+describe('ticket 1846: a failure screen leaves one incident row', () => {
+  it('sends the surface and reason kind as the code, with the chat and project, and never the message', async () => {
+    const client = createFakeHost({ 'incidents.record': () => ({ ok: true }) });
+    mount(`${NO_MODEL} /Users/someone/private`, { client });
+    await waitFor(() => expect(client.calls.some((c) => c.method === 'incidents.record')).toBe(true));
+    const call = client.calls.find((c) => c.method === 'incidents.record')!;
+    expect(call.params).toEqual({ kind: 'start-failure', code: 'terminal.no-model', sessionId: 'bad', projectId: 'p1' });
+    expect(JSON.stringify(call.params)).not.toContain('private');
+  });
+});
+
 describe('ticket 531: the shared failure screen, one exit at a time', () => {
   it('says what happened in plain words, details under a fold', () => {
     mount(NO_MODEL);

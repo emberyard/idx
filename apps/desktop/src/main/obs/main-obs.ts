@@ -26,6 +26,9 @@ export interface MainDiagnostics {
   errorsThisWeek: number;
 }
 
+import { errorClassOf } from '@idx/protocol/config-incidents';
+import { queueIncident } from './incident-queue.js';
+
 export interface MainObsDeps {
   dataDir: string;
   home: string;
@@ -117,7 +120,14 @@ export class MainObservability {
   /** Main-process last-resort catches (uncaughtException / unhandledRejection): recorded, noticed, app keeps running. */
   fault(kind: 'uncaught' | 'unhandledRejection', err: unknown): void {
     this.record({ component: 'main', kind, ...describeError(err, this.d.home) }, true);
+    this.incident('host-error', kind === 'uncaught' ? 'main-uncaught' : 'main-unhandled-rejection');
   }
+
+  /** IDX-1846: one incident line for the host to keep (a short code, never text). */
+  incident(kind: Parameters<typeof queueIncident>[1], code: string): void { queueIncident(this.d.dataDir, kind, code, this.now(), this.d.version); }
+
+  /** IDX-1846: the host did not answer a watchdog ping (before it is replaced). */
+  missedPing(): void { this.incident('host-missed-ping', 'ping-miss'); }
 
   /**
    * A renderer-reported error (boundary / window.onerror / unhandled rejection). At most `rendererReportsPerMinute`
@@ -140,6 +150,7 @@ export class MainObservability {
       this.logger('renderer')('error', `Window error in ${e.component} (${e.kind}): ${e.message}`, { windowId, err: Object.assign(new Error(e.message), { stack: e.stack ?? '' }) });
     }
     this.record({ component: `renderer.${e.component}`, kind: e.kind, message: e.message, ...(e.stack ? { stack: e.stack } : {}), context: { windowId } }, notify);
+    this.incident('renderer-error', `${e.kind}.${errorClassOf(e.message)}`);
     return true;
   }
 
@@ -147,6 +158,7 @@ export class MainObservability {
   hostDown(reason: string, pid: number | undefined): void {
     this.restarts += 1;
     this.lastDown = { ts: this.now(), reason };
+    this.incident('host-restart', /unresponsive/i.test(reason) ? 'unresponsive' : 'exit');
     this.record({ component: 'host', kind: 'exit', message: `Background service stopped (${reason}); restarting`, context: { reason, restarts: this.restarts, ...(pid === undefined ? {} : { pid }) } }, true);
   }
 

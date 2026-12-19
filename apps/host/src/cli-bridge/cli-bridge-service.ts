@@ -1,4 +1,6 @@
 import { randomUUID } from 'node:crypto';
+import { INCIDENTS, type IncidentKind } from '@idx/protocol/config-incidents';
+import type { IncidentService } from '../incidents/incident-service.js';
 import { AGENT_CHOICE_LABEL, CLI_BRIDGE, COMPOSER, DEFAULT_PROFILE_ID, FILES, FILE_ERRORS, PRODUCT_NAME, PROTOCOL_VERSION, SIDEBAR_LAYOUT, UNITS, bypassConfirmedFor, phoneStartMode, type AgentChoice } from '@idx/protocol/config';
 import {
   CONTROL_COPY, CONTROL_GROUP_IDS, CONTROL_GROUPS, CONTROL_LIMITS as L, CONTROL_SETTINGS, ORCH_MCP, PERSON_ONLY, PROJECT_MEMORY, SCOPED_COPY, SCOPED_REFUSED_TOOLS, controlChatState, stricterMode, MODE_STRICTNESS, NO_RUNNING, fullRunning,
@@ -110,6 +112,8 @@ export interface CliBridgeDeps {
   drive?: ((p: BrowserDriveAsk) => Promise<BrowserDriveResult>) | undefined;
   /** IDX-1716: the daily event file (idx_events / idx_day_summary read its lines). Absent = those tools answer that the feed is off. */
   events?: EventFeedReader | undefined;
+  /** IDX-1846: the incident record (idx_incidents_list). Absent = the tool answers that recording is off. */
+  incidents?: IncidentService | undefined;
   /** IDX-1747: a chat changed a setting through the tools; every window shows one line with Undo. Absent = no line (tests, old wiring). */
   settingChangedBy?: ((p: { keys: string[]; by: { chatId: string; changeId: string } }) => void) | undefined;
   /** Toolbox tools answer here, even when the control switch is off. Absent = those names are unknown. */
@@ -402,6 +406,11 @@ export class CliBridge {
       case 'idx_list_chats': return this.memoryCall((m) => m.listChats(caller, this.d.settings.get(), a));
       case 'idx_read_chat': return this.memoryCall((m) => m.readChat(caller, this.d.settings.get(), a, { anyProject: this.reachOf(caller, 'idx_read_chat') === 'all', onNamedRead: (c) => { this.record({ key: 'idx_read_chat', tool: 'idx_read_chat', what: CHAT_LINK.copy.namedRead(c.title), caller, group: 'read' }); }, ...(this.scopeCaller(caller) === 'teamLead' ? { otherProject: MASTER_CHAT.copy.otherProject } : {}) }));
       case 'idx_project_summary': return this.memoryCall((m) => m.summary(caller, this.d.settings.get()));
+      case 'idx_incidents_list': {
+        const project = this.feedProject(a, await this.ownScope(a, claimed ?? caller));
+        const r = this.d.incidents?.list({ ...(project !== undefined ? { projectId: project } : {}), ...(typeof a.kind === 'string' ? { kind: a.kind as IncidentKind } : {}), ...(typeof a.since === 'number' ? { since: a.since } : {}), ...(typeof a.limit === 'number' ? { limit: a.limit } : {}) });
+        return r ? { on: r.on, note: r.on ? null : INCIDENTS.copy.off, total: r.total, incidents: r.incidents as unknown as Json[] } : { on: false, note: INCIDENTS.copy.off, total: 0, incidents: [] };
+      }
       case 'idx_events': return this.feedEvents(a, lim(), this.feedProject(a, await this.ownScope(a, claimed ?? caller)));
       case 'idx_day_summary': return this.feedSummary(s('day'), this.feedProject(a, await this.ownScope(a, claimed ?? caller)));
       case 'idx_swarm': return this.swarm(a, sw.chatText, caller);

@@ -37,6 +37,7 @@ import type { ViewService } from './views/view-service.js';
 import type { MetricsService } from './metrics/metrics-service.js';
 import type { AgentUpdatesService } from './agent-updates/agent-updates-service.js';
 import type { AcpAgentService } from './acp/acp-agent-service.js';
+import type { IncidentService } from './incidents/incident-service.js';
 import type { UsageLedger } from './usage/usage-ledger.js';
 import type { UsageSamples } from './usage/usage-samples.js';
 import type { UsageMonitor } from './usage/usage-monitor.js';
@@ -134,6 +135,7 @@ export interface HostServices {
   metrics?: MetricsService | undefined;
   /** IDX-496 (optional so older test wiring keeps compiling; startHost always passes it). */
   usage?: UsageLedger | undefined;
+  incidents?: IncidentService | undefined;
   /** IDX-747 (optional so older test wiring keeps compiling; startHost always passes it). */
   usageSamples?: UsageSamples | undefined;
   /** IDX-1595: the lasting per-reply usage record (optional so older test wiring keeps compiling; startHost always passes it). */
@@ -389,6 +391,9 @@ export function registerCoreHandlers(
   server.handle('snooze.wake', (p) => { snooze().wake(p.sessionId, p.quiet === true); return ok; });
   // IDX-496: the usage ledger (local only; counts, ids and names).
   server.handle('smoke.last', () => ({ enabled: s.settings.get().dailyRealCliCheck === true, runs: s.smoke?.store.read() ?? [] }));
+  // IDX-1846: the incident record. `record` is for the windows (a start failure screen, a window error); the code is checked, never text.
+  server.handle('incidents.list', (p) => s.incidents?.list(p) ?? { on: false, total: 0, incidents: [] });
+  server.handle('incidents.record', (p) => { s.incidents?.record(p.kind, p.code, { sessionId: p.sessionId, projectId: p.projectId }); return ok; });
   server.handle('usage.status', () => s.usage?.status() ?? { enabled: false, rows: 0, since: null });
   server.handle('usage.spend', (p) => s.usage?.spend(p.sessionId) ?? { dayUsd: 0, monthUsd: 0, chatUsd: null });
   server.handle('usage.costBar', (p) => s.usage?.costBar(p.sessionId) ?? { chatUsd: null, dayUsd: null, chatTurns: 0, dayTurns: 0, chatUnpriced: 0, dayUnpriced: 0, chatTokens: null, dayTokens: null });

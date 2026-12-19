@@ -994,6 +994,46 @@ describe('IDX-1271 orchestration over the agent server', () => {
       expect(ids(await ok(asM('s1', 'idx_chats_list', {})))).toEqual(['s1', 's2', 's3']);
     });
 
+    it('IDX-1846: idx_incidents_list reads the incident record (kind, code, count, ids), filters by kind, and says when recording is off', async () => {
+      const { IncidentService } = await import('../src/incidents/incident-service.js');
+      let tracking: boolean | undefined;
+      const svc = new IncidentService({ db: env.deps.db, now: () => 5_000, settings: { get: () => ({ usageTracking: tracking }) } as never, appVersion: '9.9.9', root: env.root, log: () => undefined });
+      svc.record('start-failure', 'chat.hung', { sessionId: 's1', projectId: P1 });
+      svc.record('start-failure', 'chat.hung', { sessionId: 's1', projectId: P1 });
+      svc.record('send-failed', 'failure.network', { sessionId: 's2' });
+      const b2 = new CliBridge({ ...(r.bridge as unknown as { d: ConstructorParameters<typeof CliBridge>[0] }).d, incidents: svc });
+      const all = await ok(b2.call('idx_incidents_list', {}));
+      expect(all.total).toBe(2);
+      expect(all.incidents).toEqual(expect.arrayContaining([expect.objectContaining({ kind: 'start-failure', code: 'chat.hung', count: 2, sessionId: 's1', projectId: P1 })]));
+      const one = await ok(b2.call('idx_incidents_list', { kind: 'send-failed', limit: 5 }));
+      expect((one.incidents as Array<{ code: string }>).map((i) => i.code)).toEqual(['failure.network']);
+      tracking = false;
+      expect(await ok(b2.call('idx_incidents_list', {}))).toMatchObject({ on: false, total: 0, incidents: [] }); // off: nothing is read or returned (the rows stay)
+      tracking = undefined;
+      expect((await ok(b2.call('idx_incidents_list', {}))).total).toBe(2);
+      expect(await err(b2.call('idx_incidents_list', { kind: 'free text' }), 'bad_input')).toBeTruthy();
+      expect(await ok(r.bridge.call('idx_incidents_list', {}))).toMatchObject({ on: false, total: 0 }); // a bridge with no record
+    });
+
+    it('IDX-1846: idx_incidents_list is held to the caller\'s own project like the other cross-project reads; rows of other projects (and global ones) never leak', async () => {
+      const { IncidentService } = await import('../src/incidents/incident-service.js');
+      const svc = new IncidentService({ db: env.deps.db, now: () => 5_000, settings: { get: () => ({}) } as never, appVersion: '9.9.9', root: env.root, log: () => undefined });
+      svc.record('send-failed', 'failure.a', { sessionId: 's1', projectId: P1 });
+      svc.record('send-failed', 'failure.b', { sessionId: 's3', projectId: P2 });
+      svc.record('host-restart', 'exit'); // no project: only the wide view shows it
+      const b3 = new CliBridge({ ...(bm as unknown as { d: ConstructorParameters<typeof CliBridge>[0] }).d, incidents: svc });
+      const asC = (chat: string, a: Record<string, unknown> = {}) => b3.call('idx_incidents_list', a, chat, id.token(chat));
+      const codes = (d: Record<string, unknown>) => (d.incidents as Array<{ code: string }>).map((i) => i.code).sort();
+      role = {};
+      expect(codes(await ok(asC('s1')))).toEqual(['failure.a']);
+      expect(codes(await ok(asC('s1', { allProjects: true })))).toEqual(['exit', 'failure.a', 'failure.b']);
+      expect(codes(await ok(asC('s1', { projectId: P2 })))).toEqual(['failure.b']);
+      role = { s1: 'project' }; // a project coordinator is held to its own project even when it names another or asks for all
+      expect(codes(await ok(asC('s1')))).toEqual(['failure.a']);
+      expect(await err(asC('s1', { projectId: P2 }), 'not_allowed')).toBeTruthy();
+      expect(codes(await ok(asC('s1', { allProjects: true })))).toEqual(['failure.a']);
+    });
+
     it('IDX-1836: every tool that can read across projects says in its description that other projects are only for when the person asks', () => {
       for (const n of ['idx_projects_list', 'idx_overview', 'idx_chats_list', 'idx_work_list', 'idx_work_find', 'idx_swarm', 'idx_events', 'idx_day_summary']) {
         const def = CONTROL_TOOLS.find((t) => t.name === n)!;
