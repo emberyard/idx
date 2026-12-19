@@ -26,7 +26,7 @@ export function useOpenInTerminalConfirm(): { confirm: (run: () => void) => void
   const store = useIdxStore();
   const [busy, setBusy] = useState<{ run: () => void; kind: NonNullable<ReturnType<typeof chatSwitchBusy>> } | null>(null);
   const keepBtn = useRef<HTMLButtonElement>(null);
-  /** IDX-1840: a busy chat asks before the switch (never skippable); a quiet one switches at once. */
+  /** ticket 1840: a busy chat asks before the switch (never skippable); a quiet one switches at once. */
   const confirmSwitch = useCallback((sessionId: string, run: () => void) => {
     const kind = chatSwitchBusy(store.getState(), sessionId);
     if (kind === null) { run(); return; }

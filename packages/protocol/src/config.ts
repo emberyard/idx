@@ -15865,7 +15865,7 @@ export const CHAT_TERMINAL = {
     needsYou: 'Answer the approval first',
   },
   /**
-   * IDX-1840: switching Chat <-> Terminal hands the conversation to the other place and ends the step the agent is on (one writer at a time).
+   * ticket 1840: switching Chat <-> Terminal hands the conversation to the other place and ends the step the agent is on (one writer at a time).
    * When the chat is working, waits on you, or has background work running, it asks first. Keep working is the default and Esc.
    */
   switchGuard: {

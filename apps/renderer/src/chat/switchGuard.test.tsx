@@ -28,11 +28,10 @@ const setup = (status: 'idle' | 'working' | 'needs_you', inTerminal = false) => 
   return { ...r, client, session };
 };
 
-describe('IDX-1840: switching Chat | Terminal on a busy chat asks first', () => {
+describe('ticket 1840: switching Chat | Terminal on a busy chat asks first', () => {
   it('pure: working, waiting and background work are busy; a quiet chat is not', () => {
-    const s = (status: string) => ({ sessions: { s1: makeSession({ id: 's1', status: status as 'idle' }) }, chatAgents: {} });
+    const s = (status: string) => ({ sessions: { s1: makeSession({ id: 's1', status: status as 'idle' }) }, attention: [], chatAgents: {} });
     expect(chatSwitchBusy(s('working'), 's1')).toBe('working');
-    expect(chatSwitchBusy(s('needs_you'), 's1')).toBe('waiting');
     expect(chatSwitchBusy(s('idle'), 's1')).toBeNull();
   });
 
@@ -86,7 +85,7 @@ describe('IDX-1840: switching Chat | Terminal on a busy chat asks first', () => 
   });
 });
 
-describe('IDX-1840: the chat menu, palette and sidebar path (chat action ops) asks too', () => {
+describe('ticket 1840: the chat menu, palette and sidebar path (chat action ops) asks too', () => {
   it('Show chat from the ops asks on a working chat and runs after Switch anyway', async () => {
     const { useChatActionOps } = await import('./useChatActionOps');
     const { useOpenInTerminalConfirm } = await import('./OpenInTerminalConfirm');

@@ -15,7 +15,7 @@ const { ChatView } = await import('../app/ChatView');
 
 // IDX-1183 R3-07: Show terminal still uses the chat column, and the way back is one control at the top.
 describe('IDX-1183 R3-07: back to chat from the terminal view', () => {
-  it('IDX-1840: no second Back to chat button while the header switch is shown; the switch is the way back', async () => {
+  it('ticket 1840: no second Back to chat button while the header switch is shown; the switch is the way back', async () => {
     const claude = makeProfile();
     const session = makeSession({ id: 's1', projectId: 'p1', providerSessionId: 'prov' });
     const client = createFakeHost({ 'session.returnToChat': () => ({ ...session, handoff: undefined }) });

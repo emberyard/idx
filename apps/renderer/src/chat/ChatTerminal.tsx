@@ -61,10 +61,10 @@ export function ChatTerminal({ projectId, tab }: { projectId: string; tab: Termi
   // the shell stays in the project folder until Continue.
   const autoResume = autoResumePref && session?.kind === 'claude';
   const hookless = session !== undefined && session.kind !== 'claude' && !agy;
-  // IDX-1840: the way back asks first while the chat is busy (the same guard as the header switch).
+  // ticket 1840: the way back asks first while the chat is busy (the same guard as the header switch).
   const guard = useOpenInTerminalConfirm();
   const back = () => { if (sessionId) guard.confirmSwitch(sessionId, () => void actions.returnToChat(sessionId)); };
-  // IDX-1840: the header's Chat | Terminal switch is the way back; a second button only where the header has no switch (a popped-out window, Antigravity).
+  // ticket 1840: the header's Chat | Terminal switch is the way back; a second button only where the header has no switch (a popped-out window, Antigravity).
   const inViewWindow = useIdx((s) => s.windowKind === 'view');
   const headerSwitch = session !== undefined && chatTerminalToggle({ ...session, handedOff: true }, { inViewWindow }).state !== 'hidden';
   // Ticket 1669: the CLI typed into this tab is starting until its hooks report from it; with no report in time, the failure screen.
