@@ -26,6 +26,17 @@ const state = { ...ready, projects, sessions, activeProjectId: 'p1', windowProje
 afterEach(() => useCloseConfirm.getState().close());
 const rowsOf = () => [...document.querySelectorAll('[data-sidebar-section="other-projects"] [data-project-row]')].map((e) => e.getAttribute('data-project-row'));
 
+describe('ticket 1841: only the project you are in has the strong name', () => {
+  it('the front project row carries the strong title classes; the others do not', () => {
+    renderWithIdx(<Sidebar />, { state: { ...state, view: 'chat', windowProjectIds: ['p1', 'p2', 'p3'] } });
+    const cls = (id: string) => document.querySelector(`[data-project-row="${id}"] [data-project-open]`)?.className ?? '';
+    expect(cls('p1')).toContain('project-title');
+    expect(cls('p2')).not.toContain('project-title');
+    expect(cls('p2')).not.toContain('text-foreground-strong');
+    expect(cls('p3')).not.toContain('project-title');
+  });
+});
+
 describe('ticket 415: the sidebar lists open projects only', () => {
   it('design v5: shows the tabbed projects in the strip order, the one in front included; a project that is not open is not listed even when active', () => {
     renderWithIdx(<Sidebar />, { state: { ...state, windowProjectIds: ['p3', 'p1', 'p2'] } });

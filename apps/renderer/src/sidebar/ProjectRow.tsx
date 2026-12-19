@@ -192,7 +192,8 @@ function ProjectRowView({ project, now, reorder }: ProjectRowProps) {
           title={projectLabel(project)}
           {...(ageOn && latestAt !== null ? { titleFull: [projectLabel(project), SIDEBAR_FIND.projectChats(summary.chats), rowWhenLine(latestAt, now, '')].join(' \u00b7 ') } : {})}
           // Design v5: the fold chevron (down = open, right = folded) and the name; at the right, a folded project's roll-up mark or its chat count.
-          // ticket 1746: the fold chevron, then the folder icon, then the name in bold: a project reads as a folder, a chat as a line of text.
+          // ticket 1841: only the project you are in has the strong name; the others read at the normal row weight (what needs you shows through its attention mark).
+          // ticket 1746: the fold chevron, then the folder icon, then the name: a project reads as a folder, a chat as a line of text.
           // ticket 1757: ONE icon on the row (the folder, open when its chats are listed), one level in under the shelf heading; the chevron is gone (the row folds on click, → and ←).
           leading={<PlaceIcon project={project} open={expanded} className="size-icon" />}
           meta={
@@ -212,7 +213,7 @@ function ProjectRowView({ project, now, reorder }: ProjectRowProps) {
           controlProps={{
             // ticket 1837: double-click the project's name to rename it, like a chat row (single click still folds / unfolds).
             onDoubleClick: () => setRenaming(true),
-            className: cn(ROW_SHELF, '[&_[data-row-meta]]:pl-0 [&_[data-row-meta]]:shrink-0 [&_[data-row-body]>.flex-1]:min-w-10 [&_[data-row-title]]:project-title [&_[data-row-title]]:text-foreground-strong'),
+            className: cn(ROW_SHELF, '[&_[data-row-meta]]:pl-0 [&_[data-row-meta]]:shrink-0 [&_[data-row-body]>.flex-1]:min-w-10', active ? '[&_[data-row-title]]:project-title [&_[data-row-title]]:text-foreground-strong' : '[&_[data-row-title]]:text-sidebar-foreground'),
             'data-project-open': '',
             'aria-expanded': expanded,
             'aria-description': [`${projectLabel(project)}: click to show or hide its chats, drag to reorder`, hoverText(card, now)].filter(Boolean).join('\n\n'),
