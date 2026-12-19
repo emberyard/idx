@@ -43,15 +43,15 @@ describe('IDX-1846 incident record', () => {
 
   it('counts a repeat inside the window on one row and starts a new row after it', () => {
     const { svc, nowMs } = service();
-    svc.record('terminal-start-timeout', 'agent-silent', { sessionId: 's1' });
+    svc.record('terminal-start-timeout', 'silent', { sessionId: 's1' });
     nowMs.v += 60_000;
-    svc.record('terminal-start-timeout', 'agent-silent', { sessionId: 's1' });
-    svc.record('terminal-start-timeout', 'agent-silent', { sessionId: 's2' }); // another chat: its own row
+    svc.record('terminal-start-timeout', 'silent', { sessionId: 's1' });
+    svc.record('terminal-start-timeout', 'silent', { sessionId: 's2' }); // another chat: its own row
     let r = svc.list();
     expect(r.total).toBe(2);
     expect(r.incidents.find((i) => i.sessionId === 's1')).toMatchObject({ count: 2, firstTs: 1_000_000, lastTs: 1_060_000 });
     nowMs.v += INCIDENTS.dedupeWindowMs + 1;
-    svc.record('terminal-start-timeout', 'agent-silent', { sessionId: 's1' });
+    svc.record('terminal-start-timeout', 'silent', { sessionId: 's1' });
     r = svc.list();
     expect(r.total).toBe(3);
   });
@@ -110,7 +110,7 @@ class PausableFake extends FakeDriver {
 }
 
 describe('IDX-1846 wired into the session service', () => {
-  it('a terminal that never reports is a terminal-start-timeout incident with the chat and project', async () => {
+  async function timeout(screens: string[], alive: boolean, ms: number): Promise<{ calls: unknown[][]; sid: string; pid: string }> {
     vi.useFakeTimers();
     env = makeTestEnv();
     const calls: unknown[][] = [];
@@ -120,9 +120,24 @@ describe('IDX-1846 wired into the session service', () => {
     const project = projects.create({ path: env.root });
     const s = await sessions.create({ projectId: project.id, kind: 'claude' });
     await sessions.pauseForHandoff(s.id, 'term-1');
+    let i = 0;
+    sessions.setHandoffTerminals({ close: () => undefined, has: () => alive, text: () => screens[Math.min(i++, screens.length - 1)] ?? '' });
     sessions.terminalAgentTyped('term-1');
-    await vi.advanceTimersByTimeAsync(CHAT_TERMINAL.agentStart.startWaitMs + 1);
-    expect(calls).toEqual([['terminal-start-timeout', 'agent-silent', { sessionId: s.id, projectId: project.id }]]);
+    await vi.advanceTimersByTimeAsync(ms);
+    return { calls, sid: s.id, pid: project.id };
+  }
+  const A = CHAT_TERMINAL.agentStart;
+  const QUOTE = 'Enter my password /Users/x/secret';
+
+  it.each([
+    ['silent', [''], true, A.startWaitMs + 1],
+    ['quiet', [QUOTE], true, A.startWaitMs + A.extendMs * 3],
+    ['closed', [QUOTE], false, A.startWaitMs + 1],
+    ['slow-cap', Array.from({ length: 60 }, (_, n) => `${QUOTE} ${n}`), true, A.maxWaitMs + A.extendMs],
+  ] as const)('a terminal that never reports is one terminal-start-timeout incident, code %s, never the screen text', async (code, screens, alive, ms) => {
+    const r = await timeout([...screens], alive, ms);
+    expect(r.calls).toEqual([['terminal-start-timeout', code, { sessionId: r.sid, projectId: r.pid }]]);
+    expect(JSON.stringify(r.calls)).not.toMatch(/password|secret/);
   });
 
   it('a chat failure is a send-failed incident whose code is the failure class, never the message', async () => {

@@ -2382,10 +2382,10 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
         const back = get().sessions[sessionId];
         if (back?.kind === 'claude') rememberSurface(back.projectId, 'chat'); // ticket 293
         // The host closed the tab that held the chat; drop it here too (other windows drop it on terminal.exit).
+        // ticket 1845: a terminal that never reported in (a start that failed or timed out) has no `handoff.terminalId`, yet its tab is the
+        // one that shows this chat as a terminal. Dropping only the held id left it open: Chat, Switch to Chat and Back did nothing.
         const tid = handoff?.terminalId;
-        if (tid) {
-          set((s) => ({ terminals: Object.fromEntries(Object.entries(s.terminals).map(([pid, tabs]) => [pid, tabs.filter((t) => t.id !== tid)])) }));
-        }
+        set((s) => ({ terminals: Object.fromEntries(Object.entries(s.terminals).map(([pid, tabs]) => [pid, tabs.filter((t) => t.id !== tid && !(t.inChat === true && t.launch?.type === 'claude-handoff' && t.launch.sessionId === sessionId))])) }));
       } catch (e) {
         fail("Couldn't return to the chat")(e);
       }

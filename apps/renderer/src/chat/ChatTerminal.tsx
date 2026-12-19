@@ -97,7 +97,7 @@ export function ChatTerminal({ projectId, tab }: { projectId: string; tab: Termi
       {agent === 'failed' && restart ? (
         <div data-testid="terminal-agent-failed" className="absolute inset-0 grid place-items-center overflow-auto bg-background">
           <StartFailure sessionId={sessionId ?? null} surface="terminal" retrying={retrying}
-            message={CHAT_TERMINAL.agentStart.failed(cliName, Math.round(CHAT_TERMINAL.agentStart.startWaitMs / 1000))}
+            message={session?.handoff?.agentWhy ?? CHAT_TERMINAL.agentStart.failed(cliName, Math.round(CHAT_TERMINAL.agentStart.startWaitMs / 1000))}
             onRetry={() => { setRetrying(true); void restart().finally(() => setRetrying(false)); }} />
         </div>
       ) : null}

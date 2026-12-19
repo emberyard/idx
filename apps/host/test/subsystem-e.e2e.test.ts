@@ -86,6 +86,12 @@ describe('subsystem E through the real host', () => {
   });
 
   it('registers the Gemini driver: a gemini session never fails with "no driver registered"', async () => {
+    // The built-in Gemini account is billed when the machine's own Gemini settings or env say so (ticket 1821): point it at an empty home
+    // and clear the billed env names, so this test never depends on how this Mac is set up (ticket 1848).
+    const saved: Record<string, string | undefined> = {};
+    for (const k of ['GEMINI_CLI_HOME', 'GEMINI_API_KEY', 'GOOGLE_API_KEY', 'GOOGLE_GENAI_USE_VERTEXAI']) { saved[k] = process.env[k]; delete process.env[k]; }
+    process.env.GEMINI_CLI_HOME = dataDir;
+    try {
     const c = await boot();
     const project = await c.call('project.create', { path: dataDir });
     const s = await c.call('session.create', { projectId: project.id, kind: 'gemini', profileId: 'gemini' });
@@ -93,6 +99,9 @@ describe('subsystem E through the real host', () => {
     expect(s.lastError ?? '').not.toMatch(/No driver registered/);
     expect(s.lastError).toBeUndefined();
     expect(FakePty.spawned).toHaveLength(1); // the agy launch reached the (fake) terminal
+    } finally {
+      for (const [k, v] of Object.entries(saved)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
+    }
   });
 
 });

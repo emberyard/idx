@@ -15847,8 +15847,20 @@ export const CHAT_TERMINAL = {
    */
   agentStart: {
     startWaitMs: 45_000,
+    /** IDX-1847: a CLI whose tab is still printing is alive, just slow (a long conversation to load): it keeps waiting, `extendMs` at a time, up to `maxWaitMs` in all. */
+    extendMs: 15_000,
+    maxWaitMs: 180_000,
+    /** The longest the screen's last line is quoted in the failure text. */
+    quoteChars: 160,
     starting: (cli: string) => `Starting ${cli} in the terminal…`,
     failed: (cli: string, seconds: number) => `${cli} did not start in the terminal within ${seconds} seconds.`,
+    /** IDX-1847: the same failure with the reason: the tab was closed, it went quiet (what its last line says), or printed nothing. */
+    failedWhy: {
+      closed: (cli: string, seconds: number) => `${cli} did not start in the terminal: the tab ended after ${seconds} seconds.`,
+      quiet: (cli: string, seconds: number, last: string) => `${cli} did not start in the terminal within ${seconds} seconds. It stopped printing at: "${last}". It may be waiting for an answer in the tab.`,
+      silent: (cli: string, seconds: number) => `${cli} did not start in the terminal within ${seconds} seconds. The tab printed nothing.`,
+      slow: (cli: string, seconds: number, last: string) => `${cli} was still printing after ${seconds} seconds and had not reported in. Last line: "${last}".`,
+    },
   },
   /** IDX-1652: a Claude terminal chat continues on another Claude account (the confirm is the chat view's own, CAPABILITY_COPY.switch). */
   accountSwitch: {
