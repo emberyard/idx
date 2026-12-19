@@ -25,7 +25,7 @@ import { cappedScopes, continueTargets } from '../accounts/modelLimit';
  * its own: how Rename starts (inline edit in place) and, in the header and palette, the copy actions. `handoff` is the surface's
  * own "Open in terminal?" heads-up (render its `dialog` next to the menu).
  */
-export function useChatActionOps(handoff: Pick<ReturnType<typeof useOpenInTerminalConfirm>, 'confirm'>): (sessionId: string, own: Pick<ChatActionOps, 'rename'> & Partial<ChatActionOps>) => ChatActionOps {
+export function useChatActionOps(handoff: Pick<ReturnType<typeof useOpenInTerminalConfirm>, 'confirm'> & Partial<Pick<ReturnType<typeof useOpenInTerminalConfirm>, 'confirmSwitch'>>): (sessionId: string, own: Pick<ChatActionOps, 'rename'> & Partial<ChatActionOps>) => ChatActionOps {
   const actions = useActions();
   const client = useClient();
   const sa = useSessionActions();
@@ -33,6 +33,7 @@ export function useChatActionOps(handoff: Pick<ReturnType<typeof useOpenInTermin
   const store = useIdxStore();
   const putAway = usePutAwayOps();
   const { confirm } = handoff;
+  const confirmSwitch = handoff.confirmSwitch ?? ((_id: string, run: () => void) => run());
   return useCallback((sessionId, own) => {
     const session = () => store.getState().sessions[sessionId];
     return {
@@ -73,7 +74,7 @@ export function useChatActionOps(handoff: Pick<ReturnType<typeof useOpenInTermin
       dockBack: (viewId) => void (viewId ? actions.dockBack(viewId) : actions.dockBack()),
       goToWindow: (viewId) => void preload().views.focus(viewId),
       // The Chat | Terminal switch: a started chat asks once before the CLI takes it (one writer at a time).
-      showTerminal: () => {
+      showTerminal: () => confirmSwitch(sessionId, () => {
         const open = (): void => {
           const s = session();
           if (s?.providerSessionId !== undefined && s.handoff === undefined) confirm(() => void actions.openChatTerminal(sessionId));
@@ -97,8 +98,8 @@ export function useChatActionOps(handoff: Pick<ReturnType<typeof useOpenInTermin
             secondaryAction: { label: C.terminalAnyway, onClick: open },
           });
         });
-      },
-      showChat: () => void actions.returnToChat(sessionId),
+      }),
+      showChat: () => confirmSwitch(sessionId, () => void actions.returnToChat(sessionId)),
       // ticket 1587 (rename): back to the default name of a CEO or Team Lead chat; the host sends the chat's update.
       useDefaultName: () => void client.call('master.rename', { sessionId, name: null }).catch(() => undefined),
       // A chat already put away comes back (nothing new is put away from a menu).
