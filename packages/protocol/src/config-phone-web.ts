@@ -65,7 +65,7 @@ export const PHONE_WEB = {
       checked: (clock: string): string => `checked ${clock}`,
     },
     /** Bottom tabs, in order (ids are routes). */
-    tabs: { inbox: 'Inbox', projects: 'Projects', usage: 'Usage' } as Readonly<Record<'inbox' | 'projects' | 'usage', string>>,
+    tabs: { inbox: 'Inbox', projects: 'Projects', usage: 'Usage', settings: 'Settings' } as Readonly<Record<'inbox' | 'projects' | 'usage' | 'settings', string>>,
     /** Short words for the one-row Appearance switch ("System default" did not fit a small phone). */
     themes: PHONE_NATIVE.settings.themes as Readonly<Record<'system' | 'light' | 'dark', string>>,
     /** The Mac card. Same words as the iPhone app (PHONE_NATIVE.mac) so the two read alike. */
@@ -123,6 +123,8 @@ export const PHONE_WEB = {
     },
     loading: 'Loading your chats',
     newChat: 'New chat',
+    /** IDX-1817 W-13: the word beside the folder-plus on Projects (the full name is its tooltip). */
+    newProjectWord: 'New project',
     startChat: 'Start a chat',
     /** A finished chat whose reply had no sentence. */
     noMessage: 'Done. No message from the agent.',
@@ -194,7 +196,17 @@ export const PHONE_WEB = {
       mentionHint: 'Type @ and part of a file name. The agent finds it in the project.',
       paste: 'Paste',
       pasteHint: 'What you copied on this device.',
-      filesOnMac: 'Pictures and files are added on your Mac.',
+      filesOnMac: 'Files are added on your Mac.',
+      /** IDX-1817 W-02: Add > Photo. The picture is shrunk on the phone, sent to the Mac, shown as a thumbnail, and goes with the next message. */
+      photo: 'Photo',
+      photoHint: 'Choose a picture from this device.',
+      photoLabel: (n: number): string => `Picture ${n}`,
+      photoRemove: 'Remove picture',
+      photoSending: 'Sending picture…',
+      photoMax: (n: number): string => `A message can carry ${n} pictures.`,
+      /** The longest side a picture is shrunk to before it is sent, and the JPEG quality (0 to 1). */
+      photoLongEdgePx: 2048,
+      photoQuality: 0.8,
     },
     /** IDX-1256: the right pane on a tablet or a computer before a chat is chosen. */
     split: {

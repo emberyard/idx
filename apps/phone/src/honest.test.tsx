@@ -269,7 +269,8 @@ describe('app shell', () => {
     expect(screen.getByTestId('tab-home').getAttribute('aria-label')).toBe(`${W.tabs.inbox}, 1`);
     expect(screen.queryByTestId('tab-usage')).toBeNull();
     expect(screen.getByTestId('tab-projects')).toBeInTheDocument();
-    expect(screen.getByTestId('open-settings').getAttribute('href')).toBe('#/settings');
+    expect(screen.getByTestId('tab-settings').getAttribute('href')).toBe('#/settings');
+    expect(screen.queryByTestId('open-settings')).toBeNull();
     act(() => { window.location.hash = '#/c/a'; window.dispatchEvent(new HashChangeEvent('hashchange')); });
     await waitFor(() => expect(screen.queryByTestId('tabbar')).toBeNull());
   });
@@ -294,12 +295,13 @@ describe('tablet shell (768 and up): list beside the open chat', () => {
     const marked = document.querySelectorAll('.tablet-list [aria-current="true"]');
     expect(marked).toHaveLength(1);
   });
-  it('on Usage or Settings no rail tab claims to be current', async () => {
+  it('on Settings its own rail tab is current (ticket 1817); no other one is', async () => {
     setWidth(1024);
     shell();
     act(() => { window.location.hash = '#/settings'; window.dispatchEvent(new HashChangeEvent('hashchange')); });
     await waitFor(() => expect(screen.getByTestId('tabbar')).toBeInTheDocument());
-    expect(document.querySelectorAll('.tabbar [aria-current="page"]')).toHaveLength(0);
+    expect(document.querySelector('.tabbar [aria-current="page"]')).toBe(screen.getByTestId('tab-settings'));
+    expect(document.querySelectorAll('.tabbar [aria-current="page"]')).toHaveLength(1);
   });
   it('an empty detail pane says what to do, centred, and the list never cuts a command', () => {
     setWidth(1024);

@@ -272,13 +272,13 @@ export function App({ conn }: { conn: Connection }) {
                     : <Home />;
   // Until the Mac says which screens it has, Usage and Settings stay (they read what they can, and Settings works offline).
   const more = v2On || !v2Checked;
-  const tab = route.name === 'home' || route.name === 'projects' ? route.name : null;
+  const tab = route.name === 'home' || route.name === 'projects' || route.name === 'settings' ? route.name : null;
   const split = useSplit();
   if (split) {
     // IDX-1256 (with IDX-1219's tablet rule): the list pane keeps its place (Inbox, or Projects while a project is open); the right pane
-    // shows the chosen screen. A tab is current only while its own list or one of its chats is open (not on Settings or Usage).
+    // shows the chosen screen. A tab is current only while its own list or one of its chats is open, or Settings itself (not Usage).
     const paneTab = route.name === 'projects' || route.name === 'project' ? 'projects' : 'home';
-    const tabNow = route.name === 'projects' || route.name === 'project' ? 'projects' : route.name === 'home' || route.name === 'chat' || route.name === 'changes' ? 'home' : null;
+    const tabNow = route.name === 'settings' ? 'settings' : route.name === 'projects' || route.name === 'project' ? 'projects' : route.name === 'home' || route.name === 'chat' || route.name === 'changes' ? 'home' : null;
     const main = route.name === 'home' || route.name === 'projects' ? <SplitEmpty /> : screen;
     return (
       <ConnContext.Provider value={conn}>
