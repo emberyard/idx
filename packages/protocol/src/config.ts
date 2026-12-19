@@ -12281,8 +12281,8 @@ export const RESTART_RESUME = {
     cutOff: 'restart.cutoff',
   },
   /**
-   * IDX-1765: ONE list of the person's own chats that were working or waiting on them when the app restarted (never helpers, workers, background
-   * jobs, shells or try lanes). It shows on Home and as one line in the sidebar. A row leaves when the chat works or the person answers again,
+   * IDX-1765: ONE list of the person's own chats that were working or waiting on them when the app restarted (never workers, shells or try lanes), with the helpers
+   * and background jobs of each that the restart cut off (names only, from stored rows). It shows on Home and as one line in the sidebar. A row leaves when the chat works or the person answers again,
    * or on Dismiss; a chat that carried on by itself stays (so the person sees what was cut) until dismissed. A later restart replaces the list.
    */
   cutOff: {
@@ -12297,6 +12297,11 @@ export const RESTART_RESUME = {
     /** The most rows the card shows; the rest are counted. */
     maxRows: 50,
     more: (n: number): string => `and ${n} more`,
+    /** Helpers and background jobs of a listed chat that the restart cut off. A job's exit is unknown, so it reads Ended, never Done. */
+    tasks: {
+      helpers: (names: readonly string[], more: number): string => `${names.length + more === 1 ? 'Helper' : 'Helpers'} cut off: ${names.join(', ')}${more > 0 ? ` and ${more} more` : ''}`,
+      jobs: (names: readonly string[], more: number): string => `${names.length + more === 1 ? 'Background job' : 'Background jobs'} ended: ${names.join(', ')}${more > 0 ? ` and ${more} more` : ''}`,
+    },
     outcome: {
       carried: 'Carried on',
       asking: 'Asking you again',
@@ -12319,7 +12324,7 @@ export const RESTART_RESUME = {
     /** The idx MCP read tool. */
     tool: {
       title: 'Chats cut off by the restart',
-      help: 'The list of your own chats that were working, or waiting on the person, when the app last restarted, and what happened to each: carried on, asking again, or not continued (with the reason). Never helpers, workers, background jobs or shells. Read only; a chat is continued from the app. Titles only with "Chat titles and text".',
+      help: 'Your own chats that were working, or waiting on the person, when the app last restarted, and what happened to each: carried on, asking again, or not continued (with the reason). With "Chat titles and text" on, also titles and the helpers and background jobs cut off. Never workers or shells. Read only; the person continues a chat in the app.',
     },
   },
   /**

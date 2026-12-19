@@ -9,7 +9,7 @@ import { useClient, useIdx } from '../store/context';
  * chat in this window now, so a chat that works or is answered again leaves it at once, and a reason that arrives later shows without another read.
  */
 export type CutOffItem = RestartCutOff['items'][number];
-export interface CutOffRow { sessionId: string; was: 'working' | 'waiting'; outcome: CutOffItem['outcome']; held?: string | undefined }
+export interface CutOffRow { sessionId: string; was: 'working' | 'waiting'; outcome: CutOffItem['outcome']; held?: string | undefined; tasks?: CutOffItem['tasks'] | undefined }
 
 /** Pure: the rows to show. A chat this window does not hold keeps the host's outcome; an archived chat or a settled one (no mark, not carried on by itself) is left out. */
 export function cutOffRows(items: readonly CutOffItem[], sessions: Readonly<Record<string, Session | undefined>>): CutOffRow[] {
@@ -17,12 +17,12 @@ export function cutOffRows(items: readonly CutOffItem[], sessions: Readonly<Reco
   for (const i of items) {
     const s = sessions[i.sessionId];
     if (s?.archived) continue;
-    if (i.outcome === 'carried' || !s) { rows.push({ sessionId: i.sessionId, was: i.was, outcome: i.outcome, held: i.held }); continue; }
+    if (i.outcome === 'carried' || !s) { rows.push({ sessionId: i.sessionId, was: i.was, outcome: i.outcome, held: i.held, tasks: i.tasks }); continue; }
     const mark = s.restartInterrupt;
     if (!mark) continue;
-    if (i.was === 'waiting') rows.push({ sessionId: i.sessionId, was: i.was, outcome: 'asking' });
-    else if (mark.held) rows.push({ sessionId: i.sessionId, was: i.was, outcome: 'held', held: mark.held });
-    else rows.push({ sessionId: i.sessionId, was: i.was, outcome: 'pending' });
+    if (i.was === 'waiting') rows.push({ sessionId: i.sessionId, was: i.was, outcome: 'asking', tasks: i.tasks });
+    else if (mark.held) rows.push({ sessionId: i.sessionId, was: i.was, outcome: 'held', held: mark.held, tasks: i.tasks });
+    else rows.push({ sessionId: i.sessionId, was: i.was, outcome: 'pending', tasks: i.tasks });
   }
   return rows;
 }
@@ -60,4 +60,16 @@ export function useCutOff(): { at: number | null; rows: CutOffRow[]; dismiss(ses
     void Promise.resolve().then(() => client.call('restart.cutOffDismiss', sessionId === undefined ? {} : { sessionId })).catch(() => undefined);
   }, [client]);
   return { at: list?.at ?? null, rows: list ? cutOffRows(list.items, sessions) : [], dismiss };
+}
+
+/** The plain-words lines naming what the restart cut off inside a chat: helpers first, then background jobs (which read Ended, never Done). */
+export function taskLines(tasks: CutOffRow['tasks']): string[] {
+  const C = RESTART_RESUME.cutOff.tasks;
+  const { maxNames } = RESTART_RESUME.cutTasks;
+  const lines: string[] = [];
+  const names = (kind: 'helper' | 'job') => (tasks ?? []).filter((t) => t.kind === kind).map((t) => t.name);
+  const h = names('helper'); const j = names('job');
+  if (h.length > 0) lines.push(C.helpers(h.slice(0, maxNames), Math.max(0, h.length - maxNames)));
+  if (j.length > 0) lines.push(C.jobs(j.slice(0, maxNames), Math.max(0, j.length - maxNames)));
+  return lines;
 }

@@ -6,7 +6,7 @@ import { isQuickChat, projectLabel, sessionLabel } from '../store/selectors';
 import { useSessionActions } from '../store/sessionActions';
 import { Button, Card } from '../ui';
 import { CliMark } from '../ui/CliMark';
-import { clockOf, type CutOffRow, outcomeText, useCutOff } from './cutOff';
+import { clockOf, type CutOffRow, outcomeText, taskLines, useCutOff } from './cutOff';
 
 const C = RESTART_RESUME.cutOff;
 
@@ -21,7 +21,8 @@ function Row({ row, onDismiss }: { row: CutOffRow; onDismiss(): void }) {
   const canContinue = (row.outcome === 'held' || row.outcome === 'pending') && session.restartInterrupt !== undefined;
   const tone = row.outcome === 'asking' ? 'text-attn-text' : row.outcome === 'carried' ? 'text-ok-text' : 'text-muted-foreground';
   return (
-    <li data-testid="cutoff-row" data-session={row.sessionId} data-outcome={row.outcome} className="flex min-w-0 items-center gap-2 rounded-md px-2 py-1.5 hover:bg-overlay-selected/60">
+    <li data-testid="cutoff-row" data-session={row.sessionId} data-outcome={row.outcome} className="flex min-w-0 flex-col rounded-md px-2 py-1.5 hover:bg-overlay-selected/60">
+      <div className="flex min-w-0 items-center gap-2">
       <Button look="text" variant="quiet" data-testid="cutoff-open" onClick={() => { void actions.openChat(session.projectId, row.sessionId); }} className="min-w-0 max-w-[60%] shrink justify-start text-left">
         {place ? <span className="type-meta shrink-0 text-muted-foreground">{place}</span> : null}
         <span className="truncate font-medium">{sessionLabel(session)}</span>
@@ -32,6 +33,8 @@ function Row({ row, onDismiss }: { row: CutOffRow; onDismiss(): void }) {
         <Button size="sm" variant="quiet" data-testid="cutoff-continue" disabled={busy} onClick={() => { setBusy(true); void sa.continueAfterRestart(row.sessionId).finally(() => setBusy(false)); }}>{C.continue}</Button>
       ) : null}
       <Button size="sm" variant="quiet" data-testid="cutoff-dismiss" onClick={onDismiss}>{C.dismiss}</Button>
+      </div>
+      {taskLines(row.tasks).map((line) => <span key={line} data-testid="cutoff-tasks" className="min-w-0 truncate pl-1 type-meta text-muted-foreground">{line}</span>)}
     </li>
   );
 }

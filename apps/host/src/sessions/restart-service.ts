@@ -13,9 +13,10 @@ interface CutOffRecord {
   at: number;
   /** Written by a quit-time snapshot and not yet joined by the launch snapshot of the same restart. */
   open: boolean;
-  items: Array<{ id: string; was: 'working' | 'waiting'; carried?: true }>;
+  items: Array<{ id: string; was: 'working' | 'waiting'; carried?: true; tasks?: CutTaskName[] }>;
 }
-export interface CutOffView { at: number | null; items: Array<{ sessionId: string; was: 'working' | 'waiting'; outcome: 'carried' | 'asking' | 'pending' | 'held'; held?: string }> }
+interface CutTaskName { name: string; kind: 'helper' | 'job' }
+export interface CutOffView { at: number | null; items: Array<{ sessionId: string; was: 'working' | 'waiting'; outcome: 'carried' | 'asking' | 'pending' | 'held'; held?: string; tasks?: CutTaskName[] }> }
 
 /** The terminal side of a chat held by a tab (wired once the terminal service exists). */
 export interface RestartTerminals {
@@ -224,8 +225,26 @@ export class RestartService {
     const prev = this.readCutOff();
     const join = prev !== null && prev.open;
     const items = join ? [...prev.items] : [];
-    for (const f of found) if (!items.some((i) => i.id === f.id)) items.push({ id: f.id, was: f.was });
+    for (const f of found) {
+      if (items.some((i) => i.id === f.id)) continue;
+      const tasks = this.cutTaskNames(f.id);
+      items.push({ id: f.id, was: f.was, ...(tasks.length > 0 ? { tasks } : {}) });
+    }
     this.writeCutOff({ at: join ? prev.at : this.p.now(), open: !atLaunch, items });
+  }
+
+  /** The helpers and jobs that died with the restart (a job whose process survived is not cut off), names only, capped. */
+  private cutTaskNames(sessionId: string): CutTaskName[] {
+    const { maxNames, nameChars } = RESTART_RESUME.cutTasks;
+    return this.cutTasks(sessionId).filter((t) => t.state !== 'running')
+      .map((t) => ({ name: t.name.replace(/\s+/g, ' ').trim().slice(0, nameChars), kind: t.kind })).filter((t) => t.name !== '').slice(0, maxNames * 2);
+  }
+
+  /** What was stored when the list was made, plus jobs found again at launch since (same kind and name once). */
+  private tasksOf(i: CutOffRecord['items'][number]): CutTaskName[] {
+    const out = [...(i.tasks ?? [])];
+    for (const t of this.cutTaskNames(i.id)) if (!out.some((o) => o.kind === t.kind && o.name === t.name)) out.push(t);
+    return out;
   }
 
   private markCarried(sessionId: string): void {
@@ -251,12 +270,14 @@ export class RestartService {
     for (const i of rec.items) {
       const s = this.p.store.getSession(i.id);
       if (!s || s.archived) continue;
-      if (i.carried) { items.push({ sessionId: i.id, was: i.was, outcome: 'carried' }); continue; }
+      const tasks = this.tasksOf(i);
+      const t = tasks.length > 0 ? { tasks } : {};
+      if (i.carried) { items.push({ sessionId: i.id, was: i.was, outcome: 'carried', ...t }); continue; }
       const m = s.restartInterrupt;
       if (!m) continue; // answered or working again: settled
-      if (i.was === 'waiting') items.push({ sessionId: i.id, was: i.was, outcome: 'asking' });
-      else if (m.held) items.push({ sessionId: i.id, was: i.was, outcome: 'held', held: m.held });
-      else items.push({ sessionId: i.id, was: i.was, outcome: 'pending' });
+      if (i.was === 'waiting') items.push({ sessionId: i.id, was: i.was, outcome: 'asking', ...t });
+      else if (m.held) items.push({ sessionId: i.id, was: i.was, outcome: 'held', held: m.held, ...t });
+      else items.push({ sessionId: i.id, was: i.was, outcome: 'pending', ...t });
     }
     return { at: rec.at, items };
   }

@@ -233,6 +233,8 @@ const Empty = z.object({});
 export const RestartCutOffItem = z.object({
   sessionId: Id, was: z.enum(['working', 'waiting']),
   outcome: z.enum(['carried', 'asking', 'pending', 'held']), held: z.string().optional(),
+  /** Helpers and background jobs of that chat the restart cut off (names only; a job whose exit is unknown reads Ended, never Done). */
+  tasks: z.array(z.object({ name: z.string(), kind: z.enum(['helper', 'job']) })).optional(),
 });
 export const RestartCutOff = z.object({ at: z.number().nullable(), items: z.array(RestartCutOffItem) });
 export type RestartCutOff = z.infer<typeof RestartCutOff>;
