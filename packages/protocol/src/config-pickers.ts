@@ -71,6 +71,7 @@ export const COMPOSER_PICKERS = {
     effortDefaultWord: 'Default',
     /** ticket 1804: the model chip while the agent's model list is not read yet: a neutral word, never the agent's own name again. */
     modelUnreadWord: 'Model',
+    modelUnreadName: 'list not read yet',
     noEffort: 'This model has no effort setting.',
     searchModels: 'Search models',
     filterLabel: 'Show models',

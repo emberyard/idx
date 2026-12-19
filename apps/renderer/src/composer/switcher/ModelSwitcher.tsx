@@ -159,9 +159,11 @@ export function SwitchChip({ scope, anchorRef }: { scope: string; anchorRef?: Re
   const row = menu.rows.find((r) => r.value === current);
   const said = isAutoChoice(current, menu) ? menu.auto.description : row?.description && !row.unsourced ? row.description.trim() : undefined;
   const shown = tag && !accountShown ? `${label} ${MODEL_SWITCHER.copy.chipAccount(tag)}` : label;
+  // Ticket 1804: an unread list shows the word Model on the chip; its name says why instead of "Model: Model".
+  const named = label === PICK.modelUnreadWord ? shown.replace(label, PICK.modelUnreadName) : shown;
   const limitOwn = useLimitChip(profile, answered ?? (typeof current === 'string' ? current : null));
   const limit = accountShown ? undefined : limitOwn;
-  const modelTitle = joinSentences([`Model: ${shown}`, swapped ? MODEL_SWITCHER.copy.ranOn(swapped.asked, swapped.ran) : null, effort ? MODEL_MENU.copy.effort(effortWord(effort)) : null, agentTitle, limit?.hover ?? null, said]);
+  const modelTitle = joinSentences([`Model: ${named}`, swapped ? MODEL_SWITCHER.copy.ranOn(swapped.asked, swapped.ran) : null, effort ? MODEL_MENU.copy.effort(effortWord(effort)) : null, agentTitle, limit?.hover ?? null, said]);
   // Ticket 1370: ⌥P (Switch model) opens the picker from anywhere in the chat window, not only from the message box (which handles it
   // itself first). Another text field keeps the key, so ⌥P still types there.
   const activeScope = useIdx((st) => switcherScope(selectActiveSessionId(st), st.activeProjectId));
@@ -178,12 +180,12 @@ export function SwitchChip({ scope, anchorRef }: { scope: string; anchorRef?: Re
     return () => window.removeEventListener('keydown', on);
   }, [activeScope, scope]); // eslint-disable-line react-hooks/exhaustive-deps
   // ticket 1830: the hover names the model and its key only; the longer facts stay in the accessible description.
-  const tipWithKeys = `Model: ${shown} (${formatShortcut(OPEN_KEYS)})`;
+  const tipWithKeys = `Model: ${named} (${formatShortcut(OPEN_KEYS)})`;
   // ticket 1707: the model is one word of the "Harness · Account · Model · Effort" group: its name only (the harness, account and effort are
   // their own words, the figures sit in the folder row above the box). The hover keeps everything the old chip said.
   return (
     <Tooltip label={tipWithKeys} className="min-w-0 shrink">
-      <Button look="text" ref={anchorRef} variant="ghost" data-picker="model" data-slot="model" data-cli={cli} data-locked={locked || undefined} aria-label={`Model: ${shown}`} {...(modelTitle !== `Model: ${shown}` ? { 'aria-description': modelTitle } : {})}
+      <Button look="text" ref={anchorRef} variant="ghost" data-picker="model" data-slot="model" data-cli={cli} data-locked={locked || undefined} aria-label={`Model: ${named}`} {...(modelTitle !== `Model: ${named}` ? { 'aria-description': modelTitle } : {})}
         aria-haspopup="dialog" aria-expanded={open} aria-controls={open ? trayId(scope) : undefined}
         onClick={toggle} size="sm" className="min-w-0 max-w-96 shrink gap-1.5 border-0 text-foreground shadow-none">
         {/* ticket 1370: a long name reads short (the part after its org path), cut in the middle with its tag kept; the hover has the whole name. */}
