@@ -2195,6 +2195,7 @@ export class SessionService {
       if (!redirect && session.status === 'working' && !session.handoff) this.endStuckWorking(id, 'Stop with no process running');
       return;
     }
+    if (!redirect) this.compacting.delete(id); // IDX-1843: a Stop ends the compaction too
     const seq = this.promptSeq.get(id); // IDX-665: before the cancel: a CLI may start its next queued prompt during it
     await driver.interrupt();
     // IDX-946: Claude too (it was left out because the guard began with Grok): a Stop its CLI never answers cannot leave the chat Working.
@@ -5116,6 +5117,7 @@ export class SessionService {
     if (!entry) return;
     this.live.delete(id);
     this.startedWith.delete(id);
+    this.compacting.delete(id); // IDX-1843: the process is gone, so is its compaction
     this.setPhone(id, { status: 'off' });
     // Still attached while it stops, so its last messages (tasks it marks stopped, a flushed reply) are persisted.
     // A stop that never finishes is let go at the deadline; detach still runs.
@@ -5729,6 +5731,8 @@ export class SessionService {
   private setStatus(id: string, status: SessionStatus, detail: StatusDetail = {}): Session {
     const before = this.get(id);
     const now = this.deps.now();
+    // IDX-1843: the turn is over (idle, done, error): nothing is compacting any more, whichever path ended it.
+    if (status !== 'working' && status !== 'needs_you') this.compacting.delete(id);
     // IDX-1434: a CLI's own output can carry its launch line (the chat token, env, --mcp-config): never stored or shown raw.
     const lastError = status === 'error' ? (detail.error === undefined ? before.lastError : redactCliOutput(detail.error)) : undefined;
     if (status === 'error' && detail.stop !== undefined) this.stopNotes.set(id, detail.stop); else if (status !== 'error' || detail.error !== undefined) this.stopNotes.delete(id);
