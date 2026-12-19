@@ -65,7 +65,7 @@ export function ProjectScreen({ id }: { id: string }) {
   return (
     <main className="screen screen-edge">
       <Header back title={project ? (project.quick ? GLOSSARY.chats : project.name) : GLOSSARY.projects} subtitle={subtitle}
-        action={<IconButton aria-label={GLOSSARY.newChat} data-testid="new-chat" onClick={() => go({ name: 'new-chat', projectId: id })}><Icon name="compose" /></IconButton>} />
+        action={<IconButton aria-label={GLOSSARY.newChat} title={GLOSSARY.newChat} data-testid="new-chat" onClick={() => go({ name: 'new-chat', projectId: id })}><Icon name="plus" /></IconButton>} />
       <section className="section">
         {loadedAt === null && online ? <Skeleton lists /> : chats.length === 0 && snoozed.length === 0 ? (known ? <EmptyState>{A.noChats}</EmptyState> : <EmptyState>{PHONE_WEB.copy.mac.unknown}</EmptyState>) : chats.length === 0 ? null : (
           <ul className="list" data-testid="chats">

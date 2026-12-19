@@ -30,6 +30,7 @@ import { Screen, UsageGlance, ago, clock, s, statusWord } from '../ui';
 import { Button, EmptyState, GlassButton, Icon, Input, Loader, MacCard, MenuSheet, Press, Row, Section, Skeleton, T, Textarea, TextButton, type IconName, type MenuItem } from '../kit';
 import { macLineOf } from '../macOnly';
 import { PutAwayFold } from './PutAway';
+import { MessageHits } from './MessageHits';
 import { ProbeLayer, layerIn, useProbe } from '../probe';
 
 /** Ticket 1375: the New chat bar at the foot of the page (a 52 pt field-like capsule), used to keep the toasts and the list's end above it. */
@@ -498,6 +499,7 @@ export function InboxV2({ conn }: { conn?: Connection }) {
         refreshControl={conn ? <RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} tintColor={c['ink-2']} /> : undefined}>
         {online || state === 'connecting' ? null : <MacCard onRetry={() => void refresh()} onPairAgain={pairAgain} onOpen={() => go({ name: 'settings' })} />}
         {body}
+        {searching ? <MessageHits conn={conn} query={query} /> : null}
       </ScrollView>
       {/* The toasts float over the list, just above the New chat bar, so a row never jumps while one is up. */}
       <View style={[st.toasts, { bottom: (showBar ? bandH : bottomInset) + SPACE.sm }]} pointerEvents="box-none">

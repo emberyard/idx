@@ -56,9 +56,9 @@ describe('phone polish, small screens', () => {
     expect(main).not.toHaveAttribute('data-asking');
   });
 
-  it('reaches Settings from the Projects tab', () => {
+  it('reaches Settings from the third tab, not from a gear on Projects', () => {
     usePhone.setState({ conn: 'online', projects: [project], sessions: { k: session }, attention: [], profiles: [], loadedAt: now });
     render(<ConnContext.Provider value={conn}><ProjectsScreen /></ConnContext.Provider>);
-    expect(screen.getByTestId('open-settings')).toHaveAttribute('href', '#/settings');
+    expect(screen.queryByTestId('open-settings')).toBeNull();
   });
 });

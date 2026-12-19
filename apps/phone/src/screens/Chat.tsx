@@ -24,10 +24,11 @@ import { useV2 } from '../v2';
 import { MacBanner, useMacOnly } from '../parts/MacOnly';
 import { BypassOnce, BypassSheet, Header, ago, bypassNoticeDismissed, dismissBypassNotice, elapsed, ModelMark, shortModel, useCliName, when } from '../parts/ui';
 import { Icon } from '../parts/icons';
+import { usePhotos } from '../attach';
 import { Skeleton } from './Home';
 import { useLeaving } from '../leaving';
 import { stepTitle } from '../steps';
-import { BareButton, Button, Chip, Disclosure, EmptyState, IconButton, Loader, RowButton, Sheet, SheetSub, Textarea } from '../kit';
+import { BareButton, Button, Chip, Disclosure, EmptyState, IconButton, Input, Loader, RowButton, Sheet, SheetSub, Textarea } from '../kit';
 import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
 
 const A = PHONE_REMOTE.app;
@@ -267,6 +268,7 @@ export function ChatScreen({ id }: { id: string }) {
     const all = readOutbox();
     writeOutbox({ ...all, [id]: next });
   };
+  const photos = usePhotos({ call: conn.call as never, sessionId: id });
   const submit = async (t: string, alreadyQueued = false): Promise<'sent' | 'queued' | 'failed'> => {
     // IDX-1529: too long for the phone is said in words, not as the Mac's schema refusal; the text stays in the box.
     const tooLong = phoneTooLong(t);
@@ -275,8 +277,9 @@ export function ChatScreen({ id }: { id: string }) {
     setFailedList((l) => l.filter((x) => x !== t));
     setError(null);
     try {
-      const r = await conn.call('session.send', { id, input: { text: t } }) as { messageId?: string } | undefined;
+      const r = await conn.call('session.send', { id, input: (!alreadyQueued && photos.ids.length > 0 ? { text: t, attachments: photos.ids } : { text: t }) as { text: string } }) as { messageId?: string } | undefined;
       clearFailedSend(id);
+      photos.clear();
       if (r?.messageId) setSentId(r.messageId);
       stick.current = true;
       return 'sent';
@@ -439,6 +442,9 @@ export function ChatScreen({ id }: { id: string }) {
               <span className="choice-copy"><span>{W.composer.paste}</span><small>{W.composer.pasteHint}</small></span>
             </RowButton>
           ) : null}
+          <RowButton variant="selectable" className="choice-mode" data-testid="add-photo" onClick={() => { setAdding(false); formRef.current?.querySelector<HTMLInputElement>('[data-testid="photo-input"]')?.click(); }}>
+            <span className="choice-copy"><span>{W.composer.photo}</span><small>{W.composer.photoHint}</small></span>
+          </RowButton>
           <SheetSub>{W.composer.filesOnMac}</SheetSub>
         </Sheet>
       ) : null}
@@ -531,6 +537,19 @@ export function ChatScreen({ id }: { id: string }) {
             Recording a voice note is a state of this box: the lane covers it (Cancel at the left, timer and level, Done where Send is). */}
         <div className="composer-box" data-testid="composer-box">
           <VoiceLane v={voice} />
+          <Input type="file" accept={PHONE_REMOTE.attachments.types.join(',')} multiple hidden style={{ display: 'none' }} data-testid="photo-input" aria-label={W.composer.photo}
+            onChange={(e) => { const f = Array.from(e.target.files ?? []); e.target.value = ''; void photos.add(f); }} />
+          {photos.items.length > 0 || photos.notice ? (
+            <div className="photo-strip" data-testid="photo-strip">
+              {photos.items.map((p, i) => (
+                <span key={p.key} className="photo-chip" data-testid="photo-chip" data-status={p.status}>
+                  {p.url ? <img src={p.url} alt={W.composer.photoLabel(i + 1)} /> : <span className="photo-wait" role="status">{W.composer.photoSending}</span>}
+                  <IconButton round="quiet" className="photo-x" data-testid="photo-remove" aria-label={W.composer.photoRemove} onClick={() => photos.remove(p.key)}><Icon name="x" /></IconButton>
+                </span>
+              ))}
+              {photos.failed || photos.notice ? <p className="composer-note" role="alert" data-testid="photo-error">{photos.failed ?? photos.notice}</p> : null}
+            </div>
+          ) : null}
           <Textarea bare aria-label={A.messagePlaceholder} placeholder={A.messagePlaceholder} rows={1} value={text} disabled={macOnly !== null} data-testid="composer"
             onChange={(e) => setText(e.target.value)} enterKeyHint="send" />
           <div className="composer-bar">
@@ -558,7 +577,7 @@ export function ChatScreen({ id }: { id: string }) {
               : null}
             {working && !text.trim()
               ? <Button type="button" className="composer-stop" data-testid="stop" aria-label={PHONE_WORDS.buttons.stop} onClick={stop}><span className="stop-glyph" aria-hidden />{PHONE_WORDS.buttons.stop}</Button>
-              : <IconButton type="submit" round="primary" className="composer-send" data-testid="send" aria-label={PHONE_WORDS.buttons.send} disabled={sending || !text.trim() || macOnly !== null}><Icon name="up" /></IconButton>}
+              : <IconButton type="submit" round="primary" className="composer-send" data-testid="send" aria-label={PHONE_WORDS.buttons.send} disabled={sending || photos.busy || !text.trim() || macOnly !== null}><Icon name="up" /></IconButton>}
           </div>
         </div>
       </form>
