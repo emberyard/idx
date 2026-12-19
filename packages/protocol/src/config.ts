@@ -18255,6 +18255,11 @@ export const FIRST_RUN = {
     opencode: OPENCODE_CLI.installCommand,
     dsh: DSH_CLI.installCommand,
   } as Readonly<Partial<Record<AgentChoice, string>>>,
+  /** ticket 1553: installs that go through npm say so, because a fresh Mac has no Node (the command would fail with "npm: command not found"). */
+  needsNode: {
+    gemini: 'This uses npm, which comes with Node.js. If it says "npm: command not found", install Node.js from nodejs.org first.',
+    dsh: 'This uses npm, which comes with Node.js (24.9 or newer). If it says "npm: command not found", install Node.js from nodejs.org first.',
+  } as Readonly<Partial<Record<AgentChoice, string>>>,
   copy: {
     title: `Welcome to ${PRODUCT_NAME}`,
     /** IDX-1183 (UX-01): one line. The card only reads what is installed; nothing signs in, installs or sends. */

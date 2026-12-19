@@ -64,6 +64,7 @@ function CliRow({ c }: { c: FirstRunCli }) {
       </span>
       {note ? <span className="text-muted-foreground">{note}</span> : null}
       {c.state === 'missing' && FIRST_RUN.install[c.id] ? <InstallLine command={FIRST_RUN.install[c.id]!} name={AGENT_CHOICE_LABEL[c.id]} /> : null}
+      {c.state === 'missing' && FIRST_RUN.needsNode[c.id] ? <span data-needs-node className="text-muted-foreground">{FIRST_RUN.needsNode[c.id]}</span> : null}
     </li>
   );
 }

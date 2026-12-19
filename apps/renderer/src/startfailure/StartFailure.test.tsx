@@ -144,6 +144,13 @@ describe('ticket 531: the shared failure screen, one exit at a time', () => {
     expect(writeText).toHaveBeenCalledWith(FIRST_RUN.install.claude);
   });
 
+  it('IDX-1553: a missing Gemini says its install needs Node.js', () => {
+    const gemP = makeProfile({ id: 'gem', label: 'Gemini', provider: 'gemini', kind: 'gemini-default' });
+    const gem = makeSession({ id: 'g', projectId: 'p1', profileId: 'gem', kind: 'gemini', status: 'idle' });
+    renderWithIdx(<StartFailure sessionId="g" message="Gemini not found" surface="chat" onRetry={vi.fn()} />, { client: createFakeHost({}), state: { ...state, profiles: [...profiles, gemP], sessions: { g: gem } } });
+    expect(screen.getByTestId('start-failure-needs-node')).toHaveTextContent(FIRST_RUN.needsNode.gemini!);
+  });
+
   it('not signed in: the steps in words, a button to Accounts, never a login run', async () => {
     mount('Not signed in. Run `cursor-agent login` in a terminal.', { client: createFakeHost({ 'account.status': () => ({ id: 'cur', state: 'not-signed-in', checkedAt: 1 }) }) });
     await waitFor(() => expect(screen.getByTestId('start-failure-fix-body')).toHaveTextContent('cursor-agent login'));

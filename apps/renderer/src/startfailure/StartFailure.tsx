@@ -20,6 +20,7 @@ import { StartFailureView, type FailureExit } from './StartFailureView';
 const C = START_FAILURE.copy;
 
 /** The command to install a CLI (the one table the first-run card reads; it only ever shows it, never runs it). */
+const needsNodeOf = (cli: string): string | null => (FIRST_RUN.needsNode as Readonly<Record<string, string | undefined>>)[cli] ?? null;
 const installCommandOf = (cli: string): string | null => (FIRST_RUN.install as Readonly<Record<string, string | undefined>>)[cli] ?? null;
 
 /**
@@ -95,6 +96,7 @@ export function StartFailure({ sessionId, message, kind: kindIn, surface, onRetr
       <>
         <span>{info.fixHint}</span>
         {install ? <code className="select-all rounded-md bg-muted px-2 py-1 font-mono text-foreground">{install}</code> : null}
+        {needsNodeOf(cli) ? <span data-testid="start-failure-needs-node">{needsNodeOf(cli)}</span> : null}
         {install ? <Button size="sm" variant="secondary" data-testid="start-failure-copy-install" onClick={() => void copyText(install, 'Install command')}>{C.installCopy}</Button> : null}
         <span>{CLI_READINESS.neverAuto}</span>
       </>
