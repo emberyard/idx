@@ -3278,7 +3278,7 @@ export class SessionService {
       const s = this.store.findByHandoffTerminal(terminalId);
       if (!s || s.archived) return;
       // IDX-1669: any report from Claude Code in the tab means it is up: the chat stops saying "Starting" (or the failure it showed).
-      if (s.handoff && s.handoff.agent !== 'started') { this.store.setHandoff(s.id, { ...s.handoff, agent: 'started' }); this.update(s.id, {}); }
+      if (s.handoff && s.handoff.agent !== 'started') { const { agentWhy: _why, ...rest } = s.handoff; this.store.setHandoff(s.id, { ...rest, agent: 'started' }); this.update(s.id, {}); }
       switch (signal.kind) {
         case 'session':
           // IDX-422: the CLI in this tab is up: a pending Continue types its note now.
@@ -3340,15 +3340,40 @@ export class SessionService {
       this.store.setHandoff(s.id, { ...s.handoff, agent: 'starting' });
       this.update(s.id, {});
       const since = s.handoff.since;
-      const t = setTimeout(() => {
+      const cfg = CHAT_TERMINAL.agentStart;
+      const cli = CHAT_TERMINAL.name.claude ?? 'Claude';
+      const startedAt = Date.now();
+      let lastScreen = this.terminals?.text?.(terminalId) ?? '';
+      // IDX-1847: a CLI whose tab is still printing is alive and slow (loading a long conversation), not failed. Wait on in steps while the
+      // screen changes, up to maxWaitMs; fail when the tab ended, went quiet or the cap passed, and say which in the failure text.
+      const check = (): void => {
         try {
           const now = this.store.getSession(s.id);
           if (!now?.handoff || now.handoff.terminalId !== terminalId || now.handoff.since !== since || now.handoff.agent !== 'starting') return;
-          this.deps.log(`session ${s.id}: claude did not report from terminal ${terminalId} within ${CHAT_TERMINAL.agentStart.startWaitMs} ms`);
-          this.store.setHandoff(s.id, { ...now.handoff, agent: 'failed' });
+          const elapsed = Date.now() - startedAt;
+          const seconds = Math.round(elapsed / 1000);
+          const t = this.terminals;
+          const alive = t?.has(terminalId) ?? false;
+          const screen = alive ? (t?.text?.(terminalId) ?? '') : lastScreen;
+          const printing = alive && screen !== lastScreen;
+          lastScreen = screen;
+          if (printing && elapsed < cfg.maxWaitMs) {
+            const next = setTimeout(check, cfg.extendMs);
+            next.unref?.();
+            return;
+          }
+          const last = screen.replace(/\x1b\[[0-9;?]*[ -/]*[@-~]/g, '').split(/\r?\n/).reverse().map((l) => l.trim()).find((l) => l.length > 0)?.slice(0, cfg.quoteChars);
+          const why = t === undefined ? cfg.failed(cli, seconds)
+            : !alive ? cfg.failedWhy.closed(cli, seconds)
+            : printing ? cfg.failedWhy.slow(cli, seconds, last ?? '')
+            : last ? cfg.failedWhy.quiet(cli, seconds, last)
+            : cfg.failedWhy.silent(cli, seconds);
+          this.deps.log(`session ${s.id}: claude did not report from terminal ${terminalId} within ${elapsed} ms (${alive ? (printing ? 'still printing at the cap' : 'tab quiet') : 'tab not running'})`);
+          this.store.setHandoff(s.id, { ...now.handoff, agent: 'failed', agentWhy: why });
           this.update(s.id, {});
         } catch (err) { this.deps.log(`terminal start check for ${s.id} failed`, err); }
-      }, CHAT_TERMINAL.agentStart.startWaitMs);
+      };
+      const t = setTimeout(check, cfg.startWaitMs);
       t.unref?.();
     } catch (err) {
       this.deps.log(`terminal agent typed for ${terminalId} failed`, err);
