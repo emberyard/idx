@@ -677,7 +677,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
       useRewind.getState().open(sessionId);
       return;
     }
-    // IDX-1843: a typo of a command (`/compat`) is not sent to the agent as a message: the box offers the real name.
+    // ticket 1843: a typo of a command (`/compat`) is not sent to the agent as a message: the box offers the real name.
     const typo = att.texts.length === 0 && att.items.length === 0 ? unknownCommand(body, commandNames.current) : null;
     if (typo) { setUnknownCmd(typo); return; }
     setUnknownCmd(null);

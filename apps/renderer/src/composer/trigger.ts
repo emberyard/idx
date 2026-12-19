@@ -106,7 +106,7 @@ const editDistance = (a: string, b: string): number => {
   return prev[b.length]!;
 };
 
-/** IDX-1843: `/word` alone that no command of this CLI has, but one is within a couple of edits (a typo): the typed word and the nearest name. */
+/** ticket 1843: `/word` alone that no command of this CLI has, but one is within a couple of edits (a typo): the typed word and the nearest name. */
 export function unknownCommand(text: string, names: readonly string[]): { typed: string; suggestion: string } | null {
   const typed = /^\/([\w:.-]+)\s*$/.exec(text.trim())?.[1];
   if (!typed || names.length === 0 || names.includes(typed)) return null;
