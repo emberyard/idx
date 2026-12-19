@@ -1,4 +1,5 @@
 import { AGENT_CHOICE_LABEL, agentAccountName, type AgentChoice } from '#config';
+import { COMPOSER_PICKERS } from '@idx/protocol/config-pickers';
 import { TRY_N_WAYS } from '@idx/protocol/config-try-n-ways';
 import { ChevronDown, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
@@ -81,7 +82,11 @@ function laneLabel(profiles: readonly Profile[], models: Record<string, ModelInf
   const agentName = profile ? AGENT_CHOICE_LABEL[agent] : 'Agent';
   const list = profile ? models[profile.id] ?? [] : [];
   const menu = menuFor({ provider: profile ? providerOf(profile) : 'claude', agent }, list);
-  return profile ? chipNameOf({ current: pick.model === '' ? null : pick.model, menu, models: list, agentName }) : agentName;
+  if (!profile) return agentName;
+  const name = chipNameOf({ current: pick.model === '' ? null : pick.model, menu, models: list, agentName });
+  // ticket 1804: the toolbar chip says a neutral word when the model is not read yet because the toolbar names the agent; here the rows are
+  // the only place that tells the lanes apart, so an unread model is named by its agent.
+  return name === COMPOSER_PICKERS.copy.modelUnreadWord ? agentName : name;
 }
 
 function AgentRow({ profiles, models, pick, onPick, onRemove, canRemove }: {

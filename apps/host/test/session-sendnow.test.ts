@@ -128,7 +128,9 @@ describe('IDX-199 Gemini cannot take a message mid-turn: IDX holds it, honestly'
   it('Enter holds the message in IDX: the driver is not touched, the bubble says IDX holds it, and it is persisted', async () => {
     const s = await working();
     const { messageId } = await env.sessions.send(s.id, { text: 'and then this' });
-    expect(sends()).toEqual([{ text: '!hold long job' }]);
+    // ticket 1836: the chat's first message also carries the hidden project context; only the text matters here.
+    expect(sends()).toEqual([expect.objectContaining({ text: '!hold long job' })]);
+    expect(sends()).toHaveLength(1);
     expect(queuedIn(s.id)).toEqual([expect.objectContaining({ id: messageId, queued: true, heldBy: 'host' })]);
     expect(env.sessions.get(s.id).status).toBe('working');
   });
