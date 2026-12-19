@@ -1648,4 +1648,21 @@ export const migrations: readonly string[] = [
   INSERT INTO usage_rollup_day (day, agent, app, account_id, model, project_id, replies, n_out, s_out, n_est, s_est) VALUES (NEW.day, NEW.agent, (CASE WHEN NEW.chat_id IS NULL THEN 0 ELSE 1 END), COALESCE(NEW.account_id, ''), COALESCE(NEW.model, ''), COALESCE(NEW.project_id, ''), 1, (CASE WHEN NEW.out_tokens IS NULL THEN 0 ELSE 1 END), COALESCE(NEW.out_tokens, 0), (CASE WHEN NEW.est_micros IS NULL THEN 0 ELSE 1 END), COALESCE(NEW.est_micros, 0)) ON CONFLICT(day, agent, app, account_id, model, project_id) DO UPDATE SET replies = replies + excluded.replies, n_out = n_out + excluded.n_out, s_out = s_out + excluded.s_out, n_est = n_est + excluded.n_est, s_est = s_est + excluded.s_est;
   END;
 `,
+  // IDX-1846: the incident record. One row per kind + code + chat inside the dedupe window, with a count. A short checked code, ids and
+  // times only (never message text, a prompt, a path or tool output); no foreign keys, a row outlives the chat and project it names.
+  `
+  CREATE TABLE incidents (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    kind TEXT NOT NULL,
+    code TEXT NOT NULL,
+    count INTEGER NOT NULL DEFAULT 1,
+    first_ts INTEGER NOT NULL,
+    last_ts INTEGER NOT NULL,
+    app_version TEXT,
+    session_id TEXT,
+    project_id TEXT
+  );
+  CREATE INDEX incidents_last ON incidents(last_ts);
+  CREATE INDEX incidents_kind ON incidents(kind, code, session_id, last_ts);
+`,
 ];

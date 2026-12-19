@@ -106,6 +106,8 @@ import { readPidResources } from './runwatch/proc-resources.js';
 import { RealSmokeScheduler, SmokeStore, runRealSmoke } from './smoke/real-smoke.js';
 import { TimeLedger } from './time/time-ledger.js';
 import { EventFeed } from './events/event-feed.js';
+import { IncidentService } from './incidents/incident-service.js';
+import { INCIDENTS } from '@idx/protocol/config-incidents';
 import { EVENT_FEED } from '@idx/protocol/config-event-feed';
 import { SignalsService, type SignalsSender } from './signals/signals-service.js';
 import { postSignals } from './signals/signals-send.js';
@@ -371,6 +373,8 @@ export interface HostContext {
   readonly grokCli: GrokCliService;
   readonly metrics: MetricsService;
   readonly usage: UsageLedger;
+  /** IDX-1846: the incident record (what went wrong). */
+  readonly incidents: IncidentService;
   /** IDX-732: the time ledger (tests drive focus and presence through it). */
   readonly time: TimeLedger;
   /** Ticket 1583: the daily anonymous counts. */
@@ -629,6 +633,11 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     account: (id) => ({ kind: profiles.kind(id), metered: profiles.isMetered(id) }),
     exportDir: options.usageExportDir ?? (() => join(homedir(), USAGE_LEDGER.exportDir)),
   });
+  // IDX-1846: the incident record; the desktop's pending lines (host restarts, missed pings, window errors) are read at start and on a timer.
+  const incidents = new IncidentService({ db, now, settings, appVersion: HOST_VERSION, root: paths.root, log });
+  try { incidents.drain(); } catch (err) { log('incident file not read', err); }
+  const incidentTimer = setInterval(() => { try { incidents.drain(); } catch { /* next pass */ } }, INCIDENTS.drainMs);
+  incidentTimer.unref?.();
   // Ticket 1762: puts chats bumped by bookkeeping back to their last real message, once (one column, nothing deleted).
   try { repairRecency(db, log); } catch (err) { log('recency repair skipped', err); }
   // IDX-1519: rewrites cost figures stored before the driver fix, once, in the background after start (see cost-repair.ts).
@@ -985,6 +994,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
       models: (profileId, list, source, modes) => { accounts.recordModels(profileId, list, source, modes); },
     },
     recordError: (message, sessionId) => { errors.add({ component: 'host.session', kind: 'session', message, context: { sessionId } }); },
+    incident: (kind, code, ctx) => { incidents.record(kind, code, ctx); },
     lifecycle,
   });
   sessionsRef = sessions;
@@ -1460,7 +1470,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     flagged: (e) => deps.broadcast('running.flag', e),
   });
   runWatch.start();
-  registerCoreHandlers(server, { settingsChanged: (keys) => deps.broadcast('settings.changed', { keys, settings: settings.get() }), work, master, asks, masterFresh, browserDrive, supervisor, runWatch, profiles, accounts, projects, windows, views, attention, sessions, worktrees: copies, settings, rules, appMemory, layered, intel, secrets, claudeCli, geminiCli, grokCli, cursorCli, kimiCli, codexCli, codexSafety, opencodeCli, dshCli, metrics, usage, signals, usageSamples, macActivity, usageMonitor, lastingUsage, smoke: { store: smokeStore }, time, usageTimeline, presence: macPresence, outside, recall, library, outputs, safety, labs, projectCards, syncCheck, foundFolders, bgAgents, frecency, compare, links, voice, git: gitService, pr: prService, memory, contextChanges, contextIntel, acpAgents, contextReview: (p) => {
+  registerCoreHandlers(server, { settingsChanged: (keys) => deps.broadcast('settings.changed', { keys, settings: settings.get() }), work, master, asks, masterFresh, browserDrive, supervisor, runWatch, profiles, accounts, projects, windows, views, attention, sessions, worktrees: copies, settings, rules, appMemory, layered, intel, secrets, claudeCli, geminiCli, grokCli, cursorCli, kimiCli, codexCli, codexSafety, opencodeCli, dshCli, metrics, usage, incidents, signals, usageSamples, macActivity, usageMonitor, lastingUsage, smoke: { store: smokeStore }, time, usageTimeline, presence: macPresence, outside, recall, library, outputs, safety, labs, projectCards, syncCheck, foundFolders, bgAgents, frecency, compare, links, voice, git: gitService, pr: prService, memory, contextChanges, contextIntel, acpAgents, contextReview: (p) => {
     const allowed = labs.allows(CONTEXT_REVIEW.labId, { projectId: p.projectId }) && labs.allows(CONTEXT_CHANGES.labId, { projectId: p.projectId });
     let projectPath: string | null = null;
     try { projectPath = projects.get(p.projectId).path; } catch { projectPath = null; }
@@ -1694,6 +1704,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     drive: (p) => browserDrive.ask(p),
     toolbox: (tool, args, chatId) => toolbox.handle(tool, args, chatId),
     events: eventFeed,
+    incidents,
   });
   // IDX-1334: a scoped connection (an agent's tool server) is told to the bridge, which refuses the tools that approve, change settings or modes.
   server.handle('mcp.call', (p, client) => cliBridge.call(p.tool, p.args, p.caller, p.callerToken, { scoped: client.role !== undefined && client.role !== 'full' }));
@@ -1772,7 +1783,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     };
   }
 
-  const context: HostContext = { deps, server, profiles, accounts, projects, windows, attention, sessions, settings, secrets, subsystemE, claudeCli, geminiCli, grokCli, metrics, usage, time, signals, errors, phone };
+  const context: HostContext = { deps, server, profiles, accounts, projects, windows, attention, sessions, settings, secrets, subsystemE, claudeCli, geminiCli, grokCli, metrics, usage, incidents, time, signals, errors, phone };
   try {
     await options.register?.(context);
     if (options.tokenFile) writeTokenFile(options.tokenFile, token, server.port);

@@ -43,6 +43,8 @@ export interface SupervisorDeps {
   log: Log;
   /** IDX-67: the host went down unexpectedly (crash, kill, unresponsive) and a restart is scheduled. */
   onDown?: ((reason: string, pid: number | undefined) => void) | undefined;
+  /** IDX-1846: the host missed one watchdog ping (it may only be busy). */
+  onMissedPing?: (() => void) | undefined;
   /** IDX-1601: what is known about why the host stopped answering (the host's own stall line, the calls this app waits on); added to the kill log line. Never throws. */
   stallNote?: (() => string) | undefined;
   /**
@@ -462,6 +464,7 @@ export class HostSupervisor {
     if (ok) { this.misses = 0; return; }
     this.misses += 1;
     this.deps.log('warn', `host missed ping ${this.misses}/${this.opts.pingMaxMisses}`);
+    try { this.deps.onMissedPing?.(); } catch { /* observability never breaks the watchdog */ }
     if (this.misses < this.opts.pingMaxMisses) return;
     let note = '';
     try { note = this.deps.stallNote?.() ?? ''; } catch { /* a note never stops the restart */ }

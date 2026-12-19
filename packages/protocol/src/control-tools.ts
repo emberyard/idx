@@ -16,6 +16,7 @@ import { MASTER_CHAT as W, MASTER_HANDOFF as H, WORK_PRIORITIES } from './config
 import { ASK_STATES, DECISION_WHO } from './config-master-memory.js';
 import { browserDriveTool } from './browser-drive.js';
 import { EVENT_FEED } from './config-event-feed.js';
+import { INCIDENTS } from './config-incidents.js';
 import { EffortId, PermissionMode, PhoneAlertKinds, ProjectId, SessionKind } from './schemas/entities.js';
 
 const chatId = z.string().min(1).max(128).describe('A chat id from idx_chats_list.');
@@ -132,6 +133,11 @@ export const CONTROL_TOOLS: readonly ControlTool[] = [
     path: z.string().min(1).max(FILES.tools.pathMax).describe('A file or folder, relative to the project folder.'),
   }),
   t('idx_project_summary', 'read', 'read', true, 'Summarise this project', 'Counts and the newest chat titles in this chat’s project. No message text.', {}),
+  t('idx_incidents_list', 'read', 'read', true, 'List incidents', INCIDENTS.copy.toolHelp, {
+    kind: z.enum(INCIDENTS.kinds).optional().describe('Only this kind.'),
+    since: z.number().int().min(0).optional().describe('Only incidents seen at or after this time (ms since 1970).'),
+    limit: z.number().int().min(1).max(INCIDENTS.list.maxRows).optional().describe(`Most rows to return (default ${INCIDENTS.list.defaultRows}, at most ${INCIDENTS.list.maxRows}).`),
+  }),
   // IDX-1716: the daily event file, read-only. Both read the same lines as events/YYYY-MM-DD.jsonl, so the numbers match the file.
   t('idx_events', 'read', 'read', true, 'Events from the daily event file', scoped(EVENT_FEED.copy.eventsHelp), {
     day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().describe('One local day, YYYY-MM-DD. Default: today (or since/until).'),

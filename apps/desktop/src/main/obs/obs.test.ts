@@ -26,6 +26,24 @@ function setup(now = () => 1_000_000) {
   return { obs, dataDir, setHostPid: (p: number | undefined) => { hostPid = p; } };
 }
 
+describe('IDX-1846: the desktop queues incident lines for the host (a code, never text)', () => {
+  const lines = (dir: string): Array<{ kind: string; code: string; v: string }> => {
+    try { return readFileSync(join(dir, 'incidents-pending.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)); } catch { return []; }
+  };
+  it('a host restart, a missed ping, a window error and a main fault each leave one line', () => {
+    const { obs, dataDir } = setup();
+    obs.hostDown('unresponsive adopted host', 1);
+    obs.hostDown('exit code=1 signal=null', 2);
+    obs.missedPing();
+    obs.rendererError('w1', { component: 'The transcript', kind: 'boundary', message: `TypeError: cannot read ${HOME}/x ${PROMPT}` }, false);
+    obs.fault('unhandledRejection', new Error(`${PROMPT} ${SECRET}`));
+    const got = lines(dataDir);
+    expect(got.map((l) => [l.kind, l.code])).toEqual([['host-restart', 'unresponsive'], ['host-restart', 'exit'], ['host-missed-ping', 'ping-miss'], ['renderer-error', 'boundary.TypeError'], ['host-error', 'main-unhandled-rejection']]);
+    expect(got.every((l) => l.v === '9.9.9')).toBe(true);
+    expect(JSON.stringify(got)).not.toMatch(/PAYROLL|sk-ant|tester/);
+  });
+});
+
 describe('MainObservability capture paths', () => {
   it('records main faults, host exits and gone processes, and notices the user-visible ones', () => {
     const { obs } = setup();

@@ -6355,7 +6355,7 @@ export const PLAIN_TOOLS = {
     idx_chat_wait: 'Waiting for a chat to finish', idx_jobs_list: 'Listing background jobs', idx_running_list: 'Checking what is still running', idx_restart_cutoff: 'Checking which chats the restart cut off',
     idx_approvals_list: 'Listing approvals', idx_alerts_get: 'Reading alert settings', idx_accounts_list: 'Listing accounts',
     idx_my_attachments: 'Reading attachments', idx_changes_list: 'Listing changes', idx_search: 'Searching the project', idx_list_chats: 'Listing chats',
-    idx_read_chat: 'Reading a chat', idx_project_summary: 'Summarising the project', idx_events: 'Reading the event file', idx_day_summary: 'Summing up a day', idx_swarm: 'Looking at every chat and worker',
+    idx_read_chat: 'Reading a chat', idx_project_summary: 'Summarising the project', idx_events: 'Reading the event file', idx_day_summary: 'Summing up a day', idx_incidents_list: 'Reading the incident list', idx_swarm: 'Looking at every chat and worker',
     idx_memory_search: 'Searching memory', idx_memory_propose: 'Suggesting a memory', idx_work_list: 'Reading the work list', idx_work_find: 'Finding work items',
     idx_work_add: 'Adding to the work list', idx_work_update: 'Updating a work item', idx_ask_note: 'Noting what was asked', idx_ask_update: 'Updating an ask',
     idx_asks_list: 'Listing asks', idx_decision_note: 'Noting a decision', idx_worker_review: 'Reviewing a worker', idx_brief: 'Briefing on the project',

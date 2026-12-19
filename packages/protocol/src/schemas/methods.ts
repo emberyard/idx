@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { DRAFT_EDIT, OBSERVABILITY, SEND_LATENCY, PERMISSION_ANSWER, PROMPT_HISTORY, SEARCH, SHELL_MODE, TERMINAL, USAGE_LEDGER, USAGE_SAMPLES } from '../config.js';
 import { OUTPUT_KINDS } from '../config-search.js';
 import { ActivityExportParams, ActivityQuery, ActivityResult, MacActivityStatus, DiagnosticsInfo, MetricsWeek, SmokeStatus, UsageCostBar, UsageDailyRow, UsageEaters, UsageStatus } from '../observability.js';
+import { INCIDENTS } from '../config-incidents.js';
 import { DB_SAFETY } from '../config-db-safety.js';
 import { SupervisorList } from '../supervisor.js';
 import { RunList, RunResources } from '../run-watch.js';
@@ -58,6 +59,14 @@ import { WORKTREE_TASK } from '../config-worktree.js';
 import { UsageLedgerActivity, UsageLedgerActivityParams, UsageLedgerHealth, UsageResetRow, UsageResetsParams, UsageTotals, UsageTotalsParams } from './usage-ledger.js';
 
 /** One `session.search` hit: a message whose text matched, with a one-line snippet around the first match. */
+/** IDX-1846: one incident row (ids, times and a short code only). */
+export const IncidentRow = z.object({
+  id: z.number().int(), kind: z.enum(INCIDENTS.kinds), code: z.string(), count: z.number().int(),
+  firstTs: z.number(), lastTs: z.number(), appVersion: z.string().nullable(),
+  sessionId: z.string().nullable(), projectId: z.string().nullable(),
+});
+export type IncidentRow = z.infer<typeof IncidentRow>;
+
 export const SessionSearchHit = z.object({
   sessionId: Id,
   projectId: ProjectId,
@@ -1317,6 +1326,15 @@ export const methods = {
   'signals.feature': { params: z.object({ id: z.enum(SIGNAL_FEATURES) }), result: Ok },
   /** Ticket 1583: today's document as it would be sent (null when the counts are off or nothing is counted yet), so Settings can show it. */
   'signals.pending': { params: z.object({}), result: z.object({ on: z.boolean(), doc: SIGNALS_DOC.nullable() }) },
+  /** IDX-1846: the incident record (what went wrong), read-only list and one write for the windows. A code is checked, never free text. */
+  'incidents.list': {
+    params: z.object({ kind: z.enum(INCIDENTS.kinds).optional(), since: z.number().int().min(0).optional(), limit: z.number().int().min(1).max(INCIDENTS.list.maxRows).optional() }),
+    result: z.object({ on: z.boolean(), total: z.number().int(), incidents: z.array(IncidentRow) }),
+  },
+  'incidents.record': {
+    params: z.object({ kind: z.enum(INCIDENTS.kinds), code: z.string().max(INCIDENTS.codeMaxChars), sessionId: z.string().min(1).max(128).optional(), projectId: z.string().min(1).max(128).optional() }),
+    result: Ok,
+  },
   /** IDX-496: a feature event for frecency and the usage timeline (open, switch, terminal, search). Ids only, never content. */
   'usage.event': {
     params: z.object({

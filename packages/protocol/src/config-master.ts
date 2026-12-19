@@ -427,7 +427,7 @@ const CEO_READS: readonly ToolReach[] = ['own', 'own', 'all'];
 export const TOOL_SCOPE: Readonly<Record<string, readonly ToolReach[]>> = {
   idx_about: NONE, idx_status: NONE, idx_settings_list: NONE, idx_settings_get: NONE, idx_projects_list: NONE, idx_jobs_list: NONE, idx_running_list: NONE, idx_restart_cutoff: NONE,
   idx_approvals_list: NONE, idx_alerts_get: NONE, idx_accounts_list: NONE, idx_my_attachments: NONE, idx_chats_search: NONE, idx_chats_read: NONE,
-  idx_changes_list: NONE, idx_memory_search: NONE, idx_memory_propose: NONE, idx_decision_note: NONE, idx_brief: NONE, idx_workers: NONE,
+  idx_changes_list: NONE, idx_incidents_list: NONE, idx_memory_search: NONE, idx_memory_propose: NONE, idx_decision_note: NONE, idx_brief: NONE, idx_workers: NONE,
   idx_settings_set: NONE, idx_settings_reset: NONE, idx_alerts_set: NONE, idx_undo: NONE,
   // Reads that name a project or chat.
   idx_overview: LOOK, idx_events: LOOK, idx_day_summary: LOOK, idx_chats_list: LOOK, idx_swarm: LOOK, idx_work_list: LOOK, idx_work_find: LOOK, idx_asks_list: LOOK, idx_chat_status: LOOK, idx_chat_wait: LOOK,
