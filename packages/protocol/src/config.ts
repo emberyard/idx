@@ -15868,6 +15868,18 @@ export const CHAT_TERMINAL = {
     working: 'Wait for the reply to finish',
     needsYou: 'Answer the approval first',
   },
+  /**
+   * ticket 1840: switching Chat <-> Terminal hands the conversation to the other place and ends the step the agent is on (one writer at a time).
+   * When the chat is working, waits on you, or has background work running, it asks first. Keep working is the default and Esc.
+   */
+  switchGuard: {
+    title: 'Switch now?',
+    working: 'This chat is working. Switching now stops its current step.',
+    waiting: 'This chat is waiting on you. Switching now drops the question or approval it is holding.',
+    background: 'This chat has background work running. Switching now stops it.',
+    keep: 'Keep working',
+    go: 'Switch anyway',
+  },
 } as const;
 
 /** IDX-330: what a new chat remembers (Settings ▸ Safety, the mode chip's tooltip). */

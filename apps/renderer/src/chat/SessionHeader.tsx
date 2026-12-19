@@ -430,9 +430,11 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
   };
   const switchSurface = (v: ChatSurface) => {
     if (v === 'terminal' && !chatTerm) {
-      if (started && !session.handedOff) handoff.confirm(() => void actions.openChatTerminal(sessionId));
-      else void actions.openChatTerminal(sessionId);
-    } else if (v === 'chat' && chatTerm) void actions.returnToChat(sessionId);
+      handoff.confirmSwitch(sessionId, () => {
+        if (started && !session.handedOff) handoff.confirm(() => void actions.openChatTerminal(sessionId));
+        else void actions.openChatTerminal(sessionId);
+      });
+    } else if (v === 'chat' && chatTerm) handoff.confirmSwitch(sessionId, () => void actions.returnToChat(sessionId));
   };
   const cliName = CHAT_TERMINAL.name[session.kind] ?? CHAT_TERMINAL.name.claude!;
   const usageTitle = usage
