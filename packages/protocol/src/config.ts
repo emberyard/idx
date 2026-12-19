@@ -2872,6 +2872,8 @@ export const GLOSSARY = {
 export const FOCUS_KEYS = {
   nothingToClose: 'Nothing to close',
   nothingToOpen: 'Nothing to add here',
+  /** ticket 1514: said only after a real reopen attempt found nothing (never while the window is still starting). */
+  nothingToReopen: 'Nothing to reopen',
   /** How long the quiet note stays (ms): short, it only confirms the key was heard. */
   noteMs: 1600,
   /** Frames a key's new item (a terminal tab) is waited for before focus moves into it (about one second). */

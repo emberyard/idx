@@ -70,6 +70,16 @@ export const PHONE_NATIVE = {
     showAll: 'Show the whole command',
     showLess: 'Show less',
     moreOptions: 'More options',
+    /** IDX-1817 N13: questions one at a time, then a review step (like the desktop card). Pick, then press the button; a tap never sends. */
+    questionStep: (n: number, of: number): string => `Question ${n} of ${of}`,
+    questionNext: 'Next',
+    questionBack: 'Back',
+    questionReview: 'Review answers',
+    questionReviewTitle: 'Your answers',
+    questionSendAll: 'Send answers',
+    questionNoAnswer: 'No answer yet',
+    /** A form cannot be filled in on the phone: say where it waits. */
+    formOnMac: 'This is a form. Fill it in on your Mac; it stays waiting there.',
     seriousTitle: 'Read this before you allow it',
     hold: 'Hold to allow',
     holding: 'Keep holding…',
