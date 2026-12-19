@@ -3,7 +3,7 @@ import { useDismissedErrors } from './dismissedErrors';
 import { SANDBOX_NAMING } from '@idx/protocol/config';
 import { nameHintOf } from '@idx/protocol/name-hint';
 import type { AllChatsFilter } from '#config';
-import { LIBRARY, OUTPUTS, SHELL_MODE } from '#config';
+import { FOCUS_KEYS, LIBRARY, OUTPUTS, SHELL_MODE } from '#config';
 import { AGENT_CHOICE_LABEL, CLOSE_MANY, EDIT_PROMPT, OUTSIDE_CHATS, PERMISSION_MODE_IDS, GLOSSARY, CLAUDE_CLI, OPENCODE_CLI, KIMI_CLI, FOLDER_DROP, PROJECT_CLOSE, GEMINI_CLI, GROK_CLI, GROK_ERRORS, CURSOR_CLI, LIFECYCLE, RENDERER, REWIND, SENDING, sendingCopyFor, SIDEBAR_NAV, START_OVER, STOPPED_ASK, LAST_USED, AGENT_PRESENCE, agyPermissionModes } from '#config';
 import { markChatSwitch } from '../obs/obs';
 import { normalizeProjectsTab, resolveSettingsTarget, type Reveal, type SettingsTarget } from '../settings/routes';
@@ -1966,6 +1966,8 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     },
     noteClosed: (entry) => pushClosed(entry),
     async reopenClosed() {
+      // ticket 1514: a window that has not hydrated has no projects to judge a closed item by: do nothing (no toast, nothing used up).
+      if (get().boot.status !== 'ready') return;
       for (;;) {
         const s = get();
         const entry = s.closedTabs.at(-1);
@@ -1997,7 +1999,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
         return;
       }
       if (await preload().reopenClosedWindow()) return;
-      toast({ title: 'Nothing to reopen' });
+      toast({ title: FOCUS_KEYS.nothingToReopen, tone: 'neutral', durationMs: FOCUS_KEYS.noteMs });
     },
     async renameSession(sessionId, raw) {
       const before = get().sessions[sessionId];

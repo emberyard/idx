@@ -1,4 +1,4 @@
-import { GROK_ERRORS, LAYOUT, RENDERER } from '#config';
+import { FOCUS_KEYS, GROK_ERRORS, LAYOUT, RENDERER } from '#config';
 import { useToasts } from '../ui/Toast';
 import { paneKey, usePaneStore } from '../panes/paneStore';
 import { describe, expect, it, vi } from 'vitest';
@@ -124,6 +124,17 @@ describe('actions', () => {
     expect(store.getState().drawer.open).toBe(true);
     await actions.reopenClosed();
     expect(store.getState().activeSessionByProject.p1).toBe('s1');
+  });
+  it('ticket 1514: Reopen says "Nothing to reopen" only after a real attempt, never while the window is still starting', async () => {
+    const { store, actions } = setup('idle');
+    const said = () => useToasts.getState().items.filter((x) => x.title === FOCUS_KEYS.nothingToReopen).length;
+    useToasts.setState({ items: [] });
+    store.setState({ boot: { status: 'loading', error: null } });
+    await actions.reopenClosed();
+    expect(said()).toBe(0);
+    store.setState({ boot: { status: 'ready', error: null } });
+    await actions.reopenClosed();
+    expect(said()).toBe(1);
   });
   it('IDX-53 ⌘W with focus in the panel or drawer closes that pane first, the chat stays', async () => {
     const { store, actions } = setup('idle');
