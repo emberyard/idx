@@ -45,7 +45,16 @@ describe('ticket 1846: a failure screen leaves one incident row', () => {
     mount(`${NO_MODEL} /Users/someone/private`, { client });
     await waitFor(() => expect(client.calls.some((c) => c.method === 'incidents.record')).toBe(true));
     const call = client.calls.find((c) => c.method === 'incidents.record')!;
-    expect(call.params).toEqual({ kind: 'start-failure', code: 'terminal.no-model', sessionId: 'bad', projectId: 'p1' });
+    expect(call.params).toEqual({ kind: 'start-failure', code: 'terminal.model', sessionId: 'bad', projectId: 'p1' });
+    expect(JSON.stringify(call.params)).not.toContain('private');
+  });
+
+  it('ticket 1853: a failure the screen calls unknown still gets the class its words show, never the words', async () => {
+    const client = createFakeHost({ 'incidents.record': () => ({ ok: true }) });
+    mount('You\'ve hit your usage limit /Users/someone/private', { client });
+    await waitFor(() => expect(client.calls.some((c) => c.method === 'incidents.record')).toBe(true));
+    const call = client.calls.find((c) => c.method === 'incidents.record')!;
+    expect(call.params).toMatchObject({ kind: 'start-failure', code: 'terminal.limit' });
     expect(JSON.stringify(call.params)).not.toContain('private');
   });
 });

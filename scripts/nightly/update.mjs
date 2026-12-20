@@ -23,6 +23,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { APPLY, applyStaged, bundleSwap, manifestAfterCrash, repairHalfSwap } from './apply.mjs';
 import { buildRef, nextBuildOfDay } from './build-number.mjs';
+import { LIMITS, gitNetworkArgs, lockDecision } from './limits.mjs';
 import { classifyAppProcesses } from './process-match.mjs';
 import { classifyChanges, decideBuild, designatedRequirement, pickDeveloperId, tokensMainReach } from './quick-path.mjs';
 import { realDeps, verifyDevRange } from './verify-dev.mjs';
@@ -73,11 +74,26 @@ function logLine(action, fields) {
 }
 function readJson(file) { try { return JSON.parse(readFileSync(file, 'utf8')); } catch { return null; } }
 function writeJson(file, value) { writeFileSync(`${file}.tmp`, `${JSON.stringify(value, null, 2)}\n`); renameSync(`${file}.tmp`, file); }
-function git(...a) { return execFileSync('git', ['-C', REPO, ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim(); }
+function git(...a) { return execFileSync('git', ['-C', REPO, ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: LIMITS.gitMs }).trim(); }
+/** IDX-1854: the one network call, with a time limit and git's own stall guard (a hung fetch used to stop the schedule for a day). */
+function gitFetch() { execFileSync('git', [...gitNetworkArgs(), '-C', REPO, 'fetch', '-q', 'origin', 'dev'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: LIMITS.fetchMs, killSignal: 'SIGKILL' }); }
+/** IDX-1854: offline is logged once when it starts and once when it ends, not every ten minutes (the schedule keeps trying). */
+const OFFLINE = join(CH, 'offline-since');
+function noteOffline(err) {
+  const why = String(err.message ?? err).replace(/\s+/g, ' ');
+  if (!existsSync(OFFLINE)) { writeFileSync(OFFLINE, String(Date.now())); logLine('offline', { why: why.slice(0, 300) }); } else say(`still offline: ${why.slice(0, 120)}`);
+}
+function noteOnline() {
+  if (!existsSync(OFFLINE)) return;
+  const since = Number(readFileSync(OFFLINE, 'utf8')) || Date.now();
+  rmSync(OFFLINE, { force: true });
+  logLine('back-online', { after: `${Math.round((Date.now() - since) / 60_000)}min` });
+}
 function run(cmd, a, env = {}) {
   say(`run: ${cmd} ${a.join(' ')}`);
-  const r = spawnSync(cmd, a, { stdio: runLog ? ['ignore', 'pipe', 'pipe'] : 'inherit', env: { ...process.env, ...env }, maxBuffer: 256 * 1024 * 1024 });
+  const r = spawnSync(cmd, a, { stdio: runLog ? ['ignore', 'pipe', 'pipe'] : 'inherit', env: { ...process.env, ...env }, maxBuffer: 256 * 1024 * 1024, timeout: LIMITS.stepMs, killSignal: 'SIGKILL' });
   if (runLog && r.stdout) appendFileSync(runLog, r.stdout.toString().split('\n').slice(-40).join('\n'));
+  if (r.error?.code === 'ETIMEDOUT') throw new Error(`${cmd} ${a[0] ?? ''} ran longer than ${Math.round(LIMITS.stepMs / 60_000)} min and was stopped`);
   if (r.status !== 0) { if (runLog && r.stderr) appendFileSync(runLog, r.stderr.toString().split('\n').slice(-80).join('\n')); throw new Error(`${cmd} ${a[0] ?? ''} failed (exit ${r.status})`); }
 }
 /** Heavy commands go through the gate (a script that runs its arguments when a slot is free), when one is set. */
@@ -134,11 +150,19 @@ async function quitNightly() {
 function openNightly() { spawn('open', [INSTALLED], { detached: true, stdio: 'ignore' }).unref(); }
 
 // ---- Lock (one run at a time) ----
+function holderArgs(pid) { try { return spawnSync('ps', ['-p', String(pid), '-o', 'args='], { encoding: 'utf8' }).stdout.trim(); } catch { return ''; } }
 function takeLock() {
   try { mkdirSync(LOCK); } catch {
     const pid = Number(readFileSync(join(LOCK, 'pid'), 'utf8').trim() || 0);
     let alive = false; try { if (pid) { process.kill(pid, 0); alive = true; } } catch { /* gone */ }
-    if (alive) {
+    // IDX-1854: a holder that has run far longer than any real run is hung (it blocks launchd's schedule): end it and take over.
+    let startedAt = null; try { startedAt = Number(readFileSync(join(LOCK, 'started'), 'utf8')) || statSync(LOCK).mtimeMs; } catch { try { startedAt = statSync(LOCK).mtimeMs; } catch { /* */ } }
+    const decision = lockDecision({ alive, startedAt, now: Date.now(), holderArgs: alive ? holderArgs(pid) : '' });
+    if (decision === 'end-hung') {
+      logLine('ended-hung-run', { pid, runningMin: Math.round((Date.now() - startedAt) / 60_000) });
+      try { process.kill(pid, 'SIGKILL'); } catch { /* gone already */ }
+      alive = false;
+    } else if (decision === 'wait') {
       // U-1: "Try again" while the running updater waits for Nightly to close. It cannot take the lock, so it leaves a marker;
       // the waiting updater sees it within a second and asks Nightly to close again.
       if (args.has('--apply')) { writeFileSync(RETRY, String(Date.now())); logLine('apply-retry-requested', { waiting: pid }); process.exit(0); }
@@ -146,6 +170,7 @@ function takeLock() {
     }
     rmSync(LOCK, { recursive: true, force: true }); mkdirSync(LOCK);
   }
+  writeFileSync(join(LOCK, 'started'), String(Date.now()));
   writeFileSync(join(LOCK, 'pid'), String(process.pid));
   process.on('exit', () => { try { rmSync(LOCK, { recursive: true, force: true }); } catch { /* */ } });
 }
@@ -418,7 +443,7 @@ async function main() {
   if (held && !NOW && !args.has('--here')) { logLine('skipped', { why: `hold file ${held}` }); return; }
   let target = 'HEAD';
   if (!args.has('--here')) {
-    git('fetch', '-q', 'origin', 'dev');
+    try { gitFetch(); noteOnline(); } catch (err) { noteOffline(err); process.exit(1); }
     target = git('rev-parse', 'origin/dev');
     if (m?.sha === target && !args.has('--force')) {
       if (m.staged) say('staged build is older than installed; dropping it');
