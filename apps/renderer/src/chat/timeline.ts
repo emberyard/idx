@@ -293,6 +293,25 @@ function foldTurn(turn: Turn, live: boolean, side: Side, working: boolean, summa
   return items;
 }
 
+
+/** IDX-1856: the group whose still-open step this row finishes (every part of it is a result for a step another group started), else null. */
+function resultHome(m: Message, open: ReadonlyMap<string, Group>): Group | null {
+  if (open.size === 0 || m.parts.length === 0) return null;
+  let home: Group | null = null;
+  for (const p of m.parts) {
+    if (p.type !== 'tool_result') return null;
+    const g = open.get(p.id);
+    if (!g || g.closed || (home && g !== home)) return null;
+    home = g;
+  }
+  return home;
+}
+function noteOpenCalls(m: Message, g: Group, open: Map<string, Group>): void {
+  for (const p of m.parts) if (p.type === 'tool_use') open.set(p.id, g);
+}
+function forgetResolved(m: Message, open: Map<string, Group>): void {
+  for (const p of m.parts) if (p.type === 'tool_result' && p.streaming !== true) open.delete(p.id);
+}
 interface Group { prompt: Message | null; startedAt: number; msgs: Message[]; closed: boolean; /** ticket 1703 */ restart?: boolean }
 interface Cached { lim: string; startedAt: number; msgs: readonly Message[]; deps: readonly Message[]; live: boolean; working: boolean; items: TimelineItem[] }
 
@@ -543,12 +562,16 @@ export function buildTimeline(stored: readonly Message[], working: boolean, summ
     if (g?.prompt && g.closed) closedSpan.set(g.prompt, { msgs: g.msgs, startedAt: g.startedAt, after });
   };
   let afterRestart = false;
+  const openCalls = new Map<string, Group>();
   for (let i = 0; i < messages.length; i++) {
     const m = messages[i]!;
     // ticket 63: a queued message is not part of any turn yet (Claude has not seen it): it waits at the bottom.
     if (m.queued) { queued.push(m); continue; }
     // ticket 62: a subagent's own steps nest under its Agent call, never in the main flow (its prompt is not a turn).
     if (noteSide(m)) continue;
+    // IDX-1856: a message the person sent while a step ran starts a new group, but that step's result belongs to the group that started it.
+    const home = resultHome(m, openCalls);
+    if (home && home !== g) { home.msgs.push(m); forgetResolved(m, openCalls); continue; }
     if (divider && m.id === dividerAt) { rememberClosed(m); groups.push({ synced: divider }); g = null; }
     // ticket 357: a `!` run is its own row in the order it happened; it never joins or ends a turn.
     const ran = shellItem(m);
@@ -594,17 +617,20 @@ export function buildTimeline(stored: readonly Message[], working: boolean, summ
       g.msgs.push(m);
       if (closesTurn(m)) g.closed = true;
     }
+    if (g && !g.closed) noteOpenCalls(m, g, openCalls);
+    if (g && m.parts.some((p) => p.type === 'tool_result')) forgetResolved(m, openCalls);
   }
   rememberClosed(null);
   const side: Side = { children, tasks };
   let lastTurn = -1;
-  groups.forEach((grp, i) => { if (!('synced' in grp)) lastTurn = i; });
+  let lastClosed = -1;
+  groups.forEach((grp, i) => { if (!('synced' in grp)) { lastTurn = i; if (grp.closed) lastClosed = i; } });
   const replyModels = turnModels(groups);
   const out: TimelineItem[] = [];
   groups.forEach((grp, i) => {
     if ('synced' in grp) out.push(grp.synced);
     else {
-      const live = i === lastTurn && working;
+      const live = working && (i === lastTurn || (i > lastClosed && openCalls.size > 0 && [...openCalls.values()].includes(grp)));
       const items = groupItems(grp, live, working, side, taskMsgs, names, summaryLimits);
       out.push(...((!live && grp.prompt === null ? foldEmptyReply(items, grp.restart === true) : null) ?? withLead(items, grp.prompt === null, replyModels[i], live, grp.restart === true)));
       // ticket 1755: a turn the person typed that the agent did not act on says so, with Resend.

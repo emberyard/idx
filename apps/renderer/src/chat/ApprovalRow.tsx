@@ -29,7 +29,7 @@ export function ApprovalRow({ part, id, repeat }: { part: NoticePart & { approva
     const hint = commandHint(a.command);
     return (
       <div data-approval-row data-level={a.level} data-bypass-ran={ran.kinds.join(' ')} className="text-xs text-muted-foreground">
-        <Button look="text" variant="quiet" size="sm" {...fold.buttonProps} aria-expanded={fold.open} className="w-full justify-start gap-1.5 text-muted-foreground">
+        <Button look="text" variant="quiet" size="sm" {...fold.buttonProps} aria-expanded={fold.open} title={fold.open ? undefined : STEP_ROWS.safetyNote(labels, a.reason)} className="w-full justify-start gap-1.5 text-muted-foreground">
           <FoldChevron open={fold.open} />
           <span data-step-label className="type-meta min-w-0 truncate">{STEP_ROWS.ranLine(hint)}</span>
           {repeat && repeat > 1 ? <span data-approval-repeat className="shrink-0 tabular-nums">× {repeat}</span> : null}

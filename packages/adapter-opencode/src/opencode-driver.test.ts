@@ -327,6 +327,30 @@ describe('OpenCode driver against the fake opencode', () => {
     expect(d.midTurnInput).toBe(false)
   })
 
+  it('IDX-1856: a real 2.6.6 turn shows live: the thinking streams first, the command step shows while it runs, with its command', async () => {
+    const REPLAY = fileURLToPath(new URL('./fixtures/opencode-2.6.6-live-turn.jsonl', import.meta.url))
+    const s = setup({ FAKE_OPENCODE_REPLAY: REPLAY, FAKE_OPENCODE_REPLAY_SCALE: '0.2' })
+    const { d, ev } = s.make()
+    const t0 = { v: 0 }
+    const seen: Array<{ at: number; what: string }> = []
+    const mark = (what: string) => seen.push({ at: Date.now() - t0.v, what })
+    d.events.on('delta', (x) => mark(`delta:${x.kind}`))
+    d.events.on('message', (m) => { for (const p of m.parts) if (p.type === 'tool_use') mark(`tool_use:${String((p.input as { command?: unknown }).command ?? '')}`); else if (p.type === 'tool_result') mark('tool_result') })
+    await start(d, 'bypass')
+    t0.v = Date.now()
+    await d.send({ text: '!replay' })
+    await until('done', () => d.status === 'done')
+    const first = (w: string) => seen.find((x) => x.what.startsWith(w))
+    // Thinking arrives as it streams, long before the command ends (the capture ran the command for 5 s; scaled to 1 s here).
+    expect(first('delta:thinking')).toBeDefined()
+    expect(first('tool_use:')).toBeDefined()
+    expect(first('tool_use:sleep 5; echo hi')).toBeDefined() // the real command is on the step once OpenCode has it
+    expect(first('tool_result')!.at - first('tool_use:sleep')!.at).toBeGreaterThan(500)
+    expect(first('delta:thinking')!.at).toBeLessThan(first('tool_use:')!.at)
+    // The step never stays "waiting": the quiet hint did not fire during a turn that kept reporting.
+    expect(ev.statuses.some((st) => st.detail !== undefined && /not reported/.test(st.detail))).toBe(false)
+  })
+
   it('a crash mid-turn ends in an error with the update hint', async () => {
     const s = setup()
     const { d, ev } = s.make()
