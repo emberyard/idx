@@ -7,7 +7,7 @@ import { stat } from 'node:fs/promises';
 import { stallNote } from './host/stall-note.js';
 import { arch, cpus, freemem, homedir, release, totalmem, uptime as osUptime } from 'node:os';
 import { randomBytes, randomUUID } from 'node:crypto';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { NIGHTLY_CHANNEL, ATTENTION, BROWSER_PREFS, BROWSER_REPORTS, COVERAGE_FLUSH_MS, DATA_PERMISSIONS, ENV_DEV_MARKER, ENV_SECRETS_PROVIDER_STDIN, HOST_RPC_SCOPE, OBSERVABILITY, SECRETS, UNITS, devTitleMarker, idxPathsFromRoot, scrubClaudeSessionEnv } from '@idx/protocol/config';
 import { PANES_DRIVE } from '@idx/protocol/config-panes';
 import { MainObservability } from './obs/main-obs';
@@ -220,8 +220,11 @@ async function main(): Promise<void> {
   if (nightlySeedNote) log('info', `nightly: ${nightlySeedNote}`);
   // IDX-1855: end the crash helpers earlier runs of this data folder left behind (a long-lived child of that run keeps one alive for days).
   setTimeout(() => {
-    const ended = endEarlierHelpers({ crashDir: app.getPath('crashDumps'), uptimeS: process.uptime(), selfPid: process.pid });
-    if (ended.length > 0) log('info', `ended ${ended.length} crash helper(s) left by earlier runs`);
+    // The bundle is `<x>.app`, three folders above the main binary (`<x>.app/Contents/MacOS/<name>`).
+    const bundle = dirname(dirname(dirname(process.execPath)));
+    const r = endEarlierHelpers({ bundle, execPath: process.execPath, crashDir: app.getPath('crashDumps'), uptimeS: process.uptime(), selfPid: process.pid });
+    if (r.skipped) log('info', `crash helper sweep skipped: ${r.skipped}`);
+    for (const e of r.ended) log('info', `ended crash helper pid ${e.pid} left by an earlier run (age ${Math.round(e.ageS / 60)} min)`);
   }, CRASHPAD_ORPHANS.delayMs).unref();
   if (SCRUBBED_ENV.length > 0) log('info', `removed inherited Claude Code session env: ${SCRUBBED_ENV.join(', ')}`);
   // A main-process bug is recorded and noticed; the app keeps running (Electron's default is a blocking dialog).
