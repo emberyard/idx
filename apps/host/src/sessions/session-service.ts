@@ -6,6 +6,7 @@ import { stepTitleNow } from '@idx/protocol/step-line';
 import { channelFor } from '@idx/protocol/working-rules';
 import type { IncidentKind } from '@idx/protocol/config-incidents';
 import { COPY_FAILURE, START_FAILURE, classifyStartFailure, copyFailureMessage } from '@idx/protocol/config-start-failure';
+import { failureClassOf } from '@idx/protocol/config-incidents';
 import { redactCliOutput } from '@idx/protocol/observability';
 import { ChatLabeler } from './chat-labeler.js';
 import { SmartTitles } from './smart-title.js';
@@ -4564,7 +4565,7 @@ export class SessionService {
         if (this.quietStops.has(sessionId)) return;
         this.deps.metrics?.count('errors.session');
         this.deps.recordError?.(f.message, sessionId);
-        this.deps.incident?.('send-failed', `failure.${classifyStartFailure(f.message)}`, { sessionId, projectId: this.store.getSession(sessionId)?.projectId });
+        this.deps.incident?.('send-failed', `failure.${failureClassOf(f)}`, { sessionId, projectId: this.store.getSession(sessionId)?.projectId });
         this.noteCliLimit(sessionId, f);
         this.noteAccountRefused(sessionId, entry, f.message);
         this.setStatus(sessionId, 'error', { attention: 'error', error: f.message });

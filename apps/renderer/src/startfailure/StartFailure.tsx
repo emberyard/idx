@@ -2,6 +2,7 @@ import { ChevronDown } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AGENT_CHOICE_LABEL, AGENT_UPDATES, CLI_CHIP, CLI_READINESS, FIRST_RUN, TERMINAL_START } from '#config';
 import { classifyStartFailure, START_FAILURE, type StartFailureKind } from '@idx/protocol/config-start-failure';
+import { failureClassOf } from '@idx/protocol/config-incidents';
 import { useSignInCheck } from '../chat/StopErrorCard';
 import { copyText } from '../lib/clipboard';
 import { ModelPicker } from '../composer/Pickers';
@@ -61,9 +62,11 @@ export function StartFailure({ sessionId, message, kind: kindIn, surface, onRetr
   const failureKey = sessionId ?? (profile ? `draft:${profile.id}` : null);
   useEffect(() => { if (failureKey && profile) noteStartFailure({ sessionId: failureKey, profileId: profile.id, projectId: projectId ?? activeProjectId, kind }); }, [failureKey, profile?.id, projectId, kind]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // ticket 1853: the code names what happened (a class the app knows), not the screen's catch-all; an unconfirmed sign-in claim keeps its own word.
+  const incidentKind = classified === 'not-signed-in' && kind === 'unknown' ? 'auth-unconfirmed' : failureClassOf({ message, kind });
   // ticket 1846: every failure screen shown is one incident row (the reason kind is the code; the message is never sent).
   useEffect(() => {
-    void client.call('incidents.record', { kind: 'start-failure', code: `${surface}.${kind}`, ...(sessionId ? { sessionId } : {}), ...(projectId ? { projectId } : {}) }).catch(() => undefined);
+    void client.call('incidents.record', { kind: 'start-failure', code: `${surface}.${incidentKind}`, ...(sessionId ? { sessionId } : {}), ...(projectId ? { projectId } : {}) }).catch(() => undefined);
   }, [sessionId, kind, surface]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Back: the newest other chat of this project that did not fail, else the Projects page.
