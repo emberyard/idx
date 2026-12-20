@@ -2,7 +2,7 @@ import { APPROVALS, STEP_ROWS } from '#config';
 import type { NoticePart } from '@idx/protocol/schemas';
 import { BYPASS_HELD } from '@idx/protocol/config-bypass';
 import { ShieldCheck } from 'lucide-react';
-import { Button, FOLD_HEADER, FoldChevron, useFold } from '../ui';
+import { Button, FOLD_HEADER, FoldChevron, Tooltip, useFold } from '../ui';
 import { commandHint } from './stepResult';
 
 const C = APPROVALS.copy;
@@ -29,11 +29,13 @@ export function ApprovalRow({ part, id, repeat }: { part: NoticePart & { approva
     const hint = commandHint(a.command);
     return (
       <div data-approval-row data-level={a.level} data-bypass-ran={ran.kinds.join(' ')} className="text-xs text-muted-foreground">
-        <Button look="text" variant="quiet" size="sm" {...fold.buttonProps} aria-expanded={fold.open} className="w-full justify-start gap-1.5 text-muted-foreground">
-          <FoldChevron open={fold.open} />
-          <span data-step-label className="type-meta min-w-0 truncate">{STEP_ROWS.ranLine(hint)}</span>
-          {repeat && repeat > 1 ? <span data-approval-repeat className="shrink-0 tabular-nums">× {repeat}</span> : null}
-        </Button>
+        <Tooltip label={STEP_ROWS.safetyNote(labels, a.reason)} side="bottom" bare>
+          <Button look="text" variant="quiet" size="sm" {...fold.buttonProps} aria-expanded={fold.open} className="w-full justify-start gap-1.5 text-muted-foreground">
+            <FoldChevron open={fold.open} />
+            <span data-step-label className="type-meta min-w-0 truncate">{STEP_ROWS.ranLine(hint)}</span>
+            {repeat && repeat > 1 ? <span data-approval-repeat className="shrink-0 tabular-nums">× {repeat}</span> : null}
+          </Button>
+        </Tooltip>
         {fold.open ? (
           <div {...fold.panelProps} className="mb-1 ml-6 flex flex-col gap-0.5">
             <p data-approval-reason data-safety-note className="min-w-0">{STEP_ROWS.safetyNote(labels, a.reason)}</p>

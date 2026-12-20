@@ -62,7 +62,8 @@ export function foldIdsOf(items: readonly TimelineItem[]): string[] {
     else if (item.kind === 'notice') {
       const group = item.group && item.group.length > 1 ? item.group : null;
       if (group) { ids.push(item.id); group.forEach((p, i) => { if (noticeDetail(p)) ids.push(`${item.id}:${i}`); }); }
-      else if (item.part.kind !== 'rewind' && item.part.kind !== 'stopped' && item.part.kind !== 'restarted' && !item.part.fresh && noticeDetail(item.part)) ids.push(item.id);
+      // ticket 1856: an allowed Run-without-asking line keeps its note closed (a click opens it); Expand all never turns every step into a wall of notes.
+      else if (item.part.bypassRan === undefined && item.part.kind !== 'rewind' && item.part.kind !== 'stopped' && item.part.kind !== 'restarted' && !item.part.fresh && noticeDetail(item.part)) ids.push(item.id);
     }
   }
   return ids;

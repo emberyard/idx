@@ -83,7 +83,7 @@ async function prompt(id, p) {
   const s = sessions.get(p.sessionId);
   const texts = p.prompt.filter((b) => b.type === 'text').map((b) => b.text);
   const text = texts.join('\n');
-  const said = texts.find((t) => /^!(permission|edit|hold|empty|crash|refuse|slow)/.test(t)) ?? text;
+  const said = texts.find((t) => /^!(permission|edit|hold|empty|crash|refuse|slow|replay)/.test(t)) ?? text;
   log({ event: 'prompt', sessionId: p.sessionId, model: s.model, mode: s.mode, text: text.slice(0, 200), blocks: p.prompt.map((b) => b.type), permissionEnv: permissions });
   if (noKey && !s.model.startsWith('opencode/')) { active.delete(p.sessionId); return err(id, -32000, `No API key found for provider ${s.model.split('/')[0]}`, 'no key (assumed shape)'); }
   if (/^!crash/.test(said)) process.exit(3);
@@ -98,6 +98,17 @@ async function prompt(id, p) {
     holds.delete(p.sessionId);
     if (STICKY && !cancelled) sticky.add(p.sessionId);
     return answer(p.sessionId, { id, result: { stopReason: cancelled ? 'cancelled' : 'refusal', _meta: {} } });
+  }
+  // IDX-1856: `!replay` plays the frames of a real capture (FAKE_OPENCODE_REPLAY=<fixture>) at their recorded times, scaled by FAKE_OPENCODE_REPLAY_SCALE (default 1).
+  if (/^!replay/.test(said)) {
+    const scale = Number(process.env.FAKE_OPENCODE_REPLAY_SCALE ?? 1);
+    const frames = readFileSync(process.env.FAKE_OPENCODE_REPLAY ?? '', 'utf8').split('\n').map((l) => /^\+(\d+)ms (.*)$/.exec(l)).filter(Boolean).map((m) => ({ at: Number(m[1]) * scale, frame: JSON.parse(m[2]) })).filter((f) => f.frame.method === 'session/update');
+    const t0 = Date.now();
+    for (const f of frames) {
+      await sleep(Math.max(0, f.at - (Date.now() - t0)));
+      upd(p.sessionId, f.frame.params.update);
+    }
+    return answer(p.sessionId, { id, result: { stopReason: 'end_turn', usage: { inputTokens: 20, outputTokens: 10, totalTokens: 30 }, _meta: {} } });
   }
   const slow = /^!slow\s+(\d+)/.exec(said);
   if (slow) await sleep(Number(slow[1]));
