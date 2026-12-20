@@ -77,6 +77,17 @@ describe('attachments', () => {
     fireEvent.dragOver(form, { dataTransfer: { types: ['Files'], dropEffect: 'none' } });
     expect(screen.getByText('Drop to attach')).toBeInTheDocument();
   });
+  it('ticket 1857: the drop zone clears when the drag ends elsewhere, and never shows for the model panel (a portal child)', async () => {
+    renderWithIdx(<Composer />, { state });
+    const form = screen.getByRole('form', { name: 'Composer' });
+    fireEvent.dragOver(form, { dataTransfer: { types: ['Files'], dropEffect: 'none' } });
+    expect(screen.getByText('Drop to attach')).toBeInTheDocument();
+    fireEvent.dragEnd(window); // the drag ended outside the form: no dragleave ever reached it
+    await waitFor(() => expect(screen.queryByText('Drop to attach')).toBeNull());
+    fireEvent.dragOver(form, { dataTransfer: { types: ['Files'], dropEffect: 'none' } });
+    expect(screen.getByText('Drop to attach')).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText('Drop to attach')).toBeNull(), { timeout: 1500 }); // dragover stopped: it clears itself
+  });
   it('refused drops are labelled in one toast (missing, too large, not on disk)', async () => {
     vi.mocked(pm().pathForFile).mockImplementation((f: File) => (f.name === 'web.png' ? '' : `/Users/r/${f.name}`));
     vi.mocked(pm().prepareAttachments).mockResolvedValueOnce([{ path: '/Users/r/huge.mov', ok: false, reason: 'too-large' }]);

@@ -57,7 +57,8 @@ export function resolveProviderMark(input: { provider?: string | null | undefine
     const tail = norm(segs[segs.length - 1] ?? '');
     if (tail !== '') for (const d of PROVIDER_MARK) if (d.families.some((f) => tail.startsWith(norm(f)))) return { mark: d.mark, company: d.company, known: true };
   }
-  const provider = norm(input.provider ?? (model.includes('/') ? model.split('/')[0]! : ''));
+  // ticket 1857: a provider's note in brackets ("Ollama (local)", "Self-hosted AWS (4x GPU)") is not part of its id.
+  const provider = norm((input.provider ?? (model.includes('/') ? model.split('/')[0]! : '')).replace(/\([^)]*\)/g, ''));
   if (provider !== '') for (const d of PROVIDER_MARK) if (d.providers.some((p) => norm(p) === provider)) return { mark: d.mark, company: d.company, known: true };
   return UNKNOWN;
 }

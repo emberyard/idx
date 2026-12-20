@@ -61,6 +61,12 @@ const between = (text: string, lead: string, tail: string): string | null => {
  * never from the carried words.
  */
 export function carriedFirst(text: string): { parentTitle: string | null; ask: string } | null {
+  // ticket 1857: the hand-off pack travels as the composer's "Pasted text" chip, so the message is `<typed words>\n\nPasted text:\n```\n<pack>\n```.
+  const wrapped = /^([\s\S]*?)\n*Pasted text:\n(`{3,})\n([\s\S]*?)\n\2\s*$/.exec(text);
+  if (wrapped && !text.startsWith(HEAD_LEAD) && !text.startsWith(HANDOFF.heading)) {
+    const inner = carriedFirst(wrapped[3]!);
+    if (inner) return { parentTitle: inner.parentTitle, ask: [wrapped[1]!.trim(), inner.ask].filter(Boolean).join('\n') };
+  }
   if (text.startsWith(HEAD_LEAD) || LEGACY_LEAD.test(text)) {
     const title = between(text, packTitle.lead, packTitle.tail);
     return { parentTitle: title !== null && title.trim() !== '' ? title : null, ask: askOf(text) };
