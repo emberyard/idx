@@ -1,4 +1,5 @@
 import { BrowserWindow, Menu, Notification, app, crashReporter, dialog, ipcMain, nativeTheme, net, powerMonitor, powerSaveBlocker, safeStorage, screen, session, shell, systemPreferences, webContents } from 'electron';
+import { CRASHPAD_ORPHANS, endEarlierHelpers } from './obs/crashpad-orphans';
 import { refusedDebugSwitch } from './shell/debug-switches';
 import { createPermissions } from './permissions';
 import { closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, renameSync, statSync, writeFileSync } from 'node:fs';
@@ -217,6 +218,11 @@ async function main(): Promise<void> {
   });
   const log = createLogger('main');
   if (nightlySeedNote) log('info', `nightly: ${nightlySeedNote}`);
+  // IDX-1855: end the crash helpers earlier runs of this data folder left behind (a long-lived child of that run keeps one alive for days).
+  setTimeout(() => {
+    const ended = endEarlierHelpers({ crashDir: app.getPath('crashDumps'), uptimeS: process.uptime(), selfPid: process.pid });
+    if (ended.length > 0) log('info', `ended ${ended.length} crash helper(s) left by earlier runs`);
+  }, CRASHPAD_ORPHANS.delayMs).unref();
   if (SCRUBBED_ENV.length > 0) log('info', `removed inherited Claude Code session env: ${SCRUBBED_ENV.join(', ')}`);
   // A main-process bug is recorded and noticed; the app keeps running (Electron's default is a blocking dialog).
   process.on('uncaughtException', (err) => { log('error', `uncaught exception: ${err instanceof Error ? err.message : String(err)}`); obs.fault('uncaught', err); });
