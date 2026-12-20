@@ -167,6 +167,19 @@ describe('IDX-475: New chat page, one line per agent, hidden when fine', () => {
     await waitFor(() => expect(useCliReadiness.getState().notSetUp).toEqual(['grok']));
   });
 
+  it('IDX-1850: a signed-out default sign-in does not tag Claude Not set up while another Claude account works; unknown says nothing', async () => {
+    useCliReadiness.setState({ notSetUp: [], showCards: false });
+    const two = [...profiles, makeProfile({ id: 'c2', label: 'Second', provider: 'claude', kind: 'claude-subscription' })];
+    const on = (list: typeof profiles, claude: ClaudeCheck) => renderWithIdx(<HomeHero />, { client: host({ claude, grok: { found: false, auth: 'none', tried: [] } }), state: { profiles: list, draft: { model: null, mode: 'ask' as const, profileId: 'cur' } } });
+    const a = on(two, { ...claudeOk, signedIn: false });
+    await waitFor(() => expect(useCliReadiness.getState().notSetUp).toEqual(['grok']));
+    a.unmount();
+    // Only the default account, signed out: Claude really is not set up.
+    useCliReadiness.setState({ notSetUp: [], showCards: false });
+    on(profiles, { ...claudeOk, signedIn: false });
+    await waitFor(() => expect(useCliReadiness.getState().notSetUp).toEqual(['claude', 'grok']));
+  });
+
   it('no Grok / Cursor account: they are not checked or mentioned', async () => {
     const client = host({ grok: { found: false, auth: 'none', tried: [] }, cursor: { found: false, tried: [] } });
     renderWithIdx(<HomeHero />, { client, state: { profiles: profiles.slice(0, 2) } });
