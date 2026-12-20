@@ -40,14 +40,15 @@ export async function startFork(client: { call: (m: 'context.pack', p: { chatId:
   const parent = store.getState().sessions[parentId];
   if (!parent) return false;
   const pack = await client.call('context.pack', { chatId: parentId, ...(from ? { before: from.before } : {}) });
-  const text = from && from.then.trim() ? `${pack.text}\n\n${from.then}` : pack.text;
+  // ticket 1857: the pack goes in as ONE chip ("Pasted text"), sent with the first message; the box holds only the person's own words (empty here, or the message restarted from).
+  const text = from && from.then.trim() ? from.then : '';
   await actions.openChat(parent.projectId, parentId);
   await actions.newSession();
   if (store.getState().draft.profileId !== profileId) actions.setDraftProfile(profileId, { remember: false });
   if (model) store.setState((s) => ({ draft: { ...s.draft, model } }));
   store.setState((s) => ({
     forkPending: { projectId: parent.projectId, parentId },
-    composerPut: { key: parent.projectId, text, nonce: (s.composerPut?.nonce ?? 0) + 1 },
+    composerPut: { key: parent.projectId, text, pasted: [pack.text], nonce: (s.composerPut?.nonce ?? 0) + 1 },
     composerFocus: s.composerFocus + 1,
   }));
   return true;

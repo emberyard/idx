@@ -39,7 +39,8 @@ describe('Fork to another CLI', () => {
     const st = store.getState();
     expect(st.draft.profileId).toBe('grok1');
     expect(st.draft.model).toBe('grok-code-fast');
-    expect(st.composerPut).toMatchObject({ key: P, text: 'PACK TEXT' });
+    // ticket 1857: the box stays empty; the pack is one Pasted text chip.
+    expect(st.composerPut).toMatchObject({ key: P, text: '', pasted: ['PACK TEXT'] });
     expect(st.forkPending).toEqual({ projectId: P, parentId: 's1' });
     expect(client.call).toHaveBeenCalledTimes(1); // no session.create, no send
   });

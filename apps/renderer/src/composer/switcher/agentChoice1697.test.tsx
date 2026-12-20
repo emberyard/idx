@@ -67,7 +67,7 @@ describe('ticket 1697: the agent is a visible choice', () => {
   it('a started chat: the Harness picker ends with Hand off; Continue with another agent opens the other harnesses; a model there opens a draft with the brief and sends nothing', async () => {
     const { user, store, client } = renderWithIdx(<Composer />, { client: host(), state: startedState() });
     const put: string[] = []; // the box takes the text at once, so it is read as it is put
-    store.subscribe((st) => { if (st.composerPut) put.push(st.composerPut.text); });
+    store.subscribe((st) => { if (st.composerPut) put.push(st.composerPut.text, ...(st.composerPut.pasted ?? [])); });
     await user.click(await screen.findByRole('button', { name: /^Model: / }));
     const own = await screen.findByRole('dialog', { name: C.label });
     expect(within(own).queryByTestId('agent-switch')).toBeNull();

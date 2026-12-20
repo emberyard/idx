@@ -133,7 +133,9 @@ describe('IDX-227 Rewind panel', () => {
     await vi.waitFor(() => expect(store.getState().forkPending).toMatchObject({ parentId: 's1' }));
     expect(client.calls).toContainEqual({ method: 'context.pack', params: { chatId: 's1', before: 'u2' } });
     // The box takes it (the put is consumed by the message box): nothing is sent.
-    await vi.waitFor(() => expect(box().value).toBe('PACK BEFORE\n\nrefactor the parser'));
+    // ticket 1857: the pack before is one Pasted text chip; the box holds only the prompt restarted from.
+    await vi.waitFor(() => expect(box().value).toBe('refactor the parser'));
+    expect(await screen.findByRole('button', { name: /Pasted text, \d+ lines?: show preview/ })).toBeInTheDocument();
     expect(client.calls.some((c) => c.method === 'session.create' || c.method === 'session.send')).toBe(false);
   });
 

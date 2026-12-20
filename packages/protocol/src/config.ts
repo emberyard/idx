@@ -6072,6 +6072,8 @@ export const COMPOSER = {
   /** v5: the box while a reply runs: the person may add to it or steer it. How Enter behaves is the form's own description. */
   steerPlaceholder: 'Reply, or steer while it works…',
   dropToAttach: 'Drop to attach',
+  /** ticket 1857: the drop overlay clears itself this long after the last dragover (a drag that ended elsewhere sends no leave). */
+  dragIdleMs: 250,
   attachFiles: 'Attach files',
   /** v5: the "+" at the left of the box opens a menu (attach, chat options). */
   plusMenu: 'Add to this message',

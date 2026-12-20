@@ -170,6 +170,16 @@ describe('ticket 1816: a continued chat is named by what the person typed, not b
     expect(s.title).not.toMatch(/Earlier part/);
   });
 
+  it('ticket 1857: the pack sent as the Pasted text chip, with typed words: titled by the typed words', async () => {
+    const s = await first(`Add a retry to the upload step\n\nPasted text:\n\`\`\`\n${pack}\n\`\`\``);
+    expect(s.title).toBe('Add a retry to the upload step');
+  });
+
+  it('ticket 1857: the pack sent as the Pasted text chip, nothing typed: the parent title plus (continued)', async () => {
+    const s = await first(`Pasted text:\n\`\`\`\n${pack}\n\`\`\``);
+    expect(s.title).toBe('Plan the release (continued)');
+  });
+
   it('a fork pack with nothing typed: the parent title plus (continued)', async () => {
     const s = await first(pack);
     expect(s.title).toBe('Plan the release (continued)');

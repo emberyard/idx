@@ -132,6 +132,7 @@ describe('Fork for an agent with no fork of its own', () => {
     expect(client.calls.some((c) => c.method === 'context.pack')).toBe(true);
     expect(client.calls.some((c) => c.method === 'session.fork')).toBe(false);
     expect(store.getState().draft.profileId).toBe('pf');
-    expect(store.getState().composerPut?.text).toBe('PACK TEXT');
+    expect(store.getState().composerPut?.text).toBe('');
+    expect(store.getState().composerPut?.pasted).toEqual(['PACK TEXT']);
   });
 });

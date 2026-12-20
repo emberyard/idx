@@ -393,14 +393,16 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
   }, [groups, chatId, currentId, hiddenPref, suggested, acctSig, handoff, handoffAgent]); // eslint-disable-line react-hooks/exhaustive-deps
   // with an empty search the list opens on Starred, then Recent (both across the agents listed: a started chat lists its own agent only), then one group per agent.
   const topSections: RowSection[] = useMemo(() => {
-    if (searching || handoff) return [];
+    if (searching) return [];
     const keep = (r: PickRow) => passes(r, { include: [], hidden: hiddenPref }, accountOf);
     const listed = groups.filter((g) => agentViews.some((v) => v.key === groupKey(g) || (v.key === 'local' && shownAccounts(g).some((a) => isLocalAccount(a.profile)))));
     const taken = new Set<string>();
     // ticket 1698: Starred is the stars of the CLI in use only (a draft: the one on the CLI chip).
-    const own = listed.filter((g) => g.accounts.some((a) => a.id === currentId));
-    const stars = favouriteRows(rowsBy, own, starred, currentId).filter((r) => keep(r) && !taken.has(r.key) && (taken.add(r.key), true)).slice(0, MODEL_SWITCHER.starredAcross);
-    const lately = recentRows(rowsBy, listed, recent, currentId, new Set(stars.map((r) => r.key)), MODEL_SWITCHER.recentAcross + stars.length).filter(keep).slice(0, MODEL_SWITCHER.recentAcross);
+    // ticket 1857: handing a chat over lists the target agent's stars and recent models first, like the agent's own picker (`listed` is only that agent then).
+    const own = handoff ? listed : listed.filter((g) => g.accounts.some((a) => a.id === currentId));
+    const forAccount = handoff ? (agentViews[0]?.account.id ?? null) : currentId;
+    const stars = favouriteRows(rowsBy, own, starred, forAccount).filter((r) => keep(r) && !taken.has(r.key) && (taken.add(r.key), true)).slice(0, MODEL_SWITCHER.starredAcross);
+    const lately = recentRows(rowsBy, listed, recent, forAccount, new Set(stars.map((r) => r.key)), MODEL_SWITCHER.recentAcross + stars.length).filter(keep).slice(0, MODEL_SWITCHER.recentAcross);
     return [...(stars.length > 0 ? [{ id: 'starred', label: C.starredHeading, rows: stars }] : []), ...(lately.length > 0 ? [{ id: 'recent', label: C.recentHeading, rows: lately }] : [])];
   }, [searching, handoff, hiddenPref, rowsBy, groups, agentViews, starred, recent, currentId]); // eslint-disable-line react-hooks/exhaustive-deps
   // a long agent list (OpenCode) is provider, then model: each provider is one line that opens in place; the one holding the model in use starts open.

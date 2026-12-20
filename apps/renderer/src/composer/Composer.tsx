@@ -435,6 +435,14 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
   const clearAttachments = att.clear;
   const fileInput = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
+  const dragTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => { if (dragTimer.current) clearTimeout(dragTimer.current); }, []);
+  // ticket 1857: the overlay never outlives a drag: dragend, drop or leaving the window anywhere clears it.
+  useEffect(() => {
+    const off = () => setDragging(false);
+    window.addEventListener('dragend', off); window.addEventListener('drop', off);
+    return () => { window.removeEventListener('dragend', off); window.removeEventListener('drop', off); };
+  }, []);
   const sizing = useComposerResize();
   useShortcuts({
     'composer.pasteScreenshot': () => {
@@ -1018,7 +1026,8 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
         onSubmit={onSubmit}
         // Enter/leave stop here so the chat column's zone steps aside while the pointer is over the slab.
         onDragEnter={(e) => { if (e.dataTransfer.types.includes('Files')) e.stopPropagation(); }}
-        onDragOver={(e) => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); e.stopPropagation(); e.dataTransfer.dropEffect = 'copy'; setDragging(true); } }}
+        // ticket 1857: only a file drag over the form's own DOM shows the overlay (a portal child such as the model panel bubbles its React events here), and it clears itself when the dragover stream stops (a drag that ended elsewhere sends no leave).
+        onDragOver={(e) => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); e.stopPropagation(); e.dataTransfer.dropEffect = 'copy'; if (!e.currentTarget.contains(e.target as Node)) return; setDragging(true); if (dragTimer.current) clearTimeout(dragTimer.current); dragTimer.current = setTimeout(() => setDragging(false), COMPOSER.dragIdleMs); } }}
         onDragLeave={(e) => { if (e.dataTransfer.types.includes('Files')) e.stopPropagation(); if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragging(false); }}
         onDrop={(e) => {
           if (!e.dataTransfer.types.includes('Files')) return;
