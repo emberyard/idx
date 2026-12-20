@@ -33,7 +33,7 @@ const s = (v: unknown): string | null => (typeof v === 'string' && v !== '' ? v 
 export class EventReader {
   constructor(private readonly d: EventReaderDeps) {}
 
-  read(from: number, to: number): TimedEvent[] {
+  read(from: number, to: number, toolsFrom: number = from): TimedEvent[] {
     const chats = this.chats();
     const out: TimedEvent[] = [];
     const push: Push = (ms, raw) => {
@@ -48,7 +48,7 @@ export class EventReader {
     this.turns(from, to, push);
     this.spans(from, to, push, ids, chats);
     this.approvals(from, to, push, ids);
-    this.tools(from, to, push, ids, chats);
+    this.tools(Math.max(from, toolsFrom), to, push, ids, chats);
     this.jobs(from, to, push, ids);
     this.limits(from, to, push, ids);
     this.errors(from, to, push, ids);

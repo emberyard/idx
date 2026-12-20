@@ -1097,6 +1097,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   const syncCheck = new SyncCheckService({ db, now, log, labs, projects, recap: new ChatRecapReader(db), jira: links });
   // IDX-747: Re-check and the 5-minute poll (Labs: Keep usage up to date). One reading at a time, only while the host runs.
   let onAccountAnswered: (id: string) => void = () => {};
+  let presenceFocused = false;
   const usageMonitor = new UsageMonitor({
     now, log,
     readable: () => profiles.list().filter((p) => ACCOUNT_KIND_INFO[profiles.kind(p.id)].agent === 'claude' && !agentCannotRun('claude')).map((p) => p.id),
@@ -1479,7 +1480,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
       try { lines = memory.read({ chatId: p.chatId }).entries.map((e) => ({ kind: e.kind, text: e.text, at: e.writtenAt })); } catch { lines = []; }
     }
     return answerContextReview({ text: p.text, at: p.at, compaction: p.compaction, projectPath, memory: lines, allowed });
-  }, keepAwake, snooze, chatAgents, resumeAt: limitResume, ...(agentUpdates ? { agentUpdates } : {}), annotations: new AnnotationService({ db, now, labs }), lessons, health, chatTimeline: (id) => chatTimeline(db, id), orchestration, onPresence: (p) => { approvals.presence(p); if (p.appFocused) void usageMonitor.onWindowFocus(); }, shellEnv: options.shellEnv, schedules, ...(agentsHere ? { agentPresence: agentsHere } : {}) }, {
+  }, keepAwake, snooze, chatAgents, resumeAt: limitResume, ...(agentUpdates ? { agentUpdates } : {}), annotations: new AnnotationService({ db, now, labs }), lessons, health, chatTimeline: (id) => chatTimeline(db, id), orchestration, onPresence: (p) => { approvals.presence(p); const came = p.appFocused === true && !presenceFocused; presenceFocused = p.appFocused === true; if (came) setTimeout(() => { void usageMonitor.onWindowFocus(); }, 0); /* ticket 1851: only when the window comes forward (not every 15 s sample), and after the RPC has answered */ }, shellEnv: options.shellEnv, schedules, ...(agentsHere ? { agentPresence: agentsHere } : {}) }, {
     version: HOST_VERSION, now, terminals: () => terminalCount(), dbPath: paths.db,
     machine: { hostId, platform: process.platform, headless: options.headless === true, address: bind, name: macDisplayName() },
   });
