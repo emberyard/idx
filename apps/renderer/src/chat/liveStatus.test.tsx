@@ -417,3 +417,31 @@ describe('ticket 1656: a running command is told apart from a silent agent', () 
     expect(note.note).toBeUndefined();
   });
 });
+
+describe('IDX-1856 a message sent while a command runs', () => {
+  const sleepUse = use('b1', 'Bash', { command: 'sleep 99' }, T + 1000);
+  const mid = makeMessage({ id: 'u2', sessionId: 's1', role: 'user', parts: [textPart('hey?')], ts: T + 50_000 });
+  it('still shows the running command, not "Sent · waiting for the model" (the step belongs to the turn that is working)', () => {
+    const msgs = [prompt, sleepUse, mid];
+    const items = buildTimeline(msgs, true);
+    const s = liveStatus(input(msgs, { items }))!;
+    expect(s.kind).toBe('tool');
+    expect(s.label).toBe(LIVE_STATUS.copy.runningCommand);
+    const step = items.flatMap((it) => (it.kind === 'work' ? it.entries : [])).find((e) => e.kind === 'tool');
+    expect(items.find((it) => it.kind === 'work' && it.entries.includes(step!))).toMatchObject({ live: true });
+  });
+  it('the command\'s result goes back to its own step: no orphan result, the step ends', () => {
+    const msgs = [prompt, sleepUse, mid, result('b1', T + 60_000)];
+    const items = buildTimeline(msgs, true);
+    const calls = items.flatMap((it) => (it.kind === 'work' ? it.entries : [])).flatMap((e) => (e.kind === 'tool' ? [e.call] : []));
+    expect(calls).toHaveLength(1);
+    expect(calls[0]!.output).toBe('ok');
+    expect(liveStatus(input(msgs, { items }))!.kind).toBe('sent');
+  });
+  it('a step that never got a result in an earlier, finished turn is not running now', () => {
+    const done = makeMessage({ id: 'w1', sessionId: 's1', role: 'system', parts: [{ type: 'worked', durationMs: 5000, toolCount: 1 }], ts: T + 5000 });
+    const next = makeMessage({ id: 'u3', sessionId: 's1', role: 'user', parts: [textPart('again')], ts: T + 9000 });
+    const msgs = [prompt, sleepUse, done, next];
+    expect(liveStatus(input(msgs))!.kind).toBe('sent');
+  });
+});
