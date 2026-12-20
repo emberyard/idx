@@ -33,7 +33,7 @@ export function usePreflightWanted(agent: 'grok' | 'cursor', folded: boolean | u
 }
 
 /**
- * IDX-1850: whether the agent has an account other than "your setup" that can run here (present on this Mac, not switched off). The pre-flight
+ * Ticket 1850: whether the agent has an account other than "your setup" that can run here (present on this Mac, not switched off). The pre-flight
  * checks only the default sign-in, so a signed-out default must not make the whole agent read "Not set up" while another account works.
  */
 export function useOtherAccountUsable(agent: CliId): boolean {

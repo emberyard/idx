@@ -15,7 +15,7 @@ export function ClaudePreflight({ folded = false, onProblem }: PreflightFold = {
   const nonce = useIdx((s) => s.claudeCheckNonce);
   const check = useAsync(() => client.call('claude.check', {}), [client, nonce]);
   const c = check.data;
-  // IDX-1850: this check reads the DEFAULT sign-in only (plain `claude` on this Mac). A signed-out default is not "Claude is not set up" when
+  // Ticket 1850: this check reads the DEFAULT sign-in only (plain `claude` on this Mac). A signed-out default is not "Claude is not set up" when
   // another Claude account is usable; the agent picker (which reads this report while folded) must not tag Claude then. Unknown says nothing.
   const otherUsable = useOtherAccountUsable('claude');
   useReportProblem('claude', !!c && (!c.found || (c.signedIn === false && !(folded && otherUsable))), onProblem);
