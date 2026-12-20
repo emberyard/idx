@@ -294,7 +294,7 @@ function foldTurn(turn: Turn, live: boolean, side: Side, working: boolean, summa
 }
 
 
-/** IDX-1856: the group whose still-open step this row finishes (every part of it is a result for a step another group started), else null. */
+/** ticket 1856: the group whose still-open step this row finishes (every part of it is a result for a step another group started), else null. */
 function resultHome(m: Message, open: ReadonlyMap<string, Group>): Group | null {
   if (open.size === 0 || m.parts.length === 0) return null;
   let home: Group | null = null;
@@ -569,7 +569,7 @@ export function buildTimeline(stored: readonly Message[], working: boolean, summ
     if (m.queued) { queued.push(m); continue; }
     // ticket 62: a subagent's own steps nest under its Agent call, never in the main flow (its prompt is not a turn).
     if (noteSide(m)) continue;
-    // IDX-1856: a message the person sent while a step ran starts a new group, but that step's result belongs to the group that started it.
+    // ticket 1856: a message the person sent while a step ran starts a new group, but that step's result belongs to the group that started it.
     const home = resultHome(m, openCalls);
     if (home && home !== g) { home.msgs.push(m); forgetResolved(m, openCalls); continue; }
     if (divider && m.id === dividerAt) { rememberClosed(m); groups.push({ synced: divider }); g = null; }

@@ -56,10 +56,11 @@ describe('IDX-1421 a request that ran in Run without asking', () => {
     const { foldIdsOf } = await import('./detailLevel');
     const item = { kind: 'notice' as const, id: 'n9', part: { ...ranPart, detail: 'sqlite3 -readonly "$DB" "select 1"' } };
     expect(foldIdsOf([item])).toEqual([]);
-    const { container } = renderWithIdx(<ApprovalRow part={ranPart} id="n9" />);
+    const { container, user } = renderWithIdx(<ApprovalRow part={ranPart} id="n9" />);
     const row = container.querySelector('[data-approval-row]')!;
     expect(row.querySelector('[data-safety-note]')).toBeNull();
-    expect(row.querySelector('button')?.getAttribute('title')).toContain('possible match');
+    await user.hover(screen.getByRole('button'));
+    expect((await screen.findByRole('tooltip')).textContent).toContain('possible match');
   });
   it('ticket 1651: a plain `cat` that ran never carries "Send a secret off this Mac" on its line', () => {
     const secret = { ...ranPart, bypassRan: { kinds: ['secret'], undo: '' } };
