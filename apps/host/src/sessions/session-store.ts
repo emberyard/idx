@@ -4,7 +4,7 @@ import type {
 } from '@idx/protocol/schemas';
 import { parseColumn } from '../util/tolerant.js';
 import { ChatLabels as ChatLabelsSchema, ChatOptions as ChatOptionsSchema, ChatSmart as ChatSmartSchema, Part } from '@idx/protocol/schemas';
-import { ACCOUNTS, LISTS, PROMPT_HISTORY, RESTART_RESUME, SCHEDULED_WORK, SMART_TITLES, type RestartHeld } from '@idx/protocol/config';
+import { ACCOUNTS, CHAT_PROCESSES, LISTS, PROMPT_HISTORY, RESTART_RESUME, SCHEDULED_WORK, SMART_TITLES, type RestartHeld } from '@idx/protocol/config';
 import type Database from 'better-sqlite3';
 import { skipLead } from '@idx/protocol/config-chatstd';
 import { MASTER_CHAT } from '@idx/protocol/config-master';
@@ -726,14 +726,41 @@ export class SessionStore {
 
   /** IDX-157: a task row (subagent, background shell) of this chat is still running (its CLI must not be stopped). */
   hasRunningTasks(sessionId: string): boolean {
-    return this.db.prepare(`SELECT 1 FROM messages WHERE session_id = ? AND (id LIKE 'task:%' OR id LIKE '%:task:%') AND parts LIKE '%"status":"running"%' LIMIT 1`).get(sessionId) !== undefined;
+    // Ticket 1851: the scan reads every message text of the chat; the idle sweep asks per live chat every tick, so the answer is kept briefly.
+    const now = Date.now();
+    const sig = this.newestRow(sessionId);
+    const hit = this.taskScan.get(sessionId);
+    if (hit && hit.sig === sig && now - hit.at < CHAT_PROCESSES.busyScanCacheMs) return hit.value;
+    const value = this.db.prepare(`SELECT 1 FROM messages WHERE session_id = ? AND (id LIKE 'task:%' OR id LIKE '%:task:%') AND parts LIKE '%"status":"running"%' LIMIT 1`).get(sessionId) !== undefined;
+    this.taskScan.set(sessionId, { at: now, sig, value });
+    return value;
   }
+
+  /** The chat's newest message row (from the session/ts index, no scan): changes whenever a row is added. */
+  private newestRow(sessionId: string): string {
+    const head = this.stmt('SELECT rowid AS r, ts FROM messages WHERE session_id = ? ORDER BY ts DESC, rowid DESC LIMIT 1').get(sessionId) as { r: number; ts: number } | undefined;
+    return head ? `${head.r}:${head.ts}` : '';
+  }
+
+  private readonly taskScan = new Map<string, { at: number; sig: string; value: boolean }>();
+  private readonly scheduleScan = new Map<string, { at: number; sig: string; value: Message[] }>();
 
   /**
    * IDX-235: the messages that schedule or cancel a job (CronCreate / CronDelete / ScheduleWakeup calls) and the results of those calls,
    * oldest first. Bounded by what the chat scheduled, not by its length.
    */
   scheduleMessages(sessionId: string): Message[] {
+    // Ticket 1851: the scan reads every message text of the chat. Kept while the chat has no new row (its newest row, read from the index) and for at most the cache time.
+    const now = Date.now();
+    const sig = this.newestRow(sessionId);
+    const hit = this.scheduleScan.get(sessionId);
+    if (hit && hit.sig === sig && now - hit.at < CHAT_PROCESSES.busyScanCacheMs) return hit.value;
+    const value = this.scanScheduleMessages(sessionId);
+    this.scheduleScan.set(sessionId, { at: now, sig, value });
+    return value;
+  }
+
+  private scanScheduleMessages(sessionId: string): Message[] {
     const names = Object.values(SCHEDULED_WORK.tools);
     const calls = (this.stmt(`SELECT id, session_id, role, parts, ts, checkpoint_id, parent_tool_use_id, delivered FROM messages WHERE session_id = ? AND (${names.map(() => 'parts LIKE ?').join(' OR ')}) ORDER BY ts ASC, rowid ASC`)
       .all(sessionId, ...names.map((n) => `%"name":"${n}"%`)) as MessageRow[]).map(toMessage);

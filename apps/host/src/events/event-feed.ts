@@ -75,6 +75,8 @@ export class EventFeed {
     try { return this.d.labOn?.() ?? true; } catch { return false; }
   }
 
+  private warm = false;
+
   /** The first pass (a wider look back), then the timer. Call after the time ledger's own start (it closes what a crash left open). */
   start(): void {
     if (this.started) return;
@@ -102,7 +104,8 @@ export class EventFeed {
       if (since === null) return 0;
       const from = Math.max(since, startOfDay(now - lookbackDays * DAY_MS));
       const byDay = new Map<string, string[]>();
-      for (const { ms, event } of this.reader.read(from, now + 1)) {
+      const toolsFrom = this.warm && lookbackDays <= EVENT_FEED.tickLookbackDays ? now - EVENT_FEED.toolWindowMs : from; // ticket 1851
+      for (const { ms, event } of this.reader.read(from, now + 1, toolsFrom)) {
         const day = localDay(ms);
         const seen = this.seenOf(day);
         if (seen.has(event.id)) continue;
@@ -122,6 +125,7 @@ export class EventFeed {
           this.d.log('event feed write failed', err);
         }
       }
+      this.warm = true;
       return n;
     } catch (err) {
       this.d.log('event feed pass failed', err);
