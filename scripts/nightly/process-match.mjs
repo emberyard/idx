@@ -12,6 +12,11 @@ import { statSync } from 'node:fs';
 const SCRIPT_ARG = /(^|\s)\S*\.(?:c|m)?js(?=\s|$)/;
 const UPDATER_SCRIPT = /scripts\/nightly\/update\.mjs/;
 
+/** kill(pid, 0): EPERM still means the process exists. */
+function pidAlive(pid) {
+  try { process.kill(pid, 0); return true; } catch (e) { return e?.code === 'EPERM'; }
+}
+
 function parsePs(output) {
   const rows = new Map();
   for (const line of String(output ?? '').split('\n')) {
@@ -34,7 +39,7 @@ function identity(path, stat) {
  * (device + inode) as `binary`. When `binary` cannot be read (mid-swap), the paths are compared ignoring case.
  * Another copy of the app elsewhere never counts. `stat` is injectable for tests.
  */
-export function classifyAppProcesses({ comm, args, binary, selfPid, stat = statSync }) {
+export function classifyAppProcesses({ comm, args, binary, selfPid, stat = statSync, alive = pidAlive }) {
   const out = [];
   const argsByPid = parsePs(args);
   const want = identity(binary, stat);
@@ -50,7 +55,10 @@ export function classifyAppProcesses({ comm, args, binary, selfPid, stat = statS
     const line = argsByPid.get(pid);
     let kind = 'app';
     if (pid === selfPid) kind = 'self';
-    else if (line === undefined) kind = 'gone';
+    // IDX-1859: `comm` and `args` are two separate `ps` calls. A process in `comm` with no line in `args` is gone only if it is
+    // really gone. A live one whose arguments could not be read is counted as the app (unknown means open): on 21 Dec 2026 the
+    // running app's main process looked 'gone', so a build was swapped under its open windows and nothing reopened.
+    else if (line === undefined) kind = alive(pid) ? 'app' : 'gone';
     else if (UPDATER_SCRIPT.test(line)) kind = 'updater';
     else if (SCRIPT_ARG.test(line.toLowerCase().startsWith(exe.toLowerCase()) ? line.slice(exe.length) : line)) kind = 'node-script';
     out.push({ pid, kind, args: line ?? '' });

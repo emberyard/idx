@@ -196,6 +196,24 @@ console.log(JSON.stringify({ self: process.pid, procs: classifyAppProcesses({ co
     assert.deepEqual(x.results.at(-1), { ok: true });
   });
 
+  it('IDX-1859: a live main process whose `ps args` line is missing still counts as open: quit first, swap after, reopen', async () => {
+    const L = lab('noargs');
+    const x = deps(L, { main: await startMain(L.installed, 300) });
+    const mainPid = x.main.pid;
+    // The safe-moment path (no owner ask): reopen only when the app was seen open. `ps comm` lists the app, `ps args` loses its line.
+    x.d.reopen = false;
+    x.d.listApp = () => {
+      const ps = (col) => spawnSync('ps', ['-axo', `pid=,${col}=`], { encoding: 'utf8' }).stdout;
+      const args = ps('args').split('\n').filter((l) => !new RegExp(`^\\s*${mainPid}\\s`).test(l)).join('\n');
+      return classifyAppProcesses({ comm: ps('comm'), args, binary: binOf(L.installed), selfPid: process.pid });
+    };
+    const r = await applyStaged(x.d);
+    assert.equal(r.ok, true);
+    assert.deepEqual(x.lines.map((l) => l.action), ['apply-requested', 'apply-quit-seen', 'apply-swapped', 'apply-reopened']);
+    assert.equal(x.quits.length, 1, 'the app was asked to quit before anything moved');
+    assert.equal(version(L.installed), 'new');
+  });
+
   it('a quit that never happens: nothing moves, the old app is still running, the reason is surfaced', async () => {
     const L = lab('never');
     const x = deps(L, { main: await startMain(L.installed, null), limits: { quitCapMs: 800 } });
