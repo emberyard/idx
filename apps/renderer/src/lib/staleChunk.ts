@@ -9,12 +9,23 @@ export function isChunkLoadError(err: unknown): boolean {
 
 interface ReloadEnv { storage: Pick<Storage, 'getItem' | 'setItem'> | null; now: () => number; reload: () => void }
 
-/** Reload the window once per `reloadWindowMs`. Returns false (and does nothing) when it already did lately. */
+/**
+ * Reload the window once per `reloadWindowMs`, at most `maxAutoReloads` times per window session. Returns false (and does
+ * nothing) when it already did lately, when the cap is used up, or when the stamp cannot be recorded (no stamp = no loop
+ * guard, so it never reloads by itself; the error and its button show instead).
+ */
 export function reloadForStaleChunk(env: ReloadEnv): boolean {
-  const last = Number(env.storage?.getItem(STALE_CHUNK.stampKey) ?? 0);
+  if (!env.storage) return false;
+  let raw: string | null;
+  try { raw = env.storage.getItem(STALE_CHUNK.stampKey); } catch { return false; }
+  const [lastText, countText] = (raw ?? '').split(':');
+  const last = Number(lastText);
+  const count = Number.isFinite(Number(countText)) && countText !== undefined ? Number(countText) : last > 0 ? 1 : 0;
   const now = env.now();
+  if (count >= STALE_CHUNK.maxAutoReloads) return false;
   if (Number.isFinite(last) && last > 0 && now - last < STALE_CHUNK.reloadWindowMs && now >= last) return false;
-  try { env.storage?.setItem(STALE_CHUNK.stampKey, String(now)); } catch { /* no storage: reload anyway, once per page life */ }
+  try { env.storage.setItem(STALE_CHUNK.stampKey, `${now}:${count + 1}`); } catch { return false; }
+  if (env.storage.getItem(STALE_CHUNK.stampKey) !== `${now}:${count + 1}`) return false;
   env.reload();
   return true;
 }

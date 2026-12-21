@@ -6,7 +6,9 @@
 export const STALE_CHUNK = {
   /** One automatic reload per this long (ms). A second failure inside it shows the error with the button instead. */
   reloadWindowMs: 60_000,
-  /** sessionStorage key holding the time of the last automatic reload. */
+  /** Automatic reloads per window session at most; after that a still-missing piece shows the error with its button (no endless reloads). */
+  maxAutoReloads: 2,
+  /** sessionStorage key holding the time of the last automatic reload and how many there were (`<ms>:<count>`). */
   stampKey: 'idx.staleChunk.reloadedAt',
   /** Error text fragments (lower case) that mean a lazy piece could not be fetched. */
   patterns: [
