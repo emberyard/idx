@@ -22,6 +22,19 @@ describe('stale chunk reload (ticket 1859)', () => {
     expect(reloadForStaleChunk(env)).toBe(true);
     expect(reload).toHaveBeenCalledTimes(2);
   });
+  it('stops after maxAutoReloads and never reloads without a stamp it can record', () => {
+    const storage = mem(); const reload = vi.fn(); let t = 1_000_000;
+    const env = { storage, now: () => t, reload };
+    for (let i = 0; i < STALE_CHUNK.maxAutoReloads + 2; i++) { reloadForStaleChunk(env); t += STALE_CHUNK.reloadWindowMs + 1; }
+    expect(reload).toHaveBeenCalledTimes(STALE_CHUNK.maxAutoReloads);
+    const r2 = vi.fn();
+    expect(reloadForStaleChunk({ storage: null, now: () => t, reload: r2 })).toBe(false);
+    const broken = { getItem: () => null, setItem: () => { throw new Error('quota'); } };
+    expect(reloadForStaleChunk({ storage: broken, now: () => t, reload: r2 })).toBe(false);
+    const ignoring = { getItem: () => null, setItem: () => undefined };
+    expect(reloadForStaleChunk({ storage: ignoring, now: () => t, reload: r2 })).toBe(false);
+    expect(r2).not.toHaveBeenCalled();
+  });
   it('vite:preloadError and a chunk rejection reload the window', () => {
     sessionStorage.clear();
     const reload = vi.fn();
