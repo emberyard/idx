@@ -151,7 +151,7 @@ function LimitReachedCard({ sessionId, dismissed, setDismissed }: { sessionId: s
           <span data-testid="limit-fallback" className="flex flex-wrap items-center gap-x-2 gap-y-1 text-muted-foreground">
             <span className="type-meta">{L.whenLabel}</span>
             <span data-testid="limit-when" data-value={choice ?? ''} className="inline-flex">
-              <Segmented size="xs" label={L.whenLabel} value={choice} onValueChange={pick} options={[
+              <Segmented size="xs" tipSide="bottom" label={L.whenLabel} value={choice} onValueChange={pick} options={[
                 { value: 'continue', label: L.whenContinue, disabled: noTime && !armed, hint: noTime && !armed ? L.resumeNoTime : armed ? `${L.waiting(cli, whenText(armed.at, now))}. ${L.waitingHint}` : `${L.waitingHint} ${L.resumeClosed}` },
                 { value: 'tell', label: L.whenTell, disabled: noTime, hint: noTime ? L.resumeNoTime : waiting && reach.resetsAt !== undefined ? `${C.waiting(whenText(reach.resetsAt, now))}. ${C.waitingNote}` : C.waitingNote },
               ]} />

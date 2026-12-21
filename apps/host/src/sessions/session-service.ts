@@ -2328,6 +2328,9 @@ export class SessionService {
   private noteSpokenLimit(sessionId: string, message: Message): void {
     try {
       if (!this.deps.labs?.allows(LIMIT_CARD.labId)) return;
+      // IDX-1858: only Claude prints its refusal as an assistant line. For every other CLI a limit verdict comes from the CLI's own failure
+      // (`noteCliLimit`); the agent's reply text ("disk quota exceeded" on a remote box, a pasted 429) is never read as one.
+      if (this.store.getSession(sessionId)?.kind !== 'claude') return;
       const text = message.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n');
       const hit = detectLimitMessage(text, this.deps.now());
       if (!hit) return;

@@ -108,9 +108,10 @@ export function settleUsage(u: AccountUsage | undefined, messages: readonly Mess
   return { ...u, windows: u.windows.map((w) => (w.status === 'rejected' && good > (w.statusAt ?? u.updatedAt) ? { ...w, status: 'allowed' as const } : w)) };
 }
 
-export const chatReach = (u: AccountUsage | undefined, messages: readonly Message[], now = Date.now(), model?: string | null, accountId?: string | null): LimitReach | null => {
+export const chatReach = (u: AccountUsage | undefined, messages: readonly Message[], now = Date.now(), model?: string | null, accountId?: string | null, working = false): LimitReach | null => {
   const settled = settleUsage(u, messages);
-  return reachFromUsage(settled, now, model) ?? reachFromMessages(messages, now, settled, model, accountId);
+  // ticket 1858: a chat that is working again is not blocked: a stored notice is history then (only the account's own reading still speaks).
+  return reachFromUsage(settled, now, model) ?? (working ? null : reachFromMessages(messages, now, settled, model, accountId));
 };
 
 const NONE: readonly Message[] = [];
@@ -148,8 +149,9 @@ export function useChatLimit(sessionId: string | null): { reach: LimitReach | nu
   const account = useIdx((s) => s.profiles.find((p) => p.id === profileId) ?? null);
   const usage = useAccountMeta((s) => (profileId ? s.usage[profileId] : undefined));
   const model = useIdx((s) => (sessionId ? s.sessions[sessionId]?.model ?? null : null));
+  const working = useIdx((s) => (sessionId ? s.sessions[sessionId]?.status === 'working' : false));
   const now = useNow(AGENT_ACTIVITY.limitTickMs);
-  return { reach: chatReach(usage, messages, now, model, profileId), account, now };
+  return { reach: chatReach(usage, messages, now, model, profileId, working), account, now };
 }
 
 /** The quiet sidebar tooltip for a chat's dot when its account has reached a limit; undefined otherwise. */

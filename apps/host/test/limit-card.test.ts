@@ -22,18 +22,24 @@ describe('limit card: the host note (IDX-728)', () => {
   it('is finished (always on, not a Labs switch), and every kind it reads has a code list', () => {
     expect(finishedLab(LIMIT_CARD.labId)).toBe(true);
     expect(LABS.features.find((f) => f.id === LIMIT_CARD.labId)).toBeUndefined();
-    expect(Object.keys(LIMIT_CARD.codes).sort()).toEqual(['codex', 'cursor', 'dsh', 'gemini', 'grok', 'kimi', 'opencode']);
+    expect(Object.keys(LIMIT_CARD.codes).sort()).toEqual(['codex', 'cursor', 'dsh', 'gemini', 'grok', 'kimi']);
     // IDX-1269: every chat-view agent but Claude (which writes its own note from rate_limit_event) has a list; none is silently missing.
-    for (const kind of ['codex', 'gemini', 'grok', 'cursor', 'kimi', 'opencode', 'dsh']) expect(LIMIT_CARD.codes[kind]?.length, kind).toBeGreaterThan(0);
+    for (const kind of ['codex', 'gemini', 'grok', 'cursor', 'kimi', 'dsh']) expect(LIMIT_CARD.codes[kind]?.length, kind).toBeGreaterThan(0);
   });
 
-  it.each([['gemini', 'quota'], ['grok', 'quota'], ['cursor', 'rate_limit'], ['cursor', 'plan_blocked'], ['kimi', 'rate_limit'], ['opencode', 'rate_limit'], ['dsh', 'rate_limit']] as const)('%s + %s writes one rejected limit note with no invented reset time', async (kind, code) => {
+  it.each([['gemini', 'quota'], ['grok', 'quota'], ['cursor', 'rate_limit'], ['cursor', 'plan_blocked'], ['kimi', 'rate_limit'], ['dsh', 'rate_limit']] as const)('%s + %s writes one rejected limit note with no invented reset time', async (kind, code) => {
     const { s, d } = await chatAs(kind, on);
     d.crash('Quota exceeded for this account', code);
     const notes = limitNotes(s.id);
     expect(notes).toHaveLength(1);
     expect(notes[0]).toMatchObject({ kind: 'limit', title: LIMIT_CARD.noticeTitle, limitStatus: 'rejected', detail: 'Quota exceeded for this account' });
     expect(notes[0]).not.toHaveProperty('resetsAt');
+  });
+
+  it('IDX-1858: opencode is billed per token, so its rate_limit failure is an ordinary error and no plan-limit note', async () => {
+    const { s, d } = await chatAs('opencode', on);
+    d.crash('Payment Required: Insufficient USD or Diem balance', 'rate_limit');
+    expect(limitNotes(s.id)).toHaveLength(0);
   });
 
   it('writes nothing for other failures, other codes, or a code of another CLI', async () => {
