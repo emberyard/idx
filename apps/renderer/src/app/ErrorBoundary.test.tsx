@@ -4,7 +4,7 @@ import { ErrorBoundary } from './ErrorBoundary';
 
 function Boom({ msg }: { msg: string }): never { throw new TypeError(msg); }
 
-describe('ErrorBoundary and a stale lazy piece (IDX-1859)', () => {
+describe('ErrorBoundary and a stale lazy piece (ticket 1859)', () => {
   afterEach(() => { vi.restoreAllMocks(); sessionStorage.clear(); });
   it('reloads the window for a chunk error and the button reloads for real', () => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined);

@@ -4,7 +4,7 @@ import { installStaleChunkReload, isChunkLoadError, reloadForStaleChunk } from '
 
 const mem = () => { const m = new Map<string, string>(); return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v) }; };
 
-describe('stale chunk reload (IDX-1859)', () => {
+describe('stale chunk reload (ticket 1859)', () => {
   it('knows a failed lazy fetch from other errors', () => {
     expect(isChunkLoadError(new TypeError('Failed to fetch dynamically imported module: idx-app://app/assets/BrowserView-DNJTdbNz.js'))).toBe(true);
     expect(isChunkLoadError(new TypeError('Importing a module script failed.'))).toBe(true);

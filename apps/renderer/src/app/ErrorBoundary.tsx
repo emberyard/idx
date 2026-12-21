@@ -19,7 +19,7 @@ export class ErrorBoundary extends Component<{ children: ReactNode; label: strin
   // ticket 67: every boundary hit becomes an error record (main redacts it) and a calm notice with Details / Report.
   override componentDidCatch(error: Error, info: ErrorInfo) {
     if (useCrashProbe.getState().armed === this.props.label) useCrashProbe.getState().arm(null);
-    // IDX-1859: React catches a lazy piece's failed fetch here, not as an unhandled rejection: one guarded window reload.
+    // ticket 1859: React catches a lazy piece's failed fetch here, not as an unhandled rejection: one guarded window reload.
     if (isChunkLoadError(error)) reloadForStaleChunk({ storage: (() => { try { return window.sessionStorage; } catch { return null; } })(), now: () => Date.now(), reload: () => reloadWindowNow() });
     const stack = [error.stack, info.componentStack].filter(Boolean).join('\n');
     reportError(this.props.label, 'boundary', Object.assign(new Error(error.message), { name: error.name, stack }));

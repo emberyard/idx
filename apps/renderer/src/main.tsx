@@ -12,7 +12,7 @@ document.title = markedWindowTitle(productName());
 initTheme();
 installGlobalErrorHandlers(window); // ticket 67: uncaught errors and rejections become local error records
 
-installStaleChunkReload(window); // IDX-1859: an update replaced the lazy pieces under this window: reload once
+installStaleChunkReload(window); // ticket 1859: an update replaced the lazy pieces under this window: reload once
 
 const root = document.getElementById('root');
 if (!root) throw new Error('missing #root');
