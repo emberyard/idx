@@ -22,6 +22,8 @@ export interface SegmentedProps<V extends string> {
   /** ticket 1832: `flat` = no outer box and no border on the picked segment: the picked one is the same quiet fill as an open panel button (the chat header's Chat | Terminal). */
   look?: 'boxed' | 'flat';
   className?: string;
+  /** ticket 1858: which side a segment's hint opens on (default above; a banner's row sits under its title, so it opens below). */
+  tipSide?: 'top' | 'bottom';
 }
 
 /**
@@ -35,7 +37,7 @@ export interface SegmentedProps<V extends string> {
 /** ticket 1164: text segments; sizes `sm` 28 and `xs` 24 are the control tokens. */
 export const SEGMENTED_VARIANTS = ['text'] as const;
 export const SEGMENTED_SIZE_TOKENS = { sm: 'control-sm', xs: 'control-xs' } as const;
-export function Segmented<V extends string>({ label, options, value, onValueChange, size = 'sm', look = 'boxed', className }: SegmentedProps<V>) {
+export function Segmented<V extends string>({ label, options, value, onValueChange, size = 'sm', look = 'boxed', className, tipSide }: SegmentedProps<V>) {
   const refs = useRef<Record<string, HTMLButtonElement | null>>({});
   const onKeyDown = (e: KeyboardEvent) => {
     const home = e.key === 'Home';
@@ -95,7 +97,7 @@ export function Segmented<V extends string>({ label, options, value, onValueChan
       {options.map((o) => {
         const on = o.value === value;
         return (
-          <Tooltip key={o.value} bare describe={false} label={o.hint ?? ''}>
+          <Tooltip key={o.value} bare describe={false} label={o.hint ?? ''} {...(tipSide ? { side: tipSide } : {})}>
           <button ref={(el) => { refs.current[o.value] = el; }} type="button" role="radio" aria-checked={on} {...(o.testId ? { 'data-testid': o.testId } : {})}
             tabIndex={o.disabled ? -1 : o.value === tabStop ? 0 : -1} aria-description={o.hint} aria-label={o.badge ? `${o.label}, ${o.badge}` : undefined} aria-disabled={o.disabled || undefined} onClick={() => { if (!o.disabled) onValueChange(o.value); }}
             className={cn('inline-flex min-w-0 items-center rounded-sm border border-transparent px-2 font-medium whitespace-nowrap transition-quick focus-ring-inset',

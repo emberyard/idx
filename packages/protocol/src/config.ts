@@ -12075,8 +12075,9 @@ const LIMIT_RESUME_OVERDUE_HOURS = 12;
 export const LIMIT_CARD = {
   labId: 'chats.limit-card',
   /** Failure codes that mean "a limit was reached", per chat kind (the host writes a `limit` notice for them). */
+  // IDX-1858: OpenCode is billed per token through the person's own provider key (no plan window, no reset), so its 429 / no-balance failure stays an ordinary error with Retry, never the plan-limit card.
   // IDX-1269: every agent of the chat view. Claude writes its own notice from `rate_limit_event`; Antigravity's chat view is a Gemini-kind chat.
-  codes: { gemini: ['quota'], grok: ['quota'], cursor: ['rate_limit', 'plan_blocked'], codex: ['rate_limit'], kimi: ['rate_limit'], opencode: ['rate_limit'], dsh: ['rate_limit'] } as Readonly<Record<string, readonly string[]>>,
+  codes: { gemini: ['quota'], grok: ['quota'], cursor: ['rate_limit', 'plan_blocked'], codex: ['rate_limit'], kimi: ['rate_limit'], dsh: ['rate_limit'] } as Readonly<Record<string, readonly string[]>>,
   /** Where no limit signal is read: said in the PR, never guessed. */
   notDetected: ['Antigravity in the terminal', 'terminal chats (any agent)', 'shell'] as const,
   /** The notice row's title; the card names the window from it (`Usage` when the CLI names none). */
