@@ -65,6 +65,7 @@ import { carriedFirst } from '../context/fork-pack.js';
 import { cliTitle, importedTitle, shortTitle, titleParts } from '../projects/chat-title.js';
 import { newId } from '../util/ids.js';
 import { DeltaBatcher } from './delta-batcher.js';
+import { LivePartials } from './live-partials.js';
 import { ModelCache, toModelInfo } from './model-cache.js';
 import { modelIfListed, type LastUsedStore } from './last-used.js';
 import { geminiModelName } from '@idx/protocol/model-names';
@@ -421,6 +422,8 @@ interface LiveDriver {
   detach: () => void;
   /** Coalesces this driver's streaming deltas (PERF.deltaBatchMs); flushed before any other event of the session. */
   deltas: DeltaBatcher;
+  /** IDX-1866: a lifecycle stop is ending THIS driver: what it says while it goes down is not the chat's state. A newer driver is not affected. */
+  quiet?: boolean;
   /** Set by the contract's `paused` event (terminal handoff); cleared by a successful resume. */
   paused: boolean;
   /** IDX-46: the `claude` this driver spawns; a driver built for another path is replaced on the next launch. */
@@ -597,6 +600,8 @@ export class SessionService {
   private readonly mergedShared: SharedResult<MergedChat[]>;
   private readonly resultReader: ChatResultReader;
   private readonly live = new Map<string, LiveDriver>();
+  /** IDX-1870: the message each live chat is still writing (memory only). */
+  private readonly partials = new LivePartials();
   /** IDX-235: when each live CLI process started (scheduled jobs live inside it). */
   private readonly liveSince = new Map<string, number>();
   /** IDX-1567: the installed CLI version the host knew when each live CLI process started (absent = not known then). */
@@ -687,7 +692,6 @@ export class SessionService {
   /** IDX-157: when each chat was last used (send, an event from its CLI, a start); idle = now minus this. */
   private readonly lastUsed = new Map<string, number>();
   /** IDX-157: chats being stopped for the lifecycle (idle, cap, release): their stop never changes the chat's status. */
-  private readonly quietStops = new Set<string>();
   private lifecycleTimer: ReturnType<typeof setInterval> | null = null;
   /** One idle check at a time: a slow stop must not start the next check on top of itself. */
   private lifecycleInFlight = false;
@@ -1353,13 +1357,18 @@ export class SessionService {
   /** IDX-700: the search index (Settings > Data, ⌘K's "still building" line). */
   searchIndex(): ChatSearchIndex { return this.store.search; }
 
-  messages(id: string, opts: { beforeTs?: number | undefined; beforeId?: string | undefined; limit?: number | undefined } = {}): { messages: Message[]; pendingPermissions: Permission[] } {
+  messages(id: string, opts: { beforeTs?: number | undefined; beforeId?: string | undefined; limit?: number | undefined; live?: boolean | undefined } = {}): { messages: Message[]; pendingPermissions: Permission[] } {
     this.get(id);
-    const page = this.store.listMessages(id, { beforeTs: opts.beforeTs, beforeId: opts.beforeId, limit: opts.limit ?? MESSAGE_PAGE_SIZE });
+    const limit = opts.limit ?? MESSAGE_PAGE_SIZE;
+    const newest = opts.beforeTs === undefined && opts.beforeId === undefined;
+    // IDX-1870: a window's page also carries what is still being written. Held deltas leave first, so none of them arrives after this reply.
+    if (opts.live) this.live.get(id)?.deltas.flush();
+    const stored = this.store.listMessages(id, { beforeTs: opts.beforeTs, beforeId: opts.beforeId, limit });
+    const page = opts.live && newest ? this.partials.merge(id, stored, stored.length >= limit) : stored;
     // IDX-199: what is still waiting for the agent shows after a reload too (it is not a stored message yet).
     // IDX-505: a CLI with its own queue (Grok) keeps the line in order: a reload shows each message's place in it (0 = runs next).
     const own = isSendingKind(this.get(id).kind) && SEND_MODE[this.get(id).kind as SendingKind] === 'native-queue';
-    const waiting = opts.beforeTs === undefined && opts.beforeId === undefined
+    const waiting = newest
       ? this.store.outboxQueued(id).map((e, i) => (own && e.heldBy === 'cli' ? { ...this.queuedMessage(e), queuePosition: i } : this.queuedMessage(e))) : [];
     return { messages: [...page, ...waiting], pendingPermissions: this.store.pendingPermissions(id).map((p) => this.withRisk(p)) };
   }
@@ -2221,17 +2230,21 @@ export class SessionService {
       // (27 Oct: this guard killed Grok 8 s after "Stop and send", mid-way through the queued message, and labelled it "Stopped by you".)
       if (this.promptSeq.get(id) !== seq || !this.stopRequested.has(id)) return;
       this.deps.log(`session ${id}: still Working ${WORKING_WATCHDOG.stopGraceMs} ms after Stop; stopping its CLI`);
+      const stopped = this.live.get(id);
       void this.quietStop(id, 'Stop did not end the turn').catch((err) => this.deps.log(`stop guard for ${id} failed`, err)).finally(() => {
-        this.endStuckWorking(id, 'Stop did not end the turn');
+        // IDX-1866: a message sent while the old CLI was ending started a new one: that one's state and queue stand.
+        const current = this.live.get(id);
+        this.endStuckWorking(id, 'Stop did not end the turn', current !== undefined && current !== stopped);
       });
     }, WORKING_WATCHDOG.stopGraceMs);
     t.unref?.();
   }
 
   /** IDX-561: the chat is idle now; the turn's "Stopped by you" row is added when the person asked, queued messages go back to the box. */
-  private endStuckWorking(id: string, why: string): void {
+  private endStuckWorking(id: string, why: string, newerRunning = false): void {
     this.deps.log(`session ${id}: ${why}; idle`);
     if (this.stopRequested.delete(id)) this.noteStopped(id);
+    if (newerRunning) return;
     this.setStatus(id, 'idle');
     this.returnQueued(id, SENDING.returned.exited);
   }
@@ -3716,8 +3729,8 @@ export class SessionService {
     // IDX-227: a rewind to the very first prompt starts the new chat empty (no earlier history to continue from).
     if (!o.fresh) this.store.copyMessages(source.id, session.id, o.before);
     this.graduateIfMany(session.projectId, session.kind);
-    // IDX-62: the fork's CLI never ran the source's tasks; copied "running" rows would never end.
-    this.store.stopStaleTasks('Not part of this fork', this.deps.now(), session.id);
+    // IDX-62 / IDX-1866: the fork's CLI never ran the source's tasks, jobs or `!` commands; copied "running" rows would never end.
+    this.store.settleCopiedRuns(TASK_ENDS.notInFork, this.deps.now(), session.id);
     this.emit(session.id, { type: 'session', session: this.get(session.id) });
     try {
       await this.launch(session, o.fresh ? { kind: 'start' } : { kind: 'resume', providerSessionId: source.providerSessionId, fork: true, ...(o.at ? { at: o.at } : {}) });
@@ -3801,6 +3814,13 @@ export class SessionService {
     // IDX-398: detached jobs outlive the CLI and IDX: the ones still marked running are watched again (gone ones end now).
     this.jobs.adopt(this.store.runningJobMessages());
     return ids;
+  }
+
+  /** IDX-1866: once per data folder, rows copied by older forks that still say Running are settled. Run off the start path. */
+  settleOldCopiedRuns(): void {
+    if (this.store.ledgerGet(TASK_ENDS.copiedSettledKey) !== undefined) return;
+    for (const m of this.store.settleCopiedRuns(TASK_ENDS.notInFork, this.deps.now())) this.emit(m.sessionId, { type: 'message', message: m });
+    this.store.ledgerSet(TASK_ENDS.copiedSettledKey, String(this.deps.now()));
   }
 
   async stopProject(projectId: string): Promise<void> {
@@ -4058,14 +4078,24 @@ export class SessionService {
    */
   async release(id: string, opts: { force?: boolean } = {}): Promise<{ stopped: boolean; reason?: string | undefined }> {
     this.get(id);
+    // IDX-1866: Stop chat hands every waiting message back to the message box, before the first wait, so nothing held can be sent on its own.
+    if (opts.force) this.returnForStop(id);
     await this.shellRuns.stopSession(id); // IDX-357: closing the chat ends the `!` commands it started
+    if (opts.force) this.returnForStop(id); // what was sent while the commands ended
     if (!this.live.has(id)) return { stopped: false, reason: 'not running' };
     const busy = this.busyReason(id);
     if (busy && !opts.force) return { stopped: false, reason: busy };
     const working = this.get(id).status === 'working';
     await this.quietStop(id, opts.force ? 'stopped from Diagnostics' : 'chat closed');
-    if (working) this.setStatus(id, 'idle');
+    // A message sent while the old CLI was ending started a new one: that one's state stands.
+    if (working && !this.live.has(id)) this.setStatus(id, 'idle');
     return { stopped: true };
+  }
+
+  /** IDX-1866: what IDX and the agent's own queue hold goes back to the message box; the agent's queue is emptied so it cannot start on the way down. */
+  private returnForStop(id: string): void {
+    this.returnQueued(id, SENDING.returned.stopped);
+    this.live.get(id)?.driver.takeQueued?.();
   }
 
   /**
@@ -4163,14 +4193,17 @@ export class SessionService {
 
   /** A lifecycle stop: the whole process group ends, the chat's status and history stay as they are. */
   private async quietStop(id: string, why: string): Promise<void> {
-    if (!this.live.has(id)) return;
-    this.quietStops.add(id);
-    try {
-      await this.stop(id, why);
-      this.deps.log(`session ${id}: CLI stopped (${why}); the next message resumes it`);
-    } finally {
-      this.quietStops.delete(id);
-    }
+    const entry = this.live.get(id);
+    if (!entry) return;
+    entry.quiet = true;
+    await this.stop(id, why);
+    this.deps.log(`session ${id}: CLI stopped (${why}); the next message resumes it`);
+  }
+
+  /** IDX-1866: this driver no longer speaks for the chat (it is being stopped quietly, or a newer driver has taken over). */
+  private outOfDate(sessionId: string, entry: LiveDriver): boolean {
+    const current = this.live.get(sessionId);
+    return entry.quiet === true || (current !== undefined && current !== entry);
   }
 
   // ---- internals ----
@@ -4508,12 +4541,17 @@ export class SessionService {
     };
     const offs = [
       on('message', (m) => { this.touch(sessionId); this.notePromptStarted(sessionId, m); this.onMessage(sessionId, m, entry.launchedAs); }),
-      on('delta', (d) => { this.firstToken(sessionId); this.turnSnaps.activity(sessionId); deltas.push(d); }),
+      on('delta', (d) => {
+        this.firstToken(sessionId);
+        this.turnSnaps.activity(sessionId);
+        this.partials.delta(sessionId, d, this.deps.now(), (mid) => this.store.getMessage(mid) !== undefined);
+        deltas.push(d);
+      }),
       on('permission', (p) => this.onPermission(sessionId, p)),
       on('permissionResolved', (r) => this.onPermissionResolved(sessionId, r.id, r.resolvedAs)),
       on('status', (st) => {
         // IDX-157: a lifecycle stop leaves the chat as it was ("done" stays done); it only frees the process.
-        if (this.quietStops.has(sessionId)) return;
+        if (this.outOfDate(sessionId, entry)) return;
         this.touch(sessionId);
         const was = this.store.getSession(sessionId)?.status;
         if (st.status === 'working' && was !== 'working') { this.stopRequested.delete(sessionId); this.store.ledgerSet(`${RESTART_RESUME.ledger.stopPrefix}${sessionId}`, undefined); }
@@ -4528,6 +4566,7 @@ export class SessionService {
         // IDX-63: a turn IDX ran is over: remember where the transcript stands (outside changes show as a moved leaf).
         // IDX-625: the turn's end snapshot (every CLI); a wait on a permission is still the same turn.
         if (st.status === 'idle' || st.status === 'done' || st.status === 'error') {
+          this.partials.clear(sessionId);
           this.workerBatch.endTurn(sessionId);
           const ended = this.turnSnaps.endTurn(sessionId);
           // IDX-1166 (decision 12): a CLI that reported no file edits still gets its turn's files, read from the shadow store.
@@ -4543,6 +4582,7 @@ export class SessionService {
         }
       }),
       on('messageRemoved', (r) => {
+        this.partials.drop(sessionId, r.id);
         this.emit(sessionId, { type: 'message_removed', messageId: r.id });
         // IDX-199: withdrawn by the user = gone; any other removal means the agent never read it: it comes back, never dropped.
         if (this.withdrawn.has(r.id)) return;
@@ -4565,7 +4605,7 @@ export class SessionService {
         this.setPhone(sessionId, { status: 'off' });
       }),
       on('failure', (f) => {
-        if (this.quietStops.has(sessionId)) return;
+        if (this.outOfDate(sessionId, entry)) return;
         this.deps.metrics?.count('errors.session');
         this.deps.recordError?.(f.message, sessionId);
         this.deps.incident?.('send-failed', `failure.${failureClassOf(f)}`, { sessionId, projectId: this.store.getSession(sessionId)?.projectId });
@@ -4596,7 +4636,7 @@ export class SessionService {
       on('usage', (info) => { this.deps.accountSignals?.usage(entry.launchedAs ?? this.get(sessionId).profileId, info); }),
       on('account', (info) => { this.deps.accountSignals?.account(entry.launchedAs ?? this.get(sessionId).profileId, info); }),
     ];
-    entry.detach = () => { for (const off of offs) off(); deltas.flush(); deltas.dispose(); };
+    entry.detach = () => { for (const off of offs) off(); deltas.flush(); deltas.dispose(); this.partials.clear(sessionId); };
     this.live.set(sessionId, entry);
     this.noteStartedWith(sessionId);
     this.liveSince.set(sessionId, this.deps.now()); // IDX-235: jobs the agent scheduled before this CLI started died with the old one
@@ -4629,6 +4669,7 @@ export class SessionService {
       if (extra && !m.queued) this.pendingParts.delete(m.id);
     }
     // Partial (streaming) and queued (not yet delivered, IDX-63) messages are shown, never stored.
+    if (m.partial && !m.queued) this.partials.set(message); else this.partials.drop(sessionId, m.id);
     if (m.queued) {
       // IDX-199: written down the moment it is accepted, removed the moment the agent has read it.
       const text = m.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n');

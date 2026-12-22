@@ -27,6 +27,10 @@ export interface SessionEventQueue {
   dispose(): void;
 }
 
+const queues = new Set<() => void>();
+/** ticket 1870: a history page already holds the events that arrived before it: apply them first, so no held delta is added to it twice. */
+export const flushSessionEvents = (): void => { for (const f of queues) f(); };
+
 /**
  * Streaming deltas and messages arrive many times a frame (a reply streaming, a burst of history after a
  * resume); applying each one re-renders the transcript and lays the window out again. They are held and
@@ -39,6 +43,7 @@ export function createSessionEventQueue(apply: (batch: SessionEvent[]) => void, 
   const unschedule = () => { for (const c of cancels) c(); cancels = []; };
   const take = (): SessionEvent[] => { const out = pending; pending = []; unschedule(); return out; };
   const flush = () => { if (pending.length > 0) apply(take()); };
+  queues.add(flush);
   return {
     push(ev) {
       if (!batched(ev)) { apply([...take(), ev]); return; }
@@ -49,6 +54,6 @@ export function createSessionEventQueue(apply: (batch: SessionEvent[]) => void, 
       if (cancels.length === 0) cancels = [scheduler.frame(flush), scheduler.fallback(flush)];
     },
     flush,
-    dispose() { pending = []; unschedule(); },
+    dispose() { pending = []; unschedule(); queues.delete(flush); },
   };
 }

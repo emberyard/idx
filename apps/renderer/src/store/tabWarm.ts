@@ -1,4 +1,5 @@
 import { HISTORY, TAB_WARM } from '#config';
+import { flushSessionEvents } from './eventQueue';
 import type { HostClient } from '../host/rpc';
 import { mergePage } from './hydrate';
 import { projectSessions } from './selectors';
@@ -113,6 +114,7 @@ export function createTabWarmer(client: HostClient, store: IdxStore, opts?: { de
     if (store.getState().messagesLoad[sid]?.status === 'ready') { touch(projectId); return; }
     let page;
     try { page = await client.call('session.messages', { sessionId: sid, limit: HISTORY.pageSize }); } catch { return; }
+    flushSessionEvents();
     if (cancelled(mine) || store.getState().messagesLoad[sid]?.status === 'ready') return;
     let wrote = false;
     store.setState((s) => {

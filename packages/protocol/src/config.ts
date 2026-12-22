@@ -6454,6 +6454,11 @@ export const LONG_CHAT = {
 export const TASK_ENDS = {
   /** The chat's CLI ended (stopped, crashed or closed for being idle): the subagents and background shells it ran ended with it. */
   cliEnded: 'Ended when its agent stopped',
+  /** A row copied into a fork: the fork's chat never ran it. */
+  notInFork: 'Not part of this fork',
+  /** IDX-1866: how long after start the one-time pass over rows copied by older forks runs, and the key that records it ran. */
+  copiedSettleDelayMs: 25_000,
+  copiedSettledKey: 'idx.copiedRunsSettled',
 } as const;
 
 export const STUCK_JOBS = {
@@ -10471,6 +10476,8 @@ export function shortcutAccelerator(keys: string, platform = 'darwin'): string {
 export const PERF = {
   /** Host: streaming text deltas of one message inside this window leave as a single `delta` event (≈ one frame). */
   deltaBatchMs: 16,
+  /** Host: the messages still being written that `session.messages` adds (memory only): at most this many per chat, each up to this much text. */
+  livePartials: { perChat: 8, maxChars: 2_000_000 },
   /** Host: eager resumes on start run at most this many at a time (each one spawns a CLI process). */
   eagerResumeConcurrency: 2,
   /** Renderer: deltas are applied once per animation frame; this timer flushes them when rAF is throttled (hidden window). */
@@ -10688,6 +10695,8 @@ export const NO_ANSWER = {
     silent: 'No answer yet. The agent has written nothing since your message.',
     retry: 'Retry',
     retryHint: 'Stop the reply if it is still running and send the same message again',
+    /** IDX-1870: Retry was pressed and the Mac says a step is running. */
+    confirmStop: 'A step is still running. Stop it and send again?',
     working: 'Retrying…',
   },
 } as const;
