@@ -167,7 +167,7 @@ export function UsageTab({ filters, set, query, nonce, now, enabled, health }: {
       {data && !empty && bars.length >= 2 && bars.filter((b) => b.turns > 0).length >= 2 ? <Daily bars={bars} forceTurns /> : null}
       {data && !empty && bars.length >= 2 && bars.filter((b) => b.turns > 0).length < 2 ? <p data-testid="activity-daily-sparse" className="type-meta text-muted-foreground">{C.dailySparse(bars.filter((b) => b.turns > 0).length)}</p> : null}
       {data ? <Coverage data={data} /> : null}
-      <LedgerHealth health={health} now={now} />
+      <LedgerHealth health={health} now={now} onChangeLimit={() => actions.openSettings('data', { reveal: { key: 'usageArchiveCapGb' } })} />
       {data && !empty && t && t.costCliUsd === null && t.turns > 0 ? <p className="type-meta text-muted-foreground"><NotReported /> {C.noneReported}</p> : null}
     </div>
   );

@@ -80,6 +80,8 @@ export const events = {
   'agentUpdates.changed': z.object({ state: AgentUpdatesState }),
   /** IDX-1446: memory pressure is critical and the agents running fill the limit; another one is starting (once per cooldown). */
   'memory.low': z.object({ agents: z.number().int().nonnegative(), maxLive: z.number().int().positive() }),
+  /** ticket 1867: free disk space is under a threshold (sent again at each check while it stays low; a window shows it once). */
+  'disk.low': z.object({ level: z.enum(['low', 'very-low']), freeBytes: z.number().nonnegative(), appBytes: z.number().nonnegative().nullable(), parts: z.array(z.object({ label: z.string(), bytes: z.number().nonnegative() })) }),
   /** Ticket 521: a warning or error kept repeating (once per message per cooldown). */
   'health.notice': HealthNotice,
   /** IDX-729: a main chat's children changed (state, queue, result). */

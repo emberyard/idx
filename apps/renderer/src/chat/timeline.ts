@@ -1,4 +1,5 @@
 import { AGENT_ACTIVITY, APPROVALS, STEP_ROWS, CHAT_LINKS, CLI_MARKUP, COMPACT_ROW, EMPTY_REPLIES, UNACTED_TURN, INTERRUPT, PROVENANCE, RESTART_RESUME, THINKING_SWITCH, LIMIT_CONTINUE_COPY, MODELS, TRANSCRIPT_REPAIR } from '#config';
+import { DISK_SPACE } from '@idx/protocol/config-disk-space';
 import { isRunningWork } from './runningWork';
 import { formatTokens } from '../lib/format';
 import { isHookBlockNotice, sameBlock } from './hookBlock';
@@ -385,7 +386,7 @@ function userItem(m: Message, names?: ReadonlyMap<string, string>): TimelineItem
     text: m.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n'),
     images,
     ...(note?.type === 'notice' ? { note: note.title, ...(note.tone ? { noteTone: note.tone } : {}) } : {}),
-    ...(warning && images.length > 0 ? { held: true as const } : {}),
+    ...(warning && images.length > 0 && !(warning.type === 'notice' && warning.title === DISK_SPACE.copy.notSaved) ? { held: true as const } : {}),
     ...(images.length > 0 && names ? { imageNames: images.map((p) => names.get(p) ?? baseName(p)) } : {}),
     ...(m.queued ? { queued: true as const, queuedAs: m.queuedAs ?? 'next', heldBy: m.heldBy ?? 'cli', ...(m.queuePosition !== undefined ? { queuePosition: m.queuePosition } : {}) } : {}),
     ...(m.delivered && !m.queued ? { delivered: true as const } : {}),

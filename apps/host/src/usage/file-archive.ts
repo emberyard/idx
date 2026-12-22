@@ -3,6 +3,7 @@ import { cpus, loadavg } from 'node:os';
 import { mkdir, open, stat, truncate } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { USAGE_LEDGER_STORE } from '@idx/protocol/config-usage-ledger';
+import { DISK_SPACE } from '@idx/protocol/config-disk-space';
 import type { Db } from '../db/database.js';
 import { listChatFiles, type ChatFile, type RecallHomes } from '../recall/sources.js';
 
@@ -33,6 +34,8 @@ export interface ArchiveDeps {
   homes: () => RecallHomes;
   skip?: (() => ReadonlySet<string>) | undefined;
   busy?: (() => boolean) | undefined;
+  /** ticket 1867: true while free disk space is low: nothing new is copied. */
+  lowSpace?: (() => boolean) | undefined;
   list?: ((skip: ReadonlySet<string>) => Promise<ChatFile[]>) | undefined;
   sleep?: ((ms: number) => Promise<void>) | undefined;
 }
@@ -51,6 +54,7 @@ export class FileArchive {
   #stopped = false;
   #lastAt: number | null = null;
   #capReached = false;
+  #lowSpace = false;
 
   constructor(private readonly d: ArchiveDeps) {}
 
@@ -92,6 +96,7 @@ export class FileArchive {
 
   /** The one plain line to show when the limit stopped the copying (null otherwise). */
   capLine(): string | null {
+    if (this.#lowSpace) return DISK_SPACE.copy.archivePaused;
     if (!this.#capReached) return null;
     const cap = this.d.capBytes();
     return USAGE_LEDGER_STORE.copy.capReached((this.stats().bytes / 1e9).toFixed(1), Math.round(cap / 1e9));
@@ -119,6 +124,7 @@ export class FileArchive {
     let used = this.stats().bytes;
     const cap = this.d.capBytes();
     this.#capReached = false;
+    this.#lowSpace = false;
     // IDX-1681: a file that has not changed is skipped with a hash and a lookup and no pause, so a long list was one unbroken stretch of the host's thread.
     // The walk gives the thread back after every `work.sliceMs`.
     let sliceAt = Date.now();
@@ -130,6 +136,7 @@ export class FileArchive {
       const held = this.#latest(key);
       if (held && held.bytes === f.size) continue; // unchanged
       const need = held && f.size > held.bytes ? f.size - held.bytes : f.size;
+      if (this.d.lowSpace?.()) { this.#lowSpace = true; out.stopped = true; break; }
       if (used + need > cap) { this.#capReached = true; out.skippedForCap++; continue; }
       if (busy()) await this.#pause(W.busyPauseMs);
       try {
