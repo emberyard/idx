@@ -889,7 +889,7 @@ export function registerCoreHandlers(
   server.handle('search.status', () => s.sessions.searchIndex().status());
   server.handle('search.setEnabled', (p) => s.sessions.searchIndex().setEnabled(p.enabled));
   server.handle('search.rebuild', () => s.sessions.searchIndex().rebuild());
-  server.handle('session.messages', (p) => s.sessions.messages(p.id, { beforeTs: p.beforeTs, beforeId: p.beforeId, limit: p.limit }));
+  server.handle('session.messages', (p) => s.sessions.messages(p.id, { beforeTs: p.beforeTs, beforeId: p.beforeId, limit: p.limit, live: true }));
 
   server.handle('attention.list', () => s.attention.list());
   server.handle('attention.dismiss', (p) => {

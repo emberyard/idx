@@ -35,6 +35,15 @@ export const emptyCore = (): CoreState => ({ projects: [], sessions: {}, attenti
 
 export const chatOf = (s: Pick<CoreState, 'chats'>, id: string): ChatState => s.chats[id] ?? EMPTY_CHAT;
 
+/** A `delta` added to the end of a row that is still being written. */
+export function continued(m: Message, kind: 'text' | 'thinking', text: string): Message {
+  const parts = m.parts.slice();
+  const last = parts.at(-1);
+  if (last && last.type === kind) parts[parts.length - 1] = { ...last, text: last.text + text };
+  else parts.push({ type: kind, text });
+  return { ...m, parts };
+}
+
 /** One host `session.event`, applied to what the phone holds. */
 export function applySessionEvent(s: CoreState, sessionId: string, e: SessionEvent): Partial<CoreState> {
   const c = chatOf(s, sessionId);
@@ -46,9 +55,13 @@ export function applySessionEvent(s: CoreState, sessionId: string, e: SessionEve
       const messages = i >= 0 ? c.messages.map((m, j) => (j === i ? e.message : m)) : [...c.messages, e.message];
       return put({ ...c, messages, streaming });
     }
-    case 'delta':
+    case 'delta': {
+      // IDX-1870: a page read mid-turn holds the message being written (`partial`): the stream continues on that row.
+      const open = c.messages.find((m) => m.id === e.messageId && m.partial);
+      if (open) return put({ ...c, messages: c.messages.map((m) => (m === open ? continued(m, e.kind, e.text) : m)) });
       if (e.kind !== 'text') return {};
       return put({ ...c, streaming: { ...c.streaming, [e.messageId]: (c.streaming[e.messageId] ?? '') + e.text } });
+    }
     case 'message_removed':
       return put({ ...c, messages: c.messages.filter((m) => m.id !== e.messageId) });
     case 'permission': {
