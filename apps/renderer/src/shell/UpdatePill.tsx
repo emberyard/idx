@@ -1,4 +1,4 @@
-import { RENDERER, UPDATE_PILL } from '#config';
+import { NIGHTLY_CHANNEL, RENDERER, UPDATE_PILL } from '#config';
 import { RotateCw, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { preload, type UpdateStatus } from '../host/preload';
@@ -47,7 +47,7 @@ export function UpdatePill({ compact = false }: { compact?: boolean }) {
   };
   // ticket 1363 (Nightly): Restart was clicked but the update did not install. Say why in plain words and offer "Try again".
   const failed = status.applyError;
-  const label = failed ? UPDATE_PILL.notApplied(version) : UPDATE_PILL.label(version);
+  const label = status.restartOnly ? NIGHTLY_CHANNEL.words.olderBuild : failed ? UPDATE_PILL.notApplied(version) : UPDATE_PILL.label(version);
   // ticket 1191: the hover text is the kit tooltip (the notes are also the pill's description).
   const hint = [compact || failed ? label : '', failed ?? '', ...(status.notes ?? [])].filter(Boolean).join('\n');
   return (
