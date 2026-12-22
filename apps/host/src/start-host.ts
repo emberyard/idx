@@ -1,10 +1,11 @@
 import { randomBytes } from 'node:crypto';
+import { FinishNotices } from './attention/finish-notices.js';
 import { accessSync, chmodSync, constants, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { EMAIL } from '@idx/protocol/config-email';
 import { execFileSync } from 'node:child_process';
 import { cpus, homedir, hostname, loadavg } from 'node:os';
 import { fileURLToPath } from 'node:url';
-import { TASK_ENDS,
+import { FINISH_NOTICE, TASK_ENDS,
   CONNECTIONS, DATA_PERMISSIONS, DEFAULT_PROFILE_ID, EAGER_RESUME_COUNT, ENV_INSECURE_SECRETS, insecureSecretsAllowed, DEFAULT_SESSION_TITLE, ENV_PHONE_DIR, ENV_PHONE_LOOPBACK_PAIRING, ENV_PHONE_DEFAULT_OFF, ENV_PHONE_PUSH_TEST_ORIGIN, HOST_BIND_ADDRESS, PHONE_REMOTE, PHONE_USAGE, HOST_PORT, HOST_TOKEN_BYTES, PROTOCOL_VERSION, USAGE_READERS,
   idxPaths, idxPathsFromRoot, hostUrl, type IdxPaths,
 } from '@idx/protocol/config';
@@ -967,6 +968,29 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     limitHit: (id, hit) => { arming.current = true; try { limitResume.limitHit(id, hit); } finally { arming.current = false; } },
     parentOf: (id) => { const row = orchestrationRef?.mainOf(id); return row ? { mainId: row.mainId, task: row.task } : undefined; },
   });
+  // IDX-1883: one "finished" notice per message the person sent, told once the chat is quiet. The Mac, the phone and email all read this.
+  let chatAgentsRef: ChatAgentsService | null = null;
+  const settleFromEnv = Number(process.env[FINISH_NOTICE.envSettleMs]);
+  const finishNotices = new FinishNotices({
+    now, log: (m, e) => log(m, e),
+    ...(Number.isFinite(settleFromEnv) && settleFromEnv > 0 ? { settleMs: settleFromEnv } : {}),
+    look: (id) => {
+      try {
+        const s = sessions.get(id);
+        return s.archived ? null : { status: s.status, projectId: s.projectId, unread: attention.list().some((a) => a.sessionId === id && a.kind === 'done') };
+      } catch { return null; }
+    },
+    holding: (id) => {
+      const own = sessions.jobs.snapshot().filter((j) => j.sessionId === id && j.proven);
+      const detached = chatAgentsRef?.runningBySession().get(id);
+      return {
+        helpers: own.some((j) => j.helper) || (detached?.agents ?? 0) > 0 || (orchestrationRef?.runningWorkers(id) ?? 0) > 0,
+        jobs: own.some((j) => !j.helper && !j.endless) || (detached?.jobs ?? 0) > 0,
+      };
+    },
+    reply: (id) => sessions.lastReply(id),
+    send: (n) => deps.broadcast('chat.finished', n),
+  });
   sessions = new SessionService({
     master,
     // IDX-1608: the fresh-start service is built after the session service; these three forward to it (absent until then).
@@ -995,7 +1019,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
         return monthStopApplies(monthUsd, limits) ? SPEND_ALERTS.copy.stopped(formatUsd(monthUsd), formatUsd(limits.monthUsd)) : null;
       } catch { return null; }
     },
-    drivers, workChanged: () => keepAwake.refresh(), restartCarriedOn: (ids) => deps.broadcast('restart.carriedOn', { sessionIds: [...ids], at: now() }), restartCutOffChanged: (at) => deps.broadcast('restart.cutOffChanged', { at }), accountAtLimit: (profileId) => resetForResume?.(profileId) !== undefined, agentGone: (agent) => agentCannotRun(agent), agentOff, agentsKnown: () => agentsKnown(), approvals, projects, profiles, attention, snooze, limitResume, limitContinue, orchestration: { statusChanged: (id, st) => orchestrationRef?.statusChanged(id, st), isChild: (id) => orchestrationRef?.isChild(id) ?? false }, memory, contextChanges, settings, rules, labs, answersOnly: (sessionId, tool, input) => answersOnlyGate?.(sessionId, tool, input) ?? null, ...(options.claudePreflight ? { claudeCli, geminiCli, grokCli, cursorCli, kimiCli, codexCli, opencodeCli, dshCli } : {}), ...(modelProbe ? { modelProbe } : {}), ...(options.claudePreflight ? { claudeVersion: () => claudeCli.currentVersion() } : {}), ...(titleCall ? { titleCall } : {}),
+    drivers, finish: finishNotices, workChanged: () => keepAwake.refresh(), restartCarriedOn: (ids) => deps.broadcast('restart.carriedOn', { sessionIds: [...ids], at: now() }), restartCutOffChanged: (at) => deps.broadcast('restart.cutOffChanged', { at }), accountAtLimit: (profileId) => resetForResume?.(profileId) !== undefined, agentGone: (agent) => agentCannotRun(agent), agentOff, agentsKnown: () => agentsKnown(), approvals, projects, profiles, attention, snooze, limitResume, limitContinue, orchestration: { statusChanged: (id, st) => orchestrationRef?.statusChanged(id, st), isChild: (id) => orchestrationRef?.isChild(id) ?? false }, memory, contextChanges, settings, rules, labs, answersOnly: (sessionId, tool, input) => answersOnlyGate?.(sessionId, tool, input) ?? null, ...(options.claudePreflight ? { claudeCli, geminiCli, grokCli, cursorCli, kimiCli, codexCli, opencodeCli, dshCli } : {}), ...(modelProbe ? { modelProbe } : {}), ...(options.claudePreflight ? { claudeVersion: () => claudeCli.currentVersion() } : {}), ...(titleCall ? { titleCall } : {}),
     // IDX-63: real Claude settings only where a real CLI runs (tests and fake-driver runs pass their own or none).
     ...(options.claudeDefaults ? { claudeDefaults: options.claudeDefaults } : {}),
     ...(options.checkTranscripts ? { checkTranscripts: true } : {}),
@@ -1454,7 +1478,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   const browserDrive = new BrowserDriveHub({ broadcast: (event) => deps.broadcast('browser.drive', event) });
   const acpAgents = new AcpAgentService({ db, now, profiles });
   // IDX-1399: agents and jobs a chat started on its own (they carry its IDX_CHAT_ID), outside its CLI and the jobs IDX already watches.
-  const chatAgents = new ChatAgentsService({
+  const chatAgents = chatAgentsRef = new ChatAgentsService({
     now, log: (m) => log(m),
     // A chat of this data folder whose project the Labs switch allows (read at every scan and before Stop).
     knownChat: (id) => { const s = snoozeStore.getSession(id); return s !== undefined && labs.allows(CHAT_AGENTS.labId, { projectId: s.projectId }); },
@@ -1593,7 +1617,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     accountOf: (sessionId) => { try { const s = sessions.get(sessionId); return s.profileId ? profiles.get(s.profileId).label : null; } catch { return null; } },
   });
   void eventMailer.checkRelease();
-  broadcastTap = (event, payload) => { phone.push.observe(event, payload); time.observe(event, payload); eventMailer.observe(event, payload); signals.observe(event, payload, signalAgentOf); work.observe(event, payload); };
+  broadcastTap = (event, payload) => { finishNotices.observe(event, payload); phone.push.observe(event, payload); time.observe(event, payload); eventMailer.observe(event, payload); signals.observe(event, payload, signalAgentOf); work.observe(event, payload); };
   phonePushRef = phone.push;
   phoneReachRef = () => phone.reachable();
   phoneBaseRef = async () => { const st = await phone.status(false); return st.tailscale.running && st.tailscale.serving === true && st.tailscale.dnsName ? `https://${st.tailscale.dnsName}` : null; };
@@ -1743,6 +1767,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     // IDX-38: real CLIs → Gemini chats over ACP; the fake-driver/test host keeps terminal-only Gemini.
     ...(options.claudePreflight ? { geminiCli } : {}),
   }, {
+    onPersonLine: (terminalId) => { sessions.terminalPerson(terminalId); },
     onTerminalOpened: (projectId) => { usage.recordEvent('terminal', 'terminal.open', { projectId }); },
     // IDX-1446: a Claude terminal is an agent like a chat: warn first at critical memory, then stop idle chat CLIs over the limit.
     onAgentTerminal: async (terminalId) => { await sessions.makeRoom(); lifecycle.agentStarting?.({ terminalId }); },
@@ -1926,6 +1951,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
         runWatch.stop();
         costRepair.stop();
         chatAgents.dispose();
+        finishNotices.dispose();
         projectCards.dispose();
         foundFolders.dispose();
         memory.dispose();

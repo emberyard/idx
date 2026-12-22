@@ -7582,6 +7582,30 @@ export type OpenLinkMode = (typeof OPEN_LINKS.modes)[number];
 export type OpenLinkWay = 'panel' | 'browser';
 
 /** Desktop attention (notifications, Dock). */
+/** IDX-1883: one notice per message the person sent, and one notice per chat in Notification Center. */
+export const FINISH_NOTICE = {
+  /** The chat must be quiet (no turn, helper, worker or job) this long before "finished" is told. */
+  settleMs: 15_000,
+  /** How often the host looks at chats that still owe a notice. */
+  tickMs: 1_000,
+  /**
+   * A job that is named as never ending (a dev server, a watcher) does not hold the notice at all. Any other job holds it at most this
+   * long after the turn ended, and a helper or worker at most `maxHelperHoldMs`: then the notice goes anyway.
+   */
+  maxJobHoldMs: 30 * 60_000,
+  maxHelperHoldMs: 2 * 60 * 60_000,
+  /** The notice's body: the reply's first sentence, cut here. */
+  bodyMax: 160,
+  fallbackBody: 'Finished',
+  /** Between project and chat in a notice title. */
+  titleJoin: ' · ',
+  /** Tests and live runs: a shorter settle time. */
+  envSettleMs: 'IDX_FINISH_SETTLE_MS',
+  noticeId: (sessionId: string): string => `chat:${sessionId}`,
+  noticeIdPrefix: 'chat:',
+  groupId: (projectId: string): string => `project:${projectId}`,
+} as const;
+
 export const ATTENTION = {
   /**
    * IDX-416: the attention path of a chat, one meaning per channel. A finished reply is UNREAD until the chat has been in front of a

@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { WebSocket } from 'ws';
-import { ENV_PHONE_LOOPBACK_PAIRING, PHONE_REMOTE } from '@idx/protocol/config';
+import { ENV_PHONE_LOOPBACK_PAIRING, FINISH_NOTICE, PHONE_REMOTE } from '@idx/protocol/config';
 import { RpcErrorCode, createRpcClient, type RpcClient } from '@idx/protocol/rpc';
 import type { PhoneTailscale } from '@idx/protocol/schemas';
 import { checkPush, makeReceiver, subscriptionFor, type Receiver } from '../../../scripts/live/fake-push.mjs';
@@ -166,6 +166,7 @@ describe('phone alerts end to end', () => {
     refused = [];
     answer = 201;
     process.env[ENV_PHONE_LOOPBACK_PAIRING] = '1';
+    process.env[FINISH_NOTICE.envSettleMs] = '20';
     host = await startHost({
       dataDir, eagerResume: 0, log: () => undefined, phoneDir, phoneTailscale: tailscale,
       drivers: { claude: (sessionId) => { const d = new FakeDriver(sessionId, { autoReply: true, permissionPrefix: '!permission', holdPrefix: '!hold' }); fakes.set(sessionId, d); return d; } },
@@ -181,6 +182,7 @@ describe('phone alerts end to end', () => {
   });
   afterEach(async () => {
     delete process.env[ENV_PHONE_LOOPBACK_PAIRING];
+    delete process.env[FINISH_NOTICE.envSettleMs];
     for (const w of sockets.splice(0)) { try { w.terminate(); } catch { /* never opened */ } }
     desk?.close();
     await host?.close();
@@ -247,7 +249,7 @@ describe('phone alerts end to end', () => {
 
     const pending = (await desk!.call('session.messages', { id: s.id })).pendingPermissions[0]!;
     await desk!.call('session.answerPermission', { id: s.id, permissionId: pending.id, decision: 'allow' });
-    await waitFor(() => pushes.find((p) => p.payload.kind === 'finished'));
+    await waitFor(() => pushes.find((p) => p.payload.kind === 'finished'), 5000);
 
     // Stopped on the Mac: "Stopped". Stopped from the phone itself: no alert.
     await desk!.call('session.send', { id: s.id, input: { text: '!hold keep going' } });

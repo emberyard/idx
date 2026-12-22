@@ -32,7 +32,7 @@ const D = 86_400_000;
 const u = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 
 async function seed() {
-  run = await launch(DIR, PORTS, { IDX_LIVE_PROJECT_TABS: '1' }); // IDX-955: project tabs are off by default (#737); this check drives the top strip
+  run = await launch(DIR, PORTS, { IDX_LIVE_PROJECT_TABS: '1', IDX_FINISH_SETTLE_MS: '500' }); // IDX-955: project tabs are off by default (#737); this check drives the top strip
   const h = await hostRpc(DIR);
   const ids = [];
   for (let i = 0; i < 13; i++) {
@@ -88,7 +88,7 @@ const lastBadge = async () => (await dock()).badge.at(-1) ?? '';
 
 try {
   const ids = await seed();
-  run = await launch(DIR, PORTS, { IDX_LIVE_PROJECT_TABS: '1' }); // IDX-955: project tabs are off by default (#737); this check drives the top strip
+  run = await launch(DIR, PORTS, { IDX_LIVE_PROJECT_TABS: '1', IDX_FINISH_SETTLE_MS: '500' }); // IDX-955: project tabs are off by default (#737); this check drives the top strip
   host = await hostRpc(DIR);
   const first = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0]);
   C = await rendererFor(PORTS, first.id);
@@ -133,6 +133,7 @@ try {
   check('2 approval: one Dock bounce', d2.bounce.length === 1, d2.bounce);
 
   // ---------- 3. a finished reply ----------
+  await host.call('settings.set', { notifyFinished: false }); // on by default since ticket 1593: this step is about Off
   const done = await host.call('session.create', { projectId: ids[2], kind: 'claude', profileId: 'personal' });
   await host.call('session.send', { id: done.id, input: { text: 'hello there' } });
   await until('host done', async () => (await host.call('attention.list', {})).some((a) => a.sessionId === done.id && a.kind === 'done'), 15000);
@@ -141,8 +142,8 @@ try {
   await hold('a finished reply stays quiet', async () => (await notes()).length === notesAtDone && (await dock()).bounce.length === bouncesAtDone, 2500);
   const d3 = await dock();
   const n3 = await notes();
-  // IDX-1501 (#1463): "Notify when a chat finishes" is OFF by default again: a finished reply gives no notification and no bounce.
-  check('3 finished reply (default Off): no notification, no bounce', n3.length === n2.length && d3.bounce.length === d2.bounce.length, n3.slice(n2.length));
+  // "Notify when a chat finishes" Off: a finished reply gives no notification and no bounce.
+  check('3 finished reply (Off): no notification, no bounce', n3.length === n2.length && d3.bounce.length === d2.bounce.length, n3.slice(n2.length));
   check('3 finished reply: badge still 1, title still (1)', d3.badge.at(-1) === '1' && /^\(1\) /.test(await titleNow()), d3.badge.slice(-4));
 
   // ---------- 4. opt-in: the switch On ----------
@@ -153,7 +154,7 @@ try {
   await until('finished notification', async () => (await notes()).length > n3.length, 8000).catch(() => null);
   const d4 = await dock();
   const n4 = await notes();
-  check('4 "Notify when a chat finishes" On: one notification for the finished reply, no bounce, badge still 1', n4.length === n3.length + 1 && /Finished/.test(n4.at(-1)?.body ?? '') && d4.bounce.length === d3.bounce.length && d4.badge.at(-1) === '1', { new: n4.slice(n3.length), bounce: d4.bounce });
+  check('4 "Notify when a chat finishes" On: one notification for the finished reply, no bounce, badge still 1', n4.length === n3.length + 1 && n4.at(-1)?.id === `chat:${done2.id}` && d4.bounce.length === d3.bounce.length && d4.badge.at(-1) === '1', { new: n4.slice(n3.length), bounce: d4.bounce });
   await host.call('settings.set', { notifyFinished: false });
 
   // ---------- 5. answering clears everything ----------
