@@ -320,6 +320,60 @@ describe('OpenCode driver against the fake opencode', () => {
     expect(ev.failures).toHaveLength(0)
   })
 
+  it('ticket 1869: the answer to a steered message is a new row below it, not text added to the row above', async () => {
+    const s = setup({ FAKE_OPENCODE_STEERING: '1' })
+    const { d, ev } = s.make()
+    // What the chat holds: rows by id, in the order each first showed (the host stores by time, then arrival).
+    const order: string[] = []
+    const rows = new Map<string, { role: string; text: string }>()
+    const put = (id: string, role: string, text: string) => { if (!rows.has(id)) order.push(id); rows.set(id, { role, text }) }
+    d.events.on('delta', (x) => { if (x.kind === 'text') put(x.messageId, 'assistant', (rows.get(x.messageId)?.text ?? '') + x.text) })
+    d.events.on('message', (m) => put(m.id, m.role, m.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('')))
+    await start(d)
+    await d.send({ text: '!slow 300' })
+    await until('working', () => d.status === 'working')
+    // The report is being written when the person's message goes in.
+    d.events.once('delta', () => { void d.send({ text: 'do the tests pass?' }) })
+    await until('done', () => d.status === 'done')
+    const seen = order.map((id) => rows.get(id)!).filter((r) => r.role !== 'system' && r.text !== '')
+    const at = seen.findIndex((r) => r.text === 'do the tests pass?')
+    expect(seen.slice(at + 1).some((r) => r.role === 'assistant')).toBe(true)
+    expect(ev.failures).toHaveLength(0)
+  })
+
+  it.each([
+    ['no turn running', { FAKE_OPENCODE_STEER_NORUN: '1' }],
+    ['refused', { FAKE_OPENCODE_STEER_REFUSE: '1' }],
+  ])('ticket 1869: a steered message the CLI did not take (%s) comes back after Stop and starts no new turn', async (_n, env) => {
+    const s = setup({ FAKE_OPENCODE_STEERING: '1', ...env })
+    const { d } = s.make()
+    const back: Array<{ id: string; text: string }> = []
+    d.events.on('messageReturned', (m) => back.push(m))
+    await start(d)
+    await d.send({ text: '!hold' })
+    await until('working', () => d.status === 'working')
+    const sent = await d.send({ text: 'never mind' })
+    await new Promise((r) => setTimeout(r, 200))
+    await d.interrupt()
+    await until('returned', () => back.length === 1)
+    await new Promise((r) => setTimeout(r, 200))
+    expect(back[0]).toMatchObject({ id: sent.messageId, text: 'never mind' })
+    expect(s.log().filter((l) => l.event === 'prompt').map((l) => l.text)).toEqual(['!hold'])
+  })
+
+  it('ticket 1869: a redirect is not a Stop: what waited for the next turn still goes', async () => {
+    const s = setup({ FAKE_OPENCODE_STEERING: '1', FAKE_OPENCODE_STEER_NORUN: '1' })
+    const { d } = s.make()
+    await start(d)
+    await d.send({ text: '!hold' })
+    await until('working', () => d.status === 'working')
+    await d.send({ text: 'and this' })
+    await new Promise((r) => setTimeout(r, 200))
+    await d.interrupt({ redirect: true })
+    await until('sent next', () => s.log().filter((l) => l.event === 'prompt').length === 2)
+    expect(s.log().filter((l) => l.event === 'prompt').map((l) => l.text)).toEqual(['!hold', 'and this'])
+  })
+
   it('IDX-1811: a CLI without the steering flag (2.2.5) keeps midTurnInput false, so the host holds the message', async () => {
     const s = setup()
     const { d } = s.make()

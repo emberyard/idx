@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react';
+import { act, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { NO_ANSWER } from '#config';
 import type { Message } from '../host/rpc';
@@ -92,5 +92,18 @@ describe('ticket 1797 queued to delivered: order, no duplicates, numbering while
     const users = list.filter((x) => x.role === 'user' && x.id.startsWith('q')).map((x) => x.id);
     expect(users).toEqual(queued.map((q) => q.id));
     expect(list.filter((x) => x.role === 'user')).toHaveLength(9);
+  });
+});
+
+describe('ticket 1869 compacting and retrying are not silence', () => {
+  it.each([
+    ['compacting', { kind: 'compacting' }],
+    ['retrying', { kind: 'retry', attempt: 1, maxRetries: 10 }],
+  ] as const)('no card while the chat says it is %s, and it returns when that ends', (_n, activity) => {
+    const state = { sessions: { s1: makeSession({ id: 's1', projectId: 'p1', status: 'working' }) }, messages: { s1: [m('u1', 'user', text('go'), Date.now() - NO_ANSWER.silentMs * 2)] } };
+    const t = renderWithIdx(<NoAnswerCard sessionId="s1" />, { state: { ...state, activity: { s1: activity } } });
+    expect(screen.queryByTestId('no-answer')).toBeNull();
+    act(() => { t.store.setState({ activity: {} }); });
+    expect(screen.getByTestId('no-answer')).toHaveAttribute('data-no-answer', 'silent');
   });
 });

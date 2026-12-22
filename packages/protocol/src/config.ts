@@ -6437,6 +6437,11 @@ export const LONG_CHAT = {
   tailRows: 48,
   /** How many older rows one "Show earlier" or a scroll to the top mounts. */
   tailPage: 32,
+  /**
+   * Ticket 1869: while you read further up, rows stay mounted as new ones arrive. Past this many, the ones above what you see are trimmed
+   * (never the one on screen, and one page above it stays).
+   */
+  heldMaxRows: 300,
   /** Scrolling above this distance from the top mounts another page of older rows. */
   growNearTopPx: 160,
   showEarlier: 'Show earlier',

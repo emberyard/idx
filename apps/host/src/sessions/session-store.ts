@@ -387,6 +387,11 @@ export class SessionStore {
     return saved;
   }
 
+  /** Ticket 1869: takes one row out of a chat (a message that goes back to the message box unread). */
+  removeMessage(sessionId: string, id: string): boolean {
+    return this.db.prepare('DELETE FROM messages WHERE id = ? AND session_id = ?').run(id, sessionId).changes > 0;
+  }
+
   /**
    * One history page, oldest first: the `limit` newest messages before the cursor. The cursor is
    * (`beforeTs`, `beforeId`): with an id, messages at exactly `beforeTs` inserted before that message

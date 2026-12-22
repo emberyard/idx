@@ -58,6 +58,8 @@ interface Turn {
   text: string
   usage: HarnessUsage | undefined
   interrupted: boolean
+  /** ticket 1869: the person's own Stop ended it (a redirect also interrupts, and then what waits still goes). */
+  stopped?: boolean
   quiet: ReturnType<typeof setTimeout> | undefined
   endTimer: ReturnType<typeof setTimeout> | undefined
   done: Promise<void>
@@ -159,7 +161,7 @@ export class AcpHarnessDriver implements SessionDriver {
 
   async send(input: SendInput): Promise<{ messageId: string }> {
     this.#require()
-    if (this.#turn && input.redirect === true) await this.interrupt()
+    if (this.#turn && input.redirect === true) await this.interrupt({ redirect: true })
     else if (this.#turn && this.midTurnInput) return this.#steer(input)
     // IDX-1774: one send at a time. Two sends that both waited on the same turn (a double Retry) used to put two prompts on the CLI at
     // once, and OpenCode refused the second ("Session already has an active ACP prompt").
@@ -235,7 +237,7 @@ export class AcpHarnessDriver implements SessionDriver {
   }
 
   /** Builds the prompt blocks of one send and puts its rows on screen at once. */
-  async #prepare(input: SendInput): Promise<{ messageId: string; blocks: AcpContentBlock[] }> {
+  async #prepare(input: SendInput, beforeRows?: () => void): Promise<{ messageId: string; blocks: AcpContentBlock[]; rows: Array<{ id: string; text: string; images: string[] }> }> {
     const now = this.#d.now ?? Date.now
     const messageId = (this.#d.newId ?? randomUUID)()
     // IDX-1626: messages sent together keep their own row and pictures; one prompt reads them in order.
@@ -243,6 +245,7 @@ export class AcpHarnessDriver implements SessionDriver {
     const bundled = await buildBundle(input, (text, imgs) => this.#promptBlocks(text, imgs), (item) => (canSee ? item.imagePaths : []))
     const prompt = { blocks: bundled.blocks }
     const rowIds = bundled.items.map((_, i) => (i === 0 ? messageId : (this.#d.newId ?? randomUUID)()))
+    beforeRows?.()
     bundled.items.forEach((item, i) => {
       const parts: Part[] = [{ type: 'text', text: item.text }, ...item.imagePaths.map((path) => ({ type: 'image' as const, path }))]
       const leftOut = item.imagePaths.length > 0 && !canSee ? (this.#cfg.copy.imagesLeftOut ?? picturesLeftOut(this.#cfg.label, item.imagePaths)) : undefined
@@ -252,7 +255,8 @@ export class AcpHarnessDriver implements SessionDriver {
       this.events.emit('message', { id: rowIds[i]!, sessionId: this.sessionId, role: 'user', ts: now(), parts })
     })
     if (input.context && this.acceptsContext) prompt.blocks.unshift({ type: 'text', text: input.context })
-    return { messageId, blocks: prompt.blocks }
+    const rows = bundled.items.map((item, i) => ({ id: rowIds[i]!, text: item.text, images: [...item.imagePaths] }))
+    return { messageId, blocks: prompt.blocks, rows }
   }
 
   #begin(conn: AcpConnection, blocks: AcpContentBlock[]): void {
@@ -277,9 +281,12 @@ export class AcpHarnessDriver implements SessionDriver {
   /**
    * IDX-1811: a message sent while a turn runs goes into that turn (`steeringMethod`, read at the CLI's next step). Its row shows at once.
    * When the CLI says there is no running turn any more, or refuses, the message is never lost: it waits for the turn to end and goes as the next prompt.
+   * Ticket 1869: the assistant row being written closes first, so what the agent says next stands below the message; and a turn the person
+   * stopped hands the message back instead of starting a new turn.
    */
   async #steer(input: SendInput): Promise<{ messageId: string }> {
-    const { messageId, blocks } = await this.#prepare(input)
+    const missed = this.#turn
+    const { messageId, blocks, rows } = await this.#prepare(input, () => { if (this.#turn) this.#closeOpen(this.#turn) })
     void (async () => {
       let taken = false
       try {
@@ -291,7 +298,9 @@ export class AcpHarnessDriver implements SessionDriver {
       // Not taken: hand it to the ordinary send path (one send at a time), after the turn it missed.
       const release = await this.#enterSend()
       try {
-        while (this.#turn) await this.#turn.done
+        let last = missed
+        while (this.#turn) { last = this.#turn; await last.done }
+        if (missed?.stopped || last?.stopped) { for (const row of rows) this.events.emit('messageReturned', row); return }
         const conn = this.#conn
         if (!conn || conn.closed || this.#stopping) return
         await this.#settlePrevious(conn)
@@ -301,10 +310,11 @@ export class AcpHarnessDriver implements SessionDriver {
     return { messageId }
   }
 
-  async interrupt(): Promise<void> {
+  async interrupt(opts?: { redirect?: boolean }): Promise<void> {
     const turn = this.#turn
     if (!turn || !this.#conn || !this.#cfg.capabilities.interrupt) return
     turn.interrupted = true
+    if (opts?.redirect !== true) turn.stopped = true
     this.#cancelPending()
     this.#conn.notify('session/cancel', { sessionId: this.#acpSessionId })
     // A CLI that ignores cancel would leave the chat on Working. End the turn here if the prompt never answers.
