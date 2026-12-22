@@ -256,7 +256,8 @@ export function guardVerdict(guarded) {
   const visible = Array.isArray(guarded.visible) ? guarded.visible : [];
   const allDialogs = Array.isArray(guarded.allDialogs) ? guarded.allDialogs : [];
   const quitAsked = allDialogs.filter((d) => /still working/.test(String(d?.message ?? ''))).length;
-  return { answered: true, fail: dialogs.length > 0 || visible.length > 0, quitAsked };
+  const activations = Array.isArray(guarded.activations) ? guarded.activations : [];
+  return { answered: true, fail: dialogs.length > 0 || visible.length > 0 || activations.length > 0, quitAsked };
 }
 
 /**
@@ -268,7 +269,7 @@ export function screenGuardReport(raw, allow = []) {
   if (!Array.isArray(raw.dialogs) || !Array.isArray(raw.visible)) return null;
   const allowList = Array.isArray(allow) ? allow : [];
   const dialogs = raw.dialogs.filter((d) => !allowList.some((a) => String(d?.message ?? '').includes(a)));
-  return { dialogs, visible: raw.visible, allDialogs: raw.dialogs };
+  return { dialogs, visible: raw.visible, allDialogs: raw.dialogs, activations: Array.isArray(raw.activations) ? raw.activations : [] }; // IDX-1881: times the scratch app became the front app
 }
 
 export async function hold(what, fn, ms = 1500, every = 100) {
@@ -526,7 +527,7 @@ export async function launch(dir, ports, extraEnv = {}) {
    * that is visible and not transparent. Every harness reads it at teardown (close()), which fails the run (exit code 1).
    */
   const screenGuard = async (allow = []) => {
-    const r = await main.eval(`(() => { const { BrowserWindow } = process.mainModule.require('electron'); return { dialogs: globalThis.__idxNativeDialogs ?? [], visible: BrowserWindow.getAllWindows().filter((w) => !w.isDestroyed() && w.isVisible() && w.getOpacity() > 0).map((w) => w.getTitle()) }; })()`).catch(() => null);
+    const r = await main.eval(`(() => { const { BrowserWindow } = process.mainModule.require('electron'); return { dialogs: globalThis.__idxNativeDialogs ?? [], activations: globalThis.__idxActivations ?? [], visible: BrowserWindow.getAllWindows().filter((w) => !w.isDestroyed() && w.isVisible() && w.getOpacity() > 0).map((w) => w.getTitle()) }; })()`).catch(() => null);
     return screenGuardReport(r, allow);
   };
   const close = async ({ budgetMs = 20000 } = {}) => {
@@ -552,7 +553,7 @@ export async function launch(dir, ports, extraEnv = {}) {
     const verdict = guardVerdict(guarded);
     if (!verdict.answered) console.error('note: the screen guard did not answer before the teardown budget');
     if (verdict.fail) {
-      console.error('FAIL screen guard: a scratch run tried to show something on the real screen, or the guard never answered', JSON.stringify(guarded ?? { dialogs: [], visible: [] }));
+      console.error('FAIL screen guard: a scratch run tried to show something on the real screen or took the keyboard, or the guard never answered', JSON.stringify(guarded ?? { dialogs: [], visible: [] }));
       process.exitCode = 1;
     } else if (verdict.quitAsked > 0) console.error('note: quit confirm was auto-answered (cancel)');
     if (stopCoverage && left() > 0) { const stop = await within(stopCoverage, left()); if (stop) await within(stop().catch(() => {}), left()); stopCoverage = null; }
