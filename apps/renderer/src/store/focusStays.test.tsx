@@ -16,6 +16,7 @@ import { createFakeHost } from '../test/fakeHost';
 import { makeProfile, makeProject } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { registerPanelCloser } from './closeFocused';
+import { runResync, sourceNames } from './resync';
 import { useIdx } from './context';
 
 beforeEach(() => { usePaneStore.setState({ byChat: {}, sizes: {} }); resetFocusPolicyForTests(); });
@@ -110,6 +111,9 @@ describe('ticket 1882: typing in the message box is never interrupted, and the c
     r.still();
     act(() => { r.store.setState({ connection: 'closed' }); });
     act(() => { r.store.setState({ connection: 'open' }); });
+    // ticket 1876: the catch-up after a reconnect: everything on screen reads its host answers again.
+    expect(sourceNames().length).toBeGreaterThan(0);
+    await act(async () => { await runResync(); });
     r.still();
     await act(async () => { show({ card: true, browser: true, dialog: true }); await new Promise((ok) => setTimeout(ok, 20)); });
     r.still();
