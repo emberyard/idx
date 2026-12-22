@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PERF, RESTART_RESUME } from '@idx/protocol/config';
 import type { HostSettings, Message } from '@idx/protocol/schemas';
-import { makeSessionEnv, type SessionEnv } from './session-env.js';
+import { makeSessionEnv, type SessionEnv, pausedMessages } from './session-env.js';
 
 // Ticket 1382: chats that were working when the app stopped carry on by themselves after it is back (on by default, every permission
 // mode), with invisible limits: the note once, never a chat stopped by you, failed, stale, or caught in a crash loop; queued messages go after.
@@ -232,7 +232,7 @@ describe('ticket 1382: queued messages survive the restart', () => {
     env.sessions.settleOrphans();
     // still shown as queued after the launch, nothing handed back to the box
     expect(env.sessions.messages(s.id).messages.filter((m) => m.queued).map((m) => (m.parts[0] as { text: string }).text)).toEqual(['then add tests', 'and update the docs']);
-    expect(env.sessions.takeReturned(s.id)).toEqual([]);
+    expect(pausedMessages(env.sessions, s.id)).toEqual([]);
     vi.useFakeTimers();
     const p = env.sessions.restart.autoContinue(new Set([env.projectId]));
     await vi.advanceTimersByTimeAsync(RESTART_RESUME.autoContinueDelayMs + RESTART_RESUME.autoContinueSpacingMs * 4);
@@ -272,7 +272,7 @@ describe('ticket 1382: queued messages survive the restart', () => {
     await env.sessions.send(s.id, { text: 'then add tests' });
     await env.sessions.stopAll();
     expect(await launch()).toEqual([]);
-    expect(env.sessions.takeReturned(s.id)[0]?.messages.map((m) => m.text)).toEqual(['then add tests']);
+    expect(pausedMessages(env.sessions, s.id)[0]?.messages.map((m) => m.text)).toEqual(['then add tests']);
   });
 });
 
@@ -292,7 +292,7 @@ describe('review K-6: a queued message the agent already read is never sent twic
     expect(await launch()).toEqual([s.id]);
     expect(sends().filter((t) => t === 'then add tests')).toHaveLength(1); // the one send before the crash, never a second
     expect(env.sessions.messages(s.id).messages.filter((m) => m.queued)).toHaveLength(0);
-    expect(env.sessions.takeReturned(s.id)).toEqual([]);
+    expect(pausedMessages(env.sessions, s.id)).toEqual([]);
   });
 
   it('cannot tell (transcript not readable): that message goes back to the message box, not sent', async () => {
@@ -300,7 +300,7 @@ describe('review K-6: a queued message the agent already read is never sent twic
     vi.spyOn(env.sessions, 'transcriptMessages').mockResolvedValue({ available: false, messages: [] });
     expect(await launch()).toEqual([s.id]);
     expect(sends().filter((t) => t === 'then add tests')).toHaveLength(1);
-    expect(env.sessions.takeReturned(s.id)[0]?.messages.map((m) => m.text)).toEqual(['then add tests']);
+    expect(pausedMessages(env.sessions, s.id)[0]?.messages.map((m) => m.text)).toEqual(['then add tests']);
   });
 });
 

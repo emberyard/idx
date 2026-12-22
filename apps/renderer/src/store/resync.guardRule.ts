@@ -7,7 +7,7 @@ const READS = [
   'list', 'get', 'read', 'status', 'state', 'info', 'details', 'check', 'config', 'counts', 'countsByProject', 'updates', 'recent', 'folders',
   'search', 'summary', 'tree', 'scan', 'gitStatus', 'preview', 'board', 'links', 'timeline', 'spend', 'suggest', 'pending', 'measured', 'liveIds',
   'lastStatus', 'usage', 'models', 'results', 'recap', 'changes', 'overview', 'log', 'bypassLog', 'rules', 'providers', 'catalog', 'inventory',
-  'cards', 'checks', 'cutOff', 'forks', 'messages', 'takeReturned', 'runningVersion', 'phoneState', 'chatOptionsInfo', 'badges', 'conflicts',
+  'cards', 'checks', 'cutOff', 'forks', 'messages', 'runningVersion', 'phoneState', 'chatOptionsInfo', 'badges', 'conflicts',
   'macStatus', 'ledgerHealth', 'claudeSignIns', 'commands', 'week', 'last', 'chatAwake', 'version', 'peek', 'session', 'chat', 'issue', 'snapshot',
   'snapshotPlan', 'rewindPlan', 'jobTail', 'canCopy', 'terminalChats', 'localOffer', 'lineWhy', 'history', 'transcript',
 ];

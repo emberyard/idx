@@ -1,11 +1,9 @@
-import { SENDING } from '#config';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createFakeHost } from '../test/fakeHost';
 import { makeMessage, makeSession, textPart } from '../test/fixtures';
 import { createActions } from './actions';
-import { takeReturned } from './hydrate';
 import { visibleOutgoing, type Outgoing } from './outgoing';
-import { draftMemory, resetRestoreMemoryForTests } from './restoreMemory';
+import { resetRestoreMemoryForTests } from './restoreMemory';
 import { createIdxStore } from './store';
 
 const setup = () => {
@@ -46,17 +44,4 @@ describe('ticket 1874: one identity per message', () => {
     expect(new Set(ids)).toEqual(new Set([bubble!.id]));
   });
 
-  it('a window that reloads before confirming keeps the text once, and confirms it the next time', async () => {
-    const given = () => [{ sessionId: 's1', messages: [{ id: 'm1', text: 'use staging', images: [], reason: SENDING.returned.restart }] }];
-    const first = setup();
-    first.host.handlers['session.takeReturned'] = given;
-    first.host.handlers['session.confirmReturned'] = () => { throw new Error('window is going away'); };
-    await takeReturned(first.host, first.store);
-    expect(draftMemory.get('s1')?.text).toBe('use staging');
-    const again = setup();
-    again.host.handlers['session.takeReturned'] = given;
-    await takeReturned(again.host, again.store);
-    expect(draftMemory.get('s1')?.text).toBe('use staging');
-    expect(again.host.calls).toContainEqual({ method: 'session.confirmReturned', params: { ids: ['m1'] } });
-  });
 });

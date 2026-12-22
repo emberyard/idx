@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import Database from 'better-sqlite3';
-import { idxPathsFromRoot } from '@idx/protocol/config';
+import { idxPathsFromRoot, SENDING } from '@idx/protocol/config';
 import { describe, expect, it } from 'vitest';
 import type { DriverRegistry } from '@idx/protocol/driver';
 import type { HostDeps } from '../src/context.js';
@@ -21,7 +21,7 @@ import { unlockedSecrets } from './helpers.js';
  * and one clientId never starts two turns. Replay a failure with IDX_RECORD_SEED=<seed>.
  */
 const SEQUENCES = 300;
-const STEPS = 10;
+const STEPS = 14;
 
 /** One migrated database, copied for every sequence (migrating 300 times would be most of the run). */
 let template: Buffer | undefined;
@@ -32,17 +32,11 @@ function makeEnv(): { deps: HostDeps; root: string; cleanup: () => void } {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'idx-test-')));
   const paths = idxPathsFromRoot(root);
   mkdirSync(paths.sandboxes, { recursive: true });
-  return { deps: { db, paths, now: () => 1_000, broadcast: () => undefined, log: () => undefined }, root, cleanup: () => { db.close(); rmSync(root, { recursive: true, force: true }); } };
+  let clock = 1_000;
+  return { deps: { db, paths, now: () => (clock += 10), broadcast: () => undefined, log: () => undefined }, root, cleanup: () => { db.close(); rmSync(root, { recursive: true, force: true }); } };
 }
 
-type Svc = SessionService & {
-  takeReturned(id?: string, opts?: { keep?: boolean; from?: number }): Array<{ sessionId: string; messages: Array<{ id: string; text: string }> }>;
-  confirmReturned?(ids: string[], from?: number): void;
-  clientClosed?(from: number): void;
-  recordsSettled?(): Promise<void>;
-};
-
-interface Msg { text: string; clientId: string; sid: string; box: boolean; sender: boolean }
+interface Msg { text: string; clientId: string; sid: string; removed: boolean; sender: boolean; box: boolean; seq: number }
 
 const rng = (seed: number): (() => number) => {
   let a = seed >>> 0;
@@ -56,7 +50,7 @@ const rng = (seed: number): (() => number) => {
 
 const tick = () => new Promise<void>((r) => { setImmediate(r); });
 
-async function run(seed: number): Promise<void> {
+async function run(seed: number): Promise<Map<string, number>> {
   const rand = rng(seed);
   const pick = <T>(list: readonly T[]): T => list[Math.floor(rand() * list.length)]!;
   const env = makeEnv();
@@ -93,8 +87,10 @@ async function run(seed: number): Promise<void> {
   const secrets = unlockedSecrets(env.deps);
   const profiles = new ProfileService(env.deps, secrets, { home: `${env.root}/home`, env: {} });
   const projects = new ProjectService(env.deps);
-  const boot = (): Svc => new SessionService({ ...env.deps, drivers: registry, projects, profiles, attention: new AttentionService(env.deps), labelBranch: async () => undefined,
-    claudeSessions: { listSessions: async () => [], getSessionInfo: async () => undefined, getSessionMessages: async () => [] } }) as Svc;
+  const boot = (): SessionService => new SessionService({ ...env.deps, drivers: registry, projects, profiles, attention: new AttentionService(env.deps), labelBranch: async () => undefined,
+    // The host always has one: a limit notice is what pauses the waiting messages.
+    limitResume: { limitHit: () => undefined, turnStarted: () => undefined, forget: () => undefined, list: () => [] },
+    claudeSessions: { listSessions: async () => [], getSessionInfo: async () => undefined, getSessionMessages: async () => [] } });
   let svc = boot();
   const projectId = projects.create({ path: env.root }).id;
   const sids = [(await svc.create({ projectId, kind: 'claude' })).id, (await svc.create({ projectId, kind: 'gemini' })).id];
@@ -102,45 +98,45 @@ async function run(seed: number): Promise<void> {
   const trace: string[] = [];
   let n = 0;
   let nextWindow = 1;
+  let seq = 0;
+  const reached = new Map<string, number>(); // text -> how many ops of each kind ran (for the summary)
 
   const settle = async (): Promise<void> => { for (let i = 0; i < 12; i++) await tick(); await svc.recordsSettled?.(); for (let i = 0; i < 4; i++) await tick(); };
   const fresh = (sid: string): Msg => {
-    const m: Msg = { text: `${rand() < 0.3 ? 'hold ' : ''}msg-${++n}.`, clientId: randomUUID(), sid, box: false, sender: false };
+    const m: Msg = { text: `${rand() < 0.3 ? 'hold ' : ''}msg-${++n}.`, clientId: randomUUID(), sid, removed: false, sender: false, box: false, seq: ++seq };
     msgs.push(m);
     return m;
   };
   /** One `session.send` as a window makes it; a rejection leaves the text with the sender. */
-  const send = (m: Msg, from?: number): Promise<void> => {
+  const send = (m: Msg, from?: number, delivery?: 'redirect'): Promise<void> => {
     svc.expectPerson(m.sid);
-    const input = { text: m.text, clientId: m.clientId };
-    return (svc.send as (id: string, i: typeof input, o?: { from?: number }) => Promise<unknown>).call(svc, m.sid, input, from === undefined ? undefined : { from })
+    return svc.send(m.sid, { text: m.text, clientId: m.clientId, ...(delivery ? { delivery } : {}) }, from === undefined ? undefined : { from })
       .then(() => { m.sender = false; }, () => { m.sender = true; });
   };
-  /** A window that takes what came back: it writes it into its box, then (unless it vanishes) confirms. */
-  const take = (vanish: boolean, windows: number): void => {
-    const taken: string[][] = [];
-    for (let w = 0; w < windows; w++) {
-      const from = nextWindow++;
-      const groups = svc.takeReturned(undefined, { keep: true, from });
-      const rows = groups.flatMap((g) => g.messages);
-      taken.push(rows.map((r) => r.text));
-      if (vanish) { svc.clientClosed?.(from); continue; }
-      for (const r of rows) for (const m of msgs) if (m.text === r.text) m.box = true;
-      svc.confirmReturned?.(rows.map((r) => r.id), from);
-    }
-    if (!vanish && windows === 2) expect(taken[0]!.filter((t) => taken[1]!.includes(t)), 'two windows restored the same message').toEqual([]);
+  const count = (sql: string, ...args: unknown[]): number => (env.deps.db.prepare(sql).get(...args) as { n: number }).n;
+  const pausedOf = (sid: string): Msg[] => (env.deps.db.prepare("SELECT text FROM outbox WHERE session_id = ? AND state = 'returned' ORDER BY created_at, rowid").all(sid) as Array<{ text: string }>).map((r) => msgs.find((m) => m.text === r.text)!);
+  const rowOf = (m: Msg): { id: string } | undefined => env.deps.db.prepare("SELECT id FROM outbox WHERE session_id = ? AND text = ? AND state = 'returned'").get(m.sid, m.text) as { id: string } | undefined;
+  const resume = (m: Msg): Promise<unknown> => { svc.expectPerson(m.sid); return svc.send(m.sid, { text: m.text, clientId: m.clientId, resume: true }).catch(() => undefined); };
+  /** After several were resumed in order: the ones that went come first, the ones still paused keep their order behind them. */
+  const orderHeld = (before: Msg[]): void => {
+    const state = before.map((m) => (rowOf(m) ? 'P' : 'S')).join('');
+    expect(state, `order of ${before.map((m) => m.text).join(' ')}`).toMatch(/^S*P*$/);
   };
 
-  const count = (sql: string, ...args: unknown[]): number => (env.deps.db.prepare(sql).get(...args) as { n: number }).n;
   const check = (): void => {
     for (const m of msgs) {
-      const stored = count("SELECT COUNT(*) AS n FROM messages WHERE session_id = ? AND role = 'user' AND instr(parts, ?) > 0", m.sid, `"text":"${m.text}"`);
+      const read = count("SELECT COUNT(*) AS n FROM messages WHERE session_id = ? AND role = 'user' AND instr(parts, ?) > 0", m.sid, `"text":"${m.text}"`);
       const waiting = count("SELECT COUNT(*) AS n FROM outbox WHERE session_id = ? AND text = ? AND state = 'queued'", m.sid, m.text);
-      const returned = count("SELECT COUNT(*) AS n FROM outbox WHERE session_id = ? AND text = ? AND state = 'returned'", m.sid, m.text);
+      const paused = count("SELECT COUNT(*) AS n FROM outbox WHERE session_id = ? AND text = ? AND state = 'returned'", m.sid, m.text);
       const inFlight = count("SELECT COUNT(*) AS n FROM outbox WHERE session_id = ? AND text = ? AND state NOT IN ('queued','returned')", m.sid, m.text);
-      const where = { read: stored, waiting, returned, box: m.box ? 1 : 0, sender: m.sender ? 1 : 0, inFlight };
-      expect({ text: m.text, total: stored + waiting + returned + where.box + where.sender + inFlight, inFlight }, `${m.text} ${JSON.stringify(where)}`).toEqual({ text: m.text, total: 1, inFlight: 0 });
+      const where = { read, waiting, paused, removed: m.removed ? 1 : 0, sender: m.sender ? 1 : 0, inFlight };
+      expect({ text: m.text, total: read + waiting + paused + where.removed + where.sender + inFlight, inFlight }, `${m.text} ${JSON.stringify(where)}`).toEqual({ text: m.text, total: 1, inFlight: 0 });
       expect(turns.get(m.text)?.size ?? 0, `${m.text}: turns for one clientId`).toBeLessThanOrEqual(1);
+    }
+    // What every window reads is the host's record: each paused message is one row of the chat, in order.
+    for (const sid of sids) {
+      const shown = svc.messages(sid, { limit: 500 }).messages.filter((x) => x.paused).map((x) => x.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join(''));
+      expect(shown).toEqual(pausedOf(sid).map((m) => m.text));
     }
   };
   const restart = async (): Promise<void> => {
@@ -154,14 +150,25 @@ async function run(seed: number): Promise<void> {
   try {
     for (let step = 0; step < STEPS; step++) {
       const sid = pick(sids);
-      const roll = rand();
-      const op = roll < 0.24 ? 'send' : roll < 0.34 ? 'again' : roll < 0.39 ? 'double' : roll < 0.46 ? 'stop' : roll < 0.53 ? 'finish' : roll < 0.59 ? 'die'
-        : roll < 0.65 ? 'launchFails' : roll < 0.71 ? 'hostDies' : roll < 0.75 ? 'restart' : roll < 0.84 ? 'take' : roll < 0.88 ? 'vanish' : roll < 0.92 ? 'twoWindows' : roll < 0.96 ? 'senderGone' : 'agentRefuses';
+      const ops = ['send', 'send', 'send', 'send', 'again', 'double', 'redirect', 'stop', 'stop', 'finish', 'die', 'launchFails', 'hostDies', 'restart', 'senderGone', 'agentRefuses', 'limit', 'reset', 'resume', 'resume', 'twoWindows', 'resumeAll', 'edit', 'remove', 'undo'] as const;
+      const op = pick(ops);
       trace.push(`${op}:${sid === sids[0] ? 'claude' : 'gemini'}`);
+      reached.set(op, (reached.get(op) ?? 0) + 1);
+      const paused = pausedOf(sid);
       if (op === 'send') await send(fresh(sid));
-      else if (op === 'again' && msgs.length > 0) await send(pick(msgs));
-      else if (op === 'double') { const m = fresh(sid); await Promise.all([send(m), send(m)]); }
-      else if (op === 'stop') await svc.interrupt(sid);
+      else if (op === 'again' && msgs.length > 0) {
+        const m = pick(msgs);
+        // A repeat of an id that is paused or removed sends nothing.
+        const wasPaused = rowOf(m) !== undefined;
+        const before = turns.get(m.text)?.size ?? 0;
+        if (!m.sender) {
+          await send(m, nextWindow++);
+          if (wasPaused || m.removed) expect(turns.get(m.text)?.size ?? 0, `${m.text} sent by a repeat`).toBe(before);
+          if (m.removed) m.sender = false;
+        } else await send(m);
+      } else if (op === 'double') { const m = fresh(sid); await Promise.all([send(m), send(m)]); }
+      else if (op === 'redirect') await send(fresh(sid), undefined, 'redirect').then(() => { const m = msgs.at(-1)!; m.sender = m.sender && rowOf(m) === undefined; });
+      else if (op === 'stop') await svc.takeQueued(sid, 'stop');
       else if (op === 'finish') await driverFor(sid)?.interrupt();
       else if (op === 'die') driverFor(sid)?.crash('the agent stopped');
       else if (op === 'launchFails') { await svc.release(sid, { force: true }); fail.launch = true; await send(fresh(sid)); fail.launch = false; }
@@ -175,23 +182,55 @@ async function run(seed: number): Promise<void> {
         m.sender = false; // the window that sent it dies with the host: the host's record is all there is
         await restart();
       } else if (op === 'restart') await restart();
-      else if (op === 'take') take(false, 1);
-      else if (op === 'vanish') take(true, 1);
-      else if (op === 'twoWindows') take(false, 2);
       else if (op === 'senderGone') {
         await svc.release(sid, { force: true });
         fail.launch = true;
         const from = nextWindow++;
         const m = fresh(sid);
         const flying = send(m, from);
-        svc.clientClosed?.(from);
+        svc.clientClosed(from);
         await flying;
         fail.launch = false;
         m.sender = false; // that window is gone: it holds nothing
       } else if (op === 'agentRefuses') { fail.send = true; await send(fresh(sid)); fail.send = false; }
+      else if (op === 'limit') {
+        const busy = fresh(sid);
+        busy.text = `hold ${busy.text}`;
+        await send(busy);
+        await send(fresh(sid));
+        await settle();
+        const d = driverFor(sid);
+        d?.events.emit('message', { id: randomUUID(), sessionId: sid, role: 'system', ts: env.deps.now(), parts: [{ type: 'notice', kind: 'limit', title: 'Usage limit reached', tone: 'error', limitStatus: 'rejected' }] });
+      } else if (op === 'reset') {
+        const before = paused.filter((m) => (env.deps.db.prepare("SELECT reason FROM outbox WHERE text = ? AND session_id = ?").get(m.text, sid) as { reason: string }).reason === SENDING.returned.limit);
+        await send(fresh(sid)); // the continue line at the reset
+        await svc.resumeLimitPaused(sid);
+        await settle();
+        orderHeld(before);
+        // Only what paused at the limit goes by itself.
+        for (const m of paused) if (!before.includes(m)) expect(rowOf(m), `${m.text} resumed by itself`).toBeDefined();
+      } else if (op === 'resume' && paused.length > 0) await resume(pick(paused));
+      else if (op === 'twoWindows' && paused.length > 0) { const m = pick(paused); await Promise.all([resume(m), resume(m)]); }
+      else if (op === 'resumeAll' && paused.length > 0) {
+        for (const m of paused) { await resume(m); await settle(); if (rowOf(m)) break; }
+        orderHeld(paused);
+      } else if ((op === 'edit' || op === 'remove') && paused.length > 0) {
+        const m = pick(paused);
+        const { id } = rowOf(m)!;
+        const [a, b] = await Promise.all([svc.cancelQueued(sid, id), svc.cancelQueued(sid, id)]);
+        expect([a.cancelled, b.cancelled].filter(Boolean)).toHaveLength(1);
+        m.removed = true;
+        await resume(m); // a window that had not heard yet presses Resume
+        if (op === 'edit') m.box = true;
+      } else if (op === 'undo') {
+        const m = msgs.find((x) => x.removed && !x.box && x.sid === sid);
+        const id = m ? (env.deps.db.prepare('SELECT message_id AS id FROM sent_ids WHERE session_id = ? AND client_id = ?').get(sid, m.clientId) as { id: string } | undefined)?.id : undefined;
+        if (m && id && svc.restorePaused(sid, id).restored) m.removed = false;
+      }
       await settle();
       check();
     }
+    return reached;
   } catch (err) {
     throw new Error(`seed ${seed} (IDX_RECORD_SEED=${seed}), steps ${trace.join(' ')}\n${err instanceof Error ? err.message : String(err)}`);
   } finally {
@@ -202,10 +241,10 @@ async function run(seed: number): Promise<void> {
 }
 
 describe('ticket 1874: one identity and one record per message', () => {
-  it('each message is exactly once read, waiting or back with the person, and never runs twice', async () => {
+  it('each message is exactly once read, waiting, paused or removed by the person; order holds; nothing runs twice', async () => {
     const one = process.env.IDX_RECORD_SEED;
     const base = one !== undefined ? Number(one) : Math.floor(Math.random() * 1e9);
     process.stdout.write(`message-record seed ${base}\n`);
     for (let i = 0; i < (one !== undefined ? 1 : SEQUENCES); i++) await run(base + i);
-  }, 60_000);
+  }, 120_000);
 });

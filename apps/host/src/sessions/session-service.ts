@@ -42,7 +42,7 @@ import type {
 } from '@idx/protocol/driver';
 import type {
   AttentionKind, ChatOptions, EffortId, ElicitationAnswer, FileDiff, Message, ModelInfo, Permission, PermissionRisk, Project, PermissionDecision, PermissionMode, PermissionResolution, Session, SessionEvent, SessionKind,
-  SessionStatus, UserInput, ReturnedMessage, ShellPart, Part,
+  SessionStatus, UserInput, ShellPart, Part,
   NoticePart, SessionSearchHit, McpServer, ClaudeDefaults, HostSettings, PhoneState, TerminalChat, RewindMode, RewindPlan, RewindResult,
 } from '@idx/protocol/schemas';
 import type { AttentionService } from '../attention/attention-service.js';
@@ -175,7 +175,7 @@ export interface SessionServiceDeps extends HostDeps {
   /** IDX-698: snoozed chats: "Until it replies" wakes when a turn ends; an archived chat's snooze goes. Absent in tests that do not use it. */
   readonly snooze?: Pick<SnoozeService, 'turnEnded' | 'forget'> | undefined;
   /** IDX-897: continue at the limit reset. Hears every fresh limit notice and every turn start; an archived chat's wait goes. Absent in tests that do not use it. */
-  readonly limitResume?: Pick<LimitResumeService, 'limitHit' | 'turnStarted' | 'forget'> | undefined;
+  readonly limitResume?: Pick<LimitResumeService, 'limitHit' | 'turnStarted' | 'forget' | 'list'> | undefined;
   /** A usage limit can wait, move to another account, or hand the chat to another agent. When set, it owns the notice; the resume service is only armed for a wait. */
   readonly limitContinue?: { onNotice(sessionId: string): void } | undefined;
   /** IDX-729: Orchestration hears every status change, so a child chat's turn ending becomes its result. Absent in tests that do not use it. */
@@ -771,7 +771,7 @@ export class SessionService {
   }
 
   constructor(private readonly deps: SessionServiceDeps) {
-    this.records = new MessageRecords({ db: deps.db, now: () => deps.now(), log: deps.log, giveBack: (sessionId, rowId) => { this.giveBack(sessionId, rowId); } });
+    this.records = new MessageRecords({ db: deps.db, now: () => deps.now(), log: deps.log, giveBack: (sessionId, rowId) => { this.giveBack(sessionId, rowId); }, resumed: (sessionId, rowId) => { this.emit(sessionId, { type: 'message_removed', messageId: rowId }); } });
     this.store = new SessionStore(deps.db);
     this.store.onChatText = (id) => { try { this.whenChatText?.(id); } catch (err) { this.deps.log('chat index note failed', err); } };
     this.jobLedger = new JobLedger(deps.db);
@@ -1388,7 +1388,13 @@ export class SessionService {
     const own = isSendingKind(this.get(id).kind) && SEND_MODE[this.get(id).kind as SendingKind] === 'native-queue';
     const waiting = newest
       ? this.store.outboxQueued(id).map((e, i) => (own && e.heldBy === 'cli' ? { ...this.queuedMessage(e), queuePosition: i } : this.queuedMessage(e))) : [];
-    return { messages: this.records.stamp([...page, ...waiting]), pendingPermissions: this.store.pendingPermissions(id).map((p) => this.withRisk(p)) };
+    // ticket 1878: paused messages sit where they were sent: each belongs to the page whose span of time holds it.
+    const floor = stored.length >= limit ? stored[0]?.ts : undefined;
+    const paused = this.store.outboxPaused(id)
+      .filter((e) => (floor === undefined || e.createdAt >= floor) && (opts.beforeTs === undefined || e.createdAt < opts.beforeTs))
+      .map((e) => this.pausedMessage(e));
+    const rows = paused.length > 0 ? [...page, ...paused].sort((a, b) => a.ts - b.ts) : page;
+    return { messages: this.records.stamp([...rows, ...waiting]), pendingPermissions: this.store.pendingPermissions(id).map((p) => this.withRisk(p)) };
   }
 
   /**
@@ -1777,7 +1783,7 @@ export class SessionService {
     const facts = this.terminalFacts(id);
     const why = facts ? terminalSendRefusal(next.text, facts) : null;
     if (why || (this.terminals?.acceptsPaste && !this.terminals.acceptsPaste(tid))) { // the mode or the screen changed while it waited: back to the message box, with the reason
-      if (this.store.outboxReturn(next.id, why ?? CHAT_SYNC.phoneTerminal.noPaste)) { this.emit(id, { type: 'message_removed', messageId: next.id }); this.giveBack(id, next.id); }
+      if (this.store.outboxReturn(next.id, why ?? CHAT_SYNC.phoneTerminal.noPaste)) this.giveBack(id, next.id);
       return;
     }
     this.terminalTyping.add(id);
@@ -1857,7 +1863,7 @@ export class SessionService {
         shellContext?.commit();
         this.deps.metrics?.count(`prompts.${this.get(id).kind}`);
       } catch (err) {
-        // The agent refused it: it goes back to the message box with the reason, with everything queued behind it.
+        // The agent refused it: it pauses in the chat with the reason, with everything queued behind it.
         this.returnQueued(id, `Send failed: ${errorMessage(err)}`);
       }
     } finally {
@@ -1893,30 +1899,78 @@ export class SessionService {
         this.deps.log(`session ${sessionId}: a queued message the agent already read is not sent again`);
       } else if (!known) {
         if (!this.store.outboxReturn(e.id, SENDING.returned.restart)) continue;
-        this.emit(sessionId, { type: 'message_removed', messageId: e.id });
         this.giveBack(sessionId, e.id);
       }
     }
   }
 
-  /** IDX-199: tell the windows a message is back in play (they fetch it with `session.takeReturned`). */
+  /** ticket 1878: tell every window the row is paused, in its place. */
   private giveBack(sessionId: string, messageId: string): void {
     const e = this.store.outboxGet(messageId);
-    if (e?.state === 'returned') this.emit(sessionId, { type: 'message_returned', message: { id: e.id, text: e.text, images: e.images, reason: e.reason ?? SENDING.returned.exited, ...(e.clientId ? { clientId: e.clientId } : {}) } });
+    if (e?.state === 'returned') this.emit(sessionId, { type: 'message', message: this.pausedMessage(e) });
+  }
+
+  private pausedMessage(e: OutboxEntry): Message {
+    const clientId = e.clientId ?? randomUUID();
+    if (!e.clientId) this.store.outboxName(e.id, clientId);
+    const reason = (e.reason ?? SENDING.returned.exited).replace(SENDING.paused.oldTail, '');
+    const resumeAt = reason === SENDING.returned.limit ? this.deps.limitResume?.list().find((r) => r.sessionId === e.sessionId && r.state === 'waiting')?.at : undefined;
+    const { heldBy: _by, queuedAs: _as, ...row } = this.queuedMessage({ ...e, clientId });
+    return { ...row, parts: row.parts.filter((p) => p.type !== 'notice'), paused: { reason, ...(resumeAt !== undefined ? { resumeAt } : {}) } };
+  }
+
+  /** ticket 1878: a limit reset was set, moved or cancelled: the rows that wait for it say so. */
+  repaintPaused(): void {
+    for (const e of this.store.outboxPausedBy(SENDING.returned.limit)) this.giveBack(e.sessionId, e.id);
+  }
+
+  /** ticket 1878: true when the turn that just ran was refused for a plan limit. */
+  private atPlanLimit(sessionId: string): boolean {
+    const profileId = this.store.getSession(sessionId)?.profileId;
+    return profileId !== undefined && this.recentRejectedLimit(sessionId, profileId);
+  }
+
+  /** ticket 1878: the plan limit is reached: what still waits for the agent pauses instead of running into it. */
+  private async pauseForLimit(sessionId: string): Promise<void> {
+    this.returnHeld(sessionId, SENDING.returned.limit);
+    const driver = this.usableDriver(sessionId);
+    if (driver) await this.returnAgentQueued(sessionId, driver, SENDING.returned.limit);
+  }
+
+  /**
+   * ticket 1878: the ONE thing that resumes by itself. The chat continues after a limit reset (the person's continue-at-reset), so what was
+   * waiting when the limit hit goes after it, oldest first. The first one that does not go stops the rest, so the order holds.
+   */
+  async resumeLimitPaused(sessionId: string): Promise<void> {
+    let went = 0;
+    for (const e of this.store.outboxPaused(sessionId).filter((x) => x.reason === SENDING.returned.limit)) {
+      if (this.atPlanLimit(sessionId)) return;
+      // IDX-1883: these are the person's own messages going at last: one notice is owed (owing again only replaces it).
+      if (went === 0) this.deps.finish?.owe(sessionId);
+      const { clientId } = this.pausedMessage(e);
+      try {
+        await this.send(sessionId, { text: e.text, ...(e.images.length > 0 ? { images: e.images } : {}), clientId, resume: true });
+      } catch (err) {
+        this.deps.log(`session ${sessionId}: a message paused by a limit was not sent at the reset`, err);
+        if (went === 0) this.deps.finish?.forget(sessionId);
+        return;
+      }
+      went += 1;
+    }
   }
 
   /** Ticket 1869: a row already shown as sent that the agent never took (the person stopped first): it moves from the chat to the message box. */
   private returnShown(sessionId: string, m: { id: string; text: string; images: string[] }): void {
     if (!this.store.returnMessage({ id: m.id, sessionId, text: m.text, images: m.images, delivery: 'queue', heldBy: 'cli', state: 'returned', reason: SENDING.returned.stopped, createdAt: this.deps.now() })) return;
-    this.emit(sessionId, { type: 'message_removed', messageId: m.id });
     this.giveBack(sessionId, m.id);
   }
 
   /** IDX-199: everything still waiting for this chat never arrived (its agent went away): give it all back. */
   private returnQueued(sessionId: string, reason: string): void {
+    // ticket 1878: a turn that failed on a plan limit pauses for that reason, so a reset can send what waited.
+    const why = reason === SENDING.returned.exited && this.atPlanLimit(sessionId) ? SENDING.returned.limit : reason;
     for (const e of this.store.outboxQueued(sessionId)) {
-      if (!this.store.outboxReturn(e.id, reason)) continue;
-      this.emit(sessionId, { type: 'message_removed', messageId: e.id });
+      if (!this.store.outboxReturn(e.id, why)) continue;
       this.giveBack(sessionId, e.id);
     }
   }
@@ -1925,13 +1979,12 @@ export class SessionService {
   private returnHeld(sessionId: string, reason: string): void {
     for (const e of this.store.outboxQueued(sessionId, 'host')) {
       if (!this.store.outboxReturn(e.id, reason)) continue;
-      this.emit(sessionId, { type: 'message_removed', messageId: e.id });
       this.giveBack(sessionId, e.id);
     }
   }
 
   /**
-   * IDX-948: what the agent holds in its own queue (Claude's next-step queue, Grok's queue) goes back to the message box too, so a Stop from any
+   * IDX-948: what the agent holds in its own queue (Claude's next-step queue, Grok's queue) pauses in the chat too (ticket 1878), so a Stop from any
    * caller leaves nothing to run afterwards. A message the agent read meanwhile stays with it.
    */
   private async returnAgentQueued(sessionId: string, driver: SessionDriver, reason: string): Promise<void> {
@@ -1944,31 +1997,42 @@ export class SessionService {
         try { gone = await driver.cancelQueued(e.id); } finally { this.withdrawn.delete(e.id); }
       }
       if (!gone || !this.store.outboxReturn(e.id, reason)) continue;
-      this.emit(sessionId, { type: 'message_removed', messageId: e.id });
       this.giveBack(sessionId, e.id);
     }
   }
-
-  /** IDX-199: messages that never reached an agent (crash, quit, refused). ticket 1874: `keep` leases them until `confirmReturned`. */
-  takeReturned(id?: string, opts: { keep?: boolean | undefined; from?: number | undefined } = {}): Array<{ sessionId: string; messages: ReturnedMessage[] }> {
-    if (id !== undefined) this.get(id);
-    const out = new Map<string, ReturnedMessage[]>();
-    for (const e of this.records.take(id, opts)) out.set(e.sessionId, [...(out.get(e.sessionId) ?? []), e.message]);
-    return [...out].map(([sessionId, messages]) => ({ sessionId, messages }));
-  }
-
-  confirmReturned(ids: readonly string[], from?: number): void { this.records.confirm(ids, from); }
 
   clientClosed(from: number): void { this.records.clientClosed(from); }
 
   /** ticket 1874: resolves when the messages a dead host left in flight are settled (host start). */
   recordsSettled(): Promise<void> { return this.deadSettled; }
 
+  /** ticket 1878: messages the person removed while this host ran (Undo). */
+  private readonly removed = new Map<string, OutboxEntry>();
+
+  restorePaused(id: string, messageId: string): { restored: boolean } {
+    this.get(id);
+    const e = this.removed.get(messageId);
+    if (!e || e.sessionId !== id) return { restored: false };
+    this.removed.delete(messageId);
+    this.store.outboxAdd(e);
+    this.giveBack(id, e.id);
+    return { restored: true };
+  }
+
   /** IDX-63: withdraw a queued message before Claude takes it. False = already delivered (or nothing to cancel). */
   async cancelQueued(id: string, messageId: string): Promise<{ cancelled: boolean }> {
     this.get(id);
     // IDX-199: a message IDX itself holds is withdrawn here; one inside the agent's queue is withdrawn by the agent.
     const held = this.store.outboxGet(messageId);
+    // ticket 1878: Remove on a paused message. Kept in memory for Undo; its id stays known, so no window can send it afterwards.
+    if (held?.state === 'returned' && held.sessionId === id) {
+      if (held.clientId) this.records.remember(id, held.clientId, messageId);
+      this.store.outboxRemove(messageId);
+      this.removed.set(messageId, held);
+      for (const old of this.removed.keys()) { if (this.removed.size <= SENDING.removedKept) break; this.removed.delete(old); }
+      this.emit(id, { type: 'message_removed', messageId });
+      return { cancelled: true };
+    }
     if (held?.heldBy === 'host' && held.sessionId === id && held.state === 'queued') {
       this.store.outboxRemove(messageId);
       this.emit(id, { type: 'message_removed', messageId });
@@ -2015,8 +2079,14 @@ export class SessionService {
    * with messages queued): they go again at once as ONE message that replaces the running turn; a redirect is not a stop, so no "Stopped by
    * you". `stop` (Stop confirmed): the turn stops for real and the messages are returned for the message box, so nothing runs after the Stop.
    */
-  async takeQueued(id: string, then: 'redirect' | 'stop'): Promise<{ count: number; returned: Array<{ text: string; images: string[] }> }> {
+  async takeQueued(id: string, then: 'redirect' | 'stop'): Promise<{ count: number }> {
     this.get(id);
+    // ticket 1878: a Stop pauses what waited, in the chat (`interrupt` does it). Nothing is taken out here.
+    if (then === 'stop') {
+      const count = this.store.outboxQueued(id).length;
+      await this.interrupt(id);
+      return { count };
+    }
     const driver = this.usableDriver(id);
     const own = driver?.takeQueued ? new Set(driver.takeQueued()) : undefined;
     const taken: OutboxEntry[] = [];
@@ -2032,12 +2102,7 @@ export class SessionService {
     }
     const returned = taken.map((e) => ({ text: e.text, images: [...e.images] }));
     const sentAt = taken.map((e) => e.createdAt);
-    if (then === 'stop') {
-      await this.interrupt(id);
-      for (const e of taken) this.records.drop(e.id);
-      return { count: taken.length, returned };
-    }
-    if (taken.length === 0) return { count: 0, returned: [] };
+    if (taken.length === 0) return { count: 0 };
     const busy = this.get(id).status === 'working' || this.get(id).status === 'needs_you';
     const live = this.usableDriver(id);
     const asInput = (r: { text: string; images: string[] }, delivery: 'now' | 'redirect' | undefined): UserInput => ({ text: r.text, ...(r.images.length > 0 ? { images: r.images } : {}), ...(delivery !== undefined ? { delivery } : {}) });
@@ -2064,7 +2129,7 @@ export class SessionService {
       for (const row of rows) if (this.store.outboxReturn(row, SENDING.returned.exited)) this.giveBack(id, row);
       throw err;
     }
-    return { count: taken.length, returned: [] };
+    return { count: taken.length };
   }
 
   /**
@@ -2260,7 +2325,7 @@ export class SessionService {
       this.store.ledgerSet(`${RESTART_RESUME.ledger.stopPrefix}${id}`, String(this.deps.now()));
     }
     // IDX-839: a Stop is a real stop from every caller (the phone and a chat's tools call this directly, not `takeQueued`): what IDX itself
-    // holds for an agent that cannot read a message mid-turn goes back to the message box instead of being sent the moment the turn ends.
+    // holds for an agent that cannot read a message mid-turn pauses in the chat instead of being sent the moment the turn ends.
     if (!redirect) this.returnHeld(id, SENDING.returned.stopped);
     const driver = this.usableDriver(id);
     // IDX-948: the same for what the agent itself queued (Claude, Grok): without this they ran right after a Stop from the phone or a chat tool.
@@ -2304,7 +2369,7 @@ export class SessionService {
     t.unref?.();
   }
 
-  /** IDX-561: the chat is idle now; the turn's "Stopped by you" row is added when the person asked, queued messages go back to the box. */
+  /** IDX-561: the chat is idle now; the turn's "Stopped by you" row is added when the person asked, queued messages pause in the chat. */
   private endStuckWorking(id: string, why: string, newerRunning = false): void {
     this.deps.log(`session ${id}: ${why}; idle`);
     this.apply(id, { type: 'turnLost', newerRunning });
@@ -3362,10 +3427,9 @@ export class SessionService {
       if (h.terminalId && !opts.terminalClosed) {
         try { this.terminals?.close(h.terminalId); } catch (err) { this.deps.log(`closing terminal ${h.terminalId} failed`, err); }
       }
-      // IDX-1662: phone messages still waiting for the terminal never reached it; they go back to the message box with the reason.
+      // IDX-1662: phone messages still waiting for the terminal never reached it; they pause in the chat with the reason.
       for (const e of this.store.outboxQueued(id, 'host')) {
         if (e.reason !== CHAT_SYNC.phoneTerminal.queueMark || !this.store.outboxReturn(e.id, CHAT_SYNC.phoneTerminal.notReturned)) continue;
-        this.emit(id, { type: 'message_removed', messageId: e.id });
         this.giveBack(id, e.id);
       }
       this.terminalTypedAt.delete(id);
@@ -3946,9 +4010,9 @@ export class SessionService {
     // ticket 1874: a message the dead host had not finished handing over is found in the chat, or goes back to the person.
     this.deadSettled = this.records.settleDead(async (sessionId) => { const read = await this.transcriptMessages(sessionId); return read.available ? read.messages : []; })
       .catch((err: unknown) => { this.deps.log('messages left in flight were not settled', err); });
-    // IDX-199: nothing runs yet, so whatever was still waiting for an agent never arrived: it goes back to the message box.
+    // IDX-199: nothing runs yet, so whatever was still waiting for an agent never arrived: it pauses in the chat.
     // Ticket 1382: except for a chat that may carry on by itself: its queue waits behind the restart note and goes after it, in order.
-    // Whatever the carry-on pass does not send goes back to the box at its end (`returnKeptQueue`).
+    // Whatever the carry-on pass does not send pauses at its end (`returnKeptQueue`).
     const settings = this.deps.settings?.get() ?? {};
     const keep = new Set(this.store.listSessions({ includeArchived: false })
       .filter((s) => !s.handoff && mayAutoContinue({ settings, session: s })).map((s) => s.id));
@@ -4234,7 +4298,7 @@ export class SessionService {
    */
   async release(id: string, opts: { force?: boolean } = {}): Promise<{ stopped: boolean; reason?: string | undefined }> {
     this.get(id);
-    // IDX-1866: Stop chat hands every waiting message back to the message box, before the first wait, so nothing held can be sent on its own.
+    // IDX-1866: Stop chat pauses every waiting message, before the first wait, so nothing held can be sent on its own.
     if (opts.force) this.returnForStop(id);
     await this.shellRuns.stopSession(id); // IDX-357: closing the chat ends the `!` commands it started
     if (opts.force) this.returnForStop(id); // what was sent while the commands ended
@@ -4724,6 +4788,7 @@ export class SessionService {
         if (st.status === 'working' && st.detail !== undefined && st.detail.trim() !== '') this.emit(sessionId, { type: 'activity', activity: { kind: 'note', text: st.detail } });
         // IDX-199: the turn is over: what IDX held for an agent that cannot take a message mid-turn goes now; a dead agent gives it back.
         if (st.status === 'error') this.returnQueued(sessionId, SENDING.returned.exited);
+        else if (st.status !== 'working' && st.status !== 'needs_you' && this.atPlanLimit(sessionId)) void this.pauseForLimit(sessionId).catch((err: unknown) => this.deps.log(`messages of ${sessionId} not paused at the limit`, err));
         else if (st.status !== 'working' && st.status !== 'needs_you') void this.dispatchHeld(sessionId);
         // IDX-63: a turn IDX ran is over: remember where the transcript stands (outside changes show as a moved leaf).
         // IDX-625: the turn's end snapshot (every CLI); a wait on a permission is still the same turn.
@@ -6096,6 +6161,8 @@ export class SessionService {
       if (!n || /extra usage|overage/i.test(n.title)) return;
       // ticket 1648: a limit of another account than the chat's own now arms nothing (the chat can send).
       if (n.accountId !== undefined && n.accountId !== this.store.getSession(sessionId)?.profileId) return;
+      // ticket 1878: after this event is out, never inside the emit that wrote it.
+      queueMicrotask(() => { void this.pauseForLimit(sessionId).catch((err: unknown) => this.deps.log(`messages of ${sessionId} not paused at the limit`, err)); });
       if (this.deps.limitContinue) { this.deps.limitContinue.onNotice(sessionId); return; }
       const kind = this.store.getSession(sessionId)?.kind;
       let text: string | undefined;

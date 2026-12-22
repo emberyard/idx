@@ -293,6 +293,8 @@ export interface Actions {
    * composer. Resolves false when it was already delivered (nothing to undo then).
    */
   withdrawQueued(sessionId: string, messageId: string, edit: boolean): Promise<boolean>;
+  /** ticket 1878: send a paused message now (the same id, so never twice); without `messageId`, every paused one, oldest first. */
+  resumePaused(sessionId: string, messageId?: string): Promise<boolean>;
   /** ticket 689: Send now on one message already queued with Send (the running step moves to the background; nothing is stopped). */
   promoteQueued(sessionId: string, messageId: string): Promise<boolean>;
   /** ticket 1407: a message queued behind a one-question card becomes that question's answer (taken back from the queue first, so it is read once). */
@@ -1166,8 +1168,8 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     const midTurn = working || status === 'needs_you';
     // ticket 63: 'queue' (Enter mid-turn) goes straight to the host, which folds it into the running turn at the next tool
     // boundary like the terminal does; until then it shows as a queued bubble (Message.queued) that can be edited or cancelled.
-    // ticket 199: 'now' (Send now) is cut-and-send in one request; 'redirect' stops the turn first and tells the host so.
-    if (working && mode === 'redirect') await client.call('session.interrupt', { sessionId, redirect: true }).catch(fail("Couldn't interrupt"));
+    // ticket 199: 'now' (Send now) is cut-and-send in one request; 'redirect' stops the turn and sends in one request too.
+    // ticket 1878: one request, so the host has the words before anything stops (every agent's `send` cuts its own turn for a redirect).
     const delivery: SendDelivery | undefined = midTurn && mode === 'now' ? 'now' : working && mode === 'redirect' ? 'redirect' : undefined;
     return (await sendNow(sessionId, text, attachments, delivery, clientId)) ? { sent: true } : notSent();
   };
@@ -2511,7 +2513,26 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
           toast({ title: SENDING.withdraw.editFailed, tone: 'warning' });
           return false;
         }
+      } else if (msg?.paused) {
+        toast({ title: SENDING.paused.removed, sessionId, action: { label: SENDING.paused.undo, onClick: () => {
+          void client.call('session.restorePaused', { sessionId, messageId }).then((r) => { if (r?.restored !== true) toast({ title: SENDING.paused.undoFailed, tone: 'warning', sessionId }); }, fail(SENDING.paused.undoFailed));
+        } } });
       } else toast({ title: SENDING.withdraw.cancelled });
+      return true;
+    },
+    async resumePaused(sessionId, messageId) {
+      const rows = (get().messages[sessionId] ?? []).filter((m) => m.paused !== undefined && (messageId === undefined || m.id === messageId));
+      // One at a time and stop at the first that does not go, so the order holds.
+      for (const m of rows) {
+        const text = m.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n');
+        const attachments = m.parts.flatMap((p) => (p.type === 'image' ? [{ path: p.path, kind: 'image' as const }] : []));
+        try {
+          await client.call('session.send', { sessionId, text, attachments, ...(m.clientId ? { clientId: m.clientId } : {}), resume: true });
+        } catch (e) {
+          fail(SENDING.paused.resumeFailed)(e);
+          return false;
+        }
+      }
       return true;
     },
     async answerWithQueued(sessionId, messageId) {

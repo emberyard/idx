@@ -23,6 +23,7 @@ import { TurnAuthor } from './TurnAuthor';
 import { ChildResultRow } from './ChildResultRow';
 import { BypassOfferRow } from './BypassOfferRow';
 import { AnswerActions } from './AnswerActions';
+import { PausedRow } from './PausedRow';
 import { NotInEarlier } from './earlierRows';
 import { BubbleAttachments } from './BubbleAttachments';
 import { SentText } from './SentText';
@@ -453,6 +454,7 @@ function Row({ item, sessionId, latest, actionsInFlow, enter: enterProp }: RowPr
     case 'shell':
       return <ShellRunRow item={item} sessionId={sessionId} enter={enter} />;
     case 'user':
+      if (item.paused) return <PausedRow item={item} sessionId={sessionId} />;
       if (item.queued) return <QueuedBubble item={item} sessionId={sessionId} enter={enter} />;
       return <DeliveredPrompt item={item} sessionId={sessionId} enter={enter} />;
     case 'work': {
@@ -532,7 +534,7 @@ export function sameRow(a: TimelineItem, b: TimelineItem): boolean {
     return a.id === b.id && a.text === b.text && a.streaming === b.streaming && a.interim === b.interim
       && a.answer?.markdown === b.answer?.markdown && a.answer?.promptId === b.answer?.promptId && a.answer?.usage === b.answer?.usage && a.answer?.sameModel === b.answer?.sameModel && a.answer?.timeShown === b.answer?.timeShown && JSON.stringify(a.answer?.changed) === JSON.stringify(b.answer?.changed) && a.sent === b.sent && a.lead === b.lead;
   }
-  if (a.kind === 'user' && b.kind === 'user') return a.id === b.id && a.queued === b.queued && a.queuedAs === b.queuedAs && a.heldBy === b.heldBy && a.queuePosition === b.queuePosition && a.note === b.note && a.noteTone === b.noteTone && a.held === b.held && a.text === b.text && a.delivered === b.delivered && a.via === b.via && a.images.join('\n') === b.images.join('\n') && (a.imageNames ?? []).join('\n') === (b.imageNames ?? []).join('\n') && a.reviewComments === b.reviewComments && a.agentNote === b.agentNote;
+  if (a.kind === 'user' && b.kind === 'user') return a.id === b.id && a.queued === b.queued && a.queuedAs === b.queuedAs && a.heldBy === b.heldBy && a.queuePosition === b.queuePosition && a.paused?.reason === b.paused?.reason && a.paused?.resumeAt === b.paused?.resumeAt && a.note === b.note && a.noteTone === b.noteTone && a.held === b.held && a.text === b.text && a.delivered === b.delivered && a.via === b.via && a.images.join('\n') === b.images.join('\n') && (a.imageNames ?? []).join('\n') === (b.imageNames ?? []).join('\n') && a.reviewComments === b.reviewComments && a.agentNote === b.agentNote;
   if (a.kind === 'notice' && b.kind === 'notice') return a.id === b.id && a.part === b.part && a.group === b.group && a.repeat === b.repeat;
   if (a.kind === 'shell' && b.kind === 'shell') return a.id === b.id && a.part === b.part && a.call === b.call;
   if (a.kind === 'repaired' && b.kind === 'repaired') return a.id === b.id && a.hidden === b.hidden && a.raw === b.raw;

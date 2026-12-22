@@ -38,7 +38,7 @@ import { preload } from '../host/preload';
 import { hitShortcut, useShortcuts } from '../keys/shortcuts';
 import { toast } from '../ui';
 import { loadAttachments, saveAttachments, useAttachments } from './attachments';
-import { draftMemory, RETURNED_EVENT, returnedMemory, type SavedAttachment, type SavedDraft } from '../store/restoreMemory';
+import { draftMemory, type SavedAttachment, type SavedDraft } from '../store/restoreMemory';
 import { ATTACH_MOVE } from '@idx/protocol/config-move-attachment';
 import { COMPOSER_CLEAR_EVENT, useNewChatText } from '../store/newChatText';
 import type { IdxStore } from '../store/store';
@@ -359,29 +359,11 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
     setTrigger(null);
     setHist(HISTORY_IDLE);
   }, [key, idxStoreForDraft, resetAttachments, attItemsRef]);
-  // ticket 1868: text the host gave back for this chat goes into the box before what is typed. True = the box changes.
-  const absorbReturned = useCallback((): boolean => {
-    if (shellRef.current) return false; // never into a `!` command: it waits for the box to leave shell mode
-    const back = returnedMemory.take(draftKey.current);
-    if (back === null) return false;
-    const has = (now: string) => now === back || now.startsWith(`${back}\n`);
-    const changes = !has(textRef.current);
-    setText((now) => (has(now) ? now : now.trim() ? `${back}\n${now}` : back));
-    return changes;
-  }, []);
-  useEffect(() => {
-    const here = () => { absorbReturned(); };
-    const elsewhere = (e: StorageEvent) => { if (e.key === LIFECYCLE.returnedKeyPrefix + draftKey.current && e.newValue !== null) here(); };
-    window.addEventListener(RETURNED_EVENT, here);
-    window.addEventListener('storage', elsewhere);
-    return () => { window.removeEventListener(RETURNED_EVENT, here); window.removeEventListener('storage', elsewhere); };
-  }, [absorbReturned]);
   // Every change is written (debounced) so a relaunch, even a crash, finds it; unmount writes at once.
   useEffect(() => {
     if (draftKey.current !== key) return;
-    if (absorbReturned()) return; // written on the next pass, with it
     draftMemory.set(key, { text: encodeBox(shell, text), attachments: saveAttachments(att.items) });
-  }, [key, text, shell, att.items, absorbReturned]);
+  }, [key, text, shell, att.items]);
   // ticket 705 O2: a draft's text (not a chat's) feeds the New chat suggestions under the box.
   useEffect(() => {
     if (sessionId || !focused) return;

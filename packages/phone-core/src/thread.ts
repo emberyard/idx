@@ -93,7 +93,7 @@ export function taskLabel(p: { purpose?: string | undefined; description?: strin
 const baseName = (path: string): string => path.split(/[\\/]/).pop() || path;
 
 export type ThreadItem =
-  | { key: string; kind: 'user'; text: string; /** IDX-1166: line comments this message carries, and the note put in front of it after a revert. */ comments?: { label: string; items: readonly PhoneReviewComment[] }; agentNote?: { label: string; note: string }; files?: readonly { name: string; mark?: string }[]; /** IDX-1113: the pictures the message carries, shown from the Mac's preview. */ pictures?: readonly { index: number; name: string }[]; note?: string; noteTone?: 'info' | 'warning' | 'error'; held?: true; /** Still waiting to send. Painted after the live step. */ queued?: true }
+  | { key: string; kind: 'user'; text: string; /** IDX-1166: line comments this message carries, and the note put in front of it after a revert. */ comments?: { label: string; items: readonly PhoneReviewComment[] }; agentNote?: { label: string; note: string }; files?: readonly { name: string; mark?: string }[]; /** IDX-1113: the pictures the message carries, shown from the Mac's preview. */ pictures?: readonly { index: number; name: string }[]; note?: string; noteTone?: 'info' | 'warning' | 'error'; held?: true; /** Still waiting to send. Painted after the live step. */ queued?: true; /** ticket 1878: never read; stays in its place with its actions. */ paused?: { reason: string; resumeAt?: number | undefined } }
   | { key: string; kind: 'agent'; pieces: RowPiece[] }
   | { key: string; kind: 'stream'; text: string }
   | { key: string; kind: 'working' };
@@ -149,7 +149,7 @@ export function threadItems(messages: readonly Message[], cards: ReadonlyMap<str
       const comments = reviewCommentsOf(m);
       const agentNote = agentNoteOf(m);
       if (text || files.length > 0 || pictures.length > 0 || note?.type === 'notice' || agentNote) {
-        const item: ThreadItem = { key: m.id, kind: 'user', text, ...(comments ? { comments } : {}), ...(agentNote ? { agentNote } : {}), ...(files.length > 0 ? { files } : {}), ...(pictures.length > 0 ? { pictures } : {}), ...(note?.type === 'notice' ? { note: note.title, ...(note.tone ? { noteTone: note.tone } : {}) } : {}), ...(held ? { held: true as const } : {}), ...(m.queued ? { queued: true as const } : {}) };
+        const item: ThreadItem = { key: m.id, kind: 'user', text, ...(comments ? { comments } : {}), ...(agentNote ? { agentNote } : {}), ...(files.length > 0 ? { files } : {}), ...(pictures.length > 0 ? { pictures } : {}), ...(note?.type === 'notice' ? { note: note.title, ...(note.tone ? { noteTone: note.tone } : {}) } : {}), ...(held ? { held: true as const } : {}), ...(m.queued ? { queued: true as const } : {}), ...(m.paused ? { paused: m.paused } : {}) };
         userRow.set(m, item);
         items.push(item);
       }

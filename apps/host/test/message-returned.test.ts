@@ -5,7 +5,7 @@ import { makeSessionEnv, type SessionEnv } from './session-env.js';
 let env: SessionEnv;
 afterEach(async () => { await env.sessions.stopAll(); env.cleanup(); });
 
-const users = (id: string) => env.sessions.messages(id).messages.filter((m) => m.role === 'user').map((m) => m.parts.map((p) => (p.type === 'text' ? p.text : '')).join(''));
+const users = (id: string) => env.sessions.messages(id).messages.filter((m) => m.role === 'user' && !m.paused).map((m) => m.parts.map((p) => (p.type === 'text' ? p.text : '')).join(''));
 
 async function steered() {
   env = makeSessionEnv({ holdPrefix: '!hold' });
@@ -16,18 +16,19 @@ async function steered() {
     driver.events.emit('message', { id, sessionId: s.id, role, ts, parts: [{ type: 'text', text }] });
   const now = Date.now();
   row('late', 'user', 'never mind', now);
+  const paused = () => env.sessions.messages(s.id).messages.filter((m) => m.paused);
   const giveBack = (id = 'late') => driver.events.emit('messageReturned', { id, text: 'never mind', images: [] });
-  return { id: s.id, row, giveBack, now };
+  return { id: s.id, row, giveBack, now, paused };
 }
 
 describe('ticket 1869 a shown message the agent never took', () => {
-  it('leaves the chat and is handed back to the message box once', async () => {
+  it('stays in its place, paused', async () => {
     const t = await steered();
     expect(users(t.id)).toContain('never mind');
     t.giveBack();
     expect(users(t.id)).not.toContain('never mind');
-    expect(env.eventsOf('session.event').some((e) => e.event.type === 'message_removed' && e.event.messageId === 'late')).toBe(true);
-    expect(env.sessions.takeReturned(t.id)[0]!.messages).toEqual([{ id: 'late', text: 'never mind', images: [], reason: SENDING.returned.stopped }]);
+    expect(t.paused()).toMatchObject([{ id: 'late', ts: t.now, queued: true, paused: { reason: SENDING.returned.stopped }, parts: [{ type: 'text', text: 'never mind' }] }]);
+    expect(env.eventsOf('session.event').some((e) => e.event.type === 'message' && e.event.message.id === 'late' && e.event.message.paused !== undefined)).toBe(true);
   });
 
   it('a result for an earlier step is not a reply: still handed back', async () => {
@@ -42,7 +43,7 @@ describe('ticket 1869 a shown message the agent never took', () => {
     t.row('a1', 'assistant', 'still on the first task', t.now + 5);
     t.giveBack();
     expect(users(t.id)).not.toContain('never mind');
-    expect(env.sessions.takeReturned(t.id)[0]!.messages.map((m) => m.id)).toEqual(['late']);
+    expect(t.paused().map((m) => m.id)).toEqual(['late']);
   });
 
   it('takes only the person\'s own row', async () => {
@@ -50,7 +51,7 @@ describe('ticket 1869 a shown message the agent never took', () => {
     t.row('tool:x', 'tool', 'ok', t.now + 5);
     t.giveBack('tool:x');
     expect(env.sessions.messages(t.id).messages.some((m) => m.id === 'tool:x')).toBe(true);
-    expect(env.sessions.takeReturned(t.id)).toEqual([]);
+    expect(t.paused()).toEqual([]);
   });
 
   it('another chat\'s id or an assistant row deletes nothing and adds nothing to the outbox', async () => {

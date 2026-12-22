@@ -9,7 +9,8 @@ import { agentLineFor, commentRef, foldLabel, isReachabilityError, rpcReason, re
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import type { ModelInfo } from '@idx/protocol/schemas';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
-import { AGENT_CHOICE_LABEL, GLOSSARY, PHONE_CHAT_V2, PHONE_REMOTE, PERMISSION_MODES, UNITS, type PermissionModeId } from '@idx/protocol/config';
+import { limitWhenLabel } from '@idx/protocol/config-limit-continue';
+import { AGENT_CHOICE_LABEL, GLOSSARY, PHONE_CHAT_V2, PHONE_REMOTE, PERMISSION_MODES, SENDING, UNITS, type PermissionModeId } from '@idx/protocol/config';
 import { Approval } from '../chat/Approval';
 import { Composer } from '../chat/Composer';
 import { AgentLine } from '../chat/AgentLine';
@@ -331,6 +332,27 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
       setDropping(false);
     }
   };
+  // ticket 1878: a paused message stays in its place with Resume, Edit and Remove.
+  const pausedRows = items.flatMap((item) => (item.kind === 'user' && item.paused ? [item] : []));
+  const resumePaused = async (keys: readonly string[]) => {
+    if (dropping) return;
+    setDropping(true);
+    setError(null);
+    try {
+      for (const key of keys) {
+        const m = messages.find((x) => x.id === key);
+        if (!m || m.parts.some((p) => p.type === 'image')) return;
+        const text = m.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n').trim();
+        const input = { text, resume: true, ...(m.clientId ? { clientId: m.clientId } : {}) };
+        await conn.call('session.send', { id, input: input as { text: string } });
+      }
+      void loadChat(conn, id).catch(() => undefined);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setDropping(false);
+    }
+  };
   const pickLibrary = async () => {
     try { const got = await pickers.current.library(ATTACH.max - attach.items.length); if (got.length > 0) void attach.add(got); } catch (e) { attach.setNotice(rpcReason(e instanceof Error ? e.message : String(e)).text); }
   };
@@ -368,7 +390,7 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
   // A failed run: the plain sentence is on the failed step above; here are the two ways on.
   const failed = session?.status === 'error' && !working;
   const retry = () => {
-    const last = [...messages].reverse().find((x) => x.role === 'user');
+    const last = [...messages].reverse().find((x) => x.role === 'user' && !x.queued);
     const lastText = last?.parts.map((p) => (p.type === 'text' ? p.text : '')).join('\n').trim();
     if (lastText) void submit(lastText);
   };
@@ -415,7 +437,7 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
   const modeLabel = mode?.label ?? CN.modeFallback;
   const sendEnabled = (!!text.trim() || attach.ids.length > 0) && !sending && !attach.busy;
   // The thread: queued messages are drawn in the footer, the live step too, so neither is a list row.
-  const listItems = useMemo(() => items.filter((item) => item.kind !== 'working' && !(item.kind === 'user' && item.queued)), [items]);
+  const listItems = useMemo(() => items.filter((item) => item.kind !== 'working' && !(item.kind === 'user' && item.queued && !item.paused)), [items]);
   // Only the newest answer carries the changes line of the last turn (the card below says it once); older turns keep their plain note.
   const lastAgentKey = useMemo(() => [...listItems].reverse().find((item) => item.kind === 'agent')?.key ?? null, [listItems]);
   // The files card under the thread opens with its own head row unless the newest answer already says what changed in its work line.
@@ -423,7 +445,24 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
   // Rows already in the chat when it opens (and history loaded above them) mount at rest; only rows that arrive while it is open fade in.
   const atOpen = useRef<Set<string> | null>(null);
   if (atOpen.current === null && listItems.length > 0) atOpen.current = new Set(listItems.map((x) => x.key));
-  const renderItem = useCallback(({ item }: { item: ThreadItem }) => <ThreadRow item={item} fresh={atOpen.current !== null && !atOpen.current.has(item.key)} />, []);
+  const renderRow = (item: ThreadItem) => <ThreadRow item={item} fresh={atOpen.current !== null && !atOpen.current.has(item.key)} />;
+  const renderItem = ({ item }: { item: ThreadItem }) => {
+    if (item.kind !== 'user' || !item.paused) return renderRow(item);
+    const pictures = (item.pictures?.length ?? 0) + (item.files?.length ?? 0) > 0;
+    return (
+      <View testID={`paused-${item.key}`}>
+        {renderRow(item)}
+        <T style={[TYPE.meta, { color: c['ink-3'] }]}>{item.paused.resumeAt !== undefined ? SENDING.paused.sendsAt(limitWhenLabel(item.paused.resumeAt)) : SENDING.paused.label}</T>
+        {pictures ? <T style={[TYPE.meta, { color: c['ink-3'] }]}>{SENDING.paused.picturesOnMac}</T> : null}
+        <View style={st.queueActions}>
+          {pictures ? null : <TextButton inline label={SENDING.paused.resume} disabled={dropping || !online} onPress={() => { void resumePaused([item.key]); }} testID={`paused-resume-${item.key}`} />}
+          {!pictures && pausedRows.length > 1 && pausedRows.at(-1)?.key === item.key ? <TextButton inline label={SENDING.paused.resumeAll} disabled={dropping || !online} onPress={() => { void resumePaused(pausedRows.map((r) => r.key)); }} testID="paused-resume-all" /> : null}
+          {pictures ? null : <TextButton inline label={SENDING.paused.edit} disabled={dropping || !online} onPress={() => { void dropQueued(item.key).then((ok) => { if (ok) setText((cur) => (cur.trim() ? `${cur.trimEnd()}\n${item.text}` : item.text)); }); }} testID={`paused-edit-${item.key}`} />}
+          <TextButton inline label={SENDING.paused.remove} disabled={dropping || !online} onPress={() => { void dropQueued(item.key); }} testID={`paused-remove-${item.key}`} />
+        </View>
+      </View>
+    );
+  };
   const summaryId = result?.summaryId && result.files.diff ? result.summaryId : null;
   const card = result ? phoneCard(result) : null;
   const changesLine = summaryId && card ? { text: `${card.head} \u00b7 +${card.add} \u2212${card.del}`, onPress: () => go({ name: 'changes', id, summaryId }) } : undefined;
@@ -451,7 +490,7 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
         <View style={[s.fill, { overflow: 'hidden' }]}>
           <FlatList ref={list} style={s.fill} data={listItems} keyExtractor={(item) => item.key} renderItem={renderItem}
             refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); void loadChat(conn, id).finally(() => setRefreshing(false)); }} tintColor={c['ink-2']} />}
-            ListFooterComponent={<View style={st.footer} onLayout={(e) => { box.current.footerH = e.nativeEvent.layout.height; }}>{working ? <LiveLine messages={messages} cards={cardList} /> : null}{items.some((item) => item.kind === 'user' && item.queued) || queued.length > 0 ? <T style={[TYPE.meta, { color: c['ink-3'] }]}>{PHONE_WEB.copy.willSend}</T> : null}{items.filter((item) => item.kind === 'user' && item.queued).map((item) => <View key={item.key} testID={`queued-${item.key}`}><ThreadRow item={item} /><View style={st.queueActions}><TextButton inline label={PHONE_WEB.copy.editQueued} disabled={dropping || !online} onPress={() => { void dropQueued(item.key).then((ok) => { if (ok && item.kind === 'user') setText((cur) => (cur.trim() ? `${cur.trimEnd()}\n${item.text}` : item.text)); }); }} testID={`queue-edit-${item.key}`} /><TextButton inline label={PHONE_WEB.copy.removeQueued} disabled={dropping || !online} onPress={() => { void dropQueued(item.key); }} testID={`queue-remove-${item.key}`} /></View></View>)}{queued.map((q, i) => <View key={`${i}:${q}`} style={st.userWrap} testID="queued-bubble"><T style={[TYPE.meta, { color: c['ink-3'] }]}>Queued</T><Bubble testID="queued-bubble-text"><Prose text={q} color={c['foreground-strong']} /></Bubble></View>)}{failed ? <RunFailed onRetry={retry} onAskFix={askFix} /> : null}{first ? null : <ShipCard id={id} conn={conn} working={!!working} result={result} noHead={lastChanged} />}{first && !pinned ? <View ref={cardRef} style={st.flowCard} testID="flow-approval" onLayout={(e) => { box.current.cardY = e.nativeEvent.layout.y; box.current.cardH = e.nativeEvent.layout.height; showDecision(); measureCardGap(); }}><Approval key={first.id} p={first} sessionId={id} conn={conn} more={pending.length - 1} /></View> : null}{first && !pinned ? <ShipCard id={id} conn={conn} working={!!working} result={result} compact /> : first ? null : answeredHere.current ? <NextWaiting sessionId={id} /> : null}</View>}
+            ListFooterComponent={<View style={st.footer} onLayout={(e) => { box.current.footerH = e.nativeEvent.layout.height; }}>{working ? <LiveLine messages={messages} cards={cardList} /> : null}{items.some((item) => item.kind === 'user' && item.queued && !item.paused) || queued.length > 0 ? <T style={[TYPE.meta, { color: c['ink-3'] }]}>{PHONE_WEB.copy.willSend}</T> : null}{items.filter((item) => item.kind === 'user' && item.queued && !item.paused).map((item) => <View key={item.key} testID={`queued-${item.key}`}><ThreadRow item={item} /><View style={st.queueActions}><TextButton inline label={PHONE_WEB.copy.editQueued} disabled={dropping || !online} onPress={() => { void dropQueued(item.key).then((ok) => { if (ok && item.kind === 'user') setText((cur) => (cur.trim() ? `${cur.trimEnd()}\n${item.text}` : item.text)); }); }} testID={`queue-edit-${item.key}`} /><TextButton inline label={PHONE_WEB.copy.removeQueued} disabled={dropping || !online} onPress={() => { void dropQueued(item.key); }} testID={`queue-remove-${item.key}`} /></View></View>)}{queued.map((q, i) => <View key={`${i}:${q}`} style={st.userWrap} testID="queued-bubble"><T style={[TYPE.meta, { color: c['ink-3'] }]}>Queued</T><Bubble testID="queued-bubble-text"><Prose text={q} color={c['foreground-strong']} /></Bubble></View>)}{failed ? <RunFailed onRetry={retry} onAskFix={askFix} /> : null}{first ? null : <ShipCard id={id} conn={conn} working={!!working} result={result} noHead={lastChanged} />}{first && !pinned ? <View ref={cardRef} style={st.flowCard} testID="flow-approval" onLayout={(e) => { box.current.cardY = e.nativeEvent.layout.y; box.current.cardH = e.nativeEvent.layout.height; showDecision(); measureCardGap(); }}><Approval key={first.id} p={first} sessionId={id} conn={conn} more={pending.length - 1} /></View> : null}{first && !pinned ? <ShipCard id={id} conn={conn} working={!!working} result={result} compact /> : first ? null : answeredHere.current ? <NextWaiting sessionId={id} /> : null}</View>}
             contentContainerStyle={[st.thread, { paddingBottom: SPACE.xl }]} keyboardDismissMode="interactive" testID="chat-thread"
             // Small batches often (a long answer is costly to mount), and a wider window rendered ahead while idle, so scrolling meets rows already built.
             initialNumToRender={PHONE_CHAT_V2.virtualInitial} maxToRenderPerBatch={LIST_BATCH} updateCellsBatchingPeriod={LIST_BATCH_MS} windowSize={LIST_WINDOW}

@@ -14,7 +14,7 @@ import { ReleaseEventKind, TimeInsights, TimeSessionTotals, TimeStatus, TimeSumm
 import {
   RunningProcesses, ReleaseResult, RunningVersion, HostInfo,
   Attention, Bounds, ClaudeCheck, ClaudeDefaults, CursorCheck, CodexCheck, CodexSafety, KimiCheck, OpenCodeCheck, DshCheck, PhoneState, PhoneFolder, PhonePairing, PhoneRemoteStatus, PhoneAlerts, PhoneAlertKinds, PhoneFcmAlerts, PhoneFcmSubscription, PhoneUsage, PhonePushChannel, TerminalChat, McpServer, ConnectionsOverview, ContextMap, CliLoaded, HostSettings, WorkingRulesState, LayeredDefaultsState, ChatRules, FileDiff, FileEntry, ModelInfo, ChatOptions, EffortId, SlashCommand, Id, ProjectId, Message, PanelLayout, Permission, PermissionDecision, ElicitationAnswer, PermissionMode, GeminiCheck, GrokCheck,
-  IntelPreview, IntelRemoveResult, Account, AccountConfig, AccountFolderState, AccountSharing, FolderValidation, ClaudeSignInCandidate, AccountInfo, RetiredFolder, AccountDetails, AccountDiagnosis, AccountKind, AccountLabel, AccountStatus, AccountUsage, UsageSample, UsageRecheckRow, Profile, Project, Role, ReturnedMessage, SecretsStatus, Session, ShellEnvStatus, SessionKind, TerminalLaunch, Timestamp, UserInput, AppWindow, View, ViewSpec, WindowKind,
+  IntelPreview, IntelRemoveResult, Account, AccountConfig, AccountFolderState, AccountSharing, FolderValidation, ClaudeSignInCandidate, AccountInfo, RetiredFolder, AccountDetails, AccountDiagnosis, AccountKind, AccountLabel, AccountStatus, AccountUsage, UsageSample, UsageRecheckRow, Profile, Project, Role, SecretsStatus, Session, ShellEnvStatus, SessionKind, TerminalLaunch, Timestamp, UserInput, AppWindow, View, ViewSpec, WindowKind,
 } from './entities.js';
 import { yantraImportMethods } from './yantra-import.js';
 import { trustMethods } from './trust.js';
@@ -758,23 +758,18 @@ export const methods = {
   'session.continueOnSignIn': { params: ById, result: z.object({ session: Session, resent: z.boolean() }) },
   /** FS-12: this chat's own copy could not be made; the person chose to start it in the project folder instead (this chat only). */
   'session.startInFolder': { params: ById, result: Session },
-  /**
-   * IDX-199: messages that never reached an agent (crash, quit), back with the person. One chat (`id`) or all. ticket 1874: with `keep` they
-   * stay until `session.confirmReturned` and no other window gets them meanwhile; without it (an older caller) they are handed out once.
-   */
-  'session.takeReturned': { params: z.object({ id: Id.optional(), keep: z.boolean().optional() }), result: z.array(z.object({ sessionId: Id, messages: z.array(ReturnedMessage) })) },
-  /** ticket 1874: the window has these returned messages in its box and saved. */
-  'session.confirmReturned': { params: z.object({ ids: z.array(Id).min(1) }), result: Ok },
+  /** ticket 1878: Undo of Remove on a paused message. `restored: false` = it was sent since, or this host no longer has it. */
+  'session.restorePaused': { params: z.object({ id: Id, messageId: Id }), result: z.object({ restored: z.boolean() }) },
   'session.cancelQueued': { params: z.object({ id: Id, messageId: Id }), result: z.object({ cancelled: z.boolean() }) },
   /** IDX-689: Send now on one message already queued with Send. `now`: it goes as Send now (`messageId` = its id now); `read`: the agent took it meanwhile. */
   'session.promoteQueued': { params: z.object({ id: Id, messageId: Id }), result: z.object({ state: z.enum(['now', 'read']), messageId: Id }) },
   /**
    * IDX-665: take back every message still queued for the chat, in order. `redirect` (Esc): sent again at once as ONE message that replaces the
-   * running turn (never labelled a stop). `stop` (Stop confirmed): the turn stops and the messages come back (`returned`) for the message box.
+   * running turn (never labelled a stop). `stop` (Stop confirmed): the turn stops and the messages stay in the chat, paused (ticket 1878).
    */
   'session.takeQueued': {
     params: z.object({ id: Id, then: z.enum(['redirect', 'stop']) }),
-    result: z.object({ count: z.number().int(), returned: z.array(z.object({ text: z.string(), images: z.array(z.string()) })) }),
+    result: z.object({ count: z.number().int() }),
   },
   /** ticket 340: the user put the queued messages of a chat in a new order (`order` = the wanted order, ids as shown). `order` back = the queue as it is now (ids change for messages the agent holds); `read` = taken by the agent meanwhile. */
   'session.reorderQueued': { params: z.object({ id: Id, order: z.array(Id) }), result: z.object({ order: z.array(Id), read: z.array(Id) }) },
