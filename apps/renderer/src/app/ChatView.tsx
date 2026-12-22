@@ -29,6 +29,7 @@ import { NewChatHeading } from '../newchat/NewChatHeading';
 import { ChatSuggestions } from '../newchat/ChatSuggestions';
 import { NewChatDeck } from '../newchat/NewChatDeck';
 import { TicketStart } from '../newchat/TicketStart';
+import { QuoteSelection } from '../chat/QuoteSelection';
 import { poppedSession } from '../store/selectors';
 import { useChatFocused, useChatScope, useChatSessionId } from '../store/chatScope';
 import { PoppedOutStub } from '../views/PoppedOutStub';
@@ -228,6 +229,7 @@ export function ChatView() {
       {inViewWindow || (centred && !sessionId) ? null : <SessionHeader />}
       <div className={cn('group/thread relative flex min-h-0 flex-col', (home && !draftSending) || (centred && !sessionId) ? 'flex-initial' : 'flex-1 basis-0')}>
         {!centred && findOpen ? <FindBar key={find} scope={scroller} version={messages} onClose={() => { setFindOpen(false); actions.focusComposer(); }} /> : null}
+        {sessionId && !centred ? <QuoteSelection scroller={scroller} sessionId={sessionId} focused={focused} /> : null}
         <div ref={scroller} data-transcript-scroller
           className={cn('min-h-0 overflow-y-auto [overflow-anchor:none]', (home && !draftSending) || (centred && !sessionId) ? 'flex-initial' : 'flex-1 basis-0', // ticket 1880: `safe`: a short exchange taller than the window starts at the top and scrolls; plain `justify-end` pushed its beginning above the top, out of reach.
             (centred || hug) && 'flex flex-col justify-end-safe')}>

@@ -233,6 +233,7 @@ export function CommandPalette() {
       sc('panel.maximize', shortcutInfo('panel.maximize').label, () => actions.toggleMaximizePanel()),
       ...(active ? [sc('drawer.toggle', 'Toggle terminal drawer', () => actions.toggleDrawer())] : []),
       sc('composer.focus', 'Focus the message box', () => actions.focusComposer()),
+      sc('composer.sendAndNew', shortcutInfo('composer.sendAndNew').label, () => { runShortcut('composer.sendAndNew'); }),
       // Effort is a command, not a chip. Each level sets the next reply.
       cmd('composer.effort.default', `Effort: ${CHAT_OPTIONS.effortDefault}`, () => void actions.setChatOptions({ effort: null })),
       ...CHAT_OPTIONS.effortLevels.map((l) => cmd(`composer.effort.${l.id}`, `Effort: ${l.label}`, () => void actions.setChatOptions({ effort: l.id }))),

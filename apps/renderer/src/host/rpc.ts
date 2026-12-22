@@ -624,6 +624,7 @@ export interface RpcMap {
   'annotate.resolve': { params: { id: string; resolved: boolean }; result: Annotation };
   'annotate.remove': { params: { id: string }; result: { ok: true } };
   'attention.dismiss': { params: { sessionId: string }; result: void };
+  'attention.markUnread': { params: { sessionId: string }; result: void };
   'window.list': { params: Empty; result: Window[] };
   /** ticket 7: popped-out views (none = every view is at home in its project window). */
   'view.list': { params: Empty; result: View[] };

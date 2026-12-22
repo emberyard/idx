@@ -1,4 +1,6 @@
 import { randomUUID } from 'node:crypto';
+import { OPEN_CHAT_ASK } from '@idx/protocol/config';
+import type { OpenChatOutcome } from '../open-chat.js';
 import { INCIDENTS, type IncidentKind } from '@idx/protocol/config-incidents';
 import type { IncidentService } from '../incidents/incident-service.js';
 import { billedPerToken, AGENT_CHOICE_LABEL, CLI_BRIDGE, COMPOSER, DEFAULT_PROFILE_ID, FILES, FILE_ERRORS, PRODUCT_NAME, PROTOCOL_VERSION, SIDEBAR_LAYOUT, UNITS, bypassConfirmedFor, phoneStartMode, type AgentChoice } from '@idx/protocol/config';
@@ -59,7 +61,8 @@ export interface CliBridgeDeps {
   /** IDX-932: the app's own methods. Absent (old test wiring) = only the read and settings tools work; the others answer `failed`. */
   rpc?: HostRpc | undefined;
   /** IDX-932: bring a chat or project to the front on the Mac. */
-  reveal?: ((p: { projectId: string; sessionId?: string | undefined }) => void) | undefined;
+  /** ticket 1879: may answer with what the app did (switched, or only a notice). No answer = switched. */
+  reveal?: ((p: { projectId: string; sessionId?: string | undefined }) => void | Promise<OpenChatOutcome>) | undefined;
   /** Ticket 1789: show a path of a project in its Files panel on the Mac (an event each window answers); opens and changes nothing. */
   showFile?: ((p: { projectId: string; path: string; dir: boolean }) => void) | undefined;
   /** Ticket 1791: fold or unfold the sidebar's project rows in every window (an event; nothing is stored). */
@@ -980,9 +983,11 @@ export class CliBridge {
     if (chatId) pid = (await this.session(chatId)).projectId;
     else if (!(await this.rpc()('project.list', { includeArchived: false })).some((p) => p.id === pid)) throw new ControlError('not_found', CONTROL_COPY.notFound('project', clip(pid!, L.echoIdChars)));
     if (!this.d.reveal) throw new ControlError('failed', CONTROL_COPY.failed);
-    this.d.reveal({ projectId: pid!, ...(chatId ? { sessionId: chatId } : {}) });
-    this.record({ key: 'idx_chat_open', tool: 'idx_chat_open', what: chatId ? 'Showed a chat on the Mac' : 'Showed a project on the Mac', caller, group: 'chats' });
-    return { shown: true, projectId: pid!, chatId: chatId ?? null };
+    const outcome = (await this.d.reveal({ projectId: pid!, ...(chatId ? { sessionId: chatId } : {}) })) ?? 'opened';
+    const what = outcome === 'opened' ? (chatId ? 'Showed a chat on the Mac' : 'Showed a project on the Mac') : (chatId ? 'Asked to show a chat on the Mac' : 'Asked to show a project on the Mac');
+    this.record({ key: 'idx_chat_open', tool: 'idx_chat_open', what, caller, group: 'chats' });
+    const note = outcome === 'opened' ? undefined : OPEN_CHAT_ASK.copy[outcome];
+    return { shown: outcome === 'opened', outcome, ...(note ? { note } : {}), projectId: pid!, chatId: chatId ?? null };
   }
 
   /**

@@ -277,7 +277,7 @@ export const CONTROL_TOOLS: readonly ControlTool[] = [
   t('idx_team_lead', 'chats', 'change', true, 'Find a project\'s Team Lead', 'The Team Lead chat of a project: its id and link. With none yet, makes one (the CEO for any project, a Team Lead only for its own); pass create false to only look. Never guess a Team Lead from chat titles.', {
     projectId, create: z.boolean().optional().describe('Make the Team Lead chat when there is none (default true; a coordinator only). False = only look.'),
   }),
-  t('idx_chat_open', 'chats', 'change', true, 'Show a chat on the Mac', 'Bring a chat (or a project) to the front in the app, as a notification click would.', {
+  t('idx_chat_open', 'chats', 'change', true, 'Show a chat on the Mac', 'Bring a chat (or a project) to the front in the app. If the person is typing or another app is in front, nothing is switched: one notice is shown and a click on it opens it. The answer says which happened (outcome: opened, noticed or unconfirmed).', {
     chatId: chatId.optional(), projectId: projectId.optional(),
   }),
   t('idx_chat_create', 'chats', 'undoable', true, 'Start a chat', 'Start a new chat in a project with a CLI, and optionally a model, mode, title and first message. Model, mode, account and effort are optional: left out, the new chat is the same as this chat (same mode; same account, model and effort when it is the same CLI). Returns its id and what it inherited. Undo archives it.', {

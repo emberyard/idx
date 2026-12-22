@@ -519,5 +519,6 @@ export const CHAT_ACTION_PARITY: Readonly<Record<ChatActionId, ChatActionParity>
   copyId: { read: 'every chat tool already gives the chat id' },
   copyResume: { read: 'the resume command is built from the chat id, which every chat tool gives' },
   bringBack: { tool: 'idx_chat_bring_back' },
+  markUnread: { person: 'it is the person\'s own reminder to look again, so only they set it' },
   summarise: { pending: 'phase 3: chat tools (summarise)' },
 };

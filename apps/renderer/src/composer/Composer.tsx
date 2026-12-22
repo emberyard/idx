@@ -3,7 +3,7 @@ import { AgentStateLine, AllAgentsOffLine, agentLineShown, everyAgentOff } from 
 import { MASTER_CHAT } from '@idx/protocol/config-master';
 import { useMasterHere } from '../master/useMaster';
 import { COORDINATOR_DRAFT_KEY } from '../master/masterId';
-import { AGENT_ACTIVITY, SEND_HOLD, NEXT_STEPS, CHAT_SYNC, CLAUDE_CLI, CLI_READINESS, COMPOSER, CONTEXT_REVIEW, CURSOR_CLI, cursorBuildIsOld, cursorVersionFromHint, FOLDER_DROP, GEMINI_CLI, GROK_CLI, GROK_ERRORS, LAYOUT, LIFECYCLE, LIMIT_REACHED, MENU_DANGER, PERMISSION_MODES, RENDERER, REWIND, SENDING, SEND_MENU, sendingCopyFor, DRAFT_EDIT, SHELL_MODE, VIM_COMPOSER, geminiPermissionModes, cursorPermissionModes, kimiPermissionModes, codexPermissionModes, opencodePermissionModes, grokPermissionModes, permissionModeInfo, shortcutInfo, keysFor, stripChatRef } from '#config';
+import { AGENT_ACTIVITY, SEND_HOLD, NEXT_STEPS, CHAT_SYNC, CLAUDE_CLI, CLI_READINESS, COMPOSER, CONTEXT_REVIEW, CURSOR_CLI, cursorBuildIsOld, cursorVersionFromHint, FOLDER_DROP, GEMINI_CLI, GROK_CLI, GROK_ERRORS, LAYOUT, LIFECYCLE, LIMIT_REACHED, MENU_DANGER, PERMISSION_MODES, QUOTE, RENDERER, REWIND, SENDING, SEND_MENU, sendingCopyFor, DRAFT_EDIT, SHELL_MODE, VIM_COMPOSER, geminiPermissionModes, cursorPermissionModes, kimiPermissionModes, codexPermissionModes, opencodePermissionModes, grokPermissionModes, permissionModeInfo, shortcutInfo, keysFor, stripChatRef } from '#config';
 import { HighRiskArrivals } from '../approval/HighRiskArrivals';
 import { StartFailure } from '../startfailure/StartFailure';
 import { armLimitReminder, useChatLimit, whenText } from '../accounts/limit';
@@ -41,6 +41,7 @@ import { ATTACH_MOVE } from '@idx/protocol/config-move-attachment';
 import { COMPOSER_CLEAR_EVENT, useNewChatText } from '../store/newChatText';
 import type { IdxStore } from '../store/store';
 import { classifyPaste, composeMessage, spliceText } from './paste';
+import { insertQuote } from './quote';
 import { AttachmentStrip } from './AttachmentStrip';
 import { ChatRefChips } from './ChatRefChips';
 import { useComposerResize } from './ComposerResize';
@@ -394,6 +395,18 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
     });
   }, [idxStoreForDraft, attItemsRef]);
 
+  // ticket 1879: a quote from a reply goes above the caret's line; what is typed stays.
+  const quoted = useIdx((s) => s.composerQuote);
+  useEffect(() => {
+    if (!quoted || quoted.key !== draftKey.current) return;
+    idxStore.setState({ composerQuote: null });
+    if (shellRef.current) { toast({ title: QUOTE.shellMode, tone: 'warning' }); return; }
+    const next = insertQuote(quoted.text, textRef.current, box.current?.selectionStart ?? textRef.current.length);
+    setText(next.text);
+    textRef.current = next.text;
+    requestAnimationFrame(() => { moveFocus(box.current); box.current?.setSelectionRange(next.caret, next.caret); });
+  }, [quoted, idxStore]);
+
   // ticket 63: a queued message taken back to edit lands in its chat's composer, before anything typed since.
   const put = useIdx((s) => s.composerPut);
   const addPastedText = att.addText;
@@ -636,7 +649,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
     onKeyDown: (e: { key: string; shiftKey: boolean; preventDefault(): void }) => { if (sendMenuOn && isContextMenuKey(e)) { e.preventDefault(); setSendMenuOpen(true); } },
     onClick: (e: { preventDefault(): void }) => { if (holdFired.current) { holdFired.current = false; e.preventDefault(); } },
   };
-  const submit = async (mode: SendMode, confirmed = false, correction = false) => {
+  const submit = async (mode: SendMode, confirmed = false, correction = false, moveOn = false) => {
     if (sessionId && agentGone) return; // Ticket 1387: the line above says why; nothing is sent
     if (startBlocks) return; // keep the text; Send comes back once the new chat is in front
     if (handedOff) return; // ticket 77: the terminal holds this chat (the text stays for after Return to chat)
@@ -720,7 +733,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
     const key = draftKey.current;
     const becameBefore = idxStore.getState().draftBecame;
     if (sessionId) window.dispatchEvent(new CustomEvent(RENDERER.ownSendEvent, { detail: sessionId }));
-    const result = coordinator ? await actions.askAppMaster(message, attachments) : await actions.send({ text: message, attachments, mode: pending && mode === 'send' ? 'queue' : mode });
+    const result = coordinator ? await actions.askAppMaster(message, attachments) : await actions.send({ text: message, attachments, mode: pending && mode === 'send' ? 'queue' : mode, ...(moveOn ? { moveOn } : {}) });
     if (result.sent) return;
     // ticket 663: its bubble stayed in the chat, marked not sent, with Retry and Edit: one copy, not a second one in the box.
     if (result.kept === true) return;
@@ -740,6 +753,10 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
     setText((now) => (now.trim() ? `${body}\n${now}` : body));
     att.add(snapshot);
   };
+
+  /** ticket 1879: send and start the next chat (the key, and its row in the command list). */
+  const sendAndNew = () => void submit(midTurn ? 'queue' : 'send', false, false, true);
+  useShortcuts({ 'composer.sendAndNew': sendAndNew }, focused);
 
   /** ticket 199: a question with exactly one question can take the typed text as its answer. */
   const questions = waitingCard && (waitingCard.isQuestion === true || waitingCard.tool === 'AskUserQuestion') ? parseQuestions(waitingCard.input) : null;
@@ -784,6 +801,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
     // ticket 1353: Esc Esc is two presses in a row. Any other key between them (typing, opening the / menu) starts the count again.
     if (e.key !== 'Escape') lastEsc.current = 0;
     // Ticket 352: Ctrl+R opens the history search; while it is open the box holds the query and these keys belong to it.
+    if (hitShortcut(e.nativeEvent, 'composer.sendAndNew') && !e.nativeEvent.isComposing) { e.preventDefault(); sendAndNew(); return; }
     if (hitShortcut(e.nativeEvent, 'composer.historySearch') && !e.nativeEvent.isComposing) {
       e.preventDefault();
       if (!search) { setSearch({ draft: encodeBox(shell, text), active: 0 }); setText(''); setTrigger(null); setHist(HISTORY_IDLE); }

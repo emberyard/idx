@@ -35,6 +35,7 @@ import { useFailedStarts } from '../startfailure/failedStarts';
 import { distinctPreview, limitLine, modeBadge, modeHoverLabel, previewLine, rowDetail } from './rowDetail';
 import { Age, AgentSlot, LEADING, RestAge, RowMark, rowMarkKind, rowWhenLine, STATE_WORD } from './marks';
 import { RowEnd } from './RowEnd';
+import { FILE_OVER, useRowFileDrop } from './rowFileDrop';
 import { reasonOfGlyph } from './nextUp';
 import { ActionLine } from './ActionLine';
 import { useNeedsYouWaiting } from '../store/attention';
@@ -144,7 +145,7 @@ export function SessionRow({ session, active: activeIn, slim = false, nested = f
   const [menuOpen, setMenuOpen] = useState(false);
   const [renaming, setRenaming] = useState(false);
   const move = (id: string, to: MoveTo) => { if (reorder) moveInList(actions, reorder.list, reorder.visible, id, to); };
-  const target = useReorderTarget(reorder, session.id, move);
+  const target = useRowFileDrop(session, useReorderTarget(reorder, session.id, move));
   const handoff = useOpenInTerminalConfirm();
   const store = useIdxStore();
   const makeOps = useChatActionOps(handoff);
@@ -257,7 +258,7 @@ export function SessionRow({ session, active: activeIn, slim = false, nested = f
                   entries={() => sessionRowEntries({ store, actions, makeOps, session, inFront: active, rename: () => setRenaming(true), openColumn, order: reorder ? moveEntries(reorder.visible, session.id, (to) => move(session.id, to)) : [],
                     extra: branch?.copy ? [{ kind: 'item', id: 'remove-copy', label: WORKTREE_TASK.copy.remove, icon: Trash2, onSelect: () => useRemoveCopy.getState().open(session.id) }] : [] })} />
         }
-        className={cn('group w-full', DROP_LINE)}
+        className={cn('group w-full', DROP_LINE, FILE_OVER)}
         title={withoutInnerCutMark(title)} titleFull={rowFull}
         meta={
           // ticket 1757: the right end is the two fixed columns (RowEnd): R2 the one quiet mark (the waiting shape, the working ring, else the pin), R1 the time (the work behind the chat takes its place);

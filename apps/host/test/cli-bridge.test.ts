@@ -1,4 +1,5 @@
 import { CLI_BRIDGE, FILES, FILE_ERRORS } from '@idx/protocol/config';
+import { OPEN_CHAT_ASK } from '@idx/protocol/config';
 import { LEAD, isLeadGate } from '@idx/protocol/config-lead';
 import { CONTROL_COPY, CONTROL_GROUPS, CONTROL_LIMITS as L, CONTROL_SETTINGS, ORCH_MCP, PERSON_ONLY, PROJECT_MEMORY, SCOPED_COPY, type ControlGroup } from '@idx/protocol/config-control';
 import { CONTROL_TOOLS } from '@idx/protocol/control-tools';
@@ -210,12 +211,13 @@ class FakeApp {
   acting(): string[] { return this.calls.map((c) => c.method).filter((m) => !/\.(list|get|messages|result|status|lastStatus|usage)$/.test(m)); }
 }
 
-interface Rig { bridge: CliBridge; settings: SettingsService; env: TestEnv; lab: { on: boolean }; app: FakeApp; revealed: unknown[]; folded: Array<{ open: boolean; projectIds?: string[] | undefined }>; attached: Array<{ projectId: string; sessionId: string; paths: string[] }>; spend: { v: { dayUsd: number; monthUsd: number } | null } }
+interface Rig { bridge: CliBridge; settings: SettingsService; env: TestEnv; lab: { on: boolean }; app: FakeApp; revealed: unknown[]; revealAnswers: Array<'noticed'>; folded: Array<{ open: boolean; projectIds?: string[] | undefined }>; attached: Array<{ projectId: string; sessionId: string; paths: string[] }>; spend: { v: { dayUsd: number; monthUsd: number } | null } }
 function rig(env: TestEnv): Rig {
   const settings = new SettingsService(env.deps);
   const lab = { on: true };
   const app = new FakeApp();
   const revealed: unknown[] = [];
+  const revealAnswers: Array<'noticed'> = [];
   const folded: Array<{ open: boolean; projectIds?: string[] | undefined }> = [];
   const attached: Array<{ projectId: string; sessionId: string; paths: string[] }> = [];
   const spend: Rig['spend'] = { v: { dayUsd: 1.5, monthUsd: 20 } };
@@ -229,10 +231,10 @@ function rig(env: TestEnv): Rig {
     sessions: { list: () => app.sessions.map((s) => ({ id: s.id, projectId: s.projectId, title: s.title, status: s.status, kind: s.kind })) },
     attention: { list: () => app.attention },
     spend: () => spend.v, version: '9.9.9', command: () => cliBridgeCommand({ dataDir: '/data', execPath: '/App/IDX', binPath: '/App/mcp/bin.js', embedded: true }),
-    rpc: app.rpc(settings), reveal: (p) => { revealed.push(p); }, foldProjects: (p) => { folded.push(p); }, attachToBox: (p) => { attached.push(p); },
+    rpc: app.rpc(settings), reveal: (p) => { revealed.push(p); const a = revealAnswers.shift(); return a ? Promise.resolve(a) : undefined; }, foldProjects: (p) => { folded.push(p); }, attachToBox: (p) => { attached.push(p); },
     sleep: async (ms) => { env.tick(ms); },
   });
-  return { bridge, settings, env, lab, app, revealed, folded, attached, spend };
+  return { bridge, settings, env, lab, app, revealed, revealAnswers, folded, attached, spend };
 }
 const ok = async (p: Promise<R>): Promise<Record<string, unknown>> => { const r = await p; expect(r.ok, JSON.stringify(r)).toBe(true); return (r as { data: Record<string, unknown> }).data; };
 const err = async (p: Promise<R>, code?: string): Promise<string> => {
@@ -480,6 +482,8 @@ describe('IDX-932 CLI control surface (host side)', () => {
       expect(r.app.sessions.find((x) => x.id === 's3')).toMatchObject({ model: 'm-small', permissionMode: 'ask' });
       expect(await ok(r.bridge.call('idx_chat_open', { chatId: 's3' }))).toMatchObject({ shown: true });
       expect(r.revealed).toEqual([{ projectId: P2, sessionId: 's3' }]);
+      r.revealAnswers.push('noticed');
+      expect(await ok(r.bridge.call('idx_chat_open', { chatId: 's3' }))).toMatchObject({ shown: false, outcome: 'noticed', note: OPEN_CHAT_ASK.copy.noticed });
       expect(await err(r.bridge.call('idx_chat_open', {}), 'bad_input')).toBeTruthy();
     });
 

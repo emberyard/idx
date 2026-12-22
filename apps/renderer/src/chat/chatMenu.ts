@@ -61,7 +61,7 @@ export function buildShortChatMenu(acts: readonly ChatAction[], x: ChatMenuExtra
   const copyRows = [...chatMenuEntries(acts, ['copyAnswer', 'copyTranscript', 'copyMarkdown', 'copyId', 'copyResume'], x.markdown ? { copyMarkdown: x.markdown } : {}), ...(x.copy ?? [])];
   const copyGroup: MenuEntry[] = copyRows.length > 0 ? [{ kind: 'item', id: 'copy-group', label: CHAT_MENU.copy, icon: Copy, submenu: copyRows, onSelect: () => undefined }] : [];
   return oneLine([
-    ...group('chat', CHAT_MENU.groups.chat, [...pick('rename', 'pin', 'fork'), ...copyGroup, ...pick('archive')]),
+    ...group('chat', CHAT_MENU.groups.chat, [...pick('rename', 'pin', 'markUnread', 'fork'), ...copyGroup, ...pick('archive')]),
     ...group('view', CHAT_MENU.groups.view, pick('showTerminal', 'showChat', 'popOut', 'dockBack', 'goToWindow')),
     ...group('work', CHAT_MENU.groups.work, pick(...(x.inFront ? (['retry'] as const) : []), 'dismissError', 'stop', ...(x.inFront ? (['rewind'] as const) : []))),
     ...group('panels', CHAT_MENU.panels, x.panels ?? []),
@@ -78,7 +78,7 @@ export function buildFullChatMenu(acts: readonly ChatAction[], x: ChatMenuExtras
   if (x.surface === 'header' || x.surface === 'sidebar') {
     // ticket 1476: Show terminal / Show chat (⌥⌘.) is a top row: under More ▸ the owner could not find how to run a chat in its terminal.
     const more = [...pick('runShell'), ...(x.more ?? [])];
-    const top = x.surface === 'header' ? pick('rename', 'pin', 'fork', 'showTerminal', 'showChat', 'archive') : pick('rename', 'pin', 'showTerminal', 'showChat', 'archive', 'popOut');
+    const top = x.surface === 'header' ? pick('rename', 'pin', 'markUnread', 'fork', 'showTerminal', 'showChat', 'archive') : pick('rename', 'pin', 'markUnread', 'showTerminal', 'showChat', 'archive', 'popOut');
     const buried = tidyChatMenu([
       ...pick('openColumn', 'useDefaultName', 'bringBack', ...(x.surface === 'sidebar' ? (['fork', 'forkTo', 'continueElsewhere'] as const) : (['forkTo', 'continueElsewhere'] as const)), ...(x.inFront ? (['retry'] as const) : []), 'goToWindow', 'dockBack', ...(x.surface === 'header' ? (['popOut'] as const) : [])),
       ...(x.ship ?? []),
@@ -96,7 +96,7 @@ export function buildFullChatMenu(acts: readonly ChatAction[], x: ChatMenuExtras
   return oneLine(tidyChatMenu([
     ...pick('openColumn'),
     sep('sep-column'),
-    ...pick('rename', 'useDefaultName', 'pin', 'bringBack', 'fork', 'forkTo', 'continueElsewhere', ...(x.inFront ? (['retry'] as const) : []), 'goToWindow', 'dockBack', 'popOut'),
+    ...pick('rename', 'useDefaultName', 'pin', 'markUnread', 'bringBack', 'fork', 'forkTo', 'continueElsewhere', ...(x.inFront ? (['retry'] as const) : []), 'goToWindow', 'dockBack', 'popOut'),
     ...(x.ship && x.ship.length > 0 ? [sep('sep-ship'), ...x.ship] : []),
     sep('sep-groups'),
     { kind: 'item', id: 'copy-group', label: CHAT_MENU.copy, icon: Copy, submenu: copy, onSelect: () => undefined },
