@@ -4,7 +4,8 @@ import type { TerminalOpenParamsInput, TerminalOpenResult } from '@idx/protocol/
 export type RestoredInfo = NonNullable<TerminalOpenResult['restored']>
 import { bufferText, readLines, selectionText, type BufferLike, type CopiedText, type CopyScope, type ReadOptions } from './copy-text.js'
 import { RpcErrorCode } from '@idx/protocol/rpc'
-import { FOLDER_DROP, RUN_SHELL, START_OVER, TERMINAL, TERMINAL_RESET } from '@idx/protocol/config'
+import { FOLDER_DROP, RUN_SHELL, START_OVER, TERMINAL, TERMINAL_RESET, RESYNC } from '@idx/protocol/config'
+import { registerSource } from '../store/resync.js'
 import type { TerminalStreamEvent, TerminalTransport } from './transport.js'
 import type { TerminalCtx } from './file-links.js'
 import type { TerminalAppearance } from './xterm-appearance.js'
@@ -231,8 +232,11 @@ export class TerminalRegistry {
     this.#deps = deps
     deps.transport.onConnection?.((s) => {
       if (s === 'closed') for (const e of this.#entries.values()) this.#invalidate(e, false)
-      else if (s === 'open') for (const e of this.#entries.values()) if (e.stale && !e.opening && e.root.isConnected) this.#reopen(e)
     })
+    // ticket 1876: after a reconnect the ones on screen are opened again; the others when they are next shown (`attach`).
+    registerSource('terminals', () => {
+      for (const e of this.#entries.values()) if (e.stale && !e.opening && e.root.isConnected) this.#reopen(e)
+    }, RESYNC.priority.onScreen)
   }
 
   /** ticket 1862: a mounted terminal was opened again after a reconnect. Returns the unsubscribe. */
