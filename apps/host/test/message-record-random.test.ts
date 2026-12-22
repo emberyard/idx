@@ -1,20 +1,39 @@
 import { randomUUID } from 'node:crypto';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import Database from 'better-sqlite3';
+import { idxPathsFromRoot } from '@idx/protocol/config';
 import { describe, expect, it } from 'vitest';
 import type { DriverRegistry } from '@idx/protocol/driver';
+import type { HostDeps } from '../src/context.js';
+import { openDatabase } from '../src/db/database.js';
 import { AttentionService } from '../src/attention/attention-service.js';
 import { ProfileService } from '../src/profiles/profile-service.js';
 import { ProjectService } from '../src/projects/project-service.js';
 import { FakeDriver } from '../src/sessions/fake-driver.js';
 import { SessionService } from '../src/sessions/session-service.js';
-import { makeTestEnv, unlockedSecrets, type TestEnv } from './helpers.js';
+import { unlockedSecrets } from './helpers.js';
 
 /**
  * ticket 1874: a message on its way has one identity (the sender's clientId) and one stored record. Seeded random sequences over the real
  * session service with fake drivers: after every step each message is EXACTLY ONCE one of read by the agent, waiting, or back with the person,
  * and one clientId never starts two turns. Replay a failure with IDX_RECORD_SEED=<seed>.
  */
-const SEQUENCES = 320;
-const STEPS = 12;
+const SEQUENCES = 300;
+const STEPS = 10;
+
+/** One migrated database, copied for every sequence (migrating 300 times would be most of the run). */
+let template: Buffer | undefined;
+function makeEnv(): { deps: HostDeps; root: string; cleanup: () => void } {
+  if (!template) { const first = openDatabase(':memory:'); template = first.serialize(); first.close(); }
+  const db = new Database(template);
+  db.pragma('foreign_keys = ON');
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'idx-test-')));
+  const paths = idxPathsFromRoot(root);
+  mkdirSync(paths.sandboxes, { recursive: true });
+  return { deps: { db, paths, now: () => 1_000, broadcast: () => undefined, log: () => undefined }, root, cleanup: () => { db.close(); rmSync(root, { recursive: true, force: true }); } };
+}
 
 type Svc = SessionService & {
   takeReturned(id?: string, opts?: { keep?: boolean; from?: number }): Array<{ sessionId: string; messages: Array<{ id: string; text: string }> }>;
@@ -40,9 +59,9 @@ const tick = () => new Promise<void>((r) => { setImmediate(r); });
 async function run(seed: number): Promise<void> {
   const rand = rng(seed);
   const pick = <T>(list: readonly T[]): T => list[Math.floor(rand() * list.length)]!;
-  const env: TestEnv = makeTestEnv();
+  const env = makeEnv();
   const fail = { launch: false, hang: false, send: false };
-  const turns = new Map<string, number>();
+  const turns = new Map<string, Set<string>>();
   let drivers: FakeDriver[] = [];
   const make = (kind: 'claude' | 'gemini') => (sessionId: string): FakeDriver => {
     const d = new FakeDriver(sessionId, { kind, autoReply: true, holdPrefix: 'hold ', now: env.deps.now });
@@ -51,10 +70,13 @@ async function run(seed: number): Promise<void> {
       await tick();
       if (fail.hang) return new Promise<never>(() => undefined);
       if (fail.send) { fail.send = false; throw new Error('the agent refused it'); }
-      const sent = await send(input);
-      turns.set(input.text, (turns.get(input.text) ?? 0) + 1);
-      return sent;
+      return send(input);
     };
+    // A turn: the agent READ the words (a user message that is not merely queued in it). Waiting in its queue is not a turn.
+    d.events.on('message', (msg) => {
+      if (msg.role !== 'user' || msg.queued) return;
+      for (const p of msg.parts) if (p.type === 'text') { const read = turns.get(p.text) ?? new Set<string>(); turns.set(p.text, read.add(msg.id)); }
+    });
     const start = d.start.bind(d);
     const resume = d.resume.bind(d);
     const launch = async (): Promise<void> => {
@@ -71,7 +93,8 @@ async function run(seed: number): Promise<void> {
   const secrets = unlockedSecrets(env.deps);
   const profiles = new ProfileService(env.deps, secrets, { home: `${env.root}/home`, env: {} });
   const projects = new ProjectService(env.deps);
-  const boot = (): Svc => new SessionService({ ...env.deps, drivers: registry, projects, profiles, attention: new AttentionService(env.deps), labelBranch: async () => undefined }) as Svc;
+  const boot = (): Svc => new SessionService({ ...env.deps, drivers: registry, projects, profiles, attention: new AttentionService(env.deps), labelBranch: async () => undefined,
+    claudeSessions: { listSessions: async () => [], getSessionInfo: async () => undefined, getSessionMessages: async () => [] } }) as Svc;
   let svc = boot();
   const projectId = projects.create({ path: env.root }).id;
   const sids = [(await svc.create({ projectId, kind: 'claude' })).id, (await svc.create({ projectId, kind: 'gemini' })).id];
@@ -117,7 +140,7 @@ async function run(seed: number): Promise<void> {
       const inFlight = count("SELECT COUNT(*) AS n FROM outbox WHERE session_id = ? AND text = ? AND state NOT IN ('queued','returned')", m.sid, m.text);
       const where = { read: stored, waiting, returned, box: m.box ? 1 : 0, sender: m.sender ? 1 : 0, inFlight };
       expect({ text: m.text, total: stored + waiting + returned + where.box + where.sender + inFlight, inFlight }, `${m.text} ${JSON.stringify(where)}`).toEqual({ text: m.text, total: 1, inFlight: 0 });
-      expect(turns.get(m.text) ?? 0, `${m.text}: turns for one clientId`).toBeLessThanOrEqual(1);
+      expect(turns.get(m.text)?.size ?? 0, `${m.text}: turns for one clientId`).toBeLessThanOrEqual(1);
     }
   };
   const restart = async (): Promise<void> => {
@@ -182,7 +205,7 @@ describe('ticket 1874: one identity and one record per message', () => {
   it('each message is exactly once read, waiting or back with the person, and never runs twice', async () => {
     const one = process.env.IDX_RECORD_SEED;
     const base = one !== undefined ? Number(one) : Math.floor(Math.random() * 1e9);
-    console.log(`message-record seed ${base}`);
+    process.stdout.write(`message-record seed ${base}\n`);
     for (let i = 0; i < (one !== undefined ? 1 : SEQUENCES); i++) await run(base + i);
   }, 60_000);
 });

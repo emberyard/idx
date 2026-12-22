@@ -78,12 +78,14 @@ const parseLabels = (raw: string | null | undefined): Session['labels'] => {
 /** IDX-199: one message waiting in the outbox. */
 export interface OutboxEntry {
   id: string; sessionId: string; text: string; images: string[]; delivery: 'queue' | 'now';
-  heldBy: 'cli' | 'host'; state: 'queued' | 'returned'; reason?: string | undefined; createdAt: number;
+  heldBy: 'cli' | 'host'; state: 'queued' | 'handed' | 'returned'; reason?: string | undefined; createdAt: number;
+  /** ticket 1874: the sender's id; a row written without one takes the id this message is already known by. */
+  clientId?: string | undefined;
 }
-interface OutboxRow { id: string; session_id: string; text: string; images: string; delivery: 'queue' | 'now'; held_by: 'cli' | 'host'; state: 'queued' | 'returned'; reason: string | null; created_at: number }
+interface OutboxRow { id: string; session_id: string; text: string; images: string; delivery: 'queue' | 'now'; held_by: 'cli' | 'host'; state: 'queued' | 'handed' | 'returned'; reason: string | null; created_at: number; client_id: string | null }
 const outboxEntry = (r: OutboxRow): OutboxEntry => ({
   id: r.id, sessionId: r.session_id, text: r.text, images: parseColumn<string[]>(r.images, [], { table: 'outbox', id: r.id, column: 'images' }), delivery: r.delivery,
-  heldBy: r.held_by, state: r.state, ...(r.reason === null ? {} : { reason: r.reason }), createdAt: r.created_at,
+  heldBy: r.held_by, state: r.state, ...(r.reason === null ? {} : { reason: r.reason }), createdAt: r.created_at, ...(r.client_id === null ? {} : { clientId: r.client_id }),
 });
 interface MessageRow { id: string; session_id: string; role: Role; parts: string; ts: number; checkpoint_id: string | null; parent_tool_use_id?: string | null; delivered?: number | null }
 interface PermissionRow {
@@ -598,8 +600,8 @@ export class SessionStore {
   // ---- IDX-199 outbox: messages typed while a turn runs, until the agent has read them ----
 
   outboxAdd(row: OutboxEntry): void {
-    this.db.prepare(`INSERT OR REPLACE INTO outbox (id, session_id, text, images, delivery, held_by, state, reason, created_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(row.id, row.sessionId, row.text, JSON.stringify(row.images), row.delivery, row.heldBy, row.state, row.reason ?? null, row.createdAt);
+    this.db.prepare(`INSERT OR REPLACE INTO outbox (id, session_id, text, images, delivery, held_by, state, reason, created_at, client_id)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, COALESCE(?, (SELECT client_id FROM sent_ids WHERE message_id = ? LIMIT 1)))`).run(row.id, row.sessionId, row.text, JSON.stringify(row.images), row.delivery, row.heldBy, row.state, row.reason ?? null, row.createdAt, row.clientId ?? null, row.id);
   }
 
   outboxGet(id: string): OutboxEntry | undefined {
@@ -628,7 +630,7 @@ export class SessionStore {
 
   /** The agent never read it: keep it, marked returned with the reason, until the renderer takes it. */
   outboxReturn(id: string, reason: string): OutboxEntry | undefined {
-    const info = this.db.prepare("UPDATE outbox SET state = 'returned', reason = ? WHERE id = ? AND state = 'queued'").run(reason, id);
+    const info = this.db.prepare("UPDATE outbox SET state = 'returned', reason = ? WHERE id = ? AND state IN ('queued','handed')").run(reason, id);
     return info.changes > 0 ? this.outboxGet(id) : undefined;
   }
 
@@ -645,16 +647,6 @@ export class SessionStore {
   /** Ticket 1382: chats with a message still queued. */
   outboxSessions(): string[] {
     return (this.db.prepare("SELECT DISTINCT session_id FROM outbox WHERE state = 'queued'").all() as Array<{ session_id: string }>).map((r) => r.session_id);
-  }
-
-  /** Hands back (and forgets) the returned messages of one chat, or of all. */
-  outboxTake(sessionId?: string): OutboxEntry[] {
-    const rows = (sessionId === undefined
-      ? this.db.prepare("SELECT * FROM outbox WHERE state = 'returned' ORDER BY created_at, rowid").all()
-      : this.db.prepare("SELECT * FROM outbox WHERE state = 'returned' AND session_id = ? ORDER BY created_at, rowid").all(sessionId)) as OutboxRow[];
-    const del = this.db.prepare('DELETE FROM outbox WHERE id = ?');
-    for (const r of rows) del.run(r.id);
-    return rows.map(outboxEntry);
   }
 
   /**
