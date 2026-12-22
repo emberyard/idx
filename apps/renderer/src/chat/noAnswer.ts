@@ -32,7 +32,7 @@ export function workGoingOn(messages: readonly Message[]): boolean {
  * ticket 1642: the last message the person sent has no CLI output after it. Output = any assistant or tool row, or a helper (task) line.
  * Not silence: a slash command, a stop or restart marker after the message.
  * Ticket 1797: a message still waiting in the queue is not "the last message": the agent has not read it yet, so the clock starts at the
- * last message it did get. And a working chat with work going on (`workGoingOn`, or `busy` = programs the chat started) is never silent.
+ * last message it did get. And a working chat with work going on (`workGoingOn`, or `busy` = programs the chat started, or the chat saying it is compacting or retrying) is never silent.
  * `status` is the chat's own status; `now` is the window clock. Pure: tested without a window.
  */
 export function noAnswerOf(messages: readonly Message[], status: string, now: number, busy = false): NoAnswer | null {

@@ -25,7 +25,7 @@
 // IDX-1811, read from the source inside the installed OpenCode 2.5.1 binary (not run): `initialize` answers `_meta: { steering: { supported: true } }` and the
 // request `_session/steering { sessionId, prompt: ContentBlock[] }` answers `{ outcome: "injected" }` when a turn runs, else
 // `{ outcome: "promptRequired", reason: "noRunningTurn" }`. FAKE_OPENCODE_STEERING=1 turns that on (the default stays the 2.2.5 handshake, which has no steering);
-// FAKE_OPENCODE_STEER_NORUN=1 always answers promptRequired (the turn ended before the request arrived); FAKE_OPENCODE_STEER_REFUSE=1 makes the steering request fail with an internal error (a CLI that advertises it but cannot take the message).
+// FAKE_OPENCODE_STEER_NORUN=1 always answers promptRequired (the turn ended before the request arrived); FAKE_OPENCODE_STEER_REFUSE=1 makes the steering request fail with an internal error (a CLI that advertises it but cannot take the message); FAKE_OPENCODE_STEER_UNKNOWN=1 answers an outcome IDX does not know (made up, never seen).
 // Control: FAKE_OPENCODE_FIXTURE=<handshake fixture path> (when the script is copied), FAKE_OPENCODE_STATE=no_key|ok (default ok), FAKE_OPENCODE_VERSION, FAKE_OPENCODE_LOG=<file> (one JSON line per call that matters).
 // Prompts: "!permission <cmd>" runs a shell command; "!edit <abs path>" writes a file; "!hold" waits for session/cancel; "!empty" ends end_turn with
 //          nothing; "!crash" exits 3; "!refuse [ms]" ends with stopReason refusal (after ms, default 0); "!slow <ms>" replies after ms;
@@ -192,6 +192,7 @@ createInterface({ input: process.stdin }).on('line', (line) => {
       if (badBlocks(params.prompt)) return err(id, -32602, 'Invalid params: malformed prompt blocks');
       const text = params.prompt.filter((b) => b.type === 'text').map((b) => b.text).join('\n');
       if (process.env.FAKE_OPENCODE_STEER_REFUSE === '1') return out({ id, error: { code: -32603, message: 'Internal error' } });
+      if (process.env.FAKE_OPENCODE_STEER_UNKNOWN === '1') { log({ event: 'steer_unknown', sessionId: params.sessionId }); return out({ id, result: { outcome: 'deferred' } }); }
       if (!active.has(params.sessionId) || process.env.FAKE_OPENCODE_STEER_NORUN === '1') { log({ event: 'steer_no_turn', sessionId: params.sessionId, text: text.slice(0, 200) }); return out({ id, result: { outcome: 'promptRequired', reason: 'noRunningTurn' } }); }
       steered.set(params.sessionId, [...(steered.get(params.sessionId) ?? []), text]);
       log({ event: 'steer', sessionId: params.sessionId, text: text.slice(0, 200) });

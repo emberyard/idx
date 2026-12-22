@@ -1182,6 +1182,8 @@ export const SEND_MENU = {
 } as const;
 
 export const SENDING = {
+  /** ticket 1868: a window not showing a chat waits this long before asking for its returned messages, so the window that shows it gets them. */
+  returnedElsewhereMs: 1000,
   names: { send: 'Send', sendNow: 'Send now', redirect: 'Redirect' },
   /** One plain line per behaviour that does not depend on the agent (tooltips, the Shortcuts guide). Per-agent wording: `sendingCopy(kind)`. */
   explain: {
@@ -6440,6 +6442,11 @@ export const LONG_CHAT = {
   tailRows: 48,
   /** How many older rows one "Show earlier" or a scroll to the top mounts. */
   tailPage: 32,
+  /**
+   * Ticket 1869: while you read further up, rows stay mounted as new ones arrive. Past this many, the ones above what you see are trimmed
+   * (never the one on screen, and one page above it stays).
+   */
+  heldMaxRows: 300,
   /** Scrolling above this distance from the top mounts another page of older rows. */
   growNearTopPx: 160,
   showEarlier: 'Show earlier',
@@ -10532,6 +10539,8 @@ export const LIFECYCLE = {
   /** Local-storage key prefixes (one entry per chat, so windows never overwrite each other's). */
   draftKeyPrefix: 'idx.draft.',
   scrollKeyPrefix: 'idx.scroll.',
+  /** ticket 1868: text the host handed back for a chat that its message box has not taken in yet. */
+  returnedKeyPrefix: 'idx.returned.',
   /** Host start: the process list read to find a previous host's orphaned Claude CLIs is capped at this many bytes. */
   orphanScanMaxBytes: 16 * 1024 * 1024,
   /** Concurrent-edit hint: another chat in the same folder counts as "working at the same time" while working. */

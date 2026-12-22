@@ -275,6 +275,11 @@ export type DriverEvents = {
   bypassRan: [{ tool: string; input: unknown; toolUseId?: string | undefined; notices: ReadonlyArray<{ category: string; key: string; reason: string; ruleId: string }> }];
   /** IDX-63: a queued user message was withdrawn before delivery (cancel/edit, pause); the host drops it. */
   messageRemoved: [{ id: string }];
+  /**
+   * Ticket 1869: a message already shown as sent that the agent never took, because the person stopped the turn. The host takes it out of the
+   * chat and gives it back to the message box. Optional: only drivers that steer emit it.
+   */
+  messageReturned: [{ id: string; text: string; images: string[] }];
   /** IDX-62: transient activity (retrying, compacting, cleared). Optional: drivers that know none never emit it. */
   activity: [ActivityShape];
   /** IDX-404: tokens reported so far for the running turn (Claude: the API's message_start / message_delta usage). Optional: a CLI that streams none never emits it. */
@@ -418,7 +423,8 @@ export interface SessionDriver {
   start(opts: StartOptions): Promise<void>;
   resume(opts: ResumeOptions): Promise<void>;
   send(input: SendInput): Promise<{ messageId: string }>;
-  interrupt(): Promise<void>;
+  /** `redirect` (ticket 1869): the turn is cut so another message can follow; it is not the person's Stop. */
+  interrupt(opts?: { redirect?: boolean }): Promise<void>;
   answerPermission(permissionId: string, answer: PermissionAnswer): void;
   setModel(model: string | undefined): Promise<void>;
   setMode(mode: IdxPermissionMode): Promise<void>;
