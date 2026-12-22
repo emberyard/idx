@@ -71,3 +71,14 @@ describe('ticket 1259: New chat lists recent chats', () => {
     expect(row.firstElementChild).toBe(cell);
   });
 });
+
+describe('ticket 1871: an archived chat leaves Recent at once', () => {
+  it('skips a chat whose archive is still waiting on Undo', () => {
+    const sessions = Object.fromEntries([chat('a', 'p1', 'Stays', 1_000), chat('b', 'p1', 'Going', 2_000)].map((s) => [s.id, s]));
+    const { store } = renderWithIdx(<RecentChats />, { state: { projects, sessions } });
+    expect(screen.getByRole('button', { name: /Going/ })).toBeInTheDocument();
+    act(() => store.setState({ pendingArchive: { b: true } }));
+    expect(screen.queryByRole('button', { name: /Going/ })).toBeNull();
+    expect(screen.getByRole('button', { name: /Stays/ })).toBeInTheDocument();
+  });
+});

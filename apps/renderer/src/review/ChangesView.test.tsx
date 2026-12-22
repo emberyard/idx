@@ -210,6 +210,16 @@ describe('changes-scope', () => {
     lacks('late-turn.ts');
     await has('git-only.ts');
   });
+  it('ticket 1871: the summary counts the lines of the files it counts, not those folded under Not from this chat', async () => {
+    const client = reviewHost({ byScope: {
+      commit: result([file('mine.ts', { add: 2, del: 1 }), file('other.ts', { add: 1, del: 0 }), file('theirs.ts', { add: 5, del: 4, hunkHashes: ['t1'] })], { source: 'git', chatFiles: ['mine.ts', 'other.ts'] }),
+    } });
+    const { user } = view(client);
+    await ready();
+    await user.click(screen.getByRole('radio', { name: C.scope.commit }));
+    await waitFor(() => expect(screen.getByTestId('file-list-toggle')).toHaveTextContent('2 files changed'));
+    expect(screen.getByTestId('file-list-toggle')).toHaveTextContent(/\+3\s*−1$/);
+  });
   it('Since last commit tags files this chat never touched; Whole chat is read only', async () => {
     const client = reviewHost({ byScope: {
       commit: result([file('mine.ts'), file('theirs.ts', { hunkHashes: ['t1'] })], { source: 'git', chatFiles: ['mine.ts'] }),

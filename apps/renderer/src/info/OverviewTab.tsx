@@ -1,4 +1,4 @@
-import { CHAT_INFO } from '#config';
+import { CHAT_INFO, PROJECTS_PAGE, RENDERER } from '#config';
 import { FileCode, FileText, Image as ImageIcon } from 'lucide-react';
 import { useMemo } from 'react';
 import { useWorkOpen } from '../agentruns/agentsMemory';
@@ -8,7 +8,9 @@ import { type RunState } from '../agentruns/runs';
 import { useChatRoster } from '../agentruns/useRoster';
 import { detailsMemory } from '../details/detailsMemory';
 import { useChatTimeline } from '../details/useChatItems';
-import { useActions, useIdx } from '../store/context';
+import { liveStepOf } from '../inbox/liveStep';
+import { useNow } from '../lib/useNow';
+import { useActions, useIdx, useIdxStore } from '../store/context';
 import { Button, Row } from '../ui';
 import { chatOutputs, type OutputKind } from './outputs';
 import { shownPath } from './paths';
@@ -24,6 +26,13 @@ const Part = ({ id, title, children }: { id: string; title: string; children: Re
   </section>
 );
 
+/** A working chat with nothing made or started yet says the step it is on (the same words as its Home row), never that nothing is running. */
+function RunningNow({ sessionId }: { sessionId: string }) {
+  const store = useIdxStore();
+  const now = useNow(RENDERER.clockTickMs);
+  return <p data-testid="info-overview-now" className="py-1 type-meta text-muted-foreground">{liveStepOf(store.getState(), sessionId, now) ?? PROJECTS_PAGE.recentWorking}</p>;
+}
+
 /**
  * ticket 1725: the chat at a glance, first tab of Details. Reads only what the window already holds (the thread, the roster and its board); no host
  * call, no model. Every row opens where it opens today. A part with nothing in it is left out, a zero is never printed, and it never takes focus.
@@ -33,6 +42,7 @@ export function OverviewTab({ sessionId, projectId, goTo }: { sessionId: string;
   const T = CHAT_INFO.overview;
   const items = useChatTimeline(sessionId);
   const root = useIdx((s) => s.projects[projectId]?.path ?? '');
+  const working = useIdx((s) => s.sessions[sessionId]?.status === 'working');
   const { entries, counts, board } = useChatRoster(sessionId);
   const outputs = useMemo(() => chatOutputs(items, root, board && !board.child ? board.rows : []), [items, root, board]);
   const chats = entries.filter((e) => e.worker);
@@ -45,6 +55,7 @@ export function OverviewTab({ sessionId, projectId, goTo }: { sessionId: string;
   const openFile = (path: string) => { detailsMemory.open(sessionId, { kind: 'file', id: path }); actions.openPanel('details'); };
   const openHelper = (key: string) => { useWorkOpen.getState().set(sessionId, key); goTo('work'); };
   if (outputs.length === 0 && chats.length === 0 && workTotal === 0) {
+    if (working) return <RunningNow sessionId={sessionId} />;
     return <p data-testid="info-overview-empty" className="py-1 type-meta text-subtle-foreground">{T.nothing}</p>;
   }
   return (

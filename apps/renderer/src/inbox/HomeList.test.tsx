@@ -1,14 +1,16 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { HOME_PAGE } from '@idx/protocol/config-home';
+import { APPROVALS } from '#config';
 import type { ChatResult } from '@idx/protocol/schemas';
 import { createFakeHost } from '../test/fakeHost';
-import { makeAttention, makePermission, makeProject, makeSession } from '../test/fixtures';
+import { makeAttention, makeMessage, makePermission, makeProject, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { InboxPage } from './InboxPage';
 import { finishedLine, needsAsk } from './inboxModel';
 import { MASTER_CHAT } from '@idx/protocol/config-master';
 import { useLabsStore } from '../store/labs';
+import { useObserverStore } from '../store/observerStore';
 
 /** IDX-1602 part A: Home is one list in three groups (Needs you, Working, Finished today). */
 
@@ -75,7 +77,7 @@ describe('IDX-1602 Home: title and the three groups', () => {
   it('2 a Working row: what it does now, project, agent and model as reported, time running, Open', () => {
     page({ sessions: [makeSession({ id: 'w1', projectId: 'p2', title: 'Run the checks', status: 'working', kind: 'claude', model: undefined, lastActivityAt: NOW - 4 * MIN })] });
     const row = screen.getByTestId('inbox-working-row');
-    expect(within(row).getByTestId('row-step')).toHaveTextContent('Run the checks');
+    expect(within(row).getByTestId('row-chat')).toHaveTextContent('Run the checks');
     expect(row).toHaveTextContent('site');
     expect(within(row).getByTestId('row-agent')).toHaveTextContent(/Claude/);
     expect(within(row).getByTestId('row-elapsed')).toHaveTextContent(/^4m/);
@@ -175,5 +177,64 @@ describe('ticket 1602: Ready for review (a work item whose owner chat finished i
     await act(async () => { await Promise.resolve(); });
     expect(c.calls.some((x) => x.method === 'work.updates')).toBe(false);
     useLabsStore.setState({ snapshot: null, load: 'loading' });
+  });
+});
+
+describe('ticket 1871 Home: small faults', () => {
+  it('a Working row names its chat first, then the step', async () => {
+    const { store } = page({ sessions: [makeSession({ id: 'w1', projectId: 'p1', title: 'Footer work', status: 'working' })] });
+    act(() => store.setState({ messages: { w1: [makeMessage({ id: 'a1', sessionId: 'w1', role: 'assistant', parts: [{ type: 'tool_use', id: 't', name: 'Bash', input: { command: 'pnpm test', description: 'Run the layout checks' } }] })] }, messagesLoad: { w1: { status: 'ready', error: null } } }));
+    const row = screen.getByTestId('inbox-working-row');
+    expect(within(row).getByTestId('row-chat')).toHaveTextContent('Footer work');
+    await waitFor(() => expect(within(row).getByTestId('row-step')).toBeInTheDocument(), { timeout: 3000 });
+    expect(row.textContent!.indexOf('Footer work')).toBeLessThan(row.textContent!.indexOf(within(row).getByTestId('row-step').textContent!));
+  });
+
+  it('a stuck chat says Stuck on its Working row', () => {
+    useObserverStore.setState({ byChat: { w1: [{ sessionId: 'w1', rule: 'stuck', from: NOW - 14 * MIN, since: NOW - 4 * MIN, text: 'No word for 14m' } as never] }, list: [] });
+    page({ sessions: [makeSession({ id: 'w1', projectId: 'p1', title: 'Long job', status: 'working' })] });
+    expect(within(screen.getByTestId('inbox-working-row')).getByRole('img', { name: /Stuck/ })).toBeInTheDocument();
+    useObserverStore.setState({ byChat: {}, list: [] });
+  });
+
+  it('a chat that finishes while the pointer rests on the page is shown, without moving the rows above', async () => {
+    const chats = Array.from({ length: 6 }, (_, i) => makeSession({ id: `d${i}`, projectId: 'p1', title: `Done ${i}`, status: i === 5 ? 'working' : 'idle' }));
+    const results = chats.slice(0, 5).map((c, i) => result(c.id, { finishedAt: NOW - (i + 1) * MIN }));
+    const client = createFakeHost({ 'session.results': () => [...results] });
+    const { store } = renderWithIdx(<InboxPage />, { client, state: { connection: 'open', projects: P, windowProjectIds: ['p1'], sessions: Object.fromEntries(chats.map((c) => [c.id, c])), view: 'home' } });
+    await waitFor(() => expect(screen.getAllByTestId('inbox-done-row')).toHaveLength(5));
+    fireEvent.pointerEnter(screen.getByTestId('inbox-page'));
+    const before = screen.getAllByTestId('inbox-done-row').map((r) => r.dataset.session);
+    results.unshift(result('d5', { finishedAt: NOW }));
+    act(() => store.setState({ sessions: { ...store.getState().sessions, d5: { ...chats[5]!, status: 'idle' } } }));
+    await waitFor(() => expect(screen.getAllByTestId('inbox-done-row').map((r) => r.dataset.session)).toEqual([...before, 'd5']), { timeout: 4000 });
+  });
+
+  it('answering a question names the answer, not Allowed', async () => {
+    const q = askOf('n1', { tool: 'AskUserQuestion', input: { questions: [{ question: 'Which project?', header: 'P', options: [{ label: 'This one', description: '' }, { label: 'A different project', description: '' }] }] }, risk: undefined });
+    const { store } = page({ sessions: [waitingChat('n1')], permissions: [q], attention: [makeAttention({ sessionId: 'n1', projectId: 'p1', kind: 'question', since: NOW - MIN })] });
+    fireEvent.click(screen.getByTestId('home-answer'));
+    await new Promise((r) => setTimeout(r, APPROVALS.armMs + 100));
+    fireEvent.click(screen.getAllByTestId('inbox-option')[1]!);
+    act(() => store.setState({ permissions: {}, attention: [], sessions: { n1: { ...waitingChat('n1'), status: 'working' } } }));
+    const ghost = await screen.findByTestId('inbox-row-answered');
+    expect(ghost).toHaveTextContent('Answered: A different project');
+    expect(ghost).not.toHaveTextContent(HOME_PAGE.copy.allowed);
+  });
+
+  it('an answer the host did not take is never shown as answered, even when the request then goes away', async () => {
+    const q = askOf('n1', { tool: 'AskUserQuestion', input: { questions: [{ question: 'Which project?', header: 'P', options: [{ label: 'This one', description: '' }, { label: 'A different project', description: '' }] }] }, risk: undefined });
+    const attention = [makeAttention({ sessionId: 'n1', projectId: 'p1', kind: 'question', since: NOW - MIN })];
+    const client = createFakeHost({ 'session.results': () => [], 'session.answerPermission': () => { throw new Error('Unknown permission'); } });
+    const { store } = renderWithIdx(<InboxPage />, { client, state: { connection: 'open', projects: P, windowProjectIds: ['p1'], sessions: { n1: waitingChat('n1'), w: makeSession({ id: 'w', projectId: 'p1', status: 'working' }) }, permissions: { n1: [q] }, attention, view: 'home' } });
+    fireEvent.click(screen.getByTestId('home-answer'));
+    await new Promise((r) => setTimeout(r, APPROVALS.armMs + 100));
+    fireEvent.click(screen.getAllByTestId('inbox-option')[1]!);
+    await waitFor(() => expect(client.calls.some((c) => c.method === 'session.answerPermission')).toBe(true));
+    // The card stays: the request is still waiting.
+    expect(screen.getByTestId('home-needs-row')).toBeInTheDocument();
+    act(() => store.setState((st) => ({ permissions: {}, attention: [], sessions: { ...st.sessions, n1: { ...waitingChat('n1'), status: 'idle' } } })));
+    await waitFor(() => expect(screen.queryByTestId('home-needs-row')).toBeNull());
+    expect(screen.queryByTestId('inbox-row-answered')).toBeNull();
   });
 });

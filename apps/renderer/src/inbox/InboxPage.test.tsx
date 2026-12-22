@@ -455,7 +455,8 @@ describe('the Inbox page (IDX-1163)', () => {
     act(() => { store.setState({ activity: { w2: { kind: 'compacting' } } }); });
     const rows = screen.getAllByTestId('inbox-working-row');
     expect(rows.map((r) => r.getAttribute('data-session'))).toEqual(['w1', 'w2']);
-    expect(within(rows[0]!).getByTestId('row-step')).toHaveTextContent('Build it'); // nothing known about the step: the chat's own name, never a filler word
+    expect(within(rows[0]!).getByTestId('row-chat')).toHaveTextContent('Build it');
+    expect(within(rows[0]!).queryByTestId('row-step')).toBeNull(); // nothing known about the step: the chat's own name, never a filler word
     expect(within(rows[0]!).getByTestId('row-elapsed')).toHaveTextContent(/^2m/);
     // The step is read at the shared one-second tick, not subscribed to: it shows within a second.
     await waitFor(() => expect(within(screen.getAllByTestId('inbox-working-row')[1]!).getByTestId('row-step')).toHaveTextContent(/\S/), { timeout: 3000 });
@@ -624,7 +625,7 @@ describe('the Inbox is the one landing place', () => {
   it('IDX-1602: a working row says what it does now, in one line, with the time running and no Stop', () => {
     seed({ sessions: [makeSession({ id: 'q1', projectId: 'p1', title: 'Quiet', status: 'working', lastActivityAt: NOW - 7 * MIN })] });
     const row = screen.getByTestId('inbox-working-row');
-    expect(within(row).getByTestId('row-step')).toHaveTextContent('Quiet');
+    expect(within(row).getByTestId('row-chat')).toHaveTextContent('Quiet');
     expect(within(row).getByTestId('row-elapsed')).toHaveTextContent(/^7m/);
     expect(within(row).queryByTestId('row-stop')).toBeNull();
   });

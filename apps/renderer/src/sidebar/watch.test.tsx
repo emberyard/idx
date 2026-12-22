@@ -59,6 +59,15 @@ describe('Watch list and row mark (ticket 514)', () => {
     expect(screen.queryByRole('region', { name: OBSERVER.copy.aria })).toBeNull();
   });
 
+  it('ticket 1871: a marked row keeps the menu width free beside the mark, and its time steps aside', () => {
+    renderWithIdx(<Sidebar />, { state: state() });
+    const mark = document.querySelector('[data-observer-mark="stuck"]')!;
+    const row = mark.closest('[data-chat-row]')!;
+    expect(row.querySelector('[data-menu-room]')).toHaveAttribute('data-reveal-in');
+    expect(row.querySelector('[data-row-end]')!.closest('[data-reveal-out]')).not.toBeNull();
+    for (const other of document.querySelectorAll('[data-chat-row]')) if (other !== row) expect(other.querySelector('[data-menu-room]')).toBeNull();
+  });
+
   it('a failing loop is marked Failing on the row', () => {
     const st = state({ loop: makeSession({ id: 'loop', projectId: 'p1', title: 'Retry storm', status: 'working', lastEventAt: now - 10_000, providerSessionId: 'pl' }) });
     renderWithIdx(<Sidebar />, { state: { ...st, messages: { loop: [makeMessage({ sessionId: 'loop', role: 'user', ts: now - 5 * MIN, parts: [{ type: 'text', text: 'go' }] }), failMsg('loop', 4)] } } });

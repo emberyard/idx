@@ -1,4 +1,5 @@
 import { draftPartsOf } from '../composer/paste';
+import { useAnswered } from '../inbox/answered';
 import { useDismissedErrors } from './dismissedErrors';
 import { SANDBOX_NAMING } from '@idx/protocol/config';
 import { nameHintOf } from '@idx/protocol/name-hint';
@@ -2603,12 +2604,14 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       const permission = st.permissions[sessionId]?.find((p) => p.id === permissionId);
       // ticket 371: the chat is not running, so the request died with it. This click resumes the chat and sends the answer as the next
       // message (the request quoted). Never without a click, and the card's own choices stay if it fails.
-      if (permission && isChatStopped(st, sessionId)) { await answerStopped(sessionId, permission, decision, extra); return; }
+      if (permission && isChatStopped(st, sessionId)) { if (!(await answerStopped(sessionId, permission, decision, extra))) useAnswered.getState().clear(sessionId); return; }
       try {
         await client.call('session.answerPermission', { sessionId, permissionId, decision, ...extra });
         clearAnswerDraft(permissionId);
         clearQuestionDrafts(sessionId);
       } catch (e) {
+        // Nothing was answered: no row may go on to say it was.
+        useAnswered.getState().clear(sessionId);
         // The list said it ran but it had stopped meanwhile: the card flips to its stopped state and keeps the answer.
         if (permission && /not running/i.test(e instanceof Error ? e.message : String(e))) {
           set((s) => { const { [sessionId]: _gone, ...rest } = s.live; return { live: rest, liveKnown: true }; });

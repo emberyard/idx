@@ -48,7 +48,7 @@ function Options({ permission, active, onOpen }: { permission: Permission; activ
   const send = (label: string): void => {
     if (!q) return;
     const row = (document.activeElement instanceof Element ? document.activeElement.closest('[data-testid="inbox-row"]') : null) ?? document.querySelector(`[data-testid="inbox-row"][data-session="${permission.sessionId}"]`);
-    useAnswered.getState().note(permission.sessionId, 'allow', row instanceof HTMLElement ? row.offsetHeight : 0);
+    useAnswered.getState().note(permission.sessionId, 'allow', row instanceof HTMLElement ? row.offsetHeight : 0, label);
     void actions.answerPermission(permission.sessionId, permission.id, 'allow', { answers: { [q.question]: label } });
   };
   const live = useRef(send);

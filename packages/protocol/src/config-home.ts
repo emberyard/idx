@@ -155,6 +155,7 @@ export const HOME_PAGE = {
     /** After an answer. */
     allowed: 'Allowed',
     denied: 'Denied',
+    answered: (choice: string) => `Answered: ${choice}`,
     answerFailed: 'Could not send that answer. Open the chat to look at it.',
     /** Row menu. */
     menu: 'More for this chat',

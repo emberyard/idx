@@ -27,3 +27,20 @@ it('IDX-1499: a link still streaming shows its words, never its raw address (the
   rerender(<StreamingMarkdown text={'Paragraph 4 explains it, with `inline code` and a [link](https://example.com/3).'} />);
   expect(container.querySelector('.prose-idx a')).toHaveTextContent('link');
 });
+
+it('ticket 1871: the caret sits after the last character written, not at the far edge', () => {
+  const box = (left: number, top: number, width: number, height: number) => ({ left, top, width, height, right: left + width, bottom: top + height }) as DOMRect;
+  const rects = Range.prototype.getClientRects;
+  const bounds = Element.prototype.getBoundingClientRect;
+  Range.prototype.getClientRects = () => [box(140, 30, 8, 20)] as unknown as DOMRectList;
+  Element.prototype.getBoundingClientRect = () => box(100, 10, 600, 40);
+  try {
+    const { container } = render(<StreamingMarkdown text={'Half a sentence'} />);
+    const caret = container.querySelector<HTMLElement>('[data-stream-caret]')!;
+    expect([caret.style.left, caret.style.top, caret.style.height]).toEqual(['48px', '20px', '20px']);
+    expect(caret.style.margin).toBe('0px'); // the prose gap between blocks would push it below the line
+  } finally {
+    Range.prototype.getClientRects = rects;
+    Element.prototype.getBoundingClientRect = bounds;
+  }
+});

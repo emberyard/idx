@@ -593,10 +593,18 @@ export class RecallIndex {
     }));
   }
 
-  /** IDX-1555: chats and the newest time per folder, in one grouped read of this index (own chats only; no store is read). */
-  folderCounts(): Array<{ folder: string; chats: number; lastActivityAt: number }> {
-    const rows = this.db.prepare("SELECT folder, COUNT(*) AS chats, MAX(updated) AS last FROM chats WHERE n > 0 AND agent = 0 AND folder != '' GROUP BY folder").all() as Array<{ folder: string; chats: number; last: number }>;
-    return rows.map((r) => ({ folder: r.folder, chats: r.chats, lastActivityAt: r.last }));
+  /** IDX-1555: chats and the newest time per folder, in one read of this index (own chats only; no store is read). */
+  folderCounts(held?: (cli: RecallCli, nativeId: string) => boolean): Array<{ folder: string; chats: number; lastActivityAt: number }> {
+    const rows = this.db.prepare("SELECT folder, cli, native_id, updated FROM chats WHERE n > 0 AND agent = 0 AND folder != ''").all() as Array<{ folder: string; cli: RecallCli; native_id: string; updated: number }>;
+    const by = new Map<string, { folder: string; chats: number; lastActivityAt: number }>();
+    for (const r of rows) {
+      if (held?.(r.cli, r.native_id)) continue; // a chat the app itself holds is not a chat from a terminal
+      const f = by.get(r.folder) ?? { folder: r.folder, chats: 0, lastActivityAt: 0 };
+      f.chats += 1;
+      f.lastActivityAt = Math.max(f.lastActivityAt, r.updated);
+      by.set(r.folder, f);
+    }
+    return [...by.values()];
   }
 
   /** IDX-1405: names the app account whose folder holds a chat file (set by the service; absent = no account folders). */

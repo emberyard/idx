@@ -23,7 +23,7 @@ afterEach(async () => {
 });
 
 let svcSettings: Partial<HostSettings> = {};
-async function setup(store: Partial<HostSettings> = {}): Promise<{ svc: RecallService; data: string; store: Partial<HostSettings> }> {
+async function setup(store: Partial<HostSettings> = {}, held: ReadonlySet<string> = new Set()): Promise<{ svc: RecallService; data: string; store: Partial<HostSettings> }> {
   svcSettings = store;
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'idx-recall-svc-')));
   dirs.push(root);
@@ -35,6 +35,7 @@ async function setup(store: Partial<HostSettings> = {}): Promise<{ svc: RecallSe
     homes: () => recallHomes(home, {}), heldBy: (cli, id) => (cli === 'claude' && id === 'c-goa' ? { sessionId: 's-goa', projectId: 'p1' } : undefined),
     projectOf: (folder) => (folder === '/work/fitness' ? 'p-fit' : undefined),
     noteRead: (sessionId, line) => { notes.push({ sessionId, line }); },
+    heldNow: () => (_cli, id) => held.has(id),
   });
   await svc.passNow();
   return { svc, data, store };
@@ -49,6 +50,13 @@ describe('IDX-1555 folders say when they are gone', () => {
     expect(all.length).toBeGreaterThan(0);
     for (const f of all) expect(f.missing).toBe(f.folder ? true : undefined); // the fixture folders (/work/...) are not on this disk; '' = no folder recorded
     svc.stop();
+  });
+});
+
+describe('ticket 1871 folder counts', () => {
+  it('leaves out the chats the app holds: they did not come from a terminal', async () => {
+    const total = async (held: string[]) => { const { svc } = await setup({}, new Set(held)); const n = svc.counts().folders.reduce((a, f) => a + f.chats, 0); svc.stop(); return n; };
+    expect(await total(['c-goa'])).toBe((await total([])) - 1);
   });
 });
 

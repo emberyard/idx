@@ -49,12 +49,13 @@ export function RecentChats() {
   const typing = useNewChatText((t) => t.text.trim() !== '');
   const sessions = useIdx((s) => s.sessions);
   const projects = useIdx((s) => s.projects);
+  const pendingArchive = useIdx((s) => s.pendingArchive);
   const needsAll = useNeedsYouList();
   const fetched = usePendingRequests(needsAll);
   const done = useDoneToday();
   const now = useNow(RENDERER.ageTickMs);
   const items = useMemo<Item[]>(() => {
-    const listed = (x: NeedsYouEntry['session']): boolean => !x.archived && projects[x.projectId] !== undefined && !projects[x.projectId]!.archived;
+    const listed = (x: NeedsYouEntry['session']): boolean => !x.archived && !pendingArchive[x.id] && projects[x.projectId] !== undefined && !projects[x.projectId]!.archived;
     const needs = byUrgency(needsAll, fetched).filter((e) => listed(e.session));
     const taken = new Set(needs.map((e) => e.sessionId));
     const asked: Item[] = needs.map((e) => ({
@@ -73,7 +74,7 @@ export function RecentChats() {
     // Needs you first (the inbox's own order, most urgent first), then working, failed and finished, each newest first.
     const order = new Map(asked.map((x, i) => [x.id, i]));
     return [...asked, ...rest].sort((a, b) => RANK[a.state] - RANK[b.state] || (a.state === 'needs' ? (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0) : b.at - a.at)).slice(0, PROJECTS_PAGE.recentMax);
-  }, [needsAll, fetched, sessions, projects, done.results]);
+  }, [needsAll, fetched, sessions, projects, pendingArchive, done.results]);
   const workingIds = useMemo(() => items.filter((i) => i.state === 'working').map((i) => i.id), [items]);
   useWorkingMessages(workingIds);
   if (typing || items.length === 0) return null;

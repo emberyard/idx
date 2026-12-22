@@ -4,6 +4,7 @@ import { CHAT_AGENTS } from '@idx/protocol/config-chat-agents';
 import { memo, type ReactNode, useEffect, useRef } from 'react';
 import { useChatRoster } from '../agentruns/useRoster';
 import { agentOfSession } from '../ui/CliMark';
+import { ObserverMark } from '../sidebar/ObserverMark';
 import { modelLabel, isUnresolvedModelId } from '../composer/models';
 import { cn } from '../lib/cn';
 import { formatAge, formatElapsed, plainWhen } from '../lib/format';
@@ -128,13 +129,18 @@ export const WorkingLine = memo(function WorkingLine({ row, now, active }: { row
   const step = row.agentsOnly ? null : liveStepOf(store.getState(), session.id, now);
   const root = useRef<HTMLLIElement>(null);
   useEffect(() => { if (active) root.current?.scrollIntoView({ block: 'nearest' }); }, [active]);
-  // A chat kept working only by programs it started has no turn: its row names those programs (the roster's helpers are counted apart).
-  const doing = row.agentsOnly ? (row.agents.map((a) => a.name).join(' · ') || sessionLabel(session)) : step ?? sessionLabel(session);
+  // The chat's name leads the row; what it is doing follows. A chat kept working only by programs it started has no turn: those programs are named (the roster's helpers are counted apart).
+  const title = sessionLabel(session);
+  const doing = row.agentsOnly ? row.agents.map((a) => a.name).join(' · ') : step ?? '';
   return (
     <li ref={root} data-testid="inbox-working-row" data-session={session.id} data-active={active || undefined} className={cn(active && 'row-current')}>
       <Line testId="home-working-line" session={session.id}>
         <StatusGlyph kind="running" label={HOME_PAGE.copy.working} />
-        <Truncate text={doing} full={step ? `${step} · ${sessionLabel(session)}` : undefined} className="min-w-0 text-sm text-foreground" data-testid="row-step" />
+        <span className="flex min-w-0 items-center gap-2">
+          <Truncate text={title} className="min-w-0 text-sm text-foreground" data-testid="row-chat" />
+          {doing ? <Truncate text={doing} className="min-w-0 type-meta text-muted-foreground" data-testid="row-step" /> : null}
+          <ObserverMark sessionId={session.id} now={now} />
+        </span>
         <Cell col="project"><Truncate text={placeOf(project) || HOME_PAGE.copy.noProject} /></Cell>
         <Cell col="who"><Truncate text={agentModel ?? ''} data-testid="row-agent" /></Cell>
         <Cell col="time">
