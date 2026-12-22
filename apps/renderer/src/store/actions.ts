@@ -47,7 +47,7 @@ import { chatOptionsForProject, rememberChatOptions } from '../composer/chatOpti
 import { paneKey, usePaneStore } from '../panes/paneStore';
 import { allPanes, closePane, hasPane } from '../panes/paneLayout';
 import { closePanelTab, type CloseStep, type FocusPane, nextClose, notePane } from './closeFocused';
-import { focusAreaItem, focusNewTerminal, holdPanelFocus, noteNothing } from './focusAreaUi';
+import { focusAreaItem, focusNewTerminal, frontPanelTab, holdPanelFocus, noteNothing } from './focusAreaUi';
 import { newTarget } from './newByFocus';
 import { applyManualOrder, moveWithin, pruneManual, type MoveTo } from '../sidebar/manualOrder';
 import { nextWaiting, prevWaiting } from './needsYou';
@@ -1970,13 +1970,14 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
         case 'panelTab': {
           // The panel holds focus while the tab goes (a closed terminal leaves the page and would drop focus to the message box), then the neighbour takes it.
           if (kind) holdPanelFocus();
+          const gone = frontPanelTab(kind);
           const r = await closePanelTab(step.tab);
           // The group in focus was closed already (its last tab went): nothing to close, never another group or the chat.
           if (r === 'none' && kind && !groupOpen(step.tab)) { noteNothing('close'); return 'none'; }
           if (r === 'none') pushClosed({ kind: 'panel', projectId: step.projectId, tab: step.tab });
           // ticket 633: focus stays in the panel on the neighbour tab; with its last tab the panel (pane groups: that group) goes and the area keeps the key.
           if (r === 'none' || r === 'last') { if (!closeGroup(step.tab)) api.closePanel(); }
-          else if (r === 'closed') focusAreaItem('panel', kind ?? step.tab, asked);
+          else if (r === 'closed') focusAreaItem('panel', kind ?? step.tab, asked, gone);
           break;
         }
         case 'group':

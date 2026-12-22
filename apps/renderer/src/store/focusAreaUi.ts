@@ -18,11 +18,22 @@ const AREA_TARGET: Record<'panel' | 'strip', string[]> = {
   strip: ['[data-close-pane="strip"] [role="tab"][aria-selected="true"]', '[data-close-pane="strip"] [role="tab"]'],
 };
 
-/** `kind`: the panel group the closed tab was in; focus goes to that group's next tab, never into another group. */
-export function focusAreaItem(area: 'panel' | 'strip', kind: string | null | undefined, asked: FocusAsk): void {
+/** The tab in front of the panel (of group `kind`): the one a ⌘W is about to close. */
+export function frontPanelTab(kind?: string | null): HTMLElement | null {
+  const scope = kind ? `[data-close-pane="panel"] [data-pane="${CSS.escape(kind)}"]` : '[data-close-pane="panel"]';
+  return document.querySelector<HTMLElement>(`${scope} [role="tab"][aria-selected="true"]`);
+}
+
+/**
+ * `kind`: the panel group the closed tab was in; focus goes to that group's next tab, never into another group. `gone`: the tab being closed. A
+ * Browser tab leaves the page only when main says so, and focusing it before that drops focus when it goes (ticket 1882): wait for it to leave.
+ */
+export function focusAreaItem(area: 'panel' | 'strip', kind: string | null | undefined, asked: FocusAsk, gone?: Element | null, frames: number = FOCUS_KEYS.newItemFrames): void {
   const scope = area === 'panel' && kind ? (q: string) => q.replace('[data-close-pane="panel"]', `[data-close-pane="panel"] [data-pane="${CSS.escape(kind)}"]`) : (q: string) => q;
   // Two frames: the closed tab's view unmounts and the next one renders (and a closed project's composer may ask for focus) first.
   requestAnimationFrame(() => requestAnimationFrame(() => {
+    if (typeof document === 'undefined') return;
+    if (gone?.isConnected && frames > 0) { focusAreaItem(area, kind, asked, gone, frames - 1); return; }
     for (const q of AREA_TARGET[area]) {
       const el = document.querySelector<HTMLElement>(scope(q));
       if (el) { moveFocus(el, asked); return; }

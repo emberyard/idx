@@ -1,4 +1,4 @@
-import { act, fireEvent } from '@testing-library/react';
+import { act, fireEvent, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { useEffect, useRef, useState } from 'react';
 import { PermissionCard } from '../chat/PermissionCard';
@@ -170,5 +170,33 @@ describe('ticket 1882: the one rule', () => {
     fireEvent.keyDown(t, { key: 'x' });
     expect(mayMoveFocus(c)).toBe(false);
     document.body.innerHTML = '';
+  });
+});
+
+/** Like the Browser pane: closing a tab is told to main, and the tab leaves the page only when main's new state arrives. */
+function SlowTabs() {
+  const [tabs, setTabs] = useState(['one', 'two']);
+  useEffect(() => registerPanelCloser('browser', async () => { setTimeout(() => setTabs(['one']), 120); return 'closed'; }), []);
+  return <div data-pane="browser" role="tabpanel">{tabs.map((t) => <span key={t} data-browser-tab={t}><button type="button" role="tab" aria-selected={t === tabs.at(-1)}>{t}</button></span>)}</div>;
+}
+
+describe('ticket 1882 part 1: ⌘W on a Browser tab whose removal is slow', () => {
+  it('focus goes to the tab that stays, never to the one that is leaving (which would drop it to the message box)', async () => {
+    const claude = makeProfile();
+    function H() { useGlobalShortcuts(); return <div><aside data-close-pane="panel"><SlowTabs /></aside><main><Box /></main></div>; }
+    const r = renderWithIdx(<H />, {
+      client: createFakeHost({}),
+      state: {
+        profiles: [claude], draft: { model: null, mode: 'ask', profileId: claude.id }, activeProjectId: 'p1', windowProjectIds: ['p1'],
+        projects: { p1: makeProject({ id: 'p1', kind: 'repo' }) }, rightPanel: { open: true, tab: 'browser' }, drawer: { open: false, height: 200 },
+      },
+    });
+    const two = r.getByRole('tab', { name: 'two' });
+    act(() => { two.focus(); });
+    fireEvent.keyDown(two, { key: 'w', metaKey: true });
+    await waitFor(() => expect(r.queryByRole('tab', { name: 'two' })).toBeNull());
+    await act(async () => { await new Promise((ok) => setTimeout(ok, 200)); });
+    expect(document.activeElement).toBe(r.getByRole('tab', { name: 'one' }));
+    r.unmount();
   });
 });
