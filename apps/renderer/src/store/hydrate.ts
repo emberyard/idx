@@ -169,25 +169,26 @@ const same = <T,>(old: T | undefined, next: T): T => (old !== undefined && JSON.
  * ticket 1876: a chat this window holds, read again after a reconnect. The answer is the truth for its time range (it carries what is still
  * being written and what is still queued), so a row the window had that it no longer lists is gone. Older rows already scrolled to stay, so the
  * reader is not moved; when more than a page arrived meanwhile, older pages are read until the two join.
+ * `known` = the rows the chat held when events were first lost (before any that came after the reconnect): the join is with those, so rows that
+ * arrived since cannot hide a hole. Kept until this chat has been read.
  */
-export async function catchUpChat(client: HostClient, store: IdxStore, sessionId: string, current: Current): Promise<void> {
+export async function catchUpChat(client: HostClient, store: IdxStore, sessionId: string, current: Current, known: ReadonlySet<string>): Promise<void> {
   const set = store.setState;
   flushSessionEvents();
   const before = store.getState().messages[sessionId] ?? [];
   const wasReady = store.getState().messagesLoad[sessionId]?.status === 'ready';
   const held = new Set(before.map((m) => m.id));
-  const stored = new Set(before.filter((m) => m.queued !== true).map((m) => m.id));
   try {
     const first = await client.call('session.messages', { sessionId, limit: HISTORY.pageSize });
     let rows = first.messages;
     let whole = rows.length < HISTORY.pageSize;
-    let joined = whole || rows.some((m) => stored.has(m.id));
-    for (let i = 0; wasReady && !joined && stored.size > 0 && i < RESYNC.gapPages && current(); i++) {
+    let joined = whole || rows.some((m) => known.has(m.id));
+    for (let i = 0; wasReady && !joined && known.size > 0 && i < RESYNC.gapPages && current(); i++) {
       const head = rows[0]!;
       const { messages: older } = await client.call('session.messages', { sessionId, beforeTs: head.ts, beforeId: head.id, limit: HISTORY.pageSize });
       rows = [...older, ...rows];
       whole = older.length < HISTORY.pageSize;
-      joined = whole || older.some((m) => stored.has(m.id));
+      joined = whole || older.some((m) => known.has(m.id));
     }
     if (!current()) return;
     flushSessionEvents();
@@ -226,6 +227,9 @@ function chatsOnScreen(s: IdxState): Set<string> {
   return out;
 }
 
+/** Per store: the chats still to be read, with the rows each held before the first event after the loss. */
+const unread = new WeakMap<IdxStore, Map<string, ReadonlySet<string>>>();
+
 /** One task per chat this window holds: the one in front first, then those on screen, then the rest. */
 function chatTasks(client: HostClient, store: IdxStore): SyncTask[] {
   const s = store.getState();
@@ -239,7 +243,17 @@ function chatTasks(client: HostClient, store: IdxStore): SyncTask[] {
     const now = store.getState();
     return id === selectActiveSessionId(now) ? RESYNC.priority.front : chatsOnScreen(now).has(id) ? RESYNC.priority.onScreen : RESYNC.priority.chats;
   };
-  const tasks: SyncTask[] = [...opened].map((id) => ({ priority: rank(id), run: (current) => catchUpChat(client, store, id, current) }));
+  // Taken now, as the connection comes back: nothing has arrived since.
+  const marks = unread.get(store) ?? new Map<string, ReadonlySet<string>>();
+  unread.set(store, marks);
+  for (const id of opened) if (!marks.has(id)) marks.set(id, new Set((s.messages[id] ?? []).filter((m) => m.queued !== true).map((m) => m.id)));
+  const tasks: SyncTask[] = [...opened].map((id) => ({
+    priority: rank(id),
+    run: async (current) => {
+      await catchUpChat(client, store, id, current, marks.get(id) ?? new Set());
+      if (current()) marks.delete(id);
+    },
+  }));
   // A card held for a chat that was never opened (Home answers it in place): only the card is read.
   for (const id of Object.keys(s.permissions)) {
     if (opened.has(id)) continue;
