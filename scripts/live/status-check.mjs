@@ -176,13 +176,13 @@ try {
   const logText = () => M.eval(`document.querySelector('[role=log]')?.innerText ?? ''`);
   const stepShown = async () => /long step/i.test(`${await logText()} ${(await line())?.all ?? ''}`);
   await until('step on screen', stepShown, 20000);
-  await M.eval(`location.reload()`);
-  await sleep(1500);
-  await until('window ready again', () => M.eval(`!!window.idx && !!document.querySelector('[data-home-page], [data-projects-page], [data-new-chat-page], [data-placement]')`), 20000);
+  await M.eval(`window.__beforeReload = true; location.reload()`);
+  await until('window ready again', () => M.eval(`!window.__beforeReload && !!window.idx && !!document.querySelector('[data-home-page], [data-projects-page], [data-new-chat-page], [data-placement]')`), 20000);
   await openChat(r.id);
   await until('chat loaded', async () => /reload me/.test(await logText()), 15000);
   check('7 after a reload mid-command the running step is still on screen, not "waiting for the model"', await until('step again', stepShown, 8000).then(() => true, () => false) && (await line())?.kind !== 'sent', { line: await line() });
-  await sleep(Math.max(0, NO_ANSWER.silentMs + NO_ANSWER.tickMs + 2000 - (Date.now() - sentAt)));
+  const pastSilence = NO_ANSWER.silentMs + NO_ANSWER.tickMs + 2000;
+  await until('past the silence limit', () => Date.now() - sentAt > pastSilence, pastSilence + 5000, 500);
   check('7 past the silence limit there is no "No answer yet" card', (await hostStatus(r)) === 'working' && (await M.eval(`!document.querySelector('[data-testid=no-answer]')`)) && (await stepShown()));
   await M.shot(join(OUT, 'reload-mid-command.png'));
   await until('reload turn done', async () => (await hostStatus(r)) !== 'working', 60000);
