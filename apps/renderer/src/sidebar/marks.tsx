@@ -187,6 +187,8 @@ export function StateWord({ kind, stopped = false }: { kind: GlyphKind; stopped?
 
 /** The leading slot of a chat row (control class): the 16 px agent slot and an 8 px gap, so every title starts 24 px in. */
 export const LEADING = '[&_[data-row-leading]]:w-6 [&_[data-row-leading]]:justify-items-start [&_[data-row-leading]]:pr-2';
+/** ticket 1877: the agent mark stays on every row at the smallest cost to the title: a narrower slot. */
+export const LEADING_CALM = '[&_[data-row-leading]]:w-5 [&_[data-row-leading]]:pr-1.5';
 
 /**
  * The agent the chat runs on now: 14 px, always shown (the default agent too, ticket 1746: it tells chats apart); ticket 1756: in a chat row it is the FIRST thing, in its own fixed slot at the left, in company colours (Settings can make it monochrome). A terminal-only chat has no agent and

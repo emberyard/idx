@@ -12,6 +12,7 @@ import { IDLE_RULE, useIdleRuns } from '../store/idleHide';
 import { resetNest } from '../sidebar/nest';
 import { useInstalledEditors } from '../lib/editor';
 import { useClaudeDefaults } from '../store/claudeDefaults';
+import { setCalmForTest } from '../store/calmScreen';
 import { resetPending } from '../approval/pending';
 import { resetFrontMemoryForTests } from '../panel/reportsModel';
 
@@ -39,6 +40,8 @@ beforeEach(() => {
   // IDX-1571: fixtures use one fixed old time, so every chat would be idle; the idle and quiet tests switch the rule on themselves.
   IDLE_RULE.on = false;
   useIdleRuns.setState({ busy: null });
+  // ticket 1877: most fixtures describe the screen with Calmer screen Off; the tests of the calmer screen switch it On themselves.
+  setCalmForTest(false);
   localStorage.clear();
   resetFrontMemoryForTests();
   resetRestoreMemoryForTests();

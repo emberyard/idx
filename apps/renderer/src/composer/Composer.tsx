@@ -1,3 +1,5 @@
+import { useCalmScreen } from '../store/calmScreen';
+import { useCardShown } from '../chat/useCardShown';
 import { QuestionDockSlot } from '../chat/questionDock';
 import { AgentStateLine, AllAgentsOffLine, agentLineShown, everyAgentOff } from '../chat/AgentStateLine';
 import { MASTER_CHAT } from '@idx/protocol/config-master';
@@ -85,6 +87,7 @@ import { applyVimKey, freshVim } from './vim';
 import { useVimSettings } from './vimSettings';
 import { useSimpler } from '../store/labs';
 import { StatusLine } from './StatusLine';
+import { useChatRoster } from '../agentruns/useRoster';
 import { useWindowSize } from '../lib/useWindowSize';
 import { focusAsk, moveFocus, useFocusRequest } from '../ui/focusPolicy';
 
@@ -306,7 +309,12 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
   // ticket 1707: narrow, the four picker words merge into one chip and the figures above the box into one meter.
   const fit = pickersFit(useElementWidth(hintRow), COMPOSER_PICKERS);
   // ticket 1727: the strip stays while a message is queued (the queue tray it made room for is gone).
-  const stripShown = !shell && !coordinator;
+  // ticket 1877: a chat with a summary card has no strip above the box; the card holds what it said.
+  const calm = useCalmScreen();
+  const cardShown = useCardShown(sessionId);
+  // A helper that needs the person keeps its line here: nothing that asks is ever only in the card.
+  const { counts: rosterCounts } = useChatRoster(sessionId ?? '');
+  const stripShown = !shell && !coordinator && !cardShown;
   const readingWidth = useReadingWidth();
   // Only a NEW nudge (or this composer mounting after one) takes the caret: a column becoming the focused one because a menu
   // or the pointer went into it must not pull the caret out of that menu.
@@ -830,7 +838,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
     if (!search && !e.nativeEvent.isComposing) {
       if (hitShortcut(e.nativeEvent, 'composer.stash')) { e.preventDefault(); stashKey(); return; }
       if (hitShortcut(e.nativeEvent, 'composer.editor')) { e.preventDefault(); void editDraft(); return; }
-      if (hitShortcut(e.nativeEvent, 'composer.model')) { e.preventDefault(); e.currentTarget.closest('form')?.querySelector<HTMLElement>('[data-picker=model]')?.click(); return; }
+      if (hitShortcut(e.nativeEvent, 'composer.model')) { e.preventDefault(); e.currentTarget.closest('form')?.querySelector<HTMLElement>('[data-picker=model], [data-picker=all]')?.click(); return; }
     }
     // Ticket 357 shell mode keys, as in the CLI: Esc leaves (the command stays in the box); Backspace or Ctrl+U on an empty box leaves;
     // Ctrl+C on an empty box stops the command that is running, else leaves. Everything else is the box as usual.
@@ -1070,7 +1078,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
           <StatusLine sessionId={sessionId} inline />
           {steps.length > 0 ? nextStepChips(true) : null}
         </div>
-      ) : sessionId && !shell ? <StatusLine sessionId={sessionId} /> : null}
+      ) : sessionId && !shell && (!cardShown || rosterCounts.needs > 0) ? <StatusLine sessionId={sessionId} /> : null}
       {/* v5: the strip (project, where it runs, branch) is attached above the box. */}
       {stripShown ? <ContextStripMemo sessionId={sessionId} figures={fit.figures} /> : null}
       <div
@@ -1199,7 +1207,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
             {statusHere && sessionId ? <span data-chat-status className="flex shrink-0 items-center gap-0.5"><ChecklistChipMemo sessionId={sessionId} /><RunningTrayMemo sessionId={sessionId} /><ContextMeterMemo sessionId={sessionId} /></span> : null}
             <span data-slot="plus" className="contents"><ComposerPlusMemo disabled={blocked} sessionId={sessionId} onAttach={() => fileInput.current?.click()} onTry={projectId && !shell ? tryWays : undefined} /></span>
             <input ref={fileInput} type="file" multiple hidden onChange={(e) => { void att.addFiles(Array.from(e.target.files ?? []), 'drop'); e.target.value = ''; }} />
-            <div role="group" aria-label="Chat settings" data-pickers data-slot="mode" className="flex min-w-0 items-center"><ModePickerMemo /></div>
+            <div role="group" aria-label="Chat settings" data-pickers data-slot="mode" className="flex min-w-0 items-center empty:hidden">{calm ? <ModeWhenChanged /> : <ModePickerMemo />}</div>
           </div>
           {shell && hintFits ? <span data-shell-hint className="shrink-0 whitespace-nowrap text-2xs text-muted-foreground">{SHELL_MODE.copy.toolbarHint}</span> : null}
           {shell ? <span data-hint-probe data-text={SHELL_MODE.copy.toolbarHint} aria-hidden className="pointer-events-none invisible absolute whitespace-nowrap text-2xs before:content-[attr(data-text)]" /> : null}
@@ -1207,8 +1215,8 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
           <div data-trail className="ml-auto flex min-w-0 shrink items-center gap-1.5">
             {!shell && !compact && !sessionId && text === '' && !working ? <span data-composer-hint className="type-meta shrink-0 whitespace-nowrap pe-2 text-subtle-foreground">{COMPOSER.hint}</span> : null}
             {/* ticket 1707: the context figure lives in the folder row above the box; the ring stays here only while that row is hidden. */}
-            {!ringYields && !stripShown ? <ContextRingMemo sessionId={sessionId} /> : null}
-            {shell ? null : <PickerWords scope={switcherScope(sessionId, projectId)} modelAnchor={modelChip} merged={fit.merged} />}
+            {!ringYields && !stripShown && !cardShown ? <ContextRingMemo sessionId={sessionId} /> : null}
+            {shell ? null : <PickerWords scope={switcherScope(sessionId, projectId)} modelAnchor={modelChip} merged={fit.merged || calm} calm={calm} />}
             {shell ? null : <span data-slot="mic" className="contents"><DictationButton className="ml-0" box={box} disabled={blocked} onText={(t, caret) => { setText(t); textRef.current = t; requestAnimationFrame(() => { moveFocus(box.current); box.current?.setSelectionRange(caret, caret); }); }} /></span>}
           {/* The send family, right-anchored. The last slot is ONE round 28 box: Send when idle, Stop while a turn runs (ticket 1177 C2), so nothing moves when a turn starts. */}
           <div data-actions data-slot="send" className="flex shrink-0 items-center gap-1">
@@ -1255,3 +1263,21 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
     </div>
   );
 });
+
+/**
+ * ticket 1877: the permission mode shows when it is not the one new chats start in, and Run without asking always. + ▸ Chat settings and
+ * Shift+Tab always change it; a change that has to ask first calls the chip up.
+ */
+function ModeWhenChanged() {
+  const chatId = useChatSessionId();
+  const mode = useIdx((s) => (chatId ? s.sessions[chatId]?.permissionMode : null) ?? s.draft.mode);
+  const usual = usePrefs((p) => (p.alwaysBypass ? 'bypass' : p.defaultMode));
+  const [called, setCalled] = useState(false);
+  useEffect(() => {
+    const on = () => setCalled(true);
+    window.addEventListener(RENDERER.showModeChipEvent, on);
+    return () => window.removeEventListener(RENDERER.showModeChipEvent, on);
+  }, []);
+  useEffect(() => { setCalled(false); }, [chatId, mode]);
+  return called || mode === 'bypass' || mode !== usual ? <ModePickerMemo /> : null;
+}

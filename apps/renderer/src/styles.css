@@ -1174,3 +1174,10 @@ html:not([data-focus-kbd]) [data-one-box] { outline: none; }
 
 /* ticket 1813: a question card docked on the message box is drawn inside the box's own surface (one joined surface); a hairline separates it from the text area. */
 [data-docked-question] { border-bottom: var(--idx-size-hairline) solid var(--idx-separator); }
+
+/* ticket 1877: the calmer sidebar has two levels at one left edge: no tree indent or guide lines, and a waiting chat's line starts under its title. */
+[data-calm] [data-roving-root], [data-calm] [data-section-id] { --spacing-tree-indent: 0; }
+[data-calm] [data-section-toggle] > :first-child { display: none; }
+[data-calm] [data-action-block] { --ps: calc(var(--spacing) * 9); }
+[data-calm] [data-testid="empty-chats-offer"] { padding-left: calc(var(--spacing) * 2); }
+[data-calm] :is([data-action-guide], [data-action-mark]) { display: none; }
