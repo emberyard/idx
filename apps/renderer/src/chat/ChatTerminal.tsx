@@ -92,7 +92,7 @@ export function ChatTerminal({ projectId, tab }: { projectId: string; tab: Termi
       <TerminalView key={tab.id} terminalId={tab.id} open={open} visible autoResume={autoResume}
         onReady={() => { if (sessionId && session) markWorking({ sessionId, profileId: session.profileId, surface: 'terminal', mode: session.permissionMode ?? null }); }}
         restart={restart}
-        renderFailure={(f) => <StartFailure sessionId={sessionId ?? null} message={f.message} surface="terminal" onRetry={f.retry} retrying={f.retrying} />}
+        renderFailure={(f) => <StartFailure sessionId={sessionId ?? null} message={f.message} kind={f.kind} surface="terminal" onRetry={f.retry} retrying={f.retrying} />}
         {...(sessionId ? { recovery: { startOver: () => actions.startChatOver(sessionId), backToChat: back } } : {})} />
       {agent === 'failed' && restart ? (
         <div data-testid="terminal-agent-failed" className="absolute inset-0 flex flex-col items-center justify-center gap-3 overflow-auto bg-background">

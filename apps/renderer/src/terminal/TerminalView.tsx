@@ -45,7 +45,7 @@ export interface TerminalViewProps {
    * ticket 531: the screen for a start that failed. A chat passes the connected `StartFailure` (Switch, Choose another CLI, Back...);
    * any other terminal gets the plain one: reason, Retry, Copy details.
    */
-  renderFailure?: ((f: { message: string; retry: () => void; retrying: boolean }) => ReactNode) | undefined
+  renderFailure?: ((f: { message: string; retry: () => void; retrying: boolean; kind?: 'ended' | undefined }) => ReactNode) | undefined
   /**
    * ticket 531: start the process again after it ended at once. The ended PTY is gone (a CLI that is not found ends its shell), so
    * writing the command into it again does nothing: a chat hands the terminal back and opens a new one. Default: run it again in place.
@@ -230,8 +230,8 @@ export function TerminalView({ terminalId, open, visible, autoResume = false, to
       {state.kind === 'error' && (
         <div className="absolute inset-0 grid place-items-center overflow-auto bg-background">
           {renderFailure
-            ? renderFailure({ message: state.message, retry, retrying: false })
-            : <StartFailureView kind={classifyStartFailure(state.message)} message={state.message} retry={{ label: state.gone ? START_FAILURE.copy.restart : START_FAILURE.copy.retry, onClick: retry }} />}
+            ? renderFailure({ message: state.message, retry, retrying: false, ...(state.gone ? { kind: 'ended' as const } : {}) })
+            : <StartFailureView kind={state.gone ? 'ended' : classifyStartFailure(state.message)} message={state.message} retry={{ label: state.gone ? START_FAILURE.copy.restart : START_FAILURE.copy.retry, onClick: retry }} />}
         </div>
       )}
     </div>

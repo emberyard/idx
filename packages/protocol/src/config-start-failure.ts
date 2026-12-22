@@ -17,8 +17,6 @@ export const START_FAILURE = {
   patterns: [
     // IDX-551: the host's own sentences (see `describeStartProblem`) come first; a sample of the CLI's output must not steer them.
     // A chat that wanted its own copy of the project and could not have one: never started in the shared folder by itself.
-    // ticket 1862: typing reached a terminal the host no longer has.
-    { kind: 'ended', re: /this terminal ended/i },
     { kind: 'no-copy', re: /own copy of the project could not be made/i },
     { kind: 'hung', re: /did not answer within \d+ seconds/i },
     { kind: 'garbage', re: /printed something IDX could not read/i },
@@ -66,7 +64,7 @@ export const START_FAILURE = {
   copy: {
     retry: 'Retry',
     restart: 'Restart',
-    /** ticket 1862: the host's words for a write to a terminal it does not have (the `ended` pattern reads them back). */
+    /** ticket 1862: the host's words for a write to a terminal it does not have. The `ended` kind is set by the view from the NotFound code, never read out of text. */
     terminalEnded: 'This terminal ended.',
     retrying: 'Trying again…',
     switchToChat: 'Switch to Chat',

@@ -178,6 +178,15 @@ describe('ticket 1862 (c): a terminal the host does not know says it ended', () 
     screens[0]!.type('y')
     expect(host.writes).toEqual(['y'])
   })
+  it('passes the kind to a chat terminal as a flag, not as words to be read back', async () => {
+    const seen: Array<string | undefined> = []
+    render(<TerminalRegistryProvider registry={reg}><TerminalView terminalId="t1" open={open} visible toolbar={false}
+      renderFailure={(f) => { seen.push(f.kind); return <p>failure</p> }} /></TerminalRegistryProvider>)
+    await settle()
+    host.ptys.clear()
+    await act(async () => { screens[0]!.type('x') }); await settle()
+    expect(seen.at(-1)).toBe('ended')
+  })
   it('a key lost to a dropped socket is not an ended terminal', async () => {
     view(open); await settle()
     host.up = false
