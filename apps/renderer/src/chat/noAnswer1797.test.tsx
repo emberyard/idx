@@ -98,7 +98,7 @@ describe('ticket 1797 queued to delivered: order, no duplicates, numbering while
 describe('ticket 1869 compacting and retrying are not silence', () => {
   it.each([
     ['compacting', { kind: 'compacting' }],
-    ['retrying', { kind: 'retry', attempt: 1, maxRetries: 10 }],
+    ['retrying', { kind: 'retry', attempt: 1, maxRetries: 10, delayMs: 1000 }],
   ] as const)('no card while the chat says it is %s, and it returns when that ends', (_n, activity) => {
     const state = { sessions: { s1: makeSession({ id: 's1', projectId: 'p1', status: 'working' }) }, messages: { s1: [m('u1', 'user', text('go'), Date.now() - NO_ANSWER.silentMs * 2)] } };
     const t = renderWithIdx(<NoAnswerCard sessionId="s1" />, { state: { ...state, activity: { s1: activity } } });
