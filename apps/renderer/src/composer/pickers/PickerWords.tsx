@@ -4,7 +4,7 @@ import { Plus, Search } from 'lucide-react';
 import { memo, type ReactNode, type RefObject, useEffect, useRef, useState } from 'react';
 import type { Profile } from '../../host/rpc';
 import { MeteredConfirm } from '../../accounts/parts';
-import { accountShortLabel } from '../../accounts/shortName';
+import { accountShortLabel, siblingsOf } from '../../accounts/shortName';
 import { cn } from '../../lib/cn';
 import { useChatSessionId } from '../../store/chatScope';
 import { useActions, useIdx } from '../../store/context';
@@ -122,7 +122,7 @@ const Column = ({ title, children }: { title: string; children: ReactNode }) => 
   </section>
 );
 
-export const PickerWords = memo(function PickerWords({ scope, modelAnchor, merged }: { scope: string; modelAnchor: RefObject<HTMLButtonElement | null>; merged: boolean }) {
+export const PickerWords = memo(function PickerWords({ scope, modelAnchor, merged, calm = false }: { scope: string; modelAnchor: RefObject<HTMLButtonElement | null>; merged: boolean; /** ticket 1877 (prototype): name the account when it is not the agent's first one. */ calm?: boolean }) {
   const chatId = useChatSessionId();
   const which = usePickers((s) => (s.scope === scope ? s.which : null));
   const toggle = (id: PickerId) => { useSwitcher.getState().close(); usePickers.getState().toggle(scope, id); };
@@ -142,6 +142,7 @@ export const PickerWords = memo(function PickerWords({ scope, modelAnchor, merge
   const side = chatId === null ? 'bottom' : 'top';
   const accountName = h.profile ? accountShortLabel(h.profile, h.profiles) : MODEL_SWITCHER.copy.account.menuLabel;
   const sameAsHarness = h.profile !== undefined && accountName.trim().toLowerCase() === h.name.trim().toLowerCase() && !accountControlShown(h.profiles, h.profile);
+  const usualAccount = h.profile === undefined || siblingsOf(h.profile, h.profiles)[0]?.id === h.profile.id;
   const mark = h.profile ? <AccountMark profile={h.profile} /> : null;
   const modelName = shortModelName(useModelLabel());
   const dialogs = (
@@ -163,6 +164,7 @@ export const PickerWords = memo(function PickerWords({ scope, modelAnchor, merge
             onClick={() => toggle('all')} className={cn(wordClass, 'gap-2 text-foreground')}>
             {mark}
             <span data-picker-label className="min-w-6 truncate font-medium whitespace-nowrap">{modelName}</span>
+            {calm && h.profile && !usualAccount ? <span data-picker-account className="min-w-0 truncate text-muted-foreground">{accountName}</span> : null}
             <span className={cn('shrink-0 whitespace-nowrap', effort.dimmed ? 'text-subtle-foreground' : 'text-muted-foreground')}>{effort.word}</span>
           </Button>
         </Tooltip>
