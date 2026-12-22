@@ -20,8 +20,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ROOT, TIP_OF, clickButton, clickClaudeTerminalStart, clickProjectNewChat, hold, hostRpc, killLeftovers, launch, log, openProject, revealChatRow, rendererFor, results, skipIntro, sleep, until, livePorts } from './lib.mjs';
 
-const NOTE = readFileSync(join(ROOT, 'packages/protocol/src/config.ts'), 'utf8').match(/note: '(Please resume the task[^']*)'/)?.[1];
-if (!NOTE) throw new Error('RESTART_RESUME.note not found in config.ts');
+// The note names the task when the person's last message is known (RESTART_RESUME.noteForTask), so it is matched by how both forms open.
+const NOTE = readFileSync(join(ROOT, 'packages/protocol/src/config.ts'), 'utf8').match(/noteStart: '([^']+)'/)?.[1];
+if (!NOTE) throw new Error('RESTART_RESUME.noteStart not found in config.ts');
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-restart-'));
 mkdirSync(OUT, { recursive: true });
 const PORTS = await livePorts(['cdp', 'inspector', 'renderer']);
@@ -32,7 +33,7 @@ let run; let host; let M; let DIR; let BIN; let ENV; let LOG; let CTL;
 const clog = () => { try { return readFileSync(LOG, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)); } catch { return []; } };
 const sess = async (id) => (await host.call('session.list', { includeArchived: true })).find((s) => s.id === id);
 /** The fake CLI logs by the CLI's own session id: map an IDX chat to it. */
-const noteTurns = async (id) => { const p = id === undefined ? undefined : (await sess(id))?.providerSessionId; return clog().filter((e) => e.event === 'turn' && e.full.replace(/^(?:<system-reminder>[\s\S]*?<\/system-reminder>\s*)+/, '') === NOTE /* IDX-662: measured figures may ride ahead */ && (p === undefined || e.sessionId === p)); };
+const noteTurns = async (id) => { const p = id === undefined ? undefined : (await sess(id))?.providerSessionId; return clog().filter((e) => e.event === 'turn' && e.full.replace(/^(?:<system-reminder>[\s\S]*?<\/system-reminder>\s*)+/, '').startsWith(NOTE) /* IDX-662: measured figures may ride ahead */ && (p === undefined || e.sessionId === p)); };
 const startsOf = async (id) => { const p = (await sess(id))?.providerSessionId; return clog().filter((e) => e.event === 'start' && e.sessionId === p); };
 const q = (sel) => M.eval(`document.querySelector(${JSON.stringify(sel)})?.innerText.replace(/\\s+/g, ' ') ?? null`);
 const shot = async (name) => {
