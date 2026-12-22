@@ -1,0 +1,8 @@
+{
+  "headline": "Long first answers can be scrolled, and a late request is not answered by mistake",
+  "fixed": [
+    "In a short chat with a long answer you can scroll up to the beginning again.",
+    "A click made just as a newer request takes the place of another on Home no longer answers it.",
+    "The cut off chats line no longer pushes a narrow sidebar sideways."
+  ]
+}

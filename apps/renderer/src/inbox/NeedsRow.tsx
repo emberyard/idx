@@ -9,7 +9,7 @@ import { memo, useEffect, useRef, useState } from 'react';
 import { cn } from '../lib/cn';
 import { formatAge } from '../lib/format';
 import { isEditableTarget } from '../lib/dom';
-import { focusIsIdle, guardKeyboard, useArmed } from '../chat/cardFocus';
+import { focusIsIdle, guardKeyboard, useArmed, useSwapGuard } from '../chat/cardFocus';
 import { parseQuestions } from '../chat/toolSteps';
 import type { Permission } from '../host/rpc';
 import type { NeedsYouEntry } from '../store/attention';
@@ -98,6 +98,8 @@ export const NeedsRow = memo(function NeedsRow({ entry, kind, now, active, liste
   const agent = useAgentName(sessionId);
   const request = waiting.requests[0];
   const more = waiting.requests.length - 1;
+  // ticket 1880: a newer request in the same chat takes this card's place; a press aimed at the old one must not answer it.
+  const swap = useSwapGuard(request?.id);
   // ticket 371: a question left waiting when its chat stopped says so here ("Stopped · question waiting"); one click resumes it in the chat.
   const stoppedWords = useIdx((s) => (isChatStopped(s, sessionId) ? stoppedRailLabel(waiting.cause) : null)) || null;
   const tier = request && (kind === 'tool' || kind === 'edit') ? riskTier(request) : null;
@@ -161,6 +163,8 @@ export const NeedsRow = memo(function NeedsRow({ entry, kind, now, active, liste
   const capture = (e: { target: EventTarget | null; stopPropagation(): void; preventDefault(): void }): void => {
     // The list just changed shape: a press aimed at the old row must not reach whatever moved under it.
     if (disarmed && (e.target as Element).closest?.('button')) { e.stopPropagation(); e.preventDefault(); return; }
+    swap.block(e);
+    if (swap.swapped()) return;
     const d = decisionOfTarget(e.target);
     // The row's height at the press: the answered row keeps it, so the card below stays where the pointer is.
     if (d) note(sessionId, d, root.current?.offsetHeight ?? 0);
@@ -172,9 +176,9 @@ export const NeedsRow = memo(function NeedsRow({ entry, kind, now, active, liste
   if ((kind === 'tool' || kind === 'edit') && request) {
     // Lane A's row form is the whole card (head, risk chip and consequence, command, answer slots, undo / confirm / review states).
     return (
-      <li ref={root} data-testid="inbox-row" data-session={sessionId} data-kind={kind} data-risk={tier ?? undefined} data-active={active || undefined} data-disarmed={disarmed || undefined} aria-busy={disarmed || undefined} tabIndex={-1} style={heldHeight > 0 ? { minHeight: heldHeight } : undefined} onClickCapture={capture} onPointerDownCapture={(e) => { if (disarmed && (e.target as Element).closest('button')) { e.stopPropagation(); e.preventDefault(); } }}
+      <li ref={root} data-testid="inbox-row" data-session={sessionId} data-kind={kind} data-risk={tier ?? undefined} data-active={active || undefined} data-disarmed={disarmed || undefined} aria-busy={disarmed || undefined} tabIndex={-1} style={heldHeight > 0 ? { minHeight: heldHeight } : undefined} onClickCapture={capture} onPointerDownCapture={(e) => { swap.block(e); if (disarmed && (e.target as Element).closest('button')) { e.stopPropagation(); e.preventDefault(); } }}
         data-reveal-group="" className={cn('group/row relative flex flex-col gap-1 rounded-lg', !active && 'outline-none', active && 'row-current', arrived && 'rail-in', disarmed && '[&_button]:cursor-progress')}>
-        <ApprovalCard permission={request} variant="row" active={active && listen && !disarmed} showProject={showProject} />
+        <ApprovalCard key={request.id} permission={request} variant="row" active={active && listen && !disarmed} showProject={showProject} />
         {more > 0 ? <Button variant="quiet" size="sm" data-testid="row-more" onClick={open} className="ml-3 self-start">{C.moreInChat(more)}</Button> : null}
         <Tooltip label={C.menu} className="absolute top-4 right-4">
           <IconButton data-reveal="" size="xs" label={C.menu} data-row-menu aria-haspopup="menu" aria-expanded={menu} className="transition-quick"
@@ -187,7 +191,7 @@ export const NeedsRow = memo(function NeedsRow({ entry, kind, now, active, liste
   }
   return (
     <li ref={root} data-testid="inbox-row" data-session={sessionId} data-kind={kind} data-risk={tier ?? undefined} data-active={active || undefined} data-disarmed={disarmed || undefined} tabIndex={-1}
-      onClickCapture={capture}
+      onClickCapture={capture} onPointerDownCapture={swap.block}
       data-reveal-group="" className={cn('group/row relative flex flex-col rounded-lg transition-quick', !active && 'outline-none', active && 'row-current', arrived && 'rail-in', disarmed && '[&_button]:cursor-progress')}>
       {/* ticket 1259: the same card family as an approval: raised, the amber stripe (red for a failure), who asks and what kind in a small line, a plain title. */}
       <CardFrame tier={kind === 'error' && !limitStop ? 'high' : 'medium'} variant="row" className="flex flex-col gap-1">
@@ -217,7 +221,7 @@ export const NeedsRow = memo(function NeedsRow({ entry, kind, now, active, liste
       {kind === 'question' && request && q ? (
         <>
           <p data-testid="row-ask" className="approval-title text-pretty">{q.question}</p>
-          <Options permission={request} active={active && !disarmed} onOpen={open} />
+          <Options key={request.id} permission={request} active={active && !disarmed} onOpen={open} />
         </>
       ) : kind === 'loading' ? (
         <div data-testid="row-loading" role="status" aria-label={C.loadingRequest} className="flex flex-col gap-2"><Skeleton className="h-4 w-1/3" /><Skeleton className="h-4 w-full" /><Skeleton className="h-7 w-24 self-end" /></div>
