@@ -100,7 +100,7 @@ export class UsageMonitor {
       const u = this.d.accounts.usageOf(id);
       const at = u?.check?.at ?? u?.updatedAt;
       if (at !== undefined && now - at < USAGE_SAMPLES.focusRefreshAfterMs) continue;
-      await this.#readOne(id, false);
+      await this.#readOne(id, false, true); // signed out: ask again, the person may have signed in outside the app
     }
   }
 

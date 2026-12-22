@@ -17,13 +17,43 @@ describe('ticket 1864 (host)', () => {
   it('5: a reply counts for the account stamped on its usage row, not the account the chat is on now', () => {
     env = makeSessionEnv();
     const store = new SessionStore(env.deps.db);
-    store.insertSession(sessionFixture({ id: 'moved', projectId: env.projectId, profileId: 'personal' }));
+    store.insertSession(sessionFixture({ id: 'moved', projectId: env.projectId, profileId: 'personal', lastEventAt: 5_001 }));
     const usage = (profileId: string) => ({ type: 'usage' as const, inputTokens: 1, outputTokens: 1, durationMs: 1, costUsd: null, totalCostUsd: null, totalTokens: 2, profileId });
     store.upsertMessage({ id: 'u1', sessionId: 'moved', role: 'user', ts: 1, parts: [{ type: 'text', text: 'hi' }] });
     store.upsertMessage({ id: 'a1', sessionId: 'moved', role: 'assistant', ts: 5_000, parts: [{ type: 'text', text: 'done' }] });
     store.upsertMessage({ id: 'r1', sessionId: 'moved', role: 'system', ts: 5_001, parts: [usage('other')] });
     expect(store.lastAnswerAt('personal')).toBeUndefined();
     expect(store.lastAnswerAt('other')).toBe(5_000);
+    expect(store.lastAnswerAt('other', 4_000)).toBe(5_000);
+    expect(store.lastAnswerAt('other', 6_000)).toBeUndefined();
+  });
+
+  it('5: an account at its limit does not search the stored replies again on every read', async () => {
+    t = makeTestEnv();
+    const profiles = new ProfileService(t.deps, unlockedSecrets(t.deps));
+    const meta = new AccountMetaStore(t.root);
+    const asked: number[] = [];
+    let now = 8_000;
+    meta.patch('personal', { usage: { accountId: 'personal', status: 'rejected', current: 'seven_day', windows: [{ id: 'seven_day', percent: 100, resetsAt: 9_999_999_000, status: 'rejected', statusAt: 5_000 }], updatedAt: 5_000 } });
+    const accounts = new AccountService({ profiles, now: () => now, meta, claudePath: async () => '', geminiPath: async () => '', lastAnswerAt: (_id, since) => { asked.push(since); return undefined; } });
+    accounts.usage(); accounts.usage(); accounts.usage();
+    expect(asked).toEqual([5_000]);
+    now += USAGE_SAMPLES.focusRefreshAfterMs;
+    accounts.usage();
+    expect(asked).toHaveLength(2);
+  });
+
+  it('9: a sign-in done outside the app is noticed when the window comes forward', async () => {
+    let reads = 0;
+    const monitor = new UsageMonitor({
+      now: () => 10_000_000, log: () => undefined, readable: () => ['a'],
+      read: async () => { reads += 1; return { rate_limits_available: false }; },
+      signedOut: async (_id, fresh) => !fresh, // the remembered check says signed out, a fresh one says signed in
+      accounts: { recordReading: () => undefined, recordNextCheck: () => undefined, usageOf: () => undefined, recordCheckFailure: (id) => ({ accountId: id, windows: [], updatedAt: 1 }) },
+      broadcast: () => undefined,
+    });
+    await monitor.onWindowFocus();
+    expect(reads).toBe(1);
   });
 
   it('7: DeepSeek is not signed in by a Gemini key', async () => {

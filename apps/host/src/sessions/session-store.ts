@@ -356,13 +356,16 @@ export class SessionStore {
    * IDX-370: the time of this account's newest real reply in ANY of its chats (an assistant text that is not a plan-limit message).
    * A plan-limit verdict older than this is over. Scans only the newest few replies; undefined when there is none.
    */
-  lastAnswerAt(profileId: string): number | undefined {
+  lastAnswerAt(profileId: string, since = 0): number | undefined {
     // ticket 1864: the chat may have moved: its reply belongs to the account on the turn's usage row, so chats that used this account count too.
     const stamp = `%"profileId":${JSON.stringify(profileId)}%`;
-    const rows = this.db.prepare(`SELECT m.session_id AS sid, s.profile_id AS now, m.ts AS ts, m.parts AS parts FROM messages m JOIN sessions s ON s.id = m.session_id
-      WHERE (s.profile_id = ? OR m.session_id IN (SELECT session_id FROM messages WHERE parts LIKE ?))
+    // Only what was written from `since` on is read, chat by chat through the (session_id, ts) index: a search over every stored message
+    // froze the host for seconds on a large store.
+    const rows = this.db.prepare(`SELECT m.session_id AS sid, s.profile_id AS now, m.ts AS ts, m.parts AS parts FROM sessions s CROSS JOIN messages m ON m.session_id = s.id
+      WHERE s.last_event_at >= @since AND m.ts >= @since
+        AND (s.profile_id = @profileId OR s.id IN (SELECT x.session_id FROM sessions y CROSS JOIN messages x ON x.session_id = y.id WHERE y.last_event_at >= @since AND x.ts >= @since AND x.parts LIKE @stamp))
         AND m.role = 'assistant' AND m.parent_tool_use_id IS NULL AND m.parts LIKE '%"type":"text"%'
-      ORDER BY m.ts DESC LIMIT ?`).all(profileId, stamp, ACCOUNTS.usage.answerScanRows) as Array<{ sid: string; now: string; ts: number; parts: string }>;
+      ORDER BY m.ts DESC LIMIT @rows`).all({ profileId, stamp, since, rows: ACCOUNTS.usage.answerScanRows }) as Array<{ sid: string; now: string; ts: number; parts: string }>;
     for (const r of rows) {
       let parts: unknown;
       try { parts = JSON.parse(r.parts); } catch { continue; }

@@ -749,7 +749,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     refreshDefaultModels: () => sessionsRef?.refreshModelsIfStale() ?? Promise.resolve(),
     roomAgain: (id) => { limitResume.roomAgain(id); },
     // IDX-370: an old plan-limit verdict is expired on load when the account has answered since (read-only query on the chat store).
-    lastAnswerAt: (id) => { try { return answerStore.lastAnswerAt(id); } catch { return undefined; } },
+    lastAnswerAt: (id, since) => { try { return answerStore.lastAnswerAt(id, since); } catch { return undefined; } },
     ...(accountProbe ? { probe: accountProbe } : {}),
     ...(options.geminiProbe ? { geminiProbe: options.geminiProbe({ geminiCli, paths }) } : {}),
     ...(options.grokProbe ? { grokProbe: options.grokProbe({ grokCli, settings, paths }) } : {}),

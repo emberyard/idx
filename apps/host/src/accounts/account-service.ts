@@ -130,7 +130,7 @@ export interface AccountServiceDeps {
   /** IDX-1700: puts Venice's own price, privacy and uncensored facts on the `venice/*` rows of an OpenCode list (never stored with the remembered list; a failure returns the list unchanged). */
   veniceJoin?: ((models: readonly ModelInfo[]) => Promise<ModelInfo[]>) | undefined;
   /** IDX-370: when this account's newest real reply (any chat, not a limit message) was written, from the chat store. Absent = unknown. */
-  lastAnswerAt?: ((accountId: string) => number | undefined) | undefined;
+  lastAnswerAt?: ((accountId: string, since: number) => number | undefined) | undefined;
   /** IDX-277: Reveal in Finder for a folder (tests pass a recorder). Default: `open -R`. */
   reveal?: ((path: string) => Promise<void>) | undefined;
   /** IDX-274: file existence (tests pass a fake). Default: lstat. */
@@ -558,6 +558,19 @@ export class AccountService {
     return this.recordCheckFailure(id, 'chat-event', ACCOUNT_REFUSED.kind, undefined, reason.replace(/\s+/g, ' ').trim().slice(0, ACCOUNT_REFUSED.keepChars));
   }
 
+  /** When each account's stored replies were last searched for a reply after its refusal. Live replies arrive through `recordAnswered`; only a reply read back later (a terminal chat) needs another look. */
+  readonly #searched = new Map<string, { since: number; at: number }>();
+
+  #answeredSince(id: string, u: AccountUsage): number | undefined {
+    const refused = u.windows.filter((w) => w.status === 'rejected').map((w) => w.statusAt ?? u.updatedAt);
+    if (refused.length === 0 && u.status !== 'rejected') return undefined;
+    const since = refused.length > 0 ? Math.min(...refused) : u.updatedAt;
+    const last = this.#searched.get(id);
+    if (last?.since === since && this.d.now() - last.at < USAGE_SAMPLES.focusRefreshAfterMs) return undefined;
+    this.#searched.set(id, { since, at: this.d.now() });
+    return this.d.lastAnswerAt?.(id, since);
+  }
+
   /** IDX-78: every account's last known usage (accounts that still exist only). */
   usage(): AccountUsage[] {
     if (!this.d.meta) return [];
@@ -565,7 +578,7 @@ export class AccountService {
     return Object.entries(this.d.meta.all()).flatMap(([id, e]) => {
       if (!ids.has(id) || !e.usage) return [];
       // IDX-370: expire on load. A verdict older than the account's newest good reply is not standing (Home shows this with no chat).
-      const answered = e.usage.windows.some((w) => w.status === 'rejected') || e.usage.status === 'rejected' ? this.d.lastAnswerAt?.(id) : undefined;
+      const answered = this.#answeredSince(id, e.usage);
       const settled = answered !== undefined ? this.recordAnswered(id, answered) ?? e.usage : e.usage;
       return [freshUsage(settled, this.d.now())];
     });
