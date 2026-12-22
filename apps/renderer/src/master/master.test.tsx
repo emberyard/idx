@@ -1,3 +1,4 @@
+import { APPROVALS } from '#config';
 import { MASTER_CHAT } from '@idx/protocol/config-master';
 import { GLOSSARY } from '@idx/protocol/config';
 import { act, screen, waitFor, within } from '@testing-library/react';
@@ -335,6 +336,18 @@ describe('IDX-1587 hand-off: a Worker\'s question is answered in the coordinator
     await user.click(await screen.findByTestId('approval-deny'));
     const sent = c.calls.filter((x) => x.method === 'session.answerPermission').map((x) => x.params as { sessionId: string; permissionId: string });
     expect(sent).toEqual([expect.objectContaining({ sessionId: 'w1', permissionId: 'pw' })]);
+  });
+
+  it('ticket 1880: a newer request of the Worker takes the card; a click just after answers nothing', async () => {
+    setWorkerLinks([{ childId: 'c1', mainId: 'm1', sessionId: 'w1' }]);
+    const { user, store, client: c } = renderWithIdx(<MasterWorkerAsks sessionId="m1" projectId={P} />, { client: client(), state: asking() });
+    await screen.findByTestId('approval-deny');
+    act(() => { store.setState({ permissions: { w1: [makePermission({ id: 'pw2', sessionId: 'w1', tool: 'Bash', ts: Date.now() + 1000, input: { command: 'pwd' } })] } }); });
+    await user.click(screen.getByTestId('approval-deny'));
+    expect(c.calls.filter((x) => x.method === 'session.answerPermission')).toEqual([]);
+    await act(() => new Promise((r) => setTimeout(r, APPROVALS.armMs + 60)));
+    await user.click(screen.getByTestId('approval-deny'));
+    expect(c.calls.filter((x) => x.method === 'session.answerPermission').map((x) => (x.params as { permissionId: string }).permissionId)).toEqual(['pw2']);
   });
 
   it('shows nothing for a waiting chat that is not this coordinator\'s Worker, and nothing while the switch is Off', async () => {

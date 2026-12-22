@@ -1,6 +1,8 @@
 import { MASTER_HANDOFF } from '@idx/protocol/config-master';
 import { useMemo } from 'react';
+import { useSwapGuard } from '../chat/cardFocus';
 import { PermissionCard } from '../chat/PermissionCard';
+import type { Permission } from '../host/rpc';
 import { usePendingRequests } from '../inbox/usePendingRequests';
 import { cn } from '../lib/cn';
 import { useReadingWidth } from '../lib/readingWidth';
@@ -33,10 +35,20 @@ export function MasterWorkerAsks({ sessionId, projectId }: { sessionId: string; 
         return e.waiting.requests.length === 0 ? null : (
           <section key={e.sessionId} data-worker-ask={e.sessionId} aria-label={MASTER_HANDOFF.copy.asks(label)} className="flex min-w-0 flex-col gap-1">
             <p data-worker-ask-label className="min-w-0 truncate text-sm font-medium text-foreground-strong">{MASTER_HANDOFF.copy.asks(label)}</p>
-            <PermissionCard permission={e.waiting.requests[0]!} active={false} />
+            <WorkerCard permission={e.waiting.requests[0]!} />
           </section>
         );
       })}
+    </div>
+  );
+}
+
+/** ticket 1880: the Worker's newest request takes the place of the one before; a press just after that answers nothing. */
+function WorkerCard({ permission }: { permission: Permission }) {
+  const swap = useSwapGuard(permission.id);
+  return (
+    <div onClickCapture={swap.block} onPointerDownCapture={swap.block}>
+      <PermissionCard key={permission.id} permission={permission} active={false} />
     </div>
   );
 }
