@@ -57,7 +57,7 @@ function useHeld<T>(rows: readonly T[], key: (r: T) => string): T[] {
 
 /* ── Needs you ───────────────────────────────────────────────────────────────────────────────────────────── */
 
-interface Ghost { entry: NeedsYouEntry; index: number; decision: 'allow' | 'deny'; height: number; since: number; /** Fading out: the row is going, its place closes up when the fade ends. */ leaving?: boolean }
+interface Ghost { entry: NeedsYouEntry; index: number; decision: 'allow' | 'deny'; /** The option picked, for a question. */ choice: string | undefined; height: number; since: number; /** Fading out: the row is going, its place closes up when the fade ends. */ leaving?: boolean }
 
 /**
  * After an answer the row keeps its height and says what happened for `answeredLingerMs` (and while the pointer is in the column),
@@ -80,7 +80,7 @@ function useGhosts(entries: readonly NeedsYouEntry[], column: RefObject<HTMLElem
     prev.current = [...entries];
     if (left.length === 0) return;
     setGhosts((g) => [...g, ...left.filter(({ e }) => !g.some((x) => x.entry.sessionId === e.sessionId))
-      .map(({ e, index }): Ghost => ({ entry: e, index, decision: answered[e.sessionId]!.decision, height: Math.max(heights.current.get(e.sessionId) ?? 0, answered[e.sessionId]!.height), since: Date.now() }))]);
+      .map(({ e, index }): Ghost => ({ entry: e, index, decision: answered[e.sessionId]!.decision, choice: answered[e.sessionId]!.choice, height: Math.max(heights.current.get(e.sessionId) ?? 0, answered[e.sessionId]!.height), since: Date.now() }))]);
   }, [entries, answered]);
   // The pointer's place is read from the browser (`:hover`), not from enter / leave events: the listeners used to be added only after the first
   // answer, by which time the pointer had already entered the column, so it was never "in" and the card left under it after the linger.
@@ -123,7 +123,8 @@ function useGhosts(entries: readonly NeedsYouEntry[], column: RefObject<HTMLElem
     }, HOME_PAGE.answeredLeaveMs);
     return () => window.clearTimeout(id);
   }, [leavingKey, clear]);
-  return ghosts;
+  // A note taken back (the host did not take the answer) takes its ghost with it.
+  return ghosts.filter((x) => answered[x.entry.sessionId] !== undefined);
 }
 
 /** The answered row keeps its card and its place: who asked (project, chat) and what you did, in a word with its mark. It is what the card became, not an empty box. */
@@ -138,7 +139,7 @@ function GhostRow({ g, active }: { g: Ghost; active: boolean }) {
         <span className="header-title min-w-0 flex-1 truncate">{sessionLabel(g.entry.session)}</span>
       </div>
       <p role="status" className={cn('flex items-center gap-2 text-sm font-medium', allowed ? 'text-ok-text' : 'text-muted-foreground')}>
-        <Mark aria-hidden className="size-icon-sm shrink-0" /><span>{allowed ? C.allowed : C.denied}</span>
+        <Mark aria-hidden className="size-icon-sm shrink-0" /><span>{g.choice !== undefined ? C.answered(g.choice) : allowed ? C.allowed : C.denied}</span>
       </p>
       </Card>
     </li>
@@ -226,7 +227,9 @@ function WorkingGroup({ rows, activeKey }: { rows: ReturnType<typeof workingRows
 function DoneGroup({ rows, ready, now, activeKey }: { rows: ReturnType<typeof doneRows>; ready: readonly WorkUpdate[]; now: number; activeKey: string | null }) {
   const held = useHeld(rows, (r) => r.session.id);
   const [all, setAll] = useState(false);
-  const shown = all ? held : held.slice(0, HOME_PAGE.doneShown);
+  // Rows are held still under the pointer, so a chat that finishes then joins at the end: it must not be folded away there. It shows below the others until the hold ends.
+  const newest = new Set(rows.slice(0, HOME_PAGE.doneShown).map((r) => r.session.id));
+  const shown = all ? held : held.filter((r, i) => i < HOME_PAGE.doneShown || newest.has(r.session.id));
   const hidden = held.length - shown.length;
   const listRef = useRef<HTMLUListElement>(null);
   useListFlip(listRef, shown.map((r) => r.session.id).join(','));

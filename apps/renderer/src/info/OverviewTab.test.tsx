@@ -49,6 +49,7 @@ const base = (messages: Message[] = reply(), extra: Record<string, unknown> = {}
   messagesLoad: { s1: { status: 'ready' as const, error: null } },
   ...extra,
 });
+const idle = { sessions: { s1: makeSession({ id: 's1', projectId: 'p1', status: 'idle', providerSessionId: 'prov', profileId: 'acc1' }) } };
 const host = (rows: OrchRow[] = []) => createFakeHost({
   'mcp.status': () => ({ sessionId: 's1', servers: [
     { name: 'idx', status: 'connected', toolCount: 12 }, { name: 'srv-b', status: 'connected', toolCount: 5 },
@@ -119,7 +120,7 @@ describe('ticket 1725: Overview', () => {
   it('a part with nothing in it is left out; a quiet chat shows one plain line, and the tab keeps no host call of its own', () => {
     const calls: string[] = [];
     const client = createFakeHost({ 'orchestration.board': () => { calls.push('board'); return board([]); } } as never);
-    renderWithIdx(<ChatInfo sessionId="s1" />, { client, state: base([makeMessage({ id: 'u1', role: 'user', ts: 1, parts: [textPart('hi')] })]) });
+    renderWithIdx(<ChatInfo sessionId="s1" />, { client, state: base([makeMessage({ id: 'u1', role: 'user', ts: 1, parts: [textPart('hi')] })], idle) });
     expect(screen.getByTestId('info-overview-empty')).toBeInTheDocument();
     expect(part('made')).toBeNull();
     expect(part('chats')).toBeNull();
@@ -135,5 +136,12 @@ describe('ticket 1725: Overview', () => {
     ];
     renderWithIdx(<ChatInfo sessionId="s1" />, { client: host(), state: base(msgs) });
     expect(part('helpers')!.querySelector('[data-overview-counts]')!.textContent).toMatch(/1 failed/);
+  });
+
+  it('ticket 1871: a working chat with nothing made yet shows its step, never "nothing running"', () => {
+    const run = makeMessage({ id: 'a1', role: 'assistant', ts: 2, parts: [{ type: 'tool_use', id: 't', name: 'Bash', input: { command: 'pnpm test', description: 'Run the layout checks' } }] as never });
+    renderWithIdx(<ChatInfo sessionId="s1" />, { client: host(), state: base([makeMessage({ id: 'u1', role: 'user', ts: 1, parts: [textPart('go')] }), run]) });
+    expect(screen.queryByTestId('info-overview-empty')).toBeNull();
+    expect(screen.getByTestId('info-overview-now')).toHaveTextContent(/layout checks/i);
   });
 });

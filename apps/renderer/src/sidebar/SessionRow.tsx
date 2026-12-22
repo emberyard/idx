@@ -50,7 +50,7 @@ import { usePrefs } from '../theme/prefs';
 import { useOpenInTerminalConfirm } from '../chat/OpenInTerminalConfirm';
 import { TurnTag } from '../chat/TurnTag';
 import { useQuietMark } from '../chat/quietMotion';
-import { ObserverMark } from './ObserverMark';
+import { ObserverMark, useRowFinding } from './ObserverMark';
 import { BehindMark, useHasBehind } from './BehindMark';
 import { useTurn } from '../store/useTurn';
 import { setSmartTag, useSmartTag } from './smartTag';
@@ -224,6 +224,7 @@ export function SessionRow({ session, active: activeIn, slim = false, nested = f
   const chipText = [branch ? branch.branch : '', pr && pr.state === 'OPEN' ? `PR #${pr.number}` : ''].filter(Boolean).join(' \u00b7 ');
   // The short name is line 1 under the wide threshold and when the about line is off. The full first message stays in the hover.
   const fullAsk = session.titleFull && session.titleFull !== fullName ? session.titleFull : '';
+  const finding = useRowFinding(session.id) !== null && !slim;
   // ticket 1328: a chat stopped at a usage limit says "Limit reached · resets Mon 15:30" once (its own reset time), in place of the state word, the account tip and the raw sentence.
   const limitHover = limitLine(session, now);
   const hoverText = [fullName, place ?? '', limitHover || stateWord, limitHover ? '' : limitTip ?? '', modeWord, smartHover, cliName, modelBit ?? '', ...meta.filter((m) => m !== limitHover), chipText, stoppedHint, fullAsk].filter(Boolean).join(' \u00b7 ');
@@ -270,20 +271,22 @@ export function SessionRow({ session, active: activeIn, slim = false, nested = f
               {session.handoff ? <SquareTerminal aria-label="Continuing in terminal" data-handoff className="size-icon-status shrink-0" /> : null}
               {slim || !turn || !turn.flagged ? null : <span data-row-turn className="hidden min-w-0 @3xs:flex shrink-[4] justify-end"><TurnTag info={turn} variant="row" now={now} /></span>}
               {slim ? null : <ObserverMark sessionId={session.id} now={now} />}
-              {!slim && yieldLevel < 2 ? <span data-row-chip className="inline-flex"><PrMeta sessionId={session.id} /></span> : null}
+              {!slim && yieldLevel < 2 ? <span data-row-chip className={cn('inline-flex', finding && 'empty:hidden')}><PrMeta sessionId={session.id} /></span> : null}
             </span>
-            <RowEnd r1Replaced dropEmptyR2
+            <span {...(finding ? { 'data-reveal-out': '' } : {})} className="inline-flex shrink-0"><RowEnd r1Replaced dropEmptyR2
               r2={rowMark && !(actionLine && (rowMark === 'needs' || rowMark === 'failed')) ? (
                 <span data-row-mark data-nest-dot={workerDot ?? undefined} className="inline-flex">
                   <RowMark kind={rowMark} label={markLabel} quiet={quietMark} {...(reason && !quietMark ? { reason } : {})} {...(quietMark ? { title: MOTION_RULES.quietTitle } : reason ? { title: SIDEBAR_COLUMN.nextUp.reason[reason] } : {})} />
                 </span>
               ) : session.pinned ? <Tooltip bare label={PINNED_MARK.label}><span data-testid="row-pinned-mark" data-row-pinned role="img" aria-label={PINNED_MARK.label} className="inline-flex shrink-0 text-sidebar-subtle-foreground"><Pin aria-hidden className="size-icon-status" /></span></Tooltip> : null}
-              r1={r1} />
+              r1={r1} /></span>
+            {/* With a Stuck / Failing mark, the hovered row keeps the menu's width free beside it, so its words are never under the button. */}
+            {finding ? <span aria-hidden data-reveal-in data-menu-room className="w-(--spacing-sidebar-r1) min-w-(--spacing-sidebar-r1)! shrink-0" /> : null}
           </span>
         }
         controlProps={{
           // Ink2 at rest, ink when selected or unread; the selected row is the kit's one selected fill (Row `selected`), never an outline.
-          className: cn(nested && ROW_NESTED, LEADING, 'gap-0 [&_[data-row-meta]]:pl-0 [&_[data-row-meta]]:shrink-0 [&_[data-row-body]>.flex-1]:min-w-[min(3.5rem,35%)] [&_[data-row-title]]:text-sidebar-muted-foreground', (active || onScreen || unread || rowMark !== null) && '[&_[data-row-title]]:text-sidebar-foreground'),
+          className: cn(nested && ROW_NESTED, LEADING, finding ? '[&_[data-row-body]>.flex-1]:min-w-0' : '[&_[data-row-body]>.flex-1]:min-w-[min(3.5rem,35%)]', 'gap-0 [&_[data-row-meta]]:pl-0 [&_[data-row-meta]]:shrink-0 [&_[data-row-title]]:text-sidebar-muted-foreground', (active || onScreen || unread || rowMark !== null) && '[&_[data-row-title]]:text-sidebar-foreground'),
           // ticket 1181 (1b-20): the status sentences are the row's description for screen readers; the sighted tooltip is the title's own (it shows only when the title is cut).
           'data-roving': 'chat',
           'aria-description': slim ? undefined : hoverText,

@@ -1221,6 +1221,10 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
       const held = sessions.heldBy(outsideProviderIds(cli, nativeId));
       return held ? { sessionId: held.id, projectId: held.projectId } : undefined;
     },
+    heldNow: () => {
+      const ids = new Set((db.prepare('SELECT provider_session_id AS id FROM sessions WHERE provider_session_id IS NOT NULL').all() as Array<{ id: string }>).map((r) => r.id));
+      return (cli, nativeId) => outsideProviderIds(cli, nativeId).some((id) => ids.has(id));
+    },
     projectOf: (folder) => projects.list().find((p) => !p.archived && p.path === folder)?.id,
     // IDX-1405: chats run on a second or third Claude account live in that account's own folder; Past chats lists them too.
     claudeFolders: () => profiles.list().filter((p) => profiles.kind(p.id) === 'claude-subscription').flatMap((p) => { const f = profiles.folder(p.id); return f ? [{ folder: f, label: p.label }] : []; }),

@@ -28,6 +28,8 @@ export interface RecallDeps {
   homes?: (() => RecallHomes) | undefined;
   /** The IDX chat that holds a CLI conversation, if any. */
   heldBy?: ((cli: RecallCli, nativeId: string) => { sessionId: string; projectId: string } | undefined) | undefined;
+  /** The same question for many chats at once, from one read of the app's chats (the per-folder counts). */
+  heldNow?: (() => (cli: RecallCli, nativeId: string) => boolean) | undefined;
   /** IDX-1405: the config folders of the Claude accounts set up in the app (their chats are not in ~/.claude). Read-only, like every store. */
   claudeFolders?: (() => Array<{ folder: string; label: string }>) | undefined;
   /** The IDX project whose folder is this one, if any. */
@@ -236,7 +238,7 @@ export class RecallService {
     const idx = this.index();
     let value: RecallCounts = { known: false, folders: [] };
     if (idx && this.status().state === 'ready') {
-      try { value = { known: true, folders: idx.folderCounts() }; } catch (err) { this.d.log('past chats: counting by folder failed', err); }
+      try { value = { known: true, folders: idx.folderCounts(this.d.heldNow?.()) }; } catch (err) { this.d.log('past chats: counting by folder failed', err); }
     }
     this.countsCache = { at: now, value };
     return value;

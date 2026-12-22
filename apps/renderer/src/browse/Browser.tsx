@@ -13,7 +13,7 @@ import { glyphFor } from '../sidebar/status';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { loadAllSessions } from '../store/hydrate';
 import { isTryLane, useTryHideRev } from '../compare/tryHide';
-import { browseProjects, type BrowserSort, type ChatRow, chatTitle, projectInfos, type ProjectInfo, projectLabel, sessionLabel, sidebarChats } from '../store/selectors';
+import { browseProjects, type BrowserSort, type ChatRow, chatTitle, placeOf, projectInfos, type ProjectInfo, projectLabel, sessionLabel, sidebarChats } from '../store/selectors';
 import { Button, Card, Chip, IconButton, SearchField, Segmented, StatusGlyph, Tooltip, Truncate, VirtualList, type VirtualListHandle, WaitingMark } from '../ui';
 import { ChatMark, RowAgentMark } from '../sidebar/marks';
 import { InlineEdit } from '../ui/InlineEdit';
@@ -183,7 +183,8 @@ export function ProjectBrowserList({ onDone, autoFocus = false, className, persi
 
 interface ChatItem { id: string; projectId: string; session: Session | undefined; project: Project; title: string; lastAt: number; archived: boolean; pinned: boolean }
 
-function ChatBrowserRow({ c, now, active, onOpen, onHover, quick, siblings, domId }: {
+function ChatBrowserRow({ c, now, active, onOpen, onHover, quick, siblings, domId, showProject }: {
+  /** The every-project list names each row's project. */ showProject: boolean;
   domId: string; c: ChatItem; now: number; active: boolean; onOpen(mode: OpenMode): void; onHover(): void; quick: boolean; siblings: ReadonlyMap<string, number>;
 }) {
   const actions = useActions();
@@ -226,6 +227,7 @@ function ChatBrowserRow({ c, now, active, onOpen, onHover, quick, siblings, domI
         </span>
         {secondary ? <span className="min-w-0 truncate text-xs text-muted-foreground" data-chat-secondary>{secondary}</span> : null}
       </button>
+      {showProject ? <span data-testid="all-chats-project" className="hidden w-36 shrink-0 type-meta text-muted-foreground @xl:flex"><Truncate text={placeOf(c.project)} /></span> : null}
       <span className="w-13 shrink-0 text-right text-xs tabular-nums text-muted-foreground">{formatAge(now - c.lastAt)}</span>
       <div className="flex shrink-0 items-center gap-0.5">
         <Button size="xs" variant="secondary" onClick={() => onOpen('default')} disabled={c.archived}>Open</Button>
@@ -362,7 +364,7 @@ export function ChatBrowserList({ projectId, onDone, autoFocus = false, everywhe
         <VirtualList handle={handle} items={list} rowPx={LISTS.rowPx.chat} id={listId} role="listbox" label={GLOSSARY.chats} className="min-h-0 flex-1 px-1 pb-1"
           getKey={(c) => c.id}
           renderRow={(c, idx) => (
-            <ChatBrowserRow domId={rowId(idx)} c={c} now={now} quick={quick} siblings={siblings} active={idx === keys.active} onHover={() => keys.setActive(idx)} onOpen={(nw) => open(idx, nw)} />
+            <ChatBrowserRow domId={rowId(idx)} c={c} now={now} quick={quick} siblings={siblings} showProject={everywhere} active={idx === keys.active} onHover={() => keys.setActive(idx)} onOpen={(nw) => open(idx, nw)} />
           )} />
       )}
     </div>

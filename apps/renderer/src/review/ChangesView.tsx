@@ -436,8 +436,6 @@ function Changes({ projectId }: { projectId: string }) {
     { kind: 'item', id: 'pop-out', label: ACTION_COPY.popOut, description: PANEL_MENU.popOutWhat.diff, disabled: !popOut, onSelect: () => popOut?.() },
     { kind: 'item', id: 'close-panel', label: PANEL_MENU.close, keys: keysFor('panel.toggle'), onSelect: () => actions.closePanel() },
   ];
-  const add = parsed.models.reduce((n, m) => n + m.file.add, 0);
-  const del = parsed.models.reduce((n, m) => n + m.file.del, 0);
   const state = !sessionId || noTurns ? 'empty' : changes.status === 'error' ? 'error' : reason ? 'unavailable' : changes.status === 'loading' ? 'loading' : files && files.length === 0 ? 'empty' : 'ready';
   // One story with the turn-end card: when this scope has no diff and the card lists files, show those files and one reason. Never "No changes" beside that card.
   const showCardStory = cardList.length > 0 && (state === 'empty' || state === 'unavailable');
@@ -458,6 +456,10 @@ function Changes({ projectId }: { projectId: string }) {
   const showFiles = state === 'ready';
   const listModels = outsideModels.length > 0 ? parsed.models.filter((m) => chatFiles.has(m.path)) : parsed.models;
   const fileCount = listModels.length || files?.length || 0;
+  // The header's lines are those of the files it counts.
+  const counted = listModels.length > 0 ? listModels : parsed.models;
+  const add = counted.reduce((n, m) => n + m.file.add, 0);
+  const del = counted.reduce((n, m) => n + m.file.del, 0);
   // ticket 1247: one file needs no list (its header in the diff already names it with its counts); the stacked list opens from the summary.
   const single = parsed.models.length <= 1;
   const listShown = showFiles && (column ? !single || outsideModels.length > 0 : listOpen && !single);

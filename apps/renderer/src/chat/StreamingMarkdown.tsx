@@ -1,4 +1,4 @@
-import { memo, useMemo, useRef } from 'react';
+import { memo, useLayoutEffect, useMemo, useRef } from 'react';
 import type { StreamGrowth } from './streamBlocks';
 import { LazyMarkdown } from './LazyMarkdown';
 import { hidePartialLink, splitStreamBlocks } from './streamBlocks';
@@ -30,15 +30,36 @@ export function StreamingMarkdown({ text }: { text: string }) {
     : tailInFence
       ? <pre key={slot} data-block className="overflow-x-auto whitespace-pre rounded-lg bg-well p-3 type-code text-well-foreground">{tail}</pre>
       : <Block key={slot} text={hidePartialLink(tail)} />;
+  // The caret sits after the last character written. It is measured, so it stays out of flow and moves nothing.
+  const box = useRef<HTMLDivElement>(null);
+  const caret = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => { if (box.current && caret.current) placeCaret(box.current, caret.current); });
   // One keyed list (keys only match within the same list): the tail and the block it becomes are the same child.
   // The caret is out of flow (absolute, a hairline). It adds no line box, so a streamed token never moves the rows around it.
   // It does not blink. When the answer row replaces this one, the caret is cut with it (no exit delay on the swap).
   return (
-    <div className="prose-idx relative text-foreground">
+    <div ref={box} className="prose-idx relative text-foreground">
       {[...done.map((block, i) => <Block key={i} text={block} />), tailEl]}
-      <span aria-hidden data-stream-caret className="stream-caret" />
+      <span ref={caret} aria-hidden data-stream-caret className="stream-caret" />
     </div>
   );
+}
+
+/** Puts the caret at the end of the last non-blank text inside `box`. Where nothing can be measured it keeps its CSS place (the start of the last line). */
+function placeCaret(box: HTMLElement, caret: HTMLElement): void {
+  const walker = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
+  let last: Text | null = null;
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) if (n.textContent?.trim()) last = n as Text;
+  if (!last) return;
+  const end = last.data.trimEnd().length;
+  const range = document.createRange();
+  range.setStart(last, end - 1);
+  range.setEnd(last, end);
+  const rects = range.getClientRects?.();
+  const at = rects?.[rects.length - 1];
+  if (!at) return;
+  const base = box.getBoundingClientRect();
+  Object.assign(caret.style, { left: `${Math.min(at.right - base.left, base.width)}px`, top: `${at.top - base.top}px`, height: `${at.height}px`, bottom: 'auto', margin: '0' });
 }
 
 /** A tail that is one code fence still being written: its language and the code so far. */

@@ -938,7 +938,7 @@ button[data-picker] .lucide-chevron-down {
 /* A streaming caret. Absolute, so it never adds a line box or moves the rows around a reply. It fades in once and does not blink. */
 @utility stream-caret {
   position: absolute;
-  right: 0;
+  left: 0;
   bottom: 0;
   width: var(--idx-size-hairline);
   height: 1em;
