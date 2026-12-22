@@ -175,8 +175,11 @@ export class LimitContinueService {
     if (!notice || !part || part.type !== 'notice') return;
     // ticket 1648: a notice written for another account than the chat's own is not this chat's limit.
     if (part.accountId !== undefined && part.accountId !== session.profileId) return;
-    if (this.seen.has(notice.id)) return;
-    this.seen.add(notice.id);
+    // ticket 1865: one hit can write two limit rows (the event and the reply's words): one pair of notes per chat, account and turn.
+    const turn = messages.slice(0, messages.indexOf(notice)).reverse().find((m) => m.role === 'user' && m.parentToolUseId === undefined && m.queued !== true)?.id ?? notice.id;
+    const hit = `${sessionId}|${session.profileId}|${turn}`;
+    if (this.seen.has(hit)) return;
+    this.seen.add(hit);
     const settings = this.d.settings();
     const accounts = accountsOf(this.d.profiles());
     // ticket 1661: a cap on ONE model never moves the chat to another account or agent by itself (the same account's other models work):

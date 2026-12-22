@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { REFUSAL, STOP_ERROR, SIGN_IN_STOP, refusalMessage } from '#config';
 import { useSwitcher } from '../composer/switcher/ModelSwitcher';
 import { CLAUDE_REPORTED } from '@idx/protocol/config';
+import { SIGN_IN_SWITCH } from '@idx/protocol/config-start-failure';
 import { createFakeHost } from '../test/fakeHost';
 import { makeAttention, makeProfile, makeProject, makeSession } from '../test/fixtures';
 import { waitingChats } from '../store/needsYou';
@@ -298,5 +299,17 @@ describe('ticket 1753: Dismiss clears a failed chat from Needs you', () => {
     const dim = buildChatActions('sidebar', off, ops).find((a) => a.id === 'dismissError')!;
     expect(dim.disabled).toBe(true);
     expect(dim.reason).toBeTruthy();
+  });
+});
+
+describe('ticket 1865: the CLI refused the sign-in', () => {
+  it('offers one exit, Continue on this sign-in, and asks the host once', async () => {
+    const client = createFakeHost({ 'session.continueOnSignIn': () => ({ session: makeSession({ id: 's1', projectId: 'p1', status: 'working' }), resent: true }) });
+    renderWithIdx(<TranscriptStopError sessionId="s1" />, { client, state: state('This session belongs to another account, so nothing was sent. Send a message to choose which account to use.') });
+    expect(screen.getByTestId('stop-reason')).toHaveTextContent(SIGN_IN_SWITCH.title);
+    expect(screen.queryByTestId('stop-retry')).toBeNull();
+    fireEvent.click(screen.getByTestId('stop-continue-sign-in'));
+    await vi.waitFor(() => expect(client.calls.filter((c) => c.method === 'session.continueOnSignIn')).toHaveLength(1));
+    expect(client.calls.some((c) => c.method === 'session.send')).toBe(false);
   });
 });

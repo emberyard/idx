@@ -460,3 +460,12 @@ describe('ticket 1434: a failed start never shows the chat token', () => {
     expect(JSON.stringify(writeText.mock.calls)).not.toContain(TOKEN);
   });
 });
+
+describe('ticket 1865: a start refused for another sign-in', () => {
+  it('Fix it here continues on this sign-in', async () => {
+    const client = createFakeHost({ 'session.continueOnSignIn': () => ({ session: other, resent: false }) });
+    mount('Resume failed: To continue on the current sign-in, add --allow-account-switch (same session)', { client, surface: 'chat' });
+    fireEvent.click(screen.getByRole('button', { name: START_FAILURE.kinds['other-sign-in'].fixLabel }));
+    await waitFor(() => expect(client.calls.some((c) => c.method === 'session.continueOnSignIn')).toBe(true));
+  });
+});

@@ -7,14 +7,32 @@ import { redactCliOutput } from './observability.js';
  */
 
 /** What went wrong, in the few ways a start can fail. Everything unrecognised is `unknown`. */
-export type StartFailureKind = 'no-copy' | 'hung' | 'garbage' | 'silent-exit' | 'no-model' | 'cli-missing' | 'not-signed-in' | 'trust' | 'resume-failed' | 'network' | 'exited' | 'ended' | 'unknown';
+export type StartFailureKind = 'other-sign-in' | 'no-copy' | 'hung' | 'garbage' | 'silent-exit' | 'no-model' | 'cli-missing' | 'not-signed-in' | 'trust' | 'resume-failed' | 'network' | 'exited' | 'ended' | 'unknown';
 
 /** What "Fix it here" does for a kind: `none` hides the button. */
-export type StartFailureFix = 'project-folder' | 'model' | 'install' | 'sign-in' | 'trust' | 'start-over' | 'update' | 'none';
+export type StartFailureFix = 'continue-sign-in' | 'project-folder' | 'model' | 'install' | 'sign-in' | 'trust' | 'start-over' | 'update' | 'none';
+
+/**
+ * ticket 1865: Claude Code 2.1.341+ refuses to continue a conversation that was started under another sign-in (the person signed in again
+ * with another login, so the app's account id did not change). The words are from the 2.1.354 binary. The one exit resumes the chat once
+ * with `--allow-account-switch` and sends the message that was not sent, once.
+ */
+export const SIGN_IN_SWITCH = {
+  refused: /session belongs to another account|add --allow-account-switch/i,
+  /** The CLI's refusal when it is a whole reply row: only this exact text, alone, leaves a turn counted as not run. */
+  row: /^This session belongs to another account, so nothing was sent\. Send a message to choose which account to use\.$/,
+  title: 'This chat was started on another sign-in',
+  reason: 'The agent sent nothing, because this conversation began under a different login than the one this account has now.',
+  button: 'Continue on this sign-in',
+  hint: 'Carries the same conversation on with the current login and sends your message once.',
+  failed: "Couldn't continue on this sign-in",
+} as const;
 
 export const START_FAILURE = {
   /** Message text -> kind, first match wins. The host's own words (a `conflict` message, a spawn error, the CLI's refusal). */
   patterns: [
+    // ticket 1865: first, because the CLI's refusal can arrive as output the start could not read.
+    { kind: 'other-sign-in', re: SIGN_IN_SWITCH.refused },
     // IDX-551: the host's own sentences (see `describeStartProblem`) come first; a sample of the CLI's output must not steer them.
     // A chat that wanted its own copy of the project and could not have one: never started in the shared folder by itself.
     { kind: 'no-copy', re: /own copy of the project could not be made/i },
@@ -33,6 +51,7 @@ export const START_FAILURE = {
     { kind: 'exited', re: /exited with|exit code|terminated|crashed|killed by signal/i },
   ] as readonly { kind: StartFailureKind; re: RegExp }[],
   kinds: {
+    'other-sign-in': { title: SIGN_IN_SWITCH.title, reason: SIGN_IN_SWITCH.reason, fix: 'continue-sign-in', fixLabel: SIGN_IN_SWITCH.button, fixHint: SIGN_IN_SWITCH.hint },
     'no-copy': { title: 'This chat could not get its own copy', reason: 'New chats in this project work in their own copy, so they never change the project folder. The copy could not be made, so nothing has started.', fix: 'project-folder', fixLabel: 'Start in the project folder instead', fixHint: 'Only this chat works in the project folder. Other chats keep their own copies.' },
     'hung': { title: 'The agent did not answer', reason: 'It started but never said anything, so IDX stopped it.', fix: 'none', fixLabel: '', fixHint: '' },
     'garbage': { title: 'The agent printed something unreadable', reason: 'It started but did not speak the way IDX expects.', fix: 'none', fixLabel: '', fixHint: '' },

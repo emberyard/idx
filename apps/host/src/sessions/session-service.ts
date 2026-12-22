@@ -6,7 +6,7 @@ import { APPROVAL_CARD } from '@idx/protocol/config-approval-card';
 import { stepTitleNow } from '@idx/protocol/step-line';
 import { channelFor } from '@idx/protocol/working-rules';
 import type { IncidentKind } from '@idx/protocol/config-incidents';
-import { COPY_FAILURE, START_FAILURE, classifyStartFailure, copyFailureMessage } from '@idx/protocol/config-start-failure';
+import { SIGN_IN_SWITCH, COPY_FAILURE, START_FAILURE, classifyStartFailure, copyFailureMessage } from '@idx/protocol/config-start-failure';
 import { failureClassOf } from '@idx/protocol/config-incidents';
 import { redactCliOutput } from '@idx/protocol/observability';
 import { ChatLabeler } from './chat-labeler.js';
@@ -25,7 +25,7 @@ import { basename, dirname, isAbsolute, join, relative, sep } from 'node:path';
 import { moveClaudeStore, moveGeminiStore } from '../projects/keep-stores.js';
 import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
 import { accountCustomModels, isUnknownModelError } from '../accounts/account-env.js';
-import { listClaudeSessions, loadClaudeHistory, realSessionFns, transcriptMark, type SaveImage, type SessionStoreFns } from '@idx/adapter-claude';
+import { cliHasAccountSwitch, listClaudeSessions, loadClaudeHistory, realSessionFns, transcriptMark, type SaveImage, type SessionStoreFns } from '@idx/adapter-claude';
 import { historyImageSaver } from './history-images.js';
 import { cursorChatIds, grokSessionExists, waitForNewCursorChat } from '../terminal/fresh-terminal-store.js';
 import { isRouterModel, listModelsInline, pickIncludedModel } from '@idx/adapter-cursor';
@@ -203,7 +203,7 @@ export interface SessionServiceDeps extends HostDeps {
   /** IDX-707: the env `!` commands start from (tests pass a fixed fake one; the host leaves it unset = its own env). */
   readonly shellBaseEnv?: NodeJS.ProcessEnv | undefined;
   /** IDX-46: when set, every Claude launch first checks a `claude` CLI exists (absent in tests with fake drivers). */
-  readonly claudeCli?: Pick<ClaudeCliService, 'ensure'> | undefined;
+  readonly claudeCli?: (Pick<ClaudeCliService, 'ensure'> & Partial<Pick<ClaudeCliService, 'versionOf'>>) | undefined;
   /** IDX-38: when set, every Gemini session first checks a way to run it exists (gemini, or agy in the terminal). */
   /** IDX-458: when set, every Grok launch first checks a `grok` CLI exists. */
   readonly grokCli?: (Pick<GrokCliService, 'ensure'> & Partial<Pick<GrokCliService, 'path'>>) | undefined;
@@ -470,6 +470,8 @@ export interface HandoffTarget {
   fresh?: boolean | undefined;
   /** ticket 169: the chat's current permission mode (live, including mid-chat changes) so the terminal starts in it. */
   permissionMode?: PermissionMode | undefined;
+  /** ticket 1865: the person moved this chat and the CLI knows `--allow-account-switch`. */
+  allowAccountSwitch?: boolean | undefined;
   /** IDX-330: a fresh Claude terminal chat starts with the model and effort the chat was set up with (`--model`, `--effort`). */
   model?: string | undefined;
   effort?: string | undefined;
@@ -483,6 +485,12 @@ const isClaudeDriver = (d: SessionDriver): d is ClaudeSessionDriver =>
   d.kind === 'claude' && typeof (d as Partial<ClaudeSessionDriver>).pause === 'function';
 
 const errorMessage = (err: unknown): string => (err instanceof Error ? err.message : String(err));
+/** ticket 1865: settings-table keys, one per chat: the person's last account move, and the message a sign-in refusal left unsent. */
+const ACCOUNT_MOVE_KEY = 'accountMove:';
+const SIGN_IN_UNSENT_KEY = 'signInUnsent:';
+/** ticket 1865: a row that shows the turn ran (a reply or a tool), so its prompt is never sent again. */
+const turnRan = (m: { role: string; parts: ReadonlyArray<{ type: string; text?: string | undefined }> }): boolean => (m.role === 'assistant' || m.role === 'tool')
+  && !(m.role === 'assistant' && m.parts.every((p) => p.type === 'text' && SIGN_IN_SWITCH.row.test(p.text?.trim() ?? '')));
 /** `lastError` for a failed launch. A missing CLI reads the same everywhere, with no misleading "Resume failed". */
 /** The SDK's own "no such binary" failures, raised if the CLI vanishes between the check and the spawn. */
 const SDK_MISSING_BINARY = /native binary not found|pathToClaudeCodeExecutable|spawn .*ENOENT|ENOENT.*claude/i;
@@ -621,6 +629,11 @@ export class SessionService {
    */
   /** IDX-1665: chats whose model IDX itself changed (chip, Continue on <model>) since a terminal last took them. Only these pass `--model` on a resume. */
   private readonly modelChangedInIdx = new Set<string>();
+  /** ticket 1865: the newest prompt of each chat's running process, and the sign-in continues in flight. */
+  private readonly lastPrompt = new Map<string, string>();
+  private readonly signingOn = new Map<string, Promise<{ session: Session; resent: boolean }>>();
+  /** ticket 1865: chats whose next launch may continue on the current sign-in (the person just clicked). In memory, one launch. */
+  private readonly allowOnce = new Set<string>();
   private readonly turnRanWith = new Map<string, { model: string | undefined; chatOptions: Session['chatOptions'] }>();
   /** IDX-67: completed message ids already counted (a re-delivered message is never counted twice). */
   private readonly counted = new Set<string>();
@@ -1483,6 +1496,8 @@ export class SessionService {
     }
     const driver = this.requireLive(id);
     this.touch(id);
+    this.lastPrompt.delete(id); // ticket 1865: only a message of this send or later can be the one a refusal left unsent
+    this.store.ledgerSet(`${SIGN_IN_UNSENT_KEY}${id}`, undefined);
     const first = !this.store.hasUserMessage(id);
     if (!first) await this.noteSwitch(id);
     // IDX-199: an agent that cannot take a message mid-turn (Gemini ACP: a second prompt aborts the running one) gets the message
@@ -3025,10 +3040,82 @@ export class SessionService {
     // Ticket 1647: the account changes FIRST, so a start that begins from now on uses the new sign-in. A start already running
     // was resolved for the old account: wait for it, then stop that CLI. (Before, the account changed after the stop, so a
     // start or resume racing in that gap launched the old account's CLI and the resume below joined it.)
+    this.noteMove(id, profileId);
     this.update(id, { profileId });
     await Promise.allSettled([this.launching.get(id), this.resuming.get(id)]);
     await this.stop(id);
+    this.noteMove(id, profileId); // ticket 1865: again, so a last row the old account's CLI wrote while stopping is not taken as the answer
     return this.resume(id); // ticket 187: the switch line is written once, with the next message (net change)
+  }
+
+  /** ticket 1865: the person's own move, kept until the new account has answered a turn (the usage rows alone miss an unfinished first turn). */
+  private noteMove(id: string, profileId: string): void {
+    this.store.ledgerSet(`${ACCOUNT_MOVE_KEY}${id}`, JSON.stringify({ profileId, after: this.store.lastMessageRow(id) }));
+  }
+
+  /** True when this chat may continue under its account's sign-in: the person moved it there. IDX never moves a chat's sign-in by itself. */
+  private movedByPerson(session: Session): boolean {
+    if (this.store.repliedUnderOtherAccount(session.id, session.profileId)) return true;
+    const raw = this.store.ledgerGet(`${ACCOUNT_MOVE_KEY}${session.id}`);
+    if (raw === undefined) return false;
+    try {
+      const move = JSON.parse(raw) as { profileId?: unknown; after?: unknown };
+      return move.profileId === session.profileId && typeof move.after === 'number' && !this.store.repliedAfter(session.id, move.after);
+    } catch { return false; }
+  }
+
+  private async terminalMayContinue(session: Session): Promise<boolean> {
+    const cli = this.deps.claudeCli;
+    if (!cli?.versionOf || !this.movedByPerson(session)) return false;
+    try { return cliHasAccountSwitch(cli.versionOf(await cli.ensure())); } catch { return false; }
+  }
+
+  /** ticket 1865: this turn produced something: it was not refused, whatever a later error says. */
+  private noteTurnRan(sessionId: string): void {
+    if (this.lastPrompt.delete(sessionId)) this.store.ledgerSet(`${SIGN_IN_UNSENT_KEY}${sessionId}`, undefined);
+  }
+
+  /** ticket 1865: the CLI refused this chat's sign-in: remember which message it did not take, so it can be sent once. */
+  private noteSignInRefused(sessionId: string, message: string | undefined): void {
+    if (!message || !SIGN_IN_SWITCH.refused.test(message)) return;
+    const prompt = this.lastPrompt.get(sessionId);
+    if (prompt !== undefined) this.store.ledgerSet(`${SIGN_IN_UNSENT_KEY}${sessionId}`, prompt);
+  }
+
+  /**
+   * ticket 1865: "Continue on this sign-in" (the person's click after the CLI's refusal). The chat resumes once with the account-switch
+   * permission and the message the CLI did not take is sent once. `resent` false = the host held no such message (the window may).
+   */
+  continueOnSignIn(id: string): Promise<{ session: Session; resent: boolean }> {
+    const running = this.signingOn.get(id);
+    if (running) return running.then((r) => ({ ...r, resent: false }));
+    const p = this.continueOnSignInOnce(id).finally(() => this.signingOn.delete(id));
+    this.signingOn.set(id, p);
+    return p;
+  }
+
+  private async continueOnSignInOnce(id: string): Promise<{ session: Session; resent: boolean }> {
+    const session = this.get(id);
+    if (session.kind !== 'claude' || session.status !== 'error' || !SIGN_IN_SWITCH.refused.test(session.lastError ?? '')) {
+      throw conflict('This chat is not waiting on a sign-in');
+    }
+    await this.stop(id);
+    // The click allows ONE launch. It is not a move of the chat, so nothing is stored.
+    this.allowOnce.add(id);
+    let resumed: Session;
+    try { resumed = await this.resume(id); } finally { this.allowOnce.delete(id); }
+    const unsent = this.store.ledgerGet(`${SIGN_IN_UNSENT_KEY}${id}`);
+    if (unsent === undefined || this.needsLaunch(id)) return { session: resumed, resent: false };
+    const rows = this.store.listMessages(id, { limit: 50 });
+    const at = rows.findIndex((m) => m.id === unsent);
+    const prompt = at < 0 || rows.slice(at + 1).some(turnRan) ? undefined : rows[at];
+    this.store.ledgerSet(`${SIGN_IN_UNSENT_KEY}${id}`, undefined); // consumed before the send: never twice
+    if (!prompt) return { session: resumed, resent: false };
+    const text = prompt.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n');
+    const images = prompt.parts.flatMap((p) => (p.type === 'image' ? [p.path] : []));
+    this.personNext.add(id);
+    await this.send(id, { text, ...(images.length > 0 ? { images } : {}) });
+    return { session: this.get(id), resent: true };
   }
 
   /**
@@ -3067,6 +3154,7 @@ export class SessionService {
         }
       }
     }
+    this.noteMove(id, profileId);
     this.update(id, { profileId });
     this.terminalReady.delete(id);
     this.deps.log(`session ${id}: terminal ${tid} continues on another account`);
@@ -3183,6 +3271,7 @@ export class SessionService {
     const mode = cur.permissionMode;
     const withMode = mode ? { ...target, permissionMode: mode } : target;
     if (cur.kind !== 'claude') return withMode;
+    const allow = !target.fresh && (await this.terminalMayContinue(cur)) ? { allowAccountSwitch: true } : {};
     if (target.fresh) return { ...withMode, ...(cur.model ? { model: cur.model } : {}), ...(cur.chatOptions?.effort ? { effort: cur.chatOptions.effort } : {}) };
     // ticket 1661 / IDX-1665: a resumed terminal starts on the model IDX moved the chat to ("Continue on <model>", the chip), because
     // `claude --resume` alone opens on the CLI's own default, which can be the capped model. When IDX changed nothing, the stored model
@@ -3190,7 +3279,7 @@ export class SessionService {
     // An alias ("default", "auto") means "the CLI picks": no flag.
     const m = cur.model;
     const changed = this.modelChangedInIdx.delete(id);
-    return changed && m && !isAgentDefault(m) ? { ...withMode, model: m } : withMode;
+    return { ...withMode, ...allow, ...(changed && m && !isAgentDefault(m) ? { model: m } : {}) };
   }
 
   /** IDX-422: Continue on a chat marked "Interrupted by restart" (the note is sent once; see RestartService). */
@@ -4429,6 +4518,8 @@ export class SessionService {
         : err;
       this.launchErrors.set(session.id, cause);
       throw cause;
+    } finally {
+      this.allowOnce.delete(session.id);
     }
   }
 
@@ -4529,7 +4620,7 @@ export class SessionService {
         const prior = this.store.lastTotalCost(session.id);
         if (prior !== undefined) opts.priorTotalCostUsd = prior;
         // IDX-1736: the person moved this chat to another account (setAccount); Claude Code 2.1.341+ stops such a resume without the flag.
-        if (this.store.repliedUnderOtherAccount(session.id, session.profileId)) opts.allowAccountSwitch = true;
+        if (this.movedByPerson(session) || this.allowOnce.has(session.id)) opts.allowAccountSwitch = true;
       }
       if (from.kind === 'resume') await procContext.run(ctx, () => entry.driver.resume({ ...opts, providerSessionId: from.providerSessionId, fork: from.fork, ...(from.at ? { resumeAt: from.at } : {}) }));
       else await procContext.run(ctx, () => entry.driver.start(opts));
@@ -4563,6 +4654,7 @@ export class SessionService {
     const offs = [
       on('message', (m) => { this.touch(sessionId); this.notePromptStarted(sessionId, m); this.onMessage(sessionId, m, entry.launchedAs); }),
       on('delta', (d) => {
+        if (d.kind !== 'thinking') this.noteTurnRan(sessionId);
         this.firstToken(sessionId);
         this.turnSnaps.activity(sessionId);
         this.partials.delta(sessionId, d, this.deps.now(), (mid) => this.store.getMessage(mid) !== undefined);
@@ -4577,7 +4669,7 @@ export class SessionService {
         this.touch(sessionId);
         const was = this.store.getSession(sessionId)?.status;
         if (st.status === 'working' && was !== 'working') { this.stopRequested.delete(sessionId); this.store.ledgerSet(`${RESTART_RESUME.ledger.stopPrefix}${sessionId}`, undefined); }
-        if (st.status === 'error') this.noteAccountRefused(sessionId, entry, st.detail);
+        if (st.status === 'error') { this.noteAccountRefused(sessionId, entry, st.detail); this.noteSignInRefused(sessionId, st.detail); }
         this.setStatus(sessionId, st.status, { attention: st.attention, error: st.detail, stop: st.stop });
         // IDX-839: a working CLI's own words about a quiet turn ("Still waiting on Gemini. It retries quietly when it is rate-limited") used to
         // stop here (only an error keeps its detail). They reach the chat's live line now, until the CLI's next output.
@@ -4633,6 +4725,7 @@ export class SessionService {
         this.deps.incident?.('send-failed', `failure.${failureClassOf(f)}`, { sessionId, projectId: this.store.getSession(sessionId)?.projectId });
         this.noteCliLimit(sessionId, f);
         this.noteAccountRefused(sessionId, entry, f.message);
+        this.noteSignInRefused(sessionId, f.message);
         this.setStatus(sessionId, 'error', { attention: 'error', error: f.message });
         this.emitLive(sessionId);
         this.setPhone(sessionId, { status: 'off' }); // the CLI (and its Remote Control link) is gone
@@ -4711,6 +4804,8 @@ export class SessionService {
       } catch (err) { this.deps.log(`could not clear the queued copy of ${m.id}`, err); }
     }
     const out = unwritten ? withNotSaved(message) : m.partial || m.queued ? message : this.saveMessage(message);
+    if (m.role === 'user' && !m.partial && !m.queued && !m.parentToolUseId) this.lastPrompt.set(sessionId, m.id);
+    else if (turnRan(m)) this.noteTurnRan(sessionId);
     // ticket 1867: shown first, so a write that fails below never hides the message.
     this.emit(sessionId, { type: 'message', message: out });
     this.store.updateSession(sessionId, { lastEventAt: this.deps.now() });
