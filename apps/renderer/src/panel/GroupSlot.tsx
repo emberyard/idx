@@ -12,7 +12,8 @@ export interface GroupContextValue {
   /** The header's tab area; null until it is mounted. */
   slot: HTMLElement | null;
   /** Closes the whole group (its pane leaves; shells and pages keep running). */
-  closeGroup(): void;
+  /** `emptied`: its last tab went (nobody pressed the group's ×). */
+  closeGroup(emptied?: boolean): void;
 }
 export const GroupContext = createContext<GroupContextValue | null>(null);
 export const useGroup = (): GroupContextValue | null => useContext(GroupContext);
@@ -30,6 +31,6 @@ export function useCloseGroupWhenEmpty(count: number): void {
   useEffect(() => {
     const before = was.current;
     was.current = count;
-    if (before > 0 && count === 0) g?.closeGroup();
+    if (before > 0 && count === 0) g?.closeGroup(true);
   }, [count]); // eslint-disable-line react-hooks/exhaustive-deps
 }

@@ -85,6 +85,7 @@ import { useVimSettings } from './vimSettings';
 import { useSimpler } from '../store/labs';
 import { StatusLine } from './StatusLine';
 import { useWindowSize } from '../lib/useWindowSize';
+import { focusAsk, moveFocus, useFocusRequest } from '../ui/focusPolicy';
 
 // ticket 221 / ticket 665: the button, ⌘. and Esc all ask "Stop this turn?" first (Esc with messages queued sends them instead).
 const SEND_KEY = formatShortcut(keysFor('composer.send'));
@@ -308,12 +309,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
   const readingWidth = useReadingWidth();
   // Only a NEW nudge (or this composer mounting after one) takes the caret: a column becoming the focused one because a menu
   // or the pointer went into it must not pull the caret out of that menu.
-  const seenNonce = useRef(0);
-  useEffect(() => {
-    const fresh = focusNonce !== seenNonce.current;
-    seenNonce.current = focusNonce;
-    if (fresh && focusNonce > 0 && focused) box.current?.focus();
-  }, [focusNonce, focused]);
+  useFocusRequest(focusNonce, focused, () => box.current?.focus());
   // Files ▸ Mention in chat: append once, then clear so a remounted composer never re-applies it.
   const insert = useIdx((s) => s.composerInsert);
   const idxStore = useIdxStore();
@@ -576,7 +572,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
     setText(body); setHist(HISTORY_IDLE); setTrigger(null);
     requestAnimationFrame(() => box.current?.setSelectionRange(body.length, body.length));
   }, [client, endEdit]);
-  const finishEdit = async () => { await readEdit(); await endEdit(); focusBox(); };
+  const finishEdit = async () => { const asked = focusAsk(); await readEdit(); await endEdit(); moveFocus(box.current, asked); };
   /** Ctrl+G: the draft in the editor chosen in Settings. Again while editing = bring that file to the front. */
   const editDraft = async () => {
     const cur = editingRef.current;
@@ -1213,7 +1209,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
             {/* ticket 1707: the context figure lives in the folder row above the box; the ring stays here only while that row is hidden. */}
             {!ringYields && !stripShown ? <ContextRingMemo sessionId={sessionId} /> : null}
             {shell ? null : <PickerWords scope={switcherScope(sessionId, projectId)} modelAnchor={modelChip} merged={fit.merged} />}
-            {shell ? null : <span data-slot="mic" className="contents"><DictationButton className="ml-0" box={box} disabled={blocked} onText={(t, caret) => { setText(t); textRef.current = t; requestAnimationFrame(() => { box.current?.focus(); box.current?.setSelectionRange(caret, caret); }); }} /></span>}
+            {shell ? null : <span data-slot="mic" className="contents"><DictationButton className="ml-0" box={box} disabled={blocked} onText={(t, caret) => { setText(t); textRef.current = t; requestAnimationFrame(() => { moveFocus(box.current); box.current?.setSelectionRange(caret, caret); }); }} /></span>}
           {/* The send family, right-anchored. The last slot is ONE round 28 box: Send when idle, Stop while a turn runs (ticket 1177 C2), so nothing moves when a turn starts. */}
           <div data-actions data-slot="send" className="flex shrink-0 items-center gap-1">
             {sendMenuOn ? <DropdownMenu label={SEND_MENU.copy.label} entries={sendMenuEntries} anchorRef={sendAnchor} open={sendMenuOpen} onOpenChange={setSendMenuOpen} openOn="first" align="end" /> : null}

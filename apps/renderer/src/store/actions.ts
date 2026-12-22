@@ -47,7 +47,7 @@ import { chatOptionsForProject, rememberChatOptions } from '../composer/chatOpti
 import { paneKey, usePaneStore } from '../panes/paneStore';
 import { allPanes, closePane, hasPane } from '../panes/paneLayout';
 import { closePanelTab, type CloseStep, type FocusPane, nextClose, notePane } from './closeFocused';
-import { focusAreaItem, focusNewTerminal, holdPanelFocus, noteNothing } from './focusAreaUi';
+import { focusAreaItem, focusNewTerminal, frontPanelTab, holdPanelFocus, noteNothing } from './focusAreaUi';
 import { newTarget } from './newByFocus';
 import { applyManualOrder, moveWithin, pruneManual, type MoveTo } from '../sidebar/manualOrder';
 import { nextWaiting, prevWaiting } from './needsYou';
@@ -60,6 +60,7 @@ import { SIGN_IN_SWITCH } from '@idx/protocol/config-start-failure';
 import { addOutgoing, dropArrived, loadFailedOutgoing, moveOutgoing, patchOutgoing, removeOutgoing, saveFailedOutgoing, type Outgoing } from './outgoing';
 import { newClientId } from '@idx/protocol/client-id';
 import { preloadBrowserView, preloadTerminalView } from '../app/lazySurfaces';
+import { focusAsk } from '../ui/focusPolicy';
 
 /** ticket 1874: a message's `clientId` is a uuid; anything else is a bubble an older build saved. */
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -793,6 +794,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
 
   /** The first send of a draft (or Start on a terminal draft): the session with exactly the chips' values. */
   const createSession = async (opts: { as?: ChatSurface; adopt?: string } = {}): Promise<Session | null> => {
+    const asked = focusAsk(); // ticket 1882
     const s = get();
     if (!s.activeProjectId || !s.draft.profileId) return null;
     const draftProfile = s.profiles.find((p) => p.id === s.draft.profileId);
@@ -859,7 +861,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       if (inTerminal) { await openChatTerminal(session.id); return session; }
       selectSession(session.projectId, session.id);
       // ticket 99: the caret lands in the new chat's composer (a sidebar menu or ⌘K would otherwise keep focus).
-      set((st) => ({ composerFocus: st.composerFocus + 1 }));
+      set((st) => ({ composerFocus: st.composerFocus + (asked.movedOn() ? 0 : 1) }));
       return session;
     } catch (e) {
       failSend("Couldn't start the chat")(e);
@@ -910,6 +912,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
 
   /** One host call: the quick chat's folder (named from `firstPrompt` when there is text) and its session. */
   const startChat = async (firstPrompt: string, adopt?: string): Promise<Session | null> => {
+    const asked = focusAsk(); // ticket 1882
     const from = get();
     const { draft } = from;
     set({ startingChat: true });
@@ -941,7 +944,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
         resetDraftMode(project.id);
         await openProject(project.id);
         selectSession(project.id, session.id);
-        set((st) => ({ composerFocus: st.composerFocus + 1 }));
+        set((st) => ({ composerFocus: st.composerFocus + (asked.movedOn() ? 0 : 1) }));
       }
       return session;
     } catch (e) {
@@ -1001,6 +1004,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
   };
 
   const sendInner = async (text: string, attachments: AttachmentRef[], mode: SendMode): Promise<SendResult> => {
+    const asked = focusAsk(); // ticket 1882
     // A first message on the New chat page goes where the In chip says. No project starts a chat of its own.
     if (!get().activeProjectId && selectActiveSessionId(get()) === null) {
       const target = homeTargetProject(get());
@@ -1061,7 +1065,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
           set((s) => ({
             outgoing: removeOutgoing(s.outgoing, w2.key, out.id),
             composerPut: putBack(at, lost.text, s.composerPut?.nonce),
-            composerFocus: s.composerFocus + 1,
+            composerFocus: s.composerFocus + (asked.movedOn() ? 0 : 1),
             ...(front && lost.attachments.length > 0 ? { composerAttach: { paths: lost.attachments.map((a) => a.path), nonce: (s.composerAttach?.nonce ?? 0) + 1 } } : {}),
           }));
           return r;
@@ -1536,6 +1540,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       settingsReturn: s.view === 'outputs' || s.view === 'settings' ? s.settingsReturn : s.view,
     })),
     async continueFromOutput(id) {
+      const asked = focusAsk(); // ticket 1882
       let got: { projectId: string; text: string; name: string };
       try { got = await client.call('output.continue', { id }); }
       catch (err) { toast({ title: OUTPUTS.copy.missing, description: err instanceof Error ? err.message : String(err), tone: 'error' }); return; }
@@ -1552,7 +1557,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       await newSession();
       const st = get();
       if (st.activeProjectId === got.projectId && (st.activeSessionByProject[got.projectId] ?? null) === null) {
-        set((s) => ({ view: 'chat', composerFocus: s.composerFocus + 1, composerInsert: { text: got.text, nonce: (s.composerInsert?.nonce ?? 0) + 1 } }));
+        set((s) => ({ view: 'chat', composerFocus: s.composerFocus + (asked.movedOn() ? 0 : 1), composerInsert: { text: got.text, nonce: (s.composerInsert?.nonce ?? 0) + 1 } }));
       }
     },
     openNow: (projectId) => useOpenNow.getState().open(projectId),
@@ -1669,6 +1674,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     newSession,
     async newInFocus(pane, kind) {
       const s = get();
+      const asked = focusAsk();
       notePane(pane, kind); // ticket 633: the area keeps the key while its new item mounts
       const target = newTarget(s, pane, kind);
       const pid = s.activeProjectId;
@@ -1677,7 +1683,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
         // From the panel's terminals the new tab takes focus (the panel holds it meanwhile); from the drawer focus stays in the drawer.
         const inPanel = pane === 'panel' && holdPanelFocus();
         const id = await api.openTerminal();
-        if (inPanel && id) focusNewTerminal(id);
+        if (inPanel && id) focusNewTerminal(id, asked);
       } else if (target === 'browser' && pid) { preload().browser.newTab(pid); set({ rightPanel: { open: true, tab: 'browser' } }); }
       else await newSession();
     },
@@ -1935,6 +1941,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       });
     },
     async closeFocused(pane, stripProjectId, kind) {
+      const asked = focusAsk();
       notePane(pane, kind); // ticket 633: focus falls to <body> when the focused tab goes; the area must not change with it
       const step = nextClose(get(), pane, stripProjectId, kind);
       // Pane groups: the group in focus goes, the others stay; the panel goes with the last one. A group that is not open: nothing to close.
@@ -1963,13 +1970,14 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
         case 'panelTab': {
           // The panel holds focus while the tab goes (a closed terminal leaves the page and would drop focus to the message box), then the neighbour takes it.
           if (kind) holdPanelFocus();
+          const gone = frontPanelTab(kind);
           const r = await closePanelTab(step.tab);
           // The group in focus was closed already (its last tab went): nothing to close, never another group or the chat.
           if (r === 'none' && kind && !groupOpen(step.tab)) { noteNothing('close'); return 'none'; }
           if (r === 'none') pushClosed({ kind: 'panel', projectId: step.projectId, tab: step.tab });
           // ticket 633: focus stays in the panel on the neighbour tab; with its last tab the panel (pane groups: that group) goes and the area keeps the key.
           if (r === 'none' || r === 'last') { if (!closeGroup(step.tab)) api.closePanel(); }
-          else if (r === 'closed') focusAreaItem('panel', kind ?? step.tab);
+          else if (r === 'closed') focusAreaItem('panel', kind ?? step.tab, asked, gone);
           break;
         }
         case 'group':
@@ -1997,7 +2005,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
         case 'project':
           api.closeProject(step.projectId);
           // Ticket 165: the window close lives in closeProjectNow, so a confirm can finish it and a menu Close does the same.
-          if (!step.closeWindow) focusAreaItem('strip');
+          if (!step.closeWindow) focusAreaItem('strip', null, asked);
           break;
         case 'none':
           noteNothing('close');
@@ -2132,6 +2140,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       }
     },
     async rewindTo(sessionId, messageId, mode, opts) {
+      const asked = focusAsk(); // ticket 1882
       try {
         const r = await client.call('session.rewind', { sessionId, messageId, mode });
         putSession(r.session);
@@ -2148,7 +2157,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
             await client.call('session.send', { sessionId: r.session.id, text, attachments: [] });
           } catch (e) {
             fail(EDIT_PROMPT.failed)(e);
-            set((s) => ({ composerPut: { key: r.session.id, text, nonce: (s.composerPut?.nonce ?? 0) + 1 }, composerFocus: s.composerFocus + 1 }));
+            set((s) => ({ composerPut: { key: r.session.id, text, nonce: (s.composerPut?.nonce ?? 0) + 1 }, composerFocus: s.composerFocus + (asked.movedOn() ? 0 : 1) }));
             return null;
           }
           // Ticket 1183 R3-03: rewind copies the source title onto the fork (titleFromFirstPrompt only names a default title),
@@ -2159,7 +2168,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
           toast({ title: 'Resent in a new chat', description: 'The earlier chat is kept.', tone: 'success' });
           return r;
         }
-        if (r.prompt) set((s) => ({ composerPut: { key: r.session.id, text: r.prompt, nonce: (s.composerPut?.nonce ?? 0) + 1 }, composerFocus: s.composerFocus + 1 }));
+        if (r.prompt) set((s) => ({ composerPut: { key: r.session.id, text: r.prompt, nonce: (s.composerPut?.nonce ?? 0) + 1 }, composerFocus: s.composerFocus + (asked.movedOn() ? 0 : 1) }));
         toast({ title: mode === 'both' ? `Rewound: ${r.filesRestored === 1 ? '1 file' : `${r.filesRestored} files`} restored, new chat open` : 'Rewound: new chat open', description: 'The earlier chat is kept.', tone: 'success' });
         return r;
       } catch (e) {
@@ -2364,6 +2373,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       }
     },
     async retryOutgoing(key, id) {
+      const asked = focusAsk(); // ticket 1882
       const list = get().outgoing[key] ?? [];
       const at0 = list.findIndex((o) => o.id === id);
       const out = list[at0];
@@ -2389,7 +2399,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
               const lost = cur;
               set((s) => ({
                 composerPut: putBack(at, lost.text, s.composerPut?.nonce),
-                composerFocus: s.composerFocus + 1,
+                composerFocus: s.composerFocus + (asked.movedOn() ? 0 : 1),
                 ...(lost.attachments.length > 0 ? { composerAttach: { paths: lost.attachments.map((a) => a.path), nonce: (s.composerAttach?.nonce ?? 0) + 1 } } : {}),
               }));
             }
@@ -2470,6 +2480,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       }
     },
     async withdrawQueued(sessionId, messageId, edit) {
+      const asked = focusAsk(); // ticket 1882
       const msg = get().messages[sessionId]?.find((m) => m.id === messageId);
       const text = msg?.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n') ?? '';
       // ticket 1606: the pictures go back with the text. A message with pictures and no words is still a message.
@@ -2491,7 +2502,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
           // After what is already typed, with a blank line between; the pictures are added to the box's own.
           set((s) => ({
             composerPut: putBack(sessionId, text, s.composerPut?.nonce, true),
-            composerFocus: s.composerFocus + 1,
+            composerFocus: s.composerFocus + (asked.movedOn() ? 0 : 1),
             ...(paths.length > 0 ? { composerAttach: { paths, nonce: (s.composerAttach?.nonce ?? 0) + 1 } } : {}),
           }));
         } catch {
@@ -2504,6 +2515,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       return true;
     },
     async answerWithQueued(sessionId, messageId) {
+      const asked = focusAsk(); // ticket 1882
       const card = get().permissions[sessionId]?.[0];
       const q = card && (card.isQuestion === true || card.tool === 'AskUserQuestion') ? parseQuestions(card.input) : [];
       const msg = get().messages[sessionId]?.find((m) => m.id === messageId);
@@ -2527,7 +2539,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
         return true;
       } catch {
         // Answered elsewhere meanwhile, or the chat stopped: the message was already taken back, so its text goes to the message box, never lost.
-        set((s) => ({ composerPut: { key: sessionId, text, nonce: (s.composerPut?.nonce ?? 0) + 1 }, composerFocus: s.composerFocus + 1 }));
+        set((s) => ({ composerPut: { key: sessionId, text, nonce: (s.composerPut?.nonce ?? 0) + 1 }, composerFocus: s.composerFocus + (asked.movedOn() ? 0 : 1) }));
         toast({ title: SENDING.blocked.answerFailed, description: SENDING.blocked.answerBack, tone: 'warning' });
         return false;
       }

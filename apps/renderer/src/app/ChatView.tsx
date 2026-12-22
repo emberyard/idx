@@ -59,6 +59,7 @@ import { MasterChatContext } from '../master/MasterChatContext';
 import { MasterDigest } from '../master/MasterDigest';
 import { MasterWorkerAsks } from '../master/MasterWorkerAsks';
 import { useMasterHere } from '../master/useMaster';
+import { mayMoveFocus } from '../ui/focusPolicy';
 
 export function ChatView() {
   const projectId = useIdx((s) => s.activeProjectId);
@@ -140,7 +141,7 @@ export function ChatView() {
   const draftSending = useIdx((s) => draftOutKey !== null && (s.outgoing[draftOutKey]?.length ?? 0) > 0);
   // ticket 643: with chat columns only the focused column asks (one question on screen, not one per column).
   const askHere = !!projectId && (focused || !multi);
-  useEffect(() => { if (home) actions.focusComposer(); }, [home, actions]);
+  useEffect(() => { if (home && mayMoveFocus()) actions.focusComposer(); }, [home, actions]);
   // Only a chat with nothing in it centres the box. A thread, even one turn, keeps the box on the floor
   // so the header stays a header and the reply is not floating in the middle of the window.
   // ticket 1177: the message on its way keeps the box docked after the chat exists too (its row is still outgoing, under the draft's key or the chat's), so the box docks once, not twice.

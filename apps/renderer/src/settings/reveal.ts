@@ -3,6 +3,7 @@ import { type RefObject, useEffect } from 'react';
 import { create } from 'zustand';
 import type { SettingsSection } from '../store/store';
 import type { SettingEntry } from './settingsIndex';
+import { type FocusAsk, focusAsk, moveFocus } from '../ui/focusPolicy';
 
 /**
  * ticket 935, ticket 1165: the setting a search result or a deep link asked to show. The Settings page reads it: the page's Advanced fold opens itself, the
@@ -63,6 +64,7 @@ export function useRevealOnPage(root: RefObject<HTMLElement | null>, scroller: R
     if (!target) return;
     if (target.isPage) { scroller.current?.scrollTo?.({ top: 0 }); useSettingReveal.getState().done(); return; }
     let frame = 0;
+    const asked = focusAsk();
     const started = performance.now();
     const look = () => {
       const el = root.current ? findTarget(root.current, target) : null;
@@ -75,7 +77,7 @@ export function useRevealOnPage(root: RefObject<HTMLElement | null>, scroller: R
       el.scrollIntoView?.({ block: 'center', behavior: reduce ? 'auto' : 'smooth' });
       ring(el, el.tagName === 'SECTION' ? 'block' : 'row');
       // The control inside takes the keyboard, so Space or the arrows change the setting right away.
-      focusRevealed(el);
+      focusRevealed(el, asked);
       useSettingReveal.getState().done();
     };
     frame = requestAnimationFrame(look);
@@ -84,12 +86,12 @@ export function useRevealOnPage(root: RefObject<HTMLElement | null>, scroller: R
 }
 
 /** The control the person can change, not the reset button or the help mark that sit earlier in the row. */
-export function focusRevealed(el: HTMLElement): void {
+export function focusRevealed(el: HTMLElement, asked?: FocusAsk): void {
   const selectors = ['[role=switch]', '[role=tab][aria-selected=true]', '[role=radio][aria-checked=true]', 'input:checked', 'input', 'button'];
   for (const sel of selectors) {
     for (const n of el.querySelectorAll<HTMLElement>(sel)) {
       if (n.closest('[data-testid="setting-reset"], [data-setting-help]')) continue;
-      n.focus({ preventScroll: true });
+      moveFocus(n, asked);
       return;
     }
   }
