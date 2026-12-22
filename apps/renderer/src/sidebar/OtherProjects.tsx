@@ -1,3 +1,4 @@
+import { useProto } from '../look/proto';
 import { useFoldRegion } from '../store/foldRegions';
 import { ACTION_COPY, ALL_CHATS, CHAT_LIST, CHAT_SECTIONS, GLOSSARY, keysFor, PROJECT_CLOSE, RENDERER, shortcutInfo, SIDEBAR_COLUMN, SIDEBAR_NAV } from '#config';
 import { useSimpler } from '../store/labs';
@@ -34,6 +35,7 @@ import { chatSortChoice, effectiveProjectSort, type ProjectSort } from '../store
  * under "Running in closed projects"; one that needs you stays in Needs you. A row opens that project; the chevron opens its chats in place.
  */
 export function OtherProjects({ currentId, labelled = false }: { currentId: string | null; /** Design v5: the list under its own "Projects" label (a link to the Projects page) and a + that adds a folder; every open project is a row, the one in front included. */ labelled?: boolean }) {
+  const calm = useProto('sidebar');
   const actions = useActions();
   const store = useIdxStore();
   const now = useNow(RENDERER.ageTickMs);
@@ -121,7 +123,7 @@ export function OtherProjects({ currentId, labelled = false }: { currentId: stri
         add={<FoldAllButton ids={ids} expandedCount={ids.filter((id) => expanded.includes(id)).length} />}
         menu={(m) => <HeaderActions ids={ids} expandedCount={ids.filter((id) => expanded.includes(id)).length} sort={sort} open={m.open} onOpenChange={m.setOpen} />}>
         {/* ticket 1814: the same hierarchy hairline as the Chats shelf, from the Projects heading's icon down its project rows. */}
-        <div data-fold-region="sidebar" className="relative flex flex-col gap-0"><IndentGuide shelf />{body}</div>
+        <div data-fold-region="sidebar" className="relative flex flex-col gap-0">{calm ? null : <IndentGuide shelf />}{body}</div>
       </SectionFold>
     );
   }
