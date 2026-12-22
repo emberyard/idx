@@ -110,7 +110,19 @@ function realReadTail(path: string, bytes: number): string | null {
   }
 }
 
-const realKill = (t: { pid: number; group: boolean }): void => { process.kill(t.group ? -t.pid : t.pid, 'SIGTERM'); };
+/** IDX-1861: the last guard before a signal. Pid 0 is our own process group, -1 is every process: neither is ever a job. */
+export function signalJob(t: { pid: number; group: boolean }, kill: (pid: number, signal: NodeJS.Signals) => void = (pid, signal) => { process.kill(pid, signal); }): void {
+  if (!isJobPid(t.pid)) throw new Error(`refusing to signal pid ${t.pid}`);
+  kill(t.group ? -t.pid : t.pid, 'SIGTERM');
+}
+const isJobPid = (pid: number): boolean => Number.isInteger(pid) && pid > 1;
+/**
+ * IDX-1861: a process that was already running before the job's call cannot be the job (within the window `match` allows). No known job
+ * start = no verdict.
+ */
+function olderThanJob(startedAt: number | undefined, procStartedAt: number): boolean {
+  return startedAt !== undefined && procStartedAt < startedAt - BACKGROUND_JOBS.matchWindowMs;
+}
 /** The process list row is the recorded process: same start time (within the tolerance), else the same program words. Never decided by pid alone. */
 function sameProcess(rec: LedgerJob, row: ProcRow, now: number): boolean {
   return rec.procStartedAt !== null
@@ -272,6 +284,12 @@ export class BackgroundJobs {
       const messageId = `${BACKGROUND_JOBS.messagePrefix}${toolUseId}:${i}`;
       const logPath = job.logPath && folder ? this.resolvePath(job.dir ? this.resolvePath(folder, job.dir) : folder, job.logPath) : undefined;
       let pid = job.pid !== undefined && this.alive(job.pid) ? job.pid : undefined;
+      // IDX-1861: a printed number naming a process that is older than the call is not this job. An unreadable list gives no verdict.
+      if (pid !== undefined) {
+        const rows = await (this.d.ps ?? realPs)().catch(() => [] as ProcRow[]);
+        const row = rows.find((r) => r.pid === pid);
+        if (rows.length > 0 && (!row || olderThanJob(call.ts, this.d.now() - row.elapsedMs))) pid = undefined;
+      }
       if (pid === undefined && job.pid === undefined) pid = await this.match(job.command, call.ts);
       const part: TaskPart = {
         type: 'task', taskId, toolUseId, taskType: BACKGROUND_JOBS.taskType, description: job.command,
@@ -314,7 +332,7 @@ export class BackgroundJobs {
     const rows = await (this.d.ps ?? realPs)().catch(() => [] as ProcRow[]);
     const now = this.d.now();
     const hits = rows.filter((r) => {
-      if (r.pid === process.pid) return false;
+      if (!isJobPid(r.pid) || r.pid === process.pid) return false;
       const started = now - r.elapsedMs;
       if (started < callTs - BACKGROUND_JOBS.matchWindowMs) return false;
       const words = r.args.split(/\s+/).map(base);
@@ -323,9 +341,10 @@ export class BackgroundJobs {
     return hits.sort((a, b) => a.elapsedMs - b.elapsedMs)[0]?.pid;
   }
 
-  private alive(pid: number): boolean { return (this.d.alive ?? realAlive)(pid); }
+  private alive(pid: number): boolean { return isJobPid(pid) && (this.d.alive ?? realAlive)(pid); }
 
   private watch(w: Watched): void {
+    if (!isJobPid(w.pid)) return;
     this.watched.set(w.messageId, w);
     this.d.changed?.();
     if (this.timer !== null) return;
@@ -428,6 +447,7 @@ export class BackgroundJobs {
     for (const m of rows) {
       const t = m.parts.find((p): p is TaskPart => p.type === 'task');
       if (!t || !t.detached || t.status !== 'running' || t.pid === undefined) continue;
+      if (!isJobPid(t.pid)) { this.finishGone(m, t, BACKGROUND_JOBS.survive.copy.wrongProcess, true); continue; }
       this.d.history?.jobResume(t.taskId);
       this.watch({ sessionId: m.sessionId, messageId: m.id, pid: t.pid });
     }
@@ -446,21 +466,26 @@ export class BackgroundJobs {
     for (const m of rows) {
       const t = m.parts.find((p): p is TaskPart => p.type === 'task');
       if (!t || !t.detached || t.status !== 'running' || t.pid === undefined) continue;
-      if (!this.survives(m.sessionId)) { this.d.history?.jobResume(t.taskId); this.watch({ sessionId: m.sessionId, messageId: m.id, pid: t.pid }); continue; }
       const rec = this.d.ledger!.get(t.taskId);
+      const row = ps.find((r) => r.pid === t.pid);
+      // IDX-1861: rows stored before the pid rule: a start time that does not fit the job's start means the number was never this job's.
+      const recorded = rec?.procStartedAt ?? null;
+      const procStart = recorded ?? (row ? now - row.elapsedMs : null);
+      const late = recorded === null && procStart !== null && t.startedAt !== undefined && procStart > t.startedAt + BACKGROUND_JOBS.survive.lateStartMs;
+      if (!isJobPid(t.pid) || (procStart !== null && olderThanJob(t.startedAt, procStart)) || late) { this.finishGone(m, t, BACKGROUND_JOBS.survive.copy.wrongProcess, true); continue; }
       const name = t.purpose ?? plainCommand(t.description);
       const watch = (): void => { this.d.adopted?.(m.sessionId, { name, startedAt: t.startedAt ?? null }, 'running'); this.d.history?.jobResume(t.taskId); this.watch({ sessionId: m.sessionId, messageId: m.id, pid: t.pid! }); };
       if (!this.alive(t.pid)) { this.finishGone(m, t, BACKGROUND_JOBS.survive.copy.goneAfterRestart); continue; }
-      const row = ps.find((r) => r.pid === t.pid);
       if (!rec || !row) { watch(); continue; }
       if (sameProcess(rec, row, now)) watch(); else this.finishGone(m, t, BACKGROUND_JOBS.survive.copy.pidReused);
     }
     if (this.watched.size > 0) this.tick();
   }
 
-  private finishGone(m: Message, t: TaskPart, reason: string): void {
+  private finishGone(m: Message, t: TaskPart, reason: string, dropPid = false): void {
     this.d.adopted?.(m.sessionId, { name: t.purpose ?? plainCommand(t.description), startedAt: t.startedAt ?? null }, 'cut');
     const part: TaskPart = { ...t, status: 'completed', endedAt: this.d.now(), exitUnknown: true };
+    if (dropPid) delete part.pid;
     this.d.put(m.sessionId, { ...m, parts: [part] });
     this.ended(m.sessionId, part, m.id, reason);
   }
@@ -493,7 +518,7 @@ export class BackgroundJobs {
       const row = rows.find((r) => r.pid === w.pid);
       if (!row) throw new Error(BACKGROUND_JOBS.copy.cannotCheck);
       const rec = this.d.ledger?.get(taskId);
-      const same = rec === undefined ? true : sameProcess(rec, row, this.d.now());
+      const same = !olderThanJob(this.taskOf(w.messageId)?.startedAt, this.d.now() - row.elapsedMs) && (rec === undefined || sameProcess(rec, row, this.d.now()));
       if (same) {
         const own = rows.find((r) => r.pid === process.pid)?.pgid;
         const leads = row.pgid === w.pid && w.pid > 1 && row.pgid !== own && (rec?.pgid === null || rec?.pgid === undefined || rec.pgid === row.pgid);
@@ -501,7 +526,7 @@ export class BackgroundJobs {
       }
     }
     if (target) {
-      try { (this.d.kill ?? realKill)(target); } catch (err) { this.d.log(`stop detached job ${taskId}: ${String(err)}`); }
+      try { (this.d.kill ?? signalJob)(target); } catch (err) { this.d.log(`stop detached job ${taskId}: ${String(err)}`); }
     }
     this.watched.delete(w.messageId);
     this.d.changed?.();
