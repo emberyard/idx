@@ -226,14 +226,14 @@ describe('ticket 1871 Home: small faults', () => {
     const q = askOf('n1', { tool: 'AskUserQuestion', input: { questions: [{ question: 'Which project?', header: 'P', options: [{ label: 'This one', description: '' }, { label: 'A different project', description: '' }] }] }, risk: undefined });
     const attention = [makeAttention({ sessionId: 'n1', projectId: 'p1', kind: 'question', since: NOW - MIN })];
     const client = createFakeHost({ 'session.results': () => [], 'session.answerPermission': () => { throw new Error('Unknown permission'); } });
-    const { store } = renderWithIdx(<InboxPage />, { client, state: { connection: 'open', projects: P, windowProjectIds: ['p1'], sessions: { n1: waitingChat('n1') }, permissions: { n1: [q] }, attention, view: 'home' } });
+    const { store } = renderWithIdx(<InboxPage />, { client, state: { connection: 'open', projects: P, windowProjectIds: ['p1'], sessions: { n1: waitingChat('n1'), w: makeSession({ id: 'w', projectId: 'p1', status: 'working' }) }, permissions: { n1: [q] }, attention, view: 'home' } });
     fireEvent.click(screen.getByTestId('home-answer'));
     await new Promise((r) => setTimeout(r, APPROVALS.armMs + 100));
     fireEvent.click(screen.getAllByTestId('inbox-option')[1]!);
     await waitFor(() => expect(client.calls.some((c) => c.method === 'session.answerPermission')).toBe(true));
     // The card stays: the request is still waiting.
     expect(screen.getByTestId('home-needs-row')).toBeInTheDocument();
-    act(() => store.setState({ permissions: {}, attention: [], sessions: { n1: { ...waitingChat('n1'), status: 'idle' } } }));
+    act(() => store.setState((st) => ({ permissions: {}, attention: [], sessions: { ...st.sessions, n1: { ...waitingChat('n1'), status: 'idle' } } })));
     await waitFor(() => expect(screen.queryByTestId('home-needs-row')).toBeNull());
     expect(screen.queryByTestId('inbox-row-answered')).toBeNull();
   });
