@@ -9,6 +9,7 @@ import type { SendMode } from './actions';
  * Keyed like the composer: the chat's id, or the project id (or '') for a New chat draft that has no chat yet.
  */
 export interface Outgoing {
+  /** ticket 1874: a uuid, sent as the message's `clientId`; the host's row carries it back. Kept across Retry. */
   id: string;
   text: string;
   attachments: AttachmentRef[];
@@ -57,19 +58,22 @@ export function moveOutgoing(map: OutgoingMap, from: string, to: string, id: str
 const userText = (m: Message): string => m.parts.map((p) => (p.type === 'text' ? p.text : '')).join('').trim();
 
 /**
- * The copies still worth showing: a failed one always; a sending one until the host's row for it is in the chat (a user row, or a queued
- * one, with the same text, stamped no earlier than `echoSkewMs` before it was sent). One row answers one copy, in order.
+ * The copies still worth showing: until the host's row for it is in the chat. A row with a `clientId` answers exactly that copy (also a
+ * failed one: the host has it). A row without one (an older host, other writers) answers a sending copy by the same text, stamped no earlier
+ * than `echoSkewMs` before it was sent, one row per copy, in order.
  */
 export function visibleOutgoing(list: readonly Outgoing[] | undefined, messages: readonly Message[]): readonly Outgoing[] {
   if (!list || list.length === 0) return NO_OUTGOING;
   const used = new Set<string>();
+  const ids = new Set(messages.flatMap((m) => (m.clientId ? [m.clientId] : [])));
   const out = list.filter((o) => {
+    if (ids.has(o.id)) return false;
     if (o.state === 'failed') return true;
     const text = o.text.trim();
     for (let i = messages.length - 1; i >= 0; i--) {
       const m = messages[i]!;
       if (m.ts < o.at - SEND_LATENCY.echoSkewMs) break;
-      if (m.role !== 'user' || used.has(m.id)) continue;
+      if (m.role !== 'user' || m.clientId || used.has(m.id)) continue;
       const row = userText(m);
       // Same text, or the same text plus only whitespace (an attachment echo or a trailing newline). A longer row is a different message.
       if (row === text || (text !== '' && row.startsWith(text) && row.slice(text.length).trim() === '')) { used.add(m.id); return false; }
@@ -77,6 +81,17 @@ export function visibleOutgoing(list: readonly Outgoing[] | undefined, messages:
     return true;
   });
   return out.length === list.length ? list : out;
+}
+
+/** ticket 1874: copies whose row is in their chat leave the list for good (a failed one too: the host has the message). */
+export function dropArrived(map: OutgoingMap, messages: Readonly<Record<string, readonly Message[] | undefined>>): OutgoingMap {
+  let out = map;
+  for (const [key, list] of Object.entries(map)) {
+    for (const o of list) {
+      if (messages[key]?.some((m) => m.clientId === o.id)) out = removeOutgoing(out, key, o.id);
+    }
+  }
+  return out;
 }
 
 /**

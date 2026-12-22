@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { newClientId } from '@idx/protocol/client-id';
 import { AGENT_CHOICE_LABEL, GLOSSARY, PHONE_REMOTE, permissionModeDescription, permissionModeInfo, phoneStartMode, type PhoneKind, type PhoneMode } from '@idx/protocol/config';
 import { bypassAskNeeded, bypassFlag, firstSend, firstSendKey, rememberBypass, rpcReason, type FirstSendMade } from '@idx/phone-core';
 import type { Session } from '@idx/protocol/schemas';
@@ -108,7 +109,7 @@ export function NewChatSheet({ projectId: initialProject }: { projectId: string 
       const session = await firstSend({
         made: made.current, key: firstSendKey([pid, agent, account?.id, model, mode]), create,
         onMade: (m) => { made.current = m; upsertSession(m.session); },
-        send: (s) => conn.call('session.send', { id: s.id, input: { text: text.trim() } }),
+        send: (s) => conn.call('session.send', { id: s.id, input: { text: text.trim(), clientId: newClientId() } }),
       });
       made.current = null;
       go({ name: 'chat', id: session.id }, true);

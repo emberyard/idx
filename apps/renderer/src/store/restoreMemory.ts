@@ -101,10 +101,12 @@ export const RETURNED_EVENT = 'idx:returned';
  * over the draft, so it could erase a text it had never shown. The box of that chat takes the entry, here or in another window.
  */
 export const returnedMemory = {
-  add(chat: string, text: string): void {
+  /** True when it is written down. The same text again (read once more after a reload) is not stored twice. */
+  add(chat: string, text: string): boolean {
     const before = read<string>(LIFECYCLE.returnedKeyPrefix, chat);
-    writeNow(LIFECYCLE.returnedKeyPrefix, chat, before && before !== text ? `${text}\n${before}` : text);
+    const saved = writeNow(LIFECYCLE.returnedKeyPrefix, chat, !before ? text : before === text || before.startsWith(`${text}\n`) ? before : `${text}\n${before}`);
     window.dispatchEvent(new CustomEvent(RETURNED_EVENT, { detail: chat }));
+    return saved;
   },
   take(chat: string): string | null {
     const text = read<string>(LIFECYCLE.returnedKeyPrefix, chat);

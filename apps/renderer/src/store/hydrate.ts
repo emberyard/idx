@@ -1,4 +1,5 @@
 import { showDiskNotice } from '../obs/diskNotice';
+import { removeOutgoing } from './outgoing';
 import { showHealthNotice } from '../obs/healthNotice';
 import { showLowMemoryNotice } from '../obs/lowMemoryNotice';
 import { showCarriedOn } from '../chat/restartNotice';
@@ -247,21 +248,27 @@ export function noteAutoStops(batch: readonly SessionEvent[]): void {
  */
 export async function takeReturned(client: HostClient, store: IdxStore, sessionId?: string): Promise<void> {
   try {
-    const groups = await client.call('session.takeReturned', sessionId ? { id: sessionId } : {});
+    // ticket 1874: read and keep: the host forgets them only once this window has them saved (`confirmReturned` below).
+    const groups = await client.call('session.takeReturned', { ...(sessionId ? { id: sessionId } : {}), keep: true });
     const activeSessionId = selectActiveSessionId(store.getState());
     let shown: { sessionId: string; text: string } | null = null;
     let active: { sessionId: string; text: string } | null = null;
     for (const g of groups) {
       if (g.messages.length === 0) continue;
       const text = g.messages.map((m) => [m.text, ...m.images.map((p) => `@${p}`)].filter((x) => x !== '').join('\n')).join('\n\n');
-      // Written down first (the host has already forgotten it): a chat that is not open, or a window that closes, still finds it.
+      // Written down first: a chat that is not open, or a window that closes, still finds it.
       const saved = draftMemory.get(g.sessionId);
       const parked = store.getState().composerDrafts[g.sessionId];
       const before = parked ?? saved?.text ?? '';
       // "check" inside "please check the logs" is still a new message. Skip only an exact copy, or one already prepended.
       if (!(before === text || before.startsWith(`${text}\n`))) draftMemory.set(g.sessionId, { text: before.trim() ? `${text}\n${before}` : text, attachments: saved?.attachments ?? [] }, true);
       // ticket 1868: each chat keeps its own entry until its box, in whichever window, has taken it in.
-      returnedMemory.add(g.sessionId, text);
+      const kept = returnedMemory.add(g.sessionId, text);
+      // ticket 1874: the text is in the box now, so a copy of it shown as a bubble leaves.
+      const ids = new Set(g.messages.flatMap((m) => (m.clientId ? [m.clientId] : [])));
+      if (ids.size > 0) store.setState((s) => ({ outgoing: [...ids].reduce((map, id) => removeOutgoing(map, g.sessionId, id), s.outgoing) }));
+      // Not saved (storage full or blocked): not confirmed, so the host still has it. An older host has no such call.
+      if (kept) void client.call('session.confirmReturned', { ids: g.messages.map((m) => m.id) }).catch(() => undefined);
       const put = { sessionId: g.sessionId, text };
       if (shownHere(store.getState(), g.sessionId)) shown = put;
       if (g.sessionId === activeSessionId) active = put;
