@@ -1,4 +1,4 @@
-import { TASK_ENDS } from '@idx/protocol/config';
+import { TASK_ENDS, WORKING_WATCHDOG } from '@idx/protocol/config';
 import type { Message } from '@idx/protocol/schemas';
 import { afterEach, describe, expect, it } from 'vitest';
 import { SessionStore } from '../src/sessions/session-store.js';
@@ -46,6 +46,18 @@ describe('IDX-1866: a message sent while an idle chat is being stopped', () => {
     finish();
     await stopping;
     expect(env.sessions.get(s.id).status).toBe('working');
+  });
+});
+
+describe('IDX-1866: the working watchdog still settles a chat whose agent is up but idle', () => {
+  it('Working with a live, idle driver goes to idle', async () => {
+    env = makeSessionEnv();
+    const s = await env.sessions.create({ projectId: env.projectId, kind: 'claude' });
+    env.deps.db.prepare("UPDATE sessions SET status = 'working' WHERE id = ?").run(s.id);
+    expect(env.sessions.sweepWorking()).toEqual([]);
+    env.tick(WORKING_WATCHDOG.idleGraceMs + 1);
+    expect(env.sessions.sweepWorking()).toEqual([s.id]);
+    expect(env.sessions.get(s.id).status).toBe('idle');
   });
 });
 

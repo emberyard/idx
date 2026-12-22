@@ -2222,18 +2222,21 @@ export class SessionService {
       // (27 Oct: this guard killed Grok 8 s after "Stop and send", mid-way through the queued message, and labelled it "Stopped by you".)
       if (this.promptSeq.get(id) !== seq || !this.stopRequested.has(id)) return;
       this.deps.log(`session ${id}: still Working ${WORKING_WATCHDOG.stopGraceMs} ms after Stop; stopping its CLI`);
+      const stopped = this.live.get(id);
       void this.quietStop(id, 'Stop did not end the turn').catch((err) => this.deps.log(`stop guard for ${id} failed`, err)).finally(() => {
-        this.endStuckWorking(id, 'Stop did not end the turn');
+        // IDX-1866: a message sent while the old CLI was ending started a new one: that one's state and queue stand.
+        const current = this.live.get(id);
+        this.endStuckWorking(id, 'Stop did not end the turn', current !== undefined && current !== stopped);
       });
     }, WORKING_WATCHDOG.stopGraceMs);
     t.unref?.();
   }
 
   /** IDX-561: the chat is idle now; the turn's "Stopped by you" row is added when the person asked, queued messages go back to the box. */
-  private endStuckWorking(id: string, why: string): void {
+  private endStuckWorking(id: string, why: string, newerRunning = false): void {
     this.deps.log(`session ${id}: ${why}; idle`);
     if (this.stopRequested.delete(id)) this.noteStopped(id);
-    if (this.live.has(id)) return; // IDX-1866: a message sent while the old CLI was ending started a new one
+    if (newerRunning) return;
     this.setStatus(id, 'idle');
     this.returnQueued(id, SENDING.returned.exited);
   }
