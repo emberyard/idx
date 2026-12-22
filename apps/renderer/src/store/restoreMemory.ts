@@ -94,6 +94,25 @@ export const draftMemory = {
   flush(): void { drafts.flush(); },
 };
 
+/** ticket 1868: told in the same window; other windows hear the storage event. */
+export const RETURNED_EVENT = 'idx:returned';
+/**
+ * ticket 1868: a message the host gave back (it hands each out once), one entry per chat, apart from the draft: an open box writes its own content
+ * over the draft, so it could erase a text it had never shown. The box of that chat takes the entry, here or in another window.
+ */
+export const returnedMemory = {
+  add(chat: string, text: string): void {
+    const before = read<string>(LIFECYCLE.returnedKeyPrefix, chat);
+    writeNow(LIFECYCLE.returnedKeyPrefix, chat, before && before !== text ? `${text}\n${before}` : text);
+    window.dispatchEvent(new CustomEvent(RETURNED_EVENT, { detail: chat }));
+  },
+  take(chat: string): string | null {
+    const text = read<string>(LIFECYCLE.returnedKeyPrefix, chat);
+    if (text !== null) writeNow(LIFECYCLE.returnedKeyPrefix, chat, null);
+    return text;
+  },
+};
+
 export const scrollMemory = {
   /** Distance from the bottom (px) the reader left this chat at; null = at the bottom (following). */
   get(key: string): number | null {
