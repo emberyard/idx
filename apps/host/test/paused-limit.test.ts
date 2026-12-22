@@ -43,6 +43,16 @@ describe('ticket 1878: messages queued when a plan limit is hit', () => {
     });
   }
 
+  it('the send at the reset owes one finish notice for the messages the person sent, however many went', async () => {
+    const { s } = await atLimit(true, 'gemini');
+    const owed: string[] = [];
+    (env.sessions as unknown as { deps: { finish: { owe(id: string): void; forget(id: string): void } } }).deps.finish = { owe: (id) => { owed.push(id); }, forget: () => {} };
+    await env.sessions.send(s.id, { text: 'continue' }); // the host's own line at the reset: owes nothing by itself
+    expect(owed).toEqual([]);
+    await env.sessions.resumeLimitPaused(s.id);
+    expect(owed).toEqual([s.id]);
+  });
+
   it('with continue-at-reset off they wait, with no time on the row', async () => {
     const { s } = await atLimit(false, 'gemini');
     const rows = env.sessions.messages(s.id).messages.filter((m) => m.paused);
@@ -58,6 +68,21 @@ describe('ticket 1878: messages queued when a plan limit is hit', () => {
     await env.sessions.interrupt(s.id);
     await env.sessions.resumeLimitPaused(s.id);
     expect(pausedMessages(env.sessions, s.id)[0]!.messages.map((m) => m.text)).toEqual(['stopped one']);
+  });
+
+  it('Resume from a window is the person\'s message: it owes a finish notice', async () => {
+    env = makeSessionEnv({ holdPrefix: '!hold', gemini: true });
+    const s = await env.sessions.create({ projectId: env.projectId, kind: 'gemini' });
+    await env.sessions.send(s.id, { text: '!hold build it' });
+    await env.sessions.send(s.id, { text: 'later' });
+    await env.sessions.interrupt(s.id);
+    const row = pausedMessages(env.sessions, s.id)[0]!.messages[0]!;
+    const owed: string[] = [];
+    (env.sessions as unknown as { deps: { finish: { owe(id: string): void; forget(id: string): void } } }).deps.finish = { owe: (id) => { owed.push(id); }, forget: () => {} };
+    env.sessions.expectPerson(s.id); // what the router does for a window's session.send
+    await env.sessions.send(s.id, { text: 'later', clientId: row.clientId!, resume: true });
+    expect(owed).toEqual([s.id]);
+    expect(pausedMessages(env.sessions, s.id)).toEqual([]);
   });
 
   it('Remove can be undone, and a removed message is never sent by a window that still shows it', async () => {

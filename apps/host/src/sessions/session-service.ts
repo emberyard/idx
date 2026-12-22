@@ -1942,15 +1942,20 @@ export class SessionService {
    * waiting when the limit hit goes after it, oldest first. The first one that does not go stops the rest, so the order holds.
    */
   async resumeLimitPaused(sessionId: string): Promise<void> {
+    let went = 0;
     for (const e of this.store.outboxPaused(sessionId).filter((x) => x.reason === SENDING.returned.limit)) {
       if (this.atPlanLimit(sessionId)) return;
+      // IDX-1883: these are the person's own messages going at last: one notice is owed (owing again only replaces it).
+      if (went === 0) this.deps.finish?.owe(sessionId);
       const { clientId } = this.pausedMessage(e);
       try {
         await this.send(sessionId, { text: e.text, ...(e.images.length > 0 ? { images: e.images } : {}), clientId, resume: true });
       } catch (err) {
         this.deps.log(`session ${sessionId}: a message paused by a limit was not sent at the reset`, err);
+        if (went === 0) this.deps.finish?.forget(sessionId);
         return;
       }
+      went += 1;
     }
   }
 
