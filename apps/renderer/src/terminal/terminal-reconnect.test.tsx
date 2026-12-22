@@ -77,6 +77,8 @@ class Host implements TerminalTransport {
     const p = this.ptys.get(id)
     if (p?.restored) { p.restored = undefined; this.ran.push(id) }
   }
+  /** The shell ends normally: the window is told, and the host forgets it. */
+  end(id: string): void { this.#events.get(id)?.({ type: 'exit', exitCode: 0 } as TerminalStreamEvent); this.ptys.delete(id) }
   onEvent(id: string, cb: (e: TerminalStreamEvent) => void) { this.#events.set(id, cb); return () => { this.#events.delete(id) } }
   onConnection(cb: (s: 'connecting' | 'open' | 'closed') => void) { this.#status.add(cb); return () => { this.#status.delete(cb) } }
 
@@ -177,6 +179,13 @@ describe('ticket 1862 (c): a terminal the host does not know says it ended', () 
     expect(screen.queryByTestId('start-failure')).toBeNull()
     screens[0]!.type('y')
     expect(host.writes).toEqual(['y'])
+  })
+  it('a program that ended on screen keeps its last output in view when a key is pressed', async () => {
+    view(open); await settle()
+    await act(async () => { host.end('t1') }); await settle()
+    expect(screens[0]!.text).toContain('[process exited with code 0]')
+    await act(async () => { screens[0]!.type('x') }); await settle()
+    expect(screen.queryByTestId('start-failure')).toBeNull()
   })
   it('passes the kind to a chat terminal as a flag, not as words to be read back', async () => {
     const seen: Array<string | undefined> = []

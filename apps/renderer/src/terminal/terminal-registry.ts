@@ -285,6 +285,7 @@ export class TerminalRegistry {
     sent?.catch((err: unknown) => {
       if (!ready || this.#entries.get(id) !== e || e?.gen !== gen) return
       if ((err as { code?: unknown } | null)?.code !== RpcErrorCode.NotFound) return
+      if (e?.exited) return // the screen already ends with "[process exited…]": a card would cover its last output
       for (const cb of [...this.#goneListeners.get(id) ?? []]) cb()
     })
   }
