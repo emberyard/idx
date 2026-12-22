@@ -53,6 +53,18 @@ describe('ticket 1869 a shown message the agent never took', () => {
     expect(env.sessions.takeReturned(t.id)).toEqual([]);
   });
 
+  it('another chat\'s id or an assistant row deletes nothing and adds nothing to the outbox', async () => {
+    const t = await steered();
+    t.row('a1', 'assistant', 'about that', t.now - 5);
+    const { store } = env.sessions as unknown as { store: { returnMessage(e: object): boolean; outboxGet(id: string): unknown } };
+    const entry = { images: [], delivery: 'queue', heldBy: 'cli', state: 'returned', createdAt: t.now, text: 'x' };
+    expect(store.returnMessage({ ...entry, id: 'late', sessionId: 'another-chat' })).toBe(false);
+    expect(store.returnMessage({ ...entry, id: 'a1', sessionId: t.id })).toBe(false);
+    expect(env.sessions.messages(t.id).messages.map((m) => m.id)).toEqual(expect.arrayContaining(['late', 'a1']));
+    expect(store.outboxGet('late')).toBeUndefined();
+    expect(store.outboxGet('a1')).toBeUndefined();
+  });
+
   it('leaves the row in place when the outbox cannot be written', async () => {
     const t = await steered();
     const store = (env.sessions as unknown as { store: { outboxAdd(e: unknown): void } }).store;

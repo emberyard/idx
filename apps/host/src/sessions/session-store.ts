@@ -399,7 +399,8 @@ export class SessionStore {
     this.db.exec('BEGIN');
     try {
       this.outboxAdd(entry);
-      this.db.prepare('DELETE FROM messages WHERE id = ?').run(entry.id);
+      const gone = this.db.prepare("DELETE FROM messages WHERE id = ? AND session_id = ? AND role = 'user'").run(entry.id, entry.sessionId).changes;
+      if (Number(gone) !== 1) { this.db.exec('ROLLBACK'); return false; }
       this.db.exec('COMMIT');
     } catch (err) {
       this.db.exec('ROLLBACK');
