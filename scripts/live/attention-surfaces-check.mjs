@@ -133,6 +133,7 @@ try {
   check('2 approval: one Dock bounce', d2.bounce.length === 1, d2.bounce);
 
   // ---------- 3. a finished reply ----------
+  await host.call('settings.set', { notifyFinished: false }); // on by default since ticket 1593: this step is about Off
   const done = await host.call('session.create', { projectId: ids[2], kind: 'claude', profileId: 'personal' });
   await host.call('session.send', { id: done.id, input: { text: 'hello there' } });
   await until('host done', async () => (await host.call('attention.list', {})).some((a) => a.sessionId === done.id && a.kind === 'done'), 15000);
@@ -141,8 +142,8 @@ try {
   await hold('a finished reply stays quiet', async () => (await notes()).length === notesAtDone && (await dock()).bounce.length === bouncesAtDone, 2500);
   const d3 = await dock();
   const n3 = await notes();
-  // IDX-1501 (#1463): "Notify when a chat finishes" is OFF by default again: a finished reply gives no notification and no bounce.
-  check('3 finished reply (default Off): no notification, no bounce', n3.length === n2.length && d3.bounce.length === d2.bounce.length, n3.slice(n2.length));
+  // "Notify when a chat finishes" Off: a finished reply gives no notification and no bounce.
+  check('3 finished reply (Off): no notification, no bounce', n3.length === n2.length && d3.bounce.length === d2.bounce.length, n3.slice(n2.length));
   check('3 finished reply: badge still 1, title still (1)', d3.badge.at(-1) === '1' && /^\(1\) /.test(await titleNow()), d3.badge.slice(-4));
 
   // ---------- 4. opt-in: the switch On ----------
