@@ -38,6 +38,7 @@ export default defineConfig({
   server: { port, strictPort: true, ...(process.env.IDX_CAPTURE === '1' ? { hmr: false as const } : {}) },
   build: { outDir: 'dist', target: 'chrome140', sourcemap: true }, // IDX-774: CDP coverage maps the built renderer back to source
   test: {
+    globalSetup: [new URL('../../scripts/test/run-tmpdir.ts', import.meta.url).pathname],
     environment: 'jsdom',
     setupFiles: ['./src/test/setup.ts'],
     css: false,

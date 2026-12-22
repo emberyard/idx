@@ -33,7 +33,7 @@ export function NightlyChannel() {
   const run = (action: NightlyAction): void => {
     setBusy(action);
     void preload().nightly.run(action).then((r) => {
-      if (r.ok) { if (action !== 'reseed') toast({ title: W.started }); return; }
+      if (r.ok) { if (action !== 'reseed' && !(action === 'apply' && !data?.staged)) toast({ title: W.started }); return; }
       if (!r.cancelled) toast({ title: r.message, tone: 'error' });
       setBusy(null);
     }, () => setBusy(null));
@@ -43,8 +43,10 @@ export function NightlyChannel() {
   const seed = data?.seed;
   return (
     <Section name={W.section}>
-      <SettingRow label={line ?? W.section} help={W.what} more={W.flow}>
-        {data?.staged ? (
+      <SettingRow label={line ?? W.section} help={data?.swapped && !data.staged ? W.olderBuild : W.what} more={W.flow}>
+        {data?.swapped && !data.staged ? (
+          <Button size="sm" variant="primary" data-testid="nightly-restart" disabled={busy !== null} onClick={() => run('apply')}>{W.restart}</Button>
+        ) : data?.staged ? (
           <Button size="sm" variant="primary" data-testid="nightly-apply" disabled={busy !== null} onClick={() => run('apply')}>{W.updateReady}</Button>
         ) : (
           <Button size="sm" variant="secondary" data-testid="nightly-update" disabled={busy !== null} onClick={() => run('update')}>{busy === 'update' ? W.checking : W.checkNow}</Button>

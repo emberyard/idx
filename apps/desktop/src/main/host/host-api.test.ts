@@ -270,3 +270,15 @@ describe('IDX-1644: the quit guard and the updater count helpers and background 
     await expect(h.activeChatLabels()).rejects.toThrow();
   });
 });
+
+describe('ticket 1863: the job count an update waits for', () => {
+  const host = (responses: Record<string, unknown>) => { const h = new HostConnection(() => fakeClient(responses), 1000); h.connect(EP); return h; };
+  it('leaves out a detached job that survives the restart', async () => {
+    expect(await host({ 'running.list': { enabled: true, items: [{ id: 'task:detached-1', kind: 'detached' }] } }).cutJobCount(2)).toBe(1);
+  });
+  it('a host that cannot say counts every tracked job', async () => {
+    const h = new HostConnection(() => ({ ...fakeClient({}), call: async () => { throw new Error('down'); } }), 1000);
+    h.connect(EP);
+    expect(await h.cutJobCount(2)).toBe(2);
+  });
+});

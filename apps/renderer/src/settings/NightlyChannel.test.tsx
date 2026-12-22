@@ -33,6 +33,15 @@ describe('Settings ▸ About ▸ Nightly (IDX-1113)', () => {
     await waitFor(() => expect(screen.getByText(W.noPrevious)).toBeInTheDocument());
   });
 
+  it('ticket 1863: after a swap under the open app it names the running build and offers Restart', async () => {
+    vi.mocked(pm().nightly.info).mockResolvedValue(info({ swapped: { sha: 'abc', builtAt: '2026-11-22T01:00:00.000Z' } }));
+    const { user } = renderWithIdx(<NightlyChannel />);
+    await user.click(await screen.findByTestId('nightly-restart'));
+    expect(pm().nightly.run).toHaveBeenCalledWith('apply');
+    expect(screen.getByText(W.olderBuild)).toBeInTheDocument();
+    expect(screen.getByText(/^0\.1\.90-nightly\.20261121\.2 · built /)).toBeInTheDocument();
+  });
+
   it('asks main to bring the data over again (main shows the warning)', async () => {
     vi.mocked(pm().nightly.info).mockResolvedValue(info());
     vi.mocked(pm().nightly.run).mockResolvedValue({ ok: false, cancelled: true, message: '' });

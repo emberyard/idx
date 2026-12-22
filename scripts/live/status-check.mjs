@@ -13,12 +13,13 @@
 //   3. a background task after the turn: the chat is idle, the Background work list (ticket 393) says 1 job is running, and it goes when the task ends;
 //   4. a message queued during a turn shows its own "Queued · …" line and is not counted again on the status line (IDX-839);
 //   6. (IDX-400) Labs Follow mode on: the running block opens by itself, at most one step open, a wheel pauses it.
+//   7. (IDX-1870) a window reload mid-command: the running step stays, no "No answer yet" card past the silence limit, nothing doubled.
 //   5. a tool silent for 100 s: after 15 s "last output Ns ago", after 90 s "No activity for 1m …" with Keep waiting / Stop / Diagnostics; Stop
 //      stops the turn and the line goes.
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { LIVE_STATUS, QUEUED_WORD } from '../../packages/protocol/src/config.ts';
+import { LIVE_STATUS, NO_ANSWER, QUEUED_WORD } from '../../packages/protocol/src/config.ts';
 import { ROOT, hostRpc, launch, log, rendererFor, results, sleep, until, openProject, livePorts, revealChatRow } from './lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-status-'));
@@ -166,6 +167,27 @@ try {
   await M.eval(`[...document.querySelectorAll('[data-testid=live-status] button')].find((b) => /Stop/.test(b.innerText))?.click()`);
   await until('follow turn stopped', async () => (await hostStatus(f)) !== 'working', 30000);
   await host.call('labs.set', { id: 'chats.follow-mode', state: 'off' });
+
+  // ---------- 7. a window reload in the middle of a command (IDX-1870) ----------
+  const r = await chat();
+  await openChat(r.id);
+  const sentAt = Date.now();
+  await send(r, '!long:110000 reload me');
+  const logText = () => M.eval(`document.querySelector('[role=log]')?.innerText ?? ''`);
+  const stepShown = async () => /long step/i.test(`${await logText()} ${(await line())?.all ?? ''}`);
+  await until('step on screen', stepShown, 20000);
+  await M.eval(`window.__beforeReload = true; location.reload()`);
+  await until('window ready again', () => M.eval(`!window.__beforeReload && !!window.idx && !!document.querySelector('[data-home-page], [data-projects-page], [data-new-chat-page], [data-placement]')`), 20000);
+  await openChat(r.id);
+  await until('chat loaded', async () => /reload me/.test(await logText()), 15000);
+  check('7 after a reload mid-command the running step is still on screen, not "waiting for the model"', await until('step again', stepShown, 8000).then(() => true, () => false) && (await line())?.kind !== 'sent', { line: await line() });
+  const pastSilence = NO_ANSWER.silentMs + NO_ANSWER.tickMs + 2000;
+  await until('past the silence limit', () => Date.now() - sentAt > pastSilence, pastSilence + 5000, 500);
+  check('7 past the silence limit there is no "No answer yet" card', (await hostStatus(r)) === 'working' && (await M.eval(`!document.querySelector('[data-testid=no-answer]')`)) && (await stepShown()));
+  await M.shot(join(OUT, 'reload-mid-command.png'));
+  await until('reload turn done', async () => (await hostStatus(r)) !== 'working', 60000);
+  await until('final text', async () => /mid-turn/.test(await logText()), 8000).catch(() => undefined);
+  check('7 the step and its text are on screen once after the turn', ((await logText()).match(/Running the long step\./g) ?? []).length <= 1 && /mid-turn/.test(await logText()));
 } catch (err) {
   check('harness ran to the end', false, String(err?.stack ?? err).slice(0, 600));
   if (run) log('app output tail:', run.output().slice(-1500));

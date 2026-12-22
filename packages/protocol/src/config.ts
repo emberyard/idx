@@ -495,6 +495,9 @@ export const NIGHTLY_CHANNEL = {
     /** IDX-1636: shown on the update card when Restart cannot start the update script. */
     applyNoScript: 'The update script could not start: this build has no update script. Open the app from its folder, then try again.',
     updateReady: 'Update ready',
+    /** ticket 1863: the app's files were replaced while it stayed open. */
+    olderBuild: 'You are running an older build. Restart to finish the update.',
+    restart: 'Restart',
     updateReadyHelp: 'A newer Nightly is built. It installs and reopens Nightly.',
     checkNow: 'Check for updates',
     checking: 'Checking. Nightly reopens if a newer build installs.',
@@ -520,7 +523,7 @@ export interface NightlyBuildRef { sha: string; builtAt: string; buildOfDay?: nu
 export interface NightlySeedRecord { at: number; source: 'backup' | 'live'; name: string; files: string[] }
 /** IDX-1363: the last apply of the staged build failed or was refused (`why` is plain words from the update script). */
 export interface NightlyApplyFailure { sha: string; at: number; why: string }
-export interface NightlyInfo { build: NightlyBuildInfo | null; staged: NightlyBuildRef | null; previous: NightlyBuildRef | null; seed: NightlySeedRecord | null; applyFailed?: NightlyApplyFailure | null }
+export interface NightlyInfo { build: NightlyBuildInfo | null; /** ticket 1863: the files on disk are a different build from the running one (`build`); a restart finishes the update. */ swapped?: NightlyBuildRef | null; staged: NightlyBuildRef | null; previous: NightlyBuildRef | null; seed: NightlySeedRecord | null; applyFailed?: NightlyApplyFailure | null }
 export type NightlyAction = 'update' | 'apply' | 'rollback' | 'reseed';
 
 export const DEV_MARKER = {
@@ -9564,7 +9567,7 @@ export const BROWSER = {
  * (kind), the panel shows the wording below. All words live here, never in components. `reason` gets the thing the user
  * typed (a host or a file name) so the sentence names it.
  */
-export type BrowserLoadErrorKind = 'dns' | 'refused' | 'timeout' | 'offline' | 'cert' | 'notFound' | 'blocked' | 'unsupported' | 'blank' | 'other';
+export type BrowserLoadErrorKind = 'crashed' | 'dns' | 'refused' | 'timeout' | 'offline' | 'cert' | 'notFound' | 'blocked' | 'unsupported' | 'blank' | 'other';
 /**
  * IDX-527 (Rahul, 24 Oct): the Browser panel behaves like Chrome. A new tab opens the start page; anything typed that is not a
  * URL, host, localhost or path is searched. Both are settings (Settings ▸ Chats ▸ Browser) with a default and Reset. `{query}` is
@@ -10026,6 +10029,7 @@ export const BROWSER_LOAD = {
     blocked: { title: 'This address is blocked', reason: (_subject: string) => 'Pages of this kind (javascript:, data:, and similar) are never loaded in the Browser panel, for your safety.' },
     unsupported: { title: "This kind of address is not supported", reason: (subject: string) => `The Browser panel opens web pages (http, https) and local files. ${subject} needs another app.` },
     blank: { title: 'This page loaded but shows nothing', reason: (subject: string) => `${subject} returned an empty page. The server may have failed to build it, or the page needs scripts that did not run.` },
+    crashed: { title: 'This page crashed', reason: (subject: string) => `The page at ${subject} stopped working. Try again to load it afresh.` },
     other: { title: "This page didn't load", reason: (subject: string) => `Something went wrong loading ${subject}.` },
   } satisfies Record<BrowserLoadErrorKind, { title: string; reason: (subject: string) => string }>,
 } as const;
@@ -10474,6 +10478,8 @@ export function shortcutAccelerator(keys: string, platform = 'darwin'): string {
 export const PERF = {
   /** Host: streaming text deltas of one message inside this window leave as a single `delta` event (≈ one frame). */
   deltaBatchMs: 16,
+  /** Host: the messages still being written that `session.messages` adds (memory only): at most this many per chat, each up to this much text. */
+  livePartials: { perChat: 8, maxChars: 2_000_000 },
   /** Host: eager resumes on start run at most this many at a time (each one spawns a CLI process). */
   eagerResumeConcurrency: 2,
   /** Renderer: deltas are applied once per animation frame; this timer flushes them when rAF is throttled (hidden window). */
@@ -10693,6 +10699,8 @@ export const NO_ANSWER = {
     silent: 'No answer yet. The agent has written nothing since your message.',
     retry: 'Retry',
     retryHint: 'Stop the reply if it is still running and send the same message again',
+    /** IDX-1870: Retry was pressed and the Mac says a step is running. */
+    confirmStop: 'A step is still running. Stop it and send again?',
     working: 'Retrying…',
   },
 } as const;

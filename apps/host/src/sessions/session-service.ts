@@ -1,4 +1,5 @@
 import { lastScreenLine } from './terminal-line.js';
+import { DISK_SPACE } from '@idx/protocol/config-disk-space';
 import { projectContextLine } from '@idx/protocol/config-project-context';
 import { detectLimitMessage, LIMIT_CONTINUE_COPY } from '@idx/protocol/config-limit-continue';
 import { APPROVAL_CARD } from '@idx/protocol/config-approval-card';
@@ -65,6 +66,7 @@ import { carriedFirst } from '../context/fork-pack.js';
 import { cliTitle, importedTitle, shortTitle, titleParts } from '../projects/chat-title.js';
 import { newId } from '../util/ids.js';
 import { DeltaBatcher } from './delta-batcher.js';
+import { LivePartials } from './live-partials.js';
 import { ModelCache, toModelInfo } from './model-cache.js';
 import { modelIfListed, type LastUsedStore } from './last-used.js';
 import { geminiModelName } from '@idx/protocol/model-names';
@@ -128,7 +130,11 @@ import { PHONE_RELAY } from '@idx/protocol/config-phone-relay';
 /** IDX-625: where a chat works. `host` is a value now so a later remote host is data, not a rewrite. */
 export interface Workspace { host: 'local'; path: string }
 
+const withNotSaved = (m: Message): Message => ({ ...m, parts: [...m.parts, { type: 'notice', kind: 'info', tone: 'warning', title: DISK_SPACE.copy.notSaved }] });
+
 export interface SessionServiceDeps extends HostDeps {
+  /** ticket 1867: a message row could not be written: look at the disk. */
+  readonly onWriteFailed?: (() => void) | undefined;
   /** IDX-1567: the agents' installed versions the host already read (never a new `--version` call). Absent = versions unknown. */
   readonly agentVersions?: {
     installed(agent: string): string | undefined;
@@ -599,6 +605,8 @@ export class SessionService {
   private readonly mergedShared: SharedResult<MergedChat[]>;
   private readonly resultReader: ChatResultReader;
   private readonly live = new Map<string, LiveDriver>();
+  /** IDX-1870: the message each live chat is still writing (memory only). */
+  private readonly partials = new LivePartials();
   /** IDX-235: when each live CLI process started (scheduled jobs live inside it). */
   private readonly liveSince = new Map<string, number>();
   /** IDX-1567: the installed CLI version the host knew when each live CLI process started (absent = not known then). */
@@ -840,7 +848,7 @@ export class SessionService {
     });
     this.jobs = new BackgroundJobs({
       now: () => deps.now(),
-      put: (sessionId, message) => { this.emit(sessionId, { type: 'message', message: this.store.upsertMessage(message) }); },
+      put: (sessionId, message) => { this.emit(sessionId, { type: 'message', message: this.saveMessage(message) }); },
       folder: (sessionId) => { const s = this.store.getSession(sessionId); return s ? this.cwdFor(s) : undefined; },
       getMessage: (id) => this.store.getMessage(id),
       recentMessages: (sessionId) => this.store.listMessages(sessionId, { limit: MESSAGE_PAGE_SIZE }),
@@ -1078,7 +1086,7 @@ export class SessionService {
     try {
       const ts = this.deps.now();
       const message: Message = { id: `copy-in-folder:${newId()}`, sessionId: id, role: 'system', ts, parts: [{ type: 'notice', kind: 'info', title: COPY_FAILURE.inFolderNote, detail: new Date(ts).toISOString(), tone: 'info' }] };
-      this.emit(id, { type: 'message', message: this.store.upsertMessage(message) });
+      this.emit(id, { type: 'message', message: this.saveMessage(message) });
     } catch (e) { this.deps.log(`session ${id}: folder line failed: ${(e as Error).message}`); }
     return this.resume(id, { restart: true });
   }
@@ -1354,13 +1362,18 @@ export class SessionService {
   /** IDX-700: the search index (Settings > Data, ⌘K's "still building" line). */
   searchIndex(): ChatSearchIndex { return this.store.search; }
 
-  messages(id: string, opts: { beforeTs?: number | undefined; beforeId?: string | undefined; limit?: number | undefined } = {}): { messages: Message[]; pendingPermissions: Permission[] } {
+  messages(id: string, opts: { beforeTs?: number | undefined; beforeId?: string | undefined; limit?: number | undefined; live?: boolean | undefined } = {}): { messages: Message[]; pendingPermissions: Permission[] } {
     this.get(id);
-    const page = this.store.listMessages(id, { beforeTs: opts.beforeTs, beforeId: opts.beforeId, limit: opts.limit ?? MESSAGE_PAGE_SIZE });
+    const limit = opts.limit ?? MESSAGE_PAGE_SIZE;
+    const newest = opts.beforeTs === undefined && opts.beforeId === undefined;
+    // IDX-1870: a window's page also carries what is still being written. Held deltas leave first, so none of them arrives after this reply.
+    if (opts.live) this.live.get(id)?.deltas.flush();
+    const stored = this.store.listMessages(id, { beforeTs: opts.beforeTs, beforeId: opts.beforeId, limit });
+    const page = opts.live && newest ? this.partials.merge(id, stored, stored.length >= limit) : stored;
     // IDX-199: what is still waiting for the agent shows after a reload too (it is not a stored message yet).
     // IDX-505: a CLI with its own queue (Grok) keeps the line in order: a reload shows each message's place in it (0 = runs next).
     const own = isSendingKind(this.get(id).kind) && SEND_MODE[this.get(id).kind as SendingKind] === 'native-queue';
-    const waiting = opts.beforeTs === undefined && opts.beforeId === undefined
+    const waiting = newest
       ? this.store.outboxQueued(id).map((e, i) => (own && e.heldBy === 'cli' ? { ...this.queuedMessage(e), queuePosition: i } : this.queuedMessage(e))) : [];
     return { messages: [...page, ...waiting], pendingPermissions: this.store.pendingPermissions(id).map((p) => this.withRisk(p)) };
   }
@@ -1419,7 +1432,7 @@ export class SessionService {
     return resolved;
   }
 
-  async send(id: string, input: HostSendInput): Promise<{ messageId: string }> {
+  async send(id: string, input: HostSendInput): Promise<{ messageId: string; saved?: false }> {
     const session = this.get(id);
     const byPerson = this.personNext.delete(id);
     // IDX-1587: the turn is the person's only while every message in it is the person's. A message from a window starts (or joins) a person turn;
@@ -1520,7 +1533,8 @@ export class SessionService {
       this.deps.metrics?.count(`prompts.${session.kind}`);
       if (first) this.titleFromFirstPrompt(id, input.text, input.images);
       this.labeler.schedule(id);
-      return sent;
+      // ticket 1867: the agent has it, but its row was not written: never reported as plainly fine.
+      return this.unsaved.has(sent.messageId) ? { ...sent, saved: false as const } : sent;
     } catch (err) {
       this.setStatus(id, 'error', { error: `Send failed: ${errorMessage(err)}` });
       throw err;
@@ -1587,7 +1601,7 @@ export class SessionService {
     const mark = (state: ShellPart['context']): void => {
       for (const m of rows) {
         const parts = m.parts.map((p) => (p.type === 'shell' && p.context === 'pending' ? { ...p, context: state } : p));
-        this.emit(id, { type: 'message', message: this.store.upsertMessage({ ...m, parts }) });
+        this.emit(id, { type: 'message', message: this.saveMessage({ ...m, parts }) });
       }
     };
     if (driver.acceptsContext !== true) { mark('unsupported'); return null; }
@@ -1772,7 +1786,7 @@ export class SessionService {
     parts = [...parts, ...this.reviewParts(sessionId, messageId)];
     this.pendingParts.delete(messageId);
     if (JSON.stringify(parts) === JSON.stringify(row.parts)) return;
-    this.emit(sessionId, { type: 'message', message: this.store.upsertMessage({ ...row, parts }) });
+    this.emit(sessionId, { type: 'message', message: this.saveMessage({ ...row, parts }) });
   }
 
   /** IDX-199: the turn is over: send the next message IDX held, if any. The one after it goes when that turn ends. */
@@ -1815,7 +1829,7 @@ export class SessionService {
   private markDelivered(sessionId: string, messageId: string): void {
     const row = this.store.listMessages(sessionId, { limit: MID_RUN.recentScan }).find((m) => m.id === messageId);
     if (!row || row.delivered) return;
-    this.emit(sessionId, { type: 'message', message: this.store.upsertMessage({ ...row, delivered: true }) });
+    this.emit(sessionId, { type: 'message', message: this.saveMessage({ ...row, delivered: true }) });
   }
 
   /**
@@ -2349,7 +2363,7 @@ export class SessionService {
           ...(hit.kind === 'plan' && typeof hit.resetsAt === 'number' ? { resetsAt: hit.resetsAt } : {}),
         }],
       };
-      this.emit(sessionId, { type: 'message', message: this.store.upsertMessage(notice) });
+      this.emit(sessionId, { type: 'message', message: this.saveMessage(notice) });
     } catch (e) { this.deps.log(`session ${sessionId}: spoken limit note failed: ${(e as Error).message}`); }
   }
 
@@ -2373,13 +2387,13 @@ export class SessionService {
           ...(hit?.kind === 'plan' && typeof hit.resetsAt === 'number' ? { resetsAt: hit.resetsAt } : {}),
         }],
       };
-      this.emit(sessionId, { type: 'message', message: this.store.upsertMessage(message) });
+      this.emit(sessionId, { type: 'message', message: this.saveMessage(message) });
     } catch (e) { this.deps.log(`session ${sessionId}: limit note failed: ${(e as Error).message}`); }
   }
 
   /** IDX-729: a row another part of the host adds to a chat (the child result card): stored and shown like any other row. */
   addRow(sessionId: string, message: Message): void {
-    this.emit(sessionId, { type: 'message', message: this.store.upsertMessage(message) });
+    this.emit(sessionId, { type: 'message', message: this.saveMessage(message) });
   }
 
   /** IDX-221: the turn the user stopped is over: say so in the transcript (everything it did stays above). */
@@ -2394,7 +2408,7 @@ export class SessionService {
       if (m.role === 'user' && !m.queued) break;
     }
     const message: Message = { id: `stopped:${randomUUID()}`, sessionId: id, role: 'system', ts, parts: [{ type: 'notice', kind: 'stopped', title: INTERRUPT.copy.stoppedRow }] };
-    this.emit(id, { type: 'message', message: this.store.upsertMessage(message) });
+    this.emit(id, { type: 'message', message: this.saveMessage(message) });
   }
 
   /** IDX-62: stop one task (subagent, background shell, monitor) of a running Claude chat. */
@@ -2489,7 +2503,7 @@ export class SessionService {
         id: `decision:${permission.id}`, sessionId: id, role: 'system', ts,
         parts: [{ type: 'notice', kind: 'info', title, tone: 'info', decision }],
       };
-      this.emit(id, { type: 'message', message: this.store.upsertMessage(message) });
+      this.emit(id, { type: 'message', message: this.saveMessage(message) });
     } catch (e) { this.deps.log(`session ${id}: decision line failed: ${(e as Error).message}`); }
   }
 
@@ -2517,7 +2531,7 @@ export class SessionService {
         id: `bypass-on:${newId()}`, sessionId: id, role: 'system', ts,
         parts: [{ type: 'notice', kind: 'info', title: PHONE_REMOTE.copy.bypassTurnedOn(phoneName), detail: new Date(ts).toISOString(), tone: 'info' }],
       };
-      this.emit(id, { type: 'message', message: this.store.upsertMessage(message) });
+      this.emit(id, { type: 'message', message: this.saveMessage(message) });
     } catch (e) { this.deps.log(`session ${id}: bypass line failed: ${(e as Error).message}`); }
   }
 
@@ -2597,7 +2611,7 @@ export class SessionService {
         id: `${MODELS.switched.idPrefix}${newId()}`, sessionId: id, role: 'system', ts: this.deps.now(),
         parts: [{ type: 'notice', kind: 'info', title, ...(session.model !== undefined && !isAgentDefault(session.model) ? { switchedModel: session.model } : {}), ...(last.model ? { switchedFrom: last.model } : {}) }],
       };
-      this.emit(id, { type: 'message', message: this.store.upsertMessage(message) });
+      this.emit(id, { type: 'message', message: this.saveMessage(message) });
       // IDX-1660: a move between two Claude accounts: the next reply rereads the chat. One calm row, and a ledger mark so the cost of the switch can be told apart.
       const fromProfile = accountMoved && last.profileId ? this.deps.profiles.list().find((p) => p.id === last.profileId) : undefined;
       if (session.kind === 'claude' && fromProfile?.provider === 'claude' && this.deps.profiles.get(session.profileId).provider === 'claude') {
@@ -2605,7 +2619,7 @@ export class SessionService {
           id: `${CROSS_ORG_NOTE.idPrefix}${newId()}`, sessionId: id, role: 'system', ts: this.deps.now(),
           parts: [{ type: 'notice', kind: 'info', title: CROSS_ORG_NOTE.title, detail: CROSS_ORG_NOTE.detail, tone: 'info' }],
         };
-        this.emit(id, { type: 'message', message: this.store.upsertMessage(note) });
+        this.emit(id, { type: 'message', message: this.saveMessage(note) });
         this.deps.usage?.recordEvent('switch', CROSS_ORG_NOTE.ledgerFeature, { sessionId: id, projectId: session.projectId, cli: session.kind });
       }
     } catch (err) {
@@ -2893,7 +2907,7 @@ export class SessionService {
         { type: 'worked', durationMs, toolCount: 1 },
       ],
     };
-    this.emit(sessionId, { type: 'message', message: this.store.upsertMessage(message) });
+    this.emit(sessionId, { type: 'message', message: this.saveMessage(message) });
   }
 
   private snapshotNotice(sessionId: string, title: string, files: number): void {
@@ -2902,7 +2916,7 @@ export class SessionService {
       id: `${SNAPSHOTS.noticeIdPrefix}${newId()}`, sessionId, role: 'system', ts: this.deps.now(),
       parts: [{ type: 'notice', kind: 'rewind', title, detail: SNAPSHOTS.copy.noticeDetail(when, files) }],
     };
-    this.emit(sessionId, { type: 'message', message: this.store.upsertMessage(message) });
+    this.emit(sessionId, { type: 'message', message: this.saveMessage(message) });
   }
 
   /** IDX-625 one-writer rule: this chat is about to change files; a second writer in the same folder gets one quiet line. */
@@ -2915,7 +2929,7 @@ export class SessionService {
       id: `${SNAPSHOTS.noticeIdPrefix}${newId()}`, sessionId, role: 'system', ts: this.deps.now(),
       parts: [{ type: 'notice', kind: 'info', title: SNAPSHOTS.copy.secondWriter(title), detail: SNAPSHOTS.copy.secondWriterDetail }],
     };
-    this.emit(sessionId, { type: 'message', message: this.store.upsertMessage(message) });
+    this.emit(sessionId, { type: 'message', message: this.saveMessage(message) });
   }
 
   /** Fire-and-forget after a successful launch: remember the CLI's list for the next cold start. */
@@ -3661,7 +3675,7 @@ export class SessionService {
       id: `${REWIND.noticeIdPrefix}${newId()}`, sessionId, role: 'system', ts: this.deps.now(),
       parts: [{ type: 'notice', kind: 'rewind', title: n.title, ...(n.detail ? { detail: n.detail } : {}), ...(n.link ? { linkSessionId: n.link.id, linkLabel: n.link.label } : {}) }],
     };
-    this.emit(sessionId, { type: 'message', message: this.store.upsertMessage(message) });
+    this.emit(sessionId, { type: 'message', message: this.saveMessage(message) });
   }
 
   /** Rewind to a prompt: files (Claude's checkpoint), conversation (a new chat forked there; this chat is kept), or both. */
@@ -4533,7 +4547,12 @@ export class SessionService {
     };
     const offs = [
       on('message', (m) => { this.touch(sessionId); this.notePromptStarted(sessionId, m); this.onMessage(sessionId, m, entry.launchedAs); }),
-      on('delta', (d) => { this.firstToken(sessionId); this.turnSnaps.activity(sessionId); deltas.push(d); }),
+      on('delta', (d) => {
+        this.firstToken(sessionId);
+        this.turnSnaps.activity(sessionId);
+        this.partials.delta(sessionId, d, this.deps.now(), (mid) => this.store.getMessage(mid) !== undefined);
+        deltas.push(d);
+      }),
       on('permission', (p) => this.onPermission(sessionId, p)),
       on('permissionResolved', (r) => this.onPermissionResolved(sessionId, r.id, r.resolvedAs)),
       on('status', (st) => {
@@ -4553,6 +4572,7 @@ export class SessionService {
         // IDX-63: a turn IDX ran is over: remember where the transcript stands (outside changes show as a moved leaf).
         // IDX-625: the turn's end snapshot (every CLI); a wait on a permission is still the same turn.
         if (st.status === 'idle' || st.status === 'done' || st.status === 'error') {
+          this.partials.clear(sessionId);
           this.workerBatch.endTurn(sessionId);
           const ended = this.turnSnaps.endTurn(sessionId);
           // IDX-1166 (decision 12): a CLI that reported no file edits still gets its turn's files, read from the shadow store.
@@ -4568,6 +4588,7 @@ export class SessionService {
         }
       }),
       on('messageRemoved', (r) => {
+        this.partials.drop(sessionId, r.id);
         this.emit(sessionId, { type: 'message_removed', messageId: r.id });
         // IDX-199: withdrawn by the user = gone; any other removal means the agent never read it: it comes back, never dropped.
         if (this.withdrawn.has(r.id)) return;
@@ -4621,7 +4642,7 @@ export class SessionService {
       on('usage', (info) => { this.deps.accountSignals?.usage(entry.launchedAs ?? this.get(sessionId).profileId, info); }),
       on('account', (info) => { this.deps.accountSignals?.account(entry.launchedAs ?? this.get(sessionId).profileId, info); }),
     ];
-    entry.detach = () => { for (const off of offs) off(); deltas.flush(); deltas.dispose(); };
+    entry.detach = () => { for (const off of offs) off(); deltas.flush(); deltas.dispose(); this.partials.clear(sessionId); };
     this.live.set(sessionId, entry);
     this.noteStartedWith(sessionId);
     this.liveSince.set(sessionId, this.deps.now()); // IDX-235: jobs the agent scheduled before this CLI started died with the old one
@@ -4654,22 +4675,29 @@ export class SessionService {
       if (extra && !m.queued) this.pendingParts.delete(m.id);
     }
     // Partial (streaming) and queued (not yet delivered, IDX-63) messages are shown, never stored.
+    let unwritten = false;
+    if (m.partial && !m.queued) this.partials.set(message); else this.partials.drop(sessionId, m.id);
     if (m.queued) {
       // IDX-199: written down the moment it is accepted, removed the moment the agent has read it.
       const text = m.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n');
       const images = m.parts.flatMap((p) => (p.type === 'image' ? [p.path] : []));
-      this.store.outboxAdd({ id: m.id, sessionId, text, images, delivery: m.queuedAs === 'now' ? 'now' : 'queue', heldBy: 'cli', state: 'queued', createdAt: this.store.outboxGet(m.id)?.createdAt ?? m.ts });
+      try {
+        this.store.outboxAdd({ id: m.id, sessionId, text, images, delivery: m.queuedAs === 'now' ? 'now' : 'queue', heldBy: 'cli', state: 'queued', createdAt: this.store.outboxGet(m.id)?.createdAt ?? m.ts });
+      } catch (err) { this.noteUnsaved(m.id, err); unwritten = true; } // ticket 1867: still shown
       message.queuedAs = m.queuedAs ?? 'next';
       message.heldBy = 'cli';
       if (m.queuePosition !== undefined) message.queuePosition = m.queuePosition;
     } else if (!m.partial && m.role === 'user') {
       // IDX-739: it waited in the outbox (sent mid-run) and the agent has it now: the chat says "Delivered".
-      if (this.store.outboxGet(m.id)) message.delivered = true;
-      this.store.outboxRemove(m.id);
+      try {
+        if (this.store.outboxGet(m.id)) message.delivered = true;
+        this.store.outboxRemove(m.id);
+      } catch (err) { this.deps.log(`could not clear the queued copy of ${m.id}`, err); }
     }
-    const out = m.partial || m.queued ? message : this.store.upsertMessage(message);
-    this.store.updateSession(sessionId, { lastEventAt: this.deps.now() });
+    const out = unwritten ? withNotSaved(message) : m.partial || m.queued ? message : this.saveMessage(message);
+    // ticket 1867: shown first, so a write that fails below never hides the message.
     this.emit(sessionId, { type: 'message', message: out });
+    this.store.updateSession(sessionId, { lastEventAt: this.deps.now() });
     if (!m.partial && !m.queued && m.role === 'assistant' && m.parentToolUseId === undefined) this.noteSpokenLimit(sessionId, out);
     this.noteStep(sessionId, m);
     // IDX-653: a message you sent or a reply with text is real activity (the sidebar's Activity order); a stream delta, a queued line or a tool step is not.
@@ -4855,7 +4883,7 @@ export class SessionService {
     const part: Part = { type: 'files_changed', files, source: 'snapshot' };
     const summary = this.store.listMessages(sessionId, { limit: REVIEW.host.summaryScanMessages }).filter((m) => m.role === 'system' && m.ts >= since && !m.parentToolUseId && m.parts.some((p) => p.type === 'worked' || p.type === 'usage') && !m.parts.some((p) => p.type === 'files_changed')).at(-1);
     const message: Message = summary ? { ...summary, parts: [...summary.parts, part] } : { id: `turn:snap:${promptId}`, sessionId, role: 'system', parts: [part], ts: this.deps.now() };
-    this.emit(sessionId, { type: 'message', message: this.store.upsertMessage(message) });
+    this.emit(sessionId, { type: 'message', message: this.saveMessage(message) });
     this.noteOutputs(sessionId, files.map((f) => ({ path: f.path })));
   }
 
@@ -5020,7 +5048,7 @@ export class SessionService {
         ...(kinds.length > 0 && fact.approval ? { approval: { ...fact.approval, level: 'serious' as const, reason: notices![0]!.reason.slice(0, APPROVALS.copy.reasonMax), ruleId: notices![0]!.ruleId } } : fact),
       }],
     };
-    this.emit(sessionId, { type: 'message', message: this.store.upsertMessage(message) });
+    this.emit(sessionId, { type: 'message', message: this.saveMessage(message) });
   }
 
   /** IDX-916: Claude ran a risky call in Bypass (its PreToolUse callback saw it and let it run): log, tell the person, and the chat line. */
@@ -5054,7 +5082,7 @@ export class SessionService {
     } catch (e) { this.deps.log(`session ${sessionId}: away record failed: ${(e as Error).message}`); }
     this.awayAnswersOf.delete(permissionId);
     const message: Message = { id: `${AWAY_ANSWER.noticePrefix}${permissionId}`, sessionId, role: 'system', ts, parts: [part] };
-    this.emit(sessionId, { type: 'message', message: this.store.upsertMessage(message) });
+    this.emit(sessionId, { type: 'message', message: this.saveMessage(message) });
   }
   /** The answers IDX gave for the person while away, kept until its note is written (so the record can mark the chosen option). */
   private readonly awayAnswersOf = new Map<string, Record<string, string | string[]>>();
@@ -5083,7 +5111,7 @@ export class SessionService {
     if (!m || !part || part.type !== 'notice' || !part.bypassOffer || part.bypassOffer.answer !== undefined) return false;
     this.deps.approvals?.answerOffer?.(part.bypassOffer.projectId, part.bypassOffer.key, accept);
     const parts = m.parts.map((x) => (x === part ? { ...part, bypassOffer: { ...part.bypassOffer!, answer: accept ? 'yes' as const : 'no' as const } } : x));
-    this.emit(sessionId, { type: 'message', message: this.store.upsertMessage({ ...m, parts }) });
+    this.emit(sessionId, { type: 'message', message: this.saveMessage({ ...m, parts }) });
     return true;
   }
 
@@ -5112,7 +5140,7 @@ export class SessionService {
         id: `bypass-offer:${newId()}`, sessionId, role: 'system', ts: this.deps.now(),
         parts: [{ type: 'notice', kind: 'info', title: BYPASS_HELD.copy.offer(offer.label, project), detail: BYPASS_HELD.copy.offerHint, bypassOffer: { ...offer, project } }],
       };
-      this.emit(sessionId, { type: 'message', message: this.store.upsertMessage(message) });
+      this.emit(sessionId, { type: 'message', message: this.saveMessage(message) });
     });
     if (resolution === 'deny') this.deps.metrics?.count('denials');
     else if (resolution !== 'cancelled') this.deps.metrics?.count('approvals');
@@ -5130,6 +5158,27 @@ export class SessionService {
     const entry = this.live.get(id);
     if (!entry || entry.paused || entry.driver.status !== 'working' || this.store.pendingPermissions(id).length > 0) return;
     this.setStatus(id, 'working');
+  }
+
+  /** ticket 1867: messages whose row could not be written (cleared when a later write of the same row works). */
+  private readonly unsaved = new Set<string>();
+
+  private noteUnsaved(messageId: string, err: unknown): void {
+    this.unsaved.add(messageId);
+    this.deps.log(`message ${messageId} was not saved`, err);
+    this.deps.onWriteFailed?.();
+  }
+
+  /** ticket 1867: store a row for the window. A write that fails (disk full) still gives the window the message, marked "not saved". */
+  private saveMessage(message: Message): Message {
+    try {
+      const saved = this.store.upsertMessage(message);
+      this.unsaved.delete(message.id);
+      return saved;
+    } catch (err) {
+      this.noteUnsaved(message.id, err);
+      return withNotSaved(message);
+    }
   }
 
   /** A driver event that fails to apply is logged and never crashes the host. */
@@ -5314,7 +5363,7 @@ export class SessionService {
       parts: [{ type: 'notice', kind: 'info', tone: 'error', title: TRANSCRIPT_CHECK.notSavedTitle, detail: TRANSCRIPT_CHECK.notSavedDetail }],
     };
     this.deps.log(`session ${id}: Claude Code wrote no transcript for ${providerSessionId}`);
-    this.emit(id, { type: 'message', message: this.store.upsertMessage(message) });
+    this.emit(id, { type: 'message', message: this.saveMessage(message) });
   }
 
   /**
@@ -5511,7 +5560,7 @@ export class SessionService {
       // Rows shown earlier in this handoff that the terminal has since finished (a longer reply, a tool result).
       const followed = this.followed.get(id);
       const refresh = followed ? grokRecordsToMessages(snap.records.filter((r) => followed.has(r.type === 'tool' ? `tool:${r.callId}` : `grok-file:${r.id}`) && !fresh.includes(r)), id, now) : [];
-      for (const m of refresh) this.emit(id, { type: 'message', message: this.store.upsertMessage({ id: m.id, sessionId: id, role: m.role, parts: m.parts, ts: this.store.getMessage(m.id)?.ts ?? now }) });
+      for (const m of refresh) this.emit(id, { type: 'message', message: this.saveMessage({ id: m.id, sessionId: id, role: m.role, parts: m.parts, ts: this.store.getMessage(m.id)?.ts ?? now }) });
       if (fresh.length === 0 && !fork) return refresh.length > 0;
       const rows = grokRecordsToMessages(fresh, id, now);
       const count = fresh.filter((r) => r.type === 'user' || r.type === 'assistant').length;
@@ -5626,7 +5675,7 @@ export class SessionService {
       // Rows shown earlier in this handoff that the terminal has since finished (tool results, longer text).
       const followed = this.followed.get(id);
       const refresh = followed ? geminiRecordsToMessages(snap.records.filter((r) => followed.has(`gemini-file:${r.id}`) && !fresh.includes(r)), id, now) : [];
-      for (const m of refresh) this.emit(id, { type: 'message', message: this.store.upsertMessage({ id: m.id, sessionId: id, role: m.role, parts: m.parts, ts: this.store.getMessage(m.id)?.ts ?? now }) });
+      for (const m of refresh) this.emit(id, { type: 'message', message: this.saveMessage({ id: m.id, sessionId: id, role: m.role, parts: m.parts, ts: this.store.getMessage(m.id)?.ts ?? now }) });
       if (fresh.length === 0 && !fork) return refresh.length > 0;
       const rows = geminiRecordsToMessages(fresh, id, now);
       this.showSynced(id, rows, { count: rows.length, fork, key: o.markerKey ?? snap.mark.leaf ?? String(now), now });
@@ -5670,11 +5719,11 @@ export class SessionService {
       id: markerId, sessionId: id, role: 'system', ts: this.store.getMessage(markerId)?.ts ?? o.now,
       parts: [{ type: 'synced', source: o.source ?? 'terminal', count: (was?.count ?? 0) + o.count, ...(was?.restart || this.restart?.noteRecent(id) ? { restart: true } : {}), ...(o.note ? { note: o.note } : {}), ...(fork ? { fork: true } : {}), ...(chatLeaf ? { chatLeaf } : {}) }],
     };
-    this.emit(id, { type: 'message', message: this.store.upsertMessage(marker) });
+    this.emit(id, { type: 'message', message: this.saveMessage(marker) });
     const followed = this.get(id).handoff ? this.followSet(id) : undefined;
     for (const m of rows) {
       followed?.add(m.id);
-      this.emit(id, { type: 'message', message: this.store.upsertMessage({ id: m.id, sessionId: id, role: m.role, parts: m.parts, ts: o.now }) });
+      this.emit(id, { type: 'message', message: this.saveMessage({ id: m.id, sessionId: id, role: m.role, parts: m.parts, ts: o.now }) });
     }
     this.update(id, { lastEventAt: o.now, ...(rows.some((m) => isActivityMessage(m)) ? { lastActivityAt: o.now } : {}) });
   }
@@ -5703,7 +5752,7 @@ export class SessionService {
       // IDX-77: rows shown earlier in this handoff that grew since (more content blocks of the same reply).
       const followed = this.followed.get(id);
       for (const m of followed ? history.messages.filter((x) => followed.has(x.id)) : []) {
-        this.emit(id, { type: 'message', message: this.store.upsertMessage({ id: m.id, sessionId: id, role: m.role, parts: m.parts, ts: this.store.getMessage(m.id)?.ts ?? now }) });
+        this.emit(id, { type: 'message', message: this.saveMessage({ id: m.id, sessionId: id, role: m.role, parts: m.parts, ts: this.store.getMessage(m.id)?.ts ?? now }) });
       }
       // Only what comes after the newest message IDX already shows (older rows IDX hides, e.g. the CLI's
       // "[Request interrupted…]" notes, are not new).
@@ -5717,7 +5766,7 @@ export class SessionService {
       // from terminal" marker, no restart (the compaction rows themselves never reach here: loadClaudeHistory skips them).
       const turns = fresh.filter((m) => m.role !== 'system');
       if (turns.length === 0 && fresh.length > 0) {
-        for (const m of fresh) this.emit(id, { type: 'message', message: this.store.upsertMessage({ id: m.id, sessionId: id, role: m.role, parts: m.parts, ts: now }) });
+        for (const m of fresh) this.emit(id, { type: 'message', message: this.saveMessage({ id: m.id, sessionId: id, role: m.role, parts: m.parts, ts: now }) });
         return false;
       }
       if (fresh.length === 0) {
@@ -5779,7 +5828,7 @@ export class SessionService {
     const known = this.store.knownMessageIds(id, steps.map((m) => m.id));
     for (const m of steps) {
       if (known.has(m.id)) continue;
-      this.emit(id, { type: 'message', message: this.store.upsertMessage({ id: m.id, sessionId: id, role: m.role, parts: m.parts, ts: m.ts, ...(m.parentToolUseId ? { parentToolUseId: m.parentToolUseId } : {}) }) });
+      this.emit(id, { type: 'message', message: this.saveMessage({ id: m.id, sessionId: id, role: m.role, parts: m.parts, ts: m.ts, ...(m.parentToolUseId ? { parentToolUseId: m.parentToolUseId } : {}) }) });
     }
   }
 
@@ -5839,7 +5888,7 @@ export class SessionService {
       id: `${RECALL.noticePrefix}${newId()}`, sessionId, role: 'system', ts: this.deps.now(),
       parts: [{ type: 'notice', kind: 'info', title: line }],
     };
-    this.emit(sessionId, { type: 'message', message: this.store.upsertMessage(message) });
+    this.emit(sessionId, { type: 'message', message: this.saveMessage(message) });
   }
 
   private emit(sessionId: string, event: SessionEvent): void {

@@ -8,7 +8,7 @@ import { hasRecentStall, stallNote } from './host/stall-note.js';
 import { arch, cpus, freemem, homedir, release, totalmem, uptime as osUptime } from 'node:os';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { dirname, join } from 'node:path';
-import { NIGHTLY_CHANNEL, ATTENTION, BROWSER_PREFS, BROWSER_REPORTS, COVERAGE_FLUSH_MS, DATA_PERMISSIONS, ENV_DEV_MARKER, ENV_SECRETS_PROVIDER_STDIN, HOST_RPC_SCOPE, OBSERVABILITY, SECRETS, UNITS, devTitleMarker, idxPathsFromRoot, scrubClaudeSessionEnv } from '@idx/protocol/config';
+import { NIGHTLY_CHANNEL, type NightlyInfo, ATTENTION, BROWSER_PREFS, BROWSER_REPORTS, COVERAGE_FLUSH_MS, DATA_PERMISSIONS, ENV_DEV_MARKER, ENV_SECRETS_PROVIDER_STDIN, HOST_RPC_SCOPE, OBSERVABILITY, SECRETS, UNITS, devTitleMarker, idxPathsFromRoot, scrubClaudeSessionEnv } from '@idx/protocol/config';
 import { PANES_DRIVE } from '@idx/protocol/config-panes';
 import { MainObservability } from './obs/main-obs';
 import { buildBundle, previewOf } from './obs/bundle';
@@ -67,15 +67,15 @@ import { copyFileToClipboardNow, lastScreenshotPath, listInstalledEditors, openP
 import { keyFileIo } from './secrets/key-file';
 import { issueProviderToken, readProviderToken } from './secrets/provider-token';
 import { SecretsProvider, auditedSafeStorage } from './secrets/secret-key';
-import { mayQuit, noteQuitAnswer } from './quit-guard';
+import { createBeforeQuit, createInstallConsent, mayQuit } from './quit-guard';
 import { flushRendererStorage } from './windows/flush-storage';
 import { wireSleepWake } from './power/sleep-wake';
 import { PresenceReporter } from './power/presence';
 import { KeepAwakeController } from './power/keep-awake';
 import { createHostsController } from './hosts/controller';
 import { createShutdown, startApp } from './startup';
-import { nightlyLabel, type NightlyLabel } from '@idx/protocol/nightly-label';
-import { busyCounts, nightlyBuildFile, readNightlyInfo, startNightlyScript, writeActivity } from './nightly/channel';
+import { busyCounts, nightlyBuildFile, readNightlyBuild, readNightlyInfo, startNightlyScript, writeActivity } from './nightly/channel';
+import { createNightlyUpdater } from './nightly/updater';
 import { CopyStableError, seedFromStable } from './nightly/copy-stable';
 import { electronUpdaterLike, resetNetwork } from './updater/electron';
 import { UpdaterController, type UpdateNotice } from './updater/updater';
@@ -133,6 +133,9 @@ if (FLAVOR === 'nightly') {
 
 /** IDX-1113: a Nightly built by scripts/nightly/update.mjs updates through that script, never through the GitHub feed. */
 const NIGHTLY_LOCAL = FLAVOR === 'nightly' && app.isPackaged && nightlyBuildFile({ resourcesPath: process.resourcesPath, appPath: app.getAppPath() }) !== null;
+/** Ticket 1863: the build this process is running, read once: the files can be replaced under an open app. */
+const RUNNING_BUILD = NIGHTLY_LOCAL ? readNightlyBuild({ resourcesPath: process.resourcesPath, appPath: app.getAppPath() }) : null;
+const installConsent = createInstallConsent();
 
 /** IDX-1113: copy from the stable app on the first start, or when asked. Returns a line for the log, or null. */
 function seedNightlyIfAsked(userData: string): string | null {
@@ -378,11 +381,12 @@ async function main(): Promise<void> {
       if (focused) lastFocusedAt = Date.now();
       const s = keepAwake.snapshot();
       // IDX-1603: the same answer the quit guard uses (working, waiting on you, idle with helpers or jobs), not only "Working".
-      const write = (labels: readonly string[] | null): void => {
-        const c = busyCounts(s, labels);
+      // ticket 1863: jobs that survive a restart do not hold an update back.
+      const write = (labels: readonly string[] | null, jobs: number): void => {
+        const c = busyCounts({ chats: s.chats, jobs }, labels);
         writeActivity(homedir(), { pid: process.pid, at: Date.now(), focused, lastFocusedAt, chats: c.chats, jobs: c.jobs });
       };
-      if (host.hostDown) write([]); else void host.activeChatLabels().then(write, () => { write(null); }); // a failed check reads as busy
+      if (host.hostDown) write([], s.jobs); else void Promise.all([host.activeChatLabels(), host.cutJobCount(s.jobs)]).then(([labels, jobs]) => { write(labels, jobs); }, () => { write(null, s.jobs); }); // a failed check reads as busy
     };
     const t = setInterval(beat, NIGHTLY_CHANNEL.activityEveryMs);
     t.unref();
@@ -928,38 +932,27 @@ async function main(): Promise<void> {
     retryBackoffMs: C.UPDATE_RETRY_BACKOFF_MS,
     checkRetryMs: C.UPDATE_CHECK_RETRY_MS,
   });
-  // IDX-1113: a script-built Nightly shows its staged build in the same quiet "Update ready" pill; one click runs the update script's
-  // --apply (it asks before stopping a running chat, quits and reopens Nightly). "Check for updates" runs the script.
-  let nightlyStaged: string | null = null;
-  let nightlyLaunchError: { why: string; at: number } | null = null; // IDX-1636
-  const stagedNow = (): { sha: string; label: NightlyLabel; applyError?: string; failedAt?: number } | null => {
-    if (!NIGHTLY_LOCAL) return null;
-    const i = readNightlyInfo({ resourcesPath: process.resourcesPath, appPath: app.getAppPath(), home: homedir(), userData });
-    // IDX-1363: a Restart that did not install shows why (from the update script), with "Try again".
-    // IDX-1630: the build is named by date and build of the day; the commit id is detail only.
-    return i.staged ? { sha: i.staged.sha.slice(0, 9), label: nightlyLabel({ builtAt: i.staged.builtAt, buildOfDay: i.staged.buildOfDay, baseVersion: i.staged.baseVersion, sha: i.staged.sha, prCount: i.staged.prs?.length }), ...(i.applyFailed ? { applyError: i.applyFailed.why, failedAt: i.applyFailed.at } : {}) } : null;
+  const nightlyInfo = (): NightlyInfo => readNightlyInfo({ resourcesPath: process.resourcesPath, appPath: app.getAppPath(), home: homedir(), userData, running: RUNNING_BUILD });
+  const startNightly = (action: 'update' | 'apply' | 'rollback'): boolean => startNightlyScript({ info: nightlyInfo().build, action, execPath: process.execPath, home: homedir() });
+  const restartNightly = (): void => { void shutdown.run().finally(() => { app.relaunch(); app.quit(); }); };
+  const nightlyUpdater = !NIGHTLY_LOCAL ? null : createNightlyUpdater({
+    info: nightlyInfo,
+    version: () => app.getVersion(),
+    startScript: startNightly,
+    confirm: (button) => confirmStopChats(button),
+    restart: restartNightly,
+    consent: installConsent,
+    changed: (s) => { windows.broadcast(IPC.updateStatus, s); if (menuInstalled) rebuildMenu(); },
+    log: createLogger('updater'),
+  });
+  const nightlyAwareUpdater: Pick<UpdaterController, 'check' | 'install' | 'skip' | 'getStatus'> = nightlyUpdater ?? updater;
+  // The menu's own Check for Updates: Nightly runs its script in the background, so it says what happened.
+  const checkFromMenu = (): void => {
+    if (!nightlyUpdater) { updater.check({ manual: true }); return; }
+    void dialog.showMessageBox({ type: 'info', message: nightlyUpdater.checkNow() ? NIGHTLY_CHANNEL.words.checking : NIGHTLY_CHANNEL.words.noScript, buttons: [N.okButton] });
   };
-  const nightlyAwareUpdater: Pick<UpdaterController, 'check' | 'install' | 'skip' | 'getStatus'> = !NIGHTLY_LOCAL ? updater : {
-    getStatus: () => { const st = stagedNow(); const err = st?.applyError ?? nightlyLaunchError?.why; return st ? { phase: 'ready', version: st.label.title, notes: [st.label.changes, st.label.detail].filter((x): x is string => !!x), ...(err ? { applyError: err, failedAt: st.failedAt ?? nightlyLaunchError?.at ?? 0 } : {}) } : { phase: 'current', version: app.getVersion(), checkedAt: Date.now() }; },
-    check: () => { startNightlyScript({ info: readNightlyInfo({ resourcesPath: process.resourcesPath, appPath: app.getAppPath(), home: homedir(), userData }).build, action: 'update', execPath: process.execPath, home: homedir() }); },
-    // IDX-1636: the click is logged; `confirmed` = the window's own guard already asked (no native box); a script that cannot start is shown on the card, never silent.
-    install: async (opts) => {
-      const log = createLogger('updater');
-      log('info', `nightly restart requested (confirmed=${opts?.confirmed === true}, staged=${stagedNow()?.sha ?? 'none'})`);
-      if (opts?.confirmed !== true && !(await confirmStopChats(NIGHTLY_CHANNEL.words.updateNow))) { log('info', 'nightly restart declined (chats running)'); return; }
-      const started = startNightlyScript({ info: readNightlyInfo({ resourcesPath: process.resourcesPath, appPath: app.getAppPath(), home: homedir(), userData }).build, action: 'apply', execPath: process.execPath, home: homedir() });
-      log(started ? 'info' : 'error', started ? 'nightly update script started' : 'nightly update script could not start (no repo or scripts/nightly/update.mjs)');
-      nightlyLaunchError = started ? null : { why: NIGHTLY_CHANNEL.words.applyNoScript, at: Date.now() };
-      if (!started) windows.broadcast(IPC.updateStatus, nightlyAwareUpdater.getStatus());
-    },
-    skip: () => undefined,
-  };
-  if (NIGHTLY_LOCAL) {
-    const t = setInterval(() => {
-      const s = stagedNow();
-      const st = s ? `${s.sha}:${s.failedAt ?? ''}` : null; // a new refusal is pushed too, not only a new staged build
-      if (st !== nightlyStaged) { nightlyStaged = st; windows.broadcast(IPC.updateStatus, nightlyAwareUpdater.getStatus()); }
-    }, NIGHTLY_CHANNEL.activityEveryMs);
+  if (nightlyUpdater) {
+    const t = setInterval(() => { nightlyUpdater.poll(); }, NIGHTLY_CHANNEL.activityEveryMs);
     t.unref();
     app.on('will-quit', () => { clearInterval(t); });
   }
@@ -1010,25 +1003,16 @@ async function main(): Promise<void> {
   };
 
   // IDX-41: ⌘Q with chats mid-turn asks first (quitting stops the host). An update install has already run the
-  // shutdown (shutdown.done), so it never asks.
-  let quitConfirmed = false;
-  let quitAsking = false;
-  app.on('before-quit', (event) => {
-    if (shutdown.done) { flushRendererStorage(session); quitting = true; return; }
-    event.preventDefault();
-    if (quitAsking) return;
-    if (!quitConfirmed) {
-      quitAsking = true;
-      noteQuitAnswer(confirmStopChats(C.QUIT_GUARD.quitButton), (ok) => {
-        quitAsking = false;
-        if (ok) { quitConfirmed = true; flushRendererStorage(session); app.quit(); }
-      });
-      return;
-    }
-    quitting = true;
-    flushRendererStorage(session);
-    void shutdown.run().finally(() => { app.quit(); });
-  });
+  // shutdown (shutdown.done), or was confirmed a moment ago (ticket 1863), so it never asks.
+  app.on('before-quit', createBeforeQuit({
+    shutdownDone: () => shutdown.done,
+    installConfirmed: () => installConsent.active(),
+    ask: () => confirmStopChats(C.QUIT_GUARD.quitButton),
+    flush: () => flushRendererStorage(session),
+    quit: () => app.quit(),
+    setQuitting: () => { quitting = true; },
+    shutdown: () => shutdown.run(),
+  }));
   app.on('window-all-closed', () => { /* macOS: stay alive; the host keeps sessions running */ });
   app.on('activate', () => { if (windows.count() === 0) windows.openNew([]); });
   // IDX-41: relaunching from Finder/Spotlight/Dock with every window closed opens one (it used to do nothing).
@@ -1112,7 +1096,7 @@ async function main(): Promise<void> {
       },
       rollback,
       nightly: FLAVOR !== 'nightly' ? undefined : {
-        info: () => readNightlyInfo({ resourcesPath: process.resourcesPath, appPath: app.getAppPath(), home: homedir(), userData }),
+        info: nightlyInfo,
         run: async (action) => {
           if (action === 'reseed') {
             const { response } = await dialog.showMessageBox({ type: 'warning', message: NIGHTLY_CHANNEL.words.bringData, detail: `${NIGHTLY_CHANNEL.words.bringDataWarn} ${NIGHTLY_CHANNEL.words.flow}`, buttons: [NIGHTLY_CHANNEL.words.bringDataConfirm, C.QUIT_GUARD.cancelButton], defaultId: 1, cancelId: 1 });
@@ -1122,8 +1106,12 @@ async function main(): Promise<void> {
             return { ok: true };
           }
           if (action !== 'update' && !(await confirmStopChats(NIGHTLY_CHANNEL.words.updateNow))) return { ok: false, cancelled: true, message: '' };
-          const info = readNightlyInfo({ resourcesPath: process.resourcesPath, appPath: app.getAppPath(), home: homedir(), userData }).build;
-          return startNightlyScript({ info, action, execPath: process.execPath, home: homedir() }) ? { ok: true } : { ok: false, message: NIGHTLY_CHANNEL.words.noScript };
+          // Ticket 1863: the new files are already in place: nothing for the script to swap.
+          if (action === 'apply' && !nightlyInfo().staged && nightlyInfo().swapped) { restartNightly(); return { ok: true }; }
+          if (action !== 'update') installConsent.grant();
+          if (startNightly(action)) return { ok: true };
+          installConsent.clear();
+          return { ok: false, message: NIGHTLY_CHANNEL.words.noScript };
         },
         seedNote: () => nightlySeedNote,
       },
@@ -1147,7 +1135,7 @@ async function main(): Promise<void> {
       rebuildMenu = () => Menu.setApplicationMenu(Menu.buildFromTemplate(buildAppMenuTemplate({
         appName: PRODUCT_NAME,
         platform: process.platform,
-        update: updater.getStatus(),
+        update: nightlyAwareUpdater.getStatus(),
         installUpdate: () => { restartInWindow(); },
         isDev: !app.isPackaged,
         send: sendMenuCommand,
@@ -1159,7 +1147,7 @@ async function main(): Promise<void> {
           const projectId = f === undefined ? undefined : windows.getState(f)?.activeProjectId;
           if (projectId) windows.reattach(projectId);
         },
-        checkForUpdates: () => updater.check({ manual: true }),
+        checkForUpdates: checkFromMenu,
         openExternal: (url) => { void shell.openExternal(url); },
       })));
       menuInstalled = true;

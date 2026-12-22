@@ -76,7 +76,21 @@ export interface WorkInfo { branch: string; folder: string; base: string; files:
 
 interface UndoRow { undoId: string; path: string; branch: string; repo: string; sessionId: string; at: number; lane: boolean }
 
+/** True when a git process has its working folder in one of `folders`. Unknown (lsof failed) counts as true. */
+export function gitProcessIn(folders: readonly string[]): Promise<boolean> {
+  const real = folders.map((f) => { try { return realpathSync(f); } catch { return f; } });
+  return new Promise((done) => {
+    execFile('lsof', ['-a', '-c', 'git', '-d', 'cwd', '-Fn'], { timeout: W.gitTimeoutMs, maxBuffer: W.maxBufferBytes }, (err, stdout, stderr) => {
+      // lsof exits 1 with nothing to say when no process matches.
+      if (err && !(err.code === 1 && String(stderr).trim() === '')) { done(true); return; }
+      done(String(stdout).split('\n').some((l) => l.startsWith('n') && real.some((f) => l.slice(1) === f || l.slice(1).startsWith(f + sep))));
+    });
+  });
+}
+
 export interface WorktreeDeps {
+  /** ticket 1867 (tests): is a git process working in one of these folders? */
+  gitBusy?: ((folders: readonly string[]) => Promise<boolean>) | undefined;
   db: Db;
   now: () => number;
   log: (msg: string, err?: unknown) => void;
@@ -224,13 +238,7 @@ export class WorktreeService {
     const copy = this.copyOf(sessionId);
     if (!copy) throw new Error(W.copy.notACopy);
     if (this.working(copy.path)) throw new Error(W.copy.working);
-    try {
-      await this.git(copy.path, ['add', '-A']);
-      const dirty = (await this.git(copy.path, ['status', '--porcelain'])).trim();
-      if (dirty) await this.git(copy.path, [...W.gitIdentity, 'commit', '--no-verify', '-m', W.wipMessage]);
-    } catch (e) {
-      throw new Error(`${W.copy.saveFailed} ${(e as Error).message}`);
-    }
+    await this.commitUnsaved(copy.path);
     const now = this.d.now();
     const repo = await this.repoRoot(copy.path);
     const shared = !copy.lane && (this.d.db.prepare('SELECT COUNT(*) AS n FROM chat_copies WHERE path = ? AND removed_at IS NULL AND session_id != ?').get(copy.path, sessionId) as { n: number }).n > 0;
@@ -317,7 +325,26 @@ export class WorktreeService {
     }
   }
 
+  /**
+   * ticket 1867: a git cut off in a copy leaves an empty index.lock that blocks every later clean-up. It is removed only when all hold:
+   * this is a linked worktree's own admin folder (never the person's main .git), the file is empty and older than `W.staleLockMs`, and
+   * no git process is working in the copy. Anything unsure leaves it.
+   */
+  private async clearStaleLock(path: string): Promise<void> {
+    try {
+      const admin = resolve(path, (await this.git(path, ['rev-parse', '--git-dir'])).trim());
+      if (!dirname(admin).endsWith(`${sep}worktrees`)) return;
+      const lock = join(admin, 'index.lock');
+      const found = lstatSync(lock);
+      if (!found.isFile() || found.size !== 0 || this.d.now() - found.mtimeMs < W.staleLockMs) return;
+      if (await (this.d.gitBusy ?? gitProcessIn)([path, admin])) return;
+      rmSync(lock);
+      this.d.log(`removed an old empty index.lock of the copy ${path}`);
+    } catch { /* no lock, or not readable: git says what is wrong */ }
+  }
+
   private async commitUnsaved(path: string): Promise<void> {
+    await this.clearStaleLock(path);
     try {
       await this.git(path, ['add', '-A']);
       if ((await this.git(path, ['status', '--porcelain'])).trim()) await this.git(path, [...W.gitIdentity, 'commit', '--no-verify', '-m', W.wipMessage]);
@@ -510,10 +537,15 @@ export class WorktreeService {
         try { at = statSync(row.path).mtimeMs; } catch { continue; }
       }
       if (at > cutoff) continue;
-      try { await this.remove(row.session_id); n += 1; } catch (e) { this.d.log('copy sweep skipped one', e); }
+      try { await this.remove(row.session_id); n += 1; this.skipLogged.delete(row.session_id); } catch (e) {
+        // ticket 1867: once per copy, not on every sweep.
+        if (!this.skipLogged.has(row.session_id)) { this.skipLogged.add(row.session_id); this.d.log('copy sweep skipped one', e); }
+      }
     }
     return n;
   }
+
+  private readonly skipLogged = new Set<string>();
 
   startSweep(): void {
     this.stopSweep();
