@@ -4,6 +4,7 @@ import { useClient } from '../store/context';
 import { IconButton, Tooltip } from '../ui';
 import { FoldChevron } from '../ui/Fold';
 import { setWorkerLinks } from './nest';
+import { useResync } from '../store/resync';
 
 /**
  * ticket 1329: the parts of a parent row in the sidebar tree (a lead chat with its workers, a try with its runs).
@@ -14,13 +15,14 @@ import { setWorkerLinks } from './nest';
 /** Keeps the worker links of this window fresh: read once, then again whenever the host says a chat's workers changed. Renders nothing. */
 export function NestEngine() {
   const client = useClient();
+  const sync = useResync('worker-links');
   useEffect(() => {
     let alive = true;
     const read = () => { client.call('orchestration.links', {}).then((r) => { if (alive) setWorkerLinks(r.rows); }, () => { if (alive) setWorkerLinks([]); }); };
     read();
     const off = client.on('orchestration.changed', read);
     return () => { alive = false; off(); };
-  }, [client]);
+  }, [client, sync]);
   return null;
 }
 

@@ -5,6 +5,7 @@ import { toast } from '../ui';
 import { requestRestart } from './restartSheetState';
 import { useUpdateStatus } from './UpdatePill';
 import { ageText, appReady, centreState, centreView, highlightsOf, progressOf, setCentre, useCentre, type CentreView } from './updateCentreState';
+import { useResync } from '../store/resync';
 
 const C = UPDATE_CENTRE;
 
@@ -30,12 +31,13 @@ export function UpdateCentreEngine() {
   const s = useCentre();
   const working = useIdx((st) => Object.values(st.sessions).some((x) => x.status === 'working' && !x.archived));
 
+  const sync = useResync('update-centre');
   useEffect(() => {
     let on = true;
     void client.call('agentUpdates.get', {}).then((agents) => { if (on) setCentre({ agents, agentsLoaded: true }); }).catch(() => undefined);
     const off = client.on('agentUpdates.changed', ({ state }) => setCentre({ agents: state, agentsLoaded: true }));
     return () => { on = false; off(); };
-  }, [client]);
+  }, [client, sync]);
 
   // Opening the popover or the dialog looks again, so the list is current.
   useEffect(() => {

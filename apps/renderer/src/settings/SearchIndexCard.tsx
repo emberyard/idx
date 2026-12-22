@@ -4,6 +4,7 @@ import type { SearchIndexStatus } from '../host/rpc';
 import { useClient } from '../store/context';
 import { Switch, toast } from '../ui';
 import { SettingRow } from './row';
+import { useCatchUp } from '../store/resync';
 
 const C = SEARCH.copy;
 
@@ -31,6 +32,7 @@ export function SearchIndexRow() {
     return client.call('search.status', {}).then((s) => { if (mine === epoch.current) setStatus(s); }, () => undefined);
   }, [client]);
   useEffect(() => { void refresh(); }, [refresh]);
+  useCatchUp('search-index', refresh);
   // While the first fill (or a rebuild) runs, the line follows it.
   useEffect(() => {
     if (status?.state !== 'building') return;

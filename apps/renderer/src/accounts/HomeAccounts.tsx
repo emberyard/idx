@@ -7,6 +7,7 @@ import { AccountIcon, StatusLine } from './parts';
 import { ShowAllButton, useCappedList } from '../ui/ListControls';
 import type { Profile } from '../host/rpc';
 import { TextLink } from '../ui';
+import { useResync } from '../store/resync';
 
 const accountText = (a: Profile): string => a.label;
 
@@ -24,13 +25,14 @@ export function HomeAccounts() {
   const nonce = useIdx((s) => s.claudeCheckNonce);
   const [statuses, setStatuses] = useState<Record<string, AccountStatus>>({});
   const ids = added.map((a) => a.id).join(',');
+  const sync = useResync('home-account-status');
   useEffect(() => {
     let live = true;
     for (const id of ids.split(',').filter(Boolean)) {
       client.call('account.status', { id }).then((st) => { if (live) setStatuses((cur) => ({ ...cur, [id]: st })); }, () => undefined);
     }
     return () => { live = false; };
-  }, [client, ids, nonce]);
+  }, [client, ids, nonce, sync]);
   // ticket 755: the New chat page lists only an account you can act on here (signed out or expired, with its Sign in). A fine account, or one the
   // app cannot check ("Not checked · run agy and look"), is not a line above the composer: Settings ▸ Accounts has every account and its state.
   const needs = useMemo(() => added.filter((a) => { const st = statuses[a.id]?.state; return st === 'not-signed-in' || st === 'expired'; }), [added, statuses]);

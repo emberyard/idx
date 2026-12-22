@@ -1,3 +1,4 @@
+import { watchConnection } from '../store/resync';
 import '../test/preloadMock';
 import { FILES_PANEL } from '#config';
 import { act, screen, waitFor } from '@testing-library/react';
@@ -69,7 +70,8 @@ describe('FilesView on a huge project (ticket 512)', () => {
     renderWithIdx(<FilesView projectId="p1" />, { client, state });
     expect(await screen.findByRole('alert')).toHaveTextContent('Connection closed');
     fail = false;
-    act(() => client.setStatus('open'));
+    watchConnection(client);
+    act(() => { client.setStatus('closed'); client.setStatus('open'); });
     expect(await screen.findByRole('tree', { name: 'Project files' })).toBeInTheDocument();
   });
 });

@@ -20,6 +20,7 @@ import { PhoneTailscaleSetup } from './PhoneTailscaleSetup';
 import { VoiceNotesCard } from './VoiceNotesCard';
 import { Row } from './parts';
 import { AdvancedFold, Section, SettingRow } from './row';
+import { useCatchUp } from '../store/resync';
 
 const C = PHONE_REMOTE.copy;
 const R = PHONE_RELAY.copy;
@@ -168,6 +169,7 @@ export function PhoneSettings() {
   }), [client]);
   // A phone.changed (or configure) that arrived first is newer than this load. Filling only while nothing else has spoken keeps the late status from wiping it.
   useEffect(() => { if (loaded.data) setStatus((prev) => prev ?? loaded.data); }, [loaded.data]);
+  useCatchUp('phone-settings', async () => { setStatus(await client.call('phone.status', {})); });
   // Review D-4: a code shown here lives only while it is on screen. Hidden (Hide, a phone paired, expired, phone access off), the page
   // closed, or the window gone: the Mac drops it at once, so a photo of a closed screen pairs nothing. A new one is made on return.
   const held = useRef(false);

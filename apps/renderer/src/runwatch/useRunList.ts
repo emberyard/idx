@@ -2,6 +2,7 @@ import { RUN_WATCH } from '@idx/protocol/config-run-watch';
 import type { RunFlag, RunList } from '@idx/protocol/run-watch';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useClient } from '../store/context';
+import { useCatchUp } from '../store/resync';
 
 /**
  * ticket 1604: the host's one "running now" list, read once and again whenever the host says it changed (`running.changed`, debounced there) and on a slow
@@ -21,6 +22,7 @@ export function useRunList(): { list: RunList | null; reload(): void } {
     const t = window.setInterval(reload, RUN_WATCH.uiRefreshMs * 6);
     return () => { live.current = false; off(); window.clearInterval(t); };
   }, [client, reload]);
+  useCatchUp('running-list', () => reload());
   return { list, reload };
 }
 

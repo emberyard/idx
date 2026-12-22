@@ -6,6 +6,7 @@ import { useLab } from '../store/labs';
 import { useClient, useIdx } from '../store/context';
 import { isMetered } from '../store/profiles';
 import { TextLink } from '../ui';
+import { useResync } from '../store/resync';
 
 
 const dismissKey = (kind: string, day: string): string => `idx.spend.dismissed.${kind}.${day}`;
@@ -24,6 +25,7 @@ export function SpendBanner({ profileId, sessionId = null }: { profileId: string
   const [alert, setAlert] = useState<ReturnType<typeof spendAlerts>[number] | null>(null);
   const [hidden, setHidden] = useState(false);
   const active = lab.state !== 'off' && metered;
+  const sync = useResync('spend-banner');
   useEffect(() => {
     if (!active) { setAlert(null); return; }
     let live = true;
@@ -39,7 +41,7 @@ export function SpendBanner({ profileId, sessionId = null }: { profileId: string
     void read();
     const t = setInterval(() => void read(), SPEND_ALERTS.refreshMs);
     return () => { live = false; clearInterval(t); };
-  }, [active, client, sessionId]);
+  }, [active, client, sessionId, sync]);
   if (!active || alert === null || hidden) return null;
   const C = SPEND_ALERTS.copy.banner;
   return (

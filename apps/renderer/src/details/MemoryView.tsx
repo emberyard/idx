@@ -6,6 +6,7 @@ import { relativeAge, plainWhen } from '../lib/format';
 import { errorMessage } from '../lib/useAsync';
 import { useActions, useClient, useIdxStore } from '../store/context';
 import { Button, IconButton, Segmented, Textarea, TextLink, toast, Tooltip, Truncate } from '../ui';
+import { useResync } from '../store/resync';
 
 type Scope = 'chat' | 'project';
 
@@ -15,11 +16,12 @@ function ForkLinksRow({ sessionId, projectId, nonce }: { sessionId: string; proj
   const actions = useActions();
   const store = useIdxStore();
   const [links, setLinks] = useState<ForkLinks | null>(null);
+  const sync = useResync('memory-forks');
   useEffect(() => {
     let live = true;
     client.call('context.forks', { chatId: sessionId }).then((r) => { if (live) setLinks(r); }, () => { if (live) setLinks(null); });
     return () => { live = false; };
-  }, [client, sessionId, nonce]);
+  }, [client, sessionId, nonce, sync]);
   if (!links || (!links.parent && links.children.length === 0)) return null;
   const cli = (k: string): string => CLI_MARK.names[k as keyof typeof CLI_MARK.names] ?? k;
   const open = (sid: string) => void actions.openChat(store.getState().sessions[sid]?.projectId ?? projectId, sid);
@@ -127,6 +129,7 @@ export function MemoryView({ sessionId, projectId }: { sessionId: string; projec
   const [error, setError] = useState<string | null>(null);
   const [nonce, setNonce] = useState(0);
   const reload = useCallback(() => setNonce((n) => n + 1), []);
+  const entriesSync = useResync('memory-entries');
   useEffect(() => {
     let live = true;
     setError(null);
@@ -135,7 +138,7 @@ export function MemoryView({ sessionId, projectId }: { sessionId: string; projec
       (e) => { if (live) setError(`${CHAT_MEMORY.copy.failed} ${errorMessage(e)}`.trim()); },
     );
     return () => { live = false; };
-  }, [client, sessionId, projectId, scope, nonce]);
+  }, [client, sessionId, projectId, scope, nonce, entriesSync]);
   useEffect(() => client.on('context.changed', (p) => {
     if (p.sessionId === sessionId || (scope === 'project' && p.projectId === projectId)) reload();
   }), [client, sessionId, projectId, scope, reload]);

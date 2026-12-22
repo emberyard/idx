@@ -5,6 +5,7 @@ import type { ClaudeSignInCandidate, FolderValidation } from '../host/rpc';
 import { cn } from '../lib/cn';
 import { useActions, useClient } from '../store/context';
 import { Button, Fold, Input, Listbox, Loader, toast } from '../ui';
+import { useResync } from '../store/resync';
 
 const S = CLAUDE_SIGNINS.copy;
 const MARK = { ok: '✓', warn: '!', block: '✕' } as const;
@@ -27,12 +28,13 @@ export function useClaudeSignIns(enabled: boolean): { list: ClaudeSignInCandidat
   const client = useClient();
   const [list, setList] = useState<ClaudeSignInCandidate[] | null>(null);
   const [failed, setFailed] = useState(false);
+  const sync = useResync('claude-sign-ins');
   useEffect(() => {
     if (!enabled) return;
     let live = true;
     client.call('account.claudeSignIns', {}).then((r) => { if (live) setList(r); }, () => { if (live) { setList([]); setFailed(true); } });
     return () => { live = false; };
-  }, [client, enabled]);
+  }, [client, enabled, sync]);
   return { list, failed };
 }
 

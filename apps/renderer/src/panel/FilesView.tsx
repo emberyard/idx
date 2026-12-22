@@ -34,6 +34,7 @@ import type { FileNode } from '../host/rpc';
 import type { GitFileState } from '#config';
 import { usePaneStore } from '../panes/paneStore';
 import { treeWant } from './filesFit';
+import { useResync, useCatchUp } from '../store/resync';
 
 /** Ticket 1786: the filter's last listing per project, reused for FILES_PANEL.scanReuseMs unless a file changed (or a Try again asked for a new one). */
 type Scan = { entries: FileNode[]; truncated: boolean; limit?: 'entries' | 'time' | undefined; timedOut?: boolean };
@@ -100,11 +101,6 @@ export function FilesView({ projectId }: { projectId: string }) {
     setOverlay(null);
   }, [tree.data]);
 
-  // ticket 512: a listing that failed because the host was restarted (Connection closed) loads again by itself once the host is back.
-  const failed = tree.status === 'error';
-  const retryTree = tree.retry;
-  useEffect(() => (failed ? client.onStatus((st) => { if (st === 'open') retryTree(); }) : undefined), [client, failed, retryTree]);
-
   // The host's watcher is refcounted per root: hold it while this view is mounted. ticket 512: it watches the root level plus the folders
   // open here (`openDirs`, below), under a budget; `fallback` = the project is too big to watch fully, so folders refresh when opened
   // and when the window gets focus, and one calm line says so.
@@ -113,6 +109,7 @@ export function FilesView({ projectId }: { projectId: string }) {
   const [openDirs, setOpenDirs] = useState<string[]>([]);
   const openDirsRef = useRef<string[]>([]);
   openDirsRef.current = openDirs;
+  const sync = useResync('files-watch');
   useEffect(() => {
     if (!root) return;
     let live = true;
@@ -153,7 +150,7 @@ export function FilesView({ projectId }: { projectId: string }) {
       if (settled) release();
       else void started.finally(release);
     };
-  }, [client, root, owner]);
+  }, [client, root, owner, sync]);
   const openKey = openDirs.join('\n');
   useEffect(() => {
     if (!root) return;
@@ -161,7 +158,7 @@ export function FilesView({ projectId }: { projectId: string }) {
       void client.call('files.watchDirs', { root, owner, dirs: openDirsRef.current }).then((r) => { const f = (r as { fallback?: 'budget' | 'emfile' | null } | undefined)?.fallback; if (f !== undefined) setFallback(f); }).catch(() => {});
     }, FILES_PANEL.watchDirsDebounceMs);
     return () => clearTimeout(t);
-  }, [client, root, owner, openKey]);
+  }, [client, root, owner, openKey, sync]);
   // Fallback: nothing tells us a folder changed, so look again when the user comes back to the window.
   useEffect(() => {
     if (!fallback) return;
@@ -175,12 +172,13 @@ export function FilesView({ projectId }: { projectId: string }) {
   // and after a full re-list; `known: false` (no repository, git missing or too slow) shows no mark at all.
   const [gitFiles, setGitFiles] = useState<Record<string, GitFileState> | null>(null);
   const [gitGen, setGitGen] = useState(0);
+  const gitSync = useResync('files-git');
   useEffect(() => {
     if (!root) return undefined;
     let live = true;
     void client.call('files.gitStatus', { root }).then((r) => { if (live) setGitFiles(r.known ? r.files : null); }).catch(() => { if (live) setGitFiles(null); });
     return () => { live = false; };
-  }, [client, root, gitGen, version]);
+  }, [client, root, gitGen, version, gitSync]);
   useEffect(() => {
     if (!root) return undefined;
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -225,6 +223,7 @@ export function FilesView({ projectId }: { projectId: string }) {
     [root, scanGen, filtering],
   );
   useEffect(() => client.on('files.changed', (e) => { if (e.root === root && e.changes.length > 0) scanCacheOf(client).delete(root); }), [client, root]);
+  useCatchUp('file-scans', () => { scanCacheOf(client).delete(root); });
   const matches = useMemo(() => {
     if (!filtering || !all.data) return [];
     const q = query.trim();
