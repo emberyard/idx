@@ -1,3 +1,4 @@
+import { HOST_STALLED_KILL_MS } from '@idx/protocol/config-desktop';
 import type { Log } from '../log';
 import type { HostCommand } from '../paths';
 import { Backoff } from './backoff';
@@ -47,6 +48,8 @@ export interface SupervisorDeps {
   onMissedPing?: (() => void) | undefined;
   /** IDX-1601: what is known about why the host stopped answering (the host's own stall line, the calls this app waits on); added to the kill log line. Never throws. */
   stallNote?: (() => string) | undefined;
+  /** IDX-1861: has the host itself reported a blocked event loop lately? It then gets `stalledKillMs`, not just `pingMaxMisses`. */
+  stalled?: (() => boolean) | undefined;
   /**
    * IDX-549: an exit code that restarting cannot fix (the host refused a database that needs the person: exit 78). The
    * supervisor then does NOT restart, and `onFatal` / `fatalNext()` tell the app, which shows the Recovery screen.
@@ -68,6 +71,8 @@ export interface SupervisorOptions {
   stableResetMs: number;
   pingIntervalMs: number;
   pingMaxMisses: number;
+  /** IDX-1861: how long a host that reported a stall may leave pings unanswered before it is killed (default `HOST_STALLED_KILL_MS`). */
+  stalledKillMs?: number | undefined;
   stopGraceMs: number;
   /** IDX-49: after the Mac wakes, the watchdog waits this long before pinging again. */
   resumeGraceMs: number;
@@ -92,6 +97,10 @@ export class HostSupervisor {
   private endpoint: HostEndpoint | undefined;
   private readyAt: number | null = null;
   private misses = 0;
+  /** IDX-1861: when the first ping of the current run of misses was sent. */
+  private silentSince = 0;
+  /** IDX-1861: the "busy, waiting longer" line was written for the current run of misses. */
+  private waitingLogged = false;
   private pinging = false;
   private pingTimer: ReturnType<typeof setInterval> | null = null;
   /** IDX-49: the Mac is asleep (powerMonitor 'suspend'): no pings, nothing counts as a miss. */
@@ -444,13 +453,8 @@ export class HostSupervisor {
     this.pingTimer = null;
   }
 
-  /**
-   * Watchdog tick. A hung-but-alive host keeps its pid and port, so only an unanswered ping reveals it:
-   * after `pingMaxMisses` consecutive misses it is SIGKILLed and goes through the normal restart/backoff path.
-   */
-  private async pingOnce(): Promise<void> {
-    const endpoint = this.endpoint;
-    if (endpoint === undefined || this.stopping || this.pinging || this.asleep) return; // never stack pings
+  /** One ping of `endpoint`; null when the answer proves nothing (the host changed, or the Mac slept or woke meanwhile: IDX-49). */
+  private async pingCurrent(endpoint: HostEndpoint): Promise<boolean | null> {
     const epoch = this.pingEpoch;
     this.pinging = true;
     let ok: boolean;
@@ -459,13 +463,44 @@ export class HostSupervisor {
     } finally {
       this.pinging = false;
     }
-    if (this.endpoint !== endpoint || this.stopping) return; // host changed while we waited
-    if (epoch !== this.pingEpoch || this.asleep) return; // IDX-49: the Mac slept (or woke) mid-ping: it proves nothing
+    if (this.endpoint !== endpoint || this.stopping) return null;
+    if (epoch !== this.pingEpoch || this.asleep) return null;
+    return ok;
+  }
+
+  /**
+   * Watchdog tick. A hung-but-alive host keeps its pid and port, so only an unanswered ping reveals it:
+   * after `pingMaxMisses` consecutive misses (`stalledKillMs` when the host reported a stall) and one last unanswered ping it is
+   * SIGKILLed and goes through the normal restart/backoff path.
+   */
+  private async pingOnce(): Promise<void> {
+    const endpoint = this.endpoint;
+    if (endpoint === undefined || this.stopping || this.pinging || this.asleep) return; // never stack pings
+    const sentAt = this.deps.now();
+    const ok = await this.pingCurrent(endpoint);
+    if (ok === null) return;
     if (ok) { this.misses = 0; return; }
+    if (this.misses === 0) { this.silentSince = sentAt; this.waitingLogged = false; }
     this.misses += 1;
     this.deps.log('warn', `host missed ping ${this.misses}/${this.opts.pingMaxMisses}`);
     try { this.deps.onMissedPing?.(); } catch { /* observability never breaks the watchdog */ }
     if (this.misses < this.opts.pingMaxMisses) return;
+    // IDX-1861: a host that said it is blocked is busy, not gone: it gets much longer.
+    const longLimit = this.opts.stalledKillMs ?? HOST_STALLED_KILL_MS;
+    let stalled = false;
+    try { stalled = this.deps.stalled?.() ?? false; } catch { /* an unreadable log means today's limit */ }
+    if (stalled && this.deps.now() - this.silentSince < longLimit) {
+      if (!this.waitingLogged) this.deps.log('warn', `host reported a stall; waiting up to ${longLimit}ms before a restart`);
+      this.waitingLogged = true;
+      return;
+    }
+    const last = await this.pingCurrent(endpoint);
+    if (last === null) return;
+    if (last) {
+      this.deps.log('info', `host answered the last ping after ${this.misses} missed; not restarting it`);
+      this.misses = 0;
+      return;
+    }
     let note = '';
     try { note = this.deps.stallNote?.() ?? ''; } catch { /* a note never stops the restart */ }
     this.deps.log('error', `host unresponsive after ${this.misses} pings; kill -9 and restart${note ? ` (${note})` : ''}`);

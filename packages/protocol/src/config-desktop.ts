@@ -14,6 +14,11 @@ export const HOST_LOCK_POLL_MS = 100;
 export const HOST_PING_INTERVAL_MS = 5_000;
 export const HOST_PING_TIMEOUT_MS = 3_000;
 export const HOST_PING_MAX_MISSES = 3;
+/**
+ * IDX-1861: a host whose own stall watch said lately that its event loop is blocked is busy, not dead: it is killed only after this long
+ * without an answered ping. A host with no stall report is killed after `HOST_PING_MAX_MISSES`. Either way one last ping is tried first.
+ */
+export const HOST_STALLED_KILL_MS = 60_000;
 export const HOST_RESTART_BASE_MS = 500;
 export const HOST_RESTART_MAX_MS = 30_000;
 export const HOST_STABLE_RESET_MS = 60_000;
