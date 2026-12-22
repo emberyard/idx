@@ -38,7 +38,7 @@ import { poppedSession } from '../store/selectors';
 import { useChatFocused, useChatScope, useChatSessionId } from '../store/chatScope';
 import { PoppedOutStub } from '../views/PoppedOutStub';
 import { EMPTY_MESSAGES, EMPTY_PERMISSIONS } from '../store/store';
-import { type DragEvent, useEffect, useMemo, useRef, useState } from 'react';
+import { type DragEvent, lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { RewindPanel } from '../rewind/RewindPanel';
 import { useRewind } from '../rewind/rewindStore';
 import { FindBar } from '../chat/FindBar';
@@ -65,6 +65,9 @@ import { MasterDigest } from '../master/MasterDigest';
 import { MasterWorkerAsks } from '../master/MasterWorkerAsks';
 import { useMasterHere } from '../master/useMaster';
 import { mayMoveFocus } from '../ui/focusPolicy';
+
+/** Loaded with the first chat that shows text: nothing to quote before that, and the first window's script has a size budget. */
+const QuoteSelection = lazy(() => import('../chat/QuoteSelection').then((m) => ({ default: m.QuoteSelection })));
 
 export function ChatView() {
   const projectId = useIdx((s) => s.activeProjectId);
@@ -241,6 +244,7 @@ export function ChatView() {
       {facts && sessionId ? <FactsCard key={`facts-${sessionId}`} sessionId={sessionId} beside={factsBeside} /> : null}
       <div style={factsPad} className={cn('group/thread relative flex min-h-0 flex-col', (home && !draftSending) || (centred && !sessionId) ? 'flex-initial' : 'flex-1 basis-0')}>
         {!centred && findOpen ? <FindBar key={find} scope={scroller} version={messages} onClose={() => { setFindOpen(false); actions.focusComposer(); }} /> : null}
+        {sessionId && !centred ? <Suspense fallback={null}><QuoteSelection scroller={scroller} sessionId={sessionId} focused={focused} /></Suspense> : null}
         <div ref={scroller} data-transcript-scroller
           className={cn('min-h-0 overflow-y-auto [overflow-anchor:none]', (home && !draftSending) || (centred && !sessionId) ? 'flex-initial' : 'flex-1 basis-0', // ticket 1880: `safe`: a short exchange taller than the window starts at the top and scrolls; plain `justify-end` pushed its beginning above the top, out of reach.
             (centred || hug) && 'flex flex-col justify-end-safe')}>

@@ -1136,6 +1136,8 @@ export const methods = {
 
   'attention.list': { params: Empty, result: z.array(Attention) },
   'attention.dismiss': { params: z.object({ sessionId: Id }), result: Ok },
+  /** ticket 1879: give a quiet chat its New reply mark again. Refused (nothing changes) for a chat that works or waits on the person. */
+  'attention.markUnread': { params: z.object({ sessionId: Id }), result: Ok },
   /** IDX-729 (Labs ▸ Orchestration): child chats under a main chat. `board` is read-only; `delegate` starts or queues one child (or asks first); `stop` ends one child; `collect` returns the stored result. */
   'orchestration.board': { params: z.object({ mainId: Id }), result: OrchBoard },
   'orchestration.delegate': { params: OrchDelegateParams, result: OrchDelegateResult },
@@ -1553,6 +1555,8 @@ export const methods = {
   ...masterMethods,
   ...asksMethods,
   /** The app reports what a browser drive did. */
+  /** ticket 1879: what the app did with a `ui.openChat`: switched to it, or left the person alone and put a notice up. */
+  'ui.openChatResult': { params: z.object({ requestId: Id, outcome: z.enum(['opened', 'noticed']) }), result: Ok },
   'browser.driveResult': { params: BrowserDriveResultParams, result: Ok },
 } as const satisfies Record<string, MethodSpec>;
 

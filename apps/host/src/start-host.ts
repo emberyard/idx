@@ -50,6 +50,7 @@ import { LibrarySearch } from './search/library-search.js';
 import { registerYantraImport } from './yantra-import/index.js';
 import { DraftEdit } from './composer/draft-edit.js';
 import { BrowserDriveHub } from './browser-drive.js';
+import { OpenChatHub } from './open-chat.js';
 import { phonePushBadge } from './phone/phone-badge.js';
 import { PhoneService } from './phone/phone-service.js';
 import { assembleOverview, liveServers, mcpNames, probeClis } from './connections/overview.js';
@@ -1476,6 +1477,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     asks, changed: () => deps.broadcast('work.changed', { itemIds: [], at: now() }),
   });
   masterFreshRef = masterFresh;
+  const openChatAsk = new OpenChatHub({ broadcast: (event) => deps.broadcast('ui.openChat', event) });
   const browserDrive = new BrowserDriveHub({ broadcast: (event) => deps.broadcast('browser.drive', event) });
   const acpAgents = new AcpAgentService({ db, now, profiles });
   // IDX-1399: agents and jobs a chat started on its own (they carry its IDX_CHAT_ID), outside its CLI and the jobs IDX already watches.
@@ -1518,7 +1520,11 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     flagged: (e) => deps.broadcast('running.flag', e),
   });
   runWatch.start();
-  registerCoreHandlers(server, { settingsChanged: (keys) => deps.broadcast('settings.changed', { keys, settings: settings.get() }), work, master, asks, masterFresh, browserDrive, supervisor, runWatch, profiles, accounts, projects, windows, views, attention, sessions, worktrees: copies, settings, rules, appMemory, layered, intel, secrets, claudeCli, geminiCli, grokCli, cursorCli, kimiCli, codexCli, codexSafety, opencodeCli, dshCli, metrics, usage, incidents, signals, usageSamples, macActivity, usageMonitor, lastingUsage, smoke: { store: smokeStore }, time, usageTimeline, presence: macPresence, outside, recall, library, outputs, safety, labs, projectCards, syncCheck, foundFolders, bgAgents, frecency, compare, links, voice, git: gitService, pr: prService, memory, contextChanges, contextIntel, acpAgents, contextReview: (p) => {
+  registerCoreHandlers(server, { settingsChanged: (keys) => deps.broadcast('settings.changed', { keys, settings: settings.get() }), work, master, asks, masterFresh, browserDrive, openChatAsk, markUnread: (id) => {
+    const s = snoozeStore.getSession(id);
+    // Asked for, not finished: a notice still owed for this chat is not paid because of the mark.
+    if (s && !s.archived && attention.markUnread(s)) finishNotices.forget(id);
+  }, supervisor, runWatch, profiles, accounts, projects, windows, views, attention, sessions, worktrees: copies, settings, rules, appMemory, layered, intel, secrets, claudeCli, geminiCli, grokCli, cursorCli, kimiCli, codexCli, codexSafety, opencodeCli, dshCli, metrics, usage, incidents, signals, usageSamples, macActivity, usageMonitor, lastingUsage, smoke: { store: smokeStore }, time, usageTimeline, presence: macPresence, outside, recall, library, outputs, safety, labs, projectCards, syncCheck, foundFolders, bgAgents, frecency, compare, links, voice, git: gitService, pr: prService, memory, contextChanges, contextIntel, acpAgents, contextReview: (p) => {
     const allowed = labs.allows(CONTEXT_REVIEW.labId, { projectId: p.projectId }) && labs.allows(CONTEXT_CHANGES.labId, { projectId: p.projectId });
     let projectPath: string | null = null;
     try { projectPath = projects.get(p.projectId).path; } catch { projectPath = null; }
@@ -1736,7 +1742,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     masterOn: () => labs.allows(MASTER_CHAT.labId),
     masterOf: (id) => { const r = master.restrictionFor(id); return r === null ? null : r.instructions === MASTER_CHAT.appMaster.instructions ? 'all' : 'project'; },
     // IDX-932: tools act through the same methods the app's windows call; "show on the Mac" goes to desktop main as an event.
-    rpc: (method, params) => server.invoke(method, params), reveal: (p) => server.broadcast('ui.openChat', p), attachToBox: (p) => server.broadcast('ui.chatAttach', p), showFile: (p) => server.broadcast('ui.revealFile', p), foldProjects: (p) => server.broadcast('ui.sidebarProjectsFold', p), recall,
+    rpc: (method, params) => server.invoke(method, params), reveal: (p) => openChatAsk.ask(p), attachToBox: (p) => server.broadcast('ui.chatAttach', p), showFile: (p) => server.broadcast('ui.revealFile', p), foldProjects: (p) => server.broadcast('ui.sidebarProjectsFold', p), recall,
     // IDX-1747: a chat changed a setting; every window shows one line with Undo (the plain settings.changed from settings.set came first).
     settingChangedBy: (p) => deps.broadcast('settings.changed', { ...p, settings: settings.get() }),
     // IDX-1271: verified callers, the audit, app-owned memory and the orchestration queue for lead agents.

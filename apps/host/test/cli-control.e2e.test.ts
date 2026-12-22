@@ -120,7 +120,7 @@ describe('IDX-932 CLI control surface on a real host', { timeout: 30_000 }, () =
 
     await r.data('idx_chat_open', { chatId });
     await new Promise((res) => setTimeout(res, 50));
-    expect(opened).toEqual([{ projectId: project.id, sessionId: chatId }]);
+    expect(opened).toEqual([expect.objectContaining({ projectId: project.id, sessionId: chatId })]);
     const log = (await r.app.call('mcp.state', {})).changes.map((c) => c.tool);
     expect(log).toEqual(['idx_chat_open', 'idx_chat_archive', 'idx_approval_answer', 'idx_chat_send', 'idx_chat_create']);
   });

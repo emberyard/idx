@@ -233,6 +233,10 @@ export interface HostServices {
   agentPresence?: AgentPresence | undefined;
   /** The app reports what a browser drive did. Absent when nothing is listening. */
   browserDrive?: { answer(p: BrowserDriveResult): void } | undefined;
+  /** ticket 1879: give a chat its New reply mark again. */
+  markUnread?: ((sessionId: string) => void) | undefined;
+  /** ticket 1879: the app says what it did with a `ui.openChat`. */
+  openChatAsk?: { answer(requestId: string, outcome: 'opened' | 'noticed'): void } | undefined;
   /** IDX-1747: tells every window that host settings changed (`settings.changed`). Absent in old test wiring. */
   settingsChanged?: ((keys: string[]) => void) | undefined;
 }
@@ -894,6 +898,7 @@ export function registerCoreHandlers(
   server.handle('session.messages', (p) => s.sessions.messages(p.id, { beforeTs: p.beforeTs, beforeId: p.beforeId, limit: p.limit, live: true }));
 
   server.handle('attention.list', () => s.attention.list());
+  server.handle('attention.markUnread', (p) => { s.markUnread?.(p.sessionId); return ok; });
   server.handle('attention.dismiss', (p) => {
     s.attention.dismiss(p.sessionId);
     return ok;
@@ -1066,5 +1071,6 @@ export function registerCoreHandlers(
     void s.agentPresence?.refresh().catch(() => undefined); // ticket 1384: a new PATH can add or remove an agent
     return status;
   });
+  server.handle('ui.openChatResult', (p) => { s.openChatAsk?.answer(p.requestId, p.outcome); return ok; });
   server.handle('browser.driveResult', (p) => { s.browserDrive?.answer(p); return ok; });
 }

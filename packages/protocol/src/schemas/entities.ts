@@ -1158,6 +1158,8 @@ export const Attention = z.object({
   summary: z.string().optional(),
   /** IDX-1627: the failed background job this `error` item is about (so Tell the agent / View log act on that job). */
   jobId: z.string().optional(),
+  /** ticket 1879: a `done` item the person asked for (Mark unread): it stays until the chat is opened again. */
+  marked: z.boolean().optional(),
   /** IDX-1627: that job's plain name (for Tell the agent). */
   jobName: z.string().optional(),
 });
