@@ -217,6 +217,6 @@ describe('Chat menu agrees with the chat actions table (ticket 529)', () => {
   it('Retry last answer, Rewind… and Stop chat have no key and send their own commands', () => {
     const { sent, items } = setup();
     for (const r of rows.filter((x) => x.command)) (items.find((i) => i.label === menuBarLabel(r.label))?.click as () => void)();
-    expect(sent).toEqual(['chat-retry', 'chat-rewind', 'chat-stop']);
+    expect(sent).toEqual(['chat-retry', 'chat-rewind', 'chat-stop', 'chat-mark-unread']);
   });
 });

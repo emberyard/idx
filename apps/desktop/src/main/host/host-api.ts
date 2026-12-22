@@ -218,7 +218,7 @@ export class HostConnection implements HostApi {
   private readonly secretsListeners = new Set<(s: SecretsStatus) => void>();
   private readonly keepAwakeListeners = new Set<(w: KeepAwakeWork) => void>();
   private readonly disconnectListeners = new Set<() => void>();
-  private readonly openChatListeners = new Set<(p: { projectId: string; sessionId?: string | undefined }) => void>();
+  private readonly openChatListeners = new Set<(p: { projectId: string; sessionId?: string | undefined; requestId?: string | undefined }) => void>();
   private readonly browserDriveListeners = new Set<(req: BrowserDriveEvent) => void>();
   private readonly phoneFindListeners = new Set<(r: PhoneFindAsk | null) => void>();
   private readonly finishedListeners = new Set<(n: { sessionId: string; projectId: string; body: string }) => void>();
@@ -253,9 +253,9 @@ export class HostConnection implements HostApi {
     }));
     // IDX-932: a CLI asked (through the CLI server) to show a chat or project; main opens it like a notification click.
     this.unsubs.push(client.on('ui.openChat', (raw) => {
-      const p = raw as { projectId?: unknown; sessionId?: unknown };
+      const p = raw as { projectId?: unknown; sessionId?: unknown; requestId?: unknown };
       if (typeof p.projectId !== 'string') return;
-      const out = { projectId: p.projectId, ...(typeof p.sessionId === 'string' ? { sessionId: p.sessionId } : {}) };
+      const out = { projectId: p.projectId, ...(typeof p.sessionId === 'string' ? { sessionId: p.sessionId } : {}), ...(typeof p.requestId === 'string' ? { requestId: p.requestId } : {}) };
       for (const cb of this.openChatListeners) {
         try { cb(out); } catch { /* a listener must not break the others */ }
       }
@@ -295,7 +295,7 @@ export class HostConnection implements HostApi {
   }
 
   /** IDX-932: show this chat (or project) on the Mac, asked by a CLI through the CLI server. */
-  onOpenChat(cb: (p: { projectId: string; sessionId?: string | undefined }) => void): () => void {
+  onOpenChat(cb: (p: { projectId: string; sessionId?: string | undefined; requestId?: string | undefined }) => void): () => void {
     this.openChatListeners.add(cb);
     return () => { this.openChatListeners.delete(cb); };
   }
@@ -320,6 +320,11 @@ export class HostConnection implements HostApi {
   onBrowserDrive(cb: (req: BrowserDriveEvent) => void): () => void {
     this.browserDriveListeners.add(cb);
     return () => { this.browserDriveListeners.delete(cb); };
+  }
+
+  /** ticket 1879 */
+  async openChatResult(p: { requestId: string; outcome: 'opened' | 'noticed' }): Promise<void> {
+    await this.call('ui.openChatResult', p);
   }
 
   async browserDriveResult(p: BrowserDriveResult): Promise<void> {

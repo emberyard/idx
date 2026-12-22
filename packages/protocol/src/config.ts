@@ -3449,8 +3449,13 @@ export const CHAT_ACTIONS = {
   bringBack: { label: 'Bring back', on: ['header', 'sidebar', 'palette'] },
   /** IDX-1132: one chat, on demand, even if it has been idle. */
   summarise: { label: 'Summarise this chat', on: ['header', 'sidebar', 'palette'] },
+  /** ticket 1879: the New reply mark again, until the chat is opened next. Never Needs you, no notice. */
+  markUnread: { label: 'Mark unread', command: 'chat-mark-unread', on: ALL_SURFACES },
   /** Words for a dimmed action: the reason on hover and focus. */
   reasons: {
+    alreadyUnread: 'It is already unread',
+    markUnreadFailed: "Couldn't mark it unread",
+    waitingOnYou: 'It is waiting on you',
     nothingToFork: 'Nothing to fork yet',
     /** IDX-1269: the Fork row of an agent that cannot copy a chat itself: the app opens a new chat on the same agent with a summary of this one. */
     forkBySummary: (cli: string): string => `New ${cli} chat from a summary of this one`,
@@ -3499,7 +3504,7 @@ export const CHAT_MENU = {
    * IDX-1600: the header and sidebar chat menus. Top rows in three groups (This chat, View, Work), then the header's Panels group, then ONE row that
    * opens the command palette on this chat's actions. Everything the old More list held is in that palette, with the same words and keys.
    */
-  topRows: 10,
+  topRows: 11,
   groups: { chat: 'This chat', view: 'View', work: 'Work' },
   panels: 'Panels',
   phone: 'Phone',
@@ -4562,6 +4567,8 @@ export const PROJECT_ACCENT = {
  */
 export const FOLDER_DROP = {
   ownerAttr: 'data-drop-owner',
+  /** ticket 1879: a sidebar chat row takes files (a folder still opens as a project). */
+  rowOwner: 'chat-row',
   overlay: 'Drop a folder to open it as a project',
   overlayHint: 'It opens as a project in this window.',
   fileHint: 'Drop onto the message box to attach',
@@ -7604,6 +7611,54 @@ export type OpenLinkWay = 'panel' | 'browser';
 
 /** Desktop attention (notifications, Dock). */
 /** IDX-1883: one notice per message the person sent, and one notice per chat in Notification Center. */
+/**
+ * ticket 1879: a chat's `idx_chat_open` never jumps in front of someone. With a typing key pressed in an app window in the last
+ * `recentTypingMs`, or another app in front, nothing is switched: one notice for that chat, and a click on it opens it.
+ */
+export const OPEN_CHAT_ASK = {
+  recentTypingMs: 5_000,
+  /** How long the host waits for the app to say what it did. */
+  waitMs: 3_000,
+  copy: {
+    title: (chat: string): string => `An agent wants to show you \u201c${chat}\u201d`,
+    projectTitle: (project: string): string => `An agent wants to show you ${project}`,
+    body: 'Nothing was switched. Click to open it.',
+    open: 'Open',
+    chatFallback: 'a chat',
+    projectFallback: 'a project',
+    /** The tool's own answer, by what happened. */
+    noticed: 'Not switched: the person is typing or another app is in front. A notice is up; clicking it opens it.',
+    unconfirmed: 'The app did not answer, so nothing is known to have been shown.',
+  },
+} as const;
+
+/** ticket 1879: text selected in a reply goes into the message box as a Markdown quote, above the caret. */
+export const QUOTE = {
+  button: 'Quote',
+  menuLabel: 'Selected text',
+  menuQuote: 'Quote in message',
+  menuCopy: 'Copy',
+  copied: 'selection',
+  nothing: 'Select text in a reply first',
+  shellMode: 'Leave shell mode to quote',
+  /** Space between the selection and the button, px. */
+  gap: 6,
+} as const;
+
+/** ticket 1879: send and move on. The words for a send that failed after the person had already moved to the next chat. */
+export const SEND_AND_NEW = {
+  notSent: (chat: string): string => `Not sent in \u201c${chat}\u201d`,
+  open: 'Open chat',
+  notStarted: "The new chat didn't start",
+  backInBox: 'Your message is back in the message box.',
+} as const;
+
+/** ticket 1879: files dropped on a sidebar chat row. */
+export const DROP_ON_ROW = {
+  terminalOnly: 'This chat runs in a terminal, so it has no message box to attach to.',
+  elsewhere: 'This chat is open in another window. Drop the file there.',
+} as const;
+
 export const FINISH_NOTICE = {
   /** The chat must be quiet (no turn, helper, worker or job) this long before "finished" is told. */
   settleMs: 15_000,
@@ -7633,6 +7688,8 @@ export const ATTENTION = {
    * focused window for `seenAfterMs`; unread/waiting chats count in the Dock badge and the window title; a notification goes out
    * only when he is NOT looking at that chat (window unfocused, or another chat/project in front).
    */
+  /** ticket 1879: the settings row that lists the chats marked unread. */
+  markedKey: 'attention.marked',
   seenAfterMs: 700,
   /** A notification line leads with the chat's title, cut to this many characters. */
   titleMax: 48,
@@ -10185,6 +10242,7 @@ export const SHORTCUTS = [
   // IDX-541: runs the last shell block of the last answer in a project terminal (an option-command key that was free). A risky text still asks.
   { id: 'shell.runLast', keys: ['mod+alt+r'], label: CHAT_ACTIONS.runShell.label, scope: 'app', menu: 'chat', menuLabel: menuBarLabel(CHAT_ACTIONS.runShell.label), command: 'run-last-shell' },
   { id: 'session.copyTranscript', keys: ['mod+shift+m'], label: CHAT_ACTIONS.copyTranscript.label, scope: 'app', menu: 'chat', menuLabel: menuBarLabel(CHAT_ACTIONS.copyTranscript.label), command: 'copy-transcript' },
+  { id: 'transcript.quote', keys: ['mod+\''], label: 'Quote the selected text in the message box', scope: 'app' },
   { id: 'transcript.find', keys: ['mod+f'], label: 'Find in the transcript', scope: 'app', menu: 'chat', menuLabel: 'Find in Transcript…', command: 'find-in-transcript' },
   // IDX-356 / IDX-802: walk your own prompts. ⌃⌘↑ / ⌃⌘↓ always; ⌘↑ / ⌘↓ only while the message box is empty (the box keeps ⌘↑ for itself when it has text).
   { id: 'transcript.prevPrompt', keys: ['ctrl+mod+up', 'mod+up'], boxEmptyKeys: ['mod+up'], label: 'Jump to your previous prompt', scope: 'app', menu: 'chat', menuLabel: 'Previous Prompt', command: 'prev-prompt' },
@@ -10254,6 +10312,7 @@ export const SHORTCUTS = [
   // IDX-199: the claude CLI's own "send now" key (Ctrl+Enter). Cuts the reply being written; a running tool finishes first; a pending approval is dismissed, never approved.
   { id: 'composer.sendNow', keys: ['ctrl+enter'], label: `Send now (${SEND_KINDS.filter((k) => sendingCopy(k).noNow === undefined).map((k) => sendingCopy(k).name).join(', ')} only: cuts the reply being written; a running tool finishes first)`, scope: 'composer' },
   { id: 'composer.redirect', keys: ['mod+enter'], label: 'Redirect: stop the reply, even a running tool, and send', scope: 'composer' },
+  { id: 'composer.sendAndNew', keys: ['mod+shift+enter'], label: 'Send and start a new chat', scope: 'composer' },
   { id: 'composer.newline', keys: ['shift+enter'], label: 'New line', scope: 'composer' },
   { id: 'composer.history', keys: ['up', 'down'], label: 'Previous / next prompt', scope: 'composer' },
   // IDX-351: the CLI's own keys, verified against its interactive-mode doc: Shift+Tab cycles the permission mode; Esc Esc and Ctrl+C clear the draft (↑ brings it back; Ctrl+C on an empty box while a turn runs asks to stop).
@@ -10359,12 +10418,12 @@ export const SHORTCUT_GUIDE: Readonly<Record<ShortcutId, ShortcutGuideInfo>> = {
   'composer.pasteScreenshot': G('chat'), 'sidebar.toggle': G('everywhere'), 'panel.toggle': G('files'), 'panel.maximize': G('files'),
   'panel.files': G('files'), 'panel.browser': G('files'), 'panel.diff': G('files'), 'panel.terminal': G('files'), 'panel.details': G('files'), 'panel.info': G('files'),
   'chat.back': G('chat'), 'chat.showTerminal': G('chat'), 'terminal.copyOutput': G('terminal'), 'terminal.fontBigger': G('terminal'), 'terminal.fontSmaller': G('terminal'), 'terminal.fontReset': G('terminal'), 'terminal.clear': G('terminal'), 'session.copyMarkdown': G('chat'), 'drawer.toggle': G('terminal'), 'view.popOut': G('windows'), 'view.dockBack': G('windows'), 'turn.stop': G('chat', true), 'turn.stopAsk': G('chat'),
-  'composer.focus': G('chat'), 'chat.width': G('chat'), 'folds.expandAll': G('chat'), 'folds.collapseAll': G('chat'), 'detail.cycle': G('chat'), 'session.rename': G('chat'), 'session.fork': G('chat'), 'session.archive': G('chat'),
+  'composer.focus': G('chat'), 'chat.width': G('chat'), 'folds.expandAll': G('chat'), 'folds.collapseAll': G('chat'), 'detail.cycle': G('chat'), 'transcript.quote': G('chat'), 'session.rename': G('chat'), 'session.fork': G('chat'), 'session.archive': G('chat'),
   'answer.copy': G('chat'), 'shell.runLast': G('chat'), 'session.copyTranscript': G('chat'), 'transcript.find': G('chat', true), 'transcript.jumpLatest': G('chat'), 'transcript.prevPrompt': G('chat'), 'transcript.nextPrompt': G('chat'),
   'attention.next': G('project'), 'attention.prev': G('project'), 'project.prev': G('project'), 'project.next': G('project'), 'project.quickSwitch': G('project'), 'project.recent': G('project'), 'project.recentBack': G('project'), 'session.prev': G('project'),
   'history.back': G('project'), 'history.forward': G('project'), 'session.next': G('project'), 'session.pin': G('project'), 'archive.go': G('project'), 'sidebar.section': G('project'), 'sidebar.wider': G('windows'), 'sidebar.narrower': G('windows'), 'panel.wider': G('windows'), 'panel.narrower': G('windows'), 'region.next': G('everywhere'), 'region.prev': G('everywhere'), 'column.new': G('chat'), 'column.prev': G('project'), 'column.next': G('project'), 'sidebar.moveUp': G('project'), 'sidebar.moveDown': G('project'), 'tab.moveLeft': G('project'), 'tab.moveRight': G('project'), 'project.switch': G('project', true), 'session.switch': G('project'), 'view.zoomReset': G('windows'), 'view.zoomIn': G('windows', true),
   'view.zoomOut': G('windows', true), 'view.fullscreen': G('windows', true),
-  'composer.send': G('chat'), 'composer.sendNow': G('chat'), 'composer.redirect': G('chat'), 'composer.newline': G('chat'), 'composer.history': G('chat'), 'composer.cycleMode': G('chat'), 'composer.acceptNextStep': G('chat'), 'composer.clearDraft': G('chat'), 'composer.clearCtrlC': G('chat'), 'composer.historySearch': G('chat'),
+  'composer.send': G('chat'), 'composer.sendNow': G('chat'), 'composer.redirect': G('chat'), 'composer.sendAndNew': G('chat'), 'composer.newline': G('chat'), 'composer.history': G('chat'), 'composer.cycleMode': G('chat'), 'composer.acceptNextStep': G('chat'), 'composer.clearDraft': G('chat'), 'composer.clearCtrlC': G('chat'), 'composer.historySearch': G('chat'),
   'composer.mention': G('chat'), 'composer.shellMode': G('chat'), 'composer.stash': G('chat'), 'composer.dictate': G('chat'), 'composer.editor': G('chat'), 'composer.model': G('chat'), 'composer.command': G('chat'), 'composer.menu': G('chat'), 'rewind.open': G('chat'),
   'permission.allow': G('chat'), 'permission.always': G('chat'), 'permission.deny': G('chat'),
   'palette.move': G('everywhere'), 'palette.open': G('everywhere'), 'palette.close': G('everywhere'), 'palette.openNewWindow': G('everywhere'), 'palette.bringHere': G('everywhere'), 'palette.openInColumn': G('everywhere'),

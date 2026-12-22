@@ -1,4 +1,5 @@
 import { BrowserWindow, Menu, Notification, app, crashReporter, dialog, ipcMain, nativeTheme, net, powerMonitor, powerSaveBlocker, safeStorage, screen, session, shell, systemPreferences, webContents } from 'electron';
+import { TypingWatch, openChatOrNotify } from './open-chat-ask';
 import { CRASHPAD_ORPHANS, endEarlierHelpers } from './obs/crashpad-orphans';
 import { refusedDebugSwitch } from './shell/debug-switches';
 import { createPermissions } from './permissions';
@@ -773,7 +774,20 @@ async function main(): Promise<void> {
   };
 
   // IDX-932: a CLI's idx_chat_open follows the same open rule as a notification click.
-  host.onOpenChat(({ projectId, sessionId }) => { if (sessionId) focusSession(projectId, sessionId); else openProjectFromDock(projectId, false); });
+  // ticket 1879: unless the person is typing or another app is in front: then only a notice, whose click opens it.
+  const typing = new TypingWatch();
+  const watchTyping = (wc: Electron.WebContents): void => { wc.on('before-input-event', (_e, input) => typing.note(input)); };
+  app.on('web-contents-created', (_e, wc) => watchTyping(wc));
+  for (const wc of webContents.getAllWebContents()) watchTyping(wc);
+  host.onOpenChat(({ requestId, ...ask }) => {
+    void openChatOrNotify(ask, {
+      inFront: () => windows.focused() !== undefined,
+      typedWithin: (ms) => typing.typedWithin(ms),
+      open: ({ projectId, sessionId }) => { if (sessionId) focusSession(projectId, sessionId); else openProjectFromDock(projectId, false); },
+      notify: (copy, onClick, opts) => { showNotification(copy, onClick, [{ label: opts.open, run: onClick }], { silent: true, id: opts.id }); },
+      name: async ({ projectId, sessionId }) => (sessionId ? (await host.sessionTitles())[sessionId] : projectNames.get(projectId)),
+    }).then((outcome) => (requestId ? host.openChatResult({ requestId, outcome }) : undefined)).catch((err: unknown) => { createLogger('open-chat')('warn', `open chat failed: ${String(err)}`); });
+  });
 
   // ticket 1356: a phone on this Wi-Fi waits for the owner's click while no window is in front: one silent notification per request;
   // clicking it brings a window forward (every window shows the prompt). Withdrawn once the request is answered or gone.

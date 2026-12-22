@@ -505,14 +505,14 @@ function TextRow({ item, sessionId, latest, inFlow = false, ended = false }: { i
   return item.answer ? (
     // Polish A: keyed apart from the streaming row, so a finished reply is a new element, not the streamed one
     // reshaped in place (which the browser counted as a layout shift of the whole reply).
-    <div data-reveal-group="" key="answer" data-answer className="group/answer relative min-w-0 max-w-full">
+    <div data-reveal-group="" key="answer" data-answer data-quote-source className="group/answer relative min-w-0 max-w-full">
       {/* ticket 940: the answer shows in full (Settings ▸ Show long answers in full); only a very large one folds (display only; Copy answer keeps all of it). */}
       <ReplyBody id={`${item.id}:rest`} text={text} />
       {item.sent ? <SentCalls calls={item.sent} /> : null}
       <NotInEarlier><AnswerActions sessionId={sessionId} answer={item.answer} latest={latest} inFlow={inFlow} ended={ended} /></NotInEarlier>
     </div>
   ) : (
-    <div key="text" data-streaming={item.streaming || undefined} data-interim={item.interim || undefined} className={cn('min-w-0 max-w-full', item.streaming && 'stream-in')}>
+    <div key="text" data-quote-source data-streaming={item.streaming || undefined} data-interim={item.interim || undefined} className={cn('min-w-0 max-w-full', item.streaming && 'stream-in')}>
       {item.streaming ? <StreamingMarkdown text={text} /> : <Markdown text={text} />}
       {item.sent ? <SentCalls calls={item.sent} /> : null}
       {/* Polish A: the answer's action row is held while it streams, so the reply does not grow (and the rows

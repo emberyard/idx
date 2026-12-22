@@ -1,9 +1,9 @@
 import { CHAT_ACTIONS, CHAT_MEMORY, CHAT_STOP, STOP_ERROR, CLI_FEATURES, MENU_DANGER, MODEL_SWITCHER, OBSERVER, TURN, type ChatActionId, type ChatActionSurface, keysFor, type ShortcutId } from '#config';
-import { Archive, ArrowDownToLine, BellOff, Undo2, Columns2, Copy, GitBranch, GitFork, MessageSquare, Pencil, PictureInPicture2, Pin, PinOff, Play, PowerOff, RefreshCw, Rewind, SquareTerminal, type LucideIcon } from 'lucide-react';
+import { Archive, ArrowDownToLine, BellOff, Mail, Undo2, Columns2, Copy, GitBranch, GitFork, MessageSquare, Pencil, PictureInPicture2, Pin, PinOff, Play, PowerOff, RefreshCw, Rewind, SquareTerminal, type LucideIcon } from 'lucide-react';
 import type { MenuEntry } from '../ui';
 import type { Message } from '../host/rpc';
 import type { IdxState } from '../store/store';
-import { poppedSession } from '../store/selectors';
+import { isUnread, poppedSession } from '../store/selectors';
 import { type ChatCli, chatCli, featureState } from './cliFeatures';
 import { chatTerminalTab } from './chatTerminalTab';
 import { isAntigravityAgent } from '../store/profiles';
@@ -69,6 +69,9 @@ export interface ChatFacts {
   masterNamed?: boolean;
   /** ticket 1753: the chat waits on you because it failed (a red Needs you mark the person can clear). Absent = no. */
   errorWaiting?: boolean;
+  /** ticket 1879: the chat waits on the person (a request or an error), and whether it already carries the New reply mark. */
+  waiting?: boolean;
+  unread?: boolean;
   /** ticket 1587: a CEO or Team Lead chat: always pinned (no Pin row), not archived from a menu. */
   coordinator?: boolean;
   /** ticket 1587: a CEO or Team Lead with no chat yet (a draft until the first send): it can leave for its own window; nothing else applies. */
@@ -93,6 +96,8 @@ export interface ChatActionOps {
   stop(): void;
   /** ticket 1753: clear the failed chat's Needs you mark (the chat and its text stay). */
   dismissError?(): void;
+  /** ticket 1879 */
+  markUnread?(): void;
   archive(): void;
   popOut(): void;
   /** `viewId` is the popped-out window seen from the main window; null inside that window. */
@@ -132,13 +137,15 @@ export interface ChatAction {
   submenu?: MenuEntry[];
   /** ticket 587: changes or ends something; its menu row is a danger row (separator above, shield, consequence line). */
   destructive?: true;
+  /** ticket 1879: a dimmed row the short menus keep, so its reason can be read. */
+  stays?: true;
 }
 
 /** The actions that are danger rows, with the line that says what changes and whether it can be undone. */
 const DANGER: Partial<Record<ChatActionId, string>> = { retry: MENU_DANGER.retry, rewind: MENU_DANGER.rewind, stop: MENU_DANGER.stop, archive: MENU_DANGER.archive };
 
 const ICON: Partial<Record<ChatActionId, LucideIcon>> = {
-  rename: Pencil, pin: Pin, unpin: PinOff, fork: GitFork, forkTo: GitBranch, retry: RefreshCw, rewind: Rewind, stop: PowerOff, dismissError: BellOff, archive: Archive,
+  rename: Pencil, pin: Pin, unpin: PinOff, fork: GitFork, forkTo: GitBranch, markUnread: Mail, retry: RefreshCw, rewind: Rewind, stop: PowerOff, dismissError: BellOff, archive: Archive,
   showTerminal: SquareTerminal, showChat: MessageSquare, popOut: PictureInPicture2, dockBack: ArrowDownToLine, goToWindow: PictureInPicture2,
   openColumn: Columns2, copyAnswer: Copy, runShell: Play, copyTranscript: Copy, copyMarkdown: Copy, copyId: Copy, copyResume: Copy, bringBack: Undo2,
 };
@@ -168,6 +175,7 @@ export function chatFacts(st: IdxState, sessionId: string, o: { inFront: boolean
     chatSnoozed: st.snoozes[sessionId] !== undefined,
     simpler: isSimpler(),
     errorWaiting: waitCauseOf(st, session) === 'error',
+    waiting: waitCauseOf(st, session) !== null, unread: isUnread(st, sessionId),
     forkToCli: labs.allows(CHAT_MEMORY.labId, { projectId: session.projectId }),
     masterNamed: session.role === 'master' && session.masterName !== undefined,
     ...(session.role === 'master' ? { coordinator: true } : {}),
@@ -189,7 +197,7 @@ export function coordinatorDraftFacts(o: { inFront: boolean; poppedViewId: strin
  */
 export function buildChatActions(surface: ChatActionSurface, f: ChatFacts, ops: ChatActionOps): ChatAction[] {
   const out: ChatAction[] = [];
-  const add = (id: ChatActionId, run: () => void, o: { disabled?: boolean; reason?: string; hint?: string; submenu?: MenuEntry[] } = {}): void => {
+  const add = (id: ChatActionId, run: () => void, o: { disabled?: boolean; reason?: string; hint?: string; submenu?: MenuEntry[]; stays?: boolean } = {}): void => {
     const row = CHAT_ACTIONS[id] as { label: string; shortcut?: ShortcutId; on: readonly ChatActionSurface[] };
     if (!row.on.includes(surface)) return;
     const disabled = o.disabled === true;
@@ -200,6 +208,7 @@ export function buildChatActions(surface: ChatActionSurface, f: ChatFacts, ops: 
       ...(row.shortcut && f.inFront ? { keys: keysFor(row.shortcut) } : {}),
       ...(description ? { description } : {}),
       ...(disabled && o.reason ? { reason: o.reason } : {}),
+      ...(disabled && o.stays ? { stays: true as const } : {}),
       ...(o.submenu ? { submenu: o.submenu } : {}),
       ...(DANGER[id] ? { destructive: true as const } : {}),
     });
@@ -207,12 +216,21 @@ export function buildChatActions(surface: ChatActionSurface, f: ChatFacts, ops: 
   add('rename', ops.rename, f.draft ? { disabled: true, reason: R.draftRename } : {});
   if (f.masterNamed && ops.useDefaultName) add('useDefaultName', ops.useDefaultName);
   if (!f.coordinator) add(f.pinned ? 'unpin' : 'pin', () => ops.pin(!f.pinned)); // a CEO / Team Lead is always pinned: it has its own row
+  addMarkUnread(f, ops, add);
   addPutAway(f, ops, add);
   addTail(f, ops, add);
   return out;
 }
 
-type Add = (id: ChatActionId, run: () => void, o?: { disabled?: boolean; reason?: string; hint?: string; submenu?: MenuEntry[] }) => void;
+type Add = (id: ChatActionId, run: () => void, o?: { disabled?: boolean; reason?: string; hint?: string; submenu?: MenuEntry[]; stays?: boolean }) => void;
+
+/** ticket 1879: dimmed with the reason (and kept in the short menus) while the chat works or waits on the person. */
+function addMarkUnread(f: ChatFacts, ops: ChatActionOps, add: Add): void {
+  if (!ops.markUnread || f.draft) return;
+  const busy = f.waiting ? R.waitingOnYou : f.working ? R.turnRunning : undefined;
+  const reason = busy ?? (f.unread ? R.alreadyUnread : undefined);
+  add('markUnread', ops.markUnread, reason ? { disabled: true, reason, stays: busy !== undefined } : {});
+}
 
 /**
  * One way to take a chat out of view: Archive (in the tail). Nothing new is put away from a menu any more; a chat that is already put away
@@ -291,7 +309,7 @@ export function chatMenuEntries(actions: readonly ChatAction[], ids: readonly Ch
     const submenu = extra[id] ?? a.submenu;
     return [{
       kind: 'item', id: a.entryId, label: a.label, ...(a.icon ? { icon: a.icon } : {}), ...(a.keys ? { keys: a.keys } : {}),
-      ...(a.disabled ? { disabled: true } : {}), ...(a.destructive ? { destructive: true } : {}), ...(a.description ? { description: a.description } : {}),
+      ...(a.disabled ? { disabled: true } : {}), ...(a.stays ? { stays: true } : {}), ...(a.destructive ? { destructive: true } : {}), ...(a.description ? { description: a.description } : {}),
       ...(submenu ? { submenu } : {}), onSelect: submenu ? () => undefined : a.run,
     }];
   });

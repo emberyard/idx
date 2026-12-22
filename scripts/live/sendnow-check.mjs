@@ -700,6 +700,9 @@ try {
     await until('expected chip', () => M.eval(`!!document.querySelector('[data-expected]')`), 8000);
     const chip = await M.eval(`document.querySelector('[data-expected]')?.textContent ?? null`);
     check('IDX-739 window: "Expected: …" is a chip on the Worked line', chip === 'expected about 1 minute' || /^expected about 1 minute/.test(chip ?? ''), chip);
+    // The calmer screen folds what the agent said between steps into the turn's one line: open it first.
+    await M.eval(`(() => { for (const b of document.querySelectorAll('[data-turn-fold="done"][aria-expanded="false"]')) b.click(); return 0; })()`);
+    await until('turn lines open', () => M.eval(`!document.querySelector('[data-turn-fold="done"][aria-expanded="false"]')`), 8000);
     check('IDX-739 window: the reply no longer shows the line, but keeps the other words', await M.eval(`(() => { const t = [...document.querySelectorAll('[data-interim]')].map((e) => e.textContent).join(' '); return t.includes('Checking the build.') && !t.includes('Expected:'); })()`));
     check('IDX-739: the stored reply still holds the exact line (display only)', (await messages(ex)).messages.some((m) => m.role === 'assistant' && textOf(m).includes('Expected: about 1 minute.')));
     await M.shot(join(OUT, 'idx739-expected.png')).catch(() => null);

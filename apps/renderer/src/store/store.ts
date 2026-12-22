@@ -245,6 +245,8 @@ export interface IdxState {
   startingChat: boolean;
   /** ticket 1182: the draft key whose first send just became this chat (the composer keeps its text across that key change). */
   draftBecame: { from: string; to: string } | null;
+  /** ticket 1879: a quote waiting for the message box of `key`. */
+  composerQuote: { key: string; text: string; nonce: number } | null;
   /** Home's cross-project session list (session.list without a project). */
   recentLoad: Load;
   /** ⌘K over everything, or only projects and chats ("Open recent…" on Home). */
@@ -380,6 +382,7 @@ export function createIdxStore(windowId: string, init: Partial<IdxState> = {}): 
     outgoing: {},
     startingChat: false,
     draftBecame: null,
+    composerQuote: null,
     recentLoad: IDLE,
     paletteScope: 'all',
     nav: DEFAULT_NAV,

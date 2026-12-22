@@ -50,7 +50,8 @@ export function WindowDrop() {
         if (paths.length > 0 && dropOwner(e.target) === 'chat') actions.attachToComposer(paths);
         return;
       }
-      if (dropOwner(e.target) === 'chat') return; // the chat column attaches plain files
+      const owner = dropOwner(e.target);
+      if (owner === 'chat' || owner === FOLDER_DROP.rowOwner) return; // the chat column and a chat row take plain files
       e.stopPropagation();
       if (dropped.length > 0) toast({ title: FOLDER_DROP.fileHint, description: FOLDER_DROP.fileHintDetail, tone: 'neutral', durationMs: FOLDER_DROP.hintMs });
     };

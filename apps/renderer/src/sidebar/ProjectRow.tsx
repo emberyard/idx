@@ -5,7 +5,7 @@ import { type DragEvent, type KeyboardEvent, type MouseEvent, memo, useMemo, use
 import type { Project } from '../host/rpc';
 import { preload } from '../host/preload';
 import { useOpenInEntries } from '../lib/editor';
-import { PlaceIcon } from '../shell/PlaceIcon';
+import { PlaceIcon, ProjectColourDot } from '../shell/PlaceIcon';
 import { placeMenu, placeNoun, placeTargets } from '../shell/placeMenu';
 import { cn } from '../lib/cn';
 import { isContextMenuKey } from '../lib/dom';
@@ -202,12 +202,12 @@ function ProjectRowView({ project, now, reorder }: ProjectRowProps) {
           leading={calm ? undefined : <PlaceIcon project={project} open={expanded} className="size-icon" />}
           meta={
             // ticket 1757 right grid: R2 a quiet mark (what waits on you, else the working ring), R1 what a folded project says: how many wait, how many work, when it was last used. An open project says nothing (its chats do).
-            <RowEnd r2Replaced r1Replaced
+            <>{calm ? <ProjectColourDot projectId={project.id} /> : null}<RowEnd r2Replaced r1Replaced
               r2={mark ? <RowMark kind={mark} label={markWords} /> : null}
               r1={mark === 'needs' || mark === 'failed' ? <span data-project-summary={mark} className="font-medium text-sidebar-foreground">{mark === 'needs' ? waiting : rollup?.failed ?? 1}</span>
                 : folded && workingCount > 0 ? <Tooltip bare label={SIDEBAR_COLUMN.copy.projectWorking(workingCount)}><span data-project-summary="working">{workingCount}</span></Tooltip>
                 : expanded || summary.chats === 0 ? null : ageOn && latestAt !== null ? <span data-project-age className="inline-flex"><RestAge at={latestAt} now={now} /></span>
-                : <span data-project-count={summary.chats}>{summary.chats}</span>} />
+                : <span data-project-count={summary.chats}>{summary.chats}</span>} /></>
           }
           trailing={
             <RowActions inRow label="Project actions" menuOpen={menuOpen} onMenuOpenChange={setMenuOpen} dotsRef={dots}
