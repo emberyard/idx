@@ -187,8 +187,8 @@ export class AttentionNotifier {
       if (take !== 'cooldown' && !bounced) { bounced = true; this.d.bounce(); }
     }
     // Answered, dismissed, working again, archived or seen: what the notice said is over, so it goes.
-    for (const [sessionId, kind] of this.shown) {
-      if (!kind.startsWith('extra:') && !items.some((i) => i.sessionId === sessionId && i.kind === kind)) this.withdraw(sessionId);
+    for (const [sessionId, about] of this.shown) {
+      if (!about.startsWith('extra:') && !items.some((i) => i.sessionId === sessionId && i.kind === about)) this.withdraw(sessionId);
     }
     await this.clearLeftovers(items);
     await this.noteExtras(prefs.sound, allowed);
@@ -269,7 +269,7 @@ export class AttentionNotifier {
     if (this.extraSeen === null) { this.extraSeen = new Set(extras.map((e) => e.id)); return; }
     const live = new Set(extras.map((e) => e.id));
     for (const id of this.extraSeen) if (!live.has(id)) this.extraSeen.delete(id);
-    for (const [sessionId, kind] of this.shown) if (kind.startsWith('extra:') && !live.has(kind.slice('extra:'.length))) this.withdraw(sessionId);
+    for (const [sessionId, about] of this.shown) if (about.startsWith('extra:') && !live.has(about.slice('extra:'.length))) this.withdraw(sessionId);
     for (const extra of extras) {
       if (this.extraSeen.has(extra.id)) continue;
       this.extraSeen.add(extra.id);
