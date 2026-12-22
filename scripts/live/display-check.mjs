@@ -687,7 +687,8 @@ try {
       const st = await colState(); const dom = await colDom();
       check(`columns ${state(n)} @${w}: ${n} chat view(s) on screen, fit ${st.fit}`, dom.length === n && st.fit >= n, { dom: dom.length, fit: st.fit });
       check(`columns ${state(n)}: every column at least ${COLS.minWidth}px wide, side by side without overlap`, dom.every((c, i) => (n === 1 || c.w >= COLS.minWidth - 1) && (i === 0 || c.l >= dom[i - 1].r - 1)), dom.map((c) => `${c.l}-${c.r}`));
-      check(`columns ${state(n)}: one focused column, each with its own composer and header`, dom.filter((c) => c.focused).length === 1 && // ticket 1771: with one column the chat's header is in the top bar, not inside the column.
+      // ticket 1771: with one column the chat's header is in the top bar, not inside the column.
+      check(`columns ${state(n)}: one focused column, each with its own composer and header`, dom.filter((c) => c.focused).length === 1 &&
         dom.every((c) => c.composers === 1 && (n === 1 ? c.barHeader && !c.header : c.header)), dom.map((c) => [c.focused, c.composers, c.header, c.barHeader]));
       const bad = await auditNow();
       check(`columns ${state(n)}: no overflow, clipping, overlap, covered or squeezed control`, bad.length === 0, bad.slice(0, 4));
