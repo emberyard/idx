@@ -20,6 +20,18 @@ export function PlaceIcon({ project, className, open = false }: { project: Pick<
   return accent?.chosen && accent.name ? <Tooltip bare label={PROJECT_ACCENT.copy.iconTitle(accent.name)}>{icon}</Tooltip> : icon;
 }
 
+/** A project heading with no folder icon (the calmer sidebar) says a CHOSEN colour with a small dot; the default colour draws nothing. */
+export function ProjectColourDot({ projectId }: { projectId: string }) {
+  const accent = useProjectAccent(projectId);
+  if (!accent?.chosen || !accent.name) return null;
+  const label = PROJECT_ACCENT.copy.iconTitle(accent.name);
+  return (
+    <Tooltip bare label={label}>
+      <span role="img" aria-label={label} data-testid="project-colour-dot" data-project-colour={accent.slot ?? undefined} className="inline-block size-dot-state shrink-0 rounded-full" style={{ backgroundColor: accent.color }} />
+    </Tooltip>
+  );
+}
+
 /** ticket 108: the "Sandbox" label a sandbox project carries in lists (a quick chat lives in its own section instead). */
 export function SandboxBadge({ project }: { project: Pick<Project, 'kind' | 'quick'> | undefined }) {
   return isSandbox(project) && !isQuickChat(project) ? <span data-sandbox-badge><Badge>{SANDBOX_LABEL}</Badge></span> : null;

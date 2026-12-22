@@ -50,7 +50,7 @@ describe('send and move on', () => {
 
   it('from a New chat draft: the chat is made behind, the next draft stays in front and shows no bubble of it', async () => {
     let made!: (s: unknown) => void;
-    const client = createFakeHost({ 'session.create': () => new Promise((r) => { made = r; }) });
+    const client = createFakeHost({ 'session.create': () => new Promise((r) => { made = r as (s: unknown) => void; }) });
     const { user, store } = renderWithIdx(<Composer />, { client, state: { ...state(), activeSessionByProject: { p1: null }, sessions: {} } });
     const box = screen.getByRole('textbox', { name: 'Message' });
     await user.type(box, 'first words');
