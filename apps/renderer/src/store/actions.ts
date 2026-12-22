@@ -767,6 +767,16 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     return createSession({ as: 'terminal' });
   };
 
+  /**
+   * ticket 1868: true while the person is where they were when a create began (same view, same place, same chat there). A finished create
+   * takes them to the new chat only then; after going elsewhere it just appears in the lists.
+   */
+  const stillHere = (from: IdxState): boolean => {
+    const s = get();
+    const at = (x: IdxState) => (x.activeProjectId ? x.activeSessionByProject[x.activeProjectId] ?? null : null);
+    return s.view === from.view && s.activeProjectId === from.activeProjectId && at(s) === at(from);
+  };
+
   /** The first send of a draft (or Start on a terminal draft): the session with exactly the chips' values. */
   const createSession = async (opts: { as?: ChatSurface; adopt?: string } = {}): Promise<Session | null> => {
     const s = get();
@@ -806,9 +816,10 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
         : await client.call('session.create', createParams);
       if (asMaster) set({ masterPending: null });
       openedDrafts.delete(session.projectId);
+      const here = stillHere(s);
       set((st) => ({
         sessions: { ...st.sessions, [session.id]: session }, messagesLoad: { ...st.messagesLoad, [session.id]: { status: 'ready', error: null } },
-        ...(opts.adopt !== undefined && !inTerminal ? handOver(st, opts.adopt, session.projectId, session.id, false) : {}),
+        ...(opts.adopt !== undefined && !inTerminal ? handOver(st, opts.adopt, session.projectId, session.id, false, here) : {}),
       }));
       // ticket 460 A3: the draft was a Fork to another CLI: link the new chat to its parent (both ways). A failed link never stops the chat.
       const fork = get().forkPending;
@@ -827,9 +838,10 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       // ticket 471: an Antigravity chat always starts in ask with no model: that is not a Gemini pick, so Gemini's memory is left alone.
       if (session.permissionMode && !agy) rememberMode(session.projectId, session.permissionMode, agentOf(session.kind));
       if (session.model && !agy) rememberModel(session.projectId, session.model, session.kind);
-      resetDraftMode(session.projectId);
+      if (here) resetDraftMode(session.projectId); // elsewhere, the draft on screen is another one
       // ticket 293: a Claude chat opened in either surface is the project's "last" (Gemini has no Chat | Terminal, so it never changes it).
       if (kind === 'claude') rememberSurface(session.projectId, inTerminal ? 'terminal' : 'chat');
+      if (!here) return session;
       if (inTerminal) { await openChatTerminal(session.id); return session; }
       selectSession(session.projectId, session.id);
       // ticket 99: the caret lands in the new chat's composer (a sidebar menu or ⌘K would otherwise keep focus).
@@ -884,7 +896,8 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
 
   /** One host call: the quick chat's folder (named from `firstPrompt` when there is text) and its session. */
   const startChat = async (firstPrompt: string, adopt?: string): Promise<Session | null> => {
-    const { draft } = get();
+    const from = get();
+    const { draft } = from;
     set({ startingChat: true });
     try {
       const { project, session } = await client.call('session.quickStart', {
@@ -896,12 +909,13 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
         ...(draft.model ? { model: draft.model } : {}),
         ...sendableOptions(draft.chatOptions, get().profiles.find((p) => p.id === draft.profileId)?.provider),
       });
+      const here = stillHere(from);
       set((st) => ({
         projects: { ...st.projects, [project.id]: project },
         sessions: { ...st.sessions, [session.id]: session },
         sessionsLoad: { ...st.sessionsLoad, [project.id]: { status: 'ready', error: null } },
         messagesLoad: { ...st.messagesLoad, [session.id]: { status: 'ready', error: null } },
-        ...(adopt !== undefined ? handOver(st, adopt, project.id, session.id, true) : {}),
+        ...(adopt !== undefined ? handOver(st, adopt, project.id, session.id, true, here) : {}),
       }));
       const started = get().profiles.find((p) => p.id === session.profileId);
       rememberProfile(project.id, session.profileId, started ? agentChoiceOf(started) : agentOf(session.kind));
@@ -909,10 +923,12 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       set((st) => ({ draft: { ...st.draft, consentFor: null } }));
       if (session.permissionMode) rememberMode(project.id, session.permissionMode, agentOf(session.kind));
       if (session.model) rememberModel(project.id, session.model, session.kind);
-      resetDraftMode(project.id);
-      await openProject(project.id);
-      selectSession(project.id, session.id);
-      set((st) => ({ composerFocus: st.composerFocus + 1 }));
+      if (here) {
+        resetDraftMode(project.id);
+        await openProject(project.id);
+        selectSession(project.id, session.id);
+        set((st) => ({ composerFocus: st.composerFocus + 1 }));
+      }
       return session;
     } catch (e) {
       failSend("Couldn't start a chat")(e);
@@ -1021,11 +1037,18 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
           const lost = ahead[0]!;
           const at = w.key;
           const w2 = place(out.id);
+          // ticket 1868: `composerAttach` goes to the box in front; another chat's pictures wait in that chat's draft instead.
+          const front = at === (selectActiveSessionId(get()) ?? get().activeProjectId ?? '');
+          if (!front && lost.attachments.length > 0) {
+            const saved = draftMemory.get(at);
+            const files = lost.attachments.map((a) => ({ kind: a.kind, path: a.path, name: a.path.split('/').pop() ?? a.path }));
+            draftMemory.set(at, { text: saved?.text ?? '', attachments: [...files, ...(saved?.attachments ?? [])] }, true);
+          }
           set((s) => ({
             outgoing: removeOutgoing(s.outgoing, w2.key, out.id),
             composerPut: putBack(at, lost.text, s.composerPut?.nonce),
             composerFocus: s.composerFocus + 1,
-            ...(lost.attachments.length > 0 ? { composerAttach: { paths: lost.attachments.map((a) => a.path), nonce: (s.composerAttach?.nonce ?? 0) + 1 } } : {}),
+            ...(front && lost.attachments.length > 0 ? { composerAttach: { paths: lost.attachments.map((a) => a.path), nonce: (s.composerAttach?.nonce ?? 0) + 1 } } : {}),
           }));
           return r;
         }
@@ -1057,9 +1080,10 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
    * box again and docked it a second time about 100 ms after Enter. `front`: a new sandbox (Home) also comes in front here; a chat in a
    * project only gets selected in its project, as selectSession does.
    */
-  const handOver = (st: IdxState, from: string, projectId: string, sessionId: string, front: boolean): Partial<IdxState> => {
+  const handOver = (st: IdxState, from: string, projectId: string, sessionId: string, front: boolean, here: boolean): Partial<IdxState> => {
     let map = st.outgoing;
     for (const id of (map[from] ?? []).map((o) => o.id)) map = moveOutgoing(map, from, sessionId, id);
+    if (!here) return { outgoing: map }; // ticket 1868: the person left that draft: only its bubbles move
     return {
       outgoing: map, ...(front ? { activeProjectId: projectId, view: 'chat' as const } : {}),
       activeSessionByProject: { ...st.activeSessionByProject, [projectId]: sessionId },

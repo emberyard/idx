@@ -59,7 +59,8 @@ export class DriverStartError extends Error { name = 'DriverStartError'; }
 type State = 'new' | 'running' | 'paused' | 'stopped' | 'dead';
 interface Live { q: QueryHandle; input: AsyncQueue<SDKUserMessage> }
 /** Sent but not yet replayed. ticket 340: a queued message keeps what was pushed to the CLI, so it can be pushed again in a new order. */
-interface Undelivered { message: DriverMessage; queued: boolean; sdk?: SDKUserMessage; priority?: SDKUserMessage['priority'] }
+/** ticket 1868: `afterStop` = sent while a stopped turn was still ending, so that turn's `result` is not the answer to it. */
+interface Undelivered { message: DriverMessage; queued: boolean; afterStop?: boolean; sdk?: SDKUserMessage; priority?: SDKUserMessage['priority'] }
 const errorMessage = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 /** IDX-158: stderr kept per CLI, and how much of it a failure shows. */
 const STDERR_TAIL_CHARS = 4000;
@@ -101,6 +102,8 @@ export class ClaudeDriver implements ClaudeSessionDriver {
   /** Sent but not yet replayed by the CLI, by uuid. `queued` = sent mid-turn (shown as a queued bubble). */
   #undelivered = new Map<string, Undelivered>();
   #lastOutcome: StatusEvent = { status: 'idle' };
+  /** ticket 1868: the CLI says it is compacting. No turn is open then, but a message sent now waits all the same. */
+  #compacting = false;
   #idleTimer: ReturnType<typeof setTimeout> | undefined;
   /** IDX-158: the CLI's last stderr (the group spawner hands it here); appended to exit failures that lack it. */
   #stderrTail = '';
@@ -215,7 +218,8 @@ export class ClaudeDriver implements ClaudeSessionDriver {
     // Mid-turn (terminal: Enter while Claude works): fold into the running turn at the next tool boundary. A redirect
     // interrupted that turn, so its message starts the next one instead and is not shown as queued.
     // After a Stop/redirect the interrupted turn is ending: this message starts the next turn, it is not folded in.
-    const queued = this.#turnActive && input.redirect !== true && !this.#interrupted;
+    // ticket 1868: it also waits behind a compaction and behind an earlier message the CLI has not taken yet.
+    const queued = input.redirect !== true && !this.#interrupted && (this.#turnActive || this.#compacting || this.#undelivered.size > 0);
     // IDX-199/689 Send now ('now' + human origin, CLI 2.1.286+): a running shell command or sub-agent moves to the background (it keeps
     // running) and Claude reads this in the same turn; while Claude is only writing, the reply is cut and this runs next. An open approval
     // is dismissed, never approved. 'next' (Send) waits until the running tool calls finish and is read in the same turn.
@@ -226,7 +230,7 @@ export class ClaudeDriver implements ClaudeSessionDriver {
     this.#pendingCheckpoints.push(id);
     if (!this.#busy) this.#turnStartedAt = this.#now();
     const priority = sendNow ? CLAUDE_PARITY.sendNowPriority : CLAUDE_PARITY.queuedPriority;
-    this.#undelivered.set(id, { message: msg, queued, ...(queued ? { sdk: message, priority } : {}) });
+    this.#undelivered.set(id, { message: msg, queued, ...(this.#interrupted ? { afterStop: true } : {}), ...(queued ? { sdk: message, priority } : {}) });
     // A permission prompt that is still open keeps the chat on "needs you" (a queued note doesn't answer it).
     if (this.#broker.pendingCount === 0) this.#setStatus({ status: 'working' });
     live.input.push(queued ? { ...message, priority } : message);
@@ -507,6 +511,7 @@ export class ClaudeDriver implements ClaudeSessionDriver {
     this.#providerSessionId = undefined;
     this.#mapper = new TranscriptMapper(this.sessionId, this.#now);
     this.#turnActive = false;
+    this.#compacting = false;
     this.#undelivered = new Map();
     this.#turn = new TurnTracker();
     this.#turn.seedTotalCost(opts.priorTotalCostUsd);
@@ -626,7 +631,7 @@ export class ClaudeDriver implements ClaudeSessionDriver {
           if (ev.part.kind === 'compact' && this.#live) this.#refreshContext(this.#live, ev.id, ev.part.preTokens);
           break;
         case 'toolImages': this.#keepImages(ev); break;
-        case 'activity': this.events.emit('activity', ev.activity); break;
+        case 'activity': this.#compacting = ev.activity.kind === 'compacting'; this.events.emit('activity', ev.activity); break;
         case 'compacted': break;
         case 'delta': this.events.emit('delta', { messageId: ev.messageId, kind: ev.part, text: ev.text }); break;
         case 'init': this.#onInit(ev.info); break;
@@ -718,11 +723,15 @@ export class ClaudeDriver implements ClaudeSessionDriver {
     if (summary) this.events.emit('message', summary);
     this.#turnActive = false;
     this.#interrupted = false;
+    this.#compacting = false;
     this.#midRun.reset();
     this.#lastOutcome = outcome;
     // A result means the CLI took the turn's opening message even if no replay was seen (older CLIs): only messages
-    // sent mid-turn can still be waiting.
-    for (const [id, entry] of this.#undelivered) if (!entry.queued) this.#undelivered.delete(id);
+    // sent mid-turn, or after a Stop of that turn, can still be waiting.
+    for (const [id, entry] of this.#undelivered) {
+      if (entry.afterStop) entry.afterStop = false;
+      else if (!entry.queued) this.#undelivered.delete(id);
+    }
     if (this.#undelivered.size > 0) {
       // Sent too late to fold into the turn that just ended: the CLI runs them as the next turn.
       this.#turnStartedAt = now;
