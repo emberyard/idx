@@ -66,6 +66,8 @@ export interface ViewCallbacks {
   onLoadStart(): void;
   /** Ticket 524: the main frame failed to load (Chromium net error code, its name, the URL that failed). */
   onLoadFailed(code: number, description: string, url: string): void;
+  /** Ticket 1863: the page's own process died. */
+  onCrashed(): void;
   /** Ticket 524: the page finished loading and has nothing to show. */
   onBlank(url: string): void;
   /** The same address has something to show. Drops a blank error latched before the page had laid out. */
@@ -627,6 +629,7 @@ export class BrowserManager {
         if (kind === null) return;
         this.setError(t, { kind, url: url.slice(0, BROWSER_LOAD.urlMaxChars), code, detail: description.slice(0, BROWSER_LOAD.detailMaxChars) });
       },
+      onCrashed: () => { this.setError(t, { kind: 'crashed', url: this.urlOf(t).slice(0, BROWSER_LOAD.urlMaxChars), code: null, detail: '' }); },
       onBlank: (url) => { if (!t.error) this.setError(t, { kind: 'blank', url: url.slice(0, BROWSER_LOAD.urlMaxChars), code: null, detail: '' }); },
       onNotBlank: (url) => {
         const kept = url.slice(0, BROWSER_LOAD.urlMaxChars);

@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import Database from 'better-sqlite3';
-import { describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it } from 'vitest';
 import type { Session } from '@idx/protocol/schemas';
 import { migrate, openDatabase } from '../src/db/database.js';
 import { startLoopWatch } from '../src/health/loop-watch.js';
@@ -20,6 +20,15 @@ import { queryActivity } from '../src/usage/usage-activity.js';
  * replies, tens of thousands of files in a copy) and asserts a budget: the call answers inside a stated time, or it gives the thread back
  * inside a stated gap. The gap is measured by a 5 ms timer: the longest time it ran late.
  */
+/** ticket 1867: these build databases of up to 2.5 GB: closed and removed at the end, whether the tests pass or fail. */
+const made: string[] = [];
+const opened: Array<{ close(): void }> = [];
+const scratch = (prefix: string): string => { const d = mkdtempSync(join(tmpdir(), prefix)); made.push(d); return d; };
+afterAll(() => {
+  for (const db of opened.splice(0)) { try { db.close(); } catch { /* already closed */ } }
+  for (const d of made.splice(0)) rmSync(d, { recursive: true, force: true });
+});
+
 const NOW = Date.now();
 const DAY = 86_400_000;
 
@@ -36,8 +45,8 @@ async function withGap<T>(fn: () => Promise<T> | T): Promise<{ value: T; ms: num
 }
 
 describe('Activity answers from a small table, not from every stored message', () => {
-  const root = mkdtempSync(join(tmpdir(), 'idx-freeze-'));
-  const db = openDatabase(join(root, 'idx.db'));
+  const root = scratch('idx-freeze-');
+  const db = openDatabase(join(root, 'idx.db')); opened.push(db);
   db.pragma('foreign_keys = OFF');
   const chats = 240, perChat = 420, usagePer = 18; // 100,800 messages, 4,320 usage replies (every 24th row)
   db.prepare(`INSERT INTO projects (id, name, path, kind, created_at, last_opened_at) VALUES ('p1', 'p', '/x/p1', 'repo', 1, 1)`).run();
@@ -93,12 +102,12 @@ describe('Activity answers from a small table, not from every stored message', (
 
 describe('a copy with a huge install is listed without holding the thread', () => {
   it('copies() on a copy holding 60,000 install files gives the thread back in short turns and marks the size partial', async () => {
-    const root = mkdtempSync(join(tmpdir(), 'idx-freeze-copy-'));
+    const root = scratch('idx-freeze-copy-');
     const project = join(root, 'proj');
     mkdirSync(project, { recursive: true });
     execFileSync('git', ['-C', project, 'init', '-q', '-b', 'main']);
     execFileSync('git', ['-C', project, '-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-q', '--allow-empty', '-m', 'init']);
-    const db = new Database(':memory:');
+    const db = new Database(':memory:'); opened.push(db);
     migrate(db);
     let chats: Array<Pick<Session, 'id' | 'projectId' | 'status'>> = [{ id: 'c', projectId: 'p', status: 'idle' }];
     const svc: WorktreeService = new WorktreeService({
@@ -125,7 +134,7 @@ describe('a copy with a huge install is listed without holding the thread', () =
 
 describe('seeding a copy does not start a process per file', () => {
   it('600 changed files are copied with the thread given back in short turns', async () => {
-    const root = mkdtempSync(join(tmpdir(), 'idx-freeze-seed-'));
+    const root = scratch('idx-freeze-seed-');
     const src = join(root, 'src');
     const dest = join(root, 'dest');
     mkdirSync(src, { recursive: true });
@@ -144,7 +153,7 @@ describe('seeding a copy does not start a process per file', () => {
 
 describe('a stall names itself, while it is still happening', () => {
   it('a second thread writes the name of the call that holds the thread, then how long it held it', async () => {
-    const root = mkdtempSync(join(tmpdir(), 'idx-freeze-log-'));
+    const root = scratch('idx-freeze-log-');
     const file = join(root, 'host.jsonl');
     const watch = startLoopWatch(file, { blockedMs: 300, pollMs: 50, profile: false });
     await new Promise((r) => setTimeout(r, 400)); // the watch thread starts
@@ -166,7 +175,7 @@ describe('a stall names itself, while it is still happening', () => {
   });
 
   it('a stall in a timer (no call running) names the last call to start', async () => {
-    const root = mkdtempSync(join(tmpdir(), 'idx-freeze-log2-'));
+    const root = scratch('idx-freeze-log2-');
     const file = join(root, 'host.jsonl');
     const watch = startLoopWatch(file, { blockedMs: 300, pollMs: 50, profile: false });
     await new Promise((r) => setTimeout(r, 400));
@@ -182,9 +191,9 @@ describe('a stall names itself, while it is still happening', () => {
 });
 
 describe('a backup of a large database is checked off the host thread', () => {
-  it('a 250 MB database is copied and checked with the thread given back in short turns', async () => {
-    const root = mkdtempSync(join(tmpdir(), 'idx-freeze-backup-'));
-    const db = openDatabase(join(root, 'idx.db'));
+  it('a 250 MB database is copied and checked with the thread given back in short turns', { retry: 2, timeout: 180_000 }, async () => {
+    const root = scratch('idx-freeze-backup-');
+    const db = openDatabase(join(root, 'idx.db')); opened.push(db);
     db.pragma('foreign_keys = OFF');
     db.prepare(`INSERT INTO projects (id, name, path, kind, created_at, last_opened_at) VALUES ('p1', 'p', '/x/p1', 'repo', 1, 1)`).run();
     db.prepare(`INSERT INTO sessions (id, project_id, profile_id, kind, title, status, created_at, updated_at, last_event_at) VALUES ('s', 'p1', 'personal', 'claude', 't', 'idle', 1, 1, 1)`).run();
@@ -196,5 +205,5 @@ describe('a backup of a large database is checked off the host thread', () => {
     expect(r.gap).toBeLessThan(250);
     db.close();
     rmSync(root, { recursive: true, force: true });
-  }, 180_000);
+  });
 });

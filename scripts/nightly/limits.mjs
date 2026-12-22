@@ -15,6 +15,8 @@ export const LIMITS = {
   /** Git's own stall guard: below this many bytes/s for this many seconds the transfer is abandoned. */
   lowSpeedBytes: 1000,
   lowSpeedSeconds: 30,
+  /** ticket 1863: the launchd job's output file is cut back to this many bytes at the start of a run. */
+  launchdLogBytes: 2 * 1024 * 1024,
 };
 
 /** git arguments that make a network call give up on a stalled connection. */

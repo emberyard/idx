@@ -262,6 +262,8 @@ export const DbBackupStatus = z.object({
   totalBytes: z.number().int().nonnegative().optional(),
   appSchema: z.number().int().nonnegative().optional(),
   maintenance: z.object({ at: z.number(), messages: z.number().int().nonnegative(), permissions: z.number().int().nonnegative(), compact: z.boolean() }).nullable().optional(),
+  /** ticket 1867: the last daily backup failed (cleared by the next good one). */
+  dailyFailed: z.object({ at: z.number(), message: z.string() }).nullable().optional(),
 });
 export type DbBackupStatus = z.output<typeof DbBackupStatus>;
 const ById = z.object({ id: Id });
@@ -710,7 +712,7 @@ export const methods = {
   /** IDX-625: undo a snapshot restore (puts back the files saved just before it). */
   'session.snapshotUndo': { params: z.object({ id: Id, messageId: Id, undoId: z.string().regex(/^[0-9a-f]{40,64}$/) }), result: SnapshotRestoreResult },
   // FS-9: blank text (only spaces) with no picture is refused here, so a phone or tool caller cannot send what the window refuses.
-  'session.send': { params: z.object({ id: Id, input: UserInput.refine((i) => i.text.trim() !== '' || (i.images?.length ?? 0) > 0, { message: SEND_LATENCY.copy.blank }) }), result: z.object({ messageId: Id }) },
+  'session.send': { params: z.object({ id: Id, input: UserInput.refine((i) => i.text.trim() !== '' || (i.images?.length ?? 0) > 0, { message: SEND_LATENCY.copy.blank }) }), /* ticket 1867: `saved: false` = the agent has it, but its row could not be written */ result: z.object({ messageId: Id, saved: z.literal(false).optional() }) },
   /** IDX-357: run a command typed after `!` in the message box (this Mac, the project folder). Only ever called by the user's Enter in shell mode. */
   'session.runShell': { params: z.object({ id: Id, command: z.string().min(1).max(SHELL_MODE.commandMaxChars) }), result: z.object({ messageId: Id }) },
   /** IDX-358: Ctrl+G: write the draft to a file in the app's data folder to edit it elsewhere. `id` names it for the calls below (never a path). */

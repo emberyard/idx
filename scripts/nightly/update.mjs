@@ -24,6 +24,7 @@ import { fileURLToPath } from 'node:url';
 import { APPLY, applyStaged, bundleSwap, manifestAfterCrash, repairHalfSwap } from './apply.mjs';
 import { buildRef, nextBuildOfDay } from './build-number.mjs';
 import { LIMITS, gitNetworkArgs, lockDecision } from './limits.mjs';
+import { trimLog } from './log-trim.mjs';
 import { classifyAppProcesses } from './process-match.mjs';
 import { classifyChanges, decideBuild, designatedRequirement, pickDeveloperId, tokensMainReach } from './quick-path.mjs';
 import { realDeps, verifyDevRange } from './verify-dev.mjs';
@@ -430,6 +431,7 @@ async function main() {
     return;
   }
   takeLock();
+  try { trimLog(join(CH, 'launchd.log'), LIMITS.launchdLogBytes); } catch (err) { say(`log trim failed: ${String(err.message ?? err)}`); }
   repairAtStart();
   if (args.has('--rollback')) return rollback();
   const m = readJson(MANIFEST);

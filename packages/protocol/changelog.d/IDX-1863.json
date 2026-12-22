@@ -1,0 +1,10 @@
+{
+  "headline": "Updates install more reliably",
+  "fixed": [
+    "A server or other job that keeps running after a restart no longer holds an update back.",
+    "If the app's files were replaced while it stayed open, it now says it is running an older build and offers Restart.",
+    "Confirming Restart to update no longer brings up a second question.",
+    "A page that crashes in the Browser panel says so and offers Try again instead of staying blank.",
+    "In Nightly, the menu's Check for Updates and Restart to Update work."
+  ]
+}

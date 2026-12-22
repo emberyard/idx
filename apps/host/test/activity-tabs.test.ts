@@ -1,7 +1,7 @@
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it } from 'vitest';
 import { openDatabase } from '../src/db/database.js';
 import { forgetFixedEvents, warmFixedEvents } from '../src/usage/usage-cost-cache.js';
 import { queryActivity } from '../src/usage/usage-activity.js';
@@ -28,8 +28,19 @@ async function withGap<T>(fn: () => Promise<T> | T): Promise<{ value: T; ms: num
   } finally { clearInterval(iv); }
 }
 
+/** ticket 1867: closed and removed at the end, whether the tests pass or fail. */
+const made: Array<{ dir: string; db: { close(): void } }> = [];
+afterAll(() => {
+  for (const { dir, db } of made.splice(0)) {
+    try { db.close(); } catch { /* already closed */ }
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 const fresh = () => {
-  const db = openDatabase(join(mkdtempSync(join(tmpdir(), 'idx-acttabs-')), 'idx.db'));
+  const dir = mkdtempSync(join(tmpdir(), 'idx-acttabs-'));
+  const db = openDatabase(join(dir, 'idx.db'));
+  made.push({ dir, db });
   db.pragma('foreign_keys = OFF');
   return db;
 };
