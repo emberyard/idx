@@ -14,6 +14,8 @@ describe('turn', () => {
     // ticket 1865: the sign-in refusal keeps its own words, whatever error code comes beside it.
     const refusal = 'This session belongs to another account, so nothing was sent.';
     expect(classify({ ...result(), is_error: true, result: refusal } as ReturnType<typeof result>, { ...base, assistantError: 'unknown' })).toEqual({ status: 'error', attention: 'error', detail: refusal });
+    // A turn cut by Send now can end with no text: still a finished turn, never a crash.
+    expect(classify({ ...result(), result: undefined } as unknown as ReturnType<typeof result>, base)).toEqual({ status: 'done', attention: 'done' });
     // An answer that talks about the refusal is a finished turn, not a failed one.
     expect(classify({ ...result(), result: 'The CLI says "This session belongs to another account"; add --allow-account-switch to go on.' } as ReturnType<typeof result>, base)).toEqual({ status: 'done', attention: 'done' });
     expect(classify(errorResult(['x']), { ...base, interrupted: true })).toEqual({ status: 'idle' });
