@@ -455,7 +455,9 @@ try {
             if (ONLY_SCREENS && !ONLY_SCREENS.includes(screen)) continue;
             if (Date.now() - lastProgress > 60000) { lastProgress = Date.now(); log(`progress: ${Math.round((Date.now() - t0) / 60000)} min in, at ${id} ${screen}, ${list.filter((r) => r.ok).length} pass / ${list.filter((r) => !r.ok).length} fail so far`); }
             step(`screens: ${id} ${screen}`);
-            await reset(); await go().catch((e) => log('screen step failed', screen, String(e).slice(0, 120))); await settleOverlay();
+            await reset();
+            // ticket 1872: a screen that could not be reached is a failure, not a pass on whatever was left on the window.
+            await go().catch((e) => check(`${id} ${screen}: the screen opens`, false, String(e).slice(0, 200))); await settleOverlay();
             const m = await M.eval(MEASURE).catch((e) => ({ error: String(e) }));
             all[id][screen] = m;
             if (flag('--shots') || (dpr === 1 && w >= 1920 && !SMALL)) {
@@ -654,7 +656,7 @@ try {
   const setW = async (w, h) => { await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:${w},height:${h}})`); await sleep(900); };
   const T = (code) => M.eval(`(() => { const t = window.__idxTest; const s = t.getState(); ${code} })()`);
   const colState = () => T(`const p = s.activeProjectId; return JSON.stringify({ cols: s.columns[p] ?? null, active: s.activeSessionByProject[p] ?? null, fit: s.columnFit, w: innerWidth })`).then(JSON.parse);
-  const colDom = () => M.eval(`JSON.stringify([...document.querySelectorAll('[data-chat-column]')].map((c) => { const r = c.getBoundingClientRect(); return { i: +c.dataset.chatColumn, focused: !!c.dataset.focused, w: Math.round(r.width), l: Math.round(r.left), r: Math.round(r.right), composers: c.querySelectorAll('textarea[aria-label=Message]').length, header: !!c.querySelector('header'), text: c.querySelector('[role=log]')?.innerText.slice(-60) ?? '' }; }))`).then(JSON.parse);
+  const colDom = () => M.eval(`JSON.stringify([...document.querySelectorAll('[data-chat-column]')].map((c) => { const r = c.getBoundingClientRect(); return { i: +c.dataset.chatColumn, focused: !!c.dataset.focused, w: Math.round(r.width), l: Math.round(r.left), r: Math.round(r.right), composers: c.querySelectorAll('textarea[aria-label=Message]').length, header: !!c.querySelector('header[aria-label=Chat], [role=group][aria-label=Chat]'), barHeader: !!document.querySelector('[aria-label=Chat][data-in-bar]'), text: c.querySelector('[role=log]')?.innerText.slice(-60) ?? '' }; }))`).then(JSON.parse);
   const setCols = (slots, focus) => T(`const p = s.activeProjectId; t.setState({ columns: { ...s.columns, [p]: { slots: ${JSON.stringify(slots)}, focus: ${focus} } }, activeSessionByProject: { ...s.activeSessionByProject, [p]: ${JSON.stringify(slots[focus] ?? null)} } }); return true`);
   const act = (fn, ...a) => M.eval(`window.__idxTest.actions.${fn}(${a.map((x) => JSON.stringify(x)).join(',')})`);
   const auditNow = async () => {
@@ -670,7 +672,6 @@ try {
     const mk = async (text) => { const x = await host.call('session.create', { projectId: pid, kind: 'claude' }); await host.call('session.send', { id: x.id, input: { text } }); return x.id; };
     // ticket 1877: the columns and chat width sections read the old message box (one chip per choice) and a chat with no card beside it; the screens above
     // ran with Calmer screen on, and it goes back on before the display size section.
-    await host.call('labs.set', { id: 'ui.calm-screen', state: 'off' });
     const cA = await mk('column chat A'); const cB = await mk('column chat B');
     await sleep(600);
     await openChat('chat-claude');
@@ -686,7 +687,9 @@ try {
       const st = await colState(); const dom = await colDom();
       check(`columns ${state(n)} @${w}: ${n} chat view(s) on screen, fit ${st.fit}`, dom.length === n && st.fit >= n, { dom: dom.length, fit: st.fit });
       check(`columns ${state(n)}: every column at least ${COLS.minWidth}px wide, side by side without overlap`, dom.every((c, i) => (n === 1 || c.w >= COLS.minWidth - 1) && (i === 0 || c.l >= dom[i - 1].r - 1)), dom.map((c) => `${c.l}-${c.r}`));
-      check(`columns ${state(n)}: one focused column, each with its own composer and header`, dom.filter((c) => c.focused).length === 1 && dom.every((c) => c.composers === 1 && c.header), dom.map((c) => [c.focused, c.composers, c.header]));
+      // ticket 1771: with one column the chat's header is in the top bar, not inside the column.
+      check(`columns ${state(n)}: one focused column, each with its own composer and header`, dom.filter((c) => c.focused).length === 1 &&
+        dom.every((c) => c.composers === 1 && (n === 1 ? c.barHeader && !c.header : c.header)), dom.map((c) => [c.focused, c.composers, c.header, c.barHeader]));
       const bad = await auditNow();
       check(`columns ${state(n)}: no overflow, clipping, overlap, covered or squeezed control`, bad.length === 0, bad.slice(0, 4));
       await shot(`${n}-col`, w, h);
@@ -709,24 +712,22 @@ try {
     check('columns: focusing a column composer (tab or click) makes it the focused column', st.cols?.focus === 0 && st.active === 'chat-claude', st);
     // Menus anchor in a column other than the first.
     await act('focusColumn', 1); await sleep(300);
-    const menuOf = async (sel, layer = '[role=menu]') => { await M.eval(`document.querySelector(${JSON.stringify(sel)})?.click()`); await sleep(400); const r = await M.eval(`(() => { const m = document.querySelector(${JSON.stringify(layer)}); const t = document.querySelector(${JSON.stringify(sel)}); if (!m || !t) return null; const a = m.getBoundingClientRect(); const b = t.getBoundingClientRect(); return { inside: a.left >= -1 && a.right <= innerWidth + 1 && a.top >= 0 && a.bottom <= innerHeight + 1, near: Math.abs(a.top - b.bottom) < 80 || Math.abs(a.bottom - b.top) < 80, overlapX: a.left < b.right && a.right > b.left }; })()`); await M.eval(`document.querySelector(${JSON.stringify(layer)})?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`); await sleep(400); return r; };
+    const menuOf = async (sel, layer = '[role=menu]') => { await M.eval(`document.querySelector(${JSON.stringify(sel)})?.click()`); await sleep(400); const r = await M.eval(`(() => { const m = document.querySelector(${JSON.stringify(layer)}); const t = document.querySelector(${JSON.stringify(sel)}); if (!m || !t) return null; const a = m.getBoundingClientRect(); const b = t.getBoundingClientRect(); return { inside: a.left >= -1 && a.right <= innerWidth + 1 && a.top >= 0 && a.bottom <= innerHeight + 1, near: Math.abs(a.top - b.bottom) < 80 || Math.abs(a.bottom - b.top) < 80, overlapX: a.left < b.right && a.right > b.left, menu: (m.getAttribute('aria-label') || m.getAttribute('role')) + ' ' + Math.round(a.left) + '..' + Math.round(a.right) + ' ' + Math.round(a.top) + '..' + Math.round(a.bottom), trigger: Math.round(b.left) + '..' + Math.round(b.right) + ' ' + Math.round(b.top) }; })()`); await M.eval(`document.querySelector(${JSON.stringify(layer)})?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`); await sleep(400); return r; };
     const m1 = await menuOf('[data-chat-column="1"] button[aria-label="More chat actions"]');
     check('columns: the chat menu of column 2 anchors to its trigger inside the window', m1 && m1.inside && m1.near && m1.overlapX, m1);
     // IDX-1259 (v5 message box): the model chip sits outside the [data-pickers] group (which holds the mode now).
-    const m2 = await menuOf('[data-chat-column="2"] [data-picker=model]', '[role=menu], [role=listbox], [role=dialog]');
+    // ticket 1877: with Calmer screen it is the one agent control (data-picker=all).
+    const m2 = await menuOf('[data-chat-column="2"] [data-picker=all]', '[role=menu], [role=listbox], [role=dialog]');
     check('columns: the model picker of column 3 (Gemini) anchors to its trigger', m2 && m2.inside && m2.near && m2.overlapX, m2);
     // Claude and Gemini together: each column's pickers show its own agent.
     // IDX-1162 (1d50a3be0): a started chat hides the account chip (the header names the CLI). IDX-1176: that name is the header CLI mark ("Runs on Claude").
-    const chips = await M.eval(`JSON.stringify([...document.querySelectorAll('[data-chat-column]')].map((c) => ((c.querySelector('[data-cli-mark]')?.getAttribute('aria-label') ?? '') + ' ' + (c.querySelector('[data-pickers]')?.innerText ?? '') + ' ' + (c.querySelector('[data-picker=model]')?.innerText ?? '')).replace(/\\s+/g, ' ').trim()))`).then(JSON.parse);
-    // IDX-791: the model chip says "Default model" (the old model word "Auto" moved to the mode menu only).
-    // Each column keeps its own CLI, model and account: the seeded Claude chat is Edits only, the fresh Claude
-    // chat is Ask first, and Gemini names its own API-key account. None of them may show the other CLI's account.
-    // IDX-1259 (v5 model chip): the chip names the model itself ("Default model" is no longer drawn); the account sits in the CLI chip.
-    const ownModel = (c) => !/\bAuto\b/.test(c) && /\S/.test(c.split('Edits only')[1] ?? c.split('Ask first')[1] ?? '');
-    check('columns: Claude and Gemini chats side by side show their own model and account chips', chips.length === 3
-      && chips[0].includes('Claude') && ownModel(chips[0]) && chips[0].includes('Edits only') && !chips[0].includes('Gemini') && !chips[0].includes('Ask first')
-      && chips[1].includes('Claude') && ownModel(chips[1]) && chips[1].includes('Ask first') && !chips[1].includes('Gemini') && !chips[1].includes('Edits only')
-      && chips[2].includes('Gemini') && ownModel(chips[2]) && chips[2].includes('API key (fake)') && !chips[2].includes('Claude'), chips);
+    // ticket 1877: with Calmer screen the box keeps one agent control (model; the account only when it is not the agent's first), and names the
+    // mode only when it is not the usual one (Edits only here). Each column still shows its own.
+    const chips = await M.eval(`JSON.stringify([...document.querySelectorAll('[data-chat-column]')].map((c) => { const t = (s) => (c.querySelector(s)?.innerText ?? '').replace(/\\s+/g, ' ').trim(); return { cli: c.querySelector('[data-cli-mark]')?.getAttribute('aria-label') ?? '', mode: t('[data-pickers]'), model: t('[data-picker=all]') }; }))`).then(JSON.parse);
+    const own = (c, cli, mode) => c.cli.includes(cli) && c.mode === mode && /\S/.test(c.model) && !/\bAuto\b/.test(c.model);
+    check('columns: Claude and Gemini chats side by side show their own CLI, model and mode', chips.length === 3
+      && own(chips[0], 'Claude', '') && own(chips[1], 'Claude', 'Ask first') && own(chips[2], 'Gemini', '')
+      && !chips[2].cli.includes('Claude') && !chips[2].model.includes('Personal'), chips);
     // Two live sessions streaming at once: each column keeps its own transcript while both take a message every beat.
     await act('focusColumn', 0, { composer: true }); await sleep(300);
     const live2 = []; const heap0 = await M.eval('performance.memory?.usedJSHeapSize ?? 0');
@@ -899,7 +900,11 @@ try {
           cpl = Math.max(cpl, Math.round((p.getBoundingClientRect().width - pad) / avg));
         }
         const blocks = { table: !!log.querySelector('[data-table]'), pre: !!log.querySelector('pre') };
-        return { drawn: root.dataset.chatWidth, sbw, avail: Math.round((R.width - sbw) * 10) / 10, R: Math.round(R.width * 10) / 10, log: Math.round(L.width * 10) / 10, logL: Math.round(L.left), logR: Math.round(L.right), slab: S ? Math.round(S.width * 10) / 10 : null, slabL: S ? Math.round(S.left) : null, slabR: S ? Math.round(S.right) : null, gutter, outside, overflowX: log.scrollWidth > log.clientWidth + 1, wideKids: log.scrollWidth > log.clientWidth + 1 ? [...log.querySelectorAll('*')].filter((e) => e.getBoundingClientRect().right > log.getBoundingClientRect().right + 1 && unclipped(e)).slice(0, 2).map((e) => e.tagName.toLowerCase() + '[' + (e.getAttribute('aria-label') || e.getAttribute('data-testid') || (e.innerText || '').trim().slice(0, 30)) + '] ' + Math.round(e.getBoundingClientRect().width) + ' px, ' + Math.round(e.getBoundingClientRect().right - log.getBoundingClientRect().right) + ' px out') : [], cpl, blocks };
+        // ticket 1877: with the At a glance card beside the text the column is padded, so the text has less room than the chat area.
+        const padded = sc?.parentElement; const pad = padded ? parseFloat(getComputedStyle(padded).paddingRight) || 0 : 0;
+        const card = scope.querySelector('aside[aria-label="At a glance"]'); const C = card?.getBoundingClientRect();
+        if (C && C.width > 0 && getComputedStyle(card).position === 'absolute' && C.left < L.right - 1 && C.width < R.width / 2) outside.push('the card covers the text by ' + Math.round(L.right - C.left) + ' px');
+        return { drawn: root.dataset.chatWidth, sbw, pad, avail: Math.round((R.width - sbw) * 10) / 10, R: Math.round(R.width * 10) / 10, log: Math.round(L.width * 10) / 10, logL: Math.round(L.left), logR: Math.round(L.right), slab: S ? Math.round(S.width * 10) / 10 : null, slabL: S ? Math.round(S.left) : null, slabR: S ? Math.round(S.right) : null, gutter, outside, overflowX: log.scrollWidth > log.clientWidth + 1, wideKids: log.scrollWidth > log.clientWidth + 1 ? [...log.querySelectorAll('*')].filter((e) => e.getBoundingClientRect().right > log.getBoundingClientRect().right + 1 && unclipped(e)).slice(0, 2).map((e) => e.tagName.toLowerCase() + '[' + (e.getAttribute('aria-label') || e.getAttribute('data-testid') || (e.innerText || '').trim().slice(0, 30)) + '] ' + Math.round(e.getBoundingClientRect().width) + ' px, ' + Math.round(e.getBoundingClientRect().right - log.getBoundingClientRect().right) + ' px out') : [], cpl, blocks };
       });
       const de = document.documentElement;
       return { vw: innerWidth, zoom: outerWidth / innerWidth, page: de.scrollWidth > innerWidth + 1 || de.scrollHeight > innerHeight + 1, cols: cols.length, sidebar: document.querySelector('nav[aria-label=Sidebar]')?.getBoundingClientRect().width ?? 0, out };
@@ -936,7 +941,7 @@ try {
               if (m.page) bad.push('the page scrolls');
               if (columns && w >= 2560 && m.cols < 2 && sidebar === false) bad.push(`columns on but ${m.cols} column on screen`);
               for (const c of m.out) {
-                const want = Math.min(c.avail, WCAP(id === 'auto' ? 'auto' : c.drawn, c.avail));
+                const want = Math.min(c.avail - c.pad, WCAP(id === 'auto' ? 'auto' : c.drawn, c.avail));
                 if (Math.abs(c.log - want) > 1.5) bad.push(`column ${c.R}: transcript ${c.log}px, expected ${Math.round(want)}`);
                 if (c.slab !== null && Math.abs(c.slab - c.log) > c.sbw + 1.5) bad.push(`composer ${c.slab}px vs transcript ${c.log}px`);
                 if (c.slab !== null && (Math.abs(c.slabL - c.logL) > c.sbw + 1.5 || Math.abs(c.slabR - c.logR) > c.sbw + 1.5)) bad.push(`composer edges ${c.slabL}-${c.slabR} vs transcript ${c.logL}-${c.logR}`);
@@ -948,7 +953,7 @@ try {
               }
               const layout = await auditNow().catch((e) => [`audit failed: ${e}`]);
               if (layout.length) bad.push(...layout.slice(0, 2));
-              wRows.push({ tag, R: m.out.map((c) => c.R), avail: m.out.map((c) => c.avail), log: m.out.map((c) => c.log), cpl: m.out.map((c) => c.cpl), cols: m.cols, zoom: m.zoom });
+              wRows.push({ tag, pad: m.out.map((c) => c.pad), R: m.out.map((c) => c.R), avail: m.out.map((c) => c.avail), log: m.out.map((c) => c.log), cpl: m.out.map((c) => c.cpl), cols: m.cols, zoom: m.zoom });
               if (bad.length) wFail[tag] = bad;
               // Pictures at 3840 for the docs: Standard, Auto (Wide here) and Full.
               if (w === 3840 && theme === 'dark' && !columns && (id === 'standard' || id === 'auto' || id === 'full')) {
@@ -968,7 +973,7 @@ try {
     const a4k = at('auto', [3840, 2160], 'closed'); const s4k = at('standard', [3840, 2160], 'closed');
     check(`width: at 3840 with both sidebars closed Auto is the clamp (${CHAT_WIDTH.autoMax} px max) and Standard stays at ${CHAT_WIDTH.autoMin} px`, a4k && s4k && Math.abs(a4k.log[0] - autoColPx(a4k.avail[0], 'auto')) <= 1.5 && Math.abs(s4k.log[0] - CHAT_WIDTH.autoMin) <= 1.5, { auto: a4k?.log, standard: s4k?.log });
     const a13 = at('auto', [1280, 800], 'open');
-    check(`width: on a laptop-size window Auto is ${CHAT_WIDTH.autoShare}% of the chat region, not under ${CHAT_WIDTH.autoMin} px`, a13 && Math.abs(a13.log[0] - autoColPx(a13.avail[0], 'auto')) <= 1.5, { auto: a13?.log, region: a13?.avail });
+    check(`width: on a laptop-size window Auto is ${CHAT_WIDTH.autoShare}% of the chat region, not under ${CHAT_WIDTH.autoMin} px, less the room the summary card takes`, a13 && Math.abs(a13.log[0] - Math.min(autoColPx(a13.avail[0], 'auto'), a13.avail[0] - a13.pad[0])) <= 1.5, { auto: a13?.log, region: a13?.avail, pad: a13?.pad });
     const f4k = at('full', [3840, 2160], 'closed');
     log(`width: at 3840, sidebars closed: Standard ${s4k?.log}px, Auto ${a4k?.log}px (${a4k?.cpl} chars a line), Full ${f4k?.log}px (${f4k?.cpl} chars a line)`);
 
@@ -977,17 +982,19 @@ try {
     await T(`const p = s.activeProjectId; const c = { ...s.columns }; delete c[p]; t.setState({ columns: c }); return 1`);
     await setPrefs({ chatWidth: 'auto', chatWidthByProject: {}, chatWidthByWindow: {} }); await sleep(300);
     const logW = () => M.eval(`Math.round(document.querySelector('[role=log]')?.getBoundingClientRect().width ?? -1)`);
+    // ticket 1877: `room` is what the text has (less the summary card's room); `region` is the chat area the width's share is taken of.
     const availW = () => M.eval(`(() => { const l = document.querySelector('[role=log]'); const sc = l?.closest('[data-transcript-scroller]'); return sc ? sc.clientWidth : -1; })()`);
+    const regionW = () => M.eval(`(() => { const sc = document.querySelector('[role=log]')?.closest('[data-transcript-scroller]'); const root = sc?.closest('[data-placement]'); return root ? root.getBoundingClientRect().width - (sc.offsetWidth - sc.clientWidth) : -1; })()`);
     const prefsNow = () => M.eval(`(() => { const p = window.__idxTest.prefs.getState(); return JSON.stringify({ chatWidth: p.chatWidth, byProject: p.chatWidthByProject, byWindow: p.chatWidthByWindow }); })()`).then(JSON.parse);
     // ticket 632 (H7): the header has no width button; the width in force is read off the transcript (READING_WIDTH classes) and set from
     // the chat menu's Chat width list (the same entries the old button had), ⌃⌘W and ⌘K.
     // IDX-1259: the chat column carries the drawn width (Standard, Wide or Full; Auto draws Wide from a 1600 px window, Standard below).
     const btnState = () => M.eval(`document.querySelector('[data-placement]')?.dataset.chatWidth ?? 'none'`);
+    // ticket 1600: the menu's "All actions..." opens the palette on this chat, where each width is one row ("Chat width: Full").
     const pick = async (label) => {
       await M.eval(`document.querySelector('button[aria-label="More chat actions"]')?.click()`); await sleep(350);
-      await M.eval(`[...document.querySelectorAll('[role=menu] [role=menuitem], [role=listbox] [role=option]')].find((x) => x.innerText.trim().startsWith('All actions'))?.click()`); await sleep(300);
-      await M.eval(`[...document.querySelectorAll('[role=menu] [role=menuitem], [role=listbox] [role=option]')].find((x) => /^Chat width/.test(x.innerText.trim()))?.click()`); await sleep(300);
-      const r = await M.eval(`(() => { const mi = [...document.querySelectorAll('[role=menu] [role=menuitemcheckbox], [role=menu] [role=menuitem]')].find((x) => new RegExp('^' + ${JSON.stringify(label)}).test(x.innerText.trim())); mi?.click(); return !!mi; })()`);
+      await M.eval(`[...document.querySelectorAll('[role=menu] [role=menuitem], [role=listbox] [role=option]')].find((x) => x.innerText.trim().startsWith('All actions'))?.click()`); await sleep(400);
+      const r = await M.eval(`(() => { const o = [...document.querySelectorAll('[role=option]')].find((x) => x.innerText.replace(/\\s+/g, ' ').trim().startsWith(${JSON.stringify(`Chat width: ${label}`)})); o?.click(); return !!o; })()`);
       await sleep(350); return r;
     };
     check('width control: no width button in the chat header (ticket 632); Auto draws Standard or Wide', !(await M.eval(`!!document.querySelector('header[aria-label=Chat] [data-testid=chat-width-button]')`)) && ['standard', 'wide'].includes(await btnState()), await btnState());
@@ -996,7 +1003,7 @@ try {
     check('width control: the chat menu opens inside the window next to its button', !!mw && mw.inside && mw.near && mw.overlapX, mw);
     await key('Escape'); await sleep(200);
     await pick('Full');
-    check('width control: choosing Full in the chat menu applies at once (the transcript fills the chat area less 12 px each side, 32 to the text)', Math.abs((await logW()) - ((await availW()) - 24)) <= 2 && (await btnState()) === 'full', { log: await logW(), avail: await availW() });
+    check('width control: choosing Full in the chat menu applies at once (the transcript fills the chat area less 12 px each side, 32 to the text)', Math.abs((await logW()) - Math.min(await availW(), (await regionW()) - 24)) <= 2 && (await btnState()) === 'full', { log: await logW(), room: await availW(), region: await regionW() });
     let pf = await prefsNow();
     check('width control: the pick is remembered for this project only; the Settings default is untouched', pf.chatWidth === 'auto' && pf.byProject[main.id] === 'full' && Object.keys(pf.byWindow).length === 0, pf);
     await key('w', 'metaKey: true, ctrlKey: true,');
@@ -1012,7 +1019,7 @@ try {
     check('width control: Cmd-K lists "Chat width: next size" and one command per width', ['next size', 'Auto', 'Standard', 'Wide', 'Full'].every((t) => palRows.some((r) => r.includes('Chat width') && r.includes(t))), palRows.slice(0, 8));
     await M.eval(`[...document.querySelectorAll('[role=option]')].find((o) => /Chat width: Wide/.test(o.innerText))?.click()`);
     await until('width Wide', async () => (await btnState()) === 'wide' ? true : null, 4000);
-    check(`width control: the palette command "Chat width: Wide" applies the Wide clamp (up to ${CHAT_WIDTH.wideMax}px), or the chat area when narrower`, (await btnState()) === 'wide' && Math.abs((await logW()) - autoColPx(await availW(), 'wide')) <= 1, { state: await btnState(), log: await logW() });
+    check(`width control: the palette command "Chat width: Wide" applies the Wide clamp (up to ${CHAT_WIDTH.wideMax}px), or the chat area when narrower`, (await btnState()) === 'wide' && Math.abs((await logW()) - Math.min(await availW(), autoColPx(await regionW(), 'wide'))) <= 1, { state: await btnState(), log: await logW(), room: await availW(), region: await regionW() });
     // chat menu entry
     await M.eval(`document.querySelector('button[aria-label="More chat actions"]')?.click()`); await sleep(300);
     await M.eval(`[...document.querySelectorAll('[role=menu] [role=menuitem], [role=listbox] [role=option]')].find((x) => x.innerText.trim().startsWith('All actions'))?.click()`); await sleep(300);

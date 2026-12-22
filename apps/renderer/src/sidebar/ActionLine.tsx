@@ -88,7 +88,7 @@ function Ask({ lead, failed, text, mono, onCut, children }: { lead: string; fail
 
 /** ticket 1767: the actions sit on the reason line at its right when they fit, else wrap to one small line under it (the line is a wrapping flex row; the reason takes the spare room). */
 function Buttons({ children }: { children: React.ReactNode }) {
-  return <div data-action-buttons className="-ms-1.5 flex shrink-0 items-center gap-0.5">{children}</div>;
+  return <div data-action-buttons className="-ms-1.5 -my-0.5 flex shrink-0 items-center gap-0.5">{children}</div>;
 }
 
 /** One quiet text action: the row's text size or smaller, no fill at rest, a tint on hover; the safe or main one reads in the accent ink. Still a kit Button (focus, disabled, sizes), never a raw control. */

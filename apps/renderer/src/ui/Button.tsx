@@ -68,14 +68,14 @@ export interface ButtonProps extends ComponentProps<'button'> {
   /**
    * ticket 1355: `text` = a button that reads as a line of text, at regular weight (the composer's chips, the transcript's disclosure lines and
    * folds). The one named exception to the button weight (500); its size still comes from `size` (and the transcript's meta scope).
-   * ticket 1767: `inline` = a compact text action inside a list row (20 px tall, small radius and padding, the row's text size): the sidebar's action line. It keeps weight 500 and the quiet variant's colours; its size is the look's own.
+   * ticket 1767: `inline` = a compact text action inside a list row (24 px hit target, ticket 1872; small radius and padding, the row's text size): the sidebar's action line. It keeps weight 500 and the quiet variant's colours; its size is the look's own.
    */
   look?: 'text' | 'inline';
 }
 export function Button({ variant = 'primary', size = 'md', loading = false, selectedTone = 'neutral', solid = false, look, className, type = 'button', children, onClick, ...rest }: ButtonProps) {
   const v = canonical(variant);
   return (
-    <button type={type} className={cn(base, variants[v], sizes[size], selectedTone === 'accent' && 'aria-pressed:bg-accent-surface aria-pressed:hover:bg-accent-surface', v === 'danger' && solid && DANGER_SOLID, look === 'text' && 'font-normal', look === 'inline' && 'min-h-5 rounded-sm px-1.5 text-xs hover:bg-overlay-pressed', className)} data-kit="button" data-look={look} data-variant={v} data-size={size} data-loading={loading || undefined} aria-busy={loading || undefined} {...rest}
+    <button type={type} className={cn(base, variants[v], sizes[size], selectedTone === 'accent' && 'aria-pressed:bg-accent-surface aria-pressed:hover:bg-accent-surface', v === 'danger' && solid && DANGER_SOLID, look === 'text' && 'font-normal', look === 'inline' && 'min-h-control-xs rounded-sm px-1.5 text-xs hover:bg-overlay-pressed', className)} data-kit="button" data-look={look} data-variant={v} data-size={size} data-loading={loading || undefined} aria-busy={loading || undefined} {...rest}
       onClick={(e) => { if (loading) { e.preventDefault(); return; } onClick?.(e); }}>
       {loading ? <span data-button-loader aria-hidden className="inline-grid size-icon shrink-0 place-items-center"><Loader className="size-icon-status! text-current!" /></span> : null}
       {loading ? <span data-button-label>{children}</span> : children}

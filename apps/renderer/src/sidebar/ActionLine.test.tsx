@@ -26,6 +26,12 @@ const answers = (client: unknown) => (client as { calls: Call[] }).calls.filter(
 const safe = { risk: { level: 'safe', reason: 'ok' } as never };
 
 describe('ticket 1757: the action line', () => {
+  it('ticket 1872: every action is a full-size hit target (24 px), with the row no taller for it', () => {
+    renderWithIdx(<Sidebar />, { state: world(safe) });
+    for (const id of ['action-allow', 'action-deny']) expect(screen.getByTestId(id)).toHaveClass('min-h-control-xs');
+    expect(screen.getByTestId('action-deny').parentElement).toHaveClass('-my-0.5');
+  });
+
   it('a waiting chat has the line under its title; the old triangle is not on the title line', () => {
     renderWithIdx(<Sidebar />, { state: world(safe) });
     const row = document.querySelector('[data-chat-row="w"]')!;
