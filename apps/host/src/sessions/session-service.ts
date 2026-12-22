@@ -1865,6 +1865,13 @@ export class SessionService {
     if (e?.state === 'returned') this.emit(sessionId, { type: 'message_returned', message: { id: e.id, text: e.text, images: e.images, reason: e.reason ?? SENDING.returned.exited } });
   }
 
+  /** Ticket 1869: a row already shown as sent that the agent never took (the person stopped first): it moves from the chat to the message box. */
+  private returnShown(sessionId: string, m: { id: string; text: string; images: string[] }): void {
+    if (!this.store.returnMessage({ id: m.id, sessionId, text: m.text, images: m.images, delivery: 'queue', heldBy: 'cli', state: 'returned', reason: SENDING.returned.stopped, createdAt: this.deps.now() })) return;
+    this.emit(sessionId, { type: 'message_removed', messageId: m.id });
+    this.giveBack(sessionId, m.id);
+  }
+
   /** IDX-199: everything still waiting for this chat never arrived (its agent went away): give it all back. */
   private returnQueued(sessionId: string, reason: string): void {
     for (const e of this.store.outboxQueued(sessionId)) {
@@ -2217,7 +2224,7 @@ export class SessionService {
     }
     if (!redirect) this.compacting.delete(id); // IDX-1843: a Stop ends the compaction too
     const seq = this.promptSeq.get(id); // IDX-665: before the cancel: a CLI may start its next queued prompt during it
-    await driver.interrupt();
+    await (redirect ? driver.interrupt({ redirect: true }) : driver.interrupt());
     // IDX-946: Claude too (it was left out because the guard began with Grok): a Stop its CLI never answers cannot leave the chat Working.
     if (!redirect && session.status === 'working' && session.kind !== 'shell') this.armStopGuard(id, seq);
   }
@@ -4554,6 +4561,7 @@ export class SessionService {
         deltas.push(d);
       }),
       on('permission', (p) => this.onPermission(sessionId, p)),
+      on('messageReturned', (m) => this.returnShown(sessionId, m)),
       on('permissionResolved', (r) => this.onPermissionResolved(sessionId, r.id, r.resolvedAs)),
       on('status', (st) => {
         // IDX-157: a lifecycle stop leaves the chat as it was ("done" stays done); it only frees the process.

@@ -20,12 +20,15 @@ export function NoAnswerCard({ sessionId }: { sessionId: string }) {
   const outgoing = useIdx((s) => (s.outgoing[sessionId]?.length ?? 0) > 0);
   // Ticket 1797: programs the chat started and work left running count as activity, the same count the live line and Details read.
   const behind = useBackgroundCount(sessionId).running > 0;
+  // Ticket 1869: the chat says it is compacting or retrying: that is work going on, and Retry would cut it off.
+  const activity = useIdx((s) => s.activity[sessionId]?.kind);
+  const atWork = behind || activity === 'compacting' || activity === 'retry';
   const sa = useSessionActions();
   const client = useClient();
   const confirm = useStopConfirm();
   const [now, setNow] = useState(() => Date.now());
   const [busy, setBusy] = useState(false);
-  const found = held || outgoing ? null : noAnswerOf(messages, status, now, behind);
+  const found = held || outgoing ? null : noAnswerOf(messages, status, now, atWork);
   const last = messages.at(-1);
   // Re-read the clock while a message is waiting for its answer (or its silence limit), and not otherwise.
   const waiting = !held && last !== undefined && messages.some((m) => m.role === 'user');

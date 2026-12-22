@@ -1,5 +1,5 @@
 import { Sparkles } from 'lucide-react';
-import { HISTORY, LONG_CHAT, SEARCH, resolveEndOfTurnLimits } from '#config';
+import { HISTORY, LONG_CHAT, RENDERER, SEARCH, resolveEndOfTurnLimits } from '#config';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, memo } from 'react';
 import { cn } from '../lib/cn';
 import { useClient, useIdx, useIdxStore } from '../store/context';
@@ -39,7 +39,7 @@ import { FollowContext, followTarget } from './follow';
 import { useLab } from '../store/labs';
 import { AgentsBlock } from '../agentruns/AgentsBlock';
 import { groupAgents, itemOwnsMessage, leaveMemory } from './longChat';
-import { tailForIndex, tailStart } from './transcriptWindow';
+import { heldStart, tailForIndex, tailStart } from './transcriptWindow';
 import { scrollParent } from './useHistoryPaging';
 
 /**
@@ -141,7 +141,33 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
   const loadOlder = useCallback(() => { if (sessionId) void loadOlderMessages(client, store, sessionId); }, [client, store, sessionId]);
   // Mount the tail only. A long chat does not build thousands of rows. Scrolling to the top mounts another page.
   const [tail, setTail] = useState<number>(LONG_CHAT.tailRows);
-  const start = tailStart(shown.length, tail);
+  // Ticket 1869: a reader further up keeps the first mounted row. Measured only when rows arrive; a hidden window (no pin) keeps the last answer.
+  const held = useRef<{ sessionId: string | null; id: string | undefined; start: number }>({ sessionId: null, id: undefined, start: 0 });
+  const readingUp = useRef(false);
+  let start = tailStart(shown.length, tail);
+  const last = held.current;
+  if (last.sessionId === sessionId && last.id !== undefined) {
+    const at = shown.findIndex((i) => i.id === last.id);
+    const from = at < 0 ? Math.min(last.start, shown.length) : at;
+    if (start > from) {
+      const scroller = scrollParent(logRef.current);
+      if (scroller && document.visibilityState !== 'hidden') readingUp.current = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight > RENDERER.followLatestPx;
+      if (readingUp.current) {
+        // Older history arriving above a fully mounted chat still mounts a page of it.
+        const keep = last.start === 0 && at > 0 ? Math.max(0, at - LONG_CHAT.tailPage) : from;
+        start = heldStart(shown.length, keep, Math.max(tail, LONG_CHAT.heldMaxRows), LONG_CHAT.tailPage, () => {
+          const row = rowInView(logRef.current);
+          const id = row?.getAttribute('data-row-id');
+          return id ? shown.findIndex((i) => i.id === id) : -1;
+        });
+      }
+    }
+  }
+  const mounted = shown.length - start;
+  const mountedRef = useRef(mounted);
+  mountedRef.current = mounted;
+  const startRef = useRef(start);
+  startRef.current = start;
   const windowed = start === 0 ? shown : shown.slice(start);
   // Notes under the last answer about work behind the chat (helpers' own commands, jobs that ended) live in the Background work block, not here.
   const notes = useMemo(() => tailNotes(items, working), [items, working]);
@@ -152,12 +178,11 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
   const heightBefore = useRef(0);
   const tailAnchor = useRef<{ el: Element; top: number } | null>(null);
   // Before the larger tail commits: remember the row in view. A page mounted above must not also add height that arrived below.
-  if (start < prevStart.current) {
+  if (start < prevStart.current || (start > prevStart.current && readingUp.current)) {
     const log = logRef.current;
     const scroller = scrollParent(log);
     if (log && scroller) {
-      const edge = scroller.getBoundingClientRect().top;
-      const row = [...log.children].find((c) => c.getBoundingClientRect().bottom > edge + 1);
+      const row = rowInView(log);
       tailAnchor.current = row ? { el: row, top: row.getBoundingClientRect().top } : null;
     }
   }
@@ -174,14 +199,15 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
     for (let k = 0; k < firstKnown; k++) seen.add(items[k]!.id);
   }
   const lastAnswerId = useMemo(() => items.findLast((i) => i.kind === 'text' && i.answer)?.id ?? null, [items]);
-  useEffect(() => { setTail(LONG_CHAT.tailRows); heightBefore.current = 0; prevStart.current = 0; }, [sessionId]);
+  useEffect(() => { setTail(LONG_CHAT.tailRows); heightBefore.current = 0; prevStart.current = 0; readingUp.current = false; }, [sessionId]);
+  useLayoutEffect(() => { held.current = { sessionId: sessionId ?? null, id: shown[start]?.id, start }; });
   useLayoutEffect(() => {
     const scroller = scrollParent(logRef.current);
     const before = prevStart.current;
     prevStart.current = start;
     const held = tailAnchor.current;
     tailAnchor.current = null;
-    if (scroller && start < before && held?.el.isConnected) {
+    if (scroller && start !== before && held?.el.isConnected) {
       const delta = held.el.getBoundingClientRect().top - held.top;
       if (delta) scroller.scrollTop += delta;
     } else if (scroller && start < before && heightBefore.current > 0) {
@@ -196,7 +222,7 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
     const onScroll = (): void => {
       if (scroller.scrollTop > LONG_CHAT.nearTopPx) return;
       if (scroller.scrollHeight <= scroller.clientHeight + 1) return;
-      setTail((t) => (t >= shownLen.current ? t : Math.min(shownLen.current, t + LONG_CHAT.tailPage)));
+      setTail((t) => (mountedRef.current >= shownLen.current ? t : Math.min(shownLen.current, Math.max(t, mountedRef.current) + LONG_CHAT.tailPage)));
     };
     scroller.addEventListener('scroll', onScroll, { passive: true });
     return () => scroller.removeEventListener('scroll', onScroll);
@@ -216,7 +242,7 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
     if (!target) return;
     const items = itemsNow.current;
     const at = items.findIndex((i) => i.id === target.messageId || i.id.startsWith(`${target.messageId}-`) || (i.kind === 'files' && i.messageId === target.messageId));
-    if (at >= 0 && at < tailStart(items.length, tail)) {
+    if (at >= 0 && at < startRef.current) {
       setTail(tailForIndex(items.length, at, LONG_CHAT.tailPage));
       return;
     }
@@ -280,7 +306,7 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
       <ChatLinksProvider projectId={project?.id ?? null} root={project?.path ?? ''}>
       {start > 0 ? (
         <div className={cn('mx-auto flex w-full justify-center px-gutter pt-4', width)}>
-          <Button variant="quiet" size="sm" onClick={() => setTail((t) => Math.min(shownLen.current, t + LONG_CHAT.tailPage))} className="text-muted-foreground">
+          <Button variant="quiet" size="sm" onClick={() => setTail((t) => Math.min(shownLen.current, Math.max(t, mountedRef.current) + LONG_CHAT.tailPage))} className="text-muted-foreground">
             {LONG_CHAT.showEarlier}
           </Button>
         </div>
@@ -347,6 +373,15 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
       </ProjectRootContext.Provider>
     </AsyncBoundary>
   );
+}
+
+/** The first row the reader can see: the first one of the log that reaches below the scroller's top edge. */
+function rowInView(log: HTMLElement | null): Element | undefined {
+  const scroller = scrollParent(log);
+  if (!log || !scroller) return undefined;
+  const edge = scroller.getBoundingClientRect().top;
+  // Rows only: the sticky fade at the top always reaches below the edge and never moves.
+  return [...log.querySelectorAll(':scope > [data-row-id]')].find((c) => c.getBoundingClientRect().bottom > edge + 1);
 }
 
 /** ticket 802: a quiet line above the first message that arrived while you were away. It does not move. */

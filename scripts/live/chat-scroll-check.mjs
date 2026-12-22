@@ -117,7 +117,32 @@ try {
   log('keep', await click('switch-keep')); await sleep(800);
   { const l = await leftovers(); log('leftovers after Keep', JSON.stringify(l)); check('no dialog or full-window layer is left after the switch guard (Keep)', l.dialogs === 0 && l.scrims.length === 0, l); }
   await probe('after-guard-keep');
+
+  // Ticket 1869: scrolled up in a long working chat, rows arrive (queued messages) and the text under the eye stays where it is.
+  if (!(await M.eval(`window.__idxTest.getState().sessions.long?.status === 'working'`))) {
+    await host.call('session.send', { id: 'long', input: { text: 'stream again', attachments: [] } });
+    await until('working again', () => M.eval(`window.__idxTest.getState().sessions.long?.status === 'working'`), 15000);
+    await sleep(600);
+  }
+  await M.eval(`${SC}.scrollTop = ${SC}.scrollHeight`); await sleep(200);
+  const g = await geometry();
+  const [sl, st, sr, sb] = g.scroller;
+  for (let i = 0; i < 4; i++) { await M.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: Math.round((sl + sr) / 2), y: Math.round((st + sb) / 2), deltaX: 0, deltaY: -400 }); await sleep(40); }
+  await sleep(400);
+  const eye = () => M.eval(`(() => { const sc = ${SC}; const edge = sc.getBoundingClientRect().top; const rows = [...document.querySelectorAll('[role=log] > [data-row-id]')];
+    const want = window.__eyeRow; const row = want ? rows.find((r) => r.getAttribute('data-row-id') === want) : rows.find((r) => r.getBoundingClientRect().bottom > edge + 1);
+    if (row) window.__eyeRow = row.getAttribute('data-row-id');
+    return { id: row?.getAttribute('data-row-id') ?? null, top: row ? row.getBoundingClientRect().top - edge : null, mounted: rows.length, fromBottom: Math.round(sc.scrollHeight - sc.clientHeight - sc.scrollTop) }; })()`);
+  const before = await eye();
+  for (let i = 0; i < 6; i++) { await host.call('session.send', { id: 'long', input: { text: `while you read ${i}`, attachments: [] } }); await sleep(300); }
+  await sleep(600);
+  const after = await eye();
+  log('reading back', JSON.stringify({ before, after }));
+  check('reading back: the reader is scrolled up', before.fromBottom > 500, before);
+  check('reading back: rows arrived', after.mounted >= before.mounted + 6, { before, after });
+  check('reading back: the text under the eye moved 0 to 1 px (ticket 1869)', after.top !== null && Math.abs(after.top - before.top) <= 1, { before, after, moved: after.top === null ? 'row gone' : after.top - before.top });
   writeFileSync(join(OUT, 'chat-scroll-check.json'), JSON.stringify({ checks }, null, 2));
+  host.close(); // an open host socket keeps this script alive after the app is gone
   const failed = checks.filter((c) => !c.ok);
   console.log(`chat-scroll-check: ${checks.length - failed.length}/${checks.length} passed`);
   if (failed.length) process.exitCode = 1;
