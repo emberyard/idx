@@ -200,3 +200,11 @@ describe('planLaunch', () => {
     expect(p.launchLine).toBe("exec command 'gemini' '--resume' 'u'")
   })
 })
+
+describe('ticket 1865: terminal relaunch after a move', () => {
+  it('adds --allow-account-switch only when the hand-off says the person moved the chat', async () => {
+    const line = async (allowAccountSwitch?: boolean) => (await planLaunch({ cwd: '/proj', profileId: 'personal', launch: { type: 'claude-handoff', sessionId: 's' } } as never, { pauseChatForHandoff: async () => ({ cwd: '/proj', providerSessionId: 'abc-1', ...(allowAccountSwitch ? { allowAccountSwitch } : {}) }) })).launchLine
+    expect(await line(true)).toContain('--resume abc-1 --allow-account-switch')
+    expect(await line()).not.toContain('--allow-account-switch')
+  })
+})

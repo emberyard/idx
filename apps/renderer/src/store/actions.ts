@@ -55,6 +55,7 @@ import type { ResizablePart } from '../shell/layout';
 import { currentPlace, isStartPlace, moveTo, placeIsOpenable, recordPlace, stepTarget } from './chatHistory';
 import { columnsFromSaved, columnsOf, columnsToSaved, reconcileColumns, visibleSlots, withChatInColumn, withoutColumn } from './columns';
 import type { BrowserSpec, CarriedChat, ClosedEntry, DiffTarget, Draft, IdxState, IdxStore, NavState, PaletteScope, RememberDraft, TerminalTab } from './store';
+import { SIGN_IN_SWITCH } from '@idx/protocol/config-start-failure';
 import { addOutgoing, loadFailedOutgoing, moveOutgoing, patchOutgoing, removeOutgoing, saveFailedOutgoing, type Outgoing } from './outgoing';
 import { preloadBrowserView, preloadTerminalView } from '../app/lazySurfaces';
 
@@ -302,6 +303,8 @@ export interface Actions {
   keepChatBranch(sessionId: string, markerId: string): Promise<void>;
   /** ticket 375: the CLI has no conversation for this chat: give the same chat a fresh provider session id (title, settings and rows stay). */
   startChatOver(sessionId: string): Promise<void>;
+  /** ticket 1865: the CLI refused this chat's sign-in: carry the chat on with the current one and send the unsent message once. */
+  continueOnSignIn(sessionId: string): Promise<void>;
   /** The chat's own copy could not be made: start it in the project folder instead (this chat only). */
   startInProjectFolder(sessionId: string): Promise<void>;
   /** ticket 63: a terminal chat: open the chat that already holds it, else import it first, then open it. */
@@ -2397,6 +2400,17 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       } catch (e) {
         fail("Couldn't start the chat over")(e);
         throw e;
+      }
+    },
+    async continueOnSignIn(sessionId) {
+      try {
+        const r = await client.call('session.continueOnSignIn', { sessionId });
+        putSession(r.session);
+        // A send that failed before the host took the message left it as this window's own "Not sent" bubble: that one is sent instead.
+        const held = r.resent || r.session.status === 'error' ? undefined : get().outgoing[sessionId]?.find((o) => o.state === 'failed');
+        if (held) await api.retryOutgoing(sessionId, held.id);
+      } catch (e) {
+        fail(SIGN_IN_SWITCH.failed)(e);
       }
     },
     async startInProjectFolder(sessionId) {

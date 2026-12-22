@@ -1,3 +1,4 @@
+import { SIGN_IN_SWITCH } from '@idx/protocol/config-start-failure';
 import type { SDKResultMessage } from '@anthropic-ai/claude-agent-sdk';
 import type { DriverMessage, FileChange, Part, StatusEvent } from '@idx/protocol/driver';
 import { CLAUDE_REPORTED } from '@idx/protocol/config';
@@ -18,6 +19,8 @@ export function classify(
   // IDX-947: an expired sign-in has a clear next step; it wins over whatever else the failed turn said.
   if (s.assistantError === 'authentication_failed') return { status: 'error', attention: 'error', detail: CLAUDE_REPORTED.signInExpired };
   if (result.subtype !== 'success') return { status: 'error', attention: 'error', detail: result.errors.join('\n') || result.subtype };
+  // ticket 1865: the refusal's own words are what the chat needs to offer its one exit, never the error code beside them.
+  if (SIGN_IN_SWITCH.refused.test(result.result)) return { status: 'error', attention: 'error', detail: result.result };
   if (result.is_error || s.assistantError !== undefined) {
     return { status: 'error', attention: 'error', detail: s.assistantError ?? result.result };
   }

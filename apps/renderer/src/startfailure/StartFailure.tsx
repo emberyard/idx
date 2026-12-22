@@ -115,6 +115,9 @@ export function StartFailure({ sessionId, message, kind: kindIn, surface, onRetr
     fixBody = <><span>{steps}</span><span>{CLI_READINESS.neverAuto}</span></>;
   } else if (info.fix === 'trust') {
     fixBody = <><span>{info.fixHint}</span><span>{TERMINAL_START.copy.trustNote}</span></>;
+  } else if (info.fix === 'continue-sign-in' && sessionId) {
+    fix = { label: info.fixLabel, busy, onClick: () => { setBusy(true); void actions.continueOnSignIn(sessionId).finally(() => setBusy(false)); } };
+    fixBody = <span>{info.fixHint}</span>;
   } else if (info.fix === 'project-folder' && sessionId) {
     // Never runs in the shared folder by itself: only this click starts the chat there (this chat only).
     fix = { label: info.fixLabel, busy, onClick: () => { setBusy(true); void actions.startInProjectFolder(sessionId).catch(() => undefined).finally(() => setBusy(false)); } };
