@@ -42,3 +42,8 @@ export function stallNote(hostLogFile: string, waitingOn: string, now: number = 
   if (waitingOn) parts.push(`this app was waiting on ${waitingOn}`);
   return parts.join('; ');
 }
+
+/** IDX-1861: did the host's stall watch report a blocked event loop in the last `HEALTH.loopWatch.killLookbackMs`? */
+export function hasRecentStall(hostLogFile: string, now: number = Date.now()): boolean {
+  return lastStallLine(tailOf(hostLogFile), now) !== null;
+}
