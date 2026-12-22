@@ -1,4 +1,5 @@
 import { ACCOUNTS, AGENT_ACTIVITY, CLI_MARK, LIMIT_CARD, LIMIT_REACHED, MODELS, modelLimitOfNotice, modelScopeKey, modelScopeOf } from '#config';
+import { limitRoomAgain } from '@idx/protocol/limit-view';
 import { create } from 'zustand';
 import { latestLimit } from '../chat/timeline';
 import type { AccountUsage, Message, Profile } from '../host/rpc';
@@ -173,21 +174,37 @@ export function switchTargets(profiles: readonly Profile[], current: Profile | u
 }
 
 /** "Notify me when it resets" choices made this run: key -> the reset time the reminder was set for. */
-export const useLimitReminders = create<{ at: Record<string, number>; mark(key: string, at: number): void; clear(key: string): void }>((set) => ({
+type Reminder = Parameters<ReturnType<typeof preload>['setReminder']>[0];
+export const useLimitReminders = create<{ at: Record<string, number>; reminders: Record<string, Reminder>; mark(key: string, at: number, reminder?: Reminder): void; clear(key: string): void }>((set) => ({
   at: {},
-  mark: (key, at) => set((s) => ({ at: { ...s.at, [key]: at } })),
-  clear: (key) => set((s) => { const { [key]: _gone, ...rest } = s.at; return { at: rest }; }),
+  reminders: {},
+  mark: (key, at, reminder) => set((s) => ({ at: { ...s.at, [key]: at }, reminders: reminder ? { ...s.reminders, [key]: reminder } : s.reminders })),
+  clear: (key) => set((s) => { const { [key]: _gone, ...at } = s.at; const { [key]: _old, ...reminders } = s.reminders; return { at, reminders }; }),
 }));
+
+// ticket 1864: a reading shows room before the reset time (a manual limit reset): "tell me" is told now, once.
+useAccountMeta.subscribe((next, prev) => {
+  if (next.usage === prev.usage) return;
+  const { reminders, clear } = useLimitReminders.getState();
+  for (const [key, r] of Object.entries(reminders)) {
+    const id = Object.keys(next.usage).find((a) => reminderKey(a) === key);
+    const usage = id ? next.usage[id] : undefined;
+    if (!id || !usage || !limitRoomAgain(prev.usage[id], usage, Date.now())) continue;
+    clear(key);
+    void preload().setReminder({ ...r, at: Date.now() + LIMIT_REACHED.copy.earlyReminderMs });
+  }
+});
 export const reminderKey = (profileId: string): string => `limit:${profileId}`;
 
 /** Send while a limit is reached sets this reminder and does not send the draft. */
 export async function armLimitReminder(p: { profileId: string; accountLabel: string; windowName: string; resetsAt: number; projectId: string; sessionId: string }): Promise<boolean> {
   const key = reminderKey(p.profileId);
   if (useLimitReminders.getState().at[key] === p.resetsAt) return true;
-  const ok = await preload().setReminder({
+  const reminder = {
     key, at: p.resetsAt, title: LIMIT_REACHED.copy.notifyTitle(p.accountLabel), body: LIMIT_REACHED.copy.notifyBody(p.windowName),
     projectId: p.projectId, sessionId: p.sessionId,
-  });
-  if (ok) useLimitReminders.getState().mark(key, p.resetsAt);
+  };
+  const ok = await preload().setReminder(reminder);
+  if (ok) useLimitReminders.getState().mark(key, p.resetsAt, reminder);
   return ok;
 }

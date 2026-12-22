@@ -248,6 +248,7 @@ export interface RpcMap {
   /** ticket 77: a terminal branched the chat; continue the chat's own branch in a new chat. */
   'session.keepChatBranch': { params: { sessionId: string; messageId: string }; result: Session };
   'session.startOver': { params: { sessionId: string }; result: Session };
+  'session.continueOnSignIn': { params: { sessionId: string }; result: { session: Session; resent: boolean } };
   /** The chat's own copy could not be made: start it in the project folder instead (this chat only). */
   'session.startInFolder': { params: { sessionId: string }; result: Session };
   /** ticket 63: withdraw a queued message (cancel, or take it back to edit). `cancelled: false` = it was already delivered. */
@@ -257,7 +258,7 @@ export interface RpcMap {
   'session.takeQueued': { params: { sessionId: string; then: 'redirect' | 'stop' }; result: { count: number; returned: Array<{ text: string; images: string[] }> } };
   'session.reorderQueued': { params: { sessionId: string; order: string[] }; result: { order: string[]; read: string[] } };
   /** ticket 199: messages that never reached an agent (crash, quit, refused), handed back once. One chat, or all. */
-  'session.takeReturned': { params: { sessionId?: string }; result: Array<{ sessionId: string; messages: ReturnedMessage[] }> };
+  'session.takeReturned': { params: { id?: string }; result: Array<{ sessionId: string; messages: ReturnedMessage[] }> };
   /** ticket 63: phone access (Claude Code Remote Control) for one chat. */
   'session.setPhoneAccess': { params: { sessionId: string; enabled: boolean }; result: PhoneState };
   'session.phoneState': { params: { sessionId: string }; result: PhoneState };
@@ -778,6 +779,7 @@ export interface EventMap {
   pr: PrEvent;
   /** Ticket 521: a warning kept repeating. */
   'health.notice': HealthNotice;
+  'disk.low': { level: 'low' | 'very-low'; freeBytes: number; appBytes: number | null; parts: Array<{ label: string; bytes: number }> };
   /** ticket 1446: memory is critical and another agent is starting. */
   'memory.low': { agents: number; maxLive: number };
   /** ticket 729 */

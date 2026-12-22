@@ -51,6 +51,7 @@ function LimitReachedCard({ sessionId, dismissed, setDismissed }: { sessionId: s
   // ticket 1340: when another account of the same agent has room, the picker opens on it, first and selected.
   const openFork = (id: string, suggest: string | null) => useSwitcher.getState().open(switcherScope(id, null), 'rail', suggest);
   const usageAll = useAccountMeta((s) => s.usage);
+  const statusAll = useAccountMeta((s) => s.status);
   const sessionsAll = useIdx((s) => s.sessions);
   const messagesAll = useIdx((s) => s.messages);
   const width = useReadingWidth();
@@ -74,14 +75,15 @@ function LimitReachedCard({ sessionId, dismissed, setDismissed }: { sessionId: s
   const canSwitch = switchTargets(profiles, account ?? undefined, true).length > 0;
   const sameAgent = account ? profiles.filter((p) => kindInfo(p).agent === kindInfo(account).agent) : [];
   const reaches = accountReaches(sameAgent, usageAll, chatsForReach(sessionsAll, messagesAll), now, sessionId);
-  const sameAccounts = sameAgent.map((p) => switchAccount(p, usageAll[p.id], now, (at) => whenText(at, now), reaches[p.id]));
+  const sameAccounts = sameAgent.map((p) => switchAccount(p, usageAll[p.id], now, (at) => whenText(at, now), reaches[p.id], statusAll[p.id]));
   const roomy = roomyAccount(sameAccounts, account ? sameAccounts.find((a) => a.id === account.id) : null);
   const waiting = reach.resetsAt !== undefined && reminded === reach.resetsAt;
   const wait = (): void => {
     const at = reach.resetsAt;
     if (at === undefined) return;
-    void preload().setReminder({ key: rkey, at, title: C.notifyTitle(accountName), body: C.notifyBody(reach.name), projectId: session.projectId, sessionId })
-      .then((ok) => { if (ok) marks.mark(rkey, at); else toast({ title: "Couldn't set the reminder", tone: 'error' }); });
+    const reminder = { key: rkey, at, title: C.notifyTitle(accountName), body: C.notifyBody(reach.name), projectId: session.projectId, sessionId };
+    void preload().setReminder(reminder)
+      .then((ok) => { if (ok) marks.mark(rkey, at, reminder); else toast({ title: "Couldn't set the reminder", tone: 'error' }); });
   };
   const cancel = (): void => { marks.clear(rkey); void preload().cancelReminder(rkey); };
   // ticket 897: the host keeps the wait (armed by itself at the limit, or by this tick) and continues the chat once at the reset.

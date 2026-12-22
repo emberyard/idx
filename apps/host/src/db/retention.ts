@@ -1,5 +1,7 @@
-import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { join } from 'node:path';
+import { Worker } from 'node:worker_threads';
 import Database from 'better-sqlite3';
 import { DATA_PERMISSIONS } from '@idx/protocol/config';
 import { DB_SAFETY } from '@idx/protocol/config-db-safety';
@@ -83,27 +85,45 @@ export function hostIsQuiet(db: Db, now = Date.now()): boolean {
   return true;
 }
 
+/** Its own connection in its own thread: VACUUM INTO and the integrity check never run on the host's event loop. */
+const COPY_WORKER = `
+const { parentPort, workerData } = require('node:worker_threads');
+const Database = require(workerData.sqlite);
+try {
+  const db = new Database(workerData.file, { fileMustExist: true });
+  try { db.exec("VACUUM INTO '" + workerData.partial.replaceAll("'", "''") + "'"); } finally { db.close(); }
+  const check = new Database(workerData.partial, { readonly: true, fileMustExist: true });
+  try {
+    const rows = check.pragma('integrity_check(1)');
+    const first = rows[0] ? String(Object.values(rows[0])[0]) : '';
+    if (first !== 'ok') throw new Error(first);
+  } finally { check.close(); }
+  parentPort.postMessage({ ok: true });
+} catch (err) { parentPort.postMessage({ error: String(err && err.message ? err.message : err) }); }
+`;
+
+function copyOffThread(file: string, partial: string): Promise<void> {
+  const sqlite = createRequire(import.meta.url).resolve('better-sqlite3');
+  return new Promise((resolve, reject) => {
+    const w = new Worker(COPY_WORKER, { eval: true, workerData: { file, partial, sqlite } });
+    w.once('message', (m: { error?: string }) => { if (m.error === undefined) resolve(); else reject(new Error(m.error)); void w.terminate(); });
+    w.once('error', reject);
+    w.once('exit', (code) => { if (code !== 0) reject(new Error(`copy thread ended with ${code}`)); });
+  });
+}
+
 /**
  * Write a compacted copy with VACUUM INTO and check it. The live database is not swapped out: replacing an open
  * file under WAL is how a chats file gets damaged. The copy is the maintenance spare.
  */
-export function vacuumInto(db: Db, dataDir: string, rename: (from: string, to: string) => void = renameSync): string | null {
+export async function vacuumInto(db: Db, dataDir: string, rename: (from: string, to: string) => void = renameSync): Promise<string | null> {
   const dir = backupsDir(dataDir);
   mkdirSync(dir, { recursive: true, mode: DATA_PERMISSIONS.dirMode });
   const dest = join(dir, R.maintenanceFile);
   const partial = `${dest}.partial`;
   rmSync(partial, { force: true });
-  const esc = partial.replaceAll("'", "''");
   try {
-    db.exec(`VACUUM INTO '${esc}'`);
-    const check = new Database(partial, { readonly: true, fileMustExist: true });
-    try {
-      const rows = check.pragma('integrity_check(1)') as Array<Record<string, string>>;
-      const first = rows[0] ? Object.values(rows[0])[0] : undefined;
-      if (first !== 'ok') throw new Error(String(first));
-    } finally {
-      check.close();
-    }
+    await copyOffThread(db.name, partial);
     chmodSync(partial, DATA_PERMISSIONS.fileMode);
     // Rename replaces a spare in the same directory. Deleting it first would lose the last good copy if the rename throws.
     rename(partial, dest);
@@ -141,7 +161,8 @@ export function writeMaintenanceNote(dataDir: string, note: MaintenanceNote): vo
 }
 
 export function maintenanceIsDue(dataDir: string, now: number, gapMs = R.vacuumGapMs): boolean {
-  const dest = join(backupsDir(dataDir), R.maintenanceFile);
-  if (!existsSync(dest)) return true;
-  try { return now - statSync(dest).mtimeMs >= gapMs; } catch { return true; }
+  // ticket 1867: a pass that trimmed nothing writes no copy, so the note counts as well as the copy's time.
+  let last = readMaintenanceNote(dataDir)?.at ?? Number.NEGATIVE_INFINITY;
+  try { last = Math.max(last, statSync(join(backupsDir(dataDir), R.maintenanceFile)).mtimeMs); } catch { /* no copy yet */ }
+  return now - last >= gapMs;
 }

@@ -1,3 +1,4 @@
+import { SIGN_IN_SWITCH } from '@idx/protocol/config-start-failure';
 import type {
   ArchiveReason, SessionSearchHit,
   ChatOptions, Message, Permission, PermissionMode, PermissionResolution, Role, Session, SessionKind, SessionStatus,
@@ -356,16 +357,32 @@ export class SessionStore {
    * IDX-370: the time of this account's newest real reply in ANY of its chats (an assistant text that is not a plan-limit message).
    * A plan-limit verdict older than this is over. Scans only the newest few replies; undefined when there is none.
    */
-  lastAnswerAt(profileId: string): number | undefined {
-    const rows = this.db.prepare(`SELECT m.ts AS ts, m.parts AS parts FROM messages m JOIN sessions s ON s.id = m.session_id
-      WHERE s.profile_id = ? AND m.role = 'assistant' AND m.parent_tool_use_id IS NULL AND m.parts LIKE '%"type":"text"%'
-      ORDER BY m.ts DESC LIMIT ?`).all(profileId, ACCOUNTS.usage.answerScanRows) as Array<{ ts: number; parts: string }>;
+  lastAnswerAt(profileId: string, since = 0): number | undefined {
+    // ticket 1864: the chat may have moved: its reply belongs to the account on the turn's usage row, so chats that used this account count too.
+    const stamp = `%"profileId":${JSON.stringify(profileId)}%`;
+    // Only what was written from `since` on is read, chat by chat through the (session_id, ts) index: a search over every stored message
+    // froze the host for seconds on a large store.
+    const rows = this.db.prepare(`SELECT m.session_id AS sid, s.profile_id AS now, m.ts AS ts, m.parts AS parts FROM sessions s CROSS JOIN messages m ON m.session_id = s.id
+      WHERE s.last_event_at >= @since AND m.ts >= @since
+        AND (s.profile_id = @profileId OR s.id IN (SELECT x.session_id FROM sessions y CROSS JOIN messages x ON x.session_id = y.id WHERE y.last_event_at >= @since AND x.ts >= @since AND x.parts LIKE @stamp))
+        AND m.role = 'assistant' AND m.parent_tool_use_id IS NULL AND m.parts LIKE '%"type":"text"%'
+      ORDER BY m.ts DESC LIMIT @rows`).all({ profileId, stamp, since, rows: ACCOUNTS.usage.answerScanRows }) as Array<{ sid: string; now: string; ts: number; parts: string }>;
     for (const r of rows) {
       let parts: unknown;
       try { parts = JSON.parse(r.parts); } catch { continue; }
-      if (isRealReply(parts)) return r.ts;
+      if (isRealReply(parts) && (this.answeredBy(r.sid, r.ts) ?? r.now) === profileId) return r.ts;
     }
     return undefined;
+  }
+
+  /** ticket 1864: the account stamped on the usage row of the turn a reply at `ts` belongs to (before the person's next message), if any. */
+  private answeredBy(sessionId: string, ts: number): string | undefined {
+    const row = this.db.prepare(`SELECT parts FROM messages WHERE session_id = ? AND ts >= ?
+      AND (parts LIKE '%"type":"usage"%' OR (role = 'user' AND parent_tool_use_id IS NULL AND parts LIKE '%"type":"text"%'))
+      ORDER BY ts ASC, rowid ASC LIMIT 1`).get(sessionId, ts) as { parts: string } | undefined;
+    if (!row) return undefined;
+    const u = parseColumn<Array<Record<string, unknown>>>(row.parts, [], { table: 'messages', id: sessionId, column: 'parts' }).find((p) => p.type === 'usage');
+    return typeof u?.profileId === 'string' ? u.profileId : undefined;
   }
 
   /** IDX-941: a context reading keeps one row per id and moves to the newest time, so a long chat's history page still holds the latest reading. */
@@ -385,6 +402,27 @@ export class SessionStore {
       try { this.onChatText?.(saved.sessionId); } catch { /* a listener must not fail the write */ }
     }
     return saved;
+  }
+
+  /**
+   * Ticket 1869: moves a message the agent refused, or never got, out of the chat and into the outbox, as one write (the outbox row first), so
+   * its words are never in neither place. Only the person's own row of this chat; false = left alone. What the agent wrote after it answers
+   * something else: the driver asks for this only on a clear "not taken".
+   */
+  returnMessage(entry: OutboxEntry): boolean {
+    const row = this.db.prepare("SELECT 1 FROM messages WHERE id = ? AND session_id = ? AND role = 'user'").get(entry.id, entry.sessionId);
+    if (!row) return false;
+    this.db.exec('BEGIN');
+    try {
+      this.outboxAdd(entry);
+      const gone = this.db.prepare("DELETE FROM messages WHERE id = ? AND session_id = ? AND role = 'user'").run(entry.id, entry.sessionId).changes;
+      if (Number(gone) !== 1) { this.db.exec('ROLLBACK'); return false; }
+      this.db.exec('COMMIT');
+    } catch (err) {
+      this.db.exec('ROLLBACK');
+      throw err;
+    }
+    return true;
   }
 
   /**
@@ -531,6 +569,20 @@ export class SessionStore {
       if (typeof u?.profileId === 'string' && u.profileId !== profileId) return true;
     }
     return false;
+  }
+
+  /** ticket 1865: the newest stored row (0 = none). Rows written later have a higher number, whatever the clock says. */
+  lastMessageRow(sessionId: string): number {
+    return (this.db.prepare('SELECT COALESCE(MAX(rowid), 0) AS n FROM messages WHERE session_id = ?').get(sessionId) as { n: number }).n;
+  }
+
+  /** ticket 1865: true when the agent has given a real reply in this chat (main thread) in a row after `row`. A sign-in refusal is not a reply. */
+  repliedAfter(sessionId: string, row: number): boolean {
+    const rows = this.db.prepare(`SELECT parts FROM messages WHERE session_id = ? AND rowid > ? AND role = 'assistant' AND parent_tool_use_id IS NULL AND parts LIKE '%"type":"text"%'`).all(sessionId, row) as Array<{ parts: string }>;
+    return rows.some((r) => {
+      const parts = validParts(r.parts);
+      return isRealReply(parts) && !parts.some((p) => p.type === 'text' && SIGN_IN_SWITCH.refused.test(p.text));
+    });
   }
 
   /** IDX-1519: the running `total_cost_usd` the CLI reported at this chat's newest turn (forks carry the copied history's), or undefined when none was stored. */

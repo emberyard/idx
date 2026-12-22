@@ -120,7 +120,7 @@ class FakeApp {
         return { sessionId: x.id, created: true, session: x };
       }
       case 'account.lastStatus': return [{ id: 'personal', state: 'signed-in', checkedAt: 9 }];
-      case 'account.usage': return [{ accountId: 'personal', windows: [{ id: 'week', percent: 40 }], updatedAt: 1 }];
+      case 'account.usage': return [{ accountId: 'personal', windows: [{ id: 'seven_day', percent: 40 }], updatedAt: 1 }];
       case 'session.create': {
         const x = this.chat({ id: `c${this.nextId++}`, projectId: p.projectId as string, title: (p.title as string | undefined) ?? 'New chat', status: 'idle', kind: p.kind as 'claude', ...(p.model ? { model: p.model as string } : {}), ...(p.chatOptions ? { chatOptions: p.chatOptions as { effort: 'low' } } : {}), ...(p.permissionMode ? { permissionMode: p.permissionMode as 'ask' } : {}) });
         this.sessions.push(x);
@@ -351,7 +351,7 @@ describe('IDX-932 CLI control surface (host side)', () => {
       expect(j.programs).toEqual([expect.objectContaining({ pid: 42, cli: 'claude', chatId: 's2', memoryMb: 100, keepsRunningBecause: 'working' })]);
       expect(j.backgroundAgents).toBeNull();
       const a = await ok(r.bridge.call('idx_accounts_list', {}));
-      expect(a.accounts).toEqual([expect.objectContaining({ id: 'personal', label: 'Personal', cli: 'claude', billedPerToken: false, signedIn: 'signed-in', usage: [{ window: 'week', percent: 40, percentLeft: 60, resetsAt: null, status: null }] })]);
+      expect(a.accounts).toEqual([expect.objectContaining({ id: 'personal', label: 'Personal', cli: 'claude', billedPerToken: false, signedIn: 'signed-in', usage: [{ window: 'seven_day', percent: 40, percentLeft: 60, resetsAt: null, status: null }] })]);
       expect(JSON.stringify(a)).not.toContain('ANTHROPIC_API_KEY');
       expect(JSON.stringify(a)).not.toContain('SECRET');
       expect(await ok(r.bridge.call('idx_alerts_get', {}))).toMatchObject({ mac: { notifyAttention: true, notifySound: true, notifyFinished: true }, phones: [{ deviceId: 'ph1', enabled: true }] });
@@ -1659,7 +1659,7 @@ describe('IDX-1587 hand-off: attachments, choosing how a Worker runs, changing i
     it('idx_accounts_list names each account\'s agent, the models it can run now (with effort levels) and the plan left', async () => {
       const d = await ok(as('s1', 'idx_accounts_list'));
       expect((d.accounts as Array<Record<string, unknown>>)[0]).toMatchObject({
-        id: 'personal', agent: 'Claude', usage: [{ window: 'week', percent: 40, percentLeft: 60 }],
+        id: 'personal', agent: 'Claude', usage: [{ window: 'seven_day', percent: 40, percentLeft: 60 }],
         models: [{ id: 'm-big', effortLevels: ['low', 'high'] }, { id: 'm-small', supportsEffort: false }],
       });
       expect((await ok(as('s1', 'idx_accounts_list', { models: false }))).accounts).toEqual([expect.not.objectContaining({ models: expect.anything() })]);

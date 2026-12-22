@@ -3,6 +3,7 @@ import type { TerminalOpenParamsInput, TerminalOpenResult } from '@idx/protocol/
 /** ticket 69: a tab restored after a relaunch (old output shown dimmed above a fresh shell) and what it ran before. */
 export type RestoredInfo = NonNullable<TerminalOpenResult['restored']>
 import { bufferText, readLines, selectionText, type BufferLike, type CopiedText, type CopyScope, type ReadOptions } from './copy-text.js'
+import { RpcErrorCode } from '@idx/protocol/rpc'
 import { FOLDER_DROP, RUN_SHELL, START_OVER, TERMINAL, TERMINAL_RESET } from '@idx/protocol/config'
 import type { TerminalStreamEvent, TerminalTransport } from './transport.js'
 import type { TerminalCtx } from './file-links.js'
@@ -149,6 +150,19 @@ interface Entry {
   lease: number
   ready: boolean
   opening: Promise<void> | null
+  /** ticket 1862: bumped when the connection drops; an open started before that is ignored. */
+  gen: number
+  /** The connection dropped since the last open: open again (now if on screen, else when shown). */
+  stale: boolean
+  /** An open was sent to a host, so any later one is a restore: the host never runs the launch by itself. */
+  sent: boolean
+  /** The stream `replayEnd` counts in; undefined until the first result. */
+  stream: string | undefined
+  opened: boolean
+  subscribed: boolean
+  /** The process ended (the screen says so): a reconnect does not start another one. */
+  exited: boolean
+  params: (TerminalOpenParamsInput & { terminalId: string }) | undefined
   replayEnd: number
   queued: TerminalStreamEvent[]
   /** Data chunks waiting for one xterm write (a burst is one parse). */
@@ -186,6 +200,15 @@ interface Entry {
   nudgeTimer?: ReturnType<typeof setTimeout> | undefined
 }
 
+/** ticket 1862: what a view is told after its terminal was opened again. */
+export type Reopened = { restored: RestoredInfo | undefined } | { error: string }
+
+function listen<T>(map: Map<string, Set<T>>, id: string, cb: T): () => void {
+  const set = map.get(id) ?? new Set<T>()
+  map.set(id, set.add(cb))
+  return () => { set.delete(cb) }
+}
+
 /**
  * One xterm per terminal id for the life of the window (Yantra Bug #10: two mounts fought over one element).
  * INVARIANT (Yantra root-cause bug, known-bugs.md 2026-08-25): fit() is called ONLY in fitAndSync(), and the
@@ -200,8 +223,72 @@ export class TerminalRegistry {
   readonly #ctx = new Map<string, TerminalCtx>()
   /** The terminal last attached or focused in this window: where ⌘K and the copy shortcut go. */
   #front: string | null = null
+  /** ticket 1862: kept by id, so a view may listen before or after its terminal exists. */
+  readonly #reopenListeners = new Map<string, Set<(x: Reopened) => void>>()
+  readonly #goneListeners = new Map<string, Set<() => void>>()
 
-  constructor(deps: RegistryDeps) { this.#deps = deps }
+  constructor(deps: RegistryDeps) {
+    this.#deps = deps
+    deps.transport.onConnection?.((s) => {
+      if (s === 'closed') for (const e of this.#entries.values()) this.#invalidate(e, false)
+      else if (s === 'open') for (const e of this.#entries.values()) if (e.stale && !e.opening && e.root.isConnected) this.#reopen(e)
+    })
+  }
+
+  /** ticket 1862: a mounted terminal was opened again after a reconnect. Returns the unsubscribe. */
+  onReopen(id: string, cb: (x: Reopened) => void): () => void { return listen(this.#reopenListeners, id, cb) }
+
+  /** ticket 1862: typing reached a terminal the host does not have. Returns the unsubscribe. */
+  onGone(id: string, cb: () => void): () => void { return listen(this.#goneListeners, id, cb) }
+
+  /** ticket 1862: Restart on an ended terminal: the next `attach` opens it again (a restore, never a re-run). */
+  invalidate(id: string): void {
+    const e = this.#entries.get(id)
+    if (e) this.#invalidate(e, true)
+  }
+
+  #invalidate(e: Entry, evenExited: boolean): void {
+    if (!e.params || (e.exited && !evenExited)) return
+    e.gen++
+    e.stale = true
+    e.exited = false
+    e.opening = null
+    e.ready = false
+    e.queued = []
+    if (e.nudgeTimer !== undefined) clearTimeout(e.nudgeTimer)
+    e.nudgeTimer = undefined
+    e.nudge = undefined
+  }
+
+  #reopen(e: Entry): void {
+    const gen = e.gen
+    const current = (): boolean => this.#entries.get(e.id) === e && e.gen === gen
+    const tell = (x: Reopened): void => { for (const cb of [...this.#reopenListeners.get(e.id) ?? []]) cb(x) }
+    e.opening = this.#openRemote(e, e.params!)
+    e.opening.then(() => {
+      if (!current() || !e.ready) return
+      this.fitAndSync(e.id)
+      tell({ restored: e.restored })
+    }, (err: unknown) => {
+      if (!current()) return
+      e.opening = null // Retry opens again
+      tell({ error: err instanceof Error ? err.message : String(err) })
+    })
+  }
+
+  /** ticket 1862: every write goes through here, so a terminal the host has forgotten says so instead of eating keys. */
+  #send(id: string, data: string): void {
+    const e = this.#entries.get(id)
+    const gen = e?.gen
+    const ready = e?.ready === true
+    const sent = this.#deps.transport.write(id, data)
+    sent?.catch((err: unknown) => {
+      if (!ready || this.#entries.get(id) !== e || e?.gen !== gen) return
+      if ((err as { code?: unknown } | null)?.code !== RpcErrorCode.NotFound) return
+      if (e?.exited) return // the screen already ends with "[process exited…]": a card would cover its last output
+      for (const cb of [...this.#goneListeners.get(id) ?? []]) cb()
+    })
+  }
 
   has(id: string): boolean { return this.#entries.has(id) }
 
@@ -264,11 +351,13 @@ export class TerminalRegistry {
     return { text, lines: picked.length, chars: text.length, ...base, capped: limit > 0 && (normal?.length ?? 0) >= limit + t.rows, alt }
   }
 
-  async attach(container: HTMLElement, p: TerminalOpenParamsInput & { terminalId: string }): Promise<{ terminalId: string; lease: number; restored?: RestoredInfo | undefined }> {
+  /** `pending`: the connection dropped while opening; `onReopen` reports when it is open. */
+  async attach(container: HTMLElement, p: TerminalOpenParamsInput & { terminalId: string }): Promise<{ terminalId: string; lease: number; restored?: RestoredInfo | undefined; pending?: true }> {
     let e = this.#entries.get(p.terminalId)
     this.#ctx.set(p.terminalId, { id: p.terminalId, projectId: p.projectId, cwd: p.cwd })
     if (!e) { e = this.#create(p.terminalId); this.#entries.set(e.id, e) }
     const lease = this.#mount(e, container)
+    e.params = p
     e.opening ??= this.#openRemote(e, p)
     try {
       await e.opening
@@ -277,13 +366,13 @@ export class TerminalRegistry {
       throw err
     }
     this.fitAndSync(e.id)
-    return { terminalId: e.id, lease, ...(e.restored ? { restored: e.restored } : {}) }
+    return { terminalId: e.id, lease, ...(e.restored ? { restored: e.restored } : {}), ...(e.stale ? { pending: true as const } : {}) }
   }
 
   /** ticket 69: Run again / Resume for a restored tab. The host plans the launch (a handoff pauses its chat first). */
   async rerun(id: string, again = false): Promise<void> {
     const e = this.#entries.get(id)
-    if (e) { e.restored = undefined; e.tail = ''; e.openedAt = Date.now() }
+    if (e) { e.restored = undefined; e.tail = ''; e.openedAt = Date.now(); e.exited = false }
     await this.#deps.transport.rerun(id, again)
   }
 
@@ -409,7 +498,7 @@ export class TerminalRegistry {
     if (!e?.ready) return 'no-shell'
     const payload = shellPayload(text, { run, bracketed: e.term.modes?.bracketedPasteMode === true })
     if (payload === null) return text.trim() === '' ? 'no-shell' : 'no-bracketed'
-    this.#deps.transport.write(id, payload)
+    this.#send(id, payload)
     return 'sent'
   }
 
@@ -418,7 +507,7 @@ export class TerminalRegistry {
    */
   resetModes(id: string): boolean {
     if (!this.#entries.has(id)) return false
-    this.#deps.transport.write(id, TERMINAL_RESET.sequences.join(''))
+    this.#send(id, TERMINAL_RESET.sequences.join(''))
     return true
   }
 
@@ -555,7 +644,7 @@ export class TerminalRegistry {
     root.setAttribute(FOLDER_DROP.ownerAttr, 'terminal') // ticket 390: a drop here types the path; the window leaves it alone
     root.style.width = '100%'
     root.style.height = '100%'
-    const e: Entry = { id, term, fit, root, lease: 0, ready: false, opening: null, replayEnd: 0, queued: [], paint: '', paintQueued: false, hostSize: null, restored: undefined, search, findOpts: undefined, findListeners: new Set(), outputListeners: new Set(), exitListeners: new Set(), openedAt: Date.now(), tail: '', viewListeners: new Set(), view: { atBottom: true, newOutput: false }, cleanup: [], renderer: null, repaints: 0, lastRepaint: null, wasVisible: false }
+    const e: Entry = { id, term, fit, root, lease: 0, ready: false, opening: null, gen: 0, stale: false, sent: false, stream: undefined, opened: false, subscribed: false, exited: false, params: undefined, replayEnd: 0, queued: [], paint: '', paintQueued: false, hostSize: null, restored: undefined, search, findOpts: undefined, findListeners: new Set(), outputListeners: new Set(), exitListeners: new Set(), openedAt: Date.now(), tail: '', viewListeners: new Set(), view: { atBottom: true, newOutput: false }, cleanup: [], renderer: null, repaints: 0, lastRepaint: null, wasVisible: false }
     if (search) {
       const sub = search.onDidChangeResults((r) => this.#emitFind(id, { index: r.resultIndex, count: r.resultCount }))
       e.cleanup.push(() => sub.dispose())
@@ -574,9 +663,9 @@ export class TerminalRegistry {
     }
     root.addEventListener('mouseup', copyOnSelect)
     e.cleanup.push(() => root.removeEventListener('mouseup', copyOnSelect))
-    const input = term.onData((d) => this.#deps.transport.write(id, d))
+    const input = term.onData((d) => this.#send(id, d))
     e.cleanup.push(() => input.dispose())
-    const shiftEnter = shiftEnterHandler((d) => this.#deps.transport.write(id, d))
+    const shiftEnter = shiftEnterHandler((d) => this.#send(id, d))
     const selectAll = selectAllHandler(() => { term.selectAll?.() })
     term.attachCustomKeyEventHandler?.((ev) => shiftEnter(ev) && selectAll(ev))
     const files = this.#deps.files
@@ -589,7 +678,7 @@ export class TerminalRegistry {
         ev.preventDefault()
         ev.stopPropagation()
         const paths = Array.from(ev.dataTransfer?.files ?? []).map((f) => files.pathForFile(f)).filter((p) => p.length > 0)
-        if (paths.length > 0) this.#deps.transport.write(id, `${paths.map(shellEscapePath).join(' ')} `)
+        if (paths.length > 0) this.#send(id, `${paths.map(shellEscapePath).join(' ')} `)
         term.focus?.()
       }
       const paste = (ev: ClipboardEvent): void => {
@@ -598,7 +687,7 @@ export class TerminalRegistry {
         if (!Array.from(cd.items).some((i) => i.kind === 'file' && i.type.startsWith('image/'))) return
         ev.preventDefault()
         ev.stopPropagation()
-        void files.saveClipboardImage().then((p) => { if (p) this.#deps.transport.write(id, `${shellEscapePath(p)} `) }, () => {})
+        void files.saveClipboardImage().then((p) => { if (p) this.#send(id, `${shellEscapePath(p)} `) }, () => {})
       }
       root.addEventListener('dragover', over, true)
       root.addEventListener('drop', drop, true)
@@ -639,25 +728,65 @@ export class TerminalRegistry {
   }
 
   async #openRemote(e: Entry, p: TerminalOpenParamsInput & { terminalId: string }): Promise<void> {
+    const gen = e.gen
+    const dropped = (): boolean => this.#entries.get(e.id) !== e || e.gen !== gen // disposed, or the connection dropped meanwhile
     await this.#deps.fontsReady()
-    if (this.#entries.get(e.id) !== e) return // disposed while fonts loaded: do not open a terminal that is gone
+    if (dropped()) return // do not open a terminal that is gone
     this.fitAndSync(e.id) // sizes xterm from the container; PTY sync deferred until open
+    this.#subscribe(e)
+    const restore = e.sent
+    e.sent = true
+    let res: TerminalOpenResult
+    try {
+      res = await this.#deps.transport.open({ ...p, ...(restore ? { restore: true } : {}), cols: e.term.cols, rows: e.term.rows, ...(e.term.options.scrollback !== undefined ? { scrollbackLines: e.term.options.scrollback } : {}) })
+    } catch (err) {
+      if (dropped()) return
+      throw err
+    }
+    if (dropped()) return // do not write or resize a forgotten terminal
+    this.#replay(e, res)
+    e.restored = res.restored
+    e.hostSize = { cols: res.cols, rows: res.rows } // newer than any resized event received before the response
+    e.ready = true
+    e.stale = false
+    for (const ev of e.queued.splice(0)) this.#write(e, ev)
+    this.#syncPtySize(e) // reattached PTY may live at another window's size
+  }
+
+  #subscribe(e: Entry): void {
+    if (e.subscribed) return
+    e.subscribed = true
     const off = this.#deps.transport.onEvent(e.id, (ev) => {
       e.nudge?.(ev)
       if (ev.type === 'resized') { e.hostSize = { cols: ev.cols, rows: ev.rows }; return } // applies even before ready
       if (ev.type === 'exit' && ev.closed === true) { if (this.#entries.get(e.id) === e) this.#forget(e); return } // closed elsewhere
-      if (e.ready) this.#write(e, ev); else e.queued.push(ev)
+      if (e.ready) this.#write(e, ev)
+      else if (e.opening) e.queued.push(ev)
+      else if (ev.type === 'exit') this.#write(e, ev) // waiting to be shown again: its output comes with the replay
     })
     e.cleanup.push(off)
-    const res = await this.#deps.transport.open({ ...p, cols: e.term.cols, rows: e.term.rows, ...(e.term.options.scrollback !== undefined ? { scrollbackLines: e.term.options.scrollback } : {}) })
-    if (this.#entries.get(e.id) !== e) return // disposed while open was in flight: do not write or resize a forgotten terminal
-    if (res.replay) { e.term.write(res.replay); e.tail = res.replay.slice(-START_OVER.tailChars) }
+  }
+
+  /**
+   * What the screen is missing from an open result. Same stream (same host, the socket dropped): only the part after the last
+   * received offset. Another stream (a new host restored it): the screen starts over from the replay.
+   */
+  #replay(e: Entry, res: TerminalOpenResult): void {
+    this.#flushPaint(e)
+    const same = e.opened && res.streamId !== undefined && res.streamId === e.stream
+    const gap = res.replayEnd - e.replayEnd
+    if (same && gap >= 0 && gap <= res.replay.length) {
+      if (gap > 0) { const fresh = res.replay.slice(-gap); e.term.write(fresh); this.#remember(e, fresh) }
+    } else {
+      // RIS goes through the write queue, so it lands after anything still being parsed.
+      if (e.opened) e.term.write('\x1bc')
+      if (res.replay) e.term.write(res.replay)
+      e.tail = res.replay.slice(-START_OVER.tailChars)
+      if (e.opened) e.openedAt = Date.now()
+    }
+    e.opened = true
+    e.stream = res.streamId
     e.replayEnd = res.replayEnd
-    e.restored = res.restored
-    e.hostSize = { cols: res.cols, rows: res.rows } // newer than any resized event received before the response
-    e.ready = true
-    for (const ev of e.queued.splice(0)) this.#write(e, ev)
-    this.#syncPtySize(e) // reattached PTY may live at another window's size
   }
 
   /**
@@ -721,6 +850,7 @@ export class TerminalRegistry {
         }
       }
     } else if (ev.type === 'exit') {
+      e.exited = true
       this.#flushPaint(e)
       e.term.write(`\r\n[process exited with code ${ev.exitCode ?? 'unknown'}]\r\n`)
       for (const cb of [...e.exitListeners]) cb({ code: ev.exitCode ?? null, sinceOpenMs: Date.now() - e.openedAt })

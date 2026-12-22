@@ -1,0 +1,12 @@
+{
+  "headline": "Accounts say what is true about sign-in, limits and billing",
+  "fixed": [
+    "A usage limit no longer suggests an account that is signed out, refused, failed its last check or only has an old reading. The account list says Signed out, with Sign in under it.",
+    "A reply counts for the account that answered it, not the one the chat is on now.",
+    "Workers are not started on a signed-out or limit-reached account while another can run; the one with most left is used.",
+    "DeepSeek is no longer shown as signed in because a Gemini key exists, and the account list reports it as billed per token.",
+    "A signed-out plan account says it is signed out instead of billed per token, and is not checked until it signs in.",
+    "After a limit reset before its time, a chat set to continue continues, and a reminder is shown, once.",
+    "Claude's model list is read again after Claude is updated."
+  ]
+}

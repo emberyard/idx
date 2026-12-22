@@ -136,6 +136,37 @@ export function limitReached(w: UsageWindow, now: number, model?: string | null)
   return w.statusAt !== undefined && now - w.statusAt < ACCOUNTS.usage.rejectionNoResetMs;
 }
 
+/** ticket 1864: the account's last check says nobody is signed in, and no good usage reading has arrived since that check. */
+export function accountSignedOut(status: { state: string; checkedAt: number } | undefined, u?: AccountUsage): boolean {
+  if (!status || (status.state !== 'not-signed-in' && status.state !== 'expired')) return false;
+  return !(u?.check?.ok === true && u.check.at > status.checkedAt);
+}
+
+/** ticket 1864: a reading that only says how an account stood long ago: figures, none with a reset time, all old. */
+export function limitReadingExpired(u: AccountUsage | undefined, now: number): boolean {
+  const read = u?.windows.filter((w) => w.percent !== undefined) ?? [];
+  return read.length > 0 && read.every((w) => w.resetsAt === undefined && now - (w.at ?? u!.updatedAt) >= ACCOUNTS.usage.staleAfterMs);
+}
+
+/** A window that stops the account: a standing refusal or a full reading, before its reset. A model's own window counts too. */
+function limitBlocks(w: UsageWindow, now: number): boolean {
+  if (w.resetsAt !== undefined && w.resetsAt <= now) return false;
+  return limitReached(w, now, modelScopeOf(w.id)) || (w.percent !== undefined && ACCOUNTS.usage.percent - w.percent <= LIMIT_VIEW.bar.reachedLeftPercent);
+}
+
+/**
+ * ticket 1864: a new reading shows room where the last one showed a reached limit, before that limit's own reset (a manual limit reset).
+ * The same window must now say so (a figure or an "allowed" verdict), and no window may still be blocking the account.
+ */
+export function limitRoomAgain(prev: AccountUsage | undefined, next: AccountUsage, now: number): boolean {
+  if (!prev || next.windows.some((w) => limitBlocks(w, now))) return false;
+  return prev.windows.some((p) => {
+    if (!limitBlocks(p, now)) return false;
+    const n = next.windows.find((w) => w.id === p.id);
+    return n !== undefined && (n.percent !== undefined || n.status === 'allowed' || n.status === 'allowed_warning');
+  });
+}
+
 const titleCase = (slug: string): string => slug.replace(/_/g, ' ').split(' ').filter(Boolean)
   .map((w, i) => (w.toLowerCase() === 'gpt' ? 'GPT' : i > 0 && ['and', 'of', 'the'].includes(w.toLowerCase()) ? w.toLowerCase() : w.charAt(0).toUpperCase() + w.slice(1))).join(' ');
 
@@ -213,8 +244,8 @@ export function limitView(u: AccountUsage | undefined, now: number, opts: { mode
     const full = used !== undefined && limitLeft(used)! <= LIMIT_VIEW.bar.reachedLeftPercent;
     const readAt = w.at ?? u.updatedAt;
     const stale = readAt !== undefined && now - readAt >= ACCOUNTS.usage.staleAfterMs;
-    // A full reading with no reset time, read long ago, cannot say the limit still stands: the window may have reset since. Not read.
-    if (full && !reached && w.resetsAt === undefined && stale) continue;
+    // ticket 1864: a reading with no reset time, read long ago, says nothing about today: the window may have reset (or filled) since. Not read.
+    if (!reached && w.resetsAt === undefined && stale) continue;
     const label = usageLimitLabel(w.id, w.resetsAt);
     const state: LimitState = reached || full ? 'reached' : used === undefined ? 'unknown' : limitLeft(used)! <= LIMIT_VIEW.bar.lowLeftPercent || w.status === 'allowed_warning' ? 'near' : 'ok';
     windows.push({

@@ -1,6 +1,7 @@
 import { CircleAlert, Copy, FileText, RotateCw, X } from 'lucide-react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { CLAUDE_CLI, CURSOR_CLI, cursorBuildIsOld, cursorVersionFromHint, describeStopError, stopIsRetryable, GEMINI_CLI, GEMINI_ERRORS, GROK_CLI, GROK_ERRORS, REFUSAL, SIGN_IN_STOP, STOP_ERROR } from '#config';
+import { SIGN_IN_SWITCH } from '@idx/protocol/config-start-failure';
 import { ContinueWithAccount } from '../accounts/ContinueWithAccount';
 import { isLimitText } from '../accounts/limitText';
 import { copyText } from '../lib/clipboard';
@@ -129,18 +130,22 @@ export function StopErrorCard({ sessionId, message, extra, onDismiss }: { sessio
   const refused = stop?.kind === 'refusal';
   const goneText = STOP_ERROR.conversationGonePattern.test(message);
   const signInText = SIGN_IN_STOP.pattern.test(message);
-  const kind: 'refusal' | 'gone' | 'signin' | 'plain' = refused ? 'refusal' : goneText ? 'gone' : signInText ? 'signin' : 'plain';
+  const otherSignIn = SIGN_IN_SWITCH.refused.test(message);
+  const kind: 'refusal' | 'othersignin' | 'gone' | 'signin' | 'plain' = refused ? 'refusal' : otherSignIn ? 'othersignin' : goneText ? 'gone' : signInText ? 'signin' : 'plain';
   const signIn = useSignInCheck(profileId, kind === 'signin', message);
   const described = describeStopError(message, { gatewayHost });
   const command = kind === 'plain' ? described.command : null;
   // The agent's own words stay behind Details when the card says the checked answer instead.
-  const detail = signIn !== null ? described.detail ?? message : described.detail;
-  const reason = signIn === null ? described.reason
+  const detail = signIn !== null || kind === 'othersignin' ? message : described.detail;
+  const reason = kind === 'othersignin' ? `${SIGN_IN_SWITCH.title}. ${SIGN_IN_SWITCH.reason}`
+    : signIn === null ? described.reason
     : signIn === 'checking' ? SIGN_IN_STOP.copy.checking(accountName)
     : signIn === 'signed-in' ? SIGN_IN_STOP.copy.stillSignedIn(accountName)
     : signIn === 'signed-out' ? SIGN_IN_STOP.copy.signedOut(accountName)
     : SIGN_IN_STOP.copy.couldNotCheck(accountName);
   const retryable = !refused && stopIsRetryable(message);
+  const [continuing, setContinuing] = useState(false);
+  const continueHere = () => { setContinuing(true); void actions.continueOnSignIn(sessionId).finally(() => setContinuing(false)); };
   // The same model usually refuses again, so the card also offers this chat's own model picker.
   const projectId = useIdx((st) => st.sessions[sessionId]?.projectId);
   const chooseModel = () => { if (projectId !== undefined) useSwitcher.getState().open(switcherScope(sessionId, projectId), 'search'); };
@@ -160,7 +165,9 @@ export function StopErrorCard({ sessionId, message, extra, onDismiss }: { sessio
           {/* ticket 1183: said once. A reason that starts with the title ("The agent stopped before it answered.") is the title line itself. */}
           <p data-testid="stop-reason" className="type-read text-foreground-strong">{refused ? message : reason}</p>
           <div className="mt-3 flex flex-wrap items-center gap-2">
-            {gone ? (
+            {kind === 'othersignin' ? (
+              <Tooltip label={SIGN_IN_SWITCH.hint}><Button size="sm" variant="primary" data-testid="stop-continue-sign-in" disabled={continuing} aria-busy={continuing} onClick={continueHere}>{SIGN_IN_SWITCH.button}</Button></Tooltip>
+            ) : gone ? (
               <Tooltip label={STOP_ERROR.startFreshHint}><Button size="sm" variant="primary" onClick={() => void startFreshWithNotes(client, actions, store, sessionId)}>{STOP_ERROR.startFresh}</Button></Tooltip>
             ) : signIn === 'signed-out' ? (
               <>

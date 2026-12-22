@@ -1,0 +1,17 @@
+import { DISK_SPACE } from '@idx/protocol/config-disk-space';
+import type { EventMap } from '../host/rpc';
+import { toast } from '../ui';
+
+const KEY = 'idx.diskNotice';
+
+/** ticket 1867: one calm notice for low disk space. Only the window in use; the same level again only after `remindMs` (all windows share the mark). */
+export function showDiskNotice(n: EventMap['disk.low'], open: () => void, now: number = Date.now()): void {
+  if (typeof document !== 'undefined' && !document.hasFocus()) return;
+  let last: { level?: string; at?: number } = {};
+  try { last = JSON.parse(localStorage.getItem(KEY) ?? '{}') as typeof last; } catch { /* no mark */ }
+  const worse = n.level === 'very-low' && last.level !== 'very-low';
+  if (!worse && typeof last.at === 'number' && now - last.at < DISK_SPACE.remindMs) return;
+  try { localStorage.setItem(KEY, JSON.stringify({ level: n.level, at: now })); } catch { /* shown again next time */ }
+  const c = DISK_SPACE.copy;
+  toast({ title: c.title(n.freeBytes, n.level === 'very-low'), description: c.body(n.appBytes, n.parts), tone: 'warning', action: { label: c.open, onClick: open } });
+}

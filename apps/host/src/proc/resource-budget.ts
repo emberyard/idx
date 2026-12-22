@@ -232,7 +232,8 @@ export interface ResourceBudgetDeps {
 export class ResourceBudget {
   private latest: Budget;
   private timer: ReturnType<typeof setInterval> | null = null;
-  private lastLogged = '';
+  private lastKey = '';
+  private lastLine = '';
   #agentPids: ReadonlySet<number> = new Set();
   /** IDX-1446: shell pids of the tabs where an agent CLI ran at the last sample (with `countedTabs` for the live count). */
   agentTabPids(): ReadonlySet<number> { return this.#agentPids; }
@@ -268,7 +269,11 @@ export class ResourceBudget {
     this.latest = computeBudget({ machine, liveChats: chats, agentTerminals: tabs, perChatBytes: s?.perChatMb !== undefined ? s.perChatMb * MB : undefined }, cfg);
     const b = this.latest;
     const line = `chat budget: up to ${b.maxLive} live (${Math.round(b.perChatBytes / MB)} MB each; ${b.agentTerminals} agent terminal(s) count), idle stop ${b.idleAutoMinutes} min, ${Math.round(b.availableBytes / GB)} of ${Math.round(b.totalBytes / GB)} GB available, pressure ${b.pressure}`;
-    if (line !== this.lastLogged) { this.lastLogged = line; logDebug(this.deps.log, line); }
+    // ticket 1867: a normal log line only when the limit or the pressure changes; the moving numbers are for developers.
+    const key = `${b.maxLive} ${b.pressure}`;
+    if (key !== this.lastKey) { this.lastKey = key; this.deps.log?.(line); }
+    else if (line !== this.lastLine) logDebug(this.deps.log, line);
+    this.lastLine = line;
     return b;
   }
 

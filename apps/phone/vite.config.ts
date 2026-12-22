@@ -57,6 +57,7 @@ export default defineConfig({
   // iOS 16.4+ Safari (Home Screen web apps get Web Push from 16.4).
   build: { outDir: 'dist', target: 'safari16', assetsDir: 'assets' },
   test: {
+    globalSetup: [new URL('../../scripts/test/run-tmpdir.ts', import.meta.url).pathname],
     environment: 'jsdom',
     setupFiles: ['./src/test-setup.ts'],
     css: false,

@@ -325,6 +325,8 @@ export interface BackupStatus {
   dbBytes: number;
   /** IDX-1443: every byte in the backups folder. */
   totalBytes: number;
+  /** ticket 1867: the last daily backup failed; null after a good one. */
+  dailyFailed: { at: number; message: string } | null;
   /** Newest schema this build can open. A backup above this is listed and refused. */
   appSchema: number;
   /** The last quiet shorten, or null when it has never run. */
@@ -336,8 +338,10 @@ export class BackupService {
   private timer: ReturnType<typeof setInterval> | undefined;
   private first: ReturnType<typeof setTimeout> | undefined;
   private stopped = false;
+  private maintaining: Promise<void> | undefined;
+  private dailyFailed: { at: number; message: string } | null = null;
 
-  constructor(private readonly deps: { db: Db; dataDir: string; now: () => number; log: Log; firstCheckDelayMs?: number; checkEveryMs?: number }) {}
+  constructor(private readonly deps: { db: Db; dataDir: string; now: () => number; log: Log; firstCheckDelayMs?: number; checkEveryMs?: number; onWriteFailed?: () => void }) {}
 
   status(): BackupStatus {
     const { dataDir } = this.deps;
@@ -347,12 +351,14 @@ export class BackupService {
       dir: backupsDir(dataDir), keep: readBackupKeep(dataDir), keepDefault: DB_SAFETY.keep.default, keepMin: DB_SAFETY.keep.min, keepMax: DB_SAFETY.keep.max,
       shortenDays: readBackupPrefs(dataDir).shortenDays, shortenDefault: DB_SAFETY.retention.ageDays.default, shortenMin: DB_SAFETY.retention.ageDays.min, shortenMax: DB_SAFETY.retention.ageDays.max,
       backups: listBackups(dataDir), asides: listAsides(dataDir).length, dbBytes, totalBytes: backupsFolderBytes(dataDir), appSchema: migrations.length,
-      maintenance: readMaintenanceNote(dataDir),
+      maintenance: readMaintenanceNote(dataDir), dailyFailed: this.dailyFailed,
     };
   }
 
-  backupNow(reason: BackupReason = 'manual'): Promise<BackupInfo> {
-    return backupDatabase(this.deps.db, this.deps.dataDir, { reason, now: this.deps.now(), keep: readBackupKeep(this.deps.dataDir) });
+  async backupNow(reason: BackupReason = 'manual'): Promise<BackupInfo> {
+    const b = await backupDatabase(this.deps.db, this.deps.dataDir, { reason, now: this.deps.now(), keep: readBackupKeep(this.deps.dataDir) });
+    this.dailyFailed = null;
+    return b;
   }
 
   /** `null` = Reset. Prunes at once when the new number is smaller. */
@@ -375,6 +381,8 @@ export class BackupService {
       return b;
     } catch (err) {
       this.deps.log('daily backup failed', err);
+      this.dailyFailed = { at: now, message: err instanceof Error ? err.message : String(err) };
+      this.deps.onWriteFailed?.();
       return null;
     }
   }
@@ -383,7 +391,12 @@ export class BackupService {
    * Quiet maintenance: shorten old large tool outputs (only after a backup succeeded) and write a compacted copy.
    * Conversation text is never removed. The live file is not replaced.
    */
-  async maintainIfDue(): Promise<void> {
+  maintainIfDue(): Promise<void> {
+    this.maintaining ??= this.maintain().finally(() => { this.maintaining = undefined; });
+    return this.maintaining;
+  }
+
+  private async maintain(): Promise<void> {
     if (this.stopped) return;
     const now = this.deps.now();
     if (!hostIsQuiet(this.deps.db, now)) return;
@@ -393,8 +406,8 @@ export class BackupService {
       if (!newest || now - newest.createdAt > DB_SAFETY.checkEveryMs) await this.backupNow('maintenance');
       const trimmed = trimLargeBlobs(this.deps.db, { now, ageMs: readBackupPrefs(this.deps.dataDir).shortenDays * DB_SAFETY.minIntervalMs });
       incrementalVacuum(this.deps.db);
-      const freelist = this.deps.db.pragma('freelist_count', { simple: true }) as number;
-      const copy = trimmed.messages + trimmed.permissions === 0 && freelist === 0 ? null : vacuumInto(this.deps.db, this.deps.dataDir);
+      // ticket 1867: nothing shortened = no copy and no check; otherwise both run in a worker thread.
+      const copy = trimmed.messages + trimmed.permissions === 0 ? null : await vacuumInto(this.deps.db, this.deps.dataDir);
       writeMaintenanceNote(this.deps.dataDir, { at: now, messages: trimmed.messages, permissions: trimmed.permissions, compact: copy !== null });
       this.deps.log(`maintenance: shortened ${trimmed.messages} tool outputs and ${trimmed.permissions} permission inputs${copy ? '' : ' (no compact copy)'}`);
     } catch (err) {
@@ -417,6 +430,7 @@ export class BackupService {
     if (this.timer) clearInterval(this.timer);
     this.first = undefined;
     this.timer = undefined;
+    await this.maintaining;
     await inflight.get(this.deps.dataDir)?.catch(() => undefined);
   }
 }

@@ -88,6 +88,9 @@ export function makeSessionEnv(opts: {
   shellBaseEnv?: NodeJS.ProcessEnv;
   /** IDX-702: the branch the label rules see (default: none, so a test never shells out to git). */
   labelBranch?: SessionServiceDeps['labelBranch'];
+  /** ticket 1864 */
+  modelProbe?: SessionServiceDeps['modelProbe'];
+  claudeVersion?: SessionServiceDeps['claudeVersion'];
   /** IDX-460: the chat memory record (scheduled after each turn). */
   memory?: SessionServiceDeps['memory'];
   /** IDX-827: remember what each CLI was last used with (a real store over the test db), and the account's model list. */
@@ -201,6 +204,8 @@ export function makeSessionEnv(opts: {
     ...(opts.lifecycle ? { lifecycle: opts.lifecycle } : {}),
     ...(opts.approvals ? { approvals: opts.approvals } : {}),
     labelBranch: opts.labelBranch ?? (async () => undefined),
+    ...(opts.modelProbe ? { modelProbe: opts.modelProbe } : {}),
+    ...(opts.claudeVersion ? { claudeVersion: opts.claudeVersion } : {}),
     ...(opts.memory ? { memory: opts.memory } : {}),
     ...(opts.lastUsed ? { lastUsed: new LastUsedStore(env.deps.db) } : {}),
     ...(opts.accountModels ? { accountModels: opts.accountModels } : {}),

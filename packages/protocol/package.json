@@ -26,6 +26,7 @@
     "./config-guide": { "@idx/source": "./src/config-guide.ts", "types": "./dist/config-guide.d.ts", "default": "./dist/config-guide.js" },
     "./config-overflow": { "@idx/source": "./src/config-overflow.ts", "types": "./dist/config-overflow.d.ts", "default": "./dist/config-overflow.js" },
     "./config-desktop": { "@idx/source": "./src/config-desktop.ts", "types": "./dist/config-desktop.d.ts", "default": "./dist/config-desktop.js" },
+    "./config-disk-space": { "@idx/source": "./src/config-disk-space.ts", "types": "./dist/config-disk-space.d.ts", "default": "./dist/config-disk-space.js" },
     "./config-db-safety": { "@idx/source": "./src/config-db-safety.ts", "types": "./dist/config-db-safety.d.ts", "default": "./dist/config-db-safety.js" },
     "./phone-model": { "@idx/source": "./src/phone-model.ts", "types": "./dist/phone-model.d.ts", "default": "./dist/phone-model.js" },
     "./phone-badge": { "@idx/source": "./src/phone-badge.ts", "types": "./dist/phone-badge.d.ts", "default": "./dist/phone-badge.js" },

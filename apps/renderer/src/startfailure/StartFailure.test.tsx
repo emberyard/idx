@@ -59,6 +59,17 @@ describe('ticket 1846: a failure screen leaves one incident row', () => {
   });
 });
 
+describe('ticket 1862: "ended" comes from the host\'s NotFound, never from words a CLI printed', () => {
+  it('a CLI failing with "this terminal ended" in its output keeps its real kind and is recorded', async () => {
+    const client = createFakeHost({ 'incidents.record': () => ({ ok: true }) });
+    mount('This terminal ended.\nspawn /nope/grok ENOENT', { client });
+    expect(screen.getByTestId('start-failure')).toHaveAttribute('data-kind', 'cli-missing');
+    await waitFor(() => expect(client.calls.some((c) => c.method === 'incidents.record')).toBe(true));
+    expect(client.calls.find((c) => c.method === 'incidents.record')!.params).toMatchObject({ kind: 'start-failure', code: expect.stringMatching(/^terminal\./) });
+    expect(useFailedStarts.getState().bySession.bad).toMatchObject({ kind: 'cli-missing' });
+  });
+});
+
 describe('ticket 531: the shared failure screen, one exit at a time', () => {
   it('says what happened in plain words, details under a fold', () => {
     mount(NO_MODEL);
@@ -447,5 +458,14 @@ describe('ticket 1434: a failed start never shows the chat token', () => {
     fireEvent.click(screen.getByRole('button', { name: C.copyDetails }));
     await waitFor(() => expect(writeText).toHaveBeenCalled());
     expect(JSON.stringify(writeText.mock.calls)).not.toContain(TOKEN);
+  });
+});
+
+describe('ticket 1865: a start refused for another sign-in', () => {
+  it('Fix it here continues on this sign-in', async () => {
+    const client = createFakeHost({ 'session.continueOnSignIn': () => ({ session: other, resent: false }) });
+    mount('Resume failed: To continue on the current sign-in, add --allow-account-switch (same session)', { client, surface: 'chat' });
+    fireEvent.click(screen.getByRole('button', { name: START_FAILURE.kinds['other-sign-in'].fixLabel }));
+    await waitFor(() => expect(client.calls.some((c) => c.method === 'session.continueOnSignIn')).toBe(true));
   });
 });

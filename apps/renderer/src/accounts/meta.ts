@@ -15,13 +15,15 @@ import { kindInfo } from '../store/profiles';
 interface AccountMetaState {
   details: Record<string, AccountDetails>;
   usage: Record<string, AccountUsage>;
+  /** ticket 1864: the last sign-in check of each account. */
+  status: Record<string, AccountStatus>;
   loaded: boolean;
 }
-export const useAccountMeta = create<AccountMetaState>(() => ({ details: {}, usage: {}, loaded: false }));
+export const useAccountMeta = create<AccountMetaState>(() => ({ details: {}, usage: {}, status: {}, loaded: false }));
 
 export function rememberStatus(st: AccountStatus | undefined): void {
-  if (!st?.details) return;
-  useAccountMeta.setState((s) => ({ details: { ...s.details, [st.id]: st.details! } }));
+  if (!st) return;
+  useAccountMeta.setState((s) => ({ status: { ...s.status, [st.id]: st }, ...(st.details ? { details: { ...s.details, [st.id]: st.details } } : {}) }));
 }
 
 const subscribed = new WeakSet<object>();
@@ -36,7 +38,9 @@ export function startAccountMetaFeed(client: Pick<HostClient, 'call' | 'on'>): (
   void Promise.all([
     client.call('account.details', {}).catch(() => []),
     client.call('account.usage', {}).catch(() => []),
-  ]).then(([details, usage]) => useAccountMeta.setState((s) => ({
+    client.call('account.lastStatus', {}).catch(() => []),
+  ]).then(([details, usage, status]) => useAccountMeta.setState((s) => ({
+    status: { ...Object.fromEntries((Array.isArray(status) ? status : []).map((x) => [x.id, x])), ...s.status },
     details: { ...Object.fromEntries((Array.isArray(details) ? details : []).map((d) => [d.accountId, d.details])), ...s.details },
     usage: { ...Object.fromEntries((Array.isArray(usage) ? usage : []).map((u) => [u.accountId, u])), ...s.usage },
     loaded: true,

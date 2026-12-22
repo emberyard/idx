@@ -93,11 +93,11 @@ describe('C: a row never shows room the limit bar denies', () => {
 describe('D: Switch agent offers another account of the same agent first', () => {
   it('roomy account: same agent, not this one, not limited, not pay per use; labelled "Claude · Work · 61% left"', () => {
     const now = Date.now();
-    const a = [switchAccount(personal, undefined, now, when, { windowId: null, name: 'Usage', resetsAt: undefined }), switchAccount(work, usage('work', [{ id: 'five_hour', percent: 39 }]), now, when)];
+    const a = [switchAccount(personal, undefined, now, when, { windowId: null, name: 'Usage', resetsAt: undefined }), switchAccount(work, usage('work', [{ id: 'five_hour', percent: 39 }], Date.now()), now, when)];
     const pick = roomyAccount(a, a[0]);
     expect(pick?.id).toBe('work');
     expect(suggestedLabel(pick!)).toBe('Claude · Work · 61% left');
-    expect(roomyAccount([a[0]!, switchAccount(work, usage('work', [{ id: 'five_hour', percent: 100, status: 'rejected' }]), now, when)], a[0])).toBeNull();
+    expect(roomyAccount([a[0]!, switchAccount(work, usage('work', [{ id: 'five_hour', percent: 100, status: 'rejected' }], Date.now()), now, when)], a[0])).toBeNull();
     const aws = makeProfile({ id: 'aws', label: 'AWS', kind: 'claude-bedrock', metered: true });
     expect(roomyAccount([a[0]!, switchAccount(aws, undefined, now, when)], a[0])).toBeNull();
   });
@@ -119,7 +119,7 @@ describe('D: Switch agent offers another account of the same agent first', () =>
     expect(unread.limit.unread).toBe(true);
     expect(suggestedLabel(unread)).toBe('Claude · Side');
     expect(roomyAccount([cur, unread], cur)?.id).toBe('side');
-    const known = switchAccount(work, usage('work', [{ id: 'five_hour', percent: 90 }]), now, when);
+    const known = switchAccount(work, usage('work', [{ id: 'five_hour', percent: 90 }], Date.now()), now, when);
     expect(roomyAccount([cur, unread, known], cur)?.id).toBe('work');
     // A pay-per-use account with no reading still says how it is paid.
     expect(limitShort(switchAccount(makeProfile({ id: 'k', label: 'Key', kind: 'claude-api-key', metered: true }), undefined, now, when).limit).text).toBe(C.short.pay);
@@ -132,7 +132,7 @@ describe('D: Switch agent offers another account of the same agent first', () =>
   });
 
   it('the limit bar shows Switch agent with only Claude accounts, and opens the picker on the roomy account, first and selected', async () => {
-    useAccountMeta.setState({ usage: { personal: roomReport, work: usage('work', [{ id: 'five_hour', percent: 39 }]) } });
+    useAccountMeta.setState({ usage: { personal: roomReport, work: usage('work', [{ id: 'five_hour', percent: 39 }], Date.now()) } });
     const state = {
       activeProjectId: 'p1', projects: { p1: makeProject({ id: 'p1', path: '/w' }) }, profiles: [personal, work],
       activeSessionByProject: { p1: 's1' }, sessions: { s1: makeSession({ id: 's1', projectId: 'p1', model: 'opus', profileId: 'personal', permissionMode: 'bypass' }) },

@@ -166,6 +166,25 @@ export class LimitResumeService {
     if (this.drop(sessionId)) this.emit();
   }
 
+  private readonly early = new Set<string>();
+
+  /**
+   * ticket 1864: the account has room before the reset time (a manual limit reset). Its waiting chats are due now; the same checks as at the
+   * reset apply. Once per chat and reset time, so a reading that is wrong cannot send the line again and again.
+   */
+  roomAgain(profileId: string): string[] {
+    const rows = this.d.db.prepare("SELECT * FROM limit_resumes WHERE state = 'waiting' AND profile_id = ?").all(profileId) as Row[];
+    let due = false;
+    for (const r of rows) {
+      const key = `${r.session_id}:${r.reset_at}`;
+      if (this.early.has(key)) continue;
+      this.early.add(key);
+      due = true;
+      this.d.db.prepare('UPDATE limit_resumes SET reset_at = ? WHERE session_id = ?').run(Math.min(r.reset_at, this.d.now() - R.graceMs), r.session_id);
+    }
+    return due ? this.tick() : [];
+  }
+
   /** Send every continue that is due. Returns the chats it sent to. */
   tick(): string[] {
     const now = this.d.now();

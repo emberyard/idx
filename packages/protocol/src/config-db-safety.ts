@@ -256,6 +256,7 @@ export const DB_RECOVERY = {
     /** What maintenance will never do. Shown under Backups so the quiet job is not a surprise. */
     maintenanceLabel: 'Old tool output',
     maintenanceLine: (when: string, messages: number, permissions: number, compact = true): string => `Last quiet pass ${when}: ${messages} tool result${messages === 1 ? '' : 's'} and ${permissions} approval${permissions === 1 ? '' : 's'} shortened. Messages were not touched.${compact ? '' : ' The chats file itself was not rewritten.'}`,
+    dailyFailed: (when: string, why: string): string => `The daily backup failed ${when} ago: ${why}`,
     schemaOf: (n: number): string => `database version ${n}`,
     messagesLabel: 'Messages',
     chatsStay: 'Never deleted. A large old tool result may be shortened after a backup. The newest tool result in each chat stays whole.',

@@ -81,7 +81,7 @@ export const CONTROL_TOOLS: readonly ControlTool[] = [
   t('idx_restart_cutoff', 'read', 'read', true, RESTART_RESUME.cutOff.tool.title, RESTART_RESUME.cutOff.tool.help, {}),
   t('idx_approvals_list', 'read', 'read', true, 'List approvals waiting', 'Approvals and questions waiting for the person, oldest first: chat, approval id, tool, kind, risk and since. What it asks (command, path, question) only with "Chat titles and text". Pages: total says how many in all; pass nextCursor as cursor.', { limit, cursor: cursorField }),
   t('idx_alerts_get', 'read', 'read', true, 'Read alert settings', 'Mac notification switches and, per paired phone, whether alerts are on and which kinds.', {}),
-  t('idx_accounts_list', 'read', 'read', true, 'List accounts', 'Accounts per CLI: id, label, CLI, kind, billed per token or not, signed-in state, plan usage and percent left as last reported, and the models each can run now (ids, effort levels) from the model list the app holds. Never keys, tokens or environment values.', {
+  t('idx_accounts_list', 'read', 'read', true, 'List accounts', 'Accounts per CLI: id, label, CLI, kind, billed per token (billedPerToken true or false; null = unknown, it depends on how the account signs in), signed-in state, plan usage and percent left as last reported, and the models each can run now (ids, effort levels) from the model list the app holds. Never keys, tokens or environment values.', {
     models: z.boolean().optional().describe('Include the models each account offers (default true).'),
   }),
   t('idx_my_attachments', 'read', 'read', true, 'My chat\'s attachments', 'The pictures and files the person gave THIS chat: id, name, kind, size and when. Pass ids in `attachments` of idx_worker_start, idx_worker_note or idx_chat_send. Only your own chat; never a path.', {
@@ -231,7 +231,7 @@ export const CONTROL_TOOLS: readonly ControlTool[] = [
   // A lead chat runs workers through the queue. The per-chat switch decides; one call may name a list.
   t('idx_worker_start', 'orchestrate', 'change', true, 'Start a worker', 'Hand a task to one worker, or a list of workers, in this chat\'s project. Each starts at once or waits for a free slot. A worker never gets more permission than this chat; with no mode named it runs in this chat\'s own mode. its requests come to the person. One approval covers the workers this reply starts.', {
     cli: cli.optional(), task: z.string().min(1).max(4_000).optional().describe('The brief: what to do and what done looks like.'),
-    accountId: z.string().min(1).max(128).optional().describe('An account id from idx_accounts_list; empty = that agent\'s first account.'),
+    accountId: z.string().min(1).max(128).optional().describe('An account id from idx_accounts_list; empty = the app picks the signed-in account with most left.'),
     model: z.string().min(1).max(200).optional().describe('A model id from idx_accounts_list for that account; empty = the agent\'s default.'), idempotencyKey,
     effort: effort.optional(), mode: mode.optional().describe('Never more permissive than the person\'s default for new chats; stricter is fine.'), attachments: attachments.optional(),
     itemId: z.string().min(1).max(128).optional().describe('An existing work item id: the worker joins that item as its owner. Empty = the app adds a new item for the worker.'),

@@ -4,7 +4,7 @@ import { AGENT_CHOICE_LABEL } from '@idx/protocol/config';
 import { pickWorkerAccount } from '@idx/protocol/config-approval-control';
 import { CHAT_LINK, chatLinkMarkdown } from '@idx/protocol/config-chat-links';
 import { LEAD, leadPath } from '@idx/protocol/config-lead';
-import { boardCounts, childState, ORCHESTRATION, quotaGate, type GateAccount } from '@idx/protocol/config-orchestration';
+import { boardCounts, childState, ORCHESTRATION, quotaGate, workerPickOrder, type GateAccount } from '@idx/protocol/config-orchestration';
 import { ATTENTION_INBOX } from '@idx/protocol/config-attention-inbox';
 import { failedRun } from '@idx/protocol/supervisor';
 import type { EffortId, Message, OrchBoard, OrchBringIn, OrchDelegateParams, OrchDelegateResult, OrchLinks, OrchResult, OrchRow, OrchWaiting, PermissionMode, Session, SessionKind, SessionStatus } from '@idx/protocol/schemas';
@@ -142,6 +142,11 @@ export class OrchestrationService {
     return (this.d.db.prepare('SELECT work_item_id FROM orch_child_items WHERE child_id = ?').get(childId) as { work_item_id: string } | undefined)?.work_item_id ?? null;
   }
 
+  /** ticket 1864: the accounts a worker may be put on without being named, most left first. */
+  pickOrder(): string[] {
+    return workerPickOrder(this.d.accounts()).map((a) => a.id);
+  }
+
   async delegate(p: OrchDelegateParams): Promise<OrchDelegateResult> {
     const lab = this.d.lab();
     if (!lab.on) throw new RpcError(RpcErrorCode.Conflict, ORCHESTRATION.errors.labOff);
@@ -165,8 +170,13 @@ export class OrchestrationService {
     if (p.cli !== 'acp' && this.d.agentOff?.(p.cli)) throw new RpcError(RpcErrorCode.Conflict, ORCHESTRATION.errors.agentOff((AGENT_CHOICE_LABEL as Readonly<Record<string, string>>)[p.cli] ?? p.cli));
     if (p.cli !== 'acp' && this.d.agentGone?.(p.cli)) throw new RpcError(RpcErrorCode.Conflict, ORCHESTRATION.errors.agentGone((AGENT_CHOICE_LABEL as Readonly<Record<string, string>>)[p.cli] ?? p.cli));
     // Without a named account: the first of the agent's accounts that can run a worker (an Antigravity account is skipped for Gemini).
-    const wanted = p.profileId ?? pickWorkerAccount(p.cli, accounts.filter((a) => !a.metered)).account?.id ?? pickWorkerAccount(p.cli, accounts).account?.id ?? main.profileId; // IDX-1821: a billed account only when it is the only one (then the gate asks)
-    const gate = quotaGate(accounts, wanted, { allowMetered: p.allowMetered === true, confirmed: p.confirmQuota === true });
+    const free = accounts.filter((a) => !a.metered);
+    // ticket 1864: the one with most left, never a signed-out or limit-reached one while another can run.
+    const wanted = p.profileId ?? pickWorkerAccount(p.cli, workerPickOrder(free)).account?.id ?? pickWorkerAccount(p.cli, free).account?.id ?? pickWorkerAccount(p.cli, accounts).account?.id ?? main.profileId; // IDX-1821: a billed account only when it is the only one (then the gate asks)
+    let gate = quotaGate(accounts, wanted, { allowMetered: p.allowMetered === true, confirmed: p.confirmQuota === true });
+    // The card still says when the first account was passed over because it could not take the work.
+    const usual = p.profileId ? undefined : pickWorkerAccount(p.cli, free).account?.id;
+    if (gate.ok && !gate.switchedFrom && usual !== undefined && usual !== gate.profileId && !workerPickOrder(free).some((a) => a.id === usual)) gate = { ...gate, switchedFrom: usual };
     const label = (id: string): string => accounts.find((a) => a.id === id)?.label ?? id;
     if (!gate.ok) {
       const message = gate.reason === 'metered'

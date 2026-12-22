@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { INCIDENTS, type IncidentKind } from '@idx/protocol/config-incidents';
 import type { IncidentService } from '../incidents/incident-service.js';
-import { AGENT_CHOICE_LABEL, CLI_BRIDGE, COMPOSER, DEFAULT_PROFILE_ID, FILES, FILE_ERRORS, PRODUCT_NAME, PROTOCOL_VERSION, SIDEBAR_LAYOUT, UNITS, bypassConfirmedFor, phoneStartMode, type AgentChoice } from '@idx/protocol/config';
+import { billedPerToken, AGENT_CHOICE_LABEL, CLI_BRIDGE, COMPOSER, DEFAULT_PROFILE_ID, FILES, FILE_ERRORS, PRODUCT_NAME, PROTOCOL_VERSION, SIDEBAR_LAYOUT, UNITS, bypassConfirmedFor, phoneStartMode, type AgentChoice } from '@idx/protocol/config';
 import {
   CONTROL_COPY, CONTROL_GROUP_IDS, CONTROL_GROUPS, CONTROL_LIMITS as L, CONTROL_SETTINGS, ORCH_MCP, PERSON_ONLY, PROJECT_MEMORY, SCOPED_COPY, SCOPED_REFUSED_TOOLS, controlChatState, stricterMode, MODE_STRICTNESS, NO_RUNNING, fullRunning,
   type ChatRunning, type ChatRunningFull, type ControlGroup, type SettingRow,
@@ -96,6 +96,8 @@ export interface CliBridgeDeps {
     /** Per-chat switch. Absent means on, so an older wiring still starts workers. */
     leadOn?(sessionId: string): boolean;
     delegate(p: OrchDelegateParams): Promise<OrchDelegateResult>;
+    /** ticket 1864: account ids the app may pick by itself, best first. */
+    pickOrder?(): string[];
     board(mainId: string): OrchBoard;
     collect(childId: string): OrchRow;
     stop(childId: string): Promise<void>;
@@ -805,7 +807,7 @@ export class CliBridge {
       accounts: profiles.map((p) => {
         const list = lists.get(p.id);
         return {
-          id: p.id, label: p.label, cli: p.provider, agent: AGENT_CHOICE_LABEL[p.provider as AgentChoice] ?? p.provider, kind: p.kind ?? null, billedPerToken: p.metered === true,
+          id: p.id, label: p.label, cli: p.provider, agent: AGENT_CHOICE_LABEL[p.provider as AgentChoice] ?? p.provider, kind: p.kind ?? null, billedPerToken: billedPerToken(p.kind, p.metered === true, (us.get(p.id)?.windows ?? []).map((w) => w.id)),
           signedIn: st.get(p.id)?.state ?? null, checkedAt: st.get(p.id)?.checkedAt ?? null,
           usage: (us.get(p.id)?.windows ?? []).map((w) => ({ window: w.id, percent: w.percent ?? null, percentLeft: w.percent === undefined ? null : Math.max(0, Math.round((100 - w.percent) * 10) / 10), resetsAt: w.resetsAt ?? null, status: w.status ?? null })),
           ...(withModels ? {
@@ -1546,9 +1548,12 @@ export class CliBridge {
     const named = wanted !== undefined ? all.find((p) => p.id === wanted) : undefined;
     if (wanted !== undefined && (!named || named.provider !== cli)) throw new ControlError('not_found', CONTROL_COPY.notFound('account', clip(wanted, L.echoIdChars)));
     // Never picked on its own: a metered, switched-off or unavailable account.
-    const usable = all.filter((p) => p.metered !== true && p.available !== false && (p as { off?: boolean }).off !== true);
+    const usable = all.filter((p) => billedPerToken(p.kind, p.metered === true) !== true && p.available !== false && (p as { off?: boolean }).off !== true);
     if (named && (named.available === false || (named as { off?: boolean }).off === true)) throw new ControlError('not_allowed', CONTROL_COPY.accountUnusable);
-    const { account, control } = pickWorkerAccount(cli, wanted !== undefined ? all : usable, wanted);
+    // ticket 1864: with no account named, the signed-in one with most left comes first (the service knows usage and sign-in).
+    const order = o.pickOrder?.() ?? [];
+    const rank = (id: string): number => { const i = order.indexOf(id); return i < 0 ? order.length : i; };
+    const { account, control } = pickWorkerAccount(cli, wanted !== undefined ? all : [...usable].sort((x, y) => rank(x.id) - rank(y.id)), wanted);
     if (control !== 'controlled') {
       const agent = approvalAgentOf(cli, account?.kind ?? null);
       throw new ControlError('not_allowed', ORCH_MCP.notControlled(agent ? AGENT_CHOICE_LABEL[agent as AgentChoice] ?? agent : cli, control));
