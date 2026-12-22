@@ -315,7 +315,7 @@ function Body() {
   const messageMap = useIdx((s) => s.messages);
   const queuedIds = useMemo(() => {
     const ids = new Set<string>(Object.keys(queuedMap));
-    for (const [id, list] of Object.entries(messageMap)) if (list.some((m) => m.queued)) ids.add(id);
+    for (const [id, list] of Object.entries(messageMap)) if (list.some((m) => m.queued && !m.paused)) ids.add(id);
     return ids;
   }, [queuedMap, messageMap]);
   const waitingIds = useMemo(() => new Set(needsList.map((e) => e.sessionId)), [needsList]);

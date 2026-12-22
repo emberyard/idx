@@ -134,7 +134,6 @@ export type AttentionItem = Attention;
 /** ticket 199: Send (folds in at the agent's next step) / Send now (cuts the reply being written) / Redirect (stops everything, then sends). */
 export type SendDelivery = 'queue' | 'now' | 'redirect';
 /** ticket 199: a message that never reached the agent, handed back to the message box. */
-export interface ReturnedMessage { id: string; text: string; images: string[]; reason: string; clientId?: string | undefined }
 /**
  * Subsystem E's terminal launch spec (claude handoff for terminal-only commands). Terminal RPC
  * itself is E's: it goes through `src/terminal` (E's transport), never through this map, so the
@@ -222,7 +221,7 @@ export interface RpcMap {
     result: Session;
   };
   'session.send': {
-    params: { sessionId: string; text: string; attachments: AttachmentRef[]; delivery?: SendDelivery; /** ticket 1874: the sender's id for this message. */ clientId?: string };
+    params: { sessionId: string; text: string; attachments: AttachmentRef[]; delivery?: SendDelivery; /** ticket 1874: the sender's id for this message. */ clientId?: string; /** ticket 1878: send the paused message with that id. */ resume?: boolean };
     result: void;
   };
   'session.interrupt': { params: { sessionId: string; redirect?: boolean }; result: void };
@@ -253,13 +252,12 @@ export interface RpcMap {
   'session.startInFolder': { params: { sessionId: string }; result: Session };
   /** ticket 63: withdraw a queued message (cancel, or take it back to edit). `cancelled: false` = it was already delivered. */
   'session.cancelQueued': { params: { sessionId: string; messageId: string }; result: { cancelled: boolean } };
+  /** ticket 1878: Undo of Remove on a paused message. */
+  'session.restorePaused': { params: { sessionId: string; messageId: string }; result: { restored: boolean } };
   'session.promoteQueued': { params: { sessionId: string; messageId: string }; result: { state: 'now' | 'read'; messageId: string } };
-  /** ticket 665: take back every queued message; `redirect` sends them again at once, each as its own message (ticket 1626), `stop` stops the turn and returns them. */
-  'session.takeQueued': { params: { sessionId: string; then: 'redirect' | 'stop' }; result: { count: number; returned: Array<{ text: string; images: string[] }> } };
+  /** ticket 665: take back every queued message; `redirect` sends them again at once, each as its own message (ticket 1626), `stop` stops the turn and pauses them in the chat. */
+  'session.takeQueued': { params: { sessionId: string; then: 'redirect' | 'stop' }; result: { count: number } };
   'session.reorderQueued': { params: { sessionId: string; order: string[] }; result: { order: string[]; read: string[] } };
-  /** ticket 199: messages that never reached an agent (crash, quit, refused). One chat, or all. ticket 1874: `keep` = held until `confirmReturned`. */
-  'session.takeReturned': { params: { id?: string; keep?: boolean }; result: Array<{ sessionId: string; messages: ReturnedMessage[] }> };
-  'session.confirmReturned': { params: { ids: string[] }; result: void };
   /** ticket 63: phone access (Claude Code Remote Control) for one chat. */
   'session.setPhoneAccess': { params: { sessionId: string; enabled: boolean }; result: PhoneState };
   'session.phoneState': { params: { sessionId: string }; result: PhoneState };
@@ -747,8 +745,6 @@ export type SessionEvent =
   | { sessionId: string; type: 'session'; session: Session }
   /** ticket 63: a queued message was withdrawn before Claude saw it. */
   | { sessionId: string; type: 'message_removed'; messageId: string }
-  /** ticket 199: a queued message never reached the agent; fetch it with `session.takeReturned`. */
-  | { sessionId: string; type: 'message_returned'; message: ReturnedMessage }
   /** ticket 63: the chat's phone access (Remote Control) changed. */
   | { sessionId: string; type: 'phone'; phone: PhoneState }
   /** ticket 232: the chat's CLI process started (live) or ended; `why` names a stop the host chose (idle, over the cap, …). */

@@ -11,7 +11,7 @@
 //   3. Redirect kills the running tool and sends. A queued message can be withdrawn; the queue can be reordered (ticket 340) and the agent reads it in the new order.
 //   4. Blocked: with an approval waiting, a typed message waits queued and approves nothing; once answered the agent reads it;
 //      Send now dismisses the card (never allows it) and sends. A stopped chat is resumed and then sent to.
-//   5. Nothing is lost: the CLI killed with a message unread, and the whole app killed with one unread, both hand it back.
+//   5. Nothing is lost: the CLI killed with a message unread, and the whole app killed with one unread, both keep it in the chat, paused (section 5b: its Resume, Edit, Remove, Undo).
 //   6. Gemini: the host holds the message (one prompt only reaches the CLI), refuses Send now with the reason, sends it when the turn ends.
 //   7. The window: hint text, ⌃↵ sends now, Enter with an approval waiting asks first and sends nothing, a second Enter queues it.
 //   0. IDX-1407 (owner, 25 Nov): a message queued behind a QUESTION card says so and offers, at once, Skip the card and send now (dismissed,
@@ -92,7 +92,9 @@ try {
   const messages = async (s) => host.call('session.messages', { id: s.id });
   const status = async (s) => (await host.call('session.list', { projectId: project.id })).find((x) => x.id === s.id)?.status;
   const textOf = (m) => m.parts.map((p) => p.text ?? '').join('');
-  const queued = async (s) => (await messages(s)).messages.filter((m) => m.queued);
+  const queued = async (s) => (await messages(s)).messages.filter((m) => m.queued && !m.paused);
+  // ticket 1878: a message the agent never read stays in the chat, paused.
+  const paused = async (s) => (await messages(s)).messages.filter((m) => m.paused);
   const turnEnded = (s, n = 1) => until(`${n} turn end(s)`, () => cl(s).filter((e) => e.event === 'end').length >= n, 30000);
   const userLog = (s, t) => cl(s).find((e) => e.event === 'user' && e.text.startsWith(t));
   const replayLog = (s, t) => cl(s).find((e) => e.event === 'replay' && e.text.startsWith(t));
@@ -120,6 +122,63 @@ try {
   const typeInto = async (text) => { await M.eval(`document.querySelector('textarea[aria-label=Message]').focus()`); await M.send('Input.insertText', { text }); await sleep(150); };
   const CTRL = 2;
   const draftText = () => M.eval(`document.querySelector('textarea[aria-label=Message]')?.value ?? null`);
+
+  // ---------- 5b. ticket 1878: paused rows ----------
+  async function pausedSection() {
+    const theme = (value) => M.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value }] });
+    const rows = () => M.eval(`[...document.querySelectorAll('[data-testid=paused-message]')].map((r) => r.textContent)`);
+    const click = (testid, n = 0) => M.eval(`document.querySelectorAll('[data-testid=${testid}]')[${n}].click()`);
+    const users = async (s, text) => (await messages(s)).messages.filter((m) => m.role === 'user' && textOf(m) === text);
+    const p = await chat();
+    await send(p, '!long step');
+    await until('tool running', () => cl(p).some((x) => x.event === 'turn'));
+    await send(p, 'first paused note');
+    await send(p, 'second paused note');
+    await send(p, 'third paused note');
+    await openChat(p.id);
+    await M.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+    await theme('dark');
+    await host.call('session.interrupt', { id: p.id });
+    await until('three paused', async () => (await paused(p)).length === 3, 15000);
+    await until('three rows', async () => (await rows()).length === 3, 6000);
+    await calm(p);
+    await sleep(500);
+    await M.shot(join(OUT, 'paused-rows-1440.png')).catch(() => null);
+    const shown = await rows();
+    check('paused rows: Stop keeps every unread message in the chat, in order, and the box stays empty', shown[0].includes('first paused note') && shown[1].includes('second paused note') && shown[2].includes('third paused note') && (await draftText()) === '', shown);
+    check('paused rows: each has Resume, Edit and Remove, and Resume all is there once', await M.eval(`['paused-resume', 'paused-edit', 'paused-remove'].every((t) => document.querySelectorAll('[data-testid=' + t + ']').length === 3) && document.querySelectorAll('[data-testid=paused-resume-all]').length === 1`));
+    // The CLI was handed them at send time and dropped them at the Stop: none of them was read.
+    check('paused rows: nothing went by itself', !replayLog(p, 'first paused note') && !cl(p).some((x) => x.event === 'turn' && /paused note/.test(x.prompt)), cl(p).map((x) => x.event));
+
+    await M.send('Page.reload', {});
+    await until('window reloaded', () => M.eval(`!!window.idx && !!document.querySelector('[data-home-page], [data-projects-page], [data-new-chat-page], [data-placement]')`), 15000);
+    await openChat(p.id);
+    check('paused rows: still there after a reload', await until('rows after reload', async () => (await rows()).length === 3, 8000).then(() => true, () => false), await rows());
+
+    await click('paused-remove', 2);
+    await until('removed', async () => (await paused(p)).length === 2, 8000);
+    const undo = `[...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Undo')`;
+    await until('the Undo notice', () => M.eval(`!!${undo}`), 5000);
+    await M.eval(`${undo}.click()`);
+    check('paused rows: Remove, then Undo brings it back in its place', await until('undone', async () => (await rows()).length === 3, 8000).then(async () => (await rows())[2].includes('third paused note'), () => false), await rows());
+
+    await typeInto('my half draft');
+    await click('paused-edit', 2);
+    await until('edit moved', async () => (await paused(p)).length === 2, 8000);
+    await sleep(300);
+    const box = await draftText();
+    check('paused rows: Edit puts that text in the box and keeps what was being typed', box.includes('my half draft') && box.includes('third paused note'), box);
+
+    const since = Date.now();
+    await click('paused-resume-all');
+    await until('all sent', async () => (await paused(p)).length === 0 && userLog(p, 'second paused note') !== undefined, 30000);
+    await calm(p);
+    const read = cl(p).filter((x) => (x.event === 'user' || x.event === 'replay') && /paused note/.test(x.text));
+    const after = cl(p).filter((x) => x.event === 'user' && x.t >= since && /paused note/.test(x.text)).map((x) => x.text);
+    check('paused rows: Resume all sends them in order, each once, with no copy left', after.join('|') === 'first paused note|second paused note' && (await users(p, 'first paused note')).length === 1 && (await users(p, 'second paused note')).length === 1, { after, read });
+    await M.send('Emulation.clearDeviceMetricsOverride', {});
+  }
+  if (process.env.SENDNOW_ONLY === 'paused') await pausedSection();
 
   // ---------- 0. IDX-1407: a message sent while a QUESTION card waits is never stuck behind it ----------
   // Owner, 25 Nov: a note typed while a question card waited was queued ("Queued · Needs you on the card") with no way to send it except
@@ -157,7 +216,7 @@ try {
     await maybe('calm', async () => ['idle', 'done'].includes(await status(q)), 15000);
     const qm = await messages(q);
     check('IDX-1407: Skip the card and send now: the card is dismissed (never answered or allowed) and the agent reads the message', skipped && qm.pendingPermissions.length === 0 && !cl(q).some((x) => x.event === 'asked' && x.behavior === 'allow') && !!replayLog(q, 'ah wrong chat'), cl(q).filter((x) => /now|asked|replay|cancel/.test(x.event)));
-    check('IDX-1407: the message reached the CLI as Send now (priority now, origin human), read once, nothing left queued or handed back', cl(q).filter((x) => x.event === 'user' && x.text.startsWith('ah wrong chat')).at(-1)?.priority === 'now' && cl(q).filter((x) => x.event === 'replay' && x.text.startsWith('ah wrong chat')).length === 1 && (await queued(q)).length === 0 && (await host.call('session.takeReturned', { id: q.id })).length === 0);
+    check('IDX-1407: the message reached the CLI as Send now (priority now, origin human), read once, nothing left queued or handed back', cl(q).filter((x) => x.event === 'user' && x.text.startsWith('ah wrong chat')).at(-1)?.priority === 'now' && cl(q).filter((x) => x.event === 'replay' && x.text.startsWith('ah wrong chat')).length === 1 && (await queued(q)).length === 0 && (await paused(q)).length === 0);
     check('IDX-1407: the card is gone from the window and the message shows once', await maybe('card gone', async () => !(await cardShown(q)), 5000) && (await M.eval(`[...document.querySelectorAll('[data-testid=user-message]')].filter((b) => b.innerText.includes('ah wrong chat')).length`)) === 1);
     await shotAt('idx1407-after-skip');
 
@@ -175,7 +234,7 @@ try {
     await maybe('calm', async () => ['idle', 'done'].includes(await status(qa)), 15000);
     const asked = cl(qa).find((x) => x.event === 'asked');
     check('IDX-1407: Use as the answer: the question is answered with the queued text (allow + answers), nothing else approved', answered && asked?.behavior === 'allow' && JSON.stringify(asked.answers ?? {}).includes('the phone catalogue images'), asked);
-    check('IDX-1407: ...and the queued copy was withdrawn (the agent does not read it a second time), nothing left queued', !replayLog(qa, 'the phone catalogue') && (await queued(qa)).length === 0 && (await host.call('session.takeReturned', { id: qa.id })).length === 0);
+    check('IDX-1407: ...and the queued copy was withdrawn (the agent does not read it a second time), nothing left queued', !replayLog(qa, 'the phone catalogue') && (await queued(qa)).length === 0 && (await paused(qa)).length === 0);
 
     // The message box: with a QUESTION waiting, the second Enter skips the question and sends now.
     const qb = await chat();
@@ -201,7 +260,7 @@ try {
     // Leave the project as the later sections expect it: their new chats must still be within the sidebar's per-project list.
     for (const x of [q, qa, qb]) await host.call('session.archive', { id: x.id }).catch(() => null);
   }
-  if (process.env.SENDNOW_ONLY !== '1407') {
+  if (!['1407', 'paused'].includes(process.env.SENDNOW_ONLY)) {
 
   // ---------- 1. Send: read in the same turn ----------
   const a = await chat();
@@ -276,7 +335,7 @@ try {
   const w = await host.call('session.cancelQueued', { id: e.id, messageId });
   check('a queued message can be withdrawn (the X) while the agent has not read it', w.cancelled === true && (await queued(e)).length === 0, w);
   await turnEnded(e);
-  check('a withdrawn message is never read and never handed back', cl(e).find((x) => x.event === 'end')?.folded.length === 0 && (await host.call('session.takeReturned', { id: e.id })).length === 0);
+  check('a withdrawn message is never read and never paused', cl(e).find((x) => x.event === 'end')?.folded.length === 0 && (await paused(e)).length === 0);
   await calm(e);
 
   // ---------- 3b. reorder the queue (ticket 340): only when asked; the agent reads them in the new order ----------
@@ -292,7 +351,7 @@ try {
   const after = (await queued(rg)).map((m) => m.parts.map((p) => p.text ?? '').join(''));
   check('reorder: the queue shows the new order, nothing lost or doubled', after.join('|') === 'last C|first A|then B' && moved.order.length === 3 && moved.read.length === 0, { after, moved });
   check('reorder: the agent cancelled the moved ones (the CLI queue is rebuilt, not just the screen)', cl(rg).filter((x) => x.event === 'cancel' && x.cancelled === true).length === 3);
-  const notBack = (await host.call('session.takeReturned', { id: rg.id })).length === 0;
+  const notBack = (await paused(rg)).length === 0;
   check('reorder: a moved message is not handed back as lost', notBack);
   const same = await host.call('session.reorderQueued', { id: rg.id, order: moved.order });
   check('reorder: the same order changes nothing', JSON.stringify(same.order) === JSON.stringify(moved.order) && cl(rg).filter((x) => x.event === 'cancel').length === 3, same);
@@ -334,7 +393,7 @@ try {
     check('IDX-1626 claude: the thread has two rows, A then B, with 3 and 2 picture chips', rows.length === 2 && textOf(rows[0]) === 'text A first' && textOf(rows[1]) === 'text B second' && imgs(rows[0]) === 3 && imgs(rows[1]) === 2, rows.map((m) => [textOf(m), imgs(m)]));
     const bubbles = await M.eval(`[...document.querySelectorAll('[data-testid=user-message]')].filter((b) => /text [AB] (first|second)/.test(b.innerText)).map((b) => b.innerText.replace(/\s+/g, ' ').slice(0, 60))`);
     check('IDX-1626 claude: the window shows two bubbles, none holding both texts', bubbles.length === 2 && !bubbles.some((t) => /text A first/.test(t) && /text B second/.test(t)), bubbles);
-    check('IDX-1626 claude: nothing stopped, nothing handed back', !(await messages(mx)).messages.some((m) => m.parts.some((p) => p.type === 'notice' && p.kind === 'stopped')) && (await host.call('session.takeReturned', { id: mx.id })).length === 0);
+    check('IDX-1626 claude: nothing stopped, nothing handed back', !(await messages(mx)).messages.some((m) => m.parts.some((p) => p.type === 'notice' && p.kind === 'stopped')) && (await paused(mx)).length === 0);
     await turnEnded(mx);
     await calm(mx);
     if (geminiAcct) {
@@ -389,20 +448,17 @@ try {
   check('a stopped chat is resumed first, then the message is sent (no error, nothing lost)', cl(a).filter((x) => x.event === 'start').length === startsBefore + 1 && !['error'].includes(await status(a)));
 
   // ---------- 5. nothing is ever lost ----------
-  // The window takes a handed-back message at once and saves it with that chat's draft (the host forgets it then), so what
-  // is checked is the event the host sent and the draft the chat opens with.
+  // ticket 1878: the host keeps the message in the chat, paused; the window never puts it in the box.
   const h = await chat();
   await send(h, '!long step');
   await until('tool running', () => cl(h).some((x) => x.event === 'turn'));
   await send(h, 'IMPORTANT: use staging');
   process.kill(cl(h).filter((x) => x.event === 'start').at(-1).pid, 'SIGKILL');
-  const back = await until('handed back', () => events.seen.find((p) => p.sessionId === h.id && p.event?.type === 'message_returned'), 15000);
-  check('the CLI died with a message unread: the host hands it back with the text and a reason, not drops it', back.event.message.text === 'IMPORTANT: use staging' && /stopped|closed|exited/.test(back.event.message.reason), back.event);
-  // takeReturned consumes. Poll the draft the window writes, then ask once.
-  await until('window saved the handed-back draft', () => M.eval(`Object.values(localStorage).some((v) => String(v).includes('IMPORTANT: use staging'))`), 8000);
-  check('...and the host forgot it once a window took it (handed back once)', (await host.call('session.takeReturned', { id: h.id })).length === 0 && (await queued(h)).length === 0);
+  await until('paused', async () => (await paused(h)).length === 1, 15000);
+  const [kept] = await paused(h);
+  check('the CLI died with a message unread: it stays in the chat, paused, with the text and a reason', textOf(kept) === 'IMPORTANT: use staging' && /stopped|closed|exited/.test(kept.paused.reason), kept);
   await openChat(h.id);
-  check('...and it is in that chat\'s message box when the chat is opened', await until('draft', async () => (await draftText()) === 'IMPORTANT: use staging', 6000).then(() => true, async () => false), await draftText());
+  check('...and the chat shows the paused row, the box stays empty', await until('paused row', () => M.eval(`!!document.querySelector('[data-testid=paused-message]')`), 6000).then(async () => (await draftText()) === '', () => false), await draftText());
 
   const i = await chat();
   await send(i, '!long step');
@@ -421,11 +477,11 @@ try {
   first = await until('first window again', async () => (await run.main.eval('__idxWindows.list()'))[0]);
   M = await rendererFor(PORTS, first.id);
   await until('window ready again', () => M.eval(`!!window.idx && !!document.querySelector('[data-home-page], [data-projects-page], [data-new-chat-page], [data-placement]')`));
-  // Boot asks the host for what never arrived and writes it onto the chat's draft. Wait for that write (IDX-1030: 1.5 s lost the race under load).
-  await until('boot saved the unread message', () => M.eval(`Object.values(localStorage).some((v) => String(v).includes('survive the crash'))`), 15000);
   await openChat(i.id);
-  check('the app was killed with a message unread: after the relaunch it is in that chat\'s message box (nothing silently dropped)', queuedAtCrash === 1 && await until('draft after relaunch', async () => (await draftText()) === 'survive the crash', 8000).then(() => true, () => false), { box: await draftText(), saved: await M.eval(`JSON.stringify(Object.fromEntries(Object.keys(localStorage).filter((k) => /draft/i.test(k)).map((k) => [k.slice(-6), localStorage.getItem(k).slice(0, 60)])))`), queuedAtCrash });
-  check('...and the host has nothing left to hand back', (await host.call('session.takeReturned', {})).length === 0);
+  check('the app was killed with a message unread: after the relaunch it is a paused row in that chat (nothing silently dropped)', queuedAtCrash === 1 && await until('paused row after relaunch', () => M.eval(`(document.querySelector('[data-testid=paused-message]')?.textContent ?? '').includes('survive the crash')`), 15000).then(() => true, () => false), { paused: await paused(i), queuedAtCrash });
+  check('...and the box was not filled', (await draftText()) === '', await draftText());
+
+  await pausedSection();
 
   // ---------- 6. Gemini ----------
   if (geminiAcct) {
@@ -438,10 +494,11 @@ try {
     check('Gemini: a message sent mid-turn is held by the app ("held until the turn ends"), not pushed to the CLI', held.length === 1 && held[0].heldBy === 'host' && gl(gm1).filter((x) => x.event === 'prompt').length === 1, { held: held.length, prompts: gl(gm1).filter((x) => x.event === 'prompt').length });
     const refused = await send(gm1, 'right now', 'now').then(() => null, (err) => String(err.message));
     check('Gemini: Send now is refused with the plain reason, nothing faked as sent', /Gemini can't take a message while it works/.test(refused ?? ''), refused);
-    // IDX-955: IDX-839 (#762) changed a plain stop: the held message goes back to the message box, it is not sent after the stop.
+    // ticket 1878: a plain stop keeps the held message in the chat, paused; it is not sent after the stop.
     await host.call('session.interrupt', { id: gm1.id });
-    const gback = await host.call('session.takeReturned', { id: gm1.id });
-    check('Gemini: a plain stop hands the held message back to the message box (text kept), it is not sent after the stop', gback.length === 1 && gback[0].messages.length === 1 && gback[0].messages[0].text === 'and then this', gback);
+    await until('gemini message paused', async () => (await paused(gm1)).length === 1, 8000);
+    const gback = await paused(gm1);
+    check('Gemini: a plain stop keeps the held message in the chat, paused (text kept), it is not sent after the stop', textOf(gback[0]) === 'and then this', gback);
     await calm(gm1);
     await until('gemini queue empty after stop', async () => (await queued(gm1)).length === 0, 8000);
     check('Gemini: ...the CLI never got it, nothing left waiting', gl(gm1).filter((x) => x.event === 'prompt').length === 1 && (await queued(gm1)).length === 0, { prompts: gl(gm1).filter((x) => x.event === 'prompt').length });
@@ -556,7 +613,7 @@ try {
     check('IDX-689: the long step was moved to the background, never killed; no stop, no confirm', cl(k).some((e) => e.event === 'tool' && e.how === 'backgrounded') && !cl(k).some((e) => e.how === 'killed' || e.event === 'interrupt') && !(await M.eval(`!!document.querySelector('[role=alertdialog]')`)));
     check('IDX-689: the message was cancelled once in the CLI queue and pushed again, read exactly once', cl(k).filter((e) => e.event === 'cancel' && e.cancelled).length === 1 && cl(k).filter((e) => e.event === 'replay' && e.text.startsWith('status and eta')).length === 1);
     await calm(k);
-    check('IDX-689: nothing left queued, nothing handed back, no "Stopped by you"', (await queued(k)).length === 0 && (await host.call('session.takeReturned', { id: k.id })).length === 0 && !(await messages(k)).messages.some((m) => m.parts.some((p) => p.type === 'notice' && p.kind === 'stopped')));
+    check('IDX-689: nothing left queued, nothing handed back, no "Stopped by you"', (await queued(k)).length === 0 && (await paused(k)).length === 0 && !(await messages(k)).messages.some((m) => m.parts.some((p) => p.type === 'notice' && p.kind === 'stopped')));
     // The turn has ended but the background sub-agent and the moved shell command still run (the main loop is idle).
     check('IDX-689 fact: after the turn, the sub-agent still runs (bg-research not done)', !cl(k).some((e) => e.event === 'bg-done' && e.task === 'bg-research'));
     const tb2 = Date.now();

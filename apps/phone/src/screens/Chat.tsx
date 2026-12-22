@@ -1,8 +1,9 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { RpcNote } from '../parts/RpcNote';
-import { AGENT_CHOICE_LABEL, GLOSSARY, LIVE_STATUS, PHONE_REMOTE, STOP_ERROR, UNITS, permissionModeDescription, permissionModeInfo, type PermissionModeId } from '@idx/protocol/config';
+import { AGENT_CHOICE_LABEL, GLOSSARY, LIVE_STATUS, PHONE_REMOTE, SENDING, STOP_ERROR, UNITS, permissionModeDescription, permissionModeInfo, type PermissionModeId } from '@idx/protocol/config';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
+import { limitWhenLabel } from '@idx/protocol/config-limit-continue';
 import { repairReplays } from '@idx/protocol/replay-repair';
 import type { Message } from '@idx/protocol/schemas';
 import { agentLineFor, bypassAskNeeded, bypassFlag, isReachabilityError, phoneShip, rememberBypass, queueSend, stepTitleNow, voiceStatusWords, phoneTooLong, modelPickOf } from '@idx/phone-core';
@@ -44,6 +45,8 @@ interface SpeechRec {
   onend: (() => void) | null;
   onerror: (() => void) | null;
 }
+
+const textOfParts = (m: { parts: ReadonlyArray<{ type: string; text?: string }> }): string => m.parts.flatMap((p) => (p.type === 'text' ? [p.text ?? ''] : [])).join('\n').trim();
 
 /** Quiet is said only after a minute without output (IDX-1185 PH-41). Before that the line is the step and the elapsed time. */
 export const QUIET_AFTER_MS = 60 * UNITS.secondMs;
@@ -225,8 +228,9 @@ export function ChatScreen({ id }: { id: string }) {
 
   const messages = repairReplays(chat?.messages ?? []).messages; // IDX-953: replayed rows shown once, as in the window
   const results = useMemo(() => resultsOf(messages), [messages]);
-  const queuedNotes = messages.filter((m) => m.role === 'user' && m.queued);
-  const shown = messages.filter((m) => !(m.role === 'user' && m.queued));
+  const queuedNotes = messages.filter((m) => m.role === 'user' && m.queued && !m.paused);
+  const pausedNotes = messages.filter((m) => m.role === 'user' && m.paused);
+  const shown = messages.filter((m) => !(m.role === 'user' && m.queued && !m.paused));
   const hideTools = useMemo(() => new Set((session?.status === 'working' ? turnSteps(messages) : []).map((s) => s.id)), [messages, session?.status]);
   const streaming = Object.values(chat?.streaming ?? {}).filter((t) => t.trim());
   const pending = chat?.pending ?? [];
@@ -336,6 +340,23 @@ export function ChatScreen({ id }: { id: string }) {
   const intoBox = (t: string) => {
     setText((cur) => (cur.trim() ? `${cur.trimEnd()}\n${t}` : t));
     formRef.current?.querySelector('textarea')?.focus();
+  };
+  /** ticket 1878: send paused messages now, oldest first, with their own ids, so none goes twice. Stops at the first refusal. */
+  const resumePaused = async (rows: typeof messages) => {
+    if (dropping) return;
+    setDropping(true);
+    setError(null);
+    try {
+      for (const m of rows) {
+        if (m.parts.some((p) => p.type === 'image')) return;
+        const input = { text: textOfParts(m), resume: true, ...(m.clientId ? { clientId: m.clientId } : {}) };
+        await conn.call('session.send', { id, input: input as { text: string } });
+      }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setDropping(false);
+    }
   };
   const send = async () => {
     const t = text.trim();
@@ -504,7 +525,23 @@ export function ChatScreen({ id }: { id: string }) {
         {chat?.loaded && more && messages.length >= A.pageSize ? <><Button variant="quiet" className="load-earlier" data-testid="load-earlier" disabled={loadingEarlier} onClick={() => void loadEarlier()}>{loadingEarlier ? PHONE_WEB.copy.earlier.loading : A.loadEarlier}</Button>{earlierNote ? <p className="error-text" role="alert" data-testid="earlier-note">{earlierNote}</p> : null}</> : null}
         <div className="thread-fill" ref={fillRef}>
         {!chat?.loaded && messages.length === 0 ? (online ? <Skeleton rows={2} /> : queued.length > 0 ? null : <EmptyState data-testid="chat-unknown">{W.mac.chatUnknown}</EmptyState>) : null}
-        {shown.map((m) => <MessageView key={m.id} m={m} results={results} hideTools={hideTools} sessionId={id} {...(m.role === 'user' && m.id === sentId ? { delivery: W.sent } : {})} />)}
+        {shown.map((m) => (m.paused ? (
+          <div key={m.id} className="will-send-item" data-testid="paused-message">
+            <MessageView m={m} results={results} sessionId={id} />
+            <p className="msg-meta msg-meta-end" title={m.paused.reason}>{m.paused.resumeAt !== undefined ? SENDING.paused.sendsAt(limitWhenLabel(m.paused.resumeAt)) : SENDING.paused.label}</p>
+            {m.parts.some((p) => p.type === 'image') ? <p className="msg-meta msg-meta-end">{SENDING.paused.picturesOnMac}</p> : null}
+            <div className="will-send-actions">
+              {m.parts.some((p) => p.type === 'image') ? null : (
+                <>
+                  <Button variant="quiet" small data-testid="paused-resume" disabled={dropping || !online} onClick={() => { void resumePaused([m]); }}>{SENDING.paused.resume}</Button>
+                  {pausedNotes.length > 1 && m === pausedNotes.at(-1) ? <Button variant="quiet" small data-testid="paused-resume-all" disabled={dropping || !online} onClick={() => { void resumePaused(pausedNotes); }}>{SENDING.paused.resumeAll}</Button> : null}
+                  <Button variant="quiet" small data-testid="paused-edit" disabled={dropping || !online} onClick={() => { const t = textOfParts(m); void dropQueued(m.id).then((ok) => { if (ok) intoBox(t); }); }}>{SENDING.paused.edit}</Button>
+                </>
+              )}
+              <Button variant="quiet" small data-testid="paused-remove" disabled={dropping || !online} onClick={() => { void dropQueued(m.id); }}>{SENDING.paused.remove}</Button>
+            </div>
+          </div>
+        ) : <MessageView key={m.id} m={m} results={results} hideTools={hideTools} sessionId={id} {...(m.role === 'user' && m.id === sentId ? { delivery: W.sent } : {})} />))}
         {streaming.map((t, i) => <div key={i} className="msg msg-agent msg-streaming"><RichText text={t} /></div>)}
         {working ? <LiveLine line={workingLine(messages, now, Math.max(session?.lastEventAt ?? 0, messages[messages.length - 1]?.ts ?? 0))} steps={turnSteps(messages)} results={results} /> : null}
         {session?.status === 'error' && !working ? (
@@ -513,7 +550,7 @@ export function ChatScreen({ id }: { id: string }) {
             <div className="run-after-actions">
               <Button variant="primary" data-testid="error-retry" disabled={sending} onClick={() => {
                 // Ticket 1818: the same send path as the box (busy state, offline queue, error words). Pictures are Mac file paths a phone may not send: the text goes again.
-                const last = [...messages].reverse().find((m) => m.role === 'user');
+                const last = [...messages].reverse().find((m) => m.role === 'user' && !m.queued);
                 const text = last?.parts.map((p) => (p.type === 'text' ? p.text : '')).join('\n').trim();
                 if (text) void submit(text);
               }}>{STOP_ERROR.retry}</Button>
@@ -531,7 +568,7 @@ export function ChatScreen({ id }: { id: string }) {
               <div key={m.id} className="will-send-item">
                 <MessageView m={m} results={results} sessionId={id} />
                 <div className="will-send-actions">
-                  <Button variant="quiet" small data-testid="queue-edit" disabled={dropping} onClick={() => { const t = m.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n').trim(); void dropQueued(m.id).then((ok) => { if (ok) intoBox(t); }); }}>{W.editQueued}</Button>
+                  <Button variant="quiet" small data-testid="queue-edit" disabled={dropping} onClick={() => { const t = textOfParts(m); void dropQueued(m.id).then((ok) => { if (ok) intoBox(t); }); }}>{W.editQueued}</Button>
                   <Button variant="quiet" small data-testid="queue-remove" disabled={dropping} onClick={() => { void dropQueued(m.id); }}>{W.removeQueued}</Button>
                 </div>
               </div>

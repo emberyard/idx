@@ -2,7 +2,7 @@ import { TASK_ENDS, WORKING_WATCHDOG } from '@idx/protocol/config';
 import type { Message } from '@idx/protocol/schemas';
 import { afterEach, describe, expect, it } from 'vitest';
 import { SessionStore } from '../src/sessions/session-store.js';
-import { makeSessionEnv, type SessionEnv } from './session-env.js';
+import { makeSessionEnv, type SessionEnv, pausedMessages } from './session-env.js';
 
 let env: SessionEnv;
 const releases: Array<() => void> = [];
@@ -63,7 +63,7 @@ describe('IDX-1866: the working watchdog still settles a chat whose agent is up 
 
 describe('IDX-1866: Stop chat hands held messages back', () => {
   for (const kind of ['gemini', 'cursor', 'kimi', 'grok', 'claude'] as const) {
-    it(`${kind}: the queued message goes back to the box and is never sent later, with no window open`, async () => {
+    it(`${kind}: the queued message pauses and is never sent later, with no window open`, async () => {
       env = makeSessionEnv({ holdPrefix: '!hold', gemini: true, grok: true, ...(kind === 'cursor' || kind === 'kimi' ? { agents: [kind] } : {}) });
       const s = await env.sessions.create({ projectId: env.projectId, kind });
       // `agents` drivers answer at once; hold their turn by hand.
@@ -73,12 +73,12 @@ describe('IDX-1866: Stop chat hands held messages back', () => {
       await env.sessions.release(s.id, { force: true });
       expect(env.sessions.get(s.id).status).toBe('idle');
       // Nothing asked for it while no window was open: it is still there when one is.
-      expect(env.sessions.takeReturned(s.id)[0]?.messages.map((m) => m.text)).toEqual(['delete the old branch']);
+      expect(pausedMessages(env.sessions, s.id)[0]?.messages.map((m) => m.text)).toEqual(['delete the old branch']);
       await env.sessions.send(s.id, { text: 'something new' });
       const sent = env.made.flatMap((d) => d.calls).filter((c) => c.method === 'send').flatMap((c) => c.args as Array<{ text?: string }>);
       // Claude and Grok queue it in the agent itself (handed over once, before the Stop); the others never got it.
       expect(sent.filter((a) => a?.text === 'delete the old branch')).toHaveLength(kind === 'claude' || kind === 'grok' ? 1 : 0);
-      expect(env.sessions.messages(s.id).messages.filter((m) => m.queued)).toHaveLength(0);
+      expect(env.sessions.messages(s.id).messages.filter((m) => m.queued && !m.paused)).toHaveLength(0);
     });
   }
 });

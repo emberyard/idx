@@ -1,13 +1,13 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { randomUUID } from 'node:crypto';
 import { MESSAGE_RECORD, SENDING } from '@idx/protocol/config';
-import type { Message, ReturnedMessage, UserInput } from '@idx/protocol/schemas';
+import type { Message, UserInput } from '@idx/protocol/schemas';
 import type { Db } from '../db/database.js';
 
 /**
  * ticket 1874: one identity and one stored record for a message on its way. The identity is the sender's `clientId`; the record is its row in
- * `outbox` (`accepted` before any wait, `queued` waiting, `handed` to the agent's driver, `returned` to the person). The row leaves when the
- * message is stored as a chat message, when the person withdraws it, or when a window confirms a returned one. `sent_ids` (bounded) remembers
+ * `outbox` (`accepted` before any wait, `queued` waiting, `handed` to the agent's driver, `returned` = ticket 1878: paused in the chat for the person). The row leaves
+ * only when the message is stored as a chat message or when the person removes it. `sent_ids` (bounded) remembers
  * which message an id became, so a repeat of the same id never starts a second turn and every `message` row can carry it.
  */
 
@@ -31,8 +31,10 @@ export interface MessageRecordsDeps {
   db: Db;
   now: () => number;
   log: (message: string, err?: unknown) => void;
-  /** Tell the windows a row is now `returned`. */
+  /** Tell the windows a row is now paused (`returned`). */
   giveBack: (sessionId: string, rowId: string) => void;
+  /** Tell the windows a paused row left: the person resumed it and a new row holds the message. */
+  resumed: (sessionId: string, rowId: string) => void;
 }
 
 const textOf = (parts: Message['parts']): string => parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n');
@@ -41,7 +43,6 @@ export class MessageRecords {
   private readonly context = new AsyncLocalStorage<Flight>();
   private readonly flying = new Map<string, Promise<unknown>>();
   private readonly closed = new Set<number>();
-  private readonly leases = new Map<string, { from: number; until: number }>();
   private puts = 0;
 
   constructor(private readonly d: MessageRecordsDeps) {}
@@ -59,8 +60,8 @@ export class MessageRecords {
     const key = `${sessionId}\n${clientId}`;
     const flying = this.flying.get(key);
     if (flying) return flying as Promise<R>;
-    // A returned message never reached the agent: the same id again sends it, and the new row takes its place.
-    const back = input.clientId === undefined ? undefined
+    // ticket 1878: a paused message is sent only when the person resumes it; any other repeat of its id is answered with the row, never sent.
+    const back = input.clientId === undefined || input.resume !== true ? undefined
       : this.d.db.prepare("SELECT id, created_at AS at FROM outbox WHERE session_id = ? AND client_id = ? AND state = 'returned' LIMIT 1").get(sessionId, clientId) as { id: string; at: number } | undefined;
     const known = input.clientId === undefined || back ? undefined : this.messageFor(sessionId, clientId);
     if (known !== undefined) return Promise.resolve({ messageId: known } as R);
@@ -71,12 +72,14 @@ export class MessageRecords {
       this.d.db.prepare(`INSERT INTO outbox (id, session_id, text, images, delivery, held_by, state, reason, created_at, client_id)
         VALUES (?, ?, ?, ?, ?, 'host', 'accepted', NULL, ?, ?)`).run(flight.rowId, sessionId, o.text ?? input.text, JSON.stringify(input.images ?? []), input.delivery === 'now' ? 'now' : 'queue', this.d.now(), clientId);
     })();
+    if (back) this.d.resumed(sessionId, back.id);
     const done = this.context.run(flight, run).then(
       (r) => { this.settled(flight, r.messageId); return r; },
       (err: unknown) => {
         // The sender has the error and still has the text, unless its window is gone or the text was only in the queue.
         if (flight.messageId === undefined) {
-          if (replaces !== undefined || (o.from !== undefined && this.closed.has(o.from))) this.giveUp(flight, `Send failed: ${err instanceof Error ? err.message : String(err)}`);
+          // ticket 1878: a Stop-and-send that fails has already stopped the reply: its words stay in the chat, paused.
+          if (replaces !== undefined || input.delivery === 'redirect' || (o.from !== undefined && this.closed.has(o.from))) this.giveUp(flight, `Send failed: ${err instanceof Error ? err.message : String(err)}`);
           else this.drop(flight.rowId);
         }
         throw err;
@@ -187,7 +190,7 @@ export class MessageRecords {
     return (this.d.db.prepare('SELECT message_id AS id FROM sent_ids WHERE session_id = ? AND client_id = ?').get(sessionId, clientId) as { id: string } | undefined)?.id;
   }
 
-  private remember(sessionId: string, clientId: string, messageId: string): void {
+  remember(sessionId: string, clientId: string, messageId: string): void {
     this.d.db.prepare('INSERT OR REPLACE INTO sent_ids (session_id, client_id, message_id, created_at) VALUES (?, ?, ?, ?)').run(sessionId, clientId, messageId, this.d.now());
     if (++this.puts % MESSAGE_RECORD.pruneEvery === 0) this.prune();
   }
@@ -235,43 +238,8 @@ export class MessageRecords {
     }
   }
 
-  /**
-   * Messages that are back with the person. `keep` (a window) leases them: they stay until `confirm`, and no other window gets them while the
-   * lease holds. Without it (an older caller) they are handed out and forgotten.
-   */
-  take(sessionId: string | undefined, o: { keep?: boolean | undefined; from?: number | undefined } = {}): Array<{ sessionId: string; message: ReturnedMessage }> {
-    const rows = (sessionId === undefined
-      ? this.d.db.prepare("SELECT * FROM outbox WHERE state = 'returned' ORDER BY created_at, rowid").all()
-      : this.d.db.prepare("SELECT * FROM outbox WHERE state = 'returned' AND session_id = ? ORDER BY created_at, rowid").all(sessionId)) as Array<{ id: string; session_id: string; text: string; images: string; reason: string | null; client_id: string | null }>;
-    const free = rows.filter((r) => this.mayTake(r.id, o.from));
-    for (const r of free) {
-      if (o.keep === true && o.from !== undefined) this.leases.set(r.id, { from: o.from, until: this.d.now() + MESSAGE_RECORD.leaseMs });
-      else this.drop(r.id);
-    }
-    return free.map((r) => {
-      let images: string[] = [];
-      try { images = JSON.parse(r.images) as string[]; } catch { this.d.log(`message ${r.id}: its pictures could not be read`); }
-      return { sessionId: r.session_id, message: { id: r.id, text: r.text, images, reason: r.reason ?? SENDING.returned.exited, ...(r.client_id ? { clientId: r.client_id } : {}) } };
-    });
-  }
-
-  /** The window has the text in its box and saved: the row can go. */
-  confirm(ids: readonly string[], from?: number): void {
-    for (const id of ids) {
-      if (!this.mayTake(id, from)) continue;
-      this.d.db.prepare("DELETE FROM outbox WHERE id = ? AND state = 'returned'").run(id);
-      this.leases.delete(id);
-    }
-  }
-
-  private mayTake(id: string, from: number | undefined): boolean {
-    const lease = this.leases.get(id);
-    return lease === undefined || lease.from === from || lease.until <= this.d.now();
-  }
-
-  /** A window's connection closed: its leases end, and a send of its that fails from now on keeps the text. */
+  /** A window's connection closed: a send of its that fails from now on keeps the text. */
   clientClosed(from: number): void {
     this.closed.add(from);
-    for (const [id, lease] of this.leases) if (lease.from === from) this.leases.delete(id);
   }
 }

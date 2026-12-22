@@ -319,3 +319,29 @@ describe('the Inbox tab badge', () => {
     expect(screen.getByTestId('tab-home').getAttribute('aria-label')).toBe('Inbox');
   });
 });
+
+describe('ticket 1878: a message the agent never read stays in the chat, paused', () => {
+  const paused = (id: string, text: string, ts: number) => ({ id, clientId: `c-${id}`, sessionId: 'r', role: 'user', ts, queued: true, paused: { reason: 'Stopped before the agent read it.' }, parts: [{ type: 'text', text }] }) as Message;
+  const rows = [paused('q1', 'first one', now - 2), paused('q2', 'second one', now - 1)];
+  const seed = () => usePhone.setState({ conn: 'online', projects: [project], sessions: { r: session('r', { status: 'idle' }) }, attention: [], profiles: [], chats: { r: { messages: rows, pending: [], streaming: {}, loaded: true } }, loadedAt: now, waiting: {} });
+  const host = () => ({ call: vi.fn(async (m: string) => (m === 'session.messages' ? { messages: rows, pendingPermissions: [] } : {})), retryNow: vi.fn() }) as unknown as Connection;
+  it('shows each with Resume, Edit and Remove, and Resume all once on the newest', () => {
+    seed();
+    render(<ConnContext.Provider value={host()}><ChatScreen id="r" /></ConnContext.Provider>);
+    expect(screen.getAllByTestId('paused-message')).toHaveLength(2);
+    expect(screen.getAllByTestId('paused-resume')).toHaveLength(2);
+    expect(screen.getAllByTestId('paused-edit')).toHaveLength(2);
+    expect(screen.getAllByTestId('paused-remove')).toHaveLength(2);
+    expect(screen.getAllByTestId('paused-resume-all')).toHaveLength(1);
+    expect(screen.queryByTestId('queue-edit')).toBeNull();
+  });
+  it('Resume all sends them oldest first, each with its own id, marked as a resume', async () => {
+    seed();
+    const c = host();
+    render(<ConnContext.Provider value={c}><ChatScreen id="r" /></ConnContext.Provider>);
+    fireEvent.click(screen.getByTestId('paused-resume-all'));
+    await vi.waitFor(() => expect(vi.mocked(c.call).mock.calls.filter(([m]) => m === 'session.send')).toHaveLength(2));
+    const sent = vi.mocked(c.call).mock.calls.filter(([m]) => m === 'session.send').map(([, p]) => (p as { input: unknown }).input);
+    expect(sent).toEqual([{ text: 'first one', resume: true, clientId: 'c-q1' }, { text: 'second one', resume: true, clientId: 'c-q2' }]);
+  });
+});

@@ -36,7 +36,7 @@ export type NoticePart = Extract<Part, { type: 'notice' }>;
 export type ShellPart = Extract<Part, { type: 'shell' }>;
 export type TimelineItem =
   /** `queued` (ticket 63): sent mid-turn, not yet delivered to Claude; always shown last, editable / cancellable. */
-  | { kind: 'user'; id: string; text: string; images: string[]; queued?: true; /** ticket 199: how it was sent, and who holds it until the agent reads it. */ queuedAs?: 'next' | 'now'; heldBy?: 'cli' | 'host'; /** ticket 505: Grok: queued messages ahead of this one. */ queuePosition?: number; /** ticket 148: a name per image ("Screenshot 2"). */ imageNames?: string[]; /** ticket 739: sent while the agent worked and now received by it. */ delivered?: true; /** ticket 823: typed on the paired phone. */ via?: 'phone'; /** A picture stayed on the message and was not sent. Stays under the bubble. */ note?: string; noteTone?: 'info' | 'warning' | 'error'; /** The pictures on this message were not sent. */ held?: true; /** ticket 1166: line comments this message carries (the text is what the agent got; the bubble shows the rows). */ reviewComments?: { id: string; path: string; line: number; endLine: number; text: string }[]; /** ticket 1166: the note put in front of this message after a revert (shown as a muted line above it). */ agentNote?: string }
+  | { kind: 'user'; id: string; text: string; images: string[]; queued?: true; /** ticket 199: how it was sent, and who holds it until the agent reads it. */ queuedAs?: 'next' | 'now'; heldBy?: 'cli' | 'host'; /** ticket 505: Grok: queued messages ahead of this one. */ queuePosition?: number; /** ticket 148: a name per image ("Screenshot 2"). */ imageNames?: string[]; /** ticket 739: sent while the agent worked and now received by it. */ delivered?: true; /** ticket 823: typed on the paired phone. */ via?: 'phone'; /** ticket 1878: never read; waits here for the person. */ paused?: { reason: string; resumeAt?: number | undefined }; /** A picture stayed on the message and was not sent. Stays under the bubble. */ note?: string; noteTone?: 'info' | 'warning' | 'error'; /** The pictures on this message were not sent. */ held?: true; /** ticket 1166: line comments this message carries (the text is what the agent got; the bubble shows the rows). */ reviewComments?: { id: string; path: string; line: number; endLine: number; text: string }[]; /** ticket 1166: the note put in front of this message after a revert (shown as a muted line above it). */ agentNote?: string }
   /** ticket 63: "Updated from terminal": the turns after it were read back from a terminal session. */
   | { kind: 'synced'; id: string; count: number; note?: string | undefined; fork?: boolean | undefined; branchable?: boolean | undefined; /** ticket 650: turns the chat's own CLI ran on its own (a timer or background job woke it). */ self?: true; /** ticket 1703: the turns answer the note sent after an app restart. */ restart?: true }
   /** Rows a CLI replay repeated are left out of the view (`hidden`), or shown as stored (`raw`); the divider offers the other view. */
@@ -388,6 +388,7 @@ function userItem(m: Message, names?: ReadonlyMap<string, string>): TimelineItem
     ...(note?.type === 'notice' ? { note: note.title, ...(note.tone ? { noteTone: note.tone } : {}) } : {}),
     ...(warning && images.length > 0 && !(warning.type === 'notice' && warning.title === DISK_SPACE.copy.notSaved) ? { held: true as const } : {}),
     ...(images.length > 0 && names ? { imageNames: images.map((p) => names.get(p) ?? baseName(p)) } : {}),
+    ...(m.paused ? { paused: m.paused } : {}),
     ...(m.queued ? { queued: true as const, queuedAs: m.queuedAs ?? 'next', heldBy: m.heldBy ?? 'cli', ...(m.queuePosition !== undefined ? { queuePosition: m.queuePosition } : {}) } : {}),
     ...(m.delivered && !m.queued ? { delivered: true as const } : {}),
     ...(m.parts.some((p) => p.type === 'text' && p.via === 'phone') ? { via: 'phone' as const } : {}),
@@ -566,6 +567,8 @@ export function buildTimeline(stored: readonly Message[], working: boolean, summ
   const openCalls = new Map<string, Group>();
   for (let i = 0; i < messages.length; i++) {
     const m = messages[i]!;
+    // ticket 1878: a paused message stays where it was sent; it starts no turn and ends none.
+    if (m.paused) { groups.push({ synced: userItem(m, names) }); continue; }
     // ticket 63: a queued message is not part of any turn yet (Claude has not seen it): it waits at the bottom.
     if (m.queued) { queued.push(m); continue; }
     // ticket 62: a subagent's own steps nest under its Agent call, never in the main flow (its prompt is not a turn).

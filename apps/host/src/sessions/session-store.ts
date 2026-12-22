@@ -412,11 +412,11 @@ export class SessionStore {
    * something else: the driver asks for this only on a clear "not taken".
    */
   returnMessage(entry: OutboxEntry): boolean {
-    const row = this.db.prepare("SELECT 1 FROM messages WHERE id = ? AND session_id = ? AND role = 'user'").get(entry.id, entry.sessionId);
+    const row = this.db.prepare("SELECT ts FROM messages WHERE id = ? AND session_id = ? AND role = 'user'").get(entry.id, entry.sessionId) as { ts: number } | undefined;
     if (!row) return false;
     this.db.exec('BEGIN');
     try {
-      this.outboxAdd(entry);
+      this.outboxAdd({ ...entry, createdAt: row.ts }); // ticket 1878: it stays where it was sent
       const gone = this.db.prepare("DELETE FROM messages WHERE id = ? AND session_id = ? AND role = 'user'").run(entry.id, entry.sessionId).changes;
       if (Number(gone) !== 1) { this.db.exec('ROLLBACK'); return false; }
       this.db.exec('COMMIT');
@@ -628,7 +628,22 @@ export class SessionStore {
     try { ids.forEach((id, i) => set.run(from + i, id)); this.db.exec('COMMIT'); } catch (err) { this.db.exec('ROLLBACK'); throw err; }
   }
 
-  /** The agent never read it: keep it, marked returned with the reason, until the renderer takes it. */
+  /** ticket 1878: the messages paused in a chat, oldest first. */
+  outboxPaused(sessionId: string): OutboxEntry[] {
+    return (this.db.prepare("SELECT * FROM outbox WHERE session_id = ? AND state = 'returned' ORDER BY created_at, rowid").all(sessionId) as OutboxRow[]).map(outboxEntry);
+  }
+
+  /** ticket 1878: every chat's paused rows with this reason (the limit rows are shown again when a reset is set or cancelled). */
+  outboxPausedBy(reason: string): OutboxEntry[] {
+    return (this.db.prepare("SELECT * FROM outbox WHERE state = 'returned' AND reason = ? ORDER BY created_at, rowid").all(reason) as OutboxRow[]).map(outboxEntry);
+  }
+
+  /** ticket 1878: a row from before messages had ids gets one, so Resume can never send it twice. */
+  outboxName(id: string, clientId: string): void {
+    this.db.prepare('UPDATE outbox SET client_id = ? WHERE id = ? AND client_id IS NULL').run(clientId, id);
+  }
+
+  /** The agent never read it: keep it, marked returned (paused) with the reason. */
   outboxReturn(id: string, reason: string): OutboxEntry | undefined {
     const info = this.db.prepare("UPDATE outbox SET state = 'returned', reason = ? WHERE id = ? AND state IN ('queued','handed')").run(reason, id);
     return info.changes > 0 ? this.outboxGet(id) : undefined;

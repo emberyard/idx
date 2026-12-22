@@ -225,3 +225,15 @@ export function makeSessionEnv(opts: {
     },
   };
 }
+
+/** ticket 1878: the paused messages of a chat (or every chat), as the windows read them, grouped by chat. */
+export function pausedMessages(sessions: SessionService, id?: string): Array<{ sessionId: string; messages: Array<{ id: string; text: string; images: string[]; reason: string; clientId?: string }> }> {
+  const ids = id !== undefined ? [id] : sessions.list({ includeArchived: true }).map((s) => s.id);
+  return ids.map((sessionId) => ({
+    sessionId,
+    messages: sessions.messages(sessionId, { limit: 500 }).messages.filter((m) => m.paused !== undefined).map((m) => ({
+      id: m.id, text: m.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n'),
+      images: m.parts.flatMap((p) => (p.type === 'image' ? [p.path] : [])), reason: m.paused!.reason, ...(m.clientId ? { clientId: m.clientId } : {}),
+    })),
+  })).filter((g) => g.messages.length > 0);
+}

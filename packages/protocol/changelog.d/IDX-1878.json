@@ -1,0 +1,8 @@
+{
+  "headline": "A message the agent never read stays in the chat, paused",
+  "improved": [
+    "A message the agent never read (after Stop, a failure, a restart or a plan limit) stays where you sent it, marked Paused, with Resume, Edit and Remove. It is no longer put back into the message box.",
+    "Every window and the phone show the same paused rows, and they are still there after a reload or a restart. Resume all sends several in order, and Resume can never send one twice.",
+    "Messages waiting when a plan limit is hit go out by themselves at the reset if Continue at reset is on for that chat; the row says when."
+  ]
+}

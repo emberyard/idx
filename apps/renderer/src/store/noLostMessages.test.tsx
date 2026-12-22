@@ -1,14 +1,14 @@
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { COMPOSER, GROK_ERRORS, SENDING } from '#config';
+import { COMPOSER, GROK_ERRORS } from '#config';
 import { Composer } from '../composer/Composer';
 import { createFakeHost } from '../test/fakeHost';
 import { makeMessage, makePermission, makeProfile, makeProject, makeSession, textPart } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { createActions } from './actions';
-import { hydrate, loadMessages, storeSources, takeReturned } from './hydrate';
+import { loadMessages, storeSources } from './hydrate';
 import { runResync } from './resync';
-import { draftMemory, returnedMemory } from './restoreMemory';
+import { draftMemory } from './restoreMemory';
 import { createIdxStore } from './store';
 
 /** ticket 1868: the person's own words never vanish, never land in another chat and are never sent twice. */
@@ -27,7 +27,6 @@ const state = {
   messages: { s1: [makeMessage({ id: 'a', sessionId: 's1', role: 'user', parts: [textPart('earlier')] })], s2: [] },
 };
 const box = () => screen.getByRole('textbox', { name: 'Message' });
-const given = (sessionId: string, text: string) => ({ sessionId, messages: [{ id: `m-${sessionId}`, text, images: [], reason: 'left' }] });
 const queuedRow = makeMessage({ id: 'ghost', sessionId: 's1', role: 'user', queued: true, parts: [textPart('waiting')], ts: 9 });
 const emptyPage = () => ({ messages: [], pendingPermissions: [] });
 
@@ -36,11 +35,6 @@ afterEach(() => { vi.useRealTimers(); });
 describe('after a reconnect', () => {
   const booted = () => createIdxStore('w1', { boot: { status: 'ready', error: null }, windowProjectIds: ['p1'], ...state });
 
-  it('asks for returned messages, as boot does', async () => {
-    const host = createFakeHost({ 'session.messages': emptyPage });
-    await reconnect(host, booted());
-    await waitFor(() => expect(host.calls).toContainEqual({ method: 'session.takeReturned', params: { keep: true } }));
-  });
 
   it('drops a queued row the host no longer has, and keeps one that arrived while the page was on its way', async () => {
     const store = booted();
@@ -68,45 +62,6 @@ describe('after a reconnect', () => {
   });
 });
 
-describe('returned text reaches the box of its chat', () => {
-  it('an open box takes a text another window was given, before what is typed, and never writes over it', async () => {
-    const { user } = renderWithIdx(<Composer />, { state });
-    await user.type(box(), 'typed');
-    // The other window: the host handed it the text, it saved the draft and left this chat's entry.
-    draftMemory.set('s1', { text: 'given back', attachments: [] }, true);
-    returnedMemory.add('s1', 'given back');
-    await waitFor(() => expect(box()).toHaveValue('given back\ntyped'));
-    await user.type(box(), '!');
-    draftMemory.flush();
-    expect(draftMemory.get('s1')?.text).toContain('given back');
-  });
-
-  it('several chats returned at once each keep their own, a parked half-typed draft included', async () => {
-    const host = createFakeHost({ 'session.takeReturned': () => [given('s1', 'first'), given('s2', 'second')] });
-    const { store } = renderWithIdx(<Composer />, { state, client: host });
-    act(() => store.setState({ composerDrafts: { s2: 'half typed' } }));
-    await act(async () => { await takeReturned(host, store); });
-    expect(box()).toHaveValue('first');
-    act(() => store.setState({ activeSessionByProject: { p1: 's2' } }));
-    expect(box()).toHaveValue('second\nhalf typed');
-  });
-
-  it('a window that does not show the chat leaves it to the one that does', async () => {
-    vi.useFakeTimers();
-    const host = createFakeHost({ 'project.list': () => [], 'window.list': () => [], 'profile.list': () => [makeProfile()] });
-    const store = createIdxStore('w1');
-    const off = await hydrate(host, store);
-    store.setState({ ...state, openByWindow: { w1: ['p1'], w2: ['p1'] } });
-    const asked = () => host.calls.filter((c) => c.method === 'session.takeReturned' && (c.params as { id?: string }).id !== undefined).map((c) => (c.params as { id: string }).id);
-    const msg = (sessionId: string) => ({ sessionId, type: 'message_returned' as const, message: { id: 'm', text: 't', images: [], reason: 'r' } });
-    host.emit('session.event', msg('s1'));
-    host.emit('session.event', msg('s2'));
-    expect(asked()).toEqual(['s1']);
-    await vi.advanceTimersByTimeAsync(SENDING.returnedElsewhereMs);
-    expect(asked()).toEqual(['s1', 's2']);
-    off();
-  });
-});
 
 describe('a failed send', () => {
   it('goes back to the chat it was sent from, with its attachments, when another chat is in front', async () => {

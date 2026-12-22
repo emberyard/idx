@@ -64,13 +64,12 @@ describe('session actions facade (one implementation each, in actions.ts)', () =
     expect(await sa.retryPrompt('s1', 'q1')).toBe(false);
     expect(host.calls.filter((c) => c.method === 'session.send')).toHaveLength(0);
   });
-  it('stop puts queued text and images back into the composer', async () => {
+  it('stop leaves queued messages in the chat, paused: the box is not filled', async () => {
     const { host, store, sa } = setup();
-    host.handlers['session.takeQueued'] = () => ({ count: 1, returned: [{ text: 'hold', images: ['/tmp/a.png'] }] });
+    host.handlers['session.takeQueued'] = () => ({ count: 1 });
     await sa.stopTurn('s1');
     expect(host.calls.at(-1)).toEqual({ method: 'session.takeQueued', params: { sessionId: 's1', then: 'stop' } });
-    expect(store.getState().composerPut).toMatchObject({ key: 's1' });
-    expect(store.getState().composerPut?.text).toContain('hold');
-    expect(store.getState().composerPut?.text).toContain('@/tmp/a.png');
+    expect(store.getState().composerPut).toBeNull();
   });
+
 });
