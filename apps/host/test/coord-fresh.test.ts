@@ -78,7 +78,7 @@ describe('a coordinator chat starts fresh inside the same chat', () => {
     const id = await master();
     await env.sessions.send(id, { text: 'hello' });
     env.sessions.get(id);
-    (env.sessions as unknown as { setStatus(i: string, s: string): void }).setStatus(id, 'working');
+    env.lastDriver().setStatus({ status: 'working' }); // the agent says it runs a turn (ticket 1875: nothing else sets a status)
     await expect(env.sessions.startFresh(id)).rejects.toThrow(/still working/);
     const g = await env.sessions.create({ projectId: env.projectId, kind: 'gemini' });
     await expect(env.sessions.startFresh(g.id)).rejects.toThrow(/Claude/);
