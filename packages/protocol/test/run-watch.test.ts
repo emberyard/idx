@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ACTIVITY_TABS } from '../src/config-activity-tabs.js';
 import { RUN_WATCH, resolveRunLimit } from '../src/config-run-watch.js';
-import { awakeMs, buildRunList, flagsFor, homeLine, inScope, keepsRunningLabels, noteSleep, restartCuts, orphanWhy, RunList, type RunFact, type RunRulesInput } from '../src/run-watch.js';
+import { awakeMs, buildRunList, flagsFor, homeLine, inScope, keepsRunningLabels, noteSleep, jobsARestartCuts, restartCuts, orphanWhy, RunList, type RunFact, type RunRulesInput } from '../src/run-watch.js';
 
 const H = 3_600_000;
 const M = 60_000;
@@ -156,4 +156,14 @@ describe('IDX-1644 what a restart cuts', () => {
       .toEqual([{ sessionId: 'a', chatName: 'Alpha chat', helpers: 1, jobs: 2 }, { sessionId: 'b', chatName: null, helpers: 0, jobs: 1 }]);
   });
   it('nothing live is an empty answer', () => { expect(restartCuts([])).toEqual([]); });
+});
+
+describe('ticket 1863: jobsARestartCuts (what holds an update back)', () => {
+  it('a detached job outlives the restart and does not count', () => {
+    expect(jobsARestartCuts(1, [{ id: 'task:detached-a', kind: 'detached' }])).toBe(0);
+  });
+  it('the CLI\'s own jobs (a quiet monitor included) still count; scanned programs were never in the count', () => {
+    expect(jobsARestartCuts(3, [{ id: 'task:detached-a', kind: 'detached' }, { id: 'task:mon', kind: 'job' }, { id: 'proc:s:12', kind: 'detached' }])).toBe(2);
+    expect(jobsARestartCuts(0, [{ id: 'task:detached-a', kind: 'detached' }])).toBe(0);
+  });
 });

@@ -65,3 +65,18 @@ describe('IDX-1603 busyCounts: what the update script reads as running', () => {
     expect(busyCounts({ chats: 0, jobs: 0 }, [])).toEqual({ chats: 0, jobs: 0 });
   });
 });
+
+describe('ticket 1863: files swapped under the open app', () => {
+  const app = (info: unknown) => { const h = home(); mkdirSync(join(h, 'app', 'out'), { recursive: true }); writeFileSync(join(h, 'app', 'out', NIGHTLY_CHANNEL.buildInfoFile), JSON.stringify(info)); return h; };
+  const running = { sha: 'a'.repeat(40), short: 'aaaaaaaaa', builtAt: '2026-12-21T01:00:00.000Z', buildOfDay: 1, protocolVersion: 1, prs: [], repo: '/r', previous: null };
+  const disk = { ...running, sha: 'b'.repeat(40), builtAt: '2026-12-21T02:00:00.000Z', buildOfDay: 2 };
+  const read = (h: string) => readNightlyInfo({ resourcesPath: join(h, 'none'), appPath: join(h, 'app'), home: h, userData: join(h, 'ud'), running });
+  it('names the build that runs, and says the one on disk is different', () => {
+    const i = read(app(disk));
+    expect(i.build?.sha).toBe(running.sha);
+    expect(i.swapped).toMatchObject({ sha: disk.sha, buildOfDay: 2 });
+  });
+  it('the same build on disk is nothing to say', () => {
+    expect(read(app(running)).swapped).toBeUndefined();
+  });
+});

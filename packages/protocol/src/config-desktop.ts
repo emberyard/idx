@@ -396,6 +396,8 @@ export const HELP_MENU = {
 
 /** IDX-41: ⌘Q while chats are mid-turn asks first (quitting stops the host, which ends those turns). */
 export const QUIT_GUARD = {
+  /** ticket 1863: how long a confirmed "Restart to update" lets the quit it causes go through without asking again. */
+  installConsentMs: 2 * 60_000,
   /** How long quit waits for the host to list the chats. No answer is never "quit": the user is asked (ticket 385). */
   checkTimeoutMs: 5_000,
   stateWorking: 'working',

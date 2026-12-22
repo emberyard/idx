@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { QUIT_GUARD, UPDATE_RESTART_GUARD } from '@idx/protocol/config-desktop';
-import { mayQuit, noteQuitAnswer } from './quit-guard';
+import { createBeforeQuit, createInstallConsent, mayQuit, noteQuitAnswer } from './quit-guard';
 
 describe('mayQuit (IDX-41)', () => {
   it('quits without asking when nothing is working', async () => {
@@ -100,5 +100,41 @@ describe('mayQuit before "Restart to Update" (IDX-48)', () => {
     expect(detail).toContain('• Fix login');
     expect(detail).toContain(UPDATE_RESTART_GUARD.detail);
     expect(detail).not.toContain('Quitting');
+  });
+});
+
+describe('ticket 1863: before-quit after a confirmed Restart to update', () => {
+  function quitting() {
+    let now = 1_000;
+    const consent = createInstallConsent(QUIT_GUARD.installConsentMs, () => now);
+    const d = { shutdownDone: () => false, installConfirmed: consent.active, ask: vi.fn(async () => false), flush: vi.fn(), quit: vi.fn(), setQuitting: vi.fn(), shutdown: vi.fn(async () => undefined) };
+    const handle = createBeforeQuit(d);
+    const press = () => { const preventDefault = vi.fn(); handle({ preventDefault }); return preventDefault; };
+    return { d, consent, press, later: (ms: number) => { now += ms; } };
+  }
+  it('does not ask again, and shuts the host down', () => {
+    const q = quitting();
+    q.consent.grant();
+    q.press();
+    expect(q.d.ask).not.toHaveBeenCalled();
+    expect(q.d.shutdown).toHaveBeenCalledOnce();
+  });
+  it('an ordinary quit still asks; Cancel keeps the app open', async () => {
+    const q = quitting();
+    expect(q.press()).toHaveBeenCalled();
+    await Promise.resolve(); await Promise.resolve(); await Promise.resolve();
+    expect(q.d.ask).toHaveBeenCalledOnce();
+    expect(q.d.shutdown).not.toHaveBeenCalled();
+    expect(q.d.quit).not.toHaveBeenCalled();
+  });
+  it('the consent expires after about two minutes, and can be cleared', () => {
+    const q = quitting();
+    q.consent.grant();
+    q.later(QUIT_GUARD.installConsentMs);
+    q.press();
+    expect(q.d.ask).toHaveBeenCalledOnce();
+    q.consent.grant();
+    q.consent.clear();
+    expect(q.consent.active()).toBe(false);
   });
 });
