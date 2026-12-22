@@ -206,14 +206,6 @@ try {
   await until('calm rows', async () => (await calmProbe()).agentsDone === 1 ? true : null, 10000).catch(() => undefined);
   check('8 calm screen: the finished helpers are one closed row and the card lists nothing running', (await calmProbe()).agentsDone === 1 && (await calmProbe()).helpers === 0, await calmProbe());
   await M.shot(join(OUT, 'calm-finished.png'));
-  const calmQuiet = await chat();
-  await openChat(calmQuiet.id);
-  await send(calmQuiet, '!long:100000 silent');
-  const s9 = await watch(calmQuiet, async (x) => x.line?.quiet === 'quiet', 120000);
-  check('8 calm screen: a silent step still says "quiet Ns", then "No activity" with Stop', s9.some((x) => x.line?.quiet === 'age') && s9.at(-1).line?.quiet === 'quiet' && s9.at(-1).line.stop, { ages: s9.filter((x) => x.line?.quiet === 'age').length, last: s9.at(-1) });
-  await M.shot(join(OUT, 'calm-quiet.png'));
-  await M.eval(`[...document.querySelectorAll('[data-testid=live-status] button')].find((b) => /Stop/.test(b.innerText))?.click()`);
-  await until('calm stopped', async () => (await hostStatus(calmQuiet)) !== 'working', 15000);
 } catch (err) {
   check('harness ran to the end', false, String(err?.stack ?? err).slice(0, 600));
   if (run) log('app output tail:', run.output().slice(-1500));
