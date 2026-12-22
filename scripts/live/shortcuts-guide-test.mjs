@@ -359,7 +359,8 @@ try {
   await key(c, ',', 'Comma', 188, META);
   await until('settings open', async () => c.eval(`window.__idxTest.getState().view === 'settings'`), 8000);
   await c.eval(`window.__idxTest.setState({ settingsSection: 'shortcuts' })`);
-  await until('muted list', async () => c.eval(`!!document.querySelector('[data-testid="muted-hints"]')`), 8000);
+  // The muted list is a row of the page's Advanced fold (ticket 1165): open the fold as a person does, then wait for the list.
+  await until('muted list', async () => c.eval(`(() => { for (const t of document.querySelectorAll('[data-advanced-toggle][aria-expanded="false"]')) t.click(); return !!document.querySelector('[data-testid="muted-hints"]'); })()`), 8000);
   const mutedList = await c.eval(`document.querySelector('[data-testid="muted-hints"]')?.textContent ?? ''`);
   check(`Settings lists the muted shortcuts (${PANEL_LABEL} and the earlier Toggle sidebar)`, mutedList.includes(PANEL_LABEL) && mutedList.includes('Toggle sidebar'), mutedList);
   await c.shot(join(OUT, 'settings-muted-1440.png'));
