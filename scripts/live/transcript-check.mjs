@@ -409,7 +409,7 @@ try {
   })()`;
   const hk = await M.eval(HOOK_PROBE);
   check('9 hook block: three identical notices are ONE row that says "3 times"', hk.rows === 1 && hk.repeat === '3' && /Blocked by your hook · 3 times/.test(hk.text), hk);
-  check('9 hook block: the agent row says it was stopped by your rule (not Failed) and names the hook file', /Paused by your own rule|Stopped by your rule|Blocked/.test(hk.card) && !/Failed/.test(hk.card) && hk.cardBlocked, hk.card);
+  check('9 hook block: the agent row says it was stopped by your rule (not Failed) and names the hook file', /Stopped by your rule|Blocked/.test(hk.card) && !/Failed/.test(hk.card) && hk.cardBlocked, hk.card);
   check('9 hook block: the work row does not count the block as a failure', !/failed/.test(hk.work), hk.work);
   check('9 hook block: Copy hook message is one click away', hk.copyBtn, hk);
   await M.eval(`document.querySelector('[role=log] [data-hook-block] button[aria-expanded]').click()`);
