@@ -48,8 +48,10 @@ export function StreamingMarkdown({ text }: { text: string }) {
 /** Puts the caret at the end of the last non-blank text inside `box`. Where nothing can be measured it keeps its CSS place (the start of the last line). */
 function placeCaret(box: HTMLElement, caret: HTMLElement): void {
   const walker = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
-  let last: Text | null = null;
-  for (let n = walker.nextNode(); n; n = walker.nextNode()) if (n.textContent?.trim()) last = n as Text;
+  // Backwards from the caret (the box's last child): a long reply is not walked through on every word.
+  walker.currentNode = caret;
+  let last = walker.previousNode() as Text | null;
+  while (last && !last.data.trim()) last = walker.previousNode() as Text | null;
   if (!last) return;
   const end = last.data.trimEnd().length;
   const range = document.createRange();
