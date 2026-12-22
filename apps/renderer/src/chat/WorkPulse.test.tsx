@@ -7,15 +7,12 @@ vi.mock('./LazyMarkdown', () => ({ LazyMarkdown: ({ text }: { text: string }) =>
 const { Transcript } = await import('./Transcript');
 
 const tool = (id: string): Part => ({ type: 'tool_use', id, name: 'Bash', input: { command: 'ls' } });
-const done = (id: string, ts: number): Message => makeMessage({ id: `tool:${id}`, sessionId: 's1', role: 'tool', parts: [{ type: 'tool_result', id, output: 'ok', isError: false }], ts });
 /** Three turns, each with a tool call; the last one never got its result (cut off mid-turn). */
 const turns: Message[] = [
   makeMessage({ id: 'u1', sessionId: 's1', role: 'user', parts: [textPart('one')], ts: 1 }),
   makeMessage({ id: 'a1', sessionId: 's1', role: 'assistant', parts: [tool('t1')], ts: 2 }),
-  done('t1', 2),
   makeMessage({ id: 'u2', sessionId: 's1', role: 'user', parts: [textPart('two')], ts: 3 }),
   makeMessage({ id: 'a2', sessionId: 's1', role: 'assistant', parts: [tool('t2')], ts: 4 }),
-  done('t2', 4),
   makeMessage({ id: 'u3', sessionId: 's1', role: 'user', parts: [textPart('three')], ts: 5 }),
   makeMessage({ id: 'a3', sessionId: 's1', role: 'assistant', parts: [tool('t3')], ts: 6 }),
 ];

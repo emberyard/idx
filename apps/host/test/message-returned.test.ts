@@ -37,12 +37,12 @@ describe('ticket 1869 a shown message the agent never took', () => {
     expect(users(t.id)).not.toContain('never mind');
   });
 
-  it('keeps a row the agent wrote after', async () => {
+  it('a refused message comes back even when the agent went on writing before the Stop', async () => {
     const t = await steered();
-    t.row('a1', 'assistant', 'about that', t.now + 5);
+    t.row('a1', 'assistant', 'still on the first task', t.now + 5);
     t.giveBack();
-    expect(users(t.id)).toContain('never mind');
-    expect(env.sessions.takeReturned(t.id)).toEqual([]);
+    expect(users(t.id)).not.toContain('never mind');
+    expect(env.sessions.takeReturned(t.id)[0]!.messages.map((m) => m.id)).toEqual(['late']);
   });
 
   it('takes only the person\'s own row', async () => {

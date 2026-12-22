@@ -388,13 +388,12 @@ export class SessionStore {
   }
 
   /**
-   * Ticket 1869: moves a message the agent never took out of the chat and into the outbox, as one write (the outbox row first), so its
-   * words are never in neither place. Only the person's own row of this chat with no agent reply or new step after it; false = left alone.
-   * A result arriving later for an earlier step is not a reply.
+   * Ticket 1869: moves a message the agent refused, or never got, out of the chat and into the outbox, as one write (the outbox row first), so
+   * its words are never in neither place. Only the person's own row of this chat; false = left alone. What the agent wrote after it answers
+   * something else: the driver asks for this only on a clear "not taken".
    */
   returnMessage(entry: OutboxEntry): boolean {
-    const row = this.db.prepare(`SELECT 1 FROM messages u WHERE u.id = ? AND u.session_id = ? AND u.role = 'user' AND NOT EXISTS (
-      SELECT 1 FROM messages a WHERE a.session_id = u.session_id AND a.role = 'assistant' AND (a.ts > u.ts OR (a.ts = u.ts AND a.rowid > u.rowid)))`).get(entry.id, entry.sessionId);
+    const row = this.db.prepare("SELECT 1 FROM messages WHERE id = ? AND session_id = ? AND role = 'user'").get(entry.id, entry.sessionId);
     if (!row) return false;
     this.db.exec('BEGIN');
     try {
