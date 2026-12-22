@@ -1,3 +1,4 @@
+import { showDiskNotice } from '../obs/diskNotice';
 import { showHealthNotice } from '../obs/healthNotice';
 import { showLowMemoryNotice } from '../obs/lowMemoryNotice';
 import { showCarriedOn } from '../chat/restartNotice';
@@ -309,6 +310,7 @@ export async function hydrate(client: HostClient, store: IdxStore): Promise<() =
     client.on('restart.carriedOn', (c) => { if (get().windowKind !== 'view') showCarriedOn(c, openActive); }),
     // Ticket 521: a warning that kept repeating (the host sends it only while Labs ▸ Health panel is on): one notice, in the window the person is using.
     client.on('health.notice', (n) => showHealthNotice(n, () => set({ view: 'settings', settingsSection: 'diagnostics' }))),
+    client.on('disk.low', (n) => showDiskNotice(n, () => set({ view: 'settings', settingsSection: 'data' }))), // ticket 1867
     client.on('memory.low', (n) => showLowMemoryNotice(n, () => set({ view: 'settings', settingsSection: 'diagnostics' }))), // ticket 1446
     client.on('project.changed', ({ project }) => {
       // ticket 89: this window's own project was archived (here or in another window): the window closes, as is.

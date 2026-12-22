@@ -11,7 +11,7 @@ describe('vacuumInto', () => {
   const dirs: string[] = [];
   afterEach(() => { for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true }); });
 
-  it('keeps the previous spare when publishing the new copy throws', () => {
+  it('keeps the previous spare when publishing the new copy throws', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'idx-vac-'));
     dirs.push(dir);
     const db = openDatabase(join(dir, 'idx.db'));
@@ -19,7 +19,7 @@ describe('vacuumInto', () => {
       const dest = join(backupsDir(dir), DB_SAFETY.retention.maintenanceFile);
       mkdirSync(backupsDir(dir), { recursive: true });
       writeFileSync(dest, 'PREVIOUS-GOOD-SPARE');
-      expect(vacuumInto(db, dir, () => { throw new Error('disk full'); })).toBeNull();
+      expect(await vacuumInto(db, dir, () => { throw new Error('disk full'); })).toBeNull();
       expect(readFileSync(dest, 'utf8')).toBe('PREVIOUS-GOOD-SPARE');
       expect(existsSync(`${dest}.partial`)).toBe(false);
       expect(existsSync(`${dest}.partial-wal`)).toBe(false);
