@@ -15,6 +15,8 @@ export interface MonitorDeps {
   readCli?: ((accountId: string, manual: boolean) => Promise<{ info?: unknown; error?: string }>) | undefined;
   /** Unused. The background poll is gone. Re-check and chat events refresh usage. */
   pollOn?: () => boolean;
+  /** ticket 1864: is nobody signed in on this account? `fresh` runs the sign-in check again; else the last check's answer. */
+  signedOut?: ((accountId: string, fresh: boolean) => Promise<boolean>) | undefined;
   accounts: {
     recordReading(id: string, info: unknown): AccountUsage | undefined;
     recordCheckFailure(id: string, source: 'sdk-usage', kind: string, nextAt?: number, message?: string): AccountUsage;
@@ -88,7 +90,7 @@ export class UsageMonitor {
     const now = this.d.now();
     const last = this.#lastAt.get(accountId) ?? this.d.accounts.usageOf(accountId)?.check?.at;
     if (last !== undefined && now - last < USAGE_SAMPLES.replyRefreshGapMs) return;
-    await this.#readOne(accountId, false);
+    await this.#readOne(accountId, false, true);
   }
 
   /** The app window came forward. Refresh each Claude account whose last check is older than `focusRefreshAfterMs`. */
@@ -102,7 +104,8 @@ export class UsageMonitor {
     }
   }
 
-  #readOne(id: string, manual = false): Promise<UsageRecheckRow> {
+  /** `look` = a reason to check the sign-in again (the person asked, or the account just replied) instead of trusting the last check. */
+  #readOne(id: string, manual = false, look = manual): Promise<UsageRecheckRow> {
     const running = this.#inflight.get(id);
     if (running) return running;
     const last = this.#lastAt.get(id);
@@ -110,18 +113,22 @@ export class UsageMonitor {
     if (manual && last !== undefined && this.d.now() - last < USAGE_SAMPLES.recheckGapMs && prev?.check) {
       return Promise.resolve({ accountId: id, ok: prev.check.ok, check: prev.check, usage: prev });
     }
-    const p = this.#do(id, manual).finally(() => { this.#inflight.delete(id); });
+    const p = this.#do(id, manual, look).finally(() => { this.#inflight.delete(id); });
     this.#inflight.set(id, p);
     return p;
   }
 
-  async #do(id: string, manual: boolean): Promise<UsageRecheckRow> {
+  async #do(id: string, manual: boolean, look: boolean): Promise<UsageRecheckRow> {
     const now = this.d.now();
     if (!this.d.readable().includes(id)) {
       return this.#cli(id, now, manual);
     }
     this.#lastAt.set(id, now);
-    const out = await this.#attempt(id);
+    // ticket 1864: a signed-out account is not polled; it says so until it signs in.
+    const isOut = async (fresh: boolean): Promise<boolean> => (await this.d.signedOut?.(id, fresh).catch(() => false)) === true;
+    let out: Outcome = (await isOut(false)) && (!look || (await isOut(true))) ? { ok: false, kind: 'signed_out' } : await this.#attempt(id);
+    // "No plan limits" from an account nobody is signed in to means signed out, not billed per token.
+    if (!out.ok && out.kind === 'not_available' && (await isOut(true))) out = { ok: false, kind: 'signed_out' };
     let usage: AccountUsage | undefined;
     if (out.ok) usage = this.d.accounts.recordNextCheck(id, undefined) ?? this.d.accounts.usageOf(id);
     else usage = this.d.accounts.recordCheckFailure(id, 'sdk-usage', out.kind, undefined);

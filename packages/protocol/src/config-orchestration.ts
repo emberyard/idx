@@ -115,7 +115,12 @@ export type ChildState = (typeof ORCHESTRATION.states)[number];
 
 /** One account's last reported usage, as the quota gate reads it (percent 0 to 100 or undefined when the CLI did not report it). */
 export interface GateWindow { readonly id: string; readonly percent?: number | undefined }
-export interface GateAccount { readonly id: string; readonly label: string; readonly provider: string; readonly kind?: string | undefined; readonly metered: boolean; readonly windows: readonly GateWindow[]; readonly config?: { readonly acpAgentId?: string | undefined } | undefined }
+export interface GateAccount { readonly id: string; readonly label: string; readonly provider: string; readonly kind?: string | undefined; readonly metered: boolean; readonly windows: readonly GateWindow[];
+  /** ticket 1864: signed out, refused by its agent, switched off or not installed: never picked on its own. */
+  readonly unusable?: boolean | undefined;
+  /** ticket 1864: its agent has refused a turn for a limit that still stands. */
+  readonly atLimit?: boolean | undefined;
+ readonly config?: { readonly acpAgentId?: string | undefined } | undefined }
 export type GateResult =
   | { readonly ok: true; readonly profileId: string; readonly switchedFrom?: string }
   | { readonly ok: false; readonly reason: 'metered' | 'quota'; readonly profileId: string; readonly window?: string; readonly percent?: number; readonly alternatives: readonly string[] };
@@ -130,6 +135,19 @@ export function overThreshold(a: GateAccount): { window: string; percent: number
   return null;
 }
 
+/** The least share left in the windows the gate reads; undefined = not reported (never counted as full room or as used up). */
+function gateLeft(a: GateAccount): number | undefined {
+  const ids: readonly string[] = [ORCHESTRATION.quota.fiveHourId, ORCHESTRATION.quota.sevenDayId];
+  const left = a.windows.flatMap((w) => (ids.includes(w.id) && w.percent !== undefined ? [100 - w.percent] : []));
+  return left.length > 0 ? Math.min(...left) : undefined;
+}
+
+/** ticket 1864: the accounts the app may pick by itself, the one with most left first; unknown readings after known ones with room. */
+export function workerPickOrder(accounts: readonly GateAccount[]): GateAccount[] {
+  const rank = (a: GateAccount): number => gateLeft(a) ?? -1;
+  return accounts.filter((a) => !a.unusable && !a.atLimit && !overThreshold(a)).sort((x, y) => rank(y) - rank(x));
+}
+
 /**
  * Plan §4.4, quota gate. The wanted account is used when no window is above its threshold. Otherwise IDX looks for another subscription
  * account of the SAME CLI under its thresholds and uses it (said on the card); with none, it asks. A metered account is never chosen on
@@ -140,11 +158,12 @@ export function quotaGate(accounts: readonly GateAccount[], wanted: string, opts
   const want = accounts.find((a) => a.id === wanted);
   if (!want) return { ok: true, profileId: wanted };
   if (want.metered && !opts.allowMetered) return { ok: false, reason: 'metered', profileId: want.id, alternatives: [] };
-  const over = overThreshold(want);
-  if (!over || opts.confirmed) return { ok: true, profileId: want.id };
-  const others = accounts.filter((a) => a.id !== want.id && a.provider === want.provider && !a.metered && !overThreshold(a));
-  const first = others[0];
+  const over = overThreshold(want) ?? (want.atLimit ? { window: want.windows[0]?.id ?? ORCHESTRATION.quota.fiveHourId, percent: 100 } : null);
+  if ((!over && !want.unusable) || opts.confirmed) return { ok: true, profileId: want.id };
+  const first = workerPickOrder(accounts.filter((a) => a.id !== want.id && a.provider === want.provider && !a.metered))[0];
   if (first) return { ok: true, profileId: first.id, switchedFrom: want.id };
+  // Signed out with nothing to move to: no new question; the start says why it failed.
+  if (!over) return { ok: true, profileId: want.id };
   return { ok: false, reason: 'quota', profileId: want.id, window: over.window, percent: over.percent, alternatives: [] };
 }
 

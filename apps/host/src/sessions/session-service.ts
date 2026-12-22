@@ -218,6 +218,8 @@ export interface SessionServiceDeps extends HostDeps {
   readonly cursorModels?: ((profileId: string) => Promise<ReadonlyArray<{ id: string; name: string }>>) | undefined;
   /** Asks the CLI for its model list without a session (cold-start picker). Absent in tests that don't need it. */
   readonly modelProbe?: (() => Promise<ModelOption[]>) | undefined;
+  /** ticket 1864: the installed `claude --version`, so the shared list is re-read after an update. */
+  readonly claudeVersion?: (() => Promise<string | undefined>) | undefined;
   /** IDX-63: the user's Claude settings (~/.claude/settings.json), read at each chat start. Absent = none set. */
   readonly claudeDefaults?: (() => ClaudeDefaults) | undefined;
   /** Warn in a chat whose transcript Claude Code is not writing (real CLI only; a fake driver writes none). */
@@ -2671,8 +2673,12 @@ export class SessionService {
   }
 
   /** Startup: probe the CLI's model list when the cache is missing or older than MODELS.probeMaxAgeMs. Never throws. */
-  refreshModelsIfStale(): Promise<ModelInfo[]> {
-    if (!this.deps.modelProbe || this.modelCache.ageMs() < MODELS.probeMaxAgeMs) return Promise.resolve(this.modelCache.read());
+  async refreshModelsIfStale(): Promise<ModelInfo[]> {
+    if (!this.deps.modelProbe) return this.modelCache.read();
+    // ticket 1864: a list read with another CLI version is old however recent it is.
+    const version = await this.deps.claudeVersion?.().catch(() => undefined);
+    const changed = version !== undefined && this.modelCache.version() !== version;
+    if (!changed && this.modelCache.ageMs() < MODELS.probeMaxAgeMs) return this.modelCache.read();
     return this.probeModels();
   }
 
@@ -2683,8 +2689,10 @@ export class SessionService {
     // Promise.resolve().then: a probe that throws synchronously, or a cache write that fails (EISDIR, ENOSPC),
     // lands in the catch like any other failure, so this never rejects.
     this.probing ??= Promise.resolve()
-      .then(() => probe())
-      .then((list) => { this.modelCache.write(list.map(toModelInfo)); })
+      .then(async () => {
+        const version = await this.deps.claudeVersion?.().catch(() => undefined);
+        this.modelCache.write((await probe()).map(toModelInfo), version);
+      })
       .catch((err: unknown) => { this.deps.log('model list probe failed', err); })
       .then(() => this.modelCache.read())
       .finally(() => { this.probing = null; });

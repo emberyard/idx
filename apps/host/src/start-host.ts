@@ -185,7 +185,9 @@ import type { StoreHomes } from './outside/stores.js';
 import { KeepAwakeService } from './power/keep-awake-service.js';
 import { ErrorStore } from '@idx/protocol/log-file';
 import { FRECENCY } from '@idx/protocol/config-frecency';
-import { ACCOUNT_KIND_INFO, AGENT_UPDATES, ENV_FAKE_DRIVER, AGENT_CHOICE_LABEL, AGENT_PRESENCE, agentSwitchedOff, ANTIGRAVITY, APPROVALS, CODEX_CLI, COMPOSER, QUIET_FILES, CLI_BRIDGE, CHAT_MEMORY, CHAT_PROCESSES, CONTEXT_CHANGES, CONTEXT_INTEL, CONTEXT_REVIEW, GROK_CLI, HEALTH, LABS, LESSONS, LIMIT_CARD, OBSERVABILITY, REAL_SMOKE, TURN, UNITS, USAGE_BAR, USAGE_LEDGER, USAGE_SAMPLES, type LabFeature } from '@idx/protocol/config';
+import { ACCOUNT_KIND_INFO, ACCOUNT_REFUSED, AGENT_UPDATES, ENV_FAKE_DRIVER, AGENT_CHOICE_LABEL, AGENT_PRESENCE, agentSwitchedOff, ANTIGRAVITY, APPROVALS, CODEX_CLI, COMPOSER, QUIET_FILES, CLI_BRIDGE, CHAT_MEMORY, CHAT_PROCESSES, CONTEXT_CHANGES, CONTEXT_INTEL, CONTEXT_REVIEW, GROK_CLI, HEALTH, LABS, LESSONS, LIMIT_CARD, OBSERVABILITY, REAL_SMOKE, TURN, UNITS, USAGE_BAR, USAGE_LEDGER, USAGE_SAMPLES, type LabFeature } from '@idx/protocol/config';
+import type { GateAccount } from '@idx/protocol/config-orchestration';
+import { accountSignedOut, limitReached, limitView } from '@idx/protocol/limit-view';
 import { TIME_LEDGER } from '@idx/protocol/config-time-ledger';
 import { describeError } from '@idx/protocol/observability';
 import { dirname, join } from 'node:path';
@@ -736,6 +738,9 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     agyPath: async () => { if (!(await geminiCli.agyFound())) throw new Error(ANTIGRAVITY.copy.notFound); return geminiCli.agyPath(); },
     ...(options.accountRun ? { run: options.accountRun } : {}),
     meta: new AccountMetaStore(paths.root, log),
+    ...(options.claudePreflight ? { claudeVersion: () => claudeCli.currentVersion() } : {}),
+    refreshDefaultModels: () => sessionsRef?.refreshModelsIfStale() ?? Promise.resolve(),
+    roomAgain: (id) => { limitResume.roomAgain(id); },
     // IDX-370: an old plan-limit verdict is expired on load when the account has answered since (read-only query on the chat store).
     lastAnswerAt: (id) => { try { return answerStore.lastAnswerAt(id); } catch { return undefined; } },
     ...(accountProbe ? { probe: accountProbe } : {}),
@@ -749,6 +754,23 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     ...(options.accountFetch ? { fetch: options.accountFetch } : {}),
   });
   accountsRef = accounts;
+  // ticket 1864: what the worker and schedule gates read: who is signed out or refused, who is at a limit, and only figures that still mean something.
+  const gateAccounts = (): GateAccount[] => {
+    const usageByAccount = new Map(accounts.usage().map((u) => [u.accountId, u]));
+    const statusById = new Map(accounts.lastStatus().map((x) => [x.id, x]));
+    const at = now();
+    return profiles.listPublic().map((pr) => {
+      const u = usageByAccount.get(pr.id);
+      const unusable = accountSignedOut(statusById.get(pr.id), u) || (u?.check?.ok === false && u.check.failure?.kind === ACCOUNT_REFUSED.kind) || pr.available === false || pr.off === true;
+      return {
+        id: pr.id, label: pr.label, provider: pr.provider, kind: pr.kind, metered: pr.metered === true,
+        ...(pr.config?.acpAgentId ? { config: { acpAgentId: pr.config.acpAgentId } } : {}),
+        ...(unusable ? { unusable } : {}),
+        ...(u?.windows.some((w) => limitReached(w, at)) ? { atLimit: true } : {}),
+        windows: limitView(u, at).windows.map((w) => ({ id: w.id, ...(w.used !== undefined ? { percent: w.used } : {}) })),
+      };
+    });
+  };
   if (options.opencodeProbe) {
     watchOpenCodeConfig(() => {
       accounts.forgetModels(ACCOUNTS.defaultIds.opencode);
@@ -966,7 +988,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
         return monthStopApplies(monthUsd, limits) ? SPEND_ALERTS.copy.stopped(formatUsd(monthUsd), formatUsd(limits.monthUsd)) : null;
       } catch { return null; }
     },
-    drivers, workChanged: () => keepAwake.refresh(), restartCarriedOn: (ids) => deps.broadcast('restart.carriedOn', { sessionIds: [...ids], at: now() }), restartCutOffChanged: (at) => deps.broadcast('restart.cutOffChanged', { at }), accountAtLimit: (profileId) => resetForResume?.(profileId) !== undefined, agentGone: (agent) => agentCannotRun(agent), agentOff, agentsKnown: () => agentsKnown(), approvals, projects, profiles, attention, snooze, limitResume, limitContinue, orchestration: { statusChanged: (id, st) => orchestrationRef?.statusChanged(id, st), isChild: (id) => orchestrationRef?.isChild(id) ?? false }, memory, contextChanges, settings, rules, labs, answersOnly: (sessionId, tool, input) => answersOnlyGate?.(sessionId, tool, input) ?? null, ...(options.claudePreflight ? { claudeCli, geminiCli, grokCli, cursorCli, kimiCli, codexCli, opencodeCli, dshCli } : {}), ...(modelProbe ? { modelProbe } : {}), ...(titleCall ? { titleCall } : {}),
+    drivers, workChanged: () => keepAwake.refresh(), restartCarriedOn: (ids) => deps.broadcast('restart.carriedOn', { sessionIds: [...ids], at: now() }), restartCutOffChanged: (at) => deps.broadcast('restart.cutOffChanged', { at }), accountAtLimit: (profileId) => resetForResume?.(profileId) !== undefined, agentGone: (agent) => agentCannotRun(agent), agentOff, agentsKnown: () => agentsKnown(), approvals, projects, profiles, attention, snooze, limitResume, limitContinue, orchestration: { statusChanged: (id, st) => orchestrationRef?.statusChanged(id, st), isChild: (id) => orchestrationRef?.isChild(id) ?? false }, memory, contextChanges, settings, rules, labs, answersOnly: (sessionId, tool, input) => answersOnlyGate?.(sessionId, tool, input) ?? null, ...(options.claudePreflight ? { claudeCli, geminiCli, grokCli, cursorCli, kimiCli, codexCli, opencodeCli, dshCli } : {}), ...(modelProbe ? { modelProbe } : {}), ...(options.claudePreflight ? { claudeVersion: () => claudeCli.currentVersion() } : {}), ...(titleCall ? { titleCall } : {}),
     // IDX-63: real Claude settings only where a real CLI runs (tests and fake-driver runs pass their own or none).
     ...(options.claudeDefaults ? { claudeDefaults: options.claudeDefaults } : {}),
     ...(options.checkTranscripts ? { checkTranscripts: true } : {}),
@@ -1021,14 +1043,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     interrupt: (id) => sessions.interrupt(id),
     agentGone: (cli) => agentCannotRun(cli),
     agentOff,
-    accounts: () => {
-      const usageByAccount = new Map(accounts.usage().map((u) => [u.accountId, u]));
-      return profiles.listPublic().map((pr) => ({
-        id: pr.id, label: pr.label, provider: pr.provider, kind: pr.kind, metered: pr.metered === true,
-        ...(pr.config?.acpAgentId ? { config: { acpAgentId: pr.config.acpAgentId } } : {}),
-        windows: (usageByAccount.get(pr.id)?.windows ?? []).map((w) => ({ id: w.id, ...(w.percent !== undefined ? { percent: w.percent } : {}) })),
-      }));
-    },
+    accounts: () => gateAccounts(),
     post: (mainId, message) => { sessions.addRow(mainId, message); },
     changed: (mainId) => deps.broadcast('orchestration.changed', { mainId }),
     antigravity: (mainId) => {
@@ -1101,6 +1116,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   const usageMonitor = new UsageMonitor({
     now, log,
     readable: () => profiles.list().filter((p) => ACCOUNT_KIND_INFO[profiles.kind(p.id)].agent === 'claude' && !agentCannotRun('claude')).map((p) => p.id),
+    signedOut: async (id, fresh) => accountSignedOut(fresh ? await accounts.status(id) : accounts.lastStatus().find((x) => x.id === id), fresh ? undefined : accounts.usageOf(id)),
     cliAccounts: () => profiles.list().filter((p) => {
       const agent = ACCOUNT_KIND_INFO[profiles.kind(p.id)]?.agent;
       const s = settings.get();
@@ -1329,13 +1345,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     db, now, log,
     tryN: (projectId) => labs.allows(TRY_N_WAYS.labId, { projectId }),
     lead: () => labs.allows(ORCHESTRATION.labId),
-    accounts: () => {
-      const usageByAccount = new Map(accounts.usage().map((u) => [u.accountId, u]));
-      return profiles.listPublic().map((pr) => ({
-        id: pr.id, label: pr.label, provider: pr.provider, kind: pr.kind, metered: pr.metered === true,
-        windows: (usageByAccount.get(pr.id)?.windows ?? []).map((w) => ({ id: w.id, ...(w.percent !== undefined ? { percent: w.percent } : {}) })),
-      }));
-    },
+    accounts: () => gateAccounts(),
     project: (id) => { try { const p = projects.get(id); return { id: p.id, name: p.name }; } catch { return undefined; } },
     profile: (id) => { try { const p = profiles.get(id); return { id: p.id, provider: p.provider, label: p.label }; } catch { return undefined; } },
     profilesFor: (kind) => profiles.listPublic().filter((p) => p.provider === kind).map((p) => ({ id: p.id, provider: p.provider, label: p.label })),
@@ -1697,7 +1707,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     orchestration: {
       on: () => labs.allows(ORCHESTRATION.labId, { count: 0 }),
       leadOn: (id) => orchestration.leadOn(id),
-      delegate: (p) => orchestration.delegate(p), board: (id) => orchestration.board(id), collect: (id) => orchestration.collect(id),
+      delegate: (p) => orchestration.delegate(p), pickOrder: () => orchestration.pickOrder(), board: (id) => orchestration.board(id), collect: (id) => orchestration.collect(id),
       stop: (id) => orchestration.stop(id), bringIn: (id, asUncommitted) => orchestration.bringIn(id, asUncommitted), note: (id, text, attach) => orchestration.note(id, text, attach),
       mainOf: (id) => orchestration.mainOf(id), isChild: (id) => orchestration.isChild(id),
     },

@@ -357,15 +357,28 @@ export class SessionStore {
    * A plan-limit verdict older than this is over. Scans only the newest few replies; undefined when there is none.
    */
   lastAnswerAt(profileId: string): number | undefined {
-    const rows = this.db.prepare(`SELECT m.ts AS ts, m.parts AS parts FROM messages m JOIN sessions s ON s.id = m.session_id
-      WHERE s.profile_id = ? AND m.role = 'assistant' AND m.parent_tool_use_id IS NULL AND m.parts LIKE '%"type":"text"%'
-      ORDER BY m.ts DESC LIMIT ?`).all(profileId, ACCOUNTS.usage.answerScanRows) as Array<{ ts: number; parts: string }>;
+    // ticket 1864: the chat may have moved: its reply belongs to the account on the turn's usage row, so chats that used this account count too.
+    const stamp = `%"profileId":${JSON.stringify(profileId)}%`;
+    const rows = this.db.prepare(`SELECT m.session_id AS sid, s.profile_id AS now, m.ts AS ts, m.parts AS parts FROM messages m JOIN sessions s ON s.id = m.session_id
+      WHERE (s.profile_id = ? OR m.session_id IN (SELECT session_id FROM messages WHERE parts LIKE ?))
+        AND m.role = 'assistant' AND m.parent_tool_use_id IS NULL AND m.parts LIKE '%"type":"text"%'
+      ORDER BY m.ts DESC LIMIT ?`).all(profileId, stamp, ACCOUNTS.usage.answerScanRows) as Array<{ sid: string; now: string; ts: number; parts: string }>;
     for (const r of rows) {
       let parts: unknown;
       try { parts = JSON.parse(r.parts); } catch { continue; }
-      if (isRealReply(parts)) return r.ts;
+      if (isRealReply(parts) && (this.answeredBy(r.sid, r.ts) ?? r.now) === profileId) return r.ts;
     }
     return undefined;
+  }
+
+  /** ticket 1864: the account stamped on the usage row of the turn a reply at `ts` belongs to (before the person's next message), if any. */
+  private answeredBy(sessionId: string, ts: number): string | undefined {
+    const row = this.db.prepare(`SELECT parts FROM messages WHERE session_id = ? AND ts >= ?
+      AND (parts LIKE '%"type":"usage"%' OR (role = 'user' AND parent_tool_use_id IS NULL AND parts LIKE '%"type":"text"%'))
+      ORDER BY ts ASC, rowid ASC LIMIT 1`).get(sessionId, ts) as { parts: string } | undefined;
+    if (!row) return undefined;
+    const u = parseColumn<Array<Record<string, unknown>>>(row.parts, [], { table: 'messages', id: sessionId, column: 'parts' }).find((p) => p.type === 'usage');
+    return typeof u?.profileId === 'string' ? u.profileId : undefined;
   }
 
   /** IDX-941: a context reading keeps one row per id and moves to the newest time, so a long chat's history page still holds the latest reading. */
