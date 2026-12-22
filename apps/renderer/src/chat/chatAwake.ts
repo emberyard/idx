@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { create } from 'zustand';
 import type { HostClient } from '../host/rpc';
 import { useClient } from '../store/context';
+import { useCatchUp } from '../store/resync';
 
 /**
  * ticket 1265: "Keep this Mac awake for this chat" (the chat's ⋯ menu). The host keeps the list (in memory: quitting the app lets go) and
@@ -20,6 +21,7 @@ export function useChatAwake(sessionId: string | null): { on: boolean; toggle: (
     if (loaded) return;
     void client.call('power.chatAwake', {}).then((r) => useHeld.setState({ ids: idsOf(r), loaded: true }), () => useHeld.setState({ loaded: true }));
   }, [client, loaded]);
+  useCatchUp('chat-awake', async () => { useHeld.setState({ ids: idsOf(await client.call('power.chatAwake', {})), loaded: true }); });
   const on = sessionId !== null && ids.includes(sessionId);
   return { on, toggle: () => { if (sessionId) void setChatAwake(client, sessionId, !on); } };
 }

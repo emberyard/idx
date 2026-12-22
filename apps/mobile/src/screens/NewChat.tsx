@@ -1,4 +1,5 @@
 import { useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { newClientId } from '@idx/protocol/client-id';
 import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { accountFor, bypassAskNeeded, bypassFlag, firstSend, firstSendKey, has, rememberBypass, rpcReason, type Connection, type FirstSendMade } from '@idx/phone-core';
@@ -121,7 +122,7 @@ export function NewChatScreen({ conn, projectId: initialProject, autoFocus }: { 
         onMade: (m) => { made.current = m; upsertSession(m.session); },
         send: async (s) => {
           const ids = await held.upload((m, p) => conn.call(m, { ...p, deviceId: 'self' }), s.id);
-          return conn.call('session.send', { id: s.id, input: { text: text.trim(), ...(ids.length > 0 ? { attachments: ids } : {}) } });
+          return conn.call('session.send', { id: s.id, input: { text: text.trim(), clientId: newClientId(), ...(ids.length > 0 ? { attachments: ids } : {}) } });
         },
       });
       made.current = null;

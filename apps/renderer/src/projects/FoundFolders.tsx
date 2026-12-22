@@ -14,6 +14,7 @@ import { CliMark } from '../ui/CliMark';
 import { FoundFoldersDetail } from '../settings/labExtras';
 import { aboutLine, metaLine, unsavedWhy } from './cards';
 import { shortPath } from '../browse/Browser';
+import { useCatchUp } from '../store/resync';
 
 const C = FOUND_FOLDERS.copy;
 
@@ -136,6 +137,7 @@ export function FoundFoldersPanel({ onCount, compact = false }: { onCount?: (n: 
     void ask(true);
     return () => { alive.current = false; if (timer.current) clearTimeout(timer.current); };
   }, [ask]);
+  useCatchUp('found-folders', () => ask(false));
 
   const run = async (fn: () => Promise<FoundListResult>) => { try { apply(await fn()); } catch { toast({ title: C.addFailed, tone: 'error' }); } };
   const add = async (f: FoundFolder) => {

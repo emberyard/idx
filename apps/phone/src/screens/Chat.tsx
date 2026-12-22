@@ -10,7 +10,7 @@ import { VOICE_NOTES, joinVoiceText } from '@idx/protocol/config-voice';
 import { featureSince } from '@idx/protocol/config-compat';
 import { VoiceLane, VoiceMic, canRecord, readSendStraightAway, useVoiceNote } from '../parts/VoiceNote';
 import { hrefOf, loadChat, loadResult, loadSafety, useConn, useSplit } from '../app';
-import { clearFailedSend, enqueue, markFailedSend, readOutbox, writeOutbox } from '../outbox';
+import { clearFailedSend, enqueue, markFailedSend, readOutbox, sendIds, writeOutbox } from '../outbox';
 import { prependChat, upsertSession, usePhone } from '../store';
 import { MessageView, RichText, resultsOf } from '../parts/Message';
 import { PermissionCard } from '../parts/PermissionCard';
@@ -288,8 +288,11 @@ export function ChatScreen({ id }: { id: string }) {
     setSending(true);
     setFailedList((l) => l.filter((x) => x !== t));
     setError(null);
+    // ticket 1874: the same id for every try of this message, so the Mac takes it once even when the first answer was lost.
+    const clientId = sendIds.idFor(id, t);
     try {
-      const r = await conn.call('session.send', { id, input: (!alreadyQueued && photos.ids.length > 0 ? { text: t, attachments: photos.ids } : { text: t }) as { text: string } }) as { messageId?: string } | undefined;
+      const r = await conn.call('session.send', { id, input: (!alreadyQueued && photos.ids.length > 0 ? { text: t, attachments: photos.ids, clientId } : { text: t, clientId }) as { text: string; clientId: string } }) as { messageId?: string } | undefined;
+      sendIds.done(id, t);
       clearFailedSend(id);
       photos.clear();
       if (r?.messageId) setSentId(r.messageId);
@@ -300,10 +303,11 @@ export function ChatScreen({ id }: { id: string }) {
       if (isReachabilityError(raw)) {
         if (alreadyQueued) return 'queued';
         const next = queueSend(queued, t);
-        if (next === queued) setError(W.composer.queueFull);
+        if (next === queued) { sendIds.done(id, t); setError(W.composer.queueFull); }
         else remember(next);
         return 'queued';
       }
+      sendIds.done(id, t);
       setError(raw);
       markFailedSend(id);
       addFailed(t);
@@ -536,8 +540,8 @@ export function ChatScreen({ id }: { id: string }) {
               <div key={`out-${i}`} className="will-send-item">
                 <div className="msg msg-user" data-testid="msg-user"><p>{t}</p></div>
                 <div className="will-send-actions">
-                  <Button variant="quiet" small data-testid="queue-edit" disabled={dropping} onClick={() => { intoBox(t); remember(queued.filter((_, j) => j !== i)); }}>{W.editQueued}</Button>
-                  <Button variant="quiet" small data-testid="queue-remove" disabled={dropping} onClick={() => remember(queued.filter((_, j) => j !== i))}>{W.removeQueued}</Button>
+                  <Button variant="quiet" small data-testid="queue-edit" disabled={dropping} onClick={() => { intoBox(t); sendIds.done(id, t); remember(queued.filter((_, j) => j !== i)); }}>{W.editQueued}</Button>
+                  <Button variant="quiet" small data-testid="queue-remove" disabled={dropping} onClick={() => { sendIds.done(id, t); remember(queued.filter((_, j) => j !== i)); }}>{W.removeQueued}</Button>
                 </div>
               </div>
             ))}

@@ -7,6 +7,7 @@ import { useActions, useClient, useIdx } from '../store/context';
 import { TextLink, Truncate, EmptyState } from '../ui';
 import { Card, Row } from './parts';
 import type { SupervisorList } from '../host/rpc';
+import { useCatchUp } from '../store/resync';
 
 /**
  * ticket 506, Settings ▸ Diagnostics ▸ Supervisor: the chats the Supervisor flagged right now, each with why (the sentence and the numbers
@@ -25,6 +26,7 @@ export function SupervisorCard() {
     const t = window.setInterval(read, SUPERVISOR.uiRefreshMs);
     return () => { live.current = false; window.clearInterval(t); };
   }, [client, read]);
+  useCatchUp('supervisor-list', read);
   // The host decides (it checks the Labs switch); until it answers nothing is claimed.
   const enabled = list !== null && list.enabled;
   return (

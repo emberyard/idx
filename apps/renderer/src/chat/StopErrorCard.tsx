@@ -13,6 +13,7 @@ import { waitCauseOf } from '../store/needsYou';
 import { useSessionActions } from '../store/sessionActions';
 import { Button, StatusGlyph, Tooltip } from '../ui';
 import { switcherScope, useSwitcher } from '../composer/switcher/ModelSwitcher';
+import { useCatchUp } from '../store/resync';
 
 /**
  * ticket 926: the end of a chat that stopped with an error. Desktop critique: the reason was a grey 12 px line ("This chat stopped:
@@ -89,6 +90,11 @@ export function useSignInCheck(profileId: string | undefined, active: boolean, m
     );
     return () => { live = false; };
   }, [client, profileId, active, message]);
+  useCatchUp('sign-in-check', async () => {
+    if (!active || !profileId) return;
+    const st = await client.call('account.status', { id: profileId, patient: true });
+    setState(st.state === 'signed-in' ? 'signed-in' : st.state === 'not-signed-in' || st.state === 'expired' ? 'signed-out' : 'unknown');
+  });
   return state;
 }
 

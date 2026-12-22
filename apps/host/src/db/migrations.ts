@@ -1665,4 +1665,35 @@ export const migrations: readonly string[] = [
   CREATE INDEX incidents_last ON incidents(last_ts);
   CREATE INDEX incidents_kind ON incidents(kind, code, session_id, last_ts);
 `,
+  // ticket 1874: one record per message on its way. `outbox` gains the states `accepted` and `handed` (a CHECK cannot be altered, so the table
+  // is rebuilt, in the migration's one transaction) and the sender's id; `sent_ids` remembers, bounded, which message each id became, also for
+  // ids whose message is never a chat row (withdrawn, typed into a terminal, returned), which a column on `messages` could not.
+  `
+  CREATE TABLE outbox_new (
+    id TEXT PRIMARY KEY,
+    session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+    text TEXT NOT NULL,
+    images TEXT NOT NULL DEFAULT '[]',
+    delivery TEXT NOT NULL,
+    held_by TEXT NOT NULL CHECK (held_by IN ('cli','host')),
+    state TEXT NOT NULL CHECK (state IN ('accepted','queued','handed','returned')),
+    reason TEXT,
+    created_at INTEGER NOT NULL,
+    client_id TEXT
+  );
+  INSERT INTO outbox_new (id, session_id, text, images, delivery, held_by, state, reason, created_at)
+    SELECT id, session_id, text, images, delivery, held_by, state, reason, created_at FROM outbox ORDER BY rowid;
+  DROP TABLE outbox;
+  ALTER TABLE outbox_new RENAME TO outbox;
+  CREATE INDEX outbox_session ON outbox(session_id, created_at);
+  CREATE INDEX outbox_client ON outbox(session_id, client_id);
+  CREATE TABLE sent_ids (
+    session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+    client_id TEXT NOT NULL,
+    message_id TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    PRIMARY KEY (session_id, client_id)
+  );
+  CREATE INDEX sent_ids_message ON sent_ids(message_id);
+`,
 ];

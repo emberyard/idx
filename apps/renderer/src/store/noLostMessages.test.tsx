@@ -6,11 +6,18 @@ import { createFakeHost } from '../test/fakeHost';
 import { makeMessage, makePermission, makeProfile, makeProject, makeSession, textPart } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { createActions } from './actions';
-import { hydrate, loadMessages, refresh, takeReturned } from './hydrate';
+import { hydrate, loadMessages, storeSources, takeReturned } from './hydrate';
+import { runResync } from './resync';
 import { draftMemory, returnedMemory } from './restoreMemory';
 import { createIdxStore } from './store';
 
 /** ticket 1868: the person's own words never vanish, never land in another chat and are never sent twice. */
+
+async function reconnect(host: Parameters<typeof storeSources>[0], store: Parameters<typeof storeSources>[1]) {
+  const offs = storeSources(host, store);
+  await runResync();
+  offs.forEach((off) => off());
+}
 
 const state = {
   activeProjectId: 'p1',
@@ -31,8 +38,8 @@ describe('after a reconnect', () => {
 
   it('asks for returned messages, as boot does', async () => {
     const host = createFakeHost({ 'session.messages': emptyPage });
-    await refresh(host, booted());
-    await waitFor(() => expect(host.calls).toContainEqual({ method: 'session.takeReturned', params: {} }));
+    await reconnect(host, booted());
+    await waitFor(() => expect(host.calls).toContainEqual({ method: 'session.takeReturned', params: { keep: true } }));
   });
 
   it('drops a queued row the host no longer has, and keeps one that arrived while the page was on its way', async () => {
@@ -46,19 +53,18 @@ describe('after a reconnect', () => {
     expect(store.getState().messages.s1!.map((m) => m.id)).toEqual(['late']);
   });
 
-  it('reads every chat on screen again and marks the other loaded chats to be read on the next look', async () => {
+  it('reads every loaded chat again: the one in front first, then those on screen, then the rest', async () => {
     const store = booted();
     const ready = { status: 'ready' as const, error: null };
     store.setState({
-      messagesLoad: { s1: ready, s2: ready, s3: ready },
+      messagesLoad: { s3: ready, s2: ready, s1: ready },
       columns: { p1: { slots: ['s1', 's2'], focus: 0 } },
       permissions: { s3: [makePermission({ id: 'old', sessionId: 's3' })] },
     });
-    const host = createFakeHost({ 'session.messages': emptyPage });
-    await refresh(host, store);
-    expect(host.calls.filter((c) => c.method === 'session.messages').map((c) => (c.params as { sessionId: string }).sessionId).sort()).toEqual(['s1', 's2']);
-    expect(store.getState().messagesLoad.s3).toBeUndefined();
-    expect(store.getState().permissions.s3).toBeUndefined();
+    const host = createFakeHost({ 'session.messages': emptyPage, 'project.list': () => [state.projects.p1], 'session.list': () => Object.values(state.sessions) });
+    await reconnect(host, store);
+    expect(host.calls.filter((c) => c.method === 'session.messages').map((c) => (c.params as { sessionId: string }).sessionId)).toEqual(['s1', 's2', 's3']);
+    expect(store.getState().permissions.s3).toEqual([]);
   });
 });
 

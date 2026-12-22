@@ -34,6 +34,25 @@ export function useArmed(id: string): () => boolean {
   return useCallback(() => Date.now() - since.current.at >= APPROVALS.armMs, []);
 }
 
+type Press = { target: EventTarget | null; stopPropagation(): void; preventDefault(): void };
+
+/**
+ * ticket 1880: a place that shows one request at a time (an Inbox row, a Worker's ask) can have it swapped for another one just before a click lands
+ * (the newest request is shown). `swapped()` is true for APPROVALS.armMs after that, mouse included, and `block` swallows a press on any button.
+ * The first request a place shows is not a swap. Call it in the element that stays while the card inside changes.
+ */
+export function useSwapGuard(id: string | undefined): { swapped(): boolean; block(e: Press): void } {
+  const seen = useRef({ id, at: 0 });
+  if (id !== undefined && seen.current.id !== id) seen.current = { id, at: seen.current.id === undefined ? 0 : Date.now() };
+  const swapped = useCallback(() => Date.now() - seen.current.at < APPROVALS.armMs, []);
+  const block = useCallback((e: Press) => {
+    if (!swapped() || !(e.target as Element).closest?.('button')) return;
+    e.stopPropagation();
+    e.preventDefault();
+  }, [swapped]);
+  return { swapped, block };
+}
+
 /** Wrap a click handler: a mouse click always counts; a keyboard-made click counts once the card is armed. */
 export function guardKeyboard(armed: () => boolean, fn: () => void): (e: { detail: number }) => void {
   return (e) => { if (e.detail === 0 && !armed()) return; fn(); };

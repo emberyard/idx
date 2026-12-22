@@ -80,6 +80,7 @@ import { useLab, useSimpler } from '../store/labs';
 import { showMemoryView } from '../details/memoryShown';
 import { MASTER_CHAT } from '@idx/protocol/config-master';
 import { useMasterCrumb, useMasterOn } from '../master/useMaster';
+import { useResync } from '../store/resync';
 
 /** ticket 1570: a hover line plus its key, when the action has one. */
 const withKey = (text: string, keys: string | undefined): string => (keys ? `${text} (${keys})` : text);
@@ -309,6 +310,7 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
   const awake = useKeepAwake();
   // Length and the last id: a new message, not a growing text token.
   const measuredKey = useIdx((st) => { const m = sessionId ? st.messages[sessionId] : undefined; return sessionId ? `${sessionId}:${m?.length ?? 0}:${m?.at(-1)?.id ?? ''}` : ''; });
+  const sync = useResync('header-measured');
   useEffect(() => {
     if (!sessionId) { setMeasuredRow(null); return; }
     let live = true;
@@ -318,7 +320,7 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
       setMeasuredRow({ label: chatClockLabel(m.ms, false), title: measuredTitle(m, undefined, { metered }) });
     }, () => { if (live) setMeasuredRow(null); });
     return () => { live = false; };
-  }, [client, sessionId, measuredKey, metered]);
+  }, [client, sessionId, measuredKey, metered, sync]);
   // The header and the selected row share one helper. A placeholder name is not replaced by the first message.
   const shownTitle = useIdx((st) => headerChatTitle(session ?? { title: '', pinned: false }, sessionId ? st.messages[sessionId] ?? EMPTY_MESSAGES : EMPTY_MESSAGES));
   // A draft column (a new chat nobody has sent into yet) still needs its close control.

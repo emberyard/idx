@@ -2,6 +2,7 @@ import { HOME_PAGE } from '@idx/protocol/config-home';
 import { useEffect, useRef, useState } from 'react';
 import { useClient, useIdxStore } from '../store/context';
 import type { NeedsYouEntry } from '../store/attention';
+import { useResync } from '../store/resync';
 
 /**
  * ticket 1163: a waiting chat whose request is not in the store yet (this window never opened the chat) would show a row with nothing to
@@ -16,6 +17,10 @@ export function usePendingRequests(list: readonly NeedsYouEntry[]): ReadonlySet<
   const asked = useRef(new Set<string>());
   const inFlight = useRef(0);
   const [fetched, setFetched] = useState<ReadonlySet<string>>(new Set());
+  // After a reconnect every card is worth asking for again.
+  const sync = useResync('home-requests');
+  const synced = useRef(sync);
+  if (synced.current !== sync) { synced.current = sync; asked.current.clear(); }
   const missing = list.filter((e) => e.waiting.requests.length === 0 && e.waiting.attention !== undefined && e.reason !== 'error' && !asked.current.has(e.sessionId)).map((e) => e.sessionId);
   const key = missing.join(',');
   useEffect(() => {

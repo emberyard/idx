@@ -783,7 +783,7 @@ export function registerCoreHandlers(
   server.handle('worktree.choiceSet', (p) => copyCall(() => copies().choiceSet(p.projectId, p.mode)));
   server.handle('worktree.keepSet', (p) => copyCall(() => copies().keepSet(p.days)));
   // IDX-1587: a send from a window (not a host-internal call) is the person typing; it decides whether a coordinator may hand a note on this turn.
-  server.handle('session.send', (p, client) => { if (client.clientId !== INTERNAL_CLIENT.clientId) s.sessions.expectPerson(p.id); return s.sessions.send(p.id, p.input); });
+  server.handle('session.send', (p, client) => { if (client.clientId !== INTERNAL_CLIENT.clientId) s.sessions.expectPerson(p.id); return s.sessions.send(p.id, p.input, { from: client.clientId === INTERNAL_CLIENT.clientId ? undefined : client.clientId }); });
   server.handle('session.runShell', (p) => s.sessions.runShell(p.id, p.command));
   server.handle('session.stopShell', async (p) => {
     await s.sessions.stopShell(p.id, p.messageId);
@@ -809,7 +809,8 @@ export function registerCoreHandlers(
   server.handle('session.cancelQueued', (p) => s.sessions.cancelQueued(p.id, p.messageId));
   server.handle('session.promoteQueued', (p) => s.sessions.promoteQueued(p.id, p.messageId));
   server.handle('session.reorderQueued', (p) => s.sessions.reorderQueued(p.id, p.order));
-  server.handle('session.takeReturned', (p) => s.sessions.takeReturned(p.id));
+  server.handle('session.takeReturned', (p, client) => s.sessions.takeReturned(p.id, { keep: p.keep, from: client.clientId }));
+  server.handle('session.confirmReturned', (p, client) => { s.sessions.confirmReturned(p.ids, client.clientId); return ok; });
   server.handle('session.setPhoneAccess', (p) => s.sessions.setPhoneAccess(p.id, p.enabled));
   server.handle('session.phoneState', (p) => s.sessions.phoneState(p.id));
   server.handle('session.measured', (p) => s.sessions.measured(p.id));

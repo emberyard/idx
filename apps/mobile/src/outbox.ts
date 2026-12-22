@@ -1,5 +1,5 @@
 import { File, Paths } from 'expo-file-system';
-import { createOutbox, type OutboxStorage } from '@idx/phone-core';
+import { createSendIds, createOutbox, type OutboxStorage } from '@idx/phone-core';
 
 const OUTBOX_KEY = 'idx-phone-outbox';
 /** One value and one file per key: the queued texts and the failed-send list must never overwrite each other. */
@@ -64,3 +64,5 @@ const outboxStorage: OutboxStorage = {
 };
 /** Queued sends survive leaving the chat and a relaunch: memory is the source while running, the file is read back at launch. */
 export const phoneOutbox = createOutbox(outboxStorage, OUTBOX_KEY);
+/** ticket 1874: the ids of messages that may have to be sent again (kept across a restart). */
+export const phoneSendIds = createSendIds(outboxStorage, `${OUTBOX_KEY}.ids`);

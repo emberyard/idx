@@ -72,9 +72,9 @@ describe('Phone chat v2 (IDX-746 P6)', () => {
     expect(screen.queryByText(/Ran pnpm/)).toBeNull();
     expect(screen.getByTestId('tool-b')).toHaveTextContent(PHONE_CHAT_V2.copy.showDetails);
     await act(async () => { await fireEvent.press(screen.getByTestId('error-ask-fix')); });
-    expect(calls.filter(([k]) => k === 'session.send').at(-1)).toEqual(['session.send', { id: 's', input: { text: PHONE_CHAT_V2.copy.askFixText } }]);
+    expect(calls.filter(([k]) => k === 'session.send').at(-1)).toEqual(['session.send', { id: 's', input: { text: PHONE_CHAT_V2.copy.askFixText, clientId: expect.any(String) } }]);
     await act(async () => { await fireEvent.press(screen.getByTestId('error-retry')); });
-    expect(calls.filter(([k]) => k === 'session.send').at(-1)).toEqual(['session.send', { id: 's', input: { text: 'run the tests' } }]);
+    expect(calls.filter(([k]) => k === 'session.send').at(-1)).toEqual(['session.send', { id: 's', input: { text: 'run the tests', clientId: expect.any(String) } }]);
     await fireEvent.press(screen.getByTestId('tool-b'));
     expect(screen.getByTestId('tool-output')).toHaveTextContent(/FAIL gateway.test.ts/);
   });

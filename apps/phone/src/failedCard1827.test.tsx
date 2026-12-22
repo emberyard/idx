@@ -18,7 +18,7 @@ describe('W-10 failed chat card', () => {
     usePhone.setState({ conn: 'online', attention: [item] as never, safety: NO_SAFETY });
     render(<ConnContext.Provider value={{ call } as unknown as Connection}><NeedsCard row={row} now={Date.now()} /></ConnContext.Provider>);
     await act(async () => { fireEvent.click(screen.getByTestId('failed-retry')); });
-    expect(call).toHaveBeenCalledWith('session.send', { id: 's1', input: { text: 'fix it' } });
+    expect(call).toHaveBeenCalledWith('session.send', { id: 's1', input: { text: 'fix it', clientId: expect.any(String) } });
     await act(async () => { fireEvent.click(screen.getByTestId('failed-dismiss')); });
     expect(call).toHaveBeenCalledWith('attention.dismiss', { sessionId: 's1' });
     expect(usePhone.getState().attention).toHaveLength(0);

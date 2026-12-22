@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import type { RecallStatus } from '../host/rpc';
 import { useClient } from '../store/context';
 import { SwitchRow, useHomeValue } from './row';
+import { useCatchUp } from '../store/resync';
 
 const C = RECALL.copy;
 
@@ -25,6 +26,7 @@ export function PastChatsIndexRow() {
   const [status, setStatus] = useState<RecallStatus | null>(null);
   const refresh = useCallback(() => client.call('recall.status', {}).then(setStatus, () => undefined), [client]);
   useEffect(() => { void refresh(); }, [refresh, home.value]);
+  useCatchUp('recall-index', refresh);
   const model = { ...home, set: (v: boolean) => { home.set(v); if (v) void client.call('recall.rebuild', {}).then(setStatus, () => undefined); } };
   return <SwitchRow k="recallIndex" label={C.settingIndex} help={pastChatsLine(status)} more={C.settingIndexHelp} model={model} testId="past-chats-switch" />;
 }

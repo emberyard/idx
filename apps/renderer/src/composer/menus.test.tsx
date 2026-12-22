@@ -150,7 +150,7 @@ describe('slash and @ menus (composer input)', () => {
     await user.keyboard('{ArrowDown}{ArrowUp}{Enter}');
     expect(box).toHaveValue('/review ');
     await user.keyboard('{Enter}');
-    expect(client.calls.at(-1)).toEqual({ method: 'session.send', params: { sessionId: 's1', text: '/review', attachments: [] } });
+    expect(client.calls.at(-1)).toEqual({ method: 'session.send', params: { sessionId: 's1', text: '/review', clientId: expect.any(String), attachments: [] } });
   });
   it('a host-flagged terminal-only command opens a terminal on send', async () => {
     const client = host();
@@ -183,7 +183,7 @@ describe('menu edge cases (verifier findings)', () => {
     await user.type(box, 'thanks @bob');
     await screen.findByText('No matching files');
     await user.keyboard('{Enter}');
-    expect(client.calls.at(-1)).toEqual({ method: 'session.send', params: { sessionId: 's1', text: 'thanks @bob', attachments: [] } });
+    expect(client.calls.at(-1)).toEqual({ method: 'session.send', params: { sessionId: 's1', text: 'thanks @bob', clientId: expect.any(String), attachments: [] } });
   });
   it('a mid-text @ completion does not double the space', async () => {
     const { user } = renderWithIdx(<Composer />, { client: host(), state: state() });

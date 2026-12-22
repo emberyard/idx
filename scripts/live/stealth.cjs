@@ -42,5 +42,20 @@ if (process.type === 'browser') setImmediate(() => {
   app.on('browser-window-created', (_e, win) => {
     try { win.setOpacity(0); win.setIgnoreMouseEvents(true); } catch { /* window already gone */ }
   });
-  app.whenReady().then(() => { try { app.dock?.hide(); } catch { /* not macOS */ } });
+  // IDX-1881: hidden is not enough. A scratch app that becomes the ACTIVE app takes the keyboard from whatever the person is typing in, with
+  // nothing to see. 'prohibited' is macOS's kind of app that can never be the front one; Electron's dock.hide() / dock.show() would set another
+  // kind, so both do nothing here. Each time the app still becomes active is recorded (globalThis.__idxActivations) and fails the run (lib.mjs).
+  const activations = (globalThis.__idxActivations = []);
+  app.on('did-become-active', () => { activations.push(Date.now()); });
+  const policy = app.setActivationPolicy?.bind(app);
+  const background = () => { try { policy?.('prohibited'); } catch { /* not macOS */ } };
+  app.setActivationPolicy = () => {};
+  app.focus = () => {};
+  app.show = () => {};
+  BrowserWindow.prototype.show = function show() { this.showInactive(); };
+  background();
+  app.whenReady().then(() => {
+    if (app.dock) { app.dock.hide = () => {}; app.dock.show = async () => {}; }
+    background();
+  });
 });

@@ -18,7 +18,7 @@ export const PHONE_WEB = {
     maxSessions: 200,
   },
   /** Messages waiting to send, one list per chat, so a reload does not lose them. */
-  outbox: { key: 'idx.phone.outbox', failedKey: 'idx.phone.failed-sends' },
+  outbox: { key: 'idx.phone.outbox', failedKey: 'idx.phone.failed-sends', idsKey: 'idx.phone.send-ids' },
   /** An Allow or Deny that has not been acknowledged, kept across a reload. */
   unsentKey: 'idx.phone.unsent-answers',
   /** Words of a raw refusal that mean the Mac already has an answer for this request (matched in lower case). */

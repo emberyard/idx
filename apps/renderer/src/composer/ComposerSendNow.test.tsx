@@ -47,13 +47,13 @@ describe('ticket 199: Send, Send now and Redirect on a working Claude chat', () 
   it('Enter sends a plain message (the host folds it into the turn)', async () => {
     const { user, client } = renderWithIdx(<Composer />, { state: state('working') });
     await user.type(box(), 'also the tests{Enter}');
-    expect(calls(client.calls)).toEqual([{ method: 'session.send', params: { sessionId: 's1', text: 'also the tests', attachments: [] } }]);
+    expect(calls(client.calls)).toEqual([{ method: 'session.send', params: { sessionId: 's1', text: 'also the tests', attachments: [], clientId: expect.any(String) } }]);
     expect(box()).toHaveValue('');
   });
   it('⌃↵ sends now (delivery "now"), once, with no stop and no confirm', async () => {
     const { user, client } = renderWithIdx(<Composer />, { state: state('working') });
     await user.type(box(), 'change of plan{Control>}{Enter}{/Control}');
-    expect(calls(client.calls)).toEqual([{ method: 'session.send', params: { sessionId: 's1', text: 'change of plan', attachments: [], delivery: 'now' } }]);
+    expect(calls(client.calls)).toEqual([{ method: 'session.send', params: { sessionId: 's1', text: 'change of plan', attachments: [], delivery: 'now', clientId: expect.any(String) } }]);
     expect(box()).toHaveValue('');
   });
   it('IDX-1579: exactly two round buttons (Send, Stop) while a reply runs; Send now sits in the Send menu (right-click) and does the same as ⌃↵', async () => {
@@ -106,7 +106,7 @@ describe('ticket 199: Send, Send now and Redirect on a working Claude chat', () 
   it('on an idle chat ⌃↵ is just Send: no delivery flag', async () => {
     const { user, client } = renderWithIdx(<Composer />, { state: state('idle') });
     await user.type(box(), 'hello{Control>}{Enter}{/Control}');
-    expect(calls(client.calls)).toEqual([{ method: 'session.send', params: { sessionId: 's1', text: 'hello', attachments: [] } }]);
+    expect(calls(client.calls)).toEqual([{ method: 'session.send', params: { sessionId: 's1', text: 'hello', attachments: [], clientId: expect.any(String) } }]);
   });
   it('ticket 663: a send the host refuses stays as a bubble marked not sent, with the reason (never lost, never two copies)', async () => {
     const { user, client, store } = renderWithIdx(<Composer />, { state: state('working') });
@@ -166,7 +166,7 @@ describe('ticket 199: a message typed while an approval waits', () => {
   it('Enter again is "Send anyway": a plain send, no approval is given, the card is untouched', async () => {
     const { user, client, store } = renderWithIdx(<Composer />, { state: state('needs_you', waiting()) });
     await user.type(box(), 'use the cache folder{Enter}{Enter}');
-    expect(calls(client.calls)).toEqual([{ method: 'session.send', params: { sessionId: 's1', text: 'use the cache folder', attachments: [] } }]);
+    expect(calls(client.calls)).toEqual([{ method: 'session.send', params: { sessionId: 's1', text: 'use the cache folder', attachments: [], clientId: expect.any(String) } }]);
     expect(client.calls.some((c) => c.method === 'session.answerPermission')).toBe(false);
     expect(store.getState().permissions.s1).toHaveLength(1);
     expect(screen.queryByTestId('send-choice')).toBeNull();
@@ -178,7 +178,7 @@ describe('ticket 199: a message typed while an approval waits', () => {
     expect(screen.getByTestId('send-choice')).toHaveAttribute('data-mode', 'now');
     expect(calls(client.calls)).toEqual([]);
     await user.keyboard('{Control>}{Enter}{/Control}');
-    expect(calls(client.calls)).toEqual([{ method: 'session.send', params: { sessionId: 's1', text: 'skip it', attachments: [], delivery: 'now' } }]);
+    expect(calls(client.calls)).toEqual([{ method: 'session.send', params: { sessionId: 's1', text: 'skip it', attachments: [], delivery: 'now', clientId: expect.any(String) } }]);
     expect(client.calls.some((c) => c.method === 'session.answerPermission')).toBe(false);
   });
   it('Esc is "Answer the card first": the bar closes, the text stays, the card takes the keyboard', async () => {
@@ -241,7 +241,7 @@ describe('ticket 199: a message typed while a question waits', () => {
     expect(calls(client.calls)).toEqual([]);
     await user.keyboard('{Enter}');
     expect(client.calls.some((c) => c.method === 'session.answerPermission')).toBe(false);
-    expect(calls(client.calls)).toEqual([{ method: 'session.send', params: { sessionId: 's1', text: 'hmm', attachments: [], delivery: 'now' } }]);
+    expect(calls(client.calls)).toEqual([{ method: 'session.send', params: { sessionId: 's1', text: 'hmm', attachments: [], delivery: 'now', clientId: expect.any(String) } }]);
   });
   it('IDX-1407: the placeholder says the question can be skipped by typing (Claude)', () => {
     renderWithIdx(<Composer />, { state: state('needs_you', question()) });
@@ -261,7 +261,7 @@ describe('ticket 199: a message typed while a question waits', () => {
     const { user, client } = renderWithIdx(<Composer />, { state: state('needs_you', question()) });
     await user.type(box(), 'later{Enter}');
     await user.click(screen.getByRole('button', { name: new RegExp(SENDING.blocked.sendAnyway) }));
-    expect(calls(client.calls)).toEqual([{ method: 'session.send', params: { sessionId: 's1', text: 'later', attachments: [] } }]);
+    expect(calls(client.calls)).toEqual([{ method: 'session.send', params: { sessionId: 's1', text: 'later', attachments: [], clientId: expect.any(String) } }]);
   });
   it('with several questions the text cannot be "the answer": the button is not offered', async () => {
     const two = { permissions: { s1: [makePermission({ id: 'q2', sessionId: 's1', tool: 'AskUserQuestion', isQuestion: true, input: { questions: [{ question: 'A?', options: [] }, { question: 'B?', options: [] }] } })] } };
