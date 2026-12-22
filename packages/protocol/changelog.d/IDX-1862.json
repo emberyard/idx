@@ -1,0 +1,7 @@
+{
+  "headline": "Terminals come back after the background service restarts",
+  "fixed": [
+    "After a restart or a dropped connection, open terminals reconnect by themselves and keep their output. Nothing is run again on its own.",
+    "Typing into a terminal that has ended now says so and offers Restart, instead of doing nothing."
+  ]
+}
