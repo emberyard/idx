@@ -134,6 +134,8 @@ export function createSendIds(storage: OutboxStorage, key: string): SendIds {
   const find = (sessionId: string, text: string): number => kept.findIndex((r) => r[0] === sessionId && r[1] === text.trim());
   return {
     idFor(sessionId, text) {
+      // No words (a picture alone): it is never queued to go again, and two such messages look the same here. A kept id would swallow the next one.
+      if (text.trim() === '') return newClientId();
       const at = find(sessionId, text);
       if (at >= 0) return kept[at]![2];
       const id = newClientId();

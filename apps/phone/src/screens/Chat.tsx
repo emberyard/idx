@@ -303,7 +303,7 @@ export function ChatScreen({ id }: { id: string }) {
       if (isReachabilityError(raw)) {
         if (alreadyQueued) return 'queued';
         const next = queueSend(queued, t);
-        if (next === queued) setError(W.composer.queueFull);
+        if (next === queued) { sendIds.done(id, t); setError(W.composer.queueFull); }
         else remember(next);
         return 'queued';
       }

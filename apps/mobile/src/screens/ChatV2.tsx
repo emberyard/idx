@@ -122,7 +122,7 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
   const [queued, setQueued] = useState<readonly string[]>(() => phoneOutbox.replay(id));
   const [refreshing, setRefreshing] = useState(false);
   const [dropping, setDropping] = useState(false);
-  const remember = (t: string) => { phoneOutbox.enqueue(id, t); setQueued(phoneOutbox.replay(id)); };
+  const remember = (t: string): boolean => { const kept = phoneOutbox.enqueue(id, t); setQueued(phoneOutbox.replay(id)); return kept; };
   useEffect(() => { setQueued(phoneOutbox.replay(id)); }, [id]);
   const [names, setNames] = useState<Record<string, string>>({});
   // IDX-1689: the CLI's own list for this chat's account (with the badges that mark a billed Cursor model).
@@ -288,7 +288,11 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
       return true;
     } catch (e) {
       const raw = e instanceof Error ? e.message : String(e);
-      if (isReachabilityError(raw)) { if (online) maybeSent.current = { text: t, at: sentAt }; remember(t); }
+      if (isReachabilityError(raw)) {
+        if (online) maybeSent.current = { text: t, at: sentAt };
+        // ticket 1874: an id lives only while its message waits here to go again. A picture alone is never queued: its id must not name the next one.
+        if (!remember(t)) phoneSendIds.done(id, t);
+      }
       else { phoneSendIds.done(id, t); setError(raw); phoneOutbox.markFailed(id); }
       return false;
     } finally {
