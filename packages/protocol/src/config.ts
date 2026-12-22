@@ -6451,6 +6451,11 @@ export const LONG_CHAT = {
 export const TASK_ENDS = {
   /** The chat's CLI ended (stopped, crashed or closed for being idle): the subagents and background shells it ran ended with it. */
   cliEnded: 'Ended when its agent stopped',
+  /** A row copied into a fork: the fork's chat never ran it. */
+  notInFork: 'Not part of this fork',
+  /** IDX-1866: how long after start the one-time pass over rows copied by older forks runs, and the key that records it ran. */
+  copiedSettleDelayMs: 25_000,
+  copiedSettledKey: 'idx.copiedRunsSettled',
 } as const;
 
 export const STUCK_JOBS = {

@@ -421,6 +421,8 @@ interface LiveDriver {
   detach: () => void;
   /** Coalesces this driver's streaming deltas (PERF.deltaBatchMs); flushed before any other event of the session. */
   deltas: DeltaBatcher;
+  /** IDX-1866: a lifecycle stop is ending THIS driver: what it says while it goes down is not the chat's state. A newer driver is not affected. */
+  quiet?: boolean;
   /** Set by the contract's `paused` event (terminal handoff); cleared by a successful resume. */
   paused: boolean;
   /** IDX-46: the `claude` this driver spawns; a driver built for another path is replaced on the next launch. */
@@ -687,7 +689,6 @@ export class SessionService {
   /** IDX-157: when each chat was last used (send, an event from its CLI, a start); idle = now minus this. */
   private readonly lastUsed = new Map<string, number>();
   /** IDX-157: chats being stopped for the lifecycle (idle, cap, release): their stop never changes the chat's status. */
-  private readonly quietStops = new Set<string>();
   private lifecycleTimer: ReturnType<typeof setInterval> | null = null;
   /** One idle check at a time: a slow stop must not start the next check on top of itself. */
   private lifecycleInFlight = false;
@@ -2221,17 +2222,21 @@ export class SessionService {
       // (27 Oct: this guard killed Grok 8 s after "Stop and send", mid-way through the queued message, and labelled it "Stopped by you".)
       if (this.promptSeq.get(id) !== seq || !this.stopRequested.has(id)) return;
       this.deps.log(`session ${id}: still Working ${WORKING_WATCHDOG.stopGraceMs} ms after Stop; stopping its CLI`);
+      const stopped = this.live.get(id);
       void this.quietStop(id, 'Stop did not end the turn').catch((err) => this.deps.log(`stop guard for ${id} failed`, err)).finally(() => {
-        this.endStuckWorking(id, 'Stop did not end the turn');
+        // IDX-1866: a message sent while the old CLI was ending started a new one: that one's state and queue stand.
+        const current = this.live.get(id);
+        this.endStuckWorking(id, 'Stop did not end the turn', current !== undefined && current !== stopped);
       });
     }, WORKING_WATCHDOG.stopGraceMs);
     t.unref?.();
   }
 
   /** IDX-561: the chat is idle now; the turn's "Stopped by you" row is added when the person asked, queued messages go back to the box. */
-  private endStuckWorking(id: string, why: string): void {
+  private endStuckWorking(id: string, why: string, newerRunning = false): void {
     this.deps.log(`session ${id}: ${why}; idle`);
     if (this.stopRequested.delete(id)) this.noteStopped(id);
+    if (newerRunning) return;
     this.setStatus(id, 'idle');
     this.returnQueued(id, SENDING.returned.exited);
   }
@@ -3716,8 +3721,8 @@ export class SessionService {
     // IDX-227: a rewind to the very first prompt starts the new chat empty (no earlier history to continue from).
     if (!o.fresh) this.store.copyMessages(source.id, session.id, o.before);
     this.graduateIfMany(session.projectId, session.kind);
-    // IDX-62: the fork's CLI never ran the source's tasks; copied "running" rows would never end.
-    this.store.stopStaleTasks('Not part of this fork', this.deps.now(), session.id);
+    // IDX-62 / IDX-1866: the fork's CLI never ran the source's tasks, jobs or `!` commands; copied "running" rows would never end.
+    this.store.settleCopiedRuns(TASK_ENDS.notInFork, this.deps.now(), session.id);
     this.emit(session.id, { type: 'session', session: this.get(session.id) });
     try {
       await this.launch(session, o.fresh ? { kind: 'start' } : { kind: 'resume', providerSessionId: source.providerSessionId, fork: true, ...(o.at ? { at: o.at } : {}) });
@@ -3801,6 +3806,13 @@ export class SessionService {
     // IDX-398: detached jobs outlive the CLI and IDX: the ones still marked running are watched again (gone ones end now).
     this.jobs.adopt(this.store.runningJobMessages());
     return ids;
+  }
+
+  /** IDX-1866: once per data folder, rows copied by older forks that still say Running are settled. Run off the start path. */
+  settleOldCopiedRuns(): void {
+    if (this.store.ledgerGet(TASK_ENDS.copiedSettledKey) !== undefined) return;
+    for (const m of this.store.settleCopiedRuns(TASK_ENDS.notInFork, this.deps.now())) this.emit(m.sessionId, { type: 'message', message: m });
+    this.store.ledgerSet(TASK_ENDS.copiedSettledKey, String(this.deps.now()));
   }
 
   async stopProject(projectId: string): Promise<void> {
@@ -4058,14 +4070,24 @@ export class SessionService {
    */
   async release(id: string, opts: { force?: boolean } = {}): Promise<{ stopped: boolean; reason?: string | undefined }> {
     this.get(id);
+    // IDX-1866: Stop chat hands every waiting message back to the message box, before the first wait, so nothing held can be sent on its own.
+    if (opts.force) this.returnForStop(id);
     await this.shellRuns.stopSession(id); // IDX-357: closing the chat ends the `!` commands it started
+    if (opts.force) this.returnForStop(id); // what was sent while the commands ended
     if (!this.live.has(id)) return { stopped: false, reason: 'not running' };
     const busy = this.busyReason(id);
     if (busy && !opts.force) return { stopped: false, reason: busy };
     const working = this.get(id).status === 'working';
     await this.quietStop(id, opts.force ? 'stopped from Diagnostics' : 'chat closed');
-    if (working) this.setStatus(id, 'idle');
+    // A message sent while the old CLI was ending started a new one: that one's state stands.
+    if (working && !this.live.has(id)) this.setStatus(id, 'idle');
     return { stopped: true };
+  }
+
+  /** IDX-1866: what IDX and the agent's own queue hold goes back to the message box; the agent's queue is emptied so it cannot start on the way down. */
+  private returnForStop(id: string): void {
+    this.returnQueued(id, SENDING.returned.stopped);
+    this.live.get(id)?.driver.takeQueued?.();
   }
 
   /**
@@ -4163,14 +4185,17 @@ export class SessionService {
 
   /** A lifecycle stop: the whole process group ends, the chat's status and history stay as they are. */
   private async quietStop(id: string, why: string): Promise<void> {
-    if (!this.live.has(id)) return;
-    this.quietStops.add(id);
-    try {
-      await this.stop(id, why);
-      this.deps.log(`session ${id}: CLI stopped (${why}); the next message resumes it`);
-    } finally {
-      this.quietStops.delete(id);
-    }
+    const entry = this.live.get(id);
+    if (!entry) return;
+    entry.quiet = true;
+    await this.stop(id, why);
+    this.deps.log(`session ${id}: CLI stopped (${why}); the next message resumes it`);
+  }
+
+  /** IDX-1866: this driver no longer speaks for the chat (it is being stopped quietly, or a newer driver has taken over). */
+  private outOfDate(sessionId: string, entry: LiveDriver): boolean {
+    const current = this.live.get(sessionId);
+    return entry.quiet === true || (current !== undefined && current !== entry);
   }
 
   // ---- internals ----
@@ -4513,7 +4538,7 @@ export class SessionService {
       on('permissionResolved', (r) => this.onPermissionResolved(sessionId, r.id, r.resolvedAs)),
       on('status', (st) => {
         // IDX-157: a lifecycle stop leaves the chat as it was ("done" stays done); it only frees the process.
-        if (this.quietStops.has(sessionId)) return;
+        if (this.outOfDate(sessionId, entry)) return;
         this.touch(sessionId);
         const was = this.store.getSession(sessionId)?.status;
         if (st.status === 'working' && was !== 'working') { this.stopRequested.delete(sessionId); this.store.ledgerSet(`${RESTART_RESUME.ledger.stopPrefix}${sessionId}`, undefined); }
@@ -4565,7 +4590,7 @@ export class SessionService {
         this.setPhone(sessionId, { status: 'off' });
       }),
       on('failure', (f) => {
-        if (this.quietStops.has(sessionId)) return;
+        if (this.outOfDate(sessionId, entry)) return;
         this.deps.metrics?.count('errors.session');
         this.deps.recordError?.(f.message, sessionId);
         this.deps.incident?.('send-failed', `failure.${failureClassOf(f)}`, { sessionId, projectId: this.store.getSession(sessionId)?.projectId });
