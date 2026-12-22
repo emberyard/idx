@@ -1,7 +1,9 @@
+import { CALM_SCREEN } from '@idx/protocol/config-calm-screen';
 import type { QuietItem } from './longChat';
 import type { Lead, TimelineItem, ToolCall, TurnExpected, WorkEntry } from './timeline';
 import { sentCalls } from './timeline';
 import type { Usage } from './usage';
+import { str } from './toolSteps';
 import { callKey, isFailedCall, workCounts } from './workSummary';
 
 /**
@@ -46,6 +48,8 @@ export interface CalmOptions {
 
 type Work = Extract<TimelineItem, { kind: 'work' }>;
 type Text = Extract<TimelineItem, { kind: 'text' }>;
+const RUNNERS: readonly string[] = CALM_SCREEN.testRunners;
+const PACKAGE_MANAGERS: readonly string[] = CALM_SCREEN.packageManagers;
 const QUESTION_TOOLS: readonly string[] = ['AskUserQuestion', 'ExitPlanMode'];
 const isWork = (i: QuietItem): i is Work => i.kind === 'work';
 const leadOf = (i: QuietItem): Lead | undefined => ('lead' in i ? i.lead : undefined);
@@ -61,16 +65,40 @@ const author = (l: Lead): string => [l.usage?.profileId ?? '', l.model?.id ?? l.
 const isBoundary = (i: QuietItem): boolean => i.kind === 'user' || i.kind === 'synced' || i.kind === 'repaired' || i.kind === 'shell';
 const startsNewRun = (i: QuietItem): boolean => isBoundary(i) && !(i.kind === 'user' && (i.queued || i.delivered));
 
-/** Calls that failed and that a later run of the same step (in this turn or a later one) passed. */
+/** Anything that lets a line do more than start one runner (chains, pipes, redirects, quotes, globs): such a line only matches itself. */
+const SHELL_SYNTAX = /[;&|<>$`\n\\'"()*?[\]{}]/;
+interface TestRun { head: string; flags: string; paths: string[] }
+/** A plain test-runner line taken apart, or null when nothing can be said about what it covers. */
+function testRun(c: ToolCall): TestRun | null {
+  const command = str(c.input, 'command');
+  if (!command || SHELL_SYNTAX.test(command) || (c.input as { run_in_background?: unknown } | null)?.run_in_background) return null;
+  const words = command.trim().split(/\s+/);
+  const at = words.findIndex((w, i) => RUNNERS.includes(w) || (w === 'test' && PACKAGE_MANAGERS.includes(words[i - 1] ?? '')));
+  if (at < 0) return null;
+  const rest = words.slice(words[at + 1] === 'run' ? at + 2 : at + 1);
+  return {
+    head: words.slice(0, at + 1).join(' '),
+    flags: rest.filter((w) => w.startsWith('-')).join(' '),
+    paths: rest.filter((w) => !w.startsWith('-')).map((w) => w.replace(/^\.\//, '').replace(/\/+$/, '')),
+  };
+}
+/** The later run certainly ran everything the earlier one did: same runner and flags, and no paths at all or paths holding each earlier one. */
+const covers = (later: TestRun, earlier: TestRun): boolean =>
+  later.head === earlier.head && later.flags === earlier.flags
+  && (later.paths.length === 0 || (earlier.paths.length > 0 && earlier.paths.every((e) => later.paths.some((l) => e === l || e.startsWith(`${l}/`)))));
+
+/** Calls that failed and that a later run passed (in this turn or a later one): the same step, or a test run that covers it. */
 function fixedCalls(items: readonly QuietItem[]): Set<string> {
   const fixed = new Set<string>();
   const passed = new Set<string>();
+  const passedRuns: TestRun[] = [];
   const calls = items.flatMap((i) => (i.kind === 'work' ? i.entries.flatMap((e) => (e.kind === 'tool' ? [e.call] : [])) : []));
   for (let k = calls.length - 1; k >= 0; k--) {
     const c = calls[k]!;
     if (c.output === null) continue;
-    if (!c.isError) passed.add(callKey(c));
-    else if (passed.has(callKey(c))) fixed.add(c.id);
+    const run = testRun(c);
+    if (!c.isError) { passed.add(callKey(c)); if (run) passedRuns.push(run); }
+    else if (passed.has(callKey(c)) || (run && passedRuns.some((later) => covers(later, run)))) fixed.add(c.id);
   }
   return fixed;
 }

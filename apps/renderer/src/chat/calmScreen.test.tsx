@@ -49,6 +49,39 @@ describe('calmTurns', () => {
     const rows = turns([...finished(), m('u2', 'user', [textPart('again')], 8000), m('a4', 'assistant', [use('t3', 'pnpm test')], 9000), m('r3', 'tool', [result('t3', 'ok')], 10_000), m('a5', 'assistant', [textPart('Passes.')], 11_000)]);
     expect(foldOf(rows).failed).toBe(0);
   });
+  const two = (first: string, second: string, output: { isError?: boolean; background?: boolean } = {}): TurnFoldItem => foldOf(turns([
+    m('u1', 'user', [textPart('fix it')], 1000),
+    m('a1', 'assistant', [use('t1', first)], 2000),
+    m('r1', 'tool', [result('t1', '1 failed', true)], 3000),
+    m('a2', 'assistant', [{ type: 'tool_use', id: 't2', name: 'Bash', input: { command: second, ...(output.background ? { run_in_background: true } : {}) } }], 4000),
+    m('r2', 'tool', [result('t2', 'ok', output.isError ?? false)], 5000),
+    m('a3', 'assistant', [textPart('Done.')], 6000),
+  ]));
+  it.each([
+    ['pnpm vitest run src/orders', 'pnpm vitest run src/cart src/orders'],
+    ['pnpm vitest run src/orders/a.test.ts', 'pnpm vitest run src/orders/'],
+    ['pnpm vitest src/orders', 'pnpm vitest'],
+    ['pnpm test src/orders', 'pnpm test'],
+  ])('a later test run that covers the failed one clears it: %s, then %s', (first, second) => {
+    expect(two(first, second).failed).toBe(0);
+    expect(two(first, second).inView).toHaveLength(0);
+  });
+  it.each([
+    ['pnpm vitest run src/orders', 'pnpm vitest run src/cart'],
+    ['pnpm vitest run', 'pnpm vitest run src/orders'],
+    ['pnpm vitest run src/orders', 'pnpm vitest run src/ord'],
+    ['pnpm vitest run src/orders', 'pnpm vitest run -t total'],
+    ['pnpm vitest run src/orders', 'pnpm jest'],
+    ['pnpm vitest run src/orders', 'pnpm vitest run | tail -5'],
+    ['cd web && pnpm vitest run src/orders', 'pnpm vitest run'],
+    ['pnpm build', 'pnpm build --filter web'],
+  ])('a failure that cannot be shown fixed stays: %s, then %s', (first, second) => {
+    expect(two(first, second).failed).toBe(1);
+  });
+  it('a later run that fails too, or one only started in the background, fixes nothing', () => {
+    expect(two('pnpm vitest run src/orders', 'pnpm vitest run', { isError: true }).failed).toBe(2);
+    expect(two('pnpm vitest run src/orders', 'pnpm vitest run', { background: true }).failed).toBe(1);
+  });
   it('a running turn keeps its words in the flow, and a message sent into it does not close it', () => {
     const live = finished().slice(0, 5);
     const rows = turns(live, true);

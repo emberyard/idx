@@ -7,6 +7,9 @@ const count = (n: number, one: string, many: string): string => `${n} ${n === 1 
 export const CALM_SCREEN = {
   /** The Labs row (config.ts LABS, which imports nothing; a test keeps them equal). */
   labId: 'ui.calm-screen',
+  /** A later passing run of one of these clears an earlier failed one it covers; `test` counts after a package manager. */
+  testRunners: ['vitest', 'jest', 'pytest'],
+  packageManagers: ['pnpm', 'npm', 'yarn'],
   /** The days after it is first seen during which Settings ▸ Chats and ⌘K offer the old screen in one click. */
   wayBackDays: 7,
   card: {
