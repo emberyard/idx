@@ -4,6 +4,7 @@ import { RECALL } from '#config';
 import type { HostClient, Project, RecallCounts, RecallHit, Session } from '../host/rpc';
 import { useClientOr, useIdx } from '../store/context';
 import { isQuickChat } from '../store/selectors';
+import { useCatchUp } from '../store/resync';
 
 /**
  * ticket 1580: chats started outside the app (directly in an agent's own tool), read from the host's whole-Mac past-chat index (`recall.*`, read-only).
@@ -46,6 +47,11 @@ export function loadOutsideIndex(client: Pick<HostClient, 'call'>, now = Date.no
 export function useOutsideIndexLoaded(): OutsideIndex {
   const client = useClientOr();
   useEffect(() => { if (client) void loadOutsideIndex(client); }, [client]);
+  useCatchUp('outside-index', async () => {
+    if (!client) return;
+    useOutsideIndex.setState({ askedAt: 0 });
+    await loadOutsideIndex(client);
+  });
   return useOutsideIndex();
 }
 

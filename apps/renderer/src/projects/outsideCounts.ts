@@ -3,6 +3,7 @@ import { useEffect } from 'react';
 import { create } from 'zustand';
 import type { HostClient } from '../host/rpc';
 import { useClient } from '../store/context';
+import { useCatchUp } from '../store/resync';
 
 /** ticket 1555: chats the agents saved per folder (one number per project row), from the one cached `recall.counts` call. Unknown = absent, never 0. */
 export const useOutsideCounts = create<{ known: boolean; byFolder: Readonly<Record<string, { chats: number; lastActivityAt: number }>> }>(() => ({ known: false, byFolder: {} }));
@@ -35,4 +36,5 @@ export function useOutsideCountsSync(): void {
     window.addEventListener('focus', onFocus);
     return () => window.removeEventListener('focus', onFocus);
   }, [client]);
+  useCatchUp('outside-counts', () => { last = 0; busy = false; ask(client); });
 }

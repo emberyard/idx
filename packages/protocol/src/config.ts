@@ -11355,6 +11355,18 @@ export function matchExpression(text: string): string | null {
 }
 
 
+/**
+ * IDX-1876: catching up after a reconnect (apps/renderer/src/store/resync.ts). `parallel` reads run at once, so a window with many chats
+ * stays responsive; a failed one is tried again after each of `retryMs`; `gapPages` = how many older pages a chat may read to join up with what
+ * it already shows. Lower `priority` goes first.
+ */
+export const RESYNC = {
+  parallel: 4,
+  retryMs: [500, 1500, 4000, 10_000],
+  gapPages: 10,
+  priority: { front: 0, lists: 1, onScreen: 2, chats: 3, views: 4 },
+} as const;
+
 /** Transcript history (IDX-19): loaded bottom-first, one page at a time, older pages as the reader scrolls up. */
 export const HISTORY = {
   /** Messages per page; the first page is the newest this many. */

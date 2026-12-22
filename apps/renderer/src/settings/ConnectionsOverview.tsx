@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { useClient } from '../store/context';
 import { SettingRow } from './row';
 import { Truncate } from '../ui';
+import { useCatchUp } from '../store/resync';
 
 /**
  * Ticket 203 and 1165: the read-only half of Settings > Connections, as settings rows: the tool servers each project saved. It shows the last known
@@ -22,6 +23,7 @@ export function ConnectionsOverview({ reload }: { reload: number }) {
     );
     return () => { alive = false; };
   }, [client, reload]);
+  useCatchUp('connections', async () => { setData((await client.call('connections.overview', {})) ?? null); });
   if (data === undefined) return <SettingRow label={c.reading} />;
   // ticket 1259 (pages): a failed read is a row like the others, its words in the error line (an icon floating over a red line read as broken).
   if (!data) return <SettingRow label={c.projects} error={c.unread} />;

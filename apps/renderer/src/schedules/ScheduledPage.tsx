@@ -11,6 +11,7 @@ import { cn } from '../lib/cn';
 import { useActions, useClient, useIdx } from '../store/context';
 import { usePageColumn } from '../shell/pageFrame';
 import { Button, Card, Check, Dialog, DialogFooter, EmptyState, Field, Input, Notice, PageHeader, Row, Segmented, Select, SkeletonList, Textarea } from '../ui';
+import { useCatchUp } from '../store/resync';
 
 const C = SCHEDULES.copy;
 
@@ -143,6 +144,7 @@ export function ScheduledPage() {
       setProblem(errorMessage(e));
     }
   }, [client]);
+  useCatchUp('schedules', reload);
 
   useEffect(() => {
     let live = true;

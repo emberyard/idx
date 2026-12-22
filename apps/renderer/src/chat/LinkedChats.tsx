@@ -8,6 +8,7 @@ import { useActionsOr, useClientOr, useIdxStoreOr } from '../store/context';
 import { Button, DropdownMenu, type MenuEntry, Tooltip, toast } from '../ui';
 import { CliMark } from '../ui/CliMark';
 import { placeOfChat } from './ChatRefLink';
+import { useResync } from '../store/resync';
 
 type Peer = ForkLinks['children'][number];
 
@@ -19,12 +20,13 @@ export function useForkLinks(sessionId: string | null): ForkLinks | null {
   const client = useClientOr();
   const [links, setLinks] = useState<ForkLinks | null>(null);
   const [nonce, setNonce] = useState(0);
+  const sync = useResync('linked-chats');
   useEffect(() => {
     if (!client || !sessionId) { setLinks(null); return; }
     let live = true;
     client.call('context.forks', { chatId: sessionId }).then((r) => { if (live) setLinks(r); }, () => { if (live) setLinks(null); });
     return () => { live = false; };
-  }, [client, sessionId, nonce]);
+  }, [client, sessionId, nonce, sync]);
   useEffect(() => (client && sessionId ? client.on('context.changed', (p) => { if (p.sessionId === sessionId) setNonce((n) => n + 1); }) : undefined), [client, sessionId]);
   return links;
 }

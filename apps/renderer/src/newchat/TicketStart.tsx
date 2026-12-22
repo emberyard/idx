@@ -7,6 +7,7 @@ import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { useLab } from '../store/labs';
 import { COMPOSER_CLEAR_EVENT, useNewChatText } from '../store/newChatText';
 import { Button, Tooltip } from '../ui';
+import { useCatchUp } from '../store/resync';
 
 /**
  * ticket 726 (Labs `integrations.jira-pr`): a New chat box that holds only a ticket key (PROJECT-123) offers to load that ticket. One click reads its
@@ -34,6 +35,7 @@ export function TicketStart() {
     client.call('jira.status', {}).then((r) => { if (alive) setStatus(r); }, () => { if (alive) setStatus(null); });
     return () => { alive = false; };
   }, [allowed, client]);
+  useCatchUp('jira-status', async () => { if (allowed) setStatus(await client.call('jira.status', {})); });
   useEffect(() => { setError(null); }, [key]);
   // The remembered key goes when the box no longer holds the ticket's text (cleared, replaced, abandoned).
   useEffect(() => {

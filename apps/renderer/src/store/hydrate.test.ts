@@ -3,7 +3,8 @@ import { getPreloadMock as pm } from '../test/preloadMock';
 import { HISTORY, PERF } from '#config';
 import { createFakeHost } from '../test/fakeHost';
 import { makeMessage, makeProfile, makeProject, makeSession, textPart } from '../test/fixtures';
-import { fullHistory, hydrate, loadMessages, loadOlderMessages, legacyStripPins, refresh } from './hydrate';
+import { fullHistory, hydrate, loadMessages, loadOlderMessages, legacyStripPins, storeSources } from './hydrate';
+import { runResync } from './resync';
 import { sidebarChats, stripOrder } from './selectors';
 import { adoptWindowState } from './reduce';
 import { makePermission } from '../test/fixtures';
@@ -37,7 +38,7 @@ it('hydrates window projects, sessions, attention, profiles and applies events',
 it('records boot failure', async () => {
   const host = createFakeHost({ 'project.list': () => { throw new Error('host down'); } });
   const store = createIdxStore('w1');
-  await hydrate(host, store);
+  (await hydrate(host, store))();
   expect(store.getState().boot).toEqual({ status: 'error', error: 'host down', detail: 'host down' });
 });
 
@@ -58,10 +59,12 @@ it('loads history with pending permissions and restores the window layout', asyn
   expect(store.getState().permissions.s1).toEqual([perm]);
 });
 
-it('refresh re-syncs without touching boot', async () => {
+it('a catch-up after a reconnect re-syncs without touching boot', async () => {
   const host = createFakeHost({ 'attention.list': () => [], 'session.list': () => [makeSession({ id: 'fresh', projectId: 'p1' })] });
   const store = createIdxStore('w1', { boot: { status: 'ready', error: null }, windowProjectIds: ['p1'] });
-  await refresh(host, store);
+  const offs = storeSources(host, store);
+  await runResync();
+  offs.forEach((off) => off());
   expect(store.getState().boot.status).toBe('ready');
   expect(store.getState().sessions.fresh).toBeDefined();
 });

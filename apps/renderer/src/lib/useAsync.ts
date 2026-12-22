@@ -1,4 +1,5 @@
-import { type DependencyList, useCallback, useEffect, useState } from 'react';
+import { type DependencyList, useCallback, useEffect, useRef, useState } from 'react';
+import { useCatchUp } from '../store/resync';
 import { plainError } from './plainError';
 
 /**
@@ -17,18 +18,27 @@ export interface AsyncState<T> {
 export function useAsync<T>(fn: () => Promise<T>, deps: DependencyList): AsyncState<T> {
   const [nonce, setNonce] = useState(0);
   const [state, setState] = useState<Omit<AsyncState<T>, 'retry'>>({ status: 'loading', data: null, error: null });
+  const latest = useRef(fn);
+  latest.current = fn;
+  const turn = useRef(0);
   useEffect(() => {
-    let live = true;
+    const mine = ++turn.current;
     setState((s) => ({ status: 'loading', data: s.data, error: null }));
     fn().then(
-      (data) => live && setState({ status: 'ready', data, error: null }),
-      (e: unknown) => live && setState({ status: 'error', data: null, error: errorMessage(e) }),
+      (data) => mine === turn.current && setState({ status: 'ready', data, error: null }),
+      (e: unknown) => mine === turn.current && setState({ status: 'error', data: null, error: errorMessage(e) }),
     );
     return () => {
-      live = false;
+      turn.current += 1;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [...deps, nonce]);
+  // ticket 1876: after a reconnect the same question is asked again, quietly: no loading state, and a failure keeps what is shown.
+  useCatchUp('async-read', async () => {
+    const mine = ++turn.current;
+    const data = await latest.current();
+    if (mine === turn.current) setState({ status: 'ready', data, error: null });
+  });
   const retry = useCallback(() => setNonce((n) => n + 1), []);
   return { ...state, retry };
 }

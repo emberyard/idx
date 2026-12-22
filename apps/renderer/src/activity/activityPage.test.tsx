@@ -1,3 +1,4 @@
+import { watchConnection } from '../store/resync';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { USAGE_ACTIVITY } from '#config';
@@ -481,21 +482,27 @@ describe('IDX-1629: All time counts every record the app knows, and the Whole Ma
 describe('IDX-1575: the page asks again by itself when the connection to the host comes back', () => {
   it('a call that failed while the connection was closed is asked again once it is open; the table returns without a click', async () => {
     let calls = 0;
-    const { store } = renderWithIdx(<ActivityPage />, { client: host({ 'usage.messages.activity': () => { calls += 1; if (calls === 1) throw new Error('Connection closed'); return led(result()); } }), state: { ...state, connection: 'closed' } });
+    const client = host({ 'usage.messages.activity': () => { calls += 1; if (calls === 1) throw new Error('Connection closed'); return led(result()); } });
+    watchConnection(client);
+    client.setStatus('closed');
+    renderWithIdx(<ActivityPage />, { client, state });
     const line = await screen.findByTestId('activity-usage-status');
     await waitFor(() => expect(line).toHaveAttribute('data-state', 'failed'));
     expect(line).toHaveTextContent('Could not refresh');
     expect(calls).toBe(1);
-    act(() => { store.setState({ connection: 'open' }); });
+    act(() => { client.setStatus('open'); });
     expect(await screen.findByTestId('activity-breakdown-table')).toBeInTheDocument();
     expect(calls).toBe(2);
     await waitFor(() => expect(screen.getByTestId('activity-usage-status')).toHaveAttribute('data-state', 'ready'));
   });
   it('a second failure after that stays with Try again (no loop)', async () => {
     let calls = 0;
-    const { store } = renderWithIdx(<ActivityPage />, { client: host({ 'usage.messages.activity': () => { calls += 1; throw new Error('Connection closed'); } }), state: { ...state, connection: 'closed' } });
+    const client = host({ 'usage.messages.activity': () => { calls += 1; throw new Error('Connection closed'); } });
+    watchConnection(client);
+    client.setStatus('closed');
+    renderWithIdx(<ActivityPage />, { client, state });
     await waitFor(() => expect(screen.getByTestId('activity-usage-status')).toHaveAttribute('data-state', 'failed'));
-    act(() => { store.setState({ connection: 'open' }); });
+    act(() => { client.setStatus('open'); });
     await waitFor(() => expect(calls).toBe(2));
     await waitFor(() => expect(screen.getByTestId('activity-usage-status')).toHaveAttribute('data-state', 'failed'));
     await new Promise((r) => setTimeout(r, 150));

@@ -116,7 +116,7 @@ import { TopBar } from '../shell/TopBar';
 import { WindowDrop } from '../shell/WindowDrop';
 import { Sidebar } from '../sidebar/Sidebar';
 import { IdxProvider, useActions, useClient, useIdx, useIdxStore } from '../store/context';
-import { hydrate, loadSessions, refresh } from '../store/hydrate';
+import { hydrate, loadSessions } from '../store/hydrate';
 import { acceptWindowPush, adoptFromMain } from '../store/adoptEcho';
 import { adoptWindowState } from '../store/reduce';
 import { projectLabel, windowTitle } from '../store/selectors';
@@ -191,16 +191,6 @@ function useHydration() {
     forgetHost(store);
     setNonce((n) => n + 1);
   }), [store]);
-  // After a reconnect (host restart or socket drop) quietly re-sync; the boot skeleton is not shown again.
-  const connection = useIdx((s) => s.connection);
-  const wasClosed = useRef(false);
-  useEffect(() => {
-    if (connection === 'closed') wasClosed.current = true;
-    else if (connection === 'open' && wasClosed.current) {
-      wasClosed.current = false;
-      void refresh(client, store);
-    }
-  }, [connection, client, store]);
   return () => setNonce((n) => n + 1);
 }
 

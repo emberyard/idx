@@ -8,6 +8,7 @@ import { useTheme } from '../theme/theme';
 import { lookById, lookForHome, useSettingsLook } from './look';
 import { labEntries, searchSettings, settingEntries, type SettingEntry, whereOf } from './settingsIndex';
 import { useSettingReveal } from './reveal';
+import { useCatchUp } from '../store/resync';
 
 export interface SettingResult { entry: SettingEntry; score: number; where: string; value: string | null }
 
@@ -28,6 +29,7 @@ export function useSettingSearch(query: string, limit: number, active: boolean):
     client.call('settings.get', {}).then((h) => { if (live) setHost(h ?? null); }, () => undefined);
     return () => { live = false; };
   }, [client, wanted, host]);
+  useCatchUp('setting-search', () => setHost(null));
   const entries = useMemo(() => [...settingEntries(), ...labEntries(labs?.features ?? [])], [labs]);
   return useMemo(() => {
     if (!wanted) return [];

@@ -7,6 +7,7 @@ import { useActions, useClient, useIdx } from '../store/context';
 import { projectLabel } from '../store/selectors';
 import { usePageColumn } from '../shell/pageFrame';
 import { Button, Card, EmptyState, PageHeader, Row, SkeletonList, Tabs, toast } from '../ui';
+import { useResync, useCatchUp } from '../store/resync';
 
 type GroupBy = 'chat' | 'type';
 
@@ -33,6 +34,7 @@ export function OutputsPage() {
       .catch(() => { if (live) setLoad({ status: 'failed', files: [] }); });
     return () => { live = false; };
   }, [client, forProject, opened, attempt]);
+  useCatchUp('outputs', async () => { setLoad({ status: 'ready', files: await client.call('output.list', forProject ? { projectId: forProject } : {}) }); });
 
   useEffect(() => {
     if (load.files.length === 0) { setSelected(null); return; }
@@ -43,6 +45,7 @@ export function OutputsPage() {
     });
   }, [load.files, focus]);
 
+  const previewSync = useResync('output-preview');
   useEffect(() => {
     if (!selected) { setPreview(null); return; }
     let live = true;
@@ -51,7 +54,7 @@ export function OutputsPage() {
       .then((p) => { if (live) setPreview({ status: 'ready', preview: p }); })
       .catch(() => { if (live) setPreview({ status: 'failed' }); });
     return () => { live = false; };
-  }, [client, selected]);
+  }, [client, selected, previewSync]);
 
   const groups = useMemo(() => groupFiles(load.files, by), [load.files, by]);
   const current = load.files.find((f) => f.id === selected) ?? null;

@@ -1,3 +1,4 @@
+import { registerSource } from '../store/resync';
 import { ACCOUNT_REFUSED, ACCOUNTS, LIMIT_VIEW, usageLimitLabel } from '#config';
 import { limitApplies, limitClockText, limitReached, limitResetText, limitUsed, limitWindowIdentity } from '@idx/protocol/limit-view';
 import { useEffect } from 'react';
@@ -35,18 +36,27 @@ const subscribed = new WeakSet<object>();
 export function startAccountMetaFeed(client: Pick<HostClient, 'call' | 'on'>): () => void {
   if (subscribed.has(client)) return () => undefined;
   subscribed.add(client);
-  void Promise.all([
-    client.call('account.details', {}).catch(() => []),
-    client.call('account.usage', {}).catch(() => []),
-    client.call('account.lastStatus', {}).catch(() => []),
-  ]).then(([details, usage, status]) => useAccountMeta.setState((s) => ({
-    status: { ...Object.fromEntries((Array.isArray(status) ? status : []).map((x) => [x.id, x])), ...s.status },
-    details: { ...Object.fromEntries((Array.isArray(details) ? details : []).map((d) => [d.accountId, d.details])), ...s.details },
-    usage: { ...Object.fromEntries((Array.isArray(usage) ? usage : []).map((u) => [u.accountId, u])), ...s.usage },
-    loaded: true,
-  })));
+  const load = async (current: () => boolean, soft: boolean): Promise<void> => {
+    const read = <T,>(call: Promise<T>): Promise<T | []> => (soft ? call.catch(() => [] as []) : call);
+    const [details, usage, status] = await Promise.all([
+      read(client.call('account.details', {})),
+      read(client.call('account.usage', {})),
+      read(client.call('account.lastStatus', {})),
+    ]);
+    if (!current()) return;
+    // At boot an event that already landed wins; after a reconnect the host's answer does (it is the newer one).
+    const merge = <T,>(had: T, got: T): T => (soft ? { ...got, ...had } : { ...had, ...got });
+    useAccountMeta.setState((s) => ({
+      status: merge(s.status, Object.fromEntries((Array.isArray(status) ? status : []).map((x) => [x.id, x]))),
+      details: merge(s.details, Object.fromEntries((Array.isArray(details) ? details : []).map((d) => [d.accountId, d.details]))),
+      usage: merge(s.usage, Object.fromEntries((Array.isArray(usage) ? usage : []).map((u) => [u.accountId, u]))),
+      loaded: true,
+    }));
+  };
+  void load(() => true, true);
+  const offSync = registerSource('account-meta', (current) => load(current, false));
   const off = client.on('account.usage', (u) => useAccountMeta.setState((s) => ({ usage: { ...s.usage, [u.accountId]: u } })));
-  return () => { subscribed.delete(client); off(); };
+  return () => { subscribed.delete(client); off(); offSync(); };
 }
 
 /** For settings pages that may render without the app's hydrate (tests): starts the feed when nothing has. */

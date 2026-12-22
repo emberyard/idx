@@ -10,6 +10,7 @@ import { useAccountCapabilities } from '../accounts/capabilities';
 import { chipModel, findModel, isDefaultModel, useChatAgent, useChatModels } from './models';
 import { DimmedChip } from './DimmedChip';
 import { type ChatCli, chatCli, featureState, standardEntry } from '../chat/cliFeatures';
+import { useResync } from '../store/resync';
 
 /*
  * ticket 202: effort, fast mode and output style of a Claude chat. Every control appears only where the CLI said the chat's model
@@ -90,6 +91,7 @@ export function EffortPicker({ compact = false, className, hideDimmed = false }:
 export function useChatOptionsInfo(sessionId: string | null, live: boolean): { styles: string[]; style: string | undefined; fast: { state?: 'off' | 'cooldown' | 'on' | undefined; reason?: string | undefined } } {
   const client = useClient();
   const [info, setInfo] = useState<{ styles: string[]; style: string | undefined; fast: { state?: 'off' | 'cooldown' | 'on' | undefined; reason?: string | undefined } }>({ styles: [], style: undefined, fast: {} });
+  const sync = useResync('chat-options');
   useEffect(() => {
     if (!sessionId || !live) return;
     let on = true;
@@ -97,7 +99,7 @@ export function useChatOptionsInfo(sessionId: string | null, live: boolean): { s
       if (on && r) setInfo({ styles: r.availableOutputStyles ?? [], style: r.outputStyle, fast: { state: r.fastModeState, reason: r.fastModeDisabledReason } });
     }, () => undefined);
     return () => { on = false; };
-  }, [client, sessionId, live]);
+  }, [client, sessionId, live, sync]);
   return info;
 }
 

@@ -5,6 +5,7 @@ import { preload } from '../host/preload';
 import type { Annotation } from '../host/rpc';
 import { useActions, useClient } from '../store/context';
 import { toast } from '../ui';
+import { useCatchUp } from '../store/resync';
 
 export interface AnnotateState {
   /** The mode is on: the page shows a highlight and a click picks. */
@@ -49,6 +50,7 @@ export function useAnnotate(projectId: string, tab: BrowserTab | null, enabled: 
       if (pageKeyRef.current === mine) setComments(rows);
     } catch { /* the list stays as it was */ }
   }, [client, enabled, pageKey, projectId]);
+  useCatchUp('page-comments', reload);
   useEffect(() => { void reload(); }, [reload]);
 
   const cancelPick = useCallback(() => {
