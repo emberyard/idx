@@ -1015,6 +1015,11 @@ export const Message = z.object({
   checkpointId: z.string().min(1).optional(),
   /** IDX-63: sent while a turn ran and not yet delivered to Claude (never stored; editable/cancellable). */
   queued: z.boolean().optional(),
+  /**
+   * ticket 1878: with `queued`: the agent never read this and nothing sends it by itself; it waits in its place for the person (Resume, Edit,
+   * Remove). `resumeAt` = it goes out on its own at that limit reset (the chat's continue-at-reset is set).
+   */
+  paused: z.object({ reason: z.string(), resumeAt: Timestamp.optional() }).optional(),
   /** IDX-199: how a queued message was sent: 'next' = folded in at the agent's next step, 'now' = cuts the response being written. */
   queuedAs: z.enum(['next', 'now']).optional(),
   /** ticket 1874: a user row's sender id (see `UserInput.clientId`). */
@@ -1191,18 +1196,10 @@ export const UserInput = z.object({
   via: z.enum(['phone']).optional(),
   /** ticket 1874: the sender's name for this message. The same one again for the same chat is the same message, never a second turn. Absent (older phones, tools): the host makes one. */
   clientId: z.uuid().optional(),
+  /** ticket 1878: the person pressed Resume: the paused message with this `clientId` is sent now. Without it the same id sends nothing. */
+  resume: z.boolean().optional(),
 });
 export type UserInput = z.infer<typeof UserInput>;
-
-/** IDX-199: a message that had not reached the agent when its chat stopped (crash, quit, CLI exit): handed back, never dropped. */
-export const ReturnedMessage = z.object({
-  id: Id,
-  text: z.string(),
-  images: z.array(z.string().min(1)),
-  reason: z.string(),
-  clientId: z.string().optional(),
-});
-export type ReturnedMessage = z.infer<typeof ReturnedMessage>;
 
 export const FileEntry = z.object({
   name: z.string(),

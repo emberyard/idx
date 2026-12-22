@@ -1193,8 +1193,8 @@ export const MESSAGE_RECORD = {
 } as const;
 
 export const SENDING = {
-  /** ticket 1868: a window not showing a chat waits this long before asking for its returned messages, so the window that shows it gets them. */
-  returnedElsewhereMs: 1000,
+  /** ticket 1878: how many removed paused messages the host keeps for Undo while it runs. */
+  removedKept: 50,
   names: { send: 'Send', sendNow: 'Send now', redirect: 'Redirect' },
   /** One plain line per behaviour that does not depend on the agent (tooltips, the Shortcuts guide). Per-agent wording: `sendingCopy(kind)`. */
   explain: {
@@ -1280,11 +1280,30 @@ export const SENDING = {
     answerBack: 'The question is still waiting. Your message is back in the message box.',
   },
   /** Why a message came back to the message box. */
+  /** ticket 1878: why a message the agent never read is paused in the chat. */
   returned: {
-    exited: 'The agent stopped before it read this message. It is back in the message box.',
-    restart: 'IDX closed before the agent read this message. It is back in the message box.',
+    exited: 'The agent stopped before it read this message.',
+    restart: 'IDX closed before the agent read this message.',
     /** IDX-839: a Stop from anywhere (phone, a chat's tools) is a real stop: what IDX held is not sent after it. */
-    stopped: 'The reply was stopped before the agent read this message. It is back in the message box.',
+    stopped: 'The reply was stopped before the agent read this message.',
+    limit: 'A usage limit was reached before the agent read this message.',
+  },
+  /** ticket 1878: the paused row and its actions. */
+  paused: {
+    label: 'Paused',
+    sendsAt: (when: string): string => `Paused · sends at ${when}`,
+    resume: 'Resume',
+    resumeAll: 'Resume all',
+    edit: 'Edit',
+    remove: 'Remove',
+    removed: 'Message removed',
+    undo: 'Undo',
+    undoFailed: 'Could not bring the message back.',
+    resumeFailed: 'Could not send it. It is still paused.',
+    /** The phone cannot name files on the Mac. */
+    picturesOnMac: 'Has pictures: resume or edit it on the Mac.',
+    /** Rows written by an older version ended with where the text went then. */
+    oldTail: ' It is back in the message box.',
   },
   /** IDX-839: Cancel on a waiting message always answers, including when it is too late. */
   withdraw: {
@@ -10551,8 +10570,6 @@ export const LIFECYCLE = {
   /** Local-storage key prefixes (one entry per chat, so windows never overwrite each other's). */
   draftKeyPrefix: 'idx.draft.',
   scrollKeyPrefix: 'idx.scroll.',
-  /** ticket 1868: text the host handed back for a chat that its message box has not taken in yet. */
-  returnedKeyPrefix: 'idx.returned.',
   /** Host start: the process list read to find a previous host's orphaned Claude CLIs is capped at this many bytes. */
   orphanScanMaxBytes: 16 * 1024 * 1024,
   /** Concurrent-edit hint: another chat in the same folder counts as "working at the same time" while working. */
@@ -12239,7 +12256,7 @@ export const INTERRUPT = {
   copy: {
     title: 'Stop this reply?',
     /** IDX-665: the confirm when messages are queued: Stop stops for real, so they come back to the box instead of running. */
-    titleQueued: (n: number) => (n === 1 ? 'Stop this reply? Your queued message comes back to the box.' : `Stop this reply? Your ${n} queued messages come back to the box.`),
+    titleQueued: (n: number) => (n === 1 ? 'Stop this reply? Your queued message stays in the chat, paused.' : `Stop this reply? Your ${n} queued messages stay in the chat, paused.`),
     stop: 'Stop', keepGoing: 'Keep going',
     /** IDX-1550: Esc on a running reply with nothing queued and "Stop with a single Esc" off used to do nothing at all; this one quiet line says what to press. */
     escNoStop: 'Esc does not stop a reply. Press ⌘. or Stop.',

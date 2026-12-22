@@ -209,10 +209,10 @@ describe('actions', () => {
     expect(host.calls).toEqual([{ method: 'session.send', params: { sessionId: 's1', text: 'next', clientId: expect.any(String), attachments: [] } }]);
     expect(store.getState().queued.s1 ?? []).toEqual([]);
   });
-  it('redirect interrupts then sends', async () => {
+  it('redirect is one send, so the text is never lost between two requests', async () => {
     const { host, actions } = setup('working');
     await actions.send({ text: 'stop that', attachments: [], mode: 'redirect' });
-    expect(host.calls.map((c) => c.method)).toEqual(['session.interrupt', 'session.send']);
+    expect(host.calls.map((c) => c.method)).toEqual(['session.send']);
   });
   it('newChat(prompt) quick-starts a chat, opens it here, selects the session and asks for composer focus', async () => {
     const { host, store, actions } = setup(null);

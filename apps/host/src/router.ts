@@ -809,8 +809,7 @@ export function registerCoreHandlers(
   server.handle('session.cancelQueued', (p) => s.sessions.cancelQueued(p.id, p.messageId));
   server.handle('session.promoteQueued', (p) => s.sessions.promoteQueued(p.id, p.messageId));
   server.handle('session.reorderQueued', (p) => s.sessions.reorderQueued(p.id, p.order));
-  server.handle('session.takeReturned', (p, client) => s.sessions.takeReturned(p.id, { keep: p.keep, from: client.clientId }));
-  server.handle('session.confirmReturned', (p, client) => { s.sessions.confirmReturned(p.ids, client.clientId); return ok; });
+  server.handle('session.restorePaused', (p) => s.sessions.restorePaused(p.id, p.messageId));
   server.handle('session.setPhoneAccess', (p) => s.sessions.setPhoneAccess(p.id, p.enabled));
   server.handle('session.phoneState', (p) => s.sessions.phoneState(p.id));
   server.handle('session.measured', (p) => s.sessions.measured(p.id));

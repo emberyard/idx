@@ -101,7 +101,7 @@ export function createSessionActions(client: HostClient, store: IdxStore, action
       retrying.set(store, inFlight);
       if (inFlight.has(sessionId)) return false;
       const textOf = (m: { parts: Array<{ type: string; text?: string }> }) => m.parts.flatMap((p) => (p.type === 'text' && p.text !== undefined ? [p.text] : [])).join('\n');
-      if (get().messages[sessionId]?.some((m) => m.queued === true && m.role === 'user' && textOf(m) === text)) return false;
+      if (get().messages[sessionId]?.some((m) => m.queued === true && !m.paused && m.role === 'user' && textOf(m) === text)) return false;
       const attachments: AttachmentRef[] = prompt.parts.flatMap((p) => (p.type === 'image' ? [{ path: p.path, kind: 'image' as const }] : []));
       inFlight.add(sessionId);
       return client.call('session.send', { sessionId, text, attachments }).then(() => true, (e: unknown) => {
@@ -112,12 +112,9 @@ export function createSessionActions(client: HostClient, store: IdxStore, action
     async stopTurn(sessionId) {
       // The host takes every queued message back (from any CLI, Grok's own queue included) and then stops the turn. Always through the host:
       // a message queued a moment ago may not have reached this window yet, and it must not run after a Stop either.
-      const r = await client.call('session.takeQueued', { sessionId, then: 'stop' }).catch((e: unknown) => {
+      await client.call('session.takeQueued', { sessionId, then: 'stop' }).catch((e: unknown) => {
         toast({ title: "Couldn't stop", description: e instanceof Error ? e.message : String(e), tone: 'error' });
-        return null;
       });
-      const back = (r?.returned ?? []).map((m) => [m.text, ...m.images.map((p) => `@${p}`)].filter((x) => x !== '').join('\n')).filter((t) => t.trim().length > 0);
-      if (back.length > 0) store.setState((s) => ({ composerPut: { key: sessionId, text: back.join('\n'), nonce: (s.composerPut?.nonce ?? 0) + 1 } }));
     },
     async sendQueuedNow(sessionId) {
       const r = await client.call('session.takeQueued', { sessionId, then: 'redirect' }).catch((e: unknown) => {

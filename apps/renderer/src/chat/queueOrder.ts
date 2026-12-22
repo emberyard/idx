@@ -8,7 +8,7 @@ import type { Message } from '../host/rpc';
 export interface QueueEntry { id: string; as: 'next' | 'now' }
 
 export const queueOf = (messages: readonly Message[] | undefined): QueueEntry[] =>
-  (messages ?? []).filter((m) => m.role === 'user' && m.queued === true).map((m) => ({ id: m.id, as: m.queuedAs === 'now' ? 'now' as const : 'next' as const }));
+  (messages ?? []).filter((m) => m.role === 'user' && m.queued === true && !m.paused).map((m) => ({ id: m.id, as: m.queuedAs === 'now' ? 'now' as const : 'next' as const }));
 
 /** A cheap, stable value to subscribe to (the ids and how each was sent), so a streaming delta never re-renders a queued bubble. */
 export const queueKey = (messages: readonly Message[] | undefined): string => queueOf(messages).map((q) => `${q.as === 'now' ? 'n' : 'x'}${q.id}`).join('|');

@@ -615,6 +615,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   let resetForResume: ((profileId: string) => number | undefined) | null = null;
   // A wait is armed only when the continue policy chooses to wait. The old switch no longer arms one by itself.
   const arming = { current: false };
+  let repaintPaused: (() => void) | null = null;
   const limitResume = new LimitResumeService({
     db, now, log: (m) => log(m),
     session: (id) => snoozeStore.getSession(id),
@@ -624,7 +625,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     send: (sessionId, text) => (sendForResume ? sendForResume(sessionId, text) : Promise.reject(new Error('chats are not ready'))),
     autoOn: () => arming.current,
     resetFor: (profileId) => resetForResume?.(profileId),
-    changed: (items) => deps.broadcast('limitResume.changed', { items }),
+    changed: (items) => { deps.broadcast('limitResume.changed', { items }); repaintPaused?.(); },
   });
   // IDX-1113: the update centre's agent rows (real app only, like the CLI pre-flights: a test host never reaches for the machine's CLIs). Reads versions; runs only when asked.
   const agentUpdates = options.claudePreflight ? new AgentUpdatesService({
@@ -960,7 +961,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     messages: (id) => snoozeStore.listMessages(id, { limit: 80 }),
     profiles: () => profiles.list(),
     setAccount: (id, profileId) => sessions.setAccount(id, profileId),
-    send: (id, text) => sessions.send(id, { text }),
+    send: async (id, text) => { const sent = await sessions.send(id, { text }); await sessions.resumeLimitPaused(id); return sent; },
     create: (input) => sessions.create(input),
     linkChats: (parentId, childId) => memory.linkFork(parentId, childId),
     addRow: (id, message) => sessions.addRow(id, message),
@@ -1856,7 +1857,9 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
       .filter((w) => w.status === 'rejected' && w.covered !== true && w.id !== 'overage' && w.resetsAt !== undefined && w.resetsAt > t).map((w) => w.resetsAt!);
     return ends.length > 0 ? Math.max(...ends) : undefined;
   };
-  sendForResume = (sessionId, text) => sessions.send(sessionId, { text });
+  // ticket 1878: a chat that continues at its reset then sends what was waiting when the limit hit.
+  sendForResume = async (sessionId, text) => { await sessions.send(sessionId, { text }); await sessions.resumeLimitPaused(sessionId); };
+  repaintPaused = () => { sessions.repaintPaused(); };
   phase('limit resume', () => { limitResume.start(); }, undefined);
   phase('agent updates', () => { agentUpdates?.start(); }, undefined);
   void sessions.refreshModelsIfStale();

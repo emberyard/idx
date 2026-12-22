@@ -10,7 +10,6 @@ import { startLabsFeed } from './labs';
 import { type Current, registerSource, registerTasks, type SyncTask, watchConnection } from './resync';
 import { AGENT_CHOICE_LABEL, AGENT_PRESENCE, CHAT_STOP, HISTORY, RESYNC, SEARCH, SENDING } from '#config';
 import { toast } from '../ui/Toast';
-import { draftMemory, returnedMemory } from './restoreMemory';
 import { foldMemory } from './foldMemory';
 import { detailsMemory } from '../details/detailsMemory';
 import { preloadMarkdown } from '../chat/LazyMarkdown';
@@ -318,13 +317,12 @@ export function storeSources(client: HostClient, store: IdxStore): Array<() => v
     read('limit-resume', () => client.call('limitResume.list', {}), (list) => set({ resumeAt: Object.fromEntries(list.map((x) => [x.sessionId, x])) })),
     read('live-chats', () => client.call('session.liveIds', {}), (ids) => { if (Array.isArray(ids)) set({ live: Object.fromEntries(ids.map((id) => [id, true as const])), liveKnown: true }); }),
     read('chat-agents', () => client.call('chatAgents.list', {}), (items) => { if (Array.isArray(items)) set({ chatAgents: chatAgentsMap(items) }); }),
-    // Who has what open, then (as at boot) what the host gave back goes to the message box of the window showing that chat.
+    // Who has what open.
     registerSource('windows', async (current) => {
       const windows = await client.call('window.list', {});
       const views = await client.call('view.list', {});
       if (!current()) return;
       set({ openByWindow: Object.fromEntries(windows.filter((w) => w.kind !== 'view').map((w) => [w.id, [...w.projectIds]])), views: Object.fromEntries(views.map((v) => [v.id, v])) });
-      if (store.getState().windowKind !== 'view') askReturned(client, store);
     }),
     registerSource('compare-runs', () => loadTryRuns(client)),
     registerSource('claude-defaults', () => syncClaudeDefaults(client, store)),
@@ -427,69 +425,6 @@ export function noteAutoStops(batch: readonly SessionEvent[]): void {
   toast({ title: CHAT_STOP.copy.tipTitle, description: CHAT_STOP.copy.tipDetail });
 }
 
-/**
- * ticket 199: a message that never reached the agent (its CLI went away, the app closed, it refused) is never lost: the host keeps it
- * until a window asks, then it goes back into that chat's message box (before anything typed since) with a note saying why.
- */
-export async function takeReturned(client: HostClient, store: IdxStore, sessionId?: string): Promise<void> {
-  try {
-    // ticket 1874: read and keep: the host forgets them only once this window has them saved (`confirmReturned` below).
-    const groups = await client.call('session.takeReturned', { ...(sessionId ? { id: sessionId } : {}), keep: true });
-    const activeSessionId = selectActiveSessionId(store.getState());
-    let shown: { sessionId: string; text: string } | null = null;
-    let active: { sessionId: string; text: string } | null = null;
-    for (const g of groups) {
-      if (g.messages.length === 0) continue;
-      const text = g.messages.map((m) => [m.text, ...m.images.map((p) => `@${p}`)].filter((x) => x !== '').join('\n')).join('\n\n');
-      // Written down first: a chat that is not open, or a window that closes, still finds it.
-      const saved = draftMemory.get(g.sessionId);
-      const parked = store.getState().composerDrafts[g.sessionId];
-      const before = parked ?? saved?.text ?? '';
-      // "check" inside "please check the logs" is still a new message. Skip only an exact copy, or one already prepended.
-      if (!(before === text || before.startsWith(`${text}\n`))) draftMemory.set(g.sessionId, { text: before.trim() ? `${text}\n${before}` : text, attachments: saved?.attachments ?? [] }, true);
-      // ticket 1868: each chat keeps its own entry until its box, in whichever window, has taken it in.
-      const kept = returnedMemory.add(g.sessionId, text);
-      // ticket 1874: the text is in the box now, so a copy of it shown as a bubble leaves.
-      const ids = new Set(g.messages.flatMap((m) => (m.clientId ? [m.clientId] : [])));
-      if (ids.size > 0) store.setState((s) => ({ outgoing: [...ids].reduce((map, id) => removeOutgoing(map, g.sessionId, id), s.outgoing) }));
-      // Not saved (storage full or blocked): not confirmed, so the host still has it. An older host has no such call.
-      if (kept) void client.call('session.confirmReturned', { ids: g.messages.map((m) => m.id) }).catch(() => undefined);
-      const put = { sessionId: g.sessionId, text };
-      if (shownHere(store.getState(), g.sessionId)) shown = put;
-      if (g.sessionId === activeSessionId) active = put;
-      const reason = g.messages[0]!.reason;
-      toast({ title: g.messages.length === 1 ? "A message didn't reach the agent" : `${g.messages.length} messages didn't reach the agent`, description: reason, tone: 'warning' });
-    }
-    const chosen = active ?? shown;
-    if (chosen) store.setState((s) => ({ composerPut: { key: chosen.sessionId, text: chosen.text, nonce: (s.composerPut?.nonce ?? 0) + 1 } }));
-  } catch {
-    // The host is unreachable right now; the messages stay there for the next ask.
-  }
-}
-
-/** ticket 1868: true when this window has that chat on screen (the chat in front, or one of its columns). */
-function shownHere(s: IdxState, sessionId: string): boolean {
-  const pid = s.activeProjectId;
-  if (!pid || (s.activeSessionByProject[pid] !== sessionId && !s.columns[pid]?.slots.includes(sessionId))) return false;
-  return poppedSession(s, pid, sessionId) === null;
-}
-
-/**
- * ticket 1868: the host hands a returned message out once. With other windows open, the one showing the chat asks at once and the rest wait,
- * so the text and its notice land where the person is looking. With no window showing it, the text waits in that chat's draft.
- */
-function askReturned(client: HostClient, store: IdxStore, sessionId?: string): void {
-  const s = store.getState();
-  const others = Object.keys(s.openByWindow).some((w) => w !== s.windowId) || Object.keys(s.views).length > 0;
-  if (!others || (sessionId !== undefined && shownHere(s, sessionId))) { void takeReturned(client, store, sessionId); return; }
-  if (sessionId === undefined) {
-    const pid = s.activeProjectId;
-    const here = pid ? [s.activeSessionByProject[pid], ...(s.columns[pid]?.slots ?? [])] : [];
-    for (const id of new Set(here)) if (id && shownHere(s, id)) void takeReturned(client, store, id);
-  }
-  setTimeout(() => { void takeReturned(client, store, sessionId); }, SENDING.returnedElsewhereMs);
-}
-
 /** ticket 698: the host's snooze list by chat id. */
 const snoozeMap = (items: readonly Snooze[]): Record<string, Snooze> => Object.fromEntries(items.map((x) => [x.sessionId, x]));
 /** ticket 1399: the host's list grouped by chat. */
@@ -517,8 +452,6 @@ export async function hydrate(client: HostClient, store: IdxStore): Promise<() =
       const projectId = here.sessions[ev.sessionId]?.projectId ?? null;
       if (!acceptTileDelta(ev, here.view, useTilesStore.getState().layout, projectId)) return;
       events.push(ev);
-      // ticket 199: a message the agent never read comes back to the message box (the host keeps it until a window takes it).
-      if (ev.type === 'message_returned') askReturned(client, store, ev.sessionId);
     }),
     client.on('attention.changed', ({ items }) => set({ attention: items })),
     client.on('snooze.changed', ({ items }) => set({ snoozes: snoozeMap(items) })),
@@ -692,8 +625,6 @@ export async function hydrate(client: HostClient, store: IdxStore): Promise<() =
       }
     }
     set({ boot: READY });
-    // ticket 199: messages typed before a crash or quit that never reached an agent are back in their chat's message box.
-    if (get().windowKind !== 'view') askReturned(client, store);
     // Ticket 1382: a window that opened after the carry-on pass still gets its one notice.
     if (get().windowKind !== 'view') void client.call('session.restartCarriedOn', {}).then((c) => showCarriedOn(c, openActive), () => undefined);
     // Ticket 1387: an agent hidden in the model picker before becomes switched off, once (an older host without the setting: nothing).

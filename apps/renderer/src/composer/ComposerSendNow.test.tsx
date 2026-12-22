@@ -96,12 +96,11 @@ describe('ticket 199: Send, Send now and Redirect on a working Claude chat', () 
     const item = within(await screen.findByRole('menu')).getByRole('menuitem', { name: new RegExp(SENDING.names.sendNow) });
     expect(item).toHaveAttribute('aria-disabled', 'true');
   });
-  it('⌘↵ redirects: stops the turn, then sends with delivery "redirect"', async () => {
+  it('⌘↵ redirects: one send with delivery "redirect"', async () => {
     const { user, client } = renderWithIdx(<Composer />, { state: state('working') });
     await user.type(box(), 'stop that{Meta>}{Enter}{/Meta}');
-    expect(calls(client.calls).map((c) => c.method)).toEqual(['session.interrupt', 'session.send']);
-    expect(calls(client.calls)[0]).toMatchObject({ params: { sessionId: 's1', redirect: true } });
-    expect(calls(client.calls)[1]).toMatchObject({ params: { delivery: 'redirect' } });
+    expect(calls(client.calls).map((c) => c.method)).toEqual(['session.send']);
+    expect(calls(client.calls)[0]).toMatchObject({ params: { sessionId: 's1', delivery: 'redirect' } });
   });
   it('on an idle chat ⌃↵ is just Send: no delivery flag', async () => {
     const { user, client } = renderWithIdx(<Composer />, { state: state('idle') });

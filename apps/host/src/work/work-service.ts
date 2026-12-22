@@ -108,7 +108,7 @@ export class WorkService {
       if (event !== 'session.event') return;
       const p = payload as { sessionId?: string; event?: { type?: string } };
       // A streamed word changes nothing here; a stored message moves the chat's last activity, a status or row change moves its state, title or archive.
-      if (p.event?.type === 'message' || p.event?.type === 'message_removed' || p.event?.type === 'message_returned') this.rev++;
+      if (p.event?.type === 'message' || p.event?.type === 'message_removed') this.rev++;
       if (!p.sessionId || (p.event?.type !== 'status' && p.event?.type !== 'session')) return;
       this.rev++;
       if (!this.d.db.prepare('SELECT 1 FROM work_item_chats WHERE session_id = ? LIMIT 1').get(p.sessionId)) return;

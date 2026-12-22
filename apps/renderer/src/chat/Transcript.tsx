@@ -322,7 +322,7 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
           <FollowContext.Provider value={follow}>
           {(() => {
             // Queued messages are always the trailing items; the live line sits between the steps and them.
-            const firstQueued = windowed.findIndex((it) => it.kind === 'user' && it.queued);
+            const firstQueued = windowed.findIndex((it) => it.kind === 'user' && it.queued && !it.paused);
             const split = firstQueued < 0 ? windowed.length : firstQueued;
             // Ticket 1659: the fold of old failed sends sits directly above the last user row of the host's turns.
             const lastUserId = windowed.findLast((it) => it.kind === 'user' && !it.queued)?.id ?? null;
