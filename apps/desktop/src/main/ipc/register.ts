@@ -55,7 +55,7 @@ export interface IpcDeps {
   openExternal(url: string): Promise<void>;
   /** IDX-314: local notification at a time (absent in tests that predate it). */
   /** IDX-636: a window's Needs you list for the Dock badge. */
-  attention?: { report(windowId: string, sessionIds: readonly string[]): void };
+  attention?: { report(windowId: string, sessionIds: readonly string[]): void; looked?(): void };
   reminders?: { set(r: { key: string; at: number; title: string; body: string; projectId?: string | undefined; sessionId?: string | undefined }): boolean; cancel(key: string): void };
   pickFolder(windowId: string, opts?: PickFolderOptions): Promise<string | null>;
   /** ticket 304: save text the user chose a place for (Desktop first); never overwrites without the dialog's own confirmation. */
@@ -166,6 +166,7 @@ export function registerIpc(ipc: IpcLike, d: IpcDeps): void {
     // v0.1.6: a new front project (a new chat, Home) takes the page off screen even if the panel's hide never comes.
     const front = d.windows.getState(id);
     if (front) d.browser.onWindowFront(id, front.activeProjectId);
+    d.attention?.looked?.(); // IDX-1883: the chat in front no longer needs its notice
   });
   handle(IPC.windowMoveProject, (e, [projectId, to, opts]) => { who(e); return d.windows.moveProject(projectId, to, opts?.unlock === true ? { unlock: true } : {}); });
   handle(IPC.windowMoveToDisplay, (e, [projectId]) => d.windows.moveToOtherDisplay(projectId, who(e)));

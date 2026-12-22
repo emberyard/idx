@@ -21,7 +21,7 @@ import { RecoveryController } from './recovery';
 import { windowBackground } from '@idx/tokens';
 import { IPC } from '../shared/ipc';
 import { DockMenuController, type DockAction, type DockRow } from './attention/dock-menu';
-import { bounceDock, setDockBadge, setDockMenu, showNotification } from './attention/electron';
+import { bounceDock, deliveredNotifications, setDockBadge, setDockMenu, showNotification, withdrawNotification } from './attention/electron';
 import { createReminders } from './attention/reminders';
 import { PhoneFindNotice } from './attention/phone-find-notice';
 import { menuChats, needsCount } from './attention/menu-bar';
@@ -805,6 +805,8 @@ async function main(): Promise<void> {
     setBadge: setDockBadge,
     setDock: (waiting) => dock.update({ waiting }),
     notify: showNotification,
+    withdraw: withdrawNotification,
+    delivered: deliveredNotifications,
     viewing: () => windows.viewing(),
     prefs: () => host.notifyPrefs(),
     windowIds: () => windows.describe().map((w) => w.id),
@@ -820,6 +822,8 @@ async function main(): Promise<void> {
     appName: IDENTITY.notificationTitle,
     log: createLogger('attention'),
   });
+  host.onChatFinished((n) => { void attention.finished(n); });
+  app.on('browser-window-focus', () => { attention.looked(); });
 
   const menuBar = startMenuBar({
     working: () => host.workingCount(),
@@ -1054,7 +1058,7 @@ async function main(): Promise<void> {
       },
       openExternal: (url) => shell.openExternal(url),
       reminders,
-      attention: { report: (windowId, ids) => attention.report(windowId, ids) },
+      attention: { report: (windowId, ids) => attention.report(windowId, ids), looked: () => attention.looked() },
       pickFolder: (windowId, opts) => pickFolder(factory.browserWindow(windowId), opts),
       saveTextFile: (windowId, name, text) => saveTextFile(factory.browserWindow(windowId), name, text),
       lastScreenshot: lastScreenshotPath,

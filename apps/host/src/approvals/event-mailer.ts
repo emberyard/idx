@@ -57,7 +57,9 @@ export class EventMailer {
   /** Every host broadcast passes here. A torn payload (no chat id, no event object) is ignored: it must not email or throw. */
   observe(event: string, payload: unknown): void {
     try {
-      if (event !== 'session.event' || typeof payload !== 'object' || payload === null) return;
+      if (typeof payload !== 'object' || payload === null) return;
+      if (event === 'chat.finished') { this.#onFinished(payload as { sessionId?: unknown; tookMs?: unknown }); return; }
+      if (event !== 'session.event') return;
       const p = payload as { sessionId?: unknown; event?: unknown };
       const ev = p.event;
       if (typeof p.sessionId !== 'string' || p.sessionId === '' || typeof ev !== 'object' || ev === null) return;
@@ -80,12 +82,19 @@ export class EventMailer {
   #onStatus(sessionId: string, status: string): void {
     const now = this.d.now();
     if (status === 'working') { if (!this.#started.has(sessionId)) this.#started.set(sessionId, now); return; }
-    if (status !== 'done' && status !== 'error') { if (status === 'idle') this.#started.delete(sessionId); return; }
+    if (status !== 'error') { if (status === 'done' || status === 'idle') this.#started.delete(sessionId); return; }
     const began = this.#started.get(sessionId);
     this.#started.delete(sessionId);
-    if (began === undefined) return;
-    const outcome: Outcome = status === 'done' ? 'finished' : 'failed';
-    const tookMs = now - began;
+    if (began !== undefined) this.#queue(sessionId, 'failed', now - began);
+  }
+
+  /** IDX-1883: "finished" comes from the one owed notice (per message the person sent), with the time since that message. */
+  #onFinished(p: { sessionId?: unknown; tookMs?: unknown }): void {
+    if (typeof p.sessionId === 'string' && p.sessionId !== '' && typeof p.tookMs === 'number') this.#queue(p.sessionId, 'finished', p.tookMs);
+  }
+
+  #queue(sessionId: string, outcome: Outcome, tookMs: number): void {
+    const now = this.d.now();
     if (!this.#on(outcome === 'finished' ? 'emailChatFinished' : 'emailChatFailed')) return;
     if (tookMs < EV.minRunMs) return;
     if (this.d.focused()) return;
