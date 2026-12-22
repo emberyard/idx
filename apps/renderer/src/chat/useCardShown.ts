@@ -1,3 +1,4 @@
+import { CALM_SCREEN } from '@idx/protocol/config-calm-screen';
 import { useIsAntigravityChat } from '../antigravity/AntigravityChat';
 import { useEmptyChat } from '../app/useEmptyChat';
 import { useCalmScreen } from '../store/calmScreen';
@@ -16,3 +17,7 @@ export function useCardShown(sessionId: string | null): boolean {
   const agy = useIsAntigravityChat(sessionId);
   return calm && sessionId !== null && !empty && !terminal && !agy;
 }
+
+/** ticket 1872: the text column moves over for a card that stands beside it: below `noPadFrom`, and always with the Full chat width. */
+export const cardTakesRoom = (columnWidth: number, drawn: string): boolean =>
+  columnWidth >= CALM_SCREEN.card.besideFrom && (columnWidth < CALM_SCREEN.card.noPadFrom || drawn === 'full');

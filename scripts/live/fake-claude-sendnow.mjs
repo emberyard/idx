@@ -4,7 +4,8 @@
 // binary, SDK 0.3.296, behind a local fake API: `priority: 'next'` waits for the running tool and is read in the SAME turn;
 // `priority: 'now'` cuts a reply being written at once, but lets a running tool finish; a pending approval is dismissed
 // (never approved); an interrupt kills the running tool). Prompts: `!long` (a tool call that runs $FAKE_TOOL_MS, default
-// 6000), `!stream` (a reply written over $FAKE_STREAM_MS, default 8000), `!ask` (a Bash approval the user must answer);
+// 6000), `!stream` (a reply written over $FAKE_STREAM_MS, default 8000), `!ask` (a Bash approval the user must answer),
+// `!silent:<ms>` (one step that returns at once, then the agent says nothing for that long with no tool open);
 // anything else answers at once. Ticket 347 adds `!agents` (three parallel sub-agents that start together, show a progress line and
 // end at 3, 6 and 9 s; then the parent answers) and `!bg` (a background shell that starts, the turn answers and ends at once, and the shell
 // runs on for $FAKE_BG_MS, default 8000, then reports done). Every step is appended to $FAKE_CLAUDE_LOG. Never signs in, never calls a model.
@@ -124,6 +125,11 @@ function startTurn(m) {
     end('done', body);
   } else if (prompt.startsWith('!long')) {
     longTool(t, end, 'sleep 6', 'long step', Number(/^!long:(\d+)/.exec(prompt)?.[1] ?? TOOL_MS)); // `!long:100000` runs that many ms (ticket 347: the no-output hint)
+  } else if (prompt.startsWith('!silent')) {
+    const id = `toolu_${randomUUID()}`;
+    assistant([{ type: 'text', text: 'Looking first.' }, { type: 'tool_use', id, name: 'Bash', input: { command: 'ls', description: 'quick look' } }]);
+    toolResult(id, 'ok');
+    t.timer = setTimeout(() => { assistant([{ type: 'text', text: 'done after the silence' }]); end('done', 'done after the silence'); }, Number(/^!silent:(\d+)/.exec(prompt)?.[1] ?? TOOL_MS));
   } else if (prompt.startsWith('!agents')) {
     t.phase = 'tool';
     const ids = ['one', 'two', 'three'].map((n) => ({ n, id: `toolu_ag_${n}`, task: `ag-${n}` }));

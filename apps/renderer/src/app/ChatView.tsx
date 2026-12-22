@@ -1,6 +1,6 @@
 import { CALM_SCREEN } from '@idx/protocol/config-calm-screen';
 import { FactsCard } from '../chat/FactsCard';
-import { useCardShown } from '../chat/useCardShown';
+import { cardTakesRoom, useCardShown } from '../chat/useCardShown';
 import { useCalmSeen } from '../store/calmScreen';
 import { useElementWidth } from '../lib/useElementWidth';
 import { FOLDER_DROP, RENDERER } from '#config';
@@ -200,7 +200,7 @@ export function ChatView() {
   // space above; a chat docks it. On Home the space below holds the recents.
   const facts = cardShown && !centred;
   const factsBeside = facts && (columnWidth ?? 0) >= CALM_SCREEN.card.besideFrom;
-  const factsPad = factsBeside && (columnWidth ?? 0) < CALM_SCREEN.card.noPadFrom ? { paddingRight: CALM_SCREEN.card.width + 12 } : undefined;
+  const factsPad = facts && cardTakesRoom(columnWidth ?? 0, widthFrame.drawn) ? { paddingRight: CALM_SCREEN.card.width + 12 } : undefined;
   if (openTryId) return <div data-placement="dock" className="relative flex min-h-0 flex-1 flex-col"><TryPage runId={openTryId} /></div>;
   if (popped) return <div className="flex min-h-0 flex-1 flex-col"><PoppedOutStub view={popped} /></div>;
   if (agyChat && projectId && sessionId) {

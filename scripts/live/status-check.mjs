@@ -14,7 +14,7 @@
 //   4. a message queued during a turn shows its own "Queued · …" line and is not counted again on the status line (IDX-839);
 //   6. (IDX-400) Labs Follow mode on: the running block opens by itself, at most one step open, a wheel pauses it.
 //   7. (IDX-1870) a window reload mid-command: the running step stays, no "No answer yet" card past the silence limit, nothing doubled.
-//   5. a tool silent for 100 s: after 15 s "last output Ns ago", after 90 s "No activity for 1m …" with Keep waiting / Stop / Diagnostics; Stop
+//   5. an agent silent for 100 s with no tool open: after 30 s "quiet", after 90 s "No activity for 1m …" with Keep waiting / Stop / Diagnostics; Stop (a silent running command keeps its running words)
 //      stops the turn and the line goes.
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -117,41 +117,67 @@ try {
   check('2 the line is gone when the turn ends, and never showed while idle', (await line()) === null && lies(s2).length === 0, lies(s2).slice(0, 2));
   await M.shot(join(OUT, 'parallel-agents.png'));
 
-  // ---------- 3. a background task after the turn (ticket 393: the Background work list says it, the live line no longer repeats it) ----------
-  // IDX-1599 (#1573) / IDX-1600 (#1591): the thread has no Background block. The ONE status line above the message box counts it ("1 background job" + Open), and Open shows the job in the Work tab of Details.
-  const strip = () => M.eval(`(() => { const s = document.querySelector('[data-testid=status-line]'); return s ? { header: s.getAttribute('aria-label') ?? '', text: s.innerText.replace(/\\s+/g, ' ') } : null; })()`);
-  const bgw = await chat();
-  await openChat(bgw.id);
-  await send(bgw, '!bg start');
-  const s3 = await watch(bgw, async (x) => x.status !== 'working' && x.extra !== null && /\b1 background job\b/.test(x.extra.header ?? '') && x.t > 1500, 30000, strip);
-  const bgSamples = s3.filter((x) => x.extra !== null);
-  check('3 after the turn the chat is idle and the one status line says 1 background job', bgSamples.length > 2 && ['idle', 'done'].includes(bgSamples.at(-1).status) && /\b1 background job\b/.test(bgSamples.at(-1).extra.header), bgSamples.at(-1));
-  await M.eval(`document.querySelector('[data-testid=status-line] [data-status-open]')?.click()`);
-  await until('work list open', () => M.eval(`!!document.querySelector('[data-bg-region]')`), 8000).catch(() => undefined);
-  const opened = { text: await M.eval(`document.querySelector('[data-bg-region]')?.innerText.replace(/\\s+/g, ' ') ?? ''`) };
-  // IDX-955: #733 (IDX-884): a dev server row shows a short plain name; the full sentence/command is in the hover.
-  const hoverFull = await M.eval(`[...document.querySelectorAll('[data-bg-region] [title], [data-bg-region] [aria-description]')].some((e) => /npm run dev/.test(e.getAttribute('title') || e.getAttribute('aria-description') || ''))`);
-  check('3 opening the Work list shows the short job name (Dev server), the command in its hover', /Dev server/.test(opened?.text ?? '') && hoverFull, { opened, hoverFull });
-  check('3 the live line does not repeat it', bgSamples.every((x) => x.line === null || x.line.kind !== 'background'), bgSamples.find((x) => x.line?.kind === 'background'));
-  await until('background task ended', async () => !/background job/.test((await strip())?.header ?? ''), 20000).catch(() => undefined);
-  check('3 the background count goes from the status line when the task ends', !/background job/.test((await strip())?.header ?? '') && (await line()) === null);
+  // ---------- 3. a background task after the turn (ticket 393: the job's own place says it, the live line no longer repeats it) ----------
+  // ticket 1796: the job is the header chip "1 job" (Calmer screen off) or a row of the At a glance card (on). The status line above the box speaks of helpers only.
+  const jobPlace = (calm) => M.eval(calm
+    ? `(() => { const r = [...document.querySelectorAll('[aria-label="At a glance"] [data-facts-running]')]; return r.length ? { count: r.length, text: r.map((x) => x.innerText.replace(/\\s+/g, ' ')).join(' | ') } : null; })()`
+    : `(() => { const c = document.querySelector('[data-testid=jobs-chip]'); return c ? { count: Number(/^(\\d+)/.exec(c.innerText.trim())?.[1] ?? 0), text: c.getAttribute('aria-label') ?? '' } : null; })()`);
+  const statusLineText = () => M.eval(`document.querySelector('[data-testid=status-line]')?.innerText ?? ''`);
+  async function backgroundJob(n, calm) {
+    const bgw = await chat();
+    await openChat(bgw.id);
+    await send(bgw, '!bg start');
+    const s3 = await watch(bgw, async (x) => x.status !== 'working' && x.extra.job !== null && x.t > 1500, 30000, async () => ({ job: await jobPlace(calm), status: await statusLineText() }));
+    const last = s3.at(-1);
+    const where = calm ? 'the card lists' : 'the header chip counts';
+    check(`${n} after the turn the chat is idle and ${where} the one background job, by its short name`, ['idle', 'done'].includes(last.status) && last.extra.job?.count === 1 && /Dev server/.test(last.extra.job.text), last);
+    check(`${n} the status line above the box and the live line do not repeat it`, s3.every((x) => !/background job/.test(x.extra.status) && (x.line === null || x.line.kind !== 'background')), s3.find((x) => /background job/.test(x.extra.status) || x.line?.kind === 'background'));
+    if (!calm) {
+      await M.eval(`document.querySelector('[data-testid=jobs-chip]')?.click()`);
+      await until('work list open', () => M.eval(`!!document.querySelector('[data-bg-region]')`), 8000).catch(() => undefined);
+      const opened = await M.eval(`document.querySelector('[data-bg-region]')?.innerText.replace(/\\s+/g, ' ') ?? ''`);
+      // ticket 884: a dev server row shows a short plain name; the full command is in the hover.
+      const hoverFull = await M.eval(`[...document.querySelectorAll('[data-bg-region] [title], [data-bg-region] [aria-description]')].some((e) => /npm run dev/.test(e.getAttribute('title') || e.getAttribute('aria-description') || ''))`);
+      check(`${n} a click on the chip opens the Work list with the short job name, the command in its hover`, /Dev server/.test(opened) && hoverFull, { opened, hoverFull });
+    }
+    await until('background task ended', async () => (await jobPlace(calm)) === null ? true : null, 20000).catch(() => undefined);
+    check(`${n} the job goes when the task ends`, (await jobPlace(calm)) === null && (await line()) === null, await jobPlace(calm));
+  }
 
   // ---------- 5. silent for 100 s ----------
-  const z = await chat();
-  await openChat(z.id);
-  await send(z, '!long:100000 silent');
-  const s5 = await watch(z, async (x) => x.line?.quiet === 'quiet', 120000);
-  const age = s5.find((x) => x.line?.quiet === 'age');
-  const quiet = s5.at(-1);
-  // The quiet mark is the word "quiet" after the step clock ("long step · 31s · quiet"), still inside the 30s window.
-  check('5 after ~30 s of silence the line says "quiet Ns"', !!age && /quiet/.test(age.line.all) && /long step|^Working/.test(age.line.all) && age.t > 27000 && age.t < 37000, age?.line);
-  check('5 after 90 s: "No activity for 1m …", with Stop beside it (IDX-839: plus Keep waiting and Diagnostics)', quiet.line?.quiet === 'quiet' && /No activity for 1m \d+s/.test(quiet.line.all) && /Keep waiting/.test(quiet.line.all) && quiet.line.stop && quiet.t > 88000 && quiet.t < 100000, quiet.line);
-  check('5 the words a screen reader hears name the step, not the clock', /^(long step|Working)/.test(quiet.line?.spoken ?? '') && !/\d+s/.test((quiet.line?.spoken ?? '').split('. ')[0]), quiet.line?.spoken);
-  await M.shot(join(OUT, 'no-output.png'));
-  await M.eval(`[...document.querySelectorAll('[data-testid=live-status] button')].find((b) => /Stop/.test(b.innerText))?.click()`);
-  await until('stopped', async () => (await hostStatus(z)) !== 'working', 15000);
-  await until('stopped line gone', async () => (await line()) === null ? true : null, 4000);
-  check('5 Stop stops the turn and the line goes', (await line()) === null);
+  // ticket 1656: a running command that prints nothing is running work, never "No activity". The hints are for an agent silent with no tool open.
+  async function silence(n) {
+    const busy = await chat();
+    await openChat(busy.id);
+    await send(busy, '!long:130000 busy command');
+    const z = await chat();
+    await openChat(z.id);
+    await send(z, '!silent:100000');
+    const s5 = await watch(z, async (x) => x.line?.quiet === 'quiet', 120000);
+    const age = s5.find((x) => x.line?.quiet === 'age');
+    const quiet = s5.at(-1);
+    // The quiet mark is "quiet Ns" after the step clock, from 30 s of silence.
+    check(`${n} after ~30 s of silence the line says "quiet"`, !!age && /\bquiet\b/.test(age.line.all) && /^Working/.test(age.line.all) && age.t > 27000 && age.t < 37000, age?.line);
+    check(`${n} after 90 s: "No activity for 1m …", with Stop beside it (ticket 839: plus Keep waiting and Diagnostics)`, quiet.line?.quiet === 'quiet' && /No activity for 1m \d+s/.test(quiet.line.all) && /Keep waiting/.test(quiet.line.all) && quiet.line.stop && quiet.t > 88000 && quiet.t < 100000, quiet.line);
+    check(`${n} the words a screen reader hears name the step, not the clock`, /^Working/.test(quiet.line?.spoken ?? '') && !/\d+s/.test((quiet.line?.spoken ?? '').split('. ')[0]), quiet.line?.spoken);
+    await M.shot(join(OUT, `no-output-${n}.png`));
+    // ticket 1872: beside the stalled line the running turn's step toggle (calmer screen) keeps its whole words.
+    const cut = await M.eval(`(() => { const l = document.querySelector('[data-turn-fold=live] [data-work-label]'); return l ? l.scrollWidth - l.clientWidth : 0; })()`);
+    check(`${n} the step count beside the stalled line is not squeezed`, cut <= 1, { cut });
+    await M.eval(`[...document.querySelectorAll('[data-testid=live-status] button')].find((b) => /Stop/.test(b.innerText))?.click()`);
+    await until('stopped', async () => (await hostStatus(z)) !== 'working', 15000);
+    await until('stopped line gone', async () => (await line()) === null ? true : null, 4000);
+    check(`${n} Stop stops the turn and the line goes`, (await line()) === null);
+    await openChat(busy.id);
+    const running = await until('busy line', line, 8000).catch(() => null);
+    check(`${n} a command silent just as long keeps its running words, never "No activity" (ticket 1656)`, running?.kind === 'tool' && running.quiet === 'none' && !/No activity|quiet/.test(running.all), running);
+    await M.eval(`[...document.querySelectorAll('[data-testid=live-status] button')].find((b) => /Stop/.test(b.innerText))?.click()`);
+    await host.call('session.interrupt', { id: busy.id }).catch(() => undefined);
+    await until('busy stopped', async () => (await hostStatus(busy)) !== 'working', 20000);
+  }
+
+  await backgroundJob('3', false);
+  await silence('5');
 
   // ---------- 6. Follow mode (IDX-400, Labs chats.follow-mode) — written without a Mac run; first run on the Mac may need selector tweaks ----------
   await host.call('labs.set', { id: 'chats.follow-mode', state: 'on' });
@@ -206,6 +232,20 @@ try {
   await until('calm rows', async () => (await calmProbe()).agentsDone === 1 ? true : null, 10000).catch(() => undefined);
   check('8 calm screen: the finished helpers are one closed row and the card lists nothing running', (await calmProbe()).agentsDone === 1 && (await calmProbe()).helpers === 0, await calmProbe());
   await M.shot(join(OUT, 'calm-finished.png'));
+  // Sections 1 and 7 on the calmer screen: the running step is named, and still is after a window reload.
+  const step = await chat();
+  await openChat(step.id);
+  await send(step, '!long:20000 named step');
+  const named = () => M.eval(`/long step/i.test((document.querySelector('[role=log]')?.innerText ?? '') + (document.querySelector('[data-testid=live-status]')?.innerText ?? ''))`);
+  check('8 calm screen (1): a running step is named in words while it runs', await until('step named', named, 8000).then(() => true, () => false), await line());
+  await M.eval(`window.__beforeReload = true; location.reload()`);
+  await until('window ready again', () => M.eval(`!window.__beforeReload && !!window.idx && !!document.querySelector('[data-home-page], [data-projects-page], [data-new-chat-page], [data-placement]')`), 20000);
+  await openChat(step.id);
+  check('8 calm screen (7): after a reload mid-command the running step is still on screen', await until('step again', async () => (await named()) && (await line())?.kind !== 'sent', 8000).then(() => true, () => false), await line());
+  await host.call('session.interrupt', { id: step.id });
+  await until('step stopped', async () => (await hostStatus(step)) !== 'working', 20000);
+  await backgroundJob('8 calm screen (3)', true);
+  await silence('8 calm screen (5)');
 } catch (err) {
   check('harness ran to the end', false, String(err?.stack ?? err).slice(0, 600));
   if (run) log('app output tail:', run.output().slice(-1500));

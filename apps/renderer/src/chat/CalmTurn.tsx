@@ -44,7 +44,7 @@ export function CalmTurn({ item, sessionId, live, row, reveal = false, onReveale
   const failed = item.failed > 0 ? <span data-failed-count className="text-danger-text">{` \u00b7 ${WORK_ROW.failed(item.failed)}`}</span> : null;
   const expectedTitle = exp ? (exp.live ? TURN_ACTUALS.expected.titleLive(exp.label) : TURN_ACTUALS.expected.title(exp.label, formatDuration(exp.actualMs), exp.over)) : '';
   const button = (
-    <Button look="text" variant="quiet" size="sm" {...fold.buttonProps} data-turn-fold={item.running ? 'live' : 'done'} className={cn('type-meta min-w-0 max-w-full shrink justify-start gap-1.5 self-start text-subtle-foreground', !item.running && '-mx-2')}>
+    <Button look="text" variant="quiet" size="sm" {...fold.buttonProps} data-turn-fold={item.running ? 'live' : 'done'} className={cn('type-meta min-w-0 max-w-full shrink justify-start gap-1.5 self-start text-subtle-foreground', item.running ? 'shrink-0' : '-mx-2')}>
       <span data-work-label className="min-w-0 truncate">
         {item.running ? (steps || WORK_ROW.thought) : (
           <>

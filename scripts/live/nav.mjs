@@ -51,7 +51,7 @@ export async function pane(c, name, ms = 5000) {
   const viaMore = ['diff', 'agents', 'work'].includes(name);
   const r = await call(c, D.openPane, name, true);
   if (!r?.ok) throw new Error(`nav.pane: ${r?.reason} ${JSON.stringify(r?.toggles ?? [])}`);
-  await waitFor(c, `pane ${name} open`, () => c.eval(viaMore ? `!!document.querySelector('[data-pane="${name}"]')` : `document.querySelector('[data-panel-toggle="${name}"]')?.getAttribute('aria-pressed') === 'true'`), ms);
+  await waitFor(c, `pane ${name} open`, () => c.eval(viaMore || r.grouped ? `!!document.querySelector('[data-pane="${name}"]${name === 'info' ? ', [data-details-column]' : ''}')` : `document.querySelector('[data-panel-toggle="${name}"]')?.getAttribute('aria-pressed') === 'true'`), ms);
 }
 
 /** Closes every right-side pane. */

@@ -403,13 +403,14 @@ try {
     const rows = [...log.querySelectorAll('[data-hook-block]')];
     const card = log.querySelector('[data-run-row]');
     return { rows: rows.length, repeat: rows[0]?.getAttribute('data-repeat') ?? null, text: rows[0]?.innerText.replace(/\\s+/g, ' ') ?? '',
-      card: card?.innerText.replace(/\\s+/g, ' ') ?? '', cardBlocked: card?.getAttribute('data-run-state') === 'stopped' || !!log.querySelector('[data-hook-blocked]'),
+      card: card?.innerText.replace(/\\s+/g, ' ') ?? '', cardBlocked: card?.getAttribute('data-run-state') === 'paused' || !!log.querySelector('[data-hook-blocked]'),
       source: rows[0]?.querySelector('[data-hook-source]')?.innerText ?? null, copyBtn: !!rows[0]?.querySelector('button[aria-label="Copy hook message"]'),
       work: (log.querySelector('[data-work-label]')?.innerText ?? ''), overflow: log.scrollWidth > log.clientWidth + 1 };
   })()`;
   const hk = await M.eval(HOOK_PROBE);
   check('9 hook block: three identical notices are ONE row that says "3 times"', hk.rows === 1 && hk.repeat === '3' && /Blocked by your hook · 3 times/.test(hk.text), hk);
-  check('9 hook block: the agent row says it was stopped by your rule (not Failed) and names the hook file', /Stopped by your rule|Blocked/.test(hk.card) && !/Failed/.test(hk.card) && hk.cardBlocked, hk.card);
+  // ticket 1643: the person's own rule pauses the run (a note, not a failure); the row carries the rule's words.
+  check('9 hook block: the agent row says it is paused by your own rule, with the rule\'s words (not Failed)', /Paused by your own rule: Create the Jira sub-task first/.test(hk.card) && !/Failed/.test(hk.card) && hk.cardBlocked, hk.card);
   check('9 hook block: the work row does not count the block as a failure', !/failed/.test(hk.work), hk.work);
   check('9 hook block: Copy hook message is one click away', hk.copyBtn, hk);
   await M.eval(`document.querySelector('[role=log] [data-hook-block] button[aria-expanded]').click()`);
@@ -544,6 +545,14 @@ try {
   await sleep(500);
   const failed = await M.eval(CALM);
   check('12 calm screen: a failure no later step fixed stays in view under the closed line', failed.folds[0]?.open === 'false' && /1 failed/.test(failed.folds[0].label) && /pnpm test|Run the tests/.test(failed.inView), failed);
+  // Check 9 on the calmer screen: a call the person's own hook blocked is a pause, never counted as a failure.
+  await clickChat(/hook block chat/i);
+  await until('calm hook chat', () => M.eval(`/run the insights sweep/.test(document.querySelector('[role=log]')?.innerText ?? '')`));
+  await sleep(600);
+  await M.eval(`document.querySelectorAll('[role=log] [data-turn-fold][aria-expanded=false]').forEach((b) => b.click())`);
+  await sleep(500);
+  const hooked = await M.eval(`(() => { const log = document.querySelector('[role=log]'); return { card: log.querySelector('[data-run-row]')?.innerText.replace(/\\s+/g, ' ') ?? '', state: log.querySelector('[data-run-row]')?.getAttribute('data-run-state') ?? null, folds: [...log.querySelectorAll('[data-turn-fold]')].map((b) => b.innerText.replace(/\\s+/g, ' ')), notices: log.querySelectorAll('[data-hook-block]').length }; })()`);
+  check('12 calm screen: the blocked call reads paused by your own rule and nothing counts it as failed', hooked.state === 'paused' && /Paused by your own rule/.test(hooked.card) && hooked.notices === 1 && !hooked.folds.some((f) => /failed/i.test(f)), hooked);
   host.close();
 } catch (err) {
   check('harness ran to the end', false, String(err?.stack ?? err).slice(0, 600));
