@@ -387,9 +387,25 @@ export class SessionStore {
     return saved;
   }
 
-  /** Ticket 1869: takes one row out of a chat (a message that goes back to the message box unread). */
-  removeMessage(sessionId: string, id: string): boolean {
-    return this.db.prepare('DELETE FROM messages WHERE id = ? AND session_id = ?').run(id, sessionId).changes > 0;
+  /**
+   * Ticket 1869: moves a message the agent never took out of the chat and into the outbox, as one write (the outbox row first), so its
+   * words are never in neither place. Only the person's own row of this chat with no agent reply or new step after it; false = left alone.
+   * A result arriving later for an earlier step is not a reply.
+   */
+  returnMessage(entry: OutboxEntry): boolean {
+    const row = this.db.prepare(`SELECT 1 FROM messages u WHERE u.id = ? AND u.session_id = ? AND u.role = 'user' AND NOT EXISTS (
+      SELECT 1 FROM messages a WHERE a.session_id = u.session_id AND a.role = 'assistant' AND (a.ts > u.ts OR (a.ts = u.ts AND a.rowid > u.rowid)))`).get(entry.id, entry.sessionId);
+    if (!row) return false;
+    this.db.exec('BEGIN');
+    try {
+      this.outboxAdd(entry);
+      this.db.prepare('DELETE FROM messages WHERE id = ?').run(entry.id);
+      this.db.exec('COMMIT');
+    } catch (err) {
+      this.db.exec('ROLLBACK');
+      throw err;
+    }
+    return true;
   }
 
   /**

@@ -361,6 +361,23 @@ describe('OpenCode driver against the fake opencode', () => {
     expect(s.log().filter((l) => l.event === 'prompt').map((l) => l.text)).toEqual(['!hold'])
   })
 
+  it('ticket 1869: an outcome IDX does not know counts as taken: nothing is handed back or sent again', async () => {
+    const s = setup({ FAKE_OPENCODE_STEERING: '1', FAKE_OPENCODE_STEER_UNKNOWN: '1' })
+    const { d } = s.make()
+    const back: unknown[] = []
+    d.events.on('messageReturned', (m) => back.push(m))
+    await start(d)
+    await d.send({ text: '!hold' })
+    await until('working', () => d.status === 'working')
+    await d.send({ text: 'maybe read' })
+    await until('answered', () => s.log().some((l) => l.event === 'steer_unknown'))
+    await new Promise((r) => setTimeout(r, 100))
+    await d.interrupt()
+    await new Promise((r) => setTimeout(r, 300))
+    expect(back).toEqual([])
+    expect(s.log().filter((l) => l.event === 'prompt').map((l) => l.text)).toEqual(['!hold'])
+  })
+
   it('ticket 1869: a redirect is not a Stop: what waited for the next turn still goes', async () => {
     const s = setup({ FAKE_OPENCODE_STEERING: '1', FAKE_OPENCODE_STEER_NORUN: '1' })
     const { d } = s.make()

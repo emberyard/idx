@@ -1853,8 +1853,7 @@ export class SessionService {
 
   /** Ticket 1869: a row already shown as sent that the agent never took (the person stopped first): it moves from the chat to the message box. */
   private returnShown(sessionId: string, m: { id: string; text: string; images: string[] }): void {
-    if (!this.store.removeMessage(sessionId, m.id)) return;
-    this.store.outboxAdd({ id: m.id, sessionId, text: m.text, images: m.images, delivery: 'queue', heldBy: 'cli', state: 'returned', reason: SENDING.returned.stopped, createdAt: this.deps.now() });
+    if (!this.store.returnMessage({ id: m.id, sessionId, text: m.text, images: m.images, delivery: 'queue', heldBy: 'cli', state: 'returned', reason: SENDING.returned.stopped, createdAt: this.deps.now() })) return;
     this.emit(sessionId, { type: 'message_removed', messageId: m.id });
     this.giveBack(sessionId, m.id);
   }

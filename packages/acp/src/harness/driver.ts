@@ -282,25 +282,29 @@ export class AcpHarnessDriver implements SessionDriver {
    * IDX-1811: a message sent while a turn runs goes into that turn (`steeringMethod`, read at the CLI's next step). Its row shows at once.
    * When the CLI says there is no running turn any more, or refuses, the message is never lost: it waits for the turn to end and goes as the next prompt.
    * Ticket 1869: the assistant row being written closes first, so what the agent says next stands below the message; and a turn the person
-   * stopped hands the message back instead of starting a new turn.
+   * stopped hands the message back instead of starting a new turn. Only a clear "not taken" counts (never sent, an error answer, or
+   * `promptRequired`): after a timeout or an answer IDX does not know, the agent may have it, so it is neither sent again nor handed back.
    */
   async #steer(input: SendInput): Promise<{ messageId: string }> {
     const missed = this.#turn
     const { messageId, blocks, rows } = await this.#prepare(input, () => { if (this.#turn) this.#closeOpen(this.#turn) })
     void (async () => {
-      let taken = false
+      let refused = false
+      let sent = false
       try {
         const conn = this.#require()
+        sent = !conn.closed
         const r = await conn.request<{ outcome?: string } | null>(this.#cfg.capabilities.steeringMethod!, { sessionId: this.#acpSessionId, prompt: blocks }, this.#handshakeMs())
-        taken = r?.outcome === 'injected'
-      } catch { /* falls back to the next prompt below */ }
-      if (taken || this.#stopping) return
+        refused = r?.outcome === 'promptRequired'
+      } catch (err) { refused = !sent || err instanceof AcpRequestError }
+      if (!refused) return
       // Not taken: hand it to the ordinary send path (one send at a time), after the turn it missed.
       const release = await this.#enterSend()
       try {
         let last = missed
         while (this.#turn) { last = this.#turn; await last.done }
         if (missed?.stopped || last?.stopped) { for (const row of rows) this.events.emit('messageReturned', row); return }
+        if (this.#stopping) return
         const conn = this.#conn
         if (!conn || conn.closed || this.#stopping) return
         await this.#settlePrevious(conn)

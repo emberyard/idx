@@ -7,17 +7,58 @@ afterEach(async () => { await env.sessions.stopAll(); env.cleanup(); });
 
 const users = (id: string) => env.sessions.messages(id).messages.filter((m) => m.role === 'user').map((m) => m.parts.map((p) => (p.type === 'text' ? p.text : '')).join(''));
 
+async function steered() {
+  env = makeSessionEnv({ holdPrefix: '!hold' });
+  const s = await env.sessions.create({ projectId: env.projectId, kind: 'claude' });
+  await env.sessions.send(s.id, { text: '!hold build it' });
+  const driver = env.lastDriver();
+  const row = (id: string, role: 'user' | 'assistant' | 'tool', text: string, ts: number) =>
+    driver.events.emit('message', { id, sessionId: s.id, role, ts, parts: [{ type: 'text', text }] });
+  const now = Date.now();
+  row('late', 'user', 'never mind', now);
+  const giveBack = (id = 'late') => driver.events.emit('messageReturned', { id, text: 'never mind', images: [] });
+  return { id: s.id, row, giveBack, now };
+}
+
 describe('ticket 1869 a shown message the agent never took', () => {
   it('leaves the chat and is handed back to the message box once', async () => {
-    env = makeSessionEnv({ holdPrefix: '!hold' });
-    const s = await env.sessions.create({ projectId: env.projectId, kind: 'claude' });
-    await env.sessions.send(s.id, { text: '!hold build it' });
-    const driver = env.lastDriver();
-    driver.events.emit('message', { id: 'late', sessionId: s.id, role: 'user', ts: Date.now(), parts: [{ type: 'text', text: 'never mind' }] });
-    expect(users(s.id)).toContain('never mind');
-    driver.events.emit('messageReturned', { id: 'late', text: 'never mind', images: [] });
-    expect(users(s.id)).not.toContain('never mind');
+    const t = await steered();
+    expect(users(t.id)).toContain('never mind');
+    t.giveBack();
+    expect(users(t.id)).not.toContain('never mind');
     expect(env.eventsOf('session.event').some((e) => e.event.type === 'message_removed' && e.event.messageId === 'late')).toBe(true);
-    expect(env.sessions.takeReturned(s.id)[0]!.messages).toEqual([{ id: 'late', text: 'never mind', images: [], reason: SENDING.returned.stopped }]);
+    expect(env.sessions.takeReturned(t.id)[0]!.messages).toEqual([{ id: 'late', text: 'never mind', images: [], reason: SENDING.returned.stopped }]);
+  });
+
+  it('a result for an earlier step is not a reply: still handed back', async () => {
+    const t = await steered();
+    t.row('tool:earlier', 'tool', 'ok', t.now + 5);
+    t.giveBack();
+    expect(users(t.id)).not.toContain('never mind');
+  });
+
+  it('keeps a row the agent wrote after', async () => {
+    const t = await steered();
+    t.row('a1', 'assistant', 'about that', t.now + 5);
+    t.giveBack();
+    expect(users(t.id)).toContain('never mind');
+    expect(env.sessions.takeReturned(t.id)).toEqual([]);
+  });
+
+  it('takes only the person\'s own row', async () => {
+    const t = await steered();
+    t.row('tool:x', 'tool', 'ok', t.now + 5);
+    t.giveBack('tool:x');
+    expect(env.sessions.messages(t.id).messages.some((m) => m.id === 'tool:x')).toBe(true);
+    expect(env.sessions.takeReturned(t.id)).toEqual([]);
+  });
+
+  it('leaves the row in place when the outbox cannot be written', async () => {
+    const t = await steered();
+    const store = (env.sessions as unknown as { store: { outboxAdd(e: unknown): void } }).store;
+    store.outboxAdd = () => { throw new Error('disk full'); };
+    t.giveBack();
+    expect(users(t.id)).toContain('never mind');
+    expect(env.eventsOf('session.event').some((e) => e.event.type === 'message_removed')).toBe(false);
   });
 });
