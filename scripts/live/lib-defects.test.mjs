@@ -47,3 +47,9 @@ test('signalChild returns false when kill throws', () => {
   };
   assert.equal(signalChild(child, 'SIGTERM'), false);
 });
+
+test('IDX-1881: a scratch app that became the front app fails the run', () => {
+  const took = screenGuardReport({ dialogs: [], visible: [], activations: [1766413570909] });
+  assert.equal(guardVerdict(took).fail, true);
+  assert.equal(guardVerdict(screenGuardReport({ dialogs: [], visible: [], activations: [] })).fail, false);
+});
