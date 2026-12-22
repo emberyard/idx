@@ -179,7 +179,7 @@ describe('createHostClient', () => {
     sockets[1]?.resolve();
     await sockets[1]?.ready;
     await Promise.resolve();
-    expect(seen).toEqual(['open']);
+    expect(seen).toEqual(['closed', 'open']); // ticket 1862: the replaced socket counts as a drop
     expect(socket).toHaveBeenCalledTimes(2);
   });
 
@@ -334,4 +334,15 @@ it('ticket 115: a chat\'s own terminal tab keeps its place in the chat column ac
   expect(layoutFromWire(wire).terminals).toEqual({ p1: [{ id: 't1', launch, inChat: true }, { id: 't2' }] });
   // Only a chat handoff can sit in the chat column (a hand-edited record cannot put a shell there).
   expect(layoutFromWire({ terminalTabs: { p1: [{ id: 't3', inChat: true }] } } as never).terminals).toEqual({ p1: [{ id: 't3' }] });
+});
+
+it('ticket 1862: a host restart (setEndpoint) reports closed then open, so windows can reconnect', async () => {
+  const { client } = setup();
+  await Promise.resolve();
+  const seen: string[] = [];
+  client.onStatus((s) => seen.push(s));
+  client.setEndpoint(4200, 'new');
+  await Promise.resolve();
+  await Promise.resolve();
+  expect(seen).toEqual(['closed', 'open']);
 });

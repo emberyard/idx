@@ -298,6 +298,8 @@ export const TerminalOpenResult = z.object({
   cols: Cols,
   rows: Rows,
   reattached: z.boolean(),
+  /** ticket 1862: names the output stream `replayEnd` counts in; the same value after a reconnect = same stream, continue from there. */
+  streamId: z.string().optional(),
   /**
    * IDX-69: this terminal was restored after a relaunch: its saved output (dimmed, then a divider) is in `replay` and a
    * fresh shell runs in the saved folder. `launch` is what the tab ran before; it is never re-run automatically

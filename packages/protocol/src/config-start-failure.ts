@@ -7,7 +7,7 @@ import { redactCliOutput } from './observability.js';
  */
 
 /** What went wrong, in the few ways a start can fail. Everything unrecognised is `unknown`. */
-export type StartFailureKind = 'other-sign-in' | 'no-copy' | 'hung' | 'garbage' | 'silent-exit' | 'no-model' | 'cli-missing' | 'not-signed-in' | 'trust' | 'resume-failed' | 'network' | 'exited' | 'unknown';
+export type StartFailureKind = 'other-sign-in' | 'no-copy' | 'hung' | 'garbage' | 'silent-exit' | 'no-model' | 'cli-missing' | 'not-signed-in' | 'trust' | 'resume-failed' | 'network' | 'exited' | 'ended' | 'unknown';
 
 /** What "Fix it here" does for a kind: `none` hides the button. */
 export type StartFailureFix = 'continue-sign-in' | 'project-folder' | 'model' | 'install' | 'sign-in' | 'trust' | 'start-over' | 'update' | 'none';
@@ -63,6 +63,7 @@ export const START_FAILURE = {
     'resume-failed': { title: 'Could not pick this chat up again', reason: `The agent process could not be reopened, often after ${PRODUCT_NAME} restarted. Your earlier work is still in the agent.`, fix: 'start-over', fixLabel: 'Start the agent over', fixHint: 'Same chat, new agent process.' },
     'network': { title: "Couldn't connect", reason: "{cli} couldn't connect. Check your network, or update {cli}.", fix: 'update', fixLabel: 'Update {cli}', fixHint: 'A newer version is available. Your chats and settings are kept.' },
     'exited': { title: 'The agent stopped right away', reason: 'It started and then closed before you could use it.', fix: 'none', fixLabel: '', fixHint: '' },
+    'ended': { title: 'This terminal ended', reason: 'Nothing runs behind it any more, so what you type reaches nothing.', fix: 'none', fixLabel: '', fixHint: '' },
     'unknown': { title: 'Could not start', reason: 'Something went wrong while starting. The details below say what the agent reported.', fix: 'none', fixLabel: '', fixHint: '' },
   } as Readonly<Record<StartFailureKind, { title: string; reason: string; fix: StartFailureFix; fixLabel: string; fixHint: string }>>,
   /** A terminal that ends this soon after it was opened never started: with a non-zero code inside `earlyExitMs`, or any code inside `instantExitMs`. */
@@ -81,6 +82,9 @@ export const START_FAILURE = {
   exits: ['retry', 'fix', 'switch', 'cli', 'back', 'copy'] as readonly ('retry' | 'fix' | 'switch' | 'cli' | 'back' | 'copy')[],
   copy: {
     retry: 'Retry',
+    restart: 'Restart',
+    /** ticket 1862: the host's words for a write to a terminal it does not have. The `ended` kind is set by the view from the NotFound code, never read out of text. */
+    terminalEnded: 'This terminal ended.',
     retrying: 'Trying again…',
     switchToChat: 'Switch to Chat',
     switchToTerminal: 'Switch to Terminal',
