@@ -4,7 +4,7 @@ import { refusedDebugSwitch } from './shell/debug-switches';
 import { createPermissions } from './permissions';
 import { closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { stat } from 'node:fs/promises';
-import { stallNote } from './host/stall-note.js';
+import { hasRecentStall, stallNote } from './host/stall-note.js';
 import { arch, cpus, freemem, homedir, release, totalmem, uptime as osUptime } from 'node:os';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { dirname, join } from 'node:path';
@@ -299,13 +299,14 @@ async function main(): Promise<void> {
       onMissedPing: () => { obs.missedPing(); },
       // IDX-1601: the kill line says what the host was doing (its own stall line) and what this app was waiting on.
       stallNote: () => stallNote(join(userData, 'logs', 'host.jsonl'), host.inFlightText()),
+      stalled: () => hasRecentStall(join(userData, 'logs', 'host.jsonl')),
       // IDX-549: a database the host will not open as it is. Not restarted blindly; the Recovery screen asks the person.
       isFatalExit: (code) => code === DB_SAFETY.exitCode,
       onFatal: () => { recovery.showFromFile(); },
     },
     {
       baseMs: C.HOST_RESTART_BASE_MS, maxMs: C.HOST_RESTART_MAX_MS, stableResetMs: C.HOST_STABLE_RESET_MS,
-      pingIntervalMs: C.HOST_PING_INTERVAL_MS, pingMaxMisses: C.HOST_PING_MAX_MISSES, stopGraceMs: C.HOST_STOP_GRACE_MS,
+      pingIntervalMs: C.HOST_PING_INTERVAL_MS, pingMaxMisses: C.HOST_PING_MAX_MISSES, stalledKillMs: C.HOST_STALLED_KILL_MS, stopGraceMs: C.HOST_STOP_GRACE_MS,
       resumeGraceMs: C.HOST_RESUME_GRACE_MS, clockJumpMs: C.HOST_CLOCK_JUMP_MS, suspendMaxAwakeMs: C.HOST_SUSPEND_MAX_AWAKE_MS,
     },
   );
