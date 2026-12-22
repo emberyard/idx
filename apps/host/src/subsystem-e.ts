@@ -10,6 +10,7 @@ import type { AccountService } from './accounts/account-service.js';
 import type { DriverRegistry } from '@idx/protocol/driver';
 import type { RpcServer } from '@idx/protocol/rpc/server';
 import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
+import { START_FAILURE } from '@idx/protocol/config-start-failure';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { nodePtySpawn, TerminalStore, type SpawnFn } from '@idx/salvage-pty';
@@ -173,7 +174,11 @@ export function registerSubsystemE(ctx: SubsystemEContext): SubsystemE {
     if (!r.reattached) agentStarted(r.terminalId);
     return r;
   });
-  ctx.server.handle('terminal.write', (p) => { terminals.write(p.terminalId, p.data); return ok; });
+  ctx.server.handle('terminal.write', (p) => {
+    // ticket 1862: a window must learn its keys reach nothing (the host restarted, or the shell ended).
+    if (!terminals.has(p.terminalId)) throw new RpcError(RpcErrorCode.NotFound, START_FAILURE.copy.terminalEnded);
+    terminals.write(p.terminalId, p.data); return ok;
+  });
   ctx.server.handle('terminal.resize', (p) => { terminals.resize(p.terminalId, p.cols, p.rows); return ok; });
   ctx.server.handle('terminal.close', (p) => { terminals.close(p.terminalId); return ok; });
   ctx.server.handle('terminal.rerun', async (p) => { if (await terminals.rerun(p.terminalId, p.again === true)) agentStarted(p.terminalId); return ok; });

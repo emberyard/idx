@@ -113,6 +113,8 @@ export interface OpenHandleOptions {
 
 interface Entry {
   id: string
+  /** ticket 1862: new for every entry, kept when its shell is replaced (offsets continue). */
+  streamId: string
   projectId: string
   plan: LaunchPlan
   env: Record<string, string>
@@ -417,7 +419,7 @@ export class TerminalService {
 
   #result(e: Entry, reattached: boolean): TerminalOpenResult {
     return {
-      terminalId: e.id, replay: e.scrollback.snapshot(), replayEnd: e.total, cols: e.cols, rows: e.rows, reattached,
+      terminalId: e.id, replay: e.scrollback.snapshot(), replayEnd: e.total, cols: e.cols, rows: e.rows, reattached, streamId: e.streamId,
       ...(e.restored ? { restored: { savedAt: e.restored.savedAt, ...(e.restored.launch ? { launch: e.restored.launch } : {}) } } : {}),
     }
   }
@@ -439,7 +441,7 @@ export class TerminalService {
     const pty = this.#deps.spawn({ file: this.#deps.shell ?? TERMINAL.defaultShell, args: ['--login'], cwd, cols, rows, env: ptyEnv })
     const now = this.#now()
     const e: Entry = prior ?? {
-      id, projectId, plan, env, unset, cols, rows, pty,
+      id, streamId: randomUUID(), projectId, plan, env, unset, cols, rows, pty,
       scrollback: new ScrollbackBuffer(this.#t.scrollbackLines, TERMINAL.maxPartialLineChars),
       total: 0, createdAt: now, retried: false, watch: undefined, timers: [],
       persist: extra.persist, cwd, launch: extra.launch, saveTimer: null, secret: false, closed: false,

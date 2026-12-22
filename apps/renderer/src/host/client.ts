@@ -369,7 +369,8 @@ export function createHostClient(opts: { port: number; token: string | null; add
       generation += 1;
       clearTimeout(timer);
       raw.close();
-      if (!disposed) connect();
+      // ticket 1862: the replaced socket's own close is ignored (generation), so say it here: a restarted host is a reconnect.
+      if (!disposed) { setStatus('closed'); connect(); }
     },
     close() {
       disposed = true;
@@ -385,8 +386,9 @@ export function createHostClient(opts: { port: number; token: string | null; add
  * The protocol-client view subsystem E's terminal transport needs (`Pick<RpcClient, 'call' | 'on'>`).
  * Terminal methods/events have no translator here, so they pass through to the wire unchanged.
  */
-export function untypedClient(client: HostClient): Pick<RpcClient, 'call' | 'on'> {
+export function untypedClient(client: HostClient): Pick<RpcClient, 'call' | 'on'> & Pick<HostClient, 'onStatus'> {
   return {
+    onStatus: (cb) => client.onStatus(cb),
     call: ((method: string, params: unknown) => client.call(method as keyof RpcMap, params as never)) as RpcClient['call'],
     on: ((event: string, cb: (p: unknown) => void) => client.on(event as keyof EventMap, cb as never)) as RpcClient['on'],
   };
