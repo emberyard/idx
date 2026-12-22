@@ -65,6 +65,7 @@ import { carriedFirst } from '../context/fork-pack.js';
 import { cliTitle, importedTitle, shortTitle, titleParts } from '../projects/chat-title.js';
 import { newId } from '../util/ids.js';
 import { DeltaBatcher } from './delta-batcher.js';
+import { LivePartials } from './live-partials.js';
 import { ModelCache, toModelInfo } from './model-cache.js';
 import { modelIfListed, type LastUsedStore } from './last-used.js';
 import { geminiModelName } from '@idx/protocol/model-names';
@@ -599,6 +600,8 @@ export class SessionService {
   private readonly mergedShared: SharedResult<MergedChat[]>;
   private readonly resultReader: ChatResultReader;
   private readonly live = new Map<string, LiveDriver>();
+  /** IDX-1870: the message each live chat is still writing (memory only). */
+  private readonly partials = new LivePartials();
   /** IDX-235: when each live CLI process started (scheduled jobs live inside it). */
   private readonly liveSince = new Map<string, number>();
   /** IDX-1567: the installed CLI version the host knew when each live CLI process started (absent = not known then). */
@@ -1354,13 +1357,18 @@ export class SessionService {
   /** IDX-700: the search index (Settings > Data, ⌘K's "still building" line). */
   searchIndex(): ChatSearchIndex { return this.store.search; }
 
-  messages(id: string, opts: { beforeTs?: number | undefined; beforeId?: string | undefined; limit?: number | undefined } = {}): { messages: Message[]; pendingPermissions: Permission[] } {
+  messages(id: string, opts: { beforeTs?: number | undefined; beforeId?: string | undefined; limit?: number | undefined; live?: boolean | undefined } = {}): { messages: Message[]; pendingPermissions: Permission[] } {
     this.get(id);
-    const page = this.store.listMessages(id, { beforeTs: opts.beforeTs, beforeId: opts.beforeId, limit: opts.limit ?? MESSAGE_PAGE_SIZE });
+    const limit = opts.limit ?? MESSAGE_PAGE_SIZE;
+    const newest = opts.beforeTs === undefined && opts.beforeId === undefined;
+    // IDX-1870: a window's page also carries what is still being written. Held deltas leave first, so none of them arrives after this reply.
+    if (opts.live) this.live.get(id)?.deltas.flush();
+    const stored = this.store.listMessages(id, { beforeTs: opts.beforeTs, beforeId: opts.beforeId, limit });
+    const page = opts.live && newest ? this.partials.merge(id, stored, stored.length >= limit) : stored;
     // IDX-199: what is still waiting for the agent shows after a reload too (it is not a stored message yet).
     // IDX-505: a CLI with its own queue (Grok) keeps the line in order: a reload shows each message's place in it (0 = runs next).
     const own = isSendingKind(this.get(id).kind) && SEND_MODE[this.get(id).kind as SendingKind] === 'native-queue';
-    const waiting = opts.beforeTs === undefined && opts.beforeId === undefined
+    const waiting = newest
       ? this.store.outboxQueued(id).map((e, i) => (own && e.heldBy === 'cli' ? { ...this.queuedMessage(e), queuePosition: i } : this.queuedMessage(e))) : [];
     return { messages: [...page, ...waiting], pendingPermissions: this.store.pendingPermissions(id).map((p) => this.withRisk(p)) };
   }
@@ -4533,7 +4541,12 @@ export class SessionService {
     };
     const offs = [
       on('message', (m) => { this.touch(sessionId); this.notePromptStarted(sessionId, m); this.onMessage(sessionId, m, entry.launchedAs); }),
-      on('delta', (d) => { this.firstToken(sessionId); this.turnSnaps.activity(sessionId); deltas.push(d); }),
+      on('delta', (d) => {
+        this.firstToken(sessionId);
+        this.turnSnaps.activity(sessionId);
+        this.partials.delta(sessionId, d, this.deps.now(), (mid) => this.store.getMessage(mid) !== undefined);
+        deltas.push(d);
+      }),
       on('permission', (p) => this.onPermission(sessionId, p)),
       on('permissionResolved', (r) => this.onPermissionResolved(sessionId, r.id, r.resolvedAs)),
       on('status', (st) => {
@@ -4553,6 +4566,7 @@ export class SessionService {
         // IDX-63: a turn IDX ran is over: remember where the transcript stands (outside changes show as a moved leaf).
         // IDX-625: the turn's end snapshot (every CLI); a wait on a permission is still the same turn.
         if (st.status === 'idle' || st.status === 'done' || st.status === 'error') {
+          this.partials.clear(sessionId);
           this.workerBatch.endTurn(sessionId);
           const ended = this.turnSnaps.endTurn(sessionId);
           // IDX-1166 (decision 12): a CLI that reported no file edits still gets its turn's files, read from the shadow store.
@@ -4568,6 +4582,7 @@ export class SessionService {
         }
       }),
       on('messageRemoved', (r) => {
+        this.partials.drop(sessionId, r.id);
         this.emit(sessionId, { type: 'message_removed', messageId: r.id });
         // IDX-199: withdrawn by the user = gone; any other removal means the agent never read it: it comes back, never dropped.
         if (this.withdrawn.has(r.id)) return;
@@ -4621,7 +4636,7 @@ export class SessionService {
       on('usage', (info) => { this.deps.accountSignals?.usage(entry.launchedAs ?? this.get(sessionId).profileId, info); }),
       on('account', (info) => { this.deps.accountSignals?.account(entry.launchedAs ?? this.get(sessionId).profileId, info); }),
     ];
-    entry.detach = () => { for (const off of offs) off(); deltas.flush(); deltas.dispose(); };
+    entry.detach = () => { for (const off of offs) off(); deltas.flush(); deltas.dispose(); this.partials.clear(sessionId); };
     this.live.set(sessionId, entry);
     this.noteStartedWith(sessionId);
     this.liveSince.set(sessionId, this.deps.now()); // IDX-235: jobs the agent scheduled before this CLI started died with the old one
@@ -4654,6 +4669,7 @@ export class SessionService {
       if (extra && !m.queued) this.pendingParts.delete(m.id);
     }
     // Partial (streaming) and queued (not yet delivered, IDX-63) messages are shown, never stored.
+    if (m.partial && !m.queued) this.partials.set(message); else this.partials.drop(sessionId, m.id);
     if (m.queued) {
       // IDX-199: written down the moment it is accepted, removed the moment the agent has read it.
       const text = m.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n');
