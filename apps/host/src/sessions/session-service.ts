@@ -486,6 +486,9 @@ const errorMessage = (err: unknown): string => (err instanceof Error ? err.messa
 /** ticket 1865: settings-table keys, one per chat: the person's last account move, and the message a sign-in refusal left unsent. */
 const ACCOUNT_MOVE_KEY = 'accountMove:';
 const SIGN_IN_UNSENT_KEY = 'signInUnsent:';
+/** ticket 1865: a row that shows the turn ran (a reply or a tool), so its prompt is never sent again. */
+const turnRan = (m: { role: string; parts: ReadonlyArray<{ type: string; text?: string | undefined }> }): boolean => (m.role === 'assistant' || m.role === 'tool')
+  && !(m.role === 'assistant' && m.parts.every((p) => p.type === 'text' && p.text?.trim() === SIGN_IN_SWITCH.row));
 /** `lastError` for a failed launch. A missing CLI reads the same everywhere, with no misleading "Resume failed". */
 /** The SDK's own "no such binary" failures, raised if the CLI vanishes between the check and the spawn. */
 const SDK_MISSING_BINARY = /native binary not found|pathToClaudeCodeExecutable|spawn .*ENOENT|ENOENT.*claude/i;
@@ -627,6 +630,8 @@ export class SessionService {
   /** ticket 1865: the newest prompt of each chat's running process, and the sign-in continues in flight. */
   private readonly lastPrompt = new Map<string, string>();
   private readonly signingOn = new Map<string, Promise<{ session: Session; resent: boolean }>>();
+  /** ticket 1865: chats whose next launch may continue on the current sign-in (the person just clicked). In memory, one launch. */
+  private readonly allowOnce = new Set<string>();
   private readonly turnRanWith = new Map<string, { model: string | undefined; chatOptions: Session['chatOptions'] }>();
   /** IDX-67: completed message ids already counted (a re-delivered message is never counted twice). */
   private readonly counted = new Set<string>();
@@ -3050,6 +3055,11 @@ export class SessionService {
     try { return cliHasAccountSwitch(cli.versionOf(await cli.ensure())); } catch { return false; }
   }
 
+  /** ticket 1865: this turn produced something: it was not refused, whatever a later error says. */
+  private noteTurnRan(sessionId: string): void {
+    if (this.lastPrompt.delete(sessionId)) this.store.ledgerSet(`${SIGN_IN_UNSENT_KEY}${sessionId}`, undefined);
+  }
+
   /** ticket 1865: the CLI refused this chat's sign-in: remember which message it did not take, so it can be sent once. */
   private noteSignInRefused(sessionId: string, message: string | undefined): void {
     if (!message || !SIGN_IN_SWITCH.refused.test(message)) return;
@@ -3074,12 +3084,16 @@ export class SessionService {
     if (session.kind !== 'claude' || session.status !== 'error' || !SIGN_IN_SWITCH.refused.test(session.lastError ?? '')) {
       throw conflict('This chat is not waiting on a sign-in');
     }
-    this.noteMove(id, session.profileId);
     await this.stop(id);
-    const resumed = await this.resume(id);
+    // The click allows ONE launch. It is not a move of the chat, so nothing is stored.
+    this.allowOnce.add(id);
+    let resumed: Session;
+    try { resumed = await this.resume(id); } finally { this.allowOnce.delete(id); }
     const unsent = this.store.ledgerGet(`${SIGN_IN_UNSENT_KEY}${id}`);
     if (unsent === undefined || this.needsLaunch(id)) return { session: resumed, resent: false };
-    const prompt = this.store.listMessages(id, { limit: 50 }).find((m) => m.id === unsent);
+    const rows = this.store.listMessages(id, { limit: 50 });
+    const at = rows.findIndex((m) => m.id === unsent);
+    const prompt = at < 0 || rows.slice(at + 1).some(turnRan) ? undefined : rows[at];
     this.store.ledgerSet(`${SIGN_IN_UNSENT_KEY}${id}`, undefined); // consumed before the send: never twice
     if (!prompt) return { session: resumed, resent: false };
     const text = prompt.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n');
@@ -4489,6 +4503,8 @@ export class SessionService {
         : err;
       this.launchErrors.set(session.id, cause);
       throw cause;
+    } finally {
+      this.allowOnce.delete(session.id);
     }
   }
 
@@ -4589,7 +4605,7 @@ export class SessionService {
         const prior = this.store.lastTotalCost(session.id);
         if (prior !== undefined) opts.priorTotalCostUsd = prior;
         // IDX-1736: the person moved this chat to another account (setAccount); Claude Code 2.1.341+ stops such a resume without the flag.
-        if (this.movedByPerson(session)) opts.allowAccountSwitch = true;
+        if (this.movedByPerson(session) || this.allowOnce.has(session.id)) opts.allowAccountSwitch = true;
       }
       if (from.kind === 'resume') await procContext.run(ctx, () => entry.driver.resume({ ...opts, providerSessionId: from.providerSessionId, fork: from.fork, ...(from.at ? { resumeAt: from.at } : {}) }));
       else await procContext.run(ctx, () => entry.driver.start(opts));
@@ -4623,6 +4639,7 @@ export class SessionService {
     const offs = [
       on('message', (m) => { this.touch(sessionId); this.notePromptStarted(sessionId, m); this.onMessage(sessionId, m, entry.launchedAs); }),
       on('delta', (d) => {
+        if (d.kind !== 'thinking') this.noteTurnRan(sessionId);
         this.firstToken(sessionId);
         this.turnSnaps.activity(sessionId);
         this.partials.delta(sessionId, d, this.deps.now(), (mid) => this.store.getMessage(mid) !== undefined);
@@ -4772,6 +4789,7 @@ export class SessionService {
     }
     const out = unwritten ? withNotSaved(message) : m.partial || m.queued ? message : this.saveMessage(message);
     if (m.role === 'user' && !m.partial && !m.queued && !m.parentToolUseId) this.lastPrompt.set(sessionId, m.id);
+    else if (turnRan(m)) this.noteTurnRan(sessionId);
     // ticket 1867: shown first, so a write that fails below never hides the message.
     this.emit(sessionId, { type: 'message', message: out });
     this.store.updateSession(sessionId, { lastEventAt: this.deps.now() });

@@ -19,6 +19,8 @@ export type StartFailureFix = 'continue-sign-in' | 'project-folder' | 'model' | 
  */
 export const SIGN_IN_SWITCH = {
   refused: /session belongs to another account|add --allow-account-switch/i,
+  /** The CLI's refusal when it is a whole reply row: only this exact text, alone, leaves a turn counted as not run. */
+  row: 'This session belongs to another account, so nothing was sent. Send a message to choose which account to use.',
   title: 'This chat was started on another sign-in',
   reason: 'The agent sent nothing, because this conversation began under a different login than the one this account has now.',
   button: 'Continue on this sign-in',

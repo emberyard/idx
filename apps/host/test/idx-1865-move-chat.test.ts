@@ -6,6 +6,8 @@ import { buildForkPack, turnsOf } from '../src/context/fork-pack.js';
 import { makeSessionEnv, type SessionEnv } from './session-env.js';
 
 const REFUSAL = 'This session belongs to another account, so nothing was sent. Send a message to choose which account to use.';
+/** The fake CLI takes the message, produces nothing and dies with these words. */
+const PROMPT = `!crash ${REFUSAL}`;
 let env: SessionEnv;
 afterEach(async () => { await env?.sessions.stopAll(); env?.cleanup(); });
 
@@ -29,17 +31,45 @@ describe('ticket 1865: a moved chat keeps the permission to continue', () => {
   });
 
   it('knows the refusal and continues once, sending the unsent message exactly once', async () => {
-    env = makeSessionEnv({ holdPrefix: 'hold' });
+    env = makeSessionEnv();
     const s = await env.sessions.create({ projectId: env.projectId, kind: 'claude' });
-    await env.sessions.send(s.id, { text: 'hold this message' });
     await expect(env.sessions.continueOnSignIn(s.id)).rejects.toThrow(); // only after a refusal
-    env.lastDriver().events.emit('failure', { message: REFUSAL });
+    await env.sessions.send(s.id, { text: PROMPT });
     expect(classifyStartFailure(env.sessions.get(s.id).lastError ?? '')).toBe('other-sign-in');
     expect(calls('resume')).toEqual([]);
     const [one, two] = await Promise.all([env.sessions.continueOnSignIn(s.id), env.sessions.continueOnSignIn(s.id)]);
     expect([one.resent, two.resent]).toEqual([true, false]);
     expect(calls('resume').map((c) => c.allowAccountSwitch)).toEqual([true]);
-    expect(calls('send').filter((c) => c.text === 'hold this message')).toHaveLength(2); // the refused one and one resend
+    expect(calls('send').filter((c) => c.text === PROMPT)).toHaveLength(2); // the refused one and one resend
+  });
+});
+
+describe('ticket 1865: a refusal never resends a turn that ran, and the click allows one launch', () => {
+  const row = (sessionId: string, role: 'assistant' | 'tool', part: Message['parts'][number]) => ({ id: `${role}-${Math.random()}`, sessionId, role, ts: env.deps.now(), parts: [part] });
+  it.each([
+    ['ran a tool', 'tool', { type: 'tool_result', id: 't1', output: 'ok', isError: false }],
+    ['answered with the same words in a reply', 'assistant', { type: 'text', text: 'The CLI says: this session belongs to another account.' }],
+  ] as const)('does not resend a prompt whose turn %s', async (_name, role, part) => {
+    env = makeSessionEnv({ holdPrefix: 'hold' });
+    const s = await env.sessions.create({ projectId: env.projectId, kind: 'claude' });
+    await env.sessions.send(s.id, { text: 'hold this message' });
+    env.lastDriver().events.emit('message', row(s.id, role, part) as never);
+    env.lastDriver().events.emit('failure', { message: REFUSAL });
+    expect((await env.sessions.continueOnSignIn(s.id)).resent).toBe(false);
+    expect(calls('send')).toHaveLength(1);
+  });
+
+  it('a launch that fails after the click leaves no permission for the next resume', async () => {
+    let fail = false;
+    env = makeSessionEnv({ configure: (d) => { if (fail) d.failResume = new Error('spawn failed'); } });
+    const s = await env.sessions.create({ projectId: env.projectId, kind: 'claude' });
+    await env.sessions.send(s.id, { text: PROMPT });
+    fail = true;
+    expect((await env.sessions.continueOnSignIn(s.id)).resent).toBe(false);
+    fail = false;
+    await (env.sessions as unknown as { stop(id: string): Promise<void> }).stop(s.id);
+    await env.sessions.resume(s.id);
+    expect(calls('resume').map((c) => c.allowAccountSwitch)).toEqual([true, undefined]);
   });
 });
 
