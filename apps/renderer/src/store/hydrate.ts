@@ -18,7 +18,7 @@ import { DEFAULT_SIZES } from '../shell/layout';
 import { agentOf, modeForProject } from './modes';
 import { preferredModel } from '../composer/modelPrefs';
 import { agentChoiceOf, isUnavailable, newChatAccount, profileForProject, sortProfiles } from './profiles';
-import { createSessionEventQueue } from './eventQueue';
+import { createSessionEventQueue, flushSessionEvents } from './eventQueue';
 import { acceptTileDelta } from './tileStream';
 import { useTilesStore } from './tiles';
 import { noteSignals } from './liveSignal';
@@ -90,6 +90,7 @@ export async function loadMessages(client: HostClient, store: IdxStore, sessionI
   if (!wasReady) set((s) => ({ messagesLoad: { ...s.messagesLoad, [sessionId]: LOADING } }));
   try {
     const { messages, pendingPermissions } = await client.call('session.messages', { sessionId, limit: HISTORY.pageSize });
+    flushSessionEvents();
     set((s) => ({
       messages: { ...s.messages, [sessionId]: mergePage(messages, s.messages[sessionId] ?? []) },
       permissions: { ...s.permissions, [sessionId]: pendingPermissions.filter((p) => !p.resolvedAs) },
