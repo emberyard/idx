@@ -7,6 +7,7 @@ import { Button, Dialog, Field, Input, Row, Textarea, toast, Tooltip } from '../
 import { AccountList, useAccountsRefresh } from './Accounts';
 import { AnotherAccount } from './AnotherAccount';
 import { CliCard } from './CliCard';
+import { useResync, useCatchUp } from '../store/resync';
 
 /** ticket 1350: never raw error text on screen (a stack, a code, JSON). */
 const errText = (e: unknown): string => plainError(e);
@@ -16,6 +17,7 @@ export function useAgentInventory(tick: number): { rows: AgentInventoryRow[]; re
   const client = useClient();
   const [rows, setRows] = useState<AgentInventoryRow[]>([]);
   const [local, setLocal] = useState(0);
+  const sync = useResync('agent-inventory');
   useEffect(() => {
     let live = true;
     void client.call('agentUpdates.inventory', {}).then((r) => { if (live) setRows(Array.isArray(r) ? r : []); }, () => { if (live) setRows([]); });
@@ -61,6 +63,7 @@ export function AgentVersionLine({ row, onDone }: { row: AgentInventoryRow | und
 export function useAddedAgents(tick: number): AcpAgentRow[] {
   const client = useClient();
   const [rows, setRows] = useState<AcpAgentRow[]>([]);
+  const sync = useResync('added-agents');
   useEffect(() => {
     let live = true;
     void client.call('acpAgents.list', {}).then((r) => { if (live) setRows(Array.isArray(r) ? r : []); }, () => { if (live) setRows([]); });
@@ -150,6 +153,7 @@ export function AddAgentButton({ onAdded }: { onAdded(): void }) {
     void client.call('acpAgents.catalog', {}).then((r) => { if (live) setCatalog(Array.isArray(r) ? r : []); }, () => { if (live) setCatalog([]); });
     return () => { live = false; };
   }, [client, open]);
+  useCatchUp('agent-catalog', async () => { if (!open) return; const r = await client.call('acpAgents.catalog', {}); setCatalog(Array.isArray(r) ? r : []); });
   const finish = () => { setOpen(false); setError(''); refresh(); onAdded(); };
   const addCatalog = async (id: string) => {
     setBusy(true);

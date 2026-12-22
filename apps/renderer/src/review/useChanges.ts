@@ -9,6 +9,7 @@ import { parsePatchSteps } from '../panel/diff';
 import { useClient } from '../store/context';
 import { VIEW } from './config';
 import { buildModel, type FileModel } from './flatten';
+import { useCatchUp } from '../store/resync';
 
 // ---- the files of one scope --------------------------------------------------------------------------------------------------------
 
@@ -54,6 +55,7 @@ export function useChanges(q: ChangesQuery): ChangesState {
     );
   }, [client]);
   useEffect(() => { load(); }, [load, key, q.ignoreWhitespace, q.refreshToken]);
+  useCatchUp('chat-changes', load);
   useEffect(() => {
     if (!q.running || !q.visible) return;
     const id = window.setInterval(load, REVIEW.refreshMs);
@@ -163,6 +165,7 @@ export function useReview(sessionId: string | null): ReviewState {
   // Read again when the ship state moves (a combined send of comments and failing checks marks the drafts sent on the host).
   const shipNonce = useShipUi(sessionId ?? '').nonce;
   useEffect(() => { load(); }, [load, shipNonce]);
+  useCatchUp('review-marks', load);
   const mine = st.sessionId === sessionId ? st.r : { accepted: [], comments: [], note: null };
   const patch = useCallback((fn: (r: typeof mine) => typeof mine) => setSt((s) => (s.sessionId === sid.current ? { ...s, r: fn(s.r) } : s)), []);
   const accepted = mine.accepted;

@@ -1,3 +1,4 @@
+import { registerSource } from './resync';
 import { finishedLab, GUIDE, LABS } from '#config';
 import { labAllows, labRow } from '@idx/protocol/labs';
 import type { LabState } from '#config';
@@ -67,12 +68,15 @@ export async function setLab(params: { id: string; state?: LabState; projects?: 
 }
 
 /** Connects this window to the host's switches: first answer, then `labs.changed` from any window, and a re-read after a reconnect. */
-export function startLabsFeed(c: Pick<HostClient, 'call' | 'on' | 'onStatus'>): () => void {
+export function startLabsFeed(c: Pick<HostClient, 'call' | 'on'>): () => void {
   client = c;
   void load(c);
   const offs = [
     c.on('labs.changed', apply),
-    c.onStatus((s) => { if (s === 'open') void load(c); }),
+    registerSource('labs', async () => {
+      await load(c);
+      if (useLabsStore.getState().load === 'unreachable') throw new Error('labs unreachable');
+    }),
   ];
   return () => { offs.forEach((o) => o()); if (client === c) client = null; };
 }

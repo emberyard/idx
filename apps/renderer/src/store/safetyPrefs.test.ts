@@ -1,3 +1,4 @@
+import { watchConnection } from './resync';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { act } from '@testing-library/react';
 import { DEFAULT_PREFS, usePrefs } from '../theme/prefs';
@@ -103,6 +104,7 @@ describe('safety prefs come from the host (ticket 412)', () => {
     const host = createFakeHost(fakeSafety());
     const feed = startSafetyFeed(host); off = feed.off;
     await feed.ready;
+    watchConnection(host);
     host.calls.length = 0;
     host.setStatus('closed');
     host.setStatus('open');

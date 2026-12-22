@@ -1,3 +1,4 @@
+import { watchConnection } from './resync';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { act } from '@testing-library/react';
 import type { HostSettings } from '@idx/protocol/schemas';
@@ -85,6 +86,7 @@ describe('ticket 1747: the sidebar prefs are owned by the host', () => {
     const feed = startUiPrefsFeed(host); off = feed.off;
     await feed.ready;
     expect(usePrefs.getState().chatOrder).toBe('created');
+    watchConnection(host);
     host.calls.length = 0;
     host.setStatus('closed'); host.setStatus('open');
     expect(host.calls.filter((c) => c.method === 'settings.get')).toHaveLength(1);

@@ -4,6 +4,7 @@ import type { RunningVersion } from '../host/rpc';
 import { useClient } from '../store/context';
 import { useChatAttention } from '../store/attention';
 import { Button, toast } from '../ui';
+import { useResync } from '../store/resync';
 
 /** ticket 1567: whether to show the line, and whether its Restart now is offered. Pure; unknown (null) shows nothing. */
 export function versionLineFacts(v: RunningVersion | null, working: boolean): { text: string; canRestart: boolean } | null {
@@ -23,9 +24,10 @@ export function AgentVersionLine({ sessionId }: { sessionId: string }) {
   const attention = useChatAttention(sessionId);
   const [info, setInfo] = useState<RunningVersion | null>(null);
   const [busy, setBusy] = useState(false);
+  const sync = useResync('agent-version');
   const read = useCallback(() => {
     client.call('session.runningVersion', { sessionId }).then(setInfo, () => setInfo(null));
-  }, [client, sessionId]);
+  }, [client, sessionId, sync]);
   useEffect(() => {
     read();
     const offUpdates = client.on('agentUpdates.changed', read);

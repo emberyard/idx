@@ -31,6 +31,7 @@ import { useOptimisticFlag } from './useOptimisticFlag';
 import { SecretsNote, canSaveIn, useSecretsStatus } from './GeminiSignIn';
 import { useCliReadiness } from '../home/cliReadinessStore';
 import { ListFilter, NoMatches, ShowAllButton, useCappedList } from '../ui/ListControls';
+import { useCatchUp } from '../store/resync';
 
 const GW = ACCOUNTS.gateway.copy;
 type Field = { key: keyof AccountConfig; label: string; placeholder?: string; secret?: boolean; advanced?: boolean; hint?: string; existingOnly?: boolean };
@@ -699,6 +700,10 @@ export function AccountsController({ children }: { children: ReactNode }) {
     client.call('account.lastStatus', {}).then((list) => { if (live && Array.isArray(list)) setStatuses((cur) => ({ ...Object.fromEntries(list.map((st) => [st.id, st])), ...cur })); }, () => undefined);
     return () => { live = false; };
   }, [client]);
+  useCatchUp('account-status', async () => {
+    const list = await client.call('account.lastStatus', {});
+    if (Array.isArray(list)) setStatuses((cur) => ({ ...cur, ...Object.fromEntries(list.map((st) => [st.id, st])) }));
+  });
   useEffect(() => { for (const id of ids.split(',').filter(Boolean)) check(id); }, [ids, check]);
   // The check that follows a finished sign-in is the newest word on the account: the row shows it at once.
   const signIns = useSignIn((s) => s.byAccount);

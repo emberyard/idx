@@ -20,6 +20,7 @@ import { InlineEdit } from '../ui/InlineEdit';
 import { PlaceIcon, SandboxBadge } from '../shell/PlaceIcon';
 import { chatSecondary, previewOf } from './chatLabel';
 import { ChatRowMenu, ProjectRowMenu } from './RowMenus';
+import { useResync } from '../store/resync';
 
 type StatusFilter = 'all' | 'waiting' | 'working';
 const STATUS_FILTERS: ReadonlyArray<{ id: StatusFilter; label: string }> = [{ id: 'all', label: 'All' }, { id: 'waiting', label: NEEDS_YOU.label }, { id: 'working', label: 'Working' }];
@@ -271,6 +272,7 @@ export function ChatBrowserList({ projectId, onDone, autoFocus = false, everywhe
   const quick = projectId === null && !everywhere;
   const handle = useRef<VirtualListHandle>(null);
 
+  const sync = useResync('archived-rows');
   useEffect(() => {
     if (!archived) { setArchivedRows(null); return; }
     let live = true;
@@ -299,7 +301,7 @@ export function ChatBrowserList({ projectId, onDone, autoFocus = false, everywhe
       }
     })();
     return () => { live = false; };
-  }, [archived, quick, everywhere, projectId, client, projects, archiveRev, hideRev]);
+  }, [archived, quick, everywhere, projectId, client, projects, archiveRev, hideRev, sync]);
 
   const live: ChatItem[] = useMemo(() => {
     if (everywhere) {

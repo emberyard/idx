@@ -14,6 +14,7 @@ import { LimitsTab } from './LimitsTab';
 import { RangeControl } from './RangeControl';
 import { TimeRegion } from './TimeRegion';
 import { UsageTab } from './UsageTab';
+import { useResync } from '../store/resync';
 
 const A = USAGE_ACTIVITY;
 const H = A.page.copy;
@@ -52,6 +53,7 @@ export function ActivityPage() {
   const mac = filters.scope === 'mac';
   const [macStatus, setMacStatus] = useState<MacActivityStatus | null>(null);
   const [macTick, setMacTick] = useState(0);
+  const sync = useResync('mac-activity');
   useEffect(() => {
     if (!mac) return;
     let live = true;
@@ -67,7 +69,7 @@ export function ActivityPage() {
     };
     look();
     return () => { live = false; if (timer) clearTimeout(timer); };
-  }, [client, mac, nonce]);
+  }, [client, mac, nonce, sync]);
   const query = useMemo(() => buildQuery(filters, anchor), [filters, anchor]);
   const time = useMemo(() => timeRangeOf(filters, anchor, TIME_LEDGER.rangeMaxDays), [filters, anchor]);
   // ticket 1575: the two small reads below answer "nothing" on a failure, so after the connection to the host came back they ask again (the tabs do it themselves).

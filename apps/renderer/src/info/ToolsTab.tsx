@@ -10,12 +10,14 @@ import { useClient, useIdx } from '../store/context';
 import { Button, toast, Truncate } from '../ui';
 import { usedInChat } from './infoModel';
 import { Note, useCapped, useChatCli } from './shared';
+import { useResync } from '../store/resync';
 
 function useMcpServers(sessionId: string, wanted: boolean): { servers: McpServer[] | null; running: boolean; error: string | null; reload: () => void } {
   const client = useClient();
   const [state, setState] = useState<{ servers: McpServer[] | null; running: boolean; error: string | null }>({ servers: null, running: false, error: null });
   const [n, setN] = useState(0);
   const live = useIdx((s) => s.live[sessionId] === true);
+  const sync = useResync('chat-connectors');
   useEffect(() => {
     if (!wanted) return undefined;
     let on = true;
@@ -24,7 +26,7 @@ function useMcpServers(sessionId: string, wanted: boolean): { servers: McpServer
       (e) => { if (on) setState({ servers: null, running: false, error: `${CHAT_INFO.connectors.failed} ${errorMessage(e)}`.trim() }); },
     );
     return () => { on = false; };
-  }, [client, sessionId, wanted, live, n]);
+  }, [client, sessionId, wanted, live, n, sync]);
   return { ...state, reload: () => setN((x) => x + 1) };
 }
 

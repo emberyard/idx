@@ -3,6 +3,7 @@ import type { SafetyPrefsSnapshot } from '@idx/protocol/schemas';
 import { create } from 'zustand';
 import type { HostClient } from '../host/rpc';
 import { toast } from '../ui/Toast';
+import { registerSource } from './resync';
 import { cautiousSafety, clearLegacySafety, readLegacySafety, setSafetySink, usePrefs } from '../theme/prefs';
 
 /**
@@ -31,7 +32,6 @@ function unreachable(): void {
 }
 
 let flight: Promise<void> | null = null;
-let sawClosed = false;
 
 /** The first answer: import an older build's localStorage values once, then adopt the host's. One shared flight, so two callers are one import. */
 function load(client: Pick<HostClient, 'call'>): Promise<void> {
@@ -59,8 +59,7 @@ function load(client: Pick<HostClient, 'call'>): Promise<void> {
  * Connects this window to the host's safety prefs. Resolves (never rejects) once the first answer is in or failed, so boot
  * can wait for it before it picks a new chat's mode. Follows `safety.changed` from every window and re-reads after a reconnect.
  */
-export function startSafetyFeed(client: Pick<HostClient, 'call' | 'on' | 'onStatus'>): { ready: Promise<void>; off: () => void } {
-  sawClosed = false;
+export function startSafetyFeed(client: Pick<HostClient, 'call' | 'on'>): { ready: Promise<void>; off: () => void } {
   const ready = load(client);
   setSafetySink((patch) => {
     client.call('safety.set', patch).then(apply).catch(() => {
@@ -70,9 +69,9 @@ export function startSafetyFeed(client: Pick<HostClient, 'call' | 'on' | 'onStat
   });
   const offs = [
     client.on('safety.changed', apply),
-    client.onStatus((s) => {
-      if (s === 'closed') sawClosed = true;
-      else if (s === 'open' && sawClosed) { sawClosed = false; void load(client); }
+    registerSource('safety-prefs', async () => {
+      await load(client);
+      if (useSafetyState.getState().state === 'unreachable') throw new Error('safety prefs unreachable');
     }),
   ];
   return { ready, off: () => { offs.forEach((o) => o()); setSafetySink(null); } };

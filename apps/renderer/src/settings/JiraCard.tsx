@@ -6,6 +6,7 @@ import { useLab } from '../store/labs';
 import { Button, Dialog, DialogFooter, Fold, InlineCode, Input, Card as KitCard } from '../ui';
 import { useSectionWanted } from './reveal';
 import { Section, SettingRow } from './row';
+import { useCatchUp } from '../store/resync';
 
 /**
  * ticket 726 (Labs `integrations.jira-pr`): Settings ▸ Connections ▸ Jira. Site, email and an API token; the token goes to the host's sealed secret store
@@ -35,6 +36,7 @@ export function JiraCard() {
     }, () => undefined);
     return () => { alive = false; };
   }, [client]);
+  useCatchUp('jira-settings', async () => { setStatus(await client.call('jira.status', {})); });
 
   const run = async (f: () => Promise<JiraStatus>, after?: () => void): Promise<void> => {
     setBusy(true);

@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 // ticket 1862: the real registry and view against a fake host that restarts or drops the socket.
+import { runResync } from '../store/resync'
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { TerminalOpenParamsInput, TerminalOpenResult } from '@idx/protocol/schemas'
@@ -90,7 +91,7 @@ class Host implements TerminalTransport {
     if (this.up) this.#events.get(id)?.({ type: 'data', offset, data })
   }
   drop(): void { this.up = false; for (const cb of this.#status) cb('closed') }
-  back(): void { this.up = true; for (const cb of this.#status) cb('open') }
+  back(): void { this.up = true; for (const cb of this.#status) cb('open'); void runResync() }
   restart(): void { this.drop(); this.ptys.clear(); this.boot++ }
 }
 

@@ -32,6 +32,7 @@ import { ScopeBar, type TurnChoice } from './ScopeBar';
 import { ShipBar } from '../ship/ShipBar';
 import { markReverted, refreshShip } from '../ship/shipStore';
 import { useChanges, useParsed, useReview } from './useChanges';
+import { useResync } from '../store/resync';
 
 const C = REVIEW.copy;
 const EMPTY = new Set<string>();
@@ -109,12 +110,13 @@ function Changes({ projectId }: { projectId: string }) {
 
   // ---- data ----
   const [git, setGit] = useState<{ sessionId: string; repo: boolean; branch: string; ahead: number } | null>(null);
+  const sync = useResync('changes-git');
   useEffect(() => {
     if (!sessionId) return;
     let live = true;
     void client.call('git.status', { sessionId }).then((g) => { if (live) setGit({ sessionId, repo: g.repo, branch: g.branch, ahead: g.ahead }); }, () => undefined);
     return () => { live = false; };
-  }, [client, sessionId]);
+  }, [client, sessionId, sync]);
   const [unavail, setUnavail] = useState<{ sessionId: string | null; reasons: Partial<Record<ChangesScope, string>> }>({ sessionId, reasons: {} });
   const [visible, setVisible] = useState(() => typeof document === 'undefined' || document.visibilityState !== 'hidden');
   useEffect(() => {

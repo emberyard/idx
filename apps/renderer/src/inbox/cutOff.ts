@@ -3,6 +3,7 @@ import type { RestartCutOff } from '@idx/protocol/schemas';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Session } from '../host/rpc';
 import { useClient, useIdx } from '../store/context';
+import { useCatchUp } from '../store/resync';
 
 /**
  * ticket 1765: the one list of the person's own chats that a restart cut off. The host keeps the list (and what carried on); a row's outcome is read from the
@@ -54,6 +55,7 @@ export function useCutOff(): { at: number | null; rows: CutOffRow[]; dismiss(ses
     const off = client.on('restart.cutOffChanged', () => { read(); });
     return () => { live.current = false; off(); };
   }, [client, read]);
+  useCatchUp('cut-off', read);
   const dismiss = useCallback((sessionId?: string) => {
     // The row goes at once; the host stores it (and tells every window).
     setList((l) => (l ? { ...l, items: sessionId === undefined ? [] : l.items.filter((i) => i.sessionId !== sessionId) } : l));

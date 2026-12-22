@@ -7,6 +7,7 @@ import { useClient } from '../../store/context';
 import { DEFAULT_PREFS, type Prefs, usePrefs } from '../../theme/prefs';
 import { type ThemePreference, useTheme } from '../../theme/theme';
 import { toast } from '../../ui';
+import { useCatchUp } from '../../store/resync';
 
 /**
  * ticket 1165: one value, one default, one reset, for any key that has a home (`SETTING_HOMES`). Rows read through here so a moved host row never
@@ -74,6 +75,11 @@ function useHostLoad(enabled: boolean): HostState {
     setData(next);
     setStatus('ready');
   }, []);
+  useCatchUp('host-settings', async () => {
+    if (!enabled) return;
+    const mine = epoch.current;
+    apply(mine, ((await client.call('settings.get', {})) ?? {}) as HostSettings);
+  });
   const settle = useCallback((mine: number, run: Promise<HostSettings>, failTitle: string): Promise<boolean> => run.then(
     (saved) => { apply(mine, saved); return true; },
     async (e: unknown) => {

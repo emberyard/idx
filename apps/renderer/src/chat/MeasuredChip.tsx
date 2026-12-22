@@ -8,6 +8,7 @@ import { useNow } from '../lib/useNow';
 import { useClient, useIdx } from '../store/context';
 import { waitCauseOf } from '../store/needsYou';
 import { useMetered } from './usage';
+import { useResync } from '../store/resync';
 
 /** The id of the newest turn summary loaded for a chat (a `worked` / `usage` row): it changes once per finished turn. */
 export function lastSummaryId(messages: readonly Message[] | undefined): string {
@@ -37,12 +38,13 @@ export function MeasuredChip({ sessionId, className, withSteps = false }: { sess
   // next to Needs you; a status left behind with nothing to act on does not keep a clock running for hours.
   const waiting = useIdx((s) => { const x = s.sessions[sessionId]; return x !== undefined && waitCauseOf(s, x) !== null; });
   const open = status === 'working' || waiting;
+  const sync = useResync('measured-chip');
   useEffect(() => {
     if (turnKey === '') { setM(null); return; }
     let live = true;
     client.call('session.measured', { sessionId }).then((r) => { if (live) setM(r); }, () => undefined);
     return () => { live = false; };
-  }, [client, sessionId, turnKey]);
+  }, [client, sessionId, turnKey, sync]);
   // ticket 732: one quiet line from the time ledger in the hover text, read when the pointer arrives (never on a timer).
   const readTime = () => { client.call('time.session', { sessionId }).then(setTime, () => undefined); };
   const running = open && startedAt !== null;

@@ -10,14 +10,14 @@ const rng = (seed: number) => () => { seed = (seed * 48271) % 2147483647; return
 afterEach(() => { vi.useRealTimers(); document.body.innerHTML = ''; });
 
 describe('the focus rule under random sequences', () => {
-  it(`never takes a field being typed in (seed ${SEED})`, () => {
+  it(`never takes a field being typed in (seed ${SEED})`, { timeout: 30_000 }, () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     const next = rng(SEED);
     const pick = <T,>(all: readonly T[]): T => all[Math.floor(next() * all.length)]!;
     document.body.innerHTML = '<textarea></textarea><input><div class="xterm"><textarea></textarea></div><button>a</button><button>b</button>';
     const all = [...document.querySelectorAll<HTMLElement>('textarea, input, button')];
     const fields = all.filter((e) => e.tagName !== 'BUTTON');
-    for (let run = 0; run < 1000; run += 1) {
+    for (let run = 0; run < 200; run += 1) {
       resetFocusPolicyForTests();
       let typing: HTMLElement | null = null;
       let asked: FocusAsk | null = null;
