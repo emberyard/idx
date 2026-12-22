@@ -1,3 +1,4 @@
+import { SIGN_IN_SWITCH } from '@idx/protocol/config-start-failure';
 import type {
   ArchiveReason, SessionSearchHit,
   ChatOptions, Message, Permission, PermissionMode, PermissionResolution, Role, Session, SessionKind, SessionStatus,
@@ -552,6 +553,20 @@ export class SessionStore {
       if (typeof u?.profileId === 'string' && u.profileId !== profileId) return true;
     }
     return false;
+  }
+
+  /** ticket 1865: the newest stored row (0 = none). Rows written later have a higher number, whatever the clock says. */
+  lastMessageRow(sessionId: string): number {
+    return (this.db.prepare('SELECT COALESCE(MAX(rowid), 0) AS n FROM messages WHERE session_id = ?').get(sessionId) as { n: number }).n;
+  }
+
+  /** ticket 1865: true when the agent has given a real reply in this chat (main thread) in a row after `row`. A sign-in refusal is not a reply. */
+  repliedAfter(sessionId: string, row: number): boolean {
+    const rows = this.db.prepare(`SELECT parts FROM messages WHERE session_id = ? AND rowid > ? AND role = 'assistant' AND parent_tool_use_id IS NULL AND parts LIKE '%"type":"text"%'`).all(sessionId, row) as Array<{ parts: string }>;
+    return rows.some((r) => {
+      const parts = validParts(r.parts);
+      return isRealReply(parts) && !parts.some((p) => p.type === 'text' && SIGN_IN_SWITCH.refused.test(p.text));
+    });
   }
 
   /** IDX-1519: the running `total_cost_usd` the CLI reported at this chat's newest turn (forks carry the copied history's), or undefined when none was stored. */

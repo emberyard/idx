@@ -7,6 +7,8 @@ export interface ClaudeLaunchOptions {
   remoteControl?: boolean | undefined
   /** IDX-116: `--settings <file>` (IDX's hooks; merged with the user's settings by Claude Code). */
   settingsPath?: string | undefined
+  /** ticket 1865: `--allow-account-switch` (the person moved the chat; only for a CLI that has the flag, and only with `resumeId`). */
+  allowAccountSwitch?: boolean | undefined
   /** ticket 169: `--permission-mode <value>` (claude --help: acceptEdits, auto, bypassPermissions, manual, dontAsk, plan). */
   permissionMode?: string | undefined
   /** IDX-330: `--model <alias or id>` (a fresh chat only; a resumed conversation keeps its own). */
@@ -37,6 +39,7 @@ export function buildClaudeLaunchCommand(o: ClaudeLaunchOptions = {}): string {
   if (o.resumeId !== undefined) {
     if (!SAFE_ID.test(o.resumeId)) throw new Error(`unsafe session id: ${o.resumeId}`)
     parts.push('--resume', o.resumeId)
+    if (o.allowAccountSwitch === true) parts.push('--allow-account-switch')
   } else if (o.sessionId !== undefined) {
     if (!SAFE_ID.test(o.sessionId)) throw new Error(`unsafe session id: ${o.sessionId}`)
     parts.push('--session-id', o.sessionId)

@@ -39,9 +39,7 @@ const NEXT_LINE = `\n${CHAT_FORK.copy.pack.next}\n`;
  * repeated hand-offs (A → B → C) quote each chat's own words, not the conversation it was handed.
  */
 export function askOf(text: string): string {
-  if (!text.startsWith(HEAD_LEAD) && !LEGACY_LEAD.test(text)) return text;
-  const at = text.lastIndexOf(NEXT_LINE);
-  return at < 0 ? '' : text.slice(at + NEXT_LINE.length).trim();
+  return carriedFirst(text)?.ask ?? text;
 }
 const HANDOFF = RECAP.copy.handoff;
 const HANDOFF_NEXT = `\n${HANDOFF.next}\n`;
@@ -69,7 +67,8 @@ export function carriedFirst(text: string): { parentTitle: string | null; ask: s
   }
   if (text.startsWith(HEAD_LEAD) || LEGACY_LEAD.test(text)) {
     const title = between(text, packTitle.lead, packTitle.tail);
-    return { parentTitle: title !== null && title.trim() !== '' ? title : null, ask: askOf(text) };
+    const at = text.lastIndexOf(NEXT_LINE);
+    return { parentTitle: title !== null && title.trim() !== '' ? title : null, ask: at < 0 ? '' : text.slice(at + NEXT_LINE.length).trim() };
   }
   if (text.startsWith(HANDOFF.heading)) {
     const title = between(text, handoffTitle.lead, handoffTitle.tail);
