@@ -1,3 +1,5 @@
+import { NIGHTLY_CHANNEL } from '#config';
+import { describeUpdate } from './updateText';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -44,6 +46,20 @@ describe('IDX-1630: a Nightly update card is named by date and build, with the r
     expect(title).toHaveTextContent('Update ready · 0.1.90-nightly.20261203.4');
     expect(title.textContent).not.toContain('bf84164');
     expect(title).toHaveAttribute('aria-description', '2 changes. 0.1.90 · bf84164c0');
+  });
+});
+
+describe('ticket 1863: an older build over newer files', () => {
+  beforeEach(() => { resetRestartSheet(); resetReadyCard(); });
+  afterEach(() => resetRestartSheet());
+  it('the card says so, and About says the same', async () => {
+    const p = preloadMock();
+    vi.mocked(p.update.getStatus).mockResolvedValue({ state: 'ready', version: VERSION, restartOnly: true });
+    vi.mocked(p.update.onStatus).mockImplementation(() => () => {});
+    showCard(VERSION);
+    renderWithIdx(<UpdateProgress />, { client: createFakeHost({ 'session.list': () => [] }), state: {} as never });
+    expect(await screen.findByTestId('update-ready-title')).toHaveTextContent(NIGHTLY_CHANNEL.words.olderBuild);
+    expect(describeUpdate({ state: 'ready', version: VERSION, restartOnly: true }).text).toBe(NIGHTLY_CHANNEL.words.olderBuild);
   });
 });
 

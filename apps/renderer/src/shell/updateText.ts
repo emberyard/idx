@@ -1,4 +1,4 @@
-import { BEHIND_MARK, CHANGELOG_SECTIONS, UPDATE_UI, WHATS_NEW, userNoteFor, type ChangelogEntry } from '#config';
+import { BEHIND_MARK, CHANGELOG_SECTIONS, NIGHTLY_CHANNEL, UPDATE_UI, WHATS_NEW, userNoteFor, type ChangelogEntry } from '#config';
 import type { UpdateStatus } from '../host/preload';
 
 /** Words that belong in the engineering log, not in the notes a person reads. */
@@ -58,6 +58,7 @@ export function describeUpdate(s: UpdateStatus): { tone: UpdateTone; text: strin
     // ticket 395: a failed download is quiet (Retry); a failed CHECK has no sentence here: it is `checkFailure`, a note in About only.
     case 'error': return s.version === undefined ? { tone: 'quiet', text: UPDATE_UI.neverChecked } : { tone: 'quiet', text: UPDATE_UI.downloadFailed(s.version, s.message) };
     case 'ready':
+      if (s.restartOnly) return { tone: 'ready', text: NIGHTLY_CHANNEL.words.olderBuild };
       if (s.checking) return { tone: 'busy', text: UPDATE_UI.readyChecking(s.version) };
       return s.skipped ? { tone: 'quiet', text: UPDATE_UI.readySkipped(s.version) } : { tone: 'ready', text: UPDATE_UI.ready(s.version) };
   }

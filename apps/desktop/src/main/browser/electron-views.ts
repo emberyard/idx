@@ -104,6 +104,8 @@ export function createElectronView(partition: string, cb: ViewCallbacks): ViewHa
   wc.on('page-title-updated', () => cb.onChange());
   wc.on('did-start-loading', () => cb.onChange());
   wc.on('did-stop-loading', () => cb.onChange());
+  // Ticket 1863: without this a dead page is a blank panel. A clean exit is not a crash.
+  wc.on('render-process-gone', (_e, details) => { if (details.reason !== 'clean-exit') cb.onCrashed(); });
   // A failed load can still "finish" (Chromium commits an error page): that page is the failure, never judged empty.
   let failedLoad = false;
   wc.on('did-fail-load', (_e, code, description, url, isMainFrame) => {

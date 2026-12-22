@@ -41,3 +41,43 @@ export async function mayQuit(d: {
 export function noteQuitAnswer(confirm: Promise<boolean>, done: (ok: boolean) => void): void {
   void confirm.then((ok) => done(ok)).catch(() => done(false));
 }
+
+/**
+ * ticket 1863: the person confirmed "Restart to update", so the quit that install causes must not ask a second time. Short lived, and cleared
+ * when the install does not start or fails. An ordinary quit never sees it set.
+ */
+export function createInstallConsent(ttlMs: number = QUIT_GUARD.installConsentMs, now: () => number = Date.now) {
+  let until = 0;
+  return { grant: (): void => { until = now() + ttlMs; }, clear: (): void => { until = 0; }, active: (): boolean => now() < until };
+}
+export type InstallConsent = ReturnType<typeof createInstallConsent>;
+
+/** The app's `before-quit` handler (IDX-41, ticket 385), with the one exception above. */
+export function createBeforeQuit(d: {
+  shutdownDone(): boolean;
+  installConfirmed(): boolean;
+  ask(): Promise<boolean>;
+  flush(): void;
+  quit(): void;
+  setQuitting(): void;
+  shutdown(): Promise<unknown>;
+}): (event: { preventDefault(): void }) => void {
+  let quitConfirmed = false;
+  let quitAsking = false;
+  return (event) => {
+    if (d.shutdownDone()) { d.flush(); d.setQuitting(); return; }
+    event.preventDefault();
+    if (quitAsking) return;
+    if (!quitConfirmed && !d.installConfirmed()) {
+      quitAsking = true;
+      noteQuitAnswer(d.ask(), (ok) => {
+        quitAsking = false;
+        if (ok) { quitConfirmed = true; d.flush(); d.quit(); }
+      });
+      return;
+    }
+    d.setQuitting();
+    d.flush();
+    void d.shutdown().finally(() => { d.quit(); });
+  };
+}

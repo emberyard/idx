@@ -586,6 +586,18 @@ describe('ticket 524: failed, refused and empty loads', () => {
     expect(shown(bm).error).toBeNull();
   });
 
+  it('ticket 1863: a page whose process died says so, keeps its address, and Try again loads it', () => {
+    const { bm, views, hosts } = setup();
+    const id = bm.openTab('p1', 'localhost:3000');
+    bm.setPanel('w1', 'p1', RECT);
+    views[0]!.cb.onCrashed();
+    expect(shown(bm).error).toEqual({ kind: 'crashed', url: 'http://localhost:3000', code: null, detail: '' });
+    expect(hosts['w1']!.children.size).toBe(0);
+    bm.navigate(id, shown(bm).error!.url);
+    expect(shown(bm).error).toBeNull();
+    expect(hosts['w1']!.children.size).toBe(1);
+  });
+
   it('an empty page after load is an error of kind blank', () => {
     const { bm, views } = setup();
     bm.openTab('p1', 'localhost:3000');
