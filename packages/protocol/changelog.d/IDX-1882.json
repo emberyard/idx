@@ -1,0 +1,7 @@
+{
+  "headline": "The app no longer takes the keyboard from you while you type",
+  "fixed": [
+    "Command W on the last terminal tab keeps you in the panel, and the next one no longer closes the chat.",
+    "Cards, panels, dialogs and late results that appear by themselves leave your cursor where it is while you are typing."
+  ]
+}
