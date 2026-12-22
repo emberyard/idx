@@ -4,6 +4,7 @@ import type { HostClient, ProjectCard } from '../host/rpc';
 import { formatAge } from '../lib/format';
 import { useClient, useIdx, useIdxStore } from '../store/context';
 import type { IdxStore } from '../store/store';
+import { useCatchUp } from '../store/resync';
 
 const C = PROJECT_CARDS;
 
@@ -26,6 +27,9 @@ class CardSync {
     this.polls = 0;
     void this.run(kind === 'focus');
   }
+
+  /** After a reconnect: asks at once, whatever the gap. */
+  again(): void { this.last = 0; this.busy = false; this.ask('open'); }
 
   stop(): void { if (this.timer) clearTimeout(this.timer); this.timer = null; }
 
@@ -66,6 +70,7 @@ export function useProjectCardsSync(): void {
     window.addEventListener('focus', onFocus);
     return () => window.removeEventListener('focus', onFocus);
   }, [client, store]);
+  useCatchUp('project-cards', () => syncFor(client, store).again());
 }
 
 export const useProjectCard = (projectId: string): ProjectCard | undefined => useIdx((s) => s.projectCards[projectId]);

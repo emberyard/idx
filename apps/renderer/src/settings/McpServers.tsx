@@ -9,6 +9,7 @@ import { useClient } from '../store/context';
 import { Badge, type BadgeTone, Button, DropdownMenu, EmptyState, IconButton, Loader, SkeletonList, Switch, toast, Tooltip } from '../ui';
 import { BrandIcon } from '../ui/BrandIcon';
 import { SettingRow } from './row';
+import { useResync } from '../store/resync';
 
 /*
  * ticket 201: the MCP servers a running Claude chat has (SDK mcpServerStatus), each with its state in plain words, its tool
@@ -37,6 +38,7 @@ export function McpServers({ sessionId, initial, reload = 0, variant = 'list' }:
   const [target, setTarget] = useState<string | null>(null);
   const gen = useRef(0);
   const busyTicket = useRef(0);
+  const sync = useResync('mcp-servers');
   useEffect(() => {
     const mine = ++gen.current;
     if (initial) return;
@@ -46,7 +48,7 @@ export function McpServers({ sessionId, initial, reload = 0, variant = 'list' }:
       (e) => { if (live && mine === gen.current) setError(errorMessage(e)); },
     );
     return () => { live = false; };
-  }, [client, sessionId, initial, reload]);
+  }, [client, sessionId, initial, reload, sync]);
   const act = async (s: McpServer, kind: 'reconnect' | 'on' | 'off') => {
     if (!target) return;
     const mine = gen.current;

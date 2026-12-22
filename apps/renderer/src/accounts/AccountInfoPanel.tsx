@@ -8,6 +8,7 @@ import { infoRows } from './info';
 import { useAccountMeta } from './meta';
 import { stateLabel } from './parts';
 import { kindInfo } from '../store/profiles';
+import { useCatchUp } from '../store/resync';
 
 const I = ACCOUNTS.info;
 
@@ -30,6 +31,8 @@ export function AccountInfoPanel({ account, status, open, onClose }: { account: 
     client.call('account.info', { id: account.id }).then((i) => { if (live) { setInfo(i); setNote(i.note ?? ''); } }, () => undefined);
     return () => { live = false; };
   }, [client, open, account.id]);
+  // The note is left alone: it may hold typing.
+  useCatchUp('account-info', async () => { if (open) setInfo(await client.call('account.info', { id: account.id })); });
   const saveNote = () => {
     if ((info?.note ?? '') === note.trim()) return;
     client.call('account.setNote', { id: account.id, note }).then(() => setInfo((cur) => (cur ? { ...cur, ...(note.trim() ? { note: note.trim() } : {}) } : cur)), (e: unknown) => toast({ title: "The note wasn't saved", description: e instanceof Error ? e.message : String(e), tone: 'error' }));

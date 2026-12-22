@@ -5,6 +5,7 @@ import { useClient } from '../store/context';
 import { useLab } from '../store/labs';
 import { Button, Input } from '../ui';
 import { Section, SettingRow } from './row';
+import { useResync } from '../store/resync';
 
 const S = VOICE_NOTES.copy.settings;
 
@@ -22,12 +23,13 @@ export function VoiceNotesCard({ name = 'Voice notes', title = S.title, intro = 
   const [test, setTest] = useState<{ ok: boolean; line: string } | null>(null);
   const [testing, setTesting] = useState(false);
 
+  const sync = useResync('voice-config');
   useEffect(() => {
     let alive = true;
     // A host without voice notes (an older build or a test host) answers nothing usable: the card stays hidden.
     client.call('voice.config', {}).then((r) => { if (alive && r && typeof r === 'object' && 'engine' in r) { setCfg(r); } }, () => undefined);
     return () => { alive = false; };
-  }, [client, lab.state]);
+  }, [client, lab.state, sync]);
 
   const run = async (f: () => Promise<VoiceConfig>, after?: () => void): Promise<void> => {
     setBusy(true);

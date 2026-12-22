@@ -13,6 +13,7 @@ import { Button } from '../ui';
 import { lookOf } from '../ui/attentionVisual';
 import { type DigestGroup, useDigest } from './digestStore';
 import { useMasterOn, useWorkRows } from './useMaster';
+import { useResync } from '../store/resync';
 
 const D = MASTER_CHAT.digest.copy;
 
@@ -89,6 +90,7 @@ export function MasterDigest({ sessionId, projectId }: { sessionId: string; proj
   const reading = useReadingWidth();
   const rowsRead = useWorkRows(projectId, on);
   const rows = useMemo(() => (Array.isArray(rowsRead) ? rowsRead : []), [rowsRead]);
+  const sync = useResync('master-digest');
   useEffect(() => {
     if (!client || !on) return undefined;
     let alive = true;
@@ -101,7 +103,7 @@ export function MasterDigest({ sessionId, projectId }: { sessionId: string; proj
     read();
     const off = client.on('work.changed', read);
     return () => { alive = false; off(); };
-  }, [client, on, sessionId, projectId]);
+  }, [client, on, sessionId, projectId, sync]);
   if (!on || !groups || groups.length === 0) return null;
   const now = Date.now();
   return (

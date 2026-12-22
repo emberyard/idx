@@ -9,17 +9,19 @@ import { usePrefs } from '../theme/prefs';
 import { Button, Dialog, DialogFooter, Input, toast } from '../ui';
 import { GEMINI_FREE_KEY_NOTE, GEMINI_FREE_PLANS_NOTE } from '../gemini/GeminiSetupNotice';
 import { SettingRow } from './row';
+import { useResync } from '../store/resync';
 
 /** Where saved keys live, kept live from `secrets.changed`; null until the host answers. */
 export function useSecretsStatus(): SecretsStatus | null {
   const client = useClient();
   const [status, setStatus] = useState<SecretsStatus | null>(null);
+  const sync = useResync('gemini-key');
   useEffect(() => {
     let live = true;
     const off = client.on('secrets.changed', (s) => { if (live) setStatus(s); });
-    client.call('secrets.status', {}).then((s) => { if (live) setStatus((cur) => cur ?? s); }, () => undefined);
+    client.call('secrets.status', {}).then((s) => { if (live) setStatus((cur) => (sync === 0 ? cur ?? s : s)); }, () => undefined);
     return () => { live = false; off(); };
-  }, [client]);
+  }, [client, sync]);
   return status;
 }
 

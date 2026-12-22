@@ -8,6 +8,7 @@ import { Button, toast } from '../ui';
 import { Card, Row } from './parts';
 import { RunWatchRows } from './RunWatchRows';
 import type { RunList } from '../host/rpc';
+import { useCatchUp } from '../store/resync';
 
 // ticket 712: the CLI names come from the one CLI_MARK table.
 const P = CLI_MARK.products;
@@ -50,6 +51,7 @@ export function RunningNow() {
     const t = setTimeout(() => setTick((n) => n + 1), CHAT_PROCESSES.diagnosticsRefreshMs);
     return () => { live = false; clearTimeout(t); off(); };
   }, [client, tick]);
+  useCatchUp('running-now', () => setTick((n) => n + 1));
 
   const stop = async (p: RunningProcess) => {
     if (!p.sessionId || stoppingRef.current.has(p.sessionId)) return;

@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import type { OrchBoard } from '../host/rpc';
 import { useClient } from '../store/context';
 import { useLab } from '../store/labs';
+import { useResync } from '../store/resync';
 
 /** ticket 729: Labs ▸ Orchestration is on (or limited) for this window. Unknown until the host answers = off. */
 export function useOrchestrationOn(): boolean {
@@ -19,6 +20,7 @@ export function useOrchBoard(mainId: string | null, enabled: boolean): { board: 
   const [error, setError] = useState<string | null>(null);
   const [tick, setTick] = useState(0);
   const refresh = useCallback(() => setTick((n) => n + 1), []);
+  const sync = useResync('orchestration-board');
   useEffect(() => {
     if (!mainId || !enabled) { setBoard(null); return; }
     let live = true;
@@ -27,7 +29,7 @@ export function useOrchBoard(mainId: string | null, enabled: boolean): { board: 
       (e: unknown) => { if (live) setError(e instanceof Error ? e.message : String(e)); },
     );
     return () => { live = false; };
-  }, [client, mainId, enabled, tick]);
+  }, [client, mainId, enabled, tick, sync]);
   useEffect(() => {
     if (!mainId || !enabled) return undefined;
     const off = client.on('orchestration.changed', (e) => { if (e.mainId === mainId) refresh(); });

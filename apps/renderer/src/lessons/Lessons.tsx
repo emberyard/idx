@@ -10,6 +10,7 @@ import { Button, Card, Dialog, DialogFooter, IconButton, Input, Row, Textarea, t
 import { type ConflictChoice, ConflictCompare } from './ConflictCompare';
 import { EvidencePicker } from './EvidencePicker';
 import { type LessonDraft, useLessonsUi } from './lessonsUi';
+import { useResync } from '../store/resync';
 
 const C = LESSONS.copy;
 const L = LESSONS.limits;
@@ -144,6 +145,7 @@ function LessonRows({ onClose }: { onClose: () => void }) {
   const [rows, setRows] = useState<Lesson[] | null>(null);
   const [rev, setRev] = useState(0);
   const [picking, setPicking] = useState<string | null>(null);
+  const sync = useResync('lessons');
   useEffect(() => {
     let live = true;
     const t = setTimeout(() => {
@@ -153,7 +155,7 @@ function LessonRows({ onClose }: { onClose: () => void }) {
       );
     }, LESSONS.limits.searchDebounceMs);
     return () => { live = false; clearTimeout(t); };
-  }, [client, query, rev]);
+  }, [client, query, rev, sync]);
   useEffect(() => client.on('lessons.changed', () => setRev((n) => n + 1)), [client]);
   const mark = (id: string, status: Lesson['status']) => void client.call('lesson.setStatus', { id, status }).then(() => setRev((n) => n + 1), () => undefined);
   const titleOf = (id: string | null) => rows?.find((r) => r.id === id)?.title ?? '';

@@ -3,6 +3,7 @@ import type { PrCheck, PrInfo } from '@idx/protocol/schemas';
 import { useEffect, useSyncExternalStore } from 'react';
 import type { HostClient } from '../host/rpc';
 import { useClient } from '../store/context';
+import { useCatchUp } from '../store/resync';
 
 /**
  * ticket 1166 (lane E): a chat's pull request and its checks, read from the host's `pr` event (the host polls `gh`; the renderer never does).
@@ -40,6 +41,13 @@ export function usePr(sessionId: string | null, opts: { ask?: boolean; turn?: bo
   const client = useClient();
   const ask = opts.ask !== false;
   const store = storeOf(client);
+  useCatchUp('pull-request', async () => {
+    if (!sessionId || !ask) return;
+    store.askedAt.set(sessionId, Date.now());
+    const r = await client.call('pr.checks', { sessionId });
+    if (r) { put(client, sessionId, { pr: r.pr, checks: r.checks, loaded: true }); return; }
+    put(client, sessionId, { pr: await client.call('pr.status', { sessionId }), checks: [], loaded: true });
+  });
   useEffect(() => {
     if (!sessionId || !ask) return;
     const last = store.askedAt.get(sessionId);

@@ -2,6 +2,7 @@ import { MASTER_CHAT } from '#config';
 import type { WorkCounts, WorkRow } from '@idx/protocol/schemas';
 import { useCallback, useEffect, useState } from 'react';
 import { useClient } from '../store/context';
+import { useCatchUp } from '../store/resync';
 
 /**
  * ticket 1587 (slice 3): the work list for the All chats page: the items of one project (or every project), read from the host and read again on every
@@ -22,5 +23,6 @@ export function useWorkRows(projectId: string | null, on: boolean): { rows: Work
     read();
     return client.on('work.changed', read);
   }, [client, on, read]);
+  useCatchUp('work-board', () => { if (on) read(); });
   return state;
 }

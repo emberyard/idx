@@ -9,6 +9,7 @@ import { PrChip } from '../ship/PrChip';
 import { setChecksOpen } from '../ship/shipStore';
 import { usePr } from '../ship/usePr';
 import { Button, Tooltip } from '../ui';
+import { useResync } from '../store/resync';
 
 /**
  * ticket 726 / 627 (Labs `integrations.jira-pr`): what sits beside a chat's name: the Jira ticket it was started from (a chip that opens the
@@ -22,13 +23,14 @@ export function useChatLinks(sessionId: string | null): { ticket: ChatTicket | n
   const allowed = lab.allows({ projectId });
   const status = useIdx((s) => (sessionId ? s.sessions[sessionId]?.status : undefined));
   const [ticket, setTicket] = useState<ChatTicket | null>(null);
+  const sync = useResync('chat-ticket');
   useEffect(() => {
     setTicket(null);
     if (!sessionId || !allowed) return;
     let alive = true;
     client.call('jira.chat', { sessionId }).then((r) => { if (alive) setTicket(r); }, () => undefined);
     return () => { alive = false; };
-  }, [client, sessionId, allowed]);
+  }, [client, sessionId, allowed, sync]);
   // The ticket is tagged right after the chat is created: ask again once the chat starts working.
   useEffect(() => {
     if (!sessionId || !allowed || ticket !== null || status !== 'working') return;
