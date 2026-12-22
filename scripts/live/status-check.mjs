@@ -41,6 +41,8 @@ try {
   run = await launch(DIR, PORTS, ENV);
   host = await hostRpc(DIR);
   await until('host ready', () => host.call('host.ping', {}).then(() => true), 20000);
+  // ticket 1877: sections 1 to 7 describe the screen with Calmer screen off. Section 8 switches it on.
+  await host.call('labs.set', { id: 'ui.calm-screen', state: 'off' });
   const first = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0]);
   const M = await rendererFor(PORTS, first.id);
   await until('window ready', () => M.eval(`!!window.idx && !!document.querySelector('[data-home-page], [data-projects-page], [data-new-chat-page], [data-placement]')`));
@@ -188,6 +190,22 @@ try {
   await until('reload turn done', async () => (await hostStatus(r)) !== 'working', 60000);
   await until('final text', async () => /mid-turn/.test(await logText()), 8000).catch(() => undefined);
   check('7 the step and its text are on screen once after the turn', ((await logText()).match(/Running the long step\./g) ?? []).length <= 1 && /mid-turn/.test(await logText()));
+
+  // ---------- 8. ticket 1877: Calmer screen. A running reply does not fold; the card names the helpers; the reply closes to one line when it ends. ----------
+  await host.call('labs.set', { id: 'ui.calm-screen', state: 'on' });
+  await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:1920,height:1100})`);
+  const calmChat = await chat();
+  await openChat(calmChat.id);
+  await send(calmChat, '!agents go');
+  const calmProbe = () => M.eval(`({ done: document.querySelectorAll('[role=log] [data-turn-fold=done]').length, helpers: document.querySelectorAll('[aria-label="At a glance"] [data-facts-running]').length, chips: document.querySelectorAll('[role=log] [data-run-row]').length, agentsDone: document.querySelectorAll('[role=log] [data-agents-done-fold]').length })`);
+  const s8 = await watch(calmChat, async (x) => x.status !== 'working' && x.t > 4000, 40000, calmProbe);
+  const working = s8.filter((x) => x.status === 'working');
+  check('8 calm screen: nothing folds while the chat works', working.length > 2 && working.every((x) => x.extra.done === 0), working.find((x) => x.extra.done > 0)?.extra);
+  check('8 calm screen: the card lists the three running helpers and the thread does not repeat them', working.some((x) => x.extra.helpers === 3 && x.extra.chips === 0), working.map((x) => x.extra).slice(0, 6));
+  // A reply that only started helpers has no steps of its own: the finished helpers are the one closed row, as before.
+  await until('calm rows', async () => (await calmProbe()).agentsDone === 1 ? true : null, 10000).catch(() => undefined);
+  check('8 calm screen: the finished helpers are one closed row and the card lists nothing running', (await calmProbe()).agentsDone === 1 && (await calmProbe()).helpers === 0, await calmProbe());
+  await M.shot(join(OUT, 'calm-finished.png'));
 } catch (err) {
   check('harness ran to the end', false, String(err?.stack ?? err).slice(0, 600));
   if (run) log('app output tail:', run.output().slice(-1500));

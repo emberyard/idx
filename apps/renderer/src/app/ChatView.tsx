@@ -1,3 +1,8 @@
+import { CALM_SCREEN } from '@idx/protocol/config-calm-screen';
+import { FactsCard } from '../chat/FactsCard';
+import { useCardShown } from '../chat/useCardShown';
+import { useCalmSeen } from '../store/calmScreen';
+import { useElementWidth } from '../lib/useElementWidth';
 import { FOLDER_DROP, RENDERER } from '#config';
 import { runFoldAllInRegion } from '../store/foldRegions';
 import { countArrivals, JumpToLatest, useFollowLatest } from '../chat/JumpToLatest';
@@ -76,6 +81,10 @@ export function ChatView() {
   const scroller = useRef<HTMLDivElement>(null);
   const chatRoot = useRef<HTMLDivElement>(null);
   const widthFrame = useChatWidthFrame();
+  // ticket 1877: the chat's facts in one card, beside the chat when its column is wide enough, else one line.
+  const cardShown = useCardShown(sessionId);
+  useCalmSeen();
+  const columnWidth = useElementWidth(chatRoot);
   // ticket 697: a two-finger sideways swipe on the chat area goes Back / Forward (the same trail as ⌘[ / ⌘]).
   useSwipeHistory(chatRoot);
   const messages = useIdx((s) => (sessionId ? s.messages[sessionId] ?? EMPTY_MESSAGES : EMPTY_MESSAGES));
@@ -189,6 +198,9 @@ export function ChatView() {
   // One tree for the New chat page, an empty chat and a chat, so the Composer keeps its draft, attachments and focus when
   // it docks (Home → the new sandbox's transcript too): centred, the space below it grows as much as the
   // space above; a chat docks it. On Home the space below holds the recents.
+  const facts = cardShown && !centred;
+  const factsBeside = facts && (columnWidth ?? 0) >= CALM_SCREEN.card.besideFrom;
+  const factsPad = factsBeside && (columnWidth ?? 0) < CALM_SCREEN.card.noPadFrom ? { paddingRight: CALM_SCREEN.card.width + 12 } : undefined;
   if (openTryId) return <div data-placement="dock" className="relative flex min-h-0 flex-1 flex-col"><TryPage runId={openTryId} /></div>;
   if (popped) return <div className="flex min-h-0 flex-1 flex-col"><PoppedOutStub view={popped} /></div>;
   if (agyChat && projectId && sessionId) {
@@ -226,7 +238,8 @@ export function ChatView() {
       {/* A popped-out chat shows this row in its title bar (ViewWindow), not twice. */}
       {/* ticket 793: an empty chat that already exists still has its header (title, menu). Home and a draft do not. */}
       {inViewWindow || (centred && !sessionId) ? null : <SessionHeader />}
-      <div className={cn('group/thread relative flex min-h-0 flex-col', (home && !draftSending) || (centred && !sessionId) ? 'flex-initial' : 'flex-1 basis-0')}>
+      {facts && sessionId ? <FactsCard key={`facts-${sessionId}`} sessionId={sessionId} beside={factsBeside} /> : null}
+      <div style={factsPad} className={cn('group/thread relative flex min-h-0 flex-col', (home && !draftSending) || (centred && !sessionId) ? 'flex-initial' : 'flex-1 basis-0')}>
         {!centred && findOpen ? <FindBar key={find} scope={scroller} version={messages} onClose={() => { setFindOpen(false); actions.focusComposer(); }} /> : null}
         <div ref={scroller} data-transcript-scroller
           className={cn('min-h-0 overflow-y-auto [overflow-anchor:none]', (home && !draftSending) || (centred && !sessionId) ? 'flex-initial' : 'flex-1 basis-0', // ticket 1880: `safe`: a short exchange taller than the window starts at the top and scrolls; plain `justify-end` pushed its beginning above the top, out of reach.
@@ -258,7 +271,7 @@ export function ChatView() {
       {masterHere.master && masterHere.kind !== null && masterHere.kind !== 'claude' ? (
         <p data-master-notice role="note" className="px-gutter pb-1 text-xs text-muted-foreground">{MASTER_CHAT.master.copy.notEnforced((AGENT_CHOICE_LABEL as Readonly<Record<string, string>>)[masterHere.kind] ?? masterHere.kind, masterHere.all ? MASTER_CHAT.appMaster.title : undefined)}</p>
       ) : null}
-      <div ref={composerSlot} data-testid="composer-slot" className={cn(!centred && 'mt-auto shrink-0', !centred && sessionId && 'pt-6')}>
+      <div ref={composerSlot} style={factsPad} data-testid="composer-slot" className={cn(!centred && 'mt-auto shrink-0', !centred && sessionId && 'pt-6')}>
         {termDraft ? <TerminalDraftStart /> : agyDraft ? <AntigravityStart /> : <Composer />}
       </div>
       {/* R2-16: the one-time "Start new chats in Run without asking?" offer is gone from this screen; the choice lives in Settings ▸ Trust ▸ New chats start in. */}

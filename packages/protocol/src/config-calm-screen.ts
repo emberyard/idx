@@ -1,0 +1,55 @@
+/**
+ * ticket 1877: words and sizes of the calmer main screen (Labs ▸ Calmer screen, ships On): one card for a chat's facts, one line per
+ * finished turn, titles-first sidebar, a small message box. With the switch Off the screen is as it was.
+ */
+const count = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
+
+export const CALM_SCREEN = {
+  /** The Labs row (config.ts LABS, which imports nothing; a test keeps them equal). */
+  labId: 'ui.calm-screen',
+  /** A later passing run of one of these clears an earlier failed one it covers; `test` counts after a package manager. */
+  testRunners: ['vitest', 'jest', 'pytest'],
+  packageManagers: ['pnpm', 'npm', 'yarn'],
+  /** The days after it is first seen during which Settings ▸ Chats and ⌘K offer the old screen in one click. */
+  wayBackDays: 7,
+  card: {
+    /** px: the card, and the chat column width from which it stands beside the chat (narrower: one line). */
+    width: 280,
+    besideFrom: 1000,
+    /** px: from here the reading column has free space on both sides, so nothing has to move over for the card. */
+    noPadFrom: 1700,
+    /** Helpers and jobs listed before "N more". */
+    maxRows: 4,
+  },
+  copy: {
+    card: 'At a glance',
+    hide: 'Hide the summary card',
+    show: 'Show the summary card',
+    where: 'This Mac',
+    changedFiles: (n: number): string => count(n, 'file changed', 'files changed'),
+    noChanges: 'No changes',
+    changes: 'Changes',
+    openChanges: 'Open changes',
+    running: 'Running',
+    helpers: (n: number): string => count(n, 'helper', 'helpers'),
+    jobs: (n: number): string => count(n, 'job', 'jobs'),
+    moreRunning: (n: number): string => `${n} more`,
+    worked: 'Worked',
+    context: 'Context',
+    plan: 'Plan',
+    week: 'Week',
+    /** The plan and week lines say the used share, which is what their bar draws; the hover keeps what is left and the reset. */
+    used: (n: number): string => `${n}% used`,
+    startFresh: 'Start fresh with notes',
+    stop: (name: string): string => `Stop ${name}`,
+    stopAsk: (name: string): string => `Stop ${name}?`,
+    copyBranch: 'Copy branch name',
+  },
+  wayBack: {
+    title: 'Calmer screen is on',
+    body: 'A finished reply is one line and the answer, a card beside the chat holds its branch, changes and limits, the sidebar shows titles first and the message box has about five items. Nothing was removed.',
+    button: 'Use the old screen',
+    done: 'The old screen is back. Settings > Chats > Beta features > Calmer screen switches this on again.',
+    palette: 'Use the old screen (Calmer screen off)',
+  },
+} as const;

@@ -4716,6 +4716,8 @@ export const RENDERER = {
   /** Ticket 356: a prompt jumped to sits this far under the top edge of the transcript; a prompt within this distance of the edge counts as the one you are at. */
   promptJumpMarginPx: 24,
   /** A window event (detail = the chat's session id) the composer fires when you send: that chat's transcript jumps to the bottom and follows again, like the CLI. */
+  /** ticket 1877: asks the message box to show its permission mode chip (it is left out while the mode is the usual one). */
+  showModeChipEvent: 'idx-show-mode-chip',
   ownSendEvent: 'idx:own-send',
   historyLimit: 200,
   paletteLimit: 40,
@@ -17996,6 +17998,13 @@ export const LABS = {
    * lists as "no flag needed". IDX-705 adds the first two: auto-park (acts on its own) and the reopen cost hint; IDX-716 Chats started elsewhere follows.
    */
   features: [
+    {
+      // ticket 1877: CALM_SCREEN.labId (config-calm-screen.ts; a test keeps them equal). A layout wave that ships On with its way back.
+      id: 'ui.calm-screen', name: 'Calmer screen',
+      what: 'One line per finished reply, a summary card beside the chat, titles-first sidebar and a smaller message box. Off brings the old screen back.',
+      writes: 'Writes nothing. It only changes what is drawn.',
+      since: '0.1.103', ships: 'on', limited: { kind: 'projects' },
+    },
 {
       // IDX-1167 shipped it Off before any real run. Ticket 1383: it ran against a real Codex 0.171.0 (#1200), so it ships On; a stored Off stays off.
       id: 'agents.codex', name: 'Codex as an agent',
@@ -18100,6 +18109,7 @@ export const LABS = {
     lineMax: 80,
     /** ticket 1165: the one line under each row's name (80 characters at most); the long words sit behind More. */
     lines: {
+      'ui.calm-screen': 'One line per reply, a summary card and a smaller box.',
       'master.chat': 'Off hides the CEO, the Team Leads and their work list. Nothing is deleted.',
       'chats.auto-park': 'Archives a chat on its own after 7 idle days.',
       'agents.codex': 'Chat with Codex here. You approve each change.',
