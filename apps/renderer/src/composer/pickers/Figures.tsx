@@ -126,9 +126,3 @@ export const FiguresMeter = memo(function FiguresMeter({ sessionId }: { sessionI
     </>
   );
 });
-
-/** ticket 1877 (prototype): in the small box a figure shows only when it is near or at its limit. */
-export function NearFigures({ sessionId }: { sessionId: string }) {
-  const near = useStripFigures(sessionId).filter((f) => f.tone === 'near' || f.tone === 'reached');
-  return near.length > 0 ? <span data-near-figures className="flex shrink-0 items-center gap-3 type-meta">{near.map((f) => <PlainFigure key={f.id} f={f} short={false} />)}</span> : null;
-}

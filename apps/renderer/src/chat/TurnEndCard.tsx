@@ -1,4 +1,4 @@
-import { useProto } from '../look/proto';
+import { useCardShown } from './useCardShown';
 import { CHANGED_FILES, FILE_OPEN, SNAPSHOTS } from '#config';
 import { REVIEW } from '@idx/protocol/config-review';
 import { Check, FileDiff, PanelRight } from 'lucide-react';
@@ -117,7 +117,7 @@ export function TurnEndCard({ sessionId, messageId, files, diffAvailable, source
   const snaps = useLab(SNAPSHOTS.labId).allows({ projectId });
   const ship = useShipState(sessionId, { ask: latest });
   const barOnScreen = useHasShipBar(sessionId);
-  const factsCard = useProto('details');
+  const cardShown = useCardShown(sessionId);
   const [undoOpen, setUndoOpen] = useState(false);
   // A sheet opened from the menu, the palette or the header is not left below the fold.
   const sheetRef = useRef<HTMLDivElement>(null);
@@ -177,8 +177,8 @@ export function TurnEndCard({ sessionId, messageId, files, diffAvailable, source
   // No files and nothing unknown: no card, the turn footer is unchanged.
   if (files.length === 0 && !unknown) return null;
   if (lean && !shipState && left.length === 0) return null;
-  // ticket 1877 (prototype): the facts card holds the state and Commit; this row comes back while its sheet is open, or when checks fail.
-  if (lean && factsCard && left.length === 0 && !failing && ship.ui.sheet === null) return null;
+  // ticket 1877: the summary card holds the state and Commit; this row comes back while its sheet is open, or when checks fail.
+  if (lean && cardShown && left.length === 0 && !failing && ship.ui.sheet === null) return null;
   const undoButton = (
     <Button size="sm" variant="quiet" data-testid="turn-end-undo" data-slot="undo" disabled={working} aria-expanded={undoOpen} {...(undoTitle ? { 'aria-description': undoTitle } : {})}
       onClick={() => setUndoOpen((v) => !v)}>{C.card.discard}</Button>

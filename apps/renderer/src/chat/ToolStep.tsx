@@ -29,7 +29,7 @@ import {
   closeOpenFence, collapseRepeats, resultFormat, searchLinks, type StepStatus, stepElapsed, stepStatus, str, todos, toolSummary, toolTitle, toolUseError, isPastChatTool, pastChatLine, pastChatCount,
 } from './toolSteps';
 import { plural } from '../lib/format';
-import { useFoldDefault } from './detailLevel';
+import { QuietFailuresContext, useFoldDefault } from './detailLevel';
 import { followToolDefault, useFollow } from './follow';
 import { isHookDenied, parseHookDenial } from './hookBlock';
 import { OpenChip, useMaybeChat } from '../details/OpenChip';
@@ -511,7 +511,10 @@ export function ToolStep({ call, live, now }: { call: ToolCall; live: boolean; n
   // ticket 1161: one line per step (verb, target, +N −M). An edit's lines, even a two-line one, wait behind the click (they open by default only at Everything).
   const levelOpen = useFoldDefault('tool', { failed: failedStep });
   // ticket 400 (Labs Follow mode): in the running block only the followed step opens by itself; a failed one stays open.
-  const fold = useFold(call.id, followToolDefault(useFollow(), call.id, levelOpen) || (failedStep && levelOpen));
+  // ticket 1877: a failed step kept in view beside a closed turn is one line, so the level's own "failed opens" does not apply there.
+  const quietFailure = useContext(QuietFailuresContext) && failedStep;
+  const followed = followToolDefault(useFollow(), call.id, levelOpen);
+  const fold = useFold(call.id, quietFailure ? followed && levelOpen : failedStep || followed);
   // ticket 1259 polish: a running command with nothing printed yet has nothing to show under it, so it does not read as open.
   // A running shell command opens to its tail or to the plain note; any other running step with nothing to show stays closed.
   const open = fold.open && !(status === 'running' && call.name !== 'Bash' && (call.output === null || call.output.trim() === ''));

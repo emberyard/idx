@@ -1,6 +1,7 @@
-import { calmTurns, type CalmItem } from './calmTurns';
+import { calmRows, calmTurns, type CalmItem } from './calmTurns';
 import { CalmTurn } from './CalmTurn';
-import { useProto } from '../look/proto';
+import { useCalmScreen } from '../store/calmScreen';
+import { useCardShown } from './useCardShown';
 import { Sparkles } from 'lucide-react';
 import { HISTORY, LONG_CHAT, RENDERER, SEARCH, resolveEndOfTurnLimits } from '#config';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, memo } from 'react';
@@ -90,13 +91,30 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
   // A text token keeps this signature. Follow and the queued-bubble context hold the previous items; the row list still maps `items`.
   const sig = itemsSig(items);
   const stableItems = useMemo(() => items, [sig]);
-  // ticket 1877 (prototype): one line per finished turn; the facts card lists what runs (see calmTurns.ts, FactsCard.tsx).
-  const calmTurn = useProto('turn');
-  const factsCard = useProto('details');
-  const shown = useMemo<CalmItem[]>(() => {
-    const grouped = groupAgents(items).filter((r) => !(factsCard && r.kind === 'agents-block' && r.items.every((x) => x.live)));
-    return calmTurn ? calmTurns(grouped) : grouped;
-  }, [items, calmTurn, factsCard]);
+  const logRef = useRef<HTMLDivElement>(null);
+  // ticket 1877: one line per finished turn; the summary card lists what runs (see calmTurns.ts, FactsCard.tsx).
+  const calm = useCalmScreen();
+  const cardShown = useCardShown(sessionId);
+  // Turns that ended while the reader was further up are drawn as they were while running, so what they read does not move.
+  const heldTurns = useRef<{ sessionId: string | null; ids: Set<string>; running: string[] }>({ sessionId: null, ids: new Set(), running: [] });
+  if (heldTurns.current.sessionId !== sessionId) heldTurns.current = { sessionId: sessionId ?? null, ids: new Set(), running: [] };
+  const grouped = useMemo(() => groupAgents(items).filter((r) => !(cardShown && r.kind === 'agents-block' && r.items.every((x) => x.live))), [items, cardShown]);
+  const calmShown = useMemo<CalmItem[]>(() => {
+    if (!calm) return grouped;
+    let next = calmTurns(grouped, { working, held: heldTurns.current.ids });
+    const ended = heldTurns.current.running.filter((id) => next.some((r) => r.id === id && r.kind === 'turn-fold' && !r.running));
+    if (ended.length > 0) {
+      // Read before this render reaches the page: where the reader was while the turn still ran.
+      const scroller = scrollParent(logRef.current);
+      if (scroller && scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight > RENDERER.followLatestPx) {
+        for (const id of ended) heldTurns.current.ids.add(id);
+        next = calmTurns(grouped, { working, held: heldTurns.current.ids });
+      }
+    }
+    heldTurns.current.running = next.flatMap((r) => (r.kind === 'turn-fold' && r.running ? [r.id] : []));
+    return next;
+  }, [grouped, calm, working]);
+  const shown = calmShown;
   // ticket 802: a chat you were not looking at (another chat, or this window unfocused) keeps a watermark.
   const [winFocus, setWinFocus] = useState(() => typeof document !== 'undefined' && document.hasFocus() && document.visibilityState === 'visible');
   useEffect(() => {
@@ -124,7 +142,6 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
     setMark({ dividerId: next.dividerId, scrolled: next.scrolled });
   }, [sessionId, present, idSig, settled]);
   // The divider only marks the spot. Coming back never scrolls (it used to jump to the first new line, in the middle of a long chat).
-  const logRef = useRef<HTMLDivElement>(null);
   // ticket 400 Follow mode: on only while a turn works; a hand scroll or a click in the transcript freezes it until the turn ends.
   const followLab = useLab('chats.follow-mode').allows({ projectId: project?.id ?? null });
   const [paused, setPaused] = useState<{ sessionId: string | null; openId: string | null } | null>(null);
@@ -245,19 +262,26 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
 
   // ⌘K message hit: bring the message's first row into view and highlight it (⌘F tokens) for a moment.
   const target = useIdx((s) => (s.transcriptTarget?.sessionId === sessionId ? s.transcriptTarget : null));
-  const itemsNow = useRef(items);
-  itemsNow.current = items;
+  const rowsNow = useRef(shown);
+  rowsNow.current = shown;
+  // ticket 1877: a jump into a closed turn opens it first; the nonce of the jump whose turn has opened.
+  const [revealed, setRevealed] = useState(0);
+  const targetNonce = target?.nonce ?? 0;
+  const onRevealed = useCallback(() => setRevealed(targetNonce), [targetNonce]);
+  const hit = (i: { id: string; kind: string; messageId?: string }): boolean => !!target && (i.id === target.messageId || i.id.startsWith(`${target.messageId}-`) || (i.kind === 'files' && i.messageId === target.messageId));
+  const revealFold = target && revealed !== target.nonce ? shown.find((r) => r.kind === 'turn-fold' && r.rows.some(hit))?.id ?? null : null;
   useEffect(() => {
     if (!target) return;
-    const items = itemsNow.current;
-    const at = items.findIndex((i) => i.id === target.messageId || i.id.startsWith(`${target.messageId}-`) || (i.kind === 'files' && i.messageId === target.messageId));
+    const rows = rowsNow.current;
+    const at = rows.findIndex((r) => calmRows(r).some(hit));
     if (at >= 0 && at < startRef.current) {
-      setTail(tailForIndex(items.length, at, LONG_CHAT.tailPage));
+      setTail(tailForIndex(rows.length, at, LONG_CHAT.tailPage));
       return;
     }
-    const rawId = at >= 0 ? items[at]!.id : '';
+    const found = at >= 0 ? rows[at]! : undefined;
+    const rawId = found ? calmRows(found).find(hit)!.id : '';
     const cssId = typeof CSS !== 'undefined' && typeof CSS.escape === 'function' ? CSS.escape(rawId) : rawId;
-    const row = at >= 0 ? logRef.current?.querySelector<HTMLElement>(`[data-row-id="${cssId}"]`) : undefined;
+    const row = found ? logRef.current?.querySelector<HTMLElement>(found.kind === 'turn-fold' ? `[data-inner-row="${cssId}"]` : `[data-row-id="${cssId}"]`) : undefined;
     if (!row) return;
     row.scrollIntoView({ block: 'center' });
     row.setAttribute('data-revealed', 'true');
@@ -284,7 +308,7 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
     const timer = window.setTimeout(() => { row.removeAttribute('data-revealed'); paintMatches([], undefined); }, SEARCH.revealHighlightMs);
     return () => { window.clearTimeout(timer); row.removeAttribute('data-revealed'); paintMatches([], undefined); };
     // Re-run per request (nonce), not on every streamed delta.
-  }, [target?.nonce, target?.messageId, tail]);
+  }, [target?.nonce, target?.messageId, tail, revealed]);
 
   if (!sessionId) {
     return <EmptyState icon={Sparkles} title={`Start a chat in ${project?.name ?? 'this project'}`} description="Type below. ⌘T starts a fresh one." />;
@@ -336,13 +360,13 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
             // Ticket 1659: the fold of old failed sends sits directly above the last user row of the host's turns.
             const lastUserId = windowed.findLast((it) => it.kind === 'user' && !it.queued)?.id ?? null;
             // Ticket 1659: one divider per chat view, at the first row that owns the message (a compaction row splits one message into two).
-            const dividerItemId = mark?.dividerId ? windowed.find((it) => itemOwnsMessage(it.id, mark.dividerId!))?.id ?? null : null;
+            const dividerItemId = mark?.dividerId ? windowed.find((it) => calmRows(it).some((r) => itemOwnsMessage(r.id, mark.dividerId!)))?.id ?? null : null;
             const row = (item: (typeof windowed)[number], i: number) => noteIds.has(item.id) ? null : (
               <div key={item.id} data-row-id={item.id} className={cn(i > 0 && INSIDE_TURN.has(item.kind) && INSIDE_TURN.has(windowed[i - 1]!.kind) && !hasAnswerActions(windowed[i - 1]!) && '-mt-3')}>
                 {item.id === lastUserId ? <StaleNotSentMemo outKey={sessionId} sessionId={sessionId} /> : null}
                 {item.id === dividerItemId ? <NewSinceDivider /> : null}
                 {item.kind === 'turn-fold'
-                  ? <CalmTurn item={item} sessionId={sessionId} live={item.live ? <LiveStatusLine sessionId={sessionId} items={items} slot="turn" /> : undefined}
+                  ? <CalmTurn item={item} sessionId={sessionId} live={item.live ? <LiveStatusLine sessionId={sessionId} items={items} slot="turn" /> : undefined} reveal={item.id === revealFold} onRevealed={onRevealed}
                     row={(r) => (r.kind === 'agents-block' ? <AgentsBlock items={r.items} sessionId={sessionId} /> : <TranscriptRow item={r} sessionId={sessionId} latest={false} />)} />
                   : item.kind === 'agents-block'
                   ? <AgentsBlock items={item.items} sessionId={sessionId} />
@@ -371,7 +395,7 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
         {sessionId ? <NoAnswerCard key={`noanswer-${sessionId}`} sessionId={sessionId} /> : null}
         <LiveStatusLine sessionId={sessionId} items={items} slot="after" />
         <ModelSubstitutedNote sessionId={sessionId} />
-        {factsCard ? null : <RecapCard key={`recap-${sessionId}`} sessionId={sessionId} summary={latestSummary(items)} />}
+        {cardShown ? null : <RecapCard key={`recap-${sessionId}`} sessionId={sessionId} summary={latestSummary(items)} />}
         {sessionId ? <ReplyCard key={`reply-${sessionId}`} sessionId={sessionId} /> : null}
         {pending.filter((p) => p.sessionId === sessionId).map((p, i) => <PermissionCard key={p.id} permission={p} active={i === 0 && focused} enter={seen !== null && !seen.has(p.id)} />)}
         {/* ticket 1163: once the last request of this chat is answered, one row offers the next chat that needs you. */}

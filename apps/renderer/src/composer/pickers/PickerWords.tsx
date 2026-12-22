@@ -122,7 +122,7 @@ const Column = ({ title, children }: { title: string; children: ReactNode }) => 
   </section>
 );
 
-export const PickerWords = memo(function PickerWords({ scope, modelAnchor, merged, calm = false }: { scope: string; modelAnchor: RefObject<HTMLButtonElement | null>; merged: boolean; /** ticket 1877 (prototype): name the account when it is not the agent's first one. */ calm?: boolean }) {
+export const PickerWords = memo(function PickerWords({ scope, modelAnchor, merged, calm = false }: { scope: string; modelAnchor: RefObject<HTMLButtonElement | null>; merged: boolean; /** ticket 1877: name the account when it is not the agent's first one. */ calm?: boolean }) {
   const chatId = useChatSessionId();
   const which = usePickers((s) => (s.scope === scope ? s.which : null));
   const toggle = (id: PickerId) => { useSwitcher.getState().close(); usePickers.getState().toggle(scope, id); };

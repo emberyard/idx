@@ -1,4 +1,4 @@
-import { useProto } from '../look/proto';
+import { useCalmScreen } from '../store/calmScreen';
 import { ALL_CHATS, LISTS, NEEDS_YOU, PROJECT_ROLLUP, SIDEBAR_COLUMN, SIDEBAR_FIND, SIDEBAR_NAV } from '#config';
 import { Pin, Plus } from 'lucide-react';
 import { type DragEvent, type KeyboardEvent, type MouseEvent, memo, useMemo, useRef, useState } from 'react';
@@ -92,6 +92,8 @@ export function IndentGuide({ shelf = false }: { /** ticket 1757: under a shelf 
  * ticket 1259: the project line reads as a group header, not as another row: caption size (12), medium weight, tertiary ink; hover brings it to the
  * sidebar ink. The chats under it start their titles on the header's text column (the tree indent equals the header's icon column), so no guide line is needed.
  */
+/** ticket 1877: a project heading with no folder icon: the semibold name in the strong ink, so it never reads as one more chat. */
+const PROJECT_HEADING = '[&_[data-row-title]]:project-title [&_[data-row-title]]:text-foreground-strong';
 export const PROJECT_HEADER = '[&_[data-row-title]]:sidebar-head [&_[data-row-title]]:text-sidebar-header-foreground hover:[&_[data-row-title]]:text-sidebar-foreground';
 
 /**
@@ -170,7 +172,7 @@ function ProjectRowView({ project, now, reorder }: ProjectRowProps) {
   const waiting = (rollup?.waiting ?? 0) + tryNeeds;
   const mark = expanded ? null : projectMarkKind({ waiting, failed: rollup?.failed ?? 0, working: summary.status === 'working' });
   const folded = !expanded;
-  const calm = useProto('sidebar'); // ticket 1877 (prototype): a project is a quiet heading, its chats at the same left edge
+  const calm = useCalmScreen(); // ticket 1877: a project is a heading, its chats at the same left edge
   const markWords = mark === 'needs' ? PROJECT_ROLLUP.copy.waiting(waiting || 1) : mark === 'failed' ? PROJECT_ROLLUP.copy.failed(rollup?.failed ?? 1) : glyphFor('working').label;
   // ticket 1557: every project row shows its New chat mark, faint at rest and full on hover or focus; an empty project also keeps its text row.
   const newChat = { label: SIDEBAR_NAV.copy.newChatNamed(projectLabel(project)), run: () => void actions.newChatInProject(project.id) };
@@ -215,7 +217,7 @@ function ProjectRowView({ project, now, reorder }: ProjectRowProps) {
           controlProps={{
             // ticket 1837: double-click the project's name to rename it, like a chat row (single click still folds / unfolds).
             onDoubleClick: () => setRenaming(true),
-            className: cn(ROW_SHELF, '[&_[data-row-meta]]:pl-0 [&_[data-row-meta]]:shrink-0 [&_[data-row-body]>.flex-1]:min-w-10', calm ? PROJECT_HEADER : active ? '[&_[data-row-title]]:project-title [&_[data-row-title]]:text-foreground-strong' : '[&_[data-row-title]]:text-sidebar-foreground'),
+            className: cn(ROW_SHELF, '[&_[data-row-meta]]:pl-0 [&_[data-row-meta]]:shrink-0 [&_[data-row-body]>.flex-1]:min-w-10', calm ? PROJECT_HEADING : active ? '[&_[data-row-title]]:project-title [&_[data-row-title]]:text-foreground-strong' : '[&_[data-row-title]]:text-sidebar-foreground'),
             'data-project-open': '',
             'aria-expanded': expanded,
             'aria-description': [`${projectLabel(project)}: click to show or hide its chats, drag to reorder`, hoverText(card, now)].filter(Boolean).join('\n\n'),

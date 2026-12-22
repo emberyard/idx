@@ -1,5 +1,10 @@
 import { AGENT_ACTIVITY, CHAT_PROCESSES, LIMIT_CONTINUE, RESTART_RESUME, KEEP_AWAKE, MODEL_MENU, OPEN_MODE, SUGGEST, TERMINAL, TERMINAL_COPY_ON_SELECT, UNITS, type KeepAwakeMode, type OpenModeId } from '#config';
 import { DICTATION } from '@idx/protocol/config-voice';
+import { CALM_SCREEN } from '@idx/protocol/config-calm-screen';
+import { backToOldScreen, useCalmScreen, wayBackOpen } from '../../store/calmScreen';
+import { usePrefs } from '../../theme/prefs';
+import { Button } from '../../ui';
+import { Row } from '../parts';
 import { EditorRow, FileOpenRow, FilePinRow, LinkModeRow, LinkSitesRow } from '../LinkSettings';
 import { SmartTitleModelRow, SmartTitleRow } from '../SmartTitleSettings';
 import { VoiceNotesCard } from '../VoiceNotesCard';
@@ -43,10 +48,23 @@ function Terminals() {
   );
 }
 
+/** ticket 1877: the way back to the old screen, at the top of Chats for CALM_SCREEN.wayBackDays after the calmer one was first seen. */
+function WayBackRow() {
+  const on = useCalmScreen();
+  const seen = usePrefs((p) => p.calmSeenAt);
+  if (!wayBackOpen(on, seen, Date.now())) return null;
+  return (
+    <Row label={CALM_SCREEN.wayBack.title} description={CALM_SCREEN.wayBack.body}>
+      <Button size="sm" variant="secondary" data-calm-way-back onClick={() => void backToOldScreen()}>{CALM_SCREEN.wayBack.button}</Button>
+    </Row>
+  );
+}
+
 export function General() {
   return (
     <Sections>
       <Section name="Chats" heading={false}>
+        <WayBackRow />
         <SelectRow<OpenModeId> k="chatSurface" options={SURFACES} more={OPEN_MODE.copy.settingsHint} />
         <SmartTitleRow />
         <SwitchRow k="autoContinueInterrupted" more={RESTART_RESUME.setting.description} />

@@ -1,85 +1,157 @@
 import type { QuietItem } from './longChat';
-import type { Lead, TimelineItem, WorkEntry } from './timeline';
-import { workCounts } from './workSummary';
+import type { Lead, TimelineItem, ToolCall, TurnExpected, WorkEntry } from './timeline';
+import { sentCalls } from './timeline';
+import type { Usage } from './usage';
+import { callKey, isFailedCall, workCounts } from './workSummary';
 
 /**
- * ticket 1877 (prototype): a finished turn is one "Worked for …" line and the answer; a running turn is its words and one live line.
+ * ticket 1877: a finished turn is one "Worked for …" line and the answer; a running turn is its words and one live line.
  * Pure: it only regroups the rows the timeline already built. The rows folded away are kept in order inside the fold.
  */
 export interface TurnFoldItem {
   kind: 'turn-fold';
   id: string;
-  /** null = the turn still runs (the steps sit beside the live line). */
+  /** null = no time to say (the turn still runs, or nothing was timed). */
   ms: number | null;
+  /** The turn still runs (the steps sit beside the live line, or alone when a later part of the same turn holds it). */
+  running: boolean;
+  /** This fold carries the live line. */
   live: boolean;
   steps: number;
+  /** Failed steps nothing later fixed. */
   failed: number;
+  /** Only thinking ran: the line says Thought. */
+  thoughtOnly: boolean;
   lead?: Lead | undefined;
   /** Everything the fold holds, in order. */
   rows: QuietItem[];
-  /** Failed steps: in view while the fold is closed. */
-  failures: WorkEntry[];
+  /** Failed steps and the questions asked: in view while the fold is closed. */
+  inView: WorkEntry[];
+  /** Calls that returned pictures: the pictures stay in view. */
+  pictures: ToolCall[];
+  /** ticket 693: the app's own cost and the agent's "Expected: …", from the turn's last work row. */
+  costUsd?: number | undefined;
+  expected?: TurnExpected | undefined;
+  /** A finished turn with no prose keeps its footer. */
+  footer?: Usage | undefined;
 }
 export type CalmItem = QuietItem | TurnFoldItem;
 
-const isWork = (i: QuietItem): i is Extract<TimelineItem, { kind: 'work' }> => i.kind === 'work';
+export interface CalmOptions {
+  /** The chat is working now. */
+  working: boolean;
+  /** Turns that ended while the reader was further up: drawn as they were while running, so nothing above them moves. */
+  held?: ReadonlySet<string> | undefined;
+}
+
+type Work = Extract<TimelineItem, { kind: 'work' }>;
+type Text = Extract<TimelineItem, { kind: 'text' }>;
+const QUESTION_TOOLS: readonly string[] = ['AskUserQuestion', 'ExitPlanMode'];
+const isWork = (i: QuietItem): i is Work => i.kind === 'work';
 const leadOf = (i: QuietItem): Lead | undefined => ('lead' in i ? i.lead : undefined);
 const without = new WeakMap<object, QuietItem>();
 function noLead(i: QuietItem): QuietItem {
   if (leadOf(i) === undefined) return i;
   let out = without.get(i);
-  if (!out) { const { lead: _lead, ...rest } = i as Extract<TimelineItem, { kind: 'text' }>; out = rest as QuietItem; without.set(i, out); }
+  if (!out) { const { lead: _lead, ...rest } = i as Text; out = rest as QuietItem; without.set(i, out); }
   return out;
 }
 const author = (l: Lead): string => [l.usage?.profileId ?? '', l.model?.id ?? l.model?.name ?? ''].join('|');
-const failedEntries = (rows: readonly QuietItem[]): WorkEntry[] => rows.filter(isWork).flatMap((w) => {
-  if (workCounts(w.entries, w.live).failed === 0) return [];
-  return w.entries.filter((e) => e.kind === 'tool' && e.call.isError);
-});
+/** A row that starts a turn. A message sent while the agent worked (queued, or delivered into the turn) does not end the running turn. */
+const isBoundary = (i: QuietItem): boolean => i.kind === 'user' || i.kind === 'synced' || i.kind === 'repaired' || i.kind === 'shell';
+const startsNewRun = (i: QuietItem): boolean => isBoundary(i) && !(i.kind === 'user' && (i.queued || i.delivered));
 
-export function calmTurns(items: readonly QuietItem[]): CalmItem[] {
+/** Calls that failed and that a later run of the same step (in this turn or a later one) passed. */
+function fixedCalls(items: readonly QuietItem[]): Set<string> {
+  const fixed = new Set<string>();
+  const passed = new Set<string>();
+  const calls = items.flatMap((i) => (i.kind === 'work' ? i.entries.flatMap((e) => (e.kind === 'tool' ? [e.call] : [])) : []));
+  for (let k = calls.length - 1; k >= 0; k--) {
+    const c = calls[k]!;
+    if (c.output === null) continue;
+    if (!c.isError) passed.add(callKey(c));
+    else if (passed.has(callKey(c))) fixed.add(c.id);
+  }
+  return fixed;
+}
+
+export function calmTurns(items: readonly QuietItem[], { working, held }: CalmOptions): CalmItem[] {
   const out: CalmItem[] = [];
-  let last: string | null = null;
+  const fixed = fixedCalls(items);
+  const runFrom = working ? items.findLastIndex(startsNewRun) : items.length;
+  let lastAuthor: string | null = null;
   let seg: QuietItem[] = [];
-  const flush = (final: boolean): void => {
+  let segFrom = 0;
+  /** The fold that will carry the live line: the newest of the running turn. */
+  let liveAt = -1;
+
+  const flush = (): void => {
     if (seg.length === 0) return;
+    const inRun = working && segFrom > runFrom;
     const raw = seg.map(leadOf).find((l) => l !== undefined);
-    // The agent, model and account are said only when they change (and "Continued on its own" always).
+    // The agent, model and account are said only when they change (and "Continued on its own" / a restart always).
     let lead: Lead | undefined;
     if (raw) {
       const a = author(raw);
       const known = a !== '|';
-      if (raw.self || (last !== null && known && a !== last)) lead = raw;
-      if (known) last = a;
+      if (raw.self || raw.restart || (lastAuthor !== null && known && a !== lastAuthor)) lead = raw;
+      if (known) lastAuthor = a;
     }
     const rows = seg.map(noLead);
     seg = [];
     const answerAt = rows.findLastIndex((r) => r.kind === 'text' && r.answer !== undefined);
-    if (answerAt < 0 && !final) { out.push(...rows); return; }
+    const running = inRun && answerAt < 0;
     const end = answerAt < 0 ? rows.length : answerAt;
-    const live = answerAt < 0;
     const inside = rows.slice(0, end);
-    const folds = (r: QuietItem): boolean => r.kind === 'work' || (!live && r.kind === 'text') || (r.kind === 'agents-block' && !r.items.some((x) => x.live));
-    const held = inside.filter(folds);
-    const works = held.filter(isWork);
-    if (works.length === 0) { const [first, ...rest] = rows; out.push(lead && first ? ({ ...first, lead } as QuietItem) : first!, ...rest); return; }
-    const w = works.at(-1)!;
+    // Files a tool sent that no text introduces stay where they are, so their row does not fold.
+    const sendsFiles = (r: QuietItem): boolean => isWork(r) && !r.sentBelow && sentCalls(r.entries).length > 0;
+    const candidate = (r: QuietItem): boolean => (r.kind === 'work' && !sendsFiles(r)) || (r.kind === 'agents-block' && !r.items.some((x) => x.live));
+    const works = inside.filter(candidate).filter(isWork).filter((w) => w.entries.length > 0 || (running && w.live));
+    const asLead = (): void => { const [first, ...rest] = rows; if (first) out.push(lead ? ({ ...first, lead } as QuietItem) : first, ...rest); };
+    if (works.length === 0) { asLead(); return; }
+    const id = `calm-${works[0]!.id}`;
+    // Drawn as while running: the words stay in the flow and only the steps sit behind the line.
+    const inPlace = running || (held?.has(id) ?? false);
+    // With no answer, the last words are all there is to read: they stay.
+    const folds = (r: QuietItem): boolean => candidate(r) || (!inPlace && answerAt >= 0 && r.kind === 'text');
+    const rowsHeld = inside.filter(folds);
+    const entries = rowsHeld.filter(isWork).flatMap((w) => w.entries);
+    const calls = entries.flatMap((e) => (e.kind === 'tool' ? [e.call] : []));
+    const last = works.at(-1)!;
+    const answer = answerAt < 0 ? undefined : (rows[answerAt] as Text).answer;
     // The app's own clock for the turn, as the answer carries it; else to the end of the last run of steps.
-    const answer = answerAt < 0 ? undefined : (rows[answerAt] as Extract<TimelineItem, { kind: 'text' }>).answer;
-    const clock = answer?.usage?.durationMs ?? 0;
-    const ms = live ? null : clock > 0 ? clock : w.durationMs === null ? null : (w.runStartedAt ?? w.startedAt) + w.durationMs - w.startedAt;
-    const counts = works.map((x) => workCounts(x.entries, x.live));
+    const clock = answer?.usage?.durationMs || last.usage?.durationMs || 0;
+    const ms = running ? null : clock > 0 ? clock : last.durationMs === null ? null : (last.runStartedAt ?? last.startedAt) + last.durationMs - last.startedAt;
+    const inView = entries.filter((e) => e.kind === 'tool' && (QUESTION_TOOLS.includes(e.call.name) || (isFailedCall(e.call, running) && !fixed.has(e.call.id))));
+    const failed = calls.filter((c) => isFailedCall(c, running) && !fixed.has(c.id)).length;
+    const costly = works.findLast((w) => w.turnEnd);
+    const footer = works.findLast((w) => w.footer)?.usage;
     const fold: TurnFoldItem = {
-      kind: 'turn-fold', id: `calm-${works[0]!.id}`, ms, live, lead, rows: held, failures: failedEntries(held),
-      steps: counts.reduce((n, c) => n + c.steps, 0), failed: counts.reduce((n, c) => n + c.failed, 0),
+      kind: 'turn-fold', id, ms, running, live: false, lead, rows: rowsHeld, inView, failed,
+      pictures: calls.filter((c) => (c.images?.length ?? 0) > 0),
+      steps: workCounts(entries, running).steps,
+      thoughtOnly: entries.length > 0 && entries.every((e) => e.kind === 'thinking'),
+      ...(costly?.usage?.costUsd ? { costUsd: costly.usage.costUsd } : {}),
+      ...(works.findLast((w) => w.expected)?.expected ? { expected: works.findLast((w) => w.expected)!.expected } : {}),
+      ...(!running && footer ? { footer } : {}),
     };
     const kept = inside.filter((r) => !folds(r));
-    if (live) out.push(...kept, fold);
+    if (running) liveAt = out.length + kept.length;
+    if (inPlace) out.push(...kept, fold, ...rows.slice(end));
     else out.push(fold, ...kept, ...rows.slice(end));
   };
-  for (const item of items) {
-    if (item.kind === 'user' || item.kind === 'synced' || item.kind === 'repaired' || item.kind === 'shell') { flush(false); out.push(item); } else seg.push(item);
-  }
-  flush(true);
+
+  items.forEach((item, i) => {
+    if (isBoundary(item)) { flush(); out.push(item); return; }
+    if (seg.length === 0) segFrom = i;
+    seg.push(item);
+  });
+  flush();
+  // The live line sits at the foot of the turn: a fold above a message that was delivered into the turn does not carry it.
+  const live = out[liveAt];
+  if (live?.kind === 'turn-fold' && !out.slice(liveAt + 1).some((r) => r.kind !== 'turn-fold' && isBoundary(r) && !(r.kind === 'user' && r.queued))) live.live = true;
   return out;
 }
+
+/** The rows a turn line stands for (the row itself, or what it folds): for search jumps and the new-since line. */
+export const calmRows = (item: CalmItem): readonly QuietItem[] => (item.kind === 'turn-fold' ? item.rows : [item]);

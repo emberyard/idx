@@ -1,4 +1,4 @@
-import { useProto } from '../look/proto';
+import { useCalmScreen } from '../store/calmScreen';
 import { ACTION_COPY, CHAT_LINK, chatReferenceText, CHAT_IDENTITY, CHAT_LABELS, CHAT_STOP, type ChatActionId, LAYOUT, LISTS, MOTION_RULES, PINNED_MARK, RESTART_RESUME, SIDEBAR_COLUMN, SMART_TITLES, resolveAboutChars, STATUS_HINTS } from '#config';
 import { useLimitTip } from '../accounts/limit';
 import { resumeCommand } from '../lib/resumeCommand';
@@ -34,7 +34,7 @@ import { quietModelName } from '../composer/models';
 import { START_FAILURE } from '@idx/protocol/config-start-failure';
 import { useFailedStarts } from '../startfailure/failedStarts';
 import { distinctPreview, limitLine, modeBadge, modeHoverLabel, previewLine, rowDetail } from './rowDetail';
-import { Age, AgentSlot, LEADING, RestAge, RowMark, rowMarkKind, rowWhenLine, STATE_WORD } from './marks';
+import { Age, AgentSlot, LEADING, LEADING_CALM, RestAge, RowMark, rowMarkKind, rowWhenLine, STATE_WORD } from './marks';
 import { RowEnd } from './RowEnd';
 import { reasonOfGlyph } from './nextUp';
 import { ActionLine } from './ActionLine';
@@ -208,10 +208,8 @@ export function SessionRow({ session, active: activeIn, slim = false, nested = f
   // ticket 1757: R1 holds the time (the work behind the chat takes its place); a waiting chat counts from when it began to wait.
   const ageAt = attn.state === 'needs_you' && attn.since !== null ? attn.since : activityAt(session);
   const r1 = slim ? null : behind ? <BehindMark sessionId={session.id} /> : ageOn ? <RestAge at={ageAt} now={now} /> : null;
-  // ticket 1877 (prototype): titles first. One slot at the right (state, else what runs behind it, else the age); the agent mark only where it is not the usual agent, or on every row with `marks`.
-  const calm = useProto('sidebar');
-  const calmMarks = useProto('marks');
-  const agentNow = useIdx((s) => agentOfSession(session, s.profiles));
+  // ticket 1877: titles first. One slot at the right (state, else pinned, else what runs behind it, else the age). The agent mark stays on every row.
+  const calm = useCalmScreen();
   const popOut = () => (poppedViewId ? void preload().views.focus(poppedViewId) : void actions.popOut(popOutSpecOf(session)));
   // The title is the stored name; the about line always goes beneath it.
   const fullName = sessionLabel(session);
@@ -256,7 +254,7 @@ export function SessionRow({ session, active: activeIn, slim = false, nested = f
         rootProps={{ 'data-menu-open': menuOpen || undefined, 'data-pinned-row': session.pinned && !(active || onScreen) ? '' : undefined, 'data-chat-row': session.id, 'data-waiting-block': actionLine ? '' : undefined, 'data-limit-wait': limitWaitAt, 'data-chips-yielded': yieldLevel >= 2 || undefined, 'data-yield': yieldLevel || undefined, ...target } as never}
         // ticket 1746: ONE status mark at the left (needs you, working, failed; nothing for an idle chat, its place stays so titles line up); the agent mark (every chat, the default agent too) is monochrome in a fixed slot at the right, before the time.
         // ticket 1756: the agent mark is the first thing on the row, in a fixed slot (company colours); the state mark sits at the right, before the reason word or the time.
-        leading={calm && !calmMarks ? undefined : <AgentSlot session={session} on={cliOn} />}
+        leading={<AgentSlot session={session} on={cliOn} />}
         trailing={
           <RowActions inRow label="Chat actions" menuOpen={menuOpen} onMenuOpenChange={setMenuOpen} dotsRef={dots}
                   entries={() => sessionRowEntries({ store, actions, makeOps, session, inFront: active, rename: () => setRenaming(true), openColumn, order: reorder ? moveEntries(reorder.visible, session.id, (to) => move(session.id, to)) : [],
@@ -278,10 +276,12 @@ export function SessionRow({ session, active: activeIn, slim = false, nested = f
               {slim ? null : <ObserverMark sessionId={session.id} now={now} />}
               {!slim && yieldLevel < 2 ? <span data-row-chip className={cn('inline-flex', finding && 'empty:hidden')}><PrMeta sessionId={session.id} /></span> : null}
             </span>
-            {calm && !calmMarks && agentNow !== null && agentNow !== 'claude' ? <span data-other-agent className="inline-flex shrink-0"><AgentSlot session={session} /></span> : null}
-            {calm ? <span data-one-slot className="inline-flex shrink-0"><RowEnd r1Replaced dropEmptyR2 r1={rowMark ? (
-              <span data-row-mark className="inline-flex"><RowMark kind={rowMark} label={markLabel} quiet={quietMark} /></span>
-            ) : session.pinned && !behind ? <Pin role="img" aria-label={PINNED_MARK.label} className="size-icon-status" /> : r1} /></span> : <span {...(finding ? { 'data-reveal-out': '' } : {})} className="inline-flex shrink-0"><RowEnd r1Replaced dropEmptyR2
+            {calm ? <span data-one-slot className="inline-flex shrink-0 items-center gap-1">
+              {/* A failed chat keeps its age beside the mark: when it failed is the next thing asked. */}
+              {rowMark === 'failed' && !slim ? <span data-failed-age className="type-caption tabular-nums text-sidebar-subtle-foreground"><RestAge at={ageAt} now={now} /></span> : null}
+              <RowEnd r1Replaced dropEmptyR2 r1={rowMark ? (
+                <span data-row-mark className="inline-flex"><RowMark kind={rowMark} label={markLabel} quiet={quietMark} /></span>
+              ) : session.pinned && !behind ? <Pin role="img" aria-label={PINNED_MARK.label} className="size-icon-status" /> : r1} /></span> : <span {...(finding ? { 'data-reveal-out': '' } : {})} className="inline-flex shrink-0"><RowEnd r1Replaced dropEmptyR2
               r2={rowMark && !(actionLine && (rowMark === 'needs' || rowMark === 'failed')) ? (
                 <span data-row-mark data-nest-dot={workerDot ?? undefined} className="inline-flex">
                   <RowMark kind={rowMark} label={markLabel} quiet={quietMark} {...(reason && !quietMark ? { reason } : {})} {...(quietMark ? { title: MOTION_RULES.quietTitle } : reason ? { title: SIDEBAR_COLUMN.nextUp.reason[reason] } : {})} />
@@ -294,7 +294,7 @@ export function SessionRow({ session, active: activeIn, slim = false, nested = f
         }
         controlProps={{
           // Ink2 at rest, ink when selected or unread; the selected row is the kit's one selected fill (Row `selected`), never an outline.
-          className: cn(nested && ROW_NESTED, LEADING, finding ? '[&_[data-row-body]>.flex-1]:min-w-0' : '[&_[data-row-body]>.flex-1]:min-w-[min(3.5rem,35%)]', 'gap-0 [&_[data-row-meta]]:pl-0 [&_[data-row-meta]]:shrink-0 [&_[data-row-title]]:text-sidebar-muted-foreground', (active || onScreen || unread || rowMark !== null) && '[&_[data-row-title]]:text-sidebar-foreground'),
+          className: cn(nested && ROW_NESTED, LEADING, calm && LEADING_CALM, finding ? '[&_[data-row-body]>.flex-1]:min-w-0' : '[&_[data-row-body]>.flex-1]:min-w-[min(3.5rem,35%)]', 'gap-0 [&_[data-row-meta]]:pl-0 [&_[data-row-meta]]:shrink-0 [&_[data-row-title]]:text-sidebar-muted-foreground', (active || onScreen || unread || rowMark !== null) && '[&_[data-row-title]]:text-sidebar-foreground'),
           // ticket 1181 (1b-20): the status sentences are the row's description for screen readers; the sighted tooltip is the title's own (it shows only when the title is cut).
           'data-roving': 'chat',
           'aria-description': slim ? undefined : hoverText,

@@ -1,13 +1,14 @@
 /**
- * ticket 1877 (prototype, not for merge): words and sizes of the calmer main screen. Every part is off unless the page carries its switch
- * (`data-proto` on the root element, see the renderer's look/proto.ts).
+ * ticket 1877: words and sizes of the calmer main screen (Labs ▸ Calmer screen, ships On): one card for a chat's facts, one line per
+ * finished turn, titles-first sidebar, a small message box. With the switch Off the screen is as it was.
  */
 const count = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
 
-export const CALM_PROTO = {
-  /** Root attribute (space separated parts) and the event that says it changed. */
-  event: 'idx-proto',
-  parts: ['details', 'turn', 'sidebar', 'box', 'marks'],
+export const CALM_SCREEN = {
+  /** The Labs row (config.ts LABS, which imports nothing; a test keeps them equal). */
+  labId: 'ui.calm-screen',
+  /** The days after it is first seen during which Settings ▸ Chats and ⌘K offer the old screen in one click. */
+  wayBackDays: 7,
   card: {
     /** px: the card, and the chat column width from which it stands beside the chat (narrower: one line). */
     width: 280,
@@ -18,9 +19,9 @@ export const CALM_PROTO = {
     maxRows: 4,
   },
   copy: {
-    chat: 'This chat',
-    hide: 'Hide chat facts',
-    show: 'Show chat facts',
+    card: 'At a glance',
+    hide: 'Hide the summary card',
+    show: 'Show the summary card',
     where: 'This Mac',
     changedFiles: (n: number): string => count(n, 'file changed', 'files changed'),
     noChanges: 'No changes',
@@ -34,10 +35,18 @@ export const CALM_PROTO = {
     context: 'Context',
     plan: 'Plan',
     week: 'Week',
+    /** The plan and week lines say the used share, which is what their bar draws; the hover keeps what is left and the reset. */
+    used: (n: number): string => `${n}% used`,
     startFresh: 'Start fresh with notes',
     stop: (name: string): string => `Stop ${name}`,
     stopAsk: (name: string): string => `Stop ${name}?`,
     copyBranch: 'Copy branch name',
   },
+  wayBack: {
+    title: 'Calmer screen is on',
+    body: 'A finished reply is one line and the answer, a card beside the chat holds its branch, changes and limits, the sidebar shows titles first and the message box has about five items. Nothing was removed.',
+    button: 'Use the old screen',
+    done: 'The old screen is back. Settings > Chats > Beta features > Calmer screen switches this on again.',
+    palette: 'Use the old screen (Calmer screen off)',
+  },
 } as const;
-export type CalmProtoPart = (typeof CALM_PROTO.parts)[number];

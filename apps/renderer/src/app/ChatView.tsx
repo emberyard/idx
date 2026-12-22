@@ -1,6 +1,7 @@
-import { CALM_PROTO } from '@idx/protocol/config-calm-proto';
+import { CALM_SCREEN } from '@idx/protocol/config-calm-screen';
 import { FactsCard } from '../chat/FactsCard';
-import { useProto } from '../look/proto';
+import { useCardShown } from '../chat/useCardShown';
+import { useCalmSeen } from '../store/calmScreen';
 import { useElementWidth } from '../lib/useElementWidth';
 import { FOLDER_DROP, RENDERER } from '#config';
 import { runFoldAllInRegion } from '../store/foldRegions';
@@ -79,8 +80,9 @@ export function ChatView() {
   const scroller = useRef<HTMLDivElement>(null);
   const chatRoot = useRef<HTMLDivElement>(null);
   const widthFrame = useChatWidthFrame();
-  // ticket 1877 (prototype): the chat's facts in one card, beside the chat when its column is wide enough, else one line.
-  const factsOn = useProto('details');
+  // ticket 1877: the chat's facts in one card, beside the chat when its column is wide enough, else one line.
+  const cardShown = useCardShown(sessionId);
+  useCalmSeen();
   const columnWidth = useElementWidth(chatRoot);
   // ticket 697: a two-finger sideways swipe on the chat area goes Back / Forward (the same trail as ⌘[ / ⌘]).
   useSwipeHistory(chatRoot);
@@ -195,9 +197,9 @@ export function ChatView() {
   // One tree for the New chat page, an empty chat and a chat, so the Composer keeps its draft, attachments and focus when
   // it docks (Home → the new sandbox's transcript too): centred, the space below it grows as much as the
   // space above; a chat docks it. On Home the space below holds the recents.
-  const facts = factsOn && !centred && sessionId !== null && !empty;
-  const factsBeside = facts && (columnWidth ?? 0) >= CALM_PROTO.card.besideFrom;
-  const factsPad = factsBeside && (columnWidth ?? 0) < CALM_PROTO.card.noPadFrom ? { paddingRight: CALM_PROTO.card.width + 12 } : undefined;
+  const facts = cardShown && !centred;
+  const factsBeside = facts && (columnWidth ?? 0) >= CALM_SCREEN.card.besideFrom;
+  const factsPad = factsBeside && (columnWidth ?? 0) < CALM_SCREEN.card.noPadFrom ? { paddingRight: CALM_SCREEN.card.width + 12 } : undefined;
   if (openTryId) return <div data-placement="dock" className="relative flex min-h-0 flex-1 flex-col"><TryPage runId={openTryId} /></div>;
   if (popped) return <div className="flex min-h-0 flex-1 flex-col"><PoppedOutStub view={popped} /></div>;
   if (agyChat && projectId && sessionId) {

@@ -1,4 +1,4 @@
-import { AGENT_ACTIVITY, AGENT_CHOICE_LABEL, CHAT_OPTIONS, CHAT_SETTINGS, CLI_FEATURES, GLOSSARY, ACCOUNTS, PERMISSION_MODES, TRUST, permissionModeInfo, permissionModeDescription } from '#config';
+import { AGENT_ACTIVITY, AGENT_CHOICE_LABEL, CHAT_OPTIONS, CHAT_SETTINGS, CLI_FEATURES, GLOSSARY, ACCOUNTS, PERMISSION_MODES, TRUST, permissionModeInfo, permissionModeDescription , RENDERER } from '#config';
 import { BYPASS_HELD } from '@idx/protocol/config-bypass';
 import { Brain, Check, ChevronDown, Cpu, Gauge, Palette, ShieldCheck, SlidersHorizontal, UserRound, Zap, type LucideIcon } from 'lucide-react';
 import { type ReactNode, type RefObject, useCallback, useRef, useState } from 'react';
@@ -187,7 +187,14 @@ export function useChatSettingsRows(): { rows: Row[]; started: boolean; account:
 
 /** Opens the toolbar chip that owns a change (CLI, model, and a mode that asks first), after the popover has closed. */
 function openChip(role: 'profile' | 'model' | 'mode'): void {
-  requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-picker="${role}"]`)?.click());
+  // ticket 1877: the calmer box keeps one control for agent, account and model, and shows the mode chip only when it has something to say.
+  const find = () => document.querySelector<HTMLElement>(`[data-picker="${role}"]`) ?? (role === 'mode' ? null : document.querySelector<HTMLElement>('[data-picker="all"]'));
+  requestAnimationFrame(() => {
+    const chip = find();
+    if (chip) return chip.click();
+    window.dispatchEvent(new Event(RENDERER.showModeChipEvent));
+    requestAnimationFrame(() => find()?.click());
+  });
 }
 
 const TONE = { attn: 'text-attn-text', danger: 'text-danger-text' } as const;
