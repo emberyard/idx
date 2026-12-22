@@ -159,8 +159,8 @@ try {
   // ---------- 3. rows never move under the pointer ----------
   const box = await C.eval(`(() => { const r = document.querySelector('[data-testid=home-needs-row]').getBoundingClientRect(); return { x: Math.round(r.left + 24), y: Math.round(r.top + 12) }; })()`);
   await C.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: box.x, y: box.y });
-  await sleep(300);
-  check('3 the pointer rests on the first Needs you row', await C.eval(`!!document.elementFromPoint(${box.x}, ${box.y})?.closest('[data-testid=home-needs-row]') && document.querySelector('[data-testid=inbox-page]').matches(':hover')`) === true);
+  const resting = await until('pointer on the row', () => C.eval(`!!document.elementFromPoint(${box.x}, ${box.y})?.closest('[data-testid=home-needs-row]') && document.querySelector('[data-testid=inbox-page]').matches(':hover') || null`), 5000).catch(() => false);
+  check('3 the pointer rests on the first Needs you row', resting === true);
   // A NEWER chat starts needing you: it would sort first, but with the pointer on the page it joins the end.
   // IDX-1259 (#1265): the Inbox lists a project's waits NEWEST first (`orderByProjectNewest`), so the chat that starts later is the one that moves to the top once the pointer leaves.
   // IDX-1207 (IDX-1259): Needs you sorts by urgency first, then age, so the later request carries the SAME risk and command as the waiting one; only age differs.
