@@ -49,6 +49,7 @@ export const LAB_HOMES = {
   'desktop.browser': 'phone',
   'phone.keep-awake': 'phone',
   'claude.code-mode': 'general',
+  'ui.calm-screen': 'general',
 } as const;
 export type LabHomeId = keyof typeof LAB_HOMES;
 export type LabHome = (typeof LAB_HOMES)[LabHomeId];
@@ -147,6 +148,7 @@ export const CAPABILITIES: readonly Capability[] = [
   { id: 'rules-extra', name: 'Working rules for every chat', line: 'Chats are told to save your waiting time and check real behaviour first.', group: 'chats', control: { kind: 'setting', key: 'workingRulesEnabled' }, defaultOn: true, show: show('rules') },
   { id: 'limit-continue', name: 'Carry on after a usage limit', line: 'At a limit reset the chat carries on by itself, using your plan’s quota.', group: 'chats', control: { kind: 'choice', key: 'limitContinueMode', on: 'auto', off: 'ask' }, defaultOn: true, show: show('general', 'limitContinueMode') },
   { id: 'shortcut-hints', name: 'Shortcut hints', line: 'A quiet tip, at most once a day, when a button you click has a key.', group: 'chats', control: { kind: 'pref', key: 'showShortcutHints' }, defaultOn: true, show: show('shortcuts', 'showShortcutHints') },
+  { id: 'calm-screen', name: 'Calmer screen', line: 'One line per reply, a summary card and a smaller box.', group: 'chats', control: { kind: 'lab', labId: 'ui.calm-screen' }, defaultOn: true, show: show('general') },
   { id: 'guide', name: 'Guide', line: 'A short guide from Help and the command palette.', group: 'chats', control: { kind: 'lab', labId: 'help.guide' }, defaultOn: true, show: show('general') },
   { id: 'voice', name: 'Voice notes from the phone', line: 'A voice note on the phone comes back as text.', group: 'chats', control: { kind: 'lab', labId: 'phone.voice-notes' }, defaultOn: true, show: show('phone') },
   { id: 'run-chats', name: 'Run chats', line: 'An agent can start and message chats. That spends the account’s quota.', group: 'chats', control: { kind: 'setting', key: 'mcpControlChats' }, defaultOn: true, show: show('connections', 'mcpControlChats') },

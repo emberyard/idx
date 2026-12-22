@@ -7,7 +7,7 @@ import { usePrefs } from '../theme/prefs';
 import { Composer } from './Composer';
 
 /** ticket 1877: the small message box. */
-const box = (mode: 'default' | 'bypass' | 'plan') => {
+const box = (mode: 'ask' | 'bypass' | 'plan') => {
   const session = makeSession({ id: 's1', projectId: 'p1', status: 'idle', permissionMode: mode });
   return renderWithIdx(<Composer />, {
     state: {
@@ -21,21 +21,21 @@ const modeChip = () => document.querySelector('[data-picker="mode"]');
 describe('the message box with Calmer screen', () => {
   it('Off: the mode chip and the picker words', () => {
     setCalmForTest(false);
-    box('default');
+    box('ask');
     expect(modeChip()).not.toBeNull();
     expect(document.querySelector('[data-picker-words]')).not.toBeNull();
   });
   it('On: one agent control with a name, and no mode chip while the mode is the usual one', () => {
     setCalmForTest(true);
-    usePrefs.getState().update({ defaultMode: 'default' });
-    box('default');
+    usePrefs.getState().update({ defaultMode: 'ask' });
+    box('ask');
     expect(modeChip()).toBeNull();
     expect(document.querySelector('[data-picker="all"]')).toHaveAccessibleName(/.+/);
     expect(document.querySelector('[data-picker-words]')).toBeNull();
   });
   it('On: another mode shows', () => {
     setCalmForTest(true);
-    usePrefs.getState().update({ defaultMode: 'default' });
+    usePrefs.getState().update({ defaultMode: 'ask' });
     box('plan');
     expect(modeChip()).not.toBeNull();
   });
