@@ -70,7 +70,7 @@ describe('outbox flush', () => {
   it('keeps a message queued while the head send was in flight', async () => {
     seedOnline();
     renderChat();
-    await waitFor(() => expect(call).toHaveBeenCalledWith('session.send', { id: 's1', input: { text: 'a' } }));
+    await waitFor(() => expect(call).toHaveBeenCalledWith('session.send', { id: 's1', input: { text: 'a', clientId: expect.any(String) } }));
     act(() => { usePhone.setState({ conn: 'offline' }); });
     expect(screen.getByTestId('composer-offline')).toBeInTheDocument();
     queueOffline('b');
