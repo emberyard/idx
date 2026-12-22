@@ -1025,6 +1025,8 @@ export const Message = z.object({
   delivered: z.boolean().optional(),
   /** IDX-62: set on a subagent's own steps: the Agent tool call they run under. */
   parentToolUseId: z.string().min(1).optional(),
+  /** IDX-1870: still being written (in the host's memory, not stored yet). Only in `session.messages`; later deltas continue it. */
+  partial: z.boolean().optional(),
 });
 export type Message = z.infer<typeof Message>;
 

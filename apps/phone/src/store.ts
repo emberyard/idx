@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { attentionLoad, needsYou as coreNeedsYou, splitSnoozed, type NeedsYouFacts, type NeedsYouRow } from '@idx/phone-core';
+import { attentionLoad, continued, needsYou as coreNeedsYou, splitSnoozed, type NeedsYouFacts, type NeedsYouRow } from '@idx/phone-core';
 import { URGENT_ATTENTION_KINDS, type BypassFacts } from '@idx/protocol/config';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import type { Attention, ChatResult, Message, Permission, Profile, Project, Session, SessionEvent, Snooze, LimitResume } from '@idx/protocol/schemas';
@@ -238,9 +238,13 @@ export function applySessionEvent(s: PhoneState, sessionId: string, e: SessionEv
       const messages = i >= 0 ? c.messages.map((m, j) => (j === i ? e.message : m)) : [...c.messages, e.message];
       return put({ ...c, messages, streaming });
     }
-    case 'delta':
+    case 'delta': {
+      // IDX-1870: a page read mid-turn holds the message being written (`partial`): the stream continues on that row.
+      const open = c.messages.find((m) => m.id === e.messageId && m.partial);
+      if (open) return put({ ...c, messages: c.messages.map((m) => (m === open ? continued(m, e.kind, e.text) : m)) });
       if (e.kind !== 'text') return {};
       return put({ ...c, streaming: { ...c.streaming, [e.messageId]: (c.streaming[e.messageId] ?? '') + e.text } });
+    }
     case 'message_removed':
       return put({ ...c, messages: c.messages.filter((m) => m.id !== e.messageId) });
     case 'permission': {
