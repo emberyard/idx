@@ -100,7 +100,7 @@ describe('ticket 663: Enter shows the bubble before the host answers', () => {
     host.handlers['session.send'] = () => undefined;
     expect(await actions.retryOutgoing('s1', o!.id)).toEqual({ sent: true });
     expect(store.getState().outgoing['s1']).toBeUndefined();
-    expect(host.calls.filter((c) => c.method === 'session.send').at(-1)!.params).toEqual({ sessionId: 's1', text: 'keep me', attachments: [{ path: '/tmp/a.png', kind: 'image' }] });
+    expect(host.calls.filter((c) => c.method === 'session.send').at(-1)!.params).toEqual({ sessionId: 's1', text: 'keep me', clientId: expect.any(String), attachments: [{ path: '/tmp/a.png', kind: 'image' }] });
   });
 
   it('Edit puts the text and the files back in the message box and drops the bubble', async () => {

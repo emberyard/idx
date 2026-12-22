@@ -19,6 +19,8 @@ interface Flight {
   rowId: string;
   /** True only while the driver's `send` runs. */
   open: boolean;
+  /** The place in line of a returned message being sent again, kept if it comes back. */
+  at?: number | undefined;
   /** The message this send became; set once. */
   messageId?: string | undefined;
   /** Queued messages the driver is withdrawing to push again under new ids (reorder, Send now on a queued one). */
@@ -57,11 +59,15 @@ export class MessageRecords {
     const key = `${sessionId}\n${clientId}`;
     const flying = this.flying.get(key);
     if (flying) return flying as Promise<R>;
-    const known = input.clientId === undefined ? undefined : this.messageFor(sessionId, clientId);
+    // A returned message never reached the agent: the same id again sends it, and the new row takes its place.
+    const back = input.clientId === undefined ? undefined
+      : this.d.db.prepare("SELECT id, created_at AS at FROM outbox WHERE session_id = ? AND client_id = ? AND state = 'returned' LIMIT 1").get(sessionId, clientId) as { id: string; at: number } | undefined;
+    const known = input.clientId === undefined || back ? undefined : this.messageFor(sessionId, clientId);
     if (known !== undefined) return Promise.resolve({ messageId: known } as R);
-    const flight: Flight = { sessionId, clientId, rowId: randomUUID(), open: false };
+    const replaces = back ? [...(o.replaces ?? []), back.id] : o.replaces;
+    const flight: Flight = { sessionId, clientId, rowId: randomUUID(), open: false, at: back?.at };
     this.d.db.transaction(() => {
-      for (const id of o.replaces ?? []) this.drop(id);
+      for (const id of replaces ?? []) this.drop(id);
       this.d.db.prepare(`INSERT INTO outbox (id, session_id, text, images, delivery, held_by, state, reason, created_at, client_id)
         VALUES (?, ?, ?, ?, ?, 'host', 'accepted', NULL, ?, ?)`).run(flight.rowId, sessionId, o.text ?? input.text, JSON.stringify(input.images ?? []), input.delivery === 'now' ? 'now' : 'queue', this.d.now(), clientId);
     })();
@@ -70,7 +76,7 @@ export class MessageRecords {
       (err: unknown) => {
         // The sender has the error and still has the text, unless its window is gone or the text was only in the queue.
         if (flight.messageId === undefined) {
-          if (o.replaces !== undefined || (o.from !== undefined && this.closed.has(o.from))) this.giveUp(flight, `Send failed: ${err instanceof Error ? err.message : String(err)}`);
+          if (replaces !== undefined || (o.from !== undefined && this.closed.has(o.from))) this.giveUp(flight, `Send failed: ${err instanceof Error ? err.message : String(err)}`);
           else this.drop(flight.rowId);
         }
         throw err;
@@ -166,6 +172,7 @@ export class MessageRecords {
   private giveUp(flight: Flight, reason: string): void {
     const info = this.d.db.prepare("UPDATE outbox SET state = 'returned', reason = ? WHERE id = ? AND state IN ('accepted','handed','queued')").run(reason, flight.rowId);
     if (info.changes === 0) return;
+    if (flight.at !== undefined) this.d.db.prepare('UPDATE outbox SET created_at = ? WHERE id = ?').run(flight.at, flight.rowId);
     if (flight.clientId !== undefined) this.remember(flight.sessionId, flight.clientId, flight.rowId);
     this.d.giveBack(flight.sessionId, flight.rowId);
   }

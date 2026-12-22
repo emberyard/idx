@@ -59,7 +59,7 @@ describe('Composer', () => {
     const { user, client } = renderWithIdx(<Composer />, { state: state('idle') });
     const box = screen.getByRole('textbox', { name: 'Message' });
     await user.type(box, 'line1{Shift>}{Enter}{/Shift}line2{Enter}');
-    expect(client.calls.at(-1)).toEqual({ method: 'session.send', params: { sessionId: 's1', text: 'line1\nline2', attachments: [] } });
+    expect(client.calls.at(-1)).toEqual({ method: 'session.send', params: { sessionId: 's1', text: 'line1\nline2', attachments: [], clientId: expect.any(String) } });
     expect(box).toHaveValue('');
   });
   it('ticket 63: Enter while working sends to the host at once (it queues the message into the running turn)', async () => {
@@ -67,7 +67,7 @@ describe('Composer', () => {
     expect(screen.getByRole('button', { name: 'Stop' })).toBeInTheDocument();
     await user.type(screen.getByRole('textbox', { name: 'Message' }), 'later{Enter}');
     expect(methods(client.calls)).toEqual(['session.send']);
-    expect(client.calls.at(-1)?.params).toEqual({ sessionId: 's1', text: 'later', attachments: [] });
+    expect(client.calls.at(-1)?.params).toEqual({ sessionId: 's1', text: 'later', clientId: expect.any(String), attachments: [] });
     expect(store.getState().queued.s1 ?? []).toEqual([]);
     expect(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('');
   });

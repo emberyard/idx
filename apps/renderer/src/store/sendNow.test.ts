@@ -22,7 +22,7 @@ describe('ticket 199: sending modes reach the host', () => {
     const { host, actions } = setup('working');
     expect(await actions.send({ text: 'cut in', attachments: [], mode: 'now' })).toEqual({ sent: true });
     expect(host.calls.map((c) => c.method)).toEqual(['session.send']);
-    expect(host.calls[0]!.params).toEqual({ sessionId: 's1', text: 'cut in', attachments: [], delivery: 'now' });
+    expect(host.calls[0]!.params).toEqual({ sessionId: 's1', text: 'cut in', clientId: expect.any(String), attachments: [], delivery: 'now' });
   });
   it("'now' while a card waits (needs_you) is mid-turn too", async () => {
     const { host, actions } = setup('needs_you');
@@ -32,10 +32,10 @@ describe('ticket 199: sending modes reach the host', () => {
   it("'queue' while a card waits is a plain send; 'now' on an idle chat is a plain send", async () => {
     const a = setup('needs_you');
     await a.actions.send({ text: 'later', attachments: [], mode: 'queue' });
-    expect(a.host.calls[0]!.params).toEqual({ sessionId: 's1', text: 'later', attachments: [] });
+    expect(a.host.calls[0]!.params).toEqual({ sessionId: 's1', text: 'later', clientId: expect.any(String), attachments: [] });
     const b = setup('idle');
     await b.actions.send({ text: 'hello', attachments: [], mode: 'now' });
-    expect(b.host.calls[0]!.params).toEqual({ sessionId: 's1', text: 'hello', attachments: [] });
+    expect(b.host.calls[0]!.params).toEqual({ sessionId: 's1', text: 'hello', clientId: expect.any(String), attachments: [] });
   });
   it("'redirect' stops first, then sends with delivery 'redirect'", async () => {
     const { host, actions } = setup('working');
@@ -72,7 +72,7 @@ describe('ticket 199: "Seen" and returned messages', () => {
     expect(store.getState().composerPut).toMatchObject({ key: 's1', text: 'use staging\n@/tmp/a.png\n\nand keep logs' });
     // The host has forgotten them now, so they are also saved with that chat's draft (a chat that is not open still finds them).
     expect(draftMemory.get('s1')?.text).toBe('use staging\n@/tmp/a.png\n\nand keep logs');
-    expect(host.calls).toContainEqual({ method: 'session.takeReturned', params: {} });
+    expect(host.calls).toContainEqual({ method: 'session.takeReturned', params: { keep: true } });
   });
   it('an unreachable host leaves the messages where they are (nothing thrown, nothing put)', async () => {
     const { store, host } = setup('idle');
