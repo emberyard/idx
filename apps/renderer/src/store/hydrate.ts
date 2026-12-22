@@ -6,9 +6,9 @@ import { startAccountMetaFeed } from '../accounts/meta';
 import { startUiPrefsFeed } from './uiPrefs';
 import { startSafetyFeed } from './safetyPrefs';
 import { startLabsFeed } from './labs';
-import { AGENT_CHOICE_LABEL, AGENT_PRESENCE, CHAT_STOP, HISTORY, SEARCH } from '#config';
+import { AGENT_CHOICE_LABEL, AGENT_PRESENCE, CHAT_STOP, HISTORY, SEARCH, SENDING } from '#config';
 import { toast } from '../ui/Toast';
-import { draftMemory } from './restoreMemory';
+import { draftMemory, returnedMemory } from './restoreMemory';
 import { foldMemory } from './foldMemory';
 import { detailsMemory } from '../details/detailsMemory';
 import { preloadMarkdown } from '../chat/LazyMarkdown';
@@ -28,7 +28,7 @@ import { migratePickerHidden } from './agentSwitch';
 import { failed, navFromSaved, type History, type IdxState, type IdxStore, LOADING, READY } from './store';
 import { columnsFromSaved } from './columns';
 import { setTryRuns } from '../compare/tryHide';
-import { closesOnArchive, isQuickChat, selectActiveSessionId, windowPlaces } from './selectors';
+import { closesOnArchive, isQuickChat, poppedSession, selectActiveSessionId, windowPlaces } from './selectors';
 import { loadClaudeDefaults, useClaudeDefaults } from './claudeDefaults';
 
 /**
@@ -88,11 +88,13 @@ export async function loadMessages(client: HostClient, store: IdxStore, sessionI
   // ticket 1690: a refresh of a chat already on screen keeps it ready (no loading flash, no scroll reset); a failed refresh keeps what is shown.
   const wasReady = store.getState().messagesLoad[sessionId]?.status === 'ready';
   if (!wasReady) set((s) => ({ messagesLoad: { ...s.messagesLoad, [sessionId]: LOADING } }));
+  // ticket 1868: queued rows the host had stored before this request; one the page no longer lists is gone (handed back, or read).
+  const queuedBefore = new Set((store.getState().messages[sessionId] ?? []).filter((m) => m.queued === true).map((m) => m.id));
   try {
     const { messages, pendingPermissions } = await client.call('session.messages', { sessionId, limit: HISTORY.pageSize });
     flushSessionEvents();
     set((s) => ({
-      messages: { ...s.messages, [sessionId]: mergePage(messages, s.messages[sessionId] ?? []) },
+      messages: { ...s.messages, [sessionId]: mergePage(messages, s.messages[sessionId] ?? [], queuedBefore) },
       permissions: { ...s.permissions, [sessionId]: pendingPermissions.filter((p) => !p.resolvedAs) },
       messagesLoad: { ...s.messagesLoad, [sessionId]: READY },
       history: { ...s.history, [sessionId]: { hasMore: messages.length >= HISTORY.pageSize, loadingOlder: false } },
@@ -131,7 +133,7 @@ function partText(m: Message, kind: 'text' | 'thinking'): string {
  * Page ∪ live rows, in time order. Live keeps a shared id only when its text is a strict extension of the page text,
  * or its thinking is and its text is at least as long. Otherwise the page row stays (host metadata on a settled message).
  */
-export function mergePage(page: readonly Message[], live: readonly Message[]): Message[] {
+export function mergePage(page: readonly Message[], live: readonly Message[], queuedBefore: ReadonlySet<string> = new Set()): Message[] {
   if (live.length === 0) return [...page];
   const liveById = new Map(live.map((m) => [m.id, m]));
   const pageIds = new Set(page.map((m) => m.id));
@@ -146,7 +148,7 @@ export function mergePage(page: readonly Message[], live: readonly Message[]): M
     const thinkExtends = liveThink.startsWith(pageThink) && liveThink.length > pageThink.length && liveText.length >= pageText.length;
     return textExtends || thinkExtends ? fresh : row;
   });
-  const extra = live.filter((m) => !pageIds.has(m.id));
+  const extra = live.filter((m) => !pageIds.has(m.id) && !(m.queued === true && queuedBefore.has(m.id)));
   return extra.length === 0 ? merged : [...merged, ...extra].sort((a, b) => a.ts - b.ts);
 }
 
@@ -245,10 +247,9 @@ export function noteAutoStops(batch: readonly SessionEvent[]): void {
  */
 export async function takeReturned(client: HostClient, store: IdxStore, sessionId?: string): Promise<void> {
   try {
-    const groups = await client.call('session.takeReturned', sessionId ? { sessionId } : {});
-    const activeProjectId = store.getState().activeProjectId;
-    const activeSessionId = activeProjectId ? store.getState().activeSessionByProject[activeProjectId] : null;
-    let last: { sessionId: string; text: string } | null = null;
+    const groups = await client.call('session.takeReturned', sessionId ? { id: sessionId } : {});
+    const activeSessionId = selectActiveSessionId(store.getState());
+    let shown: { sessionId: string; text: string } | null = null;
     let active: { sessionId: string; text: string } | null = null;
     for (const g of groups) {
       if (g.messages.length === 0) continue;
@@ -259,17 +260,42 @@ export async function takeReturned(client: HostClient, store: IdxStore, sessionI
       const before = parked ?? saved?.text ?? '';
       // "check" inside "please check the logs" is still a new message. Skip only an exact copy, or one already prepended.
       if (!(before === text || before.startsWith(`${text}\n`))) draftMemory.set(g.sessionId, { text: before.trim() ? `${text}\n${before}` : text, attachments: saved?.attachments ?? [] }, true);
+      // ticket 1868: each chat keeps its own entry until its box, in whichever window, has taken it in.
+      returnedMemory.add(g.sessionId, text);
       const put = { sessionId: g.sessionId, text };
-      last = put;
+      if (shownHere(store.getState(), g.sessionId)) shown = put;
       if (g.sessionId === activeSessionId) active = put;
       const reason = g.messages[0]!.reason;
       toast({ title: g.messages.length === 1 ? "A message didn't reach the agent" : `${g.messages.length} messages didn't reach the agent`, description: reason, tone: 'warning' });
     }
-    const chosen = active ?? last;
+    const chosen = active ?? shown;
     if (chosen) store.setState((s) => ({ composerPut: { key: chosen.sessionId, text: chosen.text, nonce: (s.composerPut?.nonce ?? 0) + 1 } }));
   } catch {
     // The host is unreachable right now; the messages stay there for the next ask.
   }
+}
+
+/** ticket 1868: true when this window has that chat on screen (the chat in front, or one of its columns). */
+function shownHere(s: IdxState, sessionId: string): boolean {
+  const pid = s.activeProjectId;
+  if (!pid || (s.activeSessionByProject[pid] !== sessionId && !s.columns[pid]?.slots.includes(sessionId))) return false;
+  return poppedSession(s, pid, sessionId) === null;
+}
+
+/**
+ * ticket 1868: the host hands a returned message out once. With other windows open, the one showing the chat asks at once and the rest wait,
+ * so the text and its notice land where the person is looking. With no window showing it, the text waits in that chat's draft.
+ */
+function askReturned(client: HostClient, store: IdxStore, sessionId?: string): void {
+  const s = store.getState();
+  const others = Object.keys(s.openByWindow).some((w) => w !== s.windowId) || Object.keys(s.views).length > 0;
+  if (!others || (sessionId !== undefined && shownHere(s, sessionId))) { void takeReturned(client, store, sessionId); return; }
+  if (sessionId === undefined) {
+    const pid = s.activeProjectId;
+    const here = pid ? [s.activeSessionByProject[pid], ...(s.columns[pid]?.slots ?? [])] : [];
+    for (const id of new Set(here)) if (id && shownHere(s, id)) void takeReturned(client, store, id);
+  }
+  setTimeout(() => { void takeReturned(client, store, sessionId); }, SENDING.returnedElsewhereMs);
 }
 
 /** ticket 698: the host's snooze list by chat id. */
@@ -297,7 +323,7 @@ export async function hydrate(client: HostClient, store: IdxStore): Promise<() =
       if (!acceptTileDelta(ev, here.view, useTilesStore.getState().layout, projectId)) return;
       events.push(ev);
       // ticket 199: a message the agent never read comes back to the message box (the host keeps it until a window takes it).
-      if (ev.type === 'message_returned') void takeReturned(client, store, ev.sessionId);
+      if (ev.type === 'message_returned') askReturned(client, store, ev.sessionId);
     }),
     client.on('attention.changed', ({ items }) => set({ attention: items })),
     client.on('snooze.changed', ({ items }) => set({ snoozes: snoozeMap(items) })),
@@ -478,7 +504,7 @@ export async function hydrate(client: HostClient, store: IdxStore): Promise<() =
     }
     set({ boot: READY });
     // ticket 199: messages typed before a crash or quit that never reached an agent are back in their chat's message box.
-    if (get().windowKind !== 'view') void takeReturned(client, store);
+    if (get().windowKind !== 'view') askReturned(client, store);
     // Ticket 1382: a window that opened after the carry-on pass still gets its one notice.
     if (get().windowKind !== 'view') void client.call('session.restartCarriedOn', {}).then((c) => showCarriedOn(c, openActive), () => undefined);
     // Ticket 1387: an agent hidden in the model picker before becomes switched off, once (an older host without the setting: nothing).
@@ -508,12 +534,32 @@ export async function refresh(client: HostClient, store: IdxStore): Promise<void
     await loadViews(client, store);
     await loadLive(client, store);
     await Promise.all(get().windowProjectIds.map((id) => loadSessions(client, store, id)));
-    const s = get();
-    const active = s.activeProjectId ? s.activeSessionByProject[s.activeProjectId] : null;
-    if (active) await loadMessages(client, store, active);
+    await reloadChats(client, store);
+    // ticket 1868: as at boot, what the restarted host gave back goes to the message box.
+    if (get().windowKind !== 'view') askReturned(client, store);
   } catch {
     // The connection dropped again; the next reconnect retries.
   }
+}
+
+/**
+ * ticket 1868: events were missed while disconnected. Every chat on screen is read again; the others that were loaded are marked not loaded
+ * (their old cards dropped), so the next look reads them.
+ */
+async function reloadChats(client: HostClient, store: IdxStore): Promise<void> {
+  const s = store.getState();
+  const front = selectActiveSessionId(s);
+  const onScreen = new Set<string>();
+  for (const pid of new Set([...s.windowProjectIds, s.activeProjectId])) {
+    if (!pid) continue;
+    for (const id of [s.activeSessionByProject[pid], ...(s.columns[pid]?.slots ?? [])]) if (id) onScreen.add(id);
+  }
+  const stale = Object.keys(s.messagesLoad).filter((id) => !onScreen.has(id));
+  if (stale.length > 0) {
+    const without = <T,>(rec: Readonly<Record<string, T>>): Record<string, T> => Object.fromEntries(Object.entries(rec).filter(([id]) => !stale.includes(id)));
+    store.setState((st) => ({ messagesLoad: without(st.messagesLoad), history: without(st.history), permissions: without(st.permissions) }));
+  }
+  await Promise.all([...onScreen].filter((id) => id === front || s.messagesLoad[id] !== undefined).map((id) => loadMessages(client, store, id)));
 }
 
 /**

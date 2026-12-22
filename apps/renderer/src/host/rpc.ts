@@ -257,7 +257,7 @@ export interface RpcMap {
   'session.takeQueued': { params: { sessionId: string; then: 'redirect' | 'stop' }; result: { count: number; returned: Array<{ text: string; images: string[] }> } };
   'session.reorderQueued': { params: { sessionId: string; order: string[] }; result: { order: string[]; read: string[] } };
   /** ticket 199: messages that never reached an agent (crash, quit, refused), handed back once. One chat, or all. */
-  'session.takeReturned': { params: { sessionId?: string }; result: Array<{ sessionId: string; messages: ReturnedMessage[] }> };
+  'session.takeReturned': { params: { id?: string }; result: Array<{ sessionId: string; messages: ReturnedMessage[] }> };
   /** ticket 63: phone access (Claude Code Remote Control) for one chat. */
   'session.setPhoneAccess': { params: { sessionId: string; enabled: boolean }; result: PhoneState };
   'session.phoneState': { params: { sessionId: string }; result: PhoneState };
