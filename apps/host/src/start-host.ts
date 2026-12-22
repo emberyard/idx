@@ -4,7 +4,7 @@ import { EMAIL } from '@idx/protocol/config-email';
 import { execFileSync } from 'node:child_process';
 import { cpus, homedir, hostname, loadavg } from 'node:os';
 import { fileURLToPath } from 'node:url';
-import {
+import { TASK_ENDS,
   CONNECTIONS, DATA_PERMISSIONS, DEFAULT_PROFILE_ID, EAGER_RESUME_COUNT, ENV_INSECURE_SECRETS, insecureSecretsAllowed, DEFAULT_SESSION_TITLE, ENV_PHONE_DIR, ENV_PHONE_LOOPBACK_PAIRING, ENV_PHONE_DEFAULT_OFF, ENV_PHONE_PUSH_TEST_ORIGIN, HOST_BIND_ADDRESS, PHONE_REMOTE, PHONE_USAGE, HOST_PORT, HOST_TOKEN_BYTES, PROTOCOL_VERSION, USAGE_READERS,
   idxPaths, idxPathsFromRoot, hostUrl, type IdxPaths,
 } from '@idx/protocol/config';
@@ -1848,6 +1848,8 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   const orphans = phase('settle orphans', () => sessions.settleOrphans(), [] as string[]);
   if (orphans.length > 0) { log(`settled ${orphans.length} session(s) left working by the previous host`); signals.error('host-restart'); }
   signals.start();
+  // IDX-1866: once, rows copied by older forks that still say Running are settled, well after start.
+  setTimeout(() => { try { if (db.open) sessions.settleOldCopiedRuns(); } catch (err) { log('settling copied rows failed', err); } }, TASK_ENDS.copiedSettleDelayMs).unref();
   const eagerCount = options.eagerResume ?? EAGER_RESUME_COUNT;
   // Polish A: CLIs a hard-killed previous host left running are stopped before any chat resumes (one CLI per chat).
   const providerIds = new Set(sessions.list({ includeArchived: true }).flatMap((s) => (s.providerSessionId ? [s.providerSessionId] : [])));

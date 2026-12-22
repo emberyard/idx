@@ -6451,6 +6451,11 @@ export const LONG_CHAT = {
 export const TASK_ENDS = {
   /** The chat's CLI ended (stopped, crashed or closed for being idle): the subagents and background shells it ran ended with it. */
   cliEnded: 'Ended when its agent stopped',
+  /** A row copied into a fork: the fork's chat never ran it. */
+  notInFork: 'Not part of this fork',
+  /** IDX-1866: how long after start the one-time pass over rows copied by older forks runs, and the key that records it ran. */
+  copiedSettleDelayMs: 25_000,
+  copiedSettledKey: 'idx.copiedRunsSettled',
 } as const;
 
 export const STUCK_JOBS = {
@@ -6540,6 +6545,8 @@ export const BACKGROUND_JOBS = {
   survive: {
     /** The process-start time read from `ps` is only this exact (ps `etime` has whole seconds, and the clock moves between two reads). */
     startToleranceMs: 5000,
+    /** IDX-1861: on load, a process that started this much after its job did (and has no recorded start time) is not the job's. */
+    lateStartMs: 60 * 60_000,
     /** Lines of output kept on a finished job's row (the last ones). */
     lastOutputLines: 5,
     /** Finished rows are kept this long, then pruned (running rows never are). */
@@ -6549,6 +6556,8 @@ export const BACKGROUND_JOBS = {
       goneAfterRestart: 'It ended while IDX was closed.',
       /** Added when the pid now belongs to a different program (pid reuse): the job is gone, the other program is left alone. */
       pidReused: 'It ended while IDX was closed (its process number now belongs to another program, which IDX left alone).',
+      /** IDX-1861: the recorded process number did not fit when the job started: it was never this job's. */
+      wrongProcess: 'The process number on record was not this job’s, so it is no longer tracked. Nothing was stopped.',
       lastOutput: (lines: readonly string[]): string => `Last output: ${lines.join(' / ')}`,
     },
   },

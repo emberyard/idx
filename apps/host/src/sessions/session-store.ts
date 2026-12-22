@@ -643,6 +643,27 @@ export class SessionStore {
     return out;
   }
 
+  /**
+   * IDX-1866: a copied row (`<chat>:job:…`, `<chat>:shell:…`, `<chat>:task:…`) has no process of its own, so one still marked running
+   * is stopped. With `sessionId` (a fresh fork, all copies) every such row of that chat; without, every copied job and `!` row anywhere
+   * (copied task rows are already covered by `stopStaleTasks`). The ids come from the primary-key index, so no message text is scanned
+   * for other rows.
+   */
+  settleCopiedRuns(reason: string, now: number, sessionId?: string): Message[] {
+    const rows = (sessionId === undefined
+      ? this.db.prepare(`SELECT * FROM messages WHERE id IN (SELECT id FROM messages WHERE id LIKE '%:job:%' OR id LIKE '%:shell:%') AND parts LIKE '%"status":"running"%'`).all()
+      : this.db.prepare(`SELECT * FROM messages WHERE session_id = ? AND (id LIKE '%:job:%' OR id LIKE '%:shell:%' OR id LIKE '%:task:%') AND parts LIKE '%"status":"running"%'`).all(sessionId)) as MessageRow[];
+    return rows.map(toMessage).flatMap((m) => {
+      if (!m.parts.some((p) => (p.type === 'task' || p.type === 'shell') && p.status === 'running')) return [];
+      const parts = m.parts.map((p) => {
+        if (p.type === 'task' && p.status === 'running') return { ...p, status: 'stopped' as const, endedAt: now, error: reason };
+        if (p.type === 'shell' && p.status === 'running') return { ...p, status: 'stopped' as const, endedAt: now, durationMs: Math.max(0, now - p.startedAt), exitCode: null, error: reason };
+        return p;
+      });
+      return [this.upsertMessage({ ...m, parts })];
+    });
+  }
+
   /** IDX-398: detached job rows (`job:…`) still marked running, every chat. */
   runningJobMessages(): Message[] {
     return (this.db.prepare(`SELECT * FROM messages WHERE id LIKE 'job:%' AND parts LIKE '%"status":"running"%'`).all() as MessageRow[]).map(toMessage);
