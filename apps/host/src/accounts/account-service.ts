@@ -9,9 +9,10 @@ import { folderExists, folderInUse } from './account-folders.js';
 import { carryGeminiRetention } from './gemini-retention.js';
 import { ensureRetention, inspectRetention, isShort, repairRetention } from './retention.js';
 import { applyGeminiSettings, applyMcp, applyShare, inspectGeminiSettings, inspectShare, itemsOf, pluginSeed, relink as relinkItem, setupGap, syncPlugins, type ShareMode, type ShareProvider, type ShareRow } from './share-setup.js';
-import { ACCOUNT_CAPABILITIES, ACCOUNT_REFUSED, ACCOUNT_DIAGNOSE, ACCOUNTS, ACCOUNT_KIND_INFO, AGY_CHAT, ANTIGRAVITY, CLAUDE_CLI, CLI_MARK, CLI_READINESS, CODEX_CLI, CURSOR_CLI, KIMI_CLI, OPENCODE_CLI, GROK_CLI, cursorBuildIsOld, DATA_PERMISSIONS, GEMINI_CLI, MODELS, UNITS, USAGE_SAMPLES, type AccountKindId, type UsageSampleSource } from '@idx/protocol/config';
+import { ACCOUNT_CAPABILITIES, ACCOUNT_REFUSED, ACCOUNT_DIAGNOSE, ACCOUNTS, ACCOUNT_KIND_INFO, AGY_CHAT, ANTIGRAVITY, CLAUDE_CLI, CLI_MARK, CLI_READINESS, CODEX_CLI, CURSOR_CLI, KIMI_CLI, OPENCODE_CLI, GROK_CLI, DSH_CLI, expandHome, cursorBuildIsOld, DATA_PERMISSIONS, GEMINI_CLI, MODELS, UNITS, USAGE_SAMPLES, type AccountKindId, type UsageSampleSource } from '@idx/protocol/config';
 import { ACP_OWN_FOLDER_KINDS } from '@idx/protocol/config-acp-agents';
 import type { ModelOption } from '@idx/protocol/driver';
+import { limitRoomAgain } from '@idx/protocol/limit-view';
 import { diagnoseFindings, type DiagnoseFacts, type DiagnoseLinkFact } from '@idx/protocol/account-diagnose';
 import type { AccountConfig, AccountDetails, AccountDiagnosis, AccountFolderState, AccountStatus, AccountUsage, ModelInfo, UsageCheck } from '@idx/protocol/schemas';
 import type { Log } from '../context.js';
@@ -68,6 +69,12 @@ export interface AccountServiceDeps {
   /** Ticket 1387: the person switched this agent off; its accounts are never warmed. */
   agentOff?: ((agent: string) => boolean) | undefined;
   claudePath(): Promise<string>;
+  /** ticket 1864: the installed `claude --version`, read fresh. Absent or undefined = not known. */
+  claudeVersion?: (() => Promise<string | undefined>) | undefined;
+  /** ticket 1864: re-reads the built-in Claude account's list when it is old or from another CLI version (it has its own cache). */
+  refreshDefaultModels?: (() => Promise<unknown>) | undefined;
+  /** ticket 1864: a reading shows room again before the stored reset time. */
+  roomAgain?: ((accountId: string) => void) | undefined;
   geminiPath(): Promise<string>;
   /** IDX-459: the Cursor pre-flight (`--version` + `status`, never a login) under the account's env. Absent = Cursor status is unknown. */
   cursorCheck?: ((profileEnv: Record<string, string>) => Promise<{ found: boolean; signedIn?: boolean | undefined; version?: string | undefined; signInHint?: string | undefined; error?: string | undefined }>) | undefined;
@@ -123,7 +130,7 @@ export interface AccountServiceDeps {
   /** IDX-1700: puts Venice's own price, privacy and uncensored facts on the `venice/*` rows of an OpenCode list (never stored with the remembered list; a failure returns the list unchanged). */
   veniceJoin?: ((models: readonly ModelInfo[]) => Promise<ModelInfo[]>) | undefined;
   /** IDX-370: when this account's newest real reply (any chat, not a limit message) was written, from the chat store. Absent = unknown. */
-  lastAnswerAt?: ((accountId: string) => number | undefined) | undefined;
+  lastAnswerAt?: ((accountId: string, since: number) => number | undefined) | undefined;
   /** IDX-277: Reveal in Finder for a folder (tests pass a recorder). Default: `open -R`. */
   reveal?: ((path: string) => Promise<void>) | undefined;
   /** IDX-274: file existence (tests pass a fake). Default: lstat. */
@@ -355,6 +362,15 @@ export class AccountService {
     if (!this.d.profiles.exists(id)) throw new Error(ACCOUNTS.copy.accountRemoved);
   }
 
+  /** ticket 1864: DeepSeek Harness has only its own key (env or credentials file, existence only). Nothing else signs it in. */
+  private async dshStatus(launch: LaunchEnv): Promise<Pick<AccountStatus, 'state' | 'detail'>> {
+    await loginEnvReady();
+    const env: Record<string, string | undefined> = { ...childEnv(this.env, launch) };
+    const dir = env[DSH_CLI.homeEnv]?.trim() || expandHome(DSH_CLI.homeDir, this.d.home ?? homedir());
+    const found = (env[DSH_CLI.apiKeyEnv] ?? '') !== '' || (await this.#exists(join(dir, DSH_CLI.credentialsFile)));
+    return found ? { state: 'configured', detail: DSH_CLI.settings.keyFound } : { state: 'unknown', detail: DSH_CLI.settings.couldNotCheck };
+  }
+
   async #status(id: string, patient: boolean): Promise<AccountStatus> {
     this.#mustExist(id);
     const base = { id, checkedAt: this.d.now() };
@@ -421,6 +437,7 @@ export class AccountService {
       if (k.signedIn === false) return { ...base, state: 'not-signed-in', detail: k.signInHint ?? OPENCODE_CLI.signInHint('opencode') };
       return { ...base, state: 'signed-in', detail: ['OpenCode', k.version].filter(Boolean).join(' ') }; // found and working; OpenCode's free models need no sign-in
     }
+    if (info.agent === 'dsh') return { ...base, ...(await this.dshStatus(launch)) };
     const st = info.provider === 'claude' ? await this.claudeStatus(launch, patient) : await this.geminiStatus(launch, kind);
     return { ...base, ...st, ...(st.details ? { details: this.remember(id, st.details) } : {}) };
   }
@@ -488,6 +505,7 @@ export class AccountService {
     const next: AccountUsage = { ...base, check: { at: now, source, basis: 'measured', ok: true } };
     if (this.d.meta) this.d.meta.patch(id, { usage: next });
     this.d.samples?.record(id, next.windows, source, now);
+    if (limitRoomAgain(prev, next, now)) this.d.roomAgain?.(id);
     return next;
   }
 
@@ -540,6 +558,19 @@ export class AccountService {
     return this.recordCheckFailure(id, 'chat-event', ACCOUNT_REFUSED.kind, undefined, reason.replace(/\s+/g, ' ').trim().slice(0, ACCOUNT_REFUSED.keepChars));
   }
 
+  /** When each account's stored replies were last searched for a reply after its refusal. Live replies arrive through `recordAnswered`; only a reply read back later (a terminal chat) needs another look. */
+  readonly #searched = new Map<string, { since: number; at: number }>();
+
+  #answeredSince(id: string, u: AccountUsage): number | undefined {
+    const refused = u.windows.filter((w) => w.status === 'rejected').map((w) => w.statusAt ?? u.updatedAt);
+    if (refused.length === 0 && u.status !== 'rejected') return undefined;
+    const since = refused.length > 0 ? Math.min(...refused) : u.updatedAt;
+    const last = this.#searched.get(id);
+    if (last?.since === since && this.d.now() - last.at < USAGE_SAMPLES.focusRefreshAfterMs) return undefined;
+    this.#searched.set(id, { since, at: this.d.now() });
+    return this.d.lastAnswerAt?.(id, since);
+  }
+
   /** IDX-78: every account's last known usage (accounts that still exist only). */
   usage(): AccountUsage[] {
     if (!this.d.meta) return [];
@@ -547,7 +578,7 @@ export class AccountService {
     return Object.entries(this.d.meta.all()).flatMap(([id, e]) => {
       if (!ids.has(id) || !e.usage) return [];
       // IDX-370: expire on load. A verdict older than the account's newest good reply is not standing (Home shows this with no chat).
-      const answered = e.usage.windows.some((w) => w.status === 'rejected') || e.usage.status === 'rejected' ? this.d.lastAnswerAt?.(id) : undefined;
+      const answered = this.#answeredSince(id, e.usage);
       const settled = answered !== undefined ? this.recordAnswered(id, answered) ?? e.usage : e.usage;
       return [freshUsage(settled, this.d.now())];
     });
@@ -777,8 +808,9 @@ export class AccountService {
     return this.#refresh(id, async () => {
       const probe = this.d.probe;
       if (!probe) return;
+      const version = await this.d.claudeVersion?.().catch(() => undefined);
       const r = await probe(await this.#probeLaunch(id));
-      this.recordModels(id, r.models.map(toInfo), 'cli');
+      this.recordModels(id, r.models.map(toInfo), 'cli', undefined, version);
       if (r.account) this.recordAccountInfo(id, r.account);
     });
   }
@@ -808,9 +840,13 @@ export class AccountService {
         await this.#probeAgent(p.id, cliAgent).catch(() => undefined);
         continue;
       }
-      if (kind === 'claude-default' || ACCOUNT_CAPABILITIES[kind].modelsSource === 'configured') continue;
+      if (kind === 'claude-default') { await this.d.refreshDefaultModels?.().catch(() => undefined); continue; }
+      if (ACCOUNT_CAPABILITIES[kind].modelsSource === 'configured') continue;
       const cached = this.d.meta?.get(p.id).models;
-      if (cached && cached.v === ACCOUNTS.usage.modelsSchema && this.d.now() - cached.at < ACCOUNTS.usage.modelsTtlMs) continue;
+      // ticket 1864: a Claude list read by another CLI version (or before the version was kept) is read again.
+      const version = cached && cliAgent === 'claude' ? await this.d.claudeVersion?.().catch(() => undefined) : undefined;
+      const changed = version !== undefined && cached?.cliVersion !== version;
+      if (!changed && cached && cached.v === ACCOUNTS.usage.modelsSchema && this.d.now() - cached.at < ACCOUNTS.usage.modelsTtlMs) continue;
       // A tool without its own catalog probe is left alone. It is not asked with another tool's probe.
       if (cliAgent !== 'claude' && cliAgent !== 'gemini') continue;
       await (ACCOUNT_KIND_INFO[kind].provider === 'gemini' ? this.#probeGemini(p.id) : this.#probeClaude(p.id));

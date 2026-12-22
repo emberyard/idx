@@ -9266,6 +9266,7 @@ export const DSH_CLI = {
     switchLabel: 'DeepSeek Harness',
     switchHelp: 'Lets you start chats on DeepSeek Harness. It needs a DeepSeek API key that you add yourself; the app never asks for or stores it.',
     keyFound: 'A DeepSeek key was found.',
+    couldNotCheck: 'Could not check: no DeepSeek key in sight.',
     keyMissing: 'No DeepSeek key found yet. Add DEEPSEEK_API_KEY or its credentials file.',
     notFound: 'DeepSeek Harness is not installed.',
   },
@@ -12068,6 +12069,8 @@ export const LIMIT_REACHED = {
     resumeAfter: (when: string) => `You can resume after ${when}`,
     notifyTitle: (account: string) => `${account} is available again`,
     notifyBody: (window: string) => `Your ${window.toLowerCase()} limit has reset. Open ${PRODUCT_NAME} to carry on.`,
+    /** ticket 1864: room appeared before the reset time: the reminder is shown this soon (a reminder cannot be set for now itself). */
+    earlyReminderMs: 1_000,
     dismiss: 'Dismiss',
     /** ticket 1661: a cap on one model only. The notice title and the card title name the model; the account's other models still work. */
     modelTitle: (model: string, resets: string | null) => `${model} limit reached${resets ? ` · resets ${resets}` : ''}`,
@@ -13280,6 +13283,21 @@ export const ACCOUNT_CAPABILITIES = {
   'acp-home': { capabilities: claudeOnly, usageStyle: 'none', billing: 'varies', modelsSource: 'acp' },
 } as const satisfies Record<AccountKindId, AccountCapabilities>;
 
+/**
+ * ticket 1864: does this account bill per token? true / false when known, null = it depends on how it signs in and nothing says which.
+ * Separate from `metered` (which also asks once per project): a DeepSeek key is billed, and asks nothing new. `windows` = the ids its usage
+ * report carried: a plan window is the account's own word that a plan is in use.
+ */
+export function billedPerToken(kind: string | undefined, metered: boolean, windows: readonly string[] = []): boolean | null {
+  if (metered) return true;
+  // Not metered by these kinds' own rules: a local endpoint, or a Gemini setup that names a plain sign-in.
+  if (kind === 'claude-custom' || kind === 'gemini-default') return false;
+  const billing = kind !== undefined && Object.prototype.hasOwnProperty.call(ACCOUNT_CAPABILITIES, kind) ? ACCOUNT_CAPABILITIES[kind as AccountKindId].billing : undefined;
+  if (billing === 'per-token') return true;
+  if (billing === 'flat') return false;
+  return windows.some((id) => id === 'five_hour' || id === 'seven_day') ? false : null;
+}
+
 /** The one-line note a capability carries on screen: the reason when it is greyed, "Not confirmed…" when unknown. */
 export const CAPABILITY_COPY = {
   notConfirmed: 'Not confirmed for this account',
@@ -14321,6 +14339,7 @@ export const USAGE_SAMPLES = {
     /** `reason` kinds a failed check carries, with the plain words shown to the person. */
     failure: {
       not_available: 'This account has no plan limits to read (it is billed per token or does not report them).',
+      signed_out: 'Signed out, sign in to read its limits.',
       rate_limited: 'Claude asked for a pause. IDX will try again later.',
       timeout: 'Claude did not answer in time.',
       no_reader: 'This Mac cannot read usage for this account right now.',
@@ -16872,6 +16891,8 @@ export const MODEL_SWITCHER = {
       left: (window: string, leftPercent: number, clock: string | undefined): string => `${window} ${leftPercent}% left${clock ? ` \u00b7 resets ${clock}` : ''}`,
       leftHover: (window: string, leftPercent: number, countdown: string | undefined, clock: string | undefined): string => `${window}: ${leftPercent}% left${clock ? `, resets ${clock}` : ''}${countdown ? ` (in ${countdown})` : ''}`,
       reached: 'Limit reached',
+      /** ticket 1864: nobody is signed in: no figure, and the Sign in action under the row. */
+      signedOut: 'Signed out',
       inUse: 'In use',
       note: 'Higher plans first. Switching an account on a started chat asks first.',
       rowAria: (name: string, plan: string | null, figure: string, inUse: boolean): string => [name, plan, figure, inUse ? 'in use' : null].filter(Boolean).join(', '),

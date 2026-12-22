@@ -1452,7 +1452,7 @@
           "maxLength": 4000
         },
         "accountId": {
-          "description": "An account id from idx_accounts_list; empty = that agent's first account.",
+          "description": "An account id from idx_accounts_list; empty = the app picks the signed-in account with most left.",
           "type": "string",
           "minLength": 1,
           "maxLength": 128

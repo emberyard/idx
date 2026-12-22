@@ -330,6 +330,12 @@ describe('OrchestrationService', () => {
       expect(h2.created).toEqual([]);
     });
 
+    it('ticket 1864: with no account named, the one with most left runs it, never a signed-out or limit-reached one', async () => {
+      const h = setup({ accounts: [acc('out', 0, { unusable: true }), acc('limit', undefined, { atLimit: true }), acc('some', 70), acc('room', 10)] });
+      expect((await h.svc.delegate(task())).status).toBe('started');
+      expect(h.created[0]!.profileId).toBe('room');
+    });
+
     it('a metered account needs the person\'s click', async () => {
       const h = setup({ accounts: [acc('acc1', 0, { metered: true })] });
       expect(await h.svc.delegate(task())).toMatchObject({ status: 'ask', reason: 'metered' });

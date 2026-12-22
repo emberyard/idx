@@ -1,4 +1,5 @@
 import { COMPOSER_PICKERS } from '@idx/protocol/config-pickers';
+import { accountSignedOut, limitReadingExpired } from '@idx/protocol/limit-view';
 import { veniceIdOf } from '@idx/protocol/config-venice';
 import { limitBar, limitLeft, limitUsed, limitWindowName } from '@idx/protocol/limit-view';
 import {
@@ -6,7 +7,7 @@ import {
   agyPermissionModes, codexPermissionModes, cursorPermissionModes, geminiPermissionModes, grokPermissionModes, kimiPermissionModes,
   opencodePermissionModes, permissionModeInfo, type AgentChoice,
 } from '#config';
-import type { AccountUsage, Message, ModelInfo, PermissionMode, Profile, Session } from '../../host/rpc';
+import type { AccountStatus, AccountUsage, Message, ModelInfo, PermissionMode, Profile, Session } from '../../host/rpc';
 import { capabilitiesOf } from '../../accounts/capabilities';
 import { formatTokens } from '../../lib/format';
 import { chatReach, modelOfWindow, reachFromMessages, reachFromUsage, type LimitReach } from '../../accounts/limit';
@@ -60,6 +61,8 @@ export function limitState(account: Pick<Profile, 'kind' | 'provider'>, usage: A
 export interface SwitchAccount {
   id: string; label: string; agent: AgentChoice; cliName: string; provider: ModelProvider; cli: ChatCli | null;
   profile: Profile; limit: LimitState; metered: boolean; mark?: string;
+  /** ticket 1864: signed out, refused, its last check failed, or only an old reading with no reset time: never suggested. */
+  unfit?: boolean;
   /** Ticket 1402: the account's short name among its agent's accounts ("Dubmate"); set by agentGroups. */
   short?: string;
 }
@@ -68,10 +71,12 @@ export interface AgentGroup { agent: AgentChoice; name: string; accounts: Switch
 export const providerOf = (p: Pick<Profile, 'provider'>): ModelProvider =>
   (p.provider in MODELS.providerLabel ? p.provider : 'claude') as ModelProvider;
 
-export function switchAccount(p: Profile, usage: AccountUsage | undefined, now: number, when: (at: number) => string, known?: LimitReach | null): SwitchAccount {
+export function switchAccount(p: Profile, usage: AccountUsage | undefined, now: number, when: (at: number) => string, known?: LimitReach | null, status?: AccountStatus): SwitchAccount {
   const agent = kindInfo(p).agent;
   const added = agent === 'acp';
+  const unfit = accountSignedOut(status, usage) || usage?.check?.ok === false || limitReadingExpired(usage, now);
   return {
+    ...(unfit ? { unfit } : {}),
     id: p.id, label: p.label, agent, cliName: added ? (p.config?.acpName ?? p.label) : AGENT_CHOICE_LABEL[agent], provider: providerOf(p), cli: chatCli(p.provider, isAntigravityAgent(p)),
     profile: p, limit: limitState(p, usage, now, when, known), metered: isMetered(p),
     ...(p.config?.acpMark ? { mark: p.config.acpMark } : {}),
@@ -628,7 +633,7 @@ export function chatsForReach(sessions: Record<string, Pick<Session, 'profileId'
  */
 export function roomyAccount(accounts: readonly SwitchAccount[], current: Pick<SwitchAccount, 'id' | 'agent'> | null | undefined): SwitchAccount | null {
   if (!current) return null;
-  const pool = accounts.filter((a) => a.id !== current.id && a.agent === current.agent && a.agent !== 'acp' && !a.metered && a.limit.tone !== 'limited' && a.limit.tone !== 'pay' && (a.limit.percentUsed ?? 0) < 100 && kindInfo(a.profile).signIn);
+  const pool = accounts.filter((a) => a.id !== current.id && a.agent === current.agent && a.agent !== 'acp' && !a.metered && !a.unfit && a.limit.tone !== 'limited' && a.limit.tone !== 'pay' && (a.limit.percentUsed ?? 0) < 100 && kindInfo(a.profile).signIn);
   const left = (a: SwitchAccount): number => limitLeft(limitUsed(a.limit.percentUsed)) ?? -1;
   return [...pool].sort((x, y) => left(y) - left(x))[0] ?? null;
 }
