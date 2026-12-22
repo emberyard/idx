@@ -22,7 +22,7 @@ export function LedgerHealth({ health: d, now, onChangeLimit }: { health: UsageL
     <>
       <p data-testid="ledger-health" aria-label={G.label} className="type-caption text-subtle-foreground">{line}</p>
       {stopped ? (
-        <p data-testid="ledger-archive-line" className="type-caption text-warning-text">
+        <p data-testid="ledger-archive-line" className="type-caption text-muted-foreground">
           {stopped}{' '}
           {d.archive.capReached ? <Button look="text" variant="quiet" size="sm" data-testid="ledger-archive-limit" className="inline-flex" onClick={onChangeLimit}>{DISK_SPACE.copy.changeLimit}</Button> : null}
         </p>
