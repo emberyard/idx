@@ -36,7 +36,7 @@ describe('AttentionNotifier', () => {
     const { n, deps, clicks } = setup([[a('s1')], [a('s1'), a('s2', 'question')]]);
     await n.refresh();
     await n.refresh();
-    expect(deps.notify).toHaveBeenCalledWith({ title: 'One', body: 'Has a question for you' }, expect.any(Function), [expect.objectContaining({ label: 'Open' })], { silent: true });
+    expect(deps.notify).toHaveBeenCalledWith({ title: 'One', body: 'Has a question for you' }, expect.any(Function), [expect.objectContaining({ label: 'Open' })], expect.objectContaining({ silent: true, id: 'chat:s2', groupId: 'project:p1' }));
     clicks[0]!();
     expect(deps.focusSession).toHaveBeenCalledWith('p1', 's2');
   });
@@ -60,9 +60,13 @@ describe('AttentionNotifier', () => {
     const done = setup([[], [a('s1', 'done')]], null, { enabled: true, sound: false, finished: true });
     await done.n.refresh();
     await done.n.refresh();
-    expect(done.deps.notify).toHaveBeenCalledWith({ title: 'One', body: 'Finished' }, expect.any(Function), [expect.objectContaining({ label: 'Open' })], { silent: true });
+    expect(done.deps.notify).not.toHaveBeenCalled(); // IDX-1883: the unread mark alone announces nothing
+    await done.n.finished({ sessionId: 's1', projectId: 'p1', body: 'The build passes.' });
+    expect(done.deps.notify).toHaveBeenCalledWith({ title: 'One', body: 'The build passes.' }, expect.any(Function), [expect.objectContaining({ label: 'Open' })], { silent: true, id: 'chat:s1', groupId: 'project:p1' });
     expect(done.deps.bounce).not.toHaveBeenCalled();
     expect(done.deps.setBadge).toHaveBeenLastCalledWith('');
+    await quiet.n.finished({ sessionId: 's1', projectId: 'p1', body: 'The build passes.' });
+    expect(quiet.deps.notify).not.toHaveBeenCalled();
   });
   it('IDX-636 an approval among 45 old finished replies: badge 1, one notification for the approval, none for the finished ones', async () => {
     const old = Array.from({ length: 45 }, (_, i) => a(`f${i}`, 'done'));
@@ -101,15 +105,68 @@ describe('AttentionNotifier', () => {
     const loud = setup([[], [a('s1', 'question')]], null, { enabled: true, sound: true });
     await loud.n.refresh();
     await loud.n.refresh();
-    expect(loud.deps.notify).toHaveBeenCalledWith(expect.anything(), expect.any(Function), expect.anything(), { silent: false });
+    expect(loud.deps.notify).toHaveBeenCalledWith(expect.anything(), expect.any(Function), expect.anything(), expect.objectContaining({ silent: false }));
   });
-  it('IDX-416 the chat title leads the notification line so two chats of one project are told apart', async () => {
-    const { n, deps } = setup([[], [a('s1', 'done')]], null, { enabled: true, sound: false, finished: true });
-    (deps.sessionTitles as ReturnType<typeof vi.fn>).mockResolvedValue({ s1: 'Fix the login bug' });
-    await n.refresh();
-    await n.refresh();
-    expect(deps.notify).toHaveBeenCalledWith({ title: 'One', body: 'Fix the login bug: Finished' }, expect.any(Function), expect.anything(), expect.anything());
+  it('IDX-1883 two chats of one project are told apart by the title; a chat named like its project is named once', async () => {
+    const { n, deps } = setup([[]], null, { enabled: true, sound: false, finished: true });
+    (deps.sessionTitles as ReturnType<typeof vi.fn>).mockResolvedValue({ s1: 'Fix the login bug', s2: 'One' });
+    await n.finished({ sessionId: 's1', projectId: 'p1', body: 'Fixed.' });
+    await n.finished({ sessionId: 's2', projectId: 'p1', body: 'Fixed.' });
+    expect(vi.mocked(deps.notify).mock.calls.map((c) => c[0].title)).toEqual(['One · Fix the login bug', 'One']);
+    expect(vi.mocked(deps.notify).mock.calls.map((c) => c[3]?.id)).toEqual(['chat:s1', 'chat:s2']);
   });
+
+  it('IDX-1883 one notice per chat: a permission after a finish shows at once, under the same id', async () => {
+    const { n, deps } = setup([[a('s1', 'done')], [a('s1', 'permission')]], null, { enabled: true, sound: false, finished: true });
+    const withdraw = vi.fn();
+    (deps as NotifierDeps).withdraw = withdraw;
+    await n.refresh();
+    await n.finished({ sessionId: 's1', projectId: 'p1', body: 'Fixed.' });
+    await n.refresh();
+    expect(vi.mocked(deps.notify).mock.calls.map((c) => c[3]?.id)).toEqual(['chat:s1', 'chat:s1']);
+    expect(withdraw).not.toHaveBeenCalled(); // replaced, never taken away from under the new one
+  });
+
+  it('IDX-1883 withdrawn when the chat works again, when the request is answered or dismissed (or it is archived)', async () => {
+    for (const before of [a('s1', 'done'), a('s1', 'permission')]) {
+      const { n, deps } = setup([[], [before], []], null, { enabled: true, sound: false, finished: true });
+      const withdraw = vi.fn();
+      (deps as NotifierDeps).withdraw = withdraw;
+      await n.refresh();
+      await n.refresh();
+      if (before.kind === 'done') await n.finished({ sessionId: 's1', projectId: 'p1', body: 'Fixed.' });
+      expect(withdraw).not.toHaveBeenCalled();
+      await n.refresh();
+      expect(withdraw).toHaveBeenCalledWith('chat:s1');
+    }
+  });
+
+  it('IDX-1883 withdrawn when the chat is opened in a focused window', async () => {
+    let front: { projectId: string; sessionId: string } | null = null;
+    const { n, deps } = setup([[a('s1', 'done')]], null, { enabled: true, sound: false, finished: true });
+    const withdraw = vi.fn();
+    const m = new AttentionNotifier({ ...deps, viewing: () => front, withdraw });
+    await m.refresh();
+    await m.finished({ sessionId: 's1', projectId: 'p1', body: 'Fixed.' });
+    m.looked();
+    expect(withdraw).not.toHaveBeenCalled();
+    front = { projectId: 'p1', sessionId: 's1' };
+    m.looked();
+    expect(withdraw).toHaveBeenCalledWith('chat:s1');
+    void n;
+  });
+
+  it('IDX-1883 at start: finished notices an earlier run left go; a request still waiting stays', async () => {
+    const { deps } = setup([[a('s2', 'permission')]]);
+    const withdraw = vi.fn();
+    const n = new AttentionNotifier({ ...deps, withdraw, delivered: async () => [
+      { id: 'chat:s1', body: 'Fixed the login.' }, { id: 'chat:s2', body: 'Needs your permission to continue' },
+      { id: 'A1B2', body: 'Fix login: Finished' }, { id: 'C3D4', body: 'Finished' }, { id: 'E5F6', body: 'IDX 1.2 is ready' },
+    ] });
+    await n.refresh();
+    expect(withdraw.mock.calls.map((c) => c[0])).toEqual(['chat:s1', 'A1B2', 'C3D4']);
+  });
+
   it('quiet hours and a switched-off kind silence the banner and the bounce, not the badge', async () => {
     const quiet = setup([[], [a('s1', 'permission')]], null, { enabled: true, sound: false, quietStart: 22, quietEnd: 7 });
     const n = new AttentionNotifier({ ...quiet.deps, hour: () => 23 });

@@ -9,6 +9,7 @@ import { isListedSession, selectActiveSessionId, sessionLabel } from '../store/s
 import { Button, Dialog, DropdownMenu, toast, Tooltip, type MenuEntry } from '../ui';
 import { Marked } from '../ui/Listbox';
 import { closePastChat, continueHere, folderName, OUTSIDE_OPENABLE, quoteExcerpt, sourceLine, usePastChat, wordMarks } from './pastChat';
+import { moveFocus } from '../ui/focusPolicy';
 
 /**
  * ticket 920: the read-only reader of a past chat (from ⌘K). Shows the messages around the hit with the words that found it marked; a message can
@@ -46,7 +47,7 @@ export function PastChatViewer() {
     if (state !== 'ready' || !open || data?.id !== open.id || !data.messages.some((m) => m.seq === open.seq) || scrolled.current === `${open.id}:${open.seq}`) return;
     scrolled.current = `${open.id}:${open.seq}`;
     // After the messages are laid out: the hit is in view and has focus (Enter picks nothing new; Tab reaches the actions).
-    requestAnimationFrame(() => { hitRef.current?.focus({ preventScroll: true }); hitRef.current?.scrollIntoView?.({ block: 'start' }); });
+    requestAnimationFrame(() => { moveFocus(hitRef.current); hitRef.current?.scrollIntoView?.({ block: 'start' }); });
   }, [state, open, data]);
 
   const words = useMemo(() => recallWords(open?.query ?? ''), [open?.query]);

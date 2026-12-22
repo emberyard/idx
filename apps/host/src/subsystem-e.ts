@@ -8,7 +8,7 @@ import { ClaudeHookServer, HookSignals, type HookSignal } from './terminal/claud
 import { accountCustomModels } from './accounts/account-env.js';
 import type { AccountService } from './accounts/account-service.js';
 import type { DriverRegistry } from '@idx/protocol/driver';
-import type { RpcServer } from '@idx/protocol/rpc/server';
+import { INTERNAL_CLIENT, type RpcServer } from '@idx/protocol/rpc/server';
 import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
 import { START_FAILURE } from '@idx/protocol/config-start-failure';
 import { tmpdir } from 'node:os';
@@ -42,6 +42,8 @@ export interface SubsystemEContext {
   onTerminalOpened?: ((projectId: string) => void) | undefined;
   /** IDX-1446: IDX started an agent CLI in a tab (open with a Claude launch, or Resume / Run again): idle chat CLIs over the limit stop, then memory may warn. Never for a reattach. */
   onAgentTerminal?: ((terminalId: string) => void | Promise<unknown>) | undefined;
+  /** IDX-1883: a window pressed Return in this tab. */
+  onPersonLine?: ((terminalId: string) => void) | undefined;
   /** IDX-77: a terminal tab closed or exited (a chat it held comes back). */
   onTerminalEnded?: ((terminalId: string) => void) | undefined;
   /** Plaintext profile env from A's profile store (personal = {}); decrypts saved secrets (IDX-34). */
@@ -174,10 +176,13 @@ export function registerSubsystemE(ctx: SubsystemEContext): SubsystemE {
     if (!r.reattached) agentStarted(r.terminalId);
     return r;
   });
-  ctx.server.handle('terminal.write', (p) => {
+  ctx.server.handle('terminal.write', (p, client) => {
     // ticket 1862: a window must learn its keys reach nothing (the host restarted, or the shell ended).
     if (!terminals.has(p.terminalId)) throw new RpcError(RpcErrorCode.NotFound, START_FAILURE.copy.terminalEnded);
-    terminals.write(p.terminalId, p.data); return ok;
+    terminals.write(p.terminalId, p.data);
+    // IDX-1883: Return from a window is the person's message to a chat open in this tab.
+    if (client.clientId !== INTERNAL_CLIENT.clientId && p.data.includes('\r')) ctx.onPersonLine?.(p.terminalId);
+    return ok;
   });
   ctx.server.handle('terminal.resize', (p) => { terminals.resize(p.terminalId, p.cols, p.rows); return ok; });
   ctx.server.handle('terminal.close', (p) => { terminals.close(p.terminalId); return ok; });
@@ -216,7 +221,7 @@ export function registerSubsystemE(ctx: SubsystemEContext): SubsystemE {
 /** Builds the context from A's running host: rpc server, profile store, session service. */
 export function subsystemEContextFrom(
   host: Pick<HostContext, 'server' | 'profiles' | 'projects' | 'sessions' | 'deps'> & { settings?: Pick<SettingsService, 'get'> | undefined; labs?: Pick<LabsService, 'allows'> | undefined; accounts?: Pick<AccountService, 'login'> | undefined; geminiCli?: Pick<GeminiCliService, 'path' | 'choose' | 'agyPath' | 'agyModels'> | undefined; version?: string | undefined },
-  extra: Partial<Pick<SubsystemEContext, 'spawn' | 'exec' | 'onClaudeSession' | 'onTerminalOpened' | 'onAgentTerminal' | 'geminiWhich'>> = {},
+  extra: Partial<Pick<SubsystemEContext, 'spawn' | 'exec' | 'onClaudeSession' | 'onTerminalOpened' | 'onAgentTerminal' | 'onPersonLine' | 'geminiWhich'>> = {},
 ): SubsystemEContext {
   return {
     server: host.server,

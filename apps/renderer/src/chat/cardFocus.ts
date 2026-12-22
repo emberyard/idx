@@ -1,5 +1,6 @@
 import { useCallback, useRef } from 'react';
 import { APPROVALS } from '#config';
+import { isTypingPlace } from '../ui/focusPolicy';
 
 /**
  * ticket 384: an approval card must never take the keyboard from whatever the user is doing (typing in the composer).
@@ -10,6 +11,7 @@ import { APPROVALS } from '#config';
 /** True when no control has focus (the page body), or focus is already inside a card. */
 export function focusIsIdle(doc: Document = document): boolean {
   const a = doc.activeElement;
+  if (isTypingPlace(a)) return false; // ticket 1882: also a field inside a card (a reason, an "Other" answer)
   return a === null || a === doc.body || a === doc.documentElement || (a instanceof HTMLElement && a.closest('[data-permission-card],[data-ship-card]') !== null);
 }
 

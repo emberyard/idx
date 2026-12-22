@@ -199,6 +199,7 @@ export class PhonePush {
   observe(event: string, payload: unknown): void {
     try {
       if (event === 'attention.changed') this.onAttention((payload as { items: Attention[] }).items);
+      else if (event === 'chat.finished') this.alert('finished', (payload as { sessionId: string }).sessionId);
       else if (event === 'session.event') {
         const p = payload as { sessionId: string; event: SessionEvent };
         if (p.event.type === 'status') this.onStatus(p.sessionId, p.event.status);
@@ -242,7 +243,8 @@ export class PhonePush {
       seen.add(item.sessionId);
       if (this.attention.get(item.sessionId) === item.kind) continue;
       this.attention.set(item.sessionId, item.kind);
-      this.alert(alertKindOf(item.kind), item.sessionId);
+      // IDX-1883: "finished" is not read from the unread mark: one alert per message the person sent, from `chat.finished`.
+      if (item.kind !== 'done') this.alert(alertKindOf(item.kind), item.sessionId);
     }
     for (const id of [...this.attention.keys()]) if (!seen.has(id)) this.attention.delete(id);
   }

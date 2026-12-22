@@ -40,6 +40,7 @@ import { measureText, TAB, tabKeepsIcon, tabTextWidth, useTabFont, useTabWidths 
 import { GroupTabs, useCloseGroupWhenEmpty, useGroup } from './GroupSlot';
 import { useBrowserLayout } from './browserLayout';
 import { type CloseMany, fileNameOf, folderOf, tabLabel, tabsToClose } from './browserTabs';
+import { moveFocus } from '../ui/focusPolicy';
 
 /** ticket 341: the drag payload of a browser tab (its project and id: a drop from another project's strip does nothing). */
 const TAB_MIME = 'application/x-idx-browser-tab';
@@ -319,7 +320,7 @@ export function BrowserView({ projectId, tabId: onlyTab, kind = 'sites' }: { pro
   // ticket 87: the start page has no address field of its own; a new tab (or an empty panel) puts the caret in the
   // toolbar's address bar, as the start page's own field used to.
   const startShown = known && (!active || !page);
-  useEffect(() => { if (startShown) addressRef.current?.focus(); }, [startShown, active?.id]);
+  useEffect(() => { if (startShown) moveFocus(addressRef.current, undefined, {}); }, [startShown, active?.id]);
   const throttleLabel = BROWSER_THROTTLE.find((t) => t.id === (active?.throttle ?? 'none'))?.label ?? '';
   const bar = BROWSER_LOAD.bar;
   // ticket 639: the panel menus follow the menu model (rows that cannot work now are left out, one line per row).

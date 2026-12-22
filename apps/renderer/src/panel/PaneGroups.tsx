@@ -129,14 +129,14 @@ function GroupHeader({ kind, expand, onClose, onSlot, children }: {
 
 /** One group: header and body, with the context its view draws its tabs through. */
 function Group({ kind, view, expand, onClose, style, idBase }: {
-  kind: GroupKind; view: ReactNode; expand: PanelExpand; onClose(): void; style: React.CSSProperties; idBase: string;
+  kind: GroupKind; view: ReactNode; expand: PanelExpand; onClose(emptied?: boolean): void; style: React.CSSProperties; idBase: string;
 }) {
   const [slot, setSlot] = useState<HTMLElement | null>(null);
   const value = useMemo(() => ({ kind, slot, closeGroup: onClose }), [kind, slot, onClose]);
   return (
     <GroupContext.Provider value={value}>
       <section data-pane={kind} data-stack-id={kind} aria-label={PANEL_MENU.tabLabel[kind]} style={style} className="flex min-h-40 min-w-60 flex-col">
-        <GroupHeader kind={kind} expand={expand} onClose={onClose} onSlot={setSlot} />
+        <GroupHeader kind={kind} expand={expand} onClose={() => onClose()} onSlot={setSlot} />
         <div id={`${idBase}-panel-${kind}`} data-pane-body className="flex min-h-0 flex-1 flex-col">{view}</div>
       </section>
     </GroupContext.Provider>
@@ -146,7 +146,7 @@ function Group({ kind, view, expand, onClose, style, idBase }: {
 /** The tiles: rows of groups by the plan for how many are open and how wide the area is. Sizes are weights kept per chat. */
 export function PaneTiles({ kinds, width, chatKey, views, expand, closeGroup, idBase }: {
   kinds: readonly GroupKind[]; width: number; chatKey: string | null; views: Partial<Record<PanelTab, ReactNode>>;
-  expand: PanelExpand; closeGroup(k: GroupKind): void; idBase: string;
+  expand: PanelExpand; closeGroup(k: GroupKind, emptied?: boolean): void; idBase: string;
 }) {
   const plan = useMemo(() => planTiles(kinds, width), [kinds.join(','), width]); // eslint-disable-line react-hooks/exhaustive-deps
   const saved = usePaneStore((s) => (chatKey ? s.sizes[chatKey]?.weights : undefined));
@@ -162,7 +162,7 @@ export function PaneTiles({ kinds, width, chatKey, views, expand, closeGroup, id
           <div data-pane-row={ri} className="flex min-h-40 min-w-0" style={{ flex: `${row.weight} 1 0%` }}>
             {row.cells.map((cell, ci) => (
               <Fragment key={cell.kind}>
-                <Group kind={cell.kind} view={views[cell.kind] ?? null} expand={expand} idBase={idBase} onClose={() => closeGroup(cell.kind)}
+                <Group kind={cell.kind} view={views[cell.kind] ?? null} expand={expand} idBase={idBase} onClose={(emptied) => closeGroup(cell.kind, emptied)}
                   style={{ flex: `${cell.weight} 1 0%` }} />
                 {ci < row.cells.length - 1 ? (
                   <Divider axis="x" label={PANES.copy.divider(name(cell.kind), name(row.cells[ci + 1]!.kind))} ids={[cell.key, row.cells[ci + 1]!.key]}

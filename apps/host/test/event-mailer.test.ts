@@ -34,7 +34,9 @@ function setup(over: Partial<HostSettings> = {}, opts: { focused?: boolean; key?
     timers: { set: (fn, ms) => { const id = ++ids; timers.push({ at: now + ms, fn, id }); return id; }, clear: (t) => { const i = timers.findIndex((x) => x.id === t); if (i >= 0) timers.splice(i, 1); } },
   });
   const status = (sid: string, s: string) => m.observe('session.event', { sessionId: sid, event: { type: 'status', status: s } });
-  const run = (sid: string, end: 'done' | 'error', ranMs = 5 * MIN) => { status(sid, 'working'); now += ranMs; status(sid, end); };
+  // IDX-1883: "finished" comes from the host's one owed notice; a failure still from the chat's status.
+  const finished = (sid: string, tookMs = 5 * MIN) => m.observe('chat.finished', { sessionId: sid, projectId: 'p', body: 'All done.', tookMs });
+  const run = (sid: string, end: 'done' | 'error', ranMs = 5 * MIN) => { status(sid, 'working'); now += ranMs; status(sid, end); if (end === 'done') finished(sid, ranMs); };
   const advance = async (ms: number) => {
     now += ms;
     for (let t = timers.find((x) => x.at <= now); t; t = timers.find((x) => x.at <= now)) { timers.splice(timers.indexOf(t), 1); t.fn(); }
@@ -73,6 +75,13 @@ describe('IDX-957 event emails', () => {
     expect(mails).toHaveLength(1);
     expect(mails[0]!.subject).toBe('2 chats finished, 1 stopped with an error');
     expect(mails[0]!.headers?.['X-IDX-Email']).toBe('chat-digest');
+  });
+
+  it('IDX-1883: turns the chat ends by itself are not emails; only the owed notice is', async () => {
+    const { mails, status, advance, tick } = setup();
+    for (let i = 0; i < 14; i++) { status('s1', 'working'); tick(3 * MIN); status('s1', 'done'); }
+    await advance(EV.batchMs);
+    expect(mails).toHaveLength(0);
   });
 
   it('short chats are not news', async () => {

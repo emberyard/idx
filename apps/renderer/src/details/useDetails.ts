@@ -6,6 +6,7 @@ import { detailsMemory, useChatDetails } from './detailsMemory';
 import { type ItemRef, itemKey, sameItem } from './itemRef';
 import { useSubagentBoard } from '../subagents/boardStore';
 import { showAgentRun } from '../agentruns/agentsMemory';
+import { type FocusAsk, focusAsk, moveFocus } from '../ui/focusPolicy';
 
 /** The chip that opened the item showing now: Esc in the panel goes back to it (design 4.3). Module state: one panel per window. */
 let opener: { chat: string; ref: ItemRef } | null = null;
@@ -18,10 +19,10 @@ const chipOf = (o: { chat: string; ref: ItemRef }): HTMLElement | null =>
  * (the item's key) it waits for THAT tab to be in front: right after an open the strip has not re-rendered yet, so the header on the page is
  * still the previous item's tab, which can leave the strip a moment later and drop focus on the page.
  */
-export function focusDetailsHeader(tries: number = DETAILS.focusRetries, want?: string): void {
+export function focusDetailsHeader(tries: number = DETAILS.focusRetries, want?: string, asked: FocusAsk = focusAsk()): void {
   const el = document.querySelector<HTMLElement>('[data-details-header]');
-  if (el && (want == null || el.dataset['tabId'] === want)) { el.focus({ preventScroll: true }); return; }
-  if (tries > 0) requestAnimationFrame(() => focusDetailsHeader(tries - 1, want));
+  if (el && (want == null || el.dataset['tabId'] === want)) { moveFocus(el, asked); return; }
+  if (tries > 0) requestAnimationFrame(() => focusDetailsHeader(tries - 1, want, asked));
 }
 
 /**

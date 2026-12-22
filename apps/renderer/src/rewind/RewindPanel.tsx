@@ -11,6 +11,7 @@ import { Button, Card, Kbd, Listbox, Popover, Radio, RadioGroup, Skeleton, toast
 import type { Message, RewindMode, RewindPlan } from '../host/rpc';
 import { useRewind } from './rewindStore';
 import { SnapshotRestore } from './SnapshotRestore';
+import { moveFocus } from '../ui/focusPolicy';
 
 const C = REWIND.copy;
 const textOf = (m: Message): string => m.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n').trim();
@@ -62,7 +63,11 @@ function Picker({ sessionId }: { sessionId: string }) {
   const list = useMemo(() => recentPrompts(messages), [messages]);
   const [active, setActive] = useState(0);
   const box = useRef<HTMLDivElement>(null);
-  useEffect(() => { box.current?.focus({ preventScroll: true }); }, [active, list.length]);
+  // Opening it is the press's own move; a later change of the list (a new message) is not.
+  const opened = useRef(false);
+  useEffect(() => {
+    if (!opened.current) { opened.current = true; box.current?.focus({ preventScroll: true }); } else moveFocus(box.current);
+  }, [active, list.length]);
   const onKey = (e: KeyboardEvent) => {
     if (e.key === 'ArrowDown') { e.preventDefault(); setActive((a) => Math.min(list.length - 1, a + 1)); }
     else if (e.key === 'ArrowUp') { e.preventDefault(); setActive((a) => Math.max(0, a - 1)); }
@@ -109,7 +114,7 @@ function Detail({ sessionId, messageId, done }: { sessionId: string; messageId: 
   // A layout effect: the choice is focused in the same commit that shows it (a passive effect ran a tick later, so a key press
   // or a test could land between the first paint and the focus).
   useLayoutEffect(() => {
-    if (p && !p.terminalFallback) (group.current?.querySelector<HTMLElement>('[aria-checked="true"]:not([disabled])') ?? group.current?.querySelector<HTMLElement>('[role="radio"]:not([disabled])'))?.focus({ preventScroll: true });
+    if (p && !p.terminalFallback) moveFocus(group.current?.querySelector<HTMLElement>('[aria-checked="true"]:not([disabled])') ?? group.current?.querySelector<HTMLElement>('[role="radio"]:not([disabled])'));
   }, [p, mode === null]);
   const confirm = async () => {
     if (!mode || busy) return;

@@ -11,6 +11,7 @@ import { useTerminalRegistry } from '../terminal';
 import { TerminalView } from '../terminal/TerminalView';
 import { IconButton, ResizeHandle, Tooltip, useEnterMotion } from '../ui';
 import { cn } from '../lib/cn';
+import { moveFocus } from '../ui/focusPolicy';
 
 /**
  * Decision D5: a short terminal under the chat for quick commands (⌃`), in the session's project folder. The chat
@@ -37,7 +38,7 @@ export function TerminalDrawer() {
   useEffect(() => {
     const el = root.current;
     if (!shown || !el) return;
-    const focus = () => { const t = el.querySelector('textarea'); if (t) { t.focus(); return true; } return false; };
+    const focus = () => { const t = el.querySelector('textarea'); if (t) { moveFocus(t); return true; } return false; };
     if (focus()) return;
     const mo = new MutationObserver(() => { if (focus()) mo.disconnect(); });
     mo.observe(el, { childList: true, subtree: true });
