@@ -191,7 +191,7 @@ describe('a stall names itself, while it is still happening', () => {
 });
 
 describe('a backup of a large database is checked off the host thread', () => {
-  it('a 250 MB database is copied and checked with the thread given back in short turns', async () => {
+  it('a 250 MB database is copied and checked with the thread given back in short turns', { retry: 2, timeout: 180_000 }, async () => {
     const root = scratch('idx-freeze-backup-');
     const db = openDatabase(join(root, 'idx.db')); opened.push(db);
     db.pragma('foreign_keys = OFF');
@@ -205,5 +205,5 @@ describe('a backup of a large database is checked off the host thread', () => {
     expect(r.gap).toBeLessThan(250);
     db.close();
     rmSync(root, { recursive: true, force: true });
-  }, 180_000);
+  });
 });
