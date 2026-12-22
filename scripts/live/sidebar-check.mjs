@@ -215,9 +215,9 @@ try {
     await until('projects open', () => C.eval(`document.querySelector('[data-section-toggle=projects]')?.getAttribute('aria-expanded') === 'true'`), 4000).catch(() => null);
     await T(C, `s.actions.toggleExpanded(${JSON.stringify(ids.alpha)}, true); return 1`);
     await until('alpha chats listed', () => C.eval(`!!document.querySelector('[data-project-row="${ids.alpha}"] [data-chat-row]')`), 5000).catch(() => undefined);
-    const pinnedRows = await C.eval(`[...document.querySelectorAll('[data-project-row="${ids.alpha}"] [data-chat-row]')].slice(0, 1).map((e) => e.getAttribute('data-chat-row'))`);
-    const alphaRecent = await chatsOf(C, `chats:${ids.alpha}:recent`);
-    check('the pinned chat is the first row of its project (no Pinned group); the other chats follow, newest first', JSON.stringify(pinnedRows) === '["00000000-0000-4000-8000-000000000002"]' && alphaRecent[0] === '00000000-0000-4000-8000-000000000001' && !alphaRecent.includes('00000000-0000-4000-8000-000000000002') && !(await C.eval(`!!document.querySelector('[data-sidebar-section=pinned]')`)), { pinnedRows, alphaRecent });
+    // ticket 1650: only a pinned row is placed by hand (it carries the reorder list); the others follow latest activity.
+    const listedNow = await C.eval(`[...document.querySelectorAll('[data-project-row="${ids.alpha}"] [data-chat-row]')].map((e) => ({ id: e.getAttribute('data-chat-row').slice(-3), list: e.getAttribute('data-reorder-list') }))`);
+    check('the pinned chat is the first row of its project (no Pinned group); the other chats follow, newest first', JSON.stringify(listedNow.map((r) => r.id)) === '["002","001","003","010","011"]' /* ticket 1571: the chat idle for 26 h is tucked away */ && listedNow[0].list === `chats:${ids.alpha}:pinned` && listedNow.slice(1).every((r) => r.list === null) && !(await C.eval(`!!document.querySelector('[data-sidebar-section=pinned]')`)), listedNow);
     const others = await C.eval(`[...document.querySelectorAll('[data-sidebar-section=other-projects] [data-project-row]')].map((e) => e.getAttribute('data-project-row'))`);
     check('Projects: every open project (the one in front too), the pinned one first, all folded but the one in front', others.length >= 4 && others[0] === ids.gamma && others.includes(ids.alpha) && (await C.eval(`[...document.querySelectorAll('[data-project-row][data-expanded]')].every((e) => e.getAttribute('data-project-row') === ${JSON.stringify(ids.alpha)})`)), others);
     // IDX-382 / IDX-1496: a folded line is the project's name + its latest activity (a <time>) or one labelled mark while something happens.
@@ -244,7 +244,9 @@ try {
         badges: [...nav.querySelectorAll('[data-mode-badge]')].map((e) => e.closest('[data-chat-row]')?.getAttribute('data-chat-row') ?? e.closest('[data-project-row]')?.getAttribute('data-project-row') ?? 'other'),
         modeText: /Mode:/.test(nav.innerText),
         newChatLines: [...nav.querySelectorAll('[data-new-chat-in]')].filter((e) => e.getBoundingClientRect().height > 0).length,
-        headers: [...new Set([...nav.querySelectorAll('[data-sidebar-section] .sidebar-head')].map((e) => getComputedStyle(e).fontSize + getComputedStyle(e).fontWeight + getComputedStyle(e).textTransform))].length,
+        // ticket 1757 / 1563: a section header is a shelf name ([data-shelf-label]).
+        headerCount: nav.querySelectorAll('[data-section-head] [data-shelf-label]').length,
+        headers: [...new Set([...nav.querySelectorAll('[data-section-head] [data-shelf-label]')].map((e) => getComputedStyle(e).fontSize + getComputedStyle(e).fontWeight + getComputedStyle(e).textTransform))].length,
         ages: [...nav.querySelectorAll('[data-age]')].every((e) => /^(Last activity|Waiting since): /.test(e.getAttribute('aria-label') ?? '')),
       };
     })()`);
@@ -252,7 +254,7 @@ try {
     check('IDX-382 no row repeats its title as its preview (second line on)', rules.repeats === 0 && rules.rows > 0, rules);
     await C.eval(`window.__idxTest.prefs.getState().update({ sidebarItems: {} })`);
     check('ticket 1756 no chat row carries a mode badge (the hover text names the mode), and no "Mode:" text', rules.badges.every((b) => !/^0{8}-0{4}-4000-8000-/.test(b)) && !rules.modeText, rules);
-    check('IDX-790 no per-project New chat row while the project has chats; every section header in one style; every time says what it counts', rules.newChatLines === 0 && rules.headers === 1 && rules.ages, rules);
+    check('IDX-790 no per-project New chat row while the project has chats; every section header in one style; every time says what it counts', rules.newChatLines === 0 && rules.headerCount >= 2 && rules.headers === 1 && rules.ages, rules);
 
     // 2. A waiting chat is counted on the attention bell and is a row with the needs mark under its own project (IDX-1433: the Needs you section and its rows are gone; the project list and the Inbox icon's count carry it).
     const waitId = '00000000-0000-4000-8000-000000000005';
@@ -293,22 +295,38 @@ try {
     // IDX-1433: Collapse all folded every project, and a folded project draws no chat rows; open the front project again for the row checks.
     await T(C, `s.actions.toggleExpanded(${JSON.stringify(ids.alpha)}, true); return 1`);
     await until('alpha chat rows', () => C.eval(`!!document.querySelector('[data-project-row="${ids.alpha}"] [data-chat-row]')`), 5000);
-    const before = await chatsOf(C, `chats:${ids.alpha}:recent`);
-    await C.eval(`document.querySelector('[data-chat-row="00000000-0000-4000-8000-000000000003"] button[aria-label="Chat actions"]')?.click()`);
-    await sleep(300);
-    // IDX-1600: the row menu is the short one (10 top rows) and ends in All actions...; Move to top / up / down are rows of the palette it opens.
-    await clickText(C, '[role=menuitem]', '^All actions');
-    await until('row palette', () => C.eval(`!![...document.querySelectorAll('[role=option]')].find((e) => /^Move to top/.test(e.innerText))`), 4000);
-    check('the row menu ends in All actions..., which lists Move to top / up / down; the plain Archive action is not in the short list (the put-away submenu is)', await C.eval(`(() => { const t = [...document.querySelectorAll('[role=option]')].map((e) => e.innerText.replace(/\\s+/g, ' ')); return t.some((x) => /^Move to top/.test(x)) && t.some((x) => /^Move up/.test(x)) && t.some((x) => /^Move down/.test(x)); })()`), await C.eval(`[...document.querySelectorAll('[role=option]')].slice(0, 40).map((e) => e.innerText.replace(/\\s+/g, ' '))`));
+    // ticket 1650: Pin is the only hand control. An unpinned row offers no Move rows; three pinned rows are moved by menu, keys and drag.
+    const paletteRows = () => C.eval(`[...document.querySelectorAll('[role=option]')].map((e) => e.innerText.replace(/\\s+/g, ' '))`);
+    const allActions = async (id) => {
+      await C.eval(`document.querySelector('[data-chat-row="${id}"] button[aria-label="Chat actions"]')?.click()`);
+      await sleep(300);
+      // IDX-1600: the row menu is the short one and ends in All actions...; Move to top / up / down are rows of the palette it opens.
+      await clickText(C, '[role=menuitem]', '^All actions');
+      await until('row palette', async () => (await paletteRows()).length > 0, 4000);
+    };
+    const chat = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+    await allActions(chat(3));
+    const unpinnedRows = await paletteRows();
+    check('an unpinned chat offers no Move to top / up / down', unpinnedRows.length > 0 && !unpinnedRows.some((x) => /^Move (to top|up|down)/.test(x)), unpinnedRows.slice(0, 40));
+    await T(C, `s.actions.setPaletteOpen(false); return 1`);
+    await T(C, `return s.actions.setPinned(${JSON.stringify(chat(3))}, true).then(() => s.actions.setPinned(${JSON.stringify(chat(4))}, true)).then(() => 1)`);
+    const pinned = () => chatsOf(C, `chats:${ids.alpha}:pinned`);
+    const before = await until('three pinned', async () => { const o = await pinned(); return o.length === 3 ? o : null; }, 5000);
+    await sleep(900);
+    const target = before[1]; // the middle one: all three moves are possible (a move that would do nothing is left out of the palette)
+    await allActions(target);
+    check('the row menu ends in All actions..., which lists Move to top / up / down for a pinned chat', await C.eval(`(() => { const t = [...document.querySelectorAll('[role=option]')].map((e) => e.innerText.replace(/\\s+/g, ' ')); return t.some((x) => /^Move to top/.test(x)) && t.some((x) => /^Move up/.test(x)) && t.some((x) => /^Move down/.test(x)); })()`), await paletteRows());
     await clickText(C, '[role=option]', '^Move to top');
-    const afterTop = await until('moved', async () => { const o = await chatsOf(C, `chats:${ids.alpha}:recent`); return o[0] === '00000000-0000-4000-8000-000000000003' ? o : null; }, 4000).catch(() => null);
-    check('Move to top puts the chat first and the others keep their order', JSON.stringify(afterTop) === JSON.stringify(['00000000-0000-4000-8000-000000000003', ...before.filter((x) => x !== '00000000-0000-4000-8000-000000000003')]), { before, afterTop });
-    await C.eval(`document.querySelector('[data-chat-row="00000000-0000-4000-8000-000000000004"] button').focus()`);
+    const afterTop = await until('moved', async () => { const o = await pinned(); return o[0] === target ? o : null; }, 4000).catch(() => null);
+    check('Move to top puts the chat first and the others keep their order', JSON.stringify(afterTop) === JSON.stringify([target, ...before.filter((x) => x !== target)]), { before, afterTop });
+    const up = afterTop[2];
+    await C.eval(`document.querySelector('[data-chat-row="${up}"] button').focus()`);
     await key(C, 'ArrowUp', MOVE);
-    const afterKey = await chatsOf(C, `chats:${ids.alpha}:recent`);
-    check('shift-option-command-up moves the focused row up one place and keeps focus on it', afterKey.indexOf('00000000-0000-4000-8000-000000000004') === afterTop.indexOf('00000000-0000-4000-8000-000000000004') - 1 && (await C.eval(`document.activeElement?.closest('[data-chat-row]')?.getAttribute('data-chat-row')`)) === '00000000-0000-4000-8000-000000000004', afterKey);
+    const afterKey = await pinned();
+    check('shift-option-command-up moves the focused row up one place and keeps focus on it', afterKey.indexOf(up) === 1 && (await C.eval(`document.activeElement?.closest('[data-chat-row]')?.getAttribute('data-chat-row')`)) === up, afterKey);
+    const [dragId, ontoId] = afterKey;
     await C.eval(`(() => {
-      const from = document.querySelector('[data-chat-row="00000000-0000-4000-8000-000000000003"]'); const onto = document.querySelector('[data-chat-row="00000000-0000-4000-8000-000000000001"]');
+      const from = document.querySelector('[data-chat-row="${dragId}"]'); const onto = document.querySelector('[data-chat-row="${ontoId}"]');
       const dt = new DataTransfer();
       from.querySelector('button').dispatchEvent(new DragEvent('dragstart', { bubbles: true, dataTransfer: dt, screenX: 1000, screenY: 500 }));
       from.querySelector('button').dispatchEvent(new DragEvent('drag', { bubbles: true, dataTransfer: dt, screenX: 1040, screenY: 540 })); // IDX-600/603: 40 px of travel is past clickSlopPx (12): a drag, not a click
@@ -317,7 +335,7 @@ try {
       onto.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, clientY: b.bottom - 2, dataTransfer: dt }));
       from.querySelector('button').dispatchEvent(new DragEvent('dragend', { bubbles: true, dataTransfer: dt, screenX: 1040, screenY: 540 }));
     })()`);
-    const afterDrag = await until('dragged', async () => { const o = await chatsOf(C, `chats:${ids.alpha}:recent`); return o.indexOf('00000000-0000-4000-8000-000000000003') > o.indexOf('00000000-0000-4000-8000-000000000001') ? o : null; }, 4000).catch(() => null);
+    const afterDrag = await until('dragged', async () => { const o = await pinned(); return o.indexOf(dragId) > o.indexOf(ontoId) ? o : null; }, 4000).catch(() => null);
     check('dragging a chat onto the lower half of another puts it after it', !!afterDrag, afterDrag);
     const all = await C.eval(`window.__idxTest.getState().sessions`);
     check('reordering archived and deleted nothing', Object.values(all).filter((x) => /^[0]{8}-0000-4000-8000-0{11}[1-9]$/.test(x.id)).every((x) => !x.archived));
@@ -432,7 +450,9 @@ try {
     ({ first, C } = await open());
     await until('projects back', () => C.eval(`!!document.querySelector('[data-project-row]')`), 15000).catch(() => undefined);
     const restored = await T(C, `return s.getState().nav.order.chats[${JSON.stringify(ids.alpha)}] ?? []`);
-    check('after a relaunch the manual order is still there', JSON.stringify(restored) === JSON.stringify(sideBefore), { sideBefore, restored });
+    await T(C, `s.actions.toggleExpanded(${JSON.stringify(ids.alpha)}, true); return 1`);
+    const restoredRows = await until('pinned rows back', async () => { const o = await chatsOf(C, `chats:${ids.alpha}:pinned`); return o.length === 3 ? o : null; }, 8000).catch(() => null);
+    check('after a relaunch the manual order is still there', JSON.stringify(restored) === JSON.stringify(sideBefore) && JSON.stringify(restoredRows) === JSON.stringify(sideBefore), { sideBefore, restored, restoredRows });
     // IDX-1433: wait for every project that was open (the window restores them one by one; three were enough while the tab strip existed).
     await until('projects back', async () => (await sideIds(C)).length >= orderBefore.side.length, 15000).catch(() => null);
     const orderAfter = { side: await sideIds(C) };
