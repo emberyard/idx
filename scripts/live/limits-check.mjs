@@ -180,8 +180,8 @@ try {
     await M.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: ',', metaKey: true, bubbles: true }))`);
     await sleep(500);
     await M.eval(`window.__idxTest.actions.openSettings('diagnostics')`);
-    // IDX-1327 (#1286): Diagnostics is one closed row under About and updates; a link to it opens that row in place.
-    await until('Diagnostics open in place', () => M.eval(`document.querySelector('[data-also-toggle="diagnostics"]')?.getAttribute('aria-expanded') === 'true' && !!document.querySelector('[data-settings-section="Health"]')`), 10000);
+    // Diagnostics is its own page again: a link to it opens that page.
+    await until('Diagnostics open', () => M.eval(`!!document.querySelector('[data-settings-section="Health"]')`), 10000);
     await M.eval(`localStorage.setItem('idx.activity.tab', 'limits')`);
     await M.eval(`window.__idxTest.actions.openActivity()`);
     const d = await until('activity shows the 5-hour window (10% used)', () => M.eval(`(() => { const root = document.querySelector('[data-testid="activity-limits"], [data-testid="activity-page"]'); if (!root) return null; const t = (root.innerText ?? '') + ' ' + [...root.querySelectorAll('[data-usage-window][aria-label]')].map((e) => e.getAttribute('aria-label')).join(' '); const m = t.replace(/\\s+/g, ' ').match(/5-hour[^%]*10% used/); return m ? m[0] : null; })()`), 10000).catch(() => null);
