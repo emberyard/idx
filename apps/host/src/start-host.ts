@@ -1636,7 +1636,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   // Review E-2/E-9: each code belongs to the window (connection) that asked for it; a cancel or a closing window ends only its own.
   server.handle('phone.startPairing', (p, client) => phone.startPairing(p.via, client.clientId));
   server.handle('phone.cancelPairing', (_p, client) => { phone.cancelPairing(client.clientId); return { ok: true as const }; });
-  onRpcClientClose = (client) => phone.cancelPairing(client.clientId);
+  onRpcClientClose = (client) => { phone.cancelPairing(client.clientId); sessions.clientClosed(client.clientId); }; // ticket 1874: and its hold on returned messages
   server.handle('phone.revoke', (p) => phone.revoke(p.deviceId));
   server.handle('phone.unpairAll', () => phone.unpairAll());
   server.handle('phone.find.answer', (p) => phone.answerFind(p.id, p.pick));

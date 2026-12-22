@@ -77,6 +77,8 @@ export const PHONE_COMPAT = {
     { id: 'usage.fresh', since: '0.1.101', methods: ['usage.recheck'] },
     // IDX-1689: change the model of a started chat from the phone. An older Mac refuses the call; the phone shows the model as text.
     { id: 'chat.model', since: '0.1.102', methods: ['session.setModel'] },
+    // Ticket 1874: `session.send` takes the sender's `clientId`, so a send repeated after a dropped socket is one message. An older Mac drops the field.
+    { id: 'send.clientId', since: '0.1.102', methods: [] },
   ],
   /** TestFlight's own link scheme: opens the TestFlight app (the phone's update path). */
   testflightUrl: 'itms-beta://',

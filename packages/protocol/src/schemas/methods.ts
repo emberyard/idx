@@ -758,8 +758,13 @@ export const methods = {
   'session.continueOnSignIn': { params: ById, result: z.object({ session: Session, resent: z.boolean() }) },
   /** FS-12: this chat's own copy could not be made; the person chose to start it in the project folder instead (this chat only). */
   'session.startInFolder': { params: ById, result: Session },
-  /** IDX-199: messages that never reached an agent (crash, quit): handed back once, then forgotten. One chat (`id`) or all. */
-  'session.takeReturned': { params: z.object({ id: Id.optional() }), result: z.array(z.object({ sessionId: Id, messages: z.array(ReturnedMessage) })) },
+  /**
+   * IDX-199: messages that never reached an agent (crash, quit), back with the person. One chat (`id`) or all. ticket 1874: with `keep` they
+   * stay until `session.confirmReturned` and no other window gets them meanwhile; without it (an older caller) they are handed out once.
+   */
+  'session.takeReturned': { params: z.object({ id: Id.optional(), keep: z.boolean().optional() }), result: z.array(z.object({ sessionId: Id, messages: z.array(ReturnedMessage) })) },
+  /** ticket 1874: the window has these returned messages in its box and saved. */
+  'session.confirmReturned': { params: z.object({ ids: z.array(Id).min(1) }), result: Ok },
   'session.cancelQueued': { params: z.object({ id: Id, messageId: Id }), result: z.object({ cancelled: z.boolean() }) },
   /** IDX-689: Send now on one message already queued with Send. `now`: it goes as Send now (`messageId` = its id now); `read`: the agent took it meanwhile. */
   'session.promoteQueued': { params: z.object({ id: Id, messageId: Id }), result: z.object({ state: z.enum(['now', 'read']), messageId: Id }) },

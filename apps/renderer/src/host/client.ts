@@ -189,7 +189,7 @@ const T: Partial<Record<keyof RpcMap, Translator>> = {
       // Strip CR/LF and encode `@` so a path cannot split into a second mention.
       const mention = (f: string) => `@${f.replace(/[\r\n]/g, '').replace(/@/g, '%40')}`;
       const text = files.length ? `${p.text}\n\n${files.map(mention).join('\n')}` : p.text;
-      return { id: p.sessionId, input: { text, ...(images.length ? { images } : {}), ...(p.delivery ? { delivery: p.delivery } : {}) } };
+      return { id: p.sessionId, input: { text, ...(images.length ? { images } : {}), ...(p.delivery ? { delivery: p.delivery } : {}), ...(p.clientId ? { clientId: p.clientId } : {}) } };
     },
     result: ok,
   },
@@ -205,7 +205,8 @@ const T: Partial<Record<keyof RpcMap, Translator>> = {
   'session.startInFolder': { params: (p: { sessionId: string }) => ({ id: p.sessionId }) },
   'session.transcript': { params: (p: { sessionId: string }) => ({ id: p.sessionId }) },
   'session.keepChatBranch': { params: (p: { sessionId: string; messageId: string }) => ({ id: p.sessionId, messageId: p.messageId }) },
-  'session.takeReturned': { params: (p: { sessionId?: string }) => (p.sessionId ? { id: p.sessionId } : {}) },
+  'session.takeReturned': { params: (p: { sessionId?: string; id?: string; keep?: boolean }) => ({ ...((p.sessionId ?? p.id) ? { id: p.sessionId ?? p.id } : {}), ...(p.keep ? { keep: true } : {}) }) },
+  'session.confirmReturned': { result: ok },
   'session.cancelQueued': { params: (p: { sessionId: string; messageId: string }) => ({ id: p.sessionId, messageId: p.messageId }) },
   'session.promoteQueued': { params: (p: { sessionId: string; messageId: string }) => ({ id: p.sessionId, messageId: p.messageId }) },
   'session.takeQueued': { params: (p: { sessionId: string; then: 'redirect' | 'stop' }) => ({ id: p.sessionId, then: p.then }) },

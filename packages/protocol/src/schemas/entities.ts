@@ -1017,6 +1017,8 @@ export const Message = z.object({
   queued: z.boolean().optional(),
   /** IDX-199: how a queued message was sent: 'next' = folded in at the agent's next step, 'now' = cuts the response being written. */
   queuedAs: z.enum(['next', 'now']).optional(),
+  /** ticket 1874: a user row's sender id (see `UserInput.clientId`). */
+  clientId: z.string().optional(),
   /** IDX-199: who holds a queued message: the agent's CLI (default) or IDX itself (an agent that cannot take a message mid-turn: Gemini). */
   heldBy: z.enum(['cli', 'host']).optional(),
   /** IDX-505: with `queued` in an agent that has its own queue (Grok): queued messages ahead of this one (0 = runs next). */
@@ -1187,6 +1189,8 @@ export const UserInput = z.object({
   delivery: z.enum(['queue', 'now', 'redirect']).optional(),
   /** ticket 823: set by the phone gateway; the prompt is then marked as typed on the phone. */
   via: z.enum(['phone']).optional(),
+  /** ticket 1874: the sender's name for this message. The same one again for the same chat is the same message, never a second turn. Absent (older phones, tools): the host makes one. */
+  clientId: z.uuid().optional(),
 });
 export type UserInput = z.infer<typeof UserInput>;
 
@@ -1196,6 +1200,7 @@ export const ReturnedMessage = z.object({
   text: z.string(),
   images: z.array(z.string().min(1)),
   reason: z.string(),
+  clientId: z.string().optional(),
 });
 export type ReturnedMessage = z.infer<typeof ReturnedMessage>;
 

@@ -143,7 +143,7 @@ describe('W-01 / W-03 chat sends', () => {
     fireEvent.click(screen.getByTestId('error-ask-fix'));
     const sends = () => call.mock.calls.filter(([m]) => m === 'session.send');
     expect(sends()).toHaveLength(1);
-    expect(sends()[0]).toEqual(['session.send', { id: 's1', input: { text: 'build it' } }]);
+    expect(sends()[0]).toEqual(['session.send', { id: 's1', input: { text: 'build it', clientId: expect.any(String) } }]);
     expect((screen.getByTestId('error-retry') as HTMLButtonElement).disabled).toBe(true);
     await act(async () => { release(); });
   });

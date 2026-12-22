@@ -50,7 +50,7 @@ describe('attachments', () => {
     expect(screen.queryByRole('status')).toBeNull();
     expect(pm().prepareAttachments).toHaveBeenCalledWith(['/tmp/idx/paste-1.png']);
     await user.type(box, 'look{Enter}');
-    expect(client.calls.at(-1)?.params).toEqual({ sessionId: 's1', text: 'look', attachments: [{ path: '/tmp/idx/paste-1.png', kind: 'image' }] });
+    expect(client.calls.at(-1)?.params).toEqual({ sessionId: 's1', text: 'look', clientId: expect.any(String), attachments: [{ path: '/tmp/idx/paste-1.png', kind: 'image' }] });
   });
   it('drop adds a file chip that can be removed; several files at once', async () => {
     vi.mocked(pm().pathForFile).mockImplementation((f: File) => `/Users/r/${f.name}`);

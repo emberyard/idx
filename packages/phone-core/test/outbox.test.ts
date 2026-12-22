@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createOutbox, type OutboxStorage } from '../src/outbox.ts';
+import { createOutbox, createSendIds, type OutboxStorage } from '../src/outbox.ts';
 
 function memory(): OutboxStorage {
   const box = new Map<string, string>();
@@ -28,5 +28,22 @@ describe('persistent outbox (IDX-1185 PH-59)', () => {
     box.enqueue('a', 'one');
     box.enqueue('b', 'two');
     expect(createOutbox(storage).all()).toEqual({ a: ['one'], b: ['two'] });
+  });
+});
+
+describe('the id of a message that may go again (IDX-1874)', () => {
+  it('is the same for every try, also after a restart, until it is done', () => {
+    const storage = memory();
+    const id = createSendIds(storage, 'ids').idFor('a', 'continue');
+    const later = createSendIds(storage, 'ids');
+    expect(later.idFor('a', ' continue ')).toBe(id);
+    expect(later.idFor('b', 'continue')).not.toBe(id);
+    later.done('a', 'continue');
+    expect(later.idFor('a', 'continue')).not.toBe(id);
+  });
+
+  it('is never kept for a picture without words, so the next picture is a message of its own', () => {
+    const ids = createSendIds(memory(), 'ids');
+    expect(ids.idFor('a', '')).not.toBe(ids.idFor('a', ''));
   });
 });

@@ -32,7 +32,7 @@ describe('after a reconnect', () => {
   it('asks for returned messages, as boot does', async () => {
     const host = createFakeHost({ 'session.messages': emptyPage });
     await refresh(host, booted());
-    await waitFor(() => expect(host.calls).toContainEqual({ method: 'session.takeReturned', params: {} }));
+    await waitFor(() => expect(host.calls).toContainEqual({ method: 'session.takeReturned', params: { keep: true } }));
   });
 
   it('drops a queued row the host no longer has, and keeps one that arrived while the page was on its way', async () => {

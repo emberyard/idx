@@ -57,8 +57,12 @@ import { currentPlace, isStartPlace, moveTo, placeIsOpenable, recordPlace, stepT
 import { columnsFromSaved, columnsOf, columnsToSaved, reconcileColumns, visibleSlots, withChatInColumn, withoutColumn } from './columns';
 import type { BrowserSpec, CarriedChat, ClosedEntry, DiffTarget, Draft, IdxState, IdxStore, NavState, PaletteScope, RememberDraft, TerminalTab } from './store';
 import { SIGN_IN_SWITCH } from '@idx/protocol/config-start-failure';
-import { addOutgoing, loadFailedOutgoing, moveOutgoing, patchOutgoing, removeOutgoing, saveFailedOutgoing, type Outgoing } from './outgoing';
+import { addOutgoing, dropArrived, loadFailedOutgoing, moveOutgoing, patchOutgoing, removeOutgoing, saveFailedOutgoing, type Outgoing } from './outgoing';
+import { newClientId } from '@idx/protocol/client-id';
 import { preloadBrowserView, preloadTerminalView } from '../app/lazySurfaces';
+
+/** ticket 1874: a message's `clientId` is a uuid; anything else is a bubble an older build saved. */
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** ticket 199: 'queue' = Send mid-turn (folded in at the next step), 'now' = Send now (cuts the reply being written), 'redirect' = stop, then send. */
 export type SendMode = 'send' | 'queue' | 'now' | 'redirect';
@@ -448,6 +452,12 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     if (Object.keys(kept).length > 0) set((s) => ({ outgoing: { ...kept, ...s.outgoing } }));
     let last = get().outgoing;
     store.subscribe((s) => { if (s.outgoing !== last) { last = s.outgoing; saveFailedOutgoing(s.windowId, s.outgoing); } });
+    // ticket 1874: a bubble that did not seem to go (the connection dropped) but whose row is in the chat leaves.
+    store.subscribe((s, was) => {
+      if (s.messages === was.messages || !Object.values(s.outgoing).some((list) => list.some((o) => o.state === 'failed'))) return;
+      const left = dropArrived(s.outgoing, s.messages);
+      if (left !== s.outgoing) set({ outgoing: left });
+    });
   }
   const fail = (title: string) => (e: unknown) => {
     // ticket 1434: a CLI's output (launch line, chat token) never reaches a toast; a raw stop reads as its plain reason.
@@ -947,10 +957,10 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     const { [sessionId]: _was, ...rest } = s.sending;
     return { sending: n > 0 ? { ...rest, [sessionId]: n } : rest };
   });
-  const sendNow = async (sessionId: string, text: string, attachments: AttachmentRef[], delivery?: SendDelivery) => {
+  const sendNow = async (sessionId: string, text: string, attachments: AttachmentRef[], delivery?: SendDelivery, clientId?: string) => {
     bumpSending(sessionId, 1);
     try {
-      await client.call('session.send', { sessionId, text, attachments, ...(delivery ? { delivery } : {}) });
+      await client.call('session.send', { sessionId, text, attachments, ...(delivery ? { delivery } : {}), ...(clientId ? { clientId } : {}) });
       if (get().claudeNotice) set({ claudeNotice: null });
       return true;
     } catch (e) {
@@ -1008,7 +1018,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     const key = sessionId ?? front ?? '';
     const s0 = get();
     const out: Outgoing = {
-      id: uid('out'), text, attachments, mode, at: Date.now(), state: 'sending', cli: cliName(sessionId),
+      id: newClientId(), text, attachments, mode, at: Date.now(), state: 'sending', cli: cliName(sessionId),
       starting: sessionId === null || (s0.liveKnown && !s0.live[sessionId]),
     };
     set((s) => ({ outgoing: addOutgoing(s.outgoing, key, out) }));
@@ -1135,14 +1145,17 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       const extra = images.filter((p) => !have.has(p)).map((p) => ({ kind: 'image' as const, path: p }));
       if (extra.length > 0) attachments = [...extra, ...attachments];
     }
-    const sent = await sendTo(sessionId, carried?.text ? `${carried.text}\n${out.text}` : out.text, attachments, out.mode);
+    // ticket 1874: the bubble's id goes with it, so the host's row answers it and a Retry is the same message. A bubble saved by an older
+    // build has no uuid: the host makes one.
+    const clientId = UUID.test(out.id) ? out.id : undefined;
+    const sent = await sendTo(sessionId, carried?.text ? `${carried.text}\n${out.text}` : out.text, attachments, out.mode, clientId);
     if (!sent.sent) return failed(sessionId);
     if (carried) set((s) => { const { [sessionId!]: _gone, ...rest } = s.carryBySession; return { carryBySession: rest }; });
     set((s) => ({ outgoing: removeOutgoing(s.outgoing, sessionId, out.id) }));
     return sent;
   };
 
-  const sendTo = async (sessionId: string, text: string, attachments: AttachmentRef[], mode: SendMode): Promise<SendResult> => {
+  const sendTo = async (sessionId: string, text: string, attachments: AttachmentRef[], mode: SendMode, clientId?: string): Promise<SendResult> => {
     const status = get().sessions[sessionId]?.status;
     const working = status === 'working';
     // ticket 199: a chat waiting on an approval or a question is mid-turn too: the agent holds the message until it is answered.
@@ -1152,7 +1165,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     // ticket 199: 'now' (Send now) is cut-and-send in one request; 'redirect' stops the turn first and tells the host so.
     if (working && mode === 'redirect') await client.call('session.interrupt', { sessionId, redirect: true }).catch(fail("Couldn't interrupt"));
     const delivery: SendDelivery | undefined = midTurn && mode === 'now' ? 'now' : working && mode === 'redirect' ? 'redirect' : undefined;
-    return (await sendNow(sessionId, text, attachments, delivery)) ? { sent: true } : notSent();
+    return (await sendNow(sessionId, text, attachments, delivery, clientId)) ? { sent: true } : notSent();
   };
 
 

@@ -29,7 +29,7 @@ const DEFAULTS: Partial<Record<keyof RpcMap, unknown>> = {
   'output.list': [], 'output.preview': { id: 'out', kind: 'markdown', name: 'note.md', sourceGone: false, text: '' }, 'output.reveal': { ok: true }, 'output.open': { ok: true }, 'output.continue': { projectId: '00000000-0000-4000-8000-000000000001', text: '', name: 'note.md' },
   'claude.defaults': { permissionMode: null, remoteControlAtStartup: false, showThinkingSummaries: true },
   'account.localOffer': { models: [] },
-  'shellEnv.status': null, 'session.terminalChats': [], 'session.phoneState': { status: 'off' }, 'session.cancelQueued': { cancelled: true }, 'session.promoteQueued': { state: 'now', messageId: 'promoted' }, 'session.reorderQueued': { order: [], read: [] }, 'session.takeReturned': [], 'session.transcript': { available: false, messages: [] },
+  'shellEnv.status': null, 'session.terminalChats': [], 'session.phoneState': { status: 'off' }, 'session.cancelQueued': { cancelled: true }, 'session.promoteQueued': { state: 'now', messageId: 'promoted' }, 'session.reorderQueued': { order: [], read: [] }, 'session.takeReturned': [], 'session.confirmReturned': { ok: true }, 'session.transcript': { available: false, messages: [] },
   'account.models': { models: [], source: 'none' }, 'account.usage': [], 'account.details': [],
   'compare.canCopy': { copies: false }, 'compare.list': { enabled: false, runs: [] },
   'otherFiles.ask': { asks: [] }, 'otherFiles.decide': { outcome: 'skipped' }, 'otherFiles.list': { entries: [] }, 'trust.rules': { rules: [] }, 'permissions.macos': { platform: 'darwin', fullDisk: 'unknown' }, 'permissions.openPane': { ok: true }, 'approvals.focus': { ok: true }, 'approvals.log': { entries: [], alwaysAsk: [] },

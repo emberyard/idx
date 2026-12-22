@@ -1,5 +1,6 @@
 import { PHONE_CHAT_V2 } from '@idx/protocol/config';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
+import { newClientId } from '@idx/protocol/client-id';
 import { queueSend } from './thread.ts';
 
 /**
@@ -107,6 +108,51 @@ function readIds(storage: OutboxStorage, key: string): string[] {
   if (!Array.isArray(raw)) return [];
   return raw.filter((id): id is string => typeof id === 'string' && id !== '');
 }
+
+/**
+ * ticket 1874: the `clientId` of each message that may still have to be sent again, kept by the same storage as the queue, so a replay after a
+ * dropped socket or a restart is the same message to the Mac. `done` once the Mac took or refused it, or the person removed it.
+ */
+export interface SendIds {
+  idFor(sessionId: string, text: string): string;
+  done(sessionId: string, text: string): void;
+}
+
+export function createSendIds(storage: OutboxStorage, key: string): SendIds {
+  type Kept = Array<[sessionId: string, text: string, id: string]>;
+  const load = (): Kept => {
+    const raw = read(storage, key);
+    return Array.isArray(raw) ? (raw as unknown[]).filter((r): r is Kept[number] => Array.isArray(r) && r.length === 3 && r.every((x) => typeof x === 'string')) : [];
+  };
+  let kept = load();
+  const save = (): void => {
+    try {
+      if (kept.length === 0) storage.removeItem(key);
+      else storage.setItem(key, JSON.stringify(kept));
+    } catch { /* private mode or full storage: the ids still live for this visit */ }
+  };
+  const find = (sessionId: string, text: string): number => kept.findIndex((r) => r[0] === sessionId && r[1] === text.trim());
+  return {
+    idFor(sessionId, text) {
+      // No words (a picture alone): it is never queued to go again, and two such messages look the same here. A kept id would swallow the next one.
+      if (text.trim() === '') return newClientId();
+      const at = find(sessionId, text);
+      if (at >= 0) return kept[at]![2];
+      const id = newClientId();
+      kept = [...kept, [sessionId, text.trim(), id] as Kept[number]].slice(-SEND_IDS_MAX);
+      save();
+      return id;
+    },
+    done(sessionId, text) {
+      const at = find(sessionId, text);
+      if (at < 0) return;
+      kept = kept.filter((_, i) => i !== at);
+      save();
+    },
+  };
+}
+
+const SEND_IDS_MAX = 100;
 
 export const OUTBOX_QUEUE_MAX = PHONE_CHAT_V2.queueMax;
 

@@ -39,7 +39,7 @@ import { PictureCtx, ThreadPicture } from '../chat/ThreadPicture';
 import { agentReadsImages, ATTACH, pickers, useAttachments } from '../chat/attach';
 import { BarIcon, Bubble, Icon, Button, ContextMenu, JumpButton, NavBar, Press, StepRow, T, TextButton, WorkLine, EnterFade } from '../kit';
 import { Prose, copyText } from './ChatParts';
-import { phoneOutbox } from '../outbox';
+import { phoneOutbox, phoneSendIds } from '../outbox';
 
 const A = PHONE_REMOTE.app;
 const C = PHONE_CHAT_V2.copy;
@@ -122,7 +122,7 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
   const [queued, setQueued] = useState<readonly string[]>(() => phoneOutbox.replay(id));
   const [refreshing, setRefreshing] = useState(false);
   const [dropping, setDropping] = useState(false);
-  const remember = (t: string) => { phoneOutbox.enqueue(id, t); setQueued(phoneOutbox.replay(id)); };
+  const remember = (t: string): boolean => { const kept = phoneOutbox.enqueue(id, t); setQueued(phoneOutbox.replay(id)); return kept; };
   useEffect(() => { setQueued(phoneOutbox.replay(id)); }, [id]);
   const [names, setNames] = useState<Record<string, string>>({});
   // IDX-1689: the CLI's own list for this chat's account (with the badges that mark a billed Cursor model).
@@ -279,14 +279,21 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
     setSending(true);
     setError(null);
     const sentAt = Date.now();
+    // ticket 1874: the same id for every try of this message, so the Mac takes it once even when the first answer was lost.
+    const clientId = phoneSendIds.idFor(id, t);
     try {
-      await conn.call('session.send', { id, input: { text: t, ...(ids.length > 0 ? { attachments: [...ids] } : {}) } });
+      await conn.call('session.send', { id, input: { text: t, clientId, ...(ids.length > 0 ? { attachments: [...ids] } : {}) } });
+      phoneSendIds.done(id, t);
       phoneOutbox.clearFailed(id);
       return true;
     } catch (e) {
       const raw = e instanceof Error ? e.message : String(e);
-      if (isReachabilityError(raw)) { if (online) maybeSent.current = { text: t, at: sentAt }; remember(t); }
-      else { setError(raw); phoneOutbox.markFailed(id); }
+      if (isReachabilityError(raw)) {
+        if (online) maybeSent.current = { text: t, at: sentAt };
+        // ticket 1874: an id lives only while its message waits here to go again. A picture alone is never queued: its id must not name the next one.
+        if (!remember(t)) phoneSendIds.done(id, t);
+      }
+      else { phoneSendIds.done(id, t); setError(raw); phoneOutbox.markFailed(id); }
       return false;
     } finally {
       setSending(false);
@@ -343,12 +350,13 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
     const cut = maybeSent.current?.text === next ? maybeSent.current : null;
     // A line whose send was cut: look at the chat first. Delivered = done. Cannot look = still unknown, so it stays queued (a second copy is worse than a short wait).
     const delivered: Promise<'yes' | 'no' | 'unknown'> = cut ? loadChat(conn, sessionId).then(() => (alreadyDelivered(useApp.getState().chats[sessionId]?.messages ?? [], next, cut.at) ? 'yes' : 'no'), () => 'unknown') : Promise.resolve('no');
-    void delivered.then((done) => (done === 'yes' ? Promise.resolve(null) : done === 'unknown' ? Promise.resolve('offline') : conn.call('session.send', { id: sessionId, input: { text: next } }).then(
+    void delivered.then((done) => (done === 'yes' ? Promise.resolve(null) : done === 'unknown' ? Promise.resolve('offline') : conn.call('session.send', { id: sessionId, input: { text: next, clientId: phoneSendIds.idFor(sessionId, next) } }).then(
       () => { phoneOutbox.clearFailed(sessionId); return null; },
       (e: unknown) => (e instanceof Error ? e.message : String(e)),
     )
     )).then((raw) => {
       if (raw !== null && isReachabilityError(raw)) return; // still offline: it stays first and the next reconnect sends it
+      phoneSendIds.done(sessionId, next);
       if (phoneOutbox.replay(sessionId)[0] === next) phoneOutbox.shift(sessionId);
       maybeSent.current = null;
       if (raw !== null) { setError(raw); phoneOutbox.markFailed(sessionId); }

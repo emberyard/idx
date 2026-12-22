@@ -10,6 +10,7 @@ import { SIGN_IN_SWITCH, COPY_FAILURE, START_FAILURE, classifyStartFailure, copy
 import { failureClassOf } from '@idx/protocol/config-incidents';
 import { redactCliOutput } from '@idx/protocol/observability';
 import { ChatLabeler } from './chat-labeler.js';
+import { MessageRecords } from './message-record.js';
 import { SmartTitles } from './smart-title.js';
 import { completeFor, localModels } from './smart-engines.js';
 import { chatMeasure, measuredContext, turnMeasure, type ChatMeasure, type TurnMeasure } from '@idx/protocol/measured';
@@ -607,6 +608,9 @@ export class SessionService {
   private readonly store: SessionStore;
   /** One approval covers the workers a lead starts in the same reply. */
   private readonly workerBatch = new WorkerBatch();
+  /** ticket 1874: the one record of each message on its way. */
+  private readonly records: MessageRecords;
+  private deadSettled: Promise<void> = Promise.resolve();
   /** Chats this process started as workers. The first launch happens before the worker row stores the chat id. */
   private readonly workerSessions = new Set<string>();
   private readonly jobLedger: JobLedger;
@@ -765,6 +769,7 @@ export class SessionService {
   }
 
   constructor(private readonly deps: SessionServiceDeps) {
+    this.records = new MessageRecords({ db: deps.db, now: () => deps.now(), log: deps.log, giveBack: (sessionId, rowId) => { this.giveBack(sessionId, rowId); } });
     this.store = new SessionStore(deps.db);
     this.store.onChatText = (id) => { try { this.whenChatText?.(id); } catch (err) { this.deps.log('chat index note failed', err); } };
     this.jobLedger = new JobLedger(deps.db);
@@ -1381,7 +1386,7 @@ export class SessionService {
     const own = isSendingKind(this.get(id).kind) && SEND_MODE[this.get(id).kind as SendingKind] === 'native-queue';
     const waiting = newest
       ? this.store.outboxQueued(id).map((e, i) => (own && e.heldBy === 'cli' ? { ...this.queuedMessage(e), queuePosition: i } : this.queuedMessage(e))) : [];
-    return { messages: [...page, ...waiting], pendingPermissions: this.store.pendingPermissions(id).map((p) => this.withRisk(p)) };
+    return { messages: this.records.stamp([...page, ...waiting]), pendingPermissions: this.store.pendingPermissions(id).map((p) => this.withRisk(p)) };
   }
 
   /**
@@ -1441,7 +1446,21 @@ export class SessionService {
     return resolved;
   }
 
-  async send(id: string, input: HostSendInput): Promise<{ messageId: string; saved?: false }> {
+  /**
+   * ticket 1874: a person's message (a window, a phone, or any sender that names it) is written down before anything is awaited, and the same
+   * `clientId` again gets the first answer, never a second turn. `from` = the window's connection; `replaces` = queued rows sent again here.
+   */
+  async send(id: string, input: HostSendInput, opts: { from?: number | undefined; replaces?: readonly string[] | undefined } = {}): Promise<{ messageId: string; saved?: false }> {
+    this.get(id);
+    const record = this.personNext.has(id) || input.clientId !== undefined || input.via === 'phone' || opts.replaces !== undefined;
+    let ran = false;
+    const text = input.bundle?.map((b) => b.text).join('\n\n');
+    const sent = this.records.accept(id, input, { record, from: opts.from, replaces: opts.replaces, text }, () => { ran = true; return this.deliver(id, input); });
+    if (!ran) this.personNext.delete(id);
+    return sent;
+  }
+
+  private async deliver(id: string, input: HostSendInput): Promise<{ messageId: string; saved?: false }> {
     const session = this.get(id);
     const byPerson = this.personNext.delete(id);
     // IDX-1587: the turn is the person's only while every message in it is the person's. A message from a window starts (or joins) a person turn;
@@ -1531,7 +1550,7 @@ export class SessionService {
       const context = [whereText, freshBrief?.text, masterText, rulesText, memText, measured, shellContext?.text, noteInContext ? note.text : undefined].filter((t): t is string => t !== undefined && t !== '').join('\n\n');
       const toSend = toSendInput(input);
       this.handing.add(id);
-      const sent = await driver.send({ ...(note !== null && !noteInContext ? { ...toSend, text: `${note.text}\n\n${toSend.text}` } : toSend), ...(context !== '' ? { context } : {}) });
+      const sent = await this.records.handOver(() => driver.send({ ...(note !== null && !noteInContext ? { ...toSend, text: `${note.text}\n\n${toSend.text}` } : toSend), ...(context !== '' ? { context } : {}) }));
       if (note !== null) this.noteSpent(id, sent.messageId, note.text, noteInContext ? undefined : toSend.text);
       freshBrief?.commit(sent.messageId);
       if (rules && rulesText !== undefined) this.deps.rules?.recordSent(id, rulesText, rules.ruleIds);
@@ -1648,7 +1667,7 @@ export class SessionService {
     const messageId = randomUUID();
     const ts = this.deps.now();
     const images = input.images ?? [];
-    this.store.outboxAdd({ id: messageId, sessionId: id, text: input.text, images, delivery: 'queue', heldBy: 'host', state: 'queued', createdAt: ts });
+    this.records.own(messageId, () => this.store.outboxAdd({ id: messageId, sessionId: id, text: input.text, images, delivery: 'queue', heldBy: 'host', state: 'queued', createdAt: ts }));
     this.emit(id, { type: 'message', message: this.queuedMessage(this.store.outboxGet(messageId)!) });
     return { messageId };
   }
@@ -1656,7 +1675,7 @@ export class SessionService {
   /** IDX-199: an outbox entry as the transcript shows it (never stored as a message until the agent reads it). */
   private queuedMessage(e: OutboxEntry): Message {
     return {
-      id: e.id, sessionId: e.sessionId, role: 'user', ts: e.createdAt, queued: true, queuedAs: e.delivery === 'now' ? 'now' : 'next', heldBy: e.heldBy,
+      id: e.id, sessionId: e.sessionId, role: 'user', ts: e.createdAt, ...(e.clientId ? { clientId: e.clientId } : {}), queued: true, queuedAs: e.delivery === 'now' ? 'now' : 'next', heldBy: e.heldBy,
       parts: [...(e.text.length > 0 ? [{ type: 'text' as const, text: e.text }] : []), ...e.images.map((path) => ({ type: 'image' as const, path })), ...this.reviewParts(e.sessionId, e.id),
         // IDX-1662: a message held for a terminal says why it waits (the phone shows this notice under the bubble).
         ...(e.reason === CHAT_SYNC.phoneTerminal.queueMark ? [{ type: 'notice' as const, kind: 'info' as const, title: CHAT_SYNC.phoneTerminal.waiting, tone: 'info' as const }] : [])],
@@ -1685,10 +1704,11 @@ export class SessionService {
       const messageId = randomUUID();
       this.touch(id);
       await this.typeIntoTerminal(id, tid, input.text);
+      this.records.own(messageId, () => undefined);
       return { messageId };
     }
     const messageId = randomUUID();
-    this.store.outboxAdd({ id: messageId, sessionId: id, text: input.text, images: [], delivery: 'queue', heldBy: 'host', state: 'queued', reason: CHAT_SYNC.phoneTerminal.queueMark, createdAt: this.deps.now() });
+    this.records.own(messageId, () => this.store.outboxAdd({ id: messageId, sessionId: id, text: input.text, images: [], delivery: 'queue', heldBy: 'host', state: 'queued', reason: CHAT_SYNC.phoneTerminal.queueMark, createdAt: this.deps.now() }));
     this.emit(id, { type: 'message', message: this.queuedMessage(this.store.outboxGet(messageId)!) });
     return { messageId };
   }
@@ -1754,11 +1774,13 @@ export class SessionService {
     }
     this.terminalTyping.add(id);
     try {
-      this.store.outboxRemove(next.id); // taken before typing: at most once
+      if (!this.records.hand(next.id)) return; // taken before typing: at most once
       this.emit(id, { type: 'message_removed', messageId: next.id });
       await this.typeIntoTerminal(id, tid, next.text);
+      this.records.drop(next.id);
     } catch (err) {
       this.deps.log(`session ${id}: typing a held phone message into its terminal failed`, err);
+      if (this.store.outboxReturn(next.id, CHAT_SYNC.phoneTerminal.notReturned)) this.giveBack(id, next.id);
     } finally { this.terminalTyping.delete(id); }
   }
 
@@ -1819,13 +1841,12 @@ export class SessionService {
         const context = [this.measuredLine(id, driver), shellContext?.text, noteInContext ? note.text : undefined].filter((t): t is string => t !== undefined && t !== '').join('\n\n');
         // Live chat 4 Nov 2026: a held message sent here was never known as IDX's own, so its turn came back as "Updated from terminal".
         this.noteOwnPrompt(id, next.text);
-        const sent = await driver.send({ text: note !== null && !noteInContext ? `${note.text}\n\n${next.text}` : next.text, ...(next.images.length > 0 ? { imagePaths: next.images } : {}), ...(context !== '' ? { context } : {}) });
+        const sent = await this.records.dispatch(id, next, () => driver.send({ text: note !== null && !noteInContext ? `${note.text}\n\n${next.text}` : next.text, ...(next.images.length > 0 ? { imagePaths: next.images } : {}), ...(context !== '' ? { context } : {}) }));
         this.review.messageDelivered(id, next.id, sent.messageId);
         if (note !== null) this.noteSpent(id, sent.messageId, note.text, noteInContext ? undefined : next.text);
         else this.refreshMessage(id, sent.messageId);
         this.markDelivered(id, sent.messageId);
         shellContext?.commit();
-        this.store.outboxRemove(next.id);
         this.deps.metrics?.count(`prompts.${this.get(id).kind}`);
       } catch (err) {
         // The agent refused it: it goes back to the message box with the reason, with everything queued behind it.
@@ -1873,7 +1894,7 @@ export class SessionService {
   /** IDX-199: tell the windows a message is back in play (they fetch it with `session.takeReturned`). */
   private giveBack(sessionId: string, messageId: string): void {
     const e = this.store.outboxGet(messageId);
-    if (e?.state === 'returned') this.emit(sessionId, { type: 'message_returned', message: { id: e.id, text: e.text, images: e.images, reason: e.reason ?? SENDING.returned.exited } });
+    if (e?.state === 'returned') this.emit(sessionId, { type: 'message_returned', message: { id: e.id, text: e.text, images: e.images, reason: e.reason ?? SENDING.returned.exited, ...(e.clientId ? { clientId: e.clientId } : {}) } });
   }
 
   /** Ticket 1869: a row already shown as sent that the agent never took (the person stopped first): it moves from the chat to the message box. */
@@ -1920,18 +1941,20 @@ export class SessionService {
     }
   }
 
-  /** IDX-199: messages that never reached an agent (crash, quit, refused), handed back once. */
-  takeReturned(id?: string): Array<{ sessionId: string; messages: ReturnedMessage[] }> {
+  /** IDX-199: messages that never reached an agent (crash, quit, refused). ticket 1874: `keep` leases them until `confirmReturned`. */
+  takeReturned(id?: string, opts: { keep?: boolean | undefined; from?: number | undefined } = {}): Array<{ sessionId: string; messages: ReturnedMessage[] }> {
     if (id !== undefined) this.get(id);
     const out = new Map<string, ReturnedMessage[]>();
-    for (const e of this.store.outboxTake(id)) {
-      if (!this.store.getSession(e.sessionId)) continue;
-      const list = out.get(e.sessionId) ?? [];
-      list.push({ id: e.id, text: e.text, images: e.images, reason: e.reason ?? SENDING.returned.exited });
-      out.set(e.sessionId, list);
-    }
+    for (const e of this.records.take(id, opts)) out.set(e.sessionId, [...(out.get(e.sessionId) ?? []), e.message]);
     return [...out].map(([sessionId, messages]) => ({ sessionId, messages }));
   }
+
+  confirmReturned(ids: readonly string[], from?: number): void { this.records.confirm(ids, from); }
+
+  clientClosed(from: number): void { this.records.clientClosed(from); }
+
+  /** ticket 1874: resolves when the messages a dead host left in flight are settled (host start). */
+  recordsSettled(): Promise<void> { return this.deadSettled; }
 
   /** IDX-63: withdraw a queued message before Claude takes it. False = already delivered (or nothing to cancel). */
   async cancelQueued(id: string, messageId: string): Promise<{ cancelled: boolean }> {
@@ -1968,7 +1991,7 @@ export class SessionService {
     if (!driver || !canPromote(driver)) throw conflict(isSendingKind(session.kind) ? sendingCopy(session.kind).nowRefused : SENDING.queue.unsupported);
     this.withdrawn.add(messageId);
     try {
-      const r = await driver.promoteQueued(messageId);
+      const r = await this.records.replacing(id, () => driver.promoteQueued(messageId));
       if (r === null) throw conflict(SENDING.queue.gone);
       if (r === 'read') return { state: 'read', messageId };
       // The new row came with its own `message` event (outbox row included); the old one goes.
@@ -1991,17 +2014,19 @@ export class SessionService {
     const taken: OutboxEntry[] = [];
     for (const e of this.store.outboxQueued(id)) {
       if (e.heldBy === 'host' || own?.has(e.id)) {
-        if (!this.store.outboxRemove(e.id)) continue;
+        if (!this.records.hand(e.id)) continue;
         this.emit(id, { type: 'message_removed', messageId: e.id });
         taken.push(e);
       } else if ((await this.cancelQueued(id, e.id)).cancelled) {
-        taken.push(e); // the agent's own `messageRemoved` takes the row away
+        this.store.outboxAdd({ ...e, heldBy: 'host', state: 'handed' }); // the agent's own `messageRemoved` took the row away: kept until it is sent again
+        taken.push(e);
       }
     }
     const returned = taken.map((e) => ({ text: e.text, images: [...e.images] }));
     const sentAt = taken.map((e) => e.createdAt);
     if (then === 'stop') {
       await this.interrupt(id);
+      for (const e of taken) this.records.drop(e.id);
       return { count: taken.length, returned };
     }
     if (taken.length === 0) return { count: 0, returned: [] };
@@ -2014,15 +2039,22 @@ export class SessionService {
     // - queues prompts itself (Grok): the first replaces the running turn, the rest wait in Grok's own queue, one prompt each;
     // - takes one input per turn (Gemini, Cursor over ACP): ONE input with every message bounded and numbered and its pictures inside its own
     //   section (`bundle`), while the thread still gets one row per message.
-    if (live?.midTurnInput === true) {
-      for (const r of returned) await this.send(id, asInput(r, busy ? 'now' : undefined));
-    } else if (live?.queuesMidTurn === true) {
-      for (const [i, r] of returned.entries()) await this.send(id, asInput(r, busy && i === 0 ? 'redirect' : undefined));
-    } else if (returned.length === 1) {
-      await this.send(id, asInput(returned[0]!, busy ? 'redirect' : undefined));
-    } else {
-      const bundle = returned.map((r, i) => ({ text: r.text, imagePaths: r.images, ts: sentAt[i] }));
-      await this.send(id, { ...asInput(returned[0]!, busy ? 'redirect' : undefined), bundle });
+    // ticket 1874: each re-send takes over the rows it carries, so at no moment is a message in neither place.
+    const rows = taken.map((e) => e.id);
+    try {
+      if (live?.midTurnInput === true) {
+        for (const [i, r] of returned.entries()) await this.send(id, asInput(r, busy ? 'now' : undefined), { replaces: [rows[i]!] });
+      } else if (live?.queuesMidTurn === true) {
+        for (const [i, r] of returned.entries()) await this.send(id, asInput(r, busy && i === 0 ? 'redirect' : undefined), { replaces: [rows[i]!] });
+      } else if (returned.length === 1) {
+        await this.send(id, asInput(returned[0]!, busy ? 'redirect' : undefined), { replaces: rows });
+      } else {
+        const bundle = returned.map((r, i) => ({ text: r.text, imagePaths: r.images, ts: sentAt[i] }));
+        await this.send(id, { ...asInput(returned[0]!, busy ? 'redirect' : undefined), bundle }, { replaces: rows });
+      }
+    } catch (err) {
+      for (const row of rows) if (this.store.outboxReturn(row, SENDING.returned.exited)) this.giveBack(id, row);
+      throw err;
     }
     return { count: taken.length, returned: [] };
   }
@@ -2050,7 +2082,7 @@ export class SessionService {
     if (!driver || !canReorder(driver)) throw conflict(SENDING.queue.unsupported);
     for (const x of ids) this.withdrawn.add(x);
     try {
-      const done = await driver.reorderQueued(wanted);
+      const done = await this.records.replacing(id, () => driver.reorderQueued(wanted));
       // The driver pushed the moved ones again under new ids (their outbox rows came with the new `message` events); the old rows go.
       for (const x of ids) if (!done.read.includes(x) && !done.order.includes(x)) this.store.outboxRemove(x);
       return done;
@@ -3887,6 +3919,9 @@ export class SessionService {
     const ids = this.store.listSessions({ includeArchived: true })
       .filter((s) => s.status === 'working' && !this.live.has(s.id)).map((s) => s.id).sort();
     for (const id of ids) this.apply(id, { type: 'hostStarted' });
+    // ticket 1874: a message the dead host had not finished handing over is found in the chat, or goes back to the person.
+    this.deadSettled = this.records.settleDead(async (sessionId) => { const read = await this.transcriptMessages(sessionId); return read.available ? read.messages : []; })
+      .catch((err: unknown) => { this.deps.log('messages left in flight were not settled', err); });
     // IDX-199: nothing runs yet, so whatever was still waiting for an agent never arrived: it goes back to the message box.
     // Ticket 1382: except for a chat that may carry on by itself: its queue waits behind the restart note and goes after it, in order.
     // Whatever the carry-on pass does not send goes back to the box at its end (`returnKeptQueue`).
@@ -4685,6 +4720,7 @@ export class SessionService {
       }),
       on('messageRemoved', (r) => {
         this.partials.drop(sessionId, r.id);
+        this.records.removed(r.id);
         this.emit(sessionId, { type: 'message_removed', messageId: r.id });
         // IDX-199: withdrawn by the user = gone; any other removal means the agent never read it: it comes back, never dropped.
         if (this.withdrawn.has(r.id)) return;
@@ -4746,6 +4782,16 @@ export class SessionService {
     return entry;
   }
 
+  /** ticket 1874: a user message is stored and its record on the way leaves in one write; a row that could not be written keeps the record. */
+  private storeSent(message: Message): Message {
+    const written = (): boolean => !this.unsaved.has(message.id);
+    return this.records.claim(message.sessionId, message, () => {
+      const saved = this.saveMessage(message);
+      if (written()) { try { this.store.outboxRemove(message.id); } catch (err) { this.deps.log(`could not clear the queued copy of ${message.id}`, err); } }
+      return saved;
+    }, written);
+  }
+
   /** `message` events are upserts by id; partial (still streaming) ones are broadcast only. */
   private onMessage(sessionId: string, m: DriverMessage, launchedAs?: string): void {
     // ticket 823: the prompt this send created says it came from the phone.
@@ -4777,7 +4823,7 @@ export class SessionService {
       const text = m.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n');
       const images = m.parts.flatMap((p) => (p.type === 'image' ? [p.path] : []));
       try {
-        this.store.outboxAdd({ id: m.id, sessionId, text, images, delivery: m.queuedAs === 'now' ? 'now' : 'queue', heldBy: 'cli', state: 'queued', createdAt: this.store.outboxGet(m.id)?.createdAt ?? m.ts });
+        this.records.claim(sessionId, m, () => this.store.outboxAdd({ id: m.id, sessionId, text, images, delivery: m.queuedAs === 'now' ? 'now' : 'queue', heldBy: 'cli', state: 'queued', createdAt: this.store.outboxGet(m.id)?.createdAt ?? m.ts }));
       } catch (err) { this.noteUnsaved(m.id, err); unwritten = true; } // ticket 1867: still shown
       message.queuedAs = m.queuedAs ?? 'next';
       message.heldBy = 'cli';
@@ -4786,10 +4832,9 @@ export class SessionService {
       // IDX-739: it waited in the outbox (sent mid-run) and the agent has it now: the chat says "Delivered".
       try {
         if (this.store.outboxGet(m.id)) message.delivered = true;
-        this.store.outboxRemove(m.id);
-      } catch (err) { this.deps.log(`could not clear the queued copy of ${m.id}`, err); }
+      } catch (err) { this.deps.log(`could not read the queued copy of ${m.id}`, err); }
     }
-    const out = unwritten ? withNotSaved(message) : m.partial || m.queued ? message : this.saveMessage(message);
+    const out = unwritten ? withNotSaved(message) : m.partial || m.queued ? message : m.role === 'user' ? this.storeSent(message) : this.saveMessage(message);
     if (m.role === 'user' && !m.partial && !m.queued && !m.parentToolUseId) this.lastPrompt.set(sessionId, m.id);
     else if (turnRan(m)) this.noteTurnRan(sessionId);
     // ticket 1867: shown first, so a write that fails below never hides the message.
@@ -6008,8 +6053,9 @@ export class SessionService {
     this.emit(sessionId, { type: 'message', message: this.saveMessage(message) });
   }
 
-  private emit(sessionId: string, event: SessionEvent): void {
+  private emit(sessionId: string, raw: SessionEvent): void {
     this.live.get(sessionId)?.deltas.flush();
+    const event: SessionEvent = raw.type === 'message' && raw.message.role === 'user' ? { ...raw, message: this.records.stamp([raw.message])[0]! } : raw;
     this.deps.broadcast('session.event', { sessionId, event });
     if (event.type === 'message' && (this.deps.limitResume || this.deps.limitContinue)) this.noteLimitForResume(sessionId, event.message);
   }

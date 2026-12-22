@@ -1181,6 +1181,17 @@ export const SEND_MENU = {
   },
 } as const;
 
+/** ticket 1874: the one record of a message on its way. */
+export const MESSAGE_RECORD = {
+  /** How long a window holds a returned message before another window may take it (released at once when its connection closes). */
+  leaseMs: 30_000,
+  /** How many finished sender ids are remembered, so a late repeat is still recognised. */
+  sentIdsKept: 5000,
+  pruneEvery: 200,
+  /** Host start: a stored row this much older than the record still counts as the same message. */
+  clockSlackMs: 1000,
+} as const;
+
 export const SENDING = {
   /** ticket 1868: a window not showing a chat waits this long before asking for its returned messages, so the window that shows it gets them. */
   returnedElsewhereMs: 1000,

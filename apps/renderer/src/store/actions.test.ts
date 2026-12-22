@@ -206,7 +206,7 @@ describe('actions', () => {
   it('ticket 63: a send while working goes to the host at once (the host queues it into the turn); nothing is held here', async () => {
     const { host, store, actions } = setup('working');
     await actions.send({ text: 'next', attachments: [], mode: 'queue' });
-    expect(host.calls).toEqual([{ method: 'session.send', params: { sessionId: 's1', text: 'next', attachments: [] } }]);
+    expect(host.calls).toEqual([{ method: 'session.send', params: { sessionId: 's1', text: 'next', clientId: expect.any(String), attachments: [] } }]);
     expect(store.getState().queued.s1 ?? []).toEqual([]);
   });
   it('redirect interrupts then sends', async () => {

@@ -1,5 +1,14 @@
-import { queueSend } from '@idx/phone-core';
+import { createSendIds, queueSend } from '@idx/phone-core';
+import { newClientId } from '@idx/protocol/client-id';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
+
+/** ticket 1874: the ids of messages that may have to be sent again (kept across a reload). */
+export const sendIds = createSendIds({
+  getItem: (k) => window.localStorage.getItem(k),
+  setItem: (k, v) => { window.localStorage.setItem(k, v); },
+  removeItem: (k) => { window.localStorage.removeItem(k); },
+}, PHONE_WEB.outbox.idsKey);
+export { newClientId };
 
 /** Messages typed while the Mac is away, kept on this phone until they send. One list per chat. */
 const KEY = PHONE_WEB.outbox.key;

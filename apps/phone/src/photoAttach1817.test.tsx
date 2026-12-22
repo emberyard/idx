@@ -70,7 +70,7 @@ describe('W-02 the chat screen', () => {
     await waitFor(() => expect(screen.getByTestId('photo-chip').getAttribute('data-status')).toBe('ready'));
     fireEvent.change(screen.getByTestId('composer'), { target: { value: 'look' } });
     fireEvent.click(screen.getByTestId('send'));
-    await waitFor(() => expect(call).toHaveBeenCalledWith('session.send', { id: 'k', input: { text: 'look', attachments: ['att9'] } }));
+    await waitFor(() => expect(call).toHaveBeenCalledWith('session.send', { id: 'k', input: { text: 'look', attachments: ['att9'], clientId: expect.any(String) } }));
     await waitFor(() => expect(screen.queryByTestId('photo-chip')).toBeNull());
   });
 });

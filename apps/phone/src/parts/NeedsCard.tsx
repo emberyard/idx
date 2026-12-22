@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type HTMLAttributes, type ReactNode } from 'react';
+import { newClientId } from '@idx/protocol/client-id';
 import { flushSync } from 'react-dom';
 import { commandClippedOnCard, riskKind, swipeApprovable } from '@idx/phone-core';
 import { GLOSSARY, PHONE_REMOTE, RESTART_RESUME } from '@idx/protocol/config';
@@ -135,7 +136,7 @@ function FailedActions({ sessionId, online, onOpen }: { sessionId: string; onlin
       const last = [...page.messages].reverse().find((m) => m.role === 'user');
       const text = last?.parts.map((q) => (q.type === 'text' ? q.text : '')).join('\n').trim();
       if (!text) throw new Error('nothing to send');
-      await conn.call('session.send', { id: sessionId, input: { text } });
+      await conn.call('session.send', { id: sessionId, input: { text, clientId: newClientId() } });
     } catch { setNote(N.failedRetryFailed); } finally { setBusy(false); }
   };
   const dismiss = async () => {
