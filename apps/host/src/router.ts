@@ -671,6 +671,7 @@ export function registerCoreHandlers(
     const extra = ids.length > 0 ? s.sessions.review.draftsText(p.sessionId, ids) : undefined;
     const sent = await prSvc().sendFailure(p.sessionId, p.confirmThird === true, extra);
     if (ids.length > 0) s.sessions.review.markDraftsSent(p.sessionId, ids, sent.messageId);
+    s.sessions.personAsked(p.sessionId);
     return sent;
   });
   server.handle('pr.rerunFailed', async (p) => { await prSvc().rerunFailed(p.sessionId); return {}; });
@@ -794,7 +795,7 @@ export function registerCoreHandlers(
     return ok;
   });
   server.handle('session.returnToChat', (p) => s.sessions.returnToChat(p.id));
-  server.handle('session.continueAfterRestart', (p) => s.sessions.continueAfterRestart(p.id));
+  server.handle('session.continueAfterRestart', async (p) => { const out = await s.sessions.continueAfterRestart(p.id); s.sessions.personAsked(p.id); return out; });
   server.handle('session.restartCarriedOn', () => s.sessions.restartCarriedOn());
   server.handle('restart.cutOff', () => s.sessions.restartCutOff());
   server.handle('restart.cutOffDismiss', (p) => { s.sessions.dismissRestartCutOff(p.sessionId); return ok; });
@@ -851,7 +852,7 @@ export function registerCoreHandlers(
   server.handle('review.get', (p) => s.sessions.review.get(p.sessionId));
   server.handle('review.accept', (p) => { s.sessions.review.accept(p); return {}; });
   server.handle('review.comment', (p) => s.sessions.review.comment(p));
-  server.handle('review.sendComments', (p) => s.sessions.review.sendComments(p));
+  server.handle('review.sendComments', async (p) => { const out = await s.sessions.review.sendComments(p); s.sessions.personAsked(p.sessionId); return out; });
   server.handle('mcp.status', (p) => s.sessions.mcpStatus(p.sessionId));
   server.handle('session.contextMap', (p) => s.sessions.contextMap(p.sessionId));
   server.handle('session.contextChanges', (p) => s.contextChanges?.view(p.sessionId) ?? null);

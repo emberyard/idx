@@ -1,5 +1,6 @@
 import { FOCUS_KEYS } from '#config';
 import { toast } from '../ui/Toast';
+import { type FocusAsk, moveFocus } from '../ui/focusPolicy';
 
 /**
  * ticket 633: the DOM side of "⌘W / ⌘T act only in the focused area". After a close, focus moves to the neighbour item in the same
@@ -17,14 +18,25 @@ const AREA_TARGET: Record<'panel' | 'strip', string[]> = {
   strip: ['[data-close-pane="strip"] [role="tab"][aria-selected="true"]', '[data-close-pane="strip"] [role="tab"]'],
 };
 
-/** `kind`: the panel group the closed tab was in; focus goes to that group's next tab, never into another group. */
-export function focusAreaItem(area: 'panel' | 'strip', kind?: string | null): void {
+/** The tab in front of the panel (of group `kind`): the one a ⌘W is about to close. */
+export function frontPanelTab(kind?: string | null): HTMLElement | null {
+  const scope = kind ? `[data-close-pane="panel"] [data-pane="${CSS.escape(kind)}"]` : '[data-close-pane="panel"]';
+  return document.querySelector<HTMLElement>(`${scope} [role="tab"][aria-selected="true"]`);
+}
+
+/**
+ * `kind`: the panel group the closed tab was in; focus goes to that group's next tab, never into another group. `gone`: the tab being closed. A
+ * Browser tab leaves the page only when main says so, and focusing it before that drops focus when it goes (ticket 1882): wait for it to leave.
+ */
+export function focusAreaItem(area: 'panel' | 'strip', kind: string | null | undefined, asked: FocusAsk, gone?: Element | null, frames: number = FOCUS_KEYS.newItemFrames): void {
   const scope = area === 'panel' && kind ? (q: string) => q.replace('[data-close-pane="panel"]', `[data-close-pane="panel"] [data-pane="${CSS.escape(kind)}"]`) : (q: string) => q;
   // Two frames: the closed tab's view unmounts and the next one renders (and a closed project's composer may ask for focus) first.
   requestAnimationFrame(() => requestAnimationFrame(() => {
+    if (typeof document === 'undefined') return;
+    if (gone?.isConnected && frames > 0) { focusAreaItem(area, kind, asked, gone, frames - 1); return; }
     for (const q of AREA_TARGET[area]) {
       const el = document.querySelector<HTMLElement>(scope(q));
-      if (el) { el.focus({ preventScroll: true }); return; }
+      if (el) { moveFocus(el, asked); return; }
     }
   }));
 }
@@ -49,8 +61,8 @@ export function noteNothing(what: 'close' | 'open'): void {
  * ⌘T in the terminal area: the new terminal takes focus as soon as its input is on the page. The tab it replaces in front is taken off the page,
  * which would otherwise drop focus and send it to the message box (the next ⌘T would then make a chat, not a terminal).
  */
-export function focusNewTerminal(id: string, frames: number = FOCUS_KEYS.newItemFrames): void {
+export function focusNewTerminal(id: string, asked: FocusAsk, frames: number = FOCUS_KEYS.newItemFrames): void {
   const el = document.querySelector<HTMLElement>(`[data-close-pane="panel"] #terminal-panel-${CSS.escape(id)} textarea`);
-  if (el) { el.focus({ preventScroll: true }); return; }
-  if (frames > 0) requestAnimationFrame(() => focusNewTerminal(id, frames - 1));
+  if (el) { moveFocus(el, asked); return; }
+  if (frames > 0) requestAnimationFrame(() => focusNewTerminal(id, asked, frames - 1));
 }

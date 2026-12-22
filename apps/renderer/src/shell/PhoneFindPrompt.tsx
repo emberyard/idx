@@ -105,7 +105,7 @@ export function PhoneFindPrompt() {
   const later = () => { if (owned) void run(owned.id, () => client.call('phone.find.later', { id: owned.id })); };
   const off = busy !== null || !owned || !armed;
   return (
-    <Dialog open={owned !== null} onOpenChange={(open) => { if (!open) later(); }} title={F.promptTitle} variant="confirm" initialFocusRef={bodyRef} inFront>
+    <Dialog open={owned !== null} onOpenChange={(open) => { if (!open) later(); }} title={F.promptTitle} variant="confirm" initialFocusRef={bodyRef} inFront unasked>
       {shown ? (
         <div key={shown.id} className="flex flex-col gap-4 px-4 pt-2" data-testid="phone-find-prompt" data-request={shown.id} data-armed={armed ? '1' : '0'}>
           <p className="type-ui text-muted-foreground" data-testid="phone-find-name">{F.promptName}: <span className="text-foreground">“{plainPhoneName(shown.name)}”</span></p>

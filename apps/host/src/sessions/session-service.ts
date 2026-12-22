@@ -170,6 +170,8 @@ export interface SessionServiceDeps extends HostDeps {
   readonly projects: ProjectService;
   readonly profiles: ProfileService;
   readonly attention: AttentionService;
+  /** IDX-1883: told of the person's own messages (one finished notice is owed) and of stops. Absent in tests that do not use it. */
+  readonly finish?: { owe(sessionId: string): void; forget(sessionId: string): void } | undefined;
   /** IDX-698: snoozed chats: "Until it replies" wakes when a turn ends; an archived chat's snooze goes. Absent in tests that do not use it. */
   readonly snooze?: Pick<SnoozeService, 'turnEnded' | 'forget'> | undefined;
   /** IDX-897: continue at the limit reset. Hears every fresh limit notice and every turn start; an archived chat's wait goes. Absent in tests that do not use it. */
@@ -1461,7 +1463,13 @@ export class SessionService {
     const record = this.personNext.has(id) || input.clientId !== undefined || input.via === 'phone' || opts.replaces !== undefined;
     let ran = false;
     const text = input.bundle?.map((b) => b.text).join('\n\n');
-    const sent = this.records.accept(id, input, { record, from: opts.from, replaces: opts.replaces, text }, () => { ran = true; return this.deliver(id, input); });
+    const person = this.personNext.has(id) || input.via === 'phone';
+    const sent = this.records.accept(id, input, { record, from: opts.from, replaces: opts.replaces, text }, () => {
+      ran = true;
+      // IDX-1883: owed before the send, so a turn that starts (or ends) inside it is counted; a send that fails owes nothing.
+      if (person) this.deps.finish?.owe(id);
+      return this.deliver(id, input).catch((err: unknown) => { if (person) this.deps.finish?.forget(id); throw err; });
+    });
     if (!ran) this.personNext.delete(id);
     return sent;
   }
@@ -2305,6 +2313,7 @@ export class SessionService {
 
   async interrupt(id: string, redirect = false): Promise<void> {
     const session = this.get(id);
+    if (!redirect) this.deps.finish?.forget(id); // IDX-1883: the person stopped it: nothing "finished" to tell
     if (!redirect && session.status === 'working') {
       this.apply(id, { type: 'stopAsked' });
       // Ticket 1382 (review K-1): the Stop survives a quit/crash before the turn's end is written, so a restart never carries this chat on.
@@ -3514,6 +3523,21 @@ export class SessionService {
     } catch (err) {
       this.deps.log(`terminal signal ${signal.kind} for ${terminalId} failed`, err);
     }
+  }
+
+  /** IDX-1883: the person pressed Return in the terminal tab that holds a chat: that is their message there. */
+  terminalPerson(terminalId: string): void {
+    const s = this.store.findByHandoffTerminal(terminalId);
+    if (s && !s.archived) this.deps.finish?.owe(s.id);
+  }
+
+  /** IDX-1883: a person's click that sends the chat work (review comments, a failing check, Continue) owes a notice like a typed message. */
+  personAsked(id: string): void { this.deps.finish?.owe(id); }
+
+  /** IDX-1883: the newest reply's words (the agent's own, never a helper's), for the finished notice. */
+  lastReply(sessionId: string): string | null {
+    return this.store.listMessages(sessionId, { limit: EMAIL.scanMessages }).filter((m) => m.role === 'assistant' && !m.parentToolUseId)
+      .map((m) => m.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n').trim()).filter((t) => t !== '').pop() ?? null;
   }
 
   /**

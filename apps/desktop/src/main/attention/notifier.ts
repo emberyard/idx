@@ -1,8 +1,8 @@
 import { attentionKindToInbox, shouldNotify, type KindFlags } from '@idx/protocol/attention-inbox';
-import { ATTENTION, PRODUCT_NAME } from '@idx/protocol/config';
+import { ATTENTION, FINISH_NOTICE, PRODUCT_NAME } from '@idx/protocol/config';
 import type { AttentionItem, InboxNotice, PendingPermission } from '../host/host-api';
 import type { Log } from '../log';
-import { NOTIFY_ACTION, badgeCount, badgeText, type DockEntry, dockEntries, newAttention, notificationCopy, permissionLine } from './attention';
+import { NOTIFY_ACTION, badgeCount, badgeText, type DockEntry, dockEntries, newAttention, noticeTitle, notificationCopy, permissionLine } from './attention';
 
 /** A notification button. macOS shows them only for a signed app with NSUserNotificationAlertStyle=alert. */
 export interface NotifyAction { label: string; run(): void | Promise<void> }
@@ -12,7 +12,12 @@ export interface NotifierDeps {
   setBadge(text: string): void;
   /** The Dock menu's "waiting on you" rows. */
   setDock(entries: DockEntry[]): void;
-  notify(copy: { title: string; body: string }, onClick: () => void, actions: NotifyAction[], opts?: { silent: boolean }): void;
+  /** IDX-1883: `id` = one notice per chat (a new one replaces the old one); `groupId` = stacked per project. */
+  notify(copy: { title: string; body: string }, onClick: () => void, actions: NotifyAction[], opts?: { silent: boolean; id?: string; groupId?: string }): void;
+  /** IDX-1883: takes a notice out of Notification Center (also one an earlier run left there). */
+  withdraw?(id: string): void;
+  /** IDX-1883: IDX's notices still in Notification Center; empty where the system cannot say. */
+  delivered?(): Promise<Array<{ id: string; body: string }>>;
   /**
    * IDX-416: the chat in front of the focused window (null when no window of IDX is focused). A notification is for a chat he is
    * NOT looking at: another chat or project in front, or the window unfocused (then this is null).
@@ -88,6 +93,9 @@ export class NotifyLimiter {
   }
 }
 
+/** IDX-1883: the host's one "finished" notice for a message the person sent. */
+export interface FinishedChat { sessionId: string; projectId: string; body: string }
+
 export class AttentionNotifier {
   private last: AttentionItem[] | null = null;
   private inflight: Promise<void> | null = null;
@@ -100,6 +108,9 @@ export class AttentionNotifier {
   private unshown = new Set<string>();
   /** IDX-636: each window's Needs you list (chat ids), from the renderer's `needsYouList`. */
   private readonly reported = new Map<string, readonly string[]>();
+  /** IDX-1883: the notice each chat has up: the attention kind it speaks for, or `extra:<id>`. */
+  private readonly shown = new Map<string, string>();
+  private leftoversCleared = false;
   /** Limits and workers already seen. Null until the first successful read, which is not announced. */
   private extraSeen: Set<string> | null = null;
 
@@ -150,6 +161,89 @@ export class AttentionNotifier {
     this.unshown.clear();
     this.last = items;
     this.applyBadge();
+    const { prefs, allowed } = await this.rules();
+    // A kind switched off, or quiet hours, silences the banner and the Dock bounce. The badge is already set.
+    // IDX-1883: a finished reply is not announced from its unread mark: the host says once per message the person sent (`finished`).
+    const unseen = fresh.filter((i) => i.kind !== 'done' && !this.looking(i.sessionId) && allowed(i.kind, i.sessionId));
+    let bounced = false;
+    for (const item of unseen) {
+      // One cooldown per chat AND kind: a finished reply must never swallow the permission prompt that follows it.
+      const at = this.now();
+      const gate = `${item.sessionId}|ask`;
+      const take = this.limiter.take(gate, at);
+      if (take === 'show') {
+        try {
+          await this.show(item, prefs.sound);
+        } catch (err) {
+          this.limiter.giveBack(gate, at);
+          this.d.log('warn', `attention notify failed: ${String(err)}`);
+          this.unshown.add(this.itemKey(item));
+          continue;
+        }
+      } else if (take === 'held') {
+        this.heldSessions.push(item.sessionId);
+        this.scheduleSummary();
+      }
+      if (take !== 'cooldown' && !bounced) { bounced = true; this.d.bounce(); }
+    }
+    // Answered, dismissed, working again, archived or seen: what the notice said is over, so it goes.
+    for (const [sessionId, about] of this.shown) {
+      if (!about.startsWith('extra:') && !items.some((i) => i.sessionId === sessionId && i.kind === about)) this.withdraw(sessionId);
+    }
+    await this.clearLeftovers(items);
+    await this.noteExtras(prefs.sound, allowed);
+  }
+
+  /** IDX-1883: the chat finished what the person asked. Same switches, quiet hours and "not while you look at it" as every notice. */
+  async finished(n: FinishedChat): Promise<void> {
+    const { prefs, allowed } = await this.rules();
+    if (this.looking(n.sessionId) || !allowed('done', n.sessionId)) return;
+    const at = this.now();
+    const gate = `${n.sessionId}|done`;
+    const take = this.limiter.take(gate, at);
+    if (take === 'held') { this.heldSessions.push(n.sessionId); this.scheduleSummary(); }
+    if (take !== 'show') return;
+    try {
+      const title = (await this.d.sessionTitles().catch(() => ({} as Record<string, string>)))[n.sessionId];
+      const open = (): void => this.d.focusSession(n.projectId, n.sessionId);
+      this.d.notify({ title: noticeTitle(this.d.projectName(n.projectId), title, this.d.appName), body: n.body }, open, [{ label: NOTIFY_ACTION.open, run: open }], this.opts(prefs.sound, n.sessionId, n.projectId));
+      this.shown.set(n.sessionId, 'done');
+    } catch (err) {
+      this.limiter.giveBack(gate, at);
+      this.d.log('warn', `finished notify failed: ${String(err)}`);
+    }
+  }
+
+  /** IDX-1883: a window changed what it shows or took focus: the notice of the chat in front goes. */
+  looked(): void {
+    const sessionId = this.d.viewing()?.sessionId;
+    if (sessionId) this.withdraw(sessionId);
+  }
+
+  private withdraw(sessionId: string): void {
+    this.shown.delete(sessionId);
+    try { this.d.withdraw?.(FINISH_NOTICE.noticeId(sessionId)); } catch (err) { this.d.log('warn', `notification withdraw failed: ${String(err)}`); }
+  }
+
+  private opts(sound: boolean, sessionId: string, projectId: string): { silent: boolean; id: string; groupId: string } {
+    return { silent: !sound, id: FINISH_NOTICE.noticeId(sessionId), groupId: FINISH_NOTICE.groupId(projectId) };
+  }
+
+  /** Once per run: notices an earlier run left behind (finished ones, and requests nothing waits on any more). */
+  private async clearLeftovers(items: readonly AttentionItem[]): Promise<void> {
+    if (this.leftoversCleared || !this.d.delivered) return;
+    this.leftoversCleared = true;
+    const left = await this.d.delivered().catch(() => [] as Array<{ id: string; body: string }>);
+    for (const n of left) {
+      const finished = n.body === FINISH_NOTICE.fallbackBody || n.body.endsWith(`: ${FINISH_NOTICE.fallbackBody}`);
+      const sessionId = n.id.startsWith(FINISH_NOTICE.noticeIdPrefix) ? n.id.slice(FINISH_NOTICE.noticeIdPrefix.length) : null;
+      const waiting = sessionId === null ? undefined : items.find((i) => i.sessionId === sessionId && i.kind !== 'done');
+      if (sessionId !== null && waiting) { if (!this.shown.has(sessionId)) this.shown.set(sessionId, waiting.kind); continue; }
+      if (sessionId !== null || finished) { try { this.d.withdraw?.(n.id); } catch { /* left where it is */ } }
+    }
+  }
+
+  private async rules(): Promise<{ prefs: Awaited<ReturnType<NotifierDeps['prefs']>>; allowed: (kind: AttentionItem['kind'] | InboxNotice['kind'], sessionId: string) => boolean }> {
     const prefs = await this.d.prefs().catch((): Awaited<ReturnType<NotifierDeps['prefs']>> => ({ enabled: true, sound: false, finished: false }));
     const snoozed = new Set(this.d.snoozedIds ? await this.d.snoozedIds().catch(() => [] as string[]) : []);
     const hour = this.d.hour?.() ?? new Date(this.now()).getHours();
@@ -165,30 +259,7 @@ export class AttentionNotifier {
       const inboxKind = kind === 'limit' || kind === 'worker' ? kind : attentionKindToInbox(kind);
       return shouldNotify({ master: prefs.enabled, kind: inboxKind, flags, finished: prefs.finished === true, quietStart: prefs.quietStart ?? null, quietEnd: prefs.quietEnd ?? null, hour });
     };
-    // A kind switched off, or quiet hours, silences the banner and the Dock bounce. The badge is already set.
-    const unseen = fresh.filter((i) => !this.looking(i.sessionId) && allowed(i.kind, i.sessionId));
-    let bounced = false;
-    for (const item of unseen) {
-      // One cooldown per chat AND kind: a finished reply must never swallow the permission prompt that follows it.
-      const at = this.now();
-      const gate = `${item.sessionId}|${item.kind === 'done' ? 'done' : 'ask'}`;
-      const take = this.limiter.take(gate, at);
-      if (take === 'show') {
-        try {
-          await this.show(item, prefs.sound);
-        } catch (err) {
-          this.limiter.giveBack(gate, at);
-          this.d.log('warn', `attention notify failed: ${String(err)}`);
-          this.unshown.add(this.itemKey(item));
-          continue;
-        }
-      } else if (take === 'held') {
-        this.heldSessions.push(item.sessionId);
-        this.scheduleSummary();
-      }
-      if (take !== 'cooldown' && item.kind !== 'done' && !bounced) { bounced = true; this.d.bounce(); }
-    }
-    await this.noteExtras(prefs.sound, allowed);
+    return { prefs, allowed };
   }
 
   /** The first read is remembered and not announced. Later arrivals follow the same kind and quiet-hour rules. */
@@ -198,12 +269,14 @@ export class AttentionNotifier {
     if (this.extraSeen === null) { this.extraSeen = new Set(extras.map((e) => e.id)); return; }
     const live = new Set(extras.map((e) => e.id));
     for (const id of this.extraSeen) if (!live.has(id)) this.extraSeen.delete(id);
+    for (const [sessionId, about] of this.shown) if (about.startsWith('extra:') && !live.has(about.slice('extra:'.length))) this.withdraw(sessionId);
     for (const extra of extras) {
       if (this.extraSeen.has(extra.id)) continue;
       this.extraSeen.add(extra.id);
       if (this.looking(extra.sessionId) || !allowed(extra.kind, extra.sessionId)) continue;
       const open = (): void => this.d.focusSession(extra.projectId, extra.sessionId);
-      this.d.notify({ title: extra.title, body: extra.body }, open, [{ label: NOTIFY_ACTION.open, run: open }], { silent: !sound });
+      this.d.notify({ title: extra.title, body: extra.body }, open, [{ label: NOTIFY_ACTION.open, run: open }], this.opts(sound, extra.sessionId, extra.projectId));
+      this.shown.set(extra.sessionId, `extra:${extra.id}`);
     }
   }
 
@@ -250,6 +323,7 @@ export class AttentionNotifier {
     }
     actions.push({ label: NOTIFY_ACTION.open, run: open });
     const chatTitle = (await this.d.sessionTitles().catch(() => ({} as Record<string, string>)))[item.sessionId];
-    this.d.notify(notificationCopy(item, this.d.projectName(item.projectId), pending ? permissionLine(pending) : undefined, this.d.appName, chatTitle), open, actions, { silent: !sound });
+    this.d.notify(notificationCopy(item, this.d.projectName(item.projectId), pending ? permissionLine(pending) : undefined, this.d.appName, chatTitle), open, actions, this.opts(sound, item.sessionId, item.projectId));
+    this.shown.set(item.sessionId, item.kind);
   }
 }

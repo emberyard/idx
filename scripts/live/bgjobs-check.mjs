@@ -32,7 +32,7 @@ mkdirSync(BIN, { recursive: true });
 mkdirSync(join(DIR, 'home'), { recursive: true });
 writeFileSync(join(BIN, 'claude'), `#!${process.execPath}\n${readFileSync(join(ROOT, 'scripts/live/fake-claude-bgjobs.mjs'), 'utf8').replace(/^#!.*\n/, '')}`);
 chmodSync(join(BIN, 'claude'), 0o755);
-const ENV = { IDX_JOB_FAILURE_WAIT_MS: '1500', IDX_FAKE_DRIVER: '0', IDX_CLAUDE_PATH: join(BIN, 'claude'), FAKE_CLAUDE_LOG: join(DIR, 'fake-claude.jsonl'), PATH: `${BIN}:/usr/bin:/bin:/usr/sbin:/sbin` };
+const ENV = { IDX_JOB_FAILURE_WAIT_MS: '1500', IDX_FINISH_SETTLE_MS: '500', IDX_FAKE_DRIVER: '0', IDX_CLAUDE_PATH: join(BIN, 'claude'), FAKE_CLAUDE_LOG: join(DIR, 'fake-claude.jsonl'), PATH: `${BIN}:/usr/bin:/bin:/usr/sbin:/sbin` };
 
 let run;
 let host;
@@ -190,7 +190,7 @@ try {
     await openChat(other.id);
     await until('job end marks the chat', async () => (await attn(c))?.kind === 'done', 20000);
     const n = await until('finished notification', async () => { const all = await notes(); return all.length > before ? all.slice(before) : null; }, 8000).catch(() => []);
-    check('C: with "Notify when a chat finishes" on, a finished job notifies once ("Finished")', n.length === 1 && /Finished/.test(n[0]?.body ?? ''), n);
+    check('C: with "Notify when a chat finishes" on, the message that started the job notifies once, when the job has ended', n.length === 1 && n[0]?.id === `chat:${c.id}`, n);
     check('C: still not Needs you', (await needsRow(c)) === null);
     await host.call('settings.set', { notifyFinished: false });
   });

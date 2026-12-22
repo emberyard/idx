@@ -38,6 +38,7 @@ import { useHistoryStep } from '../chat/useHistoryNav';
 import { hasChatPanel, shownView } from './chatSurface';
 import { focusMainSoon, focusWaitingCardSoon, stepRegion } from './regions';
 import { jumpSidebarSection } from '../sidebar/sectionJump';
+import { noteCommandPress } from '../ui/focusPolicy';
 
 /**
  * ticket 53 / ticket 633: the area ⌘W and ⌘T act on: the focused element's, else the last area focused or clicked (a click on
@@ -158,6 +159,7 @@ export function useGlobalShortcuts() {
   useEffect(() => setHintAttentionProbe(() => waitingCount(store.getState()) > 0), [store]);
   // App menu ▸ About is not a key: it opens Settings ▸ About.
   useEffect(() => preload().onMenuCommand((c) => {
+    noteCommandPress();
     // ticket 529: Chat menu ▸ Retry last answer / Rewind… / Stop chat: the same action the other menus offer; dimmed there, here a quiet note with the reason.
     const chatRow = Object.entries(CHAT_ACTIONS).find(([, a]) => typeof a === 'object' && 'command' in a && a.command === c);
     if (chatRow) {

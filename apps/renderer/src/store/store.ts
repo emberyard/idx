@@ -1,6 +1,7 @@
 import type { AllChatsFilter } from '#config';
 import type { Activity, ChatOptions, LiveUsage, Message, ModelInfo, Permission, Profile, Project, ProjectCard, Session, Snooze, ChatAgentProc, LimitResume, View as PoppedView, OutsideCli } from '../host/rpc';
 import { createStore, type StoreApi } from 'zustand/vanilla';
+import { noteFocusRequest } from '../ui/focusPolicy';
 import type { AttachmentRef, AttentionItem, ConnectionStatus, PanelTab, PermissionMode, PhoneState, TerminalLaunch } from '../host/rpc';
 import { LAYOUT, type AgentChoice } from '#config';
 import { errorMessage } from '../lib/useAsync';
@@ -298,7 +299,7 @@ export type BrowserSpec = { kind: 'projects' } | { kind: 'chats'; projectId: str
 export type IdxStore = StoreApi<IdxState>;
 
 export function createIdxStore(windowId: string, init: Partial<IdxState> = {}): IdxStore {
-  return createStore<IdxState>(() => ({
+  const store = createStore<IdxState>(() => ({
     windowId,
     windowKind: 'project',
     views: {},
@@ -403,4 +404,7 @@ export function createIdxStore(windowId: string, init: Partial<IdxState> = {}): 
     archiveQuery: '',
     ...init,
   }));
+  // ticket 1882: every request for the message box is remembered, so a box that mounts later knows whether it still stands.
+  store.subscribe((now, before) => { if (now.composerFocus !== before.composerFocus) noteFocusRequest(now.composerFocus); });
+  return store;
 }

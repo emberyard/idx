@@ -60,6 +60,11 @@ export const events = {
   /** IDX addition: a `claude` started in this terminal wrote its session id. */
   'terminal.claudeSession': z.object({ terminalId: Id, providerSessionId: Id }),
   'attention.changed': z.object({ items: z.array(Attention) }),
+  /**
+   * IDX-1883: a chat finished what the person asked (at most one per message they sent, after its helpers and jobs ended). `body` is the
+   * reply's first sentence, for the Mac's notice only (never sent to a phone). `tookMs` = since that message.
+   */
+  'chat.finished': z.object({ sessionId: Id, projectId: ProjectId, body: z.string(), tookMs: z.number().nonnegative() }),
   /** IDX-1166: a chat's pull request or its checks changed (pushed by the host's poller; windows and phones never poll). */
   pr: PrEvent,
   /** IDX-698: the snoozed chats changed (snoozed, woken by time or reply, or Wake now). */

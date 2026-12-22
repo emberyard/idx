@@ -221,6 +221,7 @@ export class HostConnection implements HostApi {
   private readonly openChatListeners = new Set<(p: { projectId: string; sessionId?: string | undefined }) => void>();
   private readonly browserDriveListeners = new Set<(req: BrowserDriveEvent) => void>();
   private readonly phoneFindListeners = new Set<(r: PhoneFindAsk | null) => void>();
+  private readonly finishedListeners = new Set<(n: { sessionId: string; projectId: string; body: string }) => void>();
   readonly secrets: SecretsHost = {
     status: async () => SecretsStatus.parse(await this.call('secrets.status', {})),
     provide: async (p) => SecretsStatus.parse(await this.call('secrets.provide', p)),
@@ -266,6 +267,14 @@ export class HostConnection implements HostApi {
         try { cb(r); } catch { /* a listener must not break the others */ }
       }
     }));
+    // IDX-1883: the host's one "finished" notice per message the person sent.
+    this.unsubs.push(client.on('chat.finished', (raw) => {
+      const n = raw as { sessionId?: unknown; projectId?: unknown; body?: unknown };
+      if (typeof n.sessionId !== 'string' || typeof n.projectId !== 'string' || typeof n.body !== 'string') return;
+      for (const cb of this.finishedListeners) {
+        try { cb({ sessionId: n.sessionId, projectId: n.projectId, body: n.body }); } catch { /* a listener must not break the others */ }
+      }
+    }));
     this.unsubs.push(client.on('browser.drive', (raw) => {
       const parsed = BrowserDriveEvent.safeParse(raw);
       if (!parsed.success) return;
@@ -289,6 +298,12 @@ export class HostConnection implements HostApi {
   onOpenChat(cb: (p: { projectId: string; sessionId?: string | undefined }) => void): () => void {
     this.openChatListeners.add(cb);
     return () => { this.openChatListeners.delete(cb); };
+  }
+
+  /** IDX-1883 */
+  onChatFinished(cb: (n: { sessionId: string; projectId: string; body: string }) => void): () => void {
+    this.finishedListeners.add(cb);
+    return () => { this.finishedListeners.delete(cb); };
   }
 
   /** ticket 1356: the pending find request on every `phone.changed` (null = none waits). */

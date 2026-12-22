@@ -79,6 +79,7 @@ import { useLab, useSimpler } from '../store/labs';
 import { showMemoryView } from '../details/memoryShown';
 import { MASTER_CHAT } from '@idx/protocol/config-master';
 import { useMasterCrumb, useMasterOn } from '../master/useMaster';
+import { mayMoveFocus, moveFocus } from '../ui/focusPolicy';
 import { useResync } from '../store/resync';
 
 /** ticket 1570: a hover line plus its key, when the action has one. */
@@ -231,7 +232,7 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
     if (!on) {
       const el = beforeEdit.current;
       beforeEdit.current = null;
-      requestAnimationFrame(() => { if (el && el.isConnected && el !== document.body) el.focus(); else actions.focusComposer(); });
+      requestAnimationFrame(() => { if (!mayMoveFocus()) return; if (el && el.isConnected && el !== document.body) moveFocus(el, undefined, {}); else actions.focusComposer(); });
     }
   };
   const [menuOpen, setMenuOpen] = useState(false);

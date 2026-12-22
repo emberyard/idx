@@ -274,8 +274,10 @@ describe('IDX-1196 approval edges', () => {
 
     mailer.observe('session.event', { sessionId: 's2', event: { type: 'status', status: 'working' } });
     now += 5 * MIN;
-    mailer.observe('session.event', { sessionId: 's2', event: { type: 'status', status: 'done' } });
-    mailer.observe('session.event', { sessionId: 's2', event: { type: 'status', status: 'done' } });
+    // IDX-1883: "finished" comes from the host's owed notice; a torn or duplicate one adds nothing.
+    for (const payload of [null, {}, { sessionId: '', tookMs: 5 * MIN }, { sessionId: 's2' }]) expect(() => mailer.observe('chat.finished', payload)).not.toThrow();
+    mailer.observe('chat.finished', { sessionId: 's2', projectId: 'p', body: 'Done.', tookMs: 5 * MIN });
+    mailer.observe('chat.finished', { sessionId: 's2', projectId: 'p', body: 'Done.', tookMs: 5 * MIN });
     await advance(EV.batchMs);
     expect(mails).toHaveLength(2);
     expect(mails[1]!.subject).toContain('Finished: Chat s2');
