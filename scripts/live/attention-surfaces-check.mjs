@@ -32,7 +32,7 @@ const D = 86_400_000;
 const u = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 
 async function seed() {
-  run = await launch(DIR, PORTS, { IDX_LIVE_PROJECT_TABS: '1' }); // IDX-955: project tabs are off by default (#737); this check drives the top strip
+  run = await launch(DIR, PORTS, { IDX_LIVE_PROJECT_TABS: '1', IDX_FINISH_SETTLE_MS: '500' }); // IDX-955: project tabs are off by default (#737); this check drives the top strip
   const h = await hostRpc(DIR);
   const ids = [];
   for (let i = 0; i < 13; i++) {
@@ -88,7 +88,7 @@ const lastBadge = async () => (await dock()).badge.at(-1) ?? '';
 
 try {
   const ids = await seed();
-  run = await launch(DIR, PORTS, { IDX_LIVE_PROJECT_TABS: '1' }); // IDX-955: project tabs are off by default (#737); this check drives the top strip
+  run = await launch(DIR, PORTS, { IDX_LIVE_PROJECT_TABS: '1', IDX_FINISH_SETTLE_MS: '500' }); // IDX-955: project tabs are off by default (#737); this check drives the top strip
   host = await hostRpc(DIR);
   const first = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0]);
   C = await rendererFor(PORTS, first.id);
@@ -153,7 +153,7 @@ try {
   await until('finished notification', async () => (await notes()).length > n3.length, 8000).catch(() => null);
   const d4 = await dock();
   const n4 = await notes();
-  check('4 "Notify when a chat finishes" On: one notification for the finished reply, no bounce, badge still 1', n4.length === n3.length + 1 && /Finished/.test(n4.at(-1)?.body ?? '') && d4.bounce.length === d3.bounce.length && d4.badge.at(-1) === '1', { new: n4.slice(n3.length), bounce: d4.bounce });
+  check('4 "Notify when a chat finishes" On: one notification for the finished reply, no bounce, badge still 1', n4.length === n3.length + 1 && n4.at(-1)?.id === `chat:${done2.id}` && d4.bounce.length === d3.bounce.length && d4.badge.at(-1) === '1', { new: n4.slice(n3.length), bounce: d4.bounce });
   await host.call('settings.set', { notifyFinished: false });
 
   // ---------- 5. answering clears everything ----------

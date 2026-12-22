@@ -31,7 +31,7 @@ const CTL = join(DIR, 'ctl');
 for (const d of [BIN, CTL, join(DIR, 'home')]) mkdirSync(d, { recursive: true });
 writeFileSync(join(BIN, 'claude'), `#!${process.execPath}\n${readFileSync(join(ROOT, 'scripts/live/fake-claude-hooks.mjs'), 'utf8').replace(/^#!.*\n/, '')}`);
 chmodSync(join(BIN, 'claude'), 0o755);
-const ENV = { IDX_LIVE_PROJECT_TABS: '1', IDX_FAKE_DRIVER: '0', IDX_CLAUDE_PATH: join(BIN, 'claude'), FAKE_HOOK_CTL: CTL, PATH: `${BIN}:/usr/bin:/bin:/usr/sbin:/sbin` }; // IDX-955: project tabs are off by default (#737); this check drives the top strip
+const ENV = { IDX_FINISH_SETTLE_MS: '500', IDX_LIVE_PROJECT_TABS: '1', IDX_FAKE_DRIVER: '0', IDX_CLAUDE_PATH: join(BIN, 'claude'), FAKE_HOOK_CTL: CTL, PATH: `${BIN}:/usr/bin:/bin:/usr/sbin:/sbin` }; // IDX-955: project tabs are off by default (#737); this check drives the top strip
 const SETTLE = 1500; // CLAUDE_HOOKS.promptSettleMs
 
 let run; let host; let M; let win;
@@ -207,6 +207,7 @@ try {
   check('5 looking at B: no bounce', (await dock()).bounce.length === b5);
   check('5 looking at B: no unread left behind', !s.row.includes('done') && !s.row.includes('unread'), s);
   await run.main.eval(`__idxWindows.focusAs(null)`); // the window loses focus
+  await host.call('terminal.write', { terminalId: tB, data: '\r' }); // IDX-1883: a finished notice is owed for the person's own message
   fire(tB, { hook_event_name: 'UserPromptSubmit' });
   await until('B working 5b', async () => (await status(B)) === 'working', 8000);
   fire(tB, { hook_event_name: 'Stop' });

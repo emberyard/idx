@@ -5,7 +5,11 @@ if (process.type === 'browser') setImmediate(() => {
   const { app, Notification, dialog, BrowserWindow, shell } = require('electron');
   // IDX-416: a scratch run shows no notification; each one is recorded (globalThis.__idxNotifications) so a check can assert what was sent.
   const notes = (globalThis.__idxNotifications = []);
-  Notification.prototype.show = function show() { notes.push({ title: this.title, body: this.body, silent: this.silent === true, at: Date.now() }); };
+  Notification.prototype.show = function show() { notes.push({ title: this.title, body: this.body, silent: this.silent === true, id: this.id, groupId: this.groupId, at: Date.now() }); };
+  // IDX-1883: withdrawals are recorded too; nothing of a scratch run is ever in Notification Center.
+  const removed = (globalThis.__idxNotificationsRemoved = []);
+  Notification.remove = (id) => { removed.push(...[id].flat()); };
+  Notification.getHistory = async () => [];
   const dockCalls = (globalThis.__idxDock = { badge: [], bounce: [] });
   app.whenReady().then(() => {
     if (!app.dock) return;

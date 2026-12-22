@@ -1,0 +1,5 @@
+{
+  "fixed": [
+    "A chat now tells you it finished once for each message you send, after its helpers and background jobs have ended, not every time it wakes itself. Each chat keeps one notification, which goes away when you open the chat, answer it or it starts working again. The title names the project and the chat, and the text is the first sentence of the reply."
+  ]
+}
