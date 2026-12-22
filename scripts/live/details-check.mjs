@@ -315,6 +315,9 @@ try {
   await M.eval(`__idxTest.prefs.getState().update({ detailLevel: 'everything' })`);
   await openChat('Files check', 'Write the release files');
   await sleep(500);
+  // ticket 1880: a chat of few messages but much content opens at its end, and its first message can still be scrolled to.
+  const reach = await M.eval(`(() => { const s = document.querySelector('[data-transcript-scroller]'); const box = () => s.getBoundingClientRect(); const fromEnd = Math.round(s.scrollHeight - s.clientHeight - s.scrollTop); const was = s.scrollTop; s.scrollTop = 0; const first = s.querySelector('[data-testid=prompt-menu]')?.getBoundingClientRect().bottom ?? -1; const out = { overflow: s.scrollHeight - s.clientHeight, fromEnd, first: Math.round(first), top: Math.round(box().top) }; s.scrollTop = was; return out; })()`);
+  check('9 a short chat taller than the window opens at its end and scrolls up to its first message', reach.overflow > 0 && reach.fromEnd <= 2 && reach.first > reach.top, reach);
   // IDX-1609 (QA-18): under load the preview draws late, so each preview waits for its own marker (a state), never for a fixed sleep.
   const draw = (what, sel, ms = 20000) => until(what, () => M.eval(`!!document.querySelector(${JSON.stringify(sel)})`), ms);
   const previewOf = async (i, marker = null) => {
@@ -345,8 +348,7 @@ try {
   check('9 JSON is a tree with pasteable paths', js.paths.includes('$.deps.react') && js.paths.includes('$.tags[1]'), js);
   // ticket 510, IDX-1247: an HTML page opens in the Reports pane (scripts can run there); the sandboxed Details frame is covered by files.test.tsx.
   await M.eval(`__idxTest.actions.closePanel()`); await sleep(200);
-  await mouseClick(`[data-detail-chip="diff:f-w${keys.indexOf('site/page.html')}"]`);
-  await until('diff view', () => M.eval(`!!document.querySelector('[data-testid=diff-view]')`));
+  await clickUntil('diff view', () => mouseClick(`[data-detail-chip="diff:f-w${keys.indexOf('site/page.html')}"]`), () => M.eval(`!!document.querySelector('[data-testid=diff-view]')`));
   await M.eval(`[...document.querySelectorAll('[data-testid=diff-view] button')].find((b) => /^Open$/.test(b.innerText.trim()))?.click()`);
   await until('reports panel', () => M.eval(`__idxTest.getState().rightPanel.tab === 'reports'`));
   check('9 HTML opens in the Reports pane (IDX-1247, #1124: reports apart from the browser), not the script-less Details frame (ticket 510)', await M.eval(`__idxTest.getState().rightPanel.tab === 'reports' && !document.querySelector('[data-testid=html-frame]')`), null);
@@ -521,18 +523,27 @@ try {
     check(`13 IDX-1544 a New chat draft keeps Details ${want ? 'open' : 'closed'} when the project changes (no open, close or flicker write)`, writes.length === 0 && seen.every((o) => o === want), { want, seen, writes });
   }
 
-  // 14. IDX-1621: the five Details tabs (Work, Outputs, Usage, Context, Tools) fit the narrowest docked panel: none is cut mid-word, the row never scrolls.
+  // 14. IDX-1621 / ticket 1805: the Details tabs (Overview first since ticket 1725) at the narrowest docked panel and wider: a tab that does not fit
+  // folds into More, none is cut mid-word, the row never scrolls and every tab is still reachable.
   {
     await openChat('Outputs check', 'Run the tests and fix');
+    const all = ['Overview', 'Work', 'Outputs', 'Usage', 'Context', 'Tools'];
     const tabsAt = {};
     for (const [w, h] of [[1200, 700], [1440, 900], [2560, 1440]]) {
       await setBounds(w, h);
       await M.eval(`__idxTest.actions.openPanel('info')`);
       await until('the Details tabs', () => M.eval(`!!document.querySelector('[data-info-tabs] [role=tablist]')`), 8000).catch(() => undefined);
       await sleep(500);
-      tabsAt[`${w}x${h}`] = await M.eval(`(() => { const l = document.querySelector('[data-info-tabs] [role=tablist]'); if (!l) return null; const r = l.getBoundingClientRect(); const tabs = [...l.querySelectorAll('[role=tab]')].map((t) => { const b = t.getBoundingClientRect(); return { name: t.textContent.trim(), cut: b.right > r.right + 1 || b.left < r.left - 1 || t.scrollWidth > t.clientWidth + 1 }; }); return { panelW: Math.round(document.querySelector('aside[aria-label=Panel]')?.getBoundingClientRect().width ?? 0), listScrolls: l.scrollWidth > l.clientWidth + 1, tabs }; })()`);
+      const at = await M.eval(`(() => { const l = document.querySelector('[data-info-tabs] [role=tablist]'); if (!l) return null; const r = l.getBoundingClientRect(); const tabs = [...l.querySelectorAll('[role=tab]')].map((t) => { const b = t.getBoundingClientRect(); return { name: t.textContent.trim(), cut: b.right > r.right + 1 || b.left < r.left - 1 || t.scrollWidth > t.clientWidth + 1 }; }); return { strip: Math.round(document.querySelector('[data-info-strip]').getBoundingClientRect().width), listScrolls: l.scrollWidth > l.clientWidth + 1, tabs, more: !!document.querySelector('[data-info-more]') }; })()`);
+      let folded = [];
+      if (at?.more) {
+        await mouseClick('[data-info-more]');
+        folded = await until('More menu', () => M.eval(`(() => { const r = [...document.querySelectorAll('[role=menuitem]')].map((e) => e.innerText.trim()); return r.length ? r : null; })()`), 4000).catch(() => []);
+        await key('Escape'); await sleep(200);
+      }
+      tabsAt[`${w}x${h}`] = at ? { ...at, folded } : null;
     }
-    check('14 the five Details tabs are whole at the narrowest docked panel and wider: none cut, the row does not scroll', Object.values(tabsAt).every((t) => t && t.tabs.length === 5 && !t.listScrolls && t.tabs.every((x) => !x.cut)), tabsAt);
+    check('14 the Details tabs are whole at the narrowest docked panel and wider: none cut, the row does not scroll, the rest are under More', Object.values(tabsAt).every((t) => t && t.strip > 0 && t.tabs.length >= 1 && !t.listScrolls && t.tabs.every((x) => !x.cut) && JSON.stringify([...t.tabs.map((x) => x.name), ...t.folded].sort()) === JSON.stringify([...all].sort())), tabsAt);
   }
 
   const guard = await run.screenGuard();

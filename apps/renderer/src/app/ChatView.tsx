@@ -228,7 +228,8 @@ export function ChatView() {
       <div className={cn('group/thread relative flex min-h-0 flex-col', (home && !draftSending) || (centred && !sessionId) ? 'flex-initial' : 'flex-1 basis-0')}>
         {!centred && findOpen ? <FindBar key={find} scope={scroller} version={messages} onClose={() => { setFindOpen(false); actions.focusComposer(); }} /> : null}
         <div ref={scroller} data-transcript-scroller
-          className={cn('min-h-0 overflow-y-auto [overflow-anchor:none]', (home && !draftSending) || (centred && !sessionId) ? 'flex-initial' : 'flex-1 basis-0', (centred || hug) && 'flex flex-col justify-end')}>
+          className={cn('min-h-0 overflow-y-auto [overflow-anchor:none]', (home && !draftSending) || (centred && !sessionId) ? 'flex-initial' : 'flex-1 basis-0', // ticket 1880: `safe`: a short exchange taller than the window starts at the top and scrolls; plain `justify-end` pushed its beginning above the top, out of reach.
+            (centred || hug) && 'flex flex-col justify-end-safe')}>
           {draftSending && draftOutKey !== null ? <DraftOutgoing outKey={draftOutKey} /> : home ? <HomeHero /> : empty && sessionId ? <NewChatHero project={project} /> : empty ? <HomeHero inProject /> : <ErrorBoundary label="The transcript"><MasterChatContext.Provider value={masterHere.master}><Transcript sessionId={sessionId} /></MasterChatContext.Provider></ErrorBoundary>}
           {/* ticket 1655: the transcript ends in a soft fade, never a hard cut. It is sticky at the scroller's bottom and takes no height; the transcript's own pb-6 equals it, so the last line is never under it. */}
           {!centred && sessionId && !empty ? <div aria-hidden data-transcript-fade className="pointer-events-none sticky bottom-0 -mt-6 h-6 shrink-0 bg-linear-to-t from-background to-transparent" /> : null}

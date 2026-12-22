@@ -251,6 +251,23 @@ describe('the Inbox page (IDX-1163)', () => {
       key('1');
       expect(screen.getByTestId('approval-confirm')).toBeInTheDocument();
     });
+    it('ticket 1880: a newer request takes the card of the same chat: a click just after answers nothing and nothing typed carries over', async () => {
+      const { user, store, answered } = await setup();
+      await user.click(within(rowOf('a')).getByTestId('approval-deny-note'));
+      const swapIn = () => act(() => { store.setState((s) => ({ permissions: { ...s.permissions, a: [...s.permissions['a']!, ask('a', 0, { id: 'perm-newer', input: { command: 'pnpm build' } })] } })); });
+      swapIn();
+      const row = rowOf('a');
+      expect(within(row).getByTestId('approval-command')).toHaveTextContent('pnpm build');
+      expect(within(row).queryByRole('textbox')).toBeNull(); // the reason box belonged to the request that left
+      await user.click(within(row).getByTestId('approval-deny'));
+      await user.click(within(row).getByTestId('approval-allow'));
+      expect(within(row).queryByTestId('approval-confirm')).toBeNull();
+      expect(answered).not.toHaveBeenCalled();
+      await arm();
+      await user.click(within(row).getByTestId('approval-deny'));
+      await waitFor(() => expect(answered).toHaveBeenCalledTimes(1));
+      expect(answered.mock.calls[0]).toEqual([expect.objectContaining({ permissionId: 'perm-newer', decision: 'deny' })]);
+    });
     it('focus goes to the row, never to an answer button', async () => {
       await setup();
       act(() => { fireEvent.keyDown(window, { key: 'j' }); });
