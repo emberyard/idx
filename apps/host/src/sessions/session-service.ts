@@ -488,7 +488,7 @@ const ACCOUNT_MOVE_KEY = 'accountMove:';
 const SIGN_IN_UNSENT_KEY = 'signInUnsent:';
 /** ticket 1865: a row that shows the turn ran (a reply or a tool), so its prompt is never sent again. */
 const turnRan = (m: { role: string; parts: ReadonlyArray<{ type: string; text?: string | undefined }> }): boolean => (m.role === 'assistant' || m.role === 'tool')
-  && !(m.role === 'assistant' && m.parts.every((p) => p.type === 'text' && p.text?.trim() === SIGN_IN_SWITCH.row));
+  && !(m.role === 'assistant' && m.parts.every((p) => p.type === 'text' && SIGN_IN_SWITCH.row.test(p.text?.trim() ?? '')));
 /** `lastError` for a failed launch. A missing CLI reads the same everywhere, with no misleading "Resume failed". */
 /** The SDK's own "no such binary" failures, raised if the CLI vanishes between the check and the spawn. */
 const SDK_MISSING_BINARY = /native binary not found|pathToClaudeCodeExecutable|spawn .*ENOENT|ENOENT.*claude/i;
