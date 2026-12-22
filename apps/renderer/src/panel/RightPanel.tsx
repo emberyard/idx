@@ -16,6 +16,7 @@ import { useChatScope, useChatSessionId } from '../store/chatScope';
 import { detailsMemory, useChatDetails } from '../details/detailsMemory';
 import { useSubagentBoard } from '../subagents/boardStore';
 import { type PanelExpand, PaneTiles } from './PaneGroups';
+import { focusIsLost } from '../ui/focus';
 
 /**
  * The right side is a pane area of GROUPS, one per kind of tool (Browser, Terminal, Changes, Files, Reports, Opened). Each group has its own
@@ -184,7 +185,9 @@ export function RightPanel({ views, group }: { views: Partial<Record<PanelTab, R
   const visible = useMemo(() => (openedEmpty ? withoutEmptyOpened(base) : base), [base, openedEmpty]);
   const kinds = useMemo(() => groupKinds(visible), [visible]);
   // Closing a group returns its space; the tool's own shells and pages keep running and come back when it is opened again.
-  const closeGroup = useCallback((k: GroupKind) => { cmd.close(k); actions.focusComposer(); }, [cmd, actions]);
+  // ticket 1882: a group that closed itself (its last tab) sends focus to the message box only when that left focus nowhere. A ⌘W
+  // holds focus on the panel, so it stays there.
+  const closeGroup = useCallback((k: GroupKind, emptied?: boolean) => { cmd.close(k); if (!emptied || focusIsLost()) actions.focusComposer(); }, [cmd, actions]);
   // One expand per window: the panel covers the chat. A chat beside other chats, or a window so narrow the panel already covers the chat, has nothing to change.
   const expand = useMemo<PanelExpand>(() => ({
     expanded: maximized,

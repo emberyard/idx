@@ -2898,6 +2898,8 @@ export const FOCUS_KEYS = {
   noteMs: 1600,
   /** Frames a key's new item (a terminal tab) is waited for before focus moves into it (about one second). */
   newItemFrames: 60,
+  /** ticket 1882: how long after a click or a shortcut the view it opened may take focus from a text field (ms); typing ends it at once. */
+  commandMs: 2000,
 } as const;
 
 export const ACTION_COPY = {

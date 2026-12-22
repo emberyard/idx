@@ -35,6 +35,8 @@ export interface DialogProps {
    * dialog, even one opened after it: those wait behind it (inert), and Escape never reaches them while it is open.
    */
   inFront?: boolean;
+  /** ticket 1882: opened by the app, not by a press: it never takes focus from someone who is typing. */
+  unasked?: boolean;
   children: ReactNode;
 }
 
@@ -67,7 +69,7 @@ function subscribeFront(fn: () => void) {
 /** ticket 1164: the contract's variants and widths (`size.dialog` 480, `size.dialog-wide` 720). `window` has no width token: it is the window. */
 export const DIALOG_VARIANTS = ['confirm', 'form', 'danger'] as const;
 export const DIALOG_SIZE_TOKENS = { md: 'dialog', wide: 'dialog-wide' } as const;
-export function Dialog({ open, onOpenChange, title, hideTitle = false, description, placement = 'center', dim = true, className, initialFocusRef, severity = DIALOG_SEVERITY.default, size = 'md', variant = 'form', closeLabel, closeRef, inFront = false, children }: DialogProps) {
+export function Dialog({ open, onOpenChange, title, hideTitle = false, description, placement = 'center', dim = true, className, initialFocusRef, severity = DIALOG_SEVERITY.default, size = 'md', variant = 'form', closeLabel, closeRef, inFront = false, unasked = false, children }: DialogProps) {
   const ref = useRef<HTMLDivElement>(null);
   const level = DIALOG_SEVERITY.levels[severity];
   const danger = severity === 'danger';
@@ -82,7 +84,7 @@ export function Dialog({ open, onOpenChange, title, hideTitle = false, descripti
     return frontId() === id;
   }, () => true);
   useOverlayRegistration(open);
-  useFocusTrap(ref, open && front, initialFocusRef ?? (danger ? cancelFocus : undefined));
+  useFocusTrap(ref, open && front, initialFocusRef ?? (danger ? cancelFocus : undefined), unasked);
   useEffect(() => {
     if (!open) return;
     const id = ++dialogSeq;

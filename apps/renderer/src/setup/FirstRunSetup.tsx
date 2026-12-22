@@ -95,7 +95,7 @@ export function FirstRunSetup() {
   };
   const pick = (id: StartCliId): void => usePrefs.getState().update({ newChatCli: id });
   return (
-    <Dialog open onOpenChange={(o) => { if (!o) close(); }} title={C.title} description={C.intro} initialFocusRef={skip}>
+    <Dialog open onOpenChange={(o) => { if (!o) close(); }} title={C.title} description={C.intro} initialFocusRef={skip} unasked>
       <div className="flex flex-col gap-4 p-4 type-ui" data-first-run>
         <section aria-label={C.cliHeading} className="flex flex-col gap-1">
           <h3 className="group-label text-muted-foreground">{C.cliHeading}</h3>
