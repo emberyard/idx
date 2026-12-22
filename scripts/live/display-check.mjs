@@ -668,6 +668,9 @@ try {
     const pid = main.id;
     await M.send('Emulation.setFocusEmulationEnabled', { enabled: true }); // a hidden window gets no focus events: pretend the page has focus
     const mk = async (text) => { const x = await host.call('session.create', { projectId: pid, kind: 'claude' }); await host.call('session.send', { id: x.id, input: { text } }); return x.id; };
+    // ticket 1877: the columns and chat width sections read the old message box (one chip per choice) and a chat with no card beside it; the screens above
+    // ran with Calmer screen on, and it goes back on before the display size section.
+    await host.call('labs.set', { id: 'ui.calm-screen', state: 'off' });
     const cA = await mk('column chat A'); const cB = await mk('column chat B');
     await sleep(600);
     await openChat('chat-claude');
@@ -1050,6 +1053,7 @@ try {
     await reset();
   }
 
+  await host.call('labs.set', { id: 'ui.calm-screen', state: 'on' });
   step('display size behaviour');
   // Display size behaviour (ticket 211): Auto by width, keys, the setting, per window.
   const zoomNow = () => M.eval('outerWidth / innerWidth');
