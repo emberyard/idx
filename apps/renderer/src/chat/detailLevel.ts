@@ -26,11 +26,15 @@ export function foldDefaultOpen(kind: FoldKind, level: DetailLevelId, o: { faile
 export const hidesThinking = (level: DetailLevelId): boolean => level === 'summary';
 
 export const DetailLevelContext = createContext<DetailLevelId>(DETAIL_LEVEL.default);
+/** ticket 1877 (prototype): a failed step kept in view beside a closed turn is one line, not its whole output. */
+export const QuietFailuresContext = createContext(false);
 /** The level in force for the transcript below. */
 export const useDetailLevelInForce = (): DetailLevelId => useContext(DetailLevelContext);
 /** A fold's default at the level in force. */
 export function useFoldDefault(kind: FoldKind, o: { failed?: boolean; edit?: boolean } = {}): boolean {
-  return foldDefaultOpen(kind, useContext(DetailLevelContext), o);
+  const quietFailures = useContext(QuietFailuresContext);
+  const open = foldDefaultOpen(kind, useContext(DetailLevelContext), o);
+  return quietFailures && o.failed ? false : open;
 }
 
 /** The level for a chat: its own, else the Settings default; and where it came from. */

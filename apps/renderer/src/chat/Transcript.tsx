@@ -1,3 +1,6 @@
+import { calmTurns, type CalmItem } from './calmTurns';
+import { CalmTurn } from './CalmTurn';
+import { useProto } from '../look/proto';
 import { Sparkles } from 'lucide-react';
 import { HISTORY, LONG_CHAT, RENDERER, SEARCH, resolveEndOfTurnLimits } from '#config';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, memo } from 'react';
@@ -50,7 +53,7 @@ import { scrollParent } from './useHistoryPaging';
 function hasAnswerActions(it: { kind: string }): boolean {
   return it.kind === 'text' && (it as { answer?: unknown }).answer !== undefined;
 }
-const INSIDE_TURN = new Set<string>(['work', 'text', 'files', 'agent', 'agents-block', 'summary', 'notice']);
+const INSIDE_TURN = new Set<string>(['turn-fold', 'work', 'text', 'files', 'agent', 'agents-block', 'summary', 'notice']);
 
 /** Keys that scroll the transcript by hand (ticket 400: they pause Follow mode). */
 const SCROLL_KEYS = new Set(['PageUp', 'PageDown', 'Home', 'End', 'ArrowUp', 'ArrowDown', ' ']);
@@ -87,7 +90,13 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
   // A text token keeps this signature. Follow and the queued-bubble context hold the previous items; the row list still maps `items`.
   const sig = itemsSig(items);
   const stableItems = useMemo(() => items, [sig]);
-  const shown = useMemo(() => groupAgents(items), [items]);
+  // ticket 1877 (prototype): one line per finished turn; the facts card lists what runs (see calmTurns.ts, FactsCard.tsx).
+  const calmTurn = useProto('turn');
+  const factsCard = useProto('details');
+  const shown = useMemo<CalmItem[]>(() => {
+    const grouped = groupAgents(items).filter((r) => !(factsCard && r.kind === 'agents-block' && r.items.every((x) => x.live)));
+    return calmTurn ? calmTurns(grouped) : grouped;
+  }, [items, calmTurn, factsCard]);
   // ticket 802: a chat you were not looking at (another chat, or this window unfocused) keeps a watermark.
   const [winFocus, setWinFocus] = useState(() => typeof document !== 'undefined' && document.hasFocus() && document.visibilityState === 'visible');
   useEffect(() => {
@@ -332,7 +341,10 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
               <div key={item.id} data-row-id={item.id} className={cn(i > 0 && INSIDE_TURN.has(item.kind) && INSIDE_TURN.has(windowed[i - 1]!.kind) && !hasAnswerActions(windowed[i - 1]!) && '-mt-3')}>
                 {item.id === lastUserId ? <StaleNotSentMemo outKey={sessionId} sessionId={sessionId} /> : null}
                 {item.id === dividerItemId ? <NewSinceDivider /> : null}
-                {item.kind === 'agents-block'
+                {item.kind === 'turn-fold'
+                  ? <CalmTurn item={item} sessionId={sessionId} live={item.live ? <LiveStatusLine sessionId={sessionId} items={items} slot="turn" /> : undefined}
+                    row={(r) => (r.kind === 'agents-block' ? <AgentsBlock items={r.items} sessionId={sessionId} /> : <TranscriptRow item={r} sessionId={sessionId} latest={false} />)} />
+                  : item.kind === 'agents-block'
                   ? <AgentsBlock items={item.items} sessionId={sessionId} />
                   : <TranscriptRow item={item} sessionId={sessionId} latest={item.id === lastAnswerId} actionsInFlow={windowed[i + 1] !== undefined && windowed[i + 1]!.kind !== 'user'} enter={seen !== null && !seen.has(item.id)} />}
               </div>
@@ -341,7 +353,7 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
               <>
                 {windowed.slice(0, split).map((item, i) => row(item, i))}
                 {/* The live line sits directly under the turn while a reply runs: step, its elapsed time, last output age. */}
-                <LiveStatusLine sessionId={sessionId} items={items} slot="turn" />
+                {windowed.some((it) => it.kind === 'turn-fold' && it.live) ? null : <LiveStatusLine sessionId={sessionId} items={items} slot="turn" />}
                 {windowed.slice(split).map((item, i) => row(item, split + i))}
               </>
             );
@@ -359,7 +371,7 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
         {sessionId ? <NoAnswerCard key={`noanswer-${sessionId}`} sessionId={sessionId} /> : null}
         <LiveStatusLine sessionId={sessionId} items={items} slot="after" />
         <ModelSubstitutedNote sessionId={sessionId} />
-        <RecapCard key={`recap-${sessionId}`} sessionId={sessionId} summary={latestSummary(items)} />
+        {factsCard ? null : <RecapCard key={`recap-${sessionId}`} sessionId={sessionId} summary={latestSummary(items)} />}
         {sessionId ? <ReplyCard key={`reply-${sessionId}`} sessionId={sessionId} /> : null}
         {pending.filter((p) => p.sessionId === sessionId).map((p, i) => <PermissionCard key={p.id} permission={p} active={i === 0 && focused} enter={seen !== null && !seen.has(p.id)} />)}
         {/* ticket 1163: once the last request of this chat is answered, one row offers the next chat that needs you. */}

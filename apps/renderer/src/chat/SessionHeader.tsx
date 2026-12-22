@@ -1,3 +1,4 @@
+import { useProto } from '../look/proto';
 import { RulesDialog, useChatRules } from './RulesDisclosure';
 import { isAntigravityAgent } from '../store/profiles';
 import { PanelToggles } from '../shell/PanelToggles';
@@ -295,6 +296,7 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
   const barW = useElementWidth(barRef);
   // ticket 1832: the linked and jobs chips keep their word unless the header itself is narrow. In the bar that is the bar's width (the slot row is only the name's room, so it read narrow at any window size).
   const factsCompact = inBar ? barW !== null && barW < LAYOUT.headerPhoneLabelMinWidth : rowW !== null && rowW < LAYOUT.headerPhoneLabelMinWidth;
+  const factsCard = useProto('details');
   const workedShown = inBar ? barW === null || barW >= TOP_BAR.measuredFrom : rowW === null || rowW >= TOP_BAR.measuredFromRow;
   const branch = useBranchBadge(sessionId || 'none');
   const conflictPrompt = useConflictPrompt(sessionId || 'none');
@@ -493,8 +495,8 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
       {/* ticket 1832: the chat's facts (linked, jobs, time) read as one quiet group on the left of a thin divider; the view switch and the panel buttons are the other group. */}
       <span data-testid="header-facts" className={cn('flex shrink-0 items-center gap-0.5 [&:not(:has(*))]:hidden after:ml-1.5 after:mr-1 after:h-4 after:w-px after:bg-border', noDrag)}>
         {sessionId ? <LinkedChatsChip sessionId={sessionId} compact={factsCompact} className={noDrag ?? ''} /> : null}
-        {sessionId ? <JobsChip sessionId={sessionId} compact={factsCompact} className={noDrag ?? ''} /> : null}
-        {!workedShown ? null : <MeasuredChip sessionId={sessionId} withSteps className="shrink-0 text-xs text-muted-foreground" />}
+        {sessionId && !factsCard ? <JobsChip sessionId={sessionId} compact={factsCompact} className={noDrag ?? ''} /> : null}
+        {!workedShown || factsCard ? null : <MeasuredChip sessionId={sessionId} withSteps className="shrink-0 text-xs text-muted-foreground" />}
       </span>
       {/* Needs you (an approval, a question, an error) owns the header. A finished reply is still your turn to type, and Chat | CLI stays: it is the switch for every CLI that can hand off. */}
       {/* Fixed slot. The status pill and this control both stay: dropping the control made the icons jump between chats. A waiting chat dims it. The reason sits on a wrapper, because a disabled button does not receive hover. The dim is the shared disabled opacity over the full ink, so it is measurably weaker than the live control and stays above the 3:1 icon floor in both themes (the muted ink at that opacity falls under it on a light header). */}

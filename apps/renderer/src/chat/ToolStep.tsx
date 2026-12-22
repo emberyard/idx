@@ -511,7 +511,7 @@ export function ToolStep({ call, live, now }: { call: ToolCall; live: boolean; n
   // ticket 1161: one line per step (verb, target, +N −M). An edit's lines, even a two-line one, wait behind the click (they open by default only at Everything).
   const levelOpen = useFoldDefault('tool', { failed: failedStep });
   // ticket 400 (Labs Follow mode): in the running block only the followed step opens by itself; a failed one stays open.
-  const fold = useFold(call.id, failedStep || followToolDefault(useFollow(), call.id, levelOpen));
+  const fold = useFold(call.id, followToolDefault(useFollow(), call.id, levelOpen) || (failedStep && levelOpen));
   // ticket 1259 polish: a running command with nothing printed yet has nothing to show under it, so it does not read as open.
   // A running shell command opens to its tail or to the plain note; any other running step with nothing to show stays closed.
   const open = fold.open && !(status === 'running' && call.name !== 'Bash' && (call.output === null || call.output.trim() === ''));
