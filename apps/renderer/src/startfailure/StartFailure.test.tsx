@@ -59,6 +59,17 @@ describe('ticket 1846: a failure screen leaves one incident row', () => {
   });
 });
 
+describe('ticket 1862: "ended" comes from the host\'s NotFound, never from words a CLI printed', () => {
+  it('a CLI failing with "this terminal ended" in its output keeps its real kind and is recorded', async () => {
+    const client = createFakeHost({ 'incidents.record': () => ({ ok: true }) });
+    mount('This terminal ended.\nspawn /nope/grok ENOENT', { client });
+    expect(screen.getByTestId('start-failure')).toHaveAttribute('data-kind', 'cli-missing');
+    await waitFor(() => expect(client.calls.some((c) => c.method === 'incidents.record')).toBe(true));
+    expect(client.calls.find((c) => c.method === 'incidents.record')!.params).toMatchObject({ kind: 'start-failure', code: expect.stringMatching(/^terminal\./) });
+    expect(useFailedStarts.getState().bySession.bad).toMatchObject({ kind: 'cli-missing' });
+  });
+});
+
 describe('ticket 531: the shared failure screen, one exit at a time', () => {
   it('says what happened in plain words, details under a fold', () => {
     mount(NO_MODEL);

@@ -560,3 +560,13 @@ describe('IDX-116 hooks for the claude a tab runs', () => {
     svc.close('t1')
   })
 })
+
+describe('ticket 1862: what a window needs to reconnect', () => {
+  it('a reattach names the same output stream; a new host names another', async () => {
+    const svc = make()
+    const first = await svc.open(params)
+    expect(first.streamId).toEqual(expect.any(String))
+    expect((await svc.open(params)).streamId).toBe(first.streamId)
+    expect((await make().open(params)).streamId).not.toBe(first.streamId)
+  })
+})

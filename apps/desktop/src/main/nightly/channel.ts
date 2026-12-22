@@ -23,14 +23,22 @@ export function nightlyBuildFile(o: { resourcesPath: string; appPath: string }):
   return null;
 }
 
-export function readNightlyInfo(o: { resourcesPath: string; appPath: string; home: string; userData: string }): NightlyInfo {
+/** The build info on disk now. After a swap under an open app this is NOT the build that is running: main reads it once at start. */
+export function readNightlyBuild(o: { resourcesPath: string; appPath: string }): NightlyBuildInfo | null {
   const file = nightlyBuildFile(o);
-  const build = file ? readJson<NightlyBuildInfo>(file) : null;
+  return file ? readJson<NightlyBuildInfo>(file) : null;
+}
+
+/** `running` (ticket 1863): the build info main read when it started. `build` is then that, and a different one on disk is `swapped`. */
+export function readNightlyInfo(o: { resourcesPath: string; appPath: string; home: string; userData: string; running?: NightlyBuildInfo | null }): NightlyInfo {
+  const disk = readNightlyBuild(o);
+  const build = o.running ?? disk;
+  const swapped = o.running && disk && disk.sha !== o.running.sha ? { sha: disk.sha, builtAt: disk.builtAt, prs: disk.prs, ...(disk.buildOfDay === undefined ? {} : { buildOfDay: disk.buildOfDay }), ...(disk.baseVersion === undefined ? {} : { baseVersion: disk.baseVersion }) } : null;
   const m = readJson<Manifest>(join(channelDir(o.home), NIGHTLY_CHANNEL.manifestFile));
   const prevApp = join(channelDir(o.home), NIGHTLY_CHANNEL.previousDir);
-  const staged = m?.staged && m.staged.sha !== build?.sha ? m.staged : null;
+  const staged = m?.staged && m.staged.sha !== (disk ?? build)?.sha ? m.staged : null;
   const previous = m?.previous && existsSync(prevApp) ? m.previous : null;
-  return { build, staged, previous, seed: readJson<NightlySeedRecord>(join(o.userData, NIGHTLY_CHANNEL.seedRecord)), applyFailed: applyFailure(o.home, staged?.sha) };
+  return { build, ...(swapped ? { swapped } : {}), staged, previous, seed: readJson<NightlySeedRecord>(join(o.userData, NIGHTLY_CHANNEL.seedRecord)), applyFailed: applyFailure(o.home, staged?.sha) };
 }
 
 /** IDX-1363: the update script's last apply, when it was for this staged build and did not install it. */

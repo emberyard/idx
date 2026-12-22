@@ -1,7 +1,7 @@
 import { ATTENTION_INBOX } from '@idx/protocol/config-attention-inbox';
 import { DEFAULT_SESSION_TITLE } from '@idx/protocol/config';
 import { QUIT_GUARD } from '@idx/protocol/config-desktop';
-import { keepsRunningLabels, restartCuts, type RunItem } from '@idx/protocol/run-watch';
+import { jobsARestartCuts, keepsRunningLabels, restartCuts, type RunItem } from '@idx/protocol/run-watch';
 import type { KeepAwakeWork } from '@idx/protocol/config';
 import { BrowserDriveEvent, type BrowserDriveResult } from '@idx/protocol/browser-drive';
 import { KeepAwakeWorkSchema, SecretsStatus, type EventName, type MethodName } from '@idx/protocol/schemas';
@@ -85,6 +85,8 @@ export interface HostApi {
   sessionTitles(): Promise<Record<string, string>>;
   /** Ticket 385: labels of chats working or waiting on the user, for the quit guard. */
   activeChatLabels(): Promise<string[]>;
+  /** ticket 1863: of the tracked background jobs, how many a restart would cut (detached ones keep running). */
+  cutJobCount(tracked: number): Promise<number>;
   /** IDX-422: ask the host to write the run-state snapshot (marks every working or waiting chat) just before quit / restart. */
   snapshotRunState(): Promise<number>;
   readonly hostDown: boolean;
@@ -445,6 +447,13 @@ export class HostConnection implements HostApi {
       }
     }
     return labels;
+  }
+  async cutJobCount(tracked: number): Promise<number> {
+    try {
+      const r = await this.call('running.list', {});
+      const items = isObj(r) && Array.isArray(r['items']) ? (r['items'] as unknown[]) : [];
+      return jobsARestartCuts(tracked, items.flatMap((i) => (isObj(i) && typeof i['id'] === 'string' && typeof i['kind'] === 'string' ? [{ id: i['id'], kind: i['kind'] }] : [])));
+    } catch { return tracked; } // cannot say: every tracked job counts
   }
   /** IDX-1604: detached jobs and agents a quit or restart will NOT stop, one label each. Empty when the host cannot say (never blocks a quit). */
   async keepsRunningLabels(): Promise<string[]> {

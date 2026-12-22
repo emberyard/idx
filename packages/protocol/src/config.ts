@@ -495,6 +495,9 @@ export const NIGHTLY_CHANNEL = {
     /** IDX-1636: shown on the update card when Restart cannot start the update script. */
     applyNoScript: 'The update script could not start: this build has no update script. Open the app from its folder, then try again.',
     updateReady: 'Update ready',
+    /** ticket 1863: the app's files were replaced while it stayed open. */
+    olderBuild: 'You are running an older build. Restart to finish the update.',
+    restart: 'Restart',
     updateReadyHelp: 'A newer Nightly is built. It installs and reopens Nightly.',
     checkNow: 'Check for updates',
     checking: 'Checking. Nightly reopens if a newer build installs.',
@@ -520,7 +523,7 @@ export interface NightlyBuildRef { sha: string; builtAt: string; buildOfDay?: nu
 export interface NightlySeedRecord { at: number; source: 'backup' | 'live'; name: string; files: string[] }
 /** IDX-1363: the last apply of the staged build failed or was refused (`why` is plain words from the update script). */
 export interface NightlyApplyFailure { sha: string; at: number; why: string }
-export interface NightlyInfo { build: NightlyBuildInfo | null; staged: NightlyBuildRef | null; previous: NightlyBuildRef | null; seed: NightlySeedRecord | null; applyFailed?: NightlyApplyFailure | null }
+export interface NightlyInfo { build: NightlyBuildInfo | null; /** ticket 1863: the files on disk are a different build from the running one (`build`); a restart finishes the update. */ swapped?: NightlyBuildRef | null; staged: NightlyBuildRef | null; previous: NightlyBuildRef | null; seed: NightlySeedRecord | null; applyFailed?: NightlyApplyFailure | null }
 export type NightlyAction = 'update' | 'apply' | 'rollback' | 'reseed';
 
 export const DEV_MARKER = {
@@ -1179,6 +1182,8 @@ export const SEND_MENU = {
 } as const;
 
 export const SENDING = {
+  /** ticket 1868: a window not showing a chat waits this long before asking for its returned messages, so the window that shows it gets them. */
+  returnedElsewhereMs: 1000,
   names: { send: 'Send', sendNow: 'Send now', redirect: 'Redirect' },
   /** One plain line per behaviour that does not depend on the agent (tooltips, the Shortcuts guide). Per-agent wording: `sendingCopy(kind)`. */
   explain: {
@@ -6437,6 +6442,11 @@ export const LONG_CHAT = {
   tailRows: 48,
   /** How many older rows one "Show earlier" or a scroll to the top mounts. */
   tailPage: 32,
+  /**
+   * Ticket 1869: while you read further up, rows stay mounted as new ones arrive. Past this many, the ones above what you see are trimmed
+   * (never the one on screen, and one page above it stays).
+   */
+  heldMaxRows: 300,
   /** Scrolling above this distance from the top mounts another page of older rows. */
   growNearTopPx: 160,
   showEarlier: 'Show earlier',
@@ -9563,7 +9573,7 @@ export const BROWSER = {
  * (kind), the panel shows the wording below. All words live here, never in components. `reason` gets the thing the user
  * typed (a host or a file name) so the sentence names it.
  */
-export type BrowserLoadErrorKind = 'dns' | 'refused' | 'timeout' | 'offline' | 'cert' | 'notFound' | 'blocked' | 'unsupported' | 'blank' | 'other';
+export type BrowserLoadErrorKind = 'crashed' | 'dns' | 'refused' | 'timeout' | 'offline' | 'cert' | 'notFound' | 'blocked' | 'unsupported' | 'blank' | 'other';
 /**
  * IDX-527 (Rahul, 24 Oct): the Browser panel behaves like Chrome. A new tab opens the start page; anything typed that is not a
  * URL, host, localhost or path is searched. Both are settings (Settings ▸ Chats ▸ Browser) with a default and Reset. `{query}` is
@@ -10025,6 +10035,7 @@ export const BROWSER_LOAD = {
     blocked: { title: 'This address is blocked', reason: (_subject: string) => 'Pages of this kind (javascript:, data:, and similar) are never loaded in the Browser panel, for your safety.' },
     unsupported: { title: "This kind of address is not supported", reason: (subject: string) => `The Browser panel opens web pages (http, https) and local files. ${subject} needs another app.` },
     blank: { title: 'This page loaded but shows nothing', reason: (subject: string) => `${subject} returned an empty page. The server may have failed to build it, or the page needs scripts that did not run.` },
+    crashed: { title: 'This page crashed', reason: (subject: string) => `The page at ${subject} stopped working. Try again to load it afresh.` },
     other: { title: "This page didn't load", reason: (subject: string) => `Something went wrong loading ${subject}.` },
   } satisfies Record<BrowserLoadErrorKind, { title: string; reason: (subject: string) => string }>,
 } as const;
@@ -10529,6 +10540,8 @@ export const LIFECYCLE = {
   /** Local-storage key prefixes (one entry per chat, so windows never overwrite each other's). */
   draftKeyPrefix: 'idx.draft.',
   scrollKeyPrefix: 'idx.scroll.',
+  /** ticket 1868: text the host handed back for a chat that its message box has not taken in yet. */
+  returnedKeyPrefix: 'idx.returned.',
   /** Host start: the process list read to find a previous host's orphaned Claude CLIs is capped at this many bytes. */
   orphanScanMaxBytes: 16 * 1024 * 1024,
   /** Concurrent-edit hint: another chat in the same folder counts as "working at the same time" while working. */

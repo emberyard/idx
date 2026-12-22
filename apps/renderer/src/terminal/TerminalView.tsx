@@ -45,7 +45,7 @@ export interface TerminalViewProps {
    * ticket 531: the screen for a start that failed. A chat passes the connected `StartFailure` (Switch, Choose another CLI, Back...);
    * any other terminal gets the plain one: reason, Retry, Copy details.
    */
-  renderFailure?: ((f: { message: string; retry: () => void; retrying: boolean }) => ReactNode) | undefined
+  renderFailure?: ((f: { message: string; retry: () => void; retrying: boolean; kind?: 'ended' | undefined }) => ReactNode) | undefined
   /**
    * ticket 531: start the process again after it ended at once. The ended PTY is gone (a CLI that is not found ends its shell), so
    * writing the command into it again does nothing: a chat hands the terminal back and opens a new one. Default: run it again in place.
@@ -53,7 +53,7 @@ export interface TerminalViewProps {
   restart?: (() => Promise<unknown>) | undefined
 }
 
-type ViewState = { kind: 'loading' } | { kind: 'ready' } | { kind: 'error'; message: string; ended?: true }
+type ViewState = { kind: 'loading' } | { kind: 'ready' } | { kind: 'error'; message: string; ended?: true; gone?: true }
 
 /** Never calls fit() itself: every geometry change goes through registry.fitAndSync (PTY-resize invariant). */
 export function TerminalView({ terminalId, open, visible, autoResume = false, toolbar = true, recovery, onReady, renderFailure, restart }: TerminalViewProps) {
@@ -92,11 +92,31 @@ export function TerminalView({ terminalId, open, visible, autoResume = false, to
     let cancelled = false
     let lease: number | null = null
     let offOutput: (() => void) | undefined
+    let offLink: (() => void) | undefined
+    // A restored tab (first shown, or opened again after the host restarted): a chat resumes, anything else is only offered.
+    const settle = (r: RestoredInfo | undefined): void => {
+      if (autoResumeRef.current && rerunLabel(r) === 'Resume') {
+        setRestored(undefined)
+        setRerunning(true)
+        registry.rerun(terminalId).then(() => setRerunning(false), (e: unknown) => { setRerunning(false); setRestored(r); setState({ kind: 'error', message: e instanceof Error ? e.message : String(e) }) })
+      } else { setRerunning(false); setRestored(r) }
+      setState({ kind: 'ready' })
+    }
     setState({ kind: 'loading' })
     registry.attach(el, { ...openRef.current, terminalId }).then(
       (r) => {
         if (cancelled) { registry.detach(terminalId, r.lease); return }
         lease = r.lease
+        // ticket 1862: the host came back (opened again), or it no longer has this terminal (keys reach nothing).
+        const offReopen = registry.onReopen?.(terminalId, (x) => {
+          if (cancelled) return
+          if ('error' in x) setState({ kind: 'error', message: x.error })
+          else settle(x.restored)
+        })
+        const offGone = registry.onGone?.(terminalId, () => {
+          if (!cancelled) setState((s) => (s.kind === 'error' ? s : { kind: 'error', message: START_FAILURE.copy.terminalEnded, ended: true, gone: true }))
+        })
+        offLink = () => { offReopen?.(); offGone?.() }
         if (hasRecovery) offOutput = registry.onOutput?.(terminalId, (tail) => setRefused(startOverReason(tail)))
         // ticket 531: a chat's CLI that ends right after it was opened never started: the failure screen, with the CLI's own last words under Details.
         if (renderFailureRef.current && !r.restored) {
@@ -111,12 +131,8 @@ export function TerminalView({ terminalId, open, visible, autoResume = false, to
           const prev = offOutput
           offOutput = () => { prev?.(); offTail?.(); offExit?.() }
         }
-        if (autoResumeRef.current && rerunLabel(r.restored) === 'Resume') {
-          setRestored(undefined)
-          setRerunning(true)
-          registry.rerun(terminalId).then(() => setRerunning(false), (e: unknown) => { setRerunning(false); setRestored(r.restored); setState({ kind: 'error', message: e instanceof Error ? e.message : String(e) }) })
-        } else setRestored(r.restored)
-        setState({ kind: 'ready' })
+        if (r.pending) return // the connection dropped meanwhile: onReopen finishes this
+        settle(r.restored)
         onReadyRef.current?.()
       },
       (err: unknown) => { if (!cancelled) setState({ kind: 'error', message: err instanceof Error ? err.message : String(err) }) },
@@ -132,6 +148,7 @@ export function TerminalView({ terminalId, open, visible, autoResume = false, to
     return () => {
       cancelled = true
       offOutput?.()
+      offLink?.()
       ro.disconnect()
       cancelAnimationFrame(raf)
       window.removeEventListener('focus', refit)
@@ -142,11 +159,14 @@ export function TerminalView({ terminalId, open, visible, autoResume = false, to
 
   // ticket 531: a start that failed to attach is attached again; a process that ended at once is run again (the same command, planned by the host).
   const retry = (): void => {
-    if (state.kind === 'error' && state.ended) {
+    if (state.kind === 'error' && state.ended && !(state.gone && !restart)) {
       const message = state.message
       setState({ kind: 'loading' })
       Promise.resolve(restart ? restart() : registry.rerun(terminalId, true)).then(() => setState({ kind: 'ready' }), (e: unknown) => setState({ kind: 'error', message: e instanceof Error ? e.message : message, ended: true }))
-    } else setAttempt((a) => a + 1)
+    } else {
+      if (state.kind === 'error' && state.gone) registry.invalidate?.(terminalId)
+      setAttempt((a) => a + 1)
+    }
   }
   return (
     <div ref={viewRef} className="relative flex h-full min-h-0 w-full min-w-0 flex-1 flex-col bg-well" data-testid="terminal-view" data-terminal-id={terminalId}>
@@ -210,8 +230,8 @@ export function TerminalView({ terminalId, open, visible, autoResume = false, to
       {state.kind === 'error' && (
         <div className="absolute inset-0 grid place-items-center overflow-auto bg-background">
           {renderFailure
-            ? renderFailure({ message: state.message, retry, retrying: false })
-            : <StartFailureView kind={classifyStartFailure(state.message)} message={state.message} retry={{ label: 'Retry', onClick: retry }} />}
+            ? renderFailure({ message: state.message, retry, retrying: false, ...(state.gone ? { kind: 'ended' as const } : {}) })
+            : <StartFailureView kind={state.gone ? 'ended' : classifyStartFailure(state.message)} message={state.message} retry={{ label: state.gone ? START_FAILURE.copy.restart : START_FAILURE.copy.retry, onClick: retry }} />}
         </div>
       )}
     </div>

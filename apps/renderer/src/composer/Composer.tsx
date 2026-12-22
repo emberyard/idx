@@ -36,7 +36,7 @@ import { preload } from '../host/preload';
 import { hitShortcut, useShortcuts } from '../keys/shortcuts';
 import { toast } from '../ui';
 import { loadAttachments, saveAttachments, useAttachments } from './attachments';
-import { draftMemory, type SavedAttachment, type SavedDraft } from '../store/restoreMemory';
+import { draftMemory, RETURNED_EVENT, returnedMemory, type SavedAttachment, type SavedDraft } from '../store/restoreMemory';
 import { ATTACH_MOVE } from '@idx/protocol/config-move-attachment';
 import { COMPOSER_CLEAR_EVENT, useNewChatText } from '../store/newChatText';
 import type { IdxStore } from '../store/store';
@@ -355,11 +355,29 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
     setTrigger(null);
     setHist(HISTORY_IDLE);
   }, [key, idxStoreForDraft, resetAttachments, attItemsRef]);
+  // ticket 1868: text the host gave back for this chat goes into the box before what is typed. True = the box changes.
+  const absorbReturned = useCallback((): boolean => {
+    if (shellRef.current) return false; // never into a `!` command: it waits for the box to leave shell mode
+    const back = returnedMemory.take(draftKey.current);
+    if (back === null) return false;
+    const has = (now: string) => now === back || now.startsWith(`${back}\n`);
+    const changes = !has(textRef.current);
+    setText((now) => (has(now) ? now : now.trim() ? `${back}\n${now}` : back));
+    return changes;
+  }, []);
+  useEffect(() => {
+    const here = () => { absorbReturned(); };
+    const elsewhere = (e: StorageEvent) => { if (e.key === LIFECYCLE.returnedKeyPrefix + draftKey.current && e.newValue !== null) here(); };
+    window.addEventListener(RETURNED_EVENT, here);
+    window.addEventListener('storage', elsewhere);
+    return () => { window.removeEventListener(RETURNED_EVENT, here); window.removeEventListener('storage', elsewhere); };
+  }, [absorbReturned]);
   // Every change is written (debounced) so a relaunch, even a crash, finds it; unmount writes at once.
   useEffect(() => {
     if (draftKey.current !== key) return;
+    if (absorbReturned()) return; // written on the next pass, with it
     draftMemory.set(key, { text: encodeBox(shell, text), attachments: saveAttachments(att.items) });
-  }, [key, text, shell, att.items]);
+  }, [key, text, shell, att.items, absorbReturned]);
   // ticket 705 O2: a draft's text (not a chat's) feeds the New chat suggestions under the box.
   useEffect(() => {
     if (sessionId || !focused) return;
@@ -722,18 +740,23 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
     const snapshot = att.items;
     clearAttachments();
     const key = draftKey.current;
+    const becameBefore = idxStore.getState().draftBecame;
     if (sessionId) window.dispatchEvent(new CustomEvent(RENDERER.ownSendEvent, { detail: sessionId }));
     const result = coordinator ? await actions.askAppMaster(message, attachments) : await actions.send({ text: message, attachments, mode: pending && mode === 'send' ? 'queue' : mode });
     if (result.sent) return;
     // ticket 663: its bubble stayed in the chat, marked not sent, with Retry and Edit: one copy, not a second one in the box.
     if (result.kept === true) return;
     // ticket 46: a prompt that did not leave is never lost: text and attachments go back (anything typed since stays after it).
-    if (!mounted.current) {
-      // The composer went away while the send was in flight (e.g. Settings): park the text for its next mount.
-      idxStore.setState((s) => {
-        const now = s.composerDrafts[key] ?? '';
-        return { composerDrafts: { ...s.composerDrafts, [key]: now.trim() ? `${body}\n${now}` : body } };
-      });
+    // ticket 1868: the chat it was sent from (a draft that became a chat during this send is that chat).
+    const became = idxStore.getState().draftBecame;
+    const from = became && became !== becameBefore && became.from === key ? became.to : key;
+    if (!mounted.current || draftKey.current !== from) {
+      // The box went away (e.g. Settings) or shows another chat: text and attachments wait for that chat's box.
+      const saved = draftMemory.get(from);
+      const before = idxStore.getState().composerDrafts[from] ?? saved?.text ?? '';
+      const next = before.trim() ? (body ? `${body}\n${before}` : before) : body;
+      draftMemory.set(from, { text: next, attachments: [...saveAttachments(snapshot), ...(saved?.attachments ?? [])] }, true);
+      if (next) idxStore.setState((s) => ({ composerDrafts: { ...s.composerDrafts, [from]: next } }));
       return;
     }
     setText((now) => (now.trim() ? `${body}\n${now}` : body));

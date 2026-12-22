@@ -236,6 +236,15 @@ export function restartCuts(items: ReadonlyArray<Pick<RunItem, 'kind' | 'alive' 
   return [...by.values()];
 }
 
+/**
+ * ticket 1863: of the `tracked` background jobs the host counts (keep-awake), the ones a restart cuts. A detached job outlives the CLI and the app
+ * (the same rule `restartCuts` uses), so it never holds an update back. Only the watcher's own detached rows (`task:`) are part of that count; a
+ * program found by the process scan (`proc:`) never was. Everything else, proven or not (a quiet monitor), still counts.
+ */
+export function jobsARestartCuts(tracked: number, items: ReadonlyArray<{ id: string; kind: string }>): number {
+  return Math.max(0, tracked - items.filter((i) => i.kind === 'detached' && i.id.startsWith('task:')).length);
+}
+
 /** Rows a Team Lead may see: its own project. The CEO (no project) sees all. */
 export function inScope(items: readonly RunItem[], projectId: string | undefined): RunItem[] {
   return projectId === undefined ? [...items] : items.filter((i) => i.projectId === projectId);

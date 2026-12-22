@@ -83,7 +83,7 @@ try {
   const profiles = await host.call('profile.list', {});
   const geminiAcct = profiles.find((p) => p.provider === 'gemini' && !String(p.kind ?? '').startsWith('antigravity'));
 
-  const chat = (kind = 'claude', mode = 'ask') => host.call('session.create', { projectId: project.id, kind, ...(kind === 'gemini' && geminiAcct ? { profileId: geminiAcct.id } : { profileId: 'personal' }), permissionMode: mode });
+  const chat = (kind = 'claude', mode = 'ask') => host.call('session.create', { projectId: project.id, kind, ...(kind === 'gemini' && geminiAcct ? { profileId: geminiAcct.id, meteredConsent: true } : { profileId: 'personal' }), permissionMode: mode });
   const send = async (s, text, delivery) => {
     const r = await host.call('session.send', { id: s.id, input: { text, ...(delivery ? { delivery } : {}) } });
     if (s.prov === undefined) s.prov = await until('provider session id', async () => (await host.call('session.list', { projectId: project.id })).find((x) => x.id === s.id)?.providerSessionId, 15000);

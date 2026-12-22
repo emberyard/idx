@@ -15,6 +15,8 @@ export const WORKTREE_TASK = {
   gitErrorChars: 500,
   /** How long a badge read is reused. */
   cacheMs: 5_000,
+  /** ticket 1867: an empty index.lock in a copy older than this, with no git process there, is left over from a cut-off git. */
+  staleLockMs: 60 * 60_000,
   gitTimeoutMs: 8_000,
   maxBufferBytes: 1_000_000,
   /** Undo after removing a copy. */

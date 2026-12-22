@@ -1,4 +1,5 @@
 import { AGENT_ACTIVITY, APPROVALS, STEP_ROWS, CHAT_LINKS, CLI_MARKUP, COMPACT_ROW, EMPTY_REPLIES, UNACTED_TURN, INTERRUPT, PROVENANCE, RESTART_RESUME, THINKING_SWITCH, LIMIT_CONTINUE_COPY, MODELS, TRANSCRIPT_REPAIR } from '#config';
+import { DISK_SPACE } from '@idx/protocol/config-disk-space';
 import { isRunningWork } from './runningWork';
 import { formatTokens } from '../lib/format';
 import { isHookBlockNotice, sameBlock } from './hookBlock';
@@ -385,7 +386,7 @@ function userItem(m: Message, names?: ReadonlyMap<string, string>): TimelineItem
     text: m.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n'),
     images,
     ...(note?.type === 'notice' ? { note: note.title, ...(note.tone ? { noteTone: note.tone } : {}) } : {}),
-    ...(warning && images.length > 0 ? { held: true as const } : {}),
+    ...(warning && images.length > 0 && !(warning.type === 'notice' && warning.title === DISK_SPACE.copy.notSaved) ? { held: true as const } : {}),
     ...(images.length > 0 && names ? { imageNames: images.map((p) => names.get(p) ?? baseName(p)) } : {}),
     ...(m.queued ? { queued: true as const, queuedAs: m.queuedAs ?? 'next', heldBy: m.heldBy ?? 'cli', ...(m.queuePosition !== undefined ? { queuePosition: m.queuePosition } : {}) } : {}),
     ...(m.delivered && !m.queued ? { delivered: true as const } : {}),
@@ -624,13 +625,20 @@ export function buildTimeline(stored: readonly Message[], working: boolean, summ
   const side: Side = { children, tasks };
   let lastTurn = -1;
   let lastClosed = -1;
-  groups.forEach((grp, i) => { if (!('synced' in grp)) { lastTurn = i; if (grp.closed) lastClosed = i; } });
+  // The newest group the agent wrote in: it only goes on after its open steps are over, so a still-open step before that was cut off, not running.
+  let lastReply = -1;
+  groups.forEach((grp, i) => {
+    if ('synced' in grp) return;
+    lastTurn = i;
+    if (grp.closed) lastClosed = i;
+    if (grp.msgs.some((m) => m.role === 'assistant')) lastReply = i;
+  });
   const replyModels = turnModels(groups);
   const out: TimelineItem[] = [];
   groups.forEach((grp, i) => {
     if ('synced' in grp) out.push(grp.synced);
     else {
-      const live = working && (i === lastTurn || (i > lastClosed && openCalls.size > 0 && [...openCalls.values()].includes(grp)));
+      const live = working && (i === lastTurn || (i > lastClosed && i >= lastReply && openCalls.size > 0 && [...openCalls.values()].includes(grp)));
       const items = groupItems(grp, live, working, side, taskMsgs, names, summaryLimits);
       out.push(...((!live && grp.prompt === null ? foldEmptyReply(items, grp.restart === true) : null) ?? withLead(items, grp.prompt === null, replyModels[i], live, grp.restart === true)));
       // ticket 1755: a turn the person typed that the agent did not act on says so, with Resend.

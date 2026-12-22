@@ -401,6 +401,27 @@ export class SessionStore {
   }
 
   /**
+   * Ticket 1869: moves a message the agent refused, or never got, out of the chat and into the outbox, as one write (the outbox row first), so
+   * its words are never in neither place. Only the person's own row of this chat; false = left alone. What the agent wrote after it answers
+   * something else: the driver asks for this only on a clear "not taken".
+   */
+  returnMessage(entry: OutboxEntry): boolean {
+    const row = this.db.prepare("SELECT 1 FROM messages WHERE id = ? AND session_id = ? AND role = 'user'").get(entry.id, entry.sessionId);
+    if (!row) return false;
+    this.db.exec('BEGIN');
+    try {
+      this.outboxAdd(entry);
+      const gone = this.db.prepare("DELETE FROM messages WHERE id = ? AND session_id = ? AND role = 'user'").run(entry.id, entry.sessionId).changes;
+      if (Number(gone) !== 1) { this.db.exec('ROLLBACK'); return false; }
+      this.db.exec('COMMIT');
+    } catch (err) {
+      this.db.exec('ROLLBACK');
+      throw err;
+    }
+    return true;
+  }
+
+  /**
    * One history page, oldest first: the `limit` newest messages before the cursor. The cursor is
    * (`beforeTs`, `beforeId`): with an id, messages at exactly `beforeTs` inserted before that message
    * still count, so equal timestamps never skip or repeat across pages. Served by messages_session_ts.

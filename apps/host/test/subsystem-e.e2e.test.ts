@@ -42,7 +42,7 @@ describe('subsystem E through the real host', () => {
     other.on('terminal.resized', (e) => resized.push(e));
     c.on('terminal.exit', (e) => exits.push(e));
     const r = await c.call('terminal.open', { terminalId: 't1', projectId: '11111111-1111-4111-8111-111111111111', cwd: dataDir, cols: 120, rows: 40 });
-    expect(r).toEqual({ terminalId: 't1', replay: '', replayEnd: 0, cols: 120, rows: 40, reattached: false });
+    expect(r).toEqual({ terminalId: 't1', replay: '', replayEnd: 0, cols: 120, rows: 40, reattached: false, streamId: expect.any(String) });
     expect(FakePty.spawned[0]?.req).toMatchObject({ cols: 120, rows: 40 });
     await c.call('terminal.write', { terminalId: 't1', data: 'ls\r' });
     expect(FakePty.spawned[0]?.written).toEqual(['ls\r']);
@@ -57,6 +57,11 @@ describe('subsystem E through the real host', () => {
     await waitFor(() => (exits.length ? true : undefined));
     expect(exits).toEqual([{ terminalId: 't1', exitCode: 0 }]);
     other.close();
+  });
+
+  it('ticket 1862: a write to a terminal the host does not know is a NotFound error, not a silent ok', async () => {
+    const c = await boot();
+    await expect(c.call('terminal.write', { terminalId: 'gone', data: 'x' })).rejects.toMatchObject({ code: RpcErrorCode.NotFound });
   });
 
   it('rejects invalid params before reaching the terminal service', async () => {
