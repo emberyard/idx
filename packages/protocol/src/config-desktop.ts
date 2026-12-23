@@ -10,6 +10,11 @@ import { ABOUT, COMPOSER, LAYOUT, NEEDS_YOU, RENDERER_DEV_PORT } from './config.
 // (idxPathsFromRoot) live in config.ts; only desktop-specific values are here.
 
 export const HOST_START_TIMEOUT_MS = 15_000;
+/**
+ * IDX-1890: a start on a loaded Mac can take far longer than one start timeout. A host that is still alive gets this many further waits
+ * (2 minutes in all) before it is replaced: killing it only starts the same slow start again.
+ */
+export const HOST_START_EXTRA_WAITS = 7;
 export const HOST_LOCK_POLL_MS = 100;
 export const HOST_PING_INTERVAL_MS = 5_000;
 export const HOST_PING_TIMEOUT_MS = 3_000;

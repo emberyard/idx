@@ -1,6 +1,6 @@
 import { EventEmitter } from 'node:events';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { HostSupervisor, type ChildLike, type SupervisorDeps } from './supervisor';
+import { HostSupervisor, type ChildLike, type SupervisorDeps, type SupervisorOptions } from './supervisor';
 
 type FakeChild = ChildLike & { signals: string[]; crash(code: number): void; fail(err: Error): void };
 
@@ -22,7 +22,7 @@ function fakeChild(pid: number): FakeChild {
   return child;
 }
 
-function setup(overrides: Partial<SupervisorDeps> = {}) {
+function setup(overrides: Partial<SupervisorDeps> = {}, opts: Partial<SupervisorOptions> = {}) {
   const children: FakeChild[] = [];
   let nextPid = 100;
   let clock = 0;
@@ -41,7 +41,7 @@ function setup(overrides: Partial<SupervisorDeps> = {}) {
     log: () => {},
     ...overrides,
   };
-  const sup = new HostSupervisor(deps, { baseMs: 500, maxMs: 30_000, stableResetMs: 60_000, pingIntervalMs: 5_000, pingMaxMisses: 3, stopGraceMs: 5_000, resumeGraceMs: 30_000, clockJumpMs: 30_000, suspendMaxAwakeMs: 120_000 });
+  const sup = new HostSupervisor(deps, { baseMs: 500, maxMs: 30_000, stableResetMs: 60_000, pingIntervalMs: 5_000, pingMaxMisses: 3, stopGraceMs: 5_000, resumeGraceMs: 30_000, clockJumpMs: 30_000, suspendMaxAwakeMs: 120_000, ...opts });
   return { sup, deps, children, command, tick: (ms: number) => { clock += ms; } };
 }
 
@@ -341,6 +341,22 @@ describe('HostSupervisor', () => {
     expect(children).toHaveLength(2);
     await vi.advanceTimersByTimeAsync(5_000);
     expect(children).toHaveLength(2);
+  });
+
+  it('IDX-1890: a slow start on a busy Mac is waited for, not killed; a start that never comes is still replaced', async () => {
+    let calls = 0;
+    const slow = setup({ waitForLock: async (pid) => { calls += 1; return calls < 5 || pid === undefined ? null : { pid, port: 4000 + pid, token: 't' }; } }, { startExtraWaits: 7 });
+    void slow.sup.start();
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(slow.children).toHaveLength(1);
+    await expect(slow.sup.ready()).resolves.toMatchObject({ token: 't' });
+    let never = 0;
+    const dead = setup({ waitForLock: async () => { never += 1; return null; } }, { startExtraWaits: 2 });
+    void dead.sup.start();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(never).toBe(3);
+    await vi.advanceTimersByTimeAsync(500);
+    expect(dead.children.length).toBeGreaterThan(1);
   });
 
   it('aborts the lockfile poll when the child dies before writing it', async () => {

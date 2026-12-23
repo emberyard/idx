@@ -4,7 +4,7 @@ import { useDismissedErrors } from './dismissedErrors';
 import { SANDBOX_NAMING } from '@idx/protocol/config';
 import { nameHintOf } from '@idx/protocol/name-hint';
 import type { AllChatsFilter } from '#config';
-import { CHAT_ACTIONS, FOCUS_KEYS, LIBRARY, OUTPUTS, SEND_AND_NEW, SHELL_MODE } from '#config';
+import { CHAT_ACTIONS, FOCUS_KEYS, LIBRARY, OUTPUTS, SEND_AND_NEW, SEND_LATENCY, SHELL_MODE } from '#config';
 import { AGENT_CHOICE_LABEL, CLOSE_MANY, EDIT_PROMPT, OUTSIDE_CHATS, PERMISSION_MODE_IDS, GLOSSARY, CLAUDE_CLI, OPENCODE_CLI, KIMI_CLI, FOLDER_DROP, PROJECT_CLOSE, GEMINI_CLI, GROK_CLI, GROK_ERRORS, CURSOR_CLI, LIFECYCLE, RENDERER, REWIND, SENDING, sendingCopyFor, SIDEBAR_NAV, START_OVER, STOPPED_ASK, LAST_USED, AGENT_PRESENCE, agyPermissionModes } from '#config';
 import { markChatSwitch } from '../obs/obs';
 import { normalizeProjectsTab, resolveSettingsTarget, type Reveal, type SettingsTarget } from '../settings/routes';
@@ -57,7 +57,7 @@ import { currentPlace, isStartPlace, moveTo, placeIsOpenable, recordPlace, stepT
 import { columnsFromSaved, columnsOf, columnsToSaved, reconcileColumns, visibleSlots, withChatInColumn, withoutColumn } from './columns';
 import type { BrowserSpec, CarriedChat, ClosedEntry, DiffTarget, Draft, IdxState, IdxStore, NavState, PaletteScope, RememberDraft, TerminalTab } from './store';
 import { SIGN_IN_SWITCH } from '@idx/protocol/config-start-failure';
-import { addOutgoing, dropArrived, loadFailedOutgoing, moveOutgoing, patchOutgoing, removeOutgoing, saveFailedOutgoing, type Outgoing } from './outgoing';
+import { addOutgoing, adoptFailedOutgoing, dropArrived, holdFailedOutgoing, loadFailedOutgoing, moveOutgoing, patchOutgoing, removeOutgoing, saveFailedOutgoing, type Outgoing } from './outgoing';
 import { newClientId } from '@idx/protocol/client-id';
 import { preloadBrowserView, preloadTerminalView } from '../app/lazySurfaces';
 import { focusAsk } from '../ui/focusPolicy';
@@ -459,6 +459,20 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     if (Object.keys(kept).length > 0) set((s) => ({ outgoing: { ...kept, ...s.outgoing } }));
     let last = get().outgoing;
     store.subscribe((s) => { if (s.outgoing !== last) { last = s.outgoing; saveFailedOutgoing(s.windowId, s.outgoing); } });
+    // ticket 1891: a window that came back with a new id takes over the messages its old self could not send. Not at once: other windows are opening too.
+    holdFailedOutgoing(get().windowId);
+    setTimeout(() => {
+      void adoptFailedOutgoing(get().windowId, (found) => {
+        set((s) => {
+          const outgoing = { ...s.outgoing };
+          for (const [chat, list] of Object.entries(found)) {
+            const have = new Set((outgoing[chat] ?? []).map((o) => o.id));
+            outgoing[chat] = [...list.filter((o) => !have.has(o.id)), ...(outgoing[chat] ?? [])];
+          }
+          return { outgoing };
+        });
+      }).catch(() => { /* the lists stay where they are; the next start tries again */ });
+    }, SEND_LATENCY.adoptFailedAfterMs);
     // ticket 1874: a bubble that did not seem to go (the connection dropped) but whose row is in the chat leaves.
     store.subscribe((s, was) => {
       if (s.messages === was.messages || !Object.values(s.outgoing).some((list) => list.some((o) => o.state === 'failed'))) return;
