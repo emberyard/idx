@@ -941,6 +941,8 @@ export const NoticePart = z.object({
   detail: z.string().optional(),
   tone: z.enum(['info', 'warning', 'error']).optional(),
   taskId: z.string().optional(),
+  /** IDX-1886: `/clear` started a new conversation here: a divider, and the context figures before it no longer apply. */
+  cleared: z.boolean().optional(),
   /** IDX-1886: a background task's end: its previous process left it behind / it was a sub-agent. */
   orphan: z.boolean().optional(),
   agent: z.boolean().optional(),

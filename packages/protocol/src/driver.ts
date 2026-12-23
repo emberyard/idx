@@ -84,7 +84,8 @@ export interface NoticePartShape {
   type: 'notice';
   kind: 'task_done' | 'compact' | 'hook' | 'limit' | 'info' | 'stopped';
   title: string;
-  /** IDX-1886: see NoticePart.orphan / agent. */
+  /** IDX-1886: see NoticePart.cleared / orphan / agent. */
+  cleared?: boolean | undefined;
   orphan?: boolean | undefined;
   agent?: boolean | undefined;
   detail?: string | undefined;
@@ -292,6 +293,8 @@ export type DriverEvents = {
   turnUsage: [LiveUsage];
   /** IDX-1595: one model reply's own usage as the CLI streams it (Claude: every `assistant` message, main thread or helper). Optional; a message streams on several lines, so the same `messageId` repeats and the last, largest figure wins in the ledger. */
   apiUsage: [ApiUsage];
+  /** IDX-1886: the CLI says a turn is still going (a long tool's heartbeat, a helper's retry). Optional. */
+  alive: [];
   /** IDX-78: the CLI's own usage report (Claude `rate_limit_event.rate_limit_info`, passed as received). Optional. */
   usage: [unknown];
   /** IDX-78: the CLI's account (Claude SDK `accountInfo()`: email, organization, subscriptionType…; never a token). Optional. */

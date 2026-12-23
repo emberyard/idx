@@ -194,6 +194,8 @@ export class TranscriptMapper {
         this.#streamMessageId = undefined;
         return [...closed, ...this.#activity.clearActivity(), { kind: 'result', result: msg }];
       }
+      // IDX-1886: a failed sign-in refresh is the same thing as a refused reply: the sign-in notice. Its `output` lines are never kept.
+      case 'auth_status': return msg.error !== undefined && !msg.isAuthenticating ? [{ kind: 'assistantError', code: 'authentication_failed' }] : [];
       case 'prompt_suggestion': return typeof msg.suggestion === 'string' && msg.suggestion.trim() !== '' ? [{ kind: 'suggestion', text: msg.suggestion.trim() }] : [];
       default: return [];
     }

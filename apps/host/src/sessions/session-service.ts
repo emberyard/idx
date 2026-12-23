@@ -4910,6 +4910,8 @@ export class SessionService {
         this.apply(sessionId, { type: 'compactionChanged', run: entry.run, on: activity.kind === 'compacting' });
         this.emit(sessionId, { type: 'activity', activity });
       }),
+      // IDX-1886: a heartbeat is proof of life for the status line and the Stuck rules. No row.
+      on('alive', () => { this.store.updateSession(sessionId, { lastEventAt: this.deps.now() }); this.emit(sessionId, { type: 'alive' }); }),
       on('turnUsage', (usage) => { this.emit(sessionId, { type: 'turn_usage', usage }); }),
       on('apiUsage', (u) => { this.recordApiUsage(sessionId, u); }),
       // IDX-401: the CLI's predicted next messages, shown as chips only while the Labs switch is on for this project (checked now, not at chat start).

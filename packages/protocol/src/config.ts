@@ -11226,6 +11226,20 @@ export const CHAT_SETTINGS = {
   modelAuto: (who: string): string => `Chosen by ${who}`,
 } as const;
 
+/** IDX-1886: the divider a `/clear` leaves. The CLI starts a new conversation; what is on screen stays. */
+export const CLEARED_ROW = {
+  title: 'Conversation cleared',
+  detail: 'Claude starts fresh from here. Earlier messages stay on screen, but it no longer has them.',
+} as const;
+
+/** IDX-1886: the CLI says it could not save (`session_writes_lost`): the disk or the quota is full. */
+export const WRITES_LOST = {
+  title: (code: string, transcript: boolean): string =>
+    `${code === 'EDQUOT' ? 'Your disk quota is reached' : 'Your disk is full'}: ${transcript ? 'part of this chat was not saved' : 'Claude could not save its settings'}`,
+  detail: (transcript: boolean): string =>
+    `Free some space, then carry on. ${transcript ? 'What was written while it was full is missing from the saved chat, so a resume may not have it.' : 'A change made while it was full may be gone next time.'}`,
+} as const;
+
 /** IDX-1886: how much of a structured tool result is kept beside its text (see `KEPT_RESULTS` in the Claude adapter). */
 export const KEPT_RESULT = { rows: 20, textChars: 300 } as const;
 
@@ -11717,6 +11731,8 @@ export const CROSS_ORG_NOTE = {
  * IDX-62: agent activity (subagents, background tasks, context, compaction, retries, limits, hook messages).
  */
 export const AGENT_ACTIVITY = {
+  /** IDX-1886: a helper's line while the API call behind it is being retried (the CLI's `subagent_retry`). */
+  retryLine: (attempt: number, max: number): string => `Retrying · attempt ${attempt} of ${max}`,
   /** SDK tool names that start a subagent (renamed Task → Agent; both are matched). */
   subagentTools: ['Agent', 'Task'],
   /** getContextUsage detail after each turn: 'summary' answers from the last response's usage, no extra API calls. */
