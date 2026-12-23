@@ -21,6 +21,23 @@ describe('TranscriptMapper — user + stream', () => {
     expect(parts(mk().handle(toolResult('toolu_p', 'ok', { toolUseResult: { structuredPatch: [] } })))).not.toHaveProperty('data');
     expect(parts(mk().handle(toolResult('toolu_big', 'x', { toolUseResult: { tasks: ['x'.repeat(9000)] } })))).not.toHaveProperty('data');
   });
+  it('IDX-1885: the scheduler tools\' structured results are kept by tool name, picked to the fields the app reads', () => {
+    const run = (name: string, out: unknown) => {
+      const m = mk();
+      m.handle(assistant(`msg_${name}`, { type: 'tool_use', id: `toolu_${name}`, name, input: {} }));
+      const evs = m.handle(toolResult(`toolu_${name}`, 'x', { toolUseResult: out }));
+      const tool = evs.find((e) => e.kind === 'message' && e.message.role === 'tool') as { message: { parts: Array<{ data?: unknown }> } };
+      return tool.message.parts[0]!.data;
+    };
+    expect(run('CronCreate', { id: '026785b6', humanSchedule: '41 22 23 12 *', recurring: false, durable: false, nextFireAt: 1798045860000, otherOneShots: [{ id: 'a', humanSchedule: 'x', prompt: 'long' }] }))
+      .toEqual({ id: '026785b6', humanSchedule: '41 22 23 12 *', recurring: false, nextFireAt: 1798045860000 });
+    expect(run('CronCreate', { id: 'e0378e3e', humanSchedule: 'Every day at 8:53 PM', recurring: true, nextFireAt: 1, maxAgeMs: 0 })).toHaveProperty('maxAgeMs', 0);
+    expect(run('CronDelete', { id: '026785b6' })).toEqual({ id: '026785b6' });
+    expect(run('CronList', { jobs: [{ id: 'j1', cron: '13 9 * * *', humanSchedule: 'Every day at 9:13 AM', prompt: 'p'.repeat(20000), recurring: true, durable: false, nextFireAt: 5 }] }))
+      .toEqual({ jobs: [{ id: 'j1', cron: '13 9 * * *', humanSchedule: 'Every day at 9:13 AM', recurring: true, nextFireAt: 5 }] });
+    expect(run('ScheduleWakeup', { scheduledFor: 99, clampedDelaySeconds: 60, wasClamped: true })).toEqual({ scheduledFor: 99, clampedDelaySeconds: 60 });
+    expect(run('Read', { id: 'x', nextFireAt: 1 })).toBeUndefined();
+  });
   it('flags errored tool results', () => {
     expect(mk().handle(toolResult('toolu_2', 'nope', { isError: true }))).toContainEqual({ kind: 'toolResult', id: 'toolu_2', isError: true, toolUseResult: undefined });
   });
