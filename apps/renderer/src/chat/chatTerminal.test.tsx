@@ -27,8 +27,13 @@ afterEach(() => { usePrefs.getState().update({ ...DEFAULT_PREFS }); });
 
 describe('IDX-293: Same as last time (actions)', () => {
   const claudeSession = (p: { projectId: string; kind: string }, id = 'n1') => makeSession({ id, projectId: p.projectId, kind: p.kind as 'claude' });
+  it('ticket 1893: with nothing picked in Settings, one terminal chat never sends the next New chat to the terminal', () => {
+    rememberSurface('p1', 'terminal');
+    expect(surfaceForProject('p1')).toBe('chat');
+  });
   it('a project last used in Terminal opens its next new chat as a terminal; switching back makes the next one a chat', async () => {
     const client = createFakeHost({ 'session.create': (p) => claudeSession(p), 'session.returnToChat': () => makeSession({ id: 'n1', projectId: 'p1' }) });
+    usePrefs.getState().update({ chatSurface: 'last', chatSurfaceChosen: true });
     const store = createIdxStore('w1', base);
     const actions = createActions(client, store);
     expect(surfaceForProject('p1')).toBe('chat'); // no history

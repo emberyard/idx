@@ -133,7 +133,7 @@ export interface Prefs {
   geminiSignIn: Record<string, GeminiSignIn>;
   /** ticket 115 / ticket 293: Settings ▸ General ▸ Open new chats as (Chat, Terminal, or Same as last time). */
   chatSurface: OpenMode;
-  /** ticket 293: the user picked chatSurface in Settings (an older build's stored Chat is only its default, so it migrates to Same as last time). */
+  /** ticket 293: the user picked chatSurface in Settings (a Chat or Same as last time nobody picked is only a default, so it becomes today's default). */
   chatSurfaceChosen: boolean;
   /** ticket 115 / ticket 293: a project's own rule (absent = the Settings default). */
   chatSurfaceByProject: Record<string, OpenMode>;
@@ -344,7 +344,7 @@ export function migrateLinkMode(stored: unknown, chosen: boolean): OpenLinkMode 
 /** ticket 293: an explicit pick (or a stored Terminal, which could only have been picked) stays; anything else is the new default. */
 export function migrateOpenMode(stored: unknown, chosen: boolean): OpenMode {
   if (!isOpenMode(stored)) return OPEN_MODE.default;
-  if (stored === 'chat' && !chosen) return OPEN_MODE.default;
+  if (stored !== 'terminal' && !chosen) return OPEN_MODE.default; // ticket 1893: "same as last time" nobody picked is not a choice
   return stored;
 }
 

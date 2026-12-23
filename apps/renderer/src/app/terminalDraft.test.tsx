@@ -74,13 +74,13 @@ describe('ticket 423: a new Claude terminal chat is a draft until Start', () => 
     actions.dispose();
   });
 
-  it('"Write in the chat instead" turns the draft into the composer, still nothing created; a Gemini account never gets the card', async () => {
+  it('the Chat side of the switch turns the draft into the composer, still nothing created; a Gemini account never gets the card', async () => {
     setProjectSurface('p1', 'terminal');
     const client = createFakeHost({});
     const { user, store } = renderWithIdx(<ChatView />, { client, state: { ...base } });
     const actions = createActions(client, store);
     await actions.newSession();
-    await user.click(await screen.findByRole('button', { name: 'Write in the chat instead' }));
+    await user.click(await screen.findByRole('radio', { name: 'Chat' }));
     expect(screen.queryByTestId('terminal-draft')).not.toBeInTheDocument();
     expect(await screen.findByLabelText('Message')).toBeInTheDocument();
     expect(created(client)).toBe(0);

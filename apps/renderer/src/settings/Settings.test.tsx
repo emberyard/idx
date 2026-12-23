@@ -71,18 +71,18 @@ describe('Settings', () => {
     expect(screen.getByRole('group', { name: 'Stop the running reply' })).toHaveTextContent('⌘.');
     expect(screen.getByRole('group', { name: 'Close the open layer. With none open, send queued messages together. With nothing queued, stop the reply only if "Stop with a single Esc" is on' })).toHaveTextContent('Esc');
   });
-  it('IDX-293: New chats open as offers Chat, Terminal and Same as last time (default); a pick is stored as chosen', async () => {
-    usePrefs.getState().update({ chatSurface: 'last', chatSurfaceChosen: false });
+  it('IDX-293: New chats open as offers Chat, Terminal and Same as last time; Chat is the default; a pick is stored as chosen', async () => {
+    usePrefs.getState().update({ chatSurface: 'chat', chatSurfaceChosen: false });
     const { user } = renderWithIdx(ui, { state: { view: 'settings' } });
-    await user.click(screen.getByRole('button', { name: 'New chats open as: Same as last time' }));
+    await user.click(screen.getByRole('button', { name: 'New chats open as: Chat' }));
     const items = screen.getAllByRole('menuitemcheckbox');
     expect(items.map((t) => t.textContent)).toEqual(['Chat', 'Terminal', 'Same as last time']);
-    expect(screen.getByRole('menuitemcheckbox', { name: 'Same as last time' })).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByRole('menuitemcheckbox', { name: 'Chat' })).toHaveAttribute('aria-checked', 'true');
     await user.click(screen.getByRole('menuitemcheckbox', { name: 'Terminal' }));
     expect(usePrefs.getState()).toMatchObject({ chatSurface: 'terminal', chatSurfaceChosen: true });
     expect(document.querySelector('[data-setting-key="chatSurface"] [data-changed-dot]')).not.toBeNull();
     await user.click(screen.getByRole('button', { name: 'Reset to default: New chats open as' }));
-    expect(usePrefs.getState()).toMatchObject({ chatSurface: 'last', chatSurfaceChosen: false });
+    expect(usePrefs.getState()).toMatchObject({ chatSurface: 'chat', chatSurfaceChosen: false });
   });
   it('IDX-1247: the editor setting starts at System default with the installed editors after it; only a pick sets an editor', async () => {
     vi.mocked(pm().listEditors).mockResolvedValue(['cursor', 'vscode', 'zed']);

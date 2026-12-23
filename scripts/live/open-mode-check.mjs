@@ -4,7 +4,7 @@
 //   node scripts/live/open-mode-check.mjs [outDir]
 //
 // A hidden scratch IDX Dev with a fake claude (scripts/live/fake-claude-sdk.mjs); never the user's data, Keychain, CLIs or screen.
-// "Same as last time" (the default for how new chats open, Settings > General > Open new chats as):
+// "Same as last time" (a pick since ticket 1893; the default is Chat. Settings > General > Open new chats as):
 //   1. A project with no history: New chat is the chat view (a draft), no terminal.
 //   2. Start one in the Claude terminal: the project now remembers Terminal; the next New chat in it is a terminal
 //      (a new chat, the first one untouched).
@@ -109,8 +109,12 @@ try {
   await until('alpha in sidebar', listed('alpha', alpha.id), 10000);
 
   // 1. no history
-  await until('default open rule', async () => { const s = (await prefs()).chatSurface; return s === undefined || s === 'last' ? true : null; }, 4000);
-  check('no history: the default rule is Same as last time', (await prefs()).chatSurface === undefined || (await prefs()).chatSurface === 'last', (await prefs()).chatSurface);
+  check('ticket 1893: nothing picked, so the rule is Chat', ((await prefs()).chatSurface ?? 'chat') === 'chat', (await prefs()).chatSurface);
+  // The rest checks "Same as last time", which is a pick since ticket 1893: store it the way Settings does, then reload the window.
+  await M.eval(`localStorage.setItem('idx.prefs', JSON.stringify({ ...JSON.parse(localStorage.getItem('idx.prefs') || '{}'), chatSurface: 'last', chatSurfaceChosen: true })); setTimeout(() => location.reload(), 50); 0`);
+  await sleep(1500);
+  await until('window back', () => M.eval(`!!window.__idxTest`).catch(() => null), 20000);
+  await until('alpha in sidebar again', listed('alpha', alpha.id), 10000);
   check('no history: New chat opens the chat view', (await newChatIn(alpha.id)) && (await until('draft', async () => (await surface()) === 'chat', 8000).catch(() => false)) === true);
   check('no history: no session yet (a draft)', (await claudeChats()).length === 0);
 

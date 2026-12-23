@@ -41,16 +41,17 @@ describe('chat width (ticket 231)', () => {
 
 describe('open mode: Same as last time (IDX-293)', () => {
   const base = { chatSurface: 'last' as const, chatSurfaceByProject: {}, lastSurfaceByProject: {} };
-  it('is the default for a new install', () => {
-    expect(DEFAULT_PREFS.chatSurface).toBe('last');
-    expect(sanitizePrefs({}).chatSurface).toBe('last');
+  it('ticket 1893: a new install opens the message box', () => {
+    expect(DEFAULT_PREFS.chatSurface).toBe('chat');
+    expect(sanitizePrefs({}).chatSurface).toBe('chat');
   });
-  it('migration: a stored Terminal stays; a stored Chat nobody picked becomes Same as last time; a picked Chat stays', () => {
+  it('migration: a stored Terminal stays; a stored Same as last time nobody picked becomes Chat (ticket 1893); a picked one stays', () => {
     expect(sanitizePrefs({ chatSurface: 'terminal' })).toMatchObject({ chatSurface: 'terminal', chatSurfaceChosen: true });
-    expect(sanitizePrefs({ chatSurface: 'chat' }).chatSurface).toBe('last');
+    expect(sanitizePrefs({ chatSurface: 'chat' }).chatSurface).toBe('chat');
     expect(sanitizePrefs({ chatSurface: 'chat', chatSurfaceChosen: true }).chatSurface).toBe('chat');
-    expect(sanitizePrefs({ chatSurface: 'last' }).chatSurface).toBe('last');
-    expect(sanitizePrefs({ chatSurface: 'bogus' }).chatSurface).toBe('last');
+    expect(sanitizePrefs({ chatSurface: 'last' }).chatSurface).toBe('chat');
+    expect(sanitizePrefs({ chatSurface: 'last', chatSurfaceChosen: true }).chatSurface).toBe('last');
+    expect(sanitizePrefs({ chatSurface: 'bogus' }).chatSurface).toBe('chat');
   });
   it('migration keeps per-project rules and memory, drops junk', () => {
     const p = sanitizePrefs({ chatSurfaceByProject: { a: 'terminal', b: 'chat', c: 'last', d: 'x' }, lastSurfaceByProject: { a: 'terminal', b: 'last', c: 3 } });
@@ -75,7 +76,7 @@ describe('open mode: Same as last time (IDX-293)', () => {
     expect(resolveSurface({ chatSurface: 'terminal', chatSurfaceByProject: {}, lastSurfaceByProject: { p1: 'chat' } }, 'p1')).toEqual({ surface: 'terminal', source: 'setting' });
   });
   it('rememberSurface and setProjectSurface persist to storage and survive a reload', () => {
-    usePrefs.getState().update({ ...DEFAULT_PREFS });
+    usePrefs.getState().update({ ...DEFAULT_PREFS, chatSurface: 'last', chatSurfaceChosen: true });
     rememberSurface('p9', 'terminal');
     expect(surfaceForProject('p9')).toBe('terminal');
     setProjectSurface('p8', 'last');

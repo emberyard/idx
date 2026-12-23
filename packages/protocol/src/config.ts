@@ -12937,7 +12937,7 @@ export const CLI_CHIP = {
   fixedNoAccounts: 'Add another account of this agent in Settings to be able to move it.',
   /** ⌥⌘T Start card: a CLI that cannot start as a terminal chat today is listed with this tag and reason, never turned into a chat silently. */
   chatViewOnlyTag: 'Chat view only',
-  chatViewOnly: (cli: string): string => (cli === 'Gemini' ? GEMINI_TERMINAL_START.reason : `${cli} has no terminal chat here yet. Use \u201cWrite in the chat instead\u201d to chat with it.`),
+  chatViewOnly: (cli: string): string => (cli === 'Gemini' ? GEMINI_TERMINAL_START.reason : `${cli} has no terminal chat here yet. Pick Chat above to chat with it.`),
 } as const;
 
 /**
@@ -12955,8 +12955,6 @@ export const TERMINAL_START_CLIS: Record<AgentChoice, boolean> = { claude: true,
 export const GEMINI_TERMINAL_START = {
   tag: 'Chat view only',
   reason: 'Gemini names its own chat, so a chat started in its terminal could not be reopened. Chat with Gemini here, then use Chat | Terminal after the first reply.',
-  /** The one line on the Start card. */
-  card: 'Gemini is chat view only: it names its own chat. Open it in a terminal after its first reply.',
 } as const;
 
 /**
@@ -15990,8 +15988,8 @@ export const DETAIL_LEVEL = {
 export type OpenModeId = 'chat' | 'terminal' | 'last';
 export const OPEN_MODE = {
   ids: ['chat', 'terminal', 'last'] as readonly OpenModeId[],
-  /** Unset users get this. An explicit Chat or Terminal pick stays as it was. */
-  default: 'last' as OpenModeId,
+  /** Unset users get this: a new chat has a box to type in (IDX-1893; it was `last`, so one terminal chat sent every later New chat there). A pick made in Settings stays. */
+  default: 'chat' as OpenModeId,
   /** A project with no history under "same as last time" opens as this. */
   fallback: 'chat' as 'chat' | 'terminal',
   labels: { chat: 'Chat', terminal: 'Terminal', last: 'Same as last time' } as Readonly<Record<OpenModeId, string>>,
@@ -16161,10 +16159,11 @@ export const TERMINAL_DRAFT = {
   copy: {
     /** ticket 476: ⌥⌘T. The CLI chip says which CLI; the title names the surface. */
     title: 'New chat in terminal',
-    hint: (cli: string): string => `Runs the ${cli} agent in a terminal. Nothing is created until you start. Press Enter or Start.`,
+    hint: (cli: string): string => `Opens ${cli} in a real terminal. You type your message there.`,
+    /** IDX-1893: the switch at the end of the title row. */
+    surface: 'Start this chat in',
     start: 'Start',
     starting: 'Starting…',
-    useChat: 'Write in the chat instead',
   },
 } as const;
 

@@ -155,11 +155,13 @@ describe('ticket 472 / ticket 476: the Start card only offers agents that can st
     await user.click(menu.querySelector<HTMLElement>('[data-harness-row="grok"]')!);
     expect(store.getState().draft.profileId).toBe('grok');
     expect(store.getState().draft.surface).toBe('terminal'); // still the terminal Start card
-    expect(screen.getByTestId('terminal-draft')).toHaveTextContent('Runs the Grok agent in a terminal');
+    expect(screen.getByTestId('terminal-draft')).toHaveTextContent('Opens Grok in a real terminal');
   });
-  it('the card says in one line that Gemini is chat view only', () => {
+  it('ticket 1893: the card says one line, and nothing about agents that are not chosen', () => {
     renderWithIdx(<TerminalDraftStart />, { client: host(CLAUDE), state: draftState('personal', { surface: 'terminal' }) as never });
-    expect(screen.getByTestId('terminal-draft-gemini')).toHaveTextContent(GEMINI_TERMINAL_START.card);
+    expect(screen.getByTestId('terminal-draft')).toHaveTextContent('Opens Claude in a real terminal. You type your message there.');
+    expect(screen.getByTestId('terminal-draft')).not.toHaveTextContent(/Gemini|trust/);
+    expect(screen.getByRole('radio', { name: 'Terminal' })).toHaveAttribute('aria-checked', 'true');
   });
 });
 

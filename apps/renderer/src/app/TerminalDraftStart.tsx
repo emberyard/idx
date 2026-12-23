@@ -1,4 +1,4 @@
-import { AGENT_CHOICE_LABEL, GEMINI_TERMINAL_START, TERMINAL_DRAFT, TERMINAL_START } from '#config';
+import { AGENT_CHOICE_LABEL, OPEN_MODE, TERMINAL_DRAFT } from '#config';
 import { TerminalSquare } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { StartToolbar } from '../composer/pickers/StartToolbar';
@@ -7,7 +7,7 @@ import { cn } from '../lib/cn';
 import { useReadingWidth } from '../lib/readingWidth';
 import { useActions, useIdx } from '../store/context';
 import { agentChoiceOf, canStartInTerminal } from '../store/profiles';
-import { Button } from '../ui';
+import { Segmented } from '../ui';
 import { SwitchNote } from '../composer/SwitchNote';
 import { StartFailure } from '../startfailure/StartFailure';
 import { setDraftStartFailure, useDraftStartFailure } from '../startfailure/failedStarts';
@@ -29,7 +29,6 @@ export function TerminalDraftStart() {
   const actions = useActions();
   const focus = useIdx((s) => s.composerFocus);
   const cli = useIdx((s) => { const p = s.profiles.find((x) => x.id === s.draft.profileId); return AGENT_CHOICE_LABEL[p ? agentChoiceOf(p) : 'claude']; });
-  const hasGemini = useIdx((s) => s.profiles.some((p) => p.provider === 'gemini' && agentChoiceOf(p) === 'gemini'));
   const [busy, setBusy] = useState(false);
   const startRef = useRef<HTMLButtonElement>(null);
   const failure = useDraftStartFailure((s) => s.message);
@@ -50,16 +49,17 @@ export function TerminalDraftStart() {
     <div data-testid="terminal-draft" className={cn('mx-auto flex w-full flex-col px-gutter pb-4 text-left', width)}>
       <ContextStrip sessionId={null} />
       <div className="composer-surface flex flex-col">
-        <div className="flex min-h-[calc(var(--idx-size-spacing)*19.5)] flex-col gap-1 ps-6 pe-3.5 pt-5">
-          <p className="flex items-center gap-2 text-read font-medium text-foreground"><TerminalSquare aria-hidden className="size-icon" />{TERMINAL_DRAFT.copy.title}</p>
-          <p className="type-meta text-muted-foreground">{TERMINAL_DRAFT.copy.hint(cli)}</p>
+        <div className="flex min-h-[calc(var(--idx-size-spacing)*19.5)] flex-wrap items-start justify-between gap-3 ps-6 pe-3.5 pt-5">
+          <div className="flex min-w-0 flex-col gap-1">
+            <p className="flex items-center gap-2 text-read font-medium text-foreground"><TerminalSquare aria-hidden className="size-icon" />{TERMINAL_DRAFT.copy.title}</p>
+            <p className="type-meta text-muted-foreground">{TERMINAL_DRAFT.copy.hint(cli)}</p>
+          </div>
+          <Segmented label={TERMINAL_DRAFT.copy.surface} value="terminal" onValueChange={(v) => { if (v === 'chat') actions.switchDraftToChat(); }}
+            options={[{ value: 'chat', label: OPEN_MODE.labels.chat }, { value: 'terminal', label: OPEN_MODE.labels.terminal }]} />
         </div>
         <StartToolbar onOpen={start} busy={busy} openRef={startRef} testId="terminal-draft-start" label={busy ? TERMINAL_DRAFT.copy.starting : undefined} />
       </div>
       <SwitchNote />
-      <p data-testid="terminal-draft-trust" className="px-6 pt-2 type-meta text-muted-foreground">{TERMINAL_START.copy.trustNote}</p>
-      {hasGemini ? <p data-testid="terminal-draft-gemini" className="px-6 pt-1 type-meta text-muted-foreground">{GEMINI_TERMINAL_START.card}</p> : null}
-      <div className="px-4 pt-1"><Button size="sm" variant="quiet" onClick={() => actions.switchDraftToChat()}>{TERMINAL_DRAFT.copy.useChat}</Button></div>
     </div>
   );
 }
