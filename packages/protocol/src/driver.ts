@@ -69,6 +69,9 @@ export interface TaskPartShape {
   exitUnknown?: boolean | undefined;
   /** IDX-237: see TaskPart.workflow. */
   workflow?: WorkflowFactsShape | undefined;
+  /** IDX-1886: see TaskPart.monitor / persistent. */
+  monitor?: boolean | undefined;
+  persistent?: boolean | undefined;
 }
 export interface WorkflowFactsShape {
   name?: string | undefined;
@@ -81,6 +84,9 @@ export interface NoticePartShape {
   type: 'notice';
   kind: 'task_done' | 'compact' | 'hook' | 'limit' | 'info' | 'stopped';
   title: string;
+  /** IDX-1886: see NoticePart.orphan / agent. */
+  orphan?: boolean | undefined;
+  agent?: boolean | undefined;
   detail?: string | undefined;
   tone?: 'info' | 'warning' | 'error' | undefined;
   taskId?: string | undefined;

@@ -888,6 +888,9 @@ export const TaskPart = z.object({
     transcriptDir: z.string().optional(),
     scriptPath: z.string().optional(),
   }).optional(),
+  /** IDX-1886: started by the Monitor tool; `persistent` = it runs until the session ends (the tool's own result says so). */
+  monitor: z.boolean().optional(),
+  persistent: z.boolean().optional(),
   /** IDX-398: a job a shell command left running (`… &`); IDX found it in the command and watches its process, the agent does not track it. */
   detached: z.boolean().optional(),
   /** IDX-398: the detached job's process id (printed by the call, or matched by command and start time). */
@@ -938,6 +941,9 @@ export const NoticePart = z.object({
   detail: z.string().optional(),
   tone: z.enum(['info', 'warning', 'error']).optional(),
   taskId: z.string().optional(),
+  /** IDX-1886: a background task's end: its previous process left it behind / it was a sub-agent. */
+  orphan: z.boolean().optional(),
+  agent: z.boolean().optional(),
   /** IDX-227 rewind: the other branch (the chat this one was rewound from, or the new chat), so it stays one click away. */
   linkSessionId: z.string().optional(),
   linkLabel: z.string().optional(),

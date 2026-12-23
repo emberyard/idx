@@ -313,6 +313,17 @@ export class ActivityMapper {
     })];
   }
 
+  /** IDX-1886: what a background `Bash` or a `Monitor` call answered with, joined to the task row it started. */
+  startFacts(toolName: string | undefined, data: unknown): ActivityEvent[] {
+    if (!isObj(data) || (toolName !== 'Bash' && toolName !== 'Monitor')) return [];
+    const id = str(toolName === 'Bash' ? data.backgroundTaskId : data.taskId);
+    const known = id ? this.#tasks.get(id) : undefined;
+    if (!known) return [];
+    if (toolName === 'Monitor') return [this.#put({ ...known, monitor: true, ...(data.persistent === true ? { persistent: true } : {}) })];
+    const outputFile = str(data.backgroundOutputPath);
+    return outputFile ? [this.#put({ ...known, outputFile })] : [];
+  }
+
   #taskNotification(m: Obj): ActivityEvent[] {
     const t = this.#task(m);
     if (!t || m.skip_transcript === true) return [];
@@ -338,6 +349,9 @@ export class ActivityMapper {
         // IDX-926: the row carries the whole reply (up to BACKGROUND_REPLY.maxChars), not the 240-character card summary.
         ...(part.description || summary ? { detail: summary ? clip(summary, BACKGROUND_REPLY.maxChars) : part.description } : {}),
         tone: status === 'failed' ? 'error' : 'info',
+        // IDX-1886: said by fields, so the chat does not have to read the CLI's sentence.
+        ...(m.reason === 'worker_restart' || m.reason === 'unfinished_at_resume' ? { orphan: true } : {}),
+        ...(part.taskType === 'local_agent' ? { agent: true } : {}),
       } });
     }
     return out;

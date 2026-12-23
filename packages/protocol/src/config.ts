@@ -11226,6 +11226,9 @@ export const CHAT_SETTINGS = {
   modelAuto: (who: string): string => `Chosen by ${who}`,
 } as const;
 
+/** IDX-1886: how much of a structured tool result is kept beside its text (see `KEPT_RESULTS` in the Claude adapter). */
+export const KEPT_RESULT = { rows: 20, textChars: 300 } as const;
+
 /**
  * ticket 243: the agent's own checklist. Claude's task tools (tools-reference, read 15 Oct 2026: TaskCreate / TaskGet / TaskList /
  * TaskUpdate, "Permission required: No"; TodoWrite instead when CLAUDE_CODE_ENABLE_TASKS=0) and Gemini's `write_todos` (geminicli.com

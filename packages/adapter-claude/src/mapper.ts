@@ -3,7 +3,7 @@ import type {
   SDKSystemMessage, SDKUserMessage, SDKUserMessageReplay, SlashCommand,
 } from '@anthropic-ai/claude-agent-sdk';
 import type { DriverMessage, InitInfo, Part } from '@idx/protocol/driver';
-import { CHECKLIST, SCHEDULED_WORK } from '@idx/protocol/config';
+import { CHECKLIST, KEPT_RESULT, SCHEDULED_WORK } from '@idx/protocol/config';
 import { ActivityMapper, type ActivityEvent } from './activity.js';
 
 export type MapperEvent =
@@ -65,17 +65,52 @@ export const KEPT_RESULTS: Readonly<Record<string, readonly string[]>> = {
   [SCHEDULED_WORK.tools.remove]: ['id', 'endedLoopWakeup'],
   [SCHEDULED_WORK.tools.list]: ['jobs'],
   [SCHEDULED_WORK.tools.wakeup]: ['scheduledFor', 'clampedDelaySeconds', 'stopped'],
+  // IDX-1886. Never a command, its output or file contents: they can hold secrets and are already in the row's text.
+  Bash: ['backgroundTaskId', 'backgroundOutputPath', 'timedOutAfterMs', 'backgroundedByUser'],
+  Monitor: ['taskId', 'timeoutMs', 'persistent'],
+  TaskStop: ['task_id', 'task_type'],
+  AskUserQuestion: ['answers', 'response'],
+  ReportFindings: ['count', 'level', 'findings'],
+  ProposeGoal: ['condition', 'askUser'],
+  WebSearch: ['results'],
 };
-/** Fields kept of each row of a kept list (`CronList { jobs }`): never the prompt, which can be long. */
-const KEPT_ROW_FIELDS: readonly string[] = ['id', 'cron', 'humanSchedule', 'recurring', 'nextFireAt'];
+/** Fields kept of each row of a kept list: never a job's prompt or a finding's long scenario. */
+const KEPT_ROW_FIELDS: Readonly<Record<string, readonly string[]>> = {
+  jobs: ['id', 'cron', 'humanSchedule', 'recurring', 'nextFireAt'],
+  findings: ['file', 'line', 'short_summary', 'summary', 'severity', 'verdict', 'outcome'],
+};
 const pick = (from: Obj, fields: readonly string[]): Obj => Object.fromEntries(fields.flatMap((f) => (from[f] === undefined ? [] : [[f, from[f]]])));
+const clip = (row: Obj): Obj => Object.fromEntries(Object.entries(row).map(([k, v]) => [k, typeof v === 'string' ? v.slice(0, KEPT_RESULT.textChars) : v]));
+
+/** A search's pages, as title + address, out of the `results` blocks (the model's own prose between them is left out). */
+function searchLinksOf(results: unknown): Array<{ title: string; url: string }> {
+  if (!Array.isArray(results)) return [];
+  return results.flatMap((r) => (isObj(r) && Array.isArray(r.content) ? r.content : []))
+    .flatMap((l) => (isObj(l) && typeof l.title === 'string' && typeof l.url === 'string' ? [{ title: l.title.slice(0, KEPT_RESULT.textChars), url: l.url }] : []))
+    .slice(0, KEPT_RESULT.rows);
+}
+
+function shaped(name: string, fields: readonly string[], result: Obj): Obj | undefined {
+  if (name === 'WebSearch') {
+    const links = searchLinksOf(result.results);
+    return links.length > 0 ? { links } : undefined;
+  }
+  // A command that ran in front has nothing here the app reads.
+  if (name === 'Bash' && result.backgroundTaskId === undefined && result.timedOutAfterMs === undefined) return undefined;
+  const kept = pick(result, fields);
+  for (const [key, rowFields] of Object.entries(KEPT_ROW_FIELDS)) {
+    const rows = kept[key];
+    if (Array.isArray(rows)) kept[key] = rows.slice(0, key === 'findings' ? KEPT_RESULT.rows : rows.length).map((r: unknown) => (isObj(r) ? clip(pick(r, rowFields)) : r));
+  }
+  return Object.keys(kept).length > 0 ? kept : undefined;
+}
 
 export function keptResult(name: string | undefined, toolUseResult: unknown): unknown {
   if (!isObj(toolUseResult)) return undefined;
   const fields = name !== undefined && Object.hasOwn(KEPT_RESULTS, name) ? KEPT_RESULTS[name] : undefined;
   if (!fields && !('task' in toolUseResult || 'tasks' in toolUseResult)) return undefined;
-  const kept = fields ? pick(toolUseResult, fields) : toolUseResult;
-  if (fields && Array.isArray(kept.jobs)) kept.jobs = kept.jobs.map((j: unknown) => (isObj(j) ? pick(j, KEPT_ROW_FIELDS) : j));
+  const kept = fields ? shaped(name!, fields, toolUseResult) : toolUseResult;
+  if (kept === undefined) return undefined;
   try {
     return JSON.stringify(kept).length <= CHECKLIST.dataMaxChars ? kept : undefined;
   } catch {
@@ -235,7 +270,8 @@ export class TranscriptMapper {
     if (blocks.length === 0) return [];
     const events: MapperEvent[] = parent === null ? this.flush() : [];
     for (const b of blocks) {
-      const data = blocks.length === 1 && !b.isError ? keptResult(this.#keptNames.get(b.id), msg.tool_use_result) : undefined;
+      const name = this.#keptNames.get(b.id);
+      const data = blocks.length === 1 && !b.isError ? keptResult(name, msg.tool_use_result) : undefined;
       this.#keptNames.delete(b.id);
       const message: DriverMessage = {
         id: `tool:${b.id}`, sessionId: this.#sessionId, role: 'tool', ts: this.#now(),
@@ -243,6 +279,8 @@ export class TranscriptMapper {
         ...(parent === null ? {} : { parentToolUseId: parent }),
       };
       events.push({ kind: 'message', message });
+      // IDX-1886: a background command's output file and a Monitor's kind come from the result's fields, not its sentence.
+      if (data !== undefined) events.push(...this.#activity.startFacts(name, data));
       if (b.images.length > 0) events.push({ kind: 'toolImages', message, images: b.images });
       events.push({
         kind: 'toolResult', id: b.id, isError: b.isError, toolUseResult: blocks.length === 1 ? msg.tool_use_result : undefined,

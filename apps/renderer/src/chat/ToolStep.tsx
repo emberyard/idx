@@ -227,7 +227,7 @@ function StepFact({ call }: { call: ToolCall }) {
     return n ? <span data-count className="shrink-0 text-xs text-muted-foreground tabular-nums">{n}</span> : null;
   }
   if (name === 'WebSearch') {
-    const n = searchLinks(output).length;
+    const n = searchLinks(output, call.data).length;
     return n > 0 ? <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{plural(n, 'result')}</span> : null;
   }
   if (EDIT_TOOLS.includes(name)) {
@@ -360,7 +360,7 @@ export function ToolDetail({ call, status }: { call: ToolCall; status: StepStatu
   if (EDIT_TOOLS.includes(name)) return <div className="flex flex-col gap-2"><EditDiff name={name} input={input} panel={refOfCall(call)} />{err ? result : null}</div>;
   if (name === 'Read') return result ?? (call.images && call.images.length > 0 ? null : <p className="text-xs text-muted-foreground">{output === null ? 'Reading…' : 'Empty'}</p>);
   if (name === 'WebSearch') {
-    const links = searchLinks(output).slice(0, RENDERER.toolSearchLinksShown);
+    const links = searchLinks(output, call.data).slice(0, RENDERER.toolSearchLinksShown);
     return links.length > 0 && !err ? (
       <ul className="flex flex-col gap-1 text-sm">
         {links.map((l) => (
