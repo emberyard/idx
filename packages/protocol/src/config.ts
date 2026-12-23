@@ -8048,8 +8048,8 @@ export const ABOUT = {
  * nothing is blocked by a newer CLI. Bump a value only after the gate and the live harnesses pass on that release.
  */
 export const HARNESS_VERIFIED = {
-  /** IDX-1736 (16 Dec 2026): max moved to 2.1.348 with the Agent SDK 0.3.348 bump (changelogs 2.1.297..2.1.348 read; unit gate green; live suites not run in that PR). */
-  claudeCode: { min: '2.1.283', max: '2.1.348' },
+  /** IDX-1886 (23 Dec 2026): max moved to 2.1.357 with the Agent SDK 0.3.357 bump (changelogs 0.3.349..0.3.357 read; result, interrupt, /clear and retry shapes captured from the bundled CLI against a local fake API). */
+  claudeCode: { min: '2.1.283', max: '2.1.357' },
   /** Real smoke passed (1 Nov 2026, IDX-242): agy 1.4.12. Gemini CLI 0.65.0 passed the same headless prompt; `GEMINI_CLI.verified.max` stays 0.64.0 until an ACP fixture from that CLI is recorded. */
   agy: '1.4.12',
   /** Real smoke passed on these (31 Oct 2026, IDX-709): Grok 1.0.70 and cursor-agent 2026.10.22-27dcf5f. */
