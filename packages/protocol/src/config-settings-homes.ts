@@ -91,6 +91,7 @@ export const SETTING_HOMES: Readonly<Record<string, Home>> = {
   approvalBypassAskSecrets: retired('Retired by IDX-916: the secret kind’s Run without asking row decides. Kept so an old value still parses; never read.'),
   approvalBypassHeld: set('permissions', 'When a chat runs without asking', 'When a chat runs without asking', 'Each kind either runs and is reported, or waits for you.'),
   approvalBypassAllowed: set('permissions', 'When a chat runs without asking', 'You said stop asking', 'Ask again for one project and kind.'),
+  modelSeen: state('Bookkeeping: which exact model each alias last answered as.'),
   approvalBypassOffered: state('Bookkeeping: which "stop asking?" offers were already shown.'),
   approvalAlwaysAsk: set('diagnostics', 'Approvals log', 'Always ask for this kind', 'Kinds you want to be asked about every time.'),
   bypassNoticeEmail: adv('notifications', 'Email', 'Send emails to', 'Run without asking reports and the events below go here.'),

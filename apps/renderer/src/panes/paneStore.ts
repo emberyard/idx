@@ -89,6 +89,9 @@ interface PaneStore {
   /** The width (CSS px) the Files tree needs while it is the only thing Files shows; null = not measured, or a file is open. Not remembered. */
   filesWant: number | null;
   setFilesWant(px: number | null): void;
+  /** ticket 1899: file viewers on screen now. While there is one, an undragged panel takes the larger share of the room. */
+  viewers: number;
+  viewer(delta: 1 | -1): void;
 }
 
 const saveSizes = (sizes: Record<string, PaneSizes>): void => {
@@ -96,6 +99,8 @@ const saveSizes = (sizes: Record<string, PaneSizes>): void => {
 };
 
 export const usePaneStore = create<PaneStore>((set, get) => ({
+  viewers: 0,
+  viewer: (delta) => set({ viewers: Math.max(0, get().viewers + delta) }),
   filesWant: null,
   setFilesWant: (px) => { const next = px === null ? null : Math.ceil(px); if (get().filesWant !== next) set({ filesWant: next }); },
   sizes: readSizes(),

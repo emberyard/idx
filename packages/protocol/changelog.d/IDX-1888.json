@@ -1,0 +1,7 @@
+{
+  "headline": "Claude's /goal and /code-review results are shown properly",
+  "new": [
+    "While a Claude chat works towards a /goal, its summary card says which one, and the chat says when it was met or could not be met.",
+    "Code review findings are a list with severity, file and line. A button puts a request to fix the chosen ones into the message box; you send it."
+  ]
+}

@@ -1823,9 +1823,18 @@ Several projects in one window is always on (`windows.project-tiles` is a finish
 
 ## Where things open in the right panel (IDX-523, IDX-526)
 
-One table, `OPEN_PLACE` in `packages/protocol/src/config.ts`, says which right-panel tab each kind of thing opens in: a file, plan, to-do and tool output in Details, a web page in Browser, a diff in Diff. `openPlace(kind, pins)` (`apps/renderer/src/files/openPlace.ts`) is the only reader; `openFile` / `openInApp` call it. The person may pin a kind to another tab only where `allowed` lists one (today: files, to Files; Settings > Chats > Links and files > Files open in; `prefs.openPins`). A stored pin the table does not allow reads as no pin. The one stated exception: with no chat to hold it, a project file shows in the Files tab.
+One table, `OPEN_PLACE` in `packages/protocol/src/config.ts`, says which right-panel tab each kind of thing opens in: a file (an HTML report too), plan, to-do and tool output in Opened (`details`), a web page in Browser, a diff in Diff. `openPlace(kind, pins)` (`apps/renderer/src/files/openPlace.ts`) is the only reader; `openFile` / `openInApp` call it. The person may pin a kind to another tab only where `allowed` lists one (today: files, to Files; Settings > Chats > Links and files > Files open in; `prefs.openPins`). A stored pin the table does not allow reads as no pin. The one stated exception: with no chat to hold it, a project file shows in the Files tab.
 
-There is one file viewer, `details/FileView.tsx`. Details shows it for a chat's file (with that chat's edits as a Changes tab), the Files tab and a popped-out file window show it with no timeline. `details/fileKinds.ts` holds the kind and highlight-language tables. Do not add a second preview component. Check: `scripts/live/live-lock.sh rightpanel pnpm live:rightpanel` (written without a Mac; run it on the Mac).
+There is one file viewer, `details/FileView.tsx` (IDX-1899; its parts are in `details/viewer/`, words and numbers in `packages/protocol/src/config-viewer.ts`). Opened shows it for a chat's file, the Files tab and a popped-out file window show the same component. Do not add a second preview component or a second toolbar.
+
+- **One toolbar for every kind** (`viewer/ViewerBar.tsx`): previous / next with the place, facts, zoom (picture, page), source, versions, point at a part, Ask, one ⋯ (the shared `fileMenu` rows plus Copy picture, Wrap, Open in Browser tab). A control that cannot apply is not drawn.
+- **The file on disk is the truth.** `useFileStamp` asks main (`shell.viewFile`) for its time and size every `VIEWER.lookMs` while it is on screen and draws it again once it settled; scroll, zoom and a video's time stay. Asking also lets the read-only `idx-file` scheme serve that exact file from outside a project folder (`main/files/viewed-files.ts`). A chat on another computer is read through its host and has no such look.
+- **HTML and PDF are real pages**: `browser.openViewer` makes a page of the Browser panel (same session, scheme and navigation rules) that is in no tab strip and is not saved; `viewer/PageStage.tsx` places it with `placeTab`. At most `VIEWER_PAGES_KEPT` stay loaded unseen. Only a PDF page has Chromium's PDF viewer on. The scriptless frame (`HtmlPreview`) is for an earlier version and for a window that cannot hold a page.
+- **Previous / next** (`viewer/fileSet.ts`): the files of the answer (written, sent, or named in its words and on disk), else of the chat; code only steps to code. It swaps the file inside the same tab (`detailsMemory.swap`).
+- **Ask never sends** (`viewer/ask.ts`): it puts `@path` with the lines, area or time in the message box; HTML uses Annotate.
+- **Versions** (`viewer/versions.ts`) are rebuilt from the chat's own Write and Edit steps, so a file a script wrote has none.
+
+`details/fileKinds.ts` holds the kind and highlight-language tables.
 
 ## Sidebar foot, search palette, limit bars, focus and request cards (27 Nov 2026)
 

@@ -499,7 +499,7 @@ export function FilesView({ projectId }: { projectId: string }) {
             <>
               <Breadcrumb path={selected} onRoot={() => (previewOnly ? setShowPreview(false) : setSelected(null))}
                 onFolder={(dir) => { foldMemory.setMany(foldScope, ancestorsOf(dir), true); if (previewOnly) setShowPreview(false); }} />
-              {filePopped ? <PoppedOutStub view={filePopped} /> : <div className="flex min-h-0 flex-1 flex-col overflow-auto"><FileView key={`${abs}:${previewGen}`} root={root} path={abs} timeline={timeline} showPath={false} /></div>}
+              {filePopped ? <PoppedOutStub view={filePopped} /> : <div className="flex min-h-0 flex-1 flex-col overflow-auto"><FileView key={`${abs}:${previewGen}`} root={root} path={abs} timeline={timeline} /></div>}
             </>
           ) : null}
         </section>

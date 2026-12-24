@@ -1,5 +1,6 @@
 import { BROWSER, BROWSER_LOAD, cleanRecent, recentUrl } from '@idx/protocol/config';
 import { PANES_DRIVE } from '@idx/protocol/config-panes';
+import { VIEWER_PAGES_KEPT } from '@idx/protocol/config-viewer';
 import type { BrowserDriveEvent, BrowserDriveResult } from '@idx/protocol/browser-drive';
 import { annotateCallScript, annotatePageScript, type AnnotateTake } from '@idx/protocol/annotate-page';
 import type { BrowserCommand, BrowserLoadError, BrowserSnapshot, BrowserTab, BrowserTabMove, BrowserTabsEvent, ConsoleEntry, DeviceMode, DevToolsMode, FindState, ThrottleId } from '../../shared/bridge';
@@ -85,7 +86,8 @@ export interface SavedProject { tabs: SavedTab[]; activeId: string | null; recen
 export type SavedBrowser = Record<string, SavedProject>;
 
 export interface BrowserDeps {
-  createView(partition: string, cb: ViewCallbacks): ViewHandle;
+  /** `pdf`: the view may use Chromium's own PDF viewer (IDX-1899: the file viewer only). */
+  createView(partition: string, cb: ViewCallbacks, opts?: { pdf?: boolean }): ViewHandle;
   hostFor(windowId: string): ViewHost | undefined;
   /** `windowIds`: the project's window plus any view window a tab of it is popped out into. */
   emitTabs(e: BrowserTabsEvent, extraWindowIds: string[]): void;
@@ -102,6 +104,8 @@ export interface BrowserDeps {
   onKey?(projectId: string, tabId: string, action: BrowserKeyAction): void;
   /** A tab closed (a popped-out tab's view window and host row must go with it). */
   onTabClosed?(projectId: string, tabId: string): void;
+  /** IDX-1899: a page in the file viewer opened a web link: the project's Browser comes up with it. */
+  showBrowser?(projectId: string): void;
   /** Coalesces bursty emits (console spam); default runs at once. */
   defer?(fn: () => void): void;
 }
@@ -149,6 +153,8 @@ export class BrowserManager {
   private readonly popped = new Map<string, Placement>();
   private readonly attached = new Map<string, string>(); // tabId → windowId it is a child view of
   private readonly pendingEmit = new Set<string>();
+  /** IDX-1899: pages the file viewer shows. Real pages under the panel's own rules, never in a tab strip, never saved. Oldest first. */
+  private viewers: string[] = [];
 
   constructor(private readonly d: BrowserDeps) {
     this.searchTemplate = d.searchUrl;
@@ -209,6 +215,28 @@ export class BrowserManager {
     return id;
   }
 
+  /**
+   * IDX-1899: the page of one local file for the file viewer. A page kept from before (nothing shows it now) comes back as it was left; past
+   * `VIEWER_PAGES_KEPT` the ones used longest ago close. Only file: addresses; the page is placed with `setTabPanel` and closed with `closeTab`.
+   */
+  openViewer(projectId: string, input: string): string {
+    partitionFor(projectId);
+    const url = normalizeAddress(input, this.searchTemplate, this.d.homeDir);
+    if (!/^file:/i.test(url)) throw new Error('only a local file opens in the viewer');
+    const kept = this.viewers.find((v) => { const t = this.tabs.get(v); return t?.projectId === projectId && t.ownerUrl === url && !this.popped.has(v); });
+    const id = kept ?? this.d.newId();
+    this.viewers = [...this.viewers.filter((v) => v !== id), id];
+    if (!kept) this.tabs.set(id, this.blank(id, projectId));
+    const t = this.tabs.get(id)!;
+    // One that failed, or that a link took elsewhere, starts again at the file.
+    if (!kept || t.error || this.urlOf(t) !== url) this.navigate(id, url); else this.emit(projectId);
+    const idle = this.viewers.filter((v) => v !== id && !this.popped.has(v));
+    for (const old of idle.slice(0, Math.max(0, idle.length - VIEWER_PAGES_KEPT))) this.closeTab(old);
+    return id;
+  }
+
+  isViewer(tabId: string): boolean { return this.viewers.includes(tabId); }
+
   activate(tabId: string): void {
     const t = this.tabs.get(tabId);
     if (!t) return;
@@ -237,6 +265,11 @@ export class BrowserManager {
     const wasPopped = this.popped.delete(tabId);
     t.view?.destroy();
     this.tabs.delete(tabId);
+    if (this.isViewer(tabId)) {
+      this.viewers = this.viewers.filter((v) => v !== tabId);
+      this.emit(t.projectId);
+      return;
+    }
     const ids = this.order.get(t.projectId) ?? [];
     const idx = ids.indexOf(tabId);
     const rest = ids.filter((x) => x !== tabId);
@@ -255,8 +288,14 @@ export class BrowserManager {
   }
 
   list(projectId: string): BrowserTab[] {
+    return this.rows(projectId, this.order.get(projectId) ?? []);
+  }
+
+  private viewersOf(projectId: string): string[] { return this.viewers.filter((v) => this.tabs.get(v)?.projectId === projectId); }
+
+  private rows(projectId: string, ids: readonly string[]): BrowserTab[] {
     const activeId = this.active.get(projectId);
-    return (this.order.get(projectId) ?? []).flatMap((id) => {
+    return ids.flatMap((id) => {
       const t = this.tabs.get(id);
       if (!t) return [];
       const v = t.view;
@@ -270,7 +309,8 @@ export class BrowserManager {
   }
 
   state(projectId: string): BrowserTabsEvent {
-    return { projectId, tabs: this.list(projectId), recent: [...(this.recent.get(projectId) ?? [])] };
+    const viewers = this.rows(projectId, this.viewersOf(projectId));
+    return { projectId, tabs: this.list(projectId), recent: [...(this.recent.get(projectId) ?? [])], ...(viewers.length > 0 ? { viewers } : {}) };
   }
 
   projectOf(tabId: string): string | undefined { return this.tabs.get(tabId)?.projectId; }
@@ -530,6 +570,10 @@ export class BrowserManager {
     for (const [pid, p] of [...this.placement]) {
       if (p.windowId === windowId && pid !== activeProjectId) { this.placement.delete(pid); this.sync(pid); }
     }
+    for (const v of this.viewers) {
+      const pid = this.projectOf(v);
+      if (pid && pid !== activeProjectId && this.popped.get(v)?.windowId === windowId) { this.popped.delete(v); this.sync(pid); }
+    }
   }
 
   /** Native views attached to a window right now (diagnostics and tests). */
@@ -570,11 +614,12 @@ export class BrowserManager {
 
   onProjectMoved(projectId: string): void {
     this.placement.delete(projectId);
+    for (const v of this.viewersOf(projectId)) this.popped.delete(v);
     this.sync(projectId);
   }
 
   destroyProject(projectId: string): void {
-    for (const id of [...(this.order.get(projectId) ?? [])]) this.closeTab(id);
+    for (const id of [...(this.order.get(projectId) ?? []), ...this.viewersOf(projectId)]) this.closeTab(id);
     this.order.delete(projectId);
     this.placement.delete(projectId);
     this.recent.delete(projectId);
@@ -621,7 +666,7 @@ export class BrowserManager {
     const view = this.d.createView(partitionFor(projectId), {
       onChange: () => { this.emit(projectId); this.persist(); },
       // Defence in depth: the native handler already filters, but a page may only ever open http(s) tabs.
-      onOpenUrl: (url) => { if (isPageOpenableUrl(url)) this.openTab(projectId, url); },
+      onOpenUrl: (url) => { if (!isPageOpenableUrl(url)) return; this.openTab(projectId, url); if (this.isViewer(t.id)) this.d.showBrowser?.(projectId); },
       onNavigated: (url) => { if (!/^chrome-error:/i.test(url)) this.noteVisit(t, url); },
       onLoadStart: () => { if (t.error) { t.error = null; this.sync(projectId); this.emit(projectId); } },
       onLoadFailed: (code, description, url) => {
@@ -656,7 +701,7 @@ export class BrowserManager {
         this.sync(projectId);
         this.emit(projectId);
       },
-    });
+    }, this.isViewer(t.id) && /\.pdf(#|$)/i.test(t.url) ? { pdf: true } : undefined);
     t.view = view;
     if (t.zoom !== 1) view.setZoom(t.zoom);
     if (t.throttle !== 'none') view.setThrottle(t.throttle);
@@ -675,7 +720,10 @@ export class BrowserManager {
       case 'back': this.back(t.id); return;
       case 'forward': this.forward(t.id); return;
       case 'newTab': this.openTab(t.projectId); return;
-      default: this.d.onKey?.(t.projectId, t.id, action);
+      default:
+        // The viewer has no address, device or tab row, and is not a window of its own.
+        if (this.isViewer(t.id) && action !== 'find' && action !== 'close' && action !== 'maximize' && action !== 'annotate') return;
+        this.d.onKey?.(t.projectId, t.id, action);
     }
   }
 
@@ -702,7 +750,7 @@ export class BrowserManager {
   private sync(projectId: string): void {
     const place = this.placement.get(projectId);
     const activeId = this.active.get(projectId);
-    for (const tabId of this.order.get(projectId) ?? []) {
+    for (const tabId of [...(this.order.get(projectId) ?? []), ...this.viewersOf(projectId)]) {
       const t = this.tabs.get(tabId);
       if (!t) continue;
       const pop = this.popped.get(tabId);

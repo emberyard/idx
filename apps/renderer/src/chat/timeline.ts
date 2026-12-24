@@ -1,4 +1,7 @@
 import { AGENT_ACTIVITY, APPROVALS, STEP_ROWS, CHAT_LINKS, CLI_MARKUP, COMPACT_ROW, EMPTY_REPLIES, UNACTED_TURN, INTERRUPT, PROVENANCE, RESTART_RESUME, THINKING_SWITCH, LIMIT_CONTINUE_COPY, MODELS, TRANSCRIPT_REPAIR } from '#config';
+import { FINDINGS } from '@idx/protocol/config-findings';
+import { quietGoal } from '@idx/protocol/config-goal';
+import { type Finding, readFindings } from './findings';
 import { DISK_SPACE } from '@idx/protocol/config-disk-space';
 import { isRunningWork } from './runningWork';
 import { formatTokens } from '../lib/format';
@@ -7,6 +10,7 @@ import { isGroupableEnd } from './taskEnds';
 import { classifyUserText } from '@idx/protocol/cli-markup';
 import { overExpectation, parseExpectation, withCorrectedCosts } from '@idx/protocol/measured';
 import type { Usage } from './usage';
+import { turnMovedText } from '../composer/modelSeen';
 import { summariseTurn, summaryDue, type TurnSummary } from './turnSummary';
 import type { EndOfTurnLimits } from '#config';
 import type { Message, Part } from '../host/rpc';
@@ -44,12 +48,14 @@ export type TimelineItem =
   | { kind: 'synced'; id: string; count: number; note?: string | undefined; fork?: boolean | undefined; branchable?: boolean | undefined; /** ticket 650: turns the chat's own CLI ran on its own (a timer or background job woke it). */ self?: true; /** ticket 1703: the turns answer the note sent after an app restart. */ restart?: true }
   /** Rows a CLI replay repeated are left out of the view (`hidden`), or shown as stored (`raw`); the divider offers the other view. */
   | { kind: 'repaired'; id: string; hidden: number; raw: boolean }
-  | { kind: 'work'; id: string; lead?: Lead; /** ticket 505: the turn's changed-file count, said once on this row. */ fileCount?: number; /** Message id for Open diff, when the host kept snapshots. The files card is not drawn again. */ diffMessageId?: string; durationMs: number | null; startedAt: number; /** ticket 661: a reply split by the agent's sentences: when this run of steps began (`durationMs` is then the run's own). */ runStartedAt?: number; entries: WorkEntry[]; live: boolean; usage?: Usage; /** ticket 380: the reply's sent files show under its answer text, not under this row. */ sentBelow?: true; /** ticket 187: a finished turn with no prose answer (tool-only, error, thought only): its footer sits under this row. */ footer?: true; sameModel?: true; /** ticket 693: the last row of a finished turn whose CLI reported a cost: the row shows it (metered accounts only). */ turnEnd?: true; /** ticket 693: the agent's own "Expected: …" for this reply against the app's clock for the whole turn. */ expected?: TurnExpected }
+  | { kind: 'work'; id: string; lead?: Lead; /** ticket 505: the turn's changed-file count, said once on this row. */ fileCount?: number; /** Message id for Open diff, when the host kept snapshots. The files card is not drawn again. */ diffMessageId?: string; durationMs: number | null; startedAt: number; /** ticket 661: a reply split by the agent's sentences: when this run of steps began (`durationMs` is then the run's own). */ runStartedAt?: number; entries: WorkEntry[]; live: boolean; usage?: Usage; /** ticket 380: the reply's sent files show under its answer text, not under this row. */ sentBelow?: true; /** ticket 187: a finished turn with no prose answer (tool-only, error, thought only): its footer sits under this row. */ footer?: true; sameModel?: true; /** ticket 693: the last row of a finished turn whose CLI reported a cost: the row shows it (metered accounts only). */ turnEnd?: true; /** ticket 693: the agent's own "Expected: …" for this reply against the app's clock for the whole turn. */ expected?: TurnExpected; /** ticket 1860: this turn's alias answered as a newer model: one quiet line. */ modelNote?: string }
   /** ticket 661: `interim`: what the agent said between its steps (always in the flow, never the turn's answer). */
   | { kind: 'text'; id: string; lead?: Lead; text: string; streaming: boolean; answer?: Answer; interim?: true; /** ticket 380: the files Claude sent this turn (SendUserFile), shown under this text, the last of the turn. */ sent?: ToolCall[] }
   | { kind: 'files'; id: string; messageId: string; files: ChangedFile[]; diff: boolean; source?: 'cli' | 'snapshot'; /** ticket 1798: the answer's chip lists these files, so the row draws only the ship line. */ chipped?: true }
   /** ticket 402: the end-of-turn card, last of a finished turn that left something to say and passed the thresholds (only when `buildTimeline` is given them). */
   | { kind: 'summary'; id: string; summary: TurnSummary }
+  /** IDX-1888: a code review's findings, outside the steps fold. */
+  | { kind: 'findings'; id: string; findings: Finding[] }
   /** ticket 62: a subagent (Agent tool call) with its live task state and its own nested steps. */
   | { kind: 'agent'; id: string; call: ToolCall; task: TaskPart | null; steps: WorkEntry[]; live: boolean; /** The background helper's finished reply, folded into its own row (never a second row in the thread). */ reply?: NoticePart | undefined }
   /** ticket 62: a quiet system row (background task finished, compaction, hook, limit, info). */
@@ -77,7 +83,7 @@ interface Switch { to: ReplyModel; from?: ReplyModel }
 
 /** Set on the last prose of a finished turn: the whole answer as markdown and the prompt it answers. */
 /** ticket 187: `usage` on every finished answer (with or without a work row): its footer is always visible. `sameModel`: the previous footer named the same model, so this one leaves the name out. */
-export interface Answer { markdown: string; promptId: string | null; usage?: Usage; sameModel?: true; /** ticket 230: the turn's "Worked for 2m 8s" row already says the time, so the footer leaves it out */ timeShown?: true; /** ticket 1798: this reply's changed files, shown as a chip on the answer's action row (the files row then draws only the ship line). */ changed?: { messageId: string; files: ChangedFile[]; diff: boolean } }
+export interface Answer { markdown: string; promptId: string | null; usage?: Usage; sameModel?: true; /** ticket 230: the turn's "Worked for 2m 8s" row already says the time, so the footer leaves it out */ timeShown?: true; /** ticket 1860: the same line for a reply with no work row. */ modelNote?: string; /** ticket 1798: this reply's changed files, shown as a chip on the answer's action row (the files row then draws only the ship line). */ changed?: { messageId: string; files: ChangedFile[]; diff: boolean } }
 interface Turn { startedAt: number; promptId: string | null; parts: { part: Part; messageId: string; ts: number }[] }
 /** ticket 62: what the turn needs besides its own messages: subagent steps by Agent call, and task state by tool call. */
 interface Side { children: ReadonlyMap<string, readonly Message[]>; tasks: ReadonlyMap<string, TaskPart> }
@@ -103,7 +109,9 @@ const shownNotice = (p: NoticePart) => !(p.kind === 'limit' && (p.limitStatus ==
   // Bypass never asks: an older "Allowed by Bypass" line for a routine command (no risky kind in it) is not shown.
   && !(p.approval !== undefined && p.bypassRan === undefined && p.title === APPROVALS.copy.bypassAllowed)
   // ticket 1328: after a limit the host adds "Waiting for you." under the Stopped line. The header pill and the banner already say it, so it is not a row.
-  && !(p.kind === 'info' && p.title === LIMIT_CONTINUE_COPY.waitingForYou);
+  && !(p.kind === 'info' && p.title === LIMIT_CONTINUE_COPY.waitingForYou)
+  // IDX-1888: only a goal met or dropped is a row.
+  && !quietGoal(p);
 
 /**
  * Tool / thinking / note entries from a run of parts (a turn's work, or a subagent's steps). ticket 64: each call's
@@ -168,7 +176,16 @@ function foldTurn(turn: Turn, live: boolean, side: Side, working: boolean, summa
   if (lastWork >= 0 || live) {
     const workParts = parts.slice(0, lastWork + 1);
     const listed = (id: string) => { const t = side.tasks.get(id); return t !== undefined && isRunningWork(t, working); };
-    const entries = workEntries(workParts, (p) => isAgentCall(p, side) || (p.type === 'tool_use' && listed(p.id)));
+    // IDX-1888: a review's findings are read, not folded away with the steps. A later report with outcomes replaces the turn's earlier ones.
+    const refused = new Set(workParts.flatMap(({ part: p }) => (p.type === 'tool_result' && p.isError ? [p.id] : [])));
+    const reports = workParts.flatMap(({ part: p }) => {
+      const findings = p.type === 'tool_use' && p.name === FINDINGS.tool && !refused.has(p.id) ? readFindings(p.input) : null;
+      return p.type === 'tool_use' && findings ? [{ id: p.id, findings }] : [];
+    });
+    const followedUp = reports.findLastIndex((r) => r.findings.some((f) => f.outcome !== undefined));
+    const shownReports = new Map(reports.slice(Math.max(0, followedUp)).map((r) => [r.id, r.findings]));
+    const reportIds = new Set(reports.map((r) => r.id));
+    const entries = workEntries(workParts, (p) => isAgentCall(p, side) || (p.type === 'tool_use' && (listed(p.id) || reportIds.has(p.id))));
     const usage = parts.find((p) => p.part.type === 'usage')?.part;
     // ticket 661: what the agent says between its steps is part of the conversation, not of the steps: each sentence stays in the flow
     // and only the runs of steps (and thinking) between them fold. A turn reads "what I'm doing → steps → what I found → steps → …".
@@ -227,6 +244,10 @@ function foldTurn(turn: Turn, live: boolean, side: Side, working: boolean, summa
         const steps = workEntries((side.children.get(p.id) ?? []).flatMap((m) => m.parts.map((part) => ({ part, ts: m.ts }))));
         const running = task ? task.status === 'running' : live && r === undefined;
         items.push({ kind: 'agent', id: `agent-${p.id}`, call, task, steps, live: running });
+      }
+      for (const { part: p } of workParts.slice(s.from, s.to)) {
+        const findings = p.type === 'tool_use' ? shownReports.get(p.id) : undefined;
+        if (p.type === 'tool_use' && findings) items.push({ kind: 'findings', id: `findings-${p.id}`, findings });
       }
       workParts.slice(s.from, s.to).forEach(notice);
       const say = says[k];
@@ -288,6 +309,9 @@ function foldTurn(turn: Turn, live: boolean, side: Side, working: boolean, summa
       const exp = turnMs !== null ? parseExpectation(said) : null;
       if (exp && turnMs !== null) end.expected = { label: exp.label, actualMs: turnMs, over: overExpectation(exp, turnMs) };
     }
+    const moved = usage?.type === 'usage' ? turnMovedText(usage) : undefined;
+    if (moved && end) end.modelNote = moved;
+    else if (moved && final?.answer) final.answer.modelNote = moved;
   } else {
     // ticket 739: the "Expected: …" line is hidden from the reply, so the running row already shows it as a chip (no measured time yet).
     const run = items.findLast((i): i is Extract<TimelineItem, { kind: 'work' }> => i.kind === 'work' && i.live);

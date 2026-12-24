@@ -29,7 +29,7 @@ function setup() {
     },
     drag: { start: vi.fn(), drop: vi.fn(), end: vi.fn() },
     browser: {
-      openTab: vi.fn(() => 't1'), closeTab: vi.fn(), activate: vi.fn(), moveTab: vi.fn(), list: vi.fn(() => []), navigate: vi.fn(), setPrefs: vi.fn(), clearRecent: vi.fn(),
+      openViewer: vi.fn(() => 'v1'), isViewer: vi.fn(() => false), openTab: vi.fn(() => 't1'), closeTab: vi.fn(), activate: vi.fn(), moveTab: vi.fn(), list: vi.fn(() => []), navigate: vi.fn(), setPrefs: vi.fn(), clearRecent: vi.fn(),
       back: vi.fn(), forward: vi.fn(), reload: vi.fn(), setPanel: vi.fn(), projectOf: (t: string) => (t === 't2' ? 'p2' : 'p1'),
       state: vi.fn((projectId: string) => ({ projectId, tabs: [], recent: [] })), clearPanel: vi.fn(), onWindowFront: vi.fn(),
       setTabPanel: vi.fn(), command: vi.fn(), consoleOf: vi.fn(() => []), selectionOf: vi.fn(async () => 'picked'), still: vi.fn(async () => null), annotate: vi.fn(async () => ({ alive: true, pick: null })),
@@ -49,6 +49,7 @@ function setup() {
     copyFileToClipboard: vi.fn(async () => ({ ok: true as const })),
     openInEditor: vi.fn(async () => true),
     readMarkdown: vi.fn(async (p: string) => (p === '/n/a.md' ? { kind: 'text' as const, text: '# a' } : null)),
+    viewFile: vi.fn(async () => null),
     fileThumbnail: vi.fn(async (p: string) => (p === '/n/a.pdf' ? 'data:image/png;base64,AA' : null)),
     pathInfo: vi.fn(async (paths: readonly string[]) => paths.map((p) => (p === '/p/a.ts' ? { abs: p, kind: 'file' as const, size: 3 } : null))),
     listEditors: vi.fn(async (): Promise<EditorId[]> => ['cursor', 'zed']),

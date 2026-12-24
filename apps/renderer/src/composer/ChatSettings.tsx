@@ -22,6 +22,7 @@ import { contextLevel } from '@idx/protocol/limit-view';
 import { ModeGlyph } from '../ui/ModeGlyph';
 import { type ChatOptionControls, effortControl, effortLabel, useChatOptionControls, useChatOptionsState } from './ChatOptionsPickers';
 import { chipModel, isAutoChoice, buildModelMenu, earlyFor, modelChipLabel, useChatAgent, useChatModels } from './models';
+import { besideAlias, useModelSeen } from './modelSeen';
 import { useAllowedModes } from './Pickers';
 
 /**
@@ -77,6 +78,7 @@ export function useChatSettingsRows(): { rows: Row[]; started: boolean; account:
   const profileId = useIdx((s) => (chatId ? s.sessions[chatId]?.profileId : null) ?? s.draft.profileId);
   const details = useAccountMeta((s) => s.details);
   const ctx = useIdx((s) => latestContext(chatId ? s.messages[chatId] ?? EMPTY_MESSAGES : EMPTY_MESSAGES));
+  const seen = useModelSeen(ctx);
   const { cli, model, options, loaded } = state;
   if (cli === null) return null;
 
@@ -101,9 +103,12 @@ export function useChatSettingsRows(): { rows: Row[]; started: boolean; account:
     const menu = buildModelMenu(models, provider, [], earlyFor(provider, cli === 'antigravity' ? 'antigravity' : null), cli === 'antigravity' ? 'antigravity' : null);
     const auto = isAutoChoice(current, menu);
     // The CLI's own words about the model (Grok: "Fast variant. 2x the price."), quoted from its model list, never written here.
-    const value = modelChipLabel(current, menu, models);
+    const name = modelChipLabel(current, menu, models);
+    // ticket 1860: the exact version that last answered beside an alias.
+    const beside = cli === 'claude' && profileId ? besideAlias(name, auto ? menu.auto.value : current, seen[profileId]) : null;
+    const value = beside ? `${name} ${beside}` : name;
     const raw = model?.description?.trim();
-    const said = raw && raw.toLowerCase() !== 'default' && raw.toLowerCase() !== value.toLowerCase() ? raw : undefined;
+    const said = raw && raw.toLowerCase() !== 'default' && raw.toLowerCase() !== name.toLowerCase() ? raw : undefined;
     rows.push({ id: 'model', section: 'how', label: R.model, icon: Cpu, value, note: said ? said : auto ? CHAT_SETTINGS.modelAuto(cliName) : undefined, chip: 'model' });
   }
 

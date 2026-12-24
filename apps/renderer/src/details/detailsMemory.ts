@@ -130,6 +130,12 @@ export const detailsMemory = {
     if (sameItem(d.active, ref) && isOpen(d, ref)) { if (userTouch(d) !== d) commit(chat, userTouch(d)); return; }
     commit(chat, { ...userTouch(shown(d, ref)), ...pushed(d, ref) });
   },
+  /** ticket 1899: another file in the place of the one in front (Next in the viewer): the same tab, so stepping through ten files leaves one tab. One already open as a tab comes to the front. */
+  swap(chat: string, from: ItemRef, to: ItemRef): void {
+    const d = load(chat);
+    if (isOpen(d, to) || !isOpen(d, from)) { detailsMemory.open(chat, to); return; }
+    commit(chat, { ...userTouch(d), tabs: d.tabs.map((t) => (sameItem(t, from) ? to : t)), active: to, ...pushed(d, to) });
+  },
   /** Back (-1) or forward (+1) through the items shown. A closed item opens again as a tab. Returns the item, or null at an end. */
   go(chat: string, delta: 1 | -1): ItemRef | null {
     const d = load(chat);

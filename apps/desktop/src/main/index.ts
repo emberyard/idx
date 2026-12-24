@@ -64,6 +64,7 @@ import { createEngineStays } from './engine/engine-stays';
 import { ENGINE_STAYS } from '@idx/protocol/config-engine';
 import { hostEntry, nightlySharesStableData, readBundleId, resolveDataDir, resolveHostCommand, resolveRendererEntry, shippedHostEnv } from './paths';
 import { installFileProtocol, realRoots, registerFileSchemePrivileged } from './files/electron';
+import { ViewedFiles } from './files/viewed-files';
 import { pathInfo } from './shell/path-info';
 import { readMarkdown } from './shell/read-markdown';
 import { fileThumbnail } from './shell/file-thumbnail';
@@ -624,7 +625,7 @@ async function main(): Promise<void> {
       const wid = windows.windowOf(e.projectId);
       if (wid) targets.add(wid);
       for (const t of targets) windows.send(t, IPC.browserTabs, e);
-      reports.noteTabs(e);
+      reports.noteTabs({ projectId: e.projectId, tabs: [...e.tabs, ...(e.viewers ?? [])] }); // a report read in the viewer joins the list too
     },
     newId: randomUUID,
     searchUrl: BROWSER_PREFS.defaultSearch,
@@ -640,6 +641,7 @@ async function main(): Promise<void> {
         for (const v of all) if (v.kind === 'browser' && v.ref.tabId === tabId) void views.dock(v.id);
       }).catch(() => {});
     },
+    showBrowser: (projectId) => { const wid = windows.windowOf(projectId); if (wid) windows.send(wid, IPC.browserShow, { projectId }); },
     onKey: (projectId, tabId, action) => {
       if (action === 'popOut') {
         const home = windows.windowOf(projectId);
@@ -768,7 +770,8 @@ async function main(): Promise<void> {
     } catch (err) { log('warn', `project.list failed: ${String(err)}`); }
   };
   // IDX-224: IDX's own image folder is always served, even before (or without) a project list: it holds every attached image.
-  installFileProtocol(async () => [...previewRoots, ...(await realRoots([clipboardImageDir]))]);
+  const viewed = new ViewedFiles();
+  installFileProtocol(async () => [...previewRoots, ...(await realRoots([clipboardImageDir]))], viewed.has);
   host.onEvent('project.changed', () => { void refreshNames(); void refreshYantra(); });
 
   hookFocusSession = (p, sid) => focusSession(p, sid);
@@ -1194,7 +1197,8 @@ async function main(): Promise<void> {
       openInEditor: openPathInEditor,
       pathInfo,
       readMarkdown,
-      fileThumbnail: (abs) => fileThumbnail(abs, async () => previewRoots),
+      viewFile: viewed.view,
+      fileThumbnail: (abs) => fileThumbnail(abs, async () => previewRoots, process.platform, viewed.has),
       listEditors: listInstalledEditors,
       openRuntimeLicences,
       resetSavedKeys: () => secretsProvider.reset(),

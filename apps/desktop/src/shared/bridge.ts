@@ -146,7 +146,9 @@ export interface BrowserTab {
 }
 /** ticket 341: where a browser tab goes in its project's strip: one place left (-1) or right (1), or right before / after another tab of that project. */
 export type BrowserTabMove = { by: -1 | 1 } | { before: string } | { after: string };
-export interface BrowserTabsEvent { projectId: string; tabs: BrowserTab[]; recent: string[] }
+export interface BrowserTabsEvent { projectId: string; tabs: BrowserTab[]; recent: string[]; /** IDX-1899: pages the file viewer shows (never in a tab strip). */ viewers?: BrowserTab[] }
+/** IDX-1899: a file the person has open in the viewer: when it last changed and its size. */
+export interface FileStamp { kind: 'file' | 'dir'; mtime: number; size: number }
 /** IDX-658: one local HTML report of a project (Browser panel ▸ Reports). `mtime` = the file's change time (0 = gone). */
 export interface BrowserReport { path: string; url: string; title: string; mtime: number; gone: boolean }
 /** IDX-65 page-level actions on one tab. */
@@ -363,6 +365,8 @@ export interface IdxBridge {
   /** Per-project browser. setPanel(rect) attaches/resizes; setPanel(null) detaches. */
   readonly browser: {
     open(projectId: string, url?: string): Promise<string>;
+    /** IDX-1899: the page of one local file, for the file viewer; its id (placed with `setTabPanel`). Optional: an older main has none. */
+    openViewer?(projectId: string, url: string): Promise<string>;
     close(tabId: string): Promise<void>;
     activate(tabId: string): Promise<void>;
     /** ticket 341: move a tab within its project's strip (one place, or next to another tab of the same project). */
@@ -447,6 +451,8 @@ export interface IdxBridge {
     /** IDX-634: per path (absolute or `~/…`): a readable file or folder, or null. Optional: an older main has none. */
     pathInfo?(paths: string[]): Promise<(PathInfo | null)[]>;
     /** IDX-917: the text of a markdown note outside every project. Optional: an older main has none. */
+    /** IDX-1899: the file the person has open: its change time and size, null when it is gone. The viewer may then show it from outside a project folder. Optional: an older main has none. */
+    viewFile?(absPath: string): Promise<FileStamp | null>;
     readMarkdown?(absPath: string): Promise<MarkdownRead | null>;
     /** ticket 1247 r2: a PDF's first page as a data URL, or null. Optional: an older main has none. */
     fileThumbnail?(absPath: string): Promise<string | null>;

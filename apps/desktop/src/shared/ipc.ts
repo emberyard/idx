@@ -31,6 +31,7 @@ export const IPC = {
   windowButtons: 'idx:window:buttons',
   windowButtonsChanged: 'idx:window:buttons-changed',
   browserOpen: 'idx:browser:open',
+  browserOpenViewer: 'idx:browser:open-viewer',
   browserClose: 'idx:browser:close',
   browserActivate: 'idx:browser:activate',
   browserMove: 'idx:browser:move',
@@ -77,6 +78,7 @@ export const IPC = {
   pathInfo: 'idx:shell:path-info',
   /** IDX-917: the text of a markdown note outside every project, so it opens as a page (read only, markdown files only). */
   readMarkdown: 'idx:shell:read-markdown',
+  viewFile: 'idx:shell:view-file',
   fileThumbnail: 'idx:shell:file-thumbnail',
   listEditors: 'idx:shell:list-editors',
   openRuntimeLicences: 'idx:shell:open-runtime-licences',

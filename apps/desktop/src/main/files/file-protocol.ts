@@ -84,6 +84,8 @@ export interface FilePlanDeps {
   rangeHeader: string | null;
   /** Allowed roots (project paths + screenshot folder), realpath'd. */
   roots(): Promise<string[]>;
+  /** IDX-1899: true for one file (realpath'd) the person has open in the viewer. */
+  opened?(real: string): boolean;
   realpath(p: string): Promise<string>;
   stat(p: string): Promise<{ isFile: boolean; size: number }>;
 }
@@ -106,7 +108,7 @@ export async function planFileResponse(d: FilePlanDeps): Promise<FilePlan> {
   } catch {
     return deny(HTTP_STATUS.notFound);
   }
-  if (!isInsideRoots(real, await d.roots())) return deny(HTTP_STATUS.forbidden);
+  if (!isInsideRoots(real, await d.roots()) && !d.opened?.(real)) return deny(HTTP_STATUS.forbidden);
   // Type comes from the file actually served: a `.png` symlink to an `.html` file must not pass.
   const type = contentTypeFor(real);
   if (type === null) return deny(HTTP_STATUS.forbidden);

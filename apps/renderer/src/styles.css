@@ -12,7 +12,10 @@
   --animate-skeleton: idx-skeleton var(--idx-motion-skeleton-period) var(--ease-standard) infinite;
   --animate-pulse-status: idx-pulse var(--idx-motion-pulse-period) var(--ease-standard) infinite;
   /* ticket 651: the one loader (ui/Loader.tsx): a smooth linear turn, or a slow breath when it is still (list rows, reduced motion). */
-  --animate-loader: idx-spin var(--idx-motion-loader-period) linear infinite;
+  /* ticket 1905: drawn 22 times a second, not 60 or 120: at 12 px nobody sees a difference, and a turning ring kept a tenth of a core and the graphics chip busy all day. */
+  --animate-loader: idx-spin var(--idx-motion-loader-period) steps(24) infinite;
+  /* A list row's ring does not turn: it breathes in small steps, five a second. */
+  --animate-loader-list: idx-breathe var(--idx-motion-loader-list) steps(6) infinite;
   --animate-loader-breathe: idx-breathe var(--idx-motion-loader-breathe) var(--ease-standard) infinite;
   /*
    * Motion (ticket 61, tokens in @idx/tokens `motion` + `ease`). Opacity and transform only; enters use ease-enter, exits
@@ -1094,7 +1097,7 @@ nav[aria-label='Sidebar'] { padding-top: 0.5rem; }
 [data-chat-row]:has([data-kit="status-glyph"][data-variant="danger"]) > button::before { background: var(--idx-danger); }
 [data-chat-row]:has([data-kit="status-glyph"][aria-label="Working"]) > button::before { background: var(--idx-focus); }
 @media (prefers-reduced-motion: no-preference) {
-  [data-chat-row]:has([data-kit="status-glyph"][aria-label="Working"]) > button::before { animation: rail-breathe var(--idx-motion-pulse-period) var(--ease-standard) infinite; }
+  [data-chat-row]:has([data-kit="status-glyph"][aria-label="Working"]) > button::before { animation: rail-breathe var(--idx-motion-loader-list) steps(6) infinite; }
 }
 @keyframes rail-breathe { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }
 [data-row-mark] [data-kit="status-glyph"] svg { width: var(--idx-size-icon-sm); height: var(--idx-size-icon-sm); }
