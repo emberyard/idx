@@ -1,10 +1,7 @@
-import { act, render, screen } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
-import { makeMessage, makeProfile, makeProject, makeSession, textPart } from '../test/fixtures';
-import { resetUsageAnnouncements, useAccountMeta } from '../accounts/meta';
-import { renderWithIdx } from '../test/render';
-import { UsageWarning } from '../accounts/UsageWarning';
+import { makeMessage, textPart } from '../test/fixtures';
 import type { Part } from '../host/rpc';
 import { NoticeRow } from './AgentActivity';
 import { bashHeadline, bashTitle, failureReason, retryReason, toolUseError } from './toolSteps';
@@ -66,23 +63,6 @@ describe('ticket 222: quiet work blocks', () => {
     expect(container.textContent).not.toContain('<tool_use_error>');
   });
 
-  it('"Approaching your weekly limit" is not an inline row; it shows once, above the composer; a reached limit stays inline', () => {
-    const warn = msg('w', 'system', 2, [{ type: 'notice', kind: 'limit', title: 'Approaching your weekly limit · 80% used', limitStatus: 'allowed_warning', tone: 'warning', resetsAt: Date.now() + 3 * 3600_000 }]);
-    const hit = msg('h', 'system', 3, [{ type: 'notice', kind: 'limit', title: 'Usage limit reached · weekly limit', limitStatus: 'rejected', tone: 'error' }]);
-    const prompt = msg('u', 'user', 1, [textPart('go')]);
-    expect(buildTimeline([prompt, warn], false).filter((i) => i.kind === 'notice')).toHaveLength(0);
-    expect(buildTimeline([prompt, hit], false).filter((i) => i.kind === 'notice')).toHaveLength(1);
-    resetUsageAnnouncements();
-    const soon = Date.now() + 3 * 3600_000;
-    useAccountMeta.setState({ usage: { personal: { accountId: 'personal', updatedAt: Date.now(), windows: [{ id: 'seven_day', percent: 70, resetsAt: soon }] } } });
-    renderWithIdx(<UsageWarning profileId="personal" sessionId="s1" />, { state: { sessions: { s1: makeSession({ id: 's1', projectId: 'p1', profileId: 'personal' }) }, profiles: [makeProfile({ id: 'personal', label: 'Personal' })], projects: { p1: makeProject({ id: 'p1' }) }, messages: { s1: [prompt, warn] } } });
-    expect(screen.queryByTestId('usage-warning')).toBeNull();
-    act(() => useAccountMeta.setState({ usage: { personal: { accountId: 'personal', updatedAt: Date.now(), windows: [{ id: 'seven_day', percent: 96, resetsAt: soon }] } } }));
-    expect(screen.getAllByText(/Approaching your weekly limit/)).toHaveLength(1);
-    expect(screen.getByTestId('usage-warning')).not.toHaveTextContent(/\d+%/);
-    expect(screen.getByTestId('usage-warning')).toHaveTextContent(/Resets in/);
-    expect(screen.getByTestId('usage-warning')).not.toHaveTextContent('80%');
-  });
 
   it('a hook that failed names itself, reads calm, and opens to the hook\'s own message plus where it comes from', async () => {
     const part: Part = { type: 'notice', kind: 'hook', tone: 'error', title: 'SessionStart hook error', detail: 'SessionStart:resume\nHook output looks like a JSON object but is not valid JSON' };

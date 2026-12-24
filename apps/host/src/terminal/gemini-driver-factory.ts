@@ -1,4 +1,4 @@
-import { GeminiSession, type AgyStreamDeps, type GeminiAcpDeps, type GeminiDriverDeps, type GeminiTransport, type TerminalOpener } from '@idx/adapter-gemini'
+import { GeminiSession, type AgyDeps, type GeminiAcpDeps, type GeminiDriverDeps, type GeminiTransport, type TerminalOpener } from '@idx/adapter-gemini'
 import type { DriverFactory } from '@idx/protocol/driver'
 import type { TerminalService } from './terminal-service.js'
 
@@ -15,8 +15,6 @@ export interface GeminiAcpWiring {
   customModelsFor?: ((sessionId: string) => readonly string[]) | undefined
   /** IDX-238: Labs ▸ Gemini runs commands through IDX, for this chat's project. */
   terminalsAllowed?: ((sessionId: string) => boolean) | undefined
-  /** `agy models` for the model picker. */
-  agyModels?: ((env?: Readonly<Record<string, string>>) => Promise<{ code: number | null; stdout: string }>) | undefined
 }
 
 /** The 'gemini' entry of the host's DriverRegistry: ACP chat by default, the PTY driver (agy) as the terminal fallback. */
@@ -35,13 +33,7 @@ export function createGeminiDriverFactory(
     customModelsFor: acp?.customModelsFor,
   }
   const agyPath = acp?.agyPath
-  const agyModels = acp?.agyModels
-  const agyDeps: AgyStreamDeps | undefined = agyPath ? {
-    agyPath,
-    ...(agyModels ? { run: (_f: string, _a: readonly string[], _t: number, env?: Readonly<Record<string, string>>) => agyModels(env) } : {}),
-    baseEnv: acp?.baseEnv ?? process.env,
-    profileModelFor: overrides.profileModelFor,
-  } : undefined
+  const agyDeps: AgyDeps | undefined = agyPath ? { agyPath, baseEnv: acp?.baseEnv ?? process.env } : undefined
   return (sessionId) => new GeminiSession(sessionId, {
     acp: { ...acpDeps, terminalsAllowed: () => acp?.terminalsAllowed?.(sessionId) === true }, terminal, agy: agyDeps,
     choose: async ({ profileEnv }) => (acp ? acp.choose(profileEnv) : 'terminal'),
