@@ -175,6 +175,13 @@ export function removeOutgoing(clientId: string): OutgoingMessage | null {
   return m ? shown(m) : null;
 }
 
+/** A message of this chat that waits on the phone because the Mac is away: its list row says so. */
+export function useWaitsForMac(chatId: string): boolean {
+  const offline = useApp((s) => s.conn !== 'online');
+  const queued = useSyncExternalStore(queue.subscribe, () => queue.items().some((m) => m.chatId === chatId && m.state === 'queued'));
+  return offline && queued;
+}
+
 const NO_ROWS: readonly Message[] = [];
 /** The messages of a chat that are not yet rows of the thread, oldest first: draw each as a bubble under the last row. */
 export function useOutgoing(chatId: string): { items: readonly OutgoingMessage[]; retry: (clientId: string) => void; remove: (clientId: string) => OutgoingMessage | null } {

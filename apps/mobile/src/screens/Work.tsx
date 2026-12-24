@@ -1,5 +1,5 @@
 import type { LimitBar } from '@idx/protocol/limit-view';
-import { memo, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { create } from 'zustand';
 import { Animated, LayoutAnimation, PanResponder, RefreshControl, SectionList, StyleSheet, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
@@ -7,12 +7,14 @@ import { allowStep, APPROVAL_TEST_IDS, chatLimitGauge, commandClippedOnCard, com
 import { CHAT_ACTIONS, GLOSSARY, PHONE_REMOTE, RESTART_RESUME, SIDEBAR_NAV } from '@idx/protocol/config';
 import { ALLOW_ALL_SAFE } from '@idx/protocol/config-allow-all-safe';
 import { APPROVAL_FLOW } from '@idx/protocol/config-approval-card';
+import { PHONE_CHAT } from '@idx/protocol/config-phone-chat';
 import { PHONE_INBOX } from '@idx/protocol/config-phone-inbox';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
 import { PHONE_WORK } from '@idx/protocol/config-phone-work';
+import { WORK_COLUMN } from '@idx/protocol/config-work-column';
 import type { Attention, Permission, Project } from '@idx/protocol/schemas';
 import { openAnswer } from '../answer';
 import { warmChat } from '../chatLoad';
@@ -20,10 +22,12 @@ import { unpairMac } from '../cache';
 import { cardTitle, tierOf } from '../chat/Approval';
 import { Sheet } from '../chat/Sheet';
 import { useDrafts } from '../drafts';
+import { removeOutgoing, retryOutgoing, sendQueue, useWaitsForMac } from '../sender';
 import { allowSentHaptic, denyHaptic, holdStartHaptic } from '../haptic';
 import { asked, attentionMark, laterFromInbox, loadCards, loadHome, tidyFromInbox } from '../net';
 import { macLineOf } from '../macOnly';
 import { openNewChat } from '../newChatOpen';
+import { TabBar } from '../TabBar';
 import { newChatPrefs } from '../newChatPrefs';
 import { ProbeLayer, layerIn, useProbe } from '../probe';
 import { openReview, reviewed } from '../review';
@@ -55,6 +59,7 @@ const MC = PHONE_NATIVE.mac;
 const PW = PHONE_WORK.copy;
 const B = PHONE_WORDS.buttons;
 const PUT = PHONE_WORDS.putAway;
+const STALL = WORK_COLUMN.copy.stall;
 /** List moves (a row leaving, one arriving): between the fast and base motion tokens, about 210 ms. */
 const LIST_MS = Math.round((MOTION.fast + MOTION.base) / 2);
 /** A command on a list row is one short line: anything longer is read whole before it can be allowed (`rowAllow`). */
@@ -122,6 +127,16 @@ function Swipe({ right, left, children }: { right?: SwipeAction | undefined; lef
   );
 }
 
+/** The options of a question short enough to be answered from its row: one question, one pick. Null = it is answered on the sheet. */
+export function rowChoices(p: Permission | undefined): { question: string; labels: string[] } | null {
+  if (!p?.isQuestion || p.elicitation) return null;
+  const qs = questionsOf(p.input);
+  const q = qs[0];
+  if (qs.length !== 1 || !q || q.multiSelect || q.options.length < 2 || q.options.length > PHONE_WORK.choices.max) return null;
+  const labels = q.options.map((o) => o.label);
+  return labels.every((l) => l.length <= PHONE_WORK.choices.chars) ? { question: q.question, labels } : null;
+}
+
 type CardAction = { kind: 'allow' } | { kind: 'review' } | { kind: 'answer'; label: string } | { kind: 'open' } | { kind: 'checking' };
 
 /** What one needs-you card offers, from the Mac's verdict on the request. Never Allow for serious, held, questions or no verdict. */
@@ -179,6 +194,8 @@ interface Acts {
   allow: (id: string, p: Permission, step: Exclude<RowAllow, null>) => void;
   deny: (id: string, p: Permission) => void;
   denyNote: (id: string, p: Permission) => void;
+  /** A question's option, tapped on its row. */
+  choose: (id: string, p: Permission, question: string, label: string) => void;
   carryOn: (id: string) => void;
   putAway: (id: string) => void;
   archive: (id: string) => void;
@@ -197,35 +214,43 @@ function useGauge(id: string): LimitBar | undefined {
 }
 
 /**
- * A chat that waits on him, in three lines: its title, what it asks (amber) with the project and the age, and the command where there is one. ONE button at the
- * right: Allow for a request the Mac calls low or medium whose whole command fits its line (Low behind Undo), else Review or Answer. A tap anywhere else, and
- * Review and Answer, open the answer sheet with everything on it. Swipe left: Deny, behind Undo. Swipe right: Later, which moves it to the end of the group.
+ * A chat that waits on him: its title, what it asks (amber) with the project and the age, the command where there is one, and under them the next steps,
+ * on the right where the thumb is: Deny and Allow (only when the whole command fits its line; Low behind Undo), the options of a short question, Send for
+ * a message that did not go, else Review or Answer. A tap anywhere else opens the whole of it.
+ * Swipe left: Deny, behind Undo. Swipe right: Later, which moves it to the end of the group.
  */
 const NeedRow = memo(function NeedRow({ id, kind, since, summary, why, place, online, act }: { id: string; kind: Attention['kind']; since: number; summary: string | undefined; why: string | undefined; place: string | undefined; online: boolean; act: Acts }) {
   const { c } = useTheme();
   useClock(PHONE_WORK.ageMs);
   const session = useApp((x) => x.sessions[id]);
   const p = useApp((x) => x.waiting[id]);
+  const unsent = useSyncExternalStore(sendQueue.subscribe, () => (why === 'send' ? sendQueue.items().find((m) => m.chatId === id && m.state === 'failed') : undefined));
   const [measured, setMeasured] = useState<{ text: string; lines: number } | null>(null);
   const error = kind === 'error';
-  const risk = error ? null : riskKind(p);
-  const command = !error && p && risk !== 'question' && risk !== 'plan' ? requestDetail(p.input) ?? p.description ?? null : null;
-  const step = error ? null : rowAllow(p, command === null ? undefined : measured?.text === command ? measured.lines : null);
+  // A message not sent has no request: nothing is read and nothing is answered for it.
+  const stalled = why === 'send';
+  const risk = error || stalled ? null : riskKind(p);
+  const command = !error && !stalled && p && risk !== 'question' && risk !== 'plan' ? requestDetail(p.input) ?? p.description ?? null : null;
+  const step = error || stalled ? null : rowAllow(p, command === null ? undefined : measured?.text === command ? measured.lines : null);
   useOffersAllow(step === 'undo' ? p?.id : undefined);
   if (!session) return null;
   const title = session.title || GLOSSARY.newChat;
   // Review K-12: an open approval or question is the action; Continue is not offered then.
   const restart = why === 'restart' && !p ? session.restartInterrupt : undefined;
   const question = risk === 'question' && p ? (p.elicitation ? ND.form : questionsOf(p.input)[0]?.question ?? ND.question) : null;
-  const what = restart ? (restart.held ? RESTART_RESUME.copy.held[restart.held] : RESTART_RESUME.copy.row)
-    : error ? failReason(summary ?? session.lastError) ?? PHONE_WORDS.state.failed : question ?? (risk === 'plan' ? ND.plan : p ? cardTitle(p) : summary ?? A.waiting);
+  // A terminal chat stopped at a prompt on the Mac: no request is stored for it, so there is nothing to read here or to answer.
+  const terminal = !stalled && !p && !!session.handoff?.terminalId && (kind === 'permission' || kind === 'question');
+  const what = why === 'send' ? STALL.unsent
+    : terminal ? ND.terminalPrompt : restart ? (restart.held ? RESTART_RESUME.copy.held[restart.held] : RESTART_RESUME.copy.row)
+      : error ? failReason(summary ?? session.lastError) ?? PHONE_WORDS.state.failed : question ?? (risk === 'plan' ? ND.plan : p ? cardTitle(p) : summary ?? A.waiting);
   const allow = step === 'undo' || step === 'send';
-  // A message that did not leave has nothing to answer: the chat itself says what to do.
-  const answers = why !== 'send';
+  // Nothing to answer on a sheet: the chat itself is where it is read.
+  const answers = !stalled && !terminal;
   const open = () => { if (answers) openAnswer(id); else openChat(id); };
-  const reading = online && !p && kind === 'permission';
+  const reading = online && !stalled && !p && !terminal && kind === 'permission';
   /** A plain tool request may be denied from the list; a question or a plan is answered on its sheet. */
-  const deniable = online && !error && needsSwipeLeft(p) === 'deny' ? p : undefined;
+  const deniable = online && !error && !stalled && needsSwipeLeft(p) === 'deny' ? p : undefined;
+  const choices = online && !error && !stalled ? rowChoices(p) : null;
   const word = question ? B.answer : error || !answers ? ND.open : B.review;
   const menu: MenuItem[] = [
     { id: 'open', title: V.openChat, icon: 'open', onPress: () => openChat(id) },
@@ -240,13 +265,26 @@ const NeedRow = memo(function NeedRow({ id, kind, since, summary, why, place, on
         onTextLayout={(e) => { const lines = e.nativeEvent.lines.length; setMeasured((cur) => (cur?.text === command && cur.lines === lines ? cur : { text: command, lines })); }}>{command}</T>
     </View>
   // The line is kept free while the request is read, so the row does not grow under his thumb.
-  ) : reading ? <T style={[TYPE.code, { color: c['ink-3'] }]}>{ND.checking}</T> : null;
-  const trailing = restart ? <Button variant="primary" label={PHONE_WEB.copy.needs.restartContinue} disabled={!online} onPress={() => act.carryOn(id)} testID={`row-continue-${id}`} style={st.action} accessibilityLabel={`${PHONE_WEB.copy.needs.restartContinue}: ${title}`} />
-    : allow && p ? <Button variant="primary" label={B.allow} disabled={!online} onPress={() => act.allow(id, p, step)} testID={`row-allow-${id}`} style={st.action} accessibilityLabel={`${B.allow}: ${what}`} />
-      : reading ? undefined : <Button label={word} onPress={open} testID={`row-open-${id}`} style={st.action} accessibilityLabel={`${word}: ${title}`} />;
+  ) : reading ? <T style={[TYPE.code, { color: c['ink-3'] }]}>{ND.checking}</T>
+    : unsent?.text ? <T style={[TYPE.secondary, { color: c['ink-2'] }]} numberOfLines={ROW_COMMAND_LINES} cutOk>{unsent.text}</T> : null;
+  const act1 = (testID: string, label: string, run: () => void, o: { primary?: boolean; off?: boolean; spoken?: string } = {}) => (
+    <Button key={testID} {...(o.primary ? { variant: 'primary' as const } : {})} label={label} disabled={o.off ?? false} onPress={run} testID={testID} style={st.action} accessibilityLabel={o.spoken ?? `${label}: ${title}`} />
+  );
+  const steps = why === 'send' && unsent ? [
+    act1(`row-discard-${id}`, STALL.discard, () => { removeOutgoing(unsent.clientId); }),
+    act1(`row-open-${id}`, STALL.edit, open),
+    // The same message under the same id: the Mac answers a repeat with the one it has.
+    act1(`row-send-${id}`, STALL.send, () => retryOutgoing(unsent.clientId), { primary: true }),
+  ] : restart ? [act1(`row-continue-${id}`, PHONE_WEB.copy.needs.restartContinue, () => act.carryOn(id), { primary: true, off: !online })]
+    : choices && p ? choices.labels.map((label, i) => act1(`row-choice-${i}-${id}`, label, () => act.choose(id, p, choices.question, label), { spoken: PW.answerAsk(label) }))
+      : [
+        deniable ? act1(`row-deny-${id}`, B.deny, () => act.deny(id, deniable), { spoken: `${B.deny}: ${what}` }) : null,
+        allow && p ? act1(`row-allow-${id}`, B.allow, () => act.allow(id, p, step), { primary: true, off: !online, spoken: `${B.allow}: ${what}` })
+          : reading ? null : act1(`row-open-${id}`, word, open),
+      ];
   return (
     <Swipe right={{ word: PW.bar.later, run: () => putLast(id, since) }} left={deniable ? { word: B.deny, run: () => act.deny(id, deniable) } : undefined}>
-      <Row testID={`needs-${id}`} kind={session.kind} title={title} detailFirst detail={what.replace(/\s+/g, ' ')} detailTone={error ? 'error' : 'needs'} eyebrow={place} age={ago(since)} line={line} trailing={trailing} onPress={open} menu={menu} accessibilityLabel={[title, what, command, place, ago(since)].filter(Boolean).join(', ')} />
+      <Row testID={`needs-${id}`} kind={session.kind} title={title} detailFirst detail={what.replace(/\s+/g, ' ')} detailTone={error ? 'error' : 'needs'} eyebrow={place} age={ago(since)} line={line} footer={<View style={st.acts}>{steps}</View>} onPress={open} menu={menu} accessibilityLabel={[title, what, command, place, ago(since)].filter(Boolean).join(', ')} />
     </Swipe>
   );
 });
@@ -284,13 +322,14 @@ const WorkingRow = memo(function WorkingRow({ id, helpers, place, act }: { id: s
   const session = useApp((x) => x.sessions[id]);
   const profiles = useApp((x) => x.profiles);
   const gauge = useGauge(id);
+  const held = useWaitsForMac(id);
   if (!session) return null;
   const since = session.activity?.since ?? session.turnStartedAt ?? session.lastEventAt;
   const step = session.activity?.step ?? (helpers > 0 ? undefined : ST.working);
   const away = () => act.putAway(id);
   return (
     <Swipe left={{ word: PUT.action, run: away }}>
-      <Row testID={`chat-${id}`} kind={session.kind} title={session.title || GLOSSARY.newChat} eyebrow={place} age={elapsedText(now - since)} detailFirst detail={[helpers > 0 ? PW.helpers(helpers) : null, step].filter(Boolean).join(' \u00b7 ')} gauge={gauge} macLine={macLineOf(session, profiles)}
+      <Row testID={`chat-${id}`} kind={session.kind} title={session.title || GLOSSARY.newChat} eyebrow={place} age={elapsedText(now - since)} detailFirst detail={held ? PHONE_CHAT.copy.waiting : [helpers > 0 ? PW.helpers(helpers) : null, step].filter(Boolean).join(' \u00b7 ')} gauge={gauge} macLine={macLineOf(session, profiles)}
         onPress={() => openChat(id)} onPressIn={() => warmChat(id)} menu={[{ id: 'open', title: V.open, icon: 'open', onPress: () => openChat(id) }, { id: 'later', title: PUT.action, icon: 'later', onPress: away }]} />
     </Swipe>
   );
@@ -302,6 +341,7 @@ const EarlierRow = memo(function EarlierRow({ id, place, act }: { id: string; pl
   const session = useApp((x) => x.sessions[id]);
   const profiles = useApp((x) => x.profiles);
   const draft = useDrafts()[id]?.trim();
+  const held = useWaitsForMac(id);
   const prFails = usePrFailing(id);
   const gauge = useGauge(id);
   if (!session) return null;
@@ -309,7 +349,7 @@ const EarlierRow = memo(function EarlierRow({ id, place, act }: { id: string; pl
   const archive = () => act.archive(id);
   return (
     <Swipe left={act.conn ? { word: CHAT_ACTIONS.archive.label, run: archive } : undefined}>
-      <Row testID={`chat-${id}`} kind={session.kind} title={session.title || GLOSSARY.newChat} eyebrow={place} age={ago(session.lastEventAt)} detail={draft ? ST.draft(draft) : failed ?? statusWord(session.status) ?? undefined} detailTone={!draft && failed ? 'error' : undefined}
+      <Row testID={`chat-${id}`} kind={session.kind} title={session.title || GLOSSARY.newChat} eyebrow={place} age={ago(session.lastEventAt)} detail={held ? PHONE_CHAT.copy.waiting : draft ? ST.draft(draft) : failed ?? statusWord(session.status) ?? undefined} detailTone={!held && !draft && failed ? 'error' : undefined}
         pinned={session.pinned} gauge={gauge} macLine={macLineOf(session, profiles)} onPress={() => openChat(id)} onPressIn={() => warmChat(id)}
         menu={[{ id: 'open', title: V.open, icon: 'open', onPress: () => openChat(id) }, { id: 'archive', title: CHAT_ACTIONS.archive.label, icon: 'archive', onPress: archive }]} />
     </Swipe>
@@ -380,7 +420,9 @@ export function WorkScreen({ conn, native, projectId }: { conn?: Connection; /**
   const [refreshing, setRefreshing] = useState(false);
   const [denyNote, setDenyNote] = useState<{ id: string; permissionId: string } | null>(null);
   const [denyText, setDenyText] = useState('');
-  const bottomInset = useContext(SafeAreaInsetsContext)?.bottom ?? 0;
+  // The tab bar (on the Inbox itself) takes the home indicator's room.
+  const inset = useContext(SafeAreaInsetsContext)?.bottom ?? 0;
+  const bottomInset = root ? 0 : inset;
   const { note: undoNote, cancel, arm } = useArmedAction(PHONE_V2.undoMs);
   useWorkReads(root ? conn : undefined);
   const { lists, hold, release } = useWorkLists({ projectId, kind, query });
@@ -419,6 +461,10 @@ export function WorkScreen({ conn, native, projectId }: { conn?: Connection; /**
       // Nothing is sent until the Undo time is up. An Allow of the same request still counting down is taken back.
       deny: (id, p) => { pendingAllows.undo(p.id); arm(V.undoDeny, () => answer(id, p.id), { key: p.id, chatId: id }); },
       denyNote: (id, p) => { setDenyText(''); setDenyNote({ id, permissionId: p.id }); },
+      // Like Deny: nothing is sent until the Undo time is up, and only while the request still asks what he saw.
+      choose: (id, p, question, label) => {
+        arm(PW.answerAsk(label), () => { if (conn) sendAnswer(conn, { sessionId: id, permissionId: p.id, decision: 'allow', answers: { [question]: label } }, (now) => asked(now) === asked(p)); }, { key: p.id, chatId: id });
+      },
       // Ticket 1382: Continue on a chat a restart cut off (the Mac sends its one restart note; nothing is answered for you).
       carryOn: (id) => {
         if (!conn) return;
@@ -563,6 +609,7 @@ export function WorkScreen({ conn, native, projectId }: { conn?: Connection; /**
   const name = project?.quick ? GLOSSARY.chats : project?.name ?? '';
   return (
     <Screen testID={root ? 'screen-inbox' : 'screen-project'} edges={native ? ['left', 'right'] : ['top', 'left', 'right']}>
+      <View style={s.grow}>
       {native ? null : root ? (
         <View style={st.head}>
           <T style={[TYPE.title, s.grow, { color: c['foreground-strong'] }]} accessibilityRole="header" numberOfLines={1} maxFontSizeMultiplier={CHROME_SCALE} testID="inbox-title">{PW.title}</T>
@@ -603,6 +650,8 @@ export function WorkScreen({ conn, native, projectId }: { conn?: Connection; /**
           </ProbeLayer.Provider>
         </View>
       ) : null}
+      </View>
+      {root ? <TabBar on="inbox" /> : null}
       <MenuSheet visible={newIn} onClose={() => setNewIn(false)} testID="new-in-sheet" title={I.newChatIn} items={newInItems} />
       <Sheet visible={!!denyNote} hug onClose={() => setDenyNote(null)} testID={APPROVAL_TEST_IDS.denyNote}>
         <T style={[TYPE.title3, { color: c['foreground-strong'] }]}>{APPROVAL_FLOW.copy.denyNote}</T>
@@ -664,5 +713,7 @@ const st = StyleSheet.create({
   revealEnd: { left: undefined, right: 0, paddingLeft: 0, paddingRight: SPACE.lg, alignItems: 'flex-end' },
   toasts: { position: 'absolute', left: 0, right: 0 },
   measure: { position: 'absolute', left: 0, right: 0, top: 0, opacity: 0 },
+  /** The next steps of a waiting row: on the right, wrapping at large text. */
+  acts: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', gap: SPACE.sm },
   action: { minWidth: ACTION_W, paddingHorizontal: SPACE.lg },
 });
