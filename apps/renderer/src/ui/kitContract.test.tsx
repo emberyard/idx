@@ -242,7 +242,7 @@ describe('the contract props (IDX-1164 K6): every prop the contract names is exp
   });
   it('Tabs, Meter and Select: testId is the data-testid of the tab button, the meter and the select trigger', () => {
     render(<>
-      <Tabs label="View" value="a" onValueChange={noop} onClose={noop} items={[{ value: 'a', label: 'One', testId: 'tab-one' }]} />
+      <Tabs variant="underline" label="View" value="a" onValueChange={noop} onClose={noop} items={[{ value: 'a', label: 'One', testId: 'tab-one' }]} />
       <Meter value={5} label="Used" testId="meter-x" tone="neutral" />
       <Select label="Pick" value="a" onValueChange={noop} options={opts} emptyText="none" testId="select-x" />
     </>);
