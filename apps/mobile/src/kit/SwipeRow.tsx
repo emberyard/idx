@@ -106,7 +106,8 @@ export function SwipeRow({ leading = [], trailing = [], children, testID }: { le
   });
 
   const moving = useAnimatedStyle(() => ({ transform: [{ translateX: x.value }] }));
-  const actions = [...leading, ...trailing];
+  // A button on both sides is one VoiceOver action.
+  const actions = [...new Map([...leading, ...trailing].map((b) => [b.id, b])).values()];
   const press = (b: SwipeButton): void => { close(); rested(false); b.run(); };
   return (
     <View style={st.clip} testID={testID} onLayout={(e) => { width.value = e.nativeEvent.layout.width; }}>
