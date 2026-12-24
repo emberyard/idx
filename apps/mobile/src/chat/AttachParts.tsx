@@ -1,6 +1,6 @@
 import { Image, ScrollView, StyleSheet, View } from 'react-native';
 import { HIT, RADIUS, SPACE, TYPE, useTheme } from '../theme';
-import { Icon, Loader, MenuSheet, Press, T, type MenuItem } from '../kit';
+import { Icon, Loader, Press, T, type MenuItem } from '../kit';
 import { ATTACH, type AttachItem } from './attach';
 
 /** The pictures on the message, as removable thumbnails above the text. A failed one shows its red edge and the Mac's words under the row. */
@@ -28,15 +28,14 @@ export function AttachStrip({ items, notice, onRemove }: { items: readonly Attac
   );
 }
 
-/** The "+" in a message box: Photo library and Take photo. A chat on an agent that cannot read pictures dims both rows and says why. */
-export function AttachSheet({ visible, onClose, reads, onLibrary, onCamera, atMax }: { visible: boolean; onClose: () => void; reads: boolean; onLibrary: () => void; onCamera: () => void; atMax: boolean }) {
+/** What "+" in a message box offers: Photo library and Take photo. A chat on an agent that cannot read pictures dims both and says why. */
+export function attachItems({ reads, onLibrary, onCamera, atMax }: { reads: boolean; onLibrary: () => void; onCamera: () => void; atMax: boolean }): MenuItem[] {
   const off = !reads || atMax;
   const why = !reads ? ATTACH.copy.noImages : atMax ? ATTACH.copy.tooMany(ATTACH.max) : undefined;
-  const items: MenuItem[] = [
-    { id: 'library', title: ATTACH.copy.library, icon: 'photo', disabled: off, ...(why ? { detail: why } : {}), onPress: onLibrary, testID: 'attach-library' },
-    { id: 'camera', title: ATTACH.copy.camera, icon: 'camera', disabled: off, ...(why ? { detail: why } : {}), onPress: onCamera, testID: 'attach-camera' },
+  return [
+    { id: 'attach-library', title: ATTACH.copy.library, icon: 'photo', disabled: off, ...(why ? { detail: why } : {}), onPress: onLibrary },
+    { id: 'attach-camera', title: ATTACH.copy.camera, icon: 'camera', disabled: off, ...(why ? { detail: why } : {}), onPress: onCamera },
   ];
-  return <MenuSheet visible={visible} onClose={onClose} items={items} testID="attach-sheet" />;
 }
 
 const THUMB = HIT + SPACE.md;

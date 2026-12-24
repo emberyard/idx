@@ -41,7 +41,7 @@ export const PHONE_WORK = {
     speak: 'Speak a new chat',
     verdict: { title: 'This result', saw: (app: string): string => `${app} saw`, says: 'The agent says', notDone: 'Not done', asks: 'It asks', reply: 'Reply', files: 'See changes', showAll: 'Show all of it' },
     steps: 'Steps so far', chat: 'This chat', allowAsk: (what: string): string => `Allow: ${what}`, answerAsk: (what: string): string => `Answer: ${what}`,
-    answer: { /** The question card's way out, which declines it. Not "Skip": on this phone that passes a chat over and sends nothing. */
+    answer: { /** The top of the Answer sheet. */ title: 'Answer', /** The question card's way out, which declines it. Not "Skip": on this phone that passes a chat over and sends nothing. */
       decline: 'Don’t answer', of: (at: number, of: number): string => `${at} of ${of}`, openChat: 'Open chat', next: (chat: string): string => `Next: ${chat}`, done: 'Done', tryAgain: 'Try again', fix: 'Ask it to fix',
       /** What the sheet says once he has answered. It stays open; the next request opens only with a tap. */
       said: { allow: 'Allowed', always: 'Always allowed', deny: 'Denied', answer: 'Answer sent', skip: 'Declined', plan: 'Plan approved', keep: 'Keeps planning', again: 'Sent again', fix: 'Asked it to fix', carryOn: 'Carries on' },

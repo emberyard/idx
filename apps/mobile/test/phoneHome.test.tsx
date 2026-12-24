@@ -124,12 +124,10 @@ describe('Inbox as the app root', () => {
     expect(bar.props.accessibilityLabel).toBe(I.compose);
     await act(async () => { fireEvent.press(bar); });
     expect(useApp.getState().route).toEqual({ name: 'new-chat' });
-    await act(async () => { fireEvent(screen.getByTestId('new-chat'), 'longPress'); });
-    const row = await screen.findByTestId('new-in-p');
-    expect(row).toHaveTextContent(SIDEBAR_NAV.copy.newChatNamed('Landing page'), { exact: false });
-    await act(async () => { fireEvent.press(row); });
+    const menu = screen.getByTestId('new-in-menu');
+    expect((menu.props.actions as Array<{ id: string; title: string }>).find((a) => a.id === 'new-in-p')?.title).toBe(SIDEBAR_NAV.copy.newChatNamed('Landing page'));
+    await act(async () => { fireEvent(menu, 'pressAction', { nativeEvent: { event: 'new-in-p' } }); });
     expect(useApp.getState().route).toEqual({ name: 'new-chat', projectId: 'p' });
-    await waitFor(() => expect(screen.queryByTestId('new-in-sheet')).toBeNull());
   });
 });
 

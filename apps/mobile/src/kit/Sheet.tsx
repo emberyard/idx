@@ -3,8 +3,11 @@ import { Animated, Easing, Keyboard, LayoutAnimation, Modal, PanResponder, Press
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import { PHONE_CHAT_V2 } from '@idx/protocol/config';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
-import { HAIRLINE, MOTION, RADIUS, SPACE, reduceMotionNow, shadowFor, useReduceMotion, useTheme } from '../theme';
+import { CHROME_SCALE, HAIRLINE, HIT, MOTION, RADIUS, SPACE, TYPE, reduceMotionNow, shadowFor, useReduceMotion, useTheme } from '../theme';
 import { TopLight } from './Surfaces';
+import { GlassButton } from './Layout';
+import { Chevron, T } from './base';
+import { PHONE_REMOTE } from '@idx/protocol/config';
 import { ProbeLayer, layerIn, useProbe } from '../probe';
 
 /**
@@ -41,6 +44,9 @@ const DRIVER = false;
 export const pulledAway = (e: NativeSyntheticEvent<NativeScrollEvent>): boolean => e.nativeEvent.contentOffset.y < -PULL_PT;
 const PULL_PT = SPACE.xxl;
 
+/** The room the sheet's top (Back or Close, and the title) takes under the grabber. */
+export const SHEET_HEAD_H = HIT + SPACE.sm;
+
 export const SHEET_SIZES = { max: Math.round(PHONE_V2.sheet.tall * 100) } as const;
 
 /** Where a sheet opens: `medium` (about half the screen, a menu or a picker) or `large` (a confirm that must show the whole command). */
@@ -50,9 +56,10 @@ export type SheetDetent = 'medium' | 'large';
  * A bottom sheet with two detents, the way iOS sheets work: it hugs short content; content taller than the medium detent opens there and a
  * drag up on the grabber (or a VoiceOver "increment") grows it to large, a drag down shrinks it back, and a drag down from medium closes it.
  * It rises from the bottom (a fade with Reduce Motion on); the scrim fades and stays put. Confirms open at `large` (a serious request needs
- * the room); menus and pickers at `medium`.
+ * the room); pickers at `medium`.
+ * Every sheet has the same top: the title, Close at the left (Back instead on an inner page), and at the right at most one action.
  */
-export function Sheet({ visible, onClose, children, footer, testID, tall: _tall, hug: _hug, variant: _variant = 'confirm', detent = 'large', label, leave }: { visible: boolean; onClose: () => void; children: ReactNode; /** Buttons pinned above the home indicator, outside the scrolling body. */ footer?: ReactNode; testID: string; /** Kept so callers still compile. The sheet hugs its content. */ tall?: boolean; hug?: boolean; variant?: SheetVariant; /** The detent it opens at. */ detent?: SheetDetent; /** What VoiceOver calls the sheet. */ label?: string; /** Closes it the way a drag does (it slides out, then `onClose`), for a button on it. */ leave?: RefObject<(() => void) | null> }) {
+export function Sheet({ visible, onClose, children, footer, testID, tall: _tall, hug: _hug, variant: _variant = 'confirm', detent = 'large', title, onBack, action, closeTestID, backTestID, leave }: { visible: boolean; onClose: () => void; children: ReactNode; /** Buttons pinned above the home indicator, outside the scrolling body. */ footer?: ReactNode; testID: string; /** Kept so callers still compile. The sheet hugs its content. */ tall?: boolean; hug?: boolean; variant?: SheetVariant; /** The detent it opens at. */ detent?: SheetDetent; /** Shown at the top, and what VoiceOver calls the sheet. */ title: string; /** An inner page: Back stands where Close was. */ onBack?: (() => void) | undefined; /** One action at the top right (Copy). */ action?: ReactNode; /** Defaults to `${testID}-close` and `${testID}-back`. */ closeTestID?: string; backTestID?: string; /** Closes it the way a drag does (it slides out, then `onClose`), for a button on it. */ leave?: RefObject<(() => void) | null> }) {
   const { c, name } = useTheme();
   const reduce = useReduceMotion();
   // Read without throwing: a sheet opened from a part rendered on its own (a test, a picture) still lays out.
@@ -117,11 +124,13 @@ export function Sheet({ visible, onClose, children, footer, testID, tall: _tall,
   // With the keyboard up the home indicator is under it: the keys already cover that edge.
   const pad = kb > 0 ? SPACE.lg : Math.max(insets.bottom, SPACE.lg);
   const [bodyH, setBodyH] = useState(0);
-  const probe = useProbe('chrome', testID, label ?? 'sheet', { modal: true });
+  const probe = useProbe('chrome', testID, title, { modal: true });
   const layer = layerIn(useContext(ProbeLayer), testID);
   const [footH, setFootH] = useState(0);
+  const [headH, setHeadH] = useState(SHEET_HEAD_H);
   const grab = SPACE.md * 2 + SPACE.xs;
-  const scrollH = Math.min(bodyH || 0, Math.max(0, cap - grab - footH));
+  const above = grab + headH;
+  const scrollH = Math.min(bodyH || 0, Math.max(0, cap - above - footH));
   const translateY = Animated.add(drag, enter.interpolate({ inputRange: [0, 1], outputRange: [reduce ? 0 : cap, 0] }));
   return (
     <Modal visible={visible} transparent animationType="none" onRequestClose={out}>
@@ -135,7 +144,7 @@ export function Sheet({ visible, onClose, children, footer, testID, tall: _tall,
           testID={testID}
           accessibilityViewIsModal
           onAccessibilityEscape={onClose}
-          {...(label ? { accessibilityLabel: label } : {})}
+          accessibilityLabel={title}
         >
           <TopLight radius={RADIUS.sheet} />
           <View style={st.grabHit} testID={`${testID}-grab`} {...pan.panHandlers}
@@ -150,7 +159,16 @@ export function Sheet({ visible, onClose, children, footer, testID, tall: _tall,
             }}>
             <View style={[st.grab, { backgroundColor: c['subtle-foreground'] }]} />
           </View>
-          <ScrollView style={{ height: footer ? scrollH : undefined, maxHeight: cap - grab - (footer ? footH : 0), flexGrow: 0 }} contentContainerStyle={{ gap: SPACE.md, paddingBottom: footer ? SPACE.sm : pad }} keyboardShouldPersistTaps="handled" alwaysBounceVertical onScrollEndDrag={(e) => { if (pulledAway(e)) out(); }} testID={`${testID}-scroll`}>
+          <View style={st.head} onLayout={(e) => setHeadH(e.nativeEvent.layout.height + SPACE.sm)} testID={`${testID}-head`}>
+            <View style={st.side}>
+              {onBack ? (
+                <GlassButton label={PHONE_REMOTE.app.back} onPress={onBack} testID={backTestID ?? `${testID}-back`}><Chevron color={c['foreground-strong']} dir="left" size={SPACE.lg + SPACE.xs} /></GlassButton>
+              ) : <GlassButton name="close" label={PHONE_CHAT_V2.copy.close} onPress={out} testID={closeTestID ?? `${testID}-close`} />}
+            </View>
+            <T style={[TYPE.navTitle, st.title, { color: c['foreground-strong'] }]} accessibilityRole="header" numberOfLines={2} maxFontSizeMultiplier={CHROME_SCALE} testID={`${testID}-title`}>{title}</T>
+            <View style={[st.side, st.right]}>{action}</View>
+          </View>
+          <ScrollView style={{ height: footer ? scrollH : undefined, maxHeight: cap - above - (footer ? footH : 0), flexGrow: 0 }} contentContainerStyle={{ gap: SPACE.md, paddingBottom: footer ? SPACE.sm : pad }} keyboardShouldPersistTaps="handled" alwaysBounceVertical onScrollEndDrag={(e) => { if (pulledAway(e)) out(); }} testID={`${testID}-scroll`}>
             <View onLayout={(e) => setBodyH(e.nativeEvent.layout.height)} style={{ gap: SPACE.md }}><ProbeLayer.Provider value={layer}>{children}</ProbeLayer.Provider></View>
           </ScrollView>
           {footer ? <View onLayout={(e) => setFootH(e.nativeEvent.layout.height)} style={{ gap: SPACE.md, paddingTop: SPACE.sm, paddingBottom: pad }} testID={`${testID}-footer`}><ProbeLayer.Provider value={layer}>{footer}</ProbeLayer.Provider></View> : null}
@@ -165,5 +183,10 @@ const st = StyleSheet.create({
   scrim: { ...StyleSheet.absoluteFill },
   sheet: { borderTopLeftRadius: RADIUS.sheet, borderTopRightRadius: RADIUS.sheet, borderWidth: HAIRLINE, paddingHorizontal: SPACE.lg },
   grabHit: { alignItems: 'center', paddingVertical: SPACE.md },
+  head: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, minHeight: HIT, marginBottom: SPACE.sm },
+  /** Both sides take the same least room, so the title stays in the middle. */
+  side: { minWidth: HIT + SPACE.md, flexShrink: 0, alignItems: 'flex-start', justifyContent: 'center' },
+  right: { alignItems: 'flex-end' },
+  title: { flex: 1, textAlign: 'center' },
   grab: { width: SPACE.xl + SPACE.md, height: SPACE.xs + HAIRLINE, borderRadius: SPACE.xs / 2, opacity: 0.5 },
 });

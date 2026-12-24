@@ -14,14 +14,14 @@ import { AgentLine } from '../chat/AgentLine';
 import { ChatBar } from '../chat/ChatBar';
 import { ChatBox, type ChatBoxApi } from '../chat/ChatBox';
 import { ChatLookupCtx } from '../chat/ChatChip';
-import { ChatMenu, type ChatMenuOpen } from '../chat/ChatMenu';
+import { ChatMenu } from '../chat/ChatMenu';
 import { ChatThread } from '../chat/ChatThread';
 import { SettingsSheet, type DetailsPage } from '../chat/SettingsSheet';
 import { useChatPr, useChatResult } from '../chat/ShipCard';
 import { PictureCtx } from '../chat/ThreadPicture';
 import { useToolOutputCaller } from '../chat/toolOutput';
 import { stopHaptic } from '../haptic';
-import { MenuSheet, Toast, type MenuItem } from '../kit';
+import { commandSheet, Toast } from '../kit';
 import { loadSafety, loadUsage } from '../net';
 import { PERF_ON, perfCount } from '../perfCount';
 import { endReview, useReview } from '../review';
@@ -84,7 +84,6 @@ function ChatScreen({ id, at, conn }: { id: string; at?: { id: string; ts: numbe
   const [error, setError] = useState<string | null>(null);
   const [sheetError, setSheetError] = useState<string | null>(null);
   const [settings, setSettings] = useState<DetailsPage | null>(() => useShotMenu.getState().page);
-  const [menu, setMenu] = useState<ChatMenuOpen>(null);
 
   // ---- What the Mac is asked while the chat is open ----------------------------------------------------------------------------
   const covered = useApp((x) => x.route.name === 'chat' && x.route.id !== id);
@@ -227,15 +226,19 @@ function ChatScreen({ id, at, conn }: { id: string; at?: { id: string; ts: numbe
     const t = setTimeout(() => setNote(null), PHONE_CHAT.noteMs);
     return () => clearTimeout(t);
   }, [note]);
-  const [path, setPath] = useState<string | null>(null);
-  const reading = useMemo<ReadingActions>(() => ({ linkFailed: () => setNote({ text: W.linkFailed, bad: true }), path: setPath }), []);
-  const pathItems = useMemo((): MenuItem[] => {
-    if (path === null) return [];
-    return [
-      { id: 'copy', title: W.copyPath, icon: 'copy', testID: 'path-copy', onPress: () => { void copyText(path).then(() => setNote({ text: W.pathCopied, bad: false }), () => setNote({ text: W.copyFailed, bad: true })); } },
-      ...(summaryId && changed(result, path) ? [{ id: 'change', title: W.seeChange, icon: 'open' as const, testID: 'path-change', onPress: () => go({ name: 'changes', id, summaryId }) }] : []),
-    ];
-  }, [path, summaryId, result, id]);
+  // A tap on a file path in an answer: its two commands, as the system draws them.
+  const turn = useRef<{ result: ChatResult | null; summaryId: string | null }>({ result, summaryId });
+  turn.current = { result, summaryId };
+  const reading = useMemo<ReadingActions>(() => ({
+    linkFailed: () => setNote({ text: W.linkFailed, bad: true }),
+    path: (path) => {
+      const { result: last, summaryId: summary } = turn.current;
+      commandSheet(path, [
+        { id: 'path-copy', title: W.copyPath, onPress: () => { void copyText(path).then(() => setNote({ text: W.pathCopied, bad: false }), () => setNote({ text: W.copyFailed, bad: true })); } },
+        ...(summary && changed(last, path) ? [{ id: 'path-change', title: W.seeChange, onPress: () => go({ name: 'changes', id, summaryId: summary }) }] : []),
+      ]);
+    },
+  }), [id]);
 
   // A chat the phone's list does not hold yet has no name to show; one it holds without a name is a new chat.
   const title = session ? session.title || GLOSSARY.newChat : '';
@@ -243,7 +246,7 @@ function ChatScreen({ id, at, conn }: { id: string; at?: { id: string; ts: numbe
   return (
     <Screen testID="screen-chat" edges={['top', 'left', 'right']}>
       <View>
-        <ChatBar title={title} under={under} onBack={back} onTitle={openSettings} onMenu={() => setMenu('menu')} />
+        <ChatBar title={title} under={under} onBack={back} onTitle={openSettings} more={<ChatMenu id={id} conn={conn} online={online} onNote={setNote} onStopError={setError} />} />
         <ConnectionLine />
       </View>
       <PictureCtx.Provider value={pictureCtx}><ChatLookupCtx.Provider value={chatLookup}><ReadingCtx.Provider value={reading}>
@@ -257,8 +260,6 @@ function ChatScreen({ id, at, conn }: { id: string; at?: { id: string; ts: numbe
           </View>
         </KeyboardAvoidingView>
       </ReadingCtx.Provider></ChatLookupCtx.Provider></PictureCtx.Provider>
-      <Menu id={id} conn={conn} online={online} open={menu} onOpen={setMenu} onStopError={setError} />
-      <MenuSheet visible={path !== null} onClose={() => setPath(null)} title={path ?? ''} items={pathItems} testID="path-menu" />
       <SettingsSheet conn={conn} online={online} visible={sheetOpen} page={settings ?? 'root'} onClose={() => { setSettings(null); setSheetError(null); }} session={session} safety={safety} changes={changesLine}
         modelName={modelName} models={modelPick.kind === 'menu' ? modelPick.rows.map((r) => ({ id: r.id, label: r.label })) : []}
         /* IDX-1689: a picker only where the Mac would accept the pick (its own list, not billed, not a terminal or Antigravity chat, a Mac that has the call); otherwise the model is text. */
@@ -266,14 +267,6 @@ function ChatScreen({ id, at, conn }: { id: string; at?: { id: string; ts: numbe
         onMode={(m, ok) => void setMode(m, ok)} error={sheetError} />
     </Screen>
   );
-}
-
-/** The chat's menu reads the messages (Copy last answer) only while it is open. */
-function Menu(p: Omit<Parameters<typeof ChatMenu>[0], 'messages' | 'session'>) {
-  const session = useApp((x) => x.sessions[p.id]);
-  const raw = useApp((x) => (p.open ? x.chats[p.id]?.messages : undefined)) ?? NO_MESSAGES;
-  const messages = useMemo(() => repairReplays(raw).messages, [raw]);
-  return <ChatMenu {...p} session={session} messages={messages} />;
 }
 
 /** The last turn changed this file. The agent writes a path whole, from the project, or with a line number behind it. */

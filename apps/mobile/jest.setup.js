@@ -9,7 +9,8 @@ jest.mock('expo-symbols', () => {
 jest.mock('@react-native-menu/menu', () => {
   const React = require('react');
   const { View } = require('react-native');
-  return { MenuView: ({ children }) => React.createElement(View, null, children) };
+  // The entries are read from `actions`; a test picks one with fireEvent(menu, 'pressAction', { nativeEvent: { event: id } }).
+  return { MenuView: ({ children, ...props }) => React.createElement(View, props, children) };
 });
 
 // IDX-1247: no microphone in tests. A fake speech module; a test drives its events through `global.__speech`.

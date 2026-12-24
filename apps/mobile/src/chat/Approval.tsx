@@ -305,10 +305,9 @@ export function Approval({ p, sessionId, conn, more, sheet, openSheet: openSheet
       {qs.length === 1 ? <T style={[TYPE.reading, { color: c.foreground }]} testID="question-text">{qs[0]!.question}</T> : null}
     </>
   );
-  const offline = online ? null : <T style={[TYPE.meta, { color: c['ink-2'] }]} testID="approval-offline">{P.offline}</T>;
   const moreLine = more ? <T style={[TYPE.meta, { color: c['ink-3'] }]} testID="approval-more">{C.more(more)}</T> : null;
   // Ticket 1947: "no, do this" is written in the Answer sheet (typed or spoken), never behind a hold. An Allow still in its Undo time is taken back.
-  const instead = <TextButton label={PHONE_WORK.copy.answer.instead} disabled={off} onPress={() => { pendingAllows.undo(p.id); openAnswer(sessionId); }} testID={APPROVAL_TEST_IDS.denyNote} />;
+  const instead = <TextButton label={PHONE_WORK.copy.answer.instead} disabled={off} onPress={() => { pendingAllows.undo(p.id); openAnswer(sessionId, true); }} testID={APPROVAL_TEST_IDS.denyNote} />;
 
   let body;
   let footer: React.ReactNode = null;
@@ -359,7 +358,7 @@ export function Approval({ p, sessionId, conn, more, sheet, openSheet: openSheet
         {reason ? <T style={muted} testID="risk-reason">{reason}</T> : null}
         {detail ? <CommandWell text={detail} /> : null}
         {confirm === 'medium' ? (
-        <Sheet visible hug onClose={() => setConfirm(null)} testID={APPROVAL_TEST_IDS.confirm}
+        <Sheet visible hug onClose={() => setConfirm(null)} title={C.confirmTitle} testID={APPROVAL_TEST_IDS.confirm}
           footer={
             <>
               <Button size="big" variant="secondary" label={PHONE_WORDS.buttons.deny} disabled={off} onPress={() => { denyHaptic(); setConfirm(null); answer('deny'); }} testID={APPROVAL_TEST_IDS.confirmDeny} />
@@ -367,7 +366,6 @@ export function Approval({ p, sessionId, conn, more, sheet, openSheet: openSheet
               <Button size="big" variant="quiet" label={APPROVAL_FLOW.copy.decideLater} onPress={() => setConfirm(null)} testID="allow-confirm-later" />
             </>
           }>
-          <T style={[TYPE.title3, { color: c['foreground-strong'] }]}>{C.confirmTitle}</T>
           <RiskLabel kind={risk === 'low' ? 'low' : 'medium'} />
           <T style={[TYPE.subhead, { color: c['muted-foreground'] }]}>{title}</T>
           <CommandWell text={command} full testID="allow-confirm-command" />
@@ -375,7 +373,7 @@ export function Approval({ p, sessionId, conn, more, sheet, openSheet: openSheet
         </Sheet>
         ) : null}
         {confirm === 'serious' || holdPreview !== undefined ? (
-        <Sheet visible hug onClose={() => setConfirm(null)} testID="allow-serious"
+        <Sheet visible hug onClose={() => setConfirm(null)} title={P.seriousTitle} testID="allow-serious"
           footer={
             <>
               <Button size="big" variant="secondary" label={PHONE_WORDS.buttons.deny} disabled={off} onPress={() => { denyHaptic(); setConfirm(null); answer('deny'); }} testID="allow-serious-deny" />
@@ -383,10 +381,7 @@ export function Approval({ p, sessionId, conn, more, sheet, openSheet: openSheet
               <Button size="big" variant="quiet" label={APPROVAL_FLOW.copy.decideLater} onPress={() => setConfirm(null)} testID="allow-serious-later" />
             </>
           }>
-          <View style={st.headRow}>
-            <T style={[TYPE.title3, s.grow, { color: c['foreground-strong'] }]} accessibilityRole="header">{P.seriousTitle}</T>
-            <RiskLabel kind="high" />
-          </View>
+          <RiskLabel kind="high" />
           <T style={[TYPE.subhead, { color: c.foreground }]}>{title}</T>
           {reason ? <T style={muted}>{reason}</T> : null}
           <CommandWell text={command} full testID="allow-serious-command" />
@@ -429,7 +424,6 @@ export function Approval({ p, sessionId, conn, more, sheet, openSheet: openSheet
         {cap ? <ScrollView ref={scroller} onLayout={showField} style={{ maxHeight: cap, flexGrow: 0 }} keyboardShouldPersistTaps="handled" contentContainerStyle={st.scrollInner} nestedScrollEnabled testID="permission-scroll">{top}</ScrollView> : top}
         {sheetUp ? null : footer}
         {sheetUp ? null : <PendingAllowToast />}
-        {offline}
         {moreLine}
       </StripeCard>
     </View>
@@ -464,7 +458,6 @@ const st = StyleSheet.create({
   flat: { borderWidth: 0, padding: 0 },
   /** Pictures only: the sheet is the subject, the card behind it takes no room. */
   shotOnly: { position: 'absolute', left: 0, right: 0, opacity: 0 },
-  headRow: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },
   /** The risk words at the top: shape, then word, one line. */
   kicker: { flexDirection: 'row', alignItems: 'center', gap: SPACE.xs + SPACE.xs / 2, alignSelf: 'flex-start' },
   dot: { width: SPACE.sm, height: SPACE.sm, borderRadius: SPACE.xs },

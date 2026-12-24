@@ -56,7 +56,7 @@ export function Gallery() {
         </View>
         <View style={st.pad}>
           <EnterFade animate={false}><T style={[TYPE.meta, { color: c['ink-3'] }]}>New rows and streamed text rise in over 200 ms.</T></EnterFade>
-          <Composer value="" onChangeText={noop} placeholder="Message" onSend={noop} sendEnabled={false} sendLabel={PHONE_REMOTE.app.send} optionsLabel="Options" onOptions={noop} />
+          <Composer value="" onChangeText={noop} placeholder="Message" onSend={noop} sendEnabled={false} sendLabel={PHONE_REMOTE.app.send} optionsLabel="Options" options={[]} />
         </View>
         <Toast note="Allowed. Sending in 4 s" actionLabel={PHONE_WORDS.buttons.undo} onAction={noop} testID="g-toast" />
       </ScrollView>

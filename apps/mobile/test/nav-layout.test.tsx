@@ -60,7 +60,7 @@ describe('back stack', () => {
 
 describe('sheet', () => {
   it('shows a grabber and scrolls its content', async () => {
-    const view = await render(wrap(<Sheet visible onClose={() => undefined} testID="demo-sheet"><></></Sheet>, 0));
+    const view = await render(wrap(<Sheet visible onClose={() => undefined} title="Demo" testID="demo-sheet"><></></Sheet>, 0));
     expect(view.getByTestId('demo-sheet-grab')).toBeTruthy();
     expect(view.getByTestId('demo-sheet-scroll')).toBeTruthy();
     expect(view.getByTestId('demo-sheet')).toBeTruthy();

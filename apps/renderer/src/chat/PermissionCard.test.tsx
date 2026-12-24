@@ -83,7 +83,7 @@ it('a Gemini chat: the card does not repeat the command as its title and says "t
   expect(within(card).getByRole('heading')).toHaveTextContent('Run as administrator');
   expect(card.querySelector('[data-kicker]')).toHaveTextContent(/^Gemini/);
   expect((card.textContent ?? '').split('sudo rm -rf x').length - 1).toBe(1);
-  await user.click(screen.getByRole('button', { name: 'Deny with a note…' }));
+  await user.click(screen.getByRole('button', { name: 'Say what to do instead' }));
   expect(screen.getByRole('textbox', { name: /Tell Gemini why/ })).toBeInTheDocument();
 });
 
@@ -96,7 +96,7 @@ describe('an Antigravity chat names Antigravity on its cards', () => {
     const card = screen.getByRole('group', { name: 'Permission request' });
     expect(within(card).getByRole('heading')).toHaveTextContent('Run as administrator');
     expect(card.querySelector('[data-kicker]')).toHaveTextContent(/^Antigravity/);
-    await user.click(screen.getByRole('button', { name: 'Deny with a note…' }));
+    await user.click(screen.getByRole('button', { name: 'Say what to do instead' }));
     expect(screen.getByRole('textbox', { name: /Tell Antigravity why/ })).toBeInTheDocument();
     expect(screen.queryByText(/Gemini/)).toBeNull();
   });
@@ -111,16 +111,16 @@ describe('an Antigravity chat names Antigravity on its cards', () => {
 const answers = (calls: { method: string; params: unknown }[]) =>
   calls.filter((c) => c.method === 'session.answerPermission').map((c) => c.params as Record<string, unknown>);
 
-it('"Deny with a note…" sends the reason as the deny message; Esc closes the box', async () => {
+it('"Say what to do instead" sends the reason as the deny message; Esc closes the box', async () => {
   const { user, client } = renderWithIdx(<PermissionCard permission={perm} active />);
-  await user.click(screen.getByRole('button', { name: 'Deny with a note…' }));
+  await user.click(screen.getByRole('button', { name: 'Say what to do instead' }));
   const box = screen.getByRole('textbox', { name: /Tell Claude why/ });
   expect(box).toHaveFocus();
   fireEvent.keyDown(box, { key: '1' }); // typing in the box: the key is not an answer
   await user.keyboard('{Escape}');
   expect(screen.queryByRole('textbox', { name: /Tell Claude why/ })).toBeNull();
   expect(answers(client.calls)).toEqual([]);
-  await user.click(screen.getByRole('button', { name: 'Deny with a note…' }));
+  await user.click(screen.getByRole('button', { name: 'Say what to do instead' }));
   await user.type(screen.getByRole('textbox', { name: /Tell Claude why/ }), 'Archive it instead{Enter}');
   const [a] = answers(client.calls);
   expect(a).toMatchObject({ decision: 'deny', permissionId: 'perm1' });

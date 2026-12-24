@@ -49,6 +49,10 @@ function keyboard() {
   };
 }
 
+/** A system menu (mocked): its entries, and picking one. */
+const actionsOf = (menu: string) => screen.getByTestId(menu).props.actions as Array<{ id: string; title: string; subtitle?: string; attributes?: { disabled?: boolean } }>;
+const pick = (menu: string, id: string) => fireEvent(screen.getByTestId(menu), 'pressAction', { nativeEvent: { event: id } });
+
 describe('native Chat screen (IDX-1592 lane M2)', () => {
   jest.setTimeout(30_000);
   beforeEach(() => { for (const id of Object.keys(phoneOutbox.all())) while (phoneOutbox.shift(id)) { /* empty */ } });
@@ -141,28 +145,24 @@ describe('native Chat screen (IDX-1592 lane M2)', () => {
     it('the menu names the actions as the Mac does, in the mock order; Stop only while it works', async () => {
       open();
       await view(fakeConn().conn);
-      await fireEvent.press(screen.getByTestId('chat-menu-open'));
       for (const [id, label] of [['pin', CHAT_ACTIONS.pin.label], ['rename', CHAT_ACTIONS.rename.label], ['copyAnswer', CHAT_ACTIONS.copyAnswer.label], ['archive', CHAT_ACTIONS.archive.label]] as const) {
-        expect(screen.getByTestId(`chat-menu-${id}`)).toHaveTextContent(label);
+        expect(actionsOf('chat-menu').find((a) => a.id === id)?.title).toBe(label);
       }
-      expect(screen.queryByTestId('chat-menu-stop')).toBeNull();
+      expect(actionsOf('chat-menu').map((a) => a.id)).not.toContain('stop');
     });
 
     it('Pin and Archive call the Mac and the row follows; Bring back undoes the archive', async () => {
       open();
       const { conn, calls } = fakeConn();
       await view(conn);
-      await fireEvent.press(screen.getByTestId('chat-menu-open'));
-      await act(async () => { await fireEvent.press(screen.getByTestId('chat-menu-pin')); });
+      await act(async () => { await pick('chat-menu', 'pin'); });
       expect(calls).toContainEqual(['session.setPinned', { id: 's', pinned: true }]);
       expect(useApp.getState().sessions.s?.pinned).toBe(true);
-      await fireEvent.press(screen.getByTestId('chat-menu-open'));
-      await act(async () => { await fireEvent.press(screen.getByTestId('chat-menu-archive')); });
+      await act(async () => { await pick('chat-menu', 'archive'); });
       expect(calls).toContainEqual(['session.archive', { id: 's' }]);
       expect(useApp.getState().sessions.s?.archived).toBe(true);
-      await fireEvent.press(screen.getByTestId('chat-menu-open'));
-      expect(screen.getByTestId('chat-menu-archive')).toHaveTextContent(CHAT_ACTIONS.bringBack.label);
-      await act(async () => { await fireEvent.press(screen.getByTestId('chat-menu-archive')); });
+      expect(actionsOf('chat-menu').find((a) => a.id === 'archive')?.title).toBe(CHAT_ACTIONS.bringBack.label);
+      await act(async () => { await pick('chat-menu', 'archive'); });
       expect(calls).toContainEqual(['session.unarchive', { id: 's' }]);
       expect(useApp.getState().sessions.s?.archived).toBe(false);
     });
@@ -171,8 +171,7 @@ describe('native Chat screen (IDX-1592 lane M2)', () => {
       open();
       const { conn, calls } = fakeConn();
       await view(conn);
-      await fireEvent.press(screen.getByTestId('chat-menu-open'));
-      await fireEvent.press(screen.getByTestId('chat-menu-rename'));
+      await pick('chat-menu', 'rename');
       await fireEvent.changeText(screen.getByTestId('rename-input'), '   ');
       expect(screen.getByTestId('rename-save').props.accessibilityState).toMatchObject({ disabled: true });
       await fireEvent.changeText(screen.getByTestId('rename-input'), '  Ship it  ');
@@ -186,9 +185,8 @@ describe('native Chat screen (IDX-1592 lane M2)', () => {
       useApp.setState({ compat: { features: new Set(), source: 'hello' } as never });
       const { conn, calls } = fakeConn();
       await view(conn);
-      await fireEvent.press(screen.getByTestId('chat-menu-open'));
-      expect(screen.getByTestId('chat-menu-pin').props.accessibilityState).toMatchObject({ disabled: true });
-      await fireEvent.press(screen.getByTestId('chat-menu-pin'));
+      expect(actionsOf('chat-menu').find((a) => a.id === 'pin')?.attributes).toMatchObject({ disabled: true });
+      await pick('chat-menu', 'pin');
       expect(calls.some(([m]) => m === 'session.setPinned')).toBe(false);
     });
 
@@ -196,8 +194,7 @@ describe('native Chat screen (IDX-1592 lane M2)', () => {
       open({ status: 'working' });
       const { conn, calls } = fakeConn();
       await view(conn);
-      await fireEvent.press(screen.getByTestId('chat-menu-open'));
-      await act(async () => { await fireEvent.press(screen.getByTestId('chat-menu-stop')); });
+      await act(async () => { await pick('chat-menu', 'stop'); });
       expect(calls).toContainEqual(['session.interrupt', { id: 's' }]);
     });
 
@@ -206,10 +203,8 @@ describe('native Chat screen (IDX-1592 lane M2)', () => {
       const result = { files: { count: 1, list: [{ path: 'docs/x.png', add: 0, del: 0 }], diff: false }, detail: { checks: [{ id: 'c1', label: 'typecheck', ok: true }] } };
       const { conn, calls } = fakeConn((m) => (m === 'session.result' ? result : m === 'snooze.set' ? [] : {}));
       await view(conn);
-      await fireEvent.press(screen.getByTestId('chat-menu-open'));
-      expect(screen.queryByTestId('chat-menu-details')).toBeNull();
-      expect(screen.queryByTestId('chat-menu-settings')).toBeNull();
-      await act(async () => { await fireEvent.press(screen.getByTestId('chat-menu-later')); });
+      for (const id of ['details', 'settings']) expect(actionsOf('chat-menu').map((a) => a.id)).not.toContain(id);
+      await act(async () => { await pick('chat-menu', 'later'); });
       expect(calls).toContainEqual(['snooze.set', { sessionId: 's', wakeAt: null }]);
       await fireEvent.press(screen.getByTestId('chat-title'));
       await waitFor(() => expect(screen.getByTestId('sheet-checks')).toHaveTextContent(/typecheck/));

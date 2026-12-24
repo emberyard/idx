@@ -74,7 +74,7 @@ describe('ticket 371: the card knows its chat is stopped before you click', () =
   });
   it('Deny and tell why: the reason box says Resume and send, and the reason goes along', async () => {
     const { user, client } = renderWithIdx(<PermissionCard permission={tool} active />, { state: stoppedState(tool) });
-    await user.click(screen.getByRole('button', { name: /Deny with a note/ }));
+    await user.click(screen.getByRole('button', { name: /Say what to do instead/ }));
     await user.type(screen.getByRole('textbox', { name: /Tell Claude why/ }), 'archive it');
     await user.click(screen.getByRole('button', { name: /Resume and send/ }));
     expect(answers(client.calls)[0]!.message).toContain('archive it');

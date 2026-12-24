@@ -138,7 +138,6 @@ describe('approval answers', () => {
     });
     const offline = connOf();
     await view(<Approval p={question} sessionId="s" conn={offline.conn} />);
-    expect(screen.getByTestId('approval-offline')).toHaveTextContent(PHONE_NATIVE.approval.offline);
     expect(screen.getByTestId('question-send').props.accessibilityState.disabled).toBe(true);
     await act(async () => { await fireEvent.press(screen.getByTestId('question-skip')); });
     expect(offline.calls).toEqual([]);

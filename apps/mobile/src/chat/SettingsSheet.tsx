@@ -10,8 +10,8 @@ import type { ChatResult, Session } from '@idx/protocol/schemas';
 import type { BypassFacts } from '@idx/protocol/config';
 import { useApp } from '../store';
 import { usePr } from '../ship';
-import { Chevron, GlassButton, Grouped, Icon, LimitRow, MenuRow, Press, Row, Section, T, type IconName, type MenuItem } from '../kit';
-import { HAIRLINE, HIT, MEDIUM, SPACE, TYPE, useTheme } from '../theme';
+import { Chevron, Grouped, LimitRow, MenuRow, Row, Section, T, type IconName, type MenuItem } from '../kit';
+import { HAIRLINE, SPACE, TYPE, useTheme } from '../theme';
 import { Sheet } from '../kit';
 import { BrandMark, isBrandIcon } from '../BrandMark';
 import { ProviderMark, providerMarkFor } from '../ProviderMark';
@@ -78,17 +78,8 @@ export function SettingsSheet({ conn, online, visible, onClose, session, safety,
   const close = () => { setConfirming(false); onClose(); };
   const title = confirming ? DANGER_DIALOGS.bypass.title(DANGER_DIALOGS.bypass.scope.thisProject) : page === 'model' ? C.model : C.chatDetails;
   return (
-    <Sheet visible={visible} onClose={close} detent="large" label={C.chatDetails} testID="settings-sheet">
-      <View style={st.bar}>
-        {/* IDX-1113 look pass: a round glass ✕ (or the back chevron on a picker) at the left, the title centred; nothing at the right. */}
-        <View style={st.side}>
-          {page !== 'root' && !confirming ? (
-            <GlassButton label={C.chatDetails} onPress={() => setPage('root')} testID="settings-back"><Chevron color={c['foreground-strong']} dir="left" size={SPACE.lg + SPACE.xs} /></GlassButton>
-          ) : <GlassButton name="close" label={C.close} onPress={close} testID="settings-done" />}
-        </View>
-        <T style={[TYPE.navTitle, st.title, { color: c['foreground-strong'] }]} accessibilityRole="header" numberOfLines={1}>{title}</T>
-        <View style={st.side} />
-      </View>
+    <Sheet visible={visible} onClose={close} detent="large" title={title} testID="settings-sheet" closeTestID="settings-done" backTestID="settings-back"
+      onBack={page !== 'root' && !confirming ? () => setPage('root') : undefined}>
       {confirming ? (
         <BypassConfirmBody onCancel={() => setConfirming(false)} onConfirmed={() => { setConfirming(false); rememberBypass(session?.projectId); onMode('bypass', true); }} />
       ) : page === 'model' ? (
@@ -103,7 +94,10 @@ export function SettingsSheet({ conn, online, visible, onClose, session, safety,
       ) : (
         <View style={st.root}>
           <Section grouped first title={C.modeHeading} testID="sheet-mode">
-            {choices.map((m, i) => <ModeRow key={m.id} m={m} first={i === 0} selected={m.id === current} onPick={() => choose(m.id)} />)}
+            {choices.map((m, i) => {
+              const item: MenuItem = { id: m.id, title: m.label, detail: m.reason ?? m.description, icon: MODE_ICON[m.id] ?? 'mode', warn: m.dangerous, selected: m.id === current, disabled: !m.available && m.id !== current, testID: `mode-${m.id}`, onPress: () => choose(m.id) };
+              return <MenuRow key={m.id} item={item} first={i === 0} onPick={() => item.onPress()} />;
+            })}
           </Section>
           <T style={[TYPE.meta, st.err, { color: c['ink-3'] }]}>{PHONE_CHAT.copy.bypassNote}</T>
           <Section grouped title={C.agentRow}>
@@ -166,23 +160,6 @@ export function SettingsSheet({ conn, online, visible, onClose, session, safety,
 
 const MODE_ICON: Readonly<Record<string, IconName>> = { ask: 'shield', 'accept-edits': 'copy', plan: 'plan', bypass: 'warn' };
 
-/** One mode: its symbol, the name (amber for Run without asking), one line of meaning (or why it is not available), a check on the chosen one. Hairlines only between rows. */
-function ModeRow({ m, first, selected, onPick }: { m: ModeChoice; first: boolean; selected: boolean; onPick: () => void }) {
-  const { c } = useTheme();
-  const warn = m.dangerous;
-  return (
-    <Press onPress={onPick} testID={`mode-${m.id}`} label={`${m.label}, ${m.reason ?? m.description}`} state={{ selected }} disabled={!m.available && !selected} hitSlop={0} style={st.mode}>
-      {!first ? <View style={[st.modeLine, { backgroundColor: c.hairline }]} /> : null}
-      <Icon name={MODE_ICON[m.id] ?? 'mode'} color={warn ? c['attn-text'] : c['ink-2']} size={SPACE.lg + SPACE.xs} />
-      <View style={st.grow}>
-        <T style={[TYPE.rowTitle, MEDIUM, { color: warn ? c['attn-text'] : c['foreground-strong'] }]} numberOfLines={1}>{m.label}</T>
-        <T style={[TYPE.meta, { color: c['ink-3'] }]} numberOfLines={3}>{m.reason ?? m.description}</T>
-      </View>
-      {selected ? <Icon name="check" color={c['foreground-strong']} size={SPACE.lg} /> : <View style={st.checkSlot} />}
-    </Press>
-  );
-}
-
 /** One window of this chat's limits, drawn by the one limit row (IDX-1534): name, figure and its one word, bar, reset (and its age when old). */
 function ChatLimitRow({ w, kind, first }: { w: LimitWindowView; kind: string | undefined; first: boolean }) {
   const { c } = useTheme();
@@ -231,20 +208,13 @@ function Picker({ children, footer }: { children: ReactNode; footer: string | nu
 }
 
 const st = StyleSheet.create({
-  bar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: SPACE.sm, minHeight: HIT },
-  title: { flex: 1, textAlign: 'center' },
-  // IDX-1113: the sides grow to their content (a long word or large text), never a fixed width that cut "Done" and the back chevron at the sheet's edges.
-  side: { minWidth: HIT + SPACE.md, flexShrink: 0, justifyContent: 'center' },
-  grow: { flex: 1 },
   root: { gap: SPACE.sm, marginHorizontal: -SPACE.lg },
   err: { marginHorizontal: SPACE.lg + SPACE.lg },
   value: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, maxWidth: '55%' },
   valueText: { flexShrink: 1 },
   agentLine: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },
   agentName: { flexShrink: 1 },
-  mode: { flexDirection: 'row', alignItems: 'center', gap: SPACE.md, minHeight: 60, paddingVertical: SPACE.sm, paddingHorizontal: SPACE.lg },
   modeLine: { position: 'absolute', top: 0, left: SPACE.lg, right: SPACE.lg, height: HAIRLINE },
-  checkSlot: { width: SPACE.lg },
   factRow: { flexDirection: 'row', alignItems: 'center', gap: SPACE.md, paddingVertical: SPACE.sm, paddingHorizontal: SPACE.lg },
   factText: { flex: 1 },
   limitRow: { paddingVertical: SPACE.md, paddingHorizontal: SPACE.lg, gap: SPACE.sm },

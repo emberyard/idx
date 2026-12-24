@@ -4,7 +4,7 @@ import { SIDEBAR_NAV } from '@idx/protocol/config';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import { PHONE_WORK } from '@idx/protocol/config-phone-work';
 import type { Project } from '@idx/protocol/schemas';
-import { Icon, MenuSheet, Press, T, type MenuItem } from './kit';
+import { HeldMenu, Icon, Press, T, menuAccess, type MenuItem } from './kit';
 import { openNewChat } from './newChatOpen';
 import { newChatPrefs } from './newChatPrefs';
 import { ProbeLayer, layerIn, useProbe } from './probe';
@@ -42,15 +42,13 @@ export function NewChatDock({ project, inset, onHeight }: { project?: Project | 
   const projects = useApp((x) => x.projects);
   // Back from New chat the last project may have changed: the route is what says so.
   const route = useApp((x) => x.route.name);
-  const [newIn, setNewIn] = useState(false);
   const recent = useMemo(() => projects.filter((p) => !p.archived && !p.quick).sort((a, b) => b.lastOpenedAt - a.lastOpenedAt), [projects]);
   // eslint-disable-next-line react-hooks/exhaustive-deps -- `route`: see above
   const target = useMemo(() => (project ? (project.quick ? undefined : project) : recent.find((p) => p.id === newChatPrefs().projectId)), [project, recent, route]);
   const into = project && target ? { projectId: target.id } : {};
-  const items: MenuItem[] = recent.slice(0, NEW_IN_MAX).map((p) => ({ id: p.id, title: SIDEBAR_NAV.copy.newChatNamed(p.name), icon: 'folder' as const, testID: `new-in-${p.id}`, onPress: () => openNewChat({ projectId: p.id }) }));
-  const holdMenu = !project && items.length > 0;
+  const items: MenuItem[] = recent.slice(0, NEW_IN_MAX).map((p) => ({ id: `new-in-${p.id}`, title: SIDEBAR_NAV.copy.newChatNamed(p.name), icon: 'folder' as const, onPress: () => openNewChat({ projectId: p.id }) }));
+  const held = !project && items.length > 0 ? items : [];
   return (
-    <>
       <View ref={probe} onLayout={(e) => onHeight(Math.round(e.nativeEvent.layout.height))}
         style={[st.dock, { paddingBottom: Math.max(inset, SPACE.md), backgroundColor: c.background }]} pointerEvents="box-none" testID="inbox-dock">
         {/* A soft fade above the band (the page colour, steps of rising opacity; no gradient module): a row passing under it fades out instead of being sliced. */}
@@ -59,8 +57,9 @@ export function NewChatDock({ project, inset, onHeight }: { project?: Project | 
         </View>
         <ProbeLayer.Provider value={layer}>
           <View style={[st.bar, { backgroundColor: c.card, borderColor: c.separator }]}>
-            <Press onPress={() => openNewChat(into)} onLongPress={holdMenu ? () => setNewIn(true) : undefined} delayLongPress={350} testID="new-chat" label={target ? PW.newChatIn(target.name) : PW.newChat} hint={holdMenu ? I.newChatHint : undefined} hitSlop={0} style={st.barPress}>
+            <Press onPress={() => openNewChat(into)} {...(held.length > 0 ? { onLongPress: () => undefined, ...menuAccess(held) } : {})} testID="new-chat" label={target ? PW.newChatIn(target.name) : PW.newChat} hint={held.length > 0 ? I.newChatHint : undefined} hitSlop={0} style={st.barPress}>
               <T style={[TYPE.body, { color: c['ink-2'] }]} numberOfLines={1} cutOk maxFontSizeMultiplier={CHROME_SCALE}>{target ? PW.newChatIn(target.name) : PW.newChat}</T>
+              <HeldMenu items={held} title={I.newChatIn} testID="new-in-menu" />
             </Press>
             <Press onPress={() => openNewChat({ ...into, record: true })} testID="new-chat-voice" label={PW.speak} hitSlop={0} style={st.mic}>
               <Icon name="mic" color={c['foreground-strong']} size={SPACE.lg + SPACE.xs} />
@@ -68,8 +67,6 @@ export function NewChatDock({ project, inset, onHeight }: { project?: Project | 
           </View>
         </ProbeLayer.Provider>
       </View>
-      <MenuSheet visible={newIn} onClose={() => setNewIn(false)} testID="new-in-sheet" title={I.newChatIn} items={items} />
-    </>
   );
 }
 

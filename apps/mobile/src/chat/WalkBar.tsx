@@ -58,8 +58,7 @@ function Works({ id, conn, stopping, onStop, messages, cards, held }: WalkBarPro
       <View style={stopping ? st.dim : null} pointerEvents={stopping ? 'none' : 'auto'}><StopButton label={stopping ? PHONE_CHAT.copy.stopping : PHONE_REMOTE.app.stop} onPress={onStop} /></View>
       {/* He sent a change from the walk: this one works now, the walk goes on. */}
       {held && rest > 0 ? <Button label={W.bar.next} accessibilityHint={W.bar.nextHelp} onPress={() => reviewNext(conn)} testID="review-next" style={st.keep} /> : null}
-      <Sheet visible={open} onClose={() => setOpen(false)} detent="medium" label={W.steps} testID="live-steps">
-        <T style={[TYPE.headline, { color: c['foreground-strong'] }]} accessibilityRole="header">{W.steps}</T>
+      <Sheet visible={open} onClose={() => setOpen(false)} detent="medium" title={W.steps} testID="live-steps">
         {cards.map((card) => <ToolCard key={card.id} card={card} />)}
       </Sheet>
     </View>

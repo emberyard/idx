@@ -240,7 +240,7 @@ const NeedRow = memo(function NeedRow({ id, kind, since, summary, why, place, on
   const menu: MenuItem[] = [
     { id: 'open', title: V.openChat, icon: 'open', onPress: () => openChat(id) },
     { id: 'last', title: PW.bar.later, icon: 'skip', onPress: () => putLast(id, since) },
-    ...(deniable ? [{ id: 'deny', title: B.deny, icon: 'close' as const, onPress: () => act.deny(id, deniable) }, { id: 'deny-note', title: PHONE_WORK.copy.answer.instead, icon: 'rename' as const, onPress: () => { pendingAllows.undo(deniable.id); openAnswer(id); } }] : []),
+    ...(deniable ? [{ id: 'deny', title: B.deny, icon: 'close' as const, onPress: () => act.deny(id, deniable) }, { id: 'deny-note', title: PHONE_WORK.copy.answer.instead, icon: 'rename' as const, onPress: () => { pendingAllows.undo(deniable.id); openAnswer(id, true); } }] : []),
   ];
   const line = command ? (
     <View>
@@ -479,10 +479,9 @@ export function WorkScreen({ conn }: { conn?: Connection }) {
     <>
       <MacLine />
       {online || state === 'connecting' ? null : <MacCard onRetry={() => void refresh()} onPairAgain={pairAgain} onOpen={() => go({ name: 'settings' })} />}
-      {!loaded ? (state === 'offline'
-        // The Mac card above already offers Try again: one next action on the screen, not two.
-        ? <EmptyState variant="compact" title={I.offlineTitle} testID="inbox-offline" />
-        : state === 'unpaired' ? null : <Skeleton testID="inbox-loading" rows={4} />)
+      {!loaded
+        // Away or removed, the Mac card above says so and offers the one next step.
+        ? (state === 'offline' || state === 'unpaired' ? null : <Skeleton testID="inbox-loading" rows={4} />)
         : firstRun ? <EmptyState icon="compose" title={I.welcomeTitle} hint={I.welcomeHint} actionLabel={I.compose} onAction={() => openNewChat()} testID="inbox-welcome" />
           // Offline it is only true as of the saved lists, so it says when.
           : parts.length === 0 && online ? <EmptyState icon="check" title={PW.allClear} testID="needs-you-empty" />
