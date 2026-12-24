@@ -163,14 +163,14 @@ describe('continue at the limit reset (ticket 800, IDX-897)', () => {
     expect(by.s3).toBeUndefined();
   });
 
-  it('arms by itself only when the setting is on, and never in Bypass or Auto; the person’s tick works in every mode', () => {
+  it('arms by itself only when the setting is on, in every mode; the person’s tick works too', () => {
     const h = make({ auto: false, sessions: [{}, { id: 'b', permissionMode: 'bypass' }, { id: 'a', permissionMode: 'auto' }] });
     h.hit('s1', h.at(HOUR));
     expect(h.svc.list()).toEqual([]);
     h.setAuto(true);
     h.hit('b', h.at(HOUR));
     h.hit('a', h.at(HOUR));
-    expect(h.svc.list()).toEqual([]);
+    expect(h.svc.list().map((x) => x.sessionId).sort()).toEqual(['a', 'b']);
     expect(h.svc.arm('b', h.at(HOUR))).toMatchObject({ sessionId: 'b', state: 'waiting', source: 'you' });
     h.advance(HOUR + R.graceMs);
     expect(h.send).toHaveBeenCalledWith('b', INTERRUPT.continuePrompt);

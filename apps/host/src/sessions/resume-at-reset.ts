@@ -15,9 +15,6 @@ const toItem = (r: Row): LimitResume => ({
   tries: r.tries, ...(r.reason ? { reason: r.reason } : {}), since: r.since,
 });
 
-/** Modes that run tools without asking: the host never arms a continue for them by itself (the person's tick still does). */
-const UNATTENDED: readonly PermissionMode[] = ['bypass', 'auto'];
-
 type ChatFacts = Pick<Session, 'id' | 'projectId' | 'profileId' | 'kind' | 'status' | 'archived'> & { permissionMode?: PermissionMode | undefined };
 
 export interface LimitResumeDeps {
@@ -124,7 +121,13 @@ export class LimitResumeService {
   }
 
   /** A chat's turn hit a usage limit (a `limit` notice with status rejected). */
-  limitHit(sessionId: string, hit: LimitHit): void {
+  limitHit(sessionId: string, hit: LimitHit): number | undefined {
+    this.noteHit(sessionId, hit);
+    const r = this.row(sessionId);
+    return r?.state === 'waiting' ? r.reset_at : undefined;
+  }
+
+  private noteHit(sessionId: string, hit: LimitHit): void {
     const now = this.d.now();
     if (now - hit.ts > R.freshMs) return;
     const s = this.d.session(sessionId);
@@ -144,7 +147,6 @@ export class LimitResumeService {
       return;
     }
     if (!this.d.autoOn()) return;
-    if (s.permissionMode !== undefined && UNATTENDED.includes(s.permissionMode)) return;
     if (at === undefined || !this.validAt(at)) return;
     if (this.waitingCount(sessionId) >= R.maxPending) { this.d.log(`limit resume ${sessionId}: not armed, too many chats waiting`); return; }
     this.put(s, at, 'auto', hit.text?.trim() ? hit.text : INTERRUPT.continuePrompt, 0);

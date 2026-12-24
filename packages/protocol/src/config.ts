@@ -11103,11 +11103,14 @@ export function describeStopError(raw: string, opts: { gatewayHost?: string | un
 /** Host conditions the person can try again. These are Stopped (ink), not a failed result. */
 const RETRYABLE_STOP_STATUS = new Set<number>([408, 429, 500, 502, 503, 504, 529]);
 
+/** A busy service or a dropped network, in the words agents use beyond an HTTP status or a socket code. */
+const PASSING_WORDS = /\boverloaded\b|\bserver_error\b|API Error: (connection error|server error)|unable to connect to api|no response from api|stream idle timeout|mid-response|mid-stream|temporarily limiting requests|couldn't reach [\w ]+\. check your connection|codex had a server error/i;
+
 export function stopIsRetryable(raw: string): boolean {
   if (openCodeFailureOf(raw)) return openCodeFailurePasses(raw);
   const { status } = describeStopError(raw);
   if (status !== null && RETRYABLE_STOP_STATUS.has(status)) return true;
-  return STOP_ERROR.networkPattern.test(raw) || STOP_ERROR.serverDownPattern.test(raw);
+  return STOP_ERROR.networkPattern.test(raw) || STOP_ERROR.serverDownPattern.test(raw) || PASSING_WORDS.test(raw);
 }
 
 /**
@@ -12479,7 +12482,7 @@ export const LIMIT_CARD = {
     setting: {
       label: 'Continue chats when a usage limit resets',
       help: 'Sends Continue once at the reset, even after a restart.',
-      more: `Chats in Run without asking or Auto continue only when you tick it on that chat. A chat waiting for an approval never continues by itself. At most ${LIMIT_RESUME_TRIES} tries per chat.`,
+      more: `Chats in Run without asking or Auto wait and continue too, on their own account. A chat waiting for an approval never continues by itself. At most ${LIMIT_RESUME_TRIES} tries per chat.`,
     },
   },
 } as const;
@@ -17923,15 +17926,15 @@ export const KEEP_AWAKE = {
   /** Test hook only: a hold must be released within this long of idle (grace + one tick). */
   copy: {
     label: 'Keep the Mac awake while chats work',
-    help: 'While a chat of any agent is working, or a background job it tracks is running, the app stops the Mac from going to sleep on its own, and lets go a few seconds after the work ends. The screen may still turn off. You can always sleep the Mac yourself: the Apple menu > Sleep, and closing a MacBook lid, still sleep it.',
+    help: 'While a chat of any agent is working, or a background job it tracks is running, or a chat is waiting to carry on by itself, the app stops the Mac from going to sleep on its own, and lets go a few seconds after the work ends. The screen may still turn off. You can always sleep the Mac yourself: the Apple menu > Sleep, and closing a MacBook lid, still sleep it.',
     modeLabels: { always: 'Always', ac: 'On power adapter only', never: 'Never' } as Readonly<Record<'always' | 'ac' | 'never', string>>,
     reset: 'Reset',
     /** IDX-1265: the chat menu's switch. Only for this run of the app: quitting lets go. */
     chatSwitch: 'Keep this Mac awake for this chat',
     chatSwitchHelp: 'Even while the chat is idle, until you turn it off or quit the app',
     indicatorText: 'Keeping the Mac awake',
-    indicatorTitle: (chats: number, jobs: number): string => {
-      const parts = [chats > 0 ? `${chats} chat${chats === 1 ? '' : 's'} working` : '', jobs > 0 ? `${jobs} background job${jobs === 1 ? '' : 's'} running` : ''].filter(Boolean);
+    indicatorTitle: (chats: number, jobs: number, waiting = 0): string => {
+      const parts = [chats > 0 ? `${chats} chat${chats === 1 ? '' : 's'} working` : '', jobs > 0 ? `${jobs} background job${jobs === 1 ? '' : 's'} running` : '', waiting > 0 ? `${waiting} waiting to carry on` : ''].filter(Boolean);
       return `Keeping the Mac awake: ${parts.join(' and ')}. It lets go a few seconds after the work ends. You can still sleep the Mac yourself.`;
     },
   },
@@ -17940,8 +17943,8 @@ export type KeepAwakeMode = (typeof KEEP_AWAKE.modes)[number];
 /** What the host tells main (event `power.keepAwake`, method `power.keepAwake`), and what main tells the windows. */
 /** `held` (IDX-1265): chats the person asked to keep the Mac awake for, counted even while idle and whatever the mode (their explicit choice). */
 /** `phone` (IDX-1185): the Labs switch `phone.keep-awake` is on and a phone can reach this Mac; main holds only on the power adapter, never with Never. */
-export interface KeepAwakeWork { chats: number; jobs: number; mode: KeepAwakeMode; held?: number | undefined; phone?: boolean | undefined }
-export interface KeepAwakeNote { holding: boolean; chats: number; jobs: number }
+export interface KeepAwakeWork { chats: number; jobs: number; waiting?: number | undefined; mode: KeepAwakeMode; held?: number | undefined; phone?: boolean | undefined }
+export interface KeepAwakeNote { holding: boolean; chats: number; jobs: number; waiting?: number | undefined }
 
 // ---------------------------------------------------------------------------------------------------------------------
 // IDX-708 "Don't break my main tool": Settings ▸ Chats ▸ Beta features and the rollback kit.

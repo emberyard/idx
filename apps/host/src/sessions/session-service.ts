@@ -131,6 +131,7 @@ import type { LiveRecorder } from '../usage/live-record.js';
 import { endedWatches, scheduledJobs, type EndedWatch } from '@idx/protocol/scheduled';
 import { PASSING_RETRY } from '@idx/protocol/config-passing-retry';
 import { isPassingError } from '@idx/protocol/passing-retry';
+import { AGENT_EXIT } from '@idx/protocol/config-passing-retry';
 import { PassingRetry } from './passing-retry.js';
 import { noteModelAlias, seedModelAliases } from './model-alias-seen.js';
 import { lineToSend, toolStillOpen } from './limit-continue.js';
@@ -988,6 +989,11 @@ export class SessionService {
     return this.store.listSessions({}).filter((x) => x.status === 'working').length;
   }
 
+  /** Carry-ons after a passing error and agents' own scheduled wakes that are still to come. */
+  dueLater(): number {
+    return this.passing.list().length + [...this.live.keys()].filter((id) => this.hasScheduledWork(id)).length;
+  }
+
   /** IDX-699: background jobs running now (see BackgroundJobs.runningCount). */
   jobsRunning(): number {
     return this.jobs.runningCount();
@@ -1471,18 +1477,24 @@ export class SessionService {
       const messages = this.store.listMessages(id, { limit: LIMIT_CARD.resume.tailRows });
       const text = lineToSend(this.get(id).kind, messages, toolStillOpen(messages));
       this.addRow(id, { id: newId(), sessionId: id, role: 'system', ts: this.deps.now(), parts: [{ type: 'notice', kind: 'info', title: PASSING_RETRY.copy.carried }] });
-      await this.send(id, { text });
+      // Ahead of what was queued behind the failed turn: that goes when this one ends.
+      this.noteAhead.add(id);
+      try { await this.send(id, { text }); } finally { this.noteAhead.delete(id); }
     },
-    changed: (items) => this.deps.broadcast('passingRetry.changed', { items }),
+    changed: (items) => { this.deps.broadcast('passingRetry.changed', { items }); this.deps.workChanged?.(); },
+    gaveUp: (id) => this.returnHeld(id, SENDING.returned.exited),
   });
 
-  /** IDX-1899: a turn just failed. Wait and carry on only for a busy service or a dropped network, with nothing of the person's waiting. */
-  private notePassingError(id: string, stopKind: string | undefined, hadQueued: boolean): void {
+  /** Chats whose agent ended while no turn ran: there is nothing to carry on. */
+  private readonly diedIdle = new Set<string>();
+
+  /** IDX-1899: a turn just failed. Wait and carry on only for a busy service, a dropped network or an agent that died mid-turn. */
+  private notePassingError(id: string, stopKind: string | undefined): void {
     const s = this.store.getSession(id);
     if (!s || s.status !== 'error') return;
     // ticket 1906: only the kind is kept, so the time chats stand still can be told by cause.
     this.deps.incident?.('turn-stopped', stopKind === 'refusal' ? 'stop.refusal' : this.atPlanLimit(id) ? 'stop.limit' : `stop.${failureClassOf({ message: s.lastError })}`, { sessionId: id, projectId: s.projectId });
-    if (s.kind === 'shell' || s.handoff || hadQueued || this.atPlanLimit(id)) return;
+    if (s.kind === 'shell' || s.handoff || this.atPlanLimit(id) || (this.diedIdle.delete(id) && AGENT_EXIT.test(s.lastError ?? ''))) return;
     if (this.deps.settings?.get().retryPassingErrors === false || !s.lastError || !isPassingError(s.lastError, stopKind, this.deps.now())) return;
     this.passing.failed(id, s.lastError);
   }
@@ -1640,7 +1652,12 @@ export class SessionService {
     const queuesItself = driver.queuesMidTurn === true;
     const waiting = busy || this.handing.has(id) || this.dispatching.has(id) || (!this.noteAhead.has(id) && this.store.outboxQueued(id, 'host').length > 0);
     if (driver.midTurnInput !== true && delivery === 'now' && waiting && isSendingKind(session.kind)) throw conflict(sendingCopy(session.kind).nowRefused);
-    if (driver.midTurnInput !== true && !queuesItself && delivery !== 'redirect' && waiting) return this.holdMessage(id, extra ? { ...input, text: `${input.text}\n\n${extra}` } : input);
+    if (driver.midTurnInput !== true && !queuesItself && delivery !== 'redirect' && waiting) {
+      const held = this.holdMessage(id, extra ? { ...input, text: `${input.text}\n\n${extra}` } : input);
+      // Held behind rows kept for a carry-on while nothing runs: no turn will end to send them, so send now, oldest first.
+      if (!busy && !this.handing.has(id)) { this.passing.cancel(id); void this.dispatchHeld(id); }
+      return held;
+    }
     const redirecting = delivery === 'redirect' && driver.midTurnInput !== true && busy;
     if (redirecting) this.holdDispatch.add(id);
     try {
@@ -1945,7 +1962,8 @@ export class SessionService {
   /** IDX-199: the turn is over: send the next message IDX held, if any. The one after it goes when that turn ends. */
   private async dispatchHeld(id: string): Promise<void> {
     if (this.store.getSession(id)?.handoff) { await this.deliverToTerminal(id); return; } // IDX-1662: the terminal holds the chat
-    if (this.dispatching.has(id) || this.holdDispatch.has(id)) return;
+    // A carry-on is coming or going out: it goes first, and what is held follows its turn.
+    if (this.dispatching.has(id) || this.holdDispatch.has(id) || this.noteAhead.has(id) || this.passing.isWaiting(id)) return;
     const next = this.store.outboxQueued(id, 'host')[0];
     const driver = this.usableDriver(id);
     if (!next || !driver) return;
@@ -2031,7 +2049,7 @@ export class SessionService {
   }
 
   /** ticket 1878: true when the turn that just ran was refused for a plan limit. */
-  private atPlanLimit(sessionId: string): boolean {
+  atPlanLimit(sessionId: string): boolean {
     const profileId = this.store.getSession(sessionId)?.profileId;
     return profileId !== undefined && this.recentRejectedLimit(sessionId, profileId);
   }
@@ -2072,10 +2090,11 @@ export class SessionService {
   }
 
   /** IDX-199: everything still waiting for this chat never arrived (its agent went away): give it all back. */
-  private returnQueued(sessionId: string, reason: string): void {
+  private returnQueued(sessionId: string, reason: string, keepHeld = false): void {
     // ticket 1878: a turn that failed on a plan limit pauses for that reason, so a reset can send what waited.
     const why = reason === SENDING.returned.exited && this.atPlanLimit(sessionId) ? SENDING.returned.limit : reason;
     for (const e of this.store.outboxQueued(sessionId)) {
+      if (keepHeld && e.heldBy === 'host') continue;
       if (!this.store.outboxReturn(e.id, why)) continue;
       this.giveBack(sessionId, e.id);
     }
@@ -4974,11 +4993,12 @@ export class SessionService {
         // stop here (only an error keeps its detail). They reach the chat's live line now, until the CLI's next output.
         if (st.status === 'working' && st.detail !== undefined && st.detail.trim() !== '') this.emit(sessionId, { type: 'activity', activity: { kind: 'note', text: st.detail } });
         // IDX-1899: looked at before the queued messages go back to the box (a waiting message of the person's means they decide what is next).
-        if (st.status === 'error') this.notePassingError(sessionId, st.stop?.kind, this.store.outboxQueued(sessionId).length > 0);
+        if (st.status === 'error') this.notePassingError(sessionId, st.stop?.kind);
         // Only a turn that ran and ended well starts the count again: a CLI that reports idle while it starts must not.
         else if ((st.status === 'done' || st.status === 'idle') && (was === 'working' || was === 'needs_you')) this.passing.reset(sessionId);
         // IDX-199: the turn is over: what IDX held for an agent that cannot take a message mid-turn goes now; a dead agent gives it back.
-        if (st.status === 'error') this.returnQueued(sessionId, SENDING.returned.exited);
+        // With a carry-on coming, what IDX itself holds stays queued and goes after it.
+        if (st.status === 'error') this.returnQueued(sessionId, SENDING.returned.exited, this.passing.isWaiting(sessionId));
         else if (st.status !== 'working' && st.status !== 'needs_you' && this.atPlanLimit(sessionId)) void this.pauseForLimit(sessionId).catch((err: unknown) => this.deps.log(`messages of ${sessionId} not paused at the limit`, err));
         else if (st.status !== 'working' && st.status !== 'needs_you') void this.dispatchHeld(sessionId);
         // IDX-63: a turn IDX ran is over: remember where the transcript stands (outside changes show as a moved leaf).
@@ -5022,6 +5042,7 @@ export class SessionService {
         this.setPhone(sessionId, { status: 'off' });
       }),
       on('failure', (f) => {
+        if (this.store.getSession(sessionId)?.status === 'working') this.diedIdle.delete(sessionId); else this.diedIdle.add(sessionId);
         this.deps.metrics?.count('errors.session');
         this.deps.recordError?.(f.message, sessionId);
         this.deps.incident?.('send-failed', `failure.${failureClassOf(f)}`, { sessionId, projectId: this.store.getSession(sessionId)?.projectId });

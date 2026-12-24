@@ -1,6 +1,9 @@
 /*
  * IDX-1899: the waits and words for carrying on after a passing error (the rules are in passing-retry.ts). A leaf file: imports nothing.
  */
+/** The agent's own process ended. Only a turn that was running is carried on. */
+export const AGENT_EXIT = /(process exited|stopped) unexpectedly|\b(acp|agent) exited \(/i;
+
 export const PASSING_RETRY = {
   /**
    * The waits before each carry-on. Their count is the most there are per message the person sent. ticket 1906: they reach past an hour, so an outage at night does

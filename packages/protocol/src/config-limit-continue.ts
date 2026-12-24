@@ -13,8 +13,6 @@ export const LIMIT_CONTINUE = {
   defaultMode: 'auto' as 'ask' | 'auto',
   modes: ['ask', 'auto'] as const,
   maxSteps: 8,
-  /** A claim with no reset time lasts this long, so two chats do not take the same account together. */
-  claimTtlMs: 15 * 60 * 1000,
   /** Same window as the resume-at-reset wait: a reset further out than this is not armed. */
   maxAheadMs: 8 * 24 * 60 * 60 * 1000,
   help: 'Automatic waits for the reset and carries on. Ask me first is a choice.',
@@ -83,11 +81,12 @@ export const LIMIT_CONTINUE_COPY = {
   continued: (account: string): string => `Continued on ${account}.`,
   handed: (agent: string): string => `Handed to ${agent}.`,
   payPerUse: (name: string): string => `Did not switch to ${name}. It is pay per use.`,
-  claimed: (name: string): string => `Another chat is using ${name}.`,
+  atLimit: (name: string): string => `Did not switch to ${name}. It is at its limit.`,
+  notReady: (name: string): string => `Did not switch to ${name}. It is signed out or not available.`,
   waitingForYou: 'Waiting for you.',
   noTime: 'It did not say when it resets, so this chat cannot wait on its own.',
-  /** IDX-1340: the IDX-1286 rule (no account switch by itself in Run without asking or Auto) said as what to press. */
-  unattended: 'It will not switch account by itself in Run without asking. Pick another account or agent in the message box to continue.',
+  /** IDX-1286: no account or agent switch by itself in Run without asking or Auto. Waiting for the reset is allowed (ticket 1914). */
+  unattended: 'It will not switch account or agent by itself in Run without asking or Auto.',
   toolStill: 'A tool was still running.',
   noAccount: 'No other account of this agent is ready.',
   noAgent: 'No other agent is ready.',
@@ -354,21 +353,23 @@ export interface LimitAccount {
   agent: string;
   metered: boolean;
   antigravity: boolean;
+  /** Signed out, refused, switched off or not installed. */
+  unusable?: boolean | undefined;
+  /** The account's own reading says it has no room now. */
+  atLimit?: boolean | undefined;
 }
 
 export interface ResolveLimitInput {
   mode: LimitContinueMode;
-  /** Run without asking, or Auto: the chat is not continued by itself. */
+  /** Run without asking, or Auto: the chat only waits on its own account; it never switches account or agent by itself. */
   unattended: boolean;
-  /** Empty means: when automatic, wait on this same account. */
+  /** An automatic order always ends with a wait on this same account. */
   order: readonly LimitStep[];
   resetsAt?: number | undefined;
   now: number;
   currentProfileId: string;
   currentAgent: string;
   accounts: readonly LimitAccount[];
-  /** Profile ids already taken for this reset window, including ones this chat just lost a claim on. */
-  claimed: ReadonlySet<string>;
 }
 
 export interface LimitDecision {
@@ -389,7 +390,8 @@ function accountNote(id: string, input: ResolveLimitInput, sameAgent: boolean): 
   const a = input.accounts.find((x) => x.id === id);
   if (!a || a.antigravity || (sameAgent && a.agent !== input.currentAgent) || a.id === input.currentProfileId) return '';
   if (a.metered) return LIMIT_CONTINUE_COPY.payPerUse(a.label);
-  if (input.claimed.has(a.id)) return LIMIT_CONTINUE_COPY.claimed(a.label);
+  if (a.unusable) return LIMIT_CONTINUE_COPY.notReady(a.label);
+  if (a.atLimit) return LIMIT_CONTINUE_COPY.atLimit(a.label);
   return null;
 }
 
@@ -401,21 +403,21 @@ function pickAgent(step: Extract<LimitStep, { kind: 'agent' }>, input: ResolveLi
     if (why) return why;
     return LIMIT_CONTINUE_COPY.noAgent;
   }
-  const pool = input.accounts.filter((a) => a.agent === step.agent && !a.metered && !a.antigravity && a.id !== input.currentProfileId && !input.claimed.has(a.id));
-  const meteredOnly = input.accounts.filter((a) => a.agent === step.agent && a.metered);
-  if (!pool[0]) return meteredOnly[0] ? LIMIT_CONTINUE_COPY.payPerUse(meteredOnly[0].label) : LIMIT_CONTINUE_COPY.noAgent;
-  return pool[0];
+  const others = input.accounts.filter((a) => a.agent === step.agent && !a.antigravity && a.id !== input.currentProfileId);
+  const free = others.find((a) => accountNote(a.id, input, false) === null);
+  if (free) return free;
+  const why = others[0] ? accountNote((others.find((a) => !a.metered) ?? others[0]).id, input, false) : null;
+  return why || LIMIT_CONTINUE_COPY.noAgent;
 }
 
-/** One decision. The caller claims an account step and, if the claim is lost, calls this again. */
+/** One decision. A wait on this account is always the last step, and the only one in Run without asking or Auto. */
 export function resolveLimitAction(input: ResolveLimitInput): LimitDecision {
   const notes: string[] = [];
-  if (input.unattended) {
-    notes.push(LIMIT_CONTINUE_COPY.unattended);
-    return ask(notes);
-  }
   if (input.mode !== 'auto') return ask(notes);
-  const steps = (input.order.length > 0 ? input.order : [{ kind: 'wait' as const }]).slice(0, LIMIT_CONTINUE.maxSteps);
+  const order = input.order.slice(0, LIMIT_CONTINUE.maxSteps);
+  if (input.unattended && order.some((x) => x.kind !== 'wait')) notes.push(LIMIT_CONTINUE_COPY.unattended);
+  const steps: LimitStep[] = input.unattended ? [] : [...order];
+  if (!steps.some((x) => x.kind === 'wait')) steps.push({ kind: 'wait' });
   const reset = usableReset(input.resetsAt, input.now);
   for (const step of steps) {
     if (step.kind === 'wait') {
