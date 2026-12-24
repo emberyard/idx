@@ -15,7 +15,7 @@ scripts/live/live-lock.sh --exclusive=verify verify node scripts/verify/run.mjs 
 scripts/live/live-lock.sh --exclusive=verify verify node scripts/verify/run.mjs approve    # or name the ones you need
 ```
 
-All walks take about two minutes after the build. Run one heavy job at a time.
+All walks take about five minutes after the build. Run one heavy job at a time.
 
 It starts a hidden app on a scratch data folder and HOME with a fake `claude`, seeds 6 projects and 40 chats (6 waiting, 7 finished, 3 working), drives it over the debug port, and stops everything it started. No window, no sign-in, no network service, no model call.
 
@@ -29,6 +29,7 @@ It starts a hidden app on a scratch data folder and HOME with a fake `claude`, s
 | `new-chat` | nothing is made until the first send, which makes one chat |
 | `drafts` | words and pictures stay in their own chat: switching, history search, New chat, two windows, a failed send, quit |
 | `terminal` | what was said in a chat's terminal is in the chat view afterwards and the next message continues it on the same account: `/clear`, `/resume`, the CLI started by hand, an app restart, no hooks, and a chat already hit |
+| `long-chat` | 3,000 messages: the row being read never jumps, search, Latest, prompts, copy all, 900 and 2560 wide (3 min) |
 | `restart` | quit and reopen keeps the chats, their messages and an unsent draft |
 
 ## If your change is not covered

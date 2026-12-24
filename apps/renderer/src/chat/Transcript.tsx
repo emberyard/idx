@@ -41,7 +41,7 @@ import { useLab } from '../store/labs';
 import { AgentsBlock } from '../agentruns/AgentsBlock';
 import { groupAgents, itemOwnsMessage, leaveMemory, type QuietItem } from './longChat';
 import { rowsWithWords } from './streamedRows';
-import { heldStart, tailForIndex, tailStart } from './transcriptWindow';
+import { heldStart, sliceFor, tailForIndex, tailStart, type Slice } from './transcriptWindow';
 import { scrollParent } from './useHistoryPaging';
 
 /**
@@ -60,6 +60,11 @@ const SCROLL_KEYS = new Set(['PageUp', 'PageDown', 'Home', 'End', 'ArrowUp', 'Ar
 /** Ticket 1259: rows that read the store by session id. The transcript renders on every streamed token; these skip it. */
 /** ticket 1925: jumps already shown: a jump is made once, not again on every return to the chat. */
 const shownTargets = new WeakSet<object>();
+/** ticket 1975: the old part a chat was left on (this run), so switching back keeps the place. */
+const sliceMemory = new Map<string, Slice>();
+/** The message row that names an item: the last one, which stays the same when an older page joins the turn above it. */
+const rowKey = (item: CalmItem): string => calmRows(item).at(-1)?.id ?? item.id;
+const rowIndex = (items: readonly CalmItem[], key: string): number => items.findIndex((i) => i.id === key || calmRows(i).some((r) => r.id === key));
 const OutgoingRowsMemo = memo(OutgoingRows);
 const StaleNotSentMemo = memo(StaleNotSent);
 const WorkflowRowsMemo = memo(WorkflowRows);
@@ -180,18 +185,27 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
   // Kept per chat and read while rendering, so another chat never mounts this one's rows. A chat left scrolled up mounts the rows it had,
   // so its saved place is there to go back to.
   const startTail = (id: string | null): number => (id && scrollMemory.get(id) !== null ? tailMemory.get(id) : null) ?? LONG_CHAT.tailRows;
-  const [tailState, setTailState] = useState(() => ({ id: sessionId, rows: startTail(sessionId) }));
-  if (tailState.id !== sessionId) setTailState({ id: sessionId, rows: startTail(sessionId) });
+  const startSlice = (id: string | null): Slice | null => (id && scrollMemory.get(id) !== null ? sliceMemory.get(id) ?? null : null);
+  const [tailState, setTailState] = useState(() => ({ id: sessionId, rows: startTail(sessionId), slice: startSlice(sessionId) }));
+  if (tailState.id !== sessionId) setTailState({ id: sessionId, rows: startTail(sessionId), slice: startSlice(sessionId) });
   const tail = tailState.id === sessionId ? tailState.rows : startTail(sessionId);
+  const slice = tailState.id === sessionId ? tailState.slice : startSlice(sessionId);
   const setTail = useCallback((next: number | ((rows: number) => number)) => {
-    setTailState((s) => ({ id: s.id, rows: typeof next === 'number' ? next : next(s.rows) }));
+    setTailState((s) => ({ id: s.id, rows: typeof next === 'number' ? next : next(s.rows), slice: null }));
   }, []);
   // Ticket 1869: a reader further up keeps the first mounted row. Measured only when rows arrive; a hidden window (no pin) keeps the last answer.
   const held = useRef<{ sessionId: string | null; id: string | undefined; start: number }>({ sessionId: null, id: undefined, start: 0 });
   const readingUp = useRef(false);
   let start = tailStart(shown.length, tail);
+  let end = shown.length;
+  // ticket 1975: an old part that was jumped to: a window of rows, not everything from there to the newest.
+  const from = slice ? rowIndex(shown, slice.from) : -1;
+  const to = slice ? rowIndex(shown, slice.to) : -1;
+  const sliced = from >= 0 && to >= from && to < shown.length - 1;
+  if (sliced) { start = from; end = to + 1; }
+  const wasSliced = useRef(sliced);
   const last = held.current;
-  if (last.sessionId === sessionId && last.id !== undefined) {
+  if (!sliced && last.sessionId === sessionId && last.id !== undefined) {
     const at = shown.findIndex((i) => i.id === last.id);
     const from = at < 0 ? Math.min(last.start, shown.length) : at;
     if (start > from) {
@@ -208,16 +222,42 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
       }
     }
   }
-  const mounted = shown.length - start;
+  const mounted = end - start;
+  const moreBelow = end < shown.length;
   const mountedRef = useRef(mounted);
   mountedRef.current = mounted;
   const startRef = useRef(start);
   startRef.current = start;
-  const windowed = start === 0 ? shown : shown.slice(start);
+  const endRef = useRef(end);
+  endRef.current = end;
+  const rowsNow = useRef(shown);
+  rowsNow.current = shown;
+  const windowed = start === 0 && !moreBelow ? shown : shown.slice(start, end);
+  /** Shows the part of the chat from `a` up to `b` (rows); one that reaches the newest row is the usual tail again. */
+  const showPart = useCallback((a: number, b: number) => {
+    const rows = rowsNow.current;
+    if (rows.length === 0) return;
+    setTailState((s) => (b >= rows.length
+      ? { id: s.id, rows: rows.length - a, slice: null }
+      : { id: s.id, rows: LONG_CHAT.tailRows, slice: { from: rowKey(rows[a]!), to: rowKey(rows[b - 1]!) } }));
+  }, []);
+  /** A page more above; an old part never grows past the most a reader can hold, so it lets go below. */
+  const earlier = useCallback(() => {
+    const count = rowsNow.current.length;
+    if (endRef.current < count) {
+      const a = Math.max(0, startRef.current - LONG_CHAT.tailPage);
+      showPart(a, Math.min(endRef.current, a + LONG_CHAT.heldMaxRows));
+    } else setTail((t) => (mountedRef.current >= count ? t : Math.min(count, Math.max(t, mountedRef.current) + LONG_CHAT.tailPage)));
+  }, [showPart, setTail]);
+  /** A page more below an old part, letting go above. */
+  const later = useCallback(() => {
+    const b = Math.min(rowsNow.current.length, endRef.current + LONG_CHAT.tailPage);
+    showPart(Math.max(startRef.current, b - LONG_CHAT.heldMaxRows), b);
+  }, [showPart]);
   // ticket 1936: where the screen starts in time, for ⌘F (absent = the whole chat is mounted).
   const firstMounted = shown[start]?.id;
   const findFrom = useMemo(() => {
-    if (start === 0) return history.hasMore ? messages[0]?.ts : undefined;
+    if (start === 0) return history.hasMore ? messages[0]?.ts : moreBelow ? 0 : undefined;
     const at = new Map(messages.map((m) => [m.id, m.ts]));
     for (let k = start; k < shown.length; k++) {
       for (const row of calmRows(shown[k]!)) {
@@ -226,7 +266,19 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
       }
     }
     return undefined;
-  }, [start, firstMounted, messages.length, history.hasMore]);
+  }, [start, firstMounted, moreBelow, messages.length, history.hasMore]);
+  // ticket 1975: and where it ends, only while the newest rows are not on screen.
+  const findTo = useMemo(() => {
+    if (!moreBelow) return undefined;
+    const at = new Map(messages.map((m) => [m.id, m.ts]));
+    for (let k = end - 1; k >= start; k--) {
+      for (const row of [...calmRows(shown[k]!)].reverse()) {
+        const ts = at.get(row.id) ?? at.get(row.id.replace(/-[^-]*$/, ''));
+        if (ts !== undefined) return ts;
+      }
+    }
+    return undefined;
+  }, [moreBelow, end, start, messages.length]);
   // Notes under the last answer about work behind the chat (helpers' own commands, jobs that ended) live in the Background work block, not here.
   const notes = useMemo(() => tailNotes(items, working), [items, working]);
   const noteIds = useMemo(() => new Set(notes.map((n) => n.id)), [notes]);
@@ -236,7 +288,7 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
   const heightBefore = useRef(0);
   const tailAnchor = useRef<{ el: Element; top: number } | null>(null);
   // Before the larger tail commits: remember the row in view. A page mounted above must not also add height that arrived below.
-  if (start < prevStart.current || (start > prevStart.current && readingUp.current)) {
+  if (start < prevStart.current || (start > prevStart.current && (readingUp.current || sliced || wasSliced.current))) {
     const log = logRef.current;
     const scroller = scrollParent(log);
     if (log && scroller) {
@@ -256,11 +308,30 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
     const firstKnown = items.findIndex((i) => seen.has(i.id));
     for (let k = 0; k < firstKnown; k++) seen.add(items[k]!.id);
   }
+  // ticket 1975: every prompt of the loaded chat, for the marks beside it (the screen holds only a part).
+  const promptIds = useMemo(() => stableItems.flatMap((i) => (i.kind === 'user' && !i.queued ? [i.id] : [])).join(' '), [stableItems]);
   const lastAnswerId = useMemo(() => items.findLast((i) => i.kind === 'text' && i.answer)?.id ?? null, [items]);
   useLayoutEffect(() => { heightBefore.current = 0; prevStart.current = start; readingUp.current = false; tailAnchor.current = null; }, [sessionId]);
+  useLayoutEffect(() => { wasSliced.current = sliced; });
+  // The scroller says whether its end is the chat's end (the Latest pill and the bottom pin read it, before their own effects run).
+  const toBottom = useRef(false);
+  useLayoutEffect(() => {
+    const scroller = scrollParent(logRef.current);
+    if (scroller) {
+      scroller.dataset.moreBelow = moreBelow ? '1' : '';
+      if (toBottom.current && !moreBelow) {
+        toBottom.current = false;
+        scroller.scrollTop = scroller.scrollHeight;
+        // The jump wins over holding the reader's row: otherwise the effect below scrolls straight back to it.
+        prevStart.current = start;
+        tailAnchor.current = null;
+      }
+    }
+    if (sessionId && load?.status === 'ready') { if (moreBelow) sliceMemory.set(sessionId, slice!); else sliceMemory.delete(sessionId); }
+  });
   useLayoutEffect(() => {
     held.current = { sessionId: sessionId ?? null, id: shown[start]?.id, start };
-    if (sessionId && load?.status === 'ready') tailMemory.set(sessionId, mounted > LONG_CHAT.tailRows ? mounted : null);
+    if (sessionId && load?.status === 'ready') tailMemory.set(sessionId, !moreBelow && mounted > LONG_CHAT.tailRows ? mounted : null);
   });
   useLayoutEffect(() => {
     const scroller = scrollParent(logRef.current);
@@ -281,19 +352,22 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
     const scroller = scrollParent(logRef.current);
     if (!scroller) return;
     let release: number | undefined;
-    const atBottom = (): boolean => scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight <= RENDERER.followLatestPx;
+    const atBottom = (): boolean => endRef.current >= shownLen.current && scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight <= RENDERER.followLatestPx;
     const onScroll = (): void => {
       // ticket 1936: back at the bottom for a while = done looking back.
       if (!atBottom()) { window.clearTimeout(release); release = undefined; }
       else if (release === undefined && mountedRef.current > LONG_CHAT.tailRows) {
         release = window.setTimeout(() => { release = undefined; if (atBottom()) setTail(LONG_CHAT.tailRows); }, LONG_CHAT.releaseAfterMs);
       }
-      if (scroller.scrollTop > LONG_CHAT.nearTopPx) return;
       if (scroller.scrollHeight <= scroller.clientHeight + 1) return;
-      setTail((t) => (mountedRef.current >= shownLen.current ? t : Math.min(shownLen.current, Math.max(t, mountedRef.current) + LONG_CHAT.tailPage)));
+      if (endRef.current < shownLen.current && scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight <= LONG_CHAT.nearTopPx) { later(); return; }
+      if (scroller.scrollTop > LONG_CHAT.nearTopPx) return;
+      earlier();
     };
+    const onLatest = (): void => { toBottom.current = true; setTail(LONG_CHAT.tailRows); };
     scroller.addEventListener('scroll', onScroll, { passive: true });
-    return () => { window.clearTimeout(release); scroller.removeEventListener('scroll', onScroll); };
+    scroller.addEventListener(RENDERER.showLatestEvent, onLatest);
+    return () => { window.clearTimeout(release); scroller.removeEventListener('scroll', onScroll); scroller.removeEventListener(RENDERER.showLatestEvent, onLatest); };
   }, [sessionId, ready]);
 
   useEffect(() => {
@@ -304,8 +378,6 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
 
   // ⌘K message hit: bring the message's first row into view and highlight it (⌘F tokens) for a moment.
   const target = useIdx((s) => (s.transcriptTarget?.sessionId === sessionId ? s.transcriptTarget : null));
-  const rowsNow = useRef(shown);
-  rowsNow.current = shown;
   // ticket 1877: a jump into a closed turn opens it first; the nonce of the jump whose turn has opened.
   const [revealed, setRevealed] = useState(0);
   const targetNonce = target?.nonce ?? 0;
@@ -316,8 +388,10 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
     if (!target || shownTargets.has(target)) return;
     const rows = rowsNow.current;
     const at = rows.findIndex((r) => calmRows(r).some(hit));
-    if (at >= 0 && at < startRef.current) {
-      setTail(tailForIndex(rows.length, at, LONG_CHAT.tailPage));
+    if (at >= 0 && (at < startRef.current || at >= endRef.current)) {
+      const part = sliceFor(rows.length, at, LONG_CHAT.tailPage, LONG_CHAT.tailRows);
+      if (part) showPart(part.start, part.end);
+      else setTail(tailForIndex(rows.length, at, LONG_CHAT.tailPage));
       return;
     }
     const found = at >= 0 ? rows[at]! : undefined;
@@ -326,6 +400,12 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
     const row = found ? logRef.current?.querySelector<HTMLElement>(found.kind === 'turn-fold' ? `[data-inner-row="${cssId}"]` : `[data-row-id="${cssId}"]`) : undefined;
     if (!row) return;
     shownTargets.add(target);
+    if (target.prompt) {
+      const scroller = scrollParent(logRef.current);
+      const prompt = row.querySelector<HTMLElement>('[data-user-row]') ?? row;
+      if (scroller) scroller.scrollTop += prompt.getBoundingClientRect().top - scroller.getBoundingClientRect().top - RENDERER.promptJumpMarginPx;
+      return;
+    }
     row.scrollIntoView({ block: 'center' });
     row.setAttribute('data-revealed', 'true');
     // ticket 1933: every word searched for is marked, the first one is brought to the middle, and the mark stays until the person moves.
@@ -348,7 +428,7 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
     for (const type of moved) window.addEventListener(type, clear, true);
     return clear;
     // Re-run per request (nonce), not on every streamed delta.
-  }, [target?.nonce, target?.messageId, tail, revealed]);
+  }, [target?.nonce, target?.messageId, tail, slice, revealed]);
 
   // The same elements from one streamed word to the next, so a turn line that did not change is not drawn again.
   const innerRow = useCallback((r: QuietItem) => (r.kind === 'agents-block' ? <AgentsBlock items={r.items} sessionId={sessionId ?? ''} /> : <TranscriptRow item={r} sessionId={sessionId ?? ''} latest={false} />), [sessionId]);
@@ -383,14 +463,14 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
       <ChatLinksProvider projectId={project?.id ?? null} root={project?.path ?? ''}>
       {start > 0 ? (
         <div className={cn('mx-auto flex w-full justify-center px-gutter pt-4', width)}>
-          <Button variant="quiet" size="sm" onClick={() => setTail((t) => Math.min(shownLen.current, Math.max(t, mountedRef.current) + LONG_CHAT.tailPage))} className="text-muted-foreground">
+          <Button variant="quiet" size="sm" onClick={earlier} className="text-muted-foreground">
             {LONG_CHAT.showEarlier}
           </Button>
         </div>
       ) : null}
       {/* ticket 1738: shrink-0. A short chat's scroller is a flex column (bottom-aligned); this column used to shrink to the window's height while a
           tall card overflowed it, so the sticky bottom fade (placed after it) sat in the middle of the card as a hard band. */}
-      <div ref={logRef} data-transcript-log data-find-from={findFrom} role="log" aria-label="Transcript" aria-relevant="additions" aria-atomic="false" className={cn('mx-auto flex min-h-full w-full shrink-0 flex-col justify-start gap-transcript px-gutter pb-6 pt-6 [overflow-anchor:none] [&>:empty]:hidden', width)}>
+      <div ref={logRef} data-transcript-log data-find-from={findFrom} data-find-to={findTo} data-prompts={promptIds} data-earlier={history.hasMore || undefined} role="log" aria-label="Transcript" aria-relevant="additions" aria-atomic="false" className={cn('mx-auto flex min-h-full w-full shrink-0 flex-col justify-start gap-transcript px-gutter pb-6 pt-6 [overflow-anchor:none] [&>:empty]:hidden', width)}>
         <div aria-hidden className="pointer-events-none sticky top-0 layer-sticky -mb-4 h-4 shrink-0 bg-linear-to-b from-background to-transparent" />
         <h2 className="sr-only">Transcript</h2>
         {/* ticket 1266: the earlier part of a chat that went on in another agent, as it was, above this chat's own messages. */}
@@ -407,7 +487,7 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
             const dividerItemId = mark?.dividerId ? windowed.find((it) => calmRows(it).some((r) => itemOwnsMessage(r.id, mark.dividerId!)))?.id ?? null : null;
             const row = (item: (typeof windowed)[number], i: number) => noteIds.has(item.id) ? null : (
               <div key={item.id} data-row-id={item.id} className={cn(i > 0 && INSIDE_TURN.has(item.kind) && INSIDE_TURN.has(windowed[i - 1]!.kind) && !hasAnswerActions(windowed[i - 1]!) && '-mt-3')}>
-                {item.id === lastUserId ? <StaleNotSentMemo outKey={sessionId} sessionId={sessionId} /> : null}
+                {item.id === lastUserId && !moreBelow ? <StaleNotSentMemo outKey={sessionId} sessionId={sessionId} /> : null}
                 {item.id === dividerItemId ? <NewSinceDivider /> : null}
                 {item.kind === 'turn-fold'
                   ? <CalmTurn item={item} sessionId={sessionId} live={item.live ? liveLine : undefined} reveal={item.id === revealFold} onRevealed={onRevealed} row={innerRow} />
@@ -419,8 +499,13 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
             return (
               <>
                 {windowed.slice(0, split).map((item, i) => row(item, i))}
+                {moreBelow ? (
+                  <div className="flex justify-center">
+                    <Button variant="quiet" size="sm" data-show-later onClick={later} className="text-muted-foreground">{LONG_CHAT.showLater}</Button>
+                  </div>
+                ) : null}
                 {/* The live line sits directly under the turn while a reply runs: step, its elapsed time, last output age. */}
-                {windowed.some((it) => it.kind === 'turn-fold' && it.live) ? null : liveLine}
+                {moreBelow || windowed.some((it) => it.kind === 'turn-fold' && it.live) ? null : liveLine}
                 {windowed.slice(split).map((item, i) => row(item, split + i))}
               </>
             );
@@ -432,9 +517,9 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
         <WorkflowRowsMemo sessionId={sessionId} />
         <ScheduledWorkMemo sessionId={sessionId} />
         {/* ticket 926: a chat that stopped with an error ends with what went wrong and Retry, where the reader's eye already is. */}
-        <TranscriptStopErrorMemo sessionId={sessionId} />
+        {moreBelow ? null : <TranscriptStopErrorMemo sessionId={sessionId} />}
         {/* ticket 1642: the last message got nothing back: said in words, with Retry. */}
-        {sessionId ? <NoAnswerCard key={`noanswer-${sessionId}`} sessionId={sessionId} /> : null}
+        {sessionId && !moreBelow ? <NoAnswerCard key={`noanswer-${sessionId}`} sessionId={sessionId} /> : null}
         <LiveStatusLineMemo sessionId={sessionId} items={stableItems} slot="after" />
         <ModelSubstitutedNote sessionId={sessionId} />
         <RequestCards sessionId={sessionId} pending={pending.filter((p) => p.sessionId === sessionId)} focused={focused} entered={(id) => seen !== null && !seen.has(id)} />

@@ -106,7 +106,7 @@ export const draftMemory = {
 };
 
 export const scrollMemory = {
-  /** Distance from the bottom (px) the reader left this chat at; null = at the bottom (following). */
+  /** From the view's top edge to the end (px) where the reader left this chat; null = at the bottom (following). */
   get(key: string): number | null {
     if (scrollCache.has(key)) return scrollCache.get(key) ?? null;
     const v = read<number>(LIFECYCLE.scrollKeyPrefix, key);
@@ -114,8 +114,8 @@ export const scrollMemory = {
     scrollCache.set(key, ok);
     return ok;
   },
-  set(key: string, fromBottom: number | null): void {
-    const v = fromBottom !== null && fromBottom > 0 ? Math.round(fromBottom) : null;
+  set(key: string, fromEnd: number | null): void {
+    const v = fromEnd !== null && fromEnd > 0 ? Math.round(fromEnd) : null;
     if (scrollCache.get(key) === v) return;
     scrollCache.set(key, v);
     scrolls.write(key, v);

@@ -1,0 +1,12 @@
+{
+  "headline": "Faster with many agents and long chats",
+  "fixed": [
+    "Opening an old message in a very long chat no longer draws everything after it.",
+    "The marks beside a chat now spread over all loaded prompts. ⌘↑ and ⌘↓ step through each one.",
+    "Files and Details no longer redraw while a reply is being written.",
+    "Opening a search result in a long chat no longer says it is too far back.",
+    "Switching chats keeps your place to the line, also when Latest was showing.",
+    "A waiting question shows its card only, without the raw text above it.",
+    "Copied transcripts and account lines name the agent that answered."
+  ]
+}

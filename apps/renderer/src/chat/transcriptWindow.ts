@@ -18,3 +18,15 @@ export function heldStart(count: number, from: number, max: number, page: number
   if (count - from <= max) return from;
   return Math.max(from, Math.min(count - max, inView() - page));
 }
+
+/** A part of the chat that does not reach the newest row: the last message row of its first and last mounted items. */
+export interface Slice { from: string; to: string }
+
+/**
+ * ticket 1975: the rows to mount for a jump to `index`, when mounting everything from there to the end would be far more than a screen: a page
+ * above and a tail below, the same cost wherever the hit is. Null = close enough to the end to be shown the usual way.
+ */
+export function sliceFor(count: number, index: number, page: number, tail: number): { start: number; end: number } | null {
+  if (index < 0 || count - index + page <= tail + 2 * page) return null;
+  return { start: Math.max(0, index - page), end: Math.min(count, index + tail) };
+}

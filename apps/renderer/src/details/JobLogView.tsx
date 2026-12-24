@@ -1,4 +1,5 @@
 import { BACKGROUND_JOBS, BACKGROUND_WORK, revealInFolderLabel } from '#config';
+import { useMessageFacts } from '../chat/useMessageFacts';
 import { Copy, FolderOpen } from 'lucide-react';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { outputFileOf } from '../chat/ChatStatus';
@@ -8,7 +9,6 @@ import { preload } from '../host/preload';
 import { copyText } from '../lib/clipboard';
 import { uiPlatform } from '../lib/format';
 import { useActions, useIdx } from '../store/context';
-import { EMPTY_MESSAGES } from '../store/store';
 import { Button, StatusGlyph, Tooltip, Truncate } from '../ui';
 import { LinesViewer } from './LinesViewer';
 import { RetryIcon } from '../ui/icons';
@@ -44,7 +44,7 @@ function scrollerOf(el: HTMLElement | null): HTMLElement | null {
  */
 export function JobLogView({ chat, taskId }: { chat: string; taskId: string }) {
   const actions = useActions();
-  const messages = useIdx((s) => s.messages[chat] ?? EMPTY_MESSAGES);
+  const messages = useMessageFacts(chat);
   const task = useMemo(() => chatTasks(messages).find((t) => t.taskId === taskId), [messages, taskId]);
   const running = task?.status === 'running';
   const file = task ? outputFileOf(task, messages) : null;

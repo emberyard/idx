@@ -332,9 +332,8 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
   const starred = usePrefs((p) => p.starredModels);
   const legacyStars = usePrefs((p) => p.pinnedModels);
   const recent = usePrefs((p) => p.recentModelIds);
-  const sessions = useIdx((s) => s.sessions);
-  const messages = useIdx((s) => s.messages);
-  const stats = useMemo(() => tallyModelUse(sessions, messages, projectId), [sessions, messages, projectId]);
+  // ticket 1975: the use counts are read once, when the list opens; a reply streaming in any chat does not redraw it.
+  const stats = useMemo(() => tallyModelUse(store.getState().sessions, store.getState().messages, projectId), [store, projectId]);
 
   // ticket 1340: Switch agent at a limit opens on the suggested account (another account of this agent with room), first and selected.
   const suggestId = useSwitcher((s) => s.suggest);

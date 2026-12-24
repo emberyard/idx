@@ -129,13 +129,16 @@ export async function loadMessages(client: HostClient, store: IdxStore, sessionI
       const held = s.messages[sessionId] ?? [];
       const floor = cursorOf(messages);
       // A refresh of a chat scrolled further back keeps its place, as long as the new page still joins what is held.
-      const prior = wasReady ? s.history[sessionId]?.cursor : undefined;
+      // ticket 1975: also when a second first-page read lands after another one and after an older page: starting over from its cursor
+      // read the same page twice, and the empty second answer said "nothing older" for good.
+      const ready = wasReady || s.messagesLoad[sessionId]?.status === 'ready';
+      const prior = ready ? s.history[sessionId]?.cursor : undefined;
       const keep = prior && floor && prior.ts < floor.ts && messages.some((m) => held.some((h) => h.id === m.id)) ? prior : undefined;
       return {
-        messages: { ...s.messages, [sessionId]: mergePage(messages, wasReady ? held : withoutStrays(held, messages), queuedBefore) },
+        messages: { ...s.messages, [sessionId]: mergePage(messages, ready ? held : withoutStrays(held, messages), queuedBefore) },
         permissions: put(s.permissions, sessionId, pendingPermissions.filter((p) => !p.resolvedAs)),
         messagesLoad: { ...s.messagesLoad, [sessionId]: READY },
-        history: { ...s.history, [sessionId]: { hasMore: messages.length >= HISTORY.pageSize, loadingOlder: false, cursor: keep ?? floor } },
+        history: { ...s.history, [sessionId]: { hasMore: messages.length >= HISTORY.pageSize, loadingOlder: ready && (s.history[sessionId]?.loadingOlder ?? false), cursor: keep ?? floor } },
       };
     });
   } catch (e) {
@@ -152,6 +155,9 @@ export async function loadUntilMessage(client: HostClient, store: IdxStore, sess
   const has = () => (store.getState().messages[sessionId] ?? []).some((m) => m.id === messageId);
   if (store.getState().messagesLoad[sessionId]?.status !== 'ready') await loadMessages(client, store, sessionId);
   for (let i = 0; i < SEARCH.revealMaxPages && !has(); i++) {
+    // ticket 1975: the thread may be reading a page itself (scrolling up, or just opened): wait for it, or the jump gives up as "too far back".
+    while (store.getState().history[sessionId]?.loadingOlder) await new Promise((r) => setTimeout(r, 30));
+    if (has()) break;
     const oldest = store.getState().messages[sessionId]?.[0];
     if (!oldest || oldest.ts < ts || !store.getState().history[sessionId]?.hasMore) break;
     if ((await loadOlderMessages(client, store, sessionId, SEARCH.revealPageSize)) === 0) break;
@@ -414,7 +420,8 @@ export async function loadOlderMessages(client: HostClient, store: IdxStore, ses
       const older = page.filter((m) => !have.has(m.id));
       added = older.length;
       return {
-        messages: { ...s.messages, [sessionId]: concatByTs(older, current) },
+        // ticket 1975: an empty last page changes nothing: the same list, or a reader further up is offered "Latest" with nothing new.
+        messages: older.length === 0 ? s.messages : { ...s.messages, [sessionId]: concatByTs(older, current) },
         history: { ...s.history, [sessionId]: { hasMore: page.length >= size && older.length > 0, loadingOlder: false, cursor: next ?? from } },
       };
     });

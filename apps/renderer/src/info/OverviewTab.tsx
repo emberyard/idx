@@ -8,7 +8,7 @@ import { type RosterEntry, isActive } from '../agentruns/roster';
 import { type RunState } from '../agentruns/runs';
 import { useChatRoster } from '../agentruns/useRoster';
 import { detailsMemory } from '../details/detailsMemory';
-import { useChatTimeline } from '../details/useChatItems';
+import { useChatFacts } from '../details/useChatItems';
 import { liveStepOf } from '../inbox/liveStep';
 import { activeGoal, GoalLine } from '../chat/GoalLine';
 import { lastSummaryId, MeasuredChip } from '../chat/MeasuredChip';
@@ -94,7 +94,7 @@ function Made({ sessionId, rows, root, onOpen }: { sessionId: string; rows: read
 export function OverviewTab({ sessionId, projectId, goTo }: { sessionId: string; projectId: string; goTo(tab: InfoTab): void }) {
   const actions = useActions();
   const T = CHAT_INFO.overview;
-  const items = useChatTimeline(sessionId);
+  const items = useChatFacts(sessionId);
   const root = useIdx((s) => s.projects[projectId]?.path ?? '');
   const working = useIdx((s) => s.sessions[sessionId]?.status === 'working');
   const { entries, counts, board } = useChatRoster(sessionId);

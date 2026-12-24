@@ -61,8 +61,10 @@ export function chatsShown(s: IdxState): Set<string> {
 /** True while a chat's rows are in use although it is not on screen. The cheap facts first: a pass asks this for every long chat. */
 export function rowsInUse(s: IdxState, id: string): boolean {
   const x = s.sessions[id];
-  // Working, or waiting on the person (a request, a question, an error to answer).
-  if (x && x.status !== 'idle' && x.status !== 'done') return true;
+  // Working, or waiting on the person (a request, a question, an error to answer). ticket 1975: a working chat whose page this window never
+  // read holds only what arrived as events: it may be cut too (opening it reads a page), or an overnight run grows without end.
+  const neverRead = s.messagesLoad[id] === undefined && s.history[id] === undefined;
+  if (x && x.status !== 'idle' && x.status !== 'done' && !(x.status === 'working' && neverRead)) return true;
   if ((s.permissions[id]?.length ?? 0) > 0 || (x !== undefined && waitCauseOf(s, x) !== null)) return true;
   if (s.activity[id] !== undefined || (s.sending[id] ?? 0) > 0) return true;
   // Something not sent, or not read by the agent yet.
