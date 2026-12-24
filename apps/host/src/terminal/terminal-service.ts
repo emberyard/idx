@@ -386,6 +386,14 @@ export class TerminalService {
     return probe.foreground(e.pty.pid).catch(() => null)
   }
 
+  /** ticket 1932: true = the tab's shell is at its own prompt (no program runs), false = one runs, null = cannot tell. */
+  async atShellPrompt(id: string): Promise<boolean | null> {
+    const e = this.#terms.get(id)
+    const probe = this.#deps.probe
+    if (!e || !probe?.foreground) return null
+    return probe.foreground(e.pty.pid).then((name) => name === null, () => null)
+  }
+
   /**
    * ticket 1926: the tabs with a command running now, so a restart can name what it ends. A tab running a chat's own CLI is that chat,
    * not a command (`held` = the tabs chats were handed to).

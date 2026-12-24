@@ -25,6 +25,7 @@ jest.mock('expo-haptics', () => ({
 
 const mockPair = { fn: jest.fn(async (..._args: unknown[]): Promise<unknown> => ({ ok: false, error: 'failed' })) };
 jest.mock('../src/net', () => ({
+  ...(jest.requireActual('../src/net') as object), // answers go through the app's one sender (ticket 1899)
   pair: (...args: unknown[]) => mockPair.fn(...args),
 }));
 const mockHosts = { add: jest.fn(async (_host: unknown) => [] as unknown[]) };
@@ -67,13 +68,16 @@ function connOf(fail = false): { conn: Connection; calls: Array<[string, unknown
     call: jest.fn(async (method: string, params: unknown) => {
       calls.push([method, params]);
       if (fail && method === 'session.answerPermission') throw new Error('the Mac refused');
-      return {};
+      return method === 'session.messages' ? { messages: [], pendingPermissions: [shown] } : {}; // asked before an answer goes (IDX-1920)
     }),
   } as unknown as Connection;
   return { conn, calls };
 }
 
+/** The request on the card, as the Mac still has it. */
+let shown: Permission | undefined;
 function view(node: ReactElement) {
+  shown = (node.props as { p?: Permission }).p ?? shown;
   return render(<SafeAreaProvider initialMetrics={frame}>{node}</SafeAreaProvider>);
 }
 
@@ -111,18 +115,17 @@ describe('approval answers', () => {
     });
     const { conn, calls } = connOf();
     await view(<Approval p={question} sessionId="s" conn={conn} />);
-    await fireEvent.press(screen.getByTestId('question-send'));
+    await act(async () => { await fireEvent.press(screen.getByTestId('question-send')); });
     expect(calls).toEqual([]);
-    expect(screen.getByText(PHONE_REMOTE.app.formOnMac)).toBeTruthy();
-    expect(screen.getByTestId('question-send').props.accessibilityState.disabled).toBe(false);
+    expect(screen.getByTestId('question-send').props.accessibilityState.disabled).toBe(true); // nothing picked yet
     await fireEvent.changeText(screen.getByTestId('question-other'), 'Barley');
-    await fireEvent.press(screen.getByTestId('question-send'));
-    expect(calls.at(-1)).toEqual(['session.answerPermission', { id: 's', permissionId: 'p1', decision: 'allow', answers: { 'Which crop?': 'Barley' } }]);
+    await act(async () => { await fireEvent.press(screen.getByTestId('question-send')); });
+    expect(calls.filter(([m]) => m === 'session.answerPermission').at(-1)).toEqual(['session.answerPermission', { id: 's', permissionId: 'p1', decision: 'allow', answers: { 'Which crop?': 'Barley' } }]);
     await cleanup();
     const skip = connOf();
     await view(<Approval p={question} sessionId="s" conn={skip.conn} />);
-    await fireEvent.press(screen.getByTestId('question-skip'));
-    expect(skip.calls.at(-1)).toEqual(['session.answerPermission', { id: 's', permissionId: 'p1', decision: 'deny', message: PERMISSION_ANSWER.denyDefault }]);
+    await act(async () => { await fireEvent.press(screen.getByTestId('question-skip')); });
+    expect(skip.calls.filter(([m]) => m === 'session.answerPermission').at(-1)).toEqual(['session.answerPermission', { id: 's', permissionId: 'p1', decision: 'deny', message: PERMISSION_ANSWER.denyDefault }]);
   });
 
   it('stays quiet while the Mac is offline, and a thrown deny leaves the button usable', async () => {
@@ -135,14 +138,14 @@ describe('approval answers', () => {
     await view(<Approval p={question} sessionId="s" conn={offline.conn} />);
     expect(screen.getByTestId('approval-offline')).toHaveTextContent(PHONE_NATIVE.approval.offline);
     expect(screen.getByTestId('question-send').props.accessibilityState.disabled).toBe(true);
-    await fireEvent.press(screen.getByTestId('question-skip'));
+    await act(async () => { await fireEvent.press(screen.getByTestId('question-skip')); });
     expect(offline.calls).toEqual([]);
     await cleanup();
     useApp.setState({ conn: 'online' });
     const refused = connOf(true);
     await view(<Approval p={perm()} sessionId="s" conn={refused.conn} />);
-    await fireEvent.press(screen.getByTestId('deny'));
-    expect(screen.getByText('the Mac refused')).toBeTruthy();
+    await act(async () => { await fireEvent.press(screen.getByTestId('deny')); });
+    expect(useApp.getState().inboxNote).toBeTruthy(); // said, not swallowed
     expect(screen.getByTestId('deny').props.accessibilityState.disabled).toBe(false);
   });
 
@@ -152,16 +155,16 @@ describe('approval answers', () => {
     await view(<Approval p={perm()} sessionId="s" conn={conn} />);
     await fireEvent(screen.getByTestId('deny'), 'longPress');
     await fireEvent.changeText(screen.getByTestId('deny-note-field'), '  stop the crop  ');
-    await fireEvent.press(screen.getByTestId('deny-note-send'));
-    const note = calls.at(-1)?.[1] as { message?: string; decision?: string };
+    await act(async () => { await fireEvent.press(screen.getByTestId('deny-note-send')); });
+    const note = calls.filter(([m]) => m === 'session.answerPermission').at(-1)?.[1] as { message?: string; decision?: string };
     expect(note.decision).toBe('deny');
     expect(note.message).toBe(`${PERMISSION_ANSWER.denyReasonPrefix}\nstop the crop`);
     await cleanup();
     const blank = connOf();
     await view(<Approval p={perm()} sessionId="s" conn={blank.conn} />);
     await fireEvent(screen.getByTestId('deny'), 'longPress');
-    await fireEvent.press(screen.getByTestId('deny-note-send'));
-    expect(blank.calls.at(-1)?.[1]).toMatchObject({ decision: 'deny', message: PERMISSION_ANSWER.denyDefault });
+    await act(async () => { await fireEvent.press(screen.getByTestId('deny-note-send')); });
+    expect(blank.calls.filter(([m]) => m === 'session.answerPermission').at(-1)?.[1]).toMatchObject({ decision: 'deny', message: PERMISSION_ANSWER.denyDefault });
   });
 
   it('says a form has to be answered on the Mac and does not offer Allow', async () => {

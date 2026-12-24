@@ -20,7 +20,7 @@ import { openAnswer } from '../answer';
 import { warmChat } from '../chatLoad';
 import { unpairMac } from '../cache';
 import { cardTitle, tierOf } from '../chat/Approval';
-import { Sheet } from '../chat/Sheet';
+import { Sheet } from '../kit';
 import { useDrafts } from '../drafts';
 import { removeOutgoing, retryOutgoing, sendQueue, useWaitsForMac } from '../sender';
 import { allowSentHaptic, denyHaptic, holdStartHaptic } from '../haptic';
@@ -33,12 +33,11 @@ import { ProbeLayer, layerIn, useProbe } from '../probe';
 import { openReview, reviewed } from '../review';
 import { bindAllowSender, PendingAllowToast, pendingAllows, sendAnswer, sendArmedAllow, sendTidy, UndoToast, useArmedAction } from '../safeAllow';
 import { usePr } from '../ship';
-import { WorkMoreButton } from '../shell';
-import { back, go, NO_FILTER, upsertSession, useApp } from '../store';
+import { go, NO_FILTER, upsertSession, useApp } from '../store';
 import { CHROME_SCALE, HAIRLINE, HIT, MOTION, RADIUS, SPACE, TYPE, useReduceMotion, useTheme } from '../theme';
 import { Screen, ago, clock, failReason, s, statusWord, useLate } from '../ui';
 import { hideRows, markSent, putLast, sameAsSwiped, showRows, undoHidden, useClock, useResultFacts, useWorkLists, useWorkReads } from '../workList';
-import { Button, EmptyState, Icon, Loader, MacCard, MenuSheet, NavBar, Press, Row, SearchField, Skeleton, T, Textarea, TextButton, Toast, type MenuItem } from '../kit';
+import { Button, EmptyState, Icon, Loader, MacCard, MenuSheet, Press, Row, Skeleton, T, Textarea, TextButton, Toast, type MenuItem } from '../kit';
 import { MessageHits } from './MessageHits';
 import { PutAwayFold } from './PutAway';
 
@@ -396,7 +395,7 @@ const NONE_OPEN: Readonly<Record<Group, boolean>> = { needs: false, review: fals
  * ⋯ menu are the system's header (`workOptions`); without the stack (tests, some pictures) the screen draws its own. It never says "nothing needs you" about
  * lists it does not have.
  */
-export function WorkScreen({ conn, native, projectId }: { conn?: Connection; /** The stack draws the header. */ native?: boolean; projectId?: string | undefined }) {
+export function WorkScreen({ conn, projectId }: { conn?: Connection; projectId?: string | undefined }) {
   const viewport = useProbe('viewport', 'inbox-list', 'work');
   const dock = useProbe('chrome', 'inbox-dock', PW.newChat, { strict: true });
   const dockLayer = layerIn(useContext(ProbeLayer), 'inbox-dock');
@@ -564,7 +563,6 @@ export function WorkScreen({ conn, native, projectId }: { conn?: Connection; /**
   const top = (
     <>
       {root ? <MacLine /> : <ProjectLine id={projectId} />}
-      {native || !root ? null : <View style={st.searchRow}><SearchField value={query} onChange={(t) => useApp.setState({ inboxQuery: t })} placeholder={V.search.placeholder} testID="inbox-search-field" /></View>}
       {kind ? (
         <View style={st.filtered}>
           <T style={[TYPE.meta, s.grow, { color: c['ink-2'] }]} testID="inbox-filtered">{PI.filtered}</T>
@@ -605,17 +603,10 @@ export function WorkScreen({ conn, native, projectId }: { conn?: Connection; /**
   const bandH = showBar ? dockH ?? SPACE.sm + BAR_H + Math.max(bottomInset, SPACE.md) : 0;
   // The list ends a full fade plus a gap above the band, so its last row always scrolls fully clear of it.
   // The system header insets the list for the home indicator itself.
-  const listEnd = (showBar ? bandH + FADE_H + SPACE.lg : SPACE.lg + bottomInset) - (native ? bottomInset : 0);
-  const name = project?.quick ? GLOSSARY.chats : project?.name ?? '';
+  const listEnd = (showBar ? bandH + FADE_H + SPACE.lg : SPACE.lg + bottomInset) - bottomInset;
   return (
-    <Screen testID={root ? 'screen-inbox' : 'screen-project'} edges={native ? ['left', 'right'] : ['top', 'left', 'right']}>
+    <Screen testID={root ? 'screen-inbox' : 'screen-project'} edges={['left', 'right']}>
       <View style={s.grow}>
-      {native ? null : root ? (
-        <View style={st.head}>
-          <T style={[TYPE.title, s.grow, { color: c['foreground-strong'] }]} accessibilityRole="header" numberOfLines={1} maxFontSizeMultiplier={CHROME_SCALE} testID="inbox-title">{PW.title}</T>
-          <WorkMoreButton />
-        </View>
-      ) : <NavBar title={name} onBack={back} backLabel={A.back} />}
       <SectionList<Item, Part> ref={viewport as never} style={s.grow} testID="inbox-list" keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentInsetAdjustmentBehavior="automatic"
         sections={loaded && !firstRun ? parts : []} keyExtractor={(item) => `${item.t}-${item.id}`} renderItem={renderItem} renderSectionHeader={({ section }) => heading(section)}
         stickySectionHeadersEnabled={false} ListHeaderComponent={top} ListFooterComponent={foot}
@@ -685,7 +676,6 @@ export function MacLine() {
 }
 
 const st = StyleSheet.create({
-  head: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, paddingHorizontal: SPACE.lg, minHeight: HIT + SPACE.md },
   /** The Mac line: quiet, one line, a full touch target tall, lined up with the title. */
   macLine: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, alignSelf: 'flex-start', maxWidth: '100%', minHeight: HIT - SPACE.md, paddingHorizontal: SPACE.lg, marginBottom: SPACE.xs },
   projectLine: { flexDirection: 'row', alignItems: 'center', gap: SPACE.xs, paddingHorizontal: SPACE.lg, paddingBottom: SPACE.sm },
@@ -698,7 +688,6 @@ const st = StyleSheet.create({
   mic: { width: HIT, height: HIT, alignItems: 'center', justifyContent: 'center' },
   /** The first-run welcome, a clear step under the title. Not centred: the system counts the title's own room in the list's height, and the middle of that is too low. */
   listFirst: { flexGrow: 0, paddingTop: SPACE.xxl * 3 },
-  searchRow: { paddingHorizontal: SPACE.lg, paddingBottom: SPACE.sm },
   filtered: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, paddingHorizontal: SPACE.lg },
   list: { flexGrow: 1 },
   calm: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, minHeight: HIT, paddingHorizontal: SPACE.lg },

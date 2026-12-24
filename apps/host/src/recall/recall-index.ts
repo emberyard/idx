@@ -3,7 +3,7 @@ import { existsSync, rmSync } from 'node:fs';
 import { readdir, readFile, stat } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import Database from 'better-sqlite3';
-import { matchExpression } from '@idx/protocol/config';
+import { SEARCH, matchExpression } from '@idx/protocol/config';
 import { RECALL, RECALL_CLIS, recallWords, scrubSecrets, type RecallCliId as RecallCli } from '@idx/protocol/config-recall';
 import { LIBRARY } from '@idx/protocol/config-search';
 import type { RecallFolder, RecallFoldersParams, RecallHit, RecallMessage, RecallRead, RecallRecentParams, RecallSearchParams } from '@idx/protocol/schemas';
@@ -52,6 +52,8 @@ export interface RecallLine {
 export interface SearchLinesArgs {
   query: string;
   limit: number;
+  /** ticket 1933: an FTS MATCH to use in place of the every-word one (close matches). */
+  match?: string | undefined;
   clis?: readonly string[] | undefined;
   folders?: readonly string[] | undefined;
   since?: number | undefined;
@@ -490,12 +492,13 @@ export class RecallIndex {
    * `allow` empty means no row can match; omit it to search every chat.
    */
   searchLines(p: SearchLinesArgs): RecallLine[] {
-    const match = matchExpression(p.query);
+    const match = p.match ?? matchExpression(p.query);
     if (!match) return [];
     if (p.allow && p.allow.length === 0) return [];
     const limit = Math.max(1, Math.min(p.limit, 100));
-    const where: string[] = ['msg_fts MATCH @match'];
-    const args: Record<string, string | number> = { match, tokens: LIBRARY.lines.snippetTokens, limit };
+    // ticket 1933: a sub-agent's own transcript is not something the person said or was told.
+    const where: string[] = ['msg_fts MATCH @match', 'c.agent = 0'];
+    const args: Record<string, string | number> = { match, cap: RECALL.search.candidateRows };
     if (p.clis && p.clis.length === 1) { where.push('c.cli = @cli'); args.cli = p.clis[0]!; }
     else if (p.clis && p.clis.length > 1) {
       where.push(`c.cli IN (${p.clis.map((_, i) => `@cli${i}`).join(', ')})`);
@@ -523,11 +526,24 @@ export class RecallIndex {
     }
     let rows: LineRow[];
     try {
-      rows = this.db.prepare(`SELECT m.chat AS chat, m.seq AS seq, m.role AS role, m.ts AS ts, c.cli AS cli, c.native_id AS native_id, c.folder AS folder,
+      // ticket 1933: ranked first, then at most `hitsPerChat` lines of each chat, so one long chat cannot take every row.
+      const ranked = this.db.prepare(`SELECT m.id AS id, m.chat AS chat FROM msg_fts JOIN msg m ON m.id = msg_fts.rowid JOIN chats c ON c.id = m.chat
+        WHERE ${where.join(' AND ')} ORDER BY bm25(msg_fts) LIMIT @cap`).all(args) as { id: number; chat: number }[];
+      const per = new Map<number, number>();
+      const picked: number[] = [];
+      for (const x of ranked) {
+        const n = per.get(x.chat) ?? 0;
+        if (n >= SEARCH.hitsPerChat) continue;
+        per.set(x.chat, n + 1);
+        picked.push(x.id);
+        if (picked.length >= limit) break;
+      }
+      const one = this.db.prepare(`SELECT m.chat AS chat, m.seq AS seq, m.role AS role, m.ts AS ts, c.cli AS cli, c.native_id AS native_id, c.folder AS folder,
           c.title AS title, c.custom_title AS custom_title, c.first_prompt AS first_prompt,
           snippet(msg_fts, 0, char(1), char(2), '…', @tokens) AS snip
         FROM msg_fts JOIN msg m ON m.id = msg_fts.rowid JOIN chats c ON c.id = m.chat
-        WHERE ${where.join(' AND ')} ORDER BY bm25(msg_fts) LIMIT @limit`).all(args) as LineRow[];
+        WHERE msg_fts MATCH @match AND msg_fts.rowid = @id`);
+      rows = picked.map((id) => one.get({ match, tokens: LIBRARY.lines.snippetTokens, id }) as LineRow);
     } catch { return []; }
     const neigh = this.db.prepare('SELECT text FROM msg WHERE chat = ? AND seq = ?');
     const out: RecallLine[] = [];

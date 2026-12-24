@@ -62,7 +62,7 @@ describe('ticket 108/110: a quick chat is a project: ⌘T and Fork just work', (
   it('typing in a quick chat whose view was closed continues its one conversation', async () => {
     const { store, host, actions } = quickChatSetup();
     store.setState({ activeSessionByProject: { c1: null } });
-    expect(await actions.send({ text: 'and the tests', attachments: [], mode: 'send' })).toEqual({ sent: true });
+    expect(await actions.send({ text: 'and the tests', attachments: [], mode: 'send' })).toMatchObject({ sent: true });
     expect(host.calls.find((c) => c.method === 'session.send')?.params).toMatchObject({ sessionId: 's1' });
     expect(host.calls.map((c) => c.method)).not.toContain('session.create');
     actions.dispose();

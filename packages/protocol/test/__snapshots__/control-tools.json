@@ -693,7 +693,8 @@
             "host-restart",
             "renderer-error",
             "send-failed",
-            "host-error"
+            "host-error",
+            "turn-stopped"
           ]
         },
         "since": {
