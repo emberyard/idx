@@ -900,7 +900,7 @@ export function registerCoreHandlers(
     return (await (s.outside && !s.recall?.enabled() ? s.outside.withHits(p.query, base, p.limit ?? SEARCH.defaultLimit) : base)).map(readable);
   });
   const outputs = (): OutputsService => { if (!s.outputs) throw new RpcError(RpcErrorCode.Conflict, 'Outputs are not available'); return s.outputs; };
-  server.handle('output.list', (p) => outputs().list(p.projectId));
+  server.handle('output.list', (p) => outputs().list(p.projectId, p.query));
   server.handle('output.preview', (p) => outputs().preview(p.id));
   server.handle('output.reveal', (p) => outputs().reveal(p.id));
   server.handle('output.open', (p) => outputs().open(p.id));

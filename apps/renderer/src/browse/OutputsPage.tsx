@@ -6,7 +6,8 @@ import type { OutputFile, OutputPreview } from '../host/rpc';
 import { useActions, useClient, useIdx } from '../store/context';
 import { projectLabel } from '../store/selectors';
 import { usePageColumn } from '../shell/pageFrame';
-import { Button, Card, EmptyState, PageHeader, Row, SkeletonList, Tabs, toast } from '../ui';
+import { Button, Card, EmptyState, PageHeader, Row, SearchField, SkeletonList, Tabs, toast } from '../ui';
+import { shortDate } from '../recall/pastChat';
 import { useResync, useCatchUp } from '../store/resync';
 
 type GroupBy = 'chat' | 'type';
@@ -20,21 +21,26 @@ export function OutputsPage() {
   const focus = useIdx((s) => s.outputsFocus);
   const opened = useIdx((s) => s.outputsOpened);
   const project = useIdx((s) => (forProject ? s.projects[forProject] : undefined));
+  const projects = useIdx((s) => s.projects);
+  const [query, setQuery] = useState('');
   const [by, setBy] = useState<GroupBy>('chat');
   const [attempt, setAttempt] = useState(0);
   const [load, setLoad] = useState<{ status: 'loading' | 'ready' | 'failed'; files: OutputFile[] }>({ status: 'loading', files: [] });
   const [selected, setSelected] = useState<string | null>(focus);
   const [preview, setPreview] = useState<{ status: 'loading' | 'ready' | 'failed'; preview?: OutputPreview } | null>(null);
 
+  const words = query.trim();
+  const ask = useMemo(() => ({ ...(forProject ? { projectId: forProject } : {}), ...(words ? { query: words } : {}) }), [forProject, words]);
+  // ticket 1933: a new page shows a skeleton; typing keeps the list on screen until the answer is in.
+  useEffect(() => { setLoad({ status: 'loading', files: [] }); }, [client, forProject, opened, attempt]);
   useEffect(() => {
     let live = true;
-    setLoad({ status: 'loading', files: [] });
-    client.call('output.list', forProject ? { projectId: forProject } : {})
+    client.call('output.list', ask)
       .then((files) => { if (live) setLoad({ status: 'ready', files }); })
       .catch(() => { if (live) setLoad({ status: 'failed', files: [] }); });
     return () => { live = false; };
-  }, [client, forProject, opened, attempt]);
-  useCatchUp('outputs', async () => { setLoad({ status: 'ready', files: await client.call('output.list', forProject ? { projectId: forProject } : {}) }); });
+  }, [client, ask, opened, attempt]);
+  useCatchUp('outputs', async () => { setLoad({ status: 'ready', files: await client.call('output.list', ask) }); });
 
   useEffect(() => {
     if (load.files.length === 0) { setSelected(null); return; }
@@ -67,6 +73,7 @@ export function OutputsPage() {
   return (
     <section ref={columnRef} aria-label={OUTPUTS.copy.title} data-testid="outputs-page" data-page-column style={{ maxWidth: max }} className="@container mx-auto flex h-full min-h-0 w-full flex-col gap-4 px-page-gutter pt-8 pb-5">
       <PageHeader testId="outputs-header" title={OUTPUTS.copy.title} description={place} />
+      <SearchField value={query} onValueChange={setQuery} label={OUTPUTS.copy.search} placeholder={OUTPUTS.copy.search} />
       {/* ticket 1350: the grouping only shows when there is something to group; a list that loads is a skeleton shaped like it. */}
       {load.status === 'ready' && load.files.length > 0 ? <Tabs label={OUTPUTS.copy.title} value={by} onValueChange={setBy}
         items={[{ value: 'chat', label: OUTPUTS.copy.byChat, testId: 'outputs-by-chat' }, { value: 'type', label: OUTPUTS.copy.byType, testId: 'outputs-by-type' }]} /> : null}
@@ -76,7 +83,8 @@ export function OutputsPage() {
           action={<Button size="sm" variant="secondary" onClick={() => setAttempt((n) => n + 1)}>{OUTPUTS.copy.tryAgain}</Button>} />
       ) : null}
       {load.status === 'ready' && load.files.length === 0 ? (
-        <EmptyState variant="page" icon={FileText} title={OUTPUTS.copy.empty} description={OUTPUTS.copy.hint} />
+        words ? <EmptyState variant="page" icon={FileText} title={OUTPUTS.copy.noMatch} />
+          : <EmptyState variant="page" icon={FileText} title={OUTPUTS.copy.empty} description={OUTPUTS.copy.hint} />
       ) : null}
       {load.status === 'ready' && load.files.length > 0 ? (
         <Card padded={false} className="flex min-h-0 flex-1 flex-col overflow-hidden @4xl:flex-row">
@@ -87,7 +95,7 @@ export function OutputsPage() {
                 <ul>
                   {g.files.map((f) => (
                     <li key={f.id}>
-                      <Row size="md" title={f.name} meta={OUTPUTS.kindLabel[f.kind]} selected={f.id === selected} accent onClick={() => setSelected(f.id)}
+                      <Row size="md" title={f.name} meta={[OUTPUTS.kindLabel[f.kind], !forProject && projects[f.projectId] ? projectLabel(projects[f.projectId]!) : '', shortDate(f.createdAt)].filter(Boolean).join(' · ')} selected={f.id === selected} accent onClick={() => setSelected(f.id)}
                         className="border-b border-border" controlProps={{ 'data-testid': 'outputs-row', 'data-output-id': f.id, className: 'rounded-none px-3 py-2' }} />
                     </li>
                   ))}

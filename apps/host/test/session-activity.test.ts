@@ -168,8 +168,9 @@ describe('IDX-62 agent activity in the host', () => {
     await env.sessions.stopAll();
     env.sessions.settleOrphans();
     // IDX-945: quitting stops the CLI first, and its tasks end with it (a restart then finds none left running).
-    expect(env.sessions.messages(s.id).messages[0]?.parts[0]).toMatchObject({ status: 'stopped', error: TASK_ENDS.cliEnded });
-    expect(sessionEvents().find((e) => e.type === 'message')).toMatchObject({ type: 'message', message: { id: 'task:b1' } });
+    // The chat was cut off mid-work, so it also gets the restart note (IDX-422): read the task's own row.
+    expect(env.sessions.messages(s.id).messages.find((m) => m.id === 'task:b1')?.parts[0]).toMatchObject({ status: 'stopped', error: TASK_ENDS.cliEnded });
+    expect(sessionEvents().find((e) => e.type === 'message' && e.message.id === 'task:b1')).toBeDefined();
   });
 });
 

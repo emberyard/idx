@@ -19,7 +19,7 @@ import { BypassConfirmBody } from '../chat/BypassConfirm';
 import { Composer } from '../chat/Composer';
 import { modeChoices } from '../chat/modes';
 import { RpcNote } from '../chat/RpcNote';
-import { Sheet } from '../chat/Sheet';
+import { Sheet } from '../kit';
 import { VoiceMic, VoiceNotice, VoiceRow } from '../chat/VoiceNote';
 import { loadSpeech, useMacVoice, useVoiceNote } from '../chat/voice';
 import { setDraft, useDraft } from '../drafts';
@@ -299,7 +299,6 @@ export function NewChatScreen({ conn, projectId: initialProject, autoFocus = tru
 }
 
 type Picker = 'project' | 'agent' | 'account' | 'model' | 'mode';
-const noop = (): void => undefined;
 
 /**
  * The box of New chat. It holds the words, the pictures and the voice note itself, so a letter typed here draws nothing else on the page. What was typed is
@@ -350,9 +349,9 @@ function StartBox({ conn, agent, ready, starting, error, record, autoFocus, onSt
   const failed = (e: unknown) => held.setNotice(rpcReason(e instanceof Error ? e.message : String(e)).text);
   return (
     <>
-      <Composer key={focus ? 'focused' : 'idle'} compact value={starting ? '' : text} onChangeText={change} placeholder={A.firstMessagePlaceholder} onSend={() => { if (canStart) onStart({ text: said, pictures: held.items.filter((i) => i.status === 'ready').map((i) => i.uri) }, held.clear); }}
-        sendEnabled={canStart} sendLabel={starting ? A.starting : A.start} working={false} onStop={noop} optionsLabel={ATTACH.copy.add} onOptions={() => { if (!starting) setAdding(true); }}
-        attachments={starting ? undefined : <AttachStrip items={held.items} notice={held.notice} onRemove={held.remove} />} chips={NO_CHIPS} autoFocus={focus} notice={starting ? undefined : notice}
+      <Composer key={focus ? 'focused' : 'idle'} value={starting ? '' : text} onChangeText={change} placeholder={A.firstMessagePlaceholder} onSend={() => { if (canStart) onStart({ text: said, pictures: held.items.filter((i) => i.status === 'ready').map((i) => i.uri) }, held.clear); }}
+        sendEnabled={canStart} sendLabel={starting ? A.starting : A.start} optionsLabel={ATTACH.copy.add} onOptions={() => { if (!starting) setAdding(true); }}
+        attachments={starting ? undefined : <AttachStrip items={held.items} notice={held.notice} onRemove={held.remove} />} autoFocus={focus} notice={starting ? undefined : notice}
         micSlot={(macVoice === false && !speech) || starting ? undefined : <VoiceMic v={voice} />} voice={recording ? <VoiceRow v={voice} /> : undefined} />
       <AttachSheet visible={adding} onClose={() => setAdding(false)} reads={agentReadsImages(agent)} atMax={held.items.length >= ATTACH.max}
         onLibrary={() => { void pickers.current.library(ATTACH.max - held.items.length).then((got) => { if (got.length > 0) void held.add(got); }, failed); }}
@@ -360,8 +359,6 @@ function StartBox({ conn, agent, ready, starting, error, record, autoFocus, onSt
     </>
   );
 }
-/** Where the chat goes is said above the box. */
-const NO_CHIPS: never[] = [];
 
 const st = StyleSheet.create({
   /** The projects sit right above the line and the box, under the thumb. */

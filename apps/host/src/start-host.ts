@@ -66,7 +66,7 @@ import { ApprovalService } from './approvals/approval-service.js';
 import { BypassNotifier, type EmailTransport } from './approvals/bypass-notifier.js';
 import { EventMailer } from './approvals/event-mailer.js';
 import { realpathSync } from 'node:fs';
-import { SessionService, type AnswerExtra } from './sessions/session-service.js';
+import { SessionService, type AnswerExtra, type HandoffTerminals } from './sessions/session-service.js';
 import { LastUsedStore } from './sessions/last-used.js';
 import { AWAY_ANSWER } from '@idx/protocol/config-away';
 import { SPEND_ALERTS, formatUsd, monthStopApplies, resolveSpendLimits } from '@idx/protocol/config-spend';
@@ -528,6 +528,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   }
   // ticket 1867: the one low-disk check (the windows are told through `disk.low`, set up with the other broadcasts below).
   let diskNotice: (n: DiskNotice) => void = () => undefined;
+  let archiveFull: (line: string, capBytes: number) => void = () => undefined;
   const disk = new DiskWatch({ dataDir: paths.root, now, log, broadcast: (n) => diskNotice(n), free: options.freeBytes });
   const backups = new BackupService({ db, dataDir: paths.root, now, log, onWriteFailed: () => disk.writeFailed(), ...(options.backupTiming ?? {}) });
   /** Review D-4: set once the phone service exists (the window that asked for a pairing code closed). */
@@ -697,6 +698,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   const health = new HealthService({ paths, errors, now, allowed: () => labs.allows(HEALTH.labId), broadcast: (n) => deps.broadcast('health.notice', n) });
   options.logRepeats?.onRepeat((n) => health.notice(n));
   diskNotice = (n) => deps.broadcast('disk.low', n);
+  archiveFull = (line, capBytes) => deps.broadcast('usage.archiveFull', { line, capBytes });
   // IDX-522: the lessons ledger, behind Labs ▸ Lessons (checked on every call).
   const lessons = new LessonsService({
     db, now, allowed: (pid) => labs.allows(LESSONS.labId, { projectId: pid }),
@@ -1084,10 +1086,10 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     allows: (projectId) => labs.allows(WORKTREE_TASK.labId, { projectId }),
     projects,
     chats: () => sessions.list({ includeArchived: false }),
+    running: (id) => (sessions.jobs.runningBySession().get(id)?.live ?? 0) > 0,
     cwd: (session) => sessions.cwdFor(session),
     note: (sessionId, command, output, failed, durationMs) => sessions.recordSetup(sessionId, command, output, failed, durationMs),
   });
-  copies.startSweep();
   // IDX-729: Orchestration (Labs, Limited by a cap). Constructing it reads nothing; a child starts only when the person presses Start child.
   const memoryItems = new MemoryItems(db, now);
   // ticket 1919: one admission rule for the agents the app starts by itself. The person's own sends never ask it.
@@ -1288,6 +1290,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     db, dataDir: paths.root, now, log, homes: usageHomes, skip: usageAgentsOff,
     enabled: () => usage.enabled() && labs.state(USAGE_LEDGER_STORE.archiveLabId) !== 'off',
     lowSpace: () => disk.low(),
+    full: (line, capBytes) => archiveFull(line, capBytes),
     capBytes: () => (settings.get().usageArchiveCapGb ?? USAGE_LEDGER_STORE.capGb.default) * 1e9,
   });
   const usageRollup = new UsageRollup({ db, now, log });
@@ -1301,7 +1304,6 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     } });
   onAccountAnswered = (id) => { void usageMonitor.afterReply(id); };
   // IDX-625: a removed sandbox's folder goes into its turn snapshots first (when Turn snapshots is on for it).
-  projects.beforeRemoveFolder = async (projectId, path) => { await sessions.turnSnaps.before(projectId, path, 'before-delete'); };
   // IDX-716: chats started elsewhere (read-only over the CLIs' own stores; lazy, plus a slow background pass for Labs-allowed projects).
   const outside = new OutsideChatsService({ db, log, now, projects, sessions, search: sessions.searchIndex(), labs, recallOn: () => settings.get().recallIndex ?? RECALL.defaults.index, ...(options.outsideHomes ? { homes: options.outsideHomes } : {}) });
   // IDX-920: Past chats (every CLI's saved chats on this Mac, read-only, in an index file of its own; the pass starts after a delay).
@@ -1865,7 +1867,8 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     text: (id) => subsystemE.terminals.text(id),
     runningCommands: (held) => subsystemE.terminals.runningCommands(held),
     acceptsPaste: (id) => subsystemE.terminals.acceptsPaste(id), quietMs: (id) => subsystemE.terminals.quietMs(id), lineOpen: (id) => subsystemE.terminals.lineOpen(id), writeAgent: (id, d) => subsystemE.terminals.writeAgent(id, d), // IDX-1662
-  });
+    atShellPrompt: (id) => subsystemE.terminals.atShellPrompt(id), // ticket 1932
+  } satisfies Required<HandoffTerminals>); // every member wired: a guard left out here is silently off
   // IDX-458: Grok chats over ACP, wherever a real CLI runs (the fake-driver host has no Grok).
   if (options.claudePreflight && drivers.grok === undefined) drivers.grok = (sessionId) => new GrokDriver(sessionId, { grokPath: () => grokCli.path(), baseEnv: { ...process.env }, clientVersion: HOST_VERSION, extraEnv: () => (settings.get().grokUseClaudeSetup === true ? {} : { ...GROK_CLI.leanEnv }) });
   for (const [kind, factory] of Object.entries(subsystemE.drivers) as Array<[keyof DriverRegistry, DriverRegistry[keyof DriverRegistry]]>) {
@@ -1983,6 +1986,8 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   phase('restart ledger', () => { sessions.restart.noteLaunch(); }, undefined);
   const orphans = phase('settle orphans', () => sessions.settleOrphans(), [] as string[]);
   if (orphans.length > 0) { log(`settled ${orphans.length} session(s) left working by the previous host`); signals.error('host-restart'); }
+  // ticket 1933: the first clean-up waits until a preview left running is watched again, or its copy would look unused.
+  void sessions.jobsSettled().then(() => { if (db.open) copies?.startSweep(); }).catch((e: unknown) => { log('copy sweep not started', e); });
   signals.start();
   // IDX-1866: once, rows copied by older forks that still say Running are settled, well after start.
   setTimeout(() => { try { if (db.open) sessions.settleOldCopiedRuns(); } catch (err) { log('settling copied rows failed', err); } }, TASK_ENDS.copiedSettleDelayMs).unref();

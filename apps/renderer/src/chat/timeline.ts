@@ -1,4 +1,6 @@
 import { CALM_SCREEN } from '@idx/protocol/config-calm-screen';
+import { runsFromRows } from '@idx/protocol/check-runs';
+import { turnChecks } from '@idx/protocol/spoken';
 import { AGENT_ACTIVITY, APPROVALS, STEP_ROWS, CHAT_LINKS, CLI_MARKUP, COMPACT_ROW, EMPTY_REPLIES, UNACTED_TURN, INTERRUPT, PROVENANCE, RESTART_RESUME, THINKING_SWITCH, LIMIT_CONTINUE_COPY, MODELS, TRANSCRIPT_REPAIR } from '#config';
 import { FINDINGS } from '@idx/protocol/config-findings';
 import { quietGoal } from '@idx/protocol/config-goal';
@@ -18,6 +20,7 @@ import type { Message, Part } from '../host/rpc';
 import { repairAfterWords, repairReplays } from './replayRepair';
 import { grownWords, onlyChange, type Words } from './messageFacts';
 
+export type TurnChecks = ReturnType<typeof turnChecks>;
 export interface ChangedFile { path: string; add: number; del: number; found?: boolean | undefined; shared?: boolean | undefined }
 /**
  * One tool step. `startedAt`/`endedAt` come from message timestamps (ticket 64): a call starts when its assistant message
@@ -84,7 +87,7 @@ interface Switch { to: ReplyModel; from?: ReplyModel }
 
 /** Set on the last prose of a finished turn: the whole answer as markdown and the prompt it answers. */
 /** ticket 187: `usage` on every finished answer (with or without a work row): its footer is always visible. `sameModel`: the previous footer named the same model, so this one leaves the name out. */
-export interface Answer { markdown: string; promptId: string | null; usage?: Usage; sameModel?: true; /** ticket 230: the turn's "Worked for 2m 8s" row already says the time, so the footer leaves it out */ timeShown?: true; /** ticket 1860: the same line for a reply with no work row. */ modelNote?: string; /** ticket 1798: this reply's changed files, shown as a chip on the answer's action row (the files row then draws only the ship line). */ changed?: { messageId: string; files: ChangedFile[]; diff: boolean } }
+export interface Answer { markdown: string; promptId: string | null; usage?: Usage; sameModel?: true; /** ticket 230: the turn's "Worked for 2m 8s" row already says the time, so the footer leaves it out */ timeShown?: true; /** ticket 1860: the same line for a reply with no work row. */ modelNote?: string; /** ticket 1798: this reply's changed files, shown as a chip on the answer's action row (the files row then draws only the ship line). */ changed?: { messageId: string; files: ChangedFile[]; diff: boolean }; /** ticket 1918: how the turn's checks ended, by the same rules as the Mac. */ checks?: TurnChecks }
 interface Turn { startedAt: number; promptId: string | null; parts: { part: Part; messageId: string; ts: number }[] }
 /** ticket 62: what the turn needs besides its own messages: subagent steps by Agent call, and task state by tool call. */
 interface Side { children: ReadonlyMap<string, readonly Message[]>; tasks: ReadonlyMap<string, TaskPart> }
@@ -322,7 +325,9 @@ function foldTurn(turn: Turn, live: boolean, side: Side, working: boolean, summa
     // ticket 661: rows of a split turn time their own run; the footer keeps the turn's total.
     const timed = !multi && items.some((i) => i.kind === 'work' && i.durationMs !== null);
     final.answer = { markdown: prose.map((p) => p.text.trim()).join('\n\n'), promptId: turn.promptId, ...(usage?.type === 'usage' ? { usage } : {}), ...(timed ? { timeShown: true as const } : {}) };
-    // ticket 1798: the turn's changed files ride on the answer's action row as a chip; the files row keeps only the ship line.
+    const ran = turnChecks(runsFromRows(turn.parts.map((x) => ({ parts: [x.part], ts: x.ts }))));
+    if (ran.checks.length > 0 || ran.unproven.length > 0) final.answer.checks = ran;
+    // ticket 1798: the turn's changed files ride on the answer (its result block, ticket 1918); the files row keeps only the ship line.
     const fr = items.findLast((i): i is Extract<TimelineItem, { kind: 'files' }> => i.kind === 'files');
     if (fr && fr.files.length > 0) { final.answer.changed = { messageId: fr.messageId, files: fr.files, diff: fr.diff }; fr.chipped = true; }
   } else if (!live && !final && usage?.type === 'usage') {

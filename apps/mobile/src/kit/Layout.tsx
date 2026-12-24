@@ -1,9 +1,9 @@
 import { Children, isValidElement, type ReactNode } from 'react';
 import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
-import { CHROME_SCALE, HAIRLINE, HIT, RADIUS, SPACE, TYPE, shadowFor, useTheme } from '../theme';
+import { CHROME_SCALE, HIT, RADIUS, SPACE, TYPE, useTheme } from '../theme';
 import { Chevron, Icon, T, type IconName } from './base';
 import { Press } from './Press';
-import { Lift, TopLight } from './Surfaces';
+import { Lift } from './Surfaces';
 import { BrandMark, isBrandIcon } from '../BrandMark';
 import { ProbeLayer, useOwnLayer, useProbe } from '../probe';
 
@@ -85,34 +85,6 @@ export function GlassButton({ name, label, onPress, testID, children }: { name?:
   );
 }
 
-/** A bar action: a round glass button with its symbol. */
-export function BarIcon({ name, label, onPress, testID }: { name: IconName; label: string; onPress: () => void; testID: string }) {
-  return <GlassButton name={name} label={label} onPress={onPress} testID={testID} />;
-}
-
-/** The one floating action (New chat): an accent capsule in the thumb zone, bottom right, over the list. */
-export function FloatingAction({ label, icon, onPress, testID, bottom }: { label: string; icon: IconName; onPress: () => void; testID: string; bottom: number }) {
-  const { c, name } = useTheme();
-  const probe = useProbe('chrome', `${testID}-float`, label, { strict: true });
-  const layer = useOwnLayer(`${testID}-float`);
-  return (
-    <View pointerEvents="box-none" style={[st.fabWrap, { bottom }]}>
-      <View ref={probe} pointerEvents="box-none"><ProbeLayer.Provider value={layer}>
-      <Press onPress={onPress} testID={testID} label={label} hitSlop={0} style={[st.fab, shadowFor(name, 'lift'), { backgroundColor: c.accent, borderColor: c.rim, borderWidth: HAIRLINE }]}>
-        <TopLight radius={HIT} />
-        <Icon name={icon} color={c['on-accent']} size={SPACE.lg + SPACE.xs} />
-        <T style={[TYPE.button, { color: c['on-accent'] }]} maxFontSizeMultiplier={CHROME_SCALE}>{label}</T>
-      </Press>
-      </ProbeLayer.Provider></View>
-    </View>
-  );
-}
-
-/** Space a floating action needs under a list so the last row can scroll clear of it. */
-export const FLOATING_CLEARANCE = HIT + SPACE.xl + SPACE.sm;
-
-/** The New chat pill is 50 pt high (the phone drawing). */
-const FAB_H = HIT + SPACE.xs + SPACE.xs / 2;
 const st = StyleSheet.create({
   grow: { flex: 1 },
   section: { marginTop: SPACE.xl + SPACE.xs },
@@ -124,11 +96,7 @@ const st = StyleSheet.create({
   barSide: { minWidth: HIT, flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },
   glass: { width: HIT, height: HIT, borderRadius: HIT / 2, alignItems: 'center', justifyContent: 'center' },
   barRight: { justifyContent: 'flex-end' },
-  back: { width: HIT, height: HIT, alignItems: 'center', justifyContent: 'center' },
-  barIcon: { width: HIT, height: HIT, alignItems: 'center', justifyContent: 'center' },
   barTitle: { position: 'absolute', left: SPACE.lg + HIT * 2 - SPACE.xs * 2, right: SPACE.lg + HIT * 2 - SPACE.xs * 2, top: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' },
   subRow: { flexDirection: 'row', alignItems: 'center', gap: SPACE.xs, maxWidth: '100%' },
   subText: { flexShrink: 1 },
-  fabWrap: { position: 'absolute', right: SPACE.lg, left: SPACE.lg, alignItems: 'flex-end' },
-  fab: { minHeight: FAB_H, flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, paddingLeft: SPACE.lg, paddingRight: SPACE.lg + SPACE.xs, borderRadius: RADIUS.pill },
 });

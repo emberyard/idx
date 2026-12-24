@@ -7,7 +7,7 @@ import { PHONE_CHAT_V2 } from '@idx/protocol/config';
 import { HAIRLINE, HIT, MAX_SCALE, RADIUS, SEMIBOLD, SPACE, TYPE, useTheme } from '../theme';
 import { s } from '../ui';
 import { MenuArea, Press, T, TextButton } from '../kit';
-import { Sheet } from '../chat/Sheet';
+import { Sheet } from '../kit';
 import { ChatChip } from '../chat/ChatChip';
 import { CHAT_LINK } from '@idx/protocol/config-chat-links';
 import { PHONE_CHAT } from '@idx/protocol/config-phone-chat';
