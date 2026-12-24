@@ -8,7 +8,7 @@ import { REVIEW } from '@idx/protocol/config-review';
 import { SELF_KILL } from '@idx/protocol/config-self-kill';
 import { foldSelfKillNotices } from '@idx/protocol/self-kill';
 import { createSdkMcpServer, tool, type HookCallback, type Options, type PermissionMode } from '@anthropic-ai/claude-agent-sdk';
-import type { ChatOptions, IdxPermissionMode, IdxServerSpec, PastChatTools } from '@idx/protocol/driver';
+import type { ChatOptions, IdxPermissionMode, IdxServerSpec, LeanLaunch, PastChatTools } from '@idx/protocol/driver';
 import { RECALL, RECALL_CLIS } from '@idx/protocol/config-recall';
 import { z } from 'zod';
 import { CLAUDE_PARITY, PERMISSIONS, PHONE_ACCESS, CLAUDE_SESSION_ENV, isClaudeSessionEnv } from '@idx/protocol/config';
@@ -60,6 +60,8 @@ export interface BuildOptionsInput {
   profileEnv: Record<string, string>;
   /** IDX-68: inherited vars removed before `profileEnv` applies. */
   envUnset?: readonly string[] | undefined;
+  /** ticket 1919: a worker's lighter launch (see `leanSettings`). */
+  lean?: LeanLaunch | undefined;
   /** IDX-287: shared MCP servers file (`--mcp-config`). */
   mcpConfig?: string | undefined;
   clientApp?: string | undefined;
@@ -222,6 +224,17 @@ export function systemPromptFor(i: Pick<BuildOptionsInput, 'macAutomationAllowed
   return parts.length > 0 ? { type: 'preset', preset: 'claude_code', append: parts.join('\n\n') } : { type: 'preset', preset: 'claude_code' };
 }
 
+/**
+ * ticket 1919: flag settings for a worker (session only, no file written). `enabledPlugins: false` here outranks the user's own
+ * settings; a denied server is blocked wherever it is configured; claude.ai connectors are not fetched. Hooks in settings files
+ * stay on, and so do the callbacks IDX registers itself.
+ */
+const leanSettings = (lean: LeanLaunch) => ({
+  enabledPlugins: Object.fromEntries(lean.plugins.map((id) => [id, false])),
+  deniedMcpServers: lean.mcpServers.map((serverName) => ({ serverName })),
+  disableClaudeAiConnectors: true,
+});
+
 export function buildQueryOptions(i: BuildOptionsInput): Options {
   if (i.resume !== undefined && i.sessionId !== undefined && i.fork !== true) {
     throw new Error('sessionId cannot be combined with resume unless forkSession is set');
@@ -233,7 +246,7 @@ export function buildQueryOptions(i: BuildOptionsInput): Options {
     settingSources: ['user', 'project', 'local'],
     // Flag layer: outranks the user's global remoteControlAtStartup (see PHONE_ACCESS.startupOverride).
     // ticket 202: fast mode and the output style ride the inline flag settings (session only, no file written).
-    settings: { ...PHONE_ACCESS.startupOverride, ...(i.chatOptions?.fastMode === undefined ? {} : { fastMode: i.chatOptions.fastMode }), ...(i.chatOptions?.outputStyle === undefined ? {} : { outputStyle: i.chatOptions.outputStyle }) },
+    settings: { ...(i.lean ? leanSettings(i.lean) : {}), ...PHONE_ACCESS.startupOverride, ...(i.chatOptions?.fastMode === undefined ? {} : { fastMode: i.chatOptions.fastMode }), ...(i.chatOptions?.outputStyle === undefined ? {} : { outputStyle: i.chatOptions.outputStyle }) },
     ...(i.chatOptions?.effort === undefined ? {} : { effort: i.chatOptions.effort }),
     includePartialMessages: true,
     // IDX-62: hook_* messages for every hook (not only SessionStart), so a hook that blocks a tool shows as a row.

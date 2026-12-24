@@ -5,6 +5,7 @@ import { isAbsolute, resolve } from 'node:path';
 import { zoneOf } from '@idx/protocol/approvals';
 import { BACKGROUND_JOBS } from '@idx/protocol/config';
 import { MASTER_CHAT } from '@idx/protocol/config-master';
+import { serviceName, type ServiceName } from '@idx/protocol/service-name';
 import { detectDetached, endlessJob, jobCpuPercent, jobTitleFrom, nextCpuQuiet, logLines, parseJobCpu, plainCommand, selfMatchingPgrep, tailLines, type JobCpuRow } from '@idx/protocol/jobs';
 import type { Message, Part } from '@idx/protocol/schemas';
 import type { LedgerJob } from './job-ledger.js';
@@ -63,7 +64,7 @@ export interface BackgroundJobsDeps {
 }
 
 /** IDX-1604: one background job or helper as the watcher holds it. */
-export interface JobSnap { id: string; sessionId: string; kind: 'sdk' | 'detached'; helper: boolean; name: string; startedAt: number | null; seenAt: number | null; pid: number | null; proven: boolean; tokens: number | null; endless?: boolean | undefined }
+export interface JobSnap { id: string; sessionId: string; kind: 'sdk' | 'detached'; helper: boolean; name: string; startedAt: number | null; seenAt: number | null; pid: number | null; proven: boolean; tokens: number | null; endless?: boolean | undefined; /** ticket 1919: what the command is, when it says (a preview server can be stopped in one go). */ role?: ServiceName['role'] | undefined }
 
 /** `[[dd-]hh:]mm:ss` (ps etime) in ms. */
 export function etimeMs(s: string): number {
@@ -160,7 +161,7 @@ export class BackgroundJobs {
   /** IDX-1587: when each SDK task was last seen running (its record is the only proof; there is no process to look at). */
   private readonly sdkSeenAt = new Map<string, number>();
   /** IDX-1604: what the running list needs to name an SDK task (kept while it runs, dropped with it). */
-  private readonly sdkInfo = new Map<string, { name: string; startedAt: number; taskType: string; tokens: number | null; endless: boolean }>();
+  private readonly sdkInfo = new Map<string, { name: string; startedAt: number; taskType: string; tokens: number | null; endless: boolean; role?: ServiceName['role'] | undefined }>();
   /** IDX-1883: the command of each shell call the SDK runs in the background (by tool-use id), to know a job that never ends. */
   private readonly sdkCommands = new Map<string, string>();
   private timer: unknown = null;
@@ -189,7 +190,8 @@ export class BackgroundJobs {
       } else if (p.type === 'task' && !p.detached) {
         if (p.background && p.status === 'running') {
           this.sdkSeenAt.set(p.taskId, this.d.now());
-          this.sdkInfo.set(p.taskId, { name: p.purpose ?? plainCommand(p.description), startedAt: p.startedAt ?? this.d.now(), taskType: p.taskType, tokens: p.tokens ?? null, endless: p.persistent === true || p.taskType !== 'local_agent' && endlessJob(this.sdkCommands.get(p.toolUseId ?? '') ?? p.description) !== null });
+          const role = serviceName(this.sdkCommands.get(p.toolUseId ?? '') ?? '', null)?.role;
+          this.sdkInfo.set(p.taskId, { ...(role ? { role } : {}), name: p.purpose ?? plainCommand(p.description), startedAt: p.startedAt ?? this.d.now(), taskType: p.taskType, tokens: p.tokens ?? null, endless: p.persistent === true || p.taskType !== 'local_agent' && endlessJob(this.sdkCommands.get(p.toolUseId ?? '') ?? p.description) !== null });
           if (!this.sdkRunning.has(p.taskId)) {
             this.sdkRunning.set(p.taskId, sessionId); this.d.changed?.(); this.d.sdkChanged?.(sessionId);
             if (p.taskType !== 'local_agent') this.d.history?.jobStart({ id: p.taskId, sessionId, kind: 'sdk', taskType: p.taskType, at: p.startedAt ?? this.d.now(), stuck: selfMatchingPgrep(p.description) === null ? null : 'self-match' });
@@ -257,13 +259,14 @@ export class BackgroundJobs {
     const now = this.d.now();
     for (const w of this.watched.values()) {
       const t = this.taskOf(w.messageId);
-      out.push({ id: t?.taskId ?? w.messageId, sessionId: w.sessionId, kind: 'detached', helper: false, name: t ? (t.purpose ?? plainCommand(t.description)) : w.messageId, startedAt: t?.startedAt ?? null, seenAt: null, pid: w.pid, proven: this.alive(w.pid), tokens: null, endless: t !== undefined && endlessJob(t.description) !== null });
+      const role = t ? serviceName(t.description, null)?.role : undefined;
+      out.push({ ...(role ? { role } : {}), id: t?.taskId ?? w.messageId, sessionId: w.sessionId, kind: 'detached', helper: false, name: t ? (t.purpose ?? plainCommand(t.description)) : w.messageId, startedAt: t?.startedAt ?? null, seenAt: null, pid: w.pid, proven: this.alive(w.pid), tokens: null, endless: t !== undefined && endlessJob(t.description) !== null });
     }
     for (const [taskId, sid] of this.sdkRunning) {
       const info = this.sdkInfo.get(taskId);
       const seen = this.sdkSeenAt.get(taskId) ?? null;
       const proven = (this.d.isLive?.(sid) ?? true) && seen !== null && now - seen <= MASTER_CHAT.unconfirmedJobMs;
-      out.push({ id: taskId, sessionId: sid, kind: 'sdk', helper: info?.taskType === 'local_agent', name: info?.name ?? taskId, startedAt: info?.startedAt ?? null, seenAt: seen, pid: null, proven, tokens: info?.tokens ?? null, endless: info?.endless === true });
+      out.push({ id: taskId, sessionId: sid, kind: 'sdk', helper: info?.taskType === 'local_agent', name: info?.name ?? taskId, startedAt: info?.startedAt ?? null, seenAt: seen, pid: null, proven, tokens: info?.tokens ?? null, endless: info?.endless === true, ...(info?.role ? { role: info.role } : {}) });
     }
     return out;
   }

@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync, type Dirent } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync, type Dirent } from 'node:fs';
 import { lstat, readdir, realpath, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve, sep } from 'node:path';
@@ -107,6 +107,9 @@ export interface WorktreeDeps {
   lastUsed?: (sessionId: string) => number;
 }
 
+/** A chat whose person chose the project folder over a copy (kept across restarts). */
+const IN_FOLDER_KEY = 'copy-in-folder:';
+
 /** Ticket 625: copies, the branch badge, the setup command, and safe delete. */
 export class WorktreeService {
   private readonly git: Git;
@@ -133,6 +136,37 @@ export class WorktreeService {
   /** FS-12: the person chose the project folder for this chat after its copy could not be made. */
   markInProjectFolder(sessionId: string): void {
     this.inFolder.add(sessionId);
+    this.d.db.prepare('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)').run(`${IN_FOLDER_KEY}${sessionId}`, '1');
+  }
+
+  /**
+   * Ticket 1916: the chat had its own copy and it is gone (brought in, swept, deleted, a try discarded), and the person has not chosen the
+   * project folder for it. Such a chat never runs until the copy is back.
+   */
+  copyRemoved(sessionId: string): boolean {
+    if (this.pathFor(sessionId) || this.lane(sessionId) || !this.gone(sessionId)) return false;
+    return !this.d.db.prepare('SELECT 1 FROM settings WHERE key = ?').get(`${IN_FOLDER_KEY}${sessionId}`);
+  }
+
+  /** Makes the removed copy again from its branch, at the same path (the CLI finds its conversation by folder). Throws when git cannot. */
+  async restore(sessionId: string): Promise<void> {
+    const row = this.gone(sessionId);
+    if (!row) return;
+    const project = this.d.projects.get(row.projectId);
+    if (!existsSync(row.path)) {
+      mkdirSync(dirname(row.path), { recursive: true });
+      await this.git(await this.repoRoot(project.path), ['worktree', 'add', row.path, row.branch]);
+    }
+    this.d.db.prepare('INSERT OR REPLACE INTO chat_copies (session_id, project_id, path, branch, removed_at) VALUES (?, ?, ?, ?, NULL)').run(sessionId, row.projectId, row.path, row.branch);
+    this.cache.clear();
+  }
+
+  private gone(sessionId: string): { projectId: string; path: string; branch: string } | null {
+    const own = this.d.db.prepare('SELECT project_id AS projectId, path, branch FROM chat_copies WHERE session_id = ? AND removed_at IS NOT NULL').get(sessionId) as { projectId: string; path: string; branch: string } | undefined;
+    if (own) return own;
+    const lane = this.d.db.prepare("SELECT r.project_id AS projectId, l.worktree AS path, l.branch FROM compare_lanes l JOIN compare_runs r ON r.id = l.run_id WHERE l.session_id = ? AND l.state = 'discarded' AND l.branch IS NOT NULL")
+      .get(sessionId) as { projectId: string; path: string | null; branch: string } | undefined;
+    return lane ? { ...lane, path: lane.path ?? join(this.d.root, W.folder, sessionId) } : null;
   }
 
   /** The live copy for this chat, or null. */

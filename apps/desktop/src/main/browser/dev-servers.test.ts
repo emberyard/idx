@@ -278,3 +278,28 @@ describe('IDX-735: which chat started a server, left-running flag, Stop', () => 
     });
   });
 });
+
+describe('ticket 1919: how often the Mac is scanned', () => {
+  it('seldom with no window showing the list, every few seconds while one does, and a silent listener is not asked every time', async () => {
+    vi.useFakeTimers();
+    let spawns = 0;
+    const probe = vi.fn(async () => null);
+    const s = new DevServerScanner({
+      exec: async (file, args) => { spawns += 1; return file === 'ps' ? ' 10 1 node x' : args.includes('cwd') ? 'p10\nfcwd\nn/w/shop' : 'p10\nn*:5432'; },
+      probe, projects: () => [{ id: 'shop', path: '/w/shop' }], ownPids: () => new Set<number>(), ignoreCommands: [], maxAncestors: 4, emit: vi.fn(),
+      chatPids: async () => { spawns += 1; return new Map(); }, // the host runs `ps` for it
+    }, DEV_SERVER.scanIntervalMs, DEV_SERVER.idleScanIntervalMs);
+    s.start();
+    await vi.advanceTimersByTimeAsync(60_000);
+    spawns = 0;
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(spawns).toBe(8); // two scans of four programs a minute, was twenty scans
+    spawns = 0;
+    probe.mockClear();
+    for (let i = 0; i < 20; i++) { s.watch('shop'); await vi.advanceTimersByTimeAsync(DEV_SERVER.scanIntervalMs); }
+    expect(spawns).toBeGreaterThanOrEqual(60);
+    expect(probe.mock.calls.length).toBeLessThanOrEqual(2);
+    s.stop();
+    vi.useRealTimers();
+  });
+});

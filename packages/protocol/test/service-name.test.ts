@@ -18,3 +18,10 @@ describe('IDX-1912: a background program by what it is', () => {
   ])('%s', (args, cwd, name, role) => { expect(serviceName(args, cwd, H)).toEqual({ name, role }); });
   it('says nothing when the command says nothing', () => { expect(serviceName('sleep 60', H, H)).toBeNull(); });
 });
+
+describe('ticket 1919: shell commands of tracked jobs', () => {
+  it('a server started in the background is a preview', () => {
+    for (const cmd of ['nohup python3 -m http.server 8000 > log 2>&1', 'npm run dev', 'pnpm preview', 'npx vite']) expect(serviceName(cmd, null)?.role).toBe('preview');
+    expect(serviceName('npm run build', null)?.role).not.toBe('preview');
+  });
+});

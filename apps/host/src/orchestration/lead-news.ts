@@ -17,7 +17,7 @@ export interface LeadNewsDeps {
 
 /** `end`: the worker finished or failed. `needs`: it waits for the person. */
 export type NewsKind = 'end' | 'needs';
-export interface News { childId: string; kind: NewsKind; task: string; failed?: boolean | undefined; said?: string | undefined; sessionId?: string | null | undefined }
+export interface News { childId: string; kind: NewsKind; task: string; failed?: boolean | undefined; stopped?: boolean | undefined; said?: string | undefined; sessionId?: string | null | undefined }
 
 /**
  * ticket 1889: an idle lead chat is told that a worker ended or asks something. News that arrives close together goes in ONE message, sent
@@ -86,13 +86,14 @@ export class LeadNews {
       const blocks = all.map((n) => {
         const link = n.sessionId ? chatLinkMarkdown(n.task, n.sessionId) : null;
         return [
-          n.kind === 'needs' ? c.asks(n.task) : n.failed ? c.failed(n.task) : c.finished(n.task),
+          n.kind === 'needs' ? c.asks(n.task) : n.stopped ? c.stopped(n.task) : n.failed ? c.failed(n.task) : c.finished(n.task),
           c.workerId(n.childId),
           ...(link ? [CHAT_LINK.copy.sourceLine(link)] : []),
           ...(n.said ? [c.said, n.said.slice(0, c.saidChars)] : []),
         ].join('\n');
       });
-      const line = c.line(all.filter((n) => n.kind === 'end' && !n.failed).length, all.filter((n) => n.kind === 'end' && n.failed).length, all.filter((n) => n.kind === 'needs').length);
+      const ends = all.filter((n) => n.kind === 'end');
+      const line = c.line(ends.filter((n) => !n.failed && !n.stopped).length, ends.filter((n) => n.failed).length, all.filter((n) => n.kind === 'needs').length, ends.filter((n) => n.stopped).length);
       void this.d.send(mainId, line, [c.head, ...blocks].join('\n\n')).catch((e: unknown) => this.d.log(`orchestration: could not tell lead ${mainId}`, e));
     } catch (e) { this.d.log(`orchestration: lead news ${mainId}`, e); }
   }

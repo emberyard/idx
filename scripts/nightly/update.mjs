@@ -4,7 +4,7 @@
  *
  *   node scripts/nightly/update.mjs            build if origin/dev moved, then install (or stage, if Nightly is in use)
  *   node scripts/nightly/update.mjs --now      same, and install even while Nightly is in use (it asks before stopping chats)
- *   node scripts/nightly/update.mjs --auto     the schedule: builds once dev has been still for 3 min (or its oldest unbuilt commit is 20 min old), skips during a hold
+ *   node scripts/nightly/update.mjs --auto     the schedule: builds once dev has been still for a moment, at most hourly while a build waits to go in, skips during a hold
  *   node scripts/nightly/update.mjs --apply    install the staged build now
  *   node scripts/nightly/update.mjs --rollback swap back to the previous Nightly
  *   node scripts/nightly/update.mjs --here     build this worktree's HEAD as it is (no fetch, no checkout)
@@ -26,7 +26,7 @@ import { buildRef, nextBuildOfDay } from './build-number.mjs';
 import { LIMITS, gitNetworkArgs, lockDecision } from './limits.mjs';
 import { trimLog } from './log-trim.mjs';
 import { classifyAppProcesses } from './process-match.mjs';
-import { classifyChanges, decideBuild, designatedRequirement, pickDeveloperId, tokensMainReach } from './quick-path.mjs';
+import { classifyChanges, decideBuild, designatedRequirement, pickDeveloperId, tokensMainReach, waitsForStaged } from './quick-path.mjs';
 import { realDeps, verifyDevRange } from './verify-dev.mjs';
 
 const HOME = homedir();
@@ -475,6 +475,11 @@ async function main() {
     // 30-min gap: it installs as soon as Nightly is closed or idle.
     const stagedForTip = m?.staged?.sha === target && existsSync(STAGED);
     if (AUTO && !stagedForTip) {
+      // ticket 1919: a waiting build that cannot go in is not replaced on every dev move. Closed or idle again, the newest tip is built.
+      if (m?.staged && existsSync(STAGED)) {
+        const u = usage(m.staged.sha);
+        if (waitsForStaged({ now: Date.now(), stagedBuiltAt: m.staged.builtAt, busy: u.busy })) { say(`not building ${target.slice(0, 9)}: ${m.staged.sha.slice(0, 9)} is already waiting (${u.why})`); return; }
+      }
       // IDX-1701: no fixed gap. Build when dev has been still for a moment, or when the oldest unbuilt commit has waited too long.
       // ticket 1903: the wait happens in this run (it used to end, and the next look was ten minutes later).
       const baseSha = m?.staged?.sha ?? m?.sha;

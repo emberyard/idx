@@ -223,6 +223,7 @@ export class HostConnection implements HostApi {
   private readonly browserDriveListeners = new Set<(req: BrowserDriveEvent) => void>();
   private readonly phoneFindListeners = new Set<(r: PhoneFindAsk | null) => void>();
   private readonly finishedListeners = new Set<(n: { sessionId: string; projectId: string; body: string }) => void>();
+  private readonly scheduleListeners = new Set<(n: { projectId: string; sessionId: string | null; title: string; body: string }) => void>();
   readonly secrets: SecretsHost = {
     status: async () => SecretsStatus.parse(await this.call('secrets.status', {})),
     provide: async (p) => SecretsStatus.parse(await this.call('secrets.provide', p)),
@@ -284,6 +285,14 @@ export class HostConnection implements HostApi {
         try { cb({ sessionId: n.sessionId, projectId: n.projectId, body: n.body }); } catch { /* a listener must not break the others */ }
       }
     }));
+    // Ticket 1916: a scheduled run that did not end well.
+    this.unsubs.push(client.on('schedules.notice', (raw) => {
+      const n = raw as { projectId?: unknown; sessionId?: unknown; title?: unknown; body?: unknown };
+      if (typeof n.projectId !== 'string' || typeof n.title !== 'string' || typeof n.body !== 'string') return;
+      for (const cb of this.scheduleListeners) {
+        try { cb({ projectId: n.projectId, sessionId: typeof n.sessionId === 'string' ? n.sessionId : null, title: n.title, body: n.body }); } catch { /* a listener must not break the others */ }
+      }
+    }));
     this.unsubs.push(client.on('browser.drive', (raw) => {
       const parsed = BrowserDriveEvent.safeParse(raw);
       if (!parsed.success) return;
@@ -307,6 +316,12 @@ export class HostConnection implements HostApi {
   onOpenChat(cb: (p: { projectId: string; sessionId?: string | undefined; requestId?: string | undefined }) => void): () => void {
     this.openChatListeners.add(cb);
     return () => { this.openChatListeners.delete(cb); };
+  }
+
+  /** Ticket 1916 */
+  onScheduleNotice(cb: (n: { projectId: string; sessionId: string | null; title: string; body: string }) => void): () => void {
+    this.scheduleListeners.add(cb);
+    return () => { this.scheduleListeners.delete(cb); };
   }
 
   /** IDX-1883 */
