@@ -17,7 +17,7 @@ import type { ChatOptions, EffortId, Message, Permission, Profile, Project, Rewi
 import { withModels } from '../composer/switcher/carry';
 import type { AttachmentRef, HostClient, RpcMap, OutsideChat, OutsideCli, PanelTab, PermissionAnswerExtra, PermissionDecision, PermissionMode, PhoneState, SendDelivery, TerminalChat } from '../host/rpc';
 import { type DockedView, preload, type ViewSpec } from '../host/preload';
-import { claudeNotFoundDetail, cliNotFound, isConnectionClosed, isUnsent } from '../host/client';
+import { claudeNotFoundDetail, cliNotFound, isConnectionClosed, isTimedOut, isUnsent } from '../host/client';
 import { plural } from '../lib/format';
 import { uid } from '../lib/uid';
 import { REMOTE_HOST } from '@idx/protocol/config-remote-host';
@@ -1019,7 +1019,15 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       const params = { sessionId, text, attachments, ...(delivery ? { delivery } : {}), ...(clientId ? { clientId } : {}) };
       // ticket 1899: a send that hit a closed socket (the engine restarting) goes again once it is back. The clientId makes it the same message, so the
       // engine never runs it twice (ticket 1874); without one it is not safe to repeat.
-      await (clientId ? callAfterReconnect('session.send', params) : client.call('session.send', params));
+      // ticket 1915: a frozen engine times a send out before it is restarted: it goes again under the same id, and runs once.
+      for (let tries = 1; ; tries += 1) {
+        try {
+          await (clientId ? callAfterReconnect('session.send', params) : client.call('session.send', params));
+          break;
+        } catch (e) {
+          if (!clientId || !isTimedOut(e) || tries >= SEND_LATENCY.timedOutTries) throw e;
+        }
+      }
       if (get().claudeNotice) set({ claudeNotice: null });
       return true;
     } catch (e) {

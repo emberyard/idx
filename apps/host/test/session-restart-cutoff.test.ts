@@ -17,7 +17,7 @@ const restartPorts = () => (env.sessions.restart as unknown as { p: { sleep(ms: 
 const launch = async () => {
   env.sessions.settleOrphans();
   restartPorts().sleep = async () => undefined;
-  return env.sessions.restart.autoContinue(new Set([env.projectId]), {});
+  return env.sessions.restart.autoContinue();
 };
 const working = async (title: string) => {
   const s = await env.sessions.create({ projectId: env.projectId, kind: 'claude', title });
