@@ -1680,6 +1680,12 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       }
     },
     closeAllOpen(projectId) {
+      const { windowProjectIds, openByWindow, windowId } = get();
+      if (!windowProjectIds.includes(projectId)) {
+        const elsewhere = Object.entries(openByWindow).some(([w, ids]) => w !== windowId && ids.includes(projectId));
+        toast({ title: elsewhere ? CLOSE_MANY.copy.closeAllOtherWindow : CLOSE_MANY.copy.closeAllNotOpen });
+        return;
+      }
       const terminals = panelTerminals(get(), projectId).map((t) => t.id);
       void askCloseAll(client, projectId, terminals, !useHostUi.getState().remote).then((asked) => { if (!asked) toast({ title: CLOSE_MANY.copy.closeAllNone }); });
     },

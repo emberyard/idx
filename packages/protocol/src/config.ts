@@ -5120,6 +5120,9 @@ export const CLOSE_MANY = {
   copy: {
     menuCloseAll: 'Close all',
     closeAllNone: 'No tab, terminal or dev server is open',
+    // Main only answers about the projects of this window, so elsewhere there is nothing to look at: say so.
+    closeAllOtherWindow: 'It is open in another window. Close all there.',
+    closeAllNotOpen: 'Open the project first, then Close all.',
     confirmAllTitle: 'Close everything open?',
     confirmAllBody: (tabs: number, terminals: number, ports: readonly number[], running: number) => [
       `Closes ${[
