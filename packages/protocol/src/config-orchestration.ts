@@ -15,6 +15,8 @@ export const ORCHESTRATION = {
   perMainDefault: 4,
   perMainMax: 8,
   machineMax: 8,
+  /** ticket 1919: the app starts at most one agent of its own per this many cores (`Admission`). */
+  coresPerAgent: 4,
   /** Depth: a child cannot hand work on (plan §4.5). */
   maxDepth: 1,
   /** Quota gate (plan §4.4): above either figure the account is not used without asking. Percent of the plan window, as the CLI reported it. */

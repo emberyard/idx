@@ -4,8 +4,8 @@ import type { Pressure } from '../src/proc/resource-budget.js';
 
 /** ticket 1919: the one rule for agents the app starts by itself. */
 describe('Admission', () => {
-  const rig = (o: { slots?: number; pressure?: Pressure; busy?: string[] }, ...running: Array<Array<string | null>>) => {
-    const a = new Admission({ slots: () => o.slots ?? 4, pressure: () => o.pressure ?? 'normal', busy: () => o.busy ?? [] });
+  const rig = (o: { slots?: number; pressure?: Pressure; busy?: string[]; cores?: number }, ...running: Array<Array<string | null>>) => {
+    const a = new Admission({ cores: o.cores ?? 16, slots: () => o.slots ?? 64, pressure: () => o.pressure ?? 'normal', busy: () => o.busy ?? [] });
     for (const r of running) a.add(() => r);
     return a.free();
   };
@@ -17,9 +17,16 @@ describe('Admission', () => {
     expect(rig({ busy: ['a', 'b', 'c', 'd'] }, ['w1'])).toBe(0);
   });
 
-  it('one app-started agent may always run; critical pressure allows no second one', () => {
+  it('a few per Mac from its cores, whatever the chat budget allows', () => {
+    expect(rig({ cores: 24 })).toBe(6);
+    expect(rig({ cores: 2 })).toBe(1);
+    expect(rig({ cores: 24, slots: 3 })).toBe(3);
+  });
+
+  it('one app-started agent may always run; memory pressure allows no second one', () => {
     expect(rig({ slots: 1, busy: ['a', 'b'] })).toBe(1);
     expect(rig({ pressure: 'critical' })).toBe(1);
     expect(rig({ pressure: 'critical' }, ['w1'])).toBe(0);
+    expect(rig({ pressure: 'warn' }, ['w1'])).toBe(0);
   });
 });
