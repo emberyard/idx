@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals';
+import { afterEach, describe, expect, it, jest } from '@jest/globals';
 import { Dimensions, Keyboard, StyleSheet } from 'react-native';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -6,8 +6,14 @@ import type { Connection } from '@idx/phone-core';
 import { CHAT_ACTIONS } from '@idx/protocol/config';
 import type { Message, Permission, Session } from '@idx/protocol/schemas';
 import { ChatV2 } from '../src/screens/ChatV2';
-import { phoneOutbox } from './queue';
+import { APPROVAL_TEST_IDS } from '@idx/phone-core';
+import { dropMac, liveMac, macBack } from './liveMac';
+import { sendQueue } from '../src/sender';
+import { resetPendingAllows } from '../src/safeAllow';
 import { setChat, useApp } from '../src/store';
+
+/** Messages of a chat still on this phone, not yet taken by the Mac. */
+const held = (id: string): string[] => sendQueue.items().filter((m) => m.chatId === id && m.state !== 'sent').map((m) => m.text);
 
 /** IDX-1592 lane M2: the native Chat screen matches the web phone app, and its core flows hold. */
 const frame = { frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } };
@@ -55,91 +61,66 @@ const pick = (menu: string, id: string) => fireEvent(screen.getByTestId(menu), '
 
 describe('native Chat screen (IDX-1592 lane M2)', () => {
   jest.setTimeout(30_000);
-  beforeEach(() => { for (const id of Object.keys(phoneOutbox.all())) while (phoneOutbox.shift(id)) { /* empty */ } });
-  afterEach(async () => { await cleanup(); jest.restoreAllMocks(); Dimensions.set({ window: { width: 390, height: 844, scale: 3, fontScale: 1 }, screen: { width: 390, height: 844, scale: 3, fontScale: 1 } }); useApp.setState({ conn: 'online', compat: null }); });
+  afterEach(async () => { await cleanup(); dropMac(); resetPendingAllows(); jest.restoreAllMocks(); Dimensions.set({ window: { width: 390, height: 844, scale: 3, fontScale: 1 }, screen: { width: 390, height: 844, scale: 3, fontScale: 1 } }); useApp.setState({ conn: 'online', compat: null }); });
 
   describe('keyboard-open composer', () => {
-    it('with the keyboard up the box is the text and Send only; add and mic come back with the keyboard down', async () => {
+    it('add and mic stay in the box with the keyboard up (ticket 1899)', async () => {
       const k = keyboard();
       open();
       await view(fakeConn().conn);
       expect(screen.getByTestId('composer-options')).toBeTruthy();
       await k.up();
-      expect(screen.queryByTestId('composer-options')).toBeNull();
-      expect(screen.queryByTestId('composer-mic-slot')).toBeNull();
+      expect(screen.getByTestId('composer-options')).toBeTruthy();
+      expect(screen.getByTestId('composer-mic-slot')).toBeTruthy();
       await fireEvent.changeText(screen.getByTestId('composer'), 'hello');
       expect(screen.getByTestId('send')).toBeTruthy();
-      await k.down();
-      expect(screen.getByTestId('composer-options')).toBeTruthy();
     });
 
-    it('a request waiting is pinned above the box only while the person types a reply (never from the card\'s own Other field)', async () => {
+    // Ticket 1929: the request stands on the message box itself; the pinned copy above the box is gone.
+    const typing = async (pending: Permission[]) => {
       const k = keyboard();
-      open({ status: 'needs_you' }, [tool('t1')]);
-      await view(fakeConn().conn);
-      expect(screen.getByTestId('flow-approval')).toBeTruthy();
+      open({ status: 'needs_you' }, pending);
+      const fake = fakeConn();
+      liveMac(fake.conn);
+      await view(fake.conn);
       await k.up();
-      expect(screen.queryByTestId('reply-pin')).toBeNull();
       await fireEvent(screen.getByTestId('composer'), 'focus');
-      expect(screen.getByTestId('reply-pin')).toBeTruthy();
-      expect(screen.getByTestId('reply-pin-command')).toHaveTextContent('pnpm -r test');
-      expect(screen.queryByTestId('flow-approval')).toBeNull();
-      await fireEvent(screen.getByTestId('composer'), 'blur');
-      expect(screen.queryByTestId('reply-pin')).toBeNull();
-      expect(screen.getByTestId('flow-approval')).toBeTruthy();
+      return () => fake.calls.filter(([m]) => m === 'session.answerPermission');
+    };
+
+    it('a waiting request stays on the box while the person types a reply', async () => {
+      const sent = await typing([tool('t1')]);
+      expect(screen.getByTestId('flow-approval')).toHaveTextContent(/pnpm -r test/);
+      expect(sent()).toHaveLength(0);
     });
 
-    it('the pin: Allow is one tap where the card has one tap (medium risk, the whole command)', async () => {
-      const k = keyboard();
-      open({ status: 'needs_you' }, [tool('t1')]);
-      const { conn, calls } = fakeConn();
-      await view(conn);
-      await k.up();
-      await fireEvent(screen.getByTestId('composer'), 'focus');
-      await act(async () => { await fireEvent.press(screen.getByTestId('reply-pin-allow')); });
-      expect(calls.filter(([m]) => m === 'session.answerPermission')).toEqual([['session.answerPermission', { id: 's', permissionId: 't1', decision: 'allow' }]]);
+    it('with the keyboard up Allow is one tap for a medium request with the whole command', async () => {
+      const sent = await typing([tool('t1')]);
+      await act(async () => { await fireEvent.press(screen.getByTestId(APPROVAL_TEST_IDS.allow)); });
+      expect(sent()).toEqual([['session.answerPermission', { id: 's', permissionId: 't1', decision: 'allow' }]]);
     });
 
-    it('the pin: a low request says Review and sends nothing; Deny is one tap', async () => {
-      const k = keyboard();
-      open({ status: 'needs_you' }, [tool('t2', { risk: { level: 'safe', reason: 'Reads.' } } as never)]);
-      const { conn, calls } = fakeConn();
-      await view(conn);
-      await k.up();
-      await fireEvent(screen.getByTestId('composer'), 'focus');
-      expect(screen.queryByTestId('reply-pin-allow')).toBeNull();
-      await fireEvent.press(screen.getByTestId('reply-pin-review'));
-      expect(calls.filter(([m]) => m === 'session.answerPermission')).toHaveLength(0);
-      await act(async () => { await fireEvent.press(screen.getByTestId('reply-pin-deny')); });
-      expect(calls.filter(([m]) => m === 'session.answerPermission')).toEqual([['session.answerPermission', { id: 's', permissionId: 't2', decision: 'deny' }]]);
+    it('with the keyboard up a low request sends nothing by being typed under; Deny is one tap', async () => {
+      const sent = await typing([tool('t2', { risk: { level: 'safe', reason: 'Reads.' } } as never)]);
+      expect(sent()).toHaveLength(0);
+      await act(async () => { await fireEvent.press(screen.getByTestId(APPROVAL_TEST_IDS.deny)); });
+      expect(sent()).toEqual([['session.answerPermission', { id: 's', permissionId: 't2', decision: 'deny' }]]);
     });
 
-    it('a question keeps its words above the box and no buttons', async () => {
-      const k = keyboard();
-      open({ status: 'needs_you' }, [question]);
-      await view(fakeConn().conn);
-      await k.up();
-      await fireEvent(screen.getByTestId('composer'), 'focus');
-      expect(screen.getByTestId('reply-pin-title')).toHaveTextContent('Which branch should I use?');
-      expect(screen.queryByTestId('reply-pin-deny')).toBeNull();
+    it('a question keeps its words above the box while typing, and nothing is sent', async () => {
+      const sent = await typing([question]);
+      expect(screen.getByTestId('flow-approval')).toHaveTextContent(/Which branch should I use\?/);
+      expect(screen.queryByTestId(APPROVAL_TEST_IDS.deny)).toBeNull();
+      expect(sent()).toHaveLength(0);
     });
   });
 
   describe('header, menu and This chat', () => {
-    it('the title takes up to two lines', async () => {
+    it('the title is one line beside Back (ticket 1904)', async () => {
       open({ title: 'Release v0.1.89 and push the tag to the remote when the checks are green' });
       await view(fakeConn().conn);
-      expect(screen.getByRole('header', { name: /Release v0.1.89/ }).props.numberOfLines).toBe(2);
-    });
-
-    it('on its side with a request waiting only Back stays in the bar; it returns once the request is answered', async () => {
-      Dimensions.set({ window: { width: 844, height: 390, scale: 3, fontScale: 1 }, screen: { width: 844, height: 390, scale: 3, fontScale: 1 } });
-      open({ status: 'needs_you' }, [tool('t1')]);
-      await view(fakeConn().conn);
-      expect(screen.getByTestId('bar-back')).toBeTruthy();
-      expect(screen.queryByTestId('chat-menu-open')).toBeNull();
-      await act(async () => { useApp.setState((s) => ({ chats: { ...s.chats, s: { ...s.chats.s!, pending: [] } } })); });
-      expect(screen.getByTestId('chat-menu-open')).toBeTruthy();
+      expect(screen.getByTestId('chat-title-text').props.numberOfLines).toBe(1);
+      expect(screen.getByTestId('chat-title-text')).toHaveTextContent(/Release v0.1.89/);
     });
 
     it('the menu names the actions as the Mac does, in the mock order; Stop only while it works', async () => {
@@ -251,22 +232,23 @@ describe('native Chat screen (IDX-1592 lane M2)', () => {
       open();
       const sends: unknown[] = [];
       let drop = true;
-      const { conn, fire } = fakeConn((m, p) => {
+      const { conn } = fakeConn((m, p) => {
         if (m === 'session.send') { sends.push(p); if (drop) throw new Error('offline'); }
         return {};
       });
+      liveMac(conn);
       await view(conn);
       await fireEvent.changeText(screen.getByTestId('composer'), 'run the checks');
       await act(async () => { await fireEvent.press(screen.getByTestId('send')); });
-      expect(phoneOutbox.replay('s')).toEqual(['run the checks']);
+      expect(held('s')).toEqual(['run the checks']);
       await act(async () => { await Promise.resolve(); });
       const before = sends.length;
       // The Mac had it: the reload shows the user message.
       drop = false;
       useApp.setState((s) => ({ chats: { ...s.chats, s: { ...s.chats.s!, messages: [...s.chats.s!.messages, msg('u9', 'user', 'run the checks', Date.now() + 5)] } } }));
-      await act(async () => { fire(); });
+      await act(async () => { macBack(); });
       await act(async () => { await Promise.resolve(); });
-      await waitFor(() => expect(phoneOutbox.replay('s')).toEqual([]));
+      await waitFor(() => expect(held('s')).toEqual([]));
       expect(sends).toHaveLength(before);
     });
 
@@ -274,18 +256,19 @@ describe('native Chat screen (IDX-1592 lane M2)', () => {
       open();
       const sends: unknown[] = [];
       let drop = true;
-      const { conn, fire } = fakeConn((m, p) => {
+      const { conn } = fakeConn((m, p) => {
         if (m === 'session.send') { sends.push(p); if (drop) throw new Error('offline'); }
         return {};
       });
+      liveMac(conn);
       await view(conn);
       await fireEvent.changeText(screen.getByTestId('composer'), 'only once');
       await act(async () => { await fireEvent.press(screen.getByTestId('send')); });
       await act(async () => { await Promise.resolve(); });
       const before = sends.length;
       drop = false;
-      await act(async () => { fire(); });
-      await waitFor(() => expect(phoneOutbox.replay('s')).toEqual([]));
+      await act(async () => { macBack(); });
+      await waitFor(() => expect(held('s')).toEqual([]));
       expect(sends).toHaveLength(before + 1);
     });
 

@@ -3,12 +3,10 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { AppState, Text } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import type { Connection } from '@idx/phone-core';
-import { PHONE_REMOTE } from '@idx/protocol/config';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
-import { PHONE_WEB } from '@idx/protocol/config-phone-web';
-import type { Attention, ChatResult, Permission, Project, Session } from '@idx/protocol/schemas';
+import type { Attention, Project, Session } from '@idx/protocol/schemas';
 import { WorkScreen as InboxV2 } from '../src/screens/Work';
-import { ResultsScreen } from '../src/screens/Results';
+import { setLiveConnection } from '../src/live';
 import { copyText } from '../src/screens/ChatParts';
 import { pendingAllows, resetArmedActions, resetPendingAllows, useArmedAction } from '../src/safeAllow';
 import { unpairMac } from '../src/cache';
@@ -26,7 +24,7 @@ const wait = (sessionId: string): Attention => ({ sessionId, projectId: 'p1', ki
 const base = () => ({ conn: 'online' as const, hosts: [], homeLoaded: true, v2: true, route: { name: 'inbox' } as never, cards: {}, profiles: [], inboxNote: null, waiting: {},
   projects: [project('p1')], attention: [] as Attention[], snoozes: [], sessions: { a: session('a', { status: 'needs_you' }), b: session('b', { status: 'needs_you' }) } });
 beforeEach(() => { useApp.setState(base()); resetPendingAllows(); resetArmedActions(); });
-afterEach(async () => { await cleanup(); jest.useRealTimers(); jest.restoreAllMocks(); resetPendingAllows(); resetArmedActions(); });
+afterEach(async () => { await cleanup(); jest.useRealTimers(); jest.restoreAllMocks(); setLiveConnection(null); resetPendingAllows(); resetArmedActions(); });
 
 describe('N3: an armed action is not cancelled by the next one or by leaving the screen', () => {
   const MS = 120;
@@ -60,7 +58,8 @@ describe('N3: an armed action is not cancelled by the next one or by leaving the
 
 describe('N4: an armed Allow that fails says so', () => {
   it('shows a plain error in the Inbox instead of nothing', async () => {
-    const conn = { call: jest.fn(async () => ({ messages: [], pendingPermissions: [] })) } as unknown as Connection;
+    const conn = { call: jest.fn(async () => ({ messages: [], pendingPermissions: [] })), state: 'online' } as unknown as Connection;
+    setLiveConnection(conn as never);
     useApp.setState({ ...base(), attention: [wait('a')] });
     await render(wrap(<InboxV2 conn={conn} />));
     await act(async () => { pendingAllows.pressAllow('r1', 'a'); });
@@ -101,25 +100,5 @@ describe('N7: Forget this Mac also asks the Mac to remove this phone', () => {
     const old = { call: jest.fn(async () => ({ ok: true })) } as unknown as Connection;
     await unpairMac(origin, old);
     expect(old.call).not.toHaveBeenCalled();
-  });
-});
-
-describe('N8: Results make one call and say when it failed', () => {
-  const result = (id: string): ChatResult => ({ sessionId: id, projectId: 'p1', replyId: `m-${id}`, summaryId: null, spokenSummary: `Summary ${id}.`, finishedAt: now, outcome: 'done', files: { count: 0, add: 0, del: 0, list: [], diff: false }, workedMs: null, steps: null } as ChatResult);
-  it('reads session.results once, never one session.messages per chat', async () => {
-    useApp.setState({ ...base(), sessions: { a: session('a'), b: session('b'), c: session('c') } });
-    const calls: string[] = [];
-    const conn = { call: jest.fn(async (m: string) => { calls.push(m); return m === 'session.results' ? [result('a'), result('b'), result('c')] : { messages: [] }; }) } as unknown as Connection;
-    await render(wrap(<ResultsScreen conn={conn} />));
-    await waitFor(() => expect(screen.getByTestId('result-a')).toBeTruthy());
-    expect(calls).toEqual(['session.results']);
-    expect(screen.getByTestId('result-c')).toBeTruthy();
-  });
-  it('a failed read is an error, not "No finished answers yet"', async () => {
-    useApp.setState({ ...base(), sessions: { a: session('a') } });
-    const conn = { call: jest.fn(async () => { throw new Error('down'); }) } as unknown as Connection;
-    await render(wrap(<ResultsScreen conn={conn} />));
-    expect(await screen.findByTestId('results-error')).toHaveTextContent(PHONE_REMOTE.native.copy.resultsFailed.replace(/\.$/, ''), { exact: false });
-    expect(screen.queryByTestId('results-empty')).toBeNull();
   });
 });

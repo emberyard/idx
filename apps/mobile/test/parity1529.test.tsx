@@ -4,10 +4,11 @@ import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import type { Attention, Project, Session } from '@idx/protocol/schemas';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
-import { SEND_LATENCY } from '@idx/protocol/config';
+import { PHONE_WORK } from '@idx/protocol/config-phone-work';
+import { ATTENTION_STATE, SEND_LATENCY } from '@idx/protocol/config';
 import type { Connection } from '@idx/phone-core';
 import { WorkScreen as InboxScreen } from '../src/screens/Work';
-import { ProjectDetail } from '../src/screens/ProjectDetail';
+import { ProjectScreen } from '../src/screens/Chats';
 import { NewChatScreen } from '../src/screens/NewChat';
 import { useApp } from '../src/store';
 
@@ -19,14 +20,15 @@ const session = (id: string, over: Partial<Session> = {}): Session =>
 const project = { id: 'p', name: 'App', path: '/x', kind: 'folder', archived: false, lastOpenedAt: 1 } as unknown as Project;
 
 describe('Inbox (IDX-1529)', () => {
-  it('"See all N" shows all N finished chats (it showed nothing new before)', async () => {
-    const n = PHONE_V2.doneMax + 4;
+  it('"N more" shows every result to review', async () => {
+    const n = PHONE_WORK.rows.review + 4;
     const sessions = Object.fromEntries(Array.from({ length: n }, (_, i) => [`d${i}`, session(`d${i}`, { lastEventAt: Date.now() - 1000 - i })]));
-    useApp.setState({ conn: 'online', hosts: [], sessions, attention: [], snoozes: [], projects: [project], homeLoaded: true });
+    const attention = Object.keys(sessions).map((sessionId) => ({ sessionId, projectId: 'p', kind: 'done', since: 1 }) as unknown as Attention);
+    useApp.setState({ conn: 'online', hosts: [], sessions, attention, snoozes: [], projects: [project], homeLoaded: true });
     await render(wrap(<InboxScreen />));
-    expect(screen.getAllByTestId(/^chat-d\d+$/)).toHaveLength(PHONE_V2.doneMax);
-    await act(async () => { await fireEvent.press(screen.getByTestId('done-see-all')); });
-    expect(screen.getAllByTestId(/^chat-d\d+$/)).toHaveLength(n);
+    expect(screen.getAllByTestId(/^review-d\d+$/)).toHaveLength(PHONE_WORK.rows.review);
+    await act(async () => { await fireEvent.press(screen.getByTestId('work-more-review')); });
+    expect(screen.getAllByTestId(/^review-d\d+$/)).toHaveLength(n);
   });
 
   it('the failure words are the copy rows for Later and Archive, never "Could not allow that"', () => {
@@ -42,10 +44,10 @@ describe('Project page (IDX-1529)', () => {
       sessions: { a: session('a', { status: 'needs_you' }), b: session('b') },
       attention: [{ sessionId: 'b', projectId: 'p', kind: 'permission', since: 1 } as unknown as Attention],
     });
-    await render(wrap(<ProjectDetail id="p" />));
-    const needs = screen.getByTestId('project-group-needs');
-    expect(needs).toHaveTextContent(/Chat b/);
-    expect(needs).not.toHaveTextContent(/Chat a/);
+    await render(wrap(<ProjectScreen projectId="p" />));
+    const word = ATTENTION_STATE.states.needs_you.word;
+    expect(screen.getByTestId('chat-b')).toHaveTextContent(word, { exact: false });
+    expect(screen.getByTestId('chat-a')).not.toHaveTextContent(word, { exact: false });
   });
 });
 

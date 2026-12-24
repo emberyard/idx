@@ -437,7 +437,6 @@ export const SCENES: Record<string, SceneDef> = {
   chats: { data: base, tab: 'chats', screen: () => chatsPage(<ChatsScreen conn={conn} />) },
   project: { data: base, tab: 'chats', screen: () => projectPage(<ProjectScreen projectId="p" conn={conn} />) },
   results: { data: base, screen: () => inbox(<WorkScreen conn={conn} />) },
-  result: { data: base, screen: chat('d1') },
   settings: { data: base, screen: () => <Under options={pushedOptions(PHONE_REMOTE.v2.settings.title)}><SettingsScreen conn={conn} origin="http://studio.tail1234.ts.net:7421" /></Under> },
   pair: { data: () => EMPTY, screen: () => <PairScreen /> },
   /** IDX-1356: the Mac found on this Wi-Fi, with Connect (made-up Mac), and the number to compare after the tap. */

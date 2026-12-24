@@ -10,7 +10,7 @@ jest.mock('expo-file-system', () => {
     constructor(_dir: unknown, name: string) { this.uri = name; }
     get exists() { return mockFiles.has(this.uri); }
     async write(t: string) { mockFiles.set(this.uri, t); }
-    async text() { return mockFiles.get(this.uri) ?? ''; }
+    textSync() { return mockFiles.get(this.uri) ?? ''; }
     delete() { mockFiles.delete(this.uri); }
   }
   return { File, Paths: { cache: {} } };
@@ -103,10 +103,11 @@ describe('long code', () => {
   it('a huge block draws its first lines, says how many more, and opens on a tap', async () => {
     const text = Array.from({ length: 400 }, (_, i) => `line ${i}`).join('\n');
     const view = await render(<CodeBlock text={text} />);
-    expect(view.queryByText('line 399')).toBeNull();
-    expect(view.getByText(`line ${CODE_SHOWN - 1}`)).toBeTruthy();
+    // The drawn lines are one selectable text.
+    expect(view.getByTestId('code-text')).toHaveTextContent(new RegExp(`line ${CODE_SHOWN - 1}$`));
+    expect(view.getByTestId('code-text')).not.toHaveTextContent(new RegExp(`line ${CODE_SHOWN}\\b`));
     expect(view.getByTestId('code-more')).toHaveTextContent(String(400 - CODE_SHOWN), { exact: false });
     await fireEvent.press(view.getByTestId('code-more'));
-    expect(view.getByText('line 399')).toBeTruthy();
+    expect(view.getByTestId('code-text')).toHaveTextContent(/line 399$/);
   });
 });
