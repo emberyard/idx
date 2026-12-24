@@ -1,4 +1,4 @@
-import { LAYOUT, RECALL, recallWords } from '#config';
+import { LAYOUT, RECALL, recallWords, plainChatText } from '#config';
 import { Copy, ExternalLink, Quote } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { RecallRead } from '../host/rpc';
@@ -123,7 +123,7 @@ export function PastChatViewer() {
                     <span className="mb-0.5 block text-xs font-medium text-muted-foreground">{m.role === 'user' ? C.you : C.reply}</span>
                     {/* The picked message shows whole, with the remembered words marked; the others stay short until picked. */}
                     <span className={cn('block whitespace-pre-wrap break-words type-read', !on && 'line-clamp-(--past-chat-clamp)')} style={on ? undefined : ({ '--past-chat-clamp': RECALL.read.clampLines } as React.CSSProperties)}>
-                      {on ? <Marked text={m.text} marks={wordMarks(m.text, words, RECALL.read.marksPerWord)} /> : m.text}
+                      {on ? <Marked text={plainChatText(m.text)} marks={wordMarks(plainChatText(m.text), words, RECALL.read.marksPerWord)} /> : plainChatText(m.text)}
                     </span>
                   </button>
                 </li>

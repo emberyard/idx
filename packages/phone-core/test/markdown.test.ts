@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { PHONE_CHAT_V2 } from '@idx/protocol/config';
-import { parseMarkdown, splitFences } from '../src/markdown';
+import { parseInline, parseMarkdown, splitFences } from '../src/markdown';
 
 const lines = (n: number) => Array.from({ length: n }, (_, i) => `const line${i} = ${i};`).join('\n');
 
@@ -53,5 +53,28 @@ describe('phone markdown', () => {
   it('names a hidden tool tail in words', () => {
     expect(PHONE_CHAT_V2.copy.earlierLines(37)).toBe('37 earlier lines');
     expect(PHONE_CHAT_V2.copy.earlierLines(1)).toBe('1 earlier line');
+  });
+});
+
+describe('IDX-1884 a named chat on the phone', () => {
+  const id = 'a2e141a4-2b97-4a7a-a1ed-4e3b58ad0f2a';
+  const kinds = (src: string) => parseInline(src).map((r) => r.t);
+
+  it('a link with its id written again is one chat run', () => {
+    const runs = parseInline(`see [Launch copy](idx://chat/${id}) ${id} now`);
+    expect(runs.map((r) => r.t)).toEqual(['text', 'chat', 'text']);
+    expect(runs[1]).toMatchObject({ id, label: 'Launch copy', bare: false });
+  });
+
+  it('a bare id and a bare address are chat runs; code is left alone', () => {
+    expect(kinds(`ask ${id}`)).toEqual(['text', 'chat']);
+    expect(kinds(`idx://chat/${id}`)).toEqual(['chat']);
+    expect(kinds(`\`${id}\``)).toEqual(['code']);
+  });
+
+  it('a chip inside bold or italic is still a chip, not a raw link', () => {
+    expect(kinds(`**see [a](idx://chat/${id})**`)).toEqual(['text', 'chat']);
+    expect(kinds(`*see [a](idx://chat/${id})*`)).toEqual(['text', 'chat']);
+    expect(kinds('**bold** stays')).toEqual(['strong', 'text']);
   });
 });

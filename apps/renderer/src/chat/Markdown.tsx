@@ -7,7 +7,8 @@ import { FileLink, KnownPathsContext, MESSAGE_LINK, useChatLinks, WebLink } from
 import { CodeBlock } from './CodeBlock';
 import { findLinksInText, wholeSpanPath, type LinkHit } from './linkDetect';
 import { linkTarget } from './links';
-import { ChatRefLink } from './ChatRefLink';
+import { BareChatRef, ChatRefLink } from './ChatRefLink';
+import { remarkChatRefs } from './remarkChatRefs';
 import { remarkFilePaths } from './remarkFilePaths';
 import { localImageUrl, MarkdownBaseContext } from './markdownBase';
 import { ANSWER_MARKUP, PERF, chatIdFromHref } from '#config';
@@ -71,7 +72,7 @@ const components: Components = {
     if (t.kind === 'web') return <WebLink url={t.url} smart>{children}</WebLink>;
     if (t.kind === 'file') return <FileLink path={t.path}>{children}</FileLink>;
     // ticket 1497: [title](idx://chat/<id>) opens that chat.
-    if (t.kind === 'chat') return <ChatRefLink id={t.id}>{children}</ChatRefLink>;
+    if (t.kind === 'chat') return (props as Record<string, unknown>)['data-bare'] ? <BareChatRef id={t.id}>{children}</BareChatRef> : <ChatRefLink id={t.id}>{children}</ChatRefLink>;
     if (t.kind === 'mail') {
       return (
         <a href={t.url} className={MESSAGE_LINK}
@@ -92,8 +93,8 @@ const components: Components = {
  */
 export const urlTransform = (url: string): string => (/^file:\/\//i.test(url) || chatIdFromHref(url) !== null ? url : defaultUrlTransform(url));
 
-const PLAIN = [remarkGfm];
-const WITH_PATHS = [remarkGfm, remarkFilePaths];
+const PLAIN = [remarkGfm, remarkChatRefs];
+const WITH_PATHS = [remarkGfm, remarkChatRefs, remarkFilePaths];
 
 /** ticket 1177: table numbers: a number, with an optional sign, currency, thousands separators, decimals and a unit or percent ("1,204", "−13%", "$0.76", "42 ms"). */
 const NUMERIC_CELL = /^[+\-\u2212]?[$\u20ac\u00a3]?\d[\d,.\s]*(?:%|ms|s|k|m|b|x|kb|mb|gb|h|min|d)?$/i;

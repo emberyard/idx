@@ -1,4 +1,4 @@
-import { CLI_FEATURES, REWIND } from '#config';
+import { CLI_FEATURES, REWIND, plainChatText } from '#config';
 import { SquareTerminal } from 'lucide-react';
 import { type KeyboardEvent, type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { errorMessage, useAsync } from '../lib/useAsync';
@@ -80,7 +80,7 @@ function Picker({ sessionId }: { sessionId: string }) {
         <div ref={box} tabIndex={0} className="outline-none focus-ring" onKeyDown={onKey}>
           <Listbox id="rewind-prompts" label="Your recent prompts" className="max-h-composer-max overflow-y-auto" emptyText="No prompts to go back to yet."
             activeId={list[active]?.id ?? null} onActiveChange={(id) => { const i = list.findIndex((m) => m.id === id); if (i >= 0) setActive(i); }} onSelect={(id) => pick(id)}
-            options={list.map((m) => ({ id: m.id, label: snip(textOf(m)) || 'Image', meta: timeOf(m.ts) }))} />
+            options={list.map((m) => ({ id: m.id, label: snip(plainChatText(textOf(m))) || 'Image', meta: timeOf(m.ts) }))} />
         </div>
       )}
       <p className="mt-2 flex items-center gap-1.5 text-xs text-muted-foreground"><Kbd keys="up" /><Kbd keys="down" /> choose <Kbd keys="enter" /> next <Kbd keys="esc" /> {C.cancel}</p>
@@ -153,7 +153,7 @@ function Detail({ sessionId, messageId, done }: { sessionId: string; messageId: 
     <div className="flex flex-col gap-3" onKeyDown={onKey}>
       <div>
         <p className="font-medium">{C.panelTitle}</p>
-        <p data-testid="rewind-prompt" className="mt-0.5 line-clamp-2 text-muted-foreground wrap-anywhere">“{snip(p.prompt, REWIND.panelPromptChars) || 'Image'}” · {timeOf(p.promptAt)}</p>
+        <p data-testid="rewind-prompt" className="mt-0.5 line-clamp-2 text-muted-foreground wrap-anywhere">“{snip(plainChatText(p.prompt), REWIND.panelPromptChars) || 'Image'}” · {timeOf(p.promptAt)}</p>
       </div>
       {p.terminalFallback ? (
         <div className="flex flex-col gap-2">

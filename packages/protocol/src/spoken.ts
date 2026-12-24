@@ -1,3 +1,4 @@
+import { plainChatText } from './config-chat-links.js';
 import { PHONE_REMOTE } from './config.js';
 
 const S = PHONE_REMOTE.results.spoken;
@@ -8,7 +9,8 @@ const ABBREV = new Set(S.abbreviations);
  * emphasis text and list items stay (each list item is its own sentence). Pure.
  */
 export function plainText(markdown: string): string {
-  const noBlocks = markdown.replace(/(^|\n)\s*(```|~~~)[\s\S]*?(\n\s*\2[^\n]*|$)/g, '\n');
+  // IDX-1884: a named chat is its name (with the id written after its link gone too), before links are reduced to their words.
+  const noBlocks = plainChatText(markdown).replace(/(^|\n)\s*(```|~~~)[\s\S]*?(\n\s*\2[^\n]*|$)/g, '\n');
   const lines: string[] = [];
   for (const raw of noBlocks.split('\n')) {
     const line = raw.trim();

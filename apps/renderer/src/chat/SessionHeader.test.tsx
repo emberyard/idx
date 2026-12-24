@@ -548,11 +548,11 @@ describe('IDX-1207: the header title never collapses', () => {
 });
 
 describe('ticket 1758: Copy chat reference in the header menu', () => {
-  it('copies the Markdown idx://chat link with the title, then the bare id; the card\'s Chat ID row still copies only the id', async () => {
+  it('copies the Markdown idx://chat link with the title, and nothing else (IDX-1884); the card\'s Chat ID row still copies only the id', async () => {
     const { user } = setup();
     await openMenu(user);
     await user.click((await openGroup(user, 'More', 'Copy')).getByRole('option', { name: 'Copy chat reference' }));
-    expect(await navigator.clipboard.readText()).toBe('[Add farewell](idx://chat/s1)\ns1');
+    expect(await navigator.clipboard.readText()).toBe('[Add farewell](idx://chat/s1)');
   });
 });
 

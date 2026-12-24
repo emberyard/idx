@@ -74,7 +74,7 @@ function LongText({ text, shown, lines }: { text: string; shown: string; lines: 
   const kept = shown.replace(/\u2026$/, '');
   return (
     <div data-long-text className="flex min-w-0 flex-col gap-1">
-      <p className="whitespace-pre-wrap wrap-anywhere"><LinkedText text={open ? text : shown} /></p>
+      <p className="whitespace-pre-wrap wrap-anywhere">{open ? <LinkedText text={text} /> : <LinkedText text={shown} of={text} />}</p>
       {open ? null : <p ref={rest} hidden aria-hidden data-long-text-rest className="whitespace-pre-wrap wrap-anywhere">{text.slice(kept.length)}</p>}
       <div className="flex items-center gap-1">
         <Button size="sm" variant="quiet" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? PASTE_CHIP.showLess : PASTE_CHIP.showAll(lines)}</Button>

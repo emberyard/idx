@@ -37,6 +37,7 @@ import { BrandMark, isBrandIcon } from '../BrandMark';
 import { providerMarkFor } from '../ProviderMark';
 import { AttachSheet, AttachStrip } from '../chat/AttachParts';
 import { PictureCtx, ThreadPicture } from '../chat/ThreadPicture';
+import { ChatLookupCtx } from '../chat/ChatChip';
 import { agentReadsImages, ATTACH, pickers, useAttachments } from '../chat/attach';
 import { BarIcon, Bubble, Icon, Button, ContextMenu, JumpButton, NavBar, Press, StepRow, T, TextButton, WorkLine, EnterFade } from '../kit';
 import { Prose, copyText } from './ChatParts';
@@ -102,6 +103,8 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
   const attach = useAttachments({ call: (m, p) => conn.call(m, { ...p, deviceId: 'self' }), sessionId: id });
   const [attachOpen, setAttachOpen] = useState(false);
   const pictureCtx = useMemo(() => ({ sessionId: id, call: (p: SessionImageParams) => conn.call('session.image', p) }), [conn, id]);
+  // IDX-1884: a chip for a chat this phone's list does not hold asks the Mac once (archived chats too).
+  const chatLookup = useMemo(() => ({ key: conn, all: () => conn.call('session.list', { includeArchived: true }) }), [conn]);
   const [settings, setSettings] = useState<DetailsPage | null>(() => (useShotMenu.getState().modeSheet ? 'mode' : useShotMenu.getState().page));
   // ticket 1530: opening the chat sheet asks the Mac for ONE fresh read of this chat's Claude account when its figures are old.
   const sheetOpen = settings !== null;
@@ -484,6 +487,7 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
         <ConnectionLine />
       </View>
       <PictureCtx.Provider value={pictureCtx}>
+      <ChatLookupCtx.Provider value={chatLookup}>
       <AgentWho.Provider value={{ kind: session?.kind, who, model: session?.model ? label.full : undefined }}>
       <KeyboardAvoidingView style={s.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <View style={s.fill}>
@@ -539,6 +543,7 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
         </View>
       </KeyboardAvoidingView>
       </AgentWho.Provider>
+      </ChatLookupCtx.Provider>
       </PictureCtx.Provider>
       <ChatMenu id={id} conn={conn} session={session} messages={messages} online={online} open={menu} onOpen={setMenu} onSettings={() => setSettings('root')} onStopError={setError} />
       <AttachSheet visible={attachOpen} onClose={() => setAttachOpen(false)} reads={agentReadsImages(session?.kind)} atMax={attach.items.length >= ATTACH.max} onLibrary={() => void pickLibrary()} onCamera={() => void pickCamera()} onOptions={() => setSettings('root')} />

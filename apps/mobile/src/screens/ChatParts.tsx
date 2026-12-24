@@ -8,6 +8,8 @@ import { HAIRLINE, HIT, RADIUS, SEMIBOLD, SPACE, TYPE, useTheme } from '../theme
 import { s } from '../ui';
 import { MenuArea, Press, T, TextButton } from '../kit';
 import { Sheet } from '../chat/Sheet';
+import { ChatChip } from '../chat/ChatChip';
+import { CHAT_LINK } from '@idx/protocol/config-chat-links';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 
 export { splitFences };
@@ -37,6 +39,7 @@ function Inlines({ items, color, style }: { items: Inline[]; color: string; styl
         if (part.t === 'strong') return <T key={i} style={SEMIBOLD}>{breakUnbroken(part.s)}</T>;
         if (part.t === 'em') return <T key={i} style={st.em}>{breakUnbroken(part.s)}</T>;
         if (part.t === 'code') return <T key={i} style={[TYPE.code, st.pill, { color: c['well-foreground'], backgroundColor: c.well }]}>{breakUnbroken(part.s)}</T>;
+        if (part.t === 'chat') return <ChatChip key={i} id={part.id} label={part.label} raw={part.raw} bare={part.bare} />;
         if (part.t === 'link' || part.t === 'url') {
           const href = part.t === 'link' ? part.href : part.href;
           const label = part.t === 'link' ? part.s : part.href;
@@ -131,7 +134,7 @@ export function CodeBlock({ text, lang, open }: { text: string; lang?: string; o
 }
 
 /** Plain length of a cell, to size its column. */
-const cellChars = (cell: Inline[]): number => cell.reduce((n, part) => n + ('s' in part ? part.s.length : part.href.length), 0);
+const cellChars = (cell: Inline[]): number => cell.reduce((n, part) => n + ('s' in part ? part.s.length : part.t === 'chat' ? (part.label ?? CHAT_LINK.copy.fallbackText).length : part.href.length), 0);
 /** Column widths in points: about 8 pt per character of the longest cell, within [min, max]; long cells wrap inside. */
 export function columnWidths(head: Inline[][], rows: Inline[][][], fit = Infinity): number[] {
   const cols = Math.max(head.length, ...rows.map((r) => r.length));

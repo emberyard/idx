@@ -1,4 +1,4 @@
-import { CHAT_FORK, CHAT_MEMORY, CLI_MARK } from '#config';
+import { CHAT_FORK, CHAT_MEMORY, CLI_MARK, plainChatText } from '#config';
 import { ExternalLink, Pencil, Pin, PinOff, RefreshCw, Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import type { ContextEntry, ContextRecord, ForkLinks } from '../host/rpc';
@@ -85,7 +85,7 @@ function Line({ e, chatTitle, onChanged }: { e: ContextEntry; chatTitle?: string
             onChange={(ev) => setDraft(ev.target.value)}
             onKeyDown={(ev) => { if (ev.key === 'Enter' && (ev.metaKey || ev.ctrlKey)) { ev.preventDefault(); save(); } else if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); setEditing(false); setDraft(e.text); } }} />
         ) : (
-          <span data-memory-text className="min-w-0 whitespace-pre-wrap break-words text-sm text-foreground">{e.text}</span>
+          <span data-memory-text className="min-w-0 whitespace-pre-wrap break-words text-sm text-foreground">{plainChatText(e.text)}</span>
         )}
         <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground">
           {detail ? <span>{detail}</span> : null}

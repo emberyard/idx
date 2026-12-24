@@ -575,7 +575,7 @@ export function ChatScreen({ id }: { id: string }) {
             ))}
             {queued.map((t, i) => (
               <div key={`out-${i}`} className="will-send-item">
-                <div className="msg msg-user" data-testid="msg-user"><p>{t}</p></div>
+                <div className="msg msg-user" data-testid="msg-user"><RichText text={t} /></div>
                 <div className="will-send-actions">
                   <Button variant="quiet" small data-testid="queue-edit" disabled={dropping} onClick={() => { intoBox(t); sendIds.done(id, t); remember(queued.filter((_, j) => j !== i)); }}>{W.editQueued}</Button>
                   <Button variant="quiet" small data-testid="queue-remove" disabled={dropping} onClick={() => { sendIds.done(id, t); remember(queued.filter((_, j) => j !== i)); }}>{W.removeQueued}</Button>

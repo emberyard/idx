@@ -185,6 +185,10 @@ a { color: inherit; text-decoration: none; }
 .del { color: var(--idx-danger-text); }
 /* IDX-712: the CLI's company mark on a row's line. */
 .cli-mark { display: inline-flex; align-items: center; vertical-align: middle; color: var(--idx-subtle-foreground); }
+/* IDX-1884: a chat named in a message: one quiet chip on the line, never wider than it. */
+.chat-chip { display: inline-flex; align-items: center; gap: var(--s); max-width: 100%; vertical-align: bottom; padding: 0 calc(var(--s) * 1.5); border: var(--idx-size-phone-hairline) solid var(--idx-border); border-radius: var(--idx-radius-md); background: var(--idx-card); color: var(--idx-foreground); font: inherit; }
+.chat-chip-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.chat-chip-missing { color: var(--idx-muted-foreground); }
 .brand-icon { width: calc(var(--s) * 4); height: calc(var(--s) * 4); flex: none; }
 /* Ticket 837: a black-or-white vendor mark (Grok, Cursor) takes the foreground token: black on light, white on dark. */
 .brand-ink { color: var(--idx-foreground); }

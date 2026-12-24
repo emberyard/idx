@@ -8,6 +8,8 @@ import { APP_MEMORY } from '@idx/protocol/config-memory';
 import type { LayeredDefaultsService } from './rules/layered-defaults-service.js';
 import { ACCOUNTS, AGY_CHAT, GLOSSARY, CODEX_CLI, CURSOR_CLI, KIMI_CLI, OPENCODE_CLI, DSH_CLI, finishedLab, HOST_BIND_ADDRESS, PHONE_REMOTE, PROTOCOL_VERSION, SEARCH, UNITS } from '@idx/protocol/config';
 import { PHONE_COMPAT } from '@idx/protocol/config-compat';
+import { plainChatSnippet, plainChatText } from '@idx/protocol/config-chat-links';
+import type { SessionSearchHit } from '@idx/protocol/schemas';
 import { VOICE_NOTES } from '@idx/protocol/config-voice';
 import { TIME_LEDGER } from '@idx/protocol/config-time-ledger';
 import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
@@ -867,10 +869,22 @@ export function registerCoreHandlers(
   server.handle('prompt.history', (p) => s.sessions.promptHistory(p.projectId, p.limit));
   // IDX-716: hits in chats started elsewhere (Labs-allowed projects) join IDX's own.
   // IDX-920: while Past chats is on, those chats come from its own index (its own ⌘K group), so they are not added here twice.
-  server.handle('session.search', (p) => {
-    if (s.library) return s.library.search(p);
+  // IDX-1884: a search result never shows a raw chat link or id: a named chat reads as its name, and the marked matches move with it.
+  const chatName = (id: string): string | undefined => { try { return s.sessions.get(id).title; } catch { return undefined; } };
+  const quoted = (text: string): string => plainChatText(text, chatName);
+  const readable = (h: SessionSearchHit): SessionSearchHit => {
+    const { snippet, matches } = plainChatSnippet(h.snippet, h.matches, chatName);
+    const first = matches[0];
+    return {
+      ...h, snippet, matches, ...(first && snippet !== h.snippet ? { matchStart: first[0], matchLength: first[1] } : {}),
+      ...(h.before === undefined ? {} : { before: quoted(h.before) }), ...(h.after === undefined ? {} : { after: quoted(h.after) }),
+      ...(h.title === undefined ? {} : { title: quoted(h.title) }),
+    };
+  };
+  server.handle('session.search', async (p) => {
+    if (s.library) return (await s.library.search(p)).map(readable);
     const base = s.sessions.search(p.query, p.limit);
-    return s.outside && !s.recall?.enabled() ? s.outside.withHits(p.query, base, p.limit ?? SEARCH.defaultLimit) : base;
+    return (await (s.outside && !s.recall?.enabled() ? s.outside.withHits(p.query, base, p.limit ?? SEARCH.defaultLimit) : base)).map(readable);
   });
   const outputs = (): OutputsService => { if (!s.outputs) throw new RpcError(RpcErrorCode.Conflict, 'Outputs are not available'); return s.outputs; };
   server.handle('output.list', (p) => outputs().list(p.projectId));
@@ -879,7 +893,7 @@ export function registerCoreHandlers(
   server.handle('output.open', (p) => outputs().open(p.id));
   server.handle('output.continue', (p) => outputs().continue(p.id));
   const recall = (): RecallService => { if (!s.recall) throw new RpcError(RpcErrorCode.Conflict, 'Past chats are not available'); return s.recall; };
-  server.handle('recall.search', (p) => recall().search(p));
+  server.handle('recall.search', async (p) => (await recall().search(p)).map((h) => ({ ...h, ...plainChatSnippet(h.snippet, h.matches, chatName), title: quoted(h.title) })));
   server.handle('recall.recent', (p) => recall().recent(p));
   server.handle('recall.folders', (p) => recall().folders(p));
   server.handle('recall.counts', () => recall().counts());

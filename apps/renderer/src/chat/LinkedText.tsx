@@ -1,12 +1,27 @@
-import { Fragment, type ReactNode, useMemo } from 'react';
+import { mayNameAChat } from '#config';
+import { Fragment, lazy, Suspense, type ReactNode, useMemo } from 'react';
 import { FileLink, WebLink } from './ChatLinks';
 import { findLinksInText } from './linkDetect';
+
+/** IDX-1884: the chips and their parser load only for a message that may name a chat. */
+const ChatWords = lazy(() => import('./ChatWords'));
 
 /**
  * ticket 1331: plain words (a message you sent) with the same links an answer has: a web address, and a path once main says a readable
  * file or folder is there. The words themselves are untouched: nothing is shortened, and what Copy takes is what was typed.
+ * IDX-1884: a chat they name is one chip. `of` is the whole message when `text` is only its folded start.
  */
-export function LinkedText({ text }: { text: string }): ReactNode {
+export function LinkedText({ text, of }: { text: string; of?: string }): ReactNode {
+  if (!mayNameAChat(of ?? text)) return <PlainWords text={text} />;
+  return (
+    // Held unseen, not shown raw, for the moment the chips take to arrive.
+    <Suspense fallback={<span className="invisible">{text}</span>}>
+      <ChatWords text={of ?? text} upTo={of === undefined ? undefined : text.replace(/\u2026$/, '').length} />
+    </Suspense>
+  );
+}
+
+export function PlainWords({ text }: { text: string }): ReactNode {
   const hits = useMemo(() => findLinksInText(text, 'prose'), [text]);
   if (hits.length === 0) return text;
   const out: ReactNode[] = [];

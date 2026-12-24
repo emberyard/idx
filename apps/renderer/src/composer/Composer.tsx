@@ -5,7 +5,7 @@ import { AgentStateLine, AllAgentsOffLine, agentLineShown, everyAgentOff } from 
 import { MASTER_CHAT } from '@idx/protocol/config-master';
 import { useMasterHere } from '../master/useMaster';
 import { COORDINATOR_DRAFT_KEY } from '../master/masterId';
-import { AGENT_ACTIVITY, SEND_HOLD, NEXT_STEPS, CHAT_SYNC, CLAUDE_CLI, CLI_READINESS, COMPOSER, CONTEXT_REVIEW, CURSOR_CLI, cursorBuildIsOld, cursorVersionFromHint, FOLDER_DROP, GEMINI_CLI, GROK_CLI, GROK_ERRORS, LAYOUT, LIFECYCLE, LIMIT_REACHED, MENU_DANGER, PERMISSION_MODES, QUOTE, RENDERER, REWIND, SENDING, SEND_MENU, sendingCopyFor, DRAFT_EDIT, SHELL_MODE, VIM_COMPOSER, geminiPermissionModes, cursorPermissionModes, kimiPermissionModes, codexPermissionModes, opencodePermissionModes, grokPermissionModes, permissionModeInfo, shortcutInfo, keysFor, stripChatRef } from '#config';
+import { AGENT_ACTIVITY, SEND_HOLD, NEXT_STEPS, CHAT_SYNC, CLAUDE_CLI, CLI_READINESS, COMPOSER, CONTEXT_REVIEW, CURSOR_CLI, cursorBuildIsOld, cursorVersionFromHint, FOLDER_DROP, GEMINI_CLI, GROK_CLI, GROK_ERRORS, LAYOUT, LIFECYCLE, LIMIT_REACHED, MENU_DANGER, PERMISSION_MODES, QUOTE, RENDERER, REWIND, SENDING, SEND_MENU, sendingCopyFor, DRAFT_EDIT, SHELL_MODE, VIM_COMPOSER, geminiPermissionModes, cursorPermissionModes, kimiPermissionModes, codexPermissionModes, opencodePermissionModes, grokPermissionModes, permissionModeInfo, shortcutInfo, keysFor, mayNameAChat, stripChatRef } from '#config';
 import { HighRiskArrivals } from '../approval/HighRiskArrivals';
 import { StartFailure } from '../startfailure/StartFailure';
 import { armLimitReminder, useChatLimit, whenText } from '../accounts/limit';
@@ -19,7 +19,7 @@ import { openCompare } from '../compare/CompareDialog';
 import { useLab } from '../store/labs';
 import { ContextReviewAboveSend } from '../chat/ContextReviewCard';
 import { useCliReadiness } from '../home/cliReadinessStore';
-import { type FormEvent, type KeyboardEvent, memo, type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { type FormEvent, type KeyboardEvent, lazy, memo, type ReactNode, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { cn } from '../lib/cn';
 import { useElementWidth, useNarrowerThan } from '../lib/useElementWidth';
 import { useReadingWidth } from '../lib/readingWidth';
@@ -45,7 +45,6 @@ import type { IdxStore } from '../store/store';
 import { classifyPaste, composeMessage, spliceText } from './paste';
 import { insertQuote } from './quote';
 import { AttachmentStrip } from './AttachmentStrip';
-import { ChatRefChips } from './ChatRefChips';
 import { useComposerResize } from './ComposerResize';
 import { COMPOSER_MENU_ID, ComposerMenu } from './ComposerMenu';
 import { ComposerPlus } from './ComposerPlus';
@@ -81,6 +80,7 @@ import { ShellFirstUse } from './ShellFirstUse';
 import { EditingNote, StashNote } from './DraftNotes';
 import { NextStepChips } from './NextStepChips';
 import { stashPop, stashPush, useStashed } from './stash';
+import { joinTagged, splitTagged, tagChats } from './taggedRefs';
 import { useEditor } from '../lib/editor';
 import { decodeBox, encodeBox, loadShellSettings, saveShellSettings, useShellSettings } from './shellMode';
 import { applyVimKey, freshVim } from './vim';
@@ -90,6 +90,9 @@ import { StatusLine } from './StatusLine';
 import { useChatRoster } from '../agentruns/useRoster';
 import { useWindowSize } from '../lib/useWindowSize';
 import { focusAsk, moveFocus, useFocusRequest } from '../ui/focusPolicy';
+
+/** IDX-1884: the chips' parser and marks load only once the box may name a chat. */
+const ChatRefChips = lazy(() => import('./ChatRefChips').then((m) => ({ default: m.ChatRefChips })));
 
 // ticket 221 / ticket 665: the button, ⌘. and Esc all ask "Stop this turn?" first (Esc with messages queued sends them instead).
 const SEND_KEY = formatShortcut(keysFor('composer.send'));
@@ -245,8 +248,20 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
   if (initial.current === null) initial.current = takeDraft(idxStoreForDraft, key);
   // ticket 357: a draft saved in shell mode starts with `!` (see shellMode.ts); the box shows the command without it.
   const [shell, setShell] = useState(() => decodeBox(initial.current?.text ?? '').shell);
-  const [text, setText] = useState(() => blankless(decodeBox(initial.current?.text ?? '').text));
+  // IDX-1884: `text` is the whole draft; a tagged chat's link sits at its end and the box shows only what is before it (`shown`).
+  const tag = useCallback((t: string) => tagChats(t, (id) => idxStoreForDraft.getState().sessions[id]?.title), [idxStoreForDraft]);
+  const [text, setDraft] = useState(() => tag(blankless(decodeBox(initial.current?.text ?? '').text)));
   const textRef = useRef(text);
+  /** Replaces the whole draft. */
+  const setText = useCallback((next: string | ((now: string) => string)) => setDraft((now) => tag(typeof next === 'function' ? next(now) : next)), [tag]);
+  /** Changes what is in the box; tagged chats stay. `typed`: keystrokes are left as they are until the draft is next replaced. */
+  const editText = useCallback((next: string | ((shown: string) => string), typed = false) => {
+    const now = splitTagged(textRef.current);
+    const whole = joinTagged(typeof next === 'function' ? next(now.shown) : next, now.tags);
+    textRef.current = typed ? whole : tag(whole);
+    setDraft(textRef.current);
+  }, [tag]);
+  const shown = splitTagged(text).shown;
   /** ticket 1436: the text whose send was held once because the CLI is not set up (a second Enter sends it). */
   const heldFor = useRef<string | null>(null);
   textRef.current = text;
@@ -324,9 +339,9 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
   const idxStore = useIdxStore();
   useEffect(() => {
     if (!insert || !focused) return;
-    setText((t) => `${t}${t && !/\s$/.test(t) ? ' ' : ''}${insert.text} `);
+    editText((t) => `${t}${t && !/\s$/.test(t) ? ' ' : ''}${insert.text} `);
     idxStore.setState({ composerInsert: null });
-  }, [insert, focused, idxStore]);
+  }, [insert, focused, idxStore, editText]);
 
   const att = useAttachments();
   const attachmentRefs = att.refs;
@@ -354,12 +369,12 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
     const box = decodeBox(next?.text ?? '');
     setText(blankless(box.text));
     setShell(box.shell);
-    textRef.current = blankless(box.text);
+    textRef.current = tag(blankless(box.text));
     shellRef.current = box.shell;
     resetAttachments(next ? loadAttachments(next.attachments) : []);
     setTrigger(null);
     setHist(HISTORY_IDLE);
-  }, [key, idxStoreForDraft, resetAttachments, attItemsRef]);
+  }, [key, idxStoreForDraft, resetAttachments, attItemsRef, setText, tag]);
   // Every change is written (debounced) so a relaunch, even a crash, finds it; unmount writes at once.
   useEffect(() => {
     if (draftKey.current !== key) return;
@@ -409,11 +424,10 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
     if (!quoted || quoted.key !== draftKey.current) return;
     idxStore.setState({ composerQuote: null });
     if (shellRef.current) { toast({ title: QUOTE.shellMode, tone: 'warning' }); return; }
-    const next = insertQuote(quoted.text, textRef.current, box.current?.selectionStart ?? textRef.current.length);
-    setText(next.text);
-    textRef.current = next.text;
+    const next = insertQuote(quoted.text, splitTagged(textRef.current).shown, box.current?.selectionStart ?? splitTagged(textRef.current).shown.length);
+    editText(splitTagged(next.text).shown);
     requestAnimationFrame(() => { moveFocus(box.current); box.current?.setSelectionRange(next.caret, next.caret); });
-  }, [quoted, idxStore]);
+  }, [quoted, idxStore, editText]);
 
   // ticket 63: a queued message taken back to edit lands in its chat's composer, before anything typed since.
   const put = useIdx((s) => s.composerPut);
@@ -487,8 +501,8 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
   }, []);
   const complete = (insert: string) => {
     if (!trigger) return;
-    const r = applyCompletion(text, trigger, insert);
-    setText(r.text);
+    const r = applyCompletion(shown, trigger, insert);
+    editText(r.text);
     setTrigger(insert.endsWith('/') ? detectTrigger(r.text, r.caret) : null);
     requestAnimationFrame(() => box.current?.setSelectionRange(r.caret, r.caret));
   };
@@ -893,8 +907,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
         e.preventDefault();
         setVimMode(next.box.memory.mode);
         if (next.box.text !== el.value) {
-          setText(next.box.text);
-          textRef.current = next.box.text;
+          editText(next.box.text, true);
           setHist(HISTORY_IDLE);
           setTrigger(null);
         }
@@ -1039,7 +1052,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
       {suggested && suggested.held && text === suggested.text ? <p role="status" data-testid="next-step-review" className="mb-2 px-1 text-xs text-muted-foreground">{NEXT_STEPS.copy.reviewNote}</p> : null}
       {steps.length > 0 && sessionId && !shortWindow ? nextStepChips(false) : null}
       {stash.length > 0 && !editing ? <StashNote list={stash} onRestore={restoreStash} onDrop={() => { stashPop(key); focusBox(); }} /> : null}
-      <ContextReviewAboveSend draftText={text} setDraftText={(t) => { setText(t); textRef.current = t; }} sessionId={sessionId} projectId={projectId} refreshKey={messageCount} />
+      <ContextReviewAboveSend draftText={shown} setDraftText={(t) => editText(t)} sessionId={sessionId} projectId={projectId} refreshKey={messageCount} />
       {explaining && shell ? (
         <ShellFirstUse folder={folderName} onCancel={() => { setExplaining(false); focusBox(); }}
           onRun={() => { void saveShellSettings(client, { shellModeExplained: true }).then(() => runShell(true)); }} />
@@ -1071,7 +1084,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
         className="flex flex-col gap-2"
       >
       {/* v5: the model panel floats, anchored to the model chip (it is never part of the page flow: opening or closing it moves nothing). */}
-      <SwitchTrayMemo scope={switcherScope(sessionId, projectId)} anchorRef={modelChip} typed={text} takeText={() => { setText(''); textRef.current = ''; }} focusComposer={() => box.current?.focus()} />
+      <SwitchTrayMemo scope={switcherScope(sessionId, projectId)} anchorRef={modelChip} typed={shown} takeText={() => editText('')} focusComposer={() => box.current?.focus()} />
       {/* ticket 1655: in a short window (under RENDERER.shortWindowPx high) the job line and Next step share ONE strip, so the stack above the box takes one row, not two. */}
       {sessionId && !shell && shortWindow ? (
         <div data-testid="compact-strip" className="flex min-w-0 items-center gap-2 [&:empty]:hidden [&>:only-child]:w-full">
@@ -1132,10 +1145,10 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
         ) : null}
         <AttachmentStrip items={att.items} onRemove={att.remove} onReplace={att.replace} onInline={(a) => {
           att.remove(a.id);
-          setText((t) => `${t}${t && !/\s$/.test(t) ? '\n' : ''}${a.text}`);
+          editText((t) => `${t}${t && !/\s$/.test(t) ? '\n' : ''}${a.text}`);
           box.current?.focus();
         }} />
-        <ChatRefChips text={text} onRemove={(id) => { setText((t) => stripChatRef(t, id)); box.current?.focus(); }} />
+        {mayNameAChat(text) ? <Suspense fallback={null}><ChatRefChips text={text} onRemove={(id) => { const now = splitTagged(textRef.current); setText(joinTagged(stripChatRef(now.shown, id), now.tags.split('\n').filter((l) => !l.endsWith(`/chat/${id})`)).join('\n'))); box.current?.focus(); }} /></Suspense> : null}
         <textarea
           ref={box}
           onPaste={(e) => {
@@ -1159,7 +1172,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
               const live = box.current?.value ?? snapshot;
               if (live !== snapshot) return;
               const r = spliceText(snapshot, sel.start, sel.end, pasted);
-              setText(r.text);
+              editText(r.text);
               setTrigger(detectTrigger(r.text, r.caret)); // a pasted `/rev` opens the menu like typing it
               requestAnimationFrame(() => box.current?.setSelectionRange(r.caret, r.caret));
             };
@@ -1174,7 +1187,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
           aria-label="Message"
           onFocus={() => { const st = useSwitcher.getState(); if (st.scope === switcherScope(sessionId, projectId)) st.close(); }}
           rows={1}
-          value={text}
+          value={shown}
           disabled={blocked}
           onChange={(e) => {
             const v = e.target.value;
@@ -1187,8 +1200,13 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
             if (shellNote) setShellNote(false);
             if (clearedNote) setClearedNote(false);
             if (search) setSearch({ ...search, active: 0 });
-            setText(v);
-            setTrigger(shell ? null : detectTrigger(v, e.target.selectionStart));
+            // IDX-1884: a pasted or dropped chat link leaves the box for its chip; the caret stays with the words around it.
+            const inserted = !/^(insertText|insertLineBreak|insertCompositionText|delete|history)/.test((e.nativeEvent as InputEvent).inputType ?? '');
+            const caret = e.target.selectionStart;
+            const kept = inserted ? splitTagged(tag(v)).shown : v;
+            editText(v, !inserted);
+            if (kept !== v) { const at = splitTagged(tag(v.slice(0, caret))).shown.length; requestAnimationFrame(() => box.current?.setSelectionRange(at, at)); }
+            setTrigger(shell || kept !== v ? null : detectTrigger(v, caret));
             if (hist.index !== null) setHist(HISTORY_IDLE);
           }}
           aria-controls={search ? HISTORY_SEARCH_ID : menuOpen ? COMPOSER_MENU_ID : undefined}
@@ -1217,7 +1235,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
             {/* ticket 1707: the context figure lives in the folder row above the box; the ring stays here only while that row is hidden. */}
             {!ringYields && !stripShown && !cardShown ? <ContextRingMemo sessionId={sessionId} /> : null}
             {shell ? null : <PickerWords scope={switcherScope(sessionId, projectId)} modelAnchor={modelChip} merged={fit.merged || calm} calm={calm} />}
-            {shell ? null : <span data-slot="mic" className="contents"><DictationButton className="ml-0" box={box} disabled={blocked} onText={(t, caret) => { setText(t); textRef.current = t; requestAnimationFrame(() => { moveFocus(box.current); box.current?.setSelectionRange(caret, caret); }); }} /></span>}
+            {shell ? null : <span data-slot="mic" className="contents"><DictationButton className="ml-0" box={box} disabled={blocked} onText={(t, caret) => { editText(t); requestAnimationFrame(() => { moveFocus(box.current); box.current?.setSelectionRange(caret, caret); }); }} /></span>}
           {/* The send family, right-anchored. The last slot is ONE round 28 box: Send when idle, Stop while a turn runs (ticket 1177 C2), so nothing moves when a turn starts. */}
           <div data-actions data-slot="send" className="flex shrink-0 items-center gap-1">
             {sendMenuOn ? <DropdownMenu label={SEND_MENU.copy.label} entries={sendMenuEntries} anchorRef={sendAnchor} open={sendMenuOpen} onOpenChange={setSendMenuOpen} openOn="first" align="end" /> : null}
