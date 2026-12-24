@@ -66,7 +66,7 @@ import { ApprovalService } from './approvals/approval-service.js';
 import { BypassNotifier, type EmailTransport } from './approvals/bypass-notifier.js';
 import { EventMailer } from './approvals/event-mailer.js';
 import { realpathSync } from 'node:fs';
-import { SessionService, type AnswerExtra } from './sessions/session-service.js';
+import { SessionService, type AnswerExtra, type HandoffTerminals } from './sessions/session-service.js';
 import { LastUsedStore } from './sessions/last-used.js';
 import { AWAY_ANSWER } from '@idx/protocol/config-away';
 import { SPEND_ALERTS, formatUsd, monthStopApplies, resolveSpendLimits } from '@idx/protocol/config-spend';
@@ -1867,7 +1867,8 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     text: (id) => subsystemE.terminals.text(id),
     runningCommands: (held) => subsystemE.terminals.runningCommands(held),
     acceptsPaste: (id) => subsystemE.terminals.acceptsPaste(id), quietMs: (id) => subsystemE.terminals.quietMs(id), lineOpen: (id) => subsystemE.terminals.lineOpen(id), writeAgent: (id, d) => subsystemE.terminals.writeAgent(id, d), // IDX-1662
-  });
+    atShellPrompt: (id) => subsystemE.terminals.atShellPrompt(id), // ticket 1932
+  } satisfies Required<HandoffTerminals>); // every member wired: a guard left out here is silently off
   // IDX-458: Grok chats over ACP, wherever a real CLI runs (the fake-driver host has no Grok).
   if (options.claudePreflight && drivers.grok === undefined) drivers.grok = (sessionId) => new GrokDriver(sessionId, { grokPath: () => grokCli.path(), baseEnv: { ...process.env }, clientVersion: HOST_VERSION, extraEnv: () => (settings.get().grokUseClaudeSetup === true ? {} : { ...GROK_CLI.leanEnv }) });
   for (const [kind, factory] of Object.entries(subsystemE.drivers) as Array<[keyof DriverRegistry, DriverRegistry[keyof DriverRegistry]]>) {
