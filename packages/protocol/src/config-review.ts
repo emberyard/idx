@@ -390,6 +390,8 @@ export const REVIEW = {
       discard: 'Discard changes',
       /** The card's overflow. Discard lives here so it does not sit beside Review. */
       more: 'More',
+      /** After a commit: the files' undo, in the reply's ... menu. */
+      undoFiles: 'Undo file changes',
       pushed: (remoteBranch: string): string => `Pushed to ${remoteBranch}`,
       prRunning: (n: number, done: number, total: number): string => `PR #${n} · Checks running ${done} of ${total}`,
       prPassing: (n: number): string => `PR #${n} · Checks passed`,

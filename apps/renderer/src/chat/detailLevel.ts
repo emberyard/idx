@@ -1,4 +1,3 @@
-import { isCalmScreen } from '../store/calmScreen';
 import { CODE_FOLD, DETAIL_LEVEL, type DetailLevelId } from '#config';
 import { createContext, useContext } from 'react';
 import { foldMemory, useFoldLevel } from '../store/foldMemory';
@@ -59,7 +58,7 @@ export function foldIdsOf(items: readonly TimelineItem[]): string[] {
     else if (e.kind === 'thinking' && (e.text ?? '').trim() !== '') ids.push(`${base}:thinking:${i}`);
   });
   for (const item of items) {
-    if (item.kind === 'work') { if (item.entries.length > 0) { ids.push(item.id); entries(item.id, item.entries); if (isCalmScreen()) ids.push(`calm-${item.id}`); } }
+    if (item.kind === 'work') { if (item.entries.length > 0) { ids.push(item.id); entries(item.id, item.entries); ids.push(`calm-${item.id}`); } }
     // ticket 258: a sub-agent is a chip; its steps live in Details (their folds keep these ids).
     else if (item.kind === 'agent') entries(item.id, item.steps);
     // ticket 253: a long code block in an answer is a fold too (Expand all / Collapse all reach it). ticket 940: an answer shown in full

@@ -3,9 +3,10 @@ import { GitBranch } from 'lucide-react';
 import { type ReactNode, useEffect } from 'react';
 import { shortHexTail } from '../chat/branchBadge';
 import { MiddleText, Tooltip } from '../ui';
+import { useViewShown } from '../panel/GroupSlot';
 import { middle } from './model';
 import { PrChip } from './PrChip';
-import { failingRunIds, ShipSheets, FixStatus, useShipState } from './ShipParts';
+import { failingRunIds, ShipAction, ShipSheets, FixStatus, useShipState } from './ShipParts';
 import { ChecksList } from './ChecksList';
 import { registerShipBar, setChecksOpen } from './shipStore';
 
@@ -30,7 +31,9 @@ export function BranchChip({ branch, className }: { branch: string; className?: 
  */
 export function ShipBar({ sessionId, end }: { sessionId: string; end?: ReactNode }) {
   const { git, pr, checks, ui, review, state } = useShipState(sessionId);
-  useEffect(() => registerShipBar(sessionId), [sessionId]);
+  // Behind another view of Files its sheets cannot be seen: the chat shows them then.
+  const shown = useViewShown();
+  useEffect(() => (shown ? registerShipBar(sessionId) : undefined), [sessionId, shown]);
   if (git !== null && !git.repo) return end ? <div data-testid="ship-bar-plain" className="flex h-10 min-w-0 shrink-0 items-center gap-2 border-b border-border px-3"><span className="flex-1" />{end}</div> : null;
   const fixSends = review?.fixSends ?? 0;
   const runIds = failingRunIds(checks);
@@ -41,6 +44,8 @@ export function ShipBar({ sessionId, end }: { sessionId: string; end?: ReactNode
         {git && git.ahead > 0 ? <span data-testid="ship-ahead" className="shrink-0 type-meta tabular-nums text-muted-foreground">{SHIP_UI.ahead(git.ahead)}</span> : null}
         {pr ? <PrChip sessionId={sessionId} pr={pr} checks={checks} onPress={() => setChecksOpen(sessionId, !ui.checksOpen)} expanded={ui.checksOpen} /> : null}
         {end ? <><span className="flex-1" />{end}</> : null}
+        {/* Every ship action: a chat whose replies changed no file has no result block to carry it. */}
+        {state?.action ? <>{end ? null : <span className="flex-1" />}<ShipAction sessionId={sessionId} state={state} fixSends={fixSends} /></> : null}
       </div>
       {ui.checksOpen && pr ? <div data-testid="ship-checks" className="px-3 pb-2"><ChecksList checks={checks} /></div> : null}
       <FixStatus sessionId={sessionId} sentAt={ui.fixSentAt} held={review?.shipHold === true} tries={fixSends} />

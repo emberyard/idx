@@ -1,8 +1,6 @@
 import { turnOpen } from './turnOpen';
 import { calmRows, calmTurns, type CalmItem } from './calmTurns';
 import { CalmTurn } from './CalmTurn';
-import { useCalmScreen } from '../store/calmScreen';
-import { useCardShown } from './useCardShown';
 import { Sparkles } from 'lucide-react';
 import { HISTORY, LONG_CHAT, RENDERER, SEARCH, resolveEndOfTurnLimits } from '#config';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, memo } from 'react';
@@ -38,7 +36,6 @@ import { TranscriptStopError } from './StopErrorCard';
 import { useDelayedFlag, useHistoryPaging } from './useHistoryPaging';
 import { chatSwitchPainted } from '../obs/obs';
 import { useChatFocused } from '../store/chatScope';
-import { latestSummary, RecapCard } from './RecapCard';
 import { FollowContext, followTarget } from './follow';
 import { useLab } from '../store/labs';
 import { AgentsBlock } from '../agentruns/AgentsBlock';
@@ -96,24 +93,21 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
   const sig = itemsSig(items);
   const stableItems = useMemo(() => items, [sig]);
   const logRef = useRef<HTMLDivElement>(null);
-  // ticket 1877: one line per finished turn; the summary card lists what runs (see calmTurns.ts, FactsCard.tsx).
-  const calm = useCalmScreen();
-  const cardShown = useCardShown(sessionId);
+  // ticket 1877: one line per finished turn; what runs behind the chat is the one live line's (see calmTurns.ts).
   // Turns that ended while the reader was further up are drawn as they were while running, so what they read does not move.
   const heldTurns = useRef<{ sessionId: string | null; ids: Set<string>; running: string[] }>({ sessionId: null, ids: new Set(), running: [] });
   if (heldTurns.current.sessionId !== sessionId) heldTurns.current = { sessionId: sessionId ?? null, ids: new Set(), running: [] };
   // ticket 1901: a streamed word changes one row; the grouping before it is kept (see streamedRows.ts).
-  const lastGroup = useRef<{ from: readonly TimelineItem[]; rows: QuietItem[]; cardShown: boolean } | null>(null);
+  const lastGroup = useRef<{ from: readonly TimelineItem[]; rows: QuietItem[] } | null>(null);
   const grouped = useMemo(() => {
     const was = lastGroup.current;
-    const rows = (was && was.cardShown === cardShown ? rowsWithWords(was.from, was.rows, items) : null)
-      ?? groupAgents(items).filter((r) => !(cardShown && r.kind === 'agents-block' && r.items.every((x) => x.live)));
-    lastGroup.current = { from: items, rows, cardShown };
+    const rows = (was ? rowsWithWords(was.from, was.rows, items) : null)
+      ?? groupAgents(items).filter((r) => !(r.kind === 'agents-block' && r.items.every((x) => x.live)));
+    lastGroup.current = { from: items, rows };
     return rows;
-  }, [items, cardShown]);
+  }, [items]);
   const lastCalm = useRef<{ from: readonly QuietItem[]; rows: CalmItem[]; working: boolean; sessionId: string | null } | null>(null);
   const calmShown = useMemo<CalmItem[]>(() => {
-    if (!calm) { lastCalm.current = null; return grouped; }
     const was = lastCalm.current;
     const same = was && was.working === working && was.sessionId === sessionId ? rowsWithWords(was.from, was.rows, grouped) : null;
     if (same) { lastCalm.current = { from: grouped, rows: same, working, sessionId }; return same; }
@@ -130,7 +124,7 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
     heldTurns.current.running = next.flatMap((r) => (r.kind === 'turn-fold' && r.running ? [r.id] : []));
     lastCalm.current = { from: grouped, rows: next, working, sessionId };
     return next;
-  }, [grouped, calm, working, sessionId]);
+  }, [grouped, working, sessionId]);
   const shown = calmShown;
   // ticket 802: a chat you were not looking at (another chat, or this window unfocused) keeps a watermark.
   const [winFocus, setWinFocus] = useState(() => typeof document !== 'undefined' && document.hasFocus() && document.visibilityState === 'visible');
@@ -426,14 +420,12 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
         <OutgoingRowsMemo outKey={sessionId} sessionId={sessionId} />
         <WorkflowRowsMemo sessionId={sessionId} />
         <ScheduledWorkMemo sessionId={sessionId} />
-        {/* ticket 705: where the chat stands, when it is opened after being idle (one per chat: keyed so the open time is per chat). */}
         {/* ticket 926: a chat that stopped with an error ends with what went wrong and Retry, where the reader's eye already is. */}
         <TranscriptStopErrorMemo sessionId={sessionId} />
         {/* ticket 1642: the last message got nothing back: said in words, with Retry. */}
         {sessionId ? <NoAnswerCard key={`noanswer-${sessionId}`} sessionId={sessionId} /> : null}
         <LiveStatusLineMemo sessionId={sessionId} items={stableItems} slot="after" />
         <ModelSubstitutedNote sessionId={sessionId} />
-        {cardShown ? null : <RecapCard key={`recap-${sessionId}`} sessionId={sessionId} summary={latestSummary(items)} />}
         {pending.filter((p) => p.sessionId === sessionId).map((p, i) => <PermissionCard key={p.id} permission={p} active={i === 0 && focused} enter={seen !== null && !seen.has(p.id)} />)}
         {/* ticket 1163: once the last request of this chat is answered, one row offers the next chat that needs you. */}
         {sessionId ? <NextWaitingRow key={`next-${sessionId}`} sessionId={sessionId} /> : null}

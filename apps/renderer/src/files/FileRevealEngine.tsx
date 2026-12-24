@@ -12,7 +12,7 @@ export function FileRevealEngine(): null {
   const actions = useActions();
   useEffect(() => client.on('ui.revealFile', (e) => {
     if (store.getState().activeProjectId !== e.projectId) return;
-    actions.openPanel('files');
+    actions.openPanel('files', 'files');
     revealInTree(e.projectId, e.path, e.dir);
   }), [store, client, actions]);
   return null;

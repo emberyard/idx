@@ -1,3 +1,4 @@
+import { usePaneStore } from '../panes/paneStore';
 import { CHANGED_FILES } from '#config';
 import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
 import { PANES_ASK } from '@idx/protocol/config-panes';
@@ -853,9 +854,10 @@ describe('a running turn', () => {
   });
   it('Pop out in the changes menu opens the diff in its own window', async () => {
     const views = { files: <p>files</p>, browser: <p>browser</p>, diff: <ChangesView projectId="p1" />, terminal: <p>terminal</p>, details: <p>details</p> };
+    usePaneStore.setState({ byChat: {}, filesViews: { 'chat:s1': 'changes', 'project:p1': 'changes' } });
     const { user } = renderWithIdx(<RightPanel views={views} />, {
       client: reviewHost(),
-      state: { ...reviewState(), rightPanel: { open: true, tab: 'diff' as const }, projects: { p1: makeProject({ id: 'p1', path: '/work/idx' }) }, sessions: { s1: makeSession({ id: 's1', projectId: 'p1' }) } },
+      state: { ...reviewState(), rightPanel: { open: true, tab: 'files' as const }, projects: { p1: makeProject({ id: 'p1', path: '/work/idx' }) }, sessions: { s1: makeSession({ id: 's1', projectId: 'p1' }) } },
     });
     await ready();
     await user.click(within(screen.getByTestId('scope-bar')).getByRole('button', { name: 'More' }));

@@ -17,12 +17,13 @@ export const SHARED_PANES = ['browser', 'reports', 'terminal'] as const satisfie
 export type SharedPane = (typeof SHARED_PANES)[number];
 export type LiveOwners = Partial<Record<SharedPane, number>>;
 
-export function liveOwners(layouts: readonly PaneLayout[], focus: number): LiveOwners {
+/** `onReports[i]`: group i's Files shows Reports, which draws the same page view as the Browser. */
+export function liveOwners(layouts: readonly PaneLayout[], focus: number, onReports: readonly boolean[] = []): LiveOwners {
   const out: LiveOwners = {};
   for (const k of SHARED_PANES) {
     let best = -1; let dist = Infinity;
     layouts.forEach((l, i) => {
-      if (!hasPane(l, k)) return;
+      if (k === 'reports' ? !onReports[i] || !hasPane(l, 'files') : !hasPane(l, k)) return;
       const d = i === focus ? -1 : Math.abs(i - focus);
       if (d < dist || (d === dist && i > best)) { best = i; dist = d; }
     });

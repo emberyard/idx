@@ -271,7 +271,7 @@ describe('ticket 347 LiveStatusLine in the thread', () => {
     noteSignals([{ sessionId: 's9', type: 'status', status: 'working' }], T);
     noteSignals([{ sessionId: 's9', type: 'activity', activity: { kind: 'note', text: 'Still waiting' } } as never], T + 20_000);
     expect(lastSignal('s9')).toBe(T);
-    const st = { activity: { s9: { kind: 'note' as const, text: 'Still waiting' } }, messages: {}, seenMidTurn: {} };
+    const st = { activity: { s9: { kind: 'note' as const, text: 'Still waiting' } }, messages: {} };
     const after = applySessionEvent(st as never, { sessionId: 's9', type: 'delta', messageId: 'm', kind: 'text', text: 'x' } as never) as { activity?: Record<string, unknown> };
     expect(after.activity?.s9).toBeUndefined();
   });

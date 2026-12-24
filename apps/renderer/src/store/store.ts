@@ -173,8 +173,6 @@ export interface IdxState {
   sizes: LayoutSizes;
   /** True while a resize handle is being dragged: the window record is written once, on release. */
   resizing: boolean;
-  /** The chat the person last opened the panel for by hand; a restored or automatic open of the empty Changes view stays closed while that chat works. */
-  panelAsked: string | null;
   diffTarget: DiffTarget | null;
   view: View;
   /** ticket 456: which tab of the Projects page is showing (not persisted). */
@@ -229,8 +227,6 @@ export interface IdxState {
   ticketPending: { projectId: string; key: string } | null;
   /** ticket 1587 slice 2: the draft open in `projectId` is the project's master chat; its first send is `master.ensure`, not `session.create`. */
   masterPending: { projectId: string } | null;
-  /** ticket 199: messages sent mid-turn that the agent has since read (the CLI replayed them): the transcript says "Seen". By message id; this window only. */
-  seenMidTurn: Record<string, true>;
   /** ticket 63: phone access (Remote Control) per chat, from session.phoneState and 'phone' events. */
   phone: Record<string, PhoneState>;
   /** ticket 232: chats whose CLI process runs now (from session.liveIds and 'live' events). Any other chat is stopped: kept in the list, resumed by the next message. */
@@ -361,7 +357,6 @@ export function createIdxStore(windowId: string, init: Partial<IdxState> = {}): 
     terminalSelect: null,
     sizes: DEFAULT_SIZES,
     resizing: false,
-    panelAsked: null,
     diffTarget: null,
     view: 'chat',
     projectsTab: 'projects',
@@ -387,7 +382,6 @@ export function createIdxStore(windowId: string, init: Partial<IdxState> = {}): 
     carryBySession: {},
     ticketPending: null,
     masterPending: null,
-    seenMidTurn: {},
     phone: {},
     live: {},
     liveKnown: false,

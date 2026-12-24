@@ -44,7 +44,7 @@ describe('IDX-1410: View log opens the log inside IDX', () => {
     await user.click(within(row).getByRole('button', { name: BACKGROUND_WORK.viewLog }));
     expect(getPreloadMock().openInEditor).not.toHaveBeenCalled();
     expect(detailsMemory.get('s1').active).toEqual({ kind: 'job', id: 'b85740z0m' });
-    expect(store.getState().rightPanel).toEqual({ open: true, tab: 'details' });
+    expect(store.getState().rightPanel).toEqual({ open: true, tab: 'files' });
   });
 
   it('a failed background row: View log opens the job in Details too', async () => {

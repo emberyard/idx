@@ -1,0 +1,10 @@
+{
+  "headline": "One calm chat: no summary card, no header chips",
+  "changed": [
+    "The card beside the chat is gone. The branch is in the header. Goal, time, cost and recap are in Details.",
+    "Reports and pictures a chat made are listed under its newest answer.",
+    "One line at the foot of the chat shows what is still running, with Open.",
+    "Plan limits are in the context ring. The model word turns amber near a limit.",
+    "The Calmer screen switch is gone: this is the only screen."
+  ]
+}
