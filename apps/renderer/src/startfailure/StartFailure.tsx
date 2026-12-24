@@ -100,7 +100,7 @@ export function StartFailure({ sessionId, message, kind: kindIn, surface, onRetr
       </>
     );
   } else if (info.fix === 'install') {
-    fix = { label: C.setPath, onClick: () => actions.openSettings('profiles') };
+    fix = { label: C.setPath, onClick: () => actions.openSettings('profiles', { reveal: { key: `${cli}Path` } }) };
     fixBody = (
       <>
         <span>{info.fixHint}</span>

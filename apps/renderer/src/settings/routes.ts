@@ -9,7 +9,7 @@ import type { SettingsSection } from '../store/store';
  */
 export type SettingsAlias = 'capabilities' | 'chats' | 'instructions' | 'context' | 'usage' | 'time' | 'archive' | 'notices';
 export type SettingsTarget = SettingsSection | SettingsAlias;
-export interface Reveal { section?: string; key?: string }
+export interface Reveal { section?: string; key?: string; lab?: string }
 
 export type SettingsRoute =
   | { view: 'settings'; section: SettingsSection; sub?: 'notices'; reveal?: Reveal }
