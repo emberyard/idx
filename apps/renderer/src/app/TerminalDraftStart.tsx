@@ -46,7 +46,7 @@ export function TerminalDraftStart() {
   // ticket 1707: the same box and the same row as the message box (+, Mode, the four picker words, the mic); "Open in terminal" stands where Send is.
   return (
     <div data-testid="terminal-draft" className={cn('mx-auto flex w-full flex-col px-gutter pb-4 text-left', width)}>
-      <ContextStrip sessionId={null} />
+      <ContextStrip sessionId={null} figures="meter" />
       <div className="composer-surface flex flex-col">
         <div className="flex min-h-[calc(var(--idx-size-spacing)*19.5)] flex-col gap-1 ps-6 pe-3.5 pt-5">
           <p className="flex items-center gap-2 text-read font-medium text-foreground"><TerminalSquare aria-hidden className="size-icon" />{TERMINAL_DRAFT.copy.title}</p>
