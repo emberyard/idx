@@ -52,7 +52,7 @@ export const HOME_PAGE = {
   /** Longest reason / summary line (characters) kept for a row. */
   summaryChars: 180,
   copy: {
-    title: 'Home',
+    title: 'Inbox',
     navLabel: 'Home',
     paletteCommand: 'Home',
     countsNothing: 'Nothing needs you',

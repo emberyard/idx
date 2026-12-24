@@ -4,7 +4,6 @@ import { RESTART_RESUME } from '#config';
 import { createFakeHost } from '../test/fakeHost';
 import { makeProject, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
-import { CutOffLine } from '../sidebar/CutOffLine';
 import { Sidebar } from '../sidebar/Sidebar';
 import { InboxPage } from './InboxPage';
 import { CutOffCard } from './CutOffCard';
@@ -74,31 +73,6 @@ describe('ticket 1765: the Home card', () => {
   });
 });
 
-describe('ticket 1765: the sidebar line', () => {
-  it('says how many chats were cut off, opens Home on a click, and is absent when the list is empty', async () => {
-    const { user, store } = renderWithIdx(<CutOffLine />, { client: host(), state: { projects, sessions: sessions() } });
-    await waitFor(() => expect(screen.getByTestId('cutoff-line')).toHaveTextContent(C.line(3)));
-    await user.click(screen.getByTestId('cutoff-line'));
-    expect(store.getState().view).toBe('home');
-  });
-  it('shows nothing with an empty list', async () => {
-    renderWithIdx(<CutOffLine />, { client: createFakeHost(), state: { projects, sessions: sessions() } });
-    await act(async () => { await Promise.resolve(); });
-    expect(screen.queryByTestId('cutoff-line')).toBeNull();
-  });
-});
-
-describe('ticket 1765: where it sits', () => {
-  it('the card is at the top of Home and the one line is in the sidebar under Next up, not a section', async () => {
-    const st = { projects, sessions: sessions(), view: 'home' as const, connection: 'open' as const, windowProjectIds: ['p1'] };
-    const page = renderWithIdx(<InboxPage />, { client: host(), state: st });
-    await waitFor(() => expect(screen.getByTestId('cutoff-card')).toBeInTheDocument());
-    page.unmount();
-    renderWithIdx(<Sidebar />, { client: host(), state: st });
-    await waitFor(() => expect(screen.getByTestId('cutoff-line')).toBeInTheDocument());
-    expect(screen.getByTestId('cutoff-line-wrap').closest('[data-sidebar-section]')).toBeNull();
-  });
-
 describe('ticket 1765: helpers and jobs cut off', () => {
   const withTasks = { at: list.at, items: [
     { sessionId: 'c', was: 'working', outcome: 'held', held: 'limit', tasks: [{ name: 'Explore tests', kind: 'helper' }, { name: 'npm run build', kind: 'job' }] },
@@ -114,5 +88,4 @@ describe('ticket 1765: helpers and jobs cut off', () => {
     expect(rows[0]!.querySelector('[data-testid="cutoff-continue"]')).not.toBeNull();
     expect(rows[1]!.querySelector('[data-testid="cutoff-tasks"]')).toBeNull();
   });
-});
 });

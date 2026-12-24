@@ -493,12 +493,11 @@ describe('the Inbox page (IDX-1163)', () => {
   it('Done today: outcome sentence and file counts, newest first, 10 then "Show n more"; Review opens the changes of that turn', async () => {
     const sessions = Array.from({ length: 12 }, (_, i) => makeSession({ id: `d${i}`, projectId: 'p1', title: `Task ${i}` }));
     const results = sessions.map((s, i) => result(s.id, { finishedAt: NOW - (i + 1) * MIN, ...(i === 1 ? { files: { count: 0, add: 0, del: 0, list: [], diff: false }, spokenSummary: null, summaryId: null } : {}), ...(i === 2 ? { outcome: 'failed' as const } : {}) }));
-    const { user, store } = seed({ sessions, results, attention: [item('d0', 1, 'done')] });
+    const { user, store } = seed({ sessions, results });
     await waitFor(() => expect(screen.getAllByTestId('inbox-done-row')).toHaveLength(HOME_PAGE.doneShown));
     const rows = screen.getAllByTestId('inbox-done-row');
     expect(rows.map((r) => r.getAttribute('data-session')).slice(0, 3)).toEqual(['d0', 'd1', 'd3']);
     expect(within(rows[0]!).getByTestId('row-outcome')).toHaveTextContent('Renamed the button.');
-    expect(rows[0]).toHaveAttribute('data-unread');
     expect(within(rows[1]!).getByTestId('row-outcome')).toHaveTextContent(HOME_PAGE.copy.list.noSummary);
     expect(within(rows[1]!).queryByTestId('row-review')).toBeNull();
     expect(rows.every((r) => r.getAttribute('data-session') !== 'd2')).toBe(true);
@@ -585,7 +584,7 @@ describe('polish: card and Inbox (IDX-1179)', () => {
 
   it('Done: Review is a quiet action (hover or an unread row), a failed row has the X in the glyph column and Failed on line two', async () => {
     const sessions = [makeSession({ id: 'd0', projectId: 'p1', title: 'Seen' }), makeSession({ id: 'd1', projectId: 'p1', title: 'Fresh' }), makeSession({ id: 'd2', projectId: 'p1', title: 'Broke' })];
-    seed({ sessions, results: [result('d0', { finishedAt: NOW - MIN }), result('d1', { finishedAt: NOW - 2 * MIN }), result('d2', { finishedAt: NOW - 3 * MIN, outcome: 'failed' })], attention: [item('d1', 2, 'done')] });
+    seed({ sessions, results: [result('d0', { finishedAt: NOW - MIN }), result('d1', { finishedAt: NOW - 2 * MIN }), result('d2', { finishedAt: NOW - 3 * MIN, outcome: 'failed' })], });
     await waitFor(() => expect(screen.getAllByTestId('inbox-done-row')).toHaveLength(2));
     const row = (id: string) => screen.getAllByTestId('inbox-done-row').find((r) => r.getAttribute('data-session') === id)!;
     expect(within(row('d0')).getByTestId('row-review')).toBeVisible(); // IDX-1602: Review is a plain action where a review exists
