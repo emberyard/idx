@@ -5254,7 +5254,7 @@ export const CHAT_LIST = {
     perProjectLabel: 'Chats shown per project',
     perProjectHelp: 'How many chats each project lists in the sidebar before its All chats line. Pinned chats, chats that work or wait on you, and the one in front are always listed.',
     idleHideLabel: 'Hide idle chats after',
-    idleHideHelp: 'Quiet chats leave the sidebar. Find them in All chats.',
+    idleHideHelp: 'Quiet chats leave the sidebar; nothing is archived or deleted. Find them in All chats. Working, waiting, pinned and draft chats always stay.',
     idleHideUnit: 'hours',
     quietLabel: 'Quiet projects after',
     quietHelp: 'A project with no chat activity for this long moves into one closed Quiet projects group at the bottom of the list. It comes back by itself when something happens in it or when you open a chat in it.',
@@ -16430,7 +16430,7 @@ export const START_OVER = {
     action: 'Start this chat over',
     menuHint: 'A new conversation for this chat; the agent has none to continue',
     menuNotEmpty: 'Only for a chat the agent cannot open',
-    inUse: 'Claude lost this chat’s history. Start over keeps the title, not the old messages.',
+    inUse: 'Claude has no history for this chat. Start over keeps the title, the settings and your messages here; Claude will not remember the earlier ones.',
     noConversation: 'Claude has no saved conversation for this chat. Starting it over keeps the title and settings but not earlier history, which the agent does not have.',
     working: 'Starting over…',
     /** IDX-1667: Claude's own screen "This session belongs to another account". IDX never answers it; the note names the cause and the way back. */

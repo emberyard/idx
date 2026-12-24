@@ -141,7 +141,7 @@ export const RUN_WATCH = {
   },
   copy: {
     section: 'Running now',
-    hint: 'Everything the app started that is running: chat programs, replies, helpers and background tasks. Nothing here stops unless you press Stop.',
+    hint: 'Everything the app started that is running: chat programs, replies, helpers and background tasks. A mark only says what was seen; it stops nothing.',
     empty: 'Nothing is running.',
     off: 'Run watch is off.',
     kind: { chat: 'Chat', helper: 'Helper', worker: 'Helper', job: 'Background task', detached: 'Background task', agent: 'Helper' } as Readonly<Record<'chat' | 'helper' | 'worker' | 'job' | 'detached' | 'agent', string>>,

@@ -201,7 +201,7 @@ export const DB_RECOVERY = {
     'backup-failed': { title: 'No safety copy could be made', reason: `${PRODUCT_NAME} makes a copy of your data before it upgrades it, and that copy failed (often a full disk). Free some space and try again.`, warn: true },
     'host-silent': { title: 'The background service did not start', reason: `${PRODUCT_NAME} could not start. Your chats are safe.`, warn: false },
     'restore-failed': { title: 'The backup could not be restored', reason: 'Your current data was not changed.', warn: true },
-    'synced-folder': { title: 'Your data folder is in a synced folder', reason: 'Your chats are in a synced folder, which can damage them. Move the folder to this Mac.', warn: true },
+    'synced-folder': { title: 'Your data folder is in a synced folder', reason: 'A sync service can damage your chats while the app is open. Keep the data folder outside it. Nothing was changed.', warn: true },
   },
   /** Labels, in the fixed order of the screen. */
   exits: {
