@@ -7,7 +7,6 @@ import { PHONE_REMOTE } from '@idx/protocol/config';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import type { Attention, ChatResult, Permission, Project, Session } from '@idx/protocol/schemas';
-import { useOpenWaiting } from '../src/App';
 import { WorkScreen as InboxV2 } from '../src/screens/Work';
 import { ResultsScreen } from '../src/screens/Results';
 import { copyText } from '../src/screens/ChatParts';
@@ -24,32 +23,10 @@ const session = (id: string, over: Partial<Session> = {}): Session =>
 const project = (id: string): Project => ({ id, name: id, path: `/x/${id}`, kind: 'folder', createdAt: 1, lastOpenedAt: 1, pinned: false, archived: false } as unknown as Project);
 const wait = (sessionId: string): Attention => ({ sessionId, projectId: 'p1', kind: 'permission', since: 1 } as unknown as Attention);
 
-const base = () => ({ conn: 'online' as const, hosts: [], homeLoaded: true, v2: true, route: { name: 'inbox' } as never, cards: {}, profiles: [], inboxQuery: '', inboxNote: null, waiting: {},
+const base = () => ({ conn: 'online' as const, hosts: [], homeLoaded: true, v2: true, route: { name: 'inbox' } as never, cards: {}, profiles: [], inboxNote: null, waiting: {},
   projects: [project('p1')], attention: [] as Attention[], snoozes: [], sessions: { a: session('a', { status: 'needs_you' }), b: session('b', { status: 'needs_you' }) } });
 beforeEach(() => { useApp.setState(base()); resetPendingAllows(); resetArmedActions(); });
 afterEach(async () => { await cleanup(); jest.useRealTimers(); jest.restoreAllMocks(); resetPendingAllows(); resetArmedActions(); });
-
-describe('N2: a waiting request opens its chat on launch and on return to the front, not on every change', () => {
-  const Probe = () => { useOpenWaiting(); return <Text>probe</Text>; };
-  it('a request that arrives later does not pull the person out of the Inbox', async () => {
-    useApp.setState({ homeLoaded: false, attention: [] });
-    await render(<Probe />);
-    await act(async () => { useApp.setState({ homeLoaded: true, attention: [wait('a')] }); });
-    expect(useApp.getState().route).toEqual({ name: 'chat', id: 'a' }); // launch: the one waiting chat opens
-    await act(async () => { useApp.setState({ route: { name: 'inbox' } as never, attention: [wait('b')] }); });
-    expect(useApp.getState().route).toEqual({ name: 'inbox' });
-  });
-  it('coming back to the front still opens the one waiting chat', async () => {
-    let handler: ((s: string) => void) | null = null;
-    jest.spyOn(AppState, 'addEventListener').mockImplementation(((_e: string, fn: (s: string) => void) => { handler = fn; return { remove: () => undefined }; }) as never);
-    useApp.setState({ homeLoaded: true, attention: [] });
-    await render(<Probe />);
-    await act(async () => { useApp.setState({ attention: [wait('b')] }); });
-    expect(useApp.getState().route).toEqual({ name: 'inbox' });
-    await act(async () => { handler?.('active'); });
-    expect(useApp.getState().route).toEqual({ name: 'chat', id: 'b' });
-  });
-});
 
 describe('N3: an armed action is not cancelled by the next one or by leaving the screen', () => {
   const MS = 120;

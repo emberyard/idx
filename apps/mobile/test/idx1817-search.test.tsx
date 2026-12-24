@@ -11,10 +11,10 @@ const frame = { frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0
 const hit = (over: Partial<SessionSearchHit>): SessionSearchHit =>
   ({ sessionId: 'a', projectId: 'p', messageId: 'm', role: 'assistant', ts: 1, snippet: 'we chose rye', matchStart: 0, matchLength: 3, matches: [], cli: 'claude', ...over } as SessionSearchHit);
 
-describe('IDX-1817 N11: Inbox message-text search', () => {
+describe('IDX-1817 N11: message-text search', () => {
   afterEach(async () => { await cleanup(); jest.useRealTimers(); });
 
-  it('keeps one hit per chat and kind, archived, file and memory hits included; chats started outside are dropped', () => {
+  it('keeps one hit per chat, archived, file and memory hits included; chats started outside are dropped', () => {
     const out = chatHits([hit({}), hit({ messageId: 'm2' }), hit({ sessionId: 'b', outside: { cli: 'claude', nativeId: 'x', title: 't' } as never }), hit({ sessionId: 'c', source: 'memory' }), hit({ sessionId: 'd', past: { id: 'd', seq: 1 } })]);
     expect(out.map((h) => h.sessionId)).toEqual(['a', 'c', 'd']);
   });

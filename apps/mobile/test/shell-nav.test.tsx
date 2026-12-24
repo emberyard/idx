@@ -1,16 +1,15 @@
 import { beforeEach, describe, expect, it } from '@jest/globals';
-import { applyLink, clearAutoSkip, narrowInbox, noteLeftChat, openSingleWait, updateKind } from '../src/links';
+import { applyLink, updateKind } from '../src/links';
 import { SF_SYMBOL } from '../src/kit/symbols';
 import type { IconName } from '../src/kit/base';
 import { useApp } from '../src/store';
 
 const names: IconName[] = ['inbox', 'folder', 'search', 'pulse', 'plus', 'compose', 'desktop', 'gear', 'arrow-up', 'stop', 'close', 'x', 'mic',
-  'shield', 'warn', 'octagon', 'failed', 'gauge', 'question', 'plan', 'theme', 'bell', 'chart', 'info', 'link', 'unlink', 'qr', 'keyboard', 'later', 'archive', 'pin', 'rename', 'open', 'copy', 'share', 'check', 'model', 'mode', 'more', 'menu', 'photo', 'camera', 'filter', 'attach', 'arrow-down', 'usage', 'projects'];
+  'shield', 'warn', 'octagon', 'failed', 'gauge', 'question', 'plan', 'theme', 'bell', 'chart', 'info', 'link', 'unlink', 'qr', 'keyboard', 'later', 'archive', 'pin', 'rename', 'open', 'copy', 'share', 'check', 'model', 'mode', 'more', 'menu', 'photo', 'camera', 'filter', 'attach', 'arrow-down', 'usage', 'projects', 'chats'];
 
 describe('native shell', () => {
   beforeEach(() => {
-    clearAutoSkip();
-    useApp.setState({ route: { name: 'inbox' }, history: [], attention: [], inboxQuery: '', tab: 'inbox' });
+    useApp.setState({ route: { name: 'inbox' }, history: [], attention: [], tab: 'inbox' });
   });
 
   it('maps every icon to an SF Symbol', () => {
@@ -25,27 +24,6 @@ describe('native shell', () => {
     expect(applyLink('idx://chat/abc')).toBe(true);
     expect(useApp.getState().route).toEqual({ name: 'chat', id: 'abc' });
     expect(applyLink('idx://pair?origin=https%3A%2F%2Fmac&code=23456789')).toBe(false);
-  });
-
-  it('opens the only waiting chat, and not again after Back until the next foreground', () => {
-    useApp.setState({ attention: [{ sessionId: 'only', projectId: 'p', kind: 'permission', since: 1 }] as never, homeLoaded: true });
-    expect(openSingleWait()).toBe(true);
-    expect(useApp.getState().route).toEqual({ name: 'chat', id: 'only' });
-    useApp.setState({ route: { name: 'inbox' }, history: [] });
-    noteLeftChat('only');
-    expect(openSingleWait()).toBe(false);
-    expect(useApp.getState().route).toEqual({ name: 'inbox' });
-    clearAutoSkip();
-    expect(openSingleWait()).toBe(true);
-    useApp.setState({ route: { name: 'inbox' }, attention: [{ sessionId: 'a', projectId: 'p', kind: 'permission', since: 1 }, { sessionId: 'b', projectId: 'p', kind: 'permission', since: 2 }] as never });
-    clearAutoSkip();
-    expect(openSingleWait()).toBe(false);
-  });
-
-  it('filters inbox rows by the search query', () => {
-    const rows = [{ session: { title: 'Billing' } }, { session: { title: 'Docs' } }];
-    expect(narrowInbox(rows, '')).toHaveLength(2);
-    expect(narrowInbox(rows, 'bill').map((r) => r.session.title)).toEqual(['Billing']);
   });
 
   it('names the Mac when the Mac is the older side', () => {

@@ -31,7 +31,7 @@ const conn = { call: jest.fn(async (m: string) => (m === 'phone.alerts.get' ? { 
 beforeEach(() => {
   mockGranted = true;
   setThemeChoice('system');
-  useApp.setState({ conn: 'online', hosts: [{ origin: 'https://mac.example', deviceId: 'd', token: 'a'.repeat(64), label: 'Studio', pairedAt: 1 }], history: [], route: { name: 'inbox' }, tab: 'projects', v2: true, homeLoaded: true, compat: { source: 'hello', hostVersion: '0.1.70', protocol: { current: 4, min: 1 }, features: new Set(), phoneMin: null, phoneLatest: null, verdict: 'ok' } as never });
+  useApp.setState({ conn: 'online', hosts: [{ origin: 'https://mac.example', deviceId: 'd', token: 'a'.repeat(64), label: 'Studio', pairedAt: 1 }], history: [], route: { name: 'inbox' }, tab: 'chats', v2: true, homeLoaded: true, compat: { source: 'hello', hostVersion: '0.1.70', protocol: { current: 4, min: 1 }, features: new Set(), phoneMin: null, phoneLatest: null, verdict: 'ok' } as never });
 });
 
 describe('CLI marks', () => {
@@ -46,15 +46,15 @@ describe('CLI marks', () => {
 
 describe('back stack', () => {
   it('returns to Projects when a project was opened from Projects', () => {
-    useApp.setState({ tab: 'projects', route: { name: 'inbox' }, history: [] });
+    useApp.setState({ tab: 'chats', route: { name: 'inbox' }, history: [] });
     go({ name: 'project', id: 'p1' });
     go({ name: 'chat', id: 'c1' });
     back();
     expect(useApp.getState().route).toEqual({ name: 'project', id: 'p1' });
-    expect(useApp.getState().tab).toBe('projects');
+    expect(useApp.getState().tab).toBe('chats');
     back();
     expect(useApp.getState().route).toEqual({ name: 'inbox' });
-    expect(useApp.getState().tab).toBe('projects');
+    expect(useApp.getState().tab).toBe('chats');
   });
 });
 
