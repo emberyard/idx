@@ -308,11 +308,11 @@ function foldTurn(turn: Turn, live: boolean, side: Side, working: boolean, summa
     if (p.type !== 'tool_use') continue;
     const inner = isAgentCall(p, side) ? workEntries((side.children.get(p.id) ?? []).flatMap((m) => m.parts.map((part) => ({ part, ts: m.ts })))) : [];
     const calls = [
-      { id: p.id, name: p.name, input: p.input, result: resultOf.get(p.id) },
-      ...inner.flatMap((e) => (e.kind === 'tool' && e.call.output !== null ? [{ id: e.call.id, name: e.call.name, input: e.call.input, result: { output: e.call.output, isError: e.call.isError } }] : [])),
+      { id: p.id, name: p.name, result: resultOf.get(p.id) },
+      ...inner.flatMap((e) => (e.kind === 'tool' && e.call.output !== null ? [{ id: e.call.id, name: e.call.name, result: { output: e.call.output, isError: e.call.isError } }] : [])),
     ];
     for (const c of calls) {
-      const shown = shownOf(c.name, c.input, c.result);
+      const shown = shownOf(c.name, c.result);
       if (!shown) continue;
       shownLines.delete(shownKey(shown));
       shownLines.set(shownKey(shown), { kind: 'shown', id: `shown-${c.id}`, shown });

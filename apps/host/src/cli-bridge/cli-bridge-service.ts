@@ -3,7 +3,7 @@ import { OPEN_CHAT_ASK } from '@idx/protocol/config';
 import type { OpenChatOutcome } from '../open-chat.js';
 import { INCIDENTS, type IncidentKind } from '@idx/protocol/config-incidents';
 import type { IncidentService } from '../incidents/incident-service.js';
-import { billedPerToken, AGENT_CHOICE_LABEL, CLI_BRIDGE, COMPOSER, DEFAULT_PROFILE_ID, FILES, FILE_ERRORS, PRODUCT_NAME, PROTOCOL_VERSION, SIDEBAR_LAYOUT, UNITS, bypassConfirmedFor, phoneStartMode, type AgentChoice } from '@idx/protocol/config';
+import { billedPerToken, AGENT_CHOICE_LABEL, AGENT_SHOWN, CLI_BRIDGE, COMPOSER, DEFAULT_PROFILE_ID, FILES, FILE_ERRORS, PRODUCT_NAME, PROTOCOL_VERSION, SIDEBAR_LAYOUT, UNITS, bypassConfirmedFor, phoneStartMode, type AgentChoice } from '@idx/protocol/config';
 import {
   CONTROL_COPY, CONTROL_GROUP_IDS, CONTROL_GROUPS, CONTROL_LIMITS as L, CONTROL_SETTINGS, ORCH_MCP, PERSON_ONLY, PROJECT_MEMORY, SCOPED_COPY, SCOPED_REFUSED_TOOLS, controlChatState, stricterMode, MODE_STRICTNESS, NO_RUNNING, fullRunning,
   type ChatRunning, type ChatRunningFull, type ControlGroup, type SettingRow,
@@ -1739,7 +1739,8 @@ export class CliBridge {
       ...(text !== undefined ? { text } : {}),
     });
     if (!out.ok) throw new ControlError('failed', out.error ?? PANES_DRIVE.copy.noAnswer);
-    return { tabId: out.tabId ?? null, url: out.url ?? null, title: out.title ?? null, ...(out.text ? { text: out.text } : {}) };
+    // ticket 1948: the chat's line is read from this answer alone, since each agent stores a call's own arguments its own way.
+    return { tabId: out.tabId ?? null, url: out.url ?? null, title: out.title ?? null, ...(out.text ? { text: out.text } : {}), ...(op === 'open' ? { opened: true, projectId, note: await this.shownNote(caller) } : {}) };
   }
 
   // ── Files (ticket 1789): the Files panel's reads. Same host methods as the panel, so the same project jail, limits and plain reasons. Never writes. ──
@@ -1830,7 +1831,13 @@ export class CliBridge {
     const entry = siblings.entries.find((e) => e.path === path);
     if (!siblings.truncated && !entry) throw new ControlError('not_found', FILE_ERRORS.copy['not-found']);
     // ticket 1948: nothing opens by itself. The window draws an Open button under this answer from these fields.
-    return { projectId: id, path, dir: entry?.kind === 'dir', note: FILES.tools.copy.offered };
+    return { projectId: id, path, dir: entry?.kind === 'dir', note: await this.shownNote(caller) };
+  }
+
+  /** ticket 1948: where the person can act on what was offered. */
+  private async shownNote(caller: string | undefined): Promise<string> {
+    const chat = caller ? await this.session(caller).catch(() => undefined) : undefined;
+    return chat ? (chat.handoff ? AGENT_SHOWN.told.terminal : AGENT_SHOWN.told.chat) : AGENT_SHOWN.told.noChat;
   }
 
   private async callerProject(caller: string | undefined): Promise<string | null> {

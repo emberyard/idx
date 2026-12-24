@@ -195,7 +195,10 @@ export class BrowserManager {
   private startUrl = '';
   setPrefs(p: { searchUrl: string; startUrl: string }): void { this.searchTemplate = p.searchUrl; this.startUrl = p.startUrl; }
 
-  /** ticket 1948: the page an agent opened last in each project (behind the person's own tab). Gone once the person picks a tab. */
+  /**
+   * ticket 1948: the page an agent opened last in each project (behind the person's own tab). Its reads, clicks and typing stay on it whatever
+   * the person picks; once it is closed they fail, never landing on the tab in front.
+   */
   private readonly agentTab = new Map<string, string>();
 
   /** A new tab: on the start page unless given an address. `front: false` opens it behind the tab the person is on. */
@@ -249,7 +252,6 @@ export class BrowserManager {
   activate(tabId: string): void {
     const t = this.tabs.get(tabId);
     if (!t) return;
-    this.agentTab.delete(t.projectId);
     this.active.set(t.projectId, tabId);
     this.sync(t.projectId);
     this.emit(t.projectId);
@@ -499,9 +501,7 @@ export class BrowserManager {
       const t = this.tabs.get(tabId);
       return t && t.projectId === projectId ? t : undefined;
     }
-    const driven = this.tabs.get(this.agentTab.get(projectId) ?? '');
-    if (driven) return driven;
-    const id = this.active.get(projectId);
+    const id = this.agentTab.get(projectId) ?? this.active.get(projectId);
     return id ? this.tabs.get(id) : undefined;
   }
 
@@ -683,6 +683,7 @@ export class BrowserManager {
   destroyProject(projectId: string): void {
     for (const id of [...(this.order.get(projectId) ?? []), ...this.viewersOf(projectId)]) this.closeTab(id);
     this.order.delete(projectId);
+    this.agentTab.delete(projectId);
     this.placement.delete(projectId);
     this.recent.delete(projectId);
     this.persist();

@@ -719,7 +719,7 @@ describe('drive', () => {
     const { bm } = setup();
     const none = await bm.drive(ask({ op: 'read' }));
     expect(none.ok).toBe(false);
-    expect(none.error).toContain('No browser tab');
+    expect(none.error).toContain('not open');
   });
   it('IDX-1360 (L3-4): a tab a page moved elsewhere is saved as page-reached and restored without the owner\'s rights; the owner\'s own address is not', () => {
     const { bm, views, persisted } = setup();

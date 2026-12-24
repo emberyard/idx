@@ -2708,7 +2708,7 @@
           "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
         },
         "tabId": {
-          "description": "A tab from an earlier answer. Empty means the page you opened last, else the tab in front.",
+          "description": "A tab from an earlier answer. Empty means the page you opened last; the tab in front only if you opened none.",
           "type": "string",
           "minLength": 1,
           "maxLength": 128

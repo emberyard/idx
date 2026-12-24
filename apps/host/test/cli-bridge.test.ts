@@ -1,4 +1,4 @@
-import { CLI_BRIDGE, FILES, FILE_ERRORS } from '@idx/protocol/config';
+import { AGENT_SHOWN, CLI_BRIDGE, FILES, FILE_ERRORS } from '@idx/protocol/config';
 import { OPEN_CHAT_ASK } from '@idx/protocol/config';
 import { LEAD, isLeadGate } from '@idx/protocol/config-lead';
 import { CONTROL_COPY, CONTROL_GROUPS, CONTROL_LIMITS as L, CONTROL_SETTINGS, ORCH_MCP, PERSON_ONLY, PROJECT_MEMORY, SCOPED_COPY, type ControlGroup } from '@idx/protocol/config-control';
@@ -2328,7 +2328,7 @@ describe('ticket 1789: a chat reads what the Files panel shows (list a folder, r
     await err(as('s1', 'idx_file_read', { path: '' }), 'bad_input');
   });
   it('offers a file or a folder: answers what the chat\'s Open button needs, and only for a path that exists', async () => {
-    expect(await ok(as('s1', 'idx_file_reveal', { path: 'src/a.ts' }))).toMatchObject({ projectId: P1, path: 'src/a.ts', dir: false, note: FILES.tools.copy.offered });
+    expect(await ok(as('s1', 'idx_file_reveal', { path: 'src/a.ts' }))).toMatchObject({ projectId: P1, path: 'src/a.ts', dir: false, note: AGENT_SHOWN.told.chat });
     expect(await ok(as('s1', 'idx_file_reveal', { path: 'src' }))).toMatchObject({ path: 'src', dir: true });
     await err(as('s1', 'idx_file_reveal', { path: 'src/zzz.ts' }), 'not_found');
   });

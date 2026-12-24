@@ -128,7 +128,7 @@ export const CONTROL_TOOLS: readonly ControlTool[] = [
     path: z.string().min(1).max(FILES.tools.pathMax).describe('A file, relative to the project folder.'),
     maxChars: z.number().int().min(1).max(FILES.tools.readMaxChars).optional().describe(`Most characters to return (default ${FILES.tools.readDefaultChars}, at most ${FILES.tools.readMaxChars}).`),
   }),
-  t('idx_file_reveal', 'read', 'read', true, 'Offer a file to open', 'Put a line in this chat with an Open button for this file or folder, so the person can see what you mean. Nothing opens or changes until they click it.', {
+  t('idx_file_reveal', 'read', 'read', true, 'Offer a file to open', 'Offer this file or folder to the person, so they can see what you mean. Nothing opens or changes until they click; the answer says where they can.', {
     projectId: projectId.optional().describe("A project id. Empty means this chat's project."),
     path: z.string().min(1).max(FILES.tools.pathMax).describe('A file or folder, relative to the project folder.'),
   }),
