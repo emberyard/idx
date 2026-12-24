@@ -399,7 +399,7 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
       // ticket 1953: a new chat lists every agent here; a started chat keeps its own (or lists the hand-off target).
       if (handoff ? groupKey(g) !== handoffAgent : chatId !== null && !g.accounts.some((a) => a.id === currentId)) continue;
       taken.add(v.id);
-      out.push({ key: groupKey(g), label: isLocalAccount(v.profile) ? C.localGroup : g.accounts.length > 1 ? agentAccountName(v.cliName, v.short ?? v.label, ' \u00b7 ') : g.name, local: isLocalAccount(v.profile), account: v, extra: [], mark: v });
+      out.push({ key: groupKey(g), label: isLocalAccount(v.profile) ? C.localGroup : g.accounts.filter((a) => !isLocalAccount(a.profile)).length > 1 ? agentAccountName(v.cliName, v.short ?? v.label, ' \u00b7 ') : g.name, local: isLocalAccount(v.profile), account: v, extra: [], mark: v });
     }
     // Local sources that are not an agent's view: one group "On this Mac" (never in a started chat of another account).
     if (chatId === null) {
