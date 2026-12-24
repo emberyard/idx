@@ -101,7 +101,7 @@ export class MessageLedger {
     };
     if (!have) {
       const day = localDay(r.ts);
-      const p = estimateMicros({ model: t.model, day, in: t.in, out: t.out, cacheWrite: t.cw, cacheWrite1h: t.cw1, cacheRead: t.cr });
+      const p = estimateMicros({ model: t.model, day, in: t.in, out: t.out, cacheWrite: t.cw, cacheWrite1h: t.cw1, cacheRead: t.cr, wholeTurn: r.includesHelpers });
       this.#insert.run(r.key, r.ts, day, r.agent, r.accountId ?? null, r.plan ?? null, t.model, t.in, t.out, t.cw, t.cw1, t.cr, r.source,
         r.chatId ?? null, r.outsideKey ?? null, r.projectId ?? null, r.workItemId ?? null, r.role ?? 'main', r.helperId ?? null, r.includesHelpers ? 1 : 0,
         p.micros, p.version, p.flag, this.d.now());
@@ -122,7 +122,7 @@ export class MessageLedger {
       && merged.outside === have.outside_key && merged.project === have.project_id && merged.work === have.work_item_id && merged.role === have.role
       && merged.helper === have.helper_id && merged.inc === have.includes_helpers;
     if (unchanged) return false;
-    const p = estimateMicros({ model: merged.model, day: have.day, in: merged.in, out: merged.out, cacheWrite: merged.cw, cacheWrite1h: merged.cw1, cacheRead: merged.cr });
+    const p = estimateMicros({ model: merged.model, day: have.day, in: merged.in, out: merged.out, cacheWrite: merged.cw, cacheWrite1h: merged.cw1, cacheRead: merged.cr, wholeTurn: merged.inc === 1 });
     this.#update.run(merged.model, merged.in, merged.out, merged.cw, merged.cw1, merged.cr, merged.account, merged.plan, merged.chat, merged.outside, merged.project,
       merged.work, merged.role, merged.helper, merged.inc, p.micros, p.version, p.flag, have.id);
     return false;
@@ -135,6 +135,24 @@ export class MessageLedger {
   dropTurnRows(chatId: string, upToTs: number): number {
     this.#revision++; this.#deletes++;
     try { return this.d.db.prepare("DELETE FROM usage_messages WHERE chat_id = ? AND source = 'app' AND includes_helpers = 1 AND dedupe_key LIKE 'app:claude-turn:%' AND ts <= ?").run(chatId, upToTs).changes; } catch { return 0; }
+  }
+
+  /**
+   * Prices again the replies with an id in (lo, hi] that hold another price version: only the estimate, its version and its flag change, never
+   * a token. The rollup's triggers carry the change into its sums. Returns how many rows changed version.
+   */
+  reprice(lo: number, hi: number): number {
+    const rows = this.d.db.prepare('SELECT * FROM usage_messages WHERE id > ? AND id <= ? AND price_version IS NOT ?').all(lo, hi, USAGE_PRICES.version) as Row[];
+    if (rows.length === 0) return 0;
+    const set = this.d.db.prepare('UPDATE usage_messages SET est_micros = ?, price_version = ?, price_flag = ? WHERE id = ?');
+    this.d.db.transaction(() => {
+      for (const r of rows) {
+        const p = estimateMicros({ model: r.model, day: r.day, in: r.in_tokens, out: r.out_tokens, cacheWrite: r.cache_write_tokens, cacheWrite1h: r.cache_write_1h_tokens, cacheRead: r.cache_read_tokens, wholeTurn: r.includes_helpers === 1 });
+        set.run(p.micros, p.version, p.flag, r.id);
+      }
+    })();
+    this.#revision++;
+    return rows.length;
   }
 
   /** Counts every write and reset; a kept answer is valid only while this has not moved. */
@@ -279,6 +297,7 @@ export class MessageLedger {
       case 'unknown_model': return USAGE_LEDGER_STORE.copy.unknownModel;
       case 'before_price_date': return USAGE_LEDGER_STORE.copy.beforePriceDate;
       case 'floor': return USAGE_LEDGER_STORE.copy.floor;
+      case 'family_estimate': return USAGE_LEDGER_STORE.copy.familyEstimate;
       default: return null;
     }
   }

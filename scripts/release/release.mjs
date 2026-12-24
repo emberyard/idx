@@ -403,6 +403,10 @@ export async function main(argv) {
       if (!o.dry) { const r = spawnSync(c, a, { cwd: root, stdio: 'inherit' }); if (r.status !== 0) throw new Error(`${c} ${a.join(' ')} failed (the bump is left uncommitted on ${nm.branch})`); }
     }
 
+    // IDX-1985: a new or changed model price shows here. It never stops a release (a page that moved would).
+    say('node scripts/check-prices.mjs');
+    if (!o.dry) spawnSync('node', ['scripts/check-prices.mjs'], { cwd: root, stdio: 'inherit' });
+
     step(5, 'commit, push, pull request');
     const message = `${nm.title}\n\nVersion bump ${previous} -> ${o.version} by scripts/release/release.mjs.\n`;
     say(`git add -A && git commit -m "${nm.title}"`);
