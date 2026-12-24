@@ -60,14 +60,14 @@ export function isProjectBusy(s: IdxState, projectId: string): Busy {
   if (busySnap.map.has(projectId)) return busySnap.map.get(projectId) ?? null;
   const value: Busy = waitingCount(s, [projectId]) > 0 ? 'needs_you'
     : ofProject(s.sessions, projectId).some((x) => isRunning(s, x) && !isTryLane(x.id)) ? 'working'
-    : s.attention.some((a) => a.projectId === projectId && a.kind === 'done') ? 'done'
+    : s.attention.some((a) => a.projectId === projectId && a.kind === 'done' && !a.seen) ? 'done'
     : null;
   busySnap.map.set(projectId, value);
   return value;
 }
 
 /** ticket 416: a chat whose last reply has not been looked at (the host keeps a `done` attention item until it has). */
-export const isUnread = (s: Pick<IdxState, 'attention'>, sessionId: string): boolean => s.attention.some((a) => a.sessionId === sessionId && a.kind === 'done');
+export const isUnread = (s: Pick<IdxState, 'attention'>, sessionId: string): boolean => s.attention.some((a) => a.sessionId === sessionId && a.kind === 'done' && !a.seen);
 
 // ---- ticket 108/110: one kind of place. A project is a folder with chats; a sandbox is a project whose folder the app owns. ----
 
@@ -501,7 +501,7 @@ export function chatSections(chats: readonly Session[], s: WaitFacts, current: s
   const listed = rest.filter((x) => !isParked(x));
   // ticket 925: a chat with a reply you have not read is listed too: the project's tab and folded row show its dot, so the row carrying the same
   // dot must be on screen (it was past the cap, behind See more, and the tab lit up with nothing beside it).
-  const unread = new Set(s.attention.filter((a) => a.kind === 'done').map((a) => a.sessionId));
+  const unread = new Set(s.attention.filter((a) => a.kind === 'done' && !a.seen).map((a) => a.sessionId));
   const must = (x: Session) => x.id === current || calls(x) || unread.has(x.id) || opts.keep?.has(x.id) === true;
   let room = Math.max(0, opts.cap + (opts.extra ?? 0) - listed.filter(must).length);
   const active: Session[] = [];

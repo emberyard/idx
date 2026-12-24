@@ -999,7 +999,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     look: (id) => {
       try {
         const s = sessions.get(id);
-        return s.archived ? null : { status: s.status, projectId: s.projectId, unread: attention.list().some((a) => a.sessionId === id && a.kind === 'done') };
+        return s.archived ? null : { status: s.status, projectId: s.projectId, unread: attention.list().some((a) => a.sessionId === id && a.kind === 'done' && !a.seen) };
       } catch { return null; }
     },
     holding: (id) => {

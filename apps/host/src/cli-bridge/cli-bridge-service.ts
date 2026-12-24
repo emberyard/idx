@@ -53,7 +53,7 @@ export interface CliBridgeDeps {
   settings: { get(): HostSettings; set(patch: Partial<HostSettings>): HostSettings; reset?(keys: Array<keyof HostSettings>): HostSettings };
   projects: { list(): Array<{ id: string; name: string }> };
   sessions: { list(): Array<{ id: string; projectId: string; title: string; status: string; kind?: string }> };
-  attention: { list(): Array<{ sessionId: string; projectId: string; kind: string; since: number }> };
+  attention: { list(): Array<{ sessionId: string; projectId: string; kind: string; since: number; seen?: boolean | undefined }> };
   /** Spend today and this month, or null when usage is not recorded. */
   spend?: (() => { dayUsd: number; monthUsd: number } | null) | undefined;
   version: string;
@@ -494,7 +494,7 @@ export class CliBridge {
       chats: sessions.length,
       working: sessions.filter((s) => s.status === 'working').length,
       needYou: waiting.length,
-      newReplies: this.d.attention.list().filter((a) => a.kind === 'done').length,
+      newReplies: this.d.attention.list().filter((a) => a.kind === 'done' && !a.seen).length,
       needYouList: needs,
       usage: spend ? { todayUsd: spend.dayUsd, monthUsd: spend.monthUsd } : null,
     };

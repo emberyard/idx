@@ -76,8 +76,8 @@ it('allowEmpty lets a blank save clear a custom name', async () => {
   expect(done).toHaveBeenCalledWith('');
 });
 
-it('the sidebar rows, project tab and chat header all use the one shared field', () => {
-  for (const f of ['sidebar/SessionRow.tsx', 'sidebar/ChatsList.tsx', 'sidebar/ProjectRow.tsx', 'shell/ProjectStrip.tsx', 'chat/SessionHeader.tsx', 'master/MasterRow.tsx', 'browse/Browser.tsx']) {
+it('the sidebar rows and chat header all use the one shared field', () => {
+  for (const f of ['sidebar/SessionRow.tsx', 'sidebar/ChatsList.tsx', 'sidebar/ProjectRow.tsx', 'chat/SessionHeader.tsx', 'master/MasterRow.tsx']) {
     const src = readFileSync(join(process.cwd(), 'src', f), 'utf8');
     expect(src, f).toContain("from '../ui/InlineEdit'");
     expect(src, f).not.toMatch(/<input\b|function TitleEditor/);

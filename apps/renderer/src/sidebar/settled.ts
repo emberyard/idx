@@ -50,7 +50,7 @@ export function settleFacts(st: St, marks: Readonly<Record<string, TurnMark>>, m
   const front = frontSessionIds(st);
   return {
     waiting: new Set(waitingChats(st).map((w) => w.sessionId)),
-    unread: new Set(st.attention.filter((a) => a.kind === 'done').map((a) => a.sessionId)),
+    unread: new Set(st.attention.filter((a) => a.kind === 'done' && !a.seen).map((a) => a.sessionId)),
     front, snoozed: new Set(Object.keys(st.snoozes)), marks, merged, now,
   };
 }
