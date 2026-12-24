@@ -219,7 +219,7 @@ function QueuedBubble({ item, sessionId, enter }: { item: UserItem; sessionId: s
           move((liveReorder.moved() ? liveReorder.result() : null) ?? (side(e) === 'above' ? { before: item.id } : { after: item.id }), from.id);
         },
       } : {})}>
-      <div data-bubble data-queued-bubble data-testid="user-message" className="flex min-w-0 max-w-bubble-max flex-col gap-2 break-words rounded-xl border border-border bg-muted px-3 py-2 text-read text-foreground">
+      <div data-bubble data-queued-bubble data-testid="user-message" className="flex min-w-0 max-w-bubble-max flex-col gap-2 break-words rounded-xl bg-message px-4 py-2.5 text-read text-muted-foreground">
         <BubbleAttachments paths={item.images} names={item.imageNames} held={item.held === true} />
         <SentText text={item.text} muted />
         <PromptNote note={item.note} tone={item.noteTone} held={item.held === true} />

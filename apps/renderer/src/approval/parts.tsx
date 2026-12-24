@@ -156,7 +156,7 @@ export function PermissionBody({ permission }: { permission: Permission }) {
     <>
       {description ? <p className="mt-1 text-sm text-muted-foreground">{description}</p> : null}
       {/* The whole command wraps in the page. A max-height here was a second scrollbar inside the transcript. */}
-      <div data-command className="mt-2 whitespace-pre-wrap wrap-anywhere rounded-md bg-well px-3 py-2 type-code text-well-foreground">
+      <div data-command className="mt-2 whitespace-pre-wrap wrap-anywhere rounded-md border border-well-border bg-well px-3 py-2 type-code text-well-foreground">
         {toolSummary(tool, input)}
       </div>
     </>

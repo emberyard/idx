@@ -1,5 +1,5 @@
 import { CHAT_WIDTH, LAYOUT, type ChatWidthId } from '#config';
-import { size } from '@idx/tokens';
+import { size, text } from '@idx/tokens';
 import { autoSize, scaleOf } from '../display/displayScale';
 import { preload } from '../host/preload';
 import { readingColumnPx } from './readingFrame';
@@ -29,16 +29,19 @@ export function effectiveChatWidth(width: ChatWidth, windowPx: number): ChatWidt
 /** The longest line of answer text at every chat width (the `prose-measure` token, in em of the text). */
 const PROSE = 'var(--idx-size-prose-measure)';
 
+/** Auto's line in em of the answer text, from the config cap (a `ch` is wider than a letter, ticket 1485). */
+const AUTO_LINE_EM = Math.floor(CHAT_WIDTH.autoMaxLineChars / CHAT_WIDTH.charsPerEm);
+
 /** The CSS variables the chat column carries for a drawn width. `cqw` is the chat column (`@container` in ChatView). */
 export function chatWidthVars(drawn: ChatWidthDrawn | 'auto'): Record<string, string> {
   const g = 'var(--idx-size-gutter)';
   // The whole column (gutters included) never passes the region less one 24 px margin on each side.
   const fit = (col: string): string => `calc(min(${col}, 100cqw - ${2 * COLUMN_MARGIN}px) - 2 * ${g})`;
-  // Auto uses the room the chat really has (the chat region shrinks when Details or panes are open): clamp(820, 62% of it, 1200). Prose keeps at most autoMaxLineChars characters a line.
+  // Ticket 1899: in Auto the column IS the text line (autoMaxLineChars characters: 720 px at 16 px text, 765 at 17), so your message, the answer and the message
+  // box end at one edge at every window size. Only a table or code block that needs it grows right, up to clamp(820, 62% of the chat region, 1200).
   if (drawn === 'auto') {
-    const measure = fit(`clamp(${CHAT_WIDTH.autoMin}px, ${CHAT_WIDTH.autoShare}cqw, ${CHAT_WIDTH.autoMax}px)`);
-    // ticket 1485: the prose line is set in em from the config cap (a `ch` is wider than a letter), so Auto never passes autoMaxLineChars.
-    return { '--chat-measure': measure, '--chat-prose': `${Math.floor(CHAT_WIDTH.autoMaxLineChars / CHAT_WIDTH.charsPerEm)}em`, '--chat-block': measure };
+    const measure = `min(${AUTO_LINE_EM} * var(--idx-text-read), 100cqw - ${2 * COLUMN_MARGIN}px - 2 * ${g})`;
+    return { '--chat-measure': measure, '--chat-prose': measure, '--chat-block': fit(`clamp(${CHAT_WIDTH.autoMin}px, ${CHAT_WIDTH.autoShare}cqw, ${CHAT_WIDTH.autoMax}px)`) };
   }
   if (drawn === 'standard') return { '--chat-measure': fit(`${CHAT_WIDTH.autoMin}px`), '--chat-prose': PROSE, '--chat-block': fit(`${CHAT_WIDTH.autoMin}px`) };
   // Wide: up to 1400 px of column (code, tables and diffs get the room; the answer line stays at its prose measure).
@@ -47,10 +50,10 @@ export function chatWidthVars(drawn: ChatWidthDrawn | 'auto'): Record<string, st
   return { '--chat-measure': fill, '--chat-prose': PROSE, '--chat-block': fill };
 }
 
-/** The column in CSS px (gutters included) that Auto draws for a chat region `regionPx` wide: clamp(820, 62%, 1200), never past the region less 24 px each side. */
-export function autoColumnPx(regionPx: number, drawn: 'auto' | 'standard' | 'wide' = 'auto'): number {
-  const top = drawn === 'wide' ? CHAT_WIDTH.wideMax : drawn === 'standard' ? CHAT_WIDTH.autoMin : CHAT_WIDTH.autoMax;
-  const want = drawn === 'standard' ? CHAT_WIDTH.autoMin : Math.min(top, Math.max(CHAT_WIDTH.autoMin, (regionPx * CHAT_WIDTH.autoShare) / 100));
+/** The column in CSS px (gutters included) drawn for a chat region `regionPx` wide: Auto one text line of `readPx` text, Standard 820, Wide clamp(820, 62%, 1400); never past the region less 24 px each side. */
+export function autoColumnPx(regionPx: number, drawn: 'auto' | 'standard' | 'wide' = 'auto', readPx: number = Number.parseFloat(text.read[0])): number {
+  const want = drawn === 'auto' ? AUTO_LINE_EM * readPx + 2 * Number.parseFloat(size.gutter)
+    : drawn === 'standard' ? CHAT_WIDTH.autoMin : Math.min(CHAT_WIDTH.wideMax, Math.max(CHAT_WIDTH.autoMin, (regionPx * CHAT_WIDTH.autoShare) / 100));
   return Math.min(want, regionPx - 2 * COLUMN_MARGIN);
 }
 const COLUMN_MARGIN = 24;

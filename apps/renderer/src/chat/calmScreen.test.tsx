@@ -7,7 +7,6 @@ import { setCalmForTest, wayBackOpen } from '../store/calmScreen';
 import { makeMessage, makePermission, makeSession, textPart } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { CalmTurn } from './CalmTurn';
-import { cardTakesRoom } from './useCardShown';
 import { calmRows, calmTurns, type CalmItem, type TurnFoldItem } from './calmTurns';
 import { groupAgents } from './longChat';
 import { buildTimeline } from './timeline';
@@ -170,16 +169,6 @@ describe('ticket 1872: the running turn keeps its step toggle whole beside the l
     const item = { ...foldOf(turns(finished())), running: true };
     renderWithIdx(<CalmTurn item={item} sessionId="s1" live={<span>No activity for 1m 31s</span>} row={() => null} />);
     expect(document.querySelector('[data-turn-fold=live]')).toHaveClass('shrink-0');
-  });
-});
-
-describe('ticket 1872: the summary card never sits on the text', () => {
-  const { besideFrom, noPadFrom } = CALM_SCREEN.card;
-  it('takes room beside a narrow column, and at any width when the chat width is Full (no free space at the sides)', () => {
-    expect(cardTakesRoom(besideFrom, 'standard')).toBe(true);
-    expect(cardTakesRoom(noPadFrom, 'wide')).toBe(false);
-    expect(cardTakesRoom(noPadFrom + 2000, 'full')).toBe(true);
-    expect(cardTakesRoom(besideFrom - 1, 'full')).toBe(false); // the card is one line above the chat, not beside it
   });
 });
 

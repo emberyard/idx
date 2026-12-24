@@ -95,7 +95,7 @@ function ScreenBits() {
         </div>
       </Section>
       <Section name="composer">
-        <div className="composer-surface" data-in-chat>
+        <div className="composer-surface">
           <textarea readOnly aria-label="Message" value={`Please look at ${LONG} and ${PATH}`} className="field-sizing-content min-h-[calc(var(--idx-size-spacing)*12.5)] w-full resize-none bg-transparent px-4 pt-5 text-read text-foreground outline-none" />
         </div>
       </Section>
