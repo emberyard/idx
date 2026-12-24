@@ -223,14 +223,14 @@ function FailedLine({ wait }: { wait: WaitingChat }) {
   );
 }
 
-export function ActionLine({ wait, nested }: { wait: WaitingChat; nested: boolean }) {
+export function ActionLine({ wait, nested, under = false }: { wait: WaitingChat; nested: boolean; /** ticket 1894: the row hangs under a chat, one 16 px step inside its list. */ under?: boolean }) {
   const actions = useActions();
   const stopped = useIdx((s) => isChatStopped(s, wait.sessionId));
   const open = useCallback(() => void actions.openChat(wait.projectId, wait.sessionId), [actions, wait.projectId, wait.sessionId]);
   const kind = useMemo(() => needsKind(wait, new Set<string>()), [wait]);
   const p = wait.requests[0];
   // The block starts at the title's left edge (`--ps`); the guide line hangs from the status mark, which sits under the agent mark.
-  const level = nested ? '[--ps:calc(var(--spacing-tree-indent)*2+2rem)]' : '[--ps:calc(var(--spacing-tree-indent)+2rem)]';
+  const level = under ? '[--ps:3rem]' : nested ? '[--ps:calc(var(--spacing-tree-indent)*2+2rem)]' : '[--ps:calc(var(--spacing-tree-indent)+2rem)]';
   let line: React.ReactNode;
   if (stopped && kind !== 'error') line = <OpenLine lead={C.asks} text={C.stopped} kind="stopped" open={open} />;
   else if ((kind === 'tool' || kind === 'edit') && p) line = <ToolLine permission={p} edit={kind === 'edit'} wait={wait} />;

@@ -3,7 +3,7 @@ import type {
   SDKSystemMessage, SDKUserMessage, SDKUserMessageReplay, SlashCommand,
 } from '@anthropic-ai/claude-agent-sdk';
 import type { DriverMessage, InitInfo, Part } from '@idx/protocol/driver';
-import { CHECKLIST } from '@idx/protocol/config';
+import { CHECKLIST, SCHEDULED_WORK } from '@idx/protocol/config';
 import { ActivityMapper, type ActivityEvent } from './activity.js';
 
 export type MapperEvent =
@@ -56,13 +56,28 @@ export function stringifyToolOutput(content: unknown): string {
 }
 
 /**
- * ticket 243: the structured result of a task tool (sdk-tools.d.ts TaskCreateOutput `{ task }`, TaskGetOutput `{ task }`, TaskListOutput
- * `{ tasks }`), kept so the checklist never has to parse prose. By shape, not by tool name; small objects only.
+ * The structured results kept on a `tool_result` part, by tool name (sdk-tools.d.ts): only the listed fields, and only when small.
+ * To keep another tool's result, add a row. ticket 243: a task result (`{ task }` / `{ tasks }`) is kept whole, whatever the tool is named,
+ * so the checklist never has to parse prose.
  */
-export function taskFacts(toolUseResult: unknown): unknown {
-  if (!isObj(toolUseResult) || !('task' in toolUseResult || 'tasks' in toolUseResult)) return undefined;
+export const KEPT_RESULTS: Readonly<Record<string, readonly string[]>> = {
+  [SCHEDULED_WORK.tools.create]: ['id', 'humanSchedule', 'recurring', 'nextFireAt', 'maxAgeMs'],
+  [SCHEDULED_WORK.tools.remove]: ['id', 'endedLoopWakeup'],
+  [SCHEDULED_WORK.tools.list]: ['jobs'],
+  [SCHEDULED_WORK.tools.wakeup]: ['scheduledFor', 'clampedDelaySeconds', 'stopped'],
+};
+/** Fields kept of each row of a kept list (`CronList { jobs }`): never the prompt, which can be long. */
+const KEPT_ROW_FIELDS: readonly string[] = ['id', 'cron', 'humanSchedule', 'recurring', 'nextFireAt'];
+const pick = (from: Obj, fields: readonly string[]): Obj => Object.fromEntries(fields.flatMap((f) => (from[f] === undefined ? [] : [[f, from[f]]])));
+
+export function keptResult(name: string | undefined, toolUseResult: unknown): unknown {
+  if (!isObj(toolUseResult)) return undefined;
+  const fields = name !== undefined && Object.hasOwn(KEPT_RESULTS, name) ? KEPT_RESULTS[name] : undefined;
+  if (!fields && !('task' in toolUseResult || 'tasks' in toolUseResult)) return undefined;
+  const kept = fields ? pick(toolUseResult, fields) : toolUseResult;
+  if (fields && Array.isArray(kept.jobs)) kept.jobs = kept.jobs.map((j: unknown) => (isObj(j) ? pick(j, KEPT_ROW_FIELDS) : j));
   try {
-    return JSON.stringify(toolUseResult).length <= CHECKLIST.dataMaxChars ? toolUseResult : undefined;
+    return JSON.stringify(kept).length <= CHECKLIST.dataMaxChars ? kept : undefined;
   } catch {
     return undefined;
   }
@@ -108,6 +123,8 @@ export class TranscriptMapper {
   readonly #activity: ActivityMapper;
   /** A subagent's assistant messages, by message.id, growing block by block (persisted as they grow). */
   readonly #subOpen = new Map<string, DriverMessage>();
+  /** Tool calls still waiting for a result that `KEPT_RESULTS` reads by name. */
+  readonly #keptNames = new Map<string, string>();
 
   constructor(sessionId: string, now: () => number) {
     this.#sessionId = sessionId;
@@ -168,6 +185,7 @@ export class TranscriptMapper {
       const part = blockToPart(block);
       if (part === undefined) continue;
       added.push(part);
+      if (part.type === 'tool_use') this.#noteKept(part.id, part.name);
       if (part.type === 'tool_use') { extra.push({ kind: 'toolUse', id: part.id, name: part.name, input: part.input }); this.#activity.workflowCall(part.id, part.name, part.input); }
       if (part.type === 'text') extra.push({ kind: 'assistantText', text: part.text });
     }
@@ -197,13 +215,17 @@ export class TranscriptMapper {
       const part = blockToPart(block);
       if (part === undefined || (part.type === 'thinking' && part.text.trim() === '')) continue;
       added.push(part);
-      if (part.type === 'tool_use') extra.push({ kind: 'toolUse', id: part.id, name: part.name, input: part.input, sub: true, parent });
+      if (part.type === 'tool_use') { this.#noteKept(part.id, part.name); extra.push({ kind: 'toolUse', id: part.id, name: part.name, input: part.input, sub: true, parent }); }
     }
     if (added.length === 0) return extra;
     const prev = this.#subOpen.get(id) ?? { id, sessionId: this.#sessionId, role: 'assistant', parts: [], ts: this.#now(), parentToolUseId: parent };
     const next: DriverMessage = { ...prev, parts: [...prev.parts, ...added] };
     this.#subOpen.set(id, next);
     return [{ kind: 'message', message: next }, ...extra];
+  }
+
+  #noteKept(id: string, name: string): void {
+    if (Object.hasOwn(KEPT_RESULTS, name)) this.#keptNames.set(id, name);
   }
 
   #toolResults(msg: SDKUserMessage): MapperEvent[] {
@@ -213,9 +235,11 @@ export class TranscriptMapper {
     if (blocks.length === 0) return [];
     const events: MapperEvent[] = parent === null ? this.flush() : [];
     for (const b of blocks) {
+      const data = blocks.length === 1 && !b.isError ? keptResult(this.#keptNames.get(b.id), msg.tool_use_result) : undefined;
+      this.#keptNames.delete(b.id);
       const message: DriverMessage = {
         id: `tool:${b.id}`, sessionId: this.#sessionId, role: 'tool', ts: this.#now(),
-        parts: [{ type: 'tool_result', id: b.id, output: b.output, isError: b.isError, ...(blocks.length === 1 && taskFacts(msg.tool_use_result) !== undefined ? { data: taskFacts(msg.tool_use_result) } : {}) }],
+        parts: [{ type: 'tool_result', id: b.id, output: b.output, isError: b.isError, ...(data === undefined ? {} : { data }) }],
         ...(parent === null ? {} : { parentToolUseId: parent }),
       };
       events.push({ kind: 'message', message });

@@ -25,7 +25,7 @@ import { IMAGE_LOAD_FAILED } from './ImageChip';
 import type { ToolCall } from './timeline';
 
 import {
-  bashExit, bashHeadline, bashOutput, bashTitle, bashWellText, failureReason, reasonInWellHead, isBackgroundBash, retryReason, editPairs, EDIT_TOOLS, formatElapsed, keyValues, matchCount, previewText, readRange, SEARCH_TOOLS,
+  bashExit, bashHeadline, bashOutput, bashTitle, failureReason, reasonInLastLines, isBackgroundBash, retryReason, editPairs, EDIT_TOOLS, formatElapsed, keyValues, matchCount, previewText, readRange, SEARCH_TOOLS,
   closeOpenFence, collapseRepeats, resultFormat, searchLinks, type StepStatus, stepElapsed, stepStatus, str, todos, toolSummary, toolTitle, toolUseError, isPastChatTool, pastChatLine, pastChatCount,
 } from './toolSteps';
 import { plural } from '../lib/format';
@@ -286,13 +286,16 @@ export function ResultMark({ result, className }: { result: StepResult; classNam
  * ticket 1599: an opened command step or job in three labelled parts: What ran (the command, once, as plain preformatted text: it never goes
  * through the Markdown renderer), Result (passed, failed with its exit code, or not known) and Last lines (the tail of what it printed).
  */
-export function StepParts({ command, result, code, reason, output, chipFor, unknownWhy = false }: { command: string | null; result: StepResult; code: number | null; reason?: string | null | undefined; output: string; chipFor?: ToolCall | undefined; unknownWhy?: boolean }) {
+export function StepParts({ command, result, code, reason, output, chipFor, unknownWhy = false, underHead = false }: { /** ticket 1895: the row above already says the result and its reason: what it printed comes first, then the command, each once. */ underHead?: boolean; command: string | null; result: StepResult; code: number | null; reason?: string | null | undefined; output: string; chipFor?: ToolCall | undefined; unknownWhy?: boolean }) {
   const resultText = result === 'passed' ? STEP_ROWS.result.passed : result === 'failed' ? STEP_ROWS.result.failed(code) : STEP_ROWS.result.unknown;
   const tail = output.trim() === '' ? '' : output.trimEnd();
   const label = 'mb-1 text-xs text-muted-foreground';
+  const ran = command ? <div data-part="what-ran"><OutputBlock label={STEP_ROWS.parts.whatRan} text={command} lines={QUIET_WORK.commandPreviewLines} /></div> : null;
+  const printed = tail.trim() !== '' ? <div data-part="last-lines"><OutputBlock label={STEP_ROWS.parts.lastLines} text={tail} fromEnd error={result === 'failed'} {...(chipFor ? { chipFor } : {})} lines={QUIET_WORK.stepWellLines} /></div> : null;
+  if (underHead && result !== 'unknown') return <div data-step-parts className="flex min-w-0 flex-col gap-2">{result === 'failed' ? <>{printed}{ran}</> : <>{ran}{printed}</>}</div>;
   return (
     <div data-step-parts className="flex min-w-0 flex-col gap-2">
-      {command ? <div data-part="what-ran"><OutputBlock label={STEP_ROWS.parts.whatRan} text={command} lines={QUIET_WORK.commandPreviewLines} /></div> : null}
+      {ran}
       <div data-part="result">
         <p className={label}>{STEP_ROWS.parts.result}</p>
         <p data-step-result={result} className={cn('type-ui', result === 'failed' ? 'text-danger-text' : 'text-foreground')}>
@@ -300,7 +303,7 @@ export function StepParts({ command, result, code, reason, output, chipFor, unkn
           {result === 'unknown' && unknownWhy ? <span className="text-muted-foreground">{` \u00b7 ${STEP_ROWS.result.unknownWhy}`}</span> : null}
         </p>
       </div>
-      {tail.trim() !== '' ? <div data-part="last-lines"><OutputBlock label={STEP_ROWS.parts.lastLines} text={tail} fromEnd error={result === 'failed'} {...(chipFor ? { chipFor } : {})} lines={QUIET_WORK.stepWellLines} /></div> : null}
+      {printed}
     </div>
   );
 }
@@ -352,7 +355,7 @@ export function ToolDetail({ call, status }: { call: ToolCall; status: StepStatu
     }
     const { result, code } = bashStepResult(call);
     // ticket 1599: What ran (once), Result, Last lines. No fold inside the open step.
-    return <StepParts command={(str(input, 'command') ?? '').trim() || null} result={result} code={code} reason={result === 'failed' ? failureReason(output) : null} output={out} chipFor={call} unknownWhy={isBackgroundBash(input)} />;
+    return <StepParts underHead command={(str(input, 'command') ?? '').trim() || null} result={result} code={code} reason={result === 'failed' ? failureReason(output) : null} output={out} chipFor={call} unknownWhy={isBackgroundBash(input)} />;
   }
   if (EDIT_TOOLS.includes(name)) return <div className="flex flex-col gap-2"><EditDiff name={name} input={input} panel={refOfCall(call)} />{err ? result : null}</div>;
   if (name === 'Read') return result ?? (call.images && call.images.length > 0 ? null : <p className="text-xs text-muted-foreground">{output === null ? 'Reading…' : 'Empty'}</p>);
@@ -580,8 +583,8 @@ export function ToolStep({ call, live, now }: { call: ToolCall; live: boolean; n
         ) : null}
       </div>
       {/* Closed, a failed step says why in one line; open, its well shows the output. ticket 1499: a failed step opens by itself, and when its
-          well's first lines are all script (the error sits behind Show more), the reason line stays so the error is on screen once. */}
-      {reason && (!open || !reasonInWellHead(bashWellText(call.input, call.output), reason, QUIET_WORK.stepWellLines, RENDERER.toolOutputPreviewChars)) ? <Truncate text={reason} data-failure-reason className={cn('mb-1 block text-xs text-error-foreground', STEP_GRID.body)} /> : null}
+          last lines do not hold the error, the reason line stays so the error is on screen once. */}
+      {reason && (!open || !reasonInLastLines(bashOutput(call.output), reason, QUIET_WORK.stepWellLines, RENDERER.toolOutputPreviewChars)) ? <Truncate text={reason} data-failure-reason className={cn('mb-1 block text-xs text-error-foreground', STEP_GRID.body)} /> : null}
       <ToolImages call={call} />
       {/* What the step opens starts on the label column: a command and its output in one well, a diff, a list of links. */}
       <Disclosure open={open}><div {...fold.panelProps} data-step-output className={cn('mb-1 mt-0.5 min-w-0', STEP_GRID.body)}><ToolDetail call={call} status={status} /></div></Disclosure>

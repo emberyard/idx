@@ -11,7 +11,7 @@ import { JiraCard } from './JiraCard';
 import { McpServers } from './McpServers';
 import { PageActions } from './pages/headSlot';
 import { PastChatsToolsCard } from './RecallToolsRow';
-import { NumberRow, Section, Sections } from './row';
+import { NumberRow, Section, Sections, SwitchRow } from './row';
 import { ToolboxCard } from './Toolbox';
 
 /**
@@ -37,6 +37,7 @@ export function Connections() {
       <ToolboxCard />
       <Section name={LEAD.workersTitle} title={LEAD.workersTitle}>
         <NumberRow k="workersAtOnce" min={LEAD.capMin} max={LEAD.capMax} />
+        <SwitchRow k="tellLeadAboutWorkers" />
       </Section>
       <PastChatsToolsCard />
     </Sections>

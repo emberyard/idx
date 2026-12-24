@@ -315,6 +315,7 @@ export function storeSources(client: HostClient, store: IdxStore): Array<() => v
     read('profiles', () => client.call('profile.list', {}), (list) => set((s) => profilesPatch(s, list))),
     read('snoozes', () => client.call('snooze.list', {}), (list) => set({ snoozes: snoozeMap(list) })),
     read('limit-resume', () => client.call('limitResume.list', {}), (list) => set({ resumeAt: Object.fromEntries(list.map((x) => [x.sessionId, x])) })),
+    read('passing-retry', () => client.call('passingRetry.list', {}), (list) => { if (Array.isArray(list)) set({ retryAt: Object.fromEntries(list.map((x) => [x.sessionId, x.at])) }); }),
     read('live-chats', () => client.call('session.liveIds', {}), (ids) => { if (Array.isArray(ids)) set({ live: Object.fromEntries(ids.map((id) => [id, true as const])), liveKnown: true }); }),
     read('chat-agents', () => client.call('chatAgents.list', {}), (items) => { if (Array.isArray(items)) set({ chatAgents: chatAgentsMap(items) }); }),
     // Who has what open.
@@ -460,6 +461,7 @@ export async function hydrate(client: HostClient, store: IdxStore): Promise<() =
     // Ticket 1384: an agent found or gone on this Mac re-marks the account list.
     client.on('profiles.changed', ({ profiles }) => set((s) => profilesPatch(s, profiles))),
     client.on('limitResume.changed', ({ items }) => set({ resumeAt: Object.fromEntries(items.map((x) => [x.sessionId, x])) })),
+    client.on('passingRetry.changed', ({ items }) => set({ retryAt: Object.fromEntries(items.map((x) => [x.sessionId, x.at])) })),
     // Ticket 1382: chats that carried on by themselves after a launch: one notice, with the list of active chats behind it.
     client.on('restart.carriedOn', (c) => { if (get().windowKind !== 'view') showCarriedOn(c, openActive); }),
     // Ticket 521: a warning that kept repeating (the host sends it only while Labs ▸ Health panel is on): one notice, in the window the person is using.
@@ -541,6 +543,7 @@ export async function hydrate(client: HostClient, store: IdxStore): Promise<() =
   offs.push(startLabsFeed(client));
   set({ boot: LOADING });
   // ticket 1399: an older host has no such method: nothing is listed then.
+  void client.call('passingRetry.list', {}).then((list) => { if (Array.isArray(list)) set({ retryAt: Object.fromEntries(list.map((x) => [x.sessionId, x.at])) }); }, () => undefined);
   void client.call('chatAgents.list', {}).then((items) => { if (Array.isArray(items)) set({ chatAgents: chatAgentsMap(items) }); }, () => undefined);
   try {
     const [projects, windows, attention, rawProfiles, snoozes, resumeAt] = await Promise.all([

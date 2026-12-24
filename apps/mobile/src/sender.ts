@@ -1,52 +1,156 @@
-import { useMemo } from 'react';
-import { create } from 'zustand';
-import type { OutgoingMessage, OutPicture, SendResult } from '@idx/phone-core';
+import { useEffect, useMemo, useSyncExternalStore } from 'react';
+import { File, Paths } from 'expo-file-system';
+import { alreadyDelivered, createSendQueue, PictureGoneError, putPhoneImage, type OutgoingMessage, type OutPicture, type SendLink, type SendResult } from '@idx/phone-core';
 import { newClientId } from '@idx/protocol/client-id';
+import { RPC_TIMEOUT_MS } from '@idx/protocol/config';
+import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
+import type { Message } from '@idx/protocol/schemas';
 import { liveConnection } from './live';
+import { loadChat } from './net';
+import { dropKept, keepFile, keptStorage, keptUri, listKept } from './phoneStore';
+import { useApp } from './store';
 
-/** Ticket 1899: the one sender of the app. Minimal body; the queue on disk comes next. */
-const useQueue = create<{ items: readonly OutgoingMessage[] }>(() => ({ items: [] }));
-const patch = (clientId: string, over: Partial<OutgoingMessage> | null): void => useQueue.setState((s) => ({
-  items: s.items.flatMap((m) => (m.clientId !== clientId ? [m] : over ? [{ ...m, ...over }] : [])),
-}));
+/**
+ * Ticket 1899: the one sender of the app. Every message goes through it, so it goes out whichever screen is open, in order, once.
+ *
+ * Never twice: a message has one `clientId` from the moment it is typed, saved with it before the first try and used for every try. The Mac
+ * writes that id down before it does anything and answers a repeat with the message it already has (ticket 1874). A Mac from before that
+ * (no `send.clientId`) is asked for the chat first, and a message found there is not sent again.
+ */
+const QUEUE = 'queue';
+const PICTURES = 'pictures';
 
-function go(m: OutgoingMessage): void {
-  const conn = liveConnection();
-  if (!conn) return;
-  patch(m.clientId, { state: 'sending' });
-  void conn.call('session.send', { id: m.chatId, input: { text: m.text, clientId: m.clientId } }).then(
-    () => patch(m.clientId, null),
-    (e: unknown) => patch(m.clientId, { state: 'failed', error: e instanceof Error ? e.message : String(e) }),
-  );
+const knowsIds = (): boolean => useApp.getState().compat?.features.has('send.clientId') === true;
+/** The saved name of a picture as an address on this phone (anything else is one already). */
+const uriOf = (saved: string): string => (saved.startsWith(`${PICTURES}/`) ? keptUri(saved) ?? saved : saved);
+
+const link: SendLink = {
+  online: () => liveConnection()?.state === 'online',
+  async putPicture(chatId, saved) {
+    const conn = liveConnection();
+    if (!conn) throw new Error('offline');
+    const file = new File(uriOf(saved));
+    if (!file.exists) throw new PictureGoneError();
+    const bytes = await file.bytes();
+    return (await putPhoneImage((m, p) => conn.call(m, { ...p, deviceId: 'self' }), { sessionId: chatId, bytes })).id;
+  },
+  async send(chatId, input) {
+    const conn = liveConnection();
+    if (!conn) throw new Error('offline');
+    try {
+      return await conn.call('session.send', { id: chatId, input });
+    } catch (e) {
+      // An older Mac would run a slow message a second time if it were repeated: it is shown as failed, and the person decides.
+      if (e instanceof RpcError && e.code === RpcErrorCode.Timeout && !knowsIds()) throw new Error(e.message);
+      throw e;
+    }
+  },
+  async arrived(m, firstTryAt) {
+    if (knowsIds()) return 'no';
+    const conn = liveConnection();
+    if (!conn) return 'unknown';
+    try { await loadChat(conn, m.chatId); } catch { return 'unknown'; }
+    const rows = useApp.getState().chats[m.chatId]?.messages ?? [];
+    const there = m.text !== '' ? alreadyDelivered(rows, m.text, firstTryAt)
+      : rows.some((r) => r.role === 'user' && r.ts >= firstTryAt && r.parts.some((p) => p.type === 'image'));
+    return there ? 'yes' : 'no';
+  },
+};
+
+const queue = createSendQueue(link, { key: QUEUE });
+export const sendQueue = queue;
+
+const picturesOf = (items: readonly OutgoingMessage[]): Set<string> => new Set(items.flatMap((m) => m.pictures.map((p) => p.uri)).filter((u) => u.startsWith(`${PICTURES}/`)));
+/** Pictures on disk that no waiting message has (sent, or taken back earlier) are deleted when the app starts. */
+function sweepPictures(): void {
+  const used = picturesOf(queue.items());
+  for (const f of listKept(PICTURES)) if (!used.has(`${PICTURES}/${f.name}`)) dropKept(`${PICTURES}/${f.name}`);
+}
+
+/** A sent message's pictures are deleted once its bubble has gone. (One taken back keeps them: Edit may put them back in the box.) */
+let wasSent: readonly OutgoingMessage[] = [];
+queue.subscribe(() => {
+  const now = queue.items();
+  for (const m of wasSent) if (!now.some((x) => x.clientId === m.clientId)) for (const u of picturesOf([m])) dropKept(u);
+  wasSent = now.filter((m) => m.state === 'sent' && m.pictures.length > 0);
+});
+
+/** Reads the queue of the store that was just opened. */
+export function openSender(): void {
+  queue.open(keptStorage);
+  takeOldOutbox();
+  sweepPictures();
+}
+/** The phone was unpaired: nothing waits any more, in memory or on disk (the files go with the store's folder). */
+export function closeSender(): void { queue.open(null); }
+/** Connected: every waiting message goes now. */
+export const kickSender = (): void => queue.kick();
+
+/** The queue of the version before this one (texts only, in the cache folder) is taken over once, ids and all, then its files are deleted. */
+function takeOldOutbox(): void {
+  const old = (name: string): File => new File(Paths.cache, `idx-phone-outbox${name}.json`);
+  const read = (f: File): unknown => { try { return f.exists ? JSON.parse(f.textSync()) as unknown : null; } catch { return null; } };
+  try {
+    const file = old('');
+    const texts = read(file);
+    const ids = read(old('.ids'));
+    // The first try was at most one call before the text was written down.
+    const triedAt = (file.exists ? file.lastModified ?? Date.now() : Date.now()) - RPC_TIMEOUT_MS;
+    const added: string[] = [];
+    let kept = true;
+    if (typeof texts === 'object' && texts !== null) {
+      for (const [chatId, list] of Object.entries(texts)) {
+        for (const text of Array.isArray(list) ? list : []) {
+          if (typeof text !== 'string') continue;
+          const row = Array.isArray(ids) ? (ids as unknown[]).find((r): r is [string, string, string] => Array.isArray(r) && r[0] === chatId && r[1] === text.trim() && typeof r[2] === 'string' && !added.includes(r[2])) : undefined;
+          const r = queue.add(chatId, { text }, row ? { clientId: row[2], triedAt } : undefined);
+          if (r.ok) added.push(r.clientId);
+          else if (r.reason !== 'empty') kept = false;
+        }
+      }
+    }
+    // All or nothing: with no room to write, the old files stay the one copy and are taken over at the next start.
+    if (!kept) for (const id of added) queue.remove(id, true);
+    if (kept) for (const name of ['', '.ids', '.failed']) { const f = old(name); if (f.exists) f.delete(); }
+  } catch { /* nothing to take over */ }
 }
 
 /**
  * Takes a message from the box. `ok: true` = it is kept and goes by itself, whichever screen is open: clear the box. `ok: false` = it
- * was NOT taken: leave the text in the box and show `message`.
+ * was NOT taken: leave the text in the box and show `message` (empty for an empty message).
  */
 export function sendMessage(chatId: string, input: { text: string; pictures?: readonly OutPicture[] }): SendResult {
-  const m: OutgoingMessage = { clientId: newClientId(), chatId, text: input.text.trim(), pictures: [...(input.pictures ?? [])], at: Date.now(), state: 'queued' };
-  useQueue.setState((s) => ({ items: [...s.items, m] }));
-  go(m);
-  return { ok: true, clientId: m.clientId };
+  // Each picture is copied next to the queue: the file the picker made is in a folder iOS clears.
+  const pictures = (input.pictures ?? []).map((p): OutPicture => {
+    const name = `${PICTURES}/${newClientId()}.jpg`;
+    try { keepFile(p.uri, name); return { ...p, uri: name }; } catch { return { ...p }; }
+  });
+  const r = queue.add(chatId, { text: input.text, pictures });
+  if (!r.ok) for (const p of pictures) if (p.uri.startsWith(`${PICTURES}/`)) dropKept(p.uri);
+  return r;
 }
 
-/** Sends a `failed` message again, in its place in line, under the same id. */
-export function retryOutgoing(clientId: string): void {
-  const m = useQueue.getState().items.find((x) => x.clientId === clientId);
-  if (m) go(m);
-}
-/** Takes a message back before it went (Remove, or Edit: put the returned text in the box). Null = too late, it is being sent. */
+const shown = (m: OutgoingMessage): OutgoingMessage => (m.pictures.some((p) => p.uri.startsWith(`${PICTURES}/`)) ? { ...m, pictures: m.pictures.map((p) => ({ ...p, uri: uriOf(p.uri) })) } : m);
+
+/** Sends a `failed` message again, in its place in line, under the same id. A `queued` one is tried now. */
+export const retryOutgoing = (clientId: string): void => queue.retry(clientId);
+/** Takes a message back before it went (Remove, or Edit: put the returned text in the box). Null = too late: it is being sent, or a try was cut and the Mac may have it (`triedAt` is set: do not offer Remove or Edit). */
 export function removeOutgoing(clientId: string): OutgoingMessage | null {
-  const m = useQueue.getState().items.find((x) => x.clientId === clientId);
-  if (!m || m.state === 'sending' || m.state === 'sent') return null;
-  patch(clientId, null);
-  return m;
+  const m = queue.remove(clientId);
+  return m ? shown(m) : null;
 }
 
+const NO_ROWS: readonly Message[] = [];
 /** The messages of a chat that are not yet rows of the thread, oldest first: draw each as a bubble under the last row. */
 export function useOutgoing(chatId: string): { items: readonly OutgoingMessage[]; retry: (clientId: string) => void; remove: (clientId: string) => OutgoingMessage | null } {
-  const all = useQueue((s) => s.items);
-  const items = useMemo(() => all.filter((m) => m.chatId === chatId), [all, chatId]);
+  const all = useSyncExternalStore(queue.subscribe, queue.items);
+  const mine = useMemo(() => all.filter((m) => m.chatId === chatId), [all, chatId]);
+  const rows = useApp((s) => (mine.length > 0 ? s.chats[chatId]?.messages : undefined)) ?? NO_ROWS;
+  const { items, there } = useMemo(() => {
+    const ids = new Set(rows.flatMap((r) => (r.role === 'user' ? [r.id, ...(r.clientId ? [r.clientId] : [])] : [])));
+    const isRow = (m: OutgoingMessage): boolean => ids.has(m.clientId) || (m.messageId !== undefined && ids.has(m.messageId));
+    return { items: mine.filter((m) => !isRow(m)).map(shown), there: mine.filter((m) => m.state === 'sent' && isRow(m)) };
+  }, [mine, rows]);
+  useEffect(() => { for (const m of there) queue.shown(m.clientId); }, [there]);
   return { items, retry: retryOutgoing, remove: removeOutgoing };
 }

@@ -260,7 +260,7 @@ function QueuedBubble({ item, sessionId, enter }: { item: UserItem; sessionId: s
             className={cn(!nowDue && 'invisible')} disabled={busy || !nowDue} aria-description={SENDING.queuedNow.title} onClick={sendNow}>{SENDING.queuedNow.label}</Button></Tooltip>
         ) : null}
         {words.withdrawable || item.heldBy === 'host' ? (
-          <span data-reveal="" className="inline-flex items-center gap-1 transition-quick">
+          <span data-reveal="" data-reveal-faint="" className="inline-flex items-center gap-1 transition-quick">
             <Button size="sm" variant="quiet" disabled={busy} onClick={() => withdraw(true)}>{SENDING.withdraw.edit}</Button>
             <Button size="sm" variant="quiet" disabled={busy} onClick={() => withdraw(false)}>{SENDING.withdraw.cancel}</Button>
           </span>

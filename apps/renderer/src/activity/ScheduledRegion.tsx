@@ -79,9 +79,9 @@ export function ScheduledRegion({ nonce }: { nonce: number }) {
   const failed = data.status === 'error';
   const items = useMemo<ScheduledItem[]>(() => (failed ? localScheduled(sessions, messages, live, now) : byNextRun(data.data?.items ?? [])), [failed, data.data, sessions, messages, live, now]);
   const cancel = (i: ScheduledItem): void => {
-    void client.call('session.send', { sessionId: i.sessionId, text: SCHEDULED_WORK.copy.cancelMessage(i.job.kind === 'cron' ? i.job.jobId : null), attachments: [] }).then(
-      () => { toast({ title: 'Asked the agent to cancel the task' }); data.retry(); },
-      () => toast({ title: 'Could not ask the agent to cancel', tone: 'error' }),
+    void client.call('session.send', { sessionId: i.sessionId, text: SCHEDULED_WORK.copy.cancelMessage(i.job.jobId, i.job.kind, i.job.prompt), attachments: [] }).then(
+      () => { toast({ title: SCHEDULED_WORK.copy.asked }); data.retry(); },
+      () => toast({ title: SCHEDULED_WORK.copy.askFailed, tone: 'error' }),
     );
   };
   // ticket 1350: nothing waiting is no region at all (a failed read falls back to the chats' own transcripts, so it is never shown as an error or as an empty box).

@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { EVENT_FEED } from '@idx/protocol/config-event-feed';
 import { cleanEvent, commandKind, relativePath, safeName, type FeedEvent } from '@idx/protocol/event-feed';
 import type { Db } from '../db/database.js';
@@ -20,6 +20,10 @@ type IdsOf = (sessionId: string | null) => Ids;
 type Push = (ms: number, raw: Record<string, unknown>) => void;
 interface ChatRow { id: string; project_id: string | null; profile_id: string | null; kind: string | null; path: string | null; copy: string | null; created_at: number | null }
 
+interface ToolUse { ts: number; name: unknown; cmd: unknown; fp: unknown }
+interface ToolRow extends ToolUse { sid: string; t: string; pid: unknown; err: unknown }
+type ApprovalLog = Map<string, { outcome: string; via?: string; level?: string }>;
+
 const iso = (ms: number): string => new Date(ms).toISOString();
 const n = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 const s = (v: unknown): string | null => (typeof v === 'string' && v !== '' ? v : null);
@@ -33,7 +37,8 @@ const s = (v: unknown): string | null => (typeof v === 'string' && v !== '' ? v 
 export class EventReader {
   constructor(private readonly d: EventReaderDeps) {}
 
-  read(from: number, to: number, toolsFrom: number = from): TimedEvent[] {
+  /** `afterRow` (IDX-1900): tool calls only from the messages stored after this row, plus the calls earlier reads left waiting for their result. */
+  read(from: number, to: number, toolsFrom: number = from, afterRow: number | null = null): TimedEvent[] {
     const chats = this.chats();
     const out: TimedEvent[] = [];
     const push: Push = (ms, raw) => {
@@ -48,13 +53,16 @@ export class EventReader {
     this.turns(from, to, push);
     this.spans(from, to, push, ids, chats);
     this.approvals(from, to, push, ids);
-    this.tools(Math.max(from, toolsFrom), to, push, ids, chats);
+    this.tools(Math.max(from, toolsFrom), to, push, ids, chats, afterRow);
     this.jobs(from, to, push, ids);
     this.limits(from, to, push, ids);
     this.errors(from, to, push, ids);
     out.sort((a, b) => a.ms - b.ms || (a.event.id < b.event.id ? -1 : a.event.id > b.event.id ? 1 : 0));
     return out;
   }
+
+  /** The newest stored message (its row number; a later message always has a higher one). */
+  topRow(): number { return Number((this.d.db.prepare('SELECT max(rowid) AS r FROM messages').get() as { r: number | null }).r ?? 0); }
 
   private chats(): Map<string, ChatRow> {
     const rows = this.d.db.prepare(`SELECT s.id, s.project_id, s.profile_id, s.kind, p.path, c.path AS copy, s.created_at
@@ -107,11 +115,16 @@ export class EventReader {
     }
   }
 
-  private approvalLog(): Map<string, { outcome: string; via?: string; level?: string }> {
-    const out = new Map<string, { outcome: string; via?: string; level?: string }>();
+  /** The approvals log as last parsed, with the size and time the file had then (IDX-1900: it is parsed again only when either changed). */
+  private approvalsRead: { size: number; mtimeMs: number; log: ApprovalLog } | null = null;
+
+  private approvalLog(): ApprovalLog {
     const f = this.d.approvalsFile;
-    if (!f || !existsSync(f)) return out;
+    if (!f || !existsSync(f)) return new Map();
+    const out: ApprovalLog = new Map();
     try {
+      const { size, mtimeMs } = statSync(f); // before the read: a line added in between changes the next look
+      if (this.approvalsRead && this.approvalsRead.size === size && this.approvalsRead.mtimeMs === mtimeMs) return this.approvalsRead.log;
       for (const line of readFileSync(f, 'utf8').split('\n')) {
         if (!line) continue;
         try {
@@ -120,35 +133,47 @@ export class EventReader {
           out.set(e.id, { outcome: e.outcome, ...(typeof e.via === 'string' ? { via: e.via } : {}), ...(typeof e.level === 'string' ? { level: e.level } : {}) });
         } catch { /* torn line */ }
       }
+      this.approvalsRead = { size, mtimeMs, log: out };
     } catch { /* unreadable: who answered stays unknown */ }
     return out;
   }
+
+  /** IDX-1900: calls read without their result yet, per chat: the result comes in a later message, so a read of only new messages can finish them. */
+  private readonly waiting = new Map<string, Map<string, ToolUse>>();
 
   /**
    * Tool calls of the chats active in the range: one line per call that has its result (a call still running or never answered has none).
    * Only the part type, id, name and error flag are selected, plus the command (classified here, never written) and a file path for
    * file tools (written only project-relative). Rows copied into a fork before it was made are skipped (they belong to the first chat).
    */
-  private tools(from: number, to: number, push: Push, ids: IdsOf, chats: Map<string, ChatRow>): void {
-    const active = this.d.db.prepare('SELECT id FROM sessions WHERE last_event_at >= ? AND created_at < ?').all(from, to) as Array<{ id: string }>;
-    if (active.length === 0) return;
-    const q = this.d.db.prepare(`SELECT m.ts AS ts, json_extract(j.value, '$.type') AS t, json_extract(j.value, '$.id') AS pid, json_extract(j.value, '$.name') AS name,
-        json_extract(j.value, '$.isError') AS err, json_extract(j.value, '$.input.command') AS cmd,
-        COALESCE(json_extract(j.value, '$.input.file_path'), json_extract(j.value, '$.input.notebook_path'), json_extract(j.value, '$.input.path')) AS fp
-      FROM messages m, json_each(m.parts) j
-      WHERE m.session_id = ? AND m.ts >= ? AND json_valid(m.parts) AND (m.parts LIKE '%"tool_use"%' OR m.parts LIKE '%"tool_result"%')
-        AND json_extract(j.value, '$.type') IN ('tool_use', 'tool_result')`);
-    for (const { id: sid } of active) {
+  private tools(from: number, to: number, push: Push, ids: IdsOf, chats: Map<string, ChatRow>, afterRow: number | null): void {
+    const active = new Set((this.d.db.prepare('SELECT id FROM sessions WHERE last_event_at >= ? AND created_at < ?').all(from, to) as Array<{ id: string }>).map((r) => r.id));
+    if (afterRow === null) this.waiting.clear();
+    if (active.size === 0) return;
+    const bySession = new Map<string, ToolRow[]>();
+    if (afterRow === null) {
+      const q = this.d.db.prepare(TOOL_ROWS('m.session_id = ? AND m.ts >= ?'));
+      for (const sid of active) bySession.set(sid, q.all(sid, from) as ToolRow[]);
+    } else {
+      for (const r of this.d.db.prepare(`${TOOL_ROWS('m.rowid > ? AND m.ts >= ?')} ORDER BY m.ts, m.rowid`).all(afterRow, from) as ToolRow[]) {
+        if (!active.has(r.sid)) continue;
+        const list = bySession.get(r.sid);
+        if (list) list.push(r); else bySession.set(r.sid, [r]);
+      }
+    }
+    for (const [sid, rows] of bySession) {
       const chat = chats.get(sid);
       const roots = [chat?.copy, chat?.path].filter((x): x is string => typeof x === 'string' && x !== '');
       const createdAt = chat?.created_at ?? 0;
-      const uses = new Map<string, { ts: number; name: unknown; cmd: unknown; fp: unknown }>();
+      const uses = new Map([...(this.waiting.get(sid) ?? [])].filter(([, u]) => u.ts >= from));
       const results = new Map<string, { ts: number; err: unknown }>();
-      for (const r of q.all(sid, from) as Array<{ ts: number; t: string; pid: unknown; name: unknown; err: unknown; cmd: unknown; fp: unknown }>) {
+      for (const r of rows) {
         if (typeof r.pid !== 'string' || r.pid === '') continue;
         if (r.t === 'tool_use') { if (r.ts >= createdAt && !uses.has(r.pid)) uses.set(r.pid, { ts: r.ts, name: r.name, cmd: r.cmd, fp: r.fp }); }
         else if (!results.has(r.pid)) results.set(r.pid, { ts: r.ts, err: r.err });
       }
+      const open = new Map([...uses].filter(([pid]) => !results.has(pid)));
+      if (open.size > 0) this.waiting.set(sid, open); else this.waiting.delete(sid);
       for (const [pid, u] of uses) {
         const res = results.get(pid);
         if (!res) continue;
@@ -207,3 +232,11 @@ export class EventReader {
     }
   }
 }
+
+/** The tool parts of the messages `where` picks (`m` = messages): the columns `tools` explains. */
+const TOOL_ROWS = (where: string): string => `SELECT m.session_id AS sid, m.ts AS ts, json_extract(j.value, '$.type') AS t, json_extract(j.value, '$.id') AS pid, json_extract(j.value, '$.name') AS name,
+        json_extract(j.value, '$.isError') AS err, json_extract(j.value, '$.input.command') AS cmd,
+        COALESCE(json_extract(j.value, '$.input.file_path'), json_extract(j.value, '$.input.notebook_path'), json_extract(j.value, '$.input.path')) AS fp
+      FROM messages m, json_each(m.parts) j
+      WHERE ${where} AND json_valid(m.parts) AND (m.parts LIKE '%"tool_use"%' OR m.parts LIKE '%"tool_result"%')
+        AND json_extract(j.value, '$.type') IN ('tool_use', 'tool_result')`;

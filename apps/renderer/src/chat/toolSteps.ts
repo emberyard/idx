@@ -226,6 +226,12 @@ export function reasonInWellHead(well: string, reason: string, maxLines: number,
   return head.includes(reason.endsWith('…') ? reason.slice(0, -1) : reason);
 }
 
+/** ticket 1895: do the newest lines an open step shows already hold this failure reason? Then the line under its header would only repeat it. */
+export function reasonInLastLines(output: string, reason: string, maxLines: number, maxChars: number): boolean {
+  const tail = collapseRepeats(output.trimEnd()).split('\n').slice(-maxLines).join('\n').slice(-maxChars);
+  return tail.includes(reason.endsWith('…') ? reason.slice(0, -1) : reason);
+}
+
 export const isBackgroundBash = (input: unknown): boolean => obj(input).run_in_background === true;
 
 const clipReason = (s: string): string => (s.length > QUIET_WORK.reasonMaxChars ? `${s.slice(0, QUIET_WORK.reasonMaxChars - 1)}…` : s);
@@ -235,11 +241,25 @@ const clipReason = (s: string): string => (s.length > QUIET_WORK.reasonMaxChars 
  * cannot, fatal, traceback…) of the output, else its last non-empty line. Null when there is no output to read.
  */
 export function failureReason(output: string | null): string | null {
-  const lines = bashOutput(output).split('\n').map((l) => l.trim()).filter((l) => l !== '');
-  if (lines.length === 0) return null;
-  const named = [...lines].reverse().find((l) => /\b(error|failed|failure|invalid|not found|denied|no such|cannot|can't|fatal|traceback|exception|refused|timed out|unable)\b/i.test(l));
-  return clipReason(named ?? lines.at(-1)!);
+  const raw = bashOutput(output).split('\n').filter((l) => l.trim() !== '');
+  if (raw.length === 0) return null;
+  // ticket 1895: a Python traceback ends with the one line that says what went wrong ("KeyError: 'body'"): the first line after its header that is not indented.
+  const trace = raw.findLastIndex((l) => TRACEBACK.test(l));
+  const raised = trace < 0 ? undefined : raw.slice(trace + 1).find((l) => /^\S/.test(l));
+  if (raised) return clipReason(raised.trim());
+  const lines = raw.map((l) => l.trim());
+  const telling = lines.filter((l) => !TRACEBACK.test(l) && !STACK_FRAME.test(l) && !WRAPPER_LINE.test(l));
+  const named = telling.findLast((l) => NAMES_AN_ERROR.test(l));
+  return clipReason(named ?? telling.at(-1) ?? lines.at(-1)!);
 }
+
+const TRACEBACK = /^Traceback \(most recent call last\):/;
+/** A stack frame, never a reason: "at run (file.js:3:9)", "Node.js v22". */
+const STACK_FRAME = /^(?:at\s.+|Node\.js v\d.*)$/;
+/** A runner repeating that the command it ran failed: said only when nothing better was printed. */
+const WRAPPER_LINE = /ELIFECYCLE|command failed with exit code|exited with (?:exit )?(?:code|status)|a complete log of this run/i;
+/** "KeyError", "TypeError" and "SQLException" name an error as much as the word "error" does. */
+const NAMES_AN_ERROR = /\b(?:\w*error|\w*exception|failed|failure|invalid|not found|denied|no such|cannot|can't|fatal|refused|timed out|unable)\b/i;
 
 /** ticket 392: a call that never ran: the tool's own sentence, minus the "<Tool> failed due to the following issue:" lead-in, in one line. */
 export function retryReason(wrapped: string | null): string {

@@ -84,7 +84,8 @@ export interface HostApi {
   /** Live sessions' titles by id, every project (Dock rows). */
   sessionTitles(): Promise<Record<string, string>>;
   /** Ticket 385: labels of chats working or waiting on the user, for the quit guard. */
-  activeChatLabels(): Promise<string[]>;
+  /** `scheduled` (IDX-1885): also name chats that only hold a scheduled job. The quit and restart dialogs ask for it. */
+  activeChatLabels(opts?: { scheduled?: boolean }): Promise<string[]>;
   /** ticket 1863: of the tracked background jobs, how many a restart would cut (detached ones keep running). */
   cutJobCount(tracked: number): Promise<number>;
   /** IDX-422: ask the host to write the run-state snapshot (marks every working or waiting chat) just before quit / restart. */
@@ -443,7 +444,7 @@ export class HostConnection implements HostApi {
    * with helpers or background jobs still running. The quit guard and the updater both ask this one answer. A failed or empty-shaped answer from the
    * host's running list throws, so the callers read it as "could not check", never as "nothing is running". A Run watch that is switched Off adds nothing.
    */
-  async activeChatLabels(): Promise<string[]> {
+  async activeChatLabels(opts: { scheduled?: boolean } = {}): Promise<string[]> {
     const rows = listFrom(await this.call('session.list', {}), 'sessions');
     const run = await this.call('running.list', {});
     if (!isObj(run) || !Array.isArray(run['items'])) throw new Error('running.list gave no list');
@@ -464,6 +465,17 @@ export class HostConnection implements HostApi {
         if (c.sessionId !== null && listed.has(c.sessionId)) continue;
         const title = (c.sessionId !== null ? titles.get(c.sessionId) : undefined) ?? c.chatName ?? DEFAULT_SESSION_TITLE;
         labels.push(`${title} (${QUIT_GUARD.stateHelpers(c.helpers, c.jobs)})`);
+        if (c.sessionId !== null) listed.add(c.sessionId);
+      }
+    }
+    // IDX-1885: a chat that only waits for a scheduled job loses it too (the job runs inside the agent a quit stops).
+    if (opts.scheduled === true) {
+      const answer = await this.call('schedule.list', {});
+      if (!isObj(answer) || !Array.isArray(answer['items'])) throw new Error('schedule.list gave no list');
+      for (const i of answer['items']) {
+        if (!isObj(i) || typeof i['sessionId'] !== 'string' || listed.has(i['sessionId'])) continue;
+        listed.add(i['sessionId']);
+        labels.push(`${titles.get(i['sessionId']) ?? DEFAULT_SESSION_TITLE} (${QUIT_GUARD.stateScheduled})`);
       }
     }
     return labels;
