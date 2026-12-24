@@ -1,7 +1,8 @@
 import { HISTORY, TAB_WARM } from '#config';
 import { flushSessionEvents } from './eventQueue';
 import type { HostClient } from '../host/rpc';
-import { mergePage } from './hydrate';
+import { mergePage, withoutStrays } from './hydrate';
+import { cursorOf } from './reduce';
 import { projectSessions } from './selectors';
 import { READY, type IdxState, type IdxStore } from './store';
 
@@ -122,10 +123,10 @@ export function createTabWarmer(client: HostClient, store: IdxStore, opts?: { de
       wrote = true;
       const kept = s.permissions[sid];
       return {
-        messages: { ...s.messages, [sid]: mergePage(page.messages, s.messages[sid] ?? []) },
+        messages: { ...s.messages, [sid]: mergePage(page.messages, withoutStrays(s.messages[sid] ?? [], page.messages)) },
         permissions: { ...s.permissions, [sid]: Array.isArray(kept) ? kept : page.pendingPermissions.filter((p) => !p.resolvedAs) },
         messagesLoad: { ...s.messagesLoad, [sid]: READY },
-        history: { ...s.history, [sid]: { hasMore: page.messages.length >= HISTORY.pageSize, loadingOlder: false } },
+        history: { ...s.history, [sid]: { hasMore: page.messages.length >= HISTORY.pageSize, loadingOlder: false, cursor: cursorOf(page.messages) } },
       };
     });
     if (!wrote) return;
