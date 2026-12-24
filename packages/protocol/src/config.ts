@@ -4695,6 +4695,9 @@ export const TAB_WARM = {
   waitMs: 16,
 } as const;
 
+/** ticket 1905: a chat row the pointer rests on this long (ms) is read before the click. */
+export const CHAT_WARM = { restMs: 45 } as const;
+
 export const RENDERER = {
   /** ticket 1178 (polish P6/P7): the ⌘K list keeps its scrollbar thumb this long after a scroll, and measures its edges this long after opening. */
   paletteScrollbarMs: 900,
