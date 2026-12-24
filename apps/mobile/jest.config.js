@@ -2,6 +2,8 @@
 module.exports = {
   preset: 'jest-expo/ios',
   testMatch: ['<rootDir>/test/**/*.test.ts?(x)'],
+  // ticket 1919: as for the other packages (scripts/test/max-workers.mjs): a few workers locally.
+  ...(process.env.CI ? {} : { maxWorkers: 4 }),
   moduleNameMapper: {
     '^@idx/protocol/(.*)$': '<rootDir>/../../packages/protocol/src/$1',
     '^@idx/phone-core$': '<rootDir>/../../packages/phone-core/src/index.ts',

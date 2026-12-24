@@ -7,6 +7,7 @@ import { configDefaults, defineConfig } from 'vitest/config';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { RENDERER_DEV_PORT } from '../../packages/protocol/src/config.ts';
+import { MAX_WORKERS } from '../../scripts/test/max-workers.mjs';
 
 /** This worktree's protocol, even when node_modules/@idx/protocol is a symlink into another checkout. */
 function protocolAliases(): { find: RegExp; replacement: string }[] {
@@ -39,6 +40,7 @@ export default defineConfig({
   // ticket 1908: quick.html is the Quick entry panel's own page.
   build: { outDir: 'dist', target: 'chrome140', sourcemap: true, rolldownOptions: { input: { index: resolve(import.meta.dirname, 'index.html'), quick: resolve(import.meta.dirname, 'quick.html') } } }, // IDX-774: CDP coverage maps the built renderer back to source
   test: {
+    maxWorkers: MAX_WORKERS,
     globalSetup: [new URL('../../scripts/test/run-tmpdir.ts', import.meta.url).pathname],
     environment: 'jsdom',
     setupFiles: ['./src/test/setup.ts'],
