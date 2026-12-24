@@ -673,13 +673,12 @@ export class SessionStore {
    * themselves, not the ones a limit wait sends by itself, and none older than `since`.
    */
   outboxUnsent(sessionId: string, since: number): number {
-    this.unsentStmt ??= this.db.prepare(`SELECT COUNT(*) AS n FROM outbox o WHERE o.session_id = ? AND o.state = 'returned' AND o.created_at >= ?
+    const count = this.db.prepare(`SELECT COUNT(*) AS n FROM outbox o WHERE o.session_id = ? AND o.state = 'returned' AND o.created_at >= ?
       AND COALESCE(o.reason, '') NOT IN (?, ?)
       AND NOT (COALESCE(o.reason, '') = ? AND EXISTS (SELECT 1 FROM limit_resumes l WHERE l.session_id = o.session_id AND l.state IN ('waiting', 'sent')))`);
     const { stopped, terminal, limit } = SENDING.returned;
-    return (this.unsentStmt.get(sessionId, since, stopped, terminal, limit) as { n: number }).n;
+    return (count.get(sessionId, since, stopped, terminal, limit) as { n: number }).n;
   }
-  private unsentStmt: ReturnType<Db['prepare']> | undefined;
 
   /** ticket 1878: every chat's paused rows with this reason (the limit rows are shown again when a reset is set or cancelled). */
   outboxPausedBy(reason: string): OutboxEntry[] {
