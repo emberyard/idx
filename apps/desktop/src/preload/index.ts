@@ -1,7 +1,7 @@
 import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from 'electron';
 import { parseBridgeArgs } from '../shared/bridge-args';
 import type {
-  PreparedAttachment, PermissionState, PathInfo, MarkdownRead,
+  PreparedAttachment, PermissionState, PathInfo, MarkdownRead, FileStamp,
   BundlePreview, BundleSaveResult, LogRead, MainDiagnostics, ObsNotice, ObsReport,
   BridgeBootstrap, StopDevServerResult, RecoveryResult, RecoveryRun, AnnotateTake, BrowserCommand, BrowserReport, BrowserSnapshot, PickFolderOptions, SaveTextResult, BrowserTabsEvent, BrowserUiRequest, ConsoleEntry, DevServer, DockedView, PopOutOutcome, ViewSpec, DataPlan, EditorId, HostChoice, HostInfo, HostSummary, IdxBridge, MenuCommand, MoveOutcome, PanelRect, Unsubscribe, UpdateStatus, WindowPatch, WindowState, RollbackInfo, RollbackProgress, RollbackResult,
 } from '../shared/bridge';
@@ -124,6 +124,7 @@ const bridge: IdxBridge = {
   },
   browser: {
     open: (projectId, url) => invoke<string>(IPC.browserOpen, projectId, url),
+    openViewer: (projectId, url) => invoke<string>(IPC.browserOpenViewer, projectId, url),
     close: (tabId) => invoke<void>(IPC.browserClose, tabId),
     activate: (tabId) => invoke<void>(IPC.browserActivate, tabId),
     move: (tabId, to) => invoke<void>(IPC.browserMove, tabId, to),
@@ -174,6 +175,7 @@ const bridge: IdxBridge = {
     copyFileToClipboard: (absPath, as) => invoke(IPC.copyFileToClipboard, absPath, as),
     openInEditor: (absPath, editor) => invoke<boolean>(IPC.openInEditor, absPath, editor),
     pathInfo: (paths) => invoke<(PathInfo | null)[]>(IPC.pathInfo, paths),
+    viewFile: (absPath) => invoke<FileStamp | null>(IPC.viewFile, absPath),
     readMarkdown: (absPath) => invoke<MarkdownRead | null>(IPC.readMarkdown, absPath),
     fileThumbnail: (absPath) => invoke<string | null>(IPC.fileThumbnail, absPath),
     listEditors: () => invoke<EditorId[]>(IPC.listEditors),

@@ -1,3 +1,4 @@
+import { VIEWER } from '@idx/protocol/config-viewer';
 import { LAYOUT, PANES } from '#config';
 
 /** Resizable parts of a window. Values are px; every bound comes from config `LAYOUT`. */
@@ -120,12 +121,13 @@ export function dragWeights(weights: readonly number[], startPx: readonly number
 /**
  * The undragged pane area's width: a share of the room beside the sidebar (`PANES.areaShare`), no wider than leaves the chat's text column
  * `LAYOUT.rightPanel.chatText` wide (beside Details when it is open), and for Files alone no wider than its tree needs (`filesWant`, null =
- * not measured or not tree-only). Always inside `bounds`, so the panel minimum and the chat minimum still hold.
+ * not measured or not tree-only). `viewing`: a file is on screen, so it gets the larger share and the chat keeps a narrower text column
+ * (ticket 1899). Always inside `bounds`, so the panel minimum and the chat minimum still hold.
  */
-export function undraggedPaneWidth(room: number, detailsPx: number, filesWant: number | null, bounds: Bounds): number {
+export function undraggedPaneWidth(room: number, detailsPx: number, filesWant: number | null, bounds: Bounds, viewing = false): number {
   const { chatText, chatTextInset } = LAYOUT.rightPanel;
-  const share = room * PANES.areaShare;
-  const keepsText = room - detailsPx - (chatText + chatTextInset);
+  const share = room * (viewing ? VIEWER.areaShare : PANES.areaShare);
+  const keepsText = room - detailsPx - ((viewing ? VIEWER.chatText : chatText) + chatTextInset);
   const fit = filesWant === null ? Infinity : filesWant;
   return clamp(Math.min(share, keepsText, fit), bounds);
 }

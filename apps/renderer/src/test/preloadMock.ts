@@ -38,6 +38,7 @@ export function createPreloadMock(): IdxPreload {
     openInEditor: vi.fn(async () => true),
     // ticket 634: null = "this main cannot check" (the files.tree fallback); tests that need real answers override it.
     pathInfo: vi.fn(async (): Promise<(PathInfo | null)[] | null> => null),
+    viewFile: vi.fn(async () => undefined),
     readMarkdown: vi.fn(async (): Promise<MarkdownRead | null> => null),
     fileThumbnail: vi.fn(async (): Promise<string | null> => null),
     listEditors: vi.fn(async (): Promise<EditorId[]> => ['cursor']),
@@ -82,7 +83,7 @@ export function createPreloadMock(): IdxPreload {
       onState: vi.fn(() => () => {}),
       capture: vi.fn(async (): Promise<string | null> => null),
       placeTab: vi.fn(), command: vi.fn(async () => {}), console: vi.fn(async () => []), selection: vi.fn(async () => ''), annotate: vi.fn(async () => ({ alive: true, pick: null })), annotateShot: vi.fn(async () => null),
-      captureFull: vi.fn(async (): Promise<string | null> => null), captureTab: vi.fn(async (): Promise<string | null> => null), snapshot: vi.fn(async () => null), openTab: vi.fn(async (): Promise<string | null> => null),
+      captureFull: vi.fn(async (): Promise<string | null> => null), captureTab: vi.fn(async (): Promise<string | null> => null), snapshot: vi.fn(async () => null), openTab: vi.fn(async (): Promise<string | null> => null), openViewer: vi.fn(async (): Promise<string | null> => null),
       navigateTab: vi.fn(), setPrefs: vi.fn(), backTab: vi.fn(), forwardTab: vi.fn(), reloadTab: vi.fn(), clearRecent: vi.fn(),
       devServers: vi.fn(async () => []), stopDevServer: vi.fn(async () => ({ ok: true as const, stopped: 1, forced: 0 })), onDevServers: vi.fn(() => () => {}), onUi: vi.fn(() => () => {}),
       reports: vi.fn(async () => []), onReports: vi.fn(() => () => {}), removeReport: vi.fn(),
