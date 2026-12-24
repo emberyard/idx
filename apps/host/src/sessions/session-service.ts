@@ -4822,7 +4822,8 @@ export class SessionService {
         if (st.status === 'working' && st.detail !== undefined && st.detail.trim() !== '') this.emit(sessionId, { type: 'activity', activity: { kind: 'note', text: st.detail } });
         // IDX-1899: looked at before the queued messages go back to the box (a waiting message of the person's means they decide what is next).
         if (st.status === 'error') this.notePassingError(sessionId, st.stop?.kind, this.store.outboxQueued(sessionId).length > 0);
-        else if ((st.status === 'done' || st.status === 'idle') && this.store.getSession(sessionId)?.status !== 'error') this.passing.reset(sessionId);
+        // Only a turn that ran and ended well starts the count again: a CLI that reports idle while it starts must not.
+        else if ((st.status === 'done' || st.status === 'idle') && (was === 'working' || was === 'needs_you')) this.passing.reset(sessionId);
         // IDX-199: the turn is over: what IDX held for an agent that cannot take a message mid-turn goes now; a dead agent gives it back.
         if (st.status === 'error') this.returnQueued(sessionId, SENDING.returned.exited);
         else if (st.status !== 'working' && st.status !== 'needs_you' && this.atPlanLimit(sessionId)) void this.pauseForLimit(sessionId).catch((err: unknown) => this.deps.log(`messages of ${sessionId} not paused at the limit`, err));

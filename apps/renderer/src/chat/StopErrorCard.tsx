@@ -163,7 +163,8 @@ export function StopErrorCard({ sessionId, message, extra, onDismiss }: { sessio
   const actions = useActions();
   const client = useClient();
   const store = useIdxStore();
-  const { lastPromptId, worked } = useTurn(sessionId);
+  const turn = useTurn(sessionId);
+  const { lastPromptId } = turn;
   // ticket 1688: an account that sends its requests through a gateway names it when the connection fails.
   const gatewayHost = useIdx((st) => {
     const g = st.profiles.find((p) => p.id === st.sessions[sessionId]?.profileId)?.config?.gatewayUrl;
@@ -176,6 +177,7 @@ export function StopErrorCard({ sessionId, message, extra, onDismiss }: { sessio
   // only when no stop was named, and only the first that matches counts. A model name or any sentence inside the text cannot change the kind.
   const stop = useIdx((st) => st.sessions[sessionId]?.lastStop);
   const refused = stop?.kind === 'refusal';
+  const worked = turn.worked && !refused; // a refusal keeps Retry and its own buttons
   const goneText = STOP_ERROR.conversationGonePattern.test(message);
   const signInText = SIGN_IN_STOP.pattern.test(message);
   const otherSignIn = SIGN_IN_SWITCH.refused.test(message);
@@ -230,8 +232,8 @@ export function StopErrorCard({ sessionId, message, extra, onDismiss }: { sessio
               <Button size="sm" variant="primary" onClick={() => void copyText(command, STOP_ERROR.copyCommand)}><Copy aria-hidden />{STOP_ERROR.copyCommand}</Button>
             ) : (
               <>
-                {worked && !refused ? <ContinueButton sessionId={sessionId} variant="primary" /> : null}
-                <Tooltip label={retryHint}><Button size="sm" variant={worked && !refused ? 'secondary' : 'primary'} data-testid="stop-retry" disabled={busy} aria-busy={busy} aria-description={retryHint} onClick={retry}>
+                {worked ? <ContinueButton sessionId={sessionId} variant="primary" /> : null}
+                <Tooltip label={retryHint}><Button size="sm" variant={worked ? 'secondary' : 'primary'} data-testid="stop-retry" disabled={busy} aria-busy={busy} aria-description={retryHint} onClick={retry}>
                   <RotateCw aria-hidden />{retryWord}
                 </Button></Tooltip>
               </>
