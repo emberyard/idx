@@ -171,8 +171,9 @@ export function ContextReviewAboveSend({
   };
   return (
     <>
+      {/* A compaction summary opens by itself, so it never ranks over a request or a blocker. A fork pack is the person's own doing. */}
       {!bypass && kind && openKey ? (
-        <SlotItem rank="opened" order={3} line={CALM_SCREEN.slot.context}>
+        <SlotItem rank={kind === 'fork' ? 'opened' : 'quiet'} order={kind === 'fork' ? 3 : 2} line={CALM_SCREEN.slot.context}>
         <ContextReviewCard
           kind={kind}
           text={kind === 'compaction' ? (summary ?? '') : draftText}

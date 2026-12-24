@@ -27,15 +27,17 @@ export function MasterWorkerAsks({ sessionId, projectId }: { sessionId: string; 
   const mine = useMemo(() => needs.filter((e) => leadIdOf(e.sessionId) === sessionId), [needs, sessionId]);
   usePendingRequests(mine);
   const rows = useWorkRows(projectId, on && mine.length > 0, true);
-  if (!on || mine.length === 0) return null;
+  // A failed or stuck Worker has nothing to answer here: it must not take the slot with an empty block.
+  const asks = mine.filter((e) => e.waiting.requests.length > 0);
+  if (!on || asks.length === 0) return null;
   const list = Array.isArray(rows) ? rows : [];
   return (
     <SlotItem rank="request" order={1} line={CALM_SCREEN.slot.worker}>
     <div data-master-worker-asks className={cn('mx-auto flex max-h-[55dvh] w-full shrink-0 flex-col gap-3 overflow-y-auto px-gutter pb-2', reading)}>
-      {mine.map((e) => {
+      {asks.map((e) => {
         const item = list.find((r) => r.owner?.sessionId === e.sessionId || r.chats.some((c) => c.sessionId === e.sessionId))?.title ?? null;
         const label = MASTER_HANDOFF.copy.askedBy(e.session.title, item);
-        return e.waiting.requests.length === 0 ? null : (
+        return (
           <section key={e.sessionId} data-worker-ask={e.sessionId} aria-label={MASTER_HANDOFF.copy.asks(label)} className="flex min-w-0 flex-col gap-1">
             <p data-worker-ask-label className="min-w-0 truncate text-sm font-medium text-foreground-strong">{MASTER_HANDOFF.copy.asks(label)}</p>
             <WorkerCard permission={e.waiting.requests[0]!} />
