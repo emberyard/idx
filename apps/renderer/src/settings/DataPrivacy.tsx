@@ -1,7 +1,9 @@
-import { DATA_PAGE, DATA_REMOVAL, PRODUCT_NAME, SANDBOX_CLEANUP_CHOICES, SANDBOX_CLEANUP_COPY, YANTRA_IMPORT } from '#config';
+import { DATA_PAGE, DATA_REMOVAL, OBSERVABILITY, PRODUCT_NAME, SANDBOX_CLEANUP_CHOICES, SANDBOX_CLEANUP_COPY, YANTRA_IMPORT } from '#config';
 import { FolderOpen } from 'lucide-react';
 import type { DataPlan } from '@idx/desktop/bridge';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { DISK_SPACE } from '@idx/protocol/config-disk-space';
+import { formatBytes } from '../lib/format';
 import { preload } from '../host/preload';
 import { useAsync } from '../lib/useAsync';
 import { useClient } from '../store/context';
@@ -51,6 +53,35 @@ export function Storage({ plan }: { plan: ReturnType<typeof usePlan> }) {
         {plan.data ? <Locations plan={plan.data} /> : null}
       </AsyncBoundary>
       <ChatCopies />
+    </Section>
+  );
+}
+
+/** ticket 1967: what takes the space, by part, with the data folder one click away. It only says; nothing is cleaned or moved from here. */
+export function SpaceUsed({ plan }: { plan: ReturnType<typeof usePlan> }) {
+  const figures = useAsync(() => preload().obs.diagnostics().then((d) => d.disk), []);
+  const disk = figures.data;
+  const measuring = disk?.measuring === true;
+  const retry = figures.retry;
+  useEffect(() => {
+    if (!measuring) return;
+    const t = window.setTimeout(retry, OBSERVABILITY.page.measureAgainMs);
+    return () => window.clearTimeout(t);
+  }, [measuring, disk, retry]);
+  const folder = plan.data?.paths?.[0];
+  const S = DISK_SPACE.copy;
+  if (!disk) return null;
+  return (
+    <Section name={S.section}>
+      <SettingRow label={S.total}>
+        <span className="flex items-center gap-2">
+          <span className="type-meta text-muted-foreground" data-space-total>{measuring && disk.totalBytes === 0 ? S.measuring : formatBytes(disk.totalBytes)}</span>
+          {folder?.exists ? <IconButton label={S.reveal} size="sm" onClick={() => void preload().revealInFinder(folder.path)}><FolderOpen /></IconButton> : null}
+        </span>
+      </SettingRow>
+      {disk.parts.filter((p) => p.bytes >= DISK_SPACE.smallestShownBytes).map((p) => (
+        <SettingRow key={p.label} label={p.label}><span className="type-meta text-muted-foreground" data-space-part>{formatBytes(p.bytes)}</span></SettingRow>
+      ))}
     </Section>
   );
 }

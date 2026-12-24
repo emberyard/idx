@@ -5,6 +5,7 @@ import { Sparkles } from 'lucide-react';
 import { HISTORY, LONG_CHAT, RENDERER, SEARCH, resolveEndOfTurnLimits } from '#config';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, memo } from 'react';
 import { cn } from '../lib/cn';
+import { scrollMemory, tailMemory } from '../store/restoreMemory';
 import { useClient, useIdx, useIdxStore } from '../store/context';
 import { loadMessages, loadOlderMessages } from '../store/hydrate';
 import { EMPTY_MESSAGES, EMPTY_PERMISSIONS, NO_HISTORY } from '../store/store';
@@ -176,7 +177,15 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
   }, [following, sessionId]);
   const loadOlder = useCallback(() => { if (sessionId) void loadOlderMessages(client, store, sessionId); }, [client, store, sessionId]);
   // Mount the tail only. A long chat does not build thousands of rows. Scrolling to the top mounts another page.
-  const [tail, setTail] = useState<number>(LONG_CHAT.tailRows);
+  // Kept per chat and read while rendering, so another chat never mounts this one's rows. A chat left scrolled up mounts the rows it had,
+  // so its saved place is there to go back to.
+  const startTail = (id: string | null): number => (id && scrollMemory.get(id) !== null ? tailMemory.get(id) : null) ?? LONG_CHAT.tailRows;
+  const [tailState, setTailState] = useState(() => ({ id: sessionId, rows: startTail(sessionId) }));
+  if (tailState.id !== sessionId) setTailState({ id: sessionId, rows: startTail(sessionId) });
+  const tail = tailState.id === sessionId ? tailState.rows : startTail(sessionId);
+  const setTail = useCallback((next: number | ((rows: number) => number)) => {
+    setTailState((s) => ({ id: s.id, rows: typeof next === 'number' ? next : next(s.rows) }));
+  }, []);
   // Ticket 1869: a reader further up keeps the first mounted row. Measured only when rows arrive; a hidden window (no pin) keeps the last answer.
   const held = useRef<{ sessionId: string | null; id: string | undefined; start: number }>({ sessionId: null, id: undefined, start: 0 });
   const readingUp = useRef(false);
@@ -248,8 +257,11 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
     for (let k = 0; k < firstKnown; k++) seen.add(items[k]!.id);
   }
   const lastAnswerId = useMemo(() => items.findLast((i) => i.kind === 'text' && i.answer)?.id ?? null, [items]);
-  useEffect(() => { setTail(LONG_CHAT.tailRows); heightBefore.current = 0; prevStart.current = 0; readingUp.current = false; }, [sessionId]);
-  useLayoutEffect(() => { held.current = { sessionId: sessionId ?? null, id: shown[start]?.id, start }; });
+  useLayoutEffect(() => { heightBefore.current = 0; prevStart.current = start; readingUp.current = false; tailAnchor.current = null; }, [sessionId]);
+  useLayoutEffect(() => {
+    held.current = { sessionId: sessionId ?? null, id: shown[start]?.id, start };
+    if (sessionId && load?.status === 'ready') tailMemory.set(sessionId, mounted > LONG_CHAT.tailRows ? mounted : null);
+  });
   useLayoutEffect(() => {
     const scroller = scrollParent(logRef.current);
     const before = prevStart.current;
