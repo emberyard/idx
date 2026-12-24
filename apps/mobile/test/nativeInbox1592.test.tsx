@@ -3,65 +3,43 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react-nativ
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import type { Connection } from '@idx/phone-core';
 import type { Attention, Project, Session } from '@idx/protocol/schemas';
-import { PHONE_REMOTE } from '@idx/protocol/config';
 import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
-import { WorkScreen as InboxV2 } from '../src/screens/Work';
-import { ProjectDetail } from '../src/screens/ProjectDetail';
+import { ChatsScreen, ProjectScreen } from '../src/screens/Chats';
 import { useApp } from '../src/store';
 
-/** IDX-1592 (lane M1): the native Inbox and lists reach the web phone app: Needs the Mac marks, put-away fold with Wake, project states. */
+/** IDX-1592, ticket 1943: the chats put off for later, folded at the foot of Chats and of a project's page. */
 const now = Date.now();
-const M = PHONE_REMOTE.app.needsMac;
 const session = (id: string, over: Partial<Session> = {}): Session =>
   ({ id, projectId: 'p1', kind: 'claude', title: `Chat ${id}`, status: 'idle', archived: false, lastEventAt: now - 1000, ...over } as unknown as Session);
 const project = (id: string, over: Partial<Project> = {}): Project => ({ id, name: id, path: `/x/${id}`, kind: 'folder', createdAt: 1, lastOpenedAt: 1, pinned: false, archived: false, ...over } as unknown as Project);
 const attn = (sessionId: string, kind: Attention['kind'], since: number): Attention => ({ sessionId, projectId: 'p1', kind, since } as unknown as Attention);
 const frame = { frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } };
 const wrap = (el: React.ReactElement) => <SafeAreaProvider initialMetrics={frame}>{el}</SafeAreaProvider>;
-const terminal = { terminalId: 't1' } as unknown as Session['handoff'];
 
 beforeEach(() => {
-  useApp.setState({ conn: 'online', hosts: [], homeLoaded: true, v2: true, route: { name: 'inbox' }, cards: {}, profiles: [], 
+  useApp.setState({ conn: 'online', hosts: [], homeLoaded: true, v2: true, route: { name: 'chats' }, cards: {}, profiles: [],
     projects: [project('p1')], attention: [], snoozes: [],
-    sessions: {
-      w: session('w', { status: 'working', kind: 'claude', handoff: terminal, permissionMode: 'bypass' as Session['permissionMode'] }),
-      d: session('d', { lastEventAt: now - 5000 }),
-      t: session('t', { kind: 'gemini', handoff: terminal, lastEventAt: now - 6000 }),
-    } });
+    sessions: { w: session('w'), d: session('d', { lastEventAt: now - 5000 }) } });
 });
 
-describe('Needs the Mac marks (phone-core mac-only)', () => {
-  it('marks a terminal chat in the Inbox lists and not an ordinary one', async () => {
-    await render(wrap(<InboxV2 />));
-    expect(screen.getByTestId('chat-w-mac')).toHaveTextContent(M.line(M.short.mode));
-    expect(screen.getByTestId('chat-t-mac')).toHaveTextContent(M.line(M.short.terminal));
-    expect(screen.queryByTestId('chat-d-mac')).toBeNull();
-  });
-  it('marks it on the project page too', async () => {
-    await render(wrap(<ProjectDetail id="p1" />));
-    expect(screen.getByTestId('chat-t-mac')).toHaveTextContent(M.line(M.short.terminal));
-    expect(screen.queryByTestId('chat-d-mac')).toBeNull();
-  });
-});
-
-describe('Put-away fold', () => {
+describe('Later fold', () => {
   it('is closed until opened, says when it comes back and wakes with one 44 pt button', async () => {
     const calls: string[] = [];
     const conn = { call: jest.fn(async (m: string) => { calls.push(m); return []; }) } as unknown as Connection;
     useApp.setState({ snoozes: [{ sessionId: 'd', projectId: 'p1', wakeAt: null, since: 1 }] as never });
-    await render(wrap(<InboxV2 conn={conn} />));
-    expect(screen.getByTestId('putaway-fold')).toHaveTextContent(PHONE_WORDS.putAway.row(1));
+    await render(wrap(<ChatsScreen conn={conn} />));
+    expect(screen.getByTestId('putaway-fold')).toHaveTextContent(PHONE_WORDS.later.row(1));
     expect(screen.queryByTestId('away-d')).toBeNull();
     await fireEvent.press(screen.getByTestId('putaway-fold'));
-    expect(screen.getByTestId('away-d')).toHaveTextContent(PHONE_WORDS.putAway.untilReply, { exact: false });
+    expect(screen.getByTestId('away-d')).toHaveTextContent(PHONE_WORDS.later.untilReply, { exact: false });
     await fireEvent.press(screen.getByTestId('away-wake-d'));
     await waitFor(() => expect(calls).toContain('snooze.wake'));
     await waitFor(() => expect(useApp.getState().snoozes).toHaveLength(0));
   });
-  it('is on the project page, and a chat that needs you is never put away', async () => {
+  it('is on the project page, and a chat that needs you is never under Later', async () => {
     useApp.setState({ snoozes: [{ sessionId: 'd', projectId: 'p1', wakeAt: null, since: 1 }, { sessionId: 'w', projectId: 'p1', wakeAt: null, since: 1 }] as never, attention: [attn('w', 'permission', 1)] });
-    await render(wrap(<ProjectDetail id="p1" />));
-    expect(screen.getByTestId('putaway-fold')).toHaveTextContent(PHONE_WORDS.putAway.row(1));
+    await render(wrap(<ProjectScreen projectId="p1" />));
+    expect(screen.getByTestId('putaway-fold')).toHaveTextContent(PHONE_WORDS.later.row(1));
     expect(screen.queryByTestId('chat-d')).toBeNull();
     expect(screen.getByTestId('chat-w')).toBeTruthy();
   });
