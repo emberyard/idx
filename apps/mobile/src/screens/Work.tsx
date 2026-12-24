@@ -14,6 +14,7 @@ import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
 import { PHONE_WORK } from '@idx/protocol/config-phone-work';
 import type { Attention, Permission, Project } from '@idx/protocol/schemas';
 import { openAnswer } from '../answer';
+import { warmChat } from '../chatLoad';
 import { unpairMac } from '../cache';
 import { cardTitle, tierOf } from '../chat/Approval';
 import { Sheet } from '../chat/Sheet';
@@ -259,7 +260,7 @@ const ReviewRowView = memo(function ReviewRowView({ id, at, place, act }: { id: 
   return (
     <Swipe right={{ word: PW.good, run: good }} left={{ word: CHAT_ACTIONS.archive.label, run: () => act.archive(id) }}>
       <Row testID={`review-${id}`} kind={session.kind} title={session.title || GLOSSARY.newChat} eyebrow={place} age={ago(at)} note={facts?.files ? PW.files(facts.files) : undefined} detail={failed} detailTone={failed ? 'error' : undefined}
-        gauge={gauge} macLine={macLineOf(session, profiles)} onPress={open}
+        gauge={gauge} macLine={macLineOf(session, profiles)} onPress={open} onPressIn={() => warmChat(id)}
         menu={[{ id: 'open', title: V.open, icon: 'open', onPress: open }, { id: 'good', title: PW.good, icon: 'check', onPress: good }, { id: 'archive', title: CHAT_ACTIONS.archive.label, icon: 'archive', onPress: () => act.archive(id) }]} />
     </Swipe>
   );
@@ -278,7 +279,7 @@ const WorkingRow = memo(function WorkingRow({ id, helpers, place, act }: { id: s
   return (
     <Swipe left={{ word: PUT.action, run: away }}>
       <Row testID={`chat-${id}`} kind={session.kind} title={session.title || GLOSSARY.newChat} eyebrow={place} age={elapsedText(now - since)} detailFirst detail={[helpers > 0 ? PW.helpers(helpers) : null, step].filter(Boolean).join(' \u00b7 ')} gauge={gauge} macLine={macLineOf(session, profiles)}
-        onPress={() => openChat(id)} menu={[{ id: 'open', title: V.open, icon: 'open', onPress: () => openChat(id) }, { id: 'later', title: PUT.action, icon: 'later', onPress: away }]} />
+        onPress={() => openChat(id)} onPressIn={() => warmChat(id)} menu={[{ id: 'open', title: V.open, icon: 'open', onPress: () => openChat(id) }, { id: 'later', title: PUT.action, icon: 'later', onPress: away }]} />
     </Swipe>
   );
 });
@@ -297,7 +298,7 @@ const EarlierRow = memo(function EarlierRow({ id, place, act }: { id: string; pl
   return (
     <Swipe left={act.conn ? { word: CHAT_ACTIONS.archive.label, run: archive } : undefined}>
       <Row testID={`chat-${id}`} kind={session.kind} title={session.title || GLOSSARY.newChat} eyebrow={place} age={ago(session.lastEventAt)} detail={draft ? ST.draft(draft) : failed ?? statusWord(session.status) ?? undefined} detailTone={!draft && failed ? 'error' : undefined}
-        pinned={session.pinned} gauge={gauge} macLine={macLineOf(session, profiles)} onPress={() => openChat(id)}
+        pinned={session.pinned} gauge={gauge} macLine={macLineOf(session, profiles)} onPress={() => openChat(id)} onPressIn={() => warmChat(id)}
         menu={[{ id: 'open', title: V.open, icon: 'open', onPress: () => openChat(id) }, { id: 'archive', title: CHAT_ACTIONS.archive.label, icon: 'archive', onPress: archive }]} />
     </Swipe>
   );

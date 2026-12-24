@@ -13,14 +13,22 @@ export const PHONE_CHAT = {
   sendingAfterMs: 400,
   /** The thread stays hidden until it stands at its end, never longer than this (ms). */
   landMaxMs: 400,
+  /** The page slides in for about this long when the system does not say it has ended (ms). Nothing heavy is drawn before. */
+  slideMaxMs: 700,
   /** The newest rows, drawn first so the chat opens at its end; the rest follow above them. */
   openRows: 12,
+  /** For this long after the older rows joined above an opened result, its place is put back when the list lost it (ms). */
+  joinMs: 1000,
+  /** Lines of his request shown above a result; a longer one opens with a tap. */
+  askLines: 6,
   /** With nothing to show yet: this many grey rows, after this long (ms). */
   skeleton: { afterMs: 150, rows: 3 },
   /** A page of older messages that brought nothing is not asked for again this soon (ms). */
   earlierAgainMs: 3000,
   /** "Stopping…" gives way to the real state after this long, when the agent did not stop (ms). */
   stoppingMaxMs: 10_000,
+  /** Holding Send this long opens the other ways to send (ms). */
+  holdMs: 400,
   /** A short note over the message box goes away by itself (ms). */
   noteMs: 3000,
   /** A picture in the thread keeps its shape inside this box (points); never lower than `minHeight`. */

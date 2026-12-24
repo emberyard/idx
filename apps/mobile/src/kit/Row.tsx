@@ -72,7 +72,7 @@ export interface RowProps {
   title?: string; eyebrow?: string | undefined; kind?: string | undefined; age?: string | undefined; detail?: string | undefined;
   detailTone?: 'needs' | 'error' | 'new' | 'running' | undefined; detailLines?: number; detailMark?: string | undefined; flag?: string | undefined; strong?: boolean;
   /** Hides the hairline above (the first row of a group). */
-  first?: boolean | undefined; onPress?: (() => void) | undefined; testID: string; accessory?: ReactNode; variant?: RowVariant; selected?: boolean;
+  first?: boolean | undefined; onPress?: (() => void) | undefined; /** The finger is down (a chat's row): what the page needs is read before it slides in. */ onPressIn?: (() => void) | undefined; testID: string; accessory?: ReactNode; variant?: RowVariant; selected?: boolean;
   accessibilityLabel?: string | undefined; accessibilityHint?: string | undefined; accessibilityState?: { expanded?: boolean; selected?: boolean } | undefined; /** Shown, but does nothing: the Mac cannot do this yet. */ disabled?: boolean; children?: ReactNode;
   /** A line under the detail (the pull request chip on a Done row). */
   footer?: ReactNode;
@@ -126,7 +126,7 @@ const REACH = SPACE.xxl * 5;
  * ticket 1904: a chat. Everything starts on the page's left edge: the title, then one quiet line (project, time, facts, the state in words; only the state words
  * are coloured), and a third line where one is needed. The agent is named by its mark where it is not the default one (as in the Mac's lists).
  */
-function ChatRow({ title = '', eyebrow, kind, age, note, detail, detailTone, detailLines = 2, detailMark, strong, detailFirst, line, trailing, pinned, onPress, testID, accessibilityLabel, accessibilityHint, accessibilityState, disabled, footer, menu, gauge, macLine }: RowProps & { kind: string }) {
+function ChatRow({ title = '', eyebrow, kind, age, note, detail, detailTone, detailLines = 2, detailMark, strong, detailFirst, line, trailing, pinned, onPress, onPressIn, testID, accessibilityLabel, accessibilityHint, accessibilityState, disabled, footer, menu, gauge, macLine }: RowProps & { kind: string }) {
   const { c } = useTheme();
   // Ticket 1899: at large text sizes a title and its quiet line take a second line instead of being cut.
   const lines = useWindowDimensions().fontScale >= PHONE_INBOX.stackScale ? 2 : 1;
@@ -169,7 +169,7 @@ function ChatRow({ title = '', eyebrow, kind, age, note, detail, detailTone, det
     <View>
       <View style={[st.chatRow, pressed ? { backgroundColor: c.pressed } : null]}>
         <Pressable ref={probe} accessibilityRole="button" accessibilityLabel={accessibilityLabel} accessibilityHint={accessibilityHint} accessibilityState={{ ...accessibilityState, ...(disabled ? { disabled: true } : null) }} disabled={disabled}
-          onPress={onPress} onPressIn={() => setPressed(true)} onPressOut={() => setPressed(false)} {...m.props} testID={testID} hitSlop={trailing ? { right: REACH } : undefined} style={[st.chatPress, st.chatPad, tall, trailing ? st.chatPressNarrow : null]}>
+          onPress={onPress} onPressIn={() => { setPressed(true); onPressIn?.(); }} onPressOut={() => setPressed(false)} {...m.props} testID={testID} hitSlop={trailing ? { right: REACH } : undefined} style={[st.chatPress, st.chatPad, tall, trailing ? st.chatPressNarrow : null]}>
           {text}{end}
         </Pressable>
         {trailing ? <View style={st.chatAction} pointerEvents="box-none">{trailing}</View> : null}

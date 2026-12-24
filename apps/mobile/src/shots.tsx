@@ -26,6 +26,7 @@ import { setChat, useApp, type AppState } from './store';
 import { pickers } from './chat/attach';
 import { ANSWER_SCENES } from './shots-answer';
 import { SHOT_PICTURE, SHOT_PICTURE_URI } from './shotsPicture';
+import { CHAT_SCENES } from './shots-chat';
 import { WORK_SCENES } from './shots-work';
 import { useTheme } from './theme';
 import { perfCount } from './perfCount';
@@ -261,7 +262,7 @@ const chatMessages = (id: string): Message[] => {
 };
 
 const result: ChatResult = {
-  sessionId: 'd1', projectId: 'p', replyId: 'r', summaryId: 'sum', spokenSummary: 'Fixed the crop so faces stay inside the frame.', finishedAt: now - 9 * min, outcome: 'done',
+  sessionId: 'd1', projectId: 'p', replyId: 'a', summaryId: 's', spokenSummary: 'Fixed the crop so faces stay inside the frame.', finishedAt: now - 9 * min, outcome: 'done',
   files: { count: 2, add: 10, del: 3, list: [{ path: L('src/components/hero/Hero.tsx', 'src/features/customer-onboarding/identity-verification/components/IdentityVerificationStepWithDocumentUpload.tsx'), add: 6, del: 2 }, { path: L('src/components/hero/crop.test.ts', 'src/features/customer-onboarding/identity-verification/components/IdentityVerificationStepWithDocumentUpload.test.ts'), add: 4, del: 1 }], diff: true }, workedMs: 74_000, steps: 3,
   detail: {
     happened: ['The hero crop now keeps faces inside the frame on a phone.', 'A table of viewports is in the reply.'],
@@ -445,6 +446,7 @@ export const SCENES: Record<string, SceneDef> = {
   update: { data: base, screen: () => <UpdateNeededScreen kind="macOld" hostVersion="0.1.40" minVersion={featureSince('pair.native')} origin="http://shot.local" onTryAgain={() => undefined} /> },
   ...ANSWER_SCENES,
   ...WORK_SCENES,
+  ...CHAT_SCENES,
 };
 
 const SHOT_MAC = { key: 'Studio Mac', name: 'Studio Mac', id: '3f9c2a7be41d8065' };
