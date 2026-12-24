@@ -1,4 +1,4 @@
-import { SEND_LATENCY } from '#config';
+import { openCodeFailureOf, SEND_LATENCY } from '#config';
 import { START_FAILURE, classifyStartFailure } from '@idx/protocol/config-start-failure';
 /**
  * ticket 1350: what a person may read about a failure. A message that is a plain sentence is kept; anything that reads like a program talking to a
@@ -76,6 +76,8 @@ export function plainError(e: unknown, fallback: string = PLAIN_ERROR_FALLBACK):
  */
 export function plainStop(text: string | null | undefined): string {
   if (!text) return '';
+  const named = openCodeFailureOf(text); // ticket 1906: already a plain sentence; the provider's words behind it are for Details
+  if (named) return named.reason;
   if (!looksRaw(text) && !/\bstderr:/.test(text)) return text;
   const k = START_FAILURE.kinds[classifyStartFailure(text)];
   return `${k.title}. ${k.reason}`;

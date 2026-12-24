@@ -8,7 +8,7 @@ import { ACP_TURN, OPENCODE_CLI } from '@idx/protocol/config'
 import type { DriverMessage, DriverPermission, IdxPermissionMode, SessionStatus } from '@idx/protocol/driver'
 import type { AcpHarnessDriver } from '@idx/acp'
 import { createOpenCodeDriver } from './opencode-driver.js'
-import { OPENCODE_HARNESS, classifyOpenCodeError, openCodeFailureText, parseOpenCodeVersion } from './opencode-config.js'
+import { OPENCODE_HARNESS, openCodeFailureText, parseOpenCodeVersion } from './opencode-config.js'
 import { probeOpenCodeCatalog } from './opencode-probe.js'
 
 // The fake speaks the bytes captured from the real opencode 2.2.5 (fixtures/README.txt).
@@ -453,13 +453,13 @@ describe('opencode-config', () => {
     expect(parseOpenCodeVersion('opencode: command not found')).toBeUndefined()
   })
   it('classifies errors', () => {
-    expect(classifyOpenCodeError('No API key found for provider anthropic')).toBe('not_signed_in')
-    expect(classifyOpenCodeError('429 too many requests')).toBe('rate_limit')
-    // IDX-1269: the real no-balance error of a paid provider (captured 21 Nov 2026) reaches the limit card.
-    expect(classifyOpenCodeError('Internal error: Payment Required: Insufficient USD or Diem balance to complete request.')).toBe('rate_limit')
-    expect(classifyOpenCodeError('getaddrinfo ENOTFOUND opencode.ai')).toBe('network')
-    expect(classifyOpenCodeError('boom')).toBeUndefined()
-    expect(openCodeFailureText('boom', 'opencode')).toEqual({ text: 'boom', cause: undefined })
+    expect(openCodeFailureText('No API key found for provider anthropic', 'opencode').cause).toBe('not_signed_in')
+    expect(openCodeFailureText('429 too many requests', 'opencode').cause).toBe('server_error')
+    // IDX-1269: the real no-balance error of a paid provider (captured 21 Nov 2026) names the balance.
+    expect(openCodeFailureText('Internal error: Payment Required: Insufficient USD or Diem balance to complete request.', 'opencode').cause).toBe('billing_error')
+    expect(openCodeFailureText('getaddrinfo ENOTFOUND opencode.ai', 'opencode').cause).toBe('network')
+    expect(openCodeFailureText('boom', 'opencode').cause).toBeUndefined()
+    expect(openCodeFailureText('boom', 'opencode')).toEqual({ text: 'OpenCode could not finish. It says: boom', cause: undefined })
   })
   it('reads usage from the captured prompt result and usage_update', () => {
     const res = JSON.parse(FIX('opencode-2.2.5-prompt-and-permission.jsonl').find((l) => l.includes('"stopReason":"end_turn"'))!.replace(/^< /, '')) as { result: Record<string, unknown> }

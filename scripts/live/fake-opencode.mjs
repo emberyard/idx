@@ -30,7 +30,8 @@
 // Prompts: "!permission <cmd>" runs a shell command; "!edit <abs path>" writes a file; "!hold" waits for session/cancel; "!empty" ends end_turn with
 //          nothing; "!crash" exits 3; "!refuse [ms]" ends with stopReason refusal (after ms, default 0); "!slow <ms>" replies after ms;
 //          anything else streams a short reply. "~" works in place of "!" (the message box keeps "!" for its shell mode).
-// IDX-1906, read from the source inside the installed OpenCode 2.6.6 binary (not run) and from the error texts it stored on this Mac (21 to 24 Dec 2026):
+// IDX-1906, real OpenCode 2.6.6 (24 Dec 2026, against a local fake provider: fixtures/opencode-2.6.6-failures-and-agents.jsonl; the waits between its own
+// retries and the older child-session shape are read from the source inside the binary):
 //   a failed turn answers `session/prompt` with code -32603, message "Internal error: <the provider's words>" and
 //   data { service: 'session', errorName: 'provider.<kind>', status?, retryAfterMs? }; a missing key is -32000 "Authentication required: ..."; a content
 //   filter is a RESULT with stopReason refusal and no words. OpenCode first tries again by itself (10 times, 2 to 10 s apart; an offline Mac for much
@@ -38,11 +39,13 @@
 //   Compacting is `_meta: { 'opencode/compaction': { status: started|completed|failed, messageId, reason } }`.
 //   A sub-agent is the tool `subagent` (kind think): it answers "running" at once, its own steps arrive as ordinary updates with
 //   `_meta: { 'opencode/child-session': { id, parentID, depth, title } }` (tool ids prefixed "<child>:", titles "<title>: "), and they go on after the
-//   prompt was answered; then OpenCode runs a turn on its own and streams its answer with no prompt open.
+//   prompt was answered. A client that sent clientCapabilities._meta['opencode/child-session-updates'] gets them as the notification
+//   `opencode/session/child_update` { rootSessionId, childSessionId, parentSessionId, depth, title, type: 'status' | 'update', status?, update? }
+//   instead, which also says when a sub-agent ended (completed, failed, interrupted). Then OpenCode runs a turn on its own and streams its answer with no prompt open.
 //   A question reaches the client only as `elicitation/create`, and only when `initialize` carried clientCapabilities.elicitation.form; without it the
 //   tool fails with "The question couldn't be shown to the user in this client...".
 // Prompts for these: "!fail <kind>", "!half <kind>" (a step first), "!picky" (this model refuses, another answers), "!retry <kind>", "!agents", "!ask",
-//          "!long <ms>" (a command that runs that long), "!md <ms>" (thinking, then a long streamed answer), "!compact".
+//          "!long <ms>" (a command that runs that long), "!md <ms>" (thinking, then a long streamed answer), "!compact", "!steps" (a file, a page, a search, a grep; the input comes with the first update, as captured).
 import { appendFileSync, readFileSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 import { randomUUID } from 'node:crypto';
@@ -81,6 +84,7 @@ const isStr = (v) => typeof v === 'string' && v !== '';
 const badBlocks = (pr) => !Array.isArray(pr) || pr.length === 0 || pr.some((b) => !b || typeof b.type !== 'string' || (b.type === 'text' && typeof b.text !== 'string') || (b.type === 'image' && (!isStr(b.data) || !isStr(b.mimeType))));
 let nextClientId = -1;
 let canAsk = false;
+let childUpdates = false;
 const asked = new Map();
 const askClient = (method, params) => new Promise((resolve) => { const id = ++nextClientId; asked.set(id, resolve); out({ id, method, params }); });
 const chunk = (sid, text) => upd(sid, { sessionUpdate: 'agent_message_chunk', messageId: `msg_${randomUUID().slice(0, 8)}`, content: { type: 'text', text } });
@@ -103,10 +107,10 @@ const FAILS = {
   busy: ['Rate limit exceeded, please try again later', 'provider.rate-limit', 429],
   server: ['Internal Server Error', 'provider.internal', 500],
   cut: ['OpenAI Chat stream ended without finish_reason', 'provider.invalid-output', 200],
-  network: ["Can't reach api.venice.ai. Check the network connection. (getaddrinfo ENOTFOUND api.venice.ai)", 'provider.transport'],
+  network: ["Can't reach api.provider.example. Check the network connection. (getaddrinfo ENOTFOUND api.provider.example)", 'provider.transport'],
   tls: ['EPROTO: The TLS handshake failed. Does the server speak TLS on this port?', 'unknown'],
   refused: ['Cannot connect to API: ECONNREFUSED: Unable to connect. Is the computer able to access the url?', 'provider.error'],
-  balance: ['Payment Required: Insufficient USD or Diem balance to complete request. Visit https://venice.ai/settings/api to add credits', 'provider.quota', 402],
+  balance: ['Payment Required: Insufficient USD or Diem balance to complete request. Visit https://provider.example/settings/api to add credits', 'provider.quota', 402],
   credits: ['This request requires more credits, or fewer max_tokens. You requested up to 32000 tokens, but can only afford 120.', 'provider.error'],
   modelgone: ["model 'qwen3.6:27b' not found", 'provider.invalid-request', 404],
   retired: ['Model glm-5.1-flash-free has been deprecated. Use deepseek-v4.1-flash-free instead.', 'provider.error'],
@@ -120,9 +124,11 @@ const failTurn = (id, sid, kind) => {
   const [message, errorName, status] = FAILS[kind] ?? FAILS.server;
   return answer(sid, { id, error: { code: -32603, message: `Internal error: ${message}`, data: { service: 'session', errorName, ...(status ? { status } : {}) } } });
 };
+const globalUpd = (sid, u) => upd(sid, u);
 const callId = () => `call_${randomUUID().replace(/-/g, '').slice(0, 24)}`;
 const refusedBy = new Map();
-const step = async (s, sid, command, ms, meta = {}, prefix = '', title = '') => {
+const childFrame = (sid, k, x) => out({ method: 'opencode/session/child_update', params: { rootSessionId: sid, childSessionId: k.id, parentSessionId: sid, depth: 1, title: k.title, ...x } });
+const step = async (s, sid, command, ms, meta = {}, prefix = '', title = '', upd = globalUpd) => {
   const toolCallId = `${prefix}${callId()}`; const base = { toolCallId, kind: 'execute', locations: [{ path: s.cwd }], ...meta };
   upd(sid, { sessionUpdate: 'tool_call', ...base, name: 'shell', title: `${title}shell`, status: 'pending', rawInput: { cwd: s.cwd } });
   upd(sid, { sessionUpdate: 'tool_call_update', ...base, status: 'in_progress', title: `${title}${command}`, rawInput: { command, cwd: s.cwd } });
@@ -167,6 +173,20 @@ async function extra1906(id, p, s, said) {
     answer(sid, { id, result: { stopReason: 'end_turn', usage: { inputTokens: 900, outputTokens: 700, totalTokens: 1600 }, _meta: {} } });
     return 'answered';
   }
+  if (/^!steps/.test(said)) {
+    const one = async (name, kind, rawInput, locations, text) => {
+      const toolCallId = callId();
+      upd(sid, { sessionUpdate: 'tool_call', toolCallId, name, title: name, kind, status: 'pending', locations: [], rawInput: {} });
+      upd(sid, { sessionUpdate: 'tool_call_update', toolCallId, status: 'in_progress', kind, title: name, locations, rawInput });
+      await sleep(30);
+      upd(sid, { sessionUpdate: 'tool_call_update', toolCallId, status: 'completed', locations, content: [{ type: 'content', content: { type: 'text', text } }], rawOutput: {} });
+    };
+    await one('read', 'read', { path: `${s.cwd}/src/main.py` }, [{ path: `${s.cwd}/src/main.py` }], 'def handle(payload):');
+    await one('webfetch', 'fetch', { url: 'https://example.com/docs', format: 'markdown' }, [], 'Docs');
+    await one('websearch', 'other', { query: 'loader cache' }, [], 'No results');
+    await one('grep', 'search', { pattern: 'def handle', path: s.cwd }, [{ path: s.cwd }], 'src/main.py:1');
+    return 'I looked around.';
+  }
   if (/^!compact/.test(said)) {
     const say = (status) => upd(sid, { sessionUpdate: 'session_info_update', _meta: { 'opencode/compaction': { status, messageId: 'msg_compact', reason: 'auto' } } });
     say('started'); if (await pause(sid, 1500)) return cancelledTurn(); say('completed');
@@ -196,13 +216,16 @@ async function extra1906(id, p, s, said) {
       upd(sid, { sessionUpdate: 'tool_call_update', ...base, status: 'in_progress', title: 'subagent', rawInput });
       upd(sid, { sessionUpdate: 'tool_call_update', ...base, status: 'completed', content: [{ type: 'content', content: { type: 'text', text: `The subagent is working in the background (sessionID: ${k.id}). You will receive a <background-result kind="subagent"> message when it goes idle.` } }], rawOutput: { metadata: { sessionID: k.id, status: 'running' } } });
     }
-    const child = (k, u) => upd(sid, { ...u, _meta: { 'opencode/child-session': { id: k.id, parentID: sid, depth: 1, title: k.title } } });
+    const child = (k, u) => { const update = { ...u, _meta: { 'opencode/child-session': { id: k.id, parentID: sid, depth: 1, title: k.title } } }; if (childUpdates) childFrame(sid, k, { type: 'update', update }); else upd(sid, update); };
+    const said1 = (k, status) => { if (childUpdates) childFrame(sid, k, { type: 'status', status }); };
+    for (const k of kids) said1(k, 'created');
     void (async () => {
       await Promise.all(kids.map(async (k, i) => {
         await sleep(400 + i * 300);
-        const meta = { _meta: { 'opencode/child-session': { id: k.id, parentID: sid, depth: 1, title: k.title } } };
-        await step(s, sid, i === 0 ? 'cat src/main.py' : 'ls tests', 1500, meta, `${k.id}:`, `${k.title}: `);
+        said1(k, 'running');
+        await step(s, sid, i === 0 ? 'cat src/main.py' : 'ls tests', 1500, {}, `${k.id}:`, `${k.title}: `, (_sid, u) => child(k, u));
         child(k, { sessionUpdate: 'agent_message_chunk', messageId: `msg_${i}`, content: { type: 'text', text: `Child report ${i + 1}: nothing wrong.` } });
+        said1(k, 'completed');
       }));
       await sleep(500);
       log({ event: 'wake' });
@@ -217,7 +240,7 @@ async function prompt(id, p) {
   const s = sessions.get(p.sessionId);
   const texts = p.prompt.filter((b) => b.type === 'text').map((b) => b.text);
   const text = texts.join('\n');
-  const said = (texts.find((t) => /^[!~](permission|edit|hold|empty|crash|refuse|slow|replay|fail|half|picky|retry|agents|ask|long|md|compact)/.test(t)) ?? text).replace(/^~/, '!');
+  const said = (texts.find((t) => /^[!~](permission|edit|hold|empty|crash|refuse|slow|replay|fail|half|picky|retry|agents|ask|long|md|compact|steps)/.test(t)) ?? text).replace(/^~/, '!');
   log({ event: 'prompt', sessionId: p.sessionId, model: s.model, mode: s.mode, text: text.slice(0, 200), blocks: p.prompt.map((b) => b.type), permissionEnv: permissions });
   if (noKey && !s.model.startsWith('opencode/')) { active.delete(p.sessionId); return err(id, -32000, `No API key found for provider ${s.model.split('/')[0]}`, 'no key (assumed shape)'); }
   if (/^!crash/.test(said)) process.exit(3);
@@ -294,6 +317,7 @@ createInterface({ input: process.stdin }).on('line', (line) => {
   switch (method) {
     case 'initialize':
       if (typeof params?.protocolVersion !== 'number' || typeof params?.clientCapabilities !== 'object' || params.clientCapabilities === null) return err(id, -32602, 'Invalid params: initialize needs protocolVersion and clientCapabilities');
+      childUpdates = params.clientCapabilities?._meta?.['opencode/child-session-updates'] === true;
       canAsk = params.clientCapabilities?.elicitation?.form !== undefined && params.clientCapabilities.elicitation.form !== null;
       return out({ id, result: { ...INIT, ...(STEERING ? { _meta: { steering: { supported: true } } } : {}), agentInfo: { ...INIT.agentInfo, version: VERSION } } });
     case 'session/new': {

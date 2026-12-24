@@ -343,7 +343,8 @@ export interface Actions {
   /** ticket 200: Ctrl+B for a running foreground task (or every one when `toolUseId` is omitted). True when something moved. */
   moveToBackground(sessionId: string, toolUseId?: string): Promise<boolean>;
   answerPermission(sessionId: string, permissionId: string, decision: PermissionDecision, extra?: PermissionAnswerExtra): Promise<void>;
-  setModel(model: string): Promise<void>;
+  /** False when the agent did not take it (a toast says so). */
+  setModel(model: string): Promise<boolean>;
   setMode(mode: PermissionMode): Promise<void>;
   /** ticket 202: effort / fast mode / output style of the open chat (or the draft); `null` = the CLI default. Remembered per project. */
   setChatOptions(change: { effort?: EffortId | null; fastMode?: boolean | null; outputStyle?: string | null }): Promise<void>;
@@ -2768,10 +2769,11 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       const projectId = st.activeProjectId;
       const profileId = (sessionId ? st.sessions[sessionId]?.profileId : null) ?? st.draft.profileId;
       const remember = () => { set((s) => ({ draft: { ...s.draft, model, switchNote: undefined } })); rememberModel(projectId, model, st.profiles.find((p) => p.id === profileId)?.provider); };
-      if (!sessionId) { remember(); return; }
+      if (!sessionId) { remember(); return true; }
       // ticket 166: a started chat's pick counts once the CLI took it (a refusal leaves the chat's model, with a toast saying so).
       const ok = await client.call('session.setModel', { sessionId, model }).then(() => true, (e: unknown) => { fail("Couldn't switch model")(e); return false; });
       if (ok) remember();
+      return ok;
     },
     async setChatOptions(change) {
       const st = get();
