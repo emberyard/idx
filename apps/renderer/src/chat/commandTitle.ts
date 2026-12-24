@@ -52,6 +52,29 @@ const operands = (words: readonly string[]): string[] => {
   return out;
 };
 
+/** Interpreters, and what a script handed to them on the line or through `<<` is called. */
+const SCRIPT_OF: Readonly<Record<string, string>> = { python: 'Python', python3: 'Python', node: 'Node', deno: 'Deno', bun: 'Bun', tsx: 'TypeScript', ruby: 'Ruby', perl: 'Perl', bash: 'shell', sh: 'shell', zsh: 'shell' };
+const READERS = new Set(['cat', 'head', 'tail', 'less', 'bat']);
+const WROTE = ':wrote';
+const FILTERS = new Set(['cat', 'head', 'tail', 'grep', 'sed', 'awk', 'sort', 'uniq', 'wc', 'tr', 'cut', 'echo', 'printf', 'tee', 'xargs', 'column']);
+
+/**
+ * ticket 1895: a script typed into the command (`python3 - <<'E' … E`) is not words of the command. Its lines are left out, and a file written that way
+ * (`cat > a.py <<E`) is named as written, so a step reads "Wrote a.py, ran a.py" and never "Ran cat <<E".
+ */
+export function withoutHeredocs(command: string): string {
+  const out: string[] = [];
+  let until: string | null = null;
+  for (const line of command.split('\n')) {
+    if (until !== null) { if (line.trim() === until) until = null; continue; }
+    const m = /<<-?\s*(['"]?)([A-Za-z_][A-Za-z0-9_]*)\1/.exec(line);
+    if (!m || line[m.index + 2] === '<') { out.push(line); continue; }
+    until = m[2]!;
+    out.push(line.replace(m[0], ' ').replace(/(^|[\s;&|(])(?:cat|tee)\s*>{1,2}\s*("[^"]+"|'[^']+'|[^\s;&|]+)/, `$1${WROTE} $2`));
+  }
+  return out.join('\n');
+}
+
 interface Phrase { text: string; verb: boolean }
 
 /** One simple command in a few words: a verb phrase for the well-known ones, else the program and its first real operand. */
@@ -64,6 +87,20 @@ function phrase(words: readonly string[]): Phrase {
     if (url) { try { const u = new URL(url); target = base(u.pathname) || u.hostname; } catch { target = ''; } }
     return { text: `Downloaded${target ? ` ${tidy(target)}` : ''}`, verb: true };
   }
+  const first = ops[0] ? tidy(base(ops[0])) : '';
+  if (words[0] === WROTE) return { text: first ? `Wrote ${first}` : 'Wrote a file', verb: true };
+  const script = SCRIPT_OF[program];
+  if (script) {
+    const inline = words.some((w) => w === '-c' || w === '-e' || w === '--eval' || w === '-p') || ops.length === 0 || ops[0] === '-';
+    return inline && !words.includes('-m') ? { text: `a ${script} script`, verb: false } : { text: first, verb: false };
+  }
+  if (program === 'sqlite3' || program === 'psql' || program === 'mysql') return { text: `Queried ${ops[0] && /\.(db|sqlite3?)$/i.test(ops[0]) ? first : 'a database'}`, verb: true };
+  if (program === 'grep' || program === 'rg' || program === 'egrep') return { text: first ? `Searched for ${tidy(ops[0]!)}` : 'Searched files', verb: true };
+  if (READERS.has(program)) return { text: first ? `Read ${first}` : 'Read the output', verb: true };
+  if (program === 'sed' && words.includes('-n')) return { text: ops.length > 1 ? `Read ${tidy(base(ops.at(-1)!))}` : 'Read the output', verb: true };
+  if (program === 'ls') return { text: first ? `Listed ${first}` : 'Listed files', verb: true };
+  if (program === 'find' || program === 'fd') return { text: 'Looked for files', verb: true };
+  if (program === 'for' || program === 'while' || program === 'until') return { text: 'a loop', verb: false };
   if (program === 'unzip') return { text: `Unzipped${ops[0] ? ` ${tidy(base(ops[0]))}` : ''}`, verb: true };
   if (program === 'tar') {
     const file = ops.find((w) => /\.(tar|tgz|gz|bz2|xz|zip)\b/i.test(w)) ?? ops[0];
@@ -83,14 +120,17 @@ function phrase(words: readonly string[]): Phrase {
 
 /** A plain name for the command, or null when it is only setup. At most `commandTitleSteps` steps are named, then "…". */
 export function commandTitle(command: string): string | null {
-  const steps = meaningfulSteps(command);
+  // A reader at the end of a pipe (`| head -5`, `| grep x`) only trims what was printed: it is named when it is all there is.
+  const all = meaningfulSteps(withoutHeredocs(command));
+  const acting = all.filter((w) => !(FILTERS.has(base(w[0]!)) && operands(w).filter((o) => !dynamic(o)).length < (base(w[0]!) === 'grep' || base(w[0]!) === 'sed' ? 2 : 1)));
+  const steps = acting.length > 0 ? acting : all;
   if (steps.length === 0) return null;
   const shown = steps.slice(0, STEP_ROWS.commandTitleSteps).map(phrase);
   let out = '';
   let ran = false;
   shown.forEach((p, i) => {
     let piece = p.text;
-    if (!p.verb && !ran) { piece = `Ran ${piece}`; ran = true; }
+    if (!p.verb && !ran) { piece = `${i === 0 ? 'Ran' : 'ran'} ${piece}`; ran = true; }
     else if (i > 0 && p.verb) piece = piece.charAt(0).toLowerCase() + piece.slice(1);
     out += i === 0 ? piece : `, ${piece}`;
   });

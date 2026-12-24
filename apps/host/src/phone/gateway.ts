@@ -28,6 +28,8 @@ import { startLinkLeg } from './link-leg.js';
 import { startFindLeg } from './find-leg.js';
 import type { FindRequests } from './find-requests.js';
 import { PHONE_FIND } from '@idx/protocol/config-phone-find';
+import { PHONE_OUTPUT } from '@idx/protocol/config-phone-output';
+import { trimMessagesResult, trimSessionEvent } from './tool-output.js';
 
 export type Via = 'tailscale' | 'lan' | 'away' | 'relay';
 /** IDX-1365: why a pairing attempt that reached this Mac was refused. */
@@ -826,14 +828,21 @@ export async function startGateway(host: string, port: number, deps: GatewayDeps
     let phoneVersion: string | undefined = device.app?.version;
     /** IDX-1344: ids of this socket's `host.hello` calls from a native phone: their answers get the Mac's current addresses. */
     const helloIds = new Set<number>();
+    /** IDX-1899: ids of this socket's `session.messages` calls: their answers go out with long tool outputs shortened. */
+    const pageIds = new Set<number>();
     const frameForPhone = (raw: string, decoded: DecodedFrame): string => {
-      if (surface !== 'phone' || !phoneNeedsWireShape(phoneVersion)) return raw;
+      if (surface !== 'phone') return raw;
+      const tail = advertised.has(PHONE_OUTPUT.feature);
+      const shape = phoneNeedsWireShape(phoneVersion);
       if (decoded.kind === 'result') {
-        const result = shapeWireForPhone(decoded.frame.result, phoneVersion);
+        const page = decoded.frame.id !== null && pageIds.delete(decoded.frame.id);
+        const short = page && tail ? trimMessagesResult(decoded.frame.result) : decoded.frame.result;
+        const result = shape ? shapeWireForPhone(short, phoneVersion) : short;
         return result === decoded.frame.result ? raw : encodeResult(decoded.frame.id, result);
       }
       if (decoded.kind === 'notification') {
-        const params = shapeWireForPhone(decoded.frame.params, phoneVersion);
+        const short = tail && decoded.frame.method === 'session.event' ? trimSessionEvent(decoded.frame.params) : decoded.frame.params;
+        const params = shape ? shapeWireForPhone(short, phoneVersion) : short;
         return params === decoded.frame.params ? raw : encodeNotification(decoded.frame.method, params);
       }
       return raw;
@@ -881,7 +890,7 @@ export async function startGateway(host: string, port: number, deps: GatewayDeps
           return toPhone(again ? frameForPhone(next, again) : next);
         }
       }
-      if (decoded.kind === 'error' && decoded.frame.id !== null) helloIds.delete(decoded.frame.id);
+      if (decoded.kind === 'error' && decoded.frame.id !== null) { helloIds.delete(decoded.frame.id); pageIds.delete(decoded.frame.id); }
       if (decoded.kind === 'result' || decoded.kind === 'error') toPhone(decoded.kind === 'result' ? frameForPhone(raw, decoded) : raw);
     });
     link.onPong(() => { alive = true; });
@@ -943,6 +952,7 @@ export async function startGateway(host: string, port: number, deps: GatewayDeps
           const a = g.params as { id?: unknown };
           if (typeof a.id === 'string') deps.onStop?.(a.id);
         }
+        if (method === 'session.messages') pageIds.add(id);
         toHost(encodeRequest(id, method, g.params));
       }, (err: unknown) => {
         deps.log('phone guard failed', err);

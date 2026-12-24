@@ -86,9 +86,9 @@ function Options({ permission, active, onOpen }: { permission: Permission; activ
   );
 }
 
-export interface NeedsRowProps { entry: NeedsYouEntry; /** The project name shows only when the waiting requests come from more than one project. */ showProject?: boolean; /** This row holds the page's one filled button (the keyboard row, else the first). */ primary?: boolean; kind: NeedsKind; now: number; active: boolean; /** Number keys answer this card. False when selection landed here on its own after another card was answered. */ listen?: boolean; /** The list just changed shape: answer buttons and keys are off for the arming window. */ disarmed?: boolean; /** The row joined the list after the page opened: it rises in once. */ arrived?: boolean; onCopied(ok: boolean): void }
+export interface NeedsRowProps { entry: NeedsYouEntry; /** The project name shows only when the waiting requests come from more than one project. */ showProject?: boolean; /** This row holds the page's one filled button (the keyboard row, else the first). */ primary?: boolean; kind: NeedsKind; now: number; active: boolean; /** Number keys answer this card. False when selection landed here on its own after another card was answered. */ listen?: boolean; /** ticket 1889: no ⋯ menu (inside a popover, a press on a menu item would close the popover first). */ noMenu?: boolean; /** The list just changed shape: answer buttons and keys are off for the arming window. */ disarmed?: boolean; /** The row joined the list after the page opened: it rises in once. */ arrived?: boolean; onCopied(ok: boolean): void }
 
-export const NeedsRow = memo(function NeedsRow({ entry, kind, now, active, listen = true, disarmed = false, arrived = false, showProject = true, primary = true, onCopied }: NeedsRowProps) {
+export const NeedsRow = memo(function NeedsRow({ entry, kind, now, active, listen = true, disarmed = false, arrived = false, showProject = true, primary = true, noMenu = false, onCopied }: NeedsRowProps) {
   const actions = useActions();
   const client = useClient();
   const snooze = useSnoozeOps();
@@ -180,10 +180,10 @@ export const NeedsRow = memo(function NeedsRow({ entry, kind, now, active, liste
         data-reveal-group="" className={cn('group/row relative flex flex-col gap-1 rounded-lg', !active && 'outline-none', active && 'row-current', arrived && 'rail-in', disarmed && '[&_button]:cursor-progress')}>
         <ApprovalCard key={request.id} permission={request} variant="row" active={active && listen && !disarmed} showProject={showProject} />
         {more > 0 ? <Button variant="quiet" size="sm" data-testid="row-more" onClick={open} className="ml-3 self-start">{C.moreInChat(more)}</Button> : null}
-        <Tooltip label={C.menu} className="absolute top-4 right-4">
+        {noMenu ? null : <Tooltip label={C.menu} className="absolute top-4 right-4">
           <IconButton data-reveal="" size="xs" label={C.menu} data-row-menu aria-haspopup="menu" aria-expanded={menu} className="transition-quick"
             onClick={(e) => { anchor.current = e.currentTarget; setMenu(true); }}><Ellipsis aria-hidden /></IconButton>
-        </Tooltip>
+        </Tooltip>}
         {arming}
         {menuNode}
       </li>
@@ -212,10 +212,10 @@ export const NeedsRow = memo(function NeedsRow({ entry, kind, now, active, liste
         {kind !== 'question' ? <CliMark session={session} surface="panel" /> : null}
         {kind !== 'question' ? <TextLink tone="inherit" data-testid="row-title" onClick={open} className="block min-w-0 flex-1 text-left text-foreground no-underline hover:underline"><span className="card-title line-clamp-2 min-w-0 text-pretty">{cardTitle}</span></TextLink> : null}
         <Tooltip bare label={new Date(entry.since).toLocaleString()}><time data-reveal-rest="" data-testid="row-age" className="inline-flex h-6 shrink-0 items-center self-start text-sm tabular-nums transition-quick" dateTime={new Date(entry.since).toISOString()} aria-description={new Date(entry.since).toLocaleString()}>{formatAge(Math.max(0, now - entry.since))}</time></Tooltip>
-        <Tooltip label={C.menu} className="absolute top-4 right-4">
+        {noMenu ? null : <Tooltip label={C.menu} className="absolute top-4 right-4">
           <IconButton data-reveal="" size="xs" label={C.menu} data-row-menu aria-haspopup="menu" aria-expanded={menu} className="transition-quick"
             onClick={(e) => { anchor.current = e.currentTarget; setMenu(true); }}><Ellipsis aria-hidden /></IconButton>
-        </Tooltip>
+        </Tooltip>}
       </div>
       {stoppedWords ? <p data-testid="row-stopped" className="type-meta text-muted-foreground">{stoppedWords}</p> : null}
       {kind === 'question' && request && q ? (

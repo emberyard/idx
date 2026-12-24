@@ -1,7 +1,7 @@
 
 import { TURN_ACTUALS, WORK_ROW } from '#config';
 import { Brain, Ellipsis } from 'lucide-react';
-import { type ReactNode, useMemo, useRef, useState } from 'react';
+import { type ReactNode, useContext, useMemo, useRef, useState } from 'react';
 import { useFindHidden } from '../ui/findReveal';
 import { useTurnModelLabel } from '../composer/models';
 import { cn } from '../lib/cn';
@@ -18,7 +18,7 @@ import { FOLD_HEADER, FoldChevron, useFold } from '../ui/Fold';
 import { usageLine } from './usage';
 import { TurnFooter } from './TurnFooter';
 import { editedLines, thinkingLabel, workCounts, workVerbLine, workVerbs } from './workSummary';
-import { hidesThinking, useDetailLevelInForce, useFoldDefault } from './detailLevel';
+import { hidesThinking, OpenTurnContext, useDetailLevelInForce, useFoldDefault } from './detailLevel';
 import { useSimpler } from '../store/labs';
 import { followWorkDefault, useFollow } from './follow';
 import { Button, Reveal, Tooltip } from '../ui';
@@ -92,11 +92,14 @@ export function WorkRow({ item, now, metered = false, sessionId, ended = false }
   // ticket 926: in a chat that stopped with an error, a run with a failed step starts open, so the failure is on screen next to the error card.
   const stoppedOnError = useIdxOr((s) => (sessionId ? s.sessions[sessionId]?.status === 'error' : false), false);
   const fold = useFold(item.id, followWorkDefault(useFollow(), item.id, useFoldDefault('work') || (stoppedOnError && failed > 0)), { disabled: empty });
+  // ticket 1895: in an opened turn the turn's own line is the only summary; this run lists its steps under it, with no fold of its own.
+  const inOpenTurn = useContext(OpenTurnContext) && !item.live && !empty;
+  const open = inOpenTurn || fold.open;
   const level = useDetailLevelInForce();
   // ticket 1718: a closed work group renders none of its steps; find counts their results (and the agent's notes) from the stored entries and opens the group for a match.
   const rowRef = useRef<HTMLDivElement>(null);
   const rowShows = !(empty && item.live && !item.expected) && !(item.live && steps === 0 && (item.fileCount ?? counted) === 0 && !item.expected);
-  useFindHidden(rowRef, rowShows && !fold.open && !empty, () => item.entries.map((e) => (e.kind === 'tool' ? e.call.output ?? '' : e.kind === 'note' ? e.text : '')).join('\n'), () => { if (!fold.open) fold.toggle(); });
+  useFindHidden(rowRef, rowShows && !open && !empty, () => item.entries.map((e) => (e.kind === 'tool' ? e.call.output ?? '' : e.kind === 'note' ? e.text : '')).join('\n'), () => { if (!fold.open) fold.toggle(); });
   // ticket 1656: thoughts listed beside the steps are counted apart, so "3 steps" is never over six rows.
   const thoughts = steps > 0 && !hidesThinking(level) ? item.entries.filter((e) => e.kind === 'thinking').length : 0;
   // ticket 149: a turn whose only work was thinking "Thought", not "Worked · 1 step".
@@ -193,18 +196,18 @@ export function WorkRow({ item, now, metered = false, sessionId, ended = false }
   return (
     <div ref={rowRef} className="relative py-0.5" data-fold={item.id} data-work-row>
       {/* ticket 1486: the kit Button is shrink-0; the work line shrinks (and cuts its words) so Open changes stays inside a narrow chat. */}
-      <div data-work-head className="group/work flex min-w-0 items-center gap-2">
-      {usageTitle ? <Tooltip label={usageTitle} className="min-w-0 max-w-full">{workButton}</Tooltip> : workButton}
+      <div data-work-head className="group/work flex min-w-0 items-center gap-2 empty:hidden">
+      {inOpenTurn ? null : usageTitle ? <Tooltip label={usageTitle} className="min-w-0 max-w-full">{workButton}</Tooltip> : workButton}
       {item.diffMessageId && sessionId ? (
         <Button variant="quiet" size="sm" onClick={() => actions?.openDiff({ sessionId, messageId: item.diffMessageId! })} className="ml-auto shrink-0">{WORK_ROW.openDiff}</Button>
       ) : null}
       </div>
       {/* A live run grows in the transcript (no inner scrollbar, nothing painted over the next row). A long run keeps the newest steps and folds the rest. */}
-      {fold.open ? <LiveSteps item={item} now={now} level={level} thoughtOnly={thoughtOnly} panelProps={fold.panelProps} /> : null}
+      {open ? <LiveSteps item={item} now={now} level={level} thoughtOnly={thoughtOnly} panelProps={fold.panelProps} /> : null}
       {/* ticket 152: files Claude sent show without opening the fold. */}
       {item.sentBelow ? null : <SentFiles entries={item.entries} />}
       {/* ticket 271: pictures a tool returned stay in view while the steps are folded (the open steps show their own). */}
-      {!fold.open ? item.entries.map((e) => (e.kind === 'tool' && e.call.images?.length ? <ToolImages key={e.call.id} call={e.call} className="ml-5.5" /> : null)) : null}
+      {!open ? item.entries.map((e) => (e.kind === 'tool' && e.call.images?.length ? <ToolImages key={e.call.id} call={e.call} className="ml-5.5" /> : null)) : null}
       {/* ticket 187: a finished turn with no prose (tool-only, thought only, an error) keeps its footer here. */}
       {item.footer && item.usage && sessionId && !item.live ? <TurnFooter sessionId={sessionId} usage={item.usage} sameModel={item.sameModel === true} omitTime={item.durationMs !== null} className={cn('block py-1', ended && 'animate-footer-in')} /> : null}
     </div>

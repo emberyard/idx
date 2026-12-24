@@ -9,7 +9,7 @@ import type { HostClient } from '../host/rpc';
  */
 
 /** `cut` (ticket 1644): an idle chat whose helpers or background jobs are still running; a restart cuts them. */
-export interface ActiveChat { id: string; title: string; waiting: boolean; cut?: { helpers: number; jobs: number } }
+export interface ActiveChat { id: string; title: string; waiting: boolean; cut?: { helpers: number; jobs: number }; scheduled?: boolean }
 export type SheetStage = 'closed' | 'checking' | 'chats' | 'unknown' | 'installing';
 
 export interface SheetState {
@@ -83,20 +83,31 @@ export function activeChats(rows: readonly { id: string; title?: string; status?
  * Asks the host who is working or waiting, and who has helpers or background jobs running. `null` = no answer in time or a failure of either
  * ask: never read as "nobody". A Run watch switched Off adds nothing.
  */
-export async function checkChats(client: Pick<HostClient, 'call'>, timeoutMs: number = QUIT_GUARD.checkTimeoutMs): Promise<ActiveChat[] | null> {
+export async function checkChats(client: Pick<HostClient, 'call'>, timeoutMs: number = QUIT_GUARD.checkTimeoutMs, opts: { scheduled?: boolean } = {}): Promise<ActiveChat[] | null> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), timeoutMs); });
   try {
-    const both = Promise.all([client.call('session.list', {}), client.call('running.list', {})]).catch(() => null);
+    // ticket 1885: the sheet also names chats that only hold a scheduled job ("Update when they finish" does not wait for them: a repeating job never finishes).
+    const both = Promise.all([client.call('session.list', {}), client.call('running.list', {}), opts.scheduled === true ? client.call('schedule.list', {}).catch(() => null) : null]).catch(() => null);
     const got = await Promise.race([both, timeout]);
     if (got === null) return null;
-    const [rows, run] = got;
+    const [rows, run, schedule] = got;
     if (!Array.isArray(rows) || !run || !Array.isArray(run.items)) return null;
-    return activeChats(rows, run.enabled === false ? [] : restartCuts(run.items));
+    const chats = activeChats(rows, run.enabled === false ? [] : restartCuts(run.items));
+    // An older host without the list: the chats it could name still stand.
+    if (!schedule || !Array.isArray(schedule.items)) return chats;
+    const listed = new Set(chats.map((c) => c.id));
+    for (const { sessionId } of schedule.items) {
+      if (listed.has(sessionId)) continue;
+      listed.add(sessionId);
+      const title = rows.find((r) => r.id === sessionId)?.title;
+      chats.push({ id: sessionId, title: title && title.length > 0 ? title : DEFAULT_SESSION_TITLE, waiting: false, scheduled: true });
+    }
+    return chats;
   } finally { clearTimeout(timer); }
 }
 
-export const stateWord = (c: ActiveChat, carryOn: boolean): string => (c.cut ? UPDATE_RESTART_SHEET.stateHelpers(c.cut.helpers, c.cut.jobs) : c.waiting ? UPDATE_RESTART_SHEET.stateWaiting : UPDATE_RESTART_SHEET.stateWorking(carryOn));
+export const stateWord = (c: ActiveChat, carryOn: boolean): string => (c.scheduled ? UPDATE_RESTART_SHEET.stateScheduled : c.cut ? UPDATE_RESTART_SHEET.stateHelpers(c.cut.helpers, c.cut.jobs) : c.waiting ? UPDATE_RESTART_SHEET.stateWaiting : UPDATE_RESTART_SHEET.stateWorking(carryOn));
 
 /** ticket 1604: the detached jobs and agents a restart will not stop, from the host's one running list. A host that cannot say gives none. */
 export async function keepsRunning(client: Pick<HostClient, 'call'>): Promise<string[]> {

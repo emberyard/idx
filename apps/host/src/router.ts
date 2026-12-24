@@ -796,6 +796,8 @@ export function registerCoreHandlers(
     await s.sessions.stopShell(p.id, p.messageId);
     return ok;
   });
+  server.handle('passingRetry.list', () => s.sessions.passing.list());
+  server.handle('passingRetry.cancel', (p) => { s.sessions.passing.cancel(p.sessionId); return ok; });
   server.handle('session.interrupt', async (p) => {
     await s.sessions.interrupt(p.id, p.redirect === true);
     return ok;
@@ -915,6 +917,7 @@ export function registerCoreHandlers(
   server.handle('attention.markUnread', (p) => { s.markUnread?.(p.sessionId); return ok; });
   server.handle('attention.dismiss', (p) => {
     s.attention.dismiss(p.sessionId);
+    s.sessions.passing.cancel(p.sessionId); // IDX-1899: the person dealt with the error
     return ok;
   });
 

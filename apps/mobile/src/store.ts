@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { applySessionEvent, emptyCore, mergeSnapshot, type ConnState, type CoreState, type Negotiated } from '@idx/phone-core';
+import { applySessionEvent, emptyCore, joinSnapshot, markGaps, prependPage, type ConnState, type CoreState, type Negotiated } from '@idx/phone-core';
 import type { Way } from '@idx/protocol/phone-ways';
 import type { AccountUsage, Message, Permission, PhoneUsage, Project, ProjectCard, Session, SessionEvent } from '@idx/protocol/schemas';
 import type { PairedHost } from './hosts';
@@ -125,10 +125,42 @@ export function setHome(d: Pick<CoreState, 'projects' | 'attention' | 'profiles'
   useApp.setState({ projects: d.projects, attention: d.attention, profiles: d.profiles, snoozes: d.snoozes, sessions: Object.fromEntries(d.sessions.map((x) => [x.id, x])), homeLoaded: true, homeAt: at });
 }
 
-export function setChat(id: string, messages: Message[], pending: Permission[]): void {
+/** A snapshot of a chat from the Mac: its newest rows. `limit` = how many were asked for (fewer = this is the whole chat). */
+export function setChat(id: string, messages: Message[], pending: Permission[], limit?: number): void {
   // A snapshot refresh replaces messages. Live tokens are not in that snapshot; wiping them hid an open fence (IDX-807 + chat v2).
-  useApp.setState((s) => ({ chats: { ...s.chats, [id]: { messages: mergeSnapshot(s.chats[id]?.messages ?? [], messages), pending: pending.filter((p) => !p.resolvedAs), streaming: keepStreaming(s.chats[id]?.streaming, messages, s.sessions[id]?.status), loaded: true } } }));
+  useApp.setState((s) => {
+    const cur = s.chats[id];
+    const whole = limit !== undefined && messages.length < limit;
+    // Rows held before the first snapshot are the saved copy (long outputs cut): the snapshot replaces them, and older ones load whole.
+    const joined = joinSnapshot(cur?.messages ?? [], messages, { gapAfter: cur?.gapAfter, whole: whole || cur?.loaded !== true });
+    // Rows above the snapshot were kept: whether more exist is what the last page said. Else the snapshot itself says it.
+    const earlier = joined.keptOlder ? cur?.earlier ?? true : limit !== undefined && !whole;
+    return { chats: { ...s.chats, [id]: { messages: joined.messages, pending: pending.filter((p) => !p.resolvedAs), streaming: keepStreaming(cur?.streaming, messages, s.sessions[id]?.status), loaded: true, earlier } } };
+  });
 }
+
+/** Ticket 1899: the copy saved on this phone, until the Mac answers. Never over rows the Mac sent as a snapshot; live rows stay below it. */
+export function setSavedChat(id: string, saved: Message[]): void {
+  useApp.setState((s) => {
+    const cur = s.chats[id];
+    if (cur?.loaded || saved.length === 0) return {};
+    return { chats: { ...s.chats, [id]: { pending: [], streaming: {}, ...cur, loaded: false, messages: prependPage(cur?.messages ?? [], saved), gapAfter: saved.at(-1)!.id } } };
+  });
+}
+
+/** Ticket 1899: an older page, put above what is held. False when the thread changed under it (its first row is no longer `before`). */
+export function addEarlier(id: string, before: string, page: Message[], limit: number): boolean {
+  let added = false;
+  useApp.setState((s) => {
+    const cur = s.chats[id];
+    if (!cur || cur.messages[0]?.id !== before) return {};
+    added = page.length > 0;
+    return { chats: { ...s.chats, [id]: { ...cur, messages: prependPage(cur.messages, page), earlier: page.length >= limit } } };
+  });
+  return added;
+}
+/** Ticket 1899: a new socket: events may have been missed in every chat held. */
+export const noteGaps = (): void => useApp.setState((s) => ({ chats: markGaps(s.chats) }));
 
 export const onSessionEvent = (sessionId: string, e: SessionEvent): void => useApp.setState((s) => applySessionEvent(s, sessionId, e));
 export const upsertSession = (x: Session): void => useApp.setState((s) => ({ sessions: { ...s.sessions, [x.id]: x } }));
