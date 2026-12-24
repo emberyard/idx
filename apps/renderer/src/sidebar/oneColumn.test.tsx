@@ -194,14 +194,6 @@ describe('ticket 1563 (6): placement', () => {
     act(() => usePrefs.getState().update({ sidebarItems: {} }));
     expect(section('projects')).not.toBeNull();
   });
-  it('Needs you and the app master row have no Hide: Needs you is not a section header with a menu', () => {
-    const st = seed(3, 2);
-    st.sessions.s1 = { ...st.sessions.s1!, status: 'needs_you' };
-    renderWithIdx(<Sidebar />, { state: { ...st, attention: [makeAttention({ sessionId: 's1', projectId: 'q1', kind: 'question', since: now })] } });
-    fireEvent.contextMenu(screen.getByTestId('next-up'));
-    expect(screen.queryByRole('menu', { name: SIDEBAR_COLUMN.copy.sectionMenu })).toBeNull();
-    expect(screen.getByRole('region', { name: 'Next up' })).toBeInTheDocument();
-  });
 });
 
 describe('ticket 1563 (7): the jump key', () => {

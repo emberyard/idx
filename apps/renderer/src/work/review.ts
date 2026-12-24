@@ -20,10 +20,12 @@ interface ReviewState {
   later: readonly string[];
   /** The result Good, next is opening: it keeps the count going when it arrives. */
   going: string | null;
+  /** ticket 1931: the person is going through results they started from the Inbox: only then does the bar show. */
+  walking: boolean;
   /** A result just opened from the list: the chat shows its last request at the top once. */
   landing: { sessionId: string; nonce: number } | null;
 }
-export const useReview = create<ReviewState>(() => ({ held: null, pass: 0, later: [], going: null, landing: null }));
+export const useReview = create<ReviewState>(() => ({ held: null, pass: 0, later: [], going: null, walking: false, landing: null }));
 
 type Facts = Pick<IdxState, 'sessions' | 'projects' | 'attention' | 'permissions' | 'pendingArchive' | 'snoozes'>;
 const NONE: { has(id: string): boolean } = { has: () => false };
@@ -66,8 +68,9 @@ export function noteFront(front: string | null, unreadAt: number | null): void {
     return;
   }
   const arrived = front !== null && front === st.going;
-  if (front !== null && unreadAt !== null) useReview.setState({ held: { sessionId: front, at: unreadAt }, ...(arrived ? {} : { pass: 0, later: [] }), going: null });
-  else if (st.held || (st.going && front !== null && !arrived)) useReview.setState({ held: null, ...(st.going ? {} : { pass: 0, later: [] }) });
+  const walking = arrived && st.walking;
+  if (front !== null && unreadAt !== null) useReview.setState({ held: { sessionId: front, at: unreadAt }, walking, ...(arrived ? {} : { pass: 0, later: [] }), going: null });
+  else if (st.held || (st.going && front !== null && !arrived)) useReview.setState({ held: null, walking: false, ...(st.going ? {} : { pass: 0, later: [] }) });
 }
 
 /** "Good" from a row or the look at it: the result in front moves on like the bar's button, any other one just leaves the list. */

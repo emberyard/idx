@@ -1,4 +1,3 @@
-import { useListedAbove } from '../work/standing';
 import { useStableOrder } from './stableOrder';
 import { ALL_CHATS, CHAT_LIST, CHAT_SECTIONS, RENDERER } from '#config';
 import { ShowAllChats } from './ProjectRow';
@@ -70,10 +69,9 @@ export function SettledSection() {
   const sectioned = useSectionIndex();
   const nestRev = useNestRev();
   const pendingArchive = useIdx((s) => s.pendingArchive);
-  const above = useListedAbove();
   // ticket 1329: a settled worker stays under its lead's row.
-  const ids = useMemo(() => [...settled].filter((id) => { const x = sessions[id]; if (sectioned.has(id) || above.has(id)) return false; if (x && nestedUnder(x, { sessions, pendingArchive }, sectioned) !== null) return false; const p = x ? projects[x.projectId] : undefined; return !!x && !!p && !p.archived && !isQuickChat(p) && (only === null || x.projectId === only); })
-    .sort((a, b) => byActivity(sessions[a]!, sessions[b]!)), [settled, sessions, projects, only, sectioned, nestRev, pendingArchive, above]);
+  const ids = useMemo(() => [...settled].filter((id) => { const x = sessions[id]; if (sectioned.has(id)) return false; if (x && nestedUnder(x, { sessions, pendingArchive }, sectioned) !== null) return false; const p = x ? projects[x.projectId] : undefined; return !!x && !!p && !p.archived && !isQuickChat(p) && (only === null || x.projectId === only); })
+    .sort((a, b) => byActivity(sessions[a]!, sessions[b]!)), [settled, sessions, projects, only, sectioned, nestRev, pendingArchive]);
   // ticket 1923: the same hold as every list here: no row changes place under the pointer.
   const order = useStableOrder(ids);
   if (ids.length === 0) return null;
@@ -108,12 +106,11 @@ function UserSection({ id }: { id: string }) {
   const sessions = useIdx((s) => s.sessions);
   const projects = useIdx((s) => s.projects);
   const pendingArchive = useIdx((s) => s.pendingArchive);
-  const above = useListedAbove();
   const openId = useIdx((s) => (s.view === 'chat' ? selectActiveSessionId(s) : null));
   const renaming = useSectionRename((r) => r.id === id);
   const [menuOpen, setMenuOpen] = useState(false);
-  const ids = useMemo(() => (section?.chatIds ?? []).filter((c) => { const x = sessions[c]; return !!x && !x.archived && !pendingArchive[c] && !!projects[x.projectId] && !above.has(c); })
-    .sort((a, b) => byActivity(sessions[a]!, sessions[b]!)), [section, sessions, projects, pendingArchive, above]);
+  const ids = useMemo(() => (section?.chatIds ?? []).filter((c) => { const x = sessions[c]; return !!x && !x.archived && !pendingArchive[c] && !!projects[x.projectId]; })
+    .sort((a, b) => byActivity(sessions[a]!, sessions[b]!)), [section, sessions, projects, pendingArchive]);
   const order = useStableOrder(ids);
   if (!section) return null;
   const C = CHAT_SECTIONS.copy;
