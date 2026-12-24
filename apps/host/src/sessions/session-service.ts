@@ -4274,7 +4274,7 @@ export class SessionService {
     for (const [id, entry] of this.live) {
       if (entry.paused || entry.driver.status === 'error') continue;
       const lastUsed = this.lastUsed.get(id) ?? now;
-      out.push({ id, lastUsed, idleMs: Math.max(0, now - lastUsed), busy: this.busyReason(id) });
+      out.push({ id, lastUsed, idleMs: Math.max(0, now - lastUsed), busy: this.busyReason(id, true) });
     }
     return out;
   }
@@ -4382,8 +4382,11 @@ export class SessionService {
     return stopped;
   }
 
-  /** Why a live chat must not be stopped now; undefined when it may. */
-  private busyReason(id: string): string | undefined {
+  /**
+   * Why a live chat must not be stopped now; undefined when it may. `mayWait` (IDX-1900, the checks that run on their own): a big chat whose history
+   * was not read since the start counts as busy until the background read is done; without it (a person closes the chat) it is read now.
+   */
+  private busyReason(id: string, mayWait = false): string | undefined {
     const s = this.store.getSession(id);
     const entry = this.live.get(id);
     if (!s || !entry) return undefined;
@@ -4392,6 +4395,7 @@ export class SessionService {
     if (this.isAntigravity(s)) return 'Antigravity is open in a terminal';
     if (s.status === 'working' || entry.driver.status === 'working') return 'working';
     if (this.store.pendingPermissions(id).length > 0) return 'waiting for you';
+    if (mayWait && !this.store.busyReady(id)) return 'reading its history';
     if (this.store.hasRunningTasks(id)) return 'background task running';
     if (this.hasScheduledWork(id)) return SCHEDULED_WORK.copy.busy; // IDX-235: never end a chat that waits for its next fire (always on, no Labs switch)
     if (this.phone.get(id)?.status === 'on') return 'phone access on';
@@ -4430,6 +4434,7 @@ export class SessionService {
     for (const s of this.store.listSessions({})) {
       try {
         if (s.archived || s.kind !== 'claude' || s.status === 'working' || s.lastEventAt < now - SCHEDULED_WORK.watch.lookbackMs) continue;
+        if (!this.store.busyReady(s.id)) continue; // IDX-1900: a big chat is read in the background first; the next tick looks again
         const ended = this.endedWatchesOf(s.id).filter((e) => !this.watchRaised.has(`${s.id}:${e.job.key}`));
         const first = ended[0];
         if (!first) continue;
