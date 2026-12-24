@@ -1,5 +1,5 @@
 import { APP_MEMORY, keysFor, LESSONS } from '#config';
-import { BookmarkPlus, BookOpen, Check, Copy, Ellipsis, GitFork } from 'lucide-react';
+import { BookmarkPlus, BookOpen, Check, Copy, Ellipsis, GitFork, RefreshCw } from 'lucide-react';
 import { useState } from 'react';
 import { cn } from '../lib/cn';
 import { openSaveLesson } from '../lessons/lessonsUi';
@@ -8,7 +8,6 @@ import { usePrefs } from '../theme/prefs';
 import { useActions, useIdx } from '../store/context';
 import { useSessionActions } from '../store/sessionActions';
 import { DropdownMenu, IconButton, type MenuEntry, Tooltip } from '../ui';
-import { RetryButton } from './RetryButton';
 import type { Answer } from './timeline';
 import { TurnFooter } from './TurnFooter';
 
@@ -56,7 +55,11 @@ export function AnswerActions({ sessionId, answer, latest, inFlow = false, ended
             {copied ? <Check /> : <Copy />}
           </IconButton>
         </Tooltip>
-        {answer.promptId && !hideRetry ? <RetryButton sessionId={sessionId} promptId={answer.promptId} changedId={answer.changed?.messageId ?? null} working={working} /> : null}
+        {answer.promptId && !hideRetry ? (
+          <Tooltip side="bottom" label={working ? 'Retry (wait for this reply to end)' : 'Retry'}>
+            <IconButton label="Retry" size="sm" variant="quiet" disabled={working} onClick={() => void sa.retryPrompt(sessionId, answer.promptId!)}><RefreshCw /></IconButton>
+          </Tooltip>
+        ) : null}
         <DropdownMenu label="More answer actions" align="end" descriptions="tooltip" entries={more}
           trigger={(p) => <Tooltip side="bottom" label="More"><IconButton {...p} label="More answer actions" size="sm" variant="quiet"><Ellipsis /></IconButton></Tooltip>} />
       </div>

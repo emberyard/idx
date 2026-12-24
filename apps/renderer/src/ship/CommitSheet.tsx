@@ -68,16 +68,19 @@ function SheetBody({ sessionId, plan }: { sessionId: string; plan: CommitPlan })
   const suggested = plan.branch.suggested !== '' ? plan.branch.suggested : `${REVIEW.chatCopyBranchPrefix}${branchSlug(plan.draft.subject) || 'changes'}`;
   // On a protected branch the default is a new branch; committing there anyway is the Medium path.
   const [target, setTarget] = useState<'new' | 'here'>(protectedBranch ? 'new' : 'here');
-  const [newName, setNewName] = useState(suggested);
-  const [subject, setSubject] = useState(plan.draft.subject);
-  const [body, setBody] = useState(plan.draft.body);
+  // ticket 1934: the name and message show what the plan says until the person types, so a re-read plan never leaves older words behind.
+  const [typed, setTyped] = useState<{ newName?: string; subject?: string; body?: string }>({});
   // A plan read again on another branch starts that branch's choice over.
   const [planBranch, setPlanBranch] = useState(plan.branch.name);
   if (planBranch !== plan.branch.name) {
     setPlanBranch(plan.branch.name);
     setTarget(protectedBranch ? 'new' : 'here');
-    setNewName(suggested);
+    setTicked(initial);
+    setTyped({});
   }
+  const newName = typed.newName ?? suggested;
+  const subject = typed.subject ?? plan.draft.subject;
+  const type = (patch: typeof typed): void => setTyped((t) => ({ ...t, ...patch }));
   const onProtected = protectedBranch && target === 'here';
   const asNew = protectedBranch && target === 'new';
   const findings: SecretFinding[] = plan.secrets.filter((f) => ticked.has(f.path));
@@ -94,7 +97,9 @@ function SheetBody({ sessionId, plan }: { sessionId: string; plan: CommitPlan })
   const del = chosen.reduce((n, f) => n + f.del, 0);
   const filesLine = `Files: ${chosen.length} (+${add} −${del})`;
   // The host drafts the line from the files that start ticked. Unticking rewrites that one line and leaves the rest of the message.
-  useEffect(() => { setBody((b) => (b.includes('Files:') ? b.replace(/Files: \d+ \(\+\d+ −\d+\)/, filesLine) : b)); }, [filesLine]);
+  const withFiles = (b: string): string => b.replace(/Files: \d+ \(\+\d+ −\d+\)/, filesLine);
+  const body = typed.body ?? withFiles(plan.draft.body);
+  useEffect(() => { setTyped((t) => (t.body === undefined ? t : { ...t, body: withFiles(t.body) })); }, [filesLine]);
   const branchLine = protectedBranch ? S.branchProtected(plan.branch.name) : plan.branch.name.startsWith(REVIEW.chatCopyBranchPrefix) ? S.branchCopy(plan.branch.name) : S.branchPlain(plan.branch.name);
   const targetBranch = asNew ? newName.trim() : plan.branch.name;
 
@@ -140,7 +145,7 @@ function SheetBody({ sessionId, plan }: { sessionId: string; plan: CommitPlan })
             <Radio name={`branch-${sessionId}`} data-testid="commit-target-new" checked={target === 'new'} onChange={() => setTarget('new')} />
             <span className="shrink-0">{S.newBranch}</span>
             <Input aria-label={SHIP_UI.newBranchName} data-testid="commit-new-branch" value={newName} disabled={target !== 'new'} className="min-w-0 flex-1 type-code"
-              onChange={(e) => setNewName(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') e.preventDefault(); }} />
+              onChange={(e) => type({ newName: e.target.value })} onKeyDown={(e) => { if (e.key === 'Enter') e.preventDefault(); }} />
           </label>
           <label className="flex min-w-0 items-center gap-2 text-sm">
             <Radio name={`branch-${sessionId}`} data-testid="commit-target-here" checked={target === 'here'} onChange={() => setTarget('here')} />
@@ -187,9 +192,9 @@ function SheetBody({ sessionId, plan }: { sessionId: string; plan: CommitPlan })
           <label htmlFor={`subject-${sessionId}`}>{S.messageSubject}</label>
           <span data-testid="commit-subject-count" className={cn('tabular-nums', subject.length > REVIEW.commit.subjectMax && 'font-medium text-foreground')}>{S.subjectCount(subject.length, REVIEW.commit.subjectMax)}</span>
         </div>
-        <Input id={`subject-${sessionId}`} data-testid="commit-subject" value={subject} onChange={(e) => setSubject(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') e.preventDefault(); }} />
+        <Input id={`subject-${sessionId}`} data-testid="commit-subject" value={subject} onChange={(e) => type({ subject: e.target.value })} onKeyDown={(e) => { if (e.key === 'Enter') e.preventDefault(); }} />
         <label htmlFor={`body-${sessionId}`} className="mt-1 type-meta text-muted-foreground">{S.messageBody}</label>
-        <AutoText id={`body-${sessionId}`} data-testid="commit-body" value={body} onChange={(e) => setBody(e.target.value)} />
+        <AutoText id={`body-${sessionId}`} data-testid="commit-body" value={body} onChange={(e) => type({ body: e.target.value })} />
       </div>
 
       {blocked ? <p data-testid="commit-blocked" role="status" className="type-meta text-muted-foreground">{blocked}</p> : null}

@@ -453,12 +453,16 @@ export const REVIEW = {
     revertRefused: 'Changed since this reply. Revert it in Since last commit, or by hand.',
     /** ticket 1934: a diff read from snapshots has no per-file copies to revert from. */
     revertByDiscard: 'To put these files back, use Undo under the reply.',
-    /** ticket 1934: Retry under a reply that changed files. */
+    /** ticket 1934: Retry of a reply that changed files. */
     retry: {
-      keeps: 'Retry (files it changed stay changed)',
+      title: 'This reply changed files',
+      about: 'Retrying runs the same message again. Put the files back first, or retry on top of them.',
       back: 'Put files back and retry',
       asIs: 'Retry as they are',
-      blocked: 'Not every file can be safely put back, so nothing was changed or sent. Use Undo under the reply to choose files, then Retry.',
+      cancel: 'Cancel',
+      notSaved: 'not saved in the snapshot, so it cannot be put back',
+      blocked: 'Not every file can be safely put back. To choose files, use Undo under the reply, then Retry.',
+      partial: 'Some files could not be put back, so nothing was sent. Use Undo under the reply, then Retry.',
     },
     /** IDX-1166 lane B: the other reasons a revert writes nothing. */
     revertErrors: {
@@ -734,6 +738,7 @@ export const SHIP_HOST = {
     noPrPlan: 'Open Push and open PR again: there is no plan to open from.',
     planForged: 'That plan is not the one IDX made. Open it again.',
     planStale: 'The files or the branch changed since the plan was made. Open it again.',
+    prGone: 'That pull request could not be confirmed as open, so nothing was pushed. Check what will be sent and try again.',
     planExpired: 'The plan is out of date. Open it again.',
     notInPlan: (path: string): string => `${path} was not in the plan. Open Commit again.`,
     outsideFolder: (path: string): string => `${path} is not inside this chat's folder.`,

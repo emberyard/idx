@@ -198,7 +198,7 @@ export class PrService {
     const remote = await this.d.runner.git(repo.folder, ['rev-parse', '--verify', '-q', `refs/remotes/origin/${head}`]);
     const pushed = remote.code === 0 && remote.stdout.trim() === repo.head;
     const open = await this.openFor(repo.folder, this.d.store.get(sessionId)?.prNumber ?? null, head);
-    const token = this.d.plans.issue(sessionId, 'pr', fingerprint, { visibility: vis, repo: String(info.nameWithOwner ?? ''), defaultBranch, pushed });
+    const token = this.d.plans.issue(sessionId, 'pr', fingerprint, { visibility: vis, repo: String(info.nameWithOwner ?? ''), defaultBranch, pushed, openPr: open?.info.number });
     return {
       repo: String(info.nameWithOwner ?? ''), visibility: vis, url: remoteUrl, base, bases, head, pushed, commits, title, body, key,
       draft: this.setting(draftKey(s.projectId)) === '1', token, ...(open ? { openPr: open.info.number } : {}),
@@ -227,7 +227,7 @@ export class PrService {
     const remoteUrl = await this.d.core.remoteUrl(repo.folder);
     if (remoteUrl === null) throw conflict(SHIP_HOST.copy.noRemote);
     // 1. A plan the host issued that still matches this branch, commit and remote. A forged, stale or used token stops here.
-    const plan = await this.d.plans.check<{ visibility: PrPlan['visibility']; defaultBranch: string | null }>(p.sessionId, 'pr', p.planToken, () => this.prFingerprint(repo, head, remoteUrl));
+    const plan = await this.d.plans.check<{ visibility: PrPlan['visibility']; defaultBranch: string | null; openPr?: number }>(p.sessionId, 'pr', p.planToken, () => this.prFingerprint(repo, head, remoteUrl));
     const defaultBranch = plan.data.defaultBranch ?? await this.d.core.defaultBranch(repo.folder);
     // 2. Never from a protected branch.
     if (isProtectedBranch(head, defaultBranch)) throw conflict(SHIP_HOST.copy.onProtectedHead(head));
@@ -236,6 +236,8 @@ export class PrService {
     if (decision.hold && p.confirmPublic !== true) throw conflict(SHIP_HOST.copy.publicNeeded);
     const row = this.d.store.get(p.sessionId);
     const open = await this.openFor(repo.folder, row?.prNumber ?? null, head);
+    // ticket 1934: the sheet that said "Push to PR #n" showed no title, base or description, so it never opens a new pull request.
+    if (plan.data.openPr !== undefined && open?.info.number !== plan.data.openPr) throw conflict(SHIP_HOST.copy.prGone);
     // 4. A new pull request's title carries a ticket key unless the owner chose to open without one. IDX never makes one up.
     if (open === null && p.allowNoKey !== true && !SHIP_HOST.keyAtStart.test(p.title)) throw conflict(SHIP_HOST.copy.keyNeeded);
     if (p.base === head) throw invalid(SHIP_HOST.copy.noCommits);

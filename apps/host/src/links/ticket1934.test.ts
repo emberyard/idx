@@ -1,5 +1,6 @@
-import { writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { SHIP_HOST } from '@idx/protocol/config-review';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { makeShipEnv, type ShipEnv } from '../../test/ship-env.js';
 
@@ -38,5 +39,16 @@ describe('ticket 1934', () => {
     expect((await e.pr.plan(e.sid)).openPr).toBeDefined();
     await commit('ABC-2 two', 'feat/ABC-2-two');
     expect((await e.pr.plan(e.sid)).openPr).toBeUndefined();
+  });
+
+  it('a sheet that said "Push to PR #n" opens nothing when that pull request has closed', async () => {
+    e = await makeShipEnv();
+    await commit('ABC-1 one', 'feat/ABC-1-one');
+    await open();
+    await commit('ABC-1 more');
+    const plan = await e.pr.plan(e.sid);
+    const state = JSON.parse(readFileSync(e.fx.statePath, 'utf8')) as { pr: Record<string, unknown> };
+    e.fx.gh({ pr: { ...state.pr, state: 'MERGED' } });
+    await expect(e.pr.create({ sessionId: e.sid, base: plan.base, title: plan.title, body: plan.body, draft: false, planToken: plan.token! })).rejects.toThrow(SHIP_HOST.copy.prGone);
   });
 });

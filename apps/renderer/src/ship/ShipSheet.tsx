@@ -53,15 +53,19 @@ function Body({ sessionId, plan }: { sessionId: string; plan: PrPlan }) {
   const baseKey = `ship:base:${projectId}`;
   const draftKey = `ship:draft:${projectId}`;
   const remembered = lsGet(baseKey);
-  const [base, setBase] = useState(remembered !== null && plan.bases.includes(remembered) ? remembered : plan.base);
+  // ticket 1934: a field shows what the plan says until the person changes it, so a re-read plan never leaves an older plan's words behind.
+  // Another branch is other work: what was typed or ticked for the last one is dropped.
+  const [typed, setTyped] = useState<{ base?: string; head?: string; title?: string; body?: string; noKey?: boolean }>({});
   const [draft, setDraft] = useState(lsGet(draftKey) === null ? plan.draft : lsGet(draftKey) === '1');
-  const [head, setHead] = useState(plan.head);
   const [planHead, setPlanHead] = useState(plan.head);
-  if (planHead !== plan.head) { setPlanHead(plan.head); setHead(plan.head); }
+  if (planHead !== plan.head) { setPlanHead(plan.head); setTyped({}); }
   const openPr = plan.openPr;
-  const [title, setTitle] = useState(plan.key && !titleHasKey(plan.title) ? `${plan.key} ${plan.title}` : plan.title);
-  const [body, setBody] = useState(plan.body);
-  const [noKey, setNoKey] = useState(false);
+  const base = typed.base ?? (remembered !== null && plan.bases.includes(remembered) ? remembered : plan.base);
+  const head = typed.head ?? plan.head;
+  const title = typed.title ?? (plan.key && !titleHasKey(plan.title) ? `${plan.key} ${plan.title}` : plan.title);
+  const body = typed.body ?? plan.body;
+  const noKey = typed.noKey === true;
+  const type = (patch: typeof typed): void => setTyped((t) => ({ ...t, ...patch }));
   const visibility = plan.visibility;
   const isPublic = visibility === 'public';
   const keyFound = plan.key !== null || titleHasKey(title);
@@ -92,7 +96,7 @@ function Body({ sessionId, plan }: { sessionId: string; plan: PrPlan }) {
   };
   const rename = async (): Promise<void> => {
     setRenameError(null);
-    try { const r = await client.call('git.renameBranch', { sessionId, name: head.trim() }); setHead(r.branch); refreshShip(sessionId); } catch (e) { setRenameError(errorMessage(e)); }
+    try { const r = await client.call('git.renameBranch', { sessionId, name: head.trim() }); type({ head: r.branch }); refreshShip(sessionId); } catch (e) { setRenameError(errorMessage(e)); }
   };
 
   return (
@@ -110,7 +114,7 @@ function Body({ sessionId, plan }: { sessionId: string; plan: PrPlan }) {
         <dd className="flex min-w-0 items-center gap-2">
           {plan.pushed ? <span data-testid="ship-head" className="min-w-0 truncate border border-transparent px-3 type-code">{head}</span> : (
             <>
-              <Input data-testid="ship-head" aria-label={SHIP_UI.head} value={head} className="min-w-0 flex-1 type-code" onChange={(e) => setHead(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') e.preventDefault(); }} />
+              <Input data-testid="ship-head" aria-label={SHIP_UI.head} value={head} className="min-w-0 flex-1 type-code" onChange={(e) => type({ head: e.target.value })} onKeyDown={(e) => { if (e.key === 'Enter') e.preventDefault(); }} />
               {renamed ? <Button size="sm" variant="secondary" data-testid="ship-rename" onClick={() => void rename()}>{REVIEW.copy.sheet.renameBranch}</Button> : null}
             </>
           )}
@@ -119,7 +123,7 @@ function Body({ sessionId, plan }: { sessionId: string; plan: PrPlan }) {
           <>
             <dt className="text-muted-foreground">{SHIP_UI.base}</dt>
             <dd className="relative min-w-0">
-              <Select testId="ship-base" label={SHIP_UI.base} value={base} onValueChange={setBase} emptyText={SHIP_UI.base} triggerClassName="type-code"
+              <Select testId="ship-base" label={SHIP_UI.base} value={base} onValueChange={(v) => type({ base: v })} emptyText={SHIP_UI.base} triggerClassName="type-code"
                 options={(plan.bases.includes(base) ? plan.bases : [base, ...plan.bases]).map((b) => ({ id: b, label: b }))} />
             </dd>
           </>
@@ -142,15 +146,15 @@ function Body({ sessionId, plan }: { sessionId: string; plan: PrPlan }) {
             <span>{SHIP_UI.title}</span>
             {needKey ? <span data-testid="ship-no-key" className="inline-flex items-center gap-1 text-attn-text"><TriangleAlert aria-hidden className="size-icon-sm" />{S.noKey}</span> : null}
           </label>
-          <Input id={`pr-title-${sessionId}`} data-testid="ship-title" value={title} onChange={(e) => setTitle(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') e.preventDefault(); }} />
+          <Input id={`pr-title-${sessionId}`} data-testid="ship-title" value={title} onChange={(e) => type({ title: e.target.value })} onKeyDown={(e) => { if (e.key === 'Enter') e.preventDefault(); }} />
           {!keyFound ? (
             <>
               <p data-testid="ship-key-hint" className="type-meta text-muted-foreground">{S.keyHint}</p>
-              <label className="flex items-center gap-2 text-sm"><Check checked={noKey} onChange={(e) => setNoKey(e.target.checked)} data-testid="ship-allow-no-key" aria-label={S.openWithoutKey} /><span>{S.openWithoutKey}</span></label>
+              <label className="flex items-center gap-2 text-sm"><Check checked={noKey} onChange={(e) => type({ noKey: e.target.checked })} data-testid="ship-allow-no-key" aria-label={S.openWithoutKey} /><span>{S.openWithoutKey}</span></label>
             </>
           ) : null}
           <label htmlFor={`pr-body-${sessionId}`} className="mt-1 type-meta text-muted-foreground">{SHIP_UI.body}</label>
-          <AutoText id={`pr-body-${sessionId}`} data-testid="ship-body" value={body} onChange={(e) => setBody(e.target.value)} />
+          <AutoText id={`pr-body-${sessionId}`} data-testid="ship-body" value={body} onChange={(e) => type({ body: e.target.value })} />
           <label className="mt-1 flex items-center gap-2 text-sm"><Check checked={draft} onChange={(e) => setDraft(e.target.checked)} data-testid="ship-draft" aria-label={S.draft} /><span>{S.draft}</span></label>
         </div>
       )}
