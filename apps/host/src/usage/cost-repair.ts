@@ -1,5 +1,6 @@
 import { correctedReplyCosts, type CostReply } from '@idx/protocol/measured';
 import type { Db } from '../db/database.js';
+import { forgetTurnSummaries } from '../sessions/session-store.js';
 
 /**
  * IDX-1519: the one-time repair of cost figures stored before the driver fix.
@@ -115,6 +116,7 @@ export class CostRepair {
       const plan = planChat(this.db, sessionId, kind);
       const upd = this.db.prepare('UPDATE messages SET parts = ? WHERE id = ?');
       for (const [id, parts] of plan.rewrite) upd.run(parts, id);
+      if (plan.rewrite.size > 0) forgetTurnSummaries(this.db, sessionId);
       const keep = this.db.prepare(`INSERT OR IGNORE INTO cost_repair_events (event_id, cost_usd_first) SELECT id, cost_usd FROM usage_events WHERE id = ? AND kind = 'turn'`);
       const ev = this.db.prepare(`UPDATE usage_events SET cost_usd = ?, cost_source = CASE WHEN ? IS NULL THEN 'none' ELSE 'cli' END WHERE id = ? AND kind = 'turn'`);
       for (const c of plan.changes) { const id = `turn:${c.messageId}`; keep.run(id); ev.run(c.to, c.to, id); }
