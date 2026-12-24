@@ -17,7 +17,7 @@ import type { ChatOptions, EffortId, Message, Permission, Profile, Project, Rewi
 import { withModels } from '../composer/switcher/carry';
 import type { AttachmentRef, HostClient, RpcMap, OutsideChat, OutsideCli, PanelTab, PermissionAnswerExtra, PermissionDecision, PermissionMode, PhoneState, SendDelivery, TerminalChat } from '../host/rpc';
 import { type DockedView, preload, type ViewSpec } from '../host/preload';
-import { claudeNotFoundDetail, cliNotFound, isConnectionClosed, isUnsent } from '../host/client';
+import { claudeNotFoundDetail, cliNotFound, isConnectionClosed, isTimedOut, isUnsent } from '../host/client';
 import { plural } from '../lib/format';
 import { uid } from '../lib/uid';
 import { REMOTE_HOST } from '@idx/protocol/config-remote-host';
@@ -525,6 +525,19 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       return client.call(method, params);
     }
   };
+  /**
+   * ticket 1915: a request the engine knows by the message's id. It goes again after a closed socket or a time-out (a frozen engine is restarted)
+   * and happens once: a send, and (ticket 1925) the chat a first message asks for.
+   */
+  const callNamed = async <M extends keyof RpcMap>(method: M, params: RpcMap[M]['params']): Promise<RpcMap[M]['result']> => {
+    for (let tries = 1; ; tries += 1) {
+      try {
+        return await callAfterReconnect(method, params);
+      } catch (e) {
+        if (!isTimedOut(e) || tries >= SEND_LATENCY.timedOutTries) throw e;
+      }
+    }
+  };
   /** Why the last newSession / newChat / sendNow failed (read by `send` to tell the composer). */
   let lastFailure: unknown = null;
   /** Inside `send` the composer shows a missing Claude Code itself; elsewhere (⌘T) a toast points at it too. */
@@ -892,7 +905,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       // ticket 1587: the draft of a project's Master row: its first send makes the master chat (the host links it before its CLI starts). The same picks apply.
       const session = asMaster
         ? (await client.call('master.ensure', { projectId: createParams.projectId, profileId: createParams.profileId, kind: createParams.kind, permissionMode: createParams.permissionMode, asPicked: true, ...(s.draft.model && !agy ? { model: s.draft.model } : {}), ...('chatOptions' in createParams && createParams.chatOptions ? { chatOptions: createParams.chatOptions as ChatOptions } : {}) })).session
-        : await callAfterReconnect('session.create', createParams, opts.clientId ? isConnectionClosed : isUnsent);
+        : await (opts.clientId ? callNamed('session.create', createParams) : callAfterReconnect('session.create', createParams, isUnsent));
       if (asMaster) set({ masterPending: null });
       openedDrafts.delete(session.projectId);
       const here = opts.background ? false : stillHere(s);
@@ -972,7 +985,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     // ticket 1879: a background start never holds the next draft's Send back.
     if (!background) set({ startingChat: true });
     try {
-      const { project, session } = await callAfterReconnect('session.quickStart', {
+      const quick = {
         ...(clientId ? { clientId } : {}),
         permissionMode: draft.mode,
         asPicked: true,
@@ -981,7 +994,8 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
         ...(draft.profileId && draft.consentFor === draft.profileId ? { meteredConsent: true } : {}),
         ...(draft.model ? { model: draft.model } : {}),
         ...sendableOptions(draft.chatOptions, get().profiles.find((p) => p.id === draft.profileId)?.provider),
-      }, clientId ? isConnectionClosed : isUnsent);
+      };
+      const { project, session } = await (clientId ? callNamed('session.quickStart', quick) : callAfterReconnect('session.quickStart', quick, isUnsent));
       const here = background ? false : stillHere(from);
       set((st) => ({
         projects: { ...st.projects, [project.id]: project },
@@ -1022,7 +1036,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       const params = { sessionId, text, attachments, ...(delivery ? { delivery } : {}), ...(clientId ? { clientId } : {}) };
       // ticket 1899: a send that hit a closed socket (the engine restarting) goes again once it is back. The clientId makes it the same message, so the
       // engine never runs it twice (ticket 1874); without one it is not safe to repeat.
-      await (clientId ? callAfterReconnect('session.send', params) : client.call('session.send', params));
+      await (clientId ? callNamed('session.send', params) : client.call('session.send', params));
       if (get().claudeNotice) set({ claudeNotice: null });
       return true;
     } catch (e) {

@@ -71,19 +71,23 @@ function usePoller(client: ReturnType<typeof useClient>): void {
   }, [client]);
 }
 
-export function useBranchBadge(sessionId: string | null): Badge | null {
+/** `watch` false (ticket 1915: a sidebar row nobody is pointing at) keeps the last reading and asks for nothing. */
+export function useBranchBadge(sessionId: string | null, watch = true): Badge | null {
   const client = useClient();
-  const [badge, setBadge] = useState<Badge | null>((sessionId && cache.get(sessionId)) || null);
+  const read = () => (sessionId ? cache.get(sessionId) ?? null : null);
+  const [badge, setBadge] = useState<Badge | null>(read);
   useEffect(() => {
-    if (!sessionId) { setBadge(null); return; }
-    wanted.add(sessionId);
-    const hear = () => setBadge(cache.get(sessionId) ?? null);
+    const hear = () => setBadge(read());
+    hear();
     listeners.add(hear);
-    return () => {
-      wanted.delete(sessionId);
-      listeners.delete(hear);
-    };
+    return () => { listeners.delete(hear); };
   }, [sessionId]);
+  useEffect(() => {
+    if (!watch || !sessionId) return;
+    wanted.add(sessionId);
+    tick();
+    return () => { wanted.delete(sessionId); };
+  }, [sessionId, watch]);
   usePoller(client);
   return badge;
 }

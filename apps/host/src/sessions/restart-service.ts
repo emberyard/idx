@@ -185,6 +185,13 @@ export class RestartService {
     this.p.store.ledgerSet(`${RESTART_RESUME.ledger.cutTasksPrefix}${sessionId}`, undefined);
   }
 
+  /** ticket 1915: the note for a chat cut off while working that the person writes to before it was carried on. */
+  noteFor(sessionId: string): string | undefined {
+    const s = this.p.store.getSession(sessionId);
+    if (s?.restartInterrupt?.was !== 'working' || s.handoff) return undefined;
+    return restartNoteFor(this.cutTasks(sessionId), lastUserTask(this.recent(sessionId)));
+  }
+
   /** Any new activity in the chat ends the interruption (a message sent, a turn started). Never throws. */
   clear(sessionId: string): void {
     try {
@@ -497,12 +504,12 @@ export class RestartService {
   private stableTimer: unknown = null;
 
   /** One timer: after the host has stayed up `loop.stableAfterMs`, the chats held only for restarting too often are looked at again. */
-  private scheduleStable(projectIds: ReadonlySet<string>, first: readonly string[]): void {
+  private scheduleStable(first: readonly string[]): void {
     if (this.stableTimer !== null) return;
     const set = this.p.setTimer ?? ((fn, ms) => { const t = setTimeout(fn, ms); t.unref?.(); return t; });
     this.stableTimer = set(() => {
       this.stableTimer = null;
-      void this.autoContinue(projectIds, { first, loopPassed: true, only: 'app-loop' }).then(
+      void this.autoContinue({ first, loopPassed: true, only: 'app-loop' }).then(
         (ids) => { if (ids.length > 0) this.p.log(`carried on ${ids.length} chat(s) held by the restart loop rule, now that the app is stable`); },
         (err: unknown) => { this.p.log('carry-on after the app became stable failed', err); });
     }, RESTART_RESUME.loop.stableAfterMs);
@@ -541,12 +548,12 @@ export class RestartService {
 
   /**
    * After a launch: chats that were WORKING carry on by themselves (ticket 1382: on unless the person turned it off, in every permission
-   * mode). Chat-view chats of the reopened projects are continued here: the chats on screen first (`first`, in window order), then the most
+   * mode). Every chat-view chat is continued here, whatever tabs are open (ticket 1915: a working chat keeps running with its tab closed): the chats on screen first (`first`, in window order), then the most
    * recently active, `PERF.eagerResumeConcurrency` at a time, each start spaced by `autoContinueSpacingMs`. Claude terminal chats continue
    * when their tab is shown and the CLI is up (`terminalReady`). A chat that was waiting on an approval or answer is never continued here.
    * Every chat that is not carried on keeps "Interrupted by restart" with Continue, and says why.
    */
-  async autoContinue(projectIds: ReadonlySet<string>, opts: { first?: readonly string[]; loopPassed?: boolean; only?: RestartHeld } = {}): Promise<string[]> {
+  async autoContinue(opts: { first?: readonly string[]; loopPassed?: boolean; only?: RestartHeld } = {}): Promise<string[]> {
     const sent: string[] = [];
     const sleep = this.p.sleep ?? wait;
     const todo: Session[] = [];
@@ -567,13 +574,13 @@ export class RestartService {
       }
       // Ticket 1384: an agent that is gone is never woken; the window says why from the account's own mark (no new wire value).
       if (this.p.agentGone?.(s)) { this.p.log(`session ${s.id}: not carried on after the restart (agent not installed)`); continue; }
-      if (s.handoff || !projectIds.has(s.projectId)) continue; // a Claude terminal waits for its tab; a closed project keeps Continue
+      if (s.handoff) continue; // a Claude terminal waits for its tab
       todo.push(s);
     }
     const front = opts.first ?? [];
     const rank = (s: Session): number => { const i = front.indexOf(s.id); return i === -1 ? front.length : i; };
     todo.sort((a, b) => rank(a) - rank(b) || (b.restartInterrupt?.last ?? b.lastEventAt) - (a.restartInterrupt?.last ?? a.lastEventAt));
-    if (loopHeld) this.scheduleStable(projectIds, opts.first ?? []);
+    if (loopHeld) this.scheduleStable(opts.first ?? []);
     if (todo.length > 0) await sleep(RESTART_RESUME.autoContinueDelayMs);
     let next = 0;
     const worker = async (): Promise<void> => {
