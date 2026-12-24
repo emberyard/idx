@@ -1402,8 +1402,10 @@ export const TERMINAL_CONVERSATION = {
   /** A conversation that began this soon after the chat was made is the chat's own beginning. */
   coversStartMs: 10 * 60_000,
   slackMs: 5_000,
-  headBytes: 1024 * 1024,
-  maxFiles: 200,
+  chunkBytes: 64 * 1024,
+  headBytes: 8 * 1024 * 1024,
+  /** Files of one folder that are looked at, newest first; with more, the answer is "not sure". */
+  maxFiles: 5000,
   wordsChars: 90,
   psTimeoutMs: 2_000,
   copy: {
@@ -1411,12 +1413,16 @@ export const TERMINAL_CONVERSATION = {
     title: 'Conversations from this chat’s terminal',
     description: 'Choose the one this chat continues. Nothing is deleted.',
     use: 'Use this one',
+    startNew: 'Start a new one',
+    unnamed: (size: string) => `Conversation, ${size}`,
     failed: 'Could not use that conversation',
     chooseFirst: 'The terminal conversation of this chat was not found, so nothing was started. Choose it in the chat’s ⋯ menu: Find the terminal conversation.',
     noneTitle: 'No saved terminal conversation',
     noneDetail: 'This message starts a new one.',
     otherTitle: 'The terminal also used another conversation',
     otherDetail: 'To show it here, open the chat’s ⋯ menu: Find the terminal conversation.',
+    clearedTitle: 'Cleared in the terminal',
+    clearedDetail: 'This starts a clean conversation. Nothing is lost: the earlier one is in the chat’s ⋯ menu, Find the terminal conversation.',
   },
 } as const;
 

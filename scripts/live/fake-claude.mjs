@@ -7,7 +7,7 @@
 // Typed commands (Enter): `ask` = a permission dialog (answer y/n); `spam` = 200 bells + 50 idle-prompt notifications
 // (must never alert); `/clear` = a new conversation id; `exit` = quit; anything else = a prompt with a one-line reply.
 import { randomUUID } from 'node:crypto';
-import { spawnSync } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
@@ -51,7 +51,9 @@ if (resume && !existsSync(transcript(resume))) {
 
 // The CLI's own note about the conversation a running process has open (`<config>/sessions/<pid>.json`).
 const openNote = join(configDir, 'sessions', `${process.pid}.json`);
-const noteOpen = () => { mkdirSync(join(configDir, 'sessions'), { recursive: true }); writeFileSync(openNote, JSON.stringify({ pid: process.pid, sessionId, cwd, kind: 'interactive' })); };
+const procStart = (pid) => execFileSync('/bin/ps', ['-o', 'lstart=', '-p', String(pid)], { env: { LC_ALL: 'C', TZ: 'UTC' } }).toString().trim();
+const note = (pid, id, entrypoint) => { mkdirSync(join(configDir, 'sessions'), { recursive: true }); writeFileSync(join(configDir, 'sessions', `${pid}.json`), JSON.stringify({ pid, sessionId: id, cwd, kind: 'interactive', entrypoint, procStart: procStart(pid) })); };
+const noteOpen = () => note(process.pid, sessionId, 'cli');
 noteOpen();
 process.on('exit', () => rmSync(openNote, { force: true }));
 
@@ -139,6 +141,15 @@ const handle = async (text) => {
     await post('SessionStart', { source: 'clear' });
     log({ event: 'clear', sessionId });
     out(`\r\n● cleared, new session ${sessionId}`);
+    return prompt();
+  }
+  // Ticket 1977: a program this CLI starts (a helper, `claude -p`): it keeps its own note and its own conversation, and goes on running.
+  if (t === 'helper') {
+    const id = randomUUID();
+    const child = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60000)'], { stdio: 'ignore' });
+    note(child.pid, id, 'sdk-cli');
+    writeFileSync(transcript(id), JSON.stringify({ type: 'user', sessionId: id, cwd, entrypoint: 'sdk-cli', timestamp: new Date().toISOString(), uuid: randomUUID(), message: { role: 'user', content: 'helper work' } }) + '\n');
+    log({ event: 'helper', sessionId: id });
     return prompt();
   }
   if (t.startsWith('/resume ')) {

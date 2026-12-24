@@ -467,6 +467,8 @@ export interface CreateSessionInput {
 }
 
 /** How to bring a driver up: fresh, or from a provider transcript (optionally forked). */
+/** Since when a chat has used a terminal, whether the person said anything there, and when the latest stay began. */
+type TerminalSpan = { from: number; typed?: boolean; stay?: number };
 type LaunchFrom = { kind: 'start' } | { kind: 'resume'; providerSessionId: string; fork: boolean; at?: string | undefined };
 
 /** What a driver says that decides the chat's status: heard only from the chat's current run. */
@@ -532,6 +534,10 @@ const errorMessage = (err: unknown): string => (err instanceof Error ? err.messa
 const ACCOUNT_MOVE_KEY = 'accountMove:';
 /** Ticket 1977: since when a chat has used a terminal, and whether the person pressed Return there. */
 const TERMINAL_SPAN_KEY = 'terminalSpan:';
+/** Ticket 1977: the person was told to look for a terminal conversation: the menu entry is there until they choose. */
+const TERMINAL_ASK_KEY = 'terminalAsk:';
+/** Ticket 1977: the id a `/clear` or fork in the terminal started, until something is written under it. */
+const TERMINAL_CLEARED_KEY = 'terminalCleared:';
 const SIGN_IN_UNSENT_KEY = 'signInUnsent:';
 /** ticket 1865: a row that shows the turn ran (a reply or a tool), so its prompt is never sent again. */
 const turnRan = (m: { role: string; parts: ReadonlyArray<{ type: string; text?: string | undefined }> }): boolean => (m.role === 'assistant' || m.role === 'tool')
@@ -3948,6 +3954,7 @@ export class SessionService {
     // IDX-275: an Antigravity chat never has messages here (IDX does not read the terminal): its captured conversation id is enough.
     const from: LaunchFrom = session.providerSessionId && (this.store.hasUserMessage(id) || this.store.getTranscriptMark(id) !== undefined || this.isAntigravity(session)
       || await this.hasSavedConversation(session))
+      && !(await this.clearedUnused(session))
       ? { kind: 'resume', providerSessionId: session.providerSessionId, fork: false }
       : { kind: 'start' };
     // DeepSeek Harness cannot reopen a chat: with its process gone it starts a new one, and the chat says so. A process still running
@@ -3955,7 +3962,12 @@ export class SessionService {
     const fresh = from.kind === 'resume' && session.kind === 'dsh' && this.live.get(id)?.driver.running !== true;
     if (fresh && opts.quietIfCliMissing) return session; // no eager start: a send makes it
     try {
-      if (from.kind === 'start') await this.checkTerminalStart(session);
+      if (await this.clearedUnused(session)) {
+        this.store.setTranscriptMark(id, undefined);
+        this.store.ledgerSet(`${TERMINAL_CLEARED_KEY}${id}`, undefined);
+        this.store.ledgerSet(`${TERMINAL_ASK_KEY}${id}`, '1');
+        this.terminalNote(id, `cleared-${session.providerSessionId}`, TERMINAL_CONVERSATION.copy.clearedTitle, TERMINAL_CONVERSATION.copy.clearedDetail);
+      } else if (from.kind === 'start') await this.checkTerminalStart(session);
       await this.launch(session, fresh ? { kind: 'start' } : from);
       if (fresh) this.unbriefed.add(id); // the new conversation knows nothing of this chat: it gets the setup again
       if (fresh) this.addRow(id, { id: randomUUID(), sessionId: id, role: 'system', ts: this.deps.now(), parts: [{ type: 'notice', kind: 'info', title: ACP_TURN.copy.startsFresh(AGENT_CHOICE_LABEL.dsh), tone: 'warning' }] });
@@ -4017,7 +4029,7 @@ export class SessionService {
     if (!this.get(id).handoff) this.terminalWorked.delete(id);
     const prior = this.get(id).handoff;
     this.store.setHandoff(id, { since: prior?.since ?? this.deps.now(), ...(terminalId ? { terminalId } : {}) });
-    this.noteTerminalSpan(id);
+    this.noteTerminalSpan(id, { stay: this.get(id).handoff!.since });
     this.update(id, {});
     this.startFollow(id);
     this.deps.log(`session ${id}: continuing in terminal${terminalId ? ` ${terminalId}` : ''}`);
@@ -4087,7 +4099,11 @@ export class SessionService {
   setHandoffTerminals(t: HandoffTerminals): void {
     this.terminals = t;
     // A relaunch while chats were handed off: they stay locked, and the chat view keeps following their terminal store.
-    for (const s of this.store.listSessions({ includeArchived: true })) if (s.handoff) this.startFollow(s.id);
+    for (const s of this.store.listSessions({ includeArchived: true })) {
+      if (!s.handoff) continue;
+      if (!this.terminalSpan(s.id)) this.store.ledgerSet(`${TERMINAL_SPAN_KEY}${s.id}`, JSON.stringify({ from: s.createdAt, typed: true, stay: s.handoff.since }));
+      this.startFollow(s.id);
+    }
   }
 
   /**
@@ -4142,7 +4158,7 @@ export class SessionService {
     if (h && this.terminalWorked.delete(id) && (session.kind === 'cursor' || session.kind === 'kimi' || session.kind === 'opencode' || session.kind === 'codex' || (session.kind === 'grok' && !(await this.grokStoreFile(session))))) {
       this.showSynced(id, [], { count: 0, note: CHAT_SYNC.unseenNote(CHAT_TERMINAL.name[session.kind]!), key: `handoff-${h.since}`, now: this.deps.now() });
     }
-    if (h && session.kind === 'claude') await this.warnOtherConversation(id);
+    if (h && session.kind === 'claude') await this.warnOtherConversation(id, h.since);
     this.followed.delete(id);
     // IDX-561: the terminal's "working" (read from its output) ends with its tab; nothing runs a turn for the chat until the next send.
     if (h) this.apply(id, { type: 'terminalClosed' });
@@ -4157,19 +4173,19 @@ export class SessionService {
     return this.resume(id, { quietIfCliMissing: true });
   }
 
-  private terminalSpan(id: string): { from: number; typed?: boolean } | undefined {
+  private terminalSpan(id: string): TerminalSpan | undefined {
     const raw = this.store.ledgerGet(`${TERMINAL_SPAN_KEY}${id}`);
     if (raw === undefined) return undefined;
     try {
-      const v = JSON.parse(raw) as { from?: unknown; typed?: unknown };
-      return typeof v.from === 'number' ? { from: v.from, ...(v.typed === true ? { typed: true } : {}) } : undefined;
+      const v = JSON.parse(raw) as TerminalSpan;
+      return typeof v.from === 'number' ? v : undefined;
     } catch { return undefined; }
   }
 
-  private noteTerminalSpan(id: string, typed?: boolean): void {
+  private noteTerminalSpan(id: string, add: { typed?: true; stay?: number } = {}): void {
     const was = this.terminalSpan(id);
-    if (was && (!typed || was.typed)) return;
-    this.store.ledgerSet(`${TERMINAL_SPAN_KEY}${id}`, JSON.stringify({ from: was?.from ?? this.deps.now(), ...(typed ? { typed: true } : {}) }));
+    if (was && (!add.typed || was.typed) && (add.stay === undefined || add.stay === was.stay)) return;
+    this.store.ledgerSet(`${TERMINAL_SPAN_KEY}${id}`, JSON.stringify({ ...was, from: was?.from ?? this.deps.now(), ...add }));
   }
 
   /** Ticket 1977: the agent's own store holds a conversation under the chat's id, whatever this app has read of it. */
@@ -4183,19 +4199,54 @@ export class SessionService {
     return dir !== undefined && (await transcriptFileState(dir, this.cwdFor(session), sid)) === 'conversation';
   }
 
-  /** Terminal conversations of the chat's folder, from its time, that no chat holds. */
-  private async unownedConversations(session: Session, from: number): Promise<TerminalConversation[]> {
-    const owned = new Set(this.store.listSessions({ includeArchived: true }).flatMap((s) => (s.providerSessionId ? [s.providerSessionId] : [])));
-    const all = await folderConversations(await this.claudeConfigDirs(session), this.cwdFor(session), from - TERMINAL_CONVERSATION.slackMs);
-    return all.filter((c) => !owned.has(c.id) && c.startedAt >= from - TERMINAL_CONVERSATION.slackMs);
+  /** A `/clear` in the terminal that nothing was said after: there is no conversation to resume under that id. */
+  private async clearedUnused(session: Session): Promise<boolean> {
+    return session.kind === 'claude' && session.providerSessionId !== undefined && this.store.ledgerGet(`${TERMINAL_CLEARED_KEY}${session.id}`) === session.providerSessionId
+      && !(await this.hasSavedConversation(session));
+  }
+
+  /** Terminal conversations of the chat's folder written since `from` that no other chat has or had. */
+  private async chatConversations(session: Session, from: number): Promise<{ list: TerminalConversation[]; capped: boolean }> {
+    return folderConversations(await this.claudeConfigDirs(session), this.cwdFor(session), from, this.store.conversationsOfOthers(session.id));
+  }
+
+  /**
+   * What the person may pick from: the chat's own earlier ones, those begun in its time (near its start when nothing says it used a
+   * terminal) and those written during its last stay in the terminal.
+   */
+  private async pickable(session: Session): Promise<{ list: TerminalConversation[]; capped: boolean }> {
+    const span = this.terminalSpan(session.id);
+    const held = new Set(this.store.heldConversations(session.id));
+    const start = session.createdAt - TERMINAL_CONVERSATION.slackMs;
+    const near = session.createdAt + TERMINAL_CONVERSATION.coversStartMs;
+    const all = await this.chatConversations(session, start);
+    // Its own earlier ones may be older than the chat (a `/resume` in the terminal).
+    for (const id of held) {
+      if (all.list.some((c) => c.id === id) || !isPlainSessionId(id)) continue;
+      const dir = findTranscriptDir(await this.claudeConfigDirs(session), this.cwdFor(session), id);
+      const head = dir ? await readHead(transcriptFilePath(dir, this.cwdFor(session), id)) : undefined;
+      if (head) all.list.push(head);
+    }
+    return {
+      list: all.list.filter((c) => c.id !== session.providerSessionId && (held.has(c.id)
+        || (c.startedAt >= start && (span !== undefined || c.startedAt <= near))
+        || (span?.stay !== undefined && c.lastAt >= span.stay))),
+      capped: all.capped,
+    };
   }
 
   /** Ticket 1977: a chat that was in a terminal never starts an empty conversation without saying so. */
   private async checkTerminalStart(session: Session): Promise<void> {
-    const span = session.kind === 'claude' && !this.store.hasUserMessage(session.id) ? this.terminalSpan(session.id) : undefined;
-    if (!span) return;
-    if ((await this.unownedConversations(session, span.from)).length > 0) throw conflict(TERMINAL_CONVERSATION.copy.chooseFirst);
-    if (span.typed) this.terminalNote(session.id, 'none', TERMINAL_CONVERSATION.copy.noneTitle, TERMINAL_CONVERSATION.copy.noneDetail);
+    if (session.kind !== 'claude' || this.store.hasUserMessage(session.id)) return;
+    const span = this.terminalSpan(session.id);
+    // Nothing typed there: nothing to lose. No record at all: a chat from before this was kept, when it has an id of its own.
+    if (span ? !span.typed : session.providerSessionId === undefined) return;
+    const { list, capped } = await this.pickable(session);
+    if (list.length > 0 || (capped && span)) {
+      this.store.ledgerSet(`${TERMINAL_ASK_KEY}${session.id}`, '1');
+      throw conflict(TERMINAL_CONVERSATION.copy.chooseFirst);
+    }
+    if (span) this.terminalNote(session.id, 'none', TERMINAL_CONVERSATION.copy.noneTitle, TERMINAL_CONVERSATION.copy.noneDetail);
   }
 
   private terminalNote(id: string, key: string, title: string, detail: string): void {
@@ -4211,7 +4262,7 @@ export class SessionService {
       if (pid === undefined) return;
       const session = this.get(id);
       const real = await tabConversation(await this.claudeConfigDirs(session), this.cwdFor(session), pid);
-      if (!real || real === session.providerSessionId || this.store.findByProviderSession(real)) return;
+      if (!real || real === session.providerSessionId || this.store.conversationsOfOthers(id).has(real)) return;
       // Nothing typed in it yet: the stored conversation, which may hold the history, stays.
       if (!(await this.hasSavedConversation({ ...session, providerSessionId: real }))) return;
       const dir = findTranscriptDir(await this.claudeConfigDirs(session), this.cwdFor(session), real)!;
@@ -4226,52 +4277,68 @@ export class SessionService {
     } catch (err) { this.deps.log(`session ${id}: asking the terminal for its conversation failed`, err); }
   }
 
-  /** Back from a terminal: a conversation begun there and written after the stored one is offered, never taken. */
-  private async warnOtherConversation(id: string): Promise<void> {
+  /** Back from a terminal: a conversation written during this stay, after the stored one, is offered, never taken. */
+  private async warnOtherConversation(id: string, since: number): Promise<void> {
     try {
       const session = this.get(id);
-      const span = this.terminalSpan(id);
-      if (!span) return;
-      const others = await this.unownedConversations(session, span.from);
-      if (others.length === 0) return;
-      const dir = session.providerSessionId ? findTranscriptDir(await this.claudeConfigDirs(session), this.cwdFor(session), session.providerSessionId) : undefined;
+      if (await this.clearedUnused(session)) return; // its own note says it
+      const saved = await this.hasSavedConversation(session);
+      // The chat's own has nothing and nothing was typed there: there is nothing to have gone elsewhere.
+      if (!saved && !this.terminalSpan(id)?.typed) return;
+      const dir = saved ? findTranscriptDir(await this.claudeConfigDirs(session), this.cwdFor(session), session.providerSessionId!) : undefined;
       const mine = dir ? await readHead(transcriptFilePath(dir, this.cwdFor(session), session.providerSessionId!)) : undefined;
-      if (others.some((c) => c.lastAt > (mine?.lastAt ?? 0))) this.terminalNote(id, `other-${others[0]!.id}`, TERMINAL_CONVERSATION.copy.otherTitle, TERMINAL_CONVERSATION.copy.otherDetail);
+      const after = Math.max(since, mine?.lastAt ?? 0);
+      const others = (await this.chatConversations(session, since)).list.filter((c) => c.id !== session.providerSessionId && c.lastAt > after);
+      if (others.length === 0) return;
+      this.store.ledgerSet(`${TERMINAL_ASK_KEY}${id}`, '1');
+      this.terminalNote(id, `other-${others[0]!.id}`, TERMINAL_CONVERSATION.copy.otherTitle, TERMINAL_CONVERSATION.copy.otherDetail);
     } catch (err) { this.deps.log(`session ${id}: looking for other terminal conversations failed`, err); }
   }
 
   /**
-   * Ticket 1977, the repair: `offer` only when the stored conversation is missing or empty, or began long after the chat did, while the
-   * folder holds one nobody owns from the chat's own time.
+   * Ticket 1977, the repair. `offer`: the person was told to look, or the stored conversation is missing or empty, or it began long after
+   * the chat did while the folder holds one from the chat's own start.
    */
-  async terminalConversations(id: string): Promise<{ offer: boolean; items: Array<{ id: string; startedAt: number; words: string }> }> {
+  async terminalConversations(id: string): Promise<{ offer: boolean; items: Array<{ id: string; startedAt: number; words: string; bytes: number }> }> {
     const none = { offer: false, items: [] };
     const session = this.get(id);
     if (session.kind !== 'claude' || session.handoff || session.archived) return none;
-    const span = this.terminalSpan(id);
-    const near = (at: number): boolean => at <= session.createdAt + TERMINAL_CONVERSATION.coversStartMs;
-    const found = (await this.unownedConversations(session, session.createdAt)).filter((c) => span !== undefined || near(c.startedAt));
-    if (found.length === 0) return none;
-    const saved = await this.hasSavedConversation(session);
-    if (saved) {
+    const { list } = await this.pickable(session);
+    const items = list.sort((a, b) => a.startedAt - b.startedAt).map((c) => ({ id: c.id, startedAt: c.startedAt, words: c.words, bytes: c.bytes }));
+    if (this.store.ledgerGet(`${TERMINAL_ASK_KEY}${id}`) !== undefined) return { offer: true, items };
+    if (items.length === 0) return none;
+    if (await this.hasSavedConversation(session)) {
+      const near = (at: number): boolean => at <= session.createdAt + TERMINAL_CONVERSATION.coversStartMs;
       const dir = findTranscriptDir(await this.claudeConfigDirs(session), this.cwdFor(session), session.providerSessionId!)!;
       const mine = await readHead(transcriptFilePath(dir, this.cwdFor(session), session.providerSessionId!));
-      if (!mine || near(mine.startedAt) || !found.some((c) => near(c.startedAt))) return none;
+      if (!mine || near(mine.startedAt) || !items.some((c) => near(c.startedAt))) return none;
     }
-    return { offer: true, items: found.sort((a, b) => a.startedAt - b.startedAt).map((c) => ({ id: c.id, startedAt: c.startedAt, words: c.words })) };
+    return { offer: true, items };
   }
 
-  /** The person's pick from that list. The chat's messages stay; the picked conversation's history is added under a marker. */
-  async useConversation(id: string, providerSessionId: string): Promise<Session> {
+  /** The person's pick from that list, or (no id) a new one. The chat's messages stay; a picked conversation's history is added under a marker. */
+  async useConversation(id: string, providerSessionId?: string): Promise<Session> {
     const session = this.get(id);
+    if (session.handoff) throw conflict(CHAT_SYNC.lockedMessage);
     if (session.status === 'working' || session.status === 'needs_you') throw conflict(CHAT_TERMINAL.accountSwitch.busy);
-    if (!(await this.terminalConversations(id)).items.some((c) => c.id === providerSessionId)) throw conflict(TERMINAL_CONVERSATION.copy.failed);
+    if (providerSessionId !== undefined && !(await this.terminalConversations(id)).items.some((c) => c.id === providerSessionId)) throw conflict(TERMINAL_CONVERSATION.copy.failed);
     await this.stop(id);
-    this.noteTerminalSpan(id);
+    this.forgetTerminalQuestion(id);
+    if (providerSessionId === undefined) {
+      this.store.setTranscriptMark(id, undefined);
+      return this.update(id, { providerSessionId: undefined });
+    }
     this.store.setTranscriptMark(id, { lastModified: 0, fileSize: 0, leaf: null, rows: 0, ids: [] });
     this.update(id, { providerSessionId });
     await this.syncFromStore(id, { markerKey: `repair-${providerSessionId}` });
     return this.get(id);
+  }
+
+  /** The person has decided which conversation the chat has: nothing about the terminal holds it back any more. */
+  private forgetTerminalQuestion(id: string): void {
+    this.store.ledgerSet(`${TERMINAL_ASK_KEY}${id}`, undefined);
+    this.store.ledgerSet(`${TERMINAL_CLEARED_KEY}${id}`, undefined);
+    this.store.ledgerSet(`${TERMINAL_SPAN_KEY}${id}`, JSON.stringify({ from: this.deps.now() }));
   }
 
   /**
@@ -4331,6 +4398,7 @@ export class SessionService {
           if (moved) {
             if (signal.source === 'clear' || signal.source === 'fork') {
               this.store.setTranscriptMark(s.id, { lastModified: 0, fileSize: 0, leaf: null, rows: 0, ids: [] });
+              this.store.ledgerSet(`${TERMINAL_CLEARED_KEY}${s.id}`, signal.providerSessionId);
               this.update(s.id, { providerSessionId: signal.providerSessionId });
             } else void this.followResumed(s.id, signal.providerSessionId);
           }
@@ -4338,6 +4406,7 @@ export class SessionService {
           return;
         case 'ended': this.cliGone(s.id, terminalId); return;
         case 'working': case 'permission': case 'question': case 'error':
+          this.noteTerminalSpan(s.id, { typed: true });
           this.terminalReady.delete(s.id);
           this.apply(s.id, { type: 'terminalSignal', signal: signal.kind, ...(signal.kind === 'error' ? { message: signal.message } : {}) });
           return;
@@ -4371,7 +4440,7 @@ export class SessionService {
   /** IDX-1883: the person pressed Return in the terminal tab that holds a chat: that is their message there. */
   terminalPerson(terminalId: string): void {
     const s = this.store.findByHandoffTerminal(terminalId);
-    if (s && !s.archived) this.noteTerminalSpan(s.id, true);
+    if (s && !s.archived) this.noteTerminalSpan(s.id, { typed: true });
     if (s && !s.archived) this.deps.finish?.owe(s.id);
   }
 
@@ -4496,6 +4565,7 @@ export class SessionService {
     const providerSessionId = randomUUID();
     this.deps.log(`start over: chat ${id} gets a new provider session id (old ${session.providerSessionId ?? 'none'} left unused)`);
     this.store.setTranscriptMark(id, undefined);
+    this.forgetTerminalQuestion(id);
     this.startedOver.add(providerSessionId);
     return this.update(id, { providerSessionId });
   }
@@ -4569,6 +4639,7 @@ export class SessionService {
       }
       if (decision === 'start-same-id') return { providerSessionId: latest.providerSessionId, cwd, profileId: latest.profileId, fresh: true };
     }
+    if (await this.clearedUnused(latest)) return { providerSessionId: latest.providerSessionId, cwd, profileId: latest.profileId, fresh: true };
     if (this.startedOver.delete(latest.providerSessionId) && (await transcriptFileState(await this.claudeConfigDir(latest), cwd, latest.providerSessionId)) === 'none') {
       return { providerSessionId: latest.providerSessionId, cwd, profileId: latest.profileId, fresh: true };
     }

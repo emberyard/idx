@@ -180,6 +180,8 @@ function toPermission(r: PermissionRow): Permission {
   };
 }
 
+const HELD_KEY = 'heldConversations:';
+
 export class SessionStore {
   /** IDX-700: the full-text index over chat text (its triggers live in the database; this object fills and queries it). */
   readonly search: ChatSearchIndex;
@@ -282,6 +284,7 @@ export class SessionStore {
 
   updateSession(id: string, patch: SessionPatch): Session {
     const entries = Object.entries(patch).filter(([k]) => k in COLUMNS) as Array<[keyof typeof COLUMNS, unknown]>;
+    if ('providerSessionId' in patch) this.noteHeld(id, [this.getSession(id)?.providerSessionId, patch.providerSessionId]);
     if (entries.length > 0) {
       const sets = entries.map(([k]) => `${COLUMNS[k]} = ?`).join(', ');
       this.db.prepare(`UPDATE sessions SET ${sets} WHERE id = ?`).run(...entries.map(([k, v]) => toSqlValue(RECORD_TEXT.has(k) && typeof v === 'string' ? hideSecrets(v) : v)), id);
@@ -349,6 +352,29 @@ export class SessionStore {
   }
 
   /** IDX-63: the IDX chat (not archived first) holding this Claude conversation, if any. */
+  /** Ticket 1977: every conversation id a chat has had. */
+  private noteHeld(id: string, ids: ReadonlyArray<string | undefined>): void {
+    const was = this.heldConversations(id);
+    const now = [...new Set([...was, ...ids.filter((x): x is string => typeof x === 'string' && x !== '')])];
+    if (now.length > was.length) this.ledgerSet(`${HELD_KEY}${id}`, JSON.stringify(now));
+  }
+
+  heldConversations(id: string): string[] {
+    const raw = this.ledgerGet(`${HELD_KEY}${id}`);
+    try { return raw === undefined ? [] : (JSON.parse(raw) as string[]); } catch { return []; }
+  }
+
+  /** Ticket 1977: conversations another chat has or had, archived chats included. */
+  conversationsOfOthers(id: string): Set<string> {
+    const out = new Set<string>();
+    for (const s of this.listSessions({ includeArchived: true })) {
+      if (s.id === id) continue;
+      if (s.providerSessionId) out.add(s.providerSessionId);
+      for (const held of this.heldConversations(s.id)) out.add(held);
+    }
+    return out;
+  }
+
   findByProviderSession(providerSessionId: string): Session | undefined {
     const row = this.db.prepare('SELECT * FROM sessions WHERE provider_session_id = ? ORDER BY archived ASC, last_event_at DESC LIMIT 1')
       .get(providerSessionId) as SessionRow | undefined;

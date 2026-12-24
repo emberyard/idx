@@ -281,27 +281,66 @@ export const WALKS = {
         await back(); await app.inChat('reply to: zeta without hooks'); await goOn('continue zeta');
       } finally { rmSync(join(app.home, 'no-claude-hooks'), { force: true }); }
     });
-    await step('a chat already hit: nothing starts silently, and the menu finds its conversation', async () => {
-      const empty = '11111111-1111-4111-8111-111111111111';
+    const sendFails = () => app.host.call('session.send', { id, input: { text: 'are you there' } }).then(() => { throw new Error('something was started'); }, (e) => { if (!/was not found/.test(String(e.message))) throw e; });
+    await step('a helper the CLI in the tab started is never taken for the chat', async () => {
       await newTerminalChat();
-      writeFileSync(join(app.home, 'no-claude-hooks'), '');
-      try {
-        await turn('eta the lost work');
-        // What the old app left behind: the chat points at a conversation that was never written.
-        await app.quit(); await app.stopHost();
-        app.db((db) => db.prepare('UPDATE sessions SET provider_session_id = ? WHERE id = ?').run(empty, id));
-        await app.boot(); await app.openProjects();
-      } finally { rmSync(join(app.home, 'no-claude-hooks'), { force: true }); }
-      await app.open({ id, title: 'the hit chat' });
+      await turn('theta mine');
+      const mine = (await session()).providerSessionId;
+      await key('helper\r');
+      await until('the helper', () => app.fakeLog().some((e) => e.event === 'helper'), 8000, 100);
       await back();
+      if ((await session()).providerSessionId !== mine) throw new Error('the chat took the helper’s conversation');
+      await goOn('continue theta');
+    });
+    await step('what another chat had before its /clear is not offered', async () => {
+      await newTerminalChat();
+      await turn('iota of the first chat');
+      const a = id;
+      const old = (await session()).providerSessionId;
+      await key('/clear\r');
+      await until('the chat to follow', async () => (await session()).providerSessionId !== old, 8000, 100);
+      await turn('iota after clear'); await back();
+      await newTerminalChat(); await back();
       const found = await app.host.call('session.terminalConversations', { id });
-      if (!found.offer || found.items.length !== 1) throw new Error(`offer ${found.offer}, ${found.items.length} found`);
-      const spoke = await app.host.call('session.send', { id, input: { text: 'are you there' } }).then(() => true, () => false);
-      if (spoke && app.fakeLog().some((e) => e.event === 'start' && e.sessionId === empty)) throw new Error('an empty conversation was started');
+      if (found.items.some((c) => c.id === old)) throw new Error('another chat’s conversation is offered');
+      await app.host.call('session.useConversation', { id, providerSessionId: old }).then(() => { throw new Error('another chat’s conversation was taken'); }, () => undefined);
+      if (a === id) throw new Error('no second chat');
+    });
+    await step('a chat from an older version: nothing starts silently, and the menu finds its conversation', async () => {
+      await newTerminalChat();
+      await turn('eta the lost work');
+      // What an older version left behind: the chat points at a conversation never written, nothing read back, nothing recorded.
+      const empty = '11111111-1111-4111-8111-111111111111';
+      await back();
+      await app.quit(); await app.stopHost();
+      app.db((db) => {
+        db.prepare('UPDATE sessions SET provider_session_id = ?, handoff = NULL, transcript_mark = NULL WHERE id = ?').run(empty, id);
+        db.prepare('DELETE FROM messages WHERE session_id = ?').run(id);
+        for (const key of ['terminalSpan:', 'terminalAsk:', 'heldConversations:']) db.prepare('DELETE FROM settings WHERE key = ?').run(key + id);
+      });
+      await app.boot(); await app.openProjects();
+      await app.open({ id, title: 'the hit chat' });
+      await sendFails(); await sendFails();
+      const found = await app.host.call('session.terminalConversations', { id });
+      if (!found.offer || !found.items.some((c) => c.words === 'eta the lost work')) throw new Error(`offer ${found.offer}, ${found.items.length} found, not this one`);
       await app.click('[aria-label="More chat actions"]');
       await app.click('[role^=menuitem]', 'Find the terminal conversation');
-      await app.click('[data-testid=terminal-conversations] button', 'Use this one');
+      await app.see('the list', '[data-testid=terminal-conversations]');
+      await app.eval(`[...document.querySelectorAll('[data-testid=terminal-conversations] li')].find((li) => li.innerText.includes('eta the lost work')).querySelector('button').click()`);
       await app.inChat('reply to: eta the lost work');
+    });
+    await step('nothing typed beside someone else’s terminal conversation: the chat stays usable, also after Start over', async () => {
+      await newTerminalChat();
+      const cwd = starts().at(-1).cwd;
+      const other = '22222222-2222-4222-8222-222222222222';
+      writeFileSync(join(app.home, '.claude', 'projects', cwd.replace(/[^A-Za-z0-9]/g, '-'), `${other}.jsonl`), JSON.stringify({ type: 'user', sessionId: other, cwd, entrypoint: 'cli', timestamp: new Date().toISOString(), uuid: other, message: { role: 'user', content: 'someone else' } }) + '\n');
+      await back();
+      await app.host.call('session.send', { id, input: { text: 'first words' } });
+      await app.inChat('fake reply to: first words');
+      await newTerminalChat(); await back();
+      await app.host.call('session.startOver', { id });
+      await app.host.call('session.send', { id, input: { text: 'after start over' } });
+      await app.inChat('fake reply to: after start over');
     });
   },
 

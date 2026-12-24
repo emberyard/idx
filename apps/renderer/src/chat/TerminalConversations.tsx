@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { TERMINAL_CONVERSATION } from '#config';
 import type { RpcMap } from '../host/rpc';
+import { formatBytes } from '../lib/format';
 import { useClient } from '../store/context';
 import { Button, Dialog } from '../ui';
 
@@ -22,7 +23,7 @@ export function useTerminalConversations(sessionId: string, ask: boolean): Found
 export function TerminalConversationsDialog({ sessionId, found, onClose }: { sessionId: string; found: FoundConversations; onClose: () => void }) {
   const client = useClient();
   const [error, setError] = useState<string | null>(null);
-  const use = (providerSessionId: string) => client.call('session.useConversation', { sessionId, providerSessionId }).then(
+  const use = (providerSessionId?: string) => client.call('session.useConversation', { sessionId, ...(providerSessionId ? { providerSessionId } : {}) }).then(
     () => onClose(),
     (e: unknown) => setError(e instanceof Error ? e.message : TERMINAL_CONVERSATION.copy.failed),
   );
@@ -32,13 +33,16 @@ export function TerminalConversationsDialog({ sessionId, found, onClose }: { ses
         {found.items.map((c) => (
           <li key={c.id} className="flex items-center justify-between gap-3">
             <span className="min-w-0">
-              <span className="block truncate text-sm" title={c.words}>{c.words}</span>
+              <span className="block truncate text-sm" title={c.words}>{c.words || TERMINAL_CONVERSATION.copy.unnamed(formatBytes(c.bytes))}</span>
               <span className="block text-xs text-muted-foreground">{new Date(c.startedAt).toLocaleString()}</span>
             </span>
             <Button size="sm" variant="secondary" onClick={() => void use(c.id)}>{TERMINAL_CONVERSATION.copy.use}</Button>
           </li>
         ))}
       </ul>
+      <div className="flex justify-end px-4 pb-4">
+        <Button size="sm" variant="quiet" data-testid="terminal-conversations-new" onClick={() => void use()}>{TERMINAL_CONVERSATION.copy.startNew}</Button>
+      </div>
       {error ? <p role="alert" className="px-4 pb-4 text-sm text-muted-foreground">{error}</p> : null}
     </Dialog>
   );
