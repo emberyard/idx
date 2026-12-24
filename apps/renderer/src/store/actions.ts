@@ -4,7 +4,7 @@ import { useDismissedErrors } from './dismissedErrors';
 import { SANDBOX_NAMING } from '@idx/protocol/config';
 import { nameHintOf } from '@idx/protocol/name-hint';
 import type { AllChatsFilter } from '#config';
-import { CHAT_ACTIONS, FOCUS_KEYS, LIBRARY, OUTPUTS, SEND_AND_NEW, SEND_LATENCY, SHELL_MODE } from '#config';
+import { EFFORT_ONLY_KINDS, CHAT_ACTIONS, FOCUS_KEYS, LIBRARY, OUTPUTS, SEND_AND_NEW, SEND_LATENCY, SHELL_MODE } from '#config';
 import { AGENT_CHOICE_LABEL, CLOSE_MANY, EDIT_PROMPT, OUTSIDE_CHATS, PERMISSION_MODE_IDS, GLOSSARY, CLAUDE_CLI, OPENCODE_CLI, KIMI_CLI, FOLDER_DROP, PROJECT_CLOSE, GEMINI_CLI, GROK_CLI, GROK_ERRORS, CURSOR_CLI, LIFECYCLE, RENDERER, REWIND, SENDING, sendingCopyFor, SIDEBAR_NAV, START_OVER, STOPPED_ASK, LAST_USED, AGENT_PRESENCE, agyPermissionModes } from '#config';
 import { markChatSwitch } from '../obs/obs';
 import { normalizeProjectsTab, resolveSettingsTarget, type Reveal, type SettingsTarget } from '../settings/routes';
@@ -17,7 +17,7 @@ import type { ChatOptions, EffortId, Message, Permission, Profile, Project, Rewi
 import { withModels } from '../composer/switcher/carry';
 import type { AttachmentRef, HostClient, RpcMap, OutsideChat, OutsideCli, PanelTab, PermissionAnswerExtra, PermissionDecision, PermissionMode, PhoneState, SendDelivery, TerminalChat } from '../host/rpc';
 import { type DockedView, preload, type ViewSpec } from '../host/preload';
-import { claudeNotFoundDetail, cliNotFound, isConnectionClosed, isUnsent } from '../host/client';
+import { claudeNotFoundDetail, cliNotFound, isConnectionClosed, isTimedOut, isUnsent } from '../host/client';
 import { plural } from '../lib/format';
 import { uid } from '../lib/uid';
 import { REMOTE_HOST } from '@idx/protocol/config-remote-host';
@@ -37,7 +37,8 @@ import { carryChips, chipsOf, type DraftChips } from './draftCarry';
 import { draftMemory } from './restoreMemory';
 import { carryOnSwitch } from './cliSwitch';
 import { type ChatSurface, rememberSurface, surfaceForProject, usePrefs, tuned } from '../theme/prefs';
-import { chatTerminalTab } from '../chat/chatTerminalTab';
+import { chatTerminalTab, noMessageBoxReason } from '../chat/chatTerminalTab';
+import { copyText } from '../lib/clipboard';
 import { agentChoiceOf, canStartInTerminal, terminalStartProfile, isAntigravity, isAntigravityAgent, newChatAccount, profileForProject, rememberProfile, sortProfiles } from './profiles';
 import { recoverDraft, markWorking, setDraftStartFailure } from '../startfailure/failedStarts';
 import { listFor, modelStillListed, preferredModel, rememberModel } from '../composer/modelPrefs';
@@ -607,14 +608,15 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     if (agy) return;
     if (session.permissionMode) rememberMode(session.projectId, session.permissionMode, agentOf(session.kind));
     if (session.model) rememberModel(session.projectId, session.model, session.kind);
-    if (session.kind === 'claude' || session.kind === 'grok') rememberChatOptions(session.projectId, session.chatOptions ?? {}, session.kind);
+    if (session.kind === 'claude' || session.kind === 'grok' || hasEffortOnly(session.kind)) rememberChatOptions(session.projectId, session.chatOptions ?? {}, session.kind);
   };
 
-  /** ticket 499: the options a new chat of this CLI is created with: Claude's three, Grok's effort only, none for the rest. */
+  /** ticket 499: the options a new chat of this CLI is created with: Claude's three, Grok's effort and context window, else the effort where the CLI has one. */
+  const hasEffortOnly = (provider: string | undefined): boolean => provider === 'antigravity' || EFFORT_ONLY_KINDS.includes(provider ?? '');
   const sendableOptions = (o: ChatOptions | undefined, provider: string | undefined): { chatOptions?: ChatOptions } => {
     const grok: ChatOptions = { ...(o?.effort !== undefined ? { effort: o.effort } : {}), ...(o?.contextWindow !== undefined ? { contextWindow: o.contextWindow } : {}) };
     const effort: ChatOptions = o?.effort !== undefined ? { effort: o.effort } : {};
-    const kept: ChatOptions | undefined = provider === 'claude' ? o : provider === 'grok' && Object.keys(grok).length > 0 ? grok : provider === 'antigravity' && o?.effort !== undefined ? effort : undefined;
+    const kept: ChatOptions | undefined = provider === 'claude' ? o : provider === 'grok' ? grok : hasEffortOnly(provider) ? effort : undefined;
     return kept && Object.keys(kept).length > 0 ? { chatOptions: kept } : {};
   };
 
@@ -691,9 +693,22 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     if (from === to) return;
     draftMemory.flush();
     const typed = draftMemory.get(from);
-    draftMemory.set(to, typed ?? { text: '', attachments: [] }, true);
+    // ticket 1917: text parked in the store (no box was on screen) moves too, so it never shows up again where it left.
+    const { [from]: parked, ...composerDrafts } = get().composerDrafts;
+    draftMemory.set(to, { text: parked ?? typed?.text ?? '', attachments: typed?.attachments ?? [] }, true);
     draftMemory.set(from, { text: '', attachments: [] }, true);
-    set({ draftBecame: { from, to } });
+    set({ draftBecame: { from, to }, composerDrafts });
+  };
+
+  /** A place with no project has nowhere to run a terminal: a throwaway sandbox hosts it, and what was typed (and picked) goes along. */
+  const sandboxFromHome = async (failTitle: string): Promise<string | null> => {
+    const p = await client.call('project.createSandbox', {}).catch(fail(failTitle));
+    if (!p) return null;
+    set((s) => ({ projects: { ...s.projects, [p.id]: p } }));
+    const keep = chipsOf(get().draft);
+    moveTypedDraft('', p.id);
+    await openProject(p.id, keep);
+    return p.id;
   };
 
   /** A moved draft (`keep`) lands with the chips the person picked; any other open loads the project's defaults. */
@@ -869,7 +884,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
         // What the pickers show is what starts: an unset model or effort is the CLI's own default, not the host's last-used memory.
         asPicked: true,
         ...(s.draft.model && !agy ? { model: s.draft.model } : {}),
-        ...((kind === 'claude' && !agyAgent) || kind === 'grok' ? sendableOptions(s.draft.chatOptions, kind) : agyAgent ? sendableOptions(s.draft.chatOptions, 'antigravity') : {}),
+        ...sendableOptions(s.draft.chatOptions, agyAgent ? 'antigravity' : kind),
         // ticket 115: no SDK process: the terminal's `claude --session-id` starts the conversation.
         ...(inTerminal ? { deferStart: true } : {}),
         ...(copyChoice ? { ownCopy: copyChoice === 'copy', rememberCopy: true } : {}),
@@ -923,12 +938,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
 
   /** ticket 275: Home has no project to host the terminal, so a throwaway sandbox does (a quick chat, archived like any idle one). */
   const startAntigravity = async (): Promise<Session | null> => {
-    if (!get().activeProjectId) {
-      const p = await client.call('project.createSandbox', {}).catch(fail("Couldn't open Antigravity"));
-      if (!p) return null;
-      set((st) => ({ projects: { ...st.projects, [p.id]: p } }));
-      await openProject(p.id);
-    }
+    if (!get().activeProjectId && !(await sandboxFromHome("Couldn't open Antigravity"))) return null;
     return createSession({ as: 'chat' });
   };
 
@@ -936,15 +946,9 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
   const runInTerminal = async (file: string, args: readonly string[]): Promise<string | null> =>
     openLaunchTab({ type: 'command', file, args: [...args] });
   const openLaunchTab = async (launch: NonNullable<TerminalTab['launch']>): Promise<string | null> => {
-    let projectId = get().activeProjectId;
-    if (!projectId) {
-      // Home has no project to host a terminal: a throwaway sandbox does (a quick chat, archived like any idle one).
-      const p = await client.call('project.createSandbox', {}).catch(fail("Couldn't open a terminal"));
-      if (!p) return null;
-      set((s) => ({ projects: { ...s.projects, [p.id]: p } }));
-      await openProject(p.id);
-      projectId = p.id;
-    }
+    // Home has no project to host a terminal: a throwaway sandbox does (a quick chat, archived like any idle one).
+    const projectId = get().activeProjectId ?? await sandboxFromHome("Couldn't open a terminal");
+    if (!projectId) return null;
     const pid = projectId;
     const tab: TerminalTab = { id: uid('term'), launch };
     set((s) => ({ terminals: { ...s.terminals, [pid]: [...(s.terminals[pid] ?? []), tab] }, rightPanel: { open: true, tab: 'terminal' } }));
@@ -1017,7 +1021,15 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       const params = { sessionId, text, attachments, ...(delivery ? { delivery } : {}), ...(clientId ? { clientId } : {}) };
       // ticket 1899: a send that hit a closed socket (the engine restarting) goes again once it is back. The clientId makes it the same message, so the
       // engine never runs it twice (ticket 1874); without one it is not safe to repeat.
-      await (clientId ? callAfterReconnect('session.send', params) : client.call('session.send', params));
+      // ticket 1915: a frozen engine times a send out before it is restarted: it goes again under the same id, and runs once.
+      for (let tries = 1; ; tries += 1) {
+        try {
+          await (clientId ? callAfterReconnect('session.send', params) : client.call('session.send', params));
+          break;
+        } catch (e) {
+          if (!clientId || !isTimedOut(e) || tries >= SEND_LATENCY.timedOutTries) throw e;
+        }
+      }
       if (get().claudeNotice) set({ claudeNotice: null });
       return true;
     } catch (e) {
@@ -2467,13 +2479,18 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
         set((s) => ({ transcriptTarget: { sessionId, messageId, ...(term ? { term } : {}), nonce: (s.transcriptTarget?.nonce ?? 0) + 1 } }));
       }
     },
-    attachToComposer: (paths, skipped = 0) => set((s) => ({
-      view: 'chat', composerFocus: s.composerFocus + 1, composerAttach: { paths, ...(skipped ? { skipped } : {}), nonce: (s.composerAttach?.nonce ?? 0) + 1 },
-    })),
+    // ticket 1917: with no message box in front, nothing is left pending: it would land in whichever chat's box came next.
+    attachToComposer: (paths, skipped = 0) => {
+      const why = noMessageBoxReason(get(), get().activeProjectId, selectActiveSessionId(get()));
+      if (why) { toast({ title: why, tone: 'warning' }); return; }
+      set((s) => ({ view: 'chat', composerFocus: s.composerFocus + 1, composerAttach: { paths, ...(skipped ? { skipped } : {}), nonce: (s.composerAttach?.nonce ?? 0) + 1 } }));
+    },
     quoteInComposer: (key, text) => set((s) => ({ composerQuote: { key, text, nonce: (s.composerQuote?.nonce ?? 0) + 1 } })),
-    mentionInComposer: (text) => set((s) => ({
-      view: 'chat', composerFocus: s.composerFocus + 1, composerInsert: { text, nonce: (s.composerInsert?.nonce ?? 0) + 1 },
-    })),
+    mentionInComposer: (text) => {
+      const why = noMessageBoxReason(get(), get().activeProjectId, selectActiveSessionId(get()));
+      if (why) { toast({ title: why, tone: 'warning' }); void copyText(text, 'Note'); return; }
+      set((s) => ({ view: 'chat', composerFocus: s.composerFocus + 1, composerInsert: { text, nonce: (s.composerInsert?.nonce ?? 0) + 1 } }));
+    },
     openProjects: (tab) => openProjects(tab),
     openHome,
     async send({ text, attachments, mode, moveOn }) {
@@ -2890,7 +2907,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
           }));
         } else {
           const kept = carryOnSwitch({ from, to, mode: st.draft.mode, model: st.draft.model, targetModel: preferredModel(projectId, next.provider) });
-          const options = (prev.provider === 'grok') !== (next.provider === 'grok') ? { chatOptions: chatOptionsForProject(projectId, next.provider) } : {};
+          const options = prev.provider !== next.provider ? { chatOptions: chatOptionsForProject(projectId, next.provider) } : {};
           set((s) => ({ draft: { ...s.draft, profileId, ...consent, ...options, mode: kept.mode, model: kept.model, modelAgent: to === 'antigravity' ? from : to, switchNote: kept.note ?? undefined } }));
         }
       } else {

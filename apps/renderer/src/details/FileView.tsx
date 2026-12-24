@@ -21,7 +21,9 @@ import { UnifiedLines } from '../panel/DiffLines';
 import { useAnnotate } from '../panel/useAnnotate';
 import { usePaneStore } from '../panes/paneStore';
 import type { FileContent } from '../host/rpc';
-import { useActions, useClient } from '../store/context';
+import { useActions, useClient, useIdx } from '../store/context';
+import { noMessageBoxReason } from '../chat/chatTerminalTab';
+import { selectActiveSessionId } from '../store/selectors';
 import { useLab } from '../store/labs';
 import { AsyncBoundary, Button, EmptyState, type MenuEntry, SkeletonList, Tooltip, useOverlayStore } from '../ui';
 import { CsvPreview, HtmlPreview, JsonPreview, NoPreview, NotebookPreview, usePictureSrc } from './FilePreviews';
@@ -98,6 +100,8 @@ export function FileView({ path, root, timeline = NO_EDITS, title, onStep, onClo
   const pageWanted = isPage && !old && look.mode === 'preview' && stamp?.kind === 'file';
   const { tabId, tab } = useFilePage(projectId, path, pageWanted, stamp?.mtime ?? null);
   const annotateLab = useLab(ANNOTATE.labId).allows({ projectId: projectId ?? '' });
+  // ticket 1917: a chat shown as a terminal has no message box: Ask stays in place with the reason, Point is left out.
+  const askOff = useIdx((s) => noMessageBoxReason(s, s.activeProjectId, selectActiveSessionId(s)));
   const canAsk = preload().windowKind !== 'view';
   const annotate = useAnnotate(projectId ?? '', tab, annotateLab && canAsk && kind === 'html' && pageWanted && !!tab && !tab.error);
   // A page reads its own file: the text is needed only for the source, and where no page can be had.
@@ -166,7 +170,7 @@ export function FileView({ path, root, timeline = NO_EDITS, title, onStep, onClo
     else if (tabId && pageZoom !== null) void preload().browser.command(tabId, { type: 'zoom', dir: d === 1 ? 'in' : 'out' });
   };
   const zoomTo = (to: 'fit' | 100): void => { if (picture) setZoom(to); else if (tabId && pageZoom !== null) void preload().browser.command(tabId, { type: 'zoom', dir: 'reset' }); };
-  const canPoint = canAsk && ((picture && !isBroken && size !== null) || (kind === 'html' && !!annotate.pageKey));
+  const canPoint = canAsk && askOff === null && ((picture && !isBroken && size !== null) || (kind === 'html' && !!annotate.pageKey));
   const pointing = kind === 'html' ? annotate.on : look.pointing;
   const togglePoint = (): void => { if (kind === 'html') annotate.toggle(); else change({ pointing: !look.pointing }); };
 
@@ -309,7 +313,7 @@ export function FileView({ path, root, timeline = NO_EDITS, title, onStep, onClo
         {...(zoomed ? { zoom: { ...zoomed, onStep: zoomBy, onToggle: () => zoomTo(picture && zoomed.fitted ? 100 : 'fit') } } : {})}
         {...(hasSourceTab(kind) && kind !== 'svg' && stamp !== null ? { source: { on: mode === 'source', label: mode === 'source' ? V.preview : V.source, onToggle: () => change({ mode: mode === 'source' ? 'preview' : 'source' }) } } : {})}
         versions={versionRows} {...(canPoint ? { point: { on: pointing, onToggle: togglePoint, count: annotate.comments.filter((c) => c.status === 'open').length } } : {})}
-        {...(canAsk && stamp !== null ? { onAsk: ask } : {})} more={more} />
+        {...(canAsk && stamp !== null ? { onAsk: ask, askOff } : {})} more={more} />
       {old ? (
         <div data-testid="old-version" className="flex shrink-0 items-center gap-2 border-b border-separator px-3 py-1 type-meta text-muted-foreground">
           <span className="min-w-0 flex-1">{V.oldVersion(old.n)}</span>
@@ -319,7 +323,7 @@ export function FileView({ path, root, timeline = NO_EDITS, title, onStep, onClo
       {look.pointing && picture ? <p data-testid="point-hint" className="shrink-0 border-b border-separator px-3 py-1.5 type-meta text-muted-foreground">{V.pointPicture}</p> : null}
       {stage()}
       {media.length > 1 && onStep ? <FilmStrip files={media} current={path} rev={disk.rev} onPick={onStep} /> : null}
-      {canAsk && deps.chat && isTextKind(kind) ? <Suspense fallback={null}><QuoteSelection key={`${path}:${mode}:${String(look.version)}`} scroller={scroller} sessionId={deps.chat} focused={false} label={V.askSelection} onQuote={(t, range) => selected(range, t)} /></Suspense> : null}
+      {canAsk && askOff === null && deps.chat && isTextKind(kind) ? <Suspense fallback={null}><QuoteSelection key={`${path}:${mode}:${String(look.version)}`} scroller={scroller} sessionId={deps.chat} focused={false} label={V.askSelection} onQuote={(t, range) => selected(range, t)} /></Suspense> : null}
     </section>
   );
 }

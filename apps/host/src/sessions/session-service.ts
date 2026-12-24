@@ -10,7 +10,7 @@ import { SIGN_IN_SWITCH, COPY_FAILURE, START_FAILURE, classifyStartFailure, copy
 import { failureClassOf } from '@idx/protocol/config-incidents';
 import { redactCliOutput } from '@idx/protocol/observability';
 import { ChatLabeler } from './chat-labeler.js';
-import { MessageRecords } from './message-record.js';
+import { promptTaken, MessageRecords } from './message-record.js';
 import { SmartTitles } from './smart-title.js';
 import { completeFor, localModels } from './smart-engines.js';
 import { chatMeasure, measuredContext, turnMeasure, type ChatMeasure, type TurnMeasure } from '@idx/protocol/measured';
@@ -26,7 +26,7 @@ import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'nod
 import { moveClaudeStore, moveGeminiStore } from '../projects/keep-stores.js';
 import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
 import { accountCustomModels, isUnknownModelError } from '../accounts/account-env.js';
-import { cliHasAccountSwitch, listClaudeSessions, loadClaudeHistory, realSessionFns, transcriptMark, type SaveImage, type SessionStoreFns } from '@idx/adapter-claude';
+import { appendedRows, cliHasAccountSwitch, listClaudeSessions, loadClaudeHistory, realSessionFns, seenPrompt, TRANSCRIPT_MARK_IDS, transcriptMark, transcriptPrompts, type SeenPrompt, type SaveImage, type SessionStoreFns } from '@idx/adapter-claude';
 import { historyImageSaver } from './history-images.js';
 import { cursorChatIds, grokSessionExists, waitForNewCursorChat } from '../terminal/fresh-terminal-store.js';
 import { isRouterModel, listModelsInline, pickIncludedModel } from '@idx/adapter-cursor';
@@ -35,7 +35,7 @@ import { findGrokSessionFile, grokRecordsToMessages, grokTerminalHolds, newGrokR
 import { agyConversationMark, decodeProviderId, findGeminiSessionFile, geminiRecordsToMessages, newGeminiRecords, readGeminiSnapshot, readGeminiSummary, type StoreMark } from '@idx/adapter-gemini';
 import { pastePayload } from './terminal-paste.js';
 import { screenModeOf, terminalSendRefusal, type TerminalFacts } from '../phone/terminal-send.js';
-import { SEND_LATENCY, ACCOUNT_KIND_INFO, AGY_CHAT, ANTIGRAVITY, CODEX_CLI, agyChatDeclared, REWIND, CHAT_TITLE, CHAT_PROCESSES, ACCOUNTS, KEEP_STORES, CLAUDE_CLI, CLAUDE_PARITY, TRANSCRIPT_CHECK, DAY_MS, PRODUCT_NAME, TERMINAL_CHATS, TERMINAL_START, DEFAULT_PROFILE_ID, DEFAULT_SESSION_TITLE, LEGACY_DEFAULT_SESSION_TITLES, COMPOSER, LAST_USED, WORKING_WATCHDOG, DIFFS, MESSAGE_PAGE_SIZE, MODELS, PERF, PROMPT_HISTORY, SEARCH, GEMINI_CLI, GROK_CLI, CURSOR_CLI, KIMI_CLI, OPENCODE_CLI, refusalOf, DSH_CLI, CHAT_TERMINAL, CHAT_SYNC, UNSEEN_OWN_MAX, PHONE_ACCESS, INTERRUPT, SENDING, SHELL_MODE, sendingCopy, isSendingKind, SEND_MODE, LIMIT_CARD, LIMIT_REACHED, NEXT_STEPS, modeFromCliSurface, CLI_READINESS, AGENT_UPDATES, CROSS_ORG_NOTE, CLI_MARKUP, CHAT_FORK, CHAT_LINKS, type SendingKind } from '@idx/protocol/config';
+import { SEND_LATENCY, ACCOUNT_KIND_INFO, AGY_CHAT, ANTIGRAVITY, CODEX_CLI, agyChatDeclared, REWIND, CHAT_TITLE, CHAT_PROCESSES, ACCOUNTS, KEEP_STORES, CLAUDE_CLI, CLAUDE_PARITY, TRANSCRIPT_CHECK, DAY_MS, PRODUCT_NAME, TERMINAL_CHATS, TERMINAL_START, DEFAULT_PROFILE_ID, DEFAULT_SESSION_TITLE, LEGACY_DEFAULT_SESSION_TITLES, COMPOSER, LAST_USED, WORKING_WATCHDOG, DIFFS, MESSAGE_PAGE_SIZE, MODELS, PERF, PROMPT_HISTORY, SEARCH, GEMINI_CLI, GROK_CLI, CURSOR_CLI, KIMI_CLI, OPENCODE_CLI, refusalOf, DSH_CLI, CHAT_TERMINAL, CHAT_SYNC, UNSEEN_OWN_MAX, PHONE_ACCESS, EFFORT_ONLY_KINDS, INTERRUPT, SENDING, SHELL_MODE, sendingCopy, isSendingKind, SEND_MODE, LIMIT_CARD, LIMIT_REACHED, NEXT_STEPS, modeFromCliSurface, CLI_READINESS, AGENT_UPDATES, CROSS_ORG_NOTE, CLI_MARKUP, CHAT_FORK, CHAT_LINKS, type SendingKind } from '@idx/protocol/config';
 import { ACP_COPY } from '@idx/protocol/config-acp-agents';
 import type {
   ClaudeSessionDriver, DriverEvents, DriverFactory, DriverMessage, DriverPermission, DriverRegistry, SendInput, SessionDriver, StartOptions,
@@ -518,7 +518,10 @@ const SDK_MISSING_BINARY = /native binary not found|pathToClaudeCodeExecutable|s
 /** Eager resume: Claude chats, and Gemini chats over ACP (an `agy:` chat is terminal-only, never spawned unasked). */
 /** IDX-468: CLIs whose terminal reports no hooks: their status is derived from the terminal's output (OutputIdle). */
 const hooklessKind = (kind: Session['kind']): boolean => kind === 'codex' || kind === 'gemini' || kind === 'grok' || kind === 'cursor' || kind === 'kimi' || kind === 'opencode';
-const eagerResumable = (s: Session): boolean => !!s.providerSessionId && (s.kind === 'claude' || (s.kind === 'gemini' && s.providerSessionId.startsWith('gemini:')));
+/** ticket 1915: a failed turn leaves the status `error` with the CLI still running; only a dead or paused one is not up. */
+const processUp = (entry: { paused: boolean; driver: SessionDriver }): boolean => !entry.paused && (entry.driver.status !== 'error' || entry.driver.running === true);
+// ticket 1915: never a failed chat: it keeps its error on screen until the person sends or presses Retry, which starts it.
+const eagerResumable = (s: Session): boolean => s.status !== 'error' && !!s.providerSessionId && (s.kind === 'claude' || (s.kind === 'gemini' && s.providerSessionId.startsWith('gemini:')));
 const isGeminiNotFound = (err: unknown): boolean => err instanceof RpcError && err.code === RpcErrorCode.GeminiNotFound;
 const isGrokNotFound = (err: unknown): boolean => err instanceof RpcError && err.code === RpcErrorCode.GrokNotFound;
 const isCursorNotFound = (err: unknown): boolean => err instanceof RpcError && err.code === RpcErrorCode.CursorNotFound;
@@ -561,9 +564,6 @@ function modelName(model: string | undefined, list: readonly ModelInfo[]): strin
 }
 
 /** Ticket 499 / IDX-557: Claude's three, Grok's effort and context window; none for the others. */
-/** IDX-1269: the chats whose only chat option is a thinking effort (each driver sets it its own way). Antigravity is a Gemini-kind chat, checked apart. */
-const EFFORT_ONLY_KINDS: readonly string[] = ['codex', 'opencode', 'dsh'];
-
 const chatOptionsFor = (kind: string, o: ChatOptions | undefined, effortOnly = false): ChatOptions | undefined => {
   if (!o) return undefined;
   const grok: ChatOptions = {
@@ -1453,7 +1453,7 @@ export class SessionService {
    * the origin of the turn it starts; a person's message to a working chat also counts (the person is steering it).
    */
   private readonly personNext = new Set<string>();
-  /** IDX-1899: carry on after a passing error. In memory only. */
+  /** IDX-1899: carry on after a passing error. */
   readonly passing: PassingRetry = new PassingRetry({
     now: () => this.deps.now(),
     log: (m) => this.deps.log(m),
@@ -1469,6 +1469,8 @@ export class SessionService {
       await this.send(id, { text });
     },
     changed: (items) => this.deps.broadcast('passingRetry.changed', { items }),
+    read: () => this.store.ledgerGet(PASSING_RETRY.ledgerKey),
+    write: (v) => { this.store.ledgerSet(PASSING_RETRY.ledgerKey, v); },
   });
 
   /** IDX-1899: a turn just failed. Wait and carry on only for a busy service or a dropped network, with nothing of the person's waiting. */
@@ -1607,6 +1609,17 @@ export class SessionService {
     this.touch(id);
     this.lastPrompt.delete(id); // ticket 1865: only a message of this send or later can be the one a refusal left unsent
     this.store.ledgerSet(`${SIGN_IN_UNSENT_KEY}${id}`, undefined);
+    // ticket 1915: a person who writes to a cut-off chat before it was carried on: the note goes with their message, and what was already
+    // waiting goes first, in order. The restart note itself (`noteAhead`) goes ahead of the queue.
+    let cutNote: string | undefined;
+    if (!this.noteAhead.has(id) && input.delivery !== 'redirect') {
+      cutNote = this.restart.noteFor(id);
+      for (let n = this.store.outboxQueued(id, 'host').length; n > 0; n--) {
+        const st = this.get(id).status;
+        if (driver.midTurnInput !== true && (st === 'working' || st === 'needs_you')) break;
+        await this.dispatchHeld(id);
+      }
+    }
     const first = !this.store.hasUserMessage(id);
     if (!first) await this.noteSwitch(id);
     // IDX-199: an agent that cannot take a message mid-turn (Gemini ACP: a second prompt aborts the running one) gets the message
@@ -1617,6 +1630,8 @@ export class SessionService {
     const queuesItself = driver.queuesMidTurn === true;
     const waiting = busy || this.handing.has(id) || this.dispatching.has(id) || (!this.noteAhead.has(id) && this.store.outboxQueued(id, 'host').length > 0);
     if (driver.midTurnInput !== true && delivery === 'now' && waiting && isSendingKind(session.kind)) throw conflict(sendingCopy(session.kind).nowRefused);
+    // ticket 1915: the person took a cut-off chat over, so it is not carried on after their queued message.
+    if (driver.midTurnInput !== true && waiting && cutNote !== undefined) this.restart.clear(id);
     if (driver.midTurnInput !== true && !queuesItself && delivery !== 'redirect' && waiting) return this.holdMessage(id, extra ? { ...input, text: `${input.text}\n\n${extra}` } : input);
     const redirecting = delivery === 'redirect' && driver.midTurnInput !== true && busy;
     if (redirecting) this.holdDispatch.add(id);
@@ -1643,7 +1658,7 @@ export class SessionService {
       const masterText = first && session.kind !== 'claude' && driver.acceptsContext === true ? this.deps.master?.restrictionFor(id)?.instructions : undefined;
       // IDX-1608: the brief of a fresh start goes first, once, hidden (the chat shows only what the person typed; the divider row shows the brief).
       const freshBrief = this.deps.fresh?.takeBrief(id);
-      const context = [whereText, freshBrief?.text, masterText, rulesText, memText, measured, shellContext?.text, noteInContext ? note.text : undefined, driver.acceptsContext === true ? extra : undefined].filter((t): t is string => t !== undefined && t !== '').join('\n\n');
+      const context = [cutNote, whereText, freshBrief?.text, masterText, rulesText, memText, measured, shellContext?.text, noteInContext ? note.text : undefined, driver.acceptsContext === true ? extra : undefined].filter((t): t is string => t !== undefined && t !== '').join('\n\n');
       const toSend = toSendInput(extra && driver.acceptsContext !== true ? { ...input, text: `${input.text}\n\n${extra}` } : input);
       this.handing.add(id);
       const sent = await this.records.handOver(() => driver.send({ ...(note !== null && !noteInContext ? { ...toSend, text: `${note.text}\n\n${toSend.text}` } : toSend), ...(context !== '' ? { context } : {}) }));
@@ -1800,7 +1815,7 @@ export class SessionService {
     if (!waiting && this.terminalIdle(session, tid)) {
       const messageId = randomUUID();
       this.touch(id);
-      await this.typeIntoTerminal(id, tid, input.text);
+      await this.records.handOver(() => this.typeIntoTerminal(id, tid, input.text));
       this.records.own(messageId, () => undefined);
       return { messageId };
     }
@@ -1923,11 +1938,14 @@ export class SessionService {
   private async dispatchHeld(id: string): Promise<void> {
     if (this.store.getSession(id)?.handoff) { await this.deliverToTerminal(id); return; } // IDX-1662: the terminal holds the chat
     if (this.dispatching.has(id) || this.holdDispatch.has(id)) return;
-    const next = this.store.outboxQueued(id, 'host')[0];
     const driver = this.usableDriver(id);
-    if (!next || !driver) return;
+    if (this.store.outboxQueued(id, 'host').length === 0 || !driver) return;
     this.dispatching.add(id);
     try {
+      // ticket 1915: a message the agent itself held when the engine went is looked up in its transcript first, on every path.
+      await this.checkAgentQueue(id);
+      const next = this.store.outboxQueued(id, 'host')[0];
+      if (!next) return;
       // The row stays until the agent has the message, so a refusal hands it back in its original order.
       this.emit(id, { type: 'message_removed', messageId: next.id });
       try {
@@ -1962,26 +1980,46 @@ export class SessionService {
   }
 
   /**
+   * ticket 1915: what the CLI's own record says it was given. Only Claude's rows carry an id and a time; other CLIs' rows carry neither
+   * (`ts` 0), so nothing is proven by them. Null = cannot be read.
+   */
+  private async seenPrompts(id: string): Promise<SeenPrompt[] | null> {
+    const session = this.get(id);
+    if (!session.providerSessionId) return null;
+    if (session.kind !== 'claude') {
+      const read = await this.transcriptMessages(id);
+      return read.available ? read.messages.filter((m) => m.role === 'user' && m.queued !== true)
+        .map((m) => ({ id: m.id, text: m.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n'), ts: 0 })) : null;
+    }
+    const dir = this.cwdFor(session);
+    const folder = findTranscriptDir(await this.claudeConfigDirs(session), dir, session.providerSessionId);
+    if (folder) return transcriptPrompts(transcriptFilePath(folder, dir, session.providerSessionId));
+    const rows = await (await this.transcriptFns(session)).getSessionMessages(session.providerSessionId, { dir });
+    return rows.flatMap((r) => seenPrompt(r) ?? []);
+  }
+
+  /**
    * Ticket 1382 (review K-6): a message the agent itself had queued when the app stopped may already have been read by it (the crash came
-   * before the app saw it). Before the restart note, its own saved transcript decides: the message is there (same words, at or after the
-   * time it was queued) = taken, dropped from the queue; the transcript is not readable or has no prompt at all = cannot tell, back to the
-   * message box (never a second send); otherwise it was not read and stays queued behind the note.
+   * before the app saw it). Before anything of it is sent, the agent's own record decides (`promptTaken`): read = it is kept in the chat as
+   * sent; not there = it stays queued; cannot tell = paused in the chat for the person. Never dropped, never sent twice.
    */
   private async checkAgentQueue(sessionId: string): Promise<void> {
     const mine = this.store.outboxQueued(sessionId).filter((e) => e.reason === RESTART_RESUME.agentQueueMark);
     if (mine.length === 0) return;
-    let read: { available: boolean; messages: Message[] } = { available: false, messages: [] };
-    try { read = await this.transcriptMessages(sessionId); } catch { /* unreadable: cannot tell */ }
-    const prompts = read.available ? read.messages.filter((m) => m.role === 'user' && m.queued !== true) : [];
+    let prompts: SeenPrompt[] | null = null;
+    try { prompts = await this.seenPrompts(sessionId); } catch { /* unreadable: cannot tell */ }
+    const used = new Set<SeenPrompt>();
     for (const e of mine) {
-      const words = e.text.trim();
-      const known = prompts.length > 0 && words !== '';
-      const taken = known && prompts.some((m) => m.ts >= e.createdAt - 1_000 && m.parts.some((p) => p.type === 'text' && p.text.includes(words)));
-      if (taken) {
-        if (this.store.outboxRemove(e.id)) this.emit(sessionId, { type: 'message_removed', messageId: e.id });
+      // A record with no prompt at all cannot tell us anything.
+      const found = prompts?.length ? promptTaken(prompts, { id: e.id, text: e.text, at: e.createdAt }, used, (id) => this.records.exists(id) && id !== e.id).taken : 'unsure';
+      if (found === 'yes') {
+        const { queued: _q, queuedAs: _as, heldBy: _by, ...row } = this.queuedMessage(e);
+        if (!this.store.outboxRemove(e.id)) continue;
+        if (e.clientId) this.records.remember(sessionId, e.clientId, e.id);
+        this.emit(sessionId, { type: 'message_removed', messageId: e.id });
+        this.emit(sessionId, { type: 'message', message: this.saveMessage({ ...row, parts: row.parts.filter((p) => p.type !== 'notice'), delivered: true }) });
         this.deps.log(`session ${sessionId}: a queued message the agent already read is not sent again`);
-      } else if (!known) {
-        if (!this.store.outboxReturn(e.id, SENDING.returned.restart)) continue;
+      } else if (found === 'unsure' && this.store.outboxReturn(e.id, SENDING.returned.unsure)) {
         this.giveBack(sessionId, e.id);
       }
     }
@@ -2767,7 +2805,7 @@ export class SessionService {
     if (o.effort !== undefined) { if (o.effort === null) delete next.effort; else next.effort = o.effort; }
     if (o.fastMode !== undefined) { if (o.fastMode === null || o.fastMode === false) delete next.fastMode; else next.fastMode = true; }
     if (o.outputStyle !== undefined) { if (o.outputStyle === null) delete next.outputStyle; else next.outputStyle = o.outputStyle; }
-    const driver = this.usableDriver(id);
+    const driver = await this.settingsDriver(id);
     if (driver && (isClaude(driver) || ((session.kind === 'grok' || agyEffort) && driver.setChatOptions))) await driver.setChatOptions!(o);
     if (o.effort !== undefined) this.rememberLastUsed(session.kind, { effort: o.effort });
     return this.update(id, { chatOptions: Object.keys(next).length > 0 ? next : undefined });
@@ -2784,7 +2822,7 @@ export class SessionService {
 
   async setModel(id: string, model: string): Promise<Session> {
     const before = this.get(id);
-    await this.usableDriver(id)?.setModel(model);
+    await (await this.settingsDriver(id))?.setModel(model);
     const after = this.update(id, { model });
     this.modelChangedInIdx.add(id);
     if (!isAgentDefault(model)) this.rememberLastUsed(before.kind, { model });
@@ -3253,7 +3291,7 @@ export class SessionService {
 
   async setMode(id: string, mode: PermissionMode, phoneName?: string): Promise<Session> {
     const before = this.get(id).permissionMode;
-    await this.usableDriver(id)?.setMode(mode);
+    await (await this.settingsDriver(id))?.setMode(mode);
     if (mode === 'bypass' && before !== 'bypass') this.noteBypassFromPhone(id, phoneName);
     this.rememberLastUsed(this.get(id).kind, { mode });
     return this.update(id, { permissionMode: mode });
@@ -4192,7 +4230,7 @@ export class SessionService {
       .filter((s) => s.status === 'working' && !this.live.has(s.id)).map((s) => s.id).sort();
     for (const id of ids) this.apply(id, { type: 'hostStarted' });
     // ticket 1874: a message the dead host had not finished handing over is found in the chat, or goes back to the person.
-    this.deadSettled = this.records.settleDead(async (sessionId) => { const read = await this.transcriptMessages(sessionId); return read.available ? read.messages : []; })
+    this.deadSettled = this.records.settleDead((sessionId) => this.seenPrompts(sessionId))
       .catch((err: unknown) => { this.deps.log('messages left in flight were not settled', err); });
     // IDX-199: nothing runs yet, so whatever was still waiting for an agent never arrived: it pauses in the chat.
     // Ticket 1382: except for a chat that may carry on by itself: its queue waits behind the restart note and goes after it, in order.
@@ -4217,6 +4255,7 @@ export class SessionService {
     for (const m of this.store.stopStaleShellRuns('IDX closed while it ran', this.deps.now())) this.emit(m.sessionId, { type: 'message', message: m });
     // IDX-398: detached jobs outlive the CLI and IDX: the ones still marked running are watched again (gone ones end now).
     this.jobs.adopt(this.store.runningJobMessages());
+    this.passing.restore(); // ticket 1915
     return ids;
   }
 
@@ -4427,9 +4466,9 @@ export class SessionService {
     const now = this.deps.now();
     const out: LiveChatState[] = [];
     for (const [id, entry] of this.live) {
-      if (entry.paused || entry.driver.status === 'error') continue;
+      if (!processUp(entry)) continue;
       const lastUsed = this.lastUsed.get(id) ?? now;
-      out.push({ id, lastUsed, idleMs: Math.max(0, now - lastUsed), busy: this.busyReason(id, true) });
+      out.push({ id, lastUsed, idleMs: Math.max(0, now - lastUsed), busy: this.busyReason(id, true), failed: entry.driver.status === 'error' });
     }
     return out;
   }
@@ -4441,12 +4480,12 @@ export class SessionService {
 
   /**
    * IDX-232: tell every window when a chat's CLI starts or ends (the sidebar dims a stopped chat). Only a real change is sent.
-   * "Running" is what `liveChats` counts: a CLI that is up, not paused for a terminal and not dead.
+   * "Running" is what `liveChats` counts: a CLI that is up (its last turn failed or not), not paused for a terminal and not dead.
    */
   private emitLive(id: string, why?: string): void {
     if (!this.store.getSession(id)) return;
     const entry = this.live.get(id);
-    const now = entry !== undefined && !entry.paused && entry.driver.status !== 'error';
+    const now = entry !== undefined && processUp(entry);
     if (this.liveShown.get(id) === now) return;
     this.liveShown.set(id, now);
     this.deps.broadcast('session.event', { sessionId: id, event: { type: 'live', live: now, ...(why ? { why } : {}) } });
@@ -5058,8 +5097,9 @@ export class SessionService {
           // IDX-1166 (decision 12): a CLI that reported no file edits still gets its turn's files, read from the shadow store.
           if (ended) void ended.then((r) => (r ? this.noteSnapshotFiles(sessionId, r.messageId) : undefined)).catch((err: unknown) => this.deps.log(`files of the turn for ${sessionId} dropped`, err));
         }
+        // ticket 1915: a permission card is not the end of the turn: nothing is read back until it ends.
+        if ((was === 'working' || was === 'needs_you') && st.status !== 'working' && st.status !== 'needs_you') void this.recordMark(sessionId, st.status !== 'error');
         if (was === 'working' && st.status !== 'working') {
-          void this.recordMark(sessionId, st.status !== 'error');
           this.scheduleCliTitle(sessionId);
           try { this.deps.memory?.schedule(sessionId); } catch (err) { this.deps.log(`memory record for ${sessionId} dropped`, err); } // IDX-460: after the turn, never in its way
           try { this.considerMemory(sessionId); } catch (err) { this.deps.log(`memory suggestions for ${sessionId} dropped`, err); }
@@ -5735,6 +5775,18 @@ export class SessionService {
     return pending.length > 0;
   }
 
+  /** ticket 1915: the chat's CLI when its process is up, a failed turn or not: what a setting change goes to. */
+  private upDriver(id: string): SessionDriver | undefined {
+    const entry = this.live.get(id);
+    return entry && processUp(entry) ? entry.driver : undefined;
+  }
+
+  /** A start under way is waited for, so a change made meanwhile is not lost between its launch options and the running CLI. */
+  private async settingsDriver(id: string): Promise<SessionDriver | undefined> {
+    await (this.launching.get(id) ?? this.resuming.get(id))?.then(() => undefined, () => undefined);
+    return this.upDriver(id);
+  }
+
   /** The live driver when it can take commands (not paused, not dead). */
   private usableDriver(id: string): SessionDriver | undefined {
     return this.needsLaunch(id) ? undefined : this.live.get(id)?.driver;
@@ -6263,6 +6315,7 @@ export class SessionService {
       const dir = this.cwdFor(session);
       const known = this.store.getTranscriptMark(id);
       const fns = await this.transcriptFns(session); // IDX-1667: the folder that holds this chat's transcript, whichever sign-in wrote it
+      if (known && !session.handoff && !this.followed.has(id) && await this.advanceMark(session, known, fns)) return false;
       const mark = await transcriptMark(session.providerSessionId, { dir, known, fns });
       if (!mark) return false;
       if (!known || mark === known || mark.leaf === known.leaf) {
@@ -6327,6 +6380,28 @@ export class SessionService {
   }
 
   /**
+   * ticket 1915: when the newest conversation line added since the mark is one IDX already shows, nothing is new: the mark moves on from
+   * the added bytes alone. False = read the transcript (nothing added, a line IDX does not know, or a file that cannot be read this way).
+   */
+  private async advanceMark(session: Session, known: NonNullable<ReturnType<SessionStore['getTranscriptMark']>>, fns: SessionStoreFns): Promise<boolean> {
+    const providerSessionId = session.providerSessionId!;
+    const dir = this.cwdFor(session);
+    const info = await fns.getSessionInfo(providerSessionId, { dir });
+    if (info?.fileSize === undefined || info.fileSize <= known.fileSize) return false;
+    const folder = findTranscriptDir(await this.claudeConfigDirs(session), dir, providerSessionId);
+    const rows = folder ? await appendedRows(transcriptFilePath(folder, dir, providerSessionId), known.fileSize, info.fileSize) : null;
+    if (!rows) return false;
+    const last = rows.at(-1);
+    if (last && !this.store.knownMessageIds(session.id, [last.key]).has(last.key)) return false;
+    this.store.setTranscriptMark(session.id, {
+      lastModified: info.lastModified, fileSize: info.fileSize, leaf: last?.uuid ?? known.leaf,
+      ...(known.rows === undefined ? {} : { rows: known.rows + rows.length }),
+      ids: [...(known.ids ?? []), ...rows.map((r) => r.uuid)].slice(-TRANSCRIPT_MARK_IDS),
+    });
+    return true;
+  }
+
+  /**
    * Ticket 1844: a `/model` run in the terminal moves the chat's own model, so the chip shows it and the next chat turn runs on it. Source:
    * the CLI's own "Set model to ..." report among the rows read back (the newest one wins), matched to the chat's model list; unclear = unchanged.
    */
@@ -6338,7 +6413,7 @@ export class SessionService {
       let model: string | undefined;
       for (const t of titles) model = modelFromCliOutput(t, list) ?? model;
       if (model === undefined || model === this.get(id).model) return;
-      await this.usableDriver(id)?.setModel(model);
+      await this.upDriver(id)?.setModel(model); // never waits for a start: a resume reads the terminal's rows itself
       this.update(id, { model });
     } catch (err) { this.deps.log(`session ${id}: following the terminal's model failed`, err); }
   }

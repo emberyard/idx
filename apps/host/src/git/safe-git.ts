@@ -235,7 +235,8 @@ export async function gitGuard(cwd: string, base: NodeJS.ProcessEnv = process.en
   if (level === 'write' && programs.ownFilters.length > 0) return { ok: false, reason: 'own-program' };
   if ((level === 'write' || level === 'sign') && programs.gpgPrograms.length > 0) return { ok: false, reason: 'own-program' };
   const extra = [...BASE_KEYS, ...(level === 'read' ? READ_KEYS : level === 'plain' ? PLAIN_KEYS : []), ...driverOverrides(programs, level)];
-  return { ok: true, env: withConfig(base, extra) };
+  // ticket 1915: no optional lock, so a `status` beside an agent's commit never takes index.lock. Writes still take the locks they need.
+  return { ok: true, env: { ...withConfig(base, extra), GIT_OPTIONAL_LOCKS: '0' } };
 }
 
 /** The env, or `null` when git must not start (either reason). Read call sites answer "unknown" on null. */

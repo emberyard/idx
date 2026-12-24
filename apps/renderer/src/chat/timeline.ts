@@ -1,3 +1,4 @@
+import { CALM_SCREEN } from '@idx/protocol/config-calm-screen';
 import { AGENT_ACTIVITY, APPROVALS, STEP_ROWS, CHAT_LINKS, CLI_MARKUP, COMPACT_ROW, EMPTY_REPLIES, UNACTED_TURN, INTERRUPT, PROVENANCE, RESTART_RESUME, THINKING_SWITCH, LIMIT_CONTINUE_COPY, MODELS, TRANSCRIPT_REPAIR } from '#config';
 import { FINDINGS } from '@idx/protocol/config-findings';
 import { quietGoal } from '@idx/protocol/config-goal';
@@ -50,7 +51,7 @@ export type TimelineItem =
   | { kind: 'repaired'; id: string; hidden: number; raw: boolean }
   | { kind: 'work'; id: string; lead?: Lead; /** ticket 505: the turn's changed-file count, said once on this row. */ fileCount?: number; /** Message id for Open diff, when the host kept snapshots. The files card is not drawn again. */ diffMessageId?: string; durationMs: number | null; startedAt: number; /** ticket 661: a reply split by the agent's sentences: when this run of steps began (`durationMs` is then the run's own). */ runStartedAt?: number; entries: WorkEntry[]; live: boolean; usage?: Usage; /** ticket 380: the reply's sent files show under its answer text, not under this row. */ sentBelow?: true; /** ticket 187: a finished turn with no prose answer (tool-only, error, thought only): its footer sits under this row. */ footer?: true; sameModel?: true; /** ticket 693: the last row of a finished turn whose CLI reported a cost: the row shows it (metered accounts only). */ turnEnd?: true; /** ticket 693: the agent's own "Expected: …" for this reply against the app's clock for the whole turn. */ expected?: TurnExpected; /** ticket 1860: this turn's alias answered as a newer model: one quiet line. */ modelNote?: string }
   /** ticket 661: `interim`: what the agent said between its steps (always in the flow, never the turn's answer). */
-  | { kind: 'text'; id: string; lead?: Lead; text: string; streaming: boolean; answer?: Answer; interim?: true; /** ticket 380: the files Claude sent this turn (SendUserFile), shown under this text, the last of the turn. */ sent?: ToolCall[] }
+  | { kind: 'text'; id: string; lead?: Lead; text: string; streaming: boolean; answer?: Answer; interim?: true; /** ticket 380: the files Claude sent this turn (SendUserFile), shown under this text, the last of the turn. */ sent?: ToolCall[]; /** ticket 1917: part of the answer, though not its last words: never folded. */ answerPart?: true }
   | { kind: 'files'; id: string; messageId: string; files: ChangedFile[]; diff: boolean; source?: 'cli' | 'snapshot'; /** ticket 1798: the answer's chip lists these files, so the row draws only the ship line. */ chipped?: true }
   /** ticket 402: the end-of-turn card, last of a finished turn that left something to say and passed the thresholds (only when `buildTimeline` is given them). */
   | { kind: 'summary'; id: string; summary: TurnSummary }
@@ -155,13 +156,30 @@ function quietSwitch(part: NoticePart): NoticePart {
   return out;
 }
 
+/**
+ * ticket 1917: a to-do list, a saved memory or a file sent after the report is bookkeeping, not a step the answer comes after: it moves
+ * ahead of the words around it, so they stay the turn's answer. `from` = the first part that is not a leading notice.
+ */
+function bookkeepingFirst(parts: Turn['parts'], from: number): Turn['parts'] {
+  const B = CALM_SCREEN.answer;
+  const book = new Set(parts.flatMap(({ part: p }) => (p.type === 'tool_use' && (B.bookkeepingTools.includes(p.name)
+    || B.memoryPath.test(String((p.input as { file_path?: unknown } | null)?.file_path ?? ''))) ? [p.id] : [])));
+  if (book.size === 0) return parts;
+  const isBook = ({ part: p }: Turn['parts'][number]) => ((p.type === 'tool_use' || p.type === 'tool_result') && book.has(p.id)) || (p.type === 'thinking' && p.text.trim() !== '');
+  const start = Math.max(from, parts.findLastIndex((x) => isWork(x.part) && !isBook(x)) + 1);
+  const tail = parts.slice(start);
+  if (!tail.some((x) => x.part.type === 'tool_use' && book.has(x.part.id))) return parts;
+  return [...parts.slice(0, start), ...tail.filter(isBook), ...tail.filter((x) => !isBook(x))];
+}
+
 function foldTurn(turn: Turn, live: boolean, side: Side, working: boolean, summaryLimits?: EndOfTurnLimits): TimelineItem[] {
-  const { parts } = turn;
-  let lastWork = -1;
-  parts.forEach((p, i) => { if (isWork(p.part)) lastWork = i; });
+  let { parts } = turn;
   // Notices before anything else (a background task finished, then Claude went on by itself) lead the turn.
   let lead = 0;
   while (lead < parts.length && ['notice', 'task', 'context'].includes(parts[lead]!.part.type)) lead += 1;
+  if (!live) parts = bookkeepingFirst(parts, lead);
+  let lastWork = -1;
+  parts.forEach((p, i) => { if (isWork(p.part)) lastWork = i; });
   const items: TimelineItem[] = [];
   const notice = ({ part, messageId }: { part: Part; messageId: string }) => {
     if (part.type === 'notice' && shownNotice(part)) items.push({ kind: 'notice', id: `${messageId}-notice`, part: quietSwitch(part) });
@@ -284,8 +302,21 @@ function foldTurn(turn: Turn, live: boolean, side: Side, working: boolean, summa
     lastText.sent = sent;
     for (const i of items) if (i.kind === 'work') i.sentBelow = true;
   }
+  // ticket 1917: a short closing line after a last step never takes the place of the long report before it.
+  const B = CALM_SCREEN.answer;
+  if (!live && finals.length > 0 && finals.reduce((n, t) => n + t.text.trim().length, 0) <= B.closingMaxChars) {
+    const at = items.findLastIndex((i) => i.kind === 'text' && i.interim === true && i.text.trim().length >= B.reportMinChars);
+    const said = items[at];
+    if (said?.kind === 'text') {
+      const { interim: _interim, ...kept } = said;
+      const report: Extract<TimelineItem, { kind: 'text' }> = { ...kept };
+      items[at] = report;
+      finals.unshift(report);
+    }
+  }
   const prose = finals;
   const final = prose.at(-1);
+  for (const t of prose) if (t !== final) t.answerPart = true;
   const usage = parts.find((p) => p.part.type === 'usage')?.part;
   if (!live && final) {
     // ticket 661: rows of a split turn time their own run; the footer keeps the turn's total.

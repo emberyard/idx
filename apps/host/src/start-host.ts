@@ -1975,9 +1975,8 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     ? reaped.then(() => undefined)
     : reaped.then(() => sessions.resumeRecent(eagerCount, undefined, onScreen)).then(() => undefined, (err: unknown) => { log('eager resume failed', err); });
 
-  // IDX-422 / ticket 1382: chats of the projects that reopen and were WORKING when the app closed carry on (on unless turned off), the chats on screen first.
-  const reopenedProjects = new Set(phase('reopened projects', () => windows.list().flatMap((w) => w.projectIds), [] as string[]));
-  void eagerResume.then(() => sessions.restart.autoContinue(reopenedProjects, { first: onScreen })).then(
+  // IDX-422 / ticket 1382: chats that were WORKING when the app closed carry on (on unless turned off), the chats on screen first.
+  void eagerResume.then(() => sessions.restart.autoContinue({ first: onScreen })).then(
     (ids) => { if (ids.length > 0) log(`auto-continued ${ids.length} chat(s) interrupted by the restart`); },
     (err: unknown) => { log('auto-continue after restart failed', err); })
     .then(() => { if (db.open) orchestration.ready(); }); // ticket 1916: only now is a worker that did not resume ended
