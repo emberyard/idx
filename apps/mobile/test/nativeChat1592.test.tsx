@@ -3,7 +3,7 @@ import { Dimensions, Keyboard, StyleSheet } from 'react-native';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import type { Connection } from '@idx/phone-core';
-import { CHAT_ACTIONS } from '@idx/protocol/config';
+import { ALL_CHATS, CHAT_ACTIONS } from '@idx/protocol/config';
 import type { Message, Permission, Session } from '@idx/protocol/schemas';
 import { ChatV2 } from '../src/screens/ChatV2';
 import { APPROVAL_TEST_IDS } from '@idx/phone-core';
@@ -132,7 +132,7 @@ describe('native Chat screen (IDX-1592 lane M2)', () => {
       expect(actionsOf('chat-menu').map((a) => a.id)).not.toContain('stop');
     });
 
-    it('Pin and Archive call the Mac and the row follows; Bring back undoes the archive', async () => {
+    it('Pin and Archive call the Mac and the row follows; Restore undoes the archive', async () => {
       open();
       const { conn, calls } = fakeConn();
       await view(conn);
@@ -142,7 +142,7 @@ describe('native Chat screen (IDX-1592 lane M2)', () => {
       await act(async () => { await pick('chat-menu', 'archive'); });
       expect(calls).toContainEqual(['session.archive', { id: 's' }]);
       expect(useApp.getState().sessions.s?.archived).toBe(true);
-      expect(actionsOf('chat-menu').find((a) => a.id === 'archive')?.title).toBe(CHAT_ACTIONS.bringBack.label);
+      expect(actionsOf('chat-menu').find((a) => a.id === 'archive')?.title).toBe(ALL_CHATS.copy.restore);
       await act(async () => { await pick('chat-menu', 'archive'); });
       expect(calls).toContainEqual(['session.unarchive', { id: 's' }]);
       expect(useApp.getState().sessions.s?.archived).toBe(false);
