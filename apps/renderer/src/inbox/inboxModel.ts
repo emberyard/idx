@@ -183,7 +183,7 @@ export function queuedChatIds(messages: Readonly<Record<string, readonly { queue
   const ids: string[] = [];
   for (const [id, list] of Object.entries(messages)) {
     let has = hasQueued.get(list);
-    if (has === undefined) { has = list.some((m) => m.queued === true && m.paused !== true); hasQueued.set(list, has); }
+    if (has === undefined) { has = list.some((m) => m.queued === true && !m.paused); hasQueued.set(list, has); }
     if (has) ids.push(id);
   }
   return ids.sort();
