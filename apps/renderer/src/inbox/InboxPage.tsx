@@ -1,5 +1,6 @@
 import { ReviewGroup } from './ReviewGroup';
 import { useReviewRows } from '../work/useReviewRows';
+import { byVerdict, useReviewVerdicts } from '../work/verdicts';
 import { orderByProjectNewest } from '@idx/protocol/attention-inbox';
 import { ATTENTION_INBOX } from '@idx/protocol/config-attention-inbox';
 import { HOME_PAGE } from '@idx/protocol/config-home';
@@ -19,6 +20,7 @@ import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { loadAllSessions } from '../store/hydrate';
 import { isListedProject, sessionLabel } from '../store/selectors';
 import { usePrefs } from '../theme/prefs';
+import { useShallow } from 'zustand/react/shallow';
 import { Check, CheckCheck, CircleCheck, Loader2, X } from 'lucide-react';
 import { Button, Card, EmptyState, Kbd, PageHeader, Row } from '../ui';
 import { LaunchNotes } from './LaunchNotes';
@@ -38,7 +40,7 @@ import { useMasterOn, useReadyForReview, useWorkCountsByProject } from '../maste
 import { handoffText } from './handoff';
 import { attentionBadge, inboxCounts } from '@idx/protocol/chat-facts';
 import { type FeedItem, feedOf, type WorkerStamp } from './inboxFeed';
-import { doneRows, listed, needsKind, quietMs, riskTier, startOfLocalDay, ticketRows, unsavedRows, walkOrder, workingRows } from './inboxModel';
+import { doneRows, listed, needsKind, quietMs, riskTier, startOfLocalDay, ticketRows, unsavedRows, walkOrder, queuedChatIds, workingRows } from './inboxModel';
 import { lastSignal } from '../store/liveSignal';
 import { NeedsRow } from './NeedsRow';
 import { useDoneToday } from './useDoneToday';
@@ -313,13 +315,8 @@ function Body() {
   const sortedNeeds = useMemo(() => orderByProjectNewest(needsList.map((e) => ({ ...e, id: e.sessionId, at: e.since }))), [needsList]);
   const workers = useWaitingWorkers();
   const limits = useIdx((s) => s.resumeAt);
-  const queuedMap = useIdx((s) => s.queued);
-  const messageMap = useIdx((s) => s.messages);
-  const queuedIds = useMemo(() => {
-    const ids = new Set<string>(Object.keys(queuedMap));
-    for (const [id, list] of Object.entries(messageMap)) if (list.some((m) => m.queued && !m.paused)) ids.add(id);
-    return ids;
-  }, [queuedMap, messageMap]);
+  const queuedList = useIdx(useShallow((s) => queuedChatIds(s.messages)));
+  const queuedIds = useMemo(() => new Set(queuedList), [queuedList]);
   const waitingIds = useMemo(() => new Set(needsList.map((e) => e.sessionId)), [needsList]);
   const chatAgents = useIdx((s) => s.chatAgents);
   // ticket 1620: the host's own list of working chats (the one the project cards count), read once here and handed to the Home box, so the two cannot disagree.
@@ -345,7 +342,10 @@ function Body() {
   const tickets = useMemo(() => ticketRows(Object.values(sessions).filter((x) => listed(x, { projects, pendingArchive })), { waiting: waitingIds, attention, now }), [sessions, projects, pendingArchive, waitingIds, attention, now]);
 
   // The keyboard: one row at a time across the columns, top to bottom (Needs you, Working, Done today).
-  const review = useReviewRows();
+  const reviewable = useReviewRows();
+  // ticket 1960: a result that asks something or failed a check leads the list, and the arrow keys walk the same order.
+  const verdicts = useReviewVerdicts(reviewable);
+  const review = useMemo(() => byVerdict(reviewable, verdicts), [reviewable, verdicts]);
   // ticket 1931: a result still to review is listed there, not again among the day's finished ones.
   const finished = useMemo(() => doneList.filter((d) => !review.some((r) => r.session.id === d.session.id)), [doneList, review]);
   const order = useMemo(() => walkOrder(sortedNeeds.map((e) => e.sessionId), review.map((r) => r.session.id), working.map((w) => w.session.id), finished.map((d) => d.session.id)), [sortedNeeds, review, working, finished]);
@@ -470,7 +470,7 @@ function Body() {
           <HomeMaster rows={countRows} />
           <div data-testid="home-list" className="flex min-w-0 flex-col gap-6">
             <NeedsGroup list={sortedNeeds} extras={extras} fetched={fetched} now={now} activeKey={live} keysLive={keysLive} onCopied={markCopied} copied={copied} />
-            <ReviewGroup rows={review} done={doneList} now={now} activeKey={live} />
+            <ReviewGroup rows={review} verdicts={verdicts} done={doneList} now={now} activeKey={live} />
             <WorkingGroup rows={working} activeKey={live} />
             <DoneGroup rows={finished} ready={ready} now={now} activeKey={live} />
           </div>

@@ -636,7 +636,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     send: (sessionId, text) => (sendForResume ? sendForResume(sessionId, text) : Promise.reject(new Error('chats are not ready'))),
     autoOn: () => arming.current,
     resetFor: (profileId) => resetForResume?.(profileId),
-    changed: (items) => { deps.broadcast('limitResume.changed', { items }); repaintPaused?.(); refreshAwake?.(); },
+    changed: (items) => { deps.broadcast('limitResume.changed', { items }); attention.refresh(); repaintPaused?.(); refreshAwake?.(); },
   });
   // IDX-1113: the update centre's agent rows (real app only, like the CLI pre-flights: a test host never reaches for the machine's CLIs). Reads versions; runs only when asked.
   const agentUpdates = options.claudePreflight ? new AgentUpdatesService({
@@ -1675,7 +1675,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     },
     onAnswer: (permissionId, decision) => approvals.answeredFromPhone(permissionId, decision),
     // IDX-732: a phone call that names a chat (an answer, a send, a stop): a wait that clears right after was answered from the phone.
-    onSessionCall: (sessionId) => { time.notePhone(sessionId); },
+    onSessionCall: (sessionId) => { time.notePhone(sessionId); approvals.phoneLooked(sessionId); },
     desktopEnabled: () => labs.allows('desktop.browser'),
     ...(options.phoneTailscale ? { tailscale: options.phoneTailscale } : {}),
     ...(options.phoneLan ? { lanAddresses: options.phoneLan.addresses, localHostName: options.phoneLan.localHostName } : {}),
@@ -1696,6 +1696,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
       atMac: () => macPresence.atMac(),
       // IDX-747 P6: the "hit a usage limit" alert only while Labs ▸ Phone usage is on.
       limitAlerts: () => labs.allows(PHONE_USAGE.labId),
+      limitedAccount: (id) => (sessionsRef?.atPlanLimit(id) ? snoozeStore.getSession(id)?.profileId : undefined),
       ...(options.phonePushTransport ? { transport: options.phonePushTransport } : {}),
       testOrigin: process.env[ENV_PHONE_PUSH_TEST_ORIGIN] || undefined,
     },
@@ -1703,7 +1704,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   // IDX-957: chat finished / failed, usage limit and new-version emails (the same address, key and senders as the Bypass emails).
   const eventMailer = new EventMailer({
     now, log: (m) => log(m), settings, mail: bypassNotifier,
-    releaseSeen: { get: () => { try { return readFileSync(join(paths.root, EMAIL.releaseSeenFile), 'utf8').trim(); } catch { return ''; } }, set: (v) => { writeFileSync(join(paths.root, EMAIL.releaseSeenFile), `${v}\n`); } }, focused: () => macPresence.appFocused(), version: HOST_VERSION, home: homedir(),
+    releaseSeen: { get: () => { try { return readFileSync(join(paths.root, EMAIL.releaseSeenFile), 'utf8').trim(); } catch { return ''; } }, set: (v) => { writeFileSync(join(paths.root, EMAIL.releaseSeenFile), `${v}\n`); } }, atMac: () => macPresence.atMac(), attention: (sessionId) => attention.list().find((a) => a.sessionId === sessionId) ?? null, version: HOST_VERSION, home: homedir(),
     accountOf: (sessionId) => { try { const s = sessions.get(sessionId); return s.profileId ? profiles.get(s.profileId).label : null; } catch { return null; } },
   });
   void eventMailer.checkRelease();
@@ -1712,7 +1713,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   phoneReachRef = () => phone.reachable();
   phoneBaseRef = async () => { const st = await phone.status(false); return st.tailscale.running && st.tailscale.serving === true && st.tailscale.dnsName ? `https://${st.tailscale.dnsName}` : null; };
   // IDX-674 P0: stepping away from the Mac sends the alerts held while you were there (those that still apply).
-  macPresence.onChange((atMac) => { if (!atMac) phone.push.releaseHeld(); });
+  macPresence.onChange((atMac) => { if (!atMac) { phone.push.releaseHeld(); eventMailer.releaseHeld(); } });
   macPresence.start();
   server.handle('phone.status', () => phone.status(true));
   // Ticket 203: one read-only page. `--version` only. It never calls a sign-in, a pairing, or a server change.

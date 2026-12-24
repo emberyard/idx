@@ -104,7 +104,7 @@ export const SETTING_HOMES: Readonly<Record<string, Home>> = {
   'emailSenders.activity': retired(CUT),
   emailIncludeSaid: adv('notifications', 'Email sending', 'Quote what the agent said', 'Emails quote the agent’s last words under Why.'),
   emailChatFinished: adv('notifications', 'Email', 'Email when a chat finishes', 'Needs an address and a key.'),
-  emailChatFailed: adv('notifications', 'Email', 'Email when a chat fails', 'Needs an address and a key.'),
+  emailChatFailed: adv('notifications', 'Email', 'Email when a chat fails or waits for you', 'Needs an address and a key.'),
   emailUsageLimit: adv('notifications', 'Email', 'Email at a usage limit', 'Needs an address and a key.'),
   emailRelease: adv('notifications', 'Email', 'Email for a new release', 'Needs an address and a key.'),
   tidyEmptyChats: set('data', 'Archive rules', 'Archive empty chats', 'Chats that never got a message are archived when idle.'),

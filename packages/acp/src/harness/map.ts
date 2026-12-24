@@ -213,7 +213,7 @@ export function autoApproves(cfg: AcpHarnessConfig, mode: IdxPermissionMode, kin
   return a === 'all' || (a === 'edits' && isEditKind(kind) && editsAutoAllowed(cwd, paths))
 }
 
-/** IDX decision -> the ACP outcome. "Always" is kept by IDX for the chat and answered "once" (the CLI's own allow-always would write its allow list). */
+/** IDX decision -> the ACP outcome. "Always" is kept by the host for the chat and answered "once" (the CLI's own allow-always would write its allow list). */
 export function permissionOutcome(cfg: AcpHarnessConfig, options: readonly AcpPermissionOption[], answer: PermissionAnswer): AcpPermissionOutcome {
   if (answer.decision === 'elicitation') return { outcome: 'cancelled' }
   const keep = cfg.approvals?.keepAlwaysInIdx !== false

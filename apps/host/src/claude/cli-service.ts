@@ -185,7 +185,9 @@ export class ClaudeCliService {
     }
     this.verified.add(r.path);
     this.versions.set(r.path, version);
-    const auth = await this.run(r.path, CLAUDE_CLI.authStatusArgs, CLAUDE_CLI.authTimeoutMs);
+    let auth = await this.run(r.path, CLAUDE_CLI.authStatusArgs, CLAUDE_CLI.authTimeoutMs);
+    // IDX-1958: the first launch on a busy Mac can be slow: ask once more, with the longer wait, before saying "could not check".
+    if (auth.timedOut) auth = await this.run(r.path, CLAUDE_CLI.authStatusArgs, CLAUDE_CLI.checkRetryMs);
     let signedIn: boolean | null = null;
     let authMethod: string | undefined;
     try {

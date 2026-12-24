@@ -3,6 +3,8 @@ import type { WebSocket } from 'ws';
 /** A phone socket the gateway can drive. A real WebSocket and a relay leg both fit. */
 export interface PhoneLink {
   readonly readyState: number;
+  /** The largest frame (bytes) this path can carry; a larger one would end a sealed session. Absent = no limit. */
+  readonly maxBytes?: number | undefined;
   send(data: string): void;
   close(code?: number, reason?: string): void;
   terminate(): void;

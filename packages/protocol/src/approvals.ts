@@ -850,20 +850,33 @@ export function judgeTool(rawTool: string, rawInput: unknown, ctx: JudgeContext)
       if (Array.isArray(input.workers)) for (const w of input.workers) if (isObj(w) && typeof w.cli === 'string') clis.push(w.cli);
       if (clis.some((c) => approvalControlOf(c) !== 'controlled')) return j('serious', 'mcp.worker-uncontrolled', ORCH_MCP.uncontrolledCaution);
     }
-    if (new RegExp(APPROVALS.mcpSeriousVerb, 'i').test(name)) return j('serious', 'mcp.serious', `${mcp[1]}: ${name} can send, spend or delete`);
-    if (new RegExp(APPROVALS.mcpReadVerb, 'i').test(name)) return j('safe', 'mcp.read', `${mcp[1]}: ${name} only reads`);
+    const words = mcpWords(name);
+    if (mcpSerious(name, words, words[0])) return j('serious', 'mcp.serious', `${mcp[1]}: ${name} can send, spend or delete`);
+    if (new RegExp(APPROVALS.mcpReadVerb, 'i').test(words[0] ?? '')) return j('safe', 'mcp.read', `${mcp[1]}: ${name} only reads`);
     return j('caution', 'mcp.write', `${mcp[1]}: ${name} may change something`);
   }
   // IDX-206: MCP tools that are not `mcp__server__tool` (underscores only) use the same read / spend verb lists.
   if (/^mcp[_-]/i.test(rawTool)) {
-    const parts = rawTool.split(/[_-]/);
+    const parts = mcpWords(rawTool);
     const readRe = new RegExp(APPROVALS.mcpReadVerb, 'i');
-    const seriousRe = new RegExp(APPROVALS.mcpSeriousVerb, 'i');
-    if (parts.some((p) => seriousRe.test(p))) return j('serious', 'mcp.serious', `${rawTool}: can send, spend or delete`);
+    // `mcp_<server>_<verb>...`: the third word leads the tool's own name.
+    if (mcpSerious(rawTool, parts, parts[2])) return j('serious', 'mcp.serious', `${rawTool}: can send, spend or delete`);
     if (parts.some((p) => readRe.test(p))) return j('safe', 'mcp.read', `${rawTool}: only reads`);
     return j('caution', 'mcp.write', `${rawTool}: may change something`);
   }
   return j('caution', 'tool.unknown', `Unrecognised tool: ${rawTool}`);
+}
+
+const mcpWords = (name: string): string[] => name.replace(/([a-z0-9])([A-Z])/g, '$1_$2').split(/[_-]+/).filter(Boolean).map((w) => w.toLowerCase());
+
+/**
+ * ticket 1956: a serious word counts when it is a whole word (`delete_item`, `find_and_delete`). A word that only holds one (`get_posts`,
+ * `list_payments`, `get_deployment`) counts for everything except a name that leads with a reading verb.
+ */
+function mcpSerious(name: string, words: readonly string[], verb: string | undefined): boolean {
+  const serious = APPROVALS.mcpSeriousVerb;
+  if (words.some((w) => new RegExp(`^${serious}$`, 'i').test(w))) return true;
+  return !new RegExp(APPROVALS.mcpReadVerb, 'i').test(verb ?? '') && new RegExp(serious, 'i').test(name);
 }
 
 /** One line for the log and the card ("npm test", "Edit src/a.ts"). */

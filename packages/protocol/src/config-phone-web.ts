@@ -20,6 +20,8 @@ export const PHONE_WEB = {
   /** Messages waiting to send, one list per chat, so a reload does not lose them. */
   /** `queueKey`: what still has to be sent. The other three are the lists of the version before, read once. */
   outbox: { queueKey: 'idx.phone.queue', key: 'idx.phone.outbox', failedKey: 'idx.phone.failed-sends', idsKey: 'idx.phone.send-ids' },
+  /** Ticket 1961: words typed in a chat and not sent, per chat, kept in this browser. */
+  draftsKey: 'idx.phone.drafts',
   /** An Allow or Deny that has not been acknowledged, kept across a reload. */
   unsentKey: 'idx.phone.unsent-answers',
   /** Words of a raw refusal that mean the Mac already has an answer for this request (matched in lower case). */

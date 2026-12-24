@@ -53,10 +53,10 @@ describe('the relay in the iPhone app', () => {
     expect(firstSocket(host())).toBe(`wss://relay.example/v1/rooms/${ROOM}/phone`);
   });
 
-  it('tries home first, Tailscale second, the relay last', () => {
-    expect(originsOf(host({ origin: RELAY, addresses: [home, 'https://studio.tail1.ts.net'] }))).toEqual([home, 'https://studio.tail1.ts.net', RELAY]);
+  it('tries Tailscale first and the relay last, never plain home Wi-Fi', () => {
+    expect(originsOf(host({ origin: RELAY, addresses: [home, 'https://studio.tail1.ts.net'] }))).toEqual(['https://studio.tail1.ts.net', RELAY]);
     relayRandomOverride.current = (n) => randomBytes(n);
-    expect(firstSocket(host({ addresses: [home, 'https://studio.tail1.ts.net'] }))).toBe('ws://192.168.1.4:47624/ws');
+    expect(firstSocket(host({ addresses: [home, 'https://studio.tail1.ts.net'] }))).toBe('wss://studio.tail1.ts.net/ws');
   });
 
   it('opens nothing without a secure random source, or for a phone that did not pair through the relay', () => {

@@ -37,7 +37,7 @@ function setup() {
     views: { popOut: vi.fn(async () => ({ ok: true as const, windowId: 'v1', existing: false })), dock: vi.fn(async () => undefined), dockWindow: vi.fn(async () => {}), focusView: vi.fn(async () => true) },
     browserViewWindow: vi.fn(async (tabId: string) => (tabId === 't2' ? 'w1' : undefined)),
     devServers: vi.fn(() => [{ url: 'http://localhost:5173', port: 5173, pid: 9, process: 'node' }]),
-    updater: { check: vi.fn(), install: vi.fn(async () => {}), skip: vi.fn(), getStatus: vi.fn(() => ({ phase: 'idle' as const })) },
+    updater: { check: vi.fn(), install: vi.fn(async () => {}), skip: vi.fn(), arm: vi.fn(), getStatus: vi.fn(() => ({ phase: 'idle' as const })) },
     showProjectMenu: vi.fn(),
     openExternal: vi.fn(async () => {}),
     pickFolder: vi.fn(async () => '/Users/r/code'),

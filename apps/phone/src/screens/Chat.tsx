@@ -1,12 +1,12 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { RpcNote } from '../parts/RpcNote';
-import { AGENT_CHOICE_LABEL, GLOSSARY, LIVE_STATUS, PHONE_REMOTE, SENDING, STOP_ERROR, UNITS, permissionModeDescription, permissionModeInfo, type PermissionModeId } from '@idx/protocol/config';
+import { AGENT_CHOICE_LABEL, canTakeBackQueued, GLOSSARY, LIVE_STATUS, PHONE_REMOTE, SENDING, STOP_ERROR, UNITS, permissionModeDescription, permissionModeInfo, type PermissionModeId } from '@idx/protocol/config';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import { limitWhenLabel } from '@idx/protocol/config-limit-continue';
 import { repairReplays } from '@idx/protocol/replay-repair';
 import type { Message } from '@idx/protocol/schemas';
-import { agentLineFor, bypassAskNeeded, bypassFlag, mainRows, phoneShip, rememberBypass, rpcReason, stepTitleNow, voiceStatusWords, modelPickOf, type OutgoingMessage, type OutPicture } from '@idx/phone-core';
+import { lastSentByPerson, agentLineFor, bypassAskNeeded, bypassFlag, mainRows, phoneShip, rememberBypass, rpcReason, stepTitleNow, voiceStatusWords, modelPickOf, type OutgoingMessage, type OutPicture } from '@idx/phone-core';
 import { PHONE_CHAT } from '@idx/protocol/config-phone-chat';
 import { PHONE_CONNECTION } from '@idx/protocol/config-phone-connection';
 import { VOICE_NOTES, joinVoiceText } from '@idx/protocol/config-voice';
@@ -14,6 +14,7 @@ import { featureSince } from '@idx/protocol/config-compat';
 import { VoiceLane, VoiceMic, canRecord, readSendStraightAway, useVoiceNote } from '../parts/VoiceNote';
 import { hrefOf, loadChat, loadResult, loadSafety, useConn, useSplit } from '../app';
 import { bindOutbox, sendQueue, useOutgoing } from '../outbox';
+import { useDraft } from '../drafts';
 import { prependChat, upsertSession, usePhone } from '../store';
 import { MessageView, RichText, resultsOf } from '../parts/Message';
 import { PermissionCard } from '../parts/PermissionCard';
@@ -135,7 +136,7 @@ export function ChatScreen({ id }: { id: string }) {
   const project = usePhone((s) => (session ? s.projects.find((p) => p.id === session.projectId) : undefined));
   const chat = usePhone((s) => s.chats[id]);
   const online = usePhone((s) => s.conn === 'online');
-  const [text, setText] = useState('');
+  const [text, setText] = useDraft(id);
   const [replyOpen, setReplyOpen] = useState(false);
   // IDX-1592: the on-screen keyboard is up (visible height), so the message box is one row.
   const keyboardHeight = useKeyboardHeight();
@@ -298,9 +299,9 @@ export function ChatScreen({ id }: { id: string }) {
 
   const photos = usePhotos({ call: conn.call as never, sessionId: id });
   /** Into the queue: kept on this phone first, then sent. False = not taken (the box keeps the words). */
-  const submit = (t: string, pictures: readonly OutPicture[] = []): boolean => {
+  const submit = (t: string, pictures: readonly OutPicture[] = [], once = false): boolean => {
     bindOutbox(conn);
-    const r = sendQueue.add(id, { text: t, pictures });
+    const r = sendQueue.add(id, { text: t, pictures, once });
     if (!r.ok) { if (r.message) setError(r.message); return false; }
     setError(null);
     mine.current.add(r.clientId);
@@ -514,11 +515,11 @@ export function ChatScreen({ id }: { id: string }) {
             <div className="run-after-actions">
               <Button variant="primary" data-testid="error-retry" disabled={sending} onClick={() => {
                 // Ticket 1818: the same send path as the box (busy state, offline queue, error words). Pictures are Mac file paths a phone may not send: the text goes again.
-                const last = [...messages].reverse().find((m) => m.role === 'user' && !m.queued);
+                const last = lastSentByPerson(messages);
                 const text = last?.parts.map((p) => (p.type === 'text' ? p.text : '')).join('\n').trim();
-                if (text) submit(text);
+                if (text) submit(text, [], true);
               }}>{STOP_ERROR.retry}</Button>
-              <Button data-testid="error-ask-fix" disabled={sending} onClick={() => { submit(W.runError.askFixText); }}>{PHONE_WORDS.buttons.askFix}</Button>
+              <Button data-testid="error-ask-fix" disabled={sending} onClick={() => { submit(W.runError.askFixText, [], true); }}>{PHONE_WORDS.buttons.askFix}</Button>
             </div>
           </div>
         ) : null}
@@ -543,10 +544,10 @@ export function ChatScreen({ id }: { id: string }) {
             {queuedNotes.map((m) => (
               <div key={m.id} className="will-send-item">
                 <MessageView m={m} results={results} sessionId={id} />
-                <div className="will-send-actions">
+                {canTakeBackQueued(m.heldBy, session?.kind) ? <div className="will-send-actions">
                   <Button variant="quiet" small data-testid="queue-edit" disabled={dropping} onClick={() => { const t = textOfParts(m); void dropQueued(m.id).then((ok) => { if (ok) intoBox(t); }); }}>{W.editQueued}</Button>
                   <Button variant="quiet" small data-testid="queue-remove" disabled={dropping} onClick={() => { void dropQueued(m.id); }}>{W.removeQueued}</Button>
-                </div>
+                </div> : null}
               </div>
             ))}
             {waiting.map((m) => (

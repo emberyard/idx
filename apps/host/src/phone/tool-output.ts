@@ -1,3 +1,4 @@
+import { PHONE_REMOTE } from '@idx/protocol/config';
 import { PHONE_OUTPUT } from '@idx/protocol/config-phone-output';
 import { plainToolFailure } from '@idx/protocol/tool-failure';
 import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
@@ -55,6 +56,34 @@ export function trimSessionEvent(params: unknown): unknown {
   if (!isRec(params) || !isRec(params.event) || params.event.type !== 'message') return params;
   const message = trimMessage(params.event.message);
   return message === params.event.message ? params : { ...params, event: { ...params.event, message } };
+}
+
+/** The git preamble lines a phone drops before it counts (`phoneLines` in phone-core). */
+const PREAMBLE = /^(diff --git|index |--- |\+\+\+ )/;
+
+/**
+ * A `session.diff` answer cut to what a phone draws. Lines past `diffLinesMax` are emptied, not removed, so every released phone still
+ * counts how many are left on the Mac. A file that no longer fits in `diffMaxBytes` says "too large". `hunkHashes` are for revert (Mac only).
+ */
+export function trimDiffResult(result: unknown): unknown {
+  if (!Array.isArray(result)) return result;
+  let bytes = 0;
+  return result.map((f: unknown) => {
+    if (!isRec(f) || typeof f.patch !== 'string') return f;
+    const { hunkHashes: _macOnly, ...file } = f;
+    let kept = 0;
+    let inHunk = false;
+    const patch = f.patch.split('\n').map((line) => {
+      inHunk ||= line.startsWith('@@');
+      if (!inHunk && PREAMBLE.test(line)) return line;
+      kept += 1;
+      return kept > PHONE_REMOTE.results.diffLinesMax ? '' : line.slice(0, PHONE_OUTPUT.diffLineMaxChars);
+    }).join('\n');
+    const size = Buffer.byteLength(JSON.stringify(patch));
+    if (bytes + size > PHONE_OUTPUT.diffMaxBytes) return { ...file, patch: '', kind: 'too_large' };
+    bytes += size;
+    return { ...file, patch };
+  });
 }
 
 /** `session.toolOutput`: one stored output, asked for by a tap. Read-only; `message` is already limited to the named chat. */
