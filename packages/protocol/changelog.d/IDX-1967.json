@@ -1,0 +1,11 @@
+{
+  "headline": "See what takes the space, and pull request states stay current",
+  "improved": [
+    "Settings, Data shows the space used by each part, with a button to the data folder.",
+    "Opening a chat reads its pull request again, so checks and merges are current.",
+    "Archive old chats now covers every project, or only this window."
+  ],
+  "fixed": [
+    "Return to chat asks before it ends a terminal turn that is still running."
+  ]
+}
