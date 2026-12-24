@@ -231,7 +231,7 @@ function FilePreview({ code }: { code: RewindPlan['code'] }) {
   const shown = code.filesChanged.slice(0, REWIND.previewFiles);
   const more = code.filesChanged.length - shown.length;
   return (
-    <div data-testid="rewind-preview" className="rounded-lg bg-well px-3 py-2 text-xs text-well-foreground">
+    <div data-testid="rewind-preview" className="rounded-lg border border-well-border bg-well px-3 py-2 text-xs text-well-foreground">
       <p className="mb-1 font-medium">{C.previewTitle}{code.filesChanged.length > 0 ? ` · +${code.insertions} −${code.deletions}` : ''}</p>
       {code.filesChanged.length === 0 ? <p className="text-muted-foreground">{C.previewNone}</p> : (
         <ul className="flex flex-col gap-0.5 font-mono">

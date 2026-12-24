@@ -1,7 +1,7 @@
 import { CALM_SCREEN } from '@idx/protocol/config-calm-screen';
 import { FactsCard } from '../chat/FactsCard';
-import { cardTakesRoom, useCardShown } from '../chat/useCardShown';
-import { useCalmSeen } from '../store/calmScreen';
+import { cardRoomVars, useCardShown } from '../chat/useCardShown';
+import { useCalmScreen, useCalmSeen } from '../store/calmScreen';
 import { useElementWidth } from '../lib/useElementWidth';
 import { FOLDER_DROP, RENDERER } from '#config';
 import { runFoldAllInRegion } from '../store/foldRegions';
@@ -93,6 +93,7 @@ export function ChatView() {
   const widthFrame = useChatWidthFrame();
   // ticket 1877: the chat's facts in one card, beside the chat when its column is wide enough, else one line.
   const cardShown = useCardShown(sessionId);
+  const calm = useCalmScreen();
   useCalmSeen();
   const columnWidth = useElementWidth(chatRoot);
   // ticket 697: a two-finger sideways swipe on the chat area goes Back / Forward (the same trail as ⌘[ / ⌘]).
@@ -212,7 +213,7 @@ export function ChatView() {
   // space above; a chat docks it. On Home the space below holds the recents.
   const facts = cardShown && !centred;
   const factsBeside = facts && (columnWidth ?? 0) >= CALM_SCREEN.card.besideFrom;
-  const factsPad = facts && cardTakesRoom(columnWidth ?? 0, widthFrame.drawn) ? { paddingRight: CALM_SCREEN.card.width + 12 } : undefined;
+  const factsPad = { paddingRight: 'var(--card-pad, 0px)' };
   if (openTryId) return <div data-placement="dock" className="relative flex min-h-0 flex-1 flex-col"><TryPage runId={openTryId} /></div>;
   if (popped) return <div className="flex min-h-0 flex-1 flex-col"><PoppedOutStub view={popped} /></div>;
   if (agyChat && projectId && sessionId) {
@@ -235,7 +236,7 @@ export function ChatView() {
   }
   return (
     // `@container`: the reading width (`max-w-chat-fluid`) is a share of this column, not of the window.
-    <div ref={chatRoot} data-placement={centred ? 'center' : 'dock'} data-new-chat-page={(home || (centred && !sessionId)) || undefined} data-chat-width={widthFrame.drawn} style={widthFrame.style} className="@container relative flex min-h-0 flex-1 flex-col" {...{ [FOLDER_DROP.ownerAttr]: 'chat' }}
+    <div ref={chatRoot} data-placement={centred ? 'center' : 'dock'} data-new-chat-page={(home || (centred && !sessionId)) || undefined} data-chat-width={widthFrame.drawn} style={{ ...widthFrame.style, ...cardRoomVars(calm, columnWidth ?? 0) }} className="@container relative flex min-h-0 flex-1 flex-col" {...{ [FOLDER_DROP.ownerAttr]: 'chat' }}
       onDragEnter={(e) => { if (hasFiles(e)) setDragDepth((d) => d + 1); }}
       onDragLeave={(e) => { if (hasFiles(e)) setDragDepth((d) => Math.max(0, d - 1)); }}
       onDragOver={(e) => { if (hasFiles(e)) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; } }}
@@ -275,7 +276,7 @@ export function ChatView() {
       {/* ticket 1162: where the chat goes sits directly above the message box: the project chip here, the "In:" row on Home. */}
       {intro.mounted ? (
         // ticket 1177 (1b-25): when the first message goes, the heading and the In row fade out (exit 120, ease in) where they stood, out of the flow, while the box slides down.
-        <div ref={introBox} data-new-chat-intro data-leaving={intro.leaving || undefined} style={intro.leaving ? { top: intro.top } : undefined}
+        <div ref={introBox} data-new-chat-intro data-leaving={intro.leaving || undefined} style={intro.leaving ? { ...factsPad, top: intro.top } : factsPad}
           className={cn(intro.leaving && 'pointer-events-none absolute inset-x-0 animate-[idx-fade-out_var(--idx-motion-exit)_var(--ease-exit)_forwards] motion-reduce:animate-none')}>
           <NewChatHeading />
         </div>
@@ -290,10 +291,14 @@ export function ChatView() {
       </div>
       {/* R2-16: the one-time "Start new chats in Run without asking?" offer is gone from this screen; the choice lives in Settings ▸ Trust ▸ New chats start in. */}
       {/* ticket 705 O2: a draft (New chat, or a new chat in a project) suggests a matching recent chat; never in a chat. */}
-      {centred && !sessionId && !termDraft && !agyDraft ? <TicketStart /> : null}
-      {centred && !sessionId && !termDraft && !agyDraft ? <ChatSuggestions /> : null}
       {/* ticket 1259 (large display): under the box (or a terminal CLI's start card), what needs you and the recent chats, on Home too. */}
-      {centred && !sessionId ? <NewChatDeck /> : null}
+      {centred && !sessionId ? (
+        <div style={factsPad} className="shrink-0">
+          {!termDraft && !agyDraft ? <TicketStart /> : null}
+          {!termDraft && !agyDraft ? <ChatSuggestions /> : null}
+          <NewChatDeck />
+        </div>
+      ) : null}
       <DockFlip target={composerSlot} centred={centred} />
       <div data-testid="chat-below" aria-hidden={home ? undefined : true}
         className={cn('min-h-0 basis-0', centred ? 'grow' : 'grow-0')} />

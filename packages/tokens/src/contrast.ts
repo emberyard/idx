@@ -102,8 +102,15 @@ export const PAIRS: readonly Pair[] = [
   T('placeholder (muted) on sidebar', 'sidebar-muted-foreground', ['sidebar', 'grain']),
   T('subtle text (labels, placeholders) on window', 'subtle-foreground', ['background']),
   T('subtle text on card', 'subtle-foreground', ['card']),
+  // Ticket 1899: the third ink on every other fill it sits on (selected rows and bubbles lift it to the second ink, styles.css).
+  T('subtle text in the message box', 'subtle-foreground', ['composer']),
+  T('subtle text on a hovered card', 'subtle-foreground', ['card', 'overlay-hover']),
+  T('subtle text on a hovered menu row', 'subtle-foreground', menuHover),
+  T('subtle text on a key cap in a menu', 'subtle-foreground', [...pop, 'muted']),
+  T('third ink on a selected fill (lifted to the second)', 'muted-foreground', menuRow),
+  T('third ink on a chip in the bubble (lifted to the second)', 'muted-foreground', ['message', 'muted']),
   T('file tree: ignored entry on hovered row', 'subtle-foreground', ['background', 'overlay-hover']),
-  S('user bubble vs window (IDX-1155: a bubble must stand off the page)', ['background', 'message'], ['background'], { min: 1.09 }),
+  S('user bubble vs window (IDX-1155: a bubble must stand off the page)', ['background', 'message'], ['background'], { min: 1.2 }),
   // Design v5: the mock's raised step measures 1.074 on the sheet.
   S('card vs window', ['card'], ['background'], { min: 1.06 }),
   S('popover vs window', pop, ['background']),
@@ -269,11 +276,11 @@ export const PAIRS: readonly Pair[] = [
   ...(['git-modified', 'git-added', 'git-untracked', 'git-deleted', 'git-renamed', 'git-conflict'] as const)
     .flatMap((r) => [T(`${r} on window`, r, ['background']), T(`${r} on a selected row`, r, ['background', 'overlay-selected'])]),
   // Code wells, syntax, diff
-  // Dark: the well is a darker fill. Light (claude.ai): a near-white fill whose hairline carries the edge.
-  S('code well vs window', ['well'], ['background'], { themes: ['dark'], min: 1.05 }),
-  S('code well vs card', ['well'], ['card'], { themes: ['dark'] }),
+  // Ticket 1899: the well is a raised fill on the page in both themes; on a card or a menu (about the same fill) its hairline carries the edge.
+  S('code well vs window', ['well'], ['background']),
   S('code well hairline vs window', ['background', 'well-border'], ['background'], { themes: ['light'], min: 1.15 }),
-  S('code well hairline vs card', ['card', 'well-border'], ['card'], { themes: ['light'], min: 1.15 }),
+  S('code well hairline vs card', ['card', 'well-border'], ['card'], { min: 1.15 }),
+  S('code well hairline vs popover', [...pop, 'well-border'], pop, { min: 1.15 }),
   S('code well vs permission card', ['well'], ['background', 'attn-surface'], { themes: ['light'], min: 1.08 }),
   T('code text', 'well-foreground', ['well']),
   T('code muted (line numbers, lang)', 'well-muted', ['well']),

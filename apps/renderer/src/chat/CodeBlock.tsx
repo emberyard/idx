@@ -122,10 +122,10 @@ export function CodeBlock({ code, lang, lineNumbers = false, targetLine, targetN
     el.scrollIntoView({ block: 'center' });
   }, [html, targetLine, targetNonce]);
   return (
-    <div ref={root} data-reveal-group="" data-testid="code-block" data-block data-wide-block data-folded={folded || undefined} className="group/code relative overflow-hidden rounded-lg bg-well text-well-foreground">
-      {/* ticket 1339: a slim header strip in the flow (language left, actions right), so the actions never sit on the end of a long first line. */}
-      <div data-code-header className="flex h-control-sm items-center gap-0.5 border-b border-well-border pl-3 pr-1 type-code">
-        <span className="mr-auto min-w-0 truncate text-well-muted">{lang ? lang : 'Code'}{foldable ? ` · ${CODE_FOLD.copy.lines(total)}` : ''}</span>
+    <div ref={root} data-reveal-group="" data-testid="code-block" data-block data-wide-block data-folded={folded || undefined} className="group/code relative overflow-hidden rounded-md bg-well text-well-foreground">
+      {/* ticket 1339: a slim header strip in the flow (language left, actions right), so the actions never sit on the end of a long first line. Ticket 1899: no rule under it, and no word when the block names no language. */}
+      <div data-code-header className="flex h-control-sm items-center gap-0.5 pl-3 pr-1 type-caption">
+        <span className="mr-auto min-w-0 truncate text-well-muted">{[lang, foldable ? CODE_FOLD.copy.lines(total) : ''].filter(Boolean).join(' · ')}</span>
         <Reveal className="flex items-center gap-0.5">
         {run ? <RunButtons run={run} /> : null}
         {wrapProp === undefined ? (
@@ -143,10 +143,10 @@ export function CodeBlock({ code, lang, lineNumbers = false, targetLine, targetN
       </div>
       {run?.confirming ? <RunConfirm run={run} /> : null}
       {html ? (
-        <div ref={body} {...(foldable ? fold.panelProps : {})} {...codeLinks.bodyProps} className="code-html code-scroll px-3 pt-2 pb-3 type-code" data-wrap={wrap || undefined} data-line-numbers={lineNumbers || undefined} data-hscroll-fade={(wrapProp === false) || undefined}
+        <div ref={body} {...(foldable ? fold.panelProps : {})} {...codeLinks.bodyProps} className="code-html code-scroll px-3 pt-1 pb-3 type-code" data-wrap={wrap || undefined} data-line-numbers={lineNumbers || undefined} data-hscroll-fade={(wrapProp === false) || undefined}
           dangerouslySetInnerHTML={{ __html: html }} />
       ) : (
-        <pre {...(foldable ? fold.panelProps : {})} className="code-scroll px-3 pt-2 pb-3 type-code" data-wrap={wrap || undefined}><code>{shown}</code></pre>
+        <pre {...(foldable ? fold.panelProps : {})} className="code-scroll px-3 pt-1 pb-3 type-code" data-wrap={wrap || undefined}><code>{shown}</code></pre>
       )}
       {codeLinks.menuEl}
       {foldable ? (

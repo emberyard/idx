@@ -235,9 +235,9 @@ export function TryPage({ runId }: { runId: string }) {
             rows={1}
             onChange={(e) => { setText(e.target.value); }}
             onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); e.currentTarget.form?.requestSubmit(); } }}
-            className="field-sizing-content min-h-[calc(var(--idx-size-spacing)*19.5)] w-full resize-none bg-transparent px-4 text-read font-normal text-foreground outline-none ps-6 pe-3.5 pt-5 placeholder:font-normal placeholder:text-composer-placeholder"
+            className="field-sizing-content w-full resize-none bg-transparent px-4 text-read font-normal text-foreground outline-none pe-3.5 placeholder:font-normal placeholder:text-composer-placeholder"
           />
-          <div className="flex items-center justify-end px-3.5 pb-3">
+          <div className="flex items-center justify-end px-3.5 pb-2">
             <IconButton type="submit" label={C.noteSend} shape="round" size="md" variant={text.trim() ? 'primary' : 'secondary'} disabled={busy || text.trim() === ''} data-send>
               <ArrowUp />
             </IconButton>
