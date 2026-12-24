@@ -35,7 +35,6 @@ export default function AsideCard({ sessionId }: { sessionId: string }) {
     if (!someoneTyping(document.activeElement)) field.current?.focus({ preventScroll: true });
     focusTaken(sessionId);
   }, [wantsFocus, sessionId]);
-  useEffect(() => { setText(''); }, [sessionId]);
   if (!chat) return null;
   const item = chat.items.at(-1);
 
@@ -61,7 +60,7 @@ export default function AsideCard({ sessionId }: { sessionId: string }) {
       <Card variant="raised" size="sm" role="region" aria-label={C.title} data-testid="side-question" className="flex flex-col gap-2" onKeyDown={onKeyDown}>
         <div className="flex items-center justify-between gap-2">
           <h3 className="card-title">{C.title}</h3>
-          <Tooltip content={C.closeTip}>
+          <Tooltip label={C.closeTip}>
             <IconButton label={C.close} size="xs" data-testid="side-question-close" onClick={close}><X /></IconButton>
           </Tooltip>
         </div>
@@ -74,7 +73,7 @@ export default function AsideCard({ sessionId }: { sessionId: string }) {
             {item.answer !== undefined ? (
               <div className="flex flex-wrap gap-2">
                 <Button variant="secondary" size="sm" data-testid="side-question-copy" onClick={() => void copyText(item.answer ?? '', C.copiedWhat)}>{C.copy}</Button>
-                <Tooltip content={C.addToChatHint}>
+                <Tooltip label={C.addToChatHint}>
                   <Button variant="secondary" size="sm" data-testid="side-question-add" onClick={() => addToChat(item.question, item.answer ?? '')}>{C.addToChat}</Button>
                 </Tooltip>
               </div>

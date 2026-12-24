@@ -68,9 +68,9 @@ import { MasterWorkerAsks } from '../master/MasterWorkerAsks';
 import { useMasterHere } from '../master/useMaster';
 import { mayMoveFocus } from '../ui/focusPolicy';
 
-/** Loaded with the first chat that shows text: nothing to quote before that, and the first window's script has a size budget. */
-// ticket 1887: loaded on the first side question.
+/** ticket 1887: loaded on the first side question. */
 const AsideCard = lazy(() => import('../aside/AsideCard'));
+/** Loaded with the first chat that shows text: nothing to quote before that, and the first window's script has a size budget. */
 const QuoteSelection = lazy(() => import('../chat/QuoteSelection').then((m) => ({ default: m.QuoteSelection })));
 
 export function ChatView() {

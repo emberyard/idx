@@ -2,7 +2,7 @@ import { CHAT_ACTIONS, CLI_FEATURES } from '#config';
 import { SIDE_QUESTION } from '@idx/protocol/config-side-question';
 import { chatCli, featureState } from '../chat/cliFeatures';
 import { chatTerminalTab } from '../chat/chatTerminalTab';
-import type { IdxClient } from '../host/rpc';
+import type { HostClient } from '../host/rpc';
 import { errorMessage } from '../lib/useAsync';
 import { labs } from '../store/labs';
 import { isAntigravityAgent } from '../store/profiles';
@@ -30,7 +30,7 @@ export function asideReason(st: IdxState, sessionId: string): string | null {
  * Opens the card of a chat and, with a question, asks it. Nothing is added to the chat and the running turn is not touched.
  * False = it cannot be asked here (the reason was said), so the caller keeps the typed text.
  */
-export function askAside(client: IdxClient, st: IdxState, sessionId: string | null, question = ''): boolean {
+export function askAside(client: HostClient, st: IdxState, sessionId: string | null, question = ''): boolean {
   const why = sessionId === null ? SIDE_QUESTION.copy.notStarted : asideReason(st, sessionId);
   if (sessionId === null || why !== null) { toast({ title: why ?? SIDE_QUESTION.copy.notStarted }); return false; }
   const text = question.trim().slice(0, SIDE_QUESTION.maxQuestionChars);
@@ -46,7 +46,7 @@ export function askAside(client: IdxClient, st: IdxState, sessionId: string | nu
 }
 
 /** Closing drops the questions and answers, and stops one still being answered. */
-export function closeAside(client: IdxClient, sessionId: string): void {
+export function closeAside(client: HostClient, sessionId: string): void {
   const asking = useAside.getState().chats[sessionId]?.items.find((i) => i.state === 'asking');
   dropAside(sessionId);
   if (asking) void client.call('session.sideCancel', { id: sessionId, requestId: asking.id }).catch(() => undefined);
