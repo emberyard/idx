@@ -37,6 +37,7 @@ import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { EMPTY_MESSAGES } from '../store/store';
 import { Button, DropdownMenu, type MenuEntry, IconButton, jumpActive, type ListboxOption, moveActive, optionDomId, Tooltip, Truncate } from '../ui';
 import { isQuickChat } from '../store/selectors';
+import { noteUnsent, SEND_NEXT_EVENT } from '../work/review';
 import { useChatFocused, useChatScope, useChatSessionId } from '../store/chatScope';
 import { preload } from '../host/preload';
 import { hitShortcut, useShortcuts } from '../keys/shortcuts';
@@ -814,6 +815,21 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
   /** ticket 1879: send and start the next chat (the key, and its row in the command list). */
   const sendAndNew = () => void submit(midTurn ? 'queue' : 'send', false, false, true);
   useShortcuts({ 'composer.sendAndNew': sendAndNew }, focused);
+  // ticket 1960: the review bar knows the box holds something, and its "Send, next" sends it from here.
+  const unsent = !shell && (text.trim() !== '' || att.items.length > 0);
+  useEffect(() => {
+    if (!sessionId || !unsent) return undefined;
+    noteUnsent(sessionId, true);
+    return () => noteUnsent(sessionId, false);
+  }, [sessionId, unsent]);
+  const sendNext = useRef(sendAndNew);
+  sendNext.current = sendAndNew;
+  useEffect(() => {
+    if (!sessionId) return undefined;
+    const on = (e: Event) => { if ((e as CustomEvent<string>).detail === sessionId) sendNext.current(); };
+    window.addEventListener(SEND_NEXT_EVENT, on);
+    return () => window.removeEventListener(SEND_NEXT_EVENT, on);
+  }, [sessionId]);
 
   /** ticket 199: a question with exactly one question can take the typed text as its answer. */
   const questions = waitingCard && (waitingCard.isQuestion === true || waitingCard.tool === 'AskUserQuestion') ? parseQuestions(waitingCard.input) : null;
