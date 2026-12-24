@@ -10907,7 +10907,7 @@ export const STOP_ERROR = {
   network: 'The network connection to the model service failed.',
   /** IDX-1688: the account sends its requests through a gateway address and the connection failed. */
   gateway: (host: string): string => `Could not reach the gateway ${host}. Clear the gateway address to go direct.`,
-  networkPattern: /\b(ECONNRESET|ECONNREFUSED|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|socket hang up|fetch failed)\b/i,
+  networkPattern: /\b(ECONNRESET|ECONNREFUSED|ETIMEDOUT|ENOTFOUND|ENETUNREACH|EHOSTUNREACH|EAI_AGAIN|socket hang up|fetch failed|connection (?:lost|dropped)|request timed out)\b/i,
   /** A local model server that is not running (Ollama on localhost, a gateway that refused the socket). */
   serverDown: 'The model server is not running. Start it, then try again.',
   serverDownPattern: /\b(ECONNREFUSED|connection refused)\b/i,

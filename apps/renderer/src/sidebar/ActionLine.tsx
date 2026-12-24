@@ -1,3 +1,4 @@
+import { turnPrompt } from '@idx/protocol/passing-retry';
 import { APPROVALS, SIDEBAR_COLUMN, stopIsRetryable } from '#config';
 import { createContext, type PointerEvent as ReactPointerEvent, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { isLimitText } from '../accounts/limitText';
@@ -205,7 +206,7 @@ function FailedLine({ wait }: { wait: WaitingChat }) {
   const sa = useSessionActions();
   const sessionId = wait.sessionId;
   const lastError = wait.session.lastError ?? '';
-  const lastPromptId = useIdx((s) => (s.messages[sessionId] ?? EMPTY_MESSAGES).findLast((m) => m.role === 'user')?.id ?? null);
+  const lastPromptId = useIdx((s) => turnPrompt(s.messages[sessionId] ?? EMPTY_MESSAGES)?.id ?? null);
   const text = oneLine(wait.attention?.summary ?? plainStop(lastError)) || C.failed;
   const retryable = lastError !== '' && !isLimitText(lastError) && stopIsRetryable(lastError);
   const limit = isLimitText(lastError);

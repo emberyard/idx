@@ -25,7 +25,7 @@ export function RestartedRow({ sessionId, messageId, title, detail }: { sessionI
     const ms = s.messages[sessionId] ?? [];
     for (let i = ms.length - 1; i >= 0; i--) {
       const m = ms[i]!;
-      if (isQuietMessage(m)) continue;
+      if (isQuietMessage(m) || m.paused !== undefined) continue; // ticket 1899: a message that waited and never went (paused under the row) is not something that came after
       return m.id === messageId;
     }
     return false;
