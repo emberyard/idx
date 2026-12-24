@@ -1,6 +1,7 @@
 import type { AcpPermissionOption, AcpPromptResult, AcpSessionUpdate, AcpToolCall } from '../types.js'
+import type { HarnessSetup, RawSetup } from './map.js'
 import type { AgentCall, ChildEvent, ChildRef } from './children.js'
-import type { EffortId, IdxPermissionMode, SessionDriver } from '@idx/protocol/driver'
+import type { DriverMessage, DriverPermission, EffortId, IdxPermissionMode, PermissionAnswer, SessionDriver } from '@idx/protocol/driver'
 
 /**
  * IDX-968: the shape of one ACP harness. A new ACP CLI (Kimi, OpenCode, DeepSeek Harness, ...) is a value of this type plus a few
@@ -33,7 +34,44 @@ export type HarnessNote =
 export interface HarnessErrorInfo { errorName?: string | undefined; status?: number | undefined }
 
 /** How a model is switched on a running session, in the order to try. */
-export type HarnessModelMethod = 'session/set_config_option' | 'session/set_model'
+export type HarnessModelMethod = 'session/set_config_option' | 'session/set_model' | 'session/set_mode'
+
+/** IDX-1966: a CLI that must never run on a model nobody picked unless it is allowed (Cursor: its router and per-token models). */
+export interface HarnessModelPolicy {
+  /** A row that means "no pick": the driver chooses. */
+  none(id: string): boolean
+  /** A model that may run without anyone picking it. Picking another one says `copy.picked`. */
+  allowed(m: { id: string; name?: string | undefined }): boolean
+  /** The allowed model to switch to when the running one is not. */
+  preferred(models: ReadonlyArray<{ id: string; name?: string | undefined }>): string | undefined
+  copy: {
+    /** The CLI listed no models. */
+    unknownList: string
+    switched(name: string): string
+    /** No allowed model exists: every send is refused with this. */
+    blocked(current: string): string
+    picked: string
+  }
+}
+
+/** IDX-1966: what a CLI's own requests and notifications may do in the chat. */
+export interface HarnessHost {
+  sessionId: string
+  newId(): string
+  now(): number
+  /** Start time of the running turn; undefined with no turn. */
+  turnStartedAt(): number | undefined
+  /** A turn runs and was not stopped: only then can a card be shown. */
+  turnOpen(): boolean
+  emit(message: DriverMessage): void
+  /** Shows a card only the person answers. Stop, or the chat going away, settles it with `cancelled`. */
+  ask(q: {
+    permission: Omit<DriverPermission, 'sessionId'>
+    attention?: 'question' | undefined
+    answer(a: PermissionAnswer): { result: unknown; resolvedAs: 'allow' | 'deny' | 'cancelled' | 'always' }
+    cancelled: unknown
+  }): Promise<unknown>
+}
 
 export interface AcpHarnessConfig {
   /** The chat kind this driver registers as (`SessionDriver.kind`). */
@@ -100,6 +138,8 @@ export interface AcpHarnessConfig {
     lateListMs?: number
     /** Whether this id names a real model (not the agent's own default). Needed with `lateListMs`. */
     named?(id: string): boolean
+    /** IDX-1966: which models may run by themselves. */
+    policy?: HarnessModelPolicy | undefined
   }
 
   /** Mode mapping: the IDX modes are IDX's; this says what each one does on this CLI. */
@@ -118,6 +158,8 @@ export interface AcpHarnessConfig {
     idxAnswers: Record<IdxPermissionMode, 'none' | 'edits' | 'all'>
     /** One plain line per mode that has no equivalent; shown in the status line and the dimmed menu row. */
     unavailable?: Partial<Record<IdxPermissionMode, string>>
+    /** IDX-1966: the person changed the mode of a running chat and `via` alone does not say what happens. */
+    live?(ctx: { mode: IdxPermissionMode; before: IdxPermissionMode; offered: readonly string[]; current: string | undefined; say(detail: string): void; setMode(id: string): Promise<void> }): Promise<void>
   }
 
   /** Options in a permission request -> the one IDX picks for allow/deny. Default: ACP kinds `allow_once`, `reject_once`. */
@@ -126,6 +168,8 @@ export interface AcpHarnessConfig {
     deny?(options: readonly AcpPermissionOption[]): AcpPermissionOption | undefined
     /** True when "always" must NOT be forwarded to the CLI (it would write the CLI's own allow list). Default true: IDX remembers it for the chat. */
     keepAlwaysInIdx?: boolean
+    /** IDX-1966: auto-approve only on the kind the request itself names, not one an earlier update gave the step. */
+    kindFromRequest?: boolean
   }
 
   /**
@@ -168,6 +212,14 @@ export interface AcpHarnessConfig {
    * Levels are what the CLI listed; IDX offers only those.
    */
   effort?: { configId: string; levels: readonly EffortId[] } | undefined
+  // ---- IDX-1966: what only some CLIs do. Absent = the shared behaviour. ----
+  /** Reads `session/new` for a CLI the shared reader would get wrong. With it, `config_option_update` is left alone. */
+  setup?(raw: RawSetup): HarnessSetup
+  /** The CLI's own methods (`cursor/*`). `request` returns undefined for a method it does not know; `notification` returns true when handled. */
+  extensions?: {
+    request?(method: string, params: Record<string, unknown>, host: HarnessHost): Promise<unknown> | undefined
+    notification?(method: string, params: Record<string, unknown>, host: HarnessHost): boolean
+  } | undefined
   // ---- ticket 1906: what only some CLIs do. Absent = the driver behaves as it always did. ----
   /** A failed chat stays failed when its process is stopped (idle, quit): its reason and its way on are still there after a restart, and nothing carries it on. */
   keepsFailure?: boolean | undefined

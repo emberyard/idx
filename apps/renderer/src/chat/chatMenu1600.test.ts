@@ -10,7 +10,7 @@ const noop = () => undefined;
 const facts = (o: Partial<ChatFacts> = {}): ChatFacts => ({
   sessionId: 'a', cli: 'claude', started: true, live: true, pinned: false, working: false, inFront: true, inViewWindow: false, poppedViewId: null, chatTerm: false,
   toggle: { state: 'offered', hint: 'Continue in the CLI' } as unknown as ChatFacts['toggle'], hasMessages: true, lastPromptId: 'p', hasAnswer: true, hasShellBlock: true, hasResume: true,
-  flagged: false, turn: 'idle', turnCause: null, parked: false, chatSnoozed: false, simpler: true, forkToCli: true, ...o,
+  flagged: false, turn: 'idle', turnCause: null, parked: false, chatSnoozed: false, forkToCli: true, ...o,
 });
 const ops = (): ChatActionOps => ({
   rename: noop, pin: noop, fork: noop, forkTo: noop, retry: noop, rewind: noop, stop: noop, archive: noop, popOut: noop, dockBack: noop, showTerminal: noop, showChat: noop,

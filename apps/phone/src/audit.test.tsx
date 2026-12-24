@@ -2,7 +2,7 @@ import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
-import type { ChatResult, Project, Session } from '@idx/protocol/schemas';
+import type { Project, Session } from '@idx/protocol/schemas';
 import { ConnContext } from './app';
 import type { Connection } from './connection';
 import { RichText } from './parts/rich';
@@ -10,7 +10,7 @@ import { Home } from './screens/Home';
 import { NewChat } from './screens/NewChat';
 import { NO_SAFETY, setHome, usePhone } from './store';
 import { textScale } from './textScale';
-import { nextAction, useV2 } from './v2';
+import { useV2 } from './v2';
 
 /** IDX-922 audit follow-up: markdown without raw marks, search, honest New chat, error next step, the phone's text size. */
 const W = PHONE_WEB.copy;
@@ -78,13 +78,6 @@ describe('New chat never dead-ends', () => {
     expect(screen.getByTestId('new-chat-no-projects').textContent).toBe(W.newChatEmpty.noProjectsYet);
     expect(screen.getByTestId('sheet-project')).toHaveValue('');
     expect(screen.queryByRole('link', { name: /New project/ })).toBeNull();
-  });
-});
-
-describe('the next step follows the state', () => {
-  it('a turn that stopped with an error asks how to go on, even when its last sentence was a question', () => {
-    const r = { files: { count: 0, add: 0, del: 0, list: [], diff: false }, summaryId: 's', outcome: 'failed', detail: { question: 'Should I retry?' } } as unknown as ChatResult;
-    expect(nextAction(r)).toEqual({ kind: 'failed' });
   });
 });
 

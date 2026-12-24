@@ -1,7 +1,7 @@
 import { AcpHarnessDriver, type AcpHarnessConfig, type AcpHarnessDeps } from '@idx/acp'
 import { AGY_CHAT, AGY_UNAVAILABLE_MODES } from '@idx/protocol/config'
 import type { IdxPermissionMode } from '@idx/protocol/driver'
-import type { AcpSpawn } from './acp-connection.js'
+import type { AcpSpawn } from '@idx/acp'
 import { classifyGeminiError } from './acp-map.js'
 
 export interface AgyDeps {

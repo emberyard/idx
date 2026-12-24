@@ -10,7 +10,6 @@ import type { QuietItem } from './longChat';
 import { ToolImages } from './ToolStep';
 import { TurnAuthor } from './TurnAuthor';
 import { foundText } from './toolSteps';
-import { TurnFooter } from './TurnFooter';
 import { useMetered } from './usage';
 import { Entry } from './WorkRow';
 
@@ -80,7 +79,6 @@ function CalmTurnImpl({ item, sessionId, live, row, reveal = false, onRevealed }
           <div className="flex min-w-0 items-center gap-1.5 type-ui text-muted-foreground [&_[data-testid=live-status]]:mt-0">{live ? <div className="peer min-w-0 empty:hidden">{live}</div> : null}{live && item.steps > 0 ? <span aria-hidden className="peer-empty:hidden">{'\u00b7'}</span> : null}{item.steps > 0 ? button : null}</div>
         </>
       ) : <>{button}{body}</>}
-      {item.footer ? <TurnFooter sessionId={sessionId} usage={item.footer} omitTime={item.ms !== null} className="block py-1" /> : null}
     </div>
   );
 }

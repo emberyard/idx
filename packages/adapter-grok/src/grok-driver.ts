@@ -12,7 +12,7 @@ import {
   type CommandInfo, type DriverEvents, type EffortId, type DriverMessage, type DriverPermission, type FileChange, type IdxPermissionMode, type ModelOption, type Part,
   type DriverStop, type PermissionAnswer, type ResumeOptions, type SendInput, type SessionDriver, type SessionStatus, type StartOptions,
 } from '@idx/protocol/driver'
-import { AcpClosedError, AcpConnection, AcpRequestError, realAcpSpawn, type AcpSpawn } from './acp-connection.js'
+import { AcpClosedError, AcpConnection, AcpRequestError, realAcpSpawn, type AcpSpawn } from '@idx/acp'
 import type {
   AcpConfigOption, AcpContentBlock, AcpInitializeResult, AcpModelInfo, AcpPermissionOutcome, AcpPromptResult, AcpRequestPermission, AcpUsage,
   AcpSessionSetup, AcpSessionUpdate, AcpSetConfigResult, AcpToolCall,
@@ -441,7 +441,7 @@ export class GrokDriver implements SessionDriver {
       request: (m, p) => this.#onRequest(m, p),
       notification: (m, p) => this.#onNotification(m, p),
       exit: (x) => this.#onExit(conn, x),
-    })
+    }, 'grok agent')
     this.#conn = conn
     this.#openConn = conn
     const ms = this.#handshakeMs()

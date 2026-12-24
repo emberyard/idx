@@ -8,13 +8,11 @@ import { ActivityPage } from './ActivityPage';
 import { agentWorkingMs } from './timeModel';
 import { formatDuration } from '../lib/format';
 import { timeLine } from '../chat/MeasuredChip';
-import { afterEach as afterEachLayout, beforeEach as beforeEachLayout } from 'vitest';
-import { setSimplerForTest } from '../store/labs';
+import { beforeEach as beforeEachLayout } from 'vitest';
 import { tipOf } from '../test/tooltip';
 
 // ticket 737: these tests cover the old layout (Labs ▸ Simpler layout Off); the Simpler layout has its own tests.
-beforeEachLayout(() => { setSimplerForTest(false); window.localStorage.setItem('idx.activity.tab', 'time'); });
-afterEachLayout(() => setSimplerForTest(null));
+beforeEachLayout(() => { window.localStorage.setItem('idx.activity.tab', 'time'); });
 
 const M = 60_000;
 const day = rangeOf('day', Date.now());

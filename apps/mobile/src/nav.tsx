@@ -22,7 +22,7 @@ export type PhoneParams = {
   chats: undefined;
   chat: { id: string; at?: { id: string; ts: number } };
   project: { id: string };
-  'new-chat': { projectId?: string };
+  'new-chat': { projectId?: string | null };
   changes: { id: string; summaryId: string; path?: string };
   settings: undefined;
 };
@@ -37,11 +37,11 @@ function useConn(): Connection {
 }
 
 function routeOf(name: string, params: Partial<PhoneParams[keyof PhoneParams]> | undefined): Route {
-  const p = params as { id?: string; projectId?: string; summaryId?: string; path?: string; at?: { id: string; ts: number } } | undefined;
+  const p = params as { id?: string; projectId?: string | null; summaryId?: string; path?: string; at?: { id: string; ts: number } } | undefined;
   if (name === 'chat' && p?.id) return { name: 'chat', id: p.id, ...(p.at ? { at: p.at } : {}) };
   if (name === 'chats') return { name: 'chats' };
   if (name === 'project' && p?.id) return { name: 'project', id: p.id };
-  if (name === 'new-chat') return p?.projectId ? { name: 'new-chat', projectId: p.projectId } : { name: 'new-chat' };
+  if (name === 'new-chat') return p?.projectId !== undefined ? { name: 'new-chat', projectId: p.projectId } : { name: 'new-chat' };
   if (name === 'changes' && p?.id && p.summaryId) return { name: 'changes', id: p.id, summaryId: p.summaryId, ...(p.path ? { path: p.path } : {}) };
   if (name === 'settings') return { name: 'settings' };
   return { name: 'inbox' };
@@ -52,7 +52,7 @@ function paramsOf(route: Route): { name: keyof PhoneParams; params?: PhoneParams
     case 'chat': return { name: 'chat', params: { id: route.id, ...(route.at ? { at: route.at } : {}) } };
     case 'chats': return { name: 'chats' };
     case 'project': return { name: 'project', params: { id: route.id } };
-    case 'new-chat': return { name: 'new-chat', params: route.projectId ? { projectId: route.projectId } : {} };
+    case 'new-chat': return { name: 'new-chat', params: route.projectId !== undefined ? { projectId: route.projectId } : {} };
     case 'changes': return { name: 'changes', params: { id: route.id, summaryId: route.summaryId, ...(route.path ? { path: route.path } : {}) } };
     case 'settings': return { name: 'settings' };
     default: return { name: 'root' };

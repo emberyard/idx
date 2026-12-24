@@ -22,7 +22,7 @@ import { headerChatTitle } from '../sidebar/displayedTitle';
 import { hasPlaceholderName, isQuickChat, projectLabel, sessionLabel } from '../store/selectors';
 import { useChatFocused, useChatScope, useChatSessionId } from '../store/chatScope';
 import { useSessionActions } from '../store/sessionActions';
-import { type ChatSurface, usePrefs } from '../theme/prefs';
+import type { ChatSurface } from '../theme/prefs';
 import { useChatAwake } from './chatAwake';
 import { useChatTerminalTab } from './ChatTerminal';
 import { terminalCopyEntries, useOptionalTerminalRegistry } from '../terminal';
@@ -54,7 +54,7 @@ import { chatTerminalToggle } from './chatTerminalToggle';
 import { TurnTag } from './TurnTag';
 import { JobsChip } from './JobsChip';
 import { LinkedChatsChip } from './LinkedChats';
-import { lastSummaryId } from './MeasuredChip';
+import { lastSummaryId, readMeasured } from './MeasuredChip';
 import { startFreshWithNotes } from './RecapCard';
 import { CALM_SCREEN } from '@idx/protocol/config-calm-screen';
 import { limitTextTone } from '../ui';
@@ -82,7 +82,7 @@ import { setChecksOpen } from '../ship/shipStore';
 import { useChatWidthEntries } from './ChatWidthMenu';
 import { useDetailLevelEntries } from './DetailLevelMenu';
 import { chatTasks, latestContext } from './timeline';
-import { useLab, useSimpler } from '../store/labs';
+import { useLab } from '../store/labs';
 import { showMemoryView } from '../details/memoryShown';
 import { MASTER_CHAT } from '@idx/protocol/config-master';
 import { useMasterCrumb, useMasterOn } from '../master/useMaster';
@@ -211,9 +211,6 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
   const moreEl = useHeaderSlot((s) => s.moreEl);
   const trailEl = useHeaderSlot((s) => s.trailEl);
   const inBar = !embedded && !multi && slotEl !== null;
-  // ticket 737 (Simpler layout): the Chat header switch is gone; the header always shows (the stored value is kept for the old layout).
-  const simplerHeader = useSimpler();
-  const enabled = usePrefs((p) => p.sessionHeader) || embedded || multi || simplerHeader;
   const sessionId = useChatSessionId();
   const headerNow = useNow(RENDERER.ageTickMs);
   const turn = useTurn(sessionId, headerNow);
@@ -281,13 +278,13 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
   const startedId = session?.providerSessionId !== undefined ? sessionId : null;
   // ticket 63: a started chat's phone access as the host knows it now; 'phone' events keep it current afterwards.
   useEffect(() => {
-    if (!startedId || !enabled) return;
+    if (!startedId) return;
     let live = true;
     client.call('session.phoneState', { sessionId: startedId }).then((p) => {
       if (live && p && !store.getState().phone[startedId]) store.setState((s) => ({ phone: { ...s.phone, [startedId]: p } }));
     }, () => undefined);
     return () => { live = false; };
-  }, [startedId, enabled, client, store]);
+  }, [startedId, client, store]);
   // ticket 161: the element that opened the Chat menu (the title chevron); the ⋯ button anchors itself as the menu's trigger.
   const menuAnchor = useRef<HTMLElement | null>(null);
   // ticket 632 (H3): finished jobs have no header chip; "Background jobs…" in the chat menu opens the same list under the ⋯ button.
@@ -295,7 +292,7 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
   const [contextOpen, setContextOpen] = useState(false);
   const moreRef = useRef<HTMLSpanElement>(null);
   // ticket 632 (H6): the working rules are a chat menu item (the header icon is gone); its dialog shows the text sent.
-  const rules = useChatRules(enabled && sessionId ? sessionId : null);
+  const rules = useChatRules(sessionId || null);
   const [rulesOpen, setRulesOpen] = useState(false);
   // ⌘⇧E (shortcut table): rename lives where the title is, so it works while this row is shown.
   useShortcuts({
@@ -325,12 +322,12 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
   const [measuredRow, setMeasuredRow] = useState<{ label: string; title: string } | null>(null);
   const awake = useKeepAwake();
   // ticket 1900: once per finished turn (the newest turn summary), like the Worked chip. Every row used to ask, and each answer reads the whole chat.
-  const measuredKey = useIdx((st) => (sessionId ? `${sessionId}:${lastSummaryId(st.messages[sessionId])}` : ''));
+  const measuredKey = useIdx((st) => (sessionId ? lastSummaryId(st.messages[sessionId]) : ''));
   const sync = useResync('header-measured');
   useEffect(() => {
     if (!sessionId) { setMeasuredRow(null); return; }
     let live = true;
-    client.call('session.measured', { sessionId }).then((m) => {
+    readMeasured(client, sessionId, measuredKey).then((m) => {
       if (!live) return;
       if (!m || m.turns === 0) { setMeasuredRow(null); return; }
       setMeasuredRow({ label: chatClockLabel(m.ms, false), title: measuredTitle(m, undefined, { metered }) });
@@ -340,7 +337,7 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
   // The header and the selected row share one helper. A placeholder name is not replaced by the first message.
   const shownTitle = useIdx((st) => headerChatTitle(session ?? { title: '', pinned: false }, sessionId ? st.messages[sessionId] ?? EMPTY_MESSAGES : EMPTY_MESSAGES));
   // A draft column (a new chat nobody has sent into yet) still needs its close control.
-  if (multi && enabled && !sessionId && !embedded) {
+  if (multi && !sessionId && !embedded) {
     return (
       <header aria-label="Chat" data-draft-column className="flex min-h-control shrink-0 items-center gap-2 px-3">
         <span className="min-w-0 flex-1 truncate text-sm font-medium text-muted-foreground">New chat</span>
@@ -348,7 +345,7 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
       </header>
     );
   }
-  if (!enabled || !session || !sessionId) return null;
+  if (!session || !sessionId) return null;
 
   const noDrag = embedded || inBar ? 'app-no-drag' : undefined;
   const Row = embedded || inBar ? 'div' : 'header';

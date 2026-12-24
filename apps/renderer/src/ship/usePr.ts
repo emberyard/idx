@@ -2,7 +2,7 @@ import { SHIP_UI } from '@idx/protocol/config-review';
 import type { PrCheck, PrInfo } from '@idx/protocol/schemas';
 import { useEffect, useSyncExternalStore } from 'react';
 import type { HostClient } from '../host/rpc';
-import { useClient } from '../store/context';
+import { useClient, useIdx } from '../store/context';
 import { useCatchUp } from '../store/resync';
 
 /**
@@ -36,9 +36,10 @@ function put(client: HostClient, sessionId: string, v: PrState): void {
   s.subs.forEach((f) => f());
 }
 
-/** `turn`: true while the chat's turn runs; the read is repeated when it ends (the agent may have opened a pull request). */
-export function usePr(sessionId: string | null, opts: { ask?: boolean; turn?: boolean } = {}): PrState {
+/** A surface that asks does so again when the chat's turn ends (the agent may have pushed or opened a pull request). */
+export function usePr(sessionId: string | null, opts: { ask?: boolean } = {}): PrState {
   const client = useClient();
+  const working = useIdx((s) => (sessionId ? s.sessions[sessionId]?.status === 'working' : false));
   const ask = opts.ask !== false;
   const store = storeOf(client);
   useCatchUp('pull-request', async () => {
@@ -59,7 +60,7 @@ export function usePr(sessionId: string | null, opts: { ask?: boolean; turn?: bo
       // An event that arrived meanwhile is newer than this read.
       if (store.cache[sessionId]?.loaded !== true) put(client, sessionId, { pr: st, checks: [], loaded: true });
     }, () => { if (store.cache[sessionId]?.loaded !== true) put(client, sessionId, { pr: null, checks: [], loaded: true }); });
-  }, [client, store, sessionId, ask, opts.turn === true]);
+  }, [client, store, sessionId, ask, working]);
   return useSyncExternalStore(
     (cb) => { store.subs.add(cb); return () => { store.subs.delete(cb); }; },
     () => (sessionId ? store.cache[sessionId] ?? NONE : NONE),

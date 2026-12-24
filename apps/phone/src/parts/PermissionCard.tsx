@@ -68,7 +68,10 @@ export function PermissionCard({ p, sessionId }: { p: Permission; sessionId: str
   }, []);
   const title = requestTitle(p);
   const asker = APPROVAL_CARD.copy.asker(askerOf(usePhone((s) => s.sessions[sessionId])), p.worker);
-  const detail = p.description ?? requestDetail(p.input);
+  // Ticket 1970: the exact command, file or address is shown; the agent's own words about it are only a note above it.
+  const exact = requestDetail(p.input);
+  const detail = exact ?? p.description;
+  const said = exact && p.description && p.description !== exact && p.description !== title ? p.description : null;
 
   if (p.elicitation) {
     return (
@@ -170,6 +173,7 @@ export function PermissionCard({ p, sessionId }: { p: Permission; sessionId: str
         <h3 className="approval-title" dir="auto">{title}</h3>
         {reason && reason !== title ? <p className="approval-why" dir="auto" data-testid={p.held ? 'held' : 'risk-reason'}>{reason}</p> : null}
         <p className="muted" data-testid="approval-context">{PHONE_WEB.copy.approval.context(asked, macName)}</p>
+        {said ? <p className="muted" dir="auto" data-testid="request-note">{said}</p> : null}
         {detail ? <CommandWell text={detail} /> : null}
       </CardScroll>
       <ToolActions p={p} sessionId={sessionId} variant="chat" ctx={overlay} />

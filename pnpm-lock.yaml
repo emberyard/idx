@@ -730,6 +730,9 @@ importers:
 
   packages/adapter-grok:
     dependencies:
+      '@idx/acp':
+        specifier: workspace:*
+        version: link:../acp
       '@idx/protocol':
         specifier: workspace:*
         version: link:../protocol

@@ -6,7 +6,7 @@ import { makeMessage, makeSession, textPart } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { applySessionEvent } from '../store/reduce';
 import { createIdxStore } from '../store/store';
-import { setSimplerForTest, useLabsStore } from '../store/labs';
+import { useLabsStore } from '../store/labs';
 import { Composer } from './Composer';
 
 // ticket 401: next-step chips. Tab in the empty box and a click put the text in the box; nothing is ever sent.
@@ -22,8 +22,8 @@ const state = (status: 'idle' | 'working', steps: string[] | null = ['run the te
 });
 const box = (): HTMLTextAreaElement => screen.getByRole('textbox') as HTMLTextAreaElement;
 
-beforeEach(() => { setSimplerForTest(false); setLab('on'); });
-afterEach(() => { setSimplerForTest(null); useLabsStore.setState({ snapshot: null, load: 'loading' }); });
+beforeEach(() => { setLab('on'); });
+afterEach(() => { useLabsStore.setState({ snapshot: null, load: 'loading' }); });
 
 describe('next-step chips: reducer', () => {
   it('stores the suggestions, replaces them, clears on an empty list and when the chat works again', () => {

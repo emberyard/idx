@@ -7,7 +7,6 @@ export {
   BYPASS_HELD,
   BYPASS_ASK_PHRASE,
   BYPASS_ASKS_NONE,
-  BYPASS_ASKS_CHOOSE,
   bypassAsksSentence,
   heldCategoryOf,
   heldKeyLabel,

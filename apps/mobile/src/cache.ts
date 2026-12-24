@@ -4,9 +4,10 @@ import { trimForSaving } from '@idx/phone-core';
 import { PHONE_CONNECTION } from '@idx/protocol/config-phone-connection';
 import type { Message, Session } from '@idx/protocol/schemas';
 import { closeDrafts, flushDrafts, openDrafts } from './drafts';
-import { forgetHost } from './hosts';
+import { closeHeld, openHeld } from './chat/attach';
+import { forgetHost, type PairedHost } from './hosts';
 import { cancelPhoneLoads } from './net';
-import { closePhoneStore, deletePhoneStore, dropKept, fileSafe, listKept, openPhoneStore, openStoreOf, readKept, writeKept } from './phoneStore';
+import { adoptPhoneStore, closePhoneStore, deletePhoneStore, dropKept, fileSafe, listKept, markPhoneStore, openPhoneStore, openStoreOf, readKept, writeKept } from './phoneStore';
 import { closeSender, openSender } from './sender';
 import { resetData, setHome, setSavedChat, useApp } from './store';
 
@@ -57,12 +58,41 @@ export function forgetLists(origin: string): void {
 }
 
 /** Ticket 1899: opens what is kept for this Mac (typed text, waiting messages, saved chats). Called before the first screen draws. */
-export function openKeptFor(origin: string): void {
+export function openKeptFor(origin: string, ids: readonly string[] = []): void {
   if (openStoreOf() === origin) return;
   flushDrafts(); // what was typed for another Mac goes into that Mac's folder first
+  adoptPhoneStore(origin, ids);
   openPhoneStore(origin);
   openDrafts();
   openSender();
+  openHeld();
+}
+
+/** What says two pairings are the same Mac: its own ids, never its address. */
+export const macIdsOf = (h: PairedHost): string[] => [h.stepUp?.macId, h.link?.room, h.find?.id].filter((x): x is string => !!x);
+
+/** First nothing writes any more, then what is in memory goes. */
+function closeKept(): void {
+  closePhoneStore();
+  closeSender();
+  closeDrafts();
+  closeHeld();
+}
+
+/**
+ * Ticket 1970: Pair again, after the Mac said this phone is not paired. The dead token and what the Mac sent leave the phone; text typed,
+ * messages waiting and their pictures stay, and are back after pairing this Mac again. Only Forget this Mac, which asks first, deletes them.
+ */
+export async function pairAgain(origin: string): Promise<void> {
+  const host = useApp.getState().hosts?.find((h) => h.origin === origin);
+  cancelPhoneLoads();
+  flushDrafts();
+  if (host && openStoreOf() === origin) markPhoneStore(macIdsOf(host));
+  const hosts = await forgetHost(origin);
+  forgetMacText(origin);
+  closeKept();
+  resetData();
+  useApp.setState({ hosts, conn: hosts.length ? 'offline' : 'unpaired' });
 }
 
 const CHATS = 'chats';
@@ -124,9 +154,7 @@ export async function unpairMac(origin: string, conn?: Pick<Connection, 'call'> 
   cancelPhoneLoads();
   const hosts = await forgetHost(origin);
   // First nothing writes any more, then the files go: a late save must not bring typed text back.
-  closePhoneStore();
-  closeSender();
-  closeDrafts();
+  closeKept();
   deletePhoneStore(origin, hosts.length === 0);
   forgetLists(origin);
   resetData();

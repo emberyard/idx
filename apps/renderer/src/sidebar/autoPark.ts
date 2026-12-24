@@ -3,7 +3,7 @@ import type { MergedChat } from '@idx/protocol/schemas';
 import { useEffect, useRef, useState } from 'react';
 import type { Session } from '../host/rpc';
 import { useClient, useIdx } from '../store/context';
-import { isSimpler, labs, useLab } from '../store/labs';
+import { labs, useLab } from '../store/labs';
 import { archiveMany } from '../store/putAway';
 import type { HostClient } from '../host/rpc';
 import { waitingChats } from '../store/needsYou';

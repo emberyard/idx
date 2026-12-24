@@ -3,6 +3,7 @@ import { RUN_WATCH } from '@idx/protocol/config-run-watch';
 import { EMPTY_RUN_LIST, buildRunList, noteSleep, runningOnMac, type RunFact, type RunFlag, type RunItem, type RunList, type RunResources } from '@idx/protocol/run-watch';
 import type { PidResource } from './proc-resources.js';
 import type { Db } from '../db/database.js';
+import { rollupReady } from '../usage/usage-rollup.js';
 import type { JobSnap } from '../sessions/background-jobs.js';
 
 /** What the list needs to know about a chat; undefined from `chat()` = the chat is gone. */
@@ -35,7 +36,7 @@ export interface RunWatchDeps {
   /** Workers that run now (`OrchestrationService.runningChildren`). */
   workers: (limit: number) => ReadonlyArray<{ childId: string; mainId: string; sessionId: string | null; task: string; startedAt: number }>;
   /** Tokens so far per chat id and per helper id; a missing entry = not reported. */
-  tokens: (chatIds: readonly string[]) => ReadonlyMap<string, ChatTokens>;
+  tokens: (chatIds: readonly string[], helperChats: ReadonlySet<string>) => ReadonlyMap<string, ChatTokens>;
   alive: (pid: number) => boolean;
   /** ticket 1792: processor, memory and ports of these known pids (read-only). Absent = no figures. */
   resources?: ((pids: readonly number[]) => Promise<readonly PidResource[]>) | undefined;
@@ -145,11 +146,11 @@ export class RunWatchService {
     }, RUN_WATCH.debounceMs);
   }
 
-  private tokenMap(ids: readonly string[]): ReadonlyMap<string, ChatTokens> {
+  private tokenMap(ids: readonly string[], helperChats: ReadonlySet<string>): ReadonlyMap<string, ChatTokens> {
     const now = this.d.now();
     if (this.tokenCache && now >= this.tokenCache.at && now - this.tokenCache.at < RUN_WATCH.tokenCacheMs) return this.tokenCache.map;
     let map: ReadonlyMap<string, ChatTokens> = new Map();
-    try { map = this.d.tokens(ids); } catch (err) { this.d.log('run watch token read failed', err); }
+    try { map = this.d.tokens(ids, helperChats); } catch (err) { this.d.log('run watch token read failed', err); }
     this.tokenCache = { at: now, map };
     return map;
   }
@@ -169,7 +170,8 @@ export class RunWatchService {
     const tokenIds = new Set<string>(liveIds);
     for (const w of workers) { if (w.sessionId) tokenIds.add(w.sessionId); }
     for (const j of jobs) tokenIds.add(j.sessionId);
-    const tokens = this.tokenMap([...tokenIds]);
+    // Helper figures are only shown for a job that reports none of its own.
+    const tokens = this.tokenMap([...tokenIds], new Set(jobs.filter((j) => j.tokens === null || j.tokens === undefined).map((j) => j.sessionId)));
 
     const parentOf = (sid: string | null): RunFact['parent'] => {
       if (sid === null) return 'none';
@@ -315,21 +317,35 @@ export class RunWatchService {
   }
 }
 
-/** Tokens so far per chat and per helper, from the per-reply usage record (`usage_messages`). One query per chunk of ids; no scan of other chats. */
-export function readTokens(db: Db, ids: readonly string[]): Map<string, ChatTokens> {
+/**
+ * Tokens so far per chat and per helper, from the per-reply usage record. Chat totals come from the usage rollup (a few rows per chat) once it is
+ * complete; only helper rows of `helperChats` are summed from `usage_messages`. A rollup still filling = every reply is summed, as before.
+ */
+export function readTokens(db: Db, ids: readonly string[], helperChats: ReadonlySet<string> = new Set(ids)): Map<string, ChatTokens> {
   const out = new Map<string, { total: number | null; helpers: Map<string, number> }>();
-  for (let i = 0; i < ids.length; i += RUN_WATCH.tokenChunk) {
-    const chunk = ids.slice(i, i + RUN_WATCH.tokenChunk);
-    const rows = db.prepare(`SELECT chat_id AS chatId, helper_id AS helperId, SUM(in_tokens) AS i, SUM(out_tokens) AS o, COUNT(in_tokens) + COUNT(out_tokens) AS n FROM usage_messages WHERE chat_id IN (${chunk.map(() => '?').join(',')}) GROUP BY chat_id, helper_id`)
-      .all(...chunk) as Array<{ chatId: string; helperId: string | null; i: number | null; o: number | null; n: number }>;
-    for (const r of rows) {
-      if (r.n === 0) continue; // every reply left the tokens unreported: not measured, never 0
-      const sum = (r.i ?? 0) + (r.o ?? 0);
-      const cur = out.get(r.chatId) ?? { total: null, helpers: new Map<string, number>() };
-      cur.total = (cur.total ?? 0) + sum;
-      if (r.helperId) cur.helpers.set(r.helperId, (cur.helpers.get(r.helperId) ?? 0) + sum);
-      out.set(r.chatId, cur);
+  const rollup = rollupReady(db);
+  const query = (sql: (marks: string) => string, list: readonly string[], add: (r: { chatId: string; helperId?: string | null; t: number; n: number }) => void): void => {
+    for (let i = 0; i < list.length; i += RUN_WATCH.tokenChunk) {
+      const chunk = list.slice(i, i + RUN_WATCH.tokenChunk);
+      const rows = db.prepare(sql(chunk.map(() => '?').join(','))).all(...chunk) as Array<{ chatId: string; helperId?: string | null; t: number; n: number }>;
+      // n = 0: every reply left the tokens unreported: not measured, never 0
+      for (const r of rows) if (r.n !== 0) add(r);
     }
+  };
+  const chat = (id: string) => {
+    const cur = out.get(id) ?? { total: null, helpers: new Map<string, number>() };
+    out.set(id, cur);
+    return cur;
+  };
+  const SUMS = 'COALESCE(SUM(in_tokens), 0) + COALESCE(SUM(out_tokens), 0) AS t, COUNT(in_tokens) + COUNT(out_tokens) AS n';
+  if (rollup) {
+    query((m) => `SELECT chat_key AS chatId, SUM(s_in) + SUM(s_out) AS t, SUM(n_in) + SUM(n_out) AS n FROM usage_rollup_chat WHERE chat_key IN (${m}) GROUP BY chat_key`, ids, (r) => { chat(r.chatId).total = r.t; });
   }
+  query((m) => `SELECT chat_id AS chatId, helper_id AS helperId, ${SUMS} FROM usage_messages WHERE chat_id IN (${m})${rollup ? ' AND helper_id IS NOT NULL' : ''} GROUP BY chat_id, helper_id`,
+    rollup ? ids.filter((id) => helperChats.has(id)) : ids, (r) => {
+      const cur = chat(r.chatId);
+      if (!rollup) cur.total = (cur.total ?? 0) + r.t;
+      if (r.helperId) cur.helpers.set(r.helperId, (cur.helpers.get(r.helperId) ?? 0) + r.t);
+    });
   return out;
 }

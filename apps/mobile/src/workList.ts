@@ -36,12 +36,13 @@ export const putLast = (id: string, since: number): void => useAside.setState((s
 
 /** The Inbox's groups, and the touch handlers that hold them still. */
 export function useWorkLists(): { lists: WorkLists; hold: () => void; release: () => void } {
-  const needs = useNeedsFacts().failedSends;
+  // Ticket 1970: the same facts as the tab's number and Chats' marks (failing checks too).
+  const needs = useNeedsFacts();
   const links = useReview((x) => x.links);
   const dealt = useDealtWith();
   const outside = useRef({ links, needs, dealt });
   outside.current = { links, needs, dealt };
-  const read = useCallback((): Snap => ({ ...factsOf(useApp.getState()), links: outside.current.links, dealt: outside.current.dealt, needs: outside.current.needs ? { failedSends: outside.current.needs } : {} }), []);
+  const read = useCallback((): Snap => ({ ...factsOf(useApp.getState()), links: outside.current.links, dealt: outside.current.dealt, needs: outside.current.needs }), []);
   const [snap, setSnap] = useState<Snap>(read);
   const t = useRef({ at: 0, due: false, timer: null as ReturnType<typeof setTimeout> | null, held: false, free: null as ReturnType<typeof setTimeout> | null });
   const take = useCallback(() => {
