@@ -550,14 +550,21 @@ export async function loadWaiting(c: Connection, ids: readonly string[]): Promis
   const seq = ++waitingSeq;
   const got = await Promise.all(ids.map(async (id) => {
     const r = await c.call('session.messages', { id, limit: 1 }).catch(() => null);
-    return [id, r ? firstPending(r.pendingPermissions) : undefined] as const;
+    return [id, r?.pendingPermissions] as const;
   }));
   if (wave !== phoneLoadWave || seq !== waitingSeq) return;
   useApp.setState((s) => {
     const waiting = { ...s.waiting };
-    for (const [id, p] of got) { if (p) waiting[id] = p; else delete waiting[id]; }
+    const chats = { ...s.chats };
+    for (const [id, list] of got) {
+      const p = list ? firstPending(list) : undefined;
+      if (p) waiting[id] = p; else delete waiting[id];
+      // A card held from before (answered on the Mac while this phone was asleep) goes with it.
+      const chat = chats[id];
+      if (list && chat) chats[id] = { ...chat, pending: list.filter((x) => !x.resolvedAs) };
+    }
     for (const id of Object.keys(waiting)) if (!ids.includes(id)) delete waiting[id];
-    return { waiting };
+    return { waiting, chats };
   });
 }
 
