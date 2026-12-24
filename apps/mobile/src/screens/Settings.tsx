@@ -30,6 +30,7 @@ export function SettingsScreen({ conn, origin }: { conn: Connection; origin: str
   const viewport = useProbe('viewport', 'settings-list', 'settings');
   const { c } = useTheme();
   const state = useApp((x) => x.conn);
+  const native = useApp((x) => x.nativeChrome);
   const host = useApp((x) => x.hosts?.[0] ?? null);
   const compat = useApp((x) => x.compat);
   const theme = useThemeChoice();
@@ -73,8 +74,8 @@ export function SettingsScreen({ conn, origin }: { conn: Connection; origin: str
     ]);
   };
   return (
-    <Screen testID="screen-settings">
-      <NavBar title={S.title} onBack={back} backLabel={PHONE_REMOTE.app.back} />
+    <Screen testID="screen-settings" {...(native ? { edges: ['left', 'right', 'bottom'] } : {})}>
+      {native ? null : <NavBar title={S.title} onBack={back} backLabel={PHONE_REMOTE.app.back} />}
       <ConnectionLine />
       <ScrollView ref={viewport} style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: SPACE.xxl }}>
         {/* The Mac: its name, whether it is reachable and which IDX it runs; then where it is and the one way to let it go. */}

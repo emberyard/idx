@@ -22,6 +22,7 @@ export function ChangesScreen({ conn, id, summaryId, path }: { conn: Connection;
   const { c } = useTheme();
   const session = useApp((x) => x.sessions[id]);
   const online = useApp((x) => x.conn === 'online');
+  const native = useApp((x) => x.nativeChrome);
   const [files, setFiles] = useState<FileDiff[] | null>(null);
   const [problem, setProblem] = useState<'gone' | 'failed' | null>(null);
   const [open, setOpen] = useState<Record<string, boolean>>(() => (path ? { [path]: true } : {}));
@@ -41,8 +42,8 @@ export function ChangesScreen({ conn, id, summaryId, path }: { conn: Connection;
   useEffect(() => { if (online) load(); }, [online, load]);
   const total = files ? changeTotals(files) : undefined;
   return (
-    <Screen testID="screen-changes">
-      <NavBar title={A.changesTitle} subtitle={session?.title || GLOSSARY.newChat} onBack={back} backLabel={A.back} />
+    <Screen testID="screen-changes" {...(native ? { edges: ['left', 'right', 'bottom'] } : {})}>
+      {native ? null : <NavBar title={A.changesTitle} subtitle={session?.title || GLOSSARY.newChat} onBack={back} backLabel={A.back} />}
       <ConnectionLine />
       {problem === 'gone' ? <EmptyState title={A.changesUnavailable} testID="changes-gone" />
         : problem === 'failed' ? (
@@ -54,6 +55,7 @@ export function ChangesScreen({ conn, id, summaryId, path }: { conn: Connection;
           : files.length === 0 ? <EmptyState title={A.noChanges} testID="changes-empty" />
             : (
               <ScrollView ref={viewport} contentContainerStyle={st.page} testID="changes">
+                {native ? <T style={[TYPE.meta, st.note, { color: c['ink-3'] }]} numberOfLines={1} testID="changes-chat">{session?.title || GLOSSARY.newChat}</T> : null}
                 {total ? <T style={[TYPE.secondary, TYPE.num, st.pad, { color: c['ink-2'] }]} testID="changes-total">{A.filesCount(files.length)} · +{total.add} −{total.del}</T> : null}
                 {(path ? [...files].sort((a, b) => Number(b.path === path) - Number(a.path === path)) : files).map((f, i) => {
                   const shown = open[f.path] ?? i < 3;
