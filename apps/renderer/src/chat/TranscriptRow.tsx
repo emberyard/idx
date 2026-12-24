@@ -46,6 +46,7 @@ import type { TimelineItem } from './timeline';
 import type { Message } from '../host/rpc';
 import { useRawTranscript } from './replayRepair';
 import { useMetered } from './usage';
+import { FindingsList } from './FindingsList';
 import { SentCalls } from './SentFiles';
 import { TurnEndCard } from './TurnEndCard';
 import { WorkRow } from './WorkRow';
@@ -471,6 +472,8 @@ function Row({ item, sessionId, latest, actionsInFlow, enter: enterProp }: RowPr
       return item.lead ? <div className="flex min-w-0 flex-col gap-1"><TurnAuthor sessionId={sessionId} lead={item.lead} /><TextRow item={item} sessionId={sessionId} latest={latest} inFlow={actionsInFlow === true} ended={ended} /></div> : <TextRow item={item} sessionId={sessionId} latest={latest} inFlow={actionsInFlow === true} ended={ended} />;
     case 'files':
       return <TurnEndCard sessionId={sessionId} messageId={item.messageId} files={item.files} diffAvailable={item.diff} source={item.source} unknownEdits={item.files.length === 0} lean={item.chipped === true} enter={enter} />;
+    case 'findings':
+      return <FindingsList findings={item.findings} />;
     case 'summary':
       return <SummaryRow id={item.id} summary={item.summary} />;
     case 'agent':
@@ -539,7 +542,7 @@ export function sameRow(a: TimelineItem, b: TimelineItem): boolean {
   if (a.kind === 'shell' && b.kind === 'shell') return a.id === b.id && a.part === b.part && a.call === b.call;
   if (a.kind === 'repaired' && b.kind === 'repaired') return a.id === b.id && a.hidden === b.hidden && a.raw === b.raw;
   if (a.kind === 'synced' && b.kind === 'synced') return a.id === b.id && a.count === b.count && a.note === b.note && a.fork === b.fork && a.branchable === b.branchable && a.self === b.self;
-  if (a.kind === b.kind && (a.kind === 'work' || a.kind === 'agent' || a.kind === 'files' || a.kind === 'summary')) return JSON.stringify(a) === JSON.stringify(b);
+  if (a.kind === b.kind && (a.kind === 'work' || a.kind === 'agent' || a.kind === 'files' || a.kind === 'summary' || a.kind === 'findings')) return JSON.stringify(a) === JSON.stringify(b);
   return false;
 }
 

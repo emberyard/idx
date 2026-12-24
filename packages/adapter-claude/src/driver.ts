@@ -20,6 +20,7 @@ import { TranscriptMapper } from './mapper.js';
 import { buildQueryOptions, toSdkMode } from './options.js';
 import { MidRunTracker } from './midrun.js';
 import { apiUsageOf } from './api-usage.js';
+import { GoalWatch } from './goal.js';
 import { PermissionBroker } from './permissions.js';
 import { TurnTracker, turnDurationMs } from './turn.js';
 import type { SaveImage } from './sessions.js';
@@ -94,6 +95,7 @@ export class ClaudeDriver implements ClaudeSessionDriver {
   #providerSessionId: string | undefined;
   #cwd = '';
   #mapper: TranscriptMapper;
+  readonly #goal: GoalWatch;
   /**
    * IDX-63 turn accounting. A turn is counted by what the CLI reports, never by sends: it opens when a sent message
    * is replayed (consumed) and closes on `result`. Messages sent while a turn runs are folded into it by the CLI
@@ -136,6 +138,7 @@ export class ClaudeDriver implements ClaudeSessionDriver {
     this.#newId = cfg.newId ?? randomUUID;
     this.#now = cfg.now ?? Date.now;
     this.#mapper = new TranscriptMapper(cfg.sessionId, this.#now);
+    this.#goal = new GoalWatch(this.sessionId, this.#now(), (id, part, ts) => { this.events.emit('message', { id, sessionId: this.sessionId, role: 'system', parts: [part], ts }); });
     this.#broker = new PermissionBroker(cfg.sessionId, {
       onRequest: (p) => {
         this.events.emit('permission', p);
@@ -523,6 +526,7 @@ export class ClaudeDriver implements ClaudeSessionDriver {
       ...(this.#cfg.chrome === undefined ? {} : { chrome: this.#cfg.chrome() }),
       ...(this.#cfg.promptSuggestions === undefined ? {} : { promptSuggestions: this.#cfg.promptSuggestions() }),
       ...(opts.allowAccountSwitch === true && ids.resume !== undefined && cliHasAccountSwitch(this.#cfg.claudeVersion?.()) ? { allowAccountSwitch: true } : {}),
+      onTranscript: (path) => { this.#goal.saw(path); },
       onAutomationAttempt: (command, blocked) => { this.events.emit('automationAttempt', { command, blocked }); },
       midRun: { tracker: this.#midRun, onAsk: (quotes) => { this.#noteReask(quotes.length); } },
     });
@@ -632,6 +636,8 @@ export class ClaudeDriver implements ClaudeSessionDriver {
       if (live) this.events.emit('turnUsage', live);
     }
     for (const ev of this.#mapper.handle(msg)) this.#apply(ev);
+    // IDX-1888: the goal's verdict is written around the turn's end and each "not met" note; nothing of it comes down this stream.
+    if (msg.type === 'result' || (msg.type === 'user' && (msg as { goal_not_met?: unknown }).goal_not_met === true)) this.#goal.look();
   }
 
   #apply(ev: MapperEvent): void {
