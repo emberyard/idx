@@ -1,3 +1,4 @@
+import { FINDINGS } from '@idx/protocol/config-findings';
 import { plainMcpStep } from '@idx/protocol/job-failure';
 import { CHANGED_FILES, DETAILS, FOLDS, HOOK_BLOCK, PERMISSION_ANSWER, QUIET_WORK, RENDERER, STEP_ROWS } from '#config';
 import { tuned } from '../theme/prefs';
@@ -10,6 +11,8 @@ import { lineDiff, trimContext, type DiffLine } from '../panel/diff';
 import { UnifiedLines } from '../panel/DiffLines';
 import { Button, FOLD_HEADER, FoldChevron, IconButton, Reveal, StatusGlyph, Tooltip, Truncate, TruncatePath, useFold, Well } from '../ui';
 import { commandTitle } from './commandTitle';
+import { readFindings } from './findings';
+import { FindingsList } from './FindingsList';
 import { liveOutputNote, outputTail } from './liveOutput';
 import { commandHint, markedExitCode, stepResult, type StepResult } from './stepResult';
 import { LazyMarkdown as Markdown } from './LazyMarkdown';
@@ -388,6 +391,8 @@ export function ToolDetail({ call, status }: { call: ToolCall; status: StepStatu
       </ul>
     );
   }
+  const findings = name === FINDINGS.tool && !err ? readFindings(input) : null;
+  if (findings) return <FindingsList findings={findings} />;
   const path = str(input, 'path');
   if (SEARCH_TOOLS.includes(name)) return result ?? (path ? <p className="text-xs text-muted-foreground">in {rel(path)}</p> : null);
   // MCP, Agent, AskUserQuestion and anything else: arguments as key/value, then the result.

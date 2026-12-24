@@ -36,7 +36,8 @@ export default defineConfig({
   // Workspace packages resolve to their TS sources via the `@idx/source` condition.
   resolve: { conditions: ['@idx/source', ...defaultClientConditions] },
   server: { port, strictPort: true, ...(process.env.IDX_CAPTURE === '1' ? { hmr: false as const } : {}) },
-  build: { outDir: 'dist', target: 'chrome140', sourcemap: true }, // IDX-774: CDP coverage maps the built renderer back to source
+  // ticket 1908: quick.html is the Quick entry panel's own page.
+  build: { outDir: 'dist', target: 'chrome140', sourcemap: true, rolldownOptions: { input: { index: resolve(import.meta.dirname, 'index.html'), quick: resolve(import.meta.dirname, 'quick.html') } } }, // IDX-774: CDP coverage maps the built renderer back to source
   test: {
     globalSetup: [new URL('../../scripts/test/run-tmpdir.ts', import.meta.url).pathname],
     environment: 'jsdom',

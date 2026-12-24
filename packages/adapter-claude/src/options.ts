@@ -104,6 +104,8 @@ export interface BuildOptionsInput {
   agentProgressSummaries?: boolean | undefined;
   /** IDX-1566: `--chrome` (Claude in Chrome tools). Read at chat start and resume; absent or false = no flag. */
   chrome?: boolean | undefined;
+  /** IDX-1888: told the chat's transcript file at each prompt, tool call and turn end (the goal's state is only there). */
+  onTranscript?: ((path: string) => void) | undefined;
   /** IDX-401: `promptSuggestions` (a predicted next message after each turn). Read at chat start; Labs ▸ Next-step chips. */
   promptSuggestions?: boolean | undefined;
   /** IDX-1736: `--allow-account-switch` (resume after the person moved the chat to another account). The driver sets it only for a CLI that has the flag. */
@@ -273,6 +275,12 @@ export function buildQueryOptions(i: BuildOptionsInput): Options {
   }
   if (i.waitGuard !== false) options.hooks.PreToolUse?.push({ matcher: 'Bash', hooks: [waitGuardHook(i.onWaitHeld)] });
   if (i.midRun !== undefined) options.hooks.Stop = [{ hooks: [midRunStopHook(i.midRun.tracker, i.midRun.onAsk)] }];
+  if (i.onTranscript !== undefined) {
+    const seen: HookCallback = async (input) => { i.onTranscript?.(input.transcript_path); return { continue: true }; };
+    options.hooks.PreToolUse?.push({ hooks: [seen] });
+    options.hooks.Stop = [...(options.hooks.Stop ?? []), { hooks: [seen] }];
+    options.hooks.UserPromptSubmit = [{ hooks: [seen] }];
+  }
   if (i.pastChats !== undefined) {
     options.mcpServers = { [RECALL.tools.serverName]: pastChatsServer(i.pastChats) };
     // Reading past chats is never asked about (each read already shows as its own line in the chat).

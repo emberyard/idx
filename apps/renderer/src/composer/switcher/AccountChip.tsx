@@ -183,7 +183,7 @@ export function AccountList({ choices, onPicked, heading, footer }: { choices: A
             const figure = a.signedOut ? C.signedOut : a.refusal !== undefined ? `${ACCOUNT_REFUSED.short} \u00b7 ${a.refusal}` : a.reached ? (a.reachedText ?? C.reached) : a.left !== undefined ? C.left(a.windowShort ?? '', a.left, a.resetDate) : (a.note ?? '');
             const toneText = a.refusal !== undefined || a.reached ? limitTextTone('reached') : a.low ? limitTextTone('near') : 'text-muted-foreground';
             return (
-              <Row key={a.profile.id} variant="selectable" size="lg" title={a.name} titleData={{ 'data-account-name': '' }} selected={inUse} onClick={() => { onPicked(); choices.choose(a.profile); }}
+              <Row key={a.profile.id} variant="selectable" size="lg" title={a.name} titleData={{ 'data-account-name': '', ...(a.signedOut ? { className: 'type-ui text-muted-foreground' } : {}) }} selected={inUse} onClick={() => { onPicked(); choices.choose(a.profile); }}
                 trailing={inUse ? <Check aria-hidden data-selection-mark className="size-icon-sm text-foreground" /> : undefined} trailingOnHover={false}
                 meta={a.plan ? <span data-account-plan className="type-meta text-muted-foreground">{a.plan}</span> : undefined}
                 note={<span className="flex min-w-0 flex-col gap-1 pb-1">

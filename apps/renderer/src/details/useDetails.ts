@@ -36,7 +36,14 @@ export function showInDetails(actions: Pick<Actions, 'openPanel'>, chat: string,
   useSubagentBoard.getState().set(false); // ticket 704: an item opened on purpose replaces the board
   detailsMemory.open(chat, ref);
   actions.openPanel('details');
-  if (by === 'keyboard') focusDetailsHeader(DETAILS.focusRetries, itemKey(ref));
+  if (by === 'keyboard') { if (ref.kind === 'file') focusFile(ref.id); else focusDetailsHeader(DETAILS.focusRetries, itemKey(ref)); }
+}
+
+/** ticket 1899: a file opened by key: the focus goes to the file itself, so the arrows step through the answer's files at once ([ and ], W and Esc work there too). */
+function focusFile(path: string, tries: number = DETAILS.focusRetries, asked: FocusAsk = focusAsk()): void {
+  const el = document.querySelector<HTMLElement>('[data-details-body] [data-testid="file-view"]');
+  if (el?.dataset['path'] === path) { moveFocus(el, asked); return; }
+  if (tries > 0) requestAnimationFrame(() => focusFile(path, tries - 1, asked));
 }
 
 /**

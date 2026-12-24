@@ -31,25 +31,27 @@ export function TerminalToolbar({ terminalId, ready, place = 'strip' }: { termin
   const size = icons ? ('sm' as const) : ('xs' as const)
   // In the tab row the "how to select" words give way to the tabs; the Copy button's hover text keeps them.
   const copyHint = captured && place !== 'strip' ? `${C.buttonHint}\n${C.selectHint}` : C.buttonHint
+  // A narrow pane (two side by side) shows the icons alone; the names stay in the hover text.
+  const word = (text: string) => (icons ? null : place === 'strip' ? <span className="hidden @xs:inline">{text}</span> : text)
   return (
-    <div role="toolbar" aria-label="Terminal" data-testid="terminal-toolbar" className={`flex h-control-xs shrink-0 items-center justify-between gap-2 text-xs text-muted-foreground ${place === 'strip' ? 'px-2' : 'ml-auto'}`}>
+    <div role="toolbar" aria-label="Terminal" data-testid="terminal-toolbar" className={`${place === 'strip' ? '@container ' : ''}flex h-control-xs shrink-0 items-center justify-between gap-2 text-xs text-muted-foreground ${place === 'strip' ? 'px-2' : 'ml-auto'}`}>
       <span data-testid="terminal-select-hint" className={place === 'strip' ? 'min-w-0 truncate' : 'sr-only'}>{captured ? C.selectHint : ''}</span>
       <div className="flex shrink-0 items-center gap-1">
       <Tooltip label={TERMINAL_FIND.copy.buttonHint} keys={keysFor('terminal.find')}>
         <Button size={size} variant="ghost-muted" disabled={!ready} aria-label={TERMINAL_FIND.copy.label} data-testid="terminal-find-button" onClick={() => openTerminalFind(terminalId)}>
-          <Search aria-hidden />{icons ? null : TERMINAL_FIND.copy.button}
+          <Search aria-hidden />{word(TERMINAL_FIND.copy.button)}
         </Button>
       </Tooltip>
       <Tooltip label={TERMINAL.recovery.copy.hint}>
         <Button size={size} variant="ghost-muted" disabled={!ready} aria-label={TERMINAL.recovery.copy.label} data-testid="terminal-redraw-button" onClick={() => registry.redraw(terminalId)}>
-          <RefreshCw aria-hidden />{icons ? null : TERMINAL.recovery.copy.button}
+          <RefreshCw aria-hidden />{word(TERMINAL.recovery.copy.button)}
         </Button>
       </Tooltip>
       <DropdownMenu label="Copy" align="end" entries={entries} open={open} onOpenChange={setOpen}
         trigger={(p) => (
           <Tooltip label={copyHint}>
             <Button {...p} size={size} variant="ghost-muted" disabled={!ready} aria-description={copyHint} aria-label={C.menuLabel} data-testid="terminal-copy">
-              <Copy aria-hidden />{icons ? null : C.button}<ChevronDown aria-hidden />
+              <Copy aria-hidden />{word(C.button)}<ChevronDown aria-hidden />
             </Button>
           </Tooltip>
         )} />

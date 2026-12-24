@@ -63,9 +63,14 @@ import { addOutgoing, adoptFailedOutgoing, dropArrived, holdFailedOutgoing, load
 import { newClientId } from '@idx/protocol/client-id';
 import { preloadBrowserView, preloadTerminalView } from '../app/lazySurfaces';
 import { focusAsk } from '../ui/focusPolicy';
+import { QUICK_ENTRY } from '@idx/protocol/config-quick-entry';
 
 /** ticket 1874: a message's `clientId` is a uuid; anything else is a bubble an older build saved. */
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** ticket 1908: a chat that was made while its first message did not reach it. */
+export interface StartAgain { sessionId: string; id: string }
+export type BackgroundStart = { ok: true; sessionId: string } | { ok: false; reason: string; again?: StartAgain };
 
 /** ticket 199: 'queue' = Send mid-turn (folded in at the next step), 'now' = Send now (cuts the reply being written), 'redirect' = stop, then send. */
 export type SendMode = 'send' | 'queue' | 'now' | 'redirect';
@@ -74,7 +79,7 @@ export type SendMode = 'send' | 'queue' | 'now' | 'redirect';
  * `cliMissing` = the host found no Claude Code (or, Gemini parity, no Gemini CLI), shown inline with install / set-path actions instead of a toast.
  * ticket 663: `kept` = the message's bubble stays in the chat, marked not sent, with Retry and Edit (so the composer does not take it back too).
  */
-export type SendResult = { sent: true } | { sent: false; cliMissing: boolean; error?: string; kept?: boolean };
+export type SendResult = { sent: true; /** The chat it went to. */ sessionId?: string } | { sent: false; cliMissing: boolean; error?: string; kept?: boolean };
 /** ticket 165: how an open is placed: default (focus if open, else a tab here), newWindow (⌘↵ / ⌘-click), bringHere (⌥↵ / ⌥-click). */
 export type OpenMode = 'default' | 'newWindow' | 'bringHere';
 
@@ -285,6 +290,14 @@ export interface Actions {
    */
   startNewChatHere(projectId: string): Promise<void>;
   send(input: { text: string; attachments: AttachmentRef[]; mode: SendMode; /** ticket 1879: then at once a fresh New chat draft in the same project. */ moveOn?: boolean }): Promise<SendResult>;
+  /** ticket 1908 Quick entry: a blank draft in `projectId` (null = no project) with that place's own new-chat defaults, read fresh. Asks the host nothing. */
+  blankDraftIn(projectId: string | null): void;
+  /**
+   * ticket 1908 Quick entry: the first send of the draft in front, in the background (nothing comes forward). The same create and send as the
+   * message box. The words are the caller's to keep: a failure leaves no bubble behind and says why; when the chat was made but the message
+   * did not reach it, `again` sends to that chat (with the same id while the words are the same, so the host never takes it twice).
+   */
+  startInBackground(input: { text: string; attachments: AttachmentRef[]; again?: StartAgain | undefined }): Promise<BackgroundStart>;
   /** ticket 663: send a bubble that did not go again (its chat, or the draft it was typed in). */
   retryOutgoing(key: string, id: string): Promise<SendResult>;
   /** ticket 663: a bubble that did not go back into the message box (text and files); the bubble goes. */
@@ -467,7 +480,8 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     store.subscribe((s) => { if (s.outgoing !== last) { last = s.outgoing; saveFailedOutgoing(s.windowId, s.outgoing); } });
     // ticket 1891: a window that came back with a new id takes over the messages its old self could not send. Not at once: other windows are opening too.
     holdFailedOutgoing(get().windowId);
-    setTimeout(() => {
+    // ticket 1908: the Quick entry panel shows no chat, so it never takes over another window's unsent messages.
+    if (get().windowId !== QUICK_ENTRY.windowId) setTimeout(() => {
       void adoptFailedOutgoing(get().windowId, (found) => {
         set((s) => {
           const outgoing = { ...s.outgoing };
@@ -511,6 +525,8 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
   let lastFailure: unknown = null;
   /** Inside `send` the composer shows a missing Claude Code itself; elsewhere (⌘T) a toast points at it too. */
   let inSend = 0;
+  const missingWords = (cli: NonNullable<ReturnType<typeof cliNotFound>>): string =>
+    (cli === 'gemini' ? GEMINI_CLI : cli === 'grok' ? GROK_CLI : cli === 'cursor' ? CURSOR_CLI : cli === 'kimi' ? KIMI_CLI : cli === 'opencode' ? OPENCODE_CLI : CLAUDE_CLI).notFoundMessage;
   /**
    * A missing Claude Code is shown inline above the composer of the place it happened (with the fix), and Home's
    * pre-flight re-checks. Any other failure is a toast.
@@ -527,8 +543,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       claudeNotice: { key: s.activeProjectId ?? '', ...(detail ? { detail } : {}), ...(cli !== 'claude' ? { cli } : {}) },
       claudeCheckNonce: s.claudeCheckNonce + 1,
     }));
-    const message = cli === 'gemini' ? GEMINI_CLI.notFoundMessage : cli === 'grok' ? GROK_CLI.notFoundMessage : cli === 'cursor' ? CURSOR_CLI.notFoundMessage : cli === 'kimi' ? KIMI_CLI.notFoundMessage : cli === 'opencode' ? OPENCODE_CLI.notFoundMessage : CLAUDE_CLI.notFoundMessage;
-    if (inSend === 0) toast({ title: message, ...(detail ? { description: detail } : {}), tone: 'warning' });
+    if (inSend === 0) toast({ title: missingWords(cli), ...(detail ? { description: detail } : {}), tone: 'warning' });
   };
   /** A sent message back into the box as it was typed: the text as text, each long paste as its chip again. */
   const putBack = (key: string, sent: string, nonce: number | undefined, after = false) => {
@@ -683,9 +698,12 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     return keep ? { ...fresh, ...carryChips(keep, fresh, s.profiles, bypassConfirmed(projectId)), switchNote: undefined } : fresh;
   };
 
-  const openProject = async (projectId: string, keep?: DraftChips) => {
+  const openProject = async (projectId: string, keep?: DraftChips, /** The chat being opened: in front in the same step, so the project's last chat never flashes by and is not on the Back trail (ticket 1899). */ front?: string) => {
+    const chat = front !== undefined && get().sessions[front] && !poppedSession(get(), projectId, front) ? front : undefined;
+    if (chat && get().activeSessionByProject[projectId] !== chat) markChatSwitch(chat);
     set((s) => ({
       activeProjectId: projectId,
+      ...(chat ? { activeSessionByProject: { ...s.activeSessionByProject, [projectId]: chat } } : {}),
       // ticket 295: the project in front is the sidebar's "This project" (always open); it is not added to the expanded list of Other projects.
       view: 'chat',
       draft: { ...s.draft, ...landDraft(s, projectId, keep) },
@@ -709,7 +727,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     if (!pick) return;
     void (async () => {
       if (!(await placeHere(pick.projectId, pick.sessionId))) return;
-      if (get().activeProjectId !== pick.projectId) void openProject(pick.projectId);
+      if (get().activeProjectId !== pick.projectId) void openProject(pick.projectId, undefined, pick.sessionId);
       selectSession(pick.projectId, pick.sessionId);
     })();
   };
@@ -882,7 +900,8 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       if (here) resetDraftMode(session.projectId); // elsewhere, the draft on screen is another one
       // ticket 293 / ticket 1893: how a new chat was STARTED is what the next one opens as, for every agent. Looking at a started chat in its terminal
       // is not a choice for new chats, so it changes nothing here.
-      if (!agy) rememberSurface(session.projectId, inTerminal ? 'terminal' : 'chat');
+      // ticket 1908: Quick entry always starts a chat, so it says nothing about a project whose new chats open in the terminal.
+      if (!agy && s.windowId !== QUICK_ENTRY.windowId) rememberSurface(session.projectId, inTerminal ? 'terminal' : 'chat');
       if (!here) return session;
       if (inTerminal) { await openChatTerminal(session.id); return session; }
       selectSession(session.projectId, session.id);
@@ -991,7 +1010,10 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
   const sendNow = async (sessionId: string, text: string, attachments: AttachmentRef[], delivery?: SendDelivery, clientId?: string, quiet = false) => {
     bumpSending(sessionId, 1);
     try {
-      await client.call('session.send', { sessionId, text, attachments, ...(delivery ? { delivery } : {}), ...(clientId ? { clientId } : {}) });
+      const params = { sessionId, text, attachments, ...(delivery ? { delivery } : {}), ...(clientId ? { clientId } : {}) };
+      // ticket 1899: a send that hit a closed socket (the engine restarting) goes again once it is back. The clientId makes it the same message, so the
+      // engine never runs it twice (ticket 1874); without one it is not safe to repeat.
+      await (clientId ? callAfterReconnect('session.send', params) : client.call('session.send', params));
       if (get().claudeNotice) set({ claudeNotice: null });
       return true;
     } catch (e) {
@@ -1237,7 +1259,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     if (!sent.sent) return failed(sessionId);
     if (carried) set((s) => { const { [sessionId!]: _gone, ...rest } = s.carryBySession; return { carryBySession: rest }; });
     set((s) => ({ outgoing: removeOutgoing(s.outgoing, sessionId, out.id) }));
-    return sent;
+    return { ...sent, sessionId };
   };
 
   const sendTo = async (sessionId: string, text: string, attachments: AttachmentRef[], mode: SendMode, clientId?: string, quiet = false): Promise<SendResult> => {
@@ -1837,7 +1859,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       // ticket 1572: a chat of a project this window already holds is selected AT ONCE (its messages are asked for now), while the host
       // records the open; before, the click waited for the project.open round trip (240 ms on a busy window) before asking for the chat.
       if (sessionId && get().sessions[sessionId] && get().sessionsLoad[projectId]) {
-        const opening = openProject(projectId);
+        const opening = openProject(projectId, undefined, sessionId);
         selectSession(projectId, sessionId);
         await opening;
         return;
@@ -2463,6 +2485,36 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
         // ticket 1720: a message sent in a running chat makes ITS settings the ones a new chat starts with.
         if (result.sent && before !== null) rememberUsed(get().sessions[before]);
         return result;
+      } finally {
+        inSend -= 1;
+      }
+    },
+    blankDraftIn(projectId) {
+      if (projectId) openedDrafts.add(projectId);
+      set((s) => ({
+        activeProjectId: projectId, homeIn: projectId, view: 'chat',
+        ...(projectId ? { activeSessionByProject: { ...s.activeSessionByProject, [projectId]: null }, windowProjectIds: windowPlaces(s.windowProjectIds, s.projects, projectId) } : {}),
+        draft: { ...s.draft, consentFor: null, ...draftDefaults(s, projectId) },
+      }));
+    },
+    async startInBackground({ text, attachments, again }) {
+      lastFailure = null;
+      inSend += 1;
+      const move: MoveOn = { onDispatched: () => undefined };
+      try {
+        let result: SendResult;
+        if (again && get().sessions[again.sessionId]) {
+          move.id = again.id;
+          const out: Outgoing = { id: again.id, text, attachments, mode: 'send', at: Date.now(), state: 'sending', cli: cliName(again.sessionId), starting: true };
+          set((s) => ({ outgoing: addOutgoing(s.outgoing, again.sessionId, out) }));
+          result = await deliver(again.sessionId, again.sessionId, out, true);
+        } else result = await sendInner(text, attachments, 'send', move);
+        if (result.sent && result.sessionId) return { ok: true, sessionId: result.sessionId };
+        const at = Object.entries(get().outgoing).find(([, list]) => list.some((o) => o.id === move.id))?.[0];
+        if (at !== undefined && move.id !== undefined) set((s) => ({ outgoing: removeOutgoing(s.outgoing, at, move.id!) }));
+        const cli = cliNotFound(lastFailure);
+        const reason = cli ? missingWords(cli) : lastFailure instanceof Error ? plainStop(redactCliOutput(plainSendFailure(lastFailure.message))) : '';
+        return { ok: false, reason, ...(at !== undefined && move.id !== undefined && get().sessions[at] ? { again: { sessionId: at, id: move.id } } : {}) };
       } finally {
         inSend -= 1;
       }

@@ -1,3 +1,4 @@
+import { QUICK_ENTRY } from './config-quick-entry.js';
 import { PASSING_RETRY } from './config-passing-retry.js';
 import { LIMIT_CONTINUE } from './config-limit-continue.js';
 
@@ -90,6 +91,7 @@ export const SETTING_HOMES: Readonly<Record<string, Home>> = {
   approvalBypassAskSecrets: retired('Retired by IDX-916: the secret kind’s Run without asking row decides. Kept so an old value still parses; never read.'),
   approvalBypassHeld: set('permissions', 'When a chat runs without asking', 'When a chat runs without asking', 'Each kind either runs and is reported, or waits for you.'),
   approvalBypassAllowed: set('permissions', 'When a chat runs without asking', 'You said stop asking', 'Ask again for one project and kind.'),
+  modelSeen: state('Bookkeeping: which exact model each alias last answered as.'),
   approvalBypassOffered: state('Bookkeeping: which "stop asking?" offers were already shown.'),
   approvalAlwaysAsk: set('diagnostics', 'Approvals log', 'Always ask for this kind', 'Kinds you want to be asked about every time.'),
   bypassNoticeEmail: adv('notifications', 'Email', 'Send emails to', 'Run without asking reports and the events below go here.'),
@@ -132,6 +134,7 @@ export const SETTING_HOMES: Readonly<Record<string, Home>> = {
   notifyQuietStart: set('notifications', 'On this Mac', 'Quiet hours start', 'Banners stay quiet from this hour.'),
   notifyQuietEnd: set('notifications', 'On this Mac', 'Quiet hours end', 'Banners start again at this hour.'),
   keepAwake: set('general', 'This Mac', 'Keep the Mac awake while chats work', 'A closed lid or a manual sleep still sleeps the Mac.'),
+  quickEntryKey: set('shortcuts', 'Quick entry', QUICK_ENTRY.copy.settings.label, QUICK_ENTRY.copy.settings.help),
   agentsControlMacApps: adv('permissions', 'Agents on this Mac', 'Let agents control other Mac apps', 'Off by default.'),
   agentProgressSummaries: adv('general', 'Sub-agent progress lines', 'Sub-agent progress lines', 'A short model-written line on a running sub-agent.'),
   claudeChrome: adv('general', 'Claude in Chrome', 'Claude in Chrome', 'Claude chats may use the Claude extension in your Chrome.'),

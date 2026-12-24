@@ -25,7 +25,7 @@ export function quotableSelection(root: HTMLElement | null): { text: string; ran
  * ticket 1879: select text in a reply and a small Quote button appears by it; the right-click menu and the key do the same. Nothing here
  * takes focus or touches the selection while it is made, so dragging and ⌘C work as before.
  */
-export function QuoteSelection({ scroller, sessionId, focused }: { scroller: RefObject<HTMLElement | null>; sessionId: string; focused: boolean }) {
+export function QuoteSelection({ scroller, sessionId, focused, label = QUOTE.button, onQuote }: { scroller: RefObject<HTMLElement | null>; sessionId: string; focused: boolean; /** ticket 1899: the file viewer's button ("Ask about this") and what it does with the selection, in place of a quote. */ label?: string; onQuote?: (text: string, range: Range) => void }) {
   const actions = useActions();
   const [at, setAt] = useState<{ x: number; y: number } | null>(null);
   const [menu, setMenu] = useState<{ x: number; y: number; text: string } | null>(null);
@@ -64,7 +64,11 @@ export function QuoteSelection({ scroller, sessionId, focused }: { scroller: Ref
     };
   }, [place, scroller, sessionId]);
 
-  const quote = (text: string) => { setAt(null); setMenu(null); window.getSelection()?.removeAllRanges(); actions.quoteInComposer(sessionId, text); };
+  const quote = (text: string) => {
+    const range = window.getSelection()?.rangeCount ? window.getSelection()!.getRangeAt(0).cloneRange() : null;
+    setAt(null); setMenu(null); window.getSelection()?.removeAllRanges();
+    if (onQuote && range) onQuote(text, range); else actions.quoteInComposer(sessionId, text);
+  };
   useShortcuts({
     'transcript.quote': () => {
       const hit = quotableSelection(scroller.current);
@@ -79,7 +83,7 @@ export function QuoteSelection({ scroller, sessionId, focused }: { scroller: Ref
           {/* The press must not move focus or drop the selection. */}
           <Button size="sm" variant="secondary" data-testid="quote-button" onMouseDown={(e) => e.preventDefault()}
             onClick={() => { const hit = quotableSelection(scroller.current); if (hit) quote(hit.text); }}>
-            <TextQuote aria-hidden className="size-icon-sm" />{QUOTE.button}
+            <TextQuote aria-hidden className="size-icon-sm" />{label}
           </Button>
         </div>
       ) : null}
@@ -87,7 +91,7 @@ export function QuoteSelection({ scroller, sessionId, focused }: { scroller: Ref
         <>
           <span ref={anchor} aria-hidden className="fixed size-0" style={{ left: menu.x, top: menu.y }} />
           <DropdownMenu label={QUOTE.menuLabel} anchorRef={anchor} open onOpenChange={(o) => { if (!o) setMenu(null); }} entries={[
-            { kind: 'item', id: 'quote', label: QUOTE.menuQuote, icon: TextQuote, onSelect: () => quote(menu.text) },
+            { kind: 'item', id: 'quote', label: onQuote ? label : QUOTE.menuQuote, icon: TextQuote, onSelect: () => quote(menu.text) },
             { kind: 'item', id: 'copy-selection', label: QUOTE.menuCopy, icon: Copy, onSelect: () => void copyText(menu.text, QUOTE.copied) },
           ]} />
         </>

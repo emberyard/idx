@@ -133,7 +133,7 @@ export function RowMark({ kind, label, quiet = false, title, reason }: { kind: R
   if (kind === 'running') {
     return (
       <svg role="img" aria-label={label} data-row-mark-kind="running" data-loader-mark={quiet ? 'quiet' : 'moving'} viewBox="0 0 16 16" fill="none"
-        className={cn('size-icon-status shrink-0', quiet ? 'opacity-(--idx-effect-disabled-opacity)' : 'animate-loader')}>
+        className={cn('size-icon-status shrink-0', quiet ? 'opacity-(--idx-effect-disabled-opacity)' : 'animate-loader-list')}>
         {title ? <title>{title}</title> : null}
         <circle cx="8" cy="8" r="6.5" strokeWidth="1.5" className="stroke-foreground/15" />
         <path d="M8 1.5a6.5 6.5 0 0 1 6.5 6.5" strokeWidth="1.5" strokeLinecap="round" className="stroke-accent-text" />

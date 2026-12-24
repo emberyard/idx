@@ -26,7 +26,8 @@ export function classify(
   const said = typeof result.result === 'string' ? result.result.trim() : '';
   if (failed ? SIGN_IN_SWITCH.refused.test(said) : SIGN_IN_SWITCH.row.test(said)) return { status: 'error', attention: 'error', detail: result.result };
   if (failed) {
-    return { status: 'error', attention: 'error', detail: s.assistantError ?? result.result };
+    // ticket 1899: the CLI's own words ("API Error: 529 Overloaded…") say what went wrong and whether it passes; the bare code ("server_error") says neither.
+    return { status: 'error', attention: 'error', detail: result.is_error && said !== '' ? said : s.assistantError ?? result.result };
   }
   return { status: 'done', attention: 'done' };
 }

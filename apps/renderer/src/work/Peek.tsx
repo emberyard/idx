@@ -170,6 +170,7 @@ export function runningFacts(list: readonly Message[]): { asked: string; said: s
   let expected: string | null = null;
   for (let i = list.length - 1; i >= 0; i--) {
     const m = list[i]!;
+    if (m.queued || m.paused !== undefined) continue; // not read by the agent yet: the running turn answers the one before it
     const text = m.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n').trim();
     if (m.role === 'user' && text) return { asked: text, said, steps, expected };
     if (m.role !== 'assistant') continue;
@@ -184,6 +185,7 @@ export function runningFacts(list: readonly Message[]): { asked: string; said: s
 /** One line to that chat, sent as the person (the same `session.send` as its own message box); it works on while you stay where you are. */
 function Reply({ sessionId, title, placeholder, review, peek }: { sessionId: string; title: string; placeholder: string; review: boolean; peek: ReturnType<typeof usePeek> }) {
   const client = useClient();
+  const store = useIdxStore();
   const actions = useActions();
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
@@ -193,8 +195,11 @@ function Reply({ sessionId, title, placeholder, review, peek }: { sessionId: str
     const t = text.trim();
     if (!t || busy) return;
     setBusy(true);
+    const mark = (): number | undefined => store.getState().attention.find((a) => a.sessionId === sessionId && a.kind === 'done')?.since;
+    const seen = mark();
     client.call('session.send', { sessionId, text: t, attachments: [] }).then(
-      () => { if (review) void actions.dismissAttention(sessionId); close(); toast({ title: C.sent(title) }); },
+      // Only the result that was looked at leaves the list: a quick answer to this very line may already be a new one.
+      () => { if (review && mark() === seen) void actions.dismissAttention(sessionId); close(); toast({ title: C.sent(title) }); },
       () => { setBusy(false); toast({ title: C.notSent, tone: 'error' }); },
     );
   };

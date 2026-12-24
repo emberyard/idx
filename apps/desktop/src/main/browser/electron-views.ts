@@ -83,10 +83,11 @@ function cdp(wc: WebContents) {
 const uaFor = (d: DeviceMode): string =>
   d.id.includes('android') ? BROWSER.userAgent.android : d.id.includes('ipad') ? BROWSER.userAgent.ipad : BROWSER.userAgent.ios;
 
-export function createElectronView(partition: string, cb: ViewCallbacks): ViewHandle {
+export function createElectronView(partition: string, cb: ViewCallbacks, opts: { pdf?: boolean } = {}): ViewHandle {
   hardenPartition(partition);
   const page = new WebContentsView({
-    webPreferences: { partition, sandbox: true, contextIsolation: true, nodeIntegration: false, preload: PAGE_PRELOAD, nodeIntegrationInSubFrames: true },
+    webPreferences: { partition, sandbox: true, contextIsolation: true, nodeIntegration: false, preload: PAGE_PRELOAD, nodeIntegrationInSubFrames: true,
+      ...(opts.pdf ? { plugins: true } : {}) }, // Chromium's own PDF viewer is the one plugin there is
   });
   const native: Native = { page, devtools: null, devtoolsWindow: null };
   const wc = page.webContents;

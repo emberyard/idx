@@ -98,7 +98,8 @@ export function AppShell({ topBar, sidebar, main, panel, details, overlay, side 
   const kinds = groupKinds(layoutHere);
   const onlyFiles = kinds.length > 0 ? kinds.length === 1 && kinds[0] === 'files' : askedTab === 'files';
   const filesWant = usePaneStore((st) => st.filesWant);
-  const panelDefault = undraggedPaneWidth(windowWidth - docked, detailsPx, onlyFiles ? filesWant : null, pb);
+  const viewing = usePaneStore((st) => st.viewers > 0);
+  const panelDefault = undraggedPaneWidth(windowWidth - docked, detailsPx, onlyFiles ? filesWant : null, pb, viewing);
   // ticket 1331: the rule asks "would the panes fit beside the chat?", whether or not they are open now. Asked of the open state alone,
   // putting the panel away made room (so it came back), which took the room away (so it left again): a loop that blanked the app.
   useNewestPaneWins({ open: rightOpen, wantsDetails: wantsDetails && !!details, wantsGroups, windowWidth, docked, detailsW, key: paneLayout });

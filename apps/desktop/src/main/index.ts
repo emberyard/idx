@@ -1,4 +1,4 @@
-import { BrowserWindow, Menu, Notification, app, crashReporter, dialog, ipcMain, nativeTheme, net, powerMonitor, powerSaveBlocker, safeStorage, screen, session, shell, systemPreferences, webContents } from 'electron';
+import { BrowserWindow, Menu, Notification, app, crashReporter, dialog, globalShortcut, ipcMain, nativeTheme, net, powerMonitor, powerSaveBlocker, safeStorage, screen, session, shell, systemPreferences, webContents } from 'electron';
 import { TypingWatch, openChatOrNotify } from './open-chat-ask';
 import { CRASHPAD_ORPHANS, endEarlierHelpers } from './obs/crashpad-orphans';
 import { refusedDebugSwitch } from './shell/debug-switches';
@@ -64,6 +64,7 @@ import { createEngineStays } from './engine/engine-stays';
 import { ENGINE_STAYS } from '@idx/protocol/config-engine';
 import { hostEntry, nightlySharesStableData, readBundleId, resolveDataDir, resolveHostCommand, resolveRendererEntry, shippedHostEnv } from './paths';
 import { installFileProtocol, realRoots, registerFileSchemePrivileged } from './files/electron';
+import { ViewedFiles } from './files/viewed-files';
 import { pathInfo } from './shell/path-info';
 import { readMarkdown } from './shell/read-markdown';
 import { fileThumbnail } from './shell/file-thumbnail';
@@ -98,6 +99,10 @@ import { readWindowRoster, writeWindowRoster } from './windows/window-roster';
 import { buildProjectMenu, windowLabel } from './windows/project-menu';
 import { WindowManager } from './windows/window-manager';
 import { ViewController } from './windows/view-controller';
+import { QuickKey } from './quick-entry/key';
+import { QuickEntryWindow } from './quick-entry/window';
+import { QUICK_ENTRY } from '@idx/protocol/config-quick-entry';
+import type { QuickTarget } from '../shared/bridge';
 
 // IDX-41: dev builds (electron-vite dev, the package:dir "IDX Dev" app) are their own identity: name (so the Keychain
 // item is "IDX Dev Safe Storage"), data folder (so they never adopt the installed app's host or single-instance lock)
@@ -361,6 +366,8 @@ async function main(): Promise<void> {
   const themePrefFile = join(userData, 'theme-preference');
   try { const v = readFileSync(themePrefFile, 'utf8').trim(); if (v === 'light' || v === 'dark' || v === 'system') nativeTheme.themeSource = v; } catch { /* first launch: system */ }
 
+  // IDX-7 scratch instances (dev builds only, opt-in): never on screen; CDP drives and captures them.
+  const hiddenRun = (FLAVOR === 'dev' || FLAVOR === 'nightly') && process.env[C.ENV_HIDE_WINDOWS] === '1';
   const persister = new WindowPersister((w) => host.windowSaveLayout(w), C.WINDOW_SAVE_DEBOUNCE_MS, createLogger('persist'));
   const factory = createElectronWindowFactory({
     preloadPath: join(import.meta.dirname, '../preload/index.cjs'),
@@ -368,8 +375,7 @@ async function main(): Promise<void> {
     // IDX-1181 (1b-13): `themeSource` follows the IDX choice (System, Light or Dark), so the colour painted before the page loads is the app's, not the Mac's.
     background: () => (nativeTheme.shouldUseDarkColors ? windowBackground.dark : windowBackground.light),
     title: IDENTITY.windowTitle,
-    // IDX-7 scratch instances (dev builds only, opt-in): never on screen; CDP drives and captures them.
-    hidden: (FLAVOR === 'dev' || FLAVOR === 'nightly') && process.env[C.ENV_HIDE_WINDOWS] === '1',
+    hidden: hiddenRun,
   });
   const rosterFile = join(userData, C.WINDOW_ROSTER_FILE);
   const windows = new WindowManager({
@@ -619,7 +625,7 @@ async function main(): Promise<void> {
       const wid = windows.windowOf(e.projectId);
       if (wid) targets.add(wid);
       for (const t of targets) windows.send(t, IPC.browserTabs, e);
-      reports.noteTabs(e);
+      reports.noteTabs({ projectId: e.projectId, tabs: [...e.tabs, ...(e.viewers ?? [])] }); // a report read in the viewer joins the list too
     },
     newId: randomUUID,
     searchUrl: BROWSER_PREFS.defaultSearch,
@@ -635,6 +641,7 @@ async function main(): Promise<void> {
         for (const v of all) if (v.kind === 'browser' && v.ref.tabId === tabId) void views.dock(v.id);
       }).catch(() => {});
     },
+    showBrowser: (projectId) => { const wid = windows.windowOf(projectId); if (wid) windows.send(wid, IPC.browserShow, { projectId }); },
     onKey: (projectId, tabId, action) => {
       if (action === 'popOut') {
         const home = windows.windowOf(projectId);
@@ -763,7 +770,8 @@ async function main(): Promise<void> {
     } catch (err) { log('warn', `project.list failed: ${String(err)}`); }
   };
   // IDX-224: IDX's own image folder is always served, even before (or without) a project list: it holds every attached image.
-  installFileProtocol(async () => [...previewRoots, ...(await realRoots([clipboardImageDir]))]);
+  const viewed = new ViewedFiles();
+  installFileProtocol(async () => [...previewRoots, ...(await realRoots([clipboardImageDir]))], viewed.has);
   host.onEvent('project.changed', () => { void refreshNames(); void refreshYantra(); });
 
   hookFocusSession = (p, sid) => focusSession(p, sid);
@@ -837,6 +845,44 @@ async function main(): Promise<void> {
       if (wid) windows.send(wid, IPC.browserShow, { projectId: req.projectId });
     })();
   });
+
+  // ticket 1908 Quick entry: a small panel over any app, on one global key. A hidden scratch run never takes the key (nor the screen); a dev
+  // build takes one only when it is set by hand, so a builder's window never holds the owner's.
+  const quickWindow = new QuickEntryWindow({ preloadPath: join(import.meta.dirname, '../preload/index.cjs'), renderer, title: QUICK_ENTRY.copy.name, hidden: hiddenRun, log: createLogger('quick-entry') });
+  const appData = app.getPath('appData');
+  const quickKey = new QuickKey({
+    dataDir: userData, appName: PRODUCT_NAME,
+    otherDataDirs: (['prod', 'nightly', 'dev'] as const).map((flavor) => resolveDataDir({ appData, flavor, env: {} })).filter((d) => d !== userData),
+    shortcuts: globalShortcut,
+    onPress: () => quickWindow.toggle(),
+    onChange: (s) => windows.broadcast(IPC.quickKeyChanged, s),
+    log: createLogger('quick-entry'),
+  });
+  let warmQuick: ReturnType<typeof setTimeout> | null = null;
+  if (process.env[C.ENV_HIDE_WINDOWS] !== '1') { // whatever the flavour: a hidden run never listens to the owner's keys
+    host.onSetting(QUICK_ENTRY.settingKey, (v) => {
+      quickKey.want(v === undefined ? (FLAVOR === 'dev' ? null : QUICK_ENTRY.defaultKeys) : typeof v === 'string' ? v : null);
+      if (quickKey.state.state === 'on' && warmQuick === null) { warmQuick = setTimeout(() => { if (!quitting) quickWindow.warm(); }, QUICK_ENTRY.warmAfterMs); warmQuick.unref(); }
+    });
+    app.on('browser-window-focus', () => quickKey.retry());
+  }
+  app.on('will-quit', () => { if (warmQuick) clearTimeout(warmQuick); quickKey.release(); });
+  /** The person asked for the app now, so it may come forward. */
+  const openFromQuick = (t: QuickTarget): void => {
+    quickWindow.hide();
+    if (!hiddenRun) app.focus({ steal: true });
+    if (t.to === 'chat') focusSession(t.projectId, t.sessionId); else sendMenuCommand('settings');
+  };
+  const quick = {
+    summon: () => quickWindow.show(),
+    state: () => { quickKey.retry(); return quickKey.state; },
+    hide: () => quickWindow.hide(),
+    open: openFromQuick,
+    passClicks: (on: boolean) => quickWindow.passClicks(on),
+    // Put away while the chat was starting, and it did not start: say so once; a click opens the panel with the words.
+    notStarted: () => { if (!quickWindow.visible) showNotification({ title: QUICK_ENTRY.copy.failedTitle, body: QUICK_ENTRY.copy.failedBody }, () => quickWindow.show(), [], { id: QUICK_ENTRY.windowId }); },
+  };
+  if (FLAVOR === 'dev' && process.env[C.ENV_TEST_WINDOWS_HOOK] === '1') (globalThis as { __idxQuick?: unknown }).__idxQuick = quickWindow;
 
   const attention = new AttentionNotifier({
     list: () => host.attentionList(),
@@ -1126,7 +1172,7 @@ async function main(): Promise<void> {
     menuBar,
     updater,
     log,
-    deliverHost: (info) => hostsController.deliverLocal(info),
+    deliverHost: (info) => { hostsController.deliverLocal(info); quickWindow.send(IPC.hostChanged, info); },
     registerIpc: () => registerIpc(ipcMain, {
       windows, drag, browser, updater: nightlyAwareUpdater, showProjectMenu, views,
       hosts: {
@@ -1151,7 +1197,8 @@ async function main(): Promise<void> {
       openInEditor: openPathInEditor,
       pathInfo,
       readMarkdown,
-      fileThumbnail: (abs) => fileThumbnail(abs, async () => previewRoots),
+      viewFile: viewed.view,
+      fileThumbnail: (abs) => fileThumbnail(abs, async () => previewRoots, process.platform, viewed.has),
       listEditors: listInstalledEditors,
       openRuntimeLicences,
       resetSavedKeys: () => secretsProvider.reset(),
@@ -1212,8 +1259,9 @@ async function main(): Promise<void> {
           return { ok: true };
         },
       },
-      isTrusted: (url) => isTrustedRendererUrl(url, renderer),
-      resolveWindowId: (sender) => { const w = BrowserWindow.fromWebContents(sender); return w ? windows.findByNativeId(w.id) : undefined; },
+      quick,
+      isTrusted: (url) => isTrustedRendererUrl(url, renderer) || quickWindow.isTrusted(url),
+      resolveWindowId: (sender) => { const w = BrowserWindow.fromWebContents(sender); return w ? windows.findByNativeId(w.id) ?? (quickWindow.owns(w.id) ? QUICK_ENTRY.windowId : undefined) : undefined; },
       log: createLogger('ipc'),
       obs: obsIpc,
     }),

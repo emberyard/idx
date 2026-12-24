@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { quickKeysAllowed } from '../config-quick-entry.js';
 import { AWAY_ANSWER } from '../config-away.js';
 import { LEAD } from '../config-lead.js';
 import { SPEND_ALERTS } from '../config-spend.js';
@@ -792,6 +793,8 @@ export const UsagePart = z.object({
    * beside the real `model` so the footer can say "Auto → <model>" and an audit can see a request that was not honoured.
    */
   requestedModel: z.string().min(1).optional(),
+  /** ticket 1860: set by the host on the one turn where the chat's alias first answered as a newer model: the id it answered as before. */
+  previousModel: z.string().min(1).optional(),
   /** IDX-155: the account (profile id) the turn ran on, stamped by the host. Absent on older turns. */
   profileId: z.string().min(1).optional(),
   /**
@@ -943,6 +946,8 @@ export const NoticePart = z.object({
   taskId: z.string().optional(),
   /** IDX-1886: `/clear` started a new conversation here: a divider, and the context figures before it no longer apply. */
   cleared: z.boolean().optional(),
+  /** IDX-1888: what Claude recorded about the chat's `/goal`. `set` / `progress` = active (not drawn in the chat); the rest ended it. */
+  goal: z.object({ state: z.enum(['set', 'progress', 'met', 'failed', 'cleared']), condition: z.string(), reason: z.string().optional() }).optional(),
   /** IDX-1886: a background task's end: its previous process left it behind / it was a sub-agent. */
   orphan: z.boolean().optional(),
   agent: z.boolean().optional(),
@@ -1645,6 +1650,13 @@ export const HostSettings = z.object({
   approvalCautionWhenAway: z.boolean().optional(),
   /** IDX-742: the global trust level "Autonomous" (Bypass + the held list) is what the person chose, not plain Bypass. */
   autonomousStart: z.boolean().optional(),
+  /** ticket 1860: per account, per alias, the exact model that last answered. Written by the host only. */
+  modelSeen: z.record(z.string().max(100), z.record(z.string().max(40), z.object({
+    model: z.string().max(200),
+    at: z.number(),
+    tops: z.record(z.string().max(100), z.string().max(200)),
+    change: z.object({ model: z.string().max(200), was: z.string().max(200), at: z.number(), messageId: z.string().max(200).optional() }).optional(),
+  }))).optional(),
   /** IDX-742: the one-time "Start new chats in Autonomous?" card: yes, or not now (absent = not shown yet). */
   autonomousOffer: z.enum(['yes', 'later']).optional(),
   /** IDX-742 / IDX-786: minutes a non-critical question or plan waits while the person is away. 0 or absent = wait for the person. */
@@ -1723,6 +1735,8 @@ export const HostSettings = z.object({
   notifyQuietEnd: z.number().int().min(0).max(23).nullable().optional(),
   /** IDX-699: keep the Mac awake while chats work. Absent = KEEP_AWAKE.defaultMode (On power adapter only). */
   keepAwake: z.enum(KEEP_AWAKE.modes).optional(),
+  /** ticket 1908: the key that opens Quick entry from any app, as the app writes keys ("ctrl+alt+space"). Absent = the default; null = no key. */
+  quickEntryKey: z.string().max(40).refine(quickKeysAllowed, 'not a usable key').nullable().optional(),
   /** ticket 190: rule ids the user wants to be asked about every time ("Always ask for this kind"). */
   approvalAlwaysAsk: z.array(z.string().max(64)).max(100).optional(),
   /** IDX-739: per project, the held kinds (learn keys) the person told Bypass to stop asking for. Never secrets, spending or deletes outside. */
