@@ -39,6 +39,53 @@ function makeHome() {
   for (const rc of ['.zprofile', '.zshrc']) writeFileSync(join(DIR, 'home', rc), 'export PATH="$HOME/.local/bin:/usr/bin:/bin:/usr/sbin:/sbin"\n');
 }
 
+/** One chat of 3,000 messages and 40 prompts for the `long-chat` walk: long answers, code, a table, pictures, many tool steps. */
+export const LONG = { id: u(900), title: 'Long notes', prompts: 40 };
+/** A chat that went on from a short one, so that one is drawn above it as its earlier part. */
+export const CARRIED = { id: u(901), title: 'Carried notes', parent: CHATS[30] };
+const PNG_1PX = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhWpXxwAAAABJRU5ErkJggg==';
+
+/** Written straight into the scratch database (app and host stopped). */
+function seedLong() {
+  const picture = join(DIR, 'home', 'code', PROJECT_NAMES[0], 'shot.png');
+  writeFileSync(picture, Buffer.from(PNG_1PX, 'base64'));
+  const db = new DatabaseSync(join(DIR, 'data', 'idx.db'));
+  const at = Date.now() - 1000;
+  const start = at - 3000 * 1000;
+  db.prepare("INSERT INTO sessions (id, project_id, profile_id, kind, title, status, created_at, updated_at, last_event_at, last_activity_at) VALUES (?, (SELECT project_id FROM sessions WHERE id = ?), 'personal', 'claude', ?, 'done', ?, ?, ?, ?)")
+    .run(LONG.id, CHATS[0].id, LONG.title, start, at, at, at);
+  const msg = db.prepare('INSERT INTO messages (id, session_id, role, parts, ts) VALUES (?, ?, ?, ?, ?)');
+  let n = 0;
+  const put = (role, ...parts) => msg.run(`long-${String(n).padStart(4, '0')}`, LONG.id, role, JSON.stringify(parts), start + n++ * 1000);
+  const text = (t) => ({ type: 'text', text: t });
+  db.exec('BEGIN');
+  for (let p = 1; p <= LONG.prompts; p++) {
+    const words = p === 3 ? ' Remember the zebrafish marker.' : '';
+    put('user', text(`Prompt ${p}: check the loader, part ${p}.${words}`), ...(p % 4 === 0 ? [{ type: 'image', path: picture }] : []));
+    for (let k = 1; k <= 24; k++) {
+      put('assistant', text(`Turn ${p} step ${k}: reading the next file.`));
+      put('assistant', { type: 'tool_use', id: `t${p}-${k}`, name: k % 3 ? 'Read' : 'Bash', input: k % 3 ? { file_path: `src/part_${p}_${k}.py` } : { command: `wc -l src/part_${p}_${k}.py` } });
+      put('user', { type: 'tool_result', id: `t${p}-${k}`, output: `line ${k}\n`.repeat(8), isError: false });
+    }
+    put('assistant', text(`Turn ${p} note: the files are read.`));
+    const para = (i) => `Answer ${p}.${i}: the loader reads the file once, keeps it, and hands the same copy to each caller, so a second read costs nothing and a change on disk is seen after a restart.`;
+    const code = Array.from({ length: 14 }, (_, i) => `export const value_${p}_${i} = load('part-${i}', { retries: ${i} });`).join('\n');
+    const table = ['| File | Lines | State |', '| --- | --- | --- |', ...Array.from({ length: 6 }, (_, i) => `| part_${p}_${i}.py | ${40 + i} | read |`)].join('\n');
+    put('assistant', text([para(1), '```ts\n' + code + '\n```', para(2), table, para(3), `Answer ${p} ends here.${p === 3 ? ' The zebrafish marker is kept.' : ''}`].join('\n\n')),
+      { type: 'worked', durationMs: 42000, toolCount: 24 });
+  }
+  db.prepare("INSERT INTO sessions (id, project_id, profile_id, kind, title, status, created_at, updated_at, last_event_at, last_activity_at) VALUES (?, (SELECT project_id FROM sessions WHERE id = ?), 'personal', 'claude', ?, 'done', ?, ?, ?, ?)")
+    .run(CARRIED.id, CHATS[0].id, CARRIED.title, at, at, at, at);
+  const two = (id, role, t, ts) => msg.run(id, CARRIED.id, role, JSON.stringify([text(t)]), ts);
+  two('carried-0', 'user', `Hand-off from a Claude chat \u201c${CARRIED.parent.title}\u201d (chat id ${CARRIED.parent.id}).`, at);
+  two('carried-1', 'assistant', 'Carried on from there.', at + 1);
+  two('carried-2', 'user', 'And the second caller?', at + 2);
+  two('carried-3', 'assistant', 'It gets the same copy.', at + 3);
+  db.exec('COMMIT');
+  db.close();
+  return n;
+}
+
 function makeRepo(name) {
   const path = join(DIR, 'home', 'code', name);
   mkdirSync(join(path, 'src'), { recursive: true });
@@ -99,6 +146,15 @@ export async function makeApp() {
     app.host = await hostRpc(DIR);
     notePid();
   };
+  /** Stops app and host, writes the long chat, starts again. */
+  app.addLong = async () => {
+    await app.close();
+    await stopHost();
+    const rows = seedLong();
+    await app.boot();
+    await app.openProjects();
+    return rows;
+  };
   app.close = async () => {
     notePid();
     app.host?.close();
@@ -154,8 +210,8 @@ export async function makeApp() {
   app.key = async (combo) => {
     const parts = combo.split('+');
     const k = parts.pop();
-    const modifiers = (parts.includes('ctrl') ? 2 : 0) | (parts.includes('mod') ? 4 : 0) | (parts.includes('shift') ? 8 : 0);
-    const [key, code, vk, text] = k === 'enter' ? ['Enter', 'Enter', 13, '\r'] : k === 'escape' ? ['Escape', 'Escape', 27] : k === 'backspace' ? ['Backspace', 'Backspace', 8] : [parts.includes('shift') ? k.toUpperCase() : k, `Key${k.toUpperCase()}`, k.toUpperCase().charCodeAt(0)];
+    const modifiers = (parts.includes('alt') ? 1 : 0) | (parts.includes('ctrl') ? 2 : 0) | (parts.includes('mod') ? 4 : 0) | (parts.includes('shift') ? 8 : 0);
+    const [key, code, vk, text] = k === 'enter' ? ['Enter', 'Enter', 13, '\r'] : k === 'escape' ? ['Escape', 'Escape', 27] : k === 'backspace' ? ['Backspace', 'Backspace', 8] : k === 'up' ? ['ArrowUp', 'ArrowUp', 38] : k === 'down' ? ['ArrowDown', 'ArrowDown', 40] : [parts.includes('shift') ? k.toUpperCase() : k, `Key${k.toUpperCase()}`, k.toUpperCase().charCodeAt(0)];
     const t = text && !modifiers ? { text, unmodifiedText: text } : {};
     await app.page.send('Input.dispatchKeyEvent', { type: t.text ? 'keyDown' : 'rawKeyDown', key, code, windowsVirtualKeyCode: vk, modifiers, ...t });
     await app.page.send('Input.dispatchKeyEvent', { type: 'keyUp', key, code, windowsVirtualKeyCode: vk, modifiers });

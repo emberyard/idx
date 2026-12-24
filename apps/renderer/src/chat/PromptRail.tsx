@@ -24,7 +24,9 @@ export function PromptRail({ scroller, sessionId }: { scroller: RefObject<HTMLEl
     if (!el) return undefined;
     const read = (): void => {
       const log = el.querySelector('[data-prompts]');
-      const next = { list: log?.getAttribute('data-prompts') ?? '', partial: log?.hasAttribute('data-earlier') ?? false };
+      // Prompts of the earlier parts a chat was carried over from are on screen above it, outside its own list.
+      const carried = [...el.querySelectorAll('[data-earlier-parts] [data-user-row]')].map((r) => r.getAttribute('data-prompt-id'));
+      const next = { list: [...carried, log?.getAttribute('data-prompts')].filter(Boolean).join(' '), partial: log?.hasAttribute('data-earlier') ?? false };
       setPrompts((p) => (p.list === next.list && p.partial === next.partial ? p : next));
       const all = next.list ? next.list.split(' ') : [];
       if (all.length === 0) return;
@@ -69,7 +71,7 @@ export function PromptRail({ scroller, sessionId }: { scroller: RefObject<HTMLEl
             // Not on screen: the thread mounts the part around it (the same jump a search hit makes).
             store.setState((s) => ({ transcriptTarget: { sessionId, messageId: id, prompt: true, nonce: (s.transcriptTarget?.nonce ?? 0) + 1 } }));
           }}
-          className="pointer-events-auto inline-flex size-6 shrink-0 items-center justify-center">
+          className="pointer-events-auto inline-flex size-6 min-h-0 items-center justify-center">
           <span className={cn('size-1.5 rounded-full', i === on ? 'bg-foreground/80' : 'bg-muted-foreground/40')} />
         </button>
       ))}

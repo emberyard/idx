@@ -487,7 +487,7 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
             const dividerItemId = mark?.dividerId ? windowed.find((it) => calmRows(it).some((r) => itemOwnsMessage(r.id, mark.dividerId!)))?.id ?? null : null;
             const row = (item: (typeof windowed)[number], i: number) => noteIds.has(item.id) ? null : (
               <div key={item.id} data-row-id={item.id} className={cn(i > 0 && INSIDE_TURN.has(item.kind) && INSIDE_TURN.has(windowed[i - 1]!.kind) && !hasAnswerActions(windowed[i - 1]!) && '-mt-3')}>
-                {item.id === lastUserId ? <StaleNotSentMemo outKey={sessionId} sessionId={sessionId} /> : null}
+                {item.id === lastUserId && !moreBelow ? <StaleNotSentMemo outKey={sessionId} sessionId={sessionId} /> : null}
                 {item.id === dividerItemId ? <NewSinceDivider /> : null}
                 {item.kind === 'turn-fold'
                   ? <CalmTurn item={item} sessionId={sessionId} live={item.live ? liveLine : undefined} reveal={item.id === revealFold} onRevealed={onRevealed} row={innerRow} />
@@ -517,9 +517,9 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
         <WorkflowRowsMemo sessionId={sessionId} />
         <ScheduledWorkMemo sessionId={sessionId} />
         {/* ticket 926: a chat that stopped with an error ends with what went wrong and Retry, where the reader's eye already is. */}
-        <TranscriptStopErrorMemo sessionId={sessionId} />
+        {moreBelow ? null : <TranscriptStopErrorMemo sessionId={sessionId} />}
         {/* ticket 1642: the last message got nothing back: said in words, with Retry. */}
-        {sessionId ? <NoAnswerCard key={`noanswer-${sessionId}`} sessionId={sessionId} /> : null}
+        {sessionId && !moreBelow ? <NoAnswerCard key={`noanswer-${sessionId}`} sessionId={sessionId} /> : null}
         <LiveStatusLineMemo sessionId={sessionId} items={stableItems} slot="after" />
         <ModelSubstitutedNote sessionId={sessionId} />
         <RequestCards sessionId={sessionId} pending={pending.filter((p) => p.sessionId === sessionId)} focused={focused} entered={(id) => seen !== null && !seen.has(id)} />

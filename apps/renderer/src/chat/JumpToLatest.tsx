@@ -17,8 +17,8 @@ const nearBottom = (el: HTMLElement) => !moreBelow(el) && el.scrollHeight - el.s
  * so it never counts as unseen output.
  */
 /**
- * Polish A: where each chat was left. `get(key)` = px from the bottom (null = at the bottom, following); `set` is called
- * as the reader scrolls. `ready` = the chat's first page is in, so a saved position can be applied once.
+ * Polish A: where each chat was left. `get(key)` = px from the top edge of the view to the end (null = at the bottom, following), so the
+ * "Latest" band or a taller message box does not move the place (ticket 1975); `set` is called as the reader scrolls. `ready` = the chat's first page is in, so a saved position can be applied once.
  */
 export interface ScrollMemory { get(key: string): number | null; set(key: string, fromBottom: number | null): void }
 
@@ -132,7 +132,7 @@ export function useFollowLatest(ref: RefObject<HTMLElement | null>, content: rea
       const mem = memRef.current;
       const key = keyRef.current;
       if (mem && typeof key === 'string' && restoreTo.current === null) {
-        mem.store.set(key, nearBottom(el) ? null : Math.max(1, height - el.clientHeight - top));
+        mem.store.set(key, nearBottom(el) ? null : height - top);
       }
       if (moreBelow(el)) { following.current = false; setAtBottom(false); setUnseen(true); captureSoon(); return; }
       if (pulledByLayout) return;
@@ -232,9 +232,9 @@ export function useFollowLatest(ref: RefObject<HTMLElement | null>, content: rea
     // Polish A: put the reader back where they left this chat, once its first page is laid out.
     if (restoreTo.current !== null) {
       if (!memRef.current?.ready) return;
-      const fromBottom = restoreTo.current;
+      const fromEnd = restoreTo.current;
       restoreTo.current = null;
-      el.scrollTop = Math.max(0, el.scrollHeight - el.clientHeight - fromBottom);
+      el.scrollTop = Math.max(0, el.scrollHeight - fromEnd);
       lastTop.current = el.scrollTop;
       if (nearBottom(el)) { following.current = true; setAtBottom(true); }
       return;
