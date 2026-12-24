@@ -127,7 +127,7 @@ describe('the thread with Calmer screen', () => {
   it('On: one named button; it opens to every row; the failed step is in view while closed', async () => {
     setCalmForTest(true);
     const { user } = renderWithIdx(<Transcript sessionId="s1" />, { state: state(finished()) });
-    const line = screen.getByRole('button', { name: /Worked for ?2m 14s · 2 steps ?· 1 failed/ });
+    const line = screen.getByRole('button', { name: /Worked ?2m 14s · 2 steps ?· 1 failed/ });
     expect(line).toHaveAttribute('aria-expanded', 'false');
     expect(screen.queryByText('Looking first.')).toBeNull();
     expect(document.querySelector('[data-turn-in-view]')).not.toBeNull();
