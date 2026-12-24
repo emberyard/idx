@@ -1,7 +1,7 @@
 import { EventEmitter } from 'node:events'
 import { readFileSync } from 'node:fs'
 import { PassThrough, Writable } from 'node:stream'
-import type { AcpProcess, AcpSpawn } from './acp-connection.js'
+import type { AcpProcess, AcpSpawn } from '@idx/acp'
 
 /**
  * Test support: replays a recorded `gemini --acp` exchange (fixtures/*.jsonl, one `{proc, dir, msg}` per line).
