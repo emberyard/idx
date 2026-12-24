@@ -38,7 +38,7 @@ export const Verdict = memo(function Verdict({ id, conn, result, brief = false }
       {checks.map((k) => (
         <View key={k.id} style={st.check} accessible accessibilityLabel={k.ok ? C.checkOk(k.label) : C.checkFailed(k.label)} testID={`verdict-check-${k.id}`}>
           <Icon name={k.ok ? 'check' : 'x'} color={k.ok ? c['ok-text'] : c['danger-text']} size={SPACE.lg - SPACE.xs / 2} />
-          <T style={[TYPE.secondary, { color: k.ok ? c.foreground : c['danger-text'] }]}>{k.label}</T>
+          <T style={[TYPE.secondary, { color: k.ok ? c.foreground : c['danger-text'] }]}>{k.ok ? C.checkOk(k.label) : C.checkFailed(k.label)}</T>
         </View>
       ))}
       {unproven.map((k) => <T key={k.id} testID={`verdict-check-${k.id}`} style={[TYPE.secondary, { color: c['ink-2'] }]}>{C.checkUnproven(k.label, k.state)}</T>)}

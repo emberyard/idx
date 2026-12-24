@@ -168,6 +168,9 @@ export const OUTPUTS = {
   copy: {
     command: 'Outputs',
     title: 'Outputs',
+    /** ticket 1933: the page's own search box. */
+    search: 'Find a file by name, chat or words in it',
+    noMatch: 'No file has those words',
     allProjects: 'Every project',
     byChat: 'By chat',
     byType: 'By type',

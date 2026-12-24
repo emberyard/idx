@@ -8,7 +8,6 @@ import { usePrefs } from '../theme/prefs';
 import { useActions, useIdx } from '../store/context';
 import { useSessionActions } from '../store/sessionActions';
 import { DropdownMenu, IconButton, type MenuEntry, Tooltip } from '../ui';
-import { ChangedChip } from './ChangedChip';
 import type { Answer } from './timeline';
 import { TurnFooter } from './TurnFooter';
 
@@ -48,7 +47,6 @@ export function AnswerActions({ sessionId, answer, latest, inFlow = false, ended
       {/* ticket 187: the footer is always visible; only the buttons wait for hover or focus (except on the latest answer). */}
       {answer.usage ? <TurnFooter sessionId={sessionId} usage={answer.usage} sameModel={answer.sameModel === true} omitTime={answer.timeShown === true} className="min-w-0 truncate" /> : null}
       {answer.modelNote ? <span data-model-moved className="type-meta min-w-0 truncate text-subtle-foreground">{answer.modelNote}</span> : null}
-      {answer.changed ? <ChangedChip sessionId={sessionId} changed={answer.changed} /> : null}
       <div role="group" aria-label="Answer actions"
         data-latest={latest || undefined}
         data-reveal="" data-shown={latest ? '' : undefined} className="flex shrink-0 items-center gap-1">

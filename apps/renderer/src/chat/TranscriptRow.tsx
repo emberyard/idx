@@ -48,6 +48,7 @@ import { useRawTranscript } from './replayRepair';
 import { useMetered } from './usage';
 import { FindingsList } from './FindingsList';
 import { SentCalls } from './SentFiles';
+import { ResultBlock } from './ResultBlock';
 import { TurnEndCard } from './TurnEndCard';
 import { WorkRow } from './WorkRow';
 import { formatDuration, plural } from '../lib/format';
@@ -512,6 +513,7 @@ function TextRow({ item, sessionId, latest, inFlow = false, ended = false }: { i
       {/* ticket 940: the answer shows in full (Settings ▸ Show long answers in full); only a very large one folds (display only; Copy answer keeps all of it). */}
       <ReplyBody id={`${item.id}:rest`} text={text} />
       {item.sent ? <SentCalls calls={item.sent} /> : null}
+      <NotInEarlier><ResultBlock sessionId={sessionId} itemId={item.id} answer={item.answer} latest={latest} /></NotInEarlier>
       <NotInEarlier><AnswerActions sessionId={sessionId} answer={item.answer} latest={latest} inFlow={inFlow} ended={ended} /></NotInEarlier>
     </div>
   ) : (
