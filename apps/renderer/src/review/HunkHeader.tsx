@@ -97,7 +97,7 @@ export function FileHeader({ fm, collapsed, cursor, pinned = false }: { fm: File
       ) : canAct ? (
         <>
           {refused ? <RefusedNote /> : null}
-          {fm.file.found ? null : rev ? (
+          {fm.file.found || b.noRevert ? null : rev ? (
             rev.undoToken ? <Button size="sm" variant="quiet" className={slot} data-testid="file-undo-revert" onClick={() => b.act.undoRevert(fm.path)}><Undo2 />{lbl(C.undoRevert)}</Button> : <span className={cn(slot, 'inline-flex h-control-xs')} aria-hidden />
           ) : (
             <Button size="sm" variant="quiet" className={cn(slot, reveal)} {...shownAt(cursor)} data-cursor={cursor || undefined} data-testid="file-revert" aria-label={`${deleteOnly ? C.deleteFile : C.revertFile} ${fm.path}`} onClick={() => b.act.revertFile(fm)}><Undo2 />{lbl(deleteOnly ? C.deleteFile : C.revertFile)}</Button>
@@ -143,7 +143,7 @@ export function HunkHeader({ fm, hunk, accepted, reverted, cursor }: { fm: FileM
   const slot = slotFor(compact);
   const lbl = (t: string): string | null => (compact ? null : t);
   // A file that is new since the last commit has no earlier copy: one change of it cannot be put back, only the whole file deleted (the file header says so).
-  const wholeFileOnly = (b.scope === 'commit' && fm.status === 'added') || fm.file.found === true;
+  const wholeFileOnly = (b.scope === 'commit' && fm.status === 'added') || fm.file.found === true || b.noRevert === true;
   return (
     <div data-testid="hunk-header" data-hunk={hunk.hash} data-accepted={accepted || undefined} data-reverted={reverted || undefined} data-cursor={cursor || undefined}
       data-reveal-group="" className={cn('group/head flex h-full min-w-0 items-center gap-2 bg-well-raised pl-3 pr-2 type-meta text-well-muted', cursor && 'outline-2 -outline-offset-2 outline-focus', (accepted || reverted) && 'opacity-(--idx-effect-disabled-opacity)')}>

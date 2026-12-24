@@ -47,6 +47,8 @@ export const SessionChangesResult = z.object({
   truncated: z.boolean(),
   /** Why the scope cannot be shown ("Not a git repository", "Turn snapshots are off for this project"). */
   unavailable: z.string().optional(),
+  /** ticket 1934: the chat's folder, which `files` are relative to (a chat in its own copy is not in the project folder). */
+  folder: z.string().optional(),
 });
 export type SessionChangesResult = z.infer<typeof SessionChangesResult>;
 
@@ -192,6 +194,8 @@ export const PrPlan = z.object({
   draft: z.boolean(),
   /** IDX-1166 lane C: the plan's token (`PrCreateParams.planToken`). Absent = an older host. */
   token: z.string().optional(),
+  /** ticket 1934: an open pull request of this chat already takes this branch: only the push runs. */
+  openPr: z.number().int().positive().optional(),
 });
 export type PrPlan = z.infer<typeof PrPlan>;
 
