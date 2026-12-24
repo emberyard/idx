@@ -105,10 +105,10 @@ test('fast typecheck: reads every tsc -p config, leaves tests out, is incrementa
 
 test('ticket 1384: the doc checks run on every change (a docs line broke dev unseen), and an always test outside the packages still runs', () => {
   const always = alwaysTests(tiers);
-  for (const t of ['apps/renderer/src/guide/InAppGuide.test.tsx', 'scripts/ci/product-docs.test.mjs', 'packages/protocol/test/changelog-fragments.test.ts']) assert.ok(always.includes(t), `${t} is not in always`);
+  for (const t of ['apps/renderer/src/settings/knowledgeTransfer.test.tsx', 'scripts/ci/product-docs.test.mjs', 'packages/protocol/test/changelog-fragments.test.ts']) assert.ok(always.includes(t), `${t} is not in always`);
   // A docs-only change selects the KT check.
   const r = planTests({ files: ['docs/KT.md'], tests: {}, tiers, safety: [], always }).find((x) => x.dir === 'apps/renderer');
-  assert.ok(r.targets.includes('src/guide/InAppGuide.test.tsx'));
+  assert.ok(r.targets.includes('src/settings/knowledgeTransfer.test.tsx'));
   // planTests has no package for scripts/**: those run with node --test from the root, never silently dropped.
   const loose = outsidePackages(always);
   assert.ok(loose.includes('scripts/ci/product-docs.test.mjs') && loose.includes('scripts/live/sleep-check.test.mjs'));

@@ -42,7 +42,6 @@ export const PAGE_SCENES = [
   'archived',
   'search',
   'palette',
-  'guide',
   'whats-new',
   'memory',
   'scheduled',

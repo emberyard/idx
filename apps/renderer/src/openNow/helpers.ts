@@ -1,6 +1,8 @@
 import { CLOSE_MANY } from '#config';
-import { preload } from '../host/preload';
+import { type BrowserTab, preload } from '../host/preload';
+import type { HostClient } from '../host/rpc';
 import { labs } from '../store/labs';
+import { useCloseMany } from './state';
 
 /*
  * ticket 598 (3): pages the app itself opened in the Browser panel on behalf of a chat (a sent HTML file, a report, a link the chat showed)
@@ -11,17 +13,39 @@ import { labs } from '../store/labs';
 interface Helper { projectId: string; tabId: string; url: string }
 const byChat = new Map<string, Helper[]>();
 
-/** The tab ids a project's Browser panel has right now (its first state answer). Empty when nothing answers. */
-export function openTabIds(projectId: string): Promise<Set<string>> {
+/** The tabs a project's Browser panel has right now (its first state answer). Empty when nothing answers. */
+function openTabs(projectId: string): Promise<BrowserTab[]> {
   return new Promise((resolve) => {
     let off: (() => void) | null = null;
     let done = false;
-    const finish = (ids: Set<string>) => { if (done) return; done = true; window.setTimeout(() => off?.(), 0); resolve(ids); };
+    const finish = (tabs: BrowserTab[]) => { if (done) return; done = true; window.setTimeout(() => off?.(), 0); resolve(tabs); };
     try {
-      off = preload().browser.onState(projectId, (s) => finish(new Set(s.tabs.map((t) => t.id))));
-    } catch { finish(new Set()); return; }
-    window.setTimeout(() => finish(new Set()), CLOSE_MANY.stateWaitMs);
+      off = preload().browser.onState(projectId, (s) => finish(s.tabs));
+    } catch { finish([]); return; }
+    window.setTimeout(() => finish([]), CLOSE_MANY.stateWaitMs);
   });
+}
+
+export const openTabIds = (projectId: string): Promise<Set<string>> => openTabs(projectId).then((tabs) => new Set(tabs.map((t) => t.id)));
+
+/** How many of these terminals run a command now (asked of the host; an unreadable one counts as idle). */
+export async function runningTerminals(client: Pick<HostClient, 'call'>, ids: readonly string[]): Promise<number> {
+  const answers = await Promise.all(ids.map((terminalId) => client.call('terminal.foreground', { terminalId }).then((r) => !!r?.command, () => false)));
+  return answers.filter(Boolean).length;
+}
+
+/**
+ * Ask to close everything a project has open: Browser tabs, panel terminals and dev servers. False when nothing is open.
+ * `local` false (a window on another machine): this Mac's servers are not that project's, so none are listed.
+ */
+export async function askCloseAll(client: Pick<HostClient, 'call'>, projectId: string, terminals: readonly string[], local: boolean): Promise<boolean> {
+  const [tabs, found] = await Promise.all([openTabs(projectId), local ? preload().browser.devServers(projectId).catch(() => []) : []]);
+  // One Stop per program: a server on two ports is one process.
+  const servers = [...new Map(found.map((s) => [s.pid, { pid: s.pid, port: s.port }])).values()];
+  if (tabs.length + terminals.length + servers.length === 0) return false;
+  const running = await runningTerminals(client, terminals);
+  useCloseMany.getState().set({ kind: 'all', projectId, ids: [...terminals], running, servers, tabs: tabs.map((t) => ({ id: t.id, url: t.error?.url ?? t.url })) });
+  return true;
 }
 
 /** Open a page for a chat. Records the tab only if the app opened a new one. Returns the tab id. */

@@ -28,7 +28,6 @@ import { ArchivedChat } from '../browse/ArchivedChat';
 import { CommandPalette } from '../palette/CommandPalette';
 import { RememberDialog } from '../memory/RememberDialog';
 import { ShortcutsGuide } from '../keys/ShortcutsGuide';
-import { InAppGuide } from '../guide/InAppGuide';
 import { StopChatDialogs } from '../chat/stopChat';
 import { SnoozePicker } from '../chat/SnoozePicker';
 import { ForkToCli } from '../chat/ForkToCli';
@@ -151,7 +150,6 @@ import { FocusReporter } from '../settings/ApprovalSettings';
 import { FirstRunSetup } from '../setup/FirstRunSetup';
 import { DriftBanner, PermissionsIntro, PermissionsWatcher } from '../settings/Permissions';
 import { CloseManyDialog } from '../openNow/closeMany';
-import { OpenNowDialog } from '../openNow/OpenNowDialog';
 import { BgAgentsDialog } from '../bgagents/BgAgentsDialog';
 import { ProjectTrustDialog, TrustEffects } from '../settings/TrustSettings';
 import { createIdxStore, type IdxStore } from '../store/store';
@@ -162,7 +160,6 @@ import { Button, EmptyState, Fold, ToastViewport } from '../ui';
 import { Truncate } from '../ui/Truncate';
 import { readLastKnownChats, useLastKnownChatsSnapshot } from './lastKnownChats';
 import { BootSkeleton, BootVeil } from '../shell/BootSkeleton';
-import { CapabilitiesNotice } from '../shell/CapabilitiesNotice';
 import { SignalsNotice } from '../shell/SignalsNotice';
 import { ChatChangedSetting } from '../settings/ChatChangedSetting';
 import { PhoneFindPrompt } from '../shell/PhoneFindPrompt';
@@ -371,7 +368,6 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
       <UnlockPrompt />
       <ReportIssueDialog />
       <ShortcutsGuide />
-      <InAppGuide />
       <StopChatDialogs />
       <SnoozePicker />
       <ForkToCli />
@@ -386,7 +382,6 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
       <SidebarFoldEngine />
       <BackgroundEngines />
       <ProjectTrustDialog />
-      <OpenNowDialog />
       <BgAgentsDialog />
       <CloseManyDialog />
       <PermissionsWatcher />
@@ -400,7 +395,6 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
       <ChatChangedSetting />
       <WorktreeDialogs />
       <WhatsNewCard />
-      <CapabilitiesNotice />
       <SignalsNotice />
       {/* ticket 1356: a phone on this Wi-Fi asks to pair; shown over any page until answered, expired or gone. */}
       <PhoneFindPrompt />

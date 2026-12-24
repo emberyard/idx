@@ -1,12 +1,12 @@
 #!/usr/bin/env node
-// ticket 598: close many at once + the project's "Open now" list. Run before a release that touches Browser/terminal tabs, Put away, the project menu.
+// ticket 598: close many at once + the project menu's Close all. Run before a release that touches Browser/terminal tabs, Put away, the project menu.
 //
 //   pnpm build && scripts/live/live-lock.sh closemany pnpm live:closemany [outDir]
 //
 // Hidden scratch IDX Dev (fake driver, scratch data dir and HOME, CDP only; no real CLI, no sign-in, no spend). A sandbox project with four
 // seeded chats (one working) and a loopback site. Checks:
-//   1 project menu ▸ More ▸ Open now… lists Browser tabs, Terminals and Chats with counts; the working chat has no Put away.
-//   2 Put away finished (the list's section button) asks with the COUNT of finished chats, Cancel puts nothing away, confirm archives
+//   1 project menu ▸ More ▸ Close all asks first, naming what it closes; Cancel closes nothing.
+//   2 Archive finished chats (project menu) asks with the COUNT of finished chats, Cancel puts nothing away, confirm archives
 //     (the working chat stays), one toast offers Undo, Undo brings them all back. Nothing is archived or deleted.
 //   3 terminals: two shells, right-click a tab ▸ Close all terminals asks "Close 2 terminals?", confirm closes them, Undo opens two fresh ones.
 //   4 helper pages (finished: close helpers always close): a page the app opened for a chat closes when the chat
@@ -82,27 +82,30 @@ try {
   // IDX-1433: Put away is Archive now (the Open now list calls session.archive; the snooze engine is not used), so this reads the archived chats.
   const snoozed = async () => { const h = await hostRpc(DIR); try { return (await h.call('session.list', { includeArchived: true })).filter((x) => x.archived).map((x) => x.id).sort(); } finally { h.close(); } };
 
-  step('open-now');
-  await openNow();
-  await until('dialog', () => M.eval(`!!document.querySelector('[data-open-now]')`), WAIT);
-  const sec = await sections();
-  check('1 Open now lists browser tabs, terminals and chats with counts', sec.browser >= 1 && sec.terminals === 1 && sec.chats === 4, sec);
-  const busyHasPutAway = await M.eval(`!!document.querySelector('[data-open-now-section=chats] button[aria-label="${CLOSE_MANY.copy.putAwayRow}: Busy one"]')`);
-  check('1 the working chat has no Put away', busyHasPutAway === false, busyHasPutAway);
-  await M.shot(join(OUT, '1-open-now.png'));
+  step('close-all asks');
+  const closeAll = () => M.eval(`(() => { window.__idxTest.actions.closeAllOpen(${PID}); return true; })()`);
+  await closeAll();
+  await until('confirm all', () => M.eval(`!!document.querySelector('[data-close-many=all]')`), WAIT);
+  check('1 Close all names the browser tab and the terminal', await M.eval(`Number(document.querySelector('[data-close-many=all]').dataset.closeManyCount) >= 2`));
+  await M.shot(join(OUT, '1-close-all.png'));
+  await click('[data-close-many=all] button', 'Cancel');
+  await untilGone('confirm dialog', () => M.eval(`!!document.querySelector('[data-close-many=all]')`));
+  // IDX-1433: Put away is Archive now, so this reads the archived chats.
+  const snoozed = async () => { const h = await hostRpc(DIR); try { return (await h.call('session.list', { includeArchived: true })).filter((x) => x.archived).map((x) => x.id).sort(); } finally { h.close(); } };
+  const putFinished = async (n) => {
+    await M.eval(`(() => { window.__idxTest.actions.putAwayFinished(${PID}); return true; })()`);
+    await until('confirm chats', () => M.eval(`!!document.querySelector('[data-close-many=chats]')`), WAIT);
+    await click('[data-close-many=chats] button', CLOSE_MANY.copy.confirmChatsGo(n));
+  };
 
   step('put-away-finished');
-  await click('[data-open-now-section=chats] header button', CLOSE_MANY.copy.putAwayAllFinished(2));
+  await M.eval(`(() => { window.__idxTest.actions.putAwayFinished(${PID}); return true; })()`);
   await until('confirm', () => M.eval(`!!document.querySelector('[data-close-many=chats]')`), WAIT);
   check('2 the confirm names the count (2 finished chats; not the one in front, not the working one)', await M.eval(`document.querySelector('[data-close-many=chats]').dataset.closeManyCount === '2'`));
   await click('[data-close-many=chats] button', 'Cancel');
   await untilGone('confirm dialog', () => M.eval(`!!document.querySelector('[data-close-many=chats]')`));
   check('2 Cancel puts nothing away', await hold('nothing snoozed', async () => (await snoozed()).length === 0, 400), await snoozed());
-  await openNow();
-  await until('dialog again', () => M.eval(`!!document.querySelector('[data-open-now]')`), WAIT);
-  await click('[data-open-now-section=chats] header button', CLOSE_MANY.copy.putAwayAllFinished(2));
-  await until('confirm 2', () => M.eval(`!!document.querySelector('[data-close-many=chats]')`), WAIT);
-  await click('[data-close-many=chats] button', CLOSE_MANY.copy.confirmChatsGo(2));
+  await putFinished(2);
   await until('put away', async () => (await snoozed()).length === 2, WAIT);
   check('2 confirm puts away the two finished chats; the working one stays', JSON.stringify(await snoozed()) === JSON.stringify(['cm-a', 'cm-b']), await snoozed());
   await M.shot(join(OUT, '2-put-away.png'));
@@ -129,29 +132,22 @@ try {
   step('helper pages');
   const tabsN = () => run.main.eval(`__idxWindows.browserState(${PID}).tabs.length`);
   const setLab = async (state) => { const h = await hostRpc(DIR); try { await h.call('labs.set', { id: LAB, state }); } finally { h.close(); } await sleep(600); };
-  // The real click path: the Open now list's Put away button -> usePutAwayOps.at -> closeHelpersFor.
-  const putAwayFromList = async (title) => {
-    await openNow();
-    await until('dialog (helper)', () => M.eval(`!!document.querySelector('[data-open-now]')`), WAIT);
-    const ok = await M.eval(`(() => { const b = document.querySelector('[data-open-now-section=chats] button[aria-label="${CLOSE_MANY.copy.putAwayRow}: ${title}"]'); if (!b) return false; b.click(); return true; })()`);
-    // Done is the dialog's own button. `button:last-of-type` matches the close button on the first row and would close the person's tab.
-    await M.eval(`(() => { const b = [...document.querySelectorAll('[data-open-now] button')].find((x) => (x.innerText || '').trim() === 'Done'); if (b) b.click(); return !!b; })()`);
-    return ok;
-  };
   await setLab('on');
   const before = await tabsN(); // includes the tab the person opened (the loopback site)
   await M.eval(`(() => { window.__idxTest.actions.openUrlInPanel(${PID}, ${JSON.stringify(`${SITE}report`)}, 'cm-a'); return true; })()`);
   await until('helper page tab', async () => (await tabsN()) === before + 1, WAIT);
-  check('4 put away "Old idea" from the list', await putAwayFromList('Old idea'));
+  await putFinished(2);
   await until('helper closed', async () => (await tabsN()) === before, WAIT).catch(() => {});
   check('4 On: the page the app opened for that chat closes with it; the tab the person opened stays', (await tabsN()) === before && before >= 1, { before, now: await tabsN() });
   await click('[role=status] button, [data-toast] button', 'Undo');
   await until('helper back', async () => (await tabsN()) === before + 1, WAIT).catch(() => {});
   check('4 Undo opens the page again', (await tabsN()) === before + 1, await tabsN());
   await setLab('off');
+  await click('[role=status] button, [data-toast] button', 'Undo');
+  await until('chats back', async () => (await snoozed()).length === 0, WAIT).catch(() => {});
   await M.eval(`(() => { window.__idxTest.actions.openUrlInPanel(${PID}, ${JSON.stringify(`${SITE}other`)}, 'cm-b'); return true; })()`);
   await until('second helper tab', async () => (await tabsN()) === before + 2, WAIT);
-  check('4 put away "Another" from the list', await putAwayFromList('Another'));
+  await putFinished(2);
   await until('helper still closes', async () => (await tabsN()) === before + 1, WAIT).catch(() => {});
   check('4 finished: labs.set off still closes the page the app opened', (await tabsN()) === before + 1, await tabsN());
 } catch (err) {

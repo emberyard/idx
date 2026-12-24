@@ -5112,22 +5112,22 @@ export const CLOSE_MANY = {
   stateWaitMs: 500,
   /** A chat counts as "finished" when it is not working, not waiting on you, not pinned, not put away and not the one in front. */
   copy: {
-    openNow: 'Open now…',
-    openNowTitle: (project: string) => `Open now in ${project}`,
-    openNowNote: 'Everything this project has open. Closing a browser tab or terminal never touches your files; a chat is archived, not deleted.',
-    empty: 'Nothing is open in this project.',
-    sections: { browser: 'Browser tabs', terminals: 'Terminals', servers: 'Running dev servers', chats: 'Chats' },
-    closeAllIn: (n: number) => `Close all ${n}`,
-    putAwayAllFinished: (n: number) => `Archive ${n} finished`,
-    closeRow: 'Close',
-    putAwayRow: 'Archive',
-    openRow: 'Go to',
-    startPage: 'New tab',
-    /** The idle age, always said as what it counts. */
-    idle: (age: string) => `idle ${age}`,
-    loaded: (age: string) => `loaded ${age} ago`,
-    ageNone: 'age not reported',
-    serverAge: 'running',
+    menuCloseAll: 'Close all',
+    closeAllNone: 'No tab, terminal or dev server is open',
+    confirmAllTitle: 'Close everything open?',
+    confirmAllBody: (tabs: number, terminals: number, ports: readonly number[], running: number) => [
+      `Closes ${[
+        tabs > 0 ? `${tabs} browser ${tabs === 1 ? 'tab' : 'tabs'}` : '',
+        terminals > 0 ? `${terminals} ${terminals === 1 ? 'terminal' : 'terminals'}` : '',
+        ports.length > 0 ? `${ports.length} dev ${ports.length === 1 ? 'server' : 'servers'} (${ports.map((p) => `:${p}`).join(', ')})` : '',
+      ].filter(Boolean).join(', ')}.`,
+      running > 0 ? `${running === 1 ? '1 terminal is' : `${running} terminals are`} still running a command.` : '',
+      'Chats and files stay.',
+    ].filter(Boolean).join(' '),
+    confirmAllGo: 'Close all',
+    closedAll: (n: number) => `Closed ${n}`,
+    serversStayStopped: 'Dev servers stay stopped.',
+    serversStillUp: (ports: readonly number[]) => `Could not stop ${ports.map((p) => `localhost:${p}`).join(', ')}.`,
     // Project menu rows
     menuFinished: 'Archive finished chats',
     menuFinishedNone: 'No finished chat to archive',

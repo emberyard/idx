@@ -426,8 +426,8 @@ export async function land(options) {
         // The guide test helper needs installed packages, so install runs before the renderer test.
         await pnpm(wt, ['install', '--frozen-lockfile']);
         notes.push('pnpm install --frozen-lockfile (before doc regen, so the guide test helper can load)');
-        await pnpm(join(wt, 'apps/renderer'), ['exec', 'vitest', 'run', 'src/guide/InAppGuide.test.tsx', '-t', 'docs/KT.md'], { UPDATE_KT: '1' });
-        notes.push('docs/KT.md regenerated via renderKnowledgeTransfer (InAppGuide.test.tsx)');
+        await pnpm(join(wt, 'apps/renderer'), ['exec', 'vitest', 'run', 'src/settings/knowledgeTransfer.test.tsx', '-t', 'docs/KT.md'], { UPDATE_KT: '1' });
+        notes.push('docs/KT.md regenerated via renderKnowledgeTransfer (knowledgeTransfer.test.tsx)');
         await pnpm(join(wt, 'packages/protocol'), ['exec', 'vitest', 'run', 'test/working-rules.test.ts', '-t', 'shipped markdown'], { UPDATE_RULES_MD: '1' });
         notes.push('working-rules.default.md regenerated via renderDefaultMarkdown where that test compares it');
       });

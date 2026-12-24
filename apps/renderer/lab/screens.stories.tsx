@@ -44,7 +44,6 @@ export const ModelManyFavourites: Story = scene('model-many-new');
 export const MissingAgentsNewChat: Story = scene('missing-new');
 export const MissingAgentsPicker: Story = scene('missing-picker');
 export const MissingAgentsCapabilities: Story = scene('missing-capabilities');
-export const MissingAgentsNotice: Story = scene('missing-notice');
 /** Ticket 1387: Grok switched off, no Codex: the switches, a chat on Grok, and the dimmed Not installed row. */
 export const OffSwitchAccounts: Story = scene('off-accounts');
 export const OffSwitchChat: Story = scene('off-chat');
@@ -90,7 +89,6 @@ export const ActivityTime: Story = scene('activity-time');
 export const ActivityAll: Story = scene('activity-all');
 export const SearchResults: Story = scene('search');
 export const CommandPalette: Story = scene('palette');
-export const Guide: Story = scene('guide');
 export const WhatsNew: Story = scene('whats-new');
 export const MemoryPage: Story = scene('memory');
 export const ScheduledPage: Story = scene('scheduled');
