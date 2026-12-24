@@ -1,6 +1,7 @@
 import { WAITING_FOR_ROOM } from '@idx/protocol/config-orchestration';
 import { AGENT_CHOICE_LABEL } from '#config';
 import { TRY_N_WAYS } from '@idx/protocol/config-try-n-ways';
+import { WORKTREE_TASK } from '@idx/protocol/config-worktree';
 import { BRAND_ICON_IDS, type BrandIconId } from '@idx/protocol/brand-icons';
 import { STATUS_RULE } from '@idx/tokens';
 import { ArrowUp, Ellipsis } from 'lucide-react';
@@ -239,6 +240,7 @@ export function TryPage({ runId }: { runId: string }) {
         }}
       >
         {note ? <p data-try-note className="mb-2 text-sm text-muted-foreground">{note}</p> : null}
+        {offer !== null && run?.keptLane === null ? <Button type="button" size="sm" variant="primary" className="mb-2" data-try-apply disabled={busy} onClick={() => keep(offer, true)}>{WORKTREE_TASK.bring.applyUnsaved}</Button> : null}
         <div className="composer-surface relative flex flex-col">
           <textarea
             aria-label={C.notePlaceholder}
