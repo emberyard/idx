@@ -266,7 +266,8 @@ function dropQuietChats(store: IdxStore): void {
   const s = store.getState();
   if (s.view === 'tiles') return;
   const shown = new Set([...chatsShown(s), ...chatsOnScreen(s)]);
-  const quiet = Object.keys(s.messagesLoad).filter((id) => !shown.has(id) && !isTryLane(id) && !rowsInUse(s, id));
+  // Only a chat that is fully read: one still loading, or whose load failed, is read again as before.
+  const quiet = Object.keys(s.messagesLoad).filter((id) => s.messagesLoad[id]!.status === 'ready' && !s.history[id]?.loadingOlder && !shown.has(id) && !isTryLane(id) && !rowsInUse(s, id));
   if (quiet.length === 0) return;
   const without = <T,>(rec: Readonly<Record<string, T>>): Record<string, T> => {
     const next: Record<string, T> = { ...rec };
