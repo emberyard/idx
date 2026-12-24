@@ -129,7 +129,9 @@ function OpenSheet({ chatId, conn }: { chatId: string; conn: Connection }) {
   const read = useCallback(async () => {
     const mine = ++seq.current;
     const r = await conn.call('session.messages', { id: chatId, limit: 1 }).catch(() => null);
-    if (!r || mine !== seq.current || useAnswer.getState().chatId !== chatId) return;
+    if (mine !== seq.current || useAnswer.getState().chatId !== chatId) return;
+    // The read failed: what the phone holds is shown after all (an answer is still checked against the Mac before it goes).
+    if (!r) { setLive((cur) => (cur?.chatId === chatId ? cur : { chatId, list: known(chatId) })); return; }
     const list = r.pendingPermissions.filter((p) => !p.resolvedAs);
     setLive({ chatId, list });
     keep(chatId, list);
@@ -145,7 +147,8 @@ function OpenSheet({ chatId, conn }: { chatId: string; conn: Connection }) {
 
   const list = live?.chatId === chatId ? live.list : null;
   const open = (list ?? known(chatId)).filter((p) => answerEnd(p.id) !== 'taken');
-  if (!at.seen && !at.acted) {
+  // Connected, the first request drawn is the Mac's own, never an older card this phone still holds (it may be answered long ago).
+  if (!at.seen && !at.acted && (list !== null || !online)) {
     const first = firstPending(open);
     if (first) { at = { ...at, seen: first }; setHeld(at); }
   }
