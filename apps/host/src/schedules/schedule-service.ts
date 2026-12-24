@@ -303,7 +303,7 @@ export class ScheduleService {
       try {
         const run = await this.fireOne(row);
         // A chat that started and failed already raises its own "failed" notice.
-        if (run.state === 'failed' && !run.sessionIds.some((id) => this.d.session(id)?.status === 'error')) {
+        if ((run.state === 'failed' || (run.state === 'needs_you' && run.finishedAt !== null)) && !run.sessionIds.some((id) => this.d.session(id)?.status === 'error')) {
           this.tell(row, 'failed', SCHEDULES.copy.didNotRun(run.reason ?? SCHEDULES.copy.runFailed), run.sessionIds[0] ?? null);
         }
       } catch (err) {
@@ -373,7 +373,7 @@ export class ScheduleService {
       await this.d.send(made.id, `${row.prompt}\n\n${SCHEDULES.copy.leadNote(n)}`);
       for (let i = 0; i < n; i++) {
         const res = await this.d.delegate({ mainId: made.id, task: row.prompt, cli: row.kind as SessionKind, profileId: row.profile_id });
-        if (res.status === 'ask') return this.insertRun(row.id, 'failed', res.message, ids, false); // no worker was started: never counted as done later
+        if (res.status === 'ask') return this.insertRun(row.id, 'needs_you', res.message, ids, false); // closed: no worker was started, so it is never turned into Done
         if (res.row.sessionId) ids.push(res.row.sessionId);
       }
       return this.insertRun(row.id, 'running', null, ids, true);
@@ -483,7 +483,7 @@ export class ScheduleService {
 
   private isOpen(run: RunRow | undefined): boolean {
     if (!run) return false;
-    return run.finished_at === null || run.state === 'running' || run.state === 'needs_you';
+    return run.finished_at === null;
   }
 
   private insertRun(scheduleId: string, state: ScheduleRunState, reason: string | null, sessionIds: string[], open: boolean): ScheduleRun {
@@ -525,7 +525,7 @@ export class ScheduleService {
     const waiting = this.d.db.prepare(`SELECT 1 AS n FROM work_schedule_runs WHERE schedule_id = ? AND state = 'needs_you' AND finished_at IS NULL LIMIT 1`).get(row.id);
     if (waiting) return true;
     const latest = this.d.db.prepare(`SELECT state FROM work_schedule_runs WHERE schedule_id = ? AND state != 'skipped' ORDER BY started_at DESC LIMIT 1`).get(row.id) as { state: string } | undefined;
-    return latest?.state === 'failed';
+    return latest?.state === 'failed' || latest?.state === 'needs_you';
   }
 
   private toItem(row: SchedRow): ScheduleItem {
