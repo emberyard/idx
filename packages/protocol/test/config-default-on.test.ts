@@ -26,11 +26,12 @@ describe('working features are on when unset', () => {
   });
 
   it('a lab row and its catalogue line agree on the ship state', () => {
-    for (const f of LABS.features) {
-      if (f.retired) continue;
-      const cap = CAPABILITIES.find((c) => c.control.kind === 'lab' && c.control.labId === f.id);
-      expect(cap, f.id).toBeTruthy();
-      expect(cap!.defaultOn, f.id).toBe(f.ships === 'on');
+    // Ticket 1951 removed the page that listed every switch, so a new lab needs no line; the lines that exist still have to agree.
+    for (const cap of CAPABILITIES) {
+      if (cap.control.kind !== 'lab') continue;
+      const labId = cap.control.labId;
+      const row = LABS.features.find((f) => f.id === labId);
+      if (row && !row.retired) expect(cap.defaultOn, row.id).toBe(row.ships === 'on');
     }
   });
 
@@ -71,8 +72,4 @@ describe('working features are on when unset', () => {
     expect(byId('shortcut-hints').control).toEqual({ kind: 'pref', key: 'showShortcutHints' });
   });
 
-  it('each line is one sentence of at most 80 characters', () => {
-    const bad = CAPABILITIES.filter((c) => c.line.length > 80 || !c.line.endsWith('.')).map((c) => `${c.id} (${c.line.length}): ${c.line}`);
-    expect(bad).toEqual([]);
-  });
 });

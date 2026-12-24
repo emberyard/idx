@@ -67,6 +67,3 @@ describe('search', () => {
     expect(hit?.close).toBe(true);
   });
 });
-
-describe('undo snapshots', () => {
-});

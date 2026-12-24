@@ -34,7 +34,7 @@ describe('Health summary and notice', () => {
     const s = svc.summary('hour');
     expect(s.groups).toHaveLength(1);
     expect(s.groups[0]).toMatchObject({ level: 'warn', count: 687 });
-    expect(s.groups[0]!.explanation).toMatch(/open-file/);
+    expect(s.groups[0]!.explanation).toMatch(/Too many files are open/);
     expect(notices).toHaveLength(1);
     expect(notices[0]).toMatchObject({ level: 'warn', count: HEALTH.notice.afterRepeats });
     // The Labs switch is read when a notice would fire: Off sends nothing.

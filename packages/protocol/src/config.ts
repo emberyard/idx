@@ -18020,7 +18020,7 @@ export const FINISHED_LAB_NAMES = [
   'Supervisor', 'Next-step chips', 'Spend alerts', 'Try it N ways', 'Background agents', 'Found folders',
   'Gemini runs commands through IDX', 'Answer for me when away', 'Agents a chat started', 'Context changes',
   'Review compaction and hand-off', 'Chat memory record', 'Reply snapshots', 'Guide', 'A copy per chat', 'Project memory vectors',
-  'Voice notes from the phone', 'Watch running work', 'Run watch', 'CEO and Team Lead',
+  'Voice notes from the phone', 'Watch running work', 'Run watch', 'CEO and Team Lead', 'Work column',
 ] as const;
 
 /**

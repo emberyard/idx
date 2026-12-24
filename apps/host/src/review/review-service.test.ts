@@ -186,7 +186,7 @@ describe('the note the agent gets after a revert', () => {
     expect(sendCalls(d)).toEqual([]);
     const note = env.sessions.review.get(sid).note!;
     expect(note).toBe(`${REVIEW.copy.agentNote.head} a.txt: whole file put back to before reply 1. b.txt: change 1 of 2 put back (lines 1-5). ${REVIEW.copy.agentNote.tail}`);
-    expect(note).toBe('Note from IDX: since your last reply the owner reverted some of your changes. a.txt: whole file put back to before reply 1. b.txt: change 1 of 2 put back (lines 1-5). Re-read these files before editing them again.');
+    expect(note).toBe('Note from IDX: since your last reply the owner undid some of your changes. a.txt: whole file put back to before reply 1. b.txt: change 1 of 2 put back (lines 1-5). Re-read these files before editing them again.');
     await env.sessions.send(sid, { text: 'now carry on' });
     const first = sendCalls(d)[0]!;
     expect(first.text).toBe('now carry on');
