@@ -83,8 +83,6 @@ export class SteeredMessages {
     this.#out.returned({ ...e.row, maybeRead: e.state !== 'held' });
   }
 
-  clear(): void { this.#all.clear(); }
-
   #set(id: string, state: Entry['state']): void {
     const e = this.#all.get(id);
     if (e) e.state = state;

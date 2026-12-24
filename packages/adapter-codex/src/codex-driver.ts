@@ -314,7 +314,7 @@ export class CodexDriver implements SessionDriver {
     this.#cancelPending()
     const turn = this.#turn
     if (this.#turn) this.#closeOpen(this.#turn) // the reply so far is kept: after this only the stored rows remain
-    this.#steered.clear() // the host pauses what is still queued
+    this.#steered.turnEnded('stopped') // nothing can read them now: they pause in the chat, whoever stopped the process
     this.#teardown()
     turn?.finish()
     turn?.markReady()

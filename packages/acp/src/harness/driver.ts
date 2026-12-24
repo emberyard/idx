@@ -494,7 +494,7 @@ export class AcpHarnessDriver implements SessionDriver {
     this.#stopping = true
     this.#cancelPending()
     if (this.#turn) this.#closeOpen(this.#turn) // the reply so far is kept: after this only the stored rows remain
-    this.#steered.clear() // the host pauses what is still queued
+    this.#steered.turnEnded('stopped') // nothing can read them now: they pause in the chat, whoever stopped the process
     this.#teardown()
     conn.kill('SIGTERM')
     const hard = setTimeout(() => conn.kill('SIGKILL'), t.killGraceMs)
