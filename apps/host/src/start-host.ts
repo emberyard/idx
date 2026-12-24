@@ -1023,8 +1023,11 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     save: (owed) => { db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run(FINISH_NOTICE.owedKey, JSON.stringify(owed)); },
     send: (n) => deps.broadcast('chat.finished', n),
   });
+  // ticket 1967: built after the session service, like the fresh-start service.
+  let prServiceRef: PrService | null = null;
   sessions = new SessionService({
     master,
+    turnOver: (id) => { prServiceRef?.turnEnded(id); },
     // IDX-1608: the fresh-start service is built after the session service; these three forward to it (absent until then).
     fresh: { turnEnded: (id) => { masterFreshRef?.turnEnded(id); }, beforeSend: async (id) => { await masterFreshRef?.beforeSend(id); }, takeBrief: (id) => masterFreshRef?.takeBrief(id) },
     agentVersions: agentUpdates ? { installed: (a) => agentUpdates.installedVersion(a), state: (a, st) => agentUpdates.runningVersion(a, st) } : undefined,
@@ -1187,6 +1190,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   const prService = new PrService({ db, now, log, host: shipHost, runner: shipRunner, core: gitService.core, store: shipStore, plans: shipPlans, broadcast: (e, payload) => deps.broadcast(e, payload),
     // ticket 1921: failing checks put the chat in Needs you, so the Mac and phone notices and their switches apply.
     notify: (n) => { try { attention.raise(sessions.get(n.sessionId), 'error', REVIEW.copy.notify(n.number, n.failing)); } catch (err) { log('ship: could not raise failing checks', err); } } });
+  prServiceRef = prService;
   prService.resume();
   // IDX-520: Sync check (Labs, Limited). Constructing it reads and runs nothing; a run starts only when Diagnostics asks.
   const syncCheck = new SyncCheckService({ db, now, log, labs, projects, recap: new ChatRecapReader(db), jira: links });
