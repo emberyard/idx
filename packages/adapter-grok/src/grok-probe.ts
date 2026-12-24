@@ -1,7 +1,7 @@
 import { dirname } from 'node:path'
 import { GROK_CLI } from '@idx/protocol/config'
 import type { ModelOption } from '@idx/protocol/driver'
-import { AcpConnection, realAcpSpawn, AcpRequestError, type AcpSpawn } from './acp-connection.js'
+import { AcpConnection, realAcpSpawn, AcpRequestError, type AcpSpawn } from '@idx/acp'
 import type { AcpInitializeResult, AcpSessionSetup } from './acp-types.js'
 import { NotSignedInError, grokModelOptions } from './grok-driver.js'
 import { pickAuthMethod } from './grok-map.js'
@@ -34,7 +34,7 @@ export async function probeGrokCatalog(i: GrokProbeInput): Promise<{ models: Mod
   env.PATH = [dirname(file), env.PATH].filter((x) => x !== undefined && x !== '').join(':')
   const proc = (i.spawn ?? realAcpSpawn)(file, [...GROK_CLI.acpArgs], { cwd: i.cwd, env })
   const refuse = (): Promise<unknown> => Promise.reject(new AcpRequestError(-32601, 'catalog probe: not supported'))
-  const conn = new AcpConnection(proc, { request: refuse, notification: () => undefined, exit: () => undefined })
+  const conn = new AcpConnection(proc, { request: refuse, notification: () => undefined, exit: () => undefined }, 'grok agent')
   const ms = i.timeoutMs ?? GROK_CLI.handshakeTimeoutMs
   try {
     const init = await conn.request<AcpInitializeResult>('initialize', {

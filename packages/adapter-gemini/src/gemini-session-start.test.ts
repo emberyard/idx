@@ -1,7 +1,7 @@
 import { EventEmitter } from 'node:events'
 import { PassThrough } from 'node:stream'
 import { describe, expect, it } from 'vitest'
-import type { AcpProcess, AcpSpawn } from './acp-connection.js'
+import type { AcpProcess, AcpSpawn } from '@idx/acp'
 import { GeminiSession } from './gemini-session.js'
 
 // IDX-1366 (ports #1047): two overlapping starts of one chat run one Gemini process, not two with the first orphaned.

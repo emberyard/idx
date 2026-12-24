@@ -5214,7 +5214,10 @@ export const CHAT_LIST = {
     parkTitle: 'Archive old chats',
     parkDaysLabel: 'Not used for',
     parkDays: (d: number) => `${d} days`,
-    parkPreview: (n: number) => (n === 0 ? 'No chat in the open projects matches.' : n === 1 ? '1 chat will be archived:' : `${n} chats will be archived:`),
+    parkScopeLabel: 'Look in',
+    parkScope: { all: 'Every project', window: 'This window' },
+    parkPlace: (place: string, n: number) => `${place} ${n}`,
+    parkPreview: (n: number) => (n === 0 ? 'No chat matches.' : n === 1 ? '1 chat will be archived:' : `${n} chats will be archived:`),
     parkMore: (n: number) => `and ${n} more`,
     parkNote: 'They move to Archive, where you can restore them. Nothing is deleted.',
     parkConfirm: (n: number) => (n === 1 ? 'Archive 1 chat' : `Archive ${n} chats`),
@@ -10638,6 +10641,7 @@ export const LIFECYCLE = {
   /** Local-storage key prefixes (one entry per chat, so windows never overwrite each other's). */
   draftKeyPrefix: 'idx.draft.',
   scrollKeyPrefix: 'idx.scroll.',
+  tailKeyPrefix: 'idx.tail.',
   /** Host start: the process list read to find a previous host's orphaned Claude CLIs is capped at this many bytes. */
   orphanScanMaxBytes: 16 * 1024 * 1024,
 } as const;

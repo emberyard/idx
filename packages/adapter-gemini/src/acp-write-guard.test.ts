@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { PassThrough } from 'node:stream'
 import { afterEach, describe, expect, it } from 'vitest'
-import type { AcpProcess } from './acp-connection.js'
+import type { AcpProcess } from '@idx/acp'
 import { GeminiAcpDriver } from './acp-driver.js'
 
 // IDX-1366 (ports #1047): Gemini's ACP file writes land only in the chat's folder or Gemini's own scratch folder.
