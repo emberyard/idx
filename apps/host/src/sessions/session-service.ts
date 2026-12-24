@@ -2968,8 +2968,8 @@ export class SessionService {
    * Revert a file (or one hunk) of a turn to its pre-turn content (audit Later). Never overwrites later edits. IDX-1166: `scope: 'commit'`
    * reverts against the last commit instead; `hunkHash` refuses a diff that changed; the answer carries the token that undoes it.
    */
-  async revert(sessionId: string, messageId: string, path: string, hunk?: number, opts: { scope?: 'turn' | 'commit' | undefined; hunkHash?: string | undefined } = {}): Promise<{ path: string; reverted: 'file' | 'hunk'; undoToken: string }> {
-    return this.review.revert({ sessionId, messageId, path, hunk, scope: opts.scope, hunkHash: opts.hunkHash });
+  async revert(sessionId: string, messageId: string, path: string, hunk?: number, opts: { scope?: 'turn' | 'commit' | undefined; hunkHash?: string | undefined; nowHash?: string | undefined } = {}): Promise<{ path: string; reverted: 'file' | 'hunk'; undoToken: string }> {
+    return this.review.revert({ sessionId, messageId, path, hunk, scope: opts.scope, hunkHash: opts.hunkHash, nowHash: opts.nowHash });
   }
 
   /** IDX-1166: the chat is deleted for good: its turn copies, undo copies, marks, comments and note go. (Chats are only archived today; nothing calls this yet.) */
@@ -3036,11 +3036,31 @@ export class SessionService {
     return message;
   }
 
+  /** ticket 1918: the files the chat's own edit tools reported between this prompt and the next, as paths in its folder. */
+  private writtenByTurn(session: Session, prompt: Message): Set<string> {
+    const next = this.promptsOf(session.id).find((m) => m.ts > prompt.ts);
+    const out = new Set<string>();
+    for (const m of this.store.filesChangedMessages(session.id)) {
+      if (m.ts < prompt.ts || (next && m.ts >= next.ts)) continue;
+      for (const p of m.parts) {
+        if (p.type !== 'files_changed' || p.source === 'snapshot') continue;
+        for (const f of p.files) if (!f.found) out.add(this.inFolder(session, f.path));
+      }
+    }
+    return out;
+  }
+
+  /** A reported path as the snapshots name it (relative to the chat's folder, links resolved). */
+  private inFolder(session: Session, path: string): string {
+    const root = canonical(this.cwdFor(session));
+    return relative(root, canonical(resolve(root, path))).split(sep).join('/');
+  }
+
   /** What "Undo this turn" would change, each file with whether it was changed again since (and by which turn). */
   async snapshotPlan(sessionId: string, messageId: string): Promise<SnapshotPlan> {
     const session = this.get(sessionId);
     const prompt = this.promptFor(session, messageId);
-    const plan = await this.turnSnaps.plan(this.turnOwner(session), prompt.id);
+    const plan = await this.turnSnaps.plan(this.turnOwner(session), prompt.id, this.writtenByTurn(session, prompt));
     const prompts = new Map<string, Message[]>();
     const files = plan.files.map((f) => {
       const by = f.changedBy;
@@ -3961,6 +3981,21 @@ export class SessionService {
     return { ...base, provider: 'claude', code, conversation, terminalFallback: false };
   }
 
+  /** ticket 1918: of `files`, those changed outside this chat since the prompt: by hand or a command between its turns, or by another chat. */
+  private async changedOutside(session: Session, message: Message, files: readonly string[]): Promise<string[]> {
+    const mine = files.map((f) => this.inFolder(session, f));
+    const elsewhere = await this.turnSnaps.changedBetweenTurns(this.turnOwner(session), message.id);
+    const folder = canonical(this.cwdFor(session));
+    for (const other of this.list({ includeArchived: true })) {
+      if (other.id === session.id || other.projectId !== session.projectId || other.lastEventAt < message.ts || canonical(this.cwdFor(other)) !== folder) continue;
+      for (const m of this.store.filesChangedMessages(other.id)) {
+        if (m.ts < message.ts) continue;
+        for (const p of m.parts) if (p.type === 'files_changed') for (const f of p.files) if (!f.found && p.source !== 'snapshot') elsewhere.add(this.inFolder(other, f.path));
+      }
+    }
+    return mine.filter((f) => elsewhere.has(f));
+  }
+
   private async rewindCodePlan(session: Session, message: Message): Promise<RewindPlan['code']> {
     const none = { filesChanged: [] as string[], insertions: 0, deletions: 0 };
     const off = (reason: string): RewindPlan['code'] => ({ available: false, reason, ...none });
@@ -4010,10 +4045,17 @@ export class SessionService {
     if (wantCode) {
       const plan = await this.rewindCodePlan(session, message);
       if (!plan.available) throw conflict(plan.reason ?? REWIND.copy.noCheckpoint);
-      await this.snapshotBefore(session, 'before-rewind'); // IDX-625
+      // ticket 1918: the CLI's restore does not look for newer work, so it is looked for here first.
+      const newer = await this.changedOutside(session, message, plan.filesChanged);
+      if (newer.length > 0) throw conflict(REWIND.copy.newer(newer));
+      let before: string | null = null;
+      try { before = (await this.turnSnaps.before(session.projectId, this.cwdFor(session), 'before-rewind', session.id))?.id ?? null; } catch (err) { this.deps.log('snapshot before rewind failed', err); } // IDX-625
       const r = await (this.requireLive(id) as ClaudeSessionDriver).rewindFiles(message.checkpointId!);
       if (!r.canRewind) throw conflict(/no file checkpoint/i.test(r.error ?? '') ? REWIND.copy.swept : (r.error ?? REWIND.copy.swept));
       filesRestored = r.filesChanged.length;
+      if (before) {
+        try { await this.turnSnaps.recordRestore(this.turnOwner(session), message.id, before, r.filesChanged.map((f) => this.inFolder(session, f))); } catch (err) { this.deps.log('rewind could not be recorded for undo', err); }
+      }
       if (!wantChat && filesRestored > 0) this.review.noteTurnBack(id, `rewind:${messageId}`, r.filesChanged, this.quotePrompt(message, REWIND.quoteChars) || 'an earlier prompt');
     }
     const quote = prompt.length > REWIND.quoteChars ? `${prompt.slice(0, REWIND.quoteChars).trimEnd()}…` : prompt || 'an earlier prompt';
@@ -4977,6 +5019,7 @@ export class SessionService {
           this.partials.clear(sessionId);
           this.workerBatch.endTurn(sessionId);
           const ended = this.turnSnaps.endTurn(sessionId);
+          this.snapshots.drop(sessionId);
           // IDX-1166 (decision 12): a CLI that reported no file edits still gets its turn's files, read from the shadow store.
           if (ended) void ended.then((r) => (r ? this.noteSnapshotFiles(sessionId, r.messageId) : undefined)).catch((err: unknown) => this.deps.log(`files of the turn for ${sessionId} dropped`, err));
         }
@@ -5301,21 +5344,23 @@ export class SessionService {
     const files = await this.review.snapshotFiles(sessionId, promptId);
     if (!files) return;
     if (this.store.getMessage(`turn:snap:${promptId}`)) return;
-    // ticket 1918: what the CLI reported covers its edit tools only; the rest the folder shows is added to the turn's list, marked `found`.
+    // ticket 1918: with another chat (or you) possibly writing in the folder, what the disk shows is not counted as this chat's.
+    const shared = this.turnSnaps.alone(this.turnOwner(session), promptId) ? {} : { shared: true };
+    // What the CLI reported covers its edit tools only; the rest the folder shows is added to the turn's list, marked `found`.
     const said = this.store.filesChangedMessages(sessionId).filter((m) => m.ts >= since);
     const last = said.at(-1);
     if (last) {
       const cwd = this.cwdFor(session);
       const key = (path: string): string => canonical(resolve(cwd, path));
       const known = new Set(said.flatMap((m) => m.parts.flatMap((p) => (p.type === 'files_changed' ? p.files.map((f) => key(f.path)) : []))));
-      const more = files.filter((f) => !known.has(key(f.path))).map((f) => ({ ...f, found: true }));
+      const more = files.filter((f) => !known.has(key(f.path))).map((f) => ({ ...f, found: true, ...shared }));
       if (more.length === 0) return;
       const parts = last.parts.map((p) => (p.type === 'files_changed' ? { ...p, files: [...p.files, ...more] } : p));
       this.emit(sessionId, { type: 'message', message: this.saveMessage({ ...last, parts }) });
       this.noteOutputs(sessionId, more.map((f) => ({ path: f.path })));
       return;
     }
-    const part: Part = { type: 'files_changed', files, source: 'snapshot' };
+    const part: Part = { type: 'files_changed', files: files.map((f) => ({ ...f, ...shared })), source: 'snapshot' };
     const summary = this.store.listMessages(sessionId, { limit: REVIEW.host.summaryScanMessages }).filter((m) => m.role === 'system' && m.ts >= since && !m.parentToolUseId && m.parts.some((p) => p.type === 'worked' || p.type === 'usage') && !m.parts.some((p) => p.type === 'files_changed')).at(-1);
     const message: Message = summary ? { ...summary, parts: [...summary.parts, part] } : { id: `turn:snap:${promptId}`, sessionId, role: 'system', parts: [part], ts: this.deps.now() };
     this.emit(sessionId, { type: 'message', message: this.saveMessage(message) });

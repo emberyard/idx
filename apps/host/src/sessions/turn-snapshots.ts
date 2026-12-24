@@ -204,6 +204,14 @@ export class TurnSnapshots {
     this.pending.set(sessionId, { dir, before: new Map(), git: this.probeGit(cwd), blobs: 0 });
   }
 
+  /** ticket 1918: the turn is over and reported no change: its copies are dropped, so a later revert never uses an old "before". */
+  drop(sessionId: string): void {
+    const current = this.pending.get(sessionId);
+    if (!current) return;
+    this.pending.delete(sessionId);
+    rmSync(current.dir, { recursive: true, force: true });
+  }
+
   /** Resolves once the turn-start `git status` is recorded (tests; the first tool call is far later in practice). */
   async whenReady(sessionId: string): Promise<void> {
     await this.pending.get(sessionId)?.git;

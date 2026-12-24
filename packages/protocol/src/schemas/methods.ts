@@ -191,6 +191,8 @@ export const SnapshotPlan = z.object({
   files: z.array(z.object({
     path: z.string(), effect: z.enum(['restore', 'revert', 'remove']), add: z.number().int().nonnegative(), del: z.number().int().nonnegative(), binary: z.boolean(),
     status: z.enum(['ready', 'changed']), changedBy: SnapshotChangedBy.optional(),
+    /** ticket 1918: not written by this chat's own edit tools in the turn (a command, another chat or you): left unticked. */
+    unsure: z.boolean().optional(),
   })),
   /** On disk but not snapshotted (too big, ignored): left as they are. */
   skipped: z.array(z.string()),
@@ -1009,6 +1011,8 @@ export const methods = {
   'session.revert': {
     params: z.object({
       sessionId: Id, messageId: Id, path: z.string().min(1), hunk: z.number().int().nonnegative().optional(),
+      /** ticket 1918: `FileDiff.nowHash` of the diff on screen. */
+      nowHash: z.string().optional(),
       /** IDX-1166: `turn` (default) = against the turn's copies; `commit` = against HEAD in the chat's folder (`messageId` is then ignored: pass the latest turn's). */
       scope: z.enum(['turn', 'commit']).optional(),
       /** IDX-1166: the hunk's `FileDiff.hunkHashes` entry; refused (Conflict) when the diff changed since the owner saw it. */

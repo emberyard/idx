@@ -862,7 +862,7 @@ export function registerCoreHandlers(
   server.handle('session.models', (p) => s.sessions.models(p.sessionId, p.profileId));
   // Per-turn diffs from host snapshots; a turn without them is NotFound (the UI hides "Open diff").
   server.handle('session.diff', (p) => s.sessions.diff(p.sessionId, p.messageId));
-  server.handle('session.revert', (p) => s.sessions.revert(p.sessionId, p.messageId, p.path, p.hunk, { scope: p.scope, hunkHash: p.hunkHash }));
+  server.handle('session.revert', (p) => s.sessions.revert(p.sessionId, p.messageId, p.path, p.hunk, { scope: p.scope, hunkHash: p.hunkHash, nowHash: p.nowHash }));
   // IDX-1166 (wave 5 lane B): review of what the agent changed.
   server.handle('session.revertUndo', (p) => s.sessions.review.revertUndo(p));
   server.handle('session.changes', (p) => s.sessions.review.changes(p));

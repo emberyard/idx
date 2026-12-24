@@ -53,7 +53,7 @@ export function ChangedRow({ file: f, rel, sessionId, messageId, diffAvailable, 
       <FileIcon name={name} />
       <Truncate text={name} full={name === f.path ? undefined : f.path} className={cn('max-w-[70%] shrink-0 text-left', reverted ? 'text-muted-foreground' : 'text-foreground')} />
       <Truncate text={dir} full={dir === f.path ? undefined : f.path} data-changed-dir className="flex-1 text-left font-sans type-meta text-subtle-foreground" />
-      {f.found ? <Tooltip label={REVIEW.copy.foundOnDisk.why} className="shrink-0"><span data-testid="card-file-found" className="font-sans type-caption text-muted-foreground">{REVIEW.copy.foundOnDisk.word}</span></Tooltip> : null}
+      {f.found || f.shared ? <Tooltip label={(f.shared ? REVIEW.copy.changedInFolder : REVIEW.copy.foundOnDisk).why} className="shrink-0"><span data-testid="card-file-found" className="font-sans type-caption text-muted-foreground">{(f.shared ? REVIEW.copy.changedInFolder : REVIEW.copy.foundOnDisk).word}</span></Tooltip> : null}
       {reverted ? <span data-testid="card-file-reverted" className="shrink-0 font-sans type-caption text-muted-foreground">{C.card.revertedWord}</span> : null}
       {commit ? <span data-testid="card-file-committed" className="inline-flex shrink-0 items-center gap-1 font-sans type-caption text-muted-foreground"><Check aria-hidden className="size-icon-sm" />{commit}</span> : null}
       {showCounts ? <Counts add={f.add} del={f.del} /> : null}

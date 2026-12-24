@@ -505,7 +505,7 @@ export interface RpcMap {
   'session.models': { params: { profileId?: string; sessionId?: string }; result: ModelInfo[] };
   'session.diff': { params: { sessionId: string; messageId: string }; result: FileDiff[] };
   /** Revert one file of a turn (or one hunk of it, by index) to its pre-turn content. */
-  'session.revert': { params: { sessionId: string; messageId: string; path: string; hunk?: number; scope?: 'turn' | 'commit'; hunkHash?: string }; result: { path: string; reverted: 'file' | 'hunk'; undoToken?: string } };
+  'session.revert': { params: { sessionId: string; messageId: string; path: string; hunk?: number; scope?: 'turn' | 'commit'; hunkHash?: string; nowHash?: string }; result: { path: string; reverted: 'file' | 'hunk'; undoToken?: string } };
   /** ticket 1166: put back what a revert replaced (only while the file still equals what the revert wrote). */
   'session.revertUndo': { params: { sessionId: string; undoToken: string }; result: { path: string } };
   /** ticket 1166: the files of one scope of the Changes view (`unavailable` says why a scope cannot be shown). */

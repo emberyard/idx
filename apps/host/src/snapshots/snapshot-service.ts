@@ -174,6 +174,52 @@ export class SnapshotService {
 
   // ---- IDX-1166: reading a turn or a whole chat for the Changes view (read-only) ----
 
+  /**
+   * ticket 1918: true only when this turn had the folder to itself: its own start snapshot holds (so no earlier hand edit is counted as the
+   * turn's) and no other chat's turn in this folder overlapped it.
+   */
+  alone(owner: TurnOwner, messageId: string): boolean {
+    const mine = this.store.turn(owner.projectId, owner.sessionId, messageId);
+    if (!mine.turn?.startValid || !mine.end) return false;
+    const tree = canonical(owner.workTree);
+    const lines = this.store.turnLines(owner.projectId);
+    const inTree = new Set(this.store.entries(owner.projectId).filter((e) => e.workTree === tree).map((e) => e.sessionId));
+    const open = new Set([...this.open.keys()]);
+    return !lines.some((t) => {
+      if (t.kind !== 'turn' || t.sessionId === owner.sessionId || !inTree.has(t.sessionId) || t.startedAt > mine.end!.at) return false;
+      const end = lines.find((e) => e.kind === 'end' && e.sessionId === t.sessionId && e.messageId === t.messageId);
+      return end?.kind === 'end' ? end.at >= mine.turn!.startedAt : open.has(t.sessionId);
+    });
+  }
+
+  /** ticket 1918: files changed while this chat was not running, since `messageId`'s turn (between its turns, and after the last one). */
+  async changedBetweenTurns(owner: TurnOwner, messageId: string): Promise<Set<string>> {
+    const out = new Set<string>();
+    if (!this.active(owner.projectId)) return out;
+    const all = this.turnsOf(owner);
+    const from = all.findIndex((t) => t.messageId === messageId);
+    if (from < 0) return out;
+    let end: string | null = null;
+    const add = async (a: string, b: string): Promise<void> => { for (const c of await this.store.changes(owner.projectId, a, b)) out.add(c.path); };
+    for (const t of all.slice(from)) {
+      const rec = this.store.turn(owner.projectId, owner.sessionId, t.messageId);
+      if (end && rec.turn?.startValid && rec.turn.start) await add(end, rec.turn.start);
+      end = rec.end?.end ?? null;
+    }
+    if (end) {
+      const now = await this.checkpoint(owner);
+      if (now) await add(end, now.id);
+    }
+    return out;
+  }
+
+  /** ticket 1918: a restore IDX did not do itself (Claude's rewind): recorded, so the panel offers to undo it. */
+  async recordRestore(owner: TurnOwner, messageId: string, undoId: string, paths: readonly string[]): Promise<void> {
+    if (paths.length === 0) return;
+    const after = await this.store.snapshot(owner.projectId, canonical(owner.workTree), { reason: 'after-restore', sessionId: owner.sessionId, messageId });
+    await this.store.record(owner.projectId, { kind: 'restore', sessionId: owner.sessionId, messageId, undoId, at: this.deps.now(), files: paths.length, paths: [...paths], afterId: after.id });
+  }
+
   /** A turn's before and end snapshots (end is null while it runs or when it was not stored); null when there is no "before". */
   range(owner: TurnOwner, messageId: string): { base: SnapEntry; end: SnapEntry | null } | null {
     if (!this.active(owner.projectId)) return null;
@@ -245,7 +291,7 @@ export class SnapshotService {
    * never put back. (Hand edits made between turns are part of "the turn" here, as in the Rewind panel: the start snapshot races
    * a CLI that edits before it speaks, so it cannot tell them apart.) Takes a snapshot of now (`check`) to compare.
    */
-  async plan(owner: TurnOwner, messageId: string): Promise<SnapshotPlan> {
+  async plan(owner: TurnOwner, messageId: string, mine?: ReadonlySet<string>): Promise<SnapshotPlan> {
     const off = (reason: string): SnapshotPlan => ({ messageId, available: false, reason, snapshotAt: null, files: [], skipped: [], undo: null });
     if (!this.active(owner.projectId)) return off(SNAPSHOTS.copy.none);
     const base = this.baseFor(owner.projectId, owner.workTree, owner.sessionId, messageId);
@@ -266,7 +312,7 @@ export class SnapshotService {
       if (c.change === 'deleted' && !since.has(c.path) && (await onDisk(join(tree, c.path)))) { skipped.push(c.path); continue; }
       const f = { path: c.path, effect: c.change === 'added' ? 'remove' as const : c.change === 'deleted' ? 'restore' as const : 'revert' as const, add: c.add, del: c.del, binary: c.binary };
       if (since.has(c.path)) files.push({ ...f, status: 'changed', changedBy: later.get(c.path) ?? { kind: 'hand' } });
-      else files.push({ ...f, status: 'ready' });
+      else files.push({ ...f, status: 'ready', ...(mine && !mine.has(c.path) ? { unsure: true } : {}) });
     }
     return { messageId, available: true, snapshotAt: base.doneAt, files, skipped, undo };
   }

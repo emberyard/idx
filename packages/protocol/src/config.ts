@@ -12809,6 +12809,8 @@ export const REWIND = {
   noticeIdPrefix: 'rewind:',
   command: { name: 'rewind', description: 'Go back to an earlier prompt: restore files, the conversation, or both' },
   copy: {
+    /** ticket 1918: restoring the code would overwrite work done since; nothing is changed. */
+    newer: (paths: readonly string[]): string => `Nothing was changed: these files were changed outside this chat since, and restoring the code would overwrite that: ${paths.slice(0, 5).join(', ')}${paths.length > 5 ? ` and ${paths.length - 5} more` : ''}.`,
     menuItem: 'Rewind to here',
     /** IDX-230: the hover tooltip of the arrow beside a prompt (it is NOT Retry, which sits under an answer). */
     tooltip: 'Rewind: go back to this prompt, undo what came after',
@@ -12895,6 +12897,8 @@ export const SNAPSHOTS = {
   /** Second-writer records (one JSON line each) beside the stores. */
   oneWriterLog: 'one-writer.jsonl',
   copy: {
+    /** ticket 1918: a file the turn's own edit tools did not write. It starts unticked. */
+    unsure: 'not from its edits: a command, another chat or you',
     title: 'Undo this reply',
     restore: 'Undo this reply',
     restoreDetail: `Puts the files this reply changed back to how they were before it, whichever agent or command changed them. Files changed since stay as they are. ${PRODUCT_NAME} saves the current state first, so you can undo the undo.`,

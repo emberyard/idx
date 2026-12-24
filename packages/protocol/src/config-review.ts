@@ -554,6 +554,7 @@ export const REVIEW = {
       pushCannotUndo: 'Pushes cannot be undone from IDX',
     },
     /** ticket 1918: a file the folder shows as changed that no edit of the agent reported. */
+    changedInFolder: { word: 'Changed in this folder', why: 'Changed during this reply while another chat or you could have written it. It is not counted as this chat\'s.' },
     foundOnDisk: { word: 'Found on disk', why: 'Changed during this reply, not by an edit the agent reported. Discard changes on the reply puts it back.' },
     ship: {
       push: 'Push and open PR',

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { existsSync, lstatSync, readFileSync } from 'node:fs';
 import { isAbsolute, join, relative, sep } from 'node:path';
 import { CHANGED_FILES, DAY_MS, DIFFS, SNAPSHOTS } from '@idx/protocol/config';
@@ -47,6 +48,13 @@ export interface ReviewHost {
 }
 
 
+/** ticket 1918: the file's bytes now, as `FileDiff.nowHash`. */
+function nowHashOf(abs: string): string {
+  const now = readNow(abs);
+  if (now === null) return 'other';
+  return now.kind === 'file' ? createHash('sha1').update(now.bytes).digest('hex') : now.kind;
+}
+
 export class ReviewService {
   readonly store: ReviewStore;
 
@@ -77,7 +85,7 @@ export class ReviewService {
   /** Paths this chat changed (its turns' `files_changed`), relative to the folder. */
   chatFiles(sessionId: string, cwd: string): string[] {
     const out = new Set<string>();
-    for (const m of this.host.filesChanged(sessionId)) for (const p of m.parts) if (p.type === 'files_changed') for (const f of p.files) out.add(this.relOf(cwd, f.path));
+    for (const m of this.host.filesChanged(sessionId)) for (const p of m.parts) if (p.type === 'files_changed') for (const f of p.files) if (!f.shared) out.add(this.relOf(cwd, f.path));
     return [...out];
   }
 
@@ -273,6 +281,9 @@ export class ReviewService {
           const bytes = r.after ?? r.before;
           if (diff.kind === 'binary' && bytes) diff.size = bytes.length;
         }
+        // ticket 1918: what the revert of this row must still find on disk.
+        if (r.after) diff.nowHash = createHash('sha1').update(r.after).digest('hex');
+        else if (r.kind === 'deleted') diff.nowHash = 'absent';
         return diff;
       }),
     ]);
@@ -286,11 +297,11 @@ export class ReviewService {
 
   // ---- revert -------------------------------------------------------------------------------------------------------------------
 
-  async revert(p: { sessionId: string; messageId: string; path: string; hunk?: number | undefined; scope?: 'turn' | 'commit' | undefined; hunkHash?: string | undefined }): Promise<{ path: string; reverted: 'file' | 'hunk'; undoToken: string }> {
+  async revert(p: { sessionId: string; messageId: string; path: string; hunk?: number | undefined; scope?: 'turn' | 'commit' | undefined; hunkHash?: string | undefined; nowHash?: string | undefined }): Promise<{ path: string; reverted: 'file' | 'hunk'; undoToken: string }> {
     const s = this.host.session(p.sessionId);
     const { rel } = this.safe(s.cwd, p.path);
     if (p.scope === 'commit') {
-      try { return await this.revertCommit(s, rel, p.hunk, p.hunkHash); } catch (err) { if (err instanceof GitCouldNotCheck) throw conflict(REVIEW.copy.scopeDisabled.couldNotCheck); throw err; }
+      try { return await this.revertCommit(s, rel, p.hunk, p.hunkHash, p.nowHash); } catch (err) { if (err instanceof GitCouldNotCheck) throw conflict(REVIEW.copy.scopeDisabled.couldNotCheck); throw err; }
     }
     const turnMessage = this.host.getMessage(p.messageId);
     await this.host.snapshotBefore(s.id); // IDX-625: IDX changes files: the folder is saved first (capped; never blocks)
@@ -310,7 +321,7 @@ export class ReviewService {
     return { path: rel, reverted: r.reverted, undoToken: token };
   }
 
-  private async revertCommit(s: { id: string; projectId: string; cwd: string }, rel: string, hunk: number | undefined, hunkHash: string | undefined): Promise<{ path: string; reverted: 'file' | 'hunk'; undoToken: string }> {
+  private async revertCommit(s: { id: string; projectId: string; cwd: string }, rel: string, hunk: number | undefined, hunkHash: string | undefined, seen: string | undefined): Promise<{ path: string; reverted: 'file' | 'hunk'; undoToken: string }> {
     const E = REVIEW.copy.revertErrors;
     let info: Awaited<ReturnType<typeof repoInfo>>;
     try { info = await repoInfo(s.cwd); } catch (err) { if (err instanceof GitCouldNotCheck) throw conflict(REVIEW.copy.scopeDisabled.couldNotCheck); throw err; }
@@ -322,6 +333,8 @@ export class ReviewService {
     if (!entry) throw notFound('changed file', rel);
     if (entry.kind === 'conflict') throw invalid(E.cannotRevert(rel));
     const hunkWanted = hunk !== undefined || hunkHash !== undefined;
+    // ticket 1918: the file must still be what the diff on screen was drawn from, or newer work would be overwritten.
+    if (seen !== undefined && !hunkWanted && nowHashOf(abs) !== seen) throw conflict(E.stale);
     let ops: FileOp[];
     let detail: RevertDetail;
     if (entry.kind === 'untracked' || entry.kind === 'added') {

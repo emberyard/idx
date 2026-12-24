@@ -17,7 +17,7 @@ import type { Message, Part } from '../host/rpc';
 import { repairAfterWords, repairReplays } from './replayRepair';
 import { grownWords, onlyChange, type Words } from './messageFacts';
 
-export interface ChangedFile { path: string; add: number; del: number; found?: boolean | undefined }
+export interface ChangedFile { path: string; add: number; del: number; found?: boolean | undefined; shared?: boolean | undefined }
 /**
  * One tool step. `startedAt`/`endedAt` come from message timestamps (ticket 64): a call starts when its assistant message
  * arrived or the previous result in the turn landed, whichever is later, and ends when its result lands.

@@ -818,6 +818,8 @@ export const FileChange = z.object({
   del: z.number().int().nonnegative(),
   /** ticket 1918: found on disk after the turn, not from an edit the agent reported (a command, a script). */
   found: z.boolean().optional(),
+  /** ticket 1918: another chat worked in the folder during the turn, or hand edits cannot be ruled out: not counted as this chat's. */
+  shared: z.boolean().optional(),
 });
 export type FileChange = z.infer<typeof FileChange>;
 export const FilesChangedPart = z.object({
@@ -1551,6 +1553,8 @@ export const FileDiff = z.object({
   hunkHashes: z.array(z.string().min(1)).optional(),
   /** ticket 1918: see `FileChange.found`. No copy from before the edit is kept, so it is not put back one file at a time. */
   found: z.boolean().optional(),
+  /** ticket 1918: sha1 of the file's bytes now ('absent' = gone). A revert against the last commit sends it back and is refused if it moved. */
+  nowHash: z.string().optional(),
 });
 export type FileDiff = z.infer<typeof FileDiff>;
 
