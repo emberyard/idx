@@ -139,7 +139,7 @@ import { noteModelAlias, seedModelAliases } from './model-alias-seen.js';
 import { lineToSend, toolStillOpen } from './limit-continue.js';
 import type { MemoryDelivery } from '@idx/protocol/app-memory';
 import { copyWanted } from '@idx/protocol/config-worktree';
-import { ACCOUNT_REFUSED, ACP_TURN, AGENT_RUNS, JOB_FAILURE, CODE_MODE, AGENT_PRESENCE, AGENT_CHOICE_LABEL, SMART_TITLES, resolveSmartEngine, type SmartTitleEngine, ENV_PHONE_DEFAULT_OFF, APPROVALS, CLI_BRIDGE, TASK_ENDS, SCHEDULED_WORK, COMPACT_ROW, CONTEXT_MAP, MID_RUN, OBSERVABILITY, PERMISSIONS, PHONE_REMOTE, RESTART_RESUME, SNAPSHOTS, LINE_WHY, type AccountKindId } from '@idx/protocol/config';
+import { ACCOUNT_REFUSED, ACP_TURN, AGENT_RUNS, JOB_FAILURE, CODE_MODE, AGENT_PRESENCE, AGENT_CHOICE_LABEL, SMART_TITLES, USAGE_READERS, resolveSmartEngine, type SmartTitleEngine, ENV_PHONE_DEFAULT_OFF, APPROVALS, CLI_BRIDGE, TASK_ENDS, SCHEDULED_WORK, COMPACT_ROW, CONTEXT_MAP, MID_RUN, OBSERVABILITY, PERMISSIONS, PHONE_REMOTE, RESTART_RESUME, SNAPSHOTS, LINE_WHY, type AccountKindId } from '@idx/protocol/config';
 import { PHONE_RELAY } from '@idx/protocol/config-phone-relay';
 import { hideSecrets } from '@idx/protocol/secret-mask';
 import { hidePermission } from './hide-records.js';
@@ -1452,6 +1452,20 @@ export class SessionService {
     }
     const commands = cli !== 'antigravity' && driver && hasCatalog(driver) ? await driver.supportedCommands() : null;
     return commandsOnlyLoaded(commands, id, cli, now);
+  }
+
+  /** The plan-limit report of one account, asked of a Claude chat already running on it. undefined = no such chat, or it did not answer in time. */
+  async liveUsage(profileId: string): Promise<unknown> {
+    for (const [id, l] of this.live) {
+      if ((l.launchedAs ?? this.store.getSession(id)?.profileId) !== profileId) continue;
+      const driver = this.usableDriver(id);
+      if (!driver || !isClaude(driver) || !driver.planUsage) continue;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      try {
+        return await Promise.race([driver.planUsage(), new Promise<undefined>((r) => { timer = setTimeout(() => r(undefined), USAGE_READERS.timeoutMs); })]);
+      } finally { clearTimeout(timer); }
+    }
+    return undefined;
   }
 
   /** ticket 201: reconnect one MCP server of a running Claude chat; returns the fresh list. */

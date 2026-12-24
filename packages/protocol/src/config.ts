@@ -12297,6 +12297,7 @@ export const STEP_ROWS = {
     helpers: (n: number): string => `${n} ${n === 1 ? 'helper' : 'helpers'} working`,
     needs: (n: number): string => `${n} ${n === 1 ? 'needs' : 'need'} you`,
     jobs: (n: number): string => `${n} background ${n === 1 ? 'job' : 'jobs'}`,
+    failed: (n: number): string => `${n} failed`,
     open: 'Open',
     openLabel: 'Open the Work list',
     /** IDX-1643: the reply has ended but helpers or background jobs of this chat still run. Calm words, never amber; the first helper is named by its current step. */
@@ -13411,6 +13412,8 @@ export const AGENT_RUNS = {
     /** Tokens in and out as the CLI reported them; a side it did not report says so (never 0). */
     tokens: (inn: string | null, out: string | null): string => `${inn !== null ? `${inn} in` : 'Not reported in'} \u00b7 ${out !== null ? `${out} out` : 'Not reported out'}`,
     tokensTotal: (n: string): string => `${n} tokens`,
+    /** What a helper cost, worked out from list prices: an estimate, not a bill. */
+    estimate: (usd: string): string => `about ${usd}`,
     running: (d: string): string => `Running ${d}`,
     ran: (d: string): string => `Ran ${d}`,
     timeNone: 'Time not reported',
@@ -13745,6 +13748,8 @@ export function googleRoute(kind: AccountKindId, config: { codeAssistLicence?: s
 }
 
 export const ACCOUNTS = {
+  /** New chat reuses a good sign-in answer this long instead of asking the agent again. */
+  homeStatusFreshMs: 5 * 60_000,
   /** Built-in default accounts (ids kept from the old profiles: `personal`, `gemini`). */
   defaultIds: { claude: 'personal', codex: 'codex', gemini: 'gemini', grok: 'grok', cursor: 'cursor', kimi: 'kimi', opencode: 'opencode', dsh: 'dsh' } as const,
   /** IDX-275: the built-in "Antigravity (your setup)" account (stored as a `gemini`-provider row; made on host start). */

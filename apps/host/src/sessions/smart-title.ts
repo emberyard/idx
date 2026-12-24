@@ -164,6 +164,8 @@ export class SmartTitles {
    * rest for `SMART_TITLES.failureRestMs`, so a missing engine is asked once in a while, never once per reply. Asking by hand still runs.
    */
   private restUntil = 0;
+  /** Calls made today. The stored count is of chats, and one chat can be summarised many times. */
+  private calls = { day: 0, n: 0 };
   private readonly quiet = new Map<string, ReturnType<typeof setTimeout>>();
 
   constructor(private readonly d: SmartTitleDeps) {}
@@ -211,7 +213,7 @@ export class SmartTitles {
     const gate = decideUpdate({
       engine, onDemand, active: isChatActive(s, this.d.now(), this.d.focused?.(id) === true),
       assistantTurns: onDemand ? Math.max(assistants, turns.length > 0 ? 1 : 0) : assistants,
-      sinceLastMs: since, dailyCount: this.d.dailyCount(day), busy: this.busy, quietReady,
+      sinceLastMs: since, dailyCount: Math.max(this.d.dailyCount(day), this.calls.day === day ? this.calls.n : 0), busy: this.busy, quietReady,
     });
     if (gate === 'off') return { status: 'off' };
     if (gate === 'capped') return { status: 'capped' };
@@ -222,13 +224,14 @@ export class SmartTitles {
     this.busy = true;
     const rest = () => { if (!onDemand) this.restUntil = this.d.now() + SMART_TITLES.failureRestMs; };
     try {
+      this.calls = { day, n: (this.calls.day === day ? this.calls.n : 0) + 1 };
       const raw = await this.d.complete(rollingInput(s.smart?.summary, turns));
       if (!raw) { rest(); return { status: 'failed' }; }
       const proposal = parseProposal(raw);
-      if (!proposal) return { status: 'failed' };
+      if (!proposal) { rest(); return { status: 'failed' }; }
       const through = this.d.messagesSince(id, s.smart?.throughTs ?? 0).reduce((n, m) => Math.max(n, m.ts), s.smart?.throughTs ?? 0);
       const merged = mergeSmart(s.smart, proposal, s.titleSource, this.d.now(), through);
-      if (!merged) return { status: 'failed' };
+      if (!merged) { rest(); return { status: 'failed' }; }
       const saved = this.d.save(id, merged);
       const bits = [merged.title, merged.summary, ...merged.tags].filter(Boolean).join('\n');
       try { this.d.index(id, bits, merged.updatedAt); } catch { /* search can catch up later */ }
