@@ -110,7 +110,7 @@ function takeOldOutbox(): void {
       }
     }
     // All or nothing: with no room to write, the old files stay the one copy and are taken over at the next start.
-    if (!kept) for (const id of added) queue.remove(id);
+    if (!kept) for (const id of added) queue.remove(id, true);
     if (kept) for (const name of ['', '.ids', '.failed']) { const f = old(name); if (f.exists) f.delete(); }
   } catch { /* nothing to take over */ }
 }
@@ -134,7 +134,7 @@ const shown = (m: OutgoingMessage): OutgoingMessage => (m.pictures.some((p) => p
 
 /** Sends a `failed` message again, in its place in line, under the same id. A `queued` one is tried now. */
 export const retryOutgoing = (clientId: string): void => queue.retry(clientId);
-/** Takes a message back before it went (Remove, or Edit: put the returned text in the box). Null = too late, it is being sent. */
+/** Takes a message back before it went (Remove, or Edit: put the returned text in the box). Null = too late: it is being sent, or a try was cut and the Mac may have it (`triedAt` is set: do not offer Remove or Edit). */
 export function removeOutgoing(clientId: string): OutgoingMessage | null {
   const m = queue.remove(clientId);
   return m ? shown(m) : null;

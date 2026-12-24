@@ -192,6 +192,8 @@ export interface OutgoingMessage {
   /** The row it became on the Mac, once `sent`. */
   messageId?: string | undefined;
   error?: string | undefined;
+  /** Set before the first try and saved: from then on the Mac may have it, so a `queued` one can no longer be taken back. */
+  triedAt?: number | undefined;
 }
 /** `ok: false`: the message was not taken; the text stays in the box and `message` is the sentence to show. */
 export type SendResult = { ok: true; clientId: string } | { ok: false; reason: 'empty' | 'full' | 'tooLong' | 'notKept'; message: string };
@@ -210,8 +212,6 @@ export interface SendLink {
 }
 
 interface Kept extends OutgoingMessage {
-  /** Set before the first try and saved: from then on the Mac may have it. */
-  triedAt?: number | undefined;
   /** When each picture with an id was put on the Mac, by uri. */
   putAt?: Readonly<Record<string, number>> | undefined;
 }
@@ -222,8 +222,11 @@ export interface SendQueue {
   /** `was` only for a message that was already tried under that id (`triedAt` = when, at the earliest). */
   add(chatId: string, input: { text: string; pictures?: readonly OutPicture[] | undefined }, was?: { clientId: string; triedAt?: number | undefined }): SendResult;
   retry(clientId: string): void;
-  /** Takes a message back (null = too late: it is on its way or there). */
-  remove(clientId: string): OutgoingMessage | null;
+  /**
+   * Takes a message back. Null = too late: it is on its way, there, or a try was cut and the Mac may have it. (Given back then, the same
+   * words sent again would arrive twice.) `anyway` = the caller has another copy under the same id.
+   */
+  remove(clientId: string, anyway?: boolean): OutgoingMessage | null;
   /** Its row is in the thread: the bubble can go. */
   shown(clientId: string): void;
   /** Connected (again), or something changed: every waiting message is tried now. */
@@ -399,9 +402,10 @@ export function createSendQueue(link: SendLink, o: { key: string; now?: () => nu
       stopWait(m.chatId);
       void run(m.chatId);
     },
-    remove(clientId) {
+    remove(clientId, anyway = false) {
       const m = find(clientId);
       if (!m || m.state === 'sending' || m.state === 'sent') return null;
+      if (m.state === 'queued' && m.triedAt !== undefined && !anyway) return null;
       put(items.filter((x) => x.clientId !== clientId));
       return m;
     },
