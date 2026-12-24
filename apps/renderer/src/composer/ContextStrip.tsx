@@ -83,7 +83,7 @@ function PlaceLine() {
 
 /**
  * A started chat's branch, after its title: a press copies the name. A chat that works in its own copy shows the project's branch (never the copy's
- * internal name) and offers to bring its changes in. No git: nothing.
+ * internal name) and offers to bring its changes in; copying gives the branch the chat commits on, named in its menu row. No git: nothing.
  */
 export function HeaderBranch({ sessionId, compact, className }: { sessionId: string; compact: boolean; className?: string | undefined }) {
   const client = useClient();
@@ -95,7 +95,8 @@ export function HeaderBranch({ sessionId, compact, className }: { sessionId: str
   const visible = ownCopy || !branchName ? projectBranch : branchName;
   if (!visible) return null;
   const chip = branchChipText(shortBranch(visible), ownCopy);
-  const copy = (): void => void copyText(visible, 'Branch');
+  const commitsOn = branchName ?? visible;
+  const copy = (): void => void copyText(commitsOn, 'Branch');
   const bring = (asUncommitted = false): void => {
     void client.call('worktree.bringIn', { id: sessionId, ...(asUncommitted ? { asUncommitted: true } : {}) }).then((out) => {
       const safe = (message: string) => (ownCopy && branchName && message.includes(branchName) ? CHAT_SURFACE.copy.couldNot : message);
@@ -120,7 +121,7 @@ export function HeaderBranch({ sessionId, compact, className }: { sessionId: str
     );
   }
   const entries: MenuEntry[] = [
-    { kind: 'item', id: 'copy-branch', label: COMPOSER.copyBranch, icon: GitBranch, onSelect: copy },
+    { kind: 'item', id: 'copy-branch', label: COMPOSER.copyBranch, icon: GitBranch, description: commitsOn, onSelect: copy },
     { kind: 'item', id: 'bring', label: CHAT_SURFACE.copy.bring, onSelect: () => bring() },
   ];
   return (
