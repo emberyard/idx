@@ -55,6 +55,7 @@ function CalmTurnImpl({ item, sessionId, live, row, reveal = false, onRevealed }
         )}
         {failed}
         {cost && !item.running ? <span data-turn-cost>{` \u00b7 ${cost}`}</span> : null}
+        {item.modelNote ? <span data-model-moved>{` \u00b7 ${item.modelNote}`}</span> : null}
       </span>
       {exp ? (
         <Tooltip label={expectedTitle}>
