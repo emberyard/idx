@@ -1,22 +1,20 @@
-import { APP_MEMORY } from '#config';
-import { BookOpen, CircleAlert, FileText, MessageSquare, SearchX } from 'lucide-react';
+import { APP_MEMORY, WORKING_RULES } from '#config';
+import { BookOpen, CircleAlert, FileText, SearchX } from 'lucide-react';
 import { type ReactNode, useEffect, useState } from 'react';
-import type { AppMemoryFileRow, AppMemoryImportRow, AppMemoryItem, Message } from '../host/rpc';
+import type { AppMemoryFileRow, AppMemoryImportRow, AppMemoryItem } from '../host/rpc';
 import { errorMessage, useAsync } from '../lib/useAsync';
 import { usePageColumn } from '../shell/pageFrame';
 import { useActions, useClient, useIdx } from '../store/context';
-import { Button, Check, Dialog, DialogFooter, EmptyState, Input, Notice, PageHeader, Row, Segmented, Switch } from '../ui';
+import { Button, Check, Dialog, DialogFooter, EmptyState, Input, Notice, PageHeader, Segmented, Switch } from '../ui';
 import { Textarea } from '../ui/Textarea';
 
-/** Notes the app keeps, at two levels, plus the files and chats of the project in front. */
+/** What agents are told: the notes the app keeps, at two levels, and the instruction and memory files. ticket 1950: chats are read in All chats. */
 export function MemoryPage() {
   const actions = useActions();
   const client = useClient();
   const scope = useIdx((s) => s.memoryScope);
-  const projectId = useIdx((s) => s.activeProjectId);
+  const projectId = useIdx((s) => s.memoryProject ?? s.activeProjectId);
   const tick = useIdx((s) => s.memoryTick);
-  const sessions = useIdx((s) => s.sessions);
-  const messages = useIdx((s) => s.messages);
   const [query, setQuery] = useState('');
   const { ref, max } = usePageColumn<HTMLDivElement>();
   const page = useAsync(async () => {
@@ -31,9 +29,6 @@ export function MemoryPage() {
   const data = page.data;
   const notes = (data?.items ?? []).filter((i) => i.kind === 'note');
   const decisions = (data?.items ?? []).filter((i) => i.kind === 'decision');
-  const chats = Object.values(sessions).filter((s) => scope === 'project' && projectId && s.projectId === projectId && !s.archived)
-    .sort((a, b) => b.lastEventAt - a.lastEventAt);
-  const said = chats.map((c) => ({ id: c.id, title: c.title, line: lastSaid(messages[c.id], c.preview) })).filter((c) => c.line);
   const blocked = data?.error ?? (page.status === 'error' ? page.error : null);
 
   return (
@@ -43,10 +38,11 @@ export function MemoryPage() {
           <PageHeader testId="memory-header" title={APP_MEMORY.copy.pageTitle}
             description={`${scope === 'project' ? APP_MEMORY.copy.projectHelp : APP_MEMORY.copy.youHelp} ${APP_MEMORY.copy.pageIntro}`}
             actions={<>
-            <Segmented label={APP_MEMORY.copy.pageTitle} size="sm" value={scope === 'project' ? 'project' : 'you'} onValueChange={(v) => actions.openMemory(v)} options={[
+            <Segmented label={APP_MEMORY.copy.pageTitle} size="sm" value={scope === 'project' ? 'project' : 'you'} onValueChange={(v) => actions.openMemory(v, projectId ?? undefined)} options={[
               { value: 'you', label: APP_MEMORY.scope.you },
               { value: 'project', label: APP_MEMORY.scope.project },
             ]} />
+            <Button size="sm" variant="quiet" data-testid="memory-rules" onClick={() => actions.openSettings('rules')}>{WORKING_RULES.section}</Button>
             <Input size="sm" data-testid="memory-search" aria-label={APP_MEMORY.copy.search} placeholder={APP_MEMORY.copy.search} value={query} onChange={(e) => setQuery(e.target.value)} className="max-w-xs" />
             <Button size="sm" data-testid="memory-add" onClick={() => actions.openRemember({
               text: '', sessionId: '', messageId: null, projectId, agent: null, title: null, scope: scope === 'project' && projectId ? 'project' : 'you',
@@ -71,22 +67,6 @@ export function MemoryPage() {
               {(data?.instructions.length ?? 0) > 0 ? (
                 <Section title={APP_MEMORY.copy.instructions} help={APP_MEMORY.copy.instructionsHelp}>
                   {data!.instructions.map((row) => <FileRow key={`${row.scope}:${row.path}`} row={row} />)}
-                </Section>
-              ) : null}
-              {scope === 'project' && projectId ? (
-                <Section title={APP_MEMORY.copy.pastChats} help={null}>
-                  {chats.length === 0 ? <div className="px-4 py-1"><EmptyState compact icon={MessageSquare} title={APP_MEMORY.copy.pastEmpty} /></div> : chats.map((c) => (
-                    <Row key={c.id} size="lg" title={c.title} {...(c.preview ? { description: c.preview } : {})} onClick={() => void actions.openChat(projectId, c.id)}
-                      className="border-b border-border last:border-b-0" controlProps={{ className: 'rounded-none px-4 py-2' }} />
-                  ))}
-                </Section>
-              ) : null}
-              {scope === 'project' && projectId ? (
-                <Section title={APP_MEMORY.copy.outputs} help={null}>
-                  {said.length === 0 ? <div className="px-4 py-1"><EmptyState compact icon={FileText} title={APP_MEMORY.copy.outputsEmpty} /></div> : said.map((c) => (
-                    <Row key={c.id} size="lg" title={c.title} {...(c.line ? { description: c.line } : {})} onClick={() => void actions.openChat(projectId, c.id)}
-                      className="border-b border-border last:border-b-0" controlProps={{ className: 'rounded-none px-4 py-2' }} />
-                  ))}
                 </Section>
               ) : null}
               <Section title={APP_MEMORY.copy.imports} help={APP_MEMORY.copy.importsHelp}>
@@ -120,20 +100,6 @@ function agentsLabel(agents: AppMemoryItem['agents']): string {
   if (agents === 'all') return APP_MEMORY.copy.everyAgent;
   if (agents.length === 0) return APP_MEMORY.copy.noAgents;
   return APP_MEMORY.copy.someAgents(agents.map((id) => APP_MEMORY.agentName[id] ?? id).join(', '));
-}
-
-function lastSaid(list: Message[] | undefined, preview: string | undefined): string | null {
-  if (list) {
-    for (let i = list.length - 1; i >= 0; i--) {
-      const message = list[i];
-      if (!message || message.role !== 'assistant') continue;
-      const text = message.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n').trim();
-      const line = text.split('\n').map((s) => s.trim()).filter(Boolean).at(-1);
-      if (line) return line;
-    }
-  }
-  const cut = preview?.trim();
-  return cut ? cut : null;
 }
 
 function NoteRow({ item }: { item: AppMemoryItem }) {

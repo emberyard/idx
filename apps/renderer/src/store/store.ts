@@ -194,6 +194,8 @@ export interface IdxState {
   activityRegion: 'time' | null;
   /** Which level of the memory page is showing. */
   memoryScope: 'you' | 'project';
+  /** ticket 1950: the project whose memory was asked for (a project's page); null = the project in front. */
+  memoryProject: string | null;
   /** The note dialog. Null while it is closed. */
   remember: RememberDraft | null;
   /** Bumped after a save so the memory page reads again. */
@@ -369,6 +371,7 @@ export function createIdxStore(windowId: string, init: Partial<IdxState> = {}): 
     settingsReturn: null,
     activityRegion: null,
     memoryScope: 'you',
+    memoryProject: null,
     remember: null,
     memoryTick: 0,
     paletteOpen: false,

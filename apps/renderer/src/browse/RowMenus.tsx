@@ -1,5 +1,7 @@
 import { DANGER_DIALOGS, LIMIT_CONTINUE, OUTPUTS, PROJECTS_PAGE } from '#config';
+import { WORKTREE_TASK } from '@idx/protocol/config-worktree';
 import { LimitOrderDialog } from './LimitOrder';
+import { CopyIncludeDialog } from '../projects/CopyInclude';
 import { folderShown } from '@idx/protocol/config';
 import { FolderOpen, MessageSquare, Trash2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
@@ -52,6 +54,7 @@ export function ProjectManageMenu({ project, onAllChats, onRename }: { project: 
   const [restart, setRestart] = useState<RestartChoice>('follow');
   const [hit, setHit] = useState<HitChoice>('follow');
   const [orderOpen, setOrderOpen] = useState(false);
+  const [copyOpen, setCopyOpen] = useState(false);
   const [removing, setRemoving] = useState(false);
   const name = projectLabel(project);
   const sandbox = isSandbox(project);
@@ -101,6 +104,7 @@ export function ProjectManageMenu({ project, onAllChats, onRename }: { project: 
         { kind: 'item', id: 'hit-auto', label: LIMIT_CONTINUE.auto, checked: hit === 'auto', onSelect: () => chooseHit('auto') },
       ] },
     { kind: 'item', id: 'fallback-order', label: LIMIT_CONTINUE.projectOrder, onSelect: () => setOrderOpen(true) },
+    { kind: 'item', id: 'copy-include', label: WORKTREE_TASK.seed.includeMenu, onSelect: () => setCopyOpen(true) },
     { kind: 'item', id: 'reveal', label: PROJECTS_PAGE.reveal, icon: FolderOpen, onSelect: () => void preload().revealInFinder(project.path) },
     { kind: 'item', id: 'remove', label: sandbox ? PROJECTS_PAGE.deleteSandbox : PROJECTS_PAGE.removeFromList, icon: Trash2, destructive: true, onSelect: () => setRemoving(true) },
   ] : [];
@@ -110,6 +114,7 @@ export function ProjectManageMenu({ project, onAllChats, onRename }: { project: 
         trigger={(p) => <IconButton {...p} label={`Project actions: ${name}`} size="xs" variant="quiet" data-row-menu><MoreIcon /></IconButton>} />
       {removing ? <RemoveDialog project={project} onClose={() => setRemoving(false)} /> : null}
       {orderOpen ? <LimitOrderDialog projectId={project.id} onClose={() => setOrderOpen(false)} /> : null}
+      {copyOpen ? <CopyIncludeDialog projectId={project.id} onClose={() => setCopyOpen(false)} /> : null}
     </>
   );
 }
