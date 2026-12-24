@@ -290,7 +290,7 @@ function Changes({ projectId }: { projectId: string }) {
     try {
       const res = await client.call('session.revert', {
         sessionId, messageId: turnId, path: fm.file.path,
-        ...(hunk ? { hunk: hunk.index } : {}), ...(hash ? { hunkHash: hash } : {}), ...(scope === 'commit' ? { scope: 'commit' as const } : {}),
+        ...(hunk ? { hunk: hunk.index } : {}), ...(hash ? { hunkHash: hash } : {}), ...(scope === 'commit' ? { scope: 'commit' as const, ...(!hunk && fm.file.nowHash ? { nowHash: fm.file.nowHash } : {}) } : {}),
       });
       const info: RevertInfo = { undoToken: res.undoToken ?? null, file: !hunk };
       markReverted(sessionId, turnId, fm.path, true);

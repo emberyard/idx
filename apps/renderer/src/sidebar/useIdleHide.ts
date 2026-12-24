@@ -38,7 +38,7 @@ export function buildIdleFacts(st: IdleSlices, o: { now: number; hours: number |
     now: o.now, idleMs: idleMsOf(o.hours), quietMs: quietMsOf(o.days), busy: o.busy,
     front: frontSessionIds(st),
     waiting: new Set(waitingChats(st).map((w) => w.sessionId)),
-    unread: new Set(st.attention.filter((a) => a.kind === 'done').map((a) => a.sessionId)),
+    unread: new Set(st.attention.filter((a) => a.kind === 'done' && !a.seen).map((a) => a.sessionId)),
     kept: keptIn,
     draft: (id) => {
       const hit = draftCache.get(id);

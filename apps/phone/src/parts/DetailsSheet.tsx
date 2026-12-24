@@ -51,7 +51,7 @@ export function DetailsSheet({ id, online, onClose }: { id: string; online: bool
               ) : outputs === 0 ? <Notice data-testid="details-empty">{D.noOutputs}</Notice> : (
                 <div data-testid="details-outputs">
                   {v.pictures.length > 0 ? <><h3 className="det-sub">{D.pictures}</h3><ul className="det-files">{v.pictures.map((p) => <li key={p} className="det-file"><PathCell path={p} /></li>)}</ul></> : null}
-                  {v.checks.length > 0 ? <><h3 className="det-sub">{D.checks}</h3><ul className="det-files">{v.checks.map((c) => <li key={c.id} className="det-file"><span className="det-path">{c.label}</span><span aria-hidden>{c.ok ? '✓' : '✗'}</span></li>)}</ul></> : null}
+                  {v.checks.length > 0 ? <><h3 className="det-sub">{D.checks}</h3><ul className="det-files">{v.checks.map((c) => <li key={c.id} className="det-file"><span className="det-path">{c.label}</span><span aria-hidden>{c.ok === null ? '–' : c.ok ? '✓' : '✗'}</span></li>)}</ul></> : null}
                 </div>
               )}
       </div>

@@ -191,6 +191,7 @@
     "./name-hint": { "@idx/source": "./src/name-hint.ts", "types": "./dist/name-hint.d.ts", "default": "./dist/name-hint.js" },
     "./nightly-label": { "@idx/source": "./src/nightly-label.ts", "types": "./dist/nightly-label.d.ts", "default": "./dist/nightly-label.js" },
     "./spoken": { "@idx/source": "./src/spoken.ts", "types": "./dist/spoken.d.ts", "default": "./dist/spoken.js" },
+    "./check-runs": { "@idx/source": "./src/check-runs.ts", "types": "./dist/check-runs.d.ts", "default": "./dist/check-runs.js" },
     "./tool-failure": { "@idx/source": "./src/tool-failure.ts", "types": "./dist/tool-failure.d.ts", "default": "./dist/tool-failure.js" },
     "./checklist": { "@idx/source": "./src/checklist.ts", "types": "./dist/checklist.d.ts", "default": "./dist/checklist.js" },
     "./scheduled": { "@idx/source": "./src/scheduled.ts", "types": "./dist/scheduled.d.ts", "default": "./dist/scheduled.js" },

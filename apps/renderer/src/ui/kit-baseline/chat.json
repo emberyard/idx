@@ -1,7 +1,4 @@
 {
-  "chat/ChatHeaderMeter.tsx": {
-    "hand-meter": 1
-  },
   "chat/ChatStatusPill.tsx": {
     "hand-chip": 1
   },
@@ -21,9 +18,6 @@
   },
   "chat/Markdown.tsx": {
     "native-title": 2
-  },
-  "chat/ModeChip.tsx": {
-    "hand-chip": 1
   },
   "chat/PromptRail.tsx": {
     "raw-button": 1

@@ -6,24 +6,6 @@
     "reason": "Account choice rows carry brand art and a full-width hit target. Radio would force the 16 px disc and restyle the wizard."
   },
   {
-    "path": "apps/renderer/src/accounts/PlanUsageChip.tsx",
-    "what": "button",
-    "count": 1,
-    "reason": "The usage chip is the popover anchor. Its box is the chip, not a Button."
-  },
-  {
-    "path": "apps/renderer/src/activity/ScheduledRegion.tsx",
-    "what": "button",
-    "count": 1,
-    "reason": "The schedule row opens the chat. It is a two-line list row, not a labelled Button."
-  },
-  {
-    "path": "apps/renderer/src/browse/Browser.tsx",
-    "what": "button",
-    "count": 2,
-    "reason": "Project and chat rows are full-width list hits with their own keyboard. The search box is SearchField."
-  },
-  {
     "path": "apps/renderer/src/chat/CodeBlock.tsx",
     "what": "button",
     "count": 1,
@@ -198,12 +180,6 @@
     "reason": "The advanced section toggle sits in a settings row beside its value."
   },
   {
-    "path": "apps/renderer/src/shell/ProjectStrip.tsx",
-    "what": "button",
-    "count": 1,
-    "reason": "Project tabs in the top strip carry close and drag. Tabs does not."
-  },
-  {
     "path": "apps/renderer/src/terminal/TerminalView.tsx",
     "what": "button",
     "count": 3,
@@ -214,17 +190,5 @@
     "what": "button",
     "count": 3,
     "reason": "The usage bar, the quiet fold and the other-accounts row are meters, not Buttons."
-  },
-  {
-    "path": "apps/renderer/src/usage/UsageStrip.tsx",
-    "what": "button",
-    "count": 1,
-    "reason": "The usage strip is the popover anchor along the window edge."
-  },
-  {
-    "path": "apps/renderer/src/usage/SidebarUsage.tsx",
-    "what": "button",
-    "count": 1,
-    "reason": "The sidebar footer's usage preview is a meter (mark, account, percent and bar on two lines) that opens the usage popover, not a Button."
   }
 ]

@@ -7,6 +7,7 @@ import { parseParked, usePrefs } from '../theme/prefs';
 import { useToasts } from '../ui/Toast';
 import { keepIds, resetKept } from './listKeep';
 import { parkCandidates, parkChats, parkManyWithUndo, parkWithUndo, toUnpark } from './park';
+import { BackgroundEngines } from '../app/BackgroundEngines';
 import { Sidebar } from './Sidebar';
 
 /** ticket 617: park ("Done with this"), its automatic return, the bulk dialog and the window-life keep set. */
@@ -87,7 +88,7 @@ describe('park undo (IDX-1196)', () => {
 describe('park in the sidebar', () => {
   it('a chat parked by an older build is listed like any other (no put-away fold) and Bring back clears its flag; no menu offers Put away', async () => {
     const sessions = { a: s('a', { createdAt: now - 1000 }), b: s('b', { createdAt: now - 2000 }), c: s('c', { createdAt: now - 3000 }) };
-    const { user, client } = renderWithIdx(<Sidebar />, { state: state(sessions) });
+    const { user, client } = renderWithIdx(<><BackgroundEngines /><Sidebar /></>, { state: state(sessions) });
     expect(rows()).toEqual(['a', 'b', 'c']);
     fireEvent.contextMenu(screen.getByRole('button', { name: /Chat b/ }));
     await user.click(screen.getByRole('menuitem', { name: /^All actions/ }));
@@ -107,7 +108,7 @@ describe('park in the sidebar', () => {
 
   it('a working chat has no Put away either, and a chat that waits on you keeps its row with the amber dot', () => {
     const sessions = { a: s('a', { status: 'working' }), b: s('b', { status: 'needs_you' }) };
-    renderWithIdx(<Sidebar />, { state: state(sessions, { attention: [makeAttention({ sessionId: 'b', projectId: 'p1', kind: 'permission' })] }) });
+    renderWithIdx(<><BackgroundEngines /><Sidebar /></>, { state: state(sessions, { attention: [makeAttention({ sessionId: 'b', projectId: 'p1', kind: 'permission' })] }) });
     fireEvent.contextMenu(screen.getAllByRole('button', { name: /Chat a/ }).find((x) => x.parentElement?.hasAttribute('data-chat-row'))!);
     expect(screen.queryByRole('menuitem', { name: PUT_AWAY.copy.back })).toBeNull(); // nothing to bring back; Archive is the one way out
     fireEvent.keyDown(screen.getByRole('menu', { name: 'Chat actions' }), { key: 'Escape' });
@@ -118,7 +119,7 @@ describe('park in the sidebar', () => {
   it('a parked chat that starts working is unparked for good', () => {
     usePrefs.getState().update({ parked: { b: now } });
     const sessions = { a: s('a', { createdAt: now - 1000 }), b: s('b', { createdAt: now - 2000 }) };
-    const { store } = renderWithIdx(<Sidebar />, { state: state(sessions) });
+    const { store } = renderWithIdx(<><BackgroundEngines /><Sidebar /></>, { state: state(sessions) });
     expect(rows()).toEqual(['a', 'b']);
     act(() => store.setState((st) => ({ sessions: { ...st.sessions, b: { ...st.sessions.b!, status: 'working' } } })));
     expect(usePrefs.getState().parked.b).toBeUndefined();
@@ -128,7 +129,7 @@ describe('park in the sidebar', () => {
 
   it('Archive chats not used for…: a preview with the count, then archive with one Undo; nothing is put away', async () => {
     const sessions = { a: s('a', { lastEventAt: now, createdAt: now }), b: s('b', { lastEventAt: now - 10 * DAY_MS, createdAt: now - 10 * DAY_MS }), c: s('c', { lastEventAt: now - 40 * DAY_MS, createdAt: now - 40 * DAY_MS }) };
-    const { user, client } = renderWithIdx(<Sidebar />, { state: state(sessions) });
+    const { user, client } = renderWithIdx(<><BackgroundEngines /><Sidebar /></>, { state: state(sessions) });
     await user.click(screen.getByRole('button', { name: 'Project list options' }));
     await user.click(screen.getByRole('menuitem', { name: CHAT_LIST.copy.parkBulk }));
     const dialog = screen.getByRole('dialog', { name: CHAT_LIST.copy.parkTitle });

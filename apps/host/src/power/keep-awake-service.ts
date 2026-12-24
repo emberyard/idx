@@ -7,6 +7,8 @@ export interface KeepAwakeDeps {
   chatsWorking(): number;
   /** Background jobs IDX tracks that are running right now. */
   jobsRunning(): number;
+  /** Carry-ons and wakes that are due later (absent = none): the Mac must not sleep through them. */
+  waiting?: (() => number) | undefined;
   broadcast(event: 'power.keepAwake', payload: KeepAwakeWork): void;
   /** IDX-1265: is this chat still there (a deleted chat stops holding the Mac awake). Absent = every id counts. */
   chatExists?: ((id: string) => boolean) | undefined;
@@ -19,7 +21,7 @@ export interface KeepAwakeDeps {
 }
 
 const sameWork = (a: KeepAwakeWork, b: KeepAwakeWork): boolean =>
-  a.chats === b.chats && a.jobs === b.jobs && a.mode === b.mode && (a.held ?? 0) === (b.held ?? 0) && (a.phone === true) === (b.phone === true);
+  a.chats === b.chats && a.jobs === b.jobs && (a.waiting ?? 0) === (b.waiting ?? 0) && a.mode === b.mode && (a.held ?? 0) === (b.held ?? 0) && (a.phone === true) === (b.phone === true);
 
 /**
  * IDX-699: the host DECIDES whether work is running; desktop main only applies the power blocker. This tells main (event
@@ -35,12 +37,12 @@ export class KeepAwakeService {
   constructor(private readonly d: KeepAwakeDeps) {}
 
   snapshot(): KeepAwakeWork {
-    let chats = 0; let jobs = 0;
-    try { chats = this.d.chatsWorking(); jobs = this.d.jobsRunning(); } catch (err) { this.d.log(`keep-awake count failed: ${String(err)}`); }
+    let chats = 0; let jobs = 0; let waiting = 0;
+    try { chats = this.d.chatsWorking(); jobs = this.d.jobsRunning(); waiting = this.d.waiting?.() ?? 0; } catch (err) { this.d.log(`keep-awake count failed: ${String(err)}`); }
     const held = this.heldIds().length;
     let phone = false;
     try { phone = this.d.phoneReach?.() === true; } catch (err) { this.d.log(`keep-awake phone check failed: ${String(err)}`); }
-    return { chats, jobs, mode: this.d.mode() ?? KEEP_AWAKE.defaultMode, ...(held > 0 ? { held } : {}), ...(phone ? { phone } : {}) };
+    return { chats, jobs, ...(waiting > 0 ? { waiting } : {}), mode: this.d.mode() ?? KEEP_AWAKE.defaultMode, ...(held > 0 ? { held } : {}), ...(phone ? { phone } : {}) };
   }
 
   /** The chats held awake that still exist. */
@@ -71,7 +73,7 @@ export class KeepAwakeService {
       this.refresh();
       // Heartbeat: while work runs, repeat the answer even when nothing changed.
       const now = this.last;
-      if (before && now && (now.chats + now.jobs + (now.held ?? 0) > 0 || now.phone === true) && sameWork(before, now)) this.d.broadcast('power.keepAwake', now);
+      if (before && now && (now.chats + now.jobs + (now.waiting ?? 0) + (now.held ?? 0) > 0 || now.phone === true) && sameWork(before, now)) this.d.broadcast('power.keepAwake', now);
     };
     this.timer = (this.d.setInterval ?? ((fn: () => void, ms: number) => { const t = setInterval(fn, ms); (t as { unref?: () => void }).unref?.(); return t; }))(tick, KEEP_AWAKE.pollMs);
     this.refresh();

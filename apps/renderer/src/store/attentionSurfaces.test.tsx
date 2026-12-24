@@ -1,20 +1,16 @@
-import { act, renderHook, screen, waitFor, within } from '@testing-library/react';
+import { act, renderHook, screen, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { useNeedsYouSurfaces } from '../app/useNeedsYouSurfaces';
 import { SettingsNav } from '../settings/SettingsNav';
 import { SettingsView } from '../settings/SettingsView';
-import { ProjectStrip } from '../shell/ProjectStrip';
 import { createFakeHost } from '../test/fakeHost';
 import { makeAttention, makeProject, makeSession } from '../test/fixtures';
 import { getPreloadMock as pm } from '../test/preloadMock';
-import { installResizeObserver } from '../test/resizeObserver';
 import { renderWithIdx } from '../test/render';
 import { needsYouByProject, needsYouList } from './attention';
 import { IdxProvider } from './context';
 import { createIdxStore } from './store';
-import type { Finding } from './observer';
-import { useObserverStore } from './observerStore';
 import { waitingChats } from './needsYou';
 import { windowTitle } from './selectors';
 
@@ -53,14 +49,6 @@ describe('ticket 636 attention surfaces read the one Needs you list', () => {
     expect(needsYouList(waitingChats(s))).toHaveLength(1);
   });
 
-  it('project tabs: no amber dot (ticket 1183, RM-24), and no spinner or check on any tab', () => {
-    installResizeObserver();
-    renderWithIdx(<ProjectStrip />, { state: seed() });
-    // ticket 652: unread replies roll up as the ink dot (never a spinner or check); needs you stays one quiet number.
-    const marks = screen.getByRole('tablist').querySelectorAll('[data-glyph]:not([data-glyph="unread"])');
-    expect(marks).toHaveLength(0);
-    expect(within(screen.getByRole('tab', { name: /proj-7/ })).queryByRole('img', { name: '1 needs you' })).toBeNull();
-  });
 
   it('Dock badge: the window reports exactly the Needs you chat ids to main, and again when the list changes', async () => {
     const report = pm().reportNeedsYou as ReturnType<typeof vi.fn>;
@@ -69,10 +57,6 @@ describe('ticket 636 attention surfaces read the one Needs you list', () => {
     await waitFor(() => expect(report).toHaveBeenLastCalledWith(['ask']));
     act(() => store.setState({ attention: store.getState().attention.filter((a) => a.kind === 'done'), sessions: { ...store.getState().sessions, ask: { ...store.getState().sessions['ask']!, status: 'idle' } } })); // IDX-1159: the request is answered, so the chat's status moves on too
     await waitFor(() => expect(report).toHaveBeenLastCalledWith([]));
-    // ticket 822: an Observer finding (Failing) is not something to act on: the Dock badge list stays empty.
-    act(() => useObserverStore.getState().set(new Map([['c60', [{ rule: 'loop', sessionId: 'c60', since: 2, from: 1, text: 'Failing' } satisfies Finding]]])));
-    await waitFor(() => expect(report).toHaveBeenLastCalledWith([]));
-    act(() => useObserverStore.getState().set(new Map()));
   });
 
   it('hook returns the same list it reports', () => {

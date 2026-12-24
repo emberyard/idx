@@ -122,6 +122,10 @@ export const OutputPreview = z.object({
   missing: z.boolean().optional(),
   sourceGone: z.boolean(),
   note: z.string().optional(),
+  /** ticket 1918: only the start of the file is in `text`. */
+  cut: z.boolean().optional(),
+  /** ticket 1918: the message of the chat that made the file. */
+  madeBy: z.object({ messageId: Id, ts: z.number() }).optional(),
 });
 export type OutputPreview = z.output<typeof OutputPreview>;
 
@@ -187,6 +191,8 @@ export const SnapshotPlan = z.object({
   files: z.array(z.object({
     path: z.string(), effect: z.enum(['restore', 'revert', 'remove']), add: z.number().int().nonnegative(), del: z.number().int().nonnegative(), binary: z.boolean(),
     status: z.enum(['ready', 'changed']), changedBy: SnapshotChangedBy.optional(),
+    /** ticket 1918: not written by this chat's own edit tools in the turn (a command, another chat or you): left unticked. */
+    unsure: z.boolean().optional(),
   })),
   /** On disk but not snapshotted (too big, ignored): left as they are. */
   skipped: z.array(z.string()),
@@ -692,6 +698,7 @@ export const methods = {
       permissionMode: PermissionMode.optional(),
       chatOptions: ChatOptions.optional(),
       asPicked: z.boolean().optional(),
+      replaces: z.boolean().optional(),
     }).strict(),
     result: z.object({
       session: Session,
@@ -734,7 +741,8 @@ export const methods = {
   'draft.editDiscard': { params: z.object({ id: z.string() }), result: Ok },
   /** IDX-357: stop a running `!` command (its whole process group). */
   'session.stopShell': { params: z.object({ id: Id, messageId: Id }), result: Ok },
-  'session.interrupt': { params: ById.extend({ redirect: z.boolean().optional() }), result: Ok },
+  /** `everything` = background agents stop too (the phone, a coordinator); the Mac's own Stop leaves them, each with its own Stop. */
+  'session.interrupt': { params: ById.extend({ redirect: z.boolean().optional(), everything: z.boolean().optional() }), result: Ok },
   /** IDX-63: withdraw a queued message (cancel, or take it back to edit). `cancelled: false` = already delivered. */
   /**
    * IDX-422: Continue on a chat marked "Interrupted by restart". Clears the mark first (so the note can only be sent once), then
@@ -1007,6 +1015,8 @@ export const methods = {
   'session.revert': {
     params: z.object({
       sessionId: Id, messageId: Id, path: z.string().min(1), hunk: z.number().int().nonnegative().optional(),
+      /** ticket 1918: `FileDiff.nowHash` of the diff on screen. */
+      nowHash: z.string().optional(),
       /** IDX-1166: `turn` (default) = against the turn's copies; `commit` = against HEAD in the chat's folder (`messageId` is then ignored: pass the latest turn's). */
       scope: z.enum(['turn', 'commit']).optional(),
       /** IDX-1166: the hunk's `FileDiff.hunkHashes` entry; refused (Conflict) when the diff changed since the owner saw it. */
@@ -1157,6 +1167,8 @@ export const methods = {
   'attention.list': { params: Empty, result: z.array(Attention) },
   'attention.dismiss': { params: z.object({ sessionId: Id }), result: Ok },
   /** ticket 1879: give a quiet chat its New reply mark again. Refused (nothing changes) for a chat that works or waits on the person. */
+  /** ticket 1918: the finished reply was in front of the person: the unread mark goes, the result stays to review. */
+  'attention.seen': { params: z.object({ sessionId: Id }), result: Ok },
   'attention.markUnread': { params: z.object({ sessionId: Id }), result: Ok },
   /** IDX-729 (Labs ▸ Orchestration): child chats under a main chat. `board` is read-only; `delegate` starts or queues one child (or asks first); `stop` ends one child; `collect` returns the stored result. */
   'orchestration.board': { params: z.object({ mainId: Id }), result: OrchBoard },
@@ -1441,6 +1453,8 @@ export const methods = {
   'time.summary': { params: TimeSummaryParams, result: TimeSummary },
   /** IDX-732: one chat's totals over everything recorded (the chat header tooltip line). */
   /** ticket 506: the Supervisor's current flags per working chat, looked at now. */
+  /** "Wait" on a silent chat: not called silent again for `SUPERVISOR.waitMs`. */
+  'supervisor.wait': { params: z.object({ sessionId: Id }), result: Ok },
   'supervisor.list': { params: Empty, result: SupervisorList },
   /** IDX-1604: Run watch. ONE list of everything the app started that runs now, with the five rules' flags. Bounded; never scans more than what is live. */
   'running.list': { params: Empty, result: RunList },

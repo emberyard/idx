@@ -223,11 +223,11 @@ export function ChatScreen({ id }: { id: string }) {
     void loadResult(conn, id, v2On);
   }, [conn, id, online, status, v2On]);
 
-  // IDX-624 S2: a finished reply read here is read: the New reply mark goes on the phone and on the Mac (the same attention item).
-  const unread = usePhone((s) => s.attention.some((a) => a.sessionId === id && a.kind === 'done'));
+  // IDX-624 S2: a finished reply read here is read: the New reply mark goes on the phone and on the Mac. ticket 1918: it stays to review.
+  const unread = usePhone((s) => s.attention.some((a) => a.sessionId === id && a.kind === 'done' && !a.seen));
   useEffect(() => {
     if (!online || !unread) return undefined;
-    const mark = () => { if (document.visibilityState === 'visible') void conn.call('attention.dismiss', { sessionId: id }).catch(() => undefined); };
+    const mark = () => { if (document.visibilityState === 'visible') void conn.call('attention.seen', { sessionId: id }).catch(() => undefined); };
     mark();
     document.addEventListener('visibilitychange', mark);
     return () => document.removeEventListener('visibilitychange', mark);

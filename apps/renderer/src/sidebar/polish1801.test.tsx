@@ -1,7 +1,6 @@
-import { cleanup, screen, within } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { GLOSSARY, SIDEBAR_COLUMN, SIDEBAR_NAV } from '#config';
-import { ProjectManageMenu, ProjectRowMenu } from '../browse/RowMenus';
 import { makeProject } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { RowEnd } from './RowEnd';
@@ -48,23 +47,6 @@ describe('ticket 1801: the collapsed rail tells projects apart', () => {
   });
 });
 
-describe('ticket 1801: one project menu', () => {
-  const project = makeProject({ id: 'p9', name: 'site', kind: 'repo', path: '/a/site' });
-  const names = async (ui: React.ReactElement, trigger: RegExp) => {
-    const { user } = renderWithIdx(ui, { state: { projects: { p9: project } } });
-    await user.click(screen.getByRole('button', { name: trigger }));
-    return screen.findAllByRole('menuitem').then((r) => r.map((x) => x.textContent ?? ''));
-  };
-  it('the Projects page menu lists every row of the shared project menu, spelled the same', async () => {
-    const shared = await names(<ProjectRowMenu project={project} />, /^Project actions/);
-    cleanup();
-    const page = await names(<ProjectManageMenu project={project} onAllChats={() => undefined} onRename={() => undefined} />, /^Project actions/);
-    // Rename is the shared "Rename project…" (not "Rename…"), and the page keeps its own list-only rows after the shared ones.
-    expect(page.some((t) => t.startsWith('Rename project'))).toBe(true);
-    expect(page.some((t) => t === 'Rename…')).toBe(false);
-    for (const t of shared.filter((x) => !x.startsWith('Rename project'))) expect(page).toContain(t);
-  });
-});
 
 describe('ticket 1801: the empty-project row', () => {
   it('says New chat, nothing more, in the shared words', () => {

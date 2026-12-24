@@ -1,9 +1,8 @@
-import { act, screen, within } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { makeAttention, makeProject, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { Sidebar } from '../sidebar/Sidebar';
-import { ProjectStrip } from '../shell/ProjectStrip';
 
 vi.mock('shiki', () => ({ createCssVariablesTheme: () => ({}), codeToHtml: async (c: string) => `<pre>${c}</pre>` }));
 
@@ -23,13 +22,5 @@ describe('the shell on Home (IDX-25)', () => {
     expect(within(nav).getByTestId('nav-inbox')).toBeInTheDocument();
     expect(within(nav).queryByRole('button', { name: 'Board' })).toBeNull();
     expect(within(nav).getByRole('button', { name: 'Settings' })).toBeInTheDocument();
-  });
-  it('the strip keeps every tab and shows none active', () => {
-    const { store } = renderWithIdx(<ProjectStrip />, { state: { activeProjectId: 'p1', windowProjectIds: ['p1', 'p2'], projects } });
-    expect(screen.getByRole('tab', { name: /idx/ })).toHaveAttribute('aria-selected', 'true');
-    act(() => { store.setState({ activeProjectId: null }); });
-    const tabs = screen.getAllByRole('tab');
-    expect(tabs).toHaveLength(2);
-    for (const t of tabs) expect(t).toHaveAttribute('aria-selected', 'false');
   });
 });

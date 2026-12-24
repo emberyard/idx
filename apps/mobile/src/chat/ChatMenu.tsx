@@ -143,7 +143,7 @@ export function DetailsSheet({ id, conn, online, visible, onClose }: { id: strin
                   {v.pictures.length > 0 ? <T style={[TYPE.metaStrong, { color: c['ink-2'] }]}>{D.pictures}</T> : null}
                   {v.pictures.map((p) => <T key={p} style={[TYPE.code, { color: c.foreground }]} numberOfLines={1} ellipsizeMode="head" cutOk>{p}</T>)}
                   {v.checks.length > 0 ? <T style={[TYPE.metaStrong, { color: c['ink-2'] }]}>{D.checks}</T> : null}
-                  {v.checks.map((k) => <T key={k.id} style={[TYPE.secondary, { color: k.ok ? c.foreground : c['danger-text'] }]}>{`${k.ok ? '✓' : '✕'}  ${k.label}`}</T>)}
+                  {v.checks.map((k) => <T key={k.id} style={[TYPE.secondary, { color: k.ok === null ? c['ink-2'] : k.ok ? c.foreground : c['danger-text'] }]}>{`${k.ok === null ? '–' : k.ok ? '✓' : '✕'}  ${k.label}`}</T>)}
                 </View>
               )}
       </View>

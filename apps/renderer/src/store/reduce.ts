@@ -1,4 +1,5 @@
-import type { Message, Project, Session, Window as IdxWindow } from '../host/rpc';
+import type { Session } from '../host/rpc';
+import type { Message, Project, Window as IdxWindow } from '../host/rpc';
 import type { SessionEvent } from '../host/rpc';
 import type { IdxState } from './store';
 
@@ -15,6 +16,10 @@ function indexFromEnd(list: readonly Message[], id: string): number {
   for (let i = list.length - 1; i >= 0; i--) if (list[i]!.id === id) return i;
   return -1;
 }
+
+const withoutActivity = ({ activity: _step, ...rest }: Session): string => JSON.stringify(rest);
+/** True when two copies of a chat differ at most in the step title. */
+const sameButActivity = (a: Session, b: Session): boolean => a.activity !== b.activity && withoutActivity(a) === withoutActivity(b);
 
 /**
  * ticket 63: a queued message (sent mid-turn, not yet delivered) arrives again without `queued` once Claude takes it:
@@ -59,12 +64,6 @@ export function applyDelta(list: readonly Message[], ev: Delta): Message[] {
   return upsertMessage(list, { ...base, parts });
 }
 
-function sameButActivity(a: Session, b: Session): boolean {
-  const keys = new Set([...Object.keys(a), ...Object.keys(b)]) as Set<keyof Session>;
-  keys.delete('activity');
-  return [...keys].every((key) => a[key] === b[key] || JSON.stringify(a[key]) === JSON.stringify(b[key]));
-}
-
 export function applySessionEvent(s: IdxState, ev: SessionEvent): Partial<IdxState> {
   switch (ev.type) {
     case 'message': {
@@ -102,9 +101,10 @@ export function applySessionEvent(s: IdxState, ev: SessionEvent): Partial<IdxSta
     case 'next_steps':
       return { nextSteps: ev.suggestions.length === 0 ? withoutKey(s.nextSteps, ev.sessionId) : { ...s.nextSteps, [ev.sessionId]: ev.suggestions } };
     case 'session': {
-      // ticket 1925: a new step title alone (`activity`, read only by phones) is not drawn here, so it does not redraw every chat list.
-      const held = s.sessions[ev.session.id];
-      return held && sameButActivity(held, ev.session) ? {} : { sessions: { ...s.sessions, [ev.session.id]: ev.session } };
+      // ticket 1923: a new step title is for phones only; redrawing every list for it was the sidebar's load with many chats working.
+      const was = s.sessions[ev.session.id];
+      if (was && sameButActivity(was, ev.session)) return {};
+      return { sessions: { ...s.sessions, [ev.session.id]: ev.session } };
     }
     case 'message_removed': {
       const list = s.messages[ev.sessionId];

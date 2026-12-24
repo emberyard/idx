@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { execFile } from 'node:child_process';
-import { closeSync, constants as fsConstants, copyFileSync, existsSync, fstatSync, mkdirSync, openSync, readFileSync, readSync, realpathSync, renameSync, statSync, writeFileSync } from 'node:fs';
+import { closeSync, constants as fsConstants, copyFileSync, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, readSync, realpathSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import type { Stats } from 'node:fs';
 import { basename, extname, isAbsolute, join, resolve, sep } from 'node:path';
 import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
@@ -15,7 +15,8 @@ import { revealPath } from '../files/reveal.js';
  * stays when the working copy is removed. Code edits are not outputs. A copy that fails is skipped; the chat is not failed.
  */
 
-export interface OutputKeepFile { path: string }
+/** `sent`: the agent handed it to the person (SendUserFile), so it is kept wherever it lives. */
+export interface OutputKeepFile { path: string; sent?: boolean }
 
 interface OutputRow {
   id: string;
@@ -47,7 +48,7 @@ export class OutputsService {
   /** Copy each allowed file that sits inside one of `roots`. Never throws. */
   keep(sessionId: string, projectId: string, title: string, roots: readonly string[], files: readonly OutputKeepFile[]): void {
     for (const f of files) {
-      try { this.one(sessionId, projectId, title, roots, f.path); }
+      try { this.one(sessionId, projectId, title, roots, f.path, f.sent === true); }
       catch (err) { this.d.log('output copy skipped', err); }
     }
   }
@@ -135,21 +136,44 @@ export class OutputsService {
   preview(id: string): OutputPreview {
     const row = this.row(id);
     const gone = !existsSync(row.source_path);
-    const path = existsSync(row.copy_path) ? row.copy_path : (gone ? '' : row.source_path);
-    if (!path) return { id: row.id, kind: row.kind, name: row.name, missing: true, sourceGone: true, note: OUTPUTS.copy.missing };
+    // ticket 1918: the file as it is now; the kept copy only when the original is gone (or is now a link out of the chat's folder).
+    const path = this.liveSource(row) ?? (existsSync(row.copy_path) ? row.copy_path : '');
+    const madeBy = this.madeBy(row);
+    const base = { id: row.id, kind: row.kind, name: row.name, sourceGone: gone, ...(madeBy ? { madeBy } : {}) };
+    if (!path) return { ...base, sourceGone: true, missing: true, note: OUTPUTS.copy.missing };
     try {
       const size = statSync(path).size;
       if (row.kind === 'image' || row.kind === 'pdf') {
-        if (size > OUTPUTS.previewBytes) return { id: row.id, kind: row.kind, name: row.name, sourceGone: gone, note: OUTPUTS.copy.tooBig };
+        if (size > OUTPUTS.previewBytes) return { ...base, note: OUTPUTS.copy.tooBig };
         const dataUrl = `data:${outputMime(row.name, row.kind)};base64,${readFileSync(path).toString('base64')}`;
-        return { id: row.id, kind: row.kind, name: row.name, dataUrl, sourceGone: gone, ...(gone ? { note: OUTPUTS.copy.sourceGone } : {}) };
+        return { ...base, dataUrl, ...(gone ? { note: OUTPUTS.copy.sourceGone } : {}) };
       }
-      const text = scrubSecrets(readFileSync(path, 'utf8').slice(0, OUTPUTS.excerptChars * 4));
-      return { id: row.id, kind: row.kind, name: row.name, text, sourceGone: gone, ...(gone ? { note: OUTPUTS.copy.sourceGone } : {}) };
+      if (size > OUTPUTS.previewBytes) return { ...base, note: OUTPUTS.copy.tooBig };
+      const whole = readFileSync(path, 'utf8');
+      const cut = whole.length > OUTPUTS.previewChars;
+      // A page cut mid-markup draws wrong: say it is too large instead.
+      if (cut && row.kind === 'html') return { ...base, note: OUTPUTS.copy.tooBig };
+      const text = scrubSecrets(cut ? whole.slice(0, OUTPUTS.previewChars) : whole);
+      return { ...base, text, ...(cut ? { cut: true, note: OUTPUTS.copy.cut } : gone ? { note: OUTPUTS.copy.sourceGone } : {}) };
     } catch (err) {
       this.d.log('output preview failed', err);
-      return { id: row.id, kind: row.kind, name: row.name, sourceGone: gone, missing: true, note: OUTPUTS.copy.previewFailed };
+      return { ...base, missing: true, note: OUTPUTS.copy.previewFailed };
     }
+  }
+
+  private liveSource(row: OutputRow): string | null {
+    let link: boolean;
+    try { link = lstatSync(row.source_path).isSymbolicLink(); } catch { return null; }
+    if (!link) return row.source_path;
+    return realInside(this.d.folderOf?.(row.session_id)?.roots ?? [], row.source_path);
+  }
+
+  /** The message of the chat that made (or sent) the file, newest first, so the page can go to it. */
+  private madeBy(row: OutputRow): { messageId: string; ts: number } | null {
+    const needle = JSON.stringify(row.source_path).slice(1, -1);
+    const hit = this.d.db.prepare(`SELECT id, ts FROM messages WHERE session_id = ? AND role IN ('assistant', 'system') AND instr(parts, ?) > 0 ORDER BY ts DESC, rowid DESC LIMIT 1`)
+      .get(row.session_id, needle) as { id: string; ts: number } | undefined;
+    return hit ? { messageId: hit.id, ts: hit.ts } : null;
   }
 
   async reveal(id: string): Promise<{ ok: true; path: string }> {
@@ -246,13 +270,13 @@ export class OutputsService {
     };
   }
 
-  private one(sessionId: string, projectId: string, title: string, roots: readonly string[], rawPath: string): void {
+  private one(sessionId: string, projectId: string, title: string, roots: readonly string[], rawPath: string, sent: boolean): void {
     const kind = outputKind(rawPath);
     if (!kind) return;
     const abs = isAbsolute(rawPath) ? rawPath : resolve(roots[0] ?? '', rawPath);
     if (!existsSync(abs)) return;
     // IDX-1411: the file itself, links resolved, must be inside the folder and be a document too. A link out of the folder is not copied.
-    const real = realInside(roots, abs);
+    const real = sent ? safeReal(abs) : realInside(roots, abs);
     if (real === null || outputKind(basename(real)) === null) return;
     const st = statSync(real);
     if (!st.isFile() || st.size > OUTPUTS.maxBytes || st.size <= 0) return;

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import Database from 'better-sqlite3';
-import { INTERRUPT, LIMIT_CARD } from '@idx/protocol/config';
+import { KEEP_AWAKE, INTERRUPT, LIMIT_CARD } from '@idx/protocol/config';
 import { RpcErrorCode } from '@idx/protocol/rpc';
 import type { LimitResume, Session } from '@idx/protocol/schemas';
 import { migrations } from '../src/db/database.js';
@@ -100,12 +100,21 @@ describe('continue at the limit reset (ticket 800, IDX-897)', () => {
     h.hit('s2', h.at(HOUR));
     // asleep: no checks ran; on wake the interval fires once, 3 hours late
     expect(h.advance(4 * HOUR)).toEqual(['s1', 's2']);
-    // another chat whose reset passed more than the cap ago (the Mac was off for a day) does not continue by itself
+    // the app was closed and is opened long after the reset: it does not continue by itself
     const g = make();
     g.hit('s1', g.at(HOUR));
-    expect(g.advance(HOUR + R.maxOverdueMs + 1)).toEqual([]);
+    env.tick(HOUR + R.maxOverdueMs + 1);
+    g.restart();
     expect(g.send).not.toHaveBeenCalled();
     expect(g.svc.list()[0]).toMatchObject({ state: 'stopped', reason: LIMIT_CARD.copy.stopped.overdue });
+  });
+
+  it('ticket 1914: a reset days away is slept through and sent at the first check after wake', () => {
+    const h = make();
+    h.hit('s1', h.at(72 * HOUR));
+    expect(h.svc.list()[0]!.at - env.deps.now()).toBeGreaterThan(KEEP_AWAKE.maxWaitMs);
+    expect(h.advance(120 * HOUR)).toEqual(['s1']);
+    expect(h.send).toHaveBeenCalledTimes(1);
   });
 
   it('the limit hit again: waits for the new reset, up to the cap, then stops and says why', () => {
@@ -163,14 +172,14 @@ describe('continue at the limit reset (ticket 800, IDX-897)', () => {
     expect(by.s3).toBeUndefined();
   });
 
-  it('arms by itself only when the setting is on, and never in Bypass or Auto; the person’s tick works in every mode', () => {
+  it('arms by itself only when the setting is on, in every mode; the person’s tick works too', () => {
     const h = make({ auto: false, sessions: [{}, { id: 'b', permissionMode: 'bypass' }, { id: 'a', permissionMode: 'auto' }] });
     h.hit('s1', h.at(HOUR));
     expect(h.svc.list()).toEqual([]);
     h.setAuto(true);
     h.hit('b', h.at(HOUR));
     h.hit('a', h.at(HOUR));
-    expect(h.svc.list()).toEqual([]);
+    expect(h.svc.list().map((x) => x.sessionId).sort()).toEqual(['a', 'b']);
     expect(h.svc.arm('b', h.at(HOUR))).toMatchObject({ sessionId: 'b', state: 'waiting', source: 'you' });
     h.advance(HOUR + R.graceMs);
     expect(h.send).toHaveBeenCalledWith('b', INTERRUPT.continuePrompt);

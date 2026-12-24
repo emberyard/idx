@@ -220,7 +220,7 @@ export function registerSubsystemE(ctx: SubsystemEContext): SubsystemE {
 
 /** Builds the context from A's running host: rpc server, profile store, session service. */
 export function subsystemEContextFrom(
-  host: Pick<HostContext, 'server' | 'profiles' | 'projects' | 'sessions' | 'deps'> & { settings?: Pick<SettingsService, 'get'> | undefined; labs?: Pick<LabsService, 'allows'> | undefined; accounts?: Pick<AccountService, 'login'> | undefined; geminiCli?: Pick<GeminiCliService, 'path' | 'choose' | 'agyPath' | 'agyModels'> | undefined; version?: string | undefined; worktrees?: { folders(): string[] } | undefined },
+  host: Pick<HostContext, 'server' | 'profiles' | 'projects' | 'sessions' | 'deps'> & { settings?: Pick<SettingsService, 'get'> | undefined; labs?: Pick<LabsService, 'allows'> | undefined; accounts?: Pick<AccountService, 'login'> | undefined; geminiCli?: Pick<GeminiCliService, 'path' | 'choose' | 'agyPath'> | undefined; version?: string | undefined; worktrees?: { folders(): string[] } | undefined },
   extra: Partial<Pick<SubsystemEContext, 'spawn' | 'exec' | 'onClaudeSession' | 'onTerminalOpened' | 'onAgentTerminal' | 'onPersonLine' | 'geminiWhich'>> = {},
 ): SubsystemEContext {
   return {
@@ -244,7 +244,7 @@ export function subsystemEContextFrom(
     dataDir: host.deps.paths.root,
     ...(host.geminiCli ? { geminiAcp: {
       path: () => host.geminiCli!.path(), choose: (env: Record<string, string>) => host.geminiCli!.choose(env), clientVersion: host.version,
-      agyPath: () => host.geminiCli!.agyPath(), agyModels: (env) => host.geminiCli!.agyModels(env),
+      agyPath: () => host.geminiCli!.agyPath(),
       customModelsFor: (sessionId: string) => accountCustomModels(host.profiles.get(host.sessions.get(sessionId).profileId)),
       // IDX-238: read per request, so the Labs switch works without a restart.
       terminalsAllowed: (sessionId: string) => host.labs?.allows(GEMINI_TERMINAL.labId, { projectId: host.sessions.get(sessionId).projectId }) ?? false,

@@ -6,8 +6,8 @@ import { waitingChats } from '../store/needsYou';
 import { usePrefs } from '../theme/prefs';
 
 /*
- * ticket 1903: finished results you have not looked at. No new stored state: a result is the host's unread `done` item (it goes once the chat has been in
- * front for a moment). The chat in front stays in the list while it is in front (`held`), so the list and the bar do not jump under the reader.
+ * ticket 1903: finished results you have not judged. A result is the host's `done` item: it goes on Good, a follow-up or Mark all, never because the chat was
+ * looked at (ticket 1918). The chat in front stays in the list while it is in front (`held`), so the list and the bar do not jump under the reader.
  */
 export interface ReviewRow { session: Session; projectId: string; /** When it finished. */ at: number }
 

@@ -5,23 +5,27 @@ import { prefersReducedMotion, slide } from '../lib/flip';
 
 /*
  * ticket 1903: which chats the work groups draw right now, and how those rows move.
- * - A chat is said strongly once: while its row stands in a group, its row in the lists below is the quiet copy (no mark, no time, second ink).
+ * - A chat is listed once: while it belongs to a group (drawn, under "n more" or in a folded one), the lists below leave it out (ticket 1923).
  * - Rows settle: nothing in the groups changes while the pointer moves over the column, and what then changes slides to its new place, also from one group to another.
  */
 export type WorkGroupId = 'needs' | 'review' | 'working';
-interface Standing { drawn: Readonly<Record<WorkGroupId, readonly string[]>>; at: Readonly<Record<string, WorkGroupId>> }
-const useStanding = create<Standing>(() => ({ drawn: { needs: [], review: [], working: [] }, at: {} }));
+type Groups = Readonly<Record<WorkGroupId, readonly string[]>>;
+const EMPTY: Groups = { needs: [], review: [], working: [] };
+interface Standing { drawn: Groups; members: Groups; all: ReadonlySet<string> }
+const useStanding = create<Standing>(() => ({ drawn: EMPTY, members: EMPTY, all: new Set() }));
 
 export function setDrawn(group: WorkGroupId, ids: readonly string[]): void {
-  const { drawn: was } = useStanding.getState();
-  if (was[group].join() === ids.join()) return;
-  const drawn = { ...was, [group]: ids };
-  const at: Record<string, WorkGroupId> = {};
-  for (const g of ['working', 'review', 'needs'] as const) for (const id of drawn[g]) at[id] = g;
-  useStanding.setState({ drawn, at });
+  const { drawn } = useStanding.getState();
+  if (drawn[group].join() !== ids.join()) useStanding.setState({ drawn: { ...drawn, [group]: ids } });
 }
-/** The group this chat's row stands in on this screen, if it is drawn there (not under "n more", not in a folded group). */
-export const useStandsIn = (sessionId: string | undefined): WorkGroupId | undefined => useStanding((s) => (sessionId === undefined ? undefined : s.at[sessionId]));
+function setMembers(group: WorkGroupId, ids: readonly string[]): void {
+  const was = useStanding.getState().members;
+  if (was[group].join() === ids.join()) return;
+  const members = { ...was, [group]: ids };
+  useStanding.setState({ members, all: new Set([...members.needs, ...members.review, ...members.working]) });
+}
+/** Every chat that belongs to one of the groups on this screen. The lists below leave these out. */
+export const useListedAbove = (): ReadonlySet<string> => useStanding((s) => s.all);
 
 const useMoving = create<{ moving: boolean; /** Rows in use (`useHoldColumn`). */ held: number }>(() => ({ moving: false, held: 0 }));
 /** Is the pointer moving over the column? True until it rests, presses or leaves, so a row is never exchanged for another on the way to a click. */
@@ -108,9 +112,11 @@ export function ColumnSettle({ column, lists }: { column: RefObject<HTMLElement 
   useSettle(column, lists);
   return null;
 }
-/** Keeps a group's drawn rows known; an empty, folded or absent group draws none. */
-export function useDrawn(group: WorkGroupId, ids: readonly string[]): void {
-  const key = ids.join();
-  useLayoutEffect(() => { setDrawn(group, ids); }, [group, key]); // eslint-disable-line react-hooks/exhaustive-deps -- `key` is `ids` by value
-  useLayoutEffect(() => () => setDrawn(group, []), [group]);
+/** Keeps a group's chats and drawn rows known; an empty or absent group has none. */
+export function useDrawn(group: WorkGroupId, ids: readonly string[], drawn: readonly string[]): void {
+  const key = drawn.join();
+  const all = ids.join();
+  useLayoutEffect(() => { setDrawn(group, drawn); }, [group, key]); // eslint-disable-line react-hooks/exhaustive-deps -- `key` is `drawn` by value
+  useLayoutEffect(() => { setMembers(group, ids); }, [group, all]); // eslint-disable-line react-hooks/exhaustive-deps -- `all` is `ids` by value
+  useLayoutEffect(() => () => { setDrawn(group, []); setMembers(group, []); }, [group]);
 }
