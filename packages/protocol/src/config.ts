@@ -9669,6 +9669,11 @@ export const BROWSER_THROTTLE = [
 ] as const;
 export type BrowserThrottleId = (typeof BROWSER_THROTTLE)[number]['id'];
 export const BROWSER = {
+  /**
+   * ticket 1919: when an off-screen page is let go (its tab and address stay; it loads again when shown): soon once no window has
+   * its project open, else after a long while off screen, and at once beyond the cap. A page an agent drove lately is kept.
+   */
+  release: { checkMs: 60_000, closedAfterMs: 2 * 60_000, idleAfterMs: 30 * 60_000, maxOffscreen: 6, agentHoldMs: 10 * 60_000 },
   /** Page zoom steps (Chrome's), as factors. */
   zoomSteps: [0.25, 0.33, 0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4, 5],
   /** Console messages kept per tab for the log drawer (oldest dropped). */

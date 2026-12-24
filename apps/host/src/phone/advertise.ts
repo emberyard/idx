@@ -38,17 +38,19 @@ export function cutBytes(s: string, max: number): string {
 }
 
 /**
- * R4-11: runs the responder under a small shell watchdog in its own process group. The watchdog ends the responder as soon as the host
- * process is gone (it polls the host's pid each second), so a crashed or SIGKILLed host never leaves its advert behind. Arguments are
- * passed as positional parameters, never interpolated into the script.
+ * R4-11: runs the responder under a small shell watchdog in its own process group. The watchdog's stdin is a pipe from the host that
+ * nothing is ever written to: it closes when the host is gone (crashed or SIGKILLed included), and only then does the blocked `read`
+ * return and end the responder, so no advert is left behind and nothing wakes up to poll. Arguments are passed as positional
+ * parameters, never interpolated into the script.
  */
-const WATCHDOG = 'p=$1; shift; "$@" & c=$!; trap \'kill $c 2>/dev/null; exit 0\' TERM INT HUP; '
-  + 'while kill -0 "$p" 2>/dev/null && kill -0 "$c" 2>/dev/null; do sleep 1; done; kill $c 2>/dev/null; wait $c 2>/dev/null';
+const WATCHDOG = 'exec 3<&0; "$@" 3<&- & c=$!; (read _ <&3; kill $c 2>/dev/null) & w=$!; '
+  + 'trap \'kill $c $w 2>/dev/null; exit 0\' TERM INT HUP; wait $c 2>/dev/null; kill $w 2>/dev/null';
 
-/** Starts `command` under the watchdog for `parentPid` (the host itself, normally), in its own process group. */
-export function spawnWatched(command: string, args: string[], parentPid = process.pid): ChildProcess {
-  const c = spawn('/bin/sh', ['-c', WATCHDOG, 'idx-advert', String(parentPid), command, ...args], { stdio: 'ignore', detached: true });
+/** Starts `command` under the watchdog, tied to this process's life, in its own process group. */
+export function spawnWatched(command: string, args: string[]): ChildProcess {
+  const c = spawn('/bin/sh', ['-c', WATCHDOG, 'idx-advert', command, ...args], { stdio: ['pipe', 'ignore', 'ignore'], detached: true });
   c.unref();
+  (c.stdin as (NodeJS.WritableStream & { unref?(): void }) | null)?.unref?.(); // the pipe alone never keeps the host running
   return c;
 }
 

@@ -515,7 +515,7 @@ export class ClaudeDriver implements ClaudeSessionDriver {
   #queryOptions(opts: StartOptions, ids: { sessionId?: string; resume?: string; fork?: boolean; resumeAt?: string }): Options {
     return buildQueryOptions({
       cwd: opts.cwd, claudeExecutable: this.#cfg.claudeExecutable, baseEnv: this.#cfg.baseEnv, thinkingDisplay: opts.thinkingDisplay, chatOptions: opts.chatOptions, rulesAppend: opts.rulesAppend, disallowedTools: opts.disallowedTools,
-      profileEnv: opts.profileEnv, envUnset: opts.envUnset, mcpConfig: opts.mcpConfig, pastChats: opts.pastChats, idxServer: opts.idxServer, clientApp: this.#cfg.clientApp, model: opts.model, mode: opts.mode,
+      profileEnv: opts.profileEnv, envUnset: opts.envUnset, mcpConfig: opts.mcpConfig, lean: opts.lean, pastChats: opts.pastChats, idxServer: opts.idxServer, clientApp: this.#cfg.clientApp, model: opts.model, mode: opts.mode,
       sessionId: ids.sessionId, resume: ids.resume, fork: ids.fork, resumeAt: ids.resumeAt, canUseTool: this.#broker.canUseTool, onElicitation: this.#broker.onElicitation,
       onFileWillChange: (path, toolUseId) => { this.events.emit('fileWillChange', { path, toolUseId }); },
       macAutomationAllowed: this.#cfg.macAutomationAllowed,
