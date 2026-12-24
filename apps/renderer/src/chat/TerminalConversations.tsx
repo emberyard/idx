@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { TERMINAL_FIND } from '#config';
+import { TERMINAL_CONVERSATION } from '#config';
 import type { RpcMap } from '../host/rpc';
 import { useClient } from '../store/context';
 import { Button, Dialog } from '../ui';
@@ -24,10 +24,10 @@ export function TerminalConversationsDialog({ sessionId, found, onClose }: { ses
   const [error, setError] = useState<string | null>(null);
   const use = (providerSessionId: string) => client.call('session.useConversation', { sessionId, providerSessionId }).then(
     () => onClose(),
-    (e: unknown) => setError(e instanceof Error ? e.message : TERMINAL_FIND.copy.failed),
+    (e: unknown) => setError(e instanceof Error ? e.message : TERMINAL_CONVERSATION.copy.failed),
   );
   return (
-    <Dialog open onOpenChange={(o) => { if (!o) onClose(); }} title={TERMINAL_FIND.copy.title} description={TERMINAL_FIND.copy.description}>
+    <Dialog open onOpenChange={(o) => { if (!o) onClose(); }} title={TERMINAL_CONVERSATION.copy.title} description={TERMINAL_CONVERSATION.copy.description}>
       <ul data-testid="terminal-conversations" className="flex max-h-96 flex-col gap-1 overflow-y-auto p-4">
         {found.items.map((c) => (
           <li key={c.id} className="flex items-center justify-between gap-3">
@@ -35,7 +35,7 @@ export function TerminalConversationsDialog({ sessionId, found, onClose }: { ses
               <span className="block truncate text-sm" title={c.words}>{c.words}</span>
               <span className="block text-xs text-muted-foreground">{new Date(c.startedAt).toLocaleString()}</span>
             </span>
-            <Button size="sm" variant="secondary" onClick={() => void use(c.id)}>{TERMINAL_FIND.copy.use}</Button>
+            <Button size="sm" variant="secondary" onClick={() => void use(c.id)}>{TERMINAL_CONVERSATION.copy.use}</Button>
           </li>
         ))}
       </ul>

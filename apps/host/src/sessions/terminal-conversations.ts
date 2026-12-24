@@ -4,7 +4,7 @@
 import { execFile } from 'node:child_process';
 import { open, readFile, readdir, realpath, stat } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
-import { TERMINAL_FIND } from '@idx/protocol/config';
+import { TERMINAL_CONVERSATION } from '@idx/protocol/config';
 import { isPlainSessionId, transcriptFilePath } from './transcript-file.js';
 
 export interface TerminalConversation { id: string; startedAt: number; lastAt: number; words: string }
@@ -17,7 +17,7 @@ export async function readHead(file: string): Promise<TerminalConversation | und
   try {
     handle = await open(file, 'r');
     const { mtimeMs } = await handle.stat();
-    const buf = Buffer.alloc(TERMINAL_FIND.headBytes);
+    const buf = Buffer.alloc(TERMINAL_CONVERSATION.headBytes);
     const { bytesRead } = await handle.read(buf, 0, buf.length, 0);
     for (const line of buf.toString('utf8', 0, bytesRead).split('\n')) {
       let o: { type?: unknown; entrypoint?: unknown; isSidechain?: unknown; isMeta?: unknown; timestamp?: unknown; message?: { content?: unknown } };
@@ -29,7 +29,7 @@ export async function readHead(file: string): Promise<TerminalConversation | und
       const words = text.replace(/\s+/g, ' ').trim();
       const startedAt = typeof o.timestamp === 'string' ? Date.parse(o.timestamp) : NaN;
       if (words === '' || words.startsWith('<') || Number.isNaN(startedAt)) continue;
-      return { id, startedAt, lastAt: mtimeMs, words: words.slice(0, TERMINAL_FIND.wordsChars) };
+      return { id, startedAt, lastAt: mtimeMs, words: words.slice(0, TERMINAL_CONVERSATION.wordsChars) };
     }
   } catch { return undefined; } finally { await handle?.close(); }
   return undefined;
@@ -52,7 +52,7 @@ export async function folderConversations(configDirs: readonly string[], cwd: st
   }
   files.sort((a, b) => b.at - a.at);
   const out: TerminalConversation[] = [];
-  for (const f of files.slice(0, TERMINAL_FIND.maxFiles)) {
+  for (const f of files.slice(0, TERMINAL_CONVERSATION.maxFiles)) {
     const head = await readHead(f.file);
     if (head && !out.some((c) => c.id === head.id)) out.push(head);
   }
@@ -62,7 +62,7 @@ export async function folderConversations(configDirs: readonly string[], cwd: st
 /** `root` and every process under it. */
 function processTree(root: number): Promise<number[]> {
   return new Promise((resolve) => {
-    execFile('/bin/ps', ['-A', '-o', 'pid=,ppid='], { timeout: TERMINAL_FIND.psTimeoutMs }, (err, out) => {
+    execFile('/bin/ps', ['-A', '-o', 'pid=,ppid='], { timeout: TERMINAL_CONVERSATION.psTimeoutMs }, (err, out) => {
       if (err) { resolve([]); return; }
       const kids = new Map<number, number[]>();
       for (const line of out.split('\n')) {

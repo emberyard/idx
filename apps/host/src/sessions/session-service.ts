@@ -36,7 +36,7 @@ import { findGrokSessionFile, grokRecordsToMessages, grokTerminalHolds, newGrokR
 import { agyConversationMark, decodeProviderId, findGeminiSessionFile, geminiRecordsToMessages, newGeminiRecords, readGeminiSnapshot, readGeminiSummary, type StoreMark } from '@idx/adapter-gemini';
 import { pastePayload } from './terminal-paste.js';
 import { screenModeOf, terminalSendRefusal, type TerminalFacts } from '../phone/terminal-send.js';
-import { SEND_LATENCY, ACCOUNT_KIND_INFO, AGY_CHAT, ANTIGRAVITY, STOPPED_ASK, CODEX_CLI, agyChatDeclared, REWIND, CHAT_TITLE, CHAT_PROCESSES, ACCOUNTS, KEEP_STORES, CLAUDE_CLI, CLAUDE_PARITY, TRANSCRIPT_CHECK, DAY_MS, PRODUCT_NAME, TERMINAL_CHATS, TERMINAL_START, DEFAULT_PROFILE_ID, DEFAULT_SESSION_TITLE, LEGACY_DEFAULT_SESSION_TITLES, COMPOSER, LAST_USED, WORKING_WATCHDOG, DIFFS, MESSAGE_PAGE_SIZE, MODELS, PERF, PROMPT_HISTORY, SEARCH, GEMINI_CLI, GROK_CLI, CURSOR_CLI, KIMI_CLI, OPENCODE_CLI, refusalOf, DSH_CLI, CHAT_TERMINAL, CHAT_SYNC, TERMINAL_FIND, UNSEEN_OWN_MAX, PHONE_ACCESS, EFFORT_ONLY_KINDS, INTERRUPT, SENDING, SHELL_MODE, sendingCopy, isSendingKind, SEND_MODE, CLI_MARK, LIMIT_CARD, LIMIT_REACHED, NEXT_STEPS, modeFromCliSurface, CLI_READINESS, AGENT_UPDATES, CROSS_ORG_NOTE, CLI_MARKUP, CHAT_FORK, CHAT_LINKS, type SendingKind } from '@idx/protocol/config';
+import { SEND_LATENCY, ACCOUNT_KIND_INFO, AGY_CHAT, ANTIGRAVITY, STOPPED_ASK, CODEX_CLI, agyChatDeclared, REWIND, CHAT_TITLE, CHAT_PROCESSES, ACCOUNTS, KEEP_STORES, CLAUDE_CLI, CLAUDE_PARITY, TRANSCRIPT_CHECK, DAY_MS, PRODUCT_NAME, TERMINAL_CHATS, TERMINAL_START, DEFAULT_PROFILE_ID, DEFAULT_SESSION_TITLE, LEGACY_DEFAULT_SESSION_TITLES, COMPOSER, LAST_USED, WORKING_WATCHDOG, DIFFS, MESSAGE_PAGE_SIZE, MODELS, PERF, PROMPT_HISTORY, SEARCH, GEMINI_CLI, GROK_CLI, CURSOR_CLI, KIMI_CLI, OPENCODE_CLI, refusalOf, DSH_CLI, CHAT_TERMINAL, CHAT_SYNC, TERMINAL_CONVERSATION, UNSEEN_OWN_MAX, PHONE_ACCESS, EFFORT_ONLY_KINDS, INTERRUPT, SENDING, SHELL_MODE, sendingCopy, isSendingKind, SEND_MODE, CLI_MARK, LIMIT_CARD, LIMIT_REACHED, NEXT_STEPS, modeFromCliSurface, CLI_READINESS, AGENT_UPDATES, CROSS_ORG_NOTE, CLI_MARKUP, CHAT_FORK, CHAT_LINKS, type SendingKind } from '@idx/protocol/config';
 import { ACP_COPY } from '@idx/protocol/config-acp-agents';
 import type {
   ClaudeSessionDriver, DriverEvents, DriverFactory, DriverMessage, DriverPermission, DriverRegistry, SendInput, SessionDriver, StartOptions,
@@ -4186,16 +4186,16 @@ export class SessionService {
   /** Terminal conversations of the chat's folder, from its time, that no chat holds. */
   private async unownedConversations(session: Session, from: number): Promise<TerminalConversation[]> {
     const owned = new Set(this.store.listSessions({ includeArchived: true }).flatMap((s) => (s.providerSessionId ? [s.providerSessionId] : [])));
-    const all = await folderConversations(await this.claudeConfigDirs(session), this.cwdFor(session), from - TERMINAL_FIND.slackMs);
-    return all.filter((c) => !owned.has(c.id) && c.startedAt >= from - TERMINAL_FIND.slackMs);
+    const all = await folderConversations(await this.claudeConfigDirs(session), this.cwdFor(session), from - TERMINAL_CONVERSATION.slackMs);
+    return all.filter((c) => !owned.has(c.id) && c.startedAt >= from - TERMINAL_CONVERSATION.slackMs);
   }
 
   /** Ticket 1977: a chat that was in a terminal never starts an empty conversation without saying so. */
   private async checkTerminalStart(session: Session): Promise<void> {
     const span = session.kind === 'claude' && !this.store.hasUserMessage(session.id) ? this.terminalSpan(session.id) : undefined;
     if (!span) return;
-    if ((await this.unownedConversations(session, span.from)).length > 0) throw conflict(TERMINAL_FIND.copy.chooseFirst);
-    if (span.typed) this.terminalNote(session.id, 'none', TERMINAL_FIND.copy.noneTitle, TERMINAL_FIND.copy.noneDetail);
+    if ((await this.unownedConversations(session, span.from)).length > 0) throw conflict(TERMINAL_CONVERSATION.copy.chooseFirst);
+    if (span.typed) this.terminalNote(session.id, 'none', TERMINAL_CONVERSATION.copy.noneTitle, TERMINAL_CONVERSATION.copy.noneDetail);
   }
 
   private terminalNote(id: string, key: string, title: string, detail: string): void {
@@ -4219,7 +4219,7 @@ export class SessionService {
       const since = this.terminalSpan(id)?.from;
       this.deps.log(`session ${id}: the terminal had another conversation open; following it`);
       // Begun in this terminal: all of it is new here. An older one is followed from where it stands.
-      if (head && since !== undefined && head.startedAt >= since - TERMINAL_FIND.slackMs) {
+      if (head && since !== undefined && head.startedAt >= since - TERMINAL_CONVERSATION.slackMs) {
         this.store.setTranscriptMark(id, { lastModified: 0, fileSize: 0, leaf: null, rows: 0, ids: [] });
         this.update(id, { providerSessionId: real });
       } else await this.followResumed(id, real);
@@ -4236,7 +4236,7 @@ export class SessionService {
       if (others.length === 0) return;
       const dir = session.providerSessionId ? findTranscriptDir(await this.claudeConfigDirs(session), this.cwdFor(session), session.providerSessionId) : undefined;
       const mine = dir ? await readHead(transcriptFilePath(dir, this.cwdFor(session), session.providerSessionId!)) : undefined;
-      if (others.some((c) => c.lastAt > (mine?.lastAt ?? 0))) this.terminalNote(id, `other-${others[0]!.id}`, TERMINAL_FIND.copy.otherTitle, TERMINAL_FIND.copy.otherDetail);
+      if (others.some((c) => c.lastAt > (mine?.lastAt ?? 0))) this.terminalNote(id, `other-${others[0]!.id}`, TERMINAL_CONVERSATION.copy.otherTitle, TERMINAL_CONVERSATION.copy.otherDetail);
     } catch (err) { this.deps.log(`session ${id}: looking for other terminal conversations failed`, err); }
   }
 
@@ -4249,7 +4249,7 @@ export class SessionService {
     const session = this.get(id);
     if (session.kind !== 'claude' || session.handoff || session.archived) return none;
     const span = this.terminalSpan(id);
-    const near = (at: number): boolean => at <= session.createdAt + TERMINAL_FIND.coversStartMs;
+    const near = (at: number): boolean => at <= session.createdAt + TERMINAL_CONVERSATION.coversStartMs;
     const found = (await this.unownedConversations(session, session.createdAt)).filter((c) => span !== undefined || near(c.startedAt));
     if (found.length === 0) return none;
     const saved = await this.hasSavedConversation(session);
@@ -4265,7 +4265,7 @@ export class SessionService {
   async useConversation(id: string, providerSessionId: string): Promise<Session> {
     const session = this.get(id);
     if (session.status === 'working' || session.status === 'needs_you') throw conflict(CHAT_TERMINAL.accountSwitch.busy);
-    if (!(await this.terminalConversations(id)).items.some((c) => c.id === providerSessionId)) throw conflict(TERMINAL_FIND.copy.failed);
+    if (!(await this.terminalConversations(id)).items.some((c) => c.id === providerSessionId)) throw conflict(TERMINAL_CONVERSATION.copy.failed);
     await this.stop(id);
     this.noteTerminalSpan(id);
     this.store.setTranscriptMark(id, { lastModified: 0, fileSize: 0, leaf: null, rows: 0, ids: [] });

@@ -1398,7 +1398,7 @@ export const TRANSCRIPT_REPAIR = {
  * Store paths are relative to the CLI's home (GEMINI_CLI_HOME / HOME of the chat's account, else the user's home).
  */
 /** Ticket 1977: a chat that was in a terminal never starts an empty conversation silently. */
-export const TERMINAL_FIND = {
+export const TERMINAL_CONVERSATION = {
   /** A conversation that began this soon after the chat was made is the chat's own beginning. */
   coversStartMs: 10 * 60_000,
   slackMs: 5_000,

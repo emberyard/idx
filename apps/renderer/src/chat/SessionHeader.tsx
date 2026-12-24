@@ -2,7 +2,7 @@ import { RulesDialog, useChatRules } from './RulesDisclosure';
 import { TerminalConversationsDialog, useTerminalConversations } from './TerminalConversations';
 import { isAntigravityAgent } from '../store/profiles';
 import { PanelToggles } from '../shell/PanelToggles';
-import { AGENT_CHOICE_LABEL, CHAT_IDENTITY, CHAT_MEMORY, CHAT_MENU, CHAT_SETTINGS, CHAT_TERMINAL, CLI_CHIP, CLI_FEATURES, DETAIL_LEVEL, DETAILS, GEMINI, GEMINI_CLI, keysFor, LAYOUT, MCP, SESSION_COPY, RENDERER, START_OVER, TASKS_CHIP, TOP_BAR, HEADER_TITLE, CHAT_ID_CARD, CHAT_LINK, chatReferenceText, TURN, WORKING_RULES, KEEP_AWAKE, TERMINAL_FIND } from '#config';
+import { AGENT_CHOICE_LABEL, CHAT_IDENTITY, CHAT_MEMORY, CHAT_MENU, CHAT_SETTINGS, CHAT_TERMINAL, CLI_CHIP, CLI_FEATURES, DETAIL_LEVEL, DETAILS, GEMINI, GEMINI_CLI, keysFor, LAYOUT, MCP, SESSION_COPY, RENDERER, START_OVER, TASKS_CHIP, TOP_BAR, HEADER_TITLE, CHAT_ID_CARD, CHAT_LINK, chatReferenceText, TURN, WORKING_RULES, KEEP_AWAKE, TERMINAL_CONVERSATION } from '#config';
 import { useElementWidth } from '../lib/useElementWidth';
 import { formatShortcut } from '../lib/format';
 import { Archive, ArrowDownToLine, BookOpen, Coffee, ChevronLeft, ChevronRight, ExternalLink, GitBranch, NotebookPen, Server, GitPullRequest, ListChecks, Copy, ChevronsDownUp, Ellipsis, Gauge, GitFork, Layers, MoveHorizontal, Pencil, PictureInPicture2, Pin, PinOff, Plug, PowerOff, RotateCcw, ScrollText, Smartphone, SquareTerminal, Trash2, X } from 'lucide-react';
@@ -391,7 +391,7 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
       ship: shipMenuEntries(sessionId, () => actions.openPanel('diff')),
       notes: [
         { kind: 'item', id: 'start-fresh', label: CALM_SCREEN.copy.startFresh, icon: NotebookPen, disabled: nothingSaid, onSelect: () => void startFreshWithNotes(client, actions, store, sessionId) },
-        ...(terminalFound?.offer ? [{ kind: 'item', id: 'find-terminal-conversation', label: TERMINAL_FIND.copy.menu, icon: SquareTerminal, onSelect: () => setFindOpen(true) } satisfies MenuEntry] : []),
+        ...(terminalFound?.offer ? [{ kind: 'item', id: 'find-terminal-conversation', label: TERMINAL_CONVERSATION.copy.menu, icon: SquareTerminal, onSelect: () => setFindOpen(true) } satisfies MenuEntry] : []),
       ],
       markdown: sessionCopyEntries({ client, store, sessionId, title }, agyChat, copyTools),
       // ticket 304: the terminal this chat is shown in (Terminal view, or Antigravity, which is only a terminal): its text, plain.
