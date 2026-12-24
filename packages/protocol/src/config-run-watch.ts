@@ -106,8 +106,6 @@ export const RUN_WATCH = {
       sum: (n: number, memory: string | null): string => [`${n} ${n === 1 ? 'program' : 'programs'} your chats left running`, ...(memory ? [`${memory} of memory`] : [])].join(' · '),
       empty: 'Nothing is running that your chats started.',
       off: 'Run watch is off, so this list is empty.',
-      footerLine: (n: number): string => `${n} background ${n === 1 ? 'program' : 'programs'}`,
-      footerHelp: 'Previews and other programs your chats left running. Click to see them.',
       startedBy: 'Started by',
       noChat: 'A chat that is gone',
       address: (port: number): string => `localhost:${port}`,

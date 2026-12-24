@@ -25,7 +25,7 @@ import { NewChatIcon } from '../ui/icons';
 
 /**
  * ticket 1259 round 2: a project row is a plain line on the page, no table around it: the project's mark, its name over one quiet line that says only
- * what the name does not (path, a branch other than main, "Unsaved work"), what waits or runs (only then), when it last moved, and on hover its actions. The
+ * what the name does not (path, a branch other than main, "Unsaved work"), what runs (only then), when it last moved, and on hover its actions. The
  * description is the row's hover text and leads the project page.
  */
 const COL = {
@@ -85,23 +85,15 @@ function FromTerminals({ folder }: { folder: string }) {
   );
 }
 
-/** Waiting and running, in words: "2 need you", "1 working". Nothing at rest (an idle project is the quiet default). */
+/** Running, in words: "1 working". Nothing at rest (an idle project is the quiet default). ticket 1950: what waits is counted on the Inbox button only. */
 function StatusCell({ r }: { r: ProjectRow }) {
-  if (r.needs === 0 && r.working === 0) return null;
+  if (r.working === 0) return null;
   return (
     <span className={COL.status}>
-      {r.needs > 0 ? (
-        <span data-testid="projects-col-needs" data-count={r.needs} className="flex items-center gap-1.5">
-          <StatusGlyph kind="approval" mark="dot" label={PROJECTS_PAGE.needsCount(r.needs)} />
-          <span className="truncate type-meta font-medium text-attn-text">{PROJECTS_PAGE.needsShort(r.needs)}</span>
-        </span>
-      ) : null}
-      {r.working > 0 ? (
-        <span data-testid="projects-col-working" data-count={r.working} className="flex items-center gap-1.5">
-          <StatusGlyph kind="working" label={PROJECTS_PAGE.workingCount(r.working)} />
-          <span className="truncate type-meta text-muted-foreground">{PROJECTS_PAGE.workingCount(r.working)}</span>
-        </span>
-      ) : null}
+      <span data-testid="projects-col-working" data-count={r.working} className="flex items-center gap-1.5">
+        <StatusGlyph kind="working" label={PROJECTS_PAGE.workingCount(r.working)} />
+        <span className="truncate type-meta text-muted-foreground">{PROJECTS_PAGE.workingCount(r.working)}</span>
+      </span>
     </span>
   );
 }
@@ -230,8 +222,8 @@ type Item = { kind: 'project'; r: ProjectRow } | { kind: 'none' };
 const tableHeight = (rows: number): string => `${rows * RENDERER.projects.tableRowPx + 1}px`;
 
 /**
- * ticket 1165 (wave 4): the Projects tab. One table of every project (open or not). Needs you and Working are counted from the single Needs you list
- * and the sidebar's chat list; the "No project" row opens the chats that belong to no folder. Virtualised, so hundreds of projects scroll at frame rate.
+ * ticket 1165 (wave 4): the Projects tab. One table of every project (open or not). The "Needs you" sort reads the single Needs you list, Working the
+ * sidebar's chat list; the "No project" row opens the chats that belong to no folder. Virtualised, so hundreds of projects scroll at frame rate.
  */
 export function ProjectsTable({ onAllChats, onAdd, selectedId, onSelect }: { onAllChats(projectId: string | null): void; onAdd(): void; /** The project whose page shows (beside the list, or instead of it). */ selectedId?: string | null | undefined; onSelect(projectId: string): void }) {
   const actions = useActions();

@@ -1,4 +1,4 @@
-import { act, renderHook, screen, waitFor } from '@testing-library/react';
+import { act, screen, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { useNeedsYouSurfaces } from '../app/useNeedsYouSurfaces';
@@ -36,11 +36,11 @@ function seed() {
 }
 
 describe('ticket 636 attention surfaces read the one Needs you list', () => {
-  it('seed: 45 finished + 5 working + 1 approval -> the list holds the approval only; title (1); one project counted', () => {
+  it('seed: 45 finished + 5 working + 1 approval -> the list holds the approval only; the title carries no number; one project counted', () => {
     const s = seed();
     const list = needsYouList(waitingChats(s));
     expect(list.map((e) => e.sessionId)).toEqual(['ask']);
-    expect(windowTitle(s, 'App', list.length)).toBe('(1) proj-0 + 12 more');
+    expect(windowTitle(s, 'App')).toBe('proj-0 + 12 more');
     expect([...needsYouByProject(list)]).toEqual([['p7', 1]]);
   });
 
@@ -57,11 +57,6 @@ describe('ticket 636 attention surfaces read the one Needs you list', () => {
     await waitFor(() => expect(report).toHaveBeenLastCalledWith(['ask']));
     act(() => store.setState({ attention: store.getState().attention.filter((a) => a.kind === 'done'), sessions: { ...store.getState().sessions, ask: { ...store.getState().sessions['ask']!, status: 'idle' } } })); // IDX-1159: the request is answered, so the chat's status moves on too
     await waitFor(() => expect(report).toHaveBeenLastCalledWith([]));
-  });
-
-  it('hook returns the same list it reports', () => {
-    const { result } = renderHook(() => useNeedsYouSurfaces(), { wrapper: ({ children }) => renderWrapper(children) });
-    expect(result.current.map((e) => e.sessionId)).toEqual(['ask']);
   });
 
   it('Settings: "Notify when a chat needs me" and "Notify when a chat finishes" are on when unset (IDX-1593); turning finished off saves, the row reset puts it back', async () => {
@@ -85,8 +80,4 @@ describe('ticket 636 attention surfaces read the one Needs you list', () => {
 function Probe() {
   useNeedsYouSurfaces();
   return null;
-}
-
-function renderWrapper(children: ReactNode) {
-  return <IdxProvider store={createIdxStore('w1', seed())} client={createFakeHost()}>{children}</IdxProvider>;
 }

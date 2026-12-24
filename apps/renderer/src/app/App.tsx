@@ -277,9 +277,8 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
   useReviewHold(); // ticket 1903: the finished result in front stays in To review while it is in front
   useLastKnownChatsSnapshot();
   // the native title names the chat and project, so the Window menu and ⌘` can tell windows apart.
-  // ticket 636: its "(N)" and the Dock badge are both the single Needs you list (a finished reply never counts).
-  const needsYou = useNeedsYouSurfaces();
-  const title = useIdx((s) => windowTitle(s, productName(), needsYou.length));
+  useNeedsYouSurfaces(); // ticket 636: the Dock badge
+  const title = useIdx((s) => windowTitle(s, productName()));
   const shownTitle = markedWindowTitle(title);
   useEffect(() => { document.title = shownTitle; }, [shownTitle]);
   // Polish A: fetch the markdown chunk early, so no transcript ever renders through its fallback…

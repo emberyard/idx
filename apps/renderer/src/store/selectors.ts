@@ -215,12 +215,8 @@ export function homeProjects(projects: Record<string, Project>, limit: number): 
  * nothing open the product name. Never "Untitled…": an unnamed place falls back to its chat's title. Main cuts long
  * titles and numbers duplicates.
  */
-export function windowTitle(s: Pick<IdxState, 'activeProjectId' | 'activeSessionByProject' | 'projects' | 'sessions'> & Partial<Pick<IdxState, 'permissions' | 'pendingArchive'>> & { windowProjectIds?: readonly string[]; attention?: IdxState['attention'] }, productName: string, needsYou?: number): string {
-  // ticket 416 / ticket 577: "(2) alpha": the chats waiting on you, visible in the Dock's window list and Mission Control. The same number as the
-  // sidebar's Needs you rail (ticket 410: every project, one chat once, no scope by window, a finished unread reply is not waiting).
-  // ticket 636: `needsYou` = the length of the single Needs you list (`needsYouList`); absent = the waiting chats.
-  const waiting = needsYou ?? (s.attention ? waitingCount({ ...s, attention: s.attention }) : 0);
-  const base = waiting > 0 ? `(${waiting}) ${windowTitleOf(s, productName)}` : windowTitleOf(s, productName);
+export function windowTitle(s: Pick<IdxState, 'activeProjectId' | 'activeSessionByProject' | 'projects' | 'sessions'> & { windowProjectIds?: readonly string[] }, productName: string): string {
+  const base = windowTitleOf(s, productName);
   // ticket 165: a window of several projects reads "A + 2 more" (the active one first, the rest are tabs).
   const others = (s.windowProjectIds ?? []).filter((id) => id !== s.activeProjectId && s.projects[id] && !s.projects[id]!.archived && !isQuickChat(s.projects[id])).length;
   return s.activeProjectId && others > 0 ? `${base} + ${others} more` : base;
