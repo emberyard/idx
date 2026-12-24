@@ -6002,8 +6002,11 @@ export class SessionService {
     if (this.store.getPermission(p.id)) throw err; // stored: the card is there to answer
     this.deps.log(`session ${sessionId}: a request was not saved and is refused`, err);
     this.deps.onWriteFailed?.();
-    this.addRow(sessionId, { id: newId(), sessionId, role: 'system', ts: this.deps.now(), parts: [{ type: 'notice', kind: 'info', tone: 'error', title: APPROVALS.copy.unsavedTitle, detail: APPROVALS.copy.unsavedDetail }] });
+    // The answer first: on a full disk the row below may not be written either, and the agent must not wait for ever.
     driver.answerPermission(p.id, p.elicitation === undefined ? { decision: 'deny', message: APPROVALS.copy.unsavedDetail } : { decision: 'elicitation', action: 'cancel' });
+    try {
+      this.addRow(sessionId, { id: newId(), sessionId, role: 'system', ts: this.deps.now(), parts: [{ type: 'notice', kind: 'info', tone: 'error', title: APPROVALS.copy.unsavedTitle, detail: APPROVALS.copy.unsavedDetail }] });
+    } catch (e) { this.deps.log(`session ${sessionId}: the refusal was not written in the chat`, e); }
   }
 
   private onPermission(sessionId: string, p: DriverPermission, run: number): void {
