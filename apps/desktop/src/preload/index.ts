@@ -3,13 +3,14 @@ import { parseBridgeArgs } from '../shared/bridge-args';
 import type {
   PreparedAttachment, PermissionState, PathInfo, MarkdownRead, FileStamp,
   BundlePreview, BundleSaveResult, LogRead, MainDiagnostics, ObsNotice, ObsReport,
-  BridgeBootstrap, StopDevServerResult, RecoveryResult, RecoveryRun, AnnotateTake, BrowserCommand, BrowserReport, BrowserSnapshot, PickFolderOptions, SaveTextResult, BrowserTabsEvent, BrowserUiRequest, ConsoleEntry, DevServer, DockedView, PopOutOutcome, ViewSpec, DataPlan, EditorId, HostChoice, HostInfo, HostSummary, IdxBridge, MenuCommand, MoveOutcome, PanelRect, Unsubscribe, UpdateStatus, WindowPatch, WindowState, RollbackInfo, RollbackProgress, RollbackResult,
+  BridgeBootstrap, QuickShow, QuickTarget, StopDevServerResult, RecoveryResult, RecoveryRun, AnnotateTake, BrowserCommand, BrowserReport, BrowserSnapshot, PickFolderOptions, SaveTextResult, BrowserTabsEvent, BrowserUiRequest, ConsoleEntry, DevServer, DockedView, PopOutOutcome, ViewSpec, DataPlan, EditorId, HostChoice, HostInfo, HostSummary, IdxBridge, MenuCommand, MoveOutcome, PanelRect, Unsubscribe, UpdateStatus, WindowPatch, WindowState, RollbackInfo, RollbackProgress, RollbackResult,
 } from '../shared/bridge';
 import { toIdxFileUrl } from '../shared/file-url';
 import { heldChannel, latestChannel } from '../shared/held-channel';
 import { MENU_COMMAND_QUEUE_MAX } from '@idx/protocol/config-desktop';
 import type { RecoveryReport } from '@idx/protocol/config-db-safety';
 import type { NightlyInfo } from '@idx/protocol/config';
+import type { QuickKeyState } from '@idx/protocol/config-quick-entry';
 import { IPC } from '../shared/ipc';
 
 const args = parseBridgeArgs(process.argv);
@@ -59,6 +60,11 @@ const hostUpdates = latestChannel<HostInfo>((deliver) => {
 const recoveryUpdates = latestChannel<RecoveryReport | null>((deliver) => {
   ipcRenderer.on(IPC.recoveryChanged, (_e: IpcRendererEvent, r: RecoveryReport | null) => deliver(r));
 });
+
+// ticket 1908: Quick entry's page may still be loading when its key is pressed.
+const quickShows = heldChannel<QuickShow>((deliver) => {
+  ipcRenderer.on(IPC.quickShow, (_e: IpcRendererEvent, s: QuickShow) => deliver(s));
+}, 1);
 
 const invoke = <T>(channel: string, ...a: unknown[]): Promise<T> => ipcRenderer.invoke(channel, ...a) as Promise<T>;
 
@@ -156,6 +162,17 @@ const bridge: IdxBridge = {
   },
   attention: {
     report: (ids) => invoke<void>(IPC.attentionReport, ids),
+  },
+  quickEntry: {
+    summon: () => invoke<void>(IPC.quickSummon),
+    keyState: () => invoke<QuickKeyState>(IPC.quickKeyState),
+    onKeyState: (cb) => subscribe<QuickKeyState>(IPC.quickKeyChanged, cb),
+    onShow: (cb) => quickShows.subscribe(cb),
+    onHidden: (cb) => subscribe<void>(IPC.quickHidden, () => cb()),
+    hide: () => invoke<void>(IPC.quickHide),
+    open: (t: QuickTarget) => invoke<void>(IPC.quickOpen, t),
+    passClicks: (on) => invoke<void>(IPC.quickPassClicks, on),
+    notStarted: () => invoke<void>(IPC.quickNotStarted),
   },
   reminders: {
     set: (r) => invoke<boolean>(IPC.reminderSet, r),
