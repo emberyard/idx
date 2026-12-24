@@ -30,6 +30,8 @@ export interface LimitResumeDeps {
   send: (sessionId: string, text: string) => Promise<unknown>;
   /** Settings ▸ General ▸ Continue chats when a usage limit resets (absent = on). */
   autoOn: () => boolean;
+  /** ticket 1972: the chat's account bills per use. Nothing is sent there by itself; the person's own tick still works. */
+  metered?: ((session: ChatFacts) => boolean) | undefined;
   /** The reset time the account's own usage report gives, when the limit notice had none. */
   resetFor?: ((profileId: string) => number | undefined) | undefined;
   /** ticket 1972: how many more agents the app may start on this Mac now (`Admission.free`). */
@@ -151,7 +153,7 @@ export class LimitResumeService {
       if (at !== undefined && this.validAt(at) && at !== old.reset_at) { this.put(s, at, old.source, old.text, old.tries); this.emit(); }
       return;
     }
-    if (!this.d.autoOn()) return;
+    if (!this.d.autoOn() || this.d.metered?.(s)) return;
     if (at === undefined || !this.validAt(at)) return;
     if (this.waitingCount(sessionId) >= R.maxPending) { this.d.log(`limit resume ${sessionId}: not armed, too many chats waiting`); return; }
     this.put(s, at, 'auto', hit.text?.trim() ? hit.text : INTERRUPT.continuePrompt, 0);
@@ -216,6 +218,7 @@ export class LimitResumeService {
       if (this.startedAt - r.reset_at > R.maxOverdueMs) { this.stopRow(r.session_id, W.overdue); continue; }
       if (s.profileId !== r.profile_id) { this.stopRow(r.session_id, W.moved); continue; }
       if (this.d.agentGone?.(s)) { this.stopRow(r.session_id, W.agentGone); continue; }
+      if (r.source === 'auto' && this.d.metered?.(s)) { this.stopRow(r.session_id, W.metered); continue; }
       if (s.status === 'needs_you' || this.d.pendingApprovals(s.id) > 0) { this.stopRow(r.session_id, W.approval); continue; }
       if (s.status === 'working') { this.drop(r.session_id); continue; }
       room ??= Math.min(R.perCheck, this.d.roomFor?.() ?? R.perCheck);

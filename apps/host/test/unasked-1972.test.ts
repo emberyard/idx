@@ -29,6 +29,31 @@ describe('unasked sends', () => {
     expect(rows.filter((r) => r.state === 'waiting')).toHaveLength(8 - LIMIT_CARD.resume.perCheck);
   });
 
+  it('arms nothing by itself on a billed account, and stops an automatic wait there', () => {
+    const stopped: string[] = [];
+    let row: Record<string, unknown> | undefined = { session_id: 's', profile_id: 'p', reset_at: 1_000, text: 'go', tries: 0, state: 'waiting', source: 'auto' };
+    const writes: string[] = [];
+    const db = {
+      prepare: (sql: string) => ({
+        all: () => (sql.includes("state = 'waiting' AND reset_at <=") && row ? [row] : []),
+        run: (reason?: unknown) => { writes.push(sql); if (sql.startsWith("UPDATE limit_resumes SET state = 'stopped'")) stopped.push(String(reason)); return { changes: 0 }; },
+        get: () => undefined,
+      }),
+    };
+    const send = vi.fn(async () => undefined);
+    const svc = new LimitResumeService({
+      db: db as never, now: () => 10_000_000, session: (id) => ({ id, projectId: 'x', profileId: 'p', kind: 'gemini', status: 'idle', archived: false }),
+      pendingApprovals: () => 0, send, autoOn: () => true, metered: () => true, changed: () => undefined, log: () => undefined,
+    });
+    expect(svc.tick()).toEqual([]);
+    expect(stopped).toEqual([LIMIT_CARD.copy.stopped.metered]);
+    row = undefined;
+    writes.length = 0;
+    svc.limitHit('s', { resetsAt: 20_000_000, ts: 10_000_000 });
+    expect(writes.some((w) => w.includes('INSERT INTO limit_resumes'))).toBe(false);
+    expect(send).not.toHaveBeenCalled();
+  });
+
   it('is still carrying while Continue is being sent, and a cancel by the person says so', async () => {
     vi.useFakeTimers();
     let done: () => void = () => undefined;

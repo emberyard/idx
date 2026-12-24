@@ -12525,12 +12525,13 @@ export const LIMIT_CARD = {
       moved: 'this chat moved to another account',
       // Ticket 1384
       agentGone: 'its agent is not installed on this Mac now',
+      metered: 'this account bills per use',
     },
     stoppedLine: (reason: string) => `Did not continue: ${reason}.`,
     setting: {
       label: 'Continue chats when a usage limit resets',
       help: 'Sends Continue once at the reset, even after a restart.',
-      more: `Chats in Run without asking or Auto wait and continue too, on their own account. A chat waiting for an approval never continues by itself. At most ${LIMIT_RESUME_TRIES} tries per chat.`,
+      more: `Chats in Run without asking or Auto wait and continue too, on their own account. A chat waiting for an approval never continues by itself, nor one billed per use. At most ${LIMIT_RESUME_TRIES} tries per chat.`,
     },
   },
 } as const;
