@@ -5,7 +5,7 @@ import { poppedElsewhere, projectLabel } from '../store/selectors';
 import { useShallow } from 'zustand/react/shallow';
 import type { IdxState } from '../store/store';
 import { PoppedOutStub } from '../views/PoppedOutStub';
-import { type ComponentProps, useEffect, useRef, useState } from 'react';
+import { type ComponentProps, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { CLOSE_MANY, keysFor, LIST_CAPS, RENDERER, TAB_CLOSE, TERMINAL, PANEL_EMPTY } from '#config';
 import { splitTabs, TabOverflowMenu } from '../ui/TabOverflow';
 import { cn } from '../lib/cn';
@@ -28,9 +28,9 @@ import { GroupTabs, useCloseGroupWhenEmpty, useGroup } from './GroupSlot';
 
 /** ticket 541: the newest "Show" request this window has applied (a panel mounted later does not jump to an old one). */
 let appliedSelect = 0;
-/** ticket 1899: the pane widths (px) from which the tools join the tab row, as icons and then with their words. */
-const HEADER_TOOLS_MIN = 360;
-const HEADER_WORDS_MIN = 512;
+/** ticket 1899: widths (px) in the tab row: the tools with their words or as icons, and the + (and ⋯ with several tabs) beside them. */
+const HEADER_TOOLS = { words: 264, icons: 134 };
+const HEADER_BUTTONS = { one: 36, many: 68 };
 
 type OpenSpec = ComponentProps<typeof TerminalView>['open'];
 
@@ -127,19 +127,24 @@ export function TerminalPanel({ projectId }: { projectId: string }) {
   // ticket 76: many terminals = the first few as tabs (the current one always among them) and the rest in "N more".
   const strip = splitTabs(tabs.map((tab, i) => ({ id: tab.id, tab, i })), current, LIST_CAPS.tabStrip);
 
-  // ticket 1899: the terminal's tools sit at the right of the tab row; a narrow pane keeps them on a strip of their own, so the tabs are not squeezed.
-  const inGroup = useGroup() !== null;
-  const [width, setWidth] = useState(0);
-  const boxRef = useRef<HTMLDivElement>(null);
-  const hasTabs = tabs.length > 0 && !!current;
-  useEffect(() => {
-    const el = boxRef.current;
-    if (!el || typeof ResizeObserver === 'undefined') return undefined;
-    const ro = new ResizeObserver(() => setWidth(el.clientWidth));
-    ro.observe(el);
+  // ticket 1899: the terminal's tools sit at the right of the tab row, with words or as icons; where the tabs would be squeezed they keep a strip of their own.
+  const slot = useGroup()?.slot ?? null;
+  const [place, setPlace] = useState<'strip' | 'header' | 'header-icons'>('strip');
+  const tablistRef = useRef<HTMLDivElement>(null);
+  const tabNames = labels.join('\n');
+  useLayoutEffect(() => {
+    const list = tablistRef.current;
+    if (!slot || !list || typeof ResizeObserver === 'undefined') { setPlace('strip'); return undefined; }
+    const measure = () => {
+      const free = slot.clientWidth - list.scrollWidth - (tabs.length > 1 ? HEADER_BUTTONS.many : HEADER_BUTTONS.one);
+      setPlace(free >= HEADER_TOOLS.words ? 'header' : free >= HEADER_TOOLS.icons ? 'header-icons' : 'strip');
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(slot);
+    ro.observe(list);
     return () => ro.disconnect();
-  }, [hasTabs]);
-  const place = !inGroup || width < HEADER_TOOLS_MIN ? 'strip' : width < HEADER_WORDS_MIN ? 'header-icons' : 'header';
+  }, [slot, tabNames]);
   const tools = currentTab && !popped[currentTab.id] ? <TerminalToolbar terminalId={currentTab.id} ready place={place} /> : null;
 
   if (tabs.length === 0 || !current) {
@@ -159,9 +164,9 @@ export function TerminalPanel({ projectId }: { projectId: string }) {
     );
   }
   return (
-    <div ref={boxRef} className="flex min-h-0 flex-1 flex-col" data-tab-close-scope={tabClose.scope}>
+    <div className="flex min-h-0 flex-1 flex-col" data-tab-close-scope={tabClose.scope}>
       <GroupTabs>
-        <div role="tablist" aria-label="Terminals" className="flex min-w-0 items-center gap-1 overflow-x-auto" {...tabClose.stripProps}
+        <div ref={tablistRef} role="tablist" aria-label="Terminals" className="flex min-w-0 items-center gap-1 overflow-x-auto" {...tabClose.stripProps}
           onKeyDown={(e) => {
             tabClose.stripProps.onKeyDown(e);
             if (e.defaultPrevented) return;

@@ -52,10 +52,15 @@ function Command({ text }: { text: string }) {
     ro.observe(el);
     return () => ro.disconnect();
   }, [text, open]);
-  const body = <span ref={ref} className={cn('type-code-inline block whitespace-pre-wrap wrap-anywhere', !open && 'line-clamp-3')}>{text}</span>;
-  return long || open
-    ? <button type="button" data-testid="output-summary" aria-expanded={open} onClick={() => setOpen((o) => !o)} className="block w-full min-w-0 cursor-pointer text-left text-sm text-muted-foreground focus-ring">{body}</button>
-    : <p data-testid="output-summary" className="min-w-0 text-sm text-muted-foreground">{body}</p>;
+  const can = long || open;
+  const toggle = () => setOpen((o) => !o);
+  // One element either way, so what is measured stays on screen.
+  return (
+    <div data-testid="output-summary" className={cn('min-w-0 text-sm text-muted-foreground', can && 'cursor-pointer focus-ring')}
+      {...(can ? { role: 'button', tabIndex: 0, 'aria-expanded': open, onClick: toggle, onKeyDown: (e: { key: string; preventDefault(): void }) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(); } } } : {})}>
+      <span ref={ref} className={cn('type-code-inline block whitespace-pre-wrap wrap-anywhere', !open && 'line-clamp-3')}>{text}</span>
+    </div>
+  );
 }
 
 /**
