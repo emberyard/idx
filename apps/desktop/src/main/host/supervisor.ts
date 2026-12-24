@@ -82,6 +82,8 @@ export interface SupervisorOptions {
   suspendMaxAwakeMs: number;
   /** IDX-1411: how long a freshly spawned host may take to prove itself after it wrote its lockfile (default 10 s, retried every 100 ms). */
   proveDeadlineMs?: number | undefined;
+  /** IDX-1890: further lockfile waits for a child that is alive but slow to start (default 0). */
+  startExtraWaits?: number | undefined;
 }
 
 
@@ -349,6 +351,11 @@ export class HostSupervisor {
     while (!lock && this.child === child && !this.stopping && (epoch !== this.pingEpoch || this.asleep)) {
       this.deps.log('info', `host pid=${child.pid ?? '?'} start spanned a sleep; waiting for its lockfile again`);
       epoch = this.pingEpoch;
+      lock = await this.deps.waitForLock(child.pid, poll.signal);
+    }
+    // IDX-1890: alive but slow (a busy Mac). Killing it would only start the same slow start again.
+    for (let left = this.opts.startExtraWaits ?? 0; !lock && left > 0 && this.child === child && !this.stopping; left -= 1) {
+      this.deps.log('warn', `host pid=${child.pid ?? '?'} is still starting; waiting (${left} more)`);
       lock = await this.deps.waitForLock(child.pid, poll.signal);
     }
     if (this.child !== child || this.stopping) return;

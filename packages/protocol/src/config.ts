@@ -1347,6 +1347,8 @@ export const SEND_LATENCY = {
   startingAfterMs: 400,
   /** A host row stamped this much earlier than the window's copy is not that copy's row. */
   echoSkewMs: 10_000,
+  /** IDX-1891: a window waits this long after opening before it takes over messages a closed window could not send (other windows are opening too). */
+  adoptFailedAfterMs: 5_000,
   /** The phone's own limit: one message travels in one frame (`PHONE_REMOTE.limits.maxFrameBytes`, 1 MB, up to 4 bytes a character). */
   phoneMaxChars: 200_000,
   copy: {
