@@ -7,7 +7,6 @@ import { PHONE_REMOTE } from '@idx/protocol/config';
 import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
 import { WorkScreen as InboxV2 } from '../src/screens/Work';
 import { ProjectDetail } from '../src/screens/ProjectDetail';
-import { ProjectsScreen } from '../src/screens/Projects';
 import { useApp } from '../src/store';
 
 /** IDX-1592 (lane M1): the native Inbox and lists reach the web phone app: Needs the Mac marks, put-away fold with Wake, project states. */
@@ -22,7 +21,7 @@ const wrap = (el: React.ReactElement) => <SafeAreaProvider initialMetrics={frame
 const terminal = { terminalId: 't1' } as unknown as Session['handoff'];
 
 beforeEach(() => {
-  useApp.setState({ conn: 'online', hosts: [], homeLoaded: true, v2: true, route: { name: 'inbox' }, cards: {}, profiles: [], inboxQuery: '',
+  useApp.setState({ conn: 'online', hosts: [], homeLoaded: true, v2: true, route: { name: 'inbox' }, cards: {}, profiles: [], 
     projects: [project('p1')], attention: [], snoozes: [],
     sessions: {
       w: session('w', { status: 'working', kind: 'claude', handoff: terminal, permissionMode: 'bypass' as Session['permissionMode'] }),
@@ -68,22 +67,3 @@ describe('Put-away fold', () => {
   });
 });
 
-describe('Projects list states', () => {
-  it('shows a loading state, not an empty one, before the first lists, and offline says so', async () => {
-    useApp.setState({ homeLoaded: false, conn: 'connecting' });
-    await render(wrap(<ProjectsScreen />));
-    expect(screen.getByTestId('projects-loading')).toBeTruthy();
-    expect(screen.queryByTestId('projects-empty')).toBeNull();
-    useApp.setState({ conn: 'offline' });
-    expect(await screen.findByTestId('projects-offline')).toBeTruthy();
-  });
-  it('counts unread replies in words and lists the chats with no project as one row', async () => {
-    useApp.setState({
-      projects: [project('p1'), project('q', { quick: true } as Partial<Project>)],
-      sessions: { d: session('d'), n: session('n', { projectId: 'q' }) }, attention: [attn('d', 'done', 2)],
-    });
-    await render(wrap(<ProjectsScreen />));
-    expect(screen.getByTestId('project-p1').props.accessibilityLabel).toContain(PHONE_REMOTE.app.unreadCount(1));
-    expect(screen.getByTestId('quick-chats-q')).toBeTruthy();
-  });
-});

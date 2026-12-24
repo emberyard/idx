@@ -31,7 +31,7 @@ const wrap = (el: React.ReactElement) => <SafeAreaProvider initialMetrics={frame
 const I = PHONE_NATIVE.inbox;
 
 const full = () => ({
-  conn: 'online' as const, way: 'home' as const, homeLoaded: true, homeAt: now, inboxQuery: '', inboxFilter: NO_FILTER, inboxNote: null, route: { name: 'inbox' as const }, history: [],
+  conn: 'online' as const, way: 'home' as const, homeLoaded: true, homeAt: now, inboxFilter: NO_FILTER, inboxNote: null, route: { name: 'inbox' as const }, history: [],
   hosts: [{ origin: 'https://studio.local:47700', deviceId: 'd', token: 't', label: 'Demo Studio.local:47700', pairedAt: 1 }],
   projects: [project('p', 'Landing page', now - 1000), project('p2', 'Billing service', now - 5000)],
   snoozes: [],
@@ -137,15 +137,6 @@ describe('Inbox as the app root', () => {
     expect(useApp.getState().route).toEqual({ name: 'new-chat', projectId: 'p' });
     await waitFor(() => expect(screen.queryByTestId('new-in-sheet')).toBeNull());
   });
-
-  it('search narrows every section', async () => {
-    await render(wrap(<InboxV2 />));
-    await act(async () => { fireEvent.press(screen.getByTestId('inbox-search')); });
-    await act(async () => { useApp.setState({ inboxQuery: 'footer' }); });
-    expect(screen.getByTestId('chat-run')).toBeTruthy();
-    expect(screen.queryByTestId('needs-new')).toBeNull();
-    expect(screen.queryByTestId('chat-fin')).toBeNull();
-  });
 });
 
 describe('a failed run', () => {
@@ -211,14 +202,6 @@ describe('first run', () => {
     expect(screen.queryByTestId('inbox-welcome')).toBeNull();
     expect(screen.getByTestId('inbox-nothing-recent')).toHaveTextContent(I.nothingRecent);
     expect(screen.getByTestId('home-projects')).toBeTruthy();
-    expect(screen.getByTestId('new-chat')).toBeTruthy();
-  });
-
-  it('a search with no match is not the welcome: the bar stays', async () => {
-    useApp.setState({ inboxQuery: 'zzz-no-match' });
-    await render(wrap(<InboxV2 />));
-    expect(screen.queryByTestId('inbox-welcome')).toBeNull();
-    expect(screen.getByTestId('inbox-empty')).toBeTruthy();
     expect(screen.getByTestId('new-chat')).toBeTruthy();
   });
 });

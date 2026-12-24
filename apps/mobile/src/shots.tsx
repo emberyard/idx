@@ -15,7 +15,7 @@ import { NewChatScreen } from './screens/NewChat';
 import { WorkScreen } from './screens/Work';
 import { ChatV2 } from './screens/ChatV2';
 import { PairScreen } from './screens/Pair';
-import { ProjectsScreen } from './screens/Projects';
+import { ChatsScreen } from './screens/Chats';
 import { SettingsScreen } from './screens/Settings';
 import { UpdateNeededScreen } from './screens/UpdateNeeded';
 import { UsageScreen } from './screens/Usage';
@@ -28,7 +28,7 @@ import { ANSWER_SCENES } from './shots-answer';
 import { SHOT_PICTURE, SHOT_PICTURE_URI } from './shotsPicture';
 import { CHAT_SCENES } from './shots-chat';
 import { Under, WORK_SCENES } from './shots-work';
-import { largeOptions, projectsOptions, pushedOptions, workOptions } from './nav';
+import { largeOptions, chatsOptions, pushedOptions, workOptions } from './nav';
 import { PHONE_REMOTE, PHONE_USAGE } from '@idx/protocol/config';
 import { useTheme } from './theme';
 import { perfCount } from './perfCount';
@@ -341,10 +341,10 @@ const conn = {
 
 type Net = 'online' | 'connecting' | 'offline' | 'unpaired';
 type SceneDef = { pr?: Record<string, PrScene>; data: () => Data; net?: Net; loaded?: boolean; tab?: AppState['tab']; screen: (k: string) => React.ReactNode; pending?: Record<string, Permission[]>; /** Focuses the message box (the keyboard-up picture). */ focus?: boolean; /** Opens the decision sheet in the picture (see shotFixture). */ sheet?: { open: 'medium' | 'serious'; hold?: number }; /** Opens "This chat" (or its model page). */ page?: 'root' | 'model'; newPicker?: 'project' | 'agent' | 'model' | 'mode'; /** IDX-1356: a made-up Mac on this Wi-Fi (no real browse in pictures); 'none': nothing found yet, after a few seconds. */ find?: boolean | 'none'; /** IDX-1356: the find code screen with this number. */ code?: string };
-/** There is no tab bar any more: a screen is drawn as it is. Kept as one name so every scene reads the same. */
+/** The Inbox under its header. */
 const inbox = (node: React.ReactNode) => <Under options={workOptions()}>{node}</Under>;
 const projectPage = (node: React.ReactNode) => <Under options={largeOptions('idx')} pushed>{node}</Under>;
-const projectsPage = (node: React.ReactNode) => <Under options={projectsOptions()}>{node}</Under>;
+const chatsPage = (node: React.ReactNode) => <Under options={chatsOptions()}>{node}</Under>;
 const page = (title: string, node: React.ReactNode) => <Under options={pushedOptions(title)} pushed>{node}</Under>;
 const chat = (id: string) => () => <ChatV2 key={id} id={id} conn={conn} />;
 /**
@@ -421,7 +421,7 @@ export const SCENES: Record<string, SceneDef> = {
   'inbox-edge': { data: edge, screen: () => inbox(<WorkScreen conn={conn} />) },
   'chat-edge': { data: edge, screen: chat('e3') },
   'chat-edge-approval': { data: edge, pending: { e1: [edge().waiting.e1!] }, screen: chat('e1') },
-  'projects-edge': { data: edge, tab: 'projects', screen: () => projectsPage(<ProjectsScreen conn={conn} />) },
+  'chats-edge': { data: edge, tab: 'chats', screen: () => chatsPage(<ChatsScreen conn={conn} />) },
   'chat-image': { data: base, screen: chat('d2') },
   'chat-long': { data: base, screen: () => <><ChatV2 key="lg" id="lg" conn={conn} /><PerfProbe /></> },
   // IDX-1247: voice-note states in the message box (the recorder is a preview state: a simulator has no microphone to record).
@@ -435,8 +435,8 @@ export const SCENES: Record<string, SceneDef> = {
   /** Ticket 1375: the app's root is the Inbox again (all three sections), and the same with nothing needing you. The first-time welcome is `inbox-empty`. */
   home: { data: base, screen: () => inbox(<WorkScreen conn={conn} />) },
   'home-quiet': { data: quiet, screen: () => inbox(<WorkScreen conn={conn} />) },
-  projects: { data: base, tab: 'projects', screen: () => projectsPage(<ProjectsScreen conn={conn} />) },
-  project: { data: base, tab: 'projects', screen: () => projectPage(<WorkScreen projectId="p" conn={conn} />) },
+  chats: { data: base, tab: 'chats', screen: () => chatsPage(<ChatsScreen conn={conn} />) },
+  project: { data: base, tab: 'chats', screen: () => projectPage(<WorkScreen projectId="p" conn={conn} />) },
   results: { data: base, screen: () => inbox(<WorkScreen conn={conn} />) },
   result: { data: base, screen: chat('d1') },
   usage: { data: base, screen: () => page(PHONE_USAGE.copy.title, <UsageScreen conn={conn} />) },
