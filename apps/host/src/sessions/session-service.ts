@@ -389,6 +389,7 @@ export interface HandoffTerminals {
   /** IDX-1675: a person has a half-typed line open in the tab (from the keystrokes the host relayed, never the screen). */
   lineOpen?(terminalId: string): boolean;
   writeAgent?(terminalId: string, data: string): void;
+  runningCommands?(held: ReadonlySet<string>): Promise<Array<{ id: string; command: string; projectId: string }>>;
 }
 
 const NO_CLAUDE_DEFAULTS: ClaudeDefaults = { permissionMode: null, remoteControlAtStartup: false, showThinkingSummaries: true };
@@ -3807,6 +3808,17 @@ export class SessionService {
 
   /** IDX-1765: the main chats the last restart cut off and what happened to each. */
   restartCutOff(): ReturnType<RestartService['cutOff']> { return this.restart.cutOff(); }
+
+  /** ticket 1926: what a restart now would do: each working chat, and every command in a terminal tab or behind `!` (it ends). */
+  async restartPreview(): Promise<{ chats: ReturnType<RestartService['preview']>; commands: Array<{ id: string; command: string; projectId: string }> }> {
+    const held = new Set(this.store.listSessions({ includeArchived: false }).flatMap((s) => (s.handoff?.terminalId ? [s.handoff.terminalId] : [])));
+    const tabs = await this.terminals?.runningCommands?.(held) ?? [];
+    const shell = this.shellRuns.commands().flatMap((c) => {
+      const s = this.store.getSession(c.sessionId);
+      return s ? [{ id: c.id, command: c.command, projectId: s.projectId }] : [];
+    });
+    return { chats: this.restart.preview(), commands: [...tabs, ...shell].map((c) => ({ ...c, command: c.command.slice(0, RESTART_RESUME.cutTasks.nameChars) })) };
+  }
 
   /** IDX-1765: remove one row (or all) from that list. */
   dismissRestartCutOff(sessionId?: string): void { this.restart.dismissCutOff(sessionId); }

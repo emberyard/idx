@@ -1,6 +1,6 @@
-import { NIGHTLY_CHANNEL, UPDATE_CENTRE, UPDATE_READY, UPDATE_RESTART_SHEET } from '#config';
+import { NIGHTLY_CHANNEL, UPDATE_CENTRE, UPDATE_PILL, UPDATE_READY, UPDATE_RESTART_SHEET } from '#config';
 import { Download, RotateCw } from 'lucide-react';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { cn } from '../lib/cn';
 import { useClient, useIdx } from '../store/context';
 import { useShallow } from 'zustand/react/shallow';
@@ -31,7 +31,7 @@ export function UpdateProgress() {
   const asking = inCard && stage !== 'closed';
   // ticket 1597: the app's own update is one card from the first second: ready, why it waits, what the buttons do. Agents updating, a download and a failure keep their lines.
   const waiting = armed || p?.kind === 'waiting';
-  if (appReady(app) && (asking || (stage !== 'installing' && (waiting || p === null)))) return <ReadyGate version={app.version} notes={app.notes} restartOnly={app.restartOnly} waiting={waiting} asking={asking} onCancel={() => { disarmUpdate(); if (s.phase === 'app-wait') setCentre({ phase: 'idle' }); }} />;
+  if (appReady(app) && (asking || (stage !== 'installing' && (waiting || p === null)))) return <ReadyGate version={app.version} notes={app.notes} restartOnly={app.restartOnly} applyError={app.applyError} waiting={waiting} asking={asking} onCancel={() => { disarmUpdate(); if (s.phase === 'app-wait') setCentre({ phase: 'idle' }); }} />;
   if (!p) return null;
   const G = C.progress;
   const row = (icon: React.ReactNode, text: string, action?: React.ReactNode, extra?: React.ReactNode) => (
@@ -60,13 +60,13 @@ export function UpdateProgress() {
  * ticket 1597: the facts under the title, from the chats and jobs this window holds right now. ticket 1644: plus the live helpers and background jobs
  * of the host's running list (`run`; undefined = not asked, null = no answer yet: never "Nothing is running").
  */
-export function reasonOf(f: RestartFacts, run?: RunCuts | null): string {
+export function reasonOf(f: RestartFacts, run?: RunCuts | null, commands = 0): string {
   const chats = UPDATE_READY.chats(f.working, f.waiting);
   const live = run ?? { helpers: 0, jobs: 0 };
   // The host's job count replaces the window's own guess whenever the host answered with any.
   const stop = live.helpers + live.jobs === 0 && f.jobsStop > 0 ? UPDATE_RESTART_SHEET.jobsStop(f.jobsStop) : '';
   const running = live.helpers + live.jobs > 0 ? UPDATE_READY.helpersJobs(live.helpers, live.jobs) : '';
-  const rest = [stop, running].filter(Boolean).join('. ');
+  const rest = [stop, running, commands > 0 ? UPDATE_READY.commands(commands) : ''].filter(Boolean).join('. ');
   if (chats === '' && rest === '') return run === null ? UPDATE_READY.unknown : UPDATE_READY.nothing;
   return UPDATE_READY.waiting(chats, rest);
 }
@@ -75,15 +75,33 @@ export function reasonOf(f: RestartFacts, run?: RunCuts | null): string {
  * Ticket 1735: decides whether the card is on screen. Waiting ("When they finish" chosen) always shows it. Otherwise it opens by itself only when
  * nothing is running and the build was not put off, stays open once open, and is brought back by the footer icon. Never takes focus.
  */
-function ReadyGate(props: { version: string; notes?: string[] | undefined; restartOnly?: boolean | undefined; waiting: boolean; asking: boolean; onCancel: () => void }) {
+function ReadyGate(props: { version: string; notes?: string[] | undefined; restartOnly?: boolean | undefined; applyError?: string | undefined; waiting: boolean; asking: boolean; onCancel: () => void }) {
   const facts = useIdx(useShallow((st) => restartFacts(st)));
   const { list } = useRunList();
   const run = runCuts(list);
-  const idle = run !== null && facts.working + facts.waiting + facts.jobsStop + run.helpers + run.jobs === 0;
+  const commands = useCommandCount(props.asking);
+  const idle = run !== null && commands !== null && facts.working + facts.waiting + facts.jobsStop + run.helpers + run.jobs + commands === 0;
   const card = useReadyCard();
-  useEffect(() => { if (idle) autoOpenCard(props.version); }, [idle, props.version]);
+  useEffect(() => { if (idle || props.applyError) autoOpenCard(props.version); }, [idle, props.version, props.applyError]);
   if (!props.waiting && !props.asking && card.openFor !== props.version) return null;
-  return props.asking ? <AskingCard /> : <ReadyCard {...props} />;
+  return props.asking ? <AskingCard /> : <ReadyCard {...props} commands={commands ?? 0} />;
+}
+
+/** ticket 1926: terminal and `!` commands a restart would end; null until the host answered. A host that cannot say counts none here: the restart question asks again. */
+function useCommandCount(paused: boolean): number | null {
+  const client = useClient();
+  const [n, setN] = useState<number | null>(null);
+  useEffect(() => {
+    if (paused) return;
+    let live = true;
+    const tick = (): void => {
+      void Promise.resolve().then(() => client.call('restart.preview', {})).then((p) => { if (live) setN(p?.commands?.length ?? 0); }, () => { if (live) setN(0); });
+    };
+    tick();
+    const timer = setInterval(tick, UPDATE_RESTART_SHEET.armedRetryMs);
+    return () => { live = false; clearInterval(timer); };
+  }, [client, paused]);
+  return n;
 }
 
 /** ticket 1911: Restart now was pressed on the card: the card is the question now, so there is one pair of buttons and nothing over the chat list. Esc cancels. */
@@ -107,25 +125,27 @@ function AskingCard() {
  * when work runs) and When they finish (the restart happens by itself once no chat is working or waiting). While it is already waiting the second
  * button is Cancel. The version is shown whole (it wraps, it is never cut in the middle).
  */
-export function ReadyCard({ version, notes, restartOnly, waiting, onCancel }: { version: string; notes?: string[] | undefined; restartOnly?: boolean | undefined; waiting: boolean; onCancel: () => void }) {
+export function ReadyCard({ version, notes, restartOnly, applyError, commands = 0, waiting, onCancel }: { version: string; notes?: string[] | undefined; restartOnly?: boolean | undefined; applyError?: string | undefined; commands?: number; waiting: boolean; onCancel: () => void }) {
   const facts = useIdx(useShallow((st) => restartFacts(st)));
   const { list } = useRunList();
   const run = runCuts(list);
-  const idle = run !== null && facts.working + facts.waiting + facts.jobsStop + run.helpers + run.jobs === 0;
+  const busyless = run !== null && facts.working + facts.waiting + facts.jobsStop + run.helpers + run.jobs === 0;
+  const idle = busyless && commands === 0;
   return (
     <section aria-label="Update" role="status" data-testid="update-progress" data-update-card data-kind="ready" data-waiting={waiting || undefined} className="mx-2 mb-1 flex flex-col gap-2 rounded-md border border-sidebar-border px-2.5 py-2 type-meta">
       <div className="flex min-w-0 items-start gap-2">
         <Download aria-hidden className="mt-0.5 size-icon shrink-0 text-muted-foreground" />
         <Tooltip bare describe={false} label={notes && notes.length > 0 ? notes.join('\n') : ''}>
-          <p data-testid="update-ready-title" aria-description={notes && notes.length > 0 ? notes.join('. ') : undefined} className="min-w-0 flex-1 type-ui text-sidebar-foreground [overflow-wrap:anywhere]">{restartOnly ? NIGHTLY_CHANNEL.words.olderBuild : UPDATE_READY.title(version)}</p>
+          <p data-testid="update-ready-title" aria-description={notes && notes.length > 0 ? notes.join('. ') : undefined} className="min-w-0 flex-1 type-ui text-sidebar-foreground [overflow-wrap:anywhere]">{restartOnly ? NIGHTLY_CHANNEL.words.olderBuild : applyError ? UPDATE_PILL.notApplied(version) : UPDATE_READY.title(version)}</p>
         </Tooltip>
       </div>
-      <p data-testid="update-ready-reason" className="text-muted-foreground">{reasonOf(facts, run)}</p>
+      {applyError ? <p data-testid="update-ready-error" className="text-foreground [overflow-wrap:anywhere]">{applyError}</p> : null}
+      <p data-testid="update-ready-reason" className="text-muted-foreground">{reasonOf(facts, run, commands)}</p>
       <div className="flex flex-wrap items-center gap-2">
-        <Button size="sm" data-testid="update-ready-restart" onClick={(e) => requestRestart(e.currentTarget)}>{UPDATE_READY.restartNow}</Button>
+        <Button size="sm" data-testid="update-ready-restart" onClick={(e) => requestRestart(e.currentTarget)}>{applyError ? UPDATE_PILL.tryAgain : UPDATE_READY.restartNow}</Button>
         {waiting
           ? <Button size="sm" variant="secondary" data-testid="update-ready-cancel" onClick={onCancel}>{UPDATE_RESTART_SHEET.armedCancel}</Button>
-          : idle ? null : <Button size="sm" variant="secondary" data-testid="update-ready-wait" onClick={() => armUpdate()}>{UPDATE_READY.whenFinish}</Button>}
+          : idle || busyless ? null : <Button size="sm" variant="secondary" data-testid="update-ready-wait" onClick={() => armUpdate()}>{UPDATE_READY.whenFinish}</Button>}
         {waiting ? null : <Button size="sm" variant="quiet" data-testid="update-ready-later" onClick={() => putOffCard(version)}>{UPDATE_READY.later}</Button>}
       </div>
     </section>

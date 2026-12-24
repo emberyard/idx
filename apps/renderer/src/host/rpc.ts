@@ -1,7 +1,7 @@
 import type { VoiceEngine } from '@idx/protocol/config-voice';
 import type { IncidentRow } from '@idx/protocol/schemas';
 import type { IncidentKind } from '@idx/protocol/config-incidents';
-import type { RestartCutOff, MethodParams, WorkCounts, WorkCountsRow, WorkRow, WorkUpdate, WorkUpdates } from '@idx/protocol/schemas';
+import type { RestartCutOff, MethodParams, MethodResult, WorkCounts, WorkCountsRow, WorkRow, WorkUpdate, WorkUpdates } from '@idx/protocol/schemas';
 /**
  * The renderer's view of the host. One of exactly two files that know the protocol's shapes
  * (the other is `client.ts`, which translates between this map and the wire).
@@ -241,6 +241,7 @@ export interface RpcMap {
   'session.dismissRestart': { params: { sessionId: string }; result: void };
   /** ticket 1765: the main chats the last restart cut off and what happened to each; the dismiss removes one row (or all) from that list. */
   'restart.cutOff': { params: Record<string, never>; result: RestartCutOff };
+  'restart.preview': { params: Record<string, never>; result: MethodResult<'restart.preview'> };
   'restart.cutOffDismiss': { params: { sessionId?: string }; result: void };
   /** Ticket 1382: the chats that carried on by themselves after this launch (null = none). */
   'session.restartCarriedOn': { params: Record<string, never>; result: { sessionIds: string[]; at: number } | null };

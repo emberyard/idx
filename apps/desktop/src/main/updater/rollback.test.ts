@@ -134,6 +134,23 @@ describe('RollbackController (IDX-708)', () => {
     expect(order.indexOf('emit:installing')).toBeLessThan(order.indexOf('stop'));
   });
 
+  it('ticket 1926: the installer gets the older build only after the database is restored', async () => {
+    const u = fakeUpdater();
+    const { c, order } = make({ u });
+    Object.assign(u, { stage: async () => { order.push('stage'); } });
+    await c.install('0.1.55');
+    expect(order.filter((x) => /^(stop|restore|stage)/.test(x)).map((x) => x.split(':')[0])).toEqual(['stop', 'restore', 'stage']);
+  });
+
+  it('ticket 1926: the installer refusing puts the database back and starts this version again', async () => {
+    const u = fakeUpdater();
+    const { c, order } = make({ u, restore: () => () => { order.push('undo'); } });
+    Object.assign(u, { stage: async () => { throw new Error('signature'); } });
+    expect((await c.install('0.1.55')).ok).toBe(false);
+    expect(order.filter((x) => ['undo', 'relaunch', 'quit'].includes(x))).toEqual(['undo', 'relaunch', 'quit']);
+    expect(u.calls.some((x) => x.startsWith('quitAndInstall'))).toBe(false);
+  });
+
   it('install: same schema = no restore', async () => {
     const { c, order } = make({ schema: 28 });
     expect(await c.install('0.1.55')).toEqual({ ok: true });

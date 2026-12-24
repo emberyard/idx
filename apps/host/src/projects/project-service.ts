@@ -234,7 +234,7 @@ export class ProjectService {
    * resumes. No symlink is left at the old path: Claude Code realpaths its cwd, so a link would not keep a chat
    * resumable, and IDX's sandboxes folder must hold only folders it owns.
    */
-  async promote(params: { id: string; destDir: string }, moveStores?: (from: string, to: string) => Promise<unknown>): Promise<Project> {
+  async promote(params: { id: string; destDir: string }, moveStores?: (from: string, to: string) => Promise<unknown>, stopChats?: () => Promise<unknown>): Promise<Project> {
     const project = this.get(params.id);
     const root = this.deps.paths.sandboxes;
     if (project.kind !== 'sandbox' || !isSandboxPath(project.path, root)) {
@@ -252,6 +252,7 @@ export class ProjectService {
     const dest = join(destDir, sandboxSlug(project.name));
     if (existsSync(dest)) throw conflict(`Already exists: ${dest}`);
     if (this.findByPath(dest)) throw conflict(`Already a project: ${dest}`);
+    await stopChats?.(); // ticket 1926: only once the move can go ahead: a refused destination stops nothing
     await moveDir(project.path, dest);
     this.deps.db.prepare("UPDATE projects SET path = ?, kind = 'repo', auto_named = 0, quick = 0 WHERE id = ?").run(dest, project.id);
     if (moveStores) {
