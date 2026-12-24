@@ -1,5 +1,5 @@
 import { useContext, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
-import { Animated, Easing, Keyboard, LayoutAnimation, Modal, PanResponder, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Animated, Easing, Keyboard, LayoutAnimation, Modal, PanResponder, Pressable, ScrollView, StyleSheet, useWindowDimensions, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import { PHONE_CHAT_V2 } from '@idx/protocol/config';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
@@ -30,6 +30,16 @@ export function useKeyboardHeight(): number {
   }, []);
   return kb;
 }
+
+/**
+ * Moved from JS on purpose: a sheet whose field takes the keyboard at once is laid out again in the middle of its entrance, and a native animation then lost its last
+ * frame: the sheet stayed below the screen's edge, behind the keyboard (Rename, seen on iOS 26.5).
+ */
+const DRIVER = false;
+
+/** Pulled down this far past the top of what is on a sheet, it closes on release: a drag anywhere on it works like one on its grabber. */
+export const pulledAway = (e: NativeSyntheticEvent<NativeScrollEvent>): boolean => e.nativeEvent.contentOffset.y < -PULL_PT;
+const PULL_PT = SPACE.xxl;
 
 export const SHEET_SIZES = { max: Math.round(PHONE_V2.sheet.tall * 100) } as const;
 
@@ -84,7 +94,7 @@ export function Sheet({ visible, onClose, children, footer, testID, tall: _tall,
   const out = useRef(() => {
     if (leaving.current) return;
     leaving.current = true;
-    Animated.timing(enter, { toValue: 0, duration: MOTION.fast, easing: Easing.in(Easing.cubic), useNativeDriver: true }).start(() => closeRef.current());
+    Animated.timing(enter, { toValue: 0, duration: MOTION.fast, easing: Easing.in(Easing.cubic), useNativeDriver: DRIVER }).start(() => closeRef.current());
   }).current;
   useEffect(() => { if (!leave) return undefined; leave.current = out; return () => { leave.current = null; }; }, [leave, out]);
 
@@ -94,7 +104,7 @@ export function Sheet({ visible, onClose, children, footer, testID, tall: _tall,
     drag.setValue(0);
     enter.setValue(0);
     // IDX-942: Reduce Motion is read when the sheet opens, not a trigger: its late answer used to restart the sheet's entrance.
-    Animated.timing(enter, { toValue: 1, duration: reduceMotionNow() ? MOTION.fast : MOTION.base, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
+    Animated.timing(enter, { toValue: 1, duration: reduceMotionNow() ? MOTION.fast : MOTION.base, easing: Easing.out(Easing.cubic), useNativeDriver: DRIVER }).start();
   }, [visible, drag, enter]);
 
   const pan = useRef(PanResponder.create({
@@ -108,7 +118,7 @@ export function Sheet({ visible, onClose, children, footer, testID, tall: _tall,
         out();
         return;
       }
-      Animated.spring(drag, { toValue: 0, useNativeDriver: true, bounciness: 0 }).start();
+      Animated.spring(drag, { toValue: 0, useNativeDriver: DRIVER, bounciness: 0 }).start();
     },
   })).current;
 
@@ -148,7 +158,7 @@ export function Sheet({ visible, onClose, children, footer, testID, tall: _tall,
             }}>
             <View style={[st.grab, { backgroundColor: c['subtle-foreground'] }]} />
           </View>
-          <ScrollView style={{ height: footer ? scrollH : undefined, maxHeight: cap - grab - (footer ? footH : 0), flexGrow: 0 }} contentContainerStyle={{ gap: SPACE.md, paddingBottom: footer ? SPACE.sm : pad }} keyboardShouldPersistTaps="handled" testID={`${testID}-scroll`}>
+          <ScrollView style={{ height: footer ? scrollH : undefined, maxHeight: cap - grab - (footer ? footH : 0), flexGrow: 0 }} contentContainerStyle={{ gap: SPACE.md, paddingBottom: footer ? SPACE.sm : pad }} keyboardShouldPersistTaps="handled" alwaysBounceVertical onScrollEndDrag={(e) => { if (pulledAway(e)) out(); }} testID={`${testID}-scroll`}>
             <View onLayout={(e) => setBodyH(e.nativeEvent.layout.height)} style={{ gap: SPACE.md }}><ProbeLayer.Provider value={layer}>{children}</ProbeLayer.Provider></View>
           </ScrollView>
           {footer ? <View onLayout={(e) => setFootH(e.nativeEvent.layout.height)} style={{ gap: SPACE.md, paddingTop: SPACE.sm, paddingBottom: pad }} testID={`${testID}-footer`}><ProbeLayer.Provider value={layer}>{footer}</ProbeLayer.Provider></View> : null}

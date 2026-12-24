@@ -6,7 +6,6 @@ import { PHONE_CHAT } from '@idx/protocol/config-phone-chat';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import { PHONE_WORK } from '@idx/protocol/config-phone-work';
 import { PHONE_CHAT_V2, PHONE_REMOTE, SENDING, UNITS } from '@idx/protocol/config';
-import { BrandMark, isBrandIcon } from '../BrandMark';
 import { PERF_ON, perfCount } from '../perfCount';
 import { HIT, RADIUS, SPACE, TYPE, useTheme } from '../theme';
 import { s } from '../ui';
@@ -47,9 +46,6 @@ export function workingLine(messages: readonly { role: string; ts: number }[], c
   return [step, age].filter(Boolean).join(' \u00b7 ');
 }
 
-/** Who is answering in this chat: the agent's mark, its name and the model, drawn once per turn as the small line above the answer. */
-export const AgentWho = createContext<{ kind?: string | undefined; who?: string | undefined; model?: string | undefined }>({});
-
 type UserItem = Extract<ThreadItem, { kind: 'user' }>;
 /** What the buttons under a paused message do. One object that never changes, so a row is not drawn again because of it. */
 export interface PausedActions { resume: (keys: readonly string[]) => void; edit: (item: UserItem) => void; remove: (key: string) => void }
@@ -59,10 +55,10 @@ export const PausedCtx = createContext<{ on: PausedActions; off: boolean; keys: 
  * One row of the thread. Drawn again only when its row object changes (`chatRows` keeps the object of a row that did not). `fresh`: it arrived while the
  * chat was open, so it fades in; decided once, when the row mounts.
  */
-export const ThreadRow = memo(function ThreadRow({ row, fresh = false, noName = false }: { row: ChatRow; fresh?: boolean; /** Without the line that says who answers. */ noName?: boolean }) {
+export const ThreadRow = memo(function ThreadRow({ row, fresh = false }: { row: ChatRow; fresh?: boolean }) {
   if (PERF_ON) perfCount.rows += 1;
-  return <EnterFade animate={fresh} style={gapOf(row)}><RowBody row={row} noName={noName} /></EnterFade>;
-}, (a, b) => a.row === b.row && a.noName === b.noName);
+  return <EnterFade animate={fresh} style={gapOf(row)}><RowBody row={row} /></EnterFade>;
+}, (a, b) => a.row === b.row);
 
 /** The room above a row: most before the person's message, a clear step to the answer, one paragraph's worth between texts. */
 function gapOf(row: ChatRow) {
@@ -71,10 +67,10 @@ function gapOf(row: ChatRow) {
   return row.kind === 'prose' || row.kind === 'picture' || row.kind === 'failed' || row.kind === 'note' ? st.text : st.line;
 }
 
-function RowBody({ row, noName }: { row: ChatRow; noName: boolean }) {
+/** Who answers stands in the title row, so no answer says it again. */
+function RowBody({ row }: { row: ChatRow }) {
   if (row.kind === 'user') return row.item.paused ? <PausedRow item={row.item} /> : <UserRow item={row.item} />;
-  if (!row.lead || noName) return <AgentRow row={row} />;
-  return <View style={st.answer}><AnswerLabel /><AgentRow row={row} /></View>;
+  return <AgentRow row={row} />;
 }
 
 function AgentRow({ row }: { row: Exclude<ChatRow, { kind: 'user' }> }) {
@@ -84,7 +80,15 @@ function AgentRow({ row }: { row: Exclude<ChatRow, { kind: 'user' }> }) {
   if (row.kind === 'failed') return <ToolCard card={row.card} />;
   if (row.kind === 'picture') return <ThreadPicture messageId={row.messageId} index={row.index} name={row.name} />;
   if (row.kind === 'summary') return <T style={[TYPE.meta, { color: c['ink-3'] }]} testID="turn-summary">{row.text}</T>;
-  return <T style={[TYPE.secondary, { color: row.tone === 'error' ? c['danger-text'] : row.tone === 'warning' ? c['attn-text'] : c['ink-2'] }]}>{row.text}</T>;
+  if (row.tone === 'muted') return <QuietNote text={row.text} />;
+  return <T style={[TYPE.secondary, { color: row.tone === 'error' ? c['danger-text'] : c['attn-text'] }]}>{row.text}</T>;
+}
+
+/** What the app noted (an answer he gave, a restart). It may hold a whole command that stands above it already: two lines, a tap shows the rest. */
+function QuietNote({ text }: { text: string }) {
+  const { c } = useTheme();
+  const [all, setAll] = useState(false);
+  return <T style={[TYPE.secondary, { color: c['ink-2'] }]} {...(all ? {} : { numberOfLines: 2 })} cutOk onPress={() => setAll((x) => !x)} suppressHighlighting testID="quiet-note">{text}</T>;
 }
 
 /** A piece of the agent's text. Long-press: Copy answer (the whole message) and Share. */
@@ -103,18 +107,6 @@ function AnswerText({ text, answer, live }: { text: string; answer: string; live
 function AnswerProse({ text, live, open }: { text: string; live: boolean; open: () => void }) {
   const [onMenu] = useState(() => open);
   return <Prose text={text} live={live} onMenu={onMenu} />;
-}
-
-function AnswerLabel() {
-  const { c } = useTheme();
-  const { kind, who, model } = useContext(AgentWho);
-  if (!who) return null;
-  return (
-    <View style={st.who} testID="answer-label">
-      {kind && isBrandIcon(kind) ? <BrandMark id={kind} size={16} /> : null}
-      <T style={[TYPE.metaStrong, s.shrink, { color: c['ink-2'] }]} numberOfLines={1} cutOk>{who}{model ? <T style={[TYPE.meta, { color: c['ink-3'] }]}>{`  ${model}`}</T> : null}</T>
-    </View>
-  );
 }
 
 export function UserRow({ item }: { item: UserItem }) {
@@ -227,11 +219,11 @@ export function useLater(on: boolean, ms: number): boolean {
 }
 
 /** A failed run: one plain sentence in the danger ink, then the two ways on. */
-export function RunFailed({ onRetry, onAskFix, busy }: { onRetry: () => void; onAskFix: () => void; busy: boolean }) {
+export function RunFailed({ why, onRetry, onAskFix, busy }: { /** The plain reason, when one is known. */ why: string | null; onRetry: () => void; onAskFix: () => void; busy: boolean }) {
   const { c } = useTheme();
   return (
     <View style={[st.text, st.failed]} testID="run-failed">
-      <T style={[TYPE.reading, { color: c['danger-text'] }]} accessibilityRole="alert">{C.runFailed}</T>
+      <T style={[TYPE.reading, { color: c['danger-text'] }]} accessibilityRole="alert">{why ?? C.runFailed}</T>
       <View style={st.failActions}>
         <Button variant="primary" label={C.sendAgain} onPress={onRetry} disabled={busy} testID="error-retry" />
         <Button label={C.askFix} onPress={onAskFix} testID="error-ask-fix" />
@@ -276,8 +268,6 @@ const st = StyleSheet.create({
   lead: { marginTop: SPACE.xl },
   text: { marginTop: SPACE.lg },
   line: { marginTop: SPACE.xs },
-  answer: { gap: SPACE.sm },
-  who: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },
   user: { alignItems: 'flex-end', gap: SPACE.xs },
   actions: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', alignItems: 'center', columnGap: SPACE.lg },
   reason: { maxWidth: '82%', textAlign: 'right' },
