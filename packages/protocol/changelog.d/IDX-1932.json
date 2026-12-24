@@ -1,0 +1,10 @@
+{
+  "headline": "Terminal chats behave like other chats",
+  "fixed": [
+    "A phone message is not typed into the bare shell after Claude has left a terminal chat.",
+    "A chat started in the terminal shows its conversation in the chat view, and repeated prompts such as \"continue\" are no longer dropped.",
+    "/resume typed in the terminal is followed, and a Claude that stops mid-turn no longer reads as Working.",
+    "A message queued before switching to the terminal goes back to the message box instead of being sent later.",
+    "Archiving a chat in terminal view closes its terminal."
+  ]
+}

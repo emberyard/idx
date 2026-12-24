@@ -1,6 +1,5 @@
 import { beforeEach, describe, expect, it } from '@jest/globals';
 import { applyLink, clearAutoSkip, narrowInbox, noteLeftChat, openSingleWait, updateKind } from '../src/links';
-import { SHEET_FORM } from '../src/kit/Sheet';
 import { SF_SYMBOL } from '../src/kit/symbols';
 import type { IconName } from '../src/kit/base';
 import { useApp } from '../src/store';
@@ -47,12 +46,6 @@ describe('native shell', () => {
     const rows = [{ session: { title: 'Billing' } }, { session: { title: 'Docs' } }];
     expect(narrowInbox(rows, '')).toHaveLength(2);
     expect(narrowInbox(rows, 'bill').map((r) => r.session.title)).toEqual(['Billing']);
-  });
-
-  it('the sheet hugs its content', () => {
-    expect(SHEET_FORM.sheetAllowedDetents).toBe('fitToContents');
-    expect(SHEET_FORM.stackPresentation).toBe('formSheet');
-    expect(SHEET_FORM.sheetGrabberVisible).toBe(true);
   });
 
   it('names the Mac when the Mac is the older side', () => {

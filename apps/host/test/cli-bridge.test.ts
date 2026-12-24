@@ -365,7 +365,7 @@ describe('IDX-932 CLI control surface (host side)', () => {
       expect(bare.approvals).toEqual([{ chatId: 's1', approvalId: 'perm1', kind: 'approval', tool: 'Bash', since: 4, risk: 'caution' }]);
       on(r, 'chatText');
       const full = await ok(r.bridge.call('idx_approvals_list', {}));
-      expect((full.approvals as Array<Record<string, unknown>>)[0]).toMatchObject({ title: 'Run a command', command: 'curl -H "Authorization: Bearer ••••" x' });
+      expect((full.approvals as Array<Record<string, unknown>>)[0]).toMatchObject({ title: 'Run a command', command: 'curl -H "Authorization: Bearer ••••" x' }); // only the secret is hidden (IDX-1909)
       expect(JSON.stringify(full)).not.toContain('SECRETSECRET');
     });
   });

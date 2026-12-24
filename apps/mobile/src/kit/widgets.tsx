@@ -1,58 +1,18 @@
 import { PHONE_LINK } from '@idx/protocol/config-phone-link';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { clockDay } from '@idx/phone-core';
-import { PHONE_REMOTE } from '@idx/protocol/config';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
-import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
-import type { Session } from '@idx/protocol/schemas';
-import { STATUS_RULE, WIDGETS, statusIdForSession } from '@idx/tokens';
-import { stopIsRetryable } from '@idx/protocol/config';
 import { useApp } from '../store';
 import { hasAwayAddress } from '../hosts';
-import { CHROME_SCALE, HAIRLINE, RADIUS, SEMIBOLD, SPACE, TYPE, useTheme } from '../theme';
+import { HAIRLINE, RADIUS, SEMIBOLD, SPACE, TYPE, useTheme } from '../theme';
 import { Chevron, T } from './base';
 import { Button } from './Button';
-import { Badge, type BadgeTone } from './Chip';
 import { Loader } from './Surfaces';
 
 /**
- * IDX-1164 (wave 3, lane K5): the shared widgets on the native surface (`WIDGETS` in `@idx/tokens`): the risk chip, the status chip and the Mac card.
- * Their tone mapping is read from the contract, so a tone changed there changes here.
+ * IDX-1164 (wave 3, lane K5): the Mac card, the shared widget the native surface draws (`WIDGETS` in `@idx/tokens`).
  */
-const A = PHONE_REMOTE.app;
 const M = PHONE_NATIVE.mac;
-
-const TONE_BADGE: Readonly<Record<string, BadgeTone>> = { quiet: 'neutral', neutral: 'neutral', attn: 'attn', danger: 'danger', ok: 'ok' };
-export type RiskLevel = (typeof WIDGETS.riskChip.levels)[number];
-
-/** The small risk label: words, never colour alone. Serious is red (danger); medium is amber; the rest are quiet (contract: `riskChip.tone`). */
-export function RiskChip({ level, text, testID = 'risk-pill', facts }: { level: RiskLevel; text: string; testID?: string; /** Quiet facts after the word (CLI, project, age). */ facts?: string | undefined }) {
-  const { c } = useTheme();
-  // Phone v2: the risk is a word in its status colour at the top of the card, not a tinted pill (one signal per fact; the stripe repeats it).
-  const tone = TONE_BADGE[WIDGETS.riskChip.tone[level]] ?? 'neutral';
-  const ink = tone === 'danger' ? c['danger-text'] : tone === 'attn' ? c['attn-text'] : tone === 'ok' ? c['ok-text'] : c['ink-2'];
-  return (
-    <View accessibilityLabel={facts ? `${text}, ${facts}` : text} accessible>
-      <T style={[TYPE.metaStrong, { color: ink }]} testID={testID} numberOfLines={1} maxFontSizeMultiplier={CHROME_SCALE}>
-        {text}{facts ? <T style={[TYPE.meta, { color: c['ink-3'] }]}>{`  \u00b7  ${facts}`}</T> : null}
-      </T>
-    </View>
-  );
-}
-
-export type StatusState = (typeof WIDGETS.statusChip.states)[number];
-const SESSION_STATE: Readonly<Record<string, StatusState>> = { needs_you: 'needs_you', working: 'running', error: 'failed' };
-
-/** The word for a chat's state, in the contract's tone (Needs you amber, Failed red, Working quiet). Nothing for a state with no word. */
-export function StatusChip({ status, lastError, testID }: { status: Session['status']; lastError?: string | null; testID?: string }) {
-  const retryable = status === 'error' && !!lastError && stopIsRetryable(lastError);
-  const id = statusIdForSession(status, retryable);
-  const state = retryable ? null : SESSION_STATE[status];
-  const text = status === 'working' ? A.working : status === 'needs_you' ? A.waiting : status === 'error' ? STATUS_RULE[id].label : null;
-  if (!text || (!state && !retryable)) return null;
-  const tone = retryable ? 'neutral' : TONE_BADGE[WIDGETS.statusChip.tone[state!]] ?? 'neutral';
-  return <Badge text={text} tone={tone} {...(testID ? { testID } : {})} />;
-}
 
 /** A clock time for "last seen" and "lists from" lines. */
 const clock = clockDay;

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { KeyboardAvoidingView, Platform, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { File, Paths } from 'expo-file-system';
 import { agentLineFor, bypassFlag, freshReadAccount, has, imagePreviewParams, modelLabel, modelPickOf, phoneCard, repairReplays, type Connection, type OutgoingMessage, type OutPicture, type SessionImageParams } from '@idx/phone-core';
@@ -44,7 +44,6 @@ const NO_MESSAGES: readonly Message[] = [];
 const NO_PENDING: readonly Permission[] = [];
 const words = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 /** With a request waiting, a window this low (an iPhone on its side) leaves only Back in the title row. */
-const LOW_WINDOW = 500;
 
 /** One chat. Another chat is another screen: nothing of the last one (its scroll, its box, its errors) is carried over. */
 export function ChatV2({ id, at, conn }: { id: string; /** A search hit: the message to open at. */ at?: { id: string; ts: number } | undefined; conn: Connection }) {
@@ -58,7 +57,6 @@ export function ChatV2({ id, at, conn }: { id: string; /** A search hit: the mes
 function ChatScreen({ id, at, conn }: { id: string; at?: { id: string; ts: number } | undefined; conn: Connection }) {
   if (PERF_ON) perfCount.screen += 1;
   const insets = useSafeAreaInsets();
-  const win = useWindowDimensions();
   const keyboardUp = useKeyboardUp();
   const session = useApp((x) => x.sessions[id]);
   const project = useApp((x) => (session ? x.projects.find((p) => p.id === session.projectId)?.name : undefined));
@@ -85,10 +83,8 @@ function ChatScreen({ id, at, conn }: { id: string; at?: { id: string; ts: numbe
 
   const [error, setError] = useState<string | null>(null);
   const [sheetError, setSheetError] = useState<string | null>(null);
-  const [settings, setSettings] = useState<DetailsPage | null>(() => (useShotMenu.getState().modeSheet ? 'mode' : useShotMenu.getState().page));
+  const [settings, setSettings] = useState<DetailsPage | null>(() => useShotMenu.getState().page);
   const [menu, setMenu] = useState<ChatMenuOpen>(null);
-  // IDX-1592 (as the web phone app): on its side with a request waiting, the title row shrinks to Back only so the request keeps the room.
-  const landscapeAsking = win.width > win.height && win.height <= LOW_WINDOW && !!first;
 
   // ---- What the Mac is asked while the chat is open ----------------------------------------------------------------------------
   const covered = useApp((x) => x.route.name === 'chat' && x.route.id !== id);
@@ -247,7 +243,7 @@ function ChatScreen({ id, at, conn }: { id: string; at?: { id: string; ts: numbe
   return (
     <Screen testID="screen-chat" edges={['top', 'left', 'right']}>
       <View>
-        <ChatBar title={title} under={under} bare={landscapeAsking} onBack={back} onTitle={openSettings} onMenu={() => setMenu('menu')} />
+        <ChatBar title={title} under={under} onBack={back} onTitle={openSettings} onMenu={() => setMenu('menu')} />
         <ConnectionLine />
       </View>
       <PictureCtx.Provider value={pictureCtx}><ChatLookupCtx.Provider value={chatLookup}><ReadingCtx.Provider value={reading}>

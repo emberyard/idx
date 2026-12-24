@@ -23,6 +23,7 @@ export interface RestartTerminals {
   has(terminalId: string): boolean;
   /** The tab came back from a relaunch as a plain shell and has not run its saved command yet. */
   restoredPending(terminalId: string): boolean;
+  atShellPrompt?(terminalId: string): Promise<boolean | null>;
   /** Run the tab's saved command (Resume); resolves when it has been typed into the shell. */
   rerun(terminalId: string): Promise<void>;
   write(terminalId: string, data: string): void;
@@ -48,6 +49,8 @@ export interface RestartPorts {
   atLimit?(session: Session): boolean;
   /** Review K-6: before the note, queued messages the agent itself held are checked against its own transcript (taken: dropped; unknown: back to the box). */
   checkAgentQueue?(sessionId: string): Promise<void>;
+  /** ticket 1932: the note was typed into the chat's terminal: a turn is starting there. */
+  noteTyped?(sessionId: string): void;
   terminals(): RestartTerminals | undefined;
   /** Antigravity is terminal-only and IDX never types into it. */
   isAntigravity(session: Session): boolean;
@@ -83,6 +86,8 @@ const wait = (ms: number): Promise<void> => new Promise((r) => { setTimeout(r, m
 export class RestartService {
   /** Terminal chats whose CLI said it started in this host run (Claude SessionStart hook). */
   private readonly claudeUp = new Set<string>();
+  /** ticket 1932: tabs the restart note is being typed into right now. */
+  private readonly typingIn = new Set<string>();
   /** Terminal chats waiting for their CLI before the note is typed: session id -> terminal id. */
   private readonly armed = new Map<string, { terminalId: string; mark: NonNullable<Session['restartInterrupt']>; auto: boolean; cancel: () => void }>();
 
@@ -90,6 +95,12 @@ export class RestartService {
 
   /** IDX-1662: the CLI in this terminal tab said it started (SessionStart), so it is past any trust screen. */
   cliUp(terminalId: string): boolean { return this.claudeUp.has(terminalId); }
+
+  /** ticket 1932: the CLI left its tab (the shell stays): nothing is typed there until it says it started again. */
+  cliGone(terminalId: string): void { this.claudeUp.delete(terminalId); }
+
+  /** ticket 1932: true while the restart note is on its way into this tab: nothing else is typed there meanwhile. */
+  typing(terminalId: string): boolean { return this.typingIn.has(terminalId); }
 
   // ---- marking ----
 
@@ -432,14 +443,20 @@ export class RestartService {
   private async type(terminalId: string, why: 'continue' | 'auto', sessionId?: string): Promise<boolean> {
     const terminals = this.p.terminals();
     if (!terminals?.has(terminalId)) return false;
+    this.typingIn.add(terminalId); // before the first await: whatever else reacts to the same signal sees it
+    try { return await this.typeNote(terminals, terminalId, why, sessionId); } finally { this.typingIn.delete(terminalId); }
+  }
+
+  private async typeNote(terminals: RestartTerminals, terminalId: string, why: 'continue' | 'auto', sessionId?: string): Promise<boolean> {
     const sleep = this.p.sleep ?? wait;
     await sleep(RESTART_RESUME.terminalTypeDelayMs);
     if (!terminals.has(terminalId)) return false;
+    if (await terminals.atShellPrompt?.(terminalId) === true) return false; // ticket 1932: never typed into the bare shell
     terminals.write(terminalId, restartNoteFor(sessionId === undefined ? [] : this.cutTasks(sessionId), sessionId === undefined ? undefined : lastUserTask(this.recent(sessionId))));
     await sleep(RESTART_RESUME.terminalTypeDelayMs); // typed text and Enter apart: Claude Code reads one chunk as a paste
     if (!terminals.has(terminalId)) return false;
     terminals.write(terminalId, '\r');
-    if (sessionId !== undefined) this.dropCut(sessionId);
+    if (sessionId !== undefined) { this.p.noteTyped?.(sessionId); this.dropCut(sessionId); }
     this.p.log(`terminal ${terminalId}: restart note typed (${why})`);
     return true;
   }

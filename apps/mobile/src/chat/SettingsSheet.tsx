@@ -3,15 +3,15 @@ import { LIMIT_VIEW } from '@idx/protocol/config-limits';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Linking, StyleSheet, View } from 'react-native';
 import { bypassAskNeeded, chatLimitView, chatLimitWindows, phoneBar, phoneShip, rememberBypass } from '@idx/phone-core';
-import { AGENT_CHOICE_LABEL, DANGER_DIALOGS, PERMISSION_MODES, PHONE_CHAT_V2, PHONE_REMOTE, type PermissionModeId } from '@idx/protocol/config';
+import { AGENT_CHOICE_LABEL, DANGER_DIALOGS, PHONE_CHAT_V2, PHONE_REMOTE, type PermissionModeId } from '@idx/protocol/config';
 import { PHONE_CHAT } from '@idx/protocol/config-phone-chat';
 import type { Session } from '@idx/protocol/schemas';
 import type { BypassFacts } from '@idx/protocol/config';
 import { useApp } from '../store';
 import { usePr } from '../ship';
-import { Button, Chevron, GlassButton, Grouped, Icon, LimitRow, MenuRow, Press, Row, Section, T, type IconName, type MenuItem } from '../kit';
+import { Chevron, GlassButton, Grouped, Icon, LimitRow, MenuRow, Press, Row, Section, T, type IconName, type MenuItem } from '../kit';
 import { HAIRLINE, HIT, MEDIUM, SPACE, TYPE, useTheme } from '../theme';
-import { Sheet } from './Sheet';
+import { Sheet } from '../kit';
 import { BrandMark, isBrandIcon } from '../BrandMark';
 import { ProviderMark, providerMarkFor } from '../ProviderMark';
 import { modeChoices, type ModeChoice } from './modes';
@@ -20,13 +20,13 @@ import { prLine } from './ShipCard';
 import { compactModelName } from '@idx/protocol/model-search';
 
 const C = PHONE_CHAT_V2.copy;
-export type DetailsPage = 'root' | 'model' | 'mode';
+export type DetailsPage = 'root' | 'model';
 
 /**
- * The chat details sheet (spec 3.5): the agent, the model and mode (each opens a picker of selectable rows with a check), this account's
+ * The chat details sheet (spec 3.5): the agent, the modes as rows, the model (a picker of selectable rows), this account's
  * limits when the Mac reported them, the changes of the last turn and the pull request. The model and mode behaviour and the Bypass
  * confirmation are unchanged: the Mac still decides, the sheet only asks. Opened from the header's info button (root) and from the
- * message box chips (straight to that picker).
+ * message box's + (the root).
  */
 export function SettingsSheet({ visible, onClose, session, safety, onMode, onModel, error, modelName, models = [], page: start = 'root', changes }: {
   visible: boolean; onClose: () => void; session: Session | undefined; safety: BypassFacts;
@@ -49,7 +49,6 @@ export function SettingsSheet({ visible, onClose, session, safety, onMode, onMod
   const { pr, checks } = usePr(session?.id ?? null);
   useEffect(() => { if (visible) { setPage(start); setConfirming(false); } }, [visible, start]);
   const current = session?.permissionMode ?? PHONE_REMOTE.defaultMode;
-  const modes = PERMISSION_MODES.find((m) => m.id === current);
   const agent = session?.kind ? (AGENT_CHOICE_LABEL as Partial<Record<string, string>>)[session.kind] ?? session.kind : null;
   // IDX-1529: THIS chat's account (by its id, never the first account of its CLI) and its model, through the desktop's one limit view.
   const accountLabel = profiles.find((p) => p.id === session?.profileId)?.label ?? null;
@@ -65,7 +64,7 @@ export function SettingsSheet({ visible, onClose, session, safety, onMode, onMod
     onMode(mode, mode === 'bypass');
   };
   const close = () => { setConfirming(false); onClose(); };
-  const title = confirming ? DANGER_DIALOGS.bypass.title(DANGER_DIALOGS.bypass.scope.thisProject) : page === 'model' ? C.model : page === 'mode' ? C.modeHeading : C.chatDetails;
+  const title = confirming ? DANGER_DIALOGS.bypass.title(DANGER_DIALOGS.bypass.scope.thisProject) : page === 'model' ? C.model : C.chatDetails;
   return (
     <Sheet visible={visible} onClose={close} detent="large" label={C.chatDetails} testID="settings-sheet">
       <View style={st.bar}>
@@ -87,16 +86,6 @@ export function SettingsSheet({ visible, onClose, session, safety, onMode, onMod
               const short = compactModelName(m.label, 64); const pm = providerMarkFor(session?.kind, m.id); const item: MenuItem = { id: m.id, title: short, ...(pm ? { mark: pm.id, markLabel: pm.label } : {}), ...(/[:/]/.test(m.id) && short !== m.id ? { detail: m.id } : {}), selected: m.label === modelName || m.id === session?.model, onPress: () => onModel(m.id), testID: `sheet-model-${m.id}` };
               return <MenuRow key={m.id} item={item} first={i === 0} onPick={() => item.onPress()} />;
             }) : <Row first variant="setting" title={modelText} testID="sheet-model-current" accessory={<ProviderMark kind={session?.kind} model={session?.model} />} />}
-          </Grouped>
-        </Picker>
-      ) : page === 'mode' ? (
-        <Picker footer={error} note={PHONE_CHAT.copy.bypassNote}>
-          <Grouped testID="sheet-mode">
-            {choices.map((m, i) => {
-              // The desktop's words for the mode and its meaning for THIS agent; a mode that cannot be picked is dimmed and says why in place of the meaning.
-              const item: MenuItem = { id: m.id, title: m.label, detail: m.reason ?? m.description, selected: m.id === current, disabled: !m.available && m.id !== current, onPress: () => choose(m.id), testID: `mode-${m.id}` };
-              return <MenuRow key={m.id} item={item} first={i === 0} onPick={() => item.onPress()} />;
-            })}
           </Grouped>
         </Picker>
       ) : (
@@ -189,12 +178,11 @@ function Value({ text, mark }: { text: string; mark?: ReactNode }) {
   );
 }
 
-function Picker({ children, note, footer }: { children: ReactNode; note?: string | undefined; footer: string | null }) {
+function Picker({ children, footer }: { children: ReactNode; footer: string | null }) {
   const { c } = useTheme();
   return (
     <View style={st.root}>
       {children}
-      {note ? <T style={[TYPE.meta, st.err, { color: c['ink-3'] }]}>{note}</T> : null}
       {footer ? <T style={[TYPE.meta, st.err, { color: c['danger-text'] }]} accessibilityRole="alert" testID="settings-error">{footer}</T> : null}
     </View>
   );
@@ -205,11 +193,6 @@ const st = StyleSheet.create({
   title: { flex: 1, textAlign: 'center' },
   // IDX-1113: the sides grow to their content (a long word or large text), never a fixed width that cut "Done" and the back chevron at the sheet's edges.
   side: { minWidth: HIT + SPACE.md, flexShrink: 0, justifyContent: 'center' },
-  sideEnd: { alignItems: 'flex-end' },
-  back: { width: HIT, height: HIT, justifyContent: 'center', alignItems: 'flex-start' },
-  gap: { gap: SPACE.md },
-  buttons: { flexDirection: 'row', gap: SPACE.md },
-  flex: { flex: 1 },
   grow: { flex: 1 },
   root: { gap: SPACE.sm, marginHorizontal: -SPACE.lg },
   err: { marginHorizontal: SPACE.lg + SPACE.lg },

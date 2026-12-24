@@ -995,7 +995,7 @@ How verified (this section only, 20 Nov 2026, against `origin/dev`): a ✅ row w
 | Widgets, Live Activities, intents | Home and lock-screen widgets for Needs you | ⬜ not started |  | IDX-1044 |
 | Share extension | Share text from other apps into New chat | ⬜ not started |  |  |
 | Dictation | No speech input in the iPhone composer | ⬜ not started |  | IDX-675 |
-| Android build | Expo Android config exists; alerts are design only | 🟡 partial | apps/mobile/src/pushDesign.ts | IDX-997 |
+| Android build | Expo Android config exists; alerts are design only | 🟡 partial | apps/mobile/app.json | IDX-997 |
 | Google Play closed test | Start 12 testers, 14 days early | ⬜ not started |  | IDX-677 |
 | Files browser | Browse project files read-only | ⬜ not started |  | IDX-899 |
 | Chat management | Rename, pin, archive, fork | ⬜ not started |  | IDX-900 |

@@ -43,17 +43,6 @@ export function WorkLine({ label, meta, running, children, testID, defaultOpen, 
   );
 }
 
-/** A step row inside an opened WorkLine: plain label and a mono detail that truncates in the middle. */
-export function StepRow({ label, detail, failed, testID }: { label: string; detail?: string | undefined; failed?: boolean; testID?: string }) {
-  const { c } = useTheme();
-  return (
-    <View style={st.step} testID={testID}>
-      <T style={[TYPE.secondary, { color: failed ? c['danger-text'] : c['ink-2'] }]} numberOfLines={2}>{label}</T>
-      {detail ? <T style={[TYPE.code, { color: c['ink-3'] }]} numberOfLines={1} ellipsizeMode="middle" cutOk>{detail}</T> : null}
-    </View>
-  );
-}
-
 /** Code or a command: the well surface, monospaced, wrapping; a copy icon in the top-right corner when `onCopy` is given. */
 export function CodeWell({ text, onCopy, copyLabel, lines, testID = 'code-well', footer }: { text: string; onCopy?: () => void; copyLabel?: string; lines?: number | undefined; testID?: string; footer?: ReactNode }) {
   const { c } = useTheme();
@@ -84,26 +73,14 @@ export function StripeCard({ stripe: _stripe, children, testID, flat }: { stripe
   );
 }
 
-/** The first line of a request: the risk in words, in its colour, then quiet facts. */
-export function RiskLine({ word, color, facts, testID }: { word: string; color: string; facts?: string | undefined; testID?: string }) {
-  const { c } = useTheme();
-  return (
-    <T style={[TYPE.metaStrong, { color }]} testID={testID} numberOfLines={1}>
-      {word}{facts ? <T style={[TYPE.meta, { color: c['ink-3'] }]}>{`  ·  ${facts}`}</T> : null}
-    </T>
-  );
-}
-
 const st = StyleSheet.create({
   shrink: { flexShrink: 1 },
   bubble: { alignSelf: 'flex-end', maxWidth: '82%', paddingHorizontal: SPACE.lg, paddingVertical: SPACE.sm + SPACE.xs / 2, borderRadius: RADIUS.bubble, gap: SPACE.sm },
   work: { minHeight: HIT, alignSelf: 'flex-start', maxWidth: '100%', flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },
   steps: { gap: SPACE.md, marginTop: SPACE.xs, marginLeft: SPACE.xs, paddingLeft: SPACE.md, paddingVertical: SPACE.xs, borderLeftWidth: HAIRLINE * 2 },
-  step: { gap: SPACE.xs / 2 },
   well: { borderRadius: RADIUS.well, paddingHorizontal: SPACE.md, paddingVertical: SPACE.md, gap: SPACE.sm },
   wellText: { paddingRight: SPACE.xl },
   copy: { position: 'absolute', top: SPACE.sm, right: SPACE.sm, width: SPACE.xl + SPACE.xs, height: SPACE.xl + SPACE.xs, alignItems: 'center', justifyContent: 'center' },
   card: { padding: SPACE.lg, paddingLeft: SPACE.lg + SPACE.xs, gap: SPACE.md },
   flat: { padding: 0, paddingLeft: 0 },
-  stripe: { position: 'absolute', left: 0, top: 0, bottom: 0, width: HAIRLINE * 3 },
 });
