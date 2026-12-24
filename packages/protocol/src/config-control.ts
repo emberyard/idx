@@ -4,6 +4,7 @@
  * Browser-safe: no node built-ins.
  */
 import { BYPASS_HELD } from './config-bypass.js';
+import { QUICK_ENTRY } from './config-quick-entry.js';
 import { LEAD } from './config-lead.js';
 import { CHAT_PROCESSES, KEEP_AWAKE, type ChatActionId, PHONE_ACCESS, PRODUCT_NAME, QUIET_FILES, SANDBOX_CLEANUP_DEFAULT_DAYS, SMART_TITLES } from './config.js';
 
@@ -351,6 +352,7 @@ export const CONTROL_SETTINGS: Readonly<Record<string, SettingRow>> = {
   notifyQuietStart: { access: 'person', why: 'alerts', default: null, help: 'The local hour banners go quiet. Off until an end hour is set too.' },
   notifyQuietEnd: { access: 'person', why: 'alerts', default: null, help: 'The local hour banners start again. The same hour as the start means off.' },
   keepAwake: { access: 'change', default: KEEP_AWAKE.defaultMode, help: 'Keep the Mac awake while chats work: always, ac (on power adapter only) or never.' },
+  quickEntryKey: { access: 'change', default: QUICK_ENTRY.defaultKeys, help: 'The key that opens Quick entry from any app, such as ctrl+alt+space. null = no key.' },
   approvalAlwaysAsk: { access: 'person', why: 'safety', default: [], help: 'Kinds of request you are always asked about.' },
   approvalBypassAllowed: { access: 'person', why: 'safety', default: null, help: 'Per project, the held kinds Run without asking stopped asking about.' },
   modelSeen: { access: 'hidden', default: null, help: '' },

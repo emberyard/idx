@@ -248,6 +248,10 @@ export class HostConnection implements HostApi {
       this.unsubs.push(client.on('labs.changed', (raw) => { this.noteLabs(raw); }));
       void this.call('labs.get', {}).then((raw) => { this.noteLabs(raw); }, () => { /* the last value seen stands */ });
     }
+    if (this.settingListeners.length > 0) {
+      this.unsubs.push(client.on('settings.changed', (raw) => { if (isObj(raw)) this.noteSettings(raw['settings']); }));
+      void this.call('settings.get', {}).then((raw) => { this.noteSettings(raw); }, () => { /* the last value seen stands */ });
+    }
     // IDX-699: the host's keep-awake answer (what work runs, and the choice).
     this.unsubs.push(client.on('power.keepAwake', (raw) => {
       const parsed = KeepAwakeWorkSchema.safeParse(raw);
@@ -371,6 +375,13 @@ export class HostConnection implements HostApi {
       const row = rows.find((r) => isObj(r) && r['id'] === id);
       if (isObj(row) && typeof row['state'] === 'string') cb(row['state'] !== 'off');
     });
+  }
+  /** ticket 1908: one host setting as stored (undefined = never set), now and on every change. */
+  onSetting(key: string, cb: (value: unknown) => void): void { this.settingListeners.push((s) => { cb(s[key]); }); }
+  private readonly settingListeners: ((settings: Record<string, unknown>) => void)[] = [];
+  private noteSettings(raw: unknown): void {
+    if (!isObj(raw)) return;
+    for (const cb of this.settingListeners) { try { cb(raw); } catch { /* a listener must not break the others */ } }
   }
   private readonly labListeners: ((raw: unknown) => void)[] = [];
   private noteLabs(raw: unknown): void {
