@@ -1,5 +1,5 @@
-import { type AgentChoice, ALL_CHATS, type AllChatsFilter } from '#config';
-import type { Profile, Project, RecallHit, Session } from '../host/rpc';
+import { type AgentChoice, ALL_CHATS, type AllChatsFilter, OUTSIDE_CHATS, SEARCH } from '#config';
+import type { Profile, Project, RecallHit, Session, SessionSearchHit } from '../host/rpc';
 import { agentOfSession } from '../ui/CliMark';
 import { isTryLane } from '../compare/tryHide';
 import { activityAt, isQuickChat, projectLabel, sessionLabel } from '../store/selectors';
@@ -32,6 +32,56 @@ export interface AllChatItem {
   working: boolean;
   waiting: boolean;
   agent: AgentChoice | null;
+  /** ticket 1941: the message that has the searched words; only while searching. */
+  match?: { text: string; marks: ReadonlyArray<readonly [number, number]>; hit: SessionSearchHit };
+}
+
+/** A search hit's line and its marks, a close match labelled. One form for ⌘K and All chats. */
+export function hitLine(h: SessionSearchHit): { text: string; marks: ReadonlyArray<readonly [number, number]> } {
+  const marks: ReadonlyArray<readonly [number, number]> = h.matches.length > 0 ? h.matches : [[h.matchStart, h.matchLength]];
+  if (!h.close) return { text: h.snippet, marks };
+  const lead = `${SEARCH.copy.closeMatch}: `;
+  return { text: `${lead}${h.snippet}`, marks: marks.map(([at, n]) => [at + lead.length, n] as const) };
+}
+
+/** A row is one line, so the text before the first marked word is shortened until the word shows. Pure. */
+function fromMatch(line: { text: string; marks: ReadonlyArray<readonly [number, number]> }): { text: string; marks: ReadonlyArray<readonly [number, number]> } {
+  const cut = (line.marks[0]?.[0] ?? 0) - ALL_CHATS.matchLeadChars;
+  if (cut <= 0) return line;
+  return { text: `\u2026${line.text.slice(cut)}`, marks: line.marks.map(([at, n]) => [at - cut + 1, n] as const) };
+}
+
+/**
+ * ticket 1941: the message search of ⌘K laid over the page's rows: a chat that has a hit carries its best line. With `outsideToo`, a chat started
+ * elsewhere that is not among the rows yet (older than the pages read) gets a row of its own. Memory notes and files are not chats. Pure.
+ */
+export function withMatches(items: readonly AllChatItem[], hits: readonly SessionSearchHit[], projects: Readonly<Record<string, Project>>, outsideToo: boolean): AllChatItem[] {
+  const found = new Map<string, SessionSearchHit>();
+  for (const h of hits) {
+    if (h.memoryId || h.outputId || h.source === 'memory' || h.source === 'output') continue;
+    const id = h.outside ? `outside:${h.outside.nativeId}` : h.past ? `outside:${h.past.id}` : h.sessionId;
+    if (!found.has(id)) found.set(id, h);
+  }
+  const out = items.map((c) => {
+    const h = found.get(c.id);
+    if (!h) return c;
+    found.delete(c.id);
+    return { ...c, match: { ...fromMatch(hitLine(h)), hit: h } };
+  });
+  if (!outsideToo) return out;
+  for (const [id, h] of found) {
+    if (!h.past && !h.outside) continue;
+    const project = projects[h.projectId];
+    out.push({
+      id, kind: 'outside', quick: false,
+      title: (h.outside?.title || h.title || '').trim() || OUTSIDE_CHATS.copy.untitled,
+      summary: '', projectName: project ? projectLabel(project) : '',
+      lastAt: h.ts, pinned: false, working: false, waiting: false,
+      agent: (h.outside?.cli ?? h.cli) as AgentChoice,
+      match: { ...fromMatch(hitLine(h)), hit: h },
+    });
+  }
+  return out;
 }
 
 export function toItem(session: Session, project: Project, waiting: ReadonlySet<string>, profiles: readonly Profile[]): AllChatItem {
@@ -92,18 +142,20 @@ export interface ChatQuery { filter: AllChatsFilter; query: string }
 export const matchesFilter = (c: AllChatItem, f: AllChatsFilter): boolean =>
   f === 'app' ? c.kind === 'app'
     : f === 'outside' ? c.kind === 'outside'
-      : f === 'needsYou' ? c.waiting
-        : f === 'pinned' ? c.pinned
-          : true;
+      : f === 'pinned' ? c.pinned
+        : true;
 
 // ticket 1711: the project name is searched too (a project name finds that project's chats, its tab open or closed).
 const blob = (c: AllChatItem): string => `${c.title}\n${c.summary}\n${c.projectName}`.toLowerCase();
 
-/** The chats a query shows: every word must match (any order) in the title, the one line of what the chat did or the project name. Newest first. */
+/**
+ * The chats a query shows: those with a message hit (`withMatches`), and those where every word (any order) is in the title, the one line of what
+ * the chat did or the project name. Newest first.
+ */
 export function listChats(items: readonly AllChatItem[], q: ChatQuery): AllChatItem[] {
   const words = q.query.trim().toLowerCase().split(/\s+/).filter(Boolean);
   return items
-    .filter((c) => matchesFilter(c, q.filter) && (words.length === 0 || words.every((w) => blob(c).includes(w))))
+    .filter((c) => matchesFilter(c, q.filter) && (words.length === 0 || c.match !== undefined || words.every((w) => blob(c).includes(w))))
     .sort((a, b) => b.lastAt - a.lastAt || a.id.localeCompare(b.id));
 }
 

@@ -1116,6 +1116,10 @@ export const methods = {
       until: z.number().int().nonnegative().optional(),
       hasFiles: z.boolean().optional(),
       needsYou: z.boolean().optional(),
+      /** ticket 1941: All chats. One hit per chat, chats only, up to `SEARCH.perChatLimit`. Mac windows only (the phone guard drops it). */
+      perChat: z.boolean().optional(),
+      /** ticket 1941: only these projects (All chats of the chats with no project). Mac windows only. */
+      projectIds: z.array(ProjectId).optional(),
     }),
     result: z.array(SessionSearchHit),
   },

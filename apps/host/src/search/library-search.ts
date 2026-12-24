@@ -26,6 +26,9 @@ export interface LibrarySearchParams {
   until?: number | undefined;
   hasFiles?: boolean | undefined;
   needsYou?: boolean | undefined;
+  /** ticket 1941: one hit per chat, chats only, up to `SEARCH.perChatLimit`. */
+  perChat?: boolean | undefined;
+  projectIds?: string[] | undefined;
 }
 
 interface RecallLines {
@@ -58,14 +61,15 @@ export class LibrarySearch {
     const parsed = parseLibraryQuery(p.query);
     const text = parsed.text;
     if (text.length < LIBRARY_MIN_CHARS || !matchExpression(text)) return [];
-    const limit = Math.min(p.limit ?? SEARCH.defaultLimit, SEARCH.maxLimit);
+    const perChat = p.perChat === true;
+    const limit = perChat ? SEARCH.perChatLimit : Math.min(p.limit ?? SEARCH.defaultLimit, SEARCH.maxLimit);
     const agents = p.agent ? [p.agent.toLowerCase()] : parsed.agents;
     const hasFiles = p.hasFiles !== undefined ? p.hasFiles : parsed.hasFiles;
     const needsYou = p.needsYou !== undefined ? p.needsYou : parsed.needsYou;
     const since = p.since ?? parsed.since;
     const until = p.until ?? parsed.until;
     const accountId = p.accountId ?? this.accountId(parsed.account);
-    const projectIds = this.projectIds(p.projectId, parsed.projects);
+    const projectIds = p.projectIds ?? this.projectIds(p.projectId, parsed.projects);
     if (projectIds && projectIds.length === 0) return [];
     if (parsed.account && !accountId) return [];
 
@@ -87,27 +91,28 @@ export class LibrarySearch {
       const add = (to: SessionSearchHit[], h: SessionSearchHit): void => {
         const k = `${h.sessionId}|${h.messageId}`;
         const n = per.get(h.sessionId) ?? 0;
-        if (seen.has(k) || n >= SEARCH.hitsPerChat || to.length >= limit) return;
+        if (seen.has(k) || n >= (perChat ? 1 : SEARCH.hitsPerChat) || to.length >= limit) return;
         seen.add(k);
         per.set(h.sessionId, n + 1);
         to.push(match ? { ...h, close: true } : h);
       };
       const idxIds = gate ? gate.map((r) => r.id) : undefined;
       // More than are shown: one long chat takes only `hitsPerChat` of them.
-      for (const h of this.idxHits(text, Math.min(limit * 4, SEARCH.maxLimit), { sessionIds: idxIds, since, until, projectId: projectIds?.length === 1 ? projectIds[0] : undefined }, match)) {
-        add(kept, match ? h : this.withContext(h));
+      for (const h of this.idxHits(text, perChat ? limit : Math.min(limit * 4, SEARCH.maxLimit), { sessionIds: idxIds, since, until, projectId: projectIds?.length === 1 ? projectIds[0] : undefined, perChat }, match)) {
+        add(kept, match || perChat ? h : this.withContext(h));
       }
       if (this.d.recall?.enabled()) {
-        const folders = projectIds ? this.paths(projectIds) : undefined;
-        if (!projectIds || (folders && folders.length > 0)) {
-          const allow = hard && gate ? gate.flatMap((r) => {
+        // A named set of projects can be hundreds of folders (one per chat with no project): those are held to their chats' own ids instead.
+        const folders = projectIds && !p.projectIds ? this.paths(projectIds) : undefined;
+        if (!projectIds || p.projectIds || (folders && folders.length > 0)) {
+          const allow = (hard || p.projectIds) && gate ? gate.flatMap((r) => {
             if (!r.provider_session_id) return [];
             const cli = this.recallCli(r);
             return cli ? [{ cli, nativeId: r.provider_session_id }] : [];
           }) : undefined;
           try {
             for (const line of this.d.recall.searchLines({
-              query: text, limit, ...(match ? { match } : {}), ...(agents.length > 0 ? { clis: agents.filter((a) => RECALL_CLIS.has(a)) } : {}),
+              query: text, limit, ...(perChat ? { perChat } : {}), ...(match ? { match } : {}), ...(agents.length > 0 ? { clis: agents.filter((a) => RECALL_CLIS.has(a)) } : {}),
               ...(folders && folders.length > 0 ? { folders } : {}),
               ...(since !== undefined ? { since } : {}), ...(until !== undefined ? { until } : {}),
               ...(allow ? { allow } : {}),
@@ -126,7 +131,7 @@ export class LibrarySearch {
 
     let memory: SessionSearchHit[] = [];
     const files: SessionSearchHit[] = [];
-    if (!needsYou && !accountId) {
+    if (!needsYou && !accountId && !perChat) {
       memory = this.memoryHits(words, { projectIds, agents, since, until, limit });
       if (this.d.outputs) {
         try {
@@ -160,11 +165,12 @@ export class LibrarySearch {
     return out;
   }
 
-  private idxHits(text: string, limit: number, opts: { sessionIds?: string[] | undefined; since?: number | undefined; until?: number | undefined; projectId?: string | undefined }, match?: string): SessionSearchHit[] {
+  private idxHits(text: string, limit: number, opts: { sessionIds?: string[] | undefined; since?: number | undefined; until?: number | undefined; projectId?: string | undefined; perChat?: boolean }, match?: string): SessionSearchHit[] {
     const index = this.d.sessions.searchIndex();
     if (index.ready()) {
       // exactOptionalPropertyTypes: omit a field rather than pass undefined.
-      const searchOpts: { limit: number; projectId?: string; since?: number; until?: number; sessionIds?: readonly string[]; match?: string } = { limit };
+      const searchOpts: Parameters<ChatSearchIndex['search']>[1] = { limit };
+      if (opts.perChat) searchOpts.perChat = true;
       if (match) searchOpts.match = match;
       if (opts.sessionIds) searchOpts.sessionIds = opts.sessionIds;
       if (opts.since !== undefined) searchOpts.since = opts.since;
@@ -173,7 +179,7 @@ export class LibrarySearch {
       return index.search(text, searchOpts);
     }
     if (match) return []; // the slow scan (no index yet) only knows every word
-    const raw = this.d.sessions.search(text, limit);
+    const raw = this.d.sessions.search(text, opts.perChat ? SEARCH.perChatScanRows : limit);
     const ids = opts.sessionIds ? new Set(opts.sessionIds) : null;
     return raw.filter((h) => (ids === null || ids.has(h.sessionId))
       && (opts.projectId === undefined || h.projectId === opts.projectId)

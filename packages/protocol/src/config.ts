@@ -5275,9 +5275,8 @@ export const CHAT_LIST = {
  * filters, sort, select many and act on them. Chats are never deleted here (only archived, as everywhere else).
  */
 export const ALL_CHATS = {
-  /** The filters across the top, in order. `active` = working or waiting on you. */
-  /** ticket 1580: the page's filters, as the approved mock has them. */
-  filters: ['all', 'app', 'outside', 'needsYou', 'pinned'] as const,
+  /** ticket 1580: the page's filters. */
+  filters: ['all', 'app', 'outside', 'pinned'] as const,
   /**
    * IDX-1264 Settled: a chat settles by itself when it is finished and quiet: nothing running, nothing waiting on you, no reply you have not read, not
    * pinned, flagged, snoozed or in front, and idle for `settleIdleMs` (or its own pull request merged and it stayed quiet `settleMergedQuietMs`). It leaves
@@ -5297,20 +5296,27 @@ export const ALL_CHATS = {
   /** The last messages the preview pane reads for the highlighted chat, and the wait before it asks (ms) while the arrow keys move. */
   previewMessages: 6,
   previewDelayMs: 120,
-  /** Message search (the search index) joins in from this many characters, after this pause (ms). */
+  /** Message search (the search index) joins in after this pause (ms), with at most this many matching lines. */
   contentSearchDelayMs: 200,
-  contentSearchLimit: 200,
+  /** An older host ignores `perChat` and answers with at most this many lines. */
+  contentSearchLimit: 100,
+  /** ticket 1941: characters of the matching line kept before its first marked word, so the word is never cut off the row. */
+  matchLeadChars: 24,
   /** Keys of the list (the shortcut table owns the app-wide ones). */
   keys: { selectAll: 'mod+a' },
   copy: {
     title: 'All chats',
+    cut: (n: number): string => `Only the best ${n} matching chats are listed. Add a word.`,
+    archivedMatch: (names: string[], n: number): string => `Also in Archive: ${names.map((t) => `\u201c${t}\u201d`).join(', ')}${n > names.length ? ` and ${n - names.length} more` : ''}.`,
+    openArchive: 'Open Archive',
     summary: (n: number, waiting: number, working: number): string => [n === 1 ? '1 chat' : `${n.toLocaleString('en-US')} chats`, waiting > 0 ? `${waiting} need you` : '', working > 0 ? `${working} working` : ''].filter(Boolean).join(' \u00b7 '),
-    filters: { all: 'All', app: 'In the app', outside: 'Outside', needsYou: 'Needs you', pinned: 'Pinned' } as Readonly<Record<'all' | 'app' | 'outside' | 'needsYou' | 'pinned', string>>,
+    filters: { all: 'All', app: 'In the app', outside: 'Outside', pinned: 'Pinned' } as Readonly<Record<'all' | 'app' | 'outside' | 'pinned', string>>,
     /** ticket 1580: the table's columns, the two places a chat can start, and the row actions. */
     /** IDX-1711: `project` names where each chat lives (closed projects included), so every project's latest chats read at a glance. */
     columns: { chat: 'Chat', project: 'Project', where: 'Where it started', state: 'State', last: 'Last activity' },
     where: { app: 'In the app', outside: 'Outside' },
     /** ticket 1790: the group headings of the list (by last activity) and the preview pane beside it. */
+    groupCount: (n: number): string => (n === 1 ? '1 chat' : `${n} chats`),
     groupTitles: { today: 'Today', yesterday: 'Yesterday', week: 'This week', older: 'Older' } as Readonly<Record<'today' | 'yesterday' | 'week' | 'older', string>>,
     preview: {
       label: 'Chat preview',
@@ -5336,7 +5342,9 @@ export const ALL_CHATS = {
     sorts: { recent: 'Recent', name: 'Name', project: 'Project' } as Readonly<Record<'recent' | 'name' | 'project', string>>,
     sortLabel: 'Sort chats',
     sortBy: 'Sort',
-    search: 'Search titles and what they did',
+    search: 'Search chats and what was said',
+    /** ticket 1941: the host did not answer the message search: only titles and summaries were matched. */
+    searchFailed: 'Message text was not searched. Only titles and summaries were.',
     anyProject: 'Every project',
     projectLabel: 'Project',
     anyCli: 'Every agent',
@@ -11473,6 +11481,12 @@ export const SEARCH = {
   maxQueryChars: 200,
   defaultLimit: 20,
   maxLimit: 100,
+  /** ticket 1941: All chats asks for one row per chat (`perChat`); at most this many chats, and the page says when it was cut. */
+  perChatLimit: 500,
+  /** ticket 1941: with no index, the message scan of a `perChat` search reads at most this many matching messages. */
+  perChatScanRows: 5000,
+  /** ticket 1941: how many archived chats All chats names when the words are found in them. */
+  archivedNamed: 3,
   /** Characters of context kept on each side of the match in a hit's snippet. */
   snippetRadiusChars: 48,
   /** ⌘K waits this long after the last keystroke before asking the host. */

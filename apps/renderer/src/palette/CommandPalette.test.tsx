@@ -30,7 +30,7 @@ it('opens with grouped results, filters, runs on Enter and closes', async () => 
   expect(screen.getAllByRole('option')[0]).toHaveTextContent('Write launch post');
   expect(screen.getAllByRole('group').map((g) => g.getAttribute('aria-label'))).toEqual(['Recent chats', 'Projects', 'Commands']);
   await user.type(input, 'launch post');
-  expect(screen.getAllByRole('option')).toHaveLength(1);
+  expect(screen.getAllByRole('option')).toHaveLength(2); // the chat, then All results
   await user.keyboard('{Enter}');
   expect(store.getState().activeSessionByProject.p2).toBe('s1');
   expect(client.calls.some((c) => c.method === 'project.open')).toBe(true);
@@ -331,8 +331,30 @@ it('is a fixed comfortable width from the token, with the project as a suffix in
   expect(row.querySelector('[data-palette-agent]')!.compareDocumentPosition(title) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(row.lastElementChild).toBe(row.querySelector('[data-option-meta]'));
 });
-it('lists Needs you only when something needs you; the count is for screen readers only', () => {
-  renderWithIdx(<CommandPalette />, { state });
+it('ticket 1941: no Needs you group; a typed search ends with All results, which opens All chats on the same words', async () => {
+  const { user, store } = renderWithIdx(<CommandPalette />, { state });
   expect(screen.queryByRole('group', { name: 'Needs you' })).toBeNull();
+  expect(screen.queryByRole('option', { name: 'All results' })).toBeNull();
   expect(screen.getByTestId('palette-count')).toHaveClass('sr-only');
+  await user.type(screen.getByRole('textbox', { name: 'Search projects, chats and commands' }), Object.values(state.sessions!)[0]!.title);
+  const all = screen.getByRole('option', { name: 'All results' });
+  expect(screen.getAllByRole('option').at(-1)).toBe(all);
+  await user.click(all);
+  expect(store.getState()).toMatchObject({ view: 'chats', chatsStartQuery: Object.values(state.sessions!)[0]!.title, paletteOpen: false });
+});
+
+it('ticket 1941: words said only in an archived chat get no All results, since All chats does not list it', async () => {
+  const gone = { ...Object.values(state.sessions!)[0]!, id: 'gone1', title: 'Old notes', archived: true };
+  const { createFakeHost } = await import('../test/fakeHost');
+  const { user } = renderWithIdx(<CommandPalette />, {
+    state,
+    client: createFakeHost({
+      'session.search': () => [{ sessionId: 'gone1', projectId: gone.projectId, messageId: 'm1', role: 'user', ts: 5, snippet: 'zyzzyva', matchStart: 0, matchLength: 7, matches: [[0, 7]], cli: 'claude' }],
+      'session.list': () => [gone],
+      'project.list': () => Object.values(state.projects!),
+    } as never),
+  });
+  await user.type(screen.getByRole('textbox', { name: 'Search projects, chats and commands' }), 'zyzzyva');
+  await screen.findByRole('option', { name: /Old notes/ });
+  expect(screen.queryByRole('option', { name: 'All results' })).toBeNull();
 });

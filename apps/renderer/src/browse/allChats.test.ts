@@ -48,11 +48,10 @@ describe('ticket 1580 All chats: what is listed', () => {
     expect(o).toMatchObject({ kind: 'outside', agent: 'claude', projectName: 'idx', pinned: false, waiting: false });
     expect(ids(listChats([...items, o], { filter: 'all', query: '' }))).toEqual(['b', 'e', 'outside:1', 'a', 'c', 'd']);
   });
-  it('filters: In the app, Outside, Needs you, Pinned', () => {
+  it('filters: In the app, Outside, Pinned', () => {
     const all = [...items, toOutsideItem(hit('1'))];
     expect(ids(listChats(all, { filter: 'app', query: '' })).sort()).toEqual(['a', 'b', 'c', 'd', 'e']);
     expect(ids(listChats(all, { filter: 'outside', query: '' }))).toEqual(['outside:1']);
-    expect(ids(listChats(all, { filter: 'needsYou', query: '' }))).toEqual(['d']);
     expect(ids(listChats(all, { filter: 'pinned', query: '' }))).toEqual(['c']);
   });
   it('search: every word must match in the title, the one line of what the chat did or the project name', () => {
@@ -66,8 +65,8 @@ describe('ticket 1580 All chats: what is listed', () => {
   });
   it('the pills count what the list shows; the index count stands in for outside chats not read yet', () => {
     const all = [...items, toOutsideItem(hit('1'))];
-    expect(filterCounts(all)).toEqual({ all: 6, app: 5, outside: 1, needsYou: 1, pinned: 1 });
-    expect(filterCounts(all, '', 35)).toEqual({ all: 40, app: 5, outside: 35, needsYou: 1, pinned: 1 });
+    expect(filterCounts(all)).toEqual({ all: 6, app: 5, outside: 1, pinned: 1 });
+    expect(filterCounts(all, '', 35)).toEqual({ all: 40, app: 5, outside: 35, pinned: 1 });
     expect(filterCounts(all, 'export', 35)).toMatchObject({ all: 1, outside: 0 });
   });
 });

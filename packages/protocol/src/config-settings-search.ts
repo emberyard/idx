@@ -28,7 +28,7 @@ export const PALETTE_MATCH = {
 export type PaletteKind = 'all' | 'chats' | 'projects' | 'commands' | 'elsewhere';
 export const PALETTE_VIEW = {
   kinds: ['all', 'chats', 'projects', 'commands', 'elsewhere'] as readonly PaletteKind[],
-  /** Rows per group with an empty box (All). Needs you is never capped. */
+  /** Rows per group with an empty box (All). */
   emptyCaps: { Chats: 6, Projects: 4, Commands: 6 },
   /** Rows per group while typing (All). A kind filter lifts the cap. */
   typedCaps: { Chats: 8, Projects: 5, Commands: 6, Settings: 4, Messages: 5, 'Past chats': 4, Archive: 4, 'From terminal': 4 },
@@ -40,6 +40,8 @@ export const PALETTE_VIEW = {
     /** The heading of the chats an empty box shows. */
     recentChats: 'Recent chats',
     more: (n: number) => `Show ${n.toLocaleString('en-US')} more`,
+    /** ticket 1941: the last row of a typed search: the same words, in All chats. */
+    allResults: 'All results',
     /** What a search with no hit names (ACTION_COPY.noMatch takes the plural noun). */
     noMatchNoun: { all: 'results', chats: 'chats', projects: 'projects', commands: 'commands or settings', elsewhere: 'chats started elsewhere' } as Readonly<Record<PaletteKind, string>>,
     /** A filter with nothing in it and nothing typed. */
