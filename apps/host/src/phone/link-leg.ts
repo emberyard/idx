@@ -79,6 +79,7 @@ export function startLinkLeg(ws: WebSocket, deps: LinkLegDeps): void {
 
   const link: PhoneLink = {
     get readyState() { return phase === 'ended' ? 3 : phase === 'live' ? 1 : 0; },
+    maxBytes: PHONE_RELAY.maxPlain,
     send(data) {
       if (phase !== 'live') return;
       try { sendFrame(session.send(new TextEncoder().encode(data))); } catch { end(); }

@@ -1675,7 +1675,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     },
     onAnswer: (permissionId, decision) => approvals.answeredFromPhone(permissionId, decision),
     // IDX-732: a phone call that names a chat (an answer, a send, a stop): a wait that clears right after was answered from the phone.
-    onSessionCall: (sessionId) => { time.notePhone(sessionId); },
+    onSessionCall: (sessionId) => { time.notePhone(sessionId); approvals.phoneLooked(sessionId); },
     desktopEnabled: () => labs.allows('desktop.browser'),
     ...(options.phoneTailscale ? { tailscale: options.phoneTailscale } : {}),
     ...(options.phoneLan ? { lanAddresses: options.phoneLan.addresses, localHostName: options.phoneLan.localHostName } : {}),
@@ -1704,7 +1704,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   // IDX-957: chat finished / failed, usage limit and new-version emails (the same address, key and senders as the Bypass emails).
   const eventMailer = new EventMailer({
     now, log: (m) => log(m), settings, mail: bypassNotifier,
-    releaseSeen: { get: () => { try { return readFileSync(join(paths.root, EMAIL.releaseSeenFile), 'utf8').trim(); } catch { return ''; } }, set: (v) => { writeFileSync(join(paths.root, EMAIL.releaseSeenFile), `${v}\n`); } }, focused: () => macPresence.appFocused(), version: HOST_VERSION, home: homedir(),
+    releaseSeen: { get: () => { try { return readFileSync(join(paths.root, EMAIL.releaseSeenFile), 'utf8').trim(); } catch { return ''; } }, set: (v) => { writeFileSync(join(paths.root, EMAIL.releaseSeenFile), `${v}\n`); } }, atMac: () => macPresence.atMac(), attention: (sessionId) => attention.list().find((a) => a.sessionId === sessionId) ?? null, version: HOST_VERSION, home: homedir(),
     accountOf: (sessionId) => { try { const s = sessions.get(sessionId); return s.profileId ? profiles.get(s.profileId).label : null; } catch { return null; } },
   });
   void eventMailer.checkRelease();
@@ -1713,7 +1713,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   phoneReachRef = () => phone.reachable();
   phoneBaseRef = async () => { const st = await phone.status(false); return st.tailscale.running && st.tailscale.serving === true && st.tailscale.dnsName ? `https://${st.tailscale.dnsName}` : null; };
   // IDX-674 P0: stepping away from the Mac sends the alerts held while you were there (those that still apply).
-  macPresence.onChange((atMac) => { if (!atMac) phone.push.releaseHeld(); });
+  macPresence.onChange((atMac) => { if (!atMac) { phone.push.releaseHeld(); eventMailer.releaseHeld(); } });
   macPresence.start();
   server.handle('phone.status', () => phone.status(true));
   // Ticket 203: one read-only page. `--version` only. It never calls a sign-in, a pairing, or a server change.

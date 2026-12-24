@@ -33,7 +33,7 @@ import { probeTailscale } from './tailscale.js';
 import { FindRequests } from './find-requests.js';
 import { macDisplayName, type Advertiser } from './advertise.js';
 import { PHONE_FIND, findPairingOn, findServiceType, findTxt } from '@idx/protocol/config-phone-find';
-import { cleanAddress, wayOf } from '@idx/protocol/phone-ways';
+import { cleanAddress, isPlainHome, wayOf } from '@idx/protocol/phone-ways';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PHONE_UPDATES } from '@idx/protocol/config-phone-updates';
@@ -831,7 +831,10 @@ export class PhoneService {
   }
 
   private relayAddresses(): string[] {
-    return this.phoneAddresses();
+    // A phone paired through the relay has no seal: it gets plain home addresses only while plain home Wi-Fi is on.
+    const cfg = this.store.config();
+    const list = this.phoneAddresses();
+    return cfg.lan && cfg.plainHome === true ? list : list.filter((a) => !isPlainHome(a));
   }
 
   /**

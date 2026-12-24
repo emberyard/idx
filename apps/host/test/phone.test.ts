@@ -1139,7 +1139,8 @@ describe('phone gateway end to end', () => {
     tsName = 'studio.tail1.ts.net';
     tsServing = true;
     const port = await freePort();
-    await desk!.call('phone.configure', { enabled: true, lan: true, port, away: 'https://mac.example.com' });
+    // Plain home Wi-Fi on: an unsealed phone is told the home addresses only then.
+    await desk!.call('phone.configure', { enabled: true, unencryptedHome: true, port, away: 'https://mac.example.com' });
     const want = [`http://192.168.1.4:${port}`, `http://studio.local:${port}`, 'https://studio.tail1.ts.net', 'https://mac.example.com'];
     const paired = JSON.parse((await pairNative(port)).body) as { token: string; addresses: string[] };
     expect(paired.addresses).toEqual(want);

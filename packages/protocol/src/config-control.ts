@@ -325,7 +325,7 @@ export const CONTROL_SETTINGS: Readonly<Record<string, SettingRow>> = {
   emailSenders: { access: 'person', why: 'email', default: {}, help: 'Your own sender per kind of email (Alerts, Activity, Releases); empty = the default for the domain.' },
   emailIncludeSaid: { access: 'person', why: 'outbound', default: true, help: 'Emails quote the agent’s last few lines under Why.' },
   emailChatFinished: { access: 'person', why: 'alerts', default: true, help: 'Email when a chat you left running finishes (needs the email address above).' },
-  emailChatFailed: { access: 'person', why: 'alerts', default: true, help: 'Email when a chat you left running stops with an error.' },
+  emailChatFailed: { access: 'person', why: 'alerts', default: true, help: 'Email when a chat stops with an error, or waits for your answer while you are away.' },
   emailUsageLimit: { access: 'person', why: 'alerts', default: true, help: 'Email when an account reaches a usage limit.' },
   emailRelease: { access: 'person', why: 'alerts', default: true, help: 'Email what is new the first time this Mac runs a new version.' },
   tidyEmptyChats: { access: 'change', default: true, help: 'Archive chats that never got a message after they sat idle.' },
