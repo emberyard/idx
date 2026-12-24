@@ -83,6 +83,8 @@ export const PHONE_COMPAT = {
     { id: 'paused.pictures', since: '0.1.102', methods: [] },
     // IDX-1899: a phone that lists this gets the end of long tool outputs and asks for the rest on tap. An older Mac sends whole outputs, an older phone gets them.
     { id: 'output.tail', since: '0.1.102', methods: ['session.toolOutput'] },
+    // Ticket 1904: which chat works for which lead. An older Mac does not list it; every chat is then a chat of its own.
+    { id: 'orchestration.links', since: '0.1.102', methods: ['orchestration.links'] },
   ],
   /** TestFlight's own link scheme: opens the TestFlight app (the phone's update path). */
   testflightUrl: 'itms-beta://',
