@@ -657,7 +657,7 @@ describe('ticket 1364: phone access that listens, and hints that name what is on
   });
 
   // Every state the pair row can be in. In each one, a hint never points by position ("above"/"below"), and every control it names in
-  // quotes, or "under Advanced", is rendered in that same state.
+  // quotes, or "under More settings", is rendered in that same state.
   const states: [string, PhoneRemoteStatus][] = [
     ['off', base()],
     ['on, nothing to open', on({ findOn: true })],
@@ -676,13 +676,13 @@ describe('ticket 1364: phone access that listens, and hints that name what is on
     const check = () => {
       const text = document.body.textContent ?? '';
       expect(text).not.toMatch(/\b(above|below)\b/i);
-      for (const m of text.matchAll(/“([^”]+)”( under Advanced)?/g)) {
+      for (const m of text.matchAll(/“([^”]+)”( under More settings)?/g)) {
         const name = m[1]!;
         const named = screen.queryAllByRole('switch', { name }).length + screen.queryAllByRole('button', { name }).length + screen.queryAllByText(name, { exact: true }).length;
-        // A control named "under Advanced" is in the fold: the fold must be on screen (its contents are checked once it is opened).
+        // A control named "under More settings" is in the fold: the fold must be on screen (its contents are checked once it is opened).
         if (m[2] && document.querySelector('[data-advanced-toggle]')?.getAttribute('aria-expanded') !== 'true') expect(document.querySelector('[data-advanced-toggle]')).not.toBeNull();
         else expect(named, `“${name}” is named but not on screen`).toBeGreaterThan(0);
-        // Review D-12: "under Advanced" is true only when the named control really sits in the Advanced fold (opened, it is there).
+        // Review D-12: "under More settings" is true only when the named control really sits in that fold (opened, it is there).
         if (m[2] && document.querySelector('[data-advanced-toggle]')?.getAttribute('aria-expanded') === 'true') {
           const fold = document.querySelector('[data-advanced-rows]') as HTMLElement;
           const inFold = within(fold).queryAllByRole('switch', { name }).length + within(fold).queryAllByRole('button', { name }).length + within(fold).queryAllByText(name, { exact: true }).length;

@@ -22,7 +22,7 @@ export function Rules() {
     <Sections>
       <WorkingRules scope={scope} onScope={setScope} />
       <MemoryRow />
-      <AdvancedFold>
+      <AdvancedFold sections={ADVANCED}>
         <SharedInstructions />
         <IntelSettings />
         <LessonsRow />

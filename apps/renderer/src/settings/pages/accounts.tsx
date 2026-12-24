@@ -146,7 +146,7 @@ function Body({ tick, onChanged }: { tick: number; onChanged(): void }) {
         <Section name={AGENT_FEATURES.title} bare><CapabilityTable /></Section>
         <RetiredAccountFolders />
         <PickerScopeSettings />
-        <PlacedLabs home="profiles" name="Codex" />
+        <PlacedLabs home="profiles" name="OpenCode models" />
         <PathOnlyCard spec={DSH_SPEC} title="DeepSeek Harness" version={ver('dsh')} />
         <Section name="Share setup"><ShareSetupList /></Section>
         <ResetKeysSection status={secrets} />

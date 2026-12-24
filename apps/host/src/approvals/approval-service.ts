@@ -453,7 +453,8 @@ export class ApprovalService {
   #cautionDue(sessionId: string, id: string, timeoutSec: number): void {
     const s = this.d.settings.get();
     if (!(s.approvalCautionWhenAway ?? APPROVALS.cautionWhenAway)) return;
-    if (this.away()) { this.#fire(sessionId, id, timeoutSec); return; }
+    // The words on screen: only when no window of the app is in focus. An idle Mac with the card in front is not that.
+    if (!this.#appFocused()) { this.#fire(sessionId, id, timeoutSec); return; }
     this.#timer(id, APPROVALS.cautionRecheckMs, () => this.#cautionDue(sessionId, id, timeoutSec));
   }
 

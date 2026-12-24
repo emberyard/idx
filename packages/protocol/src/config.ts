@@ -2204,9 +2204,9 @@ export const PHONE_REMOTE = {
     awayPlaceholder: 'https://mac.example.com',
     pairViaAway: 'Show QR code (away address)',
     /** IDX-1364: never names a control by position or one that is not on screen (renderer test "hints name a rendered control"). */
-    pairNeedsAddress: 'This Mac has no address your phone can open yet. Connect this Mac to Wi-Fi, or set up Tailscale under Advanced.',
+    pairNeedsAddress: 'This Mac has no address your phone can open yet. Connect this Mac to Wi-Fi, or set up Tailscale under More settings.',
     /** IDX-1364: the encrypted listener is off because finding is off; the switch is the first row under Phone access. */
-    pairNeedsFind: 'Finding is off, so a phone on this Wi-Fi cannot reach this Mac. Turn on “Let phones on this Wi-Fi find this Mac” under Advanced, or set up Tailscale there.',
+    pairNeedsFind: 'Finding is off, so a phone on this Wi-Fi cannot reach this Mac. Turn on “Let phones on this Wi-Fi find this Mac” under More settings, or set up Tailscale there.',
     pairScan: 'Scan with the iPhone camera, or open the address and type the code.',
     /** IDX-674: the two pair buttons say what they show and which way the phone reaches this Mac. */
     pairViaTailscale: 'Show QR code (Tailscale)',
@@ -3724,7 +3724,7 @@ export const MODE_BARS = 4;
 /**
  * IDX-793: the mode menu shows Ask first, Edits only, Plan only and Run without asking.
  * IDX-1406 (owner, 25 Nov: "why so complex"): those four are the whole menu, each with one short line. Auto and Don't ask leave it: they
- * come back under More modes only with Settings ▸ Data and about ▸ Advanced ▸ `moreModesInMenu` on. A chat already on one keeps
+ * come back under More modes only with Settings ▸ Safety ▸ More settings ▸ `moreModesInMenu` on. A chat already on one keeps
  * it and the menu shows that row, checked, with `advancedNote`. Nothing stored changes. A mode the CLI cannot do stays dimmed in the list.
  */
 export const MODE_MENU = {
@@ -3741,11 +3741,11 @@ export const MODE_MENU = {
     'dont-ask': 'Runs only what you allowed ahead of time',
   } as Readonly<Record<PermissionModeId, string>>,
   /** IDX-1406: the link under a mode the menu no longer lists, when a chat is on it (opens the switch). */
-  advancedNote: 'Listed in Settings ▸ Data and about ▸ More settings',
+  advancedNote: 'Listed in Settings ▸ Safety ▸ More settings',
   /** IDX-1406: said after a mode's line when a new chat's mode came from the person's Claude settings file. */
   fromClaude: 'from your Claude settings',
-  /** IDX-1406: Settings ▸ Safety ▸ Advanced (the switch's own words are its home in config-settings-homes, `moreModesInMenu`). */
-  advancedSection: 'Advanced',
+  /** IDX-1406: Settings ▸ Safety ▸ More settings (the switch's own words are its home in config-settings-homes, `moreModesInMenu`). */
+  advancedSection: 'Mode menu',
 } as const;
 
 /**
@@ -17452,7 +17452,7 @@ export const DEVICES = {
     'Scan the code. It works once and expires in 10 minutes.',
   ],
   /** With finding on and a phone paired, a new phone asks to pair by itself; the code is in the settings below. */
-  findPairs: 'A new phone on this Wi-Fi finds this Mac and asks to pair. A code is under Advanced in the settings below.',
+  findPairs: 'A new phone on this Wi-Fi finds this Mac and asks to pair. A code is under More settings below.',
   howTitle: 'How devices reach this Mac',
   how: [
     { id: 'tailscale', name: 'Tailscale', text: 'Encrypted, only your own devices, works away from home. Recommended.' },
