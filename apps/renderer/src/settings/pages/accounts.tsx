@@ -11,7 +11,7 @@ import { AnotherAccount } from '../AnotherAccount';
 import { CapabilityTable } from '../CapabilityTable';
 import { CliCard } from '../CliCard';
 import { CLAUDE_SPEC } from '../ClaudeCodePath';
-import { type AnyCliSpec, CliPathLine, CliRefreshContext, detectAllClis, useCliPath } from '../CliPathField';
+import { type AnyCliPath, type AnyCliSpec, CliPathLine, CliRefreshContext, detectAllClis, useCliPath } from '../CliPathField';
 import { CURSOR_SPEC } from '../CursorSettings';
 import { DSH_SPEC } from '../DshSettings';
 import { GEMINI_SPEC } from '../GeminiCliPath';
@@ -114,7 +114,7 @@ function Body({ tick, onChanged }: { tick: number; onChanged(): void }) {
   };
   // ticket 1928: each agent's own settings sit behind its card's More.
   const usage = (k: string) => <SwitchRow key={k} k={k} label="Read plan usage" />;
-  const path = (c: typeof claude) => <CliPathLine key="path" cli={c} />;
+  const path = (c: AnyCliPath) => <CliPathLine key="path" cli={c} />;
   const main = [
     { id: 'claude', gone: gone(claude), node: <CliCard id="claude" title="Claude" brand="claude" cli={claude} forget="claude" rows={ver('claude')} more={<>{path(claude)}<PhoneAccessDefault /></>} moreKeys={['claudePath', 'phoneAccessDefault']}><AccountList provider="claude" /></CliCard> },
     { id: 'codex', gone: notHere('codex'), node: <CliCard id="codex" title="Codex" brand="codex" rows={ver('codex')} foot={homeFoot('codex-home')}><AccountList provider="codex" /></CliCard> },

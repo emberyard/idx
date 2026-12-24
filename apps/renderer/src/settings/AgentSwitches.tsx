@@ -1,4 +1,5 @@
-import { AGENT_CHOICE_LABEL, AGENT_PRESENCE, CODEX_CLI, SWITCHABLE_AGENTS, agentSwitchedOff } from '#config';
+import { AGENT_CHOICE_LABEL, AGENT_PRESENCE, SWITCHABLE_AGENTS, agentSwitchedOff } from '#config';
+import { CODEX_CLI } from '@idx/protocol/config';
 import { createContext, type ReactNode, useContext, useMemo, useState } from 'react';
 import type { Profile } from '../host/rpc';
 import { useActions, useIdx } from '../store/context';
