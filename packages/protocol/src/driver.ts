@@ -446,8 +446,18 @@ export interface SessionDriver {
   stop(): Promise<void>;
 }
 
+/** ticket 1887: one earlier side question and its answer, sent with a follow-up. */
+export interface SideExchange { question: string; response: string }
+/** `answer` null = the CLI gave none. `synthetic` = the CLI's own note instead of a model answer (an API error, a tool it would have called). */
+export interface SideAnswer { answer: string | null; synthetic: boolean }
+
 export interface ClaudeSessionDriver extends SessionDriver {
   readonly kind: 'claude';
+  /**
+   * ticket 1887: answer a question about this chat without adding to it or touching the running turn (the CLI's `side_question`).
+   * On the running process when there is one; else on a throwaway fork of what `stopped()` names, which saves nothing.
+   */
+  sideQuestion(input: { question: string; history: readonly SideExchange[]; signal: AbortSignal; stopped?: (() => Promise<ResumeOptions>) | undefined }): Promise<SideAnswer>;
   pause(): Promise<HandoffInfo>;
   rewindFiles(checkpointId: string, opts?: { dryRun?: boolean | undefined }): Promise<RewindOutcome>;
   supportedModels(): Promise<ModelOption[]>;

@@ -25,6 +25,9 @@ import { useElementWidth, useNarrowerThan } from '../lib/useElementWidth';
 import { useReadingWidth } from '../lib/readingWidth';
 import { ChatWidthButton } from '../chat/ChatWidthMenu';
 import type { SendMode } from '../store/actions';
+import { SIDE_QUESTION } from '@idx/protocol/config-side-question';
+import { askAside, closeAside } from '../aside/ask';
+import { useAside } from '../aside/store';
 import { ClaudeSetupNotice } from '../claude/ClaudeSetupNotice';
 import { GeminiSetupNotice } from '../gemini/GeminiSetupNotice';
 import { GrokSetupNotice } from '../grok/GrokSetupNotice';
@@ -108,6 +111,8 @@ function SlotIcon({ on, children }: { on: boolean; children: ReactNode }) {
     </span>
   );
 }
+/** ticket 1887: `/btw` alone opens the side question; with words after it, asks them. */
+const SIDE_COMMAND = new RegExp(`^/${SIDE_QUESTION.command}(?:\\s+([\\s\\S]*))?$`);
 const STOP_TOOLTIP = `${COMPOSER.stop} (${shortcutInfo('turn.stop').keys.map((k) => formatShortcut(k)).join(' or ')})`;
 
 /**
@@ -680,6 +685,12 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
     // State still holds the text until the next paint. A second submit in this same turn must see the box as already taken.
     const body = textRef.current.trim();
     if (!body && att.itemsRef.current.length === 0) return;
+    // ticket 1887: /btw is the app's own: a side question, never a message. The text stays when it cannot be asked here.
+    const btw = SIDE_COMMAND.exec(body);
+    if (btw) {
+      if (askAside(client, idxStore.getState(), sessionId ?? null, btw[1] ?? '')) { textRef.current = ''; setText(''); setHist(HISTORY_IDLE); }
+      return;
+    }
     // ticket 1436: a new chat whose CLI the notice above found missing or signed out is not started (it could only fail, three ways at
     // once). The text stays; the notice with its fix (Install, Sign in) is pointed at. A second Enter sends anyway (the check can be wrong).
     if (!sessionId && useCliReadiness.getState().blocked && heldFor.current !== body && !body.startsWith('/')) {
@@ -894,6 +905,13 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
       // ticket 363: after a run the box is in normal mode, so Ctrl+C on the empty box still stops the command that is running.
       if (runningShell && sessionId) { e.preventDefault(); void actions.stopShell(sessionId, runningShell); return; }
       if (sessionId && working) { e.preventDefault(); askStop(sessionId); return; }
+    }
+    // ticket 1887: an open side question is a layer: this Esc closes it and does nothing else (no Stop, no Rewind).
+    if (e.key === 'Escape' && !e.nativeEvent.isComposing && sessionId && useAside.getState().chats[sessionId]) {
+      e.preventDefault();
+      closeAside(client, sessionId);
+      lastEsc.current = 0;
+      return;
     }
     // Ticket 359: when vim keys are on, Esc is normal mode (it does not stop a turn). Shell, history search and the @ / menu keep their keys.
     if (vimOn && !shell && !search && !(menuOpen && trigger) && !e.nativeEvent.isComposing) {

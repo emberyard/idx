@@ -8,7 +8,6 @@ import { cn } from '../lib/cn';
 import { ATTENTION_VISUAL } from '../ui/attentionVisual';
 import { useNow } from '../lib/useNow';
 import { useActions, useIdx } from '../store/context';
-import { EMPTY_MESSAGES } from '../store/store';
 import { Button, IconButton, Meter, RevealSlot, revealGroup, StopConfirm, Truncate, useStopConfirm } from '../ui';
 import { usePrefs } from '../theme/prefs';
 import { isLaunchAck } from '../details/agentFacts';
@@ -20,6 +19,7 @@ import { setFootInView } from './footInView';
 import type { TaskPart } from './timeline';
 import { useChatAgents } from './chatAgents';
 import { type NoteItem, plainJobName, useBackgroundCount } from './backgroundCount';
+import { useMessageFacts } from './useMessageFacts';
 
 const NO_NOTES: readonly NoteItem[] = [];
 
@@ -238,7 +238,7 @@ export function FailedJob({ task, sessionId, messages, now }: { task: TaskPart; 
 
 /** the failed jobs of a chat that need the person and were not dismissed. A quiet failed job is counted nowhere. */
 export function useBackgroundFailed(sessionId: string): number {
-  const messages = useIdx((s) => s.messages[sessionId] ?? EMPTY_MESSAGES);
+  const messages = useMessageFacts(sessionId);
   const dismissed = useDismissedJobs((s) => s.ids);
   return useMemo(() => { const gone = new Set(dismissed); return failedJobs(messages).filter((t) => t.needsYou === true && !gone.has(t.taskId)).length; }, [messages, dismissed]);
 }
@@ -256,7 +256,7 @@ export const useBackgroundAsk = create<{ nonce: number; openedByLine: boolean; a
  * conversation is never pushed away or covered, whatever the number of jobs. Its count is `backgroundCount`, the same one Details and the sidebar say.
  */
 export function BackgroundWork({ sessionId, notes = NO_NOTES }: { sessionId: string; notes?: readonly NoteItem[] }) {
-  const messages = useIdx((s) => s.messages[sessionId] ?? EMPTY_MESSAGES);
+  const messages = useMessageFacts(sessionId);
   const count = useBackgroundCount(sessionId);
   const actions = useActions();
   const failedN = useBackgroundFailed(sessionId);
