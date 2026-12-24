@@ -154,6 +154,7 @@ export class ClaudeDriver implements ClaudeSessionDriver {
   }
 
   get status(): SessionStatus { return this.#status.status; }
+  get running(): boolean { return this.#state === 'running' && this.#live !== undefined; }
   /** A turn runs, or a sent message still waits for the CLI to take it. */
   get #busy(): boolean { return this.#turnActive || this.#undelivered.size > 0; }
   get providerSessionId(): string | undefined { return this.#providerSessionId; }

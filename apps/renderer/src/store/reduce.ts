@@ -2,6 +2,14 @@ import type { Message, Project, Window as IdxWindow } from '../host/rpc';
 import type { SessionEvent } from '../host/rpc';
 import type { IdxState } from './store';
 
+/** A queued or paused row is listed whatever its age, so it never marks how far back the pages have read. */
+export const waits = (m: Message): boolean => m.queued === true || m.paused !== undefined;
+/** ticket 1917: where the page before these rows starts (the oldest stored one). */
+export function cursorOf(rows: readonly Message[]): { ts: number; id: string } | undefined {
+  const m = rows.find((x) => !waits(x));
+  return m ? { ts: m.ts, id: m.id } : undefined;
+}
+
 /** Newest messages sit at the end; search from there (streaming updates hit the last one). */
 function indexFromEnd(list: readonly Message[], id: string): number {
   for (let i = list.length - 1; i >= 0; i--) if (list[i]!.id === id) return i;
@@ -55,6 +63,10 @@ export function applySessionEvent(s: IdxState, ev: SessionEvent): Partial<IdxSta
   switch (ev.type) {
     case 'message': {
       const list = s.messages[ev.sessionId] ?? [];
+      // ticket 1917: an update to a row older than the pages read is not added (it would leave a hole above the page); its page brings it.
+      const page = s.history[ev.sessionId];
+      const m = ev.message;
+      if (page?.hasMore && page.cursor && !waits(m) && m.ts < page.cursor.ts && indexFromEnd(list, m.id) === -1) return {};
       // ticket 199: a queued copy that is now delivered (same id, no `queued`) is the agent's acknowledgement: remember it as seen.
       const was = !ev.message.queued && ev.message.role === 'user' ? list[indexFromEnd(list, ev.message.id)] : undefined;
       const seen = was?.queued ? { seenMidTurn: { ...s.seenMidTurn, [ev.message.id]: true as const } } : {};

@@ -296,7 +296,7 @@ describe('delivery label and Not sent', () => {
     fireEvent.change(screen.getByTestId('composer'), { target: { value: 'ship it' } });
     fireEvent.submit(screen.getByTestId('composer').closest('form')!);
     const state = await screen.findByTestId('send-state');
-    expect(state.textContent).toMatch(/Not sent/);
+    await vi.waitFor(() => expect(state.textContent).toMatch(/Not sent/));
     fail = false;
     fireEvent.click(within(state).getByTestId('send-retry'));
     await vi.waitFor(() => expect(screen.queryByTestId('send-state')).toBeNull());

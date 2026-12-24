@@ -161,11 +161,15 @@ export function userText(content: unknown): string {
 export class TranscriptMapper {
   readonly #sessionId: string;
   readonly #now: () => number;
-  #open: DriverMessage | undefined;
+  /** True while the main thread's last message may still grow (`partial`). */
+  #open = false;
+  /**
+   * ticket 1915: the last assistant message of each thread ('' = the main one, else the Agent call). It survives `flush()`: the CLI can send
+   * more blocks of the same `message.id` after a tool result, and the host replaces a message's parts, so every upsert carries all of them.
+   */
+  readonly #last = new Map<string, DriverMessage>();
   #streamMessageId: string | undefined;
   readonly #activity: ActivityMapper;
-  /** A subagent's assistant messages, by message.id, growing block by block (persisted as they grow). */
-  readonly #subOpen = new Map<string, DriverMessage>();
   /** Tool calls still waiting for a result that `KEPT_RESULTS` reads by name. */
   readonly #keptNames = new Map<string, string>();
 
@@ -212,16 +216,16 @@ export class TranscriptMapper {
 
   /** Close the growing assistant message, if any (emits its final, non-partial upsert). */
   flush(): MapperEvent[] {
-    const open = this.#open;
-    if (open === undefined) return [];
-    this.#open = undefined;
-    return [{ kind: 'message', message: { ...open, partial: false } }];
+    const last = this.#last.get('');
+    if (!this.#open || last === undefined) return [];
+    this.#open = false;
+    return [{ kind: 'message', message: { ...last, partial: false } }];
   }
 
   #assistantMessage(msg: SDKAssistantMessage): MapperEvent[] {
     if (msg.parent_tool_use_id !== null) return this.#subAssistant(msg, msg.parent_tool_use_id);
     const id = msg.message.id;
-    const events: MapperEvent[] = this.#open !== undefined && this.#open.id !== id ? this.flush() : [];
+    const events: MapperEvent[] = this.#last.get('')?.id !== id ? this.flush() : [];
     // Trailing, so the transcript events keep their order: model output is under way (and any retry line is over).
     const extra: MapperEvent[] = [{ kind: 'output' }, ...this.#activity.clearActivity()];
     if (msg.error !== undefined) extra.push({ kind: 'assistantError', code: msg.error });
@@ -236,9 +240,8 @@ export class TranscriptMapper {
       if (part.type === 'text') extra.push({ kind: 'assistantText', text: part.text });
     }
     if (added.length === 0) return [...events, ...extra];
-    const prev: DriverMessage = this.#open ?? { id, sessionId: this.#sessionId, role: 'assistant', parts: [], ts: this.#now() };
-    const next: DriverMessage = { ...prev, parts: [...prev.parts, ...added], partial: true, ...(limitRuledOut(msg) ? { limitRuledOut: true } : {}) };
-    this.#open = next;
+    const next = this.#append('', id, added, { partial: true, ...(limitRuledOut(msg) ? { limitRuledOut: true } : {}) });
+    this.#open = true;
     return [...events, { kind: 'message', message: next }, ...extra];
   }
 
@@ -264,10 +267,17 @@ export class TranscriptMapper {
       if (part.type === 'tool_use') { this.#noteKept(part.id, part.name); extra.push({ kind: 'toolUse', id: part.id, name: part.name, input: part.input, sub: true, parent }); }
     }
     if (added.length === 0) return extra;
-    const prev = this.#subOpen.get(id) ?? { id, sessionId: this.#sessionId, role: 'assistant', parts: [], ts: this.#now(), parentToolUseId: parent };
-    const next: DriverMessage = { ...prev, parts: [...prev.parts, ...added] };
-    this.#subOpen.set(id, next);
+    const next = this.#append(parent, id, added, { parentToolUseId: parent });
     return [{ kind: 'message', message: next }, ...extra];
+  }
+
+  /** `added` joins the thread's last message when it has the same id, else starts its next one. */
+  #append(thread: string, id: string, added: readonly Part[], more: Partial<DriverMessage>): DriverMessage {
+    const last = this.#last.get(thread);
+    const prev: DriverMessage = last?.id === id ? last : { id, sessionId: this.#sessionId, role: 'assistant', parts: [], ts: this.#now() };
+    const next: DriverMessage = { ...prev, ...more, parts: [...prev.parts, ...added] };
+    this.#last.set(thread, next);
+    return next;
   }
 
   #noteKept(id: string, name: string): void {

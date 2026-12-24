@@ -36,7 +36,7 @@ function makeEnv(): { deps: HostDeps; root: string; cleanup: () => void } {
   return { deps: { db, paths, now: () => (clock += 10), broadcast: () => undefined, log: () => undefined }, root, cleanup: () => { db.close(); rmSync(root, { recursive: true, force: true }); } };
 }
 
-interface Msg { text: string; clientId: string; sid: string; removed: boolean; sender: boolean; box: boolean; seq: number }
+interface Msg { text: string; clientId: string; sid: string; removed: boolean; sender: boolean; box: boolean; seq: number; hostDied?: boolean }
 
 const rng = (seed: number): (() => number) => {
   let a = seed >>> 0;
@@ -158,12 +158,12 @@ async function run(seed: number): Promise<Map<string, number>> {
       if (op === 'send') await send(fresh(sid));
       else if (op === 'again' && msgs.length > 0) {
         const m = pick(msgs);
-        // A repeat of an id that is paused or removed sends nothing.
+        // A repeat of an id that is paused or removed sends nothing. ticket 1915: except one the dead host never handed to an agent.
         const wasPaused = rowOf(m) !== undefined;
         const before = turns.get(m.text)?.size ?? 0;
         if (!m.sender) {
           await send(m, nextWindow++);
-          if (wasPaused || m.removed) expect(turns.get(m.text)?.size ?? 0, `${m.text} sent by a repeat`).toBe(before);
+          if ((wasPaused && !m.hostDied) || m.removed) expect(turns.get(m.text)?.size ?? 0, `${m.text} sent by a repeat`).toBe(before);
           if (m.removed) m.sender = false;
         } else await send(m);
       } else if (op === 'double') { const m = fresh(sid); await Promise.all([send(m), send(m)]); }
@@ -180,6 +180,7 @@ async function run(seed: number): Promise<Map<string, number>> {
         await settle();
         fail.hang = false;
         m.sender = false; // the window that sent it dies with the host: the host's record is all there is
+        m.hostDied = true;
         await restart();
       } else if (op === 'restart') await restart();
       else if (op === 'senderGone') {

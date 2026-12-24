@@ -51,12 +51,14 @@ export interface TerminalViewProps {
    * writing the command into it again does nothing: a chat hands the terminal back and opens a new one. Default: run it again in place.
    */
   restart?: (() => Promise<unknown>) | undefined
+  /** ticket 1917: the process ended (a sign-in command finished). */
+  onExit?: (() => void) | undefined
 }
 
 type ViewState = { kind: 'loading' } | { kind: 'ready' } | { kind: 'error'; message: string; ended?: true; gone?: true }
 
 /** Never calls fit() itself: every geometry change goes through registry.fitAndSync (PTY-resize invariant). */
-export function TerminalView({ terminalId, open, visible, autoResume = false, toolbar = true, recovery, onReady, renderFailure, restart }: TerminalViewProps) {
+export function TerminalView({ terminalId, open, visible, autoResume = false, toolbar = true, recovery, onReady, renderFailure, restart, onExit }: TerminalViewProps) {
   const registry = useTerminalRegistry()
   const ref = useRef<HTMLDivElement>(null)
   const openRef = useRef(open)
@@ -70,6 +72,8 @@ export function TerminalView({ terminalId, open, visible, autoResume = false, to
   const [refused, setRefused] = useState<StartOverReason | null>(null)
   const [startingOver, setStartingOver] = useState(false)
   const hasRecovery = recovery !== undefined
+  const onExitRef = useRef(onExit)
+  onExitRef.current = onExit
   const renderFailureRef = useRef(renderFailure)
   renderFailureRef.current = renderFailure
   const onReadyRef = useRef(onReady)
@@ -116,7 +120,8 @@ export function TerminalView({ terminalId, open, visible, autoResume = false, to
         const offGone = registry.onGone?.(terminalId, () => {
           if (!cancelled) setState((s) => (s.kind === 'error' ? s : { kind: 'error', message: START_FAILURE.copy.terminalEnded, ended: true, gone: true }))
         })
-        offLink = () => { offReopen?.(); offGone?.() }
+        const offEnded = onExitRef.current ? registry.onExit?.(terminalId, () => onExitRef.current?.()) : undefined
+        offLink = () => { offReopen?.(); offGone?.(); offEnded?.() }
         if (hasRecovery) offOutput = registry.onOutput?.(terminalId, (tail) => setRefused(startOverReason(tail)))
         // ticket 531: a chat's CLI that ends right after it was opened never started: the failure screen, with the CLI's own last words under Details.
         if (renderFailureRef.current && !r.restored) {

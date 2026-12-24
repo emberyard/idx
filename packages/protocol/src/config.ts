@@ -1289,6 +1289,8 @@ export const SENDING = {
     /** IDX-839: a Stop from anywhere (phone, a chat's tools) is a real stop: what IDX held is not sent after it. */
     stopped: 'The reply was stopped before the agent read this message.',
     limit: 'A usage limit was reached before the agent read this message.',
+    /** ticket 1915: nothing proves it was read or not. */
+    unsure: 'IDX closed and cannot tell whether the agent read this message.',
   },
   /** ticket 1878: the paused row and its actions. */
   paused: {
@@ -1353,6 +1355,8 @@ export const SEND_LATENCY = {
   adoptFailedAfterMs: 5_000,
   /** IDX-1913: a message that did not go is sent ahead of the next one by itself only this long after it was typed (the same short outage). An older one waits for Retry. */
   resendAheadMs: 10 * 60_000,
+  /** ticket 1915: tries for a send that got no answer (`RPC_TIMEOUT_MS` each): together they outlast `HOST_STALLED_KILL_MS` and the restart. */
+  timedOutTries: 4,
   /** The phone's own limit: one message travels in one frame (`PHONE_REMOTE.limits.maxFrameBytes`, 1 MB, up to 4 bytes a character). */
   phoneMaxChars: 200_000,
   copy: {
@@ -11224,6 +11228,9 @@ export const CHAT_STOP = {
  * (off|cooldown|on) and `fast_mode_disabled_reason`; `initializationResult().available_output_styles` lists the styles.
  * Every control below is shown only where the CLI says the model supports it.
  */
+/** ticket 1269, ticket 1917: the chats whose only chat option is a thinking effort. Antigravity is a Gemini-kind chat, checked apart. */
+export const EFFORT_ONLY_KINDS: readonly string[] = ['codex', 'opencode', 'dsh'];
+
 export const CHAT_OPTIONS = {
   effortLevels: [
     { id: 'low', label: 'Low', help: 'Quickest. Fewest tokens.' },

@@ -48,15 +48,15 @@ const words = (e: unknown): string => (e instanceof Error ? e.message : String(e
 const LOW_WINDOW = 500;
 
 /** One chat. Another chat is another screen: nothing of the last one (its scroll, its box, its errors) is carried over. */
-export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
-  return <ChatScreen key={id} id={id} conn={conn} />;
+export function ChatV2({ id, at, conn }: { id: string; /** A search hit: the message to open at. */ at?: { id: string; ts: number } | undefined; conn: Connection }) {
+  return <ChatScreen key={`${id}:${at?.id ?? ''}`} id={id} at={at} conn={conn} />;
 }
 
 /**
  * Ticket 1899: the shell of the open chat: the title row, the sheets, Stop and the calls to the Mac. The messages (`ChatThread`) and the message box
  * (`ChatBox`) keep their own state, so a letter typed, a second passed or a word streamed never draws this again.
  */
-function ChatScreen({ id, conn }: { id: string; conn: Connection }) {
+function ChatScreen({ id, at, conn }: { id: string; at?: { id: string; ts: number } | undefined; conn: Connection }) {
   if (PERF_ON) perfCount.screen += 1;
   const insets = useSafeAreaInsets();
   const win = useWindowDimensions();
@@ -98,7 +98,7 @@ function ChatScreen({ id, conn }: { id: string; conn: Connection }) {
     void conn.call('attention.dismiss', { sessionId: id }).then(() => useApp.setState((x) => ({ attention: afterOpen(x.attention, id) })), () => undefined);
   }, [conn, id, online, failedMark, covered]);
   // An unread result in front is the one being judged, however it was opened: it stays in To review and the bar shows. Leaving the chat ends that.
-  const [asResult] = useState(() => doneAt !== null);
+  const [asResult] = useState(() => doneAt !== null && at === undefined);
   useEffect(() => {
     if (doneAt === null || covered) return;
     const { held } = useReview.getState();
@@ -246,7 +246,7 @@ function ChatScreen({ id, conn }: { id: string; conn: Connection }) {
       </View>
       <PictureCtx.Provider value={pictureCtx}><ChatLookupCtx.Provider value={chatLookup}><ReadingCtx.Provider value={reading}>
         <KeyboardAvoidingView style={s.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-          <ChatThread id={id} conn={conn} load={load} online={online} working={working} stopping={stopping} failed={failed} retrying={retrying} onRetry={retry} onAskFix={askFix} onStop={stop}
+          <ChatThread id={id} at={at} conn={conn} load={load} online={online} working={working} stopping={stopping} failed={failed} retrying={retrying} onRetry={retry} onAskFix={askFix} onStop={stop}
             first={first} more={pending.length - 1} keyboardUp={keyboardUp} result={result} resultRead={resultRead} asResult={asResult} settled={slid} onError={setError} onEditOutgoing={editOutgoing}
             over={note ? <View style={st.note} pointerEvents="none"><Toast note={note.text} variant={note.bad ? 'error' : 'info'} testID="chat-note" /></View> : undefined} />
           <View style={{ paddingBottom: keyboardUp ? SPACE.sm : Math.max(insets.bottom, SPACE.sm) }}>

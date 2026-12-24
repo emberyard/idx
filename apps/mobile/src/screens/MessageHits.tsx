@@ -3,7 +3,7 @@ import { StyleSheet, View } from 'react-native';
 import type { Connection } from '@idx/phone-core';
 import { GLOSSARY } from '@idx/protocol/config';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
-import type { SessionSearchHit } from '@idx/protocol/schemas';
+import type { Session, SessionSearchHit } from '@idx/protocol/schemas';
 import { searchMessages, type MessageSearch } from '../net';
 import { go, useApp } from '../store';
 import { SPACE, TYPE, useTheme } from '../theme';
@@ -16,13 +16,14 @@ const MIN_CHARS = 2;
 /** Lines of the text that matched. */
 const SNIPPET_LINES = 3;
 
-/** Hits worth a row: a chat message of an IDX chat (not memory, output files, past or outside chats), one per chat, newest first as the Mac sent them. */
+/** Hits worth a row: one per chat and kind, newest first as the Mac sent them. Chats started outside IDX are not listed here. */
 export function chatHits(hits: readonly SessionSearchHit[]): SessionSearchHit[] {
   const seen = new Set<string>();
   const out: SessionSearchHit[] = [];
   for (const h of hits) {
-    if (h.outside || h.past || (h.source && h.source !== 'chat') || seen.has(h.sessionId)) continue;
-    seen.add(h.sessionId);
+    const key = `${h.past?.id ?? h.sessionId}:${h.source ?? 'chat'}`;
+    if (h.outside || seen.has(key)) continue;
+    seen.add(key);
     out.push(h);
   }
   return out;
@@ -41,18 +42,33 @@ export function MessageHits({ conn, query }: { conn?: Connection | undefined; qu
     const t = setTimeout(() => { void searchMessages(conn, q).then((r) => { if (live) setRes({ q, r }); }); }, PHONE_V2.search.debounceMs);
     return () => { live = false; clearTimeout(t); };
   }, [conn, online, q]);
-  if (q.length < MIN_CHARS) return null;
   const done = res && res.q === q ? res.r : null;
-  const rows = done?.ok ? chatHits(done.hits).filter((h) => sessions[h.sessionId]) : [];
+  const rows = done?.ok ? chatHits(done.hits) : [];
+  // Ticket 1920: a hit in a chat the list does not hold is in an archived one: the Mac is asked for those once.
+  const [others, setOthers] = useState<Readonly<Record<string, Session>>>({});
+  const missing = rows.some((h) => !h.past && !sessions[h.sessionId] && !others[h.sessionId]);
+  useEffect(() => {
+    if (!conn || !missing) return undefined;
+    let live = true;
+    void conn.call('session.list', { includeArchived: true }).then((all) => { if (live) setOthers(Object.fromEntries(all.map((x) => [x.id, x]))); }, () => undefined);
+    return () => { live = false; };
+  }, [conn, missing]);
+  if (q.length < MIN_CHARS) return null;
+  const shownRows = rows.filter((h) => h.past || sessions[h.sessionId] || others[h.sessionId]);
   const note = !done ? W.searching : !done.ok ? W.failed : done.index === 'off' ? W.indexOff : done.index === 'building' ? W.indexBuilding : null;
   return (
     <View style={st.wrap} testID="message-hits">
-      {rows.length > 0 ? <T style={[TYPE.section, st.head, { color: c['ink-2'] }]} accessibilityRole="header">{W.messagesCount(rows.length)}</T> : null}
-      {rows.map((h) => (
-        <Row key={h.sessionId} onPress={() => go({ name: 'chat', id: h.sessionId })} testID={`hit-${h.sessionId}`} kind={sessions[h.sessionId]!.kind} title={sessions[h.sessionId]!.title || h.title || GLOSSARY.newChat} age={ago(h.ts)} detail={h.snippet} detailMark={q} detailLines={SNIPPET_LINES} />
-      ))}
+      {shownRows.length > 0 ? <T style={[TYPE.section, st.head, { color: c['ink-2'] }]} accessibilityRole="header">{W.messagesCount(shownRows.length)}</T> : null}
+      {shownRows.map((h) => {
+        const chat = sessions[h.sessionId] ?? others[h.sessionId];
+        const label = h.past ? W.hitKind.past : h.source === 'memory' ? W.hitKind.memory : h.source === 'output' ? W.hitKind.output : chat?.archived ? W.hitKind.archived : null;
+        const prefix = label ? `${label} \u00b7 ` : '';
+        // Only a line of a chat has a place to open at.
+        const at = h.source && h.source !== 'chat' ? {} : { at: { id: h.messageId, ts: h.ts } };
+        return <Row key={`${h.sessionId}:${h.messageId}`} {...(h.past ? {} : { onPress: () => go({ name: 'chat', id: h.sessionId, ...at }) })} testID={`hit-${h.sessionId}`} {...(chat ? { kind: chat.kind } : {})} title={chat?.title || h.title || GLOSSARY.newChat} age={ago(h.ts)} detail={`${prefix}${h.snippet}`} detailMark={q} detailLines={SNIPPET_LINES} />;
+      })}
       {note ? <T style={[TYPE.meta, st.note, { color: c['ink-3'] }]} testID="message-hits-note">{note}</T> : null}
-      {done?.ok && rows.length === 0 && !note ? <T style={[TYPE.meta, st.note, { color: c['ink-3'] }]} testID="message-hits-none">{W.none}</T> : null}
+      {done?.ok && shownRows.length === 0 && !note ? <T style={[TYPE.meta, st.note, { color: c['ink-3'] }]} testID="message-hits-none">{W.none}</T> : null}
     </View>
   );
 }

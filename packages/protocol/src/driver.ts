@@ -418,6 +418,11 @@ export interface SessionDriver {
   readonly status: SessionStatus;
   readonly providerSessionId: string | undefined;
   /**
+   * ticket 1915: the CLI process is up. A failed turn leaves `status` 'error' with the process still running: settings still reach it, and it
+   * is counted and idle-stopped like any other. Absent = up unless `status` is 'error'.
+   */
+  readonly running?: boolean | undefined;
+  /**
    * IDX-199: the agent takes a message while a turn runs (Claude: the CLI folds it in at the next step). False/absent = it cannot
    * (Gemini ACP 0.64: a second `session/prompt` aborts the running one), so IDX holds the message until the turn ends.
    */

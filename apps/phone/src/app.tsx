@@ -4,6 +4,7 @@ import { PHONE_REMOTE } from '@idx/protocol/config';
 import type { Connection } from './connection';
 import { listenForAlertTaps, registerServiceWorker, setBadge } from './alerts';
 import { useAttentionLoad } from './attention';
+import { bindOutbox, sendQueue } from './outbox';
 import { applyChatPage, applyHomePage, beginChatLoad, beginHomeLoad, catchUpSince, keepLists, onProject, onProjectRemoved, onSessionEvent, restoreLists, usePhone } from './store';
 import { putPr } from './ship';
 import { PendingAllowHost } from './parts/Approve';
@@ -211,7 +212,7 @@ export function App({ conn }: { conn: Connection }) {
     const offs = [
       // The Mac was last heard from when the socket was up, and at the moment it went away.
       conn.onState((s) => { document.documentElement.dataset.conn = s; usePhone.setState((cur) => ({ conn: s, lastOnlineAt: s === 'online' || cur.conn === 'online' ? Date.now() : cur.lastOnlineAt })); }),
-      conn.onOnline(() => { void loadHome(conn).catch((e: unknown) => usePhone.setState({ loadFailed: e instanceof Error ? e.message : String(e) })); setTick((t) => t + 1); }),
+      conn.onOnline(() => { bindOutbox(conn); sendQueue.kick(); void loadHome(conn).catch((e: unknown) => usePhone.setState({ loadFailed: e instanceof Error ? e.message : String(e) })); setTick((t) => t + 1); }),
       conn.on('session.event', (p) => onSessionEvent(p.sessionId, p.event)),
       conn.on('attention.changed', (p) => usePhone.setState({ attention: p.items })),
       conn.on('snooze.changed', (p) => usePhone.setState({ snoozes: p.items })),

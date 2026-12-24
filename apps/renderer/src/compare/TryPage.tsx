@@ -1,3 +1,4 @@
+import { WAITING_FOR_ROOM } from '@idx/protocol/config-orchestration';
 import { AGENT_CHOICE_LABEL } from '#config';
 import { TRY_N_WAYS } from '@idx/protocol/config-try-n-ways';
 import { BRAND_ICON_IDS, type BrandIconId } from '@idx/protocol/brand-icons';
@@ -54,7 +55,7 @@ function metaLine(ms: number | null | undefined, costUsd: number | null | undefi
 function columnState(lane: CompareLane, session: Session | undefined, pending: readonly Permission[], kept: boolean): { word: string; ink: string; working: boolean } {
   if (kept) return { word: C.kept, ink: STATUS_RULE.stopped.inkClass, working: false };
   if (lane.halted) return { word: STATUS_RULE.stopped.label, ink: STATUS_RULE.stopped.inkClass, working: false };
-  if (lane.queued) return { word: C.queued, ink: STATUS_RULE.stopped.inkClass, working: false };
+  if (lane.queued) return { word: lane.waitingRoom ? WAITING_FOR_ROOM : C.queued, ink: STATUS_RULE.stopped.inkClass, working: false };
   const status = session?.status ?? lane.status;
   const asking = pending.length > 0 || status === 'needs_you';
   if (asking) return { word: STATUS_RULE.waiting.label, ink: STATUS_RULE.waiting.inkClass, working: false };
