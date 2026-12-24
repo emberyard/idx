@@ -37,6 +37,7 @@ const BUTTONS: Readonly<Record<PhoneAlertCategory, readonly Notifications.Notifi
 
 // ---- registering this iPhone ------------------------------------------------------------------------------------------
 
+let lastToken: string | null = null;
 /** Apple's token for this app on this iPhone, and which of Apple's services knows it. Null = not one of the apps the Mac sends to. */
 async function subscription(): Promise<PhoneApnsSubscription | null> {
   const topic = PHONE_APNS.topics.find((t) => t === Application.applicationId);
@@ -45,7 +46,8 @@ async function subscription(): Promise<PhoneApnsSubscription | null> {
   const env = await Application.getIosPushNotificationServiceEnvironmentAsync();
   // A simulator names no service and its tokens belong to the sandbox.
   const sandbox = env === 'development' || (env === null && (await Application.getIosApplicationReleaseTypeAsync()) === Application.ApplicationReleaseType.SIMULATOR);
-  return { token: String(token.data).toLowerCase(), topic, env: sandbox ? 'sandbox' : 'production' };
+  lastToken = String(token.data).toLowerCase();
+  return { token: lastToken, topic, env: sandbox ? 'sandbox' : 'production' };
 }
 
 /** The registration the Mac was last given in this run (a new token, or another Mac, is sent again). */
@@ -136,7 +138,9 @@ async function answer(conn: PhoneConnection, p: Pressed & { permissionId: string
   return null;
 }
 
-function reply(p: Pressed): void {
+async function reply(p: Pressed): Promise<void> {
+  // The connection exists once this Mac's saved messages and drafts are open (App.tsx). Before that a new message would be overwritten by them.
+  if (!(await until(() => liveConnection() !== null, PHONE_ALERTS.waitForMacMs))) { Alert.alert(C.replyKeptTitle, p.text); return; }
   const sent = sendMessage(p.sessionId, { text: p.text });
   if (sent.ok) { sendHaptic(); return; }
   // Not taken: the words go into the chat's message box, after anything already typed there.
@@ -145,7 +149,7 @@ function reply(p: Pressed): void {
 }
 
 async function carryOut(p: Pressed): Promise<void> {
-  if (p.action === A.reply && p.text !== '') { reply(p); return openChat(p.sessionId); }
+  if (p.action === A.reply && p.text !== '') { await reply(p); return openChat(p.sessionId); }
   await openChat(p.sessionId);
   if ((p.action !== A.allow && p.action !== A.deny) || p.permissionId === null) return;
   const conn = (await until(online, PHONE_ALERTS.waitForMacMs)) ? liveConnection() : null;
@@ -185,7 +189,8 @@ export function startPush(): void {
   for (const [id, actions] of Object.entries(BUTTONS)) void Notifications.setNotificationCategoryAsync(id, [...actions]).catch(() => undefined);
   Notifications.addNotificationResponseReceivedListener(onPressed);
   onPressed(Notifications.getLastNotificationResponse());
-  Notifications.addPushTokenListener(() => { told = null; void refreshAlerts(); });
+  // Asking for the token fires this too, so only a token that is new since then is sent to the Mac again.
+  Notifications.addPushTokenListener((t) => { if (!running && String(t.data).toLowerCase() !== lastToken) void refreshAlerts(); });
   AppState.addEventListener('change', (st) => {
     if (st === 'active') void refreshAlerts();
     else if (st === 'background') { for (const id of armed) pendingAllows.runNow(id); armed.clear(); }
