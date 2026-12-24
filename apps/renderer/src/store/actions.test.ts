@@ -270,7 +270,7 @@ describe('actions', () => {
     vi.mocked(pm().pickFolder).mockResolvedValueOnce('/Users/me/Code');
     host.handlers['project.promote'] = (p) => makeProject({ id: p.projectId, kind: 'repo', quick: false, path: `${p.destDir}/notes` });
     await actions.keepProject('p1');
-    expect(host.calls[0]).toEqual({ method: 'project.promote', params: { projectId: 'p1', destDir: '/Users/me/Code' } });
+    expect(host.calls.find((c) => c.method === 'project.promote')).toEqual({ method: 'project.promote', params: { projectId: 'p1', destDir: '/Users/me/Code' } });
     expect(store.getState().projects.p1?.kind).toBe('repo');
     vi.mocked(pm().pickFolder).mockClear();
     await actions.keepProject('p1');

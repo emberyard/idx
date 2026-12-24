@@ -4,7 +4,7 @@ import { useDismissedErrors } from './dismissedErrors';
 import { SANDBOX_NAMING } from '@idx/protocol/config';
 import { nameHintOf } from '@idx/protocol/name-hint';
 import type { AllChatsFilter } from '#config';
-import { EFFORT_ONLY_KINDS, CHAT_ACTIONS, FOCUS_KEYS, LIBRARY, OUTPUTS, SEND_AND_NEW, SEND_LATENCY, SHELL_MODE } from '#config';
+import { EFFORT_ONLY_KINDS, CHAT_ACTIONS, FOCUS_KEYS, LIBRARY, OUTPUTS, SEND_AND_NEW, SEND_LATENCY, SHELL_MODE, PROJECT_MOVE } from '#config';
 import { AGENT_CHOICE_LABEL, CLOSE_MANY, EDIT_PROMPT, OUTSIDE_CHATS, PERMISSION_MODE_IDS, GLOSSARY, CLAUDE_CLI, OPENCODE_CLI, KIMI_CLI, FOLDER_DROP, PROJECT_CLOSE, GEMINI_CLI, GROK_CLI, GROK_ERRORS, CURSOR_CLI, LIFECYCLE, RENDERER, REWIND, SENDING, sendingCopyFor, SIDEBAR_NAV, START_OVER, STOPPED_ASK, LAST_USED, AGENT_PRESENCE, agyPermissionModes } from '#config';
 import { markChatSwitch } from '../obs/obs';
 import { normalizeProjectsTab, resolveSettingsTarget, type Reveal, type SettingsTarget } from '../settings/routes';
@@ -25,7 +25,8 @@ import { useHostUi } from '../host/hostSession';
 import { dismissSessionToasts, toast } from '../ui/Toast';
 import { redactCliOutput } from '@idx/protocol/observability';
 import { plainSendFailure, plainStop } from '../lib/plainError';
-import { useCloseConfirm } from '../shell/closeProjectConfirm';
+import { useCloseConfirm, useMoveConfirm } from '../shell/closeProjectConfirm';
+import { checkChats } from '../shell/restartSheetState';
 import { isChatStopped, stoppedAnswerText } from '../chat/stoppedAsk';
 import { parseQuestions } from '../chat/toolSteps';
 import { clearAnswerDraft, clearQuestionDrafts } from './answerDrafts';
@@ -1921,11 +1922,15 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       const name = projectLabel(before);
       const destDir = await preload().pickFolder({ purpose: 'keep', title: `Keep “${name}” as a project`, buttonLabel: 'Keep Here' });
       if (!destDir) return;
+      // ticket 1926: the move stops every chat of the project: name the busy ones and ask first.
+      const running = await checkChats(client);
+      const busy = running === null ? null : running.filter((c) => !c.command && get().sessions[c.id]?.projectId === projectId).map((c) => c.title);
+      if ((busy === null || busy.length > 0) && !(await useMoveConfirm.getState().ask(name, busy))) return;
       const p = await client.call('project.promote', { projectId, destDir }).catch(fail("Couldn't keep the sandbox as a project"));
       if (!p) return;
       // A kept quick chat is a project now: it gets this window's strip tab when it is here (it left Quick chats).
       set((s) => ({ projects: { ...s.projects, [p.id]: p }, windowProjectIds: s.activeProjectId === p.id && !s.windowProjectIds.includes(p.id) ? [...s.windowProjectIds, p.id] : s.windowProjectIds }));
-      toast({ title: `Kept “${projectLabel(p)}” as a project`, description: `Moved to ${p.path}. Its chats came with it.`, tone: 'success' });
+      toast({ title: `Kept “${projectLabel(p)}” as a project`, description: `Moved to ${p.path}. Its chats came with it.${busy === null || busy.length > 0 ? ` ${PROJECT_MOVE.stopped}` : ''}`, tone: 'success' });
     },
     async discardProject(projectId) {
       if (!isSandbox(get().projects[projectId])) return;

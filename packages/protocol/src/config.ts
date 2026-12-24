@@ -4654,6 +4654,16 @@ export const TAB_MODE_MARK = {
  */
 export const STRIP_SLOTS = { holdMs: 300, max: 9 } as const;
 
+/** ticket 1926: asked before a sandbox is moved while something runs in it: the move stops every chat of the project. */
+export const PROJECT_MOVE = {
+  title: (name: string): string => `Move \u201c${name}\u201d now?`,
+  body: 'These chats stop, with anything running in them, preview servers included.',
+  unknown: 'Could not check what is running. Any running chat stops, with its preview server.',
+  confirm: 'Stop and move',
+  cancel: 'Cancel',
+  stopped: 'What was running in it stopped.',
+} as const;
+
 export const PROJECT_CLOSE = {
   /** Close button hit target (square, px) and the gap (px) between it and the tab body / menu button. */
   hit: 24,
@@ -18235,6 +18245,9 @@ export const CLI_BRIDGE = {
     unknownTool: (name: string) => `Unknown tool "${name}".`,
     withheld: 'Withheld: the answer looked like it held a secret.',
     notRunning: `${PRODUCT_NAME} is not running on this Mac. Open it, then try again.`,
+    /** ticket 1926: the app is there but has not answered yet. */
+    noAnswer: `${PRODUCT_NAME} did not answer in time. Try again.`,
+    outcomeUnknown: `${PRODUCT_NAME} has not answered yet and may still be doing this. Do not repeat it: check with idx_chats_list or idx_chat_status first.`,
   },
 } as const;
 
