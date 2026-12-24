@@ -40,6 +40,8 @@ export interface SessionEnv extends TestEnv {
 }
 
 export function makeSessionEnv(opts: {
+  /** ticket 1925: any other dependency a test stands in for. */
+  deps?: Partial<SessionServiceDeps>;
   autoReply?: boolean; holdPrefix?: string; configure?: (d: FakeDriver) => void; claudeCli?: SessionServiceDeps['claudeCli'];
   /** IDX-63 */
   claudeDefaults?: SessionServiceDeps['claudeDefaults']; settings?: SessionServiceDeps['settings']; claudeSessions?: SessionServiceDeps['claudeSessions']; checkTranscripts?: boolean;
@@ -192,7 +194,7 @@ export function makeSessionEnv(opts: {
   }) : undefined;
   freshRef = fresh;
   sessions = new SessionService({
-    ...env.deps, drivers, ...(master ? { master } : {}),
+    ...env.deps, ...(opts.deps ?? {}), drivers, ...(master ? { master } : {}),
     ...(opts.fresh ? { fresh: { turnEnded: (id: string) => { freshRef?.turnEnded(id); }, beforeSend: async (id: string) => { await freshRef?.beforeSend(id); }, takeBrief: (id: string) => freshRef?.takeBrief(id) } } : {}), ...(rules ? { rules } : {}), ...(appMemory ? { appMemory } : {}), projects, profiles, attention, ...(opts.claudeCli ? { claudeCli: opts.claudeCli } : {}),
     ...(opts.claudeDefaults ? { claudeDefaults: opts.claudeDefaults } : {}), ...(opts.settings ? { settings: opts.settings } : {}), ...(opts.checkTranscripts ? { checkTranscripts: true } : {}),
     ...(opts.claudeSessions ? { claudeSessions: opts.claudeSessions } : {}),

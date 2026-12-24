@@ -51,7 +51,7 @@ describe('IDX-1558: Restart to Update asks in the app, at once', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Restart' }));
     const list = await screen.findByTestId('restart-sheet-chats');
     expect(within(list).getByText('Chat a')).toBeTruthy();
-    expect(within(list).getByText(S.stateWorking(true))).toBeTruthy();
+    expect(within(list).getByText(S.stateWorking('stops'))).toBeTruthy();
     expect(within(list).getByText('Chat b')).toBeTruthy();
     expect(within(list).getByText(S.stateWaiting)).toBeTruthy();
     expect(within(list).queryByText('Chat c')).toBeNull();
@@ -162,6 +162,15 @@ describe('IDX-1558: Restart to Update asks in the app, at once', () => {
       mode = 'working'; // the person sent a new message
       await act(async () => { await vi.advanceTimersByTimeAsync(S.armedRetryMs * 2); });
       expect(p.update.install).not.toHaveBeenCalled();
+    });
+
+    it('ticket 1926: a dev server in a terminal tab does not hold it for ever; only a chat does', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      const { p, host } = setup(() => []);
+      host.handlers['restart.preview'] = () => ({ chats: [], commands: [{ id: 't1', command: 'node', projectId: 'p1' }] });
+      await act(async () => { armUpdate(); });
+      await act(async () => { await vi.advanceTimersByTimeAsync(S.armedPollMs); });
+      expect(p.update.install).toHaveBeenCalledWith({ confirmed: true });
     });
 
     it('Cancel update disarms it, and nothing installs afterwards', async () => {
