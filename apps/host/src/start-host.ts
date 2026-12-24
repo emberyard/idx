@@ -1371,8 +1371,9 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   const supervisor = new SupervisorService({
     now, log,
     allowed: () => labs.allows(SUPERVISOR.labId),
-    chats: () => sessions.list({ includeArchived: false }).filter((x) => x.kind !== 'shell').map((x) => ({ id: x.id, kind: x.kind, status: x.status, lastEventAt: x.lastEventAt, who: (AGENT_CHOICE_LABEL as Record<string, string>)[x.kind] ?? 'The agent' })),
-    messages: (id, limit) => sessions.messages(id, { limit }).messages,
+    chats: () => sessions.list({ includeArchived: false }).filter((x) => x.kind !== 'shell').map((x) => ({ id: x.id, kind: x.kind, status: x.status, lastEventAt: x.lastEventAt, who: (AGENT_CHOICE_LABEL as Record<string, string>)[x.kind] ?? 'The agent', exact: (TURN.signal as Record<string, { chat: string; terminal: string }>)[x.kind]?.[x.handoff ? 'terminal' : 'chat'] !== 'output' })),
+    // With what is still being written: a step that is running is in there, not yet in the database.
+    messages: (id, limit) => sessions.messages(id, { limit, live: true }).messages,
     chatCost: (id) => { try { return usage.chatCost(id); } catch { return undefined; } },
     settings: () => {
       const st = settings.get();
@@ -1391,6 +1392,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
       try { if (!time.enabled()) return null; const t = time.session(id); return { agentMs: t.agent, waitMs: t.wait }; } catch { return null; }
     },
     raised: (flag) => { deps.broadcast('supervisor.flag', flag); phone.push.supervisorFlag(flag.sessionId); },
+    stuck: (list) => deps.broadcast('supervisor.stuck', list),
   });
   supervisor.start();
   const schedules = new ScheduleService({
