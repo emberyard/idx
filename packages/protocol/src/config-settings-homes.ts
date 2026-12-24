@@ -1,3 +1,4 @@
+import { PASSING_RETRY } from './config-passing-retry.js';
 import { LIMIT_CONTINUE } from './config-limit-continue.js';
 
 /**
@@ -138,6 +139,7 @@ export const SETTING_HOMES: Readonly<Record<string, Home>> = {
   shellModeExplained: state('Set once when the first-use explanation of ! shell mode is accepted.'),
   autoContinueInterrupted: set('general', 'After a restart', 'Carry on working chats after a restart', 'Chats that were working carry on by themselves. Chats waiting for you ask again.'),
   limitAutoContinue: retired('The Usage limits row is now When a limit hits. This stored switch is kept and no longer starts a wait by itself.'),
+  retryPassingErrors: set('general', 'Chats', PASSING_RETRY.copy.setting, PASSING_RETRY.copy.help),
   limitContinueMode: set('general', 'Chats', LIMIT_CONTINUE.label, LIMIT_CONTINUE.help, { more: LIMIT_CONTINUE.terms }),
   limitOnHitByProject: place('project-menu', 'Project ⋯ "When a limit hits"'),
   limitFallbackByProject: place('project-menu', 'Project ⋯ "Fallback order"'),

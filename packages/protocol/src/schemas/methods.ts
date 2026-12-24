@@ -1173,6 +1173,9 @@ export const methods = {
   'limitResume.list': { params: Empty, result: z.array(LimitResume) },
   'limitResume.arm': { params: LimitResumeArmParams, result: LimitResume },
   'limitResume.clear': { params: z.object({ sessionId: Id }), result: Ok },
+  /** IDX-1899: chats the host will carry on after a passing error (in memory only), and Cancel. `passingRetry.changed` follows every change. */
+  'passingRetry.list': { params: Empty, result: z.array(z.object({ sessionId: Id, at: Timestamp })) },
+  'passingRetry.cancel': { params: z.object({ sessionId: Id }), result: Ok },
   /**
    * IDX-1113: the update centre's agent rows. `get` answers from what the host last looked up (`fresh` looks again); `run` starts the agents'
    * own updates one after the other and answers at once with the state (`agentUpdates.changed` follows every step). Nothing runs without `run`.

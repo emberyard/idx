@@ -10851,6 +10851,8 @@ export const STOP_ERROR = {
   dismissedNote: 'Error dismissed.',
   showAgain: 'Show',
   retry: 'Retry',
+  /** IDX-1899: the second button when Continue is offered. */
+  sendAgain: 'Send again',
   retryHint: 'Send your last message again (this restarts the chat)',
   restart: 'Restart chat',
   restartHint: 'Start the chat again; nothing is sent',
@@ -17553,7 +17555,7 @@ export const SETTINGS_RESET = {
       about: 'About: nothing to reset.',
     } as Readonly<Record<string, string>>,
     /** Settings that live in the host (not in the preferences this Reset reads) and keep their own controls. */
-    host: ['sandboxCleanupDays', 'agentProgressSummaries', 'claudeChrome', 'shellMode', 'composerVim', 'notifyAttention', 'notifySound', 'notifyFinished', 'autoContinueInterrupted', 'autoContinueByProject', 'limitAutoContinue', 'tidyEmptyChats', 'phoneAccessDefault', 'workingRules', 'intelFilesEnabled', 'intelFiles', 'usageTracking', 'usageSignals', 'usageSignalsNoticeSeen', 'trackerBaseUrl', 'keepAwake', 'agent paths'] as readonly string[],
+    host: ['sandboxCleanupDays', 'agentProgressSummaries', 'claudeChrome', 'shellMode', 'composerVim', 'notifyAttention', 'notifySound', 'notifyFinished', 'autoContinueInterrupted', 'retryPassingErrors', 'autoContinueByProject', 'limitAutoContinue', 'tidyEmptyChats', 'phoneAccessDefault', 'workingRules', 'intelFilesEnabled', 'intelFiles', 'usageTracking', 'usageSignals', 'usageSignalsNoticeSeen', 'trackerBaseUrl', 'keepAwake', 'agent paths'] as readonly string[],
   },
   copy: {
     button: (_section: string) => 'Reset this page',

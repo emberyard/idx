@@ -87,7 +87,7 @@ export async function checkChats(client: Pick<HostClient, 'call'>, timeoutMs: nu
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), timeoutMs); });
   try {
-    // IDX-1885: the sheet also names chats that only hold a scheduled job ("Update when they finish" does not wait for them: a repeating job never finishes).
+    // ticket 1885: the sheet also names chats that only hold a scheduled job ("Update when they finish" does not wait for them: a repeating job never finishes).
     const both = Promise.all([client.call('session.list', {}), client.call('running.list', {}), opts.scheduled === true ? client.call('schedule.list', {}).catch(() => null) : null]).catch(() => null);
     const got = await Promise.race([both, timeout]);
     if (got === null) return null;

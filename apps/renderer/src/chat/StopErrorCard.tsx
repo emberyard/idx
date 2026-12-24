@@ -1,6 +1,8 @@
 import { CircleAlert, Copy, FileText, RotateCw, X } from 'lucide-react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
-import { CLAUDE_CLI, CURSOR_CLI, cursorBuildIsOld, cursorVersionFromHint, describeStopError, stopIsRetryable, GEMINI_CLI, GEMINI_ERRORS, GROK_CLI, GROK_ERRORS, REFUSAL, SIGN_IN_STOP, STOP_ERROR } from '#config';
+import { CLAUDE_CLI, CURSOR_CLI, cursorBuildIsOld, cursorVersionFromHint, describeStopError, stopIsRetryable, GEMINI_CLI, GEMINI_ERRORS, GROK_CLI, GROK_ERRORS, INTERRUPT, REFUSAL, SIGN_IN_STOP, STOP_ERROR } from '#config';
+import { PASSING_RETRY } from '@idx/protocol/config-passing-retry';
+import { turnDidWork, turnPrompt } from '@idx/protocol/passing-retry';
 import { SIGN_IN_SWITCH } from '@idx/protocol/config-start-failure';
 import { ContinueWithAccount } from '../accounts/ContinueWithAccount';
 import { isLimitText } from '../accounts/limitText';
@@ -14,6 +16,9 @@ import { useSessionActions } from '../store/sessionActions';
 import { Button, StatusGlyph, Tooltip } from '../ui';
 import { switcherScope, useSwitcher } from '../composer/switcher/ModelSwitcher';
 import { useCatchUp } from '../store/resync';
+import { useNow } from '../lib/useNow';
+import { formatDuration } from '../lib/format';
+import { toast } from '../ui/Toast';
 
 /**
  * ticket 926: the end of a chat that stopped with an error. Desktop critique: the reason was a grey 12 px line ("This chat stopped:
@@ -56,14 +61,51 @@ export function TranscriptStopError({ sessionId }: { sessionId: string }) {
   return <StopErrorCard sessionId={sessionId} message={reason} extra={reason === GEMINI_ERRORS.quota ? <ContinueWithAccount sessionId={sessionId} /> : undefined} onDismiss={waiting ? () => void actions.dismissAttention(sessionId) : undefined} />;
 }
 
+/**
+ * ticket 1899: after a turn that already ran a tool or wrote text, Continue carries on from there and "Send again" (the whole message, from the
+ * start) is the second button. Otherwise Retry, as before. `lastPromptId` is the message that started the turn, not a later "Continue".
+ */
+function useTurn(sessionId: string): { lastPromptId: string | null; worked: boolean } {
+  const lastPromptId = useIdx((s) => { const m = s.messages[sessionId] ?? EMPTY_MESSAGES; return (turnPrompt(m) ?? m.findLast((x) => x.role === 'user'))?.id ?? null; });
+  const worked = useIdx((s) => turnDidWork(s.messages[sessionId] ?? EMPTY_MESSAGES));
+  return { lastPromptId, worked };
+}
+
+function ContinueButton({ sessionId, variant }: { sessionId: string; variant: 'primary' | 'ghost' }) {
+  const sa = useSessionActions();
+  const [busy, setBusy] = useState(false);
+  return (
+    <Tooltip label={INTERRUPT.copy.continueHint}><Button size="sm" variant={variant} data-testid="stop-continue" disabled={busy} aria-busy={busy} onClick={() => { setBusy(true); void sa.continueTurn(sessionId).finally(() => setBusy(false)); }}>{INTERRUPT.copy.continue}</Button></Tooltip>
+  );
+}
+
+/** ticket 1899: the host will carry on by itself after a passing error: how long is left, and Cancel. */
+function CarryOnCountdown({ sessionId }: { sessionId: string }) {
+  const at = useIdx((s) => s.retryAt[sessionId]);
+  if (at === undefined) return null;
+  return <Countdown sessionId={sessionId} at={at} />;
+}
+
+function Countdown({ sessionId, at }: { sessionId: string; at: number }) {
+  const client = useClient();
+  const now = useNow(1_000);
+  return (
+    <p data-testid="stop-carry-on" className="mt-2 flex flex-wrap items-center gap-2 type-meta text-muted-foreground tabular-nums">
+      {PASSING_RETRY.copy.waiting(formatDuration(Math.max(0, at - now)))}
+      <Button size="sm" variant="ghost" onClick={() => void client.call('passingRetry.cancel', { sessionId }).catch(() => toast({ title: PASSING_RETRY.copy.cancelFailed, tone: 'error' }))}>{PASSING_RETRY.copy.cancel}</Button>
+    </p>
+  );
+}
+
 /** ticket 1753: the card after Dismiss: one quiet line. Retry stays one click away; Show brings the card back. Nothing was deleted. */
 function DismissedNote({ sessionId, onShow }: { sessionId: string; onShow(): void }) {
-  const lastPromptId = useIdx((s) => (s.messages[sessionId] ?? EMPTY_MESSAGES).findLast((m) => m.role === 'user')?.id ?? null);
+  const { lastPromptId, worked } = useTurn(sessionId);
   const { retry, busy } = useRetry(sessionId, lastPromptId);
   return (
     <div data-testid="session-stopped-dismissed" data-stop-card={sessionId} className="transcript-card flex flex-wrap items-center gap-2 px-4 py-2 text-sm text-muted-foreground">
       <span>{STOP_ERROR.dismissedNote}</span>
-      <Button size="sm" variant="ghost" data-testid="stop-retry" disabled={busy} aria-busy={busy} onClick={retry}><RotateCw aria-hidden />{lastPromptId ? STOP_ERROR.retry : STOP_ERROR.restart}</Button>
+      {worked ? <ContinueButton sessionId={sessionId} variant="ghost" /> : null}
+      <Button size="sm" variant="ghost" data-testid="stop-retry" disabled={busy} aria-busy={busy} onClick={retry}><RotateCw aria-hidden />{worked ? STOP_ERROR.sendAgain : lastPromptId ? STOP_ERROR.retry : STOP_ERROR.restart}</Button>
       <Button size="sm" variant="ghost" onClick={onShow}>{STOP_ERROR.showAgain}</Button>
     </div>
   );
@@ -121,7 +163,7 @@ export function StopErrorCard({ sessionId, message, extra, onDismiss }: { sessio
   const actions = useActions();
   const client = useClient();
   const store = useIdxStore();
-  const lastPromptId = useIdx((s) => (s.messages[sessionId] ?? EMPTY_MESSAGES).findLast((m) => m.role === 'user')?.id ?? null);
+  const { lastPromptId, worked } = useTurn(sessionId);
   // ticket 1688: an account that sends its requests through a gateway names it when the connection fails.
   const gatewayHost = useIdx((st) => {
     const g = st.profiles.find((p) => p.id === st.sessions[sessionId]?.profileId)?.config?.gatewayUrl;
@@ -160,6 +202,7 @@ export function StopErrorCard({ sessionId, message, extra, onDismiss }: { sessio
   const gone = kind === 'gone';
   const { retry, busy } = useRetry(sessionId, lastPromptId);
   const retryHint = lastPromptId ? STOP_ERROR.retryHint : STOP_ERROR.restartHint;
+  const retryWord = worked ? STOP_ERROR.sendAgain : lastPromptId ? STOP_ERROR.retry : STOP_ERROR.restart;
   return (
     <div role="alert" data-testid="session-stopped" data-stop-card={sessionId} data-stop-kind={retryable ? 'stopped' : 'failed'} className="transcript-card border-border bg-card p-4 text-sm text-foreground">
       <div className="flex items-start gap-2">
@@ -178,16 +221,20 @@ export function StopErrorCard({ sessionId, message, extra, onDismiss }: { sessio
             ) : signIn === 'signed-out' ? (
               <>
                 <Button size="sm" variant="primary" onClick={() => actions.openSettings('profiles')}>{SIGN_IN_STOP.copy.signIn}</Button>
+                {worked ? <ContinueButton sessionId={sessionId} variant="ghost" /> : null}
                 <Tooltip label={retryHint}><Button size="sm" variant="secondary" data-testid="stop-retry" disabled={busy} aria-busy={busy} aria-description={retryHint} onClick={retry}>
-                  <RotateCw aria-hidden />{lastPromptId ? STOP_ERROR.retry : STOP_ERROR.restart}
+                  <RotateCw aria-hidden />{retryWord}
                 </Button></Tooltip>
               </>
             ) : command ? (
               <Button size="sm" variant="primary" onClick={() => void copyText(command, STOP_ERROR.copyCommand)}><Copy aria-hidden />{STOP_ERROR.copyCommand}</Button>
             ) : (
-              <Tooltip label={retryHint}><Button size="sm" variant="primary" data-testid="stop-retry" disabled={busy} aria-busy={busy} aria-description={retryHint} onClick={retry}>
-                <RotateCw aria-hidden />{lastPromptId ? STOP_ERROR.retry : STOP_ERROR.restart}
-              </Button></Tooltip>
+              <>
+                {worked && !refused ? <ContinueButton sessionId={sessionId} variant="primary" /> : null}
+                <Tooltip label={retryHint}><Button size="sm" variant={worked && !refused ? 'secondary' : 'primary'} data-testid="stop-retry" disabled={busy} aria-busy={busy} aria-description={retryHint} onClick={retry}>
+                  <RotateCw aria-hidden />{retryWord}
+                </Button></Tooltip>
+              </>
             )}
             {signIn === 'unknown' ? <Button size="sm" variant="quiet" onClick={() => actions.openSettings('profiles')}>{SIGN_IN_STOP.copy.openAccounts}</Button> : null}
             <Button size="sm" variant="quiet" aria-expanded={open} onClick={() => setOpen((o) => !o)}>{open ? STOP_ERROR.hideDetail : STOP_ERROR.details}</Button>
@@ -196,6 +243,7 @@ export function StopErrorCard({ sessionId, message, extra, onDismiss }: { sessio
             {extra}
             {onDismiss ? <Tooltip label={STOP_ERROR.dismissHint}><Button size="sm" variant="ghost" data-testid="stop-dismiss" onClick={onDismiss}><X aria-hidden />{STOP_ERROR.dismiss}</Button></Tooltip> : null}
           </div>
+          <CarryOnCountdown sessionId={sessionId} />
           {open ? (
             <div className="mt-3 flex flex-col gap-2">
               {refused ? (

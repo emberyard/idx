@@ -75,6 +75,7 @@ export const events = {
   'chatAgents.changed': z.object({ items: z.array(ChatAgentProc) }),
   /** IDX-897: the chats set to continue at their limit reset changed (armed, sent, stopped, cancelled). */
   'limitResume.changed': z.object({ items: z.array(LimitResume) }),
+  'passingRetry.changed': z.object({ items: z.array(z.object({ sessionId: z.string(), at: z.number() })) }),
   /** Ticket 1382: after a launch, the chats that carried on by themselves (one notice per launch). */
   /** IDX-1765: the list of chats the restart cut off changed (a new restart, a row settled or dismissed); a window that shows it reads `restart.cutOff` again. */
   'restart.cutOffChanged': z.object({ at: z.number() }),

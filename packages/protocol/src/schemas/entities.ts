@@ -1728,6 +1728,8 @@ export const HostSettings = z.object({
   shellModeExplained: z.boolean().optional(),
   /** IDX-422: after a restart, chats that were working carry on by themselves. Absent = off. */
   autoContinueInterrupted: z.boolean().optional(),
+  /** IDX-1899: after a passing error (busy service, network) the chat carries on by itself, at most twice. Absent or true = on. */
+  retryPassingErrors: z.boolean().optional(),
   /** IDX-897: a chat that hits a usage limit continues once at the reset by itself (LIMIT_CARD.resume). Absent = on. Kept so an old value still parses. The continue mode below decides; this switch no longer arms a wait. */
   limitAutoContinue: z.boolean().optional(),
   /** When a usage limit hits: ask, or follow the project's fallback order. Absent = ask. */

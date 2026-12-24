@@ -31,7 +31,7 @@ export function ScheduledWork({ sessionId }: { sessionId: string }) {
   const client = useClient();
   const now = useNow(SCHEDULED_WORK.clockTickMs);
   const local = useMemo(() => (on && live ? scheduledJobs(messages, now) : []), [on, live, messages, now]);
-  // IDX-1885: the host knows when this agent process started, so its list is the truth: a job that died with the old one is not shown as
+  // ticket 1885: the host knows when this agent process started, so its list is the truth: a job that died with the old one is not shown as
   // scheduled. Asked again when the chat's own calls change. The chat's own reading stands in until it answers, or when it cannot.
   const calls = local.map((j) => `${j.key}:${j.jobId ?? ''}`).join('|');
   const listed = useAsync(async () => (on && live ? client.call('schedule.list', {}) : null), [client, sessionId, on, live, calls, now]);
@@ -39,7 +39,7 @@ export function ScheduledWork({ sessionId }: { sessionId: string }) {
     const items = listed.data?.items;
     return on && live && Array.isArray(items) ? items.filter((i) => i.sessionId === sessionId).map((i) => i.job) : local;
   }, [on, live, listed.data, local, sessionId]);
-  // IDX-1885: Cancel says it is on its way until the agent's turn is over (the row goes when the CronDelete result arrives).
+  // ticket 1885: Cancel says it is on its way until the agent's turn is over (the row goes when the CronDelete result arrives).
   const [cancelling, setCancelling] = useState<ReadonlySet<string>>(new Set());
   const working = useIdx((s) => s.sessions[sessionId]?.status === 'working');
   const wasWorking = useRef(working);
