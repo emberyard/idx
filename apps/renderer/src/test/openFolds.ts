@@ -3,7 +3,8 @@ import { act } from '@testing-library/react';
 /** IDX-1680: Settings rows cut from a page's default view live in closed Advanced folds; open every one (and any fold it reveals). */
 export async function openFolds(): Promise<void> {
   for (let i = 0; i < 3; i++) {
-    const closed = document.querySelectorAll<HTMLButtonElement>('[data-advanced-toggle][aria-expanded=false]');
+    // An agent card's own More holds its path and settings.
+    const closed = document.querySelectorAll<HTMLButtonElement>('[data-advanced-toggle][aria-expanded=false], [data-testid="cli-card-more"][aria-expanded=false]');
     if (closed.length === 0) return;
     for (const t of closed) await act(async () => { t.click(); });
   }

@@ -27,7 +27,7 @@ function ForgetConfirm({ cli, name, onDone }: { cli: AgentChoice; name: string; 
       <p className="min-w-0 flex-1 type-meta text-muted-foreground"><span className="text-foreground">{LAST_USED.confirm(name)}</span> {LAST_USED.resetHint}</p>
       <div className="flex items-center gap-2">
         <Button variant="secondary" size="sm" onClick={onDone}>{LAST_USED.cancel}</Button>
-        <Button size="sm" aria-label={`${LAST_USED.reset}: ${name}`} onClick={() => { resetCliMemory(agentOf(cli)); onDone(); }}>{LAST_USED.resetOne(name)}</Button>
+        <Button variant="primary" size="sm" aria-label={`${LAST_USED.reset}: ${name}`} onClick={() => { resetCliMemory(agentOf(cli)); onDone(); }}>{LAST_USED.resetOne(name)}</Button>
       </div>
     </div>
   );
@@ -65,7 +65,7 @@ export function CliCard({ id, title, brand, mark, cli, forget, rows, more, moreK
   forget?: AgentChoice | undefined;
   /** Rows right under the path line (Read plan usage, the "Offer in the picker" switch). */
   rows?: ReactNode;
-  /** The card's More: rows kept behind a text button. */
+  /** The card's More: this agent's own settings (its path, plan usage, ...), behind a text button. */
   more?: ReactNode;
   moreKeys?: readonly string[];
   /** The accounts. */
@@ -83,7 +83,7 @@ export function CliCard({ id, title, brand, mark, cli, forget, rows, more, moreK
   const entries: MenuEntry[] = [
     ...(cli ? [
       { kind: 'item' as const, id: 'detect', label: cli.detecting ? 'Detecting…' : 'Detect', description: 'Looks for the command and saves where it is', disabled: cli.detecting, onSelect: () => void cli.detect() },
-      { kind: 'item' as const, id: 'set-path', label: 'Set path…', onSelect: () => { cli.setEditing(true); useSettingReveal.getState().show({ page: 'profiles', title: cli.spec.pathKey, key: cli.spec.pathKey, fold: true }); } },
+      { kind: 'item' as const, id: 'set-path', label: 'Set path…', onSelect: () => { cli.setEditing(true); useSettingReveal.getState().show({ page: 'profiles', title: cli.spec.pathKey, key: cli.spec.pathKey }); } },
     ] : []),
     ...(forget ? [{ kind: 'item' as const, id: 'forget', label: forgetLabel, onSelect: () => setConfirming(true) }] : []),
   ];
@@ -109,15 +109,15 @@ export function CliCard({ id, title, brand, mark, cli, forget, rows, more, moreK
           {cli?.check && !cli.check.found && !off ? null : <AgentSwitch id={id} />}
         </header>
       )}
-      {/* Off: the card is its name, the switch and one line; nothing about an agent that is never looked for. */}
+      {/* Off: the card is its name, the switch and one line (More stays, so a search for its path still lands). */}
       {off ? <p data-agent-off className="px-4 py-2 type-meta text-muted-foreground">{AGENT_PRESENCE.offShort(title)}</p> : <>
       {confirming && forget ? <ForgetConfirm cli={forget} name={title} onDone={() => setConfirming(false)} /> : null}
       {cli && cli.check && !cli.check.found ? <p role="status" data-testid={cli.spec.statusTestId} data-found="false" className="border-b border-border/70 px-4 py-2 type-meta text-muted-foreground">{pathStatus(cli)}</p> : null}
       {rows ? <div data-cli-card-rows>{rows}</div> : null}
       {children}
-      {more ? <CardMore keys={moreKeys}>{more}</CardMore> : null}
-      {foot ? <footer className="flex items-center border-t border-border/70 px-4 py-2">{foot}</footer> : null}
       </>}
+      {more ? <CardMore keys={moreKeys}>{more}</CardMore> : null}
+      {foot && !off ? <footer className="flex items-center border-t border-border/70 px-4 py-2">{foot}</footer> : null}
     </KitCard>
   );
 }

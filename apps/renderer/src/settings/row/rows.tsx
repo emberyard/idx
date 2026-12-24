@@ -1,6 +1,7 @@
 import { ChevronDown, Ellipsis, Info, X, Inbox } from 'lucide-react';
-import { createContext, type ReactNode, useContext, useEffect, useId, useRef, useState } from 'react';
-import { SETTING_HOMES, SETTINGS_NAV, SIMPLER, settingsOf, type SettingsEntryId } from '#config';
+import { createContext, type ReactNode, useCallback, useContext, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { SETTING_HOMES, SETTINGS_NAV, SIMPLER, type SettingsEntryId } from '#config';
 import { SETTINGS_LOOK } from '@idx/protocol/config-settings-look';
 import { cn } from '../../lib/cn';
 import { Button, Card as KitCard, Dialog, DialogFooter, DropdownMenu, FoldToggle, IconButton, InlineCode, Input, Kbd, Segmented, Switch, type MenuEntry, Tooltip, EmptyState } from '../../ui';
@@ -22,10 +23,6 @@ export const PageContext = createContext<SettingsEntryId | null>(null);
 
 /** The title above the groups. A group with the same words does not say them again. */
 export const PageTitleContext = createContext<string | null>(null);
-
-/** Which titled blocks a list row keeps. Null shows the stored page whole. */
-export interface SettingsFilter { only?: readonly string[]; except?: readonly string[] }
-export const SettingsFilterContext = createContext<SettingsFilter | null>(null);
 
 /** The slot between the label and the control. When the value differs, the words sit in the row. */
 export function ResetSlot({ changed, label, onReset }: { changed: boolean; label: string; onReset(): void }) {
@@ -385,10 +382,7 @@ export function ActionRow({ k, label, help, more, action, onClick, busy = false,
  * for blocks that are already their own cards.
  */
 export function Section({ name, title, mark, menu, menuKey, more, bare = false, heading = true, children }: { name: string; title?: string; /** ticket 1628: a mark beside the heading (the Beta tag). */ mark?: ReactNode; menu?: MenuEntry[]; /** The home key of the action in the menu (an action that has no row of its own), so search and the reachability test find it. */ menuKey?: string; more?: ReactNode; /** The children are cards or blocks already (an unconverted page's own component): no extra group around them. */ bare?: boolean; /** False when the only row already names the setting, so the page does not say it twice. */ heading?: boolean; children: ReactNode }) {
-  const filter = useContext(SettingsFilterContext);
   const pageTitle = useContext(PageTitleContext);
-  if (filter?.only && !filter.only.includes(name)) return null;
-  if (filter?.except?.includes(name)) return null;
   const label = title ?? name;
   const showHeading = heading && label !== pageTitle;
   return (
@@ -409,32 +403,52 @@ export function Section({ name, title, mark, menu, menuKey, more, bare = false, 
 /** The Beta features section: a route that names it opens the page's Advanced fold. */
 export const BETA_SECTION = 'Beta features';
 
+interface More { open: boolean; setOpen(open: boolean): void; slot: HTMLElement | null; add(): () => void }
+const MoreContext = createContext<More | null>(null);
+
 /**
- * One per page, after the last section: "Advanced · n settings", closed by default and opened by a search result. It holds titled sections with the same
- * card and row anatomy, so its children are `Section`s.
+ * ticket 1928: one closed "More settings" row per page, after the last section, however many stored pages are drawn on it. Each stored page puts its own
+ * rarely used sections into it with `AdvancedFold`; a search result or a link that names one opens it.
  */
-export function AdvancedFold({ count, sections = [], children }: { count: number; /** Sections behind the fold that a link may name. */ sections?: readonly string[]; children: ReactNode }) {
+export function MoreRow({ page, children }: { page: string; children: ReactNode }) {
   const [open, setOpen] = useState(false);
+  const [count, setCount] = useState(0);
+  const [slot, setSlot] = useState<HTMLElement | null>(null);
+  const id = useId();
+  const add = useCallback(() => { setCount((n) => n + 1); return () => setCount((n) => n - 1); }, []);
+  const value = useMemo(() => ({ open, setOpen, slot, add }), [open, slot, add]);
+  return (
+    <MoreContext.Provider value={value}>
+      {children}
+      {count > 0 ? (
+        <div data-advanced={page} className="flex flex-col gap-8">
+          <FoldToggle open={open} controls={id} data-advanced-toggle={page} onToggle={() => setOpen(!open)} className="w-full text-left"><span>{C.moreSettings}</span></FoldToggle>
+          {open ? <div id={id} ref={setSlot} data-advanced-rows className="flex flex-col gap-8" /> : null}
+        </div>
+      ) : null}
+    </MoreContext.Provider>
+  );
+}
+
+interface FoldProps { /** Sections behind the row that a link may name. */ sections?: readonly string[]; /** Rows behind it that a link may name although their home is not marked advanced. */ keys?: readonly string[]; children: ReactNode }
+
+function FoldPart({ more, sections = [], keys = [], children }: FoldProps & { more: More }) {
   const page = useContext(PageContext);
-  const filter = useContext(SettingsFilterContext);
   const wanted = useFoldWanted(page ?? '');
   const betaWanted = useSectionWanted(BETA_SECTION);
-  const sectionWanted = useSettingReveal((s) => s.target?.section !== undefined && sections.includes(s.target.section));
-  useEffect(() => { if (wanted || betaWanted || sectionWanted) setOpen(true); }, [wanted, betaWanted, sectionWanted]);
-  const id = useId();
-  if (filter && page) {
-    const names = [...new Set(settingsOf(page).filter((row) => row.home.advanced).map((row) => row.home.section))];
-    if (filter.only && !names.some((name) => filter.only!.includes(name))) return null;
-    if (filter.except && names.length > 0 && names.every((name) => filter.except!.includes(name))) return null;
-  }
-  return (
-    <div data-advanced={page ?? 'page'} className="flex flex-col gap-8">
-      <FoldToggle open={open} controls={id} data-advanced-toggle={page ?? 'page'} onToggle={() => setOpen(!open)} className="w-full text-left">
-        <span>{C.advancedFold(count)}</span>
-      </FoldToggle>
-      {open ? <div id={id} data-advanced-rows className="flex flex-col gap-8">{children}</div> : null}
-    </div>
-  );
+  const named = useSettingReveal((s) => (s.target?.section !== undefined && sections.includes(s.target.section)) || (s.target?.key !== undefined && keys.includes(s.target.key)));
+  const { add, setOpen } = more;
+  useEffect(() => add(), [add]);
+  useEffect(() => { if (wanted || betaWanted || named) setOpen(true); }, [wanted, betaWanted, named, setOpen]);
+  return more.open && more.slot ? createPortal(<>{children}</>, more.slot) : null;
+}
+
+/** A stored page's share of the page's "More settings" row. A page drawn on its own (no `MoreRow` above) gets one of its own. */
+export function AdvancedFold(props: FoldProps) {
+  const more = useContext(MoreContext);
+  const page = useContext(PageContext);
+  if (!more) return <MoreRow page={page ?? 'page'}><AdvancedFold {...props} /></MoreRow>;
+  return <FoldPart more={more} {...props} />;
 }
 
 /** ticket 1259: 28 px between groups, so each titled card reads as its own block. */

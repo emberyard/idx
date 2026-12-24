@@ -91,7 +91,7 @@ export function WorkingRules({ scope: scopeProp, onScope }: { scope?: string; on
       <Dialog open={confirmAll} onOpenChange={setConfirmAll} title={C.resetAll} description={C.resetAllConfirm}>
         <DialogFooter>
           <Button variant="ghost" onClick={() => setConfirmAll(false)}>Cancel</Button>
-          <Button onClick={() => { setConfirmAll(false); void save(() => ({})); }}>{C.resetAll}</Button>
+          <Button variant="primary" onClick={() => { setConfirmAll(false); void save(() => ({})); }}>{C.resetAll}</Button>
         </DialogFooter>
       </Dialog>
     </>

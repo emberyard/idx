@@ -25,6 +25,7 @@ const EXPECTED: Record<SettingsTarget, unknown> = {
   labs: { view: 'settings', section: 'general', reveal: { section: 'Beta features' } }, // IDX-1680: the Labs page is gone
   diagnostics: { view: 'settings', section: 'diagnostics' },
   about: { view: 'settings', section: 'about' },
+  mac: { view: 'settings', section: 'mac' },
   chats: { view: 'settings', section: 'general', reveal: { key: 'smartTitles' } },
   instructions: { view: 'settings', section: 'rules', reveal: { section: 'Shared instructions' } },
   context: { view: 'settings', section: 'rules', reveal: { section: 'Notes for agents' } },
@@ -35,7 +36,7 @@ const EXPECTED: Record<SettingsTarget, unknown> = {
 };
 
 describe('IDX-1165: SETTINGS_ROUTES', () => {
-  it('every old id lands where section 6 says (20 ids)', () => {
+  it('every old id lands where section 6 says (21 ids)', () => {
     expect(Object.keys(SETTINGS_ROUTES).sort()).toEqual(Object.keys(EXPECTED).sort());
     for (const [id, route] of Object.entries(EXPECTED)) expect(resolveSettingsTarget(id), id).toEqual(route);
   });
@@ -68,7 +69,7 @@ describe('IDX-1165: opening each id through the store', () => {
     const store = createIdxStore('w1', { view, boot: { status: 'ready', error: null } });
     return { store, actions: createActions(createFakeHost(), store) };
   };
-  it('every id lands on its target: Settings entries stay in Settings, usage and time open Activity, archive opens Projects \u25B8 Archived (20 ids)', () => {
+  it('every id lands on its target: Settings entries stay in Settings, usage and time open Activity, archive opens Projects \u25B8 Archived (21 ids)', () => {
     for (const [id, route] of Object.entries(SETTINGS_ROUTES)) {
       const { store, actions } = setup();
       actions.openSettings(id as SettingsTarget);

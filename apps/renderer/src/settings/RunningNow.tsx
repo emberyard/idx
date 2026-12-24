@@ -29,9 +29,9 @@ export function budgetSentence(d: RunningProcesses): string {
 }
 
 /**
- * ticket 157 Settings ▸ Diagnostics ▸ Running now: each CLI process the app runs, with its chat, agent, memory (the CLI and its
+ * ticket 157, 1928: Settings ▸ This Mac ▸ Running now: each CLI process the app runs, with its chat, agent, memory (the CLI and its
  * children) and idle time, and a Stop that frees it (the conversation stays; the next message resumes it). The idle
- * stop setting moved to General. Refreshes while open.
+ * stop setting is the row above it. Refreshes while open.
  */
 export function RunningNow() {
   const client = useClient();

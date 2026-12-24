@@ -61,7 +61,7 @@ describe('Settings ▸ Accounts ▸ Gemini API key (terms pass)', () => {
     const { user } = open(client);
     expect(await screen.findByRole('alert')).toHaveTextContent(SECRETS.copy.resetLabel);
     // ticket 1165: Reset saved keys… sits in the page's Advanced fold.
-    await user.click(await screen.findByRole('button', { name: /^Advanced/ }));
+    await user.click(await screen.findByRole('button', { name: 'More settings' }));
     await user.click(await screen.findByRole('button', { name: SECRETS.copy.resetLabel }));
     const dialog = await screen.findByRole('dialog', { name: SECRETS.copy.resetTitle });
     expect(dialog).toHaveTextContent(SECRETS.copy.resetBody);
@@ -79,7 +79,7 @@ describe('Settings ▸ Accounts ▸ Gemini API key (terms pass)', () => {
   it('IDX-34: no Reset button when nothing is saved and the store is fine', async () => {
     const { user } = open();
     await screen.findByText('Gemini', { selector: '[data-testid="account-name"]' });
-    await user.click(await screen.findByRole('button', { name: /^Advanced/ }));
+    await user.click(await screen.findByRole('button', { name: 'More settings' }));
     expect(screen.queryByRole('button', { name: SECRETS.copy.resetLabel })).toBeNull();
   });
 });

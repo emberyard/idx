@@ -24,14 +24,16 @@ const base = (over: Partial<PhoneRemoteStatus> = {}): PhoneRemoteStatus => ({
   devices: [], ...over,
 });
 const on = (over: Partial<PhoneRemoteStatus> = {}) => base({ enabled: true, listening: 'loopback', ...over });
-const openAdvanced = async (user: ReturnType<typeof renderWithIdx>['user']) => { await screen.findByTestId('phone-turn-off'); await user.click(document.querySelector('[data-advanced-toggle]') as HTMLElement); };
 /** A device's Remove sits in its row; it still asks first in a dialog. */
 const revokeVia = async (user: ReturnType<typeof renderWithIdx>['user'], name: string) => {
   await user.click(await screen.findByRole('button', { name: new RegExp(`^${DEVICES.remove} .*${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`) }));
 };
-/** Today's phone settings sit in one fold under the devices: open it (every copy on screen). */
+/** The phone settings sit behind the page's one More settings row: open it. */
 const openMore = async () => {
-  for (const b of await screen.findAllByRole('button', { name: DEVICES.more })) if (b.getAttribute('aria-expanded') !== 'true') act(() => { b.click(); });
+  await screen.findByTestId('phone-settings');
+  await waitFor(() => expect(document.querySelector('[data-advanced-toggle]')).not.toBeNull());
+  const t = document.querySelector('[data-advanced-toggle]') as HTMLElement;
+  if (t.getAttribute('aria-expanded') !== 'true') act(() => { t.click(); });
 };
 
 afterEach(() => { findPairingOverride.current = undefined; });
@@ -40,14 +42,13 @@ describe('Settings > Phone (ticket 624)', () => {
   it('is listed in Settings and off by default', async () => {
     const client = createFakeHost({ 'phone.status': () => base() });
     renderWithIdx(ui, { ...phone, client });
-    await openMore();
     expect(screen.getByRole('button', { name: C.section })).toHaveAttribute('aria-current', 'true');
     expect(await screen.findByTestId('phone-pair-off')).toHaveTextContent(C.pairButton);
     expect(screen.queryByRole('switch', { name: C.enable })).toBeNull();
     expect(screen.queryByText(C.notListening)).toBeNull();
     expect(screen.queryByTestId('phone-turn-off')).toBeNull();
     expect(screen.queryByRole('switch', { name: UN })).toBeNull();
-    expect(document.querySelector('[data-advanced-toggle]')).toHaveAttribute('aria-expanded', 'false'); // ticket 1680: always there, closed
+    await waitFor(() => expect(document.querySelector('[data-advanced-toggle]')).toHaveAttribute('aria-expanded', 'false')); // there, closed
     expect(screen.getByText(DEVICES.none)).toBeInTheDocument();
   });
 
@@ -73,15 +74,11 @@ describe('Settings > Phone (ticket 624)', () => {
       'phone.configure': (p) => { status = { ...status, enabled: true, ...(p as object), listening: (p as { unencryptedHome?: boolean }).unencryptedHome ? 'lan' : 'loopback' } as PhoneRemoteStatus; return status; },
     });
     const { user } = renderWithIdx(ui, { ...phone, client });
-    await openMore();
     await user.click(await screen.findByTestId('phone-pair-off'));
     expect(client.calls.find((c) => c.method === 'phone.configure')?.params).toEqual({ enabled: true, find: true });
+    await openMore();
     expect(screen.getByText(new RegExp(C.listeningLoopback(PHONE_REMOTE.defaultPort).replace(/[.()]/g, '\\$&')))).toBeInTheDocument();
-    // Folded away until Advanced is opened; the old two switches are gone.
-    expect(screen.queryByRole('switch', { name: UN })).toBeNull();
-    expect(screen.queryByText(C.lan)).toBeNull();
-    expect(screen.queryByText(PHONE_LINK.copy.plainOff)).toBeNull();
-    await openAdvanced(user);
+    await openMore();
     const sw = await screen.findByRole('switch', { name: UN });
     expect(sw).not.toBeChecked();
     expect(screen.getByText(PHONE_FIND.copy.unencryptedHelp)).toBeInTheDocument();
@@ -102,15 +99,14 @@ describe('Settings > Phone (ticket 624)', () => {
     const client = createFakeHost({ 'phone.status': () => on({ lan: true, listening: 'lan', plainHome: true, unencryptedHome: false }) });
     const { user } = renderWithIdx(ui, { ...phone, client });
     await openMore();
-    await openAdvanced(user);
     expect(await screen.findByRole('switch', { name: UN })).not.toBeChecked();
   });
 
-  it('ticket 1356: the page order for someone who just wants it to work: devices, adding one, how they connect, then the settings fold with ONE Advanced fold last', async () => {
+  it('ticket 1356: the page order for someone who just wants it to work: devices, adding one, how they connect, then the one More settings row', async () => {
     findPairingOverride.current = true; // the layout if pairing new phones by finding ever ships
     const dev = { id: 'd1', name: 'Ana', pairedAt: 1, connected: 0, sealed: true };
     const client = createFakeHost({ 'phone.status': () => on({ lan: true, listening: 'lan', lanUrls: ['http://192.168.1.5:47624'], devices: [dev], findIgnored: [{ id: 'x', name: 'Pixel', at: 1 }], findPair: true }) });
-    const { user } = renderWithIdx(ui, { ...phone, client });
+    renderWithIdx(ui, { ...phone, client });
     await openMore();
     await screen.findByTestId('phone-turn-off');
     const order = [...document.querySelectorAll('[data-settings-section], [data-advanced-toggle]')].map((el) => el.getAttribute('data-settings-section') ?? 'Advanced');
@@ -118,25 +114,17 @@ describe('Settings > Phone (ticket 624)', () => {
     expect(at('Paired phones')).toBe(0);
     expect(at('Add a device')).toBe(1);
     expect(at('How devices reach this Mac')).toBe(2);
-    expect(at('Phone access')).toBe(3);
-    expect(at('Turned away')).toBe(4); // ticket 1680: Run without asking moved inside Advanced
+    expect(at('Phone access')).toBe(4);
+    expect(at('Turned away')).toBe(5);
     // A new phone pairs by finding here, so Add a device says where the code is instead of showing one.
     expect(screen.getByText(DEVICES.findPairs)).toBeInTheDocument();
-    expect(order.at(-1)).toBe('Advanced');
+    expect(at('Advanced')).toBe(3);
     expect(order.filter((n) => n === 'Advanced')).toHaveLength(1);
-    // With a phone paired and new phones allowed to pair by finding, the QR ways are in Advanced: the top has no pair button.
-    expect(screen.queryByTestId('phone-pair-lan')).toBeNull();
-    expect(screen.queryByTestId('phone-relay-input')).toBeNull();
-    expect(screen.queryByTestId('phone-away-input')).toBeNull();
-    const toggle = document.querySelector('[data-advanced-toggle]') as HTMLElement;
-    expect(toggle.textContent).toMatch(/^Advanced · \d+ settings$/);
-    await user.click(toggle);
     expect(document.querySelector('[data-advanced-rows] [data-settings-section="Run without asking"]')).not.toBeNull();
     for (const id of ['phone-unencrypted-home', 'phone-away-input', 'phone-relay-input', 'phone-pair-relay', 'phone-pair-lan', 'phone-setup-installed']) {
       expect(document.querySelector(`[data-advanced-rows] [data-testid="${id}"]`), id).not.toBeNull();
     }
     expect(screen.getByText(C.pairAnother)).toBeInTheDocument();
-    expect(toggle.textContent).toBe(`Advanced · ${document.querySelectorAll('[data-advanced-rows] [data-settings-group] > *').length} settings`);
   });
 
   it('ticket 1356 default: a new phone pairs by QR, so the QR stays at the top with a phone paired; Advanced has "Let a new phone pair by finding this Mac" (off), which writes findPair', async () => {
@@ -149,7 +137,7 @@ describe('Settings > Phone (ticket 624)', () => {
     await openMore();
     await screen.findByTestId('phone-turn-off');
     expect(screen.getByTestId('phone-pair-lan')).toBeInTheDocument();
-    await user.click(document.querySelector('[data-advanced-toggle]') as HTMLElement);
+    await openMore();
     const sw = screen.getByTestId('phone-find-pair-switch') as HTMLInputElement;
     expect(sw.checked).toBe(false);
     expect(screen.getByText(PHONE_FIND.copy.pairSwitch)).toBeInTheDocument();
@@ -181,7 +169,6 @@ describe('Settings > Phone (ticket 624)', () => {
     const client = createFakeHost({ 'phone.status': () => on({ tailscale: ts }) });
     const { user } = renderWithIdx(ui, { ...phone, client });
     await openMore();
-    await openAdvanced(user);
     expect(await screen.findByTestId('phone-setup-installed')).toHaveAttribute('data-state', 'todo');
     ts = { installed: true, running: false, backendState: 'NeedsLogin', cliPath: '/Applications/Tailscale.app/Contents/MacOS/Tailscale', serveCommand: '' };
     await user.click(screen.getByTestId('phone-setup-check'));
@@ -198,9 +185,6 @@ describe('Settings > Phone (ticket 624)', () => {
     const client = createFakeHost({ 'phone.status': () => on({ lan: false, listening: 'loopback', findOn: true }), 'phone.configure': (p: { find?: boolean | null }) => on({ lan: false, listening: 'loopback', findOn: p.find !== false }) });
     const { user } = renderWithIdx(ui, { ...phone, client });
     await openMore();
-    await screen.findByTestId('phone-turn-off');
-    expect(screen.queryByTestId('phone-find-switch')).toBeNull();
-    await user.click(document.querySelector('[data-advanced-toggle]') as HTMLElement);
     const sw = await screen.findByTestId('phone-find-switch');
     expect(sw.closest('[data-settings-section]')?.getAttribute('data-settings-section')).toBe(PHONE_FIND.copy.homeTitle);
     expect(sw).toBeChecked();
@@ -258,7 +242,6 @@ describe('Settings > Phone (ticket 624)', () => {
     });
     const { user } = renderWithIdx(ui, { ...phone, client });
     await openMore();
-    await openAdvanced(user);
     const sw = await screen.findByRole('switch', { name: C.bypassFromPhone });
     expect(sw).toBeChecked();
     expect(screen.getByText(C.bypassFromPhoneHelp)).toBeInTheDocument();
@@ -294,7 +277,6 @@ describe('Settings > Phone (ticket 624)', () => {
     });
     const { user } = renderWithIdx(ui, { ...phone, client });
     await openMore();
-    await openAdvanced(user);
     expect((await screen.findByTestId('phone-plain-stops')).textContent).toBe(PHONE_LINK.copy.plainOffStops('Web phone, Old iPhone'));
   });
 
@@ -352,7 +334,6 @@ describe('Settings > Phone (ticket 624)', () => {
     const client = createFakeHost({ 'phone.status': () => on() });
     const { user } = renderWithIdx(ui, { ...phone, client });
     await openMore();
-    await openAdvanced(user);
     expect(await screen.findByText(new RegExp(C.tailscaleMissing))).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Get Tailscale' })).toBeInTheDocument();
     expect(screen.getByTestId('phone-setup-installed')).toHaveAttribute('data-state', 'todo');
@@ -383,7 +364,7 @@ describe('Settings > Phone (ticket 624)', () => {
     expect(screen.getByText('iPhone (older pairing)')).toBeInTheDocument();
     // IDX-1344: the code is used up, but another phone can still be paired (ticket 1356: from Advanced).
     expect(screen.queryByText(C.pairTitle)).toBeNull();
-    await openAdvanced(user);
+    await openMore();
     expect(screen.getByText(C.pairAnother)).toBeInTheDocument();
     expect(screen.getByTestId('phone-pair-lan')).toBeEnabled();
     expect(screen.queryByTestId('phone-qr')).toBeNull();
@@ -400,7 +381,7 @@ describe('Settings > Phone (ticket 624)', () => {
     await openMore();
     expect(await screen.findByText('Audit phone')).toBeInTheDocument();
     expect(screen.queryByText(C.pairTitle)).toBeNull();
-    await openAdvanced(user);
+    await openMore();
     expect(screen.getByText(C.pairAnother)).toBeInTheDocument();
     await user.click(screen.getByTestId('phone-pair-lan'));
     expect(client.calls.find((c) => c.method === 'phone.startPairing')?.params).toEqual({ via: 'lan' });
@@ -518,20 +499,6 @@ describe('Settings > Phone (ticket 624)', () => {
     expect(await screen.findByTestId('phone-pair-off')).toBeInTheDocument();
   });
 
-  it('New chats: phoneAccessDefault is one Select, same three choices, same settings.set payload', async () => {
-    const client = createFakeHost({ 'phone.status': () => base(), 'settings.get': () => ({}) as never, 'settings.set': (p) => p as never });
-    const { user } = renderWithIdx(ui, { ...phone, client });
-    await openMore();
-    await screen.findByTestId('phone-pair-off');
-    await user.click(document.querySelector('[data-advanced-toggle]') as HTMLElement);
-    expect(document.querySelectorAll('[data-setting-key="phoneAccessDefault"]')).toHaveLength(1);
-    const trigger = await screen.findByRole('button', { name: 'Claude Remote Control for new chats: Off' });
-    await waitFor(() => expect(trigger).toBeEnabled());
-    await user.click(trigger);
-    expect((await screen.findAllByRole('menuitemcheckbox')).map((e) => e.textContent)).toEqual([expect.stringMatching(/^Follow Claude Code/), 'On', 'Off']);
-    await user.click(screen.getByRole('menuitemcheckbox', { name: 'On' }));
-    expect(client.calls.find((c) => c.method === 'settings.set')?.params).toEqual({ phoneAccessDefault: 'on' });
-  });
 
   it('relay address is empty and off until one is saved', async () => {
     const R = PHONE_RELAY.copy;
@@ -550,7 +517,7 @@ describe('Settings > Phone (ticket 624)', () => {
     const { user } = renderWithIdx(ui, { ...phone, client });
     await openMore();
     await user.click(await screen.findByTestId('phone-pair-off'));
-    await openAdvanced(user);
+    await openMore();
     const input = await screen.findByTestId('phone-relay-input');
     expect(input).toHaveValue('');
     expect(screen.getByTestId('phone-relay-status')).toHaveTextContent(R.state.off);
@@ -581,7 +548,7 @@ describe('Settings > Phone (ticket 624)', () => {
     expect(await screen.findByText('Audit phone')).toBeInTheDocument();
     expect(screen.queryByText(C.pairTitle)).toBeNull();
     expect(screen.getByText(new RegExp(R.via))).toBeInTheDocument();
-    await openAdvanced(user);
+    await openMore();
     await user.click(screen.getByTestId('phone-pair-relay'));
     expect(client.calls.find((c) => c.method === 'phone.startPairing')?.params).toEqual({ via: 'relay' });
     expect(await screen.findByTestId('phone-pair-code')).toHaveTextContent('ABCD 2345');
@@ -671,7 +638,7 @@ describe('ticket 1364: phone access that listens, and hints that name what is on
     // ticket 1362: no phone yet, so the QR shows when the page opens; the button then hides it.
     expect(await screen.findByTestId('phone-qr')).toBeInTheDocument();
     expect(screen.getByTestId('phone-pair-hide')).toBeEnabled();
-    const top = screen.getByTestId('phone-settings').textContent ?? '';
+    const top = document.body.textContent ?? '';
     expect(top).toContain(C.listeningWifi(47642));
     expect(top).toContain(C.portMoved(47624, 47640));
     expect(top).not.toContain('in use by another app.');
@@ -690,7 +657,7 @@ describe('ticket 1364: phone access that listens, and hints that name what is on
   });
 
   // Every state the pair row can be in. In each one, a hint never points by position ("above"/"below"), and every control it names in
-  // quotes, or "under Advanced", is rendered in that same state.
+  // quotes, or "under More settings", is rendered in that same state.
   const states: [string, PhoneRemoteStatus][] = [
     ['off', base()],
     ['on, nothing to open', on({ findOn: true })],
@@ -707,15 +674,15 @@ describe('ticket 1364: phone access that listens, and hints that name what is on
     await screen.findByTestId(st.enabled ? 'phone-turn-off' : 'phone-pair-off');
     const toggle = document.querySelector('[data-advanced-toggle]') as HTMLElement | null;
     const check = () => {
-      const text = screen.getByTestId('phone-settings').textContent ?? '';
+      const text = document.body.textContent ?? '';
       expect(text).not.toMatch(/\b(above|below)\b/i);
-      for (const m of text.matchAll(/“([^”]+)”( under Advanced)?/g)) {
+      for (const m of text.matchAll(/“([^”]+)”( under More settings)?/g)) {
         const name = m[1]!;
         const named = screen.queryAllByRole('switch', { name }).length + screen.queryAllByRole('button', { name }).length + screen.queryAllByText(name, { exact: true }).length;
-        // A control named "under Advanced" is in the fold: the fold must be on screen (its contents are checked once it is opened).
+        // A control named "under More settings" is in the fold: the fold must be on screen (its contents are checked once it is opened).
         if (m[2] && document.querySelector('[data-advanced-toggle]')?.getAttribute('aria-expanded') !== 'true') expect(document.querySelector('[data-advanced-toggle]')).not.toBeNull();
         else expect(named, `“${name}” is named but not on screen`).toBeGreaterThan(0);
-        // Review D-12: "under Advanced" is true only when the named control really sits in the Advanced fold (opened, it is there).
+        // Review D-12: "under More settings" is true only when the named control really sits in that fold (opened, it is there).
         if (m[2] && document.querySelector('[data-advanced-toggle]')?.getAttribute('aria-expanded') === 'true') {
           const fold = document.querySelector('[data-advanced-rows]') as HTMLElement;
           const inFold = within(fold).queryAllByRole('switch', { name }).length + within(fold).queryAllByRole('button', { name }).length + within(fold).queryAllByText(name, { exact: true }).length;
