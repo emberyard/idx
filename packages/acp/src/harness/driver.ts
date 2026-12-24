@@ -168,7 +168,7 @@ export class AcpHarnessDriver implements SessionDriver {
     }
     if (this.#cfg.capabilities.resume === 'none') {
       // A process that still runs this very chat (its last turn failed) needs no resume: the next message goes to it.
-      if (this.running && opts.providerSessionId === this.#providerSessionId && opts.fork !== true) {
+      if (this.running && opts.providerSessionId === this.#providerSessionId) {
         if (this.#status === 'error') this.#setStatus('idle')
         return
       }
