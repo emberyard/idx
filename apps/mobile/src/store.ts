@@ -4,12 +4,12 @@ import type { Way } from '@idx/protocol/phone-ways';
 import type { AccountUsage, Attention, Message, Permission, PhoneUsage, Project, ProjectCard, Session, SessionEvent, Snooze } from '@idx/protocol/schemas';
 import type { PairedHost } from './hosts';
 
-/** The bottom tab bar is gone (one stack, the Inbox is the root). The type stays so older saved places and callers still compile; nothing reads it to draw a screen. */
-export type Tab = 'inbox' | 'projects';
+/** The tab a saved place belongs to. `go` and `back` keep it; nothing reads it to draw a screen. */
+export type Tab = 'inbox' | 'chats';
 
 export type Route =
   | { name: 'inbox' }
-  | { name: 'projects' }
+  | { name: 'chats' }
   | { name: 'chat'; id: string; /** Ticket 1920: a search hit: open at this message, not at the end. */ at?: { id: string; ts: number } }
   | { name: 'project'; id: string }
   | { name: 'new-chat'; projectId?: string }
@@ -64,7 +64,7 @@ export interface AppState extends CoreState {
   accountUsage: AccountUsage[] | null;
   /** ticket 746: the Mac's Settings ▸ Chats ▸ Beta features ▸ Phone app v2 is on (read through `labs.get`; an older Mac, or no answer, reads Off). */
   v2: boolean;
-  /** No longer drawn (no tab bar). Kept so `go` and `back` keep their saved places. */
+  /** Not drawn (the route says which tab is up). Kept so `go` and `back` keep their saved places. */
   tab: Tab;
   /** The Work screen's filter: one CLI (null = all). Lives here so the navigation bar's menu and the list agree. */
   inboxFilter: InboxFilter;
@@ -76,11 +76,11 @@ export interface AppState extends CoreState {
   cards: Record<string, ProjectCard>;
   /** ticket 746: what the handshake learned about the Mac (null until it ran). */
   compat: Negotiated | null;
-  /** Inbox search text from the system search bar. */
-  inboxQuery: string;
+  /** Chats search text from the system search field. */
+  chatsQuery: string;
 }
 
-export const useApp = create<AppState>(() => ({ ...emptyCore(), hosts: null, conn: 'connecting', way: null, route: { name: 'inbox' }, history: [], offlineSince: null, homeLoaded: false, homeAt: null, labs: null, usage: null, accountUsage: null, v2: false, tab: 'inbox', inboxFilter: NO_FILTER, waiting: {}, inboxNote: null, cards: {}, compat: null, inboxQuery: '' }));
+export const useApp = create<AppState>(() => ({ ...emptyCore(), hosts: null, conn: 'connecting', way: null, route: { name: 'inbox' }, history: [], offlineSince: null, homeLoaded: false, homeAt: null, labs: null, usage: null, accountUsage: null, v2: false, tab: 'inbox', inboxFilter: NO_FILTER, waiting: {}, inboxNote: null, cards: {}, compat: null, chatsQuery: '' }));
 
 /**
  * The native stack (nav.tsx) registers these while it is mounted. Tests render screens without it, so `go` and `back` stay on this store.
@@ -119,8 +119,6 @@ export const back = (): void => {
     return { route: prev.route, tab: prev.tab, history: history.slice(0, -1) };
   });
 };
-/** Kept for old callers: there are no tabs, so this only returns to the Inbox. */
-export const goTab = (tab: Tab): void => useApp.setState({ tab, route: { name: 'inbox' }, history: [] });
 
 /**
  * Ticket 1899: while the lists are being read, what the Mac tells the phone meanwhile is also noted here, so the lists (cut before it)
@@ -216,7 +214,7 @@ export const onProjectRemoved = (id: string): void => {
 };
 
 /** Forget everything the last Mac sent (after Forget this Mac or a removed phone). */
-export const resetData = (): void => { opened = []; useApp.setState({ ...emptyCore(), route: { name: 'inbox' }, history: [], homeLoaded: false, homeAt: null, labs: null, usage: null, accountUsage: null, v2: false, tab: 'inbox', inboxFilter: NO_FILTER, waiting: {}, inboxNote: null, cards: {}, compat: null, inboxQuery: '', offlineSince: null }); };
+export const resetData = (): void => { opened = []; useApp.setState({ ...emptyCore(), route: { name: 'inbox' }, history: [], homeLoaded: false, homeAt: null, labs: null, usage: null, accountUsage: null, v2: false, tab: 'inbox', inboxFilter: NO_FILTER, waiting: {}, inboxNote: null, cards: {}, compat: null, chatsQuery: '', offlineSince: null }); };
 
 /**
  * IDX-942: half-streamed text kept across a refresh only while it is still being written. A reply that finished while the phone was away

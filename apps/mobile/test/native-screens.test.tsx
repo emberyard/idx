@@ -7,7 +7,7 @@ import { PHONE_USAGE } from '@idx/protocol/config';
 import { workingLine } from '../src/screens/ChatV2';
 import { phoneOutbox } from './queue';
 import { Prose } from '../src/screens/ChatParts';
-import { ProjectsScreen } from '../src/screens/Projects';
+import { ChatsScreen } from '../src/screens/Chats';
 import { SettingsScreen } from '../src/screens/Settings';
 import { UpdateNeededScreen } from '../src/screens/UpdateNeeded';
 import { useApp } from '../src/store';
@@ -56,7 +56,7 @@ describe('IDX-1185 native screens', () => {
 
   it('the outbox survives an unmount', async () => {
     phoneOutbox.enqueue('chat-1', 'hold this');
-    const first = await wrap(<ProjectsScreen />);
+    const first = await wrap(<ChatsScreen />);
     first.unmount();
     expect(phoneOutbox.replay('chat-1')).toEqual(['hold this']);
     await act(async () => { phoneOutbox.enqueue('chat-1', 'and this'); });

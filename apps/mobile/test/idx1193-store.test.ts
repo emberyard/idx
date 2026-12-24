@@ -23,7 +23,7 @@ jest.mock('expo-secure-store', () => ({
   deleteItemAsync: jest.fn(async (key: string) => { mockSecure.delete(key); }),
 }));
 
-import { back, go, goTab, onProject, onProjectRemoved, resetData, setHome, setNavDrivers, useApp } from '../src/store';
+import { back, go, onProject, onProjectRemoved, resetData, setHome, setNavDrivers, useApp } from '../src/store';
 
 const origin = 'https://a.ts.net';
 const host = (token = 'ab'.repeat(32)): PairedHost => ({ origin, deviceId: 'd', token, label: 'a.ts.net:8443', pairedAt: 1 });
@@ -51,9 +51,6 @@ describe('store navigation, home rows, and forgetting a Mac', () => {
     expect(useApp.getState().tab).toBe('inbox');
     back();
     expect(useApp.getState().history).toEqual([]);
-    go({ name: 'usage' });
-    goTab('projects');
-    expect(useApp.getState()).toMatchObject({ tab: 'projects', route: { name: 'inbox' }, history: [] });
     let driven = 0;
     setNavDrivers({ go: () => { driven += 1; return true; }, back: () => { driven += 1; return true; } });
     go({ name: 'results' });
@@ -80,13 +77,13 @@ describe('store navigation, home rows, and forgetting a Mac', () => {
 
   it('forgetting the Mac clears the inbox filter and the last-seen stamp, and leaves the phone chrome and the host list for the caller', () => {
     useApp.setState({
-      hosts: [host()], conn: 'offline', inboxQuery: 'crop', offlineSince: 90,
+      hosts: [host()], conn: 'offline', chatsQuery: 'crop', offlineSince: 90,
       projects: [{ id: 'p', name: 'Crop' } as never], route: { name: 'chat', id: 's' }, history: [{ route: { name: 'inbox' }, tab: 'inbox' }],
       homeLoaded: true, labs: [{ id: 'phone.chat-v2', state: 'on', projects: [] }], waiting: { s: { id: 'perm' } as never },
     });
     resetData();
     const s = useApp.getState();
-    expect(s.inboxQuery).toBe('');
+    expect(s.chatsQuery).toBe('');
     expect(s.offlineSince).toBeNull();
     expect(s.hosts).toEqual([host()]);
     expect(s.conn).toBe('offline');

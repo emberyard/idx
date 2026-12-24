@@ -63,6 +63,8 @@ export const SF_SYMBOL = {
   'arrow-down': 'arrow.down',
   usage: 'chart.bar',
   projects: 'square.stack',
+  /** The Chats tab. */
+  chats: 'bubble.left.and.bubble.right',
 } as const;
 
 export type IconName = keyof typeof SF_SYMBOL;
