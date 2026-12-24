@@ -7744,10 +7744,11 @@ export const ATTENTION = {
   /** Settings ▸ Notifications ▸ On this Mac (host settings `notifyAttention`, `notifySound`, IDX-636 `notifyFinished`). */
   copy: {
     /** ticket 1921: one notice for what the burst limit held back. */
-    summary: (finished: number, need: number): string => [
-      ...(finished > 0 ? [finished === 1 ? '1 chat finished' : `${finished} chats finished`] : []),
-      ...(need > 0 ? [need === 1 ? '1 needs you' : `${need} need you`] : []),
-    ].join(', '),
+    summary: (finished: number, need: number): string => {
+      if (finished === 0) return `${need === 1 ? '1 more chat needs' : `${need} more chats need`} you`;
+      const done = finished === 1 ? '1 chat finished' : `${finished} chats finished`;
+      return need === 0 ? done : `${done}, ${need === 1 ? '1 needs you' : `${need} need you`}`;
+    },
     settingLabel: 'Notify when a chat needs me',
     settingHelp: 'A macOS notification and one Dock bounce when a chat needs you (approve, answer, error, stuck, failing), only while you are not looking at that chat. The Dock badge counts these chats. Do Not Disturb is honoured by macOS.',
     finishedLabel: 'Notify when a chat finishes',
