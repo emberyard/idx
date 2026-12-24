@@ -7,10 +7,12 @@ export interface MonitorDeps {
   log: (msg: string, err?: unknown) => void;
   /** Accounts whose usage can be read today (Claude accounts). Anything else is answered "not readable here" without a trace. */
   readable: () => readonly string[];
-  /** Ticket 795: Grok, Cursor and Antigravity. Read on Re-check, after a reply, and when the window comes forward. */
+  /** Ticket 795: Grok, Cursor and Antigravity. Read on Re-check and when the window comes forward. */
   cliAccounts?: () => readonly string[];
   /** The raw SDK usage answer for one account (promptless start, then closed). Absent = this build has no reader (fake driver, tests). */
   read?: ((accountId: string) => Promise<unknown>) | undefined;
+  /** The same answer asked of a chat that is already running on this account (no new process). undefined = no such chat. */
+  readLive?: ((accountId: string) => Promise<unknown>) | undefined;
   /** Ticket 770: a non-Claude account. Returns a rate_limit_info object, or a plain reason. Absent = not readable. */
   readCli?: ((accountId: string, manual: boolean) => Promise<{ info?: unknown; error?: string }>) | undefined;
   /** Unused. The background poll is gone. Re-check and chat events refresh usage. */
@@ -81,16 +83,25 @@ export class UsageMonitor {
   }
 
   /**
-   * A Claude turn ended. Read that account, at most once per `replyRefreshGapMs`.
-   * Other CLIs are skipped: this monitor does not start a new command for them.
+   * A turn ended. A Claude account is asked through the chat that is already running, at most once per `replyRefreshGapMs`. No command is
+   * started for this; other agents report their own limits during the turn.
    */
   async afterReply(accountId: string): Promise<void> {
-    const cli = this.d.cliAccounts?.().includes(accountId) === true;
-    if (!this.d.readable().includes(accountId) && !cli) return;
+    if (!this.d.readLive || !this.d.readable().includes(accountId)) return;
     const now = this.d.now();
     const last = this.#lastAt.get(accountId) ?? this.d.accounts.usageOf(accountId)?.check?.at;
     if (last !== undefined && now - last < USAGE_SAMPLES.replyRefreshGapMs) return;
-    await this.#readOne(accountId, false, true);
+    this.#lastAt.set(accountId, now);
+    let raw: unknown;
+    try { raw = await this.d.readLive(accountId); } catch (e) {
+      this.d.log(`usage read failed for ${accountId}: ${(e instanceof Error ? e.message : String(e)).slice(0, USAGE_SAMPLES.logMax)}`);
+      return;
+    }
+    const parsed = raw === undefined ? undefined : parseUsageReport(raw);
+    if (!parsed?.ok) return;
+    this.d.accounts.recordReading(accountId, parsed.info);
+    const usage = this.d.accounts.recordNextCheck(accountId, undefined) ?? this.d.accounts.usageOf(accountId);
+    if (usage) this.d.broadcast(usage);
   }
 
   /** The app window came forward. Refresh each Claude account whose last check is older than `focusRefreshAfterMs`. */

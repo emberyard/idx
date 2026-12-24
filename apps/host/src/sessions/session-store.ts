@@ -473,11 +473,11 @@ export class SessionStore {
   }
 
   /** IDX-702: what the label rules read: the first `first` messages and the newest `last`, oldest first, each once. Bounded, so a huge chat costs the same as a big one. */
-  /** IDX-1132: turns after the last smart update, oldest first, capped. */
+  /** IDX-1132: the newest main-chat turns after the last smart update, oldest first, capped. Helpers' rows are not the chat's own talk. */
   messagesSince(sessionId: string, afterTs: number): Message[] {
     const rows = this.stmt(`SELECT id, session_id, role, parts, ts, checkpoint_id, parent_tool_use_id, delivered FROM messages
-      WHERE session_id = ? AND ts > ? ORDER BY ts ASC, rowid ASC LIMIT ?`).all(sessionId, afterTs, SMART_TITLES.maxNewTurns) as MessageRow[];
-    return rows.map(toMessage);
+      WHERE session_id = ? AND ts > ? AND parent_tool_use_id IS NULL AND role IN ('user', 'assistant') ORDER BY ts DESC, rowid DESC LIMIT ?`).all(sessionId, afterTs, SMART_TITLES.maxNewTurns) as MessageRow[];
+    return rows.reverse().map(toMessage);
   }
 
   messagesForLabels(sessionId: string, first: number, last: number): Message[] {

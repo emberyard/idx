@@ -418,6 +418,11 @@ export class ClaudeDriver implements ClaudeSessionDriver {
     return claudeCliLoaded({ commands, agents, hooks, memoryFiles }, this.sessionId, this.#now());
   }
 
+  async planUsage(): Promise<unknown> {
+    const q = this.#live?.q;
+    return q?.usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET?.({ skipBehaviors: true });
+  }
+
   /** ticket 202: effort / fast mode / output style of the running CLI. SDK applyFlagSettings: session-only, nothing is written to a file. */
   async setChatOptions(o: { effort?: EffortId | null | undefined; fastMode?: boolean | null | undefined; outputStyle?: string | null | undefined }): Promise<void> {
     const settings: Record<string, unknown> = {};
