@@ -3,7 +3,7 @@ import { AccessibilityInfo, ScrollView, StyleSheet, useWindowDimensions, View } 
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import { create } from 'zustand';
 import { File, Paths } from 'expo-file-system';
-import { allowStep, alwaysAllowOffered, denyNoteMessage, firstPending, imagePreviewParams, needsYou, questionsOf, requestDetail, runDidWork, voiceStatusWords, type Connection, type NeedsYouRow, type OutPicture } from '@idx/phone-core';
+import { allowStep, alwaysAllowOffered, denyNoteMessage, firstPending, imagePreviewParams, lastSentByPerson, needsYou, questionsOf, requestDetail, runDidWork, voiceStatusWords, type Connection, type NeedsYouRow, type OutPicture } from '@idx/phone-core';
 import { newClientId } from '@idx/protocol/client-id';
 import { GLOSSARY, INTERRUPT, PERMISSION_ANSWER, PHONE_CHAT_V2, PHONE_REMOTE, RESTART_RESUME } from '@idx/protocol/config';
 import { APPROVAL_FLOW } from '@idx/protocol/config-approval-card';
@@ -481,7 +481,7 @@ function Instead({ noteKey, conn, value, onSpeaking }: { noteKey: string; conn: 
 /** The last message of the chat again, with its pictures. When one cannot be read back nothing is sent: the agent would answer to half a message. */
 async function sendLastAgain(conn: Connection, id: string): Promise<string | null> {
   const { messages } = await conn.call('session.messages', { id, limit: PHONE_REMOTE.app.pageSize });
-  const last = messages.findLast((m) => m.role === 'user' && !m.queued);
+  const last = lastSentByPerson(messages);
   if (!last) return W.noLast;
   const text = last.parts.flatMap((x) => (x.type === 'text' ? [x.text] : [])).join('\n').trim();
   const pictures: OutPicture[] = [];

@@ -120,6 +120,10 @@ export function continuePieceKey(items: readonly ThreadItem[], ready: boolean): 
  */
 export const mainRows = <M extends Pick<Message, 'parentToolUseId'>>(messages: readonly M[]): M[] => messages.filter((m) => m.parentToolUseId === undefined);
 
+/** Ticket 1961: what Retry sends again: the person's newest message that the agent was given. A queued or paused one still waits to be sent. */
+export const lastSentByPerson = <M extends Pick<Message, 'role' | 'queued' | 'paused' | 'parentToolUseId'>>(messages: readonly M[]): M | undefined =>
+  mainRows(messages).findLast((m) => m.role === 'user' && !m.queued && !m.paused);
+
 /** The rows a virtualised thread paints. Tool-result messages are skipped (they live on the step). */
 const userRow = new WeakMap<Message, ThreadItem>();
 const agentRow = new WeakMap<Message, { sig: string; item: ThreadItem }>();

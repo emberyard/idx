@@ -13,7 +13,7 @@ import { questionsOf, requestDetail } from '../steps';
 import { requestTitle } from './requestTitle';
 import { PrChip } from './PrChip';
 import { usePr } from '../ship';
-import { phoneShip } from '@idx/phone-core';
+import { lastSentByPerson, phoneShip } from '@idx/phone-core';
 import { filesLine } from './ResultCard';
 import { RiskPill, RiskReason, ToolActions } from './Approve';
 import { CliMark, when } from './ui';
@@ -133,11 +133,14 @@ function FailedActions({ sessionId, online, onOpen }: { sessionId: string; onlin
     setBusy(true); setNote(null);
     try {
       const page = await conn.call('session.messages', { id: sessionId, limit: PHONE_REMOTE.app.pageSize });
-      const last = [...page.messages].reverse().find((m) => m.role === 'user');
+      const last = lastSentByPerson(page.messages);
       const text = last?.parts.map((q) => (q.type === 'text' ? q.text : '')).join('\n').trim();
       if (!text) throw new Error('nothing to send');
       // Ticket 1920: through the one queue, so a cut try is repeated as the same message.
       bindOutbox(conn);
+      // Ticket 1961: a second tap while the first copy is still on its way adds nothing.
+      const held = sendQueue.items().find((m) => m.chatId === sessionId && m.text === text);
+      if (held) { if (held.state === 'failed') sendQueue.retry(held.clientId); return; }
       if (!sendQueue.add(sessionId, { text }).ok) throw new Error('not taken');
     } catch { setNote(N.failedRetryFailed); } finally { setBusy(false); }
   };
