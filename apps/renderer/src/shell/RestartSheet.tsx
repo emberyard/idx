@@ -32,7 +32,7 @@ export function RestartSheet() {
   useEffect(() => {
     if (!asking || !client) return;
     let live = true;
-    void checkChats(client).then((chats) => {
+    void checkChats(client, undefined, { scheduled: true }).then((chats) => {
       if (!live) return;
       if (chats === null) { showUnknown(); return; }
       if (chats.length === 0) { void installNow(); return; }

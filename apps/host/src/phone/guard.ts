@@ -247,6 +247,10 @@ export async function guardCall(method: string, raw: unknown, ctx: GuardContext)
     case 'session.unarchive':
       if (typeof p.id !== 'string') return refuse(GUARD_COPY.method);
       return { ok: true, params: { id: p.id } };
+    // IDX-1899: one stored output by chat, message and tool call; nothing else rides along.
+    case 'session.toolOutput':
+      if (typeof p.id !== 'string' || typeof p.messageId !== 'string' || typeof p.toolUseId !== 'string') return refuse(GUARD_COPY.method);
+      return { ok: true, params: { id: p.id, messageId: p.messageId, toolUseId: p.toolUseId } };
     case 'project.createSandbox':
       return { ok: true, params: { ...(typeof p.name === 'string' ? { name: p.name } : {}), asProject: true, gitInit: true } };
     default:

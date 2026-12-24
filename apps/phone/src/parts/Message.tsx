@@ -1,7 +1,8 @@
 import { memo, useEffect, useState, type ReactNode } from 'react';
-import { agentNoteOf, commentRef, imagePreviewParams, previewDataUri, reviewCommentsOf, taskLabel } from '@idx/phone-core';
+import { agentNoteOf, commentRef, cutOf, imagePreviewParams, previewDataUri, reviewCommentsOf, taskLabel, type OutputCut } from '@idx/phone-core';
 import { PHONE_CHAT_V2, PHONE_REMOTE, STOP_ERROR, UNITS } from '@idx/protocol/config';
 import { plainToolFailure } from '@idx/protocol/tool-failure';
+import { PHONE_OUTPUT } from '@idx/protocol/config-phone-output';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import type { Message as Msg, Part } from '@idx/protocol/schemas';
 import { stepTitle } from '../steps';
@@ -22,17 +23,26 @@ function copyText(text: string): void {
 
 export { RichText };
 
-export interface StepResult { isError: boolean; output: string }
+export interface StepResult { isError: boolean; output: string; cut?: OutputCut | undefined }
 
 /**
  * IDX-922: a failed step's output, open: the last lines (where a test run says what failed), wrapped, never sideways. Show all opens
  * the rest in place; Copy takes all of it.
  */
-export function FailedOutput({ output, command }: { output: string; command?: string }) {
+export function FailedOutput({ output, command, cut }: { output: string; command?: string; cut?: OutputCut | undefined }) {
   const O = PHONE_WEB.copy.output;
+  const conn = useContext(ConnContext);
+  const [full, setFull] = useState<string | null>(null);
+  const [load, setLoad] = useState<'idle' | 'loading' | 'failed'>('idle');
   const [open, setOpen] = useState(false);
   const [copied, setCopied] = useState(false);
-  const mapped = plainToolFailure(output, command);
+  const mapped = plainToolFailure(full ?? output, command);
+  // IDX-1899: the Mac sent only the end; the rest comes on a click.
+  const loadAll = (): void => {
+    if (!cut || !conn || load === 'loading') return;
+    setLoad('loading');
+    void conn.call('session.toolOutput', cut.ask).then((r) => { setFull(r.output); setLoad('idle'); }, () => setLoad('failed'));
+  };
   if (!mapped.detail.trim()) return null;
   return (
     <div className="output output-failed" data-testid="failed-output">
@@ -42,6 +52,8 @@ export function FailedOutput({ output, command }: { output: string; command?: st
           <IconButton variant="quiet" aria-label={copied ? O.copied : O.copy} data-testid="output-copy" onClick={() => { copyText(mapped.detail); setCopied(true); }}><Icon name="copy" /></IconButton>
         </div>
       ) : null}
+      {open && cut && full === null ? <LinkButton data-testid="output-all" disabled={load === 'loading'} onClick={loadAll}>{load === 'loading' ? PHONE_OUTPUT.copy.loading : PHONE_OUTPUT.copy.showAll(cut.lines)}</LinkButton> : null}
+      {open && load === 'failed' ? <p className="msg-meta" role="status">{PHONE_OUTPUT.copy.failed}</p> : null}
       <LinkButton data-testid="output-details" aria-expanded={open} onClick={() => setOpen((v) => !v)}>{open ? STOP_ERROR.hideDetail : STOP_ERROR.showDetail}</LinkButton>
     </div>
   );
@@ -80,7 +92,7 @@ function partView(p: Part, results: Map<string, StepResult>, key: number, hideTo
       const r = results.get(p.id);
       const command = p.name === 'Bash' && typeof p.input === 'object' && p.input !== null && typeof (p.input as { command?: unknown }).command === 'string'
         ? (p.input as { command: string }).command : undefined;
-      const mapped = r?.isError ? plainToolFailure(r.output, command) : null;
+      const mapped = r?.isError ? (r.cut?.failure ? { sentence: r.cut.failure } : plainToolFailure(r.output, command)) : null;
       const summarized = mapped !== null && mapped.sentence.replace(/\.$/, '') !== r!.output.trim();
       const failedLine = summarized ? mapped.sentence : null;
       return (
@@ -89,7 +101,7 @@ function partView(p: Part, results: Map<string, StepResult>, key: number, hideTo
             {r?.isError ? <Icon name="x" /> : <span className="step-dot" aria-hidden />}
             <span className="step-text">{failedLine ?? `${stepTitle(p.name, p.input)}${r?.isError ? ` · ${A.toolFailed}` : ''}`}</span>
           </p>
-          {r?.isError ? <FailedOutput output={r.output} {...(command ? { command } : {})} /> : null}
+          {r?.isError ? <FailedOutput output={r.output} cut={r.cut} {...(command ? { command } : {})} /> : null}
         </div>
       );
     }
@@ -216,6 +228,6 @@ export const MessageView = memo(function MessageView({ m, results, hideTools, de
 /** Every tool result in the chat, by its tool call's id (a step shows "failed" and its last lines when its result was an error). */
 export function resultsOf(messages: readonly Msg[]): Map<string, StepResult> {
   const out = new Map<string, StepResult>();
-  for (const m of messages) for (const p of m.parts) if (p.type === 'tool_result' && p.streaming !== true) out.set(p.id, { isError: p.isError, output: p.output });
+  for (const m of messages) for (const p of m.parts) if (p.type === 'tool_result' && p.streaming !== true) out.set(p.id, { isError: p.isError, output: p.output, cut: cutOf(m, p) });
   return out;
 }

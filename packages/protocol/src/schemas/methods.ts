@@ -20,6 +20,7 @@ import { yantraImportMethods } from './yantra-import.js';
 import { trustMethods } from './trust.js';
 import { voiceMethods } from './voice.js';
 import { phoneAttachMethods } from './phone-attach.js';
+import { phoneOutputMethods } from './phone-output.js';
 import { toolboxMethods } from './toolbox.js';
 import { memoryMethods } from './app-memory.js';
 import { scheduleMethods } from './schedules.js';
@@ -1173,6 +1174,9 @@ export const methods = {
   'limitResume.list': { params: Empty, result: z.array(LimitResume) },
   'limitResume.arm': { params: LimitResumeArmParams, result: LimitResume },
   'limitResume.clear': { params: z.object({ sessionId: Id }), result: Ok },
+  /** IDX-1899: chats the host will carry on after a passing error (in memory only), and Cancel. `passingRetry.changed` follows every change. */
+  'passingRetry.list': { params: Empty, result: z.array(z.object({ sessionId: Id, at: Timestamp })) },
+  'passingRetry.cancel': { params: z.object({ sessionId: Id }), result: Ok },
   /**
    * IDX-1113: the update centre's agent rows. `get` answers from what the host last looked up (`fresh` looks again); `run` starts the agents'
    * own updates one after the other and answers at once with the state (`agentUpdates.changed` follows every step). Nothing runs without `run`.
@@ -1543,6 +1547,7 @@ export const methods = {
   ...voiceMethods,
   /** IDX-1113: pictures from a phone (`phone.attachment.put`, `session.image`). */
   ...phoneAttachMethods,
+  ...phoneOutputMethods,
   /** One Toolbox for every agent: tool servers, skills, commands and plugins. */
   ...toolboxMethods,
   /** One memory for every agent. The app keeps it. A chat is handed it with no extra step. */

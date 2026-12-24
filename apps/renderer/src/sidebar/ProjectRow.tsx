@@ -13,7 +13,8 @@ import { useActions, useIdx, useIdxStore } from '../store/context';
 import { activityAt, projectLabel, projectChats, projectSummary, selectActiveSessionId } from '../store/selectors';
 import { TryRows } from '../compare/TryRows';
 import { triesFor, tryNeedsCount, useTryHideRev } from '../compare/tryHide';
-import { Row, Tooltip, Truncate } from '../ui';
+import { Row, StatusGlyph, Tooltip, Truncate } from '../ui';
+import { lookOf } from '../ui/attentionVisual';
 import { VirtualList } from '../ui/VirtualList';
 import { modeForProject } from '../store/modes';
 import { usePrefs } from '../theme/prefs';
@@ -172,6 +173,8 @@ function ProjectRowView({ project, now, reorder }: ProjectRowProps) {
   const waiting = (rollup?.waiting ?? 0) + tryNeeds;
   const mark = expanded ? null : projectMarkKind({ waiting, failed: rollup?.failed ?? 0, working: summary.status === 'working' });
   const folded = !expanded;
+  // ticket 1889: a folded project says a chat in it finished: the quiet ink dot, under any louder mark (needs you, failed, working).
+  const fresh = folded && !mark ? rollup?.fresh ?? 0 : 0;
   const calm = useCalmScreen(); // ticket 1877: a project is a heading, its chats at the same left edge
   const markWords = mark === 'needs' ? PROJECT_ROLLUP.copy.waiting(waiting || 1) : mark === 'failed' ? PROJECT_ROLLUP.copy.failed(rollup?.failed ?? 1) : glyphFor('working').label;
   // ticket 1557: every project row shows its New chat mark, faint at rest and full on hover or focus; an empty project also keeps its text row.
@@ -203,7 +206,8 @@ function ProjectRowView({ project, now, reorder }: ProjectRowProps) {
           meta={
             // ticket 1757 right grid: R2 a quiet mark (what waits on you, else the working ring), R1 what a folded project says: how many wait, how many work, when it was last used. An open project says nothing (its chats do).
             <>{calm ? <ProjectColourDot projectId={project.id} /> : null}<RowEnd r2Replaced r1Replaced
-              r2={mark ? <RowMark kind={mark} label={markWords} /> : null}
+              r2={mark ? <RowMark kind={mark} label={markWords} />
+                : fresh > 0 ? <span data-project-fresh={fresh} className="inline-flex"><StatusGlyph kind={lookOf({ state: 'new_reply', reason: null }).glyph} label={PROJECT_ROLLUP.copy.newReplies(fresh)} title={PROJECT_ROLLUP.copy.newReplies(fresh)} /></span> : null}
               r1={mark === 'needs' || mark === 'failed' ? <span data-project-summary={mark} className="font-medium text-sidebar-foreground">{mark === 'needs' ? waiting : rollup?.failed ?? 1}</span>
                 : folded && workingCount > 0 ? <Tooltip bare label={SIDEBAR_COLUMN.copy.projectWorking(workingCount)}><span data-project-summary="working">{workingCount}</span></Tooltip>
                 : expanded || summary.chats === 0 ? null : ageOn && latestAt !== null ? <span data-project-age className="inline-flex"><RestAge at={latestAt} now={now} /></span>
