@@ -4,7 +4,7 @@ import { ChatRefLink, useNamedChats } from './ChatRefLink';
 import { PlainWords } from './LinkedText';
 
 /**
- * IDX-1884: the person's words when they may name a chat: each named chat is one chip, everything else is the same words with the same
+ * ticket 1884: the person's words when they may name a chat: each named chat is one chip, everything else is the same words with the same
  * web and file links. `upTo` is where a folded message is cut: a chat the cut would split is shown whole. Its own piece (lazy).
  */
 export default function ChatWords({ text, upTo }: { text: string; upTo?: number | undefined }): ReactNode {

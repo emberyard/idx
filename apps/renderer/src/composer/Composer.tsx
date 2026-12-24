@@ -91,7 +91,7 @@ import { useChatRoster } from '../agentruns/useRoster';
 import { useWindowSize } from '../lib/useWindowSize';
 import { focusAsk, moveFocus, useFocusRequest } from '../ui/focusPolicy';
 
-/** IDX-1884: the chips' parser and marks load only once the box may name a chat. */
+/** ticket 1884: the chips' parser and marks load only once the box may name a chat. */
 const ChatRefChips = lazy(() => import('./ChatRefChips').then((m) => ({ default: m.ChatRefChips })));
 
 // ticket 221 / ticket 665: the button, ⌘. and Esc all ask "Stop this turn?" first (Esc with messages queued sends them instead).
@@ -248,7 +248,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
   if (initial.current === null) initial.current = takeDraft(idxStoreForDraft, key);
   // ticket 357: a draft saved in shell mode starts with `!` (see shellMode.ts); the box shows the command without it.
   const [shell, setShell] = useState(() => decodeBox(initial.current?.text ?? '').shell);
-  // IDX-1884: `text` is the whole draft; a tagged chat's link sits at its end and the box shows only what is before it (`shown`).
+  // ticket 1884: `text` is the whole draft; a tagged chat's link sits at its end and the box shows only what is before it (`shown`).
   const tag = useCallback((t: string) => tagChats(t, (id) => idxStoreForDraft.getState().sessions[id]?.title), [idxStoreForDraft]);
   const [text, setDraft] = useState(() => tag(blankless(decodeBox(initial.current?.text ?? '').text)));
   const textRef = useRef(text);
@@ -1200,7 +1200,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
             if (shellNote) setShellNote(false);
             if (clearedNote) setClearedNote(false);
             if (search) setSearch({ ...search, active: 0 });
-            // IDX-1884: a pasted or dropped chat link leaves the box for its chip; the caret stays with the words around it.
+            // ticket 1884: a pasted or dropped chat link leaves the box for its chip; the caret stays with the words around it.
             const inserted = !/^(insertText|insertLineBreak|insertCompositionText|delete|history)/.test((e.nativeEvent as InputEvent).inputType ?? '');
             const caret = e.target.selectionStart;
             const kept = inserted ? splitTagged(tag(v)).shown : v;

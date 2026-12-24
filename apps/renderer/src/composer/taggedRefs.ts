@@ -1,7 +1,7 @@
 import { chatHref, chatLinkMarkdown, chatTextParts, mayNameAChat } from '#config';
 
 /*
- * IDX-1884: a chat tagged in the message box shows once, as its chip. The draft keeps its link (so drafts, stash, history and send
+ * ticket 1884: a chat tagged in the message box shows once, as its chip. The draft keeps its link (so drafts, stash, history and send
  * all carry it, and the agent reads the link and id), moved to the end; the text box holds only the words before it.
  */
 

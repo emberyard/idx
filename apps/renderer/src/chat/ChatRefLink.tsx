@@ -22,7 +22,7 @@ export async function placeOfChat(id: string, known: Pick<Session, 'projectId'> 
   return hit ? { kind: 'found', projectId: hit.projectId } : { kind: 'missing' };
 }
 
-/** IDX-1884: one look at every chat (archived too) per window and lifetime, shared by every chip the window draws. */
+/** ticket 1884: one look at every chat (archived too) per window and lifetime, shared by every chip the window draws. */
 const looks = new WeakMap<HostClient, { at: number; all: Promise<readonly Session[] | null> }>();
 function everyChat(client: HostClient): Promise<readonly Session[] | null> {
   const hit = looks.get(client);
@@ -33,7 +33,7 @@ function everyChat(client: HostClient): Promise<readonly Session[] | null> {
 }
 
 /**
- * IDX-1884: the chats a text names, by id: the row from the window's store, else from the one shared look. `null` = not on this Mac;
+ * ticket 1884: the chats a text names, by id: the row from the window's store, else from the one shared look. `null` = not on this Mac;
  * no entry = not known (still looking, or the look failed), which is never shown as missing.
  */
 export function useNamedChats(ids: readonly string[]): ReadonlyMap<string, Session | null> {
@@ -62,7 +62,7 @@ export function useNamedChats(ids: readonly string[]): ReadonlyMap<string, Sessi
 const CHIP = 'inline-flex max-w-full items-baseline gap-1 rounded-md border border-border bg-card px-1.5 align-baseline no-underline transition-quick hover:bg-hover focus-ring';
 
 /**
- * ticket 1497 / IDX-1884: a named chat, drawn as one chip (the agent's mark and the chat's name) in answers and in the person's own
+ * ticket 1497 / ticket 1884: a named chat, drawn as one chip (the agent's mark and the chat's name) in answers and in the person's own
  * words. Click (or Enter) opens that chat the way a ⌘K chat row does (`openChat(project, chat)`,
  * the one open rule; a chat with no project opens in its quick-chat project, as its Chats row does); ⌘-click or a middle click opens it in its
  * own window. The address never leaves the page: every activation is handled here (default prevented), the link cannot be dragged out,
@@ -118,7 +118,7 @@ export function ChatRefLink({ id, children, quiet = false }: {
   );
 }
 
-/** IDX-1884: a bare id in an answer: the chip only for a chat that is known here, else the text exactly as written. */
+/** ticket 1884: a bare id in an answer: the chip only for a chat that is known here, else the text exactly as written. */
 export function BareChatRef({ id, children }: { id: string; children: ReactNode }) {
   return useNamedChats([id]).get(id) ? <ChatRefLink id={id}>{children}</ChatRefLink> : <>{children}</>;
 }

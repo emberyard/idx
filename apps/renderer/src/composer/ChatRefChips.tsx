@@ -5,7 +5,7 @@ import { sessionLabel } from '../store/selectors';
 import { IconButton } from '../ui';
 
 /**
- * ticket 1758 / IDX-1884: a chat named in the message is one chip with its name and CLI mark; click opens it, Remove takes the reference
+ * ticket 1758 / ticket 1884: a chat named in the message is one chip with its name and CLI mark; click opens it, Remove takes the reference
  * out of the draft. The draft keeps the link, which is what lets the agent read that chat. A linked chat this Mac does not have keeps
  * the link's own title, dimmed.
  */

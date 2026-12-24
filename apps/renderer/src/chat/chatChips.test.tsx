@@ -16,7 +16,7 @@ const chips = (c: HTMLElement): HTMLElement[] => [...c.querySelectorAll<HTMLElem
 const state = { sessions: { [A]: chat }, windowProjectIds: ['p1'] };
 const host = () => createFakeHost({ 'session.list': () => [chat] });
 
-describe('IDX-1884 a chat named in a sent message is one chip', () => {
+describe('ticket 1884 a chat named in a sent message is one chip', () => {
   it('the old Copy chat reference (link, then the same id) is one chip with the chat\u2019s current name; no raw link or id', async () => {
     const said = `this one should be for all the replies [conversations and replies](idx://chat/${A})\n${A} hand that work to it`;
     const { container } = renderWithIdx(<SentText text={said} />, { client: host(), state });
@@ -60,7 +60,7 @@ describe('IDX-1884 a chat named in a sent message is one chip', () => {
   });
 });
 
-describe('IDX-1884 answers use the same chip', () => {
+describe('ticket 1884 answers use the same chip', () => {
   it('a link, a link with its id, a bare address and a known bare id; code stays', async () => {
     await preloadMarkdown();
     const said = `To [the replies chat](idx://chat/${A}) and [x](idx://chat/${A})\n${A}.\n\nAlso idx://chat/${A} and ${A}, not ${GONE}.\n\n\`${A}\``;

@@ -1,7 +1,7 @@
 import { chatHref, chatIdFromHref, chatTextParts, mayNameAChat } from '#config';
 
 /*
- * IDX-1884: a remark plugin for answers: a chat named as a bare `idx://chat/<id>` address or a bare id becomes a link node, so it is
+ * ticket 1884: a remark plugin for answers: a chat named as a bare `idx://chat/<id>` address or a bare id becomes a link node, so it is
  * drawn as the same chip a Markdown chat link gets, and an id written again right after its link is dropped (one chip, not two names).
  * A bare id is marked `data-bare`: it is a chip only if it is a chat known here. Code is left alone.
  */
