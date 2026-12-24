@@ -1,10 +1,12 @@
 import { WORK_COLUMN } from '@idx/protocol/config-work-column';
 import { keysFor } from '#config';
 import { cn } from '../lib/cn';
-import { useActions, useIdx } from '../store/context';
+import { useEffect } from 'react';
+import { warmChat } from '../store/chatWarm';
+import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { Button, Kbd, Tooltip } from '../ui';
 import { useReadingWidth } from '../lib/readingWidth';
-import { useReview } from './review';
+import { nextReview, useReview } from './review';
 import { useReviewRows } from './useReviewRows';
 import { useWorkColumn } from './columnOn';
 
@@ -24,10 +26,15 @@ export function ReviewBar({ sessionId }: { sessionId: string }) {
 
 function Bar({ sessionId, pass }: { sessionId: string; pass: number }) {
   const actions = useActions();
+  const client = useClient();
+  const store = useIdxStore();
   const width = useReadingWidth();
   const rows = useReviewRows();
   const sent = useIdx((s) => s.sessions[sessionId]?.status === 'working');
   const rest = rows.filter((r) => r.session.id !== sessionId).length;
+  // ticket 1905: the result Good, next opens is read while this one is looked at.
+  const next = nextReview(rows, useReview((s) => s.held))?.session.id ?? null;
+  useEffect(() => { if (next) warmChat(client, store, next); }, [client, store, next]);
   if (rest === 0 && (pass === 0 || sent)) return null;
   const keys = keysFor('review.next');
   const last = rest === 0;

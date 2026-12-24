@@ -29,6 +29,7 @@ import { useRovingSidebar } from './roving';
 import { ThisProject } from './ThisProject';
 import { TurnReminders } from './TurnFilter';
 import { CutOffLine } from './CutOffLine';
+import { useChatWarm } from '../store/chatWarm';
 import { NextUpLine } from './NextUpLine';
 import { WorkGroups, WorkNeeds } from '../work/WorkColumn';
 import { useWorkColumn } from '../work/columnOn';
@@ -104,6 +105,7 @@ export function Sidebar() {
   const ref = useRef<HTMLElement>(null);
   const hold = useSidebarHold(ref);
   useRovingSidebar(ref); // ticket 1183: one Tab stop, arrow keys inside
+  useChatWarm(ref); // ticket 1905: the chat under the pointer is read before the click
   const scroller = useRef<HTMLDivElement>(null);
   const scrollFade = useEdgeFadeY(scroller);
   useOpenOnlyMigration(!focused);
