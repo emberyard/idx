@@ -99,7 +99,6 @@
     "live:home": "node --no-warnings scripts/live/home-check.mjs",
     "live:tiles": "node --no-warnings scripts/live/tiles-check.mjs",
     "live:attnsurfaces": "node --no-warnings scripts/live/attention-surfaces-check.mjs",
-    "live:observer": "node --no-warnings scripts/live/observer-check.mjs",
     "live:keepawake": "node --no-warnings scripts/live/keep-awake-check.mjs",
     "live:usagepage": "node --no-warnings scripts/live/usage-page-check.mjs",
     "live:usagereaders": "node --no-warnings scripts/live/usagereaders.mjs",

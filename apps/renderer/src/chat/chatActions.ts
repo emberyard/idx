@@ -1,4 +1,4 @@
-import { CHAT_ACTIONS, CHAT_MEMORY, CHAT_STOP, STOP_ERROR, CLI_FEATURES, MENU_DANGER, MODEL_SWITCHER, OBSERVER, TURN, type ChatActionId, type ChatActionSurface, keysFor, type ShortcutId } from '#config';
+import { CHAT_ACTIONS, CHAT_MEMORY, CHAT_STOP, STOP_ERROR, CLI_FEATURES, MENU_DANGER, MODEL_SWITCHER, TURN, type ChatActionId, type ChatActionSurface, keysFor, type ShortcutId } from '#config';
 import { Archive, ArrowDownToLine, BellOff, Mail, MessageCircleQuestion, Undo2, Columns2, Copy, GitBranch, GitFork, MessageSquare, Pencil, PictureInPicture2, Pin, PinOff, Play, PowerOff, RefreshCw, Rewind, SquareTerminal, type LucideIcon } from 'lucide-react';
 import type { MenuEntry } from '../ui';
 import type { Message } from '../host/rpc';
@@ -13,7 +13,6 @@ import { chatTerminalToggle, type ChatTerminalToggle } from './chatTerminalToggl
 import { buildTimeline } from './timeline';
 import { turnFor } from '../store/turn';
 import { waitCauseOf } from '../store/needsYou';
-import { measuredCost } from '../store/observer';
 import { usePrefs } from '../theme/prefs';
 import { lastAnswerMarkdown } from './transcriptMarkdown';
 import { lastShellBlock } from './shellRun';
@@ -53,17 +52,13 @@ export interface ChatFacts {
   hasResume: boolean;
   /** ticket 502: whose turn it is: flagged to come back to, and whether the next move is the person's (and why). */
   flagged: boolean;
-  /** ticket 514: Watch alerts are snoozed, the person gave an expectation, the CLI reports cost for this chat. */
-  snoozed?: boolean;
-  expecting?: boolean;
-  reportsCost?: boolean;
   turn: 'you' | 'ai' | 'idle' | 'unknown' | null;
   turnCause: string | null;
   /** ticket 617: parked ("Done with this"); absent = not known to this surface. */
   parked?: boolean;
   /** ticket 698: the chat is snoozed (in the "N snoozed" fold until its time or its reply). */
   chatSnoozed?: boolean;
-  /** ticket 737: Labs ▸ Simpler layout is on: one Put away / Bring back replaces park, snooze, come back and mark handled; no Watch alerts rows. Absent = off. */
+  /** ticket 737: Labs ▸ Simpler layout is on: one Put away / Bring back replaces park, snooze, come back and mark handled. Absent = off. */
   simpler?: boolean;
   /** ticket 460 A3: Labs ▸ Chat memory record allows this chat's project (Fork to another CLI is offered). */
   forkToCli?: boolean;
@@ -176,7 +171,6 @@ export function chatFacts(st: IdxState, sessionId: string, o: { inFront: boolean
     working: session.status === 'working', inFront: o.inFront, inViewWindow, poppedViewId: poppedSession(st, session.projectId, sessionId)?.id ?? null,
     chatTerm: chatTerminalTab(st, session.projectId, sessionId) !== undefined, toggle: chatTerminalToggle({ kind: session.kind, providerSessionId: session.providerSessionId, status: session.status, handedOff: session.handoff !== undefined }, { inViewWindow }),
     hasMessages: messages.length > 0, lastPromptId: lastAnswer?.promptId ?? null, hasAnswer: lastAnswer !== undefined, hasShellBlock: o.inFront && lastShellBlock(lastAnswerMarkdown(messages) ?? '') !== null, hasResume: o.resume !== null,
-    snoozed: (usePrefs.getState().observerSnooze[sessionId] ?? 0) > Date.now(), expecting: usePrefs.getState().observerExpect[sessionId] !== undefined, reportsCost: measuredCost(messages, session.kind) !== null,
     flagged: turn?.flagged === true, turn: turn?.turn ?? null, turnCause: turn?.cause ?? null,
     parked: usePrefs.getState().parked[sessionId] !== undefined,
     chatSnoozed: st.snoozes[sessionId] !== undefined,

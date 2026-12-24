@@ -31,9 +31,9 @@ const glyphOf = (kind: GlyphKind): string | null => {
 };
 
 describe('IDX-1183 (R2A2): every state has one sign (a list row)', () => {
-  const needs = (reason: 'approve' | 'answer' | 'stuck' | 'failing', riskGlyph: GlyphKind | null = null) => rowDot({ ...base, status: 'needs_you', attn: { state: 'needs_you', reason }, riskGlyph }).kind;
+  const needs = (reason: 'approve' | 'answer' | 'quiet' | 'unsent', riskGlyph: GlyphKind | null = null) => rowDot({ ...base, status: 'needs_you', attn: { state: 'needs_you', reason }, riskGlyph }).kind;
   it('needs you: the filled triangle for an approval of every risk, a question, a stuck or a failing check', () => {
-    for (const kind of [needs('approve'), needs('approve', 'approval-safe'), needs('approve', 'approval-serious'), needs('answer'), needs('stuck'), needs('failing')]) expect(glyphOf(kind), kind).toBe(SIGN['needs you']);
+    for (const kind of [needs('approve'), needs('approve', 'approval-safe'), needs('approve', 'approval-serious'), needs('answer'), needs('quiet'), needs('unsent')]) expect(glyphOf(kind), kind).toBe(SIGN['needs you']);
   });
   it('limit, failed, working, done: one sign each; idle has none', () => {
     expect(glyphOf(rowDot({ ...base, limitTip: 'Weekly limit reached' }).kind)).toBe(SIGN.idle); // R3-25: limit is not a per-row mark

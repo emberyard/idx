@@ -1,15 +1,15 @@
 import type { Session } from '../host/rpc';
-import { type BrowserSort, chatsByProject, projectLabel, type ProjectInfo } from '../store/selectors';
+import { type BrowserSort, chatsByProject, isRunning, projectLabel, type ProjectInfo } from '../store/selectors';
 import type { IdxState } from '../store/store';
 
 /** One row of the Projects table: the project, and how many of its chats need you and how many are working. */
 export interface ProjectRow { info: ProjectInfo; needs: number; working: number }
 
 /** Working chats per project, from the same listed chats the sidebar shows (archived, being archived and shell rows are not chats). */
-export function workingByProject(s: Pick<IdxState, 'sessions' | 'pendingArchive'>): Map<string, number> {
+export function workingByProject(s: Pick<IdxState, 'sessions' | 'pendingArchive'> & Partial<Pick<IdxState, 'chatAgents'>>): Map<string, number> {
   const out = new Map<string, number>();
   for (const [id, chats] of chatsByProject(s)) {
-    const n = chats.filter((x: Session) => x.status === 'working').length;
+    const n = chats.filter((x: Session) => isRunning(s, x)).length;
     if (n > 0) out.set(id, n);
   }
   return out;

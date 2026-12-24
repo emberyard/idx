@@ -46,7 +46,7 @@ describe('ticket 887: the dot of a chat row', () => {
     expect(rowDot(facts({ unread: true, attn: { state: 'new_reply', reason: null } }))).toMatchObject({ kind: 'unread', blocker: false });
   });
   it('no blocker ever maps to the idle kind', () => {
-    const cases: Partial<RowDotFacts>[] = [{ status: 'error', attn: { state: 'needs_you', reason: 'error' } }, { startFailed: true }, { attn: { state: 'needs_you', reason: 'stuck' } }];
+    const cases: Partial<RowDotFacts>[] = [{ status: 'error', attn: { state: 'needs_you', reason: 'error' } }, { startFailed: true }, { attn: { state: 'needs_you', reason: 'quiet' } }];
     for (const c of cases) expect(rowDot(facts(c)).kind).not.toBe('idle');
   });
   it('IDX-1328: a chat stopped at a usage limit wears the amber limit mark and says Limit reached, never the red Failed cross', () => {
