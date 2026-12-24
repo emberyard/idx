@@ -11,6 +11,7 @@ import { loadAnswerDraft, type Picked, questionDraftId, saveAnswerDraft } from '
 import { useStoppedChat } from './stoppedAsk';
 import { focusCardIfIdle, focusIsIdle, guardKeyboard, useArmed } from './cardFocus';
 import { useQuestionDock } from './questionDock';
+import { useSlotShown } from './slot/Slot';
 import { useAgentName, ReasonBox, denyMessage, useCardKeys } from '../approval/parts';
 
 /*
@@ -85,6 +86,7 @@ export function QuestionCard({ permission, active, enter }: { permission: Permis
   // ticket 1813: the highlighted row of each question (arrow keys move it). Default: the chosen row, else the recommended one, else the first.
   const [hi, setHi] = useState<Record<number, number>>({});
   const dock = useQuestionDock(permission.sessionId);
+  const shown = useSlotShown();
   const [reason, setReason] = useState(false);
   const [missing, setMissing] = useState(false);
   const otherRef = useRef<HTMLInputElement | null>(null);
@@ -188,8 +190,8 @@ export function QuestionCard({ permission, active, enter }: { permission: Permis
   ) : null;
 
   const card = (
-    <div ref={rootRef} role="group" aria-label={C.dockLabel} data-permission-card={permission.sessionId} data-docked-question data-tone="warning" data-stripe="ask" tabIndex={-1}
-      className={cn('flex min-w-0 flex-col gap-1 px-3 pb-2 pt-3 outline-none focus-ring', !dock && 'rounded-xl border border-border', enter && 'animate-message-in')}>
+    <div ref={rootRef} role="group" aria-label={C.dockLabel} data-permission-card={permission.sessionId} data-docked-question hidden={!shown} data-tone="warning" data-stripe="ask" tabIndex={-1}
+      className={cn(shown && 'flex', 'min-w-0 flex-col gap-1 px-3 pb-2 pt-3 outline-none focus-ring', !dock && 'rounded-xl border border-border', enter && 'animate-message-in')}>
       <header className="flex min-w-0 items-center gap-2 px-2 type-meta text-muted-foreground">
         <span aria-hidden data-attn-dot className="size-1.5 shrink-0 rounded-full bg-attn" />
         <span data-card-kind className="min-w-0 truncate">{C.asks(APPROVAL_CARD.copy.asker(agent, permission.worker))}</span>

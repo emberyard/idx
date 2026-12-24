@@ -4,7 +4,6 @@ import { REVIEW } from '@idx/protocol/config-review';
 import { Ellipsis, FileText, Image as ImageIcon } from 'lucide-react';
 import { Fragment, type KeyboardEvent, memo, useEffect, useMemo, useRef, useState } from 'react';
 import { create } from 'zustand';
-import { useChatRoster } from '../agentruns/useRoster';
 import { useDetails } from '../details/useDetails';
 import { openMade } from '../info/infoTab';
 import { chatOutputs, type OutputRow } from '../info/outputs';
@@ -16,12 +15,9 @@ import { DiffCounts } from '../ship/DiffCounts';
 import { failingRunIds, FixStatus, RerunLink, ShipAction, ShipSheets, UndoCommit, useShipRun, useShipState, WhatAgentGets } from '../ship/ShipParts';
 import { markUndone, openSheet, useHasShipBar } from '../ship/shipStore';
 import { UndoTurn } from '../ship/UndoTurn';
-import type { Message, OrchRow } from '../host/rpc';
 import { useActions, useClient, useIdx } from '../store/context';
 import { useLab } from '../store/labs';
 import { Button, DropdownMenu, FoldChevron, IconButton, toast, Tooltip, Truncate, useFold } from '../ui';
-import { buildTimeline } from './timeline';
-import { useMessageFacts } from './useMessageFacts';
 import { ChangedRow, fileWasCommitted, type CardFile } from './ChangedRow';
 import { lastSummaryId } from './MeasuredChip';
 import { isInsideProject, projectRelative } from './paths';
@@ -52,28 +48,12 @@ interface BlockProps {
 /** After a commit the block offers one undo (Undo commit); the files' Undo waits here for the reply's ... menu, by `files_changed` message. */
 export const useMovedUndo = create<{ open: Record<string, () => void> }>(() => ({ open: {} }));
 
-const NO_WORKERS: readonly OrchRow[] = [];
 const NO_MADE: readonly OutputRow[] = [];
-const toolResults = (messages: readonly Message[]): number => messages.reduce((n, m) => n + m.parts.filter((p) => p.type === 'tool_result' && p.streaming !== true).length, 0);
 
-/**
- * The reports and pictures this chat and its helpers made, newest first, also ones outside the project. Sent files stand in their own answer.
- * The list reads the whole chat, so it waits for a quiet moment and is built again only when a step has finished, never while words stream.
- */
-function useMadeFiles(sessionId: string): readonly OutputRow[] {
-  const [settled, setSettled] = useState(false);
-  useEffect(() => {
-    if (typeof requestIdleCallback !== 'function') { setSettled(true); return undefined; }
-    const id = requestIdleCallback(() => setSettled(true), { timeout: CALM_SCREEN.made.settleMs });
-    return () => cancelIdleCallback(id);
-  }, []);
-  const { board } = useChatRoster(sessionId);
-  const workers = board && !board.child ? board.rows : NO_WORKERS;
+/** The reports and pictures a reply and its helpers made, also ones outside the project. Sent files stand in their own answer. */
+function useMadeFiles(sessionId: string, steps: Answer['steps']): readonly OutputRow[] {
   const root = useIdx((s) => { const id = s.sessions[sessionId]?.projectId; return id ? s.projects[id]?.path ?? '' : ''; });
-  const messages = useMessageFacts(sessionId);
-  const finished = useMemo(() => toolResults(messages), [messages]);
-  return useMemo(() => (settled ? chatOutputs(buildTimeline(messages, false), root, workers).filter((r) => r.kind !== 'changed' && !r.sent) : NO_MADE),
-    [settled, finished, root, workers]); // eslint-disable-line react-hooks/exhaustive-deps
+  return useMemo(() => (steps ? chatOutputs(steps, root).filter((r) => r.kind !== 'changed' && !r.sent) : NO_MADE), [steps, root]);
 }
 
 function MadeRow({ sessionId, made, root }: { sessionId: string; made: readonly OutputRow[]; root: string }) {
@@ -99,23 +79,23 @@ function MadeRow({ sessionId, made, root }: { sessionId: string; made: readonly 
 
 /**
  * ticket 1918, 1940: the one result block of a reply, the same on every turn: what the app saw itself (files, how each check ended) in one calm
- * line, and the few things to do about it. It is drawn with the reply from the turn's own rows; the newest one also lists the reports and pictures the
- * chat made. No files, no checks, nothing made: nothing.
+ * line, the reports and pictures that reply made, and the few things to do about it. It is drawn with the reply from the turn's own rows.
+ * No files, no checks, nothing made: nothing.
  */
 export const ResultBlock = memo(function ResultBlock({ sessionId, itemId, answer, latest }: { sessionId: string; itemId: string; answer: Answer; latest: boolean }) {
   const changed = answer.changed;
-  if (!latest && (changed?.files.length ?? 0) === 0 && !answer.checks) return null;
+  const made = useMadeFiles(sessionId, answer.steps);
+  if (!latest && (changed?.files.length ?? 0) === 0 && !answer.checks && made.length === 0) return null;
   const props: BlockProps = { sessionId, messageId: changed?.messageId ?? '', files: changed?.files ?? NONE, diffAvailable: changed?.diff === true, checks: answer.checks, answered: true, newestAnswer: latest };
-  return latest ? <Latest {...props} itemId={itemId} /> : <Block {...props} />;
+  return latest ? <Latest {...props} made={made} itemId={itemId} /> : <Block {...props} made={made} />;
 });
 const NONE: CardFile[] = [];
 
 /** The newest answer also asks the Mac, which sees files written after a run (a later edit by hand or a command). The line keeps its place. */
-function Latest({ itemId, ...props }: BlockProps & { itemId: string }) {
+function Latest({ itemId, made, ...props }: BlockProps & { itemId: string; made: readonly OutputRow[] }) {
   const turn = useIdx((s) => lastSummaryId(s.messages[props.sessionId]));
   const { result } = useAnswerResult(props.sessionId, turn);
   const d = result?.replyId && itemId.startsWith(`${result.replyId}-`) ? result.detail : undefined;
-  const made = useMadeFiles(props.sessionId);
   const checks = d ? { checks: d.checks, unproven: d.unproven ?? [] } : props.checks;
   if (props.files.length === 0 && !checks && made.length === 0) return null;
   return <Block {...props} checks={checks} made={made} />;

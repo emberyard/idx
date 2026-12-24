@@ -1,5 +1,7 @@
 import { MASTER_HANDOFF } from '@idx/protocol/config-master';
 import { useMemo } from 'react';
+import { CALM_SCREEN } from '@idx/protocol/config-calm-screen';
+import { SlotItem } from '../chat/slot/Slot';
 import { useSwapGuard } from '../chat/cardFocus';
 import { PermissionCard } from '../chat/PermissionCard';
 import type { Permission } from '../host/rpc';
@@ -28,7 +30,8 @@ export function MasterWorkerAsks({ sessionId, projectId }: { sessionId: string; 
   if (!on || mine.length === 0) return null;
   const list = Array.isArray(rows) ? rows : [];
   return (
-    <div data-master-worker-asks className={cn('mx-auto flex w-full shrink-0 flex-col gap-3 px-gutter pb-2', reading)}>
+    <SlotItem rank="request" order={1} line={CALM_SCREEN.slot.worker}>
+    <div data-master-worker-asks className={cn('mx-auto flex max-h-[55dvh] w-full shrink-0 flex-col gap-3 overflow-y-auto px-gutter pb-2', reading)}>
       {mine.map((e) => {
         const item = list.find((r) => r.owner?.sessionId === e.sessionId || r.chats.some((c) => c.sessionId === e.sessionId))?.title ?? null;
         const label = MASTER_HANDOFF.copy.askedBy(e.session.title, item);
@@ -40,6 +43,7 @@ export function MasterWorkerAsks({ sessionId, projectId }: { sessionId: string; 
         );
       })}
     </div>
+    </SlotItem>
   );
 }
 

@@ -128,6 +128,8 @@ export const APPROVAL_CARD = {
   maxShare: 1,
   /** ...but never less than this many px: room for the header, the question, two options and the answer buttons. */
   minPx: 300,
+  /** ticket 1949: above the message box, the share of the window a plan card may take before its middle scrolls. */
+  dockShare: 0.5,
   /** The quiet decision line in the transcript names the command, cut to this many characters. */
   decisionWhatChars: 120,
   /** Steps shown before "Show all" (and line-clamped text for a single long step). */
@@ -278,13 +280,13 @@ export const APPROVAL_FLOW = {
     failed: PHONE_V2.copy.approveFailed,
     denyNote: 'Deny with a note…',
     /** A question has no Deny: you answer it, or skip it and say what to do instead. The note box names the chat's own CLI. */
-    skipNote: 'Skip, with a note…',
-    skip: 'Skip',
+    skipNote: "Don't answer",
+    skip: "Don't answer",
     skipWhy: (agent: string): string => `Tell ${agent} what to do instead`,
     highNote: 'High risk always asks. It never offers "always allow".',
     composerNote: 'Your message is sent after you answer',
     next: PHONE_NATIVE.next.title,
-    nextLine: (title: string): string => `Next: ${title} needs you`,
+    nextLine: (title: string): string => `Next: ${title}`,
     /** ticket 1889: after the last waiting request elsewhere is answered: the way back to the chat the person left to answer it. */
     backTo: (title: string): string => `Back to ${title}`,
     more: (n: number): string => `+${n} more`,

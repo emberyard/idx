@@ -71,7 +71,7 @@ const ROWS: Readonly<Record<ShipActionId, ShipActionRow>> = {
     undo: 'snapshot before (`snapshotBefore \'before-revert\'`) + Undo revert', mustNever: 'delete without the pre-revert snapshot succeeding',
   },
   'undo-turn': {
-    action: 'Undo reply', risk: 'medium', riskText: 'Medium', asks: 'always', asksText: 'yes', confirmationShows: 'per-file plan (existing `SnapshotRestore` preview)',
+    action: 'Undo this turn', risk: 'medium', riskText: 'Medium', asks: 'always', asksText: 'yes', confirmationShows: 'per-file plan (existing `SnapshotRestore` preview)',
     undo: '"Undo the undo" (existing)', mustNever: 'run while the chat works (`SNAPSHOTS.copy.working`)',
   },
   'create-branch': {
@@ -387,11 +387,10 @@ export const REVIEW = {
       committed: (sha: string, branch: string): string => `Committed ${sha} on ${branch}`,
       undoCommit: 'Undo commit',
       /** The head's "put this turn's files back" action. It is not "Undo": the footer's Undo commit would read as the same thing. */
-      discard: 'Discard changes',
       /** The card's overflow. Discard lives here so it does not sit beside Review. */
       more: 'More',
       /** After a commit: the files' undo, in the reply's ... menu. */
-      undoFiles: 'Undo file changes',
+      undoFiles: 'Undo this turn',
       pushed: (remoteBranch: string): string => `Pushed to ${remoteBranch}`,
       prRunning: (n: number, done: number, total: number): string => `PR #${n} · Checks running ${done} of ${total}`,
       prPassing: (n: number): string => `PR #${n} · Checks passed`,
@@ -454,7 +453,7 @@ export const REVIEW = {
     turnNotSavedWhy: 'This reply did not report its edits one by one, so there is no copy to compare with. The files it changed are in Since last commit and Whole chat.',
     revertRefused: 'Changed since this reply. Revert it in Since last commit, or by hand.',
     /** ticket 1934: a diff read from snapshots has no per-file copies to revert from. */
-    revertByDiscard: 'To put these files back, use Undo under the reply.',
+    revertByDiscard: 'To put these files back, use Undo this turn under the reply.',
     /** ticket 1934: Retry of a reply that changed files. */
     retry: {
       title: 'This reply changed files',
@@ -529,7 +528,7 @@ export const REVIEW = {
       file: (path: string, turn: number): string => `${path}: whole file put back to before reply ${turn}.`,
       hunk: (path: string, change: number, of: number, from: number, to: number): string => `${path}: change ${change} of ${of} put back (lines ${from}-${to}).`,
       /** IDX-1166 lane B: the same two sentences for a revert in "Since last commit" (the file went back to the last commit, not to before a turn). */
-      /** ticket 1918: a whole reply's files put back (Discard changes, Rewind of files), and put in again. */
+      /** ticket 1918: a whole reply's files put back (Undo this turn, Rewind of files), and put in again. */
       turnBack: (path: string, quote: string): string => `${path}: put back to before the message "${quote}".`,
       turnAgain: (path: string): string => `${path}: the change that was put back is in the file again.`,
       commitFile: (path: string): string => `${path}: whole file put back to the last commit.`,
@@ -568,7 +567,7 @@ export const REVIEW = {
     },
     /** ticket 1918: a file the folder shows as changed that no edit of the agent reported. */
     changedInFolder: { word: 'Changed in this folder', why: 'Changed during this reply while another chat or you could have written it. It is not counted as this chat\'s.' },
-    foundOnDisk: { word: 'Found on disk', why: 'Changed during this reply, not by an edit the agent reported. Discard changes on the reply puts it back.' },
+    foundOnDisk: { word: 'Found on disk', why: 'Changed during this reply, not by an edit the agent reported. Undo this turn on the reply puts it back.' },
     ship: {
       push: 'Push and open PR',
       openPr: 'Open PR',
@@ -675,7 +674,7 @@ export const SHIP_UI = {
   undoCommitFailed: 'Could not undo the commit',
   prOpened: (n: number): string => `Opened PR #${n}`,
   keyTitleHint: 'Start the title with the ticket key',
-  undoHead: 'Undo this reply?',
+  undoHead: 'Undo this turn?',
   undoWhat: 'Puts the files this reply changed back to how they were before it.',
   undoNone: 'Nothing in this reply can be put back',
   rerunHead: 'Re-run the failed checks?',

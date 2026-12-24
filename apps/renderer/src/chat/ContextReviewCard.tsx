@@ -1,6 +1,8 @@
 import { CHAT_MEMORY, CONTEXT_CHANGES, CONTEXT_REVIEW } from '#config';
 import type { ContextReviewFlag, ContextSnapshot } from '@idx/protocol/schemas';
 import { useEffect, useState } from 'react';
+import { CALM_SCREEN } from '@idx/protocol/config-calm-screen';
+import { SlotItem } from './slot/Slot';
 import { toast } from '../ui/Toast';
 import { Button, Textarea } from '../ui';
 import { useClient, useIdx } from '../store/context';
@@ -170,6 +172,7 @@ export function ContextReviewAboveSend({
   return (
     <>
       {!bypass && kind && openKey ? (
+        <SlotItem rank="opened" order={3} line={CALM_SCREEN.slot.context}>
         <ContextReviewCard
           kind={kind}
           text={kind === 'compaction' ? (summary ?? '') : draftText}
@@ -185,6 +188,7 @@ export function ContextReviewAboveSend({
           }}
           onSavePack={(t) => setDraftText(t)}
         />
+        </SlotItem>
       ) : null}
       {note ? <p data-testid="context-review-note" className="mb-2 px-1 text-xs text-muted-foreground">{CONTEXT_REVIEW.noteLabel}: {note}</p> : null}
     </>

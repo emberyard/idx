@@ -1,5 +1,7 @@
 import { WORK_COLUMN } from '@idx/protocol/config-work-column';
 import { keysFor } from '#config';
+import { CALM_SCREEN } from '@idx/protocol/config-calm-screen';
+import { SlotItem } from '../chat/slot/Slot';
 import { cn } from '../lib/cn';
 import { useEffect } from 'react';
 import { warmChat } from '../store/chatWarm';
@@ -40,6 +42,7 @@ function Bar({ sessionId, pass }: { sessionId: string; pass: number }) {
   const keys = keysFor('review.next');
   const last = rest === 0;
   return (
+    <SlotItem rank="next" order={1} line={CALM_SCREEN.slot.review}>
     <div className={cn('mx-auto w-full px-gutter pb-2', width)}>
       <div role="group" aria-label={C.label} data-testid="review-bar" data-rest={rest} className="flex min-w-0 items-center gap-1 pl-3">
         <p className="type-meta min-w-0 flex-1 truncate tabular-nums text-muted-foreground">
@@ -53,5 +56,6 @@ function Bar({ sessionId, pass }: { sessionId: string; pass: number }) {
         </Tooltip>
       </div>
     </div>
+    </SlotItem>
   );
 }
