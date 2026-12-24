@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fileWasCommitted } from './TurnEndCard';
+import { fileWasCommitted } from './ChangedRow';
 
 describe('a commit names the files it took', () => {
   it('a committed README does not mark a different README as committed', () => {
