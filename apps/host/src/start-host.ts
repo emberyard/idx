@@ -1090,7 +1090,6 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     cwd: (session) => sessions.cwdFor(session),
     note: (sessionId, command, output, failed, durationMs) => sessions.recordSetup(sessionId, command, output, failed, durationMs),
   });
-  copies.startSweep();
   sessions.turnSnaps.startPruning(); // ticket 1933
   // IDX-729: Orchestration (Labs, Limited by a cap). Constructing it reads nothing; a child starts only when the person presses Start child.
   const memoryItems = new MemoryItems(db, now);
@@ -1986,6 +1985,8 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   phase('restart ledger', () => { sessions.restart.noteLaunch(); }, undefined);
   const orphans = phase('settle orphans', () => sessions.settleOrphans(), [] as string[]);
   if (orphans.length > 0) { log(`settled ${orphans.length} session(s) left working by the previous host`); signals.error('host-restart'); }
+  // ticket 1933: the first clean-up waits until a preview left running is watched again, or its copy would look unused.
+  void sessions.jobsSettled().then(() => { if (db.open) copies?.startSweep(); }).catch((e: unknown) => { log('copy sweep not started', e); });
   signals.start();
   // IDX-1866: once, rows copied by older forks that still say Running are settled, well after start.
   setTimeout(() => { try { if (db.open) sessions.settleOldCopiedRuns(); } catch (err) { log('settling copied rows failed', err); } }, TASK_ENDS.copiedSettleDelayMs).unref();

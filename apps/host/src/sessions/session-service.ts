@@ -645,6 +645,7 @@ export class SessionService {
   /** ticket 1874: the one record of each message on its way. */
   private readonly records: MessageRecords;
   private deadSettled: Promise<void> = Promise.resolve();
+  private jobsAdopted: Promise<void> = Promise.resolve();
   /** Chats this process started as workers. The first launch happens before the worker row stores the chat id. */
   private readonly workerSessions = new Set<string>();
   private readonly jobLedger: JobLedger;
@@ -2202,6 +2203,8 @@ export class SessionService {
 
   /** ticket 1874: resolves when the messages a dead host left in flight are settled (host start). */
   recordsSettled(): Promise<void> { return this.deadSettled; }
+  /** ticket 1933: the programs left running by the last host are watched again, so they can be counted. */
+  jobsSettled(): Promise<void> { return this.jobsAdopted; }
 
   /** ticket 1878: messages the person removed while this host ran (Undo). */
   private readonly removed = new Map<string, OutboxEntry>();
@@ -4439,7 +4442,7 @@ export class SessionService {
     // IDX-357: a `!` command that was still running when the host went away did not finish.
     for (const m of this.store.stopStaleShellRuns('IDX closed while it ran', this.deps.now())) this.emit(m.sessionId, { type: 'message', message: m });
     // IDX-398: detached jobs outlive the CLI and IDX: the ones still marked running are watched again (gone ones end now).
-    this.jobs.adopt(this.store.runningJobMessages());
+    this.jobsAdopted = this.jobs.adopt(this.store.runningJobMessages());
     this.passing.restore(); // ticket 1915
     return ids;
   }

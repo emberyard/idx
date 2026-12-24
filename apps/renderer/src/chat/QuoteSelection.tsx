@@ -74,8 +74,7 @@ export function QuoteSelection({ scroller, sessionId, focused, label = QUOTE.but
   const quoteBack = (text: string) => {
     if (!back) return;
     setAt(null); setMenu(null); window.getSelection()?.removeAllRanges();
-    // The box of that chat is on screen first: a quote is taken by the box that holds its chat.
-    void Promise.resolve(actions.openChat(back.projectId, back.id)).then(() => { setTimeout(() => actions.quoteInComposer(back.id, text), 0); });
+    void actions.quoteIntoChat(back.projectId, back.id, text);
   };
   useShortcuts({
     'transcript.quote': () => {

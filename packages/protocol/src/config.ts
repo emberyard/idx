@@ -7676,6 +7676,7 @@ export const QUOTE = {
   menuQuote: 'Quote in message',
   /** ticket 1933: after a search result, into the box of the chat the search was made from. */
   back: 'Quote where you were',
+  noBox: 'That chat has no message box here',
   menuCopy: 'Copy',
   copied: 'selection',
   nothing: 'Select text in a reply first',
