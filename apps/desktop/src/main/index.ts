@@ -9,7 +9,7 @@ import { hasRecentStall, stallNote } from './host/stall-note.js';
 import { arch, cpus, freemem, homedir, release, totalmem, uptime as osUptime } from 'node:os';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { dirname, join } from 'node:path';
-import { NIGHTLY_CHANNEL, type NightlyInfo, ATTENTION, BROWSER_PREFS, BROWSER_REPORTS, COVERAGE_FLUSH_MS, DATA_PERMISSIONS, ENV_DEV_MARKER, ENV_SECRETS_PROVIDER_STDIN, HOST_RPC_SCOPE, OBSERVABILITY, SECRETS, UNITS, devTitleMarker, idxPathsFromRoot, scrubClaudeSessionEnv } from '@idx/protocol/config';
+import { NIGHTLY_CHANNEL, type NightlyInfo, ATTENTION, BROWSER, BROWSER_PREFS, BROWSER_REPORTS, COVERAGE_FLUSH_MS, DATA_PERMISSIONS, ENV_DEV_MARKER, ENV_SECRETS_PROVIDER_STDIN, HOST_RPC_SCOPE, OBSERVABILITY, SECRETS, UNITS, devTitleMarker, idxPathsFromRoot, scrubClaudeSessionEnv } from '@idx/protocol/config';
 import { PANES_DRIVE } from '@idx/protocol/config-panes';
 import { MainObservability } from './obs/main-obs';
 import { buildBundle, previewOf } from './obs/bundle';
@@ -627,6 +627,7 @@ async function main(): Promise<void> {
       for (const t of targets) windows.send(t, IPC.browserTabs, e);
       reports.noteTabs({ projectId: e.projectId, tabs: [...e.tabs, ...(e.viewers ?? [])] }); // a report read in the viewer joins the list too
     },
+    isProjectOpen: (projectId) => windows.windowOf(projectId) !== undefined,
     newId: randomUUID,
     searchUrl: BROWSER_PREFS.defaultSearch,
     homeDir: homedir(),
@@ -710,6 +711,8 @@ async function main(): Promise<void> {
     emit: (projectId, servers) => { const wid = windows.windowOf(projectId); if (wid) windows.send(wid, IPC.browserDevServersChanged, { projectId, servers }); },
   }, C.DEV_SERVER.scanIntervalMs, C.DEV_SERVER.idleScanIntervalMs);
   devScanner.start();
+  const releasePages = setInterval(() => browser.release(), BROWSER.release.checkMs);
+  releasePages.unref?.();
   let stopMenuBar: (() => void) | null = null;
   app.on('will-quit', () => { stopMenuBar?.(); devScanner.stop(); saveBrowserState.flush(); reports.stop(); saveReports.flush(); });
   windows.onEvent((e) => {
