@@ -1,0 +1,14 @@
+import { create } from 'zustand';
+import { go } from './store';
+
+/**
+ * ticket 1904: the one place a request is answered: the Answer sheet, opened from the Work list, from the bar in a chat and later from an alert. `setAnswerSheet` is
+ * called by the sheet while it is mounted; without it the chat opens, as before.
+ */
+export const useAnswer = create<{ chatId: string | null }>(() => ({ chatId: null }));
+let mounted = false;
+export function setAnswerSheet(on: boolean): void { mounted = on; if (!on) useAnswer.setState({ chatId: null }); }
+export function openAnswer(chatId: string): void {
+  if (mounted) useAnswer.setState({ chatId }); else go({ name: 'chat', id: chatId });
+}
+export const closeAnswer = (): void => useAnswer.setState({ chatId: null });
