@@ -710,7 +710,7 @@ export const motion = {
   // IDX-651: the one loader (ui/Loader.tsx). `loader-period` is one smooth, linear turn; `loader-breathe` is the slow opacity breath a still
   // loader uses (sidebar rows, and every loader under reduced motion). Stepped timing (`steps()`) was dropped: a mark that jumps a sixth of a
   // turn and then holds for a third of a second reads as stuck (measured: 667 ms holds at the loop seam, live:loaders).
-  'loader-period': '1100ms', 'loader-breathe': '1800ms',
+  'loader-period': '1100ms', 'loader-breathe': '1800ms', 'loader-list': '2400ms',
   // IDX-1339: a hover-revealed control waits this long after the pointer leaves before it fades (`fast`), so a pointer on its way to it, or a
   // slip over a gap, does not hide it. It shows at once (no enter delay).
   'reveal-leave': '120ms',
