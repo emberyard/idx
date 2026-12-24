@@ -211,13 +211,13 @@ describe('ticket 1750: a refused prompt', () => {
     st.sessions.s1 = makeSession({ id: 's1', projectId: 'p1', status: 'error', lastError: message, model: 'deepseek-v3', lastStop: { kind: 'refusal', ...(model ? { model } : {}) } });
     return st;
   };
-  it('says the reason, keeps Retry and Details, offers Choose another model, and Details name the stop reason, the model in use and the raw message', () => {
+  it('says the reason, keeps Retry and Details, offers Choose another model, and Details name the stop reason, the model in use and the raw message', async () => {
     const msg = refusalMessage('deepseek-v3', 'OpenCode');
     renderWithIdx(<TranscriptStopError sessionId="s1" />, { client: createFakeHost({}), state: refusedState(msg, 'deepseek-v3') });
     expect(screen.getByTestId('stop-reason')).toHaveTextContent("deepseek-v3's provider refused this prompt");
     expect(screen.getByRole('button', { name: new RegExp(`^${STOP_ERROR.retry}$`) })).toBeInTheDocument();
     fireEvent.click(screen.getByTestId('refusal-choose-model'));
-    expect(useSwitcher.getState().nonce).toBeGreaterThan(0);
+    await vi.waitFor(() => expect(useSwitcher.getState().nonce).toBeGreaterThan(0)); // the chat is opened first
     fireEvent.click(screen.getByRole('button', { name: STOP_ERROR.details }));
     expect(screen.getByTestId('stop-detail')).toHaveTextContent(REFUSAL.stopReason);
     expect(screen.getByTestId('stop-detail')).toHaveTextContent(REFUSAL.modelLine('deepseek-v3'));
@@ -245,7 +245,8 @@ describe('ticket 1750: a refused prompt', () => {
     expect(client.calls.some((c) => c.method === 'session.send')).toBe(false);
   });
   it('a plain error that happens to say the refusal words is not a refusal (no stop was named)', () => {
-    renderWithIdx(<TranscriptStopError sessionId="s1" />, { client: createFakeHost({}), state: state(refusalMessage('x', 'OpenCode')) });
+    // Only the driver's own sentence from its first word is read back (IDX-1906, after a restart); the same words inside another error are not.
+    renderWithIdx(<TranscriptStopError sessionId="s1" />, { client: createFakeHost({}), state: state(`API Error: ${refusalMessage('x', 'OpenCode')}`) });
     expect(screen.queryByTestId('refusal-choose-model')).toBeNull();
     expect(screen.queryByTestId('refusal-continue-new')).toBeNull();
   });

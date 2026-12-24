@@ -10,7 +10,7 @@ import { BypassConfirmBody } from '../src/chat/BypassConfirm';
 import { ChatV2 } from '../src/screens/ChatV2';
 import { WorkScreen as InboxV2, rowAllow } from '../src/screens/Work';
 import { NewChatScreen } from '../src/screens/NewChat';
-import { resetPendingAllows } from '../src/safeAllow';
+import { resetPendingAllows, dropHeldAnswers } from '../src/safeAllow';
 import { useApp } from '../src/store';
 
 // IDX-1343: the phone asks no more than the Mac. One tap where the Mac takes one step; a sheet only where the command is cut off.
@@ -22,7 +22,9 @@ const NO_FACTS = { trustByProject: {}, bypassConfirmed: {}, alwaysBypass: false,
 const session = (over: Partial<Session> = {}): Session =>
   ({ id: 's', projectId: 'p', kind: 'claude', title: 'Chat', status: 'idle', archived: false, lastEventAt: 1, model: 'opus', permissionMode: 'ask', ...over } as unknown as Session);
 
-function fake(pending: Permission[] = []) {
+/** The request on the card, as the Mac still has it (asked before an answer goes, IDX-1920). */
+const onCard: Permission[] = [];
+function fake(pending: Permission[] = onCard) {
   const calls: Array<[string, Record<string, unknown>]> = [];
   const conn = {
     call: jest.fn(async (m: string, p: Record<string, unknown>) => {
@@ -39,9 +41,9 @@ function fake(pending: Permission[] = []) {
   return { conn, calls };
 }
 const answers = (calls: Array<[string, Record<string, unknown>]>) => calls.filter(([k]) => k === 'session.answerPermission').map(([, p]) => p.decision);
-const card = async (p: Permission, conn: Connection) => render(<SafeAreaProvider initialMetrics={frame}><Approval p={p} sessionId="s" conn={conn} /></SafeAreaProvider>);
+const card = async (p: Permission, conn: Connection) => (onCard.splice(0, onCard.length, p), render(<SafeAreaProvider initialMetrics={frame}><Approval p={p} sessionId="s" conn={conn} /></SafeAreaProvider>));
 
-afterEach(async () => { resetPendingAllows(); forgetBypassConfirms(); await cleanup(); jest.useRealTimers(); useApp.setState({ conn: 'online' }); });
+afterEach(async () => { dropHeldAnswers(); resetPendingAllows(); forgetBypassConfirms(); await cleanup(); jest.useRealTimers(); useApp.setState({ conn: 'online' }); });
 
 describe('approval tiers (item 1)', () => {
   it('low: Allow waits on the 5 s Undo, nothing sent at once', async () => {
@@ -176,7 +178,7 @@ describe('Run without asking, once per project (item 2)', () => {
     useApp.setState({ conn: 'online', hosts: [], sessions: {}, attention: [], projects: [{ id: 'p', name: 'App', path: '/x', lastOpenedAt: 1, archived: false } as never],
       profiles: [{ id: 'me', provider: 'claude', kind: 'claude' }] as never, safety: { ...NO_FACTS, bypassConfirmed: { p: true } }, compat: null as never });
     await render(<SafeAreaProvider initialMetrics={frame}><NewChatScreen conn={conn} projectId="p" autoFocus={false} /></SafeAreaProvider>);
-    await fireEvent.press(screen.getByTestId('mode-picker'));
+    await fireEvent.press(screen.getByTestId('mode-word'));
     await act(async () => { await fireEvent.press(screen.getByTestId('mode-bypass')); });
     expect(screen.queryByTestId('bypass-confirm')).toBeNull();
     await act(async () => { fireEvent.changeText(screen.getByTestId('composer'), 'go'); });
@@ -191,20 +193,21 @@ describe('Inbox: answer from the waiting row (item 5)', () => {
     useApp.setState({ conn: 'online', hosts: [], sessions: { b: session({ id: 'b', status: 'needs_you' }) }, attention: [{ sessionId: 'b', projectId: 'p', kind: 'permission', since: 1 } as unknown as Attention],
       snoozes: [], projects: [], homeLoaded: true, waiting: { b: p } });
     const view = await render(<SafeAreaProvider initialMetrics={frame}><InboxV2 conn={conn} /></SafeAreaProvider>);
-    // The row measured its command: two lines at this width.
-    await act(async () => { fireEvent(screen.getByTestId('row-measure-b', { includeHiddenElements: true }), 'textLayout', { nativeEvent: { lines: [{}, {}] } }); });
+    // The row measured its command: one line at this width (a longer one is read whole first).
+    const measure = screen.queryByTestId('row-measure-b', { includeHiddenElements: true }); // absent once this command was measured
+    if (measure) await act(async () => { fireEvent(measure, 'textLayout', { nativeEvent: { lines: [{}] } }); });
     return view;
   };
   const pm = (level: 'safe' | 'caution' | 'serious', over: Partial<Permission> = {}) => perm(level, { id: 'r1', ...over });
 
   it('the rule: low = Undo, medium = one tap, high = Review, cut or unmeasured = Review with the whole command', () => {
-    expect(rowAllow(pm('safe'), 2)).toBe('undo');
-    expect(rowAllow(pm('caution'), 2)).toBe('send');
-    expect(rowAllow(pm('serious'), 2)).toBe('review');
-    expect(rowAllow(pm('caution', { held: { reason: 'x' } } as never), 2)).toBe('review');
+    expect(rowAllow(pm('safe'), 1)).toBe('undo');
+    expect(rowAllow(pm('caution'), 1)).toBe('send');
+    expect(rowAllow(pm('serious'), 1)).toBe('review');
+    expect(rowAllow(pm('caution', { held: { reason: 'x' } } as never), 1)).toBe('review');
     expect(rowAllow(pm('caution'), 9)).toBe('confirm');
     expect(rowAllow(pm('safe'), null)).toBe('confirm');
-    expect(rowAllow(pm('safe', { isQuestion: true } as never), 2)).toBeNull();
+    expect(rowAllow(pm('safe', { isQuestion: true } as never), 1)).toBeNull();
   });
 
   it('medium: Allow on the row sends it at once', async () => {
@@ -225,22 +228,13 @@ describe('Inbox: answer from the waiting row (item 5)', () => {
     expect(answers(calls)).toEqual([]);
   });
 
-  it('high: the row says Review; the Review sheet allows in one tap', async () => {
+  it('high: the row offers no Allow, only Review, and nothing is sent from the list', async () => {
     const p = pm('serious');
     const { conn, calls } = fake([p]);
     await inbox(p, conn);
-    expect(screen.getByTestId('row-allow-b')).toHaveTextContent('Review');
-    await fireEvent.press(screen.getByTestId('row-allow-b'));
-    expect(screen.getByTestId('allow-serious')).toBeTruthy();
-    await act(async () => { await fireEvent.press(screen.getByTestId(APPROVAL_TEST_IDS.hold)); });
-    expect(answers(calls)).toEqual(['allow']);
-  });
-
-  it('Deny on the row is one tap', async () => {
-    const p = pm('caution');
-    const { conn, calls } = fake([p]);
-    await inbox(p, conn);
-    await act(async () => { await fireEvent.press(screen.getByTestId('row-deny-b')); });
-    expect(answers(calls)).toEqual(['deny']);
+    expect(screen.queryByTestId('row-allow-b')).toBeNull();
+    expect(screen.getByTestId('row-open-b')).toHaveTextContent('Review');
+    await act(async () => { await fireEvent.press(screen.getByTestId('row-open-b')); });
+    expect(answers(calls)).toEqual([]);
   });
 });

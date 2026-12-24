@@ -223,8 +223,8 @@ describe('IDX-1520 first send, host: a project with "a copy per chat" on', () =>
     await expect(e.sessions.send(s.id, { text: 'hi' })).rejects.toThrow(/own copy of the project could not be made/);
     await expect(e.sessions.send(s.id, { text: 'hi' })).rejects.toThrow(/own copy of the project could not be made/);
     expect(started(e, s.id)).toEqual([]);
-    // After a host restart the in-memory mark is gone; the stored failure still blocks.
-    (e.sessions as unknown as { copyPending: Map<string, unknown> }).copyPending.clear();
+    // Even with the mark for a copy still to be made gone, the stored failure blocks.
+    (e.sessions as unknown as { copyPending: { delete(id: string): void } }).copyPending.delete(s.id);
     await expect(e.sessions.resume(s.id)).resolves.toMatchObject({ status: 'error' });
     expect(started(e, s.id)).toEqual([]);
   });

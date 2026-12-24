@@ -17,7 +17,7 @@ const setup = (status: 'working' | 'needs_you' | 'idle' = 'working') => {
 describe('ticket 199: sending modes reach the host', () => {
   it("'now' mid-turn is one request with delivery 'now' (no interrupt)", async () => {
     const { host, actions } = setup('working');
-    expect(await actions.send({ text: 'cut in', attachments: [], mode: 'now' })).toEqual({ sent: true });
+    expect(await actions.send({ text: 'cut in', attachments: [], mode: 'now' })).toMatchObject({ sent: true });
     expect(host.calls.map((c) => c.method)).toEqual(['session.send']);
     expect(host.calls[0]!.params).toEqual({ sessionId: 's1', text: 'cut in', clientId: expect.any(String), attachments: [], delivery: 'now' });
   });

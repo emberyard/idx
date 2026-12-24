@@ -6,6 +6,7 @@ import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import type { Message, Session } from '@idx/protocol/schemas';
 import { ChatV2 } from '../src/screens/ChatV2';
 import { useApp } from '../src/store';
+import { setDraft } from '../src/drafts';
 
 /** IDX-1828 N12: a message the Mac has queued can be taken back (Edit) or dropped (Remove) with `session.cancelQueued`. */
 const frame = { frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } };
@@ -28,7 +29,7 @@ const setup = (cancelled: boolean | 'throw') => {
 const view = async (conn: Connection) => render(<SafeAreaProvider initialMetrics={frame}><ChatV2 id="s" conn={conn} /></SafeAreaProvider>);
 
 describe('queued message Edit and Remove (N12)', () => {
-  afterEach(async () => { await cleanup(); });
+  afterEach(async () => { await cleanup(); setDraft('s', ''); }); // the box keeps its words across screens
 
   it('Remove calls session.cancelQueued with the message id', async () => {
     const { conn, calls } = setup(true);

@@ -76,11 +76,15 @@ describe('ticket 1867: a failed daily backup', () => {
     const db = openDatabase(join(dir, 'idx.db'));
     const failed = vi.fn();
     const svc = new BackupService({ db, dataDir: dir, now: () => 1_700_000_000_000, log: () => undefined, onWriteFailed: failed });
+    // The quiet-file clone (IDX-1902) takes no space, so a full disk is only met on the page-by-page copy: force that path.
+    const pragma = db.pragma.bind(db);
+    const busy = vi.spyOn(db, 'pragma').mockImplementation((sql, opts) => (sql.startsWith('wal_checkpoint') ? [{ busy: 1 }] : pragma(sql, opts)));
     const spy = vi.spyOn(db, 'backup').mockRejectedValue(full('ENOSPC'));
     expect(await svc.dailyIfDue()).toBeNull();
     expect(svc.status().dailyFailed?.message).toContain('ENOSPC');
     expect(failed).toHaveBeenCalled();
     spy.mockRestore();
+    busy.mockRestore();
     await svc.backupNow();
     expect(svc.status().dailyFailed).toBeNull();
     await svc.stop();

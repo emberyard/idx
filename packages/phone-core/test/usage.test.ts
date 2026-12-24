@@ -44,7 +44,8 @@ describe('usageView (IDX-747 P6, IDX-1529: through the desktop limit view)', () 
 
   it('with the full reading, an old window says its own age even when another window is fresh', () => {
     const u = { enabled: true, accounts: [acct('Personal', [{ id: 'seven_day', percent: 81 }, { id: 'five_hour', percent: 12 }], NOW)] };
-    const full: AccountUsage[] = [{ accountId: 'p1', updatedAt: NOW, windows: [{ id: 'seven_day', percent: 81, at: NOW - 40 * 60_000 }, { id: 'five_hour', percent: 12, at: NOW }] }];
+    // A reading with no reset time that is this old says nothing (ticket 1864), so these carry one.
+    const full: AccountUsage[] = [{ accountId: 'p1', updatedAt: NOW, windows: [{ id: 'seven_day', percent: 81, at: NOW - 40 * 60_000, resetsAt: NOW + 86_400_000 }, { id: 'five_hour', percent: 12, at: NOW }] }];
     const [a] = usageView(u, NOW, { profiles: [profile('p1', 'Personal')], usage: full });
     expect(a!.windows.find((w) => w.id === 'seven_day')!.age).toBe('as of 40 min ago');
     expect(a!.windows.find((w) => w.id === 'five_hour')!.age).toBeNull();

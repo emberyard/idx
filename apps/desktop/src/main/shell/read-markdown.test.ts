@@ -10,10 +10,10 @@ describe('IDX-917 readMarkdown (markdown notes outside a project)', () => {
   beforeAll(async () => {
     dir = await mkdtemp(join(tmpdir(), 'idx-md-'));
     await writeFile(join(dir, 'note.md'), '# Hello\n');
-    await writeFile(join(dir, 'secret.txt'), 'nope');
+    await writeFile(join(dir, 'secret.key'), 'nope');
     await writeFile(join(dir, 'big.md'), 'x'.repeat(FILES.readMaxBytes + 1));
     await mkdir(join(dir, 'folder.md'));
-    await symlink(join(dir, 'secret.txt'), join(dir, 'link.md'));
+    await symlink(join(dir, 'secret.key'), join(dir, 'link.md'));
     await symlink(join(dir, 'note.md'), join(dir, 'ok.md'));
   });
   afterAll(async () => { await rm(dir, { recursive: true, force: true }); });
@@ -22,7 +22,7 @@ describe('IDX-917 readMarkdown (markdown notes outside a project)', () => {
     expect(await readMarkdown(join(dir, 'note.md'))).toEqual({ kind: 'text', text: '# Hello\n' });
   });
   it('refuses other extensions, folders, missing and relative paths', async () => {
-    expect(await readMarkdown(join(dir, 'secret.txt'))).toBeNull();
+    expect(await readMarkdown(join(dir, 'secret.key'))).toBeNull();
     expect(await readMarkdown(join(dir, 'folder.md'))).toBeNull();
     expect(await readMarkdown(join(dir, 'missing.md'))).toBeNull();
     expect(await readMarkdown('note.md')).toBeNull();
