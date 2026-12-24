@@ -1082,8 +1082,12 @@ async function main(): Promise<void> {
   const armedRestart = createArmedRestart({
     status: () => installer.getStatus(),
     canInstall: () => installer.canInstall(),
-    // What a repeating job holds is never waited for; a one-off one is, because the restart would lose it.
-    working: async () => [...(await host.activeChatLabels({ oneOff: true })), ...(await host.dueScheduleTitles({ oneOff: true }))],
+    // Everything the restart question would name. A repeating app schedule is stored and runs after the restart, so only one-off ones count.
+    working: async () => [
+      ...(await host.activeChatLabels({ scheduled: true })),
+      ...(await host.commandTitles()).map(C.QUIT_GUARD.commandRow),
+      ...(await host.dueScheduleTitles({ oneOff: true })).map(C.QUIT_GUARD.dueRow),
+    ],
     inUse: () => BrowserWindow.getFocusedWindow() !== null && powerMonitor.getSystemIdleTime() < C.UPDATE_ARMED_QUIET_S,
     install: (opts) => installer.install(opts),
     changed: () => { windows.broadcast(IPC.updateStatus, armedRestart.mark(installer.getStatus())); },

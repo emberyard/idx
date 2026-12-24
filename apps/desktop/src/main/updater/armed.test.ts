@@ -23,8 +23,10 @@ describe('IDX-1958: "When they finish" is held in main', () => {
     const { s, install, armed } = setup();
     armed.set(true);
     await vi.advanceTimersByTimeAsync(3000);
+    expect(armed.mark(s.status)).toMatchObject({ why: 'Waiting for a chat (working).' });
     s.busy = null;
     await vi.advanceTimersByTimeAsync(6000);
+    expect(armed.mark(s.status)).toMatchObject({ why: 'Could not check what is running. Trying again.' });
     s.busy = [];
     s.status = { phase: 'downloading', version: '3', percent: 1 };
     await vi.advanceTimersByTimeAsync(6000);

@@ -86,7 +86,9 @@ export interface HostApi {
   sessionTitles(): Promise<Record<string, string>>;
   /** Ticket 385: labels of chats working or waiting on the user, for the quit guard. */
   /** `scheduled` (IDX-1885): also name chats that only hold a scheduled job. The quit and restart dialogs ask for it. */
-  activeChatLabels(opts?: { scheduled?: boolean; oneOff?: boolean }): Promise<string[]>;
+  activeChatLabels(opts?: { scheduled?: boolean }): Promise<string[]>;
+  /** IDX-1958: terminal and "!" commands a restart would end (`restart.preview`). */
+  commandTitles(): Promise<string[]>;
   /** IDX-1958: titles of the app's own schedules due soon; `oneOff` = only the ones that run once. */
   dueScheduleTitles(opts?: { oneOff?: boolean }): Promise<string[]>;
   /** ticket 1863: of the tracked background jobs, how many a restart would cut (detached ones keep running). */
@@ -496,7 +498,12 @@ export class HostConnection implements HostApi {
     const items = answer['items'] as ScheduleItem[];
     return dueSchedules(items, Date.now()).filter((i) => opts.oneOff !== true || i.cadence.kind === 'once').map((i) => scheduleTitle(i.prompt));
   }
-  async activeChatLabels(opts: { scheduled?: boolean; oneOff?: boolean } = {}): Promise<string[]> {
+  async commandTitles(): Promise<string[]> {
+    const r = await this.call('restart.preview', {});
+    if (!isObj(r) || !Array.isArray(r['commands'])) throw new Error('restart.preview gave no list');
+    return r['commands'].flatMap((c) => (isObj(c) && typeof c['command'] === 'string' ? [c['command']] : []));
+  }
+  async activeChatLabels(opts: { scheduled?: boolean } = {}): Promise<string[]> {
     const rows = listFrom(await this.call('session.list', {}), 'sessions');
     const run = await this.call('running.list', {});
     if (!isObj(run) || !Array.isArray(run['items'])) throw new Error('running.list gave no list');
@@ -521,14 +528,11 @@ export class HostConnection implements HostApi {
       }
     }
     // IDX-1885: a chat that only waits for a scheduled job loses it too (the job runs inside the agent a quit stops).
-    if (opts.scheduled === true || opts.oneOff === true) {
+    if (opts.scheduled === true) {
       const answer = await this.call('schedule.list', {});
       if (!isObj(answer) || !Array.isArray(answer['items'])) throw new Error('schedule.list gave no list');
       for (const i of answer['items']) {
         if (!isObj(i) || typeof i['sessionId'] !== 'string' || listed.has(i['sessionId'])) continue;
-        // IDX-1958: "When they finish" waits for a one-time job only; a repeating one never finishes, and a wake-up is how a loop repeats.
-        const job = i['job'];
-        if (opts.scheduled !== true && !(isObj(job) && job['kind'] === 'cron' && job['recurring'] === false)) continue;
         listed.add(i['sessionId']);
         labels.push(`${titles.get(i['sessionId']) ?? DEFAULT_SESSION_TITLE} (${QUIT_GUARD.stateScheduled})`);
       }

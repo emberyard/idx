@@ -387,8 +387,11 @@ export const UPDATE_READY = {
   nothing: 'Nothing is running.',
   restartNow: 'Restart now',
   whenFinish: 'When they finish',
-  /** IDX-1958: the wish is held and nothing runs: a one-time job is due, or the person is typing. */
+  /** IDX-1958: the wish is held and nothing is left to wait for: the person is typing. */
   quiet: 'Restarts at the next quiet moment.',
+  /** IDX-1958: what a held restart still waits for, named. Restart now lists all of it. */
+  held: (what: readonly string[]): string => `Waiting for ${what[0]}${what.length > 1 ? ` and ${what.length - 1} more` : ''}.`,
+  cannotCheck: 'Could not check what is running. Trying again.',
   /** IDX-1735: folds the card away; the footer icon brings it back. */
   later: 'Later',
   /** IDX-1735: local-storage key holding the build the person put off (this window's prefs). */
@@ -436,6 +439,8 @@ export const QUIT_GUARD = {
   dueMessage: 'A scheduled job is due soon.',
   dueDetail: 'It runs only while the app is open.',
   dueRow: (title: string): string => `${title} (scheduled, due soon)`,
+  /** IDX-1958: a terminal or "!" command a held restart waits for; a long one is cut to `commandMax` characters. */
+  commandRow: (command: string): string => `${command.length > 40 ? `${command.slice(0, 40)}\u2026` : command} (terminal command)`,
   unknownMessage: 'IDX could not check whether chats are running.',
   unknownDetail: 'A chat may be working or waiting for you. Quitting stops it midway.',
   /** IDX-1644: a chat that is idle but still has helpers or background jobs running; a quit or restart cuts them. */

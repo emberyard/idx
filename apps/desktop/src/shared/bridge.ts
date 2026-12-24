@@ -237,7 +237,7 @@ export type UpdateStatus =
    */
   /** `notes`: the update's one or two headline changes (from its release notes), shown before restarting. */
   /** `applyError` (IDX-1363, Nightly): Restart was clicked but the update did not install; plain-words reason, offer "Try again". */
-  | { phase: 'ready'; version: string; skipped?: boolean; checking?: boolean; checkedAt?: number; error?: string; failedAt?: number; notes?: string[]; applyError?: string; /** ticket 1863: the new files are already in place; this run is the older build. */ restartOnly?: boolean; /** IDX-1838: this restart leaves the working chats running, so nothing is asked about them. */ keepsChats?: boolean; /** IDX-1958: "When they finish" was chosen; main restarts by itself. */ waiting?: boolean }
+  | { phase: 'ready'; version: string; skipped?: boolean; checking?: boolean; checkedAt?: number; error?: string; failedAt?: number; notes?: string[]; applyError?: string; /** ticket 1863: the new files are already in place; this run is the older build. */ restartOnly?: boolean; /** IDX-1838: this restart leaves the working chats running, so nothing is asked about them. */ keepsChats?: boolean; /** IDX-1958: "When they finish" was chosen; main restarts by itself. */ waiting?: boolean; /** IDX-1958: what it still waits for, in words. */ why?: string }
   | { phase: 'installing'; version: string }
   /** `version`: the update whose download failed (Retry checks again). */
   | { phase: 'error'; message: string; version?: string; failedAt?: number };
