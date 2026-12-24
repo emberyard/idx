@@ -118,7 +118,8 @@ import { BYPASS_HELD } from '@idx/protocol/config-bypass';
 import { EMAIL } from '@idx/protocol/config-email';
 import type { BypassNotice } from '@idx/protocol/bypass-policy';
 import { RestartService } from './restart-service.js';
-import { mayAutoContinue } from './restart-resume.js';
+import { mayAutoContinue, stoppedByUser } from './restart-resume.js';
+import { ORCHESTRATION } from '@idx/protocol/config-orchestration';
 import { isStale, next, NO_TURN, type TurnEvent, type TurnFacts, type TurnOrigin, type TurnState } from './turn-state.js';
 import type { MetricsService } from '../metrics/metrics-service.js';
 import type { UsageLedger } from '../usage/usage-ledger.js';
@@ -1458,7 +1459,7 @@ export class SessionService {
    * ticket 1874: a person's message (a window, a phone, or any sender that names it) is written down before anything is awaited, and the same
    * `clientId` again gets the first answer, never a second turn. `from` = the window's connection; `replaces` = queued rows sent again here.
    */
-  async send(id: string, input: HostSendInput, opts: { from?: number | undefined; replaces?: readonly string[] | undefined } = {}): Promise<{ messageId: string; saved?: false }> {
+  async send(id: string, input: HostSendInput, opts: { from?: number | undefined; replaces?: readonly string[] | undefined; /** ticket 1889: for the agent only, never shown (put after the text for a CLI that takes no hidden context). */ context?: string | undefined } = {}): Promise<{ messageId: string; saved?: false }> {
     this.get(id);
     const record = this.personNext.has(id) || input.clientId !== undefined || input.via === 'phone' || opts.replaces !== undefined;
     let ran = false;
@@ -1468,13 +1469,13 @@ export class SessionService {
       ran = true;
       // IDX-1883: owed before the send, so a turn that starts (or ends) inside it is counted; a send that fails owes nothing.
       if (person) this.deps.finish?.owe(id);
-      return this.deliver(id, input).catch((err: unknown) => { if (person) this.deps.finish?.forget(id); throw err; });
+      return this.deliver(id, input, opts.context).catch((err: unknown) => { if (person) this.deps.finish?.forget(id); throw err; });
     });
     if (!ran) this.personNext.delete(id);
     return sent;
   }
 
-  private async deliver(id: string, input: HostSendInput): Promise<{ messageId: string; saved?: false }> {
+  private async deliver(id: string, input: HostSendInput, extra?: string): Promise<{ messageId: string; saved?: false }> {
     const session = this.get(id);
     const byPerson = this.personNext.delete(id);
     // IDX-1587: the turn is the person's only while every message in it is the person's. A message from a window starts (or joins) a person turn;
@@ -1535,7 +1536,7 @@ export class SessionService {
     const queuesItself = driver.queuesMidTurn === true;
     const waiting = busy || this.handing.has(id) || this.dispatching.has(id) || (!this.noteAhead.has(id) && this.store.outboxQueued(id, 'host').length > 0);
     if (driver.midTurnInput !== true && delivery === 'now' && waiting && isSendingKind(session.kind)) throw conflict(sendingCopy(session.kind).nowRefused);
-    if (driver.midTurnInput !== true && !queuesItself && delivery !== 'redirect' && waiting) return this.holdMessage(id, input);
+    if (driver.midTurnInput !== true && !queuesItself && delivery !== 'redirect' && waiting) return this.holdMessage(id, extra ? { ...input, text: `${input.text}\n\n${extra}` } : input);
     const redirecting = delivery === 'redirect' && driver.midTurnInput !== true && busy;
     if (redirecting) this.holdDispatch.add(id);
     try {
@@ -1561,8 +1562,8 @@ export class SessionService {
       const masterText = first && session.kind !== 'claude' && driver.acceptsContext === true ? this.deps.master?.restrictionFor(id)?.instructions : undefined;
       // IDX-1608: the brief of a fresh start goes first, once, hidden (the chat shows only what the person typed; the divider row shows the brief).
       const freshBrief = this.deps.fresh?.takeBrief(id);
-      const context = [whereText, freshBrief?.text, masterText, rulesText, memText, measured, shellContext?.text, noteInContext ? note.text : undefined].filter((t): t is string => t !== undefined && t !== '').join('\n\n');
-      const toSend = toSendInput(input);
+      const context = [whereText, freshBrief?.text, masterText, rulesText, memText, measured, shellContext?.text, noteInContext ? note.text : undefined, driver.acceptsContext === true ? extra : undefined].filter((t): t is string => t !== undefined && t !== '').join('\n\n');
+      const toSend = toSendInput(extra && driver.acceptsContext !== true ? { ...input, text: `${input.text}\n\n${extra}` } : input);
       this.handing.add(id);
       const sent = await this.records.handOver(() => driver.send({ ...(note !== null && !noteInContext ? { ...toSend, text: `${note.text}\n\n${toSend.text}` } : toSend), ...(context !== '' ? { context } : {}) }));
       if (note !== null) this.noteSpent(id, sent.messageId, note.text, noteInContext ? undefined : toSend.text);
@@ -2324,6 +2325,8 @@ export class SessionService {
       // Ticket 1382 (review K-1): the Stop survives a quit/crash before the turn's end is written, so a restart never carries this chat on.
       this.store.ledgerSet(`${RESTART_RESUME.ledger.stopPrefix}${id}`, String(this.deps.now()));
     }
+    // ticket 1889: a Stop while the turn waits on the person is a stop too (nothing may start this chat again on its own).
+    if (!redirect && session.status === 'needs_you') this.store.ledgerSet(`${RESTART_RESUME.ledger.stopPrefix}${id}`, String(this.deps.now()));
     // IDX-839: a Stop is a real stop from every caller (the phone and a chat's tools call this directly, not `takeQueued`): what IDX itself
     // holds for an agent that cannot read a message mid-turn pauses in the chat instead of being sent the moment the turn ends.
     if (!redirect) this.returnHeld(id, SENDING.returned.stopped);
@@ -4300,6 +4303,7 @@ export class SessionService {
     this.get(id);
     // IDX-1866: Stop chat pauses every waiting message, before the first wait, so nothing held can be sent on its own.
     if (opts.force) this.returnForStop(id);
+    if (opts.force) this.store.ledgerSet(`${RESTART_RESUME.ledger.stopPrefix}${id}`, String(this.deps.now())); // ticket 1889: the person stopped this chat
     await this.shellRuns.stopSession(id); // IDX-357: closing the chat ends the `!` commands it started
     if (opts.force) this.returnForStop(id); // what was sent while the commands ended
     if (!this.live.has(id)) return { stopped: false, reason: 'not running' };
@@ -4518,6 +4522,21 @@ export class SessionService {
     } catch (err) {
       this.deps.log(`session ${sessionId}: could not update saved model ids`, err);
     }
+  }
+
+  /**
+   * ticket 1889: may the app send this lead chat a message of its own now? `never`: the person stopped or archived it (or it is gone, or is a
+   * terminal). `busy`: a turn, a question, an error, a restart mark or a start in progress; asked again later.
+   */
+  leadState(id: string): 'idle' | 'busy' | 'never' {
+    const s = this.store.getSession(id);
+    if (!s || s.archived || s.kind === 'shell' || this.isAntigravity(id)) return 'never';
+    if (this.store.ledgerGet(`${RESTART_RESUME.ledger.stopPrefix}${id}`) !== undefined) return 'never';
+    // The workers' own cards are written into this chat after a Stop: they are not what the chat last did.
+    if (stoppedByUser(this.messages(id, { limit: ORCHESTRATION.scan.result }).messages.filter((m) => !/^(child-result|worker-needs):/.test(m.id)))) return 'never';
+    const free = (s.status === 'idle' || s.status === 'done') && !s.handoff && s.restartInterrupt === undefined && !this.agentOffFor(s)
+      && !this.launching.has(id) && !this.resuming.has(id) && !this.handing.has(id) && this.store.outboxQueued(id, 'host').length === 0;
+    return free ? 'idle' : 'busy';
   }
 
   /** Ticket 1384: the chat's agent is known to be missing or broken on this Mac (an added ACP agent is not looked at here). */

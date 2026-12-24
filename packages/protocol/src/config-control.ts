@@ -293,6 +293,7 @@ export const CONTROL_SETTINGS: Readonly<Record<string, SettingRow>> = {
   mcpOrchestrate: { access: 'hidden', default: CONTROL_GROUPS.orchestrate.default, help: '' },
   /** How many workers one chat runs at once. Hidden from agents so a chat cannot raise its own cap. */
   workersAtOnce: { access: 'hidden', default: LEAD.capDefault, help: '' },
+  tellLeadAboutWorkers: { access: 'person', why: 'spend', default: true, help: 'Send an idle lead chat one message when its workers finish, fail or ask. Uses tokens.' },
   // IDX-920: Past chats. A CLI never turns its own access to past chats on or off.
   recallIndex: { access: 'hidden', default: true, help: '' },
   recallTools: { access: 'hidden', default: true, help: '' },

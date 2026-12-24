@@ -1573,6 +1573,8 @@ export const HostSettings = z.object({
   mcpOrchestrate: z.boolean().optional(),
   /** How many workers one chat runs at once. Absent = the default. */
   workersAtOnce: z.number().int().min(LEAD.capMin).max(LEAD.capMax).optional(),
+  /** ticket 1889: tell an idle lead chat when its workers end or ask. It costs tokens. Absent = on. */
+  tellLeadAboutWorkers: z.boolean().optional(),
   /** IDX-1271: Suggest memories (on by default; the person keeps or dismisses each). */
   mcpProposeMemory: z.boolean().optional(),
   /** IDX-920: Settings > Data, the past-chats index (absent = on), and Settings > Connections, its two read-only tools for chats (absent = on). */
