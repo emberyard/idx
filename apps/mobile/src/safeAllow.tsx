@@ -229,6 +229,8 @@ export function resetPendingAllows(): void {
   writeAnswers();
   store.dropAll();
   queue.dropAll();
+  lingering.clear();
+  cancelArmed();
   pressed.clear();
   failure = null;
   sender = () => undefined;

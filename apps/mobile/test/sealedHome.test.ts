@@ -154,7 +154,7 @@ describe('a binary with the native parts', () => {
     globalThis.fetch = jest.fn(async (url: unknown, init?: RequestInit) => { asked.push({ url: String(url), headers: init?.headers }); throw new Error('offline'); }) as typeof fetch;
     const c = connect(host({ link: LINK, addresses: ['http://mac.local:47624', ts] }));
     const probe = (c as unknown as { probePaired: () => Promise<boolean> }).probePaired;
-    await expect(probe()).rejects.toThrow('unreachable');
+    await expect(probe()).resolves.toBe(true); // no answer is not "removed" (ticket 1899)
     // Only the encrypted address is asked with the token; a plain address at most gets the public, token-free probe (for the hint).
     expect(asked.filter((a) => a.headers !== undefined).map((a) => a.url)).toEqual([`${ts}/`]);
     expect(asked.filter((a) => a.url.startsWith('http://')).every((a) => a.headers === undefined && a.url.endsWith(PHONE_COMPAT.infoPath))).toBe(true);
@@ -183,7 +183,7 @@ describe('a binary with the native parts', () => {
     }) as typeof fetch;
     const c = connect(host({ link: LINK }));
     const probe = (c as unknown as { probePaired: () => Promise<boolean> }).probePaired;
-    await expect(probe()).rejects.toThrow('unreachable');
+    await expect(probe()).resolves.toBe(true); // no answer is not "removed" (ticket 1899)
     for (let i = 0; i < 5 && !useApp.getState().sealedStranded; i += 1) await new Promise<void>((r) => { setTimeout(r, 0); });
     expect(useApp.getState().sealedStranded).toBe(true);
     expect(asked.filter((a) => a.url.startsWith('http://')).every((a) => a.headers === undefined)).toBe(true);
