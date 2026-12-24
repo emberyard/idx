@@ -2,6 +2,7 @@ import { CHAT_FORK, CHAT_MEMORY, RECAP } from '@idx/protocol/config';
 import { CHAT_LINK, chatLinkMarkdown } from '@idx/protocol/config-chat-links';
 import type { ContextEntry, ForkPack, Message } from '@idx/protocol/schemas';
 import { cut } from './context-extract.js';
+import { hideSecrets } from '@idx/protocol/secret-mask';
 
 /*
  * IDX-460 A3: the hand-off pack for "Fork to another CLI". Pure. Built only from the chat's memory record (each line keeps its source
@@ -9,7 +10,7 @@ import { cut } from './context-extract.js';
  * the newest turns as fit in `budget` (oldest of those first). The record and the heading always fit before any turn is added.
  */
 
-const textOf = (m: Message): string => m.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n').trim();
+const textOf = (m: Message): string => m.parts.flatMap((p) => (p.type === 'text' ? [hideSecrets(p.text)] : [])).join('\n').trim();
 const PICS = CHAT_FORK.copy.pack.pictures;
 const len = (s: string): number => Array.from(s).length;
 
@@ -187,5 +188,6 @@ export function buildForkPack(p: PackInput): ForkPack {
     const tail = `## ${P.turns}\n${omitBlock}${omitBlock && picked.length > 0 ? '\n' : ''}${picked.join('\n')}\n${P.next}`;
     text = len(text) + len(tail) <= budget ? `${text}${tail}` : text;
   } else text = `${text}${P.next}`;
+  text = hideSecrets(text); // ticket 1909: a hand-off goes to another agent
   return { chatId: p.chatId, text, chars: len(text), budget, entries, turns: picked.length, omittedTurns: omitted, transcriptPath: p.transcriptPath };
 }

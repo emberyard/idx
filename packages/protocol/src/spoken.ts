@@ -1,5 +1,6 @@
 import { plainChatText } from './config-chat-links.js';
 import { PHONE_REMOTE } from './config.js';
+import { hideSecrets } from './secret-mask.js';
 
 const S = PHONE_REMOTE.results.spoken;
 const ABBREV = new Set(S.abbreviations);
@@ -10,7 +11,7 @@ const ABBREV = new Set(S.abbreviations);
  */
 export function plainText(markdown: string): string {
   // IDX-1884: a named chat is its name (with the id written after its link gone too), before links are reduced to their words.
-  const noBlocks = plainChatText(markdown).replace(/(^|\n)\s*(```|~~~)[\s\S]*?(\n\s*\2[^\n]*|$)/g, '\n');
+  const noBlocks = plainChatText(hideSecrets(markdown)).replace(/(^|\n)\s*(```|~~~)[\s\S]*?(\n\s*\2[^\n]*|$)/g, '\n');
   const lines: string[] = [];
   for (const raw of noBlocks.split('\n')) {
     const line = raw.trim();

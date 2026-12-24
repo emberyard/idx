@@ -110,7 +110,7 @@ const WORDS: Readonly<Record<string, string>> = {
   stopWithSingleEsc: 'interrupt escape cancel', usageTracking: 'usage ledger tokens cost time record', usageArchiveCapGb: 'archive size limit chat files gb disk', usageSignals: 'anonymous usage counts telemetry analytics privacy do not track', recallIndex: 'recall history other clis past chats',
   recallTools: 'recall history memory', sandboxCleanupDays: 'cleanup tidy sandboxes archive', tidyEmptyChats: 'blank cleanup archive',
   mcpReadTools: 'mcp server bridge tools control', jira: 'atlassian tickets', workingRulesEnabled: 'rules pack instructions', intelFilesEnabled: 'claude.md agents.md intel',
-  'action:backupNow': 'backup copy safety', 'action:removeAllData': 'uninstall delete everything', 'action:rebuildIndexes': 'search index rebuild',
+  'action:backupNow': 'backup copy safety', 'action:hideStoredPasswords': 'mask redact secret token key security privacy', 'action:removeAllData': 'uninstall delete everything', 'action:rebuildIndexes': 'search index rebuild',
   'action:forgetCliMemory': 'forget last model mode effort account remembered cli', 'action:detectAll': 'find clis path binary',
 };
 /**

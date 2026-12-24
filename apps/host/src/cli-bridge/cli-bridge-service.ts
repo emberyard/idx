@@ -30,6 +30,7 @@ import { isToolboxTool } from '@idx/protocol/toolbox';
 import { clip, ControlError, Idempotency, maskSecrets, RateLimiter, sameJson } from './guard.js';
 import { attachmentCandidates, cursorBilled, defaultStat, mentionsText, withFacts, type AttachmentRow, type StatFn } from './handoff.js';
 import { activityOf, limitOf, type CallerIdentity, type McpAudit, type MemoryItems } from './orchestrate.js';
+import { hideSecrets } from '@idx/protocol/secret-mask';
 
 type Json = boolean | number | string | null | Json[] | { [k: string]: Json };
 /** IDX-1716: what the bridge needs of the event feed (the host's EventFeed). */
@@ -762,7 +763,7 @@ export class CliBridge {
       const pending = (await rpc('session.messages', { id, limit: 1 }).catch(() => ({ pendingPermissions: [] }))).pendingPermissions.filter((p) => !p.resolvedAs);
       for (const p of pending) {
         const question = p.isQuestion === true || p.tool === 'AskUserQuestion';
-        const f = (v: unknown): Json => (typeof v === 'string' ? clip(v, L.approvalFieldChars) : null);
+        const f = (v: unknown): Json => (typeof v === 'string' ? clip(question ? v : hideSecrets(v, { card: true }), L.approvalFieldChars) : null);
         const input = (p.input && typeof p.input === 'object' ? p.input : {}) as Record<string, unknown>;
         rows.push({
           chatId: id, approvalId: p.id, kind: p.elicitation ? 'form' : question ? 'question' : 'approval', tool: p.tool, since: p.ts,
@@ -1458,7 +1459,7 @@ export class CliBridge {
         leadId: lead?.mainId ?? null, workerId: lead?.childId ?? null,
         ...(titles ? { title: clip(x.title, L.titleMaxChars) } : {}), ...linkOf(x.id, titles ? x.title : null),
         ...(run.leftover > 0 ? { leftoverJobs: run.leftover } : {}), ...(run.stale > 0 ? { staleJobs: run.stale } : {}),
-        ...(lastText ? { lastLine: clip(lastText.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join(' ').replace(/\s+/g, ' ').trim(), L.swarmLineChars) } : {}),
+        ...(lastText ? { lastLine: clip(hideSecrets(lastText.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join(' ')).replace(/\s+/g, ' ').trim(), L.swarmLineChars) } : {}),
       });
     }
     // Queued workers of this caller have no chat yet: one row each.
@@ -1860,7 +1861,7 @@ export class CliBridge {
     const from = typeof a.from === 'number' ? a.from : 0;
     const count = Math.min(typeof a.count === 'number' ? a.count : L.reviewStepsDefault, L.reviewStepsMax);
     const msgs = (await rpc('session.messages', { id: x.id, limit: L.reviewScanRows })).messages;
-    const one = (s: string): string => clip(s.replace(/\s+/g, ' ').trim(), L.reviewStepChars);
+    const one = (s: string): string => clip(hideSecrets(s).replace(/\s+/g, ' ').trim(), L.reviewStepChars);
     const steps: Data[] = [];
     for (const m of msgs) for (const p of m.parts) {
       if (p.type === 'text' && p.text.trim() !== '') steps.push({ at: m.ts, who: m.role === 'user' ? 'asked' : 'said', text: one(p.text) });

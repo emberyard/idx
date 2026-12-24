@@ -1,4 +1,4 @@
-import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { APPROVALS, DATA_PERMISSIONS, type ApprovalLevel } from '@idx/protocol/config';
 import { type Judgement, approvalForCommand, judgeTool, summarizeTool, worseLevel } from '@idx/protocol/approvals';
@@ -9,6 +9,7 @@ import { APPROVAL_CARD } from '@idx/protocol/config-approval-card';
 import { AWAY_ANSWER, awayAnswers, classifyWaiting, isAway, type AwayKind, type AwayPresence } from '@idx/protocol/config-away';
 import type { HostSettings, PermissionRisk } from '@idx/protocol/schemas';
 import { SHIP_HOLD_RULE, shipHoldReason } from '../git/ship-hold.js';
+import { hideSecrets, hideSecretsIn } from '@idx/protocol/secret-mask';
 import { SELF_KILL } from '@idx/protocol/config-self-kill';
 import { foldSelfKillNotices } from '@idx/protocol/self-kill';
 
@@ -200,9 +201,9 @@ export class ApprovalService {
       });
     }
     const input = typeof r.input === 'object' && r.input !== null ? r.input as Record<string, unknown> : {};
-    const command = typeof input.command === 'string' ? input.command : summarizeTool(r.tool, r.input);
+    const command = typeof input.command === 'string' ? hideSecrets(input.command) : summarizeTool(r.tool, r.input);
     // IDX-933: the agent's own reason for the step (Claude's Bash `description`), quoted in the email.
-    const why = typeof input.description === 'string' && input.description.trim() !== '' ? input.description.trim() : undefined;
+    const why = typeof input.description === 'string' && input.description.trim() !== '' ? hideSecrets(input.description.trim()) : undefined;
     try {
       this.d.ran?.({ id: r.id, ts: this.d.now(), sessionId, ...(info?.projectId === undefined ? {} : { projectId: info.projectId }), tool: r.tool, command, notices, ...(why ? { why } : {}) });
     } catch (err) { this.d.log(`bypass notice failed: ${String(err)}`); }
@@ -458,7 +459,8 @@ export class ApprovalService {
     this.d.allow(sessionId, id, APPROVAL_CARD.copy.rule.timeout(timeoutSec)).catch(() => { /* answered meanwhile */ });
   }
 
-  #record(e: ApprovalEntry): void {
+  #record(entry: ApprovalEntry): void {
+    const e = hideSecretsIn(entry); // ticket 1909: memory, the host log and approvals.jsonl
     this.#entries.set(e.id, e);
     if (this.#entries.size > APPROVALS.logMax * 2) {
       for (const k of [...this.#entries.keys()].slice(0, this.#entries.size - APPROVALS.logMax)) this.#entries.delete(k);
@@ -479,6 +481,32 @@ export class ApprovalService {
     } catch { /* unreadable log: start empty */ }
     // A request that was waiting when the host stopped is not waiting any more.
     for (const [k, e] of this.#entries) if (e.outcome === 'asked' || e.outcome === 'held') this.#entries.set(k, { ...e, outcome: e.level === 'serious' ? 'held' : 'asked' });
+  }
+
+  /**
+   * Ticket 1909, only from the person's own button: how many lines written before now hold a password, in `approvals.jsonl` and in memory.
+   * `write` hides them: the file is replaced whole (a copy beside it, then a rename); a line that does not parse stays as it is.
+   */
+  hideStored(write: boolean): number {
+    if (write) for (const [k, e] of this.#entries) this.#entries.set(k, hideSecretsIn(e));
+    const f = this.d.file;
+    if (!f || !existsSync(f)) return 0;
+    let n = 0;
+    const next = readFileSync(f, 'utf8').split('\n').map((line) => {
+      if (line === '') return line;
+      try {
+        const e = JSON.parse(line) as ApprovalEntry;
+        const h = hideSecretsIn(e);
+        if (h === e) return line;
+        n += 1;
+        return JSON.stringify(h);
+      } catch { return line; }
+    });
+    if (write && n > 0) {
+      writeFileSync(`${f}.tmp`, next.join('\n'), { mode: DATA_PERMISSIONS.fileMode });
+      renameSync(`${f}.tmp`, f);
+    }
+    return n;
   }
 
   /** IDX-739: drops a learned kind (key undefined = every kind of the project; projectId undefined = everything). */

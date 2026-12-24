@@ -251,6 +251,12 @@ export const RestartCutOff = z.object({ at: z.number().nullable(), items: z.arra
 export type RestartCutOff = z.infer<typeof RestartCutOff>;
 
 /** IDX-549: one backup of idx.db (a file in the backups folder). */
+/** Ticket 1909: one pass of Hide passwords in stored chats. `found` = places holding something; `hidden` = places changed so far. Counts only, never a text. */
+export const HideStoredState = z.object({
+  state: z.enum(['idle', 'counting', 'counted', 'hiding', 'done', 'stopped', 'failed']),
+  looked: z.number().int().nonnegative(), total: z.number().int().nonnegative(), found: z.number().int().nonnegative(), hidden: z.number().int().nonnegative(),
+});
+export type HideStoredState = z.infer<typeof HideStoredState>;
 export const BackupInfoSchema = z.object({
   name: z.string(), bytes: z.number().int().nonnegative(), createdAt: z.number(),
   reason: z.enum(['pre-migration', 'daily', 'manual', 'before-restore', 'maintenance', 'unknown']),
@@ -1326,6 +1332,11 @@ export const methods = {
   'db.status': { params: Empty, result: DbBackupStatus },
   /** IDX-549: Back up now. Takes a consistent copy while the app runs; resolves with the new backup. */
   'db.backupNow': { params: Empty, result: z.object({ backup: BackupInfoSchema }) },
+  /** Ticket 1909: Settings > Data > Hide passwords in stored chats: count first, then hide what was counted. Never started by the app or a chat. */
+  'hideStored.status': { params: Empty, result: HideStoredState },
+  'hideStored.count': { params: Empty, result: HideStoredState },
+  'hideStored.apply': { params: Empty, result: HideStoredState },
+  'hideStored.stop': { params: Empty, result: HideStoredState },
   /** IDX-549: how many backups to keep; null = Reset to the default. */
   'db.setBackupKeep': { params: z.object({
     keep: z.number().int().min(DB_SAFETY.keep.min).max(DB_SAFETY.keep.max).nullable(),

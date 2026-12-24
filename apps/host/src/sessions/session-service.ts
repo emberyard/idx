@@ -137,6 +137,8 @@ import type { MemoryDelivery } from '@idx/protocol/app-memory';
 import { copyWanted } from '@idx/protocol/config-worktree';
 import { ACCOUNT_REFUSED, AGENT_RUNS, JOB_FAILURE, CODE_MODE, AGENT_PRESENCE, AGENT_CHOICE_LABEL, SMART_TITLES, resolveSmartEngine, type SmartTitleEngine, ENV_PHONE_DEFAULT_OFF, APPROVALS, CLI_BRIDGE, TASK_ENDS, SCHEDULED_WORK, COMPACT_ROW, CONTEXT_MAP, MID_RUN, OBSERVABILITY, PERMISSIONS, PHONE_REMOTE, RESTART_RESUME, SNAPSHOTS, LINE_WHY, type AccountKindId } from '@idx/protocol/config';
 import { PHONE_RELAY } from '@idx/protocol/config-phone-relay';
+import { hideSecrets } from '@idx/protocol/secret-mask';
+import { hidePermission } from './hide-records.js';
 
 const MODEL_SEED_DELAY_MS = 1500;
 
@@ -2684,7 +2686,7 @@ export class SessionService {
   /** What a request asked to run, in one line of plain words: the command, else the card's own title, else the tool's summary. */
   private askedOf(permission: Permission): string {
     const cmd = permission.tool === 'Bash' && typeof (permission.input as { command?: unknown } | null)?.command === 'string' ? (permission.input as { command: string }).command : undefined;
-    const line = (cmd ?? permission.title ?? summarizeTool(permission.tool, permission.input)).split('\n')[0]!;
+    const line = hideSecrets(cmd ?? permission.title ?? summarizeTool(permission.tool, permission.input)).split('\n')[0]!;
     return line.slice(0, APPROVAL_CARD.decisionWhatChars);
   }
 
@@ -5011,7 +5013,8 @@ export class SessionService {
   }
 
   /** `message` events are upserts by id; partial (still streaming) ones are broadcast only. */
-  private onMessage(sessionId: string, m: DriverMessage, launchedAs?: string): void {
+  private onMessage(sessionId: string, raw: DriverMessage, launchedAs?: string): void {
+    const m: DriverMessage = { ...raw, parts: this.store.hider.parts(raw.parts) }; // ticket 1909: also for a step still running, which is shown but not stored
     // ticket 823: the prompt this send created says it came from the phone.
     const fromPhone = m.role === 'user' && !m.partial && this.phonePrompt.delete(sessionId);
     // ticket 1758: the person's own words are marked (a queued one keeps the mark when the CLI delivers it).
@@ -5373,6 +5376,7 @@ export class SessionService {
     let plan: { autoAllowAt?: number } = {};
     // IDX-234: an MCP elicitation is never judged, timed out or auto-answered: only the person answers it.
     try { if (permission.elicitation === undefined) plan = this.deps.approvals?.plan(sessionId, permission) ?? {}; } catch (err) { this.deps.log(`approvals plan failed for ${sessionId}`, err); }
+    this.askedInput.set(permission.id, permission.input);
     this.emit(sessionId, { type: 'permission', permission: { ...this.withRisk(permission), ...(plan.autoAllowAt === undefined ? {} : { autoAllowAt: plan.autoAllowAt }) } });
     this.apply(sessionId, { type: 'permissionAsked', run });
     // IDX-742: a non-critical question or plan may be answered with its recommended option while the person is away (Labs switch); never a form, a tool approval or a held request.
@@ -5394,7 +5398,8 @@ export class SessionService {
       return;
     }
     try { this.deps.approvals?.rejudge?.(sessionId, next.id, next.tool, next.input); } catch (err) { this.deps.log(`approvals rejudge failed for ${sessionId}`, err); }
-    this.emit(sessionId, { type: 'permission', permission: this.withRisk({ ...stored, input: next.input, ...(next.title === undefined ? {} : { title: next.title }) }) });
+    this.askedInput.set(next.id, next.input);
+    this.emit(sessionId, { type: 'permission', permission: this.withRisk({ ...stored, ...(next.title === undefined ? {} : { title: next.title }) }) });
   }
 
   /**
@@ -5431,7 +5436,7 @@ export class SessionService {
     const risk = this.riskOf(p);
     if (!risk) return {};
     const cmd = typeof (p.input as { command?: unknown } | null)?.command === 'string' ? (p.input as { command: string }).command : summarizeTool(p.tool, p.input);
-    return { approval: { command: cmd.slice(0, APPROVALS.copy.commandMax), level: risk.level, reason: risk.reason.slice(0, APPROVALS.copy.reasonMax), ...(risk.ruleId ? { ruleId: risk.ruleId } : {}) } };
+    return { approval: { command: hideSecrets(cmd).slice(0, APPROVALS.copy.commandMax), level: risk.level, reason: risk.reason.slice(0, APPROVALS.copy.reasonMax), ...(risk.ruleId ? { ruleId: risk.ruleId } : {}) } };
   }
 
   /** IDX-742 / IDX-1546: the record after IDX answered a question or plan while the person was away: the same row as every other outcome, with Change. */
@@ -5454,16 +5459,19 @@ export class SessionService {
   /** The answers IDX gave for the person while away, kept until its note is written (so the record can mark the chosen option). */
   private readonly awayAnswersOf = new Map<string, Record<string, string | string[]>>();
 
+  /** Ticket 1909: what a waiting request really asks, for the judge only: the stored and shown copies have passwords hidden. In memory, gone once answered. */
+  private readonly askedInput = new Map<string, unknown>();
+
   /** IDX-585: the judge's verdict for a request, never a failure for the card. */
   private riskOf(p: Permission): PermissionRisk | undefined {
-    try { return this.deps.approvals?.riskOf?.(p.sessionId, p); } catch (err) { this.deps.log(`approvals risk failed for ${p.sessionId}`, err); return undefined; }
+    try { return this.deps.approvals?.riskOf?.(p.sessionId, this.askedInput.has(p.id) ? { ...p, input: this.askedInput.get(p.id) } : p); } catch (err) { this.deps.log(`approvals risk failed for ${p.sessionId}`, err); return undefined; }
   }
   private withRisk(p: Permission): Permission {
     const risk = this.riskOf(p);
     const held = this.heldOf(p);
     let judgeCwd: string | undefined;
     try { const s = this.store.getSession(p.sessionId); if (s) judgeCwd = judgeCwdForWire(this.cwdFor(s), this.deps.home ?? homedir()); } catch { /* a request with no chat still shows */ }
-    return { ...p, ...(risk ? { risk } : {}), ...(held ? { held } : {}), ...(judgeCwd ? { judgeCwd, judgeHome: JUDGE_HOME_MARKER } : {}) };
+    return { ...hidePermission(p, p.resolvedAs === undefined), ...(risk ? { risk } : {}), ...(held ? { held } : {}), ...(judgeCwd ? { judgeCwd, judgeHome: JUDGE_HOME_MARKER } : {}) };
   }
   /** IDX-739: why Bypass held this request (the card's "Held in Bypass: …" line). */
   private heldOf(p: Permission): Permission['held'] {
@@ -5488,6 +5496,7 @@ export class SessionService {
     if (!current || current.sessionId !== sessionId) return undefined;
     if (current.resolvedAs !== undefined) return current;
     const resolved = this.store.resolvePermission(permissionId, resolution);
+    this.askedInput.delete(permissionId);
     this.noteDecision(sessionId, current, resolution, this.decisionBy.get(permissionId));
     if (isWorkerStartTool(current.tool)) {
       const extras = this.workerBatch.takeFolded(sessionId, permissionId);
@@ -5571,6 +5580,7 @@ export class SessionService {
     const pending = this.store.pendingPermissions(id);
     for (const p of pending) {
       this.hostAsks.delete(p.id);
+      this.askedInput.delete(p.id);
       this.emit(id, { type: 'permission', permission: this.store.resolvePermission(p.id, 'deny') });
       this.noteDecision(id, p, 'cancelled', undefined);
     }

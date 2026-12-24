@@ -1,6 +1,7 @@
 import { APPROVALS, CLI_BRIDGE, PRODUCT_NAME, type ApprovalLevel } from './config.js';
 import { approvalControlOf } from './config-approval-control.js';
 import { ORCH_MCP } from './config-control.js';
+import { hideSecrets } from './secret-mask.js';
 import { cloudAction, downloadsAndRuns, isHelpOnly } from './command-steps.js';
 
 /**
@@ -789,6 +790,7 @@ export function summarizeTool(tool: string, input: unknown): string {
   const i = isObj(input) ? input : {};
   const cmd = typeof i.command === 'string' ? i.command : undefined;
   const path = firstPaths(i)[0];
-  const text = cmd ?? (path ? `${tool} ${path}` : tool);
+  // Ticket 1909: every caller writes this line down, so a password goes before the cut (a cut command no longer shows what reads it).
+  const text = cmd !== undefined ? hideSecrets(cmd) : path ? `${tool} ${path}` : tool;
   return text.length > 160 ? text.slice(0, 157) + '…' : text;
 }

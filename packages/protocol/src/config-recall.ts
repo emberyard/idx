@@ -8,6 +8,7 @@
  * One new file (not config.ts) so parallel work does not collide. Browser-safe: no node built-ins.
  */
 import { AGENT_HISTORY_NAMES, agentHistoryList, PAST_CHAT_TOOLS } from './config.js';
+import { hideSecrets, secretSpans } from './secret-mask.js';
 
 export const RECALL_CLIS = ['claude', 'codex', 'gemini', 'grok', 'cursor', 'antigravity', 'kimi', 'opencode'] as const;
 export type RecallCliId = (typeof RECALL_CLIS)[number];
@@ -295,17 +296,17 @@ export const RECALL = {
 /** Display names of the CLIs (⌘K rows, the reader, tool answers). */
 export const RECALL_CLI_NAMES: Record<RecallCliId, string> = AGENT_HISTORY_NAMES;
 
-/** Removes every secret shape from a text. Pure: used before indexing and again on the way out. */
+/** Removes every secret from a text: the shapes above, then `hideSecrets` (ticket 1909: passwords in commands, URLs, options). Pure: used before indexing and again on the way out. */
 export function scrubSecrets(text: string): string {
   let out = text;
   for (const p of RECALL.secretPatterns) {
     out = out.replace(p, (m: string, sep?: unknown) => (typeof sep === 'string' && /[:=]/.test(sep) ? `${m.slice(0, m.indexOf(sep) + sep.length)}${RECALL.redacted}` : RECALL.redacted));
   }
-  return out;
+  return hideSecrets(out, { mark: RECALL.redacted });
 }
 
 /** True when a text still holds a secret shape (a last guard on tool answers). */
-export const holdsSecret = (text: string): boolean => RECALL.secretPatterns.some((p) => { p.lastIndex = 0; const hit = p.test(text); p.lastIndex = 0; return hit; });
+export const holdsSecret = (text: string): boolean => RECALL.secretPatterns.some((p) => { p.lastIndex = 0; const hit = p.test(text); p.lastIndex = 0; return hit; }) || secretSpans(text, { mark: RECALL.redacted }).length > 0;
 
 /** The words of a loose question that can find a chat (lower case, no stop words, at most `maxWords`). */
 export function recallWords(question: string): string[] {

@@ -1,5 +1,6 @@
 import { DEFAULT_SESSION_TITLE, LEGACY_DEFAULT_SESSION_TITLES, PRODUCT_NAME, URGENT_ATTENTION_KINDS, ATTENTION, FINISH_NOTICE } from '@idx/protocol/config';
 import { DOCK_BADGE_MAX } from '@idx/protocol/config-desktop';
+import { hideSecrets } from '@idx/protocol/secret-mask';
 import type { AttentionItem, AttentionKind } from '../host/host-api';
 
 const NEEDS_YOU: ReadonlySet<AttentionKind> = new Set<AttentionKind>(URGENT_ATTENTION_KINDS);
@@ -52,7 +53,7 @@ export function noticeTitle(projectName: string | undefined, chatTitle: string |
  * line (a failed background job) says that line, not the generic "Stopped with an error" (the chat did not stop).
  */
 export function notificationCopy(item: AttentionItem, projectName?: string, detail?: string, appName: string = PRODUCT_NAME, chatTitle?: string): { title: string; body: string } {
-  const body = detail ? `Needs your permission: ${detail}` : item.summary?.trim() ? item.summary.trim() : BODY[item.kind];
+  const body = detail ? `Needs your permission: ${detail}` : item.summary?.trim() ? hideSecrets(item.summary.trim()) : BODY[item.kind];
   return { title: noticeTitle(projectName, chatTitle, appName), body };
 }
 
@@ -61,7 +62,7 @@ const LINE_MAX = ATTENTION.permissionLineMax;
 export function permissionLine(p: { tool: string; input: unknown }): string {
   const i = typeof p.input === 'object' && p.input !== null ? (p.input as Record<string, unknown>) : {};
   const what = [i['command'], i['file_path'], i['url'], i['path']].find((v): v is string => typeof v === 'string' && v.length > 0);
-  const line = what ? `${p.tool}: ${what.replace(/\s+/g, ' ')}` : p.tool;
+  const line = what ? `${p.tool}: ${hideSecrets(what, { card: true }).replace(/\s+/g, ' ')}` : p.tool; // ticket 1909: Allow stands beside it
   return line.length > LINE_MAX ? `${line.slice(0, LINE_MAX - 1)}…` : line;
 }
 
