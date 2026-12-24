@@ -48,7 +48,15 @@ function Body({ sessionId, messageId }: { sessionId: string; messageId: string }
   const p = plan.data;
   const left: ReadonlySet<string> = new Set((p?.files ?? []).filter((f) => flipped.has(f.path) !== (f.unsure === true)).map((f) => f.path));
   const chosen = (p?.files ?? []).filter((f) => f.status === 'ready' && !left.has(f.path)).map((f) => f.path);
-  const toggle = (path: string) => setFlipped((cur) => { const n = new Set(cur); if (!n.delete(path)) n.add(path); return n; });
+  const restore = async () => {
+    setStep({ kind: 'busy' });
+    try { setStep({ kind: 'done', result: await client.call('session.snapshotRestore', { sessionId, messageId, paths: chosen }) }); } catch (e) { setStep({ kind: 'error', message: errorMessage(e) }); }
+  };
+  const undo = async (undoId: string) => {
+    setStep({ kind: 'busy' });
+    try { setStep({ kind: 'undone', result: await client.call('session.snapshotUndo', { sessionId, messageId, undoId }) }); setNonce((n) => n + 1); } catch (e) { setStep({ kind: 'error', message: errorMessage(e) }); }
+  };
+  const toggle = (path: string) => setFlipped((cur) => { const next = new Set(cur); if (!next.delete(path)) next.add(path); return next; });
   return (
     <section data-testid="snapshot-section" aria-label={C.title} className="flex flex-col gap-2 border-t border-border pt-3">
       <div className="flex items-baseline justify-between gap-2">
