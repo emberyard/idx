@@ -1,8 +1,9 @@
 import { VIEWER } from '@idx/protocol/config-viewer';
 import { ANNOTATE, keysFor } from '#config';
-import { ChevronLeft, ChevronRight, Code, Crosshair, Ellipsis, History, MessageSquarePlus, Minus, Plus } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Code, Crosshair, History, MessageSquarePlus, Minus, Plus } from 'lucide-react';
 import { Button, DropdownMenu, IconButton, type MenuEntry, Tooltip } from '../../ui';
 import type { FileSet } from './fileSet';
+import { MoreIcon } from '../../ui/icons';
 
 const C = VIEWER.copy;
 
@@ -63,7 +64,7 @@ export function ViewerBar({ set, onStep, facts, tip, zoom, source, versions, poi
       {/* The press keeps a text selection: Ask then asks about that part. */}
       {onAsk ? <Tooltip label={askOff ?? C.askHelp}><Button size="sm" variant="secondary" data-testid="file-ask" aria-disabled={askOff ? true : undefined} className="ml-1 shrink-0 aria-disabled:opacity-50" onMouseDown={(e) => e.preventDefault()} onClick={askOff ? undefined : onAsk}><MessageSquarePlus aria-hidden />{C.ask}</Button></Tooltip> : null}
       <DropdownMenu label={C.more} align="end" entries={[...more]}
-        trigger={(p) => <Tooltip label={C.more}><IconButton {...p} label={C.more} size="sm" variant="quiet" data-testid="file-open-in"><Ellipsis /></IconButton></Tooltip>} />
+        trigger={(p) => <Tooltip label={C.more}><IconButton {...p} label={C.more} size="sm" variant="quiet" data-testid="file-open-in"><MoreIcon /></IconButton></Tooltip>} />
     </div>
   );
 }

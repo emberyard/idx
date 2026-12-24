@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { CHAT_LINKS, keysFor, TERMINAL_MENU } from '#config';
-import { ClipboardPaste, Copy, Eraser, MousePointer2, RotateCcw, Rows3, Search } from 'lucide-react';
+import { ClipboardPaste, Copy, Eraser, MousePointer2, Rows3, Search } from 'lucide-react';
 import { useActions, useClient, useIdxStore } from '../store/context';
 import { resolveMentioned } from '../chat/links';
 import { fileMenu, openFile, type FileOpenDeps } from '../files/openFile';
@@ -11,6 +11,7 @@ import { DropdownMenu, Portal, type MenuEntry } from '../ui';
 import { redactUrl } from './classify';
 import { useLinkMenuEntries } from './LinkParts';
 import { openLink } from './openLink';
+import { UndoIcon } from '../ui/icons';
 
 /*
  * ticket 294: links in terminals. xterm draws them on a canvas, so there is no element to hang a menu on: the terminal
@@ -122,7 +123,7 @@ function TerminalMenuAt({ x, y, id, url, file, onClose }: MenuAt & { onClose: ()
       { kind: 'separator', id: 'sep-edit' },
       { kind: 'item', id: 'find', label: C.find, icon: Search, keys: keysFor('terminal.find'), onSelect: () => { openTerminalFind(id); } },
       { kind: 'item', id: 'clear', label: C.clear, icon: Eraser, keys: keysFor('terminal.clear'), onSelect: () => { registry.clear(id); registry.focus(id); } },
-      { kind: 'item', id: 'reset', label: C.reset, icon: RotateCcw, onSelect: () => { registry.resetModes(id); registry.focus(id); } },
+      { kind: 'item', id: 'reset', label: C.reset, icon: UndoIcon, onSelect: () => { registry.resetModes(id); registry.focus(id); } },
       { kind: 'item', id: 'copy-output', label: C.copyOutput, icon: Rows3, onSelect: () => undefined, submenu: terminalCopyEntries(registry, id) },
     );
   }

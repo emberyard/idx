@@ -9,6 +9,8 @@ import type { FileScan } from './file-scan.js';
 import type { MessageLedger } from './message-ledger.js';
 import type { UsageResets } from './usage-resets.js';
 import type { UsageRollup } from './usage-rollup.js';
+import { UNITS } from '@idx/protocol/config';
+import type { UsageHelperRow } from '@idx/protocol/observability';
 
 /**
  * IDX-1595: the lasting usage record as the host's other services see it: totals, limit-reset history, health, export and reset. Wires the per-reply ledger,
@@ -38,6 +40,14 @@ export class LastingUsage {
   stop(): void { this.d.scan.stop(); this.d.archive.stop(); this.d.rollup?.stop(); }
 
   totals(p: UsageTotalsParams): Promise<UsageTotals> { return this.d.ledger.totals(p); }
+
+  /** One row per helper of a chat, from the per-reply record. In is the whole prompt, cache included, as a worker's row counts it. Nothing reported is null, never 0. */
+  helpers(chatId: string): UsageHelperRow[] {
+    const rows = this.d.ledger.db.prepare(`SELECT helper_id AS helperId, MAX(model) AS model, SUM(in_tokens + COALESCE(cache_write_tokens, 0) + COALESCE(cache_read_tokens, 0)) AS tokensIn, SUM(out_tokens) AS tokensOut,
+      SUM(est_micros) AS micros, SUM(CASE WHEN est_micros IS NULL THEN 1 ELSE 0 END) AS unpriced
+      FROM usage_messages WHERE chat_id = ? AND helper_id IS NOT NULL GROUP BY helper_id`).all(chatId) as Array<Omit<UsageHelperRow, 'estUsd'> & { micros: number | null; unpriced: number }>;
+    return rows.map(({ micros, unpriced, ...r }) => ({ ...r, estUsd: micros !== null && unpriced === 0 ? micros / UNITS.million : null }));
+  }
 
   /**
    * The Usage tab's one question. The answer is kept for `cacheMs` and dropped at once when a reply is written (the ledger's revision moves), so a page

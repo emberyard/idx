@@ -5,9 +5,10 @@ import { openLink } from '../links/openLink';
 import { formatDuration } from '../lib/format';
 import { useAsync } from '../lib/useAsync';
 import { useClient } from '../store/context';
-import { ClipboardList, Ellipsis } from 'lucide-react';
+import { ClipboardList } from 'lucide-react';
 import { Button, Card as KitCard, DropdownMenu, EmptyState, IconButton, Input, toast, Tooltip, Truncate } from '../ui';
 import { Card } from './parts';
+import { MoreIcon } from '../ui/icons';
 
 const C = TIME_LEDGER.copy;
 const dur = (ms: number): string => (ms < UNITS.secondMs ? '0s' : formatDuration(ms));
@@ -42,7 +43,7 @@ export function WorklogCards({ ticketDays }: { ticketDays: readonly TimeTicketDa
         <span className="flex-1" />
         <Tooltip bare label={base}><span className="min-w-0 truncate type-meta text-muted-foreground">{C.trackerLabel}: <span className="text-foreground">{base || C.trackerNotSet}</span></span></Tooltip>
         <DropdownMenu label={C.worklogTitle} align="end" entries={[{ kind: 'item', id: 'address', label: `${USAGE_ACTIVITY.page.copy.time.ticketAddress}…`, onSelect: () => setAsking({ open: null }) }]}
-          trigger={(p) => <IconButton {...p} label={`${C.worklogTitle}: ${USAGE_ACTIVITY.page.copy.time.ticketAddress}`} size="sm" variant="quiet"><Ellipsis /></IconButton>} />
+          trigger={(p) => <IconButton {...p} label={`${C.worklogTitle}: ${USAGE_ACTIVITY.page.copy.time.ticketAddress}`} size="sm" variant="quiet"><MoreIcon /></IconButton>} />
       </div>
       {asking ? <TrackerPrompt initial={base} onSave={(a) => save(a, asking.open)} onCancel={() => setAsking(null)} /> : null}
       {cards.length === 0 ? <div data-worklog-none><EmptyState compact icon={ClipboardList} title={C.worklogNone} /></div> : (
@@ -85,7 +86,7 @@ function TrackerPrompt({ initial, onSave, onCancel }: { initial: string; onSave:
       <Input value={text} onChange={(e) => setText(e.target.value)} placeholder={C.trackerPlaceholder} aria-label={C.trackerLabel} autoFocus spellCheck={false} />
       {text.trim() && !ok ? <p className="text-xs text-error-foreground">{C.trackerInvalid}</p> : null}
       <div className="flex gap-2">
-        <Button size="sm" type="submit" disabled={!ok}>{C.trackerSave}</Button>
+        <Button variant="primary" size="sm" type="submit" disabled={!ok}>{C.trackerSave}</Button>
         <Button size="sm" variant="ghost" type="button" onClick={onCancel}>{C.trackerCancel}</Button>
       </div>
     </form></KitCard>

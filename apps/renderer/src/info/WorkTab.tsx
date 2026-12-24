@@ -6,6 +6,7 @@ import { Facts, Keys, RosterLine, RosterRow, TokensLine } from '../agentruns/Age
 import { useAgentsMemory, useAgentsView, useWorkOpen } from '../agentruns/agentsMemory';
 import { isActive, type RosterEntry, rosterLine as rosterLineText } from '../agentruns/roster';
 import { useChatRoster } from '../agentruns/useRoster';
+import { useHelperUsage } from '../agentruns/useHelperUsage';
 import { type WorkItem, workModel } from '../chat/backgroundGroups';
 import { lastUserAt, plainJobName } from '../chat/backgroundCount';
 import { FailedJob, Job, useDismissedJobs } from '../chat/BackgroundWork';
@@ -91,7 +92,8 @@ function WorkMenu({ sessionId, stoppable, onStopAll, list }: { sessionId: string
  */
 export function WorkTab({ sessionId, projectId }: { sessionId: string; projectId: string }) {
   const actions = useActions();
-  const { entries, counts, now: rosterNow } = useChatRoster(sessionId);
+  const { entries: roster, counts, now: rosterNow } = useChatRoster(sessionId);
+  const entries = useHelperUsage(sessionId, roster);
   const w = useWorkers(sessionId);
   const lead = useLeadSwitch(sessionId);
   const openKey = useWorkOpen((s) => s.byChat[sessionId] ?? null);
@@ -104,7 +106,7 @@ export function WorkTab({ sessionId, projectId }: { sessionId: string; projectId
   const model = useMemo(() => workModel(chatTasks(messages), procs, (t) => plainJobName(jobTitle(t, messages)), lastUserAt(messages)), [messages, procs]);
   const failed = useMemo(() => { const gone = new Set(dismissed); return failedJobs(messages).filter((t) => !gone.has(t.taskId)).sort((a, b) => Number(b.needsYou === true) - Number(a.needsYou === true) || (b.endedAt ?? b.startedAt) - (a.endedAt ?? a.startedAt)); }, [messages, dismissed]);
   const running = entries.filter((e) => isActive(e.state));
-  const done = entries.filter((e) => !isActive(e.state));
+  const done = entries.filter((e) => !isActive(e.state)).sort((a, b) => Number(b.state === 'failed') - Number(a.state === 'failed'));
   const taskIdOf = (e: RosterEntry): string | undefined => e.run?.item.task?.taskId;
   const inRoster = new Set(entries.map(taskIdOf).filter((x): x is string => x !== undefined));
   // A helper the roster does not list (a program the chat started, or a task whose call is not in the loaded thread) keeps its own row.

@@ -1,5 +1,4 @@
 import { keysFor, TAB_CLOSE } from '#config';
-import { Ellipsis } from 'lucide-react';
 import { type MouseEvent, type ReactNode, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { isContextMenuKey } from '../lib/dom';
 import { Button, IconButton } from './Button';
@@ -9,6 +8,7 @@ import { DropdownMenu, type MenuEntry } from './DropdownMenu';
 import { menuModel } from './menuModel';
 import { type ClosableTab, type CloseWhich, closeManyRows, lossCount, registerCloseAllScope, tabsToClose } from './tabClose';
 import { Tooltip } from './Tooltip';
+import { MoreIcon } from './icons';
 
 const C = TAB_CLOSE.copy;
 
@@ -122,7 +122,7 @@ export function useTabClose(o: TabCloseOptions) {
         title={C.confirmTitle(n, o.noun.one, o.noun.many)} description={ask && o.lossNote ? o.lossNote(ask.lost) : ''}>
         <DialogFooter data-tab-close-confirm={ask?.which} data-tab-close-count={n}>
           <Button variant="secondary" onClick={() => setAsk(null)}>{C.cancel}</Button>
-          <Button ref={go} onClick={() => {
+          <Button variant="primary" ref={go} onClick={() => {
             const a = ask;
             setAsk(null);
             if (!a) return;
@@ -141,7 +141,7 @@ export function useTabClose(o: TabCloseOptions) {
     <span data-strip-tail className="flex shrink-0">
       <DropdownMenu label={C.more} entries={moreEntries} align="end" openOn="first" trigger={(p) => (
         <Tooltip label={C.more} side="bottom">
-          <IconButton {...p} label={C.more} size="xs" variant="quiet" data-testid={o.moreTestId ?? 'tab-close-more'}><Ellipsis /></IconButton>
+          <IconButton {...p} label={C.more} size="xs" variant="quiet" data-testid={o.moreTestId ?? 'tab-close-more'}><MoreIcon /></IconButton>
         </Tooltip>
       )} />
     </span>

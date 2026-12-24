@@ -1,6 +1,5 @@
 import { DANGER_DIALOGS } from '#config';
 import { REVIEW } from '@idx/protocol/config-review';
-import { Ellipsis } from 'lucide-react';
 import { type KeyboardEvent, useEffect, useRef, useState } from 'react';
 import type { ReviewComment } from '../host/rpc';
 import { cn } from '../lib/cn';
@@ -9,6 +8,7 @@ import { Button, DropdownMenu, IconButton, Tooltip, Truncate } from '../ui';
 import { useBody } from './ctx';
 import type { DraftTarget } from './flatten';
 import { VIEW } from './config';
+import { MoreIcon } from '../ui/icons';
 
 const C = REVIEW.copy;
 
@@ -86,7 +86,7 @@ export function ThreadRow({ comment }: { comment: ReviewComment }) {
       <Truncate text={comment.text} className={cn('type-ui flex-1', state === 'outdated' || state === 'resolved' ? 'text-muted-foreground' : 'text-foreground')} />
       {word ? <span className="type-caption shrink-0 text-subtle-foreground">{word}</span> : null}
       <DropdownMenu label={`Comment ${b.pinNumber(comment)}`} entries={entries} align="end"
-        trigger={(p) => <IconButton {...p} label={`Comment ${b.pinNumber(comment)} menu`} size="xs" variant="quiet"><Ellipsis /></IconButton>} />
+        trigger={(p) => <IconButton {...p} label={`Comment ${b.pinNumber(comment)} menu`} size="xs" variant="quiet"><MoreIcon /></IconButton>} />
     </div>
   );
 }

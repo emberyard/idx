@@ -12,7 +12,7 @@ import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { loadAllSessions } from '../store/hydrate';
 import { isTryLane, useTryHideRev } from '../compare/tryHide';
 import { type ChatRow, chatTitle, isProjectBusy, isSandbox, sidebarChats } from '../store/selectors';
-import { Clock, Ellipsis, FolderInput, List, ListStart, MessageSquare } from 'lucide-react';
+import { Clock, FolderInput, List, ListStart, MessageSquare } from 'lucide-react';
 import { useLimitTip } from '../accounts/limit';
 import { Fold, Row } from '../ui';
 import { InlineEdit } from '../ui/InlineEdit';
@@ -51,6 +51,7 @@ import { itemShown } from './layout';
 import { reasonOfGlyph } from './nextUp';
 import { SectionFold } from './SectionFold';
 import { useSectionOpen } from './columnSections';
+import { MoreIcon } from '../ui/icons';
 
 /**
  * One quick chat. ticket 113: it is a place like any project: the same ⋯ / right-click menu (placeMenu), "Open in new window"
@@ -155,7 +156,7 @@ function ChatsMenu({ open, onOpenChange, hint }: { open: boolean; onOpenChange: 
   ];
   return (
     <DropdownMenu label={SIDEBAR_COLUMN.copy.chatsOptions} align="end" open={open} onOpenChange={onOpenChange} entries={open ? entries() : []}
-      trigger={(p) => <IconButton {...p} label={SIDEBAR_COLUMN.copy.chatsOptions} size="xs" variant="quiet" data-testid="chats-head-menu"><Ellipsis /></IconButton>} />
+      trigger={(p) => <IconButton {...p} label={SIDEBAR_COLUMN.copy.chatsOptions} size="xs" variant="quiet" data-testid="chats-head-menu"><MoreIcon /></IconButton>} />
   );
 }
 

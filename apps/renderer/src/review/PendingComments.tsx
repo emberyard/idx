@@ -1,8 +1,8 @@
 import { REVIEW } from '@idx/protocol/config-review';
-import { Ellipsis } from 'lucide-react';
 import { useState } from 'react';
 import type { ReviewComment } from '../host/rpc';
 import { Button, DropdownMenu, IconButton } from '../ui';
+import { MoreIcon } from '../ui/icons';
 
 const C = REVIEW.copy;
 
@@ -32,7 +32,7 @@ export function PendingComments({ drafts, busy, onDiscard, onSend }: { drafts: r
         <DropdownMenu label="More" align="start" entries={[
           { kind: 'item', id: 'send-now', label: C.sendNow, onSelect: () => onSend('now') },
           { kind: 'item', id: 'preview', label: preview ? 'Hide what the agent gets' : C.whatAgentGets, onSelect: () => setPreview((p) => !p) },
-        ]} trigger={(p) => <IconButton {...p} label="More ways to send" size="xs" variant="quiet"><Ellipsis /></IconButton>} />
+        ]} trigger={(p) => <IconButton {...p} label="More ways to send" size="xs" variant="quiet"><MoreIcon /></IconButton>} />
         <span className="flex-1" />
         {asking ? (
           <>

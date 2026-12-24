@@ -2,7 +2,7 @@ import { useStableOrder } from './stableOrder';
 import { ALL_CHATS, CHAT_LIST, CHAT_SECTIONS, RENDERER } from '#config';
 import { ShowAllChats } from './ProjectRow';
 import { useChatListLimits } from './ChatListTail';
-import { Ellipsis, ListFilter, Pencil, Trash2 } from 'lucide-react';
+import { ListFilter, Pencil, Trash2 } from 'lucide-react';
 import { type ReactNode, useEffect, useMemo, useState } from 'react';
 import { hintSwitch } from '../keys/hints';
 import { useNow } from '../lib/useNow';
@@ -22,6 +22,7 @@ import { useSidebarFold } from './layout';
 import { SectionRollup } from './RollupMark';
 import { SessionRow } from './SessionRow';
 import { NO_IDS } from './waitingOnce';
+import { MoreIcon } from '../ui/icons';
 
 /**
  * The header of a sidebar group. Design v5: the label is small caps in the tertiary ink, no icon and no count at rest; the fold chevron shows on hover or
@@ -127,7 +128,7 @@ function UserSection({ id }: { id: string }) {
               { kind: 'item', id: 'rename', label: C.rename, icon: Pencil, onSelect: () => useSectionRename.getState().set(id) },
               { kind: 'item', id: 'delete', label: C.delete, description: C.deleteHint, icon: Trash2, destructive: true, onSelect: () => sectionOps.remove(id) },
             ] : []}
-            trigger={(p) => <IconButton {...p} label={C.menu(section.name)} size="xs" variant="quiet"><Ellipsis /></IconButton>} />} />
+            trigger={(p) => <IconButton {...p} label={C.menu(section.name)} size="xs" variant="quiet"><MoreIcon /></IconButton>} />} />
       )}
       {section.open ? (ids.length === 0 ? (
         <Tooltip bare label={C.emptyHint}><p data-section-empty aria-description={C.emptyHint} className="py-1 pr-2 pl-8 type-meta text-sidebar-subtle-foreground">{C.empty}</p></Tooltip>

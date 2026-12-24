@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, screen } from '@testing-library/react';
 import { useState } from 'react';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { CONTEXT_CHANGES, CONTEXT_REVIEW, LABS } from '#config';
 import type { ContextChangesView, ContextReviewResult } from '../host/rpc';
 import { renderWithIdx } from '../test/render';
@@ -24,6 +24,7 @@ const view = (summary: string | null): ContextChangesView => ({
 });
 
 describe('IDX-757 review card', () => {
+  beforeEach(() => localStorage.clear());
   it('Approve and Dismiss never send, and Edit writes the fork text back into the box', async () => {
     let sent = 0;
     let box = 'Hand-off pack src/ok.ts';
@@ -59,9 +60,12 @@ describe('IDX-757 review card', () => {
     });
     const summary = 'Kept the skill review.';
     let sends = 0;
+    const kept: unknown[] = [];
+    localStorage.clear();
     const client = createFakeHost({
       'session.contextChanges': () => view(summary),
       'session.contextReview': () => ({ flags: [{ kind: 'missing-path', detail: 'src/missing.ts' }] }) satisfies ContextReviewResult,
+      'context.append': (p: unknown) => { kept.push(p); return {}; },
     } as never);
     const { user } = renderWithIdx(
       <ContextReviewAboveSend draftText="hello" setDraftText={() => { sends += 1; }} sessionId="s1" projectId="11111111-1111-4111-8111-111111111111" refreshKey={1} />,
@@ -75,6 +79,7 @@ describe('IDX-757 review card', () => {
     await user.type(screen.getByTestId('context-review-editor'), 'Check the path');
     await user.click(screen.getByTestId('context-review-save'));
     expect(screen.getByTestId('context-review-note')).toHaveTextContent('Check the path');
+    expect(kept).toEqual([{ chatId: 's1', entry: { kind: 'decision', text: 'Check the path' } }]);
     expect(sends).toBe(0);
     await user.click(screen.getByTestId('context-review-approve'));
     expect(screen.queryByTestId('context-review')).toBeNull();

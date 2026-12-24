@@ -22,7 +22,7 @@ export function PoppedOutStub({ view }: { view: View }) {
         action={(
           <div className="flex gap-2">
             <Button size="sm" variant="secondary" onClick={() => void preload().views.focus(view.id)}>Go there</Button>
-            <Button size="sm" onClick={() => void actions.dockBack(view.id)}>Dock back</Button>
+            <Button variant="primary" size="sm" onClick={() => void actions.dockBack(view.id)}>Dock back</Button>
           </div>
         )} />
     </div>

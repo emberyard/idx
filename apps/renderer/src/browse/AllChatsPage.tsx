@@ -292,7 +292,7 @@ function AllChatsBody({ projectId, noProject = false, back }: { projectId: strin
           listbox={{ expanded: list.length > 0, controls: listId, activeId: list.length > 0 ? rowId(active) : null }} />}
         </>} />
       <div className="flex flex-wrap items-center gap-2" data-testid="all-chats-filters">
-        <Tabs idBase="all-chats" label={C.filterLabel} value={filter} onValueChange={(f: AllChatsFilter) => { setFilter(f); setActiveId(null); }}
+        <Tabs label={C.filterLabel} value={filter} onValueChange={(f: AllChatsFilter) => { setFilter(f); setActiveId(null); }}
           items={ALL_CHATS.filters.map((f) => ({ value: f, label: C.filters[f], testId: `all-chats-filter-${f}`, badge: counts[f] }))} />
       </div>
       {saved ? null : index.on === false ? <p data-testid="all-chats-outside-off" className="type-caption text-muted-foreground">{C.outsideOff}</p>

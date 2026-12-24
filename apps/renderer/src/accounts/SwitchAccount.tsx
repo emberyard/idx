@@ -62,7 +62,7 @@ export function useSwitchFlow(sessionId: string | null): { ask(to: Profile): voi
               {sessionId && isClaudeToOtherClaude(from, warning) && used !== undefined && used > CAPABILITY_COPY.switch.handoffAboveTokens ? (
                 <Button variant="secondary" data-testid="switch-handoff" onClick={() => { const p = warning; setWarning(null); useForkTo.getState().open(sessionId, { handoff: true, profileId: p.id }); }}>{CAPABILITY_COPY.switch.handoff}</Button>
               ) : null}
-              <Button disabled={busyInTerminal} onClick={() => { const p = warning; setWarning(null); proceed(p); }}>{CAPABILITY_COPY.switch.confirm}</Button>
+              <Button variant="primary" disabled={busyInTerminal} onClick={() => { const p = warning; setWarning(null); proceed(p); }}>{CAPABILITY_COPY.switch.confirm}</Button>
             </div>
           </div>
         </Dialog>

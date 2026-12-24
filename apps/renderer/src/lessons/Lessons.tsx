@@ -103,7 +103,7 @@ function SaveForm({ draft, onClose }: { draft: LessonDraft; onClose: () => void 
       <DialogFooter className="p-0">
         {conflicts !== null ? <Button variant="ghost" onClick={() => { setConflicts(null); setChoices({}); }}>{C.back}</Button> : null}
         <Button variant="ghost" onClick={onClose}>{C.cancel}</Button>
-        <Button type="submit" disabled={!ok || busy}>{busy && conflicts === null ? C.contradiction.checking : C.save}</Button>
+        <Button variant="primary" type="submit" disabled={!ok || busy}>{busy && conflicts === null ? C.contradiction.checking : C.save}</Button>
       </DialogFooter>
     </form>
   );

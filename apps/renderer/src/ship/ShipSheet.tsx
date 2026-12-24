@@ -1,6 +1,5 @@
 import { REVIEW, SHIP_UI } from '@idx/protocol/config-review';
 import type { PrPlan } from '@idx/protocol/schemas';
-import { TriangleAlert } from 'lucide-react';
 import { useState } from 'react';
 import { cn } from '../lib/cn';
 import { errorMessage, useAsync } from '../lib/useAsync';
@@ -14,6 +13,7 @@ import { closeSheet, refreshShip, replan, useShipUi } from './shipStore';
 import { once, useReleaseOnce } from './useOnce';
 import { setPr } from './usePr';
 import { AutoText } from './AutoText';
+import { WarnIcon } from '../ui/icons';
 
 const S = REVIEW.copy.ship;
 
@@ -144,7 +144,7 @@ function Body({ sessionId, plan }: { sessionId: string; plan: PrPlan }) {
         <div className="flex flex-col gap-1">
           <label htmlFor={`pr-title-${sessionId}`} className="flex items-center justify-between type-meta text-muted-foreground">
             <span>{SHIP_UI.title}</span>
-            {needKey ? <span data-testid="ship-no-key" className="inline-flex items-center gap-1 text-attn-text"><TriangleAlert aria-hidden className="size-icon-sm" />{S.noKey}</span> : null}
+            {needKey ? <span data-testid="ship-no-key" className="inline-flex items-center gap-1 text-attn-text"><WarnIcon aria-hidden className="size-icon-sm" />{S.noKey}</span> : null}
           </label>
           <Input id={`pr-title-${sessionId}`} data-testid="ship-title" value={title} onChange={(e) => type({ title: e.target.value })} onKeyDown={(e) => { if (e.key === 'Enter') e.preventDefault(); }} />
           {!keyFound ? (

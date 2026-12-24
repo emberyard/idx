@@ -81,7 +81,7 @@ const SCENES: Record<KitName, (variant: string, sz?: string) => ReactElement | n
   Switch: () => <Switch aria-label="On" />,
   Check: () => <Check aria-label="Tick" />,
   Segmented: (_v, s) => <Segmented label="Mode" value="a" onValueChange={noop} options={opts.map((o) => ({ value: o.id, label: o.label }))} size={s as 'sm'} />,
-  Tabs: (v) => <Tabs label="Tabs" value="a" onValueChange={noop} variant={v as 'segmented'} items={opts.map((o) => ({ value: o.id, label: o.label }))} />,
+  Tabs: (v) => <Tabs label="Tabs" value="a" onValueChange={noop} variant={v as 'underline'} items={opts.map((o) => ({ value: o.id, label: o.label }))} />,
   Row: (v, s) => <Row title="Row" variant={v as 'list'} size={s as 'sm'} onClick={noop} />,
   Card: (v, s) => <Card variant={v as 'plain'} size={s as 'md'}>x</Card>,
   Notice: (v) => <Notice variant={v as 'info'}>x</Notice>,
@@ -140,8 +140,9 @@ for (const name of kitFor('desktop')) {
           const user = userEvent.setup();
           const { container } = render(SCENES[name](variant, sz)!);
           if (name === 'Tooltip') await user.tab();
-          const el = document.querySelector<HTMLElement>(`[data-kit="${kebab(name)}"][data-variant="${variant}"]`);
-          expect(el, `[data-kit="${kebab(name)}"][data-variant="${variant}"]`).not.toBeNull();
+          const mark = name === 'Tabs' && variant === 'segmented' ? '[data-kit="segmented"][data-variant="text"]' : `[data-kit="${kebab(name)}"][data-variant="${variant}"]`;
+          const el = document.querySelector<HTMLElement>(mark);
+          expect(el, mark).not.toBeNull();
           if (sz && ['Button', 'IconButton', 'Input', 'SearchField', 'Select', 'Segmented', 'Chip', 'Row', 'Table', 'Card', 'Dialog', 'Kbd', 'DateTime'].includes(name)) {
             expect(el, 'data-size').toHaveAttribute('data-size', sz);
           }
@@ -187,7 +188,7 @@ describe('focus by keyboard is the one 2 px steel-blue ring', () => {
   for (const [name, inner, want] of FOCUSABLE) {
     it(`${name} wears a keyboard-only ring`, () => {
       const impl = KIT_IMPL[name]!;
-      render(SCENES[name](impl.variants[0]!, Object.keys(impl.sizes)[0])!);
+      render(SCENES[name](name === 'Tabs' ? 'underline' : impl.variants[0]!, Object.keys(impl.sizes)[0])!);
       const els = [...document.querySelectorAll<HTMLElement>(`[data-kit="${kebab(name)}"]${inner}`)];
       expect(els.length).toBeGreaterThan(0);
       expect(els.some((e) => new RegExp(want || '\\bfocus-ring(-inset|-within)?\\b').test(e.className)), `${name}: ${els.map((e) => e.className).join(' | ').slice(0, 200)}`).toBe(true);
@@ -241,7 +242,7 @@ describe('the contract props (IDX-1164 K6): every prop the contract names is exp
   });
   it('Tabs, Meter and Select: testId is the data-testid of the tab button, the meter and the select trigger', () => {
     render(<>
-      <Tabs label="View" value="a" onValueChange={noop} onClose={noop} items={[{ value: 'a', label: 'One', testId: 'tab-one' }]} />
+      <Tabs variant="underline" label="View" value="a" onValueChange={noop} onClose={noop} items={[{ value: 'a', label: 'One', testId: 'tab-one' }]} />
       <Meter value={5} label="Used" testId="meter-x" tone="neutral" />
       <Select label="Pick" value="a" onValueChange={noop} options={opts} emptyText="none" testId="select-x" />
     </>);

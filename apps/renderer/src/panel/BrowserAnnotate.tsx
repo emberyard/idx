@@ -1,10 +1,11 @@
-import { Check, MessageSquareText, RotateCcw, Send, Trash2, X } from 'lucide-react';
+import { Check, MessageSquareText, Send, Trash2, X } from 'lucide-react';
 import { useState } from 'react';
 import { ANNOTATE } from '#config';
 import type { Annotation } from '../host/rpc';
 import { cn } from '../lib/cn';
 import { Button, IconButton, Input, Segmented, Tooltip, Truncate } from '../ui';
 import type { useAnnotate } from './useAnnotate';
+import { UndoIcon } from '../ui/icons';
 
 type Ann = ReturnType<typeof useAnnotate>;
 const C = ANNOTATE.copy;
@@ -39,7 +40,7 @@ export function BrowserAnnotateBar({ a }: { a: Ann }) {
           <Input autoFocus aria-label={C.kindLabels[a.kind]} className="w-auto min-w-40 flex-1 basis-48" maxLength={ANNOTATE.limits.noteChars} value={a.note}
             placeholder={C.notePlaceholder[a.kind]} onChange={(e) => a.setNote(e.target.value)}
             onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void a.submit(); } }} />
-          <Button size="sm" disabled={a.busy} onClick={() => void a.submit()}><Send />{a.kind === 'comment' ? C.save : C.send}</Button>
+          <Button variant="primary" size="sm" disabled={a.busy} onClick={() => void a.submit()}><Send />{a.kind === 'comment' ? C.save : C.send}</Button>
           <Button size="sm" variant="quiet" onClick={a.cancelPick}>{C.cancel}</Button>
         </>
       )}
@@ -78,7 +79,7 @@ export function BrowserAnnotateList({ a, onClose }: { a: Ann; onClose: () => voi
             <Tooltip label={C.sendAgain}><IconButton label={C.sendAgain} size="xs" variant="quiet" onClick={() => a.resend(c)}><Send /></IconButton></Tooltip>
             {c.status === 'open'
               ? <Tooltip label={C.resolve}><IconButton label={C.resolve} size="xs" variant="quiet" onClick={() => void a.setResolved(c, true)}><Check /></IconButton></Tooltip>
-              : <Tooltip label={C.reopen}><IconButton label={C.reopen} size="xs" variant="quiet" onClick={() => void a.setResolved(c, false)}><RotateCcw /></IconButton></Tooltip>}
+              : <Tooltip label={C.reopen}><IconButton label={C.reopen} size="xs" variant="quiet" onClick={() => void a.setResolved(c, false)}><UndoIcon /></IconButton></Tooltip>}
             <Tooltip label={C.remove}><IconButton label={C.remove} size="xs" variant="quiet" onClick={() => void a.remove(c)}><Trash2 /></IconButton></Tooltip>
           </li>
         ))}

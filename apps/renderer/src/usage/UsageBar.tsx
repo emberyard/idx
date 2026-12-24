@@ -1,7 +1,7 @@
 import { ACCOUNTS, CLI_MARK, USAGE_ABSENT, USAGE_BAR, USAGE_STRIP, usageAbsentCommand, type AgentChoice } from '#config';
 import { limitPercentText, limitUsed } from '@idx/protocol/limit-view';
 import { brandIconForAccountKind } from '@idx/protocol/brand-icons';
-import { ArrowUpRight, ChevronRight, RefreshCw } from 'lucide-react';
+import { ArrowUpRight, ChevronRight } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 import { asOfText, planOf, resetText, usageIsStale, useAccountMeta } from '../accounts/meta';
 import { clockText, windowBar } from '../activity/limitsModel';
@@ -18,6 +18,7 @@ import { CREDIT_ROLES, stripAccounts, type StripAccount, type StripWindow } from
 import { IconButton, limitTextTone, Row, TextLink, Tooltip, Truncate } from '../ui';
 import { CliMark } from '../ui/CliMark';
 import type { Profile } from '../host/rpc';
+import { RetryIcon } from '../ui/icons';
 
 const C = USAGE_BAR.copy;
 const S = USAGE_STRIP.copy;
@@ -214,7 +215,7 @@ function UsagePanel({ accounts, profiles, now, bestName, checked, busy, onRefres
       <p className="col-span-full flex h-7 items-center justify-between gap-2">
         <span className="type-ui font-medium">{C.panelTitle}</span>
         <IconButton label="Refresh" tooltip size="xs" variant="quiet" disabled={busy} onClick={onRefresh}>
-          {busy ? <Loader className="size-icon-sm" /> : <RefreshCw aria-hidden className="size-icon-sm" />}
+          {busy ? <Loader className="size-icon-sm" /> : <RetryIcon aria-hidden className="size-icon-sm" />}
         </IconButton>
       </p>
       {bestName ? <p data-testid="usage-bar-best" className="col-span-full truncate text-muted-foreground">Best now: {bestName}</p> : null}
