@@ -1272,6 +1272,8 @@ export const SENDING = {
     restart: 'IDX closed before the agent read this message.',
     /** IDX-839: a Stop from anywhere (phone, a chat's tools) is a real stop: what IDX held is not sent after it. */
     stopped: 'The reply was stopped before the agent read this message.',
+    /** ticket 1956: the agent had it when the reply was stopped, and never showed that it read it. */
+    stoppedUnsure: 'The reply was stopped. The agent may not have read this.',
     limit: 'A usage limit was reached before the agent read this message.',
     /** ticket 1932: what IDX held is never sent by itself after the chat moved to its terminal. */
     terminal: 'The chat moved to the terminal before the agent read this message.',
@@ -1280,6 +1282,8 @@ export const SENDING = {
   },
   /** ticket 1878: the paused row and its actions. */
   paused: {
+    /** ticket 1959: a message that did not go asks for the person (Needs you) while it is this fresh. */
+    askMs: 24 * 60 * 60_000,
     label: 'Paused',
     sendsAt: (when: string): string => `Paused · sends at ${when}`,
     resume: 'Resume',
@@ -4242,6 +4246,8 @@ export const SEND_MODE = { claude: 'steer', codex: 'steer', gemini: 'host-hold',
 export type SendingKind = keyof typeof SEND_MODE;
 /** The copy for any chat kind; a kind with no chat sending of its own (a terminal) reads like Claude. */
 export const sendingCopyFor = (kind: string | undefined): SendingCopy => sendingCopy(kind !== undefined && isSendingKind(kind) ? kind : 'claude');
+/** ticket 1956: may a queued (not paused) message still be taken back? Mac and phones offer Edit, Remove and Send now only when so. */
+export const canTakeBackQueued = (heldBy: 'cli' | 'host' | undefined, kind: string | undefined): boolean => heldBy === 'host' || !sendingCopyFor(kind).steerOnly;
 export const SEND_KINDS = Object.keys(SEND_MODE) as SendingKind[];
 export const isSendingKind = (k: string): k is SendingKind => Object.hasOwn(SEND_MODE, k);
 export interface SendingCopy {
@@ -4257,6 +4263,8 @@ export interface SendingCopy {
   sendExplain: string;
   /** Why Send now is not offered; undefined = it is. */
   noNow: string | undefined;
+  /** ticket 1956: reads at its next step, but IDX cannot cut in or take back what it has already handed over (Codex, OpenCode). */
+  steerOnly: boolean;
   /** The host's answer to a Send now it refuses. */
   nowRefused: string;
   /** Can IDX take a queued message back (Edit, Cancel, reorder)? Not while the CLI's own queue holds it and offers no documented way to change it (Grok). */
@@ -4275,6 +4283,9 @@ export interface SendingCopy {
 export const sendingCopy = (kind: SendingKind): SendingCopy => {
   const name = MODELS.providerLabel[kind];
   const mode = SEND_MODE[kind];
+  // ticket 1956: only the Claude driver can push a message ahead of the running step; a new CLI that can is named here.
+  const cutsIn = kind === 'claude';
+  const steerOnly = mode === 'steer' && !cutsIn;
   const redirectHint = 'Use Redirect (⌘↵) to stop the reply and send';
   const held = `${QUEUED_WORD} · sends when this reply ends`;
   return {
@@ -4286,18 +4297,21 @@ export const sendingCopy = (kind: SendingKind): SendingCopy => {
     hint: mode === 'steer' ? 'Enter adds to this reply · ⌘ Enter stops it and sends'
       : mode === 'native-queue' ? `Enter queues it in ${name} · ⌘ Enter stops it and sends`
       : 'Enter sends after this reply · ⌘ Enter stops it and sends',
-    whyQueued: mode === 'steer' ? `${name} reads new messages between its steps, so this waits for the step that runs now. Send now (⌃↵) cuts in sooner; ⌘↵ stops the reply and sends.`
+    whyQueued: mode === 'steer' ? `${name} reads new messages between its steps, so this waits for the step that runs now. ${cutsIn ? 'Send now (⌃↵) cuts in sooner; ' : ''}⌘↵ stops the reply and sends.`
       : mode === 'native-queue' ? `${name} keeps its own line of messages and runs this one when the current reply ends. ⌘↵ stops the reply and sends.`
       : `${name} can't read a message while it works, so ${PRODUCT_NAME} holds it and sends it the moment this reply ends. ⌘↵ stops the reply and sends it now.`,
     sendLabel: mode === 'steer' ? SENDING.names.send : 'Queue',
     sendExplain: mode === 'steer' ? `${name} reads it at its next step. Nothing is stopped.`
       : mode === 'native-queue' ? `${name} queues it and runs it when this reply ends. Nothing is stopped.`
       : `${name} takes it when this reply ends.`,
-    noNow: mode === 'steer' ? undefined
+    noNow: cutsIn ? undefined
+      : steerOnly ? `${name} can't be cut in. It reads this at its next step.`
       : mode === 'native-queue' ? `${name} queues a message; it does not take one while a step runs. ⌘↵ stops the reply and sends.`
       : `${name} can't take a message while it works. Enter holds it until the reply ends; ⌘↵ stops the reply and sends.`,
-    withdrawable: mode !== 'native-queue',
-    nowRefused: mode === 'native-queue' ? `${name} queues a message; it does not take one while a step runs. ${redirectHint}, or Enter to queue it.`
+    steerOnly,
+    withdrawable: mode !== 'native-queue' && !steerOnly,
+    nowRefused: steerOnly ? `${name} can't be cut in. ${redirectHint}, or Enter to send it.`
+      : mode === 'native-queue' ? `${name} queues a message; it does not take one while a step runs. ${redirectHint}, or Enter to queue it.`
       : `${name} can't take a message while it works. ${redirectHint}, or Enter to send it when the reply ends.`,
     state: {
       sent: `${QUEUED_WORD} · ${name} reads it at its next step`,
@@ -9127,7 +9141,7 @@ export const CODEX_CLI = {
   /** `clientInfo.name` and the capabilities IDX sends: `experimentalApi` stays false (the stable surface only). */
   clientName: 'idx',
   /** Only `accept`, `acceptForSession`, `decline`, `cancel` are ever sent as a decision (never an execpolicy or network amendment). */
-  decisions: { allow: 'accept', always: 'acceptForSession', deny: 'decline', cancel: 'cancel' } as const,
+  decisions: { allow: 'accept', deny: 'decline', cancel: 'cancel' } as const,
   /** Letters kept of a command or patch shown on a card. */
   cardMaxChars: 8000,
   /** Output of one step kept in the chat (the rest is cut with a note). */
@@ -12711,7 +12725,7 @@ export const RESTART_RESUME = {
       antigravity: 'Antigravity is resumed only',
       terminal: 'it resumes in its terminal',
       'no-resume': 'this agent cannot reopen it',
-      limit: 'its account is at its usage limit, it carries on at the reset',
+      limit: 'its account is at its usage limit',
       failed: 'it could not carry on by itself',
       endless: 'the restart stopped its server or watcher',
     } as Readonly<Record<string, string>>,
@@ -12726,6 +12740,8 @@ export const RESTART_RESUME = {
    * the person switched it off or stopped it, or the usage-limit flow carries it on at the reset.
    */
   needsYouSkip: ['off', 'stopped', 'limit'] as readonly string[],
+  /** ticket 1959: the Needs you line of a chat held by a limit when nothing is set to continue it at the reset. */
+  limitNoWait: 'Not carried on: its account is at its usage limit. Press Continue after the reset.',
   /**
    * IDX-1644: the helpers and background jobs that died with the old agent process are named in the restart note. At most `maxNames` are
    * listed (each cut to `nameChars`); the rest are counted.
@@ -12791,7 +12807,7 @@ export const RESTART_RESUME = {
       antigravity: 'Antigravity is resumed only. Say "continue" in its terminal yourself.',
       terminal: 'Continue resumes the agent in its terminal. Nothing is typed for you.',
       'no-resume': 'DeepSeek Harness cannot reopen this chat. Start a new chat to carry on.',
-      limit: 'Not carried on by itself: its account is at its usage limit. It carries on at the reset.',
+      limit: 'Not carried on by itself: its account is at its usage limit.',
       failed: 'Could not carry on by itself. Press Continue to try again.',
     },
     /**
@@ -15595,6 +15611,9 @@ export const APPROVALS = {
     { re: '/\\.env(\\.[^/]*)?$', name: 'secrets file (.env)' }, { re: '\\.(pem|p12)$', name: 'private key' },
   ] as readonly { re: string; name: string }[],
   copy: {
+    /** ticket 1959: the request could not be stored, so there is no card to answer. */
+    unsavedTitle: 'A request from the agent could not be saved.',
+    unsavedDetail: 'It was refused. Free some disk space, then send again.',
     timeoutLabel: 'If I don’t answer',
     timeoutChoice: (sec: number): string => `Within ${sec} s`,
     timeoutHelp: 'Safe requests are allowed after this long and the chat goes on. Serious ones always wait for you.',
@@ -16632,9 +16651,10 @@ export const WORKING_RULES = {
         'Think in different directions before you plan: alternatives, what can run at once, and which wait is longest.',
         '- Before planning, list every independent part. Never plan as one straight line.',
         '- Start the longest wait first (build, test run, download, remote job).',
-        '- Run independent work at the same time: parallel tool calls, subagents, test shards, separate directories or modules. Ten 10-minute jobs should take about 10 minutes, not 100.',
-        '- Prove the approach on 1-2 items first, in sequence, to avoid waste. Once proven, scale out wide.',
-        '- Never wait idle: while something runs, start another thread.',
+        '- Run cheap independent steps at the same time: parallel tool calls, reads and searches.',
+        '- This computer is shared. Run builds and test suites one at a time; start extra agents only when the person asks.',
+        '- Prove the approach on 1-2 items first, to avoid waste.',
+        '- While something slow runs, do a next step that needs nothing from it.',
         '- Do not parallelise steps with real dependencies or shared state.',
         '- Say what ran in parallel, and what could not and why.',
         '- Name the faster option and what it costs (money, quota, risk).',

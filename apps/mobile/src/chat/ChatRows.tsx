@@ -6,7 +6,7 @@ import { PHONE_CHAT } from '@idx/protocol/config-phone-chat';
 import { PHONE_CONNECTION } from '@idx/protocol/config-phone-connection';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import { PHONE_WORK } from '@idx/protocol/config-phone-work';
-import { PHONE_CHAT_V2, PHONE_REMOTE, SENDING, UNITS } from '@idx/protocol/config';
+import { canTakeBackQueued, PHONE_CHAT_V2, PHONE_REMOTE, SENDING, UNITS } from '@idx/protocol/config';
 import { PERF_ON, perfCount } from '../perfCount';
 import { HIT, RADIUS, SPACE, TYPE, useTheme } from '../theme';
 import { s } from '../ui';
@@ -145,7 +145,7 @@ function PausedRow({ item }: { item: UserItem }) {
 }
 
 /** Messages the Mac holds until the agent reads them: the words, and Send now, Stop and send, Edit and Remove under each. */
-export function QueuedRows({ items, off, onNow, onEdit, onRemove }: { items: readonly UserItem[]; off: boolean; /** While it works: this one goes in at once, or stops what runs and goes in. */ onNow?: ((item: UserItem, delivery: SendDelivery) => void) | undefined; onEdit: (item: UserItem) => void; onRemove: (key: string) => void }) {
+export function QueuedRows({ items, kind, off, onNow, onEdit, onRemove }: { items: readonly UserItem[]; /** The chat's agent. */ kind: string | undefined; off: boolean; /** While it works: this one goes in at once, or stops what runs and goes in. */ onNow?: ((item: UserItem, delivery: SendDelivery) => void) | undefined; onEdit: (item: UserItem) => void; onRemove: (key: string) => void }) {
   const { c } = useTheme();
   if (items.length === 0) return null;
   return (
@@ -155,15 +155,19 @@ export function QueuedRows({ items, off, onNow, onEdit, onRemove }: { items: rea
           <UserRow item={item} />
           <View style={st.actions}>
             <T style={[TYPE.meta, { color: c['ink-3'] }]}>{PHONE_WEB.copy.willSend}</T>
-            {/* Its words alone go again: a message with pictures or line comments keeps its place. */}
-            {onNow && item.text && !item.pictures && !item.files && !item.comments ? (
+            {canTakeBackQueued(item.heldBy, kind) ? (
               <>
-                <TextButton inline label={PHONE_WORK.copy.send.now} disabled={off} onPress={() => onNow(item, 'now')} testID={`queue-now-${item.key}`} />
-                <TextButton inline label={PHONE_WORK.copy.send.stop} disabled={off} onPress={() => onNow(item, 'redirect')} testID={`queue-stop-${item.key}`} />
+                {/* Its words alone go again: a message with pictures or line comments keeps its place. */}
+                {onNow && item.text && !item.pictures && !item.files && !item.comments ? (
+                  <>
+                    <TextButton inline label={PHONE_WORK.copy.send.now} disabled={off} onPress={() => onNow(item, 'now')} testID={`queue-now-${item.key}`} />
+                    <TextButton inline label={PHONE_WORK.copy.send.stop} disabled={off} onPress={() => onNow(item, 'redirect')} testID={`queue-stop-${item.key}`} />
+                  </>
+                ) : null}
+                {item.pictures || item.files || item.comments ? null : <TextButton inline label={PHONE_WEB.copy.editQueued} disabled={off} onPress={() => onEdit(item)} testID={`queue-edit-${item.key}`} />}
+                <TextButton inline label={PHONE_WEB.copy.removeQueued} disabled={off} onPress={() => onRemove(item.key)} testID={`queue-remove-${item.key}`} />
               </>
             ) : null}
-            {item.pictures || item.files || item.comments ? null : <TextButton inline label={PHONE_WEB.copy.editQueued} disabled={off} onPress={() => onEdit(item)} testID={`queue-edit-${item.key}`} />}
-            <TextButton inline label={PHONE_WEB.copy.removeQueued} disabled={off} onPress={() => onRemove(item.key)} testID={`queue-remove-${item.key}`} />
           </View>
         </View>
       ))}

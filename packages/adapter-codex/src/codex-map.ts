@@ -196,12 +196,12 @@ export function describePermissions(perms: JsonObject): string {
 export const wantsFileAccess = (p: JsonObject): boolean => isObject(p.permissions) && p.permissions.fileSystem !== null && p.permissions.fileSystem !== undefined
 
 /**
- * IDX decision -> the JSON-RPC result. Only `accept`, `acceptForSession`, `decline` and `cancel` are ever sent (CODEX_CLI.decisions):
+ * IDX decision -> the JSON-RPC result. Only `accept`, `decline` and `cancel` are ever sent (CODEX_CLI.decisions):
  * never an execpolicy amendment (it writes a lasting rule into Codex's own policy) and never a network amendment.
- * "Always" is sent as `acceptForSession` only for a command and only when the card offered it; anything else is a plain `accept`.
+ * "Always" is kept by the host and sent as a plain `accept`: Codex's `acceptForSession` would stop its next request from reaching IDX.
  * A permission grant is turn-scoped, never `session`.
  */
-export function answerOf(method: ApprovalMethod, answer: PermissionAnswer, params: JsonObject, card: Pick<DriverPermission, 'allowAlways'>): JsonObject {
+export function answerOf(method: ApprovalMethod, answer: PermissionAnswer, params: JsonObject): JsonObject {
   const d = CODEX_CLI.decisions
   if (method === APPROVAL_METHODS.permissions) {
     if (answer.decision === 'allow' || answer.decision === 'always') {
@@ -213,7 +213,6 @@ export function answerOf(method: ApprovalMethod, answer: PermissionAnswer, param
     return { permissions: {}, scope: 'turn' }
   }
   if (answer.decision === 'deny' || answer.decision === 'elicitation') return { decision: d.deny }
-  if (answer.decision === 'always' && card.allowAlways && method === APPROVAL_METHODS.command) return { decision: d.always }
   return { decision: d.allow }
 }
 

@@ -356,6 +356,14 @@ export class ApprovalService {
     this.d.settings.set({ approvalBypassOffered: offered, ...(accept ? { approvalBypassAllowed: add(s.approvalBypassAllowed ?? {}, projectId, key) } : {}) });
   }
 
+  /** ticket 1956: may an "Always allow" answer this one? Not in Bypass (what reaches a card there is held), not held, not high risk. */
+  mayRepeat(sessionId: string, tool: string, input: unknown): boolean {
+    const info = this.d.session(sessionId);
+    if (!info || info.mode === 'bypass') return false;
+    if (this.#shipHold(sessionId, tool, input) !== null || this.#selfKill(tool, input, sessionId) !== null) return false;
+    return this.judge(tool, input, info.cwd).level !== 'serious';
+  }
+
   plan(sessionId: string, permission: { id: string; tool: string; input: unknown; autoModeUnchecked?: boolean | undefined }): { autoAllowAt?: number } {
     const info = this.d.session(sessionId);
     if (!info || info.mode === 'bypass') return {};

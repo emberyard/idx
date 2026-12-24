@@ -51,7 +51,7 @@ describe('IDX-547 working rules: the pack', () => {
   });
   it("parallel thinking carries Rahul's clarified intent and stays about ten lines", () => {
     const t = WORKING_RULES.rules[0]!.text;
-    for (const needle of ['independent part', 'longest wait first', 'Ten 10-minute jobs', '1-2 items', 'scale out', 'idle', 'shared state', 'what could not and why', 'faster option', 'alternatives']) expect(t).toContain(needle);
+    for (const needle of ['independent part', 'longest wait first', '1-2 items', 'This computer is shared', 'only when the person asks', 'shared state', 'what could not and why', 'faster option', 'alternatives']) expect(t).toContain(needle);
     expect(t.split('\n').length).toBeLessThanOrEqual(10);
   });
   it('rule ids are unique and each text is short', () => {
