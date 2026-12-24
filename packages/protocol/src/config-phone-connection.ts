@@ -33,6 +33,13 @@ export const PHONE_CONNECTION = {
       full: (n: number): string => `${n} messages are already waiting to send. This one stays here until some have gone.`,
       notKept: 'This iPhone could not save the message. It stays here; send it again when the Mac is back.',
       pictureGone: 'A picture is no longer on this iPhone. Remove the message, then add the picture again.',
+      /** Ticket 1920: a waiting message older than `SEND_LATENCY.resendAheadMs` waits for a tap. */
+      tooOld: 'It waited too long to send by itself.',
+      mayBeOnMac: 'Your Mac may already have it.',
+      send: 'Send',
+      /** Ticket 1920: an Allow or Deny that never reached the Mac. */
+      answerTooOld: 'Your answer waited too long, so it was not given. Answer again.',
+      answerChanged: 'The request changed, so your answer was not given. Answer again.',
     },
   },
   drafts: {

@@ -10,7 +10,7 @@ export type Tab = 'inbox' | 'projects';
 export type Route =
   | { name: 'inbox' }
   | { name: 'projects' }
-  | { name: 'chat'; id: string }
+  | { name: 'chat'; id: string; /** Ticket 1920: a search hit: open at this message, not at the end. */ at?: { id: string; ts: number } }
   | { name: 'project'; id: string }
   | { name: 'new-chat'; projectId?: string }
   | { name: 'changes'; id: string; summaryId: string; /** The file to show first, opened. */ path?: string }
