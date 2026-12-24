@@ -658,7 +658,7 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
     sidebarOpen: scene !== 'sidebar-hidden',
     view: SETTINGS.has(scene) ? 'settings' : scene === 'all-chats' || scene === 'all-chats-saved' ? 'chats' : scene === 'remove' ? 'projects' : scene === 'quiet' || scene === 'inbox-approval' ? 'home' : 'chat',
     settingsSection: scene === 'appearance' ? 'appearance' : scene === 'labs' ? 'labs' : scene === 'picker-settings' || scene === 'off-accounts' ? 'profiles' : scene === 'missing-capabilities' || scene === 'off-capabilities' ? 'profiles' : 'general',
-    projectsTab: 'projects' as const, chatsStartFilter: scene === 'all-chats-saved' ? 'outside' as const : null,
+    chatsStartFilter: scene === 'all-chats-saved' ? 'outside' as const : null,
     rightPanel: panes ? { open: true, tab: scene === 'panes-opened-empty' || scene === 'panes-opened-only' ? 'details' as const : isAgentsScene(scene) && !isInfoScene(scene) ? 'agents' as const : 'info' as const } : scene === 'turn-empty' || scene === 'changes' || scene === 'changes-one' ? { open: true, tab: 'diff' as const } : scene === 'reports' || scene === 'reports-empty' ? { open: true, tab: 'reports' as const } : { open: scene === 'files-code' || scene === 'files-binary', tab: 'files' as const },
     draft: scene === 'bypass'
       ? { model: null, mode: 'bypass', profileId: 'personal' }
@@ -698,7 +698,7 @@ export function LabScreen({ scene }: { scene: LabScene }): ReactNode {
           view: SETTINGS.has(scene) ? 'settings' : scene === 'all-chats' || scene === 'all-chats-saved' ? 'chats' : scene === 'remove' ? 'projects' : scene === 'quiet' || scene === 'inbox-approval' ? 'home' : 'chat',
           settingsSection: scene === 'appearance' ? 'appearance' : scene === 'labs' ? 'labs' : scene === 'picker-settings' || scene === 'off-accounts' ? 'profiles' : scene === 'missing-capabilities' || scene === 'off-capabilities' ? 'profiles' : 'general',
           activeProjectId: scene === 'all-chats' || scene === 'all-chats-saved' ? null : 'p1',
-          projectsTab: 'projects' as const, chatsStartFilter: scene === 'all-chats-saved' ? 'outside' as const : null,
+          chatsStartFilter: scene === 'all-chats-saved' ? 'outside' as const : null,
           rightPanel: scene.startsWith('panes-') ? { open: true, tab: scene === 'panes-opened-empty' || scene === 'panes-opened-only' ? 'details' as const : isAgentsScene(scene) && !isInfoScene(scene) ? 'agents' as const : 'info' as const } : scene === 'turn-empty' || scene === 'changes' || scene === 'changes-one' ? { open: true, tab: 'diff' as const } : scene === 'reports' || scene === 'reports-empty' ? { open: true, tab: 'reports' as const } : scene === 'files-code' || scene === 'files-binary' ? { open: true, tab: 'files' as const } : boot.store.getState().rightPanel,
           ...(scene === 'bypass' ? { draft: { ...boot.store.getState().draft, model: null, mode: 'bypass' as const, profileId: 'personal' } } : {}),
           ...(scene.startsWith('panes-groups-') ? { columns: boot.store.getState().columns.p1 ? boot.store.getState().columns : { p1: groupFixture(scene, Date.now()).columns! }, activeSessionByProject: { p1: groupFixture(scene, Date.now()).columns!.slots[groupFixture(scene, Date.now()).columns!.focus] ?? 's1' } } : {}),

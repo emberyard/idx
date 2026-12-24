@@ -17,7 +17,7 @@ describe('ticket 174: nothing disappears silently', () => {
     await waitFor(() => expect(useLaunchNotes.getState().notes.map((t) => t.text)).toEqual(['3 idle sandboxes archived']));
     expect(useToasts.getState().items).toEqual([]); // ticket 1806: nothing floats over the page
     useLaunchNotes.getState().notes[0]!.action!.onClick();
-    expect(store.getState().view).toBe('archive');
+    expect(store.getState()).toMatchObject({ view: 'projects', archivedProjectsOpen: true });
   });
   it('ticket 176: says how many empty chats were archived, with View', async () => {
     useLaunchNotes.setState({ notes: [] });
@@ -41,6 +41,6 @@ describe('ticket 174: nothing disappears silently', () => {
       .flatMap((e) => (e.kind === 'item' && e.submenu ? e.submenu : [e])).find((e) => e.kind === 'item' && e.id === 'archived-chats'); // ticket 639: under More ▸
     expect(entry).toMatchObject({ label: 'Archive of this project (4)' });
     (entry as { onSelect(): void }).onSelect();
-    expect(calls).toEqual([{ query: 'site' }]);
+    expect(calls).toEqual(['p1']);
   });
 });

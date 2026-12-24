@@ -70,7 +70,7 @@ export const PROJECT_CARDS = {
     unsaved: 'Unsaved work',
     unsavedWhy: { dirty: (n: number) => `${n} changed file${n === 1 ? '' : 's'} not committed`, unpushed: (n: number) => `${n} commit${n === 1 ? '' : 's'} not pushed`, noRemote: 'no remote: this folder is the only copy' },
     suggestArchive: 'Suggest archive',
-    suggestArchiveHint: `Dormant for a long time, nothing unsaved. Archiving only hides it in ${PRODUCT_NAME}; the folder is never touched. It comes back from the Archive.`,
+    suggestArchiveHint: `Dormant for a long time, nothing unsaved. Archiving only hides it in ${PRODUCT_NAME}; the folder is never touched. Restore it at the foot of Projects.`,
     folderMissing: 'Folder not found',
     noGit: 'No git',
     noRemote: 'No remote',
