@@ -96,9 +96,10 @@ export const StripFigures = memo(function StripFigures({ sessionId, short }: { s
   );
 });
 
-/** Narrow: the figures merge into one meter (plan left and reset); a click opens a small card with all three. */
+/** The figures as one meter (plan left and reset); a click opens a small card with all of them. A new chat (ticket 1899) leaves the context out, which is always 0 before the first message, and shows nothing until a figure is known. */
 export const FiguresMeter = memo(function FiguresMeter({ sessionId }: { sessionId: string | null }) {
-  const list = useStripFigures(sessionId);
+  const all = useStripFigures(sessionId);
+  const list = useMemo(() => (sessionId ? all : all.filter((f) => f.id !== 'context' && f.known)), [sessionId, all]);
   const [open, setOpen] = useState(false);
   const anchor = useRef<HTMLButtonElement>(null);
   const head = meterFigure(list);

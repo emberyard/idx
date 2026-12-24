@@ -1092,8 +1092,8 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
           {steps.length > 0 ? nextStepChips(true) : null}
         </div>
       ) : sessionId && !shell && (!cardShown || rosterCounts.needs > 0) ? <StatusLine sessionId={sessionId} /> : null}
-      {/* v5: the strip (project, where it runs, branch) is attached above the box. */}
-      {stripShown ? <ContextStripMemo sessionId={sessionId} figures={fit.figures} /> : null}
+      {/* v5: a started chat without a card keeps its strip (project, where it runs, branch) attached above the box; a new chat has its place line under it (below). */}
+      {stripShown && sessionId ? <ContextStripMemo sessionId={sessionId} figures={fit.figures} /> : null}
       <div
         className={cn(
           'composer-surface relative flex flex-col transition-quick',
@@ -1275,6 +1275,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
           </div>
         </div>
       </div>
+        {stripShown && !sessionId ? <ContextStripMemo sessionId={null} /> : null}
         <div className="hidden" data-composer-palette />
       </form>
     </div>

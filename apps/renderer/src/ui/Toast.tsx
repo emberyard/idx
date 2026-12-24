@@ -3,6 +3,7 @@ import { useToastSession } from './toastSession';
 import { tuned } from '../theme/prefs';
 import { useWindowSize } from '../lib/useWindowSize';
 import { RENDERER } from '#config';
+import { CALM_SCREEN } from '@idx/protocol/config-calm-screen';
 import { size } from '@idx/tokens';
 import { CircleAlert, MoreHorizontal, TriangleAlert, X } from 'lucide-react';
 import { useLayoutEffect, useRef, useState } from 'react';
@@ -157,28 +158,38 @@ export function toastLead(tone: keyof typeof LEAD, title: string): string {
   return title === word || title.startsWith(`${word} `) || title.startsWith(`${word}.`) ? '' : lead;
 }
 
+/** The box's distance from the window's bottom and right edges and its width; `edge` is the chat column's own right edge, `beside` the free width between the box and it. */
+interface AboveComposer { bottom: number; right: number; width: number; edge: number; beside: number }
+
 /**
  * ticket 218: a calm tip never sits on the composer's Send / Attach row (it did in short windows, where the bottom-right
  * corner IS that row). While one shows, it floats just above the chat's composer, right-aligned with it; with no
  * composer on screen it stays in the corner. Measured on show, on resize and when the composer grows.
  */
-function useAboveComposer(active: boolean): { bottom: number; right: number; width: number } | null {
-  const [pos, set] = useState<{ bottom: number; right: number; width: number } | null>(null);
+function useAboveComposer(active: boolean): AboveComposer | null {
+  const [pos, set] = useState<AboveComposer | null>(null);
   useLayoutEffect(() => {
-    const slot = active ? document.querySelector<HTMLElement>('[data-testid=composer-slot]') : null;
-    if (!slot) { set(null); return undefined; }
+    const find = () => document.querySelector<HTMLElement>('[data-testid=composer-slot]');
+    const first = active ? find() : null;
+    if (!first) { set(null); return undefined; }
     const measure = () => {
+      // Looked up each time: a toast outlives a change of screen, and a box that has gone measures 0 (the stack then stood outside the window).
+      const slot = first.isConnected ? first : find();
+      if (!slot) { set(null); return; }
       const r = slot.getBoundingClientRect();
-      // The composer card sits inside the slot's gutter padding: align to the card, not to the slot edge.
-      const cs = getComputedStyle(slot.firstElementChild ?? slot);
+      // The box sits inside its own column (centred, with the gutter as padding): align to the box, not to the slot's edge.
+      const column = slot.firstElementChild ?? slot;
+      const c = column.getBoundingClientRect();
+      const cs = getComputedStyle(column);
       const padL = Number.parseFloat(cs.paddingLeft) || 0;
       const padR = Number.parseFloat(cs.paddingRight) || 0;
-      const next = { bottom: Math.round(window.innerHeight - r.top), right: Math.max(0, Math.round(window.innerWidth - r.right + padR)), width: Math.round(r.width - padL - padR) };
-      set((prev) => (prev && prev.bottom === next.bottom && prev.right === next.right && prev.width === next.width ? prev : next));
+      const boxRight = c.right - padR;
+      const next = { bottom: Math.round(window.innerHeight - r.top), right: Math.max(0, Math.round(window.innerWidth - boxRight)), width: Math.round(c.width - padL - padR), edge: Math.max(0, Math.round(window.innerWidth - r.right)), beside: Math.floor(r.right - boxRight) };
+      set((prev) => (prev && prev.bottom === next.bottom && prev.right === next.right && prev.width === next.width && prev.edge === next.edge && prev.beside === next.beside ? prev : next));
     };
     measure();
     const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
-    ro?.observe(slot);
+    ro?.observe(first);
     window.addEventListener('resize', measure);
     // ticket 492: the slot can MOVE without changing size (a splitter drag at its End, the sidebar toggling), which neither
     // event reports, and the tip then sat over the composer. A tip lives a few seconds, so re-measure every frame.
@@ -261,7 +272,13 @@ export function ToastViewport() {
   const shortCorner = winHeight < RENDERER.shortWindowPx && (!defaultAbove || centredComposer);
   // Under a centred composer the corner stops below it (a taller toast is clipped, never laid over Send).
   const belowComposer = centredComposer && composerSlot ? Math.round(composerSlot.getBoundingClientRect().bottom) : 0;
-  const topStyle = shortCorner
+  // ticket 1899: with room beside the box (where the At a glance card stands, and beside a centred column) the stack takes the chat's bottom right corner, below the card:
+  // it covers neither the text nor the box. The room is measured, so an open side panel is never covered.
+  const gap = Number.parseFloat(size.spacing) * 3;
+  const besideRoom = defaultAbove ? defaultAbove.beside - 2 * gap : 0;
+  const topStyle = defaultAbove && besideRoom >= CALM_SCREEN.card.width
+    ? { top: 'auto', bottom: 'calc(var(--spacing) * 3)', right: tipRight(defaultAbove.edge + gap, nativeLeft), maxWidth: besideRoom, maxHeight: 'calc(100vh - var(--idx-size-topbar) - var(--spacing) * 6)' }
+    : shortCorner
     ? { ...style, top: 'auto', bottom: 'calc(var(--spacing) * 3)', ...(belowComposer > 0 ? { maxHeight: `calc(100vh - ${belowComposer}px - var(--spacing) * 4)` } : {}) }
     : defaultAbove
     ? { top: 'auto', bottom: `calc(${defaultAbove.bottom}px + var(--spacing) * 2)`, right: tipRight(defaultAbove.right, nativeLeft), maxWidth: defaultAbove.width > 0 ? defaultAbove.width : undefined, maxHeight: `calc(100vh - ${defaultAbove.bottom}px - var(--idx-size-topbar) - var(--spacing) * 4)` }

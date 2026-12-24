@@ -12,6 +12,7 @@ import { StartFailure } from '../startfailure/StartFailure';
 import { setDraftStartFailure, useDraftStartFailure } from '../startfailure/failedStarts';
 import { preloadTerminalView } from './lazySurfaces';
 import { moveFocus, useFocusRequest } from '../ui/focusPolicy';
+import { Truncate } from '../ui';
 
 /** ticket 423 / ticket 476: the draft is a blank terminal view (an account whose CLI can start in a terminal, no session yet) rather than the chat composer. */
 export function useIsTerminalDraft(sessionId: string | null): boolean {
@@ -46,14 +47,16 @@ export function TerminalDraftStart() {
   // ticket 1707: the same box and the same row as the message box (+, Mode, the four picker words, the mic); "Open in terminal" stands where Send is.
   return (
     <div data-testid="terminal-draft" className={cn('mx-auto flex w-full flex-col px-gutter pb-4 text-left', width)}>
-      <ContextStrip sessionId={null} figures="meter" />
-      <div className="composer-surface mt-2 flex flex-col">
-        <div className="flex flex-col gap-1 ps-5.5 pe-3.5 pt-4">
-          <p className="flex items-center gap-2 text-read font-medium text-foreground"><TerminalSquare aria-hidden className="size-icon" />{TERMINAL_DRAFT.copy.title}</p>
-          <p className="type-meta text-muted-foreground">{TERMINAL_DRAFT.copy.hint(cli)}</p>
+      <div className="composer-surface flex flex-col">
+        {/* One line, as tall as the empty message box, so the box and the line under it stay where they were when Chat | Terminal is switched. */}
+        <div className="flex h-[calc(var(--idx-size-spacing)*10.5)] items-center gap-2 ps-5.5 pe-3.5 pt-4">
+          <TerminalSquare aria-hidden className="size-icon shrink-0" />
+          <p className="shrink-0 text-read font-medium text-foreground">{TERMINAL_DRAFT.copy.title}</p>
+          <Truncate className="min-w-0 type-meta text-muted-foreground" text={TERMINAL_DRAFT.copy.hint(cli)} />
         </div>
         <StartToolbar onOpen={start} busy={busy} openRef={startRef} testId="terminal-draft-start" label={busy ? TERMINAL_DRAFT.copy.starting : undefined} />
       </div>
+      <div className="pt-2"><ContextStrip sessionId={null} /></div>
       <SwitchNote />
     </div>
   );

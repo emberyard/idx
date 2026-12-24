@@ -31,6 +31,7 @@ import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { HomeHero } from '../home/HomeHero';
 
 import { NewChatHeading } from '../newchat/NewChatHeading';
+import { SurfaceSwitch } from '../composer/SurfaceSwitch';
 import { ChatSuggestions } from '../newchat/ChatSuggestions';
 import { NewChatDeck } from '../newchat/NewChatDeck';
 import { TicketStart } from '../newchat/TicketStart';
@@ -269,7 +270,7 @@ export function ChatView() {
         // ticket 1177 (1b-25): when the first message goes, the heading and the In row fade out (exit 120, ease in) where they stood, out of the flow, while the box slides down.
         <div ref={introBox} data-new-chat-intro data-leaving={intro.leaving || undefined} style={intro.leaving ? { ...factsPad, top: intro.top } : factsPad}
           className={cn(intro.leaving && 'pointer-events-none absolute inset-x-0 animate-[idx-fade-out_var(--idx-motion-exit)_var(--ease-exit)_forwards] motion-reduce:animate-none')}>
-          <NewChatHeading />
+          <NewChatHeading end={agyDraft ? undefined : <SurfaceSwitch />} />
         </div>
       ) : null}
       {/* ticket 1587: only Claude can have its edit and shell tools taken away; on another agent the master is only asked, and the box says so. */}
