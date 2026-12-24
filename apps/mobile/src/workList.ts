@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { create } from 'zustand';
-import { needsYou, workOf, type Connection, type HelperLink, type NeedsYouFacts, type WorkAsk, type WorkLists } from '@idx/phone-core';
+import { needsYou, workOf, type Connection, type HelperLink, type NeedsYouFacts, type WorkLists } from '@idx/phone-core';
 import { PHONE_WORK } from '@idx/protocol/config-phone-work';
 import { useNeedsFacts } from './attention';
 import { attentionMark, loadWaiting } from './net';
@@ -10,7 +10,7 @@ import { useApp, type AppState } from './store';
 
 /**
  * ticket 1904: what the Work screen lists, and when it may move. News is taken in at most every `rebuildMs`, a new request at once, and nothing at all while his
- * finger is on the list. What he does himself (a fold, a search, a swipe) shows at once.
+ * finger is on the list. What he does himself (a fold, a swipe) shows at once.
  */
 type Facts = Pick<AppState, 'sessions' | 'attention' | 'projects' | 'snoozes'>;
 interface Snap extends Facts { links: readonly HelperLink[]; needs: NeedsYouFacts; /** Answered just now: they leave the list like any news, never under a second tap. */ dealt: ReadonlySet<string> }
@@ -34,8 +34,8 @@ export const showRows = (ids: readonly string[]): void => without((id) => ids.in
 export const markSent = (id: string): void => useAside.setState((s) => (s.gone[id] ? { gone: { ...s.gone, [id]: { ...s.gone[id], sent: true } } } : {}));
 export const putLast = (id: string, since: number): void => useAside.setState((s) => ({ last: { ...s.last, [id]: since } }));
 
-/** The lists for these choices, and the touch handlers that hold them still. */
-export function useWorkLists(ask: Pick<WorkAsk, 'projectId' | 'kind' | 'query'>): { lists: WorkLists; hold: () => void; release: () => void } {
+/** The Inbox's groups, and the touch handlers that hold them still. */
+export function useWorkLists(): { lists: WorkLists; hold: () => void; release: () => void } {
   const needs = useNeedsFacts().failedSends;
   const links = useReview((x) => x.links);
   const dealt = useDealtWith();
@@ -80,22 +80,20 @@ export function useWorkLists(ask: Pick<WorkAsk, 'projectId' | 'kind' | 'query'>)
 
   const gone = useAside((x) => x.gone);
   const last = useAside((x) => x.last);
-  const { projectId, kind, query } = ask;
   const lists = useMemo((): WorkLists => {
-    const all = workOf(snap, { projectId, kind, query, links: snap.links, facts: snap.needs });
+    const all = workOf(snap, { links: snap.links, facts: snap.needs });
     const here = (x: { session: { id: string } }): boolean => { const g = gone[x.session.id]; return !g || g.mark !== attentionMark(snap.attention, x.session.id); };
     const off = (r: WorkLists['needs'][number]): boolean => last[r.session.id] === r.item.since;
     const needs = all.needs.filter((r) => !snap.dealt.has(r.session.id));
     return {
       needs: [...needs.filter((r) => !off(r)), ...needs.filter(off)],
-      review: all.review.filter(here), working: all.working.filter(here), putAway: all.putAway,
-      earlier: all.earlier.filter((x) => here({ session: x })),
+      review: all.review.filter(here), working: all.working.filter(here),
     };
-  }, [snap, projectId, kind, query, gone, last]);
+  }, [snap, gone, last]);
   return { lists, hold, release };
 }
 
-/** The root list reads what the rows need from the Mac: who works for whom, and what each waiting chat asks (again whenever that may have changed). */
+/** The Inbox reads what the rows need from the Mac: who works for whom, and what each waiting chat asks (again whenever that may have changed). */
 export function useWorkReads(conn: Connection | undefined): void {
   useEffect(() => {
     if (!conn) return undefined;

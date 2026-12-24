@@ -10,9 +10,9 @@ import { SPACE } from '../theme';
 import { Row, Section, TextButton } from '../kit';
 import { macLineOf } from '../macOnly';
 
-/** IDX-698 (as on the web phone): when a put-away chat comes back, in words. */
+/** IDX-698 (as on the web phone): when a chat put off for later comes back, in words. */
 export function snoozeWhen(z: Pick<Snooze, 'wakeAt'>, now: number = Date.now()): string {
-  if (z.wakeAt === null) return PHONE_WORDS.putAway.untilReply;
+  if (z.wakeAt === null) return PHONE_WORDS.later.untilReply;
   const d = new Date(z.wakeAt);
   const time = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   const same = d.toDateString() === new Date(now).toDateString();
@@ -20,10 +20,10 @@ export function snoozeWhen(z: Pick<Snooze, 'wakeAt'>, now: number = Date.now()):
 }
 
 /**
- * IDX-1592: the put-away chats as one quiet fold ("N archived"), closed until opened, each row saying when it comes back, with a Wake button
- * (44 pt) when the Mac can do it. Never loud: put-away chats are not Needs you.
+ * IDX-1592: the chats put off for later as one quiet fold ("Later · N"), closed until opened, each row saying when it comes back, with Show now (44 pt) when
+ * the Mac can do it. It stands at the foot of Chats (ticket 1943) and of a project's page. Never loud: these are not Needs you.
  */
-export function PutAwayFold({ items, conn, online, profiles, projectName }: {
+export function LaterFold({ items, conn, online, profiles, projectName }: {
   items: ReadonlyArray<{ session: Session; project: Project | undefined; snooze: Snooze }>;
   conn?: Connection | undefined; online: boolean; profiles: readonly Profile[];
   projectName: (p: Project | undefined) => string | undefined;
@@ -32,7 +32,7 @@ export function PutAwayFold({ items, conn, online, profiles, projectName }: {
   if (items.length === 0) return null;
   return (
     <Section testID="putaway">
-      <Row variant="nav" first title={PHONE_WORDS.putAway.row(items.length)} testID="putaway-fold" role="button" accessibilityState={{ expanded: open }}
+      <Row variant="nav" first title={PHONE_WORDS.later.row(items.length)} testID="putaway-fold" role="button" accessibilityState={{ expanded: open }}
         onPress={() => setOpen((v) => !v)} />
       {open ? items.map((r, i) => {
         const id = r.session.id;
@@ -40,10 +40,10 @@ export function PutAwayFold({ items, conn, online, profiles, projectName }: {
         return (
           <View key={id} style={{ flexDirection: 'row', alignItems: 'center' }}>
             <View style={{ flex: 1 }}>
-              <Row testID={`away-${id}`} first={i === 0} kind={r.session.kind} eyebrow={projectName(r.project)} detail={`${PHONE_WORDS.putAway.state} · ${snoozeWhen(r.snooze)}`}
+              <Row testID={`away-${id}`} first={i === 0} kind={r.session.kind} eyebrow={projectName(r.project)} detail={snoozeWhen(r.snooze)}
                 title={r.session.title || GLOSSARY.newChat} macLine={mac} onPress={() => go({ name: 'chat', id })} />
             </View>
-            {conn ? <View style={{ paddingRight: SPACE.md }}><TextButton label={PHONE_WORDS.putAway.back} disabled={!online} onPress={() => void wakeFromInbox(conn, id)} testID={`away-wake-${id}`} accessibilityLabel={`${PHONE_WORDS.putAway.back}: ${r.session.title || GLOSSARY.newChat}`} /></View> : null}
+            {conn ? <View style={{ paddingRight: SPACE.md }}><TextButton label={PHONE_WORDS.later.back} disabled={!online} onPress={() => void wakeFromInbox(conn, id)} testID={`away-wake-${id}`} accessibilityLabel={`${PHONE_WORDS.later.back}: ${r.session.title || GLOSSARY.newChat}`} /></View> : null}
           </View>
         );
       }) : null}

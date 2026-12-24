@@ -1,15 +1,16 @@
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import { FlatList, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
-import { leadOf, needsYou, projectRows, searchLocal, unreadIds, workingChats, type Connection, type ProjectRow } from '@idx/phone-core';
+import { lastActive, browseOf, inProject, needsYou, projectRows, searchLocal, unreadIds, workingChats, type BrowseLists, type Connection, type ProjectRow } from '@idx/phone-core';
 import { ATTENTION_STATE, GLOSSARY } from '@idx/protocol/config';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
-import type { Session } from '@idx/protocol/schemas';
+import { PHONE_WORK } from '@idx/protocol/config-phone-work';
+import type { Project, Session } from '@idx/protocol/schemas';
 import { useNeedsFacts } from '../attention';
 import { unpairMac } from '../cache';
 import { warmChat } from '../chatLoad';
-import { EmptyState, MacCard, MetaPath, Row, Section, Skeleton, T } from '../kit';
+import { EmptyState, Icon, MacCard, MetaPath, Row, Section, Skeleton, T } from '../kit';
 import { loadCards, loadHome } from '../net';
 import { openNewChat } from '../newChatOpen';
 import { NewChatDock, useDockRoom } from '../NewChatDock';
@@ -20,13 +21,12 @@ import { TabBar } from '../TabBar';
 import { SPACE, TYPE, useTheme } from '../theme';
 import { Screen, ago } from '../ui';
 import { MessageHits } from './MessageHits';
+import { LaterFold } from './PutAway';
 import { MacLine } from './Work';
 
 const P = PHONE_V2.copy.projects;
 const V = PHONE_V2.copy.chats;
 const I = PHONE_NATIVE.inbox;
-
-const activityOf = (x: Session): number => x.lastActivityAt ?? x.lastEventAt;
 
 /**
  * The order held while he looks: an agent at work never moves a row under him. It is taken again when the page comes to the front and when
@@ -57,6 +57,47 @@ function useMarks(): (x: Session) => { detail?: string; detailTone?: 'needs' | '
   }, [sessions, attention, projects, snoozes, links, facts]);
 }
 
+/** The chats to browse and the ones put off for later (`browseOf`). */
+function useBrowse(): BrowseLists {
+  const sessions = useApp((x) => x.sessions);
+  const attention = useApp((x) => x.attention);
+  const projects = useApp((x) => x.projects);
+  const snoozes = useApp((x) => x.snoozes);
+  const links = useReview((x) => x.links);
+  const facts = useNeedsFacts();
+  return useMemo(() => browseOf({ sessions, attention, projects, snoozes }, links, facts), [sessions, attention, projects, snoozes, links, facts]);
+}
+
+/** A chat in a browsing list: its name, its project (not on the project's own page), when it last did something and its one mark. */
+function useChatRow(named: boolean): (x: Session, i: number) => React.ReactElement {
+  const projects = useApp((x) => x.projects);
+  const mark = useMarks();
+  return (x, i) => {
+    const project = named ? projects.find((p) => p.id === x.projectId) : undefined;
+    const m = mark(x);
+    return (
+      <Row key={x.id} testID={`chat-${x.id}`} first={i === 0} kind={x.kind} title={x.title || GLOSSARY.newChat} eyebrow={project && !project.quick ? project.name : undefined} age={ago(lastActive(x))}
+        detailFirst {...m} pinned={!m.detail && x.pinned} onPress={() => go({ name: 'chat', id: x.id })} onPressIn={() => warmChat(x.id)} />
+    );
+  };
+}
+
+/** Pull to read the lists again. */
+function useRefresh(conn: Connection | undefined): { refreshing: boolean; refresh: () => Promise<void> } {
+  const [refreshing, setRefreshing] = useState(false);
+  const refresh = useCallback(async () => {
+    if (!conn) return;
+    setRefreshing(true);
+    await conn.resume().catch(() => undefined);
+    await Promise.all([loadHome(conn).catch(() => undefined), loadCards(conn)]);
+    setRefreshing(false);
+  }, [conn]);
+  return { refreshing, refresh };
+}
+
+/** The place a project's name is shown beside a chat (none for a chat without one). */
+const nameOf = (p: Project | undefined): string | undefined => (p && !p.quick ? p.name : undefined);
+
 /**
  * Ticket 1942: the first tab, for browsing only, as the Mac's left side: the chats used last, then the projects. No queue and no counts;
  * search is always in view (the system field in the header) and looks at chat names, project names and message text.
@@ -67,7 +108,7 @@ export function ChatsScreen({ conn }: { conn?: Connection | undefined }) {
   const projects = useApp((x) => x.projects);
   const sessions = useApp((x) => x.sessions);
   const attention = useApp((x) => x.attention);
-  const snoozes = useApp((x) => x.snoozes);
+  const profiles = useApp((x) => x.profiles);
   const cards = useApp((x) => x.cards);
   const loaded = useApp((x) => x.homeLoaded);
   const homeAt = useApp((x) => x.homeAt);
@@ -75,55 +116,43 @@ export function ChatsScreen({ conn }: { conn?: Connection | undefined }) {
   const front = useApp((x) => x.route.name === 'chats');
   const query = useApp((x) => x.chatsQuery).trim();
   const origin = useApp((x) => x.hosts?.[0]?.origin ?? null);
-  const links = useReview((x) => x.links);
-  const mark = useMarks();
   const online = state === 'online';
   const inset = useContext(SafeAreaInsetsContext)?.bottom ?? 0;
-  const [refreshing, setRefreshing] = useState(false);
-  const refresh = useCallback(async () => {
-    if (!conn) return;
-    setRefreshing(true);
-    await conn.resume().catch(() => undefined);
-    await Promise.all([loadHome(conn).catch(() => undefined), loadCards(conn)]);
-    setRefreshing(false);
-  }, [conn]);
+  const { refreshing, refresh } = useRefresh(conn);
+  const { chats, later } = useBrowse();
+  const chat = useChatRow(true);
   // The branches: read when the Mac is there, and again each time it comes back.
   useEffect(() => { if (conn && online) void loadCards(conn); }, [conn, online]);
   // The system field is gone with the page, so its words are too.
   useEffect(() => () => useApp.setState({ chatsQuery: '' }), []);
 
-  // Pinned first, then the latest. A helper, an archived chat and one put off for later (unless it now waits for him) are not for browsing.
-  const latest = useMemo(() => {
+  // The chats used last; the pinned ones stand in their own group and take none of those places.
+  const listed = useMemo(() => {
     const off = new Set(projects.filter((p) => p.archived).map((p) => p.id));
-    const away = new Set(snoozes.map((z) => z.sessionId));
-    return Object.values(sessions)
-      .filter((x) => !x.archived && x.kind !== 'shell' && !off.has(x.projectId) && (!away.has(x.id) || x.status === 'needs_you' || x.status === 'error') && !leadOf(x, sessions, links))
-      .sort((a, b) => Number(b.pinned) - Number(a.pinned) || activityOf(b) - activityOf(a) || a.id.localeCompare(b.id))
-      .slice(0, PHONE_V2.recentMax).map((x) => x.id);
-  }, [projects, sessions, snoozes, links]);
-  const recent = useStill(latest, `${front}:${homeAt}`).flatMap((id) => { const x = sessions[id]; return x && !x.archived ? [x] : []; });
+    const on = chats.filter((x) => !off.has(x.projectId));
+    return { pinned: on.filter((x) => x.pinned).map((x) => x.id), recent: on.filter((x) => !x.pinned).slice(0, PHONE_V2.recentMax).map((x) => x.id) };
+  }, [projects, chats]);
+  // Held until he comes back to the page, the lists are read again, or what is under Later changes (Show now puts its chat back at once).
+  const at = `${front}:${homeAt}:${later.map((r) => r.session.id).join()}`;
+  const held = (ids: readonly string[]): Session[] => ids.flatMap((id) => { const x = sessions[id]; return x && !x.archived ? [x] : []; });
+  const pinned = held(useStill(listed.pinned, at));
+  const recent = held(useStill(listed.recent, at));
 
-  // Pinned by the Mac's pin order, then the ones he opened last: his own acts, so work going on never reorders them.
-  const rows = useMemo(() => {
-    const all = projectRows({ projects, sessions, attention });
-    return [...all.pinned, ...[...all.rest].sort((a, b) => b.project.lastOpenedAt - a.project.lastOpenedAt || a.project.name.localeCompare(b.project.name))];
+  // Pinned by the Mac's pin order, then by the time each row shows; held like the chats, so work going on never moves a row under him.
+  const all = useMemo(() => {
+    const r = projectRows({ projects, sessions, attention });
+    return [...r.pinned, ...[...r.rest].sort((a, b) => b.lastAt - a.lastAt || a.project.name.localeCompare(b.project.name))];
   }, [projects, sessions, attention]);
-  // Every chat with no project is under one row. Its page is that of any such folder (`workOf` shows them together).
+  const order = useStill(all.map((r) => r.project.id), `${front}:${homeAt}`);
+  const rows = useMemo(() => order.flatMap((id) => all.find((r) => r.project.id === id) ?? []), [order, all]);
+  // Every chat with no project is under one row. Its page is that of any such folder (`inProject`).
   const loose = useMemo(() => {
     const ids = new Set(projects.filter((p) => p.quick && !p.archived).map((p) => p.id));
-    const newest = Object.values(sessions).filter((x) => ids.has(x.projectId) && !x.archived && x.kind !== 'shell').sort((a, b) => activityOf(b) - activityOf(a))[0];
-    return newest ? { id: newest.projectId, at: activityOf(newest) } : null;
+    const newest = Object.values(sessions).filter((x) => ids.has(x.projectId) && !x.archived && x.kind !== 'shell').sort((a, b) => lastActive(b) - lastActive(a))[0];
+    return newest ? { id: newest.projectId, at: lastActive(newest) } : null;
   }, [projects, sessions]);
   const found = useMemo(() => searchLocal(query, { projects, sessions, attention }, {}, Date.now()), [query, projects, sessions, attention]);
 
-  const chat = (x: Session, i: number) => {
-    const project = projects.find((p) => p.id === x.projectId);
-    const m = mark(x);
-    return (
-      <Row key={x.id} testID={`chat-${x.id}`} first={i === 0} kind={x.kind} title={x.title || GLOSSARY.newChat} eyebrow={project && !project.quick ? project.name : undefined} age={ago(activityOf(x))}
-        detailFirst {...m} pinned={!m.detail && x.pinned} onPress={() => go({ name: 'chat', id: x.id })} onPressIn={() => warmChat(x.id)} />
-    );
-  };
   const project = (r: ProjectRow, i: number) => {
     const branch = cards[r.project.id]?.branch;
     return (
@@ -131,6 +160,7 @@ export function ChatsScreen({ conn }: { conn?: Connection | undefined }) {
         accessibilityLabel={[r.project.name, branch, ago(r.lastAt)].filter(Boolean).join(', ')}>
         <View style={st.titleRow}>
           <T style={[TYPE.rowTitle, st.grow, { color: c['foreground-strong'] }]} numberOfLines={1} cutOk>{r.project.name}</T>
+          {r.project.pinned ? <Icon name="pin" color={c['ink-3']} size={TYPE.footnote.fontSize!} /> : null}
           <T style={[TYPE.meta, TYPE.num, { color: c['ink-3'] }]}>{ago(r.lastAt)}</T>
         </View>
         {branch ? <MetaPath color={c['ink-2']} path={branch} lead={null} /> : null}
@@ -138,7 +168,7 @@ export function ChatsScreen({ conn }: { conn?: Connection | undefined }) {
     );
   };
 
-  const firstRun = loaded && online && rows.length === 0 && recent.length === 0 && !loose && !query;
+  const firstRun = loaded && online && rows.length === 0 && recent.length === 0 && pinned.length === 0 && later.length === 0 && !loose && !query;
   const showBar = !firstRun && state !== 'unpaired' && !query;
   const dock = useDockRoom(showBar, 0);
   return (
@@ -154,18 +184,20 @@ export function ChatsScreen({ conn }: { conn?: Connection | undefined }) {
               <>
                 {found.projects.length > 0 ? <Section first title={V.projects}>{found.projects.map(project)}</Section> : null}
                 {found.chats.length > 0 ? <Section first={found.projects.length === 0} title={GLOSSARY.chats}>{found.chats.map(chat)}</Section> : null}
-                <MessageHits conn={conn} query={query} skip={found.chats.map((x) => x.id)} />
+                <MessageHits conn={conn} query={query} named={found.chats.length > 0} />
               </>
             ) : firstRun ? <EmptyState icon="compose" title={I.welcomeTitle} hint={I.welcomeHint} actionLabel={I.compose} onAction={() => openNewChat()} testID="chats-welcome" />
               : (
                 <>
-                  {recent.length > 0 ? <Section first title={V.recent}>{recent.map(chat)}</Section> : null}
+                  {pinned.length > 0 ? <Section first title={PHONE_WORK.copy.pinned}>{pinned.map(chat)}</Section> : null}
+                  {recent.length > 0 ? <Section first={pinned.length === 0} title={V.recent}>{recent.map(chat)}</Section> : null}
                   {rows.length > 0 || loose ? (
-                    <Section first={recent.length === 0} title={V.projects}>
+                    <Section first={recent.length === 0 && pinned.length === 0} title={V.projects}>
                       {loose ? <Row testID="quick-chats" first title={GLOSSARY.chats} age={ago(loose.at)} onPress={() => go({ name: 'project', id: loose.id })} /> : null}
                       {rows.map((r, i) => project(r, loose ? i + 1 : i))}
                     </Section>
                   ) : <EmptyState icon="folder" variant="compact" title={P.empty} testID="projects-empty" />}
+                  <LaterFold items={later} conn={conn} online={online} profiles={profiles} projectName={nameOf} />
                 </>
               )}
         </ScrollView>
@@ -176,8 +208,64 @@ export function ChatsScreen({ conn }: { conn?: Connection | undefined }) {
   );
 }
 
+/** A project's page: its branch and what is not saved there, its chats newest first, and the field (ticket 1943: no queue here; that is the Inbox). */
+export function ProjectScreen({ conn, projectId }: { conn?: Connection | undefined; projectId: string }) {
+  const viewport = useProbe('viewport', 'project-list', 'project');
+  const { c } = useTheme();
+  const projects = useApp((x) => x.projects);
+  const profiles = useApp((x) => x.profiles);
+  const sessions = useApp((x) => x.sessions);
+  const card = useApp((x) => x.cards[projectId]);
+  const loaded = useApp((x) => x.homeLoaded);
+  const homeAt = useApp((x) => x.homeAt);
+  const state = useApp((x) => x.conn);
+  const front = useApp((x) => x.route.name === 'project');
+  const origin = useApp((x) => x.hosts?.[0]?.origin ?? null);
+  const online = state === 'online';
+  const inset = useContext(SafeAreaInsetsContext)?.bottom ?? 0;
+  const { refreshing, refresh } = useRefresh(conn);
+  const { chats, later } = useBrowse();
+  const chat = useChatRow(false);
+  useEffect(() => { if (conn && online) void loadCards(conn); }, [conn, online]);
+
+  const here = useMemo(() => { const mine = inProject(projects, projectId); return { chats: chats.filter(mine).map((x) => x.id), later: later.filter((r) => mine(r.session)) }; }, [projects, projectId, chats, later]);
+  const shown = useStill(here.chats, `${front}:${homeAt}:${here.later.map((r) => r.session.id).join()}`).flatMap((id) => { const x = sessions[id]; return x && !x.archived ? [x] : []; });
+  const project = projects.find((p) => p.id === projectId);
+  const unsaved = card ? [card.dirty ? PHONE_WORK.copy.changed(card.dirty) : null, card.unpushed ? PHONE_WORK.copy.notPushed(card.unpushed) : null].filter(Boolean).join(' \u00b7 ') : '';
+  const top = (
+    <>
+      {card?.branch ? (
+        <View style={st.projectLine} testID="project-line">
+          <T style={[TYPE.secondary, st.shrink, { color: c['ink-2'] }]} numberOfLines={1} ellipsizeMode="middle" cutOk>{card.branch}</T>
+          {unsaved ? <T style={[TYPE.secondary, TYPE.num, { color: c['ink-3'] }]} numberOfLines={1}>{`\u00b7 ${unsaved}`}</T> : null}
+        </View>
+      ) : null}
+      {online || state === 'connecting' ? null : <MacCard onRetry={() => void refresh()} onPairAgain={() => { if (origin) void unpairMac(origin); }} onOpen={() => go({ name: 'settings' })} />}
+      {!loaded ? (state === 'offline' ? <EmptyState variant="compact" title={I.offlineTitle} testID="project-offline" /> : state === 'unpaired' ? null : <Skeleton testID="project-loading" rows={4} />)
+        : !project ? <EmptyState icon="folder" title={P.empty} testID="project-missing" />
+          : shown.length === 0 && here.later.length === 0 && online ? <EmptyState icon="folder" variant="compact" title={P.noChats} testID="project-empty" /> : null}
+    </>
+  );
+  const showBar = project !== undefined && state !== 'unpaired';
+  const dock = useDockRoom(showBar, inset);
+  return (
+    <Screen testID="screen-project" edges={['left', 'right']}>
+      <View style={st.grow}>
+        <FlatList ref={viewport as never} style={st.grow} testID="project-list" data={loaded && project ? shown : []} keyExtractor={(x) => x.id} renderItem={({ item, index }) => chat(item, index)}
+          // The system header insets the list for the home indicator itself.
+          contentContainerStyle={[st.list, { paddingBottom: dock.listEnd - inset }]} contentInsetAdjustmentBehavior="automatic" keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag"
+          ListHeaderComponent={top} ListFooterComponent={loaded && project ? <LaterFold items={here.later} conn={conn} online={online} profiles={profiles} projectName={() => undefined} /> : undefined}
+          refreshControl={conn ? <RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} tintColor={c['ink-2']} /> : undefined} />
+        {showBar ? <NewChatDock project={project} inset={inset} onHeight={dock.onHeight} /> : null}
+      </View>
+    </Screen>
+  );
+}
+
 const st = StyleSheet.create({
   list: { flexGrow: 1 },
   grow: { flex: 1 },
   titleRow: { flexDirection: 'row', alignItems: 'baseline', gap: SPACE.sm },
+  shrink: { flexShrink: 1 },
+  projectLine: { flexDirection: 'row', alignItems: 'center', gap: SPACE.xs, paddingHorizontal: SPACE.lg, paddingBottom: SPACE.sm },
 });
