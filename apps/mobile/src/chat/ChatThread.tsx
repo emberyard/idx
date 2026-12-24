@@ -204,11 +204,13 @@ export const ChatThread = memo(function ChatThread({ id, conn, load, online, wor
     lastRow.current = last;
   }, [rows]);
   // My own message always brings me to the end.
-  const mineCount = useRef(mine.length);
+  const newest = mine.at(-1);
+  const newestSeen = useRef(newest?.at ?? 0);
   useEffect(() => {
-    if (mine.length > mineCount.current) goToEnd(true);
-    mineCount.current = mine.length;
-  }, [mine.length, goToEnd]);
+    if (!newest || newest.at <= newestSeen.current) return;
+    newestSeen.current = newest.at;
+    goToEnd(true);
+  }, [newest, goToEnd]);
 
   // ---- Older messages -----------------------------------------------------------------------------------------------------------
   const loadNow = useRef(load);
@@ -236,6 +238,8 @@ export const ChatThread = memo(function ChatThread({ id, conn, load, online, wor
     if (near) setNews(false);
     older();
   }, [older]);
+  /** A tap on the status bar: no finger drags the thread, and the reader has left the end all the same. */
+  const onTop = useCallback(() => { dragged.current = true; stick.current = false; box.current.y = 0; setAway(true); older(); }, [older]);
   const onLayout = useCallback((e: LayoutChangeEvent) => {
     // The keyboard, or a taller message box, makes the thread's view smaller: a thread at its end stays at its end, and a request nobody scrolled
     // away from is placed again by the same rule.
@@ -334,7 +338,7 @@ export const ChatThread = memo(function ChatThread({ id, conn, load, online, wor
       {working ? <LiveLine messages={messages} cards={live} stopping={stopping} /> : null}
       <QueuedRows items={waiting} off={off} onEdit={edit} onRemove={remove} />
       {below.map(bubble)}
-      {failed ? <RunFailed onRetry={onRetry} onAskFix={onAskFix} busy={retrying} /> : null}
+      {failed && mine.length === 0 ? <RunFailed onRetry={onRetry} onAskFix={onAskFix} busy={retrying} /> : null}
       {first ? null : <View style={st.after}><ShipCard id={id} conn={conn} working={working} result={result} noHead={said} /></View>}
       {first && !pinned ? (
         <>
@@ -361,7 +365,7 @@ export const ChatThread = memo(function ChatThread({ id, conn, load, online, wor
           ListFooterComponent={footer} contentContainerStyle={st.thread} keyboardDismissMode="interactive" keyboardShouldPersistTaps="handled" testID="chat-thread"
           maintainVisibleContentPosition={KEEP_PLACE}
           initialNumToRender={C.openRows} maxToRenderPerBatch={LIST_BATCH} updateCellsBatchingPeriod={LIST_BATCH_MS} windowSize={LIST_WINDOW}
-          {...held} onScroll={onScroll} scrollEventThrottle={32} onLayout={onLayout} onContentSizeChange={onContentSizeChange} />
+          {...held} onScrollToTop={onTop} onScroll={onScroll} scrollEventThrottle={32} onLayout={onLayout} onContentSizeChange={onContentSizeChange} />
         {nothing && slow ? <View style={st.bones} pointerEvents="none"><Skeleton testID="chat-loading" rows={C.skeleton.rows} /></View> : null}
         <JumpNew visible={away || news} fresh={news} bottom={SPACE.md} onPress={() => goToEnd(true)} />
       </View>
