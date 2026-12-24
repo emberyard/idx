@@ -298,8 +298,8 @@ const dark: Table = {
      warm brown). Three levels: page (window, chat), panel (sidebar, right panel, settings nav, lighter, as Claude's sidebar sits above its
      page), raised (cards, composer, dialogs; a hairline carries the edge). A menu or popover floats a step above raised so it still separates
      over a card. Each touching step is >= 1.08:1 and >= .035 L, which this deep needs about .04 L (V3's .205 / .24 measured 1.06).
-     v5 ladder: sidebar .15 < well .163 < window .1965 < card .2228 < message .2357 < popover .2357 (no grain; painted = token; the sidebar
-     is the desk and the well is recessed below the sheet, see design-v4/DESIGN-V4.md). Not pure black.
+     v5 ladder: sidebar .15 < window .1965 < card .2228 < well = popover = message box .2357 < message .2775 (no grain; painted = token; the
+     sidebar is the desk; ticket 1899 lifted the well above the sheet and gave the bubble its own step). Not pure black.
      Measured look (21 Nov): values follow the measured reference (judgement/MEASURED-REFERENCE-2026-11-21.md): its greys are exactly
      neutral and its page sits at L .209, so the page lifts from .175 to .205 and every neutral drops to chroma .0015 (the warm cast read as
      mud on a large display). Secondary ink stays at .80: the 4.5:1 floor on a highlighted menu row (popover + selected wash) holds it there; the reference's .70 would fail it. */

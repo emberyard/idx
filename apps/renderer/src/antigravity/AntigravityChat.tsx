@@ -129,7 +129,7 @@ export function AntigravityStart() {
     <div data-testid="antigravity-start" data-starting={busy || undefined} className={cn('mx-auto flex w-full flex-col px-gutter text-left', width)}>
       {/* The box keeps the look of the message box; its one action opens the terminal. The draft stays in it. */}
       <ContextStrip sessionId={null} surfaceSwitch={false} />
-      <div className="composer-surface flex flex-col">
+      <div className="composer-surface mt-2 flex flex-col">
         <p data-testid="antigravity-kept-draft" className={cn('min-h-[calc(var(--idx-size-spacing)*10.5)] break-words ps-5.5 pe-3.5 pt-4 text-read', draftText ? 'text-foreground' : 'text-composer-placeholder')}>
           {draftText ? draftText.slice(0, CLI_SWITCH.antigravityDraft.previewChars) : COMPOSER.placeholderNew}
         </p>
