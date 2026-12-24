@@ -8,6 +8,8 @@ export interface PassingRetryDeps {
   /** Sends the Continue through the normal send, in the chat's own mode. */
   carryOn: (sessionId: string) => Promise<unknown>;
   changed: (items: Array<{ sessionId: string; at: number }>) => void;
+  /** No carry-on is coming after all: what was held for it goes back to the person. */
+  gaveUp: (sessionId: string) => void;
 }
 
 interface Waiting { at: number; error: string; timer: ReturnType<typeof setTimeout> }
@@ -28,6 +30,8 @@ export class PassingRetry {
     return [...this.waiting].map(([sessionId, w]) => ({ sessionId, at: w.at }));
   }
 
+  isWaiting(sessionId: string): boolean { return this.waiting.has(sessionId); }
+
   /** A turn failed with a passing error. */
   failed(sessionId: string, error: string): void {
     const delay = PASSING_RETRY.delaysMs[this.tries.get(sessionId) ?? 0];
@@ -43,13 +47,20 @@ export class PassingRetry {
     if (!w) return;
     this.cancel(sessionId);
     try {
-      if (!this.d.stillWanted(sessionId, w.error)) return;
+      if (!this.d.stillWanted(sessionId, w.error)) { this.d.gaveUp(sessionId); return; }
       this.tries.set(sessionId, (this.tries.get(sessionId) ?? 0) + 1);
-      void this.d.carryOn(sessionId).catch((e: unknown) => this.d.log(`carry on for ${sessionId} failed: ${e instanceof Error ? e.message : String(e)}`));
+      void this.d.carryOn(sessionId).catch((e: unknown) => { this.d.log(`carry on for ${sessionId} failed: ${e instanceof Error ? e.message : String(e)}`); this.d.gaveUp(sessionId); });
     } catch (e) { this.d.log(`carry on for ${sessionId} failed: ${e instanceof Error ? e.message : String(e)}`); }
   }
 
-  /** Drop the wait (Cancel, a turn running again, a dismissed card). */
+  /** The person cancelled the wait or dismissed the error. */
+  drop(sessionId: string): void {
+    if (!this.waiting.has(sessionId)) return;
+    this.cancel(sessionId);
+    this.d.gaveUp(sessionId);
+  }
+
+  /** End the wait without a word (a turn running again, a Stop, a reset). */
   cancel(sessionId: string): void {
     const w = this.waiting.get(sessionId);
     if (!w) return;
