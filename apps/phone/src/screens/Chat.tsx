@@ -14,6 +14,7 @@ import { featureSince } from '@idx/protocol/config-compat';
 import { VoiceLane, VoiceMic, canRecord, readSendStraightAway, useVoiceNote } from '../parts/VoiceNote';
 import { hrefOf, loadChat, loadResult, loadSafety, useConn, useSplit } from '../app';
 import { bindOutbox, sendQueue, useOutgoing } from '../outbox';
+import { useDraft } from '../drafts';
 import { prependChat, upsertSession, usePhone } from '../store';
 import { MessageView, RichText, resultsOf } from '../parts/Message';
 import { PermissionCard } from '../parts/PermissionCard';
@@ -135,7 +136,7 @@ export function ChatScreen({ id }: { id: string }) {
   const project = usePhone((s) => (session ? s.projects.find((p) => p.id === session.projectId) : undefined));
   const chat = usePhone((s) => s.chats[id]);
   const online = usePhone((s) => s.conn === 'online');
-  const [text, setText] = useState('');
+  const [text, setText] = useDraft(id);
   const [replyOpen, setReplyOpen] = useState(false);
   // IDX-1592: the on-screen keyboard is up (visible height), so the message box is one row.
   const keyboardHeight = useKeyboardHeight();
