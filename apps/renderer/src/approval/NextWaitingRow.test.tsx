@@ -23,7 +23,7 @@ describe('Next waiting row (after the last request is answered)', () => {
       const perm = makePermission({ id: 'a', sessionId: 's1' });
       const { store } = renderWithIdx(<NextWaitingRow sessionId="s1" />, { state: { ...state(3), permissions: { s1: [perm] } } });
       act(() => store.setState({ permissions: {} }));
-      expect(tipOf(screen.getByTestId('next-waiting').querySelector('[data-kit=truncate]')!)).toBe('Next: Waiting 0 needs you');
+      expect(tipOf(screen.getByTestId('next-waiting').querySelector('[data-kit=truncate]')!)).toBe('Next: Waiting 0');
     } finally { undo(); }
   });
   it('appears once this chat\'s last request is answered: names the next chat, how many more, and an Open button', () => {
@@ -31,10 +31,10 @@ describe('Next waiting row (after the last request is answered)', () => {
     const { store } = renderWithIdx(<NextWaitingRow sessionId="s1" />, { state: { ...state(3), permissions: { s1: [perm] } } });
     expect(screen.queryByTestId('next-waiting')).toBeNull();
     act(() => store.setState({ permissions: {} }));
-    expect(screen.getByTestId('next-waiting')).toHaveTextContent('Next: Waiting 0 needs you');
+    expect(screen.getByTestId('next-waiting')).toHaveTextContent('Next: Waiting 0');
     const line = screen.getByTestId('next-waiting').querySelector('[data-kit=truncate]')!;
     expect(line).not.toHaveAttribute('title');
-    expect(line).toHaveTextContent('Next: Waiting 0 needs you');
+    expect(line).toHaveTextContent('Next: Waiting 0');
     expect(screen.getByTestId('next-waiting-more')).toHaveTextContent('+2 more');
     expect(screen.getByTestId('next-waiting-open')).toBeInTheDocument();
   });

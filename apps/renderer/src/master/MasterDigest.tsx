@@ -2,6 +2,8 @@ import type { AttentionReasonId, AttentionStateId } from '#config';
 import { MASTER_CHAT, type WorkUpdateKind } from '@idx/protocol/config-master';
 import { MessageSquare } from 'lucide-react';
 import { useEffect, useMemo } from 'react';
+import { CALM_SCREEN } from '@idx/protocol/config-calm-screen';
+import { SlotItem } from '../chat/slot/Slot';
 import { guardKeyboard, useArmed } from '../chat/cardFocus';
 import type { WorkRow, WorkUpdate } from '../host/rpc';
 import { cn } from '../lib/cn';
@@ -107,9 +109,11 @@ export function MasterDigest({ sessionId, projectId }: { sessionId: string; proj
   if (!on || !groups || groups.length === 0) return null;
   const now = Date.now();
   return (
+    <SlotItem rank="quiet" line={CALM_SCREEN.slot.updates}>
     <div data-master-digest className={cn('mx-auto flex w-full shrink-0 flex-col gap-2 px-gutter pb-2', reading)}>
       {groups.map((g) => <DigestCard key={g.id} group={g} rows={rows} now={now} />)}
     </div>
+    </SlotItem>
   );
 }
 

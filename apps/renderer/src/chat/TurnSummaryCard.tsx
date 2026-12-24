@@ -42,25 +42,6 @@ function Problems({ name, heading, steps }: { name: 'fixed' | 'failed'; heading:
   );
 }
 
-/** ticket 737 (Simpler layout): the summary's parts without its own card, for the chat recap (one card for "where this chat stands"). */
-export function TurnSummaryParts({ summary }: { summary: TurnSummary }) {
-  const { fixed, failed, running } = summary;
-  return (
-    <div data-turn-summary data-in-recap className="flex flex-col gap-2">
-      {failed.length > 0 ? <Problems name="failed" heading={C.failed(failed.length)} steps={failed} /> : null}
-      {fixed.length > 0 ? <Problems name="fixed" heading={C.fixed(fixed.length)} steps={fixed} /> : null}
-      {running.length > 0 ? (
-        <Section name="running" heading={C.running(running.length)}>
-          <ul className="text-xs">
-            {running.slice(0, END_OF_TURN.maxProblems).map((j) => <li key={j.id} data-running-job={j.id} className="min-w-0 py-0.5"><Truncate text={j.title} className="block" /></li>)}
-          </ul>
-          {running.length > END_OF_TURN.maxProblems ? <p className="text-xs text-muted-foreground">{C.runningMore(running.length - END_OF_TURN.maxProblems)}</p> : null}
-        </Section>
-      ) : null}
-    </div>
-  );
-}
-
 /** A summary row of the transcript: its own card, or (Simpler layout) nothing: the recap at the end shows the latest one. */
 export function SummaryRow({ id, summary }: { id: string; summary: TurnSummary }) {
   const simpler = useSimpler();

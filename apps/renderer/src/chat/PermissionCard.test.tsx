@@ -231,7 +231,7 @@ describe('plan and question cards name the chat\'s agent (IDX-916)', () => {
     expect(document.querySelector('[data-card-kind]')).toHaveTextContent('Grok asks');
     // A question has no Deny: it can be skipped, with a note, and the note box names this chat's own CLI.
     expect(screen.queryByRole('button', { name: /Deny/ })).toBeNull();
-    await user.click(screen.getByRole('button', { name: 'Skip, with a note…' }));
+    await user.click(screen.getByRole('button', { name: "Don't answer" }));
     expect(screen.getByText('Tell Grok what to do instead')).toBeInTheDocument();
   });
 });
@@ -257,7 +257,7 @@ describe('AskUserQuestion', () => {
   it('has no "Always allow" and no Deny; it can be skipped with a note', async () => {
     const { user, client } = renderWithIdx(<PermissionCard permission={q} active />);
     expect(screen.queryByRole('button', { name: /Always/ })).toBeNull();
-    await user.click(screen.getByRole('button', { name: 'Skip, with a note…' }));
+    await user.click(screen.getByRole('button', { name: "Don't answer" }));
     await user.type(screen.getByRole('textbox', { name: /Tell Claude what to do instead/ }), 'Just pick one{Enter}');
     expect(answers(client.calls)[0]).toMatchObject({ decision: 'deny' });
   });

@@ -5,6 +5,8 @@ import { ShieldQuestion, X } from 'lucide-react';
 import { useId, useState } from 'react';
 import { create } from 'zustand';
 import type { OtherFileAsk, OtherFileChange } from '../host/rpc';
+import { CALM_SCREEN } from '@idx/protocol/config-calm-screen';
+import { SlotItem } from '../chat/slot/Slot';
 import { useAsync } from '../lib/useAsync';
 import { cn } from '../lib/cn';
 import { useReadingWidth } from '../lib/readingWidth';
@@ -109,6 +111,7 @@ export function OtherFileAskBar({ projectId }: { projectId: string | null }) {
   const cli = QUIET_FILES.cliName[ask.cli];
   const name = project?.name ?? ask.projectId;
   return (
+    <SlotItem rank="request" order={3} line={CALM_SCREEN.slot.files}>
     <div className={cn('mx-auto w-full px-gutter pb-2', width)}>
       <KitCard size="sm" role="region" aria-labelledby={titleId} data-other-file-ask={ask.cli} data-other-file-inline="" className="flex min-w-0 flex-col gap-2 type-meta">
         <div className="flex min-w-0 items-center gap-2">
@@ -125,6 +128,7 @@ export function OtherFileAskBar({ projectId }: { projectId: string | null }) {
         {open ? <div id={detailId}><AskDetail ask={ask} cli={cli} name={name} /></div> : null}
       </KitCard>
     </div>
+    </SlotItem>
   );
 }
 

@@ -388,6 +388,7 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
       inFront: true,
       surface: 'header',
       ship: shipMenuEntries(sessionId, () => actions.openPanel('diff')),
+      notes: [{ kind: 'item', id: 'start-fresh', label: CALM_SCREEN.copy.startFresh, icon: NotebookPen, disabled: nothingSaid, onSelect: () => void startFreshWithNotes(client, actions, store, sessionId) }],
       markdown: sessionCopyEntries({ client, store, sessionId, title }, agyChat, copyTools),
       // ticket 304: the terminal this chat is shown in (Terminal view, or Antigravity, which is only a terminal): its text, plain.
       copy: terminalId && terminals ? [{ kind: 'item', id: 'copy-terminal', label: 'Copy terminal output', icon: Copy, keys: keysFor('terminal.copyOutput'), submenu: terminalCopyEntries(terminals, terminalId), onSelect: () => undefined }] : [],
@@ -419,7 +420,6 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
           description: 'Terminal with Remote Control', onSelect: () => handoff.confirm(() => void actions.openTerminal(sessionId, { remoteControl: true })) }),
         // ticket 375: only while nothing has been said in it and it is not running.
         ...(session.kind === 'claude' && started ? [{ kind: 'item', id: 'start-over', label: START_OVER.copy.action, icon: RotateCcw, disabled: !nothingSaid || live, description: START_OVER.copy.menuHint, onSelect: () => void actions.startChatOver(sessionId).catch(() => undefined) } satisfies MenuEntry] : []),
-        { kind: 'item', id: 'start-fresh', label: CALM_SCREEN.copy.startFresh, icon: NotebookPen, disabled: nothingSaid, onSelect: () => void startFreshWithNotes(client, actions, store, sessionId) } satisfies MenuEntry,
         // R3-07: the message box no longer has a terminal icon. This opens a terminal tab in the right panel and leaves the chat in place.
         { kind: 'item', id: 'open-terminal', label: 'Open in terminal', icon: SquareTerminal, onSelect: () => { void actions.openTerminal(); } },
         ...(rules && rules.channel !== 'none' ? [{ kind: 'item', id: 'working-rules', label: WORKING_RULES.disclosure.title, icon: ScrollText,

@@ -11,6 +11,10 @@ import { fullHistory } from '../store/hydrate';
 import { scrollMemory } from '../store/restoreMemory';
 import { SessionHeader } from '../chat/SessionHeader';
 import { LimitBanner } from '../chat/ChatStatus';
+import { CALM_SCREEN } from '@idx/protocol/config-calm-screen';
+import { SlotChat, slotChatKey, SlotItem, SlotLines } from '../chat/slot/Slot';
+import { NextWaitingRow } from '../approval/NextWaitingRow';
+import { IdleLine } from '../chat/IdleLine';
 import { lastAnswerMarkdown, transcriptMarkdown } from '../chat/transcriptMarkdown';
 import { runLastShell } from '../chat/RunShell';
 import { copySessionMarkdown, useSessionCopyPrefs } from '../chat/copySession';
@@ -170,6 +174,9 @@ export function ChatView() {
   // Polish A: docking moves the composer with a transform (no layout shift), not an animated flex-grow (<DockFlip> below).
   const composerSlot = useRef<HTMLDivElement>(null);
   const asideOpen = useAside((s) => sessionId !== null && sessionId !== undefined && s.chats[sessionId] !== undefined);
+  // ticket 1949: the one slot above the message box, and its chat.
+  const slot = slotChatKey(sessionId ?? null, projectId);
+  const rewinding = useRewind((s) => sessionId !== null && sessionId !== undefined && s.sessionId === sessionId);
   // ticket 7: the chat is popped out into its own window: it lives there (composer, approvals), not here.
   const popped = useIdx((s) => (projectId ? poppedSession(s, projectId, sessionId) : null));
   // ticket 115: a chat shown as its terminal: the real `claude` CLI takes the transcript's and composer's place.
@@ -207,25 +214,31 @@ export function ChatView() {
   if (popped) return <div className="flex min-h-0 flex-1 flex-col"><PoppedOutStub view={popped} /></div>;
   if (agyChat && projectId && sessionId) {
     return (
-      <div data-placement="dock" className="relative flex min-h-0 flex-1 flex-col">
-        {inViewWindow ? null : <SessionHeader />}
-        {askHere ? <OtherFileAskBar projectId={projectId} /> : null}
-        <AntigravityChat projectId={projectId} sessionId={sessionId} />
-      </div>
+      <SlotChat.Provider value={slot}>
+        <div data-placement="dock" className="relative flex min-h-0 flex-1 flex-col">
+          {inViewWindow ? null : <SessionHeader />}
+          {askHere ? <OtherFileAskBar projectId={projectId} /> : null}
+          <AntigravityChat projectId={projectId} sessionId={sessionId} />
+        </div>
+      </SlotChat.Provider>
     );
   }
   if (chatTerm && projectId) {
     return (
-      <div data-placement="dock" className="relative flex min-h-0 flex-1 flex-col">
-        {inViewWindow ? null : <SessionHeader />}
-        {askHere ? <OtherFileAskBar projectId={projectId} /> : null}
-        <ChatTerminal projectId={projectId} tab={chatTerm} />
-        {sessionId ? <div className="pt-2"><ReviewBar sessionId={sessionId} /></div> : null}
-      </div>
+      <SlotChat.Provider value={slot}>
+        <div data-placement="dock" className="relative flex min-h-0 flex-1 flex-col">
+          {inViewWindow ? null : <SessionHeader />}
+          {askHere ? <OtherFileAskBar projectId={projectId} /> : null}
+          <ChatTerminal projectId={projectId} tab={chatTerm} />
+          <SlotLines chat={slot} />
+          {sessionId ? <div className="pt-2"><ReviewBar sessionId={sessionId} /></div> : null}
+        </div>
+      </SlotChat.Provider>
     );
   }
   return (
-    // `@container`: the reading width (`max-w-chat-fluid`) is a share of this column, not of the window.
+    <SlotChat.Provider value={slot}>
+    {/* `@container`: the reading width (`max-w-chat-fluid`) is a share of this column, not of the window. */}
     <div ref={chatRoot} data-placement={centred ? 'center' : 'dock'} data-new-chat-page={(home || (centred && !sessionId)) || undefined} data-chat-width={widthFrame.drawn} style={widthFrame.style} className="@container relative flex min-h-0 flex-1 flex-col" {...{ [FOLDER_DROP.ownerAttr]: 'chat' }}
       onDragEnter={(e) => { if (hasFiles(e)) setDragDepth((d) => d + 1); }}
       onDragLeave={(e) => { if (hasFiles(e)) setDragDepth((d) => Math.max(0, d - 1)); }}
@@ -260,6 +273,8 @@ export function ChatView() {
         {!centred && sessionId && !empty ? <PromptRail scroller={scroller} /> : null}
       {!centred && sessionId ? <RewindPanel sessionId={sessionId} boundary={chatRoot} /> : null}
       {!centred && sessionId ? <LimitBanner sessionId={sessionId} /> : null}
+      {/* The rewind panel floats; while it is open it has the slot, and what waits there is a line. */}
+      {!centred && rewinding ? <SlotItem rank="opened" order={1} line={CALM_SCREEN.slot.rewind} /> : null}
       {/* ticket 643: the quiet-files question sits in the flow above the message box of a chat in its project, never over other UI. */}
       {askHere ? <OtherFileAskBar projectId={projectId} /> : null}
       {/* ticket 1162: where the chat goes sits directly above the message box: the project chip here, the "In:" row on Home. */}
@@ -275,8 +290,10 @@ export function ChatView() {
         <p data-master-notice role="note" className="px-gutter pb-1 text-xs text-muted-foreground">{MASTER_CHAT.master.copy.notEnforced((AGENT_CHOICE_LABEL as Readonly<Record<string, string>>)[masterHere.kind] ?? masterHere.kind, masterHere.all ? MASTER_CHAT.appMaster.title : undefined)}</p>
       ) : null}
       <div ref={composerSlot} data-testid="composer-slot" className={cn(!centred && 'mt-auto shrink-0', !centred && sessionId && 'pt-6')}>
-        {asideOpen && sessionId ? <Suspense fallback={null}><AsideCard key={`aside-${sessionId}`} sessionId={sessionId} /></Suspense> : null}
+        {asideOpen && sessionId ? <SlotItem rank="opened" line={CALM_SCREEN.slot.side}><Suspense fallback={null}><AsideCard key={`aside-${sessionId}`} sessionId={sessionId} /></Suspense></SlotItem> : null}
         {!centred && sessionId ? <ReviewBar sessionId={sessionId} /> : null}
+        {!centred && sessionId ? <NextWaitingRow key={`next-${sessionId}`} sessionId={sessionId} /> : null}
+        {!centred && sessionId ? <IdleLine key={`idle-${sessionId}`} sessionId={sessionId} /> : null}
         {termDraft ? <TerminalDraftStart /> : agyDraft ? <AntigravityStart /> : <Composer />}
       </div>
       {/* R2-16: the one-time "Start new chats in Run without asking?" offer is gone from this screen; the choice lives in Settings ▸ Trust ▸ New chats start in. */}
@@ -293,6 +310,7 @@ export function ChatView() {
       <div data-testid="chat-below" aria-hidden={home ? undefined : true}
         className={cn('min-h-0 basis-0', centred ? 'grow' : 'grow-0')} />
     </div>
+    </SlotChat.Provider>
   );
 }
 

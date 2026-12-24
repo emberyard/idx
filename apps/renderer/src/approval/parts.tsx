@@ -56,7 +56,7 @@ export const denyMessage = (reason: string): string => `${PERMISSION_ANSWER.deny
 
 /**
  * A short text box under a card: Enter sends, Shift+Enter is a new line, Esc closes it. Used for "Deny with a note…", a question's
- * "Skip, with a note…" and "Keep planning". Its label names the chat's own CLI (`agentName`), never a fixed one.
+ * "Don't answer" and "Keep planning". Its label names the chat's own CLI (`agentName`), never a fixed one.
  */
 export function ReasonBox({ label, placeholder, submitLabel, onSubmit, onClose, allowEmpty = false }: {
   label: string; placeholder: string; submitLabel: string; onSubmit: (text: string) => void; onClose: () => void; allowEmpty?: boolean;
