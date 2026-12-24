@@ -656,6 +656,8 @@ export const methods = {
   'session.create': {
     params: z.object({
       projectId: ProjectId,
+      /** ticket 1925: the first message's `clientId`: asked again with it, the chat made for it is returned. */
+      clientId: z.string().uuid().optional(),
       kind: SessionKind,
       profileId: Id.optional(),
       title: z.string().optional(),
@@ -709,7 +711,7 @@ export const methods = {
   /** IDX addition: a project-less chat = a fresh sandbox plus a Claude session in it, in one call. */
   'session.quickStart': {
     // IDX-61: `firstPrompt` names the quick chat's folder `<date>-<first words>-<id>` (the prompt itself is sent after). Only a naming hint: no length cap here, the window passes `nameHintOf` and the host cuts it again (a long hint never fails a start).
-    params: z.object({ profileId: Id.optional(), kind: SessionKind.optional(), model: z.string().min(1).optional(), permissionMode: PermissionMode.optional(), chatOptions: ChatOptions.optional(), firstPrompt: z.string().optional(), meteredConsent: z.boolean().optional(), asPicked: z.boolean().optional(), phoneName: z.string().min(1).max(60).optional() }),
+    params: z.object({ profileId: Id.optional(), clientId: z.string().uuid().optional(), kind: SessionKind.optional(), model: z.string().min(1).optional(), permissionMode: PermissionMode.optional(), chatOptions: ChatOptions.optional(), firstPrompt: z.string().optional(), meteredConsent: z.boolean().optional(), asPicked: z.boolean().optional(), phoneName: z.string().min(1).max(60).optional() }),
     result: z.object({ project: Project, session: Session }),
   },
   'session.resume': { params: ById, result: Session },
@@ -1000,7 +1002,7 @@ export const methods = {
   /** IDX additions (subsystem D): `/` menu, model picker, per-turn diff. */
   'session.commands': {
     /** IDX-45: no project (Home) → the last list seen anywhere. */
-    params: z.object({ projectId: ProjectId.optional(), sessionId: Id.optional() }),
+    params: z.object({ projectId: ProjectId.optional(), sessionId: Id.optional(), /** ticket 1925: a draft's CLI; only Claude has the cached list. */ kind: SessionKind.optional() }),
     result: z.array(SlashCommand),
   },
   'session.models': {
@@ -1505,6 +1507,8 @@ export const methods = {
         behind: z.number().int().nonnegative().nullable(),
         /** This chat's own copy (made here, or a Try it N ways copy), so it can be removed. */
         copy: z.boolean(),
+        /** ticket 1925: the folder of this chat's own copy, where it runs. */
+        folder: z.string().optional(),
       })),
     }),
   },

@@ -407,6 +407,8 @@ const canPhone = (d: SessionDriver): d is PhoneDriver => typeof (d as Partial<Ph
 
 export interface CreateSessionInput {
   projectId: string;
+  /** ticket 1925: the `clientId` of the first message this chat is made for. The same one again gets the same chat, never a second. */
+  clientId?: string | undefined;
   /** IDX-1587: the chat is the project's master chat (the link is written before its CLI starts, so the start already reads the role). */
   role?: 'master' | undefined;
   /** IDX-1587 slice 4: with `role: 'master'`, the chat is the app-level master (linked under the app key, not its sandbox project). */
@@ -524,6 +526,11 @@ const hooklessKind = (kind: Session['kind']): boolean => kind === 'codex' || kin
 const processUp = (entry: { paused: boolean; driver: SessionDriver }): boolean => !entry.paused && (entry.driver.status !== 'error' || entry.driver.running === true);
 // ticket 1915: never a failed chat: it keeps its error on screen until the person sends or presses Retry, which starts it.
 const eagerResumable = (s: Session): boolean => s.status !== 'error' && !!s.providerSessionId && (s.kind === 'claude' || (s.kind === 'gemini' && s.providerSessionId.startsWith('gemini:')));
+/** ticket 1925: settings row per first message whose chat was made and which has not reached it yet. */
+const MADE_FOR_KEY = 'madeFor:';
+/** ticket 1925: a chat that wants its own copy and has none yet. Stored, so a restart mid-copy never runs it in the project folder. */
+const COPY_PENDING_KEY = 'copyPending:';
+type CopyAsk = string | { fromDir?: string; ownCopy?: boolean };
 const isGeminiNotFound = (err: unknown): boolean => err instanceof RpcError && err.code === RpcErrorCode.GeminiNotFound;
 const isGrokNotFound = (err: unknown): boolean => err instanceof RpcError && err.code === RpcErrorCode.GrokNotFound;
 const isCursorNotFound = (err: unknown): boolean => err instanceof RpcError && err.code === RpcErrorCode.CursorNotFound;
@@ -689,7 +696,14 @@ export class SessionService {
   /** IDX-713: a chat whose start failed inside `create`. The first send right after reuses that failure instead of starting the CLI a second time. */
   private readonly createFailures = new Map<string, number>();
   /** FS-12: chats whose own copy could not be made, with what to ask for again (Retry). */
-  private readonly copyPending = new Map<string, string | { fromDir?: string; ownCopy?: boolean }>();
+  private readonly copyPending = {
+    get: (id: string): CopyAsk | undefined => { const v = this.store.ledgerGet(`${COPY_PENDING_KEY}${id}`); return v === undefined ? undefined : JSON.parse(v) as CopyAsk; },
+    has: (id: string): boolean => this.store.ledgerGet(`${COPY_PENDING_KEY}${id}`) !== undefined,
+    set: (id: string, ask: CopyAsk): void => this.store.ledgerSet(`${COPY_PENDING_KEY}${id}`, JSON.stringify(ask)),
+    delete: (id: string): void => this.store.ledgerSet(`${COPY_PENDING_KEY}${id}`, undefined),
+  };
+  /** ticket 1925: copies being made now: a send that arrives meanwhile waits for the same one. */
+  private readonly copyMaking = new Map<string, Promise<void>>();
   /** FS-12: chats the person sent to the project folder after their copy failed. */
   private readonly copyFolderChosen = new Set<string>();
   /** Whether a hand-over resumed the earlier provider session, or had to start a new one. Read once. */
@@ -1035,7 +1049,31 @@ export class SessionService {
     return modelIfListed(model, ids, [MODELS.defaultAlias, MODELS.autoAlias]);
   }
 
+  /** ticket 1925: chats being made for a window's first message, by that message's `clientId`. */
+  private readonly makingFor = new Map<string, Promise<unknown>>();
+
+  private onceFor<T>(clientId: string, make: () => Promise<T>): Promise<T> {
+    const going = this.makingFor.get(clientId) as Promise<T> | undefined;
+    if (going) return going;
+    const made = make().finally(() => this.makingFor.delete(clientId));
+    this.makingFor.set(clientId, made);
+    return made;
+  }
+
+  /** The chat already made for this message (also before a restart), until the message itself reaches it. */
+  private madeFor(clientId: string, profileId: string | undefined): Session | undefined {
+    const id = this.store.ledgerGet(`${MADE_FOR_KEY}${clientId}`);
+    const s = id === undefined ? undefined : this.store.getSession(id);
+    return s && !s.archived && (profileId === undefined || s.profileId === profileId) ? s : undefined;
+  }
+
   async create(raw: CreateSessionInput): Promise<Session> {
+    const { clientId } = raw;
+    if (clientId === undefined) return this.createNow(raw);
+    return this.onceFor(clientId, async () => this.madeFor(clientId, raw.profileId) ?? this.createNow(raw));
+  }
+
+  private async createNow(raw: CreateSessionInput): Promise<Session> {
     const input = { ...raw, kind: this.kindFor(raw.kind, raw.profileId) };
     if (input.kind === 'codex') this.requireCodex(input.projectId); // IDX-1167: refused before anything is recorded
     this.factoryFor(input.kind);
@@ -1065,6 +1103,8 @@ export class SessionService {
       createdAt: now, updatedAt: now, lastEventAt: now, pinned: false, archived: false,
     };
     this.store.insertSession(session);
+    this.store.pruneLedger(MADE_FOR_KEY, now - DAY_MS);
+    if (input.clientId !== undefined) this.store.ledgerSet(`${MADE_FOR_KEY}${input.clientId}`, session.id);
     if (input.role === 'master') {
       this.deps.master?.link(project.id, session.id, input.masterAll === true);
       // IDX-1587: the master's name is the app's word for it (the caller sets it): no first prompt and no CLI title replaces it.
@@ -1082,7 +1122,7 @@ export class SessionService {
       try {
         if (input.continueFrom) {
           copyAsk = input.continueFrom;
-          await this.deps.prepareCopy?.(session, input.continueFrom);
+          await this.makeCopy(session, input.continueFrom);
         } else {
           const worker = input.copyFromSessionId !== undefined;
           const remembered = this.deps.copyChoice?.(project.id);
@@ -1096,7 +1136,7 @@ export class SessionService {
               } catch { /* unknown chat: the copy starts from the project */ }
             }
             copyAsk = { ...(fromDir ? { fromDir } : {}), ownCopy: true };
-            await this.deps.prepareCopy?.(session, copyAsk);
+            await this.makeCopy(session, copyAsk);
           }
         }
       } catch (err) {
@@ -1153,6 +1193,18 @@ export class SessionService {
     return this.resume(id, { restart: true });
   }
 
+  /** The chat's copy, written down as wanted before git is asked and crossed out once it is there. */
+  private makeCopy(session: Session, ask: CopyAsk): Promise<void> {
+    let going = this.copyMaking.get(session.id);
+    if (!going) {
+      this.copyPending.set(session.id, ask);
+      going = (async () => { await this.deps.prepareCopy?.(session, ask); this.copyPending.delete(session.id); })()
+        .finally(() => this.copyMaking.delete(session.id));
+      this.copyMaking.set(session.id, going);
+    }
+    return going;
+  }
+
   /**
    * FS-12: true while this chat wanted its own copy and has none. Survives a host restart through the stored failure line
    * (the in-memory set is lost), so a send after a restart still never runs in the project folder unasked.
@@ -1168,8 +1220,7 @@ export class SessionService {
     if (!this.copyBlocked(session)) return;
     try {
       if (this.deps.copyRemoved?.(session.id)) await this.deps.restoreCopy?.(session.id);
-      else await this.deps.prepareCopy?.(session, this.copyPending.get(session.id) ?? { ownCopy: true });
-      this.copyPending.delete(session.id);
+      else await this.makeCopy(session, this.copyPending.get(session.id) ?? { ownCopy: true });
     } catch (err) {
       this.deps.log('per-chat copy was not made (retry)', err);
       if (!this.copyPending.has(session.id)) this.copyPending.set(session.id, { ownCopy: true });
@@ -1202,6 +1253,15 @@ export class SessionService {
    * be recorded, the sandbox is discarded so a failed call leaves nothing behind.
    */
   async quickStart(input: Omit<CreateSessionInput, 'projectId' | 'kind' | 'title'> & { firstPrompt?: string | undefined; kind?: Session['kind'] | undefined } = {}): Promise<{ project: Project; session: Session }> {
+    const { clientId } = input;
+    if (clientId === undefined) return this.quickStartNow(input);
+    return this.onceFor(clientId, async () => {
+      const made = this.madeFor(clientId, input.profileId);
+      return made ? { project: this.deps.projects.get(made.projectId), session: made } : this.quickStartNow(input);
+    });
+  }
+
+  private async quickStartNow(input: Omit<CreateSessionInput, 'projectId' | 'kind' | 'title'> & { firstPrompt?: string | undefined; kind?: Session['kind'] | undefined }): Promise<{ project: Project; session: Session }> {
     const { firstPrompt, kind: asked, ...sessionInput } = input;
     // A phone names the assistant. The desktop still defaults to Claude, and a profile of another CLI still wins (kindFor).
     const kind = this.kindFor(asked ?? 'claude', sessionInput.profileId);
@@ -1211,7 +1271,7 @@ export class SessionService {
     await this.ensureCli(kind); // before the sandbox exists: a missing CLI leaves nothing behind
     const project = await this.deps.projects.createSandbox({ name: quickChatName(), autoNamed: true, firstPrompt });
     try {
-      const session = await this.create({ ...sessionInput, projectId: project.id, kind });
+      const session = await this.createNow({ ...sessionInput, projectId: project.id, kind });
       return { project: this.deps.projects.get(project.id), session };
     } catch (err) {
       await this.deps.projects.discardSandbox(project.id).catch((e: unknown) => this.deps.log(`quick start rollback failed for ${project.id}`, e));
@@ -1584,6 +1644,7 @@ export class SessionService {
         throw err;
       });
     });
+    if (input.clientId !== undefined) this.store.ledgerSet(`${MADE_FOR_KEY}${input.clientId}`, undefined); // ticket 1925: the chat has it now
     if (!ran) this.personNext.delete(id);
     else if (person) this.passing.reset(id); // IDX-1899: the person's own message ends a wait and starts the count again
     return sent;
@@ -3046,19 +3107,19 @@ export class SessionService {
    * `/` menu (subsystem D, IDX-45): the live driver's `supportedCommands()`; while the session is not running (or
    * there is none yet) the last list this project's sessions reported, else the last list seen anywhere.
    */
-  async commands(projectId: string | undefined, id: string | undefined): Promise<SlashCommand[]> {
+  async commands(projectId: string | undefined, id: string | undefined, draftKind?: Session['kind']): Promise<SlashCommand[]> {
     const session = id ? this.get(id) : undefined;
     const project = session?.projectId ?? projectId;
     const driver = id ? this.usableDriver(id) : undefined;
     let list: SlashCommand[];
     if (driver && !isClaude(driver) && hasCatalog(driver)) list = toSlashCommands(await driver.supportedCommands());
-    else if (session && session.kind !== 'claude') list = []; // the cache holds Claude's commands
+    else if ((session?.kind ?? draftKind ?? 'claude') !== 'claude') list = []; // the cache holds Claude's commands
     else if (driver && isClaude(driver) && project) {
       const live = toSlashCommands(await driver.supportedCommands());
       this.commandCache.write(project, live);
       list = live.length > 0 ? live : this.commandCache.read(project);
     } else list = this.commandCache.read(project);
-    const extra = this.deps.toolboxCommands?.(session?.kind ?? null, project) ?? [];
+    const extra = this.deps.toolboxCommands?.(session?.kind ?? draftKind ?? null, project) ?? [];
     if (extra.length === 0) return list;
     const taken = new Set(list.map((c) => c.name));
     return [...list, ...extra.filter((c) => !taken.has(c.name))];
