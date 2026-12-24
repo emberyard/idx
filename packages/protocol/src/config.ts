@@ -1254,6 +1254,8 @@ export const SENDING = {
     useAsAnswerDetail: 'Sends your text as the answer to the question.',
     skipCard: 'Skip the card and send now',
     skipCardDetail: 'Dismisses the card (nothing is approved) and sends this next.',
+    /** ticket 1953: with a question waiting, the same words as the card's own button. */
+    dontAnswer: "Don't answer and send now",
     /**
      * IDX-1407: the CLIs whose Send now dismisses a waiting card (never approves it) AND can turn a queued message into Send now. Claude only:
      * the 'now' dismissal was verified against the real binary (CLAUDE_PARITY, 15 Oct 2026) and only its driver has `promoteQueued`. Codex,
@@ -1309,7 +1311,7 @@ export const SENDING = {
   /** The message box while an approval or a question waits: typing is allowed, it is held for after the answer. */
   waitingPlaceholder: 'Add a note for after you answer',
   /** IDX-1407: a question waits in a chat whose CLI can skip it: Enter Enter skips the question and sends. */
-  waitingQuestionPlaceholder: 'Answer the question, or type to skip it and send',
+  waitingQuestionPlaceholder: "Answer above, or type: Don't answer and send",
 } as const;
 
 /**
@@ -3726,8 +3728,13 @@ export const MODE_BARS = 4;
  * it and the menu shows that row, checked, with `advancedNote`. Nothing stored changes. A mode the CLI cannot do stays dimmed in the list.
  */
 export const MODE_MENU = {
-  more: 'More modes',
-  primary: ['ask', 'accept-edits', 'plan', 'bypass'] as const,
+  more: 'More',
+  /** ticket 1953: the row in the message box's "+" menu that opens this menu. */
+  entry: 'Permission mode…',
+  primary: ['ask', 'plan', 'bypass'] as const,
+  /** Under More. */
+  second: ['accept-edits'] as const,
+  /** Under More only with the Settings switch on. */
   extra: ['auto', 'dont-ask'] as const,
   /** IDX-1406: the one short line under each mode in the menu. Run without asking with kinds held reads `bypassAsksSentence` instead. */
   lines: {
@@ -4912,18 +4919,12 @@ export const PROJECTS_PAGE = {
   /** IDX-1259: the search box of that menu, and what it says when nothing matches. */
   inSearch: 'Search folders',
   inSearchEmpty: 'No folder matches',
-  /** IDX-1259: under the New chat box, the last few chats, so the page is a way back as well as a start. */
   /** IDX-1259 (large display): the column beside the projects table that lists one project's chats. */
   detailLabel: 'Chats of the selected project',
   detailNewChat: (name: string): string => `New chat in ${name}`,
   detailRules: 'Memory and rules',
-  recentHeading: 'Recent',
-  /** v5 New chat: the link at the right of the section label, and the line of a chat that works when its step is not read yet. */
-  recentAll: 'All chats',
+  /** The line of a chat that works when its step is not read yet. */
   recentWorking: 'Working',
-  recentMax: 5,
-  /** IDX-1259 (large display): with nothing waiting, a wide New chat page lists this many recent chats in two columns. */
-  recentMaxWide: 6,
   /** IDX-1259 (large display): task starters under the New chat box. A click puts the sentence in the box to finish; nothing is sent by itself. */
   /** IDX-1259: under the New chat box, the recent folders to start the chat in (a click moves the new chat there; nothing is created). */
   startInHeading: 'Start in',
@@ -16431,10 +16432,6 @@ export const TERMINAL_START = {
  * for the same chat. Earlier history is not carried because the CLI has none.
  */
 /** IDX-427 / IDX-790: the empty chat no longer prints a terminal link. The same action sits in this menu. */
-export const NEW_CHAT_TERMINAL_LINK = {
-  copy: { start: 'Start in the Claude terminal instead', open: 'Open in the Claude terminal instead' },
-} as const;
-
 export const START_OVER = {
   /** Characters at the end of a terminal's output that are checked for the CLI's refusal (it prints one short line). */
   tailChars: 800,

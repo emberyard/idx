@@ -53,14 +53,13 @@ describe('ticket 472: agent chip first, named by the agent', () => {
   });
   it('ticket 1707: the terminal Start card has the same row as the message box', async () => {
     renderWithIdx(<TerminalDraftStart />, { client: host(CLAUDE), state: draftState('personal', { surface: 'terminal' }) as never });
-    await waitFor(() => expect(document.querySelector('[data-picker=effort]')).not.toBeNull());
-    expect(order()).toEqual(['mode', 'harness', 'account', 'model', 'effort']);
+    await waitFor(() => expect(document.querySelector('[data-picker=all]')).not.toBeNull());
+    expect(order()).toEqual(['mode', 'model', 'all']); // 'model' is the hidden carrier of the ⌥P key
   });
   it('ticket 1707: the Antigravity card has the same row (IDX-734: its Mode menu included)', async () => {
     renderWithIdx(<AntigravityStart />, { client: host(CLAUDE), state: draftState('agy') as never });
-    // ticket 1824: a sole account named like its harness leaves the account word out.
-    await waitFor(() => expect(order()).toEqual(['mode', 'harness', 'model', 'effort']));
-    expect(screen.getByRole('button', { name: 'Agent: Antigravity' })).toBeInTheDocument();
+    await waitFor(() => expect(order()).toEqual(['mode', 'model', 'all']));
+    expect(screen.getByRole('button', { name: /^Agent, account, model and effort: Antigravity/ })).toBeInTheDocument();
   });
   for (const [id, cli] of [['personal', 'claude'], ['gem', 'gemini'], ['agy', 'antigravity'], ['grok', 'grok'], ['cur', 'cursor']] as const) {
     it(`the chip reads "${AGENT_CHOICE_LABEL[cli]}" for ${cli}`, () => {

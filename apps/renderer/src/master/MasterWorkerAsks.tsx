@@ -38,7 +38,7 @@ export function MasterWorkerAsks({ sessionId, projectId }: { sessionId: string; 
         const item = list.find((r) => r.owner?.sessionId === e.sessionId || r.chats.some((c) => c.sessionId === e.sessionId))?.title ?? null;
         const label = MASTER_HANDOFF.copy.askedBy(e.session.title, item);
         return (
-          <section key={e.sessionId} data-worker-ask={e.sessionId} aria-label={MASTER_HANDOFF.copy.asks(label)} className="flex min-w-0 flex-col gap-1">
+          <section key={e.sessionId} data-worker-ask={e.sessionId} aria-label={MASTER_HANDOFF.copy.asks(label)} className={cn('flex min-w-0 flex-col gap-1', asks.length === 1 ? 'min-h-0' : 'shrink-0')}>
             <p data-worker-ask-label className="min-w-0 truncate text-sm font-medium text-foreground-strong">{MASTER_HANDOFF.copy.asks(label)}</p>
             <WorkerCard permission={e.waiting.requests[0]!} />
           </section>
@@ -53,7 +53,7 @@ export function MasterWorkerAsks({ sessionId, projectId }: { sessionId: string; 
 function WorkerCard({ permission }: { permission: Permission }) {
   const swap = useSwapGuard(permission.id);
   return (
-    <div onClickCapture={swap.block} onPointerDownCapture={swap.block}>
+    <div className="flex min-h-0 flex-col" onClickCapture={swap.block} onPointerDownCapture={swap.block}>
       <PermissionCard key={permission.id} permission={permission} active={false} />
     </div>
   );

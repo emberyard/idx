@@ -20,22 +20,20 @@ const state = (sessionMode?: 'ask' | 'bypass') => ({
 });
 
 describe('permission mode picker (IDX-12)', () => {
-  it('ticket 1406: four modes, one short line each; no More modes, no "Choose what to hold", no allow-rules footer outside Ask first / Edits only', async () => {
+  it('ticket 1406, 1953: three modes, one short line each; the rest under More; no "Choose what to hold"', async () => {
     const { user } = renderWithIdx(<ModePicker />, { state: state('bypass') });
     await user.click(screen.getByRole('button', { name: 'Mode: Run without asking' }));
     const items = screen.getAllByRole('menuitemcheckbox');
-    expect(items.map((i) => i.querySelector('[data-menu-label], span')?.textContent ?? '')).toHaveLength(4);
     expect(items.map((i) => (i.textContent ?? ''))).toEqual(MODE_MENU.primary.map((id) => `${PERMISSION_MODES.find((m) => m.id === id)!.label}${MODE_MENU.lines[id]}`));
-    expect(items.map((i) => within(i).getByText(PERMISSION_MODES.find((m) => i.textContent?.startsWith(m.label))!.label).textContent)).toEqual(['Ask first', 'Edits only', 'Plan only', 'Run without asking']);
-    const bypass = items[3]!;
+    expect(screen.getByRole('menuitem', { name: MODE_MENU.more })).toBeInTheDocument();
+    const bypass = items[2]!;
     expect(within(bypass).getByText(MODE_MENU.lines.bypass)).not.toHaveClass('sr-only');
     // IDX-1183 R3-34: Bypass is not a red label; the shield stays.
     expect(bypass).not.toHaveClass('text-danger-text');
     expect(bypass.className).not.toMatch(/warning|attn/);
     expect(bypass.querySelector('svg')).toHaveClass('lucide-shield-alert');
     expect(items.every((i) => i.querySelector('svg'))).toBe(true);
-    expect(items[3]).toHaveAttribute('aria-checked', 'true');
-    expect(screen.queryByRole('menuitem', { name: MODE_MENU.more })).toBeNull();
+    expect(items[2]).toHaveAttribute('aria-checked', 'true');
     expect(screen.queryByTestId('bypass-choose-hold')).toBeNull();
     expect(screen.queryByText(/allow rule/)).toBeNull();
     expect(screen.queryByRole('menuitem', { name: new RegExp(MODE_JUDGE.label) })).toBeNull();
@@ -90,7 +88,8 @@ describe('permission mode picker (IDX-12)', () => {
   it('a non-dangerous mode switches the live session at once and is remembered for the project', async () => {
     const { user, client } = renderWithIdx(<ModePicker />, { state: state() });
     await user.click(screen.getByRole('button', { name: 'Mode: Ask first' }));
-    await user.click(screen.getByRole('menuitemcheckbox', { name: /Edits only/ }));
+    await user.click(screen.getByRole('menuitem', { name: MODE_MENU.more }));
+    await user.click(screen.getByRole('menuitemcheckbox', { name: /Edits only|Allow edits/ }));
     expect(client.calls.at(-1)).toEqual({ method: 'session.setMode', params: { sessionId: 's1', mode: 'accept-edits' } });
     expect(usePrefs.getState().modeByProject).toEqual({ p1: 'accept-edits' });
   });
@@ -171,14 +170,13 @@ describe('Cursor permission mode picker (IDX-562)', () => {
     profiles: [makeProfile({ id: 'cur', provider: 'cursor' })],
     agentModes: ['agent', 'plan', 'ask'],
   });
-  it('ticket 1406: by default a Cursor chat lists the same four modes and no Auto or Don\'t ask row, live or dimmed', async () => {
+  it('ticket 1953: a Cursor chat lists three modes, the rest under More, and no Auto or Don\'t ask by default', async () => {
     usePrefs.setState({ moreModesInMenu: false });
     const { user } = renderWithIdx(<ModePicker />, { state: cursorState() });
     await user.click(screen.getByRole('button', { name: 'Mode: Ask first' }));
     const texts = screen.getAllByRole('menuitemcheckbox').map((i) => i.textContent ?? '');
-    expect(texts.map((t) => t.split(/(?=[A-Z][a-z]+s )/)[0])).toHaveLength(4);
     expect(texts.some((t) => /^Auto|^Don't ask/.test(t))).toBe(false);
-    expect(screen.queryByRole('menuitem', { name: MODE_MENU.more })).toBeNull();
+    expect(screen.getByRole('menuitem', { name: MODE_MENU.more })).toBeInTheDocument();
   });
   it('offers Run without asking, Edits only and Auto (Smart Auto, ticket 711) next to Ask and Plan, and shows Don\'t ask dimmed with the reason', async () => {
     const { user } = renderWithIdx(<ModePicker />, { state: cursorState() });

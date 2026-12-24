@@ -4,7 +4,8 @@ import { describe, expect, it } from 'vitest';
 import { makeProfile, makeProject, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { draftMemory } from '../store/restoreMemory';
-import { InRow } from './InRow';
+import { stashed } from '../composer/stash';
+import { ContextStrip } from '../composer/ContextStrip';
 import { ChatView } from '../app/ChatView';
 
 const now = Date.now();
@@ -15,32 +16,32 @@ const projects = {
 };
 
 async function openChip(user: { click: (el: Element) => Promise<void> }) {
-  await user.click(screen.getByTestId('in-chip'));
+  await user.click(screen.getByRole('button', { name: new RegExp(`^${PROJECTS_PAGE.inAria}: `) }));
 }
 
-describe('New chat place chip', () => {
-  it('shows In: No project when nothing is in front, and does not offer a project that is not open here', async () => {
-    const { user } = renderWithIdx(<InRow />, { state: { projects, windowProjectIds: ['p2', 'p1'], activeProjectId: null, homeIn: null } });
-    expect(screen.getByTestId('in-chip')).toHaveTextContent(/^No project$/);
+describe('New chat place line', () => {
+  it('shows In: No project when nothing is in front, and offers every known project', async () => {
+    const { user } = renderWithIdx(<ContextStrip />, { state: { projects, windowProjectIds: ['p2', 'p1'], activeProjectId: null, homeIn: null } });
+    expect(screen.getByRole('button', { name: new RegExp(`^${PROJECTS_PAGE.inAria}: `) })).toHaveTextContent(/^No project$/);
     await openChip(user);
     expect(screen.getByRole('menuitemcheckbox', { name: 'idx' })).toBeInTheDocument();
     expect(screen.getByRole('menuitemcheckbox', { name: 'website' })).toBeInTheDocument();
-    expect(screen.queryByRole('menuitemcheckbox', { name: 'closed' })).toBeNull();
+    expect(screen.getByRole('menuitemcheckbox', { name: 'closed' })).toBeInTheDocument();
   });
 
   it('follows the project in front, and choosing No project is kept', async () => {
-    const { user, store } = renderWithIdx(<InRow />, { state: { projects, windowProjectIds: ['p1', 'p2'], activeProjectId: 'p1', activeSessionByProject: { p1: null }, homeIn: 'p1' } });
-    expect(screen.getByTestId('in-chip')).toHaveTextContent(/^idx$/);
+    const { user, store } = renderWithIdx(<ContextStrip />, { state: { projects, windowProjectIds: ['p1', 'p2'], activeProjectId: 'p1', activeSessionByProject: { p1: null }, homeIn: 'p1' } });
+    expect(screen.getByRole('button', { name: new RegExp(`^${PROJECTS_PAGE.inAria}: `) })).toHaveTextContent(/^idx$/);
     await openChip(user);
     await user.click(screen.getByRole('menuitemcheckbox', { name: 'No project' }));
     expect(store.getState().homeIn).toBeNull();
     expect(store.getState().activeProjectId).toBeNull();
-    expect(screen.getByTestId('in-chip')).toHaveTextContent(/^No project$/);
+    expect(screen.getByRole('button', { name: new RegExp(`^${PROJECTS_PAGE.inAria}: `) })).toHaveTextContent(/^No project$/);
   });
 
   it('choosing a project opens that project\'s blank chat and carries what was typed; nothing is created', async () => {
     draftMemory.set('', { text: 'fix the login', attachments: [] }, true);
-    const { user, store, client } = renderWithIdx(<InRow />, { state: { projects, windowProjectIds: ['p1', 'p2'], activeProjectId: null, homeIn: null } });
+    const { user, store, client } = renderWithIdx(<ContextStrip />, { state: { projects, windowProjectIds: ['p1', 'p2'], activeProjectId: null, homeIn: null } });
     await openChip(user);
     await user.click(screen.getByRole('menuitemcheckbox', { name: 'website' }));
     await waitFor(() => expect(store.getState().activeProjectId).toBe('p2'));
@@ -49,6 +50,24 @@ describe('New chat place chip', () => {
     expect(draftMemory.get('p2')?.text).toBe('fix the login');
     expect(client.calls.map((c) => c.method)).not.toContain('session.create');
     draftMemory.set('', { text: '', attachments: [] }, true);
+    draftMemory.set('p2', { text: '', attachments: [] }, true);
+  });
+});
+
+describe('changing the place never loses words', () => {
+  it('stashes what waited in the chosen place, and leaves it alone when nothing was typed', async () => {
+    draftMemory.set('p2', { text: 'older note', attachments: [] }, true);
+    const { user, store } = renderWithIdx(<ContextStrip />, { state: { projects, windowProjectIds: ['p1', 'p2'], activeProjectId: null, homeIn: null } });
+    await openChip(user);
+    await user.click(screen.getByRole('menuitemcheckbox', { name: 'website' }));
+    await waitFor(() => expect(store.getState().activeProjectId).toBe('p2'));
+    expect(draftMemory.get('p2')?.text).toBe('older note');
+    draftMemory.set('', { text: 'new words', attachments: [] }, true);
+    store.setState({ activeProjectId: null, homeIn: null });
+    await openChip(user);
+    await user.click(screen.getByRole('menuitemcheckbox', { name: 'website' }));
+    await waitFor(() => expect(draftMemory.get('p2')?.text).toBe('new words'));
+    expect(stashed('p2').at(-1)?.text).toBe('older note');
     draftMemory.set('p2', { text: '', attachments: [] }, true);
   });
 });

@@ -166,7 +166,7 @@ function QueuedBubble({ item, sessionId, enter }: { item: UserItem; sessionId: s
       <div className="flex items-center justify-end gap-1 text-xs text-muted-foreground">
         <span data-reveal="" className="flex items-center gap-1 transition-quick">
           {behindCard || waitingStep !== null ? (
-            <Tooltip label={nowTitle}><Button size="sm" variant="quiet" data-queued-now="" disabled={busy} aria-description={nowTitle} onClick={sendNow}>{behindCard ? SENDING.blocked.skipCard : SENDING.queuedNow.label}</Button></Tooltip>
+            <Tooltip label={nowTitle}><Button size="sm" variant="quiet" data-queued-now="" disabled={busy} aria-description={nowTitle} onClick={sendNow}>{behindCard ? (questionCard ? SENDING.blocked.dontAnswer : SENDING.blocked.skipCard) : SENDING.queuedNow.label}</Button></Tooltip>
           ) : null}
           {words.withdrawable || item.heldBy === 'host' ? (
             <Tooltip label={SENDING.withdraw.takeBack}><IconButton label={SENDING.withdraw.takeBack} size="xs" variant="quiet" data-queued-remove="" disabled={busy} onClick={takeBack}><X /></IconButton></Tooltip>
@@ -361,7 +361,7 @@ function Row({ item, sessionId, latest, actionsInFlow, enter: enterProp }: RowPr
     case 'text':
       return item.lead ? <div className="flex min-w-0 flex-col gap-1"><TurnAuthor sessionId={sessionId} lead={item.lead} /><TextRow item={item} sessionId={sessionId} latest={latest} inFlow={actionsInFlow === true} ended={ended} /></div> : <TextRow item={item} sessionId={sessionId} latest={latest} inFlow={actionsInFlow === true} ended={ended} />;
     case 'files':
-      return item.inAnswer ? null : <FilesResult sessionId={sessionId} messageId={item.messageId} files={item.files} diffAvailable={item.diff} unknownEdits={item.files.length === 0} enter={enter} />;
+      return item.inAnswer ? null : <FilesResult sessionId={sessionId} messageId={item.messageId} files={item.files} diffAvailable={item.diff} unknownEdits={item.files.length === 0 && item.messageId !== ''} steps={item.steps} enter={enter} />;
     case 'findings':
       return <FindingsList findings={item.findings} />;
     case 'shown':
@@ -395,7 +395,7 @@ function TextRow({ item, sessionId, latest, inFlow = false, ended = false }: { i
   const text = stripped.trim() === '' ? item.text : stripped;
   if (stripped.trim() === '' && !item.answer) return null;
   // The error itself is said once, at the foot; what the turn changed keeps its block.
-  if (stopRaw && echoesStopError(text, stopRaw)) return item.answer?.changed ? <NotInEarlier><ResultBlock sessionId={sessionId} itemId={item.id} answer={item.answer} latest={latest} /></NotInEarlier> : null;
+  if (stopRaw && echoesStopError(text, stopRaw)) return item.answer ? <NotInEarlier><ResultBlock sessionId={sessionId} itemId={item.id} answer={item.answer} latest={latest} /></NotInEarlier> : null;
   // Only a reply that is streaming fades in. A row that mounts finished (a whole answer arriving at once,
   // history, switching sessions) renders at full opacity: `stream-in` starts from 0 on every mount.
   return item.answer ? (
