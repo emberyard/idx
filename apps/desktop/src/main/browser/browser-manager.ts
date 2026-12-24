@@ -701,7 +701,7 @@ export class BrowserManager {
         this.sync(projectId);
         this.emit(projectId);
       },
-    }, this.isViewer(t.id) && /\.pdf$/i.test(t.url) ? { pdf: true } : undefined);
+    }, this.isViewer(t.id) && /\.pdf(#|$)/i.test(t.url) ? { pdf: true } : undefined);
     t.view = view;
     if (t.zoom !== 1) view.setZoom(t.zoom);
     if (t.throttle !== 'none') view.setThrottle(t.throttle);

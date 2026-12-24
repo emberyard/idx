@@ -1,11 +1,9 @@
 import { DETAILS, FILE_ERRORS, FILE_OPEN } from '#config';
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import type { FileContent, Message, Part } from '../host/rpc';
 import { Transcript } from '../chat/Transcript';
-import { TurnEndCard } from '../chat/TurnEndCard';
 import { createFakeHost } from '../test/fakeHost';
-import { getPreloadMock } from '../test/preloadMock';
 import { makeMessage, makeProject, makeSession, textPart } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { usePrefs } from '../theme/prefs';

@@ -8,13 +8,15 @@ import { BrowserViewError } from '../../panel/BrowserViewError';
 import { NativeViewHost } from '../../panel/NativeViewHost';
 import { BrowserAnnotateBar, BrowserAnnotateList } from '../../panel/BrowserAnnotate';
 import { useAnnotate } from '../../panel/useAnnotate';
+import { fileKindOf } from '../fileKinds';
 import { copyText } from '../../lib/clipboard';
 import { Button } from '../../ui';
 
 /** The page of one local file: `undefined` while it is asked for, `null` when this window cannot have one (the caller shows its own preview). */
 export function useFilePage(projectId: string | null, path: string, wanted: boolean, mtime: number | null): { tabId: string | null | undefined; tab: BrowserTab | null } {
   const api = preload().browser;
-  const url = fileHref(path);
+  // A PDF opens at its page, as wide as the panel, without the thumbnails column (its own toolbar brings that back).
+  const url = fileKindOf(path) === 'pdf' ? `${fileHref(path)}${VIEWER.pdfView}` : fileHref(path);
   const [page, setPage] = useState<{ of: string; tabId: string | null } | null>(null);
   const [tab, setTab] = useState<BrowserTab | null>(null);
   useEffect(() => {

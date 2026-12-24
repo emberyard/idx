@@ -1,4 +1,3 @@
-import { DETAILS } from '#config';
 import { fireEvent, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import type { Message, Part } from '../host/rpc';

@@ -10,6 +10,8 @@ export const VIEWER = {
   chatText: 380,
   /** Text files outside every project folder the viewer may read (the owner opened them); anything else outside opens in the Browser or an editor. */
   readsOutside: ['.md', '.markdown', '.mdx', '.html', '.htm', '.csv', '.tsv', '.json', '.jsonl', '.geojson', '.txt', '.log', '.ipynb'] as readonly string[],
+  /** How Chromium's PDF viewer opens (its own address options). */
+  pdfView: '#navpanes=0&view=FitH',
   /** Files remembered as opened in this run (each may be shown from outside a project folder). */
   grantsMax: 400,
   /** Most files `Next` steps through. */
