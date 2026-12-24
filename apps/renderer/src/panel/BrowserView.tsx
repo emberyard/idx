@@ -390,8 +390,7 @@ export function BrowserView({ projectId, tabId: onlyTab, kind = 'sites' }: { pro
   );
   const stripNode = (
     <>
-        {/* ticket 659: the strip stays mounted (hidden in Reports) so its measured room is right the moment Sites shows. */}
-        <div ref={stripRef} hidden={kind === 'reports' || undefined} className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto" {...tabClose.stripProps}>
+        <div ref={stripRef} className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto" {...tabClose.stripProps}>
         <PaneTabList label={bar.tabs} onActivate={(id) => api.selectTab(projectId, id)}>
           {tabStrip.visible.map((t, i) => (
             <PaneTab key={t.id} draggable data-browser-tab={t.id} data-drop={dropAt?.id === t.id ? dropAt.side : undefined}
@@ -423,8 +422,8 @@ export function BrowserView({ projectId, tabId: onlyTab, kind = 'sites' }: { pro
               closeLabel={bar.closeTab(t.title || t.url || bar.newTab.toLowerCase())} closeKeys={keysFor('close.focused')} onClose={() => closeOne(t)} width={tabWidths?.[i]} />
           ))}
         </PaneTabList>
-          {kind === 'sites' ? allTabs(tabStrip.overflow.length > 0, compact) : null}
-          {kind === 'sites' ? tabClose.more : null}
+          {allTabs(tabStrip.overflow.length > 0, compact)}
+          {tabClose.more}
           <span data-strip-tail className="flex shrink-0"><Tooltip label={bar.newTab} keys={keysFor('session.new')}><IconButton label={bar.newTab} size="xs" variant="quiet" onClick={() => api.newTab(projectId)}><Plus /></IconButton></Tooltip></span>
         </div>
     </>
@@ -432,15 +431,12 @@ export function BrowserView({ projectId, tabId: onlyTab, kind = 'sites' }: { pro
   return (
     <div data-testid="browser-view" className="flex min-h-0 flex-1 flex-col" data-tab-close-scope={onlyTab ? undefined : tabClose.scope}>
       {onlyTab ? null : tabClose.overlay}
-      {onlyTab ? null : grouped ? <GroupTabs>{stripNode}</GroupTabs> : (
+      {onlyTab ? null : kind === 'reports' ? (
+        // ticket 1930: Reports is a view of Files: no tab row, only the All tabs list its key opens.
+        allTabs(false)
+      ) : grouped ? <GroupTabs>{stripNode}</GroupTabs> : (
         // The tab row is always shown: one page is still a tab, with New tab beside it.
-        <div data-testid="browser-tabrow" hidden={reportsOnly || undefined} className="flex items-center gap-2 px-2 pt-2">
-        {kind === 'sites' ? null : (
-          // ticket 657 + 658: in Reports mode the tab row is hidden, but All tabs (⌘⇧A) still lists every tab, Reports and Sites apart.
-          <div className="flex min-w-0 flex-1 items-center">{allTabs(false)}</div>
-        )}
-        {stripNode}
-        </div>
+        <div data-testid="browser-tabrow" className="flex items-center gap-2 px-2 pt-2">{stripNode}</div>
       )}
       <form hidden={reportsOnly || undefined} className="relative flex flex-nowrap items-center gap-1 p-2" onSubmit={(e) => { e.preventDefault(); if (address.trim()) open(address); }}>
         <Tooltip label={bar.back} keys={keysFor('browser.back')}>

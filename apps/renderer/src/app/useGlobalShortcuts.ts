@@ -1,3 +1,5 @@
+import { TAB_OF_VIEW } from '../panes/filesViews';
+import { filesViewOf, paneKey } from '../panes/paneStore';
 import { useEffect, useRef } from 'react';
 import { useSwitcher } from '../composer/switcher/ModelSwitcher';
 import { nextRecent, recentOrder, touchMru } from '../lib/recentCycle';
@@ -187,7 +189,9 @@ export function useGlobalShortcuts() {
     // Ticket 530: View ▸ Right Panel ▸ Pop out panel runs the one registration the panel menu uses (nothing else pops a panel out).
     if (c === PANEL_MENU.popOutCommand) {
       const st = store.getState();
-      const run = st.rightPanel.open ? usePanelPopOut.getState().byTab[st.rightPanel.tab] : undefined;
+      // Files pops out what its view shows.
+      const shown = st.rightPanel.tab === 'files' ? TAB_OF_VIEW[filesViewOf(paneKey(st))] : st.rightPanel.tab;
+      const run = st.rightPanel.open ? usePanelPopOut.getState().byTab[shown] : undefined;
       if (run) run(); else toast({ title: PANEL_MENU.nothingToPopOut });
       return;
     }
@@ -248,7 +252,7 @@ export function useGlobalShortcuts() {
     'project.open': () => void actions.addFolder(),
     'panel.toggle': () => { if (panelHere()) actions.togglePanel(); },
     'panel.maximize': () => { if (panelHere()) actions.toggleMaximizePanel(); },
-    'panel.files': () => { if (panelHere()) actions.openPanel('files'); },
+    'panel.files': () => { if (panelHere()) actions.openPanel('files', 'files'); },
     'panel.browser': () => { if (panelHere()) actions.openPanel('browser'); },
     'panel.diff': () => { if (panelHere()) actions.openPanel('diff'); },
     'panel.terminal': () => { if (panelHere()) actions.openPanel('terminal'); },

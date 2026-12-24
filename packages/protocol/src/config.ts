@@ -2845,7 +2845,7 @@ export const TOP_BAR = {
     label: 'More',
     aria: 'More panels and where this chat runs',
     menuLabel: 'More panels',
-    what: { diff: 'What this chat changed in files', agents: 'Helpers and their chats', work: 'The work list', info: 'This chat at a glance', files: 'The project folder', browser: 'Web pages and dev servers', terminal: 'A shell beside the chat' } as Readonly<Record<string, string>>,
+    what: { agents: 'Helpers and their chats', work: 'The work list', info: 'This chat at a glance', files: 'Files, changes and reports', browser: 'Web pages and dev servers', terminal: 'A shell beside the chat' } as Readonly<Record<string, string>>,
     hostLine: 'Where this chat runs',
     needsYou: (n: number): string => `${NEEDS_YOU.label}, ${n}`,
   },
@@ -2981,6 +2981,8 @@ export const PANEL_MENU = {
    */
   /** IDX-1403: the drag handle on the Details column's left edge. */
   resizeDetails: 'Resize Details',
+  /** ticket 1930: the names of the Files views are the old panel names below (Files, Changes, Reports, Opened). */
+  filesViews: 'Views of Files',
   tabLabel: { info: 'Details', diff: 'Changes', files: 'Files', browser: 'Browser', reports: 'Reports', terminal: 'Shell', details: 'Opened', agents: 'Agents', work: 'Work' },
   tabOrder: ['info', 'diff', 'files', 'browser', 'reports', 'terminal', 'details', 'agents', 'work'] as const,
   /** Tabs always in the row while the panel is narrow; the rest go under More (the tab in front always shows). */
@@ -3024,6 +3026,8 @@ export type PanelMenuCommand = (typeof PANEL_MENU)['popOutCommand'];
  */
 export const PANES = {
   storageKey: 'idx.paneLayout.v1',
+  /** ticket 1930: the view Files shows, per chat, on this Mac. */
+  filesViewKey: 'idx.filesView.v1',
   /** The sizes the person dragged, per chat (the panes' width and each group's share), on this Mac. */
   sizesKey: 'idx.paneSizes.v1',
   /** The chat column never goes under this width (CSS px). */
@@ -3043,6 +3047,8 @@ export const PANES = {
   areaShare: 0.4,
   /** IDX-1467 (P2): Files alone, undragged and showing only its tree, is as wide as its longest shown row plus this (CSS px), within the panel's bounds and never wider than the default. */
   filesFitPadPx: 16,
+  /** ticket 1930: and never narrower than the four view names in its header need. */
+  filesViewsMinPx: 400,
   /** The Browser's share against another group, until dragged. */
   bigShare: 1.5,
   /** A group's header height (CSS px). */

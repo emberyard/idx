@@ -345,7 +345,7 @@ export function FilesView({ projectId }: { projectId: string }) {
       const want = treeWant(el, panel);
       if (want === null || want <= most) return;
       most = want;
-      store.setFilesWant(want);
+      store.setFilesWant(Math.max(want, PANES.filesViewsMinPx));
     };
     measure();
     const mo = new MutationObserver(measure);
