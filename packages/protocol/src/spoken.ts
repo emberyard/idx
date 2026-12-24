@@ -156,7 +156,7 @@ export function turnChecks(runs: readonly ShellRun[]): Pick<ResultDetailShape, '
       else state = 'unknown';
     }
     if (state === 'passed' || state === 'failed') out.checks.push({ id, label, ok: state === 'passed' });
-    else out.unproven.push({ id, label, state, ok: k.ok });
+    else out.unproven.push({ id, label, state, ok: state === 'stale' && k.ok });
   }
   return out;
 }

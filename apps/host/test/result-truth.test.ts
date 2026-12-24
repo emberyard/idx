@@ -137,6 +137,8 @@ describe('the files of a reply', { timeout: 60_000 }, () => {
 
     const plan = await sessions.snapshotPlan(s.id, 'sum-u-1');
     expect(plan.messageId).toBe('sum-u-1');
+    // Only what the turn's own edit tools wrote starts ticked.
+    expect(plan.files.map((f) => `${f.path}:${f.unsure === true}`).sort()).toEqual(['a.md:false', 'made.md:true']);
     await sessions.snapshotRestore(s.id, 'sum-u-1', plan.files.map((f) => f.path));
     expect(readFileSync(join(folder, 'a.md'), 'utf8')).toBe('v1');
     expect(sessions.review.pendingNote(s.id)?.text).toContain('a.md: put back');
