@@ -7,7 +7,7 @@ import { back, go, swap, useApp } from './store';
  * ticket 1904: walking the finished results on the phone ("2 of 7 · Later · Good, next"). A result keeps its mark until he says so (Good, a message sent, Mark all):
  * opening it or going back clears nothing, here or on the Mac.
  */
-interface ReviewState { held: HeldResult | null; /** Results this walk has gone through. */ pass: number; /** The Mac's helper links (empty on an older Mac). */ links: readonly HelperLink[] }
+interface ReviewState { held: HeldResult | null; /** Results judged in this walk (one put off for later is still in the count, so the total does not grow). */ pass: number; /** The Mac's helper links (empty on an older Mac). */ links: readonly HelperLink[] }
 export const useReview = create<ReviewState>(() => ({ held: null, pass: 0, links: [] }));
 
 /** Which chats work for which lead, read with the other lists. An older Mac refuses it: every chat is then a chat of its own, as before. */
@@ -30,8 +30,8 @@ export function reviewed(conn: Connection | null, id: string): void {
 }
 
 /** Opens a finished result: from the list, or in place of the one just judged (Back then returns to the list). */
-export function openReview(id: string, opts: { inPlace?: boolean } = {}): void {
-  useReview.setState((r) => ({ held: { sessionId: id, at: doneAt(id) ?? Date.now() }, pass: opts.inPlace ? r.pass + 1 : 0 }));
+export function openReview(id: string, opts: { inPlace?: boolean; judged?: boolean } = {}): void {
+  useReview.setState((r) => ({ held: { sessionId: id, at: doneAt(id) ?? Date.now() }, pass: opts.inPlace ? r.pass + (opts.judged ? 1 : 0) : 0 }));
   (opts.inPlace ? swap : go)({ name: 'chat', id });
 }
 
@@ -40,7 +40,7 @@ export function reviewNext(conn: Connection | null, opts: { later?: boolean } = 
   const { held, links } = useReview.getState();
   const to = nextReview(reviewRows(useApp.getState(), held, links), held);
   if (held && !opts.later) reviewed(conn, held.sessionId);
-  if (to) { openReview(to.session.id, { inPlace: held !== null }); return; }
+  if (to) { openReview(to.session.id, { inPlace: held !== null, judged: !opts.later }); return; }
   endReview();
   if (held) back();
 }

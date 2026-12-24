@@ -16,7 +16,7 @@ import { ProjectsScreen } from './screens/Projects';
 import { SettingsScreen } from './screens/Settings';
 import { UsageScreen } from './screens/Usage';
 import { WorkScreen } from './screens/Work';
-import { useTheme } from './theme';
+import { HIT, useTheme } from './theme';
 
 /** Stack param list. `root` is Work; everything else is pushed on top of it (there is no tab bar). */
 export type PhoneParams = {
@@ -71,13 +71,16 @@ export function projectsOptions(): NativeStackNavigationOptions {
 
 /** From this iOS version the system draws its own edge effect under a see-through bar. */
 const GLASS_IOS = 26;
+/** How far from the left edge a back swipe may start. */
+const BACK_SWIPE_PT = HIT * 2;
+const glass = (): boolean => Number.parseInt(String(Platform.Version), 10) >= GLASS_IOS;
 
 /** The system header of Work, and of Work for one project: a large title that shrinks on scroll. */
 export function largeOptions(title: string): NativeStackNavigationOptions {
   return {
     headerShown: true, headerLargeTitleEnabled: true, title, headerBackButtonDisplayMode: 'minimal', headerShadowVisible: false,
     // The large title only draws over a see-through bar (measured on the iOS 26 simulator); older systems need their own blur behind it.
-    headerTransparent: true, headerStyle: { backgroundColor: 'transparent' }, ...(Number.parseInt(String(Platform.Version), 10) < GLASS_IOS ? { headerBlurEffect: 'systemChromeMaterial' as const } : null),
+    headerTransparent: true, headerStyle: { backgroundColor: 'transparent' }, ...(glass() ? null : { headerBlurEffect: 'systemChromeMaterial' as const }),
   };
 }
 
@@ -143,7 +146,10 @@ export function PhoneNav({ conn }: { conn: Connection }) {
   const screenOptions = useMemo<NativeStackNavigationOptions>(() => ({
     headerShown: false,
     gestureEnabled: true,
-    fullScreenGestureEnabled: false,
+    // iOS 26 swipes back from anywhere on the page, and its old edge swipe never starts here (tried on the simulator). It is kept to the left side, because rows and the
+    // review bar have swipes of their own. The distance is where the finger is once the swipe is known, a few frames after it touched. Older systems keep their edge swipe.
+    fullScreenGestureEnabled: glass(),
+    gestureResponseDistance: { end: BACK_SWIPE_PT },
     headerTintColor: c.foreground,
     headerStyle: { backgroundColor: c.background },
     headerTitleStyle: { color: c['foreground-strong'] },

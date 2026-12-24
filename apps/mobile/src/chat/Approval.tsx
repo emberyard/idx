@@ -165,7 +165,9 @@ export function useQuestion(p: Permission | undefined, o: { off: boolean; whole?
   const send = () => { const built = answerQuestion(qs.map(choiceOf)); if (built.ok) o.onSend(built.answers); };
   const toggle = (question: string, label: string, multi: boolean) => set((cur) => {
     const was = cur.picked[question] ?? [];
-    return { picked: { ...cur.picked, [question]: multi ? (was.includes(label) ? was.filter((x) => x !== label) : [...was, label]) : [label] } };
+    // One answer only: the last thing he did counts, an option or his own words, never both on the screen.
+    if (!multi) return { picked: { ...cur.picked, [question]: [label] }, other: { ...cur.other, [question]: '' } };
+    return { picked: { ...cur.picked, [question]: was.includes(label) ? was.filter((x) => x !== label) : [...was, label] } };
   });
   const answerText = (q: (typeof qs)[number]) => {
     const r = answerQuestion([choiceOf(q)]);
@@ -224,7 +226,7 @@ export function useQuestion(p: Permission | undefined, o: { off: boolean; whole?
           );
         })}
         {all ? null : <Button variant="quiet" label={P.moreOptions} onPress={() => set(() => ({ more: true }))} testID="more-options" />}
-        <Input value={mine.other[cur.question] ?? ''} onChangeText={(t) => set((x) => ({ other: { ...x.other, [cur.question]: t } }))} placeholder={A.otherAnswer}
+        <Input value={mine.other[cur.question] ?? ''} onChangeText={(t) => set((x) => ({ other: { ...x.other, [cur.question]: t }, ...(cur.multiSelect || !t.trim() ? {} : { picked: { ...x.picked, [cur.question]: [] } }) }))} placeholder={A.otherAnswer}
           accessibilityLabel={A.otherAnswer} testID={APPROVAL_TEST_IDS.questionOther} />
       </View>
     ),

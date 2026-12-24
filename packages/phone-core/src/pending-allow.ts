@@ -174,6 +174,8 @@ export interface AnswerQueue {
   list(): readonly HeldAnswer[];
   /** Something for this chat is on its way, or kept. */
   answering(chatId: string): boolean;
+  /** Every chat with something on its way, or kept. */
+  chats(): string[];
 }
 
 /** While connected, a try with no reply is repeated this often and this many times before it is called a failure. */
@@ -249,5 +251,6 @@ export function createAnswerQueue(o: { online: () => boolean; changed?: () => vo
     },
     list: () => [...open.values()].filter((row) => !row.busy && !row.unsure).map((row) => row.item),
     answering: (chatId) => [...open.values()].some((row) => row.item.chatId === chatId),
+    chats: () => [...open.values()].map((row) => row.item.chatId),
   };
 }

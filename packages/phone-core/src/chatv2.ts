@@ -1,4 +1,4 @@
-import { PHONE_CHAT_V2, PHONE_CHAT_LAB_ID } from '@idx/protocol/config';
+import { INTERRUPT, PHONE_CHAT_V2, PHONE_CHAT_LAB_ID } from '@idx/protocol/config';
 import { phoneLabFromSnapshot } from '@idx/protocol/config-phone-v2';
 import type { Message, Permission } from '@idx/protocol/schemas';
 
@@ -82,7 +82,7 @@ export function cutOf(m: Pick<Message, 'id' | 'sessionId'>, p: Message['parts'][
 /** Every tool call in a message list with its result (the result row is a later `tool` message, matched by id). */
 export function toolCardsOf(messages: readonly Message[]): Map<string, ToolCardData> {
   const results = new Map<string, { output: string; isError: boolean; cut: OutputCut | undefined }>();
-  for (const m of messages) for (const p of m.parts) if (p.type === 'tool_result' && p.streaming !== true) results.set(p.id, { output: p.output, isError: p.isError, cut: cutOf(m, p) });
+  for (const m of messages) for (const p of m.parts) if (p.type === 'tool_result' && p.streaming !== true) results.set(p.id, { output: p.output, isError: p.isError && !INTERRUPT.cliNote.test(p.output) /* he stopped it: that is not a step that failed */, cut: cutOf(m, p) });
   const out = new Map<string, ToolCardData>();
   for (const m of messages) {
     for (const p of m.parts) {
