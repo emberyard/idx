@@ -183,7 +183,9 @@ export function needsYou(s: Pick<CoreState, 'attention' | 'sessions' | 'projects
     if (seen.has(item.sessionId)) continue;
     const session = liveSession(s, item.sessionId);
     if (!session) continue;
-    if (urgent.has(item.kind)) push(session, item, whyOf(item.kind));
+    // The Mac also raises an error for a chat it did not carry on after a restart. That is not a failed run: Continue is its answer.
+    if (item.kind === 'error' && session.status !== 'error' && session.restartInterrupt?.held) push(session, { ...item, kind: 'done', since: session.restartInterrupt.at }, 'restart');
+    else if (urgent.has(item.kind)) push(session, item, whyOf(item.kind));
     // An unread reply is marked in place on its row (and adds nothing to the badge); only failing checks on it ask for you.
     else if (item.kind === 'done' && !snoozed.has(item.sessionId) && facts?.failingChecks?.has(session.id)) push(session, item, 'checks');
   }

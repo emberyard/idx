@@ -144,12 +144,18 @@ export function itemsSig(items: readonly TimelineItem[]): string {
       agents.push(`${it.id}:${it.steps.length}:${it.task?.summary ?? ''}:${mark}`);
     }
     if (!live && it.kind === 'work' && it.live) {
-      const open = it.entries.flatMap((e) => (e.kind === 'tool' && e.call.output === null ? [e.call.id] : []));
+      const open = it.entries.flatMap((e) => (e.kind === 'tool' && e.call.output === null ? [`${e.call.id}:${callWords(e.call.input)}`] : []));
       live = `${it.id}:${it.entries.length}:${open.join(',')}`;
     }
   }
   // A finished sub-agent does not add a row. The countdown still has to move from 3 to 2 to 1.
   return `${items.length}:${last ? `${last.kind}:${last.id}` : ''}:${live}:a${agents.join('|')}`;
+}
+
+/** ticket 1906: a command or a description that arrives after its step (OpenCode) must rename the line, though no step was added. */
+function callWords(input: unknown): string {
+  const i = (input ?? {}) as { description?: unknown; command?: unknown };
+  return typeof i.description === 'string' ? i.description : typeof i.command === 'string' ? i.command.slice(0, 120) : '';
 }
 
 export function LiveStatusLine({ sessionId, items, slot = 'turn' }: { sessionId: string; items: readonly TimelineItem[]; /** `after` is the line under the error card. `turn` is the line under a live turn. */ slot?: 'turn' | 'after' }) {

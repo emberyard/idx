@@ -158,7 +158,9 @@ function liveStatusBase(i: LiveStatusInput): LiveStatus | null {
       const description = call.name === 'Bash' && typeof (call.input as { description?: unknown } | null)?.description === 'string' ? ((call.input as { description: string }).description).trim() : '';
       if (description) return { ...base, kind: 'tool', label: LIVE_STATUS.copy.working, step: description, stepShort: description, sentence: true, since: call.startedAt ?? null };
       // ticket 1656: a running shell command is named by its own row above, so the line says only that a command runs, and for how long. The raw command is never printed a second time.
-      if (call.name === 'Bash') return { ...base, kind: 'tool', label: LIVE_STATUS.copy.runningCommand, since: call.startedAt ?? null };
+      // ticket 1906: an agent whose commands often carry no description (OpenCode) hands over a short form: with the steps folded nothing else says what runs.
+      const short = call.name === 'Bash' ? (call.input as { short?: unknown } | null)?.short : undefined;
+      if (call.name === 'Bash') return { ...base, kind: 'tool', label: typeof short === 'string' && short !== '' ? LIVE_STATUS.copy.runningNamed(short) : LIVE_STATUS.copy.runningCommand, since: call.startedAt ?? null };
       const detail = toolSummary(call.name, call.input).trim();
       return { ...base, kind: 'tool', label: LIVE_STATUS.copy.working, step: plainMcpStep(call.name) ?? (detail ? `${call.name} ${detail}` : call.name), stepShort: plainMcpStep(call.name) ?? call.name, since: call.startedAt ?? null };
     }

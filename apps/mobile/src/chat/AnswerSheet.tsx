@@ -117,7 +117,7 @@ function OpenSheet({ chatId, conn }: { chatId: string; conn: Connection }) {
   const project = projects.find((p) => p.id === session?.projectId);
   const rows = useMemo(() => {
     const later = new Set(snoozes.map((z) => z.sessionId));
-    return needsYou({ attention, sessions, projects, snoozes }).filter((r) => r.session.id === chatId || (!later.has(r.session.id) && (r.why === 'approval' || r.why === 'question' || r.why === 'error')));
+    return needsYou({ attention, sessions, projects, snoozes }).filter((r) => r.session.id === chatId || (!later.has(r.session.id) && (r.why === 'approval' || r.why === 'question' || r.why === 'error' || r.why === 'restart')));
   }, [attention, sessions, projects, snoozes, chatId]);
   const place = rows.findIndex((r) => r.session.id === chatId);
   const row: NeedsYouRow | undefined = rows[place];
@@ -221,6 +221,7 @@ function OpenSheet({ chatId, conn }: { chatId: string; conn: Connection }) {
   const measured = (next: Partial<typeof size>): void => setSize((cur) => ({ ...(cur.page === page ? cur : { page, foot: 0, view: 0, content: 0, at: 0 }), ...next }));
   const footH = useRef(0);
   const scroller = useRef<ComponentRef<typeof ScrollView>>(null);
+  const leave = useRef<(() => void) | null>(null);
   const room = Math.max(0, Math.min(Math.round(win.height * PHONE_V2.sheet.tall), win.height - kb - insets.top) - CHROME_H - footH.current - (kb > 0 ? SPACE.lg : Math.max(insets.bottom, SPACE.lg)));
   // Counted only once the buttons have their size, on a view that already fits above them.
   const atEnd = size.page === page && size.foot > 0 && size.view > 0 && size.content > 0 && size.view <= room + 1 && size.at + size.view >= size.content - END_SLACK;
@@ -242,13 +243,13 @@ function OpenSheet({ chatId, conn }: { chatId: string; conn: Connection }) {
       {nextName ? <Button size="big" variant="primary" label={W.next(nextName.length > NEXT_CHARS ? `${nextName.slice(0, NEXT_CHARS).trimEnd()}…` : nextName)} accessibilityLabel={W.next(nextName)} onPress={toNext} testID="answer-next" /> : null}
       <AnswerRow labels={[leftWord, W.done]}>
         {left}
-        <Button size="big" variant={nextName ? 'secondary' : 'primary'} label={W.done} onPress={closeAnswer} testID="answer-done" />
+        <Button size="big" variant={nextName ? 'secondary' : 'primary'} label={W.done} onPress={() => (leave.current ?? closeAnswer)()} testID="answer-done" />
       </AnswerRow>
     </>
   );
 
   let kind: CardKind | 'failed' | null = null;
-  let count = place >= 0 ? W.of(place + 1, rows.length) : null;
+  let count = place >= 0 && rows.length > 1 ? W.of(place + 1, rows.length) : null;
   let body: ReactNode;
   let foot: ReactNode;
   let spoken: string | null = null;
@@ -256,7 +257,7 @@ function OpenSheet({ chatId, conn }: { chatId: string; conn: Connection }) {
 
   if (said || how === 'armed' || how === 'way') {
     count = null;
-    const what = p ? cardTitle(p) : '';
+    const what = p ? questionsOf(p.input)[0]?.question ?? cardTitle(p) : '';
     const title = said ? W.said[said] : how === 'armed' ? APPROVAL_FLOW.copy.allowing(pendingAllows.secondsLeft(seen!.id)) : W.sending;
     spoken = said ? title : null;
     const back = how === 'armed' || (how === 'way' && !online);
@@ -319,19 +320,18 @@ function OpenSheet({ chatId, conn }: { chatId: string; conn: Connection }) {
         {noting ? <Textarea value={at.note ?? ''} onChangeText={(note) => set({ note })} placeholder={APPROVAL_FLOW.copy.denyNote} accessibilityLabel={APPROVAL_FLOW.copy.denyNote} autoFocus testID="deny-note-field" /> : null}
       </>
     );
-    foot = noting ? (
-      <AnswerRow labels={[PHONE_INBOX.newChat.cancel, B.deny]}>
-        <Button size="big" variant="secondary" label={PHONE_INBOX.newChat.cancel} onPress={() => set({ note: null })} testID="deny-note-cancel" />
-        <Button size="big" variant="primary" label={B.deny} disabled={off} onPress={() => say('deny', { decision: 'deny', message: denyNoteMessage(at.note ?? '') })} testID="deny-note-send" />
-      </AnswerRow>
-    ) : (
+    // One row of two buttons in both states, never another one in its place: a hold on Deny opens the note while the finger is still on that button, and a button
+    // that goes away under a finger makes the next tap do nothing.
+    foot = (
       <>
-        {unread ? <T style={[TYPE.meta, st.centre, { color: c['ink-2'] }]} testID="answer-read-all">{W.readAll}</T> : null}
-        <AnswerRow labels={[B.deny, B.allow]}>
-          <Button size="big" variant="secondary" label={B.deny} accessibilityHint={W.denyHint} disabled={off} onPress={() => say('deny', { decision: 'deny' })} onLongPress={() => set({ note: '' })} testID="answer-deny" />
-          <Button size="big" variant="primary" label={B.allow} accessibilityLabel={`${B.allow}: ${cardTitle(p)}`} disabled={off || unread} onPress={allow} testID="answer-allow" />
+        {unread && !noting ? <T style={[TYPE.meta, st.centre, { color: c['ink-2'] }]} testID="answer-read-all">{W.readAll}</T> : null}
+        <AnswerRow labels={noting ? [PHONE_INBOX.newChat.cancel, B.deny] : [B.deny, B.allow]}>
+          <Button size="big" variant="secondary" label={noting ? PHONE_INBOX.newChat.cancel : B.deny} {...(noting ? {} : { accessibilityHint: W.denyHint })} disabled={noting ? false : off}
+            onPress={noting ? () => set({ note: null }) : () => say('deny', { decision: 'deny' })} onLongPress={noting ? noop : () => set({ note: '' })} testID={noting ? 'deny-note-cancel' : 'answer-deny'} />
+          <Button size="big" variant="primary" label={noting ? B.deny : B.allow} accessibilityLabel={noting ? B.deny : `${B.allow}: ${cardTitle(p)}`} disabled={off || (unread && !noting)}
+            onPress={noting ? () => say('deny', { decision: 'deny', message: denyNoteMessage(at.note ?? '') }) : allow} testID={noting ? 'deny-note-send' : 'answer-allow'} />
         </AnswerRow>
-        {always ? <AnswerRow labels={[W.openChat, A.always]}>{quietOpen}<Button variant="quiet" label={A.always} disabled={off} onPress={() => say('always', { decision: 'allow', always: true })} testID="answer-always" /></AnswerRow> : quietOpen}
+        {noting ? null : always ? <AnswerRow labels={[W.openChat, A.always]}>{quietOpen}<Button variant="quiet" label={A.always} disabled={off} onPress={() => say('always', { decision: 'allow', always: true })} testID="answer-always" /></AnswerRow> : quietOpen}
       </>
     );
   } else if (list === null && row?.why !== 'error' && row?.why !== 'restart') {
@@ -369,7 +369,7 @@ function OpenSheet({ chatId, conn }: { chatId: string; conn: Connection }) {
   useEffect(() => { if (spoken) AccessibilityInfo.announceForAccessibility(spoken); }, [spoken]);
 
   return (
-    <Sheet visible hug onClose={closeAnswer} testID="answer-sheet" label={chatName}
+    <Sheet visible hug leave={leave} onClose={closeAnswer} testID="answer-sheet" label={chatName}
       footer={
         <View key={page} style={st.foot} onLayout={(e) => { footH.current = e.nativeEvent.layout.height; measured({ foot: footH.current }); }}>
           {!online && !how ? <T style={[TYPE.meta, st.centre, { color: c['ink-2'] }]} testID="approval-offline">{P.offline}</T> : null}
@@ -386,7 +386,7 @@ function OpenSheet({ chatId, conn }: { chatId: string; conn: Connection }) {
                 <T style={[TYPE.metaStrong, { color: c['danger-text'] }]}>{PHONE_WORDS.state.failed}</T>
               </View>
             ) : <View style={st.grow}>{kind ? <RiskLabel kind={kind} /> : null}</View>}
-            {count && rows.length > 1 ? <T style={[TYPE.meta, TYPE.num, { color: c['ink-3'] }]} testID="answer-count">{count}</T> : null}
+            {count ? <T style={[TYPE.meta, TYPE.num, { color: c['ink-3'] }]} testID="answer-count">{count}</T> : null}
           </View>
         ) : null}
         {body}
@@ -395,6 +395,7 @@ function OpenSheet({ chatId, conn }: { chatId: string; conn: Connection }) {
   );
 }
 
+const noop = (): void => undefined;
 const refusal = (r: ReturnType<typeof sendMessage>): string | null => (r.ok ? null : r.message || PHONE_CHAT_V2.copy.errorGeneric);
 
 /** The last message of the chat again, with its pictures. When one cannot be read back nothing is sent: the agent would answer to half a message. */

@@ -1,4 +1,5 @@
-import type { AcpPermissionOption, AcpPromptResult, AcpSessionUpdate } from '../types.js'
+import type { AcpPermissionOption, AcpPromptResult, AcpSessionUpdate, AcpToolCall } from '../types.js'
+import type { AgentCall, ChildEvent, ChildRef } from './children.js'
 import type { EffortId, IdxPermissionMode, SessionDriver } from '@idx/protocol/driver'
 
 /**
@@ -20,6 +21,16 @@ export interface HarnessUsage {
   /** Cost the CLI itself reported (USD). */
   costUsd?: number | undefined
 }
+
+/** ticket 1906: what the CLI says about itself in the middle of a turn. `running` = it goes on again after a retry. */
+export type HarnessNote =
+  | { kind: 'retry'; attempt: number; delayMs: number; error?: string | undefined }
+  | { kind: 'running' }
+  | { kind: 'compacting' }
+  | { kind: 'compacted'; title: string; failed?: string | undefined }
+
+/** What an error carried besides its words (`data` of the JSON-RPC error). */
+export interface HarnessErrorInfo { errorName?: string | undefined; status?: number | undefined }
 
 /** How a model is switched on a running session, in the order to try. */
 export type HarnessModelMethod = 'session/set_config_option' | 'session/set_model'
@@ -82,6 +93,13 @@ export interface AcpHarnessConfig {
     describe?(m: { id: string; name: string; description: string }): string
     /** A model the picker must not offer (a router row). Default: none hidden. */
     hidden?(id: string): boolean
+    /**
+     * ticket 1906: the full list may arrive after `session/new` (this many ms at most). A chat's own model that is not listed yet is waited for, then asked
+     * for anyway: the CLI decides. If it says no, the start fails with that reason; the chat never runs on another model without a word.
+     */
+    lateListMs?: number
+    /** Whether this id names a real model (not the agent's own default). Needed with `lateListMs`. */
+    named?(id: string): boolean
   }
 
   /** Mode mapping: the IDX modes are IDX's; this says what each one does on this CLI. */
@@ -133,12 +151,14 @@ export interface AcpHarnessConfig {
     updateHint(version: string | undefined): string
     /** A turn that ended `end_turn` with no text and no tool: say so instead of showing an empty reply. */
     emptyTurn?: string
+    /** ticket 1906: the process went away in the middle of a turn, in plain words. Absent = the shared line. */
+    exited?(code: string): string
     /** Pictures stayed on the message but were not sent. Absent = one named file, or the shared sentence for several. */
     imagesLeftOut?: string
   }
 
   /** Classify an error message into a short cause (`not_signed_in`, `network`, ...) and the text to show. Absent = show the message. */
-  classifyError?(message: string, bin: string): { text: string; cause: string | undefined }
+  classifyError?(message: string, bin: string, info?: HarnessErrorInfo): { text: string; cause: string | undefined; /** The provider's content filter: shown as a refusal, never retried. */ refused?: boolean | undefined }
   /** IDX-1269: the command of a permission request whose tool call carries it only as text. Absent = the tool call's own input. */
   permissionCommand?(toolCall: { title?: string | undefined; content?: unknown }): string | undefined
   /** Reply text that is really an account block (Cursor's "Please sign in to continue"). Absent = none. */
@@ -148,6 +168,26 @@ export interface AcpHarnessConfig {
    * Levels are what the CLI listed; IDX offers only those.
    */
   effort?: { configId: string; levels: readonly EffortId[] } | undefined
+  // ---- ticket 1906: what only some CLIs do. Absent = the driver behaves as it always did. ----
+  /** A failed chat stays failed when its process is stopped (idle, quit): its reason and its way on are still there after a restart, and nothing carries it on. */
+  keepsFailure?: boolean | undefined
+  /** Extra `clientCapabilities` in `initialize`. With `elicitation.form` the CLI's questions arrive as `elicitation/create` and show as question cards. */
+  clientCapabilities?: Record<string, unknown> | undefined
+  /** The step as the chat should show it. With this set, a step whose input arrives later than its call is shown again with it. */
+  present?(t: AcpToolCall, shown: { name: string; input: Record<string, unknown> }): { name: string; input: Record<string, unknown> }
+  /** A `session/update` that is the CLI's own note: trying again after a provider error, making room in the conversation. */
+  note?(u: AcpSessionUpdate & Record<string, unknown>, now: number): HarnessNote | undefined
+  /** Sub-agents: which call starts one, and which updates or notifications are theirs. */
+  children?: {
+    call(t: AcpToolCall): AgentCall | undefined
+    ofUpdate(u: AcpSessionUpdate & Record<string, unknown>): ChildRef | undefined
+    ofNotification(method: string, params: Record<string, unknown>): ChildEvent | undefined
+  } | undefined
+  /**
+   * The CLI goes on by itself after a turn (a sub-agent or a background command came back) and streams with no prompt open. Nothing says when it is
+   * done, so the turn ends after this much silence: `afterTextMs` after words, `afterStepMs` after a step or a thought.
+   */
+  wakes?: { afterTextMs: number; afterStepMs: number } | undefined
   /** Stored on the chat as `<prefix><acp session id>` so a resume is not handed to another CLI. Stripped before `session/load`. */
   sessionPrefix?: string | undefined
   /** The ACP session id is also the id used to resume. False = the CLI says another id in `session/new` (rare). Default true. */

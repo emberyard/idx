@@ -178,6 +178,9 @@ export const ChatThread = memo(function ChatThread({ id, conn, load, online, wor
     if (native?.scrollToEnd) native.scrollToEnd({ animated });
     else list.current?.scrollToEnd({ animated });
   }, []);
+  /** With the keyboard up the thread is short: that is no reason to leave its end. */
+  const keyboardNow = useRef(keyboardUp);
+  keyboardNow.current = keyboardUp;
   const goToEnd = useCallback((animated: boolean) => { stick.current = true; setAway(false); setNews(false); toEnd(animated); }, [toEnd]);
 
   // A request that arrives is the last thing in the thread. When all of it fits, the end shows it; when it does not, its TOP is shown (risk, title,
@@ -237,14 +240,28 @@ export const ChatThread = memo(function ChatThread({ id, conn, load, online, wor
   const ready = resultRead && load.state !== 'cached' && load.state !== 'loading';
   const opening = useRef({ atAsk, ready, rows: 0 });
   opening.current = { atAsk, ready, rows: data.length };
+  /** A result that fitted the screen, so it stands at its end. The bar, a card or a late row may still take that room: then his request comes first after all. */
+  const fitted = useRef(false);
+  const askIndex = useRef(0);
+  askIndex.current = whole ? askAt : 0;
+  const askFirst = useCallback((): boolean => {
+    const b = box.current;
+    if (!fitted.current || dragged.current || !opening.current.atAsk || b.contentH <= b.viewH || askIndex.current < 0) return false;
+    fitted.current = false;
+    stick.current = false;
+    setAway(true);
+    list.current?.scrollToIndex({ index: askIndex.current, animated: false });
+    return true;
+  }, []);
   const settle = useCallback(() => {
     landing.current = true;
     const b = box.current;
     if (!stick.current) {
       // An answer that fits the screen with his request stands at its end like any chat; a longer one starts at the request, and the arrow leads to its end.
-      if (!opening.current.atAsk || (opening.current.rows <= C.openRows && b.contentH <= b.viewH)) { stick.current = true; follow(); }
+      if (!opening.current.atAsk || (opening.current.rows <= C.openRows && b.contentH <= b.viewH)) { fitted.current = opening.current.atAsk; stick.current = true; follow(); }
       // Not at the top of the chat, whatever the list says before its first scroll: older messages are not asked for yet.
-      else { setAway(true); b.y = b.viewH + 1; }
+      // The list may have moved itself while the card came in above the answer, so it is put at the request.
+      else { list.current?.scrollToOffset({ offset: 0, animated: false }); setAway(true); b.y = b.viewH + 1; }
     }
     setLanded(true);
   }, [follow]);
@@ -257,8 +274,10 @@ export const ChatThread = memo(function ChatThread({ id, conn, load, online, wor
   useEffect(() => { if (ready && box.current.viewH > 0 && box.current.contentH > 0 && before.current.size > 0) land(); }, [ready, land]);
   // The Mac's rows brought a newer turn after the saved copy was shown, and he has not touched the thread: it opens again at that request.
   const openedAt = useRef<string | undefined>(undefined);
+  /** He wrote here since it opened: the thread follows his message, it does not open again. */
+  const wrote = useRef(false);
   useEffect(() => {
-    if (!asResult || !landed || !still || dragged.current) return;
+    if (!asResult || !landed || !still || dragged.current || wrote.current) return;
     if (openedAt.current === undefined) { openedAt.current = askKey; return; }
     if (openedAt.current === askKey) return;
     openedAt.current = askKey;
@@ -290,6 +309,8 @@ export const ChatThread = memo(function ChatThread({ id, conn, load, online, wor
   useEffect(() => {
     if (!newest || newest.at <= newestSeen.current) return;
     newestSeen.current = newest.at;
+    wrote.current = true;
+    fitted.current = false;
     goToEnd(true);
   }, [newest, goToEnd]);
 
@@ -329,9 +350,9 @@ export const ChatThread = memo(function ChatThread({ id, conn, load, online, wor
     const h = e.nativeEvent.layout.height;
     if (box.current.viewH === h) return;
     box.current.viewH = h;
-    if (firstNow.current && !dragged.current) showDecision(); else follow();
+    if (firstNow.current && !dragged.current) showDecision(); else if (keyboardNow.current || !askFirst()) follow();
     look();
-  }, [showDecision, follow, look]);
+  }, [showDecision, follow, look, askFirst]);
   // Older rows join above the request he looks at. The list keeps his place itself, but now and then it first draws the new rows without the old ones and
   // stands at the start of the chat (measured: about 1 in 5). What is under the request is `tail` high, so its place is known: it is put back there.
   const joined = useRef<{ tail: number; ours: number } | null>(null);
@@ -356,13 +377,13 @@ export const ChatThread = memo(function ChatThread({ id, conn, load, online, wor
   const onContentSizeChange = useCallback((_w: number, h: number) => {
     box.current.contentH = h;
     keepPlace(h);
-    follow();
+    if (!askFirst()) follow();
     look();
     if (box.current.viewH > 0 && before.current.size > 0) land();
-  }, [follow, land, look, keepPlace]);
+  }, [follow, land, look, keepPlace, askFirst]);
   const held = useMemo(() => ({
     onTouchStart: () => { joined.current = null; },
-    onScrollBeginDrag: () => { dragged.current = true; handling.current = true; },
+    onScrollBeginDrag: () => { dragged.current = true; fitted.current = false; handling.current = true; },
     onScrollEndDrag: () => { handling.current = false; },
     onMomentumScrollBegin: () => { handling.current = true; },
     onMomentumScrollEnd: () => { handling.current = false; },
@@ -476,7 +497,7 @@ export const ChatThread = memo(function ChatThread({ id, conn, load, online, wor
         <FlatList ref={list} style={[s.fill, hasRows && !landed ? st.hidden : null]} data={data} keyExtractor={keyOf} renderItem={renderItem} extraData={fresh}
           ListHeaderComponent={load.hasEarlier && whole ? <View style={st.older}>{load.loadingEarlier ? <Loader testID="chat-older" /> : null}</View> : undefined}
           ListFooterComponent={footer} contentContainerStyle={st.thread} keyboardDismissMode="interactive" keyboardShouldPersistTaps="handled" testID="chat-thread"
-          maintainVisibleContentPosition={KEEP_PLACE}
+          maintainVisibleContentPosition={KEEP_PLACE} onScrollToIndexFailed={noop}
           initialNumToRender={C.openRows} maxToRenderPerBatch={LIST_BATCH} updateCellsBatchingPeriod={LIST_BATCH_MS} windowSize={LIST_WINDOW}
           {...held} onScrollToTop={onTop} onScroll={onScroll} scrollEventThrottle={32} onLayout={onLayout} onContentSizeChange={onContentSizeChange} />
         {nothing && slow ? <View style={st.bones} pointerEvents="none"><Skeleton testID="chat-loading" rows={C.skeleton.rows} /></View> : null}
@@ -488,6 +509,7 @@ export const ChatThread = memo(function ChatThread({ id, conn, load, online, wor
 });
 
 const keyOf = (r: Drawn): string => r.key;
+const noop = (): void => undefined;
 
 /** His request above a result: a long one (a dictated page) shows its start, so the verdict under it is on the first screen. */
 function FoldedAsk({ children }: { children: ReactNode }) {

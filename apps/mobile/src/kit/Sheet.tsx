@@ -1,4 +1,4 @@
-import { useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useContext, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { Animated, Easing, Keyboard, LayoutAnimation, Modal, PanResponder, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import { PHONE_CHAT_V2 } from '@idx/protocol/config';
@@ -50,7 +50,7 @@ export type SheetDetent = 'medium' | 'large';
  * It rises from the bottom (a fade with Reduce Motion on); the scrim fades and stays put. Confirms open at `large` (a serious request needs
  * the room); menus and pickers at `medium`.
  */
-export function Sheet({ visible, onClose, children, footer, testID, tall: _tall, hug: _hug, variant: _variant = 'confirm', detent = 'large', label }: { visible: boolean; onClose: () => void; children: ReactNode; /** Buttons pinned above the home indicator, outside the scrolling body. */ footer?: ReactNode; testID: string; /** Kept so callers still compile. The sheet hugs its content. */ tall?: boolean; hug?: boolean; variant?: SheetVariant; /** The detent it opens at. */ detent?: SheetDetent; /** What VoiceOver calls the sheet. */ label?: string }) {
+export function Sheet({ visible, onClose, children, footer, testID, tall: _tall, hug: _hug, variant: _variant = 'confirm', detent = 'large', label, leave }: { visible: boolean; onClose: () => void; children: ReactNode; /** Buttons pinned above the home indicator, outside the scrolling body. */ footer?: ReactNode; testID: string; /** Kept so callers still compile. The sheet hugs its content. */ tall?: boolean; hug?: boolean; variant?: SheetVariant; /** The detent it opens at. */ detent?: SheetDetent; /** What VoiceOver calls the sheet. */ label?: string; /** Closes it the way a drag does (it slides out, then `onClose`), for a button on it. */ leave?: RefObject<(() => void) | null> }) {
   const { c, name } = useTheme();
   const reduce = useReduceMotion();
   // Read without throwing: a sheet opened from a part rendered on its own (a test, a picture) still lays out.
@@ -79,9 +79,18 @@ export function Sheet({ visible, onClose, children, footer, testID, tall: _tall,
   closeRef.current = onClose;
   const detentRef = useRef(detent);
   detentRef.current = detent;
+  // It leaves the way it came: down and out, then it is gone. Put away by its owner it goes at once (another sheet may open in the same moment).
+  const leaving = useRef(false);
+  const out = useRef(() => {
+    if (leaving.current) return;
+    leaving.current = true;
+    Animated.timing(enter, { toValue: 0, duration: MOTION.fast, easing: Easing.in(Easing.cubic), useNativeDriver: true }).start(() => closeRef.current());
+  }).current;
+  useEffect(() => { if (!leave) return undefined; leave.current = out; return () => { leave.current = null; }; }, [leave, out]);
 
   useEffect(() => {
     if (!visible) return;
+    leaving.current = false;
     drag.setValue(0);
     enter.setValue(0);
     // IDX-942: Reduce Motion is read when the sheet opens, not a trigger: its late answer used to restart the sheet's entrance.
@@ -95,9 +104,8 @@ export function Sheet({ visible, onClose, children, footer, testID, tall: _tall,
       // Up past the grab distance: the large detent. Down from large: back to medium. Down from medium (or a sheet that opened large): close.
       if (g.dy < -SPACE.xl) { growRef.current('large'); return; }
       if (g.dy > PHONE_V2.sheet.dismissDy) {
-        drag.setValue(0);
-        if (sizeRef.current === 'large' && detentRef.current === 'medium') { growRef.current('medium'); return; }
-        closeRef.current();
+        if (sizeRef.current === 'large' && detentRef.current === 'medium') { drag.setValue(0); growRef.current('medium'); return; }
+        out();
         return;
       }
       Animated.spring(drag, { toValue: 0, useNativeDriver: true, bounciness: 0 }).start();
@@ -114,10 +122,10 @@ export function Sheet({ visible, onClose, children, footer, testID, tall: _tall,
   const scrollH = Math.min(bodyH || 0, Math.max(0, cap - grab - footH));
   const translateY = Animated.add(drag, enter.interpolate({ inputRange: [0, 1], outputRange: [reduce ? 0 : cap, 0] }));
   return (
-    <Modal visible={visible} transparent animationType="none" onRequestClose={onClose}>
+    <Modal visible={visible} transparent animationType="none" onRequestClose={out}>
       <View style={[st.fill, { paddingBottom: kb }]} testID={`${testID}-lift`}>
         <Animated.View style={[StyleSheet.absoluteFill, { opacity: enter }]}>
-          <Pressable accessibilityRole="button" accessibilityLabel={PHONE_CHAT_V2.copy.close} style={[st.scrim, { backgroundColor: c.scrim }]} onPress={onClose} testID={`${testID}-scrim`} />
+          <Pressable accessibilityRole="button" accessibilityLabel={PHONE_CHAT_V2.copy.close} style={[st.scrim, { backgroundColor: c.scrim }]} onPress={out} testID={`${testID}-scrim`} />
         </Animated.View>
         <Animated.View
           ref={probe}

@@ -6669,6 +6669,7 @@ export const LIVE_STATUS = {
     working: 'Working',
     /** IDX-1656: a tool is open (a command is running): the line says so, with the time since it began. The silent-agent wording is only for when no tool is open. */
     runningCommand: 'Running a command',
+    runningNamed: (command: string): string => `Running ${command}`,
     /** ticket 755: the same word as the header. The thread line does not print it again. */
     waitingYou: NEEDS_YOU.label,
     reconnecting: 'Reconnecting to the app',
@@ -9264,6 +9265,8 @@ export const OPENCODE_CLI = {
   signedOutLead: 'OpenCode has no provider set up for this model.',
   updateHint: (version: string | undefined): string => `OpenCode ${version ?? '(version unknown)'}. If this keeps failing, update it yourself in a terminal: \`opencode upgrade\`.`,
   updateMarker: 'update it yourself in a terminal',
+  /** The process went away in the middle of a turn. */
+  exited: (code: string): string => `OpenCode closed in the middle of the work${code ? ` (${code})` : ''}. Send again to start it in this chat.`,
   /** A prompt that ends `end_turn` with no text and no tool. Not seen on 2.2.5; the base shows it instead of an empty reply. */
   emptyTurn: 'OpenCode sent an empty reply. Send again; if it repeats, pick another model or start a new chat.',
   /** Models, effort and modes come from the chat's `configOptions` (ids seen on 2.2.5). */
@@ -9324,9 +9327,20 @@ export const OPENCODE_CLI = {
     },
   },
   errors: {
-    modelMissing: 'OpenCode does not list that model. Pick another from the model menu, or add it under Settings, then send again.',
-    badKey: 'OpenCode rejected the key for this provider. Check the environment variable named in its config, then send again.',
-    unreachable: 'Could not reach the model server. Check the address and that it is running, then send again.',
+    /** A failure of no known kind, in the provider's own words (never a program's: those stay in the log). */
+    other: (words: string): string => `OpenCode could not finish. It says: ${words}`,
+    /** The words read like a program: they stay behind Details, on the second line. */
+    unknown: 'OpenCode could not finish this turn.',
+  },
+  /** The live line names a command that has no description by its first line, cut here. */
+  shortCommandMax: 60,
+  /** IDX-1906: OpenCode goes on by itself when a sub-agent or a background command is back, and nothing says when it is done: this much silence ends that turn. */
+  wakes: { afterTextMs: 6000, afterStepMs: 45_000 },
+  compact: {
+    auto: 'Conversation compacted automatically',
+    done: 'Conversation compacted',
+    failed: 'The conversation could not be compacted',
+    failedHint: 'The chat goes on. If it stops as too long, try a model with more room or continue in a new chat.',
   },
   copy: {
     provider: 'OpenCode',
@@ -10923,14 +10937,19 @@ export const STOP_ERROR = {
 
 /**
  * IDX-1750: an agent ended a prompt with stopReason "refusal". Said once for every agent: whose provider refused, and what to do. The driver
- * names the stop (`StopInfo`); the card picks on that, never on these words, offers Choose another model (the chat's own model picker), and its Details name the stop reason and model.
+ * names the stop (`StopInfo`); the card picks on that, never on these words, offers Try with another model (the chat's own model picker), and its Details name the stop reason and model.
  */
 export const REFUSAL = {
   /** `who` is the model when known, else the agent's name. */
   message: (who: string): string => `${who}'s provider refused this prompt (usually its content filter). Retrying on the same model usually fails again \u2014 try another model or reword it.`,
   modelChars: 64,
-  chooseModel: 'Choose another model',
-  chooseModelHint: "Open this chat's model picker",
+  chooseModel: 'Try with another model',
+  chooseModelHint: 'Pick a model from the list. Your last message is then sent once on that model.',
+  /** The turn had already done something: the message is not sent again from the start. */
+  chooseModelHintWorked: 'Pick a model from the list. The chat then carries on from where it stopped, on that model.',
+  /** The line above the list while a pick also sends. */
+  pickSends: 'Your last message is sent once on the model you pick.',
+  pickCarriesOn: 'The chat carries on from where it stopped, on the model you pick.',
   /** A refusal that comes back after a model change usually comes from something earlier in the chat, so a new chat with a short summary is offered too. */
   continueNew: 'Continue in a new chat',
   continueNewHint: 'A refusal that repeats after you change the model usually comes from something earlier in this chat. This opens a new chat with a short summary in the box. Nothing is sent.',
@@ -10948,14 +10967,113 @@ export function safeModelId(raw: string | undefined, known: readonly string[]): 
   return clean !== '' && known.includes(raw) ? clean : undefined;
 }
 
+const REFUSED_LINE = /^(\S{1,64})'s provider refused this prompt \(usually its content filter\)/;
+/** IDX-1906: a stored refusal read back after a restart (the driver's own sentence, nothing else matches): the card keeps its way on. */
+export function refusalOf(stored: string | null | undefined): { kind: 'refusal'; model?: string } | undefined {
+  const m = stored ? REFUSED_LINE.exec(stored) : null;
+  return m ? { kind: 'refusal', ...(/[/:-]/.test(m[1]!) ? { model: m[1]! } : {}) } : undefined;
+}
+
 /** The sentence a driver stores when a prompt ends in a refusal. `model` comes from `safeModelId`. */
 export function refusalMessage(model: string | undefined, cli: string): string {
   return REFUSAL.message(model !== undefined && model !== '' ? model : cli);
 }
 
+/**
+ * IDX-1906: why an OpenCode turn failed, in plain words.
+ *
+ * What really arrives (read from the OpenCode 2.6.6 binary; checked against the real one on 24 Dec 2026, fixtures/opencode-2.6.6-failures-and-agents.jsonl; the texts are ones it stored in real use, Nov and Dec 2026): a JSON-RPC error
+ * "Internal error: <the provider's words>" with `data { errorName: 'provider.<kind>', status? }`, or -32000 "Authentication required: ...". A content filter is
+ * a result (stopReason refusal), not an error. The driver stores one sentence from here (and the provider's own words when a person can read them), so the
+ * same text is understood again after a restart: the card, the look beside the column and the host's carry-on all ask `openCodeFailureOf`.
+ */
+export type OpenCodeFailureKind = 'busy' | 'server' | 'service' | 'cut' | 'network' | 'balance' | 'allowance' | 'key' | 'model' | 'too-long';
+
+export const OPENCODE_FAILURE = {
+  text: {
+    busy: 'The model\'s provider is busy and is limiting requests. This usually passes.',
+    server: 'The model\'s provider had an error on its side. This usually passes.',
+    service: 'OpenCode\'s own background service did not answer. This usually passes.',
+    cut: 'The model\'s provider broke off in the middle of the answer.',
+    network: 'Could not reach the model\'s provider. Check the network connection.',
+    balance: 'The provider account does not have enough balance for this request. Add credit there, or try another model.',
+    allowance: 'The provider account has used up its allowance. Wait until it renews, or try another model.',
+    key: 'OpenCode has no working key for this model\'s provider. Set the key again, or try another model.',
+    model: 'OpenCode does not offer this model any more. Try another model.',
+    'too-long': 'This chat is now longer than this model can read. Try a model with more room, or continue in a new chat.',
+  } as Readonly<Record<OpenCodeFailureKind, string>>,
+  /** While OpenCode tries again by itself (10 times, 2 to 10 seconds apart; much longer while the Mac is offline). */
+  retrying: {
+    busy: 'the model\'s provider is busy', server: 'the model\'s provider had an error', service: 'its background service does not answer', cut: 'the answer was cut off', network: 'the model\'s provider cannot be reached',
+    balance: 'the provider account is out of balance', allowance: 'the provider account has used up its allowance', key: 'the key was refused', model: 'the model was not found', 'too-long': 'the chat is too long for the model',
+  } as Readonly<Record<OpenCodeFailureKind, string>>,
+  childRefused: 'The model\'s provider refused its prompt.',
+  /** Passing errors: the chat carries on by itself. */
+  passing: ['busy', 'server', 'service', 'cut', 'network'] as readonly OpenCodeFailureKind[],
+  /** Another model is the way on. */
+  otherModel: ['balance', 'allowance', 'key', 'model', 'too-long'] as readonly OpenCodeFailureKind[],
+  says: (words: string): string => ` The provider says: ${words}`,
+  /** OpenCode's own error names (`data.errorName`) that name the kind on their own. */
+  names: {
+    ServerUnavailable: 'service', 'provider.rate-limit': 'busy', 'provider.internal': 'server', 'provider.timeout': 'server', 'provider.invalid-output': 'cut', 'provider.transport': 'network',
+    'provider.auth': 'key', 'provider.no-route': 'model', 'provider.budget-limit': 'allowance', 'provider.model-budget-limit': 'allowance', 'provider.free-limit': 'allowance',
+    'provider.go-limit': 'allowance', 'provider.go-active': 'allowance', 'provider.go-access': 'key', 'provider.chatgpt-limit': 'allowance', 'provider.chatgpt-workspace-limit': 'allowance',
+  } as Readonly<Record<string, OpenCodeFailureKind>>,
+  statuses: { 401: 'key', 402: 'balance', 403: 'key', 408: 'server', 413: 'too-long', 429: 'busy', 500: 'server', 502: 'server', 503: 'server', 504: 'server', 529: 'server' } as Readonly<Record<number, OpenCodeFailureKind>>,
+  /** The provider's words, first match wins. They come before the name and status: older versions send neither, and a 400 or 404 says nothing on its own. */
+  words: [
+    ['service', /opencode server is (?:unavailable|restarting)|internal service failure/i],
+    ['too-long', /context (?:size|length|window)|maximum context|payload too large|prompt is too long|too many tokens/i],
+    ['busy', /in-flight requests|rate.?limit|too many requests|\b429\b|overloaded/i],
+    ['balance', /insufficient [\w ]{0,20}(?:balance|credits?)|payment required|requires more credits|available credits|out of credits/i],
+    ['allowance', /(?<!disk )quota (?:exceeded|reached)|(?:usage|spend) limit/i],
+    ['model', /model\b.{0,120}\b(?:not found|does not exist|deprecated|unknown|no longer)|unknown model|no such model|model_not_found/i],
+    ['key', /unauthori[sz]ed|unauthenticated|authentication (?:required|credentials)|api key|not (?:logged|signed) in|login required|credentials? (?:not found|missing)|provider.{0,60}not (?:configured|found)/i],
+    ['network', /enotfound|econnrefused|econnreset|etimedout|eai_again|enetunreach|ehostunreach|eproto|tls handshake|fetch failed|socket hang up|getaddrinfo|can't reach|cannot connect|unable to connect|connection (?:refused|reset|closed|lost)|network (?:error|connection)/i],
+    ['cut', /ended without finish|stream (?:ended|closed)|terminated/i],
+    ['server', /internal server error|bad gateway|service unavailable|gateway time-?out|timed out/i],
+  ] as ReadonlyArray<readonly [OpenCodeFailureKind, RegExp]>,
+  refusedWords: /content (?:policy|filter)|content-filter/i,
+  /** Words of a program, never shown: the plain sentence stands alone then. */
+  program: /\bE[A-Z]{4,}\b|[{}[\]]|getaddrinfo|finish_reason|\bprovider\.|stack|errorName/,
+  wordsMax: 220,
+} as const;
+
+/** The kind of a failure from what OpenCode sent, `refusal` for a content filter, or undefined when nobody can tell. */
+export function openCodeFailureKind(message: string, info: { errorName?: string | undefined; status?: number | undefined } = {}): OpenCodeFailureKind | 'refusal' | undefined {
+  if (info.errorName === 'provider.content-filter' || OPENCODE_FAILURE.refusedWords.test(message)) return 'refusal';
+  return OPENCODE_FAILURE.words.find(([, re]) => re.test(message))?.[0]
+    ?? (info.errorName !== undefined ? OPENCODE_FAILURE.names[info.errorName] : undefined)
+    ?? (info.status !== undefined ? OPENCODE_FAILURE.statuses[info.status] : undefined);
+}
+
+/** The provider's words without OpenCode's wrapper and without keys; empty when they read like a program. */
+export function openCodeOwnWords(message: string): string {
+  const own = message.replace(/^(?:Internal error|Authentication required|Error):\s*/i, '').replace(/\b(?:sk|key|vapi)-[A-Za-z0-9_-]+/gi, '…').replace(/\s+/g, ' ').trim();
+  return OPENCODE_FAILURE.program.test(own) || /^model not found: \S+$/i.test(own) ? '' : own.slice(0, OPENCODE_FAILURE.wordsMax);
+}
+
+/** The one sentence kept on the chat. */
+export function openCodeFailureLine(kind: OpenCodeFailureKind, message: string): string {
+  const own = kind === 'balance' || kind === 'model' ? openCodeOwnWords(message) : ''; // the other sentences already say all of it
+  return OPENCODE_FAILURE.text[kind] + (own ? OPENCODE_FAILURE.says(own) : '');
+}
+
+/** Reads a stored failure back: which kind it is, and its plain sentence. Null for any other text. */
+export function openCodeFailureOf(stored: string | null | undefined): { kind: OpenCodeFailureKind; reason: string } | null {
+  if (!stored) return null;
+  const text = stored.replace(/^(?:Start|Resume|Send) failed:\s*/, '');
+  const hit = (Object.entries(OPENCODE_FAILURE.text) as Array<[OpenCodeFailureKind, string]>).find(([, t]) => text.startsWith(t));
+  return hit ? { kind: hit[0], reason: hit[1] } : null;
+}
+
+export const openCodeFailurePasses = (stored: string | null | undefined): boolean => { const f = openCodeFailureOf(stored); return f !== null && OPENCODE_FAILURE.passing.includes(f.kind); };
+
 /** IDX-926: the stop reason the host stored, split into a plain line and the CLI's own words (when they add something). */
 export function describeStopError(raw: string, opts: { gatewayHost?: string | undefined } = {}): { reason: string; detail: string | null; status: number | null; command: string | null } {
   const text = raw.trim().replace(/^(Start|Resume|Send) failed:\s*/, '');
+  const named = openCodeFailureOf(text); // IDX-1906: one of OpenCode's own plain sentences, with the provider's words behind Details
+  if (named) return { reason: named.reason, detail: text === named.reason ? null : text, status: null, command: null };
   const api = /API Error:?\s*(\d{3})\b/i.exec(text);
   const status = api ? Number(api[1]) : null;
   const known = status !== null ? STOP_ERROR.statuses[status] : undefined;
@@ -10979,6 +11097,7 @@ export function describeStopError(raw: string, opts: { gatewayHost?: string | un
 const RETRYABLE_STOP_STATUS = new Set<number>([408, 429, 500, 502, 503, 504, 529]);
 
 export function stopIsRetryable(raw: string): boolean {
+  if (openCodeFailureOf(raw)) return openCodeFailurePasses(raw);
   const { status } = describeStopError(raw);
   if (status !== null && RETRYABLE_STOP_STATUS.has(status)) return true;
   return STOP_ERROR.networkPattern.test(raw) || STOP_ERROR.serverDownPattern.test(raw);
