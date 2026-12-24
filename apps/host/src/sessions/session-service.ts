@@ -1000,6 +1000,9 @@ export class SessionService {
     return this.withTurnStart(s);
   }
 
+  /** ticket 1959: the last row before the turn each chat is in began: a self-started turn adds no prompt row to mark its start. */
+  private readonly turnFrom = new Map<string, string | undefined>();
+
   /** ticket 1959: each chat's count of messages not sent, as the windows were last told. */
   private readonly unsentTold = new Map<string, number>();
 
@@ -1787,6 +1790,8 @@ export class SessionService {
     }
     const driver = this.requireLive(id);
     this.touch(id);
+    // ticket 1959: the person wrote, so they took over: also in a turn the agent started by itself, where no new turn begins.
+    if (byPerson || input.via === 'phone') { try { this.deps.limitResume?.turnStarted(id); } catch (e) { this.deps.log(`limit resume hook failed: ${(e as Error).message}`); } }
     this.stoppers.delete(id); // a stop asked for before this message can no longer name a row of its turn
     this.lastPrompt.delete(id); // ticket 1865: only a message of this send or later can be the one a refusal left unsent
     this.store.ledgerSet(`${SIGN_IN_UNSENT_KEY}${id}`, undefined);
@@ -2689,6 +2694,8 @@ export class SessionService {
     if (!redirect) this.noteStopper(id, byChat);
     if (!redirect && byChat === undefined) this.deps.finish?.forget(id); // IDX-1883: the person stopped it: nothing "finished" to tell
     if (!redirect) this.passing.stop(id); // IDX-1899
+    // ticket 1959: the person's Stop ends a limit wait too: nothing may send into a chat they stopped.
+    if (!redirect) { try { this.deps.limitResume?.forget(id); } catch (e) { this.deps.log(`limit resume hook failed: ${(e as Error).message}`); } }
     if (!redirect) this.deps.orchestration?.cancelQueued?.(id);
     if (!redirect && session.status === 'working') {
       this.apply(id, { type: 'stopAsked' });
@@ -2865,6 +2872,21 @@ export class SessionService {
     const isPrompt = (m: Message | undefined): boolean => m?.role === 'user' && m.queued !== true && m.parentToolUseId === undefined && !m.parts.some((p) => p.type === 'tool_result');
     while (from > 0 && !isPrompt(rows[from - 1])) from -= 1;
     return rows.slice(from).some((m) => m.parts.some((p) => p.type === 'notice' && p.kind === 'limit' && p.limitStatus === 'rejected' && (forAccount === undefined || p.accountId === forAccount)));
+  }
+
+  /**
+   * ticket 1959: the agent answered or acted in this turn and nothing in it was refused at a limit. Only the turn's own rows count: an
+   * older refusal says nothing about it. The spoken refusal is read here too, because its notice is not written twice.
+   */
+  private turnWentThrough(sessionId: string): boolean {
+    if (!this.turnFrom.has(sessionId)) return false;
+    const rows = this.store.listMessages(sessionId, { limit: LIMIT_CARD.turnScanRows });
+    const from = this.turnFrom.get(sessionId);
+    const own = rows.slice(rows.findIndex((m) => m.id === from) + 1).filter((m) => m.parentToolUseId === undefined);
+    const claude = this.store.getSession(sessionId)?.kind === 'claude';
+    const refused = own.some((m) => m.parts.some((p) => (p.type === 'notice' && p.kind === 'limit' && p.limitStatus === 'rejected')
+      || (claude && m.role === 'assistant' && p.type === 'text' && detectLimitMessage(p.text, this.deps.now()) !== null)));
+    return !refused && own.some((m) => m.role === 'assistant' || m.role === 'tool');
   }
 
   private limitAccountPart(sessionId: string): { accountId?: string } {
@@ -5538,6 +5560,7 @@ export class SessionService {
         this.touch(sessionId);
         const was = this.store.getSession(sessionId)?.status;
         const selfStarted = this.facts(sessionId).origin === undefined;
+        if (st.status === 'working' && was !== 'working' && was !== 'needs_you') this.turnFrom.set(sessionId, this.store.listMessages(sessionId, { limit: 1 }).at(-1)?.id);
         if (st.status === 'error') { this.noteAccountRefused(sessionId, entry, st.detail); this.noteSignInRefused(sessionId, st.detail); }
         const { run } = entry;
         this.apply(sessionId,
@@ -5553,7 +5576,8 @@ export class SessionService {
           this.addRow(sessionId, { id: newId(), sessionId, role: 'system', ts: this.deps.now(), parts: [{ type: 'notice', kind: 'info', title: st.detail, tone: 'warning' }] });
         }
         // ticket 1959: a turn the agent started by itself that went through: the account has room, so the limit wait has nothing left to do.
-        if (selfStarted && (st.status === 'done' || st.status === 'idle') && (was === 'working' || was === 'needs_you') && !this.atPlanLimit(sessionId)) {
+        const wentThrough = selfStarted && (st.status === 'done' || st.status === 'idle') && (was === 'working' || was === 'needs_you') && this.turnWentThrough(sessionId);
+        if (wentThrough) {
           try { this.deps.limitResume?.turnStarted(sessionId); } catch (e) { this.deps.log(`limit resume hook failed: ${(e as Error).message}`); }
         }
         // IDX-1899: looked at before the queued messages go back to the box (a waiting message of the person's means they decide what is next).
@@ -5563,7 +5587,7 @@ export class SessionService {
         // IDX-199: the turn is over: what IDX held for an agent that cannot take a message mid-turn goes now; a dead agent gives it back.
         // With a carry-on coming, what IDX itself holds stays queued and goes after it.
         if (st.status === 'error') this.returnQueued(sessionId, SENDING.returned.exited, this.passing.isWaiting(sessionId));
-        else if (st.status !== 'working' && st.status !== 'needs_you' && this.atPlanLimit(sessionId)) void this.pauseForLimit(sessionId).catch((err: unknown) => this.deps.log(`messages of ${sessionId} not paused at the limit`, err));
+        else if (st.status !== 'working' && st.status !== 'needs_you' && !wentThrough && this.atPlanLimit(sessionId)) void this.pauseForLimit(sessionId).catch((err: unknown) => this.deps.log(`messages of ${sessionId} not paused at the limit`, err));
         else if (st.status !== 'working' && st.status !== 'needs_you') void this.dispatchHeld(sessionId);
         // IDX-63: a turn IDX ran is over: remember where the transcript stands (outside changes show as a moved leaf).
         // IDX-625: the turn's end snapshot (every CLI); a wait on a permission is still the same turn.

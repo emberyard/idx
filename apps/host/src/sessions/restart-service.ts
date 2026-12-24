@@ -532,7 +532,8 @@ export class RestartService {
     // IDX-1644: a chat that is not carried on asks for the person, with the plain reason (the Continue action is the mark's own).
     // ticket 1921: a dismissed hold stays dismissed for the same reason, also after the next restart.
     // ticket 1959: a limit hold is quiet only while something is set to continue the chat at the reset.
-    const line = heldNeedsYou(held) ? RESTART_RESUME.copy.held[held] : held === 'limit' && this.p.limitArmed?.(s.id) !== true ? RESTART_RESUME.limitNoWait : null;
+    // ticket 1959: a chat that waits for its terminal tab has not failed: no error item (and no failed alert); the mark itself lists it.
+    const line = held === 'terminal' ? null : heldNeedsYou(held) ? RESTART_RESUME.copy.held[held] : held === 'limit' && this.p.limitArmed?.(s.id) !== true ? RESTART_RESUME.limitNoWait : null;
     if (line !== null && !(s.restartInterrupt.seen && s.restartInterrupt.held === held)) this.p.raiseNeedsYou?.(s, line);
     if (s.restartInterrupt.held === held) return;
     if (!this.p.store.setRestartInterrupt(s.id, { ...s.restartInterrupt, held })) return;
