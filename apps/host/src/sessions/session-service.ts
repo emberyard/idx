@@ -36,7 +36,7 @@ import { findGrokSessionFile, grokRecordsToMessages, grokTerminalHolds, newGrokR
 import { agyConversationMark, decodeProviderId, findGeminiSessionFile, geminiRecordsToMessages, newGeminiRecords, readGeminiSnapshot, readGeminiSummary, type StoreMark } from '@idx/adapter-gemini';
 import { pastePayload } from './terminal-paste.js';
 import { screenModeOf, terminalSendRefusal, type TerminalFacts } from '../phone/terminal-send.js';
-import { SEND_LATENCY, ACCOUNT_KIND_INFO, AGY_CHAT, ANTIGRAVITY, STOPPED_ASK, CODEX_CLI, agyChatDeclared, REWIND, CHAT_TITLE, CHAT_PROCESSES, ACCOUNTS, KEEP_STORES, CLAUDE_CLI, CLAUDE_PARITY, TRANSCRIPT_CHECK, DAY_MS, PRODUCT_NAME, TERMINAL_CHATS, TERMINAL_START, DEFAULT_PROFILE_ID, DEFAULT_SESSION_TITLE, LEGACY_DEFAULT_SESSION_TITLES, COMPOSER, LAST_USED, WORKING_WATCHDOG, DIFFS, MESSAGE_PAGE_SIZE, MODELS, PERF, PROMPT_HISTORY, SEARCH, GEMINI_CLI, GROK_CLI, CURSOR_CLI, KIMI_CLI, OPENCODE_CLI, refusalOf, DSH_CLI, CHAT_TERMINAL, CHAT_SYNC, UNSEEN_OWN_MAX, PHONE_ACCESS, EFFORT_ONLY_KINDS, INTERRUPT, SENDING, SHELL_MODE, sendingCopy, isSendingKind, SEND_MODE, LIMIT_CARD, LIMIT_REACHED, NEXT_STEPS, modeFromCliSurface, CLI_READINESS, AGENT_UPDATES, CROSS_ORG_NOTE, CLI_MARKUP, CHAT_FORK, CHAT_LINKS, type SendingKind } from '@idx/protocol/config';
+import { SEND_LATENCY, ACCOUNT_KIND_INFO, AGY_CHAT, ANTIGRAVITY, STOPPED_ASK, CODEX_CLI, agyChatDeclared, REWIND, CHAT_TITLE, CHAT_PROCESSES, ACCOUNTS, KEEP_STORES, CLAUDE_CLI, CLAUDE_PARITY, TRANSCRIPT_CHECK, DAY_MS, PRODUCT_NAME, TERMINAL_CHATS, TERMINAL_START, DEFAULT_PROFILE_ID, DEFAULT_SESSION_TITLE, LEGACY_DEFAULT_SESSION_TITLES, COMPOSER, LAST_USED, WORKING_WATCHDOG, DIFFS, MESSAGE_PAGE_SIZE, MODELS, PERF, PROMPT_HISTORY, SEARCH, GEMINI_CLI, GROK_CLI, CURSOR_CLI, KIMI_CLI, OPENCODE_CLI, refusalOf, DSH_CLI, CHAT_TERMINAL, CHAT_SYNC, UNSEEN_OWN_MAX, PHONE_ACCESS, EFFORT_ONLY_KINDS, INTERRUPT, SENDING, SHELL_MODE, sendingCopy, isSendingKind, SEND_MODE, CLI_MARK, LIMIT_CARD, LIMIT_REACHED, NEXT_STEPS, modeFromCliSurface, CLI_READINESS, AGENT_UPDATES, CROSS_ORG_NOTE, CLI_MARKUP, CHAT_FORK, CHAT_LINKS, type SendingKind } from '@idx/protocol/config';
 import { ACP_COPY } from '@idx/protocol/config-acp-agents';
 import type {
   ClaudeSessionDriver, DriverEvents, DriverFactory, DriverMessage, DriverPermission, DriverRegistry, SendInput, SessionDriver, StartOptions,
@@ -84,7 +84,7 @@ import { commandsOnlyLoaded } from '@idx/protocol/cli-loaded';
 import { locateLoaded } from './loaded-paths.js';
 import type { ApiUsage, DriverStop, CommandInfo, ModelOption, PastChatTools, IdxServerSpec } from '@idx/protocol/driver';
 import { isRecallTool, RECALL } from '@idx/protocol/config-recall';
-import { idxReadToolOf, ORCH_MCP } from '@idx/protocol/config-control';
+import { idxReadToolOf, ORCH_MCP, stricterMode } from '@idx/protocol/config-control';
 import { LEAD, isWorkerStartTool } from '@idx/protocol/config-lead';
 import { WorkerBatch } from './worker-batch.js';
 
@@ -1604,7 +1604,7 @@ export class SessionService {
     stillWanted: (id, error) => {
       const s = this.store.getSession(id);
       return s !== undefined && s.status === 'error' && s.lastError === error && !s.archived && !s.handoff && this.deps.settings?.get().retryPassingErrors !== false
-        && this.agentOffFor(s) === null && this.store.pendingPermissions(id).length === 0 && !this.atPlanLimit(id);
+        && this.agentOffFor(s) === null && this.store.pendingPermissions(id).length === 0 && !this.atPlanLimit(id) && !this.meteredQuiet(s);
     },
     carryOn: async (id) => {
       const messages = this.store.listMessages(id, { limit: LIMIT_CARD.resume.tailRows });
@@ -1615,7 +1615,12 @@ export class SessionService {
       say(PASSING_RETRY.copy.carried);
     },
     changed: (items) => { this.deps.broadcast('passingRetry.changed', { items }); this.deps.workChanged?.(); },
-    gaveUp: (id) => this.returnHeld(id, SENDING.returned.exited),
+    gaveUp: (id, byPerson) => {
+      this.returnHeld(id, SENDING.returned.exited);
+      // ticket 1972: the error was quiet while the app handled it. It gave up, so now the chat asks for the person.
+      const s = this.store.getSession(id);
+      if (!byPerson && s?.status === 'error') this.deps.attention.sync(s, this.store.pendingPermissions(id).length > 0);
+    },
     read: () => this.store.ledgerGet(PASSING_RETRY.ledgerKey),
     write: (v) => { this.store.ledgerSet(PASSING_RETRY.ledgerKey, v); },
   });
@@ -1623,15 +1628,28 @@ export class SessionService {
   /** Chats whose agent ended while no turn ran: there is nothing to carry on. */
   private readonly diedIdle = new Set<string>();
 
+  /** ticket 1972: the app will carry this chat on by itself (a passing error's wait, or a wait for a limit reset). */
+  carryingOn(id: string): boolean {
+    return this.passing.isCarrying(id) || this.deps.limitResume?.list().some((r) => r.sessionId === id && r.state === 'waiting') === true;
+  }
+
+  /** ticket 1972: an automatic run may only lower a chat's mode. Never remembered as the person's last used one. */
+  async lowerMode(id: string, mode: PermissionMode): Promise<void> {
+    const current = this.get(id).permissionMode;
+    if (current === mode || stricterMode(current ?? 'ask', mode) !== mode) return;
+    await (await this.settingsDriver(id))?.setMode(mode);
+    this.update(id, { permissionMode: mode });
+  }
+
   /** IDX-1899: a turn just failed. Wait and carry on only for a busy service, a dropped network or an agent that died mid-turn. */
-  private notePassingError(id: string, stopKind: string | undefined): void {
+  private notePassingError(id: string, stopKind: string | undefined, error: string | undefined): void {
     const s = this.store.getSession(id);
-    if (!s || s.status !== 'error') return;
+    if (!s) return;
     // ticket 1906: only the kind is kept, so the time chats stand still can be told by cause.
-    this.deps.incident?.('turn-stopped', stopKind === 'refusal' ? 'stop.refusal' : this.atPlanLimit(id) ? 'stop.limit' : `stop.${failureClassOf({ message: s.lastError })}`, { sessionId: id, projectId: s.projectId });
-    if (s.kind === 'shell' || s.handoff || this.atPlanLimit(id) || (this.diedIdle.delete(id) && AGENT_EXIT.test(s.lastError ?? ''))) return;
-    if (this.deps.settings?.get().retryPassingErrors === false || !s.lastError || !isPassingError(s.lastError, stopKind, this.deps.now())) return;
-    this.passing.failed(id, s.lastError);
+    this.deps.incident?.('turn-stopped', stopKind === 'refusal' ? 'stop.refusal' : this.atPlanLimit(id) ? 'stop.limit' : `stop.${failureClassOf({ message: error })}`, { sessionId: id, projectId: s.projectId });
+    if (s.kind === 'shell' || s.handoff || this.atPlanLimit(id) || this.meteredQuiet(s) || (this.diedIdle.delete(id) && AGENT_EXIT.test(error ?? ''))) return;
+    if (this.deps.settings?.get().retryPassingErrors === false || !error || !isPassingError(error, stopKind, this.deps.now())) return;
+    this.passing.failed(id, error);
   }
   private readonly turnOrigins = {
     get: (id: string): TurnOrigin | undefined => this.facts(id).origin,
@@ -4527,7 +4545,7 @@ export class SessionService {
     const base = { messageId, prompt, promptAt: message.ts, retentionDays: REWIND.retentionDays };
     const none = { filesChanged: [] as string[], insertions: 0, deletions: 0 };
     if (session.kind !== 'claude') {
-      const reason = session.kind === 'gemini' ? REWIND.copy.geminiUnavailable : session.kind === 'grok' ? REWIND.copy.grokUnavailable : 'Rewind needs a Claude, Gemini or Grok chat';
+      const reason = session.kind === 'gemini' ? REWIND.copy.geminiUnavailable : session.kind === 'grok' ? REWIND.copy.grokUnavailable : REWIND.copy.cannot(CLI_MARK.names[session.kind as keyof typeof CLI_MARK.names] ?? session.kind);
       return { ...base, provider: session.kind === 'grok' ? 'grok' : 'gemini', code: { available: false, reason, ...none }, conversation: { available: false, reason }, terminalFallback: session.kind === 'gemini', };
     }
     const conversation = session.providerSessionId ? { available: true } : { available: false, reason: REWIND.copy.noConversation };
@@ -5027,6 +5045,8 @@ export class SessionService {
     if (opts.force) this.returnForStop(id);
     if (opts.force) this.store.ledgerSet(`${RESTART_RESUME.ledger.stopPrefix}${id}`, String(this.deps.now())); // ticket 1889: the person stopped this chat
     if (opts.force) this.passing.stop(id); // IDX-1899: Stop chat ends the wait; closing a chat or its window does not
+    // ticket 1972: and the limit wait: nothing is sent at the reset into a chat that was stopped.
+    if (opts.force) { try { this.deps.limitResume?.forget(id); } catch (e) { this.deps.log(`limit resume hook failed: ${(e as Error).message}`); } }
     if (opts.force) this.deps.orchestration?.cancelQueued?.(id);
     await this.shellRuns.stopSession(id); // IDX-357: closing the chat ends the `!` commands it started
     if (opts.force) this.returnForStop(id); // what was sent while the commands ended
@@ -5034,8 +5054,6 @@ export class SessionService {
     const busy = this.busyReason(id);
     if (busy && !opts.force) return { stopped: false, reason: busy };
     const working = this.get(id).status === 'working';
-    // lifecycle-8: a turn the agent started by itself keeps the limit wait; the person's Stop of that turn ends it.
-    if (opts.force && working) this.deps.limitResume?.turnStarted(id);
     const onCard = opts.byChat !== undefined && this.waitsOnCard(id);
     await this.quietStop(id, opts.force ? 'stopped from Diagnostics' : 'chat closed');
     // A message sent while the old CLI was ending started a new one: that one's state stands.
@@ -5574,6 +5592,9 @@ export class SessionService {
         if (st.status === 'working' && was !== 'working' && was !== 'needs_you') this.turnFrom.set(sessionId, this.store.listMessages(sessionId, { limit: 1 }).at(-1)?.id);
         if (st.status === 'error') { this.noteAccountRefused(sessionId, entry, st.detail); this.noteSignInRefused(sessionId, st.detail); }
         const { run } = entry;
+        // ticket 1972: the wait is registered BEFORE the error is applied, so attention and alerts know the app is handling it.
+        // The words are the ones that will be stored (`apply` redacts them), which is what the wait checks again when it ends.
+        if (st.status === 'error') this.notePassingError(sessionId, st.stop?.kind, st.detail === undefined ? undefined : redactCliOutput(st.detail));
         this.apply(sessionId,
           st.status === 'working' ? { type: 'turnStarted', run, attention: st.attention }
             : st.status === 'needs_you' ? { type: 'turnBlocked', run, attention: st.attention }
@@ -5592,9 +5613,10 @@ export class SessionService {
           try { this.deps.limitResume?.turnStarted(sessionId); } catch (e) { this.deps.log(`limit resume hook failed: ${(e as Error).message}`); }
         }
         // IDX-1899: looked at before the queued messages go back to the box (a waiting message of the person's means they decide what is next).
-        if (st.status === 'error') this.notePassingError(sessionId, st.stop?.kind);
         // Only a turn that ran and ended well starts the count again: a CLI that reports idle while it starts must not.
-        else if ((st.status === 'done' || st.status === 'idle') && (was === 'working' || was === 'needs_you')) this.passing.reset(sessionId);
+        if ((st.status === 'done' || st.status === 'idle') && (was === 'working' || was === 'needs_you')) this.passing.reset(sessionId);
+        // A late report that did not leave the chat in error leaves no wait behind.
+        else if (st.status === 'error' && this.store.getSession(sessionId)?.status !== 'error') this.passing.cancel(sessionId);
         // IDX-199: the turn is over: what IDX held for an agent that cannot take a message mid-turn goes now; a dead agent gives it back.
         // With a carry-on coming, what IDX itself holds stays queued and goes after it.
         if (st.status === 'error') this.returnQueued(sessionId, SENDING.returned.exited, this.passing.isWaiting(sessionId));
@@ -6886,8 +6908,11 @@ export class SessionService {
     try {
       const dir = this.cwdFor(session);
       const known = unstarted ? { lastModified: 0, fileSize: 0, leaf: null, rows: 0, ids: [] } : this.store.getTranscriptMark(id);
-      const fns = await this.transcriptFns(session); // IDX-1667: the folder that holds this chat's transcript, whichever sign-in wrote it
-      if (known && !unstarted && !session.handoff && !this.followed.has(id) && await this.advanceMark(session, known, fns)) return false;
+      const scoped = await this.transcriptFns(session); // IDX-1667: the folder that holds this chat's transcript, whichever sign-in wrote it
+      if (known && !unstarted && !session.handoff && !this.followed.has(id) && await this.advanceMark(session, known, scoped)) return false;
+      // ticket 1972: the transcript is read at most once a sync: the mark, the history and the branch check share the rows.
+      let read: ReturnType<SessionStoreFns['getSessionMessages']> | undefined;
+      const fns: SessionStoreFns = { ...scoped, getSessionMessages: (sid, opts) => (read ??= scoped.getSessionMessages(sid, opts)) };
       const mark = await transcriptMark(session.providerSessionId, { dir, known, fns });
       if (!mark) return false;
       if (!known || mark === known || mark.leaf === known.leaf) {
@@ -6896,7 +6921,7 @@ export class SessionService {
       }
       if (o.minQuietMs !== undefined && Date.now() - mark.lastModified < o.minQuietMs) return false; // mid-write: next tick
       const now = this.deps.now();
-      const history = await loadClaudeHistory(session.providerSessionId, id, { dir, now: () => now, saveImage: this.saveHistoryImage, ...(fns ? { fns } : {}) });
+      const history = await loadClaudeHistory(session.providerSessionId, id, { dir, now: () => now, saveImage: this.saveHistoryImage, fns });
       if (unstarted && !history.messages.some((m) => m.role !== 'system')) return false;
       this.restoreSubagentSteps(id, history.subagentMessages);
       const known_ = this.store.knownMessageIds(id, history.messages.map((m) => m.id));
@@ -6932,7 +6957,7 @@ export class SessionService {
       // (a /rewind, or a resume of an older state): two branches. Both stay visible; the user can keep the chat's.
       // Checked against the whole main chain (not the mark's bounded tail). A compaction drops the rows before its
       // boundary from the chain without branching: not a fork.
-      const chainRows = await (fns ?? realSessionFns).getSessionMessages(session.providerSessionId, { dir });
+      const chainRows = await fns.getSessionMessages(session.providerSessionId, { dir });
       const compacted = history.compacted || chainRows.some((r) => (r as { type: string }).type === 'system');
       // A branch from an earlier point shares a prefix with what the chat had; a chain sharing nothing was rewritten
       // (compaction), not branched.

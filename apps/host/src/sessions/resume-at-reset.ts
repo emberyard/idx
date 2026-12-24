@@ -30,8 +30,12 @@ export interface LimitResumeDeps {
   send: (sessionId: string, text: string) => Promise<unknown>;
   /** Settings ▸ General ▸ Continue chats when a usage limit resets (absent = on). */
   autoOn: () => boolean;
+  /** ticket 1972: the chat's account bills per use. Nothing is sent there by itself; the person's own tick still works. */
+  metered?: ((session: ChatFacts) => boolean) | undefined;
   /** The reset time the account's own usage report gives, when the limit notice had none. */
   resetFor?: ((profileId: string) => number | undefined) | undefined;
+  /** ticket 1972: how many more agents the app may start on this Mac now (`Admission.free`). */
+  roomFor?: (() => number) | undefined;
   changed: (items: LimitResume[]) => void;
   log: (message: string) => void;
 }
@@ -149,7 +153,7 @@ export class LimitResumeService {
       if (at !== undefined && this.validAt(at) && at !== old.reset_at) { this.put(s, at, old.source, old.text, old.tries); this.emit(); }
       return;
     }
-    if (!this.d.autoOn()) return;
+    if (!this.d.autoOn() || this.d.metered?.(s)) return;
     if (at === undefined || !this.validAt(at)) return;
     if (this.waitingCount(sessionId) >= R.maxPending) { this.d.log(`limit resume ${sessionId}: not armed, too many chats waiting`); return; }
     this.put(s, at, 'auto', hit.text?.trim() ? hit.text : INTERRUPT.continuePrompt, 0);
@@ -172,6 +176,11 @@ export class LimitResumeService {
   }
 
   private readonly early = new Set<string>();
+
+  /** ticket 1972: continues on their way, for the machine-wide count. */
+  private readonly sending = new Set<string>();
+
+  running(): string[] { return [...this.sending]; }
 
   /**
    * ticket 1864: the account has room before the reset time (a manual limit reset). Its waiting chats are due now; the same checks as at the
@@ -198,7 +207,10 @@ export class LimitResumeService {
     if (this.d.db.prepare("DELETE FROM limit_resumes WHERE state = 'sent' AND sent_at < ?").run(now - R.freshMs).changes > 0) changed = true;
     const due = this.d.db.prepare("SELECT * FROM limit_resumes WHERE state = 'waiting' AND reset_at <= ? ORDER BY reset_at ASC").all(now - R.graceMs) as Row[];
     const sent: string[] = [];
+    // ticket 1972: a few per check, oldest reset first, as this Mac has room. The rest stay waiting for the next check.
+    let room: number | undefined;
     for (const r of due) {
+      if (room !== undefined && sent.length >= room) break;
       changed = true;
       const s = this.d.session(r.session_id);
       if (!s || s.archived) { this.drop(r.session_id); continue; }
@@ -206,19 +218,23 @@ export class LimitResumeService {
       if (this.startedAt - r.reset_at > R.maxOverdueMs) { this.stopRow(r.session_id, W.overdue); continue; }
       if (s.profileId !== r.profile_id) { this.stopRow(r.session_id, W.moved); continue; }
       if (this.d.agentGone?.(s)) { this.stopRow(r.session_id, W.agentGone); continue; }
+      if (r.source === 'auto' && this.d.metered?.(s)) { this.stopRow(r.session_id, W.metered); continue; }
       if (s.status === 'needs_you' || this.d.pendingApprovals(s.id) > 0) { this.stopRow(r.session_id, W.approval); continue; }
       if (s.status === 'working') { this.drop(r.session_id); continue; }
+      room ??= Math.min(R.perCheck, this.d.roomFor?.() ?? R.perCheck);
+      if (room <= 0) break;
       // Claim first: only the check that moves the row from waiting to sent sends the line.
       const claim = this.d.db.prepare("UPDATE limit_resumes SET state = 'sent', sent_at = ?, tries = tries + 1 WHERE session_id = ? AND state = 'waiting' AND reset_at = ?")
         .run(now, r.session_id, r.reset_at);
       if (claim.changes !== 1) continue;
       sent.push(r.session_id);
       this.d.log(`limit resume ${r.session_id}: sending at the reset (try ${r.tries + 1})`);
+      this.sending.add(r.session_id);
       void this.d.send(r.session_id, r.text).catch((e: unknown) => {
         this.d.log(`limit resume ${r.session_id}: send failed: ${e instanceof Error ? e.message : String(e)}`);
         this.stopRow(r.session_id, W.sendFailed);
         this.emit();
-      });
+      }).finally(() => this.sending.delete(r.session_id));
     }
     if (changed) this.emit();
     return sent;
