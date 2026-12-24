@@ -93,8 +93,12 @@ export function useOpenWaiting(): void {
   // Ticket 1819: once per launch or return. A later change in who is waiting never pulls the person into a chat.
   useEffect(() => {
     cameToFront();
+    // Only a real return counts: a glance at Notification Center is `inactive`, and must not pull him into the chat he just left.
+    let away = false;
     const sub = AppState.addEventListener('change', (st) => {
-      if (st !== 'active') return;
+      if (st === 'background') away = true;
+      if (st !== 'active' || !away) return;
+      away = false;
       clearAutoSkip();
       cameToFront();
     });
