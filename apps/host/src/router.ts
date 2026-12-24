@@ -178,7 +178,7 @@ export interface HostServices {
   /** Ticket 800, IDX-897: one Continue at a limit reset, kept in the host database. */
   resumeAt?: ResumeAtReset | undefined;
   /** The person's own account switch: a chat that stood at a limit goes on there. Absent = a plain switch. */
-  moveAccount?: ((id: string, profileId: string, meteredConsent?: boolean) => Promise<unknown>) | undefined;
+  moveAccount?: ((id: string, profileId: string, meteredConsent?: boolean) => ReturnType<SessionService['setAccount']>) | undefined;
   /** IDX-1113: the update centre's agent rows (real app only). */
   agentUpdates?: AgentUpdatesService | undefined;
   /** Agents added by command. Absent in a host that was wired before this existed. */
