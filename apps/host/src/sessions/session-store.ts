@@ -668,15 +668,33 @@ export class SessionStore {
     return (this.db.prepare("SELECT DISTINCT session_id FROM outbox WHERE state = 'queued'").all() as Array<{ session_id: string }>).map((r) => r.session_id);
   }
 
+  /** IDX-662: the chat's turn summaries (system rows with a `worked` or `usage` part, main thread only), oldest first. Reads the whole chat. */
+  turnSummaries(sessionId: string): Array<{ ts: number; parts: Part[] }> {
+    const rows = this.stmt(`${TURN_SUMMARIES} ORDER BY ts ASC, rowid ASC`).all(sessionId) as Array<{ ts: number; parts: string }>;
+    return rows.map((r) => ({ ts: r.ts, parts: validParts(r.parts) }));
+  }
+
   /**
-   * IDX-662: the chat's turn summaries (system rows with a `worked` or `usage` part, main thread only), oldest first, and the time of
-   * the newest user message, so the host can say what it measured since the person last wrote.
+   * IDX-1900: the turn summaries stored after the newest user message (what was measured since the person last wrote); undefined when the
+   * chat has no user message. Asked on every send, so it reads only the rows after that message, never the whole chat.
    */
-  turnSummaries(sessionId: string): { summaries: Array<{ ts: number; parts: Part[] }>; lastUserTs: number | undefined } {
-    const rows = this.stmt(`SELECT ts, parts FROM messages WHERE session_id = ? AND role = 'system' AND parent_tool_use_id IS NULL
-      AND (parts LIKE '%"type":"worked"%' OR parts LIKE '%"type":"usage"%') ORDER BY ts ASC, rowid ASC`).all(sessionId) as Array<{ ts: number; parts: string }>;
+  turnSummariesSinceUser(sessionId: string): Array<{ ts: number; parts: Part[] }> | undefined {
     const last = this.stmt("SELECT MAX(ts) AS ts FROM messages WHERE session_id = ? AND role = 'user'").get(sessionId) as { ts: number | null } | undefined;
-    return { summaries: rows.map((r) => ({ ts: r.ts, parts: validParts(r.parts) })), lastUserTs: last?.ts ?? undefined };
+    if (last?.ts === null || last?.ts === undefined) return undefined;
+    const rows = this.stmt(`${TURN_SUMMARIES} AND ts > ? ORDER BY ts ASC, rowid ASC`).all(sessionId, last.ts) as Array<{ ts: number; parts: string }>;
+    return rows.map((r) => ({ ts: r.ts, parts: validParts(r.parts) }));
+  }
+
+  /**
+   * IDX-1900: the message of this role closest in time to `ts` (the earlier one on a tie): the nearest before and the nearest after, both
+   * from the time index. Sorting the chat by distance read all of it, once per search hit.
+   */
+  nearestMessageId(sessionId: string, role: Role, ts: number): string | undefined {
+    type Near = { id: string; ts: number } | undefined;
+    const before = this.stmt('SELECT id, ts FROM messages WHERE session_id = ? AND role = ? AND ts <= ? ORDER BY ts DESC, rowid ASC LIMIT 1').get(sessionId, role, ts) as Near;
+    const after = this.stmt('SELECT id, ts FROM messages WHERE session_id = ? AND role = ? AND ts > ? ORDER BY ts ASC, rowid ASC LIMIT 1').get(sessionId, role, ts) as Near;
+    if (!before || !after) return (before ?? after)?.id;
+    return after.ts - ts < ts - before.ts ? after.id : before.id;
   }
 
   /** IDX-1166: the chat's messages that carry a `files_changed` part (the turn summaries the review reads), oldest first. */
@@ -734,10 +752,11 @@ export class SessionStore {
 
   /**
    * IDX-357: `!` command rows (ids `shell:…`) of a chat that are finished and not yet given to the agent, oldest first.
-   * A row still running waits: it is read with a later message.
+   * A row still running waits: it is read with a later message. IDX-1900: found by an id range (`LIKE` cannot use the id index), and the `+`
+   * keeps SQLite off the chat's own index: either one alone still reads the whole chat on every send.
    */
   pendingShellRuns(sessionId: string): Message[] {
-    const rows = this.db.prepare(`SELECT * FROM messages WHERE session_id = ? AND id LIKE 'shell:%' AND parts LIKE '%"context":"pending"%' ORDER BY ts, rowid`).all(sessionId) as MessageRow[];
+    const rows = this.db.prepare(`SELECT * FROM messages WHERE id >= 'shell:' AND id < 'shell;' AND +session_id = ? AND parts LIKE '%"context":"pending"%' ORDER BY ts, rowid`).all(sessionId) as MessageRow[];
     return rows.map(toMessage).filter((m) => m.parts.some((p) => p.type === 'shell' && p.status !== 'running' && p.context === 'pending'));
   }
 
@@ -864,6 +883,10 @@ export class SessionStore {
     return (this.db.prepare('SELECT * FROM permissions WHERE session_id = ? AND resolved_as IS NULL ORDER BY ts, rowid').all(sessionId) as PermissionRow[]).map(toPermission);
   }
 }
+
+/** IDX-662: a chat's turn summary rows. */
+const TURN_SUMMARIES = `SELECT ts, parts FROM messages WHERE session_id = ? AND role = 'system' AND parent_tool_use_id IS NULL
+      AND (parts LIKE '%"type":"worked"%' OR parts LIKE '%"type":"usage"%')`;
 
 /** IDX-1896: see `busyScanOf`. */
 interface BusyScan { upTo: number; calls: Map<string, Message>; callIds: Set<string>; results: Map<string, Message>; running: Set<string> }

@@ -76,6 +76,10 @@ export class EventFeed {
   }
 
   private warm = false;
+  /** IDX-1900: when tool calls were last read over the whole window; null = the next pass does (nothing read yet, or the last pass did not finish). */
+  private toolsFullAt: number | null = null;
+  /** The newest stored message at each recent pass, oldest first: how far back the next pass reads. */
+  private marks: Array<{ at: number; row: number }> = [];
 
   /** The first pass (a wider look back), then the timer. Call after the time ledger's own start (it closes what a crash left open). */
   start(): void {
@@ -104,8 +108,20 @@ export class EventFeed {
       if (since === null) return 0;
       const from = Math.max(since, startOfDay(now - lookbackDays * DAY_MS));
       const byDay = new Map<string, string[]>();
-      const toolsFrom = this.warm && lookbackDays <= EVENT_FEED.tickLookbackDays ? now - EVENT_FEED.toolWindowMs : from; // ticket 1851
-      for (const { ms, event } of this.reader.read(from, now + 1, toolsFrom)) {
+      // Ticket 1851 / IDX-1900: the first pass reads every tool call of the look back, one pass in `toolFullMs` the last `toolWindowMs`, and every
+      // other pass only the messages stored since the last one (with an overlap).
+      const wide = lookbackDays > EVENT_FEED.tickLookbackDays;
+      const fullAt = this.toolsFullAt;
+      const top = this.reader.topRow();
+      const cold = wide || !this.warm;
+      const full = cold || fullAt === null || now - fullAt >= EVENT_FEED.toolFullMs || now < fullAt || this.marks.length === 0 || this.marks.some((m) => m.row > top);
+      this.toolsFullAt = null; // until this pass is through
+      const events = this.reader.read(from, now + 1, cold ? from : now - EVENT_FEED.toolWindowMs, full ? null : this.marks[0]!.row);
+      if (full) this.marks = [];
+      this.marks.push({ at: now, row: top });
+      // Keep one mark at least the overlap old, and everything newer.
+      while (this.marks.length > 1 && this.marks[1]!.at <= now - EVENT_FEED.toolOverlapMs) this.marks.shift();
+      for (const { ms, event } of events) {
         const day = localDay(ms);
         const seen = this.seenOf(day);
         if (seen.has(event.id)) continue;
@@ -114,18 +130,21 @@ export class EventFeed {
         byDay.get(day)!.push(JSON.stringify(event));
       }
       let n = 0;
+      let failed = false;
       for (const [day, lines] of byDay) {
         try {
           this.append(day, lines);
           n += lines.length;
         } catch (err) {
-          // Not written: forget them so the next pass tries again.
+          // Not written: forget them so the next pass tries again (and reads the whole window for it).
+          failed = true;
           const seen = this.seenOf(day);
           for (const l of lines) seen.delete((JSON.parse(l) as FeedEvent).id);
           this.d.log('event feed write failed', err);
         }
       }
       this.warm = true;
+      if (!failed) this.toolsFullAt = full ? now : fullAt;
       return n;
     } catch (err) {
       this.d.log('event feed pass failed', err);

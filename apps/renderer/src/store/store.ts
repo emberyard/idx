@@ -109,6 +109,8 @@ export interface IdxState {
   activeProjectId: string | null;
   /** ticket 697: the chats and projects this window opened, in order, for Back / Forward (⌘[ / ⌘]). Persisted with the layout. */
   chatHistory: ChatHistory;
+  /** ticket 1889: the chat this window left to go to a waiting one; kept while it moves between waiting chats, cleared on any other chat. Not saved. */
+  cameFrom: { projectId: string; sessionId: string } | null;
   /** Polish A: closed tabs and popped-out views, newest last (⌘⇧T). Per window, per run; never persisted. */
   closedTabs: ClosedEntry[];
   projects: Record<string, Project>;
@@ -139,6 +141,8 @@ export interface IdxState {
   chatAgents: Record<string, ChatAgentProc[]>;
   /** Tickets 800 and 897: chats set to continue at a limit reset, by chat id (the host's `limit_resumes`, pushed by `limitResume.changed`). */
   resumeAt: Record<string, LimitResume>;
+  /** ticket 1899: when the host will carry a chat on after a passing error, by chat id (`passingRetry.changed`). */
+  retryAt: Record<string, number>;
   profiles: Profile[];
   /** Last model list the host served (live session or its cache); names models in the picker and sidebar. */
   models: ModelInfo[];
@@ -312,6 +316,7 @@ export function createIdxStore(windowId: string, init: Partial<IdxState> = {}): 
     homeIn: undefined,
     activeProjectId: null,
     chatHistory: EMPTY_CHAT_HISTORY,
+    cameFrom: null,
     closedTabs: [],
     projects: {},
     sessions: {},
@@ -329,7 +334,7 @@ export function createIdxStore(windowId: string, init: Partial<IdxState> = {}): 
     attention: [],
     snoozes: {},
     chatAgents: {},
-    resumeAt: {},
+    resumeAt: {}, retryAt: {},
     profiles: [],
     models: [],
     modelsAccount: null,

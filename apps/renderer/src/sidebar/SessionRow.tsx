@@ -27,7 +27,7 @@ import { agentOfSession, cliMarkLabel } from '../ui/CliMark';
 import { rowDot } from './rowDot';
 import { LEAD } from '@idx/protocol/config-lead';
 import { type ChildStatus, childStatus, nestDot, useNestFold, useNestRev, workersUnder, workerTaskOf } from './nest';
-import { NestCount, NestList, NestToggle } from './NestRows';
+import { NestFoldLine, NestList } from './NestRows';
 import { useSectionIndex } from './sections';
 import { usePreferredModel } from '../composer/modelPrefs';
 import { quietModelName } from '../composer/models';
@@ -60,7 +60,7 @@ import { useChatAttention } from '../store/attention';
 import { glyphOfRisk, worstRisk } from '../chat/risk';
 import { aboutLine, labelsMeta, withoutInnerCutMark } from './aboutLine';
 import { useSimpler } from '../store/labs';
-import { ICON_SLOT, ROW_NESTED, ROW_NESTED_PAD } from './geometry';
+import { ICON_SLOT, ROW_NESTED, ROW_NESTED_PAD, ROW_UNDER } from './geometry';
 import { sectionMenuEntry } from './sections';
 import { displayedChatTitle } from './displayedTitle';
 
@@ -268,7 +268,6 @@ export function SessionRow({ session, active: activeIn, slim = false, nested = f
           // on hover the menu takes R1. What is left of them joins only on hover (words on a row at rest: none), and the title keeps the rest.
           <span className="inline-flex items-center justify-end gap-1.5">
             {place ? <Tooltip bare label={place}><span data-row-place className="hidden max-w-24 truncate text-xs text-sidebar-subtle-foreground">{place}</span></Tooltip> : null}
-            {workers.length > 0 ? <span data-reveal-out className="inline-flex pl-2"><NestCount count={workers.length} label={LEAD.nest.countLabel(workers.length)} /></span> : null}
             <span data-reveal-in className="inline-flex shrink-0 items-center justify-end gap-1.5">
               {poppedViewId ? <PictureInPicture2 aria-label="Open in its own window" className="size-icon-status shrink-0" /> : null}
               {/* ticket 82: the chat is continuing in a terminal (ticket 77 handoff); the composer says so too. */}
@@ -295,7 +294,7 @@ export function SessionRow({ session, active: activeIn, slim = false, nested = f
         }
         controlProps={{
           // Ink2 at rest, ink when selected or unread; the selected row is the kit's one selected fill (Row `selected`), never an outline.
-          className: cn(nested && ROW_NESTED, LEADING, calm && LEADING_CALM, finding ? '[&_[data-row-body]>.flex-1]:min-w-0' : '[&_[data-row-body]>.flex-1]:min-w-[min(3.5rem,35%)]', 'gap-0 [&_[data-row-meta]]:pl-0 [&_[data-row-meta]]:shrink-0 [&_[data-row-title]]:text-sidebar-muted-foreground', (active || onScreen || unread || rowMark !== null) && '[&_[data-row-title]]:text-sidebar-foreground'),
+          className: cn(leaf ? ROW_UNDER : nested && ROW_NESTED, LEADING, calm && LEADING_CALM, finding ? '[&_[data-row-body]>.flex-1]:min-w-0' : '[&_[data-row-body]>.flex-1]:min-w-[min(3.5rem,35%)]', 'gap-0 [&_[data-row-meta]]:pl-0 [&_[data-row-meta]]:shrink-0 [&_[data-row-title]]:text-sidebar-muted-foreground', (active || onScreen || unread || rowMark !== null) && '[&_[data-row-title]]:text-sidebar-foreground'),
           // ticket 1181 (1b-20): the status sentences are the row's description for screen readers; the sighted tooltip is the title's own (it shows only when the title is cut).
           'data-roving': 'chat',
           'aria-description': slim ? undefined : hoverText,
@@ -309,7 +308,7 @@ export function SessionRow({ session, active: activeIn, slim = false, nested = f
         }}
       >
       {session.smart && session.smart.tags.length > 0 ? (
-        <span data-smart-tags className={cn('flex w-full min-w-0 flex-wrap items-center gap-1 pb-1 pl-8', nested && ROW_NESTED_PAD)}>
+        <span data-smart-tags className={cn('flex w-full min-w-0 flex-wrap items-center gap-1 pb-1 pl-8', leaf ? 'ps-4' : nested && ROW_NESTED_PAD)}>
           {session.smart.tags.map((tag) => (
             <Chip key={tag} variant="filter" size="sm" label={tag} selected={activeTag === tag} onClick={() => setSmartTag(tag)} testId={`smart-tag-${tag}`} />
           ))}
@@ -317,15 +316,14 @@ export function SessionRow({ session, active: activeIn, slim = false, nested = f
           <Age at={session.smart.updatedAt} now={now} />
         </span>
       ) : null}
-      {actionLine && wait ? <ActionLine wait={wait} nested={nested} /> : null}
+      {actionLine && wait ? <ActionLine wait={wait} nested={nested} under={leaf} /> : null}
       {/* ticket 704: the chat's sub-agents and background jobs, a closed fold under the row (absent when the CLI reported none). */}
-      {/* ticket 1329: the fold button, in the tree gap. */}
-      {workers.length > 0 ? <NestToggle parentId={session.id} open={nestFold.open} label={nestFold.open ? LEAD.nest.hide(workers.length) : LEAD.nest.show(workers.length)} onToggle={() => nestFold.set(!nestFold.open)} /> : null}
       </Row>
       {/* ticket 1329: the workers one level in, hung from a guide line. After the row, not inside it: a hover on a worker is not a hover on its lead. */}
-      {workers.length > 0 && nestFold.open ? (
+      {workers.length > 0 ? (
         <NestList parentId={session.id} label={LEAD.nest.listLabel(fullName)}>
-          {workers.map((w) => <NestedWorker key={w.id} id={w.id} now={now} />)}
+          <NestFoldLine parentId={session.id} open={nestFold.open} text={LEAD.nest.countLabel(workers.length)} label={nestFold.open ? LEAD.nest.hide(workers.length) : LEAD.nest.show(workers.length)} onToggle={() => nestFold.set(!nestFold.open)} />
+          {!nestFold.open ? null : workers.map((w) => <NestedWorker key={w.id} id={w.id} now={now} />)}
         </NestList>
       ) : null}
       {handoff.dialog}

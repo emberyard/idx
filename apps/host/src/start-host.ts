@@ -20,7 +20,7 @@ import { ProjectMemory } from './search/project-memory.js';
 import { startRpcServer, type RpcClientInfo, type RpcServer } from '@idx/protocol/rpc/server';
 import { AttentionService } from './attention/attention-service.js';
 import { ClaudeCliService, fileRemembered, realRun } from './claude/cli-service.js';
-import type { HostDeps, Log } from './context.js';
+import { logDebug, type HostDeps, type Log } from './context.js';
 import { migrations, openDatabase, type Db } from './db/database.js';
 import { clearAck, clearProblem, recordVersionSchema } from './db/recovery-files.js';
 import { DiskWatch, type DiskNotice } from './health/disk-watch.js';
@@ -530,7 +530,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   const watchOpt = options.loopWatch ?? !process.env.VITEST;
   const loopWatch: LoopWatch | null = watchOpt === false
     ? null
-    : startLoopWatch(join(paths.logs, OBSERVABILITY.log.hostFile), { onError: (err) => { log('the stall watch could not start', err); }, ...(typeof watchOpt === 'object' ? watchOpt : {}) });
+    : startLoopWatch(join(paths.logs, OBSERVABILITY.log.hostFile), { onError: (err) => { log('the stall watch could not start', err); }, onPauses: (line) => { logDebug(log, line); }, ...(typeof watchOpt === 'object' ? watchOpt : {}) });
   // IDX-1670: every timer callback is a named section too, so a stall inside a timer names the timer (it read "no named task" before).
   const unnameTimers = loopWatch ? nameTimers(loopWatch) : null;
   try {
@@ -1080,6 +1080,12 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     accounts: () => gateAccounts(),
     post: (mainId, message) => { sessions.addRow(mainId, message); },
     changed: (mainId) => deps.broadcast('orchestration.changed', { mainId }),
+    // ticket 1889: an idle lead is told once when its workers end or ask. It costs tokens, so it has a switch.
+    tell: {
+      on: () => settings.get().tellLeadAboutWorkers !== false && labs.allows(ORCHESTRATION.labId, { count: 0 }),
+      state: (id) => sessions.leadState(id),
+      send: (id, text, context) => sessions.send(id, { text }, { context }),
+    },
     antigravity: (mainId) => {
       try { return ACCOUNT_KIND_INFO[profiles.kind(sessions.get(mainId).profileId)].agent === 'antigravity'; } catch { return false; }
     },
@@ -1280,7 +1286,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     // IDX-1405: chats run on a second or third Claude account live in that account's own folder; Past chats lists them too.
     claudeFolders: () => profiles.list().filter((p) => profiles.kind(p.id) === 'claude-subscription').flatMap((p) => { const f = profiles.folder(p.id); return f ? [{ folder: f, label: p.label }] : []; }),
     noteRead: (sessionId, line) => { sessions.notePastChatRead(sessionId, line); },
-    nearestMessage: (sessionId, role, ts) => (db.prepare('SELECT id FROM messages WHERE session_id = ? AND role = ? ORDER BY abs(ts - ?) LIMIT 1').get(sessionId, role, ts) as { id: string } | undefined)?.id,
+    nearestMessage: (sessionId, role, ts) => snoozeStore.nearestMessageId(sessionId, role, ts),
   });
   recallForCards = recall;
   // Ticket 1526 / 1559: Activity over the whole Mac. Starts at the first Activity ask (never at host start), reads the agents' saved chats read-only
@@ -1752,7 +1758,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     orchestration: {
       on: () => labs.allows(ORCHESTRATION.labId, { count: 0 }),
       leadOn: (id) => orchestration.leadOn(id),
-      delegate: (p) => orchestration.delegate(p), pickOrder: () => orchestration.pickOrder(), board: (id) => orchestration.board(id), collect: (id) => orchestration.collect(id),
+      delegate: (p) => orchestration.delegate(p), pickOrder: () => orchestration.pickOrder(), board: (id) => orchestration.board(id), collect: (id) => orchestration.collect(id), leadRead: (id) => orchestration.leadRead(id),
       stop: (id) => orchestration.stop(id), bringIn: (id, asUncommitted) => orchestration.bringIn(id, asUncommitted), note: (id, text, attach) => orchestration.note(id, text, attach),
       mainOf: (id) => orchestration.mainOf(id), isChild: (id) => orchestration.isChild(id),
     },

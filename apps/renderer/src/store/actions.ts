@@ -50,7 +50,7 @@ import { closePanelTab, type CloseStep, type FocusPane, nextClose, notePane } fr
 import { focusAreaItem, focusNewTerminal, frontPanelTab, holdPanelFocus, noteNothing } from './focusAreaUi';
 import { newTarget } from './newByFocus';
 import { applyManualOrder, moveWithin, pruneManual, type MoveTo } from '../sidebar/manualOrder';
-import { nextWaiting, prevWaiting } from './needsYou';
+import { isChatWaiting, nextWaiting, prevWaiting } from './needsYou';
 import { byPinRank, closesOnArchive, focusedProjectId, homeTargetProject, isListedProject, isQuickChat, isSandbox, poppedSession, popOutSpecOf, projectChats, projectLabel, sessionLabel, selectActiveSessionId, selectPanelOpen, stripOrder, thisProjectId, windowPlaces } from './selectors';
 import type { ResizablePart } from '../shell/layout';
 import { currentPlace, isStartPlace, moveTo, placeIsOpenable, recordPlace, stepTarget } from './chatHistory';
@@ -731,7 +731,6 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     const sess = get().sessions[sessionId];
     if (!sess) return;
     const pid = sess.projectId;
-    if (sess.kind === 'claude') rememberSurface(pid, 'terminal'); // ticket 293: fresh Claude chats here open this way next time (this chat is already open: nothing else changes)
     const held = sess.handoff?.terminalId;
     set((st) => {
       const tabs = st.terminals[pid] ?? [];
@@ -875,8 +874,9 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       if (session.permissionMode && !agy) rememberMode(session.projectId, session.permissionMode, agentOf(session.kind));
       if (session.model && !agy) rememberModel(session.projectId, session.model, session.kind);
       if (here) resetDraftMode(session.projectId); // elsewhere, the draft on screen is another one
-      // ticket 293: a Claude chat opened in either surface is the project's "last" (Gemini has no Chat | Terminal, so it never changes it).
-      if (kind === 'claude') rememberSurface(session.projectId, inTerminal ? 'terminal' : 'chat');
+      // ticket 293 / ticket 1893: how a new chat was STARTED is what the next one opens as, for every agent. Looking at a started chat in its terminal
+      // is not a choice for new chats, so it changes nothing here.
+      if (!agy) rememberSurface(session.projectId, inTerminal ? 'terminal' : 'chat');
       if (!here) return session;
       if (inTerminal) { await openChatTerminal(session.id); return session; }
       selectSession(session.projectId, session.id);
@@ -1443,6 +1443,18 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     if (next !== s.chatHistory) store.setState({ chatHistory: next });
   });
 
+  // ticket 1889: which chat was left to answer another one. Pages in between (Home, Settings) do not count as a chat.
+  let lastChat: { projectId: string; sessionId: string } | null = null;
+  const unsubCameFrom = store.subscribe((s) => {
+    if (s.boot.status !== 'ready' || s.windowKind === 'view' || isAdopting()) return;
+    const at = currentPlace(s);
+    if (!at?.sessionId || lastChat?.sessionId === at.sessionId) return;
+    const before = lastChat;
+    lastChat = { projectId: at.projectId, sessionId: at.sessionId };
+    const next = !isChatWaiting(s, at.sessionId) || s.cameFrom?.sessionId === at.sessionId ? null : s.cameFrom ?? before;
+    if (next !== s.cameFrom) store.setState({ cameFrom: next });
+  });
+
   const historyStep = (dir: -1 | 1): boolean => {
     const s = get();
     // On a page that is not a chat (Settings, All chats, Projects) Back first returns to the chat you left; Forward goes on from there.
@@ -1762,10 +1774,11 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     newTerminalChat: () => newSession({ as: 'terminal' }),
     startTerminal,
     startClaudeTerminal,
-    switchDraftToChat: () => { set((st) => ({ draft: { ...st.draft, surface: undefined }, composerFocus: st.composerFocus + 1 })); },
+    switchDraftToChat: () => { const at = get().activeProjectId; if (at) rememberSurface(at, 'chat'); set((st) => ({ draft: { ...st.draft, surface: undefined }, composerFocus: st.composerFocus + 1 })); },
     switchDraftToTerminal: () => {
       const st = get();
       if (!st.activeProjectId || !canStartInTerminal(st.profiles.find((p) => p.id === st.draft.profileId))) return;
+      rememberSurface(st.activeProjectId, 'terminal'); // ticket 1893: a pick in the switch is kept for the next New chat
       set((x) => ({ draft: { ...x.draft, surface: 'terminal' }, composerFocus: x.composerFocus + 1 }));
     },
     startAntigravity,
@@ -2505,7 +2518,6 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
         const handoff = get().sessions[sessionId]?.handoff;
         putSession(await client.call('session.returnToChat', { sessionId }));
         const back = get().sessions[sessionId];
-        if (back?.kind === 'claude') rememberSurface(back.projectId, 'chat'); // ticket 293
         // The host closed the tab that held the chat; drop it here too (other windows drop it on terminal.exit).
         // ticket 1845: a terminal that never reported in (a start that failed or timed out) has no `handoff.terminalId`, yet its tab is the
         // one that shows this chat as a terminal. Dropping only the held id left it open: Chat, Switch to Chat and Back did nothing.
@@ -3057,6 +3069,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       unsubColumns();
       unsubViews();
       unsubHistory();
+      unsubCameFrom();
     },
   };
   return api;

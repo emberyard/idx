@@ -597,6 +597,8 @@ export interface RpcMap {
   'limitResume.list': { params: Empty; result: LimitResume[] };
   'limitResume.arm': { params: { sessionId: string; at: number }; result: LimitResume };
   'limitResume.clear': { params: { sessionId: string }; result: { ok: true } };
+  'passingRetry.list': { params: Empty; result: Array<{ sessionId: string; at: number }> };
+  'passingRetry.cancel': { params: { sessionId: string }; result: { ok: true } };
   /** Ticket 1113: the update centre's agent rows. */
   'agentUpdates.get': { params: { fresh?: boolean }; result: AgentUpdatesState };
   'agentUpdates.run': { params: { ids?: string[] }; result: AgentUpdatesState };
@@ -768,6 +770,7 @@ export interface EventMap {
   'work.changed': { itemIds: string[]; at: number };
   'chatAgents.changed': { items: ChatAgentProc[] };
   'limitResume.changed': { items: LimitResume[] };
+  'passingRetry.changed': { items: Array<{ sessionId: string; at: number }> };
   /** Ticket 1382: after a launch, the chats that carried on by themselves. */
   'restart.carriedOn': { sessionIds: string[]; at: number };
   /** ticket 1765: the list of chats the restart cut off changed; read `restart.cutOff` again. */

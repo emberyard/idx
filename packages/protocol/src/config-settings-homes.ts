@@ -1,3 +1,4 @@
+import { PASSING_RETRY } from './config-passing-retry.js';
 import { LIMIT_CONTINUE } from './config-limit-continue.js';
 
 /**
@@ -62,6 +63,7 @@ export const SETTING_HOMES: Readonly<Record<string, Home>> = {
   mcpProposeMemory: set('connections', 'Let agents talk to IDX', 'Suggest memories', 'An agent may suggest something to remember; nothing is kept until you keep it.'),
   mcpOrchestrate: retired('Replaced by the per-chat switch Let this chat start workers. The stored value is kept and no longer gates workers.'),
   workersAtOnce: set('connections', 'Workers', 'Workers at once', 'How many workers one chat runs at once. Extra workers wait.'),
+  tellLeadAboutWorkers: set('connections', 'Workers', 'Tell the lead chat about its workers', 'An idle lead gets one message when workers finish, fail or ask. Uses tokens.'),
   projectMemory: set('connections', 'Let agents talk to IDX', 'Project memory', 'A chat may search its own project’s chats and text files.'),
   recallTools: set('connections', 'Past chats tools', 'Chats can look up past chats', 'Gives a chat two read-only tools for past chats.'),
   recallIndex: set('data', 'Search', 'Search all past chats on this Mac', 'Reads other agents’ saved chats so they can be found.'),
@@ -138,6 +140,7 @@ export const SETTING_HOMES: Readonly<Record<string, Home>> = {
   shellModeExplained: state('Set once when the first-use explanation of ! shell mode is accepted.'),
   autoContinueInterrupted: set('general', 'After a restart', 'Carry on working chats after a restart', 'Chats that were working carry on by themselves. Chats waiting for you ask again.'),
   limitAutoContinue: retired('The Usage limits row is now When a limit hits. This stored switch is kept and no longer starts a wait by itself.'),
+  retryPassingErrors: set('general', 'Chats', PASSING_RETRY.copy.setting, PASSING_RETRY.copy.help),
   limitContinueMode: set('general', 'Chats', LIMIT_CONTINUE.label, LIMIT_CONTINUE.help, { more: LIMIT_CONTINUE.terms }),
   limitOnHitByProject: place('project-menu', 'Project ⋯ "When a limit hits"'),
   limitFallbackByProject: place('project-menu', 'Project ⋯ "Fallback order"'),

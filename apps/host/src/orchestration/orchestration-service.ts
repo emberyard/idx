@@ -13,6 +13,7 @@ import { WORKTREE_TASK } from '@idx/protocol/config-worktree';
 import { stricterMode } from '@idx/protocol/config-control';
 import { mentionsText } from '../cli-bridge/handoff.js';
 import { activityOf } from '../cli-bridge/orchestrate.js';
+import { LeadNews, type LeadNewsDeps } from './lead-news.js';
 import type { WorkInfo } from '../worktree/worktree-service.js';
 
 interface Row {
@@ -49,6 +50,8 @@ export interface OrchestrationDeps {
   /** Add a row to the main chat (the summary card). */
   post: (mainId: string, message: Message) => void;
   changed: (mainId: string) => void;
+  /** ticket 1889: telling an idle lead about its workers. Absent = the lead is only shown the card. */
+  tell?: Pick<LeadNewsDeps, 'on' | 'state' | 'send'> | undefined;
   /** A short briefing from the lead chat, or '' when there is nothing to add. Absent = send the task alone. */
   brief?: ((mainId: string) => string) | undefined;
   /** The lead's account is Antigravity (its own window, no tool server). */
@@ -79,8 +82,10 @@ export class OrchestrationService {
   private timer: ReturnType<typeof setInterval> | null = null;
   private pumping = false;
   private again = false;
+  private readonly news: LeadNews | null;
 
   constructor(private readonly d: OrchestrationDeps) {
+    this.news = d.tell ? new LeadNews({ ...d.tell, db: d.db, log: d.log }) : null;
     this.d.db.exec('CREATE TABLE IF NOT EXISTS lead_chat (session_id TEXT PRIMARY KEY, enabled INTEGER NOT NULL)');
     // IDX-1587 (hand-off): what the lead chose for a worker besides its task (effort, mode, files); read again when a queued worker starts.
     this.d.db.exec('CREATE TABLE IF NOT EXISTS orch_child_opts (child_id TEXT PRIMARY KEY, json TEXT NOT NULL)');
@@ -285,6 +290,7 @@ export class OrchestrationService {
     if (!r) throw new RpcError(RpcErrorCode.NotFound, ORCHESTRATION.errors.gone);
     if (r.finished_at !== null || r.stopped === 1) return;
     this.d.db.prepare('UPDATE orch_children SET stopped = 1, finished_at = ? WHERE child_id = ?').run(this.d.now(), childId);
+    this.forgetNews(childId);
     if (r.session_id) { try { await this.d.interrupt(r.session_id); } catch (e) { this.d.log(`orchestration: stop ${childId}: ${(e as Error).message}`); } }
     this.d.changed(r.main_id);
     await this.pump();
@@ -296,10 +302,19 @@ export class OrchestrationService {
     const now = this.d.now();
     for (const r of rows) {
       this.d.db.prepare('UPDATE orch_children SET stopped = 1, finished_at = ? WHERE child_id = ?').run(now, r.child_id);
+      this.forgetNews(r.child_id);
       if (r.session_id) { try { await this.d.interrupt(r.session_id); } catch (e) { this.d.log(`orchestration: stop all ${r.child_id}: ${(e as Error).message}`); } }
     }
     if (rows.length > 0) this.d.changed(mainId);
   }
+
+  private forgetNews(childId: string): void {
+    this.news?.drop(childId, 'end');
+    this.news?.drop(childId, 'needs');
+  }
+
+  /** ticket 1889: the lead listed its workers itself, so it needs no message about them. */
+  leadRead(mainId: string): void { this.news?.read(mainId); }
 
   /** The same task again, as a new worker. Caps and the per-chat switch still apply. */
   rerun(childId: string): Promise<OrchDelegateResult> {
@@ -321,13 +336,15 @@ export class OrchestrationService {
 
   /** The session service tells us when a chat's status changes. A child's turn ending is its result; working again after a result reopens it. */
   statusChanged(sessionId: string, status: SessionStatus): void {
+    this.news?.moved(sessionId); // ticket 1889: a lead that just went idle can be told
     const r = this.bySession(sessionId);
     if (!r || r.stopped === 1) return;
     if (status === 'needs_you') this.noteNeedsYou(r);
-    else this.noted.delete(r.child_id);
+    else { this.noted.delete(r.child_id); this.news?.drop(r.child_id, 'needs'); }
     try {
       if (status === 'working' && r.finished_at !== null) {
         this.d.db.prepare('UPDATE orch_children SET finished_at = NULL, result_json = NULL WHERE child_id = ?').run(r.child_id);
+        this.news?.drop(r.child_id, 'end', true);
         this.d.changed(r.main_id);
       } else if ((status === 'done' || status === 'error') && r.finished_at === null) {
         const outcome = status === 'done' ? 'done' : 'failed';
@@ -343,6 +360,7 @@ export class OrchestrationService {
   private noteNeedsYou(r: Row): void {
     if (this.noted.has(r.child_id)) return;
     this.noted.add(r.child_id);
+    this.news?.add(r.main_id, { childId: r.child_id, kind: 'needs', task: clip(oneLine(r.task), ORCHESTRATION.titleChars), sessionId: r.session_id });
     try {
       this.d.post(r.main_id, {
         id: `worker-needs:${r.child_id}:${this.d.now()}`, sessionId: r.main_id, role: 'system', ts: this.d.now(),
@@ -411,6 +429,8 @@ export class OrchestrationService {
   private finishRow(r: Row, result: OrchResult): void {
     this.d.db.prepare('UPDATE orch_children SET finished_at = ?, result_json = ? WHERE child_id = ?').run(result.finishedAt, JSON.stringify(result), r.child_id);
     this.postCard(this.byId(r.child_id) ?? r, result);
+    this.news?.drop(r.child_id, 'needs', true);
+    this.news?.add(r.main_id, { childId: r.child_id, kind: 'end', task: clip(oneLine(r.task), ORCHESTRATION.titleChars), failed: result.outcome === 'failed', said: result.text || result.error, sessionId: r.session_id });
     this.d.changed(r.main_id);
   }
 
@@ -545,10 +565,10 @@ export class OrchestrationService {
   /** A timer: starts queued children that now fit and tells windows when a child turned Stuck (a pure time change). */
   start_(): void {
     if (this.timer) return;
-    this.timer = setInterval(() => { void this.pump(); this.stuckSweep(); }, ORCHESTRATION.stuckCheckMs);
+    this.timer = setInterval(() => { void this.pump(); this.stuckSweep(); this.news?.sweep(); }, ORCHESTRATION.stuckCheckMs);
     this.timer.unref?.();
   }
-  stop_(): void { if (this.timer) clearInterval(this.timer); this.timer = null; }
+  stop_(): void { if (this.timer) clearInterval(this.timer); this.timer = null; this.news?.close(); }
 
   private stuckWas = new Set<string>();
   private stuckSweep(): void {
