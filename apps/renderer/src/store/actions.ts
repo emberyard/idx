@@ -2517,10 +2517,10 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     revealHere: ({ sessionId, messageId, ts, term }) => showInTranscript(sessionId, messageId, ts, term),
     // ticket 1917: with no message box in front, nothing is left pending: it would land in whichever chat's box came next.
     attachToComposer: (paths, skipped = 0) => {
+      const owner = viewOwner(get()); // ticket 1962: the window that holds the chat decides whether it has a box
+      if (owner) { void askOwner({ ...owner, paths }).then((why) => { if (why) toast({ title: why, tone: 'warning' }); }); return; }
       const why = noMessageBoxReason(get(), get().activeProjectId, selectActiveSessionId(get()));
       if (why) { toast({ title: why, tone: 'warning' }); return; }
-      const owner = viewOwner(get());
-      if (owner) { void askOwner({ ...owner, paths }).then((taken) => { if (!taken) toast({ title: VIEWER.copy.askNoChat, tone: 'warning' }); }); return; }
       set((s) => ({ view: 'chat', composerFocus: s.composerFocus + 1, composerAttach: { paths, ...(skipped ? { skipped } : {}), nonce: (s.composerAttach?.nonce ?? 0) + 1 } }));
     },
     quoteInComposer: (key, text) => set((s) => ({ composerQuote: { key, text, nonce: (s.composerQuote?.nonce ?? 0) + 1 } })),
@@ -2536,17 +2536,17 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       setTimeout(() => set((s) => ({ composerQuote: { key: sessionId, text, nonce: (s.composerQuote?.nonce ?? 0) + 1 } })), 0);
     },
     mentionInComposer: (text) => {
-      const why = noMessageBoxReason(get(), get().activeProjectId, selectActiveSessionId(get()));
-      if (why) { toast({ title: why, tone: 'warning' }); void copyText(text, 'Note'); return; }
       const owner = viewOwner(get()); // ticket 1962: a popped-out file or changes window fills the box of the chat it came from
       if (owner) {
-        void askOwner({ ...owner, text }).then((taken) => {
-          if (taken) { toast({ title: VIEWER.copy.askAdded, tone: 'success' }); return; }
-          toast({ title: VIEWER.copy.askNoChat, tone: 'warning' });
+        void askOwner({ ...owner, text }).then((why) => {
+          if (!why) { toast({ title: VIEWER.copy.askAdded, tone: 'success' }); return; }
+          toast({ title: why, tone: 'warning' });
           void copyText(text, 'Note');
         });
         return;
       }
+      const why = noMessageBoxReason(get(), get().activeProjectId, selectActiveSessionId(get()));
+      if (why) { toast({ title: why, tone: 'warning' }); void copyText(text, 'Note'); return; }
       set((s) => ({ view: 'chat', composerFocus: s.composerFocus + 1, composerInsert: { text, nonce: (s.composerInsert?.nonce ?? 0) + 1 } }));
     },
     openProjects,

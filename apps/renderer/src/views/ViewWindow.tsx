@@ -44,7 +44,8 @@ function useFrontView(view: View | undefined) {
   const client = useClient();
   const { role, sid, projectId: roleProject } = useViewRole(view);
   const frontProject = roleProject ?? view?.projectId;
-  const frontSession = view?.ref.sessionId ?? sid ?? undefined;
+  // ticket 1962: a file window keeps its chat only to ask it (`viewOwner`); it is not the chat in front, so chat keys never reach it.
+  const frontSession = view?.kind === 'file' ? undefined : view?.ref.sessionId ?? sid ?? undefined;
   // ticket 86: re-asserted whenever the front drifts from the view (not only when the view changes), so nothing that
   // touches this window's front project (a window record echo, a reconnect) can leave the pop-out on Home.
   const drifted = useIdx((s) => !!view && (s.activeProjectId !== frontProject

@@ -102,7 +102,10 @@ export function FileView({ path, root, timeline = NO_EDITS, title, onStep, onClo
   const { tabId, tab } = useFilePage(projectId, path, pageWanted, stamp?.mtime ?? null);
   const annotateLab = useLab(ANNOTATE.labId).allows({ projectId: projectId ?? '' });
   // ticket 1917: a chat shown as a terminal has no message box: Ask stays in place with the reason, Point is left out.
-  const askOff = useIdx((s) => noMessageBoxReason(s, s.activeProjectId, selectActiveSessionId(s)));
+  const askOff = useIdx((s) => {
+    const of = viewOwner(s); // ticket 1962: a popped-out window has no chat in front
+    return noMessageBoxReason(s, of?.projectId ?? s.activeProjectId, of?.sessionId ?? selectActiveSessionId(s));
+  });
   // ticket 1962: a popped-out window asks the chat the file was opened from (none = no chat to ask).
   const owned = useIdx((s) => viewOwner(s) !== null);
   const canAsk = preload().windowKind !== 'view' || owned;

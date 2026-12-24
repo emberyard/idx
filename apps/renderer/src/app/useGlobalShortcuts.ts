@@ -18,7 +18,7 @@ import { preload } from '../host/preload';
 import { adjacentStop, walkOrder } from '../sidebar/chatOrder';
 import { clamp, defaultPanelWidth, panelBounds, panelPlacement, sidebarBounds, sidebarWidthFor } from '../shell/layout';
 import { waitingCount } from '../store/needsYou';
-import { selectActiveSessionId, stripOrder } from '../store/selectors';
+import { myViews, selectActiveSessionId, stripOrder } from '../store/selectors';
 import { useOverlayStore } from '../ui/overlay';
 import { focusedArea, focusedKind, notePane, paneKindOf, paneOf } from '../store/closeFocused';
 import { closeAllInFocusedStrip } from '../ui/tabClose';
@@ -70,6 +70,9 @@ export function focusGroupNow(st: Pick<IdxState, 'rightPanel'>): ShortcutGuideGr
 const isEditable = (t: EventTarget | null): boolean =>
   t instanceof HTMLElement && (t.isContentEditable || t.matches('input, textarea, select'));
 
+/** ticket 1962: the chat a Stop key ends: the one on screen. A popped-out changes window holds a chat it does not show. */
+const shownChatId = (s: IdxState): string | null => (s.windowKind === 'view' && myViews(s)[0]?.kind !== 'session' ? null : selectActiveSessionId(s));
+
 export function useGlobalShortcuts() {
   const actions = useActions();
   const requestStop = useRequestStop();
@@ -93,7 +96,7 @@ export function useGlobalShortcuts() {
   };
   /** ticket 665: ⌘. / Stop Turn asks "Stop this turn?" for the active chat while its turn runs (a stray key never sends a host call). */
   const stopTurn = () => {
-    const id = selectActiveSessionId(store.getState());
+    const id = shownChatId(store.getState());
     if (id) askStop(id);
   };
   /** Previous/next project tab in strip order, wrapping at the ends. */
@@ -330,7 +333,7 @@ export function useGlobalShortcuts() {
       if (e.defaultPrevented || !hitShortcut(e, 'turn.stopAsk')) return;
       // ticket 1165: in Settings, Esc goes back (SettingsView); it never stops a turn there.
       if (isEditable(e.target) || useOverlayStore.getState().count > 0 || store.getState().view === 'settings') return;
-      const id = selectActiveSessionId(store.getState());
+      const id = shownChatId(store.getState());
       if (id) requestStop(id); // Ticket 1183: queued messages go together; with nothing queued, stop only when "Stop with a single Esc" is on
     };
     window.addEventListener('keydown', onKey);
