@@ -56,7 +56,8 @@ export function ReviewGroup({ rows, done, now, activeKey }: { rows: readonly Rev
           const line = done.find((d) => d.session.id === id);
           return (
             <li key={id} data-testid="inbox-review-row" data-session={id} className={cn('relative', activeKey === `d:${id}` && 'row-current')} {...peek.row({ sessionId: id, projectId: r.projectId, kind: 'review', startedAt: r.at })}>
-              <span aria-hidden data-peek-anchor className="absolute top-1 right-1/3 h-px w-px" />
+              {/* ticket 1954: under the row and short of its buttons, so a look never covers Done or Open. */}
+              <span aria-hidden data-peek-anchor className="absolute bottom-0 right-40 h-px w-px" />
               <div className={cn(ROW_GRID, 'min-h-10 rounded-md px-2 py-1.5 hover:bg-hover')}>
                 <StatusGlyph kind="unread" label={C.review} />
                 <span className="flex min-w-0 items-center gap-2">

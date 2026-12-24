@@ -725,7 +725,8 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     // that box's stash (ctrl+S brings it back), and the words being carried take the box.
     if (!text && attachments.length === 0) return;
     const there = draftMemory.get(to);
-    if (there && (there.text || there.attachments.length > 0) && there.text !== text) stashPush(to, there);
+    // ticket 1954: files that wait there are kept too, even when the words are the same or there are none.
+    if (there && (there.attachments.length > 0 || (there.text && there.text !== text))) stashPush(to, there);
     draftMemory.set(to, { text, attachments }, true);
     draftMemory.set(from, { text: '', attachments: [] }, true);
     set({ draftBecame: { from, to }, composerDrafts });

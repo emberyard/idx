@@ -279,7 +279,7 @@ export const PRODUCT_NAME = 'IDX';
  * A new reader = one row here, in `RECALL_CLIS`, and its store; no sentence is edited by hand.
  */
 export const AGENT_HISTORY_NAMES = {
-  claude: 'Claude Code', codex: 'Codex', gemini: 'Gemini', grok: 'Grok', cursor: 'Cursor', antigravity: 'Antigravity', kimi: 'Kimi', opencode: 'OpenCode',
+  claude: 'Claude', codex: 'Codex', gemini: 'Gemini', grok: 'Grok', cursor: 'Cursor', antigravity: 'Antigravity', kimi: 'Kimi', opencode: 'OpenCode',
 } as const;
 /** "A, B and C" for the agents above, optionally without some. */
 export function agentHistoryList(except: readonly (keyof typeof AGENT_HISTORY_NAMES)[] = []): string {
