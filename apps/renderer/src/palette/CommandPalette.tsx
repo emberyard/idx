@@ -1,3 +1,4 @@
+import { cn } from '../lib/cn';
 import { CALM_SCREEN } from '@idx/protocol/config-calm-screen';
 import { backToOldScreen, isCalmScreen, wayBackOpen } from '../store/calmScreen';
 import { ACTION_COPY, CHAT_LINK, chatReferenceText, ALL_CHATS, APPROVAL_RISK, ATTENTION_STATE, CLI_MARK, GLOSSARY, LIBRARY, OUTSIDE_CHATS, OUTPUTS, parseSearchQuery, revealInFolderLabel, splitLabelFilters, labelsMatch, CHAT_OPTIONS, CHAT_MENU, CHAT_STOP, CHAT_WIDTH, CHAT_WIDTH_IDS, DETAIL_LEVEL, DETAIL_LEVEL_IDS, NEEDS_YOU, OPEN_LINKS, SIDEBAR_NAV, SUBAGENT_BOARD } from '#config';
@@ -524,6 +525,8 @@ export function CommandPalette() {
   useEffect(() => { if (!open) { setKind('all'); setQuery(''); } }, [open]);
   const kind: PaletteKind = recentOnly || !kinds.includes(kindPicked) ? 'all' : kindPicked;
   const typed = query.trim() !== '';
+  // At rest the dialog is the box and the list: the kind filters and the in: / cli: hint come with the first letter (or with Tab).
+  const filtersShown = !recentOnly && !chatScope && (query !== '' || kind !== 'all');
   // ticket 935: in the order drawn (each heading once), so the arrow keys walk the list top to bottom.
   const results = useMemo(() => {
     const limit = tuned('paletteResults');
@@ -616,17 +619,17 @@ export function CommandPalette() {
   return (
     <>
         <Dialog open={open} onOpenChange={(o) => !o && close()} title={scope === 'chat' ? CHAT_MENU.paletteChat : scope === 'switch' ? 'Switch project or chat' : scope === 'projects' ? 'Go to a project' : 'Command palette'} hideTitle placement="top" className="max-w-palette ![background-color:var(--idx-popover)] ![backdrop-filter:none]" initialFocusRef={input}>
-      <div className="flex min-h-control shrink-0 items-center gap-2 px-4 py-2">
+      <div className={cn('flex min-h-control shrink-0 items-center gap-2 px-4 py-2', !filtersShown && 'border-b border-border')}>
         <Search aria-hidden className="size-icon text-muted-foreground" />
         <input ref={input} aria-label={prompt} placeholder={prompt}
           aria-controls={LIST_ID} aria-activedescendant={activeId ? optionDomId(LIST_ID, activeId) : undefined}
           value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={onKeyDown}
           className="min-h-control-xs min-w-0 flex-1 rounded-sm bg-transparent text-read outline-none focus-ring placeholder:text-muted-foreground" />
       </div>
-      {!recentOnly && !chatScope ? (
+      {filtersShown ? (
         <div data-testid="palette-kinds" className="flex shrink-0 items-center gap-2 border-b border-border px-3 pb-1.5">
           <Tabs label={PALETTE_VIEW.copy.filters} value={kind} onValueChange={pickKind}
-            items={kinds.map((k) => ({ value: k, label: PALETTE_VIEW.copy.kinds[k], title: PALETTE_VIEW.copy.kindKeys, keys: 'tab', testId: `palette-kind-${k}` }))} />
+            items={kinds.map((k) => ({ value: k, label: PALETTE_VIEW.copy.kinds[k], title: k === 'all' ? PALETTE_VIEW.copy.prefixesTip : PALETTE_VIEW.copy.kindKeys, keys: 'tab', testId: `palette-kind-${k}` }))} />
           <Tooltip label={PALETTE_VIEW.copy.prefixesTip} className="ml-auto min-w-0">
             <span data-testid="palette-prefixes" className="block min-w-0 truncate whitespace-pre text-meta text-subtle-foreground">{PALETTE_VIEW.copy.prefixes}</span>
           </Tooltip>

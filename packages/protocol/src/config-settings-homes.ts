@@ -230,7 +230,7 @@ export const SETTING_HOMES: Readonly<Record<string, Home>> = {
   terminalCopyOnSelect: adv('general', 'Terminals', 'Copy on select', 'A selection in a terminal is copied at once.'),
   terminalFontStep: state('The terminal text size step, set with ⌘+ and ⌘− in a terminal.'),
   linkMode: set('general', 'Links and files', 'Open links in', 'The built-in browser, your browser, or ask each time.'),
-  fileOpen: set('general', 'Links and files', 'Clicking a file opens', 'In IDX Details, or in your editor.'),
+  fileOpen: set('general', 'Links and files', 'Clicking a file opens', 'Beside the chat, or in your editor.'),
   openPins: state('Holds the pinned open place (openPins.file).'),
   'openPins.file': adv('general', 'Links and files', 'Files open in the panel at', 'The tab of the side panel a file opens in.'),
   linkSites: adv('general', 'Links and files', 'Sites with their own choice', 'Sites you told IDX how to open.'),
