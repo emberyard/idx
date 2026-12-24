@@ -70,7 +70,7 @@ describe('IDX-1165 L1: General, Notifications, Keyboard, Appearance', () => {
     await page('general', false);
     const rows = document.querySelectorAll('[data-settings-row]');
     expect(rows.length).toBeLessThanOrEqual(14);
-    expect(screen.getByRole('button', { name: /Advanced · \d+ settings/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'More settings' })).toBeInTheDocument();
     usePrefs.getState().update({ linkSites: { 'example.com': 'browser' } });
     await settle();
     expect(document.querySelectorAll('[data-settings-row]').length).toBeLessThanOrEqual(15);

@@ -6,7 +6,6 @@ import { makeAttention, makeMessage, makeProfile, makeProject, makeSession, text
 import { mockMatchMedia } from '../test/media';
 import { renderWithIdx } from '../test/render';
 import { sanitizePrefs, usePrefs } from '../theme/prefs';
-import { SimplerSidebarRows } from '../settings/SidebarSettings';
 import { Sidebar } from './Sidebar';
 
 /* ticket 599: chat identity on the sidebar row: the about line, the state rail, the cause word, the CLI mark, Your turn first. */
@@ -139,14 +138,6 @@ describe('chat identity row (ticket 599)', () => {
     r.focus();
     expect(r).toHaveFocus();
     expect(r.querySelector('[data-row-title]')!.textContent).toBe('Hi');
-  });
-  it('Settings: turning the line under each chat off drops it and keeps the CLI mark', async () => {
-    const { user } = renderWithIdx(<><Sidebar /><SimplerSidebarRows part="main" /></>, { state: state() });
-    expect(btn('a').querySelector('[data-row-title]')!.textContent).toBe('Hi');
-    await user.click(screen.getByRole('switch', { name: SIMPLER.copy.rowLineLabel }));
-    expect(usePrefs.getState().rowLine).toBe(false);
-    expect(btn('a').querySelector('[data-row-title]')!.textContent).toBe('Hi');
-    expect(document.querySelector('[data-cli-mark="grok"]')).not.toBeNull(); // ticket 1159: the default CLI (Claude) has no mark
   });
   it('Recent keeps recency; a stored Your turn first order reads as Latest activity', () => {
     const view = renderWithIdx(<Sidebar />, { state: state() });

@@ -1,10 +1,10 @@
-import { AGENT_CHOICE_LABEL, AGENT_FEATURES, NEW_CHAT_CLI, type AccountKindId } from '#config';
+import { AGENT_CHOICE_LABEL, AGENT_FEATURES, type AccountKindId } from '#config';
 import { ACP_ISOLATION } from '@idx/protocol/config-acp-agents';
 import { heldAgentLab } from '@idx/protocol/config-default-on';
 import { useLabsStore } from '../../store/labs';
 import { useRef, useState, type ReactNode } from 'react';
 import { useClient, useIdx } from '../../store/context';
-import { Button, Fold, toast } from '../../ui';
+import { Button, toast } from '../../ui';
 import { AccountList, AccountsController, AccountsIntro, AddAccountButton, RetiredAccountFolders, ShareSetupList, useAccountsRefresh } from '../Accounts';
 import { AddAgentButton, AddedAgentCard, AgentVersionLine, useAddedAgents, useAgentInventory } from '../AddedAgents';
 import { AnotherAccount } from '../AnotherAccount';
@@ -19,16 +19,15 @@ import { ResetSavedKeys, useSecretsStatus } from '../GeminiSignIn';
 import { GROK_SPEC, GrokClaudeSetupRow } from '../GrokCliPath';
 import { KIMI_SPEC } from '../KimiSettings';
 import { OPENCODE_SPEC, OpenCodeCustomForm } from '../OpenCodeSettings';
+import { PhoneAccessDefault } from '../PhoneAccessDefault';
 import { PickerScopeSettings } from '../PickerScopeSettings';
 import { AgentSwitchesProvider } from '../AgentSwitches';
 import { PlacedLabs } from '../LabsSettings';
-import { AdvancedFold, type Choice, Section, Sections, SelectRow, SwitchRow, useHostSettings } from '../row';
-import { advancedCount } from './count';
+import { AdvancedFold, Section, Sections, SwitchRow, useHostSettings } from '../row';
 import { PageActions } from './headSlot';
 
 /** Every CLI "Detect all" looks for: the six that had a Detect button, and Cursor. */
 const ALL: readonly AnyCliSpec[] = [CLAUDE_SPEC, GEMINI_SPEC, GROK_SPEC, CURSOR_SPEC, KIMI_SPEC, OPENCODE_SPEC, DSH_SPEC];
-const CLIS: readonly Choice<(typeof NEW_CHAT_CLI.ids)[number]>[] = NEW_CHAT_CLI.ids.map((id) => ({ value: id, label: id === 'last' ? NEW_CHAT_CLI.lastLabel : AGENT_CHOICE_LABEL[id] }));
 const nameOf = (id: string): string => (AGENT_CHOICE_LABEL as Readonly<Record<string, string>>)[id] ?? id;
 
 /** The head's buttons: "Detect all", "Add account", and "Add agent". */
@@ -113,47 +112,39 @@ function Body({ tick, onChanged }: { tick: number; onChanged(): void }) {
     const mine = profiles.filter((p) => (agent === 'antigravity' ? String(p.kind ?? '').startsWith('antigravity') : p.provider === agent));
     return mine.length > 0 && mine.every((p) => p.available === false && p.off !== true);
   };
+  // ticket 1928: each agent's own settings sit behind its card's More.
+  const usage = (k: string) => <SwitchRow key={k} k={k} label="Read plan usage" />;
+  const path = (c: typeof claude) => <CliPathLine key="path" cli={c} />;
   const main = [
-    { id: 'claude', gone: gone(claude), node: <CliCard id="claude" title="Claude" brand="claude" cli={claude} forget="claude" rows={ver('claude')}><AccountList provider="claude" /></CliCard> },
+    { id: 'claude', gone: gone(claude), node: <CliCard id="claude" title="Claude" brand="claude" cli={claude} forget="claude" rows={ver('claude')} more={<>{path(claude)}<PhoneAccessDefault /></>} moreKeys={['claudePath', 'phoneAccessDefault']}><AccountList provider="claude" /></CliCard> },
     { id: 'codex', gone: notHere('codex'), node: <CliCard id="codex" title="Codex" brand="codex" rows={ver('codex')} foot={homeFoot('codex-home')}><AccountList provider="codex" /></CliCard> },
-    { id: 'gemini', gone: gone(gemini), node: <CliCard id="gemini" title="Gemini" brand="gemini" cli={gemini} forget="gemini" rows={ver('gemini')}><AccountList provider="gemini" /></CliCard> },
-    { id: 'grok', gone: gone(grok), node: <CliCard id="grok" title="Grok" brand="grok" cli={grok} forget="grok" rows={ver('grok')} foot={homeFoot('grok-home')}><AccountList provider="grok" /></CliCard> },
-    { id: 'cursor', gone: gone(cursor), node: <CliCard id="cursor" title="Cursor" brand="cursor" cli={cursor} forget="cursor" rows={ver('cursor')} foot={homeFoot('cursor-home')}><AccountList provider="cursor" /></CliCard> },
-    { id: 'antigravity', gone: notHere('antigravity'), node: <CliCard id="antigravity" title="Antigravity" brand="antigravity" rows={ver('antigravity')}><AccountList provider="antigravity" /></CliCard> },
-    { id: 'kimi', gone: gone(kimi), node: <CliCard id="kimi" title="Kimi" brand="kimi" cli={kimi} rows={ver('kimi')} foot={homeFoot('kimi-home')}><AccountList provider="kimi" /></CliCard> },
-    { id: 'opencode', gone: gone(opencode), node: <CliCard id="opencode" title="OpenCode" brand="opencode" cli={opencode} rows={ver('opencode')} foot={homeFoot('opencode-config')} more={<div className="px-4 pb-3"><OpenCodeCustomForm /></div>}><AccountList provider="opencode" /></CliCard> },
+    { id: 'gemini', gone: gone(gemini), node: <CliCard id="gemini" title="Gemini" brand="gemini" cli={gemini} forget="gemini" rows={ver('gemini')} more={path(gemini)} moreKeys={['geminiPath']}><AccountList provider="gemini" /></CliCard> },
+    { id: 'grok', gone: gone(grok), node: <CliCard id="grok" title="Grok" brand="grok" cli={grok} forget="grok" rows={ver('grok')} foot={homeFoot('grok-home')} more={<>{path(grok)}{usage('readGrokUsage')}<GrokClaudeSetupRow /></>} moreKeys={['grokPath', 'readGrokUsage', 'grokUseClaudeSetup']}><AccountList provider="grok" /></CliCard> },
+    { id: 'cursor', gone: gone(cursor), node: <CliCard id="cursor" title="Cursor" brand="cursor" cli={cursor} forget="cursor" rows={ver('cursor')} foot={homeFoot('cursor-home')} more={<>{path(cursor)}{usage('readCursorUsage')}</>} moreKeys={['cursorPath', 'readCursorUsage']}><AccountList provider="cursor" /></CliCard> },
+    { id: 'antigravity', gone: notHere('antigravity'), node: <CliCard id="antigravity" title="Antigravity" brand="antigravity" rows={ver('antigravity')} more={usage('readAgyUsage')} moreKeys={['readAgyUsage']}><AccountList provider="antigravity" /></CliCard> },
+    { id: 'kimi', gone: gone(kimi), node: <CliCard id="kimi" title="Kimi" brand="kimi" cli={kimi} rows={ver('kimi')} foot={homeFoot('kimi-home')} more={<>{path(kimi)}{usage('readKimiUsage')}</>} moreKeys={['kimiPath', 'readKimiUsage']}><AccountList provider="kimi" /></CliCard> },
+    { id: 'opencode', gone: gone(opencode), node: <CliCard id="opencode" title="OpenCode" brand="opencode" cli={opencode} rows={ver('opencode')} foot={homeFoot('opencode-config')} more={<>{path(opencode)}<div className="px-4 pb-3"><OpenCodeCustomForm /></div></>} moreKeys={['opencodePath']}><AccountList provider="opencode" /></CliCard> },
   ];
   // ticket 1327: an agent the app does not offer yet (HELD_AGENTS) has no card until its switch on the capabilities page is turned on.
   const labsSnapshot = useLabsStore((s) => s.snapshot);
   const offered = main.filter((c) => { const lab = heldAgentLab(c.id); return lab === null || (labsSnapshot?.features ?? []).some((f) => f.id === lab && f.state !== 'off'); });
-  const missing = offered.filter((c) => c.gone);
-  const present = offered.filter((c) => !c.gone);
+  // With no agent here at all, the cards to set one up are the page; otherwise those not installed wait behind More settings.
+  const present = offered.some((c) => !c.gone) ? offered.filter((c) => !c.gone) : offered;
+  const missing = offered.filter((c) => !present.includes(c));
+  const missingKeys = missing.map((c) => `${c.id}Path`);
   return (
     <Sections>
       <AccountsIntro />
-      <Section name="New chats" heading={false}><SelectRow k="newChatCli" options={CLIS} more={NEW_CHAT_CLI.hint} /></Section>
       <div className="flex flex-col gap-4">
         {present.map((c) => <div key={c.id}>{c.node}</div>)}
         {added.map((agent) => <AddedAgentCard key={agent.id} agent={agent} onChanged={onChanged} />)}
-        {missing.length > 0 ? (
-          <Fold id="clis-not-installed" label={`Not installed (${missing.length})`}>
-            <div className="flex flex-col gap-4 pt-2">{missing.map((c) => <div key={c.id}>{c.node}</div>)}</div>
-          </Fold>
-        ) : null}
       </div>
-      <Fold id="what-works-with-each-agent" label={AGENT_FEATURES.title}><div className="pt-2"><CapabilityTable /></div></Fold>
-      <RetiredAccountFolders />
-      <AdvancedFold count={advancedCount('profiles')}>
-        <Section name="Paths">
-          <CliPathLine cli={claude} /><CliPathLine cli={gemini} /><CliPathLine cli={grok} /><CliPathLine cli={cursor} /><CliPathLine cli={kimi} /><CliPathLine cli={opencode} />
-        </Section>
-        <Section name="Plan usage">
-          <SwitchRow k="readGrokUsage" label="Read Grok plan usage" /><SwitchRow k="readCursorUsage" label="Read Cursor plan usage" />
-          <SwitchRow k="readAgyUsage" label="Read Antigravity plan usage" /><SwitchRow k="readKimiUsage" label="Read Kimi plan usage" />
-        </Section>
-        <Section name="Models and setup">
-          <SwitchRow k="showLocalModels" /><GrokClaudeSetupRow />
-        </Section>
+      <AdvancedFold keys={missingKeys}>
+        {missing.length > 0 ? (
+          <Section name={`Not installed (${missing.length})`} bare>{missing.map((c) => <div key={c.id}>{c.node}</div>)}</Section>
+        ) : null}
+        <Section name={AGENT_FEATURES.title} bare><CapabilityTable /></Section>
+        <RetiredAccountFolders />
         <PickerScopeSettings />
         <PlacedLabs home="profiles" name="Codex" />
         <PathOnlyCard spec={DSH_SPEC} title="DeepSeek Harness" version={ver('dsh')} />
@@ -165,9 +156,8 @@ function Body({ tick, onChanged }: { tick: number; onChanged(): void }) {
 }
 
 /**
- * Accounts & CLIs (ticket 1165, lane L2): one card per CLI with its accounts inside (Claude, Gemini, Grok, Cursor, Antigravity), then More CLIs (Kimi, OpenCode),
- * then one closed Advanced fold: DeepSeek Harness · Share setup · Reset saved keys. The head has "Detect all" and "Add account". Each card's ⋯ has Detect,
- * Set path… and Forget remembered choices…; usage reading is a switch in the card (Grok, Cursor, Antigravity). Usage numbers are on Activity.
+ * Agents: one card per agent with its switch and accounts inside; its path and own settings behind the card's More. The head has "Detect all",
+ * "Add account" and "Add agent". Behind More settings: agents not installed, what works with each, the model picker, shared setup.
  */
 export function Accounts() {
   const [nonce, setNonce] = useState(0);

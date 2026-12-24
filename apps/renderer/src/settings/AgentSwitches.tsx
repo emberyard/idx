@@ -1,7 +1,8 @@
-import { AGENT_CHOICE_LABEL, AGENT_PRESENCE, SWITCHABLE_AGENTS, agentSwitchedOff } from '#config';
+import { AGENT_CHOICE_LABEL, AGENT_PRESENCE, CODEX_CLI, SWITCHABLE_AGENTS, agentSwitchedOff } from '#config';
 import { createContext, type ReactNode, useContext, useMemo, useState } from 'react';
 import type { Profile } from '../host/rpc';
 import { useActions, useIdx } from '../store/context';
+import { setLab, useLabsStore } from '../store/labs';
 import { kindInfo } from '../store/profiles';
 import { Switch, toast, Tooltip } from '../ui';
 import { useHostSettings } from './row';
@@ -30,6 +31,8 @@ export function AgentSwitchesProvider({ children }: { children: ReactNode }) {
   const host = useHostSettings();
   const actions = useActions();
   const profiles = useIdx((s) => s.profiles);
+  // The host also counts Codex as off while its old Labs switch is Off, so this card is that switch too.
+  const codexLabOff = useLabsStore((s) => (s.snapshot?.features ?? []).some((f) => f.id === CODEX_CLI.labId && f.state === 'off'));
   const [, setSaving] = useState(0);
   const value = useMemo<Switches>(() => {
     const off = (host.data?.agentsOff ?? []) as string[];
@@ -40,12 +43,13 @@ export function AgentSwitchesProvider({ children }: { children: ReactNode }) {
       if (on && agent === 'kimi' && host.data?.kimiEnabled === false) patch.kimiEnabled = true;
       if (on && agent === 'opencode' && host.data?.opencodeEnabled === false) patch.opencodeEnabled = true;
       if (!on && lastOneOff(profiles, off, agent)) toast({ title: AGENT_PRESENCE.lastOff(nameOf(agent)), tone: 'warning' });
+      if (on && agent === 'codex' && codexLabOff) await setLab({ id: CODEX_CLI.labId, state: 'on' });
       await host.patch(patch as never);
       await actions.refreshProfiles();
       setSaving((n) => n + 1);
     };
-    return { agents: switchableAgents(profiles), ready: host.ready, isOff: (a) => agentSwitchedOff(host.data, a), set: (a, on) => { void save(a, on); } };
-  }, [host, actions, profiles]);
+    return { agents: switchableAgents(profiles), ready: host.ready, isOff: (a) => agentSwitchedOff(host.data, a) || (a === 'codex' && codexLabOff), set: (a, on) => { void save(a, on); } };
+  }, [host, actions, profiles, codexLabOff]);
   return <SwitchesContext.Provider value={value}>{children}</SwitchesContext.Provider>;
 }
 

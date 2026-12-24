@@ -8,7 +8,6 @@ import { MemoryRow } from '../MemoryRow';
 import { AdvancedFold, Sections } from '../row';
 import { SharedInstructions } from '../SharedInstructions';
 import { WorkingRules } from '../WorkingRules';
-import { advancedCount } from './count';
 
 /** The sections behind the fold: a link that names one opens it. */
 const ADVANCED = [SHARED_INSTRUCTIONS.section, 'Notes for agents', LESSONS.copy.title] as const;
@@ -23,7 +22,7 @@ export function Rules() {
     <Sections>
       <WorkingRules scope={scope} onScope={setScope} />
       <MemoryRow />
-      <AdvancedFold count={advancedCount('rules')} sections={ADVANCED}>
+      <AdvancedFold>
         <SharedInstructions />
         <IntelSettings />
         <LessonsRow />

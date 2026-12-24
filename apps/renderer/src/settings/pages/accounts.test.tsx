@@ -107,7 +107,7 @@ describe('added agents on the accounts page', () => {
     await waitFor(() => expect(calls(client, 'account.create')).toEqual([{ method: 'account.create', params: { kind: 'codex-home', label: 'Work' } }]));
     await user.click(screen.getByRole('button', { name: 'Add agent' }));
     expect(await screen.findByRole('dialog', { name: 'Add agent' })).toBeInTheDocument();
-    await user.click(await screen.findByRole('button', { name: /^Advanced/ }));
+    await user.click(await screen.findByRole('button', { name: 'More settings' }));
     expect(await screen.findByText(ACP_ISOLATION.dsh)).toBeInTheDocument();
   });
 });
@@ -256,7 +256,7 @@ describe('IDX-1165 Detect all', () => {
 describe('IDX-1165 the card Grok More and the Advanced fold', () => {
   it('Advanced: DeepSeek Harness path, Share setup; Reset saved keys only when the store is sealed', async () => {
     const { user } = setup({ 'secrets.status': () => ({ state: 'unavailable', message: 'No keychain', sealed: true, keyRequested: false }) as never });
-    await user.click(await screen.findByRole('button', { name: /^Advanced/ }));
+    await user.click(await screen.findByRole('button', { name: 'More settings' }));
     expect(await screen.findByRole('region', { name: 'DeepSeek Harness' })).toBeInTheDocument();
     expect(screen.getByRole('region', { name: 'Share setup' })).toBeInTheDocument();
     expect(await screen.findByRole('button', { name: 'Reset saved keys…' })).toHaveAttribute('data-setting-action', 'action:resetSavedKeys');
@@ -268,7 +268,7 @@ describe('IDX-1183 Accounts & agents', () => {
     const { user } = setup();
     await screen.findByRole('region', { name: 'Claude' });
     await settle();
-    await user.click(await screen.findByRole('button', { name: /^Advanced/ }));
+    await user.click(await screen.findByRole('button', { name: 'More settings' }));
     await settle();
     for (const [card, mark] of [['kimi', 'kimi'], ['opencode', 'opencode'], ['dsh', 'dsh'], ['claude', 'claude']] as const) {
       expect(document.querySelector(`[data-cli-card="${card}"] header [data-brand-icon="${mark}"]`), card).not.toBeNull();
