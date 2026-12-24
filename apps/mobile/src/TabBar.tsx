@@ -4,14 +4,14 @@ import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import { useAttentionCount } from './attention';
 import { Icon, Press, T, type IconName } from './kit';
+import type { TabId } from './lastTab';
 import { back, go, useApp } from './store';
 import { CHROME_SCALE, HAIRLINE, HIT, SPACE, TYPE, useTheme } from './theme';
 import { useKeyboardUp } from './ui';
 
-type TabId = (typeof PHONE_V2.tabs)[number]['id'];
-const ICON: Readonly<Record<TabId, IconName>> = { inbox: 'inbox', projects: 'folder', settings: 'gear' };
+const ICON: Readonly<Record<TabId, IconName>> = { chats: 'chats', inbox: 'inbox', settings: 'gear' };
 
-/** ticket 1929: Inbox, Projects, Settings at the foot of the three top pages. The Inbox stays at the bottom of the stack; the other two stand on it, one at a time. */
+/** Ticket 1942: Chats, Inbox, Settings at the foot of the three top pages. The Inbox stays at the bottom of the stack; the other two stand on it, one at a time. */
 export function TabBar({ on }: { on: TabId }) {
   const { c } = useTheme();
   const bottom = useContext(SafeAreaInsetsContext)?.bottom ?? 0;

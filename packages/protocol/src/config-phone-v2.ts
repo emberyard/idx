@@ -37,8 +37,8 @@ export const PHONE_V2 = {
   labId: 'phone.v2' as const satisfies PhoneLabShipped,
   /** Bottom tabs, in order. `testID` is `tab-<id>` (Maestro flows rely on it). */
   tabs: [
+    { id: 'chats', label: 'Chats' },
     { id: 'inbox', label: 'Inbox' },
-    { id: 'projects', label: 'Projects' },
     { id: 'settings', label: 'Settings' },
   ] as const,
   /** iOS tab bar content height, before the home-indicator inset. The icon sits above the label. */
@@ -69,6 +69,8 @@ export const PHONE_V2 = {
   doneMax: 8,
   /** The Done section covers this long (the Mac's own "today" is a calendar day; a phone shows the last 24 hours). */
   doneWindowMs: 24 * 60 * 60_000,
+  /** Ticket 1942: chats under Recent on the Chats tab. */
+  recentMax: 8,
   /** Activity: events listed, newest first. */
   activityMax: 60,
   /** Search: the host searches message TEXT (an FTS index of user and assistant messages; never tool output). Chat titles and project names are matched on the phone from the lists it already holds. */
@@ -124,9 +126,11 @@ export const PHONE_V2 = {
     /** Phone v2 Settings section names (the rest of its words are in PHONE_REMOTE.v2.settings and PHONE_NATIVE.settings). */
     settingsSections: { mac: 'Mac', notifications: 'Notifications' },
     soon: 'This tab is coming in the next update.',
+    /** The Chats tab's two groups. */
+    chats: { recent: 'Recent', projects: 'Projects' },
     projects: {
-      title: 'Projects', filterPlaceholder: 'Filter projects', pinned: 'Pinned', all: 'All, by last activity', empty: 'No projects yet.', noMatch: 'No project matches.',
-      quiet: 'Quiet', needs: (n: number) => (n === 1 ? '1 needs you' : `${n} need you`), running: (n: number) => `${n} running`, newChat: 'New chat', chats: 'Chats', noChats: 'No chats in this project yet.',
+      filterPlaceholder: 'Filter projects', empty: 'No projects yet.', noMatch: 'No project matches.',
+      needs: (n: number) => (n === 1 ? '1 needs you' : `${n} need you`), newChat: 'New chat', chats: 'Chats', noChats: 'No chats in this project yet.',
       branch: 'Branch', branchNone: 'Not a git folder, or the Mac has not read it yet.', unsaved: (dirty: number | null, unpushed: number | null) => [
         dirty ? `${dirty} changed file${dirty === 1 ? '' : 's'}` : null, unpushed ? `${unpushed} commit${unpushed === 1 ? '' : 's'} not pushed` : null].filter(Boolean).join(' · ') || 'Nothing unsaved',
       worktrees: 'The Mac does not report worktrees to the phone yet.', results: 'Recent results', noResults: 'Nothing finished here lately.', resultsEmpty: 'Finished chats appear here.', back: 'Projects',
