@@ -1,4 +1,4 @@
-import { Bot, Plus, SquareTerminal, X } from 'lucide-react';
+import { Plus, SquareTerminal, X } from 'lucide-react';
 import { useRegisterPopOut } from './panelPopOut';
 import type { View } from '../host/rpc';
 import { poppedElsewhere, projectLabel } from '../store/selectors';
@@ -24,10 +24,13 @@ import type { Actions } from '../store/actions';
 import { rovingTab } from '../ui/tablist';
 import { usePrefs } from '../theme/prefs';
 import { terminalLabels } from './terminalLabels';
-import { GroupTabs, useCloseGroupWhenEmpty } from './GroupSlot';
+import { GroupTabs, useCloseGroupWhenEmpty, useGroup } from './GroupSlot';
 
 /** ticket 541: the newest "Show" request this window has applied (a panel mounted later does not jump to an old one). */
 let appliedSelect = 0;
+/** ticket 1899: the pane widths (px) from which the tools join the tab row, as icons and then with their words. */
+const HEADER_TOOLS_MIN = 360;
+const HEADER_WORDS_MIN = 512;
 
 type OpenSpec = ComponentProps<typeof TerminalView>['open'];
 
@@ -124,6 +127,21 @@ export function TerminalPanel({ projectId }: { projectId: string }) {
   // ticket 76: many terminals = the first few as tabs (the current one always among them) and the rest in "N more".
   const strip = splitTabs(tabs.map((tab, i) => ({ id: tab.id, tab, i })), current, LIST_CAPS.tabStrip);
 
+  // ticket 1899: the terminal's tools sit at the right of the tab row; a narrow pane keeps them on a strip of their own, so the tabs are not squeezed.
+  const inGroup = useGroup() !== null;
+  const [width, setWidth] = useState(0);
+  const boxRef = useRef<HTMLDivElement>(null);
+  const hasTabs = tabs.length > 0 && !!current;
+  useEffect(() => {
+    const el = boxRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return undefined;
+    const ro = new ResizeObserver(() => setWidth(el.clientWidth));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [hasTabs]);
+  const place = !inGroup || width < HEADER_TOOLS_MIN ? 'strip' : width < HEADER_WORDS_MIN ? 'header-icons' : 'header';
+  const tools = currentTab && !popped[currentTab.id] ? <TerminalToolbar terminalId={currentTab.id} ready place={place} /> : null;
+
   if (tabs.length === 0 || !current) {
     return (
       <>
@@ -141,7 +159,7 @@ export function TerminalPanel({ projectId }: { projectId: string }) {
     );
   }
   return (
-    <div className="flex min-h-0 flex-1 flex-col" data-tab-close-scope={tabClose.scope}>
+    <div ref={boxRef} className="flex min-h-0 flex-1 flex-col" data-tab-close-scope={tabClose.scope}>
       <GroupTabs>
         <div role="tablist" aria-label="Terminals" className="flex min-w-0 items-center gap-1 overflow-x-auto" {...tabClose.stripProps}
           onKeyDown={(e) => {
@@ -163,15 +181,9 @@ export function TerminalPanel({ projectId }: { projectId: string }) {
         <TabOverflowMenu label="More terminals" tabs={strip.overflow.map(({ id, i }) => ({ id, label: labels[i] ?? '' }))} onSelect={setActive} />
         {tabClose.more}
         <Tooltip label="New terminal tab"><IconButton label="New terminal tab" size="sm" variant="quiet" onClick={() => void actions.openTerminal()}><Plus /></IconButton></Tooltip>
+        {place !== 'strip' ? tools : null}
       </GroupTabs>
-      <div className="flex items-center gap-1 overflow-x-auto px-2 py-1">
-        {/* ticket 115: one click: a Claude chat running the real CLI, in the chat column (⌥⌘T). */}
-        <Tooltip label={PANEL_EMPTY.terminal.claude} keys={keysFor('claude.terminal')}>
-          <IconButton label={PANEL_EMPTY.terminal.claude} size="xs" variant="quiet" onClick={() => void actions.startClaudeTerminal()}><Bot /></IconButton>
-        </Tooltip>
-        {/* ticket 1247 r2: ONE control row: the terminal's own Find, Redraw and Copy… sit at the right of its tab row, not on a second strip. */}
-        <div className="min-w-0 flex-1">{currentTab && !popped[currentTab.id] ? <TerminalToolbar terminalId={currentTab.id} ready /> : null}</div>
-      </div>
+      {place === 'strip' && tools ? <div className="px-2 py-1">{tools}</div> : null}
       {tabClose.overlay}
       <div className="relative min-h-0 flex-1">
         {tabs.map((t) => {

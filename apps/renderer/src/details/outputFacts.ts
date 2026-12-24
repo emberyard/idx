@@ -20,20 +20,38 @@ const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1).trim
 const SKIP = DETAILS.failingLineSkip.map((src) => new RegExp(src, 'i'));
 const restatesExit = (line: string): boolean => SKIP.some((re) => re.test(line));
 
+/** ticket 1899: a Python traceback's first line says only that there is one; the error is the line after its indented body. */
+const TRACE_HEADER = /^Traceback \(most recent call last\):\s*$/;
+
 /**
- * The first line that says why something failed, trimmed and cut for a chip; null when none does. ticket 405: a bare "Exit code 1", an npm
- * wrapper line or a runner banner/tally never wins over a real error line; one of them is returned only when nothing else says why.
+ * Where the first line that says why something failed is, or -1. ticket 405: a bare "Exit code 1", an npm wrapper line or a runner
+ * banner/tally never wins over a real error line; a traceback's header and body do not either. One of those is chosen only when nothing
+ * else says why.
  */
-export function firstFailingLine(text: string | null | undefined): string | null {
-  let fallback: string | null = null;
-  for (const raw of (text ?? '').split('\n')) {
+export function firstFailingIndex(lines: readonly string[]): number {
+  let fallback = -1;
+  let inTrace = false;
+  for (let i = 0; i < lines.length; i++) {
+    const raw = lines[i]!;
+    if (TRACE_HEADER.test(raw)) { inTrace = true; if (fallback < 0) fallback = i; continue; }
+    if (inTrace) {
+      if (raw.trim() === '' || /^\s/.test(raw)) continue;
+      inTrace = false;
+    }
     if (!isFailingLine(raw)) continue;
-    const line = raw.replace(/\s+/g, ' ').trim();
+    const line = raw.trim();
     if (!line) continue;
-    if (!restatesExit(line)) return clip(line, DETAILS.failingLineMaxChars);
-    fallback ??= clip(line, DETAILS.failingLineMaxChars);
+    if (!restatesExit(line.replace(/\s+/g, ' '))) return i;
+    if (fallback < 0) fallback = i;
   }
   return fallback;
+}
+
+/** That line, trimmed and cut for a chip; null when none does. */
+export function firstFailingLine(text: string | null | undefined): string | null {
+  const lines = (text ?? '').split('\n');
+  const i = firstFailingIndex(lines);
+  return i < 0 ? null : clip(lines[i]!.replace(/\s+/g, ' ').trim(), DETAILS.failingLineMaxChars);
 }
 
 export interface OutputFacts { lines: number; chars: number; exit: number | null; failing: string | null; failed: boolean }
