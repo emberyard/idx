@@ -96,6 +96,13 @@ function ChatScreen({ id, at, conn }: { id: string; at?: { id: string; ts: numbe
     if (!online || !failedMark || covered) return;
     void conn.call('attention.dismiss', { sessionId: id }).then(() => useApp.setState((x) => ({ attention: afterOpen(x.attention, id) })), () => undefined);
   }, [conn, id, online, failedMark, covered]);
+  // ticket 1918: looking at a finished reply only clears its unread mark, here and on the Mac. It stays to review.
+  const unseen = useApp((x) => x.attention.some((a) => a.sessionId === id && a.kind === 'done' && !a.seen));
+  const marksSeen = compat !== null && has(compat, 'attention.seen');
+  useEffect(() => {
+    if (!online || !unseen || !marksSeen || covered) return;
+    void conn.call('attention.seen', { sessionId: id }).catch(() => undefined);
+  }, [conn, id, online, unseen, marksSeen, covered]);
   // An unread result in front is the one being judged, however it was opened: it stays in To review and the bar shows. Leaving the chat ends that.
   const [asResult] = useState(() => doneAt !== null && at === undefined);
   useEffect(() => {
