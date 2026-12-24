@@ -1,6 +1,6 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { FlatList, Keyboard, StyleSheet, useWindowDimensions, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
-import { chatRows, pxFromEnd, repairReplays, sticksToEnd, threadItems, toolCardsOf, type ChatRow, type ChatState, type Connection, type OutgoingMessage, type ThreadItem } from '@idx/phone-core';
+import { chatRows, has, mainRows, pxFromEnd, repairReplays, sticksToEnd, threadItems, toolCardsOf, type ChatRow, type ChatState, type Connection, type OutgoingMessage, type ThreadItem } from '@idx/phone-core';
 import { PHONE_CHAT } from '@idx/protocol/config-phone-chat';
 import { PHONE_WORK } from '@idx/protocol/config-phone-work';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
@@ -11,7 +11,7 @@ import { draftOf, setDraft } from '../drafts';
 import { decisionScroll } from '../screens/decisionScroll';
 import { sendMessage, useOutgoing } from '../sender';
 import { useApp } from '../store';
-import { HIT, MAX_SCALE, SPACE, TYPE } from '../theme';
+import { HIT, MAX_SCALE, SPACE, TYPE, useTheme } from '../theme';
 import { reportMeasure } from '../truncation';
 import { EmptyState, Loader, Skeleton, TextButton } from '../kit';
 import { echoesStopError } from '@idx/protocol/config';
@@ -84,7 +84,12 @@ export function usePacedChat(id: string): ChatState | undefined {
   return chat;
 }
 
+/** How long the message a search hit led to stays marked, and how long the list gets to draw it before it is asked again. */
+const MARK_MS = 2600;
+const FIND_AGAIN_MS = 80;
+
 export interface ChatThreadProps {
+  /** A search hit: the thread opens at this message. */ at?: { id: string; ts: number } | undefined;
   id: string; conn: Connection; load: ChatLoad; online: boolean; working: boolean; stopping: boolean;
   /** The run ended in an error and nothing runs now. */ failed: boolean; retrying: boolean;
   onRetry: () => void; onAskFix: () => void; onStop: () => void;
@@ -102,11 +107,12 @@ export interface ChatThreadProps {
  * there); a finished result opens at his request, with the verdict card and the start of the answer under it (ticket 1904). It follows new
  * text only while the reader is at the end, asks for older messages before the top is reached, and draws only the rows that changed.
  */
-export const ChatThread = memo(function ChatThread({ id, conn, load, online, working, stopping, failed, retrying, onRetry, onAskFix, onStop, first, more, keyboardUp, result, resultRead, asResult, settled, over, onError, onEditOutgoing }: ChatThreadProps) {
+export const ChatThread = memo(function ChatThread({ id, at, conn, load, online, working, stopping, failed, retrying, onRetry, onAskFix, onStop, first, more, keyboardUp, result, resultRead, asResult, settled, over, onError, onEditOutgoing }: ChatThreadProps) {
+  const { c } = useTheme();
   const chat = usePacedChat(id);
   const outgoing = useOutgoing(id);
   const raw = chat?.messages ?? NO_MESSAGES;
-  const messages = useMemo(() => repairReplays(raw).messages, [raw]);
+  const messages = useMemo(() => mainRows(repairReplays(raw).messages), [raw]);
   const cards = useMemo(() => toolCardsOf(messages), [messages]);
   const streaming = chat?.streaming ?? NO_STREAMS;
   const items = useMemo(() => threadItems(messages, cards, [], false), [messages, cards]);
@@ -320,6 +326,47 @@ export const ChatThread = memo(function ChatThread({ id, conn, load, online, wor
     goToEnd(true);
   }, [newest, goToEnd]);
 
+  // ---- A search hit (ticket 1920): older pages are read until the message is there, then the thread stands at it and marks it ------
+  const seeking = useRef(at !== undefined);
+  const found = useRef(-1);
+  /** The oldest row when a page was last asked for: one that failed is not asked again in a loop. */
+  const askedFrom = useRef<string | undefined>(undefined);
+  const [marked, setMarked] = useState<string | null>(null);
+  useEffect(() => {
+    if (!at || !seeking.current || !whole || rows.length === 0 || load.state === 'cached' || load.state === 'loading') return undefined;
+    const i = messages.findIndex((m) => m.id === at.id);
+    if (i < 0 && load.hasEarlier && (messages[0]?.ts ?? 0) >= at.ts) {
+      if (online && !load.loadingEarlier && askedFrom.current !== messages[0]?.id) { askedFrom.current = messages[0]?.id; void load.loadEarlier().catch(() => undefined); }
+      return undefined;
+    }
+    // Its own row, else (steps folded into a line, say) the nearest one before it.
+    let index = -1;
+    for (let k = i; k >= 0 && index < 0; k -= 1) { const key = messages[k]!.id; index = data.findIndex((r) => r.key === key || r.key.startsWith(`${key}:`)); }
+    if (index < 0) return undefined;
+    const t = setTimeout(() => {
+      seeking.current = false;
+      stick.current = false;
+      dragged.current = true;
+      setAway(true);
+      setMarked(data[index]!.key);
+      found.current = index;
+      list.current?.scrollToIndex({ index, animated: false, viewPosition: 0.2 });
+    }, FIND_AGAIN_MS);
+    return () => clearTimeout(t);
+  }, [at, whole, rows, data, messages, load, online]);
+  useEffect(() => {
+    if (marked === null) return undefined;
+    const t = setTimeout(() => setMarked(null), MARK_MS);
+    return () => clearTimeout(t);
+  }, [marked]);
+  /** A row far from what is drawn: the list goes near it first, then to it. */
+  const findAgain = useCallback((f: { index: number; averageItemLength: number }) => {
+    if (f.index !== found.current) return;
+    found.current = -1; // once
+    list.current?.scrollToOffset({ offset: f.index * f.averageItemLength, animated: false });
+    setTimeout(() => list.current?.scrollToIndex({ index: f.index, animated: false, viewPosition: 0.2 }), FIND_AGAIN_MS);
+  }, []);
+
   // ---- Older messages -----------------------------------------------------------------------------------------------------------
   const loadNow = useRef(load);
   loadNow.current = load;
@@ -332,6 +379,8 @@ export const ChatThread = memo(function ChatThread({ id, conn, load, online, wor
     void l.loadEarlier().then((added) => { if (added) quietUntil.current = 0; }, () => undefined);
   }, []);
   useEffect(() => { if (whole && online) older(); }, [whole, online, load.hasEarlier, older]);
+  // A page that is all helpers' rows draws nothing, so no scroll can ask for the one before it.
+  useEffect(() => { if (!hasRows && raw.length > 0 && online) older(); }, [hasRows, raw, online, load.hasEarlier, older]);
 
   const onScroll = useCallback((e: NativeSyntheticEvent<NativeScrollEvent>) => {
     const n = e.nativeEvent;
@@ -421,6 +470,10 @@ export const ChatThread = memo(function ChatThread({ id, conn, load, online, wor
   }, [conn, id, onError]);
   const edit = useCallback((item: UserItem) => { void drop(item.key).then((ok) => { if (ok) addToDraft(id, item.text); }); }, [drop, id]);
   const remove = useCallback((key: string) => { void drop(key); }, [drop]);
+  // Ticket 1920: a current Mac sends the pictures it holds itself; an older one would send the words without them.
+  const pictureResume = useApp((x) => x.compat !== null && has(x.compat, 'paused.pictures'));
+  const withPictures = useRef(pictureResume);
+  withPictures.current = pictureResume;
   const resume = useCallback((keys: readonly string[]) => {
     if (dropBusy.current) return;
     dropBusy.current = true;
@@ -430,7 +483,7 @@ export const ChatThread = memo(function ChatThread({ id, conn, load, online, wor
       try {
         for (const key of keys) {
           const m = messagesNow.current.find((x) => x.id === key);
-          if (!m || m.parts.some((p) => p.type === 'image')) return;
+          if (!m || (!withPictures.current && m.parts.some((p) => p.type === 'image'))) return;
           const text = m.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n').trim();
           const input = { text, resume: true, ...(m.clientId ? { clientId: m.clientId } : {}) };
           await conn.call('session.send', { id, input: input as { text: string } });
@@ -447,7 +500,7 @@ export const ChatThread = memo(function ChatThread({ id, conn, load, online, wor
   const pausedOn = useMemo<PausedActions>(() => ({ resume, edit, remove }), [resume, edit, remove]);
   const pausedKeys = useMemo(() => items.flatMap((x) => (x.kind === 'user' && x.paused ? [x.key] : [])), [items]);
   const off = dropping || !online;
-  const paused = useMemo(() => ({ on: pausedOn, off, keys: pausedKeys }), [pausedOn, off, pausedKeys]);
+  const paused = useMemo(() => ({ on: pausedOn, off, keys: pausedKeys, pictures: pictureResume }), [pausedOn, off, pausedKeys, pictureResume]);
   // A waiting message he sent "now" is drawn once, as the one on its way.
   const waiting = useMemo(() => { const over = new Set(mine.flatMap((m) => (m.replaces ? [m.replaces.id] : []))); return items.filter((x): x is UserItem => x.kind === 'user' && !!x.queued && !x.paused && !over.has(x.key)); }, [items, mine]);
   const sendNow = useCallback((item: UserItem) => {
@@ -488,7 +541,8 @@ export const ChatThread = memo(function ChatThread({ id, conn, load, online, wor
   const renderItem = useCallback(({ item }: { item: Drawn }) => (item.kind === 'verdict' ? <Verdict id={id} conn={conn} result={verdict} brief={brief} />
     : asResult && item.key === beforeAsk ? <View style={st.beforeAsk}><ThreadRow row={item} fresh={false} /></View>
     : asResult && item.key === askKey ? <FoldedAsk><ThreadRow row={item} /></FoldedAsk>
-    : <ThreadRow row={item} fresh={freshNow.current.has(item.key)} />), [id, conn, verdict, brief, asResult, askKey, beforeAsk]);
+    : item.key === marked ? <View style={{ backgroundColor: c.fill }} testID="found-message"><ThreadRow row={item} fresh={false} /></View>
+    : <ThreadRow row={item} fresh={freshNow.current.has(item.key)} />), [id, conn, verdict, brief, asResult, askKey, beforeAsk, marked, c]);
   const nothing = !hasRows && !hasOther;
   const slow = useLater(nothing && load.state === 'loading', C.skeleton.afterMs);
   const bar = <WalkBar id={id} conn={conn} first={first} asking={keyboardUp || (gone && landed)} onReview={review} working={working} stopping={stopping} onStop={onStop} messages={messages} cards={live} />;
@@ -498,10 +552,10 @@ export const ChatThread = memo(function ChatThread({ id, conn, load, online, wor
   return (
     <PausedCtx.Provider value={paused}>
       <View style={s.fill}><View style={st.clip}>
-        <FlatList ref={list} style={[s.fill, hasRows && !landed ? st.hidden : null]} data={data} keyExtractor={keyOf} renderItem={renderItem} extraData={fresh}
+        <FlatList ref={list} style={[s.fill, hasRows && !landed ? st.hidden : null]} data={data} keyExtractor={keyOf} renderItem={renderItem} extraData={marked ?? fresh}
           ListHeaderComponent={load.hasEarlier && whole ? <View style={st.older}>{load.loadingEarlier ? <Loader testID="chat-older" /> : null}</View> : undefined}
           ListFooterComponent={footer} contentContainerStyle={st.thread} keyboardDismissMode="interactive" keyboardShouldPersistTaps="handled" testID="chat-thread"
-          maintainVisibleContentPosition={KEEP_PLACE} onScrollToIndexFailed={noop}
+          maintainVisibleContentPosition={KEEP_PLACE} onScrollToIndexFailed={findAgain}
           initialNumToRender={C.openRows} maxToRenderPerBatch={LIST_BATCH} updateCellsBatchingPeriod={LIST_BATCH_MS} windowSize={LIST_WINDOW}
           {...held} onScrollToTop={onTop} onScroll={onScroll} scrollEventThrottle={32} onLayout={onLayout} onContentSizeChange={onContentSizeChange} />
         {nothing && slow ? <View style={st.bones} pointerEvents="none"><Skeleton testID="chat-loading" rows={C.skeleton.rows} /></View> : null}
@@ -526,7 +580,6 @@ function plainRow(row: ChatRow): ChatRow {
   plained.set(row, plain);
   return plain;
 }
-const noop = (): void => undefined;
 
 /** His request above a result: a long one (a dictated page) shows its start, so the verdict under it is on the first screen. */
 function FoldedAsk({ children }: { children: ReactNode }) {

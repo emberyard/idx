@@ -64,6 +64,7 @@ export function latestResult(sessionId: string, messages: readonly Message[]): R
   let files: FileChange[] = [];
   for (let i = messages.length - 1; i >= 0; i -= 1) {
     const m = messages[i]!;
+    if (m.parentToolUseId !== undefined) continue;
     if (m.role === 'user' && !m.queued) break;
     // The host sends a turn's summary (worked, files changed) as its own system message after the answer.
     if (m.role !== 'assistant' && m.role !== 'system') continue;

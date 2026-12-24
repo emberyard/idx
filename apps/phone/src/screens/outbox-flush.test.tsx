@@ -1,118 +1,83 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Project, Session } from '@idx/protocol/schemas';
+import { SEND_LATENCY } from '@idx/protocol/config';
+import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
 import { ConnContext } from '../app';
 import type { Connection } from '../connection';
-import { enqueue, readOutbox, writeOutbox } from '../outbox';
+import { openOutbox, sendQueue } from '../outbox';
 import { ChatScreen } from './Chat';
 import { NO_SAFETY, usePhone } from '../store';
-import { usePrs } from '../ship';
 
-/**
- * IDX-1196: the outbox flush must not write back the queue it closed over.
- * A send for the head can still be in flight when a later message is queued (the Mac dropped offline).
- */
+/** Ticket 1920: the web page sends through the shared queue: nothing twice, nothing lost, nothing old by itself. */
 const project = { id: 'p1', name: 'idx', path: '/work/idx', kind: 'folder' } as unknown as Project;
 const session = { id: 's1', projectId: 'p1', profileId: 'a', kind: 'claude', title: 'Outbox', status: 'idle', createdAt: 1, updatedAt: 1, lastEventAt: 1, pinned: false, archived: false } as Session;
 
-function deferred() {
-  let resolve!: (value: unknown) => void;
-  let reject!: (reason: unknown) => void;
-  const promise = new Promise((res, rej) => { resolve = res; reject = rej; });
-  return { promise, resolve, reject };
-}
-
-function seedOnline() {
-  writeOutbox({ s1: ['a'] });
+function seed(conn: 'online' | 'offline') {
   usePhone.setState({
-    conn: 'online', projects: [project], sessions: { s1: session }, attention: [], snoozes: [], profiles: [],
+    conn, projects: [project], sessions: { s1: session }, attention: [], snoozes: [], profiles: [],
     chats: { s1: { messages: [], pending: [], streaming: {}, loaded: true } }, safety: NO_SAFETY, results: {}, waiting: {},
   });
 }
-
-/** The flush's submit holds `sending`, so the composer button will not take another message. Same write as send() when offline. */
-function queueOffline(text: string) {
-  const box = screen.getByTestId('composer');
-  fireEvent.change(box, { target: { value: text } });
-  const btn = screen.queryByTestId('send') as HTMLButtonElement | null;
-  if (btn && !btn.disabled) {
-    fireEvent.click(btn);
-    return;
-  }
-  const next = enqueue(readOutbox(), 's1', text);
-  writeOutbox(next);
-}
+const mount = (send: (p: unknown) => Promise<unknown>) => {
+  const call = vi.fn(async (m: string, p: unknown) => (m === 'session.send' ? send(p) : m === 'session.messages' ? { messages: [], pendingPermissions: [] } : null));
+  render(<ConnContext.Provider value={{ call } as unknown as Connection}><ChatScreen id="s1" /></ConnContext.Provider>);
+  return () => call.mock.calls.filter(([m]) => m === 'session.send').map(([, p]) => (p as { input: { text: string; clientId: string } }).input);
+};
+const type = (text: string) => { fireEvent.change(screen.getByTestId('composer'), { target: { value: text } }); fireEvent.click(screen.getByTestId('send')); };
 
 afterEach(() => {
   cleanup();
-  writeOutbox({});
-  usePrs.setState({ byChat: {}, fixSentAt: {} });
-  usePhone.setState({ conn: 'connecting', projects: [], sessions: {}, attention: [], snoozes: [], profiles: [], chats: {}, safety: NO_SAFETY, results: {}, waiting: {} });
+  window.localStorage.clear();
+  openOutbox();
+  usePhone.setState({ conn: 'connecting', sessions: {}, chats: {} });
 });
 
-describe('outbox flush', () => {
-  let gate: ReturnType<typeof deferred>;
-  let call: ReturnType<typeof vi.fn>;
-
-  beforeEach(() => {
-    gate = deferred();
-    call = vi.fn(async (method: string) => {
-      if (method === 'session.send') return gate.promise;
-      if (method === 'session.messages') return { messages: [], pendingPermissions: [] };
-      return null;
-    });
+describe('web phone send queue', () => {
+  it('a cut socket is not a refusal: the message waits and goes again under the same id', async () => {
+    seed('online');
+    let cut = true;
+    const sends = mount(async () => { if (cut) { cut = false; throw new RpcError(RpcErrorCode.Closed, 'Connection closed'); } return {}; });
+    type('a');
+    await waitFor(() => expect(screen.getByTestId('composer-queued')).toBeInTheDocument());
+    expect(screen.queryByTestId('send-retry')).toBeNull();
+    await act(async () => { sendQueue.kick(); });
+    expect(sends()).toHaveLength(2);
+    expect(sends()[1]!.clientId).toBe(sends()[0]!.clientId);
   });
 
-  const renderChat = () => render(<ConnContext.Provider value={{ call } as unknown as Connection}><ChatScreen id="s1" /></ConnContext.Provider>);
-  const sends = () => call.mock.calls.filter(([method]) => method === 'session.send');
-
-  it('keeps a message queued while the head send was in flight', async () => {
-    seedOnline();
-    renderChat();
-    await waitFor(() => expect(call).toHaveBeenCalledWith('session.send', { id: 's1', input: { text: 'a', clientId: expect.any(String) } }));
-    act(() => { usePhone.setState({ conn: 'offline' }); });
-    expect(screen.getByTestId('composer-offline')).toBeInTheDocument();
-    queueOffline('b');
-    expect(readOutbox().s1).toEqual(['a', 'b']);
-    expect(sends()).toHaveLength(1);
-    await act(async () => { gate.resolve({}); });
-    expect(readOutbox().s1).toEqual(['b']);
-    expect(sends()).toHaveLength(1);
+  it('a refused message stays on this phone with Retry, also after a reload', async () => {
+    seed('online');
+    mount(async () => { throw new RpcError(RpcErrorCode.InvalidParams, 'no'); });
+    type('b');
+    expect(await screen.findByTestId('send-retry')).toBeInTheDocument();
+    openOutbox();
+    expect(sendQueue.items().map((m) => [m.text, m.state])).toEqual([['b', 'failed']]);
   });
 
-  it('does not wipe newer items when the sent text is no longer queued', async () => {
-    seedOnline();
-    renderChat();
-    await waitFor(() => expect(sends()).toHaveLength(1));
-    act(() => { usePhone.setState({ conn: 'offline' }); });
-    writeOutbox({ s1: ['b'] });
-    await act(async () => { gate.resolve({}); });
-    expect(readOutbox().s1).toEqual(['b']);
+  it('a message of the old list waits for a tap, then goes once', async () => {
+    window.localStorage.setItem(PHONE_WEB.outbox.key, JSON.stringify({ s1: ['old words'] }));
+    openOutbox();
+    seed('online');
+    const sends = mount(async () => ({}));
+    expect(await screen.findByTestId('send-retry')).toBeInTheDocument();
+    expect(sends()).toHaveLength(0);
+    await act(async () => { fireEvent.click(screen.getByTestId('send-retry')); });
+    expect(sends()).toHaveLength(1);
+    expect(window.localStorage.getItem(PHONE_WEB.outbox.key)).toBeNull();
   });
 
-  it('shows a non-reachability error, moves the refused item out of the queue and keeps it with Retry (ticket 1818)', async () => {
-    seedOnline();
-    renderChat();
-    await waitFor(() => expect(sends()).toHaveLength(1));
-    await act(async () => { gate.reject(new RpcError(RpcErrorCode.InvalidParams, 'no')); });
-    expect(await screen.findByRole('alert')).toHaveTextContent('no');
-    expect(readOutbox().s1 ?? []).toEqual([]);
-    expect(screen.getByTestId('send-retry')).toBeInTheDocument();
-    await act(async () => { await new Promise((r) => setTimeout(r, 30)); });
-    expect(sends()).toHaveLength(1);
-    expect(screen.getByRole('alert')).toHaveTextContent('no');
-  });
-
-  it('keeps a reachability failure queued and does not show that error', async () => {
-    seedOnline();
-    renderChat();
-    await waitFor(() => expect(sends()).toHaveLength(1));
-    await act(async () => { gate.reject(new Error('offline')); });
-    await act(async () => { await new Promise((r) => setTimeout(r, 30)); });
-    expect(screen.queryByRole('alert')).toBeNull();
-    expect(readOutbox().s1).toEqual(['a']);
-    expect(sends()).toHaveLength(1);
-    expect(screen.getByTestId('composer-queued')).toBeInTheDocument();
+  it('typed while the Mac is away, sent when it is back; not by itself after the limit', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      seed('offline');
+      const sends = mount(async () => ({}));
+      act(() => { sendQueue.add('s1', { text: 'later' }); });
+      vi.setSystemTime(Date.now() + SEND_LATENCY.resendAheadMs);
+      await act(async () => { usePhone.setState({ conn: 'online' }); });
+      expect(sends()).toHaveLength(0);
+      expect(screen.getByTestId('send-retry')).toBeInTheDocument();
+    } finally { vi.useRealTimers(); }
   });
 });

@@ -1,19 +1,19 @@
 import { useMemo, useSyncExternalStore } from 'react';
 import { attentionLoad, failingCheckIds, inboxV2Of, type NeedsYouFacts } from '@idx/phone-core';
-import { outboxVersion, readFailedSends, subscribeOutbox } from './outbox';
+import { sendQueue } from './outbox';
 import { usePrs } from './ship';
 import { usePhone } from './store';
 
 /** One place that builds the facts behind the Inbox heading and the tab badge. */
 export function useNeedsFacts(): NeedsYouFacts {
-  const version = useSyncExternalStore(subscribeOutbox, outboxVersion);
+  const outgoing = useSyncExternalStore(sendQueue.subscribe, sendQueue.items);
   const conn = usePhone((s) => s.conn);
   const prs = usePrs((s) => s.byChat);
   return useMemo((): NeedsYouFacts => ({
     failingChecks: failingCheckIds(prs),
-    failedSends: new Set(readFailedSends()),
+    failedSends: new Set(outgoing.flatMap((m) => (m.state === 'failed' ? [m.chatId] : []))),
     macOffline: conn === 'offline',
-  }), [prs, conn, version]);
+  }), [prs, conn, outgoing]);
 }
 
 export function useAttentionLoad(): ReturnType<typeof attentionLoad> {
