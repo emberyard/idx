@@ -3,6 +3,7 @@ import { ReviewBar } from '../work/ReviewBar';
 import { useReviewLanding } from '../work/useReviewLanding';
 import { FactsCard } from '../chat/FactsCard';
 import { cardRoomVars, useCardShown } from '../chat/useCardShown';
+import { asideChunk, quoteChunk } from './lazySurfaces';
 import { useCalmScreen, useCalmSeen } from '../store/calmScreen';
 import { useElementWidth } from '../lib/useElementWidth';
 import { FOLDER_DROP, RENDERER } from '#config';
@@ -72,9 +73,9 @@ import { useMasterHere } from '../master/useMaster';
 import { mayMoveFocus } from '../ui/focusPolicy';
 
 /** ticket 1887: loaded on the first side question. */
-const AsideCard = lazy(() => import('../aside/AsideCard'));
+const AsideCard = lazy(asideChunk.page((m) => m.default));
 /** Loaded with the first chat that shows text: nothing to quote before that, and the first window's script has a size budget. */
-const QuoteSelection = lazy(() => import('../chat/QuoteSelection').then((m) => ({ default: m.QuoteSelection })));
+const QuoteSelection = lazy(quoteChunk.page((m) => m.QuoteSelection));
 
 /** Ticket 1901: this view renders on every streamed token; the card reads the store itself and skips it. */
 const FactsCardMemo = memo(FactsCard);
