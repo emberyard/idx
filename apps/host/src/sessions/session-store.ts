@@ -98,7 +98,7 @@ interface PermissionRow {
 
 /** Optional driver-contract detail stored in `permissions.meta`. */
 const PERMISSION_META_KEYS = [
-  'toolUseId', 'title', 'description', 'displayName', 'blockedPath', 'decisionReason', 'allowAlways', 'defaultToNo', 'isQuestion', 'elicitation', 'autoModeUnchecked',
+  'toolUseId', 'title', 'description', 'displayName', 'blockedPath', 'decisionReason', 'allowAlways', 'defaultToNo', 'isQuestion', 'elicitation', 'autoModeUnchecked', 'worker',
 ] as const satisfies ReadonlyArray<keyof Permission>;
 type PermissionMeta = Partial<Pick<Permission, (typeof PERMISSION_META_KEYS)[number]>>;
 

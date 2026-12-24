@@ -232,7 +232,7 @@ export function ApprovalCard({ permission, variant, active, enter: enterProp = f
         </div>
       ) : (
         <>
-          {variant === 'full' ? <FrameHead tier={tier} title={title} hint={riskChipHint} who={agent} /> : <>{rowLine}<p data-headline className="mt-1 min-w-0 card-title">{title}</p></>}
+          {variant === 'full' ? <FrameHead tier={tier} title={title} hint={riskChipHint} who={APPROVAL_CARD.copy.asker(agent, permission.worker)} /> : <>{rowLine}<p data-headline className="mt-1 min-w-0 card-title">{title}</p></>}
           {variant === 'full' && note ? <p data-note className="mt-1 type-ui text-muted-foreground">{note}</p> : null}
           {reasonLine}
           {state === 'confirm' ? <p data-testid="approval-confirm" role="status" className="mt-3 text-sm font-medium text-foreground">{APPROVAL_FLOW.copy.confirmTitle}</p> : null}
@@ -270,7 +270,7 @@ function RowHead({ permission, now, showProject, extra = null }: { permission: P
       {showProject && project ? <><span aria-hidden className="text-muted-foreground">·</span><Truncate text={project} className="max-w-1/3 text-muted-foreground" /></> : null}
       <span aria-hidden className="text-muted-foreground">·</span>
       {session ? <CliMark session={session} /> : null}
-      <Truncate text={session ? sessionLabel(session) : NEEDS_YOU.label} className="flex-1 text-muted-foreground" />
+      <Truncate text={session ? `${sessionLabel(session)}${permission.worker ? ` · ${permission.worker}` : ''}` : NEEDS_YOU.label} className="flex-1 text-muted-foreground" />
       {extra}
       <time data-reveal-rest="" data-testid="approval-row-age" className="shrink-0 tabular-nums text-muted-foreground transition-quick">{formatAge(waited)}</time>
     </div>

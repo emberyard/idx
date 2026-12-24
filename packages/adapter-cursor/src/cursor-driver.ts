@@ -287,6 +287,7 @@ export class CursorAcpDriver implements SessionDriver {
     if (!conn) return
     this.#stopping = true
     this.#cancelPending()
+    if (this.#turn) this.#closeOpen(this.#turn) // the reply so far is kept: after this only the stored rows remain
     this.#teardown()
     conn.kill('SIGTERM')
     const t = setTimeout(() => conn.kill('SIGKILL'), CURSOR_CLI.killGraceMs)

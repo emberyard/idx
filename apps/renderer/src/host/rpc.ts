@@ -116,6 +116,8 @@ export interface RendererLayout {
   drawerTerminals?: Record<string, string>;
   /** Polish A: the window has no tabs (it is on Home) but is open: restore it after ⌘Q. */
   emptyHome?: true;
+  /** ticket 1921: something other than the chat is in front (Settings, Home…): no chat is being looked at. */
+  otherView?: true;
   /** ticket 66: sidebar expansion, Quick chats section, projects home sort and filter. */
   nav?: { expanded: string[]; quickOpen: boolean; quickAll: boolean; homeSort: 'recent' | 'name' | 'status'; homeFilter: string };
   /** ticket 697: the places this window opened, for Back / Forward. */
@@ -296,7 +298,7 @@ export interface RpcMap {
   'context.pack': { params: { chatId: string; before?: string; toProfileId?: string }; result: ForkPack };
   /** Continue this chat in another agent. Resumes that agent's own session when it can, and returns the pack and pictures for the next message. */
   'session.handover': {
-    params: { fromChatId: string; profileId: string; kind: 'claude' | 'codex' | 'gemini' | 'grok' | 'cursor' | 'kimi' | 'opencode' | 'dsh' | 'acp'; model?: string; permissionMode?: PermissionMode; chatOptions?: ChatOptions; asPicked?: boolean };
+    params: { fromChatId: string; profileId: string; kind: 'claude' | 'codex' | 'gemini' | 'grok' | 'cursor' | 'kimi' | 'opencode' | 'dsh' | 'acp'; model?: string; permissionMode?: PermissionMode; chatOptions?: ChatOptions; asPicked?: boolean; replaces?: boolean };
     result: { session: Session; pack: ForkPack; images: string[]; resumed: boolean; fallback: string | null };
   };
   'context.linkFork': { params: { parentId: string; childId: string }; result: { ok: true } };

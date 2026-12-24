@@ -88,8 +88,20 @@ describe('IDX-1883 one notice per message the person sent', () => {
     expect(c.w.sent).toHaveLength(1);
   });
 
-  it('seen before it was told, stopped or failed: nothing', () => {
-    for (const end of [(c: ReturnType<typeof world>) => c.open(), (c: ReturnType<typeof world>) => c.f.forget('s1'), (c: ReturnType<typeof world>) => c.status('error')]) {
+  it('a failed turn says nothing, and the debt is paid when the work is carried on (ticket 1921)', () => {
+    const c = world();
+    c.send();
+    c.status('working');
+    c.status('error');
+    c.run(QUIET);
+    expect(c.w.sent).toEqual([]);
+    c.turn();
+    c.run(QUIET);
+    expect(c.w.sent).toEqual(['Done the thing.']);
+  });
+
+  it('seen before it was told or stopped: nothing', () => {
+    for (const end of [(c: ReturnType<typeof world>) => c.open(), (c: ReturnType<typeof world>) => c.f.forget('s1')]) {
       const c = world();
       c.send();
       c.turn();
