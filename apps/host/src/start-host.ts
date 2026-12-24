@@ -20,7 +20,7 @@ import { ProjectMemory } from './search/project-memory.js';
 import { startRpcServer, type RpcClientInfo, type RpcServer } from '@idx/protocol/rpc/server';
 import { AttentionService } from './attention/attention-service.js';
 import { ClaudeCliService, fileRemembered, realRun } from './claude/cli-service.js';
-import type { HostDeps, Log } from './context.js';
+import { logDebug, type HostDeps, type Log } from './context.js';
 import { migrations, openDatabase, type Db } from './db/database.js';
 import { clearAck, clearProblem, recordVersionSchema } from './db/recovery-files.js';
 import { DiskWatch, type DiskNotice } from './health/disk-watch.js';
@@ -529,7 +529,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   const watchOpt = options.loopWatch ?? !process.env.VITEST;
   const loopWatch: LoopWatch | null = watchOpt === false
     ? null
-    : startLoopWatch(join(paths.logs, OBSERVABILITY.log.hostFile), { onError: (err) => { log('the stall watch could not start', err); }, ...(typeof watchOpt === 'object' ? watchOpt : {}) });
+    : startLoopWatch(join(paths.logs, OBSERVABILITY.log.hostFile), { onError: (err) => { log('the stall watch could not start', err); }, onPauses: (line) => { logDebug(log, line); }, ...(typeof watchOpt === 'object' ? watchOpt : {}) });
   // IDX-1670: every timer callback is a named section too, so a stall inside a timer names the timer (it read "no named task" before).
   const unnameTimers = loopWatch ? nameTimers(loopWatch) : null;
   try {
