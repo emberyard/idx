@@ -302,21 +302,39 @@ const UNIT_MS: ReadonlyArray<readonly [RegExp, number]> = [
 const DURATION = /(?:(?:~|≈|about|around|roughly|approximately|approx\.?|under|up to)\s*)?(\d+(?:\.\d+)?)(?:\s*(?:-|–|—|to)\s*(\d+(?:\.\d+)?))?\s*(hours?|hrs?|h|minutes?|mins?|m|seconds?|secs?|s)\b/i;
 
 /**
- * IDX-693: the first "Expected …" line of a reply ("Expected: about 8 minutes of agent time", "**Expected this turn:** 3–4 min") and the
- * first duration in it. Only a line that starts with "Expected" counts, so "I expected 3 files" is never read as a time. Null when there
- * is none.
+ * IDX-693: the reply's "Expected: …" estimate line ("Expected: about 8 minutes of agent time", "**Expected this turn:** 3–4 min") and its
+ * duration. Null when there is none (see `findExpectation` for what counts).
  */
 export function parseExpectation(text: string): Expectation | null {
   return findExpectation(text)?.exp ?? null;
 }
 
+/** ticket 1925: the estimate's own label, with its colon ("Expected:", "Expected this turn:", "Expected time:"). */
+const LABEL = /^expected(?:\s+(?:this\s+(?:turn|reply)|time|duration))?\s*[:：]\s*/i;
+/** What may follow the time and still leave the line an estimate: nothing, punctuation, or "of agent time". */
+const AFTER = /^\s*(?:$|[,.;(—–]|of\s)/i;
+/** The estimate is said before starting, so it is looked for this many lines into a reply (and on its last line). */
+const EARLY_LINES = 5;
+
+/**
+ * ticket 1925: only a line that is nothing but the estimate, outside code, near the start or at the very end. "Expected: the page loads in
+ * under 2 seconds" or "Expected 10 min, took 40 min" are part of the answer and stay.
+ */
 function findExpectation(text: string): { index: number; exp: Expectation } | null {
   const lines = text.split('\n');
+  const last = lines.findLastIndex((l) => l.trim() !== '');
+  let fenced = false;
+  let said = 0;
   for (let index = 0; index < lines.length; index++) {
-    const line = lines[index]!.replace(/^[\s>*_#-]+/, '');
-    if (!/^expected\b/i.test(line)) continue;
-    const m = DURATION.exec(line);
-    if (!m) continue;
+    if (/^\s*(?:```|~~~)/.test(lines[index]!)) { fenced = !fenced; said++; continue; }
+    if (lines[index]!.trim() !== '') said++;
+    if (fenced || (said > EARLY_LINES && index !== last)) continue;
+    const line = lines[index]!.replace(/\*\*|__/g, '').replace(/^[\s>*_#-]+/, '');
+    const label = LABEL.exec(line);
+    if (!label) continue;
+    const rest = line.slice(label[0].length);
+    const m = DURATION.exec(rest);
+    if (!m || m.index !== 0 || !AFTER.test(rest.slice(m[0].length)) || /\b(?:actual|actually|took)\b/i.test(rest)) continue;
     const unit = UNIT_MS.find(([re]) => re.test(m[3]!))?.[1] ?? 0;
     const a = Number(m[1]) * unit;
     const b = m[2] !== undefined ? Number(m[2]) * unit : a;

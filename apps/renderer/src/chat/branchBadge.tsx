@@ -13,6 +13,7 @@ export interface Badge {
   ahead: number | null;
   behind: number | null;
   copy: boolean;
+  folder?: string | undefined;
 }
 
 const wanted = new Set<string>();
@@ -30,7 +31,7 @@ function publish(): void {
 function sameBadge(a: Badge | null, b: Badge | null): boolean {
   if (a === b) return true;
   if (!a || !b) return false;
-  return a.branch === b.branch && a.worktree === b.worktree && a.dirty === b.dirty && a.ahead === b.ahead && a.behind === b.behind && a.copy === b.copy;
+  return a.branch === b.branch && a.worktree === b.worktree && a.dirty === b.dirty && a.ahead === b.ahead && a.behind === b.behind && a.copy === b.copy && a.folder === b.folder;
 }
 
 /** One poll for every badge on screen. The interval reads the client that is mounted now, and stops when the last badge leaves. */
@@ -71,16 +72,18 @@ function usePoller(client: ReturnType<typeof useClient>): void {
 }
 
 /** `watch` false (ticket 1915: a sidebar row nobody is pointing at) keeps the last reading and asks for nothing. */
-export function useBranchBadge(sessionId: string, watch = true): Badge | null {
+export function useBranchBadge(sessionId: string | null, watch = true): Badge | null {
   const client = useClient();
-  const [badge, setBadge] = useState<Badge | null>(cache.get(sessionId) ?? null);
+  const read = () => (sessionId ? cache.get(sessionId) ?? null : null);
+  const [badge, setBadge] = useState<Badge | null>(read);
   useEffect(() => {
-    const hear = () => setBadge(cache.get(sessionId) ?? null);
+    const hear = () => setBadge(read());
+    hear();
     listeners.add(hear);
     return () => { listeners.delete(hear); };
   }, [sessionId]);
   useEffect(() => {
-    if (!watch) return;
+    if (!watch || !sessionId) return;
     wanted.add(sessionId);
     tick();
     return () => { wanted.delete(sessionId); };

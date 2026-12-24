@@ -104,10 +104,20 @@ describe('HostSupervisor', () => {
       waitForLock: async (pid) => (pid === undefined ? null : { pid, port: 4000 + pid }),
     });
     const started = sup.start();
-    await vi.advanceTimersByTimeAsync(5_000);
+    await vi.advanceTimersByTimeAsync(10_000);
     await expect(started).resolves.toEqual({ port: 4100, token: 'mine' });
     expect(ping).not.toHaveBeenCalled();
     expect(children).toHaveLength(1);
+  });
+
+  it('ticket 1926: a busy IDX host that misses the first proof is asked again, not replaced', async () => {
+    let asked = 0;
+    const killPid = vi.fn();
+    const { sup } = setup({ hostToken: () => 'mine', proveHost: async () => ++asked > 2, readLock: async () => ({ pid: 42, port: 4200 }), isPidAlive: (pid) => pid === 42, killPid });
+    const done = sup.start();
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(await done).toMatchObject({ port: 4200 });
+    expect(killPid).not.toHaveBeenCalled();
   });
 
   it('IDX-1411: no proveHost wired means no adoption with this desktop\'s own token', async () => {
@@ -125,7 +135,7 @@ describe('HostSupervisor', () => {
     const proveHost = vi.fn(async (port: number) => port !== 4200);
     const { sup } = setup({ hostToken: () => 'mine', proveHost, readLock: staleOnce({ pid: 42, port: 4200, token: 'legacy' }), isPidAlive: (pid) => (pid === 42 ? alive : false), killPid, ping, waitForLock: async (pid) => (pid === undefined ? null : { pid, port: 4000 + pid }) });
     const started = sup.start();
-    await vi.advanceTimersByTimeAsync(5_000);
+    await vi.advanceTimersByTimeAsync(10_000);
     await expect(started).resolves.toEqual({ port: 4100, token: 'mine' });
     expect(killPid).toHaveBeenCalledWith(42, 'SIGTERM');
     expect(proveHost).toHaveBeenCalledWith(4200, 42, 'mine');

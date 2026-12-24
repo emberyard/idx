@@ -2,6 +2,8 @@
  * ticket 1918: what counts as a passed check. A command's exit code says how its LAST step ended, so a check that is piped (`test | tail`), followed
  * by `;`, `||` or `&`, never proves anything; a call with no result, one cut off and one sent to the background are not finished. Rules only. Pure.
  */
+import { SNAPSHOTS } from './config.js';
+
 export type CheckState = 'passed' | 'failed' | 'unfinished' | 'unknown' | 'stale';
 
 export interface ShellRun {
@@ -73,5 +75,34 @@ export function judgeRun(run: ShellRun, isCheck: (step: string) => boolean): Arr
       : !trusted(i) || elsewhere(i) ? 'unknown'
         : run.stale === true ? 'stale' : failed ? 'failed' : 'passed';
     return { state, ok, step: all[i]!.text, together: failed && known.length > 1 && known.includes(i) };
+  });
+}
+
+/** A stored row, as far as its shell calls go. */
+export interface RunRow { parts: ReadonlyArray<{ type: string; [k: string]: unknown }>; ts: number }
+
+/** A chat's shell calls in order: what each one's result said, whether it ran in the background, and whether an edit call succeeded after it. */
+export function runsFromRows(rows: readonly RunRow[]): Array<ShellRun & { resultTs: number | null }> {
+  const calls: Array<{ id: string; command: string; background: boolean }> = [];
+  const edits = new Set<string>();
+  const results = new Map<string, { failed: boolean; output: string; ts: number; at: number }>();
+  let lastEdit = -1;
+  let at = 0;
+  for (const row of rows) {
+    for (const p of row.parts) {
+      at += 1;
+      if (p.type === 'tool_use' && typeof p.id === 'string') {
+        const input = p.input as { command?: unknown; run_in_background?: unknown } | null | undefined;
+        if (SNAPSHOTS.editTools.includes(String(p.name))) edits.add(p.id);
+        else if (input && typeof input === 'object' && typeof input.command === 'string' && input.command.trim() !== '') calls.push({ id: p.id, command: input.command, background: input.run_in_background === true });
+      } else if (p.type === 'tool_result' && typeof p.id === 'string' && p.streaming !== true) {
+        results.set(p.id, { failed: p.isError === true, output: typeof p.output === 'string' ? p.output : '', ts: row.ts, at });
+        if (edits.has(p.id) && p.isError !== true) lastEdit = at;
+      }
+    }
+  }
+  return calls.map((c) => {
+    const r = results.get(c.id);
+    return { command: c.command, background: c.background, result: r ? { failed: r.failed, output: r.output } : null, stale: r !== undefined && lastEdit > r.at, resultTs: r ? r.ts : null };
   });
 }

@@ -2,6 +2,8 @@
  * ticket 1877: words and sizes of the calmer main screen (Labs ▸ Calmer screen, ships On): one card for a chat's facts, one line per
  * finished turn, titles-first sidebar, a small message box. With the switch Off the screen is as it was.
  */
+import { PRODUCT_NAME } from './config.js';
+
 const count = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
 
 export const CALM_SCREEN = {
@@ -53,6 +55,13 @@ export const CALM_SCREEN = {
     notDone: 'Not done',
     /** ticket 1918: a check that ran and proves nothing now, and a change nothing checked. */
     noCheck: 'No check ran',
+    /** ticket 1918: the one result block under a finished answer. */
+    filesChanged: (n: number): string => count(n, 'file changed', 'files changed'),
+    seeChanges: 'See changes',
+    undo: 'Undo',
+    askToFix: 'Ask to fix',
+    askToFixHelp: 'Writes it in the box. Nothing is sent.',
+    fixText: (names: string): string => `${names} failed in your last run. Fix the cause, then run it again.`,
     editedAfter: 'Edited after checks',
     checkUnproven: (name: string, state: 'unfinished' | 'unknown' | 'stale'): string => (state === 'unfinished' ? `${name} not finished` : state === 'unknown' ? `${name}: result not known` : `${name}: edited after checks`),
     fewer: 'Show fewer',

@@ -494,13 +494,33 @@ export class RestartService {
     return this.p.store.listMessages(sessionId, { limit: RESTART_RESUME.transcriptTailRows });
   }
 
+  /** Everything that keeps the app from carrying this chat on by itself (null = it does): the one rule for the next start and for `preview`. */
+  private blocked(s: Session, loopPassed = false, launches?: readonly number[]): RestartHeld | null {
+    return restartAbility(s, { antigravity: this.p.isAntigravity(s) }).held
+      ?? (this.p.meteredQuiet(s) ? 'metered' : this.heldFor(s, loopPassed, launches) ?? (this.p.atLimit?.(s) ? 'limit' : null));
+  }
+
+  /**
+   * ticket 1926: what a restart now would do with each chat that is working, so the restart question promises only what will happen:
+   * `carries` = by itself; `tab` = a Claude terminal chat, when its tab is shown; `stops` = not by itself.
+   */
+  preview(): Array<{ sessionId: string; after: 'carries' | 'tab' | 'stops' }> {
+    const now = this.p.now();
+    const launches = noteLaunch(this.launches, now); // the start after this restart counts too
+    return this.p.store.listSessions({ includeArchived: false }).filter((s) => s.status === 'working' && s.kind !== 'shell').map((s) => {
+      const cut = { ...s, restartInterrupt: { at: now, was: 'working' as const, last: now } };
+      const stops = this.blocked(cut, false, launches) !== null || this.p.agentGone?.(s) === true;
+      return { sessionId: s.id, after: stops ? 'stops' : s.handoff ? 'tab' : 'carries' };
+    });
+  }
+
   /** Why this chat is not carried on by itself (null = it may be). Same rules for the chat view and a Claude terminal. */
-  private heldFor(s: Session, loopPassed = false): RestartHeld | null {
+  private heldFor(s: Session, loopPassed = false, launches: readonly number[] = this.launches): RestartHeld | null {
     const run = this.run(s.id);
     const messages = this.recent(s.id);
     return heldReason({
       on: autoContinueOn(this.p.settings(), s.projectId), session: s, now: this.p.now(), stopped: stoppedByUser(messages) || this.p.store.ledgerGet(`${RESTART_RESUME.ledger.stopPrefix}${s.id}`) !== undefined,
-      appLoop: !loopPassed && crashLoop(this.launches), run, progress: run ? progressSince(messages, run.since) : false,
+      appLoop: !loopPassed && crashLoop(launches), run, progress: run ? progressSince(messages, run.since) : false,
     });
   }
 
@@ -582,9 +602,7 @@ export class RestartService {
       // Ticket 1916: only servers or watchers were cut: waking the agent at every update would cost tokens for nothing. Continue stays.
       if (!s.restartInterrupt || s.restartInterrupt.was !== 'working' || s.restartInterrupt.endless || s.kind === 'shell') continue;
       if (opts.only !== undefined && s.restartInterrupt.held !== opts.only) continue; // the stable re-check looks only at the chats the loop rule held
-      const ability = restartAbility(s, { antigravity: this.p.isAntigravity(s) });
-      if (ability.held) { this.hold(s, ability.held); continue; }
-      const held = this.p.meteredQuiet(s) ? 'metered' : this.heldFor(s, opts.loopPassed === true) ?? (this.p.atLimit?.(s) ? 'limit' : null);
+      const held = this.blocked(s, opts.loopPassed === true);
       if (held) {
         this.hold(s, held);
         if (held === 'app-loop' && opts.loopPassed !== true) loopHeld = true;

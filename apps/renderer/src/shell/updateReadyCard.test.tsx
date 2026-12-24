@@ -29,7 +29,9 @@ function setup(state: Record<string, unknown>, list: Session[] = [], settings: R
   vi.mocked(p.update.getStatus).mockResolvedValue({ state: 'ready', version });
   vi.mocked(p.update.onStatus).mockImplementation(() => () => {});
   vi.mocked(p.update.install).mockResolvedValue(undefined);
-  const host = createFakeHost({ 'session.list': () => list, 'settings.get': (() => settings) as never, ...(running ? { 'running.list': running as never } : {}) });
+  const host = createFakeHost({ 'session.list': () => list, 'settings.get': (() => settings) as never,
+    // ticket 1926: the host says which working chats carry on.
+    'restart.preview': (() => ({ chats: list.map((s) => ({ sessionId: s.id, after: settings.autoContinueInterrupted === false ? 'stops' : 'carries' })), commands: [] })) as never, ...(running ? { 'running.list': running as never } : {}) });
   const ui = renderWithIdx(<><UpdateProgress /><UpdateButton /><RestartSheet /></>, { client: host, state: state as never });
   return { p, ui };
 }
