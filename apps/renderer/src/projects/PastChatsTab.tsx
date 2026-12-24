@@ -1,5 +1,5 @@
 import { RECALL, RECALL_CLI_NAMES, RECALL_CLIS, type RecallCliId } from '#config';
-import { ChevronDown, ChevronLeft, Copy, Ellipsis, Folder, FolderPlus, History, Search } from 'lucide-react';
+import { ChevronDown, ChevronLeft, Copy, Folder, FolderPlus, History, Search } from 'lucide-react';
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { RecallFolder, RecallHit, RecallStatus } from '../host/rpc';
 import { cn } from '../lib/cn';
@@ -12,6 +12,7 @@ import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { isListedProject, projectLabel } from '../store/selectors';
 import { Badge, Button, DropdownMenu, EmptyState, IconButton, SearchField, Segmented, SkeletonList, Switch, toast, Tooltip, Truncate, type MenuEntry, VirtualList } from '../ui';
 import { CliMark } from '../ui/CliMark';
+import { MoreIcon } from '../ui/icons';
 
 const P = RECALL.page;
 type CliFilter = 'all' | RecallCliId;
@@ -77,7 +78,7 @@ function Row({ hit, now, projects, projectByFolder, onResume, onRead, inFolder =
         })()}
         <Button size="sm" variant="ghost" data-testid="past-chat-read" aria-label={`${P.read}: ${hit.title}`} onClick={() => onRead(hit)}>{P.read}</Button>
         {menu.length > 0 ? (
-          <DropdownMenu label={P.more} align="end" entries={menu} trigger={(p) => <IconButton {...p} label={`${P.more}: ${hit.title}`} size="sm" variant="quiet"><Ellipsis /></IconButton>} />
+          <DropdownMenu label={P.more} align="end" entries={menu} trigger={(p) => <IconButton {...p} label={`${P.more}: ${hit.title}`} size="sm" variant="quiet"><MoreIcon /></IconButton>} />
         ) : <span aria-hidden className="size-control-sm shrink-0" />}
       </div>
     </div>
@@ -127,7 +128,7 @@ function FolderGroup({ group, now, projects, projectByFolder, onResume, onRead, 
         ) : null}
         {!project && group.folder && !group.missing ? (
           <DropdownMenu label={P.folderMenu} align="end" entries={[{ kind: 'item', id: 'add-project', label: P.addAsProject, icon: FolderPlus, onSelect: () => onAdd(group.folder) } as MenuEntry]}
-            trigger={(p) => <IconButton {...p} label={`${P.folderMenu}: ${name}`} size="sm" variant="quiet" data-testid="past-folder-menu"><Ellipsis /></IconButton>} />
+            trigger={(p) => <IconButton {...p} label={`${P.folderMenu}: ${name}`} size="sm" variant="quiet" data-testid="past-folder-menu"><MoreIcon /></IconButton>} />
         ) : null}
       </header>
       <div role="list" aria-label={name} className="flex flex-col px-1">
@@ -285,7 +286,7 @@ export function PastChatsTab() {
   const unreadable = status?.unreadable ?? [];
   let body: ReactNode;
   if (off) {
-    body = <EmptyState variant="page" icon={History} title={P.off} action={<Button size="sm" data-testid="past-chats-turn-on" onClick={() => void turnOn()}>{P.turnOn}</Button>} />;
+    body = <EmptyState variant="page" icon={History} title={P.off} action={<Button variant="primary" size="sm" data-testid="past-chats-turn-on" onClick={() => void turnOn()}>{P.turnOn}</Button>} />;
   } else if (grouped && phase === 'ready' && groups.length > 0) {
     body = (
       <div role="list" aria-label={P.folderList} data-testid="past-folders" className="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-2">

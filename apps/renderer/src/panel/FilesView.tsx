@@ -1,7 +1,7 @@
 import { ACTION_COPY, FILES_PANEL, FOLDS, LAYOUT, PANES } from '#config';
 import { useChatScope } from '../store/chatScope';
 import { withTimeout } from '../lib/withTimeout';
-import { ChevronRight, FolderTree, MoreHorizontal, Search } from 'lucide-react';
+import { ChevronRight, FolderTree, Search } from 'lucide-react';
 import { useRegisterPopOut } from './panelPopOut';
 import { poppedElsewhere } from '../store/selectors';
 import { PoppedOutStub } from '../views/PoppedOutStub';
@@ -35,6 +35,7 @@ import type { GitFileState } from '#config';
 import { usePaneStore } from '../panes/paneStore';
 import { treeWant } from './filesFit';
 import { useResync, useCatchUp } from '../store/resync';
+import { MoreIcon } from '../ui/icons';
 
 /** Ticket 1786: the filter's last listing per project, reused for FILES_PANEL.scanReuseMs unless a file changed (or a Try again asked for a new one). */
 type Scan = { entries: FileNode[]; truncated: boolean; limit?: 'entries' | 'time' | undefined; timedOut?: boolean };
@@ -415,7 +416,7 @@ export function FilesView({ projectId }: { projectId: string }) {
           ) : null}
           <div ref={optionsAnchor} className="shrink-0">
             <Tooltip label={FILES_PANEL.copy.menuLabel}>
-              <IconButton label={FILES_PANEL.copy.menuLabel} size="sm" variant="quiet" data-testid="files-options" aria-haspopup="menu" aria-expanded={optionsOpen} onClick={() => setOptionsOpen((o) => !o)}><MoreHorizontal /></IconButton>
+              <IconButton label={FILES_PANEL.copy.menuLabel} size="sm" variant="quiet" data-testid="files-options" aria-haspopup="menu" aria-expanded={optionsOpen} onClick={() => setOptionsOpen((o) => !o)}><MoreIcon /></IconButton>
             </Tooltip>
           </div>
           <DropdownMenu label={FILES_PANEL.copy.menuLabel} anchorRef={optionsAnchor} open={optionsOpen} onOpenChange={setOptionsOpen}

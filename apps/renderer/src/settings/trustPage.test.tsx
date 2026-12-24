@@ -61,7 +61,7 @@ describe('IDX-1165 Trust: layout only', () => {
     await openList(user, 'held');
     for (const el of document.querySelectorAll('[data-held-category]')) expect(el.getAttribute('data-held-choice')).toBe('notify');
     await openList(user, 'away');
-    expect(within(row('rememberModeChoice')).getByRole('tab', { name: 'Last used' })).toHaveAttribute('aria-selected', 'true');
+    expect(within(row('rememberModeChoice')).getByRole('radio', { name: 'Last used' })).toHaveAttribute('aria-checked', 'true');
     expect(within(row('approvalTimeoutSec')).getByRole('button', { name: /Allow safe requests after: Never/ })).toBeInTheDocument();
     expect(within(row('approvalAwayMinutes')).getByRole('button', { name: /Answer questions for me: Wait/ })).toBeInTheDocument();
     expect(within(row('approvalCautionWhenAway')).getByRole('switch')).not.toBeChecked();
@@ -71,9 +71,9 @@ describe('IDX-1165 Trust: layout only', () => {
   it('New chats start in: Ask first and Last used write the same prefs as before', async () => {
     const { user } = mount();
     await settle();
-    await user.click(within(row('rememberModeChoice')).getByRole('tab', { name: 'Ask first' }));
+    await user.click(within(row('rememberModeChoice')).getByRole('radio', { name: 'Ask first' }));
     expect(usePrefs.getState()).toMatchObject({ rememberModeChoice: false, defaultMode: 'ask', alwaysBypass: false });
-    await user.click(within(row('rememberModeChoice')).getByRole('tab', { name: 'Last used' }));
+    await user.click(within(row('rememberModeChoice')).getByRole('radio', { name: 'Last used' }));
     expect(usePrefs.getState()).toMatchObject({ rememberModeChoice: true, alwaysBypass: false });
   });
 

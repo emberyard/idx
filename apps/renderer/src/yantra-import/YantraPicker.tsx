@@ -137,7 +137,7 @@ function Picker({ onDone }: { onDone(): void }) {
           <Check checked={openAfter} onChange={(e) => setOpenAfter(e.target.checked)} />{C.openAfter}
         </label>
         <Button variant="secondary" onClick={onDone}>Cancel</Button>
-        <Button disabled={picked.size === 0 || busy} onClick={() => void add()}>{picked.size > 0 ? `Add ${picked.size}` : 'Add'}</Button>
+        <Button variant="primary" disabled={picked.size === 0 || busy} onClick={() => void add()}>{picked.size > 0 ? `Add ${picked.size}` : 'Add'}</Button>
       </div>
     </div>
   );

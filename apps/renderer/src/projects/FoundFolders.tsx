@@ -1,6 +1,6 @@
 import { FOUND_CLI_NAMES, FOUND_FOLDERS, type FoundCli } from '@idx/protocol/config-found-folders';
 import { PROJECT_CARDS } from '@idx/protocol/config-project-cards';
-import { ChevronDown, ChevronRight, Ellipsis, FolderOpen, FolderPlus, RefreshCw } from 'lucide-react';
+import { ChevronDown, ChevronRight, FolderOpen, FolderPlus } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { FoundFolder, FoundListResult } from '../host/rpc';
 import { preload } from '../host/preload';
@@ -15,6 +15,7 @@ import { FoundFoldersDetail } from '../settings/labExtras';
 import { aboutLine, metaLine, unsavedWhy } from './cards';
 import { shortPath } from '../browse/Browser';
 import { useCatchUp } from '../store/resync';
+import { MoreIcon, RetryIcon } from '../ui/icons';
 
 const C = FOUND_FOLDERS.copy;
 
@@ -83,7 +84,7 @@ function Row({ COL, f, now, open, toggle, onAdd, onIgnore, onIgnoreParent }: { C
         </Tooltip>
         <DropdownMenu label="Found folder actions" align="end" open={menu} onOpenChange={setMenu}
           entries={menu ? [{ kind: 'item', id: 'ignore-parent', label: C.ignoreParent, onSelect: onIgnoreParent }] : []}
-          trigger={(p) => <IconButton {...p} label={`Found folder actions: ${name}`} size="xs" variant="quiet" data-found-menu={f.path}><Ellipsis /></IconButton>} />
+          trigger={(p) => <IconButton {...p} label={`Found folder actions: ${name}`} size="xs" variant="quiet" data-found-menu={f.path}><MoreIcon /></IconButton>} />
       </div>
     </div>
   );
@@ -168,7 +169,7 @@ export function FoundFoldersPanel({ onCount, compact = false }: { onCount?: (n: 
           </span>
         ) : null}
         {/* One state at a time: while it looks, the status says so (and the spinner); the button is there when it is not. */}
-        {s.running ? null : <Button size="xs" variant="secondary" data-found-scan onClick={() => void run(() => client.call('found.scan', {}))}><RefreshCw aria-hidden />{C.scanNow}</Button>}
+        {s.running ? null : <Button size="xs" variant="secondary" data-found-scan onClick={() => void run(() => client.call('found.scan', {}))}><RetryIcon aria-hidden />{C.scanNow}</Button>}
       </div>
       <FoundFoldersDetail />
       {s.partial ? <p role="status" data-found-partial className="px-4 pt-2 text-xs text-muted-foreground">{C.partial}</p> : null}

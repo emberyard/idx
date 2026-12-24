@@ -1,5 +1,5 @@
 import { NIGHTLY_CHANNEL, UPDATE_CENTRE, UPDATE_READY, UPDATE_RESTART_SHEET } from '#config';
-import { Download, RotateCw } from 'lucide-react';
+import { Download } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import { cn } from '../lib/cn';
 import { useClient, useIdx } from '../store/context';
@@ -13,6 +13,7 @@ import { useRunList } from '../runwatch/useRunList';
 import { startUpdate } from './UpdateCentre';
 import { useUpdateStatus } from './UpdatePill';
 import { appReady, progressOf, setCentre, useCentre } from './updateCentreState';
+import { RetryIcon } from '../ui/icons';
 
 const C = UPDATE_CENTRE;
 
@@ -49,7 +50,7 @@ export function UpdateProgress() {
     case 'waiting': return null;
     case 'restarting': return row(<Loader className="size-icon-status" />, G.restarting);
     case 'done': return row(<Download />, G.updated(p.count));
-    case 'failed': return row(<RotateCw />, p.row.status === 'blocked' ? G.blocked(p.row.name, p.row.error ?? '') : G.failed(p.row.name, p.row.error ?? ''),
+    case 'failed': return row(<RetryIcon />, p.row.status === 'blocked' ? G.blocked(p.row.name, p.row.error ?? '') : G.failed(p.row.name, p.row.error ?? ''),
       <Button size="sm" variant="secondary" onClick={() => void startUpdate(client, [p.row.id], false)}>{G.retry}</Button>);
     case 'downloading': return row(<Download />, G.downloading(p.version, p.percent), undefined,
       p.percent === undefined || !Number.isFinite(p.percent) ? null : <Meter label="Update download" value={Math.min(100, Math.max(0, p.percent))} valueText={`${Math.round(Math.min(100, Math.max(0, p.percent)))}% downloaded`} />);

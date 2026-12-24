@@ -1,6 +1,6 @@
 import { ACTIVITY_TEACH, DAY_MS, keysFor, MAC_ACTIVITY, TIME_LEDGER, USAGE_ACTIVITY, USAGE_PAGE } from '#config';
 import { ACTIVITY_TABS, type ActivityTabId } from '@idx/protocol/config-activity-tabs';
-import { CalendarClock, Clock, DollarSign, Ellipsis, Gauge, MessageSquarePlus } from 'lucide-react';
+import { CalendarClock, Clock, DollarSign, Gauge } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useAsync } from '../lib/useAsync';
 import { useActions, useClient, useIdx } from '../store/context';
@@ -16,6 +16,7 @@ import { RangeControl } from './RangeControl';
 import { TimeRegion } from './TimeRegion';
 import { UsageTab } from './UsageTab';
 import { useResync } from '../store/resync';
+import { MoreIcon, NewChatIcon } from '../ui/icons';
 
 const A = USAGE_ACTIVITY;
 const H = A.page.copy;
@@ -141,7 +142,7 @@ export function ActivityPage() {
         {/* ticket 1899: a control stands only on the tab it changes. Limits are live (no period, no scope); Time has a period and is only this app's. */}
         {tab === 'usage' ? <Segmented label={M.switchLabel} value={filters.scope} onValueChange={(scope) => set({ scope })} options={[{ value: 'app', label: M.app }, { value: 'mac', label: M.mac }]} /> : null}
         {tab === 'limits' ? null : <RangeControl filters={filters} set={(p) => { set(p); setAnchor(Date.now()); }} now={anchor} />}
-        <DropdownMenu label={H.title} entries={entries} align="end" trigger={(p) => <IconButton {...p} label={H.more} size="sm" variant="quiet" data-testid="activity-menu"><Ellipsis /></IconButton>} />
+        <DropdownMenu label={H.title} entries={entries} align="end" trigger={(p) => <IconButton {...p} label={H.more} size="sm" variant="quiet" data-testid="activity-menu"><MoreIcon /></IconButton>} />
        </>}
         tabs={<Tabs variant="underline" label={ACTIVITY_TABS.tabsLabel} idBase="activity" value={tab} onValueChange={pick} items={ACTIVITY_TABS.tabs.map((t) => ({ value: t.id, label: t.label, testId: `activity-tab-${t.id}` }))} />} />
       </div>
@@ -213,7 +214,7 @@ function ActivityTeach() {
   return (
     <div data-testid="activity-teach">
       <EmptyState variant="page" icon={Gauge} title={T.title} description={T.meaning} benefits={T.benefits.map((text, i) => ({ icon: TEACH_ICONS[i] ?? Gauge, text }))}
-        action={<Button data-testid="activity-start-chat" onClick={() => void actions.newChat()}><MessageSquarePlus aria-hidden />{T.action}<Kbd keys={keysFor('chat.new')} tone="on-primary" /></Button>} />
+        action={<Button variant="primary" data-testid="activity-start-chat" onClick={() => void actions.newChat()}><NewChatIcon aria-hidden />{T.action}<Kbd keys={keysFor('chat.new')} tone="on-primary" /></Button>} />
     </div>
   );
 }

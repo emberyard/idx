@@ -3,7 +3,7 @@ import { AGENT_CHOICE_LABEL } from '#config';
 import { TRY_N_WAYS } from '@idx/protocol/config-try-n-ways';
 import { BRAND_ICON_IDS, type BrandIconId } from '@idx/protocol/brand-icons';
 import { STATUS_RULE } from '@idx/tokens';
-import { ArrowUp, Ellipsis } from 'lucide-react';
+import { ArrowUp } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { CompareLane, CompareRun, Message, Permission, Session } from '../host/rpc';
 import { useFollowLatest } from '../chat/JumpToLatest';
@@ -19,6 +19,7 @@ import { Button, DropdownMenu, IconButton, StatusGlyph, Tabs, Truncate } from '.
 import { laneItems, shownAsk } from './laneAsk';
 import { laneNumbers } from './laneNames';
 import { forgetTry, noteLaneIds, tryById } from './tryHide';
+import { MoreIcon } from '../ui/icons';
 
 const C = TRY_N_WAYS.copy;
 /** Columns sit side by side at this width and above. Narrower, they become tabs. Measured on the page, not the window. */
@@ -197,7 +198,7 @@ export function TryPage({ runId }: { runId: string }) {
         <DropdownMenu
           label="More"
           entries={[{ kind: 'item', id: 'remove', label: C.removeTry, onSelect: () => { void act(async () => { await client.call('compare.archive', { id: runId }); forgetTry(runId); }); } }]}
-          trigger={(props) => <IconButton {...props} label="More" size="md" variant="quiet"><Ellipsis /></IconButton>}
+          trigger={(props) => <IconButton {...props} label="More" size="md" variant="quiet"><MoreIcon /></IconButton>}
         />
       </header>
       {wide ? (

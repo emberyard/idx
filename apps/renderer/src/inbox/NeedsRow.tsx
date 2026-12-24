@@ -4,7 +4,6 @@ import { plainStop } from '../lib/plainError';
 import { HOME_PAGE } from '@idx/protocol/config-home';
 import { APPROVALS, JOB_FAILURE, LIMIT_REACHED, REPLY_CARD } from '#config';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
-import { Ellipsis } from 'lucide-react';
 import { memo, useEffect, useRef, useState } from 'react';
 import { cn } from '../lib/cn';
 import { formatAge } from '../lib/format';
@@ -28,6 +27,7 @@ import { ApprovalCard } from '../approval/ApprovalCard';
 import { useJobFailureActions } from '../chat/BackgroundWork';
 import { KEYS, useAgentName } from '../approval/parts';
 import { CardFrame } from '../approval/CardFrame';
+import { MoreIcon } from '../ui/icons';
 
 const C = HOME_PAGE.copy;
 
@@ -182,7 +182,7 @@ export const NeedsRow = memo(function NeedsRow({ entry, kind, now, active, liste
         {more > 0 ? <Button variant="quiet" size="sm" data-testid="row-more" onClick={open} className="ml-3 self-start">{C.moreInChat(more)}</Button> : null}
         {noMenu ? null : <Tooltip label={C.menu} className="absolute top-4 right-4">
           <IconButton data-reveal="" size="xs" label={C.menu} data-row-menu aria-haspopup="menu" aria-expanded={menu} className="transition-quick"
-            onClick={(e) => { anchor.current = e.currentTarget; setMenu(true); }}><Ellipsis aria-hidden /></IconButton>
+            onClick={(e) => { anchor.current = e.currentTarget; setMenu(true); }}><MoreIcon aria-hidden /></IconButton>
         </Tooltip>}
         {arming}
         {menuNode}
@@ -214,7 +214,7 @@ export const NeedsRow = memo(function NeedsRow({ entry, kind, now, active, liste
         <Tooltip bare label={new Date(entry.since).toLocaleString()}><time data-reveal-rest="" data-testid="row-age" className="inline-flex h-6 shrink-0 items-center self-start text-sm tabular-nums transition-quick" dateTime={new Date(entry.since).toISOString()} aria-description={new Date(entry.since).toLocaleString()}>{formatAge(Math.max(0, now - entry.since))}</time></Tooltip>
         {noMenu ? null : <Tooltip label={C.menu} className="absolute top-4 right-4">
           <IconButton data-reveal="" size="xs" label={C.menu} data-row-menu aria-haspopup="menu" aria-expanded={menu} className="transition-quick"
-            onClick={(e) => { anchor.current = e.currentTarget; setMenu(true); }}><Ellipsis aria-hidden /></IconButton>
+            onClick={(e) => { anchor.current = e.currentTarget; setMenu(true); }}><MoreIcon aria-hidden /></IconButton>
         </Tooltip>}
       </div>
       {stoppedWords ? <p data-testid="row-stopped" className="type-meta text-muted-foreground">{stoppedWords}</p> : null}

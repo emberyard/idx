@@ -7,7 +7,6 @@ import { openPastChat } from '../recall/pastChat';
 import { useAsync } from '../lib/useAsync';
 import { useActions, useClient, useIdx } from '../store/context';
 import { BrandIcon } from '../ui/BrandIcon';
-import { CircleAlert } from 'lucide-react';
 import { Button, Chip, Segmented, TextLink, toast, Tooltip, Truncate } from '../ui';
 import { changePercent, cliLabel, hasFilters, rowName, type ActivityFilters } from '../usage/activityModel';
 import { activityDay, axisLabels } from './dates';

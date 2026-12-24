@@ -109,15 +109,15 @@ describe('Settings', () => {
     await user.click(screen.getByRole('button', { name: 'Safety' }));
     expect(screen.queryByRole('switch', { name: 'Start new chats in the mode I used last' })).toBeNull();
     expect(screen.queryByRole('button', { name: /Default permission mode/ })).toBeNull();
-    const group = screen.getByRole('tablist', { name: 'Trust level' });
-    expect(within(group).getByRole('tab', { name: 'Last used' })).toHaveAttribute('aria-selected', 'true');
-    await user.click(within(group).getByRole('tab', { name: 'Ask first' }));
+    const group = screen.getByRole('radiogroup', { name: 'Trust level' });
+    expect(within(group).getByRole('radio', { name: 'Last used' })).toHaveAttribute('aria-checked', 'true');
+    await user.click(within(group).getByRole('radio', { name: 'Ask first' }));
     expect(usePrefs.getState()).toMatchObject({ rememberModeChoice: false, defaultMode: 'ask', alwaysBypass: false });
-    await user.click(within(group).getByRole('tab', { name: 'Run without asking' }));
+    await user.click(within(group).getByRole('radio', { name: 'Run without asking' }));
     expect(usePrefs.getState().alwaysBypass).toBe(false);
     await user.click(screen.getByRole('button', { name: DANGER_DIALOGS.bypass.confirm }));
     expect(usePrefs.getState().alwaysBypass).toBe(true);
-    expect(within(group).getByRole('tab', { name: 'Run without asking' })).toHaveAttribute('aria-selected', 'true');
+    expect(within(group).getByRole('radio', { name: 'Run without asking' })).toHaveAttribute('aria-checked', 'true');
   });
   it('sandbox cleanup (IDX-191): Never is the default and says so; a number is a choice from the list, a saved custom one stays listed', async () => {
     let days = 0;

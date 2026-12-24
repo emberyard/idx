@@ -120,8 +120,8 @@ export function RestartQuestion({ cancelRef }: { cancelRef?: RefObject<HTMLButto
       ) : null}
       {s.stage === 'installing' ? null : (
         <div className="flex flex-wrap items-center gap-2">
-          {s.stage === 'chats' ? <Button size="sm" data-testid="restart-sheet-now" onClick={() => { if (!s.inCard || armed()) void installNow(); }}>{S.restartNow}</Button> : null}
-          {s.stage === 'unknown' ? <Button size="sm" data-testid="restart-sheet-retry" onClick={retryCheck}>{S.retry}</Button> : null}
+          {s.stage === 'chats' ? <Button variant="primary" size="sm" data-testid="restart-sheet-now" onClick={() => { if (!s.inCard || armed()) void installNow(); }}>{S.restartNow}</Button> : null}
+          {s.stage === 'unknown' ? <Button variant="primary" size="sm" data-testid="restart-sheet-retry" onClick={retryCheck}>{S.retry}</Button> : null}
           {s.stage === 'unknown' ? <Button size="sm" variant="secondary" data-testid="restart-sheet-anyway" onClick={() => void installNow()}>{S.restartAnyway}</Button> : null}
           <Button ref={cancelRef} size="sm" variant="secondary" data-testid="restart-sheet-cancel" onClick={closeSheet}>{S.cancel}</Button>
         </div>

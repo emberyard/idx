@@ -56,7 +56,7 @@ export function CloseManyDialog() {
     <Dialog open onOpenChange={(o) => { if (!o) close(); }} initialFocusRef={go} title={title} description={body}>
       <DialogFooter data-close-many={ask.kind} data-close-many-count={n}>
         <Button variant="secondary" onClick={close}>{C.cancel}</Button>
-        <Button ref={go} onClick={confirm}>{ask.kind === 'chats' ? C.confirmChatsGo(n) : C.confirmTerminalsGo(n)}</Button>
+        <Button variant="primary" ref={go} onClick={confirm}>{ask.kind === 'chats' ? C.confirmChatsGo(n) : C.confirmTerminalsGo(n)}</Button>
       </DialogFooter>
     </Dialog>
   );

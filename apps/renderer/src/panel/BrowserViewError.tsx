@@ -1,8 +1,9 @@
-import { AlertTriangle, ExternalLink, FolderOpen, RotateCw } from 'lucide-react';
+import { ExternalLink, FolderOpen } from 'lucide-react';
 import { BROWSER_LOAD } from '#config';
 import type { BrowserTab } from '../host/preload';
 import { Button, EmptyState, Tooltip } from '../ui';
 import { isWebUrl, pathOfFileUrl, subjectOf } from './addressInfo';
+import { RetryIcon, WarnIcon } from '../ui/icons';
 
 /**
  * Ticket 524: shown in place of the page when it failed to load, was refused, or loaded empty. Plain words from
@@ -19,10 +20,10 @@ export function BrowserViewError({ error, onRetry, onOpenExternal, onCopy, onRev
   return (
     <div data-testid="browser-error" data-error-kind={error.kind} className="absolute inset-0 overflow-auto bg-background">
       <div className="mx-auto flex max-w-browser-start flex-col items-center gap-3 px-4 py-6">
-        <EmptyState icon={AlertTriangle} tone="error" title={words.title} description={words.reason(subjectOf(error.url, error.kind))}
+        <EmptyState icon={WarnIcon} tone="error" title={words.title} description={words.reason(subjectOf(error.url, error.kind))}
           action={(
             <div className="flex flex-wrap items-center justify-center gap-2">
-              {retry ? <Button size="sm" onClick={onRetry}><RotateCw />{copy.retry}</Button> : null}
+              {retry ? <Button variant="primary" size="sm" onClick={onRetry}><RetryIcon />{copy.retry}</Button> : null}
               {isWebUrl(error.url) ? <Button size="sm" variant="secondary" onClick={onOpenExternal}><ExternalLink />{copy.openDefault}</Button> : null}
               <Button size="sm" variant="secondary" onClick={onCopy}>{copy.copyUrl}</Button>
               {filePath ? <Button size="sm" variant="secondary" onClick={() => onReveal(filePath)}><FolderOpen />{copy.reveal}</Button> : null}
