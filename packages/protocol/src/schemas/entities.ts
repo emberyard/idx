@@ -743,7 +743,9 @@ export const ToolResultPart = z.object({ type: z.literal('tool_result'), id: Id,
   /** ticket 243: the tool's structured result, small, for the tools the app reads (task rows, CronCreate / CronDelete / CronList / ScheduleWakeup). */
   data: z.unknown().optional(),
   /** ticket 271: pictures the tool returned (a Read of a PNG, a screenshot), as files in IDX's image folder. */
-  images: z.array(z.object({ path: z.string().min(1), mime: z.string().min(1) })).max(20).optional() });
+  images: z.array(z.object({ path: z.string().min(1), mime: z.string().min(1) })).max(20).optional(),
+  /** IDX-1899: only on the copy a phone gets (never stored): `output` is just the end; `lines` and `chars` are the whole output's size, `failure` a failed step's plain sentence read from all of it. */
+  cut: z.object({ lines: z.number().int().nonnegative(), chars: z.number().int().nonnegative(), failure: z.string().optional() }).optional() });
 export const ThinkingPart = z.object({ type: z.literal('thinking'), text: z.string() });
 export const WorkedPart = z.object({
   type: z.literal('worked'),

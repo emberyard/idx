@@ -1927,6 +1927,8 @@ export const PHONE_REMOTE = {
     // IDX-1113: pictures from a phone. `phone.attachment.put` stores one picture the Mac checks and renames (device scoped); `session.image` reads a
     // chat's picture back as a small preview by message and position, never by path. `session.send` then takes `input.attachments` (ids).
     'phone.attachment.put', 'session.image',
+    // IDX-1899: read-only. The rest of one tool output (a phone gets only the last lines at first), by message and tool call, never by path.
+    'session.toolOutput',
     // IDX-1335: a step-up challenge for Run without asking (device scoped; refused unless the Mac's switch is on).
     'phone.stepUp.start',
   ] as const,
