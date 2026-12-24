@@ -103,7 +103,7 @@ export function LimitOrderDialog({ projectId, onClose }: { projectId: string; on
       </div>
       <DialogFooter>
         <Button type="button" variant="secondary" onClick={onClose}>{C.cancel}</Button>
-        <Button type="button" disabled={!ready} onClick={save}>{C.save}</Button>
+        <Button variant="primary" type="button" disabled={!ready} onClick={save}>{C.save}</Button>
       </DialogFooter>
     </Dialog>
   );

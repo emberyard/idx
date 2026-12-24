@@ -80,7 +80,7 @@ export function DelegateDialog({ open, onOpenChange, mainId, onStarted }: { open
         ) : null}
         <DialogFooter className="p-0">
           <Button variant="secondary" onClick={() => onOpenChange(false)}>{C.cancel}</Button>
-          <Button data-delegate-start disabled={busy || task.trim() === ''} onClick={() => void run()}>{C.start}</Button>
+          <Button variant="primary" data-delegate-start disabled={busy || task.trim() === ''} onClick={() => void run()}>{C.start}</Button>
         </DialogFooter>
       </div>
     </Dialog>

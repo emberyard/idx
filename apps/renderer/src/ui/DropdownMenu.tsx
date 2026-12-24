@@ -1,7 +1,7 @@
 import { MENUS, MODEL_MENU, MODEL_SWITCHER } from '#config';
 import type { LucideIcon } from 'lucide-react';
 import { modelQueryRank } from '@idx/protocol/model-search';
-import { Check, ChevronLeft, ChevronRight, ShieldAlert, Star, X } from 'lucide-react';
+import { Check, ChevronLeft, ChevronRight, Star, X } from 'lucide-react';
 import { Loader } from './Loader';
 import { type KeyboardEvent, type ReactNode, type RefObject, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { cn } from '../lib/cn';
@@ -17,6 +17,7 @@ import { focusAfter, returnFocus, returnFocusIfLost } from './focus';
 import { useOverlayRegistration } from './overlay';
 import { Portal } from './Portal';
 import { usePresence } from './presence';
+import { RiskIcon } from './icons';
 
 export type MenuEntry =
   | { kind: 'item'; id: string; label: string; description?: string; /** One truncated line; the full text stays on `tooltip`. */ oneLine?: boolean; /** The label wraps in full. A warning is never cut short. */ wrap?: boolean; /** No selected fill until the pointer or the keyboard is on it. */ rest?: boolean; /** A control under the description (a link). Clicks do not choose the row. */ extra?: ReactNode; /** Ticket 812: the description is the muted "no description" line. */ quietDescription?: boolean; icon?: LucideIcon; /** Ticket 813: a company mark, drawn in the icon slot. */ glyph?: ReactNode; keys?: string; disabled?: boolean; /** ticket 1879: a dimmed row an action menu keeps (its reason is the point). */ stays?: boolean; destructive?: boolean; /** Red row, like a destructive one (Bypass: a mode that never asks). ticket 1171: never amber, amber is Needs you. */ caution?: boolean; /** ticket 1171: a small glyph at the end of the row, before the tick (the mode bars). */ trailing?: ReactNode; checked?: boolean; /** Leave the menu open (e.g. to switch to a sub-list). */ keepOpen?: boolean; /** ticket 153: small tag after the label (e.g. Early). */ tag?: string; /** ticket 153: a trailing × that runs this and leaves the menu open. */ onRemove?: () => void; removeLabel?: string; /** ticket 632: the row's explanation as hover text and accessible description only (one-line rows). */ tooltip?: string; /** ticket 204: opens these entries in place of the menu's own (a Back row first; ← goes back), e.g. the Open in targets. */ submenu?: MenuEntry[]; /** Ticket 812: stays at the bottom of a searchable menu and is not filtered. */ pin?: 'end'; /** The raw model id, shown small and used by id search. */ code?: string; /** A quiet count, not part of the name. */ quiet?: string; /** Extra search text (provider, capability). */ searchExtra?: string; pinned?: boolean; onPin?: () => void; onSelect: () => void }
@@ -393,7 +394,7 @@ const hay = `${e.id} ${e.label} ${e.description ?? ''} ${e.code ?? ''} ${e.searc
               const idx = items.indexOf(e);
               // ticket 587: a destructive row carries a shield in the danger colour in place of its own icon. In a menu with no icons it keeps
               // the red label only (ticket 1355: the shield alone gave one row an icon, so the labels sat on two edges).
-              const Icon = e.destructive && anyIcon ? ShieldAlert : e.icon;
+              const Icon = e.destructive && anyIcon ? RiskIcon : e.icon;
               const domId = optionDomId(menuId, e.id);
               const dim = e.disabled && 'opacity-(--idx-effect-disabled-opacity)';
               // ticket 1191: the hover text is the kit tooltip on the row (it was a browser title on the row and on a one-line description).

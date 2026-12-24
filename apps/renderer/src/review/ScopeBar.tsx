@@ -1,7 +1,8 @@
 import { REVIEW } from '@idx/protocol/config-review';
-import { ChevronDown, Ellipsis, WrapText } from 'lucide-react';
+import { ChevronDown, WrapText } from 'lucide-react';
 import type { ChangesScope } from '../host/rpc';
 import { Button, DropdownMenu, IconButton, type MenuEntry, Segmented, Tooltip } from '../ui';
+import { MoreIcon } from '../ui/icons';
 
 const C = REVIEW.copy;
 
@@ -50,7 +51,7 @@ export function ScopeBar(p: ScopeBarProps) {
         { kind: 'item', id: 'whitespace', label: C.whitespace, checked: p.whitespaceHidden, onSelect: p.onWhitespace },
         ...p.menu,
       ]} align="end" openOn="first"
-        trigger={(t) => <IconButton {...t} label="More" size="xs" variant="quiet"><Ellipsis /></IconButton>} />
+        trigger={(t) => <IconButton {...t} label="More" size="xs" variant="quiet"><MoreIcon /></IconButton>} />
     </div>
   );
 }

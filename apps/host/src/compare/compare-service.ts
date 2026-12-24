@@ -63,7 +63,7 @@ export interface CompareDeps {
   };
   /** The same bring-in and copy removal a worker uses. Branch deletion stays here (that path refuses it). */
   copies?: {
-    bringIn(sessionId: string, leadFolder: string): Promise<OrchBringIn>;
+    bringIn(sessionId: string, leadFolder: string, opts?: { asUncommitted?: boolean }): Promise<OrchBringIn>;
     remove(sessionId: string): Promise<{ undoId: string; branch: string }>;
   } | undefined;
   git?: Git | undefined;
@@ -349,14 +349,16 @@ export class CompareService {
    * The kept answer is added to the chat that started the try. The other runs are stopped and their copies removed.
    * Their branches stay, so unsaved work is not lost. The try itself stays, showing the kept run.
    */
-  async keep(id: string, n: number): Promise<CompareRun> {
+  async keep(id: string, n: number, asUncommitted?: boolean): Promise<CompareRun> {
     const run = this.runRow(id);
     this.requireLab(run.project_id);
     const lane = this.lane(id, n);
     if (run.kept_lane !== null && run.kept_lane !== n) throw err('Another run is already kept.');
     if (lane.worktree && this.d.copies) {
       const project = this.d.projects.get(run.project_id);
-      const brought = await this.d.copies.bringIn(lane.session_id, project.path);
+      const brought = await this.d.copies.bringIn(lane.session_id, project.path, asUncommitted ? { asUncommitted: true } : undefined);
+      // A protected branch: nothing changed, and the page offers to apply the files as unsaved work instead.
+      if (!brought.ok && brought.offerUncommitted) return { ...(await this.get(id)), applyOffer: { n, message: brought.message } };
       if (!brought.ok) throw err(brought.message);
       this.setFlag(this.bringKey(id), brought.message);
       const gone = !existsSync(lane.worktree);

@@ -233,7 +233,7 @@ function StartForm({ client, projectId, seed, onCancel, onStarted }: { client: H
         <p className="text-sm text-muted-foreground">{C.usage(rows.length)}</p>
         <div className="flex items-center gap-2">
           <Button type="button" variant="secondary" onClick={onCancel}>{C.cancel}</Button>
-          <Button type="submit" disabled={busy || !ready}>{C.start(rows.length)}</Button>
+          <Button variant="primary" type="submit" disabled={busy || !ready}>{C.start(rows.length)}</Button>
         </div>
       </DialogFooter>
     </form>

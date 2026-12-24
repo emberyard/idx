@@ -128,7 +128,7 @@ export function FirstRunSetup() {
         {/* ticket 925: one way to close (Skip for now) and one next step a first run needs (a first project); ticket 1183: the only filled button. */}
         <div className="-mx-4 -mb-4 flex justify-end gap-2 px-4 py-3">
           <Button ref={skip} variant="quiet" onClick={close}>{C.skip}</Button>
-          <Button data-first-run-open-folder onClick={() => { close(); void actions.addFolder(); }}>{C.openFolder}</Button>
+          <Button variant="primary" data-first-run-open-folder onClick={() => { close(); void actions.addFolder(); }}>{C.openFolder}</Button>
         </div>
       </div>
     </Dialog>

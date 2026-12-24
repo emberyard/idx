@@ -1,0 +1,17 @@
+{
+  "headline": "No work nobody asked for",
+  "fixed": [
+    "Reading plan usage after a reply no longer starts another program; the chat that is already running is asked.",
+    "An added Antigravity account reads its own sign-in, never the default one's.",
+    "New chat no longer checks the sign-in of every account each time, and skips agents that are switched off.",
+    "The working rules no longer tell chats to fan out helpers and test runs on your computer.",
+    "A queued worker checks its account's limit again before it starts, and a lead's note cannot wake a worker when there is no room.",
+    "A stopped worker keeps what it had done: its card and Bring in stay.",
+    "Keep on a protected branch offers to apply the changes as unsaved work.",
+    "Resuming a paused schedule waits for its next time instead of running at once.",
+    "Schedules show their next time and last result, the project page counts them, and a one-time run has Tonight and Tomorrow morning buttons.",
+    "The Work list shows each helper's model, tokens and estimated cost, and counts failed helpers.",
+    "On the phone a helper that is still running no longer reads as done.",
+    "A chat with many workers no longer makes the app re-read their messages over and over."
+  ]
+}

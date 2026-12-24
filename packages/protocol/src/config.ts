@@ -6545,6 +6545,8 @@ export const LONG_CHAT = {
   tailRows: 48,
   /** How many older rows one "Show earlier" or a scroll to the top mounts. */
   tailPage: 32,
+  /** ticket 1936: this long at the bottom and the older rows a jump or scrolling up mounted are let go, so a chat in front does not stay heavy. */
+  releaseAfterMs: 20_000,
   /**
    * Ticket 1869: while you read further up, rows stay mounted as new ones arrive. Past this many, the ones above what you see are trimmed
    * (never the one on screen, and one page above it stays).
@@ -11498,6 +11500,14 @@ export const SEARCH = {
   hitsPerChat: 2,
   /** ticket 1933: words a dictated phrase carries that say nothing about what is wanted; a close match leaves them out. */
   fillerWords: ['a', 'an', 'the', 'that', 'this', 'these', 'those', 'you', 'your', 'i', 'me', 'my', 'we', 'our', 'it', 'is', 'was', 'were', 'be', 'been', 'do', 'did', 'does', 'made', 'make', 'for', 'of', 'to', 'in', 'on', 'at', 'with', 'about', 'from', 'and', 'or', 'but', 'so', 'one', 'some', 'thing', 'where', 'what', 'which', 'who', 'when', 'how', 'can', 'could', 'would', 'should', 'had', 'has', 'have', 'there', 'then', 'please'],
+  /** ticket 1936: ⌘F on a long chat: matches in the messages that are not on screen, from the search index. */
+  find: {
+    debounceMs: 200,
+    older: (n: number, capped: boolean): string => `${n}${capped ? '+' : ''} earlier ${n === 1 && !capped ? 'message matches' : 'messages match'}`,
+    open: 'Show',
+    none: 'No whole-word match in earlier messages. Earlier tool output is not searched.',
+    failed: 'Only what is on screen was searched.',
+  },
   /**
    * IDX-700: the search index (SQLite FTS5 in the host database, never leaves the Mac). It holds user and assistant TEXT only
    * (never tool output), for every chat including archived ones, filled once in the background and then by database triggers.
@@ -11784,7 +11794,8 @@ export const CONTEXT_REVIEW = {
   ticketPattern: /\b([A-Z][A-Z0-9]{1,9}-\d{1,6})\b/g,
   titleCompaction: 'Review the compaction',
   titleFork: 'Review the hand-off',
-  applied: 'The agent already applied this summary. A note you write is for you and the next fork. It does not replace the summary inside the agent.',
+  applied: 'The agent already applied this summary. A note you write is kept in this chat’s memory and goes with a hand-off or a fork. It does not replace the summary inside the agent.',
+  noteFailed: 'The note was not saved',
   approve: 'Approve',
   edit: 'Edit',
   dismiss: 'Dismiss',
@@ -12300,6 +12311,7 @@ export const STEP_ROWS = {
     helpers: (n: number): string => `${n} ${n === 1 ? 'helper' : 'helpers'} working`,
     needs: (n: number): string => `${n} ${n === 1 ? 'needs' : 'need'} you`,
     jobs: (n: number): string => `${n} background ${n === 1 ? 'job' : 'jobs'}`,
+    failed: (n: number): string => `${n} failed`,
     open: 'Open',
     openLabel: 'Open the Work list',
     /** IDX-1643: the reply has ended but helpers or background jobs of this chat still run. Calm words, never amber; the first helper is named by its current step. */
@@ -13414,6 +13426,8 @@ export const AGENT_RUNS = {
     /** Tokens in and out as the CLI reported them; a side it did not report says so (never 0). */
     tokens: (inn: string | null, out: string | null): string => `${inn !== null ? `${inn} in` : 'Not reported in'} \u00b7 ${out !== null ? `${out} out` : 'Not reported out'}`,
     tokensTotal: (n: string): string => `${n} tokens`,
+    /** What a helper cost, worked out from list prices: an estimate, not a bill. */
+    estimate: (usd: string): string => `about ${usd}`,
     running: (d: string): string => `Running ${d}`,
     ran: (d: string): string => `Ran ${d}`,
     timeNone: 'Time not reported',
@@ -13748,6 +13762,8 @@ export function googleRoute(kind: AccountKindId, config: { codeAssistLicence?: s
 }
 
 export const ACCOUNTS = {
+  /** New chat reuses a good sign-in answer this long instead of asking the agent again. */
+  homeStatusFreshMs: 5 * 60_000,
   /** Built-in default accounts (ids kept from the old profiles: `personal`, `gemini`). */
   defaultIds: { claude: 'personal', codex: 'codex', gemini: 'gemini', grok: 'grok', cursor: 'cursor', kimi: 'kimi', opencode: 'opencode', dsh: 'dsh' } as const,
   /** IDX-275: the built-in "Antigravity (your setup)" account (stored as a `gemini`-provider row; made on host start). */
@@ -16833,6 +16849,10 @@ export const RECAP = {
   /** Hand-off: the last turns quoted verbatim (person and reply), each cut at `handoffTurnChars`. */
   handoffTurns: 3,
   handoffTurnChars: 600,
+  /** ticket 1936: what the hand-off adds after a long chat: the agent's last compaction summary and the chat's memory lines. */
+  handoffSummaryChars: 4_000,
+  handoffNotesMax: 12,
+  handoffNoteChars: 240,
   handoffFilesMax: 10,
   /** IDX-1409: how many of the newest file names the card's Changed line lists in its hover text. */
   hoverNames: 10,
@@ -16878,6 +16898,8 @@ export const RECAP = {
       ticket: (key: string) => `Ticket: ${key}.`,
       pr: (url: string, merged: boolean) => `Pull request: ${url}${merged ? ' (merged)' : ''}.`,
       turnsHeading: 'Last replies, verbatim',
+      summary: 'The summary of the earlier part of that chat',
+      notes: 'Kept from that chat',
       you: 'Me',
       reply: 'Reply',
       next: 'Next:',

@@ -6,14 +6,14 @@ import { Tabs } from './Tabs';
 
 function H() {
   const [v, setV] = useState<'unified' | 'split'>('unified');
-  return <Tabs label="Diff mode" value={v} onValueChange={setV} items={[{ value: 'unified', label: 'Unified' }, { value: 'split', label: 'Split' }]} />;
+  return <Tabs variant="underline" label="Diff mode" value={v} onValueChange={setV} items={[{ value: 'unified', label: 'Unified' }, { value: 'split', label: 'Split' }]} />;
 }
 it('a close button per tab, and Delete or the platform close key moves focus to the neighbour', async () => {
   const closed: string[] = [];
   function C() {
     const [items, setItems] = useState([{ value: 'a', label: 'One' }, { value: 'b', label: 'Two' }, { value: 'c', label: 'Three' }]);
     const [v, setV] = useState('b');
-    return <Tabs label="Open" value={v} onValueChange={setV} onClose={(id) => { closed.push(id); setItems((xs) => { const i = xs.findIndex((t) => t.value === id); const neighbour = xs[i + 1] ?? xs[i - 1]; if (neighbour) setV(neighbour.value); return xs.filter((t) => t.value !== id); }); }} items={items} />;
+    return <Tabs variant="underline" label="Open" value={v} onValueChange={setV} onClose={(id) => { closed.push(id); setItems((xs) => { const i = xs.findIndex((t) => t.value === id); const neighbour = xs[i + 1] ?? xs[i - 1]; if (neighbour) setV(neighbour.value); return xs.filter((t) => t.value !== id); }); }} items={items} />;
   }
   const user = userEvent.setup();
   render(<C />);
@@ -39,30 +39,15 @@ it('is a tablist with arrow-key selection', async () => {
   expect(screen.getByRole('tab', { name: 'Unified' })).toHaveAttribute('aria-selected', 'true');
 });
 
-const checkItems = [{ value: 'a', label: 'Alpha' }, { value: 'b', label: 'Beta' }];
-it('a plain segmented control marks the picked tab with fill only, no check', () => {
-  render(<Tabs label="x" items={checkItems} value="a" onValueChange={() => undefined} />);
-  expect(document.querySelector('[data-tab-check]')).toBeNull();
-});
-it('checkPicked adds a check to the picked tab only', () => {
-  render(<Tabs label="x" items={checkItems} value="a" onValueChange={() => undefined} checkPicked />);
-  expect(screen.getByRole('tab', { name: 'Alpha' }).querySelector('[data-tab-check]')).not.toBeNull();
-  expect(screen.getByRole('tab', { name: 'Beta' }).querySelector('[data-tab-check]')).toBeNull();
-});
-it('a danger tab that is not picked wears a shield, so the risk is not colour alone', () => {
-  render(<Tabs label="Trust" value="ask" onValueChange={() => {}} items={[{ value: 'ask', label: 'Ask' }, { value: 'full', label: 'Bypass', danger: true }]} />);
-  const bypass = screen.getByRole('tab', { name: 'Bypass' });
-  expect(bypass.querySelector('[data-tab-danger]')).not.toBeNull();
-  expect(bypass.querySelector('[data-tab-check]')).toBeNull();
-  expect(bypass.className).toContain('text-danger-text');
-});
-
-it('segmented: the track takes the kit radius token (Tabs: md) and its segments sit one step inside it (sm), as Segmented does', async () => {
-  const { KIT } = await import('@idx/tokens');
-  render(<Tabs variant="segmented" label="Trust level" value="a" onValueChange={() => {}} items={[{ value: 'a', label: 'Ask' }, { value: 'b', label: 'Edits' }]} />);
-  expect(KIT.Tabs.radius).toBe('md');
-  expect(screen.getByRole('tablist').className).toMatch(new RegExp(`\\brounded-${KIT.Tabs.radius}\\b`));
-  for (const t of screen.getAllByRole('tab')) expect(t.className).toMatch(/\brounded-sm\b/);
+it('segmented picks a value, so it is the one Segmented control (radios), with a check only when asked for', () => {
+  const items = [{ value: 'a', label: 'Alpha' }, { value: 'b', label: 'Beta' }];
+  const { rerender } = render(<Tabs label="x" items={items} value="a" onValueChange={() => undefined} />);
+  expect(screen.getByRole('radiogroup', { name: 'x' })).toHaveAttribute('data-kit', 'segmented');
+  expect(screen.queryByRole('tab')).toBeNull();
+  expect(document.querySelector('[data-segment-check]')).toBeNull();
+  rerender(<Tabs label="x" items={items} value="a" onValueChange={() => undefined} checkPicked />);
+  expect(screen.getByRole('radio', { name: 'Alpha' }).querySelector('[data-segment-check]')).not.toBeNull();
+  expect(screen.getByRole('radio', { name: 'Beta' }).querySelector('[data-segment-check]')).toBeNull();
 });
 
 it('IDX-1515: a long tab label shrinks and truncates inside its own box, so it never runs under the close button', () => {

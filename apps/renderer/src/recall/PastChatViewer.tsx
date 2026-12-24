@@ -139,7 +139,7 @@ export function PastChatViewer() {
           <Button size="sm" variant="ghost" disabled={!excerpt} onClick={() => { void navigator.clipboard?.writeText(excerpt).then(() => toast({ title: C.copied }), () => undefined); }}><Copy aria-hidden />{C.copyExcerpt}</Button>
           <DropdownMenu label={C.quoteInto} search={{ label: C.quoteSearch, placeholder: C.quoteSearch, empty: C.quoteNone }} entries={entries.length ? entries : [{ kind: 'item', id: 'none', label: C.noTarget, disabled: true, onSelect: () => undefined }]} align="end" side="top" openOn="first"
             trigger={(p) => <Tooltip label={C.quoteIntoHelp}><Button {...p} size="sm" variant="secondary" disabled={!excerpt}><Quote aria-hidden />{C.quoteInto}</Button></Tooltip>} />
-          {openHere ? <Button size="sm" onClick={openHere}><ExternalLink aria-hidden />{C.openHere}</Button> : null}
+          {openHere ? <Button variant="primary" size="sm" onClick={openHere}><ExternalLink aria-hidden />{C.openHere}</Button> : null}
         </footer>
       </div>
     </Dialog>

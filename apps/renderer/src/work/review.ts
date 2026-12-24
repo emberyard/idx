@@ -60,6 +60,11 @@ export function nextReview(rows: readonly ReviewRow[], held: ReviewState['held']
   return rest.find((r) => r.at < at || (r.at === at && r.session.id > held.sessionId)) ?? rest[0]!;
 }
 
+/** The chat opens with its last request at the top (once). */
+export function landOn(sessionId: string): void {
+  useReview.setState((r) => ({ landing: { sessionId, nonce: (r.landing?.nonce ?? 0) + 1 } }));
+}
+
 /** The chat in front changed (or its unread mark did). */
 export function noteFront(front: string | null, unreadAt: number | null): void {
   const st = useReview.getState();

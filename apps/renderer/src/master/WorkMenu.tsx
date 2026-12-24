@@ -1,9 +1,9 @@
 import { MASTER_DECISIONS as D, MASTER_FRESH as F } from '@idx/protocol/config-master-memory';
-import { MoreHorizontal } from 'lucide-react';
 import { useState } from 'react';
 import { useClientOr, useIdx } from '../store/context';
 import { DropdownMenu, IconButton, toast, type MenuEntry } from '../ui';
 import { useDecisions } from './useMaster';
+import { MoreIcon } from '../ui/icons';
 
 /**
  * ticket 1608: the Work column's menu. "Start fresh now" asks the host to start a new conversation for this coordinator chat (the host refuses mid-turn, while a question waits,
@@ -44,7 +44,7 @@ export function WorkMenu({ sessionId }: { sessionId: string }) {
   return (
     <span className="flex items-center">
       <DropdownMenu label={F.copy.menu} entries={entries} align="end" openOn="first" descriptions="inline"
-        trigger={(p) => <IconButton {...p} size="sm" variant="quiet" label={F.copy.menu} data-work-menu><MoreHorizontal /></IconButton>} />
+        trigger={(p) => <IconButton {...p} size="sm" variant="quiet" label={F.copy.menu} data-work-menu><MoreIcon /></IconButton>} />
     </span>
   );
 }

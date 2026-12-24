@@ -1,6 +1,6 @@
 import { ACTION_COPY, PROJECTS_PAGE, RENDERER } from '#config';
 import { PROJECT_CARDS } from '@idx/protocol/config-project-cards';
-import { FlaskConical, Folder, FolderPlus, GitBranch, MessageSquare, MessageSquarePlus, MessagesSquare, Pin } from 'lucide-react';
+import { FlaskConical, Folder, FolderPlus, GitBranch, MessageSquare, MessagesSquare, Pin } from 'lucide-react';
 import { Fragment, type KeyboardEvent, useMemo, useRef, useState } from 'react';
 import { ProjectManageMenu } from '../browse/RowMenus';
 import { folderIdTail, shortPath, useListKeys } from '../browse/Browser';
@@ -21,6 +21,7 @@ import { InlineEdit } from '../ui/InlineEdit';
 import { aboutLine, hoverText, metaLine, sinceLine, unsavedWhy } from './cards';
 import { useOutsideCount, useOutsideCountsSync } from './outsideCounts';
 import { type ProjectRow, projectRows, sortProjectRows, workingByProject } from './table';
+import { NewChatIcon } from '../ui/icons';
 
 /**
  * ticket 1259 round 2: a project row is a plain line on the page, no table around it: the project's mark, its name over one quiet line that says only
@@ -179,7 +180,7 @@ function Row({ r, now, where, active, selected, card, agents, clash, sameName, o
       <div className={COL.actions} data-row-actions>
         <span data-reveal="" className="flex items-center gap-0.5 transition-quick">
           <Tooltip label={PROJECTS_PAGE.newChat}>
-            <IconButton size="xs" variant="quiet" data-testid="projects-new-chat" label={`${PROJECTS_PAGE.newChat}: ${name}`} onClick={() => void actions.newChatInProject(i.project.id)}><MessageSquarePlus /></IconButton>
+            <IconButton size="xs" variant="quiet" data-testid="projects-new-chat" label={`${PROJECTS_PAGE.newChat}: ${name}`} onClick={() => void actions.newChatInProject(i.project.id)}><NewChatIcon /></IconButton>
           </Tooltip>
           <Tooltip label={i.project.pinned ? ACTION_COPY.unpin : ACTION_COPY.pinProject}>
             <IconButton label={`${i.project.pinned ? ACTION_COPY.unpin : ACTION_COPY.pin}: ${name}`} size="xs" variant="quiet" onClick={() => void actions.pinProject(i.project.id, !i.project.pinned)}>
@@ -292,7 +293,7 @@ export function ProjectsTable({ onAllChats, onAdd, selectedId, onSelect }: { onA
           <EmptyState variant="page" icon={FolderPlus} title={PROJECTS_PAGE.emptyTitle} description={PROJECTS_PAGE.emptyHint}
             benefits={PROJECTS_PAGE.emptyBenefits.map((b, i) => ({ icon: [MessagesSquare, GitBranch, FlaskConical][i] ?? FolderPlus, text: b }))}
             action={<div className="flex items-center gap-2" data-testid="projects-empty-actions">
-              <Button onClick={onAdd}><FolderPlus aria-hidden />{ACTION_COPY.addFolder}</Button>
+              <Button variant="primary" onClick={onAdd}><FolderPlus aria-hidden />{ACTION_COPY.addFolder}</Button>
               <Button variant="secondary" onClick={() => void actions.newSandbox()}><FlaskConical aria-hidden />{ACTION_COPY.newSandbox}</Button>
             </div>} />
         ) : <p role="status" className="px-4 py-6 text-sm text-muted-foreground">{ACTION_COPY.noMatch('projects', query)}</p>

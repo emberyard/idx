@@ -9,7 +9,7 @@ import type { RestartCutOff, MethodParams, MethodResult, WorkCounts, WorkCountsR
  */
 import type { ScheduleListResult, ScheduleDraft, ScheduleItem, ScheduleRun, SchedulesSnapshot, AgentUpdatesState, AgentUpdateRow, AcpAgentRow, AcpCatalogRow, AgentInventoryRow } from '@idx/protocol/schemas';
 export type { ScheduleListResult, AgentUpdatesState, AgentUpdateRow };
-import type { ActivityExportParams, ActivityQuery, ActivityResult, MacActivityStatus, DiagnosticsInfo, MetricsWeek, SmokeStatus, UsageCostBar, UsageDailyRow, UsageEaters, UsageStatus } from '@idx/protocol/observability';
+import type { ActivityExportParams, ActivityQuery, ActivityResult, MacActivityStatus, DiagnosticsInfo, MetricsWeek, SmokeStatus, UsageCostBar, UsageDailyRow, UsageEaters, UsageHelperRow, UsageStatus } from '@idx/protocol/observability';
 export type { UsageCostBar };
 import type { TimeInsights, TimeSessionTotals, TimeStatus, TimeSummary } from '@idx/protocol/time-ledger';
 export type { TimeInsights, TimeSessionTotals, TimeStatus, TimeSummary };
@@ -434,6 +434,7 @@ export interface RpcMap {
   /** ticket 747: read plan usage again now (one account or all), the stored readings, and chats' use of accounts. */
   'usage.recheck': { params: { accountId?: string; reason?: 'details' }; result: UsageRecheckRow[] };
   'usage.samples': { params: { accountId?: string; sinceMs?: number; limit?: number }; result: UsageSample[] };
+  'usage.helpers': { params: { chatId: string }; result: UsageHelperRow[] };
   'usage.eaters': { params: { sinceMs: number; accountId?: string }; result: UsageEaters };
   'usage.reset': { params: Empty; result: { deleted: number } };
   'usage.export': { params: Empty; result: { path: string; rows: number; messagesPath?: string; messageRows?: number } };
@@ -444,7 +445,7 @@ export interface RpcMap {
   'usage.ledgerHealth': { params: Empty; result: UsageLedgerHealth };
   'usage.activity': { params: ActivityQuery; result: ActivityResult };
   'usage.macStatus': { params: Empty; result: MacActivityStatus };
-  'schedule.list': { params: Record<string, never>; result: ScheduleListResult };
+  'schedule.list': { params: { sessionId?: string }; result: ScheduleListResult };
   'schedules.list': { params: Record<string, never>; result: SchedulesSnapshot };
   'schedules.save': { params: ScheduleDraft; result: ScheduleItem };
   'schedules.remove': { params: { id: string }; result: { ok: true } };
@@ -549,7 +550,7 @@ export interface RpcMap {
   'session.cliLoaded': { params: { sessionId: string }; result: CliLoaded };
   /** Full-text search over message text in listed sessions (⌘K). */
   'prompt.history': { params: { projectId: string; limit?: number }; result: string[] };
-  'session.search': { params: { query: string; limit?: number; projectId?: string; agent?: string; accountId?: string; since?: number; until?: number; hasFiles?: boolean; needsYou?: boolean; perChat?: boolean; projectIds?: string[] }; result: SessionSearchHit[] };
+  'session.search': { params: { query: string; limit?: number; sessionId?: string; projectId?: string; agent?: string; accountId?: string; since?: number; until?: number; hasFiles?: boolean; needsYou?: boolean; perChat?: boolean; projectIds?: string[] }; result: SessionSearchHit[] };
   'output.list': { params: { projectId?: string; query?: string }; result: OutputFile[] };
   'output.preview': { params: { id: string }; result: OutputPreview };
   'output.reveal': { params: { id: string }; result: { ok: boolean; path?: string } };
@@ -590,7 +591,7 @@ export interface RpcMap {
   'orchestration.bringIn': { params: { childId: string; asUncommitted?: boolean }; result: OrchBringIn };
   'orchestration.note': { params: { childId: string; text: string }; result: { ok: true } };
   'orchestration.stopAll': { params: { mainId: string }; result: { ok: true } };
-  'orchestration.rerun': { params: { childId: string }; result: OrchDelegateResult };
+  'orchestration.rerun': { params: { childId: string; confirmQuota?: boolean; allowMetered?: boolean }; result: OrchDelegateResult };
   'orchestration.setLead': { params: { mainId: string; on: boolean }; result: { on: boolean } };
   'orchestration.waiting': { params: Empty; result: OrchWaiting };
   /** ticket 1587: the work list (Labs `master.chat`). The shapes are the protocol's own. */
