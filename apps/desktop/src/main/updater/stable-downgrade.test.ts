@@ -27,8 +27,14 @@ class FakeAutoUpdater extends EventEmitter {
 }
 
 const fake = new FakeAutoUpdater();
+// ticket 1926: the system installer: it has the update as soon as it is asked.
+function squirrel() {
+  const got = new Set<() => void>();
+  return { on: (e: string, cb: () => void) => { if (e === 'update-downloaded') got.add(cb); }, removeListener: (_e: string, cb: () => void) => { got.delete(cb); }, checkForUpdates: () => { for (const cb of [...got]) cb(); } };
+}
 vi.mock('electron', () => ({
   app: { isPackaged: true, getName: () => PRODUCT_NAME },
+  autoUpdater: squirrel(),
   net: { fetch: async () => { throw new Error('no network in tests'); } },
   session: { defaultSession: {} },
 }));
@@ -53,7 +59,7 @@ const fetchText = async (url: string): Promise<string> => {
 function stableApp(opts: { schema?: number; restoreFails?: boolean } = {}) {
   const u = electronUpdaterLike(() => {});
   const updater = new UpdaterController({
-    updater: u, isDev: false, currentVersion: '0.1.56', now: () => 1000, emit: () => {}, resetNetwork: async () => {}, prepareForQuit: async () => {}, log: () => {},
+    updater: u, isDev: false, currentVersion: '0.1.56', now: () => 1000, emit: () => {}, resetNetwork: async () => {}, prepareForQuit: async () => {}, relaunch: () => {}, log: () => {},
     checkDelayMs: 60_000, periodicMs: 4 * 3600_000, installDelayMs: 3000, retryBackoffMs: [2000], checkRetryMs: [300_000],
   });
   updater.start();

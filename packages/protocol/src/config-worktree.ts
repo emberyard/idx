@@ -76,6 +76,8 @@ export const WORKTREE_TASK = {
     undo: 'Undo',
     undoFailed: 'Could not put the copy back',
     notACopy: 'This chat has no copy to remove.',
+    /** ticket 1925: a retry found a copy that was only half made. */
+    halfMade: 'The copy was only half made.',
     off: 'Copies are off in Settings.',
     saveFailed: 'Could not save the work in this copy, so it was not removed.',
     ahead: (n: number) => `${n} ahead`,

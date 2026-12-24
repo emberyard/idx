@@ -656,6 +656,8 @@ export const methods = {
   'session.create': {
     params: z.object({
       projectId: ProjectId,
+      /** ticket 1925: the first message's `clientId`: asked again with it, the chat made for it is returned. */
+      clientId: z.string().uuid().optional(),
       kind: SessionKind,
       profileId: Id.optional(),
       title: z.string().optional(),
@@ -709,7 +711,7 @@ export const methods = {
   /** IDX addition: a project-less chat = a fresh sandbox plus a Claude session in it, in one call. */
   'session.quickStart': {
     // IDX-61: `firstPrompt` names the quick chat's folder `<date>-<first words>-<id>` (the prompt itself is sent after). Only a naming hint: no length cap here, the window passes `nameHintOf` and the host cuts it again (a long hint never fails a start).
-    params: z.object({ profileId: Id.optional(), kind: SessionKind.optional(), model: z.string().min(1).optional(), permissionMode: PermissionMode.optional(), chatOptions: ChatOptions.optional(), firstPrompt: z.string().optional(), meteredConsent: z.boolean().optional(), asPicked: z.boolean().optional(), phoneName: z.string().min(1).max(60).optional() }),
+    params: z.object({ profileId: Id.optional(), clientId: z.string().uuid().optional(), kind: SessionKind.optional(), model: z.string().min(1).optional(), permissionMode: PermissionMode.optional(), chatOptions: ChatOptions.optional(), firstPrompt: z.string().optional(), meteredConsent: z.boolean().optional(), asPicked: z.boolean().optional(), phoneName: z.string().min(1).max(60).optional() }),
     result: z.object({ project: Project, session: Session }),
   },
   'session.resume': { params: ById, result: Session },
@@ -752,6 +754,8 @@ export const methods = {
   'session.restartCarriedOn': { params: Empty, result: z.object({ sessionIds: z.array(Id), at: z.number() }).nullable() },
   /** IDX-1765: the main chats the last restart cut off and what happened to each (read only). */
   'restart.cutOff': { params: Empty, result: RestartCutOff },
+  /** ticket 1926: what a restart now would do: each working chat (`carries` by itself, `tab` when its terminal tab is shown, `stops`), and the terminal and `!` commands it ends. */
+  'restart.preview': { params: Empty, result: z.object({ chats: z.array(z.object({ sessionId: Id, after: z.enum(['carries', 'tab', 'stops']) })), commands: z.array(z.object({ id: Id, command: z.string(), projectId: Id })) }) },
   /** IDX-1765: remove one row (or, with no id, the whole list) from that list. Stored; nothing is sent to any chat. */
   'restart.cutOffDismiss': { params: z.object({ sessionId: Id.optional() }), result: Ok },
   /** IDX-422: drop the "Interrupted by restart" mark without sending anything. */
@@ -998,7 +1002,7 @@ export const methods = {
   /** IDX additions (subsystem D): `/` menu, model picker, per-turn diff. */
   'session.commands': {
     /** IDX-45: no project (Home) → the last list seen anywhere. */
-    params: z.object({ projectId: ProjectId.optional(), sessionId: Id.optional() }),
+    params: z.object({ projectId: ProjectId.optional(), sessionId: Id.optional(), /** ticket 1925: a draft's CLI; only Claude has the cached list. */ kind: SessionKind.optional() }),
     result: z.array(SlashCommand),
   },
   'session.models': {
@@ -1503,6 +1507,8 @@ export const methods = {
         behind: z.number().int().nonnegative().nullable(),
         /** This chat's own copy (made here, or a Try it N ways copy), so it can be removed. */
         copy: z.boolean(),
+        /** ticket 1925: the folder of this chat's own copy, where it runs. */
+        folder: z.string().optional(),
       })),
     }),
   },

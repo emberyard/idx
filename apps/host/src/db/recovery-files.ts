@@ -293,6 +293,15 @@ export function restoreBackup(dataDir: string, name: string, now: number, maxSch
   return { aside };
 }
 
+/** ticket 1926: a restore that must not stand: the restored file is kept aside and the one it replaced (`aside`) comes back, side files too. */
+export function undoRestore(dataDir: string, aside: string, now: number): void {
+  if (!existsSync(aside)) throw new Error('The database that was replaced is no longer there.');
+  moveAside(dataDir, 'replaced', now);
+  const db = dbFile(dataDir);
+  for (const s of SIDE_FILES) if (existsSync(`${aside}${s}`)) renameSync(`${aside}${s}`, `${db}${s}`);
+  rmSync(control(dataDir, DB_SAFETY.files.marker), { force: true });
+}
+
 // ---- small control files (all JSON, owner-only) ----
 
 function readJson<T>(file: string): T | null {
