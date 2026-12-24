@@ -2063,7 +2063,9 @@ export const PHONE_REMOTE = {
       maxItems: 6,
       itemChars: 220,
       /** A sentence that starts with one of these (case-insensitive, regex source) is something the agent did not do. */
-      notDoneLead: ['not done', 'not changed', 'not fixed', 'not included', 'not yet', 'left undone', 'left for later', 'still to do', 'todo', 'to do', 'skipped', 'did not', "didn't", 'could not', "couldn't", 'unable to', 'remaining'] as readonly string[],
+      notDoneLead: ['not done', 'not changed', 'not fixed', 'not included', 'not yet', 'left undone', 'left for later', 'still to do', 'todo', 'to do', 'skipped', 'did not', "didn't", 'could not', "couldn't", 'unable to', 'remaining', '(?:i|we) (?:did not|didn\'t|have not|haven\'t|could not|couldn\'t) (?:yet )?(?:run|test|check|touch|change|build|verify|merge|commit|push|deploy|install|finish|edit|open|measure|try|look)'] as readonly string[],
+      /** ticket 1903: a line that is only one of these (regex source) is a label: the list or paragraph under it is what was not done. */
+      notDoneLabels: ['(?:what(?: is|\u2019s|\'s) )?not (?:yet )?(?:done|finished|built|fixed|checked|tested|covered|proven|verified|included)(?: yet)?', 'still (?:open|to do|missing)', 'left (?:open|undone|for later)', 'remaining(?: work)?', 'known (?:gaps|limits)', 'open items?', 'couldn\'t (?:check|do|verify)'] as readonly string[],
       /** A sentence containing one of these (regex source, word-bounded, case-insensitive) says why. */
       whyMarkers: ['because', 'so that', 'in order to', 'since the', 'to avoid', 'to prevent', 'the cause', 'caused by', 'root cause', 'which meant', 'otherwise'] as readonly string[],
       /** Shell commands that count as a check, in the order shown. First match names the check; the last run of a kind wins. */
