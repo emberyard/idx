@@ -45,7 +45,6 @@ describe('ticket 271: pictures a tool returned', () => {
     const v = await screen.findByTestId('file-view');
     expect(v).toHaveAttribute('data-kind', 'image');
     expect(within(v).getByTestId('image-stage').querySelector('img')).toHaveAttribute('src', expect.stringContaining('abc123.png'));
-    expect(within(v).getByRole('button', { name: DETAILS.file.copy.zoomIn })).toBeInTheDocument();
     expect(document.activeElement).toBe(thumb);
     await user.click(thumb);
     expect(detailsMemory.get('s1').active).toEqual({ kind: 'file', id: SHOT });

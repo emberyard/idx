@@ -5,6 +5,7 @@
     "One page lists chats. Projects has two tabs, Active and Archived; chats saved by other tools on this Mac are under Outside on All chats.",
     "Each agent's on and off switch is on its own card in Settings, not in a second list.",
     "Activity shows a control only on the tab it changes, and Limits names each agent once.",
-    "Under New chat, Recent leaves out chats the sidebar already lists as waiting, working or to review."
+    "Under New chat, Recent leaves out chats the sidebar already lists as waiting, working or to review.",
+    "A file an agent made opens in one viewer, whatever it is: reports, PDFs, pictures, videos, tables. It fills the panel, has one toolbar, updates by itself when the file changes, and Next and Previous step through the answer's files. Ask puts the file, or the part you select, in the message box."
   ]
 }
