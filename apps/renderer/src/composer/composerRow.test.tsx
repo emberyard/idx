@@ -21,13 +21,15 @@ afterEach(() => {
 
 describe('the message box: one row of controls inside it (v5)', () => {
   it('holds the plus and the mode at the left, then the ring, the model chip, the mic and send at the right, and nothing sits under the box', () => {
-    renderWithIdx(<Composer />, { state: chat('idle') });
+    const plan = chat('idle');
+    plan.sessions.s1 = { ...plan.sessions.s1, permissionMode: 'plan' }; // ticket 1877: the mode shows when it is not the usual one
+    renderWithIdx(<Composer />, { state: plan });
     const form = screen.getByRole('form', { name: 'Composer' });
     const row = within(form).getByRole('group', { name: 'Message options' });
     expect(row.closest('.composer-surface')).not.toBeNull();
     expect(within(row).getByRole('button', { name: COMPOSER.plusMenu })).toBeInTheDocument();
     expect(row.querySelector('[data-picker="profile"]')).toBeNull();
-    expect(row.querySelector('[data-picker="model"]')).not.toBeNull();
+    expect(row.querySelector('[data-picker="all"]')).not.toBeNull();
     expect(row.querySelector('[data-picker="mode"]')).not.toBeNull();
     expect(row.querySelector('[data-dictation]')).not.toBeNull();
     expect(row.querySelector('[data-send]')).not.toBeNull();

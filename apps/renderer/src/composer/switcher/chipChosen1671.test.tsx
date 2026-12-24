@@ -5,6 +5,7 @@ import { makeMessage, makeProfile, makeProject, makeSession, textPart } from '..
 import { createFakeHost } from '../../test/fakeHost';
 import { renderWithIdx } from '../../test/render';
 import { Composer } from '../Composer';
+import { MODEL_WORD } from '../../test/modelTray';
 
 // ticket 1671: the model the person picked is the model the chip names, even when the last reply (an auto-shorten, a fallback) ran on another one.
 const models: ModelInfo[] = [
@@ -24,7 +25,7 @@ describe('ticket 1671: the chip names the chosen model', () => {
         messages: { s1: [makeMessage({ id: 'u1', sessionId: 's1', role: 'user', ts: 1, parts: [textPart('hi')] }), reply] },
       } as never,
     });
-    const chip = await screen.findByRole('button', { name: /^Model:/ });
+    const chip = await screen.findByRole('button', { name: MODEL_WORD });
     expect(chip.querySelector('[data-picker-label]')!.textContent).toContain('Opus 5.5');
     expect(chip.querySelector('[data-picker-label]')!.textContent).not.toContain('Fable');
     expect(chip.querySelector('[data-picker-ran]')).not.toBeNull();
