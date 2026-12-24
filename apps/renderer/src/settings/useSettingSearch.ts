@@ -49,6 +49,7 @@ export function useOpenSetting(): (e: SettingEntry) => void {
     if (e.place) {
       const r = e.place.route;
       if (r.view === 'activity') actions.openActivity(r.region);
+      else if (r.view === 'chats') actions.openAllChats(null, r.filter);
       else if (r.view === 'projects') actions.openProjects(r.tab);
       return;
     }

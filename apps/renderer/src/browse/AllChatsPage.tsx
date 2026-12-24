@@ -18,6 +18,7 @@ import { useLab } from '../store/labs';
 import { CliMark } from '../ui/CliMark';
 import { useTryHideRev } from '../compare/tryHide';
 import { projectLabel, sessionLabel } from '../store/selectors';
+import { PastChatsTab } from '../projects/PastChatsTab';
 import { ChatRowMenu } from './RowMenus';
 import { type AllChatItem, filterCounts, liveItems, listChats, plainPreview, toOutsideItem } from './allChats';
 import { outsideCount, useOutsideIndexLoaded } from './outside';
@@ -249,6 +250,8 @@ function AllChatsBody({ projectId, noProject = false, back }: { projectId: strin
     else if (e.key === 'Enter' && (inSearch || (e.target as HTMLElement).getAttribute('role') === 'listbox')) { e.preventDefault(); open(active); }
   };
 
+  // ticket 1899: Outside, over every folder, is the list of chats saved on this Mac (search in their words, by folder, by tool, Resume); it was a second page under Projects.
+  const saved = filter === 'outside' && view === 'chats' && scopeId === null && !noProject;
   const listId = useId();
   const rowId = (i: number) => `${listId}-${lines[i]?.id ?? i}`;
   const scope = scopeProject ? projectLabel(scopeProject) : noProject ? C.noProjectScope : C.allScope;
@@ -262,17 +265,17 @@ function AllChatsBody({ projectId, noProject = false, back }: { projectId: strin
       <PageHeader testId="all-chats-header" title={C.title} description={<span data-testid="all-chats-summary">{C.scopeLine(scope, total)}{countsLine}</span>}
         actions={<>
           {workOn ? <Segmented label={W.switchLabel} value={view} onValueChange={setView} options={[{ value: 'chats' as PageView, label: W.chats }, { value: 'work' as PageView, label: W.work }]} /> : null}
-        <SearchField className="min-w-48 max-w-96 flex-1" label={C.search} placeholder={C.search} value={query} onValueChange={setQuery} autoFocus inputRef={searchEl}
+        {saved ? null : <SearchField className="min-w-48 max-w-96 flex-1" label={C.search} placeholder={C.search} value={query} onValueChange={setQuery} autoFocus inputRef={searchEl}
           onKeyDown={(e) => keys(e, true)} inputProps={{ 'data-browser-search': '' }}
-          listbox={{ expanded: list.length > 0, controls: listId, activeId: list.length > 0 ? rowId(active) : null }} />
+          listbox={{ expanded: list.length > 0, controls: listId, activeId: list.length > 0 ? rowId(active) : null }} />}
         </>} />
       <div className="flex flex-wrap items-center gap-2" data-testid="all-chats-filters">
         <Tabs idBase="all-chats" label={C.filterLabel} value={filter} onValueChange={(f: AllChatsFilter) => { setFilter(f); setActive(0); }}
           items={ALL_CHATS.filters.map((f) => ({ value: f, label: C.filters[f], testId: `all-chats-filter-${f}`, badge: counts[f] }))} />
       </div>
-      {index.on === false ? <p data-testid="all-chats-outside-off" className="type-caption text-muted-foreground">{C.outsideOff}</p>
+      {saved ? null : index.on === false ? <p data-testid="all-chats-outside-off" className="type-caption text-muted-foreground">{C.outsideOff}</p>
         : outsideOn && (outside.loading && outside.items.length === 0) ? <p role="status" className="type-caption text-muted-foreground">{C.outsideLoading}</p> : null}
-      <div className="flex min-h-0 min-w-0 flex-1 gap-5">
+      {saved ? <PastChatsTab /> : <div className="flex min-h-0 min-w-0 flex-1 gap-5">
       <div className="@container/list flex min-h-0 min-w-0 flex-1 flex-col">
         <div aria-hidden className="flex h-8 shrink-0 items-center gap-3 pr-2 pl-3 type-caption text-muted-foreground">
           <span className="w-4 shrink-0" /><span className="w-5 shrink-0" />
@@ -301,7 +304,7 @@ function AllChatsBody({ projectId, noProject = false, back }: { projectId: strin
         </footer>
       </div>
       {wide && view === 'chats' ? <PreviewPane c={lines[active]?.t === 'chat' ? lines[active]!.c : null} now={now} onOpen={() => open(active)} /> : null}
-      </div>
+      </div>}
     </section>
   );
 }

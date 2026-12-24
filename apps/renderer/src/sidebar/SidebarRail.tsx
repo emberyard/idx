@@ -1,6 +1,6 @@
-import { APP_MEMORY, keysFor, LAYOUT, SIDEBAR_NAV, shortcutInfo } from '#config';
+import { keysFor, LAYOUT, SIDEBAR_NAV, shortcutInfo } from '#config';
 import { attentionBadge } from '@idx/protocol/chat-facts';
-import { Bell, BookOpen, Gauge, LayoutList, Settings, SquarePen } from 'lucide-react';
+import { Bell, Gauge, LayoutList, Settings, SquarePen } from 'lucide-react';
 import { useProjectAccent } from '../lib/projectAccent';
 import { type ReactNode, useMemo } from 'react';
 import { useNeedsYouList } from '../store/attention';
@@ -75,7 +75,6 @@ export function SidebarRail() {
           );
         })}
       </ul>
-      <RailButton label={APP_MEMORY.copy.pageTitle} selected={view === 'memory'} testId="rail-memory" onClick={() => actions.openMemory()}><BookOpen aria-hidden className={icon} /></RailButton>
       <RailButton label="Settings" keys={keysFor('settings.open')} selected={view === 'settings'} testId="rail-settings" onClick={() => actions.openSettings()}><Settings aria-hidden className={icon} /></RailButton>
     </nav>
   );

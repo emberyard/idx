@@ -22,10 +22,12 @@ export function ResetHistory({ nonce, accounts, now }: { nonce: number; accounts
   const key = accounts.map((a) => a.id).join(',');
   const list = useMemo(() => (res.data ? historyOf(res.data, accounts.map((a) => a.id)) : []), [res.data, key]); // eslint-disable-line react-hooks/exhaustive-deps
   const name = (id: string): string => accounts.find((a) => a.id === id)?.label ?? id;
+  // ticket 1899: no reading yet is not worth a heading; the section comes with its first week.
+  if (res.data && res.data.length === 0 && !res.failed) return null;
   return (
     <section aria-label={H.title} data-testid="reset-history" className="flex min-w-0 flex-col gap-3">
       <div className="flex items-center gap-3"><h2 className="section-title">{H.title}</h2><RefreshLine testId="reset-history-status" updating={res.updating && res.data === null} failed={res.failed} onRetry={res.retry} /></div>
-      {res.data && list.length === 0 ? <p data-testid="reset-history-none" className="type-meta text-muted-foreground">{res.data.length === 0 ? H.none(null) : H.noWeeks}</p> : null}
+      {res.data && list.length === 0 ? <p data-testid="reset-history-none" className="type-meta text-muted-foreground">{H.noWeeks}</p> : null}
       {list.map((a) => {
         const note = coverageNote(a);
         return (

@@ -17,11 +17,7 @@ export const CAPABILITIES_PAGE = {
   id: 'capabilities' as const,
   label: `What ${PRODUCT_NAME} can do`,
   icon: 'ListChecks',
-  palette: `What ${PRODUCT_NAME} can do`,
   intro: 'Everything that works is on. A switch you turned off stays off.',
-  /** IDX-1680: the heading of the closed fold that holds the rows with no switch of their own. */
-  notesSection: 'Always on',
-  showMe: 'Show me',
   groups: {
     agents: 'Agents on this Mac',
     chats: 'Chats',

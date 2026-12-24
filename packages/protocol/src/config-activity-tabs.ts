@@ -21,13 +21,10 @@ export const ACTIVITY_TABS = {
       { id: 'month', label: '30 days' },
       { id: 'thisMonth', label: 'This month' },
       { id: 'all', label: 'All time' },
-      { id: 'lifetime', label: 'Lifetime' },
       { id: 'custom', label: 'Custom' },
     ] as const,
     since: (day: string) => `since ${day}`,
     sinceUnknown: 'no record yet',
-    /** Lifetime = from the first reply the per-reply record holds to now; the first and last day with a reply are said under the range so a gap shows. */
-    lifetimeNone: 'no reply recorded yet',
     covered: (words: string) => `Replies recorded: ${words}`,
     notRecordedBefore: (day: string) => `Not recorded before ${day}`,
     apply: 'Apply',

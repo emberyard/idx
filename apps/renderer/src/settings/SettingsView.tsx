@@ -6,7 +6,7 @@ import { useNarrowerThan } from '../lib/useElementWidth';
 import { useWindowSize } from '../lib/useWindowSize';
 import { useActions, useIdx } from '../store/context';
 import type { SettingsSection } from '../store/store';
-import { Button, DropdownMenu, FoldToggle, IconButton, Kbd, Tooltip, Truncate, useOverlayStore, Card as KitCard } from '../ui';
+import { Button, DropdownMenu, FoldToggle, IconButton, Tooltip, Truncate, useOverlayStore, Card as KitCard } from '../ui';
 import { cn } from '../lib/cn';
 import { useShell } from '../shell/AppShell';
 import { defaultLook, lookById, lookFits, useSettingsLook, visibleLooks } from './look';
@@ -221,9 +221,6 @@ export function SettingsShell() {
           </Button>
         </Tooltip>
         <span aria-hidden className="shrink-0 type-ui text-foreground-strong">{SETTINGS_NAV.copy.title}</span>
-        <span className="app-no-drag ml-auto flex shrink-0 items-center gap-2">
-          <Kbd keys="esc" className="hidden md:inline-flex" />
-        </span>
       </div>
       <div className="flex min-h-0 flex-1">
         {topNav ? null : (

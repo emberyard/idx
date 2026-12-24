@@ -43,6 +43,7 @@ export const REMOTE_HOST = {
   copy: {
     thisMac: 'This Mac',
     hosts: 'Hosts',
+    palette: 'Where chats run\u2026',
     addAddress: 'Add by address',
     addSsh: 'Add over SSH',
     use: 'Use this host',

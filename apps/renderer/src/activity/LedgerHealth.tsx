@@ -7,10 +7,10 @@ import { relativeAge } from '../lib/format';
 const G = ACTIVITY_TABS.ledger;
 
 /**
- * ticket 1602: one small line under the Usage tab, from the host's `usage.ledgerHealth` (ticket 1595: read once by the page, which also needs its first-reply time): replies recorded, when the last live reply and the last file scan
+ * ticket 1602: one small line about the record, from the host's `usage.ledgerHealth` (ticket 1595: read once by the page, which also needs its first-reply time): replies recorded, when the last live reply and the last file scan
  * were, and how many agent files are archived. A host that cannot answer (the record is not available) leaves the line out; nothing is invented.
  */
-export function LedgerHealth({ health: d, now, onChangeLimit }: { health: UsageLedgerHealth | null; now: number; onChangeLimit: () => void }) {
+export function LedgerHealth({ health: d, now, full = false, onChangeLimit }: { health: UsageLedgerHealth | null; now: number; /** ticket 1899: the whole line (Activity ⋯, how usage is read). The page itself says only what is wrong: recording off, copying stopped. */ full?: boolean; onChangeLimit: () => void }) {
   if (!d) return null;
   const ago = (t: number | null, none: string, f: (a: string) => string): string => (t === null ? none : f(relativeAge(Math.max(0, now - t))));
   const line = d.enabled
@@ -20,7 +20,7 @@ export function LedgerHealth({ health: d, now, onChangeLimit }: { health: UsageL
   const stopped = d.enabled && d.archive.on ? d.archive.line : null;
   return (
     <>
-      <p data-testid="ledger-health" aria-label={G.label} className="type-caption text-subtle-foreground">{line}</p>
+      {full || !d.enabled ? <p data-testid="ledger-health" aria-label={G.label} className="type-caption text-subtle-foreground">{line}</p> : null}
       {stopped ? (
         <p data-testid="ledger-archive-line" className="type-caption text-muted-foreground">
           {stopped}{' '}
