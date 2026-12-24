@@ -1,0 +1,94 @@
+import { memo, useState } from 'react';
+import { StyleSheet, View } from 'react-native';
+import { phoneCard, phoneShip, type Connection } from '@idx/phone-core';
+import { CALM_SCREEN } from '@idx/protocol/config-calm-screen';
+import { PHONE_WORK } from '@idx/protocol/config-phone-work';
+import type { ChatResult } from '@idx/protocol/schemas';
+import { go } from '../store';
+import { HAIRLINE, HIT, RADIUS, SPACE, TYPE, useTheme } from '../theme';
+import { s } from '../ui';
+import { usePr } from '../ship';
+import { Button, Chevron, Icon, Lift, Press, T } from '../kit';
+import { focusBox } from './boxFocus';
+import { PrRow } from './ShipCard';
+
+const V = PHONE_WORK.copy.verdict;
+const C = CALM_SCREEN.copy;
+
+/** Whether the card has anything to say. */
+export function hasVerdict(r: ChatResult | null, pr: boolean): boolean {
+  return pr || (r !== null && ((r.detail?.checks.length ?? 0) > 0 || (r.detail?.notDone.length ?? 0) > 0 || !!r.detail?.question || phoneCard(r) !== null));
+}
+
+/**
+ * ticket 1904: did it work? The card at the start of the last answer, under his request: which checks ran and how each ended, what changed (opens Changes),
+ * what the answer says it did not do, the question it ended on, and the pull request. All read from the Mac's stored rows by rules, never a model. A row with
+ * nothing to say is not drawn; no rows, no card.
+ */
+export const Verdict = memo(function Verdict({ id, conn, result }: { id: string; conn: Connection; result: ChatResult | null }) {
+  const { c } = useTheme();
+  const { pr, checks: prChecks } = usePr(id);
+  const ship = pr ? phoneShip(pr, prChecks) : null;
+  const checks = result?.detail?.checks ?? [];
+  const notDone = result?.detail?.notDone ?? [];
+  const question = result?.detail?.question ?? null;
+  const files = result ? phoneCard(result) : null;
+  const summaryId = result?.summaryId && result.files.diff ? result.summaryId : null;
+  const rows: React.ReactNode[] = [];
+  if (checks.length > 0) rows.push(
+    <View key="checks" style={[st.row, st.checks]} testID="verdict-checks">
+      {checks.map((k) => (
+        <View key={k.id} style={st.check} accessible accessibilityLabel={k.ok ? C.checkOk(k.label) : C.checkFailed(k.label)} testID={`verdict-check-${k.id}`}>
+          <Icon name={k.ok ? 'check' : 'x'} color={k.ok ? c['ok-text'] : c['danger-text']} size={SPACE.lg - SPACE.xs / 2} />
+          <T style={[TYPE.secondary, { color: k.ok ? c.foreground : c['danger-text'] }]}>{k.label}</T>
+        </View>
+      ))}
+    </View>);
+  if (files) rows.push(
+    <Press key="files" label={`${V.files}, ${files.head}, +${files.add} \u2212${files.del}`} onPress={() => { if (summaryId) go({ name: 'changes', id, summaryId }); }} disabled={!summaryId} testID="verdict-files" hitSlop={0} style={st.row}>
+      <T style={[TYPE.secondary, s.grow, { color: c.foreground }]}>
+        {files.head}<T style={[TYPE.secondary, TYPE.num, { color: c['ok-text'] }]}>{`  +${files.add}`}</T><T style={[TYPE.secondary, TYPE.num, { color: c['danger-text'] }]}>{` \u2212${files.del}`}</T>
+      </T>
+      {summaryId ? <Chevron color={c['ink-3']} dir="right" size={SPACE.md} /> : null}
+    </Press>);
+  if (notDone.length > 0) rows.push(<Said key="notdone" head={V.notDone} text={notDone.join(notDone.length > 1 ? '\n' : '')} testID="verdict-notdone" />);
+  if (question) rows.push(
+    <View key="asks" style={st.asks}>
+      <Said head={V.asks} text={question} testID="verdict-asks" />
+      <Button label={V.reply} accessibilityHint={question} onPress={() => focusBox(id)} testID="verdict-reply" style={st.reply} />
+    </View>);
+  if (ship) rows.push(<PrRow key="pr" id={id} conn={conn} ship={ship} />);
+  if (rows.length === 0) return null;
+  return (
+    <Lift radius={RADIUS.groupCard} innerStyle={st.card} testID="verdict">
+      {rows.map((r, i) => <View key={i}>{i > 0 ? <View style={[st.line, { backgroundColor: c.hairline }]} /> : null}{r}</View>)}
+    </Lift>
+  );
+});
+
+/** "Not done: the OG image still uses the old crop." Two lines; a tap shows all of it. */
+function Said({ head, text, testID }: { head: string; text: string; testID: string }) {
+  const { c } = useTheme();
+  const [all, setAll] = useState(false);
+  const [cut, setCut] = useState(false);
+  return (
+    <Press onPress={() => setAll((x) => !x)} disabled={!cut && !all} label={`${head}: ${text}`} hint={cut && !all ? V.showAll : undefined} state={cut || all ? { expanded: all } : {}} testID={testID} hitSlop={0} style={st.said}>
+      <T style={[TYPE.secondary, { color: c.foreground }]} {...(all ? {} : { numberOfLines: PHONE_WORK.verdictLines })} cutOk
+        onTextLayout={(e) => { if (!all) setCut(e.nativeEvent.lines.length >= PHONE_WORK.verdictLines && e.nativeEvent.lines.map((l) => l.text).join('').trimEnd().length < `${head}: ${text}`.trimEnd().length); }}>
+        <T style={[TYPE.secondary, { color: c['ink-2'] }]}>{`${head}: `}</T>{text}
+      </T>
+    </Press>
+  );
+}
+
+const st = StyleSheet.create({
+  /** 16 pt inside; a row's own 44 pt gives the room above and below. */
+  card: { paddingHorizontal: SPACE.lg, paddingVertical: SPACE.xs },
+  line: { height: HAIRLINE },
+  row: { minHeight: HIT, flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },
+  checks: { flexWrap: 'wrap', columnGap: SPACE.lg, rowGap: SPACE.xs, paddingVertical: SPACE.xs },
+  check: { flexDirection: 'row', alignItems: 'center', gap: SPACE.xs + SPACE.xs / 2 },
+  said: { flexGrow: 1, flexShrink: 1, minHeight: HIT, justifyContent: 'center', paddingVertical: SPACE.sm },
+  asks: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },
+  reply: { flexShrink: 0 },
+});

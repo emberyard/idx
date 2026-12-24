@@ -1,5 +1,6 @@
 import { PHONE_CHAT_V2, PHONE_REMOTE } from '@idx/protocol/config';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
+import { PHONE_WORK } from '@idx/protocol/config-phone-work';
 import { newClientId } from '@idx/protocol/client-id';
 import { PHONE_CONNECTION } from '@idx/protocol/config-phone-connection';
 import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
@@ -194,7 +195,15 @@ export interface OutgoingMessage {
   error?: string | undefined;
   /** Set before the first try and saved: from then on the Mac may have it, so a `queued` one can no longer be taken back. */
   triedAt?: number | undefined;
+  /** ticket 1904: "Send now" and "Stop and send" (absent = it waits its turn). Only while fresh, and gone after a refusal: see `PHONE_WORK.deliveryFreshMs`. */
+  delivery?: SendDelivery | undefined;
+  /** ticket 1904: the waiting message on the Mac this one stands for ("Send now" on it): the Mac gives that one back first, so the words go once. */
+  replaces?: Replaced | undefined;
+  /** Set and saved before the Mac is asked to give it back: from then on this phone may hold the only copy, so it cannot be taken back here. */
+  takenAt?: number | undefined;
 }
+export type SendDelivery = 'now' | 'redirect';
+export interface Replaced { id: string; /** Its time in the thread. */ ts: number }
 /** `ok: false`: the message was not taken; the text stays in the box and `message` is the sentence to show. */
 export type SendResult = { ok: true; clientId: string } | { ok: false; reason: 'empty' | 'full' | 'tooLong' | 'notKept'; message: string };
 
@@ -203,7 +212,12 @@ export interface SendLink {
   online(): boolean;
   /** Puts one picture of the message on the Mac and returns its id there. */
   putPicture(chatId: string, uri: string): Promise<string>;
-  send(chatId: string, input: { text: string; clientId: string; attachments?: string[] }): Promise<unknown>;
+  send(chatId: string, input: { text: string; clientId: string; attachments?: string[]; delivery?: SendDelivery }): Promise<unknown>;
+  /**
+   * ticket 1904: asks the Mac to give a waiting message back. `free` = it did (now or, with `again`, on an earlier try whose answer was lost).
+   * `read` = the agent has read it. `kept` = it still waits there and cannot be given back. `unknown` = it could not look (this one waits).
+   */
+  takeBack?(chatId: string, m: Replaced, again: boolean): Promise<'free' | 'read' | 'kept' | 'unknown'>;
   /**
    * Asked before a message whose first try was cut goes again: `yes` = the Mac has it. A Mac that knows `clientId` takes a repeat once by
    * itself, so the app answers `no` there without asking; `unknown` = it could not look (the message waits).
@@ -220,7 +234,7 @@ export interface SendQueue {
   /** Every message not yet a row of its chat, oldest first. A new array on each change. */
   items(): readonly OutgoingMessage[];
   /** `was` only for a message that was already tried under that id (`triedAt` = when, at the earliest). */
-  add(chatId: string, input: { text: string; pictures?: readonly OutPicture[] | undefined }, was?: { clientId: string; triedAt?: number | undefined }): SendResult;
+  add(chatId: string, input: { text: string; pictures?: readonly OutPicture[] | undefined; delivery?: SendDelivery | undefined; replaces?: Replaced | undefined }, was?: { clientId: string; triedAt?: number | undefined }): SendResult;
   retry(clientId: string): void;
   /**
    * Takes a message back. Null = too late: it is on its way, there, or a try was cut and the Mac may have it. (Given back then, the same
@@ -304,6 +318,17 @@ export function createSendQueue(link: SendLink, o: { key: string; now?: () => nu
     let asked = false;
     patch(id, { state: 'sending', error: undefined });
     try {
+      if (m.replaces !== undefined) {
+        const again = m.takenAt !== undefined;
+        if (!again) patch(id, { takenAt: now() });
+        const got = link.takeBack ? await link.takeBack(m.chatId, m.replaces, again) : 'kept';
+        if (!mine()) return 'done';
+        if (got === 'unknown') { patch(id, { state: 'queued' }); return 'wait'; }
+        if (got === 'read') { sent(id, m.replaces.id); return 'done'; }
+        // It is still in line on the Mac: that one goes, this one never existed.
+        if (got === 'kept') { put(items.filter((x) => x.clientId !== id)); return 'done'; }
+        patch(id, { replaces: undefined, takenAt: undefined });
+      }
       if (firstTryAt !== undefined && !fresh) {
         const there = await link.arrived(m, firstTryAt);
         if (!mine()) return 'done';
@@ -325,7 +350,8 @@ export function createSendQueue(link: SendLink, o: { key: string; now?: () => nu
       // Written down before it goes: after a crash the phone still knows the Mac may have it.
       if (find(id)?.triedAt === undefined) patch(id, { triedAt: now() });
       asked = attachments.length > 0;
-      const r = await link.send(m.chatId, { text: m.text, clientId: id, ...(attachments.length > 0 ? { attachments } : {}) });
+      const delivery = m.delivery !== undefined && now() - m.at < PHONE_WORK.deliveryFreshMs ? m.delivery : undefined;
+      const r = await link.send(m.chatId, { text: m.text, clientId: id, ...(attachments.length > 0 ? { attachments } : {}), ...(delivery ? { delivery } : {}) });
       const messageId = (r as { messageId?: unknown } | null | undefined)?.messageId;
       if (mine()) sent(id, typeof messageId === 'string' ? messageId : undefined);
       return 'done';
@@ -384,9 +410,12 @@ export function createSendQueue(link: SendLink, o: { key: string; now?: () => nu
       if (text === '' && pictures.length === 0) return { ok: false, reason: 'empty', message: '' };
       const tooLong = phoneTooLong(text);
       if (tooLong) return { ok: false, reason: 'tooLong', message: tooLong };
+      // A second tap on the same waiting message is the same wish.
+      const same = input.replaces === undefined ? undefined : items.find((m) => m.replaces?.id === input.replaces!.id);
+      if (same) return { ok: true, clientId: same.clientId };
       if (waiting(chatId) >= OUTBOX_QUEUE_MAX) return { ok: false, reason: 'full', message: S.copy.full(OUTBOX_QUEUE_MAX) };
       const at = now();
-      const m: Kept = { clientId: was?.clientId ?? newId(), chatId, text, pictures: pictures.map((p) => ({ ...p })), at, state: 'queued', ...(was?.triedAt !== undefined ? { triedAt: was.triedAt } : {}), putAt: Object.fromEntries(pictures.filter((p) => p.id).map((p) => [p.uri, at])) };
+      const m: Kept = { clientId: was?.clientId ?? newId(), chatId, text, pictures: pictures.map((p) => ({ ...p })), at, state: 'queued', ...(was?.triedAt !== undefined ? { triedAt: was.triedAt } : {}), ...(input.delivery ? { delivery: input.delivery } : {}), ...(input.replaces ? { replaces: input.replaces } : {}), putAt: Object.fromEntries(pictures.filter((p) => p.id).map((p) => [p.uri, at])) };
       const before = items;
       items = [...items, m];
       // It must be on this phone's disk before the box is cleared. Connected, it is on its way now: a full disk does not stop it.
@@ -398,14 +427,15 @@ export function createSendQueue(link: SendLink, o: { key: string; now?: () => nu
     retry(clientId) {
       const m = find(clientId);
       if (!m || m.state === 'sending' || m.state === 'sent') return;
-      if (m.state === 'failed') patch(clientId, { state: 'queued', error: undefined });
+      // The moment "Send now" was for has passed, and an agent that refused it would refuse it again: a retry waits its turn like any message.
+      if (m.state === 'failed') patch(clientId, { state: 'queued', error: undefined, delivery: undefined });
       stopWait(m.chatId);
       void run(m.chatId);
     },
     remove(clientId, anyway = false) {
       const m = find(clientId);
       if (!m || m.state === 'sending' || m.state === 'sent') return null;
-      if (m.state === 'queued' && m.triedAt !== undefined && !anyway) return null;
+      if (m.state === 'queued' && (m.triedAt !== undefined || m.takenAt !== undefined) && !anyway) return null;
       put(items.filter((x) => x.clientId !== clientId));
       return m;
     },
@@ -444,6 +474,7 @@ function readKept(raw: unknown): Kept[] {
     return [{
       clientId: r.clientId, chatId: r.chatId, text: r.text, pictures, at: typeof r.at === 'number' ? r.at : 0, state: r.state === 'failed' ? 'failed' : 'queued',
       ...(typeof r.error === 'string' ? { error: r.error } : {}), ...(typeof r.triedAt === 'number' ? { triedAt: r.triedAt } : {}),
+      ...(r.delivery === 'now' || r.delivery === 'redirect' ? { delivery: r.delivery } : {}), ...(typeof r.replaces?.id === 'string' && typeof r.replaces.ts === 'number' ? { replaces: { id: r.replaces.id, ts: r.replaces.ts } } : {}), ...(typeof r.takenAt === 'number' ? { takenAt: r.takenAt } : {}),
       ...(typeof r.putAt === 'object' && r.putAt !== null ? { putAt: r.putAt } : {}),
     }];
   });

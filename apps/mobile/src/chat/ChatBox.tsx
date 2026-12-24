@@ -1,16 +1,18 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ComponentRef, type RefObject } from 'react';
-import { StyleSheet, View } from 'react-native';
-import { rpcReason, voiceStatusWords, type Connection, type OutgoingMessage } from '@idx/phone-core';
+import { StyleSheet, View, type TextInput } from 'react-native';
+import { rpcReason, voiceStatusWords, type Connection, type OutgoingMessage, type SendDelivery } from '@idx/phone-core';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
+import { PHONE_WORK } from '@idx/protocol/config-phone-work';
 import { joinVoiceText } from '@idx/protocol/config-voice';
 import { PHONE_REMOTE } from '@idx/protocol/config';
 import { useDraft } from '../drafts';
 import { useApp } from '../store';
-import { sendHaptic } from '../haptic';
+import { sendHaptic, tapHaptic } from '../haptic';
 import { sendMessage } from '../sender';
 import { useShotFocus } from '../shotFixture';
 import { TYPE, useTheme } from '../theme';
-import { T } from '../kit';
+import { MenuSheet, T, type MenuItem } from '../kit';
+import { useBoxFocus } from './boxFocus';
 import { addToDraft, noteBoxTop } from './ChatThread';
 import { AttachSheet, AttachStrip } from './AttachParts';
 import { agentReadsImages, ATTACH, pickers, useHeldPictures } from './attach';
@@ -21,6 +23,7 @@ import { VoiceMic, VoiceNotice, VoiceRow } from './VoiceNote';
 
 const A = PHONE_REMOTE.app;
 const CN = PHONE_NATIVE.chat;
+const S = PHONE_WORK.copy.send;
 /** The model and the mode live in "This chat"; the pill draws no chips. */
 const NO_CHIPS: readonly ComposerChip[] = [];
 const words = (e: unknown): string => (e instanceof Error ? e.message : String(e));
@@ -33,10 +36,10 @@ export interface ChatBoxApi { putBack: (m: OutgoingMessage) => void }
  * Send hands the message to the app's one sender and empties the box in the same frame; the sender puts the pictures on the Mac and says how it went
  * under the bubble. A message it did not take stays here with the reason.
  */
-export const ChatBox = memo(function ChatBox({ id, conn, kind, online, working, stopping, onStop, error, onError, onTyping, onOptions, api }: {
-  id: string; conn: Connection; kind: string | undefined; online: boolean; working: boolean; stopping: boolean; onStop: () => void;
+export const ChatBox = memo(function ChatBox({ id, conn, kind, online, working, error, onError, onOptions, api }: {
+  id: string; conn: Connection; kind: string | undefined; online: boolean; working: boolean;
   /** A call that failed in this chat, in the Mac's words. */ error: string | null; onError: (raw: string | null) => void;
-  onTyping: (on: boolean) => void; /** "This chat". */ onOptions: () => void; api: RefObject<ChatBoxApi | null>;
+  /** "This chat". */ onOptions: () => void; api: RefObject<ChatBoxApi | null>;
 }) {
   const { c } = useTheme();
   const [text, setText] = useDraft(id);
@@ -59,18 +62,35 @@ export const ChatBox = memo(function ChatBox({ id, conn, kind, online, working, 
   }, [api, id, add]);
 
   const type = useCallback((t: string) => { setText(t); setRefused(null); }, [setText]);
-  const send = () => {
+  const send = (delivery?: SendDelivery) => {
     const ready = pictures.items.filter((p) => p.status === 'ready');
     // A picture that failed would be left behind: the strip says which, and it is removed first.
     if ((!text.trim() && ready.length === 0) || pictures.busy || pictures.failed) return;
     onError(null);
-    const r = sendMessage(id, { text, pictures: ready.map((p) => ({ uri: p.uri })) });
+    const r = sendMessage(id, { text, pictures: ready.map((p) => ({ uri: p.uri })), ...(delivery ? { delivery } : {}) });
     if (!r.ok) { setRefused(r.message || null); return; }
     sendHaptic();
     setRefused(null);
     setText('');
     pictures.clear();
   };
+
+  // ticket 1904: while it works a tap waits its turn; holding Send offers the two other ways.
+  const [ways, setWays] = useState(false);
+  const canCut = working && online;
+  const wayItems: MenuItem[] = [
+    { id: 'now', title: S.now, detail: S.nowHelp, icon: 'arrow-up', testID: 'send-now', onPress: () => send('now') },
+    { id: 'redirect', title: S.stop, detail: S.stopHelp, icon: 'stop', testID: 'send-stop', onPress: () => send('redirect') },
+  ];
+  // Reply in the verdict card, or a line picked in Changes: the keyboard comes up here.
+  const input = useRef<ComponentRef<typeof TextInput>>(null);
+  const wanted = useBoxFocus((x) => x.id === id);
+  const front = useApp((x) => (x.route.name === 'chat' ? x.route.id === id : x.route.name !== 'changes'));
+  useEffect(() => {
+    if (!wanted || !front) return;
+    useBoxFocus.setState({ id: null });
+    input.current?.focus();
+  }, [wanted, front]);
 
   // IDX-1247: voice notes. Apple's speech on this iPhone first; the Mac turns the recording into text when the iPhone could not.
   const speech = useMemo(() => loadSpeech(), []);
@@ -117,14 +137,15 @@ export const ChatBox = memo(function ChatBox({ id, conn, kind, online, working, 
 
   return (
     <View ref={at} onLayout={measure} style={st.box}>
-      <Composer compact onFocusChange={onTyping} autoFocus={autoFocus} value={text} onChangeText={type} placeholder={A.messagePlaceholder}
-        onSend={send} sendEnabled={(!!text.trim() || pictures.count > 0) && !pictures.busy && !pictures.failed} sendLabel={A.send} sendHint={online ? undefined : CN.offline}
-        working={working} stopping={stopping} onStop={onStop} optionsLabel={CN.options} onOptions={() => setAdding(true)} chips={NO_CHIPS}
+      <Composer compact inputRef={input} autoFocus={autoFocus} value={text} onChangeText={type} placeholder={A.messagePlaceholder}
+        onSend={() => send()} onHoldSend={canCut ? () => { tapHaptic(); setWays(true); } : undefined} sendEnabled={(!!text.trim() || pictures.count > 0) && !pictures.busy && !pictures.failed} sendLabel={A.send} sendHint={online ? undefined : CN.offline}
+        optionsLabel={CN.options} onOptions={() => setAdding(true)} chips={NO_CHIPS}
         attachments={<AttachStrip items={pictures.items} notice={pictures.notice} onRemove={pictures.remove} />}
         micSlot={macVoice === false ? undefined : <VoiceMic v={voice} />}
         voice={voice.st.phase === 'recording' || voice.st.phase === 'working' ? <VoiceRow v={voice} /> : undefined}
         notice={notice} />
       <AttachSheet visible={adding} onClose={() => setAdding(false)} reads={agentReadsImages(kind)} atMax={pictures.items.length >= ATTACH.max} onLibrary={fromLibrary} onCamera={fromCamera} onOptions={onOptions} />
+      <MenuSheet visible={ways} onClose={() => setWays(false)} title={S.hold} items={wayItems} testID="send-ways" />
     </View>
   );
 });

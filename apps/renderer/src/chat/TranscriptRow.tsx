@@ -459,7 +459,7 @@ function Row({ item, sessionId, latest, actionsInFlow, enter: enterProp }: RowPr
       return <DeliveredPrompt item={item} sessionId={sessionId} enter={enter} />;
     case 'work': {
       // ticket 926: a finished run with nothing in it (its steps were sub-agents, shown on their own rows) said a bare "Worked": no row.
-      const bare = !item.live && item.entries.length === 0 && !item.durationMs && !item.fileCount && !item.footer && !item.turnEnd && !item.expected;
+      const bare = !item.live && item.entries.length === 0 && !item.durationMs && !item.fileCount && !item.footer && !item.turnEnd && !item.expected && !item.modelNote;
       const row = bare ? null : item.live ? <LiveWorkRow item={item} metered={metered} /> : <WorkRow item={item} now={0} metered={metered} sessionId={sessionId} ended={ended} />;
       // ticket 1587 slice 5: the rows of the master's own idx_work_find / idx_work_list calls, from the stored tool result (never the prose).
       const calls = inMaster ? item.entries.flatMap((e) => (e.kind === 'tool' ? [e.call] : [])) : [];

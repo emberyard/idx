@@ -6,6 +6,7 @@ import { GLOSSARY, PHONE_REMOTE, PHONE_USAGE } from '@idx/protocol/config';
 import { REVIEW } from '@idx/protocol/config-review';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
+import { PHONE_WORK } from '@idx/protocol/config-phone-work';
 import { PHONE_INBOX } from '@idx/protocol/config-phone-inbox';
 import type { Session } from '@idx/protocol/schemas';
 import { Button, Chevron, Loader, Press, T } from './kit';
@@ -39,14 +40,12 @@ export function Screen({ children, testID, edges = ['top', 'left', 'right', 'bot
 /** The name Back shows: the screen this one was opened from. */
 export function placeTitle(place: Place, sessions: Readonly<Record<string, Session>>, projects: ReadonlyArray<{ id: string; name: string }>): string {
   const r = place.route;
-  if (r.name === 'inbox') return N.inbox;
+  if (r.name === 'inbox') return PHONE_WORK.copy.title;
   if (r.name === 'projects') return PHONE_V2.copy.projects.title;
   if (r.name === 'chat') return sessions[r.id]?.title || GLOSSARY.newChat;
   if (r.name === 'project') return projects.find((p) => p.id === r.id)?.name ?? N.project;
   if (r.name === 'new-chat') return GLOSSARY.newChat;
   if (r.name === 'changes') return REVIEW.copy.tabLabel;
-  if (r.name === 'results') return N.results;
-  if (r.name === 'result') return A.result;
   if (r.name === 'usage') return PHONE_USAGE.copy.title;
   return PHONE_REMOTE.v2.settings.title;
 }

@@ -33,14 +33,14 @@ export async function saveLists(origin: string): Promise<void> {
   } catch { /* nothing saved this time */ }
 }
 
-/** Shows the saved lists for this Mac until the Mac answers (only when nothing newer is on screen). */
-export async function restoreLists(origin: string): Promise<boolean> {
+/** Shows the saved lists for this Mac until the Mac answers (only when nothing newer is on screen). Runs at once, so the first frame has them. */
+export function restoreLists(origin: string): boolean {
   try {
+    if (useApp.getState().homeLoaded) return false;
     const f = fileFor(origin);
     if (!f.exists) return false;
-    const d = JSON.parse(await f.text()) as Partial<Saved>;
+    const d = JSON.parse(f.textSync()) as Partial<Saved>;
     if (d.v !== VERSION || d.origin !== origin || typeof d.at !== 'number' || !Array.isArray(d.sessions) || !Array.isArray(d.projects)) return false;
-    if (useApp.getState().homeLoaded) return false;
     setHome({ projects: d.projects, attention: d.attention ?? [], profiles: d.profiles ?? [], snoozes: d.snoozes ?? [], sessions: d.sessions }, d.at);
     useApp.setState({ v2: !!d.v2, labs: d.labs ?? null });
     return true;

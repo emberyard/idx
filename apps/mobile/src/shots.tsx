@@ -12,12 +12,9 @@ import { useShotFind, useShotFocus, useShotMenu, useShotSheet } from './shotFixt
 import { finderOverride, type MacFinder } from './find/finder';
 import { deviceSecurityOverride, type DeviceSecurity } from './secure/device';
 import { NewChatScreen } from './screens/NewChat';
-import { ResultDetailScreen } from './screens/ResultDetail';
-import { ResultsScreen } from './screens/Results';
-import { InboxV2 } from './screens/InboxV2';
+import { WorkScreen } from './screens/Work';
 import { ChatV2 } from './screens/ChatV2';
 import { PairScreen } from './screens/Pair';
-import { ProjectDetail } from './screens/ProjectDetail';
 import { ProjectsScreen } from './screens/Projects';
 import { SettingsScreen } from './screens/Settings';
 import { UpdateNeededScreen } from './screens/UpdateNeeded';
@@ -27,7 +24,10 @@ import { Gallery } from './screens/Gallery';
 import { putPr, usePrs } from './ship';
 import { setChat, useApp, type AppState } from './store';
 import { pickers } from './chat/attach';
+import { ANSWER_SCENES } from './shots-answer';
 import { SHOT_PICTURE, SHOT_PICTURE_URI } from './shotsPicture';
+import { CHAT_SCENES } from './shots-chat';
+import { WORK_SCENES } from './shots-work';
 import { useTheme } from './theme';
 import { perfCount } from './perfCount';
 import { setCutReporting } from './truncation';
@@ -262,7 +262,7 @@ const chatMessages = (id: string): Message[] => {
 };
 
 const result: ChatResult = {
-  sessionId: 'd1', projectId: 'p', replyId: 'r', summaryId: 'sum', spokenSummary: 'Fixed the crop so faces stay inside the frame.', finishedAt: now - 9 * min, outcome: 'done',
+  sessionId: 'd1', projectId: 'p', replyId: 'a', summaryId: 's', spokenSummary: 'Fixed the crop so faces stay inside the frame.', finishedAt: now - 9 * min, outcome: 'done',
   files: { count: 2, add: 10, del: 3, list: [{ path: L('src/components/hero/Hero.tsx', 'src/features/customer-onboarding/identity-verification/components/IdentityVerificationStepWithDocumentUpload.tsx'), add: 6, del: 2 }, { path: L('src/components/hero/crop.test.ts', 'src/features/customer-onboarding/identity-verification/components/IdentityVerificationStepWithDocumentUpload.test.ts'), add: 4, del: 1 }], diff: true }, workedMs: 74_000, steps: 3,
   detail: {
     happened: ['The hero crop now keeps faces inside the frame on a phone.', 'A table of viewports is in the reply.'],
@@ -377,22 +377,22 @@ function PerfProbe() {
   return null;
 }
 export const SCENES: Record<string, SceneDef> = {
-  inbox: { data: base, screen: () => tabbed(<InboxV2 conn={conn} />) },
-  'inbox-many': { data: many, screen: () => tabbed(<InboxV2 conn={conn} />) },
-  'inbox-empty': { data: () => EMPTY, screen: () => tabbed(<InboxV2 conn={conn} />) },
-  'inbox-loading': { data: () => EMPTY, net: 'connecting', loaded: false, screen: () => tabbed(<InboxV2 conn={conn} />) },
-  'inbox-offline': { data: () => EMPTY, net: 'offline', loaded: false, screen: () => tabbed(<InboxV2 conn={conn} />) },
-  'inbox-cached': { data: base, net: 'offline', screen: () => tabbed(<InboxV2 conn={conn} />) },
-  'inbox-unpaired': { data: base, net: 'unpaired', screen: () => tabbed(<InboxV2 conn={conn} />) },
+  inbox: { data: base, screen: () => tabbed(<WorkScreen conn={conn} />) },
+  'inbox-many': { data: many, screen: () => tabbed(<WorkScreen conn={conn} />) },
+  'inbox-empty': { data: () => EMPTY, screen: () => tabbed(<WorkScreen conn={conn} />) },
+  'inbox-loading': { data: () => EMPTY, net: 'connecting', loaded: false, screen: () => tabbed(<WorkScreen conn={conn} />) },
+  'inbox-offline': { data: () => EMPTY, net: 'offline', loaded: false, screen: () => tabbed(<WorkScreen conn={conn} />) },
+  'inbox-cached': { data: base, net: 'offline', screen: () => tabbed(<WorkScreen conn={conn} />) },
+  'inbox-unpaired': { data: base, net: 'unpaired', screen: () => tabbed(<WorkScreen conn={conn} />) },
   chat: { data: base, screen: chat('d1') },
   'ship-changed': { data: base, screen: chat('sh1') },
   'ship-failing': { data: base, pr: { sh1: PR_FAILING }, screen: chat('sh1') },
   'ship-running': { data: base, pr: { sh1: PR_RUNNING }, screen: chat('sh1') },
   'ship-passing': { data: base, pr: { sh1: PR_PASSING }, screen: chat('sh1') },
   'ship-changes': { data: base, screen: () => <ChangesScreen conn={conn} id="d1" summaryId="sum" /> },
-  'inbox-done': { data: quiet, pr: { d1: PR_FAILING }, screen: () => tabbed(<InboxV2 conn={conn} />) },
+  'inbox-done': { data: quiet, pr: { d1: PR_FAILING }, screen: () => tabbed(<WorkScreen conn={conn} />) },
   /** Nothing waits on you, so the Done rows are on the first screen; three chats carry a pull request in different states. */
-  'inbox-pr': { data: quiet, pr: { d1: PR_PASSING, sh1: PR_RUNNING, d2: PR_FAILING }, screen: () => tabbed(<InboxV2 conn={conn} />) },
+  'inbox-pr': { data: quiet, pr: { d1: PR_PASSING, sh1: PR_RUNNING, d2: PR_FAILING }, screen: () => tabbed(<WorkScreen conn={conn} />) },
   'chat-low': { data: base, pending: { n1: [P_LOW] }, screen: chat('n1') },
   'chat-medium': { data: base, pending: { n2: [P_MED] }, screen: chat('n2') },
   'chat-serious': { data: base, pending: { n3: [P_SER] }, screen: chat('n3') },
@@ -414,7 +414,7 @@ export const SCENES: Record<string, SceneDef> = {
   'chat-running-many': { data: base, screen: chat('r2') },
   'chat-error': { data: base, screen: chat('d3') },
   'chat-offline': { data: base, net: 'offline', pending: { n2: [P_MED] }, screen: chat('n2') },
-  'inbox-edge': { data: edge, screen: () => tabbed(<InboxV2 conn={conn} />) },
+  'inbox-edge': { data: edge, screen: () => tabbed(<WorkScreen conn={conn} />) },
   'chat-edge': { data: edge, screen: chat('e3') },
   'chat-edge-approval': { data: edge, pending: { e1: [edge().waiting.e1!] }, screen: chat('e1') },
   'projects-edge': { data: edge, tab: 'projects', screen: () => tabbed(<ProjectsScreen conn={conn} />) },
@@ -429,12 +429,12 @@ export const SCENES: Record<string, SceneDef> = {
   'chat-voice-error': { data: base, screen: () => { previewVoice({ phase: 'error', error: VOICE_NOTES.copy.errors.unreachable, canRetry: true }); return chat('d1')(); } },
   new: { data: base, screen: () => <NewChatScreen conn={conn} autoFocus={false} /> },
   /** Ticket 1375: the app's root is the Inbox again (all three sections), and the same with nothing needing you. The first-time welcome is `inbox-empty`. */
-  home: { data: base, screen: () => <InboxV2 conn={conn} /> },
-  'home-quiet': { data: quiet, screen: () => <InboxV2 conn={conn} /> },
+  home: { data: base, screen: () => <WorkScreen conn={conn} /> },
+  'home-quiet': { data: quiet, screen: () => <WorkScreen conn={conn} /> },
   projects: { data: base, tab: 'projects', screen: () => tabbed(<ProjectsScreen conn={conn} />) },
-  project: { data: base, tab: 'projects', screen: () => tabbed(<ProjectDetail id="p" conn={conn} />) },
-  results: { data: base, screen: () => <ResultsScreen conn={conn} /> },
-  result: { data: base, screen: () => <ResultDetailScreen conn={conn} id="d1" /> },
+  project: { data: base, tab: 'projects', screen: () => tabbed(<WorkScreen projectId="p" conn={conn} />) },
+  results: { data: base, screen: () => <WorkScreen conn={conn} /> },
+  result: { data: base, screen: chat('d1') },
   usage: { data: base, screen: () => <UsageScreen conn={conn} /> },
   settings: { data: base, screen: () => <SettingsScreen conn={conn} origin="http://studio.tail1234.ts.net:7421" /> },
   pair: { data: () => EMPTY, screen: () => <PairScreen /> },
@@ -444,6 +444,9 @@ export const SCENES: Record<string, SceneDef> = {
   'pair-find-looking': { data: () => EMPTY, find: 'none', screen: () => <PairScreen /> },
   gallery: { data: base, screen: () => <Gallery /> },
   update: { data: base, screen: () => <UpdateNeededScreen kind="macOld" hostVersion="0.1.40" minVersion={featureSince('pair.native')} origin="http://shot.local" onTryAgain={() => undefined} /> },
+  ...ANSWER_SCENES,
+  ...WORK_SCENES,
+  ...CHAT_SCENES,
 };
 
 const SHOT_MAC = { key: 'Studio Mac', name: 'Studio Mac', id: '3f9c2a7be41d8065' };

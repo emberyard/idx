@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, ScrollView, useWindowDimensions, View } from 'react-native';
-import { usageTopLine, type Connection } from '@idx/phone-core';
+import { usageView, type Connection, type UsageAccountView, type UsageWindowView } from '@idx/phone-core';
 import { PHONE_REMOTE, PHONE_USAGE } from '@idx/protocol/config';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import type { PhoneAlertKind, PhoneAlerts } from '@idx/protocol/schemas';
@@ -10,7 +10,8 @@ import { back, go, useApp } from '../store';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import { setThemeChoice, SPACE, TYPE, useTheme, useThemeChoice, type ThemeChoice } from '../theme';
 import { ConnectionLine, Screen } from '../ui';
-import { Grouped, NavBar, Row, Section, Segmented, SwitchRow, T, type IconName } from '../kit';
+import { Grouped, limitTone, limitWords, Meter, NavBar, Row, Section, Segmented, SwitchRow, T, type IconName } from '../kit';
+import { PHONE_WORK } from '@idx/protocol/config-phone-work';
 import { VOICE_NOTES } from '@idx/protocol/config-voice';
 import { setSendStraightAway, useSendStraightAway } from '../chat/voice';
 import { NightlySection } from '../nightly/NightlySection';
@@ -62,11 +63,11 @@ export function SettingsScreen({ conn, origin }: { conn: Connection; origin: str
   const alertNote = alertError ? NS.alertsSaveFailed : alerts && !alerts.subscribed ? NS.alertsNotHereNote : alerts?.subscribed ? S.alertsFootnote : state === 'online' ? '' : NS.alertsOffline;
   const status = state === 'online' ? S.online : state === 'connecting' ? S.connecting : state === 'unpaired' ? S.notPaired : S.offline;
   const tone = state === 'online' ? 'ok' : state === 'connecting' ? 'wait' : 'bad';
-  // The busiest window, as the one number on the Usage row ("81% · Weekly").
+  // ticket 1904: one bar per account, the window that runs out first; the page behind it has every window.
   const usage = useApp((x) => x.usage);
   const accountUsage = useApp((x) => x.accountUsage);
   const profiles = useApp((x) => x.profiles);
-  const glance = usageTopLine(usage, Date.now(), { profiles, usage: accountUsage });
+  const accounts = useMemo(() => usageView(usage, Date.now(), { profiles, usage: accountUsage }), [usage, accountUsage, profiles]);
   const remove = () => {
     Alert.alert(S.removeMac, NS.forgetConfirm, [
       { text: C.keep, style: 'cancel' },
@@ -78,8 +79,12 @@ export function SettingsScreen({ conn, origin }: { conn: Connection; origin: str
       {native ? null : <NavBar title={S.title} onBack={back} backLabel={PHONE_REMOTE.app.back} />}
       <ConnectionLine />
       <ScrollView ref={viewport} style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: SPACE.xxl }}>
+        <Section first grouped title={PHONE_WORK.copy.limits} testID="settings-limits">
+          {accounts.map((a, i) => <LimitOf key={`${a.label}:${i}`} account={a} first={i === 0} />)}
+          {accounts.length === 0 ? <Row variant="nav" first icon="chart" title={PHONE_USAGE.copy.title} onPress={openUsage} testID="settings-usage" /> : null}
+        </Section>
         {/* The Mac: its name, whether it is reachable and which IDX it runs; then where it is and the one way to let it go. */}
-        <Section first grouped title={SS.mac} testID="settings-mac" footer={NS.oneMac}>
+        <Section grouped title={SS.mac} testID="settings-mac" footer={NS.oneMac}>
           <Row variant="setting" first icon="desktop" testID="settings-mac-card" accessibilityLabel={`${host?.label ?? S.unknownValue}, ${status}`}>
             <T style={[TYPE.rowTitle, { color: c['foreground-strong'] }]} numberOfLines={1} testID="mac-name">{host?.label ?? S.unknownValue}</T>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: SPACE.sm }}>
@@ -118,16 +123,40 @@ export function SettingsScreen({ conn, origin }: { conn: Connection; origin: str
             {theme === 'system' ? NS.followsPhone(NS.themes[look]) : NS.stays(NS.themes[look])}
           </T>
         </Section>
-        <Section grouped>
-          <Row variant="nav" first icon="chart" title={PHONE_USAGE.copy.title} accessory={glance ? <T style={[TYPE.rowTitle, TYPE.num, { color: c['ink-2'] }]}>{glance}</T> : undefined}
-            onPress={() => go({ name: 'usage' })} testID="settings-usage" accessibilityLabel={glance ? `${PHONE_USAGE.copy.title}, ${glance}` : PHONE_USAGE.copy.title} />
-        </Section>
         <NightlySection />
         <Section grouped title={NS.about}>
           <Fact icon="info" label={S.appVersion} value={APP_VERSION} testID="app-version" first />
         </Section>
       </ScrollView>
     </Screen>
+  );
+}
+
+const openUsage = (): void => go({ name: 'usage' });
+
+const TIGHT: Readonly<Record<UsageWindowView['state'], number>> = { limited: 0, near: 1, ok: 2, unknown: 3 };
+/** An account and its limit that runs out first, as one bar. A tap opens all of them. */
+function LimitOf({ account, first }: { account: UsageAccountView; first: boolean }) {
+  const { c } = useTheme();
+  const w = [...account.windows].sort((a, b) => TIGHT[a.state] - TIGHT[b.state] || (b.percent ?? 0) - (a.percent ?? 0))[0];
+  const quiet = account.provider === 'claude' ? PHONE_USAGE.copy.unknown : PHONE_USAGE.copy.notReported;
+  return (
+    <Row variant="nav" first={first} onPress={openUsage} testID={first ? 'settings-usage' : `settings-usage-${account.label}`} accessibilityLabel={[account.label, w ? `${w.label}, ${limitWords(w.bar)}` : quiet].join(', ')}>
+      {w && w.percent !== null ? (
+        <>
+          <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: SPACE.md }}>
+            <T style={[TYPE.rowTitle, { flex: 1, color: c['foreground-strong'] }]} numberOfLines={1} cutOk>{account.label}</T>
+            <T style={[TYPE.secondary, TYPE.num, { color: limitTone(c, w.bar.state).text }]}>{w.bar.short}</T>
+          </View>
+          <Meter bar={w.bar} />
+        </>
+      ) : (
+        <>
+          <T style={[TYPE.rowTitle, { color: c['foreground-strong'] }]} numberOfLines={1}>{account.label}</T>
+          <T style={[TYPE.secondary, { color: c['ink-2'] }]}>{quiet}</T>
+        </>
+      )}
+    </Row>
   );
 }
 
