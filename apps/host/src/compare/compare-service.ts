@@ -8,6 +8,7 @@ import type { CompareCleanupResult, CompareLane, CompareListResult, CompareRun, 
 import type { Db } from '../db/database.js';
 import type { LabsService } from '../labs/labs-service.js';
 import { projectCanBeCopied } from '../worktree/can-copy.js';
+import { keepUnheld } from '../worktree/keep-files.js';
 import { answersOnlyCall, branchFor, commandsFromPackage, compareAnswers, type DiffStat, laneTitle, parseNumstat, portFor, riskNotes, runnerFromLocks, summaryOf } from './compare-rules.js';
 import { gitGuard, guardArgs, levelFor } from '../git/safe-git.js';
 import { SHIP_HOST } from '@idx/protocol/config-review';
@@ -521,7 +522,14 @@ export class CompareService {
       const dirty = (await this.git(c.dir, ['status', '--porcelain'])).trim();
       if (dirty) await this.git(c.dir, ['commit', '--no-verify', '-m', T.wipMessage]);
     } catch (e) { throw err(`Could not save the work in this copy, so it was not removed: ${(e as Error).message}`); }
-    await this.git(projectPath, ['worktree', 'remove', '--force', c.dir]);
+    // ticket 1968: ignored files are kept first, and the removal is never forced.
+    const putBack = await keepUnheld(this.git, this.d.root, c.dir).catch((e: unknown) => { throw err((e as Error).message); });
+    try {
+      await this.git(projectPath, ['worktree', 'remove', c.dir]);
+    } catch (e) {
+      putBack();
+      throw e;
+    }
   }
 
   /** Roll back copies made by a start that failed half-way (nothing of the person's is in them yet). */

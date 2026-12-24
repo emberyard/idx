@@ -4556,7 +4556,10 @@ export class SessionService {
   /** ticket 1918: of `files`, those changed outside this chat since the prompt: by hand or a command between its turns, or by another chat. */
   private async changedOutside(session: Session, message: Message, files: readonly string[]): Promise<string[]> {
     const mine = files.map((f) => this.inFolder(session, f));
-    const elsewhere = await this.turnSnaps.changedBetweenTurns(this.turnOwner(session), message.id);
+    const elsewhere = await this.turnSnaps.changedBetweenTurns(this.turnOwner(session), message.id, (promptId) => {
+      const prompt = this.store.getMessage(promptId);
+      return prompt ? this.writtenByTurn(session, prompt) : new Set<string>();
+    });
     const folder = canonical(this.cwdFor(session));
     for (const other of this.list({ includeArchived: true })) {
       if (other.id === session.id || other.projectId !== session.projectId || other.lastEventAt < message.ts || canonical(this.cwdFor(other)) !== folder) continue;
