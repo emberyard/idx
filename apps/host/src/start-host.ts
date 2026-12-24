@@ -139,6 +139,7 @@ import { PlanBook } from './git/plan-book.js';
 import { ShipRunner, ghBinaryFor } from './git/git-run.js';
 import { buildShipHost } from './git/ship-wiring.js';
 import { PrService } from './links/pr-service.js';
+import { REVIEW } from '@idx/protocol/config-review';
 import { shipHoldReason } from './git/ship-hold.js';
 import { SelfKillGuard } from './approvals/self-kill-guard.js';
 import { SyncCheckService } from './sync/sync-check-service.js';
@@ -997,6 +998,10 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
       };
     },
     reply: (id) => sessions.lastReply(id),
+    load: () => {
+      try { return JSON.parse((db.prepare('SELECT value FROM settings WHERE key = ?').get(FINISH_NOTICE.owedKey) as { value: string } | undefined)?.value ?? '{}') as Record<string, number>; } catch { return {}; }
+    },
+    save: (owed) => { db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run(FINISH_NOTICE.owedKey, JSON.stringify(owed)); },
     send: (n) => deps.broadcast('chat.finished', n),
   });
   sessions = new SessionService({
@@ -1153,7 +1158,9 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   const shipRunner = new ShipRunner({ ghBinary: () => ghBinaryFor(process.env, paths.root) });
   const shipPlans = new PlanBook(now);
   const gitService = new GitService({ db, now, log, host: shipHost, runner: shipRunner, store: shipStore, plans: shipPlans });
-  const prService = new PrService({ db, now, log, host: shipHost, runner: shipRunner, core: gitService.core, store: shipStore, plans: shipPlans, broadcast: (e, payload) => deps.broadcast(e, payload) });
+  const prService = new PrService({ db, now, log, host: shipHost, runner: shipRunner, core: gitService.core, store: shipStore, plans: shipPlans, broadcast: (e, payload) => deps.broadcast(e, payload),
+    // ticket 1921: failing checks put the chat in Needs you, so the Mac and phone notices and their switches apply.
+    notify: (n) => { try { attention.raise(sessions.get(n.sessionId), 'error', REVIEW.copy.notify(n.number, n.failing)); } catch (err) { log('ship: could not raise failing checks', err); } } });
   prService.resume();
   // IDX-520: Sync check (Labs, Limited). Constructing it reads and runs nothing; a run starts only when Diagnostics asks.
   const syncCheck = new SyncCheckService({ db, now, log, labs, projects, recap: new ChatRecapReader(db), jira: links });

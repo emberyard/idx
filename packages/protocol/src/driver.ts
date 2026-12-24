@@ -173,6 +173,8 @@ export interface DriverPermission {
   isQuestion: boolean;
   /** IDX-1736 (Claude Auto mode): the mode's own safety check did not run for this call; only the person answers it (no timer, no "always"). */
   autoModeUnchecked?: boolean | undefined;
+  /** ticket 1921: the helper (sub-agent) that asks, by its own task line. Absent = the chat's main agent, or a CLI that does not say. */
+  worker?: string | undefined;
 }
 
 export type PermissionAnswer =

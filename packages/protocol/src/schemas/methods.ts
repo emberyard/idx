@@ -732,7 +732,8 @@ export const methods = {
   'draft.editDiscard': { params: z.object({ id: z.string() }), result: Ok },
   /** IDX-357: stop a running `!` command (its whole process group). */
   'session.stopShell': { params: z.object({ id: Id, messageId: Id }), result: Ok },
-  'session.interrupt': { params: ById.extend({ redirect: z.boolean().optional() }), result: Ok },
+  /** `everything` = background agents stop too (the phone, a coordinator); the Mac's own Stop leaves them, each with its own Stop. */
+  'session.interrupt': { params: ById.extend({ redirect: z.boolean().optional(), everything: z.boolean().optional() }), result: Ok },
   /** IDX-63: withdraw a queued message (cancel, or take it back to edit). `cancelled: false` = already delivered. */
   /**
    * IDX-422: Continue on a chat marked "Interrupted by restart". Clears the mark first (so the note can only be sent once), then

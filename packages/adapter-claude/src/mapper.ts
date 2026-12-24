@@ -177,6 +177,7 @@ export class TranscriptMapper {
 
   /** The CLI process ended: running tasks are marked stopped, transient activity cleared. */
   endRunningTasks(reason: string): MapperEvent[] { return this.#activity.endRunningTasks(reason); }
+  taskName(id: string): string | undefined { return this.#activity.taskName(id); }
 
   handle(msg: SDKMessage): MapperEvent[] {
     if (isInit(msg)) {

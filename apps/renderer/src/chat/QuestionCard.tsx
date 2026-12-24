@@ -192,7 +192,7 @@ export function QuestionCard({ permission, active, enter }: { permission: Permis
       className={cn('flex min-w-0 flex-col gap-1 px-3 pb-2 pt-3 outline-none focus-ring', !dock && 'rounded-xl border border-border', enter && 'animate-message-in')}>
       <header className="flex min-w-0 items-center gap-2 px-2 type-meta text-muted-foreground">
         <span aria-hidden data-attn-dot className="size-1.5 shrink-0 rounded-full bg-attn" />
-        <span data-card-kind className="min-w-0 truncate">{C.asks(agent)}</span>
+        <span data-card-kind className="min-w-0 truncate">{C.asks(APPROVAL_CARD.copy.asker(agent, permission.worker))}</span>
         {total > 1 ? <span className="ml-auto flex shrink-0 items-center gap-3"><span data-testid="question-count">{review ? C.reviewTitle : C.stepOf(step + 1, total)}</span>{dots}</span> : null}
       </header>
       {!review && q ? (

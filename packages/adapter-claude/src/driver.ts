@@ -140,6 +140,7 @@ export class ClaudeDriver implements ClaudeSessionDriver {
     this.#mapper = new TranscriptMapper(cfg.sessionId, this.#now);
     this.#goal = new GoalWatch(this.sessionId, this.#now(), (id, part, ts) => { this.events.emit('message', { id, sessionId: this.sessionId, role: 'system', parts: [part], ts }); });
     this.#broker = new PermissionBroker(cfg.sessionId, {
+      workerName: (agentId) => this.#mapper.taskName(agentId),
       onRequest: (p) => {
         this.events.emit('permission', p);
         // ticket 838: Bypass may answer inside the emit above; a late needs_you would then outlive the request
