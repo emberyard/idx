@@ -29,6 +29,12 @@ export const EVENT_FEED = {
   tickLookbackDays: 1,
   /** Ticket 1851: after the first pass, the tool-call scan (it reads every tool row of every active chat) looks back only this far; a tool call that runs longer is still written by the start-up pass. */
   toolWindowMs: 6 * 60 * 60 * 1000,
+  /**
+   * IDX-1900: a pass reads only the messages stored since the last one, going back this much further (a row can still be rewritten shortly
+   * after it was stored). Every `toolFullMs` one pass reads the whole `toolWindowMs` again, for anything rewritten later than that.
+   */
+  toolOverlapMs: 5 * 60 * 1000,
+  toolFullMs: 30 * 60 * 1000,
   /** The first time the feed is on it writes what the records hold for this many past days; after an Off it starts again from the moment it is back On. */
   backfillDays: 7,
   /** The settings-table row that holds the earliest time the feed may write (`"off"` while it is off). Not a person-facing setting. */

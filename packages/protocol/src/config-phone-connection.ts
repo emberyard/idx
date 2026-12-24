@@ -46,6 +46,8 @@ export const PHONE_CONNECTION = {
     /** The chats opened last, and how many of their newest rows. */
     max: 20,
     rows: 80,
+    /** The copy is written this long after the rows arrived. */
+    saveAfterMs: 500,
     /** Longest tool output or input kept in a saved copy (the refresh brings the whole one), and the most one saved chat may weigh. */
     toolChars: 2000,
     maxChars: 400_000,

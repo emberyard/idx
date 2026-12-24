@@ -116,7 +116,7 @@ export const DB_SAFETY = {
   /**
    * IDX-1676: the startup check reads the whole file on the host's one thread before anything else starts (2.3 s at 342 MB, measured 8 Dec 2026; the owner's
    * file is 894 MB). It is skipped when ALL of these hold: the last stop was clean (the marker says so), idx.db has the same size and modified time it had at that
-   * stop, there is no write-ahead file with content, the schema is the same, and a full check passed less than this long ago. Any doubt = the check runs as before.
+   * stop, there is no write-ahead file with content, the schema is not newer than this build, and a full check passed less than this long ago. Any doubt = the check runs as before.
    * 0 turns the shortcut off.
    */
   startCheckSkipMs: 24 * 60 * 60 * 1000,

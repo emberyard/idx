@@ -1929,6 +1929,8 @@ export const PHONE_REMOTE = {
     // IDX-1113: pictures from a phone. `phone.attachment.put` stores one picture the Mac checks and renames (device scoped); `session.image` reads a
     // chat's picture back as a small preview by message and position, never by path. `session.send` then takes `input.attachments` (ids).
     'phone.attachment.put', 'session.image',
+    // IDX-1899: read-only. The rest of one tool output (a phone gets only the last lines at first), by message and tool call, never by path.
+    'session.toolOutput',
     // IDX-1335: a step-up challenge for Run without asking (device scoped; refused unless the Mac's switch is on).
     'phone.stepUp.start',
   ] as const,
@@ -5418,6 +5420,10 @@ export const SIDEBAR_COLUMN = {
     open: (title: string): string => `Open ${title}`,
     noProject: 'No project',
     listLabel: 'Chats that need you',
+    /** ticket 1889: answering another chat's request from the Next up line, without leaving the chat in front. */
+    answerHere: 'Answer',
+    answerHereLabel: (title: string): string => `Answer ${title} without leaving this chat`,
+    answerPanel: (title: string): string => `Request from ${title}`,
     reason: { approve: 'Approve', question: 'Question', plan: 'Plan', error: 'Failed', limit: 'Limit' },
   },
   /**
@@ -6228,9 +6234,9 @@ export const PASTE_CHIP = {
 export const SCHEDULED_WORK = {
   labId: 'chats.scheduled-work',
   /** The tools that make or end a job (Claude Code names; /loop schedules through these). */
-  tools: { create: 'CronCreate', remove: 'CronDelete', wakeup: 'ScheduleWakeup' },
-  /** A recurring cron job fires one last time and is deleted this long after it was made (docs: 7 days). */
-  recurringExpiryMs: 7 * 24 * 60 * 60 * 1000,
+  tools: { create: 'CronCreate', remove: 'CronDelete', list: 'CronList', wakeup: 'ScheduleWakeup' },
+  /** IDX-1885: used only when the CLI's result names no lifetime (docs: a recurring job ends 30 days after it is made; CLIs before 2.1.330 said 7, in the result). */
+  recurringExpiryMs: 30 * 24 * 60 * 60 * 1000,
   /** A job fires only when the CLI is idle, so it may be late: still counted this long after its time. */
   fireGraceMs: 30 * 60 * 1000,
   /** How far ahead a cron expression is searched for its next match (a pinned date in the next year). */
@@ -6247,7 +6253,7 @@ export const SCHEDULED_WORK = {
     /** The Needs you line and the row's reason: plain, says what stopped and that nothing will check any more. */
     ended: {
       cli_gone: 'This chat stopped watching: its agent is no longer running, so the scheduled check will not happen.',
-      expired: 'This chat stopped watching: its repeating check ran out after 7 days.',
+      expired: 'This chat stopped watching: its repeating check reached its end date.',
       not_fired: 'This chat stopped watching: the scheduled check never ran.',
     },
     endedTitle: 'Stopped watching',
@@ -6262,7 +6268,15 @@ export const SCHEDULED_WORK = {
     cancelHint: 'Asks the agent to cancel this job with its own command. Nothing else changes.',
     more: (n: number) => `${n} more`,
     busy: 'scheduled work waiting',
-    cancelMessage: (id: string | null) => (id ? `Cancel the scheduled job ${id} (use CronDelete). Do nothing else.` : 'Cancel the scheduled wake-up (call ScheduleWakeup with stop true). Do nothing else.'),
+    /** IDX-1885: what Cancel asks the agent. A cron job with no known id is named by its prompt; only a wake-up is ever called a wake-up. */
+    cancelMessage: (id: string | null, kind: 'cron' | 'wakeup' = 'cron', prompt = ''): string => {
+      if (kind === 'wakeup') return 'Cancel the scheduled wake-up (call ScheduleWakeup with stop true). Do nothing else.';
+      if (id) return `Cancel the scheduled job ${id} (use CronDelete). Do nothing else.`;
+      return `Cancel the scheduled job whose prompt starts "${prompt.trim().replace(/\s+/g, ' ').slice(0, 120)}" (find its id with CronList, then CronDelete). Do nothing else.`;
+    },
+    asked: 'Asked the agent to cancel the task',
+    askFailed: 'Could not ask the agent to cancel',
+    cancelling: 'Cancelling…',
   },
 } as const;
 
@@ -10845,6 +10859,8 @@ export const STOP_ERROR = {
   dismissedNote: 'Error dismissed.',
   showAgain: 'Show',
   retry: 'Retry',
+  /** IDX-1899: the second button when Continue is offered. */
+  sendAgain: 'Send again',
   retryHint: 'Send your last message again (this restarts the chat)',
   restart: 'Restart chat',
   restartHint: 'Start the chat again; nothing is sent',
@@ -14830,7 +14846,7 @@ export const HEALTH = {
   /** Same message (digits and ids ignored) inside this window = one line plus a count line when the window ends. */
   dedupe: { windowMs: 60_000, sweepMs: 15_000, maxKeys: 500, keyMaxChars: 300 },
   /** IDX-1601: a second thread watches the host's own heartbeat. A stall this long is written to the host log with the name of the call or task that held the thread (while it is still stuck, so a kill cannot hide it). */
-  loopWatch: { profile: { sampleUs: 10_000 as number, cycleMs: 60_000 as number, lines: 3 as number, frames: 4 as number }, blockedMs: 2_000, pollMs: 250, beatMs: 100, nameBytes: 120, killLookbackMs: 120_000, tailBytes: 65_536 },
+  loopWatch: { profile: { sampleUs: 10_000 as number, cycleMs: 60_000 as number, lines: 3 as number, frames: 4 as number }, blockedMs: 2_000, /** Ticket 1900: shorter pauses, from `minMs` up to `blockedMs`: one line per `everyMs` at most, with the `names` longest places. */ pauses: { minMs: 250, everyMs: 5 * 60_000, names: 5 }, pollMs: 250, beatMs: 100, nameBytes: 120, killLookbackMs: 120_000, tailBytes: 65_536 },
   /** A warning or error seen this many times in one window raises one in-app notice, then stays quiet for the cooldown. */
   notice: { afterRepeats: 25, cooldownMs: 60 * 60_000, maxKeys: 200 },
   /** The two ranges the panel offers. */
@@ -16163,7 +16179,7 @@ export const TERMINAL_DRAFT = {
   copy: {
     /** ticket 476: ⌥⌘T. The CLI chip says which CLI; the title names the surface. */
     title: 'New chat in terminal',
-    hint: (cli: string): string => `Runs the ${cli} agent in a terminal. Nothing is created until you start. Press Enter or Start.`,
+    hint: (cli: string): string => `Opens ${cli} in a terminal here. Press Enter to start.`,
     start: 'Start',
     starting: 'Starting…',
     useChat: 'Write in the chat instead',
@@ -17547,7 +17563,7 @@ export const SETTINGS_RESET = {
       about: 'About: nothing to reset.',
     } as Readonly<Record<string, string>>,
     /** Settings that live in the host (not in the preferences this Reset reads) and keep their own controls. */
-    host: ['sandboxCleanupDays', 'agentProgressSummaries', 'claudeChrome', 'shellMode', 'composerVim', 'notifyAttention', 'notifySound', 'notifyFinished', 'autoContinueInterrupted', 'autoContinueByProject', 'limitAutoContinue', 'tidyEmptyChats', 'phoneAccessDefault', 'workingRules', 'intelFilesEnabled', 'intelFiles', 'usageTracking', 'usageSignals', 'usageSignalsNoticeSeen', 'trackerBaseUrl', 'keepAwake', 'agent paths'] as readonly string[],
+    host: ['sandboxCleanupDays', 'agentProgressSummaries', 'claudeChrome', 'shellMode', 'composerVim', 'notifyAttention', 'notifySound', 'notifyFinished', 'autoContinueInterrupted', 'retryPassingErrors', 'autoContinueByProject', 'limitAutoContinue', 'tidyEmptyChats', 'phoneAccessDefault', 'workingRules', 'intelFilesEnabled', 'intelFiles', 'usageTracking', 'usageSignals', 'usageSignalsNoticeSeen', 'trackerBaseUrl', 'keepAwake', 'agent paths'] as readonly string[],
   },
   copy: {
     button: (_section: string) => 'Reset this page',

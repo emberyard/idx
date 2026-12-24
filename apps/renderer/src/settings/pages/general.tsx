@@ -68,6 +68,7 @@ export function General() {
         <SelectRow<OpenModeId> k="chatSurface" options={SURFACES} more={OPEN_MODE.copy.settingsHint} />
         <SmartTitleRow />
         <SwitchRow k="autoContinueInterrupted" more={RESTART_RESUME.setting.description} />
+        <SwitchRow k="retryPassingErrors" />
         <SegmentedRow<'ask' | 'auto'> k="limitContinueMode" enc={LIMIT_MODE} options={LIMIT_CHOICES} more={LIMIT_CONTINUE.terms} />
         <LinkModeRow />
         <FileOpenRow />

@@ -1,5 +1,6 @@
 import { PHONE_REMOTE } from '@idx/protocol/config';
-import { createRpcClient, type RpcClient, type WebSocketLike } from '@idx/protocol/rpc';
+import { PHONE_CONNECTION } from '@idx/protocol/config-phone-connection';
+import { createRpcClient, RpcError, RpcErrorCode, type RpcClient, type WebSocketLike } from '@idx/protocol/rpc';
 import { PHONE_COMPAT } from '@idx/protocol/config-compat';
 import { negotiate, notSupported, type AppIdentity, type Negotiated } from './compat.ts';
 import type { EventName, EventPayload, MethodName, MethodParams, MethodResult } from '@idx/protocol/schemas';
@@ -9,6 +10,7 @@ export type ConnState = 'connecting' | 'online' | 'offline' | 'unpaired';
 type AnyHandler = (payload: unknown) => void;
 
 const RETRY_MS = PHONE_REMOTE.app.retryMs;
+const RACE = PHONE_CONNECTION.race;
 /** Unknown event names kept for About. Further names fold into one bucket so a noisy Mac cannot grow this without limit. */
 const SKIPPED_EVENT_CAP = 40;
 const SKIPPED_EVENT_OVERFLOW = '…';
@@ -44,7 +46,18 @@ export interface AttemptFailure {
   what?: string;
 }
 
-type AttemptState = { opened: boolean; socketOpen: boolean; timedOut: boolean; url: string; at: number };
+/** One address being tried. `done` = it won, failed or was given up. */
+interface Attempt { url: string; client: RpcClient; at: number; socketOpen: boolean; done: boolean; timer: ReturnType<typeof setTimeout> | null }
+/** Ticket 1899: one go at every address, a moment apart, the first to finish the handshake wins. */
+interface Round {
+  at: number;
+  /** Addresses not started yet, in order. */
+  queue: string[];
+  live: Set<Attempt>;
+  stagger: ReturnType<typeof setTimeout> | null;
+  /** "Is this phone still paired", asked once per round, from the first failure on, beside the addresses still being tried. */
+  paired: Promise<boolean> | null;
+}
 
 /** The answer to `probe`, or `fallback` when it does not come in `ms` (or fails): a hung question must not stall the next address. */
 export function withinMs<T>(probe: () => Promise<T>, ms: number, fallback: T): Promise<T> {
@@ -70,6 +83,10 @@ export function failureLine(f: AttemptFailure, way: 'home' | 'tailscale' | 'rela
  * IDX-624 / IDX-674: a phone's one socket to its Mac (`/ws` on the same origin; the paired-device cookie rides along). It reconnects
  * with backoff, re-attaches every event handler to each new socket, and tells a dropped connection ("offline") apart from a
  * phone that was removed on the Mac ("unpaired": the page itself answers 401).
+ *
+ * Ticket 1899: the addresses are raced (RFC 8305): the one that worked last goes first, the next starts `staggerMs` later or as soon as
+ * one fails, at most `maxAtOnce` together, and the first to finish the handshake is used; the others are closed. Only addresses of
+ * this Mac's own list are ever tried, and each socket is made by the same `socket` function as before, which holds the token rules.
  */
 export class Connection {
   private client: RpcClient | null = null;
@@ -79,6 +96,15 @@ export class Connection {
   private attempt = 0;
   private timer: ReturnType<typeof setTimeout> | null = null;
   private stopped = false;
+  /** Bumped by `stop()`: an answer from before it is not used. */
+  private epoch = 0;
+  private round: Round | null = null;
+  /** The address that worked last: tried first next time. */
+  private lastGood: string | null = null;
+  /** When the socket in use went online (one that drops at once must not start a tight loop). */
+  private onlineAt = 0;
+  /** Calls waiting on a socket: refused at once when it is given up, not when the system reports its close (a dead one can take a minute). */
+  private readonly waiting = new WeakMap<RpcClient, Set<() => void>>();
   /** Sockets replaced by `resume()`: their late close must not schedule another reconnect. */
   private readonly abandoned = new WeakSet<RpcClient>();
   state: ConnState = 'connecting';
@@ -113,9 +139,6 @@ export class Connection {
   private trial: RpcClient | null = null;
   /** Which address the current or last attempt used. */
   private index = 0;
-  /** Addresses tried since the last time one worked or the wait began: a whole round without success waits before the next. */
-  private triedInRound = 0;
-  private openTimer: ReturnType<typeof setTimeout> | null = null;
   private readonly addressListeners = new Set<(index: number) => void>();
   /** IDX-1693: the last failed attempt, and how many failed in a row since the phone was last online. */
   lastFailure: AttemptFailure | null = null;
@@ -159,9 +182,16 @@ export class Connection {
     if (!urls.includes(cur)) urls.push(cur);
     const same = urls.length === this.urls.length && urls.every((u, i) => u === this.urls[i]);
     if (same) return;
+    const known = new Set(this.urls);
     this.urls = urls;
     this.index = urls.indexOf(cur);
-    this.triedInRound = 0;
+    // A round under way: an address the Mac no longer has is not started, a new one still gets its turn.
+    const round = this.round;
+    if (round) {
+      const started = new Set([...round.live].map((a) => a.url));
+      const before = new Set(round.queue);
+      round.queue = [...round.queue.filter((u) => urls.includes(u)), ...next.filter((u, i) => next.indexOf(u) === i && !known.has(u) && !before.has(u) && !started.has(u))];
+    }
     for (const l of this.addressListeners) l(this.index);
     if (this.state === 'online') this.scheduleBetter();
   }
@@ -202,7 +232,7 @@ export class Connection {
       void client.call('host.ping', {}, { timeoutMs: PHONE_REMOTE.app.resumePingMs }).then(() => true, () => false).then((alive) => {
         if (this.client !== client || this.stopped) return;
         if (alive) this.scheduleKeepalive();
-        else this.replaceDead(client); // a dead socket may never report its close: move on now (home first, then the next address)
+        else this.replaceDead(client); // a dead socket may never report its close: move on now
       });
     }, every);
   }
@@ -212,7 +242,7 @@ export class Connection {
    * opens and finishes the handshake takes over; the old socket is then closed. Resolves to the index now in use.
    */
   async tryBetter(): Promise<number> {
-    if (this.stopped || this.state !== 'online' || this.trial) return this.index;
+    if (this.stopped || this.state !== 'online' || this.trial || this.round) return this.index;
     for (const i of this.betterThanActive()) {
       if (this.stopped || this.state !== 'online') break;
       const ok = await this.trialAt(i);
@@ -225,7 +255,7 @@ export class Connection {
   private trialAt(i: number): Promise<boolean> {
     const url = this.urls[i]!;
     return new Promise<boolean>((resolve) => {
-      const client = createRpcClient(this.socket(url), { lenient: true });
+      const client = this.open(url);
       this.trial = client;
       let settled = false;
       const done = (ok: boolean): void => {
@@ -233,7 +263,7 @@ export class Connection {
         settled = true;
         clearTimeout(timer);
         if (this.trial === client) this.trial = null;
-        if (!ok) { this.abandoned.add(client); client.close(); }
+        if (!ok) this.drop(client);
         resolve(ok);
       };
       const timer = setTimeout(() => done(false), this.tryMsOf(url));
@@ -253,22 +283,37 @@ export class Connection {
     });
   }
 
-  /** The trial socket takes over: handlers move to it, the old one is closed without a reconnect, screens reload. */
+  /** A socket for one address (never one outside this Mac's list: callers pass `this.urls` entries). */
+  private open(url: string): RpcClient {
+    return createRpcClient(this.socket(url), { lenient: true, onSkipped: (i) => this.noteSkip(i) });
+  }
+
+  /** Gives a socket up: closed, its late close is ignored, and what still waits on it is told now. */
+  private drop(client: RpcClient): void {
+    this.abandoned.add(client);
+    client.close();
+    for (const cut of [...(this.waiting.get(client) ?? [])]) cut();
+  }
+
+  /** This socket is the one in use from now on: handlers move to it, the old one is closed without a reconnect, screens reload. */
   private adopt(client: RpcClient, i: number, n: Negotiated | null): void {
     const previous = this.client;
-    if (previous) { this.abandoned.add(previous); previous.close(); }
     this.client = client;
+    if (previous) this.drop(previous);
     this.attachHandlers(client);
-    this.watchClose(client, true);
+    client.onClose(() => this.lost(client));
     this.moveTo(i);
+    this.lastGood = this.urls[i]!;
+    this.onlineAt = Date.now();
+    this.attempt = 0;
     if (n) {
       this.compat = n;
       for (const l of this.compatListeners) l(n);
     }
-    this.attempt = 0;
-    this.triedInRound = 0;
+    if (this.lastFailure) this.noteFailure(null);
+    if (this.state !== 'online') this.set('online');
     this.scheduleKeepalive();
-    this.scheduleBetter();
+    this.scheduleBetter(this.opts.betterEveryMs ? Math.min(RACE.betterSoonMs, this.opts.betterEveryMs) : undefined);
     for (const l of this.onlineListeners) l();
   }
 
@@ -294,16 +339,21 @@ export class Connection {
 
   start(): void {
     this.stopped = false;
-    this.connect();
+    this.startRound();
   }
 
   stop(): void {
     this.stopped = true;
+    this.epoch += 1;
     if (this.timer) clearTimeout(this.timer);
-    if (this.openTimer) clearTimeout(this.openTimer);
+    this.timer = null;
     this.clearTimers();
-    if (this.trial) { this.abandoned.add(this.trial); this.trial.close(); this.trial = null; }
-    this.client?.close();
+    this.endRound();
+    if (this.trial) { this.drop(this.trial); this.trial = null; }
+    const client = this.client;
+    this.client = null;
+    if (this.state === 'online') this.state = 'connecting'; // nothing is connected now; listeners hear the next change
+    if (client) this.drop(client);
   }
 
   private set(s: ConnState): void {
@@ -330,137 +380,176 @@ export class Connection {
     events.set(SKIPPED_EVENT_OVERFLOW, (events.get(SKIPPED_EVENT_OVERFLOW) ?? 0) + info.count);
   }
 
-  private connect(): void {
-    if (this.stopped) return;
-    if (this.timer) {
-      clearTimeout(this.timer);
-      this.timer = null;
-    }
-    if (this.state !== 'online') this.set('connecting');
-    // retryNow can run while this one is still connecting. Drop the socket we are replacing so its close
-    // does not open a third one, and so a late frame on it is not applied beside the new socket.
-    const previous = this.client;
-    if (previous) {
-      this.abandoned.add(previous);
-      previous.close();
-    }
-    const client = createRpcClient(this.socket(this.activeUrl), {
-      lenient: true,
-      onSkipped: (i) => this.noteSkip(i),
-    });
-    this.client = client;
-    this.attachHandlers(client);
-    const state: AttemptState = { opened: false, socketOpen: false, timedOut: false, url: this.activeUrl, at: Date.now() };
-    // With more than one address a dead one must not hold the phone for the system's long connect wait: give up on it and try the next.
-    if (this.openTimer) clearTimeout(this.openTimer);
-    if (this.urls.length > 1) this.openTimer = setTimeout(() => { if (!state.opened && this.client === client) { state.timedOut = true; client.close(); } }, this.tryMsOf(this.activeUrl));
-    const goOnline = (): void => {
-      state.opened = true;
-      if (this.openTimer) clearTimeout(this.openTimer);
-      this.triedInRound = 0;
-      this.attempt = 0;
-      this.noteFailure(null);
-      this.set('online');
-      this.scheduleKeepalive();
-      this.scheduleBetter();
-      for (const l of this.onlineListeners) l();
-    };
-    client.ready.then(() => {
-      state.socketOpen = true;
-      if (!this.app) return goOnline();
-      const app = this.app;
-      // The handshake first: screens load only once the Mac's features are known. A failed one (socket closed) ends in the close handler.
-      negotiate((m, p) => client.call(m, p as never, { timeoutMs: PHONE_COMPAT.helloTimeoutMs }), app).then((n) => {
-        if (this.client !== client || this.stopped) return;
-        this.compat = n;
-        for (const l of this.compatListeners) l(n);
-        goOnline();
-      }, () => { if (this.client === client) client.close(); });
-    }, () => undefined);
-    this.watchClose(client, state);
+  /** The addresses in the order to try: the last good one, then one of each other way (home, Tailscale, ...), then the rest. */
+  private order(): string[] {
+    const ranked = this.urls.map((_u, i) => i).sort((a, b) => this.rankOf(a) - this.rankOf(b) || a - b).map((i) => this.urls[i]!);
+    const good = this.lastGood !== null && ranked.includes(this.lastGood) ? this.lastGood : null;
+    const all = good === null ? ranked : [good, ...ranked.filter((u) => u !== good)];
+    const wayOf = this.opts.way;
+    if (!wayOf) return all;
+    const seen = new Set<string>();
+    const firsts = all.filter((u) => { const w = wayOf(u); if (seen.has(w)) return false; seen.add(w); return true; });
+    return [...firsts, ...all.filter((u) => !firsts.includes(u))];
   }
 
-  /** What happens when the socket in use closes: try the next address, or wait and start again from home. */
-  private watchClose(client: RpcClient, state: AttemptState | true): void {
-    client.onClose(() => {
-      if (this.abandoned.has(client)) return;
-      if (this.client === client) this.client = null;
-      this.clearTimers();
-      if (this.stopped) return;
-      const opened = state === true || state.opened;
-      if (typeof state === 'object' && !opened) {
-        const what = this.opts.refusal?.(state.url) ?? null;
-        const ms = Date.now() - state.at;
-        this.noteFailure({ url: state.url, ms, ...(state.socketOpen ? { kind: 'handshake' as const } : what ? { kind: 'refused' as const, what } : state.timedOut ? { kind: 'noOpen' as const } : { kind: 'closed' as const }) });
-      }
-      // IDX-1693: a question that hangs (a dead address) must not hold the next address back: no answer in time counts as still paired.
-      void (opened ? Promise.resolve(true) : withinMs(() => this.probePaired(), PHONE_REMOTE.app.probeMs, true)).then((paired) => {
-        // stop(), retryNow() or a newer socket can win while the pairing probe is still in flight.
-        if (this.stopped || (this.client !== null && this.client !== client)) return;
-        if (!paired) {
-          this.set('unpaired');
-          return;
-        }
-        // Lost a working connection: start again from home. Never reached: the next address, at once, until every one has been tried.
-        if (opened) { this.triedInRound = 0; this.moveTo(0); } else this.triedInRound += 1;
-        const nextAddress = !opened && this.triedInRound < this.urls.length;
-        // IDX-1344: while other addresses are still to be tried the phone is connecting, not offline (no "Mac not reachable" flash on a switch).
-        this.set(nextAddress || (opened && this.urls.length > 1) ? 'connecting' : 'offline');
-        if (nextAddress) this.moveTo((this.index + 1) % this.urls.length);
-        else if (!opened) { this.triedInRound = 0; this.moveTo(0); }
-        // A working connection that drops tries home again at once when there are other addresses to fall to.
-        const delay = nextAddress || (opened && this.urls.length > 1) ? 0 : retryDelay(this.attempt);
-        if (!nextAddress) this.attempt += 1;
-        if (this.timer) clearTimeout(this.timer);
-        this.timer = setTimeout(() => this.connect(), delay);
-      });
+  /** Starts a go at every address. A socket still in use (waking up) stays in use until one of them wins. */
+  private startRound(): void {
+    if (this.stopped) return;
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = null;
+    this.endRound();
+    if (this.trial) { this.drop(this.trial); this.trial = null; }
+    const round: Round = { at: Date.now(), queue: this.order(), live: new Set(), stagger: null, paired: null };
+    this.round = round;
+    if (!this.client) {
+      this.moveTo(this.urls.indexOf(round.queue[0]!));
+      this.set('connecting');
+    }
+    this.next(round);
+  }
+
+  /** Gives up what a round is still trying. */
+  private endRound(): void {
+    const round = this.round;
+    this.round = null;
+    if (!round) return;
+    if (round.stagger) clearTimeout(round.stagger);
+    for (const a of [...round.live]) this.giveUp(round, a);
+  }
+
+  private giveUp(round: Round, a: Attempt): void {
+    a.done = true;
+    if (a.timer) clearTimeout(a.timer);
+    round.live.delete(a);
+    this.drop(a.client);
+  }
+
+  /** Starts the next address of the round now, and plans the one after it. */
+  private next(round: Round): void {
+    if (this.round !== round) return;
+    if (round.stagger) clearTimeout(round.stagger);
+    round.stagger = null;
+    if (round.live.size >= RACE.maxAtOnce) return; // the next one starts when a place is free
+    const url = round.queue.shift();
+    if (url !== undefined) this.tryAddress(round, url);
+    if (this.round === round && round.queue.length > 0) round.stagger = setTimeout(() => this.next(round), RACE.staggerMs);
+  }
+
+  private tryAddress(round: Round, url: string): void {
+    const client = this.open(url);
+    const a: Attempt = { url, client, at: Date.now(), socketOpen: false, done: false, timer: null };
+    round.live.add(a);
+    // A dead address must not hold a place for the system's long connect wait. With one address and no window of its own: the system's wait, as before.
+    const limit = this.urls.length > 1 ? this.tryMsOf(url) : this.opts.tryMs ? RACE.soloTryMs : 0;
+    if (limit > 0) a.timer = setTimeout(() => this.failed(round, a, true), limit);
+    client.onClose(() => this.failed(round, a, false));
+    client.ready.then(async () => {
+      a.socketOpen = true;
+      let n: Negotiated | null = null;
+      // The handshake first: screens load only once the Mac's features are known.
+      if (this.app) n = await negotiate((m, p) => client.call(m, p as never, { timeoutMs: PHONE_COMPAT.helloTimeoutMs }), this.app);
+      if (a.done || this.round !== round) return;
+      const i = this.urls.indexOf(url);
+      if (i < 0) return this.failed(round, a, false); // the Mac's list changed meanwhile
+      a.done = true;
+      if (a.timer) clearTimeout(a.timer);
+      round.live.delete(a);
+      this.endRound();
+      this.adopt(client, i, n);
+    }).catch(() => this.failed(round, a, false));
+  }
+
+  private failed(round: Round, a: Attempt, timedOut: boolean): void {
+    if (a.done || this.round !== round) return;
+    const what = this.opts.refusal?.(a.url) ?? null;
+    this.giveUp(round, a);
+    if (!this.client) {
+      this.noteFailure({ url: a.url, ms: Date.now() - a.at, ...(a.socketOpen ? { kind: 'handshake' as const } : what ? { kind: 'refused' as const, what } : timedOut ? { kind: 'noOpen' as const } : { kind: 'closed' as const }) });
+    }
+    // IDX-1693: a question that hangs (a dead address) must not hold anything back: no answer in time counts as still paired.
+    round.paired ??= withinMs(() => this.probePaired(), PHONE_REMOTE.app.probeMs, true);
+    if (round.queue.length > 0) this.next(round);
+    else if (round.live.size === 0) this.roundOver(round);
+  }
+
+  /** Every address failed: wait and try again, unless the Mac says this phone is no longer paired. */
+  private roundOver(round: Round): void {
+    this.round = null;
+    if (this.client) return; // the old socket is still being asked (waking up); its ping decides
+    const epoch = this.epoch;
+    this.retryIn(retryDelay(this.attempt));
+    this.attempt += 1;
+    void round.paired?.then((paired) => {
+      if (epoch !== this.epoch || this.client !== null) return;
+      if (paired) { if (this.round === null) this.set('offline'); return; }
+      if (this.timer) clearTimeout(this.timer);
+      this.timer = null;
+      this.endRound();
+      this.set('unpaired');
     });
+  }
+
+  private retryIn(ms: number): void {
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = setTimeout(() => this.startRound(), ms);
+  }
+
+  /** The socket in use closed: try again at once when there are several addresses, else after the first wait. */
+  private lost(client: RpcClient): void {
+    if (this.abandoned.has(client) || this.client !== client) return;
+    this.client = null;
+    this.clearTimers();
+    for (const cut of [...(this.waiting.get(client) ?? [])]) cut();
+    if (this.stopped) return;
+    // While other addresses are to be tried the phone is connecting, not offline (no "Mac not reachable" flash on a switch).
+    const several = this.urls.length > 1;
+    this.set(several || this.round ? 'connecting' : 'offline');
+    if (this.round) return; // already on it (waking up)
+    this.retryIn(several && Date.now() - this.onlineAt >= RACE.roundKeepMs ? 0 : retryDelay(this.attempt));
+    if (!several) this.attempt += 1;
   }
 
   /** Try again now (the page became visible again: iOS suspends sockets in the background). */
   retryNow(): void {
     if (this.stopped || this.state === 'online' || this.state === 'unpaired') return;
-    if (this.timer) clearTimeout(this.timer);
     this.attempt = 0;
-    this.triedInRound = 0;
-    this.moveTo(0); // the network may have changed: home is tried first again
-    this.connect();
+    this.startRound();
   }
 
   /**
-   * IDX-624 S2: the phone woke up (page visible again, back from the bfcache, network back). A socket iOS froze can still look
-   * open, so an "online" one must answer a ping within `resumePingMs`; if it does not, it is dropped and a new one opens at once
-   * (state goes to connecting, so every screen reloads what it shows once the new socket is up). Resolves to what happened.
+   * IDX-624 S2: the phone woke up (page visible again, back from the bfcache, network back). A socket iOS froze can still look open, so
+   * an "online" one must answer a ping within `wakePingMs`. Ticket 1899: a moment after the ping is sent the addresses are raced too, so
+   * a dead socket costs nothing extra: whichever answers first is used. Resolves to what happened.
    */
   async resume(): Promise<'kept' | 'reconnected' | 'retried' | 'skipped'> {
     if (this.stopped || this.state === 'unpaired') return 'skipped';
     const client = this.client;
     if (this.state !== 'online' || !client) {
-      this.retryNow();
+      if (!this.round || Date.now() - this.round.at >= RACE.roundKeepMs) this.retryNow();
       return 'retried';
     }
-    const alive = await client.call('host.ping', {}, { timeoutMs: PHONE_REMOTE.app.resumePingMs }).then(() => true, () => false);
-    if (alive || this.client !== client || this.stopped) {
-      // IDX-1344: back in front on a less preferred address: the preferred ones are tried now (the phone may be home again).
-      if (alive && this.client === client) void this.tryBetter();
-      return 'kept';
+    const head = setTimeout(() => { if (this.client === client && !this.round) this.startRound(); }, RACE.wakeHeadStartMs);
+    const alive = await client.call('host.ping', {}, { timeoutMs: RACE.wakePingMs }).then(() => true, () => false);
+    clearTimeout(head);
+    if (this.client !== client || this.stopped) return 'reconnected';
+    if (!alive) {
+      this.replaceDead(client);
+      return 'reconnected';
     }
-    this.replaceDead(client);
-    return 'reconnected';
+    this.endRound();
+    // IDX-1344: back in front on a less preferred address: the preferred ones are tried now (the phone may be home again).
+    void this.tryBetter();
+    return 'kept';
   }
 
-  /** A socket that did not answer a ping is dropped without waiting for its close, and a new one opens at once from home. */
+  /** A socket that did not answer a ping is dropped without waiting for its close; a race already under way goes on, else one starts. */
   private replaceDead(client: RpcClient): void {
-    this.abandoned.add(client);
     this.client = null;
-    client.close();
+    this.drop(client);
     this.clearTimers();
-    if (this.timer) clearTimeout(this.timer);
     this.attempt = 0;
-    this.triedInRound = 0;
-    this.moveTo(0);
-    this.set('connecting');
-    this.connect();
+    if (this.round) this.set('connecting');
+    else this.startRound();
   }
 
   /** `opts.timeoutMs` (IDX-1247): a call that is known to take long (the last piece of a voice note) waits longer than the default. */
@@ -469,7 +558,17 @@ export class Connection {
     // IDX-746: a method this Mac lacks is never sent; the screen gets a distinct "not supported" error, not a policy refusal.
     const missing = notSupported(this.compat, method);
     if (missing) return Promise.reject(missing);
-    return opts ? this.client.call(method, params, opts) : this.client.call(method, params);
+    const client = this.client;
+    const waiting = this.waiting.get(client) ?? new Set<() => void>();
+    this.waiting.set(client, waiting);
+    return new Promise<MethodResult<M>>((resolve, reject) => {
+      const cut = (): void => { waiting.delete(cut); reject(new RpcError(RpcErrorCode.Closed, 'Connection closed')); };
+      waiting.add(cut);
+      (opts ? client.call(method, params, opts) : client.call(method, params)).then(
+        (v) => { waiting.delete(cut); resolve(v); },
+        (e: unknown) => { waiting.delete(cut); reject(e instanceof Error ? e : new Error(String(e))); },
+      );
+    });
   }
 
   on<E extends EventName>(event: E, handler: (payload: EventPayload<E>) => void): () => void {

@@ -81,6 +81,8 @@ export const PHONE_COMPAT = {
     { id: 'chat.model', since: '0.1.102', methods: ['session.setModel'] },
     // Ticket 1874: `session.send` takes the sender's `clientId`, so a send repeated after a dropped socket is one message. An older Mac drops the field.
     { id: 'send.clientId', since: '0.1.102', methods: [] },
+    // IDX-1899: a phone that lists this gets the end of long tool outputs and asks for the rest on tap. An older Mac sends whole outputs, an older phone gets them.
+    { id: 'output.tail', since: '0.1.102', methods: ['session.toolOutput'] },
   ],
   /** TestFlight's own link scheme: opens the TestFlight app (the phone's update path). */
   testflightUrl: 'itms-beta://',

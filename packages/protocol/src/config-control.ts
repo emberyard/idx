@@ -293,6 +293,7 @@ export const CONTROL_SETTINGS: Readonly<Record<string, SettingRow>> = {
   mcpOrchestrate: { access: 'hidden', default: CONTROL_GROUPS.orchestrate.default, help: '' },
   /** How many workers one chat runs at once. Hidden from agents so a chat cannot raise its own cap. */
   workersAtOnce: { access: 'hidden', default: LEAD.capDefault, help: '' },
+  tellLeadAboutWorkers: { access: 'person', why: 'spend', default: true, help: 'Send an idle lead chat one message when its workers finish, fail or ask. Uses tokens.' },
   // IDX-920: Past chats. A CLI never turns its own access to past chats on or off.
   recallIndex: { access: 'hidden', default: true, help: '' },
   recallTools: { access: 'hidden', default: true, help: '' },
@@ -360,6 +361,7 @@ export const CONTROL_SETTINGS: Readonly<Record<string, SettingRow>> = {
   composerVim: { access: 'change', default: false, help: 'Vim keys in the message box.' },
   shellModeExplained: { access: 'hidden', default: false, help: '' },
   autoContinueInterrupted: { access: 'change', default: true, help: 'After a restart, chats that were working carry on by themselves. Chats waiting for you ask again.' },
+  retryPassingErrors: { access: 'change', default: true, help: 'After a passing error (busy service, network) a chat carries on by itself, at most twice. Uses plan quota.' },
   autoContinueByProject: { access: 'change', default: null, help: 'Per project (id), override of autoContinueInterrupted.' },
   limitAutoContinue: { access: 'change', default: true, help: 'A chat that hits a usage limit continues once by itself at the reset (not in Run without asking or Auto).' },
   limitContinueMode: { access: 'change', default: 'auto', help: 'Automatic: waits for the reset and carries on (the fallback order, if you set one, comes first). Ask me first is a choice.' },

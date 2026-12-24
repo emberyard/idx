@@ -54,7 +54,7 @@ function accountsOf(list: readonly LimitProfile[]): LimitAccount[] {
   });
 }
 
-function toolStillOpen(messages: readonly Message[]): boolean {
+export function toolStillOpen(messages: readonly Message[]): boolean {
   const used = new Set<string>();
   const done = new Set<string>();
   for (const m of messages) {
@@ -67,7 +67,7 @@ function toolStillOpen(messages: readonly Message[]): boolean {
   return false;
 }
 
-function lineToSend(kind: string, messages: readonly Message[], open: boolean): string {
+export function lineToSend(kind: string, messages: readonly Message[], open: boolean): string {
   let text: string = LIMIT_CONTINUE_COPY.continueLine;
   if (kind !== 'claude') {
     const tail = messages.filter((m) => m.parentToolUseId === undefined && m.queued !== true);
