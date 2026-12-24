@@ -9,6 +9,7 @@ import { PHONE_WORK } from '@idx/protocol/config-phone-work';
 import { loadCards } from '../net';
 import { useReview } from '../review';
 import { go, useApp } from '../store';
+import { TabBar } from '../TabBar';
 import { SPACE, TYPE, useTheme } from '../theme';
 import { LargeHeader, Screen, ago, useCompactHeader } from '../ui';
 import { EmptyState, MetaPath, Row, SearchField, Section, Skeleton, T } from '../kit';
@@ -106,6 +107,7 @@ export function ProjectsScreen({ conn }: { conn?: Connection | undefined }) {
           </>
         )}
       </ScrollView>
+      <TabBar on="projects" />
     </Screen>
   );
 }

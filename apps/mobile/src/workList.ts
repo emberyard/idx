@@ -36,12 +36,15 @@ export const putLast = (id: string, since: number): void => useAside.setState((s
 
 /** The lists for these choices, and the touch handlers that hold them still. */
 export function useWorkLists(ask: Pick<WorkAsk, 'projectId' | 'kind' | 'query'>): { lists: WorkLists; hold: () => void; release: () => void } {
-  const needs = useNeedsFacts().failedSends;
+  const facts = useNeedsFacts();
+  const unsent = facts.failedSends;
+  const silent = facts.silent;
+  const needs = useMemo((): NeedsYouFacts => ({ ...(unsent ? { failedSends: unsent } : {}), ...(silent ? { silent } : {}) }), [unsent, silent]);
   const links = useReview((x) => x.links);
   const dealt = useDealtWith();
   const outside = useRef({ links, needs, dealt });
   outside.current = { links, needs, dealt };
-  const read = useCallback((): Snap => ({ ...factsOf(useApp.getState()), links: outside.current.links, dealt: outside.current.dealt, needs: outside.current.needs ? { failedSends: outside.current.needs } : {} }), []);
+  const read = useCallback((): Snap => ({ ...factsOf(useApp.getState()), links: outside.current.links, dealt: outside.current.dealt, needs: outside.current.needs }), []);
   const [snap, setSnap] = useState<Snap>(read);
   const t = useRef({ at: 0, due: false, timer: null as ReturnType<typeof setTimeout> | null, held: false, free: null as ReturnType<typeof setTimeout> | null });
   const take = useCallback(() => {

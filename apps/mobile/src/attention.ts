@@ -1,6 +1,7 @@
 import { useMemo, useSyncExternalStore } from 'react';
 import { attentionLoad, failingCheckIds, type NeedsYouFacts } from '@idx/phone-core';
 import { sendQueue } from './sender';
+import { useSilent } from './silent';
 import { usePrs } from './ship';
 import { useApp } from './store';
 
@@ -18,11 +19,13 @@ export function useNeedsFacts(): NeedsYouFacts {
   const items = useSyncExternalStore(sendQueue.subscribe, sendQueue.items);
   const conn = useApp((x) => x.conn);
   const prs = usePrs((x) => x.byChat);
+  const silent = useSilent((x) => x.by);
   return useMemo((): NeedsYouFacts => ({
     failingChecks: failingCheckIds(prs),
     failedSends: new Set(items.flatMap((m) => (m.state === 'failed' ? [m.chatId] : []))),
     macOffline: conn === 'offline',
-  }), [prs, conn, items]);
+    silent,
+  }), [prs, conn, items, silent]);
 }
 
 export function useAttentionCount(): number {

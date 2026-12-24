@@ -6,6 +6,7 @@ import type { Attention, Permission, Project, Session } from '@idx/protocol/sche
 import type { Connection } from '@idx/phone-core';
 import { largeOptions, projectsOptions, workOptions } from './nav';
 import { ProjectsScreen } from './screens/Projects';
+import { useSilent } from './silent';
 import { WorkScreen } from './screens/Work';
 import { useTheme } from './theme';
 
@@ -37,6 +38,7 @@ const queue = (): Data => ({
     chat('n3', 'p', 'claude', 'Clean the release branch', 'needs_you', min),
     chat('n4', 'p4', 'claude', 'Pick a crop for the OG image', 'needs_you', 6 * min),
     ...RESULTS.map(([id, p, kind, title, ago]) => chat(id, p, kind, title, 'idle', ago * min)),
+    chat('q1', 'p3', 'claude', 'Move the app to the newest build tools', 'working', 14 * min),
     chat('r1', 'p2', 'cursor', 'Rewrite the footer', 'working', 30_000, { activity: { step: 'Running pnpm test', since: now - 72_000 }, turnStartedAt: now - 4 * min }),
     chat('r2', 'p3', 'claude', 'Audit the billing export', 'working', min, { activity: { step: 'Reading export.ts', since: now - 41_000 }, turnStartedAt: now - 11 * min }),
     ...['h1', 'h2', 'h3'].map((id, i) => chat(id, 'p3', 'claude', `Check part ${i + 1}`, 'working', min)),
@@ -100,7 +102,7 @@ function Under({ options, pushed, children }: { options: ReturnType<typeof large
     </NavigationContainer>
   );
 }
-const work = (data: () => Data) => { const conn = connOf(data); return () => <Under options={workOptions()}><WorkScreen conn={conn} native /></Under>; };
+const work = (data: () => Data) => { const conn = connOf(data); return () => { useSilent.setState({ by: new Map([['q1', Date.now() - 14 * min]]) }); return <Under options={workOptions()}><WorkScreen conn={conn} native /></Under>; }; };
 const conn = connOf(queue);
 
 type Scene = { data: () => Data; net?: 'online' | 'connecting' | 'offline' | 'unpaired'; loaded?: boolean; screen: (k: string) => ReactNode };

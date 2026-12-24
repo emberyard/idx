@@ -5,10 +5,9 @@ import { PHONE_CHAT } from '@idx/protocol/config-phone-chat';
 import { PHONE_WORK } from '@idx/protocol/config-phone-work';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import type { ChatResult, Message, Permission } from '@idx/protocol/schemas';
-import { openAnswer, useAnswer } from '../answer';
+import { openAnswer } from '../answer';
 import type { ChatLoad } from '../chatLoad';
 import { draftOf, setDraft } from '../drafts';
-import { decisionScroll } from '../screens/decisionScroll';
 import { sendMessage, useOutgoing } from '../sender';
 import { useApp } from '../store';
 import { HIT, MAX_SCALE, SPACE, TYPE, useTheme } from '../theme';
@@ -40,6 +39,8 @@ const VERDICT: Drawn = { key: 'verdict', kind: 'verdict' };
 
 /** Room under the last row. */
 const PAD_END = SPACE.xl;
+/** The most of the screen's height the request's words and command take above the box before they scroll; the answers stay below. */
+const ASK_SHARE = 0.3;
 
 /**
  * A result opens with his request just under the title row: this much of the room above it belongs to the row before (there only once the older rows have
@@ -153,7 +154,7 @@ export const ChatThread = memo(function ChatThread({ id, at, conn, load, online,
 
   // ---- The scroll -------------------------------------------------------------------------------------------------------------
   const list = useRef<FlatList<Drawn>>(null);
-  const box = useRef({ contentH: 0, viewH: 0, footerH: 0, cardY: 0, cardH: 0, y: 0 });
+  const box = useRef({ contentH: 0, viewH: 0, y: 0 });
   /** At the end: new text moves the thread along. */
   const stick = useRef(!asResult);
   /** Set once a finger has moved the thread: before that, an onScroll at the top must not let go of the end. */
@@ -195,56 +196,18 @@ export const ChatThread = memo(function ChatThread({ id, at, conn, load, online,
   keyboardNow.current = keyboardUp;
   const goToEnd = useCallback((animated: boolean) => { stick.current = true; setAway(false); setNews(false); toEnd(animated); }, [toEnd]);
 
-  // A request that arrives is the last thing in the thread. When all of it fits, the end shows it; when it does not, its TOP is shown (risk, title,
-  // question), never only its buttons.
-  const firstId = first?.id;
-  const firstNow = useRef(firstId);
-  firstNow.current = firstId;
-  const shownFor = useRef<string | undefined>(undefined);
-  /** The request is above or below what he sees: the bar over the message box stands for it. */
-  const [gone, setGone] = useState(false);
-  const look = useCallback(() => {
-    const b = box.current;
-    if (!firstNow.current || !b.cardH || !b.viewH) { setGone(false); return; }
-    const top = b.contentH - PAD_END - b.footerH + b.cardY;
-    setGone(top > b.y + b.viewH - HIT || top + b.cardH < b.y + HIT);
-  }, []);
-  const showDecision = useCallback(() => {
-    const b = box.current;
-    if (!firstNow.current || !b.cardH || !b.viewH) return;
-    // A reader further up stays where they are; the button says there is something new.
-    if (dragged.current && !stick.current) { shownFor.current = firstNow.current; setNews(true); return; }
-    const to = decisionScroll({ ...b, padBottom: SPACE.lg, margin: SPACE.md });
-    stick.current = to.kind === 'end';
-    if (to.kind === 'end') toEnd(false);
-    else list.current?.scrollToOffset({ offset: to.y, animated: false });
-    shownFor.current = firstNow.current;
-  }, [toEnd]);
-  useEffect(() => {
-    if (!firstId) { shownFor.current = undefined; box.current.cardH = 0; look(); return undefined; }
-    const t = setTimeout(showDecision, 120);
-    return () => clearTimeout(t);
-  }, [firstId, showDecision, look]);
-
   const frame = useRef<ReturnType<typeof requestAnimationFrame> | null>(null);
   useEffect(() => () => { if (frame.current !== null) cancelAnimationFrame(frame.current); }, []);
   const follow = useCallback(() => {
-    if (firstNow.current && shownFor.current !== firstNow.current) { showDecision(); return; }
     if (handling.current || !stick.current) return;
     toEnd(false);
     // Rows and the footer may still grow in this pass; one more scroll a frame after the last layout stands at the true end.
     if (frame.current !== null) cancelAnimationFrame(frame.current);
     frame.current = requestAnimationFrame(() => { frame.current = null; if (stick.current && !handling.current) toEnd(false); });
-  }, [showDecision, toEnd]);
+  }, [toEnd]);
 
-  /** Review on the bar: the Answer sheet, or, where there is none, the request itself brought back into view. */
-  const review = useCallback(() => {
-    Keyboard.dismiss();
-    openAnswer(id);
-    if (useAnswer.getState().chatId === id) return;
-    dragged.current = false;
-    showDecision();
-  }, [id, showDecision]);
+  /** Review on the bar (the keyboard is up): the Answer sheet, with the whole request. */
+  const review = useCallback(() => { Keyboard.dismiss(); openAnswer(id); }, [id]);
 
   // Open: hidden until the end (or his request) is on screen, then the older rows.
   const landing = useRef(false);
@@ -389,25 +352,22 @@ export const ChatThread = memo(function ChatThread({ id, at, conn, load, online,
     const y = n.contentOffset?.y ?? 0;
     box.current.y = y;
     shownY.current = y;
-    look();
     if (!dragged.current || contentH <= 0) return;
     const near = sticksToEnd(pxFromEnd(contentH, viewH, y), C.followPx);
     stick.current = near;
     setAway(!near);
     if (near) setNews(false);
     older();
-  }, [older, look]);
+  }, [older]);
   /** A tap on the status bar: no finger drags the thread, and the reader has left the end all the same. */
   const onTop = useCallback(() => { dragged.current = true; stick.current = false; box.current.y = 0; setAway(true); older(); }, [older]);
   const onLayout = useCallback((e: LayoutChangeEvent) => {
-    // The keyboard, or a taller message box, makes the thread's view smaller: a thread at its end stays at its end, and a request nobody scrolled
-    // away from is placed again by the same rule.
+    // The keyboard, a request on the message box or a taller box makes the thread's view smaller: a thread at its end stays at its end.
     const h = e.nativeEvent.layout.height;
     if (box.current.viewH === h) return;
     box.current.viewH = h;
-    if (firstNow.current && !dragged.current) showDecision(); else if (keyboardNow.current || !askFirst()) follow();
-    look();
-  }, [showDecision, follow, look, askFirst]);
+    if (keyboardNow.current || !askFirst()) follow();
+  }, [follow, askFirst]);
   // Older rows join above the request he looks at. The list keeps his place itself, but now and then it first draws the new rows without the old ones and
   // stands at the start of the chat (measured: about 1 in 5). What is under the request is `tail` high, so its place is known: it is put back there.
   const joined = useRef<{ tail: number; ours: number } | null>(null);
@@ -433,9 +393,8 @@ export const ChatThread = memo(function ChatThread({ id, at, conn, load, online,
     box.current.contentH = h;
     keepPlace(h);
     if (!askFirst()) follow();
-    look();
     if (box.current.viewH > 0 && before.current.size > 0) land();
-  }, [follow, land, look, keepPlace, askFirst]);
+  }, [follow, land, keepPlace, askFirst]);
   const held = useMemo(() => ({
     onTouchStart: () => { joined.current = null; },
     onScrollBeginDrag: () => { dragged.current = true; fitted.current = false; handling.current = true; },
@@ -525,16 +484,11 @@ export const ChatThread = memo(function ChatThread({ id, at, conn, load, online,
 
   const { ref: cardRef, onLayout: cardLaid } = useCardGap();
   const footer = (
-    <View onLayout={(e) => { box.current.footerH = e.nativeEvent.layout.height; }}>
+    <View>
       {above.map(bubble)}
       <QueuedRows items={waiting} off={off} onNow={working ? sendNow : undefined} onEdit={edit} onRemove={remove} />
       {below.map(bubble)}
       {failed && mine.length === 0 ? <RunFailed why={failReason(failedWith ?? stopRaw)} onRetry={onRetry} onAskFix={onAskFix} busy={retrying} onContinue={worked ? carryOn : undefined} /> : null}
-      {first ? (
-          <View ref={cardRef} style={st.request} testID="flow-approval" onLayout={(e) => { box.current.cardY = e.nativeEvent.layout.y; box.current.cardH = e.nativeEvent.layout.height; showDecision(); look(); cardLaid(); }}>
-            <Approval key={first.id} p={first} sessionId={id} conn={conn} more={more} />
-          </View>
-      ) : null}
     </View>
   );
 
@@ -547,9 +501,17 @@ export const ChatThread = memo(function ChatThread({ id, at, conn, load, online,
     : <ThreadRow row={item} fresh={freshNow.current.has(item.key)} />), [id, conn, verdict, brief, asResult, askKey, beforeAsk, marked, c]);
   const nothing = !hasRows && !hasOther;
   const slow = useLater(nothing && load.state === 'loading', C.skeleton.afterMs);
-  const bar = <WalkBar id={id} conn={conn} first={first} asking={keyboardUp || (gone && landed)} onReview={review} working={working} stopping={stopping} onStop={onStop} messages={messages} cards={live} />;
+  const bar = <WalkBar id={id} conn={conn} first={first} asking={keyboardUp} onReview={review} working={working} stopping={stopping} onStop={onStop} messages={messages} cards={live} />;
+  // ticket 1929: the request stands on the message box, where his thumb is, whatever he has scrolled to. With the keyboard up there is no room
+  // for it: the one line (`bar`) stands for it.
+  const win = useWindowDimensions();
+  const ask = first && !keyboardUp ? (
+    <View ref={cardRef} style={st.request} testID="flow-approval" onLayout={cardLaid}>
+      <Approval key={first.id} p={first} sessionId={id} conn={conn} more={more} cap={Math.round(win.height * ASK_SHARE)} />
+    </View>
+  ) : null;
   if (nothing && load.state === 'failed') {
-    return <View style={s.fill}><View style={[s.fill, st.centre]}><EmptyState testID="chat-load-failed" icon="warn" title={C.copy.loadFailed} actionLabel={C.copy.tryAgain} onAction={load.retry} />{over}</View>{bar}</View>;
+    return <View style={s.fill}><View style={[s.fill, st.centre]}><EmptyState testID="chat-load-failed" icon="warn" title={C.copy.loadFailed} actionLabel={C.copy.tryAgain} onAction={load.retry} />{over}</View>{ask}{bar}</View>;
   }
   return (
     <PausedCtx.Provider value={paused}>
@@ -563,7 +525,7 @@ export const ChatThread = memo(function ChatThread({ id, at, conn, load, online,
         {nothing && slow ? <View style={st.bones} pointerEvents="none"><Skeleton testID="chat-loading" rows={C.skeleton.rows} /></View> : null}
         <JumpNew visible={away || news} fresh={news} bottom={SPACE.md} onPress={() => goToEnd(true)} />
         {over}
-      </View>{bar}</View>
+      </View>{ask}{bar}</View>
     </PausedCtx.Provider>
   );
 });
@@ -628,5 +590,5 @@ const st = StyleSheet.create({
   bones: { position: 'absolute', top: SPACE.lg, left: SPACE.lg, right: SPACE.lg },
   centre: { justifyContent: 'center' },
   /** Full width of the thread, like every other card in it. */
-  request: { marginTop: SPACE.xl, paddingBottom: SPACE.sm },
+  request: { paddingHorizontal: SPACE.lg, paddingTop: SPACE.xs, paddingBottom: SPACE.sm },
 });

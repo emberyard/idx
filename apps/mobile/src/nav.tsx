@@ -65,8 +65,10 @@ function paramsOf(route: Route): { name: keyof PhoneParams; params?: PhoneParams
 }
 
 /** The pushed Projects list: the same large title as Work. */
-export const projectsOptions = (): NativeStackNavigationOptions => largeOptions(PHONE_V2.copy.projects.title);
+export const projectsOptions = (): NativeStackNavigationOptions => ({ ...largeOptions(PHONE_V2.copy.projects.title), ...TAB });
 
+/** A tab changes at once and has no back button: the tab bar is the way. */
+const TAB: NativeStackNavigationOptions = { animation: 'none', headerBackVisible: false };
 /** From this iOS version the system draws its own edge effect under a see-through bar. */
 const GLASS_IOS = 26;
 /** How far from the left edge a back swipe may start. */
@@ -212,7 +214,7 @@ export function PhoneNav({ conn }: { conn: Connection }) {
           <Stack.Screen name="new-chat" component={NewChatNav} options={{ presentation: 'modal' }} />
           <Stack.Screen name="changes" component={ChangesNav} options={pushedOptions(PHONE_REMOTE.app.changesTitle)} />
           <Stack.Screen name="usage" component={UsageNav} options={pushedOptions(PHONE_USAGE.copy.title)} />
-          <Stack.Screen name="settings" component={SettingsNav} options={pushedOptions(PHONE_REMOTE.v2.settings.title)} />
+          <Stack.Screen name="settings" component={SettingsNav} options={{ ...pushedOptions(PHONE_REMOTE.v2.settings.title), ...TAB }} />
         </Stack.Navigator>
       </NavigationContainer>
     </Conn.Provider>

@@ -145,12 +145,14 @@ export function withNews(lists: HomeLists, news: HomeNews): HomeLists {
 const urgent = new Set<string>(URGENT_ATTENTION_KINDS);
 
 /** Why a chat is in Needs you. Approvals are not the only reason. */
-export type NeedsYouWhy = 'approval' | 'question' | 'error' | 'reply' | 'checks' | 'send' | 'restart';
+export type NeedsYouWhy = 'approval' | 'question' | 'error' | 'reply' | 'checks' | 'send' | 'restart' | 'quiet';
 
 /** Extra facts the attention list does not carry: failing pull-request checks, a send that did not leave the phone, and a Mac that is offline. */
 export interface NeedsYouFacts {
   failingChecks?: ReadonlySet<string>;
   failedSends?: ReadonlySet<string>;
+  /** Working chats that have said nothing for too long, with when they last did (the Mac's Stuck rule; see `silentAt`). */
+  silent?: ReadonlyMap<string, number>;
   macOffline?: boolean;
 }
 
@@ -207,6 +209,12 @@ export function needsYou(s: Pick<CoreState, 'attention' | 'sessions' | 'projects
     // A chat held at its usage limit is the limit flow's (it carries on at the reset and the phone shows that wait); it is not listed here.
     if (!mark || (mark.was === 'working' && (mark.held === undefined || mark.held === 'limit')) || seen.has(session.id) || !liveSession(s, session.id)) continue;
     push(session, { sessionId: session.id, projectId: session.projectId, kind: 'done', since: mark.at, summary: PHONE_WEB.copy.needs.restart }, 'restart');
+  }
+  // ticket 1929: as on the Mac, a working chat that has gone silent waits on him. Anything newer than what was seen ends the silence at once.
+  for (const [id, lastAt] of facts?.silent ?? []) {
+    const session = liveSession(s, id);
+    if (!session || session.status !== 'working' || session.lastEventAt > lastAt) continue;
+    push(session, { sessionId: id, projectId: session.projectId, kind: 'done', since: lastAt, summary: '' }, 'quiet');
   }
   return orderByProjectNewest(rows.map((row) => ({
     row, id: row.session.id, projectId: row.item.projectId || row.session.projectId, at: row.item.since,
