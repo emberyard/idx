@@ -105,6 +105,8 @@ describe('phone guard', () => {
     expect(await guardCall('labs.get', {}, noFolders)).toMatchObject({ ok: true });
     // IDX-746 P5: read-only search and project cards; a phone cannot ask the Mac to re-read every folder.
     expect(await guardCall('session.search', { query: 'pair' }, noFolders)).toMatchObject({ ok: true });
+    // ticket 1941: the All chats params never come in from a phone.
+    expect(await guardCall('session.search', { query: 'pair', perChat: true, projectIds: ['x'] }, noFolders)).toEqual({ ok: true, params: { query: 'pair' } });
     expect(await guardCall('search.status', {}, noFolders)).toMatchObject({ ok: true });
     expect(await guardCall('project.cards', { refresh: true, ids: ['p'] }, noFolders)).toEqual({ ok: true, params: { ids: ['p'] } });
     for (const m of ['search.rebuild', 'search.setEnabled']) expect(await guardCall(m, {}, noFolders)).toEqual({ ok: false, message: GUARD_COPY.method });

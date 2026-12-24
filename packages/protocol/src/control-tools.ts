@@ -29,7 +29,7 @@ const idempotencyKey = z.string().min(1).max(L.idempotencyKeyChars).optional()
   .describe('Any unique text. Repeating a call with the same key returns the first answer and does nothing again.');
 const settingKey = z.string().min(1).max(CLI_BRIDGE.idMaxChars).describe('A setting key from idx_settings_list.');
 const cli = SessionKind.exclude(['shell']).describe('Which CLI runs the chat.');
-const mode = PermissionMode.describe('Permission mode. "bypass" also needs the "Act for me" switch.');
+const mode = PermissionMode.describe('Permission mode. Never more permissive than this chat\'s own; a higher one is lowered and said.');
 const effort = EffortId.describe('Thinking effort, only a level the chosen model offers (idx_accounts_list).');
 const attachments = z.array(z.string().min(1).max(L.idempotencyKeyChars)).min(1).max(H.attachments.maxPerCall)
   .describe('Ids from idx_my_attachments: pictures and files the person gave THIS chat. The target gets them as if the person had attached them there. Never a file path.');
@@ -233,7 +233,7 @@ export const CONTROL_TOOLS: readonly ControlTool[] = [
     cli: cli.optional(), task: z.string().min(1).max(4_000).optional().describe('The brief: what to do and what done looks like.'),
     accountId: z.string().min(1).max(128).optional().describe('An account id from idx_accounts_list; empty = the app picks the signed-in account with most left.'),
     model: z.string().min(1).max(200).optional().describe('A model id from idx_accounts_list for that account; empty = the agent\'s default.'), idempotencyKey,
-    effort: effort.optional(), mode: mode.optional().describe('Never more permissive than the person\'s default for new chats; stricter is fine.'), attachments: attachments.optional(),
+    effort: effort.optional(), mode: mode.optional().describe('Never more permissive than this chat\'s own mode; stricter is fine.'), attachments: attachments.optional(),
     itemId: z.string().min(1).max(128).optional().describe('An existing work item id: the worker joins that item as its owner. Empty = the app adds a new item for the worker.'),
     workers: z.array(z.object({
       cli, task: z.string().min(1).max(4_000),
@@ -251,7 +251,7 @@ export const CONTROL_TOOLS: readonly ControlTool[] = [
     text: z.string().min(1).max(4_000).describe('What to tell the worker.'),
     attachments: attachments.optional(),
   }),
-  t('idx_worker_set', 'orchestrate', 'undoable', true, 'Change a worker\'s model or effort', 'Change the model and/or thinking effort of one of this chat\'s workers. The model must be one its account offers now; the account never changes. Takes effect at its next turn. Returns a change id for idx_undo.', {
+  t('idx_worker_set', 'orchestrate', 'undoable', true, 'Change a worker\'s model or effort', 'Change the model and/or thinking effort of one of this chat\'s workers. The model must be one its account offers now; the account never changes. Takes effect at its next turn. The person can undo it in Settings.', {
     workerId: z.string().min(1).max(128).describe('A workerId from idx_workers or idx_worker_start.'),
     model: z.string().min(1).max(200).optional(), effort: effort.optional(), idempotencyKey,
   }),
@@ -280,7 +280,7 @@ export const CONTROL_TOOLS: readonly ControlTool[] = [
   t('idx_chat_open', 'chats', 'change', true, 'Show a chat on the Mac', 'Bring a chat (or a project) to the front in the app. If the person is typing or another app is in front, nothing is switched: one notice is shown and a click on it opens it. The answer says which happened (outcome: opened, noticed or unconfirmed).', {
     chatId: chatId.optional(), projectId: projectId.optional(),
   }),
-  t('idx_chat_create', 'chats', 'undoable', true, 'Start a chat', 'Start a new chat in a project with a CLI, and optionally a model, mode, title and first message. Model, mode, account and effort are optional: left out, the new chat is the same as this chat (same mode; same account, model and effort when it is the same CLI). Returns its id and what it inherited. Undo archives it.', {
+  t('idx_chat_create', 'chats', 'undoable', true, 'Start a chat', 'Start a new chat in a project with a CLI, and optionally a model, mode, title and first message. Model, mode, account and effort are optional: left out, the new chat is the same as this chat (same mode; same account, model and effort when it is the same CLI). Returns its id and what it inherited. The person can undo it in Settings.', {
     projectId, cli, model: z.string().min(1).max(200).optional().describe('A model the CLI offers; empty = its default.'), mode: mode.optional(), effort: effort.optional(),
     accountId: z.string().min(1).max(128).optional().describe('An account id from idx_accounts_list; empty = the project\'s default.'),
     title: z.string().min(1).max(L.titleMaxChars).optional(), message: z.string().min(1).max(L.textMaxChars).refine((t) => t.trim() !== '', { message: SEND_LATENCY.copy.blank }).optional().describe('First message to send.'), idempotencyKey,
@@ -292,7 +292,7 @@ export const CONTROL_TOOLS: readonly ControlTool[] = [
     chatId, attachments,
   }),
   t('idx_chat_interrupt', 'chats', 'change', true, 'Stop a chat\'s turn', 'Stop what a chat is doing now. The chat and its history stay.', { chatId }),
-  t('idx_chat_archive', 'chats', 'undoable', true, 'Archive a chat', 'Move a chat to Archive (never deleted; undo brings it back).', { chatId }),
+  t('idx_chat_archive', 'chats', 'undoable', true, 'Archive a chat', 'Move a chat to Archive (never deleted; the person can bring it back).', { chatId }),
   t('idx_chat_dismiss_error', 'chats', 'change', true, 'Dismiss a chat\'s error', 'Clear the red Needs you mark of a chat that failed. The chat, its messages and the error text stay; nothing is deleted. A chat cannot do this to itself.', { chatId }),
   t('idx_chat_rename', 'chats', 'undoable', true, 'Rename a chat', 'Give a chat a new title. Leave chatId out to rename THIS chat (the one calling), which is always allowed. A chat in another project is renamed only when the person named it in their own message.', { chatId: chatId.optional().describe('Leave out for this chat. Otherwise a chat id from idx_chats_list.'), title: z.string().min(1).max(L.titleMaxChars) }),
   // Ticket 1747 (phase 1b): organise the sidebar. A chat never does these to itself; nothing is deleted; each change has an Undo.

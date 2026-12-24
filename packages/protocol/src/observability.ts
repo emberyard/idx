@@ -283,6 +283,10 @@ export const UsageCostBar = z.object({
 });
 export type UsageCostBar = z.infer<typeof UsageCostBar>;
 
+/** ticket 1937: one helper's own figures. null = a reply left it out. */
+export const UsageHelperRow = z.object({ helperId: z.string(), model: z.string().nullable(), tokensIn: z.number().nullable(), tokensOut: z.number().nullable(), estUsd: z.number().nullable() }).strict();
+export type UsageHelperRow = z.infer<typeof UsageHelperRow>;
+
 export const UsageEaters = z.object({
   rows: z.array(UsageEater),
   /** Per account: points the window rose in stretches no recorded chat ran in. */

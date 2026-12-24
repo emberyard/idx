@@ -25,10 +25,15 @@ export const SCHEDULES = {
   promptMax: 8_000,
   titleChars: 60,
   runsKept: 200,
+  /** Runs listed above a schedule's settings. */
+  runsShown: 5,
   stopAfter: { min: 1, max: 240 },
   everyHours: { min: 1, max: 168 },
   tryCount: { min: TRY_N_WAYS.runs.min, max: TRY_N_WAYS.runs.max },
   workerCount: { min: 1, max: 4 },
+  /** The one-click times for a one-time run (local hour). */
+  tonightHour: 21,
+  morningHour: 9,
   minuteSteps: [0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55] as const,
   /** Same windows the quota gate already uses. A window with no figure never pauses a schedule. */
   windows: { fiveHour: 'five_hour', sevenDay: 'seven_day' },
@@ -95,6 +100,10 @@ export const SCHEDULES = {
     tryPlans: 'Try several ways compares answers. Each run plans only and does not change the project.',
     whereForced: 'This starts a new chat each run.',
     notScheduled: 'Not scheduled',
+    next: (at: string) => `Next ${at}`,
+    last: (state: string) => `Last: ${state}`,
+    tonight: 'Tonight',
+    tomorrow: 'Tomorrow morning',
     paused: 'Paused',
     needsYou: 'Needs you',
     openChat: 'Open chat',
@@ -220,7 +229,7 @@ export function describeCadence(cadence: ScheduleCadence): string {
   if (cadence.kind === 'daily') return `${SCHEDULES.copy.cadenceDaily} ${clock(cadence.hour, cadence.minute)}`;
   if (cadence.kind === 'weekdays') return `${SCHEDULES.copy.cadenceWeekdays} ${clock(cadence.hour, cadence.minute)}`;
   if (cadence.kind === 'hours') return cadence.every === 1 ? 'Every hour' : `Every ${cadence.every} hours`;
-  if (cadence.kind === 'once') return SCHEDULES.copy.cadenceOnce;
+  if (cadence.kind === 'once') return `${SCHEDULES.copy.cadenceOnce} ${formatOnce(cadence.at)}`;
   return cadence.expr;
 }
 
@@ -249,6 +258,21 @@ export function scheduleTitle(prompt: string): string {
   if (line.length === 0) return SCHEDULES.copy.untitled;
   if (line.length <= SCHEDULES.titleChars) return line;
   return `${line.slice(0, SCHEDULES.titleChars - 1)}…`;
+}
+
+/** The one-time presets: tonight (only while it is still ahead) and tomorrow morning. */
+export function oncePresets(now: number): { label: string; at: number }[] {
+  const at = (days: number, hour: number): number => {
+    const d = new Date(now);
+    d.setDate(d.getDate() + days);
+    d.setHours(hour, 0, 0, 0);
+    return d.getTime();
+  };
+  const tonight = at(0, SCHEDULES.tonightHour);
+  return [
+    ...(tonight > now ? [{ label: SCHEDULES.copy.tonight, at: tonight }] : []),
+    { label: SCHEDULES.copy.tomorrow, at: at(1, SCHEDULES.morningHour) },
+  ];
 }
 
 /** Local `YYYY-MM-DD HH:MM`, or null when the text is not that. */

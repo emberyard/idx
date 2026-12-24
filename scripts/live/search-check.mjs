@@ -111,7 +111,7 @@ try {
   const grokRow = rows.find((r) => r.id === 'palette-list-opt-message:m-grok');
   check('⌘K: a row carries its state, the agent mark in its column, the project in its column and the short age', !!grokRow && grokRow.glyph && grokRow.mark && grokRow.project === 'alpha' && grokRow.title === 'Cert rotation' && grokRow.age === '4h', grokRow);
   check('⌘K: the archived chat is tagged Archived', rows.some((r) => /Archive/.test(r.text) && /Old notes/.test(r.title)), rows.map((r) => r.text));
-  check('⌘K: the kind filters and the prefix hint are under the box; the count says what it counts', await C.eval(`!!document.querySelector('[data-testid=palette-kinds] [role=tab]') && !!document.querySelector('[data-testid=palette-prefixes]') && /\\d+ chats?/.test(document.querySelector('[data-testid=palette-count]')?.innerText ?? '')`));
+  check('⌘K: the kind filters and the prefix hint are under the box; the count says what it counts', await C.eval(`!!document.querySelector('[data-testid=palette-kinds] [role=radio]') && !!document.querySelector('[data-testid=palette-prefixes]') && /\\d+ chats?/.test(document.querySelector('[data-testid=palette-count]')?.innerText ?? '')`));
   check('⌘K: a fast search does not say it is searching', !(await C.eval(`!!document.querySelector('[data-testid=palette-searching]')`)));
   await C.shot(join(OUT, 'palette-results-1440.png'));
   await type('certificate cli:grok');

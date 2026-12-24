@@ -45,7 +45,12 @@ export function ProjectPage({ projectId, onBack, onAllChats }: { projectId: stri
   const chats = useMemo(() => projectChats({ sessions, pendingArchive }, projectId), [sessions, pendingArchive, projectId, hideRev]);
   const shown = chats.slice(0, P.chatsMax);
   const schedule = useAsync(() => client.call('schedule.list', {}), [client]);
-  const jobs = (schedule.data?.items ?? []).filter((x) => x.projectId === projectId);
+  const scheduled = useAsync(() => client.call('schedules.list', {}), [client]);
+  // Both kinds of scheduled work: jobs the agent made in a chat, and the app's own schedules that are not paused.
+  const jobs = [
+    ...(schedule.data?.items ?? []).filter((x) => x.projectId === projectId).map((x) => ({ key: x.job.key, prompt: x.job.prompt })),
+    ...(scheduled.data?.items ?? []).filter((x) => x.projectId === projectId && !x.paused && x.nextAt !== null).map((x) => ({ key: x.id, prompt: x.prompt })),
+  ];
   const done = useDoneToday();
   const results = useMemo(() => doneRows(done.results.filter((r) => r.projectId === projectId), { sessions, projects: project ? { [projectId]: project } : {}, pendingArchive, attention, busy: new Set(), queued: new Set(), away: new Set() }),
     [done.results, projectId, sessions, project, pendingArchive, attention]);
@@ -113,7 +118,7 @@ export function ProjectPage({ projectId, onBack, onAllChats }: { projectId: stri
           <CopyInclude projectId={projectId} />
           <Fact icon={Clock} label={PROJECTS_PAGE.detailScheduled} note={jobs.length > 0 ? P.scheduledCount(jobs.length) : P.scheduledNone} action={P.open} onAction={() => actions.openActivity()} />
           {jobs.slice(0, 3).map((j) => (
-            <Tooltip key={j.job.key} bare label={j.job.prompt}><p className="truncate pb-2 pl-7 type-meta text-muted-foreground">{j.job.prompt}</p></Tooltip>
+            <Tooltip key={j.key} bare label={j.prompt}><p className="truncate pb-2 pl-7 type-meta text-muted-foreground">{j.prompt}</p></Tooltip>
           ))}
           <div className="flex flex-col gap-1 border-t border-border pt-3">
             <h3 className="card-title text-foreground">{P.results}</h3>

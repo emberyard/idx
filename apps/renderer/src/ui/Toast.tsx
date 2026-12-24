@@ -5,7 +5,7 @@ import { useWindowSize } from '../lib/useWindowSize';
 import { RENDERER } from '#config';
 import { CALM_SCREEN } from '@idx/protocol/config-calm-screen';
 import { size } from '@idx/tokens';
-import { CircleAlert, MoreHorizontal, TriangleAlert, X } from 'lucide-react';
+import { X } from 'lucide-react';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { create } from 'zustand';
@@ -16,6 +16,7 @@ import { Button, IconButton } from './Button';
 import { DropdownMenu } from './DropdownMenu';
 import { StatusGlyph } from './StatusGlyph';
 import { exitMs } from './presence';
+import { ErrorIcon, MoreIcon, WarnIcon } from './icons';
 
 export interface ToastInput {
   title: string;
@@ -306,9 +307,9 @@ export function ToastViewport() {
 }
 
 function ToastMark({ tone }: { tone: NonNullable<ToastInput['tone']> }) {
-  if (tone === 'error') return <CircleAlert aria-hidden data-toast-mark="error" className="size-icon shrink-0 text-danger-text" />;
+  if (tone === 'error') return <ErrorIcon aria-hidden data-toast-mark="error" className="size-icon shrink-0 text-danger-text" />;
   if (tone === 'attn') return <span data-toast-mark="attn" className="inline-flex shrink-0"><StatusGlyph kind="answer" label="Needs you" /></span>;
-  if (tone === 'warning') return <TriangleAlert aria-hidden data-toast-mark="warning" className="size-icon shrink-0 text-foreground" />;
+  if (tone === 'warning') return <WarnIcon aria-hidden data-toast-mark="warning" className="size-icon shrink-0 text-foreground" />;
   return null;
 }
 
@@ -342,7 +343,7 @@ function ToastCard({ t, onDismiss, onHold, inline = false }: { t: ToastItem; onD
       {t.menu && t.menu.length > 0 ? (
         <DropdownMenu label="Hint options" side="top" align="end"
           entries={t.menu.map((item) => ({ kind: 'item' as const, id: item.label, label: item.label, onSelect: () => { item.onClick(); onDismiss(t.id); } }))}
-          trigger={(p) => <IconButton {...p} label="Hint options" size="xs" variant="ghost-muted"><MoreHorizontal /></IconButton>} />
+          trigger={(p) => <IconButton {...p} label="Hint options" size="xs" variant="ghost-muted"><MoreIcon /></IconButton>} />
       ) : null}
       <IconButton label="Dismiss" size="xs" variant="ghost-muted" onClick={() => onDismiss(t.id)}><X /></IconButton>
     </div>

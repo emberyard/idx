@@ -52,7 +52,7 @@ export type ProjectsTab = 'projects' | 'archived';
 export { DEFAULT_NAV, navFromSaved, type HomeSort, type ManualOrder, type NavState } from './nav';
 
 /** ticket 1165: the 10 entries and the 3 of Advanced (`SETTINGS_NAV`). Older ids (chats, instructions, context, usage, time, archive, notices) are aliases: see `SETTINGS_ROUTES`. */
-export type SettingsSection = 'general' | 'notifications' | 'appearance' | 'shortcuts' | 'profiles' | 'connections' | 'phone' | 'rules' | 'permissions' | 'data' | 'labs' | 'diagnostics' | 'about';
+export type SettingsSection = 'general' | 'notifications' | 'appearance' | 'shortcuts' | 'profiles' | 'connections' | 'phone' | 'rules' | 'permissions' | 'data' | 'mac' | 'labs' | 'diagnostics' | 'about';
 export interface QueuedPrompt { id: string; text: string; attachments: AttachmentRef[] }
 /** `path` (project-relative) scrolls Diff to that file; set by a changed-files row. */
 /** ticket 1166: `scope` opens the view on that scope (default This turn), `messageId` picks the turn (default the latest), `line` scrolls to a new-side line of `path`. */
@@ -286,6 +286,8 @@ export interface IdxState {
   chatsOpened: number;
   /** ticket 1264: the filter the page starts on (a door can open straight on Settled, Pinned…); null = All. */
   chatsStartFilter: AllChatsFilter | null;
+  /** ticket 1941: the words the All chats page opens with (⌘K's All results). */
+  chatsStartQuery: string;
   /** The Outputs page's project, or null for every project. */
   outputsFor: string | null;
   /** The file to show when the page opens. */
@@ -408,6 +410,7 @@ export function createIdxStore(windowId: string, init: Partial<IdxState> = {}): 
     chatsNoProject: false,
     chatsOpened: 0,
     chatsStartFilter: null,
+    chatsStartQuery: '',
     outputsFor: null,
     outputsFocus: null,
     outputsOpened: 0,

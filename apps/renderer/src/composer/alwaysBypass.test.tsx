@@ -85,10 +85,10 @@ describe('Always use Run without asking (IDX-26)', () => {
     const { user, store } = renderWithIdx(<SettingsView />, { state: { view: 'settings', settingsSection: 'permissions', draft: { model: null, mode: 'ask', profileId: null } } });
     expect(screen.getByRole('heading', { name: 'Safety' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Default permission mode/ })).toBeNull();
-    const group = screen.getByRole('tablist', { name: 'Trust level' });
-    expect(within(group).getByRole('tab', { name: 'Ask first' })).toHaveAttribute('aria-selected', 'true');
+    const group = screen.getByRole('radiogroup', { name: 'Trust level' });
+    expect(within(group).getByRole('radio', { name: 'Ask first' })).toHaveAttribute('aria-checked', 'true');
 
-    await user.click(within(group).getByRole('tab', { name: 'Run without asking' }));
+    await user.click(within(group).getByRole('radio', { name: 'Run without asking' }));
     const sheet = screen.getByRole('dialog', { name: /Turn on Run without asking for every project\?/ });
     expect(sheet).toHaveTextContent('without asking');
     expect(sheet).toHaveTextContent('folders you trust');
@@ -96,16 +96,16 @@ describe('Always use Run without asking (IDX-26)', () => {
     await user.click(within(sheet).getByRole('button', { name: 'Cancel' }));
     expect(usePrefs.getState().alwaysBypass).toBe(false);
 
-    await user.click(within(group).getByRole('tab', { name: 'Run without asking' }));
+    await user.click(within(group).getByRole('radio', { name: 'Run without asking' }));
     await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: DANGER_DIALOGS.bypass.confirm }));
     expect(usePrefs.getState()).toMatchObject({ alwaysBypass: true, alwaysBypassIntroduced: true });
     expect(JSON.parse(localStorage.getItem('idx.prefs') ?? '{}')).not.toHaveProperty('alwaysBypass'); // ticket 412: the host holds it, not localStorage
     store.setState((s) => ({ draft: { ...s.draft, mode: modeForProject(s.activeProjectId) } }));
     expect(store.getState().draft.mode).toBe('bypass');
 
-    await user.click(within(group).getByRole('tab', { name: 'Edits only' }));
+    await user.click(within(group).getByRole('radio', { name: 'Edits only' }));
     expect(usePrefs.getState()).toMatchObject({ alwaysBypass: false, defaultMode: 'accept-edits' });
-    await user.click(within(group).getByRole('tab', { name: 'Run without asking' }));
+    await user.click(within(group).getByRole('radio', { name: 'Run without asking' }));
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(usePrefs.getState().alwaysBypass).toBe(true);
   });
@@ -114,7 +114,7 @@ describe('Always use Run without asking (IDX-26)', () => {
     usePrefs.getState().update({ alwaysBypass: true, defaultMode: 'ask' });
     renderWithIdx(<SettingsView />, { state: { view: 'settings', settingsSection: 'permissions' } });
     expect(screen.queryByRole('button', { name: /Default permission mode/ })).toBeNull();
-    expect(screen.getByRole('tab', { name: 'Run without asking' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('radio', { name: 'Run without asking' })).toHaveAttribute('aria-checked', 'true');
   });
 });
 

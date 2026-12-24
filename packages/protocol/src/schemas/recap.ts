@@ -36,6 +36,10 @@ export const ChatRecap = z.object({
   /** The CLI's own transcript file, when IDX knows where it is (Claude chats). */
   transcriptPath: z.string().nullable(),
   messageCount: z.number().int().nonnegative(),
+  /** ticket 1936: the agent's latest compaction summary, when one is stored. */
+  compactSummary: z.string().max(RECAP.handoffSummaryChars).optional(),
+  /** ticket 1936: decisions, goals and open items of the chat's memory record, the pinned and edited ones first. */
+  notes: z.array(z.string().max(RECAP.handoffNoteChars)).max(RECAP.handoffNotesMax).optional(),
 }).strict();
 export type ChatRecap = z.infer<typeof ChatRecap>;
 

@@ -1,8 +1,8 @@
-import { CircleAlert } from 'lucide-react';
 import { HISTORY } from '#config';
 import { type ReactNode, useEffect, useState } from 'react';
 import { Button } from './Button';
 import { EmptyState } from './EmptyState';
+import { ErrorIcon } from './icons';
 
 export interface AsyncBoundaryProps {
   status: 'idle' | 'loading' | 'ready' | 'error';
@@ -24,7 +24,7 @@ export function AsyncBoundary({ status, error, isEmpty, skeleton, empty, onRetry
       <EmptyState
         compact={compact}
         tone="error"
-        icon={CircleAlert}
+        icon={ErrorIcon}
         title={errorTitle}
         description={error}
         action={onRetry ? <Button size="xs" variant="outline" onClick={onRetry}>Try again</Button> : null}

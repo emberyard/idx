@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { SIDE_QUESTION } from '../config-side-question.js';
 import { DRAFT_EDIT, OBSERVABILITY, SEND_LATENCY, PERMISSION_ANSWER, PROMPT_HISTORY, SEARCH, SHELL_MODE, TERMINAL, USAGE_LEDGER, USAGE_SAMPLES } from '../config.js';
 import { OUTPUT_KINDS } from '../config-search.js';
-import { ActivityExportParams, ActivityQuery, ActivityResult, MacActivityStatus, DiagnosticsInfo, MetricsWeek, SmokeStatus, UsageCostBar, UsageDailyRow, UsageEaters, UsageStatus } from '../observability.js';
+import { ActivityExportParams, ActivityQuery, ActivityResult, MacActivityStatus, DiagnosticsInfo, MetricsWeek, SmokeStatus, UsageCostBar, UsageDailyRow, UsageEaters, UsageHelperRow, UsageStatus } from '../observability.js';
 import { INCIDENTS } from '../config-incidents.js';
 import { DB_SAFETY } from '../config-db-safety.js';
 import { SupervisorList } from '../supervisor.js';
@@ -587,7 +587,7 @@ export const methods = {
   'compare.start': { params: CompareStartParams, result: CompareRun },
   'compare.get': { params: z.object({ id: z.string() }), result: CompareRun },
   'compare.runTests': { params: z.object({ id: z.string(), n: z.number().int().positive() }), result: CompareRun },
-  'compare.keep': { params: z.object({ id: z.string(), n: z.number().int().positive() }), result: CompareRun },
+  'compare.keep': { params: z.object({ id: z.string(), n: z.number().int().positive(), asUncommitted: z.boolean().optional() }), result: CompareRun },
   'compare.discard': { params: z.object({ id: z.string(), n: z.number().int().positive() }), result: CompareRun },
   /** One lane, while it is still going. A queued lane keeps the note until it starts. */
   'compare.steer': { params: z.object({ id: z.string(), n: z.number().int().positive(), text: z.string().min(1) }), result: CompareRun },
@@ -1108,12 +1108,18 @@ export const methods = {
       limit: z.number().int().positive().max(SEARCH.maxLimit).optional(),
       /** Explicit filters win over the same prefix typed in `query`. All optional, so an older caller still parses. */
       projectId: ProjectId.optional(),
+      /** ticket 1936: one chat only (⌘F on a long chat: its messages that are not on screen). */
+      sessionId: Id.optional(),
       agent: z.string().trim().min(1).max(40).optional(),
       accountId: Id.optional(),
       since: z.number().int().nonnegative().optional(),
       until: z.number().int().nonnegative().optional(),
       hasFiles: z.boolean().optional(),
       needsYou: z.boolean().optional(),
+      /** ticket 1941: All chats. One hit per chat, chats only, up to `SEARCH.perChatLimit`. Mac windows only (the phone guard drops it). */
+      perChat: z.boolean().optional(),
+      /** ticket 1941: only these projects (All chats of the chats with no project). Mac windows only. */
+      projectIds: z.array(ProjectId).optional(),
     }),
     result: z.array(SessionSearchHit),
   },
@@ -1186,7 +1192,7 @@ export const methods = {
   /** Stop every worker of this chat that has not finished. Does not start the next queued one. */
   'orchestration.stopAll': { params: z.object({ mainId: Id }), result: Ok },
   /** Start the same task again, as a new worker. */
-  'orchestration.rerun': { params: z.object({ childId: Id }), result: OrchDelegateResult },
+  'orchestration.rerun': { params: z.object({ childId: Id, confirmQuota: z.boolean().optional(), allowMetered: z.boolean().optional() }), result: OrchDelegateResult },
   /** The per-chat switch. On lets this chat start workers. */
   'orchestration.setLead': { params: z.object({ mainId: Id, on: z.boolean() }), result: z.object({ on: z.boolean() }).strict() },
   /** Workers that are queued or already need you, newest first. Read-only. */
@@ -1433,6 +1439,7 @@ export const methods = {
   /** IDX-747: stored readings, oldest first (history for pace and trends). */
   'usage.samples': { params: z.object({ accountId: Id.optional(), sinceMs: Timestamp.optional(), limit: z.number().int().min(1).max(USAGE_SAMPLES.listMax).optional() }), result: z.array(UsageSample) },
   /** IDX-747 P4: chats' use of accounts since a time (tokens and cost from the usage ledger, share of the weekly window split from the readings). */
+  'usage.helpers': { params: z.object({ chatId: Id }), result: z.array(UsageHelperRow) },
   'usage.eaters': { params: z.object({ sinceMs: Timestamp, accountId: Id.optional() }), result: UsageEaters },
   'usage.export': { params: Empty, result: z.object({ path: z.string(), rows: z.number().int().nonnegative(), /** IDX-1595: the per-reply ledger, one JSON line per reply, beside the file above. */ messagesPath: z.string().optional(), messageRows: z.number().int().nonnegative().optional() }) },
   /** IDX-1595: what replies used (tokens by kind, list-price estimate) over a time range, grouped by agent, account, model, project, work item, day or month. Read only, bounded. */
@@ -1450,7 +1457,7 @@ export const methods = {
   /** IDX-972: the same rows (no row limit) written as CSV or JSON to the Downloads folder; the first lines say the filter and what the numbers cover. */
   'usage.activityExport': { params: ActivityExportParams, result: z.object({ path: z.string(), rows: z.number().int().nonnegative() }) },
   /** ticket 1165 (wave 4): the jobs (/loop, CronCreate, ScheduleWakeup) waiting in the running chats' CLIs, soonest first. Read from each chat's own tool calls; nothing is guessed. */
-  'schedule.list': { params: Empty, result: ScheduleListResult },
+  'schedule.list': { params: z.object({ sessionId: Id.optional() }), result: ScheduleListResult },
   /** IDX-732: the time ledger's state (recording follows `usageTracking`), how many spans it holds, the idle limit. */
   'time.status': { params: Empty, result: TimeStatus },
   /** IDX-732: "Where did my time go" for [from, to) (local day or week from the renderer): totals, groups, per-day swimlanes, gaps by cause. */

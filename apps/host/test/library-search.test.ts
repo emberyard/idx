@@ -46,6 +46,14 @@ function seed() {
 }
 
 describe('library search', () => {
+  it('ticket 1941: All chats gets one hit per chat, chats only, inside the named projects', () => {
+    const { library } = seed();
+    const hits = library.search({ query: 'alphaquartz', perChat: true });
+    expect(hits.map((h) => h.sessionId).sort()).toEqual(['s-files', 's-need', 's-quiet']);
+    expect(library.search({ query: 'alphaquartz', perChat: true, projectIds: [] })).toEqual([]);
+    expect(library.search({ query: 'alphaquartz', perChat: true, projectIds: [PROJECT] })).toHaveLength(3);
+  });
+
   it('finds a chat line, a kept memory note and an output, and honours the filters', () => {
     const { root, outputs, library } = seed();
     const report = join(root, 'report.md');
@@ -85,6 +93,7 @@ describe('past-chat lines', () => {
     })();
     const started = performance.now();
     const hits = idx.searchLines({ query: 'lumenledger', limit: 5 });
+    expect(idx.searchLines({ query: 'lumenledger', limit: 5, perChat: true })).toHaveLength(new Set(hits.map((h) => h.chatId)).size);
     expect(performance.now() - started).toBeLessThan(250);
     expect(hits).toHaveLength(1);
     expect(hits[0]!.snippet).toContain('lumenledger');

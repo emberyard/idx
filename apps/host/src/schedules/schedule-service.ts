@@ -264,7 +264,10 @@ export class ScheduleService {
     if (paused) {
       this.d.db.prepare(`UPDATE work_schedules SET paused = 1, paused_by = 'you', pause_reason = NULL, updated_at = ? WHERE id = ?`).run(now, row.id);
     } else {
-      this.d.db.prepare('UPDATE work_schedules SET paused = 0, paused_by = NULL, pause_reason = NULL, updated_at = ? WHERE id = ?').run(now, row.id);
+      // Aim at the next time from now: resuming is not a request to run the slot that passed during the pause.
+      const cadence = readCadence(row.cadence_json);
+      const nextAt = row.paused === 1 && cadence ? nextFire(cadence, now) : row.next_at;
+      this.d.db.prepare('UPDATE work_schedules SET paused = 0, paused_by = NULL, pause_reason = NULL, next_at = ?, updated_at = ? WHERE id = ?').run(nextAt, now, row.id);
     }
     return this.toItem(this.must(id));
   }

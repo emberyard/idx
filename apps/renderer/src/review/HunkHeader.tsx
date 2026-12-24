@@ -1,6 +1,6 @@
 import { PANES_ASK } from '@idx/protocol/config-panes';
 import { REVIEW } from '@idx/protocol/config-review';
-import { Check, ChevronDown, ChevronRight, Code, MessageSquare, TriangleAlert, Undo2 } from 'lucide-react';
+import { Check, ChevronDown, ChevronRight, Code, MessageSquare } from 'lucide-react';
 import type { ReactElement } from 'react';
 import { tildePath } from '../chat/paths';
 import { cn } from '../lib/cn';
@@ -8,6 +8,7 @@ import { Button, IconButton, Tooltip, Truncate } from '../ui';
 import { useBody } from './ctx';
 import { VIEW } from './config';
 import { type FileModel, type HunkModel, revertKeyOf } from './flatten';
+import { UndoIcon, WarnIcon } from '../ui/icons';
 
 const C = REVIEW.copy;
 
@@ -97,10 +98,10 @@ export function FileHeader({ fm, collapsed, cursor, pinned = false }: { fm: File
       ) : canAct ? (
         <>
           {refused ? <RefusedNote /> : null}
-          {fm.file.found ? null : rev ? (
-            rev.undoToken ? <Button size="sm" variant="quiet" className={slot} data-testid="file-undo-revert" onClick={() => b.act.undoRevert(fm.path)}><Undo2 />{lbl(C.undoRevert)}</Button> : <span className={cn(slot, 'inline-flex h-control-xs')} aria-hidden />
+          {fm.file.found || b.noRevert ? null : rev ? (
+            rev.undoToken ? <Button size="sm" variant="quiet" className={slot} data-testid="file-undo-revert" onClick={() => b.act.undoRevert(fm.path)}><UndoIcon />{lbl(C.undoRevert)}</Button> : <span className={cn(slot, 'inline-flex h-control-xs')} aria-hidden />
           ) : (
-            <Button size="sm" variant="quiet" className={cn(slot, reveal)} {...shownAt(cursor)} data-cursor={cursor || undefined} data-testid="file-revert" aria-label={`${deleteOnly ? C.deleteFile : C.revertFile} ${fm.path}`} onClick={() => b.act.revertFile(fm)}><Undo2 />{lbl(deleteOnly ? C.deleteFile : C.revertFile)}</Button>
+            <Button size="sm" variant="quiet" className={cn(slot, reveal)} {...shownAt(cursor)} data-cursor={cursor || undefined} data-testid="file-revert" aria-label={`${deleteOnly ? C.deleteFile : C.revertFile} ${fm.path}`} onClick={() => b.act.revertFile(fm)}><UndoIcon />{lbl(deleteOnly ? C.deleteFile : C.revertFile)}</Button>
           )}
           <Button size="sm" variant="quiet" aria-pressed={accepted} className={cn(slot, !accepted && reveal)} {...(!accepted ? shownAt(cursor) : {})} data-testid="file-accept" aria-label={`${accepted ? C.accepted : C.acceptFile} ${fm.path}`} onClick={() => b.act.acceptFile(fm)}>
             <Check />{lbl(accepted ? C.accepted : C.acceptFile)}
@@ -122,7 +123,7 @@ function RefusedNote() {
   const b = useBody();
   return (
     <span role="alert" data-testid="revert-refused" className="flex min-w-0 items-center gap-2 type-meta text-foreground">
-      <TriangleAlert aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" />
+      <WarnIcon aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" />
       <Truncate text={C.revertRefused} />
       {b.scope === 'turn' ? <Button size="sm" variant="secondary" data-testid="show-in-commit" className="shrink-0" onClick={b.act.showInCommit}>{C.showInSinceLastCommit}</Button> : null}
     </span>
@@ -143,7 +144,7 @@ export function HunkHeader({ fm, hunk, accepted, reverted, cursor }: { fm: FileM
   const slot = slotFor(compact);
   const lbl = (t: string): string | null => (compact ? null : t);
   // A file that is new since the last commit has no earlier copy: one change of it cannot be put back, only the whole file deleted (the file header says so).
-  const wholeFileOnly = (b.scope === 'commit' && fm.status === 'added') || fm.file.found === true;
+  const wholeFileOnly = (b.scope === 'commit' && fm.status === 'added') || fm.file.found === true || b.noRevert === true;
   return (
     <div data-testid="hunk-header" data-hunk={hunk.hash} data-accepted={accepted || undefined} data-reverted={reverted || undefined} data-cursor={cursor || undefined}
       data-reveal-group="" className={cn('group/head flex h-full min-w-0 items-center gap-2 bg-well-raised pl-3 pr-2 type-meta text-well-muted', cursor && 'outline-2 -outline-offset-2 outline-focus', (accepted || reverted) && 'opacity-(--idx-effect-disabled-opacity)')}>
@@ -159,12 +160,12 @@ export function HunkHeader({ fm, hunk, accepted, reverted, cursor }: { fm: FileM
         {off ? null : (
           <>
             {reverted ? (
-              b.reverted.get(key)?.undoToken || b.reverted.get(fm.path)?.undoToken ? <Button size="sm" variant="quiet" className={slot} data-testid="hunk-undo-revert" aria-label={`${C.undoRevert} ${label} in ${fm.path}`} onClick={() => b.act.undoRevert(b.reverted.has(key) ? key : fm.path)}><Undo2 />{lbl(C.undoRevert)}</Button> : <span className={cn(slot, 'inline-flex h-control-xs')} aria-hidden />
+              b.reverted.get(key)?.undoToken || b.reverted.get(fm.path)?.undoToken ? <Button size="sm" variant="quiet" className={slot} data-testid="hunk-undo-revert" aria-label={`${C.undoRevert} ${label} in ${fm.path}`} onClick={() => b.act.undoRevert(b.reverted.has(key) ? key : fm.path)}><UndoIcon />{lbl(C.undoRevert)}</Button> : <span className={cn(slot, 'inline-flex h-control-xs')} aria-hidden />
             ) : accepted || wholeFileOnly ? (
               <span className={cn(slot, 'inline-flex h-control-xs')} aria-hidden />
             ) : (
               hinted(<Button size="sm" variant="quiet" disabled={needWs} data-cursor={cursor || undefined} className={cn(slot, reveal)} {...shownAt(cursor)} data-testid="hunk-revert" aria-label={`${C.revert} ${label} in ${fm.path}`} aria-description={disabledHint}
-                onClick={() => b.act.revertHunk(fm, hunk)}><Undo2 />{lbl(C.revert)}</Button>)
+                onClick={() => b.act.revertHunk(fm, hunk)}><UndoIcon />{lbl(C.revert)}</Button>)
             )}
             {reverted ? <span className={cn(slot, 'inline-flex h-control-xs')} aria-hidden /> : hinted(
               <Button size="sm" variant="quiet" aria-pressed={accepted} disabled={needWs} data-cursor={cursor || undefined} className={cn(slot, !accepted && reveal)} {...(!accepted ? shownAt(cursor) : {})} data-testid="hunk-accept"

@@ -1,11 +1,12 @@
 import { ACCOUNTS, AGY_CHAT, GEMINI_AUTH_LABELS } from '#config';
-import { CircleCheck, SquareTerminal, TriangleAlert } from 'lucide-react';
+import { CircleCheck, SquareTerminal } from 'lucide-react';
 import type { GeminiCheck } from '../host/rpc';
 import { useActions, useClient, useIdx } from '../store/context';
 import { Button } from '../ui';
 import { useAsync } from '../lib/useAsync';
 import { GeminiSetupNotice } from './GeminiSetupNotice';
 import { type PreflightFold, useReportProblem } from '../home/preflightFold';
+import { WarnIcon } from '../ui/icons';
 
 /** The Gemini profile Home's check is about: the draft's when it is Gemini, else the first Gemini profile (null: none). */
 function useGeminiProfileId(): string | null {
@@ -77,7 +78,7 @@ export function AgyPreflightLine({ agy }: { agy: NonNullable<GeminiCheck['agy']>
     return (
       <div data-testid="agy-preflight" data-state="signed-out" className="mt-2 flex flex-col items-center gap-1.5 text-xs">
         <p className="flex items-center gap-1.5 text-attn-text">
-          <TriangleAlert aria-hidden className="size-icon-sm shrink-0" />
+          <WarnIcon aria-hidden className="size-icon-sm shrink-0" />
           <span>{label}: {AGY_CHAT.copy.signedOut}</span>
         </p>
         <p className="text-muted-foreground">{where}</p>

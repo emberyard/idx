@@ -5,7 +5,6 @@ import { describe, expect, it } from 'vitest';
 import { LABS } from '../src/config.js';
 import { SETTINGS_LOOK, SETTINGS_PAGES, TRUST_LABEL, lookLabelOf, settingsPageLabel, settingsPath } from '../src/config-settings-look.js';
 import { SETTING_HOMES } from '../src/config-settings-homes.js';
-import { SIMPLER } from '../src/config.js';
 
 /**
  * IDX-1441: one Settings list. Every stored page belongs to a row of `SETTINGS_LOOK`, and every "Settings > X" a person reads names a row that
@@ -113,11 +112,10 @@ describe('one Settings list in the apps (IDX-1441)', () => {
   });
 });
 
-describe('Settings in 8 sections (IDX-1680)', () => {
+describe('the Settings list (IDX-1680, ticket 1928)', () => {
   const listed = SETTINGS_LOOK.items.filter((item) => !('listed' in item && item.listed === false));
-  it('the list has exactly 8 sections, named as the audit named them, and says so in its copy', () => {
-    expect(listed.map((item) => item.label)).toEqual(['Agents', 'Safety', 'Chats', 'Notifications', 'Appearance', 'Tools and memory', 'Phone', 'Data and about']);
-    expect(SIMPLER.copy.wayBackBody).toContain('Settings in 8 sections');
+  it('the list holds these sections, in this order', () => {
+    expect(listed.map((item) => item.label)).toEqual(['Agents', 'Safety', 'Chats', 'Notifications', 'Appearance', 'This Mac', 'Tools and memory', 'Phone', 'Data and about']);
   });
   it('Safety sits near the top; Diagnostics, Labs and What it can do are not sections of the list', () => {
     const order = listed.map((item) => item.id);

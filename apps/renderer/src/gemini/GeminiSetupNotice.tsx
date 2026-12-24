@@ -1,11 +1,11 @@
 import { GEMINI_CLI, PRODUCT_NAME } from '#config';
-import { TriangleAlert } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { openLink } from '../links/openLink';
 import type { GeminiCheck } from '../host/rpc';
 import { cn } from '../lib/cn';
 import { useActions } from '../store/context';
 import { Button, Card, TextLink } from '../ui';
+import { WarnIcon } from '../ui/icons';
 
 export const GEMINI_SIGNED_OUT_TITLE = 'Gemini CLI is not signed in yet — add an API key from Google AI Studio';
 /**
@@ -51,7 +51,7 @@ export function GeminiSetupNotice({ kind, check, onRetry, retryLabel = 'Try agai
     // is advice next to a working Claude, not an alarm, and the amber wash read loud on the light theme's ivory.
     <Card role="alert" size="sm" data-testid="gemini-setup-notice" data-kind={kind} className={cn('flex flex-col gap-2 type-ui', className)}>
       <p className="flex items-start gap-2 font-medium text-foreground">
-        <TriangleAlert aria-hidden data-testid="gemini-setup-glyph" className="mt-0.5 size-icon-sm shrink-0 text-attn" />
+        <WarnIcon aria-hidden data-testid="gemini-setup-glyph" className="mt-0.5 size-icon-sm shrink-0 text-attn" />
         <span>{title}</span>
       </p>
       {lines.map((l, i) => <div key={i} className="text-xs text-muted-foreground">{l}</div>)}

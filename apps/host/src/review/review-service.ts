@@ -83,9 +83,9 @@ export class ReviewService {
   }
 
   /** Paths this chat changed (its turns' `files_changed`), relative to the folder. */
-  chatFiles(sessionId: string, cwd: string): string[] {
+  chatFiles(sessionId: string, cwd: string, summaries: readonly Message[] = this.host.filesChanged(sessionId)): string[] {
     const out = new Set<string>();
-    for (const m of this.host.filesChanged(sessionId)) for (const p of m.parts) if (p.type === 'files_changed') for (const f of p.files) if (!f.shared) out.add(this.relOf(cwd, f.path));
+    for (const m of summaries) for (const p of m.parts) if (p.type === 'files_changed') for (const f of p.files) if (!f.shared) out.add(this.relOf(cwd, f.path));
     return [...out];
   }
 
@@ -100,9 +100,14 @@ export class ReviewService {
   // ---- session.changes ----------------------------------------------------------------------------------------------------------
 
   async changes(p: SessionChangesParams): Promise<SessionChangesResult> {
+    return { ...(await this.changesOf(p)), folder: this.host.session(p.sessionId).cwd };
+  }
+
+  private async changesOf(p: SessionChangesParams): Promise<SessionChangesResult> {
     const s = this.host.session(p.sessionId);
     const ws = p.ignoreWhitespace === true;
-    const chatFiles = this.chatFiles(p.sessionId, s.cwd);
+    const summaries = this.host.filesChanged(p.sessionId); // ticket 1936: one scan of the chat per call
+    const chatFiles = this.chatFiles(p.sessionId, s.cwd, summaries);
     const empty = (label: string, source: SessionChangesResult['source'], unavailable?: string): SessionChangesResult => ({
       source, files: [], base: { label, at: null, sha: null }, chatFiles, truncated: false, ...(unavailable === undefined ? {} : { unavailable }),
     });
@@ -111,14 +116,13 @@ export class ReviewService {
       try { return await this.changesCommit(s, ws, chatFiles); } catch (err) { if (err instanceof GitCouldNotCheck) return empty('', 'git', REVIEW.copy.scopeDisabled.couldNotCheck); throw err; }
     }
     if (p.scope === 'chat') return this.changesChat(s, ws, chatFiles, empty);
-    return this.changesTurn(s, p.messageId, ws, chatFiles, empty);
+    return this.changesTurn(s, p.messageId, ws, chatFiles, summaries, empty);
   }
 
   private async changesTurn(
-    s: { id: string; projectId: string; cwd: string }, messageId: string | undefined, ws: boolean, chatFiles: string[],
+    s: { id: string; projectId: string; cwd: string }, messageId: string | undefined, ws: boolean, chatFiles: string[], summaries: readonly Message[],
     empty: (label: string, source: SessionChangesResult['source'], unavailable?: string) => SessionChangesResult,
   ): Promise<SessionChangesResult> {
-    const summaries = this.host.filesChanged(s.id);
     const summary = messageId === undefined ? summaries.at(-1) : this.host.getMessage(messageId);
     if (messageId !== undefined && (!summary || summary.sessionId !== s.id)) throw notFound('turn', messageId);
     // 1. The per-turn copies (exact; they also revert).
@@ -332,6 +336,8 @@ export class ReviewService {
     const entry = (await statusEntries(info.top)).find((e) => e.path === top);
     if (!entry) throw notFound('changed file', rel);
     if (entry.kind === 'conflict') throw invalid(E.cannotRevert(rel));
+    // ticket 1934: writing the file back leaves the index as it is, so a staged change would still go into the next commit.
+    if (entry.staged) throw conflict(E.stagedInGit);
     const hunkWanted = hunk !== undefined || hunkHash !== undefined;
     // ticket 1918: the file must still be what the diff on screen was drawn from, or newer work would be overwritten.
     if (seen !== undefined && !hunkWanted && nowHashOf(abs) !== seen) throw conflict(E.stale);
@@ -339,7 +345,6 @@ export class ReviewService {
     let detail: RevertDetail;
     if (entry.kind === 'untracked' || entry.kind === 'added') {
       if (hunkWanted) throw invalid(E.untrackedWhole(rel));
-      if (entry.kind === 'added') throw conflict(E.stagedInGit);
       // A rename is two files: the new one goes away (its bytes are git's own, so nothing of the owner's is lost) and the old one comes back.
       const old = await this.renameSource(info.top, folder, entry.path, readNow(abs));
       if (!old) {

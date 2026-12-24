@@ -1,5 +1,5 @@
 import { CLI_FEATURES, CLI_LOADED } from '#config';
-import { CircleAlert, FileText, RefreshCw, SquareTerminal } from 'lucide-react';
+import { FileText, SquareTerminal } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import type { CliLoaded } from '../host/rpc';
 import { chatCli } from '../chat/cliFeatures';
@@ -9,6 +9,7 @@ import { useEditor } from '../lib/editor';
 import { errorMessage } from '../lib/useAsync';
 import { useActions, useClient, useIdx } from '../store/context';
 import { IconButton, Tooltip, Truncate } from '../ui';
+import { ErrorIcon, RetryIcon } from '../ui/icons';
 
 type Group = CliLoaded['groups'][number];
 type Item = Group['items'][number];
@@ -74,9 +75,9 @@ export function CliLoadedView({ sessionId }: { sessionId: string }) {
     <div data-testid="cli-loaded" data-cli={cli} className="flex flex-col gap-3 p-3">
       <div className="flex items-start gap-2">
         <p className="min-w-0 flex-1 text-xs text-muted-foreground">{CLI_LOADED.hint(cliName)} {CLI_LOADED.cli[cli].note}</p>
-        <IconButton label={CLI_LOADED.reload} size="xs" variant="quiet" onClick={() => setNonce((n) => n + 1)}><RefreshCw /></IconButton>
+        <IconButton label={CLI_LOADED.reload} size="xs" variant="quiet" onClick={() => setNonce((n) => n + 1)}><RetryIcon /></IconButton>
       </div>
-      {error ? <p role="alert" className="flex items-start gap-1 text-xs text-danger-text"><CircleAlert aria-hidden className="mt-px size-icon-sm shrink-0" />{error}</p> : null}
+      {error ? <p role="alert" className="flex items-start gap-1 text-xs text-danger-text"><ErrorIcon aria-hidden className="mt-px size-icon-sm shrink-0" />{error}</p> : null}
       {!error && !data ? <p role="status" className="text-xs text-muted-foreground">{CLI_LOADED.loading(cliName)}</p> : null}
       {data?.waiting ? <p data-testid="cli-loaded-waiting" className="text-xs text-muted-foreground">{CLI_LOADED.waiting}</p> : null}
       {data && !data.waiting ? CLI_LOADED.order.map((k) => {

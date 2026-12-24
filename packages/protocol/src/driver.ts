@@ -485,6 +485,8 @@ export interface ClaudeSessionDriver extends SessionDriver {
   contextMap(): Promise<ContextMap | null>;
   /** IDX-239: what the running CLI loaded (memory files, hooks, skills, agents, commands). Null when no process runs; on demand only. */
   cliLoaded(): Promise<CliLoaded | null>;
+  /** IDX-747: the plan-limit report of the running CLI (no turn, no new process). undefined when none runs or the SDK has no such call. */
+  planUsage?(): Promise<unknown>;
   /** ticket 202: change effort / fast mode / output style of the running CLI (SDK applyFlagSettings: session only, no file written). `null` clears one back to the CLI default. */
   setChatOptions(o: { effort?: EffortId | null | undefined; fastMode?: boolean | null | undefined; outputStyle?: string | null | undefined }): Promise<void>;
   /** ticket 202: what the CLI reports about them; empty until it has started. */
@@ -514,3 +516,10 @@ export interface ClaudeSessionDriver extends SessionDriver {
 /** How the host instantiates drivers; adapters are registered by kind. */
 export type DriverFactory = (sessionId: string) => SessionDriver;
 export type DriverRegistry = Partial<Record<SessionDriver['kind'], DriverFactory>>;
+
+/**
+ * A message that runs as a slash command (`/compact`, `/plugin:cmd`): it starts with `/` and its first word holds no second `/`, so a
+ * pasted path (`/Users/...`) is an ordinary message. Shared by the Claude driver (a command goes alone) and the host (which then hands
+ * it nothing hidden, so nothing is marked as delivered).
+ */
+export const isSlashCommand = (text: string): boolean => /^\/[^\s/]*(?:\s|$)/.test(text.trimStart());

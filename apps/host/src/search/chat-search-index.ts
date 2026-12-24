@@ -264,7 +264,7 @@ export class ChatSearchIndex {
    * Ranked hits (bm25, best first), with a snippet around the match and every match inside it marked. Filters: `in:` (project
    * name contains) and `cli:` (chat kind). Archived chats are included (a thing you said is yours).
    */
-  search(rawQuery: string, opts: { limit: number; projectId?: string; since?: number; until?: number; sessionIds?: readonly string[]; match?: string }): SessionSearchHit[] {
+  search(rawQuery: string, opts: { limit: number; projectId?: string; since?: number; until?: number; sessionIds?: readonly string[]; match?: string; perChat?: boolean }): SessionSearchHit[] {
     const q = parseSearchQuery(rawQuery);
     const match = opts.match ?? matchExpression(q.text);
     if (!match) return [];
@@ -286,11 +286,21 @@ export class ChatSearchIndex {
       this.db.transaction((ids: readonly string[]) => { for (const id of ids) ins.run(id); })(opts.sessionIds);
       where.push('s.id IN (SELECT id FROM library_allow)');
     }
-    const rows = this.db.prepare(`SELECT chat_fts.message_id, chat_fts.session_id, chat_fts.role, chat_fts.ts, s.project_id, s.kind,
+    const select = `SELECT chat_fts.message_id, chat_fts.session_id, chat_fts.role, chat_fts.ts, s.project_id, s.kind,
         snippet(chat_fts, 0, char(1), char(2), '…', @tokens) AS snip
-      FROM chat_fts JOIN sessions s ON s.id = chat_fts.session_id JOIN projects p ON p.id = s.project_id
-      WHERE ${where.join(' AND ')} ORDER BY bm25(chat_fts), chat_fts.ts DESC LIMIT @limit`).all(args) as HitRow[];
-    return rows.map(toHit);
+      FROM chat_fts JOIN sessions s ON s.id = chat_fts.session_id JOIN projects p ON p.id = s.project_id`;
+    const from = `FROM chat_fts JOIN sessions s ON s.id = chat_fts.session_id JOIN projects p ON p.id = s.project_id WHERE ${where.join(' AND ')}`;
+    if (!opts.perChat) {
+      const rows = this.db.prepare(`${select} WHERE ${where.join(' AND ')} ORDER BY bm25(chat_fts), chat_fts.ts DESC LIMIT @limit`).all(args) as HitRow[];
+      return rows.map(toHit);
+    }
+    // ticket 1941: the best line of each matching chat, so one long chat cannot push others out. Snippets are cut only for the lines kept.
+    const { tokens, limit, ...filters } = args;
+    const best = this.db.prepare(`WITH m AS MATERIALIZED (SELECT chat_fts.rowid AS rid, chat_fts.session_id AS sid, bm25(chat_fts) AS score ${from})
+      SELECT rid, min(score) AS score FROM m GROUP BY sid ORDER BY score LIMIT @limit`).all({ ...filters, limit: limit! }) as { rid: number }[];
+    // The number is bound as a real; FTS5 ignores a rowid that is not an integer and would answer with the first match.
+    const one = this.db.prepare(`${select} WHERE chat_fts MATCH @match AND chat_fts.rowid = CAST(@rid AS INTEGER)`);
+    return best.map((b) => toHit(one.get({ match, tokens: tokens!, rid: b.rid }) as HitRow));
   }
 }
 

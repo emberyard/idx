@@ -1,7 +1,7 @@
 import { DANGER_DIALOGS, LIMIT_CONTINUE, OUTPUTS, PROJECTS_PAGE } from '#config';
 import { LimitOrderDialog } from './LimitOrder';
 import { folderShown } from '@idx/protocol/config';
-import { Ellipsis, FolderOpen, MessageSquare, Trash2 } from 'lucide-react';
+import { FolderOpen, MessageSquare, Trash2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { Project, Session } from '../host/rpc';
 import { useOpenInTerminalConfirm } from '../chat/OpenInTerminalConfirm';
@@ -13,12 +13,13 @@ import { preload } from '../host/preload';
 import { useActions, useClient, useIdxStore } from '../store/context';
 import { isSandbox, projectLabel, sessionLabel } from '../store/selectors';
 import { Button, Dialog, DialogFooter, DropdownMenu, IconButton, type MenuEntry, toast, TruncatePath } from '../ui';
+import { MoreIcon } from '../ui/icons';
 
 /** ticket 639: Close project is offered where the project is open in this window (the Projects page lists closed ones too). */
 const openHere = (s: { openByWindow: Record<string, string[]>; windowId: string }, id: string): boolean => (s.openByWindow[s.windowId] ?? []).includes(id);
 
 /** ticket 565: a chat's ⋯ menu in the chat browser: the one chat-actions builder (Pop out to new window is an entry there), same as the sidebar row. */
-export function ChatRowMenu({ session, rename, extra }: { session: Session; rename: () => void; /** ticket 1587: entries the page adds after the builder's (a separator first). */ extra?: MenuEntry[] }) {
+export function ChatRowMenu({ session, rename }: { session: Session; rename: () => void }) {
   const actions = useActions();
   const store = useIdxStore();
   const handoff = useOpenInTerminalConfirm();
@@ -27,8 +28,8 @@ export function ChatRowMenu({ session, rename, extra }: { session: Session; rena
   return (
     <>
       <DropdownMenu label="Chat actions" align="end" open={open} onOpenChange={setOpen}
-        entries={open ? [...sessionRowEntries({ store, actions, makeOps, session, inFront: false, rename, openColumn: null, order: [] }), ...(extra?.length ? [{ kind: 'separator' as const, id: 'page-extra-sep' }, ...extra] : [])] : []}
-        trigger={(p) => <IconButton {...p} label={`Chat actions: ${sessionLabel(session)}`} size="xs" variant="quiet" data-row-menu><Ellipsis /></IconButton>} />
+        entries={open ? [...sessionRowEntries({ store, actions, makeOps, session, inFront: false, rename, openColumn: null, order: [] })] : []}
+        trigger={(p) => <IconButton {...p} label={`Chat actions: ${sessionLabel(session)}`} size="xs" variant="quiet" data-row-menu><MoreIcon /></IconButton>} />
       {handoff.dialog}
     </>
   );
@@ -106,7 +107,7 @@ export function ProjectManageMenu({ project, onAllChats, onRename }: { project: 
   return (
     <>
       <DropdownMenu label="Project actions" align="end" open={open} onOpenChange={setOpen} entries={entries}
-        trigger={(p) => <IconButton {...p} label={`Project actions: ${name}`} size="xs" variant="quiet" data-row-menu><Ellipsis /></IconButton>} />
+        trigger={(p) => <IconButton {...p} label={`Project actions: ${name}`} size="xs" variant="quiet" data-row-menu><MoreIcon /></IconButton>} />
       {removing ? <RemoveDialog project={project} onClose={() => setRemoving(false)} /> : null}
       {orderOpen ? <LimitOrderDialog projectId={project.id} onClose={() => setOrderOpen(false)} /> : null}
     </>

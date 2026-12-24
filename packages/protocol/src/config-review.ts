@@ -400,6 +400,8 @@ export const REVIEW = {
       prClosed: (n: number): string => `PR #${n} closed`,
       commit: 'Commit…',
       pushAndOpenPr: 'Push and open PR…',
+      /** The same button while an open pull request takes the push. */
+      push: 'Push…',
       openPullRequest: 'Open pull request…',
       openPr: 'Open PR',
       sendFailure: 'Send failure to agent',
@@ -451,6 +453,19 @@ export const REVIEW = {
     turnFellBack: 'No line-by-line view of this reply. Showing the changes since the last commit.',
     turnNotSavedWhy: 'This reply did not report its edits one by one, so there is no copy to compare with. The files it changed are in Since last commit and Whole chat.',
     revertRefused: 'Changed since this reply. Revert it in Since last commit, or by hand.',
+    /** ticket 1934: a diff read from snapshots has no per-file copies to revert from. */
+    revertByDiscard: 'To put these files back, use Undo under the reply.',
+    /** ticket 1934: Retry of a reply that changed files. */
+    retry: {
+      title: 'This reply changed files',
+      about: 'Retrying runs the same message again. Put the files back first, or retry on top of them.',
+      back: 'Put files back and retry',
+      asIs: 'Retry as they are',
+      cancel: 'Cancel',
+      notSaved: 'not saved in the snapshot, so it cannot be put back',
+      blocked: 'Not every file can be safely put back. To choose files, use Undo under the reply, then Retry.',
+      partial: 'Some files could not be put back, so nothing was sent. Use Undo under the reply, then Retry.',
+    },
     /** IDX-1166 lane B: the other reasons a revert writes nothing. */
     revertErrors: {
       stale: 'The changes were updated since you looked at them. Reload them and try again.',
@@ -557,6 +572,9 @@ export const REVIEW = {
     ship: {
       push: 'Push and open PR',
       openPr: 'Open PR',
+      /** An open pull request already takes this branch: only the push runs. */
+      pushToPr: (n: number): string => `Push to PR #${n}`,
+      prHasBranch: (n: number): string => `PR #${n} already has this branch.`,
       sends: (repo: string): string => `This sends to ${repo} on GitHub:`,
       allowThis: 'Allow this?',
       draft: 'Open as draft',
@@ -722,6 +740,7 @@ export const SHIP_HOST = {
     noPrPlan: 'Open Push and open PR again: there is no plan to open from.',
     planForged: 'That plan is not the one IDX made. Open it again.',
     planStale: 'The files or the branch changed since the plan was made. Open it again.',
+    prGone: 'That pull request could not be confirmed as open, so nothing was pushed. Check what will be sent and try again.',
     planExpired: 'The plan is out of date. Open it again.',
     notInPlan: (path: string): string => `${path} was not in the plan. Open Commit again.`,
     outsideFolder: (path: string): string => `${path} is not inside this chat's folder.`,

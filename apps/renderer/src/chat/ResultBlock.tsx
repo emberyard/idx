@@ -186,6 +186,8 @@ function Block({ sessionId, messageId, files, diffAvailable, unknownEdits = fals
     ...unproven.map((c) => ({ key: c.id, ok: null, text: C.checkUnproven(c.label, c.state) })),
     ...(answered && files.length > 0 && checks.length === 0 && unproven.length === 0 ? [{ key: 'none', ok: null, text: C.noCheck }] : []),
     ...(accepted > 0 && undone === null ? [{ key: 'accepted', ok: null, text: R.card.accepted(accepted) }] : []),
+    // ticket 1934: work newer than the pull request still says where the pull request stands.
+    ...(shipState?.kind === 'changed' && shipState.note ? [{ key: 'pr', ok: null, text: shipState.note }] : []),
   ];
   const head = unknownEdits ? R.card.unknownEdits : undone ? R.answerChip.undone(undone.files) : reverted > 0 ? R.card.partlyReverted(files.length, reverted) : C.filesChanged(files.length);
 

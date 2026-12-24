@@ -161,6 +161,11 @@ export async function guardCall(method: string, raw: unknown, ctx: GuardContext)
       return { ok: true, params: { ...p, input: { ...inputRest, ...(paths.length > 0 ? { images: paths } : {}), via: 'phone' } } };
     }
     // ticket 1921: a phone has no Stop for one helper, so its Stop ends them all, as before.
+    // ticket 1941: the two All chats params are for the Mac's windows; a phone's search stays what it was.
+    case 'session.search': {
+      const { perChat: _perChat, projectIds: _projectIds, ...rest } = p;
+      return { ok: true, params: rest };
+    }
     case 'session.interrupt': return { ok: true, params: { ...p, everything: true } };
     case 'session.answerPermission': {
       if (p.mode !== undefined && (typeof p.mode !== 'string' || !MODES.has(p.mode))) return refuse(GUARD_COPY.mode);
