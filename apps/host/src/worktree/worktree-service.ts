@@ -211,8 +211,9 @@ export class WorktreeService {
 
   async badges(ids: readonly string[]): Promise<{ badges: BranchBadge[] }> {
     const out: BranchBadge[] = [];
+    const chats = new Map(this.d.chats().map((c) => [c.id, c])); // ticket 1915: listed once per call, not once per id
     for (const id of ids.slice(0, W.maxBadges)) {
-      const chat = this.d.chats().find((c) => c.id === id);
+      const chat = chats.get(id);
       if (!chat) continue;
       const cwd = this.safeCwd(chat);
       if (!cwd) continue;
