@@ -164,7 +164,7 @@ describe('Settings', () => {
     const client = createFakeHost({ 'settings.get': () => ({ sandboxCleanupDays: 0, ...(on === undefined ? {} : { agentProgressSummaries: on }) }), 'settings.set': (p) => { on = p.agentProgressSummaries ?? on; return { sandboxCleanupDays: 0, ...(on === undefined ? {} : { agentProgressSummaries: on }) }; } });
     const { user } = renderWithIdx(ui, { client, state: { view: 'settings' } });
     await openAdvanced(user);
-    const box = await screen.findByRole('switch', { name: 'Sub-agent progress lines' });
+    const box = await screen.findByRole('switch', { name: 'Helper progress lines' });
     await waitFor(() => expect(box).toBeEnabled());
     expect(box).toBeChecked();
     await user.click(within(box.closest('[data-settings-row]') as HTMLElement).getByRole('button', { name: 'More' }));

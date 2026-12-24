@@ -59,7 +59,7 @@ export function Notifications() {
       </Section>
       <AdvancedFold>
         <Section name="What notifies">
-          <OpenListRow name="notify-kinds" label="What notifies" help="Approvals, questions, failures, limits and workers waiting." keys={KIND_KEYS}>
+          <OpenListRow name="notify-kinds" label="What notifies" help="Approvals, questions, failures, limits and helpers waiting." keys={KIND_KEYS}>
             {KIND_KEYS.map((k) => <SwitchRow key={k} k={k} disabled={off} />)}
           </OpenListRow>
         </Section>

@@ -199,7 +199,7 @@ export const BYPASS_HELD = {
     emailSave: 'Save',
     emailSubject: (n: number, kinds: string) => `IDX Run without asking ran ${n} risky ${n === 1 ? 'command' : 'commands'}: ${kinds}`,
     emailIntro: 'These ran without asking, as you set it. Nothing was blocked.',
-    emailMore: (n: number) => `and ${n} more (Settings ▸ Diagnostics ▸ What Run without asking did)`,
+    emailMore: (n: number) => `and ${n} more (Diagnostics ▸ What Run without asking did)`,
     emailOpen: 'Open the chat',
     emailFooter: 'Change what Run without asking tells you about in IDX ▸ Settings ▸ Notifications ▸ Email.',
     /** Phone alert's second line (kinds only: an alert never carries commands or paths). */
@@ -1651,7 +1651,7 @@ export const PHONE_USAGE = {
   copy: {
     title: 'Usage',
     intro: 'What each account last reported. It updates when a chat on that account runs.',
-    off: 'Usage on the phone is off. On your Mac, turn on Settings > Chats > Beta features > Phone usage.',
+    off: 'Usage on the phone is off on your Mac.',
     empty: 'No accounts yet.',
     unknown: 'Unknown',
     unknownHint: 'Not reported yet. It shows after a chat on this account runs.',
@@ -3739,7 +3739,7 @@ export const MODE_MENU = {
     'dont-ask': 'Runs only what you allowed ahead of time',
   } as Readonly<Record<PermissionModeId, string>>,
   /** IDX-1406: the link under a mode the menu no longer lists, when a chat is on it (opens the switch). */
-  advancedNote: 'Listed in Settings ▸ Data and about ▸ Advanced',
+  advancedNote: 'Listed in Settings ▸ Data and about ▸ More settings',
   /** IDX-1406: said after a mode's line when a new chat's mode came from the person's Claude settings file. */
   fromClaude: 'from your Claude settings',
   /** IDX-1406: Settings ▸ Safety ▸ Advanced (the switch's own words are its home in config-settings-homes, `moreModesInMenu`). */
@@ -8432,7 +8432,7 @@ export const GEMINI_TERMINAL = {
   /** The chat's context reading row: `<this>:<chat id>` (one per chat; message ids are unique across all chats). */
   contextMessageId: 'gemini-context',
   copy: {
-    refusedOff: 'Gemini asked IDX to run a command, but "Gemini runs commands through IDX" is off in Settings ▸ Chats ▸ Beta features.',
+    refusedOff: 'Gemini asked IDX to run a command, but "Gemini runs commands through IDX" is switched off.',
     tooMany: (n: number) => `Too many commands at once for one chat (limit ${n}).`,
     notAbsolute: (p: string) => `Not an absolute folder: ${p}`,
     unknown: (id: string) => `No such terminal: ${id}`,
@@ -10630,7 +10630,7 @@ export const LIFECYCLE = {
  * IDX-157 / IDX-158: the chat process lifecycle. A chat's CLI (`claude` stream-json, `gemini --acp`) is a 500 MB
  * process; IDX runs one only while it is useful, like a terminal session that lives while its tab is open.
  * - Starts when you send to the chat (or it is on screen in a restored window); never just because it was recent.
- * - Stops after the idle time (Settings ▸ Diagnostics: Automatic by default, or 5 min to Never), never mid-turn, while a permission or question
+ * - Stops after the idle time (Settings ▸ This Mac: Automatic by default, or 5 min to Never), never mid-turn, while a permission or question
  *   waits, while a background task or subagent runs, or while phone access is on.
  * - Resumes on the next send with the same conversation (Claude `--resume <id>`, Gemini ACP `session/load`).
  * - IDX-164: how many run at once, and how long an idle one waits, come from the Mac's real memory (`budget`), not a
@@ -11109,7 +11109,7 @@ export const CHAT_STOP = {
     intro: 'A chat is a conversation (always kept, in the list until you archive it) plus a background program that runs it and uses memory. Closing things affects the program, never the conversation.',
     rows: [
       { label: 'Close the chat (⌘W)', text: 'The view closes and the program stops now, unless the chat is busy (working, waiting for you, running a task, on your phone or in a terminal): then it keeps running and stops by itself once it has been idle. ⌘⇧T opens it again; your next message carries on the same conversation.' },
-      { label: 'Close a project tab or a window', text: 'The view goes and the programs of its idle chats stop now, like ⌘W on a chat. A busy chat (working, waiting for you, running a task, on your phone or in a terminal) keeps running and stops by itself once it has been idle (Settings ▸ Diagnostics: Automatic by default, 5 to 60 minutes by free memory). The conversations stay in the list; your next message resumes them.' },
+      { label: 'Close a project tab or a window', text: 'The view goes and the programs of its idle chats stop now, like ⌘W on a chat. A busy chat (working, waiting for you, running a task, on your phone or in a terminal) keeps running and stops by itself once it has been idle (Settings ▸ This Mac: Automatic by default, 5 to 60 minutes by free memory). The conversations stay in the list; your next message resumes them.' },
       { label: 'Stop chat', text: 'Frees the memory now, any time, from the chat menu, its row in the list or ⌘K. A busy chat asks first. The chat stays in the list.' },
       { label: 'Archive', text: 'Hides the chat and stops its program. Projects ▸ Archived restores it.' },
       { label: 'Quit', text: 'Stops every program. Everything is still there when you open the app again.' },
@@ -11837,8 +11837,8 @@ export const AGENT_ACTIVITY = {
   historyMaxSubagents: 120,
   /** IDX-342: Settings row for the running sub-agent progress line (Claude Agent SDK `agentProgressSummaries`). */
   progressSummaries: {
-    label: 'Sub-agent progress lines',
-    description: 'A running sub-agent shows a short line written by the model about what it is doing (for example "Checking the login tests"). The cost is small: about one cheap cached call every 30 seconds for each running sub-agent. Claude only; applies to chats started after you change it.',
+    label: 'Helper progress lines',
+    description: 'A running helper shows a short line written by the model about what it is doing (for example "Checking the login tests"). The cost is small: about one cheap cached call every 30 seconds for each running helper. Claude only; applies to chats started after you change it.',
   },
   /** IDX-1566: Settings row for Claude in Chrome (`claude --chrome`). On by default; `IDX_CLAUDE_CHROME_DEFAULT=0` (set by the live harnesses) starts it off. */
   claudeChrome: {
@@ -14752,7 +14752,7 @@ export const MAC_ACTIVITY = {
     /** IDX-1629: what the index found, per agent, and which of it the figures count. `parts` are "Claude 700" style, biggest first. */
     found: (total: number, parts: readonly string[]) => `${total.toLocaleString('en-US')} saved ${total === 1 ? 'chat' : 'chats'} found on this Mac: ${parts.join(', ')}.`,
     countedIn: 'The figures count each Claude reply once, from the per-reply record. The other agents are in the older estimate under the table; where they record no tokens, tokens read Not reported.',
-    labOff: 'Chats started elsewhere is off, so saved chats are not read. Turn it on in Settings > Chats > Beta features.', labOffOpen: 'Open Labs',
+    labOff: 'Chats started elsewhere is off, so saved chats are not read. Turn it on in Settings > Data and about.', labOffOpen: 'Open Settings',
     unreadable: (names: string) => `Could not read: ${names}.`,
     noTokens: (n: number, names: string) => `${n.toLocaleString('en-US')} saved ${n === 1 ? 'chat' : 'chats'} (${names}) do not record tokens, so tokens read Not reported for them.`,
     noCost: 'Saved chats do not record a price, so cost counts chats run in this app only.',
@@ -18251,7 +18251,7 @@ export const BETA_MARK = {
   /** The short form for a narrow sidebar row; the hover text still says it all. */
   short: 'Beta',
   /** Hover text and accessible name. */
-  hover: 'Beta and unstable: still changing, so things here may be wrong or move. You can switch it off in Settings > Chats > Beta features.',
+  hover: 'Beta and unstable: still changing, so things here may be wrong or move.',
 } as const;
 /** The stage of a Labs feature, or undefined when it has none. */
 export const labStage = (id: string): 'beta' | undefined => LABS.features.find((f) => f.id === id)?.stage;
@@ -18276,7 +18276,7 @@ export const SIMPLER = {
     wayBackTitle: `Simpler ${PRODUCT_NAME} is on`,
     wayBackBody: 'One Archive for every chat you want out of the way, no Watch list, one line under each chat, a shorter chat menu and shorter Settings. Nothing was deleted.',
     wayBack: 'Use the old layout',
-    wayBackDone: `The old layout is back. Settings > Chats > Beta features > Simpler ${PRODUCT_NAME} replies it on again.`,
+    wayBackDone: 'The old layout is back.',
     paletteWayBack: `Use the old layout (Simpler ${PRODUCT_NAME} off)`,
     /**
      * IDX-792: a settings row whose explanation is longer than this folds under More. IDX-926: was 110 characters cut to one line, which
@@ -18508,7 +18508,7 @@ export const FIRST_RUN = {
     moreHint: 'Switches, imports and extra accounts live in Settings.',
     dataHeading: 'Where your data lives',
     dataHint: 'Chats, settings and backups stay in this folder on this Mac.',
-    dataUnknown: 'Shown in Settings ▸ Diagnostics.',
+    dataUnknown: 'Shown on the Diagnostics page.',
     skip: 'Skip for now',
     /** IDX-925: the last step is the first project (Skip for now only closes). IDX-1183: it opens the folder picker, then the new chat. */
     openFolder: 'Open a folder',

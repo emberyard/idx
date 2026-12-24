@@ -319,7 +319,7 @@ export const UPDATE_NOTICE = {
  * guard as ⌘Q (quit-guard.ts); only the wording differs.
  */
 export const UPDATE_RESTART_GUARD = {
-  detail: 'Restarting stops them midway. Each one is saved first and marked "Interrupted by restart"; press Continue on it after the restart (or turn on Settings > Chats > After a restart).',
+  detail: 'Restarting stops them midway. Each one is saved first and marked "Interrupted by restart"; press Continue on it after the restart (or turn on Settings > Chats > Carry on by itself).',
   confirmButton: 'Restart now',
 } as const;
 
@@ -424,7 +424,7 @@ export const QUIT_GUARD = {
   /** Titles listed in the dialog; the rest are counted. */
   maxListed: 5,
   message: (n: number) => (n === 1 ? 'A chat is working or waiting for you.' : `${n} chats are working or waiting for you.`),
-  detail: 'Quitting stops them midway. IDX saves where each one was first and marks it "Interrupted by restart"; after reopening, press Continue on it (or turn on Settings > Chats > After a restart).',
+  detail: 'Quitting stops them midway. IDX saves where each one was first and marks it "Interrupted by restart"; after reopening, press Continue on it (or turn on Settings > Chats > Carry on by itself).',
   /** IDX-1604: what a quit or restart does NOT stop: detached jobs and agents that run on their own, one line, never a list (ticket 1911): nothing happens to them. */
   keepsRunning: (n: number): string => (n === 1 ? '1 other program your chats started keeps running.' : `${n} other programs your chats started keep running.`),
   /** IDX-422: how long quit / restart waits for the host to write the run-state snapshot. A slow host never blocks the quit. */

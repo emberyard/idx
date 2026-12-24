@@ -26,8 +26,6 @@ const RESUME_CHOICES: readonly Choice<'resume' | 'ask'>[] = [{ value: 'resume', 
 const LIMIT_MODE = { read: (raw: unknown): 'ask' | 'auto' => (raw === 'ask' || raw === 'auto' ? raw : LIMIT_CONTINUE.defaultMode), write: (v: 'ask' | 'auto') => v, default: LIMIT_CONTINUE.defaultMode };
 const LIMIT_CHOICES: readonly Choice<'ask' | 'auto'>[] = [{ value: 'ask', label: LIMIT_CONTINUE.ask }, { value: 'auto', label: LIMIT_CONTINUE.auto }];
 
-const idleLabel = (m: number): string => (m === CHAT_PROCESSES.idleStopAutomatic ? 'Automatic' : m === 0 ? 'Never' : m < UNITS.minutesPerHour ? `${m} min` : `${m / UNITS.minutesPerHour} h`);
-
 /** ticket 1877: the way back to the old screen, at the top of Chats for CALM_SCREEN.wayBackDays after the calmer one was first seen. */
 function WayBackRow() {
   const on = useCalmScreen();
@@ -62,7 +60,7 @@ export function General() {
       <AdvancedFold sections={[DICTATION.copy.settings.name]}>
         <Section name="Chats"><SmartTitleModelRow /><SegmentedRow<'resume' | 'ask'> k="autoResumeClaude" enc={RESUME} options={RESUME_CHOICES} /></Section>
         <Section name="Links and files"><LinkSitesRow /><EditorRow /></Section>
-        <Section name="Sub-agent progress lines"><SwitchRow k="agentProgressSummaries" more={AGENT_ACTIVITY.progressSummaries.description} /></Section>
+        <Section name="Helper progress lines"><SwitchRow k="agentProgressSummaries" more={AGENT_ACTIVITY.progressSummaries.description} /></Section>
         <VoiceNotesCard name={DICTATION.copy.settings.name} title={DICTATION.copy.settings.title} intro={DICTATION.copy.settings.intro} />
         <PlacedLabs home="general" name={BETA_SECTION} />
       </AdvancedFold>
