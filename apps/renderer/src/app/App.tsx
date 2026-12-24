@@ -195,6 +195,7 @@ import { activityChunk, allChatsChunk, memoryChunk, outputsChunk, preloadRest, r
 import { LazyFallback } from '../ui/LazyFallback';
 import { CloneDialog } from '../shell/CloneDialog';
 import { HostsDialog } from '../shell/HostsDialog';
+import { landOn } from '../work/review';
 
 function useHydration() {
   const client = useClient();
@@ -221,8 +222,9 @@ function useDesktopSignals() {
   const store = useIdxStore();
   useEffect(() => {
     const offFocus = preload().onFocusSession(({ projectId, sessionId }) => {
-      // ticket 1936: a finished reply opened from a notification, the Dock or the menu bar lands like any review: at its start.
-      if (store.getState().attention.some((a) => a.sessionId === sessionId && a.kind === 'done' && !a.seen)) { actions.reviewOpen(projectId, sessionId); return; }
+      // ticket 1936: an unread finished reply opened from a notification, the Dock or the menu bar lands at its start. No review walk:
+      // that starts only from the Inbox (ticket 1931).
+      if (store.getState().attention.some((a) => a.sessionId === sessionId && a.kind === 'done' && !a.seen)) landOn(sessionId);
       void actions.openProject(projectId);
       actions.selectSession(projectId, sessionId);
     });

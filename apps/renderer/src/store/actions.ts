@@ -54,7 +54,7 @@ import { newTarget } from './newByFocus';
 import { applyManualOrder, moveWithin, pruneManual, type MoveTo } from '../sidebar/manualOrder';
 import { isChatWaiting, nextWaiting, prevWaiting } from './needsYou';
 import { WORK_COLUMN } from '@idx/protocol/config-work-column';
-import { nextReview, reviewRows, useReview } from '../work/review';
+import { landOn, nextReview, reviewRows, useReview } from '../work/review';
 import { byPinRank, closesOnArchive, focusedProjectId, homeTargetProject, isListedProject, isQuickChat, isSandbox, isUnread, poppedSession, popOutSpecOf, projectChats, projectLabel, sessionLabel, selectActiveSessionId, selectPanelOpen, stripOrder, thisProjectId, windowPlaces } from './selectors';
 import type { ResizablePart } from '../shell/layout';
 import { currentPlace, isStartPlace, moveTo, placeIsOpenable, recordPlace, stepTarget } from './chatHistory';
@@ -3087,7 +3087,8 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     },
     reviewOpen(projectId, sessionId) {
       const r = useReview.getState();
-      useReview.setState({ going: sessionId, walking: true, pass: r.held && r.held.sessionId !== sessionId ? r.pass + 1 : r.pass, later: r.later.filter((x) => x !== sessionId), landing: { sessionId, nonce: (r.landing?.nonce ?? 0) + 1 } });
+      useReview.setState({ going: sessionId, walking: true, pass: r.held && r.held.sessionId !== sessionId ? r.pass + 1 : r.pass, later: r.later.filter((x) => x !== sessionId) });
+      landOn(sessionId);
       void api.openChat(projectId, sessionId);
     },
     reviewNext(opts) {

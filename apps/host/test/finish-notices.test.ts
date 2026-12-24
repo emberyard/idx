@@ -5,10 +5,11 @@ import { FinishNotices, finishBody } from '../src/attention/finish-notices.js';
 
 /** One chat, a fake clock and the notices it got. */
 function world(reply: string | null = 'Done the thing. More detail here.') {
-  const w = { t: 0, status: 'idle' as SessionStatus, unread: false, helpers: false, jobs: false, sent: [] as string[] };
+  const w = { t: 0, status: 'idle' as SessionStatus, result: 'none' as 'unread' | 'seen' | 'none', used: false, helpers: false, jobs: false, sent: [] as string[] };
   const make = (): FinishNotices => new FinishNotices({
     now: () => w.t,
-    look: () => ({ status: w.status, projectId: 'p1', unread: w.unread }),
+    look: () => ({ status: w.status, projectId: 'p1', result: w.result }),
+    usedMacSince: () => w.used,
     holding: () => ({ helpers: w.helpers, jobs: w.jobs }),
     reply: () => reply,
     send: (n) => w.sent.push(n.body),
@@ -19,14 +20,14 @@ function world(reply: string | null = 'Done the thing. More detail here.') {
   const run = (ms: number): void => { for (let at = 0; at < ms; at += FINISH_NOTICE.tickMs) { w.t += FINISH_NOTICE.tickMs; f.tick(); } };
   const status = (s: SessionStatus): void => {
     w.status = s;
-    if (s === 'done') w.unread = true;
+    if (s === 'done') { w.result = 'unread'; w.used = false; }
     f.observe('session.event', { sessionId: 's1', event: { type: 'status', status: s } });
   };
   const turn = (ms = 3000): void => { status('working'); run(ms); status('done'); };
   return {
     w, run, turn, status,
     send: () => f.owe('s1'),
-    open: () => { w.unread = false; },
+    open: () => { if (w.result !== 'none') w.result = 'seen'; w.used = true; },
     restart: () => { f = make(); w.status = 'idle'; w.helpers = false; w.jobs = false; },
     get f() { return f; },
   };
@@ -67,7 +68,7 @@ describe('IDX-1883 one notice per message the person sent', () => {
   it('nothing is paid before the turn has started, however long the CLI takes', () => {
     const c = world();
     c.w.status = 'done';
-    c.w.unread = true;
+    c.w.result = 'unread'; c.w.used = false;
     c.send();
     c.run(60_000);
     expect(c.w.sent).toEqual([]);
@@ -109,6 +110,17 @@ describe('IDX-1883 one notice per message the person sent', () => {
       c.run(QUIET);
       expect(c.w.sent).toEqual([]);
       expect(c.f.pending).toBe(0);
+    }
+  });
+
+  it('a focused window with nobody at it is not read: told. Judged (Good): nothing', () => {
+    for (const [result, told] of [['seen', 1], ['none', 0]] as const) {
+      const c = world();
+      c.send();
+      c.turn();
+      c.w.result = result;
+      c.run(QUIET);
+      expect(c.w.sent).toHaveLength(told);
     }
   });
 
@@ -156,7 +168,7 @@ describe('IDX-1883 one notice per message the person sent', () => {
       let jobs = 0;
       const endJob = (): void => {
         jobs--; c.w.jobs = jobs > 0;
-        c.w.unread = true; // a finished job raises the unread mark
+        c.w.result = 'unread'; c.w.used = false; // a finished job raises the unread mark
         if (expect1) expect1.seen = false;
       };
       for (let step = 0; step < 60; step++) {
