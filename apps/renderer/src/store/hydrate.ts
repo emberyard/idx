@@ -1,3 +1,4 @@
+import { isWorkColumn } from '../work/columnOn';
 import { showDiskNotice } from '../obs/diskNotice';
 import { removeOutgoing } from './outgoing';
 import { showHealthNotice } from '../obs/healthNotice';
@@ -29,6 +30,7 @@ import { migratePickerHidden } from './agentSwitch';
 import { failed, navFromSaved, type History, type IdxState, type IdxStore, LOADING, READY } from './store';
 import { columnsFromSaved } from './columns';
 import { setTryRuns } from '../compare/tryHide';
+import { startHistoryTrim } from './trimHistory';
 import { closesOnArchive, isQuickChat, poppedSession, selectActiveSessionId, windowPlaces } from './selectors';
 import { loadClaudeDefaults, useClaudeDefaults } from './claudeDefaults';
 
@@ -447,6 +449,8 @@ export async function hydrate(client: HostClient, store: IdxStore): Promise<() =
     // ticket 1876: the only reconnect path. Every source below (and in the screens) registers with it.
     watchConnection(client),
     ...storeSources(client, store),
+    // ticket 1901: chats nobody looks at give their older rows back; not while one is still to be read after a reconnect.
+    startHistoryTrim(store, (id) => unread.get(store)?.has(id) === true),
     client.onStatus((connection) => set({ connection })),
     client.on('session.event', (ev) => {
       const here = get();
@@ -545,6 +549,8 @@ export async function hydrate(client: HostClient, store: IdxStore): Promise<() =
   // ticket 1399: an older host has no such method: nothing is listed then.
   void client.call('passingRetry.list', {}).then((list) => { if (Array.isArray(list)) set({ retryAt: Object.fromEntries(list.map((x) => [x.sessionId, x.at])) }); }, () => undefined);
   void client.call('chatAgents.list', {}).then((items) => { if (Array.isArray(items)) set({ chatAgents: chatAgentsMap(items) }); }, () => undefined);
+  // ticket 1905: news that arrives while the lists are on their way is newer than they are and goes on top (a project made meanwhile used to be missing).
+  const was = get();
   try {
     const [projects, windows, attention, rawProfiles, snoozes, resumeAt] = await Promise.all([
       client.call('project.list', {}),
@@ -560,18 +566,21 @@ export async function hydrate(client: HostClient, store: IdxStore): Promise<() =
     const profiles = sortProfiles(rawProfiles);
     const me = windows.find((w) => w.id === get().windowId);
     // project.list omits archived projects (e.g. sandboxes the host's idle cleanup archived): drop them from the strip.
-    const known = new Set(projects.map((p) => p.id));
+    const came = get();
+    const newer = Object.fromEntries(Object.entries(came.projects).filter(([id, p]) => was.projects[id] !== p));
+    const known = new Set([...projects.map((p) => p.id), ...Object.values(newer).filter((p) => !p.archived).map((p) => p.id)]);
     // A window with projects restores them; one with none (or a fresh launch with nothing to restore) opens on Home.
     const windowProjectIds = me ? me.projectIds.filter((id) => known.has(id)) : [];
     // null on a window with projects = it was on Home: it restores to Home with its tabs.
     const activeProjectId = !me || me.activeProjectId === null ? null : windowProjectIds.includes(me.activeProjectId) ? me.activeProjectId : windowProjectIds[0] ?? null;
     // ticket 1163: a main window opens on the Inbox (the restored tab stays selected in the sidebar). A project's own window and a pop-out keep opening on their chat.
-    const inboxLaunch = !me?.layout?.dedicatedProjectId && me?.layout?.windowRole !== 'detached' && (me?.kind ?? 'project') === 'project';
+    // ticket 1903: with the work column on, what Home lists stands in the sidebar already: the window opens where it was left, else on New chat (a first start keeps Home's welcome).
+    const inboxLaunch = (!isWorkColumn() || projects.length === 0) && !me?.layout?.dedicatedProjectId && me?.layout?.windowRole !== 'detached' && (me?.kind ?? 'project') === 'project';
     set({
-      projects: Object.fromEntries(projects.map((p) => [p.id, p])),
-      attention,
-      snoozes: snoozeMap(snoozes),
-      resumeAt: Object.fromEntries(resumeAt.map((x) => [x.sessionId, x])),
+      projects: { ...Object.fromEntries(projects.map((p) => [p.id, p])), ...newer },
+      attention: came.attention !== was.attention ? came.attention : attention,
+      snoozes: came.snoozes !== was.snoozes ? came.snoozes : snoozeMap(snoozes),
+      resumeAt: came.resumeAt !== was.resumeAt ? came.resumeAt : Object.fromEntries(resumeAt.map((x) => [x.sessionId, x])),
       profiles,
       windowProjectIds,
       activeProjectId,

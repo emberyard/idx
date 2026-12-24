@@ -111,7 +111,7 @@ function Body({ sessionId, messageId }: { sessionId: string; messageId: string }
 function FileList({ sessionId, messageId, plan, left, onToggle, disabled }: { sessionId: string; messageId: string; plan: SnapshotPlan; left: ReadonlySet<string>; onToggle: (path: string) => void; disabled: boolean }) {
   if (plan.files.length === 0) return <EmptyState compact icon={Inbox} title={C.nothing} />;
   return (
-    <ul data-testid="snapshot-files" className="flex max-h-72 flex-col gap-1 overflow-y-auto rounded-lg bg-well px-3 py-2 type-code text-well-foreground">
+    <ul data-testid="snapshot-files" className="flex max-h-72 flex-col gap-1 overflow-y-auto rounded-lg border border-well-border bg-well px-3 py-2 type-code text-well-foreground">
       {plan.files.map((f) => <FileRow key={f.path} sessionId={sessionId} messageId={messageId} file={f} left={left.has(f.path)} onToggle={() => onToggle(f.path)} disabled={disabled} />)}
     </ul>
   );

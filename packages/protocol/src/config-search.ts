@@ -156,7 +156,11 @@ export const OUTPUTS = {
   listLimit: 500,
   /** Recent file-write rows read once at start, so files from earlier chats show up. */
   backfillMessages: 400,
-  backfillDelayMs: 1_000,
+  backfillDelayMs: 30_000,
+  /** ticket 1905: rows looked at per slice (a pause between slices), and the settings row that says how far the last look got: only newer rows are read at a start. */
+  backfillSliceRows: 8_000,
+  backfillPauseMs: 15,
+  backfillKey: 'outputs.backfilledRow',
   dirName: 'outputs',
   kindLabel: { image: 'Pictures', markdown: 'Markdown', html: 'Pages', pdf: 'PDF', document: 'Documents' } as Record<OutputKind, string>,
   copy: {

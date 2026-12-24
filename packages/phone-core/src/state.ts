@@ -90,6 +90,58 @@ export function markGaps(chats: Record<string, ChatState>): Record<string, ChatS
   return Object.fromEntries(Object.entries(chats).map(([id, c]) => [id, c.gapAfter != null || c.messages.length === 0 ? c : { ...c, gapAfter: c.messages.at(-1)!.id }]));
 }
 
+/** Ticket 1899: news that is only the text of a chat. Everything else (its status, name, requests) is kept for every chat. */
+export const isChatText = (e: SessionEvent): boolean => e.type === 'message' || e.type === 'delta' || e.type === 'message_removed';
+
+/**
+ * Ticket 1899: lets go of the text of these chats. The Mac has all of it, and it is read again when the chat is opened; what still waits
+ * on the person (`pending`) stays. Never touches what was typed or waits to be sent: that is not kept here.
+ */
+export function withoutText(chats: Record<string, ChatState>, ids: readonly string[]): Record<string, ChatState> {
+  const next = { ...chats };
+  for (const id of ids) {
+    const c = next[id];
+    if (!c) continue;
+    if (c.pending.length > 0) next[id] = { ...EMPTY_CHAT, pending: c.pending }; else delete next[id];
+  }
+  return next;
+}
+
+export type HomeLists = Pick<CoreState, 'projects' | 'attention' | 'profiles' | 'snoozes'> & { sessions: Session[] };
+
+/** Ticket 1899: what the Mac told the phone while the lists were being read (`noteNews`). */
+export interface HomeNews {
+  attention?: Attention[];
+  snoozes?: Snooze[];
+  /** `null` = removed. */
+  projects: Map<string, Project | null>;
+  sessions: Map<string, { row?: Session; status?: Session['status'] }>;
+}
+export const noNews = (): HomeNews => ({ projects: new Map(), sessions: new Map() });
+
+/**
+ * Lists read from the Mac, with the news that landed since the read began on top. Each piece of news is the whole newest state of its
+ * item, and any later change sends another one, so the last news is never older than a list whose read was already under way.
+ */
+export function withNews(lists: HomeLists, news: HomeNews): HomeLists {
+  const projects = lists.projects.filter((p) => news.projects.get(p.id) !== null).map((p) => news.projects.get(p.id) ?? p);
+  const known = new Set(projects.map((p) => p.id));
+  const sessions = lists.sessions.map((x) => {
+    const n = news.sessions.get(x.id);
+    if (!n) return x;
+    const row = n.row ?? x;
+    return n.status === undefined ? row : { ...row, status: n.status };
+  });
+  const listed = new Set(sessions.map((x) => x.id));
+  return {
+    projects: [...[...news.projects.values()].filter((p): p is Project => p !== null && !known.has(p.id)), ...projects],
+    sessions: [...sessions, ...[...news.sessions].flatMap(([id, n]) => (n.row && !listed.has(id) ? [n.status === undefined ? n.row : { ...n.row, status: n.status }] : []))],
+    attention: news.attention ?? lists.attention,
+    snoozes: news.snoozes ?? lists.snoozes,
+    profiles: lists.profiles,
+  };
+}
+
 const urgent = new Set<string>(URGENT_ATTENTION_KINDS);
 
 /** Why a chat is in Needs you. Approvals are not the only reason. */
@@ -131,7 +183,9 @@ export function needsYou(s: Pick<CoreState, 'attention' | 'sessions' | 'projects
     if (seen.has(item.sessionId)) continue;
     const session = liveSession(s, item.sessionId);
     if (!session) continue;
-    if (urgent.has(item.kind)) push(session, item, whyOf(item.kind));
+    // The Mac also raises an error for a chat it did not carry on after a restart. That is not a failed run: Continue is its answer.
+    if (item.kind === 'error' && session.status !== 'error' && session.restartInterrupt?.held) push(session, { ...item, kind: 'done', since: session.restartInterrupt.at }, 'restart');
+    else if (urgent.has(item.kind)) push(session, item, whyOf(item.kind));
     // An unread reply is marked in place on its row (and adds nothing to the badge); only failing checks on it ask for you.
     else if (item.kind === 'done' && !snoozed.has(item.sessionId) && facts?.failingChecks?.has(session.id)) push(session, item, 'checks');
   }

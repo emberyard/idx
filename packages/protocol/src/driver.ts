@@ -86,6 +86,8 @@ export interface NoticePartShape {
   title: string;
   /** IDX-1886: see NoticePart.cleared / orphan / agent. */
   cleared?: boolean | undefined;
+  /** IDX-1888: see NoticePart.goal. */
+  goal?: { state: 'set' | 'progress' | 'met' | 'failed' | 'cleared'; condition: string; reason?: string | undefined } | undefined;
   orphan?: boolean | undefined;
   agent?: boolean | undefined;
   detail?: string | undefined;

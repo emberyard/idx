@@ -1,5 +1,6 @@
 import { CALM_SCREEN } from '@idx/protocol/config-calm-screen';
 import type { QuietItem } from './longChat';
+import { sameEntries } from './streamedRows';
 import type { Lead, TimelineItem, ToolCall, TurnExpected, WorkEntry } from './timeline';
 import { sentCalls } from './timeline';
 import type { Usage } from './usage';
@@ -34,6 +35,8 @@ export interface TurnFoldItem {
   /** ticket 693: the app's own cost and the agent's "Expected: …", from the turn's last work row. */
   costUsd?: number | undefined;
   expected?: TurnExpected | undefined;
+  /** ticket 1860 */
+  modelNote?: string | undefined;
   /** A finished turn with no prose keeps its footer. */
   footer?: Usage | undefined;
 }
@@ -103,6 +106,19 @@ function fixedCalls(items: readonly QuietItem[]): Set<string> {
   return fixed;
 }
 
+/** ticket 1901: a finished turn that reads the same is the same object, so its line is not drawn again while a later reply streams. */
+const foldCache = new WeakMap<QuietItem, TurnFoldItem>();
+const LISTS = ['rows', 'inView', 'pictures'] as const satisfies readonly (keyof TurnFoldItem)[];
+function settledFold(made: TurnFoldItem): TurnFoldItem {
+  const first = made.rows[0];
+  if (!first) return made;
+  const hit = foldCache.get(first);
+  const { rows: _r, inView: _v, pictures: _p, ...plain } = made;
+  if (hit && Object.keys(hit).length === Object.keys(made).length && (Object.keys(plain) as (keyof typeof plain)[]).every((k) => hit[k] === made[k]) && LISTS.every((k) => sameEntries(hit[k], made[k]))) return hit;
+  foldCache.set(first, made);
+  return made;
+}
+
 export function calmTurns(items: readonly QuietItem[], { working, held }: CalmOptions): CalmItem[] {
   const out: CalmItem[] = [];
   const fixed = fixedCalls(items);
@@ -154,7 +170,7 @@ export function calmTurns(items: readonly QuietItem[], { working, held }: CalmOp
     const failed = calls.filter((c) => isFailedCall(c, running) && !fixed.has(c.id)).length;
     const costly = works.findLast((w) => w.turnEnd);
     const footer = works.findLast((w) => w.footer)?.usage;
-    const fold: TurnFoldItem = {
+    const made: TurnFoldItem = {
       kind: 'turn-fold', id, ms, running, live: false, lead, rows: rowsHeld, inView, failed,
       pictures: calls.filter((c) => (c.images?.length ?? 0) > 0),
       steps: workCounts(entries, running).steps,
@@ -162,7 +178,10 @@ export function calmTurns(items: readonly QuietItem[], { working, held }: CalmOp
       ...(costly?.usage?.costUsd ? { costUsd: costly.usage.costUsd } : {}),
       ...(works.findLast((w) => w.expected)?.expected ? { expected: works.findLast((w) => w.expected)!.expected } : {}),
       ...(!running && footer ? { footer } : {}),
+      ...(works.findLast((w) => w.modelNote)?.modelNote ? { modelNote: works.findLast((w) => w.modelNote)!.modelNote } : {}),
     };
+    // The running fold may be given the live line below, so it is always its own object.
+    const fold = running ? made : settledFold(made);
     const kept = inside.filter((r) => !folds(r));
     if (running) liveAt = out.length + kept.length;
     if (inPlace) out.push(...kept, fold, ...rows.slice(end));

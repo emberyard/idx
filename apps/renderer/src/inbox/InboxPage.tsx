@@ -211,15 +211,15 @@ function WorkingGroup({ rows, activeKey }: { rows: ReturnType<typeof workingRows
   const listRef = useRef<HTMLUListElement>(null);
   useListFlip(listRef, shown.map((r) => r.session.id).join(','));
   useWorkingMessages(shown.map((r) => r.session.id));
+  // A group with nothing in it is left out.
+  if (held.length === 0) return null;
   return (
     <section aria-label={C.columns.working} data-testid="inbox-col-working" className="flex min-w-0 flex-col">
       <GroupHead id="working" label={C.columns.working} count={held.length} />
-      {held.length === 0 ? <QuietLine id="working" text={C.list.emptyWorking} /> : (
-        <ul ref={listRef} className="flex flex-col">
-          {shown.map((r) => <WorkingLine key={r.session.id} row={r} now={now} active={activeKey === `w:${r.session.id}`} />)}
-          {hidden > 0 || all ? <li><Row variant="list" size="sm" title={all ? C.less : C.more(hidden)} leading={<span aria-hidden />} onClick={() => setAll((v) => !v)} controlProps={{ 'data-testid': 'inbox-working-more' }} /></li> : null}
-        </ul>
-      )}
+      <ul ref={listRef} className="flex flex-col">
+        {shown.map((r) => <WorkingLine key={r.session.id} row={r} now={now} active={activeKey === `w:${r.session.id}`} />)}
+        {hidden > 0 || all ? <li><Row variant="list" size="sm" title={all ? C.less : C.more(hidden)} leading={<span aria-hidden />} onClick={() => setAll((v) => !v)} controlProps={{ 'data-testid': 'inbox-working-more' }} /></li> : null}
+      </ul>
     </section>
   );
 }
@@ -233,16 +233,15 @@ function DoneGroup({ rows, ready, now, activeKey }: { rows: ReturnType<typeof do
   const hidden = held.length - shown.length;
   const listRef = useRef<HTMLUListElement>(null);
   useListFlip(listRef, shown.map((r) => r.session.id).join(','));
+  if (rows.length === 0 && ready.length === 0) return null;
   return (
     <section aria-label={C.columns.done} data-testid="inbox-col-done" className="flex min-w-0 flex-col">
       <GroupHead id="done" label={C.columns.done} count={rows.length + ready.length} />
-      {rows.length === 0 && ready.length === 0 ? <QuietLine id="done" text={C.list.emptyDone} /> : (
-        <ul ref={listRef} className="flex flex-col">
-          {ready.map((u) => <ReadyLine key={`ready:${u.itemId}`} update={u} now={now} />)}
-          {shown.map((r) => <FinishedLine key={r.session.id} row={r} now={now} active={activeKey === `d:${r.session.id}`} />)}
-          {hidden > 0 || all ? <li><Row variant="list" size="sm" title={all ? C.less : C.more(hidden)} leading={<span aria-hidden />} onClick={() => setAll((v) => !v)} controlProps={{ 'data-testid': 'inbox-done-more' }} /></li> : null}
-        </ul>
-      )}
+      <ul ref={listRef} className="flex flex-col">
+        {ready.map((u) => <ReadyLine key={`ready:${u.itemId}`} update={u} now={now} />)}
+        {shown.map((r) => <FinishedLine key={r.session.id} row={r} now={now} active={activeKey === `d:${r.session.id}`} />)}
+        {hidden > 0 || all ? <li><Row variant="list" size="sm" title={all ? C.less : C.more(hidden)} leading={<span aria-hidden />} onClick={() => setAll((v) => !v)} controlProps={{ 'data-testid': 'inbox-done-more' }} /></li> : null}
+      </ul>
     </section>
   );
 }

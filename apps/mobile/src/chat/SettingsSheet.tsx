@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Linking, StyleSheet, View } from 'react-native';
 import { bypassAskNeeded, chatLimitView, chatLimitWindows, phoneBar, phoneShip, rememberBypass } from '@idx/phone-core';
 import { AGENT_CHOICE_LABEL, DANGER_DIALOGS, PERMISSION_MODES, PHONE_CHAT_V2, PHONE_REMOTE, type PermissionModeId } from '@idx/protocol/config';
+import { PHONE_CHAT } from '@idx/protocol/config-phone-chat';
 import type { Session } from '@idx/protocol/schemas';
 import type { BypassFacts } from '@idx/protocol/config';
 import { useApp } from '../store';
@@ -89,7 +90,7 @@ export function SettingsSheet({ visible, onClose, session, safety, onMode, onMod
           </Grouped>
         </Picker>
       ) : page === 'mode' ? (
-        <Picker footer={error} note={C.bypassNote}>
+        <Picker footer={error} note={PHONE_CHAT.copy.bypassNote}>
           <Grouped testID="sheet-mode">
             {choices.map((m, i) => {
               // The desktop's words for the mode and its meaning for THIS agent; a mode that cannot be picked is dimmed and says why in place of the meaning.
@@ -103,7 +104,7 @@ export function SettingsSheet({ visible, onClose, session, safety, onMode, onMod
           <Section grouped first title={C.modeHeading} testID="sheet-mode">
             {choices.map((m, i) => <ModeRow key={m.id} m={m} first={i === 0} selected={m.id === current} onPick={() => choose(m.id)} />)}
           </Section>
-          <T style={[TYPE.meta, st.err, { color: c['ink-3'] }]}>{C.bypassNote}</T>
+          <T style={[TYPE.meta, st.err, { color: c['ink-3'] }]}>{PHONE_CHAT.copy.bypassNote}</T>
           <Section grouped title={C.agentRow}>
             <Row first variant="setting" testID="sheet-agent">
               {/* The agent's real mark beside its name, on one left edge with the rows below. */}
@@ -130,7 +131,7 @@ export function SettingsSheet({ visible, onClose, session, safety, onMode, onMod
                 </Row>
               ) : null}
               {ship ? (
-                <Row first={!changes} variant="nav" testID="sheet-pr" disabled={!ship.url} onPress={() => { if (ship.url) void Linking.openURL(ship.url); }} accessory={<Value text={prLine(ship)} />}
+                <Row first={!changes} variant="nav" testID="sheet-pr" disabled={!ship.url} onPress={() => { if (ship.url) void Linking.openURL(ship.url).catch(() => undefined); }} accessory={<Value text={prLine(ship)} />}
                   accessibilityLabel={`${C.pullRequestRow}: #${ship.number}: ${ship.hover}`}>
                   <T style={[TYPE.rowTitle, { color: c['foreground-strong'] }]}>{C.pullRequestRow}</T>
                 </Row>

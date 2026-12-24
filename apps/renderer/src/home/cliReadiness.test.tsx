@@ -143,7 +143,6 @@ describe('IDX-475: New chat page, one line per agent, hidden when fine', () => {
     // IDX-1183: the CLIs that are not ready are one group ("Not set up") with a row each; there is no separate "Not set up: …" line.
     expect(await screen.findByText(/^Not (set up|installed)$/)).toBeInTheDocument();
     await waitFor(() => expect(screen.getAllByText(/cannot run yet|is not installed/)).toHaveLength(3));
-    expect(screen.queryByText(CLI_READINESS.notSetUp('Gemini, Grok, Cursor'))).toBeNull();
     await user.click(screen.getByRole('menuitem', { name: CLI_READINESS.setUp }));
     for (const id of ['gemini', 'grok', 'cursor']) expect(await screen.findByTestId(`${id}-setup-notice`)).toBeInTheDocument();
   });

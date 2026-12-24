@@ -31,6 +31,7 @@ export const IPC = {
   windowButtons: 'idx:window:buttons',
   windowButtonsChanged: 'idx:window:buttons-changed',
   browserOpen: 'idx:browser:open',
+  browserOpenViewer: 'idx:browser:open-viewer',
   browserClose: 'idx:browser:close',
   browserActivate: 'idx:browser:activate',
   browserMove: 'idx:browser:move',
@@ -77,6 +78,7 @@ export const IPC = {
   pathInfo: 'idx:shell:path-info',
   /** IDX-917: the text of a markdown note outside every project, so it opens as a page (read only, markdown files only). */
   readMarkdown: 'idx:shell:read-markdown',
+  viewFile: 'idx:shell:view-file',
   fileThumbnail: 'idx:shell:file-thumbnail',
   listEditors: 'idx:shell:list-editors',
   openRuntimeLicences: 'idx:shell:open-runtime-licences',
@@ -143,6 +145,17 @@ export const IPC = {
   obsNotice: 'idx:obs:notice',
   /** IDX-549: the Recovery screen's report (or null: it is over). */
   recoveryChanged: 'idx:recovery:changed',
+  /** ticket 1908 Quick entry: main -> its page (shown, put away) and its page -> main. */
+  quickShow: 'idx:quick:show',
+  quickHidden: 'idx:quick:hidden',
+  quickHide: 'idx:quick:hide',
+  quickOpen: 'idx:quick:open',
+  quickPassClicks: 'idx:quick:pass-clicks',
+  quickNotStarted: 'idx:quick:not-started',
+  /** Any window: open it, and how its key stands. */
+  quickSummon: 'idx:quick:summon',
+  quickKeyState: 'idx:quick:key-state',
+  quickKeyChanged: 'idx:quick:key-changed',
   hostsList: 'idx:hosts:list',
   hostsCurrent: 'idx:hosts:current',
   hostsAddAddress: 'idx:hosts:add-address',

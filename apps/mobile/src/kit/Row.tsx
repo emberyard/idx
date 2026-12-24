@@ -23,8 +23,6 @@ export type RowVariant = (typeof ROW_VARIANTS)[number];
 export const ROW_SIZES = { md: 56, lg: 64 } as const;
 /** The status column before a chat title (a spinner, a dot). */
 const LEAD = SPACE.lg;
-/** The agent mark's column on a chat row. */
-const MARK_COL = SPACE.lg + SPACE.xs;
 
 /** One breath of the working rail, in and out (ms). */
 const BREATH_MS = 2400;
@@ -74,7 +72,7 @@ export interface RowProps {
   title?: string; eyebrow?: string | undefined; kind?: string | undefined; age?: string | undefined; detail?: string | undefined;
   detailTone?: 'needs' | 'error' | 'new' | 'running' | undefined; detailLines?: number; detailMark?: string | undefined; flag?: string | undefined; strong?: boolean;
   /** Hides the hairline above (the first row of a group). */
-  first?: boolean | undefined; onPress?: (() => void) | undefined; testID: string; accessory?: ReactNode; variant?: RowVariant; selected?: boolean;
+  first?: boolean | undefined; onPress?: (() => void) | undefined; /** The finger is down (a chat's row): what the page needs is read before it slides in. */ onPressIn?: (() => void) | undefined; testID: string; accessory?: ReactNode; variant?: RowVariant; selected?: boolean;
   accessibilityLabel?: string | undefined; accessibilityHint?: string | undefined; accessibilityState?: { expanded?: boolean; selected?: boolean } | undefined; /** Shown, but does nothing: the Mac cannot do this yet. */ disabled?: boolean; children?: ReactNode;
   /** A line under the detail (the pull request chip on a Done row). */
   footer?: ReactNode;
@@ -86,18 +84,114 @@ export interface RowProps {
   icon?: IconName;
   /** A chat on an account near or at its limit: the one limit bar rule's figure ("9% left" / "Limit reached") in its state colour, with a small gauge glyph. */
   gauge?: LimitBar | undefined;
+  /** Chat rows: more quiet facts after the project and the time ("2 files"). */
+  note?: string | undefined;
+  /** Chat rows: `detail` leads the second line (what it asks, what it does now), before the project and the time. */
+  detailFirst?: boolean;
+  /** Chat rows: a third line in the same column (the command it wants to run). */
+  line?: ReactNode;
+  /** Chat rows: the one action at the right, 44 pt, centred. It is its own target: a tap anywhere else is the row's. */
+  trailing?: ReactNode;
+  /** Chat rows: he pinned it. */
+  pinned?: boolean;
   /** IDX-1592: a third quiet line for a chat that needs the Mac ("Needs the Mac · terminal chat"). */
   macLine?: string | undefined;
 }
 
+/** One list row. A chat (`kind` given) and everything else are two layouts on one contract. */
+export function Row(p: RowProps) {
+  return p.kind !== undefined && (p.variant === undefined || p.variant === 'list') ? <ChatRow {...p} kind={p.kind} /> : <PlainRow {...p} />;
+}
+
+/** Opens a row's menu on a long press; the same entries are VoiceOver actions on the row. */
+function useRowMenu(menu: readonly MenuItem[] | undefined, title: string, testID: string) {
+  const [open, setOpen] = useState(false);
+  // The sheet is made on the first long press, not with every row of a long list.
+  const used = useRef(false);
+  if (open) used.current = true;
+  if (!menu || menu.length === 0) return { sheet: null, props: null };
+  return {
+    sheet: used.current ? <MenuSheet visible={open} onClose={() => setOpen(false)} {...(title ? { title } : {})} items={menu} testID={`${testID}-menu`} /> : null,
+    props: {
+      onLongPress: () => { tapHaptic(); setOpen(true); },
+      accessibilityActions: [{ name: 'longpress' }, ...menu.map((m) => ({ name: m.id, label: m.title }))],
+      onAccessibilityAction: (e: { nativeEvent: { actionName: string } }) => { const a = e.nativeEvent.actionName; if (a === 'longpress') setOpen(true); else menu.find((m) => m.id === a)?.onPress(); },
+    },
+  };
+}
+
+/** How far a chat row's touch area reaches under the action at its right (the action itself wins). */
+const REACH = SPACE.xxl * 5;
+/** Text this large (the first accessibility size) puts a row's button under its words. */
+const ACTION_UNDER_SCALE = 1.5;
+
 /**
- * A list row: the chat title first (full width, with its age), then the CLI mark and project, then what happened behind a status dot. The mark and the dot
- * share one 16 pt column, so every line starts on the same edge. `strong` bolds the title (an unread reply).
+ * ticket 1904: a chat. Everything starts on the page's left edge: the title, then one quiet line (project, time, facts, the state in words; only the state words
+ * are coloured), and a third line where one is needed. The agent is named by its mark where it is not the default one (as in the Mac's lists).
  */
-export function Row({ title = '', eyebrow, kind, age, detail, detailTone, detailLines = 2, detailMark, flag, strong, first, onPress, testID, accessory, variant = 'list', selected, accessibilityLabel, accessibilityHint, accessibilityState, disabled, children, role = 'button', footer, menu, icon, gauge, macLine }: RowProps) {
+function ChatRow({ title = '', eyebrow, kind, age, note, detail, detailTone, detailLines = 2, detailMark, strong, detailFirst, line, trailing, pinned, onPress, onPressIn, testID, accessibilityLabel, accessibilityHint, accessibilityState, disabled, footer, menu, gauge, macLine }: RowProps & { kind: string }) {
   const { c } = useTheme();
   // Ticket 1899: at large text sizes a title and its quiet line take a second line instead of being cut.
-  const large = useWindowDimensions().fontScale >= PHONE_INBOX.stackScale;
+  const { fontScale } = useWindowDimensions();
+  const lines = fontScale >= PHONE_INBOX.stackScale ? 2 : 1;
+  // From the accessibility sizes up the action stands under the words: beside them it left two words to a line.
+  const below = !!trailing && fontScale >= ACTION_UNDER_SCALE;
+  const [pressed, setPressed] = useState(false);
+  const m = useRowMenu(menu, title, testID);
+  const probe = useProbe('target', testID, accessibilityLabel ?? title, { row: true });
+  const preview = detailLines > 2;
+  const words = preview ? '' : detail ?? '';
+  const quiet = [eyebrow, age, note].filter(Boolean).join(' \u00b7 ');
+  const tone = detailTone === 'error' ? c['danger-text'] : detailTone === 'needs' ? c['attn-text'] : detailTone === 'new' ? c['foreground-strong'] : c['ink-3'];
+  const state = words ? <T style={[TYPE.secondary, TYPE.num, { color: tone }]}>{markText(words, detailMark, c['foreground-strong'])}</T> : null;
+  const dot = quiet && words ? ' \u00b7 ' : '';
+  const mark = kind === CLI_MARK.fallbackDefault ? null : kind === 'shell' ? 'terminal' : kind;
+  // A row with an action or a third line is a little taller.
+  const tall = trailing || line ? st.chatTall : null;
+  const text = (
+    <View style={st.chatMain}>
+      <T style={[TYPE.rowTitle, strong ? SEMIBOLD : MEDIUM, { color: c['foreground-strong'] }]} numberOfLines={lines} cutOk>{title}</T>
+      {quiet || state || mark ? (
+        <View style={st.chatLine}>
+          {mark && isBrandIcon(mark) ? <BrandMark id={mark} size={14} mono={c['ink-3']} /> : null}
+          <T style={[TYPE.secondary, TYPE.num, st.shrink, { color: c['ink-3'] }]} numberOfLines={lines} cutOk>{detailFirst ? <>{state}{dot}{quiet}</> : <>{quiet}{dot}{state}</>}{!quiet && !state ? cliName(kind) : null}</T>
+        </View>
+      ) : null}
+      {preview && detail ? <T style={[TYPE.secondary, { color: c['ink-2'] }]} numberOfLines={detailLines} cutOk>{markText(detail, detailMark, c['foreground-strong'])}</T> : null}
+      {line}
+      {macLine ? <T style={[TYPE.secondary, { color: c['ink-3'] }]} numberOfLines={lines} cutOk testID={`${testID}-mac`}>{macLine}</T> : null}
+    </View>
+  );
+  const end = (
+    <>
+      {gauge !== undefined ? <View style={st.gauge} accessible accessibilityLabel={limitWords(gauge)} testID={`${testID}-gauge`}><Icon name="gauge" color={limitTone(c, gauge.state).text} size={TYPE.footnote.fontSize!} /><T style={[TYPE.metaStrong, TYPE.num, { color: limitTone(c, gauge.state).text }]}>{gauge.short}</T></View> : null}
+      {pinned ? <Icon name="pin" color={c['ink-3']} size={SPACE.lg} /> : null}
+    </>
+  );
+  // Ticket 1899: chips sit under the row, outside its press (VoiceOver reaches each one).
+  const under = footer ? <View style={st.chatFooter}>{footer}</View> : null;
+  if (!onPress) return <View><View accessibilityRole="text" accessibilityLabel={accessibilityLabel} testID={testID} style={[st.chatRow, st.chatPad, tall]}>{text}{end}</View>{under}</View>;
+  return (
+    <View>
+      <View style={[below ? null : st.chatRow, pressed ? { backgroundColor: c.pressed } : null]}>
+        <Pressable ref={probe} accessibilityRole="button" accessibilityLabel={accessibilityLabel} accessibilityHint={accessibilityHint} accessibilityState={{ ...accessibilityState, ...(disabled ? { disabled: true } : null) }} disabled={disabled}
+          onPress={onPress} onPressIn={() => { setPressed(true); onPressIn?.(); }} onPressOut={() => setPressed(false)} {...m.props} testID={testID} hitSlop={trailing && !below ? { right: REACH } : undefined} style={[below ? st.chatRow : st.chatPress, st.chatPad, tall, trailing && !below ? st.chatPressNarrow : null]}>
+          {text}{end}
+        </Pressable>
+        {trailing ? <View style={below ? st.chatActionBelow : st.chatAction} pointerEvents="box-none">{trailing}</View> : null}
+      </View>
+      {under}
+      {m.sheet}
+    </View>
+  );
+}
+
+/**
+ * A row that is not a chat: the title first (full width, with its age), then what happened behind a status dot. The dot has its own 16 pt column, so every
+ * line starts on the same edge. `strong` bolds the title.
+ */
+function PlainRow({ title = '', eyebrow, age, detail, detailTone, detailLines = 2, detailMark, flag, strong, first, onPress, testID, accessory, variant = 'list', selected, accessibilityLabel, accessibilityHint, accessibilityState, disabled, children, role = 'button', footer, menu, icon, gauge }: RowProps) {
+  const { c } = useTheme();
   // PH6 (phone web, mirrored): Working draws the loader glyph, an unread reply a dot at the row's right edge; needs and failed keep their dots.
   // IDX-1256: one status mark per row, in a fixed 16 pt column before the title: working spins, needs you and failed are dots in
   // their status colour, an unread reply is a dot in the link blue. Done and idle draw nothing.
@@ -110,24 +204,23 @@ export function Row({ title = '', eyebrow, kind, age, detail, detailTone, detail
     : variant === 'setting' ? null
     : variant === 'selectable' ? (selected ? <Check color={c.accent} /> : null)
     : <Chevron color={c['ink-3']} dir="right" size={SPACE.md} />;
-  // The second line: what the chat is waiting on or what happened, after the CLI mark and the project. One line; the title says which chat.
   const second = eyebrow || detail;
   const body = (
     <>
       {/* IDX-1113 look pass: list rows (chats) have no divider lines and no side rail: the state is the dot, the ring or the words. Grouped cards keep their inner hairlines. */}
       {railColor && variant !== 'list' ? <StateRail color={railColor} breathe={detailTone === 'running'} /> : null}
-      {!first && variant !== 'list' ? <View style={[st.line, { backgroundColor: c.hairline }, marked || kind ? st.lineInset : null, icon ? st.lineIcon : null]} /> : null}
+      {!first && variant !== 'list' ? <View style={[st.line, { backgroundColor: c.hairline }, marked ? st.lineInset : null, icon ? st.lineIcon : null]} /> : null}
       {icon ? <IconTile name={icon} color={c.foreground} fill={c.fill} /> : null}
       <View style={st.main}>
         {children ?? (
           <>
             <View style={st.titleRow}>
-              {marked || kind ? (
+              {marked ? (
                 <View style={st.lead} testID={detailTone === 'new' ? `${testID}-unread` : undefined} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
                   {detailTone === 'running' ? <Loader size="tiny" /> : detailTone === 'error' ? <Icon name="failed" color={c.danger} size={SPACE.md + SPACE.xs} /> : dotColor ? <View style={[st.dot, { backgroundColor: dotColor }]} /> : null}
                 </View>
               ) : null}
-              <T style={[TYPE.rowTitle, strong || detailTone === 'new' || detailTone === 'needs' ? SEMIBOLD : null, st.shrink, st.grow, { color: c['foreground-strong'] }]} numberOfLines={detailLines > 1 && !kind ? 2 : 1} cutOk>{title}</T>
+              <T style={[TYPE.rowTitle, strong || detailTone === 'new' || detailTone === 'needs' ? SEMIBOLD : null, st.shrink, st.grow, { color: c['foreground-strong'] }]} numberOfLines={detailLines > 1 ? 2 : 1} cutOk>{title}</T>
               {flag ? <Badge text={flag} tone={detailTone === 'error' ? 'danger' : 'attn'} /> : null}
               {gauge !== undefined ? (
                 <View style={st.gauge} accessible accessibilityLabel={limitWords(gauge)} testID={`${testID}-gauge`}>
@@ -137,73 +230,31 @@ export function Row({ title = '', eyebrow, kind, age, detail, detailTone, detail
               ) : null}
               {age ? <T style={[TYPE.meta, TYPE.num, st.age, { color: c['ink-3'] }]}>{age}</T> : null}
             </View>
-            {second || kind ? (
-              <View style={[st.meta, marked || kind ? st.metaInset : null]}>
-                {kind ? <CliMark kind={kind} /> : null}
-                {/* A mark alone on a line reads as a stray glyph: with nothing else to say, the agent is named beside it. */}
-                {kind && !second ? <T style={[TYPE.secondary, st.grow, { color: c['ink-3'] }]} numberOfLines={1}>{cliName(kind)}</T> : null}
+            {second ? (
+              <View style={[st.meta, marked ? st.metaInset : null]}>
                 {eyebrow ? <T style={[TYPE.secondary, detail ? st.eyebrow : st.grow, { color: c['ink-2'] }]} numberOfLines={1}>{detail ? `${eyebrow} \u00b7` : eyebrow}</T> : null}
                 {/* A row's second line is a preview: it is cut on purpose, the chat or the result screen shows it whole. */}
-                {detail ? <T style={[TYPE.secondary, detailTone === 'running' ? TYPE.num : null, st.shrink, st.grow, { color: detailColor }]} numberOfLines={kind && detailLines <= 2 ? 1 : detailLines} cutOk>{markText(detail, detailMark, c['foreground-strong'])}</T> : null}
+                {detail ? <T style={[TYPE.secondary, detailTone === 'running' ? TYPE.num : null, st.shrink, st.grow, { color: detailColor }]} numberOfLines={detailLines} cutOk>{markText(detail, detailMark, c['foreground-strong'])}</T> : null}
               </View>
             ) : null}
-            {footer ? <View style={marked || kind ? st.metaInset : null}>{footer}</View> : null}
+            {footer ? <View style={marked ? st.metaInset : null}>{footer}</View> : null}
           </>
         )}
       </View>
       {trailing}
     </>
   );
-  // Ticket 1899: a chat row is the agent's mark, ONE line for the title and ONE quiet line under it (project, time, the state in words),
-  // coloured only in its state words. No card, no divider, no rail. A longer preview (the Results list) gets its own lines under that.
-  const chat = variant === 'list' && kind !== undefined;
-  const preview = detailLines > 2;
-  const stateWords = preview ? '' : detail ?? '';
-  const quiet = [eyebrow, age].filter(Boolean).join(' \u00b7 ');
-  const stateColor = detailTone === 'error' ? c['danger-text'] : detailTone === 'needs' ? c['attn-text'] : detailTone === 'new' ? c['foreground-strong'] : c['ink-3'];
-  const lines = large ? 2 : 1;
-  const chatBody = (
-    <>
-      <View style={st.markCol} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">{kind && isBrandIcon(kind === 'shell' ? 'terminal' : kind) ? <BrandMark id={kind === 'shell' ? 'terminal' : kind} size={20} /> : null}</View>
-      <View style={st.chatMain}>
-        <T style={[TYPE.rowTitle, MEDIUM, { color: c['foreground-strong'] }, strong || detailTone === 'new' ? SEMIBOLD : null]} numberOfLines={lines} cutOk>{title}</T>
-        {quiet || stateWords ? (
-          <T style={[TYPE.secondary, TYPE.num, { color: c['ink-3'] }]} numberOfLines={lines} cutOk>
-            {quiet}{quiet && stateWords ? ' \u00b7 ' : ''}{stateWords ? <T style={[TYPE.secondary, { color: stateColor }]}>{markText(stateWords, detailMark, c['foreground-strong'])}</T> : null}
-          </T>
-        ) : null}
-        {preview && detail ? <T style={[TYPE.secondary, { color: c['ink-2'] }]} numberOfLines={detailLines} cutOk>{markText(detail, detailMark, c['foreground-strong'])}</T> : null}
-        {macLine ? <T style={[TYPE.secondary, { color: c['ink-3'] }]} numberOfLines={lines} cutOk testID={`${testID}-mac`}>{macLine}</T> : null}
-      </View>
-      {gauge !== undefined ? <View style={st.gauge} accessible accessibilityLabel={limitWords(gauge)} testID={`${testID}-gauge`}><Icon name="gauge" color={limitTone(c, gauge.state).text} size={TYPE.footnote.fontSize!} /><T style={[TYPE.metaStrong, TYPE.num, { color: limitTone(c, gauge.state).text }]}>{gauge.short}</T></View> : null}
-      <View style={st.stateCol} testID={detailTone === 'new' ? `${testID}-unread` : undefined} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-        {detailTone === 'running' ? <Loader size="tiny" /> : detailTone === 'error' ? <View style={[st.stateDot, { backgroundColor: c.danger }]} testID="icon-failed" />
-          : detailTone === 'needs' ? <View style={[st.stateDot, { backgroundColor: c.attn }, st.halo, { shadowColor: c.attn }]} /> : detailTone === 'new' ? <View style={[st.stateDot, { backgroundColor: c.link }]} /> : null}
-      </View>
-    </>
-  );
-  const [menuOpen, setMenuOpen] = useState(false);
+  const m = useRowMenu(menu, title, testID);
   const probe = useProbe('target', testID, accessibilityLabel ?? title, { row: true });
-  const rowStyle = chat ? st.chatRow : trailing === null || (variant === 'selectable' && accessory === undefined) ? [st.row, st.rowEnd] : st.row;
-  const shown = chat ? chatBody : body;
-  // Ticket 1899: a chat row's buttons and chips sit under the row, on the text's left edge, outside its press (VoiceOver reaches each one).
-  const under = chat && footer ? <View style={st.chatFooter}>{footer}</View> : null;
-  if (!onPress) return <View><View accessibilityRole="text" accessibilityLabel={accessibilityLabel} testID={testID} style={rowStyle}>{shown}</View>{under}</View>;
+  const rowStyle = trailing === null || (variant === 'selectable' && accessory === undefined) ? [st.row, st.rowEnd] : st.row;
+  if (!onPress) return <View accessibilityRole="text" accessibilityLabel={accessibilityLabel} testID={testID} style={rowStyle}>{body}</View>;
   const pressable = (
-    <Pressable ref={probe} accessibilityRole={role} accessibilityLabel={accessibilityLabel} accessibilityHint={accessibilityHint} accessibilityState={{ ...(variant === 'selectable' ? { selected: !!selected } : null), ...accessibilityState, ...(disabled ? { disabled: true } : null) }} disabled={disabled} onPress={onPress} onLongPress={menu && menu.length > 0 ? () => { tapHaptic(); setMenuOpen(true); } : undefined} testID={testID}
-      {...(menu && menu.length > 0 ? { accessibilityActions: [{ name: 'longpress' }, ...menu.map((m) => ({ name: m.id, label: m.title }))], onAccessibilityAction: (e: { nativeEvent: { actionName: string } }) => { const a = e.nativeEvent.actionName; if (a === 'longpress') setMenuOpen(true); else menu.find((m) => m.id === a)?.onPress(); } } : null)}
+    <Pressable ref={probe} accessibilityRole={role} accessibilityLabel={accessibilityLabel} accessibilityHint={accessibilityHint} accessibilityState={{ ...(variant === 'selectable' ? { selected: !!selected } : null), ...accessibilityState, ...(disabled ? { disabled: true } : null) }} disabled={disabled} onPress={onPress} {...m.props} testID={testID}
       style={({ pressed }) => [rowStyle, pressed ? { backgroundColor: c.pressed } : null]}>
-      {shown}
+      {body}
     </Pressable>
   );
-  if (!menu || menu.length === 0) return under ? <View>{pressable}{under}</View> : pressable;
-  return (
-    <View>
-      {pressable}
-      {under}
-      <MenuSheet visible={menuOpen} onClose={() => setMenuOpen(false)} {...(title ? { title } : {})} items={menu} testID={`${testID}-menu`} />
-    </View>
-  );
+  return m.props ? <View>{pressable}{m.sheet}</View> : pressable;
 }
 
 /** A row that only informs (no press, no chevron). A branch name is one of these. */
@@ -264,13 +315,16 @@ const st = StyleSheet.create({
   rail: { position: 'absolute', left: 0, top: 0, bottom: 0, width: HAIRLINE * 3 },
   /** The project gives way to what is waiting when both do not fit. */
   eyebrow: { flexShrink: 1, maxWidth: '50%' },
-  chatRow: { flexDirection: 'row', alignItems: 'center', gap: SPACE.md, minHeight: ROW_SIZES.md, paddingVertical: SPACE.md, paddingHorizontal: SPACE.lg },
-  /** The mark's column and the gap, so what sits under a chat row starts where its title does. */
-  chatFooter: { marginTop: -SPACE.xs, marginBottom: SPACE.md, paddingLeft: SPACE.lg + MARK_COL + SPACE.md, paddingRight: SPACE.lg },
-  markCol: { width: MARK_COL, alignItems: 'center', justifyContent: 'center' },
+  chatRow: { flexDirection: 'row', alignItems: 'center' },
+  chatPad: { minHeight: ROW_SIZES.lg, paddingVertical: SPACE.sm, paddingHorizontal: SPACE.lg, gap: SPACE.md },
+  chatPress: { flex: 1, flexDirection: 'row', alignItems: 'center' },
+  chatTall: { paddingVertical: SPACE.md },
+  /** The text ends 12 pt before the action at the right. */
+  chatPressNarrow: { paddingRight: SPACE.md },
+  chatAction: { alignSelf: 'stretch', justifyContent: 'center', paddingRight: SPACE.lg },
+  chatActionBelow: { alignItems: 'flex-start', paddingHorizontal: SPACE.lg, paddingBottom: SPACE.md },
   chatMain: { flex: 1, minWidth: 0, gap: SPACE.xs / 2 },
-  stateCol: { width: SPACE.lg, alignItems: 'center', justifyContent: 'center' },
-  stateDot: { width: SPACE.sm, height: SPACE.sm, borderRadius: SPACE.sm },
-  halo: { shadowOpacity: 0.9, shadowRadius: SPACE.xs, shadowOffset: { width: 0, height: 0 } },
+  chatLine: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm - SPACE.xs / 2 },
+  chatFooter: { marginTop: -SPACE.xs, marginBottom: SPACE.md, paddingHorizontal: SPACE.lg },
   dot: { width: SPACE.sm + SPACE.xs / 2, height: SPACE.sm + SPACE.xs / 2, borderRadius: SPACE.sm },
 });

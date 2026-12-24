@@ -457,6 +457,8 @@ export const NIGHTLY_CHANNEL = {
   logFile: 'nightly.log',
   /** IDX-1363: the update script's last apply outcome ({ sha, at, ok, why }); a refusal shows its reason on the update pill. */
   applyResultFile: 'apply-result.json',
+  /** IDX-1838: { sha, at }, written by the update script just before it asks the app to quit so that build can be put in place. */
+  applyingFile: 'applying.json',
   stagedDir: 'staged',
   previousDir: 'previous',
   /** Inside Contents/Resources of a Nightly build. */
@@ -1913,6 +1915,8 @@ export const PHONE_REMOTE = {
     // IDX-674 P0: read-only results. A finished answer's short summary and files (`session.result`), what finished while you were away
     // (`session.results`), and a turn's changes (`session.diff`, read only; revert stays on the Mac).
     'session.result', 'session.results', 'session.diff',
+    // ticket 1904: read-only: which chat works for which lead, so the phone counts helpers on their lead's row as the Mac does. The guard sends no params.
+    'orchestration.links',
     // ticket 746 / 747: read-only. Usage and models feed the phone's new screens; phone.usage is the Usage glance; labs.get tells whether Phone chat v2, Phone app v2 and Phone: new screens are on. labs.set stays on the Mac.
     'account.usage', 'account.models', 'phone.usage', 'labs.get',
     // IDX-1530: the chat sheet opening asks for ONE fresh read of its Claude account (`reason: 'details'`, forced by the guard); the Mac keeps the once-a-minute limit.
@@ -2063,7 +2067,9 @@ export const PHONE_REMOTE = {
       maxItems: 6,
       itemChars: 220,
       /** A sentence that starts with one of these (case-insensitive, regex source) is something the agent did not do. */
-      notDoneLead: ['not done', 'not changed', 'not fixed', 'not included', 'not yet', 'left undone', 'left for later', 'still to do', 'todo', 'to do', 'skipped', 'did not', "didn't", 'could not', "couldn't", 'unable to', 'remaining'] as readonly string[],
+      notDoneLead: ['not done', 'not changed', 'not fixed', 'not included', 'not yet', 'left undone', 'left for later', 'still to do', 'todo', 'to do', 'skipped', 'did not', "didn't", 'could not', "couldn't", 'unable to', 'remaining', '(?:i|we) (?:did not|didn\'t|have not|haven\'t|could not|couldn\'t) (?:yet )?(?:run|test|check|touch|change|build|verify|merge|commit|push|deploy|install|finish|edit|open|measure|try|look)'] as readonly string[],
+      /** ticket 1903: a line that is only one of these (regex source) is a label: the list or paragraph under it is what was not done. */
+      notDoneLabels: ['(?:what(?: is|\u2019s|\'s) )?not (?:yet )?(?:done|finished|built|fixed|checked|tested|covered|proven|verified|included)(?: yet)?', 'still (?:open|to do|missing)', 'left (?:open|undone|for later)', 'remaining(?: work)?', 'known (?:gaps|limits)', 'open items?', 'couldn\'t (?:check|do|verify)'] as readonly string[],
       /** A sentence containing one of these (regex source, word-bounded, case-insensitive) says why. */
       whyMarkers: ['because', 'so that', 'in order to', 'since the', 'to avoid', 'to prevent', 'the cause', 'caused by', 'root cause', 'which meant', 'otherwise'] as readonly string[],
       /** Shell commands that count as a check, in the order shown. First match names the check; the last run of a kind wins. */
@@ -2839,10 +2845,10 @@ export const TOP_BAR = {
   /** IDX-1259: Settings has no entry: it is a dialog over the page behind it, and the bar keeps that page's own title. */
   viewTitle: { archive: 'Projects', tiles: 'Tiles' } as Readonly<Record<string, string>>,
   copy: {
-    moreMenu: 'More: search, project tabs, window',
+    moreMenu: 'More',
     toggleSidebar: 'Toggle sidebar',
     search: 'Search\u2026',
-    openProject: 'Open a project as a tab',
+    openProject: 'Go to project',
     /** The one project of a window, shown as the first part of the breadcrumb; a click opens the project switcher. */
     projectCrumb: (name: string): string => `${name}: switch project`,
     toCli: (cli: string): string => `Show as ${cli}`,
@@ -3219,10 +3225,10 @@ export const CHAT_INFO = {
   },
   /** Rows shown before Show more (tool servers, used tools, outputs). */
   listMax: 6,
-  /** IDX-1600: the chat column as five flat tabs, one open at a time (remembered per window). No fold sits inside a fold in it. */
+  /** IDX-1600, IDX-1899: the chat column as four flat tabs, one open at a time (remembered per window). No fold sits inside a fold in it. */
   tabs: {
     label: 'Details sections',
-    overview: 'Overview', work: 'Work', outputs: 'Outputs', usage: 'Usage', context: 'Context', tools: 'Tools',
+    overview: 'Overview', work: 'Work', usage: 'Usage', context: 'Context',
     /** The window's own memory of the open tab (sessionStorage key). */
     memoryKey: 'idx.info.tab',
     /** Rows listed before the one "Show all (N)" link. */
@@ -3255,8 +3261,8 @@ export const CHAT_INFO = {
   },
   /**
    * ticket 1725: the Overview tab, first in Details: a calm list of what the chat made, the chats it started and its helpers and jobs. Each part is
-   * left out when it is empty; each row opens the item where it already opens (Outputs file in Details, a Worker chat, the Work tab's own row).
-   * What the app does not keep yet (files read, links opened) is not listed, and says so once.
+   * left out when it is empty; each row opens the item where it already opens (a file in Opened, a Worker chat, the Work tab's own row).
+   * ticket 1899: "Show all" under Made lists every file in place. Files read and links opened are not kept by the app, so they are not listed.
    */
   overview: {
     label: 'Overview of this chat',
@@ -3275,15 +3281,11 @@ export const CHAT_INFO = {
       jobs > 0 ? `${jobs} background job${jobs === 1 ? '' : 's'}` : '',
     ].filter(Boolean).join(' \u00b7 '),
     nothing: 'Nothing made, started or running in this chat yet.',
-    notKept: 'Files read and links opened are not listed here yet.',
     openRow: (name: string): string => `Open ${name}`,
   },
   outputsTab: {
-    lead: 'From this chat and its helpers, newest first',
-    none: 'No reports, pictures or changed files yet.',
     kinds: { report: 'Report', picture: 'Picture', changed: 'Changed file' } as const,
     thisChat: 'This chat',
-    pathNote: 'Paths are shown from the project folder.',
     /** Hover text of a file outside the project: its folder (the row shows the file name only). */
     outside: (folder: string): string => `Outside the project: ${folder}`,
     /** A helper's work files are listed from what it reported; nothing else is read. */
@@ -3307,7 +3309,9 @@ export const CHAT_INFO = {
     free: (tokens: string): string => `Free: ${tokens}`,
     quietFolder: (folder: string): string => `In ${folder}`,
   },
+  /** ticket 1899: the last part of the Context tab. */
   toolsTab: {
+    title: 'Tools',
     lead: 'Tool servers and their tools',
     state: { connected: 'connected', 'needs-auth': 'needs sign-in', failed: 'failed', pending: 'starting', disabled: 'off' } as Readonly<Record<string, string>>,
     tools: (n: number): string => `${n} tool${n === 1 ? '' : 's'}`,
@@ -3326,16 +3330,17 @@ export const CHAT_INFO = {
 export const INFO_TAB_ITEMS = [
   { id: 'overview', label: 'Overview', default: true },
   { id: 'work', label: 'Work', default: true },
-  { id: 'outputs', label: 'Outputs', default: true },
   { id: 'usage', label: 'Usage', default: true },
   { id: 'context', label: 'Context', default: true },
-  { id: 'tools', label: 'Tools', default: true },
 ] as const;
 export type InfoTabId = (typeof INFO_TAB_ITEMS)[number]['id'];
 export const INFO_TAB_IDS: readonly InfoTabId[] = INFO_TAB_ITEMS.map((t) => t.id);
 export const INFO_TABS_LAYOUT = {
-  /** ticket 1805: the least room (px) one tab of the Details overview strip gets; tabs that do not fit fold into the More menu (the tab in front always shows). */
-  tabMinPx: 76,
+  /** ticket 1899: tabs that are now a part of another one; a window that remembers the old one opens where it went. */
+  moved: { outputs: 'overview', tools: 'context' } as Readonly<Record<string, InfoTabId>>,
+  /** ticket 1805: the least room (px) one tab of the Details overview strip gets; tabs that do not fit fold into the More menu (the tab in front always shows).
+   * ticket 1899: 60, so the four tabs (43 to 72 px, measured) stand in the default 300 px column with no More. */
+  tabMinPx: 60,
   copy: {
     more: 'More',
     moreLabel: 'More tabs',
@@ -4692,6 +4697,9 @@ export const TAB_WARM = {
   waitMs: 16,
 } as const;
 
+/** ticket 1905: a chat row the pointer rests on this long (ms) is read before the click. */
+export const CHAT_WARM = { restMs: 45 } as const;
+
 export const RENDERER = {
   /** ticket 1178 (polish P6/P7): the ⌘K list keeps its scrollbar thumb this long after a scroll, and measures its edges this long after opening. */
   paletteScrollbarMs: 900,
@@ -4824,9 +4832,7 @@ export const RENDERER = {
 /** IDX-456: the Projects page and the New chat page. The page is "Projects"; "Home" no longer exists. */
 export const PROJECTS_PAGE = {
   title: 'Projects',
-  tabs: { projects: 'Active', past: 'Past chats', archived: 'Archived', noProject: 'Chats with no project', chats: 'All chats' },
-  /** One list of chats with a filter: what the CLIs saved on this Mac, or what was archived here. */
-  chatFilters: { label: 'Show', inIdx: 'In IDX', saved: 'Saved on this Mac', archived: 'Archived' },
+  tabs: { projects: 'Active', archived: 'Archived' },
   /** IDX-1165: the sort control, the table columns that are new, and the Add project dialog. */
   sorts: [{ id: 'recent', label: 'Recent' }, { id: 'name', label: 'Name' }, { id: 'status', label: 'Needs you' }] as const,
   tablist: 'Projects page',
@@ -4850,7 +4856,6 @@ export const PROJECTS_PAGE = {
   newChat: 'New chat',
   /** The line under the page title: how many projects, and what waits or runs across them. */
   /** IDX-1617: the line carries only what the Active tab's count does not (who needs you, who works); it never repeats the project count. Empty = no line. */
-  summary: (needs: number, working: number) => [...(needs > 0 ? [`${needs} ${needs === 1 ? 'needs' : 'need'} you`] : []), ...(working > 0 ? [`${working} working`] : [])].join(' \u00b7 '),
   rowActions: 'Actions',
   removeFromList: 'Remove from list\u2026',
   deleteSandbox: 'Delete sandbox\u2026',
@@ -5479,7 +5484,6 @@ export const SIDEBAR_COLUMN = {
     moreChatsScopeProject: (name: string): string => `${name}\u2019s chats`,
     moreChatsScopeLoose: 'chats without a project',
     /** ticket 1757: the shelf headings' hover actions: the Chats shelf's + and its ⋯ menu, the Projects shelf's ⋯ menu (a + there is "Add folder as project"). */
-    newLoose: 'New chat without a project',
     chatsOptions: 'Chats options',
     foldedNeeds: (n: number): string => (n === 1 ? '1 chat needs you' : `${n} chats need you`),
     /** IDX-1746: a folded project's one summary at the right when nothing waits on you: how many chats work. */
@@ -5981,7 +5985,7 @@ export type SidebarItemId = (typeof SIDEBAR_ITEMS)[number]['id'];
 export const SIDEBAR_ITEM_IDS: readonly SidebarItemId[] = SIDEBAR_ITEMS.map((i) => i.id);
 export const SIDEBAR_LAYOUT = {
   /** The sections that fold (header click), with their default state. Chats and Open projects keep their own remembered folds (nav). */
-  folds: { thisProject: true, watch: true, needsYou: true, pinned: true, settled: false, chats: true, projects: true, nextUp: false } as Readonly<Record<string, boolean>>, // ticket 1747: the Next up list is a fold too (starts folded), so a chat can open or fold it // IDX-1264: Needs you, Pinned and Settled fold too (Settled starts folded)
+  folds: { thisProject: true, watch: true, needsYou: true, pinned: true, settled: false, chats: true, projects: true, nextUp: false, workNeeds: true, workReview: true, workWorking: true } as Readonly<Record<string, boolean>>, // ticket 1747: the Next up list is a fold too (starts folded), so a chat can open or fold it // IDX-1264: Needs you, Pinned and Settled fold too (Settled starts folded)
   copy: {
     title: 'Sidebar',
     reset: 'Reset sidebar',
@@ -6527,6 +6531,11 @@ export const TASK_ENDS = {
   /** IDX-1866: how long after start the one-time pass over rows copied by older forks runs, and the key that records it ran. */
   copiedSettleDelayMs: 25_000,
   copiedSettledKey: 'idx.copiedRunsSettled',
+  /** ticket 1905: how far the last start settled task rows; the older ones are looked at again this long after a start, this many rows at a time. */
+  settledRowKey: 'tasks.settledRow',
+  sweepDelayMs: 40_000,
+  sweepRows: 8_000,
+  sweepPauseMs: 15,
 } as const;
 
 export const STUCK_JOBS = {
@@ -6662,6 +6671,7 @@ export const LIVE_STATUS = {
     working: 'Working',
     /** IDX-1656: a tool is open (a command is running): the line says so, with the time since it began. The silent-agent wording is only for when no tool is open. */
     runningCommand: 'Running a command',
+    runningNamed: (command: string): string => `Running ${command}`,
     /** ticket 755: the same word as the header. The thread line does not print it again. */
     waitingYou: NEEDS_YOU.label,
     reconnecting: 'Reconnecting to the app',
@@ -7504,7 +7514,7 @@ export type FileOpenMode = (typeof FILE_OPEN.modes)[number];
 export const OPEN_PLACE = {
   kinds: ['file', 'diff', 'plan', 'todo', 'page', 'output'] as const,
   /** Home tab per kind. */
-  home: { file: 'files', diff: 'diff', plan: 'details', todo: 'details', page: 'browser', output: 'details' } as const,
+  home: { file: 'details', diff: 'diff', plan: 'details', todo: 'details', page: 'browser', output: 'details' } as const,
   /** Tabs a person may pin a kind to. A kind with one entry has no setting. */
   allowed: { file: ['details', 'files'], diff: ['diff'], plan: ['details'], todo: ['details'], page: ['browser'], output: ['details'] } as const,
   copy: {
@@ -9032,14 +9042,11 @@ export const AGENT_PRESENCE = {
   fellBack: (gone: string, now: string) => `${gone} is not available on this Mac now, so this chat starts on ${now}.`,
   /** Settings › What the app can do, for an agent row that is on but cannot run here. */
   notInstalledState: 'Not installed',
-  notInstalledLine: (name: string) => `Available when ${name} is installed on this Mac.`,
   /** Ticket 1387: the link beside a dimmed Not installed switch. */
   howToAdd: 'How to add',
   /** Ticket 1387: Settings › Agents, one switch per agent. */
-  switchesTitle: 'Agents on this Mac',
   switchesHelp: 'An agent that is off is never looked for, offered or run. Its chats stay readable. Turning it on brings everything back.',
   switchLabel: (name: string) => `${name} on or off`,
-  notInstalledShort: 'Not installed',
   /** The line in a chat (and on the phone) whose agent is switched off, with a link to Settings. */
   offLine: (name: string) => `${name} is switched off. Turn it on in Settings to continue.`,
   offLink: 'Open Settings',
@@ -9260,6 +9267,8 @@ export const OPENCODE_CLI = {
   signedOutLead: 'OpenCode has no provider set up for this model.',
   updateHint: (version: string | undefined): string => `OpenCode ${version ?? '(version unknown)'}. If this keeps failing, update it yourself in a terminal: \`opencode upgrade\`.`,
   updateMarker: 'update it yourself in a terminal',
+  /** The process went away in the middle of a turn. */
+  exited: (code: string): string => `OpenCode closed in the middle of the work${code ? ` (${code})` : ''}. Send again to start it in this chat.`,
   /** A prompt that ends `end_turn` with no text and no tool. Not seen on 2.2.5; the base shows it instead of an empty reply. */
   emptyTurn: 'OpenCode sent an empty reply. Send again; if it repeats, pick another model or start a new chat.',
   /** Models, effort and modes come from the chat's `configOptions` (ids seen on 2.2.5). */
@@ -9320,9 +9329,20 @@ export const OPENCODE_CLI = {
     },
   },
   errors: {
-    modelMissing: 'OpenCode does not list that model. Pick another from the model menu, or add it under Settings, then send again.',
-    badKey: 'OpenCode rejected the key for this provider. Check the environment variable named in its config, then send again.',
-    unreachable: 'Could not reach the model server. Check the address and that it is running, then send again.',
+    /** A failure of no known kind, in the provider's own words (never a program's: those stay in the log). */
+    other: (words: string): string => `OpenCode could not finish. It says: ${words}`,
+    /** The words read like a program: they stay behind Details, on the second line. */
+    unknown: 'OpenCode could not finish this turn.',
+  },
+  /** The live line names a command that has no description by its first line, cut here. */
+  shortCommandMax: 60,
+  /** IDX-1906: OpenCode goes on by itself when a sub-agent or a background command is back, and nothing says when it is done: this much silence ends that turn. */
+  wakes: { afterTextMs: 6000, afterStepMs: 45_000 },
+  compact: {
+    auto: 'Conversation compacted automatically',
+    done: 'Conversation compacted',
+    failed: 'The conversation could not be compacted',
+    failedHint: 'The chat goes on. If it stops as too long, try a model with more room or continue in a new chat.',
   },
   copy: {
     provider: 'OpenCode',
@@ -9521,7 +9541,6 @@ export const CLI_READINESS = {
   copyUpdate: 'Copy update command',
   checkAgain: 'Check again',
   /** IDX-638 (panels audit F16): the New chat page folds every CLI that is not ready, except the one the composer is on, into one line. */
-  notSetUp: (names: string): string => `Not set up: ${names}`,
   setUp: 'Set up an agent…',
   /** R2-10: the tag on a CLI row in the picker that is not ready (the row stays where it is; no separate "Not set up: …" line). */
   notSetUpTag: 'Not set up',
@@ -10281,6 +10300,8 @@ export const SHORTCUTS = [
   { id: 'attention.next', keys: ['mod+shift+u'], label: NEEDS_YOU.nextChat, scope: 'app', menu: 'go', menuLabel: 'Next Needs You', command: 'next-needs-you' },
   // IDX-1194: the other direction. ⌥⌘U is free in the app. Inside a focused Browser page Chrome keeps ⌥⌘U (view source); that surface does not forward this chord.
   { id: 'attention.prev', keys: ['mod+alt+u'], label: NEEDS_YOU.prevChat, scope: 'app', menu: 'go', menuLabel: 'Previous Needs You', command: 'prev-needs-you' },
+  // ticket 1903: the finished result in front is good: open the next one to review.
+  { id: 'review.next', keys: ['mod+shift+g'], label: 'Good, open the next finished result', scope: 'app', menu: 'go', menuLabel: 'Good, Next Result', command: 'review-next' },
   { id: 'project.prev', keys: ['mod+shift+['], label: 'Previous project tab', scope: 'app', menu: 'go', menuLabel: 'Previous Project', command: 'prev-project' },
   // IDX-182: the quick switcher (VS Code / Cursor / Linear habit): fuzzy projects and chats, open ones marked. ⌘P was free.
   { id: 'project.quickSwitch', keys: ['mod+p'], label: 'Switch project or chat', scope: 'app', menu: 'go', menuLabel: 'Switch Project…', command: 'quick-switch' },
@@ -10442,7 +10463,7 @@ export const SHORTCUT_GUIDE: Readonly<Record<ShortcutId, ShortcutGuideInfo>> = {
   'chat.back': G('chat'), 'chat.sideQuestion': G('chat'), 'chat.showTerminal': G('chat'), 'terminal.copyOutput': G('terminal'), 'terminal.fontBigger': G('terminal'), 'terminal.fontSmaller': G('terminal'), 'terminal.fontReset': G('terminal'), 'terminal.clear': G('terminal'), 'session.copyMarkdown': G('chat'), 'drawer.toggle': G('terminal'), 'view.popOut': G('windows'), 'view.dockBack': G('windows'), 'turn.stop': G('chat', true), 'turn.stopAsk': G('chat'),
   'composer.focus': G('chat'), 'chat.width': G('chat'), 'folds.expandAll': G('chat'), 'folds.collapseAll': G('chat'), 'detail.cycle': G('chat'), 'transcript.quote': G('chat'), 'session.rename': G('chat'), 'session.fork': G('chat'), 'session.archive': G('chat'),
   'answer.copy': G('chat'), 'shell.runLast': G('chat'), 'session.copyTranscript': G('chat'), 'transcript.find': G('chat', true), 'transcript.jumpLatest': G('chat'), 'transcript.prevPrompt': G('chat'), 'transcript.nextPrompt': G('chat'),
-  'attention.next': G('project'), 'attention.prev': G('project'), 'project.prev': G('project'), 'project.next': G('project'), 'project.quickSwitch': G('project'), 'project.recent': G('project'), 'project.recentBack': G('project'), 'session.prev': G('project'),
+  'attention.next': G('project'), 'review.next': G('project'), 'attention.prev': G('project'), 'project.prev': G('project'), 'project.next': G('project'), 'project.quickSwitch': G('project'), 'project.recent': G('project'), 'project.recentBack': G('project'), 'session.prev': G('project'),
   'history.back': G('project'), 'history.forward': G('project'), 'session.next': G('project'), 'session.pin': G('project'), 'archive.go': G('project'), 'sidebar.section': G('project'), 'sidebar.wider': G('windows'), 'sidebar.narrower': G('windows'), 'panel.wider': G('windows'), 'panel.narrower': G('windows'), 'region.next': G('everywhere'), 'region.prev': G('everywhere'), 'column.new': G('chat'), 'column.prev': G('project'), 'column.next': G('project'), 'sidebar.moveUp': G('project'), 'sidebar.moveDown': G('project'), 'tab.moveLeft': G('project'), 'tab.moveRight': G('project'), 'project.switch': G('project', true), 'session.switch': G('project'), 'view.zoomReset': G('windows'), 'view.zoomIn': G('windows', true),
   'view.zoomOut': G('windows', true), 'view.fullscreen': G('windows', true),
   'composer.send': G('chat'), 'composer.sendNow': G('chat'), 'composer.redirect': G('chat'), 'composer.sendAndNew': G('chat'), 'composer.newline': G('chat'), 'composer.history': G('chat'), 'composer.cycleMode': G('chat'), 'composer.acceptNextStep': G('chat'), 'composer.clearDraft': G('chat'), 'composer.clearCtrlC': G('chat'), 'composer.historySearch': G('chat'),
@@ -10902,7 +10923,7 @@ export const STOP_ERROR = {
   network: 'The network connection to the model service failed.',
   /** IDX-1688: the account sends its requests through a gateway address and the connection failed. */
   gateway: (host: string): string => `Could not reach the gateway ${host}. Clear the gateway address to go direct.`,
-  networkPattern: /\b(ECONNRESET|ECONNREFUSED|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|socket hang up|fetch failed)\b/i,
+  networkPattern: /\b(ECONNRESET|ECONNREFUSED|ETIMEDOUT|ENOTFOUND|ENETUNREACH|EHOSTUNREACH|EAI_AGAIN|socket hang up|fetch failed|connection (?:lost|dropped)|request timed out)\b/i,
   /** A local model server that is not running (Ollama on localhost, a gateway that refused the socket). */
   serverDown: 'The model server is not running. Start it, then try again.',
   serverDownPattern: /\b(ECONNREFUSED|connection refused)\b/i,
@@ -10918,14 +10939,19 @@ export const STOP_ERROR = {
 
 /**
  * IDX-1750: an agent ended a prompt with stopReason "refusal". Said once for every agent: whose provider refused, and what to do. The driver
- * names the stop (`StopInfo`); the card picks on that, never on these words, offers Choose another model (the chat's own model picker), and its Details name the stop reason and model.
+ * names the stop (`StopInfo`); the card picks on that, never on these words, offers Try with another model (the chat's own model picker), and its Details name the stop reason and model.
  */
 export const REFUSAL = {
   /** `who` is the model when known, else the agent's name. */
   message: (who: string): string => `${who}'s provider refused this prompt (usually its content filter). Retrying on the same model usually fails again \u2014 try another model or reword it.`,
   modelChars: 64,
-  chooseModel: 'Choose another model',
-  chooseModelHint: "Open this chat's model picker",
+  chooseModel: 'Try with another model',
+  chooseModelHint: 'Pick a model from the list. Your last message is then sent once on that model.',
+  /** The turn had already done something: the message is not sent again from the start. */
+  chooseModelHintWorked: 'Pick a model from the list. The chat then carries on from where it stopped, on that model.',
+  /** The line above the list while a pick also sends. */
+  pickSends: 'Your last message is sent once on the model you pick.',
+  pickCarriesOn: 'The chat carries on from where it stopped, on the model you pick.',
   /** A refusal that comes back after a model change usually comes from something earlier in the chat, so a new chat with a short summary is offered too. */
   continueNew: 'Continue in a new chat',
   continueNewHint: 'A refusal that repeats after you change the model usually comes from something earlier in this chat. This opens a new chat with a short summary in the box. Nothing is sent.',
@@ -10943,14 +10969,113 @@ export function safeModelId(raw: string | undefined, known: readonly string[]): 
   return clean !== '' && known.includes(raw) ? clean : undefined;
 }
 
+const REFUSED_LINE = /^(\S{1,64})'s provider refused this prompt \(usually its content filter\)/;
+/** IDX-1906: a stored refusal read back after a restart (the driver's own sentence, nothing else matches): the card keeps its way on. */
+export function refusalOf(stored: string | null | undefined): { kind: 'refusal'; model?: string } | undefined {
+  const m = stored ? REFUSED_LINE.exec(stored) : null;
+  return m ? { kind: 'refusal', ...(/[/:-]/.test(m[1]!) ? { model: m[1]! } : {}) } : undefined;
+}
+
 /** The sentence a driver stores when a prompt ends in a refusal. `model` comes from `safeModelId`. */
 export function refusalMessage(model: string | undefined, cli: string): string {
   return REFUSAL.message(model !== undefined && model !== '' ? model : cli);
 }
 
+/**
+ * IDX-1906: why an OpenCode turn failed, in plain words.
+ *
+ * What really arrives (read from the OpenCode 2.6.6 binary; checked against the real one on 24 Dec 2026, fixtures/opencode-2.6.6-failures-and-agents.jsonl; the texts are ones it stored in real use, Nov and Dec 2026): a JSON-RPC error
+ * "Internal error: <the provider's words>" with `data { errorName: 'provider.<kind>', status? }`, or -32000 "Authentication required: ...". A content filter is
+ * a result (stopReason refusal), not an error. The driver stores one sentence from here (and the provider's own words when a person can read them), so the
+ * same text is understood again after a restart: the card, the look beside the column and the host's carry-on all ask `openCodeFailureOf`.
+ */
+export type OpenCodeFailureKind = 'busy' | 'server' | 'service' | 'cut' | 'network' | 'balance' | 'allowance' | 'key' | 'model' | 'too-long';
+
+export const OPENCODE_FAILURE = {
+  text: {
+    busy: 'The model\'s provider is busy and is limiting requests. This usually passes.',
+    server: 'The model\'s provider had an error on its side. This usually passes.',
+    service: 'OpenCode\'s own background service did not answer. This usually passes.',
+    cut: 'The model\'s provider broke off in the middle of the answer.',
+    network: 'Could not reach the model\'s provider. Check the network connection.',
+    balance: 'The provider account does not have enough balance for this request. Add credit there, or try another model.',
+    allowance: 'The provider account has used up its allowance. Wait until it renews, or try another model.',
+    key: 'OpenCode has no working key for this model\'s provider. Set the key again, or try another model.',
+    model: 'OpenCode does not offer this model any more. Try another model.',
+    'too-long': 'This chat is now longer than this model can read. Try a model with more room, or continue in a new chat.',
+  } as Readonly<Record<OpenCodeFailureKind, string>>,
+  /** While OpenCode tries again by itself (10 times, 2 to 10 seconds apart; much longer while the Mac is offline). */
+  retrying: {
+    busy: 'the model\'s provider is busy', server: 'the model\'s provider had an error', service: 'its background service does not answer', cut: 'the answer was cut off', network: 'the model\'s provider cannot be reached',
+    balance: 'the provider account is out of balance', allowance: 'the provider account has used up its allowance', key: 'the key was refused', model: 'the model was not found', 'too-long': 'the chat is too long for the model',
+  } as Readonly<Record<OpenCodeFailureKind, string>>,
+  childRefused: 'The model\'s provider refused its prompt.',
+  /** Passing errors: the chat carries on by itself. */
+  passing: ['busy', 'server', 'service', 'cut', 'network'] as readonly OpenCodeFailureKind[],
+  /** Another model is the way on. */
+  otherModel: ['balance', 'allowance', 'key', 'model', 'too-long'] as readonly OpenCodeFailureKind[],
+  says: (words: string): string => ` The provider says: ${words}`,
+  /** OpenCode's own error names (`data.errorName`) that name the kind on their own. */
+  names: {
+    ServerUnavailable: 'service', 'provider.rate-limit': 'busy', 'provider.internal': 'server', 'provider.timeout': 'server', 'provider.invalid-output': 'cut', 'provider.transport': 'network',
+    'provider.auth': 'key', 'provider.no-route': 'model', 'provider.budget-limit': 'allowance', 'provider.model-budget-limit': 'allowance', 'provider.free-limit': 'allowance',
+    'provider.go-limit': 'allowance', 'provider.go-active': 'allowance', 'provider.go-access': 'key', 'provider.chatgpt-limit': 'allowance', 'provider.chatgpt-workspace-limit': 'allowance',
+  } as Readonly<Record<string, OpenCodeFailureKind>>,
+  statuses: { 401: 'key', 402: 'balance', 403: 'key', 408: 'server', 413: 'too-long', 429: 'busy', 500: 'server', 502: 'server', 503: 'server', 504: 'server', 529: 'server' } as Readonly<Record<number, OpenCodeFailureKind>>,
+  /** The provider's words, first match wins. They come before the name and status: older versions send neither, and a 400 or 404 says nothing on its own. */
+  words: [
+    ['service', /opencode server is (?:unavailable|restarting)|internal service failure/i],
+    ['too-long', /context (?:size|length|window)|maximum context|payload too large|prompt is too long|too many tokens/i],
+    ['busy', /in-flight requests|rate.?limit|too many requests|\b429\b|overloaded/i],
+    ['balance', /insufficient [\w ]{0,20}(?:balance|credits?)|payment required|requires more credits|available credits|out of credits/i],
+    ['allowance', /(?<!disk )quota (?:exceeded|reached)|(?:usage|spend) limit/i],
+    ['model', /model\b.{0,120}\b(?:not found|does not exist|deprecated|unknown|no longer)|unknown model|no such model|model_not_found/i],
+    ['key', /unauthori[sz]ed|unauthenticated|authentication (?:required|credentials)|api key|not (?:logged|signed) in|login required|credentials? (?:not found|missing)|provider.{0,60}not (?:configured|found)/i],
+    ['network', /enotfound|econnrefused|econnreset|etimedout|eai_again|enetunreach|ehostunreach|eproto|tls handshake|fetch failed|socket hang up|getaddrinfo|can't reach|cannot connect|unable to connect|connection (?:refused|reset|closed|lost)|network (?:error|connection)/i],
+    ['cut', /ended without finish|stream (?:ended|closed)|terminated/i],
+    ['server', /internal server error|bad gateway|service unavailable|gateway time-?out|timed out/i],
+  ] as ReadonlyArray<readonly [OpenCodeFailureKind, RegExp]>,
+  refusedWords: /content (?:policy|filter)|content-filter/i,
+  /** Words of a program, never shown: the plain sentence stands alone then. */
+  program: /\bE[A-Z]{4,}\b|[{}[\]]|getaddrinfo|finish_reason|\bprovider\.|stack|errorName/,
+  wordsMax: 220,
+} as const;
+
+/** The kind of a failure from what OpenCode sent, `refusal` for a content filter, or undefined when nobody can tell. */
+export function openCodeFailureKind(message: string, info: { errorName?: string | undefined; status?: number | undefined } = {}): OpenCodeFailureKind | 'refusal' | undefined {
+  if (info.errorName === 'provider.content-filter' || OPENCODE_FAILURE.refusedWords.test(message)) return 'refusal';
+  return OPENCODE_FAILURE.words.find(([, re]) => re.test(message))?.[0]
+    ?? (info.errorName !== undefined ? OPENCODE_FAILURE.names[info.errorName] : undefined)
+    ?? (info.status !== undefined ? OPENCODE_FAILURE.statuses[info.status] : undefined);
+}
+
+/** The provider's words without OpenCode's wrapper and without keys; empty when they read like a program. */
+export function openCodeOwnWords(message: string): string {
+  const own = message.replace(/^(?:Internal error|Authentication required|Error):\s*/i, '').replace(/\b(?:sk|key|vapi)-[A-Za-z0-9_-]+/gi, '…').replace(/\s+/g, ' ').trim();
+  return OPENCODE_FAILURE.program.test(own) || /^model not found: \S+$/i.test(own) ? '' : own.slice(0, OPENCODE_FAILURE.wordsMax);
+}
+
+/** The one sentence kept on the chat. */
+export function openCodeFailureLine(kind: OpenCodeFailureKind, message: string): string {
+  const own = kind === 'balance' || kind === 'model' ? openCodeOwnWords(message) : ''; // the other sentences already say all of it
+  return OPENCODE_FAILURE.text[kind] + (own ? OPENCODE_FAILURE.says(own) : '');
+}
+
+/** Reads a stored failure back: which kind it is, and its plain sentence. Null for any other text. */
+export function openCodeFailureOf(stored: string | null | undefined): { kind: OpenCodeFailureKind; reason: string } | null {
+  if (!stored) return null;
+  const text = stored.replace(/^(?:Start|Resume|Send) failed:\s*/, '');
+  const hit = (Object.entries(OPENCODE_FAILURE.text) as Array<[OpenCodeFailureKind, string]>).find(([, t]) => text.startsWith(t));
+  return hit ? { kind: hit[0], reason: hit[1] } : null;
+}
+
+export const openCodeFailurePasses = (stored: string | null | undefined): boolean => { const f = openCodeFailureOf(stored); return f !== null && OPENCODE_FAILURE.passing.includes(f.kind); };
+
 /** IDX-926: the stop reason the host stored, split into a plain line and the CLI's own words (when they add something). */
 export function describeStopError(raw: string, opts: { gatewayHost?: string | undefined } = {}): { reason: string; detail: string | null; status: number | null; command: string | null } {
   const text = raw.trim().replace(/^(Start|Resume|Send) failed:\s*/, '');
+  const named = openCodeFailureOf(text); // IDX-1906: one of OpenCode's own plain sentences, with the provider's words behind Details
+  if (named) return { reason: named.reason, detail: text === named.reason ? null : text, status: null, command: null };
   const api = /API Error:?\s*(\d{3})\b/i.exec(text);
   const status = api ? Number(api[1]) : null;
   const known = status !== null ? STOP_ERROR.statuses[status] : undefined;
@@ -10974,6 +11099,7 @@ export function describeStopError(raw: string, opts: { gatewayHost?: string | un
 const RETRYABLE_STOP_STATUS = new Set<number>([408, 429, 500, 502, 503, 504, 529]);
 
 export function stopIsRetryable(raw: string): boolean {
+  if (openCodeFailureOf(raw)) return openCodeFailurePasses(raw);
   const { status } = describeStopError(raw);
   if (status !== null && RETRYABLE_STOP_STATUS.has(status)) return true;
   return STOP_ERROR.networkPattern.test(raw) || STOP_ERROR.serverDownPattern.test(raw);
@@ -11335,9 +11461,6 @@ export const CONNECTIONS = {
     unread: 'Connections could not be read.',
     noAccounts: 'No accounts yet.',
     noProjects: 'No projects yet.',
-    noServers: 'No connections saved in this project.',
-    /** IDX-1327: the projects with nothing saved are one row, not a row each (thirty projects made thirty identical rows). */
-    noServersIn: (n: number) => (n === 1 ? '1 project has no saved connections' : `${n} projects have no saved connections`),
     notReported: 'Not reported',
     notChecked: 'Not checked yet',
     oldCheck: 'Last check is old',
@@ -11503,6 +11626,20 @@ export const HISTORY = {
   skeletonDelayMs: 150,
   /** Copy-transcript fetches the not-yet-loaded history in pages this big (host max is 1000). */
   exportPageSize: 1000,
+  /**
+   * IDX-1901: a chat nobody is looking at gives its older rows back; scrolling up reads them again, as for any chat just opened. Never a chat
+   * that works, waits on the person, holds an unsent or queued message, or is open in a column (`store/trimHistory.ts` has the whole rule).
+   */
+  trim: {
+    /** How often a window looks. */
+    checkMs: 60_000,
+    /** Off screen and quiet for this long before anything is dropped. */
+    awayMs: 10 * 60_000,
+    /** The newest pages that always stay. */
+    keepPages: 2,
+    /** The cut moves back to the start of its turn, and to the last row the person saw, when that is within this many pages. */
+    reachPages: 5,
+  },
 } as const;
 
 /**
@@ -14696,8 +14833,8 @@ export const USAGE_ACTIVITY = {
     { id: 'chat', label: 'Chat' }, { id: 'cli', label: 'Agent' }, { id: 'account', label: 'Account' }, { id: 'project', label: 'Project' }, { id: 'model', label: 'Model' }, { id: 'work', label: 'Thread of work' },
   ] as const,
   defaultGroup: 'account' as 'chat' | 'cli' | 'account' | 'project' | 'model' | 'work',
-  ranges: [{ id: 'today', label: 'Today', days: 1 }, { id: 'week', label: '7 days', days: 7 }, { id: 'month', label: '30 days', days: 30 }, { id: 'thisMonth', label: 'This month', days: 0 }, { id: 'all', label: 'All time', days: 0 }, { id: 'lifetime', label: 'Lifetime', days: 0 }, { id: 'custom', label: 'Custom', days: 0 }] as const,
-  defaultRange: 'week' as 'today' | 'week' | 'month' | 'thisMonth' | 'all' | 'lifetime' | 'custom',
+  ranges: [{ id: 'today', label: 'Today', days: 1 }, { id: 'week', label: '7 days', days: 7 }, { id: 'month', label: '30 days', days: 30 }, { id: 'thisMonth', label: 'This month', days: 0 }, { id: 'all', label: 'All time', days: 0 }, { id: 'custom', label: 'Custom', days: 0 }] as const,
+  defaultRange: 'week' as 'today' | 'week' | 'month' | 'thisMonth' | 'all' | 'custom',
   /** "Long turns" means a single turn at least this long. */
   longTurnMinutes: 5,
   longTurnMs: 5 * 60 * 1000,
@@ -15583,7 +15720,7 @@ export const CHAT_WIDTH = {
   legacy: { normal: 'auto', narrow: 'standard', medium: 'standard' } as Readonly<Record<string, ChatWidthId>>,
   /** Auto is Wide from this window width (real px) up. */
   autoWideFrom: 1600,
-  /** Auto: the column (gutters included) is clamp(autoMin, autoShare% of the chat region, autoMax); Wide goes up to wideMax; a paragraph keeps proseChars characters per line. */
+  /** Auto (ticket 1899): the column is one line of answer text (autoMaxLineChars); a table or code block that needs more grows right to clamp(autoMin, autoShare% of the chat region, autoMax). Wide's column is that clamp up to wideMax, with paragraphs of proseChars characters. */
   autoMin: 820,
   autoShare: 62,
   autoMax: 1200,
@@ -15765,8 +15902,6 @@ export const DETAILS = {
   tabNameMaxChars: 18,
   /** IDX-1338: letters kept before the extension when a tab name is cut ("…fb.png"). */
   tabNameTailChars: 2,
-  /** IDX-1338: the file name at the end of a file's path line is cut in the middle past this many characters (the folder part shortens first). */
-  pathNameMaxChars: 40,
   /** Items kept in a chat's back / forward history (the oldest is dropped first). */
   historyMax: 30,
   /** The Details panel never docks narrower than this (px, after Display size zoom). */
@@ -15848,7 +15983,7 @@ export const DETAILS = {
     todos: { title: 'To-do', progress: (done: number, total: number) => `${done} of ${total} done`, empty: 'The agent has not made a checklist yet.', latest: 'Latest list', inProgress: 'In progress' },
     diff: { title: 'Changes', file: 'File', tooLarge: 'This change is too large to compare line by line. Open the file instead.', newFile: 'New file', openEditor: 'Open in editor', copyPath: 'Copy path' },
   },
-  /** ticket 263-266: file previews. */
+  /** ticket 263-266: file previews (the viewer around them: config-viewer.ts). */
   file: {
     /** The CSV table shows this many rows (sticky header, sortable); the count says how many there are. */
     csvMaxRows: 1000,
@@ -15858,14 +15993,10 @@ export const DETAILS = {
     notebookOutputLines: 40,
     /** A string value in the JSON tree is cut to this many characters (the rest opens on click). */
     jsonStringMax: 160,
-    /** Zoom steps of the image viewer (percent); Fit is the default. */
-    zoomSteps: [25, 50, 100, 200, 400] as readonly number[],
     copy: {
-      preview: 'Preview', source: 'Source', raw: 'Raw', changes: 'Changes',
-      openEditor: 'Open in editor', reveal: 'Reveal in Finder', copyPath: 'Copy path', openBrowser: 'Open in Browser tab',
-      gone: 'This file is no longer there', goneHint: 'It was moved or deleted after Claude wrote it.',
+      openEditor: 'Open in editor', reveal: 'Reveal in Finder', copyPath: 'Copy path',
       outside: 'This file is outside the project', outsideHint: 'The preview reads files inside the project folder. Use Open in Browser tab to view it, or open it in your editor.',
-      binary: 'No preview for this file type', tooLarge: (kb: number) => `Too large to preview (${kb.toLocaleString('en-US')} KB). Open it in your editor instead.`,
+      tooLarge: (kb: number) => `Too large to preview (${kb.toLocaleString('en-US')} KB). Open it in your editor instead.`,
       noChanges: 'No edits to this file in the loaded chat.',
       editOf: (n: number, total: number) => `Edit ${n} of ${total}`,
       newFile: 'Created in this chat',
@@ -15883,18 +16014,13 @@ export const DETAILS = {
       notebookNote: 'Read only. Nothing in a notebook is run.',
       notebookSkipped: (mime: string) => `Output not shown (${mime})`,
       notebookCells: (n: number) => `${n.toLocaleString('en-US')} ${n === 1 ? 'cell' : 'cells'}`,
-      htmlNote: 'Scripts are off in this preview. Use Open in Browser tab to see the page run.',
       imageAlt: (name: string) => `Preview of ${name}`,
-      fit: 'Fit', zoomIn: 'Zoom in', zoomOut: 'Zoom out', actual: 'Actual size',
-      /** ticket 1247: a click on the picture switches between Fit and its actual size. */
-      clickToZoom: 'Click to see it at actual size', clickToFit: 'Click to fit it in the panel',
       /** ticket 1247: a file the panel cannot show (a PDF, an archive, a design file, a video format the app cannot play): what it is, and ways to open it. Nothing opens by itself. */
       noPreviewTitle: 'No preview for this file',
       noPreviewWhy: (kind: string) => `${kind} files are not shown inside the app. Open it in the app your Mac uses for it.`,
+      cannotShow: 'This picture did not open here. Open it in the app your Mac uses for it.',
       cannotPlay: 'This file did not play here. Open it in the app your Mac uses for it.',
       openWithDefault: 'Open in default app',
-      /** ticket 1247 r2: the one menu of ways to open a file, its first row, and the code view's line-wrap switch. */
-      openIn: 'Open in…', defaultApp: 'Default app', wrap: 'Wrap long lines',
       firstPage: (name: string) => `First page of ${name}`,
       firstPageTitle: 'First page only',
       firstPageWhy: 'The app shows the first page of a PDF. Open it to read all of it.',
@@ -15902,9 +16028,6 @@ export const DETAILS = {
       openPdf: 'Open in your PDF app',
       /** Ticket 1788: a picture being converted (HEIC and the like). */
       converting: 'Preparing the picture…',
-      /** The facts line of a file that is not text and has no preview of its own. */
-      fileKind: 'File',
-      previewTitle: (name: string) => `Preview ${name}`,
     },
   },
   /** ticket 261: the viewer reads this much of one output (the chat's own copy is kept whole in the transcript). */
@@ -16411,6 +16534,9 @@ export const WORKING_RULES = {
   intro: 'Short notes sent with every chat. The assistant can ignore them. They are a reminder, not a lock.',
   masterLabel: 'Send working rules to chats',
   masterHelp: 'Off sends nothing. Applies to chats started or first messaged after the change.',
+  /** The one row the rules sit behind, and what it says while closed. */
+  eachRule: 'Each working rule',
+  rulesOn: (on: number, all: number): string => `${on} of ${all} on`,
   ruleOnLabel: 'On',
   editLabel: 'Edit text',
   resetRule: 'Reset to default',
@@ -16949,13 +17075,13 @@ export const MODEL_SWITCHER = {
   recentAcross: 3,
   /** Ticket 1379 (owner: "too big… looking odd"): the picker is a menu, not a panel. One column; its width follows its longest row between
    * `menuMinPx` and `menuMaxPx`; it is at most `menuMaxHeightPx` tall and never more than `menuMaxVh` of the window; the list scrolls inside. */
-  menuMinPx: 440,
+  menuMinPx: 400,
   menuMaxPx: 640,
   /** The height when the room beside the chip is unknown; otherwise the menu takes that room (the search and the effort line stay, the list scrolls), at most `menuMaxVh` of the window, never under the floor of the chrome plus a few rows. */
   menuMaxHeightPx: 440,
   menuMaxVh: 70,
   /** Ticket 1388: the menu never changes size while it is open: one width (between the two above) and one height, fixed when it opens. */
-  menuWidthPx: 480,
+  menuWidthPx: 400,
   /** Space the search, the agent chips and the padding take above the list. */
   menuChromePx: 84,
   /** The effort row under the list: always there, always this tall (ticket 1388). */
@@ -18113,6 +18239,13 @@ export const LABS = {
       since: '0.1.103', ships: 'on', limited: { kind: 'projects' },
     },
     {
+      // ticket 1903: WORK_COLUMN.labId (config-work-column.ts). A layout wave that ships On with its way back.
+      id: 'ui.work-column', name: 'Work column',
+      what: 'The sidebar leads with what needs you, the finished results you have not looked at and what runs now, and a bar above the message box goes from one result to the next. Off brings the one "chats need you" line back.',
+      writes: 'Writes nothing. It only changes what is drawn.',
+      since: '0.1.103', ships: 'on', limited: { kind: 'projects' },
+    },
+    {
       // ticket 1877: CALM_SCREEN.labId (config-calm-screen.ts; a test keeps them equal). A layout wave that ships On with its way back.
       id: 'ui.calm-screen', name: 'Calmer screen',
       what: 'One line per finished reply, a summary card beside the chat, titles-first sidebar and a smaller message box. Off brings the old screen back.',
@@ -18202,6 +18335,13 @@ export const LABS = {
       since: '0.1.93', ships: 'off', limited: { kind: 'projects' },
     },
     {
+      // IDX-1838: ENGINE_STAYS.labId (config-engine.ts). It leaves a process running after the app closes and copies the app into the data folder, so it ships Off.
+      id: 'engine.stays', name: 'Agents keep working through a restart',
+      what: `When ${PRODUCT_NAME} restarts or a Nightly update installs, the chats that are working keep going and the reopened app picks them up. Quitting while chats work also offers to keep them working. A build that cannot talk to the running one waits for the chats, as before. Takes effect the next time ${PRODUCT_NAME} starts.`,
+      writes: 'Keeps one copy of the app per build in the data folder (engine) and removes it when nothing uses it. What the chats run on stays open after the app closes, and ends by itself soon after the last work is done.',
+      since: '0.1.98', ships: 'off', limited: { kind: 'projects' },
+    },
+    {
       // IDX-1540: starts Claude Code with an experimental mode switched on in its terminal. Ships Off like every experimental row.
       id: CODE_MODE.labId, name: 'Code Mode (experimental, Claude Code)',
       what: 'Claude writes one script that makes its tool calls. Fewer round trips on tool-heavy work. May change or be removed by Claude Code.',
@@ -18239,6 +18379,7 @@ export const LABS = {
       'chats.memory-vectors': 'Re-ranks project-memory search with a small local hash.',
       'desktop.browser': 'Opens a chat page in a browser on the phone address.',
       'phone.keep-awake': 'Keeps the Mac awake on the power adapter so the phone can reach it.',
+      'engine.stays': 'Working chats keep going while the app restarts or updates.',
       'claude.code-mode': 'Starts Claude terminal chats in Claude Code\'s experimental Code Mode.',
     } as Readonly<Record<string, string>>,
     empty: 'No Labs features yet. A feature that needs a switch appears here in the release that adds it.',

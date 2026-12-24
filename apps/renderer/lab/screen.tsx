@@ -656,9 +656,9 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
     ...(masterFind ? { live: { w2: true } } : {}),
     attention: [...(masterDigest ? [{ sessionId: 'w3', projectId: 'p1', kind: 'question', since: now - 90_000 }] as never : masterScene && !masterFind ? [{ sessionId: 'w3', projectId: 'p1', kind: 'permission', since: now - 120_000 }, { sessionId: 'w4', projectId: 'p1', kind: 'question', since: now - 200_000 }] as never : []), ...(deckAttention ?? (sidebar ? sidebarAttention as never : permission ? [{ sessionId: 's1', projectId: 'p1', kind: 'permission', since: permission.ts }] as never : groups.attention as never)), ...(demo?.attention ?? [])] as never,
     sidebarOpen: scene !== 'sidebar-hidden',
-    view: SETTINGS.has(scene) ? 'settings' : scene === 'remove' || scene === 'all-chats' || scene === 'all-chats-saved' ? 'projects' : scene === 'quiet' || scene === 'inbox-approval' ? 'home' : 'chat',
+    view: SETTINGS.has(scene) ? 'settings' : scene === 'all-chats' || scene === 'all-chats-saved' ? 'chats' : scene === 'remove' ? 'projects' : scene === 'quiet' || scene === 'inbox-approval' ? 'home' : 'chat',
     settingsSection: scene === 'appearance' ? 'appearance' : scene === 'labs' ? 'labs' : scene === 'picker-settings' || scene === 'off-accounts' ? 'profiles' : scene === 'missing-capabilities' || scene === 'off-capabilities' ? 'profiles' : 'general',
-    projectsTab: scene === 'all-chats' ? 'idx' as const : scene === 'all-chats-saved' ? 'past' as const : 'projects' as const,
+    projectsTab: 'projects' as const, chatsStartFilter: scene === 'all-chats-saved' ? 'outside' as const : null,
     rightPanel: panes ? { open: true, tab: scene === 'panes-opened-empty' || scene === 'panes-opened-only' ? 'details' as const : isAgentsScene(scene) && !isInfoScene(scene) ? 'agents' as const : 'info' as const } : scene === 'turn-empty' || scene === 'changes' || scene === 'changes-one' ? { open: true, tab: 'diff' as const } : scene === 'reports' || scene === 'reports-empty' ? { open: true, tab: 'reports' as const } : { open: scene === 'files-code' || scene === 'files-binary', tab: 'files' as const },
     draft: scene === 'bypass'
       ? { model: null, mode: 'bypass', profileId: 'personal' }
@@ -695,10 +695,10 @@ export function LabScreen({ scene }: { scene: LabScene }): ReactNode {
         useInAppGuide.setState({ open: scene === 'guide' });
       } else {
         boot.store.setState({
-          view: SETTINGS.has(scene) ? 'settings' : scene === 'remove' || scene === 'all-chats' || scene === 'all-chats-saved' ? 'projects' : scene === 'quiet' || scene === 'inbox-approval' ? 'home' : 'chat',
+          view: SETTINGS.has(scene) ? 'settings' : scene === 'all-chats' || scene === 'all-chats-saved' ? 'chats' : scene === 'remove' ? 'projects' : scene === 'quiet' || scene === 'inbox-approval' ? 'home' : 'chat',
           settingsSection: scene === 'appearance' ? 'appearance' : scene === 'labs' ? 'labs' : scene === 'picker-settings' || scene === 'off-accounts' ? 'profiles' : scene === 'missing-capabilities' || scene === 'off-capabilities' ? 'profiles' : 'general',
           activeProjectId: scene === 'all-chats' || scene === 'all-chats-saved' ? null : 'p1',
-          projectsTab: scene === 'all-chats' ? 'idx' as const : scene === 'all-chats-saved' ? 'past' as const : 'projects' as const,
+          projectsTab: 'projects' as const, chatsStartFilter: scene === 'all-chats-saved' ? 'outside' as const : null,
           rightPanel: scene.startsWith('panes-') ? { open: true, tab: scene === 'panes-opened-empty' || scene === 'panes-opened-only' ? 'details' as const : isAgentsScene(scene) && !isInfoScene(scene) ? 'agents' as const : 'info' as const } : scene === 'turn-empty' || scene === 'changes' || scene === 'changes-one' ? { open: true, tab: 'diff' as const } : scene === 'reports' || scene === 'reports-empty' ? { open: true, tab: 'reports' as const } : scene === 'files-code' || scene === 'files-binary' ? { open: true, tab: 'files' as const } : boot.store.getState().rightPanel,
           ...(scene === 'bypass' ? { draft: { ...boot.store.getState().draft, model: null, mode: 'bypass' as const, profileId: 'personal' } } : {}),
           ...(scene.startsWith('panes-groups-') ? { columns: boot.store.getState().columns.p1 ? boot.store.getState().columns : { p1: groupFixture(scene, Date.now()).columns! }, activeSessionByProject: { p1: groupFixture(scene, Date.now()).columns!.slots[groupFixture(scene, Date.now()).columns!.focus] ?? 's1' } } : {}),
@@ -985,8 +985,8 @@ function groupLayouts(scene: LabScene): Record<string, PaneLayout> {
   return out;
 }
 
-/** ticket 1600: the chat column's five tabs, one scene each (the helpers, their jobs and files, the context and the tool servers of the Agents scenes). */
-const INFO_SCENE_TAB = { 'panes-info-work': 'work', 'panes-info-work-detail': 'work', 'panes-info-outputs': 'outputs', 'panes-info-usage': 'usage', 'panes-info-context': 'context', 'panes-info-tools': 'tools' } as const;
+/** ticket 1600: the chat column's tabs, one scene each (the helpers, their jobs and files, the context and the tool servers of the Agents scenes). */
+const INFO_SCENE_TAB = { 'panes-info-work': 'work', 'panes-info-work-detail': 'work', 'panes-info-outputs': 'overview', 'panes-info-usage': 'usage', 'panes-info-context': 'context', 'panes-info-tools': 'context' } as const;
 const isInfoScene = (scene: LabScene): scene is keyof typeof INFO_SCENE_TAB => scene in INFO_SCENE_TAB;
 const isAgentsScene = (scene: LabScene): boolean => scene === 'panes-agents' || scene === 'panes-agents-run' || isInfoScene(scene);
 

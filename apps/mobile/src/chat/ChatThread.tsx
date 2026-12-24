@@ -1,0 +1,577 @@
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react';
+import { FlatList, Keyboard, StyleSheet, useWindowDimensions, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
+import { chatRows, pxFromEnd, repairReplays, sticksToEnd, threadItems, toolCardsOf, type ChatRow, type ChatState, type Connection, type OutgoingMessage, type ThreadItem } from '@idx/phone-core';
+import { PHONE_CHAT } from '@idx/protocol/config-phone-chat';
+import { PHONE_WORK } from '@idx/protocol/config-phone-work';
+import { PHONE_WEB } from '@idx/protocol/config-phone-web';
+import type { ChatResult, Message, Permission } from '@idx/protocol/schemas';
+import { openAnswer, useAnswer } from '../answer';
+import type { ChatLoad } from '../chatLoad';
+import { draftOf, setDraft } from '../drafts';
+import { decisionScroll } from '../screens/decisionScroll';
+import { sendMessage, useOutgoing } from '../sender';
+import { useApp } from '../store';
+import { HIT, MAX_SCALE, SPACE, TYPE } from '../theme';
+import { reportMeasure } from '../truncation';
+import { EmptyState, Loader, Skeleton, TextButton } from '../kit';
+import { echoesStopError } from '@idx/protocol/config';
+import { failReason, s } from '../ui';
+import { Approval } from './Approval';
+import { OutgoingRow, PausedCtx, QueuedRows, RunFailed, ThreadRow, useLater, type PausedActions } from './ChatRows';
+import { JumpNew } from './JumpNew';
+import { Verdict } from './Verdict';
+import { WalkBar } from './WalkBar';
+
+const C = PHONE_CHAT;
+type UserItem = Extract<ThreadItem, { kind: 'user' }>;
+const NO_MESSAGES: readonly Message[] = [];
+const NO_STREAMS: Readonly<Record<string, string>> = {};
+/** The first row on screen stays where it is when rows come in above it (older messages, the rest of a chat that opened at its end). */
+const KEEP_PLACE = { minIndexForVisible: 0 } as const;
+
+/** Rows mounted per batch while scrolling, the gap between batches (ms), and the list window in screens. */
+const LIST_BATCH = 6;
+const LIST_BATCH_MS = 32;
+const LIST_WINDOW = 7;
+
+/** A row of the list: the thread's own, and the verdict card at the start of the last answer. */
+type Drawn = ChatRow | { key: 'verdict'; kind: 'verdict' };
+const VERDICT: Drawn = { key: 'verdict', kind: 'verdict' };
+
+/** Room under the last row. */
+const PAD_END = SPACE.xl;
+
+/**
+ * A result opens with his request just under the title row: this much of the room above it belongs to the row before (there only once the older rows have
+ * joined). Not a scroll: one that crosses with the older rows joining would leave him at the start of the chat.
+ */
+const ASK_TOP = SPACE.lg + SPACE.xs;
+
+/** Text put into the message box after what is there. */
+export function addToDraft(id: string, text: string): void {
+  const cur = draftOf(id);
+  setDraft(id, cur.trim() ? `${cur.trimEnd()}\n${text}` : text);
+}
+
+/**
+ * Ticket 1899: the chat as the thread draws it. A new message, a request or the first load shows at once; text that is still being written shows at
+ * most every `streamPaintMs`, however often the Mac sends it.
+ */
+export function usePacedChat(id: string): ChatState | undefined {
+  const [chat, setChat] = useState(() => useApp.getState().chats[id]);
+  useEffect(() => {
+    let shown = useApp.getState().chats[id];
+    let at = 0;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    setChat(shown);
+    const show = () => {
+      if (timer) clearTimeout(timer);
+      timer = null;
+      at = Date.now();
+      shown = useApp.getState().chats[id];
+      setChat(shown);
+    };
+    const off = useApp.subscribe(() => {
+      const next = useApp.getState().chats[id];
+      if (next === shown) return;
+      const now = !shown || !next || next.messages.length !== shown.messages.length || next.messages.at(-1)?.id !== shown.messages.at(-1)?.id
+        || next.pending !== shown.pending || next.loaded !== shown.loaded || Object.keys(next.streaming).length < Object.keys(shown.streaming).length;
+      if (now) show();
+      else if (!timer) timer = setTimeout(show, Math.max(0, C.streamPaintMs - (Date.now() - at)));
+    });
+    return () => { off(); if (timer) clearTimeout(timer); };
+  }, [id]);
+  return chat;
+}
+
+export interface ChatThreadProps {
+  id: string; conn: Connection; load: ChatLoad; online: boolean; working: boolean; stopping: boolean;
+  /** The run ended in an error and nothing runs now. */ failed: boolean; retrying: boolean;
+  onRetry: () => void; onAskFix: () => void; onStop: () => void;
+  /** The request that waits, and how many more. */ first: Permission | undefined; more: number; keyboardUp: boolean;
+  /** The last finished answer, and whether the Mac was asked for it yet. */ result: ChatResult | null; resultRead: boolean;
+  /** Opened as a finished result: it starts at his request, not at its end. */ asResult: boolean;
+  /** The page stands still: older rows may be drawn now. */ settled: boolean;
+  /** Drawn over the end of the thread (a short note). */ over?: ReactNode;
+  onError: (raw: string | null) => void;
+  /** Edit of a message that did not go: its words and pictures go back to the message box. */ onEditOutgoing: (m: OutgoingMessage) => void;
+}
+
+/**
+ * The messages of a chat, newest at the end, and the one bar under them. It opens AT its end (its newest rows are drawn first, hidden until the scroll stands
+ * there); a finished result opens at his request, with the verdict card and the start of the answer under it (ticket 1904). It follows new
+ * text only while the reader is at the end, asks for older messages before the top is reached, and draws only the rows that changed.
+ */
+export const ChatThread = memo(function ChatThread({ id, conn, load, online, working, stopping, failed, retrying, onRetry, onAskFix, onStop, first, more, keyboardUp, result, resultRead, asResult, settled, over, onError, onEditOutgoing }: ChatThreadProps) {
+  const chat = usePacedChat(id);
+  const outgoing = useOutgoing(id);
+  const raw = chat?.messages ?? NO_MESSAGES;
+  const messages = useMemo(() => repairReplays(raw).messages, [raw]);
+  const cards = useMemo(() => toolCardsOf(messages), [messages]);
+  const streaming = chat?.streaming ?? NO_STREAMS;
+  const items = useMemo(() => threadItems(messages, cards, [], false), [messages, cards]);
+  const before = useRef<ReadonlyMap<string, ChatRow>>(new Map());
+  const asks = first !== undefined;
+  // Some agents write the raw error as their last words: the failed line says it plainly, once.
+  const stopRaw = useApp((x) => (failed ? x.sessions[id]?.lastError : undefined)) ?? '';
+  const { rows, live, failedWith } = useMemo(() => {
+    const partial = new Set(messages.flatMap((m) => (m.partial ? [m.id] : [])));
+    const next = chatRows(items, { streams: Object.entries(streaming).map(([key, text]) => ({ id: key, text })), partial, working, asks, prev: before.current });
+    before.current = new Map(next.rows.map((r) => [r.key, r]));
+    const end = next.rows.at(-1);
+    const raw = failed && end?.kind === 'prose' && (RAW_ERROR.test(end.text) || (stopRaw !== '' && echoesStopError(end.text, stopRaw))) ? end.text : null;
+    return { ...next, rows: (raw === null ? next.rows : next.rows.slice(0, -1)).map(plainRow), failedWith: raw };
+  }, [items, messages, streaming, working, asks, failed, stopRaw]);
+
+  // A message of mine whose row has arrived is that row now.
+  const arrived = useMemo(() => new Set(messages.flatMap((m) => (m.clientId ? [m.clientId] : []))), [messages]);
+  const mine = useMemo(() => outgoing.items.filter((m) => !arrived.has(m.clientId)), [outgoing.items, arrived]);
+  const drawnMine = useRef(new Set<string>());
+  for (const m of mine) drawnMine.current.add(m.clientId);
+
+  // Rows there when the chat opens, older ones loaded above, and my own messages (their bubble was already on screen) stand at rest; the rest fade in once.
+  const seen = useRef<Set<string> | null>(null);
+  const fresh = useMemo(() => {
+    const was = seen.current;
+    const out = new Set<string>();
+    if (was) {
+      const lastKnown = rows.findLastIndex((r) => was.has(r.key));
+      const own = new Set(messages.flatMap((m) => (m.clientId && drawnMine.current.has(m.clientId) ? [m.id] : [])));
+      rows.forEach((r, i) => { if (i > lastKnown && !own.has(r.key)) out.add(r.key); });
+    }
+    if (rows.length > 0) seen.current = new Set(rows.map((r) => r.key));
+    return out;
+  }, [rows, messages]);
+  const freshNow = useRef(fresh);
+  freshNow.current = fresh;
+
+  // ---- The scroll -------------------------------------------------------------------------------------------------------------
+  const list = useRef<FlatList<Drawn>>(null);
+  const box = useRef({ contentH: 0, viewH: 0, footerH: 0, cardY: 0, cardH: 0, y: 0 });
+  /** At the end: new text moves the thread along. */
+  const stick = useRef(!asResult);
+  /** Set once a finger has moved the thread: before that, an onScroll at the top must not let go of the end. */
+  const dragged = useRef(false);
+  /** IDX-1690: a finger drags the thread or its glide runs: nothing else scrolls it meanwhile. */
+  const handling = useRef(false);
+  const [away, setAway] = useState(false);
+  const [news, setNews] = useState(false);
+  const [landed, setLanded] = useState(false);
+  // The newest rows first; the older ones join above them once the chat stands at its end.
+  const whole = landed && settled;
+  // The last answer is judged at its start: the verdict card stands under his last request, and the turn's own summary line and files are not said again.
+  const askAt = rows.findLastIndex((r) => r.kind === 'user' && !r.item.paused);
+  const askKey = rows[askAt]?.key;
+  const still = !working && !first && rows.length > 0;
+  const verdict = useMemo(() => {
+    if (!result) return null;
+    // Only the result of THIS turn: a run that ended without an answer, or an answer not read yet, says nothing.
+    const from = askKey === undefined ? 0 : messages.findIndex((m) => m.id === askKey) + 1;
+    return messages.some((m, i) => i >= from && (m.id === result.replyId || m.id === result.summaryId)) ? result : null;
+  }, [result, messages, askKey]);
+  const drawn = useMemo((): readonly Drawn[] => {
+    if (!still) return rows;
+    const end = rows.at(-1);
+    return [...rows.slice(0, askAt + 1), VERDICT, ...rows.slice(askAt + 1, end?.kind === 'summary' ? -1 : undefined)];
+  }, [rows, still, askAt]);
+  const atAsk = asResult && askAt >= 0 && still;
+  const data = useMemo(() => (whole ? drawn : atAsk ? drawn.slice(askAt) : drawn.slice(-C.openRows)), [drawn, whole, atAsk, askAt]);
+
+  // IDX-1343: the list's own scrollToEnd uses a cached content length, which misses a footer that grew after it was counted. The native scroll view
+  // scrolls to its real end.
+  const toEnd = useCallback((animated: boolean) => {
+    const native = list.current?.getNativeScrollRef() as { scrollToEnd?: (o: { animated: boolean }) => void } | null | undefined;
+    if (native?.scrollToEnd) native.scrollToEnd({ animated });
+    else list.current?.scrollToEnd({ animated });
+  }, []);
+  /** With the keyboard up the thread is short: that is no reason to leave its end. */
+  const keyboardNow = useRef(keyboardUp);
+  keyboardNow.current = keyboardUp;
+  const goToEnd = useCallback((animated: boolean) => { stick.current = true; setAway(false); setNews(false); toEnd(animated); }, [toEnd]);
+
+  // A request that arrives is the last thing in the thread. When all of it fits, the end shows it; when it does not, its TOP is shown (risk, title,
+  // question), never only its buttons.
+  const firstId = first?.id;
+  const firstNow = useRef(firstId);
+  firstNow.current = firstId;
+  const shownFor = useRef<string | undefined>(undefined);
+  /** The request is above or below what he sees: the bar over the message box stands for it. */
+  const [gone, setGone] = useState(false);
+  const look = useCallback(() => {
+    const b = box.current;
+    if (!firstNow.current || !b.cardH || !b.viewH) { setGone(false); return; }
+    const top = b.contentH - PAD_END - b.footerH + b.cardY;
+    setGone(top > b.y + b.viewH - HIT || top + b.cardH < b.y + HIT);
+  }, []);
+  const showDecision = useCallback(() => {
+    const b = box.current;
+    if (!firstNow.current || !b.cardH || !b.viewH) return;
+    // A reader further up stays where they are; the button says there is something new.
+    if (dragged.current && !stick.current) { shownFor.current = firstNow.current; setNews(true); return; }
+    const to = decisionScroll({ ...b, padBottom: SPACE.lg, margin: SPACE.md });
+    stick.current = to.kind === 'end';
+    if (to.kind === 'end') toEnd(false);
+    else list.current?.scrollToOffset({ offset: to.y, animated: false });
+    shownFor.current = firstNow.current;
+  }, [toEnd]);
+  useEffect(() => {
+    if (!firstId) { shownFor.current = undefined; box.current.cardH = 0; look(); return undefined; }
+    const t = setTimeout(showDecision, 120);
+    return () => clearTimeout(t);
+  }, [firstId, showDecision, look]);
+
+  const frame = useRef<ReturnType<typeof requestAnimationFrame> | null>(null);
+  useEffect(() => () => { if (frame.current !== null) cancelAnimationFrame(frame.current); }, []);
+  const follow = useCallback(() => {
+    if (firstNow.current && shownFor.current !== firstNow.current) { showDecision(); return; }
+    if (handling.current || !stick.current) return;
+    toEnd(false);
+    // Rows and the footer may still grow in this pass; one more scroll a frame after the last layout stands at the true end.
+    if (frame.current !== null) cancelAnimationFrame(frame.current);
+    frame.current = requestAnimationFrame(() => { frame.current = null; if (stick.current && !handling.current) toEnd(false); });
+  }, [showDecision, toEnd]);
+
+  /** Review on the bar: the Answer sheet, or, where there is none, the request itself brought back into view. */
+  const review = useCallback(() => {
+    Keyboard.dismiss();
+    openAnswer(id);
+    if (useAnswer.getState().chatId === id) return;
+    dragged.current = false;
+    showDecision();
+  }, [id, showDecision]);
+
+  // Open: hidden until the end (or his request) is on screen, then the older rows.
+  const landing = useRef(false);
+  // A result waits (never longer than `landMaxMs`) for the Mac's rows and its verdict, so the first look is the right one.
+  const ready = resultRead && load.state !== 'cached' && load.state !== 'loading';
+  const opening = useRef({ atAsk, ready, rows: 0 });
+  opening.current = { atAsk, ready, rows: data.length };
+  /** A result that fitted the screen, so it stands at its end. The bar, a card or a late row may still take that room: then his request comes first after all. */
+  const fitted = useRef(false);
+  const askIndex = useRef(0);
+  askIndex.current = whole ? askAt : 0;
+  const askFirst = useCallback((): boolean => {
+    const b = box.current;
+    if (!fitted.current || dragged.current || !opening.current.atAsk || b.contentH <= b.viewH || askIndex.current < 0) return false;
+    fitted.current = false;
+    stick.current = false;
+    setAway(true);
+    list.current?.scrollToIndex({ index: askIndex.current, animated: false });
+    return true;
+  }, []);
+  const settle = useCallback(() => {
+    landing.current = true;
+    const b = box.current;
+    if (!stick.current) {
+      // An answer that fits the screen with his request stands at its end like any chat; a longer one starts at the request, and the arrow leads to its end.
+      if (!opening.current.atAsk || (opening.current.rows <= C.openRows && b.contentH <= b.viewH)) { fitted.current = opening.current.atAsk; stick.current = true; follow(); }
+      // Not at the top of the chat, whatever the list says before its first scroll: older messages are not asked for yet.
+      // The list may have moved itself while the card came in above the answer, so it is put at the request.
+      else { list.current?.scrollToOffset({ offset: 0, animated: false }); setAway(true); b.y = b.viewH + 1; }
+    }
+    setLanded(true);
+  }, [follow]);
+  const land = useCallback(() => {
+    // The verdict card is part of the first look at a result: it does not push the answer down a moment later.
+    if (landing.current || (opening.current.atAsk && !opening.current.ready)) return;
+    landing.current = true;
+    requestAnimationFrame(() => { follow(); requestAnimationFrame(settle); });
+  }, [follow, settle]);
+  useEffect(() => { if (ready && box.current.viewH > 0 && box.current.contentH > 0 && before.current.size > 0) land(); }, [ready, land]);
+  // The Mac's rows brought a newer turn after the saved copy was shown, and he has not touched the thread: it opens again at that request.
+  const openedAt = useRef<string | undefined>(undefined);
+  /** He wrote here since it opened: the thread follows his message, it does not open again. */
+  const wrote = useRef(false);
+  useEffect(() => {
+    if (!asResult || !landed || !still || dragged.current || wrote.current) return;
+    if (openedAt.current === undefined) { openedAt.current = askKey; return; }
+    if (openedAt.current === askKey) return;
+    openedAt.current = askKey;
+    stick.current = false;
+    landing.current = false;
+    setLanded(false);
+    list.current?.scrollToOffset({ offset: 0, animated: false });
+  }, [asResult, landed, still, askKey]);
+  const hasRows = rows.length > 0;
+  const hasOther = mine.length > 0 || first !== undefined;
+  useEffect(() => {
+    if (landed || (!hasRows && !hasOther)) return undefined;
+    // Something else is already on screen (my first message): rows that come now must not hide it.
+    if (!hasRows) { stick.current = true; landing.current = true; setLanded(true); return undefined; }
+    const t = setTimeout(settle, C.landMaxMs);
+    return () => clearTimeout(t);
+  }, [landed, hasRows, hasOther, settle]);
+
+  // Something new at the end while the reader is further up.
+  const lastRow = useRef<ChatRow | undefined>(undefined);
+  useEffect(() => {
+    const last = rows.at(-1);
+    if (lastRow.current && last !== lastRow.current && !stick.current) setNews(true);
+    lastRow.current = last;
+  }, [rows]);
+  // My own message always brings me to the end.
+  const newest = mine.at(-1);
+  const newestSeen = useRef(newest?.at ?? 0);
+  useEffect(() => {
+    if (!newest || newest.at <= newestSeen.current) return;
+    newestSeen.current = newest.at;
+    wrote.current = true;
+    fitted.current = false;
+    goToEnd(true);
+  }, [newest, goToEnd]);
+
+  // ---- Older messages -----------------------------------------------------------------------------------------------------------
+  const loadNow = useRef(load);
+  loadNow.current = load;
+  const quietUntil = useRef(0);
+  const older = useCallback(() => {
+    const l = loadNow.current;
+    const b = box.current;
+    if (!l.hasEarlier || l.loadingEarlier || b.viewH === 0 || b.y > b.viewH || Date.now() < quietUntil.current) return;
+    quietUntil.current = Date.now() + C.earlierAgainMs;
+    void l.loadEarlier().then((added) => { if (added) quietUntil.current = 0; }, () => undefined);
+  }, []);
+  useEffect(() => { if (whole && online) older(); }, [whole, online, load.hasEarlier, older]);
+
+  const onScroll = useCallback((e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const n = e.nativeEvent;
+    const contentH = n.contentSize?.height ?? 0;
+    const viewH = n.layoutMeasurement?.height ?? 0;
+    const y = n.contentOffset?.y ?? 0;
+    box.current.y = y;
+    shownY.current = y;
+    look();
+    if (!dragged.current || contentH <= 0) return;
+    const near = sticksToEnd(pxFromEnd(contentH, viewH, y), C.followPx);
+    stick.current = near;
+    setAway(!near);
+    if (near) setNews(false);
+    older();
+  }, [older, look]);
+  /** A tap on the status bar: no finger drags the thread, and the reader has left the end all the same. */
+  const onTop = useCallback(() => { dragged.current = true; stick.current = false; box.current.y = 0; setAway(true); older(); }, [older]);
+  const onLayout = useCallback((e: LayoutChangeEvent) => {
+    // The keyboard, or a taller message box, makes the thread's view smaller: a thread at its end stays at its end, and a request nobody scrolled
+    // away from is placed again by the same rule.
+    const h = e.nativeEvent.layout.height;
+    if (box.current.viewH === h) return;
+    box.current.viewH = h;
+    if (firstNow.current && !dragged.current) showDecision(); else if (keyboardNow.current || !askFirst()) follow();
+    look();
+  }, [showDecision, follow, look, askFirst]);
+  // Older rows join above the request he looks at. The list keeps his place itself, but now and then it first draws the new rows without the old ones and
+  // stands at the start of the chat (measured: about 1 in 5). What is under the request is `tail` high, so its place is known: it is put back there.
+  const joined = useRef<{ tail: number; ours: number } | null>(null);
+  const wholeNow = useRef(whole);
+  wholeNow.current = whole;
+  const shownY = useRef(0);
+  useEffect(() => {
+    if (!whole) return undefined;
+    const t = setTimeout(() => { joined.current = null; }, C.joinMs);
+    return () => clearTimeout(t);
+  }, [whole]);
+  const keepPlace = useCallback((h: number) => {
+    if (!wholeNow.current) { joined.current = opening.current.atAsk && !stick.current ? { tail: h, ours: 0 } : null; return; }
+    // Two frames later the list has said where it stands: only a place it did not move to itself is put back.
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      const j = joined.current;
+      if (!j || stick.current || dragged.current || h <= j.tail || Math.abs(shownY.current - j.ours) > 1) return;
+      j.ours = h - j.tail;
+      list.current?.scrollToOffset({ offset: j.ours, animated: false });
+    }));
+  }, []);
+  const onContentSizeChange = useCallback((_w: number, h: number) => {
+    box.current.contentH = h;
+    keepPlace(h);
+    if (!askFirst()) follow();
+    look();
+    if (box.current.viewH > 0 && before.current.size > 0) land();
+  }, [follow, land, look, keepPlace, askFirst]);
+  const held = useMemo(() => ({
+    onTouchStart: () => { joined.current = null; },
+    onScrollBeginDrag: () => { dragged.current = true; fitted.current = false; handling.current = true; },
+    onScrollEndDrag: () => { handling.current = false; },
+    onMomentumScrollBegin: () => { handling.current = true; },
+    onMomentumScrollEnd: () => { handling.current = false; },
+  }), []);
+
+  // ---- Messages the Mac holds ---------------------------------------------------------------------------------------------------
+  const [dropping, setDropping] = useState(false);
+  const dropBusy = useRef(false);
+  const messagesNow = useRef(messages);
+  messagesNow.current = messages;
+  const drop = useCallback(async (messageId: string): Promise<boolean> => {
+    if (dropBusy.current) return false;
+    dropBusy.current = true;
+    setDropping(true);
+    onError(null);
+    try {
+      // IDX-1828 N12: only a confirmed take-back counts: `cancelled: false` means the agent already read it, so the row stays.
+      const r = await conn.call('session.cancelQueued', { id, messageId }) as { cancelled?: boolean } | undefined;
+      if (r?.cancelled !== true) { onError(PHONE_WEB.copy.alreadySent); return false; }
+      loadNow.current.retry();
+      return true;
+    } catch {
+      onError(PHONE_WEB.copy.queueChangeFailed);
+      return false;
+    } finally {
+      dropBusy.current = false;
+      setDropping(false);
+    }
+  }, [conn, id, onError]);
+  const edit = useCallback((item: UserItem) => { void drop(item.key).then((ok) => { if (ok) addToDraft(id, item.text); }); }, [drop, id]);
+  const remove = useCallback((key: string) => { void drop(key); }, [drop]);
+  const resume = useCallback((keys: readonly string[]) => {
+    if (dropBusy.current) return;
+    dropBusy.current = true;
+    setDropping(true);
+    onError(null);
+    void (async () => {
+      try {
+        for (const key of keys) {
+          const m = messagesNow.current.find((x) => x.id === key);
+          if (!m || m.parts.some((p) => p.type === 'image')) return;
+          const text = m.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n').trim();
+          const input = { text, resume: true, ...(m.clientId ? { clientId: m.clientId } : {}) };
+          await conn.call('session.send', { id, input: input as { text: string } });
+        }
+        loadNow.current.retry();
+      } catch (e) {
+        onError(e instanceof Error ? e.message : String(e));
+      } finally {
+        dropBusy.current = false;
+        setDropping(false);
+      }
+    })();
+  }, [conn, id, onError]);
+  const pausedOn = useMemo<PausedActions>(() => ({ resume, edit, remove }), [resume, edit, remove]);
+  const pausedKeys = useMemo(() => items.flatMap((x) => (x.kind === 'user' && x.paused ? [x.key] : [])), [items]);
+  const off = dropping || !online;
+  const paused = useMemo(() => ({ on: pausedOn, off, keys: pausedKeys }), [pausedOn, off, pausedKeys]);
+  // A waiting message he sent "now" is drawn once, as the one on its way.
+  const waiting = useMemo(() => { const over = new Set(mine.flatMap((m) => (m.replaces ? [m.replaces.id] : []))); return items.filter((x): x is UserItem => x.kind === 'user' && !!x.queued && !x.paused && !over.has(x.key)); }, [items, mine]);
+  const sendNow = useCallback((item: UserItem) => {
+    const m = messagesNow.current.find((x) => x.id === item.key);
+    if (!m) return;
+    onError(null);
+    const r = sendMessage(id, { text: item.text, delivery: 'now', replaces: { id: m.id, ts: m.ts } });
+    if (!r.ok) onError(r.message || null);
+  }, [id, onError]);
+  const { retry, remove: takeBack } = outgoing;
+  const onEditMine = useCallback((clientId: string) => { const m = takeBack(clientId); if (m) onEditOutgoing(m); }, [takeBack, onEditOutgoing]);
+  const onRemoveMine = useCallback((clientId: string) => { takeBack(clientId); }, [takeBack]);
+
+  // A message sent to a resting chat stands above the ones that wait; one sent while the agent works stands under them.
+  const work = useRef({ on: working, at: 0 });
+  if (work.current.on !== working) work.current = { on: working, at: Date.now() };
+  const above = working ? mine.filter((m) => m.at < work.current.at) : mine;
+  const below = working ? mine.filter((m) => m.at >= work.current.at) : [];
+  const bubble = (m: OutgoingMessage) => <OutgoingRow key={m.clientId} m={m} online={online} onRetry={retry} onEdit={onEditMine} onRemove={onRemoveMine} />;
+
+  const { ref: cardRef, onLayout: cardLaid } = useCardGap();
+  const footer = (
+    <View onLayout={(e) => { box.current.footerH = e.nativeEvent.layout.height; }}>
+      {above.map(bubble)}
+      <QueuedRows items={waiting} off={off} onNow={working ? sendNow : undefined} onEdit={edit} onRemove={remove} />
+      {below.map(bubble)}
+      {failed && mine.length === 0 ? <RunFailed why={failReason(failedWith ?? stopRaw)} onRetry={onRetry} onAskFix={onAskFix} busy={retrying} /> : null}
+      {first ? (
+          <View ref={cardRef} style={st.request} testID="flow-approval" onLayout={(e) => { box.current.cardY = e.nativeEvent.layout.y; box.current.cardH = e.nativeEvent.layout.height; showDecision(); look(); cardLaid(); }}>
+            <Approval key={first.id} p={first} sessionId={id} conn={conn} more={more} />
+          </View>
+      ) : null}
+    </View>
+  );
+
+  const brief = useMemo(() => rows.slice(askAt + 1).reduce((n, r) => n + (r.kind === 'prose' ? r.text.length : 0), 0) <= PHONE_WORK.verdictBriefChars, [rows, askAt]);
+  const beforeAsk = rows[askAt - 1]?.key;
+  const renderItem = useCallback(({ item }: { item: Drawn }) => (item.kind === 'verdict' ? <Verdict id={id} conn={conn} result={verdict} brief={brief} />
+    : asResult && item.key === beforeAsk ? <View style={st.beforeAsk}><ThreadRow row={item} fresh={false} /></View>
+    : asResult && item.key === askKey ? <FoldedAsk><ThreadRow row={item} /></FoldedAsk>
+    : <ThreadRow row={item} fresh={freshNow.current.has(item.key)} />), [id, conn, verdict, brief, asResult, askKey, beforeAsk]);
+  const nothing = !hasRows && !hasOther;
+  const slow = useLater(nothing && load.state === 'loading', C.skeleton.afterMs);
+  const bar = <WalkBar id={id} conn={conn} first={first} asking={keyboardUp || (gone && landed)} onReview={review} working={working} stopping={stopping} onStop={onStop} messages={messages} cards={live} />;
+  if (nothing && load.state === 'failed') {
+    return <View style={s.fill}><View style={[s.fill, st.centre]}><EmptyState testID="chat-load-failed" icon="warn" title={C.copy.loadFailed} actionLabel={C.copy.tryAgain} onAction={load.retry} />{over}</View>{bar}</View>;
+  }
+  return (
+    <PausedCtx.Provider value={paused}>
+      <View style={s.fill}><View style={st.clip}>
+        <FlatList ref={list} style={[s.fill, hasRows && !landed ? st.hidden : null]} data={data} keyExtractor={keyOf} renderItem={renderItem} extraData={fresh}
+          ListHeaderComponent={load.hasEarlier && whole ? <View style={st.older}>{load.loadingEarlier ? <Loader testID="chat-older" /> : null}</View> : undefined}
+          ListFooterComponent={footer} contentContainerStyle={st.thread} keyboardDismissMode="interactive" keyboardShouldPersistTaps="handled" testID="chat-thread"
+          maintainVisibleContentPosition={KEEP_PLACE} onScrollToIndexFailed={noop}
+          initialNumToRender={C.openRows} maxToRenderPerBatch={LIST_BATCH} updateCellsBatchingPeriod={LIST_BATCH_MS} windowSize={LIST_WINDOW}
+          {...held} onScrollToTop={onTop} onScroll={onScroll} scrollEventThrottle={32} onLayout={onLayout} onContentSizeChange={onContentSizeChange} />
+        {nothing && slow ? <View style={st.bones} pointerEvents="none"><Skeleton testID="chat-loading" rows={C.skeleton.rows} /></View> : null}
+        <JumpNew visible={away || news} fresh={news} bottom={SPACE.md} onPress={() => goToEnd(true)} />
+        {over}
+      </View>{bar}</View>
+    </PausedCtx.Provider>
+  );
+});
+
+const keyOf = (r: Drawn): string => r.key;
+/** An agent's raw error, written as if it were its answer: "API Error: 500 {...}". */
+const RAW_ERROR = /^API Error: \d{3}\b/;
+const plained = new WeakMap<ChatRow, ChatRow>();
+/** An older one of those reads as its plain sentence. The same row gives the same object, so it is not drawn again. */
+function plainRow(row: ChatRow): ChatRow {
+  if (row.kind !== 'prose' || !RAW_ERROR.test(row.text)) return row;
+  const was = plained.get(row);
+  if (was) return was;
+  const text = failReason(row.text) ?? row.text;
+  const plain = { ...row, text, answer: text };
+  plained.set(row, plain);
+  return plain;
+}
+const noop = (): void => undefined;
+
+/** His request above a result: a long one (a dictated page) shows its start, so the verdict under it is on the first screen. */
+function FoldedAsk({ children }: { children: ReactNode }) {
+  // The row's own room above and the bubble's padding, then whole lines.
+  const max = SPACE.xl + SPACE.xs + SPACE.sm + SPACE.xs / 2 + TYPE.reading.lineHeight! * Math.min(useWindowDimensions().fontScale, MAX_SCALE) * C.askLines;
+  const [tall, setTall] = useState(false);
+  const [all, setAll] = useState(false);
+  return (
+    <View style={st.ask}>
+      {/* `scroll`, not `hidden`: only then is the text inside measured at its full height. It clips the same and does not scroll. */}
+      <View style={all ? null : { maxHeight: max, overflow: 'scroll' }}>
+        <View onLayout={(e) => setTall(e.nativeEvent.layout.height > max)}>{children}</View>
+      </View>
+      {tall && !all ? <TextButton inline align="flex-end" label={PHONE_WEB.copy.changes.showFullMessage} onPress={() => setAll(true)} testID="ask-show-all" /> : null}
+    </View>
+  );
+}
+
+/** IDX-1343 (pictures build only): with the thread at its end, the bottom edge of the request card on the screen. */
+function useCardGap() {
+  const ref = useRef<ComponentRef<typeof View>>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
+  const onLayout = useCallback(() => {
+    if (process.env.EXPO_PUBLIC_PHONE_SHOTS !== '1') return;
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(() => ref.current?.measureInWindow((_x, y, _w, h) => { cardBottom = y + h - SPACE.sm; measured(); }), 1000);
+  }, []);
+  return { ref, onLayout };
+}
+let cardBottom: number | null = null;
+let boxTop: number | null = null;
+const measured = (): void => { if (cardBottom !== null && boxTop !== null) reportMeasure('cardToComposer', boxTop - cardBottom); };
+/** The message box says where its top edge is (pictures build only). */
+export function noteBoxTop(y: number): void { boxTop = y; measured(); }
+
+const st = StyleSheet.create({
+  clip: { flex: 1, overflow: 'hidden' },
+  hidden: { opacity: 0 },
+  ask: { marginTop: -ASK_TOP },
+  beforeAsk: { marginBottom: ASK_TOP },
+  thread: { paddingHorizontal: SPACE.lg, paddingTop: SPACE.xs, paddingBottom: PAD_END },
+  older: { height: HIT, alignItems: 'center', justifyContent: 'center' },
+  bones: { position: 'absolute', top: SPACE.lg, left: SPACE.lg, right: SPACE.lg },
+  centre: { justifyContent: 'center' },
+  /** Full width of the thread, like every other card in it. */
+  request: { marginTop: SPACE.xl, paddingBottom: SPACE.sm },
+});

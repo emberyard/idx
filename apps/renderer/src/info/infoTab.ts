@@ -1,4 +1,4 @@
-import { CHAT_INFO, INFO_TAB_IDS, type InfoTabId } from '#config';
+import { CHAT_INFO, INFO_TAB_IDS, INFO_TABS_LAYOUT, type InfoTabId } from '#config';
 import { create } from 'zustand';
 import { usePrefs, type Prefs } from '../theme/prefs';
 
@@ -13,7 +13,8 @@ export const INFO_TABS = INFO_TAB_IDS;
 const isTab = (v: unknown): v is InfoTab => typeof v === 'string' && (INFO_TAB_IDS as readonly string[]).includes(v);
 
 function read(): InfoTab | null {
-  try { const v = sessionStorage.getItem(CHAT_INFO.tabs.memoryKey); if (isTab(v)) return v; } catch { /* no storage */ }
+  // ticket 1899: Outputs and Tools are parts of Overview and Context now.
+  try { const v = sessionStorage.getItem(CHAT_INFO.tabs.memoryKey); const t = v ? INFO_TABS_LAYOUT.moved[v] ?? v : v; if (isTab(t)) return t; } catch { /* no storage */ }
   return null;
 }
 
@@ -24,6 +25,17 @@ export const useInfoTab = create<{ tab: InfoTab | null; set(tab: InfoTab): void 
     set({ tab });
   },
 }));
+
+/** ticket 1899: the chat whose Overview lists every file it made ("Show all"); one chat at a time, in memory for this window. */
+export const useMadeAll = create<{ chat: string | null; set(chat: string | null): void }>((set) => ({ chat: null, set: (chat) => set({ chat }) }));
+
+/** Open Details at the full list of what a chat made. Asked for by a click, so a hidden Overview comes back. */
+export function openMade(panes: { open(tab: 'info'): void }, chat: string): void {
+  useMadeAll.getState().set(chat);
+  showInfoTab('overview');
+  useInfoTab.getState().set('overview');
+  panes.open('info');
+}
 
 /** Test hook: forget the window's tab. */
 export const resetInfoTab = (): void => { try { sessionStorage.removeItem(CHAT_INFO.tabs.memoryKey); } catch { /* none */ } useInfoTab.setState({ tab: null }); };
@@ -69,6 +81,6 @@ export function hideInfoTab(id: InfoTab): void {
 }
 export function showInfoTab(id: InfoTab): void {
   const { infoTabHidden, update } = usePrefs.getState();
-  update({ infoTabHidden: infoTabHidden.filter((t) => t !== id) });
+  if (infoTabHidden.includes(id)) update({ infoTabHidden: infoTabHidden.filter((t) => t !== id) });
 }
 export const resetInfoTabs = (): void => usePrefs.getState().update({ infoTabOrder: [], infoTabHidden: [] });

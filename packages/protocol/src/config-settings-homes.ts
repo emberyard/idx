@@ -1,3 +1,4 @@
+import { QUICK_ENTRY } from './config-quick-entry.js';
 import { PASSING_RETRY } from './config-passing-retry.js';
 import { LIMIT_CONTINUE } from './config-limit-continue.js';
 
@@ -50,7 +51,7 @@ export const SETTING_HOMES: Readonly<Record<string, Home>> = {
   cursorPath: set('profiles', 'Cursor', 'Cursor path', 'Where cursor-agent is. Automatic finds it.'),
   codexPath: set('profiles', 'Codex', 'Codex path', 'Where the codex command is. Automatic finds it.'),
   codexEnabled: retired('No control: Codex is switched on in Settings > Chats > Beta features > Codex as an agent (IDX-1167). This stored value is never read.'),
-  agentsOff: state('One switch per agent under Agents on this Mac (Agents and accounts) writes this list (ticket 1387).'),
+  agentsOff: state('The switch on each agent card (Settings, Agents) writes this list (ticket 1387).'),
   agentsOffMigrated: state('Written once when the model picker Hide list moves into agentsOff (ticket 1387).'),
   kimiPath: set('profiles', 'More agents', 'Kimi path', 'Where the kimi command is. Automatic finds it.'),
   opencodePath: set('profiles', 'More agents', 'OpenCode path', 'Where the opencode command is. Automatic finds it.'),
@@ -90,6 +91,7 @@ export const SETTING_HOMES: Readonly<Record<string, Home>> = {
   approvalBypassAskSecrets: retired('Retired by IDX-916: the secret kind’s Run without asking row decides. Kept so an old value still parses; never read.'),
   approvalBypassHeld: set('permissions', 'When a chat runs without asking', 'When a chat runs without asking', 'Each kind either runs and is reported, or waits for you.'),
   approvalBypassAllowed: set('permissions', 'When a chat runs without asking', 'You said stop asking', 'Ask again for one project and kind.'),
+  modelSeen: state('Bookkeeping: which exact model each alias last answered as.'),
   approvalBypassOffered: state('Bookkeeping: which "stop asking?" offers were already shown.'),
   approvalAlwaysAsk: set('diagnostics', 'Approvals log', 'Always ask for this kind', 'Kinds you want to be asked about every time.'),
   bypassNoticeEmail: adv('notifications', 'Email', 'Send emails to', 'Run without asking reports and the events below go here.'),
@@ -132,6 +134,7 @@ export const SETTING_HOMES: Readonly<Record<string, Home>> = {
   notifyQuietStart: set('notifications', 'On this Mac', 'Quiet hours start', 'Banners stay quiet from this hour.'),
   notifyQuietEnd: set('notifications', 'On this Mac', 'Quiet hours end', 'Banners start again at this hour.'),
   keepAwake: set('general', 'This Mac', 'Keep the Mac awake while chats work', 'A closed lid or a manual sleep still sleeps the Mac.'),
+  quickEntryKey: set('shortcuts', 'Quick entry', QUICK_ENTRY.copy.settings.label, QUICK_ENTRY.copy.settings.help),
   agentsControlMacApps: adv('permissions', 'Agents on this Mac', 'Let agents control other Mac apps', 'Off by default.'),
   agentProgressSummaries: adv('general', 'Sub-agent progress lines', 'Sub-agent progress lines', 'A short model-written line on a running sub-agent.'),
   claudeChrome: adv('general', 'Claude in Chrome', 'Claude in Chrome', 'Claude chats may use the Claude extension in your Chrome.'),
@@ -150,7 +153,7 @@ export const SETTING_HOMES: Readonly<Record<string, Home>> = {
   workingRulesByProject: state('The per-project layer of workingRules, written by the "Applies to" picker on Rules & memory.'),
   layeredDefaults: adv('rules', 'Templates and instructions', 'Templates and instructions', 'Your own wording for the built-in templates.'),
   layeredDefaultsByProject: state('The per-project layer of layeredDefaults, written from the same rows.'),
-  intelFilesEnabled: set('rules', 'Notes for agents', 'Write notes for agents into projects', 'Off by default. You preview each file first.'),
+  intelFilesEnabled: adv('rules', 'Notes for agents', 'Write notes for agents into projects', 'Off by default. You preview each file first.'),
   intelFiles: state('Record of what the app added per project; removal reads this and nothing else.'),
 
   // ── Preferences (DEFAULT_PREFS) ──────────────────────────────────────────────────────────────────────────────────────────
@@ -230,7 +233,7 @@ export const SETTING_HOMES: Readonly<Record<string, Home>> = {
   terminalCopyOnSelect: adv('general', 'Terminals', 'Copy on select', 'A selection in a terminal is copied at once.'),
   terminalFontStep: state('The terminal text size step, set with ⌘+ and ⌘− in a terminal.'),
   linkMode: set('general', 'Links and files', 'Open links in', 'The built-in browser, your browser, or ask each time.'),
-  fileOpen: set('general', 'Links and files', 'Clicking a file opens', 'In IDX Details, or in your editor.'),
+  fileOpen: set('general', 'Links and files', 'Clicking a file opens', 'Beside the chat, or in your editor.'),
   openPins: state('Holds the pinned open place (openPins.file).'),
   'openPins.file': adv('general', 'Links and files', 'Files open in the panel at', 'The tab of the side panel a file opens in.'),
   linkSites: adv('general', 'Links and files', 'Sites with their own choice', 'Sites you told IDX how to open.'),

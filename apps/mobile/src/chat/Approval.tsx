@@ -24,25 +24,26 @@ import { heldShellSteps } from '@idx/protocol/bypass-policy';
 import { RISK_RULE, RISK_STRIPE } from '@idx/tokens';
 import { PERMISSION_ANSWER, PHONE_CHAT_V2, PHONE_REMOTE } from '@idx/protocol/config';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
-import type { Permission, PermissionDecision } from '@idx/protocol/schemas';
+import type { Permission } from '@idx/protocol/schemas';
 import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
 import { allowSentHaptic, denyHaptic } from '../haptic';
-import { bindAllowSender, pendingAllows, PendingAllowToast } from '../safeAllow';
-import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
+import { hasAnswerSheet, openAnswer } from '../answer';
+import { asked } from '../net';
+import { bindAllowSender, isAnswering, onAnswerSettled, pendingAllows, PendingAllowToast, sendAnswer, sendArmedAllow } from '../safeAllow';
 import { copyText } from '../screens/ChatParts';
 import { useApp } from '../store';
 import { BIG, CHROME_SCALE, HAIRLINE, HIT, RADIUS, SEMIBOLD, SPACE, TYPE, useTheme, type Palette } from '../theme';
 import { s } from '../ui';
-import { AGENT_CHOICE_LABEL } from '@idx/protocol/config';
 import { Button, CodeWell, Icon, Input, Press, StripeCard, T, TextButton, Textarea, type IconName } from '../kit';
 import { Sheet } from './Sheet';
-import { RpcNote } from './RpcNote';
 
 const A = PHONE_REMOTE.app;
 const C = PHONE_CHAT_V2.copy;
 const P = PHONE_NATIVE.approval;
 /** A command longer than this many lines folds behind "Show the whole command" on the card (the sheets always show all of it). */
 export const COMMAND_FOLD_LINES = 6;
+/** One or two lines more are simply shown: the word that opens them would take as much room. */
+const COMMAND_WHOLE_LINES = COMMAND_FOLD_LINES + 2;
 /** About this many characters fit one line of the code well on the smallest iPhone. */
 const LINE_CHARS = 38;
 /** The card title shows at most this many lines. */
@@ -120,7 +121,7 @@ export function CommandWell({ text, full, testID = 'command' }: { text: string; 
   const { c } = useTheme();
   const [open, setOpen] = useState(false);
   const lines = commandLines(text);
-  const folds = !full && lines > COMMAND_FOLD_LINES;
+  const folds = !full && lines > COMMAND_WHOLE_LINES;
   const shown = !folds || open;
   const moreLabel = open ? P.showLess : `${P.showAll} · ${PHONE_NATIVE.needs.moreLines(lines - COMMAND_FOLD_LINES)}`;
   // Phone v2: the command sits in the kit well (no header row); copy is a quiet icon in its corner; a long one folds with a fade.
@@ -141,6 +142,110 @@ export function CommandWell({ text, full, testID = 'command' }: { text: string; 
   );
 }
 
+/** The request, as the Mac has it at the moment of sending, still asks for what the person was shown when they answered. */
+export const stillAsks = (shown: Permission) => (now: Permission): boolean => asked(now) === asked(shown) && (!now.held || !!shown.held);
+
+interface QuestionState { id: string; picked: Record<string, string[]>; other: Record<string, string>; more: boolean; /** IDX-1817 N13: the question being answered (0-based); the number of questions is the review step. */ step: number }
+/**
+ * The questions of a request, one at a time, then a review step when there are several. A tap on an option only picks it; the button sends.
+ * `whole`: every option is listed at once and the buttons are the sheet's big ones. The state belongs to one request: another one starts empty.
+ */
+export function useQuestion(p: Permission | undefined, o: { off: boolean; whole?: boolean; onSend: (answers: Record<string, string | string[]>) => void; onSkip: () => void }): { body: ReactNode; actions: ReactNode } {
+  const { c } = useTheme();
+  const id = p?.id ?? '';
+  const fresh: QuestionState = { id, picked: {}, other: {}, more: false, step: 0 };
+  const [held, setHeld] = useState<QuestionState>(fresh);
+  const mine = held.id === id ? held : fresh;
+  const set = (next: (cur: QuestionState) => Partial<QuestionState>) => setHeld((cur) => { const base = cur.id === id ? cur : fresh; return { ...base, ...next(base) }; });
+  const qs = p?.isQuestion ? questionsOf(p.input) : [];
+  const n = qs.length;
+  if (n === 0) return { body: null, actions: null };
+  const { off } = o;
+  const size = o.whole ? 'big' as const : 'regular' as const;
+  const choiceOf = (q: (typeof qs)[number]) => ({ question: q.question, multi: q.multiSelect, picked: mine.picked[q.question] ?? [], other: mine.other[q.question] ?? '' });
+  const answered = (q: (typeof qs)[number]) => answerQuestion([choiceOf(q)]).ok;
+  const send = () => { const built = answerQuestion(qs.map(choiceOf)); if (built.ok) o.onSend(built.answers); };
+  const toggle = (question: string, label: string, multi: boolean) => set((cur) => {
+    const was = cur.picked[question] ?? [];
+    // One answer only: the last thing he did counts, an option or his own words, never both on the screen.
+    if (!multi) return { picked: { ...cur.picked, [question]: [label] }, other: { ...cur.other, [question]: '' } };
+    return { picked: { ...cur.picked, [question]: was.includes(label) ? was.filter((x) => x !== label) : [...was, label] } };
+  });
+  const answerText = (q: (typeof qs)[number]) => {
+    const r = answerQuestion([choiceOf(q)]);
+    if (!r.ok) return P.questionNoAnswer;
+    const v = r.answers[q.question];
+    return Array.isArray(v) ? v.join(', ') : String(v);
+  };
+  const step = Math.min(mine.step, n);
+  const cur = qs[Math.min(step, n - 1)]!;
+  const last = n === 1 || step === n - 1;
+  const skip = <Button size={size} variant="secondary" label={APPROVAL_FLOW.copy.skip} disabled={off} onPress={o.onSkip} testID={APPROVAL_TEST_IDS.questionSkip} />;
+  const back = <Button size={size} variant="secondary" label={P.questionBack} disabled={off} onPress={() => set((x) => ({ step: Math.max(0, x.step - 1) }))} testID="question-back" />;
+  if (n > 1 && step >= n) {
+    return {
+      body: (
+        <>
+          <T style={[TYPE.cardTitle, { color: c['foreground-strong'] }]} accessibilityRole="header" testID="question-review">{P.questionReviewTitle}</T>
+          {qs.map((q, i) => (
+            <Press key={q.question} onPress={() => set(() => ({ step: i }))} disabled={off} testID={`review-${i}`} hitSlop={0} style={[st.option, { backgroundColor: c.fill, borderColor: 'transparent' }]}>
+              <View style={s.grow}>
+                <T style={[TYPE.secondary, { color: c['ink-2'] }]}>{q.question}</T>
+                <T style={[TYPE.rowTitle, SEMIBOLD, { color: c['foreground-strong'] }]}>{answerText(q)}</T>
+              </View>
+            </Press>
+          ))}
+        </>
+      ),
+      actions: (
+        <AnswerRow labels={[P.questionBack, P.questionSendAll]}>
+          {back}
+          <Button size={size} variant="primary" label={P.questionSendAll} disabled={off || !qs.every(answered)} onPress={send} testID={APPROVAL_TEST_IDS.questionSend} />
+        </AnswerRow>
+      ),
+    };
+  }
+  const all = !!o.whole || mine.more || cur.options.length <= 2;
+  return {
+    body: (
+      <View key={cur.question} style={st.scrollInner}>
+        {n > 1 ? <T style={[TYPE.meta, { color: c['ink-3'] }]} testID="question-step">{P.questionStep(step + 1, n)}</T> : null}
+        {n > 1 ? <T style={[TYPE.secondary, SEMIBOLD, { color: c.foreground }]}>{cur.question}</T> : null}
+        {(all ? cur.options : cur.options.slice(0, 2)).map((x, i) => {
+          const on = (mine.picked[cur.question] ?? []).includes(x.label);
+          return (
+            <Press key={x.label} disabled={off} onPress={() => toggle(cur.question, x.label, cur.multiSelect)} testID={`answer-${i}`} hitSlop={0}
+              state={{ selected: on }} role={cur.multiSelect ? 'checkbox' : 'radio'}
+              style={[st.option, { backgroundColor: on ? c['accent-tint'] : c.fill, borderColor: on ? c.accent : 'transparent', opacity: off ? 0.38 : 1 }]}>
+              <View style={[cur.multiSelect ? st.box : st.radio, { borderColor: on ? c.accent : c['ink-3'], backgroundColor: on && cur.multiSelect ? c.accent : 'transparent' }]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+                {on && !cur.multiSelect ? <View style={[st.radioDot, { backgroundColor: c.accent }]} /> : null}
+              </View>
+              <View style={s.grow}>
+                <T style={[TYPE.rowTitle, on ? SEMIBOLD : null, { color: c['foreground-strong'] }]}>{x.label}</T>
+                {x.description ? <T style={[TYPE.secondary, { color: c['ink-2'] }]}>{x.description}</T> : null}
+              </View>
+            </Press>
+          );
+        })}
+        {all ? null : <Button variant="quiet" label={P.moreOptions} onPress={() => set(() => ({ more: true }))} testID="more-options" />}
+        <Input value={mine.other[cur.question] ?? ''} onChangeText={(t) => set((x) => ({ other: { ...x.other, [cur.question]: t }, ...(cur.multiSelect || !t.trim() ? {} : { picked: { ...x.picked, [cur.question]: [] } }) }))} placeholder={A.otherAnswer}
+          accessibilityLabel={A.otherAnswer} testID={APPROVAL_TEST_IDS.questionOther} />
+      </View>
+    ),
+    actions: n === 1 ? (
+      <AnswerRow labels={[APPROVAL_FLOW.copy.skip, PHONE_WORDS.buttons.sendAnswer]}>
+        {skip}
+        <Button size={size} variant="primary" label={PHONE_WORDS.buttons.sendAnswer} disabled={off || !answered(cur)} onPress={send} testID={APPROVAL_TEST_IDS.questionSend} />
+      </AnswerRow>
+    ) : (
+      <AnswerRow labels={[P.questionBack, P.questionReview]}>
+        {step > 0 ? back : skip}
+        <Button size={size} variant="primary" label={last ? P.questionReview : P.questionNext} disabled={off || !answered(cur)} onPress={() => set((x) => ({ step: x.step + 1 }))} testID="question-next" />
+      </AnswerRow>
+    ),
+  };
+}
+
 /**
  * One request waiting on you, pinned above the message box. The whole command, wrapped; the Mac's reason; then the answer.
  * IDX-1343 (the phone asks no more than the Mac): Low risk: Allow waits on an Undo line. Medium: one tap when the card shows the
@@ -152,13 +257,10 @@ export function CommandWell({ text, full, testID = 'command' }: { text: string; 
 export function Approval({ p, sessionId, conn, more, sheet, openSheet: openSheetProp, cap, holdPreview: holdPreviewProp, onSheetClose }: { p: Permission; sessionId: string; conn: Connection; more?: number; sheet?: boolean; /** Starts with a sheet open (the layout inventory). */ openSheet?: 'medium' | 'serious'; /** Pinned: the most the request part may take before it scrolls; the answers stay below it. */ cap?: number; /** Pictures: opens the Review sheet. Sends nothing. */ holdPreview?: number; /** IDX-1343: sheet only (the Inbox's Review): the card is not drawn, and this is called when the sheet closes. */ onSheetClose?: () => void }) {
   const { c } = useTheme();
   const online = useApp((x) => x.conn === 'online');
-  const agent = useApp((x) => x.sessions[sessionId]?.kind);
-  const cli = agent ? (AGENT_CHOICE_LABEL as Partial<Record<string, string>>)[agent] : undefined;
   const shot = useShotSheet((x) => x.sheet);
   const openSheet = openSheetProp ?? shot?.open;
   const holdPreview = holdPreviewProp ?? shot?.hold;
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<'medium' | 'serious' | null>(openSheet ?? null);
   useEffect(() => { if (confirm === null) onSheetClose?.(); }, [confirm]); // eslint-disable-line react-hooks/exhaustive-deps
   const [noteOpen, setNoteOpen] = useState(false);
@@ -172,32 +274,18 @@ export function Approval({ p, sessionId, conn, more, sheet, openSheet: openSheet
     reportMeasure('alwaysGapBelowAnswers', b.y - (a.y + a.height));
   };
   const [note, setNote] = useState('');
-  const [picked, setPicked] = useState<Record<string, string[]>>({});
-  const [other, setOther] = useState<Record<string, string>>({});
-  const [moreOpts, setMoreOpts] = useState(false);
-  // IDX-1817 N13: the question being answered (0-based); the number of questions is the review step.
-  const [qStep, setQStep] = useState(0);
   useEffect(() => {
     bindAllowSender((item) => {
-      void conn.call('session.answerPermission', { id: item.sessionId, permissionId: item.requestId, decision: 'allow' }).catch((e: unknown) => {
-        setError(e instanceof Error ? e.message : String(e));
-        // Ticket 1819: if the person has left this chat by now, the Inbox shows the failure instead of nothing.
-        useApp.setState({ inboxNote: PHONE_V2.copy.approveFailed });
-      });
+      sendArmedAllow(conn, item);
     });
   }, [conn]);
-  const answer = async (decision: PermissionDecision, extra: { answers?: Record<string, string | string[]>; message?: string } = {}) => {
+  // ticket 1904: every answer goes through the app's one queue: kept while the Mac is away, never sent twice, and never given to a request that
+  // took this one's place or no longer asks for what this card shows. It says how it went in the line under the buttons.
+  useEffect(() => onAnswerSettled(() => setBusy(isAnswering(sessionId))), [sessionId]);
+  const answer = (decision: 'allow' | 'deny' | 'always', extra: { answers?: Record<string, string | string[]>; message?: string } = {}) => {
     setBusy(true);
-    setError(null);
-    try {
-      await conn.call('session.answerPermission', { id: sessionId, permissionId: p.id, decision, ...extra });
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    } finally {
-      // IDX-942: never left disabled. An answered card goes away with its permission event; if that event is lost, the card
-      // is usable again instead of grey for ever (and the next request never inherits this one's busy state: see the key below).
-      setBusy(false);
-    }
+    const { answers, message } = extra;
+    sendAnswer(conn, { sessionId, permissionId: p.id, decision: decision === 'deny' ? 'deny' : 'allow', always: decision === 'always', answers, message }, stillAsks(p));
   };
   const risk = tierOf(p);
   const serious = risk === 'high' || !!p.held;
@@ -206,122 +294,39 @@ export function Approval({ p, sessionId, conn, more, sheet, openSheet: openSheet
   const isPlan = p.tool === 'ExitPlanMode';
   const formOnMac = !!p.elicitation && qs.length === 0;
   const off = busy || !online;
+  const question = useQuestion(p, { off, onSend: (answers) => answer('allow', { answers }), onSkip: () => denyWithNote(denyNoteMessage('')) });
   // A 3 pt stripe on the left edge says the risk before the words do (never colour alone: the words name it too). Same table as the desktop.
   const kind: CardKind = p.isQuestion || formOnMac ? 'question' : isPlan ? 'plan' : serious ? 'high' : risk;
   const stripe = kindInk(c, kind).stripe;
   const muted = [TYPE.secondary, { color: c['ink-2'] }];
-  const head = <RiskLabel kind={kind} facts={sheet ? undefined : cli} />;
+  const head = <RiskLabel kind={kind} />;
   const heading = (
     <>
       <T style={[TYPE.cardTitle, { color: c['foreground-strong'] }]} accessibilityRole="header" numberOfLines={TITLE_LINES}>{title}</T>
       {qs.length === 1 ? <T style={[TYPE.reading, { color: c.foreground }]} testID="question-text">{qs[0]!.question}</T> : null}
     </>
   );
-  // IDX-1354: the Mac's refusal in plain words (a sentence it sends stays as it is); raw codes and stacks only behind Details.
-  const err = error ? <RpcNote raw={error} testID="approval-error" /> : null;
   const offline = online ? null : <T style={[TYPE.meta, { color: c['ink-2'] }]} testID="approval-offline">{P.offline}</T>;
   const moreLine = more ? <T style={[TYPE.meta, { color: c['ink-3'] }]} testID="approval-more">{C.more(more)}</T> : null;
-  const denyWithNote = (message: string) => { denyHaptic(); setNoteOpen(false); setNote(''); void answer('deny', { message }); };
+  function denyWithNote(message: string): void { denyHaptic(); setNoteOpen(false); setNote(''); answer('deny', { message }); }
 
   let body;
   let footer: React.ReactNode = null;
   if (formOnMac) {
     body = <T style={muted} testID="form-on-mac">{P.formOnMac}</T>;
   } else if (qs.length > 0) {
-    const toggle = (question: string, label: string, multi: boolean) => {
-      setPicked((prev) => {
-        const cur = prev[question] ?? [];
-        const next = multi ? (cur.includes(label) ? cur.filter((x) => x !== label) : [...cur, label]) : [label];
-        return { ...prev, [question]: next };
-      });
-    };
-    const send = () => {
-      const built = answerQuestion(qs.map((q) => ({ question: q.question, multi: q.multiSelect, picked: picked[q.question] ?? [], other: other[q.question] ?? '' })));
-      if (!built.ok) { setError(A.formOnMac); return; }
-      void answer('allow', { answers: built.answers });
-    };
-    const n = qs.length;
-    const choiceOf = (q: (typeof qs)[number]) => ({ question: q.question, multi: q.multiSelect, picked: picked[q.question] ?? [], other: other[q.question] ?? '' });
-    const answeredQ = (q: (typeof qs)[number]) => answerQuestion([choiceOf(q)]).ok;
-    const reviewing = n > 1 && qStep >= n;
-    const cur = qs[Math.min(qStep, n - 1)]!;
-    const answerText = (q: (typeof qs)[number]) => {
-      const r = answerQuestion([choiceOf(q)]);
-      if (!r.ok) return P.questionNoAnswer;
-      const v = r.answers[q.question];
-      return Array.isArray(v) ? v.join(', ') : String(v);
-    };
-    const last = n === 1 || qStep === n - 1;
-    const skip = <Button variant="secondary" label={APPROVAL_FLOW.copy.skip} disabled={off} onPress={() => denyWithNote(denyNoteMessage(''))} testID={APPROVAL_TEST_IDS.questionSkip} style={st.answer} />;
-    const back = <Button variant="secondary" label={P.questionBack} disabled={off} onPress={() => setQStep((i) => Math.max(0, i - 1))} testID="question-back" style={st.answer} />;
-    body = reviewing ? (
-      <>
-        <T style={[TYPE.cardTitle, { color: c['foreground-strong'] }]} accessibilityRole="header" testID="question-review">{P.questionReviewTitle}</T>
-        {qs.map((q, i) => (
-          <Press key={q.question} onPress={() => setQStep(i)} disabled={off} testID={`review-${i}`} hitSlop={0} style={[st.option, { backgroundColor: c.fill, borderColor: 'transparent' }]}>
-            <View style={s.grow}>
-              <T style={[TYPE.secondary, { color: c['ink-2'] }]}>{q.question}</T>
-              <T style={[TYPE.rowTitle, SEMIBOLD, { color: c['foreground-strong'] }]}>{answerText(q)}</T>
-            </View>
-          </Press>
-        ))}
-        {err}
-        <AnswerRow labels={[P.questionBack, P.questionSendAll]}>
-          {back}
-          <Button variant="primary" label={P.questionSendAll} disabled={off || !qs.every(answeredQ)} onPress={send} testID={APPROVAL_TEST_IDS.questionSend} style={st.answer} />
-        </AnswerRow>
-      </>
-    ) : (
-      <>
-        <View key={cur.question} style={st.scrollInner}>
-          {n > 1 ? <T style={[TYPE.meta, { color: c['ink-3'] }]} testID="question-step">{P.questionStep(qStep + 1, n)}</T> : null}
-          {n > 1 ? <T style={[TYPE.secondary, SEMIBOLD, { color: c.foreground }]}>{cur.question}</T> : null}
-          {(moreOpts ? cur.options : cur.options.slice(0, 2)).map((o, i) => {
-            const on = (picked[cur.question] ?? []).includes(o.label);
-            return (
-              <Press key={o.label} disabled={off} onPress={() => toggle(cur.question, o.label, cur.multiSelect)} testID={`answer-${i}`} hitSlop={0}
-                state={{ selected: on }} role={cur.multiSelect ? 'checkbox' : 'radio'}
-                style={[st.option, { backgroundColor: on ? c['accent-tint'] : c.fill, borderColor: on ? c.accent : 'transparent', opacity: off ? 0.38 : 1 }]}>
-                <View style={[cur.multiSelect ? st.box : st.radio, { borderColor: on ? c.accent : c['ink-3'], backgroundColor: on && cur.multiSelect ? c.accent : 'transparent' }]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-                  {on && !cur.multiSelect ? <View style={[st.radioDot, { backgroundColor: c.accent }]} /> : null}
-                </View>
-                <View style={s.grow}>
-                  <T style={[TYPE.rowTitle, on ? SEMIBOLD : null, { color: c['foreground-strong'] }]}>{o.label}</T>
-                  {o.description ? <T style={[TYPE.secondary, { color: c['ink-2'] }]}>{o.description}</T> : null}
-                </View>
-              </Press>
-            );
-          })}
-          {cur.options.length > 2 && !moreOpts ? <Button variant="quiet" label={P.moreOptions} onPress={() => setMoreOpts(true)} testID="more-options" /> : null}
-          <Input value={other[cur.question] ?? ''} onChangeText={(t) => setOther((prev) => ({ ...prev, [cur.question]: t }))} placeholder={A.otherAnswer}
-            accessibilityLabel={A.otherAnswer} testID={APPROVAL_TEST_IDS.questionOther} />
-        </View>
-        {err}
-        {n === 1 ? (
-          <AnswerRow labels={[APPROVAL_FLOW.copy.skip, PHONE_WORDS.buttons.sendAnswer]}>
-            {skip}
-            <Button variant="primary" label={PHONE_WORDS.buttons.sendAnswer} disabled={off} onPress={send} testID={APPROVAL_TEST_IDS.questionSend} style={st.answer} />
-          </AnswerRow>
-        ) : (
-          <AnswerRow labels={[P.questionBack, P.questionReview]}>
-            {qStep > 0 ? back : skip}
-            <Button variant="primary" label={last ? P.questionReview : P.questionNext} disabled={off || !answeredQ(cur)} onPress={() => setQStep((i) => i + 1)} testID="question-next" style={st.answer} />
-          </AnswerRow>
-        )}
-      </>
-    );
+    body = <>{question.body}{question.actions}</>;
   } else if (isPlan) {
     const plan = typeof (p.input as { plan?: unknown } | null)?.plan === 'string' ? (p.input as { plan: string }).plan : '';
     const [left, right] = approvalButtons('plan');
     const planButton = (action: typeof left.action, emphasis: typeof left.emphasis) => (
       action === 'approvePlan'
-        ? <Button variant={emphasis === 'primary' ? 'primary' : 'secondary'} label={PHONE_WORDS.buttons.approvePlan} disabled={off} onPress={() => void answer('allow')} testID="approve-plan" style={s.grow} />
-        : <Button variant={emphasis === 'primary' ? 'primary' : 'secondary'} label={PHONE_WORDS.buttons.keepPlanning} disabled={off} onPress={() => void answer('deny', { message: PERMISSION_ANSWER.keepPlanning })} testID="keep-planning" style={s.grow} />
+        ? <Button variant={emphasis === 'primary' ? 'primary' : 'secondary'} label={PHONE_WORDS.buttons.approvePlan} disabled={off} onPress={() => answer('allow')} testID="approve-plan" style={s.grow} />
+        : <Button variant={emphasis === 'primary' ? 'primary' : 'secondary'} label={PHONE_WORDS.buttons.keepPlanning} disabled={off} onPress={() => answer('deny', { message: PERMISSION_ANSWER.keepPlanning })} testID="keep-planning" style={s.grow} />
     );
     body = (
       <>
         {plan ? <ScrollView style={[st.plan, { backgroundColor: c.well }]} nestedScrollEnabled><T style={[TYPE.secondary, { color: c.foreground }]} selectable>{plan}</T></ScrollView> : null}
-        {err}
         <AnswerRow labels={[PHONE_WORDS.buttons.approvePlan, PHONE_WORDS.buttons.keepPlanning]}>
           {planButton(left.action, left.emphasis)}
           {planButton(right.action, right.emphasis)}
@@ -331,25 +336,26 @@ export function Approval({ p, sessionId, conn, more, sheet, openSheet: openSheet
   } else {
     const detail = p.description ?? requestDetail(p.input);
     const command = detail ?? title;
-    const sendAllow = () => { allowSentHaptic(); setConfirm(null); void answer('allow'); };
+    const sendAllow = () => { allowSentHaptic(); setConfirm(null); answer('allow'); };
     const reason = p.risk?.reason;
     // The whole command is on the card when the well does not fold it (or there is no command beyond the title, which shows in full).
-    const whole = detail ? commandLines(detail) <= COMMAND_FOLD_LINES : commandLines(title) <= TITLE_LINES;
+    const whole = detail ? commandLines(detail) <= COMMAND_WHOLE_LINES : commandLines(title) <= TITLE_LINES;
     const step = allowStep(serious ? 'high' : risk, whole);
     const press = () => {
+      // ticket 1904: a request is read whole and answered in one place, the Answer sheet, from here as from the list.
+      if (step !== 'undo' && step !== 'send' && hasAnswerSheet()) { openAnswer(sessionId); return; }
       if (step === 'review') { setConfirm('serious'); return; }
       if (step === 'undo') { pendingAllows.pressAllow(p.id, sessionId); return; }
       if (step === 'send') { sendAllow(); return; }
       setConfirm('medium');
     };
     const offerAlways = alwaysAllowOffered(p, serious ? 'high' : risk);
-    const always = () => { if (!offerAlways) return; allowSentHaptic(); pendingAllows.undo(p.id); void answer('always'); };
+    const always = () => { if (!offerAlways) return; allowSentHaptic(); pendingAllows.undo(p.id); answer('always'); };
     const [left, right] = approvalButtons(serious ? 'high' : risk);
     body = (
       <>
         {reason ? <T style={muted} testID="risk-reason">{reason}</T> : null}
         {detail ? <CommandWell text={detail} /> : null}
-        {err}
         <Sheet visible={noteOpen} hug onClose={() => setNoteOpen(false)} testID={APPROVAL_TEST_IDS.denyNote}>
           <T style={[TYPE.title3, { color: c['foreground-strong'] }]}>{APPROVAL_FLOW.copy.denyNote}</T>
           <Textarea value={note} onChangeText={setNote} placeholder={APPROVAL_FLOW.copy.denyNote}
@@ -360,7 +366,7 @@ export function Approval({ p, sessionId, conn, more, sheet, openSheet: openSheet
         <Sheet visible hug onClose={() => setConfirm(null)} testID={APPROVAL_TEST_IDS.confirm}
           footer={
             <>
-              <Button size="big" variant="secondary" label={PHONE_WORDS.buttons.deny} disabled={off} onPress={() => { denyHaptic(); setConfirm(null); void answer('deny'); }} testID={APPROVAL_TEST_IDS.confirmDeny} />
+              <Button size="big" variant="secondary" label={PHONE_WORDS.buttons.deny} disabled={off} onPress={() => { denyHaptic(); setConfirm(null); answer('deny'); }} testID={APPROVAL_TEST_IDS.confirmDeny} />
               <Button size="big" variant="primary" label={PHONE_WORDS.buttons.allow} disabled={off} onPress={sendAllow} testID={APPROVAL_TEST_IDS.hold} />
               <Button size="big" variant="quiet" label={APPROVAL_FLOW.copy.decideLater} onPress={() => setConfirm(null)} testID="allow-confirm-later" />
             </>
@@ -376,7 +382,7 @@ export function Approval({ p, sessionId, conn, more, sheet, openSheet: openSheet
         <Sheet visible hug onClose={() => setConfirm(null)} testID="allow-serious"
           footer={
             <>
-              <Button size="big" variant="secondary" label={PHONE_WORDS.buttons.deny} disabled={off} onPress={() => { denyHaptic(); setConfirm(null); void answer('deny'); }} testID="allow-serious-deny" />
+              <Button size="big" variant="secondary" label={PHONE_WORDS.buttons.deny} disabled={off} onPress={() => { denyHaptic(); setConfirm(null); answer('deny'); }} testID="allow-serious-deny" />
               <Button size="big" variant="primary" label={PHONE_WORDS.buttons.allow} disabled={off} onPress={sendAllow} testID={APPROVAL_TEST_IDS.hold} />
               <Button size="big" variant="quiet" label={APPROVAL_FLOW.copy.decideLater} onPress={() => setConfirm(null)} testID="allow-serious-later" />
             </>
@@ -394,7 +400,7 @@ export function Approval({ p, sessionId, conn, more, sheet, openSheet: openSheet
     );
     const denyButton = (
       <Button variant={left.emphasis === 'primary' ? 'primary' : 'secondary'} label={PHONE_WORDS.buttons.deny} disabled={off}
-        onPress={() => { denyHaptic(); pendingAllows.undo(p.id); void answer('deny'); }}
+        onPress={() => { denyHaptic(); pendingAllows.undo(p.id); answer('deny'); }}
         onLongPress={() => setNoteOpen(true)} testID={APPROVAL_TEST_IDS.deny} style={st.answer} />
     );
     const allowButton = serious
@@ -412,7 +418,6 @@ export function Approval({ p, sessionId, conn, more, sheet, openSheet: openSheet
             <Button variant="quiet" label={A.always} disabled={off} onPress={always} testID={APPROVAL_TEST_IDS.always} />
           </View>
         ) : null}
-        <PendingAllowToast />
       </>
     );
   }
@@ -423,6 +428,7 @@ export function Approval({ p, sessionId, conn, more, sheet, openSheet: openSheet
       <StripeCard stripe={sheet ? undefined : stripe} flat={!!sheet} testID="permission">
         {cap ? <ScrollView style={{ maxHeight: cap, flexGrow: 0 }} contentContainerStyle={st.scrollInner} nestedScrollEnabled testID="permission-scroll">{top}</ScrollView> : top}
         {sheetUp ? null : footer}
+        {sheetUp ? null : <PendingAllowToast />}
         {offline}
         {moreLine}
       </StripeCard>
@@ -435,10 +441,12 @@ export function Approval({ p, sessionId, conn, more, sheet, openSheet: openSheet
  * otherwise one under the other, each as wide as the card. Decided from the row's measured width and the person's text scale
  * (phone-core `stackAnswers`), so a long word or a large text size never wraps a label or cuts it.
  */
-function AnswerRow({ labels, children, onLayout }: { labels: readonly string[]; children: ReactNode; onLayout?: (e: LayoutChangeEvent) => void }) {
+export function AnswerRow({ labels, children, onLayout }: { labels: readonly string[]; children: ReactNode; onLayout?: (e: LayoutChangeEvent) => void }) {
   const [width, setWidth] = useState(0);
   const { fontScale } = useWindowDimensions();
-  const stacked = stackAnswers({ width, labels, fontScale, gap: SPACE.sm, pad: SPACE.lg });
+  // Side by side each takes half, so both halves must hold the longer word.
+  const longest = labels.reduce((a, b) => (b.length > a.length ? b : a), '');
+  const stacked = stackAnswers({ width, labels: labels.map(() => longest), fontScale, gap: SPACE.sm, pad: SPACE.md });
   return (
     <View style={[st.actions, stacked ? st.stacked : null]} testID="answer-row" accessibilityHint={stacked ? 'stacked' : undefined} onLayout={(e) => { setWidth(e.nativeEvent.layout.width); onLayout?.(e); }}>
       {Children.map(children, (child) => (isValidElement(child) ? cloneElement(child as ReactElement<{ style?: unknown }>, { style: stacked ? st.answerFull : st.answer }) : child))}

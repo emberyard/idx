@@ -1,6 +1,6 @@
 import { CALM_SCREEN } from '@idx/protocol/config-calm-screen';
-import { ChevronDown, Files, GitBranch, Laptop, NotebookPen, Square } from 'lucide-react';
-import { type ReactNode, useState } from 'react';
+import { ChevronDown, Files, FileText, GitBranch, Image as ImageIcon, NotebookPen, Server, Square } from 'lucide-react';
+import { memo, type ReactNode, useEffect, useMemo, useState } from 'react';
 import { useChatRoster } from '../agentruns/useRoster';
 import { showAgentRun, showAllAgents } from '../agentruns/agentsMemory';
 import { isActive } from '../agentruns/roster';
@@ -8,6 +8,10 @@ import { limitBar } from '@idx/protocol/limit-view';
 import { useStripFigures } from '../composer/pickers/Figures';
 import type { Figure } from '../composer/pickers/figureModel';
 import { useDetails } from '../details/useDetails';
+import { useHostUi } from '../host/hostSession';
+import { openMade } from '../info/infoTab';
+import { chatOutputs } from '../info/outputs';
+import { shownPath } from '../info/paths';
 import { cn } from '../lib/cn';
 import { copyText } from '../lib/clipboard';
 import { formatDuration } from '../lib/format';
@@ -16,15 +20,19 @@ import { usePaneCommands } from '../panel/RightPanel';
 import { useProjectCardsSync } from '../projects/cards';
 import { ShipAction, useShipState } from '../ship/ShipParts';
 import { useGitStatus } from '../ship/useShip';
-import type { Message } from '../host/rpc';
+import type { Message, OrchRow } from '../host/rpc';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { Button, Card, IconButton, limitTextTone, LimitMeter, Meter, Row, StopConfirm, Truncate, useStopConfirm, Tooltip } from '../ui';
 import { RENDERER } from '#config';
+import { GoalLine } from './GoalLine';
 import { useBackgroundCount, plainJobName } from './backgroundCount';
 import { shortBranch, useBranchBadge } from './branchBadge';
 import { jobTitle } from './jobs';
 import { lastSummaryId, MeasuredChip } from './MeasuredChip';
+import { VerdictRows } from './VerdictRows';
 import { startFreshWithNotes } from './RecapCard';
+import { buildTimeline } from './timeline';
+import { useMessageFacts } from './useMessageFacts';
 import { EMPTY_MESSAGES } from '../store/store';
 
 const P = CALM_SCREEN.card;
@@ -33,10 +41,12 @@ const C = CALM_SCREEN.copy;
 interface Running { id: string; name: string; since: number | null; stop?: (() => void) | undefined; open: () => void }
 
 /** What runs behind the chat, helpers first, from the same roster the header and the sidebar count. */
-function useRunning(sessionId: string): { rows: Running[]; helpers: number; jobs: number } {
-  const { entries, counts } = useChatRoster(sessionId);
+const NO_WORKERS: readonly OrchRow[] = [];
+
+function useRunning(sessionId: string): { rows: Running[]; helpers: number; jobs: number; workers: readonly OrchRow[] } {
+  const { entries, counts, board } = useChatRoster(sessionId);
   const bg = useBackgroundCount(sessionId);
-  const messages = useIdx((s) => s.messages[sessionId] ?? EMPTY_MESSAGES);
+  const messages = useMessageFacts(sessionId);
   const actions = useActions();
   const panes = usePaneCommands();
   const details = useDetails(sessionId);
@@ -53,7 +63,7 @@ function useRunning(sessionId: string): { rows: Running[]; helpers: number; jobs
     id: t.taskId, name: plainJobName(jobTitle(t, messages)), since: t.startedAt, open: () => details.open({ kind: 'job', id: t.taskId }),
     stop: !t.detached || t.pid !== undefined ? () => void actions.stopTask(sessionId, t.taskId) : undefined,
   }));
-  return { rows: [...helpers, ...jobs], helpers: counts.helpers, jobs: counts.jobs };
+  return { rows: [...helpers, ...jobs], helpers: counts.helpers, jobs: counts.jobs, workers: board && !board.child ? board.rows : NO_WORKERS };
 }
 
 function RunningRow({ r }: { r: Running }) {
@@ -75,6 +85,35 @@ function RunningRow({ r }: { r: Running }) {
 }
 
 const toolResults = (messages: readonly Message[]): number => messages.reduce((n, m) => n + m.parts.filter((p) => p.type === 'tool_result' && p.streaming !== true).length, 0);
+/**
+ * ticket 1899: the reports and pictures this chat and its helpers made, newest first, each one click away. Changed code is the "files changed" row
+ * above. Nothing made, no rows. The list reads the whole chat, so it is built again only when a step has finished, never while words stream.
+ */
+const MadeRows = memo(function MadeRows({ sessionId, workers }: { sessionId: string; workers: readonly OrchRow[] }) {
+  const details = useDetails(sessionId);
+  const panes = usePaneCommands();
+  const root = useIdx((s) => { const p = s.sessions[sessionId]?.projectId; return p ? s.projects[p]?.path ?? '' : ''; });
+  const messages = useMessageFacts(sessionId);
+  const finished = useMemo(() => toolResults(messages), [messages]);
+  const made = useMemo(() => chatOutputs(buildTimeline(messages, false), root, workers).filter((r) => r.kind !== 'changed'), [finished, root, workers]); // eslint-disable-line react-hooks/exhaustive-deps
+  const more = made.length - P.maxMade;
+  return (
+    <Part>
+      {made.slice(0, P.maxMade).map((r) => {
+        const { name: path, hover } = shownPath(r.path, root);
+        const name = path.slice(path.lastIndexOf('/') + 1);
+        const Icon = r.kind === 'picture' ? ImageIcon : FileText;
+        return (
+          <Button key={r.path} look="text" variant="quiet" size="sm" data-facts-made={name} onClick={() => details.open({ kind: 'file', id: r.path })} className="min-w-0 justify-start gap-2 font-normal text-foreground">
+            <Icon aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" /><Truncate text={name} full={hover ? `${name} \u00b7 ${hover}` : path} />
+          </Button>
+        );
+      })}
+      {more > 0 ? <Button look="text" variant="quiet" size="sm" data-facts-made-more aria-label={C.moreMadeLabel(more)} onClick={() => openMade(panes, sessionId)} className="min-w-0 justify-start gap-2 font-normal text-muted-foreground"><span aria-hidden className="size-icon shrink-0" />{C.moreMade(more)}</Button> : null}
+    </Part>
+  );
+});
+
 /** The chat is one turn that took steps: its turn line carries the same time the card would. */
 function oneTurnWithSteps(messages: readonly Message[]): boolean {
   const prompts = messages.filter((m) => m.role === 'user' && !m.parts.some((p) => p.type === 'tool_result')).length;
@@ -82,7 +121,7 @@ function oneTurnWithSteps(messages: readonly Message[]): boolean {
 }
 
 const line = 'flex min-h-control-sm min-w-0 items-center gap-2 px-2';
-const Part = ({ children }: { children: ReactNode }) => <div className="flex min-w-0 flex-col border-t border-separator py-1.5 first:border-t-0">{children}</div>;
+const Part = ({ children }: { children: ReactNode }) => <div className="flex min-w-0 flex-col empty:hidden">{children}</div>;
 const FIGURE_NAME = { context: C.context, plan: C.plan, week: C.week } as const;
 
 /**
@@ -116,6 +155,13 @@ export function FactsCard({ sessionId, beside }: { sessionId: string; beside: bo
   const actions = useActions();
   const client = useClient();
   const store = useIdxStore();
+  // ticket 1903: the rows that read the whole chat come once the chat itself is on screen, so opening a chat never waits for them (the card is keyed by chat).
+  const [settled, setSettled] = useState(false);
+  useEffect(() => {
+    if (typeof requestIdleCallback !== 'function') { setSettled(true); return undefined; }
+    const id = requestIdleCallback(() => setSettled(true), { timeout: P.settleMs });
+    return () => cancelIdleCallback(id);
+  }, []);
   // Folded state per way of standing: the card starts open beside the chat and closed as a line.
   const [open, setOpen] = useState<{ beside: boolean; line: boolean }>({ beside: true, line: false });
   const shown = beside ? open.beside : open.line;
@@ -133,21 +179,21 @@ export function FactsCard({ sessionId, beside }: { sessionId: string; beside: bo
   const state = working ? undefined : ship.state;
   const timed = useIdx((s) => working || lastSummaryId(s.messages[sessionId]) !== '');
   const workedTwice = useIdx((s) => oneTurnWithSteps(s.messages[sessionId] ?? EMPTY_MESSAGES));
-  const { rows, helpers, jobs } = useRunning(sessionId);
+  const { rows, helpers, jobs, workers } = useRunning(sessionId);
   const figures = useStripFigures(sessionId).filter((f) => f.known);
   const near = figures.filter((f) => f.tone === 'near' || f.tone === 'reached');
   const changes = dirty === null ? C.changes : dirty === 0 ? C.noChanges : C.changedFiles(dirty);
   const runningWords = [helpers > 0 ? C.helpers(helpers) : '', jobs > 0 ? C.jobs(jobs) : ''].filter(Boolean).join(' \u00b7 ');
+  const machine = useHostUi((s) => (s.remote ? s.label : null));
+  const hide = <IconButton label={C.hide} size="xs" variant="quiet" aria-expanded onClick={toggle}><ChevronDown /></IconButton>;
   const card = (
     <Card padded={false} data-facts-card data-facts-open style={beside ? undefined : { width: P.width }}>
-    <div className="flex min-w-0 flex-col px-1.5 py-1 type-meta">
-      <div className="flex min-h-control-sm items-center pl-2">
-        <h2 className="flex-1 group-label text-muted-foreground">{C.card}</h2>
-        <IconButton label={C.hide} size="xs" variant="quiet" aria-expanded onClick={toggle}><ChevronDown /></IconButton>
-      </div>
+    {/* ticket 1899: no title row and no rules. The first row (the machine when it is not this Mac, else the branch) carries the hide button; parts stand 8 px apart. */}
+    <div className="flex min-w-0 flex-col gap-2 p-1.5 type-meta">
       <Part>
-        <div className={line}><Laptop aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" /><span>{C.where}</span></div>
-        {branch ? <Button look="text" variant="quiet" size="sm" aria-label={`${C.copyBranch}: ${branch}`} onClick={() => void copyText(branch, 'Branch')} className="min-w-0 justify-start gap-2 font-normal text-foreground"><GitBranch aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" /><Truncate text={shortBranch(branch)} /></Button> : null}
+        {/* A chat with no branch on this Mac has no first row to carry the button, so the card's name does. */}
+        {machine || !branch ? <div className="flex min-w-0 items-center"><div className={cn(line, 'flex-1')}>{machine ? <><Server aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" /><Truncate text={machine} /></> : <span className="text-muted-foreground">{C.card}</span>}</div>{hide}</div> : null}
+        {branch ? <div className="flex min-w-0 items-center"><Button look="text" variant="quiet" size="sm" aria-label={`${C.copyBranch}: ${branch}`} onClick={() => void copyText(branch, 'Branch')} className="min-w-0 flex-1 justify-start gap-2 font-normal text-foreground"><GitBranch aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" /><Truncate text={shortBranch(branch)} /></Button>{machine ? null : hide}</div> : null}
         {branch ? (
           <div data-facts-changes className={cn('flex min-w-0 gap-1', state && state.kind !== 'changed' ? 'flex-col items-stretch' : 'items-center')}>
             <Button look="text" variant="quiet" size="sm" aria-label={C.openChanges} onClick={() => actions.openPanel('diff')} className="min-w-0 flex-1 justify-start gap-2 font-normal text-foreground"><Files aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" /><Truncate text={state && state.kind !== 'changed' ? state.text : changes} /></Button>
@@ -155,6 +201,8 @@ export function FactsCard({ sessionId, beside }: { sessionId: string; beside: bo
           </div>
         ) : null}
       </Part>
+      {settled ? <GoalLine sessionId={sessionId} /> : null}
+      {settled ? <><VerdictRows sessionId={sessionId} /><MadeRows sessionId={sessionId} workers={workers} /></> : null}
       {rows.length > 0 ? (
         <Part>
           <div className={cn(line, 'text-muted-foreground')}>{C.running}</div>
@@ -175,7 +223,7 @@ export function FactsCard({ sessionId, beside }: { sessionId: string; beside: bo
   );
   const summary = (
     <Button look="text" variant="quiet" size="sm" data-facts-card data-facts-line aria-label={C.show} aria-expanded={shown} onClick={toggle} className="min-w-0 max-w-full gap-1.5 font-normal text-muted-foreground">
-      <Truncate text={[branch ? shortBranch(branch) : C.where, branch && dirty !== 0 ? changes : '', runningWords].filter(Boolean).join(' \u00b7 ')} />
+      <Truncate text={[branch ? shortBranch(branch) : machine ?? C.where, branch && dirty !== 0 ? changes : '', runningWords].filter(Boolean).join(' \u00b7 ')} />
       {near.map((f) => <span key={f.id} className={cn('shrink-0', limitTextTone(f.tone === 'reached' ? 'reached' : 'near'))}>{f.short}</span>)}
       <ChevronDown aria-hidden className="size-icon-sm shrink-0 -rotate-90" />
     </Button>

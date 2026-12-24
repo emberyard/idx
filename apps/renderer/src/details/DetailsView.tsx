@@ -1,6 +1,6 @@
-import { APP_MEMORY, BACKGROUND_REPLY, BACKGROUND_WORK, BROWSER_LOAD, CHAT_MEMORY, CLI_FEATURES, CLI_LOADED, CONTEXT_CHANGES, CONTEXT_INTEL, DETAILS, HEALTH, keysFor, LIST_CAPS, PANEL_EMPTY, shortcutInfo } from '#config';
+import { APP_MEMORY, BACKGROUND_REPLY, BACKGROUND_WORK, BROWSER_LOAD, CHAT_MEMORY, CLI_FEATURES, CLI_LOADED, CONTEXT_CHANGES, CONTEXT_INTEL, DETAILS, HEALTH, keysFor, LIST_CAPS, PANEL_EMPTY, shortcutInfo, TAB_CLOSE } from '#config';
 import { useMemoryShown } from './memoryShown';
-import { Bot, BookOpen, Copy, Ellipsis, FileCode, FileImage, FileJson, FileSpreadsheet, FileText, FileType, History, Layers, type LucideIcon, PanelRight, Radio, Square, SquareTerminal } from 'lucide-react';
+import { Bot, BookOpen, Copy, Ellipsis, FileCode, FileImage, FileJson, FileSpreadsheet, FileText, FileType, FileVideo, History, Layers, type LucideIcon, PanelRight, Radio, Square, SquareTerminal } from 'lucide-react';
 import { type KeyboardEvent, type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { ChatLinksProvider } from '../chat/ChatLinks';
 import { DetailLevelContext, useChatDetailLevel } from '../chat/detailLevel';
@@ -71,6 +71,7 @@ function fileIcon(path: string): LucideIcon {
   switch (fileKindOf(path)) {
     case 'image': case 'svg': return FileImage;
     case 'pdf': return FileType;
+    case 'video': return FileVideo;
     case 'code': case 'html': case 'notebook': return FileCode;
     case 'csv': return FileSpreadsheet;
     case 'json': return FileJson;
@@ -112,7 +113,7 @@ function tabInfo(items: ReturnType<typeof useChatTimeline>, ref: ItemRef, root: 
  * in front marked, × on it and on hover. Tabs that do not fit go under "All tabs N" (measured as the Browser row measures; the tab in front
  * always stays). Arrow keys move along the row. `tail` (Follow, More) sits at the row's end.
  */
-function OpenedTabs({ chat, items, root, tail }: { chat: string; items: ReturnType<typeof useChatTimeline>; root: string; tail: ReactNode }) {
+function OpenedTabs({ chat, items, root, tail }: { chat: string; items: ReturnType<typeof useChatTimeline>; root: string; /** ticket 1899: one menu at the row's end: `closing` = the rows that close many tabs. */ tail: (closing: MenuEntry[]) => ReactNode }) {
   const { details, closeItem } = useDetails(chat);
   // The row is moved into the group header once that exists (a portal), so it is measured on the element it ends up on, not the first one.
   const [stripEl, setStripEl] = useState<HTMLDivElement | null>(null);
@@ -130,7 +131,7 @@ function OpenedTabs({ chat, items, root, tail }: { chat: string; items: ReturnTy
   // ticket 1338: each shown tab gets its width: its whole name when there is room (up to the max); the front tab keeps its width longest.
   const font = useTabFont(stripEl, fit.visible.length);
   const widths = useTabWidths(fit.visible.map((t) => t.label), fit.visible.findIndex((t) => t.id === activeKey), strip.room, font);
-  // ticket 1374: the shared tab closing actions (right-click, the ⋯ control, middle click, ⌥⌘W). An open item is a view of the chat or a file
+  // ticket 1374: the shared tab closing actions (right-click, the row's one ⋯, middle click, ⌥⌘W). An open item is a view of the chat or a file
   // (nothing here edits), so closing many never asks; there is no reopen for this pane.
   const closeById = (id: string) => { const t = tabs.find((x) => x.id === id); if (t) closeItem(t.ref); };
   const tabClose = useTabClose({
@@ -157,8 +158,10 @@ function OpenedTabs({ chat, items, root, tail }: { chat: string; items: ReturnTy
           onSelect={(id) => { const t = tabs.find((x) => x.id === id); if (t) select(t.ref); }}
           onClose={(id) => { const t = tabs.find((x) => x.id === id); if (t) closeItem(t.ref); }}
           onCloseMany={(which, pivot) => void tabClose.request(which, pivot)} />
-        {tabClose.more}
-        {tail}
+        {tail(tabs.length < 2 || !activeKey ? [] : [
+          { kind: 'item', id: 'close-others', label: TAB_CLOSE.copy.closeOthers, onSelect: () => void tabClose.request('others', activeKey) },
+          { kind: 'item', id: 'close-all', label: TAB_CLOSE.copy.closeAll, keys: keysFor('tabs.closeAll'), onSelect: () => void tabClose.request('all', activeKey) },
+        ])}
       </div>
       {tabClose.overlay}
     </GroupTabs>
@@ -251,7 +254,11 @@ function ItemBody({ resolved, chat, root, timeline, title }: { resolved: Resolve
     case 'diff': return <DiffItemView call={resolved.call} chat={chat} />;
     case 'plan': return <PlanView call={resolved.call} live={resolved.live} />;
     case 'todos': return <TodosView chat={chat} />;
-    case 'file': return <FileView key={resolved.path} path={resolved.path} root={root} timeline={timeline} {...(title ? { title } : {})} />;
+    case 'file': {
+      const here = { kind: 'file' as const, id: resolved.path };
+      return <FileView path={resolved.path} root={root} timeline={timeline} {...(title ? { title } : {})}
+        onStep={(to) => detailsMemory.swap(chat, here, { kind: 'file', id: to })} onClose={() => detailsMemory.close(chat, here)} />;
+    }
     case 'reply': return <ReplyView id={resolved.id} title={resolved.title} text={resolved.text} />;
     case 'job': return <JobLogView key={resolved.taskId} chat={chat} taskId={resolved.taskId} />;
   }
@@ -347,7 +354,7 @@ export function DetailsView({ projectId }: { projectId: string }) {
   };
   return (
     <div data-testid="details-panel" onKeyDown={onKeyDown} className="flex min-h-0 flex-1 flex-col">
-      <OpenedTabs chat={chat} items={timeline} root={project?.path ?? ''} tail={(
+      <OpenedTabs chat={chat} items={timeline} root={project?.path ?? ''} tail={(closing) => (
         <>
           {hasAgents ? (
             <span data-strip-tail className="flex shrink-0">
@@ -361,7 +368,7 @@ export function DetailsView({ projectId }: { projectId: string }) {
               <IconButton label={DETAILS.copy.more} size="sm" variant="quiet" aria-haspopup="menu" aria-expanded={moreOpen} data-testid="details-more" onClick={() => setMoreOpen(true)}><Ellipsis /></IconButton>
             </Tooltip>
           </span>
-          {moreOpen ? <DropdownMenu label={DETAILS.copy.more} entries={moreEntries} anchorRef={moreAnchor} open onOpenChange={(o) => { if (!o) setMoreOpen(false); }} /> : null}
+          {moreOpen ? <DropdownMenu label={DETAILS.copy.more} entries={closing.length > 0 ? [...closing, { kind: 'separator', id: 'closing-sep' }, ...moreEntries] : moreEntries} anchorRef={moreAnchor} open onOpenChange={(o) => { if (!o) setMoreOpen(false); }} /> : null}
         </>
       )} />
       {details.follow ? (
@@ -372,7 +379,7 @@ export function DetailsView({ projectId }: { projectId: string }) {
         </div>
       ) : null}
       <AgentVersionLine sessionId={chat} />
-      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+      <div data-details-body className="flex min-h-0 flex-1 flex-col overflow-y-auto">
         <SinceLastTurn sessionId={chat} projectId={projectId} />
         <FoldScopeContext.Provider value={chat}>
           <DetailLevelContext.Provider value={level}>

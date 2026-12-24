@@ -61,9 +61,29 @@ export class OutputsService {
     timer.unref?.();
   }
 
+  /** ticket 1905: newest first, a slice at a time, down to where the last look ended. One read of every stored row held the engine for a second at each start. */
   private backfillNow(folderOf: (sessionId: string) => { projectId: string; title: string; roots: string[] } | undefined): void {
-    const rows = this.d.db.prepare(`SELECT session_id, parts FROM messages WHERE parts LIKE '%"type":"files_changed"%' ORDER BY ts DESC LIMIT ?`)
-      .all(OUTPUTS.backfillMessages) as Array<{ session_id: string; parts: string }>;
+    const top = Number((this.d.db.prepare('SELECT max(rowid) AS r FROM messages').get() as { r: number | null }).r ?? 0);
+    const saved = Number((this.d.db.prepare('SELECT value FROM settings WHERE key = ?').get(OUTPUTS.backfillKey) as { value: string } | undefined)?.value ?? 0);
+    const low = saved > 0 && saved <= top ? saved : 0;
+    const slice = this.d.db.prepare(`SELECT session_id, parts FROM messages WHERE rowid > ? AND rowid <= ? AND role = 'system' AND parts LIKE '%"type":"files_changed"%' ORDER BY rowid DESC`);
+    let high = top;
+    let left = OUTPUTS.backfillMessages;
+    const step = (): void => {
+      try {
+        const from = Math.max(low, high - OUTPUTS.backfillSliceRows);
+        const rows = (slice.all(from, high) as Array<{ session_id: string; parts: string }>).slice(0, left);
+        this.keepFrom(rows, folderOf);
+        left -= rows.length;
+        high = from;
+        if (high > low && left > 0) { setTimeout(step, OUTPUTS.backfillPauseMs).unref?.(); return; }
+        this.d.db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run(OUTPUTS.backfillKey, String(top));
+      } catch (err) { this.d.log('output backfill failed', err); }
+    };
+    step();
+  }
+
+  private keepFrom(rows: ReadonlyArray<{ session_id: string; parts: string }>, folderOf: (sessionId: string) => { projectId: string; title: string; roots: string[] } | undefined): void {
     for (const row of rows) {
       const where = folderOf(row.session_id);
       if (!where) continue;

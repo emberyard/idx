@@ -10,6 +10,7 @@ import type { MacActivityStatus } from '@idx/protocol/observability';
 import { buildQuery, cliLabel, customDays, dayString, describeFilters, effectiveRange, loadFilters, parseDay, saveFilters, timeRangeOf, type ActivityFilters } from '../usage/activityModel';
 import { useRecheck } from '../usage/UsageBar';
 import { SCHEDULES } from '@idx/protocol/config-schedules';
+import { LedgerHealth } from './LedgerHealth';
 import { LimitsTab } from './LimitsTab';
 import { RangeControl } from './RangeControl';
 import { TimeRegion } from './TimeRegion';
@@ -82,12 +83,11 @@ export function ActivityPage() {
   }, [connection]);
   const ledger = useAsync(() => client.call('usage.status', {}).catch(() => null), [client, nonce, epoch]);
   const status = { data: ledger.data === undefined ? undefined : ledger.data?.enabled ?? null };
-  // ticket 1595: Lifetime starts at the first reply the per-reply record holds (read once here; the record line under the Usage tab shows the same answer).
+  // ticket 1595: the first reply the per-reply record holds, for where All time starts (read once here; the record line under the Usage tab shows the same answer).
   const health = useAsync(() => client.call('usage.ledgerHealth', {}).catch(() => null), [client, nonce, epoch]);
   const ledgerFirst = health.data?.firstRowAt == null ? '' : dayString(health.data.firstRowAt);
-  useEffect(() => { if (ledgerFirst !== filters.ledgerFirst) setFilters((f) => ({ ...f, ledgerFirst })); }, [ledgerFirst]); // eslint-disable-line react-hooks/exhaustive-deps
   // ticket 1602 / ticket 1629: All time starts at the earliest record any source holds: the app's own turns, the per-reply record, and (Whole Mac) the saved chats
-  // the agents wrote. It used to start at the app's first turn, which cut off every older reply the page counts under Lifetime and every older saved chat.
+  // the agents wrote. It used to start at the app's first turn, which cut off every older reply the record holds and every older saved chat.
   const first = [ledger.data?.since ?? '', ledgerFirst, mac ? macStatus?.firstDay ?? '' : ''].filter((d) => Number.isFinite(parseDay(d))).sort()[0] ?? '';
   useEffect(() => { if (first !== filters.first) setFilters((f) => ({ ...f, first })); }, [first]); // eslint-disable-line react-hooks/exhaustive-deps
   // Nothing ever recorded (a new install): the page first says what it will show; the regions (live limits, schedules) follow as usual.
@@ -114,8 +114,10 @@ export function ActivityPage() {
   const refreshNow = (): void => { void run().then(reload); reload(); };
   // ticket 1183 r2: the page header is the title, the range and one menu; the period stepper and Refresh live in the menu.
   const entries: MenuEntry[] = [
-    { kind: 'item', id: 'earlier', label: H.stepBack, disabled: !steppable, onSelect: stepBack },
-    { kind: 'item', id: 'later', label: H.stepForward, disabled: atNow || !steppable, onSelect: stepForward },
+    ...(tab === 'limits' ? [] : [
+      { kind: 'item', id: 'earlier', label: H.stepBack, disabled: !steppable, onSelect: stepBack },
+      { kind: 'item', id: 'later', label: H.stepForward, disabled: atNow || !steppable, onSelect: stepForward },
+    ] satisfies MenuEntry[]),
     { kind: 'item', id: 'refresh', label: H.refresh, disabled: busy !== null, onSelect: refreshNow },
     { kind: 'separator', id: 's0' },
     { kind: 'item', id: 'csv', label: H.menu.csv, onSelect: () => exportActivity('csv') },
@@ -136,15 +138,16 @@ export function ActivityPage() {
         <Button look="text" variant="quiet" size="sm" data-testid="activity-open-scheduled" className="gap-1 text-muted-foreground" onClick={() => actions.openScheduled()}>
           <CalendarClock aria-hidden />{SCHEDULES.copy.title}
         </Button>
-        <Segmented label={M.switchLabel} value={filters.scope} onValueChange={(scope) => set({ scope })} options={[{ value: 'app', label: M.app }, { value: 'mac', label: M.mac }]} />
-        <RangeControl filters={filters} set={(p) => { set(p); setAnchor(Date.now()); }} now={anchor} />
+        {/* ticket 1899: a control stands only on the tab it changes. Limits are live (no period, no scope); Time has a period and is only this app's. */}
+        {tab === 'usage' ? <Segmented label={M.switchLabel} value={filters.scope} onValueChange={(scope) => set({ scope })} options={[{ value: 'app', label: M.app }, { value: 'mac', label: M.mac }]} /> : null}
+        {tab === 'limits' ? null : <RangeControl filters={filters} set={(p) => { set(p); setAnchor(Date.now()); }} now={anchor} />}
         <DropdownMenu label={H.title} entries={entries} align="end" trigger={(p) => <IconButton {...p} label={H.more} size="sm" variant="quiet" data-testid="activity-menu"><Ellipsis /></IconButton>} />
        </>}
         tabs={<Tabs variant="underline" label={ACTIVITY_TABS.tabsLabel} idBase="activity" value={tab} onValueChange={pick} items={ACTIVITY_TABS.tabs.map((t) => ({ value: t.id, label: t.label, testId: `activity-tab-${t.id}` }))} />} />
       </div>
       <div data-testid="activity-column" data-page-column ref={columnRef} style={{ maxWidth: max }} className="mx-auto flex w-full min-w-0 flex-col gap-8 px-page-gutter pt-6 pb-12">
         {/* ticket 1602: the explainer lines above the numbers are gone; only the Whole Mac notes (what it covers, how far the reading has got) stay, because they change what the numbers mean. */}
-        {mac ? <div data-testid="activity-scope" className="-mb-4 flex flex-col gap-1 type-meta text-muted-foreground"><MacScope status={macStatus} /></div> : null}
+        {mac && tab === 'usage' ? <div data-testid="activity-scope" className="-mb-4 flex flex-col gap-1 type-meta text-muted-foreground"><MacScope status={macStatus} /></div> : null}
         {nothing && !(mac && (macStatus?.total ?? 0) > 0) && tab === 'usage' ? <ActivityTeach /> : null}
         <div role="tabpanel" id={`activity-panel-${tab}`} aria-labelledby={`activity-tab-${tab}`} data-testid={`activity-panel-${tab}`}>
           {tab === 'usage' ? <UsageTab filters={filters} set={set} query={query} nonce={nonce + macTick} now={anchor} enabled={status.data ?? null} health={health.data ?? null} />
@@ -154,6 +157,7 @@ export function ActivityPage() {
       </div>
       <Dialog open={reads} onOpenChange={setReads} title={H.readsTitle} description={USAGE_PAGE.copy.readersNote}>
         <p className="type-meta text-muted-foreground">{H.readsSettings}</p>
+        <LedgerHealth full health={health.data ?? null} now={anchor} onChangeLimit={() => { setReads(false); actions.openSettings('data', { reveal: { key: 'usageArchiveCapGb' } }); }} />
       </Dialog>
     </div>
   );

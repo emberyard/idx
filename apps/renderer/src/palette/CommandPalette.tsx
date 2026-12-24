@@ -1,4 +1,8 @@
+import { cn } from '../lib/cn';
 import { CALM_SCREEN } from '@idx/protocol/config-calm-screen';
+import { QUICK_ENTRY } from '@idx/protocol/config-quick-entry';
+import { WORK_COLUMN } from '@idx/protocol/config-work-column';
+import { isWorkColumn } from '../work/columnOn';
 import { backToOldScreen, isCalmScreen, wayBackOpen } from '../store/calmScreen';
 import { ACTION_COPY, CHAT_LINK, chatReferenceText, ALL_CHATS, APPROVAL_RISK, ATTENTION_STATE, CLI_MARK, GLOSSARY, LIBRARY, OUTSIDE_CHATS, OUTPUTS, parseSearchQuery, revealInFolderLabel, splitLabelFilters, labelsMatch, CHAT_OPTIONS, CHAT_MENU, CHAT_STOP, CHAT_WIDTH, CHAT_WIDTH_IDS, DETAIL_LEVEL, DETAIL_LEVEL_IDS, NEEDS_YOU, OPEN_LINKS, SIDEBAR_NAV, SUBAGENT_BOARD } from '#config';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
@@ -15,8 +19,7 @@ import { cycleChatDetailLevel, setAllFolds, setChatDetailLevel } from '../chat/d
 import { buildTimeline } from '../chat/timeline';
 import { openYantraPicker, useYantraFound } from '../yantra-import/YantraPicker';
 import { APP_MEMORY, keysFor, GUIDE, PROJECT_CLOSE, LAYOUT, LIST_CAPS, RENDERER, SEARCH, type ShortcutId, shortcutInfo, TERMINAL, TERMINAL_CHATS, TERMINAL_COPY, YANTRA_IMPORT, TIME_LEDGER, SIMPLER, USAGE_PAGE, LESSONS } from '#config';
-import { isGuideOn, labs, useLab } from '../store/labs';
-import { CAPABILITIES_PAGE } from '@idx/protocol/config-default-on';
+import { isGuideOn, labs, setLab, useLab } from '../store/labs';
 import { TRY_N_WAYS } from '@idx/protocol/config-try-n-ways';
 import { RUN_WATCH } from '@idx/protocol/config-run-watch';
 import { SCHEDULES } from '@idx/protocol/config-schedules';
@@ -52,7 +55,7 @@ import { type KeyboardEvent, type ReactNode, useEffect, useMemo, useRef, useStat
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { copyTerminalOutput, saveTerminalOutput, useOptionalTerminalRegistry } from '../terminal';
 import { useTryHideRev } from '../compare/tryHide';
-import { activityAt, isListedSession, isProjectBusy, isQuickChat, isSandbox, isUnread, poppedSession, popOutSpecOf, projectLabel, SANDBOX_LABEL, SANDBOX_PLACE, selectActiveSessionId, sessionLabel } from '../store/selectors';
+import { activityAt, focusedProjectId, isListedSession, isProjectBusy, isQuickChat, isSandbox, isUnread, poppedSession, popOutSpecOf, projectLabel, SANDBOX_LABEL, SANDBOX_PLACE, selectActiveSessionId, sessionLabel } from '../store/selectors';
 import { placeNoun, placeTargets, projectPaletteRows } from '../shell/placeMenu';
 import { PlaceIcon } from '../shell/PlaceIcon';
 import { useTheme } from '../theme/theme';
@@ -67,7 +70,9 @@ import { shortPath } from '../browse/Browser';
 import { type ArchiveEntry, matchesArchive, reasonText } from '../archive/entries';
 import { type ArchiveData, loadArchive, useArchiveOps } from '../archive/useArchive';
 import { CliMark } from '../ui/CliMark';
+import { REMOTE_HOST } from '@idx/protocol/config-remote-host';
 import { TILES } from '@idx/protocol/config-tiles';
+import { useHostUi } from '../host/hostSession';
 import { runTileCommand } from '../store/tiles';
 
 const LIST_ID = 'palette-list';
@@ -230,6 +235,7 @@ export function CommandPalette() {
       sc('project.open', `${ACTION_COPY.addFolderAsProject}\u2026`, () => void actions.addFolder()),
       sc('attention.next', NEEDS_YOU.jumpToNext, () => actions.jumpToNextAttention()),
       sc('attention.prev', shortcutInfo('attention.prev').label, () => actions.jumpToPrevAttention()),
+      sc('review.next', shortcutInfo('review.next').label, () => actions.reviewNext()),
       sc('sidebar.toggle', 'Toggle sidebar', () => actions.toggleSidebar()),
       sc('panel.toggle', 'Toggle right panel', () => actions.togglePanel()),
       sc('panel.maximize', shortcutInfo('panel.maximize').label, () => actions.toggleMaximizePanel()),
@@ -287,22 +293,24 @@ export function CommandPalette() {
       // ticket 529: pop out / dock back, rename, fork, pin, retry, rewind, stop, archive, show terminal and the copy actions: one builder (chat/chatActions.ts).
       ...chatItems,
       sc('settings.open', 'Open settings', () => actions.openSettings()),
-      cmd('capabilities', CAPABILITIES_PAGE.palette, () => actions.openSettings('capabilities')),
       // ticket 1165: Activity (limits, cost, scheduled work, time) and Past chats are places; "Usage", "Time ledger" and "Archive" below open them too.
       sc('activity.go', 'Activity', () => actions.openActivity()),
       cmd('memory', APP_MEMORY.copy.pageTitle, () => actions.openMemory()),
+      cmd('hosts', REMOTE_HOST.copy.palette, () => useHostUi.getState().setOpen(true)),
+      ...(st.windowProjectIds.length > 1 || st.view === 'tiles' ? [cmd('tiles', st.view === 'tiles' ? TILES.copy.toggleBack : TILES.copy.toggle, () => { const own = focusedProjectId(st); if (st.view === 'tiles') { if (own) void actions.openProject(own); else store.setState({ view: 'chat' }); } else store.setState({ view: 'tiles' }); })] : []),
       cmd('running-on-mac', RUN_WATCH.view.copy.command, () => actions.openRunning()),
       cmd('scheduled', SCHEDULES.copy.palette, () => actions.openScheduled()),
-      { ...cmd('past-chats', RECALL.page.title, () => actions.openProjects('past')), hint: RECALL.page.paletteHint, match: RECALL.page.paletteMatch }, // ticket 1405
+      { ...cmd('past-chats', RECALL.page.title, () => actions.openAllChats(null, 'outside')), hint: RECALL.page.paletteHint, match: RECALL.page.paletteMatch }, // ticket 1405
       // ticket 522: the lessons ledger (Labs ▸ Lessons), on demand only.
       ...(labs.allows(LESSONS.labId, { projectId: st.activeProjectId }) ? [{ ...cmd('lessons', LESSONS.copy.palette, openLessons), hint: LESSONS.copy.paletteHint }] : []),
       // ticket 732: the time ledger's view.
       cmd('time-ledger', TIME_LEDGER.copy.paletteCommand, () => actions.openActivity('time')),
       // ticket 1877: the one-click way back to the old screen, while it is offered.
       ...(wayBackOpen(isCalmScreen(), usePrefs.getState().calmSeenAt, Date.now()) ? [cmd('calm-screen.off', CALM_SCREEN.wayBack.palette, () => void backToOldScreen())] : []),
-      // ticket 747: the Usage page (Labs `usage.page`).
-      ...(labs.allows(USAGE_PAGE.labId) ? [cmd('usage-page', USAGE_PAGE.copy.paletteCommand, () => actions.openActivity())] : []),
+      ...(isWorkColumn() ? [cmd('work-column.off', WORK_COLUMN.copy.old, () => void setLab({ id: WORK_COLUMN.labId, state: 'off' }))] : []),
 
+      // ticket 1908: Quick entry, for the day its key is off or taken.
+      ...(preload().quickEntry ? [cmd('quick-entry', QUICK_ENTRY.copy.command, () => void preload().quickEntry?.summon())] : []),
       // ticket 167: every key-only action has a click path: the guide, reopen-closed and find-in-transcript were menu/key only.
       sc('shortcuts.guide', 'Keyboard shortcuts', () => openShortcutsGuide(focusGroupNow(store.getState()))),
       ...(isGuideOn() ? [cmd('guide', GUIDE.palette, () => openInAppGuide())] : []),
@@ -524,6 +532,8 @@ export function CommandPalette() {
   useEffect(() => { if (!open) { setKind('all'); setQuery(''); } }, [open]);
   const kind: PaletteKind = recentOnly || !kinds.includes(kindPicked) ? 'all' : kindPicked;
   const typed = query.trim() !== '';
+  // At rest the dialog is the box and the list: the kind filters and the in: / cli: hint come with the first letter (or with Tab).
+  const filtersShown = !recentOnly && !chatScope && (query !== '' || kind !== 'all');
   // ticket 935: in the order drawn (each heading once), so the arrow keys walk the list top to bottom.
   const results = useMemo(() => {
     const limit = tuned('paletteResults');
@@ -616,17 +626,17 @@ export function CommandPalette() {
   return (
     <>
         <Dialog open={open} onOpenChange={(o) => !o && close()} title={scope === 'chat' ? CHAT_MENU.paletteChat : scope === 'switch' ? 'Switch project or chat' : scope === 'projects' ? 'Go to a project' : 'Command palette'} hideTitle placement="top" className="max-w-palette ![background-color:var(--idx-popover)] ![backdrop-filter:none]" initialFocusRef={input}>
-      <div className="flex min-h-control shrink-0 items-center gap-2 px-4 py-2">
+      <div className={cn('flex min-h-control shrink-0 items-center gap-2 px-4 py-2', !filtersShown && 'border-b border-border')}>
         <Search aria-hidden className="size-icon text-muted-foreground" />
         <input ref={input} aria-label={prompt} placeholder={prompt}
           aria-controls={LIST_ID} aria-activedescendant={activeId ? optionDomId(LIST_ID, activeId) : undefined}
           value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={onKeyDown}
           className="min-h-control-xs min-w-0 flex-1 rounded-sm bg-transparent text-read outline-none focus-ring placeholder:text-muted-foreground" />
       </div>
-      {!recentOnly && !chatScope ? (
+      {filtersShown ? (
         <div data-testid="palette-kinds" className="flex shrink-0 items-center gap-2 border-b border-border px-3 pb-1.5">
           <Tabs label={PALETTE_VIEW.copy.filters} value={kind} onValueChange={pickKind}
-            items={kinds.map((k) => ({ value: k, label: PALETTE_VIEW.copy.kinds[k], title: PALETTE_VIEW.copy.kindKeys, keys: 'tab', testId: `palette-kind-${k}` }))} />
+            items={kinds.map((k) => ({ value: k, label: PALETTE_VIEW.copy.kinds[k], title: k === 'all' ? PALETTE_VIEW.copy.prefixesTip : PALETTE_VIEW.copy.kindKeys, keys: 'tab', testId: `palette-kind-${k}` }))} />
           <Tooltip label={PALETTE_VIEW.copy.prefixesTip} className="ml-auto min-w-0">
             <span data-testid="palette-prefixes" className="block min-w-0 truncate whitespace-pre text-meta text-subtle-foreground">{PALETTE_VIEW.copy.prefixes}</span>
           </Tooltip>

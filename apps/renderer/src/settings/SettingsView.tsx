@@ -6,7 +6,7 @@ import { useNarrowerThan } from '../lib/useElementWidth';
 import { useWindowSize } from '../lib/useWindowSize';
 import { useActions, useIdx } from '../store/context';
 import type { SettingsSection } from '../store/store';
-import { Button, DropdownMenu, FoldToggle, IconButton, Kbd, Tooltip, Truncate, useOverlayStore, Card as KitCard } from '../ui';
+import { Button, DropdownMenu, FoldToggle, IconButton, Tooltip, Truncate, useOverlayStore, Card as KitCard } from '../ui';
 import { cn } from '../lib/cn';
 import { useShell } from '../shell/AppShell';
 import { defaultLook, lookById, lookFits, useSettingsLook, visibleLooks } from './look';
@@ -187,7 +187,7 @@ export function SettingsView() {
  * ticket 1577: Settings is a page of the main window's content area, not a takeover. It draws over the work sheet (the shell passes it in as the
  * overlay of its content column), so the main sidebar stays as it was: same width, scroll and folds, and a click on a chat or project in it leaves
  * Settings for that chat. The section list is a column inside this page, with the search box on top; under `LAYOUT.settingsTopNavBelow` it is the
- * Select at the top of the page. The header is a normal content header: the way back ("Back to <where you were>", Esc), the title and the section.
+ * Select at the top of the page. The header is a normal content header: the way back ("Back to <where you were>", Esc) and the title (the page names itself once, below).
  * Nothing behind it takes focus (the shell makes the page and its header inert), and the chat stays mounted, so Back finds it as it was.
  */
 export function SettingsShell() {
@@ -197,7 +197,6 @@ export function SettingsShell() {
   const back = useBackLabel();
   const body = useRef<HTMLDivElement>(null);
   const section = useIdx((s) => s.settingsSection);
-  const lens = useSettingsLook((s) => (s.active ? s.lens : null));
   const { wide, rail } = useShell();
   const sidebarDocked = useIdx((s) => wide && s.sidebarOpen);
   // The header sits beside the window buttons only while no sidebar (or rail) holds them; then it keeps the toggle and the buttons' row height.
@@ -222,11 +221,6 @@ export function SettingsShell() {
           </Button>
         </Tooltip>
         <span aria-hidden className="shrink-0 type-ui text-foreground-strong">{SETTINGS_NAV.copy.title}</span>
-        <span aria-hidden className="shrink-0 type-ui text-subtle-foreground">/</span>
-        <span data-testid="settings-header-section" aria-hidden className="min-w-0 truncate type-ui text-subtle-foreground">{lookTitle(section, lens)}</span>
-        <span className="app-no-drag ml-auto flex shrink-0 items-center gap-2">
-          <Kbd keys="esc" className="hidden md:inline-flex" />
-        </span>
       </div>
       <div className="flex min-h-0 flex-1">
         {topNav ? null : (

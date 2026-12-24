@@ -74,9 +74,11 @@ export const PHONE_ALERTS = {
    * own type notes, 58.1.7), so an answer pressed on the lock screen could be lost without a word.
    */
   actions: { allow: 'allow', deny: 'deny', review: 'review', reply: 'reply' } as const,
-  /** How long an answer pressed on an alert waits for the Mac before the app says it was not sent. */
-  waitForMacMs: 20_000,
-  /** An alert never shows the command, so Allow is offered only for one short enough to be read whole on the card it opens (the Inbox card's figures). */
+  /** How long a press on an alert waits for the app to be ready (its Mac read from the Keychain, its screens drawn). */
+  waitForAppMs: 20_000,
+  /** How long an Allow waits for the Mac to say what the request is now. Later than that it is kept like any other answer and checked when the Mac is back. */
+  waitForMacMs: 6_000,
+  /** An alert never shows the command, so Allow is offered only for a short one (three lines on the phone); anything longer is Review. */
   commandChars: 36,
   commandLines: 3,
   copy: {
@@ -88,10 +90,7 @@ export const PHONE_ALERTS = {
     replyPlaceholder: 'Message',
     /** An answer that did not go. The request stays where it is. */
     notSentTitle: 'Your answer was not sent',
-    noMac: 'Your Mac could not be reached. The request still waits for you in this chat.',
-    changed: 'That request was already answered or has changed. Nothing was sent.',
-    needsReview: 'This one has to be read first. Nothing was sent.',
-    refused: 'Your Mac did not take the answer. The request still waits for you in this chat.',
+    noMac: 'This iPhone is not connected to your Mac. The request still waits for you there.',
     replyKeptTitle: 'Your reply was not sent',
     replyKept: 'It is in the message box of this chat.',
     settings: {
@@ -112,8 +111,7 @@ export const PHONE_ALERTS = {
 } as const;
 
 /**
- * The row swipe, like Mail: a slow drag rests with the buttons open, a long one runs the outer button. A button marked as needing a tap
- * (Deny) never runs from the drag alone.
+ * The row swipe, like Mail: a slow drag rests with the buttons open, a long one runs the outer button.
  */
 export const PHONE_SWIPE = {
   buttonPt: 74,

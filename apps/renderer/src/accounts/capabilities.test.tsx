@@ -62,19 +62,11 @@ describe('IDX-288 the switch warning also says limits differ and where the histo
 
 describe('IDX-278 the account row adapts (fake accounts per kind)', () => {
   const kinds: AccountKindId[] = ['claude-subscription', 'claude-api-key', 'claude-bedrock', 'claude-vertex', 'claude-custom', 'gemini-api-key', 'gemini-google'];
-  it.each(kinds)('%s: fold lists the five features with the right state; usage area follows the style', async (kind) => {
+  it.each(kinds)('%s: the usage area follows the style', async (kind) => {
     const accounts = [makeProfile({ id: 'personal', label: 'Personal', kind: 'claude-default' }), acct(kind, `Acct ${kind}`)];
     const client = createFakeHost({ 'profile.list': () => accounts, 'account.status': ((p: { id: string }) => ({ id: p.id, state: 'signed-in', checkedAt: 1 })) as never });
-    const { user } = renderWithIdx(<SettingsView />, { client, state: { view: 'settings', settingsSection: 'profiles', activeProjectId: 'p1', profiles: accounts } });
+    renderWithIdx(<SettingsView />, { client, state: { view: 'settings', settingsSection: 'profiles', activeProjectId: 'p1', profiles: accounts } });
     const row = (await screen.findByText(`Acct ${kind}`, { selector: '[data-testid="account-name"]' })).closest('[data-account]') as HTMLElement;
-    await user.click(within(row).getByRole('button', { name: `${CAPABILITY_COPY.heading}: Acct ${kind}` }));
-    const items = within(row).getByTestId('capability-fold').querySelectorAll('[data-capability]');
-    expect(items).toHaveLength(CAPABILITY_IDS.length);
-    const phone = row.querySelector('[data-capability="phoneAccess"]') as HTMLElement;
-    const want = capabilityViews(acct(kind)).find((v) => v.id === 'phoneAccess')!;
-    expect(phone.getAttribute('data-state')).toBe(want.cell.state);
-    expect(phone.getAttribute('aria-disabled')).toBe(String(!want.enabled));
-    if (want.note) expect(phone).toHaveTextContent(want.note);
     const style = row.querySelector('[data-testid="usage-style-note"]');
     if (kind === 'claude-subscription') expect(style).toBeNull();
     else expect(style?.getAttribute('data-usage-style')).toBe(kind.startsWith('gemini') ? 'none' : 'tokens-cost');

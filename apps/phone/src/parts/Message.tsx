@@ -1,3 +1,4 @@
+import { quietGoal } from '@idx/protocol/config-goal';
 import { memo, useEffect, useState, type ReactNode } from 'react';
 import { agentNoteOf, commentRef, cutOf, imagePreviewParams, previewDataUri, reviewCommentsOf, taskLabel, type OutputCut } from '@idx/phone-core';
 import { PHONE_CHAT_V2, PHONE_REMOTE, STOP_ERROR, UNITS } from '@idx/protocol/config';
@@ -106,7 +107,7 @@ function partView(p: Part, results: Map<string, StepResult>, key: number, hideTo
       );
     }
     case 'notice':
-      return <Notice key={key} variant={p.tone === 'error' ? 'error' : 'info'}>{p.title}</Notice>;
+      return quietGoal(p) ? null : <Notice key={key} variant={p.tone === 'error' ? 'error' : 'info'}>{p.title}</Notice>;
     case 'files_changed':
       return <Notice key={key}>{A.changedFiles(p.files.length)}</Notice>;
     case 'worked':

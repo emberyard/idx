@@ -82,6 +82,33 @@ const NOT_DONE = new RegExp(`^(?:${D.notDoneLead.join('|')})\\b`, 'i');
 const WHY = new RegExp(`\\b(?:${D.whyMarkers.join('|')})\\b`, 'i');
 const CHECKS = D.checks.map((c) => ({ id: c.id, label: c.label, re: new RegExp(c.pattern, 'i') }));
 
+/** Their words about what is left, as a label on its own ("Not done:", "**Still open**", "## Not checked"): the text after it, else the list or paragraph under it. */
+const LEFT_LABEL = new RegExp(`^(?:#{1,6}\\s+|[-*+]\\s+)?(?:\\*\\*|__)?(?:${D.notDoneLabels.join('|')})(?:\\s+(?:and|or)\\s+[^.:*]{1,40})?\\s*(?:\\([^)]{1,40}\\))?\\s*(?:[:.]?(?:\\*\\*|__)|(?:\\*\\*|__)?[:.]|$)\\s*(.*)$`, 'i');
+
+/** ticket 1903: what a reply lists as not done. The label itself is never an item, and a list under it ends at the next heading or paragraph. Pure. */
+export function leftUndone(reply: string): string[] {
+  const out: string[] = [];
+  const add = (t: string): void => { const x = plainText(t).trim(); if (x.length > 2 && !NOTHING_LEFT.test(x)) out.push(clip(x)); };
+  let under = false;
+  let listed = false;
+  for (const raw of reply.replace(/```[\s\S]*?(```|$)/g, '').split('\n')) {
+    const line = raw.trim();
+    const label = LEFT_LABEL.exec(line);
+    if (label) { under = true; listed = false; if (label[1]) { add(label[1]); under = false; } continue; }
+    if (!under || line === '') continue;
+    const item = /^(?:[-*+]|\d+[.)])\s+(.*)$/.exec(line);
+    // A sub-item belongs to the item above it.
+    if (item && /^\s{2,}/.test(raw) && listed) continue;
+    if (item) { add(item[1]!); listed = true; continue; }
+    if (!listed && !/^(#|\||\*\*)/.test(line)) add(line);
+    under = false;
+  }
+  return out;
+}
+/** A label that became a sentence of its own ("Not done."). */
+const BARE_LABEL = new RegExp(`^(?:${D.notDoneLabels.join('|')})(?:\\s+(?:and|or)\\s+[^.:]{1,40})?[.:]?$`, 'i');
+const NOTHING_LEFT = /^(?:nothing|none|n\/a|no\b.{0,20}\bleft)\b/i;
+
 export interface ResultDetailShape {
   happened: string[];
   why: string[];
@@ -107,8 +134,12 @@ export function resultDetail(reply: string | null | undefined, runs: ReadonlyArr
   const all = reply ? sentences(plainText(reply)).map((x) => x.trim()).filter(Boolean) : [];
   const happened: string[] = [];
   const why: string[] = [];
-  const notDone: string[] = [];
+  // ticket 1903: the reply's own "Not done" list first; then single sentences that say it.
+  const notDone: string[] = reply ? leftUndone(reply) : [];
+  const known = new Set(notDone.map((x) => x.toLowerCase()));
   for (const s of all) {
+    if (known.has(clip(s).toLowerCase()) || BARE_LABEL.test(s)) continue;
+    if (notDone.some((x) => s.toLowerCase().endsWith(x.toLowerCase()))) continue;
     if (NOT_DONE.test(s.replace(/^[\p{P}\s]+/u, ''))) notDone.push(clip(s));
     else if (WHY.test(s)) why.push(clip(s));
     else happened.push(clip(s));

@@ -2,9 +2,9 @@ import { useCalmScreen } from '../store/calmScreen';
 import { useEdgeFadeY } from '../lib/useEdgeFade';
 import { useProjectCardsSync } from '../projects/cards';
 import { hintShortcut } from '../keys/hints';
-import { ACTION_COPY, APP_MEMORY, keysFor, PHONE_ENTRY, SIDEBAR_FOOTER, SIDEBAR_LAYOUT, SIDEBAR_NAV, shortcutInfo } from '#config';
+import { ACTION_COPY, keysFor, PHONE_ENTRY, SIDEBAR_FOOTER, SIDEBAR_LAYOUT, SIDEBAR_NAV, shortcutInfo } from '#config';
 
-import { Bell, BookOpen, ChevronDown, CircleAlert, Gauge, MessageSquarePlus, Search, Settings, Smartphone, SquarePen } from 'lucide-react';
+import { Bell, ChevronDown, CircleAlert, Gauge, MessageSquarePlus, Search, Settings, Smartphone, SquarePen } from 'lucide-react';
 import type React from 'react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { useArchive } from '../archive/useArchive';
@@ -29,7 +29,10 @@ import { useRovingSidebar } from './roving';
 import { ThisProject } from './ThisProject';
 import { TurnReminders } from './TurnFilter';
 import { CutOffLine } from './CutOffLine';
+import { useChatWarm } from '../store/chatWarm';
 import { NextUpLine } from './NextUpLine';
+import { WorkGroups, WorkNeeds } from '../work/WorkColumn';
+import { useWorkColumn } from '../work/columnOn';
 import { RowEnd } from './RowEnd';
 import { AppMasterRow } from '../master/AppMasterRow';
 import { useFrontChatOpensSection, useSectionOpen, useSectionOrder, useSectionShown } from './columnSections';
@@ -67,12 +70,14 @@ function NavItem({ icon, label, keys, current, onClick, testId, roving, strong =
  * A project's own window (ticket 76) swaps New chat / Projects for a switcher (the project's name opens the project browser) and
  * has no Other projects: one project, one window. Rows never move under the pointer (stableOrder.ts).
  */
+import { usePhonePaired } from '../shell/usePhonePaired';
 import { RunningFooterLine } from '../runwatch/RunningOnMac';
 import { FooterUpdateSlot } from '../shell/FooterUpdateSlot';
 import { LimitDot, useBuildLabel, useLowestAccount } from '../usage/lowLimit';
 export function Sidebar() {
   useProjectCardsSync(); // ticket 706: the hover text of a project line
   const focused = useIdx(focusedProjectId);
+  const work = useWorkColumn();
   const calm = useCalmScreen(); // ticket 1877: titles-first rows (styles.css)
   const inFront = useIdx(thisProjectId);
   // ticket 564: a chat with no project (or New chat) has no project in front, but it must not rearrange the projects: the one that was in
@@ -85,10 +90,10 @@ export function Sidebar() {
   // ticket 1563: one column, two sections. The chat in front opens its folded section once (never stored); a window of one project has no sections.
   useFrontChatOpensSection();
   const onActivity = useIdx((s) => s.view === 'activity');
-  const onMemory = useIdx((s) => s.view === 'memory');
   const onDevices = useIdx((s) => s.view === 'settings' && s.settingsSection === 'phone');
-  // ticket 1577: Settings opens in the content area beside this sidebar, so its foot icon shows as the active one (the phone icon has the Phone page).
-  const onSettings = useIdx((s) => s.view === 'settings' && s.settingsSection !== 'phone');
+  // ticket 1577: Settings opens in the content area beside this sidebar, so its foot icon shows as the active one (while the phone icon stands beside it, that one has the Phone page).
+  const phonePaired = usePhonePaired();
+  const onSettings = useIdx((s) => s.view === 'settings' && (s.settingsSection !== 'phone' || phonePaired !== false));
   const build = useBuildLabel();
   const onNewChat = useIdx((s) => s.activeProjectId === null && s.view === 'chat');
   // ticket 817: no count on Projects: it read as the number of projects below (Open / Other projects counts its own list); the Projects page counts all.
@@ -100,6 +105,7 @@ export function Sidebar() {
   const ref = useRef<HTMLElement>(null);
   const hold = useSidebarHold(ref);
   useRovingSidebar(ref); // ticket 1183: one Tab stop, arrow keys inside
+  useChatWarm(ref); // ticket 1905: the chat under the pointer is read before the click
   const scroller = useRef<HTMLDivElement>(null);
   const scrollFade = useEdgeFadeY(scroller);
   useOpenOnlyMigration(!focused);
@@ -135,13 +141,16 @@ export function Sidebar() {
         <FrecencyEngine />
         <NestEngine />
         {/* ticket 1748: Next up is one fixed line above the scrolling lists (it never scrolls away and never changes height). */}
-        {focused ? null : <NextUpLine />}
+        {/* ticket 1903: the work column's Needs you replaces that line (Labs ▸ Work column). */}
+        {focused ? null : work ? <WorkNeeds /> : <NextUpLine />}
         {focused ? null : <CutOffLine />}
         {/* ticket 82: rows scrolled under New chat / Projects fade out instead of showing half a row under a hard edge. */}
         <div ref={scroller} onScroll={scrollFade.onScroll} data-fade={scrollFade.fade === 'none' ? undefined : scrollFade.fade}
           // ticket 1757: one 24 px step per level at every width (the narrow-window 20 px override is gone; titles get their room back on the right instead); 12 px of air after the last list.
           className="scroll-overlay edge-fade-y min-h-0 flex-1 pt-0 pb-sidebar-gap-group pr-2 pl-3">
           {/* ticket 1728: a pinned chat stays in its project, first in its list; there is no separate Pinned group. */}
+          {/* ticket 1903: finished results to look at, then what runs now; they scroll with the lists. */}
+          {focused || !work ? null : <WorkGroups />}
           <UserSections />
           <div>
             {focused ? (
@@ -166,27 +175,18 @@ export function Sidebar() {
         <RunningFooterLine />
         {/* A shortcut tip shows here, in the flow, never floating over the composer or the chat (ui/Toast `useHintSlot`). */}
         <div ref={useHintSlotStore.getState().set} data-hint-slot className="shrink-0 pr-2 pl-3 empty:hidden" />
-        {/* The foot is one row of icons: Inbox (its Needs you count), Activity (its near-limit dot), Memory, Settings and the phone; at the right the update button when one is ready.
-            Scheduled opens from the Activity page and ⌘K. */}
+        {/* The foot is one row of icons: Activity (its near-limit dot) and Settings, the phone until one is paired; at the right the update button when one is ready.
+            Memory opens from Settings ▸ Tools and memory and the command search, Scheduled from the Activity page and the command search. */}
         <footer data-testid="sidebar-footer" data-sidebar-footer className="flex h-11 min-w-0 shrink-0 items-center gap-0.5 pr-2 pl-3">
-          <InboxIcon />
+          {/* ticket 1899: with the work column on, Needs you, To review and Working stand above; the Home page says the same and stays on its key and in the command search. */}
+          {work && !focused ? null : <InboxIcon />}
           <ActivityIcon current={onActivity} />
-          <Tooltip label={APP_MEMORY.copy.pageTitle}>
-            <IconButton label={APP_MEMORY.copy.pageTitle} size="md" variant="quiet" className="shrink min-w-6" data-testid="memory-button" aria-pressed={onMemory} onClick={() => actions.openMemory()}>
-              <BookOpen />
-            </IconButton>
-          </Tooltip>
           <Tooltip label={build ? SIDEBAR_FOOTER.settingsWithBuild(build) : SIDEBAR_FOOTER.settings} keys={keysFor('settings.open')}>
             <IconButton label={SIDEBAR_FOOTER.settings} size="md" variant="quiet" className="shrink min-w-6" data-testid="settings-button" aria-pressed={onSettings} onClick={() => actions.openSettings()}>
               <Settings />
             </IconButton>
           </Tooltip>
-          {/* The one way in from the main app to use this app from the iPhone: Settings ▸ Phone, the one home for devices (list, add, how they connect). */}
-          <Tooltip label={PHONE_ENTRY.label}>
-            <IconButton label={PHONE_ENTRY.label} size="md" variant="quiet" className="shrink min-w-6" data-testid="phone-entry-button" aria-pressed={onDevices} onClick={() => actions.openSettings('phone')}>
-              <Smartphone />
-            </IconButton>
-          </Tooltip>
+          {phonePaired === false ? <PhoneIcon current={onDevices} /> : null}
           <span className="ml-auto flex shrink-0 items-center"><FooterUpdateSlot /></span>
         </footer>
       </nav>
@@ -262,6 +262,18 @@ function InboxIcon() {
       <IconButton label={label} size="md" variant="quiet" className={footIcon} data-testid="nav-inbox" aria-pressed={on} onClick={() => actions.openHome()}>
         <Bell />
         {badge.count > 0 ? <span aria-hidden data-nav-count={badge.count} data-tone={badge.allFailed ? 'danger' : 'attn'} className={cn('pointer-events-none absolute right-0 top-0 min-w-4 rounded-full bg-sidebar px-0.5 text-center text-2xs tabular-nums', badge.allFailed ? 'text-danger' : 'text-attn-text')}>{badge.allFailed ? <CircleAlert aria-hidden data-glyph="error" className="inline size-3 align-[-2px] text-danger" /> : null}{badge.count}</span> : null}
+      </IconButton>
+    </Tooltip>
+  );
+}
+
+/** The way to pair a first iPhone. Once one is paired it lives in Settings ▸ Phone like every other setting. */
+function PhoneIcon({ current }: { current: boolean }) {
+  const actions = useActions();
+  return (
+    <Tooltip label={PHONE_ENTRY.label}>
+      <IconButton label={PHONE_ENTRY.label} size="md" variant="quiet" className={footIcon} data-testid="phone-entry-button" aria-pressed={current} onClick={() => actions.openSettings('phone')}>
+        <Smartphone />
       </IconButton>
     </Tooltip>
   );

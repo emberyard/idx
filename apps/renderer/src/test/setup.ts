@@ -13,6 +13,7 @@ import { resetNest } from '../sidebar/nest';
 import { useInstalledEditors } from '../lib/editor';
 import { useClaudeDefaults } from '../store/claudeDefaults';
 import { setCalmForTest } from '../store/calmScreen';
+import { setWorkColumnForTest } from '../work/columnOn';
 import { resetPending } from '../approval/pending';
 import { resetFrontMemoryForTests } from '../panel/reportsModel';
 
@@ -42,6 +43,7 @@ beforeEach(() => {
   useIdleRuns.setState({ busy: null });
   // ticket 1877: most fixtures describe the screen with Calmer screen Off; the tests of the calmer screen switch it On themselves.
   setCalmForTest(false);
+  setWorkColumnForTest(false); // ticket 1903: the same for the work column
   localStorage.clear();
   resetFrontMemoryForTests();
   resetRestoreMemoryForTests();

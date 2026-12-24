@@ -3,7 +3,7 @@ import { COMPOSER_PICKERS } from '@idx/protocol/config-pickers';
 import { limitBar, limitView } from '@idx/protocol/limit-view';
 import { limitResetDate, limitTimeLeft } from '@idx/protocol/limit-table';
 import { memo, useMemo, useRef, useState } from 'react';
-import { useChatLimit } from '../../accounts/limit';
+import { limitMessages, useChatLimit } from '../../accounts/limit';
 import { capabilitiesOf } from '../../accounts/capabilities';
 import { accountRefusal, useAccountMeta } from '../../accounts/meta';
 import { agentNameOf } from '../../accounts/shortName';
@@ -48,7 +48,7 @@ export function useStripFigures(sessionId: string | null): Figure[] {
   // The account's own reach, as its row in the Account picker reads it: a one-model cap (Fable used up) is not the account at its limit.
   const allUsage = useAccountMeta((s) => s.usage);
   const sessionsAll = useIdx((s) => s.sessions);
-  const messagesAll = useIdx((s) => s.messages);
+  const messagesAll = useIdx((s) => limitMessages(s.messages));
   const reach = useMemo(() => (profile ? accountReaches([profile], allUsage, chatsForReach(sessionsAll, messagesAll), limitNow, sessionId)[profile.id] ?? null : null), [profile, allUsage, sessionsAll, messagesAll, limitNow, sessionId]);
   const now = useNow(usage ? USAGE_STRIP.tickMs : 0);
   const perToken = profile ? capabilitiesOf(profile).billing === 'per-token' && capabilitiesOf(profile).usageStyle !== 'plan-windows' : false;
@@ -96,9 +96,10 @@ export const StripFigures = memo(function StripFigures({ sessionId, short }: { s
   );
 });
 
-/** Narrow: the figures merge into one meter (plan left and reset); a click opens a small card with all three. */
+/** The figures as one meter (plan left and reset); a click opens a small card with all of them. A new chat (ticket 1899) leaves the context out, which is always 0 before the first message, and shows nothing until a figure is known. */
 export const FiguresMeter = memo(function FiguresMeter({ sessionId }: { sessionId: string | null }) {
-  const list = useStripFigures(sessionId);
+  const all = useStripFigures(sessionId);
+  const list = useMemo(() => (sessionId ? all : all.filter((f) => f.id !== 'context' && f.known)), [sessionId, all]);
   const [open, setOpen] = useState(false);
   const anchor = useRef<HTMLButtonElement>(null);
   const head = meterFigure(list);

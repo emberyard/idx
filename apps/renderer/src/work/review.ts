@@ -1,0 +1,65 @@
+import { create } from 'zustand';
+import type { Session } from '../host/rpc';
+import { nestedUnder } from '../sidebar/nest';
+import type { IdxState } from '../store/store';
+import { waitingChats } from '../store/needsYou';
+import { usePrefs } from '../theme/prefs';
+
+/*
+ * ticket 1903: finished results you have not looked at. No new stored state: a result is the host's unread `done` item (it goes once the chat has been in
+ * front for a moment). The chat in front stays in the list while it is in front (`held`), so the list and the bar do not jump under the reader.
+ */
+export interface ReviewRow { session: Session; projectId: string; /** When it finished (the unread item's time). */ at: number }
+
+interface ReviewState {
+  /** The result being looked at: it was unread when it came to the front. */
+  held: { sessionId: string; at: number } | null;
+  /** How many results this walk has already gone through (for "2 of 7"). */
+  pass: number;
+  /** The result Good, next is opening: it keeps the count going when it arrives. */
+  going: string | null;
+  /** A result just opened from the list: the chat shows its last request at the top once. */
+  landing: { sessionId: string; nonce: number } | null;
+}
+export const useReview = create<ReviewState>(() => ({ held: null, pass: 0, going: null, landing: null }));
+
+type Facts = Pick<IdxState, 'sessions' | 'projects' | 'attention' | 'permissions' | 'pendingArchive' | 'snoozes'>;
+const NONE: { has(id: string): boolean } = { has: () => false };
+
+/** The results to review, newest first. A worker's result is its lead's to bring in, so it is not a row; a chat that works or waits on you is in its own group. */
+export function reviewRows(s: Facts, held: ReviewState['held'], parked: Readonly<Record<string, unknown>> = usePrefs.getState().parked): ReviewRow[] {
+  const at = new Map<string, number>();
+  for (const a of s.attention) if (a.kind === 'done') at.set(a.sessionId, a.since);
+  if (held && !at.has(held.sessionId)) at.set(held.sessionId, held.at);
+  if (at.size === 0) return [];
+  const waiting = new Set(waitingChats(s).map((w) => w.sessionId));
+  const out: ReviewRow[] = [];
+  for (const [id, since] of at) {
+    const x = s.sessions[id];
+    const p = x ? s.projects[x.projectId] : undefined;
+    if (!x || !p || p.archived || x.archived || s.pendingArchive[id] || x.kind === 'shell' || x.status === 'working' || waiting.has(id)) continue;
+    if (s.snoozes[id] || parked[id] || nestedUnder(x, s, NONE)) continue;
+    out.push({ session: x, projectId: x.projectId, at: since });
+  }
+  return out.sort((a, b) => b.at - a.at || a.session.id.localeCompare(b.session.id));
+}
+
+/** The one Good, next opens: the row under the result in front, else the first of the rest; null when nothing else is left. */
+export function nextReview(rows: readonly ReviewRow[], held: ReviewState['held']): ReviewRow | null {
+  const rest = rows.filter((r) => r.session.id !== held?.sessionId);
+  if (rest.length === 0) return null;
+  if (!held) return rest[0]!;
+  return rest.find((r) => r.at < held.at || (r.at === held.at && r.session.id > held.sessionId)) ?? rest[0]!;
+}
+
+/** The chat in front changed (or its unread mark did). */
+export function noteFront(front: string | null, unreadAt: number | null): void {
+  const st = useReview.getState();
+  if (front !== null && st.held?.sessionId === front) {
+    if (unreadAt !== null && unreadAt !== st.held.at) useReview.setState({ held: { sessionId: front, at: unreadAt } });
+    return;
+  }
+  const arrived = front !== null && front === st.going;
+  if (front !== null && unreadAt !== null) useReview.setState({ held: { sessionId: front, at: unreadAt }, pass: arrived ? st.pass : 0, going: null });
+  else if (st.held || (st.going && front !== null && !arrived)) useReview.setState({ held: null, ...(st.going ? {} : { pass: 0 }) });
+}

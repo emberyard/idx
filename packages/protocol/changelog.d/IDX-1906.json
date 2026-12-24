@@ -1,0 +1,14 @@
+{
+  "headline": "Fewer chats standing still",
+  "improved": [
+    "After a busy service or a dropped network a chat tries again for up to about two hours, not twice in two minutes.",
+    "A chat that stopped with an error can be continued from the sidebar in one click.",
+    "OpenCode: when a model refuses a prompt, runs out of balance or is gone, “Try with another model” opens the list and sends your message once on the model you pick.",
+    "OpenCode: every failed turn says why in plain words, and a busy provider or a dropped network carries on by itself."
+  ],
+  "fixed": [
+    "OpenCode: its questions reach you, its helpers show with their names, and the answer it writes after they return is no longer lost.",
+    "OpenCode: steps show the file, page or search they worked on, and the running command by name.",
+    "OpenCode: a chat never runs on the default model when its own model is not offered."
+  ]
+}

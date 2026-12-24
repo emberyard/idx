@@ -22,6 +22,8 @@ interface ChatRow { id: string; project_id: string | null; profile_id: string | 
 
 interface ToolUse { ts: number; name: unknown; cmd: unknown; fp: unknown }
 interface ToolRow extends ToolUse { sid: string; t: string; pid: unknown; err: unknown }
+/** `top`: the newest stored row when the gathering began (rows stored since are read by the next pass). */
+export interface CollectedTools { from: number; top: number; rows: ReadonlyMap<string, ToolRow[]> }
 type ApprovalLog = Map<string, { outcome: string; via?: string; level?: string }>;
 
 const iso = (ms: number): string => new Date(ms).toISOString();
@@ -38,7 +40,7 @@ export class EventReader {
   constructor(private readonly d: EventReaderDeps) {}
 
   /** `afterRow` (IDX-1900): tool calls only from the messages stored after this row, plus the calls earlier reads left waiting for their result. */
-  read(from: number, to: number, toolsFrom: number = from, afterRow: number | null = null): TimedEvent[] {
+  read(from: number, to: number, toolsFrom: number = from, afterRow: number | null = null, collected?: CollectedTools): TimedEvent[] {
     const chats = this.chats();
     const out: TimedEvent[] = [];
     const push: Push = (ms, raw) => {
@@ -53,7 +55,7 @@ export class EventReader {
     this.turns(from, to, push);
     this.spans(from, to, push, ids, chats);
     this.approvals(from, to, push, ids);
-    this.tools(Math.max(from, toolsFrom), to, push, ids, chats, afterRow);
+    this.tools(Math.max(from, toolsFrom), to, push, ids, chats, afterRow, collected);
     this.jobs(from, to, push, ids);
     this.limits(from, to, push, ids);
     this.errors(from, to, push, ids);
@@ -142,16 +144,35 @@ export class EventReader {
   private readonly waiting = new Map<string, Map<string, ToolUse>>();
 
   /**
+   * ticket 1905: the rows `tools` reads for a whole range, gathered a quarter of an hour of one chat at a time, so the caller can let the engine breathe in
+   * between (all at once held it for about a second on a busy day). Hand the result to `read`.
+   */
+  *collectTools(from: number, to: number): Generator<void, CollectedTools> {
+    const top = this.topRow();
+    const active = (this.d.db.prepare('SELECT id FROM sessions WHERE last_event_at >= ? AND created_at < ?').all(from, to) as Array<{ id: string }>).map((x) => x.id);
+    const q = this.d.db.prepare(TOOL_ROWS('m.session_id = ? AND m.ts >= ? AND m.ts < ?'));
+    const rows = new Map<string, ToolRow[]>();
+    for (const sid of active) {
+      const list: ToolRow[] = [];
+      for (let at = from; at < to; at += EVENT_FEED.collectSliceMs) { for (const x of q.all(sid, at, Math.min(to, at + EVENT_FEED.collectSliceMs)) as ToolRow[]) list.push(x); yield; }
+      if (list.length > 0) rows.set(sid, list);
+    }
+    return { from, top, rows };
+  }
+
+  /**
    * Tool calls of the chats active in the range: one line per call that has its result (a call still running or never answered has none).
    * Only the part type, id, name and error flag are selected, plus the command (classified here, never written) and a file path for
    * file tools (written only project-relative). Rows copied into a fork before it was made are skipped (they belong to the first chat).
    */
-  private tools(from: number, to: number, push: Push, ids: IdsOf, chats: Map<string, ChatRow>, afterRow: number | null): void {
+  private tools(from: number, to: number, push: Push, ids: IdsOf, chats: Map<string, ChatRow>, afterRow: number | null, collected?: CollectedTools): void {
     const active = new Set((this.d.db.prepare('SELECT id FROM sessions WHERE last_event_at >= ? AND created_at < ?').all(from, to) as Array<{ id: string }>).map((r) => r.id));
     if (afterRow === null) this.waiting.clear();
     if (active.size === 0) return;
     const bySession = new Map<string, ToolRow[]>();
-    if (afterRow === null) {
+    if (collected) {
+      for (const [sid, rows] of collected.rows) if (active.has(sid)) bySession.set(sid, rows);
+    } else if (afterRow === null) {
       const q = this.d.db.prepare(TOOL_ROWS('m.session_id = ? AND m.ts >= ?'));
       for (const sid of active) bySession.set(sid, q.all(sid, from) as ToolRow[]);
     } else {

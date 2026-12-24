@@ -19,13 +19,14 @@ export function registerFileSchemePrivileged(): void {
 }
 
 /** After ready: serve `idx-file://local/<abs path>` read-only from the allowlisted roots. */
-export function installFileProtocol(roots: () => Promise<string[]>): void {
+export function installFileProtocol(roots: () => Promise<string[]>, opened: (real: string) => boolean = () => false): void {
   protocol.handle(FILE_SCHEME, async (request) => {
     if (request.method !== 'GET' && request.method !== 'HEAD') return new Response(null, { status: HTTP_STATUS.methodNotAllowed });
     const plan = await planFileResponse({
       url: request.url,
       rangeHeader: request.headers.get('range'),
       roots,
+      opened,
       realpath: (p) => realpath(p),
       stat: async (p) => { const s = await stat(p); return { isFile: s.isFile(), size: s.size }; },
     });

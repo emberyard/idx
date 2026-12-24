@@ -72,15 +72,34 @@ export function clearAutoSkip(): void {
 }
 
 /**
- * IDX-1185 PH-06: on launch or foreground, one waiting request opens that chat.
+ * IDX-1185 PH-06: on launch or foreground, one waiting request opens that chat (`listsAreFresh` says when).
  * Back from that chat stays on the Inbox until the app is foregrounded again.
  */
-export function openSingleWait(): boolean {
+export function openSingleWait(answering?: (id: string) => boolean): boolean {
   const id = singleWaitingId(useApp.getState().attention);
-  if (!id || skipAutoId === id) return false;
+  if (!id || skipAutoId === id || answering?.(id)) return false;
   if (useApp.getState().route.name !== 'inbox') return false;
   go({ name: 'chat', id });
   return true;
+}
+
+/** How long after a launch or a return the fresh lists may still open a chat. Later than this the person is already reading the Inbox. */
+const JUMP_WITHIN_MS = 3000;
+/** When the app last came to the front, until the lists have been looked at once. */
+let cameAt: number | null = null;
+export function cameToFront(now: number = Date.now()): void { cameAt = now; }
+/** Ticket 1899: an alert was pressed. It says where to go, so the launch or return it caused opens nothing by itself (the press may be told just before or just after it). */
+let alertAt: number | null = null;
+export function cameFromAlert(now: number = Date.now()): void { alertAt = now; }
+/**
+ * Ticket 1899: the lists on screen are true as of `at`. The first ones newer than the launch or return may open the one waiting chat; a
+ * saved list never does (it may be a request already answered on the Mac), nor one this phone is `answering` just now. Once per launch or return.
+ */
+export function listsAreFresh(at: number, answering?: (id: string) => boolean, now: number = Date.now()): boolean {
+  if (cameAt === null || at < cameAt) return false;
+  const inTime = now - cameAt <= JUMP_WITHIN_MS && (alertAt === null || Math.abs(cameAt - alertAt) > JUMP_WITHIN_MS);
+  cameAt = null;
+  return inTime && useApp.getState().inboxQuery === '' && openSingleWait(answering);
 }
 
 /** Keep a row whose title matches the Inbox search. An empty query keeps every row. */

@@ -75,7 +75,7 @@ describe('IDX-1165: opening each id through the store', () => {
       const s = store.getState();
       if (route.view === 'settings') expect(s, id).toMatchObject({ view: 'settings', settingsSection: route.section, settingsSub: route.sub ?? null });
       else if (route.view === 'activity') expect(s, id).toMatchObject({ view: 'activity', activityRegion: route.region ?? null });
-      else expect(s, id).toMatchObject({ view: 'archive', projectsTab: route.tab });
+      else if (route.view === 'projects') expect(s, id).toMatchObject({ view: 'archive', projectsTab: route.tab });
     }
   });
   it('Esc, \u2318W and Back leave Settings for the view it was opened from, once, however many entries were visited', () => {

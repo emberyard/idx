@@ -22,4 +22,11 @@ config.resolver.resolveRequest = (context, moduleName, platform) => {
   return resolve(context, moduleName, platform);
 };
 
+// ticket 1904: a module runs when its first use is reached, not all of them before the first frame (Expo's default is off). Not part of the native fingerprint.
+const transformOptions = config.transformer.getTransformOptions;
+config.transformer.getTransformOptions = async (...args) => {
+  const o = await transformOptions(...args);
+  return { ...o, transform: { ...o.transform, inlineRequires: true } };
+};
+
 module.exports = config;

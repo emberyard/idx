@@ -57,6 +57,9 @@ export function StatusChip({ status, lastError, testID }: { status: Session['sta
 /** A clock time for "last seen" and "lists from" lines. */
 const clock = clockDay;
 
+/** The lists are as old as the moment the Mac was last seen: that time is said once. */
+const SAME_MOMENT_MS = 15 * 60_000;
+
 /**
  * The Mac card at the top of the Inbox: which Mac, whether it answers, and how old the lists below are. Offline it never pretends:
  * it says when the Mac was last seen and when the lists were made. Unpaired it offers Pair again.
@@ -80,9 +83,9 @@ export function MacCard({ onRetry, onPairAgain, onOpen }: { onRetry: () => void;
   const projects = useApp((x) => x.projects.length);
   const hasLists = sessions + projects > 0;
   const dot = online ? c.ok : conn === 'connecting' ? c['muted-foreground'] : c.attn;
-  const state = online ? M.connected : removed ? M.removed : conn === 'connecting' ? M.connecting : M.offline;
   const seen = !online && !removed && conn !== 'connecting' && since ? M.lastSeen(clock(since)) : null;
-  const lists = online || removed || conn === 'connecting' ? null : hasLists && homeAt ? M.listsFrom(clock(homeAt)) : !hasLists && !homeAt ? M.noLists : null;
+  const state = online ? M.connected : removed ? M.removed : conn === 'connecting' ? M.connecting : [M.offline, seen].filter(Boolean).join(' \u00b7 ');
+  const lists = online || removed || conn === 'connecting' ? null : hasLists && homeAt && !(since && since - homeAt < SAME_MOMENT_MS) ? M.listsFrom(clock(homeAt)) : !hasLists && !homeAt ? M.noLists : null;
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={[name, state, lists].filter(Boolean).join(', ')} accessibilityHint={M.openSettings} onPress={onOpen} testID={`mac-card-${conn}`}
       style={({ pressed }) => [st.mac, { backgroundColor: c.card, borderColor: conn === 'offline' ? c.attn : c.separator }, pressed ? { opacity: 0.85 } : null]}>
@@ -91,7 +94,6 @@ export function MacCard({ onRetry, onPairAgain, onOpen }: { onRetry: () => void;
         <View style={st.grow}>
           <T style={[TYPE.subhead, SEMIBOLD, { color: c['foreground-strong'] }]} numberOfLines={1}>{name}</T>
           <T style={[TYPE.footnote, { color: c['muted-foreground'] }]} testID="mac-card-state">{state}</T>
-          {seen ? <T style={[TYPE.footnote, { color: c['muted-foreground'] }]} testID="mac-card-seen">{seen}</T> : null}
           {lists ? <T style={[TYPE.footnote, { color: c['muted-foreground'] }]} testID="mac-card-lists">{lists}</T> : null}
           {!online && !removed && conn !== 'connecting' ? <T style={[TYPE.footnote, { color: c['muted-foreground'] }]} testID={stranded ? 'mac-reconnect' : plainOff ? 'mac-plain-off' : notKnown ? 'mac-not-known' : 'mac-asleep'}>{stranded ? PHONE_LINK.copy.reconnect : plainOff ? PHONE_LINK.copy.plainOffPhone : notKnown ? PHONE_LINK.copy.notKnown : away ? M.awayUnreachable : M.asleep}</T> : null}
           {/* The one action sits under the words, on their left edge: it never covers them, at any text size. */}

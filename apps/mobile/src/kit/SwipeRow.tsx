@@ -19,8 +19,6 @@ export interface SwipeButton {
   icon?: IconName;
   tone?: 'main' | 'quiet' | 'danger';
   run: () => void;
-  /** Runs only when the button itself is pressed, never from a full swipe (Deny). */
-  tapOnly?: boolean;
 }
 
 /** One row is open at a time, as in Mail. A list calls this when it starts to scroll. */
@@ -33,9 +31,9 @@ export function closeOpenSwipeRow(): void {
  * Ticket 1899: a list row that swipes like Mail. A slow drag rests with its buttons showing; past 58 % of the row a release runs the
  * outermost button, with one tick as the finger crosses that line (and none on the way back). `trailing` shows on a drag to the left,
  * `leading` on a drag to the right; the first button of each is the outermost. Undo is the caller's (`useArmedAction`).
- * VoiceOver has the same buttons as custom actions. Needs `GestureHandlerRootView` above it (index.ts).
+ * VoiceOver cannot swipe a row: the row's own menu has the same actions. Needs `GestureHandlerRootView` above it (index.ts).
  */
-export function SwipeRow({ leading = [], trailing = [], children, testID }: { leading?: readonly SwipeButton[]; trailing?: readonly SwipeButton[]; children: ReactNode; testID?: string }) {
+export function SwipeRow({ leading = [], trailing = [], children, testID = 'swipe-row' }: { leading?: readonly SwipeButton[]; trailing?: readonly SwipeButton[]; children: ReactNode; testID?: string }) {
   const { c } = useTheme();
   const x = useSharedValue(0);
   const from = useSharedValue(0);
@@ -57,8 +55,6 @@ export function SwipeRow({ leading = [], trailing = [], children, testID }: { le
 
   const lead = leading.length;
   const trail = trailing.length;
-  const leadFull = lead > 0 && !leading[0]!.tapOnly;
-  const trailFull = trail > 0 && !trailing[0]!.tapOnly;
 
   const pan = usePanGesture({
     activeOffsetX: [trail > 0 || open ? -S.startPt : -NEVER, lead > 0 || open ? S.startPt : NEVER],
@@ -74,11 +70,9 @@ export function SwipeRow({ leading = [], trailing = [], children, testID }: { le
       const raw = from.value + e.translationX;
       const sign = raw < 0 ? -1 : 1;
       const n = raw < 0 ? trail : lead;
-      const canFull = raw < 0 ? trailFull : leadFull;
       const far = Math.abs(raw);
-      const rest = n * S.buttonPt;
-      x.value = sign * (n === 0 ? far * S.resist : !canFull && far > rest ? rest + (far - rest) * S.resist : far);
-      const past = canFull && width.value > 0 && far >= width.value * S.fullShare;
+      x.value = sign * (n === 0 ? far * S.resist : far);
+      const past = n > 0 && width.value > 0 && far >= width.value * S.fullShare;
       if (past !== armed.value) {
         armed.value = past;
         if (past) scheduleOnRN(holdStartHaptic);
@@ -106,8 +100,6 @@ export function SwipeRow({ leading = [], trailing = [], children, testID }: { le
   });
 
   const moving = useAnimatedStyle(() => ({ transform: [{ translateX: x.value }] }));
-  // A button on both sides is one VoiceOver action.
-  const actions = [...new Map([...leading, ...trailing].map((b) => [b.id, b])).values()];
   const press = (b: SwipeButton): void => { close(); rested(false); b.run(); };
   return (
     <View style={st.clip} testID={testID} onLayout={(e) => { width.value = e.nativeEvent.layout.width; }}>
@@ -115,11 +107,10 @@ export function SwipeRow({ leading = [], trailing = [], children, testID }: { le
       {trail > 0 ? <Panel side="trailing" buttons={trailing} x={x} armed={armed} open={open} onPress={press} /> : null}
       <GestureDetector gesture={pan}>
         {/* The moving layer paints the page, so the buttons show only where it has moved away. */}
-        <Animated.View style={[{ backgroundColor: c.background }, moving]} accessibilityActions={actions.map((b) => ({ name: b.id, label: b.label }))}
-          onAccessibilityAction={(e) => { actions.find((b) => b.id === e.nativeEvent.actionName)?.run(); }}>
+        <Animated.View style={[{ backgroundColor: c.background }, moving]}>
           {children}
           {/* An open row closes on a tap; it does not open the chat. */}
-          {open ? <Press testID={`${testID ?? 'swipe-row'}-close`} onPress={() => { close(); rested(false); }} style={StyleSheet.absoluteFill} hitSlop={0}>{null}</Press> : null}
+          {open ? <Press testID={`${testID}-close`} onPress={() => { close(); rested(false); }} style={StyleSheet.absoluteFill} hitSlop={0}>{null}</Press> : null}
         </Animated.View>
       </GestureDetector>
     </View>

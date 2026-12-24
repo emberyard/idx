@@ -118,23 +118,25 @@ export interface ShutdownDeps {
   saveHint(): void;
   windows: Pick<WindowManager, 'setQuitting'>;
   persister: Pick<WindowPersister, 'flush'>;
-  supervisor: Pick<HostSupervisor, 'stop'>;
+  supervisor: Pick<HostSupervisor, 'stop'> & Partial<Pick<HostSupervisor, 'leave'>>;
   host: Pick<HostApi, 'close'> & Partial<Pick<HostApi, 'snapshotRunState'>>;
   log?: (msg: string) => void;
   /** Drops local port forwards. Does not stop a host on another machine. */
   releaseRemotes?: () => Promise<void>;
 }
 
-export function createShutdown(d: ShutdownDeps): { run(): Promise<void>; readonly done: boolean } {
+/** `keepEngine` (IDX-1838): the windows go, the engine and its chats keep running; nothing is marked interrupted. */
+export function createShutdown(d: ShutdownDeps): { run(opts?: { keepEngine?: boolean }): Promise<void>; readonly done: boolean } {
   let running: Promise<void> | null = null;
   let done = false;
   return {
-    run() {
+    run(opts = {}) {
       running ??= (async () => {
         try {
           d.saveHint();
           d.windows.setQuitting();
           await d.persister.flush();
+          if (opts.keepEngine === true && d.supervisor.leave) { d.supervisor.leave(); return; }
           // IDX-422: the run-state snapshot is written BEFORE the host stops its chats; a slow or failing host never blocks the quit.
           await withTimeout(Promise.resolve().then(() => d.host.snapshotRunState?.()).catch((err: unknown) => { d.log?.(`run-state snapshot failed: ${String(err)}`); }), QUIT_GUARD.snapshotTimeoutMs);
           await d.supervisor.stop();

@@ -4,7 +4,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import type { Attention, Session } from '@idx/protocol/schemas';
 import { PHONE_REMOTE } from '@idx/protocol/config';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
-import { InboxV2 as InboxScreen } from '../src/screens/InboxV2';
+import { WorkScreen as InboxScreen } from '../src/screens/Work';
 import { useApp } from '../src/store';
 
 const session = (id: string, over: Partial<Session> = {}): Session =>

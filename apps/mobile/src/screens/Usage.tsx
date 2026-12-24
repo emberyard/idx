@@ -21,6 +21,7 @@ export function UsageScreen({ conn }: { conn?: Connection }) {
   const usage = useApp((x) => x.usage);
   const accountUsage = useApp((x) => x.accountUsage);
   const profiles = useApp((x) => x.profiles);
+  const native = useApp((x) => x.nativeChrome);
   // IDX-1529: the desktop's one limit view (names, reached rule, reset form, per-window age).
   const accounts = useMemo(() => usageView(usage, Date.now(), { profiles, usage: accountUsage }), [usage, accountUsage, profiles]);
   const [refreshing, setRefreshing] = useState(false);
@@ -31,8 +32,8 @@ export function UsageScreen({ conn }: { conn?: Connection }) {
     setRefreshing(false);
   };
   return (
-    <Screen testID="screen-usage">
-      <NavBar title={C.title} onBack={back} backLabel={PHONE_REMOTE.app.back} />
+    <Screen testID="screen-usage" {...(native ? { edges: ['left', 'right', 'bottom'] } : {})}>
+      {native ? null : <NavBar title={C.title} onBack={back} backLabel={PHONE_REMOTE.app.back} />}
       <ConnectionLine />
       <ScrollView ref={viewport} style={{ flex: 1 }} testID="usage-list" contentContainerStyle={st.list}
         refreshControl={conn ? <RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} tintColor={c['ink-2']} /> : undefined}>

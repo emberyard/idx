@@ -72,9 +72,9 @@ export class ChatResultReader {
     return out;
   }
 
-  /** IDX-746 P7: the turn's shell calls (any tool whose input has a `command` string) with whether each failed; stored rows only. */
+  /** IDX-746 P7: the turn's shell calls (any tool whose input has a `command` string) with whether each failed; stored rows only. A tool's result is stored as a `tool` row. */
   private shellRuns(sessionId: string, since: number): Array<{ command: string; failed: boolean }> {
-    const rows = this.db.prepare(`SELECT role, parts FROM messages WHERE session_id = ? AND ts >= ? AND parent_tool_use_id IS NULL AND role IN ('assistant', 'user')
+    const rows = this.db.prepare(`SELECT role, parts FROM messages WHERE session_id = ? AND ts >= ? AND parent_tool_use_id IS NULL AND role IN ('assistant', 'user', 'tool')
       ORDER BY ts ASC, rowid ASC LIMIT ?`).all(sessionId, since, R.detail.rowsMax) as Array<{ role: string; parts: string }>;
     const calls = new Map<string, string>();
     const order: string[] = [];

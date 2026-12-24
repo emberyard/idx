@@ -1,6 +1,6 @@
 import { CircleAlert, Copy, FileText, RotateCw, X } from 'lucide-react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
-import { CLAUDE_CLI, CURSOR_CLI, cursorBuildIsOld, cursorVersionFromHint, describeStopError, stopIsRetryable, GEMINI_CLI, GEMINI_ERRORS, GROK_CLI, GROK_ERRORS, INTERRUPT, REFUSAL, SIGN_IN_STOP, STOP_ERROR } from '#config';
+import { CLAUDE_CLI, CURSOR_CLI, cursorBuildIsOld, cursorVersionFromHint, describeStopError, stopIsRetryable, GEMINI_CLI, GEMINI_ERRORS, GROK_CLI, GROK_ERRORS, INTERRUPT, openCodeFailureOf, REFUSAL, SIGN_IN_STOP, STOP_ERROR } from '#config';
 import { PASSING_RETRY } from '@idx/protocol/config-passing-retry';
 import { turnDidWork, turnPrompt } from '@idx/protocol/passing-retry';
 import { SIGN_IN_SWITCH } from '@idx/protocol/config-start-failure';
@@ -13,8 +13,8 @@ import { EMPTY_MESSAGES } from '../store/store';
 import { useDismissedErrors } from '../store/dismissedErrors';
 import { waitCauseOf } from '../store/needsYou';
 import { useSessionActions } from '../store/sessionActions';
-import { Button, StatusGlyph, Tooltip } from '../ui';
-import { switcherScope, useSwitcher } from '../composer/switcher/ModelSwitcher';
+import { Button, IconButton, StatusGlyph, Tooltip } from '../ui';
+import { useOtherModel } from './otherModel';
 import { useCatchUp } from '../store/resync';
 import { useNow } from '../lib/useNow';
 import { formatDuration } from '../lib/format';
@@ -65,13 +65,13 @@ export function TranscriptStopError({ sessionId }: { sessionId: string }) {
  * ticket 1899: after a turn that already ran a tool or wrote text, Continue carries on from there and "Send again" (the whole message, from the
  * start) is the second button. Otherwise Retry, as before. `lastPromptId` is the message that started the turn, not a later "Continue".
  */
-function useTurn(sessionId: string): { lastPromptId: string | null; worked: boolean } {
+export function useTurn(sessionId: string): { lastPromptId: string | null; worked: boolean } {
   const lastPromptId = useIdx((s) => { const m = s.messages[sessionId] ?? EMPTY_MESSAGES; return (turnPrompt(m) ?? m.findLast((x) => x.role === 'user'))?.id ?? null; });
   const worked = useIdx((s) => turnDidWork(s.messages[sessionId] ?? EMPTY_MESSAGES));
   return { lastPromptId, worked };
 }
 
-function ContinueButton({ sessionId, variant }: { sessionId: string; variant: 'primary' | 'ghost' }) {
+export function ContinueButton({ sessionId, variant }: { sessionId: string; variant: 'primary' | 'ghost' }) {
   const sa = useSessionActions();
   const [busy, setBusy] = useState(false);
   return (
@@ -144,7 +144,7 @@ export function useSignInCheck(profileId: string | undefined, active: boolean, m
  * Ticket 1774: Retry sends once per click. The button stays busy (disabled) until that send is settled, so a burst of clicks is one
  * resend, never several copies queued behind each other.
  */
-function useRetry(sessionId: string, lastPromptId: string | null): { retry(): void; busy: boolean } {
+export function useRetry(sessionId: string, lastPromptId: string | null): { retry(): void; busy: boolean } {
   const actions = useActions();
   const sa = useSessionActions();
   const [busy, setBusy] = useState(false);
@@ -196,9 +196,10 @@ export function StopErrorCard({ sessionId, message, extra, onDismiss }: { sessio
   const retryable = !refused && stopIsRetryable(message);
   const [continuing, setContinuing] = useState(false);
   const continueHere = () => { setContinuing(true); void actions.continueOnSignIn(sessionId).finally(() => setContinuing(false)); };
-  // The same model usually refuses again, so the card also offers this chat's own model picker.
-  const projectId = useIdx((st) => st.sessions[sessionId]?.projectId);
-  const chooseModel = () => { if (projectId !== undefined) useSwitcher.getState().open(switcherScope(sessionId, projectId), 'search'); };
+  // The same model usually refuses again: the card's first action is this chat's own model list, and the model picked there gets the message once.
+  const other = useOtherModel(sessionId, turn);
+  const tooLong = openCodeFailureOf(message)?.kind === 'too-long';
+  const alone = other.why !== null && other.unsent; // Continue and Retry would act on an older message
   const [open, setOpen] = useState(false);
   // ticket 1183 (UX-55): when the CLI no longer has the conversation Retry fails the same way, so the card's one primary action is a fresh start with notes.
   const gone = kind === 'gone';
@@ -232,18 +233,18 @@ export function StopErrorCard({ sessionId, message, extra, onDismiss }: { sessio
               <Button size="sm" variant="primary" onClick={() => void copyText(command, STOP_ERROR.copyCommand)}><Copy aria-hidden />{STOP_ERROR.copyCommand}</Button>
             ) : (
               <>
-                {worked ? <ContinueButton sessionId={sessionId} variant="primary" /> : null}
-                <Tooltip label={retryHint}><Button size="sm" variant={worked ? 'secondary' : 'primary'} data-testid="stop-retry" disabled={busy} aria-busy={busy} aria-description={retryHint} onClick={retry}>
+                {other.why ? <Tooltip label={other.carriesOn ? REFUSAL.chooseModelHintWorked : REFUSAL.chooseModelHint}><Button size="sm" variant="primary" data-testid="refusal-choose-model" onClick={other.open}>{REFUSAL.chooseModel}</Button></Tooltip> : null}
+                {worked && !alone ? <ContinueButton sessionId={sessionId} variant={other.why ? 'ghost' : 'primary'} /> : null}
+                {alone ? null : <Tooltip label={retryHint}><Button size="sm" variant={other.why ? 'quiet' : worked ? 'secondary' : 'primary'} data-testid="stop-retry" disabled={busy} aria-busy={busy} aria-description={retryHint} onClick={retry}>
                   <RotateCw aria-hidden />{retryWord}
-                </Button></Tooltip>
+                </Button></Tooltip>}
               </>
             )}
             {signIn === 'unknown' ? <Button size="sm" variant="quiet" onClick={() => actions.openSettings('profiles')}>{SIGN_IN_STOP.copy.openAccounts}</Button> : null}
-            <Button size="sm" variant="quiet" aria-expanded={open} onClick={() => setOpen((o) => !o)}>{open ? STOP_ERROR.hideDetail : STOP_ERROR.details}</Button>
-            {refused ? <Tooltip label={REFUSAL.chooseModelHint}><Button size="sm" variant="secondary" data-testid="refusal-choose-model" onClick={chooseModel}>{REFUSAL.chooseModel}</Button></Tooltip> : null}
+            {tooLong ? <Tooltip label={STOP_ERROR.startFreshHint}><Button size="sm" variant="secondary" data-testid="too-long-continue-new" onClick={() => void startFreshWithNotes(client, actions, store, sessionId)}>{REFUSAL.continueNew}</Button></Tooltip> : null}
             {refused ? <Tooltip label={REFUSAL.continueNewHint}><Button size="sm" variant="secondary" data-testid="refusal-continue-new" aria-description={REFUSAL.continueNewHint} onClick={() => void startFreshWithNotes(client, actions, store, sessionId)}>{REFUSAL.continueNew}</Button></Tooltip> : null}
             {extra}
-            {onDismiss ? <Tooltip label={STOP_ERROR.dismissHint}><Button size="sm" variant="ghost" data-testid="stop-dismiss" onClick={onDismiss}><X aria-hidden />{STOP_ERROR.dismiss}</Button></Tooltip> : null}
+            <Button size="sm" variant="quiet" aria-expanded={open} onClick={() => setOpen((o) => !o)}>{open ? STOP_ERROR.hideDetail : STOP_ERROR.details}</Button>
           </div>
           <CarryOnCountdown sessionId={sessionId} />
           {open ? (
@@ -260,6 +261,8 @@ export function StopErrorCard({ sessionId, message, extra, onDismiss }: { sessio
             </div>
           ) : null}
         </div>
+        {/* ticket 1899: Dismiss is the card's corner ×, not a fifth button in the row. */}
+        {onDismiss ? <Tooltip label={STOP_ERROR.dismissHint}><IconButton label={STOP_ERROR.dismiss} size="xs" variant="quiet" className="-mr-1 -mt-0.5 shrink-0" data-testid="stop-dismiss" onClick={onDismiss}><X /></IconButton></Tooltip> : null}
       </div>
     </div>
   );

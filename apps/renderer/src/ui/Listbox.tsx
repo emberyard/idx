@@ -129,6 +129,7 @@ export function Listbox({ id, label, options, activeId, onActiveChange, onSelect
                   {/* ticket 1752: the name takes the room first; the badge and the price drop to a second line before it is cut, and only a name longer than the row ends in an ellipsis. */}
                   <span data-option-body className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-0.5">
                     {titleOf(o, query, 'min-w-0 max-w-full', tipActive && o.id === activeId)}
+                    {o.suffix ? <span data-option-suffix className="-ml-1 shrink-0 text-xs tabular-nums text-muted-foreground">{o.suffix}</span> : null}
                     {/* the badge and the price move as one piece, so a narrow row puts them together under the name. */}
                     {o.tag || o.meta ? (
                       <span className="flex min-w-0 shrink-0 grow items-center gap-2">

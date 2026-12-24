@@ -128,14 +128,14 @@ export function AntigravityStart() {
   return (
     <div data-testid="antigravity-start" data-starting={busy || undefined} className={cn('mx-auto flex w-full flex-col px-gutter text-left', width)}>
       {/* The box keeps the look of the message box; its one action opens the terminal. The draft stays in it. */}
-      <ContextStrip sessionId={null} surfaceSwitch={false} />
       <div className="composer-surface flex flex-col">
-        <p data-testid="antigravity-kept-draft" className={cn('min-h-[calc(var(--idx-size-spacing)*19.5)] break-words ps-6 pe-3.5 pt-5 text-read', draftText ? 'text-foreground' : 'text-composer-placeholder')}>
+        <p data-testid="antigravity-kept-draft" className={cn('min-h-[calc(var(--idx-size-spacing)*10.5)] break-words ps-5.5 pe-3.5 pt-4 text-read', draftText ? 'text-foreground' : 'text-composer-placeholder')}>
           {draftText ? draftText.slice(0, CLI_SWITCH.antigravityDraft.previewChars) : COMPOSER.placeholderNew}
         </p>
         {/* ticket 1707: the same row as the message box: +, Mode, the four picker words, the mic; "Open in terminal" stands where Send is. */}
         <StartToolbar onOpen={start} busy={busy} />
       </div>
+      <div className="pt-2"><ContextStrip sessionId={null} /></div>
       {/* ticket 663: the click shows at once; the terminal follows when agy has started. */}
       {busy ? <p role="status" className="px-6 pt-2 type-meta text-muted-foreground">{SEND_LATENCY.copy.startingAntigravity}</p> : null}
       <p className="px-6 pt-2 type-meta text-muted-foreground">

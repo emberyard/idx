@@ -1,8 +1,8 @@
 /**
- * Android alerts (IDX-997). Design only in the app: this build does not load expo-notifications
- * and does not call FCM or the Expo push service.
+ * Android alerts (IDX-997). Design only in the app: expo-notifications is used on the iPhone alone (push.ts),
+ * and nothing calls FCM or the Expo push service.
  *
- * When a later build adds expo-notifications it should:
+ * A later build that adds Android alerts should:
  * 1. Ask for POST_NOTIFICATIONS on Android 13+.
  * 2. Read an Expo push token (`ExponentPushToken[...]`).
  * 3. Call `phone.alerts.fcm.subscribe` with `fcmSubscription(token).subscription`

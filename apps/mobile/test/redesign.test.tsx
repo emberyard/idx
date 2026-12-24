@@ -18,7 +18,7 @@ jest.mock('expo-file-system', () => {
 jest.mock('expo-secure-store', () => ({ getItemAsync: jest.fn(async () => null), setItemAsync: jest.fn(async () => undefined), deleteItemAsync: jest.fn(async () => undefined), WHEN_UNLOCKED_THIS_DEVICE_ONLY: 1 }));
 
 import { COMMAND_FOLD_LINES, commandLines } from '../src/chat/Approval';
-import { cardAction } from '../src/screens/InboxV2';
+import { cardAction } from '../src/screens/Work';
 import { CODE_SHOWN, CodeBlock, breakUnbroken, columnWidths } from '../src/screens/ChatParts';
 import { fireEvent, render } from '@testing-library/react-native';
 import { restoreLists, saveLists } from '../src/cache';

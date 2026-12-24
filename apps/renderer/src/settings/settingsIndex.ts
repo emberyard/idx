@@ -101,6 +101,7 @@ const WORDS: Readonly<Record<string, string>> = {
   theme: 'theme dark mode light mode colour scheme color scheme appearance night',
   chatWidth: 'reading width narrow wide column', detailLevel: 'verbosity steps tool calls summary everything',
   notifyAttention: 'notifications alerts approval banner', notifyFinished: 'notifications alerts done complete', notifySound: 'audio chime beep noise',
+  quickEntryKey: 'global shortcut hotkey anywhere spotlight launcher panel start chat from any app',
   keepAwake: 'sleep power caffeinate battery', editor: 'editor vscode cursor zed xcode', linkMode: 'browser safari chrome built-in urls',
   newChatCli: 'default cli agent claude gemini grok cursor antigravity kimi opencode deepseek',
   rememberModeChoice: 'permission mode default bypass run without asking ask accept edits plan trust', approvalBypassHeld: 'bypass run without asking hold ask money secrets force push delete',
@@ -139,7 +140,7 @@ function placeEntries(): SettingEntry[] {
     P('activity', 'Activity', 'usage limits quota plan cost spend tokens scheduled', { view: 'activity' }, 'Activity'),
     P('activity-time', 'Time', 'time ledger where did my time go worklog hours week focus', { view: 'activity', region: 'time' }, 'Activity'),
     P('archived', 'Archived', 'archive archived restore delete projects chats sandboxes', { view: 'projects', tab: 'archived' }, 'Projects › Archived'),
-    P('past', 'Past chats', 'archive past chats found folders other clis history resume', { view: 'projects', tab: 'past' }, 'Projects › Past chats'),
+    P('past', 'Past chats', 'archive past chats found folders other clis history resume', { view: 'chats', filter: 'outside' }, 'All chats › Outside'),
     // ticket 1268: the voice card (desktop dictation and phone voice notes) has no home key of its own: found by its section on both pages.
     { id: 'section:dictation', page: 'general', title: DICTATION.copy.settings.title, section: DICTATION.copy.settings.name, words: DICTATION.copy.searchWords, sometimes: true },
     { id: 'section:iphone-alerts', page: 'phone', title: PHONE_APNS.copy.title, section: 'iPhone alerts', words: PHONE_APNS.searchWords, sometimes: true },

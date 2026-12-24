@@ -46,6 +46,7 @@ import type { TimelineItem } from './timeline';
 import type { Message } from '../host/rpc';
 import { useRawTranscript } from './replayRepair';
 import { useMetered } from './usage';
+import { FindingsList } from './FindingsList';
 import { SentCalls } from './SentFiles';
 import { TurnEndCard } from './TurnEndCard';
 import { WorkRow } from './WorkRow';
@@ -219,7 +220,7 @@ function QueuedBubble({ item, sessionId, enter }: { item: UserItem; sessionId: s
           move((liveReorder.moved() ? liveReorder.result() : null) ?? (side(e) === 'above' ? { before: item.id } : { after: item.id }), from.id);
         },
       } : {})}>
-      <div data-bubble data-queued-bubble data-testid="user-message" className="flex min-w-0 max-w-bubble-max flex-col gap-2 break-words rounded-xl border border-border bg-muted px-3 py-2 text-read text-foreground">
+      <div data-bubble data-queued-bubble data-testid="user-message" className="flex min-w-0 max-w-bubble-max flex-col gap-2 break-words rounded-xl bg-message px-4 py-2.5 text-read text-muted-foreground">
         <BubbleAttachments paths={item.images} names={item.imageNames} held={item.held === true} />
         <SentText text={item.text} muted />
         <PromptNote note={item.note} tone={item.noteTone} held={item.held === true} />
@@ -459,7 +460,7 @@ function Row({ item, sessionId, latest, actionsInFlow, enter: enterProp }: RowPr
       return <DeliveredPrompt item={item} sessionId={sessionId} enter={enter} />;
     case 'work': {
       // ticket 926: a finished run with nothing in it (its steps were sub-agents, shown on their own rows) said a bare "Worked": no row.
-      const bare = !item.live && item.entries.length === 0 && !item.durationMs && !item.fileCount && !item.footer && !item.turnEnd && !item.expected;
+      const bare = !item.live && item.entries.length === 0 && !item.durationMs && !item.fileCount && !item.footer && !item.turnEnd && !item.expected && !item.modelNote;
       const row = bare ? null : item.live ? <LiveWorkRow item={item} metered={metered} /> : <WorkRow item={item} now={0} metered={metered} sessionId={sessionId} ended={ended} />;
       // ticket 1587 slice 5: the rows of the master's own idx_work_find / idx_work_list calls, from the stored tool result (never the prose).
       const calls = inMaster ? item.entries.flatMap((e) => (e.kind === 'tool' ? [e.call] : [])) : [];
@@ -471,6 +472,8 @@ function Row({ item, sessionId, latest, actionsInFlow, enter: enterProp }: RowPr
       return item.lead ? <div className="flex min-w-0 flex-col gap-1"><TurnAuthor sessionId={sessionId} lead={item.lead} /><TextRow item={item} sessionId={sessionId} latest={latest} inFlow={actionsInFlow === true} ended={ended} /></div> : <TextRow item={item} sessionId={sessionId} latest={latest} inFlow={actionsInFlow === true} ended={ended} />;
     case 'files':
       return <TurnEndCard sessionId={sessionId} messageId={item.messageId} files={item.files} diffAvailable={item.diff} source={item.source} unknownEdits={item.files.length === 0} lean={item.chipped === true} enter={enter} />;
+    case 'findings':
+      return <FindingsList findings={item.findings} />;
     case 'summary':
       return <SummaryRow id={item.id} summary={item.summary} />;
     case 'agent':
@@ -539,7 +542,7 @@ export function sameRow(a: TimelineItem, b: TimelineItem): boolean {
   if (a.kind === 'shell' && b.kind === 'shell') return a.id === b.id && a.part === b.part && a.call === b.call;
   if (a.kind === 'repaired' && b.kind === 'repaired') return a.id === b.id && a.hidden === b.hidden && a.raw === b.raw;
   if (a.kind === 'synced' && b.kind === 'synced') return a.id === b.id && a.count === b.count && a.note === b.note && a.fork === b.fork && a.branchable === b.branchable && a.self === b.self;
-  if (a.kind === b.kind && (a.kind === 'work' || a.kind === 'agent' || a.kind === 'files' || a.kind === 'summary')) return JSON.stringify(a) === JSON.stringify(b);
+  if (a.kind === b.kind && (a.kind === 'work' || a.kind === 'agent' || a.kind === 'files' || a.kind === 'summary' || a.kind === 'findings')) return JSON.stringify(a) === JSON.stringify(b);
   return false;
 }
 

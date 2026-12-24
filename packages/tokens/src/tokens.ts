@@ -25,7 +25,11 @@ const DC = 0.0015;
 /** Design v5 greys, warm (the owner's mock: desk #0c0b0b, sheet #161514, raised #1c1b1a, lifted #1f1e1d, ink #eceae6 / #a9a59e / #7d7972, converted to OKLCH): the dark surface ladder and ink, used by the dark table only. */
 const V5 = {
   sheet: oklch(0.1965, 0.0026, 68), raised: oklch(0.2228, 0.0025, 68), lifted: oklch(0.2357, 0.0024, 68),
-  ink: oklch(0.9375, 0.0058, 85), ink2: oklch(0.7232, 0.0110, 82), ink3: oklch(0.5775, 0.0116, 82),
+  ink: oklch(0.9375, 0.0058, 85), ink2: oklch(0.7232, 0.0110, 82),
+  /** Ticket 1899: the third ink (times, counts, hints). The mock's #7d7972 is 4.21:1 on the sheet; .676 is the quietest step that keeps 4.5:1 on every fill it sits on (lowest: 4.55 on a selected row of the sheet). */
+  ink3: oklch(0.676, 0.0131, 80),
+  /** Ticket 1899: your own message, 1.24:1 on the sheet, a step above the message box. */
+  message: oklch(0.2775, 0.0023, 68),
 } as const;
 
 /**
@@ -251,10 +255,13 @@ const light: Table = {
   'primary-hover': n(0.36, 0.008),
   /* IDX-1175: pressed goes one step past hover in the same direction (about 20% toward the window; 10% would land on hover). */
   'primary-pressed': n(0.42, 0.008),
-  secondary: n(0.3, 0.02, 0.045), muted: n(0.3, 0.02, 0.06), 'muted-foreground': n(0.49, 0.012), 'subtle-foreground': n(0.5, 0.012),
+  secondary: n(0.3, 0.02, 0.045), muted: n(0.3, 0.02, 0.06), 'muted-foreground': n(0.425, 0.012),
+  /* Ticket 1899: three levels of ink, the same step apart as in dark (secondary / third = 1.2). Third is the lightest that keeps 4.5:1 on a selected sidebar row (4.55). */
+  'subtle-foreground': n(0.47, 0.012),
   /* IDX-1191 gap B: the composer placeholder only. Claude's #7c7c7c (L 0.586) is 3.44:1 on its own fill and 2.92:1 on our message slab, under the 4.5 body floor. Faintest step that still clears 4.5 after 8-bit paint. */
-  'composer-placeholder': n(0.505, 0.012),
-  message: n(0.92, 0.011),
+  'composer-placeholder': n(0.49, 0.012),
+  /* Ticket 1899: 1.24:1 on the page, the step dark has. */
+  message: n(0.9, 0.011),
   /* IDX-1259 r2: the message box is raised: white with a hairline and the composer shadow (your sent message keeps `message`). */
   composer: n(1, 0),
   border: n(0.87, 0.012), separator: n(0.3, 0.02, 0.07), 'muted-selected': n(0.36, 0.012), 'popover-border': n(0.87, 0.012), input: n(0.82, 0.013),
@@ -263,7 +270,7 @@ const light: Table = {
   /* A text field under the pointer: one step darker than its resting edge. */
   'field-border-hover': n(0.46, 0.012),
   selection: oklch(0.62, 0.07, FOCUS_HUE, 0.24),
-  sidebar: n(0.94, 0.006), 'sidebar-foreground': n(0.27, 0.0075), 'sidebar-muted-foreground': n(0.44, 0.012), 'sidebar-subtle-foreground': n(0.45, 0.012), 'sidebar-header-foreground': n(0.45, 0.012),
+  sidebar: n(0.94, 0.006), 'sidebar-foreground': n(0.27, 0.0075), 'sidebar-muted-foreground': n(0.425, 0.012), 'sidebar-subtle-foreground': n(0.47, 0.012), 'sidebar-header-foreground': n(0.45, 0.012),
   'sidebar-border': n(0.87, 0.012),
   /* IDX-424 layer cues without hue: the hairline that ties a project's chats to it, the one folder colour. (The raised tab and the selected
      row are `overlay-selected` now: IDX-1170.) */
@@ -273,9 +280,9 @@ const light: Table = {
   'status-idle': n(0.56, 0.01),
   /* Ink, not hue: a new reply is ink, running is grey (shape carries it). */
   'attn-running': n(0.66, 0.01),
-  /* IDX-1191: a light code block is a slab under the ivory page (window .972), not the old near-white .99.
-     .94 lands on the amber permission card (1.03:1, under the 1.08 floor). .96 is the darker step that still clears it. */
-  well: n(0.96, 0.004),
+  /* Ticket 1899: the code well is the raised surface, white like the message box: 1.09:1 on the page, the step dark has. A slab darker than the page
+     disappears on the amber permission card (1.03:1). On a card or a menu the well keeps its hairline (`well-border`). */
+  well: n(1, 0),
   ...onWellLight,
   backdrop: n(0.3, 0.02, 0.3),
   ...projectAccents(0.55, 0.13),
@@ -291,8 +298,8 @@ const dark: Table = {
      warm brown). Three levels: page (window, chat), panel (sidebar, right panel, settings nav, lighter, as Claude's sidebar sits above its
      page), raised (cards, composer, dialogs; a hairline carries the edge). A menu or popover floats a step above raised so it still separates
      over a card. Each touching step is >= 1.08:1 and >= .035 L, which this deep needs about .04 L (V3's .205 / .24 measured 1.06).
-     v5 ladder: sidebar .15 < well .163 < window .1965 < card .2228 < message .2357 < popover .2357 (no grain; painted = token; the sidebar
-     is the desk and the well is recessed below the sheet, see design-v4/DESIGN-V4.md). Not pure black.
+     v5 ladder: sidebar .15 < window .1965 < card .2228 < well = popover = message box .2357 < message .2775 (no grain; painted = token; the
+     sidebar is the desk; ticket 1899 lifted the well above the sheet and gave the bubble its own step). Not pure black.
      Measured look (21 Nov): values follow the measured reference (judgement/MEASURED-REFERENCE-2026-11-21.md): its greys are exactly
      neutral and its page sits at L .209, so the page lifts from .175 to .205 and every neutral drops to chroma .0015 (the warm cast read as
      mud on a large display). Secondary ink stays at .80: the 4.5:1 floor on a highlighted menu row (popover + selected wash) holds it there; the reference's .70 would fail it. */
@@ -308,13 +315,13 @@ const dark: Table = {
   primary: n(0.92, 0.01), 'primary-foreground': n(0.2, 0.0075),
   'primary-hover': n(0.85, 0.01),
   'primary-pressed': n(0.78, 0.01),
-  secondary: n(0.95, 0.01, 0.05), muted: n(0.95, 0.01, 0.07), 'muted-foreground': V5.ink2, 'subtle-foreground': V5.ink2,
+  secondary: n(0.95, 0.01, 0.05), muted: n(0.95, 0.01, 0.07), 'muted-foreground': V5.ink2, 'subtle-foreground': V5.ink3,
   /* v4: secondary ink .74 (hierarchy .955 / .74); a selected or highlighted row lifts it to `muted-selected` (styles.css scopes the
      variable on [data-selected], [data-highlighted], [aria-selected]); the 4.5:1 floor is measured on that lifted ink. */
   'muted-selected': n(0.86, DC),
   /* IDX-1191 gap B: see the light table. Must clear 4.5:1 on the message slab. */
   'composer-placeholder': n(0.69, DC),
-  message: V5.lifted,
+  message: V5.message,
   /* IDX-1259 r2: the message box is the raised level (a card) with a hairline and the composer shadow. */
   composer: V5.lifted,
   /* Hairlines are 12% white (10% measured 1.27:1 on the new window, under the 1.3 floor): `border` is for CONTROL boundaries only.
@@ -326,7 +333,7 @@ const dark: Table = {
   'field-border': n(0.95, 0.01, 0.46),
   'field-border-hover': n(0.95, 0.01, 0.72),
   selection: oklch(0.62, 0.07, FOCUS_HUE, 0.38),
-  sidebar: oklch(0.15, 0.0017, 17), 'sidebar-foreground': V5.ink, 'sidebar-muted-foreground': V5.ink2, 'sidebar-subtle-foreground': n(0.74, DC),
+  sidebar: oklch(0.15, 0.0017, 17), 'sidebar-foreground': V5.ink, 'sidebar-muted-foreground': V5.ink2, 'sidebar-subtle-foreground': V5.ink3,
   /* v5: the small caps header of a sidebar group (the mock's tertiary ink #6f727a, lifted to the 4.5:1 an 11 px label needs on the desk). A NEW role: `sidebar-subtle-foreground` keeps its value (hover glyphs on selected rows). */
   'sidebar-header-foreground': oklch(0.6, 0.0116, 82),
   'sidebar-border': n(0.97, 0.004, 0.12),
@@ -335,9 +342,9 @@ const dark: Table = {
   /* Idle dot must clear 3:1 on the lighter sidebar and its selected row (0.60 measured 2.98 on the selected row). */
   'status-idle': n(0.68, 0.01),
   'attn-running': n(0.6, 0.01),
-  /* IDX-1259: the code well sits a step ABOVE the page (the panel level), not under it: under a .175 page a well that steps 1.08 is
-     .10, a black hole (the thing IDX-1191 removed). On a raised card it reads as an inset, a step below the card. */
-  well: oklch(0.163, 0.0025, 68),
+  /* Ticket 1899: the code well is one quiet surface ABOVE the page (1.10:1), the same lifted grey as the message box. On a card or a menu, where the
+     fill is about the same, the well keeps its hairline (`well-border`). */
+  well: V5.lifted,
   ...onWellDark,
   /* Dims (not just blurs) what is behind a dialog, so the palette lifts off a mid-dark window. */
   backdrop: n(0.13, 0.005, 0.55),
@@ -388,8 +395,11 @@ export const text = {
   'title-section': ['20px', '28px'],
   'title-page': ['28px', '34px'],
   stat: ['22px', '28px'],
-  /* The h1 of an answer (IDX-1173; IDX-1259 22/30 so it stays above the 20 section title): h2 is the reading size at 600, h3 and h4 are `read` (they step down by weight). */
+  /* The h1 of an answer (IDX-1173; IDX-1259 22/30 so it stays above the 20 section title); h4 and below are `read` at 600. */
   'md-h1': ['22px', '30px'],
+  /* Ticket 1899: h2 and h3 step by size too (they were body text in bold), under the h1 and over the 16 px body. styles.css adds the window's type step. */
+  'md-h2': ['19px', '26px'],
+  'md-h3': ['17px', '24px'],
   /* Old keys. */
   '3xs': ['12px', '16px'],
   '2xs': ['12px', '16px'],
@@ -427,10 +437,9 @@ export const typeRoles = {
   button: { text: 'ui', weight: '500', tracking: '0', numerals: 'tabular', wrap: 'one line' },
   header: { text: 'meta', weight: '500', tracking: '0', numerals: 'tabular', wrap: '1 line + ellipsis' },
   'md-h1': { text: 'md-h1', weight: '600', tracking: '0', numerals: 'proportional', wrap: 'wraps' },
-  /* IDX-1183 r3: a markdown H2 is the reading size at 600, so a long answer stays inside four sizes. */
-  'md-h2': { text: 'read', weight: '600', tracking: '0', numerals: 'proportional', wrap: 'wraps' },
-  'md-h3': { text: 'read', weight: '600', tracking: '0', numerals: 'proportional', wrap: 'wraps' },
-  'md-h4': { text: 'read', weight: '500', tracking: '0', numerals: 'proportional', wrap: 'wraps' },
+  'md-h2': { text: 'md-h2', weight: '600', tracking: '0', numerals: 'proportional', wrap: 'wraps' },
+  'md-h3': { text: 'md-h3', weight: '600', tracking: '0', numerals: 'proportional', wrap: 'wraps' },
+  'md-h4': { text: 'read', weight: '600', tracking: '0', numerals: 'proportional', wrap: 'wraps' },
 } as const satisfies Record<string, { text: keyof typeof text; weight: '400' | '500' | '600'; tracking: string; numerals: 'tabular' | 'proportional'; wrap: string }>;
 
 /**
@@ -601,7 +610,7 @@ export const size = {
    */
   'page-gutter': 'clamp(20px, 2.2cqw, 48px)', 'page-wide': '100%', 'page-side': '480px',
   /** IDX-1327: ⌘K is wide enough to read a line of a message: 60% of the window, at most 880 (it was a fixed 560 at every window size). */
-  palette: 'min(680px, calc(100vw - 48px))', dialog: '480px', /** IDX-792: the Guide reads as a page, not a 480 px card. */ 'dialog-wide': '720px', /** IDX-82: a menu with descriptions wraps them past this width. */ 'menu-max': '360px', /** A toast's max width. One short line stays under 400. */ toast: '400px', 'tooltip-max': '280px',
+  palette: 'min(680px, calc(100vw - 48px))', dialog: '480px', /** IDX-792: the Guide reads as a page, not a 480 px card. */ 'dialog-wide': '720px', /** IDX-82: a menu with descriptions wraps them past this width. */ 'menu-max': '360px', /** A toast's max width (ticket 1899: it fits in the free space beside the reading column at 1440). */ toast: '320px', 'tooltip-max': '280px',
   /** IDX-792: Settings stays a readable column on a 4K window. IDX-1165: one column at every window size; IDX-1183 r2: 760, kept after a 760 vs 880 comparison (LAYOUT.settingsColumnWidth). */
   'settings-column': '760px',
   /** IDX-1259: a page's empty state (text beside a small example of the page in use). */
@@ -701,7 +710,7 @@ export const motion = {
   // IDX-651: the one loader (ui/Loader.tsx). `loader-period` is one smooth, linear turn; `loader-breathe` is the slow opacity breath a still
   // loader uses (sidebar rows, and every loader under reduced motion). Stepped timing (`steps()`) was dropped: a mark that jumps a sixth of a
   // turn and then holds for a third of a second reads as stuck (measured: 667 ms holds at the loop seam, live:loaders).
-  'loader-period': '1100ms', 'loader-breathe': '1800ms',
+  'loader-period': '1100ms', 'loader-breathe': '1800ms', 'loader-list': '2400ms',
   // IDX-1339: a hover-revealed control waits this long after the pointer leaves before it fades (`fast`), so a pointer on its way to it, or a
   // slip over a gap, does not hide it. It shows at once (no enter delay).
   'reveal-leave': '120ms',
@@ -780,15 +789,16 @@ export const shadow: Record<ThemeName, Record<'menu' | 'dialog' | 'composer' | '
   light: {
     menu: '0 8px 24px rgb(40 30 10 / 0.12), 0 2px 6px rgb(40 30 10 / 0.08)',
     dialog: '0 24px 64px -24px rgb(40 30 10 / 0.35)',
-    /* IDX-1259 r2: the ONE in-page shadow: the message box (DESIGN-V3 composer: raised, hairline, soft shadow). */
-    composer: '0 1px 2px rgb(30 25 15 / 0.07), 0 12px 32px -14px rgb(30 25 15 / 0.2)',
+    /* The ONE in-page shadow: the message box. Ticket 1899: contact only, no wide halo. */
+    composer: '0 1px 2px rgb(30 25 15 / 0.07)',
     sheet: '0 0 0 1px rgb(30 25 15 / 0.06), 0 1px 2px rgb(30 25 15 / 0.05), 0 12px 32px -20px rgb(30 25 15 / 0.2)',
     'sheet-focus': '0 0 0 1px rgb(30 25 15 / 0.09), 0 2px 4px rgb(30 25 15 / 0.06), 0 16px 40px -20px rgb(30 25 15 / 0.26)',
   },
   dark: {
     menu: '0 1px 0 rgb(255 255 255 / 0.06) inset, 0 20px 48px -10px rgb(0 0 0 / 0.7), 0 2px 8px rgb(0 0 0 / 0.35)',
     dialog: '0 24px 72px -20px rgb(0 0 0 / 0.7)',
-    composer: '0 10px 30px rgb(0 0 0 / 0.22)',
+    /* Ticket 1899: none in dark; a blurred black shadow painted a dark band under the box. The fill and the hairline carry it. */
+    composer: '0 0 0 0 rgb(0 0 0 / 0)',
     sheet: '0 0 0 0 rgb(0 0 0 / 0)',
     'sheet-focus': '0 0 0 0 rgb(0 0 0 / 0)',
   },

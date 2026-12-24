@@ -1,4 +1,4 @@
-import { ACCOUNTS, AGENT_CHOICE_LABEL, agentAccountName, AGENT_PRESENCE, SHORTCUTS, STRIP_SLOTS, CAPABILITY_COPY, CLI_CHIP, MODEL_MENU, MODEL_SWITCHER, MODELS, PROVIDER_MARK_COPY, permissionModeInfo, type AgentChoice } from '#config';
+import { ACCOUNTS, AGENT_CHOICE_LABEL, agentAccountName, AGENT_PRESENCE, SHORTCUTS, STRIP_SLOTS, CAPABILITY_COPY, CLI_CHIP, MODEL_MENU, MODEL_SWITCHER, MODELS, PROVIDER_MARK_COPY, permissionModeInfo, REFUSAL, type AgentChoice } from '#config';
 import { formatShortcut, joinSentences, relativeAge } from '../../lib/format';
 import { useUsedModelEntries } from '../../chat/usedModels';
 import { CustomModelDialog, nextCustomList } from '../CustomModelDialog';
@@ -7,6 +7,7 @@ import { type KeyboardEvent, type ReactNode, type RefObject, useEffect, useLayou
 import { create } from 'zustand';
 import type { ModelInfo, PermissionMode, Profile } from '../../host/rpc';
 import { MeteredConfirm } from '../../accounts/parts';
+import { limitMessages } from '../../accounts/limit';
 import { useAccountMeta, whenText } from '../../accounts/meta';
 import { useSwitchFlow } from '../../accounts/SwitchAccount';
 import { accountTag } from '../../accounts/shortName';
@@ -14,6 +15,7 @@ import { useCliReadiness } from '../../home/cliReadinessStore';
 import { cn } from '../../lib/cn';
 import { errorMessage } from '../../lib/useAsync';
 import { useActions, useClient, useIdx, useIdxStore } from '../../store/context';
+import { useSessionActions } from '../../store/sessionActions';
 import { useChatSessionId } from '../../store/chatScope';
 import { agentOf, bypassConfirmed, resolveMode } from '../../store/modes';
 import { chatCli, consentedIn, isAntigravityAgent, setProjectDefaultAccount } from '../../store/profiles';
@@ -24,7 +26,7 @@ import { ProviderMark } from '../../ui/ProviderMark';
 import { resolveProviderMark } from '@idx/protocol/provider-marks';
 import { ModelName } from '../../ui/ModelName';
 import { useCmdHeld } from '../../shell/useCmdHeld';
-import { Button, Dialog, IconButton, Listbox, type ListboxOption, Loader, Popover as KitPopover, SearchField, Segmented, Tooltip, toast } from '../../ui';
+import { Button, Dialog, IconButton, Listbox, type ListboxOption, Loader, Popover as KitPopover, SearchField, Segmented, TextLink, Tooltip, toast } from '../../ui';
 import { COMPOSER_PICKERS } from '@idx/protocol/config-pickers';
 import { BilledModelConfirm } from '../BilledModelConfirm';
 import { confirmBilledModel, needsBilledConfirm } from '../billedModel';
@@ -39,6 +41,10 @@ import { migratedStars, starsOf, toggleStar as toggleStarOf } from './stars';
 import { accountKey, agentKey, applyScope, hasQuota, isLocalRow, LOCAL_KEY, onlyThese, parseTypedScope, passes, QUOTA_KEY, scopeWords, toggleKey, type ScopeState } from './pickerScope';
 import { selectActiveSessionId } from '../../store/selectors';
 import { latestUsage } from '../../chat/usage';
+import { accountSignedOut } from '@idx/protocol/limit-view';
+import { startSignIn } from '../../accounts/signin';
+import { kindInfo } from '../../store/profiles';
+import { besideAlias, movedNotices, useModelSeen } from '../modelSeen';
 import { useLimitChip } from '../../usage/useLimitChip';
 import { accountControlShown, isLocalAccount } from './accountChoices';
 
@@ -74,6 +80,8 @@ const COMPACT_MAX = 6;
 /** Ticket 1370: Switch model (⌥P), shown in the chip's tooltip. */
 const OPEN_KEYS = SHORTCUTS.find((x) => x.id === 'composer.model')?.keys[0] ?? 'alt+p';
 type Start = 'search' | 'rail';
+/** ticket 1906: the list was opened by "Try with another model": the model picked also gets the message that failed, once. */
+export interface Resend { sessionId: string; promptId: string | null; carryOn: boolean; /** The message never left (the start failed): its own copy in the chat is sent. */ unsentId?: string | undefined }
 export const useSwitcher = create<{
   scope: string | null; start: Start; nonce: number;
   /** ticket 1340: the account the tray opens on, first and selected (Switch agent at a limit, when another account of the agent has room). */
@@ -82,11 +90,14 @@ export const useSwitcher = create<{
   slot: ((index: number) => void) | null;
   /** ticket 1697: the tray opens on the other agents of a started chat (Continue in another agent). */
   handoff: boolean;
+  resend: Resend | null;
+  openToSend(scope: string, resend: Resend): void;
   open(scope: string, start: Start, suggest?: string | null, handoff?: boolean): void; close(): void; setSlot(fn: ((index: number) => void) | null): void;
 }>((set) => ({
-  scope: null, start: 'search', nonce: 0, slot: null, suggest: null, handoff: false,
-  open: (scope, start, suggest = null, handoff = false) => set((s) => ({ scope, start, suggest, handoff, nonce: s.nonce + 1 })),
-  close: () => set({ scope: null, slot: null, suggest: null, handoff: false }),
+  scope: null, start: 'search', nonce: 0, slot: null, suggest: null, handoff: false, resend: null,
+  open: (scope, start, suggest = null, handoff = false) => set((s) => ({ scope, start, suggest, handoff, resend: null, nonce: s.nonce + 1 })),
+  openToSend: (scope, resend) => set((s) => ({ scope, start: 'search', suggest: null, handoff: false, resend, nonce: s.nonce + 1 })),
+  close: () => set({ scope: null, slot: null, suggest: null, handoff: false, resend: null }),
   setSlot: (slot) => set({ slot }),
 }));
 export const switcherScope = (sessionId: string | null, projectId: string | null): string => sessionId ?? `draft:${projectId ?? ''}`;
@@ -180,7 +191,10 @@ export function SwitchChip({ scope, anchorRef }: { scope: string; anchorRef?: Re
     return () => window.removeEventListener('keydown', on);
   }, [activeScope, scope]); // eslint-disable-line react-hooks/exhaustive-deps
   // ticket 1830: the hover names the model and its key only; the longer facts stay in the accessible description.
-  const tipWithKeys = `Model: ${named} (${formatShortcut(OPEN_KEYS)})`;
+  // ticket 1860: an alias (Opus, Sonnet, Auto) also says the version that really answered last on this account.
+  const seen = useModelSeen(usage);
+  const beside = cli === 'claude' && profile ? besideAlias(label, isAutoChoice(current, menu) ? menu.auto.value : current, seen[profile.id]) : null;
+  const tipWithKeys = `Model: ${named}${beside ? ` ${beside}` : ''} (${formatShortcut(OPEN_KEYS)})`;
   // ticket 1707: the model is one word of the "Harness · Account · Model · Effort" group: its name only (the harness, account and effort are
   // their own words, the figures sit in the folder row above the box). The hover keeps everything the old chip said.
   return (
@@ -238,13 +252,15 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
   const storeModels = useIdx((s) => (s.modelsAccount === currentId ? s.models : EMPTY_MODELS));
   const live = { models: storeModels, status: seen?.status ?? 'loading', freshness: seen?.freshness ?? { stale: false, refreshing: false }, custom: savedCustomModels(currentProfile) };
   const usage = useAccountMeta((s) => s.usage);
+  const signStatus = useAccountMeta((s) => s.status);
   const notReady = useCliReadiness((r) => r.notSetUp);
   const nonce = useSwitcher((s) => s.nonce);
+  const seenModels = useModelSeen(nonce);
   const close = useSwitcher((s) => s.close);
   const [now] = useState(() => Date.now());
   // ticket 1340: every row reads the same limit the limit bar reads (usage plus the chats' own limit notices), never room the bar denies.
   const sessionsAll = useIdx((s) => s.sessions);
-  const messagesAll = useIdx((s) => s.messages);
+  const messagesAll = useIdx((s) => limitMessages(s.messages));
   const reaches = useMemo(() => accountReaches(profiles, usage, chatsForReach(sessionsAll, messagesAll), now, chatId), [profiles, usage, sessionsAll, messagesAll, now, chatId]);
   // ticket 1371 zero setup: Ollama running on this Mac with no account for it yet shows as one more account ("Ollama (local)") with its live
   // models. Nothing is created until a model is picked; nothing shows when no server answers or the setting is off (the host decides).
@@ -456,12 +472,15 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
     return out;
   }, [ownRows, starred]); // eslint-disable-line react-hooks/exhaustive-deps
   const showing = showOptions.some((o) => o.value === show) ? show : 'all';
+  // ticket 1906: "Try with another model" lists the others only: the model that just failed is no choice there.
+  const sending = useSwitcher((s) => s.resend !== null);
   const shownSections: RowSection[] = useMemo(() => {
+    if (sending) return sections.map((x) => ({ ...x, rows: x.rows.filter((r) => r.header !== undefined || !isCur(r)) })).filter((x) => x.rows.length > 0);
     if (showing === 'all' || searching) return sections;
     const keep = (r: PickRow) => r.header === undefined && (showing === 'starred' ? !r.auto && isStarred(r) : showing === 'uncensored' ? isUncensoredRow(r) : isLocalRow(r, accountOf(r.accountId)));
     const rows = ownRows.filter(keep);
     return rows.length > 0 ? splitByProvider([{ id: `show:${showing}`, label: showing === 'starred' ? PICK.filterStarred : showing === 'uncensored' ? PICK.filterUncensored : PICK.filterLocal, rows }], notProvider) : [];
-  }, [showing, searching, sections, ownRows, starred]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [showing, searching, sections, ownRows, starred, sending]); // eslint-disable-line react-hooks/exhaustive-deps
   const visible = useMemo(() => shownSections.flatMap((s) => s.rows), [shownSections]);
   /** The models of the list as drawn (provider lines are not models): ⌘1–⌘9 count these. */
   const modelRows = useMemo(() => visible.filter((r) => r.header === undefined), [visible]);
@@ -471,7 +490,7 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
   const [keyNav, setKeyNav] = useState(false);
   const [touched, setTouched] = useState(false);
   // The highlight starts on the model in use (or the first row) and follows every new list.
-  useEffect(() => { setActive((a) => (a && visible.some((r) => r.key === a) ? a : currentKey ?? visible[0]?.key ?? null)); }, [visible, currentKey]);
+  useEffect(() => { setActive((a) => (a && visible.some((r) => r.key === a) ? a : (useSwitcher.getState().resend ? visible.find((r) => r.header === undefined && !r.auto && r.key !== currentKey)?.key : null) ?? currentKey ?? visible[0]?.key ?? null)); }, [visible, currentKey]);
   const activeRow = visible.find((r) => r.key === active);
   const activeAccount = accounts.find((a) => a.id === activeRow?.accountId) ?? railAccount ?? accounts.find((a) => a.id === currentId);
 
@@ -491,12 +510,26 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
   };
   // Ticket 1388: a pick updates the tick and the Effort row and the menu stays open (effort is next); only a click or Enter on the model already in use,
   // a double click, Esc or a click outside closes it. `shut` closes at once (the ⌘ number keys).
+  // ticket 1906: opened by "Try with another model" (never by the model chip or its key): the pick also sends, once, and only when the agent took the model.
+  const resend = useSwitcher((s) => (s.resend !== null && s.resend.sessionId === chatId ? s.resend : null));
+  const sa = useSessionActions();
+  const setAndSend = (value: string, after: (ok: boolean) => unknown): void => {
+    const again = resend !== null && value !== current ? resend : null;
+    if (again) done(); // closes the list first: a second click cannot send twice
+    void actions.setModel(value).then(async (ok) => {
+      await after(ok);
+      if (!ok || !again) return;
+      if (again.unsentId !== undefined) await actions.retryOutgoing(again.sessionId, again.unsentId);
+      else if (again.carryOn || again.promptId === null) await sa.continueTurn(again.sessionId);
+      else await sa.retryPrompt(again.sessionId, again.promptId);
+    });
+  };
   const applyHere = (row: PickRow, effort: string | null, shut = false) => {
     const menu = menus.get(row.accountId)!;
     const value = row.auto ? menu.auto.value : row.value;
     if (needsBilledConfirm(menu, value, projectId)) { setAskBilled({ row, effort }); return; }
     remember(value);
-    void actions.setModel(value).then(() => { if (effort !== null) void actions.setChatOptions({ effort: effort === 'default' ? null : effort as never }); });
+    setAndSend(value, () => (effort !== null ? actions.setChatOptions({ effort: effort === 'default' ? null : effort as never }) : undefined));
     if (shut) done();
   };
   // ticket 1371: a model of the local offer creates the Ollama account (the preset, Local, nothing downloaded), then the pick finishes the usual
@@ -642,6 +675,22 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
     const res = resolveProviderMark({ provider: ps?.provider, model: r.value });
     return res.known || ps ? <ProviderMark provider={ps?.provider} model={r.value} name={ps?.name ?? r.label} /> : <AgentMark agent={r.agent} mark={r.mark} />;
   };
+  // ticket 1860: aliases that moved on since the picker was last looked at. Fixed while it is open; closing marks them read.
+  const [readBefore] = useState(() => usePrefs.getState().modelNoticesSeen);
+  const listed = agentViews.flatMap((v) => [v.account, ...v.extra]);
+  const notices = listed.filter((a) => a.cli === 'claude').flatMap((a) => movedNotices(seenModels[a.id], a.id).map((n) => ({ key: n.key, text: multi(a.agent) ? `${n.text} \u00b7 ${a.short ?? a.label}` : n.text }))).filter((n) => !readBefore.includes(n.key));
+  const noticeKeys = useRef<string[]>([]);
+  noticeKeys.current = notices.map((n) => n.key);
+  useEffect(() => () => {
+    if (noticeKeys.current.length === 0) return;
+    const prefs = usePrefs.getState();
+    prefs.update({ modelNoticesSeen: [...new Set([...prefs.modelNoticesSeen, ...noticeKeys.current])].slice(-40) });
+  }, []);
+  // ticket 1860: a signed-out account of an agent listed here stays in the picker, with its Sign in.
+  const signedOut = searching ? [] : groups.filter((g) => agentViews.some((v) => v.key === groupKey(g))).flatMap((g) => g.accounts)
+    .filter((a) => accountSignedOut(signStatus[a.id], usage[a.id]) && kindInfo(a.profile).signIn);
+  const signIn = (p: Profile) => { close(); actions.openSettings('profiles'); startSignIn(client, p); };
+
   const options: ListboxOption[] = visible.map((r) => {
     if (r.header) {
       const H = r.header;
@@ -669,6 +718,7 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
     // under its provider line a model is named without the provider.
     const shortName = (name: string): string => { const n = ownSection ? dropAgentPrefix(name, r.cliName) : name; const ps = (ownSection && section?.rows.some((x) => x.header !== undefined)) || section?.provider !== undefined ? providerSplit({ ...r, label: n }) : null; return ps ? ps.name : n; };
     const label = shortName(rowLabel(r, section?.compact === true));
+    const version = acct?.cli === 'claude' ? besideAlias(label, r.auto ? menus.get(r.accountId)!.auto.value : r.value, seenModels[r.accountId]) : null;
     const meta = venicePrice(r) ?? factsOf(r);
     const company = multiCompany(r) ? resolveProviderMark({ provider: providerSplit(r)?.provider, model: r.value }).company : null;
     const tip = [company ? `${company} \u00b7 ${label}` : label, !r.auto && r.value !== label ? r.value : null, r.description, r.facts, ...veniceHover(r), multi(r.agent) ? agentAccountName(r.cliName, r.accountLabel, ' \u00b7 ') : r.cliName].filter(Boolean).join('\n');
@@ -676,6 +726,7 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
     return {
       id: r.key,
       label, fit: 'model' as const,
+      ...(version ? { suffix: version } : {}),
       // The keyboard on a long row: the whole name on a wrapped second line, so it can be read without a pointer (and no tooltip over the rows above).
       ...(open ? { second: { text: r.auto ? (r.description ?? '') : r.value, wrap: true } } : { tip }),
       ...(section?.label ? { group: section.label } : {}),
@@ -815,6 +866,7 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
                 {handoff ? <Button variant="quiet" size="sm" data-handoff-back onClick={() => { setHandoff(false); setQuery(''); }}>{C.continueElsewhere.back}</Button> : null}
               </div>
             ) : null}
+            {resend ? <p data-pick-sends className="px-2 pb-1 pt-0.5 type-meta text-muted-foreground">{resend.unsentId === undefined && (resend.carryOn || resend.promptId === null) ? REFUSAL.pickCarriesOn : REFUSAL.pickSends}</p> : null}
             <div data-model-scope className="relative flex items-center gap-1">
               <div className="min-w-0 flex-1"><SearchField size="sm" value={query} onValueChange={(v) => { setQuery(v); }} label={C.searchLabel} placeholder={C.searchPlaceholder}
               className="border-0 has-[:focus-visible]:outline-0" inputRef={search} onKeyDown={onKey} inputProps={{ 'data-model-search': '' } as never} listbox={{ expanded: true, controls: listId, activeId: active ? `${listId}-opt-${active}` : null, combobox: true }} /></div>
@@ -824,7 +876,7 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
                 {filtersOn ? <span aria-hidden className="absolute right-0.5 top-0.5 size-1.5 rounded-full bg-primary" /> : null}
               </IconButton>
             </div>
-            {showOptions.length > 1 && !handoff ? (
+            {showOptions.length > 1 && !handoff && !resend ? (
               <div data-model-show className="px-1 pb-1"><Segmented size="xs" label={PICK.filterLabel} value={showing} onValueChange={(v) => { setShow(v); search.current?.focus(); }} options={showOptions.map((o) => ({ ...o, testId: `model-show-${o.value}` }))} /></div>
             ) : null}
             {/* The filter button's menu opens in place under the search (part of the menu, never a second layer). */}
@@ -844,6 +896,7 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
                 <Button size="sm" variant="quiet" onClick={() => { close(); actions.openSettings('profiles'); }}>{C.blockedFix}</Button>
               </div>
             ) : null}
+            {notices.map((n) => <p key={n.key} data-model-moved className="px-2.5 pt-1.5 type-meta text-muted-foreground">{n.text}</p>)}
             <Listbox id={listId} label={C.searchLabel} options={options} activeId={active} onActiveChange={(id) => { setKeyNav(false); setTouched(true); setActive(id); }}
               query={searching ? scopeQ.text : undefined} groupCounts={searching} tipActive={keyNav} groupIcon={groupIconOf} groupAction={groupActionOf}
               onSelect={(id) => { const r = visible.find((x) => x.key === id); if (r) choose(r); }}
@@ -870,6 +923,18 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
             ) : null}
           </div>
           </div>
+          {/* ticket 1860: pinned under the list, never scrolled away. */}
+          {signedOut.length > 0 ? (
+            <div data-signed-out className="shrink-0 border-t border-border py-1">
+              {signedOut.map((a) => (
+                <div key={a.id} data-signed-out-account={a.id} className="flex min-w-0 items-center gap-2 px-2.5 py-1 text-sm">
+                  <span className="flex min-w-0 items-center gap-2 opacity-(--idx-effect-disabled-opacity)">{mark(a.agent, a.mark)}<span className="truncate">{agentAccountName(a.cliName, a.short ?? a.label, ' \u00b7 ')}</span></span>
+                  <span className="shrink-0 type-meta text-muted-foreground">{C.account.signedOut}</span>
+                  <TextLink data-testid="picker-sign-in" className="ml-auto shrink-0" aria-label={`${ACCOUNTS.copy.signIn} ${a.label}`} onClick={() => signIn(a.profile)}>{ACCOUNTS.copy.signIn}</TextLink>
+                </div>
+              ))}
+            </div>
+          ) : null}
           {/* ticket 1830: the effort strip is gone: Effort has its own word in the row (and its own menu). */}
           </div>
         </div>
@@ -885,7 +950,7 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
           }} />
       ) : null}
       <BilledModelConfirm model={askBilled ? askBilled.row.label : null} onCancel={() => setAskBilled(null)}
-        onConfirm={() => { const b = askBilled; setAskBilled(null); if (b) { confirmBilledModel(projectId, b.row.value); remember(b.row.value); void actions.setModel(b.row.value); done(); } }} />
+        onConfirm={() => { const b = askBilled; setAskBilled(null); if (b) { confirmBilledModel(projectId, b.row.value); remember(b.row.value); setAndSend(b.row.value, () => undefined); done(); } }} />
       <MeteredConfirm account={askMetered?.profile ?? null} open={askMetered !== null} onCancel={() => setAskMetered(null)}
         onConfirm={() => {
           const m = askMetered;

@@ -1,16 +1,20 @@
 import { Alert, AppState, Platform } from 'react-native';
 import * as Application from 'expo-application';
 import * as Notifications from 'expo-notifications';
-import { badgeCount, firstPending, has } from '@idx/phone-core';
+import { allowStep, badgeCount, has } from '@idx/phone-core';
+import { UNITS } from '@idx/protocol/config';
 import { PHONE_ALERTS, PHONE_APNS, type PhoneAlertCategory } from '@idx/protocol/config-phone-alerts';
 import { alertCategoryOf } from '@idx/protocol/phone-alert-rule';
 import type { PhoneApnsSubscription } from '@idx/protocol/schemas';
 import { bindTurnOnAlerts, useAlertSetup, type AlertSetup } from './alertSetup';
+import { openAnswer, useAnswer } from './answer';
+import { stillAsks, tierOf } from './chat/Approval';
 import { draftOf, setDraft } from './drafts';
-import { denyHaptic, sendHaptic } from './haptic';
+import { allowSentHaptic, denyHaptic, sendHaptic } from './haptic';
+import { cameFromAlert } from './links';
 import { liveConnection } from './live';
-import { denyFromInbox, type PhoneConnection } from './net';
-import { pendingAllows } from './safeAllow';
+import { openReview } from './review';
+import { pendingAllows, sendAnswer } from './safeAllow';
 import { sendMessage } from './sender';
 import { go, useApp } from './store';
 
@@ -92,13 +96,13 @@ async function setUp(ask: boolean): Promise<void> {
 
 // ---- what was pressed -------------------------------------------------------------------------------------------------
 
-interface Pressed { action: string; sessionId: string; permissionId: string | null; text: string }
+interface Pressed { action: string; kind: string; sessionId: string; permissionId: string | null; text: string }
 
 /** An alert's own fields are the Mac's; anything of another shape opens nothing. */
 export function pressedOf(r: Notifications.NotificationResponse): Pressed | null {
-  const d = r.notification.request.content.data as { sessionId?: unknown; permissionId?: unknown } | null | undefined;
+  const d = r.notification.request.content.data as { kind?: unknown; sessionId?: unknown; permissionId?: unknown } | null | undefined;
   if (typeof d?.sessionId !== 'string' || d.sessionId === '') return null;
-  return { action: r.actionIdentifier, sessionId: d.sessionId, permissionId: typeof d.permissionId === 'string' ? d.permissionId : null, text: r.userText?.trim() ?? '' };
+  return { action: r.actionIdentifier, kind: typeof d.kind === 'string' ? d.kind : '', sessionId: d.sessionId, permissionId: typeof d.permissionId === 'string' ? d.permissionId : null, text: r.userText?.trim() ?? '' };
 }
 
 /** Resolves once `test` holds for the app's state, or false after `ms`. */
@@ -111,50 +115,76 @@ function until(test: () => boolean, ms: number): Promise<boolean> {
   });
 }
 const screensUp = (): boolean => useApp.getState().nativeChrome && liveConnection() !== null;
-const online = (): boolean => screensUp() && useApp.getState().conn === 'online';
+const ready = (): Promise<boolean> => until(screensUp, PHONE_ALERTS.waitForAppMs);
+const showsChat = (id: string): boolean => { const { route } = useApp.getState(); return route.name === 'chat' && route.id === id; };
 
-async function openChat(id: string): Promise<void> {
-  if (!(await until(screensUp, PHONE_ALERTS.waitForMacMs))) return;
-  const { route } = useApp.getState();
-  if (route.name !== 'chat' || route.id !== id) go({ name: 'chat', id });
+function openChat(id: string): void {
+  if (!showsChat(id)) go({ name: 'chat', id });
+}
+/** The answer sheet, over the Work list (or over that very chat when it is the one on screen). */
+function openSheet(id: string): void {
+  if (!showsChat(id)) go({ name: 'inbox' });
+  openAnswer(id);
 }
 
-/** Allows armed from an alert: leaving the app during the Undo time sends them, since the app may not run again for hours. */
-const armed = new Set<string>();
+/** The alert itself was tapped, or Review: a request and a failure open the answer sheet, a finished chat opens as a result to review, anything else its chat. */
+async function open(p: Pressed, at: number): Promise<void> {
+  if (!(await ready())) return;
+  if (p.kind === 'approval') return openSheet(p.sessionId);
+  if (p.kind === 'finished') return openReview(p.sessionId);
+  if (p.kind !== 'failed') return openChat(p.sessionId);
+  if (!showsChat(p.sessionId)) go({ name: 'inbox' });
+  // The sheet reads the failure from the lists: with the ones from before the alert it would say that nothing waits.
+  const failed = (): boolean => useApp.getState().attention.some((a) => a.sessionId === p.sessionId && a.kind === 'error');
+  await until(() => failed() || (useApp.getState().homeAt ?? 0) >= at, PHONE_ALERTS.waitForMacMs);
+  // He has gone on to something else meanwhile.
+  if (useAnswer.getState().chatId !== null || !(showsChat(p.sessionId) || useApp.getState().route.name === 'inbox')) return;
+  openAnswer(p.sessionId);
+}
 
-/** Allow or Deny. Null = it went (Allow: it goes after the same Undo time as in the app); otherwise the plain reason it did not. */
-async function answer(conn: PhoneConnection, p: Pressed & { permissionId: string }): Promise<string | null> {
-  const page = await conn.call('session.messages', { id: p.sessionId, limit: 1 }).catch(() => null);
-  if (!page) return C.noMac;
-  const waiting = firstPending(page.pendingPermissions);
-  if (!waiting || waiting.id !== p.permissionId) return C.changed;
+/**
+ * Allow or Deny, through the app's one answer queue: kept while the Mac is away, sent once, and each try reads the request again first and
+ * answers only that one. Allow is given only to a request that may still have the button. A low-risk one gets the same Undo time as in the list.
+ */
+async function answer(p: Pressed & { permissionId: string }): Promise<void> {
+  const conn = (await ready()) ? liveConnection() : null;
+  if (!conn) { Alert.alert(C.notSentTitle, C.noMac); return; }
+  const { sessionId, permissionId } = p;
+  if (!showsChat(sessionId)) go({ name: 'inbox' });
   if (p.action === A.deny) {
     denyHaptic();
-    return (await denyFromInbox(conn, p.sessionId, p.permissionId)) ? null : C.refused;
+    sendAnswer(conn, { sessionId, permissionId, decision: 'deny' });
+    return;
   }
-  if (alertCategoryOf(waiting) !== 'approval') return C.needsReview;
-  armed.add(waiting.id);
-  pendingAllows.pressAllow(waiting.id, p.sessionId);
-  return null;
+  const page = (await until(() => useApp.getState().conn === 'online', PHONE_ALERTS.waitForMacMs))
+    ? await conn.call('session.messages', { id: sessionId, limit: 1 }, { timeoutMs: PHONE_ALERTS.waitForMacMs }).catch(() => null) : null;
+  // The Mac was removed on this iPhone meanwhile.
+  if (liveConnection() !== conn) return;
+  if (!page) { sendAnswer(conn, { sessionId, permissionId, decision: 'allow' }, (now) => alertCategoryOf(now) === 'approval'); return; }
+  const now = page.pendingPermissions.find((x) => x.id === permissionId && !x.resolvedAs);
+  // Answered already, or it has to be read now: the sheet says so, or shows what waits instead. Nothing is sent.
+  if (!now || alertCategoryOf(now) !== 'approval') { openSheet(sessionId); return; }
+  if (allowStep(tierOf(now), true) !== 'undo') {
+    allowSentHaptic();
+    sendAnswer(conn, { sessionId, permissionId, decision: 'allow' }, stillAsks(now));
+    return;
+  }
+  // The Undo store compares the request with the one this phone holds.
+  useApp.setState((s) => ({ waiting: { ...s.waiting, [sessionId]: now } }));
+  pendingAllows.pressAllow(permissionId, sessionId);
 }
 
 async function reply(p: Pressed): Promise<void> {
   // The connection exists once this Mac's saved messages and drafts are open (App.tsx). Before that a new message would be overwritten by them.
-  if (!(await until(() => liveConnection() !== null, PHONE_ALERTS.waitForMacMs))) { Alert.alert(C.replyKeptTitle, p.text); return; }
+  if (!(await until(() => liveConnection() !== null, PHONE_ALERTS.waitForAppMs))) { Alert.alert(C.replyKeptTitle, p.text); return; }
   const sent = sendMessage(p.sessionId, { text: p.text });
-  if (sent.ok) { sendHaptic(); return; }
-  // Not taken: the words go into the chat's message box, after anything already typed there.
-  setDraft(p.sessionId, [draftOf(p.sessionId), p.text].filter(Boolean).join('\n'));
-  Alert.alert(C.replyKeptTitle, C.replyKept);
-}
-
-async function carryOut(p: Pressed): Promise<void> {
-  if (p.action === A.reply && p.text !== '') { await reply(p); return openChat(p.sessionId); }
-  await openChat(p.sessionId);
-  if ((p.action !== A.allow && p.action !== A.deny) || p.permissionId === null) return;
-  const conn = (await until(online, PHONE_ALERTS.waitForMacMs)) ? liveConnection() : null;
-  const why = conn ? await answer(conn, { ...p, permissionId: p.permissionId }) : C.noMac;
-  if (why) Alert.alert(C.notSentTitle, why);
+  if (sent.ok) sendHaptic();
+  else {
+    // Not taken: the words go into the chat's message box, after anything already typed there.
+    setDraft(p.sessionId, [draftOf(p.sessionId), p.text].filter(Boolean).join('\n'));
+    Alert.alert(C.replyKeptTitle, C.replyKept);
+  }
+  if (await ready()) openChat(p.sessionId);
 }
 
 /** Presses already carried out. The one that opened the app reaches it twice (at launch and through the listener). */
@@ -167,7 +197,25 @@ function onPressed(r: Notifications.NotificationResponse | null): void {
   if (handled.has(id)) return;
   handled.add(id);
   const p = pressedOf(r);
-  if (p) void carryOut(p);
+  if (!p) return;
+  cameFromAlert();
+  if (p.action === A.reply && p.text !== '') void reply(p);
+  else if ((p.action === A.allow || p.action === A.deny) && p.permissionId !== null) void answer({ ...p, permissionId: p.permissionId });
+  else void open(p, Date.now());
+}
+
+/** What each kind of alert waits on: once that is over, here or on the Mac, the alert is taken off the lock screen, so nobody is asked twice. */
+const ASKS: Readonly<Record<string, readonly string[]>> = { approval: ['permission', 'question'], failed: ['error'], finished: ['done'] };
+/** `at` = when the list of waiting chats was true: an alert newer than that may be about one it does not have yet. */
+async function clearDealtWith(at: number): Promise<void> {
+  const { attention } = useApp.getState();
+  for (const n of await Notifications.getPresentedNotificationsAsync()) {
+    const d = n.request.content.data as { kind?: unknown; sessionId?: unknown } | null;
+    const asks = typeof d?.kind === 'string' ? ASKS[d.kind] : undefined;
+    // iOS gives seconds.
+    if (!asks || n.date * UNITS.secondMs > at || attention.some((a) => a.sessionId === d?.sessionId && asks.includes(a.kind))) continue;
+    await Notifications.dismissNotificationAsync(n.request.identifier);
+  }
 }
 
 // ---- start --------------------------------------------------------------------------------------------------------------
@@ -180,9 +228,9 @@ export function startPush(): void {
   bindTurnOnAlerts(() => { void refreshAlerts(true); });
   Notifications.setNotificationHandler({
     handleNotification: (n) => {
-      // In the app an alert is a banner too, except for the chat on screen, which already shows what it says.
-      const { route } = useApp.getState();
-      const here = route.name === 'chat' && route.id === (n.request.content.data as { sessionId?: unknown } | null)?.sessionId;
+      // In the app an alert is a banner too, except for the chat on screen or on the answer sheet, which already shows what it says.
+      const id = (n.request.content.data as { sessionId?: unknown } | null)?.sessionId;
+      const here = typeof id === 'string' && (showsChat(id) || useAnswer.getState().chatId === id);
       return Promise.resolve({ shouldShowBanner: !here, shouldShowList: !here, shouldPlaySound: false, shouldSetBadge: true });
     },
   });
@@ -191,10 +239,7 @@ export function startPush(): void {
   onPressed(Notifications.getLastNotificationResponse());
   // Asking for the token fires this too, so only a token that is new since then is sent to the Mac again.
   Notifications.addPushTokenListener((t) => { if (!running && String(t.data).toLowerCase() !== lastToken) void refreshAlerts(); });
-  AppState.addEventListener('change', (st) => {
-    if (st === 'active') void refreshAlerts();
-    else if (st === 'background') { for (const id of armed) pendingAllows.runNow(id); armed.clear(); }
-  });
+  AppState.addEventListener('change', (st) => { if (st === 'active') void refreshAlerts(); });
   let badge: number | null = null;
   useApp.subscribe((s, was) => {
     if (s.conn === 'online' && s.compat && (was.conn !== 'online' || !was.compat)) void refreshAlerts();
@@ -206,6 +251,9 @@ export function startPush(): void {
       void Notifications.unregisterForNotificationsAsync().catch(() => undefined);
       void Notifications.setBadgeCountAsync(0).catch(() => undefined);
       return;
+    }
+    if (s.homeLoaded && s.conn === 'online' && (s.attention !== was.attention || s.homeAt !== was.homeAt)) {
+      void clearDealtWith(s.homeAt !== was.homeAt && s.homeAt !== null ? s.homeAt : Date.now()).catch(() => undefined);
     }
     if (!s.homeLoaded || s.conn !== 'online' || (s.attention === was.attention && s.snoozes === was.snoozes && s.sessions === was.sessions && s.conn === was.conn)) return;
     const n = badgeCount(s);

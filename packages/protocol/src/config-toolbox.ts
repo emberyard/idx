@@ -140,6 +140,7 @@ export const TOOLBOX = {
     plugins: 'Plugins',
     intro: `Install a tool server, a skill or a command once. Every agent can use it. An agent's own files are only read, until you press Apply for that agent.`,
     serversMore: 'A local program the app starts when an agent asks. One connection, shared. A chat that is already open uses a change the next time it starts.',
+    skillsFold: (n: number): string => (n > 0 ? `Skills and commands (${n})` : 'Skills and commands'),
     skillsMore: 'A skill written once. Agents that can load a skill folder get a link when you Apply. The others ask the app to load it.',
     commandsMore: 'Shown in the / menu of every agent. Picking one inserts the command text.',
     pluginsMore: 'What can be shared (tool servers, skills, commands) is unpacked into the sections above. What cannot is listed here.',

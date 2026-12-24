@@ -96,13 +96,13 @@ function useHostDown(status: string): { show: boolean; trying: boolean } {
   return { show: status === 'error' || (seen && status !== 'ready'), trying: status !== 'error' };
 }
 
-const ActivityPage = lazy(() => import('../activity/ActivityPage').then((m) => ({ default: m.ActivityPage })));
-const MemoryPage = lazy(() => import('../memory/MemoryPage').then((m) => ({ default: m.MemoryPage })));
-const RunningOnMac = lazy(() => import('../runwatch/RunningOnMac').then((m) => ({ default: m.RunningOnMac })));
-const ScheduledPage = lazy(() => import('../schedules/ScheduledPage').then((m) => ({ default: m.ScheduledPage })));
+const ActivityPage = lazy(activityChunk.page((m) => m.ActivityPage));
+const MemoryPage = lazy(memoryChunk.page((m) => m.MemoryPage));
+const RunningOnMac = lazy(runningChunk.page((m) => m.RunningOnMac));
+const ScheduledPage = lazy(scheduledChunk.page((m) => m.ScheduledPage));
 import { useIdleArchiveNotice } from '../archive/useIdleArchiveNotice';
-const OutputsPage = lazy(() => import('../browse/OutputsPage').then((m) => ({ default: m.OutputsPage })));
-const TilesView = lazy(() => import('../shell/TilesView').then((m) => ({ default: m.TilesView })));
+const OutputsPage = lazy(outputsChunk.page((m) => m.OutputsPage));
+const TilesView = lazy(tilesChunk.page((m) => m.TilesView));
 import { ProjectsPage } from '../projects/ProjectsPage';
 import { InboxPage } from '../inbox/InboxPage';
 import { AgentsPane } from '../agentruns/AgentsPane';
@@ -123,6 +123,7 @@ import { projectLabel, windowTitle } from '../store/selectors';
 import { markedWindowTitle } from '../lib/devMarker';
 import { useNeedsYouSurfaces } from './useNeedsYouSurfaces';
 import { useMarkSeen } from './useMarkSeen';
+import { useReviewHold } from '../work/useReviewHold';
 import { createLazyRegistry, TerminalCopyKeys, TerminalRegistryProvider } from '../terminal';
 import { modeForProject } from '../store/modes';
 import { FocusReporter } from '../settings/ApprovalSettings';
@@ -171,7 +172,7 @@ import { LookRoot } from '../look/look';
 import { ViewWindow } from '../views/ViewWindow';
 import { useObservability } from '../obs/useObservability';
 import { ReportIssueDialog } from '../obs/ReportIssueDialog';
-import { allChatsChunk, LazyAllChatsPage, LazyBrowserView, LazyDiffView, LazySettingsShell, LazySlot, LazyTerminalDrawer, LazyTerminalPanel, preloadBrowserView, settingsChunk } from './lazySurfaces';
+import { activityChunk, allChatsChunk, memoryChunk, outputsChunk, preloadRest, runningChunk, scheduledChunk, tilesChunk, LazyAllChatsPage, LazyBrowserView, LazyDiffView, LazySettingsShell, LazySlot, LazyTerminalDrawer, LazyTerminalPanel, preloadBrowserView, settingsChunk } from './lazySurfaces';
 import { LazyFallback } from '../ui/LazyFallback';
 import { CloneDialog } from '../shell/CloneDialog';
 import { HostsDialog } from '../shell/HostsDialog';
@@ -248,6 +249,7 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
   useObservability();
   useIdleArchiveNotice();
   useMarkSeen();
+  useReviewHold(); // ticket 1903: the finished result in front stays in To review while it is in front
   useLastKnownChatsSnapshot();
   // the native title names the chat and project, so the Window menu and ⌘` can tell windows apart.
   // ticket 636: its "(N)" and the Dock badge are both the single Needs you list (a finished reply never counts).
@@ -265,7 +267,7 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
     // ticket 1349: then, one idle turn at a time, the Settings and All chats chunks: their first open took ~330 ms (measured; every later open
     // ~25 ms). A preloaded page then opens without suspending (lazySurfaces `preloadable`).
     // Tests skip the two pages (the real modules are heavy and no test opens them through this path).
-    const pages = (): void => { if (import.meta.env.MODE === 'test') return; void settingsChunk.preload().then(() => ric(() => { void allChatsChunk.preload(); })); };
+    const pages = (): void => { if (import.meta.env.MODE === 'test') return; void settingsChunk.preload().then(() => ric(() => { void allChatsChunk.preload().then(() => preloadRest(ric)); })); };
     ric(() => { void preloadMarkdown().then(() => ric(pages)); });
   }, [boot.status]);
   // The browser chunk starts in the same turn the panel is told to open, before this render mounts the lazy view.

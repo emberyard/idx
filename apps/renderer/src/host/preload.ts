@@ -6,7 +6,7 @@
 // ---------- Bridge (subsystem C) ----------
 import type {
   BundlePreview, BundleSaveResult, LogRead, SaveTextResult, MainDiagnostics, ObsNotice, ObsReport,
-  AnnotatePick, AnnotateTake, AnnotateView, BrowserCommand, BrowserReport, BrowserSnapshot, MarkdownRead, PathInfo, BrowserTab as BridgeTab, BrowserTabMove, BrowserTabsEvent, BrowserUiRequest, ConsoleEntry, DataPlan, DevServer, StopDevServerResult, DeviceMode, DockedView, PopOutOutcome, ViewSpec, IdxBridge, MenuCommand, PermissionState, PreparedAttachment, UpdateStatus as BridgeUpdate, WindowState,
+  AnnotatePick, AnnotateTake, AnnotateView, BrowserCommand, BrowserReport, BrowserSnapshot, FileStamp, MarkdownRead, PathInfo, BrowserTab as BridgeTab, BrowserTabMove, BrowserTabsEvent, BrowserUiRequest, ConsoleEntry, DataPlan, DevServer, StopDevServerResult, DeviceMode, DockedView, PopOutOutcome, ViewSpec, IdxBridge, MenuCommand, PermissionState, PreparedAttachment, UpdateStatus as BridgeUpdate, WindowState,
 } from '@idx/desktop/bridge';
 import type { RecoveryReport } from '@idx/protocol/config-db-safety';
 import type { RecoveryResult, RecoveryRun, RollbackInfo, RollbackProgress, RollbackResult } from '@idx/desktop/bridge';
@@ -16,7 +16,7 @@ import { layoutFromWire, layoutToWire } from './client';
 import type { PanelLayout, RendererLayout } from './rpc';
 
 export type { PermissionState, PathInfo, MarkdownRead };
-export type { AnnotatePick, AnnotateTake, StopDevServerResult, BrowserCommand, BrowserReport, BrowserSnapshot, BrowserUiRequest, ConsoleEntry, DevServer, DeviceMode, DockedView, IdxBridge, MenuCommand, PopOutOutcome, ViewSpec, BundlePreview, BundleSaveResult, LogRead, SaveTextResult, MainDiagnostics, ObsNotice, ObsReport };
+export type { AnnotatePick, AnnotateTake, FileStamp, StopDevServerResult, BrowserCommand, BrowserReport, BrowserSnapshot, BrowserUiRequest, ConsoleEntry, DevServer, DeviceMode, DockedView, IdxBridge, MenuCommand, PopOutOutcome, ViewSpec, BundlePreview, BundleSaveResult, LogRead, SaveTextResult, MainDiagnostics, ObsNotice, ObsReport };
 
 // ---------- Renderer-facing contract ----------
 export interface Bounds { x: number; y: number; width: number; height: number }
@@ -25,7 +25,7 @@ export type MoveTarget =
   | { kind: 'window'; windowId: string; index: number; unlock?: boolean };
 /** ticket 65: the full tab main reports (favicon, zoom, device, console counts, find, popped-out window). */
 export type BrowserTab = Omit<BridgeTab, 'projectId'>;
-export interface BrowserState { tabs: BrowserTab[]; canGoBack: boolean; canGoForward: boolean; loading: boolean; recent: string[] }
+export interface BrowserState { tabs: BrowserTab[]; canGoBack: boolean; canGoForward: boolean; loading: boolean; recent: string[]; /** ticket 1899: pages the file viewer shows. */ viewers?: BrowserTab[] }
 export type UpdateStatus =
   | { state: 'idle' | 'checking' | 'disabled' }
   /** Up to date: the running version and when the check ended (epoch ms). */
@@ -36,7 +36,7 @@ export type UpdateStatus =
   /** `skipped`: the user chose "Skip this version"; `checking`: a user check is running; `error`: it failed (this update is still ready). */
   /** `notes`: the update's one or two headline changes, shown before restarting. */
   /** `applyError`: Restart was clicked but the update did not install (Nightly); the reason in plain words. */
-  | { state: 'ready'; version: string; skipped?: boolean; checking?: boolean; checkedAt?: number; error?: string; failedAt?: number; notes?: string[]; applyError?: string; restartOnly?: boolean }
+  | { state: 'ready'; version: string; skipped?: boolean; checking?: boolean; checkedAt?: number; error?: string; failedAt?: number; notes?: string[]; applyError?: string; restartOnly?: boolean; /** ticket 1838: working chats keep running through this restart. */ keepsChats?: boolean }
   | { state: 'error'; message: string; version?: string; failedAt?: number };
 
 /** ticket 731: `seq` / `rev` come from main on a pushed state; `rev` / `seenSeq` go to main on a change (see store/adoptEcho.ts). */
@@ -56,6 +56,8 @@ export interface IdxPreload {
   windowKind: 'project' | 'view';
   /** `process.platform` from the preload. Shortcuts treat Command as the modifier only on `darwin`. */
   platform?: string;
+  /** ticket 1908 Quick entry (absent in the browser and in older mains). */
+  quickEntry?: IdxBridge['quickEntry'];
   /** ticket 7: pop out / dock back. Main owns the windows; the host owns the views (one window per view). */
   views: {
     popOut(spec: ViewSpec): Promise<PopOutOutcome>;
@@ -123,6 +125,8 @@ export interface IdxPreload {
   pathInfo(paths: string[]): Promise<(PathInfo | null)[] | null>;
   /** ticket 917: the text of a markdown note outside every project; null when it cannot be read or this main has no reader (older build, tests). */
   readMarkdown(absPath: string): Promise<MarkdownRead | null>;
+  /** ticket 1899: change time and size of the file on screen; null = gone, undefined = this main cannot say. */
+  viewFile(absPath: string): Promise<FileStamp | null | undefined>;
   /** ticket 1247 r2: a PDF's first page as a data URL (made by the system in the main process), or null. */
   fileThumbnail(absPath: string): Promise<string | null>;
   /** Installed editors (config EDITORS order). */
@@ -192,6 +196,8 @@ export interface IdxPreload {
     newTab(projectId: string, url?: string): void;
     /** ticket 659: like newTab, and says which tab it opened (or reused); null when it failed. */
     openTab(projectId: string, url?: string): Promise<string | null>;
+    /** ticket 1899: the page of a local file for the file viewer, or null when this window cannot have one. */
+    openViewer(projectId: string, url: string): Promise<string | null>;
     selectTab(projectId: string, tabId: string): void;
     closeTab(projectId: string, tabId: string): void;
     /** ticket 341: move a tab in this project's strip (one place left / right, or next to another of its tabs). */
@@ -277,13 +283,13 @@ export function updateFromBridge(s: BridgeUpdate): UpdateStatus {
     case 'current': return { state: 'none', version: s.version, checkedAt: s.checkedAt };
     case 'available': return { state: 'available', version: s.version, ...(s.replaces === undefined ? {} : { replaces: s.replaces }), ...(s.notes ? { notes: s.notes } : {}) };
     case 'downloading': return { state: 'downloading', version: s.version, percent: s.percent, ...(s.replaces === undefined ? {} : { replaces: s.replaces }), ...(s.notes ? { notes: s.notes } : {}) };
-    case 'ready': return { state: 'ready', version: s.version, ...(s.notes ? { notes: s.notes } : {}), ...(s.skipped ? { skipped: true } : {}), ...(s.checking ? { checking: true } : {}), ...(s.checkedAt === undefined ? {} : { checkedAt: s.checkedAt }), ...(s.error === undefined ? {} : { error: s.error }), ...(s.failedAt === undefined ? {} : { failedAt: s.failedAt }), ...(s.applyError ? { applyError: s.applyError } : {}), ...(s.restartOnly ? { restartOnly: true } : {}) };
+    case 'ready': return { state: 'ready', version: s.version, ...(s.notes ? { notes: s.notes } : {}), ...(s.keepsChats ? { keepsChats: true } : {}), ...(s.skipped ? { skipped: true } : {}), ...(s.checking ? { checking: true } : {}), ...(s.checkedAt === undefined ? {} : { checkedAt: s.checkedAt }), ...(s.error === undefined ? {} : { error: s.error }), ...(s.failedAt === undefined ? {} : { failedAt: s.failedAt }), ...(s.applyError ? { applyError: s.applyError } : {}), ...(s.restartOnly ? { restartOnly: true } : {}) };
     case 'installing': return { state: 'ready', version: s.version };
     case 'error': return { state: 'error', message: s.message, ...(s.version === undefined ? {} : { version: s.version }), ...(s.failedAt === undefined ? {} : { failedAt: s.failedAt }) };
   }
 }
 
-const toState = (e: Pick<BrowserTabsEvent, 'tabs' | 'recent'>): BrowserState => {
+const toState = (e: Pick<BrowserTabsEvent, 'tabs' | 'recent' | 'viewers'>): BrowserState => {
   const active = e.tabs.find((t) => t.active);
   return {
     tabs: e.tabs.map(({ projectId: _p, ...t }) => t),
@@ -291,6 +297,7 @@ const toState = (e: Pick<BrowserTabsEvent, 'tabs' | 'recent'>): BrowserState => 
     canGoForward: active?.canGoForward ?? false,
     loading: active?.isLoading ?? false,
     recent: e.recent,
+    viewers: (e.viewers ?? []).map(({ projectId: _p, ...t }) => t),
   };
 };
 
@@ -318,6 +325,7 @@ export function adaptBridge(b: IdxBridge): IdxPreload {
       focus: (viewId) => b.views.focus(viewId).catch(() => false),
       onDocked: (cb) => b.views.onDocked(cb),
     },
+    ...(b.quickEntry ? { quickEntry: b.quickEntry } : {}),
     hostReady: b.hostReady,
     hostPort: b.hostPort,
     hostToken: b.hostToken,
@@ -353,6 +361,7 @@ export function adaptBridge(b: IdxBridge): IdxPreload {
     copyFileToClipboard: async (abs, as) => (b.shell.copyFileToClipboard ? b.shell.copyFileToClipboard(abs, as) : { ok: false as const, reason: 'unsupported' as const }),
     openInEditor: (abs, editor) => b.shell.openInEditor(abs, editor),
     pathInfo: (paths) => (b.shell.pathInfo ? b.shell.pathInfo(paths).catch(() => paths.map(() => null)) : Promise.resolve(null)),
+    viewFile: (abs) => (b.shell.viewFile ? b.shell.viewFile(abs).catch(() => undefined) : Promise.resolve(undefined)),
     readMarkdown: (abs) => (b.shell.readMarkdown ? b.shell.readMarkdown(abs).catch(() => null) : Promise.resolve(null)),
     fileThumbnail: (abs) => (b.shell.fileThumbnail ? b.shell.fileThumbnail(abs).catch(() => null) : Promise.resolve(null)),
     listEditors: () => b.shell.listEditors(),
@@ -401,6 +410,7 @@ export function adaptBridge(b: IdxBridge): IdxPreload {
       reload: (p) => onActive(p, b.browser.reload),
       newTab: (projectId, url) => void b.browser.open(projectId, url),
       openTab: (projectId, url) => b.browser.open(projectId, url).catch(() => null),
+      openViewer: (projectId, url) => (b.browser.openViewer ? b.browser.openViewer(projectId, url).catch(() => null) : Promise.resolve(null)),
       selectTab: (_p, tabId) => void b.browser.activate(tabId),
       closeTab: (_p, tabId) => void b.browser.close(tabId),
       moveTab: (_p, tabId, to) => void b.browser.move(tabId, to),

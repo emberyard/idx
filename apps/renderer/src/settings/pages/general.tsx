@@ -54,7 +54,7 @@ function WayBackRow() {
   const seen = usePrefs((p) => p.calmSeenAt);
   if (!wayBackOpen(on, seen, Date.now())) return null;
   return (
-    <Row label={CALM_SCREEN.wayBack.title} description={CALM_SCREEN.wayBack.body}>
+    <Row label={CALM_SCREEN.wayBack.title}>
       <Button size="sm" variant="secondary" data-calm-way-back onClick={() => void backToOldScreen()}>{CALM_SCREEN.wayBack.button}</Button>
     </Row>
   );

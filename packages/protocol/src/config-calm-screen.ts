@@ -16,10 +16,16 @@ export const CALM_SCREEN = {
     /** px: the card, and the chat column width from which it stands beside the chat (narrower: one line). */
     width: 280,
     besideFrom: 1000,
-    /** px: from here the reading column has free space on both sides, so nothing has to move over for the card. */
-    noPadFrom: 1700,
+    /** px: the card's margin to the window's edge, and the least space between it and the reading column. */
+    gap: 12,
     /** Helpers and jobs listed before "N more". */
     maxRows: 4,
+    /** The longest the rows that read the whole chat wait for a quiet moment after the chat opens. */
+    settleMs: 500,
+    /** ticket 1903: sentences of the last answer that say something was not done, before "N more". */
+    maxNotDone: 2,
+    /** ticket 1899: reports and pictures the chat made, listed before "N more". */
+    maxMade: 3,
   },
   copy: {
     card: 'At a glance',
@@ -28,12 +34,22 @@ export const CALM_SCREEN = {
     where: 'This Mac',
     changedFiles: (n: number): string => count(n, 'file changed', 'files changed'),
     noChanges: 'No changes',
+    /** ticket 1903: the last answer in one look: its checks, its files and what it says is not done. */
+    lastAnswer: 'Last answer',
+    checkOk: (name: string): string => `${name} passed`,
+    checkFailed: (name: string): string => `${name} failed`,
+    notDone: 'Not done',
+    fewer: 'Show fewer',
+    moreNotDone: (n: number): string => `${n} more`,
+    answerFiles: (n: number): string => count(n, 'file', 'files'),
     changes: 'Changes',
     openChanges: 'Open changes',
     running: 'Running',
     helpers: (n: number): string => count(n, 'helper', 'helpers'),
     jobs: (n: number): string => count(n, 'job', 'jobs'),
     moreRunning: (n: number): string => `${n} more`,
+    moreMade: (n: number): string => `${n} more`,
+    moreMadeLabel: (n: number): string => `Show ${n} more ${n === 1 ? 'file' : 'files'} in Details`,
     worked: 'Worked',
     context: 'Context',
     plan: 'Plan',
