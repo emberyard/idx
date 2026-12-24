@@ -35,7 +35,7 @@ import { findGrokSessionFile, grokRecordsToMessages, grokTerminalHolds, newGrokR
 import { agyConversationMark, decodeProviderId, findGeminiSessionFile, geminiRecordsToMessages, newGeminiRecords, readGeminiSnapshot, readGeminiSummary, type StoreMark } from '@idx/adapter-gemini';
 import { pastePayload } from './terminal-paste.js';
 import { screenModeOf, terminalSendRefusal, type TerminalFacts } from '../phone/terminal-send.js';
-import { SEND_LATENCY, ACCOUNT_KIND_INFO, AGY_CHAT, ANTIGRAVITY, CODEX_CLI, agyChatDeclared, REWIND, CHAT_TITLE, CHAT_PROCESSES, ACCOUNTS, KEEP_STORES, CLAUDE_CLI, CLAUDE_PARITY, TRANSCRIPT_CHECK, DAY_MS, PRODUCT_NAME, TERMINAL_CHATS, TERMINAL_START, DEFAULT_PROFILE_ID, DEFAULT_SESSION_TITLE, LEGACY_DEFAULT_SESSION_TITLES, COMPOSER, LAST_USED, WORKING_WATCHDOG, DIFFS, MESSAGE_PAGE_SIZE, MODELS, PERF, PROMPT_HISTORY, SEARCH, GEMINI_CLI, GROK_CLI, CURSOR_CLI, KIMI_CLI, OPENCODE_CLI, refusalOf, DSH_CLI, CHAT_TERMINAL, CHAT_SYNC, UNSEEN_OWN_MAX, PHONE_ACCESS, INTERRUPT, SENDING, SHELL_MODE, sendingCopy, isSendingKind, SEND_MODE, LIMIT_CARD, LIMIT_REACHED, NEXT_STEPS, modeFromCliSurface, CLI_READINESS, AGENT_UPDATES, CROSS_ORG_NOTE, CLI_MARKUP, type SendingKind } from '@idx/protocol/config';
+import { SEND_LATENCY, ACCOUNT_KIND_INFO, AGY_CHAT, ANTIGRAVITY, CODEX_CLI, agyChatDeclared, REWIND, CHAT_TITLE, CHAT_PROCESSES, ACCOUNTS, KEEP_STORES, CLAUDE_CLI, CLAUDE_PARITY, TRANSCRIPT_CHECK, DAY_MS, PRODUCT_NAME, TERMINAL_CHATS, TERMINAL_START, DEFAULT_PROFILE_ID, DEFAULT_SESSION_TITLE, LEGACY_DEFAULT_SESSION_TITLES, COMPOSER, LAST_USED, WORKING_WATCHDOG, DIFFS, MESSAGE_PAGE_SIZE, MODELS, PERF, PROMPT_HISTORY, SEARCH, GEMINI_CLI, GROK_CLI, CURSOR_CLI, KIMI_CLI, OPENCODE_CLI, refusalOf, DSH_CLI, CHAT_TERMINAL, CHAT_SYNC, UNSEEN_OWN_MAX, PHONE_ACCESS, EFFORT_ONLY_KINDS, INTERRUPT, SENDING, SHELL_MODE, sendingCopy, isSendingKind, SEND_MODE, LIMIT_CARD, LIMIT_REACHED, NEXT_STEPS, modeFromCliSurface, CLI_READINESS, AGENT_UPDATES, CROSS_ORG_NOTE, CLI_MARKUP, type SendingKind } from '@idx/protocol/config';
 import { ACP_COPY } from '@idx/protocol/config-acp-agents';
 import type {
   ClaudeSessionDriver, DriverEvents, DriverFactory, DriverMessage, DriverPermission, DriverRegistry, SendInput, SessionDriver, StartOptions,
@@ -564,9 +564,6 @@ function modelName(model: string | undefined, list: readonly ModelInfo[]): strin
 }
 
 /** Ticket 499 / IDX-557: Claude's three, Grok's effort and context window; none for the others. */
-/** IDX-1269: the chats whose only chat option is a thinking effort (each driver sets it its own way). Antigravity is a Gemini-kind chat, checked apart. */
-const EFFORT_ONLY_KINDS: readonly string[] = ['codex', 'opencode', 'dsh'];
-
 const chatOptionsFor = (kind: string, o: ChatOptions | undefined, effortOnly = false): ChatOptions | undefined => {
   if (!o) return undefined;
   const grok: ChatOptions = {

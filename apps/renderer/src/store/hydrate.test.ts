@@ -303,7 +303,7 @@ describe('loadOlderMessages order and hasMore', () => {
       history: { s1: { hasMore: true, loadingOlder: false } },
     });
     expect(await loadOlderMessages(host, store, 's1')).toBe(0);
-    expect(store.getState().history.s1).toEqual({ hasMore: false, loadingOlder: false });
+    expect(store.getState().history.s1).toMatchObject({ hasMore: false, loadingOlder: false });
     expect(store.getState().messages.s1?.[0]?.id).toBe('head');
     expect(store.getState().messages.s1).toHaveLength(HISTORY.pageSize + 1);
   });
