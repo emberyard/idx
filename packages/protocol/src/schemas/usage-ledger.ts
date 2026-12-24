@@ -136,6 +136,8 @@ export const UsageLedgerCoverage = z.object({
   /** Replies on a plan account (a list-price estimate is not a bill) and on a pay-per-token account, in the range. */
   planReplies: z.number().int().nonnegative(),
   meteredReplies: z.number().int().nonnegative(),
+  /** Replies in the estimate that were priced like a similar model, because theirs has no price on file yet. */
+  guessedReplies: z.number().int().nonnegative().optional(),
   /** What only the OLDER source holds for the part of the range the ledger does not cover (before it began, or an agent it holds no reply of). May count one reply more than once; never added to the ledger's figures. */
   older: z.object({
     until: z.number().nullable(), replies: z.number().int().nonnegative(), chats: z.number().int().nonnegative(),
