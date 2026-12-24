@@ -953,7 +953,8 @@ nav[aria-label='Sidebar'] { padding-top: 0.5rem; }
 [data-settings-layout] { padding-top: 1.5rem; }
 /* ticket 1161 / ticket 1173: everything small in the transcript (steps, cards, notices, times) reads as meta, so the transcript keeps its quiet steps. The one other
    override this block used to hold (the bubble forced to 16) is gone: the user bubble and the answer are both `read` (text-read, prose-idx). */
-[role='log'] :is(.text-sm, .text-2xs, .text-3xs) { font-size: var(--idx-text-meta); line-height: var(--idx-leading-meta); }
+/* The turn's one line, running or finished, is 14 like the live words beside it (ticket 1899). */
+[role='log'] :is(.text-sm, .text-2xs, .text-3xs):not([data-turn-fold]) { font-size: var(--idx-text-meta); line-height: var(--idx-leading-meta); }
 /* ticket 962: an empty chat is one block, centred. The transcript column must not keep growing, or the title
    parks at the bottom of the window. order:-1 is only the New chat page (no session header). On an existing
    empty chat it pulled the composer over the header. */

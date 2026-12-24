@@ -33,6 +33,7 @@ import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { HomeHero } from '../home/HomeHero';
 
 import { NewChatHeading } from '../newchat/NewChatHeading';
+import { SurfaceSwitch } from '../composer/SurfaceSwitch';
 import { ChatSuggestions } from '../newchat/ChatSuggestions';
 import { NewChatDeck } from '../newchat/NewChatDeck';
 import { TicketStart } from '../newchat/TicketStart';
@@ -236,7 +237,7 @@ export function ChatView() {
   }
   return (
     // `@container`: the reading width (`max-w-chat-fluid`) is a share of this column, not of the window.
-    <div ref={chatRoot} data-placement={centred ? 'center' : 'dock'} data-new-chat-page={(home || (centred && !sessionId)) || undefined} data-chat-width={widthFrame.drawn} style={{ ...widthFrame.style, ...cardRoomVars(calm, columnWidth ?? 0) }} className="@container relative flex min-h-0 flex-1 flex-col" {...{ [FOLDER_DROP.ownerAttr]: 'chat' }}
+    <div ref={chatRoot} data-placement={centred ? 'center' : 'dock'} data-new-chat-page={(home || (centred && !sessionId)) || undefined} data-chat-width={widthFrame.drawn} style={{ ...widthFrame.style, ...cardRoomVars(calm && !centred, columnWidth ?? 0) }} className="@container relative flex min-h-0 flex-1 flex-col" {...{ [FOLDER_DROP.ownerAttr]: 'chat' }}
       onDragEnter={(e) => { if (hasFiles(e)) setDragDepth((d) => d + 1); }}
       onDragLeave={(e) => { if (hasFiles(e)) setDragDepth((d) => Math.max(0, d - 1)); }}
       onDragOver={(e) => { if (hasFiles(e)) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; } }}
@@ -276,9 +277,9 @@ export function ChatView() {
       {/* ticket 1162: where the chat goes sits directly above the message box: the project chip here, the "In:" row on Home. */}
       {intro.mounted ? (
         // ticket 1177 (1b-25): when the first message goes, the heading and the In row fade out (exit 120, ease in) where they stood, out of the flow, while the box slides down.
-        <div ref={introBox} data-new-chat-intro data-leaving={intro.leaving || undefined} style={intro.leaving ? { ...factsPad, top: intro.top } : factsPad}
+        <div ref={introBox} data-new-chat-intro data-leaving={intro.leaving || undefined} style={intro.leaving ? { top: intro.top } : undefined}
           className={cn(intro.leaving && 'pointer-events-none absolute inset-x-0 animate-[idx-fade-out_var(--idx-motion-exit)_var(--ease-exit)_forwards] motion-reduce:animate-none')}>
-          <NewChatHeading />
+          <NewChatHeading end={agyDraft ? undefined : <SurfaceSwitch />} />
         </div>
       ) : null}
       {/* ticket 1587: only Claude can have its edit and shell tools taken away; on another agent the master is only asked, and the box says so. */}
@@ -293,7 +294,7 @@ export function ChatView() {
       {/* ticket 705 O2: a draft (New chat, or a new chat in a project) suggests a matching recent chat; never in a chat. */}
       {/* ticket 1259 (large display): under the box (or a terminal CLI's start card), what needs you and the recent chats, on Home too. */}
       {centred && !sessionId ? (
-        <div style={factsPad} className="shrink-0">
+        <div className="shrink-0">
           {!termDraft && !agyDraft ? <TicketStart /> : null}
           {!termDraft && !agyDraft ? <ChatSuggestions /> : null}
           <NewChatDeck />

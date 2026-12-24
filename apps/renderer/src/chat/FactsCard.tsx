@@ -1,5 +1,5 @@
 import { CALM_SCREEN } from '@idx/protocol/config-calm-screen';
-import { ChevronDown, Files, GitBranch, Laptop, NotebookPen, Square } from 'lucide-react';
+import { ChevronDown, Files, GitBranch, NotebookPen, Server, Square } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import { useChatRoster } from '../agentruns/useRoster';
 import { showAgentRun, showAllAgents } from '../agentruns/agentsMemory';
@@ -8,6 +8,7 @@ import { limitBar } from '@idx/protocol/limit-view';
 import { useStripFigures } from '../composer/pickers/Figures';
 import type { Figure } from '../composer/pickers/figureModel';
 import { useDetails } from '../details/useDetails';
+import { useHostUi } from '../host/hostSession';
 import { cn } from '../lib/cn';
 import { copyText } from '../lib/clipboard';
 import { formatDuration } from '../lib/format';
@@ -83,7 +84,7 @@ function oneTurnWithSteps(messages: readonly Message[]): boolean {
 }
 
 const line = 'flex min-h-control-sm min-w-0 items-center gap-2 px-2';
-const Part = ({ children }: { children: ReactNode }) => <div className="flex min-w-0 flex-col border-t border-separator py-1.5 first:border-t-0">{children}</div>;
+const Part = ({ children }: { children: ReactNode }) => <div className="flex min-w-0 flex-col empty:hidden">{children}</div>;
 const FIGURE_NAME = { context: C.context, plan: C.plan, week: C.week } as const;
 
 /**
@@ -139,16 +140,16 @@ export function FactsCard({ sessionId, beside }: { sessionId: string; beside: bo
   const near = figures.filter((f) => f.tone === 'near' || f.tone === 'reached');
   const changes = dirty === null ? C.changes : dirty === 0 ? C.noChanges : C.changedFiles(dirty);
   const runningWords = [helpers > 0 ? C.helpers(helpers) : '', jobs > 0 ? C.jobs(jobs) : ''].filter(Boolean).join(' \u00b7 ');
+  const machine = useHostUi((s) => (s.remote ? s.label : null));
+  const hide = <IconButton label={C.hide} size="xs" variant="quiet" aria-expanded onClick={toggle}><ChevronDown /></IconButton>;
   const card = (
     <Card padded={false} data-facts-card data-facts-open style={beside ? undefined : { width: P.width }}>
-    <div className="flex min-w-0 flex-col px-1.5 py-1 type-meta">
-      <div className="flex min-h-control-sm items-center pl-2">
-        <h2 className="flex-1 group-label text-muted-foreground">{C.card}</h2>
-        <IconButton label={C.hide} size="xs" variant="quiet" aria-expanded onClick={toggle}><ChevronDown /></IconButton>
-      </div>
+    {/* ticket 1899: no title row and no rules. The first row (the machine when it is not this Mac, else the branch) carries the hide button; parts stand 8 px apart. */}
+    <div className="flex min-w-0 flex-col gap-2 p-1.5 type-meta">
       <Part>
-        <div className={line}><Laptop aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" /><span>{C.where}</span></div>
-        {branch ? <Button look="text" variant="quiet" size="sm" aria-label={`${C.copyBranch}: ${branch}`} onClick={() => void copyText(branch, 'Branch')} className="min-w-0 justify-start gap-2 font-normal text-foreground"><GitBranch aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" /><Truncate text={shortBranch(branch)} /></Button> : null}
+        {/* A chat with no branch on this Mac has no first row to carry the button, so the card's name does. */}
+        {machine || !branch ? <div className="flex min-w-0 items-center"><div className={cn(line, 'flex-1')}>{machine ? <><Server aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" /><Truncate text={machine} /></> : <span className="text-muted-foreground">{C.card}</span>}</div>{hide}</div> : null}
+        {branch ? <div className="flex min-w-0 items-center"><Button look="text" variant="quiet" size="sm" aria-label={`${C.copyBranch}: ${branch}`} onClick={() => void copyText(branch, 'Branch')} className="min-w-0 flex-1 justify-start gap-2 font-normal text-foreground"><GitBranch aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" /><Truncate text={shortBranch(branch)} /></Button>{machine ? null : hide}</div> : null}
         {branch ? (
           <div data-facts-changes className={cn('flex min-w-0 gap-1', state && state.kind !== 'changed' ? 'flex-col items-stretch' : 'items-center')}>
             <Button look="text" variant="quiet" size="sm" aria-label={C.openChanges} onClick={() => actions.openPanel('diff')} className="min-w-0 flex-1 justify-start gap-2 font-normal text-foreground"><Files aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" /><Truncate text={state && state.kind !== 'changed' ? state.text : changes} /></Button>
@@ -176,7 +177,7 @@ export function FactsCard({ sessionId, beside }: { sessionId: string; beside: bo
   );
   const summary = (
     <Button look="text" variant="quiet" size="sm" data-facts-card data-facts-line aria-label={C.show} aria-expanded={shown} onClick={toggle} className="min-w-0 max-w-full gap-1.5 font-normal text-muted-foreground">
-      <Truncate text={[branch ? shortBranch(branch) : C.where, branch && dirty !== 0 ? changes : '', runningWords].filter(Boolean).join(' \u00b7 ')} />
+      <Truncate text={[branch ? shortBranch(branch) : machine ?? C.where, branch && dirty !== 0 ? changes : '', runningWords].filter(Boolean).join(' \u00b7 ')} />
       {near.map((f) => <span key={f.id} className={cn('shrink-0', limitTextTone(f.tone === 'reached' ? 'reached' : 'near'))}>{f.short}</span>)}
       <ChevronDown aria-hidden className="size-icon-sm shrink-0 -rotate-90" />
     </Button>

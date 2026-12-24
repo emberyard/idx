@@ -112,17 +112,17 @@ const Line = memo(function Line({ sessionId, input }: { sessionId: string; input
       </div>
     );
   }
-  // v5: the ONE running line of a thread: the mark, the present-tense step, and the time it has run in mono. The work row above names no running step.
+  // v5: the ONE running line of a thread: the mark, the present-tense step, and the time it has run, in one muted voice (ticket 1899). The work row above names no running step.
   const step = level === 'summary' ? s.stepShort ?? s.step : s.step;
   const words = step ? (s.sentence ? step : `${s.label} · ${step}`) : s.label;
   const clock = s.since !== null ? formatDuration(Math.max(0, now - s.since)) : null;
   return (
-    <div data-testid="live-status" data-kind={s.kind} data-quiet={quiet} className="-mt-4 flex min-h-control-sm min-w-0 items-center gap-2.5 type-ui text-muted-foreground [&_[data-loader-mark]]:text-accent-text!">
+    <div data-testid="live-status" data-kind={s.kind} data-quiet={quiet} className="-mt-4 flex min-h-control-sm min-w-0 items-center gap-2 type-ui text-muted-foreground">
       <StatusGlyph kind={s.kind === 'waiting-you' ? 'approval' : s.kind === 'reconnecting' || s.kind === 'stopped' ? 'idle' : 'working'} label={s.label} title={s.label} />
       <span aria-hidden className="min-w-0 overflow-hidden">
         <Truncate data-live-text className="block" text={clock ? `${words} ${clock}` : words}>{words}</Truncate>
       </span>
-      {clock ? <span data-live-clock aria-hidden className="type-caption shrink-0 font-mono font-normal text-subtle-foreground">{clock}</span> : null}
+      {clock ? <span data-live-clock aria-hidden className="shrink-0 tabular-nums">{clock}</span> : null}
       {age ? <span data-live-age aria-hidden className="type-meta min-w-0 shrink truncate text-subtle-foreground">{age}</span> : null}
       {s.note ? <Truncate data-live-note className="type-meta text-subtle-foreground" text={s.note} full={s.note} /> : null}
       <span role="status" aria-live="polite" aria-atomic="true" className="sr-only">{s.note ? `${spoken}. ${s.note}` : spoken}</span>

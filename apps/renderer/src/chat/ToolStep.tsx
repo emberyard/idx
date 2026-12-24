@@ -554,12 +554,12 @@ export function ToolStep({ call, live, now }: { call: ToolCall; live: boolean; n
       {running ? <Icon aria-label="Running" role="img" data-running className={cn(STEP_GRID.icon, 'text-foreground')} />
         : plainBash ? <ResultMark result={bashResult.result} />
         : <Icon aria-hidden data-step-icon className={cn(STEP_GRID.icon, failed ? 'text-error-foreground' : 'text-muted-foreground')} />}
-      {plainBash ? <><span data-step-label className="type-ui min-w-0 shrink truncate text-foreground">{plainName}</span>{hint ? <span data-tool-summary className="type-meta min-w-0 truncate text-subtle-foreground">{hint}</span> : null}{bgUnknown ? <span data-result-words className="shrink-0 text-xs text-muted-foreground">{STEP_ROWS.marks.unknown.toLowerCase()}</span> : null}</> : null}
+      {plainBash ? <><span data-step-label className="type-ui min-w-0 shrink truncate text-muted-foreground group-hover/step:text-foreground">{plainName}</span>{hint ? <span data-tool-summary className="type-meta min-w-0 truncate text-subtle-foreground">{hint}</span> : null}{bgUnknown ? <span data-result-words className="shrink-0 text-xs text-muted-foreground">{STEP_ROWS.marks.unknown.toLowerCase()}</span> : null}</> : null}
       {plainBash ? null : <span data-step-label className="type-ui shrink-0 text-muted-foreground">{unrun ? toolTitle(call.name, call.input) : verb}</span>}
       {plainBash ? null : unrun ? <span data-tool-summary className="type-ui min-w-0 truncate text-muted-foreground">{retriedText}</span>
-        : detail.path ? <span data-tool-summary className="flex min-w-0"><TruncatePath path={detail.text} className="type-code min-w-0 text-foreground" /></span>
-        : detail.mono ? <span data-tool-summary title={detail.full} className="type-code min-w-0 truncate text-foreground">{detail.text}</span>
-          : <span data-tool-summary title={detail.full} className="type-ui min-w-0 truncate text-foreground">{detail.text}</span>}
+        : detail.path ? <span data-tool-summary className="flex min-w-0"><TruncatePath path={detail.text} className="type-code min-w-0 text-muted-foreground group-hover/step:text-foreground" /></span>
+        : detail.mono ? <span data-tool-summary title={detail.full} className="type-code min-w-0 truncate text-muted-foreground group-hover/step:text-foreground">{detail.text}</span>
+          : <span data-tool-summary title={detail.full} className="type-ui min-w-0 truncate text-muted-foreground group-hover/step:text-foreground">{detail.text}</span>}
       {plainBash ? (bashResult.result === 'failed' ? <span data-failed className="shrink-0 text-xs text-danger-text">{STEP_ROWS.result.failed(bashResult.code)}</span> : null) : <StepFact call={call} />}
       {!plainBash && failed && bashExit(call.output, call.isError) === null ? <span data-failed className="shrink-0 text-xs text-error-foreground">failed</span> : null}
       {blocked ? <span data-blocked className="shrink-0 text-xs text-muted-foreground">{HOOK_BLOCK.copy.blocked.toLowerCase()}</span> : null}
