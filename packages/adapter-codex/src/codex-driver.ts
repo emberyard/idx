@@ -60,6 +60,8 @@ interface Turn {
   /** Items IDX answered Allow for (by a card, by Bypass, or by Accept edits). A file change that completes without one is flagged. */
   approved: Set<string>
   interrupted: boolean
+  /** The person's own Stop ended it (a redirect also interrupts, and writes no "Stopped" row). */
+  stopped?: boolean
   /** Set when a message did not match the schema: the turn is being stopped, nothing more from it is shown, every request is cancelled. */
   aborted: string | undefined
   usage: ThreadTokenUsage | undefined
@@ -135,7 +137,7 @@ export class CodexDriver implements SessionDriver {
     this.#require()
     if (this.#turn) {
       if (input.redirect === true) {
-        await this.interrupt()
+        await this.interrupt({ redirect: true })
         await this.#turn?.done
       } else return this.#steer(input)
     }
@@ -226,11 +228,12 @@ export class CodexDriver implements SessionDriver {
     }).catch((e: unknown) => { this.#note(`Codex did not take the message: ${errMsg(e)}`) })
   }
 
-  async interrupt(): Promise<void> {
+  async interrupt(opts?: { redirect?: boolean }): Promise<void> {
     const turn = this.#turn
     const conn = this.#conn
     if (!turn || !conn) return
     turn.interrupted = true
+    if (opts?.redirect !== true) turn.stopped = true
     this.#cancelPending()
     this.#armEnd(turn, this.#d.cancelGraceMs ?? CODEX_CLI.cancelGraceMs)
     await turn.ready
@@ -709,7 +712,7 @@ export class CodexDriver implements SessionDriver {
     if (files.length > 0) parts.push({ type: 'files_changed', files })
     parts.push(...this.#usageParts(turn, durationMs))
     const interrupted = turn.interrupted || info?.status === 'interrupted'
-    if (err === undefined && interrupted && turn.aborted === undefined) parts.push({ type: 'notice', kind: 'stopped', title: INTERRUPT.copy.stoppedRow })
+    if (err === undefined && (turn.stopped === true || (!turn.interrupted && interrupted)) && turn.aborted === undefined) parts.push({ type: 'notice', kind: 'stopped', title: INTERRUPT.copy.stoppedRow })
     if (parts.length > 0) this.events.emit('message', { id: `turn:${(this.#d.newId ?? randomUUID)()}`, sessionId: this.sessionId, role: 'system', parts, ts: now() })
     turn.finish()
     if (this.#stopping) return

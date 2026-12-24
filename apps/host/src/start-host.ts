@@ -1819,6 +1819,8 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     spend: () => (usage.enabled() ? usage.spend() : null), version: HOST_VERSION, command: () => cliBridgeCommand({ dataDir: paths.root }),
     memory: projectMemory,
     running: (id) => work.runningOf(id),
+    // A stop asked for by a chat is written as that chat's, not as the person's own.
+    stopForAgent: { turn: (id, byChat) => sessions.interrupt(id, false, false, byChat), chat: (id, byChat) => sessions.release(id, { force: true, byChat }) },
     turnByPerson: (id) => sessions.turnByPerson(id), askPerson: (id, spec) => sessions.askPerson(id, spec), addRow: (id, m) => { sessions.addRow(id, m); },
     masterOn: () => labs.allows(MASTER_CHAT.labId),
     masterOf: (id) => { const r = master.restrictionFor(id); return r === null ? null : r.instructions === MASTER_CHAT.appMaster.instructions ? 'all' : 'project'; },
