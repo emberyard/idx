@@ -1,0 +1,39 @@
+/**
+ * ticket 1903: the left column leads with work, not chats: what waits on you, the finished results you have not looked at, and what runs now.
+ * A bar above the message box walks the results ("2 of 7", Good, next). Off (Labs ▸ Work column) brings the one "N chats need you" line back.
+ */
+export const WORK_COLUMN = {
+  /** The Labs row (config.ts LABS, which imports nothing). */
+  labId: 'ui.work-column',
+  /** Rows shown per group before "N more". */
+  rows: { needs: 4, review: 5, working: 5 },
+  folds: { needs: 'workNeeds', review: 'workReview', working: 'workWorking' },
+  copy: {
+    needs: 'Needs you',
+    review: 'To review',
+    working: 'Working',
+    more: (n: number): string => `${n} more`,
+    fewer: 'Show fewer',
+    helpers: (n: number): string => (n === 1 ? '1 helper' : `${n} helpers`),
+    finished: 'Finished',
+    openReview: (title: string): string => `Review ${title}`,
+    nothing: 'Nothing to review',
+    dismiss: 'Put this failure aside',
+    clearAll: 'Mark all as reviewed',
+    old: 'Use the old column (one line for what needs you)',
+    bar: {
+      label: 'Review finished results',
+      at: (at: number, of: number): string => `${at} of ${of}`,
+      toReview: 'to review',
+      last: 'Last one to review',
+      good: 'Good, next',
+      goodLast: 'Good',
+      goodHelp: 'Reviewed. Open the next finished result.',
+      goodLastHelp: 'Reviewed. Nothing else is waiting for a look.',
+      later: 'Later',
+      laterHelp: 'Keep it in To review and open the next one.',
+      next: 'Next',
+      nextHelp: 'Open the next finished result.',
+    },
+  },
+} as const;

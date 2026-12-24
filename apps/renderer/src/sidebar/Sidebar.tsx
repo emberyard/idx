@@ -30,6 +30,8 @@ import { ThisProject } from './ThisProject';
 import { TurnReminders } from './TurnFilter';
 import { CutOffLine } from './CutOffLine';
 import { NextUpLine } from './NextUpLine';
+import { WorkGroups, WorkNeeds } from '../work/WorkColumn';
+import { useWorkColumn } from '../work/columnOn';
 import { RowEnd } from './RowEnd';
 import { AppMasterRow } from '../master/AppMasterRow';
 import { useFrontChatOpensSection, useSectionOpen, useSectionOrder, useSectionShown } from './columnSections';
@@ -73,6 +75,7 @@ import { LimitDot, useBuildLabel, useLowestAccount } from '../usage/lowLimit';
 export function Sidebar() {
   useProjectCardsSync(); // ticket 706: the hover text of a project line
   const focused = useIdx(focusedProjectId);
+  const work = useWorkColumn();
   const calm = useCalmScreen(); // ticket 1877: titles-first rows (styles.css)
   const inFront = useIdx(thisProjectId);
   // ticket 564: a chat with no project (or New chat) has no project in front, but it must not rearrange the projects: the one that was in
@@ -135,13 +138,16 @@ export function Sidebar() {
         <FrecencyEngine />
         <NestEngine />
         {/* ticket 1748: Next up is one fixed line above the scrolling lists (it never scrolls away and never changes height). */}
-        {focused ? null : <NextUpLine />}
+        {/* ticket 1903: the work column's Needs you replaces that line (Labs ▸ Work column). */}
+        {focused ? null : work ? <WorkNeeds /> : <NextUpLine />}
         {focused ? null : <CutOffLine />}
         {/* ticket 82: rows scrolled under New chat / Projects fade out instead of showing half a row under a hard edge. */}
         <div ref={scroller} onScroll={scrollFade.onScroll} data-fade={scrollFade.fade === 'none' ? undefined : scrollFade.fade}
           // ticket 1757: one 24 px step per level at every width (the narrow-window 20 px override is gone; titles get their room back on the right instead); 12 px of air after the last list.
           className="scroll-overlay edge-fade-y min-h-0 flex-1 pt-0 pb-sidebar-gap-group pr-2 pl-3">
           {/* ticket 1728: a pinned chat stays in its project, first in its list; there is no separate Pinned group. */}
+          {/* ticket 1903: finished results to look at, then what runs now; they scroll with the lists. */}
+          {focused || !work ? null : <WorkGroups />}
           <UserSections />
           <div>
             {focused ? (

@@ -1,3 +1,4 @@
+import { useSaidAbove } from '../work/columnOn';
 import { useCalmScreen } from '../store/calmScreen';
 import { ACTION_COPY, CHAT_LINK, chatReferenceText, CHAT_IDENTITY, CHAT_LABELS, CHAT_STOP, type ChatActionId, LAYOUT, LISTS, MOTION_RULES, PINNED_MARK, RESTART_RESUME, SIDEBAR_COLUMN, SMART_TITLES, resolveAboutChars, STATUS_HINTS } from '#config';
 import { useLimitTip } from '../accounts/limit';
@@ -193,7 +194,9 @@ export function SessionRow({ session, active: activeIn, slim = false, nested = f
   const reason = useIdx((s) => (ownMark === 'needs' || ownMark === 'failed' ? reasonOfGlyph(markKind, s.permissions[session.id]) : null));
   // ticket 1757: a waiting or failed chat draws the action line under its title (the shape and the lead word are on that line); R2 keeps only the quiet marks.
   const wait = useNeedsYouWaiting(session.id);
-  const actionLine = wait !== undefined && !slim && workerDot !== 'needs';
+  // ticket 1903: with the work column on, what it asks is said once, in Needs you at the top; the row keeps its mark. A project's own window has no such group.
+  const saidAbove = useSaidAbove();
+  const actionLine = wait !== undefined && !slim && workerDot !== 'needs' && !saidAbove;
   const stateWord = STATE_WORD[markKind]?.word ?? '';
   const droppable = false; // ticket 1183: the state word is not drawn on a row (the glyph says it); nothing to drop
   // ticket 1183: the PR number and a quiet mode badge yield after the word: a title is never covered by chips (branch and PR are in the hover text and the chat header).
