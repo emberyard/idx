@@ -34,9 +34,14 @@ function useOlderMatches(scope: RefObject<HTMLElement | null>, sessionId: string
   const client = useClientOr();
   const actions = useActionsOr();
   const [from, setFrom] = useState<number | null>(null);
+  // ticket 1975: set only while an old part of a long chat is on screen: where it ends.
+  const [to, setTo] = useState<number | null>(null);
   useLayoutEffect(() => {
-    const at = scope.current?.querySelector('[data-find-from]')?.getAttribute('data-find-from');
+    const log = scope.current?.querySelector('[data-find-from]');
+    const at = log?.getAttribute('data-find-from');
+    const until = log?.getAttribute('data-find-to');
     setFrom(at ? Number(at) : null);
+    setTo(until ? Number(until) : null);
   }, [scope, version, mounts]);
   const text = query.trim();
   const asks = !!client && !!sessionId && from !== null && text.length >= SEARCH.minQueryChars;
@@ -54,11 +59,11 @@ function useOlderMatches(scope: RefObject<HTMLElement | null>, sessionId: string
   }, [asks, client, sessionId, text]);
   if (!asks || !found || found.text !== text || found.sessionId !== sessionId) return null;
   if (!found.hits) return { line: SEARCH.find.failed };
-  const earlier = found.hits.filter((h) => h.ts < from!);
+  const earlier = found.hits.filter((h) => h.ts < from! || (to !== null && h.ts > to));
   const next = earlier[0];
   if (!next) return { line: SEARCH.find.none };
   return {
-    line: SEARCH.find.older(earlier.length, found.hits.length >= SEARCH.maxLimit),
+    line: (to === null ? SEARCH.find.older : SEARCH.find.offScreen)(earlier.length, found.hits.length >= SEARCH.maxLimit),
     ...(actions ? { show: () => { void actions.revealHere({ sessionId: sessionId!, messageId: next.messageId, ts: next.ts, term: text }); } } : {}),
   };
 }

@@ -24,10 +24,10 @@ import { foldMemory } from '../store/foldMemory';
 import { useFoldRegion } from '../store/foldRegions';
 import { AsyncBoundary, Button, DropdownMenu, EmptyState, FileIcon, ResizeHandle, FoldAllIconButton, IconButton, Input, type MenuEntry, MiddleText, SkeletonList, Tooltip, useScopeFolds } from '../ui';
 import { FileView } from '../details/FileView';
-import { useChatTimeline } from '../details/useChatItems';
+import { useChatFacts } from '../details/useChatItems';
+import { useMessageFacts } from '../chat/useMessageFacts';
 import { ChangedInChat, changedSets, CompactFolders, FileTree, filesFoldScope, GitStatusView, gitView, NestFiles, NO_GIT, ShowIgnored, SlowLoadNote, SortBy, type RowMenu } from './FileTree';
 import { projectRelative } from '../chat/paths';
-import { EMPTY_MESSAGES } from '../store/store';
 import { applyRootChanges, splitChanges } from './filesRefresh';
 import type { FileList, FsChange } from '../host/rpc';
 import type { FileNode } from '../host/rpc';
@@ -67,9 +67,10 @@ export function FilesView({ projectId }: { projectId: string }) {
   const scope = useChatScope();
   const frontChat = useIdx((s) => s.activeSessionByProject[projectId] ?? null);
   const sessionId = scope && scope.columns > 1 ? scope.sessionId : frontChat;
-  const timeline = useChatTimeline(sessionId);
+  // ticket 1975: nothing here shows the agent's words, so a streamed word draws nothing again.
+  const timeline = useChatFacts(sessionId);
   // ticket 1247 r2: the files this chat changed, marked in the tree (from the chat's own "files changed" cards; nothing is asked of the host).
-  const messages = useIdx((s) => (sessionId ? s.messages[sessionId] ?? EMPTY_MESSAGES : EMPTY_MESSAGES));
+  const messages = useMessageFacts(sessionId);
   const changed = useMemo(() => {
     const out: string[] = [];
     for (const m of messages) for (const p of m.parts) if (p.type === 'files_changed') for (const f of p.files) out.push(projectRelative(root, f.path));

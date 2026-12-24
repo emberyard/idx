@@ -1,6 +1,6 @@
 // The named walks. Each drives the scratch app the way a person does and throws at the first thing that is not so.
 // They can run alone or in this order; `restart` is last because it quits the app.
-import { APPROVALS, BOX, FINISHED, QUESTIONS, QUIET, sleep, until } from './app.mjs';
+import { APPROVALS, BOX, FINISHED, QUESTIONS, QUIET, LONG, CARRIED, sleep, until } from './app.mjs';
 
 const ARMED_MS = 900; // a request card ignores presses for a moment after it appears
 
@@ -182,6 +182,254 @@ export const WALKS = {
       await app.open(b); await holds('after reopening', 'kept over a restart'); await chips('after reopening', 1);
       await app.open(a); await holds('a sent message does not return', ''); await chips('nor its picture', 0);
     });
+  },
+
+  // ticket 1975: a 3,000 message chat keeps the reader's place and lands where it is asked to. Real wheel, keys and clicks.
+  async 'long-chat'(app) {
+    const rows = await app.addLong();
+    if (rows !== 3000) throw new Error(`seeded ${rows} messages, not 3,000`);
+    await app.page.send('Emulation.setFocusEmulationEnabled', { enabled: true });
+    // Never the person's clipboard: a copy lands in the page.
+    await app.eval(`navigator.clipboard.writeText = async (t) => { window.__copied = t; }; true`);
+    const bad = [];
+    const check = (ok, what) => { if (!ok) bad.push(what); return ok; };
+    const dpr = await app.eval('devicePixelRatio');
+    /** At the bottom of a chat opened afresh: only the newest rows are mounted again. */
+    const fresh = async () => { await app.open(LONG); await app.key('mod+shift+l'); await sleep(400); await app.open(QUIET[0]); await app.open(LONG); await sleep(500); };
+    const step = async (name, fn) => { const n = bad.length; const t = Date.now(); try { await fn(); } catch (e) { bad.push(`${name}: ${e.message}`); } console.log(`  ${bad.length === n ? 'ok  ' : 'FAIL'} ${name} (${((Date.now() - t) / 1000).toFixed(1)} s)${bad.slice(n).map((b) => `\n       ${b}`).join('')}`); };
+    const P = `const log = document.querySelector('[data-transcript-log]'); let sc = log?.parentElement; while (sc && !/auto|scroll/.test(getComputedStyle(sc).overflowY)) sc = sc.parentElement;`;
+    const page = (body) => app.eval(`(() => { ${P} ${body} })()`);
+    const gap = () => page('return Math.round(sc.scrollHeight - sc.scrollTop - sc.clientHeight);');
+    const atEnd = async (what) => {
+      await app.expect(`${what}: at the newest row`, `(() => { ${P} return !!log && sc.dataset.moreBelow !== '1' && sc.scrollHeight - sc.scrollTop - sc.clientHeight <= 4 && log.innerText.includes('Answer 40 ends here'); })()`, 6000)
+        .catch(async () => { bad.push(`${what}: not at the newest row (gap ${await gap()}, ${await page(`return sc.dataset.moreBelow === '1' ? 'old part on screen' : 'tail on screen'`)})`); });
+    };
+    /** The piece of text being read: the first one starting below the upper third of the thread. */
+    const mark = () => page(`const box = sc.getBoundingClientRect(); const el = [...log.querySelectorAll('p, li, pre, tr, [data-user-row]')].find((e) => { const r = e.getBoundingClientRect(); return r.height > 0 && r.top >= box.top + 60 && r.top < box.bottom; }); window.__read = el ?? null; return el ? { top: el.getBoundingClientRect().top - box.top, text: el.textContent.slice(0, 120) } : null;`);
+    const where = (text) => page(`const box = sc.getBoundingClientRect(); let el = window.__read; if (!el?.isConnected) el = [...log.querySelectorAll('p, li, pre, tr, [data-user-row]')].find((e) => e.textContent.slice(0, 120) === ${JSON.stringify(text)}); return el ? el.getBoundingClientRect().top - box.top : null;`);
+    const wheel = async (dy) => {
+      const at = await page('const r = sc.getBoundingClientRect(); return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) };');
+      await app.page.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: at.x, y: at.y, deltaX: 0, deltaY: dy });
+    };
+    const still = async () => { let was = NaN; for (let i = 0; i < 40; i++) { const now = await page('return sc.scrollTop + sc.scrollHeight;'); if (now === was) return; was = now; await sleep(120); } };
+    const onScreen = (text) => page(`const box = sc.getBoundingClientRect(); return [...log.querySelectorAll('p, li, [data-user-row]')].some((e) => { const r = e.getBoundingClientRect(); return e.textContent.includes(${JSON.stringify(text)}) && r.bottom > box.top && r.top < box.bottom; });`);
+    const topPrompt = () => page(`const box = sc.getBoundingClientRect(); const row = [...log.querySelectorAll('[data-user-row]')].map((e) => ({ t: e.textContent, d: e.getBoundingClientRect().top - box.top })).filter((e) => e.d > -10).sort((a, b) => a.d - b.d)[0]; return row ? { n: Number(row.t.match(/Prompt (\\d+)/)?.[1]), d: Math.round(row.d) } : null;`);
+    const other = QUIET[0];
+    const long = () => app.open(LONG);
+
+    await step('opens at the end', async () => { await long(); await app.expect('the long chat', `document.querySelector('[data-transcript-log]')?.innerText.includes('Answer 40 ends here')`); await still(); await atEnd('first open'); });
+
+    await step('scroll up through many pages: the row being read never jumps', async () => {
+      let jumps = 0; let worst = 0; let n = 0; let late = 0;
+      for (; n < 260; n++) {
+        const a = await mark();
+        const before = await page('return sc.scrollTop;');
+        await wheel(-500); await sleep(60); await still();
+        const top = await page('return sc.scrollTop;');
+        if (a) {
+          const now = await where(a.text);
+          const moved = now === null ? null : now - a.top;
+          // The wheel moves the page 500 px down, less only where it hit the top.
+          if (moved === null || (Math.abs(moved - 500) > 3 && !(before < 500 && moved >= -3 && moved < 503))) { jumps++; worst = Math.max(worst, moved === null ? 9999 : Math.abs(moved - 500)); }
+          if (n % 8 === 0) { const h = await mark(); await sleep(500); const d = h ? await where(h.text) : null; if (h && (d === null || Math.abs(d - h.top) > 2)) late++; }
+        }
+        const done = await page(`return sc.scrollTop < 1 && !log.hasAttribute('data-earlier') && !log.getAttribute('data-find-from');`);
+        if (done) break;
+      }
+      check(n < 260, 'never reached the first message');
+      check(jumps === 0, `${jumps} of ${n} wheel steps moved the read row by the wrong amount (worst ${Math.round(worst)} px)`);
+      check(late === 0, `${late} times the read row moved while nothing was scrolled`);
+      check(await onScreen('Prompt 1:'), 'prompt 1 is not on screen at the top');
+    });
+
+    await step('switching to another chat and back keeps the place', async () => {
+      for (let i = 0; i < 12; i++) await wheel(400);
+      await sleep(200); await still();
+      const a = await mark();
+      await app.open(other); await app.inChat(`${other.title}: it reads the file`); await long(); await sleep(300); await still();
+      const d = await where(a.text);
+      check(d !== null && Math.abs(d - a.top) <= 8, `the read row ${d === null ? 'is gone' : `moved ${Math.round(d - a.top)} px`}`);
+    });
+
+    await step('a reply streaming while scrolled up does not move the page, and selection stays', async () => {
+      const a = await mark();
+      const sel = await page(`const r = window.__read.getBoundingClientRect(); return { x: r.left + 2, y: r.top + 9, w: Math.min(r.width - 4, 300) };`);
+      await app.host.call('session.send', { id: LONG.id, input: { text: '!stream' } });
+      await until('the reply to start', () => app.state(`s.sessions[${JSON.stringify(LONG.id)}]?.status === 'working'`), 10000, 100);
+      const m = (type, x, extra = {}) => app.page.send('Input.dispatchMouseEvent', { type, x, y: sel.y, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1, ...extra });
+      await m('mousePressed', sel.x); await m('mouseMoved', sel.x + sel.w / 2); await m('mouseMoved', sel.x + sel.w); await m('mouseReleased', sel.x + sel.w);
+      const picked = await app.eval('String(getSelection())');
+      check(picked.length > 0, 'nothing could be selected');
+      let moved = 0;
+      while (await app.state(`s.sessions[${JSON.stringify(LONG.id)}]?.status === 'working'`)) { const d = await where(a.text); moved = Math.max(moved, d === null ? 9999 : Math.abs(d - a.top)); await sleep(100); }
+      check(moved <= 2, `the page moved ${Math.round(moved)} px`);
+      check((await app.eval('String(getSelection())')) === picked, 'the selection was lost');
+    });
+
+    await step('Latest lands at the newest row and stays there', async () => {
+      await app.click('button[aria-label="Jump to latest"]'); await sleep(300); await still();
+      await app.expect('at the end', `(() => { ${P} return sc.scrollHeight - sc.scrollTop - sc.clientHeight <= 4; })()`, 5000);
+      await app.host.call('session.send', { id: LONG.id, input: { text: '!stream' } });
+      await until('the reply to start', () => app.state(`s.sessions[${JSON.stringify(LONG.id)}]?.status === 'working'`), 10000, 100);
+      let worst = 0;
+      while (await app.state(`s.sessions[${JSON.stringify(LONG.id)}]?.status === 'working'`)) { await sleep(300); worst = Math.max(worst, await gap()); }
+      await still();
+      check(worst <= 60 && (await gap()) <= 4, `at the bottom it fell behind (${worst} px while streaming, ${await gap()} px after)`);
+    });
+
+    await step('after a long wait at the bottom the older rows are let go and the page stays', async () => {
+      for (let i = 0; i < 30; i++) await wheel(-600);
+      await sleep(400);
+      await app.key('mod+shift+l'); await sleep(400); await still();
+      const before = await page(`return log.querySelectorAll(':scope > [data-row-id]').length;`);
+      const a = await mark();
+      await sleep(21500); await still();
+      const after = await page(`return log.querySelectorAll(':scope > [data-row-id]').length;`);
+      const d = a ? await where(a.text) : null;
+      check(after < before, `rows were not released (${before} then ${after})`);
+      check((await gap()) <= 4 && d !== null && Math.abs(d - a.top) <= 2, `the page moved when rows were released (gap ${await gap()}, row ${d === null ? 'gone' : Math.round(d - a.top)})`);
+    });
+
+    const search = async () => {
+      await app.open(other);
+      await app.key('mod+k'); await app.see('the search box', '[role=dialog] [role=option]');
+      await app.page.send('Input.insertText', { text: 'zebrafish marker' });
+      await app.expect('the message hit', `[...document.querySelectorAll('[role=dialog] [role=option]')].some((o) => o.innerText.includes('zebrafish'))`, 15000);
+      await app.click('[role=dialog] [role=option]', 'zebrafish');
+      await until('the long chat in front', async () => (await app.front()) === LONG.id, 8000, 50);
+    };
+    /** A search hit in a chat that shows only its newest rows: an old part with "Show later" under it. */
+    const oldPart = async () => { await fresh(); await search(); await app.expect('an old part', `document.querySelector('[data-show-later]') !== null`, 8000); await sleep(400); await still(); };
+    // A fresh window, so the old hit is far above what is loaded.
+    await step('a search hit lands on the right row', async () => {
+      await search();
+      await app.expect('the hit mounted', `document.querySelector('[data-transcript-log]')?.innerText.includes('zebrafish marker')`, 15000);
+      await sleep(400); await still();
+      check(await onScreen('zebrafish marker'), 'the hit is not on screen');
+      check(!(await app.eval(`document.body.innerText.includes('too far back')`)), 'it said the message is too far back');
+    });
+
+    await step('an old hit, then Show later, then Latest', async () => {
+      await oldPart();
+      check(await onScreen('zebrafish marker'), 'the hit is not on screen');
+      const a = await mark();
+      // Pressed where it is: scrolling a mouse to it brings the next rows by itself (the next step).
+      await app.eval(`document.querySelector('[data-show-later]').click()`); await sleep(300); await still();
+      const d = await where(a.text);
+      check(d !== null && Math.abs(d - a.top) <= 3, `Show later moved the read row (${d === null ? 'gone' : Math.round(d - a.top)})`);
+      await app.key('mod+shift+l'); await sleep(400); await still();
+      await atEnd('Latest from an old search hit after Show later');
+    });
+
+    await step('scrolling down and up through an old part never jumps', async () => {
+      await oldPart();
+      let jumps = 0; let worst = 0;
+      for (const dy of [...Array(30).fill(500), ...Array(20).fill(-500)]) {
+        const a = await mark(); const before = await page('return sc.scrollTop;'); await wheel(dy); await sleep(60); await still();
+        const now = a ? await where(a.text) : null; const want = -dy;
+        if (a && before >= 500 && (now === null || Math.abs(now - a.top - want) > 3) && (await gap()) > 4) { jumps++; worst = Math.max(worst, now === null ? 9999 : Math.abs(now - a.top - want)); }
+      }
+      check(jumps === 0, `${jumps} of 50 wheel steps jumped (worst ${Math.round(worst)} px)`);
+    });
+
+    await step('sending from an old part lands at the newest row', async () => {
+      await oldPart();
+      await app.type('one more look please'); await app.key('enter');
+      await app.inChat('fake reply to: one more look please'); await sleep(500); await still();
+      check((await gap()) <= 4 && (await onScreen('one more look please')), `not at the newest row (gap ${await gap()})`);
+    });
+
+    await step('switching away and back on an old part keeps the place', async () => {
+      await oldPart();
+      await wheel(-300); await sleep(300); await still();
+      const a = await mark();
+      await app.open(other); await long(); await sleep(400); await still();
+      const d = await where(a.text);
+      check(d !== null && Math.abs(d - a.top) <= 3, `the read row ${d === null ? 'is gone' : `moved ${Math.round(d - a.top)} px`}`);
+      await app.key('mod+shift+l'); await sleep(400); await still(); await atEnd('the Latest key from an old part');
+    });
+
+    await step('⌘F finds what is off screen and Show lands on it', async () => {
+      await fresh(); await app.key('mod+f');
+      await app.see('the find box', '[aria-label="Find in transcript"] input');
+      await app.page.send('Input.insertText', { text: 'zebrafish' });
+      await app.see('the off-screen line', '[data-testid=find-older-show]', 15000);
+      await app.click('[data-testid=find-older-show]'); await sleep(600); await still();
+      check(await onScreen('zebrafish marker'), 'Show did not land on the match');
+      await app.key('escape'); await app.key('mod+shift+l'); await sleep(400); await still();
+    });
+
+    await step('previous and next prompt reach every prompt', async () => {
+      await app.open(other); await long(); await app.key('mod+shift+l'); await sleep(300); await still();
+      await app.eval('document.activeElement?.blur()');
+      const seen = new Set();
+      let presses = 0;
+      for (; presses < 160 && !seen.has(1); presses++) { await app.key('mod+ctrl+up'); await sleep(120); await still(); const t = await topPrompt(); if (t && t.d <= 40) seen.add(t.n); }
+      const missed = Array.from({ length: 40 }, (_, i) => i + 1).filter((n) => !seen.has(n));
+      check(missed.length === 0, `previous prompt skipped ${missed.join(', ')} (${presses} presses)`);
+      const down = new Set();
+      for (let i = 0; i < 80 && !down.has(40); i++) { await app.key('mod+ctrl+down'); await sleep(120); await still(); const t = await topPrompt(); if (t) down.add(t.n); }
+      const missedDown = Array.from({ length: 39 }, (_, i) => i + 2).filter((n) => !down.has(n));
+      check(missedDown.length === 0, `next prompt skipped ${missedDown.join(', ')}`);
+    });
+
+    await step('the marks at the side lead to their prompts', async () => {
+      await app.key('mod+shift+l'); await sleep(300); await still();
+      const ticks = await app.eval(`[...document.querySelectorAll('[data-prompt-tick]')].map((b) => ({ i: Number(b.dataset.promptTick), label: b.getAttribute('aria-label') }))`);
+      check(ticks.length > 1 && ticks.length <= 24, `${ticks.length} marks`);
+      check(await app.eval(`(() => { const n = document.querySelector('[data-testid=prompt-rail]').getBoundingClientRect(); return [...document.querySelectorAll('[data-prompt-tick]')].every((b) => { const r = b.getBoundingClientRect(); return r.top >= n.top - 1 && r.bottom <= n.bottom + 1; }); })()`), 'the marks spill out of their strip');
+      const wrong = [];
+      for (const t of [ticks.at(-1), ticks[0], ticks[Math.floor(ticks.length / 2)], ticks[3]]) {
+        const id = await page(`return log.getAttribute('data-prompts').split(' ')[${t.i}];`);
+        await app.click(`[data-prompt-tick="${t.i}"]`); await sleep(600); await still();
+        const d = await page(`const r = log.querySelector('[data-prompt-id="' + ${JSON.stringify(id)} + '"]'); return r ? Math.round(r.getBoundingClientRect().top - sc.getBoundingClientRect().top) : null;`);
+        if (d === null || d < 0 || (d > 60 && (await gap()) > 4)) wrong.push(`${t.label}: its prompt is at ${d} px`);
+      }
+      check(wrong.length === 0, wrong.join('; '));
+    });
+
+    await step('a carried-on chat keeps a mark for the earlier prompt', async () => {
+      await app.open(CARRIED); await app.inChat('And the second caller?'); await app.inChat(`${CARRIED.parent.title}: what does`); await still();
+      await app.expect('its mark', `document.querySelector('[data-prompt-tick="0"]') !== null`, 5000);
+      await app.click('[data-prompt-tick="0"]'); await sleep(300); await still();
+      check(await onScreen(`${CARRIED.parent.title}: what does`), 'the first mark did not lead to the earlier prompt');
+    });
+
+    await step('copy whole chat holds everything', async () => {
+      await app.open(other); await long(); await sleep(300);
+      await app.key('mod+alt+o');
+      await app.expect('the copy', `typeof window.__copied === 'string'`, 30000);
+      const copied = await app.eval('window.__copied');
+      const missing = Array.from({ length: 40 }, (_, i) => i + 1).filter((n) => !copied.includes(`Prompt ${n}:`) || !copied.includes(`Answer ${n} ends here`));
+      check(missing.length === 0, `the copy misses turns ${missing.join(', ')}`);
+    });
+
+    for (const [w, h] of [[900, 700], [2560, 1300]]) {
+      await step(`${w} wide: end, scroll up, place kept, Latest`, async () => {
+        const id = (await app.run.main.eval('__idxWindows.list()'))[0].id;
+        await app.run.main.eval(`__idxWindows.setBounds(${JSON.stringify(id)}, { x: 0, y: 0, width: ${w}, height: ${h} })`);
+        await sleep(600);
+        await app.open(other); await long(); await app.key('mod+shift+l'); await sleep(400); await still();
+        check((await gap()) <= 4, `not at the end (gap ${await gap()})`);
+        check(await app.eval(`(() => { const n = document.querySelector('[data-testid=prompt-rail]').getBoundingClientRect(); return [...document.querySelectorAll('[data-prompt-tick]')].every((b) => { const r = b.getBoundingClientRect(); return r.top >= n.top - 1 && r.bottom <= n.bottom + 1; }); })()`), 'the marks spill out of their strip');
+        const step500 = 500 * dpr / (await app.eval('devicePixelRatio')); // the display size may zoom a wide window
+        let jumps = 0; let worst = 0;
+        for (let i = 0; i < 25; i++) {
+          const a = await mark(); const before = await page('return sc.scrollTop;'); await wheel(-500); await sleep(60); await still(); const now = a ? await where(a.text) : null;
+          if (!a) continue;
+          // Less than a full step only where the wheel hit the top of what was mounted.
+          const moved = now === null ? null : now - a.top;
+          if (moved === null || (Math.abs(moved - step500) > 3 && !(before < step500 && moved >= before - 3 && moved < step500 + 3))) { jumps++; worst = Math.max(worst, moved === null ? 9999 : Math.abs(moved - step500)); }
+        }
+        check(jumps === 0, `${jumps} of 25 wheel steps jumped (worst ${Math.round(worst)} px)`);
+        const a = await mark(); await app.open(other); await long(); await sleep(300); await still();
+        const d = await where(a.text);
+        check(d !== null && Math.abs(d - a.top) <= 8, `after switching the read row ${d === null ? 'is gone' : `moved ${Math.round(d - a.top)} px`}`);
+        await app.key('mod+shift+l'); await sleep(400); await still();
+        check((await gap()) <= 4, `Latest left a gap of ${await gap()}`);
+      });
+    }
+    if (bad.length) throw new Error(`${bad.length} checks failed: ${bad.join(' | ')}`);
   },
 
   async restart(app) {

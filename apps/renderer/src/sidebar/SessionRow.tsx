@@ -6,7 +6,7 @@ import { activityAt, isUnread, poppedSession, popOutSpecOf, selectActiveSessionI
 import { dragOutProps, OPEN_NEW_COLUMN, RowActions } from './RowActions';
 import { moveEntries } from './moveEntries';
 import { DROP_LINE, moveInList, type RowReorder, useReorderTarget } from './reorder';
-import type { Session } from '../host/rpc';
+import type { Message, Session } from '../host/rpc';
 import { PictureInPicture2, Pin, SquareTerminal, Trash2 } from 'lucide-react';
 import { useBranchBadge } from '../chat/branchBadge';
 import { PrMeta } from '../ship/PrMeta';
@@ -55,6 +55,7 @@ import { setSmartTag, useSmartTag } from './smartTag';
 import { useChatAttention } from '../store/attention';
 import { glyphOfRisk, worstRisk } from '../chat/risk';
 import { aboutLine, labelsMeta, withoutInnerCutMark } from './aboutLine';
+import { messageFacts } from '../chat/messageFacts';
 import { ICON_SLOT, ROW_NESTED, ROW_NESTED_PAD, ROW_UNDER } from './geometry';
 import { sectionMenuEntry } from './sections';
 import { displayedChatTitle } from './displayedTitle';
@@ -86,6 +87,9 @@ export function sessionRowEntries(a: {
   const x = { inFront: a.inFront, order: a.order, extra: [sectionMenuEntry([session.id]), ...(a.extra ?? [])], ship: shipMenuEntries(session.id, () => a.actions.openPanel('diff')), surface: 'sidebar' as const };
   return buildChatMenu(acts, { ...x, allActions: () => openChatPalette(a.actions, session.id, buildFullChatMenu(acts, x)) });
 }
+
+/** The about line reads only what was asked: the same list while a reply streams, so it is not worked out again per word. */
+const factsOf = (list: readonly Message[] | undefined): readonly Message[] | undefined => (list ? messageFacts(list) : undefined);
 
 /**
  * A chat row (ticket 382 level 3 of the sidebar: section > project > chat): status glyph at the left, the title in normal weight, the mode
@@ -154,7 +158,7 @@ export function SessionRow({ session, active: activeIn, slim = false, nested = f
   // ticket 217: a wide window (the sidebar is wider too) gives each chat a second line: what it is doing, or how it ended.
   const wide = useMediaQuery(`(min-width: ${LAYOUT.wide.minWidth}px)`);
   // ticket 608: the about line follows the wide-window rule of the preview below: a window under the wide threshold keeps one-line rows (no about line there).
-  const about = useIdx((s) => (aboutOn && wide && !slim ? aboutLine(session, s.messages[session.id], aboutChars) : ''));
+  const about = useIdx((s) => (aboutOn && wide && !slim ? aboutLine(session, factsOf(s.messages[session.id]), aboutChars) : ''));
   // ticket 531: a chat whose start failed says so in its row (the failure screen has the exits); Remove is in the row menu (Archive).
   const preview = useIdx((s) => (wide && !slim ? (failedStart ? `${START_FAILURE.copy.sidebarState}: ${START_FAILURE.kinds[failedStart.kind].title}` : previewLine(session, s.messages[session.id], s.permissions[session.id], LISTS.previewChars)) : ''));
   const detail = useMemo(

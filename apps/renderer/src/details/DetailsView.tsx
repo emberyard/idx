@@ -33,7 +33,8 @@ import { menuModel } from '../ui/menuModel';
 import { FoldScopeContext } from '../ui/Fold';
 import { type AgentItem, agentDurationMs, agentIdentity, agentResultText, agentState, agentStepCount, agentStepsLabel, agentTickMs, agentTokens } from './agentFacts';
 import { type ItemRef, itemKey } from './itemRef';
-import { agentItemsOf, resolveItem, useChatTimeline, type Resolved } from './useChatItems';
+import { agentItemsOf, resolveItem, useChatFacts, type Resolved } from './useChatItems';
+import { useMessageFacts } from '../chat/useMessageFacts';
 import { DiffItemView, OutputView, PlanView, TodosView } from './ItemViews';
 import { FileView } from './FileView';
 import { AgentVersionLine } from './AgentVersionLine';
@@ -42,7 +43,6 @@ import { ReplyView } from './ReplyView';
 import { jobTitle } from '../chat/jobs';
 import { chatTasks } from '../chat/timeline';
 import type { Message } from '../host/rpc';
-import { EMPTY_MESSAGES } from '../store/store';
 import { CliLoadedView } from './CliLoadedView';
 import { ContextChangesSection } from '../chat/ContextChangesSection';
 import { SubagentBoard } from '../subagents/SubagentBoard';
@@ -81,7 +81,7 @@ function fileIcon(path: string): LucideIcon {
 }
 
 /** One tab's name, its tooltip (the full path of a file, the whole name otherwise) and icon, from the transcript when it is loaded. */
-function tabInfo(items: ReturnType<typeof useChatTimeline>, ref: ItemRef, root: string, pictures: Readonly<Record<string, number>>, messages: readonly Message[]): { label: string; tip: string; Icon: LucideIcon } {
+function tabInfo(items: ReturnType<typeof useChatFacts>, ref: ItemRef, root: string, pictures: Readonly<Record<string, number>>, messages: readonly Message[]): { label: string; tip: string; Icon: LucideIcon } {
   // ticket 1338: a file needs no transcript: its name and path are its reference.
   if (ref.kind === 'file') return { label: fileTabName(ref.id, pictures[ref.id]), tip: ref.id, Icon: fileIcon(ref.id) };
   // ticket 1410: a job's log is named after the job.
@@ -114,14 +114,14 @@ function tabInfo(items: ReturnType<typeof useChatTimeline>, ref: ItemRef, root: 
  * in front marked, × on it and on hover. Tabs that do not fit go under "All tabs N" (measured as the Browser row measures; the tab in front
  * always stays). Arrow keys move along the row. `tail` (Follow, More) sits at the row's end.
  */
-function OpenedTabs({ chat, items, root, tail }: { chat: string; items: ReturnType<typeof useChatTimeline>; root: string; /** ticket 1899: one menu at the row's end: `closing` = the rows that close many tabs. */ tail: (closing: MenuEntry[]) => ReactNode }) {
+function OpenedTabs({ chat, items, root, tail }: { chat: string; items: ReturnType<typeof useChatFacts>; root: string; /** ticket 1899: one menu at the row's end: `closing` = the rows that close many tabs. */ tail: (closing: MenuEntry[]) => ReactNode }) {
   const { details, closeItem } = useDetails(chat);
   // The row is moved into the group header once that exists (a portal), so it is measured on the element it ends up on, not the first one.
   const [stripEl, setStripEl] = useState<HTMLDivElement | null>(null);
   const stripRef = useMemo(() => ({ current: stripEl }), [stripEl]);
   const strip = useStripRoom(stripRef);
   const [allOpen, setAllOpen] = useState(false);
-  const messages = useIdx((s) => s.messages[chat] ?? EMPTY_MESSAGES);
+  const messages = useMessageFacts(chat);
   const tabs = details.tabs.map((ref, i) => ({ id: itemKey(ref), i, ref, ...tabInfo(items, ref, root, details.pictures, messages) }));
   const activeKey = details.active ? itemKey(details.active) : null;
   // The room is re-read after the "All tabs N" chip shows, so it is counted once (see tabsToShow).
@@ -248,7 +248,7 @@ function SinceLastTurn({ sessionId, projectId }: { sessionId: string; projectId:
   return <ContextChangesSection view={view} cliName={cliName} variant="details" />;
 }
 
-function ItemBody({ resolved, chat, root, timeline, title }: { resolved: Resolved; chat: string; root: string; timeline: ReturnType<typeof useChatTimeline>; title?: string }) {
+function ItemBody({ resolved, chat, root, timeline, title }: { resolved: Resolved; chat: string; root: string; timeline: ReturnType<typeof useChatFacts>; title?: string }) {
   switch (resolved.kind) {
     case 'agent': return <AgentView item={resolved.item} chat={chat} />;
     case 'output': return <OutputView call={resolved.call} live={resolved.live} chat={chat} />;
@@ -271,7 +271,7 @@ export function DetailsView({ projectId }: { projectId: string }) {
   // ticket 704: the Sub-agents board replaces the body while it is on (a click or ⌘K turned it on; nothing else does).
   const board = useSubagentBoard((s) => s.open);
   const project = useIdx((s) => s.projects[projectId]);
-  const timeline = useChatTimeline(chat);
+  const timeline = useChatFacts(chat);
   const { level } = useChatDetailLevel(chat);
   const { details, closeItem, dismiss, go } = useDetails(chat);
   // ticket 239: "What the CLI loaded" replaces the body while it is on; per chat in front, off again when the chat changes.

@@ -3,7 +3,7 @@ import { CircleAlert } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import type { McpServer } from '../host/rpc';
 import { allCalls } from '../details/itemKinds';
-import { useChatTimeline } from '../details/useChatItems';
+import { useChatFacts } from '../details/useChatItems';
 import { cn } from '../lib/cn';
 import { errorMessage } from '../lib/useAsync';
 import { useClient, useIdx } from '../store/context';
@@ -78,7 +78,7 @@ export function ToolsPart({ sessionId }: { sessionId: string }) {
   const claude = key === 'claude';
   const { servers, running, error, reload } = useMcpServers(sessionId, claude);
   // A chat that is not running still lists the servers it used, instead of "start the chat".
-  const items = useChatTimeline(sessionId);
+  const items = useChatFacts(sessionId);
   const used = useMemo(() => usedInChat(allCalls(items).map((c) => c.call)), [items]);
   const steps = used.tools.reduce((n, r) => n + r.count, 0) + used.servers.reduce((n, r) => n + r.count, 0);
   // The chat used servers the host does not list (not running, or running with none loaded): name the ones it used, never "none" under a count.

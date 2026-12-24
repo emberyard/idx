@@ -55,6 +55,8 @@ type Text = Extract<TimelineItem, { kind: 'text' }>;
 const RUNNERS: readonly string[] = CALM_SCREEN.testRunners;
 const PACKAGE_MANAGERS: readonly string[] = CALM_SCREEN.packageManagers;
 const QUESTION_TOOLS: readonly string[] = ['AskUserQuestion', 'ExitPlanMode'];
+/** ticket 1975: a question or plan with no answer yet. Its card says it; the step above the card would only repeat it as raw input. */
+export const waitsForAnswer = (call: { name: string; output: string | null }): boolean => QUESTION_TOOLS.includes(call.name) && call.output === null;
 const isWork = (i: QuietItem): i is Work => i.kind === 'work';
 const leadOf = (i: QuietItem): Lead | undefined => ('lead' in i ? i.lead : undefined);
 const without = new WeakMap<object, QuietItem>();
@@ -176,7 +178,7 @@ export function calmTurns(items: readonly QuietItem[], { working, held }: CalmOp
     // The app's own clock for the turn, as the answer carries it; else to the end of the last run of steps.
     const clock = answer?.usage?.durationMs || last.usage?.durationMs || 0;
     const ms = running ? null : clock > 0 ? clock : last.durationMs === null ? null : (last.runStartedAt ?? last.startedAt) + last.durationMs - last.startedAt;
-    const inView = entries.filter((e) => e.kind === 'tool' && (QUESTION_TOOLS.includes(e.call.name) || (isFailedCall(e.call, running) && !fixed.has(e.call.id) && !namedByBlock(e.call, answer))));
+    const inView = entries.filter((e) => e.kind === 'tool' && ((QUESTION_TOOLS.includes(e.call.name) && !waitsForAnswer(e.call)) || (isFailedCall(e.call, running) && !fixed.has(e.call.id) && !namedByBlock(e.call, answer))));
     const failed = calls.filter((c) => isFailedCall(c, running) && !fixed.has(c.id) && !namedByBlock(c, answer)).length;
     const costly = works.findLast((w) => w.turnEnd);
     const footer = works.findLast((w) => w.footer)?.usage;

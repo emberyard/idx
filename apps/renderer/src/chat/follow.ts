@@ -1,4 +1,5 @@
 import { createContext, useContext } from 'react';
+import { waitsForAnswer } from './calmTurns';
 import type { TimelineItem } from './timeline';
 
 /**
@@ -22,7 +23,8 @@ export function followTarget(items: readonly TimelineItem[], frozen: { openId: s
   if (!live) return null;
   const ids = live.entries.flatMap((e) => (e.kind === 'tool' ? [e.call.id] : []));
   const toolIds = new Set(ids);
-  const newest = ids.length > 0 ? ids[ids.length - 1]! : null;
+  // ticket 1975: a question or a plan still waiting is shown by its card; its step never opens itself.
+  const newest = live.entries.flatMap((e) => (e.kind === 'tool' && !waitsForAnswer(e.call) ? [e.call.id] : [])).at(-1) ?? null;
   return { workId: live.id, toolIds, openId: frozen ? (frozen.openId !== null && toolIds.has(frozen.openId) ? frozen.openId : null) : newest };
 }
 
