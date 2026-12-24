@@ -8,6 +8,8 @@ import { go } from './store';
 export const useAnswer = create<{ chatId: string | null }>(() => ({ chatId: null }));
 let mounted = false;
 export function setAnswerSheet(on: boolean): void { mounted = on; if (!on) useAnswer.setState({ chatId: null }); }
+/** Whether that sheet is there (not in a part drawn on its own). */
+export const hasAnswerSheet = (): boolean => mounted;
 export function openAnswer(chatId: string): void {
   if (mounted) useAnswer.setState({ chatId }); else go({ name: 'chat', id: chatId });
 }

@@ -31,6 +31,9 @@ export function statusParts(r: ProjectRow, branch: string | null | undefined, fr
   return { needs: r.needs > 0 ? needsYouCount(r.needs) : null, rest: parts.join(' \u00b7 ') };
 }
 
+/** Up to this many projects he sees them all: no filter. */
+const FILTER_ABOVE = 8;
+
 /** IDX-746 P5 (lab screen 3, variant A): the project list with live status, a filter, pinned first. */
 export function ProjectsScreen({ conn }: { conn?: Connection | undefined }) {
   const viewport = useProbe('viewport', 'projects-list', 'projects');
@@ -85,15 +88,14 @@ export function ProjectsScreen({ conn }: { conn?: Connection | undefined }) {
   return (
     <Screen testID="screen-projects" edges={useApp((s) => s.nativeChrome) ? ['left', 'right'] : ['top', 'left', 'right']}>
       {useApp((s) => s.nativeChrome) ? null : <LargeHeader compact={compact.compact} title={P.title} />}
-      <View style={st.filter}>
-        <SearchField value={q} onChange={setQ} placeholder={P.filterPlaceholder} testID="projects-filter" />
-      </View>
-      <ScrollView ref={viewport} style={{ flex: 1 }} testID="projects-list" contentContainerStyle={st.list} keyboardShouldPersistTaps="handled" onScroll={compact.onScroll} scrollEventThrottle={compact.scrollEventThrottle}
+      <ScrollView ref={viewport} style={{ flex: 1 }} testID="projects-list" contentContainerStyle={st.list} contentInsetAdjustmentBehavior="automatic" keyboardShouldPersistTaps="handled" onScroll={compact.onScroll} scrollEventThrottle={compact.scrollEventThrottle}
         refreshControl={conn ? <RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} tintColor={c['ink-2']} testID="projects-refresh" /> : undefined}>
+        {/* In the list, under the title: a bar above the list would stand behind the system's large title. */}
+        {pinned.length + rest.length > FILTER_ABOVE || q ? <View style={st.filter}><SearchField value={q} onChange={setQ} placeholder={P.filterPlaceholder} testID="projects-filter" /></View> : null}
         {!loaded ? (state === 'offline' ? <EmptyState variant="compact" title={PHONE_NATIVE.inbox.offlineTitle} testID="projects-offline" /> : state === 'unpaired' ? null : <Skeleton testID="projects-loading" rows={4} />) : pin.length + all.length === 0 && (q.trim() || quick.length === 0) ? <EmptyState icon="folder" title={q.trim() ? P.noMatch : P.empty} testID="projects-empty" /> : (
           <>
             {pin.length > 0 ? <Section first title={P.pinned}>{list(pin)}</Section> : null}
-            {all.length > 0 ? <Section first={pin.length === 0} title={P.all}>{list(all)}</Section> : null}
+            {all.length > 0 ? <Section first={pin.length === 0} {...(pin.length > 0 ? { title: P.all } : {})}>{list(all)}</Section> : null}
             {!q.trim() && quick.length > 0 ? (
               <Section first={pin.length + all.length === 0}>
                 {quick.map(({ p, chats }, i) => (

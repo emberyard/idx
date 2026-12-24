@@ -15,7 +15,6 @@ import { ChatBar } from '../chat/ChatBar';
 import { ChatBox, type ChatBoxApi } from '../chat/ChatBox';
 import { ChatLookupCtx } from '../chat/ChatChip';
 import { ChatMenu, type ChatMenuOpen } from '../chat/ChatMenu';
-import { AgentWho } from '../chat/ChatRows';
 import { ChatThread } from '../chat/ChatThread';
 import { SettingsSheet, type DetailsPage } from '../chat/SettingsSheet';
 import { useChatPr, useChatResult } from '../chat/ShipCard';
@@ -141,7 +140,6 @@ function ChatScreen({ id, conn }: { id: string; conn: Connection }) {
   const names = useMemo(() => Object.fromEntries((modelRows?.models ?? []).map((m) => [m.value, m.displayName])), [modelRows]);
   const modelName = modelLabel(session?.model, names, who ? CN.modelDefault(who) : CN.modelFallback).full;
   const shownModel = session?.model ? modelName : undefined;
-  const agent = useMemo(() => ({ kind, who, model: shownModel }), [kind, who, shownModel]);
 
   // ---- Stop, send again ----------------------------------------------------------------------------------------------------------
   const [stopping, setStopping] = useState(false);
@@ -246,7 +244,7 @@ function ChatScreen({ id, conn }: { id: string; conn: Connection }) {
         <ChatBar title={title} under={under} bare={landscapeAsking} onBack={back} onTitle={openSettings} onMenu={() => setMenu('menu')} />
         <ConnectionLine />
       </View>
-      <PictureCtx.Provider value={pictureCtx}><ChatLookupCtx.Provider value={chatLookup}><AgentWho.Provider value={agent}><ReadingCtx.Provider value={reading}>
+      <PictureCtx.Provider value={pictureCtx}><ChatLookupCtx.Provider value={chatLookup}><ReadingCtx.Provider value={reading}>
         <KeyboardAvoidingView style={s.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
           <ChatThread id={id} conn={conn} load={load} online={online} working={working} stopping={stopping} failed={failed} retrying={retrying} onRetry={retry} onAskFix={askFix} onStop={stop}
             first={first} more={pending.length - 1} keyboardUp={keyboardUp} result={result} resultRead={resultRead} asResult={asResult} settled={slid} onError={setError} onEditOutgoing={editOutgoing}
@@ -256,7 +254,7 @@ function ChatScreen({ id, conn }: { id: string; conn: Connection }) {
               : <ChatBox id={id} conn={conn} kind={kind} online={online} working={working} error={error} onError={setError} onOptions={openSettings} api={box} />}
           </View>
         </KeyboardAvoidingView>
-      </ReadingCtx.Provider></AgentWho.Provider></ChatLookupCtx.Provider></PictureCtx.Provider>
+      </ReadingCtx.Provider></ChatLookupCtx.Provider></PictureCtx.Provider>
       <Menu id={id} conn={conn} online={online} open={menu} onOpen={setMenu} onSettings={openSettings} onStopError={setError} />
       <MenuSheet visible={path !== null} onClose={() => setPath(null)} title={path ?? ''} items={pathItems} testID="path-menu" />
       <SettingsSheet visible={sheetOpen} page={settings ?? 'root'} onClose={() => { setSettings(null); setSheetError(null); }} session={session} safety={safety} changes={changesLine}

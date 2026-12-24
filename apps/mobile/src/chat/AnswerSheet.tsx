@@ -17,7 +17,7 @@ import type { Permission } from '@idx/protocol/schemas';
 import { closeAnswer, setAnswerSheet, useAnswer } from '../answer';
 import { allowSentHaptic, denyHaptic } from '../haptic';
 import { Button, Icon, Sheet, T, Textarea } from '../kit';
-import { useKeyboardHeight } from '../kit/Sheet';
+import { pulledAway, useKeyboardHeight } from '../kit/Sheet';
 import { onWake } from '../live';
 import { answerEnd, asked, forgetAnswerEnd, type Answer } from '../net';
 import { isAnswering, onAnswerSettled, pendingAllows, sendAnswer } from '../safeAllow';
@@ -25,6 +25,7 @@ import { Prose } from '../screens/ChatParts';
 import { sendMessage } from '../sender';
 import { go, useApp } from '../store';
 import { SPACE, TYPE, useTheme } from '../theme';
+import { failReason } from '../ui';
 import { AnswerRow, cardTitle, CommandWell, RiskLabel, stillAsks, tierOf, useQuestion, type CardKind } from './Approval';
 
 const W = PHONE_WORK.copy.answer;
@@ -235,13 +236,15 @@ function OpenSheet({ chatId, conn }: { chatId: string; conn: Connection }) {
   const quiet = [TYPE.secondary, { color: c['ink-2'] }];
   const heading = (text: string): ReactNode => <T style={[TYPE.title3, { color: c['foreground-strong'] }]} accessibilityRole="header" testID="answer-title">{text}</T>;
   const from = <T style={[TYPE.meta, { color: c['ink-3'] }]} numberOfLines={2} testID="answer-chat">{where}</T>;
-  const openButton = <Button size="big" variant="secondary" label={W.openChat} onPress={openChat} testID="answer-open" />;
-  const quietOpen = <Button variant="quiet" label={W.openChat} onPress={openChat} testID="answer-open" />;
+  // Over that very chat there is nothing to open.
+  const here = useApp((x) => x.route.name === 'chat' && x.route.id === chatId);
+  const openButton = here ? null : <Button size="big" variant="secondary" label={W.openChat} onPress={openChat} testID="answer-open" />;
+  const quietOpen = here ? null : <Button variant="quiet" label={W.openChat} onPress={openChat} testID="answer-open" />;
   /** After an answer: on to the next one with a tap, or done. */
   const onward = (left: ReactNode, leftWord: string): ReactNode => (
     <>
       {nextName ? <Button size="big" variant="primary" label={W.next(nextName.length > NEXT_CHARS ? `${nextName.slice(0, NEXT_CHARS).trimEnd()}…` : nextName)} accessibilityLabel={W.next(nextName)} onPress={toNext} testID="answer-next" /> : null}
-      <AnswerRow labels={[leftWord, W.done]}>
+      <AnswerRow labels={left ? [leftWord, W.done] : [W.done]}>
         {left}
         <Button size="big" variant={nextName ? 'secondary' : 'primary'} label={W.done} onPress={() => (leave.current ?? closeAnswer)()} testID="answer-done" />
       </AnswerRow>
@@ -346,7 +349,7 @@ function OpenSheet({ chatId, conn }: { chatId: string; conn: Connection }) {
     body = (
       <>
         {heading(failed || cut ? chatName : W.nothing.title)}
-        <T style={failed ? [TYPE.reading, { color: c.foreground }] : quiet} testID="answer-reason">{failed ? row.item.summary || PHONE_CHAT_V2.copy.runFailed : cut ? (cut.held ? RESTART_RESUME.copy.held[cut.held] : W.cutOff) : W.nothing.body}</T>
+        <T style={failed ? [TYPE.reading, { color: c.foreground }] : quiet} testID="answer-reason">{failed ? failReason(row.item.summary || session?.lastError) ?? PHONE_CHAT_V2.copy.runFailed : cut ? (cut.held ? RESTART_RESUME.copy.held[cut.held] : W.cutOff) : W.nothing.body}</T>
         {failed || cut ? <T style={[TYPE.meta, { color: c['ink-3'] }]}>{project && !project.quick ? project.name : GLOSSARY.noProject}</T> : from}
         {at.problem ? <T style={[TYPE.secondary, { color: c['danger-text'] }]} accessibilityRole="alert" testID="answer-problem">{at.problem}</T> : null}
       </>
@@ -376,7 +379,7 @@ function OpenSheet({ chatId, conn }: { chatId: string; conn: Connection }) {
           {foot}
         </View>
       }>
-      <ScrollView ref={scroller} key={page} style={{ flexGrow: 0, maxHeight: room }} contentContainerStyle={st.body} keyboardShouldPersistTaps="handled" nestedScrollEnabled scrollEventThrottle={64} testID="answer-scroll"
+      <ScrollView ref={scroller} key={page} style={{ flexGrow: 0, maxHeight: room }} contentContainerStyle={st.body} keyboardShouldPersistTaps="handled" nestedScrollEnabled scrollEventThrottle={64} alwaysBounceVertical onScrollEndDrag={(e) => { if (pulledAway(e)) (leave.current ?? closeAnswer)(); }} testID="answer-scroll"
         onLayout={(e) => measured({ view: e.nativeEvent.layout.height })} onContentSizeChange={(_w, h) => measured({ content: h })} onScroll={(e) => measured({ at: e.nativeEvent.contentOffset.y })}>
         {kind || count ? (
           <View style={st.line}>

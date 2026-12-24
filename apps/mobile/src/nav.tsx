@@ -64,10 +64,8 @@ function paramsOf(route: Route): { name: keyof PhoneParams; params?: PhoneParams
   }
 }
 
-/** The pushed Projects list: the system bar with a large title and the back chevron (its own filter field stays in the screen). */
-export function projectsOptions(): NativeStackNavigationOptions {
-  return { headerShown: true, headerLargeTitleEnabled: true, title: PHONE_V2.copy.projects.title, headerBackButtonDisplayMode: 'minimal', headerShadowVisible: false };
-}
+/** The pushed Projects list: the same large title as Work. */
+export const projectsOptions = (): NativeStackNavigationOptions => largeOptions(PHONE_V2.copy.projects.title);
 
 /** From this iOS version the system draws its own edge effect under a see-through bar. */
 const GLASS_IOS = 26;
@@ -207,7 +205,7 @@ export function PhoneNav({ conn }: { conn: Connection }) {
       >
         <Stack.Navigator initialRouteName="root" screenOptions={screenOptions}>
           <Stack.Screen name="root" component={RootScreen} options={workOptions()} />
-          <Stack.Screen name="chat" component={ChatScreenNav} options={{ gestureEnabled: true, headerBackButtonDisplayMode: 'minimal' }} />
+          <Stack.Screen name="chat" component={ChatScreenNav} options={{ gestureEnabled: true, headerBackButtonDisplayMode: 'minimal', title: PHONE_WORK.copy.chat }} />
           <Stack.Screen name="projects" component={ProjectsNav} options={projectsOptions()} />
           <Stack.Screen name="project" component={ProjectScreenNav} options={largeOptions('')} />
           {/* Ticket 1899: New chat is a sheet: Cancel, Start, or swipe it down (what was typed is kept). */}
