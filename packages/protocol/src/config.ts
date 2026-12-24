@@ -1892,7 +1892,7 @@ export const PHONE_REMOTE = {
   /** Host methods a phone may call. Everything else is refused before it reaches the host. */
   methods: [
     'host.ping', 'host.version', 'host.hello', 'profile.list', 'project.list', 'session.list', 'session.messages', 'attention.list',
-    'session.create', 'session.quickStart', 'session.send', 'session.interrupt', 'session.answerPermission', 'session.archive', 'attention.dismiss',
+    'session.create', 'session.quickStart', 'session.send', 'session.interrupt', 'session.answerPermission', 'session.archive', 'attention.dismiss', 'attention.seen',
     // Taking back one's own still-queued message (Edit / Remove). It only withdraws a message this chat has not delivered; it sends and approves nothing.
     'session.cancelQueued',
     // IDX-1592: the chat menu on the phone. Rename (a title), Pin (a flag) and Bring back (undo of Archive) change only what the chat is called, whether it is pinned,
@@ -2436,7 +2436,7 @@ export const PHONE_REMOTE = {
       why: 'Why',
       notDone: 'Not done',
       checks: 'Checks',
-      checksNone: 'No checks were run in this reply.',
+      checksNone: 'No check ran',
       checkPassed: 'Passed',
       checkFailed: 'Failed',
       files: 'Files',
@@ -7720,6 +7720,8 @@ export const ATTENTION = {
    */
   /** ticket 1879: the settings row that lists the chats marked unread. */
   markedKey: 'attention.marked',
+  /** ticket 1918: the settings row holding the chats whose finished reply was seen and is still to review. */
+  seenKey: 'attention.seen',
   seenAfterMs: 700,
   /** A notification line leads with the chat's title, cut to this many characters. */
   titleMax: 48,
@@ -16882,6 +16884,15 @@ export const RECAP = {
       turnsHeading: 'Last replies, verbatim',
       you: 'Me',
       reply: 'Reply',
+      /** ticket 1918: how the files stand, so the next agent does not build on work that was put back. */
+      state: {
+        head: 'State of the files now',
+        differs: (paths: string): string => `Changed by this chat and still different on disk: ${paths}.`,
+        back: (paths: string): string => `Changed by this chat, now the same as before it (undone or reverted): ${paths}.`,
+        done: (titles: string): string => `Done in the chat since: ${titles}.`,
+        /** At most this many undo and rewind lines. */
+        doneMax: 5,
+      },
       next: 'Next:',
     },
   },

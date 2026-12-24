@@ -203,6 +203,7 @@ export class SnapshotService {
 
   /** What changed between two snapshots of the project, per file (read-only). */
   changesBetween(projectId: string, from: string, to: string): ReturnType<ShadowStore['changes']> { return this.store.changes(projectId, from, to); }
+  tracked(projectId: string, id: string, paths: readonly string[]): Promise<string[]> { return this.store.tracked(projectId, id, paths); }
 
   /** One file's patch between two snapshots (read-only; `ignoreWhitespace` = `git diff -w`). */
   patchBetween(projectId: string, from: string, to: string, path: string, ignoreWhitespace = false): ReturnType<ShadowStore['fileDiff']> { return this.store.fileDiff(projectId, from, to, path, ignoreWhitespace); }

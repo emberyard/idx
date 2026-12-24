@@ -152,6 +152,8 @@ export const OUTPUTS = {
   /** Characters of text kept so search can find the file after the original is gone. */
   excerptChars: 2_000,
   continueExcerpt: 1_200,
+  /** Characters of a text file shown on the page; a longer one says it is cut. */
+  previewChars: 400_000,
   /** Rows on the page. */
   listLimit: 500,
   /** Recent file-write rows read once at start, so files from earlier chats show up. */
@@ -175,6 +177,8 @@ export const OUTPUTS = {
     failed: "Outputs didn't load",
     tryAgain: 'Try again',
     open: 'Open',
+    goToChat: 'Go to chat',
+    cut: 'Only the start is shown. Open the file to read all of it.',
     reveal: 'Reveal in Finder',
     continue: 'Continue from this in a new chat',
     sourceGone: 'The original is gone. This is the copy kept by the app.',

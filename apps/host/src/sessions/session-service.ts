@@ -22,7 +22,7 @@ import { copyFileSync, existsSync, mkdirSync, realpathSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { loginEnvReady } from '../env/login-shell.js';
-import { basename, dirname, isAbsolute, join, relative, sep } from 'node:path';
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { moveClaudeStore, moveGeminiStore } from '../projects/keep-stores.js';
 import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
 import { accountCustomModels, isUnknownModelError } from '../accounts/account-env.js';
@@ -35,7 +35,7 @@ import { findGrokSessionFile, grokRecordsToMessages, grokTerminalHolds, newGrokR
 import { agyConversationMark, decodeProviderId, findGeminiSessionFile, geminiRecordsToMessages, newGeminiRecords, readGeminiSnapshot, readGeminiSummary, type StoreMark } from '@idx/adapter-gemini';
 import { pastePayload } from './terminal-paste.js';
 import { screenModeOf, terminalSendRefusal, type TerminalFacts } from '../phone/terminal-send.js';
-import { ACCOUNT_KIND_INFO, AGY_CHAT, ANTIGRAVITY, CODEX_CLI, agyChatDeclared, REWIND, CHAT_TITLE, CHAT_PROCESSES, ACCOUNTS, KEEP_STORES, CLAUDE_CLI, CLAUDE_PARITY, TRANSCRIPT_CHECK, DAY_MS, PRODUCT_NAME, TERMINAL_CHATS, TERMINAL_START, DEFAULT_PROFILE_ID, DEFAULT_SESSION_TITLE, LEGACY_DEFAULT_SESSION_TITLES, COMPOSER, LAST_USED, WORKING_WATCHDOG, DIFFS, MESSAGE_PAGE_SIZE, MODELS, PERF, PROMPT_HISTORY, SEARCH, GEMINI_CLI, GROK_CLI, CURSOR_CLI, KIMI_CLI, OPENCODE_CLI, refusalOf, DSH_CLI, CHAT_TERMINAL, CHAT_SYNC, UNSEEN_OWN_MAX, PHONE_ACCESS, INTERRUPT, SENDING, SHELL_MODE, sendingCopy, isSendingKind, SEND_MODE, LIMIT_CARD, LIMIT_REACHED, NEXT_STEPS, modeFromCliSurface, CLI_READINESS, AGENT_UPDATES, CROSS_ORG_NOTE, CLI_MARKUP, type SendingKind } from '@idx/protocol/config';
+import { ACCOUNT_KIND_INFO, AGY_CHAT, ANTIGRAVITY, CODEX_CLI, agyChatDeclared, REWIND, CHAT_TITLE, CHAT_PROCESSES, ACCOUNTS, KEEP_STORES, CLAUDE_CLI, CLAUDE_PARITY, TRANSCRIPT_CHECK, DAY_MS, PRODUCT_NAME, TERMINAL_CHATS, TERMINAL_START, DEFAULT_PROFILE_ID, DEFAULT_SESSION_TITLE, LEGACY_DEFAULT_SESSION_TITLES, COMPOSER, LAST_USED, WORKING_WATCHDOG, DIFFS, MESSAGE_PAGE_SIZE, MODELS, PERF, PROMPT_HISTORY, SEARCH, GEMINI_CLI, GROK_CLI, CURSOR_CLI, KIMI_CLI, OPENCODE_CLI, refusalOf, DSH_CLI, CHAT_TERMINAL, CHAT_SYNC, UNSEEN_OWN_MAX, PHONE_ACCESS, INTERRUPT, SENDING, SHELL_MODE, sendingCopy, isSendingKind, SEND_MODE, LIMIT_CARD, LIMIT_REACHED, NEXT_STEPS, modeFromCliSurface, CLI_READINESS, AGENT_UPDATES, CROSS_ORG_NOTE, CLI_MARKUP, CHAT_FORK, RENDERER, type SendingKind } from '@idx/protocol/config';
 import { ACP_COPY } from '@idx/protocol/config-acp-agents';
 import type {
   ClaudeSessionDriver, DriverEvents, DriverFactory, DriverMessage, DriverPermission, DriverRegistry, SendInput, SessionDriver, StartOptions,
@@ -88,7 +88,7 @@ import { WorkerBatch } from './worker-batch.js';
 const toSlashCommands = (list: readonly CommandInfo[]): SlashCommand[] => list.map((c) => ({
   name: c.name, description: c.description, ...(c.argumentHint ? { argumentHint: c.argumentHint } : {}), ...(c.terminalOnly ? { terminalOnly: true } : {}),
 }));
-import { TurnSnapshots } from './turn-snapshots.js';
+import { canonical, TurnSnapshots } from './turn-snapshots.js';
 import { ReviewService } from '../review/review-service.js';
 import type { ShipStore } from '../git/ship-store.js';
 import { shipHoldReason } from '../git/ship-hold.js';
@@ -619,7 +619,7 @@ export class SessionService {
   /** Ticket 1583: a chat was stored (the anonymous daily counts). */
   set whenCreated(fn: ((s: Session) => void) | undefined) { this.store.onCreated = fn; }
   /** Files a turn wrote: copy the ones that count as outputs. */
-  keepOutputs: ((sessionId: string, projectId: string, title: string, roots: readonly string[], files: readonly { path: string }[]) => void) | undefined;
+  keepOutputs: ((sessionId: string, projectId: string, title: string, roots: readonly string[], files: readonly { path: string; sent?: boolean }[]) => void) | undefined;
   private readonly store: SessionStore;
   /** One approval covers the workers a lead starts in the same reply. */
   private readonly workerBatch = new WorkerBatch();
@@ -2929,7 +2929,24 @@ export class SessionService {
     return { projectId: s.projectId, title: s.title, roots: [...roots] };
   }
 
-  private noteOutputs(sessionId: string, files: readonly { path: string }[]): void {
+  /** SendUserFile calls waiting for their result, by call id. */
+  private readonly sending = new Map<string, readonly string[]>();
+
+  /** ticket 1918: every file the agent sent is kept as an output once the send worked, wherever it lives (a scratch folder too). */
+  private noteSentFiles(sessionId: string, message: Message): void {
+    for (const p of message.parts) {
+      if (p.type === 'tool_use' && p.name === RENDERER.sentFiles.sendFileTool) {
+        const files = (p.input as { files?: unknown } | null | undefined)?.files;
+        if (Array.isArray(files)) this.sending.set(p.id, files.filter((f): f is string => typeof f === 'string' && f !== ''));
+      } else if (p.type === 'tool_result' && this.sending.has(p.id)) {
+        const files = this.sending.get(p.id)!;
+        this.sending.delete(p.id);
+        if (!p.isError) this.noteOutputs(sessionId, files.map((path) => ({ path, sent: true })));
+      }
+    }
+  }
+
+  private noteOutputs(sessionId: string, files: readonly { path: string; sent?: boolean }[]): void {
     if (!this.keepOutputs || files.length === 0) return;
     const where = this.folderOf(sessionId);
     if (!where) return;
@@ -2941,8 +2958,10 @@ export class SessionService {
   async diff(sessionId: string, messageId: string): Promise<FileDiff[]> {
     const session = this.get(sessionId);
     const diffs = await this.snapshots.diff(sessionId, messageId, this.cwdFor(session));
-    if (diffs === null) throw notFound('diff', messageId);
-    return diffs;
+    const summary = this.store.getMessage(messageId);
+    const found = summary?.sessionId === sessionId ? await this.review.foundFiles({ id: session.id, projectId: session.projectId, cwd: this.cwdFor(session) }, summary.ts, diffs ?? []) : [];
+    if (diffs === null && found.length === 0) throw notFound('diff', messageId);
+    return [...(diffs ?? []), ...found];
   }
 
   /**
@@ -2971,6 +2990,25 @@ export class SessionService {
     try { await this.turnSnaps.before(session.projectId, this.cwdFor(session), reason, session.id); } catch (err) { this.deps.log(`snapshot before ${reason} failed`, err); }
   }
 
+  /**
+   * ticket 1918: how the chat's files stand now, for a hand-off: what still differs from before the chat, what was put back, and what was
+   * undone or rewound in it. Lines of plain words; none when there is nothing to say.
+   */
+  async fileState(sessionId: string): Promise<string[]> {
+    const P = CHAT_FORK.copy.pack.state;
+    const list = (paths: readonly string[]): string => `${paths.slice(0, CHAT_FORK.filesMax).join(', ')}${paths.length > CHAT_FORK.filesMax ? ` and ${paths.length - CHAT_FORK.filesMax} more` : ''}`;
+    const lines: string[] = [];
+    let now: { differs: string[]; back: string[] } | null = null;
+    try { now = await this.review.againstStart(sessionId); } catch (err) { this.deps.log(`state of the files for ${sessionId} not read`, err); }
+    if (now && now.differs.length > 0) lines.push(P.differs(list(now.differs)));
+    if (now && now.back.length > 0) lines.push(P.back(list(now.back)));
+    const done = this.store.listMessages(sessionId, { limit: LINE_WHY.scanMessages }).flatMap((m) => m.parts.flatMap((p) => (m.role === 'system' && p.type === 'notice' && p.kind === 'rewind' ? [p.title] : [])));
+    if (done.length > 0) lines.push(P.done(done.slice(-P.doneMax).join('; ')));
+    const note = this.review.pendingNote(sessionId);
+    if (note) lines.push(note.text);
+    return lines.length > 0 ? [`## ${P.head}`, ...lines] : [];
+  }
+
   /** The prompt as plain words: its text parts, shortened. */
   private quotePrompt(message: Message, chars: number): string {
     const prompt = plainChatText(message.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join(' ')).replace(/\s+/g, ' ').trim();
@@ -2983,17 +3021,26 @@ export class SessionService {
       .filter((m) => m.role === 'user' && !m.parentToolUseId && m.parts.some((p) => p.type === 'text' && p.text.trim() !== ''));
   }
 
-  private ownMessage(sessionId: string, messageId: string): Message {
-    const message = this.store.getMessage(messageId);
-    if (!message || message.sessionId !== sessionId || message.role !== 'user') throw notFound('prompt', messageId);
+  /**
+   * The prompt of a turn. The reply's file chip and end card name the turn's summary row (ticket 1918): it stands for the prompt of the turn
+   * it closed, which is what the turn's snapshots are filed under.
+   */
+  private promptFor(session: Session, messageId: string): Message {
+    let message = this.store.getMessage(messageId);
+    if (message?.sessionId === session.id && message.role === 'system') {
+      const at = message.ts;
+      const turn = this.turnSnaps.turnsOf(this.turnOwner(session)).filter((t) => t.startedAt <= at).at(-1);
+      message = turn ? this.store.getMessage(turn.messageId) : undefined;
+    }
+    if (!message || message.sessionId !== session.id || message.role !== 'user') throw notFound('prompt', messageId);
     return message;
   }
 
   /** What "Undo this turn" would change, each file with whether it was changed again since (and by which turn). */
   async snapshotPlan(sessionId: string, messageId: string): Promise<SnapshotPlan> {
     const session = this.get(sessionId);
-    this.ownMessage(sessionId, messageId);
-    const plan = await this.turnSnaps.plan(this.turnOwner(session), messageId);
+    const prompt = this.promptFor(session, messageId);
+    const plan = await this.turnSnaps.plan(this.turnOwner(session), prompt.id);
     const prompts = new Map<string, Message[]>();
     const files = plan.files.map((f) => {
       const by = f.changedBy;
@@ -3004,14 +3051,15 @@ export class SessionService {
       const other = by.sessionId === sessionId ? undefined : this.store.getSession(by.sessionId)?.title ?? 'another chat';
       return { ...f, changedBy: { ...by, ...(at >= 0 ? { turn: at + 1, prompt: this.quotePrompt(list[at]!, SNAPSHOTS.undo.promptChars) } : {}), ...(other ? { chat: other } : {}) } };
     });
-    return { ...plan, files };
+    // The window asked about `messageId` (it may be the summary row): answer under that name.
+    return { ...plan, messageId, files };
   }
 
   /** What undoing the turn does to one file (a diff; read-only). */
   async snapshotFileDiff(sessionId: string, messageId: string, path: string): Promise<SnapshotFileDiff> {
     const session = this.get(sessionId);
-    this.ownMessage(sessionId, messageId);
-    try { return await this.turnSnaps.fileDiff(this.turnOwner(session), messageId, this.relativeIn(session, path)); } catch (err) { throw conflict(errorMessage(err)); }
+    const prompt = this.promptFor(session, messageId);
+    try { return await this.turnSnaps.fileDiff(this.turnOwner(session), prompt.id, this.relativeIn(session, path)); } catch (err) { throw conflict(errorMessage(err)); }
   }
 
   /** A path as the snapshots know it: relative to the chat's folder (the Diff panel may send an absolute one). Never outside it. */
@@ -3024,24 +3072,25 @@ export class SessionService {
 
   async snapshotRestore(sessionId: string, messageId: string, paths: readonly string[]): Promise<SnapshotRestoreResult> {
     const session = this.get(sessionId);
-    const message = this.ownMessage(sessionId, messageId);
+    const message = this.promptFor(session, messageId);
     if (session.status === 'working' || session.status === 'needs_you') throw conflict(SNAPSHOTS.copy.working);
     let r: SnapshotRestoreResult;
-    try { r = await this.turnSnaps.restore(this.turnOwner(session), messageId, paths.map((p) => this.relativeIn(session, p))); } catch (err) { throw conflict(errorMessage(err)); }
+    try { r = await this.turnSnaps.restore(this.turnOwner(session), message.id, paths.map((p) => this.relativeIn(session, p))); } catch (err) { throw conflict(errorMessage(err)); }
     if (r.files > 0) {
       const quote = this.quotePrompt(message, REWIND.quoteChars) || 'an earlier prompt';
       this.snapshotNotice(sessionId, SNAPSHOTS.copy.noticeTitle(quote), r.files);
+      this.review.noteTurnBack(sessionId, r.undoId, [...r.written, ...r.deleted], quote);
     }
-    return r;
+    return { ...r, messageId };
   }
 
   /** IDX-684: the turn that last changed a line of a turn's diff. Read-only; no model, nothing leaves the Mac. */
   async lineWhy(sessionId: string, messageId: string, path: string, side: 'new' | 'old', line: number): Promise<LineWhy> {
     const session = this.get(sessionId);
-    this.ownMessage(sessionId, messageId);
+    const prompt_ = this.promptFor(session, messageId);
     const none: LineWhy = { kind: 'none', at: null, turn: null, commit: null };
     const rel = this.relativeIn(session, path);
-    const raw = await this.turnSnaps.whyLine(this.turnOwner(session), messageId, rel, side, line);
+    const raw = await this.turnSnaps.whyLine(this.turnOwner(session), prompt_.id, rel, side, line);
     if (raw.kind === 'off') return { ...none, kind: 'off' };
     if (raw.kind === 'none') return none;
     if (raw.kind === 'outside') return { kind: 'outside', at: raw.at, turn: null, commit: null };
@@ -3073,9 +3122,11 @@ export class SessionService {
     const session = this.get(sessionId);
     if (session.status === 'working' || session.status === 'needs_you') throw conflict(SNAPSHOTS.copy.working);
     let r: SnapshotRestoreResult;
-    try { r = await this.turnSnaps.undo(this.turnOwner(session), messageId, undoId); } catch (err) { throw conflict(errorMessage(err)); }
+    const prompt = this.promptFor(session, messageId);
+    try { r = await this.turnSnaps.undo(this.turnOwner(session), prompt.id, undoId); } catch (err) { throw conflict(errorMessage(err)); }
     this.snapshotNotice(sessionId, SNAPSHOTS.copy.noticeUndoTitle, r.files);
-    return r;
+    if (r.files > 0) this.review.noteTurnAgain(sessionId, r.undoId, undoId, [...r.written, ...r.deleted]);
+    return { ...r, messageId };
   }
 
   /** Ticket 625: the setup command's output, as a closed Worked row. */
@@ -3963,6 +4014,7 @@ export class SessionService {
       const r = await (this.requireLive(id) as ClaudeSessionDriver).rewindFiles(message.checkpointId!);
       if (!r.canRewind) throw conflict(/no file checkpoint/i.test(r.error ?? '') ? REWIND.copy.swept : (r.error ?? REWIND.copy.swept));
       filesRestored = r.filesChanged.length;
+      if (!wantChat && filesRestored > 0) this.review.noteTurnBack(id, `rewind:${messageId}`, r.filesChanged, this.quotePrompt(message, REWIND.quoteChars) || 'an earlier prompt');
     }
     const quote = prompt.length > REWIND.quoteChars ? `${prompt.slice(0, REWIND.quoteChars).trimEnd()}…` : prompt || 'an earlier prompt';
     const when = new Date(this.deps.now()).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
@@ -5246,10 +5298,23 @@ export class SessionService {
     if (!session || session.archived) return;
     const prompt = this.store.getMessage(promptId);
     const since = prompt?.ts ?? 0;
-    if (this.store.filesChangedMessages(sessionId).some((m) => m.ts >= since && !m.parts.some((p) => p.type === 'files_changed' && p.source === 'snapshot'))) return; // the CLI reported them
     const files = await this.review.snapshotFiles(sessionId, promptId);
     if (!files) return;
     if (this.store.getMessage(`turn:snap:${promptId}`)) return;
+    // ticket 1918: what the CLI reported covers its edit tools only; the rest the folder shows is added to the turn's list, marked `found`.
+    const said = this.store.filesChangedMessages(sessionId).filter((m) => m.ts >= since);
+    const last = said.at(-1);
+    if (last) {
+      const cwd = this.cwdFor(session);
+      const key = (path: string): string => canonical(resolve(cwd, path));
+      const known = new Set(said.flatMap((m) => m.parts.flatMap((p) => (p.type === 'files_changed' ? p.files.map((f) => key(f.path)) : []))));
+      const more = files.filter((f) => !known.has(key(f.path))).map((f) => ({ ...f, found: true }));
+      if (more.length === 0) return;
+      const parts = last.parts.map((p) => (p.type === 'files_changed' ? { ...p, files: [...p.files, ...more] } : p));
+      this.emit(sessionId, { type: 'message', message: this.saveMessage({ ...last, parts }) });
+      this.noteOutputs(sessionId, more.map((f) => ({ path: f.path })));
+      return;
+    }
     const part: Part = { type: 'files_changed', files, source: 'snapshot' };
     const summary = this.store.listMessages(sessionId, { limit: REVIEW.host.summaryScanMessages }).filter((m) => m.role === 'system' && m.ts >= since && !m.parentToolUseId && m.parts.some((p) => p.type === 'worked' || p.type === 'usage') && !m.parts.some((p) => p.type === 'files_changed')).at(-1);
     const message: Message = summary ? { ...summary, parts: [...summary.parts, part] } : { id: `turn:snap:${promptId}`, sessionId, role: 'system', parts: [part], ts: this.deps.now() };
@@ -5278,14 +5343,17 @@ export class SessionService {
       return;
     }
     this.turnSnaps.activity(sessionId);
+    this.noteSentFiles(sessionId, message);
     if (message.role === 'assistant' && message.parts.some((p) => p.type === 'tool_use' && SNAPSHOTS.editTools.includes(p.name))) this.noteEdit(sessionId);
     const part = message.parts.find((p) => p.type === 'files_changed');
     if (!part || part.type !== 'files_changed' || part.diff === true) return;
     this.noteOutputs(sessionId, part.files.map((f) => ({ path: f.path })));
     void this.snapshots.finishTurn(sessionId, message.id, part.files.map((f) => f.path)).then((ok) => {
       if (!ok) return;
-      const parts = message.parts.map((p) => (p.type === 'files_changed' ? { ...p, diff: true } : p));
-      const updated = this.store.upsertMessage({ ...message, parts });
+      // Read again: the files found on disk may have joined the list since (ticket 1918).
+      const current = this.store.getMessage(message.id) ?? message;
+      const parts = current.parts.map((p) => (p.type === 'files_changed' ? { ...p, diff: true } : p));
+      const updated = this.store.upsertMessage({ ...current, parts });
       this.emit(sessionId, { type: 'message', message: updated });
     }).catch((err: unknown) => this.deps.log(`turn diff for ${sessionId} failed`, err));
   }

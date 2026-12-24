@@ -151,6 +151,7 @@ export function composeHandoverPack(p: {
   preface: string | null;
   acceptsPictures: boolean;
   exists: (path: string) => boolean;
+  state?: readonly string[];
 }): { pack: ForkPack; images: string[] } {
   const pictures = picturePlan(p.messages, p.acceptsPictures, p.exists);
   const notes = [...pictures.lines, ...fileNoteLines(fileMentions(p.messages, p.exists))];
@@ -160,6 +161,7 @@ export function composeHandoverPack(p: {
     ...(p.preface ? { preface: p.preface } : {}),
     ...(notes.length > 0 ? { beforeNext: notes } : {}),
     handledPictures: pictures.handled,
+    ...(p.state ? { state: p.state } : {}),
   });
   return { pack, images: pictures.send };
 }
@@ -184,7 +186,7 @@ function chainOf(sessions: SessionService, ledger: LedgerForks, fromChatId: stri
 }
 
 /** What the confirm line counts: the delta when this agent can come back to its own session, otherwise the whole chain. */
-export function previewHandoverPack(deps: { sessions: SessionService; ledger: LedgerForks }, fromChatId: string, toProfileId: string, transcriptPath: string | null): ForkPack {
+export function previewHandoverPack(deps: { sessions: SessionService; ledger: LedgerForks }, fromChatId: string, toProfileId: string, transcriptPath: string | null, state: readonly string[] = []): ForkPack {
   const parent = deps.sessions.get(fromChatId);
   const legs = chainOf(deps.sessions, deps.ledger, fromChatId);
   const leg = returnLeg(legs, toProfileId, fromChatId);
@@ -193,7 +195,7 @@ export function previewHandoverPack(deps: { sessions: SessionService; ledger: Le
   const messages = messagesInScope(legs, leg?.id ?? null, resumed);
   return composeHandoverPack({
     chatId: fromChatId, title: parent.title, cli: cliName(parent.kind), model: parent.model ?? null, transcriptPath,
-    messages, preface: resumed ? HANDOVER.copy.resumed : fallback ? HANDOVER.copy.fresh : null,
+    messages, state, preface: resumed ? HANDOVER.copy.resumed : fallback ? HANDOVER.copy.fresh : null,
     acceptsPictures: acceptsPictures(leg?.kind ?? parent.kind), exists: existsSync,
   }).pack;
 }
@@ -229,7 +231,7 @@ export async function runHandover(deps: { sessions: SessionService; ledger: Ledg
   const { pack, images } = composeHandoverPack({
     chatId: input.fromChatId, title: parent.title, cli: cliName(parent.kind), model: parent.model ?? null, transcriptPath,
     messages: messagesInScope(legs, leg?.id ?? null, resumed),
-    preface, acceptsPictures: acceptsPictures(input.kind), exists: existsSync,
+    preface, acceptsPictures: acceptsPictures(input.kind), exists: existsSync, state: await deps.sessions.fileState(input.fromChatId),
   });
   if (fallback && preface) deps.sessions.addRow(session.id, NOTICE(session.id, session.createdAt, preface));
   return { session: deps.sessions.get(session.id), pack, images, resumed, fallback: fallback ? preface : null };

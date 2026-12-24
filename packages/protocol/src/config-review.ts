@@ -10,6 +10,7 @@
  * The risk words are the approval card's own (`APPROVAL_FLOW.copy.risk`: "Low risk", "Medium risk", "High risk").
  */
 
+import type { CheckState } from './check-runs.js';
 import { BYPASS_HELD } from './config-bypass.js';
 import { APPROVAL_FLOW, SERIOUS_APPROVAL } from './config-approval-card.js';
 import { APPROVALS, DIFFS, SNAPSHOTS } from './config.js';
@@ -236,6 +237,9 @@ const commentItem = (n: number, c: CommentForText): string => {
 };
 
 /** Rows of the turn-end card and the Changes view that the host and the windows read the same way. */
+/** ticket 1918: how each command in the pull request text ended. */
+const CHECK_WORDS: Readonly<Record<CheckState, string>> = { passed: 'passed', failed: 'failed', unfinished: 'not finished', unknown: 'result not known', stale: 'edited after' };
+
 export const REVIEW = {
   /** Section 7: every action's risk, ask and undo, as data. */
   safety: ROWS,
@@ -512,6 +516,9 @@ export const REVIEW = {
       file: (path: string, turn: number): string => `${path}: whole file put back to before reply ${turn}.`,
       hunk: (path: string, change: number, of: number, from: number, to: number): string => `${path}: change ${change} of ${of} put back (lines ${from}-${to}).`,
       /** IDX-1166 lane B: the same two sentences for a revert in "Since last commit" (the file went back to the last commit, not to before a turn). */
+      /** ticket 1918: a whole reply's files put back (Discard changes, Rewind of files), and put in again. */
+      turnBack: (path: string, quote: string): string => `${path}: put back to before the message "${quote}".`,
+      turnAgain: (path: string): string => `${path}: the change that was put back is in the file again.`,
       commitFile: (path: string): string => `${path}: whole file put back to the last commit.`,
       commitHunk: (path: string, change: number, of: number, from: number, to: number): string => `${path}: change ${change} of ${of} put back to the last commit (lines ${from}-${to}).`,
       tail: AGENT_NOTE.tail,
@@ -546,6 +553,8 @@ export const REVIEW = {
       renameBranch: 'Rename branch',
       pushCannotUndo: 'Pushes cannot be undone from IDX',
     },
+    /** ticket 1918: a file the folder shows as changed that no edit of the agent reported. */
+    foundOnDisk: { word: 'Found on disk', why: 'Changed during this reply, not by an edit the agent reported. Discard changes on the reply puts it back.' },
     ship: {
       push: 'Push and open PR',
       openPr: 'Open PR',
@@ -564,14 +573,14 @@ export const REVIEW = {
       /** The first `checks.errorChars` characters of gh's own error. */
       ghError: (message: string): string => message.slice(0, LIMITS.errorChars),
       /** The PR body (5.6). Files: the first `commit.prFilesMax`, then "and n more". */
-      body: (b: { title: string; what: readonly string[]; files: readonly { path: string; add: number; del: number }[]; add: number; del: number; checks: readonly string[] }): string => {
+      body: (b: { title: string; what: readonly string[]; files: readonly { path: string; add: number; del: number }[]; add: number; del: number; checks: readonly { command: string; state: CheckState }[] }): string => {
         const shown = b.files.slice(0, LIMITS.prFilesMax);
         const rest = b.files.length - shown.length;
         return [
           // The host writes the title above the description (GitHub shows it as the heading), so the description does not open by repeating it.
           'What changed', ...b.what.slice(0, LIMITS.prWhatMax).map((w) => `- ${w}`), '',
           `Files: ${b.files.length} (+${b.add} −${b.del})`, ...shown.map((f) => `- ${f.path} +${f.add} −${f.del}`), ...(rest > 0 ? [`- and ${rest} more`] : []), '',
-          `Checks run in the chat: ${b.checks.length > 0 ? b.checks.join(', ') : 'none recorded'}`, `Chat: ${b.title} (IDX)`,
+          b.checks.length > 0 ? `Checks run in the chat: ${b.checks.map((c) => `${c.command} (${CHECK_WORDS[c.state]})`).join(', ')}` : 'No check ran in the chat', `Chat: ${b.title} (IDX)`,
         ].join('\n');
       },
       /** The commit subject (5.3): `<KEY> <chat title>`, trimmed to 72 with "…". */

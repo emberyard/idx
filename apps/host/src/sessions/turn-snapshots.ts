@@ -65,7 +65,7 @@ async function run(args: string[], cwd: string, maxBuffer: number): Promise<{ co
 }
 
 /** Absolute, symlink-free path (the directory is resolved even when the file does not exist yet). */
-function canonical(p: string): string {
+export function canonical(p: string): string {
   const abs = resolve(p);
   try {
     return join(realpathSync(dirname(abs)), basename(abs));

@@ -307,9 +307,10 @@ export function registerCoreHandlers(
   // IDX-460 A3: Fork to another CLI. The transcript path comes from the recap (only the session service knows the account's folder).
   server.handle('context.pack', async (p) => {
     const r = await s.sessions.recap(p.chatId);
+    const state = await s.sessions.fileState(p.chatId);
     const toProfileId = p.toProfileId;
-    if (toProfileId) return known(() => previewHandoverPack({ sessions: s.sessions, ledger: memory() }, p.chatId, toProfileId, r.transcriptPath));
-    return known(() => memory().pack(p.chatId, r.transcriptPath, r.files.paths, p.before));
+    if (toProfileId) return known(() => previewHandoverPack({ sessions: s.sessions, ledger: memory() }, p.chatId, toProfileId, r.transcriptPath, state));
+    return known(() => memory().pack(p.chatId, r.transcriptPath, r.files.paths, p.before, state));
   });
   server.handle('context.linkFork', (p) => { known(() => memory().linkFork(p.parentId, p.childId)); return ok; });
   server.handle('context.forks', (p) => memory().forks(p.chatId));
@@ -923,6 +924,7 @@ export function registerCoreHandlers(
 
   server.handle('attention.list', () => s.attention.list());
   server.handle('attention.markUnread', (p) => { s.markUnread?.(p.sessionId); return ok; });
+  server.handle('attention.seen', (p) => { s.attention.seen(p.sessionId); return ok; });
   server.handle('attention.dismiss', (p) => {
     s.attention.dismiss(p.sessionId);
     s.sessions.passing.cancel(p.sessionId); // IDX-1899: the person dealt with the error

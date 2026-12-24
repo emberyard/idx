@@ -1,4 +1,4 @@
-import { lstatSync, readFileSync } from 'node:fs';
+import { existsSync, lstatSync, readFileSync } from 'node:fs';
 import { isAbsolute, join, relative, sep } from 'node:path';
 import { CHANGED_FILES, DAY_MS, DIFFS, SNAPSHOTS } from '@idx/protocol/config';
 import { REVIEW } from '@idx/protocol/config-review';
@@ -118,7 +118,8 @@ export class ReviewService {
       const copies = await this.deps.snapshots.changes(s.id, summary.id, s.cwd, { ignoreWhitespace: ws });
       if (copies) {
         const n = this.turnNumber(s.id, { ts: summary.ts });
-        return { source: 'turn', files: copies.files, base: { label: `Before turn ${n}`, at: null, sha: null }, chatFiles, truncated: false };
+        const found = await this.foundFiles(s, summary.ts, copies.files, ws);
+        return { source: 'turn', files: [...copies.files, ...found], base: { label: `Before turn ${n}`, at: null, sha: null }, chatFiles, truncated: false };
       }
     }
     // 2. The shadow store: the turn's own before and end snapshots (a CLI that reports no edits, or a turn with no copies).
@@ -134,6 +135,42 @@ export class ReviewService {
     if (!end) return empty(`Before turn ${n}`, 'shadow', CHANGED_FILES.diffGone);
     const r = await this.shadowFiles(s.projectId, range.base.id, end.id, ws);
     return { source: 'shadow', files: r.files, base: { label: `Before turn ${n}`, at: range.base.doneAt, sha: null }, chatFiles, truncated: r.truncated };
+  }
+
+  /**
+   * ticket 1918: files the folder shows as changed in a turn that its per-turn copies do not hold (made by a command or a script). From the
+   * turn's before and end snapshots; none when snapshots are off or the turn still runs.
+   */
+  async foundFiles(s: { id: string; projectId: string; cwd: string }, summaryTs: number, have: readonly FileDiff[], ws = false): Promise<FileDiff[]> {
+    if (!this.deps.turnSnaps.active(s.projectId)) return [];
+    const owner = this.owner(s);
+    const turn = this.deps.turnSnaps.turnsOf(owner).filter((t) => t.startedAt <= summaryTs).at(-1);
+    const range = turn ? this.deps.turnSnaps.range(owner, turn.messageId) : null;
+    if (!range?.end) return [];
+    const known = new Set(have.flatMap((f) => [f.path, ...(f.oldPath ? [f.oldPath] : [])]));
+    const all = await this.shadowFiles(s.projectId, range.base.id, range.end.id, ws);
+    return all.files.filter((f) => !known.has(f.path)).map((f) => ({ ...f, found: true }));
+  }
+
+  /**
+   * ticket 1918: which of the chat's files still differ from how they were before its first turn, and which are the same again (undone,
+   * reverted). `differs` null = not known (no snapshots).
+   */
+  async againstStart(sessionId: string): Promise<{ differs: string[]; back: string[] } | null> {
+    const s = this.host.session(sessionId);
+    const owner = this.owner(s);
+    if (!this.deps.turnSnaps.active(s.projectId)) return null;
+    const first = this.deps.turnSnaps.turnsOf(owner)[0];
+    const range = first ? this.deps.turnSnaps.range(owner, first.messageId) : null;
+    if (!range) return null;
+    const now = await this.deps.turnSnaps.checkpoint(owner, REVIEW.refreshMs);
+    if (!now) return null;
+    const changed = new Set((await this.deps.turnSnaps.changesBetween(s.projectId, range.base.id, now.id)).map((c) => c.path));
+    const mine = this.chatFiles(sessionId, s.cwd).filter((p) => !isAbsolute(p));
+    const same = mine.filter((p) => !changed.has(p));
+    // A file the snapshots never hold (ignored, too big) is not claimed either way.
+    const held = new Set(await this.deps.turnSnaps.tracked(s.projectId, range.base.id, same));
+    return { differs: mine.filter((p) => changed.has(p)), back: same.filter((p) => held.has(p) || !existsSync(join(s.cwd, p))) };
   }
 
   private async changesChat(
@@ -362,6 +399,19 @@ export class ReviewService {
   }
 
   // ---- the note the agent gets after a revert (section 4.4) -----------------------------------------------------------------------
+
+  /** ticket 1918: a reply's files were put back as a whole (Discard changes, Rewind of files): the agent hears it with the next message. */
+  noteTurnBack(sessionId: string, token: string, files: readonly string[], quote: string): void {
+    const s = this.host.session(sessionId);
+    this.noteRevert(sessionId, token, { whole: true, change: 1, of: 1, from: 1, to: 1, paths: files.map((f) => this.relOf(s.cwd, f)) }, (_d, path) => REVIEW.copy.agentNote.turnBack(path, quote));
+  }
+
+  /** ticket 1918: the undo was undone. A note still waiting is simply dropped; one already sent is corrected. */
+  noteTurnAgain(sessionId: string, token: string, undoneToken: string, files: readonly string[]): void {
+    if (this.store.note(sessionId)?.entries.some((e) => e.token === undoneToken)) { this.dropNote(sessionId, undoneToken); return; }
+    const s = this.host.session(sessionId);
+    this.noteRevert(sessionId, token, { whole: true, change: 1, of: 1, from: 1, to: 1, paths: files.map((f) => this.relOf(s.cwd, f)) }, (_d, path) => REVIEW.copy.agentNote.turnAgain(path));
+  }
 
   private noteRevert(sessionId: string, token: string, d: RevertDetail, sentence: (d: RevertDetail, path: string) => string): void {
     const at = this.deps.now();

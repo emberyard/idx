@@ -122,6 +122,10 @@ export const OutputPreview = z.object({
   missing: z.boolean().optional(),
   sourceGone: z.boolean(),
   note: z.string().optional(),
+  /** ticket 1918: only the start of the file is in `text`. */
+  cut: z.boolean().optional(),
+  /** ticket 1918: the message of the chat that made the file. */
+  madeBy: z.object({ messageId: Id, ts: z.number() }).optional(),
 });
 export type OutputPreview = z.output<typeof OutputPreview>;
 
@@ -1155,6 +1159,8 @@ export const methods = {
   'attention.list': { params: Empty, result: z.array(Attention) },
   'attention.dismiss': { params: z.object({ sessionId: Id }), result: Ok },
   /** ticket 1879: give a quiet chat its New reply mark again. Refused (nothing changes) for a chat that works or waits on the person. */
+  /** ticket 1918: the finished reply was in front of the person: the unread mark goes, the result stays to review. */
+  'attention.seen': { params: z.object({ sessionId: Id }), result: Ok },
   'attention.markUnread': { params: z.object({ sessionId: Id }), result: Ok },
   /** IDX-729 (Labs ▸ Orchestration): child chats under a main chat. `board` is read-only; `delegate` starts or queues one child (or asks first); `stop` ends one child; `collect` returns the stored result. */
   'orchestration.board': { params: z.object({ mainId: Id }), result: OrchBoard },
