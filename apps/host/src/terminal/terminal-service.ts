@@ -386,6 +386,25 @@ export class TerminalService {
     return probe.foreground(e.pty.pid).catch(() => null)
   }
 
+  /** ticket 1932: true = the tab's shell is at its own prompt (no program runs), false = one runs, null = cannot tell. */
+  async atShellPrompt(id: string): Promise<boolean | null> {
+    const e = this.#terms.get(id)
+    const probe = this.#deps.probe
+    if (!e || !probe?.foreground) return null
+    return probe.foreground(e.pty.pid).then((name) => name === null, () => null)
+  }
+
+  /**
+   * ticket 1926: the tabs with a command running now, so a restart can name what it ends. A tab running a chat's own CLI is that chat,
+   * not a command (`held` = the tabs chats were handed to).
+   */
+  async runningCommands(held: ReadonlySet<string> = new Set()): Promise<Array<{ id: string; command: string; projectId: string }>> {
+    const agents = new Set(this.agentTabs().map((t) => t.id))
+    const tabs = [...this.#terms.values()].filter((e) => !e.closed && !held.has(e.id) && !agents.has(e.id))
+    const found = await Promise.all(tabs.map(async (e) => ({ id: e.id, command: await this.foreground(e.id), projectId: e.projectId })))
+    return found.flatMap((f) => (f.command === null ? [] : [{ ...f, command: f.command }]))
+  }
+
   /** IDX-67: open PTYs (Settings ▸ Diagnostics). */
   get count(): number { return this.#terms.size }
 

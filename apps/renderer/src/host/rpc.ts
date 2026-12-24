@@ -1,7 +1,7 @@
 import type { VoiceEngine } from '@idx/protocol/config-voice';
 import type { IncidentRow } from '@idx/protocol/schemas';
 import type { IncidentKind } from '@idx/protocol/config-incidents';
-import type { RestartCutOff, MethodParams, WorkCounts, WorkCountsRow, WorkRow, WorkUpdate, WorkUpdates } from '@idx/protocol/schemas';
+import type { RestartCutOff, MethodParams, MethodResult, WorkCounts, WorkCountsRow, WorkRow, WorkUpdate, WorkUpdates } from '@idx/protocol/schemas';
 /**
  * The renderer's view of the host. One of exactly two files that know the protocol's shapes
  * (the other is `client.ts`, which translates between this map and the wire).
@@ -241,6 +241,7 @@ export interface RpcMap {
   'session.dismissRestart': { params: { sessionId: string }; result: void };
   /** ticket 1765: the main chats the last restart cut off and what happened to each; the dismiss removes one row (or all) from that list. */
   'restart.cutOff': { params: Record<string, never>; result: RestartCutOff };
+  'restart.preview': { params: Record<string, never>; result: MethodResult<'restart.preview'> };
   'restart.cutOffDismiss': { params: { sessionId?: string }; result: void };
   /** Ticket 1382: the chats that carried on by themselves after this launch (null = none). */
   'session.restartCarriedOn': { params: Record<string, never>; result: { sessionIds: string[]; at: number } | null };
@@ -549,7 +550,7 @@ export interface RpcMap {
   /** Full-text search over message text in listed sessions (⌘K). */
   'prompt.history': { params: { projectId: string; limit?: number }; result: string[] };
   'session.search': { params: { query: string; limit?: number; projectId?: string; agent?: string; accountId?: string; since?: number; until?: number; hasFiles?: boolean; needsYou?: boolean }; result: SessionSearchHit[] };
-  'output.list': { params: { projectId?: string }; result: OutputFile[] };
+  'output.list': { params: { projectId?: string; query?: string }; result: OutputFile[] };
   'output.preview': { params: { id: string }; result: OutputPreview };
   'output.reveal': { params: { id: string }; result: { ok: boolean; path?: string } };
   'output.open': { params: { id: string }; result: { ok: boolean } };
@@ -798,6 +799,8 @@ export interface EventMap {
   /** Ticket 521: a warning kept repeating. */
   'health.notice': HealthNotice;
   'disk.low': { level: 'low' | 'very-low'; freeBytes: number; appBytes: number | null; parts: Array<{ label: string; bytes: number }> };
+  /** ticket 1933 */
+  'usage.archiveFull': { line: string; capBytes: number };
   /** ticket 1446: memory is critical and another agent is starting. */
   'memory.low': { agents: number; maxLive: number };
   /** ticket 729 */

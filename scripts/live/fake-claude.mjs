@@ -50,7 +50,7 @@ if (resume && !existsSync(transcript(resume))) {
 let hook = null;
 try {
   const s = JSON.parse(readFileSync(flag('--settings'), 'utf8'));
-  const h = s.hooks?.SessionStart?.[0]?.hooks?.[0];
+  const h = s.hooks?.UserPromptSubmit?.[0]?.hooks?.[0];
   if (h?.type === 'http') hook = h;
 } catch { /* no settings: no hooks, like a hand-typed claude */ }
 const expand = (v) => v.replace(/\$\{?([A-Z_][A-Z0-9_]*)\}?/g, (_, k) => (hook.allowedEnvVars ?? []).includes(k) ? process.env[k] ?? '' : '');

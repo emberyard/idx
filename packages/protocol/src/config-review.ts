@@ -366,12 +366,8 @@ export const REVIEW = {
     notNow: APPROVAL_FLOW.copy.notNow,
     risk: APPROVAL_FLOW.copy.risk,
     // ---- 2. the turn-end card ----
-    /** Ticket 1798: the quiet chip on the answer's action row (it replaced the big card). */
+    /** Ticket 1798 and 1918: the answer's result block once its changes were undone. */
     answerChip: {
-      files: (n: number): string => `${n} ${n === 1 ? 'file' : 'files'}`,
-      aria: (n: number): string => `${n} ${n === 1 ? 'file' : 'files'} changed. Open changes`,
-      listLabel: 'Changed files',
-      listToggle: 'Show the changed files',
       undone: (n: number): string => `Undone · ${n} ${n === 1 ? 'file' : 'files'} put back`,
     },
     card: {
@@ -456,13 +452,13 @@ export const REVIEW = {
     turnNotSavedWhy: 'This reply did not report its edits one by one, so there is no copy to compare with. The files it changed are in Since last commit and Whole chat.',
     revertRefused: 'Changed since this reply. Revert it in Since last commit, or by hand.',
     /** ticket 1934: a diff read from snapshots has no per-file copies to revert from. */
-    revertByDiscard: 'To put these files back, use Discard changes under the reply.',
+    revertByDiscard: 'To put these files back, use Undo under the reply.',
     /** ticket 1934: Retry under a reply that changed files. */
     retry: {
       keeps: 'Retry (files it changed stay changed)',
       back: 'Put files back and retry',
       asIs: 'Retry as they are',
-      blocked: 'Not every file can be safely put back, so nothing was changed or sent. Use Discard changes to choose, then Retry.',
+      blocked: 'Not every file can be safely put back, so nothing was changed or sent. Use Undo under the reply to choose files, then Retry.',
     },
     /** IDX-1166 lane B: the other reasons a revert writes nothing. */
     revertErrors: {

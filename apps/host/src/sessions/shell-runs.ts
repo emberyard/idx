@@ -113,6 +113,7 @@ export interface ShellRunsDeps {
 }
 
 interface Live {
+  command: string;
   messageId: string;
   sessionId: string;
   pid: number | undefined;
@@ -128,6 +129,11 @@ export class ShellRuns {
 
   running(sessionId: string): number {
     return [...this.live.values()].filter((l) => l.sessionId === sessionId).length;
+  }
+
+  /** ticket 1926: every `!` command running now (a restart ends them). */
+  commands(): Array<{ id: string; command: string; sessionId: string }> {
+    return [...this.live.values()].map((l) => ({ id: l.messageId, command: l.command, sessionId: l.sessionId }));
   }
 
   /** Starts a command. Resolves with the row's id as soon as it is on screen; the run goes on in the background. */
@@ -157,7 +163,7 @@ export class ShellRuns {
     };
     publish(snapshot(), true);
 
-    const entry: Live = { messageId, sessionId, pid: undefined, stoppedByUser: false, done: Promise.resolve() };
+    const entry: Live = { command, messageId, sessionId, pid: undefined, stoppedByUser: false, done: Promise.resolve() };
     this.live.set(messageId, entry);
     let finished = false;
     let timer: ReturnType<typeof setTimeout> | null = null;

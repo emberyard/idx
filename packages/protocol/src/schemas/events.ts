@@ -92,6 +92,8 @@ export const events = {
   'memory.low': z.object({ agents: z.number().int().nonnegative(), maxLive: z.number().int().positive() }),
   /** ticket 1867: free disk space is under a threshold (sent again at each check while it stays low; a window shows it once). */
   'disk.low': z.object({ level: z.enum(['low', 'very-low']), freeBytes: z.number().nonnegative(), appBytes: z.number().nonnegative().nullable(), parts: z.array(z.object({ label: z.string(), bytes: z.number().nonnegative() })) }),
+  /** ticket 1933: the copies of agents' chat files reached their size limit (sent after each pass; a window shows it once per limit). */
+  'usage.archiveFull': z.object({ line: z.string(), capBytes: z.number().positive() }),
   /** Ticket 521: a warning or error kept repeating (once per message per cooldown). */
   'health.notice': HealthNotice,
   /** IDX-729: a main chat's children changed (state, queue, result). */

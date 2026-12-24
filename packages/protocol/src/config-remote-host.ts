@@ -64,6 +64,11 @@ export const REMOTE_HOST = {
     cloneAction: 'Clone on this host',
     dropRefused: 'Drop a git URL instead. Folders from this Mac are not on that host.',
     healthDown: 'This host is not answering.',
+    /** ticket 1926: a window set to another machine that cannot be reached at start. */
+    unreachableTitle: (label: string): string => `${label} is not answering`,
+    unreachable: 'This window runs its chats there. Try again, or use this Mac.',
+    tryAgain: 'Try again',
+    useThisMac: 'Use This Mac',
     sshFail: 'SSH did not connect. Use a key that signs in without a password prompt, then try again.',
     already: 'This host is already running.',
     catchingUp: 'Opening this host…',

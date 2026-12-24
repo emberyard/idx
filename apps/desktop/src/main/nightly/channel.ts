@@ -61,9 +61,9 @@ export function nextNightly(i: NightlyInfo, o: { home: string; bundle: string; a
 }
 
 /** IDX-1838: the update script said, moments ago, that it is about to put this build in place. */
-export function isApplying(home: string, sha: string, now: number = Date.now()): boolean {
+export function isApplying(home: string, sha?: string, now: number = Date.now()): boolean {
   const m = readJson<{ sha?: string; at?: number }>(join(channelDir(home), NIGHTLY_CHANNEL.applyingFile));
-  return m?.sha === sha && typeof m.at === 'number' && Math.abs(now - m.at) <= ENGINE_STAYS.applyMarkerMs;
+  return m !== null && m !== undefined && (sha === undefined || m.sha === sha) && typeof m.at === 'number' && Math.abs(now - m.at) <= ENGINE_STAYS.applyMarkerMs;
 }
 
 /**

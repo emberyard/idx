@@ -4,7 +4,7 @@ import { useDismissedErrors } from './dismissedErrors';
 import { SANDBOX_NAMING } from '@idx/protocol/config';
 import { nameHintOf } from '@idx/protocol/name-hint';
 import type { AllChatsFilter } from '#config';
-import { EFFORT_ONLY_KINDS, CHAT_ACTIONS, FOCUS_KEYS, LIBRARY, OUTPUTS, SEND_AND_NEW, SEND_LATENCY, SHELL_MODE } from '#config';
+import { EFFORT_ONLY_KINDS, CHAT_ACTIONS, FOCUS_KEYS, LIBRARY, OUTPUTS, QUOTE, SEARCH, SEND_AND_NEW, SEND_LATENCY, SHELL_MODE, PROJECT_MOVE } from '#config';
 import { AGENT_CHOICE_LABEL, CLOSE_MANY, EDIT_PROMPT, OUTSIDE_CHATS, PERMISSION_MODE_IDS, GLOSSARY, CLAUDE_CLI, OPENCODE_CLI, KIMI_CLI, FOLDER_DROP, PROJECT_CLOSE, GEMINI_CLI, GROK_CLI, GROK_ERRORS, CURSOR_CLI, LIFECYCLE, RENDERER, REWIND, SENDING, sendingCopyFor, SIDEBAR_NAV, START_OVER, STOPPED_ASK, LAST_USED, AGENT_PRESENCE, agyPermissionModes } from '#config';
 import { markChatSwitch } from '../obs/obs';
 import { normalizeProjectsTab, resolveSettingsTarget, type Reveal, type SettingsTarget } from '../settings/routes';
@@ -25,7 +25,8 @@ import { useHostUi } from '../host/hostSession';
 import { dismissSessionToasts, toast } from '../ui/Toast';
 import { redactCliOutput } from '@idx/protocol/observability';
 import { plainSendFailure, plainStop } from '../lib/plainError';
-import { useCloseConfirm } from '../shell/closeProjectConfirm';
+import { useCloseConfirm, useMoveConfirm } from '../shell/closeProjectConfirm';
+import { checkChats } from '../shell/restartSheetState';
 import { isChatStopped } from '../chat/stoppedAsk';
 import { parseQuestions } from '../chat/toolSteps';
 import { clearAnswerDraft, clearQuestionDrafts } from './answerDrafts';
@@ -216,6 +217,8 @@ export interface Actions {
   attachToComposer(paths: string[], skipped?: number): void;
   /** ticket 1879: `text` goes into chat `sessionId`'s message box as a Markdown quote above the caret. */
   quoteInComposer(sessionId: string, text: string): void;
+  /** ticket 1933: go to another chat and quote there; with no message box for it, the words are copied. */
+  quoteIntoChat(projectId: string, sessionId: string, text: string): Promise<void>;
   /** A dev server printed this URL in one of the project's terminals; a new URL un-dismisses. */
   /**
    * ticket 456 Projects (⌘0, ⌘⇧H, the launch page): the full-width table of every project and the chats with no project. Nothing is
@@ -1445,6 +1448,12 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     if (next !== s.cameFrom) store.setState({ cameFrom: next });
   });
 
+  // ticket 1933: "quote where you were" belongs to the visit a search made: it goes once another chat is in front.
+  const unsubRevealedFrom = store.subscribe((s) => {
+    const at = s.revealedFrom ? currentPlace(s)?.sessionId : undefined;
+    if (at && at !== s.revealedFrom?.to) store.setState({ revealedFrom: null });
+  });
+
   const historyStep = (dir: -1 | 1): boolean => {
     const s = get();
     // On a page that is not a chat (Settings, All chats, Projects) Back first returns to the chat you left; Forward goes on from there.
@@ -1865,11 +1874,15 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       const name = projectLabel(before);
       const destDir = await preload().pickFolder({ purpose: 'keep', title: `Keep “${name}” as a project`, buttonLabel: 'Keep Here' });
       if (!destDir) return;
+      // ticket 1926: the move stops every chat of the project: name the busy ones and ask first.
+      const running = await checkChats(client);
+      const busy = running === null ? null : running.filter((c) => !c.command && get().sessions[c.id]?.projectId === projectId).map((c) => c.title);
+      if ((busy === null || busy.length > 0) && !(await useMoveConfirm.getState().ask(name, busy))) return;
       const p = await client.call('project.promote', { projectId, destDir }).catch(fail("Couldn't keep the sandbox as a project"));
       if (!p) return;
       // A kept quick chat is a project now: it gets this window's strip tab when it is here (it left Quick chats).
       set((s) => ({ projects: { ...s.projects, [p.id]: p }, windowProjectIds: s.activeProjectId === p.id && !s.windowProjectIds.includes(p.id) ? [...s.windowProjectIds, p.id] : s.windowProjectIds }));
-      toast({ title: `Kept “${projectLabel(p)}” as a project`, description: `Moved to ${p.path}. Its chats came with it.`, tone: 'success' });
+      toast({ title: `Kept “${projectLabel(p)}” as a project`, description: `Moved to ${p.path}. Its chats came with it.${busy === null || busy.length > 0 ? ` ${PROJECT_MOVE.stopped}` : ''}`, tone: 'success' });
     },
     async discardProject(projectId) {
       if (!isSandbox(get().projects[projectId])) return;
@@ -2414,10 +2427,15 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       const popped = poppedSession(get(), projectId, sessionId);
       if (popped) { void preload().views.focus(popped.id); return; }
       if (!(await placeHere(projectId, sessionId))) return;
+      // ticket 1933: the chat the person was in, so words found here can be quoted there.
+      const from = selectActiveSessionId(get());
       void openProject(projectId);
       selectSession(projectId, sessionId);
+      if (from && from !== sessionId) set({ revealedFrom: { from, to: sessionId } });
       if (await loadUntilMessage(client, store, sessionId, messageId, ts)) {
         set((s) => ({ transcriptTarget: { sessionId, messageId, ...(term ? { term } : {}), nonce: (s.transcriptTarget?.nonce ?? 0) + 1 } }));
+      } else {
+        toast({ title: SEARCH.copy.notReached, description: SEARCH.copy.notReachedHint, tone: 'warning' });
       }
     },
     // ticket 1917: with no message box in front, nothing is left pending: it would land in whichever chat's box came next.
@@ -2427,6 +2445,17 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       set((s) => ({ view: 'chat', composerFocus: s.composerFocus + 1, composerAttach: { paths, ...(skipped ? { skipped } : {}), nonce: (s.composerAttach?.nonce ?? 0) + 1 } }));
     },
     quoteInComposer: (key, text) => set((s) => ({ composerQuote: { key, text, nonce: (s.composerQuote?.nonce ?? 0) + 1 } })),
+    async quoteIntoChat(projectId, sessionId, text) {
+      await api.openChat(projectId, sessionId);
+      // Popped out, shown by another window, or in its terminal: nothing is left pending, the words go to the clipboard.
+      if (selectActiveSessionId(get()) !== sessionId || noMessageBoxReason(get(), projectId, sessionId)) {
+        toast({ title: QUOTE.noBox, tone: 'warning' });
+        void copyText(text, 'Quote');
+        return;
+      }
+      // The box of that chat is on screen first: a quote is taken by the box that holds its chat.
+      setTimeout(() => set((s) => ({ composerQuote: { key: sessionId, text, nonce: (s.composerQuote?.nonce ?? 0) + 1 } })), 0);
+    },
     mentionInComposer: (text) => {
       const why = noMessageBoxReason(get(), get().activeProjectId, selectActiveSessionId(get()));
       if (why) { toast({ title: why, tone: 'warning' }); void copyText(text, 'Note'); return; }
@@ -3120,6 +3149,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       unsubViews();
       unsubHistory();
       unsubCameFrom();
+      unsubRevealedFrom();
     },
   };
   return api;

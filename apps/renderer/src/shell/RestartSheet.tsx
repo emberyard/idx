@@ -5,7 +5,7 @@ import { preload } from '../host/preload';
 import { useClientOr, useIdxStoreOr } from '../store/context';
 import { restartFacts } from './restartFacts';
 import { Button, Loader, Popover } from '../ui';
-import { carryOnSetting, checkChats, closeSheet, disarmUpdate, keepsRunning, retryCheck, setInstalling, showChats, showUnknown, stateWord, useRestartSheet } from './restartSheetState';
+import { checkChats, closeSheet, disarmUpdate, keepsRunning, retryCheck, setInstalling, showChats, showUnknown, stateWord, useRestartSheet } from './restartSheetState';
 
 const S = UPDATE_RESTART_SHEET;
 
@@ -42,9 +42,9 @@ export function RestartSheet() {
       if (!live) return;
       if (chats === null) { showUnknown(); return; }
       if (chats.length === 0) { void installNow(); return; }
-      void Promise.all([carryOnSetting(client), keepsRunning(client)]).then(([carryOn, keeps]) => {
+      void keepsRunning(client).then((keeps) => {
         if (!live) return;
-        showChats(chats, { carryOn, keeps, jobsStop: store ? restartFacts(store.getState()).jobsStop : 0 });
+        showChats(chats, { keeps, jobsStop: store ? restartFacts(store.getState()).jobsStop : 0 });
       });
     })();
     return () => { live = false; };
@@ -56,7 +56,8 @@ export function RestartSheet() {
     let live = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const tick = async (): Promise<void> => {
-      const chats = await checkChats(client);
+      // ticket 1926: only a chat's work holds it. A terminal or `!` command may never end; the card says it will stop.
+      const chats = (await checkChats(client))?.filter((c) => !c.command) ?? null;
       if (!live) return;
       if (chats !== null && chats.length === 0) {
         disarmUpdate();
@@ -102,14 +103,14 @@ export function RestartQuestion({ cancelRef }: { cancelRef?: RefObject<HTMLButto
             {s.chats.slice(0, S.maxListed).map((c) => (
               <li key={c.id} className="flex flex-col">
                 <span className="truncate type-ui text-foreground" title={c.title}>{c.title}</span>
-                <span className="type-meta text-muted-foreground">{stateWord(c, s.carryOn)}</span>
+                <span className="type-meta text-muted-foreground">{stateWord(c)}</span>
               </li>
             ))}
             {s.chats.length > S.maxListed ? <li className="type-meta text-muted-foreground">{S.more(s.chats.length - S.maxListed)}</li> : null}
           </ul>
           {jobsUnnamed ? <p data-testid="restart-sheet-jobs" className="type-meta text-muted-foreground">{S.jobsStop(s.jobsStop)}</p> : null}
           {s.keeps.length > 0 ? <p data-testid="restart-sheet-keeps" className="type-meta text-muted-foreground">{QUIT_GUARD.keepsRunning(s.keeps.length)}</p> : null}
-          {!s.carryOn && s.chats.some((c) => !c.waiting && !c.cut && !c.scheduled) ? <p data-testid="restart-sheet-after" className="type-meta text-muted-foreground">{S.afterOff}</p> : null}
+          {s.chats.some((c) => !c.waiting && !c.cut && !c.scheduled && !c.command && c.after === 'stops') ? <p data-testid="restart-sheet-after" className="type-meta text-muted-foreground">{S.afterOff}</p> : null}
         </>
       ) : null}
       {s.stage === 'unknown' ? (
