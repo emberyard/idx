@@ -31,6 +31,12 @@ export function useKeyboardHeight(): number {
   return kb;
 }
 
+/**
+ * Moved from JS on purpose: a sheet whose field takes the keyboard at once is laid out again in the middle of its entrance, and a native animation then lost its last
+ * frame: the sheet stayed below the screen's edge, behind the keyboard (Rename, seen on iOS 26.5).
+ */
+const DRIVER = false;
+
 /** Pulled down this far past the top of what is on a sheet, it closes on release: a drag anywhere on it works like one on its grabber. */
 export const pulledAway = (e: NativeSyntheticEvent<NativeScrollEvent>): boolean => e.nativeEvent.contentOffset.y < -PULL_PT;
 const PULL_PT = SPACE.xxl;
@@ -88,7 +94,7 @@ export function Sheet({ visible, onClose, children, footer, testID, tall: _tall,
   const out = useRef(() => {
     if (leaving.current) return;
     leaving.current = true;
-    Animated.timing(enter, { toValue: 0, duration: MOTION.fast, easing: Easing.in(Easing.cubic), useNativeDriver: true }).start(() => closeRef.current());
+    Animated.timing(enter, { toValue: 0, duration: MOTION.fast, easing: Easing.in(Easing.cubic), useNativeDriver: DRIVER }).start(() => closeRef.current());
   }).current;
   useEffect(() => { if (!leave) return undefined; leave.current = out; return () => { leave.current = null; }; }, [leave, out]);
 
@@ -98,7 +104,7 @@ export function Sheet({ visible, onClose, children, footer, testID, tall: _tall,
     drag.setValue(0);
     enter.setValue(0);
     // IDX-942: Reduce Motion is read when the sheet opens, not a trigger: its late answer used to restart the sheet's entrance.
-    Animated.timing(enter, { toValue: 1, duration: reduceMotionNow() ? MOTION.fast : MOTION.base, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
+    Animated.timing(enter, { toValue: 1, duration: reduceMotionNow() ? MOTION.fast : MOTION.base, easing: Easing.out(Easing.cubic), useNativeDriver: DRIVER }).start();
   }, [visible, drag, enter]);
 
   const pan = useRef(PanResponder.create({
@@ -112,7 +118,7 @@ export function Sheet({ visible, onClose, children, footer, testID, tall: _tall,
         out();
         return;
       }
-      Animated.spring(drag, { toValue: 0, useNativeDriver: true, bounciness: 0 }).start();
+      Animated.spring(drag, { toValue: 0, useNativeDriver: DRIVER, bounciness: 0 }).start();
     },
   })).current;
 

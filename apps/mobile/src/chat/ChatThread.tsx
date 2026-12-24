@@ -2,6 +2,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState, type Component
 import { FlatList, Keyboard, StyleSheet, useWindowDimensions, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { chatRows, pxFromEnd, repairReplays, sticksToEnd, threadItems, toolCardsOf, type ChatRow, type ChatState, type Connection, type OutgoingMessage, type ThreadItem } from '@idx/phone-core';
 import { PHONE_CHAT } from '@idx/protocol/config-phone-chat';
+import { PHONE_WORK } from '@idx/protocol/config-phone-work';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import type { ChatResult, Message, Permission } from '@idx/protocol/schemas';
 import { openAnswer, useAnswer } from '../answer';
@@ -13,7 +14,8 @@ import { useApp } from '../store';
 import { HIT, MAX_SCALE, SPACE, TYPE } from '../theme';
 import { reportMeasure } from '../truncation';
 import { EmptyState, Loader, Skeleton, TextButton } from '../kit';
-import { s } from '../ui';
+import { echoesStopError } from '@idx/protocol/config';
+import { failReason, s } from '../ui';
 import { Approval } from './Approval';
 import { OutgoingRow, PausedCtx, QueuedRows, RunFailed, ThreadRow, useLater, type PausedActions } from './ChatRows';
 import { JumpNew } from './JumpNew';
@@ -110,12 +112,16 @@ export const ChatThread = memo(function ChatThread({ id, conn, load, online, wor
   const items = useMemo(() => threadItems(messages, cards, [], false), [messages, cards]);
   const before = useRef<ReadonlyMap<string, ChatRow>>(new Map());
   const asks = first !== undefined;
-  const { rows, live } = useMemo(() => {
+  // Some agents write the raw error as their last words: the failed line says it plainly, once.
+  const stopRaw = useApp((x) => (failed ? x.sessions[id]?.lastError : undefined)) ?? '';
+  const { rows, live, failedWith } = useMemo(() => {
     const partial = new Set(messages.flatMap((m) => (m.partial ? [m.id] : [])));
     const next = chatRows(items, { streams: Object.entries(streaming).map(([key, text]) => ({ id: key, text })), partial, working, asks, prev: before.current });
     before.current = new Map(next.rows.map((r) => [r.key, r]));
-    return next;
-  }, [items, messages, streaming, working, asks]);
+    const end = next.rows.at(-1);
+    const raw = failed && end?.kind === 'prose' && (RAW_ERROR.test(end.text) || (stopRaw !== '' && echoesStopError(end.text, stopRaw))) ? end.text : null;
+    return { ...next, rows: (raw === null ? next.rows : next.rows.slice(0, -1)).map(plainRow), failedWith: raw };
+  }, [items, messages, streaming, working, asks, failed, stopRaw]);
 
   // A message of mine whose row has arrived is that row now.
   const arrived = useMemo(() => new Set(messages.flatMap((m) => (m.clientId ? [m.clientId] : []))), [messages]);
@@ -468,7 +474,7 @@ export const ChatThread = memo(function ChatThread({ id, conn, load, online, wor
       {above.map(bubble)}
       <QueuedRows items={waiting} off={off} onNow={working ? sendNow : undefined} onEdit={edit} onRemove={remove} />
       {below.map(bubble)}
-      {failed && mine.length === 0 ? <RunFailed onRetry={onRetry} onAskFix={onAskFix} busy={retrying} /> : null}
+      {failed && mine.length === 0 ? <RunFailed why={failReason(failedWith ?? stopRaw)} onRetry={onRetry} onAskFix={onAskFix} busy={retrying} /> : null}
       {first ? (
           <View ref={cardRef} style={st.request} testID="flow-approval" onLayout={(e) => { box.current.cardY = e.nativeEvent.layout.y; box.current.cardH = e.nativeEvent.layout.height; showDecision(); look(); cardLaid(); }}>
             <Approval key={first.id} p={first} sessionId={id} conn={conn} more={more} />
@@ -477,11 +483,12 @@ export const ChatThread = memo(function ChatThread({ id, conn, load, online, wor
     </View>
   );
 
+  const brief = useMemo(() => rows.slice(askAt + 1).reduce((n, r) => n + (r.kind === 'prose' ? r.text.length : 0), 0) <= PHONE_WORK.verdictBriefChars, [rows, askAt]);
   const beforeAsk = rows[askAt - 1]?.key;
-  const renderItem = useCallback(({ item }: { item: Drawn }) => (item.kind === 'verdict' ? <Verdict id={id} conn={conn} result={verdict} />
+  const renderItem = useCallback(({ item }: { item: Drawn }) => (item.kind === 'verdict' ? <Verdict id={id} conn={conn} result={verdict} brief={brief} />
     : asResult && item.key === beforeAsk ? <View style={st.beforeAsk}><ThreadRow row={item} fresh={false} /></View>
     : asResult && item.key === askKey ? <FoldedAsk><ThreadRow row={item} /></FoldedAsk>
-    : <ThreadRow row={item} fresh={freshNow.current.has(item.key)} />), [id, conn, verdict, asResult, askKey, beforeAsk]);
+    : <ThreadRow row={item} fresh={freshNow.current.has(item.key)} />), [id, conn, verdict, brief, asResult, askKey, beforeAsk]);
   const nothing = !hasRows && !hasOther;
   const slow = useLater(nothing && load.state === 'loading', C.skeleton.afterMs);
   const bar = <WalkBar id={id} conn={conn} first={first} asking={keyboardUp || (gone && landed)} onReview={review} working={working} stopping={stopping} onStop={onStop} messages={messages} cards={live} />;
@@ -506,6 +513,19 @@ export const ChatThread = memo(function ChatThread({ id, conn, load, online, wor
 });
 
 const keyOf = (r: Drawn): string => r.key;
+/** An agent's raw error, written as if it were its answer: "API Error: 500 {...}". */
+const RAW_ERROR = /^API Error: \d{3}\b/;
+const plained = new WeakMap<ChatRow, ChatRow>();
+/** An older one of those reads as its plain sentence. The same row gives the same object, so it is not drawn again. */
+function plainRow(row: ChatRow): ChatRow {
+  if (row.kind !== 'prose' || !RAW_ERROR.test(row.text)) return row;
+  const was = plained.get(row);
+  if (was) return was;
+  const text = failReason(row.text) ?? row.text;
+  const plain = { ...row, text, answer: text };
+  plained.set(row, plain);
+  return plain;
+}
 const noop = (): void => undefined;
 
 /** His request above a result: a long one (a dictated page) shows its start, so the verdict under it is on the first screen. */

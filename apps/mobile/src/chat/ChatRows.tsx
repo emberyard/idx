@@ -219,11 +219,11 @@ export function useLater(on: boolean, ms: number): boolean {
 }
 
 /** A failed run: one plain sentence in the danger ink, then the two ways on. */
-export function RunFailed({ onRetry, onAskFix, busy }: { onRetry: () => void; onAskFix: () => void; busy: boolean }) {
+export function RunFailed({ why, onRetry, onAskFix, busy }: { /** The plain reason, when one is known. */ why: string | null; onRetry: () => void; onAskFix: () => void; busy: boolean }) {
   const { c } = useTheme();
   return (
     <View style={[st.text, st.failed]} testID="run-failed">
-      <T style={[TYPE.reading, { color: c['danger-text'] }]} accessibilityRole="alert">{C.runFailed}</T>
+      <T style={[TYPE.reading, { color: c['danger-text'] }]} accessibilityRole="alert">{why ?? C.runFailed}</T>
       <View style={st.failActions}>
         <Button variant="primary" label={C.sendAgain} onPress={onRetry} disabled={busy} testID="error-retry" />
         <Button label={C.askFix} onPress={onAskFix} testID="error-ask-fix" />

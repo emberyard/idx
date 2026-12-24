@@ -25,6 +25,7 @@ import { Prose } from '../screens/ChatParts';
 import { sendMessage } from '../sender';
 import { go, useApp } from '../store';
 import { SPACE, TYPE, useTheme } from '../theme';
+import { failReason } from '../ui';
 import { AnswerRow, cardTitle, CommandWell, RiskLabel, stillAsks, tierOf, useQuestion, type CardKind } from './Approval';
 
 const W = PHONE_WORK.copy.answer;
@@ -348,7 +349,7 @@ function OpenSheet({ chatId, conn }: { chatId: string; conn: Connection }) {
     body = (
       <>
         {heading(failed || cut ? chatName : W.nothing.title)}
-        <T style={failed ? [TYPE.reading, { color: c.foreground }] : quiet} testID="answer-reason">{failed ? row.item.summary || PHONE_CHAT_V2.copy.runFailed : cut ? (cut.held ? RESTART_RESUME.copy.held[cut.held] : W.cutOff) : W.nothing.body}</T>
+        <T style={failed ? [TYPE.reading, { color: c.foreground }] : quiet} testID="answer-reason">{failed ? failReason(row.item.summary || session?.lastError) ?? PHONE_CHAT_V2.copy.runFailed : cut ? (cut.held ? RESTART_RESUME.copy.held[cut.held] : W.cutOff) : W.nothing.body}</T>
         {failed || cut ? <T style={[TYPE.meta, { color: c['ink-3'] }]}>{project && !project.quick ? project.name : GLOSSARY.noProject}</T> : from}
         {at.problem ? <T style={[TYPE.secondary, { color: c['danger-text'] }]} accessibilityRole="alert" testID="answer-problem">{at.problem}</T> : null}
       </>

@@ -21,6 +21,8 @@ export const PHONE_WORK = {
   deliveryFreshMs: 60_000,
   /** Lines of one "Not done" sentence and of the question in the verdict card before a tap shows all of it. */
   verdictLines: 2,
+  /** An answer up to this long (characters) is read whole in one look, under the card: its "Not done" and its question are not said again in the card. */
+  verdictBriefChars: 600,
   copy: {
     title: 'Work',
     needs: W.needs, review: W.review, working: W.working, helpers: W.helpers, more: W.more, fewer: W.fewer, nothing: W.nothing, clearAll: W.clearAll,

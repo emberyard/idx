@@ -32,7 +32,7 @@ import { usePr } from '../ship';
 import { WorkMoreButton } from '../shell';
 import { back, go, NO_FILTER, upsertSession, useApp } from '../store';
 import { CHROME_SCALE, HAIRLINE, HIT, MOTION, RADIUS, SPACE, TYPE, useReduceMotion, useTheme } from '../theme';
-import { Screen, ago, clock, s, statusWord, useLate } from '../ui';
+import { Screen, ago, clock, failReason, s, statusWord, useLate } from '../ui';
 import { hideRows, markSent, putLast, sameAsSwiped, showRows, undoHidden, useClock, useResultFacts, useWorkLists, useWorkReads } from '../workList';
 import { Button, EmptyState, Icon, Loader, MacCard, MenuSheet, NavBar, Press, Row, SearchField, Skeleton, T, Textarea, TextButton, Toast, type MenuItem } from '../kit';
 import { MessageHits } from './MessageHits';
@@ -218,7 +218,7 @@ const NeedRow = memo(function NeedRow({ id, kind, since, summary, why, place, on
   const restart = why === 'restart' && !p ? session.restartInterrupt : undefined;
   const question = risk === 'question' && p ? (p.elicitation ? ND.form : questionsOf(p.input)[0]?.question ?? ND.question) : null;
   const what = restart ? (restart.held ? RESTART_RESUME.copy.held[restart.held] : RESTART_RESUME.copy.row)
-    : error ? summary ?? PHONE_WORDS.state.failed : question ?? (risk === 'plan' ? ND.plan : p ? cardTitle(p) : summary ?? A.waiting);
+    : error ? failReason(summary ?? session.lastError) ?? PHONE_WORDS.state.failed : question ?? (risk === 'plan' ? ND.plan : p ? cardTitle(p) : summary ?? A.waiting);
   const allow = step === 'undo' || step === 'send';
   // A message that did not leave has nothing to answer: the chat itself says what to do.
   const answers = why !== 'send';

@@ -20,13 +20,13 @@ const C = CALM_SCREEN.copy;
  * what the answer says it did not do, the question it ended on, and the pull request. All read from the Mac's stored rows by rules, never a model. A row with
  * nothing to say is not drawn; no rows, no card.
  */
-export const Verdict = memo(function Verdict({ id, conn, result }: { id: string; conn: Connection; result: ChatResult | null }) {
+export const Verdict = memo(function Verdict({ id, conn, result, brief = false }: { id: string; conn: Connection; result: ChatResult | null; /** The whole answer stands right under the card: what it says itself is not repeated here. */ brief?: boolean }) {
   const { c } = useTheme();
   const { pr, checks: prChecks } = usePr(id);
   const ship = pr ? phoneShip(pr, prChecks) : null;
   const checks = result?.detail?.checks ?? [];
-  const notDone = result?.detail?.notDone ?? [];
-  const question = result?.detail?.question ?? null;
+  const notDone = brief ? [] : result?.detail?.notDone ?? [];
+  const question = brief ? null : result?.detail?.question ?? null;
   const files = result ? phoneCard(result) : null;
   const summaryId = result?.summaryId && result.files.diff ? result.summaryId : null;
   const rows: React.ReactNode[] = [];
