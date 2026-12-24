@@ -164,6 +164,7 @@ import { MasterFresh } from './work/master-fresh.js';
 import { MASTER_FRESH } from '@idx/protocol/config-master-memory';
 import { MASTER_CHAT } from '@idx/protocol/config-master';
 import { LimitContinueService } from './sessions/limit-continue.js';
+import { linkContinued, runHandover } from './context/handover.js';
 import { LimitResumeService } from './sessions/resume-at-reset.js';
 import { AgentUpdatesService } from './agent-updates/agent-updates-service.js';
 import { HealthService } from './health/health-service.js';
@@ -977,9 +978,12 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     setAccount: (id, profileId, meteredConsent) => sessions.setAccount(id, profileId, meteredConsent),
     stoppedAtLimit: (id) => sessions.atPlanLimit(id),
     resetFor: (profileId) => resetForResume?.(profileId),
-    send: async (id, text) => { const sent = await sessions.send(id, { text }); await sessions.resumeLimitPaused(id); return sent; },
-    create: (input) => sessions.create(input),
-    linkChats: (parentId, childId) => memory.linkFork(parentId, childId),
+    send: async (id, text) => { const sent = await sessions.sendAgain(id, text); await sessions.resumeLimitPaused(id); return sent; },
+    handOff: async (fromChatId, to) => {
+      const { session } = await runHandover({ sessions, ledger: memory }, { fromChatId, ...to, permissionMode: 'ask' });
+      try { linkContinued({ sessions, ledger: memory, resume: limitResume }, fromChatId, session.id); } catch (e) { log(`limit continue ${fromChatId}: link failed: ${e instanceof Error ? e.message : String(e)}`); }
+      return session;
+    },
     addRow: (id, message) => sessions.addRow(id, message),
     limitHit: (id, hit, arm) => { arming.current = arm; try { return limitResume.limitHit(id, hit); } finally { arming.current = false; } },
     parentOf: (id) => { const row = orchestrationRef?.mainOf(id); return row ? { mainId: row.mainId, task: row.task } : undefined; },
@@ -1954,7 +1958,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     return ends.length > 0 ? Math.max(...ends) : undefined;
   };
   // ticket 1878: a chat that continues at its reset then sends what was waiting when the limit hit.
-  sendForResume = async (sessionId, text) => { await sessions.send(sessionId, { text }); await sessions.resumeLimitPaused(sessionId); };
+  sendForResume = async (sessionId, text) => { await sessions.sendAgain(sessionId, text); await sessions.resumeLimitPaused(sessionId); };
   repaintPaused = () => { sessions.repaintPaused(); };
   phase('limit resume', () => { limitResume.start(); }, undefined);
   phase('agent updates', () => { agentUpdates?.start(); }, undefined);

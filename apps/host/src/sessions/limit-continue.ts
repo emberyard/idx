@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { ACCOUNT_KIND_INFO, CLI_MARK, type AccountKindId } from '@idx/protocol/config';
 import {
-  LIMIT_CONTINUE, LIMIT_CONTINUE_COPY, LIMIT_SIM, detectLimitMessage, limitWhenLabel, modelLimitOfNotice, resolveLimitAction,
+  LIMIT_CONTINUE, LIMIT_CONTINUE_COPY, LIMIT_SIM, limitWhenLabel, modelLimitOfNotice, resolveLimitAction,
   type LimitAccount, type LimitDecision, type LimitStep,
 } from '@idx/protocol/config-limit-continue';
 import type { Message, PermissionMode, Session, SessionKind } from '@idx/protocol/schemas';
@@ -36,15 +36,14 @@ export interface LimitContinueDeps {
   /** The reset time the account's usage report gives, when the notice had none. */
   resetFor?: ((profileId: string) => number | undefined) | undefined;
   send: (id: string, text: string) => Promise<unknown>;
-  create: (input: { projectId: string; kind: SessionKind; profileId?: string | undefined; title?: string | undefined; permissionMode?: PermissionMode | undefined }) => Promise<{ id: string }>;
+  /** A new chat of another agent that continues this one: the masked quoted conversation, pictures, the same folder, both chats linked. It asks first. */
+  handOff: (fromChatId: string, to: { profileId: string; kind: SessionKind; title: string }) => Promise<{ id: string }>;
   addRow: (id: string, message: Message) => void;
   /**
    * Hands the hit to the wait. `arm` = the policy chose to wait; false only re-arms a continue the person ticked that hit the limit again.
    * Returns the time of the chat's wait, or undefined when none is armed.
    */
   limitHit: (id: string, hit: { resetsAt?: number | undefined; ts: number; text?: string | undefined }, arm: boolean) => number | undefined;
-  /** IDX-1497: the new chat continues `parentId` (both chats show the link). A failure never stops the hand-off. */
-  linkChats?: ((parentId: string, childId: string) => void) | undefined;
   /** A worker chat's parent. Absent, or undefined, means this chat is not a worker. The parent account is never changed. */
   parentOf?: ((id: string) => { mainId: string; task?: string | undefined } | undefined) | undefined;
 }
@@ -90,20 +89,6 @@ export function lineToSend(kind: string, messages: readonly Message[], open: boo
   if (text.trimStart().startsWith(LIMIT_SIM.prefix)) text = LIMIT_CONTINUE_COPY.continueLine;
   if (open) text = `${text}\n\n${LIMIT_CONTINUE_COPY.toolStill}`;
   return text;
-}
-
-function handoffBody(messages: readonly Message[], now: number): string {
-  const turns = messages.filter((m) => (m.role === 'user' || m.role === 'assistant') && m.parentToolUseId === undefined);
-  const lines: string[] = [];
-  for (const m of turns.slice(-8)) {
-    const raw = m.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n').trim();
-    if (!raw || raw.trimStart().startsWith(LIMIT_SIM.prefix)) continue;
-    const kept = raw.split('\n').filter((line) => detectLimitMessage(line, now) === null).join('\n').trim();
-    if (!kept) continue;
-    lines.push(`${m.role === 'user' ? 'Person' : 'Agent'}: ${kept.slice(0, 400)}`);
-  }
-  const body = `${LIMIT_CONTINUE_COPY.handoffLead}${lines.length > 0 ? `\n\n${lines.join('\n')}` : ''}`;
-  return body.length > 6000 ? body.slice(0, 6000) : body;
 }
 
 function modeOf(settings: LimitContinueDeps['settings'] extends () => infer R ? R : never, projectId: string): 'ask' | 'auto' {
@@ -231,12 +216,8 @@ export class LimitContinueService {
     } else if (decision.action === 'agent' && decision.profileId && decision.agent && LIMIT_CONTINUE.agents.includes(decision.agent as (typeof LIMIT_CONTINUE.agents)[number])) {
       const agentName = CLI_MARK.names[decision.agent as keyof typeof CLI_MARK.names] ?? decision.agent;
       try {
-        const created = await this.d.create({
-          projectId: session.projectId, kind: decision.agent as SessionKind, profileId: decision.profileId,
-          title: LIMIT_CONTINUE_COPY.handoffTitle, permissionMode: 'ask',
-        });
-        try { this.d.linkChats?.(sessionId, created.id); } catch (e) { this.d.log(`limit continue ${sessionId}: link failed: ${e instanceof Error ? e.message : String(e)}`); }
-        await this.d.send(created.id, handoffBody(messages, now));
+        const created = await this.d.handOff(sessionId, { profileId: decision.profileId, kind: decision.agent as SessionKind, title: LIMIT_CONTINUE_COPY.handoffTitle });
+        await this.d.send(created.id, text);
         outcome = LIMIT_CONTINUE_COPY.handed(agentName);
         for (const title of notes) this.say(sessionId, title);
         this.say(sessionId, outcome, created.id);

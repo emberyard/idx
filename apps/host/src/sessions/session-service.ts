@@ -1479,7 +1479,7 @@ export class SessionService {
       this.addRow(id, { id: newId(), sessionId: id, role: 'system', ts: this.deps.now(), parts: [{ type: 'notice', kind: 'info', title: PASSING_RETRY.copy.carried }] });
       // Ahead of what was queued behind the failed turn: that goes when this one ends.
       this.noteAhead.add(id);
-      try { await this.send(id, { text }); } finally { this.noteAhead.delete(id); }
+      try { await this.sendAgain(id, text); } finally { this.noteAhead.delete(id); }
     },
     changed: (items) => { this.deps.broadcast('passingRetry.changed', { items }); this.deps.workChanged?.(); },
     gaveUp: (id) => this.returnHeld(id, SENDING.returned.exited),
@@ -1574,6 +1574,15 @@ export class SessionService {
     if (!ran) this.personNext.delete(id);
     else if (person) this.passing.reset(id); // IDX-1899: the person's own message ends a wait and starts the count again
     return sent;
+  }
+
+  /** A line the app sends by itself. When it repeats a message the CLI refused (`lineToSend`), that message's pictures go with it. */
+  sendAgain(id: string, text: string): Promise<{ messageId: string; saved?: false }> {
+    const last = this.store.listMessages(id, { limit: LIMIT_CARD.resume.tailRows })
+      .findLast((m) => m.role === 'user' && m.parentToolUseId === undefined && m.queued !== true && m.parts.some((p) => p.type === 'text'));
+    const prompt = last?.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n').trim();
+    const images = prompt && (text === prompt || text.startsWith(`${prompt}\n\n`)) ? last!.parts.flatMap((p) => (p.type === 'image' ? [p.path] : [])) : [];
+    return this.send(id, { text, ...(images.length > 0 ? { images } : {}) });
   }
 
   /** A hand-over's quoted conversation and pictures, kept in the database: a reload, an update or a send from the phone still carries it. */
