@@ -11534,7 +11534,7 @@ export const SEARCH = {
     debounceMs: 200,
     older: (n: number, capped: boolean): string => `${n}${capped ? '+' : ''} earlier ${n === 1 && !capped ? 'message matches' : 'messages match'}`,
     open: 'Show',
-    none: 'No whole-word match in earlier messages. Earlier tool output is not searched.',
+    none: 'No whole-word match in earlier messages. Earlier tool steps are not searched.',
     failed: 'Only what is on screen was searched.',
   },
   /**

@@ -17,6 +17,7 @@ import { ToolImages, ToolStep } from './ToolStep';
 import { FOLD_HEADER, FoldChevron, useFold } from '../ui/Fold';
 import { usageLine } from './usage';
 import { TurnFooter } from './TurnFooter';
+import { foundText } from './toolSteps';
 import { editedLines, thinkingLabel, workCounts, workVerbLine, workVerbs } from './workSummary';
 import { hidesThinking, OpenTurnContext, useDetailLevelInForce, useFoldDefault } from './detailLevel';
 import { useSimpler } from '../store/labs';
@@ -99,7 +100,7 @@ export function WorkRow({ item, now, metered = false, sessionId, ended = false }
   // ticket 1718: a closed work group renders none of its steps; find counts their results (and the agent's notes) from the stored entries and opens the group for a match.
   const rowRef = useRef<HTMLDivElement>(null);
   const rowShows = !(empty && item.live && !item.expected) && !(item.live && steps === 0 && (item.fileCount ?? counted) === 0 && !item.expected);
-  useFindHidden(rowRef, rowShows && !open && !empty, () => item.entries.map((e) => (e.kind === 'tool' ? e.call.output ?? '' : e.kind === 'note' ? e.text : '')).join('\n'), () => { if (!fold.open) fold.toggle(); });
+  useFindHidden(rowRef, rowShows && !open && !empty, () => item.entries.map((e) => (e.kind === 'tool' ? foundText(e.call) : e.kind === 'note' ? e.text : '')).join('\n'), () => { if (!fold.open) fold.toggle(); });
   // ticket 1656: thoughts listed beside the steps are counted apart, so "3 steps" is never over six rows.
   const thoughts = steps > 0 && !hidesThinking(level) ? item.entries.filter((e) => e.kind === 'thinking').length : 0;
   // ticket 149: a turn whose only work was thinking "Thought", not "Worked · 1 step".
