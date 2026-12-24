@@ -1,0 +1,96 @@
+# One design for Mac and iPhone
+
+The app is a quiet place to browse and talk. It never reports to the person using it.
+
+This is the standing design: new work moves towards it, and some of it is not built yet. Where an older design note disagrees, this one wins. Colours, sizes and type come from [design/design-language.md](design/design-language.md) and `packages/tokens`.
+
+## Seven rules
+
+1. **Browsing belongs to the person.** An agent never adds to, moves or resizes a list they browse.
+2. **One home per fact.** The full list is in the Inbox. Elsewhere: one mark on the chat's row, or one number.
+3. **The person goes to it.** Nothing opens, comes forward or takes the keyboard unless they acted.
+4. **No new way to interrupt.** Notification defaults stay.
+5. **A new place replaces an old one,** named in the same change.
+6. **One thing, one word, both devices.**
+7. **One layout.** The old path is deleted in the same change. Judge it full: 6 waiting, 7 finished, 40 chats.
+
+Removing a screen never removes stored data or a setting value, and what the screen showed stays reachable. A change that deletes a part also deletes or updates its tests.
+
+## Words
+
+| Word | Means | Stops being said |
+|---|---|---|
+| Project, Chat, Agent | folder, conversation, the AI | session, CLI (in sentences) |
+| Helper | anything a chat starts that is an agent | sub-agent, worker (CEO and Team Lead keep their names) |
+| Background task | a command left running | background job, shell, detached |
+| Inbox | the one queue page | Home, Work |
+| Needs you / Working / New reply | the only chat marks | |
+| To review | Inbox group for new replies | Ready for review |
+| Done / Skip | move on from a result | Good, Good next, Later (there) |
+| Later | hide until it replies or a time; "Show now" returns it | snooze, park, put away, "Archive" used for this |
+| Archive / Restore | finished with it | |
+| Stop | end what runs now | Stop chat, abort, kill |
+| Undo | put files back | Revert |
+| Copy | own copy of the project | worktree |
+| Scratch folder | | sandbox |
+| Account, Sign in, Limit | | profile, login, quota |
+| Terminal | the side panel | Shell |
+| Details, Files, Browser | the other panels | Changes, Reports, Opened, Agents, Work as panel names |
+| Helpers | a Details tab | Work tab |
+| Usage | limits and use | Activity |
+| Ask first, Plan only, Run without asking | modes shown; Allow edits, Auto, Don't ask under More | Edits only |
+| Search (Command K) / All chats | jump / browse | Past chats, Command palette |
+
+Every sentence: under 15 words, says what happened or what a button does. "Host", "idx.db" and "token" appear only in Diagnostics or behind "Copy details" (tokens also on Usage).
+
+## Kit
+
+Button: **secondary by default**, one primary per surface, quiet, danger; sizes 32 and 28 only. Segmented picks a value; Tabs switch a view. Empty state: one line, or a page (icon, title, one action). One limit row. One icon per idea: warn TriangleAlert, error CircleAlert, risk ShieldAlert, retry RotateCw, undo RotateCcw, new chat SquarePen, more Ellipsis. Focus ring for the keyboard only. No new cards, bars, badges or switches.
+
+## Mac
+
+**Left.** New chat, Search, projects and chats, a quiet foot with the Inbox number. No queues, buttons, progress or tips. The only "needs you" numbers: the Inbox button (and rail) and the Dock badge. The menu bar and Dock menu stay as outside doors. No number in the window title, Projects table, All chats, New chat, Command K, Quick entry, chat header or Details button.
+
+**Chat, top to bottom**
+
+1. Header: project / title / branch (and copy) on the left. On the right: the Chat | Terminal two-part switch, always visible (dimmed with the reason where a chat cannot use it), panel buttons, one ... menu. Kept because they have no other home: linked chats, the coordinator crumb and Back, the Antigravity settings chip, cost on a metered account, "Not sure" for a terminal chat without hooks, and "1 background task" while a terminal chat has one running. No status pill, jobs chip or time chip.
+2. Thread, in a reading column. Your message is a bubble; it is only ever marked "Queued" or "Not sent"; hover on a queued one: Send now, x.
+3. **A reply is at most three things:** one work line ("Worked 2m · 7 steps"; "1 failed" only if unfixed; "over" only when it ran well past what the agent expected; cost, model and the expectation on hover); the answer (code, tables, sent files); one result block: files, checks, **Undo this turn and Undo the undo on every turn with changes**, ship state and Commit, reports and pictures the chat made (also ones outside the project). A closed "2 things to remember" line at its foot opens the memory form. Hover: Copy, ... (Retry inside). A failure card replaces the result.
+4. **One live line** at the foot of the thread, for as long as anything is alive, idle or not: "1 background task · 4m · Open" (Stop is behind Open). Its hover holds the goal. It is the only running display.
+5. **One slot above the box, one winner:** (a) what the person just opened: side question, rewind, file question, shell first-use confirm, context review; (b) a request: question, approval, plan, worker ask, high-risk arrival, quiet-files question, a helper waiting; (c) a blocker with its one button: failed start, sign-in or setup, open in terminal, spend limit, plan limit, not sent; (d) "Next: <chat> · Open" after an answer, or the Done / Skip walk bar on a result; (e) one quiet line: coordinator digest, or "Idle 16h · Start fresh with notes". Whatever lost is one line on the winner, never dropped. Nothing opens a chat by itself. An approval never takes the keyboard.
+6. Message box: plus, model word, mic, send, context ring (the ring also holds plan limits). Near a plan limit the model word turns amber; hover names the window and what is left. A terminal or Antigravity chat shows that word in the header. Plus = Attach, Try several ways. Stash and editing notes stay with the box.
+7. Under the box, drafts only: project · branch.
+
+No facts card, changed-files chip, Go ahead / Not now, "another chat in this folder" or next-chat row in the thread. Where those facts live: branch in the header; changes, checks and made files in the result block; Commit for older uncommitted changes in Files; goal, time, cost and recap in Details Overview; helpers and their Stop in Details Helpers; context in the ring; "Start fresh with notes" in the menu; a remote machine's name beside the branch.
+
+**New chat:** heading, box, place line. No Recent list, ticket row or dimmed controls; typed-match suggestions stay. The place list has every known project (open, then recent), Add folder, No project; changing the place keeps words and picks. One model list (grouped by agent and account, effort at the foot). Terminal start: the same calm row. A used-up account shows in the slot before send.
+
+**Right.** Closed until the person opens it. Four panels: **Details** (Overview, Helpers, Context, Usage, Tools), **Files** (files, changes, reports, items opened from the chat), **Browser**, **Terminal**. An agent using the browser never opens it; its step has "Open browser".
+
+**Pages** (one header, one width, one search field)
+
+- **Inbox:** Needs you, To review, Working.
+- **All chats:** one newest-first list, chats started outside the app marked. Search reads message text. Filters All, Pinned, Archived. Opening never restores; Restore is a button.
+- **Projects:** a list and a project page (box, chats, one "Memory and rules" link). Archived projects folded at the foot. No Archive tab.
+- **Usage:** Limits first, then use, Time folded below.
+- **Memory:** what agents are told. No chat or output lists.
+- **Running on this Mac:** programs, with Stop. Opened from Command K and its Settings link, not the sidebar.
+- **Settings:** one short page list, every setting reachable; the rest of a page sits behind one "More settings" row.
+- **Search:** empty shows recent chats, projects and commands; typed text ends with "All results", which opens All chats.
+
+No Open now dialog (Close all and Archive finished stay in the project menu), no Guide, no Work mode or Needs you chip on All chats. Tiles, the "started elsewhere" dialog and New sandbox stay for now.
+
+## iPhone
+
+JavaScript changes only; nothing becomes newly readable or doable. The web phone app gets the shared words only.
+
+Tabs: **Chats, Inbox (number), Settings.** It opens on the tab used last, never on a chat.
+
+- **Chats:** search field always visible (chats and message text); Recent (8); Projects (first row "Chats" = no project; then name, branch, age; no counts, no amber). A chat row has its one mark; a Later fold at the foot. The New chat field with a mic stands at the foot of Chats and Inbox. A project: its chats newest first, then the field.
+- **Inbox:** Needs you (answer in place), To review, Working. Nothing else; empty says "Nothing needs you". Next in the answer sheet, or swipe Skip, passes one without answering. No Earlier, no agent filter.
+- **Chat:** title over project · agent · model, ...; thread; request on the box; one line (working + Stop, or Done / Skip); box. The title opens This chat; ... = Pin, Rename, Copy last answer, Later, Archive; plus = camera and library. Stop and Bring back stay. No Details sheet; its pictures and checks are in This chat.
+- **Answer sheet:** risk and chat, the whole ask, "Say what to do instead" with a mic, Deny, Allow, Next.
+- **New chat:** Cancel, box with the keyboard up, one line project · agent · model · mode. No project list.
+- **Settings:** Limits (every window), Mac (name, state, version, Forget), Voice, Look, the Nightly section, and the alert switches when alerts are set up. No row about missing alerts.
+
+The app never jumps into a chat by itself. No "Read only" notes. One connection line. One sheet header (title, Close). Command lists are system menus; long pickers stay sheets.
