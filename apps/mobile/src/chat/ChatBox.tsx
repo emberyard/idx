@@ -5,6 +5,7 @@ import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import { joinVoiceText } from '@idx/protocol/config-voice';
 import { PHONE_REMOTE } from '@idx/protocol/config';
 import { useDraft } from '../drafts';
+import { useApp } from '../store';
 import { sendHaptic } from '../haptic';
 import { sendMessage } from '../sender';
 import { useShotFocus } from '../shotFixture';
@@ -39,7 +40,7 @@ export const ChatBox = memo(function ChatBox({ id, conn, kind, online, working, 
 }) {
   const { c } = useTheme();
   const [text, setText] = useDraft(id);
-  const pictures = useHeldPictures();
+  const pictures = useHeldPictures({ key: id });
   const [adding, setAdding] = useState(false);
   /** Why the last Send was not taken. Gone with the next letter. */
   const [refused, setRefused] = useState<string | null>(null);
@@ -60,7 +61,8 @@ export const ChatBox = memo(function ChatBox({ id, conn, kind, online, working, 
   const type = useCallback((t: string) => { setText(t); setRefused(null); }, [setText]);
   const send = () => {
     const ready = pictures.items.filter((p) => p.status === 'ready');
-    if ((!text.trim() && ready.length === 0) || pictures.busy) return;
+    // A picture that failed would be left behind: the strip says which, and it is removed first.
+    if ((!text.trim() && ready.length === 0) || pictures.busy || pictures.failed) return;
     onError(null);
     const r = sendMessage(id, { text, pictures: ready.map((p) => ({ uri: p.uri })) });
     if (!r.ok) { setRefused(r.message || null); return; }
@@ -75,18 +77,26 @@ export const ChatBox = memo(function ChatBox({ id, conn, kind, online, working, 
   const macVoice = useMacVoice(() => conn.call('voice.status', {}));
   const typed = useRef(text);
   typed.current = text;
+  /** Another chat was opened on top of this one (it stays mounted underneath). */
+  const under = useApp((x) => x.route.name === 'chat' && x.route.id !== id);
   const voice = useVoiceNote({
     speech,
+    keep: id,
     call: (m, p, opts) => conn.call(m, p, opts),
     macReady: async () => {
       const r = await conn.call('voice.status', {});
       return r.ready ? { ready: true } : { ready: false, message: voiceStatusWords(r.reason) };
     },
-    onText: (said) => {
-      if (sendStraightAway() && !typed.current.trim() && online && sendMessage(id, { text: said }).ok) { sendHaptic(); return; }
+    onText: (said, left) => {
+      // Never sent by itself once this chat is not in front, or when a picture is attached (the words belong with it).
+      if (!left && !under && pictures.items.length === 0 && sendStraightAway() && !typed.current.trim() && online && sendMessage(id, { text: said }).ok) { sendHaptic(); return; }
       setText((cur) => joinVoiceText(cur, said));
     },
   });
+
+  const { finish } = voice;
+  // A note being recorded is finished into this chat's draft: its microphone is not on the screen any more.
+  useEffect(() => { if (under) finish(); }, [under, finish]);
 
   const picked = async (get: () => Promise<Parameters<typeof add>[0]>) => {
     try { const got = await get(); if (got.length > 0) void add(got); } catch (e) { pictures.setNotice(rpcReason(words(e)).text); }
@@ -108,7 +118,7 @@ export const ChatBox = memo(function ChatBox({ id, conn, kind, online, working, 
   return (
     <View ref={at} onLayout={measure} style={st.box}>
       <Composer compact onFocusChange={onTyping} autoFocus={autoFocus} value={text} onChangeText={type} placeholder={A.messagePlaceholder}
-        onSend={send} sendEnabled={(!!text.trim() || pictures.count > 0) && !pictures.busy} sendLabel={A.send} sendHint={online ? undefined : CN.offline}
+        onSend={send} sendEnabled={(!!text.trim() || pictures.count > 0) && !pictures.busy && !pictures.failed} sendLabel={A.send} sendHint={online ? undefined : CN.offline}
         working={working} stopping={stopping} onStop={onStop} optionsLabel={CN.options} onOptions={() => setAdding(true)} chips={NO_CHIPS}
         attachments={<AttachStrip items={pictures.items} notice={pictures.notice} onRemove={pictures.remove} />}
         micSlot={macVoice === false ? undefined : <VoiceMic v={voice} />}
