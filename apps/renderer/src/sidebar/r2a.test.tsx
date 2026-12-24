@@ -72,9 +72,9 @@ describe('UX-18: one stable tree, newest first', () => {
 describe('RM-22 / R2-20: a waiting chat is listed once', () => {
   it('design v5: it is in its project list once with the amber dot, and the project row shows no count', () => {
     renderWithIdx(<Sidebar />, { state: world({ ...base(), w: chat('w', 'Please answer', 1, { status: 'needs_you' }) }, { attention: [makeAttention({ sessionId: 'w', projectId: 'p1', kind: 'question', since: now })] }) });
-    // ticket 1768: once in its project list; the folded Next up line names the count, not the chat.
+    // ticket 1931: once, in its project list; the sidebar has no Needs you group.
     expect(screen.getAllByText('Please answer')).toHaveLength(1);
-    expect(within(screen.getByRole('region', { name: 'Next up' })).queryByText('Please answer')).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Next up' })).toBeNull();
     expect(rows()).toEqual(['w', 'a', 'b', 'c']);
     expect(document.querySelector('[data-chat-row="w"] [data-row-mark-kind="needs"]')).not.toBeNull();
     expect(document.querySelector('[data-project-row="p2"] [data-badge-tone]')).toBeNull();
@@ -129,14 +129,14 @@ describe('UX-59 / UX-60: the sidebar is two Tab stops (nav, then chats), moved w
     await user.keyboard('{End}');
     // ticket 1264: the last stop of the chat list is View all chats.
     expect(document.activeElement!.closest('[data-chat-row], [data-all-chats-line]')).not.toBeNull();
-    // The foot's three icons are ordinary Tab stops, after the chat list.
+    // The foot's icons (Inbox, Usage, Settings) are ordinary Tab stops, after the chat list.
     await user.tab();
     expect(screen.getByTestId('nav-inbox')).toHaveFocus();
     for (let i = 0; i < 2; i++) await user.tab();
     expect(screen.getByTestId('settings-button')).toHaveFocus();
     await user.tab();
     expect(screen.getByRole('button', { name: 'after' })).toHaveFocus();
-    for (let i = 0; i < 6; i++) await user.tab({ shift: true });
+    for (let i = 0; i < 4; i++) await user.tab({ shift: true });
     expect(document.activeElement!.closest('[data-chat-row], [data-all-chats-line]')).not.toBeNull();
   });
 

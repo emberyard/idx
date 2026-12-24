@@ -127,7 +127,7 @@ describe('IDX-746 P2 A. the current phone against the last releases\' Macs', () 
         expect(c.skipped.items).toBe(0);
         expect(mac.calls.length).toBeGreaterThan(5);
         c.stop();
-      });
+      }, 30_000); // every answer of a release, about 2 s alone; well over the 5 s default when the whole suite runs
 
       it('receives every event that release sent', async () => {
         const { c, mac } = await connect(snap);

@@ -23,7 +23,7 @@ describe('PHONE_WORDS', () => {
     for (const d of PHONE_WORDS.drop) expect(values.has(d), `"${d}" is a dropped word`).toBe(false);
   });
   it('reads the same words as the desktop: states, risk levels and the Needs you / Working / Failed / Done set', () => {
-    expect(PHONE_WORDS.state).toEqual({ needs_you: 'Needs you', running: 'Working', failed: 'Failed', done: 'Done', snoozed: 'Snoozed', new_reply: 'New reply' });
+    expect(PHONE_WORDS.state).toEqual({ needs_you: 'Needs you', running: 'Working', failed: 'Failed', done: 'Done', snoozed: 'Later', new_reply: 'New reply' });
     expect(CHAT_PILL.label.error).toBe('Failed');
     expect(BACKGROUND_WORK.stopped).toBe('Stopped');
     expect(CHAT_PILL.label.error).not.toBe(BACKGROUND_WORK.stopped);

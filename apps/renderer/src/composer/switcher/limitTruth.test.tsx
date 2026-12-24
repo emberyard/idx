@@ -4,7 +4,7 @@ import { LIMIT_CONTINUE_COPY, MODEL_SWITCHER } from '#config';
 import type { AccountUsage, Message, ModelInfo } from '../../host/rpc';
 import { makeMessage, makeProfile, makeProject, makeSession, textPart } from '../../test/fixtures';
 import { createFakeHost } from '../../test/fakeHost';
-import { openModelTray } from '../../test/modelTray';
+import { openModelTray, findModelWord, MODEL_WORD, openAccountList } from '../../test/modelTray';
 import { renderWithIdx } from '../../test/render';
 import { chatReach } from '../../accounts/limit';
 import { useAccountMeta } from '../../accounts/meta';
@@ -69,12 +69,8 @@ describe('C: a row never shows room the limit bar denies', () => {
     } as never;
     const models: ModelInfo[] = [{ value: 'opus', displayName: 'Opus', description: '' } as ModelInfo];
     const { user } = renderWithIdx(<Composer />, { client: createFakeHost({ 'account.models': () => ({ models, source: 'cli' }), 'session.models': () => models } as never), state });
-    // ticket 1707: the limit state is a figure in the folder row above the box, in the one limit colour; the Account word's menu marks the account in use.
-    const chip = await screen.findByRole('button', { name: /^Account: Personal/ });
-    await vi.waitFor(() => expect(document.querySelector('[data-figure="plan"]')).toHaveAttribute('data-tone', 'reached'));
-    expect(document.querySelector('[data-figure="plan"]')!.className).toContain('text-danger-text');
-    await user.click(chip);
-    const menu = await screen.findByRole('radiogroup', { name: C.account.menuLabel });
+    // ticket 1944: the figure row under a started chat is gone (the limit bar above the box says reached); the account row at the foot of the list says it too.
+    const menu = await openAccountList(user);
     const mine = within(menu).getByRole('radio', { name: /^Personal/ });
     expect(mine).toHaveAttribute('data-in-use');
     const left = mine.querySelector('[data-account-left]')!;
@@ -168,15 +164,14 @@ describe('E: the account control names the account when the agent has several', 
   }) as never;
   it('"Opus · Work" with two Claude accounts', async () => {
     renderWithIdx(<Composer />, { client: client(), state: chat([personal, work], 'work') });
-    const chip = await screen.findByRole('button', { name: 'Model: Opus' });
-    expect(chip.querySelector('[data-picker-account]')).toBeNull();
-    const account = await screen.findByRole('button', { name: /^Account: Work/ });
-    expect(account.querySelector('[data-picker-label]')!.textContent).toBe('Work');
-    expect(account.querySelector('[data-picker-label]')!.className).toContain('truncate');
+    const chip = await findModelWord('Opus');
+    const account = chip.querySelector('[data-picker-account]')!;
+    expect(account.textContent).toBe('Work'); // ticket 1953: on the one word, when it is not the usual account
+    expect(account.className).toContain('truncate');
   });
   it('no account on the chip with one Claude account, even beside a Gemini and two Antigravity accounts', async () => {
     renderWithIdx(<Composer />, { client: client(), state: chat([personal, gem, agyA, agyB], 'personal') });
-    const chip = await screen.findByRole('button', { name: 'Model: Opus' });
+    const chip = await findModelWord('Opus');
     expect(chip.querySelector('[data-picker-account]')).toBeNull();
   });
 });

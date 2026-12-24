@@ -3,7 +3,7 @@ import { screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { createFakeHost } from '../test/fakeHost';
 import { makeProfile, makeProject, makeSession } from '../test/fixtures';
-import { openModelTray, pickAgent, trayRows } from '../test/modelTray';
+import { openModelTray, pickAgent, trayRows, findModelWord } from '../test/modelTray';
 import { renderWithIdx } from '../test/render';
 import { Composer } from './Composer';
 import { modelLabel } from './models';
@@ -41,18 +41,18 @@ describe('ticket 166: chip matrix (draft vs started x Claude vs Gemini)', () => 
         const accountLabel = agent === 'claude' ? 'Claude' : 'Gemini';
         it('shows the real model, mode and agent, never blank', async () => {
           render(agent, phase);
-          const chip = await screen.findByRole('button', { name: `Model: ${modelLabel}` });
+          const chip = await findModelWord(modelLabel);
           expect(chip).toBeEnabled();
           expect(screen.getByRole('button', { name: `Mode: ${permissionModeInfo('plan').label}` })).toBeEnabled();
           // v5: the agent is the mark on the one model chip; a started chat's is marked fixed (another agent continues it from the panel).
           expect(chip).toHaveAttribute('data-cli', agent);
-          expect(chip.getAttribute('aria-description')).toContain(accountLabel);
+          expect(chip.getAttribute('aria-label')).toContain(accountLabel);
           if (phase === 'draft') expect(chip).not.toHaveAttribute('data-locked'); else expect(chip).toHaveAttribute('data-locked', 'true');
           expect(chip.querySelector('[data-picker-label]')!.textContent).toBe(modelLabel);
         });
         it('the model chip opens the panel in both; the agent changes before the first send, and in a started chat says why not', async () => {
           const { user } = render(agent, phase);
-          const chip = await screen.findByRole('button', { name: `Model: ${modelLabel}` });
+          const chip = await findModelWord(modelLabel);
           await user.click(chip);
           expect(await screen.findByRole('dialog', { name: MODEL_SWITCHER.copy.label })).toBeInTheDocument();
           if (phase !== 'draft') expect(chip.getAttribute('aria-description')).toContain('Fixed for this chat');
@@ -63,7 +63,7 @@ describe('ticket 166: chip matrix (draft vs started x Claude vs Gemini)', () => 
 
   it('in a draft, switching agent swaps the model list at once and drops the other agent\'s model', async () => {
     const { user, store } = render('claude', 'draft');
-    await screen.findByRole('button', { name: 'Model: Fam B 4.6' });
+    await findModelWord('Fam B 4.6');
     await pickAgent(user, /^Gem/);
     expect(store.getState().draft.profileId).toBe('gem');
     expect([null, 'auto']).toContain(store.getState().draft.model); // the agent's own Default (ticket 1707: null until its list loads); no Claude alias reaches Gemini
@@ -93,17 +93,17 @@ describe('ticket 176: a started chat\'s model chip is the chat\'s own, never a r
   for (const loaded of [true, false]) {
     it(`Gemini chat on Auto (no model of its own), list ${loaded ? 'loaded' : 'not loaded'}: chip says Auto, not "${claudeRemembered}"`, async () => {
       started('gemini', undefined, loaded);
-      expect(await screen.findByRole('button', { name: 'Model: list not read yet' })).toBeInTheDocument();
+      expect(await findModelWord('list not read yet')).toBeInTheDocument();
       expect(screen.queryByRole('button', { name: /sonnet/i })).toBeNull();
     });
   }
   it('Gemini chat with an explicit model shows its friendly name', async () => {
     started('gemini', `${B}-3.8-flash`, true);
-    expect(await screen.findByRole('button', { name: 'Model: Gemini 3.8 Flash' })).toBeInTheDocument();
+    expect(await findModelWord('Gemini 3.8 Flash')).toBeInTheDocument();
   });
   it('Claude chat with no model of its own shows the default row, not the draft', async () => {
     started('claude', undefined, true);
-    expect(await screen.findByRole('button', { name: 'Model: Fam A 5.5' })).toBeInTheDocument();
+    expect(await findModelWord('Fam A 5.5')).toBeInTheDocument();
   });
   it('mode chip shows the chat\'s real mode (Full access = Bypass), not the draft\'s', async () => {
     started('gemini', undefined, true);

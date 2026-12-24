@@ -111,7 +111,7 @@ describe('IDX-920 past chats service', () => {
     expect(String(r.text)).toContain(RECALL.quote.close);
     expect(String(r.text).length).toBeLessThan(RECALL.read.maxChars + 400);
     // The reading chat shows one quiet line naming what it read and from where.
-    expect(notes.at(-1)).toEqual({ sessionId: 'caller', line: expect.stringMatching(/^Read past chat ".+" · Claude Code · ops · \d{4}-/) });
+    expect(notes.at(-1)).toEqual({ sessionId: 'caller', line: expect.stringMatching(/^Read past chat ".+" · Claude · ops · \d{4}-/) });
   });
 
   it('read tool: a per-chat budget, then a plain refusal; tools off says where to turn them on', async () => {

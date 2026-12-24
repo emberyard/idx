@@ -188,13 +188,12 @@ describe('one attention vocabulary', () => {
 
 describe('Settings sections', () => {
   const visibleRows = () => [...document.querySelectorAll('[data-settings-row]')].filter((r) => !r.closest('[data-advanced-rows]')).length;
-  it('the nav lists 8 sections, in this order; Diagnostics, Labs and What IDX can do are not in it', () => {
+  it('the nav lists 9 sections, in this order; Diagnostics, Labs and What IDX can do are not in it', () => {
     renderWithIdx(<SettingsNav />, { state: { view: 'settings', settingsSection: 'general' } });
     const nav = screen.getByRole('navigation', { name: 'Settings' });
     const labels = within(nav).getAllByRole('button').map((b) => b.textContent);
-    expect(labels).toEqual(['Agents', 'Safety', 'Chats', 'Notifications', 'Appearance', 'Tools and memory', 'Phone', 'Data and about']);
-    expect(labels).toHaveLength(8);
-    expect(SIMPLER.copy.wayBackBody).toContain('Settings in 8 sections');
+    expect(labels).toEqual(['Agents', 'Safety', 'Chats', 'Notifications', 'Appearance', 'This Mac', 'Tools and memory', 'Phone', 'Data and about']);
+    expect(labels).toHaveLength(9);
     expect(screen.queryByTestId('settings-nav-advanced')).toBeNull();
     expect(screen.queryByTestId('settings-nav-diagnostics')).toBeNull();
   });

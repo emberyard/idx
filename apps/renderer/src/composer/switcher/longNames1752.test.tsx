@@ -8,6 +8,7 @@ import { renderWithIdx } from '../../test/render';
 import { sanitizePrefs, usePrefs } from '../../theme/prefs';
 import { Composer } from '../Composer';
 import { namedProvider, splitByProvider, type PickRow } from './switcherModel';
+import { MODEL_WORD } from '../../test/modelTray';
 
 /** Ticket 1752: the model picker never cuts a name in the middle, and a provider is one heading, not a prefix on every row. */
 const C = MODEL_SWITCHER.copy;
@@ -23,7 +24,7 @@ beforeEach(() => usePrefs.setState(sanitizePrefs({})));
 describe('ticket 1752 model names in the picker', () => {
   it('a long name is in the row whole, never cut in the middle, and the provider is a heading shown once', async () => {
     const { user } = renderWithIdx(<Composer />, { client: host, state: state() });
-    await user.click(await screen.findByRole('button', { name: /^Model: / }));
+    await user.click(await screen.findByRole('button', { name: MODEL_WORD }));
     const tray = await screen.findByRole('dialog', { name: C.label });
     await user.click(screen.getByTestId('model-show-all'));
     const titles = Array.from(tray.querySelectorAll('[data-option-title]')).map((t) => t.textContent);

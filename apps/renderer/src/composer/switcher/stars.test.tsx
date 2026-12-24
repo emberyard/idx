@@ -8,6 +8,7 @@ import { renderWithIdx } from '../../test/render';
 import { sanitizePrefs, usePrefs } from '../../theme/prefs';
 import { Composer } from '../Composer';
 import { migratedStars, toggledStars } from './stars';
+import { MODEL_WORD } from '../../test/modelTray';
 
 /** Ticket 1698: a star belongs to its CLI. Invented model names. */
 const C = MODEL_SWITCHER.copy;
@@ -27,7 +28,7 @@ const host = () => createFakeHost({
 const base = { activeProjectId: 'p1', projects: { p1: makeProject({ id: 'p1', path: '/work/idx' }) }, profiles };
 const startedOn = (profileId: string, model: string) => (chatAccount = profileId, { ...base, activeSessionByProject: { p1: 's1' }, sessions: { s1: makeSession({ id: 's1', projectId: 'p1', model, profileId, kind: (profileId === 'oc' ? 'opencode' : 'claude') as never }) } }) as never;
 const draftOn = (profileId: string, model: string) => (chatAccount = profileId, { ...base, activeSessionByProject: { p1: null }, draft: { model, mode: 'ask' as const, profileId } }) as never;
-const openTray = async (user: { click: (e: Element) => Promise<void> }) => { await user.click(await screen.findByRole('button', { name: /^Model: / })); return screen.findByRole('dialog', { name: C.label }); };
+const openTray = async (user: { click: (e: Element) => Promise<void> }) => { await user.click(await screen.findByRole('button', { name: MODEL_WORD })); return screen.findByRole('dialog', { name: C.label }); };
 const names = (tray: HTMLElement, group: string) => within(within(tray).getByRole('group', { name: group })).getAllByRole('option').map((o) => o.textContent ?? '');
 
 beforeEach(() => { usePrefs.setState(sanitizePrefs({})); chatAccount = 'personal'; });

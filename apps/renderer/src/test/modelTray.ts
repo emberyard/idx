@@ -1,16 +1,26 @@
 import { MODEL_SWITCHER } from '#config';
-import { screen, within } from '@testing-library/react';
+import { COMPOSER_PICKERS } from '@idx/protocol/config-pickers';
+import { screen, waitFor, within } from '@testing-library/react';
 import type { UserEvent } from '@testing-library/user-event';
+import { expect } from 'vitest';
 
-/**
- * v5: opens the one model picker from the model chip (a floating panel anchored to it) and shows every row of the agent in front ("All <agent> models").
- * The agent half of the chip is gone: an `Agent: …` chip name now opens the same panel from the model chip.
- */
-export async function openModelTray(user: UserEvent, chip: string | RegExp = /^Model: /): Promise<HTMLElement> {
+/** ticket 1707, 1953: the message box names agent, account, model and effort in ONE word; this is its accessible name. */
+export const MODEL_WORD = /^Agent, account, model and effort: /;
+
+/** The one model word once it names `name` (its visible model label; an unread list reads "Model" and says why in its name). */
+export async function findModelWord(name: string): Promise<HTMLElement> {
+  const unread = name === COMPOSER_PICKERS.copy.modelUnreadName;
+  const word = await screen.findByRole('button', { name: MODEL_WORD });
+  await waitFor(() => expect(word.querySelector('[data-picker-label]')!.textContent).toBe(unread ? COMPOSER_PICKERS.copy.modelUnreadWord : name));
+  if (unread) expect(word.getAttribute('aria-label')).toContain(name);
+  return word;
+}
+
+/** Opens the one model list from the model word and shows every row of the agents listed ("All <agent> models"). `chip` "Model: X": the word names X first. */
+export async function openModelTray(user: UserEvent, chip?: string | RegExp): Promise<HTMLElement> {
   if (!screen.queryByRole('dialog', { name: MODEL_SWITCHER.copy.label })) {
-    const agentChip = typeof chip === 'string' ? chip.startsWith('Agent:') : chip.source.startsWith('^Agent');
-    const wanted = agentChip ? /^Model: / : chip;
-    await user.click(await screen.findByRole('button', { name: wanted }));
+    const word = typeof chip === 'string' && chip.startsWith('Model: ') ? await findModelWord(chip.slice('Model: '.length)) : await screen.findByRole('button', { name: MODEL_WORD });
+    await user.click(word);
   }
   const tray = await screen.findByRole('dialog', { name: MODEL_SWITCHER.copy.label });
   // ticket 1573: every agent group with a long list has its own "All N models" in its heading.
@@ -18,20 +28,21 @@ export async function openModelTray(user: UserEvent, chip: string | RegExp = /^M
   return tray;
 }
 
+/** ticket 1953: the accounts of the agent in front sit behind the "Account: …" row at the foot of the model list. */
+export async function openAccountList(user: UserEvent): Promise<HTMLElement> {
+  if (!screen.queryByRole('dialog', { name: MODEL_SWITCHER.copy.label })) await user.click(await screen.findByRole('button', { name: MODEL_WORD }));
+  await user.click(await screen.findByRole('button', { name: /^Account: / }));
+  return screen.findByRole('radiogroup', { name: MODEL_SWITCHER.copy.account.menuLabel });
+}
+
 /** The model rows of an open tray, as drawn (each row's whole text). */
 export const trayRows = (tray: HTMLElement): HTMLElement[] => within(tray).queryAllByRole('option');
 export const trayRow = (tray: HTMLElement, name: string | RegExp): HTMLElement => within(tray).getByRole('option', { name: typeof name === 'string' ? new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`) : name });
 
-/**
- * Picks the harness named like `name` (ticket 1707: the Harness picker is its own word; the Model picker lists one harness). A started chat
- * keeps its harness, so it falls back to the model list's group of that name (a search there still reaches every harness).
- */
+/** Ticket 1953: a new chat lists every agent in the one list; picking a model of another agent's group moves the draft there. */
 export async function pickAgent(user: UserEvent, name: RegExp): Promise<void> {
-  const open = screen.queryByRole('dialog', { name: MODEL_SWITCHER.copy.label });
-  if (open) await user.keyboard('{Escape}');
-  await user.click(await screen.findByRole('button', { name: /^Agent: / }));
-  const picker = await screen.findByRole('dialog', { name: 'Agent' });
-  const row = within(picker).queryAllByRole('radio').find((r) => r.hasAttribute('data-harness-row') && name.test((r.textContent ?? '').trim()));
-  if (!row) throw new Error(`no harness named ${name} in the Harness picker`);
-  await user.click(row);
+  const tray = await openModelTray(user);
+  const group = await within(tray).findByRole('group', { name });
+  await user.click(within(group).getAllByRole('option')[0]!);
+  await user.keyboard('{Escape}');
 }

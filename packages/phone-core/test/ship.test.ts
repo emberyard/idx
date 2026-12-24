@@ -77,8 +77,8 @@ describe('transcript lines', () => {
     expect(reviewCommentsOf(m)).toMatchObject({ label: 'Review comments (1)' });
     expect(reviewCommentsOf({ parts: [{ type: 'text', text: 'x' }] } as never)).toBeNull();
   });
-  it('an agent note is the muted "Told the agent: n files reverted" line', () => {
+  it('an agent note is the muted "Told the agent: n files undone" line', () => {
     const note = 'Note from IDX: ... src/a.ts: whole file put back to before turn 2. src/b.ts: change 2 of 3 put back (lines 4-9).';
-    expect(agentNoteOf({ parts: [{ type: 'agent_note', text: note }] } as never)).toEqual({ label: 'Told the agent: 2 files reverted', note });
+    expect(agentNoteOf({ parts: [{ type: 'agent_note', text: note }] } as never)).toEqual({ label: 'Told the agent: 2 files undone', note });
   });
 });

@@ -129,9 +129,9 @@ describe('permission mode picker (IDX-12)', () => {
   it('arrow keys move the row and Enter picks it; Approve for me is not a mode row', async () => {
     const { user, client, store } = renderWithIdx(<ModePicker />, { state: state() });
     await user.click(screen.getByRole('button', { name: 'Mode: Ask first' }));
-    await user.keyboard('{ArrowDown}{Enter}');
-    expect(client.calls.at(-1)).toEqual({ method: 'session.setMode', params: { sessionId: 's1', mode: 'accept-edits' } });
-    await user.click(screen.getByRole('button', { name: 'Mode: Edits only' }));
+    await user.keyboard('{ArrowDown}{Enter}'); // ticket 1953: Ask first, Plan only, Run without asking; the rest under More
+    expect(client.calls.at(-1)).toEqual({ method: 'session.setMode', params: { sessionId: 's1', mode: 'plan' } });
+    await user.click(screen.getByRole('button', { name: 'Mode: Plan only' }));
     expect(screen.queryByRole('menuitem', { name: /Approve for me/ })).toBeNull();
     expect(screen.queryAllByRole('menuitem').some((row) => row.textContent?.includes('Approve for me'))).toBe(false);
     expect(store.getState().view).not.toBe('settings');
@@ -181,12 +181,12 @@ describe('Cursor permission mode picker (IDX-562)', () => {
   it('offers Run without asking, Edits only and Auto (Smart Auto, ticket 711) next to Ask and Plan, and shows Don\'t ask dimmed with the reason', async () => {
     const { user } = renderWithIdx(<ModePicker />, { state: cursorState() });
     await user.click(screen.getByRole('button', { name: 'Mode: Ask first' }));
-    const items = screen.getAllByRole('menuitemcheckbox');
-    const live = items.filter((i) => i.getAttribute('aria-disabled') !== 'true').map((i) => i.textContent ?? '');
-    for (const label of ['Ask first', 'Edits only', 'Plan only', 'Run without asking']) expect(live.some((t) => t.startsWith(label))).toBe(true);
+    const main = screen.getAllByRole('menuitemcheckbox').map((i) => i.textContent ?? '');
+    for (const label of ['Ask first', 'Plan only', 'Run without asking']) expect(main.some((t) => t.startsWith(label))).toBe(true);
     const dimmed = screen.getAllByRole('menuitem').filter((i) => i.getAttribute('aria-disabled') === 'true');
     expect(dimmed.map((i) => i.textContent ?? '')).toEqual([expect.stringMatching(/^Don't ask.*no deny-unless-allowed/)]);
     await user.click(screen.getByRole('menuitem', { name: MODE_MENU.more }));
+    expect(screen.getByRole('menuitemcheckbox', { name: /^Allow edits/ })).toBeInTheDocument();
     expect(screen.getByRole('menuitemcheckbox', { name: /^Auto/ }).textContent ?? '').toContain(CURSOR_CLI.modeCopy.auto);
   });
 });
@@ -205,10 +205,12 @@ describe('ticket 711: every agent lists all six modes, a missing one dimmed with
     const { user } = renderWithIdx(<ModePicker />, { state: agentState('gemini', ['default', 'autoEdit', 'yolo', 'plan']) });
     await user.click(screen.getByRole('button', { name: 'Mode: Ask first' }));
     const live = screen.getAllByRole('menuitemcheckbox').filter((i) => i.getAttribute('aria-disabled') !== 'true').map((i) => i.textContent ?? '');
-    expect(live.map((t) => ['Ask first', 'Edits only', 'Plan only', 'Run without asking'].find((l) => t.startsWith(l)))).toEqual(['Ask first', 'Edits only', 'Plan only', 'Run without asking']);
+    expect(live.map((t) => ['Ask first', 'Plan only', 'Run without asking'].find((l) => t.startsWith(l)))).toEqual(['Ask first', 'Plan only', 'Run without asking']);
     expect(live[0]).toContain("Gemini's default mode");
     const dimmed = screen.getAllByRole('menuitem').filter((i) => i.getAttribute('aria-disabled') === 'true').map((i) => i.textContent ?? '');
     expect(dimmed).toEqual([`Auto${GEMINI_UNAVAILABLE_MODES.auto}`, `Don't ask${GEMINI_UNAVAILABLE_MODES['dont-ask']}`]);
+    await user.click(screen.getByRole('menuitem', { name: MODE_MENU.more })); // ticket 1953: the fourth is under More
+    expect(screen.getByRole('menuitemcheckbox', { name: /^Allow edits/ })).not.toHaveAttribute('aria-disabled');
   });
   it('Grok: Don\'t ask dimmed (terminal only), Auto live with the caution tag', async () => {
     const { user } = renderWithIdx(<ModePicker />, { state: agentState('grok', null) });
@@ -237,12 +239,13 @@ describe('IDX-734: Antigravity (agy) terminal chats have a Mode menu', () => {
     const { user } = renderWithIdx(<ModePicker />, { state: agyState() });
     await user.click(screen.getByRole('button', { name: 'Mode: Ask first' }));
     const top = screen.getAllByRole('menuitemcheckbox').filter((i) => i.getAttribute('aria-disabled') !== 'true').map((i) => i.textContent ?? '');
-    expect(top.map((t) => ['Ask first', 'Edits only', 'Plan only', 'Run without asking'].find((l) => t.startsWith(l)))).toEqual(['Ask first', 'Edits only', 'Plan only', 'Run without asking']);
+    expect(top.map((t) => ['Ask first', 'Plan only', 'Run without asking'].find((l) => t.startsWith(l)))).toEqual(['Ask first', 'Plan only', 'Run without asking']);
     expect(top[0]).toContain(AGY_MODE_COPY.ask);
     expect(screen.getAllByRole('menuitem').filter((i) => i.getAttribute('aria-disabled') === 'true').map((i) => i.textContent ?? ''))
       .toEqual([`Don't ask${AGY_UNAVAILABLE_MODES['dont-ask']}`]);
     expect(screen.getByText(AGY_MODES.appliesNext)).toBeInTheDocument();
     await user.click(screen.getByRole('menuitem', { name: MODE_MENU.more }));
+    expect(screen.getByRole('menuitemcheckbox', { name: /^Allow edits/ })).toBeInTheDocument();
     const auto = screen.getByRole('menuitemcheckbox', { name: /^Auto/ }).textContent ?? '';
     expect(auto).toContain(MODE_RISK.cautionTag);
     expect(auto).toContain(AGY_MODES.autoTag);

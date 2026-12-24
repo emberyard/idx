@@ -66,7 +66,7 @@ describe('resultDetail (IDX-746 P7)', () => {
 
   it('sorts the reply\'s own sentences into happened / why / not done and keeps the closing question apart', () => {
     const d = resultDetail(reply);
-    expect(d.notDone).toEqual(['Not done: the OG image still uses the old crop.']);
+    expect(d.notDone).toEqual(['the OG image still uses the old crop.']);
     expect(d.why).toEqual(['It now uses a focal point at 50% / 28% because faces were cut off on phones.']);
     expect(d.happened).toEqual(['The hero used object-fit: cover with a centre focus.', 'Added a test that loads three widths.']);
     expect(d.question).toBe('Should I change the OG image too?');
