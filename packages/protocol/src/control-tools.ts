@@ -128,7 +128,7 @@ export const CONTROL_TOOLS: readonly ControlTool[] = [
     path: z.string().min(1).max(FILES.tools.pathMax).describe('A file, relative to the project folder.'),
     maxChars: z.number().int().min(1).max(FILES.tools.readMaxChars).optional().describe(`Most characters to return (default ${FILES.tools.readDefaultChars}, at most ${FILES.tools.readMaxChars}).`),
   }),
-  t('idx_file_reveal', 'read', 'read', true, 'Show a file in the Files panel', 'Open the Files panel of a project on the Mac with its tree opened down to this file or folder and its row marked, so the person sees what you mean. Shows only: nothing is opened, changed or sent, and the window stays where it is when the app is not running.', {
+  t('idx_file_reveal', 'read', 'read', true, 'Offer a file to open', 'Offer this file or folder to the person, so they can see what you mean. Nothing opens or changes until they click; the answer says where they can.', {
     projectId: projectId.optional().describe("A project id. Empty means this chat's project."),
     path: z.string().min(1).max(FILES.tools.pathMax).describe('A file or folder, relative to the project folder.'),
   }),
