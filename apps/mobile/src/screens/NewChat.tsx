@@ -24,7 +24,7 @@ import { VoiceMic, VoiceNotice, VoiceRow } from '../chat/VoiceNote';
 import { loadSpeech, useMacVoice, useVoiceNote } from '../chat/voice';
 import { setDraft, useDraft } from '../drafts';
 import { sendHaptic } from '../haptic';
-import { Bubble, Chevron, Icon, MenuSheet, NavBar, Press, SearchField, T, TextButton, WorkLine, type MenuItem } from '../kit';
+import { Bubble, MenuSheet, NavBar, Press, SearchField, T, TextButton, WorkLine, type MenuItem } from '../kit';
 import { takeRecord } from '../newChatOpen';
 import { newChatPrefs, rememberNewChat, type NewChatPrefs } from '../newChatPrefs';
 import { useProbe } from '../probe';
@@ -49,8 +49,6 @@ const W = PHONE_WORK.copy.start;
 const DRAFT = PHONE_CONNECTION.drafts.newChatKey;
 /** More projects than this and the picker gets a search field. */
 const SEARCH_ABOVE = 12;
-/** The projects one tap away. */
-const RECENT = 3;
 /** From this text size up the line above the box takes a second line instead of cutting its words. */
 const WRAP_SCALE = 1.3;
 
@@ -122,8 +120,8 @@ async function startChat(conn: Connection, o: Order, words: Going, taken: () => 
 }
 
 /**
- * New chat: the box with the keyboard up, one line above it that says where it goes (project, agent, model, mode: each word opens its choice), and the projects used
- * last. Nothing is made until Send. On Send the message stands as a bubble in the same frame, and the chat takes the page's place when the Mac has made it.
+ * New chat: the box with the keyboard up and one line above it that says where it goes (project, agent, model, mode: each word opens its choice).
+ * Nothing is made until Send. On Send the message stands as a bubble in the same frame, and the chat takes the page's place when the Mac has made it.
  * It opens on what was used last. `record` (the mic on the list) opens it already recording.
  */
 export function NewChatScreen({ conn, projectId: initialProject, autoFocus = true }: { conn: Connection; projectId?: string | undefined; /** Opens with the keyboard up. */ autoFocus?: boolean }) {
@@ -211,13 +209,6 @@ export function NewChatScreen({ conn, projectId: initialProject, autoFocus = tru
     ...((models?.length ?? 0) > 0 || model ? [{ id: 'model' as const, label: modelLabel, a11y: `${V.model}: ${providerMarkFor(agent, model)?.label ?? modelLabel}`, gives: true }] : []),
     { id: 'mode', label: modeLabel, a11y: `${A.mode}: ${modeLabel}` },
   ];
-  // The projects used last; the one in use is always among them.
-  const recent = useMemo(() => {
-    const top = choices.filter((p) => !p.quick).slice(0, RECENT);
-    const mine = choices.find((p) => p.id === pid && !p.quick);
-    return mine && !top.includes(mine) ? [mine, ...top.slice(0, RECENT - 1)] : top;
-  }, [choices, pid]);
-
   // The rows of a picker are made only while it is open.
   const searching = open === 'project' && choices.length > SEARCH_ABOVE;
   const needle = searching ? query.trim().toLowerCase() : '';
@@ -255,20 +246,6 @@ export function NewChatScreen({ conn, projectId: initialProject, autoFocus = tru
           {/* Said before anything is typed, and here only: why it cannot start yet. */}
           {online ? null : <T style={[TYPE.secondary, st.note, { color: c['ink-2'] }]} testID="start-why">{PHONE_INBOX.newChat.offline}</T>}
           {agents.length === 0 ? <T style={[TYPE.secondary, st.note, { color: c['ink-2'] }]}>{A.noAgents}</T> : null}
-          {recent.map((p) => (
-            <Press key={p.id} onPress={() => setProjectId(p.id)} testID={`recent-${p.id}`} label={p.name} role="radio" state={{ selected: p.id === pid }} hitSlop={0} style={st.project}>
-              <Icon name="folder" color={p.id === pid ? c['foreground-strong'] : c['ink-3']} size={SPACE.lg + SPACE.xs / 2} />
-              <T style={[TYPE.rowTitle, s.grow, { color: p.id === pid ? c['foreground-strong'] : c['ink-2'] }]} numberOfLines={1} cutOk>{p.name}</T>
-              {p.id === pid ? <Icon name="check" color={c['foreground-strong']} size={SPACE.lg} /> : null}
-            </Press>
-          ))}
-          {choices.length > 0 ? (
-            <Press onPress={() => pick('project')} testID="project-picker" label={W.allProjects} hitSlop={0} style={st.project}>
-              <Icon name="folder" color={c['ink-3']} size={SPACE.lg + SPACE.xs / 2} />
-              <T style={[TYPE.rowTitle, s.grow, { color: c['ink-2'] }]} numberOfLines={1}>{W.allProjects}</T>
-              <Chevron color={c['ink-3']} dir="right" size={SPACE.md} />
-            </Press>
-          ) : null}
         </ScrollView>
       )}
       {going ? null : (
@@ -361,9 +338,8 @@ function StartBox({ conn, agent, ready, starting, error, record, autoFocus, onSt
 }
 
 const st = StyleSheet.create({
-  /** The projects sit right above the line and the box, under the thumb. */
+  /** Why it cannot start stands right above the line and the box. */
   page: { flexGrow: 1, justifyContent: 'flex-end', paddingTop: SPACE.md, paddingBottom: SPACE.xs },
-  project: { flexDirection: 'row', alignItems: 'center', gap: SPACE.md, minHeight: HIT, paddingHorizontal: SPACE.lg },
   /** Where the chat puts his first message, so nothing jumps when the chat takes this page's place. */
   thread: { paddingHorizontal: SPACE.lg, paddingTop: SPACE.xl + SPACE.xs, gap: SPACE.md },
   sent: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', gap: SPACE.xs },

@@ -46,6 +46,8 @@ export const SF_SYMBOL = {
   qr: 'qrcode.viewfinder',
   keyboard: 'keyboard',
   later: 'clock',
+  /** Ticket 1947: Skip passes a waiting chat over; the clock is Later's. */
+  skip: 'forward.end',
   archive: 'archivebox',
   /** IDX-1592: the chat menu's Pin and Rename. */
   pin: 'pin',

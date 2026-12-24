@@ -49,6 +49,8 @@ jest.mock('expo-secure-store', () => ({
   deleteItemAsync: jest.fn(async () => undefined),
 }));
 
+import { openAnswer } from '../src/answer';
+import { AnswerSheet } from '../src/chat/AnswerSheet';
 import { Approval } from '../src/chat/Approval';
 import { allowSentHaptic, denyHaptic, holdCancelHaptic, tapHaptic } from '../src/haptic';
 import { bindAllowSender, pendingAllows, resetPendingAllows, useArmedAction } from '../src/safeAllow';
@@ -149,22 +151,18 @@ describe('approval answers', () => {
     expect(screen.getByTestId('deny').props.accessibilityState.disabled).toBe(false);
   });
 
-  it('trims a deny note and sends the default sentence when the note is blank', async () => {
+  it('"Say what to do instead": Allow waits while words are there, and Deny takes them', async () => {
     useApp.setState({ conn: 'online' });
     const { conn, calls } = connOf();
-    await view(<Approval p={perm()} sessionId="s" conn={conn} />);
-    await fireEvent(screen.getByTestId('deny'), 'longPress');
-    await fireEvent.changeText(screen.getByTestId('deny-note-field'), '  stop the crop  ');
-    await act(async () => { await fireEvent.press(screen.getByTestId('deny-note-send')); });
-    const note = calls.filter(([m]) => m === 'session.answerPermission').at(-1)?.[1] as { message?: string; decision?: string };
-    expect(note.decision).toBe('deny');
-    expect(note.message).toBe(`${PERMISSION_ANSWER.denyReasonPrefix}\nstop the crop`);
-    await cleanup();
-    const blank = connOf();
-    await view(<Approval p={perm()} sessionId="s" conn={blank.conn} />);
-    await fireEvent(screen.getByTestId('deny'), 'longPress');
-    await act(async () => { await fireEvent.press(screen.getByTestId('deny-note-send')); });
-    expect(blank.calls.filter(([m]) => m === 'session.answerPermission').at(-1)?.[1]).toMatchObject({ decision: 'deny', message: PERMISSION_ANSWER.denyDefault });
+    // Its own request id: the tests above already answered 'p1'.
+    shown = perm({ id: 'note1' });
+    await view(<AnswerSheet conn={conn} />);
+    await act(async () => { openAnswer('s'); });
+    await act(async () => { await fireEvent.changeText(await screen.findByTestId('deny-note-field'), '  stop the crop  '); });
+    expect(screen.getByTestId('answer-allow').props.accessibilityState).toMatchObject({ disabled: true });
+    await act(async () => { await fireEvent.press(screen.getByTestId('answer-deny')); });
+    const sent = calls.filter(([m]) => m === 'session.answerPermission').at(-1)?.[1];
+    expect(sent).toMatchObject({ decision: 'deny', message: `${PERMISSION_ANSWER.denyReasonPrefix}\nstop the crop` });
   });
 
   it('says a form has to be answered on the Mac and does not offer Allow', async () => {

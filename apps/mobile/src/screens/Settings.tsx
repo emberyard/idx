@@ -1,18 +1,19 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, ScrollView, useWindowDimensions, View } from 'react-native';
-import { usageView, type Connection, type UsageAccountView, type UsageWindowView } from '@idx/phone-core';
-import { PHONE_REMOTE, PHONE_USAGE } from '@idx/protocol/config';
+import { useEffect, useRef, useState } from 'react';
+import { Alert, RefreshControl, ScrollView, useWindowDimensions, View } from 'react-native';
+import type { Connection } from '@idx/phone-core';
+import { PHONE_REMOTE } from '@idx/protocol/config';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import type { PhoneAlertKind, PhoneAlerts } from '@idx/protocol/schemas';
 import { unpairMac } from '../cache';
 import { APP_VERSION } from '../appInfo';
-import { go, useApp } from '../store';
+import { useApp } from '../store';
+import { loadUsage } from '../net';
+import { LimitSections } from './Usage';
 import { TabBar } from '../TabBar';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import { setThemeChoice, SPACE, TYPE, useTheme, useThemeChoice, type ThemeChoice } from '../theme';
 import { ConnectionLine, Screen } from '../ui';
-import { Grouped, limitTone, limitWords, Meter, Row, Section, Segmented, SwitchRow, T, type IconName } from '../kit';
-import { PHONE_WORK } from '@idx/protocol/config-phone-work';
+import { Grouped, Row, Section, Segmented, SwitchRow, T, type IconName } from '../kit';
 import { VOICE_NOTES } from '@idx/protocol/config-voice';
 import { setSendStraightAway, useSendStraightAway } from '../chat/voice';
 import { NightlySection } from '../nightly/NightlySection';
@@ -25,8 +26,7 @@ const SS = PHONE_V2.copy.settingsSections;
 const THEMES: readonly ThemeChoice[] = ['system', 'light', 'dark'];
 
 /**
- * This phone's Settings: the paired Mac, alerts, appearance, versions, and removing the Mac.
- * The same groups as the phone page, plus Remove (the page leaves that on the Mac).
+ * This phone's Settings: every account's limits, the paired Mac (and removing it), alerts when this phone gets them, voice, look and versions.
  */
 export function SettingsScreen({ conn, origin }: { conn: Connection; origin: string }) {
   const viewport = useProbe('viewport', 'settings-list', 'settings');
@@ -61,14 +61,14 @@ export function SettingsScreen({ conn, origin }: { conn: Connection; origin: str
       () => { if (id === alertGen.current) { setAlerts(previous); setAlertError(true); } },
     );
   };
-  const alertNote = alertError ? NS.alertsSaveFailed : alerts && !alerts.subscribed ? NS.alertsNotHereNote : alerts?.subscribed ? S.alertsFootnote : state === 'online' ? '' : NS.alertsOffline;
   const status = state === 'online' ? S.online : state === 'connecting' ? S.connecting : state === 'unpaired' ? S.notPaired : S.offline;
   const tone = state === 'online' ? 'ok' : state === 'connecting' ? 'wait' : 'bad';
-  // ticket 1904: one bar per account that reports a figure, the window that runs out first; the page behind it has every account and window.
-  const usage = useApp((x) => x.usage);
-  const accountUsage = useApp((x) => x.accountUsage);
-  const profiles = useApp((x) => x.profiles);
-  const accounts = useMemo(() => usageView(usage, Date.now(), { profiles, usage: accountUsage }).filter((a) => a.windows.some((w) => w.percent !== null)), [usage, accountUsage, profiles]);
+  const [refreshing, setRefreshing] = useState(false);
+  const refresh = async () => {
+    setRefreshing(true);
+    await loadUsage(conn);
+    setRefreshing(false);
+  };
   const remove = () => {
     Alert.alert(S.removeMac, NS.forgetConfirm, [
       { text: C.keep, style: 'cancel' },
@@ -78,11 +78,9 @@ export function SettingsScreen({ conn, origin }: { conn: Connection; origin: str
   return (
     <Screen testID="screen-settings" edges={['left', 'right']}>
       <ConnectionLine />
-      <ScrollView ref={viewport} style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: SPACE.xxl }}>
-        <Section first grouped title={PHONE_WORK.copy.limits} testID="settings-limits">
-          {accounts.map((a, i) => <LimitOf key={`${a.label}:${i}`} account={a} first={i === 0} />)}
-          {accounts.length === 0 ? <Row variant="nav" first icon="chart" title={PHONE_USAGE.copy.title} onPress={openUsage} testID="settings-usage" /> : null}
-        </Section>
+      <ScrollView ref={viewport} style={{ flex: 1 }} testID="settings-list" contentContainerStyle={{ paddingBottom: SPACE.xxl }}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} tintColor={c['ink-2']} />}>
+        <LimitSections />
         {/* The Mac: its name, whether it is reachable and which IDX it runs; then where it is and the one way to let it go. */}
         <Section grouped title={SS.mac} testID="settings-mac" footer={NS.oneMac}>
           <Row variant="setting" first icon="desktop" testID="settings-mac-card" accessibilityLabel={`${host?.label ?? S.unknownValue}, ${status}`}>
@@ -96,19 +94,18 @@ export function SettingsScreen({ conn, origin }: { conn: Connection; origin: str
           <Fact icon="link" label={NS.address} value={hostAddress(host?.origin)} testID="mac-address" />
           <PressRemove label={NS.removeRow} onPress={remove} />
         </Section>
-        <Section title={SS.notifications}>
-          <Grouped>
-          {alerts?.subscribed ? (
-            <SwitchRow first icon="bell" label={S.alerts} hint={S.alertsFootnote} value={alerts.enabled} onChange={(v) => setAlert({ enabled: v })} testID="alerts-enabled" />
-          ) : (
-            <Fact icon="bell" label={S.alerts} value={alerts === null ? (state === 'online' ? NS.loading : S.unknownValue) : NS.alertsNotHere} testID="settings-alerts" first />
-          )}
-          {alerts?.subscribed && alerts.enabled && alerts.kinds ? PHONE_REMOTE.push.kinds.map((k) => (
-            <SwitchRow key={k} label={NS.kindShort[k]} value={!!alerts.kinds[k]} onChange={(v) => setAlert({ kinds: { [k]: v } })} testID={`alerts-kind-${k}`} />
-          )) : null}
-          </Grouped>
-          {alertNote ? <T style={[TYPE.meta, foot, { color: alertError ? c['danger-text'] : c['ink-3'] }]} accessibilityRole={alertError ? 'alert' : undefined}>{alertNote}</T> : null}
-        </Section>
+        {/* Alerts that are set up (a browser phone's, or a later app's); without them there is nothing to switch. */}
+        {alerts?.subscribed ? (
+          <Section title={SS.notifications}>
+            <Grouped>
+              <SwitchRow first icon="bell" label={S.alerts} hint={S.alertsFootnote} value={alerts.enabled} onChange={(v) => setAlert({ enabled: v })} testID="alerts-enabled" />
+              {alerts.enabled && alerts.kinds ? PHONE_REMOTE.push.kinds.map((k) => (
+                <SwitchRow key={k} label={NS.kindShort[k]} value={!!alerts.kinds[k]} onChange={(v) => setAlert({ kinds: { [k]: v } })} testID={`alerts-kind-${k}`} />
+              )) : null}
+            </Grouped>
+            <T style={[TYPE.meta, foot, { color: alertError ? c['danger-text'] : c['ink-3'] }]} accessibilityRole={alertError ? 'alert' : undefined}>{alertError ? NS.alertsSaveFailed : S.alertsFootnote}</T>
+          </Section>
+        ) : null}
         {/* This iPhone only. Off (default): a voice note's text waits in the message box to be checked first. */}
         <Section grouped title={VOICE_NOTES.copy.settings.title}>
           <SwitchRow icon="mic" showHint label={VOICE_NOTES.copy.sendStraightAway} hint={VOICE_NOTES.copy.sendStraightAwayHint} value={voiceSend} onChange={setSendStraightAway} testID="voice-send" />
@@ -130,25 +127,6 @@ export function SettingsScreen({ conn, origin }: { conn: Connection; origin: str
       </ScrollView>
       {tab ? <TabBar on="settings" /> : null}
     </Screen>
-  );
-}
-
-const openUsage = (): void => go({ name: 'usage' });
-
-const TIGHT: Readonly<Record<UsageWindowView['state'], number>> = { limited: 0, near: 1, ok: 2, unknown: 3 };
-/** An account and its limit that runs out first, as one bar. A tap opens all of them. */
-function LimitOf({ account, first }: { account: UsageAccountView; first: boolean }) {
-  const { c } = useTheme();
-  const w = account.windows.filter((x) => x.percent !== null).sort((a, b) => TIGHT[a.state] - TIGHT[b.state] || (b.percent ?? 0) - (a.percent ?? 0))[0];
-  if (!w) return null;
-  return (
-    <Row variant="nav" first={first} onPress={openUsage} testID={first ? 'settings-usage' : `settings-usage-${account.label}`} accessibilityLabel={`${account.label}, ${w.label}, ${limitWords(w.bar)}`}>
-      <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: SPACE.md }}>
-        <T style={[TYPE.rowTitle, { flex: 1, color: c['foreground-strong'] }]} numberOfLines={1} cutOk>{account.label}</T>
-        <T style={[TYPE.secondary, TYPE.num, { color: limitTone(c, w.bar.state).text }]}>{w.bar.short}</T>
-      </View>
-      <Meter bar={w.bar} />
-    </Row>
   );
 }
 
