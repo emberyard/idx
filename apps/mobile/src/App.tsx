@@ -10,6 +10,7 @@ import { loadHosts, type PairedHost } from './hosts';
 import { wayOf } from '@idx/protocol/phone-ways';
 import { restoreLists, saveLists } from './cache';
 import { connect, learnAddresses, loadHome, loadLabs, type PhoneConnection } from './net';
+import { setLiveConnection } from './live';
 import { onProject, onProjectRemoved, onSessionEvent, useApp } from './store';
 import { useTheme } from './theme';
 import { PairScreen } from './screens/Pair';
@@ -40,7 +41,7 @@ export function App() {
 function Paired({ host }: { host: PairedHost }) {
   // IDX-1344: one connection per pairing. A changed address list updates it in place (a new host object must not reconnect).
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const conn = useMemo(() => connect(host), [host.origin, host.token]);
+  const conn = useMemo(() => { const c = connect(host); setLiveConnection(c); return c; }, [host.origin, host.token]);
   useLive(conn, host);
   useSavedLists(host.origin);
   useOpenWaiting();
