@@ -1,4 +1,6 @@
-import { getSessionInfo, getSessionMessages, getSubagentMessages, listSessions, listSubagents, query as sdkQuery } from '@anthropic-ai/claude-agent-sdk';
+import { getSessionInfo, getSubagentMessages, listSessions, listSubagents, query as sdkQuery } from '@anthropic-ai/claude-agent-sdk';
+import type { getSessionMessages } from '@anthropic-ai/claude-agent-sdk';
+import { boundedSessionMessages } from './transcript-read.js';
 import type { Options, Query, SDKMessage, SDKUserMessage, SpawnedProcess, SpawnOptions } from '@anthropic-ai/claude-agent-sdk';
 import { spawnGroup } from '@idx/protocol/proc';
 import { PassThrough, type Readable } from 'node:stream';
@@ -106,13 +108,13 @@ export const realQuery: QueryFn = (params) => sdkQuery({
 export interface SessionStoreFns {
   listSessions: typeof listSessions;
   getSessionInfo: typeof getSessionInfo;
-  getSessionMessages: typeof getSessionMessages;
+  getSessionMessages: typeof getSessionMessages; // ticket 1983: may also take ReadHints
   /** IDX-270: a sub-agent's steps live in `<session>/subagents/agent-<id>.jsonl`, not in the main chain. Optional: a fake without them restores none. */
   listSubagents?: typeof listSubagents;
   getSubagentMessages?: typeof getSubagentMessages;
 }
 
-export const realSessionFns: SessionStoreFns = { listSessions, getSessionInfo, getSessionMessages, listSubagents, getSubagentMessages };
+export const realSessionFns: SessionStoreFns = { listSessions, getSessionInfo, getSessionMessages: boundedSessionMessages, listSubagents, getSubagentMessages };
 
 /**
  * IDX-1667: the Agent SDK's session readers take no config folder: they read `CLAUDE_CONFIG_DIR` (else ~/.claude) of the host process

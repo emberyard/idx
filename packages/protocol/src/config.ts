@@ -1106,7 +1106,21 @@ export function scrubClaudeSessionEnv(env: Record<string, string | undefined>): 
 }
 
 /** Rahul (13 Oct): a chat whose transcript Claude Code is not writing says so; it never fails silently. */
+/**
+ * Ticket 1983: reading a long Claude conversation back. Up to `inlineMaxBytes` the SDK reads it on the spot. Above that only the end is read
+ * when the file simply carried on (at most `tailMaxBytes`), else a worker thread reads it, holding long texts out of memory meanwhile.
+ */
+export const TRANSCRIPT_READ = {
+  inlineMaxBytes: 4 * 1024 * 1024,
+  tailMaxBytes: 4 * 1024 * 1024,
+  slowMs: 2_000,
+  tmpPrefix: 'idx-transcript-',
+  workerYoungMb: 32,
+  worker: { longString: 1024, head: 512, tail: 128, chunkBytes: 1 << 20, batchBytes: 2 << 20, batchRows: 500, compactionScanBytes: 16 * 1024 * 1024 },
+} as const;
+
 export const TRANSCRIPT_CHECK = {
+  readingTitle: 'Reading this long conversation. Your other chats keep working.',
   notSavedTitle: "Claude Code isn't saving this chat",
   notSavedDetail: 'The last reply was not saved, so this chat cannot be continued later. '
     + 'Restart the app; if it keeps happening, check that CLAUDE_CODE_FORCE_SESSION_PERSISTENCE is not overridden in your profile env.',
