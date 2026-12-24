@@ -699,8 +699,8 @@ export const SANDBOX_NAMING = {
   word: 'Scratch folder',
   /** The default name for the Nth sandbox. */
   defaultName: (n: number): string => `Scratch ${n}`,
-  /** The default names already taken: the number in "Sandbox N", else null. */
-  numberOf: (name: string): number | null => { const m = /^Sandbox (\d+)$/.exec(name.trim()); return m ? Number(m[1]) : null; },
+  /** The default names already taken: the number in "Scratch N" (or "Sandbox N", as older ones are named), else null. */
+  numberOf: (name: string): number | null => { const m = /^(?:Scratch|Sandbox) (\d+)$/.exec(name.trim()); return m ? Number(m[1]) : null; },
   renameLabel: 'Rename project',
 } as const;
 /**
