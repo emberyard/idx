@@ -21,7 +21,7 @@ export function IdleLine({ sessionId }: { sessionId: string }) {
     <SlotItem rank="quiet" order={1} line={idle}>
       <div data-testid="idle-line" className={cn('mx-auto flex w-full min-w-0 items-center gap-2 px-gutter pb-1', width)}>
         <span className="pl-3 type-meta text-muted-foreground">{idle}</span>
-        <Button size="sm" variant="quiet" onClick={() => void startFreshWithNotes(client, actions, store, sessionId)}>{CALM_SCREEN.startFresh}</Button>
+        <Button size="sm" variant="quiet" onClick={() => void startFreshWithNotes(client, actions, store, sessionId)}>{CALM_SCREEN.copy.startFresh}</Button>
       </div>
     </SlotItem>
   );
