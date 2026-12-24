@@ -1769,6 +1769,18 @@ Behind Settings ▸ Labs ▸ Phone app v2 (`phone.v2`, ships Off; the phone read
 
 Projects and Search (P5): the Projects tab and its detail read `project.cards` (the Mac's cached card: branch, changed files, unpushed commits; the guard drops `refresh`) and `session.results`; the host reports no worktrees to a phone yet, so the detail says so. Search: the host's `session.search` searches message TEXT (FTS index of user and assistant messages, never tool output; `search.status` says if the index is off or still building); chat titles and project names are matched on the phone from the lists it holds; hits in chats started elsewhere are dropped (a phone cannot open them). Filters CLI, project, state and date are applied on the phone (`packages/phone-core/src/v2-search.ts`).
 
+## Passwords in records (ticket 1909)
+
+`hideSecrets` / `hideSecretsIn` in `packages/protocol/src/secret-mask.ts` are the one place that hides a password, key or token in a text (`echo '••••' | sudo -S whoami`). Only the value goes; a reference such as `$TOKEN` stays. `scrubSecrets` (search over past chats) and `redact` (logs, error records) call it too.
+
+- Anything written down from a command, a tool result or an error goes through it **before** it is cut: a cut command no longer shows that `sudo -S` reads the word in front of it.
+- Chat rows and requests are masked in one place, `SessionStore` (`sessions/hide-records.ts`). What the agent runs is never touched: the driver holds its own copy, and the judge reads the real request (`askedInput`).
+- An open approval card uses `{ card: true }`: a value that holds anything a shell could act on stays visible, so hiding never hides a command.
+- The words of a message are stored as said. Their copy in the search index is masked (`ChatSearchIndex.hidden`), because the index triggers in the database cannot do it.
+- Older rows change only from Settings ▸ Data ▸ Advanced ▸ Hide passwords in stored chats (`db/hide-stored.ts`): count, confirm, then only the counted rows.
+
+A new record of a command = `hideSecrets(text)` at the point where it is written. A new command that takes a password = a row in `TOOL_FLAGS` or `PIPE_READER`.
+
 ## Log signal vs noise, Log health and the chat timeline (ticket 521)
 
 Words and numbers: `HEALTH` in `packages/protocol/src/config.ts`. Labs `diagnostics.health` ("Health panel and chat timeline", ships Off) gates the panel, the notice and the timeline; the de-duplication itself is always on because it only writes fewer lines. No migration, no new file, log locations unchanged.
