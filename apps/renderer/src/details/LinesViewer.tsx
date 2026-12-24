@@ -1,13 +1,13 @@
 import { DETAILS } from '#config';
 import { Copy, Download, Search, WrapText, X } from 'lucide-react';
-import { type ReactNode, useMemo, useState } from 'react';
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { preload } from '../host/preload';
 import { Linkified } from '../links/Linkified';
 import { copyText } from '../lib/clipboard';
 import { cn } from '../lib/cn';
 import { plural } from '../lib/format';
 import { Button, Check, IconButton, Input, TextLink, toast, Tooltip } from '../ui';
-import { foldFrames, isFailingLine, numberLines, selectLines, type OutLine } from './outputFacts';
+import { firstFailingIndex, foldFrames, isFailingLine, numberLines, selectLines, type OutLine } from './outputFacts';
 
 export async function saveCopy(name: string, text: string): Promise<void> {
   const res = await preload().saveTextFile(name, text).catch((e: unknown) => ({ ok: false as const, message: e instanceof Error ? e.message : String(e) }));
@@ -58,6 +58,21 @@ export function LinesViewer({ text, failed = false, saveAs, running = false, emp
   const rows = useMemo(() => (filtering ? picked.map((line) => ({ kind: 'line' as const, line })) : foldFrames(picked)), [picked, filtering]);
   const shown = rows.slice(0, pages * DETAILS.outputPageLines);
   const hidden = rows.length - shown.length;
+  // ticket 1899: a failed result opens at its error: once, not while it still runs; an error past the first page stays where it is.
+  const box = useRef<HTMLDivElement>(null);
+  const jumped = useRef(false);
+  useEffect(() => {
+    if (jumped.current || running || !failed || filtering || text === '') return;
+    jumped.current = true;
+    const at = lines[firstFailingIndex(lines.map((l) => l.text))];
+    const row = at ? box.current?.querySelector<HTMLElement>(`[data-line="${at.no}"]`) : null;
+    if (!row) return;
+    // Only the nearest scrolling box moves (scrollIntoView would move the window's hidden ones too).
+    let scroller = row.parentElement;
+    while (scroller && !(scroller.scrollHeight > scroller.clientHeight && /auto|scroll/.test(getComputedStyle(scroller).overflowY))) scroller = scroller.parentElement;
+    if (!scroller) return;
+    scroller.scrollTop += row.getBoundingClientRect().top - scroller.getBoundingClientRect().top - (scroller.clientHeight - row.offsetHeight) / 2;
+  }, [running, failed, filtering, text, lines]);
   return (
     <>
       <div className="flex min-w-0 flex-wrap items-center gap-1.5" role="toolbar" aria-label="Output controls">
@@ -75,7 +90,7 @@ export function LinesViewer({ text, failed = false, saveAs, running = false, emp
       </div>
       {filtering ? <p data-testid="output-matches" className="text-xs text-muted-foreground tabular-nums">{picked.length === 0 ? DETAILS.copy.noMatches : DETAILS.copy.matches(picked.length, lines.length)}</p> : null}
       {text === '' ? <p className="text-xs text-muted-foreground">{running ? DETAILS.copy.running : emptyText ?? DETAILS.copy.noOutput}</p> : (
-        <div data-testid="output-lines" data-wrap={wrap || undefined} className={cn('max-w-full rounded-md border border-well-border bg-well py-1.5 type-code text-well-foreground', wrap ? '' : 'overflow-x-auto')}>
+        <div ref={box} data-testid="output-lines" data-wrap={wrap || undefined} className={cn('max-w-full rounded-md border border-well-border bg-well py-1.5 type-code text-well-foreground', wrap ? '' : 'overflow-x-auto')}>
           {shown.map((r, i) => {
             if (r.kind === 'frames') {
               const open = frames.has(r.lines[0]!.no);

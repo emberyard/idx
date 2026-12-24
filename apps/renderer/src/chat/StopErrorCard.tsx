@@ -13,7 +13,7 @@ import { EMPTY_MESSAGES } from '../store/store';
 import { useDismissedErrors } from '../store/dismissedErrors';
 import { waitCauseOf } from '../store/needsYou';
 import { useSessionActions } from '../store/sessionActions';
-import { Button, StatusGlyph, Tooltip } from '../ui';
+import { Button, IconButton, StatusGlyph, Tooltip } from '../ui';
 import { switcherScope, useSwitcher } from '../composer/switcher/ModelSwitcher';
 import { useCatchUp } from '../store/resync';
 import { useNow } from '../lib/useNow';
@@ -233,17 +233,16 @@ export function StopErrorCard({ sessionId, message, extra, onDismiss }: { sessio
             ) : (
               <>
                 {worked ? <ContinueButton sessionId={sessionId} variant="primary" /> : null}
-                <Tooltip label={retryHint}><Button size="sm" variant={worked ? 'secondary' : 'primary'} data-testid="stop-retry" disabled={busy} aria-busy={busy} aria-description={retryHint} onClick={retry}>
+                {refused ? <Tooltip label={REFUSAL.chooseModelHint}><Button size="sm" variant="primary" data-testid="refusal-choose-model" onClick={chooseModel}>{REFUSAL.chooseModel}</Button></Tooltip> : null}
+                <Tooltip label={retryHint}><Button size="sm" variant={refused ? 'quiet' : worked ? 'secondary' : 'primary'} data-testid="stop-retry" disabled={busy} aria-busy={busy} aria-description={retryHint} onClick={retry}>
                   <RotateCw aria-hidden />{retryWord}
                 </Button></Tooltip>
               </>
             )}
             {signIn === 'unknown' ? <Button size="sm" variant="quiet" onClick={() => actions.openSettings('profiles')}>{SIGN_IN_STOP.copy.openAccounts}</Button> : null}
-            <Button size="sm" variant="quiet" aria-expanded={open} onClick={() => setOpen((o) => !o)}>{open ? STOP_ERROR.hideDetail : STOP_ERROR.details}</Button>
-            {refused ? <Tooltip label={REFUSAL.chooseModelHint}><Button size="sm" variant="secondary" data-testid="refusal-choose-model" onClick={chooseModel}>{REFUSAL.chooseModel}</Button></Tooltip> : null}
             {refused ? <Tooltip label={REFUSAL.continueNewHint}><Button size="sm" variant="secondary" data-testid="refusal-continue-new" aria-description={REFUSAL.continueNewHint} onClick={() => void startFreshWithNotes(client, actions, store, sessionId)}>{REFUSAL.continueNew}</Button></Tooltip> : null}
             {extra}
-            {onDismiss ? <Tooltip label={STOP_ERROR.dismissHint}><Button size="sm" variant="ghost" data-testid="stop-dismiss" onClick={onDismiss}><X aria-hidden />{STOP_ERROR.dismiss}</Button></Tooltip> : null}
+            <Button size="sm" variant="quiet" aria-expanded={open} onClick={() => setOpen((o) => !o)}>{open ? STOP_ERROR.hideDetail : STOP_ERROR.details}</Button>
           </div>
           <CarryOnCountdown sessionId={sessionId} />
           {open ? (
@@ -260,6 +259,8 @@ export function StopErrorCard({ sessionId, message, extra, onDismiss }: { sessio
             </div>
           ) : null}
         </div>
+        {/* ticket 1899: Dismiss is the card's corner ×, not a fifth button in the row. */}
+        {onDismiss ? <Tooltip label={STOP_ERROR.dismissHint}><IconButton label={STOP_ERROR.dismiss} size="xs" variant="quiet" className="-mr-1 -mt-0.5 shrink-0" data-testid="stop-dismiss" onClick={onDismiss}><X /></IconButton></Tooltip> : null}
       </div>
     </div>
   );

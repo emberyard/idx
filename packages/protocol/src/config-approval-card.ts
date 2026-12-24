@@ -355,7 +355,7 @@ export const QUESTION_STEPS = {
     enterSubmit: 'send',
     skippedAnswer: 'No answer',
     editLabel: (n: number): string => `Edit question ${n}`,
-    /** ticket 1813: the docked card's header ("Claude asks"; the name is the chat's own CLI) and its quiet hint line. */
+    /** ticket 1813: the docked card's header ("Claude asks"; the name is the chat's own CLI) and the keys, said in the hover text of Next / Submit (ticket 1899). */
     asks: (name: string): string => `${name} asks`,
     hintKeys: '↑↓ choose · ↵ answer · Esc skip',
     hintKeysMulti: '↑↓ move · Space tick · ↵ answer · Esc skip',

@@ -1,11 +1,11 @@
-import { Bot, Plus, SquareTerminal, X } from 'lucide-react';
+import { Plus, SquareTerminal, X } from 'lucide-react';
 import { useRegisterPopOut } from './panelPopOut';
 import type { View } from '../host/rpc';
 import { poppedElsewhere, projectLabel } from '../store/selectors';
 import { useShallow } from 'zustand/react/shallow';
 import type { IdxState } from '../store/store';
 import { PoppedOutStub } from '../views/PoppedOutStub';
-import { type ComponentProps, useEffect, useRef, useState } from 'react';
+import { type ComponentProps, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { CLOSE_MANY, keysFor, LIST_CAPS, RENDERER, TAB_CLOSE, TERMINAL, PANEL_EMPTY } from '#config';
 import { splitTabs, TabOverflowMenu } from '../ui/TabOverflow';
 import { cn } from '../lib/cn';
@@ -24,10 +24,13 @@ import type { Actions } from '../store/actions';
 import { rovingTab } from '../ui/tablist';
 import { usePrefs } from '../theme/prefs';
 import { terminalLabels } from './terminalLabels';
-import { GroupTabs, useCloseGroupWhenEmpty } from './GroupSlot';
+import { GroupTabs, useCloseGroupWhenEmpty, useGroup } from './GroupSlot';
 
 /** ticket 541: the newest "Show" request this window has applied (a panel mounted later does not jump to an old one). */
 let appliedSelect = 0;
+/** ticket 1899: widths (px) in the tab row: the tools with their words or as icons, and the + (and ⋯ with several tabs) beside them. */
+const HEADER_TOOLS = { words: 264, icons: 134 };
+const HEADER_BUTTONS = { one: 36, many: 68 };
 
 type OpenSpec = ComponentProps<typeof TerminalView>['open'];
 
@@ -124,6 +127,26 @@ export function TerminalPanel({ projectId }: { projectId: string }) {
   // ticket 76: many terminals = the first few as tabs (the current one always among them) and the rest in "N more".
   const strip = splitTabs(tabs.map((tab, i) => ({ id: tab.id, tab, i })), current, LIST_CAPS.tabStrip);
 
+  // ticket 1899: the terminal's tools sit at the right of the tab row, with words or as icons; where the tabs would be squeezed they keep a strip of their own.
+  const slot = useGroup()?.slot ?? null;
+  const [place, setPlace] = useState<'strip' | 'header' | 'header-icons'>('strip');
+  const tablistRef = useRef<HTMLDivElement>(null);
+  const tabNames = labels.join('\n');
+  useLayoutEffect(() => {
+    const list = tablistRef.current;
+    if (!slot || !list || typeof ResizeObserver === 'undefined') { setPlace('strip'); return undefined; }
+    const measure = () => {
+      const free = slot.clientWidth - list.scrollWidth - (tabs.length > 1 ? HEADER_BUTTONS.many : HEADER_BUTTONS.one);
+      setPlace(free >= HEADER_TOOLS.words ? 'header' : free >= HEADER_TOOLS.icons ? 'header-icons' : 'strip');
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(slot);
+    ro.observe(list);
+    return () => ro.disconnect();
+  }, [slot, tabNames]);
+  const tools = currentTab && !popped[currentTab.id] ? <TerminalToolbar terminalId={currentTab.id} ready place={place} /> : null;
+
   if (tabs.length === 0 || !current) {
     return (
       <>
@@ -143,7 +166,7 @@ export function TerminalPanel({ projectId }: { projectId: string }) {
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-tab-close-scope={tabClose.scope}>
       <GroupTabs>
-        <div role="tablist" aria-label="Terminals" className="flex min-w-0 items-center gap-1 overflow-x-auto" {...tabClose.stripProps}
+        <div ref={tablistRef} role="tablist" aria-label="Terminals" className="flex min-w-0 items-center gap-1 overflow-x-auto" {...tabClose.stripProps}
           onKeyDown={(e) => {
             tabClose.stripProps.onKeyDown(e);
             if (e.defaultPrevented) return;
@@ -163,15 +186,9 @@ export function TerminalPanel({ projectId }: { projectId: string }) {
         <TabOverflowMenu label="More terminals" tabs={strip.overflow.map(({ id, i }) => ({ id, label: labels[i] ?? '' }))} onSelect={setActive} />
         {tabClose.more}
         <Tooltip label="New terminal tab"><IconButton label="New terminal tab" size="sm" variant="quiet" onClick={() => void actions.openTerminal()}><Plus /></IconButton></Tooltip>
+        {place !== 'strip' ? tools : null}
       </GroupTabs>
-      <div className="flex items-center gap-1 overflow-x-auto px-2 py-1">
-        {/* ticket 115: one click: a Claude chat running the real CLI, in the chat column (⌥⌘T). */}
-        <Tooltip label={PANEL_EMPTY.terminal.claude} keys={keysFor('claude.terminal')}>
-          <IconButton label={PANEL_EMPTY.terminal.claude} size="xs" variant="quiet" onClick={() => void actions.startClaudeTerminal()}><Bot /></IconButton>
-        </Tooltip>
-        {/* ticket 1247 r2: ONE control row: the terminal's own Find, Redraw and Copy… sit at the right of its tab row, not on a second strip. */}
-        <div className="min-w-0 flex-1">{currentTab && !popped[currentTab.id] ? <TerminalToolbar terminalId={currentTab.id} ready /> : null}</div>
-      </div>
+      {place === 'strip' && tools ? <div className="px-2 py-1">{tools}</div> : null}
       {tabClose.overlay}
       <div className="relative min-h-0 flex-1">
         {tabs.map((t) => {
