@@ -43,8 +43,8 @@ export interface RememberDraft {
   /** The level the page was on when Add a note was used. A message leaves this unset. */
   scope?: 'you' | 'project';
 }
-/** ticket 1165: Projects · Past chats · Archived. A stored 'noProject' or 'found' reads as 'projects' (`normalizeProjectsTab`). */
-export type ProjectsTab = 'projects' | 'idx' | 'past' | 'archived';
+/** ticket 1165: Projects · Archived. Any other stored word reads as 'projects' (`normalizeProjectsTab`). */
+export type ProjectsTab = 'projects' | 'archived';
 export { DEFAULT_NAV, navFromSaved, type HomeSort, type ManualOrder, type NavState } from './nav';
 
 /** ticket 1165: the 10 entries and the 3 of Advanced (`SETTINGS_NAV`). Older ids (chats, instructions, context, usage, time, archive, notices) are aliases: see `SETTINGS_ROUTES`. */
@@ -174,7 +174,7 @@ export interface IdxState {
   /** ticket 456: which tab of the Projects page is showing (not persisted). */
   projectsTab: ProjectsTab;
   /** ticket 1165, until lane L4 replaces them: the two tabs that left the list (Chats with no project, Found folders) still show from here, so nothing is lost. Not persisted. */
-  projectsLegacyTab: 'noProject' | 'found' | null;
+  projectsLegacyTab: 'found' | null;
   /** ticket 706: the "what is this" card of each project, by project id (from the host's cache; not persisted). */
   projectCards: Record<string, ProjectCard>;
   /** Whether the card read has answered. `error` means the cell stays empty instead of "Reading…" forever. */

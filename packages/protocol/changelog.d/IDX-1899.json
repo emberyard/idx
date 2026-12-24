@@ -1,0 +1,10 @@
+{
+  "headline": "Less on screen, nothing lost",
+  "improved": [
+    "The sidebar foot is Activity and Settings. Memory opens from Settings, Tools and memory; the phone button goes once a phone is paired; Home stays on its shortcut and in the command search.",
+    "One page lists chats. Projects has two tabs, Active and Archived; chats saved by other tools on this Mac are under Outside on All chats.",
+    "Each agent's on and off switch is on its own card in Settings, not in a second list.",
+    "Activity shows a control only on the tab it changes, and Limits names each agent once.",
+    "Under New chat, Recent leaves out chats the sidebar already lists as waiting, working or to review."
+  ]
+}

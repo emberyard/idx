@@ -99,7 +99,7 @@ describe('Settings ▸ Phone: devices', () => {
 describe('the sidebar phone button', () => {
   it('opens Settings ▸ Phone, the one home for devices (no second, smaller pairing list)', async () => {
     const { user, store } = renderWithIdx(<Sidebar />, { client: createFakeHost({ 'phone.status': () => status() }) });
-    await user.click(screen.getByTestId('phone-entry-button'));
+    await user.click(await screen.findByTestId('phone-entry-button'));
     expect(store.getState().view).toBe('settings');
     expect(store.getState().settingsSection).toBe('phone');
     expect(screen.queryByRole('dialog')).toBeNull();

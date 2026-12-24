@@ -2843,10 +2843,10 @@ export const TOP_BAR = {
   /** IDX-1259: Settings has no entry: it is a dialog over the page behind it, and the bar keeps that page's own title. */
   viewTitle: { archive: 'Projects', tiles: 'Tiles' } as Readonly<Record<string, string>>,
   copy: {
-    moreMenu: 'More: search, project tabs, window',
+    moreMenu: 'More',
     toggleSidebar: 'Toggle sidebar',
     search: 'Search\u2026',
-    openProject: 'Open a project as a tab',
+    openProject: 'Go to project',
     /** The one project of a window, shown as the first part of the breadcrumb; a click opens the project switcher. */
     projectCrumb: (name: string): string => `${name}: switch project`,
     toCli: (cli: string): string => `Show as ${cli}`,
@@ -4827,9 +4827,7 @@ export const RENDERER = {
 /** IDX-456: the Projects page and the New chat page. The page is "Projects"; "Home" no longer exists. */
 export const PROJECTS_PAGE = {
   title: 'Projects',
-  tabs: { projects: 'Active', past: 'Past chats', archived: 'Archived', noProject: 'Chats with no project', chats: 'All chats' },
-  /** One list of chats with a filter: what the CLIs saved on this Mac, or what was archived here. */
-  chatFilters: { label: 'Show', inIdx: 'In IDX', saved: 'Saved on this Mac', archived: 'Archived' },
+  tabs: { projects: 'Active', archived: 'Archived' },
   /** IDX-1165: the sort control, the table columns that are new, and the Add project dialog. */
   sorts: [{ id: 'recent', label: 'Recent' }, { id: 'name', label: 'Name' }, { id: 'status', label: 'Needs you' }] as const,
   tablist: 'Projects page',
@@ -4853,7 +4851,6 @@ export const PROJECTS_PAGE = {
   newChat: 'New chat',
   /** The line under the page title: how many projects, and what waits or runs across them. */
   /** IDX-1617: the line carries only what the Active tab's count does not (who needs you, who works); it never repeats the project count. Empty = no line. */
-  summary: (needs: number, working: number) => [...(needs > 0 ? [`${needs} ${needs === 1 ? 'needs' : 'need'} you`] : []), ...(working > 0 ? [`${working} working`] : [])].join(' \u00b7 '),
   rowActions: 'Actions',
   removeFromList: 'Remove from list\u2026',
   deleteSandbox: 'Delete sandbox\u2026',
@@ -5482,7 +5479,6 @@ export const SIDEBAR_COLUMN = {
     moreChatsScopeProject: (name: string): string => `${name}\u2019s chats`,
     moreChatsScopeLoose: 'chats without a project',
     /** ticket 1757: the shelf headings' hover actions: the Chats shelf's + and its ⋯ menu, the Projects shelf's ⋯ menu (a + there is "Add folder as project"). */
-    newLoose: 'New chat without a project',
     chatsOptions: 'Chats options',
     foldedNeeds: (n: number): string => (n === 1 ? '1 chat needs you' : `${n} chats need you`),
     /** IDX-1746: a folded project's one summary at the right when nothing waits on you: how many chats work. */
@@ -9035,14 +9031,11 @@ export const AGENT_PRESENCE = {
   fellBack: (gone: string, now: string) => `${gone} is not available on this Mac now, so this chat starts on ${now}.`,
   /** Settings › What the app can do, for an agent row that is on but cannot run here. */
   notInstalledState: 'Not installed',
-  notInstalledLine: (name: string) => `Available when ${name} is installed on this Mac.`,
   /** Ticket 1387: the link beside a dimmed Not installed switch. */
   howToAdd: 'How to add',
   /** Ticket 1387: Settings › Agents, one switch per agent. */
-  switchesTitle: 'Agents on this Mac',
   switchesHelp: 'An agent that is off is never looked for, offered or run. Its chats stay readable. Turning it on brings everything back.',
   switchLabel: (name: string) => `${name} on or off`,
-  notInstalledShort: 'Not installed',
   /** The line in a chat (and on the phone) whose agent is switched off, with a link to Settings. */
   offLine: (name: string) => `${name} is switched off. Turn it on in Settings to continue.`,
   offLink: 'Open Settings',
@@ -9524,7 +9517,6 @@ export const CLI_READINESS = {
   copyUpdate: 'Copy update command',
   checkAgain: 'Check again',
   /** IDX-638 (panels audit F16): the New chat page folds every CLI that is not ready, except the one the composer is on, into one line. */
-  notSetUp: (names: string): string => `Not set up: ${names}`,
   setUp: 'Set up an agent…',
   /** R2-10: the tag on a CLI row in the picker that is not ready (the row stays where it is; no separate "Not set up: …" line). */
   notSetUpTag: 'Not set up',
@@ -11340,9 +11332,6 @@ export const CONNECTIONS = {
     unread: 'Connections could not be read.',
     noAccounts: 'No accounts yet.',
     noProjects: 'No projects yet.',
-    noServers: 'No connections saved in this project.',
-    /** IDX-1327: the projects with nothing saved are one row, not a row each (thirty projects made thirty identical rows). */
-    noServersIn: (n: number) => (n === 1 ? '1 project has no saved connections' : `${n} projects have no saved connections`),
     notReported: 'Not reported',
     notChecked: 'Not checked yet',
     oldCheck: 'Last check is old',
@@ -14715,8 +14704,8 @@ export const USAGE_ACTIVITY = {
     { id: 'chat', label: 'Chat' }, { id: 'cli', label: 'Agent' }, { id: 'account', label: 'Account' }, { id: 'project', label: 'Project' }, { id: 'model', label: 'Model' }, { id: 'work', label: 'Thread of work' },
   ] as const,
   defaultGroup: 'account' as 'chat' | 'cli' | 'account' | 'project' | 'model' | 'work',
-  ranges: [{ id: 'today', label: 'Today', days: 1 }, { id: 'week', label: '7 days', days: 7 }, { id: 'month', label: '30 days', days: 30 }, { id: 'thisMonth', label: 'This month', days: 0 }, { id: 'all', label: 'All time', days: 0 }, { id: 'lifetime', label: 'Lifetime', days: 0 }, { id: 'custom', label: 'Custom', days: 0 }] as const,
-  defaultRange: 'week' as 'today' | 'week' | 'month' | 'thisMonth' | 'all' | 'lifetime' | 'custom',
+  ranges: [{ id: 'today', label: 'Today', days: 1 }, { id: 'week', label: '7 days', days: 7 }, { id: 'month', label: '30 days', days: 30 }, { id: 'thisMonth', label: 'This month', days: 0 }, { id: 'all', label: 'All time', days: 0 }, { id: 'custom', label: 'Custom', days: 0 }] as const,
+  defaultRange: 'week' as 'today' | 'week' | 'month' | 'thisMonth' | 'all' | 'custom',
   /** "Long turns" means a single turn at least this long. */
   longTurnMinutes: 5,
   longTurnMs: 5 * 60 * 1000,
@@ -16430,6 +16419,9 @@ export const WORKING_RULES = {
   intro: 'Short notes sent with every chat. The assistant can ignore them. They are a reminder, not a lock.',
   masterLabel: 'Send working rules to chats',
   masterHelp: 'Off sends nothing. Applies to chats started or first messaged after the change.',
+  /** The one row the rules sit behind, and what it says while closed. */
+  eachRule: 'Each working rule',
+  rulesOn: (on: number, all: number): string => `${on} of ${all} on`,
   ruleOnLabel: 'On',
   editLabel: 'Edit text',
   resetRule: 'Reset to default',

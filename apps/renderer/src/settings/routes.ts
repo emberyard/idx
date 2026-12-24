@@ -13,6 +13,7 @@ export interface Reveal { section?: string; key?: string }
 export type SettingsRoute =
   | { view: 'settings'; section: SettingsSection; sub?: 'notices'; reveal?: Reveal }
   | { view: 'activity'; region?: 'time' }
+  | { view: 'chats'; filter: 'outside' }
   | { view: 'projects'; tab: ProjectsTab; query?: string };
 
 /** The ids that are real entries or pages of Settings. */
@@ -59,7 +60,7 @@ export function settingsSectionOf(id: string): SettingsSection | null {
 
 /** A stored or legacy Projects tab id read as one of today's three. */
 export function normalizeProjectsTab(tab: string | undefined | null): ProjectsTab {
-  return tab === 'idx' || tab === 'past' || tab === 'archived' ? tab : 'projects';
+  return tab === 'archived' ? tab : 'projects';
 }
 
 /** The ids that exist as Settings pages, for tests. */
