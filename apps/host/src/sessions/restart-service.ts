@@ -65,6 +65,8 @@ export interface RestartPorts {
   sleep?(ms: number): Promise<void>;
   /** IDX-1644: a chat that was cut off and not carried on asks for the person (a Needs you item with the plain reason). */
   raiseNeedsYou?(session: Session, line: string): void;
+  /** ticket 1959: a wait is set to continue this chat at its account's limit reset. */
+  limitArmed?(sessionId: string): boolean;
   /** IDX-1644: that item ends (the chat carried on, or the person dismissed the mark). */
   clearNeedsYou?(sessionId: string): void;
   /** IDX-1644: timer seam for the stable-period re-check (tests). */
@@ -529,7 +531,9 @@ export class RestartService {
     if (!s.restartInterrupt) return;
     // IDX-1644: a chat that is not carried on asks for the person, with the plain reason (the Continue action is the mark's own).
     // ticket 1921: a dismissed hold stays dismissed for the same reason, also after the next restart.
-    if (heldNeedsYou(held) && !(s.restartInterrupt.seen && s.restartInterrupt.held === held)) this.p.raiseNeedsYou?.(s, RESTART_RESUME.copy.held[held]);
+    // ticket 1959: a limit hold is quiet only while something is set to continue the chat at the reset.
+    const line = heldNeedsYou(held) ? RESTART_RESUME.copy.held[held] : held === 'limit' && this.p.limitArmed?.(s.id) !== true ? RESTART_RESUME.limitNoWait : null;
+    if (line !== null && !(s.restartInterrupt.seen && s.restartInterrupt.held === held)) this.p.raiseNeedsYou?.(s, line);
     if (s.restartInterrupt.held === held) return;
     if (!this.p.store.setRestartInterrupt(s.id, { ...s.restartInterrupt, held })) return;
     const fresh = this.p.store.getSession(s.id);
@@ -610,7 +614,8 @@ export class RestartService {
       }
       // Ticket 1384: an agent that is gone is never woken; the window says why from the account's own mark (no new wire value).
       if (this.p.agentGone?.(s)) { this.p.log(`session ${s.id}: not carried on after the restart (agent not installed)`); continue; }
-      if (s.handoff) continue; // a Claude terminal waits for its tab
+      // A Claude terminal waits for its tab. ticket 1959: one that is not on screen says so and asks for the person.
+      if (s.handoff) { if (!opts.first?.includes(s.id)) this.hold(s, 'terminal'); continue; }
       todo.push(s);
     }
     const front = opts.first ?? [];
