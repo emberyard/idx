@@ -1,27 +1,25 @@
-import { ChevronLeft, Ellipsis, Search } from 'lucide-react';
+import { ChevronLeft, Search } from 'lucide-react';
 import { LAYOUT, SETTINGS_NAV } from '#config';
-import { type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useEdgeFadeY } from '../lib/useEdgeFade';
 import { useNarrowerThan } from '../lib/useElementWidth';
 import { useWindowSize } from '../lib/useWindowSize';
 import { useActions, useIdx } from '../store/context';
 import type { SettingsSection } from '../store/store';
-import { Button, DropdownMenu, FoldToggle, IconButton, Tooltip, Truncate, useOverlayStore, Card as KitCard } from '../ui';
+import { Button, DropdownMenu, IconButton, Tooltip, Truncate, useOverlayStore, Card as KitCard } from '../ui';
 import { cn } from '../lib/cn';
 import { useShell } from '../shell/AppShell';
 import { defaultLook, lookById, lookFits, useSettingsLook, visibleLooks } from './look';
 import type { LookId } from '@idx/protocol/config-settings-look';
 import { PAGES } from './pages';
-import { LookExtras } from './LookExtras';
-import { HostSettingsProvider, PageContext, PageTitleContext, SettingsFilterContext, type SettingsFilter } from './row';
+import { HostSettingsProvider, MoreRow, PageContext, PageTitleContext } from './row';
 import { StackContext } from './row/context';
 import { HeadSlotContext } from './pages/headSlot';
-import { useRevealOnPage, useSettingReveal } from './reveal';
+import { useRevealOnPage } from './reveal';
 import { pageLabel } from './settingsIndex';
 import { SettingsNav, useBackLabel } from './SettingsNav';
 import { SettingsSearch, SettingsSearchResults } from './SettingsSearch';
 import { useSettingsSearch } from './searchStore';
-import { useSettingsReset } from './SettingsReset';
 
 /** Is the keyboard in a place that owns Esc itself (a text field, a menu, a dialog)? */
 const isTyping = (t: EventTarget | null): boolean => t instanceof HTMLElement && !t.closest('[data-settings-search]') && (t.isContentEditable || /^(input|textarea|select)$/i.test(t.tagName));
@@ -37,50 +35,21 @@ function lookTitle(section: SettingsSection, lens: LookId | null): string {
   return pageLabel(section);
 }
 
-function Filtered({ page, filter, children }: { page: SettingsSection; filter: SettingsFilter | null; children: ReactNode }) {
-  return (
-    <SettingsFilterContext.Provider value={filter}>
-      <PageContext.Provider value={page}>{children}</PageContext.Provider>
-    </SettingsFilterContext.Provider>
-  );
-}
-
-/**
- * ticket 1327: a page drawn under another page's title that stays behind one row, named after it, until asked for: a click, a search result that
- * lands on it, or a link that opens that page by name. Closed, the page is not mounted, so it reads nothing.
- */
-function AlsoFold({ page, asked, children }: { page: SettingsSection; asked: boolean; children: ReactNode }) {
-  const wanted = useSettingReveal((s) => s.target?.page === page);
-  const [open, setOpen] = useState(asked);
-  useEffect(() => { if (asked || wanted) setOpen(true); }, [asked, wanted]);
-  const id = useId();
-  return (
-    <div data-also-fold={page} className="flex flex-col gap-7">
-      <FoldToggle open={open} controls={id} data-also-toggle={page} onToggle={() => setOpen(!open)} className="w-full text-left"><span>{pageLabel(page)}</span></FoldToggle>
-      {open ? <div id={id} className="flex flex-col gap-7">{children}</div> : null}
-    </div>
-  );
-}
-
+/** The stored pages of the list row that is showing, one under the other, with the one "More settings" row after the last. */
 function LookBodies({ section }: { section: SettingsSection }) {
   const active = useSettingsLook((s) => s.active);
   const lens = useSettingsLook((s) => (active ? s.lens : null));
+  const sub = useIdx((s) => s.settingsSub);
   const spec = lens && lookFits(lens, section) ? lookById(lens) : null;
-  if (!spec) {
-    const Body = PAGES[section] ?? PAGES.general;
-    return <Filtered page={section} filter={null}><Body /></Filtered>;
-  }
-  const pages: SettingsSection[] = [spec.section, ...(spec.also ?? [])];
-  const closed: readonly string[] = spec.closedPages ?? [];
+  // Third-party notices is a view of its own inside About.
+  const pages: SettingsSection[] = sub === 'notices' && section === 'about' ? ['about'] : spec ? [spec.section, ...(spec.also ?? [])] : [PAGES[section] ? section : 'general'];
   return (
-    <>
+    <MoreRow key={lens ?? section} page={pages[0]!}>
       {pages.map((id) => {
         const Body = PAGES[id];
-        const body = <Filtered key={id} page={id} filter={null}><Body /></Filtered>;
-        return closed.includes(id) ? <AlsoFold key={id} page={id} asked={section === id}>{body}</AlsoFold> : body;
+        return <PageContext.Provider key={id} value={id}><Body /></PageContext.Provider>;
       })}
-      <LookExtras spec={spec} />
-    </>
+    </MoreRow>
   );
 }
 
@@ -109,22 +78,8 @@ function TopNav({ section }: { section: SettingsSection }) {
   );
 }
 
-/** The page's ⋯ menu: Reset this page…, only while something in it differs from its default. */
-function PageMenu({ section, title }: { section: string; title: string }) {
-  const reset = useSettingsReset(section, title);
-  if (reset.count === 0) return null;
-  return (
-    <>
-      <DropdownMenu label={SETTINGS_NAV.copy.pageMenu} align="end"
-        entries={[{ kind: 'item', id: 'reset-page', label: SETTINGS_NAV.copy.resetPage, onSelect: reset.open }]}
-        trigger={(p) => <IconButton {...p} label={SETTINGS_NAV.copy.pageMenu} size="sm" variant="quiet" data-testid="settings-reset"><Ellipsis aria-hidden /></IconButton>} />
-      {reset.dialog}
-    </>
-  );
-}
-
 /**
- * ticket 1165: Settings is one 760 column, centred, with the page's title and ⋯ menu, then its sections. No group tabs, no wide mode. Esc, ⌘W and Back leave it for the
+ * ticket 1165: Settings is one 760 column, centred, with the page's title and its buttons, then its sections. No group tabs, no wide mode. Esc, ⌘W and Back leave it for the
  * view it was opened from. A page the search opened scrolls to its row, ringed.
  */
 /** The page area of Settings (the only place a page is shown). */
@@ -164,10 +119,7 @@ export function SettingsView() {
           <>
             <div className="flex items-center justify-between gap-2">
               <h1 data-settings-page-title className="min-w-0 break-words section-title">{title}</h1>
-              <div className="flex items-center gap-2">
-                <div ref={setHeadSlot} data-testid="settings-head-actions" className="flex items-center gap-2" />
-                <PageMenu section={section} title={title} />
-              </div>
+              <div ref={setHeadSlot} data-testid="settings-head-actions" className="flex items-center gap-2" />
             </div>
             <StackContext.Provider value={stack}>
               <HeadSlotContext.Provider value={headSlot}>

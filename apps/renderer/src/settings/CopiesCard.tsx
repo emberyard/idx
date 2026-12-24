@@ -94,7 +94,7 @@ export function ChatCopies() {
             <ul data-reclaim-paths className="type-code">{ask.paths.map((p) => <li key={p}>{p}</li>)}</ul>
             <div className="flex justify-end gap-2">
               <Button variant="ghost" onClick={() => setAsk(null)}>{C.cancel}</Button>
-              <Button data-reclaim-go disabled={going} onClick={go}>{C.reclaimConfirm}</Button>
+              <Button variant="primary" data-reclaim-go disabled={going} onClick={go}>{C.reclaimConfirm}</Button>
             </div>
           </div>
         </Dialog>

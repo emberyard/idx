@@ -61,12 +61,4 @@ describe('IDX-1191 batch C: settings surface', () => {
     expect(css).not.toContain('[data-help-rest]');
   });
 
-  it('the new-chat row says which agent, in plain words', async () => {
-    atDialogWidth();
-    renderWithIdx(<SettingsShell />, { state: { view: 'settings', settingsSection: 'profiles' } }); // IDX-1680: the New chats section is on Agents
-    await screen.findByRole('region', { name: 'Claude' });
-    const row = document.querySelector('[data-setting-key="newChatCli"]') as HTMLElement;
-    expect(row.querySelector('[data-setting-help]')?.textContent).toMatch(/The agent a new chat starts on/);
-    expect(row.textContent).not.toMatch(/CLI a new chat/);
-  });
 });

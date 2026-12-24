@@ -3,12 +3,12 @@ import { USAGE_READERS } from '@idx/protocol/config';
 import type { CliRun } from './types.js';
 
 /** One-shot CLI run. Stdin is closed. Never opens a browser login. */
-export const defaultRun: CliRun = (bin, args, timeoutMs) => new Promise((resolve) => {
+export const runIn = (home?: string): CliRun => (bin, args, timeoutMs) => new Promise((resolve) => {
   const child = execFile(bin, [...args], {
     timeout: timeoutMs,
     killSignal: 'SIGKILL',
     maxBuffer: USAGE_READERS.maxOutputBytes,
-    env: { ...process.env, NO_COLOR: '1', NO_OPEN_BROWSER: '1', AGY_CLI_DISABLE_AUTO_UPDATE: 'true' },
+    env: { ...process.env, ...(home ? { HOME: home } : {}), NO_COLOR: '1', NO_OPEN_BROWSER: '1', AGY_CLI_DISABLE_AUTO_UPDATE: 'true' },
   }, (err, stdout, stderr) => {
     const e = err as (NodeJS.ErrnoException & { killed?: boolean; code?: number | string }) | null;
     resolve({
@@ -21,6 +21,9 @@ export const defaultRun: CliRun = (bin, args, timeoutMs) => new Promise((resolve
   });
   child.stdin?.end();
 });
+
+/** One-shot run as this Mac's own user. */
+export const defaultRun: CliRun = runIn();
 
 /** Drop addresses before a failure reason is shown or logged. */
 export function redact(text: string): string {

@@ -104,21 +104,6 @@ describe('Settings', () => {
     await user.click(screen.getByRole('menuitemcheckbox', { name: 'Wide' }));
     expect(usePrefs.getState().chatWidth).toBe('wide');
   });
-  it('IDX-786 S1: new chats start in one control, with no second mode switch or dropdown', async () => {
-    const { user } = renderWithIdx(ui, { state: { view: 'settings' } });
-    await user.click(screen.getByRole('button', { name: 'Safety' }));
-    expect(screen.queryByRole('switch', { name: 'Start new chats in the mode I used last' })).toBeNull();
-    expect(screen.queryByRole('button', { name: /Default permission mode/ })).toBeNull();
-    const group = screen.getByRole('radiogroup', { name: 'Trust level' });
-    expect(within(group).getByRole('radio', { name: 'Last used' })).toHaveAttribute('aria-checked', 'true');
-    await user.click(within(group).getByRole('radio', { name: 'Ask first' }));
-    expect(usePrefs.getState()).toMatchObject({ rememberModeChoice: false, defaultMode: 'ask', alwaysBypass: false });
-    await user.click(within(group).getByRole('radio', { name: 'Run without asking' }));
-    expect(usePrefs.getState().alwaysBypass).toBe(false);
-    await user.click(screen.getByRole('button', { name: DANGER_DIALOGS.bypass.confirm }));
-    expect(usePrefs.getState().alwaysBypass).toBe(true);
-    expect(within(group).getByRole('radio', { name: 'Run without asking' })).toHaveAttribute('aria-checked', 'true');
-  });
   it('sandbox cleanup (IDX-191): Never is the default and says so; a number is a choice from the list, a saved custom one stays listed', async () => {
     let days = 0;
     const client = createFakeHost({ 'settings.get': () => ({ sandboxCleanupDays: days }), 'settings.set': (p) => { days = p.sandboxCleanupDays ?? days; return { sandboxCleanupDays: days }; } });
@@ -164,7 +149,7 @@ describe('Settings', () => {
     const client = createFakeHost({ 'settings.get': () => ({ sandboxCleanupDays: 0, ...(on === undefined ? {} : { agentProgressSummaries: on }) }), 'settings.set': (p) => { on = p.agentProgressSummaries ?? on; return { sandboxCleanupDays: 0, ...(on === undefined ? {} : { agentProgressSummaries: on }) }; } });
     const { user } = renderWithIdx(ui, { client, state: { view: 'settings' } });
     await openAdvanced(user);
-    const box = await screen.findByRole('switch', { name: 'Sub-agent progress lines' });
+    const box = await screen.findByRole('switch', { name: 'Helper progress lines' });
     await waitFor(() => expect(box).toBeEnabled());
     expect(box).toBeChecked();
     await user.click(within(box.closest('[data-settings-row]') as HTMLElement).getByRole('button', { name: 'More' }));

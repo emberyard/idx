@@ -35,7 +35,7 @@ export const BYPASS_HELD = {
     download: { label: 'Download a model', examples: 'ollama pull.', learnable: true },
     // IDX-1406 (was IDX-1334: always held): opt-in like every other kind. Matches only what a command acts on, never here-doc text, echo / printf words or comments.
     'app-data': { label: 'Touch IDX’s own data', examples: 'Its database, connection file or secrets key.', learnable: false },
-    'always-ask': { label: 'A kind you asked to always be asked for', examples: 'Settings ▸ Diagnostics ▸ Approvals log ▸ Always ask for this kind', learnable: false },
+    'always-ask': { label: 'A kind you asked to always be asked for', examples: 'Settings ▸ Safety ▸ What still asks me ▸ You said always ask', learnable: false },
   } as Readonly<Record<HeldCategory, { label: string; examples: string; learnable: boolean }>>,
   /**
    * IDX-916: the kinds Bypass holds BY DEFAULT: none. Every risky kind runs and the person is told. A kind the person sets to "Hold and
@@ -199,7 +199,7 @@ export const BYPASS_HELD = {
     emailSave: 'Save',
     emailSubject: (n: number, kinds: string) => `IDX Run without asking ran ${n} risky ${n === 1 ? 'command' : 'commands'}: ${kinds}`,
     emailIntro: 'These ran without asking, as you set it. Nothing was blocked.',
-    emailMore: (n: number) => `and ${n} more (Settings ▸ Diagnostics ▸ What Run without asking did)`,
+    emailMore: (n: number) => `and ${n} more (Diagnostics ▸ What Run without asking did)`,
     emailOpen: 'Open the chat',
     emailFooter: 'Change what Run without asking tells you about in IDX ▸ Settings ▸ Notifications ▸ Email.',
     /** Phone alert's second line (kinds only: an alert never carries commands or paths). */
@@ -1653,7 +1653,7 @@ export const PHONE_USAGE = {
   copy: {
     title: 'Usage',
     intro: 'What each account last reported. It updates when a chat on that account runs.',
-    off: 'Usage on the phone is off. On your Mac, turn on Settings > Chats > Beta features > Phone usage.',
+    off: 'Usage on the phone is off on your Mac.',
     empty: 'No accounts yet.',
     unknown: 'Unknown',
     unknownHint: 'Not reported yet. It shows after a chat on this account runs.',
@@ -2204,9 +2204,9 @@ export const PHONE_REMOTE = {
     awayPlaceholder: 'https://mac.example.com',
     pairViaAway: 'Show QR code (away address)',
     /** IDX-1364: never names a control by position or one that is not on screen (renderer test "hints name a rendered control"). */
-    pairNeedsAddress: 'This Mac has no address your phone can open yet. Connect this Mac to Wi-Fi, or set up Tailscale under Advanced.',
+    pairNeedsAddress: 'This Mac has no address your phone can open yet. Connect this Mac to Wi-Fi, or set up Tailscale under More settings.',
     /** IDX-1364: the encrypted listener is off because finding is off; the switch is the first row under Phone access. */
-    pairNeedsFind: 'Finding is off, so a phone on this Wi-Fi cannot reach this Mac. Turn on “Let phones on this Wi-Fi find this Mac” under Advanced, or set up Tailscale there.',
+    pairNeedsFind: 'Finding is off, so a phone on this Wi-Fi cannot reach this Mac. Turn on “Let phones on this Wi-Fi find this Mac” under More settings, or set up Tailscale there.',
     pairScan: 'Scan with the iPhone camera, or open the address and type the code.',
     /** IDX-674: the two pair buttons say what they show and which way the phone reaches this Mac. */
     pairViaTailscale: 'Show QR code (Tailscale)',
@@ -3724,7 +3724,7 @@ export const MODE_BARS = 4;
 /**
  * IDX-793: the mode menu shows Ask first, Edits only, Plan only and Run without asking.
  * IDX-1406 (owner, 25 Nov: "why so complex"): those four are the whole menu, each with one short line. Auto and Don't ask leave it: they
- * come back under More modes only with Settings ▸ Data and about ▸ Advanced ▸ `moreModesInMenu` on. A chat already on one keeps
+ * come back under More modes only with Settings ▸ Safety ▸ More settings ▸ `moreModesInMenu` on. A chat already on one keeps
  * it and the menu shows that row, checked, with `advancedNote`. Nothing stored changes. A mode the CLI cannot do stays dimmed in the list.
  */
 export const MODE_MENU = {
@@ -3741,11 +3741,11 @@ export const MODE_MENU = {
     'dont-ask': 'Runs only what you allowed ahead of time',
   } as Readonly<Record<PermissionModeId, string>>,
   /** IDX-1406: the link under a mode the menu no longer lists, when a chat is on it (opens the switch). */
-  advancedNote: 'Listed in Settings ▸ Data and about ▸ Advanced',
+  advancedNote: 'Listed in Settings ▸ Safety ▸ More settings',
   /** IDX-1406: said after a mode's line when a new chat's mode came from the person's Claude settings file. */
   fromClaude: 'from your Claude settings',
-  /** IDX-1406: Settings ▸ Safety ▸ Advanced (the switch's own words are its home in config-settings-homes, `moreModesInMenu`). */
-  advancedSection: 'Advanced',
+  /** IDX-1406: Settings ▸ Safety ▸ More settings (the switch's own words are its home in config-settings-homes, `moreModesInMenu`). */
+  advancedSection: 'Mode menu',
 } as const;
 
 /**
@@ -6537,6 +6537,8 @@ export const LONG_CHAT = {
   tailRows: 48,
   /** How many older rows one "Show earlier" or a scroll to the top mounts. */
   tailPage: 32,
+  /** ticket 1936: this long at the bottom and the older rows a jump or scrolling up mounted are let go, so a chat in front does not stay heavy. */
+  releaseAfterMs: 20_000,
   /**
    * Ticket 1869: while you read further up, rows stay mounted as new ones arrive. Past this many, the ones above what you see are trimmed
    * (never the one on screen, and one page above it stays).
@@ -8461,7 +8463,7 @@ export const GEMINI_TERMINAL = {
   /** The chat's context reading row: `<this>:<chat id>` (one per chat; message ids are unique across all chats). */
   contextMessageId: 'gemini-context',
   copy: {
-    refusedOff: 'Gemini asked IDX to run a command, but "Gemini runs commands through IDX" is off in Settings ▸ Chats ▸ Beta features.',
+    refusedOff: 'Gemini asked IDX to run a command, but "Gemini runs commands through IDX" is switched off.',
     tooMany: (n: number) => `Too many commands at once for one chat (limit ${n}).`,
     notAbsolute: (p: string) => `Not an absolute folder: ${p}`,
     unknown: (id: string) => `No such terminal: ${id}`,
@@ -9108,7 +9110,7 @@ export const CODEX_CLI = {
    * check is recorded; a Codex setup that could act with no IDX approval refuses every mode that writes.
    */
   labId: 'agents.codex',
-  /** The one line of help under the switch (Settings > Chats > Beta features). */
+  /** The one line of help under the switch. */
   labHelp: 'Codex as an agent. Ask first and Plan only until you record a live check.',
   /** Offered with no recorded live check. Everything else that Codex can do in IDX waits for `codexVerified`. */
   baselineModes: ['plan', 'ask'] as readonly PermissionModeId[],
@@ -9124,7 +9126,7 @@ export const CODEX_CLI = {
     notVerified: 'Not verified against your Codex version yet',
     rules: 'Your Codex has allow rules (~/.codex/rules) that can run commands without asking IDX.',
     mcp: 'Your Codex has MCP tools set up that it may run without asking IDX.',
-    off: 'Codex is off. Turn on Settings > Chats > Beta features > Codex as an agent.',
+    off: 'Codex is off. Turn it on in Settings > Agents.',
     modeRefused: (mode: string, why: string): string => `${mode} is not available for Codex: ${why}. Use Plan only.`,
     /** The owner's step, named so the docs and the error text agree. */
     ownerStep: 'Verify Codex on this Mac (docs/adapters/codex.md, "Verify Codex on this Mac")',
@@ -10661,7 +10663,7 @@ export const LIFECYCLE = {
  * IDX-157 / IDX-158: the chat process lifecycle. A chat's CLI (`claude` stream-json, `gemini --acp`) is a 500 MB
  * process; IDX runs one only while it is useful, like a terminal session that lives while its tab is open.
  * - Starts when you send to the chat (or it is on screen in a restored window); never just because it was recent.
- * - Stops after the idle time (Settings ▸ Diagnostics: Automatic by default, or 5 min to Never), never mid-turn, while a permission or question
+ * - Stops after the idle time (Settings ▸ This Mac: Automatic by default, or 5 min to Never), never mid-turn, while a permission or question
  *   waits, while a background task or subagent runs, or while phone access is on.
  * - Resumes on the next send with the same conversation (Claude `--resume <id>`, Gemini ACP `session/load`).
  * - IDX-164: how many run at once, and how long an idle one waits, come from the Mac's real memory (`budget`), not a
@@ -11140,12 +11142,12 @@ export const CHAT_STOP = {
     intro: 'A chat is a conversation (always kept, in the list until you archive it) plus a background program that runs it and uses memory. Closing things affects the program, never the conversation.',
     rows: [
       { label: 'Close the chat (⌘W)', text: 'The view closes and the program stops now, unless the chat is busy (working, waiting for you, running a task, on your phone or in a terminal): then it keeps running and stops by itself once it has been idle. ⌘⇧T opens it again; your next message carries on the same conversation.' },
-      { label: 'Close a project tab or a window', text: 'The view goes and the programs of its idle chats stop now, like ⌘W on a chat. A busy chat (working, waiting for you, running a task, on your phone or in a terminal) keeps running and stops by itself once it has been idle (Settings ▸ Diagnostics: Automatic by default, 5 to 60 minutes by free memory). The conversations stay in the list; your next message resumes them.' },
+      { label: 'Close a project tab or a window', text: 'The view goes and the programs of its idle chats stop now, like ⌘W on a chat. A busy chat (working, waiting for you, running a task, on your phone or in a terminal) keeps running and stops by itself once it has been idle (Settings ▸ This Mac: Automatic by default, 5 to 60 minutes by free memory). The conversations stay in the list; your next message resumes them.' },
       { label: 'Stop chat', text: 'Frees the memory now, any time, from the chat menu, its row in the list or ⌘K. A busy chat asks first. The chat stays in the list.' },
       { label: 'Archive', text: 'Hides the chat and stops its program. Projects ▸ Archived restores it.' },
       { label: 'Quit', text: 'Stops every program. Everything is still there when you open the app again.' },
     ] as readonly { label: string; text: string }[],
-    footer: 'Nothing here deletes a chat. Settings ▸ Diagnostics ▸ Agent processes lists each one, with a Stop.',
+    footer: 'Nothing here deletes a chat. Settings ▸ This Mac lists each running one, with a Stop.',
   },
 } as const;
 
@@ -11484,6 +11486,14 @@ export const SEARCH = {
   hitsPerChat: 2,
   /** ticket 1933: words a dictated phrase carries that say nothing about what is wanted; a close match leaves them out. */
   fillerWords: ['a', 'an', 'the', 'that', 'this', 'these', 'those', 'you', 'your', 'i', 'me', 'my', 'we', 'our', 'it', 'is', 'was', 'were', 'be', 'been', 'do', 'did', 'does', 'made', 'make', 'for', 'of', 'to', 'in', 'on', 'at', 'with', 'about', 'from', 'and', 'or', 'but', 'so', 'one', 'some', 'thing', 'where', 'what', 'which', 'who', 'when', 'how', 'can', 'could', 'would', 'should', 'had', 'has', 'have', 'there', 'then', 'please'],
+  /** ticket 1936: ⌘F on a long chat: matches in the messages that are not on screen, from the search index. */
+  find: {
+    debounceMs: 200,
+    older: (n: number, capped: boolean): string => `${n}${capped ? '+' : ''} earlier ${n === 1 && !capped ? 'message matches' : 'messages match'}`,
+    open: 'Show',
+    none: 'No whole-word match in earlier messages. Earlier tool output is not searched.',
+    failed: 'Only what is on screen was searched.',
+  },
   /**
    * IDX-700: the search index (SQLite FTS5 in the host database, never leaves the Mac). It holds user and assistant TEXT only
    * (never tool output), for every chat including archived ones, filled once in the background and then by database triggers.
@@ -11770,7 +11780,8 @@ export const CONTEXT_REVIEW = {
   ticketPattern: /\b([A-Z][A-Z0-9]{1,9}-\d{1,6})\b/g,
   titleCompaction: 'Review the compaction',
   titleFork: 'Review the hand-off',
-  applied: 'The agent already applied this summary. A note you write is for you and the next fork. It does not replace the summary inside the agent.',
+  applied: 'The agent already applied this summary. A note you write is kept in this chat’s memory and goes with a hand-off or a fork. It does not replace the summary inside the agent.',
+  noteFailed: 'The note was not saved',
   approve: 'Approve',
   edit: 'Edit',
   dismiss: 'Dismiss',
@@ -11890,8 +11901,8 @@ export const AGENT_ACTIVITY = {
   historyMaxSubagents: 120,
   /** IDX-342: Settings row for the running sub-agent progress line (Claude Agent SDK `agentProgressSummaries`). */
   progressSummaries: {
-    label: 'Sub-agent progress lines',
-    description: 'A running sub-agent shows a short line written by the model about what it is doing (for example "Checking the login tests"). The cost is small: about one cheap cached call every 30 seconds for each running sub-agent. Claude only; applies to chats started after you change it.',
+    label: 'Helper progress lines',
+    description: 'A running helper shows a short line written by the model about what it is doing (for example "Checking the login tests"). The cost is small: about one cheap cached call every 30 seconds for each running helper. Claude only; applies to chats started after you change it.',
   },
   /** IDX-1566: Settings row for Claude in Chrome (`claude --chrome`). On by default; `IDX_CLAUDE_CHROME_DEFAULT=0` (set by the live harnesses) starts it off. */
   claudeChrome: {
@@ -12286,6 +12297,7 @@ export const STEP_ROWS = {
     helpers: (n: number): string => `${n} ${n === 1 ? 'helper' : 'helpers'} working`,
     needs: (n: number): string => `${n} ${n === 1 ? 'needs' : 'need'} you`,
     jobs: (n: number): string => `${n} background ${n === 1 ? 'job' : 'jobs'}`,
+    failed: (n: number): string => `${n} failed`,
     open: 'Open',
     openLabel: 'Open the Work list',
     /** IDX-1643: the reply has ended but helpers or background jobs of this chat still run. Calm words, never amber; the first helper is named by its current step. */
@@ -13400,6 +13412,8 @@ export const AGENT_RUNS = {
     /** Tokens in and out as the CLI reported them; a side it did not report says so (never 0). */
     tokens: (inn: string | null, out: string | null): string => `${inn !== null ? `${inn} in` : 'Not reported in'} \u00b7 ${out !== null ? `${out} out` : 'Not reported out'}`,
     tokensTotal: (n: string): string => `${n} tokens`,
+    /** What a helper cost, worked out from list prices: an estimate, not a bill. */
+    estimate: (usd: string): string => `about ${usd}`,
     running: (d: string): string => `Running ${d}`,
     ran: (d: string): string => `Ran ${d}`,
     timeNone: 'Time not reported',
@@ -13734,6 +13748,8 @@ export function googleRoute(kind: AccountKindId, config: { codeAssistLicence?: s
 }
 
 export const ACCOUNTS = {
+  /** New chat reuses a good sign-in answer this long instead of asking the agent again. */
+  homeStatusFreshMs: 5 * 60_000,
   /** Built-in default accounts (ids kept from the old profiles: `personal`, `gemini`). */
   defaultIds: { claude: 'personal', codex: 'codex', gemini: 'gemini', grok: 'grok', cursor: 'cursor', kimi: 'kimi', opencode: 'opencode', dsh: 'dsh' } as const,
   /** IDX-275: the built-in "Antigravity (your setup)" account (stored as a `gemini`-provider row; made on host start). */
@@ -14803,7 +14819,7 @@ export const MAC_ACTIVITY = {
     /** IDX-1629: what the index found, per agent, and which of it the figures count. `parts` are "Claude 700" style, biggest first. */
     found: (total: number, parts: readonly string[]) => `${total.toLocaleString('en-US')} saved ${total === 1 ? 'chat' : 'chats'} found on this Mac: ${parts.join(', ')}.`,
     countedIn: 'The figures count each Claude reply once, from the per-reply record. The other agents are in the older estimate under the table; where they record no tokens, tokens read Not reported.',
-    labOff: 'Chats started elsewhere is off, so saved chats are not read. Turn it on in Settings > Chats > Beta features.', labOffOpen: 'Open Labs',
+    labOff: 'Chats started elsewhere is off, so saved chats are not read. Turn it on in Settings > Data and about.', labOffOpen: 'Open Settings',
     unreadable: (names: string) => `Could not read: ${names}.`,
     noTokens: (n: number, names: string) => `${n.toLocaleString('en-US')} saved ${n === 1 ? 'chat' : 'chats'} (${names}) do not record tokens, so tokens read Not reported for them.`,
     noCost: 'Saved chats do not record a price, so cost counts chats run in this app only.',
@@ -15579,7 +15595,7 @@ export const APPROVALS = {
     findDeletes: 'Deletes every file it finds',
     xargsDeletes: 'Deletes the paths it is given',
     registryAccount: (cmd: string) => `Changes your ${cmd} account, its tokens or a package's owners`,
-    askedAlready: 'Always asked',
+    askedAlready: 'Stop always asking',
     empty: 'Nothing judged yet.',
   },
   /** Tool aliases: Gemini CLI names → the Claude tool they behave like. */
@@ -16819,6 +16835,10 @@ export const RECAP = {
   /** Hand-off: the last turns quoted verbatim (person and reply), each cut at `handoffTurnChars`. */
   handoffTurns: 3,
   handoffTurnChars: 600,
+  /** ticket 1936: what the hand-off adds after a long chat: the agent's last compaction summary and the chat's memory lines. */
+  handoffSummaryChars: 4_000,
+  handoffNotesMax: 12,
+  handoffNoteChars: 240,
   handoffFilesMax: 10,
   /** IDX-1409: how many of the newest file names the card's Changed line lists in its hover text. */
   hoverNames: 10,
@@ -16864,6 +16884,8 @@ export const RECAP = {
       ticket: (key: string) => `Ticket: ${key}.`,
       pr: (url: string, merged: boolean) => `Pull request: ${url}${merged ? ' (merged)' : ''}.`,
       turnsHeading: 'Last replies, verbatim',
+      summary: 'The summary of the earlier part of that chat',
+      notes: 'Kept from that chat',
       you: 'Me',
       reply: 'Reply',
       next: 'Next:',
@@ -17394,24 +17416,6 @@ export const REOPEN_COST = {
 } as const;
 
 /**
- * IDX-589: "Reset <section> to default" in Settings. One button per Settings section, shown only when something in that section differs
- * from its default. The renderer compares the current values with `DEFAULT_PREFS` (which is built from the DEFAULT_* constants and config
- * tables above), lists in a confirm what goes back to what, and writes the defaults. `keys` are the preference keys that are compared and
- * restored together; `alsoRestore` keys go back with them but never make the entry "changed" on their own. Two pseudo keys exist: `theme`
- * (Appearance, default `system`) and `mutedShortcuts` (the shortcut hints the person muted, default none).
- */
-export interface SettingsResetEntry {
-  readonly keys: readonly string[];
-  readonly alsoRestore?: readonly string[];
-  readonly label: string;
-  /** The value in words, from the current values (or the defaults) of `keys`. */
-  readonly show: (v: Readonly<Record<string, unknown>>) => string;
-}
-const resetOnOff = (key: string) => (v: Readonly<Record<string, unknown>>): string => (v[key] === false ? 'Off' : v[key] ? 'On' : 'Off');
-const resetNumber = (key: string, fallback: number) => (v: Readonly<Record<string, unknown>>): string => (typeof v[key] === 'number' ? String(v[key]) : `Default (${fallback})`);
-const resetText = (key: string) => (v: Readonly<Record<string, unknown>>): string => (typeof v[key] === 'string' && v[key] !== '' ? String(v[key]) : 'Default');
-const resetLabel = (key: string, labels: Readonly<Record<string, string>>) => (v: Readonly<Record<string, unknown>>): string => labels[String(v[key])] ?? String(v[key]);
-/**
  * IDX-626: the always-visible usage strip (each account's current window, its reset time and an "even pace" tick) and the
  * prompt-cache countdown. Only what the CLI or the meters actually report is shown; unknown is "Not reported", never 0.
  */
@@ -17473,7 +17477,7 @@ export const DEVICES = {
     'Scan the code. It works once and expires in 10 minutes.',
   ],
   /** With finding on and a phone paired, a new phone asks to pair by itself; the code is in the settings below. */
-  findPairs: 'A new phone on this Wi-Fi finds this Mac and asks to pair. A code is under Advanced in the settings below.',
+  findPairs: 'A new phone on this Wi-Fi finds this Mac and asks to pair. A code is under More settings below.',
   howTitle: 'How devices reach this Mac',
   how: [
     { id: 'tailscale', name: 'Tailscale', text: 'Encrypted, only your own devices, works away from home. Recommended.' },
@@ -17481,7 +17485,6 @@ export const DEVICES = {
     { id: 'lan', name: 'Home Wi-Fi, unencrypted', text: 'Anyone on the network could read the traffic. Off unless you turn it on.' },
   ] as const,
   inUse: 'In use now',
-  more: 'Connection, alerts and phone settings',
   alertsTitle: 'Alerts on each device',
 } as const;
 
@@ -17632,92 +17635,6 @@ export function resolveTuning(id: string, raw: unknown): number {
   if (!row) return 0;
   return typeof raw === 'number' && Number.isInteger(raw) && raw >= row.min && raw <= row.max ? raw : row.default;
 }
-
-export const SETTINGS_RESET = {
-  /** The Settings sections that get a Reset (the ids are `SettingsSection`s). */
-  sections: {
-    general: [
-      { keys: ['newChatCli'], label: NEW_CHAT_CLI.label, show: (v) => (v.newChatCli === 'last' ? NEW_CHAT_CLI.lastLabel : (AGENT_CHOICE_LABEL as Readonly<Record<string, string>>)[String(v.newChatCli)] ?? String(v.newChatCli)) },
-      { keys: ['chatSurface'], alsoRestore: ['chatSurfaceChosen'], label: OPEN_MODE.copy.section, show: resetLabel('chatSurface', OPEN_MODE.labels) },
-      { keys: ['autoResumeClaude'], label: 'Claude terminals after a restart', show: (v) => (v.autoResumeClaude ? 'Resume' : 'Ask') },
-      { keys: ['terminalScrollback'], label: TERMINAL.scrollbackCopy.label, show: (v) => Number(v.terminalScrollback).toLocaleString('en-US') },
-      { keys: ['terminalCopyOnSelect'], label: TERMINAL_COPY_ON_SELECT.label, show: resetOnOff('terminalCopyOnSelect') },
-      { keys: ['latestModelsFirst'], label: MODEL_MENU.setting.label, show: resetOnOff('latestModelsFirst') },
-      { keys: ['editor'], label: 'Open files in', show: (v) => (v.editor === null || v.editor === undefined ? 'Automatic' : String(v.editor)) },
-      { keys: ['linkMode'], alsoRestore: ['linkModeChosen'], label: OPEN_LINKS.copy.setting, show: resetLabel('linkMode', OPEN_LINKS.labels) },
-      { keys: ['fileOpen'], label: FILE_OPEN.copy.setting, show: resetLabel('fileOpen', FILE_OPEN.labels) },
-      { keys: ['browserSearch'], label: BROWSER_PREFS.copy.searchLabel, show: resetText('browserSearch') },
-      { keys: ['browserStart'], label: BROWSER_PREFS.copy.startLabel, show: (v) => (v.browserStart === null ? 'Default' : v.browserStart === '' ? 'Built-in start page' : String(v.browserStart)) },
-      { keys: ['tuning'], label: TUNING.copy.section, show: (v) => { const t = (v.tuning ?? {}) as Record<string, number>; const n = Object.keys(t).length; return n === 0 ? 'All defaults' : TUNING.rows.filter((r) => t[r.id] !== undefined).map((r) => `${r.label} ${t[r.id]}`).join(', '); } },
-      { keys: ['browserAttachErrors'], label: BROWSER_ATTACH.copy.settingLabel, show: resetNumber('browserAttachErrors', BROWSER_ATTACH.defaultMaxErrors) },
-      { keys: ['endOfTurnSeconds'], label: END_OF_TURN.copy.minSecondsLabel, show: resetNumber('endOfTurnSeconds', END_OF_TURN.minSeconds) },
-      { keys: ['endOfTurnSteps'], label: END_OF_TURN.copy.minStepsLabel, show: resetNumber('endOfTurnSteps', END_OF_TURN.minSteps) },
-      { keys: ['recapOn'], label: RECAP.copy.settingLabel, show: (v) => (v.recapOn === false ? 'Off' : 'On') },
-      { keys: ['recapMinutes'], label: RECAP.copy.minutesLabel, show: resetNumber('recapMinutes', RECAP.idleMinutes) },
-      { keys: ['newChatSuggest'], label: SUGGEST.copy.settingLabel, show: (v) => (v.newChatSuggest === false ? 'Off' : 'On') },
-    ],
-    notifications: [
-      { keys: ['stuckJobMinutes'], label: STUCK_JOBS.copy.settingLabel, show: resetNumber('stuckJobMinutes', STUCK_JOBS.capMinutes) },
-    ],
-    permissions: [
-      { keys: ['rememberModeChoice'], label: MODE_MEMORY.label, show: resetOnOff('rememberModeChoice') },
-      { keys: ['defaultMode'], label: 'Default permission mode', show: (v) => String(v.defaultMode) },
-      { keys: ['alwaysBypass'], label: 'Always run without asking', show: resetOnOff('alwaysBypass') },
-    ],
-    appearance: [
-      { keys: ['chatWidth'], label: CHAT_WIDTH.copy.section, show: resetLabel('chatWidth', CHAT_WIDTH.labels) },
-      { keys: ['detailLevel'], label: DETAIL_LEVEL.copy.section, show: resetLabel('detailLevel', DETAIL_LEVEL.labels) },
-      { keys: ['openBackgroundReplies'], label: BACKGROUND_REPLY.setting.label, show: resetOnOff('openBackgroundReplies') },
-      { keys: ['showLongAnswersInFull'], label: LONG_REPLY.setting.label, show: resetOnOff('showLongAnswersInFull') },
-      { keys: ['chatColumns'], label: 'Chat columns', show: resetOnOff('chatColumns') },
-      { keys: ['chatListPerProject'], label: CHAT_LIST.copy.perProjectLabel, show: resetNumber('chatListPerProject', CHAT_LIST.perProject) },
-      { keys: ['chatsSectionShown'], label: CHAT_LIST.copy.chatsSectionLabel, show: resetNumber('chatsSectionShown', CHAT_LIST.chatsSection.shown) },
-      { keys: ['chatIdleHideHours'], label: CHAT_LIST.copy.idleHideLabel, show: resetNumber('chatIdleHideHours', CHAT_LIST.idleHideHours) },
-      { keys: ['projectQuietDays'], label: CHAT_LIST.copy.quietLabel, show: resetNumber('projectQuietDays', CHAT_LIST.projectQuietDays) },
-      { keys: ['sidebarItems', 'sidebarFolds'], label: SIDEBAR_LAYOUT.copy.title,
-        show: (v) => SIDEBAR_ITEMS.map((i) => { const m = (v.sidebarItems ?? {}) as Record<string, boolean>; return `${i.label} ${(m[i.id] ?? i.default) ? 'Shown' : 'Hidden'}`; }).join(', ') },
-      { keys: ['infoTabOrder', 'infoTabHidden'], label: INFO_TABS_LAYOUT.copy.settingsLabel,
-        show: (v) => { const o = Array.isArray(v.infoTabOrder) ? v.infoTabOrder.length : 0; const h = Array.isArray(v.infoTabHidden) ? v.infoTabHidden.length : 0; return o === 0 && h === 0 ? 'Default' : `${o > 0 ? 'Reordered' : 'Default order'}, ${h} hidden`; } },
-      { keys: ['theme'], label: 'Colour scheme', show: (v) => String(v.theme) },
-      { keys: ['displaySize'], label: 'Display size, everywhere', show: resetLabel('displaySize', DISPLAY.labels) },
-      { keys: ['displaySizeByWindow'], label: DISPLAY.copy.thisWindow, show: (v) => { const n = Object.keys((v.displaySizeByWindow as Record<string, unknown>) ?? {}).length; return n === 0 ? DISPLAY.copy.sameEverywhere : `${n} window(s) with their own size`; } },
-    ],
-    shortcuts: [
-      { keys: ['stopWithSingleEsc'], label: INTERRUPT.setting.label, show: resetOnOff('stopWithSingleEsc') },
-      { keys: ['showShortcutHints'], label: SHORTCUT_LEARNING.copy.hintsLabel, show: resetOnOff('showShortcutHints') },
-      { keys: ['shortcutHintMode'], label: SHORTCUT_LEARNING.copy.modeLabel, show: resetLabel('shortcutHintMode', SHORTCUT_LEARNING.copy.modeLabels) },
-      { keys: ['mutedShortcuts'], label: SHORTCUT_LEARNING.copy.mutedTitle, show: (v) => { const n = Array.isArray(v.mutedShortcuts) ? v.mutedShortcuts.length : 0; return n === 0 ? SHORTCUT_LEARNING.copy.mutedNone : `${n} muted`; } },
-    ],
-  } as Readonly<Record<string, readonly SettingsResetEntry[]>>,
-  /**
-   * What a section Reset NEVER touches, whatever the section. The code reads only the keys listed above, so none of these can be reached;
-   * a unit test checks that no entry names one. Said here so a new entry is not added by mistake.
-   */
-  excluded: {
-    prefs: ['trustByProject', 'bypassConfirmed', 'alwaysBypassIntroduced', 'modeByProject', 'defaultAccountByProject', 'profileByProject', 'defaultProfileId', 'geminiSignIn', 'newChatCliByProject', 'chatSurfaceByProject', 'chatWidthByProject', 'chatWidthByWindow', 'grokStartByProject', 'accentByProject', 'linkSites', 'turnMarks', 'permissionsIntroSeen', 'permissionsSeenGranted', 'permissionsDriftHidden', 'autoParkStamps', 'autoParkConfirmed', 'usageCredit'] as readonly string[],
-    /** Sections with no Reset, and why. */
-    sections: {
-      profiles: 'Accounts: sign-in, folders and credentials are never reset here.',
-      connections: 'Connections: servers and stored credentials are never reset here.',
-      rules: 'Rules & memory: each rule has its own Reset, and the notes for agents have their own "turn off and remove everything added" button.',
-      data: 'Data: these are removal actions, not preferences.',
-      diagnostics: 'Diagnostics: nothing here has a default to go back to.',
-      about: 'About: nothing to reset.',
-    } as Readonly<Record<string, string>>,
-    /** Settings that live in the host (not in the preferences this Reset reads) and keep their own controls. */
-    host: ['sandboxCleanupDays', 'agentProgressSummaries', 'claudeChrome', 'shellMode', 'composerVim', 'notifyAttention', 'notifySound', 'notifyFinished', 'autoContinueInterrupted', 'retryPassingErrors', 'autoContinueByProject', 'limitAutoContinue', 'tidyEmptyChats', 'phoneAccessDefault', 'workingRules', 'intelFilesEnabled', 'intelFiles', 'usageTracking', 'usageSignals', 'usageSignalsNoticeSeen', 'trackerBaseUrl', 'keepAwake', 'agent paths'] as readonly string[],
-  },
-  copy: {
-    button: (_section: string) => 'Reset this page',
-    title: (section: string) => `Reset ${section} to default?`,
-    intro: (n: number) => `${n === 1 ? 'This setting goes' : `These ${n} settings go`} back to the default:`,
-    change: (from: string, to: string) => `${from} → ${to}`,
-    kept: 'Not changed: sign-in and accounts, trust levels set per project, saved keys, and every choice you made for one project or window.',
-    confirm: 'Reset to default',
-    cancel: 'Cancel',
-    done: (n: number) => `${n} setting${n === 1 ? '' : 's'} back to the default`,
-  },
-} as const;
 
 /**
  * Ticket 485: the referral manifest. A manifest lists pointers (where docs, decisions, rules and tests live), never their content, so
@@ -18399,7 +18316,7 @@ export const BETA_MARK = {
   /** The short form for a narrow sidebar row; the hover text still says it all. */
   short: 'Beta',
   /** Hover text and accessible name. */
-  hover: 'Beta and unstable: still changing, so things here may be wrong or move. You can switch it off in Settings > Chats > Beta features.',
+  hover: 'Beta and unstable: still changing, so things here may be wrong or move.',
 } as const;
 /** The stage of a Labs feature, or undefined when it has none. */
 export const labStage = (id: string): 'beta' | undefined => LABS.features.find((f) => f.id === id)?.stage;
@@ -18422,12 +18339,10 @@ export const SIMPLER = {
   maxMenuRows: 10,
   copy: {
     wayBackTitle: `Simpler ${PRODUCT_NAME} is on`,
-    wayBackBody: 'One Archive for every chat you want out of the way, no Watch list, one line under each chat, a shorter chat menu and Settings in 8 sections. Nothing was deleted.',
+    wayBackBody: 'One Archive for every chat you want out of the way, no Watch list, one line under each chat, a shorter chat menu and shorter Settings. Nothing was deleted.',
     wayBack: 'Use the old layout',
-    wayBackDone: `The old layout is back. Settings > Chats > Beta features > Simpler ${PRODUCT_NAME} replies it on again.`,
+    wayBackDone: 'The old layout is back.',
     paletteWayBack: `Use the old layout (Simpler ${PRODUCT_NAME} off)`,
-    advanced: 'Advanced',
-    advancedHint: 'Settings with a default that suits most days.',
     /**
      * IDX-792: a settings row whose explanation is longer than this folds under More. IDX-926: was 110 characters cut to one line, which
      * cut most rows mid-sentence (desktop critique); now three lines, so only the genuinely long ones fold.
@@ -18462,7 +18377,6 @@ export const SETTINGS_NAV = {
   copy: {
     /** IDX-1259: the dialog's own name, in its header. */
     title: 'Settings',
-    advanced: 'Advanced',
     /** The close button in the dialog header: where it and Esc go. `place` is the view the person came from. */
     backTo: (place: string) => `Back to ${place}`,
     places: { chat: 'chat', home: 'Home', projects: 'Projects', activity: 'Activity', chats: 'All chats', tiles: 'Tiles', archive: 'Projects' } as Readonly<Record<string, string>>,
@@ -18479,9 +18393,8 @@ export const SETTINGS_NAV = {
     /** IDX-1680: the button of a row that stands for a short list of settings. */
     listShow: 'Show',
     listHide: 'Hide',
-    advancedFold: (n: number) => `Advanced \u00B7 ${n} setting${n === 1 ? '' : 's'}`,
-    resetPage: 'Reset this page\u2026',
-    pageMenu: 'Page menu',
+    /** ticket 1928: the one closed row at the end of a Settings page. */
+    moreSettings: 'More settings',
     placeResult: (place: string) => `Opens ${place}`,
     emptyList: 'Nothing added.',
     add: 'Add',
@@ -18660,7 +18573,7 @@ export const FIRST_RUN = {
     moreHint: 'Switches, imports and extra accounts live in Settings.',
     dataHeading: 'Where your data lives',
     dataHint: 'Chats, settings and backups stay in this folder on this Mac.',
-    dataUnknown: 'Shown in Settings ▸ Diagnostics.',
+    dataUnknown: 'Shown on the Diagnostics page.',
     skip: 'Skip for now',
     /** IDX-925: the last step is the first project (Skip for now only closes). IDX-1183: it opens the folder picker, then the new chat. */
     openFolder: 'Open a folder',

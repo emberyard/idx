@@ -92,6 +92,8 @@ export const CompareRun = z.object({
   testDetected: z.boolean().optional(),
   /** What bringing the winner in said, when that has happened. */
   broughtIn: z.string().nullable().optional(),
+  /** Only on the answer to Keep: run `n` was not applied (protected branch); it can be applied as unsaved changes. */
+  applyOffer: z.object({ n: z.number().int(), message: z.string() }).strict().optional(),
 });
 export type CompareRun = z.infer<typeof CompareRun>;
 

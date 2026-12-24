@@ -134,7 +134,7 @@ export function PermissionsCenter({ guard = true }: { guard?: boolean } = {}) {
       <p className="text-xs text-muted-foreground">{PERMISSIONS.intro}</p>
       <KitCard size="sm" data-perm-inheritance><p className="type-meta">{PERMISSIONS.inheritance}</p></KitCard>
       <div className="flex items-center gap-2">
-        <Button size="sm" disabled={!loaded || steps.length === 0} onClick={() => setSetup(true)}>Set up all recommended</Button>
+        <Button variant="primary" size="sm" disabled={!loaded || steps.length === 0} onClick={() => setSetup(true)}>Set up all recommended</Button>
         <Button size="sm" variant="ghost" onClick={() => { void refresh(); }}>{PERMISSIONS.buttons.recheck}</Button>
         {loaded && steps.length === 0 ? <span className="text-xs text-muted-foreground">Nothing left to set up.</span> : null}
       </div>
@@ -203,7 +203,7 @@ export function SetupFlow({ open, onClose }: { open: boolean; onClose(): void })
   if (!def) {
     return (
       <Dialog open onOpenChange={(o) => { if (!o) finish(); }} title={S.done} description={S.doneBody} initialFocusRef={first}>
-        <div className="flex justify-end p-4" data-setup-done><Button ref={first} onClick={finish}>Close</Button></div>
+        <div className="flex justify-end p-4" data-setup-done><Button variant="primary" ref={first} onClick={finish}>Close</Button></div>
       </Dialog>
     );
   }
@@ -222,8 +222,8 @@ export function SetupFlow({ open, onClose }: { open: boolean; onClose(): void })
         <div className="flex gap-2">
           {!acted ? <Button variant="secondary" onClick={advance}>{S.skipStep}</Button> : null}
           {acted
-            ? <Button ref={first} data-setup-next onClick={advance}>{S.next}</Button>
-            : <Button ref={first} data-setup-go onClick={() => { setActed(true); void (prompt ? grant(def.id) : openPane(def.id)); }}>{prompt ? PERMISSIONS.buttons.grant : PERMISSIONS.buttons.openSettings}</Button>}
+            ? <Button variant="primary" ref={first} data-setup-next onClick={advance}>{S.next}</Button>
+            : <Button variant="primary" ref={first} data-setup-go onClick={() => { setActed(true); void (prompt ? grant(def.id) : openPane(def.id)); }}>{prompt ? PERMISSIONS.buttons.grant : PERMISSIONS.buttons.openSettings}</Button>}
         </div>
       </div>
     </Dialog>

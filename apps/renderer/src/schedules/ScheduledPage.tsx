@@ -1,7 +1,7 @@
 import { WAITING_FOR_ROOM } from '@idx/protocol/config-orchestration';
 import { MODELS, PERMISSION_MODES } from '#config';
 import {
-  SCHEDULES, cadenceError, describeCadence, formatOnce, parseOnce, scheduleTitle,
+  SCHEDULES, cadenceError, describeCadence, formatOnce, oncePresets, parseOnce, scheduleTitle,
   type ScheduleCadence,
 } from '@idx/protocol/config-schedules';
 import type { PermissionMode, ScheduleDraft, ScheduleItem, ScheduleRunState, SchedulesSnapshot, SessionKind } from '@idx/protocol/schemas';
@@ -107,6 +107,13 @@ function stateClass(state: ScheduleRunState): string {
   if (state === 'failed') return 'text-danger-text';
   if (state === 'needs_you') return 'text-attn-text';
   return 'text-muted-foreground';
+}
+
+/** When it runs next and how the last run ended. */
+function rowLine(item: ScheduleItem, last: ScheduleRunState | undefined): string {
+  const when = describeCadence(item.cadence);
+  const next = item.nextAt === null ? C.notScheduled : item.paused || item.cadence.kind === 'once' ? null : C.next(formatOnce(item.nextAt));
+  return [when, next, last ? C.last(C.states[last]) : null].filter(Boolean).join(' · ');
 }
 
 function CheckLine({ label, checked, onChange, testId }: { label: string; checked: boolean; onChange: (v: boolean) => void; testId?: string }) {
@@ -314,7 +321,7 @@ export function ScheduledPage() {
               variant="selectable"
               size="lg"
               title={scheduleTitle(item.prompt)}
-              description={item.nextAt === null ? C.notScheduled : describeCadence(item.cadence)}
+              description={rowLine(item, snap.runs.find((r) => r.scheduleId === item.id)?.state)}
               meta={item.needsYou ? <span className="text-attn-text">{C.needsYou}</span> : item.paused ? <span>{C.paused}</span> : item.waitingRoom ? <span>{WAITING_FOR_ROOM}</span> : undefined}
               selected={selected === item.id}
               testId={`schedule-row-${item.id}`}
@@ -327,6 +334,30 @@ export function ScheduledPage() {
             snap ? <p className="type-ui text-muted-foreground">{C.pick}</p> : null
           ) : (
             <div className="flex max-w-3xl flex-col gap-4">
+              {saved ? (
+                <section className="flex flex-col gap-1 border-b border-border pb-2">
+                  <h2 className="header-title">{C.runs}</h2>
+                  {runs.length === 0 ? <p className="type-meta text-muted-foreground">{C.noRuns}</p> : null}
+                  {runs.slice(0, SCHEDULES.runsShown).map((run) => (
+                    <div key={run.id} className="flex flex-col gap-1 border-t border-border py-2">
+                      <div className="flex items-baseline gap-2">
+                        <span className={cn('type-ui', stateClass(run.state))}>{C.states[run.state]}</span>
+                        <span className="type-meta tabular-nums text-muted-foreground">{formatOnce(run.startedAt)}</span>
+                      </div>
+                      {run.reason ? <p className="type-meta text-muted-foreground">{run.reason}</p> : null}
+                      {run.sessionIds.length > 0 ? (
+                        <div className="flex flex-wrap gap-2">
+                          {run.sessionIds.map((id, i) => (
+                            <Button key={id} variant="quiet" size="sm" data-testid={i === 0 ? 'schedule-open-chat' : `schedule-open-chat-${i + 1}`} onClick={() => actions.selectSession(saved.projectId, id)}>
+                              {run.sessionIds.length === 1 ? C.openChat : C.openChatN(i + 1)}
+                            </Button>
+                          ))}
+                        </div>
+                      ) : null}
+                    </div>
+                  ))}
+                </section>
+              ) : null}
               <Field label={C.prompt}>
                 {(c) => <Textarea {...c} data-testid="schedule-prompt" rows={4} value={form.prompt} placeholder={C.promptPlaceholder} onChange={(e) => patch({ prompt: e.target.value })} />}
               </Field>
@@ -394,7 +425,14 @@ export function ScheduledPage() {
                 ) : null}
                 {form.cadenceKind === 'once' ? (
                   <Field label={C.cadenceOnce} {...(cadenceWhy ? { error: cadenceWhy } : {})}>
-                    {(c) => <Input {...c} type="text" placeholder={C.oncePlaceholder} value={form.onceText} onChange={(e) => patch({ onceText: e.target.value })} />}
+                    {(c) => (
+                      <div className="flex flex-col gap-2">
+                        <Input {...c} type="text" placeholder={C.oncePlaceholder} value={form.onceText} onChange={(e) => patch({ onceText: e.target.value })} />
+                        <div className="flex flex-wrap gap-2">
+                          {oncePresets(Date.now()).map((p) => <Button key={p.label} size="sm" variant="quiet" onClick={() => patch({ onceText: formatOnce(p.at) })}>{p.label}</Button>)}
+                        </div>
+                      </div>
+                    )}
                   </Field>
                 ) : null}
                 {form.cadenceKind === 'cron' ? (
@@ -455,30 +493,6 @@ export function ScheduledPage() {
                   </>
                 ) : null}
               </div>
-              {saved ? (
-                <section className="flex flex-col gap-1 border-t border-border pt-4">
-                  <h2 className="header-title">{C.runs}</h2>
-                  {runs.length === 0 ? <p className="type-meta text-muted-foreground">{C.noRuns}</p> : null}
-                  {runs.map((run) => (
-                    <div key={run.id} className="flex flex-col gap-1 border-t border-border py-2">
-                      <div className="flex items-baseline gap-2">
-                        <span className={cn('type-ui', stateClass(run.state))}>{C.states[run.state]}</span>
-                        <span className="type-meta tabular-nums text-muted-foreground">{formatOnce(run.startedAt)}</span>
-                      </div>
-                      {run.reason ? <p className="type-meta text-muted-foreground">{run.reason}</p> : null}
-                      {run.sessionIds.length > 0 ? (
-                        <div className="flex flex-wrap gap-2">
-                          {run.sessionIds.map((id, i) => (
-                            <Button key={id} variant="quiet" size="sm" data-testid={i === 0 ? 'schedule-open-chat' : `schedule-open-chat-${i + 1}`} onClick={() => actions.selectSession(saved.projectId, id)}>
-                              {run.sessionIds.length === 1 ? C.openChat : C.openChatN(i + 1)}
-                            </Button>
-                          ))}
-                        </div>
-                      ) : null}
-                    </div>
-                  ))}
-                </section>
-              ) : null}
             </div>
           )}
         </div>
