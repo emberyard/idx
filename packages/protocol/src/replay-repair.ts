@@ -128,11 +128,17 @@ export function repairReplays(raw: readonly Message[]): RepairedTranscript {
     if (replaced || appended) {
       // Only an added row brings new tool ids; replaced words keep the same set (copying it on every streamed token walked the chat's steps).
       const tools = appended ? new Set(stamp.tools) : stamp.tools;
-      if (appended) for (const id of toolIds(prev[prev.length - 1]!)) tools.add(id);
-      if (!tailBreaks(last, tools, stamp.sent)) {
+      let sent = stamp.sent;
+      if (appended) {
+        const settled = prev[prev.length - 1]!;
+        for (const id of toolIds(settled)) tools.add(id);
+        // A prompt that is no longer the last row counts as sent too, else its read-back copy stayed on screen until a reload.
+        if (!settled.parentToolUseId && isPrompt(settled) && !isReadBack(settled)) sent = new Set(sent).add(promptText(settled));
+      }
+      if (!tailBreaks(last, tools, sent)) {
         const out: RepairedTranscript = { messages: raw, hidden: 0, firstHiddenId: null };
         repaired.set(raw, out);
-        cleanByHead.set(head!, { msgs: raw, tools, sent: stamp.sent });
+        cleanByHead.set(head!, { msgs: raw, tools, sent });
         return out;
       }
     }
