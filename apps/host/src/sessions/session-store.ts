@@ -685,6 +685,18 @@ export class SessionStore {
     return rows.map((r) => ({ ts: r.ts, parts: validParts(r.parts) }));
   }
 
+  /**
+   * IDX-1900: the message of this role closest in time to `ts` (the earlier one on a tie): the nearest before and the nearest after, both
+   * from the time index. Sorting the chat by distance read all of it, once per search hit.
+   */
+  nearestMessageId(sessionId: string, role: Role, ts: number): string | undefined {
+    type Near = { id: string; ts: number } | undefined;
+    const before = this.stmt('SELECT id, ts FROM messages WHERE session_id = ? AND role = ? AND ts <= ? ORDER BY ts DESC, rowid ASC LIMIT 1').get(sessionId, role, ts) as Near;
+    const after = this.stmt('SELECT id, ts FROM messages WHERE session_id = ? AND role = ? AND ts > ? ORDER BY ts ASC, rowid ASC LIMIT 1').get(sessionId, role, ts) as Near;
+    if (!before || !after) return (before ?? after)?.id;
+    return after.ts - ts < ts - before.ts ? after.id : before.id;
+  }
+
   /** IDX-1166: the chat's messages that carry a `files_changed` part (the turn summaries the review reads), oldest first. */
   filesChangedMessages(sessionId: string): Message[] {
     const rows = this.db.prepare(`SELECT * FROM messages WHERE session_id = ? AND role = 'system' AND parts LIKE '%"type":"files_changed"%' ORDER BY ts ASC, rowid ASC`).all(sessionId) as MessageRow[];
