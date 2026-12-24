@@ -275,6 +275,9 @@ export interface RpcMap {
   'phone.alerts.set': { params: { deviceId: string; enabled?: boolean; kinds?: Partial<PhoneAlertKinds>; reset?: true }; result: PhoneAlerts };
   'phone.alerts.test': { params: { deviceId: string }; result: { sent: boolean; status: number } };
   'session.measured': { params: { sessionId: string }; result: ChatMeasured };
+  /** ticket 1887: a side question about one chat; nothing is added to it. */
+  'session.sideAsk': { params: { id: string; requestId: string; question: string; history: { question: string; response: string }[] }; result: { answer: string | null; synthetic: boolean; cancelled: boolean } };
+  'session.sideCancel': { params: { id: string; requestId: string }; result: { ok: true } };
   /** ticket 705: recap facts, New chat suggestions, chats that merged their own PR. */
   'session.recap': { params: { id: string }; result: ChatRecap };
   'session.suggest': { params: SuggestParams; result: ChatSuggestion[] };
