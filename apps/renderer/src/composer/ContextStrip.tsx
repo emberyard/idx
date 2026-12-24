@@ -95,8 +95,10 @@ function DraftStrip({ figures, surfaceSwitch }: { figures: FiguresFit; surfaceSw
           <Button variant="ghost" size="sm" look="text" {...p} data-strip="branch" aria-label={`${COMPOSER.strip.branch}: ${chip}`} className={`${item} shrink-0`}><GitBranch aria-hidden className="size-icon-sm shrink-0" /><Truncate text={chip} /></Button>
         )} />
       ) : null}
-      <Figures sessionId={null} fit={figures} />
-      {surfaceSwitch ? <SurfaceSwitch /> : null}
+      <div className="ml-auto flex min-w-0 shrink-0 items-center gap-4">
+        <Figures sessionId={null} fit={figures} />
+        {surfaceSwitch ? <SurfaceSwitch /> : null}
+      </div>
     </Shell>
   );
 }
