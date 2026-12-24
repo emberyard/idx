@@ -37,6 +37,18 @@ describe('query parsing', () => {
 });
 
 describe('chat search index', () => {
+  it('ticket 1941: one line per chat, so a chat that says a word often cannot push another out', () => {
+    const db = openDatabase(':memory:');
+    seed(db);
+    const idx = new ChatSearchIndex(db);
+    for (let i = 0; i < 30; i++) addMsg(db, `a${i}`, 's1', 'user', text('deploy deploy deploy'), i + 1);
+    addMsg(db, 'b', 's2', 'user', text('one long line in which the word deploy is said only once, far down'), 1);
+    expect(new Set(idx.search('deploy', { limit: 10 }).map((h) => h.sessionId))).toEqual(new Set(['s1']));
+    const hits = idx.search('deploy', { limit: 10, perChat: true });
+    expect(hits.map((h) => h.sessionId).sort()).toEqual(['s1', 's2']);
+    expect(hits.find((h) => h.sessionId === 's2')!.matches.length).toBe(1);
+  });
+
   it('triggers keep it current: insert, update, delete, cascade; tool output and sub-agent rows stay out', () => {
     const db = openDatabase(':memory:');
     seed(db);

@@ -74,6 +74,9 @@ import { runTileCommand } from '../store/tiles';
 
 const LIST_ID = 'palette-list';
 const ALL_RESULTS = 'all-results';
+/** ticket 1941: a row All chats lists too. Archived chats, memory notes, files and terminal-only rows are not listed there. */
+const inAllChats = (r: PaletteItem): boolean => !r.more && (
+  (r.group === 'Chats' && r.tag !== GLOSSARY.archive) || r.group === 'Past chats' || (r.group === 'Messages' && /^(outside|past-line):/.test(r.id)));
 /** ticket 1327: a row's tag, with the count when it stands for several hits in one chat ("Archived · 3 matches"); one hit shows as its line. */
 const hitTag = (r: PaletteItem): string => [r.tag, r.repeats && r.repeats > 1 ? SEARCH.copy.sameLine(r.repeats) : ''].filter(Boolean).join(' · ');
 /** Words that find the Inbox command beside its own name. */
@@ -534,9 +537,9 @@ export function CommandPalette() {
   // ticket 1941: a typed search that lists chats ends with the same words in All chats.
   const rows = useMemo(() => {
     const words = query.trim();
-    if (words.length < SEARCH.minQueryChars || recentOnly || chatScope || labelFiltering || (kind !== 'all' && kind !== 'chats') || !results.some((r) => !r.more && kindOf(r, elsewhereOn) === 'chats')) return results;
+    if (words.length < SEARCH.minQueryChars || recentOnly || chatScope || labelFiltering || (kind !== 'all' && kind !== 'chats') || !results.some(inAllChats)) return results;
     return [...results, { id: ALL_RESULTS, group: 'Commands' as const, label: PALETTE_VIEW.copy.allResults, recency: 0, running: false, run: () => actions.openAllChats(null, undefined, { query: words }) }];
-  }, [results, query, recentOnly, chatScope, labelFiltering, kind, elsewhereOn, actions]);
+  }, [results, query, recentOnly, chatScope, labelFiltering, kind, actions]);
   // Every chat row wears its one attention state (the sidebar's dot), so no row has an empty gutter.
   const parked = usePrefs((p) => p.parked);
   const failedStarts = useFailedStarts((f) => f.bySession);

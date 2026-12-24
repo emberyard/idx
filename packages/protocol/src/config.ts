@@ -5298,6 +5298,7 @@ export const ALL_CHATS = {
   previewDelayMs: 120,
   /** Message search (the search index) joins in after this pause (ms), with at most this many matching lines. */
   contentSearchDelayMs: 200,
+  /** An older host ignores `perChat` and answers with at most this many lines. */
   contentSearchLimit: 100,
   /** ticket 1941: characters of the matching line kept before its first marked word, so the word is never cut off the row. */
   matchLeadChars: 24,
@@ -5305,6 +5306,9 @@ export const ALL_CHATS = {
   keys: { selectAll: 'mod+a' },
   copy: {
     title: 'All chats',
+    cut: (n: number): string => `Only the best ${n} matching chats are listed. Add a word.`,
+    archivedMatch: (names: string[], n: number): string => `Also in Archive: ${names.map((t) => `\u201c${t}\u201d`).join(', ')}${n > names.length ? ` and ${n - names.length} more` : ''}.`,
+    openArchive: 'Open Archive',
     summary: (n: number, waiting: number, working: number): string => [n === 1 ? '1 chat' : `${n.toLocaleString('en-US')} chats`, waiting > 0 ? `${waiting} need you` : '', working > 0 ? `${working} working` : ''].filter(Boolean).join(' \u00b7 '),
     filters: { all: 'All', app: 'In the app', outside: 'Outside', pinned: 'Pinned' } as Readonly<Record<'all' | 'app' | 'outside' | 'pinned', string>>,
     /** ticket 1580: the table's columns, the two places a chat can start, and the row actions. */
@@ -11474,6 +11478,12 @@ export const SEARCH = {
   maxQueryChars: 200,
   defaultLimit: 20,
   maxLimit: 100,
+  /** ticket 1941: All chats asks for one row per chat (`perChat`); at most this many chats, and the page says when it was cut. */
+  perChatLimit: 500,
+  /** ticket 1941: with no index, the message scan of a `perChat` search reads at most this many matching messages. */
+  perChatScanRows: 5000,
+  /** ticket 1941: how many archived chats All chats names when the words are found in them. */
+  archivedNamed: 3,
   /** Characters of context kept on each side of the match in a hit's snippet. */
   snippetRadiusChars: 48,
   /** ⌘K waits this long after the last keystroke before asking the host. */

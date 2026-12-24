@@ -3,6 +3,8 @@ import { MessagesSquare, Pin, PinOff, SquareArrowOutUpRight } from 'lucide-react
 import { type KeyboardEvent, type MouseEvent, memo, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { RecallHit, SessionSearchHit } from '../host/rpc';
 import { openPastChat } from '../recall/pastChat';
+import { loadArchive } from '../archive/useArchive';
+import type { ArchiveEntry } from '../archive/entries';
 import { cn } from '../lib/cn';
 import { formatAge } from '../lib/format';
 import { useNow } from '../lib/useNow';
@@ -19,7 +21,7 @@ import { Button, EmptyState, IconButton, PageHeader, SearchField, Tabs, Tooltip,
 import { Marked } from '../ui/Listbox';
 import { CliMark } from '../ui/CliMark';
 import { useTryHideRev } from '../compare/tryHide';
-import { projectLabel, sessionLabel } from '../store/selectors';
+import { isQuickChat, projectLabel, sessionLabel } from '../store/selectors';
 import { PastChatsTab } from '../projects/PastChatsTab';
 import { ChatRowMenu } from './RowMenus';
 import { type AllChatItem, filterCounts, liveItems, listChats, plainPreview, toOutsideItem, withMatches } from './allChats';
@@ -55,27 +57,43 @@ function useOutsideChats(path: string | null, on: boolean): { items: AllChatItem
   return { items, more: fresh && hits.more, loadMore: () => read(false), loading: !fresh || hits.loading };
 }
 
+/** ticket 1941: the archived chats and projects, read only once something is searched for. */
+function useArchivedWhile(on: boolean): readonly ArchiveEntry[] {
+  const client = useClient();
+  const rev = useIdx((s) => s.archiveRev);
+  const [entries, setEntries] = useState<readonly ArchiveEntry[]>([]);
+  useEffect(() => {
+    if (!on) return;
+    let live = true;
+    loadArchive(client).then((a) => { if (live) setEntries(a.entries); }, () => {});
+    return () => { live = false; };
+  }, [client, rev, on]);
+  return entries;
+}
+
 /**
  * ticket 1941: the words typed, searched in what was said: the message search of ⌘K (`session.search`), asked after a short pause. Rows of the last
  * answer stay while the next is on its way, so the list does not flicker on every letter.
  */
-function useMessageHits(query: string, projectId: string | null): { hits: SessionSearchHit[]; busy: boolean; failed: boolean } {
+function useMessageHits(query: string, projectId: string | null, /** The chats with no project: their own folders' ids, else null. */ only: string[] | null): { hits: SessionSearchHit[]; busy: boolean; failed: boolean; cut: boolean } {
   const client = useClient();
   const trimmed = query.trim().slice(0, SEARCH.maxQueryChars);
-  const q = trimmed.length >= SEARCH.minQueryChars ? trimmed : '';
+  const q = trimmed.length >= SEARCH.minQueryChars && only?.length !== 0 ? trimmed : '';
+  const onlyKey = only?.join('\n') ?? '';
   const [got, setGot] = useState<{ q: string; hits: SessionSearchHit[]; failed: boolean }>({ q: '', hits: [], failed: false });
   useEffect(() => {
     if (!q) return;
     let live = true;
     const timer = setTimeout(() => {
-      client.call('session.search', { query: q, limit: ALL_CHATS.contentSearchLimit, ...(projectId ? { projectId } : {}) }).then(
+      client.call('session.search', { query: q, limit: ALL_CHATS.contentSearchLimit, perChat: true, ...(projectId ? { projectId } : {}), ...(onlyKey ? { projectIds: onlyKey.split('\n') } : {}) }).then(
         (hits) => { if (live) setGot({ q, hits: hits ?? [], failed: false }); },
         () => { if (live) setGot({ q, hits: [], failed: true }); },
       );
     }, ALL_CHATS.contentSearchDelayMs);
     return () => { live = false; clearTimeout(timer); };
-  }, [client, q, projectId]);
-  return { hits: q ? got.hits : [], busy: q !== '' && got.q !== q, failed: q !== '' && got.q === q && got.failed };
+  }, [client, q, projectId, onlyKey]);
+  const hits = q ? got.hits : [];
+  return { hits, busy: q !== '' && got.q !== q, failed: q !== '' && got.q === q && got.failed, cut: hits.length >= SEARCH.perChatLimit };
 }
 
 interface RowProps { c: AllChatItem; idx: number; domId: string; now: number; active: boolean; onOpen(idx: number): void; onHover(idx: number): void; /** ticket 1711: the Project column, on the every-project page only. */ showProject: boolean }
@@ -216,7 +234,17 @@ function AllChatsBody({ projectId, noProject = false, back }: { projectId: strin
       return held ? { ...c, lastAt: at } : c;
     });
   }, [live, outside.items, held]);
-  const search = useMessageHits(query, scopeId);
+  // ticket 1941: archived chats are not listed here; when the words are in one, it is named, so it never looks as if it does not exist.
+  const archive = useArchivedWhile(query.trim().length >= SEARCH.minQueryChars);
+  const only = useMemo(() => (noProject ? [
+    ...Object.values(projects).filter((p) => isQuickChat(p)).map((p) => p.id),
+    ...archive.filter((e) => e.kind === 'project' && e.group === 'Chats').map((e) => e.id),
+  ] : null), [noProject, projects, archive]);
+  const search = useMessageHits(query, scopeId, only);
+  const archived = useMemo(() => {
+    const found = new Set(search.hits.flatMap((h) => [`session:${h.sessionId}`, `project:${h.projectId}`]));
+    return archive.filter((e) => (e.kind === 'session' || e.group === 'Chats') && found.has(e.key) && (!only || only.includes(e.projectId)));
+  }, [search.hits, archive, only]);
   const searched = useMemo(() => (search.hits.length === 0 ? all : withMatches(all, search.hits, projects, !noProject)), [all, search.hits, projects, noProject]);
   const list = useMemo(() => listChats(searched, { filter, query }), [searched, filter, query]);
   const outsideTotal = outsideOn && !noProject ? outsideCount(index, scopeId === null ? null : path) : null;
@@ -291,7 +319,7 @@ function AllChatsBody({ projectId, noProject = false, back }: { projectId: strin
         </div>
         {list.length === 0 ? (
           <EmptyState variant="page" icon={MessagesSquare} title={search.busy ? SEARCH.copy.searching : query.trim() ? C.noMatch(query.trim()) : filter === 'all' ? C.empty : C.filterEmpty(filterWord)}
-            description={search.busy ? null : search.failed ? C.searchFailed : query.trim() ? SEARCH.copy.notSearched : filter === 'all' ? C.emptyHint : null} />
+            description={search.busy || archived.length > 0 ? null : search.failed ? C.searchFailed : query.trim() ? SEARCH.copy.notSearched : filter === 'all' ? C.emptyHint : null} />
         ) : (
           <VirtualList handle={handle} items={lines} rowPx={ALL_CHATS.rowPx} id={listId} role="listbox" label={C.title} tabIndex={0}
             activeId={rowId(active)} onKeyDown={(e) => keys(e, false)} className="min-h-0 flex-1 focus-ring-inset outline-none" getKey={(l) => l.id}
@@ -305,6 +333,11 @@ function AllChatsBody({ projectId, noProject = false, back }: { projectId: strin
         <footer className="flex shrink-0 items-center gap-3 px-3 pt-2 type-caption text-muted-foreground">
           <span data-testid="all-chats-showing" className="tabular-nums">{C.showing(list.length, filter === 'all' ? total : counts[filter])}</span>
           {search.failed && list.length > 0 ? <span role="status">{C.searchFailed}</span> : null}
+          {search.cut ? <span role="status" data-testid="all-chats-cut">{C.cut(SEARCH.perChatLimit)}</span> : null}
+          {archived.length > 0 ? <>
+            <span role="status" data-testid="all-chats-archived" className="min-w-0 truncate">{C.archivedMatch(archived.slice(0, SEARCH.archivedNamed).map((e) => e.title), archived.length)}</span>
+            <Button size="sm" variant="quiet" data-testid="all-chats-open-archive" onClick={() => actions.openArchive(archived.length === 1 ? { query: archived[0]!.title } : undefined)}>{C.openArchive}</Button>
+          </> : null}
           {outside.more && filter !== 'app' && filter !== 'pinned' ? <Button size="sm" variant="quiet" data-testid="all-chats-more" disabled={outside.loading} onClick={outside.loadMore}>{C.moreOutside}</Button> : null}
         </footer>
       </div>
