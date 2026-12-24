@@ -163,7 +163,7 @@ export function QueuedRows({ items, off, onNow, onEdit, onRemove }: { items: rea
             <T style={[TYPE.meta, { color: c['ink-3'] }]}>{PHONE_WEB.copy.willSend}</T>
             {/* Its words alone go again: a message with pictures or line comments keeps its place. */}
             {onNow && item.text && !item.pictures && !item.files && !item.comments ? <TextButton inline label={PHONE_WORK.copy.send.now} disabled={off} onPress={() => onNow(item)} testID={`queue-now-${item.key}`} /> : null}
-            <TextButton inline label={PHONE_WEB.copy.editQueued} disabled={off} onPress={() => onEdit(item)} testID={`queue-edit-${item.key}`} />
+            {item.pictures || item.files || item.comments ? null : <TextButton inline label={PHONE_WEB.copy.editQueued} disabled={off} onPress={() => onEdit(item)} testID={`queue-edit-${item.key}`} />}
             <TextButton inline label={PHONE_WEB.copy.removeQueued} disabled={off} onPress={() => onRemove(item.key)} testID={`queue-remove-${item.key}`} />
           </View>
         </View>
