@@ -62,7 +62,7 @@ function waitOf(session: Session, items: readonly AttentionItem[], requestsIn: r
   // A chat a restart cut off that was not carried on by itself waits for you (the plain reason is the mark's own line; Continue is its action).
   // Switched off, stopped by you and waiting for a limit reset are not here (`RESTART_RESUME.needsYouSkip`). A working chat never waits.
   const held = session.restartInterrupt?.held;
-  const restartHold = held !== undefined && !RESTART_RESUME.needsYouSkip.includes(held) && session.status !== 'working' && urgent.length === 0 && requests.length === 0 && !statusOnly;
+  const restartHold = held !== undefined && !session.restartInterrupt?.seen && !RESTART_RESUME.needsYouSkip.includes(held) && session.status !== 'working' && urgent.length === 0 && requests.length === 0 && !statusOnly;
   if (urgent.length === 0 && requests.length === 0 && !statusOnly && !restartHold) return null;
   if (restartHold) return { cause: 'error', since: session.restartInterrupt?.at ?? session.lastEventAt, requests: [], attention: undefined };
   const newest = [...urgent].sort((a, b) => b.since - a.since)[0];

@@ -116,6 +116,8 @@ export interface RendererLayout {
   drawerTerminals?: Record<string, string>;
   /** Polish A: the window has no tabs (it is on Home) but is open: restore it after ⌘Q. */
   emptyHome?: true;
+  /** ticket 1921: something other than the chat is in front (Settings, Home…): no chat is being looked at. */
+  otherView?: true;
   /** ticket 66: sidebar expansion, Quick chats section, projects home sort and filter. */
   nav?: { expanded: string[]; quickOpen: boolean; quickAll: boolean; homeSort: 'recent' | 'name' | 'status'; homeFilter: string };
   /** ticket 697: the places this window opened, for Back / Forward. */

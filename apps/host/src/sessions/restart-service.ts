@@ -484,7 +484,8 @@ export class RestartService {
   private hold(s: Session, held: RestartHeld): void {
     if (!s.restartInterrupt) return;
     // IDX-1644: a chat that is not carried on asks for the person, with the plain reason (the Continue action is the mark's own).
-    if (heldNeedsYou(held)) this.p.raiseNeedsYou?.(s, RESTART_RESUME.copy.held[held]);
+    // ticket 1921: a dismissed hold stays dismissed for the same reason, also after the next restart.
+    if (heldNeedsYou(held) && !(s.restartInterrupt.seen && s.restartInterrupt.held === held)) this.p.raiseNeedsYou?.(s, RESTART_RESUME.copy.held[held]);
     if (s.restartInterrupt.held === held) return;
     if (!this.p.store.setRestartInterrupt(s.id, { ...s.restartInterrupt, held })) return;
     const fresh = this.p.store.getSession(s.id);
