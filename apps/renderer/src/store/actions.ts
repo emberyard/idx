@@ -1,4 +1,5 @@
 import { draftPartsOf } from '../composer/paste';
+import { stashPush } from '../composer/stash';
 import { useAnswered } from '../inbox/answered';
 import { useDismissedErrors } from './dismissedErrors';
 import { SANDBOX_NAMING } from '@idx/protocol/config';
@@ -718,7 +719,14 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     const typed = draftMemory.get(from);
     // ticket 1917: text parked in the store (no box was on screen) moves too, so it never shows up again where it left.
     const { [from]: parked, ...composerDrafts } = get().composerDrafts;
-    draftMemory.set(to, { text: parked ?? typed?.text ?? '', attachments: typed?.attachments ?? [] }, true);
+    const text = parked ?? typed?.text ?? '';
+    const attachments = typed?.attachments ?? [];
+    // ticket 1953: changing the place never loses words or files: with nothing to move, what waits there stays; otherwise it goes to
+    // that box's stash (ctrl+S brings it back), and the words being carried take the box.
+    if (!text && attachments.length === 0) return;
+    const there = draftMemory.get(to);
+    if (there && (there.text || there.attachments.length > 0) && there.text !== text) stashPush(to, there);
+    draftMemory.set(to, { text, attachments }, true);
     draftMemory.set(from, { text: '', attachments: [] }, true);
     set({ draftBecame: { from, to }, composerDrafts });
   };
@@ -812,8 +820,13 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
   const openAdded = async (p: Project) => {
     set((s) => ({ projects: { ...s.projects, [p.id]: p } }));
     if (!(await placeHere(p.id))) return;
-    await openProject(p.id);
-    set((s) => ({ view: 'chat', composerFocus: s.composerFocus + 1 }));
+    // ticket 1953: a folder added from New chat takes the draft with it: the words, the files and the picks.
+    const before = get();
+    const draft = before.view === 'chat' && selectActiveSessionId(before) === null && before.activeProjectId !== p.id;
+    const keep = draft ? chipsOf(before.draft) : undefined;
+    if (draft) moveTypedDraft(before.activeProjectId ?? '', p.id);
+    await openProject(p.id, keep);
+    set((s) => ({ view: 'chat', composerFocus: s.composerFocus + 1, ...(draft ? { homeIn: p.id } : {}) }));
   };
 
   /** A pick on the blank composer applies to the session it creates; the one after starts from the resolved mode again. */
@@ -1779,8 +1792,20 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     placeNewChat(projectId: string | null) {
       // The draft moves with what the pickers show (CLI, model, mode): choosing a place never changes them.
       const keep = chipsOf(get().draft);
-      moveTypedDraft(get().activeProjectId ?? '', projectId ?? '');
-      if (projectId) { void beginInProject(projectId, keep); return; }
+      const move = () => moveTypedDraft(get().activeProjectId ?? '', projectId ?? '');
+      if (projectId) {
+        if (get().windowProjectIds.includes(projectId)) { move(); void beginInProject(projectId, keep); return; }
+        // ticket 1953: a project shown in another window opens there; the words then stay in this box.
+        void preload().openPlace(projectId, { newChat: true }).then(async (r) => {
+          if (!r.here) return;
+          move();
+          await openProject(projectId, keep);
+          await newSession({ keep });
+          set({ homeIn: projectId });
+        });
+        return;
+      }
+      move();
       set((s) => ({
         activeProjectId: null,
         homeIn: null,

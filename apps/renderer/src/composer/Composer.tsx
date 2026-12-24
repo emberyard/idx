@@ -54,6 +54,7 @@ import { AttachmentStrip } from './AttachmentStrip';
 import { useComposerResize } from './ComposerResize';
 import { COMPOSER_MENU_ID, ComposerMenu } from './ComposerMenu';
 import { ComposerPlus } from './ComposerPlus';
+import { DraftLimit } from '../accounts/LimitReached';
 import { ContextStrip } from './ContextStrip';
 
 import { ModePicker } from './Pickers';
@@ -315,7 +316,9 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
   const modelChip = useRef<HTMLButtonElement>(null);
   const compact = useNarrowerThan(hintRow, LAYOUT.composerCompactMaxWidth);
   // A helper that needs the person keeps its line here; everything else that runs is the thread's one live line.
-  const { counts: rosterCounts } = useChatRoster(sessionId ?? '');
+  const { entries: rosterEntries } = useChatRoster(sessionId ?? '');
+  // ticket 1953: a helper of this chat asks on the card in the slot; the helper line is only for one whose request is not drawn here.
+  const helperUnshown = useIdx((s) => rosterEntries.some((e) => e.state === 'needs' && e.kind === 'worker' && !(masterHere.master && (s.permissions[e.key]?.length ?? 0) > 0)));
   const readingWidth = useReadingWidth();
   // Only a NEW nudge (or this composer mounting after one) takes the caret: a column becoming the focused one because a menu
   // or the pointer went into it must not pull the caret out of that menu.
@@ -1083,6 +1086,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
       <HighRiskArrivalsMemo sessionId={sessionId} />
       {blocker ? <SlotItem rank="blocker" order={blocker.order} line={blocker.line}>{blocker.node}</SlotItem> : null}
       <SpendBannerMemo profileId={accountId} sessionId={sessionId} />
+      {sessionId ? null : <DraftLimit />}
       {choice !== null && pending ? <SendChoice question={questions !== null} canAnswer={canAnswer} mode={choice} enterSkips={enterSkips} onPick={pick} /> : null}
       <span aria-live="polite" className="sr-only">{modeNote}</span>
       {sessionId ? null : <SwitchNote />}
@@ -1097,7 +1101,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
             onRun={() => { void saveShellSettings(client, { shellModeExplained: true }).then(() => runShell(true)); }} />
         </SlotItem>
       ) : null}
-      {sessionId && !shell && rosterCounts.needs > 0 ? <SlotItem rank="request" order={4} line={CALM_SCREEN.slot.helper}><StatusLine sessionId={sessionId} /></SlotItem> : null}
+      {sessionId && !shell && helperUnshown ? <SlotItem rank="request" order={4} line={CALM_SCREEN.slot.helper}><StatusLine sessionId={sessionId} /></SlotItem> : null}
       {sessionId ? <RequestDockSlot sessionId={sessionId} /> : null}
       <form
         aria-label="Composer"
@@ -1267,7 +1271,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
             {!shell && !compact && !sessionId && text === '' && !working ? <span data-composer-hint className="type-meta shrink-0 whitespace-nowrap pe-2 text-subtle-foreground">{COMPOSER.hint}</span> : null}
             {/* The one context and plan readout: the ring (its popover lists the plan limits). */}
             <ContextRingMemo sessionId={sessionId} />
-            {shell ? null : <PickerWords scope={switcherScope(sessionId, projectId)} modelAnchor={modelChip} merged calm />}
+            {shell ? null : <PickerWords scope={switcherScope(sessionId, projectId)} modelAnchor={modelChip} />}
             {shell ? null : <span data-slot="mic" className="contents"><DictationButton className="ml-0" box={box} disabled={blocked} onText={(t, caret) => { editText(t); requestAnimationFrame(() => { moveFocus(box.current); box.current?.setSelectionRange(caret, caret); }); }} /></span>}
           {/* The send family, right-anchored. The last slot is ONE round 28 box: Send when idle, Stop while a turn runs (ticket 1177 C2), so nothing moves when a turn starts. */}
           <div data-actions data-slot="send" className="flex shrink-0 items-center gap-1">
@@ -1318,7 +1322,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
 });
 
 /**
- * ticket 1877: the permission mode shows when it is not the one new chats start in, and Run without asking always. + ▸ Chat settings and
+ * ticket 1877: the permission mode shows when it is not the one new chats start in, and Run without asking always. + ▸ Permission mode… and
  * Shift+Tab always change it; a change that has to ask first calls the chip up.
  */
 function ModeWhenChanged() {
@@ -1327,10 +1331,11 @@ function ModeWhenChanged() {
   const usual = usePrefs((p) => (p.alwaysBypass ? 'bypass' : p.defaultMode));
   const [called, setCalled] = useState(false);
   useEffect(() => {
-    const on = () => setCalled(true);
+    // Chat columns: a call that names a chat is for that chat's message box only.
+    const on = (e: Event) => { const to = (e as CustomEvent<string | null | undefined>).detail; if (to === undefined || to === chatId) setCalled(true); };
     window.addEventListener(RENDERER.showModeChipEvent, on);
     return () => window.removeEventListener(RENDERER.showModeChipEvent, on);
-  }, []);
+  }, [chatId]);
   useEffect(() => { setCalled(false); }, [chatId, mode]);
   return called || mode === 'bypass' || mode !== usual ? <ModePickerMemo /> : null;
 }

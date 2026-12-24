@@ -213,6 +213,7 @@ export function ApprovalCard({ permission, variant, active, enter: enterProp = f
 
   return (
     <CardFrame ref={sectionRef} tier={tier} variant={variant} enter={enter} aria-label="Permission request" data-testid="approval-card" data-state={state}
+      {...(variant === 'full' ? { className: 'flex min-h-0 flex-col' } : {})}
       data-layout={compact ? 'two-line' : undefined} data-permission-card={permission.sessionId} {...(variant === 'row' && active ? { 'data-selected': '' } : {})} {...(permission.risk ? { 'data-risk-level': permission.risk.level } : {})}>
       {compact ? (
         <div data-testid="inbox-two-line" className="flex flex-col gap-1">
@@ -233,12 +234,15 @@ export function ApprovalCard({ permission, variant, active, enter: enterProp = f
       ) : (
         <>
           {variant === 'full' ? <FrameHead tier={tier} title={title} hint={riskChipHint} who={APPROVAL_CARD.copy.asker(agent, permission.worker)} /> : <>{rowLine}<p data-headline className="mt-1 min-w-0 card-title">{title}</p></>}
+          {/* ticket 1953: in the slot above the box only this part scrolls, so Allow and Deny stay in view after Show more lines or Review. */}
+          <div data-card-body className={cn(variant === 'full' && 'min-h-12 max-h-[40dvh] overflow-y-auto overscroll-contain')}>
           {variant === 'full' && note ? <p data-note className="mt-1 type-ui text-muted-foreground">{note}</p> : null}
           {reasonLine}
           {state === 'confirm' ? <p data-testid="approval-confirm" role="status" className="mt-3 text-sm font-medium text-foreground">{APPROVAL_FLOW.copy.confirmTitle}</p> : null}
           {steps && command && plainStep ? <CodeWell text={steps.steps[0]!.text} step={steps.steps[0]!} calm={tier === 'low'} />
             : steps && command ? <WholeCommand command={command} d={steps} held={heldSteps} pinHeld={!isAppDataHold(permission.held?.key)} expanded={unfold} calm={tier === 'low'} /> : <PermissionBody permission={permission} />}
           {permission.held ? null : bypass && variant === 'full' ? <p data-bypass-note className="mt-2 text-xs text-muted-foreground">{APPROVAL_CARD.copy.bypassNote(agent)}</p> : null}
+          </div>
           {answerRow}
           {state === 'review' ? <p data-hold-hint className="mt-2 text-right type-caption text-muted-foreground">{SERIOUS_APPROVAL.copy.holdDuration(SERIOUS_APPROVAL.holdMs)}</p> : null}
           {flow.error && state === 'failed' ? <p data-testid="approval-error" role="alert" className="mt-2 text-right text-sm text-error-foreground">{flow.error}</p> : null}

@@ -3,14 +3,16 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { screen, within } from '@testing-library/react';
-import { describe, expect, it, afterEach } from 'vitest';
+import { describe, expect, it, afterEach, vi } from 'vitest';
 import { createFakeHost } from '../test/fakeHost';
 import { makeMessage, makeProfile, makeProject, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { DEFAULT_PREFS, usePrefs } from '../theme/prefs';
 import { ModeGlyph } from '../ui/ModeGlyph';
 import { BypassConfirm } from './BypassConfirm';
+import { ChatSettingsChip } from './ChatSettings';
 import { Composer } from './Composer';
+import { ChatScopeProvider } from '../store/chatScope';
 import { ModePicker } from './Pickers';
 import { openChatOptions } from '../test/composerMenus';
 const MODES = PERMISSION_MODES.map((m) => m.id) as PermissionModeId[];
@@ -60,7 +62,7 @@ describe('every mode in every place (ticket 1171)', () => {
 
   for (const id of MODES) {
     it(`${id}: composer chip, chat settings row and options, and the line above the box`, async () => {
-      const { user } = renderWithIdx(<Composer />, { client: host(), state: chat(id) });
+      const { user } = renderWithIdx(<><Composer /><ChatSettingsChip /></>, { client: host(), state: chat(id) });
       // The chip.
       const chip = await screen.findByRole('button', { name: `Mode: ${info(id).label}` });
       expectTone(chip, id, 'composer chip');
@@ -93,8 +95,7 @@ describe('every mode in every place (ticket 1171)', () => {
     it(`${id}: its row in the mode menu`, async () => {
       const { user } = renderWithIdx(<ModePicker />, { state: chat(id) });
       await user.click(await screen.findByRole('button', { name: `Mode: ${info(id).label}` }));
-      // ticket 1406: a chat on Auto or Don't ask shows its row in the main list (checked, with where it is set); no More modes by default.
-      expect(screen.queryByRole('menuitem', { name: MODE_MENU.more })).toBeNull();
+      // ticket 1406, 1953: a chat on a mode under More shows its row in the main list too (checked).
       const item = screen.getAllByRole('menuitemcheckbox').find((i) => i.textContent?.startsWith(info(id).label))!;
       expect(item).toBeDefined();
       // IDX-1183 R3-34: the mode menu is one line. Bars and the red Bypass label left this menu; the icon and the word stay.
@@ -108,10 +109,23 @@ describe('every mode in every place (ticket 1171)', () => {
 
   it('a chat in Run without asking shows the caution on the chip and no notice above the box', async () => {
     usePrefs.setState({ ...DEFAULT_PREFS, runWithoutAskingSeen: true });
-    renderWithIdx(<Composer />, { client: host(), state: chat('bypass') });
+    renderWithIdx(<><Composer /><ChatSettingsChip /></>, { client: host(), state: chat('bypass') });
     expect(await screen.findByRole('form', { name: 'Composer' })).not.toHaveAttribute('data-mode', 'bypass');
     expect(document.querySelector('[data-bypass-notice]')).toBeNull();
     expect(document.querySelector('[data-picker="mode"] [data-mode-caution-glyph]')).not.toBeNull();
+  });
+  it('with two chat columns, + and Permission mode opens the menu of its own chat (ticket 1953)', async () => {
+    const base = chat(DEFAULT_PREFS.defaultMode as PermissionModeId);
+    const state = { ...base, sessions: { ...base.sessions, s2: { ...base.sessions.s1, id: 's2' } }, live: { s1: true as const, s2: true as const } };
+    const column = (sessionId: string, at: number) => (
+      <ChatScopeProvider value={{ sessionId, focused: at === 0, column: at, columns: 2, rail: false }}><div data-col={sessionId}><Composer /></div></ChatScopeProvider>
+    );
+    const { user } = renderWithIdx(<>{column('s1', 0)}{column('s2', 1)}</>, { client: host(), state });
+    const [first, second] = [...document.querySelectorAll<HTMLElement>('[data-col]')] as [HTMLElement, HTMLElement];
+    await user.click(second.querySelector<HTMLElement>('[data-plus]')!);
+    await user.click(screen.getByRole('menuitem', { name: MODE_MENU.entry }));
+    await vi.waitFor(() => expect(second.querySelector('[data-picker="mode"]')).toHaveAttribute('aria-expanded', 'true'));
+    expect(first.querySelector('[data-picker="mode"]')).toBeNull();
   });
   it('Bypass confirmation names the mode with its icon and word, not the bars', () => {
     renderWithIdx(<BypassConfirm open scope="thisProject" onCancel={() => {}} onConfirm={() => {}} />);
@@ -184,7 +198,7 @@ describe('drift guard: every source that draws a mode is a known place', () => {
 describe('Run without asking lives on the chip', () => {
   it('a chat opened in that mode shows the chip and no notice', async () => {
     usePrefs.setState({ ...DEFAULT_PREFS, runWithoutAskingSeen: true });
-    renderWithIdx(<Composer />, { client: host(), state: chat('bypass') });
+    renderWithIdx(<><Composer /><ChatSettingsChip /></>, { client: host(), state: chat('bypass') });
     await screen.findByRole('form', { name: 'Composer' });
     expect(document.querySelector('[data-bypass-notice]')).toBeNull();
     expect(document.querySelector('[data-picker="mode"] [data-mode-caution-glyph]')).not.toBeNull();

@@ -71,6 +71,7 @@ export const CALM_SCREEN = {
     risk: 'High risk request in another chat',
     files: 'Question about a file change',
     helper: 'A helper needs you',
+    useAccount: (name: string): string => `Use ${name}`,
     start: 'This chat did not start',
     setup: 'Setup needed',
     agentOff: 'Agent not available',

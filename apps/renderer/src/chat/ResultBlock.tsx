@@ -102,8 +102,10 @@ function Latest({ itemId, made, ...props }: BlockProps & { itemId: string; made:
 }
 
 /** A turn that changed files and ended with no answer to stand under: the same block on its own. */
-export function FilesResult(props: Omit<BlockProps, 'checks' | 'answered' | 'newestAnswer'>) {
-  return <Block {...props} />;
+export function FilesResult({ steps, ...props }: Omit<BlockProps, 'checks' | 'answered' | 'newestAnswer'> & { steps?: Answer['steps'] }) {
+  const made = useMadeFiles(props.sessionId, steps);
+  if (props.messageId === '' && made.length === 0) return null;
+  return <Block {...props} made={made} />;
 }
 
 /** The newest change of the chat: only its block shows where the work is now (the ship state belongs to the chat, not to a turn). */

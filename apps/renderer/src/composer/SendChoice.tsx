@@ -41,7 +41,7 @@ export function SendChoice({ question, canAnswer, mode, enterSkips = false, onPi
         ) : null}
         <Tooltip label={c.skipCardDetail}>
           <Button size="sm" variant={mode === 'now' ? 'primary' : 'secondary'} data-choice="skip-card" data-enter={enterSkips ? 'true' : undefined} aria-description={c.skipCardDetail} onClick={() => onPick('skip-card')}>
-            {c.skipCard}<Kbd keys={enterSkips ? 'enter' : 'ctrl+enter'} tone={mode === 'now' ? 'on-primary' : 'default'} />
+            {question ? c.dontAnswer : c.skipCard}<Kbd keys={enterSkips ? 'enter' : 'ctrl+enter'} tone={mode === 'now' ? 'on-primary' : 'default'} />
           </Button>
         </Tooltip>
         <Button size="sm" variant="secondary" data-choice="answer-first" onClick={() => onPick('answer-first')}>{c.answerFirst}<Kbd keys="esc" /></Button>

@@ -224,8 +224,3 @@ export function useHintFits(ref: RefObject<HTMLElement | null>): boolean {
   }, [ref]);
   return fits;
 }
-
-/** ticket 1707: narrow, the four picker words merge into one chip. */
-export function pickersFit(width: number | null, limits: { mergeMaxPx: number }): { merged: boolean } {
-  return { merged: width !== null && width > 0 && width <= limits.mergeMaxPx };
-}

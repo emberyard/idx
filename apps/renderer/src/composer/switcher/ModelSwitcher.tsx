@@ -1,8 +1,8 @@
-import { ACCOUNTS, AGENT_CHOICE_LABEL, agentAccountName, AGENT_PRESENCE, SHORTCUTS, STRIP_SLOTS, CAPABILITY_COPY, CLI_CHIP, MODEL_MENU, MODEL_SWITCHER, MODELS, PROVIDER_MARK_COPY, permissionModeInfo, REFUSAL, type AgentChoice } from '#config';
+import { ACCOUNTS, AGENT_CHOICE_LABEL, agentAccountName, AGENT_PRESENCE, SHORTCUTS, STRIP_SLOTS, TERMINAL_START_CLIS, CAPABILITY_COPY, CLI_CHIP, MODEL_MENU, MODEL_SWITCHER, MODELS, PROVIDER_MARK_COPY, permissionModeInfo, REFUSAL, type AgentChoice } from '#config';
 import { formatShortcut, joinSentences, relativeAge } from '../../lib/format';
 import { useUsedModelEntries } from '../../chat/usedModels';
 import { CustomModelDialog, nextCustomList } from '../CustomModelDialog';
-import { Check, ChevronDown, ChevronRight, Clock, CornerDownRight, Laptop, SlidersHorizontal, Star } from 'lucide-react';
+import { Check, ChevronDown, ChevronRight, Clock, CornerDownRight, Laptop, Plus, SlidersHorizontal, Star } from 'lucide-react';
 import { type KeyboardEvent, type ReactNode, type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { create } from 'zustand';
 import type { ModelInfo, PermissionMode, Profile } from '../../host/rpc';
@@ -26,7 +26,7 @@ import { ProviderMark } from '../../ui/ProviderMark';
 import { resolveProviderMark } from '@idx/protocol/provider-marks';
 import { ModelName } from '../../ui/ModelName';
 import { useCmdHeld } from '../../shell/useCmdHeld';
-import { Button, Dialog, IconButton, Listbox, type ListboxOption, Loader, Popover as KitPopover, SearchField, Segmented, TextLink, Tooltip, toast, limitTextTone } from '../../ui';
+import { Button, Dialog, IconButton, Listbox, type ListboxOption, Loader, Popover as KitPopover, SearchField, Segmented, TextLink, Tooltip, toast, limitTextTone, Row } from '../../ui';
 import { COMPOSER_PICKERS } from '@idx/protocol/config-pickers';
 import { BilledModelConfirm } from '../BilledModelConfirm';
 import { confirmBilledModel, needsBilledConfirm } from '../billedModel';
@@ -47,6 +47,8 @@ import { kindInfo } from '../../store/profiles';
 import { besideAlias, useModelSeen, useMovedNotices } from '../modelSeen';
 import { useLimitChip } from '../../usage/useLimitChip';
 import { accountControlShown, isLocalAccount } from './accountChoices';
+import { AccountList, useAccountChoices, type AccountChoices } from './AccountChip';
+import { EffortRow } from '../pickers/EffortPicker';
 
 /*
  * ticket 1266: the one model picker. The status row shows ONE choice (agent mark, then model and effort); either half opens the tray
@@ -231,10 +233,12 @@ export function SwitchTray({ scope, anchorRef, typed, takeText, focusComposer }:
   useEffect(() => () => { if (useSwitcher.getState().scope === scope) useSwitcher.getState().close(); }, [scope]);
   // The account move's warning outlives the tray (the tray closes as the move is asked).
   const flow = useSwitchFlow(useChatSessionId());
-  return <>{open ? <TrayBody scope={scope} anchorRef={anchorRef} typed={typed} takeText={takeText} focusComposer={focusComposer} askAccount={flow.ask} /> : null}{flow.dialogs}</>;
+  // ticket 1953: the account questions live here too: the list closes as one is asked.
+  const choices = useAccountChoices({ ownAgentOnly: true });
+  return <>{open ? <TrayBody scope={scope} anchorRef={anchorRef} typed={typed} takeText={takeText} focusComposer={focusComposer} askAccount={flow.ask} choices={choices} /> : null}{flow.dialogs}{choices.dialogs}</>;
 }
 
-function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount }: { scope: string; anchorRef: RefObject<HTMLElement | null>; typed: string; takeText: () => void; focusComposer: () => void; askAccount: (p: Profile) => void }) {
+function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount, choices }: { scope: string; anchorRef: RefObject<HTMLElement | null>; typed: string; takeText: () => void; focusComposer: () => void; askAccount: (p: Profile) => void; choices: AccountChoices }) {
   const client = useClient();
   const actions = useActions();
   const store = useIdxStore();
@@ -357,7 +361,7 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
   // Ticket 1573: an agent with several accounts lists ONE set of models: the chat's own account, else the suggested one, else its first account that is not local.
   const viewAccount = (g: AgentGroup): SwitchAccount | undefined => {
     const list = shownAccounts(g);
-    return list.find((a) => a.id === suggested?.id) ?? list.find((a) => a.id === currentId) ?? list.find((a) => !isLocalAccount(a.profile)) ?? list[0];
+    return list.find((a) => a.id === suggested?.id) ?? list.find((a) => a.id === currentId) ?? list.find((a) => a.id === defaultHere) ?? list.find((a) => !isLocalAccount(a.profile)) ?? list[0];
   };
   const groupOfAccount = (id: string | undefined): AgentGroup | undefined => groups.find((g) => g.accounts.some((a) => a.id === id));
   /** Ticket 1698: a row is starred when its own CLI starred that model id. */
@@ -392,10 +396,10 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
     for (const g of groups) {
       const v = viewAccount(g);
       if (!v || shownAccounts(g).length === 0) continue;
-      // ticket 1707: one harness at a time (its own, or the hand-off target); the Harness picker switches harness.
-      if (handoff ? groupKey(g) !== handoffAgent : !g.accounts.some((a) => a.id === currentId)) continue;
+      // ticket 1953: a new chat lists every agent here; a started chat keeps its own (or lists the hand-off target).
+      if (handoff ? groupKey(g) !== handoffAgent : chatId !== null && !g.accounts.some((a) => a.id === currentId)) continue;
       taken.add(v.id);
-      out.push({ key: groupKey(g), label: isLocalAccount(v.profile) ? C.localGroup : g.name, local: isLocalAccount(v.profile), account: v, extra: [], mark: v });
+      out.push({ key: groupKey(g), label: isLocalAccount(v.profile) ? C.localGroup : g.accounts.filter((a) => !isLocalAccount(a.profile)).length > 1 ? agentAccountName(v.cliName, v.short ?? v.label, ' \u00b7 ') : g.name, local: isLocalAccount(v.profile), account: v, extra: [], mark: v });
     }
     // Local sources that are not an agent's view: one group "On this Mac" (never in a started chat of another account).
     if (chatId === null) {
@@ -502,7 +506,10 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
   const [askBilled, setAskBilled] = useState<{ row: PickRow; effort: string | null } | null>(null);
   const [askMetered, setAskMetered] = useState<{ profile: Profile; row: PickRow | null; effort: string | null } | null>(null);
   const [carry, setCarry] = useState<{ row: PickRow; account: SwitchAccount; effort: string | null } | null>(null);
-  const plan = (a: SwitchAccount): SwitchPlan => planSwitch({ hasChat: chatId !== null, currentAccountId: currentId, currentAgent, ...(currentAgent === 'acp' ? { currentAcpId: currentProfile?.config?.acpAgentId ?? null } : {}), target: a, ready: !notReady.includes(a.agent as never), hasMessages });
+  const surface = useIdx((s) => s.draft.surface);
+  /** ticket 476: a new chat that opens in a terminal dims the agents that cannot start there. */
+  const chatOnly = (a: SwitchAccount): boolean => chatId === null && surface === 'terminal' && a.agent !== currentAgent && !TERMINAL_START_CLIS[a.agent];
+  const plan = (a: SwitchAccount): SwitchPlan => chatOnly(a) ? { kind: 'blocked', reason: PICK.noTerminal(a.cliName) } : planSwitch({ hasChat: chatId !== null, currentAccountId: currentId, currentAgent, ...(currentAgent === 'acp' ? { currentAcpId: currentProfile?.config?.acpAgentId ?? null } : {}), target: a, ready: !notReady.includes(a.agent as never), hasMessages });
   const done = () => { close(); focusComposer(); };
   const remember = (id: string) => {
     const cur = usePrefs.getState().recentModelIds.filter((x) => x !== id);
@@ -702,7 +709,7 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
     const keys = cmdHeld && r.header === undefined ? shortcutOf(modelRows.indexOf(r)) : undefined;
     // Ticket 1370: across agents, a signed-out or full account still shows its models, marked (never hidden).
     const acct = accountOf(r.accountId);
-    const flag = !across || !acct ? '' : plan(acct).kind === 'blocked' ? C.notReady : acct.limit.tone === 'limited' ? limitShort(acct.limit).text : '';
+    const flag = !across || !acct ? '' : plan(acct).kind === 'blocked' ? (chatOnly(acct) ? PICK.chatOnly : C.notReady) : acct.limit.tone === 'limited' ? limitShort(acct.limit).text : '';
     const tags = [...tagsOf(r), ...(flag ? [flag] : [])];
     const starred = !r.auto && isStarred(r);
     // Ticket 1388: inside an agent's own section the agent's name is the heading, so "OpenCode/Beam Free" reads "Beam Free"; the mixed top sections and search keep it.
@@ -927,7 +934,7 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
               ))}
             </div>
           ) : null}
-          {/* ticket 1830: the effort strip is gone: Effort has its own word in the row (and its own menu). */}
+          {!handoff && !resend ? <TrayFoot choices={choices} missing={offered.missing} close={close} onHandOff={() => { setHandoff(true); setQuery(''); search.current?.focus(); }} /> : null}
           </div>
         </div>
       </KitPopover>
@@ -957,6 +964,39 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
           onDone={() => { setCarry(null); close(); takeText(); }} />
       ) : null}
     </>
+  );
+}
+
+/** A started chat with something said can be handed off (the hand-off pack needs a conversation). */
+function useCanHandOff(chatId: string | null): boolean {
+  return useIdx((s) => chatId !== null && ((s.messages[chatId] ?? []).some((m) => m.role === 'user') || s.sessions[chatId]?.providerSessionId !== undefined));
+}
+
+/** ticket 1953: the foot of the one model list: the account (when this agent has several), effort, and the way to another agent. */
+function TrayFoot({ choices, missing, close, onHandOff }: { choices: AccountChoices; missing: readonly AgentChoice[]; close: () => void; onHandOff: () => void }) {
+  const actions = useActions();
+  const { chatId, profile, profiles } = choices;
+  const [accounts, setAccounts] = useState(false);
+  const canHandOff = useCanHandOff(chatId);
+  return (
+    <div data-tray-foot className="shrink-0 border-t border-border py-1">
+      {profile && accountControlShown(profiles, profile) ? (
+        <>
+          <Row variant="list" size="sm" title={PICK.accountLine(accountTag(profile, profiles) ?? profile.label)} onClick={() => setAccounts((o) => !o)}
+            trailing={<ChevronDown aria-hidden className={cn('size-icon-sm', accounts && 'rotate-180')} />} trailingOnHover={false} controlProps={{ 'aria-expanded': accounts, 'data-tray-account': '' }} />
+          {accounts ? <div className="max-h-56 overflow-y-auto"><AccountList choices={choices} onPicked={close} /></div> : null}
+        </>
+      ) : null}
+      <EffortRow />
+      {chatId !== null ? (
+        <Row variant="list" size="sm" title={PICK.continueElsewhere} disabled={!canHandOff} {...(canHandOff ? {} : { description: PICK.continueNothing })} onClick={onHandOff}
+          controlProps={{ 'data-testid': 'hand-off-continue', 'data-continue-elsewhere': '' }} />
+      ) : (
+        <Row variant="list" size="sm" title={PICK.addHarness} leading={<Plus aria-hidden className="size-icon-sm" />} onClick={() => { close(); actions.openSettings('profiles'); }}
+          {...(missing.length > 0 ? { description: `${AGENT_PRESENCE.addAgentHint} ${missing.map((a) => AGENT_CHOICE_LABEL[a]).join(', ')}.` } : {})}
+          controlProps={{ 'data-add-agent': '', 'data-testid': 'add-harness' }} />
+      )}
+    </div>
   );
 }
 

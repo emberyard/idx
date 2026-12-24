@@ -215,7 +215,7 @@ button[data-star], button[data-star]:hover, button[data-star][aria-pressed='true
 /* ticket 1830: the plan word of an account row sits on the name line, not mid-row. */
 [data-account-menu] [data-row-meta] { align-self: flex-start; }
 /* ticket 1830: the picker menus (agent, account, model, effort) draw the keyboard ring only for the keyboard; opened by a mouse click, the row the menu focuses shows no ring and the checked row is the one highlight. */
-@media not (forced-colors: active) { html:not([data-focus-kbd]) :is([data-harness-picker], [data-account-picker], [data-effort-picker], [data-model-tray], [data-model-column]) :focus-visible { outline: none; } }
+@media not (forced-colors: active) { html:not([data-focus-kbd]) :is([data-effort-picker], [data-model-tray]) :focus-visible { outline: none; } }
 /* A request card takes focus by script when nothing else has it: no ring then (the amber rail is its edge). Tab into it and the ring shows. */
 html:not([data-focus-kbd]) :is([data-permission-card], [data-ship-card]):focus-visible { outline: none; }
 /* A fold row in the thread (a notice, a record, a work row) takes focus when it is clicked; the ring is for the keyboard only, like the card above. */
@@ -952,7 +952,6 @@ button[data-picker] .lucide-chevron-down {
   outline-offset: var(--idx-size-focus-offset);
 }
 .bg-sidebar-row-active { box-shadow: none; border-radius: var(--idx-radius-md); background-color: var(--idx-overlay-hover); }
-[data-recent-chat] { border-radius: var(--idx-radius-md); }
 nav[aria-label='Sidebar'] { padding-top: 0.5rem; }
 [data-settings-layout] { padding-top: 1.5rem; }
 /* ticket 1161 / ticket 1173: everything small in the transcript (steps, cards, notices, times) reads as meta, so the transcript keeps its quiet steps. The one other

@@ -285,9 +285,9 @@ export function ModePicker() {
   const chatAgent = antigravity ? 'antigravity' as const : codex ? 'codex' as const : memoryAgent;
   const agent = memoryAgent; // ticket 471: every CLI has its own mode memory (Cursor no longer shares Gemini's)
   const rememberOn = usePrefs((p) => p.rememberModeChoice);
+  void rememberOn;
   // ticket 330: where a blank composer's mode came from (read when the mode or the memory changes).
   const source = !hasChat && !antigravity ? resolveMode(projectId, agent).source : null;
-  void rememberOn;
   const fromSettings = !hasChat && !alwaysBypass && source === 'claude-settings' ? claudeMode : null;
   const seen = usePrefs((p) => p.runWithoutAskingSeen);
   const moreInMenu = usePrefs((p) => p.moreModesInMenu);
@@ -334,8 +334,10 @@ export function ModePicker() {
   });
   const offered = (id: string) => allowed.includes(id) || id === mode;
   // ticket 1406: Auto and Don't ask are in the menu only with the Advanced switch on; a chat already on one shows that row, checked, with the note.
-  const extra = moreInMenu ? PERMISSION_MODES.filter((m) => isExtra(m.id) && offered(m.id)).map(modeRow) : [];
-  const current = !moreInMenu && isExtra(mode) ? PERMISSION_MODES.filter((m) => m.id === mode).map(modeRow) : [];
+  const isSecond = (id: string) => (MODE_MENU.second as readonly string[]).includes(id);
+  const extra = PERMISSION_MODES.filter((m) => m.id !== mode && (isSecond(m.id) || (moreInMenu && isExtra(m.id))) && offered(m.id)).map(modeRow);
+  // A chat already on a mode under More shows it, checked, in the main list.
+  const current = PERMISSION_MODES.filter((m) => m.id === mode && (isSecond(m.id) || (!moreInMenu && isExtra(m.id)))).map(modeRow);
   return (
     <>
       <DropdownMenu label="Permissions · this chat" side="top"

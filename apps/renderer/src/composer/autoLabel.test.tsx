@@ -126,7 +126,7 @@ describe('IDX-470: mode copy per agent', () => {
     usePrefs.setState({ moreModesInMenu: true }); // ticket 1406: Auto is listed only with Settings ▸ Trust ▸ Advanced on
     const { user } = render('grok', 'draft');
     await user.click(await screen.findByRole('button', { name: /Mode: Ask first/ }));
-    await user.click(screen.getByRole('menuitem', { name: 'More modes' }));
+    await user.click(screen.getByRole('menuitem', { name: 'More' }));
     usePrefs.setState({ moreModesInMenu: false });
     const auto = screen.getByRole('menuitemcheckbox', { name: /^Auto/ });
     expect(auto).toHaveTextContent(GROK_CLI.modeCopy.auto!);
