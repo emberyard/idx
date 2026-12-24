@@ -22,3 +22,6 @@ export const GOAL = {
     cleared: (condition: string): string => `Goal cleared: ${condition}`,
   },
 } as const;
+
+/** Rows about a goal that are not drawn: an active goal is shown in the chat's card, and `/goal clear` already answers in the chat. */
+export const quietGoal = (p: { goal?: { state: string } | undefined }): boolean => p.goal !== undefined && p.goal.state !== 'met' && p.goal.state !== 'failed';

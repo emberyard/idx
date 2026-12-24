@@ -1,5 +1,6 @@
 import { AGENT_ACTIVITY, APPROVALS, STEP_ROWS, CHAT_LINKS, CLI_MARKUP, COMPACT_ROW, EMPTY_REPLIES, UNACTED_TURN, INTERRUPT, PROVENANCE, RESTART_RESUME, THINKING_SWITCH, LIMIT_CONTINUE_COPY, MODELS, TRANSCRIPT_REPAIR } from '#config';
 import { FINDINGS } from '@idx/protocol/config-findings';
+import { quietGoal } from '@idx/protocol/config-goal';
 import { type Finding, readFindings } from './findings';
 import { DISK_SPACE } from '@idx/protocol/config-disk-space';
 import { isRunningWork } from './runningWork';
@@ -108,8 +109,8 @@ const shownNotice = (p: NoticePart) => !(p.kind === 'limit' && (p.limitStatus ==
   && !(p.approval !== undefined && p.bypassRan === undefined && p.title === APPROVALS.copy.bypassAllowed)
   // ticket 1328: after a limit the host adds "Waiting for you." under the Stopped line. The header pill and the banner already say it, so it is not a row.
   && !(p.kind === 'info' && p.title === LIMIT_CONTINUE_COPY.waitingForYou)
-  // IDX-1888: an active goal is a line of the chat's card, and `/goal clear` already answers in the chat: only met and dropped are rows.
-  && !(p.goal !== undefined && p.goal.state !== 'met' && p.goal.state !== 'failed');
+  // IDX-1888: only a goal met or dropped is a row.
+  && !quietGoal(p);
 
 /**
  * Tool / thinking / note entries from a run of parts (a turn's work, or a subagent's steps). ticket 64: each call's

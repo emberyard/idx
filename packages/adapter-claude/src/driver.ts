@@ -138,7 +138,7 @@ export class ClaudeDriver implements ClaudeSessionDriver {
     this.#newId = cfg.newId ?? randomUUID;
     this.#now = cfg.now ?? Date.now;
     this.#mapper = new TranscriptMapper(cfg.sessionId, this.#now);
-    this.#goal = new GoalWatch(this.#now(), (id, part, ts) => { this.events.emit('message', { id, sessionId: this.sessionId, role: 'system', parts: [part], ts }); });
+    this.#goal = new GoalWatch(this.sessionId, this.#now(), (id, part, ts) => { this.events.emit('message', { id, sessionId: this.sessionId, role: 'system', parts: [part], ts }); });
     this.#broker = new PermissionBroker(cfg.sessionId, {
       onRequest: (p) => {
         this.events.emit('permission', p);

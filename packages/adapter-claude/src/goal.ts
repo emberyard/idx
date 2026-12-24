@@ -12,7 +12,7 @@ type State = NonNullable<NoticePartShape['goal']>['state'];
  * Rows written by Claude Code 2.1.357: set `{met:false, sentinel:true}`; not yet `{met:false, reason}`; met `{met:true, reason}`;
  * impossible `{met:false, failed:true, reason}`; `/goal clear` `{met:true, sentinel:true}`.
  */
-export function goalNotice(line: string): GoalNotice | undefined {
+export function goalNotice(line: string, chat: string): GoalNotice | undefined {
   let row: unknown;
   try { row = JSON.parse(line); } catch { return undefined; }
   if (!isObj(row) || row.type !== 'attachment' || row.isSidechain === true || typeof row.uuid !== 'string') return undefined;
@@ -27,7 +27,7 @@ export function goalNotice(line: string): GoalNotice | undefined {
   const words = state === 'met' && a.unfinished === true ? C.stopped : C[state];
   const ts = typeof row.timestamp === 'string' ? Date.parse(row.timestamp) : NaN;
   return {
-    id: `goal:${row.uuid}`,
+    id: `goal:${chat}:${row.uuid}`,
     ts: Number.isFinite(ts) ? ts : 0,
     part: {
       type: 'notice', kind: 'info', tone: state === 'failed' ? 'warning' : 'info', title: words(short),
@@ -44,6 +44,7 @@ const CHUNK = 1 << 20;
  * newest row is passed on (a goal comes back when a session is resumed). Best effort: an unreadable file says nothing.
  */
 export class GoalWatch {
+  readonly #chat: string;
   readonly #since: number;
   readonly #emit: (id: string, part: NoticePartShape, ts: number) => void;
   #path: string | undefined;
@@ -52,7 +53,8 @@ export class GoalWatch {
   #reading: Promise<void> = Promise.resolve();
   #later: ReturnType<typeof setTimeout> | undefined;
 
-  constructor(since: number, emit: (id: string, part: NoticePartShape, ts: number) => void) {
+  constructor(chat: string, since: number, emit: (id: string, part: NoticePartShape, ts: number) => void) {
+    this.#chat = chat;
     this.#since = since;
     this.#emit = emit;
   }
@@ -97,7 +99,7 @@ export class GoalWatch {
         this.#rest = Buffer.from(data.subarray(end));
         if (!data.subarray(0, end).includes(GOAL.attachment)) continue;
         for (const line of data.toString('utf8', 0, end).split('\n')) {
-          const notice = line.includes(GOAL.attachment) ? goalNotice(line) : undefined;
+          const notice = line.includes(GOAL.attachment) ? goalNotice(line, this.#chat) : undefined;
           if (!notice) continue;
           if (notice.ts < this.#since) older = notice;
           else found.push(notice);
