@@ -699,7 +699,7 @@ export class AcpHarnessDriver implements SessionDriver {
       return
     }
     const note = this.#cfg.note?.(u as AcpSessionUpdate & Record<string, unknown>, (this.#d.now ?? Date.now)())
-    if (note) { this.#noted(note); return }
+    if (note) { if (this.#ready) this.#noted(note); return } // a saved chat played back repeats its old notes
     if (!this.#turn && WAKE_UPDATES.has(u.sessionUpdate) && this.#openWake()) this.#children?.wentOn()
     const turn = this.#turn
     if (!turn) return
@@ -928,6 +928,9 @@ export class AcpHarnessDriver implements SessionDriver {
     const now = this.#d.now ?? Date.now
     const durationMs = Math.max(0, now() - turn.startedAt)
     const parts: Part[] = []
+    // A sub-agent asked and nothing else came: no turn to show, and no new reply.
+    const nothing = turn.wake !== undefined && turn.text === '' && turn.toolCount === 0
+    if (nothing) { if (!this.#stopping) this.#setStatus('idle'); return }
     if (turn.toolCount > 0 || err === undefined) parts.push({ type: 'worked', durationMs, toolCount: turn.toolCount })
     const files = aggregateChanges(turn.changes)
     if (files.length > 0) parts.push({ type: 'files_changed', files })
