@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useMemo, type ReactNode } from 'react';
+import { Platform } from 'react-native';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import { NavigationContainer, StackActions, createNavigationContainerRef } from '@react-navigation/native';
 import { createNativeStackNavigator, type NativeStackNavigationOptions } from '@react-navigation/native-stack';
@@ -77,22 +78,27 @@ export function projectsOptions(): NativeStackNavigationOptions {
   return { headerShown: true, headerLargeTitleEnabled: true, title: PHONE_V2.copy.projects.title, headerBackButtonDisplayMode: 'minimal', headerShadowVisible: false };
 }
 
+/** From this iOS version the system draws its own edge effect under a see-through bar. */
+const GLASS_IOS = 26;
+
 /** Ticket 1899: the Inbox's system header: a large title that shrinks on scroll, the system search field under it and one More menu. */
 export function inboxOptions(): NativeStackNavigationOptions {
   return {
     headerShown: true, headerLargeTitleEnabled: true, title: PHONE_NATIVE.inbox.title, headerShadowVisible: false,
+    // The large title only draws over a see-through bar (measured on the iOS 26 simulator); older systems need their own blur behind it.
+    headerTransparent: true, headerStyle: { backgroundColor: 'transparent' }, ...(Number.parseInt(String(Platform.Version), 10) < GLASS_IOS ? { headerBlurEffect: 'systemChromeMaterial' as const } : null),
     headerRight: () => <InboxMoreButton />,
     headerSearchBarOptions: {
-      placeholder: PHONE_V2.copy.search.placeholder, placement: 'stacked', autoCapitalize: 'none',
+      placeholder: PHONE_V2.copy.search.placeholder, placement: 'stacked', hideWhenScrolling: false, autoCapitalize: 'none',
       onChangeText: (e) => useApp.setState({ inboxQuery: e.nativeEvent.text }),
       onCancelButtonPress: () => useApp.setState({ inboxQuery: '' }),
     },
   };
 }
 
-/** A pushed list or page with the system's own back button and title. */
-export function pushedOptions(title: string, large = false): NativeStackNavigationOptions {
-  return { headerShown: true, headerLargeTitleEnabled: large, title, headerBackButtonDisplayMode: 'minimal', headerShadowVisible: false };
+/** A pushed page with the system's own back button and title. */
+export function pushedOptions(title: string): NativeStackNavigationOptions {
+  return { headerShown: true, title, headerBackButtonDisplayMode: 'minimal', headerShadowVisible: false };
 }
 
 const Stack = createNativeStackNavigator<PhoneParams>();
@@ -202,7 +208,7 @@ export function PhoneNav({ conn }: { conn: Connection }) {
           {/* Ticket 1899: New chat is a sheet: Cancel, Start, or swipe it down (what was typed is kept). */}
           <Stack.Screen name="new-chat" component={NewChatNav} options={{ presentation: 'modal' }} />
           <Stack.Screen name="changes" component={ChangesNav} />
-          <Stack.Screen name="results" component={ResultsNav} options={pushedOptions(PHONE_REMOTE.native.copy.results, true)} />
+          <Stack.Screen name="results" component={ResultsNav} options={pushedOptions(PHONE_REMOTE.native.copy.results)} />
           <Stack.Screen name="result" component={ResultNav} options={pushedOptions(PHONE_REMOTE.app.result)} />
           <Stack.Screen name="usage" component={UsageNav} />
           <Stack.Screen name="settings" component={SettingsNav} />
