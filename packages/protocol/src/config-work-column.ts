@@ -31,7 +31,8 @@ export const WORK_COLUMN = {
       checkOn: 'Check on it',
       /** What "Check on it" sends into the chat. */
       checkMessage: 'Are you still working on this? Say where you are, then carry on.',
-      wait: 'Wait 30 min',
+      wait: 'Wait',
+      waitHint: 'Not said again for 30 minutes',
       stop: 'Stop',
       send: 'Send',
       edit: 'Edit',

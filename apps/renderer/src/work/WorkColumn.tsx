@@ -156,7 +156,7 @@ export function WorkNeeds() {
       <WorkRow key={id} session={e.session} size="lg" selected={id === front} title={name} hover={[name, where, ask].filter(Boolean).join(' \u00b7 ')} description={[where, ask].filter(Boolean).join(' \u00b7 ')} spoken={[name, where, N.reason[reason], ask].filter(Boolean).join(', ')}
         look={kind === 'error' && id !== front ? peek.row({ sessionId: id, projectId: e.projectId, kind: 'failed', startedAt: e.since }) : {}}
         onClick={(ev) => { if (inline(e)) { anchor.current = ev.currentTarget.closest('li')?.querySelector<HTMLElement>('[data-peek-anchor]') ?? ev.currentTarget; setAnswering(id); } else go(e); }}
-        leading={<AgentSlot session={e.session} />} meta={<End act where="" time={<RestAge at={e.since} now={clock} />} />}
+        leading={<AgentSlot session={e.session} />} meta={<End act where="" time={e.waiting.cause === 'quiet' ? null : <RestAge at={e.since} now={clock} />} />}
         below={stalled ? <StallActions entry={e} className="flex flex-wrap items-center gap-1 pr-2 pb-1 pl-8" /> : undefined}
         // A failure has nothing to answer: it can be put aside from here; everything else is answered or opened.
         act={kind === 'error' ? { label: C.dismiss, icon: <X />, testId: 'work-dismiss', run: () => void actions.dismissAttention(id) } : undefined} />

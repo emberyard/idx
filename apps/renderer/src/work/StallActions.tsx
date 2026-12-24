@@ -22,7 +22,7 @@ export function StallActions({ entry, className }: { entry: NeedsYouEntry; class
   const act = (run: (id: string) => void) => (): void => { const id = failed(); if (id !== undefined) run(id); };
   const steps = waiting.cause === 'quiet' ? [
     { id: 'check', label: S.checkOn, run: () => { hush(); void client.call('session.send', { sessionId, text: S.checkMessage, attachments: [] }).catch((e: unknown) => toast({ title: S.failed, description: e instanceof Error ? e.message : String(e), tone: 'error' })); } },
-    { id: 'wait', label: S.wait, run: () => { hush(); void client.call('supervisor.wait', { sessionId }).catch(() => toast({ title: S.failed, tone: 'error' })); } },
+    { id: 'wait', label: S.wait, hint: S.waitHint, run: () => { hush(); void client.call('supervisor.wait', { sessionId }).catch(() => toast({ title: S.failed, tone: 'error' })); } },
     { id: 'stop', label: S.stop, run: () => void stop(sessionId) },
   ] : [
     { id: 'send', label: S.send, run: act((id) => void actions.retryOutgoing(sessionId, id)) },
@@ -31,7 +31,7 @@ export function StallActions({ entry, className }: { entry: NeedsYouEntry; class
   ];
   return (
     <div data-stall={waiting.cause} className={className ?? 'flex flex-wrap items-center justify-end gap-1'}>
-      {steps.map((x, i) => <Button key={x.id} size="sm" variant={i === 0 ? 'secondary' : 'quiet'} data-testid={`stall-${x.id}`} onClick={x.run}>{x.label}</Button>)}
+      {steps.map((x, i) => <Button key={x.id} size="sm" variant={i === 0 ? 'secondary' : 'quiet'} data-testid={`stall-${x.id}`} {...('hint' in x ? { 'aria-description': x.hint } : {})} onClick={x.run}>{x.label}</Button>)}
     </div>
   );
 }
