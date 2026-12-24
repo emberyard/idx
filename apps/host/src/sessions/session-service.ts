@@ -59,6 +59,9 @@ import type { ApprovalService } from '../approvals/approval-service.js';
 import { claudeNotFoundError, isClaudeNotFound, type ClaudeCliService } from '../claude/cli-service.js';
 import { logDebug, type HostDeps } from '../context.js';
 import { conflict, invalid, notFound } from '../errors.js';
+import { SideQuestions } from './side-questions.js';
+import { SIDE_QUESTION } from '@idx/protocol/config-side-question';
+import type { SideAnswer, SideExchange } from '@idx/protocol/driver';
 import type { ProfileService } from '../profiles/profile-service.js';
 import type { ProjectService } from '../projects/project-service.js';
 import { quickChatName } from '../projects/sandbox.js';
@@ -651,6 +654,13 @@ export class SessionService {
   private readonly launchErrors = new Map<string, unknown>();
   /** IDX-713: the launch in flight per session. Create's start, a send's resume and Retry all join it: one CLI start at a time, never two in a row. */
   private readonly launching = new Map<string, Promise<void>>();
+  /** ticket 1887: ask about a chat without adding to it. */
+  readonly side = new SideQuestions({
+    session: (id) => this.get(id),
+    allowed: (projectId) => this.deps.labs?.allows(SIDE_QUESTION.labId, { projectId }) ?? false,
+    answer: (session, input) => this.sideAnswer(session, input),
+    record: (session) => { this.deps.usage?.recordEvent('open', 'chat.side-question', { sessionId: session.id, projectId: session.projectId, cli: session.kind }); },
+  });
   /** IDX-713: a chat whose start failed inside `create`. The first send right after reuses that failure instead of starting the CLI a second time. */
   private readonly createFailures = new Map<string, number>();
   /** FS-12: chats whose own copy could not be made, with what to ask for again (Retry). */
@@ -4713,22 +4723,8 @@ export class SessionService {
     app.consider({ sessionId, projectId: session.projectId, agent: session.kind, title: session.title, userText, assistantText });
   }
 
-  private async launchOnce(session: Session, from: LaunchFrom): Promise<void> {
-    if (session.kind === 'codex') this.requireCodex(session.projectId); // IDX-1167: no Codex process while the switch is Off
-    const off = this.agentOffFor(session); // Ticket 1387: no process for an agent the person switched off
-    if (off) throw invalid(AGENT_PRESENCE.offLine(AGENT_CHOICE_LABEL[off as keyof typeof AGENT_CHOICE_LABEL] ?? off));
-    await loginEnvReady(); // IDX-96: every driver (Claude, Gemini ACP, agy) spawns with the merged login env
-    const cliPath = await this.ensureCli(session.kind);
-    let existing = this.live.get(session.id);
-    if (existing && cliPath !== undefined && existing.cliPath !== cliPath) {
-      // The CLI moved (Settings ▸ Claude Code path, or a fresh install): a new driver spawns the new one.
-      await this.stop(session.id);
-      existing = undefined;
-    }
-    const entry = existing ?? this.attach(session.id, this.withShipHold(session.id, this.factoryFor(session.kind)(session.id)));
-    // Ticket 1875: a driver used again starts another process: what the last one said no longer counts.
-    if (existing) { this.apply(session.id, { type: 'processStarted' }); existing.run = this.facts(session.id).run; }
-    entry.cliPath = cliPath;
+  /** The options a launch of this chat gets before its account: folder, mode, model and instructions. */
+  private baseStartOptions(session: Session) {
     const opts: StartOptions = {
       cwd: this.cwdFor(session),
       mode: session.permissionMode ?? 'ask',
@@ -4749,24 +4745,67 @@ export class SessionService {
     if (master && session.kind === 'claude') opts.disallowedTools = [...master.disallowedTools];
     const append = [session.kind === 'claude' ? this.projectContext(session) ?? '' : '', claudeRules?.text ?? '', mem?.channel === 'system-prompt' ? mem.text : '', master && session.kind === 'claude' ? master.instructions : ''].filter((t) => t !== '').join('\n\n');
     if (append !== '') opts.rulesAppend = append;
+    return { opts, claudeRules, mem };
+  }
+
+  /** The account's own side of a launch (env, shared servers, the app's server). Secrets are decrypted only here, for the spawn (IDX-34). */
+  private async applyAccount(session: Session, opts: StartOptions): Promise<void> {
+    const launchEnv = await this.deps.profiles.resolveLaunch(session.profileId);
+    opts.profileEnv = launchEnv.env;
+    opts.envUnset = launchEnv.unset;
+    if (launchEnv.mcpConfig !== undefined) opts.mcpConfig = launchEnv.mcpConfig;
+    const own = this.deps.chatLaunch?.(session) ?? null;
+    if (own) {
+      opts.profileEnv = { ...opts.profileEnv, ...own.env };
+      // The agents on the server list, plus any other agent the Toolbox has something for.
+      // A worker never gets the server: it would ask to start workers of its own. Antigravity never does (terminal by default).
+      const worker = this.workerSessions.has(session.id) || this.deps.orchestration?.isChild?.(session.id) === true;
+      const hand = ORCH_MCP.serverAgents.includes(session.kind) || this.deps.toolboxHandsServer?.(session.kind, session.id) === true;
+      if (own.idxServer && !worker && hand && !this.agyAgent(session)) opts.idxServer = own.idxServer;
+    }
+  }
+
+  /** ticket 1887: the running CLI answers; a stopped chat is asked on a throwaway fork launched exactly like a resume, saving nothing. */
+  private async sideAnswer(session: Session, input: { question: string; history: readonly SideExchange[]; signal: AbortSignal }): Promise<SideAnswer> {
+    const running = this.live.get(session.id)?.driver;
+    const off = this.agentOffFor(session);
+    if (off) throw invalid(AGENT_PRESENCE.offLine(AGENT_CHOICE_LABEL[off as keyof typeof AGENT_CHOICE_LABEL] ?? off));
+    if (!running) { await loginEnvReady(); await this.ensureCli(session.kind); }
+    const driver = (running ?? this.factoryFor('claude')(session.id)) as ClaudeSessionDriver;
+    const stopped = async () => {
+      this.deps.profiles.requireConsent(session.profileId, session.projectId, false);
+      const { opts } = this.baseStartOptions(session);
+      await this.applyAccount(session, opts);
+      if (this.movedByPerson(session)) opts.allowAccountSwitch = true;
+      return { ...opts, providerSessionId: session.providerSessionId! };
+    };
+    if (typeof driver.sideQuestion !== 'function') throw invalid(SIDE_QUESTION.copy.notSupported);
+    return procContext.run({ sessionId: session.id, kind: 'claude' }, () => driver.sideQuestion({ ...input, stopped }));
+  }
+
+  private async launchOnce(session: Session, from: LaunchFrom): Promise<void> {
+    if (session.kind === 'codex') this.requireCodex(session.projectId); // IDX-1167: no Codex process while the switch is Off
+    const off = this.agentOffFor(session); // Ticket 1387: no process for an agent the person switched off
+    if (off) throw invalid(AGENT_PRESENCE.offLine(AGENT_CHOICE_LABEL[off as keyof typeof AGENT_CHOICE_LABEL] ?? off));
+    await loginEnvReady(); // IDX-96: every driver (Claude, Gemini ACP, agy) spawns with the merged login env
+    const cliPath = await this.ensureCli(session.kind);
+    let existing = this.live.get(session.id);
+    if (existing && cliPath !== undefined && existing.cliPath !== cliPath) {
+      // The CLI moved (Settings ▸ Claude Code path, or a fresh install): a new driver spawns the new one.
+      await this.stop(session.id);
+      existing = undefined;
+    }
+    const entry = existing ?? this.attach(session.id, this.withShipHold(session.id, this.factoryFor(session.kind)(session.id)));
+    // Ticket 1875: a driver used again starts another process: what the last one said no longer counts.
+    if (existing) { this.apply(session.id, { type: 'processStarted' }); existing.run = this.facts(session.id).run; }
+    entry.cliPath = cliPath;
+    const { opts, claudeRules, mem } = this.baseStartOptions(session);
     try {
       // IDX-68 defence in depth: every launch (start, resume, fork, eager) re-checks a metered account's confirm.
       this.deps.profiles.requireConsent(session.profileId, session.projectId, false);
-      // Decrypted only here, for the spawn (IDX-34); a locked or unavailable secret store fails the launch.
+      // A locked or unavailable secret store fails the launch.
       entry.launchedAs = session.profileId; // ticket 1647: the same account the env below is resolved for
-      const launchEnv = await this.deps.profiles.resolveLaunch(session.profileId);
-      opts.profileEnv = launchEnv.env;
-      opts.envUnset = launchEnv.unset;
-      if (launchEnv.mcpConfig !== undefined) opts.mcpConfig = launchEnv.mcpConfig;
-      const own = this.deps.chatLaunch?.(session) ?? null;
-      if (own) {
-        opts.profileEnv = { ...opts.profileEnv, ...own.env };
-        // The agents on the server list, plus any other agent the Toolbox has something for.
-        // A worker never gets the server: it would ask to start workers of its own. Antigravity never does (terminal by default).
-        const worker = this.workerSessions.has(session.id) || this.deps.orchestration?.isChild?.(session.id) === true;
-        const hand = ORCH_MCP.serverAgents.includes(session.kind) || this.deps.toolboxHandsServer?.(session.kind, session.id) === true;
-        if (own.idxServer && !worker && hand && !this.agyAgent(session)) opts.idxServer = own.idxServer;
-      }
+      await this.applyAccount(session, opts);
       // IDX-157/158: the CLI this spawns is labelled with the chat (Settings ▸ Diagnostics ▸ Running now).
       // IDX-157: make room first, so the cap holds even while this one starts.
       if (!existing) {
@@ -5513,6 +5552,7 @@ export class SessionService {
   }
 
   private async stop(id: string, why?: string): Promise<void> {
+    this.side.cancelChat(id);
     const entry = this.live.get(id);
     if (!entry) return;
     this.live.delete(id);
