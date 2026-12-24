@@ -34,10 +34,10 @@ export function chatMenuItems(f: ChatMenuFacts): ChatMenuItem[] {
 }
 
 /** The text of the newest assistant message (its text parts joined), or null. */
-export function lastAnswerText(messages: readonly Pick<Message, 'role' | 'parts'>[]): string | null {
+export function lastAnswerText(messages: readonly Pick<Message, 'role' | 'parts' | 'parentToolUseId'>[]): string | null {
   for (let i = messages.length - 1; i >= 0; i--) {
     const m = messages[i]!;
-    if (m.role !== 'assistant') continue;
+    if (m.role !== 'assistant' || m.parentToolUseId !== undefined) continue;
     const text = m.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n').trim();
     if (text) return text;
   }

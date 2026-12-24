@@ -1,9 +1,10 @@
-import { PHONE_CHAT_V2, PHONE_REMOTE } from '@idx/protocol/config';
+import { PHONE_CHAT_V2, PHONE_REMOTE, SEND_LATENCY } from '@idx/protocol/config';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import { PHONE_WORK } from '@idx/protocol/config-phone-work';
 import { newClientId } from '@idx/protocol/client-id';
 import { PHONE_CONNECTION } from '@idx/protocol/config-phone-connection';
 import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
+import type { Message } from '@idx/protocol/schemas';
 import { phoneTooLong } from './first-send.ts';
 import { isReachabilityError, queueSend } from './thread.ts';
 
@@ -195,6 +196,8 @@ export interface OutgoingMessage {
   error?: string | undefined;
   /** Set before the first try and saved: from then on the Mac may have it, so a `queued` one can no longer be taken back. */
   triedAt?: number | undefined;
+  /** Ticket 1920: it waited too long to go by itself (`SEND_LATENCY.resendAheadMs`): `failed`, until the person presses Send, Edit or Remove. */
+  held?: true | undefined;
   /** ticket 1904: "Send now" and "Stop and send" (absent = it waits its turn). Only while fresh, and gone after a refusal: see `PHONE_WORK.deliveryFreshMs`. */
   delivery?: SendDelivery | undefined;
   /** ticket 1904: the waiting message on the Mac this one stands for ("Send now" on it): the Mac gives that one back first, so the words go once. */
@@ -226,6 +229,8 @@ export interface SendLink {
 }
 
 interface Kept extends OutgoingMessage {
+  /** When the person last pressed Send on a held one: its wait counts from here. */
+  freshAt?: number | undefined;
   /** When each picture with an id was put on the Mac, by uri. */
   putAt?: Readonly<Record<string, number>> | undefined;
 }
@@ -233,15 +238,15 @@ interface Kept extends OutgoingMessage {
 export interface SendQueue {
   /** Every message not yet a row of its chat, oldest first. A new array on each change. */
   items(): readonly OutgoingMessage[];
-  /** `was` only for a message that was already tried under that id (`triedAt` = when, at the earliest). */
-  add(chatId: string, input: { text: string; pictures?: readonly OutPicture[] | undefined; delivery?: SendDelivery | undefined; replaces?: Replaced | undefined }, was?: { clientId: string; triedAt?: number | undefined }): SendResult;
+  /** `was` only for a message kept before this queue: its id, when it was first tried (at the earliest) and when it was typed. */
+  add(chatId: string, input: { text: string; pictures?: readonly OutPicture[] | undefined; delivery?: SendDelivery | undefined; replaces?: Replaced | undefined }, was?: { clientId?: string | undefined; triedAt?: number | undefined; at?: number | undefined }): SendResult;
   retry(clientId: string): void;
   /**
-   * Takes a message back. Null = too late: it is on its way, there, or a try was cut and the Mac may have it. (Given back then, the same
-   * words sent again would arrive twice.) `anyway` = the caller has another copy under the same id.
+   * Takes a message off this phone. Null = it is on its way or there. One whose try was cut (`triedAt`) may be on the Mac already: the
+   * screen says so and offers no Edit while it waits, so the same words are not sent twice by accident.
    */
-  remove(clientId: string, anyway?: boolean): OutgoingMessage | null;
-  /** Its row is in the thread: the bubble can go. */
+  remove(clientId: string): OutgoingMessage | null;
+  /** Its row is in the thread (the Mac has it): the bubble goes, whatever it said. */
   shown(clientId: string): void;
   /** Connected (again), or something changed: every waiting message is tried now. */
   kick(): void;
@@ -275,7 +280,7 @@ export class PictureGoneError extends Error {
  */
 export function createSendQueue(link: SendLink, o: { key: string; now?: () => number; newId?: () => string }): SendQueue {
   const S = PHONE_CONNECTION.sending;
-  const now = o.now ?? Date.now;
+  const now = o.now ?? ((): number => Date.now());
   const newId = o.newId ?? newClientId;
   let storage: OutboxStorage | null = null;
   let items: readonly Kept[] = [];
@@ -316,8 +321,17 @@ export function createSendQueue(link: SendLink, o: { key: string; now?: () => nu
     const id = m.clientId;
     const firstTryAt = m.triedAt;
     let asked = false;
+    // Ticket 1920: an old message never goes by itself (the desktop's rule). Asked again after every wait below.
+    const old = (): boolean => now() - (m.freshAt ?? m.at) >= SEND_LATENCY.resendAheadMs;
+    const hold = (): 'done' => {
+      const tried = find(id)?.triedAt !== undefined;
+      patch(id, { state: 'failed', held: true, delivery: undefined, putAt: undefined, error: tried ? `${S.copy.tooOld} ${S.copy.mayBeOnMac}` : S.copy.tooOld });
+      return 'done';
+    };
     patch(id, { state: 'sending', error: undefined });
     try {
+      // The Mac was never asked to give the original back: it still waits there, so this stand-in just goes away.
+      if (m.replaces !== undefined && m.takenAt === undefined && old()) { put(items.filter((x) => x.clientId !== id)); return 'done'; }
       if (m.replaces !== undefined) {
         const again = m.takenAt !== undefined;
         if (!again) patch(id, { takenAt: now() });
@@ -335,6 +349,7 @@ export function createSendQueue(link: SendLink, o: { key: string; now?: () => nu
         if (there === 'unknown') { patch(id, { state: 'queued' }); return 'wait'; }
         if (there === 'yes') { sent(id); return 'done'; }
       }
+      if (old()) return hold();
       const attachments: string[] = [];
       for (const p of m.pictures) {
         const cur = find(id);
@@ -374,7 +389,8 @@ export function createSendQueue(link: SendLink, o: { key: string; now?: () => nu
     const t = lingers.get(id);
     if (t) clearTimeout(t);
     lingers.delete(id);
-    if (find(id)?.state === 'sent') put(items.filter((m) => m.clientId !== id));
+    const m = find(id);
+    if (m && m.state !== 'sending') put(items.filter((x) => x.clientId !== id));
   }
 
   const run = async (chatId: string): Promise<void> => {
@@ -414,8 +430,8 @@ export function createSendQueue(link: SendLink, o: { key: string; now?: () => nu
       const same = input.replaces === undefined ? undefined : items.find((m) => m.replaces?.id === input.replaces!.id);
       if (same) return { ok: true, clientId: same.clientId };
       if (waiting(chatId) >= OUTBOX_QUEUE_MAX) return { ok: false, reason: 'full', message: S.copy.full(OUTBOX_QUEUE_MAX) };
-      const at = now();
-      const m: Kept = { clientId: was?.clientId ?? newId(), chatId, text, pictures: pictures.map((p) => ({ ...p })), at, state: 'queued', ...(was?.triedAt !== undefined ? { triedAt: was.triedAt } : {}), ...(input.delivery ? { delivery: input.delivery } : {}), ...(input.replaces ? { replaces: input.replaces } : {}), putAt: Object.fromEntries(pictures.filter((p) => p.id).map((p) => [p.uri, at])) };
+      const at = was?.at ?? now();
+      const m: Kept = { clientId: was?.clientId ?? newId(), chatId, text, pictures: pictures.map((p) => ({ ...p })), at, state: 'queued', ...(was?.triedAt !== undefined ? { triedAt: was.triedAt } : {}), ...(input.delivery ? { delivery: input.delivery } : {}), ...(input.replaces ? { replaces: input.replaces } : {}), putAt: Object.fromEntries(pictures.filter((p) => p.id).map((p) => [p.uri, now()])) };
       const before = items;
       items = [...items, m];
       // It must be on this phone's disk before the box is cleared. Connected, it is on its way now: a full disk does not stop it.
@@ -428,15 +444,16 @@ export function createSendQueue(link: SendLink, o: { key: string; now?: () => nu
       const m = find(clientId);
       if (!m || m.state === 'sending' || m.state === 'sent') return;
       // The moment "Send now" was for has passed, and an agent that refused it would refuse it again: a retry waits its turn like any message.
-      if (m.state === 'failed') patch(clientId, { state: 'queued', error: undefined, delivery: undefined });
+      if (m.state === 'failed') patch(clientId, { state: 'queued', error: undefined, delivery: undefined, held: undefined, freshAt: now() });
       stopWait(m.chatId);
       void run(m.chatId);
     },
-    remove(clientId, anyway = false) {
+    remove(clientId) {
       const m = find(clientId);
       if (!m || m.state === 'sending' || m.state === 'sent') return null;
-      if (m.state === 'queued' && (m.triedAt !== undefined || m.takenAt !== undefined) && !anyway) return null;
+      stopWait(m.chatId);
       put(items.filter((x) => x.clientId !== clientId));
+      void run(m.chatId); // what waited behind it
       return m;
     },
     shown: gone,
@@ -475,7 +492,20 @@ function readKept(raw: unknown): Kept[] {
       clientId: r.clientId, chatId: r.chatId, text: r.text, pictures, at: typeof r.at === 'number' ? r.at : 0, state: r.state === 'failed' ? 'failed' : 'queued',
       ...(typeof r.error === 'string' ? { error: r.error } : {}), ...(typeof r.triedAt === 'number' ? { triedAt: r.triedAt } : {}),
       ...(r.delivery === 'now' || r.delivery === 'redirect' ? { delivery: r.delivery } : {}), ...(typeof r.replaces?.id === 'string' && typeof r.replaces.ts === 'number' ? { replaces: { id: r.replaces.id, ts: r.replaces.ts } } : {}), ...(typeof r.takenAt === 'number' ? { takenAt: r.takenAt } : {}),
-      ...(typeof r.putAt === 'object' && r.putAt !== null ? { putAt: r.putAt } : {}),
+      ...(typeof r.putAt === 'object' && r.putAt !== null ? { putAt: r.putAt } : {}), ...(r.held === true ? { held: true as const } : {}), ...(typeof r.freshAt === 'number' ? { freshAt: r.freshAt } : {}),
     }];
   });
+}
+
+const NO_IDS: ReadonlySet<string> = new Set();
+
+/**
+ * The messages of one chat that are not yet rows of its thread (`items`, drawn as bubbles), and those whose row has arrived (`there`: tell
+ * the queue with `shown`). `rows` = the chat's messages as the Mac sent them.
+ */
+export function outgoingOf(all: readonly OutgoingMessage[], chatId: string, rows: readonly Pick<Message, 'id' | 'role' | 'clientId'>[]): { items: OutgoingMessage[]; there: OutgoingMessage[] } {
+  const mine = all.filter((m) => m.chatId === chatId);
+  const ids = mine.length === 0 ? NO_IDS : new Set(rows.flatMap((r) => (r.role === 'user' ? [r.id, ...(r.clientId ? [r.clientId] : [])] : [])));
+  const isRow = (m: OutgoingMessage): boolean => ids.has(m.clientId) || (m.messageId !== undefined && ids.has(m.messageId));
+  return { items: mine.filter((m) => !isRow(m)), there: mine.filter((m) => m.state !== 'sending' && isRow(m)) };
 }
