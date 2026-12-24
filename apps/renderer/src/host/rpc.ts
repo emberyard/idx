@@ -591,7 +591,7 @@ export interface RpcMap {
   'orchestration.bringIn': { params: { childId: string; asUncommitted?: boolean }; result: OrchBringIn };
   'orchestration.note': { params: { childId: string; text: string }; result: { ok: true } };
   'orchestration.stopAll': { params: { mainId: string }; result: { ok: true } };
-  'orchestration.rerun': { params: { childId: string }; result: OrchDelegateResult };
+  'orchestration.rerun': { params: { childId: string; confirmQuota?: boolean; allowMetered?: boolean }; result: OrchDelegateResult };
   'orchestration.setLead': { params: { mainId: string; on: boolean }; result: { on: boolean } };
   'orchestration.waiting': { params: Empty; result: OrchWaiting };
   /** ticket 1587: the work list (Labs `master.chat`). The shapes are the protocol's own. */

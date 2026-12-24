@@ -340,23 +340,41 @@ export class OrchestrationService {
   /** Stop every unfinished worker of one chat. Does not start the next queued one. */
   async stopAll(mainId: string): Promise<void> {
     const rows = this.rows(mainId).filter((r) => r.finished_at === null && r.stopped === 0);
+    if (rows.length === 0) return;
     const now = this.d.now();
+    // All of them are marked before anything is waited for: no queued one can start and no late result can land on a stopped row.
     for (const r of rows) {
       this.d.db.prepare('UPDATE orch_children SET stopped = 1, finished_at = ? WHERE child_id = ?').run(now, r.child_id);
       this.forgetNews(r.child_id);
-      if (r.session_id) {
-        try { await this.d.interrupt(r.session_id); } catch (e) { this.d.log(`orchestration: stop all ${r.child_id}: ${(e as Error).message}`); }
-        await this.keepStopped(r);
-      }
     }
-    if (rows.length > 0) this.d.changed(mainId);
+    const ran = rows.filter((r) => r.session_id);
+    // Every chat is told to stop at once; saving the copies (which can take a while) comes after.
+    await Promise.all(ran.map(async (r) => {
+      try { await this.d.interrupt(r.session_id!); } catch (e) { this.d.log(`orchestration: stop all ${r.child_id}: ${(e as Error).message}`); }
+    }));
+    for (const r of ran) await this.keepStopped(r);
+    this.d.changed(mainId);
+  }
+
+  private readonly seals = new Map<string, Promise<WorkInfo | null>>();
+
+  /** One save of a worker's copy at a time: a second caller gets the same answer instead of a second git commit on the same folder. */
+  private seal(r: Row): Promise<WorkInfo | null> {
+    const work = this.d.work;
+    if (!work) return Promise.resolve(null);
+    let running = this.seals.get(r.child_id);
+    if (!running) {
+      running = work.seal(r.session_id!, work.leadFolder(r.main_id)).finally(() => { this.seals.delete(r.child_id); });
+      this.seals.set(r.child_id, running);
+    }
+    return running;
   }
 
   /** A stopped worker keeps what it had done: its copy is saved to its branch and the card offers it. The lead is not messaged. */
   private async keepStopped(r: Row): Promise<void> {
     let result = this.resultFor(r, 'stopped');
     try {
-      const info = await this.d.work?.seal(r.session_id!, this.d.work.leadFolder(r.main_id));
+      const info = await this.seal(r);
       if (info) result = { ...result, filesChanged: info.files.length, branch: info.branch, folder: info.folder, base: info.base, files: info.files.slice(0, 500) };
     } catch (e) { this.d.log(`orchestration: could not save ${r.child_id}'s work: ${(e as Error).message}`); }
     const fresh = this.byId(r.child_id);
@@ -381,12 +399,12 @@ export class OrchestrationService {
   /** ticket 1889: the lead listed its workers itself, so it needs no message about them. */
   leadRead(mainId: string): void { this.news?.read(mainId); }
 
-  /** The same task again, as a new worker. Caps and the per-chat switch still apply. */
-  rerun(childId: string): Promise<OrchDelegateResult> {
+  /** The same task again, as a new worker. Caps and the per-chat switch still apply. `ok` is the person's own click on a question it asked. */
+  rerun(childId: string, ok: { confirmQuota?: boolean | undefined; allowMetered?: boolean | undefined } = {}): Promise<OrchDelegateResult> {
     const r = this.byId(childId);
     if (!r) throw new RpcError(RpcErrorCode.NotFound, ORCHESTRATION.errors.gone);
     const opts = this.optsOf(r.child_id);
-    return this.delegate({ mainId: r.main_id, task: r.task, cli: r.cli as SessionKind, profileId: r.profile_id, ...(r.model ? { model: r.model } : {}), ...(opts.effort ? { effort: opts.effort } : {}), ...(opts.mode ? { mode: opts.mode } : {}), ...(this.itemOf(r.child_id) ? { itemId: this.itemOf(r.child_id)! } : {}) });
+    return this.delegate({ mainId: r.main_id, task: r.task, cli: r.cli as SessionKind, profileId: r.profile_id, ...(ok.confirmQuota ? { confirmQuota: true } : {}), ...(ok.allowMetered ? { allowMetered: true } : {}), ...(r.model ? { model: r.model } : {}), ...(opts.effort ? { effort: opts.effort } : {}), ...(opts.mode ? { mode: opts.mode } : {}), ...(this.itemOf(r.child_id) ? { itemId: this.itemOf(r.child_id)! } : {}) });
   }
 
   /** A note for a worker that has a chat. A queued worker has not started. */
@@ -492,7 +510,7 @@ export class OrchestrationService {
     try {
       let result = this.resultFor(r, outcome);
       try {
-        const info = await this.d.work!.seal(r.session_id!, this.d.work!.leadFolder(r.main_id));
+        const info = await this.seal(r);
         if (info) result = { ...result, filesChanged: info.files.length, branch: info.branch, folder: info.folder, base: info.base, files: info.files.slice(0, 500) };
       } catch (e) { this.d.log(`orchestration: could not save ${r.child_id}'s work: ${(e as Error).message}`); }
       const fresh = this.byId(r.child_id);

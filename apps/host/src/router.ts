@@ -331,7 +331,7 @@ export function registerCoreHandlers(
   server.handle('orchestration.bringIn', (p) => orch().bringIn(p.childId, p.asUncommitted));
   server.handle('orchestration.note', async (p) => { await orch().note(p.childId, p.text); return ok; });
   server.handle('orchestration.stopAll', async (p) => { await orch().stopAll(p.mainId); return ok; });
-  server.handle('orchestration.rerun', (p) => orch().rerun(p.childId));
+  server.handle('orchestration.rerun', (p) => orch().rerun(p.childId, p));
   server.handle('orchestration.setLead', (p) => { orch().setLead(p.mainId, p.on); return { on: orch().leadOn(p.mainId) }; });
   server.handle('orchestration.waiting', () => orch().waiting());
   server.handle('orchestration.links', () => orch().links());

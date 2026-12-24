@@ -1186,7 +1186,7 @@ export const methods = {
   /** Stop every worker of this chat that has not finished. Does not start the next queued one. */
   'orchestration.stopAll': { params: z.object({ mainId: Id }), result: Ok },
   /** Start the same task again, as a new worker. */
-  'orchestration.rerun': { params: z.object({ childId: Id }), result: OrchDelegateResult },
+  'orchestration.rerun': { params: z.object({ childId: Id, confirmQuota: z.boolean().optional(), allowMetered: z.boolean().optional() }), result: OrchDelegateResult },
   /** The per-chat switch. On lets this chat start workers. */
   'orchestration.setLead': { params: z.object({ mainId: Id, on: z.boolean() }), result: z.object({ on: z.boolean() }).strict() },
   /** Workers that are queued or already need you, newest first. Read-only. */
