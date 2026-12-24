@@ -12,8 +12,8 @@
   --animate-skeleton: idx-skeleton var(--idx-motion-skeleton-period) var(--ease-standard) infinite;
   --animate-pulse-status: idx-pulse var(--idx-motion-pulse-period) var(--ease-standard) infinite;
   /* ticket 651: the one loader (ui/Loader.tsx): a smooth linear turn, or a slow breath when it is still (list rows, reduced motion). */
-  /* ticket 1905: drawn 22 times a second, not 60 or 120: at 12 px nobody sees a difference, and a turning ring kept a tenth of a core and the graphics chip busy all day. */
-  --animate-loader: idx-spin var(--idx-motion-loader-period) steps(24) infinite;
+  /* ticket 1905: twelve steps a turn, like the system's own spinner, not 60 or 120 frames a second: a turning ring kept a tenth of a core and the graphics chip busy all day. */
+  --animate-loader: idx-spin var(--idx-motion-loader-period) steps(12) infinite;
   /* A list row's ring does not turn: it breathes in small steps, five a second. */
   --animate-loader-list: idx-breathe var(--idx-motion-loader-list) steps(6) infinite;
   --animate-loader-breathe: idx-breathe var(--idx-motion-loader-breathe) var(--ease-standard) infinite;
