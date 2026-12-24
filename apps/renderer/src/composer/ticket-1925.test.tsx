@@ -1,3 +1,4 @@
+import { COMPOSER } from '#config';
 import { getPreloadMock as pm } from '../test/preloadMock';
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
@@ -76,6 +77,32 @@ describe('ticket 1925: Enter while a picture is being prepared', () => {
     act(() => store.setState({ activeSessionByProject: { p1: 's1' } }));
     expect(await screen.findByRole('img', { name: /\.png$/ })).toBeInTheDocument();
     expect(client.calls.some((c) => c.method === 'session.send')).toBe(false);
+  });
+});
+
+describe('ticket 1925: a stuck file', () => {
+  it('holds only its own chat, then keeps the message with the reason and Send without it', async () => {
+    const { client, store } = renderWithIdx(<Composer />, { state: chat });
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      slowPrepare();
+      const box = () => screen.getByRole('textbox', { name: 'Message' });
+      const sends = () => client.calls.filter((c) => c.method === 'session.send').map((c) => c.params as { sessionId: string; attachments: unknown[] });
+      fireEvent.paste(box(), { clipboardData: { files: [png()], types: ['Files'] } });
+      fireEvent.change(box(), { target: { value: 'look' } });
+      fireEvent.keyDown(box(), { key: 'Enter' });
+      act(() => store.setState({ activeSessionByProject: { p1: 's2' } }));
+      fireEvent.change(box(), { target: { value: 'other chat' } });
+      fireEvent.keyDown(box(), { key: 'Enter' });
+      await waitFor(() => expect(sends()).toMatchObject([{ sessionId: 's2' }]));
+      act(() => store.setState({ activeSessionByProject: { p1: 's1' } }));
+      expect(box()).toHaveValue('look');
+      fireEvent.keyDown(box(), { key: 'Enter' });
+      await act(() => vi.advanceTimersByTimeAsync(COMPOSER.attachWaitMs + 100));
+      expect(sends()).toHaveLength(1);
+      fireEvent.click(screen.getByRole('button', { name: COMPOSER.sendWithoutIt }));
+      await waitFor(() => expect(sends()).toMatchObject([{ sessionId: 's2' }, { sessionId: 's1', attachments: [] }]));
+    } finally { vi.useRealTimers(); }
   });
 });
 

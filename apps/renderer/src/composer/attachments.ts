@@ -98,20 +98,35 @@ export interface AttachOwner {
   elsewhere(key: string, ready: readonly Attachment[]): void;
 }
 
+export interface AttachOrigin { key: string; epoch: number }
+
 export function useAttachments(owner?: AttachOwner) {
   const ownerRef = useRef(owner);
   ownerRef.current = owner;
   const mounted = useRef(true);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
-  // ticket 1925: files still being saved or prepared. Send waits for them; `refusals` says one of them never became a chip.
-  const [preparing, setPreparing] = useState(0);
-  const preparingRef = useRef(0);
-  const refusals = useRef(0);
-  const track = useCallback(async <T,>(work: Promise<T>): Promise<T> => {
-    preparingRef.current += 1;
-    setPreparing(preparingRef.current);
-    try { return await work; } finally { preparingRef.current -= 1; setPreparing(preparingRef.current); }
+  // ticket 1925: files still being saved or prepared, counted per chat: Send in that chat waits for them, no other chat does.
+  const [, setTick] = useState(0);
+  const pending = useRef(new Set<AttachOrigin>());
+  const epochs = useRef(new Map<string, number>());
+  const refused = useRef(new Map<string, number>());
+  /** Where a file added now belongs. */
+  const origin = useCallback((): AttachOrigin => {
+    const key = ownerRef.current?.key() ?? '';
+    return { key, epoch: epochs.current.get(key) ?? 0 };
   }, []);
+  const gaveUp = useCallback((from: AttachOrigin) => (epochs.current.get(from.key) ?? 0) !== from.epoch, []);
+  const track = useCallback(async <T,>(work: Promise<T>, from: AttachOrigin = origin()): Promise<T> => {
+    const token = { ...from };
+    pending.current.add(token);
+    setTick((n) => n + 1);
+    try { return await work; } finally { pending.current.delete(token); setTick((n) => n + 1); }
+  }, [origin]);
+  const busy = useCallback((key: string) => [...pending.current].some((t) => t.key === key && !gaveUp(t)), [gaveUp]);
+  /** Send without it: whatever this chat still waits for is left out when it arrives. */
+  const giveUp = useCallback((key: string) => { epochs.current.set(key, (epochs.current.get(key) ?? 0) + 1); setTick((n) => n + 1); }, []);
+  const refuse = useCallback((key: string, n: number) => { refused.current.set(key, (refused.current.get(key) ?? 0) + n); }, []);
+  const refusals = useCallback((key: string) => refused.current.get(key) ?? 0, []);
   const [items, setItems] = useState<Attachment[]>([]);
   const itemsRef = useRef(items);
   itemsRef.current = items;
@@ -126,7 +141,7 @@ export function useAttachments(owner?: AttachOwner) {
   }, []);
 
   /** Every path goes through main first: missing / too large are refused, images Claude would refuse are re-encoded. */
-  const addPaths = useCallback(async (input: readonly string[], skipped = 0, at = ownerRef.current?.key()): Promise<number> => {
+  const addPaths = useCallback(async (input: readonly string[], skipped = 0, from: AttachOrigin = origin()): Promise<number> => {
     let paths = input;
     let added = 0;
     const refused: string[] = [];
@@ -134,32 +149,33 @@ export function useAttachments(owner?: AttachOwner) {
     if (paths.length > room) toast({ title: `Up to ${COMPOSER.maxAttachments} attachments per message`, description: `${paths.length - room} not added.`, tone: 'warning' });
     paths = paths.slice(0, room);
     if (paths.length > 0) {
-      const results = await track(preload().prepareAttachments(paths));
+      const results = await track(preload().prepareAttachments(paths), from);
+      if (gaveUp(from)) return 0;
       const r = fromPrepared(results);
       const own = ownerRef.current;
-      if (own && at !== undefined && (!mounted.current || own.key() !== at)) own.elsewhere(at, r.ok);
+      if (own && (!mounted.current || own.key() !== from.key)) own.elsewhere(from.key, r.ok);
       else add(r.ok);
       added = r.ok.length;
       refused.push(...r.refused);
     }
     if (skipped > 0) refused.push(`${plural(skipped, 'item')} without a file on disk (drag from Finder instead)`);
-    refusals.current += refused.length;
+    refuse(from.key, refused.length);
     if (refused.length > 0) toast({ title: `Couldn't attach ${plural(refused.length, 'item')}`, description: refused.join(' · '), tone: 'warning' });
     return added;
-  }, [add, track]);
+  }, [add, track, origin, gaveUp, refuse]);
 
   const addFiles = useCallback(async (files: readonly File[], source: 'paste' | 'drop') => {
-    const at = ownerRef.current?.key();
+    const from = origin();
     try {
       await track((async () => {
         const { paths, skipped } = await pathsFromFiles(files, preload(), source);
-        await addPaths(paths, skipped, at);
-      })());
+        if (!gaveUp(from)) await addPaths(paths, skipped, from);
+      })(), from);
     } catch (e) {
-      refusals.current += 1;
+      refuse(from.key, 1);
       toast({ title: "Couldn't attach that", description: e instanceof Error ? e.message : String(e), tone: 'error' });
     }
-  }, [addPaths, track]);
+  }, [addPaths, track, origin, gaveUp, refuse]);
   const addText = useCallback((text: string) => add([textAttachment(text)]), [add]);
   const remove = useCallback((id: string) => setItems((cur) => { const next = cur.filter((a) => a.id !== id); itemsRef.current = next; return next; }), []);
   const clear = useCallback(() => { itemsRef.current = []; setItems([]); }, []);
@@ -172,7 +188,7 @@ export function useAttachments(owner?: AttachOwner) {
   const texts = useMemo(() => items.filter((a): a is TextAttachment => a.kind === 'text'), [items]);
   /** The message text with every pasted-text attachment appended in its own fence. */
   const compose = useCallback((body: string) => composeMessage(body, texts), [texts]);
-  return { items, itemsRef, preparing, preparingRef, refusals, track, add, addPaths, addFiles, addText, remove, clear, reset, replace, failed, refs, texts, compose };
+  return { items, itemsRef, origin, busy, giveUp, refusals, track, add, addPaths, addFiles, addText, remove, clear, reset, replace, failed, refs, texts, compose };
 }
 
 /** Polish A: attachments ↔ their saved form (previews are rebuilt from the path; pasted text from its text). */

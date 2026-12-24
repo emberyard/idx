@@ -4,6 +4,7 @@ import { newClientId } from '@idx/protocol/client-id';
 import { type ClipboardEvent, type KeyboardEvent, useCallback, useEffect, useRef, useState } from 'react';
 import { AttachmentStrip } from '../composer/AttachmentStrip';
 import { loadAttachments, saveAttachments, useAttachments } from '../composer/attachments';
+import { useHeldSend } from '../composer/useHeldSend';
 import { usePickers } from '../composer/pickers/pickerState';
 import { PickerWords } from '../composer/pickers/PickerWords';
 import { SwitchTray, switcherScope, useSwitcher } from '../composer/switcher/ModelSwitcher';
@@ -154,7 +155,7 @@ export function QuickEntry() {
     if (busy.current || (body === '' && att.itemsRef.current.length === 0)) return;
     const s = store.getState();
     if (s.boot.status !== 'ready') { setNote({ kind: 'error', text: C.offline }); return; }
-    if (att.preparingRef.current > 0) { setHeld(att.refusals.current); return; } // ticket 1925: it goes when the file is in
+    if (held.hold(null)) return; // ticket 1925: it goes when the file is in
     if (att.failed.length > 0) return; // its chip says why, with Retry and Remove
     const profile = s.profiles.find((p) => p.id === s.draft.profileId);
     if (isAntigravity(profile)) { setNote({ kind: 'error', text: C.terminalOnly(profile?.label ?? '') }); return; }
@@ -189,12 +190,7 @@ export function QuickEntry() {
     if (!shownRef.current) void bridge?.notStarted();
   };
 
-  const [held, setHeld] = useState<number | null>(null);
-  useEffect(() => {
-    if (held === null || att.preparing > 0) return;
-    setHeld(null);
-    if (held === att.refusals.current) void send();
-  });
+  const held = useHeldSend<null>(att, '', () => void send());
 
   const onKeyDown = (e: KeyboardEvent<HTMLElement>): void => {
     if (e.nativeEvent.isComposing) return;

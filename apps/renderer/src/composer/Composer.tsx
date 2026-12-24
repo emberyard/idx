@@ -42,6 +42,7 @@ import { hitShortcut, useShortcuts } from '../keys/shortcuts';
 import { toast } from '../ui';
 import { loadAttachments, saveAttachments, useAttachments } from './attachments';
 import { useBranchBadge } from '../chat/branchBadge';
+import { useHeldSend } from './useHeldSend';
 import { draftMemory, type SavedAttachment, type SavedDraft } from '../store/restoreMemory';
 import { ATTACH_MOVE } from '@idx/protocol/config-move-attachment';
 import { COMPOSER_CLEAR_EVENT, useNewChatText } from '../store/newChatText';
@@ -224,8 +225,6 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
   const [cleared, setCleared] = useState<readonly string[]>([]);
   // ticket 1183 (UX-37): Esc Esc clears the draft; for a few seconds one line says Up brings it back.
   const [clearedNote, setClearedNote] = useState(false);
-  // ticket 1925: Enter was pressed while a file was still being prepared.
-  const [heldSend, setHeldSend] = useState<{ mode: SendMode; confirmed: boolean; correction: boolean; moveOn: boolean; key: string; refusals: number } | null>(null);
   useEffect(() => {
     if (!clearedNote) return;
     const t = window.setTimeout(() => setClearedNote(false), COMPOSER.draftCleared.ms);
@@ -507,9 +506,9 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
   const sizing = useComposerResize();
   useShortcuts({
     'composer.pasteScreenshot': () => {
-      const at = draftKey.current;
-      void att.track(preload().pasteLastScreenshot()).then((path) => {
-        if (path) void att.addPaths([path], 0, at);
+      const from = att.origin();
+      void att.track(preload().pasteLastScreenshot(), from).then((path) => {
+        if (path) void att.addPaths([path], 0, from);
         else toast({ title: 'No recent screenshot found', tone: 'warning' });
       });
     },
@@ -716,7 +715,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
     if (editingRef.current) { await finishEdit(); return; } // ticket 358: Enter while the editor holds the draft takes its text back first; a second Enter sends
     if (shell) { await runShell(); return; } // ticket 357: Enter in shell mode runs the command; nothing is sent to the agent
     // ticket 1925: a picture or file still being prepared belongs to this message: it goes when the chip is in.
-    if (att.preparingRef.current > 0) { setHeldSend({ mode, confirmed, correction, moveOn, key: draftKey.current, refusals: att.refusals.current }); return; }
+    if (heldSend.hold({ mode, confirmed, correction, moveOn })) return;
     // State still holds the text until the next paint. A second submit in this same turn must see the box as already taken.
     const body = textRef.current.trim();
     if (!body && att.itemsRef.current.length === 0) return;
@@ -826,12 +825,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
     att.add(snapshot);
   };
 
-  useEffect(() => {
-    if (!heldSend || att.preparing > 0) return;
-    setHeldSend(null);
-    // Not sent when the box moved on, or when one of the files could not be attached (its toast says why).
-    if (heldSend.key === draftKey.current && heldSend.refusals === att.refusals.current) void submit(heldSend.mode, heldSend.confirmed, heldSend.correction, heldSend.moveOn);
-  });
+  const heldSend = useHeldSend<{ mode: SendMode; confirmed: boolean; correction: boolean; moveOn: boolean }>(att, key, (a) => void submit(a.mode, a.confirmed, a.correction, a.moveOn));
 
   /** ticket 1879: send and start the next chat (the key, and its row in the command list). */
   const sendAndNew = () => void submit(midTurn ? 'queue' : 'send', false, false, true);
@@ -1195,7 +1189,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
           </div>
         ) : null}
         {clearedNote && text === '' ? <p data-draft-cleared role="status" className="px-4 pt-2 text-xs text-muted-foreground">{COMPOSER.draftCleared.text}</p> : null}
-        {heldSend && att.preparing > 0 ? <p data-send-held role="status" className="px-4 pt-2 text-xs text-muted-foreground">{COMPOSER.sendWhenAttached}</p> : null}
+        {heldSend.line}
         {shell && shellNote ? (
           <p data-shell-note role="status" className="flex flex-wrap items-center gap-2 px-4 pt-1 text-xs text-muted-foreground">
             <span className="min-w-0">{SHELL_MODE.copy.needsChat}</span>
@@ -1252,8 +1246,9 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
             };
             if (kind.kind === 'text') { att.addText(pasted); return; }
             // Absolute paths / file URLs: attach the ones that exist; if none do, it was just text.
-            void att.track(preload().prepareAttachments(kind.paths)).then((results) => {
-              if (results.some((r) => r.ok)) void att.addPaths(kind.paths, 0, pastedKey);
+            const from = att.origin();
+            void att.track(preload().prepareAttachments(kind.paths), from).then((results) => {
+              if (results.some((r) => r.ok)) void att.addPaths(kind.paths, 0, from);
               else inline();
             }, inline);
           }}

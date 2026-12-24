@@ -527,6 +527,9 @@ const processUp = (entry: { paused: boolean; driver: SessionDriver }): boolean =
 const eagerResumable = (s: Session): boolean => s.status !== 'error' && !!s.providerSessionId && (s.kind === 'claude' || (s.kind === 'gemini' && s.providerSessionId.startsWith('gemini:')));
 /** ticket 1925: settings row per first message whose chat was made and which has not reached it yet. */
 const MADE_FOR_KEY = 'madeFor:';
+/** ticket 1925: a chat that wants its own copy and has none yet. Stored, so a restart mid-copy never runs it in the project folder. */
+const COPY_PENDING_KEY = 'copyPending:';
+type CopyAsk = string | { fromDir?: string; ownCopy?: boolean };
 const isGeminiNotFound = (err: unknown): boolean => err instanceof RpcError && err.code === RpcErrorCode.GeminiNotFound;
 const isGrokNotFound = (err: unknown): boolean => err instanceof RpcError && err.code === RpcErrorCode.GrokNotFound;
 const isCursorNotFound = (err: unknown): boolean => err instanceof RpcError && err.code === RpcErrorCode.CursorNotFound;
@@ -692,7 +695,14 @@ export class SessionService {
   /** IDX-713: a chat whose start failed inside `create`. The first send right after reuses that failure instead of starting the CLI a second time. */
   private readonly createFailures = new Map<string, number>();
   /** FS-12: chats whose own copy could not be made, with what to ask for again (Retry). */
-  private readonly copyPending = new Map<string, string | { fromDir?: string; ownCopy?: boolean }>();
+  private readonly copyPending = {
+    get: (id: string): CopyAsk | undefined => { const v = this.store.ledgerGet(`${COPY_PENDING_KEY}${id}`); return v === undefined ? undefined : JSON.parse(v) as CopyAsk; },
+    has: (id: string): boolean => this.store.ledgerGet(`${COPY_PENDING_KEY}${id}`) !== undefined,
+    set: (id: string, ask: CopyAsk): void => this.store.ledgerSet(`${COPY_PENDING_KEY}${id}`, JSON.stringify(ask)),
+    delete: (id: string): void => this.store.ledgerSet(`${COPY_PENDING_KEY}${id}`, undefined),
+  };
+  /** ticket 1925: copies being made now: a send that arrives meanwhile waits for the same one. */
+  private readonly copyMaking = new Map<string, Promise<void>>();
   /** FS-12: chats the person sent to the project folder after their copy failed. */
   private readonly copyFolderChosen = new Set<string>();
   /** Whether a hand-over resumed the earlier provider session, or had to start a new one. Read once. */
@@ -1092,6 +1102,7 @@ export class SessionService {
       createdAt: now, updatedAt: now, lastEventAt: now, pinned: false, archived: false,
     };
     this.store.insertSession(session);
+    this.store.pruneLedger(MADE_FOR_KEY, now - DAY_MS);
     if (input.clientId !== undefined) this.store.ledgerSet(`${MADE_FOR_KEY}${input.clientId}`, session.id);
     if (input.role === 'master') {
       this.deps.master?.link(project.id, session.id, input.masterAll === true);
@@ -1110,7 +1121,7 @@ export class SessionService {
       try {
         if (input.continueFrom) {
           copyAsk = input.continueFrom;
-          await this.deps.prepareCopy?.(session, input.continueFrom);
+          await this.makeCopy(session, input.continueFrom);
         } else {
           const worker = input.copyFromSessionId !== undefined;
           const remembered = this.deps.copyChoice?.(project.id);
@@ -1124,7 +1135,7 @@ export class SessionService {
               } catch { /* unknown chat: the copy starts from the project */ }
             }
             copyAsk = { ...(fromDir ? { fromDir } : {}), ownCopy: true };
-            await this.deps.prepareCopy?.(session, copyAsk);
+            await this.makeCopy(session, copyAsk);
           }
         }
       } catch (err) {
@@ -1181,6 +1192,18 @@ export class SessionService {
     return this.resume(id, { restart: true });
   }
 
+  /** The chat's copy, written down as wanted before git is asked and crossed out once it is there. */
+  private makeCopy(session: Session, ask: CopyAsk): Promise<void> {
+    let going = this.copyMaking.get(session.id);
+    if (!going) {
+      this.copyPending.set(session.id, ask);
+      going = (async () => { await this.deps.prepareCopy?.(session, ask); this.copyPending.delete(session.id); })()
+        .finally(() => this.copyMaking.delete(session.id));
+      this.copyMaking.set(session.id, going);
+    }
+    return going;
+  }
+
   /**
    * FS-12: true while this chat wanted its own copy and has none. Survives a host restart through the stored failure line
    * (the in-memory set is lost), so a send after a restart still never runs in the project folder unasked.
@@ -1196,8 +1219,7 @@ export class SessionService {
     if (!this.copyBlocked(session)) return;
     try {
       if (this.deps.copyRemoved?.(session.id)) await this.deps.restoreCopy?.(session.id);
-      else await this.deps.prepareCopy?.(session, this.copyPending.get(session.id) ?? { ownCopy: true });
-      this.copyPending.delete(session.id);
+      else await this.makeCopy(session, this.copyPending.get(session.id) ?? { ownCopy: true });
     } catch (err) {
       this.deps.log('per-chat copy was not made (retry)', err);
       if (!this.copyPending.has(session.id)) this.copyPending.set(session.id, { ownCopy: true });

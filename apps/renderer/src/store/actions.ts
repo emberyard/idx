@@ -2560,7 +2560,8 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
         const r = await client.call('session.continueOnSignIn', { sessionId });
         putSession(r.session);
         // A send that failed before the host took the message left it as this window's own "Not sent" bubble: that one is sent instead.
-        const held = r.resent || r.session.status === 'error' ? undefined : get().outgoing[sessionId]?.find((o) => o.state === 'failed');
+        // ticket 1925: only one typed a moment ago goes by itself; an older one waits for its Retry.
+        const held = r.resent || r.session.status === 'error' ? undefined : get().outgoing[sessionId]?.find((o) => o.state === 'failed' && Date.now() - o.at < SEND_LATENCY.resendAheadMs);
         if (held) await api.retryOutgoing(sessionId, held.id);
       } catch (e) {
         fail(SIGN_IN_SWITCH.failed)(e);

@@ -1351,7 +1351,7 @@ export const SEND_LATENCY = {
   echoSkewMs: 10_000,
   /** IDX-1891: a window waits this long after opening before it takes over messages a closed window could not send (other windows are opening too). */
   adoptFailedAfterMs: 5_000,
-  /** IDX-1913: the phone sends a waiting message by itself only this long after it was typed; an older one waits for a tap. The Mac never does (ticket 1925). */
+  /** IDX-1913: a waiting message goes by itself only this long after it was typed (the phone's queue; on the Mac, Continue on sign-in). An older one waits for a tap. */
   resendAheadMs: 10 * 60_000,
   /** ticket 1915: tries for a send that got no answer (`RPC_TIMEOUT_MS` each): together they outlast `HOST_STALLED_KILL_MS` and the restart. */
   timedOutTries: 4,
@@ -6128,6 +6128,10 @@ export const COMPOSER = {
   draftCleared: { text: 'Draft cleared · ↑ to restore', ms: 4000 },
   /** ticket 1925: Enter was pressed while a picture or file was still being prepared. */
   sendWhenAttached: 'Attaching. It sends when the file is in.',
+  attachStuck: 'The file is taking too long. Your message is still here.',
+  sendWithoutIt: 'Send without it',
+  /** ticket 1925: how long a held send waits for a file. */
+  attachWaitMs: 15_000,
   /** IDX-230: neutral (many chats are not about code), the same for Claude and Gemini. The first is a new chat nobody has typed in. */
   placeholder: 'Ask anything',
   placeholderNew: 'Ask anything',

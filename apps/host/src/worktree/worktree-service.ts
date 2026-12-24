@@ -235,7 +235,13 @@ export class WorktreeService {
     const dir = join(this.d.root, W.folder, session.id);
     const branch = `${W.branchPrefix}${session.id.replace(/[^a-zA-Z0-9]/g, '').slice(0, W.branchSlugChars)}`;
     mkdirSync(join(this.d.root, W.folder), { recursive: true });
-    await this.git(source, ['worktree', 'add', '-b', branch, dir, sha]);
+    // ticket 1925: a retry after the engine stopped mid-copy finds its own half: the branch, and perhaps the folder.
+    if (!existsSync(join(dir, '.git'))) {
+      const branched = await this.git(source, ['rev-parse', '--verify', '--quiet', `refs/heads/${branch}`]).then(() => true, () => false);
+      await this.git(source, branched ? ['worktree', 'add', dir, branch] : ['worktree', 'add', '-b', branch, dir, sha]);
+    } else if ((await this.git(dir, ['ls-files', '--deleted'])).trim() !== '') {
+      throw new Error(W.copy.halfMade);
+    }
     this.d.db.prepare('INSERT INTO chat_copies (session_id, project_id, path, branch, removed_at) VALUES (?, ?, ?, ?, NULL)').run(session.id, session.projectId, dir, branch);
     try {
       const seeded = await seedCopy((cwd, args) => this.git(cwd, args), source, dir, { maxBytes: W.seed.maxBytes, projectPath: project.path });
