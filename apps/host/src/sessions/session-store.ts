@@ -307,6 +307,11 @@ export class SessionStore {
   }
 
   /** Ticket 1382: one plain row of the settings table (the restart ledger: launch times, each chat's run of auto-continues). */
+  /** ticket 1925: drops `prefix` rows that point at no chat made since `before`. */
+  pruneLedger(prefix: string, before: number): void {
+    this.db.prepare('DELETE FROM settings WHERE key LIKE ? AND NOT EXISTS (SELECT 1 FROM sessions WHERE sessions.id = settings.value AND sessions.created_at >= ?)').run(`${prefix}%`, before);
+  }
+
   ledgerGet(key: string): string | undefined {
     return (this.db.prepare('SELECT value FROM settings WHERE key = ?').get(key) as { value: string } | undefined)?.value;
   }

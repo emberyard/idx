@@ -209,15 +209,10 @@ describe('Mention in chat (Files ▸ context menu)', () => {
 });
 
 describe('while a New chat is opening', () => {
-  it('Send is disabled and Enter keeps the text (it is not sent to the session still in front)', async () => {
+  it('ticket 1925: the box of a chat that exists still sends', async () => {
     const client = host();
-    const { store, user } = renderWithIdx(<Composer />, { client, state: { ...state(), startingChat: true } });
-    const box = screen.getByRole('textbox', { name: /message/i });
-    await user.type(box, 'for the new chat{Enter}');
-    expect(box).toHaveValue('for the new chat');
-    expect(client.calls.some((c) => c.method === 'session.send')).toBe(false);
-    expect(screen.getByRole('button', { name: 'Send' })).toBeDisabled();
-    act(() => store.setState({ startingChat: false }));
-    expect(screen.getByRole('button', { name: 'Send' })).toBeEnabled();
+    const { user } = renderWithIdx(<Composer />, { client, state: { ...state(), startingChat: true } });
+    await user.type(screen.getByRole('textbox', { name: /message/i }), 'for this chat{Enter}');
+    expect(client.calls.some((c) => c.method === 'session.send')).toBe(true);
   });
 });

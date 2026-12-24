@@ -31,6 +31,14 @@ import { PHONE_FIND } from '@idx/protocol/config-phone-find';
 import { PHONE_OUTPUT } from '@idx/protocol/config-phone-output';
 import { trimMessagesResult, trimSessionEvent } from './tool-output.js';
 
+
+/** A streamed piece of a chat's words for a chat this socket never read. */
+function unreadText(method: string, params: unknown, read: ReadonlySet<string>): boolean {
+  if (method !== 'session.event') return false;
+  const p = params as { sessionId?: unknown; event?: { type?: unknown } } | null;
+  const type = p?.event?.type;
+  return (type === 'delta' || type === 'message' || type === 'message_removed') && typeof p?.sessionId === 'string' && !read.has(p.sessionId);
+}
 export type Via = 'tailscale' | 'lan' | 'away' | 'relay';
 /** IDX-1365: why a pairing attempt that reached this Mac was refused. */
 export type PairRefusal = 'appOld' | 'wrong' | 'expired' | 'limited' | 'full' | 'failed';
@@ -830,6 +838,8 @@ export async function startGateway(host: string, port: number, deps: GatewayDeps
     const helloIds = new Set<number>();
     /** IDX-1899: ids of this socket's `session.messages` calls: their answers go out with long tool outputs shortened. */
     const pageIds = new Set<number>();
+    /** Chats this socket has read messages of: their streamed words are forwarded. */
+    const readChats = new Set<string>();
     const frameForPhone = (raw: string, decoded: DecodedFrame): string => {
       if (surface !== 'phone') return raw;
       const tail = advertised.has(PHONE_OUTPUT.feature);
@@ -871,7 +881,9 @@ export async function startGateway(host: string, port: number, deps: GatewayDeps
         const eventOk = surface === 'desktop'
           ? (DESKTOP_BROWSER.events as readonly string[]).includes(decoded.frame.method)
           : eventAllowed(decoded.frame.method);
-        if (eventOk) toPhone(frameForPhone(raw, decoded));
+        // A phone gets the words only of chats it has read on this socket (it reads a chat to show it, and reads again after a reconnect).
+        // Every other chat's stream was parsed and thrown away there, many times a second.
+        if (eventOk && !(surface === 'phone' && unreadText(decoded.frame.method, decoded.frame.params, readChats))) toPhone(frameForPhone(raw, decoded));
         return;
       }
       if (decoded.kind === 'result' && decoded.frame.id !== null && helloIds.delete(decoded.frame.id)) {
@@ -952,7 +964,11 @@ export async function startGateway(host: string, port: number, deps: GatewayDeps
           const a = g.params as { id?: unknown };
           if (typeof a.id === 'string') deps.onStop?.(a.id);
         }
-        if (method === 'session.messages') pageIds.add(id);
+        if (method === 'session.messages') {
+          pageIds.add(id);
+          const chat = (g.params as { id?: unknown } | null)?.id;
+          if (typeof chat === 'string') readChats.add(chat);
+        }
         toHost(encodeRequest(id, method, g.params));
       }, (err: unknown) => {
         deps.log('phone guard failed', err);

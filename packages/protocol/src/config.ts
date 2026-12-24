@@ -1351,7 +1351,7 @@ export const SEND_LATENCY = {
   echoSkewMs: 10_000,
   /** IDX-1891: a window waits this long after opening before it takes over messages a closed window could not send (other windows are opening too). */
   adoptFailedAfterMs: 5_000,
-  /** IDX-1913: a message that did not go is sent ahead of the next one by itself only this long after it was typed (the same short outage). An older one waits for Retry. */
+  /** IDX-1913: a waiting message goes by itself only this long after it was typed (the phone's queue; on the Mac, Continue on sign-in). An older one waits for a tap. */
   resendAheadMs: 10 * 60_000,
   /** ticket 1915: tries for a send that got no answer (`RPC_TIMEOUT_MS` each): together they outlast `HOST_STALLED_KILL_MS` and the restart. */
   timedOutTries: 4,
@@ -4755,7 +4755,12 @@ export const RENDERER = {
   /** IDX-104: a window asked (from another window) to start a new chat waits at most this long for its own boot. */
   newChatInBootWaitMs: 30_000,
   /** IDX-1843: a message that is only `/word`, not a command of this chat's CLI but within `maxDistance` edits of one, is not sent: the box says so and offers the real name. */
-  unknownCommand: { maxDistance: 2, before: (typed: string): string => `Unknown command /${typed}. Did you mean `, after: '?' },
+  unknownCommand: { maxDistance: 2, before: (typed: string): string => `Unknown command /${typed}. Did you mean `, after: '? Enter again sends it as typed.' },
+  /** ticket 1925: a command that only works in the CLI's own terminal: nothing types it there, so the line says to. */
+  terminalCommand: {
+    needsChat: (name: string): string => `/${name} runs in a terminal. Start the chat first.`,
+    typeThere: (name: string, copied: boolean): string => `Type /${name} in the terminal.${copied ? ' It is copied.' : ''}`,
+  },
   terminalOnlyCommands: ['login', 'logout', 'plugin', 'hooks', 'memory', 'voice', 'vim', 'theme', 'config', 'doctor'],
   fileUrlScheme: 'idx-file',
   storage: { theme: 'idx.theme', prefs: 'idx.prefs', bootLayout: 'idx.layout.boot', updateDismissed: 'idx.update.dismissed', whatsNewSeen: 'idx.whatsnew.seen', windowsTipDismissed: 'idx.tip.windows', windowsTipCollapsed: 'idx.tip.windows.collapsed', windowsTipSeen: 'idx.tip.windows.seen' },
@@ -6121,6 +6126,12 @@ export const LIST_CAPS = {
 export const COMPOSER = {
   /** IDX-1183 (UX-37): after Esc Esc clears the draft, this line says how to get it back, for this long. */
   draftCleared: { text: 'Draft cleared · ↑ to restore', ms: 4000 },
+  /** ticket 1925: Enter was pressed while a picture or file was still being prepared. */
+  sendWhenAttached: 'Attaching. It sends when the file is in.',
+  attachStuck: 'The file is taking too long. Your message is still here.',
+  sendWithoutIt: 'Send without it',
+  /** ticket 1925: how long a held send waits for a file. */
+  attachWaitMs: 15_000,
   /** IDX-230: neutral (many chats are not about code), the same for Claude and Gemini. The first is a new chat nobody has typed in. */
   placeholder: 'Ask anything',
   placeholderNew: 'Ask anything',
@@ -12174,6 +12185,8 @@ export const QUIET_WORK = {
     LS: 'Listed',
   },
   /** The same label while the step runs (present tense, said once). */
+  /** ticket 1925: the step an approval card is asking about. */
+  stepWaiting: 'Waiting for you',
   stepVerbNow: {
     Bash: 'Running',
     Read: 'Reading',

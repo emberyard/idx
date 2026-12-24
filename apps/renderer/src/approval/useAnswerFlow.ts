@@ -51,7 +51,7 @@ export function useAnswerFlow(permission: Permission, via?: 'sidebar'): AnswerFl
   const stage = useRef(0);
 
   const sender = (decision: PendingDecision, extra?: PermissionAnswerExtra): Sender => ({
-    run: () => actions.answerPermission(sessionId, id, decision, via ? { ...extra, via } : extra),
+    run: async () => { await actions.answerPermission(sessionId, id, decision, via ? { ...extra, via } : extra); },
     stillPending: () => (store.getState().permissions[sessionId] ?? []).some((p) => p.id === id),
     // A stopped chat resumes on this answer; the request may stay until it re-asks, so it is not checked.
     check: !stopped,

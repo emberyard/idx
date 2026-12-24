@@ -1,3 +1,4 @@
+import { turnOpen } from './turnOpen';
 import { calmRows, calmTurns, type CalmItem } from './calmTurns';
 import { CalmTurn } from './CalmTurn';
 import { useCalmScreen } from '../store/calmScreen';
@@ -61,6 +62,8 @@ const INSIDE_TURN = new Set<string>(['turn-fold', 'work', 'text', 'files', 'agen
 const SCROLL_KEYS = new Set(['PageUp', 'PageDown', 'Home', 'End', 'ArrowUp', 'ArrowDown', ' ']);
 
 /** Ticket 1259: rows that read the store by session id. The transcript renders on every streamed token; these skip it. */
+/** ticket 1925: jumps already shown: a jump is made once, not again on every return to the chat. */
+const shownTargets = new WeakSet<object>();
 const OutgoingRowsMemo = memo(OutgoingRows);
 const StaleNotSentMemo = memo(StaleNotSent);
 const WorkflowRowsMemo = memo(WorkflowRows);
@@ -77,7 +80,7 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
   const load = useIdx((s) => (sessionId ? s.messagesLoad[sessionId] : undefined));
   const pending = useIdx((s) => (sessionId ? s.permissions[sessionId] ?? EMPTY_PERMISSIONS : EMPTY_PERMISSIONS));
   const sendingOut = useHasOutgoing(sessionId ?? '');
-  const working = useIdx((s) => (sessionId ? s.sessions[sessionId]?.status === 'working' : false));
+  const working = useIdx((s) => (sessionId ? turnOpen(s, sessionId) : false));
   const width = useReadingWidth();
   const hasEarlier = useHasEarlier(sessionId);
   const { level } = useChatDetailLevel(sessionId);
@@ -284,9 +287,9 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
   const targetNonce = target?.nonce ?? 0;
   const onRevealed = useCallback(() => setRevealed(targetNonce), [targetNonce]);
   const hit = (i: { id: string; kind: string; messageId?: string }): boolean => !!target && (i.id === target.messageId || i.id.startsWith(`${target.messageId}-`) || (i.kind === 'files' && i.messageId === target.messageId));
-  const revealFold = target && revealed !== target.nonce ? shown.find((r) => r.kind === 'turn-fold' && r.rows.some(hit))?.id ?? null : null;
+  const revealFold = target && !shownTargets.has(target) && revealed !== target.nonce ? shown.find((r) => r.kind === 'turn-fold' && r.rows.some(hit))?.id ?? null : null;
   useEffect(() => {
-    if (!target) return;
+    if (!target || shownTargets.has(target)) return;
     const rows = rowsNow.current;
     const at = rows.findIndex((r) => calmRows(r).some(hit));
     if (at >= 0 && at < startRef.current) {
@@ -298,6 +301,7 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
     const cssId = typeof CSS !== 'undefined' && typeof CSS.escape === 'function' ? CSS.escape(rawId) : rawId;
     const row = found ? logRef.current?.querySelector<HTMLElement>(found.kind === 'turn-fold' ? `[data-inner-row="${cssId}"]` : `[data-row-id="${cssId}"]`) : undefined;
     if (!row) return;
+    shownTargets.add(target);
     row.scrollIntoView({ block: 'center' });
     row.setAttribute('data-revealed', 'true');
     // ticket 1933: every word searched for is marked, the first one is brought to the middle, and the mark stays until the person moves.
