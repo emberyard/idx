@@ -35,7 +35,7 @@ import { findGrokSessionFile, grokRecordsToMessages, grokTerminalHolds, newGrokR
 import { agyConversationMark, decodeProviderId, findGeminiSessionFile, geminiRecordsToMessages, newGeminiRecords, readGeminiSnapshot, readGeminiSummary, type StoreMark } from '@idx/adapter-gemini';
 import { pastePayload } from './terminal-paste.js';
 import { screenModeOf, terminalSendRefusal, type TerminalFacts } from '../phone/terminal-send.js';
-import { SEND_LATENCY, ACCOUNT_KIND_INFO, AGY_CHAT, ANTIGRAVITY, CODEX_CLI, agyChatDeclared, REWIND, CHAT_TITLE, CHAT_PROCESSES, ACCOUNTS, KEEP_STORES, CLAUDE_CLI, CLAUDE_PARITY, TRANSCRIPT_CHECK, DAY_MS, PRODUCT_NAME, TERMINAL_CHATS, TERMINAL_START, DEFAULT_PROFILE_ID, DEFAULT_SESSION_TITLE, LEGACY_DEFAULT_SESSION_TITLES, COMPOSER, LAST_USED, WORKING_WATCHDOG, DIFFS, MESSAGE_PAGE_SIZE, MODELS, PERF, PROMPT_HISTORY, SEARCH, GEMINI_CLI, GROK_CLI, CURSOR_CLI, KIMI_CLI, OPENCODE_CLI, refusalOf, DSH_CLI, CHAT_TERMINAL, CHAT_SYNC, UNSEEN_OWN_MAX, PHONE_ACCESS, EFFORT_ONLY_KINDS, INTERRUPT, SENDING, SHELL_MODE, sendingCopy, isSendingKind, SEND_MODE, LIMIT_CARD, LIMIT_REACHED, NEXT_STEPS, modeFromCliSurface, CLI_READINESS, AGENT_UPDATES, CROSS_ORG_NOTE, CLI_MARKUP, type SendingKind } from '@idx/protocol/config';
+import { SEND_LATENCY, ACCOUNT_KIND_INFO, AGY_CHAT, ANTIGRAVITY, STOPPED_ASK, CODEX_CLI, agyChatDeclared, REWIND, CHAT_TITLE, CHAT_PROCESSES, ACCOUNTS, KEEP_STORES, CLAUDE_CLI, CLAUDE_PARITY, TRANSCRIPT_CHECK, DAY_MS, PRODUCT_NAME, TERMINAL_CHATS, TERMINAL_START, DEFAULT_PROFILE_ID, DEFAULT_SESSION_TITLE, LEGACY_DEFAULT_SESSION_TITLES, COMPOSER, LAST_USED, WORKING_WATCHDOG, DIFFS, MESSAGE_PAGE_SIZE, MODELS, PERF, PROMPT_HISTORY, SEARCH, GEMINI_CLI, GROK_CLI, CURSOR_CLI, KIMI_CLI, OPENCODE_CLI, refusalOf, DSH_CLI, CHAT_TERMINAL, CHAT_SYNC, UNSEEN_OWN_MAX, PHONE_ACCESS, EFFORT_ONLY_KINDS, INTERRUPT, SENDING, SHELL_MODE, sendingCopy, isSendingKind, SEND_MODE, LIMIT_CARD, LIMIT_REACHED, NEXT_STEPS, modeFromCliSurface, CLI_READINESS, AGENT_UPDATES, CROSS_ORG_NOTE, CLI_MARKUP, type SendingKind } from '@idx/protocol/config';
 import { ACP_COPY } from '@idx/protocol/config-acp-agents';
 import type {
   ClaudeSessionDriver, DriverEvents, DriverFactory, DriverMessage, DriverPermission, DriverRegistry, SendInput, SessionDriver, StartOptions,
@@ -114,7 +114,7 @@ import { JobLedger } from './job-ledger.js';
 import { BackgroundJobs, type BackgroundJobsDeps } from './background-jobs.js';
 import { endedByRestartText, judgeJobFailure } from '@idx/protocol/job-failure';
 import { JUDGE_HOME_MARKER, judgeCwdForWire, summarizeTool } from '@idx/protocol/approvals';
-import { buildDecision, decisionKind, type DecisionWho } from '@idx/protocol/decision-record';
+import { buildDecision, decisionKind, type DecisionWho, fullNoteOf, stoppedAnswerText, typedBesidePicks, waitingLine } from '@idx/protocol/decision-record';
 import { TRY_N_WAYS } from '@idx/protocol/config-try-n-ways';
 import { answersOnlyAction } from '../compare/compare-rules.js';
 import { AWAY_ANSWER } from '@idx/protocol/config-away';
@@ -596,6 +596,9 @@ const hasCatalog = (d: SessionDriver): d is SessionDriver & Catalog =>
 /** IDX-98: a driver that reports its agent's own session modes (Gemini over ACP). */
 const hasModes = (d: SessionDriver): d is SessionDriver & { supportedModes(): Promise<string[]> } =>
   typeof (d as { supportedModes?: unknown }).supportedModes === 'function';
+
+/** ids of the question cards the host raises itself (`askPerson`). */
+const HOST_ASK_PREFIX = 'host-ask:';
 
 /** What a permission answer can carry besides the decision (IDX-64). */
 export interface AnswerExtra {
@@ -1525,7 +1528,7 @@ export class SessionService {
   askPerson(id: string, spec: { question: string; header: string; options: Array<{ label: string; description: string }>; onAnswer: (picked: string | null) => void | Promise<void> }): string {
     const before = this.get(id);
     const permission: Permission = {
-      id: `host-ask:${newId()}`, sessionId: id, tool: 'AskUserQuestion', ts: this.deps.now(), isQuestion: true, allowAlways: false, defaultToNo: false,
+      id: `${HOST_ASK_PREFIX}${newId()}`, sessionId: id, tool: 'AskUserQuestion', ts: this.deps.now(), isQuestion: true, allowAlways: false, defaultToNo: false,
       input: { questions: [{ question: spec.question, header: spec.header, multiSelect: false, options: spec.options }] },
     };
     this.store.insertPermission(permission);
@@ -2271,7 +2274,7 @@ export class SessionService {
     // ticket 1878: a Stop pauses what waited, in the chat (`interrupt` does it). Nothing is taken out here.
     if (then === 'stop') {
       const count = this.store.outboxQueued(id).length;
-      await this.interrupt(id);
+      await this.interrupt(id, false, true);
       return { count };
     }
     const driver = this.usableDriver(id);
@@ -2503,7 +2506,11 @@ export class SessionService {
    */
   private readonly promptSeq = new Map<string, number>();
 
-  async interrupt(id: string, redirect = false): Promise<void> {
+  /**
+   * `keepHelpers` = the person's own Stop on the Mac: background agents run on, each with its own Stop (and Stop chat ends them all).
+   * Every other Stop (a limit or time cap, a coordinator, the phone, which has no per-helper Stop) ends them too.
+   */
+  async interrupt(id: string, redirect = false, keepHelpers = false): Promise<void> {
     const session = this.get(id);
     if (!redirect) this.deps.finish?.forget(id); // IDX-1883: the person stopped it: nothing "finished" to tell
     if (!redirect) this.passing.stop(id); // IDX-1899
@@ -2532,6 +2539,10 @@ export class SessionService {
     if (!redirect) this.apply(id, { type: 'compactionChanged', on: false }); // IDX-1843: a Stop ends the compaction too
     const seq = this.promptSeq.get(id); // IDX-665: before the cancel: a CLI may start its next queued prompt during it
     await (redirect ? driver.interrupt({ redirect: true }) : driver.interrupt());
+    // ticket 1921: the CLI now spares background agents on a Stop (`perTaskStopAffordance`), so a Stop of everything stops them here.
+    if (!redirect && !keepHelpers && isClaude(driver)) {
+      for (const taskId of this.jobs.agentTasks(id)) await driver.stopTask(taskId).catch((err: unknown) => this.deps.log(`stopping a helper of ${id} failed`, err));
+    }
     // IDX-946: Claude too (it was left out because the guard began with Grok): a Stop its CLI never answers cannot leave the chat Working.
     if (!redirect && session.status === 'working' && session.kind !== 'shell') this.armStopGuard(id, seq);
   }
@@ -2593,10 +2604,25 @@ export class SessionService {
       const entry = this.live.get(s.id);
       if (entry && !entry.paused && (entry.driver.status === 'working' || entry.driver.status === 'needs_you')) continue;
       this.deps.log(`session ${s.id}: ${WORKING_WATCHDOG.logNote}`);
+      const stopped = this.facts(s.id).stopAsked || entry?.paused === true;
       this.endStuckWorking(s.id, 'sweep');
+      if (!stopped) this.guard(s.id, 'lost turn end', () => this.noteLostTurn(s.id));
       out.push(s.id);
     }
     return out;
+  }
+
+  /**
+   * ticket 1921: a turn's end was lost and nobody stopped it. With a reply after the last message and no tool still open it finished
+   * (New reply); else it was cut off, which the person must see.
+   */
+  private noteLostTurn(id: string): void {
+    const rows = this.store.listMessages(id, { limit: LIMIT_CARD.resume.tailRows });
+    const asked = rows.map((m) => m.role === 'user' && m.parts.some((p) => p.type === 'text')).lastIndexOf(true);
+    const replied = rows.slice(asked + 1).some((m) => m.role === 'assistant' && m.parts.some((p) => p.type === 'text' && p.text.trim() !== ''));
+    if (replied && !toolStillOpen(rows)) { this.deps.attention.raise(this.get(id), 'done'); return; }
+    this.addRow(id, { id: newId(), sessionId: id, role: 'system', ts: this.deps.now(), parts: [{ type: 'notice', kind: 'info', title: WORKING_WATCHDOG.cutOff }] });
+    this.apply(id, { type: 'sendFailed', error: WORKING_WATCHDOG.cutOff });
   }
 
   /**
@@ -2754,7 +2780,19 @@ export class SessionService {
     const permission = this.store.getPermission(permissionId);
     if (!permission || permission.sessionId !== id) throw notFound('permission', permissionId);
     if (permission.resolvedAs !== undefined) throw conflict('Permission already answered');
-    if (this.hostAsks.has(permissionId)) return this.answerHostAsk(id, permissionId, decision, extra);
+    if (this.hostAsks.has(permissionId)) {
+      const out = this.answerHostAsk(id, permissionId, decision, extra);
+      this.carryWords(id, permission, decision, extra, true);
+      return out;
+    }
+    // ticket 1921: a host question whose callback died with the last run of the app: nothing to run, and the card says so.
+    if (permissionId.startsWith(HOST_ASK_PREFIX)) {
+      const done = this.onPermissionResolved(id, permissionId, 'cancelled')!;
+      this.addRow(id, { id: newId(), sessionId: id, role: 'system', ts: this.deps.now(), parts: [{ type: 'notice', kind: 'info', title: STOPPED_ASK.copy.hostAskLost.title, detail: STOPPED_ASK.copy.hostAskLost.detail }] });
+      return done;
+    }
+    // ticket 1921: the chat's process is gone and a PERSON answered (window or phone): start it again and send the answer as a message.
+    if ((extra.via === 'mac' || extra.via === 'phone' || extra.via === 'sidebar') && !this.usableDriver(id)) return this.answerStopped(id, permission, decision, extra);
     const driver = this.requireLive(id);
     this.decisionBy.set(permissionId, extra);
     if (extra.via === 'sidebar') { try { this.deps.approvals?.answeredFromSidebar?.(permissionId); } catch (err) { this.deps.log(`approvals sidebar note failed for ${id}`, err); } }
@@ -2776,12 +2814,68 @@ export class SessionService {
     if (decision === 'allow' && extra.mode) {
       if (extra.mode === 'bypass' && this.get(id).permissionMode !== 'bypass') this.noteBypassFromPhone(id, extra.via === 'phone' ? extra.phoneName : undefined);
       this.update(id, { permissionMode: extra.mode });
+      // ticket 1921: Claude switches itself with the allow; every other CLI has to be told.
+      if (this.get(id).kind !== 'claude') await driver.setMode(extra.mode).catch((err: unknown) => this.deps.log(`mode switch after a plan approval failed for ${id}`, err));
     }
     // The driver normally echoes `permissionResolved`; resolve here too in case it does not. The record is written there, once.
     const resolved = this.onPermissionResolved(id, permissionId, decision);
     this.decisionBy.delete(permissionId);
     if (!resolved) throw notFound('permission', permissionId);
+    this.carryWords(id, permission, decision, extra, this.get(id).kind === 'claude');
     return resolved;
+  }
+
+  /**
+   * ticket 1921: words the card took that the agent's own answer channel dropped (only Claude reads a deny's note; Cursor takes option ids
+   * only) go as the next message. `heardNote` = the agent got the deny note with the answer.
+   */
+  private carryWords(id: string, permission: Permission, decision: PermissionDecision, extra: AnswerExtra, heardNote: boolean): void {
+    if (extra.rule !== undefined || extra.via === 'away') return;
+    const hostAsk = permission.id.startsWith(HOST_ASK_PREFIX);
+    const words = decision === 'deny' ? (!heardNote || hostAsk ? fullNoteOf(extra.message) : undefined)
+      : !hostAsk && this.get(id).kind === 'cursor' && extra.answers ? typedBesidePicks(permission.input, extra.answers) : undefined;
+    if (words === undefined) return;
+    if (extra.via !== 'agent') this.expectPerson(id);
+    void this.send(id, { text: words, clientId: `card-note:${permission.id}` }).catch((err: unknown) => {
+      this.deps.log(`card note for ${id} was not delivered`, err);
+      this.addRow(id, { id: newId(), sessionId: id, role: 'system', ts: this.deps.now(), parts: [{ type: 'notice', kind: 'info', title: STOPPED_ASK.copy.noteLost, detail: words }] });
+    });
+  }
+
+  /** ticket 1921: requests being answered through a resume: the resume must not close them as dead. */
+  private readonly answering = new Set<string>();
+
+  /**
+   * ticket 371, on the host since ticket 1921 (so the Mac and both phones share it): the request died with its process. The chat is resumed
+   * and the answer goes as the next message with the request quoted. The card stays as it was if the message does not go.
+   */
+  private async answerStopped(id: string, permission: Permission, decision: PermissionDecision, extra: AnswerExtra): Promise<Permission> {
+    const session = this.get(id);
+    if (session.archived) throw conflict('Session is archived');
+    if (session.handoff) throw conflict(CHAT_SYNC.lockedMessage);
+    // Resuming closes every other waiting request: the message names them, so the agent knows they are still open.
+    const others = this.store.pendingPermissions(id).filter((p) => p.id !== permission.id && !p.id.startsWith(HOST_ASK_PREFIX));
+    const text = [
+      stoppedAnswerText(permission, decision, extra, this.askedOf(permission)),
+      ...(others.length > 0 ? [STOPPED_ASK.text.stillWaiting(others.map((p) => waitingLine(p, this.askedOf(p))))] : []),
+    ].join('\n');
+    this.answering.add(permission.id);
+    try {
+      if (decision === 'allow' && extra.mode) {
+        if (extra.mode === 'bypass' && session.permissionMode !== 'bypass') this.noteBypassFromPhone(id, extra.via === 'phone' ? extra.phoneName : undefined);
+        this.update(id, { permissionMode: extra.mode });
+      }
+      this.expectPerson(id);
+      await this.send(id, { text, clientId: `card-answer:${permission.id}` });
+      this.decisionBy.set(permission.id, extra);
+      const resolution = permission.elicitation === undefined ? decision : extra.elicitation?.action === 'accept' ? 'allow' : extra.elicitation?.action === 'cancel' ? 'cancelled' : 'deny';
+      const done = this.onPermissionResolved(id, permission.id, resolution);
+      this.decisionBy.delete(permission.id);
+      if (!done) throw notFound('permission', permission.id);
+      return done;
+    } finally {
+      this.answering.delete(permission.id);
+    }
   }
 
   /** IDX-1546: who answered each request still being answered (set before the CLI can echo the result), read once when it resolves. */
@@ -3456,7 +3550,7 @@ export class SessionService {
    * is ended and a fresh one starts, so Retry is never swallowed by a start that began before the person fixed anything. Anything else
    * (a send, the eager resume) joins the attempt that is running.
    */
-  resume(id: string, opts: { quietIfCliMissing?: boolean; restart?: boolean } = {}): Promise<Session> {
+  resume(id: string, opts: { quietIfCliMissing?: boolean; restart?: boolean; /** ticket 1921: nobody asked (eager resume): an error stays on screen. */ automatic?: boolean } = {}): Promise<Session> {
     // Ticket 1916: opening a chat never brings a removed copy back; a send, `!`, a terminal or the person's Retry does.
     if (opts.restart !== true && this.deps.copyRemoved?.(id)) return Promise.resolve(this.get(id));
     const restart = opts.restart === true && this.launching.has(id) && this.store.getSession(id)?.status === 'error';
@@ -3476,7 +3570,7 @@ export class SessionService {
     await waiting?.catch(() => undefined); // a resume that was waiting on it has finished with its failure
   }
 
-  private async resumeOnce(id: string, opts: { quietIfCliMissing?: boolean }): Promise<Session> {
+  private async resumeOnce(id: string, opts: { quietIfCliMissing?: boolean; automatic?: boolean }): Promise<Session> {
     const session = this.get(id);
     if (session.archived) throw conflict('Session is archived');
     // IDX-77: a chat held by a terminal is not started by IDX (eager resume skips it quietly; anything else says why).
@@ -3514,6 +3608,7 @@ export class SessionService {
     }
     const entry = this.live.get(id);
     if (entry) { entry.paused = false; this.emitLive(id); }
+    if (opts.automatic && session.status === 'error') return this.get(id);
     return this.apply(id, { type: 'chatResumed', was: session.status, hadPending }).session;
   }
 
@@ -3585,6 +3680,19 @@ export class SessionService {
   dismissRestartCutOff(sessionId?: string): void { this.restart.dismissCutOff(sessionId); }
 
   /** IDX-422: drop the mark without sending anything. */
+  /**
+   * ticket 1921: the person pressed Dismiss on the chat's Needs you row. A chat held after a restart stops asking (its Continue stays), and
+   * a dismissed error owes no "finished" notice.
+   */
+  dismissed(id: string): void {
+    this.passing.drop(id); // IDX-1899: the person dealt with the error
+    const s = this.store.getSession(id);
+    if (!s) return;
+    if (s.status === 'error') this.deps.finish?.forget(id);
+    if (s.restartInterrupt?.held === undefined || s.restartInterrupt.seen) return;
+    if (this.store.setRestartInterrupt(id, { ...s.restartInterrupt, seen: true })) this.emit(id, { type: 'session', session: this.get(id) });
+  }
+
   dismissRestart(id: string): void {
     this.get(id);
     this.restart.dismiss(id);
@@ -4166,7 +4274,7 @@ export class SessionService {
     const worker = async (): Promise<void> => {
       while (next < candidates.length) {
         const i = next++;
-        out[i] = await this.resume(candidates[i]!.id, { quietIfCliMissing: true });
+        out[i] = await this.resume(candidates[i]!.id, { quietIfCliMissing: true, automatic: true });
       }
     };
     await Promise.all(Array.from({ length: Math.max(1, Math.min(concurrency, candidates.length)) }, worker));
@@ -4584,9 +4692,6 @@ export class SessionService {
     return scheduledJobs(this.store.scheduleMessages(id), this.deps.now(), this.liveSince.get(id) ?? 0);
   }
 
-  /** ticket 1480: job keys already raised as Needs you (a job asks once; a later one in the same chat asks again). */
-  private readonly watchRaised = new Set<string>();
-
   /** ticket 1480: a chat's watches that ended without the agent saying so (CLI gone, repeating job expired, wake never ran). */
   endedWatchesOf(id: string): EndedWatch[] {
     const s = this.store.getSession(id);
@@ -4606,11 +4711,13 @@ export class SessionService {
       try {
         if (s.archived || s.kind !== 'claude' || s.status === 'working' || s.lastEventAt < now - SCHEDULED_WORK.watch.lookbackMs) continue;
         if (!this.store.busyReady(s.id)) continue; // IDX-1900: a big chat is read in the background first; the next tick looks again
-        const ended = this.endedWatchesOf(s.id).filter((e) => !this.watchRaised.has(`${s.id}:${e.job.key}`));
+        // ticket 1921: a job asks once, also across restarts (a later one in the same chat asks again).
+        const raised = new Set((this.store.ledgerGet(`${SCHEDULED_WORK.watch.ledgerPrefix}${s.id}`) ?? '').split('\n').filter(Boolean));
+        const ended = this.endedWatchesOf(s.id).filter((e) => !raised.has(e.job.key));
         const first = ended[0];
         if (!first) continue;
         if (!this.deps.attention.raise(s, 'error', SCHEDULED_WORK.copy.ended[first.reason])) continue;
-        for (const e of ended) this.watchRaised.add(`${s.id}:${e.job.key}`);
+        this.store.ledgerSet(`${SCHEDULED_WORK.watch.ledgerPrefix}${s.id}`, [...raised, ...ended.map((e) => e.job.key)].join('\n'));
         this.deps.log(`session ${s.id}: a scheduled watch ended (${first.reason}); asked the person`);
       } catch (err) { this.deps.log('watch guard failed for one chat', err); }
     }
@@ -5461,6 +5568,7 @@ export class SessionService {
       ...(p.decisionReason === undefined ? {} : { decisionReason: p.decisionReason }),
       ...(p.elicitation === undefined ? {} : { elicitation: p.elicitation }),
       ...(p.autoModeUnchecked === true ? { autoModeUnchecked: true } : {}),
+      ...(p.worker ? { worker: p.worker } : {}),
     };
     const earlier = this.store.getPermission(permission.id);
     if (earlier) { this.onPermissionRevised(sessionId, earlier, p); return; }
@@ -5726,7 +5834,8 @@ export class SessionService {
   private expirePendingPermissions(id: string): boolean {
     const pending = this.store.pendingPermissions(id);
     for (const p of pending) {
-      this.hostAsks.delete(p.id);
+      // ticket 1921: a host question belongs to the app, not to the old process; an answer being sent right now is closed by its sender.
+      if (this.hostAsks.has(p.id) || this.answering.has(p.id)) continue;
       this.askedInput.delete(p.id);
       this.emit(id, { type: 'permission', permission: this.store.resolvePermission(p.id, 'deny') });
       this.noteDecision(id, p, 'cancelled', undefined);

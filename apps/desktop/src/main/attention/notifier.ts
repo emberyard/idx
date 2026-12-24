@@ -67,7 +67,7 @@ export class NotifyLimiter {
   held = 0;
   constructor(private readonly o: { cooldownMs: number; burstMax: number; windowMs: number } = { cooldownMs: ATTENTION.notifyCooldownMs, burstMax: ATTENTION.notifyBurstMax, windowMs: ATTENTION.notifyBurstWindowMs }) {}
 
-  /** 'show' = notify now; 'cooldown' = this chat notified a moment ago (dropped); 'held' = over the burst (summarised). */
+  /** 'show' = notify now; 'cooldown' = this chat notified a moment ago (the caller tries again); 'held' = over the burst (summarised). */
   take(sessionId: string, now: number): 'show' | 'cooldown' | 'held' {
     for (const [id, t] of this.lastBySession) if (now - t >= this.o.cooldownMs) this.lastBySession.delete(id);
     const last = this.lastBySession.get(sessionId);
@@ -84,6 +84,17 @@ export class NotifyLimiter {
     this.lastBySession.delete(sessionId);
     const i = this.sent.lastIndexOf(now);
     if (i >= 0) this.sent.splice(i, 1);
+  }
+
+  /** What this chat was last told about is over: the next thing is new. */
+  release(sessionId: string): void {
+    this.lastBySession.delete(sessionId);
+  }
+
+  /** ms until this chat's cooldown ends. */
+  cooldownLeft(sessionId: string, now: number): number {
+    const last = this.lastBySession.get(sessionId);
+    return last === undefined ? 0 : Math.max(0, this.o.cooldownMs - (now - last));
   }
 
   /** ms until the burst window frees a slot (for the summary). */
@@ -104,7 +115,11 @@ export class AttentionNotifier {
   private inflight: Promise<void> | null = null;
   private again = false;
   private readonly limiter = new NotifyLimiter();
+  /** ticket 1921: finished replies spend their own burst, so they never push a request into the summary. */
+  private readonly finishedLimiter = new NotifyLimiter();
   private summaryTimer = false;
+  private retryTimer = false;
+  private heldFinished: string[] = [];
   /** Session ids whose notification was held for the summary. Cleared only once that summary is shown, or once none of them still wait off-screen. */
   private heldSessions: string[] = [];
   /** Items whose notification threw. They stay new on the next refresh. */
@@ -164,6 +179,10 @@ export class AttentionNotifier {
     this.unshown.clear();
     this.last = items;
     this.applyBadge();
+    // Answered or dismissed: the next request of that chat (or error) is new, whenever it comes.
+    for (const i of prev ?? []) {
+      if (i.kind !== 'done' && !items.some((x) => x.sessionId === i.sessionId && x.kind === i.kind)) this.limiter.release(this.gate(i));
+    }
     const { prefs, allowed } = await this.rules();
     // A kind switched off, or quiet hours, silences the banner and the Dock bounce. The badge is already set.
     // IDX-1883: a finished reply is not announced from its unread mark: the host says once per message the person sent (`finished`).
@@ -172,7 +191,7 @@ export class AttentionNotifier {
     for (const item of unseen) {
       // One cooldown per chat AND kind: a finished reply must never swallow the permission prompt that follows it.
       const at = this.now();
-      const gate = `${item.sessionId}|ask`;
+      const gate = this.gate(item);
       const take = this.limiter.take(gate, at);
       if (take === 'show') {
         try {
@@ -186,6 +205,10 @@ export class AttentionNotifier {
       } else if (take === 'held') {
         this.heldSessions.push(item.sessionId);
         this.scheduleSummary();
+      } else {
+        // Delayed, never dropped: it stays new, and is looked at again when the cooldown ends.
+        this.unshown.add(this.itemKey(item));
+        this.retryAfter(this.limiter.cooldownLeft(gate, at));
       }
       if (take !== 'cooldown' && !bounced) { bounced = true; this.d.bounce(); }
     }
@@ -203,8 +226,8 @@ export class AttentionNotifier {
     if (this.looking(n.sessionId) || !allowed('done', n.sessionId)) return;
     const at = this.now();
     const gate = `${n.sessionId}|done`;
-    const take = this.limiter.take(gate, at);
-    if (take === 'held') { this.heldSessions.push(n.sessionId); this.scheduleSummary(); }
+    const take = this.finishedLimiter.take(gate, at);
+    if (take === 'held') { this.heldFinished.push(n.sessionId); this.scheduleSummary(); }
     if (take !== 'show') return;
     try {
       const title = (await this.d.sessionTitles().catch(() => ({} as Record<string, string>)))[n.sessionId];
@@ -212,7 +235,7 @@ export class AttentionNotifier {
       this.d.notify({ title: noticeTitle(this.d.projectName(n.projectId), title, this.d.appName), body: n.body }, open, [{ label: NOTIFY_ACTION.open, run: open }], this.opts(prefs.sound, n.sessionId, n.projectId));
       this.shown.set(n.sessionId, 'done');
     } catch (err) {
-      this.limiter.giveBack(gate, at);
+      this.finishedLimiter.giveBack(gate, at);
       this.d.log('warn', `finished notify failed: ${String(err)}`);
     }
   }
@@ -297,6 +320,21 @@ export class AttentionNotifier {
     return this.d.viewing()?.sessionId === sessionId;
   }
 
+  /** An error never waits behind a request of the same chat. */
+  private gate(i: AttentionItem): string {
+    return `${i.sessionId}|${i.kind === 'error' ? 'error' : 'ask'}`;
+  }
+
+  private retryAfter(ms: number): void {
+    if (this.retryTimer) return;
+    this.retryTimer = true;
+    this.later(() => { this.retryTimer = false; void this.refresh(); }, ms);
+  }
+
+  private later(fn: () => void, ms: number): void {
+    (this.d.setTimer ?? ((f: () => void, t: number) => setTimeout(f, t)))(fn, ms);
+  }
+
   private itemKey(i: AttentionItem): string {
     return `${i.sessionId}|${i.kind}|${String(i.since)}`;
   }
@@ -309,19 +347,22 @@ export class AttentionNotifier {
       this.summaryTimer = false;
       const ids = this.heldSessions;
       const still = (this.last ?? []).filter((i) => i.kind !== 'done' && ids.includes(i.sessionId) && !this.looking(i.sessionId));
-      // Nothing held is still waiting off-screen (the user is looking at those chats, or they finished). Forget them.
-      if (still.length === 0) {
-        this.heldSessions = [];
-        this.limiter.held = 0;
-        return;
-      }
+      const finished = [...new Set(this.heldFinished)].filter((id) => !this.looking(id));
       this.heldSessions = [];
+      this.heldFinished = [];
       this.limiter.held = 0;
-      const first = still[0]!;
-      const n = still.length;
-      this.d.notify({ title: this.d.appName ?? PRODUCT_NAME, body: `${n === 1 ? '1 more chat needs' : `${n} more chats need`} you` }, () => this.d.focusSession(first.projectId, first.sessionId), [], { silent: true });
+      this.finishedLimiter.held = 0;
+      // Nothing held is still waiting off-screen (the person is looking at those chats, or they were answered).
+      const first = still[0];
+      if (!first && finished.length === 0) return;
+      const open = (): void => {
+        if (first) { this.d.focusSession(first.projectId, first.sessionId); return; }
+        const item = (this.last ?? []).find((i) => i.sessionId === finished[0]);
+        if (item) this.d.focusSession(item.projectId, item.sessionId);
+      };
+      this.d.notify({ title: this.d.appName ?? PRODUCT_NAME, body: ATTENTION.copy.summary(finished.length, still.length) }, open, [], { silent: true });
     };
-    (this.d.setTimer ?? ((fn: () => void, ms: number) => setTimeout(fn, ms)))(run, Math.max(ATTENTION.notifySummaryMinDelayMs, this.limiter.waitMs(this.now())));
+    this.later(run, Math.max(ATTENTION.notifySummaryMinDelayMs, this.limiter.waitMs(this.now()), this.finishedLimiter.waitMs(this.now())));
   }
 
   private async show(item: AttentionItem, sound: boolean): Promise<void> {
