@@ -94,9 +94,10 @@ export function MacCard({ onRetry, onPairAgain, onOpen }: { onRetry: () => void;
           {seen ? <T style={[TYPE.footnote, { color: c['muted-foreground'] }]} testID="mac-card-seen">{seen}</T> : null}
           {lists ? <T style={[TYPE.footnote, { color: c['muted-foreground'] }]} testID="mac-card-lists">{lists}</T> : null}
           {!online && !removed && conn !== 'connecting' ? <T style={[TYPE.footnote, { color: c['muted-foreground'] }]} testID={stranded ? 'mac-reconnect' : plainOff ? 'mac-plain-off' : notKnown ? 'mac-not-known' : 'mac-asleep'}>{stranded ? PHONE_LINK.copy.reconnect : plainOff ? PHONE_LINK.copy.plainOffPhone : notKnown ? PHONE_LINK.copy.notKnown : away ? M.awayUnreachable : M.asleep}</T> : null}
+          {/* The one action sits under the words, on their left edge: it never covers them, at any text size. */}
+          {conn === 'offline' ? <Button variant="secondary" label={M.retry} onPress={onRetry} testID="mac-card-retry" style={st.action} /> : null}
+          {removed ? <Button variant="primary" label={M.pairAgain} onPress={onPairAgain} testID="pair-again" style={st.action} /> : null}
         </View>
-        {conn === 'offline' ? <Button variant="secondary" label={M.retry} onPress={onRetry} testID="mac-card-retry" /> : null}
-        {removed ? <Button variant="primary" label={M.pairAgain} onPress={onPairAgain} testID="pair-again" /> : null}
         {online ? <Chevron color={c['subtle-foreground']} dir="right" size={SPACE.md} /> : null}
       </View>
     </Pressable>
@@ -105,6 +106,7 @@ export function MacCard({ onRetry, onPairAgain, onOpen }: { onRetry: () => void;
 
 const st = StyleSheet.create({
   grow: { flex: 1 },
+  action: { alignSelf: 'flex-start', marginTop: SPACE.sm },
   mac: { marginHorizontal: SPACE.lg, marginTop: SPACE.sm, paddingHorizontal: SPACE.lg, paddingVertical: SPACE.md, borderRadius: RADIUS.card, borderWidth: HAIRLINE },
   top: { flexDirection: 'row', alignItems: 'center', gap: SPACE.md },
   dotBox: { alignSelf: 'flex-start', marginTop: (TYPE.subhead.lineHeight! - SPACE.md) / 2 },
