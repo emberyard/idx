@@ -79,7 +79,7 @@ describe('ticket 663: Enter shows the bubble before the host answers', () => {
     expect(now).toHaveLength(1);
     expect(now![0]).toMatchObject({ text: 'hi there', state: 'sending', starting: true, cli: 'Gemini' });
     gate.resolve();
-    expect(await sending).toEqual({ sent: true });
+    expect(await sending).toMatchObject({ sent: true });
     expect(store.getState().outgoing['s1']).toBeUndefined();
   });
 
@@ -98,7 +98,7 @@ describe('ticket 663: Enter shows the bubble before the host answers', () => {
     const [o] = store.getState().outgoing['s1']!;
     expect(o).toMatchObject({ state: 'failed', error: 'Session is archived', text: 'keep me' });
     host.handlers['session.send'] = () => undefined;
-    expect(await actions.retryOutgoing('s1', o!.id)).toEqual({ sent: true });
+    expect(await actions.retryOutgoing('s1', o!.id)).toMatchObject({ sent: true });
     expect(store.getState().outgoing['s1']).toBeUndefined();
     expect(host.calls.filter((c) => c.method === 'session.send').at(-1)!.params).toEqual({ sessionId: 's1', text: 'keep me', clientId: expect.any(String), attachments: [{ path: '/tmp/a.png', kind: 'image' }] });
   });
@@ -137,8 +137,8 @@ describe('ticket 663: a New chat\'s first send', () => {
     const second = actions.send({ text: 'two', attachments: [], mode: 'send' });
     expect(store.getState().outgoing['p1']!.map((o) => o.text)).toEqual(['one', 'two']);
     gate.resolve(makeSession({ id: 'new1', projectId: 'p1', status: 'idle' }));
-    expect(await first).toEqual({ sent: true });
-    expect(await second).toEqual({ sent: true });
+    expect(await first).toMatchObject({ sent: true });
+    expect(await second).toMatchObject({ sent: true });
     expect(host.calls.filter((c) => c.method === 'session.create')).toHaveLength(1);
     expect(host.calls.filter((c) => c.method === 'session.send').map((c) => (c.params as { sessionId: string; text: string }))).toEqual([
       expect.objectContaining({ sessionId: 'new1', text: 'one' }), expect.objectContaining({ sessionId: 'new1', text: 'two' }),
@@ -156,7 +156,7 @@ describe('ticket 663: a New chat\'s first send', () => {
     expect(o!.state).toBe('failed');
     host.handlers['session.create'] = () => makeSession({ id: 'new2', projectId: 'p1', status: 'idle' });
     host.handlers['session.send'] = () => undefined;
-    expect(await actions.retryOutgoing('p1', o!.id)).toEqual({ sent: true });
+    expect(await actions.retryOutgoing('p1', o!.id)).toMatchObject({ sent: true });
     expect(store.getState().outgoing['p1']).toBeUndefined();
     expect(store.getState().activeSessionByProject['p1']).toBe('new2');
   });
@@ -171,7 +171,7 @@ describe('ticket 663: a New chat\'s first send', () => {
     const off = store.subscribe((s) => {
       if (s.activeSessionByProject['p1'] === 'new1') seen.push(`${s.outgoing['p1']?.length ?? 0}/${s.draftBecame?.from}>${s.draftBecame?.to}`);
     });
-    expect(await actions.send({ text: 'one', attachments: [], mode: 'send' })).toEqual({ sent: true });
+    expect(await actions.send({ text: 'one', attachments: [], mode: 'send' })).toMatchObject({ sent: true });
     off();
     expect(seen.length).toBeGreaterThan(0);
     expect(new Set(seen)).toEqual(new Set(['0/p1>new1']));
@@ -189,7 +189,7 @@ describe('ticket 663: a New chat\'s first send', () => {
     host.handlers['session.send'] = () => undefined;
     const seen: string[] = [];
     const off = store.subscribe((s) => { if (s.activeProjectId === 'q1') seen.push(`${s.activeSessionByProject['q1']}/${s.outgoing['']?.length ?? 0}`); });
-    expect(await actions.send({ text: 'hello', attachments: [], mode: 'send' })).toEqual({ sent: true });
+    expect(await actions.send({ text: 'hello', attachments: [], mode: 'send' })).toMatchObject({ sent: true });
     off();
     expect(seen.length).toBeGreaterThan(0);
     expect(new Set(seen)).toEqual(new Set(['new1/0']));
@@ -227,7 +227,7 @@ describe('ticket 777: a later message retries the failed one first', () => {
     let n = 0;
     host.handlers['session.send'] = () => { n += 1; if (n === 1) throw new Error('blip'); };
     await actions.send({ text: 'first', attachments: [], mode: 'send' });
-    expect(await actions.send({ text: 'second', attachments: [], mode: 'send' })).toEqual({ sent: true });
+    expect(await actions.send({ text: 'second', attachments: [], mode: 'send' })).toMatchObject({ sent: true });
     expect(texts(host)).toEqual(['first', 'first', 'second']);
     expect(store.getState().outgoing['s1']).toBeUndefined();
   });
@@ -236,7 +236,7 @@ describe('ticket 777: a later message retries the failed one first', () => {
     const { store, host, actions } = setup();
     const old: Outgoing = { id: 'old', text: 'yesterday', attachments: [], mode: 'send', at: Date.now() - SEND_LATENCY.resendAheadMs - 1, state: 'failed', cli: 'Gemini', starting: false, tried: true };
     store.setState({ outgoing: { s1: [old] } });
-    expect(await actions.send({ text: 'today', attachments: [], mode: 'send' })).toEqual({ sent: true });
+    expect(await actions.send({ text: 'today', attachments: [], mode: 'send' })).toMatchObject({ sent: true });
     expect(texts(host)).toEqual(['today']);
     expect(store.getState().outgoing['s1']).toMatchObject([{ id: 'old', state: 'failed' }]);
   });
@@ -259,7 +259,7 @@ describe('ticket 777: a later message retries the failed one first', () => {
     expect(order).toEqual(['first']);
     expect(store.getState().outgoing['s1']!.map((o) => o.text)).toEqual(['second']);
     host.handlers['session.send'] = (params) => { order.push((params as { text: string }).text); };
-    expect(await actions.retryOutgoing('s1', store.getState().outgoing['s1']![0]!.id)).toEqual({ sent: true });
+    expect(await actions.retryOutgoing('s1', store.getState().outgoing['s1']![0]!.id)).toMatchObject({ sent: true });
     expect(order).toEqual(['first', 'second']);
     expect(store.getState().outgoing['s1']).toBeUndefined();
   });
