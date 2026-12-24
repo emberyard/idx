@@ -56,7 +56,7 @@ export function SidebarRail() {
         {n > 0 ? <span data-nav-count={n} className="absolute right-0 top-0 min-w-4 rounded-full bg-sidebar px-0.5 text-center text-2xs tabular-nums text-sidebar-muted-foreground">{n}</span> : null}
       </RailButton>
       <RailButton label="Projects" keys={keysFor('projects.go')} selected={view === 'projects'} testId="rail-projects" onClick={() => actions.openProjects()}><LayoutList aria-hidden className={icon} /></RailButton>
-      <RailButton label="Activity" keys={keysFor('activity.go')} selected={view === 'activity'} testId="rail-activity" onClick={() => actions.openActivity()}><Gauge aria-hidden className={icon} /></RailButton>
+      <RailButton label="Usage" keys={keysFor('activity.go')} selected={view === 'activity'} testId="rail-activity" onClick={() => actions.openActivity()}><Gauge aria-hidden className={icon} /></RailButton>
       {projects.length > 0 ? <span aria-hidden className="my-1 h-px w-6 bg-sidebar-border" /> : null}
       <ul aria-label={SIDEBAR_NAV.copy.projects} className="flex min-h-0 flex-1 flex-col items-center gap-1 overflow-y-auto">
         {projects.map((id) => {

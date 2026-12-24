@@ -1885,7 +1885,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       const running = await checkChats(client);
       const busy = running === null ? null : running.filter((c) => !c.command && get().sessions[c.id]?.projectId === projectId).map((c) => c.title);
       if ((busy === null || busy.length > 0) && !(await useMoveConfirm.getState().ask(name, busy))) return;
-      const p = await client.call('project.promote', { projectId, destDir }).catch(fail("Couldn't keep the sandbox as a project"));
+      const p = await client.call('project.promote', { projectId, destDir }).catch(fail("Couldn't keep the scratch folder as a project"));
       if (!p) return;
       // A kept quick chat is a project now: it gets this window's strip tab when it is here (it left Quick chats).
       set((s) => ({ projects: { ...s.projects, [p.id]: p }, windowProjectIds: s.activeProjectId === p.id && !s.windowProjectIds.includes(p.id) ? [...s.windowProjectIds, p.id] : s.windowProjectIds }));
@@ -2993,7 +2993,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       const taken = new Set(Object.values(get().projects).map((x) => SANDBOX_NAMING.numberOf(x.name)));
       let n = 1;
       while (taken.has(n)) n++;
-      const p = await client.call('project.createSandbox', { name: SANDBOX_NAMING.defaultName(n), asProject: true, ...(opts?.gitInit === false ? { gitInit: false } : {}) }).catch(fail("Couldn't create the sandbox"));
+      const p = await client.call('project.createSandbox', { name: SANDBOX_NAMING.defaultName(n), asProject: true, ...(opts?.gitInit === false ? { gitInit: false } : {}) }).catch(fail("Couldn't create the scratch folder"));
       if (!p) return;
       await openAdded(p);
       if (get().activeProjectId === p.id) set({ renamingProjectId: p.id });

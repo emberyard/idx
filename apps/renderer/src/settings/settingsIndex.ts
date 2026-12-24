@@ -135,9 +135,9 @@ function pageEntries(): SettingEntry[] {
 function placeEntries(): SettingEntry[] {
   const P = (id: string, title: string, words: string, route: SettingsRoute, name: string): SettingEntry => ({ id: `place:${id}`, page: 'general', title, words, place: { route, name } });
   return [
-    P('activity', 'Activity', 'usage limits quota plan cost spend tokens scheduled', { view: 'activity' }, 'Activity'),
+    P('activity', 'Usage', 'activity usage limits quota plan cost spend tokens scheduled', { view: 'activity' }, 'Usage'),
     P('activity-time', 'Time', 'time ledger where did my time go worklog hours week focus', { view: 'activity', region: 'time' }, 'Activity'),
-    P('archived', 'Archived', 'archive archived restore delete projects chats sandboxes', { view: 'projects', tab: 'archived' }, 'Projects › Archived'),
+    P('archived', 'Archived', 'archive archived restore delete projects chats scratch folders sandboxes', { view: 'projects', tab: 'archived' }, 'Projects › Archived'),
     P('past', 'Past chats', 'archive past chats found folders other clis history resume', { view: 'chats', filter: 'outside' }, 'All chats › Outside'),
     // ticket 1268: the voice card (desktop dictation and phone voice notes) has no home key of its own: found by its section on both pages.
     { id: 'section:dictation', page: 'general', title: DICTATION.copy.settings.title, section: DICTATION.copy.settings.name, fold: true, words: DICTATION.copy.searchWords, sometimes: true },
