@@ -35,11 +35,11 @@ const str = (v: unknown): string | null => (typeof v === 'string' && v.trim() !=
 const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 
 /** The tool's JSON, whether stored bare or as the SDK's content blocks (`[{type:'text',text:'{...}'}]`). */
-function json(output: string): unknown {
+export function toolJson(output: string): unknown {
   let v: unknown;
   try { v = JSON.parse(output); } catch { return null; }
   if (Array.isArray(v)) {
-    for (const b of v) { const r = rec(b); if (r && r.type === 'text' && typeof r.text === 'string') { const inner = json(r.text); if (inner !== null) return inner; } }
+    for (const b of v) { const r = rec(b); if (r && r.type === 'text' && typeof r.text === 'string') { const inner = toolJson(r.text); if (inner !== null) return inner; } }
     return null;
   }
   return v;
@@ -48,7 +48,7 @@ function json(output: string): unknown {
 /** The rows a work-list tool answered; [] for anything else (an error, another tool, a shape this build does not know). */
 export function parseWorkResult(output: string | null | undefined): FoundRow[] {
   if (!output) return [];
-  const top = rec(json(output));
+  const top = rec(toolJson(output));
   const list = top && Array.isArray(top.rows) ? top.rows : top && Array.isArray(top.items) ? top.items : null;
   if (!list) return [];
   const out: FoundRow[] = [];

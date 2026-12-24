@@ -72,7 +72,7 @@ export function ServerList({ sessionId, servers, onChanged }: { sessionId: strin
   );
 }
 
-/** ticket 1899: the last part of the Context tab: the chat's tool servers and how many steps used a tool. */
+/** The Tools tab: the chat's tool servers and how many steps used a tool. */
 export function ToolsPart({ sessionId }: { sessionId: string }) {
   const { key, name } = useChatCli(sessionId);
   const claude = key === 'claude';
@@ -86,7 +86,6 @@ export function ToolsPart({ sessionId }: { sessionId: string }) {
   const idleUsed = claude && !error && (!running || hostNone) && used.servers.length > 0;
   return (
     <section aria-label={CHAT_INFO.toolsTab.title} data-info-tools className="flex flex-col gap-1">
-      <div role="heading" aria-level={3} className="type-caption text-muted-foreground">{CHAT_INFO.toolsTab.title}</div>
       <div>
         {!claude ? <Note>{CHAT_INFO.connectors.notReported(name)}</Note>
           : error ? <p role="alert" className="py-1 text-sm text-danger-text"><CircleAlert aria-hidden className="mr-1 inline size-icon-sm align-text-bottom" />{error}</p>
