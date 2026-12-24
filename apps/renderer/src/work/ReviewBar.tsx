@@ -40,7 +40,8 @@ function Bar({ sessionId, pass }: { sessionId: string; pass: number }) {
   // ticket 1905: the result Good, next opens is read while this one is looked at.
   const next = nextReview(rows, useReview((s) => s.held), later)?.session.id ?? null;
   useEffect(() => { if (next) warmChat(client, store, next); }, [client, store, next]);
-  if (rest === 0 && (pass === 0 || (sent && !unsent))) return null;
+  // ticket 1971: a lone result has its button too.
+  if (rest === 0 && sent && !unsent) return null;
   const keys = keysFor(unsent ? 'composer.sendAndNew' : 'review.next');
   const last = rest === 0;
   const label = unsent ? (last ? C.send : C.sendNext) : last ? C.goodLast : sent ? C.next : C.good;

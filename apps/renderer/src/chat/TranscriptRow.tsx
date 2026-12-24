@@ -30,6 +30,7 @@ import { splitCarried } from '../composer/switcher/carry';
 import { FixRequestText, isFixRequest } from '../ship/FixRequest';
 import { AgentNoteLine, ReviewCommentsBubble } from '../review/ReviewBubbles';
 import { EditPrompt } from './EditPrompt';
+import { hasTyped, typedId } from '../store/typedDrafts';
 import { SummaryRow } from './TurnSummaryCard';
 import { LazyMarkdown as Markdown } from './LazyMarkdown';
 import { ShellRunRow } from './ShellRunRow';
@@ -297,7 +298,7 @@ function PhoneHover({ on, children }: { on: boolean; children: ReactElement<Reco
 function DeliveredPrompt({ item, sessionId, enter }: { item: UserItem; sessionId: string; enter: boolean }) {
   // ticket 1183 (UX-31): a plain text prompt can be edited in its bubble and resent (not while the chat works; not one with files, review comments or a fix request).
   const working = useIdx((s) => s.sessions[sessionId]?.status === 'working');
-  const [editing, setEditing] = useState(false);
+  const [editing, setEditing] = useState(() => hasTyped(typedId.edit(sessionId, item.id)));
   const editable = !working && item.held !== true && item.images.length === 0 && !item.reviewComments && !isFixRequest(item.text) && item.text.trim() !== '' && item.text.length < EDIT_PROMPT.maxChars;
   // ticket 326: the 70% cap is on the column (a percentage of the full row, which is definite). It used to sit on the bubble inside
   // a shrink-to-fit column, so it resolved against the column the bubble itself sized and a short message got 70% of its own

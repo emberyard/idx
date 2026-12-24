@@ -9,6 +9,7 @@ import { Button, Fold, Kbd, Textarea, Tooltip } from '../ui';
 import { agentOfSession } from '../ui/CliMark';
 import { useIdx } from '../store/context';
 import { useStoppedChat } from '../chat/stoppedAsk';
+import { clearTyped, hasTyped, useTypedText } from '../store/typedDrafts';
 import { riskStyle } from '../chat/risk';
 import { focusIsIdle, useArmed } from '../chat/cardFocus';
 import { CHANGED_FILES } from '#config';
@@ -58,16 +59,20 @@ export const denyMessage = (reason: string): string => `${PERMISSION_ANSWER.deny
  * A short text box under a card: Enter sends, Shift+Enter is a new line, Esc closes it. Used for "Deny with a note…", a question's
  * "Don't answer" and "Keep planning". Its label names the chat's own CLI (`agentName`), never a fixed one.
  */
-export function ReasonBox({ label, placeholder, submitLabel, onSubmit, onClose, allowEmpty = false }: {
-  label: string; placeholder: string; submitLabel: string; onSubmit: (text: string) => void; onClose: () => void; allowEmpty?: boolean;
+export function ReasonBox({ draftId, label, placeholder, submitLabel, onSubmit, onClose, allowEmpty = false }: {
+  /** Where the words are kept until they are sent or cancelled (ticket 1971). */
+  draftId: string; label: string; placeholder: string; submitLabel: string; onSubmit: (text: string) => void; onClose: () => void; allowEmpty?: boolean;
 }) {
-  const [text, setText] = useState('');
+  const [text, setText] = useTypedText(draftId);
+  // A box that comes back with its words takes no keyboard; only the one the person just opened does.
+  const [restored] = useState(() => hasTyped(draftId));
   const ref = useRef<HTMLTextAreaElement>(null);
   const id = useId();
-  useEffect(() => { ref.current?.focus(); }, []);
+  useEffect(() => { if (!restored) ref.current?.focus(); }, [restored]);
+  const close = () => { clearTyped(draftId); onClose(); };
   const send = () => { if (allowEmpty || text.trim() !== '') onSubmit(text); };
   const onKeyDown = (e: ReactKeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); onClose(); }
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); }
     else if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(); }
   };
   return (
@@ -77,7 +82,7 @@ export function ReasonBox({ label, placeholder, submitLabel, onSubmit, onClose, 
         onChange={(e) => setText(e.target.value)} onKeyDown={onKeyDown} />
       <div className="flex gap-2">
         <Button size="sm" variant="primary" onClick={send} disabled={!allowEmpty && text.trim() === ''}>{submitLabel} <Kbd keys="enter" tone="on-primary" /></Button>
-        <Button size="sm" variant="ghost" onClick={onClose}>Cancel <Kbd keys="esc" /></Button>
+        <Button size="sm" variant="ghost" onClick={close}>Cancel <Kbd keys="esc" /></Button>
       </div>
     </div>
   );

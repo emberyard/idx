@@ -14,6 +14,7 @@ import type { Permission } from '../host/rpc';
 import type { NeedsYouEntry } from '../store/attention';
 import { useActions, useClient, useIdx } from '../store/context';
 import { isChatStopped, stoppedRailLabel } from '../chat/stoppedAsk';
+import { saveTyped, typedId, useTypedText } from '../store/typedDrafts';
 import { useSnoozeOps } from '../store/useSnooze';
 import { placeOf, sessionLabel } from '../store/selectors';
 import { Button, DropdownMenu, IconButton, Input, Kbd, type MenuEntry, Skeleton, StatusGlyph, TextLink, toast, Tooltip } from '../ui';
@@ -92,11 +93,22 @@ export const NeedsRow = memo(function NeedsRow({ entry, kind, now, active, liste
   const actions = useActions();
   const client = useClient();
   const snooze = useSnoozeOps();
-  const [reply, setReply] = useState('');
+  const [reply, setReply] = useTypedText(typedId.reply(entry.sessionId));
   const { session, sessionId, projectId, waiting } = entry;
   const project = useIdx((s) => s.projects[projectId]);
   const agent = useAgentName(sessionId);
   const request = waiting.requests[0];
+  // ticket 1971: a reply that did not go through is put back in its box.
+  const sendReply = (): void => {
+    const text = reply.trim();
+    if (!text) return;
+    setReply('');
+    void client.call('session.send', { sessionId, text, attachments: [] }).catch((err: unknown) => {
+      saveTyped(typedId.reply(sessionId), text);
+      setReply(text);
+      toast({ title: REPLY_CARD.failed, description: err instanceof Error ? err.message : String(err), tone: 'error' });
+    });
+  };
   const more = waiting.requests.length - 1;
   // ticket 1880: a newer request in the same chat takes this card's place; a press aimed at the old one must not answer it.
   const swap = useSwapGuard(request?.id);
@@ -240,18 +252,10 @@ export const NeedsRow = memo(function NeedsRow({ entry, kind, now, active, liste
                 onChange={(e) => setReply(e.target.value)}
                 onKeyDown={(e) => {
                   if (e.key !== 'Enter' || e.shiftKey || e.nativeEvent.isComposing) return;
-                  const text = reply.trim();
-                  if (!text) return;
                   e.preventDefault();
-                  setReply('');
-                  void client.call('session.send', { sessionId, text, attachments: [] }).catch((err: unknown) => toast({ title: REPLY_CARD.failed, description: err instanceof Error ? err.message : String(err), tone: 'error' }));
+                  sendReply();
                 }} />
-              <Button size="sm" variant="secondary" data-testid="inbox-reply-send" onClick={() => {
-                const text = reply.trim();
-                if (!text) return;
-                setReply('');
-                void client.call('session.send', { sessionId, text, attachments: [] }).catch((err: unknown) => toast({ title: REPLY_CARD.failed, description: err instanceof Error ? err.message : String(err), tone: 'error' }));
-              }}>Send</Button>
+              <Button size="sm" variant="secondary" data-testid="inbox-reply-send" onClick={sendReply}>Send</Button>
             </div>
           ) : null}
           <div className="flex items-center justify-end gap-2">

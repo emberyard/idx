@@ -93,10 +93,12 @@ function OpenWorkButton({ sessionId }: { sessionId: string }) {
 /** No step is running, yet something is still alive behind the chat: one line says what, for how long, and opens it. A helper that waits on you has its own line over the message box. */
 function BehindLine({ sessionId }: { sessionId: string }) {
   const alive = useAlive(sessionId);
-  const ticking = alive.since !== null && alive.needs === 0 && alive.helpers + alive.jobs > 0;
+  // ticket 1971: a helper that waits has its own line over the box; a background task still running keeps this one.
+  const helpers = alive.needs > 0 ? 0 : alive.helpers;
+  const ticking = alive.since !== null && alive.needs === 0 && helpers + alive.jobs > 0;
   const now = useNow(ticking ? RENDERER.clockTickMs : 0);
-  if (alive.needs > 0 || alive.helpers + alive.jobs === 0) return null;
-  const words = CALM_SCREEN.copy.alive(alive.helpers, alive.jobs);
+  if (helpers + alive.jobs === 0) return null;
+  const words = CALM_SCREEN.copy.alive(helpers, alive.jobs);
   return (
     <div data-testid="live-status" data-kind="background" className="-mt-4 flex min-h-control-sm min-w-0 items-center gap-2 type-ui text-muted-foreground">
       <StatusGlyph kind="working" label={words} title={words} />
@@ -167,8 +169,8 @@ const Line = memo(function Line({ sessionId, input }: { sessionId: string; input
   const words = step ? (s.sentence ? step : `${s.label} · ${step}`) : s.label;
   const clock = s.since !== null ? formatDuration(Math.max(0, now - s.since)) : null;
   // Behind the step: background tasks, and helpers when the line is not already about them.
-  const also = s.kind === 'agents' ? alive.jobs : alive.jobs + alive.helpers;
-  const alsoWords = also > 0 && alive.needs === 0 ? CALM_SCREEN.copy.alive(s.kind === 'agents' ? 0 : alive.helpers, alive.jobs) : '';
+  const alsoHelpers = s.kind === 'agents' || alive.needs > 0 ? 0 : alive.helpers;
+  const alsoWords = alive.jobs + alsoHelpers > 0 ? CALM_SCREEN.copy.alive(alsoHelpers, alive.jobs) : '';
   return (
     <div data-testid="live-status" data-kind={s.kind} data-quiet={quiet} className="-mt-4 flex min-h-control-sm min-w-0 items-center gap-2 type-ui text-muted-foreground">
       <StatusGlyph kind={s.kind === 'waiting-you' ? 'approval' : s.kind === 'reconnecting' || s.kind === 'stopped' ? 'idle' : 'working'} label={s.label} title={s.label} />

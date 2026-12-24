@@ -8,6 +8,7 @@ import { labs } from '../store/labs';
 import { isAntigravityAgent } from '../store/profiles';
 import { poppedSession } from '../store/selectors';
 import type { IdxState } from '../store/store';
+import { clearTyped, typedId } from '../store/typedDrafts';
 import { toast } from '../ui';
 import { dropAside, openAside, settleAside, useAside } from './store';
 
@@ -49,5 +50,6 @@ export function askAside(client: HostClient, st: IdxState, sessionId: string | n
 export function closeAside(client: HostClient, sessionId: string): void {
   const asking = useAside.getState().chats[sessionId]?.items.find((i) => i.state === 'asking');
   dropAside(sessionId);
+  clearTyped(typedId.aside(sessionId));
   if (asking) void client.call('session.sideCancel', { id: sessionId, requestId: asking.id }).catch(() => undefined);
 }
