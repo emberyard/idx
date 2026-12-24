@@ -17,7 +17,7 @@ import type { Permission } from '@idx/protocol/schemas';
 import { closeAnswer, setAnswerSheet, useAnswer } from '../answer';
 import { allowSentHaptic, denyHaptic } from '../haptic';
 import { Button, Icon, Sheet, T, Textarea } from '../kit';
-import { useKeyboardHeight } from '../kit/Sheet';
+import { pulledAway, useKeyboardHeight } from '../kit/Sheet';
 import { onWake } from '../live';
 import { answerEnd, asked, forgetAnswerEnd, type Answer } from '../net';
 import { isAnswering, onAnswerSettled, pendingAllows, sendAnswer } from '../safeAllow';
@@ -376,7 +376,7 @@ function OpenSheet({ chatId, conn }: { chatId: string; conn: Connection }) {
           {foot}
         </View>
       }>
-      <ScrollView ref={scroller} key={page} style={{ flexGrow: 0, maxHeight: room }} contentContainerStyle={st.body} keyboardShouldPersistTaps="handled" nestedScrollEnabled scrollEventThrottle={64} testID="answer-scroll"
+      <ScrollView ref={scroller} key={page} style={{ flexGrow: 0, maxHeight: room }} contentContainerStyle={st.body} keyboardShouldPersistTaps="handled" nestedScrollEnabled scrollEventThrottle={64} alwaysBounceVertical onScrollEndDrag={(e) => { if (pulledAway(e)) (leave.current ?? closeAnswer)(); }} testID="answer-scroll"
         onLayout={(e) => measured({ view: e.nativeEvent.layout.height })} onContentSizeChange={(_w, h) => measured({ content: h })} onScroll={(e) => measured({ at: e.nativeEvent.contentOffset.y })}>
         {kind || count ? (
           <View style={st.line}>
