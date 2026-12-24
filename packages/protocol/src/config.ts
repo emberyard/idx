@@ -7511,7 +7511,7 @@ export type FileOpenMode = (typeof FILE_OPEN.modes)[number];
 export const OPEN_PLACE = {
   kinds: ['file', 'diff', 'plan', 'todo', 'page', 'output'] as const,
   /** Home tab per kind. */
-  home: { file: 'files', diff: 'diff', plan: 'details', todo: 'details', page: 'browser', output: 'details' } as const,
+  home: { file: 'details', diff: 'diff', plan: 'details', todo: 'details', page: 'browser', output: 'details' } as const,
   /** Tabs a person may pin a kind to. A kind with one entry has no setting. */
   allowed: { file: ['details', 'files'], diff: ['diff'], plan: ['details'], todo: ['details'], page: ['browser'], output: ['details'] } as const,
   copy: {
@@ -15781,8 +15781,6 @@ export const DETAILS = {
   tabNameMaxChars: 18,
   /** IDX-1338: letters kept before the extension when a tab name is cut ("…fb.png"). */
   tabNameTailChars: 2,
-  /** IDX-1338: the file name at the end of a file's path line is cut in the middle past this many characters (the folder part shortens first). */
-  pathNameMaxChars: 40,
   /** Items kept in a chat's back / forward history (the oldest is dropped first). */
   historyMax: 30,
   /** The Details panel never docks narrower than this (px, after Display size zoom). */
@@ -15864,7 +15862,7 @@ export const DETAILS = {
     todos: { title: 'To-do', progress: (done: number, total: number) => `${done} of ${total} done`, empty: 'The agent has not made a checklist yet.', latest: 'Latest list', inProgress: 'In progress' },
     diff: { title: 'Changes', file: 'File', tooLarge: 'This change is too large to compare line by line. Open the file instead.', newFile: 'New file', openEditor: 'Open in editor', copyPath: 'Copy path' },
   },
-  /** ticket 263-266: file previews. */
+  /** ticket 263-266: file previews (the viewer around them: config-viewer.ts). */
   file: {
     /** The CSV table shows this many rows (sticky header, sortable); the count says how many there are. */
     csvMaxRows: 1000,
@@ -15874,14 +15872,10 @@ export const DETAILS = {
     notebookOutputLines: 40,
     /** A string value in the JSON tree is cut to this many characters (the rest opens on click). */
     jsonStringMax: 160,
-    /** Zoom steps of the image viewer (percent); Fit is the default. */
-    zoomSteps: [25, 50, 100, 200, 400] as readonly number[],
     copy: {
-      preview: 'Preview', source: 'Source', raw: 'Raw', changes: 'Changes',
-      openEditor: 'Open in editor', reveal: 'Reveal in Finder', copyPath: 'Copy path', openBrowser: 'Open in Browser tab',
-      gone: 'This file is no longer there', goneHint: 'It was moved or deleted after Claude wrote it.',
+      openEditor: 'Open in editor', reveal: 'Reveal in Finder', copyPath: 'Copy path',
       outside: 'This file is outside the project', outsideHint: 'The preview reads files inside the project folder. Use Open in Browser tab to view it, or open it in your editor.',
-      binary: 'No preview for this file type', tooLarge: (kb: number) => `Too large to preview (${kb.toLocaleString('en-US')} KB). Open it in your editor instead.`,
+      tooLarge: (kb: number) => `Too large to preview (${kb.toLocaleString('en-US')} KB). Open it in your editor instead.`,
       noChanges: 'No edits to this file in the loaded chat.',
       editOf: (n: number, total: number) => `Edit ${n} of ${total}`,
       newFile: 'Created in this chat',
@@ -15899,18 +15893,13 @@ export const DETAILS = {
       notebookNote: 'Read only. Nothing in a notebook is run.',
       notebookSkipped: (mime: string) => `Output not shown (${mime})`,
       notebookCells: (n: number) => `${n.toLocaleString('en-US')} ${n === 1 ? 'cell' : 'cells'}`,
-      htmlNote: 'Scripts are off in this preview. Use Open in Browser tab to see the page run.',
       imageAlt: (name: string) => `Preview of ${name}`,
-      fit: 'Fit', zoomIn: 'Zoom in', zoomOut: 'Zoom out', actual: 'Actual size',
-      /** ticket 1247: a click on the picture switches between Fit and its actual size. */
-      clickToZoom: 'Click to see it at actual size', clickToFit: 'Click to fit it in the panel',
       /** ticket 1247: a file the panel cannot show (a PDF, an archive, a design file, a video format the app cannot play): what it is, and ways to open it. Nothing opens by itself. */
       noPreviewTitle: 'No preview for this file',
       noPreviewWhy: (kind: string) => `${kind} files are not shown inside the app. Open it in the app your Mac uses for it.`,
+      cannotShow: 'This picture did not open here. Open it in the app your Mac uses for it.',
       cannotPlay: 'This file did not play here. Open it in the app your Mac uses for it.',
       openWithDefault: 'Open in default app',
-      /** ticket 1247 r2: the one menu of ways to open a file, its first row, and the code view's line-wrap switch. */
-      openIn: 'Open in…', defaultApp: 'Default app', wrap: 'Wrap long lines',
       firstPage: (name: string) => `First page of ${name}`,
       firstPageTitle: 'First page only',
       firstPageWhy: 'The app shows the first page of a PDF. Open it to read all of it.',
@@ -15918,9 +15907,6 @@ export const DETAILS = {
       openPdf: 'Open in your PDF app',
       /** Ticket 1788: a picture being converted (HEIC and the like). */
       converting: 'Preparing the picture…',
-      /** The facts line of a file that is not text and has no preview of its own. */
-      fileKind: 'File',
-      previewTitle: (name: string) => `Preview ${name}`,
     },
   },
   /** ticket 261: the viewer reads this much of one output (the chat's own copy is kept whole in the transcript). */
