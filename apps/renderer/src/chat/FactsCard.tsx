@@ -1,6 +1,6 @@
 import { CALM_SCREEN } from '@idx/protocol/config-calm-screen';
-import { ChevronDown, Files, GitBranch, NotebookPen, Server, Square } from 'lucide-react';
-import { type ReactNode, useState } from 'react';
+import { ChevronDown, Files, FileText, GitBranch, Image as ImageIcon, NotebookPen, Server, Square } from 'lucide-react';
+import { memo, type ReactNode, useMemo, useState } from 'react';
 import { useChatRoster } from '../agentruns/useRoster';
 import { showAgentRun, showAllAgents } from '../agentruns/agentsMemory';
 import { isActive } from '../agentruns/roster';
@@ -9,6 +9,9 @@ import { useStripFigures } from '../composer/pickers/Figures';
 import type { Figure } from '../composer/pickers/figureModel';
 import { useDetails } from '../details/useDetails';
 import { useHostUi } from '../host/hostSession';
+import { openMade } from '../info/infoTab';
+import { chatOutputs } from '../info/outputs';
+import { shownPath } from '../info/paths';
 import { cn } from '../lib/cn';
 import { copyText } from '../lib/clipboard';
 import { formatDuration } from '../lib/format';
@@ -17,7 +20,7 @@ import { usePaneCommands } from '../panel/RightPanel';
 import { useProjectCardsSync } from '../projects/cards';
 import { ShipAction, useShipState } from '../ship/ShipParts';
 import { useGitStatus } from '../ship/useShip';
-import type { Message } from '../host/rpc';
+import type { Message, OrchRow } from '../host/rpc';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { Button, Card, IconButton, limitTextTone, LimitMeter, Meter, Row, StopConfirm, Truncate, useStopConfirm, Tooltip } from '../ui';
 import { RENDERER } from '#config';
@@ -26,6 +29,7 @@ import { shortBranch, useBranchBadge } from './branchBadge';
 import { jobTitle } from './jobs';
 import { lastSummaryId, MeasuredChip } from './MeasuredChip';
 import { startFreshWithNotes } from './RecapCard';
+import { buildTimeline } from './timeline';
 import { useMessageFacts } from './useMessageFacts';
 import { EMPTY_MESSAGES } from '../store/store';
 
@@ -35,8 +39,10 @@ const C = CALM_SCREEN.copy;
 interface Running { id: string; name: string; since: number | null; stop?: (() => void) | undefined; open: () => void }
 
 /** What runs behind the chat, helpers first, from the same roster the header and the sidebar count. */
-function useRunning(sessionId: string): { rows: Running[]; helpers: number; jobs: number } {
-  const { entries, counts } = useChatRoster(sessionId);
+const NO_WORKERS: readonly OrchRow[] = [];
+
+function useRunning(sessionId: string): { rows: Running[]; helpers: number; jobs: number; workers: readonly OrchRow[] } {
+  const { entries, counts, board } = useChatRoster(sessionId);
   const bg = useBackgroundCount(sessionId);
   const messages = useMessageFacts(sessionId);
   const actions = useActions();
@@ -55,7 +61,7 @@ function useRunning(sessionId: string): { rows: Running[]; helpers: number; jobs
     id: t.taskId, name: plainJobName(jobTitle(t, messages)), since: t.startedAt, open: () => details.open({ kind: 'job', id: t.taskId }),
     stop: !t.detached || t.pid !== undefined ? () => void actions.stopTask(sessionId, t.taskId) : undefined,
   }));
-  return { rows: [...helpers, ...jobs], helpers: counts.helpers, jobs: counts.jobs };
+  return { rows: [...helpers, ...jobs], helpers: counts.helpers, jobs: counts.jobs, workers: board && !board.child ? board.rows : NO_WORKERS };
 }
 
 function RunningRow({ r }: { r: Running }) {
@@ -77,6 +83,35 @@ function RunningRow({ r }: { r: Running }) {
 }
 
 const toolResults = (messages: readonly Message[]): number => messages.reduce((n, m) => n + m.parts.filter((p) => p.type === 'tool_result' && p.streaming !== true).length, 0);
+/**
+ * ticket 1899: the reports and pictures this chat and its helpers made, newest first, each one click away. Changed code is the "files changed" row
+ * above. Nothing made, no rows. The list reads the whole chat, so it is built again only when a step has finished, never while words stream.
+ */
+const MadeRows = memo(function MadeRows({ sessionId, workers }: { sessionId: string; workers: readonly OrchRow[] }) {
+  const details = useDetails(sessionId);
+  const panes = usePaneCommands();
+  const root = useIdx((s) => { const p = s.sessions[sessionId]?.projectId; return p ? s.projects[p]?.path ?? '' : ''; });
+  const messages = useMessageFacts(sessionId);
+  const finished = useMemo(() => toolResults(messages), [messages]);
+  const made = useMemo(() => chatOutputs(buildTimeline(messages, false), root, workers).filter((r) => r.kind !== 'changed'), [finished, root, workers]); // eslint-disable-line react-hooks/exhaustive-deps
+  const more = made.length - P.maxMade;
+  return (
+    <Part>
+      {made.slice(0, P.maxMade).map((r) => {
+        const { name: path, hover } = shownPath(r.path, root);
+        const name = path.slice(path.lastIndexOf('/') + 1);
+        const Icon = r.kind === 'picture' ? ImageIcon : FileText;
+        return (
+          <Button key={r.path} look="text" variant="quiet" size="sm" data-facts-made={name} onClick={() => details.open({ kind: 'file', id: r.path })} className="min-w-0 justify-start gap-2 font-normal text-foreground">
+            <Icon aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" /><Truncate text={name} full={hover ? `${name} \u00b7 ${hover}` : path} />
+          </Button>
+        );
+      })}
+      {more > 0 ? <Button look="text" variant="quiet" size="sm" data-facts-made-more aria-label={C.moreMadeLabel(more)} onClick={() => openMade(panes, sessionId)} className="min-w-0 justify-start gap-2 font-normal text-muted-foreground"><span aria-hidden className="size-icon shrink-0" />{C.moreMade(more)}</Button> : null}
+    </Part>
+  );
+});
+
 /** The chat is one turn that took steps: its turn line carries the same time the card would. */
 function oneTurnWithSteps(messages: readonly Message[]): boolean {
   const prompts = messages.filter((m) => m.role === 'user' && !m.parts.some((p) => p.type === 'tool_result')).length;
@@ -135,7 +170,7 @@ export function FactsCard({ sessionId, beside }: { sessionId: string; beside: bo
   const state = working ? undefined : ship.state;
   const timed = useIdx((s) => working || lastSummaryId(s.messages[sessionId]) !== '');
   const workedTwice = useIdx((s) => oneTurnWithSteps(s.messages[sessionId] ?? EMPTY_MESSAGES));
-  const { rows, helpers, jobs } = useRunning(sessionId);
+  const { rows, helpers, jobs, workers } = useRunning(sessionId);
   const figures = useStripFigures(sessionId).filter((f) => f.known);
   const near = figures.filter((f) => f.tone === 'near' || f.tone === 'reached');
   const changes = dirty === null ? C.changes : dirty === 0 ? C.noChanges : C.changedFiles(dirty);
@@ -157,6 +192,7 @@ export function FactsCard({ sessionId, beside }: { sessionId: string; beside: bo
           </div>
         ) : null}
       </Part>
+      <MadeRows sessionId={sessionId} workers={workers} />
       {rows.length > 0 ? (
         <Part>
           <div className={cn(line, 'text-muted-foreground')}>{C.running}</div>

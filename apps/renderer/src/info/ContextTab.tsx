@@ -11,6 +11,7 @@ import { contextFillTone, contextTextTone, IconButton, Loader, Button, Tooltip, 
 import { contextBuckets, contextView, estimatedContext, projectRelative } from './infoModel';
 import { homeShort } from './paths';
 import { BUCKET_TONE, Note, useCapped, useChatCli, useContextMap } from './shared';
+import { ToolsPart } from './ToolsTab';
 
 type Slice = 'mcp' | 'rules' | 'agents' | 'skills';
 const KIND_OF: Readonly<Record<Slice, string>> = { mcp: 'server', rules: 'memory', agents: 'agent', skills: 'skill' };
@@ -27,7 +28,7 @@ function plainItem(name: string, root: string): { name: string; hover: string | 
 }
 
 /** How full the window is, ONE list of what fills it by kind (biggest first, with bars), then the items that fill it as one sorted list. */
-export function ContextTab({ sessionId }: { sessionId: string }) {
+function ContextWindow({ sessionId }: { sessionId: string }) {
   const { key, name } = useChatCli(sessionId);
   const level = key ? CONTEXT_MAP.cli[key]?.level ?? 'none' : 'none';
   const total = useIdx((s) => latestContext(s.messages[sessionId] ?? EMPTY_MESSAGES));
@@ -101,6 +102,16 @@ export function ContextTab({ sessionId }: { sessionId: string }) {
         </section>
       ) : null}
       {free ? <p data-context-free className="type-meta tabular-nums text-muted-foreground">{C.free(formatTokens(free.tokens))}</p> : view.level === 'total' ? <Note>{CHAT_INFO.context.totalOnly(name)}</Note> : view.level === 'waiting' ? <Note>{CHAT_INFO.context.waiting}</Note> : null}
+    </div>
+  );
+}
+
+/** What fills the window, then the chat's tools (ticket 1899: they had a tab of their own). */
+export function ContextTab({ sessionId }: { sessionId: string }) {
+  return (
+    <div className="flex flex-col gap-5">
+      <ContextWindow sessionId={sessionId} />
+      <ToolsPart sessionId={sessionId} />
     </div>
   );
 }

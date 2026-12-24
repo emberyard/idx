@@ -20,6 +20,8 @@ export const CALM_SCREEN = {
     gap: 12,
     /** Helpers and jobs listed before "N more". */
     maxRows: 4,
+    /** ticket 1899: reports and pictures the chat made, listed before "N more". */
+    maxMade: 3,
   },
   copy: {
     card: 'At a glance',
@@ -34,6 +36,8 @@ export const CALM_SCREEN = {
     helpers: (n: number): string => count(n, 'helper', 'helpers'),
     jobs: (n: number): string => count(n, 'job', 'jobs'),
     moreRunning: (n: number): string => `${n} more`,
+    moreMade: (n: number): string => `${n} more`,
+    moreMadeLabel: (n: number): string => `Show ${n} more ${n === 1 ? 'file' : 'files'} in Details`,
     worked: 'Worked',
     context: 'Context',
     plan: 'Plan',

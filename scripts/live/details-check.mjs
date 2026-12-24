@@ -527,7 +527,7 @@ try {
   // folds into More, none is cut mid-word, the row never scrolls and every tab is still reachable.
   {
     await openChat('Outputs check', 'Run the tests and fix');
-    const all = ['Overview', 'Work', 'Outputs', 'Usage', 'Context', 'Tools'];
+    const all = ['Overview', 'Work', 'Usage', 'Context'];
     const tabsAt = {};
     for (const [w, h] of [[1200, 700], [1440, 900], [2560, 1440]]) {
       await setBounds(w, h);

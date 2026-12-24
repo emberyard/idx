@@ -5,7 +5,7 @@ import { errorMessage } from '../lib/useAsync';
 import { useClient, useIdx } from '../store/context';
 import { agentOfSession } from '../ui/CliMark';
 
-/** Pieces the five tabs of the chat column share. No fold in here: the column has none. */
+/** Pieces the tabs of the chat column share. No fold in here: the column has none. */
 
 export type CliKey = keyof typeof CONTEXT_MAP.cli;
 
