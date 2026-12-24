@@ -64,7 +64,7 @@ export function Peek({ peek }: { peek: ReturnType<typeof usePeek> }) {
   const title = session ? sessionLabel(session) : '';
   const open = target !== null && session !== undefined && !session.archived;
   return (
-    <Popover open={open} onOpenChange={(o) => { if (!o) close(); }} anchorRef={anchor} label={C.label(title)} focus="stay" className="w-96">
+    <Popover open={open} onOpenChange={(o) => { if (!o) close(); }} anchorRef={anchor} align="end" label={C.label(title)} focus="stay" className="w-96">
       <div data-testid="work-peek" data-session={target?.sessionId} onPointerEnter={stay} onPointerLeave={leave} className="flex flex-col gap-2 p-3">
         {open ? <Body key={`${target.sessionId}:${target.kind}`} target={target} title={title} peek={peek} /> : null}
       </div>
