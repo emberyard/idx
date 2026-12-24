@@ -1,11 +1,12 @@
 import { SIDE_QUESTION } from '@idx/protocol/config-side-question';
 import { X } from 'lucide-react';
-import { type KeyboardEvent, useEffect, useRef, useState } from 'react';
+import { type KeyboardEvent, useEffect, useRef } from 'react';
 import { LazyMarkdown } from '../chat/LazyMarkdown';
 import { copyText } from '../lib/clipboard';
 import { cn } from '../lib/cn';
 import { useReadingWidth } from '../lib/readingWidth';
 import { useActions, useClient, useIdxStore } from '../store/context';
+import { typedId, useTypedText } from '../store/typedDrafts';
 import { Button, Card, IconButton, Input, Tooltip } from '../ui';
 import { isTypingPlace } from '../ui/focusPolicy';
 import { askAside, closeAside } from './ask';
@@ -28,7 +29,7 @@ export default function AsideCard({ sessionId }: { sessionId: string }) {
   const actions = useActions();
   const width = useReadingWidth();
   const field = useRef<HTMLInputElement>(null);
-  const [text, setText] = useState('');
+  const [text, setText] = useTypedText(typedId.aside(sessionId));
   const wantsFocus = chat?.wantsFocus === true;
   useEffect(() => {
     if (!wantsFocus) return;

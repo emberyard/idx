@@ -2,6 +2,7 @@ import { EDIT_PROMPT } from '#config';
 import { Pencil } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useActions } from '../store/context';
+import { clearTyped, hasTyped, typedId, useTypedText } from '../store/typedDrafts';
 import { Button, IconButton, Kbd, Textarea, Tooltip } from '../ui';
 import { DictationButton } from '../composer/dictation/DictationButton';
 import { moveFocus } from '../ui/focusPolicy';
@@ -24,30 +25,34 @@ export function EditPromptButton({ onEdit }: { onEdit: () => void }) {
 
 export function EditPrompt({ sessionId, promptId, text, onDone }: { sessionId: string; promptId: string; text: string; onDone: () => void }) {
   const actions = useActions();
-  const [value, setValue] = useState(text);
+  const draftId = typedId.edit(sessionId, promptId);
+  const [value, setValue] = useTypedText(draftId, text);
+  const [restored] = useState(() => hasTyped(draftId));
+  const cancel = () => { clearTyped(draftId); onDone(); };
   const [busy, setBusy] = useState(false);
   const box = useRef<HTMLTextAreaElement>(null);
-  useEffect(() => { const el = box.current; if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); } }, []);
+  // An edit that comes back by itself (a chat switch) takes no keyboard.
+  useEffect(() => { const el = box.current; if (el && !restored) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); } }, [restored]);
   const resend = async () => {
     const next = value.trim();
     if (busy || next === '') return;
     setBusy(true);
     const r = await actions.rewindTo(sessionId, promptId, 'conversation', { resend: next });
     if (r === null) { setBusy(false); return; }
-    onDone();
+    cancel();
   };
   return (
     <div data-edit-prompt className="flex w-full min-w-0 flex-col gap-2">
       <Textarea ref={box} aria-label={EDIT_PROMPT.label} value={value} disabled={busy} onChange={(e) => setValue(e.target.value)}
         onKeyDown={(e) => {
           if (e.nativeEvent.isComposing) return;
-          if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); onDone(); }
+          if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); cancel(); }
           else if (e.key === 'Enter' && !e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey) { e.preventDefault(); void resend(); }
         }} />
       <p className="text-xs text-muted-foreground">{EDIT_PROMPT.note}</p>
       <div className="flex justify-end gap-2">
         <DictationButton box={box} disabled={busy} onText={(t, caret) => { setValue(t); requestAnimationFrame(() => { moveFocus(box.current); box.current?.setSelectionRange(caret, caret); }); }} />
-        <Button size="sm" variant="secondary" disabled={busy} onClick={onDone}>{EDIT_PROMPT.cancel}<Kbd keys="esc" /></Button>
+        <Button size="sm" variant="secondary" disabled={busy} onClick={cancel}>{EDIT_PROMPT.cancel}<Kbd keys="esc" /></Button>
         <Button size="sm" variant="primary" disabled={busy || value.trim() === ''} onClick={() => void resend()}>{EDIT_PROMPT.resend}<Kbd keys="enter" tone="on-primary" /></Button>
       </div>
     </div>

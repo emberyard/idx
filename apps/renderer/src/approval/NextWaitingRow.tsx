@@ -7,6 +7,7 @@ import { cn } from '../lib/cn';
 import { useReadingWidth } from '../lib/readingWidth';
 import { EMPTY_PERMISSIONS } from '../store/store';
 import { useActions, useIdx } from '../store/context';
+import { wasAnsweredHere } from '../store/answeredHere';
 import { useNeedsYouList } from '../store/attention';
 import { sessionLabel } from '../store/selectors';
 import { Button, Kbd, Truncate } from '../ui';
@@ -18,21 +19,33 @@ import { Button, Kbd, Truncate } from '../ui';
  */
 export function NextWaitingRow({ sessionId }: { sessionId: string }) {
   const actions = useActions();
-  const pending = useIdx((s) => (s.permissions[sessionId] ?? EMPTY_PERMISSIONS).length);
+  const requests = useIdx((s) => s.permissions[sessionId] ?? EMPTY_PERMISSIONS);
+  const pending = requests.length;
+  const sent = useIdx((s) => s.outgoing[sessionId]?.length ?? 0);
   const list = useNeedsYouList();
   const width = useReadingWidth();
-  const [answered, setAnswered] = useState(false);
+  // ticket 1971: the chats that waited when the answer was given here; null = no offer. Later arrivals stay in the Inbox.
+  const [offer, setOffer] = useState<ReadonlySet<string> | null>(null);
   // ticket 1889: the chat left to answer this one, offered once nothing else waits.
   const cameFrom = useIdx((s) => (s.cameFrom && s.cameFrom.sessionId !== sessionId ? s.cameFrom : null));
   const back = useIdx((s) => (cameFrom ? s.sessions[cameFrom.sessionId] : undefined));
-  const before = useRef(pending);
+  const before = useRef(requests);
   useEffect(() => {
-    if (before.current > 0 && pending === 0) setAnswered(true);
-    if (pending > 0) setAnswered(false);
-    before.current = pending;
-  }, [pending]);
-  if (!answered || pending > 0) return null;
-  const others = list.filter((w) => w.sessionId !== sessionId);
+    const was = before.current;
+    before.current = requests;
+    if (requests.length > 0) setOffer(null);
+    else if (was.some((p) => wasAnsweredHere(p.id))) setOffer(new Set(list.map((w) => w.sessionId)));
+    // Only the change of this chat's requests makes an offer; the list is read as it stands then.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [requests]);
+  // The next send takes the offer away.
+  const sentBefore = useRef(sent);
+  useEffect(() => {
+    if (sent > sentBefore.current) setOffer(null);
+    sentBefore.current = sent;
+  }, [sent]);
+  if (offer === null || pending > 0) return null;
+  const others = list.filter((w) => w.sessionId !== sessionId && offer.has(w.sessionId));
   if (others.length === 0) {
     if (!cameFrom || !back || back.archived) return null;
     const words = APPROVAL_FLOW.copy.backTo(sessionLabel(back));
@@ -46,7 +59,7 @@ export function NextWaitingRow({ sessionId }: { sessionId: string }) {
   }
   // The same order as ⌘⇧U: the next one after this chat in the oldest-first list, else the first.
   const at = list.findIndex((w) => w.sessionId === sessionId);
-  const next = (at >= 0 ? list.slice(at + 1).find((w) => w.sessionId !== sessionId) : undefined) ?? others[0]!;
+  const next = (at >= 0 ? list.slice(at + 1).find((w) => w.sessionId !== sessionId && offer.has(w.sessionId)) : undefined) ?? others[0]!;
   const more = others.length - 1;
   const keys = shortcutInfo('attention.next').keys[0] ?? '';
   const line = APPROVAL_FLOW.copy.nextLine(sessionLabel(next.session));
