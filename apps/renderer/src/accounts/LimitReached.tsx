@@ -17,7 +17,7 @@ import { Button, Notice, Segmented, toast, Tooltip } from '../ui';
 import { errorMessage } from '../lib/useAsync';
 import { ContinueWithAccount } from './ContinueWithAccount';
 import { useAccountCapabilities } from './capabilities';
-import { reminderKey, switchTargets, useChatLimit, useLimitReminders, whenText } from './limit';
+import { limitMessages, reminderKey, switchTargets, useChatLimit, useLimitReminders, whenText } from './limit';
 import { cappedScopes, continueTargets, type ContinueTarget } from './modelLimit';
 import { useChatModels } from '../composer/models';
 import { useSessionActions } from '../store/sessionActions';
@@ -53,7 +53,7 @@ function LimitReachedCard({ sessionId, dismissed, setDismissed }: { sessionId: s
   const usageAll = useAccountMeta((s) => s.usage);
   const statusAll = useAccountMeta((s) => s.status);
   const sessionsAll = useIdx((s) => s.sessions);
-  const messagesAll = useIdx((s) => s.messages);
+  const messagesAll = useIdx((s) => limitMessages(s.messages));
   const width = useReadingWidth();
   const rkey = reminderKey(session?.profileId ?? sessionId);
   const reminded = useLimitReminders((s) => s.at[rkey]);
@@ -116,7 +116,7 @@ function LimitReachedCard({ sessionId, dismissed, setDismissed }: { sessionId: s
     setBusy(true);
     try {
       await client.call('session.setModel', { sessionId, model: t.value });
-      const last = [...(messagesAll[sessionId] ?? [])].reverse().find((m) => m.role === 'user' && m.parentToolUseId === undefined);
+      const last = [...(store.getState().messages[sessionId] ?? [])].reverse().find((m) => m.role === 'user' && m.parentToolUseId === undefined);
       const sent = session.kind === 'claude' || !last ? await sa.continueTurn(sessionId) : await sa.retryPrompt(sessionId, last.id);
       if (sent) toast({ title: C.continuing(t.label) });
     } catch (e) {

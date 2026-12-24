@@ -17,14 +17,14 @@ const W = PHONE_WEB.copy.changes;
  * IDX-1166 (lane F): a turn's changes on the iPhone app, read only (the Mac's `session.diff`). The same reading as the web phone app's Changes
  * screen: files with their counts, numbered lines, no wrap, and "n more lines on your Mac". Revert, accept and comments stay on the Mac.
  */
-export function ChangesScreen({ conn, id, summaryId }: { conn: Connection; id: string; summaryId: string }) {
+export function ChangesScreen({ conn, id, summaryId, path }: { conn: Connection; id: string; summaryId: string; /** The file the reader tapped: first, and opened. */ path?: string | undefined }) {
   const viewport = useProbe('viewport', 'changes-list', 'changes');
   const { c } = useTheme();
   const session = useApp((x) => x.sessions[id]);
   const online = useApp((x) => x.conn === 'online');
   const [files, setFiles] = useState<FileDiff[] | null>(null);
   const [problem, setProblem] = useState<'gone' | 'failed' | null>(null);
-  const [open, setOpen] = useState<Record<string, boolean>>({});
+  const [open, setOpen] = useState<Record<string, boolean>>(() => (path ? { [path]: true } : {}));
   const loadGen = useRef(0);
   const load = useCallback(() => {
     const mine = ++loadGen.current;
@@ -55,7 +55,7 @@ export function ChangesScreen({ conn, id, summaryId }: { conn: Connection; id: s
             : (
               <ScrollView ref={viewport} contentContainerStyle={st.page} testID="changes">
                 {total ? <T style={[TYPE.secondary, TYPE.num, st.pad, { color: c['ink-2'] }]} testID="changes-total">{A.filesCount(files.length)} · +{total.add} −{total.del}</T> : null}
-                {files.map((f, i) => {
+                {(path ? [...files].sort((a, b) => Number(b.path === path) - Number(a.path === path)) : files).map((f, i) => {
                   const shown = open[f.path] ?? i < 3;
                   const binary = f.kind === 'binary' || f.kind === 'too_large';
                   const { lines, more } = binary ? { lines: [], more: 0 } : phoneLines(f.patch);

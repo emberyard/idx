@@ -1,7 +1,8 @@
 import { ACP_TURN, INTERRUPT, PHONE_CHAT_V2, PHONE_REMOTE, UNITS } from '@idx/protocol/config';
 import { CHAT_AGENTS } from '@idx/protocol/config-chat-agents';
-import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
+import { PHONE_CHAT } from '@idx/protocol/config-phone-chat';
 import type { Message } from '@idx/protocol/schemas';
+import { stepTitle } from './steps.ts';
 import type { ToolCardData } from './chatv2.ts';
 import { agentNoteOf, reviewCommentsOf, type PhoneReviewComment } from './ship.ts';
 
@@ -24,7 +25,7 @@ export type RowPiece =
   | { kind: 'prose'; key: string; text: string }
   | { kind: 'fold'; key: string; cards: ToolCardData[]; label: string }
   | { kind: 'card'; key: string; card: ToolCardData }
-  | { kind: 'note'; key: string; text: string; tone: 'muted' | 'warning' | 'error'; stopped?: true }
+  | { kind: 'note'; key: string; text: string; tone: 'muted' | 'warning' | 'error'; stopped?: true; /** Ticket 1899: what a turn's summary notes count. */ worked?: number; files?: number }
   /** IDX-1113: a picture in the chat, asked of the Mac by message and position (`session.image`). `name` is the fallback line for a Mac that cannot serve it. */
   | { kind: 'picture'; key: string; messageId: string; index: number; name: string };
 
@@ -66,8 +67,8 @@ export function piecesOf(messageId: string, parts: Message['parts'], cards: Read
     }
     flush();
     if (p.type === 'text' && p.text.trim()) out.push({ kind: 'prose', key: `${messageId}:t:${n++}`, text: p.text.trim() });
-    else if (p.type === 'files_changed') out.push({ kind: 'note', key: `${messageId}:f:${n++}`, text: A.changedFiles(p.files.length), tone: 'muted' });
-    else if (p.type === 'worked') out.push({ kind: 'note', key: `${messageId}:w:${n++}`, text: A.worked(Math.round(p.durationMs / UNITS.secondMs), p.toolCount), tone: 'muted' });
+    else if (p.type === 'files_changed') out.push({ kind: 'note', key: `${messageId}:f:${n++}`, text: A.changedFiles(p.files.length), tone: 'muted', files: p.files.length });
+    else if (p.type === 'worked') out.push({ kind: 'note', key: `${messageId}:w:${n++}`, text: A.worked(Math.round(p.durationMs / UNITS.secondMs), p.toolCount), tone: 'muted', worked: Math.round(p.durationMs / UNITS.secondMs) });
     else if (p.type === 'notice') {
       const stopped = p.kind === 'stopped';
       out.push({ kind: 'note', key: `${messageId}:n:${n++}`, text: stopped ? `${p.title} · ${INTERRUPT.copy.stoppedDetail}` : p.title, tone: p.tone === 'error' ? 'error' : p.tone === 'warning' && !stopped ? 'warning' : 'muted', ...(stopped ? { stopped: true as const } : {}) });
@@ -169,6 +170,130 @@ export function threadItems(messages: readonly Message[], cards: ReadonlyMap<str
   streaming.forEach((text, i) => { if (text.trim()) items.push({ key: `stream:${i}`, kind: 'stream', text }); });
   if (working && streaming.every((t) => !t.trim())) items.push({ key: 'working', kind: 'working' });
   return items;
+}
+
+/**
+ * Ticket 1899: the thread as small rows. One agent turn is many messages (a text, some steps, a text, ...); as one tall row each, a long
+ * answer mounted all at once and its steps were several lines. Here every piece is its own row, the steps between two texts are ONE quiet
+ * line whichever messages they came in, and a turn ends with one line that says how long it worked and how many files it changed.
+ */
+export type ChatRow =
+  | { key: string; kind: 'user'; item: Extract<ThreadItem, { kind: 'user' }> }
+  /** `live`: still being written. `answer`: the whole message this text is part of, for Copy answer. */
+  | { key: string; kind: 'prose'; text: string; answer: string; live: boolean; lead: boolean }
+  | { key: string; kind: 'steps'; cards: readonly ToolCardData[]; label: string; lead: boolean }
+  /** The last thing the agent did failed: said in the thread. A failed step it went on from is inside its steps line. */
+  | { key: string; kind: 'failed'; card: ToolCardData; lead: boolean }
+  | { key: string; kind: 'note'; text: string; tone: 'muted' | 'warning' | 'error'; lead: boolean }
+  | { key: string; kind: 'picture'; messageId: string; index: number; name: string; lead: boolean }
+  | { key: string; kind: 'summary'; text: string; files: number; lead: boolean };
+
+export interface ChatRows {
+  rows: ChatRow[];
+  /** Of a turn that still runs: the steps since its last text and every step running now. They belong to the live line. */
+  live: readonly ToolCardData[];
+}
+
+const fileOf = (card: ToolCardData): string | null => {
+  const p = (card.input as { file_path?: unknown; notebook_path?: unknown } | null)?.file_path ?? (card.input as { notebook_path?: unknown } | null)?.notebook_path;
+  return typeof p === 'string' ? p : null;
+};
+
+/** "Ran 5 commands, read 3 files and 4 more steps". One step alone says what it did. The same file twice is one file. */
+export function stepsLabel(cards: readonly ToolCardData[]): string {
+  const W = PHONE_CHAT.copy;
+  const failed = cards.filter((x) => x.state === 'failed').length;
+  const end = failed > 0 ? ` \u00b7 ${W.failedSteps(failed)}` : '';
+  if (cards.length === 1) return `${stepTitle(cards[0]!.name, cards[0]!.input)}${end}`;
+  const groups = new Map<string, { verb: string; one: string; many: string; loose: number; files: Set<string>; steps: number }>();
+  let other = 0;
+  for (const card of cards) {
+    const spec = C.foldKinds[card.name];
+    if (!spec) { other += 1; continue; }
+    const key = `${spec.verb} ${spec.one}`;
+    const g = groups.get(key) ?? { ...spec, loose: 0, files: new Set<string>(), steps: 0 };
+    const file = spec.one === 'file' ? fileOf(card) : null;
+    if (file) g.files.add(file); else g.loose += 1;
+    g.steps += 1;
+    groups.set(key, g);
+  }
+  if (groups.size === 0) return `${W.otherSteps(cards.length)}${end}`;
+  const all = [...groups.values()];
+  const named = all.slice(0, PHONE_CHAT.stepKinds);
+  other += all.slice(PHONE_CHAT.stepKinds).reduce((n, g) => n + g.steps, 0);
+  const said = named.map((g, i) => { const n = g.files.size + g.loose; return `${i === 0 ? g.verb : g.verb.toLowerCase()} ${n} ${n === 1 ? g.one : g.many}`; }).join(', ');
+  return `${said}${other > 0 ? ` ${W.andMoreSteps(other)}` : ''}${end}`;
+}
+
+const sameCards = (a: readonly ToolCardData[], b: readonly ToolCardData[]): boolean => a.length === b.length && a.every((x, i) => { const y = b[i]!; return x === y || (x.id === y.id && x.state === y.state && x.output === y.output); });
+/** Two versions of a row that would be drawn the same. */
+function sameChatRow(a: ChatRow, b: ChatRow): boolean {
+  if (a.kind !== b.kind || a.key !== b.key) return false;
+  const keys = Object.keys(b) as (keyof ChatRow)[];
+  return Object.keys(a).length === keys.length && keys.every((k) => a[k] === b[k] || ((k as string) === 'cards' && sameCards((a as Extract<ChatRow, { kind: 'steps' }>).cards, (b as Extract<ChatRow, { kind: 'steps' }>).cards)));
+}
+
+/**
+ * The rows of a thread. `items` come from `threadItems` (without streams), `streams` are the texts being written (by message id), `partial`
+ * the ids of messages still being written. A row that did not change is the same object as in `prev`, so the list redraws only what moved.
+ */
+export function chatRows(items: readonly ThreadItem[], o: { streams?: readonly { id: string; text: string }[]; partial?: ReadonlySet<string>; working: boolean; prev?: ReadonlyMap<string, ChatRow> }): ChatRows {
+  const out: ChatRow[] = [];
+  let lead = true;
+  let steps: ToolCardData[] = [];
+  /** Running now, while the turn runs: the live line's, never a row that reads as done. */
+  let running: ToolCardData[] = [];
+  const take = (card: ToolCardData) => { if (o.working && card.state === 'running') running.push(card); else steps.push(card); };
+  let worked: number | null = null;
+  let sumKey = '';
+  let files = 0;
+  const push = (row: ChatRow) => { out.push(row); lead = false; };
+  const putSteps = (cards: ToolCardData[]) => { if (cards.length > 0) push({ key: `steps:${cards[0]!.id}`, kind: 'steps', cards, label: stepsLabel(cards), lead }); };
+  const flushSteps = () => { putSteps(steps); steps = []; };
+  /** The turn is over: its last step, when it failed, is said in the open; then the one summary line. */
+  const endTurn = () => {
+    const last = steps.at(-1);
+    if (last?.state === 'failed') { steps.pop(); flushSteps(); push({ key: `failed:${last.id}`, kind: 'failed', card: last, lead }); }
+    else flushSteps();
+    if (worked !== null || files > 0) {
+      const text = [worked !== null ? PHONE_CHAT.copy.worked(worked) : null, files > 0 ? C.copy.filesChanged(files) : null].filter(Boolean).join(' \u00b7 ');
+      push({ key: `sum:${sumKey}`, kind: 'summary', text, files, lead });
+    }
+    worked = null; files = 0; sumKey = '';
+  };
+  for (const item of items) {
+    if (item.kind === 'user') {
+      if (item.queued && !item.paused) continue;
+      steps.push(...running);
+      running = [];
+      endTurn();
+      out.push({ key: item.key, kind: 'user', item });
+      lead = true;
+      continue;
+    }
+    if (item.kind !== 'agent') continue;
+    const answer = item.pieces.flatMap((p) => (p.kind === 'prose' ? [p.text] : [])).join('\n\n').trim();
+    const lastProse = o.partial?.has(item.key) ? item.pieces.findLast((p) => p.kind === 'prose')?.key : undefined;
+    for (const p of item.pieces) {
+      if (p.kind === 'card') take(p.card);
+      else if (p.kind === 'fold') p.cards.forEach(take);
+      else if (p.kind === 'prose') { flushSteps(); push({ key: p.key, kind: 'prose', text: p.text, answer, live: p.key === lastProse, lead }); }
+      else if (p.kind === 'picture') { flushSteps(); push({ key: p.key, kind: 'picture', messageId: p.messageId, index: p.index, name: p.name, lead }); }
+      else if (p.worked !== undefined) { worked = (worked ?? 0) + p.worked; sumKey ||= p.key; }
+      else if (p.files !== undefined) { files = Math.max(files, p.files); sumKey ||= p.key; }
+      else { flushSteps(); push({ key: p.key, kind: 'note', text: p.text, tone: p.tone, lead }); }
+    }
+  }
+  for (const s of o.streams ?? []) {
+    if (!s.text.trim()) continue;
+    flushSteps();
+    push({ key: `${s.id}:t:0`, kind: 'prose', text: s.text.trim(), answer: s.text.trim(), live: true, lead });
+  }
+  let live: readonly ToolCardData[] = [];
+  if (o.working) { live = [...steps, ...running]; steps = []; }
+  endTurn();
+  const prev = o.prev;
+  return { rows: prev ? out.map((r) => { const was = prev.get(r.key); return was && sameChatRow(was, r) ? was : r; }) : out, live };
 }
 
 /** A plain sentence for a raw RPC error. The raw text stays available as `detail`. */

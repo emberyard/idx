@@ -15595,7 +15595,7 @@ export const CHAT_WIDTH = {
   legacy: { normal: 'auto', narrow: 'standard', medium: 'standard' } as Readonly<Record<string, ChatWidthId>>,
   /** Auto is Wide from this window width (real px) up. */
   autoWideFrom: 1600,
-  /** Auto: the column (gutters included) is clamp(autoMin, autoShare% of the chat region, autoMax); Wide goes up to wideMax; a paragraph keeps proseChars characters per line. */
+  /** Auto (ticket 1899): the column is one line of answer text (autoMaxLineChars); a table or code block that needs more grows right to clamp(autoMin, autoShare% of the chat region, autoMax). Wide's column is that clamp up to wideMax, with paragraphs of proseChars characters. */
   autoMin: 820,
   autoShare: 62,
   autoMax: 1200,

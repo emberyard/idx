@@ -8,9 +8,12 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { originOfSocketUrl, type Connection } from '@idx/phone-core';
 import { loadHosts, type PairedHost } from './hosts';
 import { wayOf } from '@idx/protocol/phone-ways';
-import { restoreLists, saveLists } from './cache';
+import { forgetMacText, openKeptFor, restoreLists, saveLists } from './cache';
+import { flushDrafts } from './drafts';
 import { connect, learnAddresses, loadHome, loadLabs, type PhoneConnection } from './net';
-import { onProject, onProjectRemoved, onSessionEvent, useApp } from './store';
+import { emitWake, liveConnection, setLiveConnection } from './live';
+import { kickSender } from './sender';
+import { noteGaps, onProject, onProjectRemoved, onSessionEvent, useApp } from './store';
 import { useTheme } from './theme';
 import { PairScreen } from './screens/Pair';
 import { UpdateNeededScreen } from './screens/UpdateNeeded';
@@ -40,7 +43,7 @@ export function App() {
 function Paired({ host }: { host: PairedHost }) {
   // IDX-1344: one connection per pairing. A changed address list updates it in place (a new host object must not reconnect).
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const conn = useMemo(() => connect(host), [host.origin, host.token]);
+  const conn = useMemo(() => { openKeptFor(host.origin); const c = connect(host); setLiveConnection(c); return c; }, [host.origin, host.token]);
   useLive(conn, host);
   useSavedLists(host.origin);
   useOpenWaiting();
@@ -112,7 +115,9 @@ function useLive(conn: PhoneConnection, host: PairedHost): void {
       conn.onFailure(() => useApp.setState({ connWhy: conn.whyLine() })),
       conn.onState((st) => { if (st === 'online') useApp.setState({ connWhy: null }); }),
       conn.onCompat((n) => { useApp.setState({ compat: n }); void learnAddresses(conn, host.origin, n.addresses); }),
-      conn.onOnline(() => { void loadHome(conn).catch(() => undefined); void loadLabs(conn); }),
+      conn.onState((st) => { if (st === 'unpaired') forgetMacText(host.origin); }),
+      // Ticket 1899: first, before any screen reads a chat again: events may have been missed, and every waiting message goes now.
+      conn.onOnline(() => { noteGaps(); kickSender(); void loadHome(conn).catch(() => undefined); void loadLabs(conn); }),
       conn.on('session.event', (p) => onSessionEvent(p.sessionId, p.event)),
       conn.on('attention.changed', (p) => useApp.setState({ attention: p.items })),
       conn.on('snooze.changed', (p) => useApp.setState({ snoozes: p.items })),
@@ -122,12 +127,19 @@ function useLive(conn: PhoneConnection, host: PairedHost): void {
       conn.on('pr', (p) => putPr(p.sessionId, { pr: p.pr, checks: p.checks, loaded: true, unavailable: p.unavailable })),
     ];
     // Back in front: check the socket (a frozen one is replaced) and reload what the screens show.
-    const sub = AppState.addEventListener('change', (st) => { if (st === 'active') void conn.resume(); });
+    const sub = AppState.addEventListener('change', (st) => {
+      if (st !== 'active') { flushDrafts(); return; }
+      // A new socket makes the screens read again by itself; the same one kept needs one read, and what waits may go now.
+      void conn.resume().then((r) => { if (r === 'kept') { emitWake(); kickSender(); } });
+    });
+    setLiveConnection(conn);
     conn.start();
     return () => {
       for (const off of offs) off();
       sub.remove();
+      flushDrafts();
       conn.stop();
+      if (liveConnection() === conn) setLiveConnection(null);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [conn]);

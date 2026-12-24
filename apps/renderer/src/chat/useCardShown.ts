@@ -18,6 +18,15 @@ export function useCardShown(sessionId: string | null): boolean {
   return calm && sessionId !== null && !empty && !terminal && !agy;
 }
 
-/** ticket 1872: the text column moves over for a card that stands beside it: below `noPadFrom`, and always with the Full chat width. */
-export const cardTakesRoom = (columnWidth: number, drawn: string): boolean =>
-  columnWidth >= CALM_SCREEN.card.besideFrom && (columnWidth < CALM_SCREEN.card.noPadFrom || drawn === 'full');
+/**
+ * ticket 1872, 1899: what the card takes at the right of the chat (`--card-room`: the card and a gap on both sides) and how far the reading column moves over
+ * for it (`--card-pad`, a right padding): nothing while the card fits in the free space beside a centred column, else only as much as it needs. New chat keeps
+ * the same room, so the first send never moves the box sideways. Both are read by ChatView and by a wide block (styles.css `--wide-w`).
+ */
+export function cardRoomVars(calm: boolean, columnWidth: number): Record<string, string> {
+  if (!calm || columnWidth < CALM_SCREEN.card.besideFrom) return {};
+  return {
+    '--card-room': `${CALM_SCREEN.card.width + 2 * CALM_SCREEN.card.gap}px`,
+    '--card-pad': 'max(0px, min(var(--card-room), 2 * var(--card-room) + var(--chat-measure) + 2 * var(--idx-size-gutter) - 100cqw))',
+  };
+}

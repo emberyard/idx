@@ -867,10 +867,10 @@ try {
   // the real DOM; then the header button, the key, the palette, per-project memory and the window override are driven for real.
   if (!SWEEP_ONLY) {
     const px = (v) => parseFloat(v);
-    // IDX-1259 (7e4078accd, #1239): Standard is CHAT_WIDTH.autoMin; Auto and Wide are clamp(autoMin, autoShare% of the chat region, autoMax | wideMax); all of them
+    // IDX-1899: Auto is one line of answer text (autoMaxLineChars). Standard is CHAT_WIDTH.autoMin; Wide is clamp(autoMin, autoShare% of the chat region, wideMax); all of them
     // stay 24 px inside the region (apps/renderer/src/lib/readingWidth.ts autoColumnPx). Full is the region less (fullMargin - gutter) each side.
-    const autoColPx = (R, drawn) => { const top = drawn === 'wide' ? CHAT_WIDTH.wideMax : drawn === 'standard' ? CHAT_WIDTH.autoMin : CHAT_WIDTH.autoMax; const want = drawn === 'standard' ? CHAT_WIDTH.autoMin : Math.min(top, Math.max(CHAT_WIDTH.autoMin, (R * CHAT_WIDTH.autoShare) / 100)); return Math.min(want, R - 48); };
-    const WCAP = (drawn, R) => (drawn === 'full' ? R - 2 * (CHAT_WIDTH.fullMargin - px(TOKEN_SIZE.gutter)) : autoColPx(R, drawn));
+    const autoColPx = (R, drawn, read) => { const want = drawn === 'auto' ? Math.floor(CHAT_WIDTH.autoMaxLineChars / CHAT_WIDTH.charsPerEm) * read + 2 * px(TOKEN_SIZE.gutter) : drawn === 'standard' ? CHAT_WIDTH.autoMin : Math.min(CHAT_WIDTH.wideMax, Math.max(CHAT_WIDTH.autoMin, (R * CHAT_WIDTH.autoShare) / 100)); return Math.min(want, R - 48); };
+    const WCAP = (drawn, R, read) => (drawn === 'full' ? R - 2 * (CHAT_WIDTH.fullMargin - px(TOKEN_SIZE.gutter)) : autoColPx(R, drawn, read));
     const WIDTH_MEASURE = `(() => {
       const vis = (e) => { const r = e.getBoundingClientRect(); const s = getComputedStyle(e); return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none'; };
       const cols = [...document.querySelectorAll('[data-chat-column]')];
@@ -889,8 +889,8 @@ try {
           if (!vis(e) || e.classList.contains('sr-only')) continue;
           if (e !== log && !log.contains(e)) continue;
           if (!([...log.children].includes(e)) && !unclipped(e)) continue;
-          // IDX-1259: a wide block may break out of the column, evenly, as far as the chat area allows.
-          const r = e.getBoundingClientRect(); const wideOk = e.hasAttribute('data-wide-block') && r.left >= R.left - 1 && r.right <= R.right + 1 && Math.abs((r.left - L.left) + (r.right - L.right)) <= 2; if (!inside(r) && !wideOk) outside.push(e.tagName.toLowerCase() + (e.getAttribute('data-testid') ? '[' + e.getAttribute('data-testid') + ']' : '') + ' ' + Math.round(r.left - L.left) + '..' + Math.round(r.right - L.right));
+          // IDX-1899: a wide block keeps the text's left edge and may grow right as far as the chat area allows.
+          const r = e.getBoundingClientRect(); const wideOk = e.hasAttribute('data-wide-block') && r.left >= L.left - 1 && r.right <= R.right + 1; if (!inside(r) && !wideOk) outside.push(e.tagName.toLowerCase() + (e.getAttribute('data-testid') ? '[' + e.getAttribute('data-testid') + ']' : '') + ' ' + Math.round(r.left - L.left) + '..' + Math.round(r.right - L.right));
         }
         let cpl = 0;
         for (const p of log.querySelectorAll('p, li')) {
@@ -904,7 +904,7 @@ try {
         const padded = sc?.parentElement; const pad = padded ? parseFloat(getComputedStyle(padded).paddingRight) || 0 : 0;
         const card = scope.querySelector('aside[aria-label="At a glance"]'); const C = card?.getBoundingClientRect();
         if (C && C.width > 0 && getComputedStyle(card).position === 'absolute' && C.left < L.right - 1 && C.width < R.width / 2) outside.push('the card covers the text by ' + Math.round(L.right - C.left) + ' px');
-        return { drawn: root.dataset.chatWidth, sbw, pad, avail: Math.round((R.width - sbw) * 10) / 10, R: Math.round(R.width * 10) / 10, log: Math.round(L.width * 10) / 10, logL: Math.round(L.left), logR: Math.round(L.right), slab: S ? Math.round(S.width * 10) / 10 : null, slabL: S ? Math.round(S.left) : null, slabR: S ? Math.round(S.right) : null, gutter, outside, overflowX: log.scrollWidth > log.clientWidth + 1, wideKids: log.scrollWidth > log.clientWidth + 1 ? [...log.querySelectorAll('*')].filter((e) => e.getBoundingClientRect().right > log.getBoundingClientRect().right + 1 && unclipped(e)).slice(0, 2).map((e) => e.tagName.toLowerCase() + '[' + (e.getAttribute('aria-label') || e.getAttribute('data-testid') || (e.innerText || '').trim().slice(0, 30)) + '] ' + Math.round(e.getBoundingClientRect().width) + ' px, ' + Math.round(e.getBoundingClientRect().right - log.getBoundingClientRect().right) + ' px out') : [], cpl, blocks };
+        return { drawn: root.dataset.chatWidth, sbw, pad, read: parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--idx-text-read')), avail: Math.round((R.width - sbw) * 10) / 10, R: Math.round(R.width * 10) / 10, log: Math.round(L.width * 10) / 10, logL: Math.round(L.left), logR: Math.round(L.right), slab: S ? Math.round(S.width * 10) / 10 : null, slabL: S ? Math.round(S.left) : null, slabR: S ? Math.round(S.right) : null, gutter, outside, overflowX: log.scrollWidth > log.clientWidth + 1, wideKids: log.scrollWidth > log.clientWidth + 1 ? [...log.querySelectorAll('*')].filter((e) => e.getBoundingClientRect().right > log.getBoundingClientRect().right + 1 && unclipped(e)).slice(0, 2).map((e) => e.tagName.toLowerCase() + '[' + (e.getAttribute('aria-label') || e.getAttribute('data-testid') || (e.innerText || '').trim().slice(0, 30)) + '] ' + Math.round(e.getBoundingClientRect().width) + ' px, ' + Math.round(e.getBoundingClientRect().right - log.getBoundingClientRect().right) + ' px out') : [], cpl, blocks };
       });
       const de = document.documentElement;
       return { vw: innerWidth, zoom: outerWidth / innerWidth, page: de.scrollWidth > innerWidth + 1 || de.scrollHeight > innerHeight + 1, cols: cols.length, sidebar: document.querySelector('nav[aria-label=Sidebar]')?.getBoundingClientRect().width ?? 0, out };
@@ -941,7 +941,7 @@ try {
               if (m.page) bad.push('the page scrolls');
               if (columns && w >= 2560 && m.cols < 2 && sidebar === false) bad.push(`columns on but ${m.cols} column on screen`);
               for (const c of m.out) {
-                const want = Math.min(c.avail - c.pad, WCAP(id === 'auto' ? 'auto' : c.drawn, c.avail));
+                const want = Math.min(c.avail - c.pad, WCAP(id === 'auto' ? 'auto' : c.drawn, c.avail, c.read));
                 if (Math.abs(c.log - want) > 1.5) bad.push(`column ${c.R}: transcript ${c.log}px, expected ${Math.round(want)}`);
                 if (c.slab !== null && Math.abs(c.slab - c.log) > c.sbw + 1.5) bad.push(`composer ${c.slab}px vs transcript ${c.log}px`);
                 if (c.slab !== null && (Math.abs(c.slabL - c.logL) > c.sbw + 1.5 || Math.abs(c.slabR - c.logR) > c.sbw + 1.5)) bad.push(`composer edges ${c.slabL}-${c.slabR} vs transcript ${c.logL}-${c.logR}`);
