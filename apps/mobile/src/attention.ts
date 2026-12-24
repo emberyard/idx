@@ -1,6 +1,6 @@
 import { useMemo, useSyncExternalStore } from 'react';
 import { attentionLoad, failingCheckIds, type NeedsYouFacts } from '@idx/phone-core';
-import { phoneOutbox } from './outbox';
+import { sendQueue } from './sender';
 import { usePrs } from './ship';
 import { useApp } from './store';
 
@@ -15,14 +15,14 @@ export function afterOpen<A extends { sessionId: string; kind: string }>(attenti
 }
 
 export function useNeedsFacts(): NeedsYouFacts {
-  const version = useSyncExternalStore((cb) => phoneOutbox.subscribe(cb), () => phoneOutbox.version());
+  const items = useSyncExternalStore(sendQueue.subscribe, sendQueue.items);
   const conn = useApp((x) => x.conn);
   const prs = usePrs((x) => x.byChat);
   return useMemo((): NeedsYouFacts => ({
     failingChecks: failingCheckIds(prs),
-    failedSends: new Set(phoneOutbox.failed()),
+    failedSends: new Set(items.flatMap((m) => (m.state === 'failed' ? [m.chatId] : []))),
     macOffline: conn === 'offline',
-  }), [prs, conn, version]);
+  }), [prs, conn, items]);
 }
 
 export function useAttentionCount(): number {

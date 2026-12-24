@@ -2,7 +2,6 @@ import { QUICK_ENTRY } from '@idx/protocol/config-quick-entry';
 import { WORK_COLUMN } from '@idx/protocol/config-work-column';
 import type { KeyboardEvent } from 'react';
 import type { Session } from '../host/rpc';
-import { markOf } from '../sidebar/NextUpLine';
 import { waitReason } from '../sidebar/nextUp';
 import { AgentSlot, RowMark } from '../sidebar/marks';
 import { SIDEBAR_COLUMN } from '#config';
@@ -22,7 +21,7 @@ export function WorkLines({ onOpen, onLeave }: { onOpen: (chat: { projectId: str
   const first = needs[0];
   const reason = first ? waitReason(first.waiting.cause, first.waiting.requests) : null;
   const lines: { id: string; label: string; count: number; session: Session; mark: React.ReactNode }[] = [
-    ...(first && reason ? [{ id: 'needs', label: G.needs, count: needs.length, session: first.session, mark: <RowMark kind={markOf(first)} label={SIDEBAR_COLUMN.nextUp.reason[reason]} reason={reason} /> }] : []),
+    ...(first && reason ? [{ id: 'needs', label: G.needs, count: needs.length, session: first.session, mark: <RowMark kind={first.reason === 'error' ? 'failed' : 'needs'} label={SIDEBAR_COLUMN.nextUp.reason[reason]} reason={reason} /> }] : []),
     ...(review[0] ? [{ id: 'review', label: G.review, count: review.length, session: review[0].session, mark: <AgentSlot session={review[0].session} /> }] : []),
     ...(working[0] ? [{ id: 'working', label: G.working, count: working.length, session: working[0].session, mark: <RowMark kind="running" label={G.working} /> }] : []),
   ];
