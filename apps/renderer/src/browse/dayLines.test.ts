@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ALL_CHATS } from '#config';
 import type { AllChatItem } from './allChats';
-import { dayLines, groupOf } from './workView';
+import { dayLines, groupOf } from './dayLines';
 
 const at = (y: number, m: number, d: number, h = 12): number => new Date(y, m, d, h).getTime();
 const now = at(2026, 11, 16, 15);

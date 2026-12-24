@@ -179,7 +179,7 @@ export const MASTER_CHAT = {
       crumb: (title: string): string => `${R.teamLead} › ${title}`,
       crumbNoItem: R.teamLead,
       backToMaster: `Back to ${R.teamLead}`,
-      /** Work column and Work view: the thread name when any item has one, and the group for items without one. */
+      /** Work column: the thread name when any item has one, and the group for items without one. */
       noGroup: 'Other',
       /** The word the tools hand the Team Lead for a finished reply nobody has looked at: the app's own attention word. */
       newReply: ATTENTION_STATE.states.new_reply.word,
@@ -290,30 +290,6 @@ export const MASTER_CHAT = {
       cardLine: (working: number, needsYou: number, done: number, total: number): string => `${working} working \u00b7 ${needsYou} need you \u00b7 Done ${done} of ${total}`,
       cardHover: (name: string): string => `Open the ${R.teamLead} chat for ${name}.`,
       noProjectHover: 'Open the chats that have no project.',
-    },
-  },
-  /** Slice 3: the Work view on the All chats page (renderer). */
-  workView: {
-    /** Where the person's Chats | Work choice is kept. */
-    viewKey: 'idx.allChats.view',
-    views: ['chats', 'work'] as const,
-    copy: {
-      switchLabel: 'View',
-      chats: 'Chats',
-      work: 'Work',
-      columns: { priority: 'Priority', ticket: 'Ticket' },
-      priority: { high: 'High', normal: 'Normal', low: 'Low' } as Readonly<Record<WorkPriority, string>>,
-      priorityMenu: 'Set priority',
-      priorityHint: (title: string, p: string): string => `Priority ${p}. Change priority: ${title}`,
-      noTicket: '\u2014',
-      /** The last group: chats with no work item. */
-      noItemGroup: 'Not on the work list',
-      groupChats: (n: number): string => (n === 1 ? '1 chat' : `${n} chats`),
-      countsLine: (open: number, needsYou: number): string => `${open} open \u00b7 ${needsYou} need you`,
-      addToWork: 'Add to work list',
-      added: 'Added to the work list',
-      addFailed: 'Could not add the chat to the work list.',
-      priorityFailed: 'Could not change the priority.',
     },
   },
   copy: {

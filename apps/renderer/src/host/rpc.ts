@@ -550,7 +550,7 @@ export interface RpcMap {
   'session.cliLoaded': { params: { sessionId: string }; result: CliLoaded };
   /** Full-text search over message text in listed sessions (⌘K). */
   'prompt.history': { params: { projectId: string; limit?: number }; result: string[] };
-  'session.search': { params: { query: string; limit?: number; sessionId?: string; projectId?: string; agent?: string; accountId?: string; since?: number; until?: number; hasFiles?: boolean; needsYou?: boolean }; result: SessionSearchHit[] };
+  'session.search': { params: { query: string; limit?: number; sessionId?: string; projectId?: string; agent?: string; accountId?: string; since?: number; until?: number; hasFiles?: boolean; needsYou?: boolean; perChat?: boolean; projectIds?: string[] }; result: SessionSearchHit[] };
   'output.list': { params: { projectId?: string; query?: string }; result: OutputFile[] };
   'output.preview': { params: { id: string }; result: OutputPreview };
   'output.reveal': { params: { id: string }; result: { ok: boolean; path?: string } };
