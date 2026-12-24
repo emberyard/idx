@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { SteeredMessages, type DriverMessage } from '@idx/protocol';
 import { judgeContextFromWire, judgeTool } from '@idx/protocol/approvals';
-import { sendingCopy } from '@idx/protocol/config';
-import { alwaysAllowed, rememberAlways, type AlwaysStore } from '../src/approvals/always-memory.js';
+import { canTakeBackQueued, sendingCopy } from '@idx/protocol/config';
+import { alwaysAllowed, moreThanAnEdit, rememberAlways, type AlwaysStore } from '../src/approvals/always-memory.js';
 
 const steered = () => {
   const out: Array<[string, string]> = [];
@@ -36,6 +36,12 @@ describe('ticket 1956: a steered message is queued until the agent has it', () =
     expect(s.has('a')).toBe(true);
     expect(out).toEqual([['queued', 'a']]);
   });
+  it('a queued message a CLI cannot return offers no take-back on any device', () => {
+    expect(canTakeBackQueued('cli', 'codex')).toBe(false);
+    expect(canTakeBackQueued(undefined, 'opencode')).toBe(false);
+    expect(canTakeBackQueued('host', 'codex')).toBe(true);
+    expect(canTakeBackQueued('cli', 'claude')).toBe(true);
+  });
   it('Send now is offered only where the driver can cut in', () => {
     expect(sendingCopy('claude').noNow).toBeUndefined();
     for (const k of ['codex', 'opencode', 'gemini', 'grok'] as const) expect(sendingCopy(k).noNow).toBeDefined();
@@ -64,6 +70,25 @@ describe('ticket 1956: one Always allow memory, kept in the database', () => {
     rememberAlways(db, 's', { tool: 'Edit', input: { file_path: '/p/a.ts' } });
     expect(alwaysAllowed(db, 's', 'grok', '/p', { tool: 'Edit', input: { file_path: '/p/b.ts' } })).toBe(true);
     expect(alwaysAllowed(db, 's', 'grok', '/p', { tool: 'Edit', input: { file_path: '/etc/hosts' } })).toBe(false);
+  });
+  it('a remembered edit covers no delete, no move (Codex, ACP, patch text) and no new folder', () => {
+    const db = store();
+    const edit = (input: Record<string, unknown>) => ({ tool: 'Edit', input });
+    const codex = (change: Record<string, unknown>) => edit({ file_path: '/p/a.md', changes: [{ path: '/p/a.md', ...change }] });
+    rememberAlways(db, 's', edit({ file_path: '/p/a.md' }));
+    const ok = (p: { tool: string; input: unknown }) => alwaysAllowed(db, 's', 'codex', '/p', p);
+    expect(ok(codex({ kind: 'update' }))).toBe(true);
+    for (const p of [
+      codex({ kind: 'update', move_path: '/Users/x/Documents/a.md' }),
+      codex({ kind: 'update', move_path: '/p/b.md' }),
+      codex({ kind: 'delete' }),
+      edit({ file_path: '/p/a.md', kind: 'delete' }),
+      edit({ file_path: '/p/a.md', kind: 'move', paths: ['/p/a.md'] }),
+      edit({ file_path: '/p/a.md', raw: { patchText: '*** Begin Patch\n*** Delete File: a.md\n' } }),
+      edit({ file_path: '/p/a.md', grantRoot: '/Users/x' }),
+    ]) { expect(moreThanAnEdit(p.tool, p.input)).toBe(true); expect(ok(p)).toBe(false); }
+    // Every file a patch names counts, not only the first.
+    expect(ok(edit({ file_path: '/p/a.md', raw: { patchText: '*** Update File: a.md\n*** Update File: /etc/hosts\n' } }))).toBe(false);
   });
 });
 

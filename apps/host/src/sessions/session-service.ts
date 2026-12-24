@@ -11,7 +11,7 @@ import { failureClassOf } from '@idx/protocol/config-incidents';
 import { redactCliOutput } from '@idx/protocol/observability';
 import { ChatLabeler } from './chat-labeler.js';
 import { promptTaken, MessageRecords } from './message-record.js';
-import { alwaysAllowed, rememberAlways } from '../approvals/always-memory.js';
+import { alwaysAllowed, moreThanAnEdit, rememberAlways } from '../approvals/always-memory.js';
 import { SmartTitles } from './smart-title.js';
 import { completeFor, localModels } from './smart-engines.js';
 import { chatMeasure, measuredContext, turnMeasure, type ChatMeasure, type TurnMeasure } from '@idx/protocol/measured';
@@ -2313,6 +2313,7 @@ export class SessionService {
 
   /** Tickets 1869 / 1956: a steered message the agent never took (the person stopped first) pauses in the chat, queued or already stored. */
   private returnShown(sessionId: string, m: { id: string; text: string; images: string[]; maybeRead?: boolean | undefined }): void {
+    if (this.stopping) return; // the app is closing: it stays queued, and the next start decides (carry on, or pause)
     const reason = m.maybeRead ? SENDING.returned.stoppedUnsure : SENDING.returned.stopped;
     if (!this.store.returnMessage({ id: m.id, sessionId, text: m.text, images: m.images, delivery: 'queue', heldBy: 'cli', state: 'returned', reason, createdAt: this.deps.now() })
       && !this.store.outboxReturn(m.id, reason)) return;
@@ -5967,6 +5968,8 @@ export class SessionService {
       ...(p.autoModeUnchecked === true ? { autoModeUnchecked: true } : {}),
       ...(p.worker ? { worker: p.worker } : {}),
     };
+    // ticket 1956: no "Always allow Edit" on a card that deletes or moves. A card held in Run without asking keeps its own held key.
+    if (permission.allowAlways && moreThanAnEdit(permission.tool, permission.input) && this.get(sessionId).permissionMode !== 'bypass') permission.allowAlways = false;
     const earlier = this.store.getPermission(permission.id);
     if (earlier) { this.onPermissionRevised(sessionId, earlier, p); return; }
     if (permission.elicitation === undefined && isWorkerStartTool(permission.tool)) {

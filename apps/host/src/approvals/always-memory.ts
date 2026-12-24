@@ -1,11 +1,11 @@
 import { APPROVALS } from '@idx/protocol/config';
 import { AlwaysAllowMemory } from '@idx/protocol/command-steps';
-import { editsAutoAllowed } from '@idx/protocol/safe-path';
+import { editPathsOf, editsAutoAllowed } from '@idx/protocol/safe-path';
 
 /**
  * Ticket 1956: the one "Always allow" memory for every CLI that does not keep its own (Claude writes rules itself). Kept per chat in the
  * database, so a CLI that stopped or restarted does not forget it. It covers what the card's button says (`alwaysScope`): a shell command's
- * patterns or the exact command, any other tool by name; Cursor the exact request. The CLI is always answered "allow once", so every later
+ * patterns or the exact command, any other tool by name; Cursor the exact request. An edit never covers a delete or a move. The CLI is always answered "allow once", so every later
  * request still reaches the app, where the held lists and the risk rules come first.
  */
 export interface AlwaysStore {
@@ -18,6 +18,19 @@ interface Kept { tool: string; command: string | null; title?: string | undefine
 const KEY = (sessionId: string): string => `alwaysAllow:${sessionId}`;
 const FILE_TOOLS = ['Edit', 'Write'];
 const fields = (input: unknown): Record<string, unknown> => (input !== null && typeof input === 'object' ? input as Record<string, unknown> : {});
+const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
+/** A patch that says it deletes or moves a file (OpenCode sends its patch as text). */
+const PATCH_REMOVES = /^(\*\*\* Delete File:|\*\*\* Move to:|\+\+\+ \/dev\/null)/m;
+
+/** A file card that does more than its button says: it deletes or moves a file (Codex `changes`, ACP `kind`), or asks for a new folder. */
+export function moreThanAnEdit(tool: string, input: unknown): boolean {
+  if (!FILE_TOOLS.includes(tool)) return false;
+  const i = fields(input);
+  const raw = fields(i.raw);
+  return i.kind === 'delete' || i.kind === 'move' || i.grantRoot !== undefined
+    || list(i.changes).some((c) => fields(c).kind === 'delete' || Boolean(fields(c).move_path))
+    || ['patch', 'patchText', 'patch_text', 'diff', 'input'].some((k) => typeof raw[k] === 'string' && PATCH_REMOVES.test(raw[k]));
+}
 
 /** null = nothing to remember: a shell request that names no command would otherwise cover every later one. */
 function kept(p: AlwaysAsk): Kept | null {
@@ -47,7 +60,7 @@ export function alwaysAllowed(store: AlwaysStore, sessionId: string, cli: string
   const ask = kept(p);
   if (ask === null) return false;
   // A remembered edit never reaches outside the chat folder or into a sensitive file.
-  if (FILE_TOOLS.includes(ask.tool) && !editsAutoAllowed(cwd, editedPaths(p.input))) return false;
+  if (FILE_TOOLS.includes(ask.tool) && (moreThanAnEdit(ask.tool, p.input) || !editsAutoAllowed(cwd, editedPaths(p.input)))) return false;
   const all = read(store, sessionId);
   if (cli === 'cursor') return all.some((x) => x.tool === ask.tool && x.command === ask.command && (ask.command !== null || x.title === ask.title));
   const memory = new AlwaysAllowMemory();
@@ -55,9 +68,10 @@ export function alwaysAllowed(store: AlwaysStore, sessionId: string, cli: string
   return memory.allows(ask.tool, ask.command);
 }
 
+/** Every file the request names: the card's own fields, each patch change (and where it moves to), and what the CLI's raw input names. */
 function editedPaths(input: unknown): string[] {
   const i = fields(input);
-  const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
-  const changes = list(i.changes).flatMap((c) => [fields(c).path, fields(fields(c).kind).move_path]);
-  return [i.file_path, ...list(i.paths), ...changes].filter((x): x is string => typeof x === 'string' && x !== '');
+  const changes = list(i.changes).flatMap((c) => [fields(c).path, fields(c).move_path]);
+  const named = [i.file_path, ...list(i.paths), ...changes].filter((x): x is string => typeof x === 'string' && x !== '');
+  return [...named, ...editPathsOf({ rawInput: i.raw })];
 }
