@@ -1,12 +1,13 @@
 import { NIGHTLY_CHANNEL, UPDATE_CENTRE, UPDATE_READY, UPDATE_RESTART_SHEET } from '#config';
 import { Download, RotateCw } from 'lucide-react';
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { cn } from '../lib/cn';
 import { useClient, useIdx } from '../store/context';
 import { useShallow } from 'zustand/react/shallow';
 import { Button, Loader, Meter, Tooltip } from '../ui';
 import { autoOpenCard, putOffCard, useReadyCard } from './readyCardState';
-import { armUpdate, disarmUpdate, requestRestart, useRestartSheet } from './restartSheetState';
+import { RestartQuestion } from './RestartSheet';
+import { armUpdate, closeSheet, disarmUpdate, requestRestart, sheetState, useRestartSheet } from './restartSheetState';
 import { type RestartFacts, type RunCuts, restartFacts, runCuts } from './restartFacts';
 import { useRunList } from '../runwatch/useRunList';
 import { startUpdate } from './UpdateCentre';
@@ -26,10 +27,11 @@ export function UpdateProgress() {
   const s = useCentre();
   const armed = useRestartSheet().armed;
   const p = progressOf(s, app);
-  const stage = useRestartSheet().stage;
+  const { stage, inCard } = useRestartSheet();
+  const asking = inCard && stage !== 'closed';
   // ticket 1597: the app's own update is one card from the first second: ready, why it waits, what the buttons do. Agents updating, a download and a failure keep their lines.
   const waiting = armed || p?.kind === 'waiting';
-  if (appReady(app) && stage !== 'installing' && (waiting || p === null)) return <ReadyGate version={app.version} notes={app.notes} restartOnly={app.restartOnly} waiting={waiting} onCancel={() => { disarmUpdate(); if (s.phase === 'app-wait') setCentre({ phase: 'idle' }); }} />;
+  if (appReady(app) && (asking || (stage !== 'installing' && (waiting || p === null)))) return <ReadyGate version={app.version} notes={app.notes} restartOnly={app.restartOnly} waiting={waiting} asking={asking} onCancel={() => { disarmUpdate(); if (s.phase === 'app-wait') setCentre({ phase: 'idle' }); }} />;
   if (!p) return null;
   const G = C.progress;
   const row = (icon: React.ReactNode, text: string, action?: React.ReactNode, extra?: React.ReactNode) => (
@@ -73,15 +75,31 @@ export function reasonOf(f: RestartFacts, run?: RunCuts | null): string {
  * Ticket 1735: decides whether the card is on screen. Waiting ("When they finish" chosen) always shows it. Otherwise it opens by itself only when
  * nothing is running and the build was not put off, stays open once open, and is brought back by the footer icon. Never takes focus.
  */
-function ReadyGate(props: { version: string; notes?: string[] | undefined; restartOnly?: boolean | undefined; waiting: boolean; onCancel: () => void }) {
+function ReadyGate(props: { version: string; notes?: string[] | undefined; restartOnly?: boolean | undefined; waiting: boolean; asking: boolean; onCancel: () => void }) {
   const facts = useIdx(useShallow((st) => restartFacts(st)));
   const { list } = useRunList();
   const run = runCuts(list);
   const idle = run !== null && facts.working + facts.waiting + facts.jobsStop + run.helpers + run.jobs === 0;
   const card = useReadyCard();
   useEffect(() => { if (idle) autoOpenCard(props.version); }, [idle, props.version]);
-  if (!props.waiting && card.openFor !== props.version) return null;
-  return <ReadyCard {...props} />;
+  if (!props.waiting && !props.asking && card.openFor !== props.version) return null;
+  return props.asking ? <AskingCard /> : <ReadyCard {...props} />;
+}
+
+/** ticket 1911: Restart now was pressed on the card: the card is the question now, so there is one pair of buttons and nothing over the chat list. Esc cancels. */
+function AskingCard() {
+  const cancel = useRef<HTMLButtonElement>(null);
+  const { stage } = useRestartSheet();
+  useEffect(() => { if (!sheetState().quiet) cancel.current?.focus({ preventScroll: true }); }, [stage]);
+  // The card went away under the question (the update changed, the sidebar was hidden): the question goes with it.
+  const here = useRef(false);
+  useEffect(() => { here.current = true; return () => { here.current = false; queueMicrotask(() => { if (!here.current && sheetState().inCard && sheetState().stage !== 'installing') closeSheet(); }); }; }, []);
+  return (
+    <section role="group" aria-label={UPDATE_RESTART_SHEET.label} data-testid="update-progress" data-update-card data-kind="asking" onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); closeSheet(); } }}
+      className="mx-2 mb-1 rounded-md border border-sidebar-border px-2.5 py-2">
+      <RestartQuestion cancelRef={cancel} />
+    </section>
+  );
 }
 
 /**
@@ -95,7 +113,7 @@ export function ReadyCard({ version, notes, restartOnly, waiting, onCancel }: { 
   const run = runCuts(list);
   const idle = run !== null && facts.working + facts.waiting + facts.jobsStop + run.helpers + run.jobs === 0;
   return (
-    <section aria-label="Update" role="status" data-testid="update-progress" data-kind="ready" data-waiting={waiting || undefined} className="mx-2 mb-1 flex flex-col gap-2 rounded-md border border-sidebar-border px-2.5 py-2 type-meta">
+    <section aria-label="Update" role="status" data-testid="update-progress" data-update-card data-kind="ready" data-waiting={waiting || undefined} className="mx-2 mb-1 flex flex-col gap-2 rounded-md border border-sidebar-border px-2.5 py-2 type-meta">
       <div className="flex min-w-0 items-start gap-2">
         <Download aria-hidden className="mt-0.5 size-icon shrink-0 text-muted-foreground" />
         <Tooltip bare describe={false} label={notes && notes.length > 0 ? notes.join('\n') : ''}>

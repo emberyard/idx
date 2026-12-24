@@ -23,6 +23,8 @@ export interface SheetState {
   carryOn: boolean;
   /** The control that was pressed; the sheet hangs under it. */
   anchor: HTMLElement | null;
+  /** ticket 1911: asked from the sidebar's update card: the card itself becomes the question, nothing opens over it. */
+  inCard: boolean;
   /** Opened by the update centre on its own (not by a click on this control): the sheet never takes the keyboard. */
   quiet: boolean;
   /** Counts each ask, so a late answer to an earlier ask is thrown away. */
@@ -31,7 +33,7 @@ export interface SheetState {
   armed: boolean;
 }
 
-const fresh = (): SheetState => ({ stage: 'closed', chats: [], jobsStop: 0, keeps: [], carryOn: true, anchor: null, quiet: false, run: 0, armed: false });
+const fresh = (): SheetState => ({ stage: 'closed', chats: [], jobsStop: 0, keeps: [], carryOn: true, anchor: null, inCard: false, quiet: false, run: 0, armed: false });
 let state: SheetState = fresh();
 const subs = new Set<() => void>();
 export const sheetState = (): SheetState => state;
@@ -50,7 +52,7 @@ const ANCHOR_IDS = ['update-centre-button', 'update-pill'];
 /** The click: the sheet is on screen in this call, showing "Checking chats…"; the sheet's effect asks the host. */
 export function requestRestart(anchor?: HTMLElement | null, opts: { quiet?: boolean } = {}): void {
   const el = anchor ?? ANCHOR_IDS.map((id) => document.querySelector<HTMLElement>(`[data-testid="${id}"]`)).find((e) => e !== null) ?? document.body;
-  set({ stage: 'checking', chats: [], anchor: el, quiet: opts.quiet === true, run: state.run + 1 });
+  set({ stage: 'checking', chats: [], anchor: el, inCard: el.closest('[data-update-card]') !== null, quiet: opts.quiet === true, run: state.run + 1 });
 }
 export const closeSheet = (): void => set({ stage: 'closed', chats: [] });
 export const retryCheck = (): void => set({ stage: 'checking', chats: [], run: state.run + 1 });
