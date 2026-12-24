@@ -1,0 +1,8 @@
+{
+  "headline": "See which exact model answers, and when a newer one arrives",
+  "added": [
+    "Opus, Sonnet and the default model now show the version that last answered, in the model picker, the model chip's hover and Chat options.",
+    "When one of them starts answering as a newer model, one line says so in the model picker and under that reply.",
+    "A signed-out account stays in the model picker with Sign in beside it."
+  ]
+}

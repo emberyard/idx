@@ -131,11 +131,14 @@ import { endedWatches, scheduledJobs, type EndedWatch } from '@idx/protocol/sche
 import { PASSING_RETRY } from '@idx/protocol/config-passing-retry';
 import { isPassingError } from '@idx/protocol/passing-retry';
 import { PassingRetry } from './passing-retry.js';
+import { noteModelAlias, seedModelAliases } from './model-alias-seen.js';
 import { lineToSend, toolStillOpen } from './limit-continue.js';
 import type { MemoryDelivery } from '@idx/protocol/app-memory';
 import { copyWanted } from '@idx/protocol/config-worktree';
 import { ACCOUNT_REFUSED, AGENT_RUNS, JOB_FAILURE, CODE_MODE, AGENT_PRESENCE, AGENT_CHOICE_LABEL, SMART_TITLES, resolveSmartEngine, type SmartTitleEngine, ENV_PHONE_DEFAULT_OFF, APPROVALS, CLI_BRIDGE, TASK_ENDS, SCHEDULED_WORK, COMPACT_ROW, CONTEXT_MAP, MID_RUN, OBSERVABILITY, PERMISSIONS, PHONE_REMOTE, RESTART_RESUME, SNAPSHOTS, LINE_WHY, type AccountKindId } from '@idx/protocol/config';
 import { PHONE_RELAY } from '@idx/protocol/config-phone-relay';
+
+const MODEL_SEED_DELAY_MS = 1500;
 
 /** IDX-625: where a chat works. `host` is a value now so a later remote host is data, not a rewrite. */
 export interface Workspace { host: 'local'; path: string }
@@ -245,7 +248,7 @@ export interface SessionServiceDeps extends HostDeps {
   /** IDX-827: the model, effort and mode each CLI was last used with; a new chat starts on them. Absent in tests that do not use it. */
   readonly lastUsed?: Pick<LastUsedStore, 'get' | 'put'> | undefined;
   /** IDX-63: host settings (phone access default). */
-  readonly settings?: { get(): HostSettings } | undefined;
+  readonly settings?: { get(): HostSettings; set?(patch: Pick<HostSettings, 'modelSeen'>): unknown } | undefined;
   /** IDX-547: the Working rules pack (project > user > built-in) and the record of what each chat was handed. Absent in tests that do not use it. */
   readonly rules?: Pick<RulesService, 'pack' | 'recordSent'> | undefined;
   /** IDX-1587: the project's master chat: its link, and what it starts with. Absent in tests that do not use it. */
@@ -786,6 +789,8 @@ export class SessionService {
   }
 
   constructor(private readonly deps: SessionServiceDeps) {
+    // ticket 1860: the versions show from the turns already stored, without waiting for a new one.
+    setTimeout(() => { if (deps.settings) seedModelAliases(deps.db, deps.settings, deps.log); }, MODEL_SEED_DELAY_MS).unref();
     this.records = new MessageRecords({ db: deps.db, now: () => deps.now(), log: deps.log, giveBack: (sessionId, rowId) => { this.giveBack(sessionId, rowId); }, resumed: (sessionId, rowId) => { this.emit(sessionId, { type: 'message_removed', messageId: rowId }); } });
     this.store = new SessionStore(deps.db);
     this.store.onChatText = (id) => { try { this.whenChatText?.(id); } catch (err) { this.deps.log('chat index note failed', err); } };
@@ -5014,7 +5019,7 @@ export class SessionService {
     const limitOwner = launchedAs ?? this.limitAccountOf(sessionId);
     const owned = limitOwner ? m.parts.map((p) => (p.type === 'notice' && p.kind === 'limit' ? { ...p, accountId: (p as { accountId?: string }).accountId ?? limitOwner } : p)) : m.parts;
     const message: Message = {
-      id: m.id, sessionId, role: m.role, parts: this.stampUsage(sessionId, fromPhone || fromPerson ? owned.map((p) => (p.type === 'text' ? { ...p, ...(fromPhone ? { via: 'phone' as const } : {}), by: 'person' as const } : p)) : owned), ts: m.ts,
+      id: m.id, sessionId, role: m.role, parts: this.stampUsage(sessionId, m.id, fromPhone || fromPerson ? owned.map((p) => (p.type === 'text' ? { ...p, ...(fromPhone ? { via: 'phone' as const } : {}), by: 'person' as const } : p)) : owned), ts: m.ts,
       ...(m.queued ? { queued: true } : {}),
       ...(m.parentToolUseId ? { parentToolUseId: m.parentToolUseId } : {}),
     };
@@ -5125,7 +5130,7 @@ export class SessionService {
    * IDX-155: a turn's usage records the account it ran on and its model: the one the CLI reported, else the chat's
    * explicit model at that turn (an "agent picks" alias is not a model and is left out).
    */
-  private stampUsage(sessionId: string, parts: DriverMessage['parts']): DriverMessage['parts'] {
+  private stampUsage(sessionId: string, messageId: string, parts: DriverMessage['parts']): DriverMessage['parts'] {
     if (!parts.some((p) => p.type === 'usage' || p.type === 'worked')) return parts;
     const session = this.store.getSession(sessionId);
     if (!session) return parts;
@@ -5145,7 +5150,12 @@ export class SessionService {
       // ticket 202: the turn records the effort / fast mode / output style the chat had (Claude), only when one was chosen.
       // Ticket 499: a Grok turn already carries the effort its driver read back from Grok (own default included), so only Claude is filled in here.
       const co = session.kind === 'claude' ? (ran ? ran.chatOptions : session.chatOptions) : undefined;
+      // ticket 1860: only the id the CLI itself reported says which model an alias is; the chat's chip value is no answer.
+      const previousModel = session.kind === 'claude' && p.model !== undefined && this.deps.settings
+        ? noteModelAlias(this.deps.db, this.deps.settings, { profileId: p.profileId ?? session.profileId, requested: requestedModel, model: p.model, messageId, now: this.deps.now() })
+        : undefined;
       return { ...p, profileId: p.profileId ?? session.profileId, ...(model === undefined ? {} : { model }), ...(requestedModel === undefined ? {} : { requestedModel }),
+        ...(previousModel === undefined ? {} : { previousModel }),
         ...(co?.effort === undefined || p.effort !== undefined ? {} : { effort: co.effort }),
         ...(co?.fastMode !== true || p.fastMode !== undefined ? {} : { fastMode: true }),
         ...(co?.outputStyle === undefined || co.outputStyle === 'default' || p.outputStyle !== undefined ? {} : { outputStyle: co.outputStyle }) };
