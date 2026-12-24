@@ -1,6 +1,7 @@
 import { ACCOUNTS, AGENT_ACTIVITY, CLI_MARK, LIMIT_CARD, LIMIT_REACHED, MODELS, modelLimitOfNotice, modelScopeKey, modelScopeOf } from '#config';
 import { limitRoomAgain } from '@idx/protocol/limit-view';
 import { create } from 'zustand';
+import { grownWords, onlyChange } from '../chat/messageFacts';
 import { latestLimit } from '../chat/timeline';
 import type { AccountUsage, Message, Profile } from '../host/rpc';
 import { useMemo } from 'react';
@@ -136,6 +137,34 @@ export function limitInputStamp(messages: readonly Message[]): string {
   const stamp = `${len}:${last.id}:${last.role}:${clears ? 1 : 0}:${lim ? 1 : 0}`;
   stampHit.set(head, { len, prev, id: last.id, ts: last.ts, role: last.role, clears, lim, stamp });
   return stamp;
+}
+
+const saysLimit = (m: Message): boolean => isLimitText(m.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join(' '));
+type ChatMessages = Readonly<Record<string, readonly Message[]>>;
+let limitHeld: { latest: ChatMessages; shown: ChatMessages } | null = null;
+const limitShown = new WeakMap<ChatMessages, ChatMessages>();
+/**
+ * ticket 1901: every chat's messages for a reader of limits only (which account has reached one): the same object while
+ * streamed words are all that changed and they say nothing new about a limit, so the pickers are not drawn again on every streamed token of any chat.
+ */
+export function limitMessages(messages: ChatMessages): ChatMessages {
+  const known = limitShown.get(messages);
+  if (known) return known;
+  const was = limitHeld;
+  const ids = Object.keys(messages);
+  const same = was !== null && ids.length === Object.keys(was.latest).length && ids.every((id) => {
+    const a = was.latest[id];
+    const b = messages[id]!;
+    if (a === b) return true;
+    const at = a ? onlyChange(a, b) : -1;
+    if (!a || at < 0 || !grownWords(a[at]!, b[at]!)) return false;
+    // The words count only for whether they are a real answer (see `answeredAfter` and `settleUsage`).
+    return clearsLimit(a[at]) === clearsLimit(b[at]) && saysLimit(a[at]!) === saysLimit(b[at]!);
+  });
+  const shown = same ? was.shown : messages;
+  limitHeld = { latest: messages, shown };
+  limitShown.set(messages, shown);
+  return shown;
 }
 
 /** The limit state of a chat's account (usage and the chat's own notice), re-checked on the limit tick so it clears itself at the reset. */

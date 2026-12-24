@@ -40,7 +40,7 @@ import { poppedSession } from '../store/selectors';
 import { useChatFocused, useChatScope, useChatSessionId } from '../store/chatScope';
 import { PoppedOutStub } from '../views/PoppedOutStub';
 import { EMPTY_MESSAGES, EMPTY_PERMISSIONS } from '../store/store';
-import { type DragEvent, lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { type DragEvent, lazy, memo, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { RewindPanel } from '../rewind/RewindPanel';
 import { useRewind } from '../rewind/rewindStore';
 import { FindBar } from '../chat/FindBar';
@@ -72,6 +72,9 @@ import { mayMoveFocus } from '../ui/focusPolicy';
 const AsideCard = lazy(() => import('../aside/AsideCard'));
 /** Loaded with the first chat that shows text: nothing to quote before that, and the first window's script has a size budget. */
 const QuoteSelection = lazy(() => import('../chat/QuoteSelection').then((m) => ({ default: m.QuoteSelection })));
+
+/** Ticket 1901: this view renders on every streamed token; the card reads the store itself and skips it. */
+const FactsCardMemo = memo(FactsCard);
 
 export function ChatView() {
   const projectId = useIdx((s) => s.activeProjectId);
@@ -247,7 +250,7 @@ export function ChatView() {
       {/* A popped-out chat shows this row in its title bar (ViewWindow), not twice. */}
       {/* ticket 793: an empty chat that already exists still has its header (title, menu). Home and a draft do not. */}
       {inViewWindow || (centred && !sessionId) ? null : <SessionHeader />}
-      {facts && sessionId ? <FactsCard key={`facts-${sessionId}`} sessionId={sessionId} beside={factsBeside} /> : null}
+      {facts && sessionId ? <FactsCardMemo key={`facts-${sessionId}`} sessionId={sessionId} beside={factsBeside} /> : null}
       <div style={factsPad} className={cn('group/thread relative flex min-h-0 flex-col', (home && !draftSending) || (centred && !sessionId) ? 'flex-initial' : 'flex-1 basis-0')}>
         {!centred && findOpen ? <FindBar key={find} scope={scroller} version={messages} onClose={() => { setFindOpen(false); actions.focusComposer(); }} /> : null}
         {sessionId && !centred ? <Suspense fallback={null}><QuoteSelection scroller={scroller} sessionId={sessionId} focused={focused} /></Suspense> : null}

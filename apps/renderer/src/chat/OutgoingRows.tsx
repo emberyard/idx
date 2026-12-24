@@ -4,16 +4,16 @@ import { plainSendFailure, plainStop } from '../lib/plainError';
 import { useEffect, useMemo, useState } from 'react';
 import { cn } from '../lib/cn';
 import { useActions, useIdx } from '../store/context';
-import { EMPTY_MESSAGES } from '../store/store';
 import { NO_OUTGOING, type Outgoing, splitStale, visibleOutgoing } from '../store/outgoing';
 import { Button, Tooltip } from '../ui';
 import { BubbleAttachments } from './BubbleAttachments';
 import { SentText } from './SentText';
+import { useMessageFacts } from './useMessageFacts';
 
 /** Ticket 1659: the copies still worth showing, split into old failures (folded above the last turn) and the rest (at the bottom). */
 function useOutgoingSplit(outKey: string, sessionId: string | null) {
   const list = useIdx((s) => s.outgoing[outKey] ?? NO_OUTGOING);
-  const messages = useIdx((s) => (sessionId ? s.messages[sessionId] ?? EMPTY_MESSAGES : EMPTY_MESSAGES));
+  const messages = useMessageFacts(sessionId);
   return useMemo(() => {
     const shown = visibleOutgoing(list, messages);
     // Ticket 777: several copies can be waiting. One Retry, on the oldest, sends them in order.

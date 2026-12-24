@@ -126,12 +126,19 @@ export function repairReplays(raw: readonly Message[]): RepairedTranscript {
     const replaced = raw.length === prev.length && last !== prev[prev.length - 1] && samePrefix(prev, raw, raw.length - 1);
     const appended = raw.length === prev.length + 1 && samePrefix(prev, raw, prev.length);
     if (replaced || appended) {
-      const tools = new Set(stamp.tools);
-      if (appended) for (const id of toolIds(prev[prev.length - 1]!)) tools.add(id);
-      if (!tailBreaks(last, tools, stamp.sent)) {
+      // Only an added row brings new tool ids; replaced words keep the same set (copying it on every streamed token walked the chat's steps).
+      const tools = appended ? new Set(stamp.tools) : stamp.tools;
+      let sent = stamp.sent;
+      if (appended) {
+        const settled = prev[prev.length - 1]!;
+        for (const id of toolIds(settled)) tools.add(id);
+        // A prompt that is no longer the last row counts as sent too, else its read-back copy stayed on screen until a reload.
+        if (!settled.parentToolUseId && isPrompt(settled) && !isReadBack(settled)) sent = new Set(sent).add(promptText(settled));
+      }
+      if (!tailBreaks(last, tools, sent)) {
         const out: RepairedTranscript = { messages: raw, hidden: 0, firstHiddenId: null };
         repaired.set(raw, out);
-        cleanByHead.set(head!, { msgs: raw, tools, sent: stamp.sent });
+        cleanByHead.set(head!, { msgs: raw, tools, sent });
         return out;
       }
     }
@@ -140,6 +147,20 @@ export function repairReplays(raw: readonly Message[]): RepairedTranscript {
   repaired.set(raw, out);
   if (out.hidden === 0 && out.messages === raw) stampClean(raw);
   return out;
+}
+
+/**
+ * ticket 1901: `raw` is `before` with the words of the assistant row `at` longer and nothing else changed. A clean chat stays clean unless
+ * those words now hold a part marker (tool ids and prompts are the same). Records that and returns true; false = run `repairReplays`.
+ */
+export function repairAfterWords(before: readonly Message[], raw: readonly Message[], at: number): boolean {
+  const was = repaired.get(before);
+  if (!was || was.messages !== before || was.hidden !== 0) return false;
+  if (raw[at]!.parts.some((p) => p.type === 'text' && p.text.includes('[') && HAS_MARKER.test(p.text))) return false;
+  repaired.set(raw, { messages: raw, hidden: 0, firstHiddenId: null });
+  const stamp = cleanByHead.get(before[0]!);
+  if (stamp?.msgs === before) cleanByHead.set(raw[0]!, { ...stamp, msgs: raw });
+  return true;
 }
 
 function repairOnce(raw: readonly Message[]): RepairedTranscript {
