@@ -59,7 +59,10 @@ if (process.env.NODE_V8_COVERAGE) {
   const timer = setInterval(flush, COVERAGE_FLUSH_MS);
   timer.unref();
 }
-import { nightlySharesStableData, readBundleId, resolveDataDir, resolveHostCommand, resolveRendererEntry, shippedHostEnv } from './paths';
+import { bundleOf } from './engine/engine-copy';
+import { createEngineStays } from './engine/engine-stays';
+import { ENGINE_STAYS } from '@idx/protocol/config-engine';
+import { hostEntry, nightlySharesStableData, readBundleId, resolveDataDir, resolveHostCommand, resolveRendererEntry, shippedHostEnv } from './paths';
 import { installFileProtocol, realRoots, registerFileSchemePrivileged } from './files/electron';
 import { pathInfo } from './shell/path-info';
 import { readMarkdown } from './shell/read-markdown';
@@ -75,7 +78,7 @@ import { PresenceReporter } from './power/presence';
 import { KeepAwakeController } from './power/keep-awake';
 import { createHostsController } from './hosts/controller';
 import { createShutdown, startApp } from './startup';
-import { busyCounts, nightlyBuildFile, readNightlyBuild, readNightlyInfo, startNightlyScript, writeActivity } from './nightly/channel';
+import { busyCounts, isApplying, nextNightly, nightlyBuildFile, readNightlyBuild, readNightlyInfo, startNightlyScript, writeActivity } from './nightly/channel';
 import { createNightlyUpdater } from './nightly/updater';
 import { CopyStableError, seedFromStable } from './nightly/copy-stable';
 import { electronUpdaterLike, resetNetwork } from './updater/electron';
@@ -264,6 +267,18 @@ async function main(): Promise<void> {
   // IDX-1334: the host's FULL token. Made here, given to each host this run spawns on its stdin, kept only in this process's memory: never in
   // host.json, env or argv, so an agent (same Mac user) cannot read it. Agents get their chat's scoped token instead.
   const hostTokenFile = join(userData, SECRETS.hostTokenFile);
+  // IDX-1838: whether, and from which files, the host may outlive this app (Labs `engine.stays`; Off = the command below, unchanged).
+  const engineStays = createEngineStays({
+    dataDir: userData, execPath: process.execPath, appPath: app.getAppPath(), resourcesPath: process.resourcesPath, packaged: app.isPackaged,
+    entry: hostEntry, readLock: () => readHostLock(lockPath), log: createLogger('engine'),
+    command: (at) => {
+      const cmd = resolveHostCommand({ execPath: at.execPath, appPath: at.appPath, dataDir: userData, env: process.env, ...(app.isPackaged ? { phoneDir: join(at.resourcesPath, 'phone') } : {}) });
+      // IDX-34: a fresh one-time provider token per spawned host, on its stdin (never env: `ps eww` shows env).
+      // IDX-1113 phone half: only a Nightly host serves /nightly/phone/* (the phone bundle built from the same dev sha) and defaults its phone port to 47625.
+      const nightlyPhone = FLAVOR === 'nightly' ? { IDX_NIGHTLY_PHONE_DIR: join(homedir(), NIGHTLY_CHANNEL.dir) } : {};
+      return { ...cmd, env: { ...cmd.env, ...nightlyPhone, ...shippedHostEnv({ isPackaged: app.isPackaged, flavor: FLAVOR }), [ENV_SECRETS_PROVIDER_STDIN]: '1', [HOST_RPC_SCOPE.tokenStdinEnv]: '1' }, stdin: `${issueProviderToken(providerTokenFile)}\n${hostToken}\n` };
+    },
+  });
   const earlier = await readHostLock(lockPath).catch(() => null);
   const hostToken = await resolveHostToken({
     safeStorage: auditedSafeStorage(safeStorage, (m) => createLogger('secrets')('info', `keychain access (host token): ${m}`)),
@@ -273,18 +288,15 @@ async function main(): Promise<void> {
     liveHostWithoutToken: earlier !== null && earlier.token === undefined && isPidAlive(earlier.pid),
     // A signed, installed app owns its Keychain item (no prompt), so it always keeps the copy and a crash relaunch adopts the host still
     // running, as before IDX-1334. A dev build only does when the folder already uses the Keychain (no new prompt on every rebuild).
-    secureStoreInUse: app.isPackaged || existsSync(join(userData, SECRETS.keyFile)),
+    // IDX-1838: with the switch on the next start must be able to adopt the host, so the copy is kept too.
+    secureStoreInUse: app.isPackaged || engineStays.on || existsSync(join(userData, SECRETS.keyFile)),
     log: (m) => createLogger('host')('info', m),
   });
   const supervisor = new HostSupervisor(
     {
-      command: () => {
-        const cmd = resolveHostCommand({ execPath: process.execPath, appPath: app.getAppPath(), dataDir: userData, env: process.env, ...(app.isPackaged ? { phoneDir: join(process.resourcesPath, 'phone') } : {}) });
-        // IDX-34: a fresh one-time provider token per spawned host, on its stdin (never env: `ps eww` shows env).
-        // IDX-1113 phone half: only a Nightly host serves /nightly/phone/* (the phone bundle built from the same dev sha) and defaults its phone port to 47625.
-        const nightlyPhone = FLAVOR === 'nightly' ? { IDX_NIGHTLY_PHONE_DIR: join(homedir(), NIGHTLY_CHANNEL.dir) } : {};
-        return { ...cmd, env: { ...cmd.env, ...nightlyPhone, ...shippedHostEnv({ isPackaged: app.isPackaged, flavor: FLAVOR }), [ENV_SECRETS_PROVIDER_STDIN]: '1', [HOST_RPC_SCOPE.tokenStdinEnv]: '1' }, stdin: `${issueProviderToken(providerTokenFile)}\n${hostToken}\n` };
-      },
+      prepare: () => engineStays.prepare(),
+      refusal: (lock) => engineStays.refusal(lock),
+      command: () => engineStays.command(),
       spawn: (cmd) => hostSpawner.spawn(cmd),
       readLock: () => readHostLock(lockPath),
       hostToken: () => hostToken,
@@ -316,6 +328,7 @@ async function main(): Promise<void> {
   );
 
   supervisorRef = supervisor;
+  host.onLab(ENGINE_STAYS.labId, (on) => { engineStays.setSwitch(on); });
   // IDX-49: a Mac sleep pauses the host watchdog (and re-checks the socket on wake); it never restarts the host.
   wireSleepWake({ power: powerMonitor, supervisor, host, socketCheckMs: C.HOST_RESUME_SOCKET_CHECK_MS, log: createLogger('power') });
   // Live test hook (dev builds only, opt-in by env): lets a scratch instance fire the real powerMonitor events.
@@ -374,18 +387,29 @@ async function main(): Promise<void> {
     log: createLogger('keep-awake'),
   });
   host.onKeepAwake((w) => keepAwake.update(w));
+  // IDX-1838: the build that can be put in place without stopping the chats (its windows can use the engine that is running now).
+  let nightlyKeeps: string | null = null;
+  const lookAtNextNightly = async (): Promise<string | null> => {
+    if (!NIGHTLY_LOCAL || !engineStays.on) return (nightlyKeeps = null);
+    const next = nextNightly(readNightlyInfo({ resourcesPath: process.resourcesPath, appPath: app.getAppPath(), home: homedir(), userData, running: RUNNING_BUILD }), { home: homedir(), bundle: bundleOf(process.execPath), appPath: app.getAppPath() });
+    const why = next === null ? 'no build waits' : await engineStays.leaveRefusal(next.appPath);
+    const keeps = why === null && next !== null ? next.sha : null;
+    if (next !== null && keeps !== nightlyKeeps) createLogger('engine')('info', keeps ? `build ${keeps.slice(0, 9)} can go in place while chats work` : `build ${next.sha.slice(0, 9)} waits for the chats: ${String(why)}`);
+    return (nightlyKeeps = keeps);
+  };
   if (FLAVOR === 'nightly') {
     // IDX-1113: the update script reads this so it never swaps the app under a running chat or while a window is in front.
     let lastFocusedAt = Date.now();
     const beat = (): void => {
       const focused = BrowserWindow.getFocusedWindow() !== null;
+      void lookAtNextNightly();
       if (focused) lastFocusedAt = Date.now();
       const s = keepAwake.snapshot();
       // IDX-1603: the same answer the quit guard uses (working, waiting on you, idle with helpers or jobs), not only "Working".
       // ticket 1863: jobs that survive a restart do not hold an update back.
       const write = (labels: readonly string[] | null, jobs: number): void => {
         const c = busyCounts({ chats: s.chats, jobs }, labels);
-        writeActivity(homedir(), { pid: process.pid, at: Date.now(), focused, lastFocusedAt, chats: c.chats, jobs: c.jobs });
+        writeActivity(homedir(), { pid: process.pid, at: Date.now(), focused, lastFocusedAt, chats: c.chats, jobs: c.jobs, ...(engineStays.on ? { keeps: nightlyKeeps } : {}) });
       };
       if (host.hostDown) write([], s.jobs); else void Promise.all([host.activeChatLabels(), host.cutJobCount(s.jobs)]).then(([labels, jobs]) => { write(labels, jobs); }, () => { write(null, s.jobs); }); // a failed check reads as busy
     };
@@ -863,14 +887,26 @@ async function main(): Promise<void> {
   stopMenuBar = () => menuBar.stop();
 
   // IDX-41/48: one running-chats guard for ⌘Q and for "Restart to Update" (both stop the host mid-turn).
-  const confirmStopChats = (confirmButton: string, detail?: string): Promise<boolean> => mayQuit({
+  /** IDX-1838: this quit leaves the engine and its chats running. */
+  let keepEngine = false;
+  const workRuns = async (): Promise<boolean> => {
+    if (host.hostDown) return false;
+    try { return (await host.activeChatLabels({ scheduled: true })).length > 0 || (await host.cutJobCount(keepAwake.snapshot().jobs)) > 0; } catch { return true; } // cannot say: work may be running
+  };
+  /** With nothing running the engine stops as before, so the new build starts its own. `applying`: only when the update script itself is asking. */
+  const keepForNextNightly = async (applying: boolean): Promise<boolean> => {
+    const sha = await lookAtNextNightly();
+    return sha !== null && (!applying || isApplying(homedir(), sha)) && (await workRuns());
+  };
+  const confirmStopChats = (confirmButton: string, detail?: string, offerKeep = false): Promise<boolean> => mayQuit({
     working: () => host.activeChatLabels({ scheduled: true }),
     keeps: () => host.keepsRunningLabels(),
     hostDown: () => host.hostDown,
     ...(detail === undefined ? {} : { detail }),
     ask: async (message, text) => {
-      const { response } = await dialog.showMessageBox({ type: 'warning', message, detail: text, buttons: [confirmButton, C.QUIT_GUARD.cancelButton], defaultId: 1, cancelId: 1 });
-      return response === 0;
+      const { response } = await dialog.showMessageBox({ type: 'warning', message, detail: offerKeep ? `${text}\n\n${ENGINE_STAYS.copy.quitKeepDetail}` : text, buttons: [confirmButton, C.QUIT_GUARD.cancelButton, ...(offerKeep ? [ENGINE_STAYS.copy.quitKeep] : [])], defaultId: 1, cancelId: 1 });
+      keepEngine = response === 2;
+      return response !== 1;
     },
   });
 
@@ -923,6 +959,30 @@ async function main(): Promise<void> {
         : { message: N.currentTitle, detail: N.currentBody(PRODUCT_NAME, app.getVersion()) };
     void dialog.showMessageBox({ type: n.kind === 'failed' ? 'warning' : 'info', ...copy, buttons: [N.okButton] });
   };
+  // IDX-1838: an engine an older build left running is replaced by this build's own, so its fixes arrive too: only while nothing runs and no window has
+  // been in front for a while. Also keeps the log it writes itself within its size, and removes copies of the app nothing uses.
+  const watchEngine = (): void => {
+    let lastFront = Date.now();
+    const front = (): void => { lastFront = Date.now(); };
+    app.on('browser-window-focus', front);
+    app.on('browser-window-blur', front);
+    let looking = false;
+    const look = async (): Promise<void> => {
+      if (looking || quitting) return;
+      looking = true;
+      try {
+        if (engineStays.on) hostSpawner.trim();
+        // Files already replaced under this app belong to a newer build than its windows: the restart brings both.
+        if (NIGHTLY_LOCAL && nightlyInfo().swapped) return;
+        if (!(await engineStays.isOlderBuild())) return;
+        if (BrowserWindow.getFocusedWindow() !== null || Date.now() - lastFront < ENGINE_STAYS.replace.quietMs || (await workRuns())) return;
+        await supervisor.replaceAdopted('it is an older build and nothing is running');
+      } catch (err) { createLogger('engine')('warn', `engine check failed: ${String(err)}`); } finally { looking = false; }
+    };
+    const timers = [setInterval(() => { void look(); }, ENGINE_STAYS.replace.checkMs), setTimeout(() => { void engineStays.prune(); }, ENGINE_STAYS.pruneDelayMs)];
+    for (const t of timers) t.unref();
+    app.on('will-quit', () => { for (const t of timers) clearTimeout(t); });
+  };
   let menuInstalled = false;
   let rebuildMenu: () => void = () => {};
   // IDX-732 P5: release history for Diagnostics: this version at every host connect (the host keeps a row only when it changed), and each update step.
@@ -952,12 +1012,13 @@ async function main(): Promise<void> {
   });
   const nightlyInfo = (): NightlyInfo => readNightlyInfo({ resourcesPath: process.resourcesPath, appPath: app.getAppPath(), home: homedir(), userData, running: RUNNING_BUILD });
   const startNightly = (action: 'update' | 'apply' | 'rollback'): boolean => startNightlyScript({ info: nightlyInfo().build, action, execPath: process.execPath, home: homedir() });
-  const restartNightly = (): void => { void shutdown.run().finally(() => { app.relaunch(); app.quit(); }); };
+  const restartNightly = (): void => { void keepForNextNightly(false).catch(() => false).then((keep) => shutdown.run({ keepEngine: keep })).finally(() => { app.relaunch(); app.quit(); }); };
   const nightlyUpdater = !NIGHTLY_LOCAL ? null : createNightlyUpdater({
     info: nightlyInfo,
     version: () => app.getVersion(),
     startScript: startNightly,
-    confirm: (button) => confirmStopChats(button),
+    confirm: async (button) => (await keepForNextNightly(false)) || confirmStopChats(button),
+    keeps: () => nightlyKeeps,
     restart: restartNightly,
     consent: installConsent,
     changed: (s) => { windows.broadcast(IPC.updateStatus, s); if (menuInstalled) rebuildMenu(); },
@@ -1025,12 +1086,19 @@ async function main(): Promise<void> {
   app.on('before-quit', createBeforeQuit({
     shutdownDone: () => shutdown.done,
     installConfirmed: () => installConsent.active(),
-    ask: () => confirmStopChats(C.QUIT_GUARD.quitButton),
+    ask: async () => {
+      keepEngine = await keepForNextNightly(true).catch(() => false);
+      return keepEngine || confirmStopChats(C.QUIT_GUARD.quitButton, undefined, (await engineStays.leaveRefusal()) === null);
+    },
     flush: () => flushRendererStorage(session),
     quit: () => app.quit(),
     setQuitting: () => { quitting = true; },
-    shutdown: () => shutdown.run(),
+    shutdown: async () => {
+      if (!keepEngine && installConsent.active()) keepEngine = await keepForNextNightly(true).catch(() => false);
+      return shutdown.run({ keepEngine });
+    },
   }));
+  watchEngine();
   app.on('window-all-closed', () => { /* macOS: stay alive; the host keeps sessions running */ });
   app.on('activate', () => { if (windows.count() === 0) windows.openNew([]); });
   // IDX-41: relaunching from Finder/Spotlight/Dock with every window closed opens one (it used to do nothing).
@@ -1123,7 +1191,7 @@ async function main(): Promise<void> {
             void shutdown.run().finally(() => { app.relaunch(); app.quit(); });
             return { ok: true };
           }
-          if (action !== 'update' && !(await confirmStopChats(NIGHTLY_CHANNEL.words.updateNow))) return { ok: false, cancelled: true, message: '' };
+          if (action !== 'update' && !(action === 'apply' && (await keepForNextNightly(false))) && !(await confirmStopChats(NIGHTLY_CHANNEL.words.updateNow))) return { ok: false, cancelled: true, message: '' };
           // Ticket 1863: the new files are already in place: nothing for the script to swap.
           if (action === 'apply' && !nightlyInfo().staged && nightlyInfo().swapped) { restartNightly(); return { ok: true }; }
           if (action !== 'update') installConsent.grant();

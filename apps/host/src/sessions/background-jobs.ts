@@ -240,6 +240,12 @@ export class BackgroundJobs {
     return out;
   }
 
+  /** IDX-1838: jobs and helpers that run inside an agent's own process right now, so they end when the engine does (a detached job is not one). */
+  endingWithAgent(): number {
+    const now = this.d.now();
+    return [...this.sdkRunning].filter(([taskId, sid]) => (this.d.isLive?.(sid) ?? true) && now - (this.sdkSeenAt.get(taskId) ?? now) <= MASTER_CHAT.unconfirmedJobMs).length;
+  }
+
   /**
    * IDX-1604: every background job and helper this watcher holds, for the running list. Synchronous and bounded by what is running; nothing is
    * read from disk. `proven`: a detached job whose pid exists now, or an SDK task seen active lately on a chat whose CLI is up. Anything else is a
