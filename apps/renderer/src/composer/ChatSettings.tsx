@@ -264,8 +264,8 @@ function SettingRow({ row, account, open, onToggle, onClose }: { row: Row; accou
 }
 
 /**
- * The panel of every setting of the chat, anchored to `anchor`. Opened from the "+" menu of the message box (v5: the sliders chip left the row) and from the
- * header chip of a chat that has no message box. Mount it only while it is open: it reads the settings it lists.
+ * The panel of every setting of the chat, anchored to `anchor`. Opened from the header chip of a chat that has no message box.
+ * Mount it only while it is open: it reads the settings it lists.
  */
 export function ChatSettingsPanel({ anchor, onClose, side = 'top', align = 'start' }: { anchor: RefObject<HTMLElement | null>; onClose: () => void; side?: 'top' | 'bottom'; align?: 'start' | 'end' }) {
   const view = useChatSettingsRows();
@@ -304,7 +304,7 @@ export function ChatSettingsPanel({ anchor, onClose, side = 'top', align = 'star
   );
 }
 
-/** A quiet header chip (a chat with no message box, e.g. Antigravity). The message box has no such chip any more: its settings are in the "+" menu. */
+/** A quiet header chip (a chat with no message box, e.g. Antigravity). A message box has its model word and "+" menu instead. */
 export function ChatSettingsChip({ compact = true }: { compact?: boolean; /** Kept so the header call site compiles. */ toolbar?: boolean }) {
   const view = useChatSettingsRows();
   const [open, setOpen] = useState(false);

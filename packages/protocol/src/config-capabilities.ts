@@ -52,7 +52,7 @@ export const AGENT_FEATURES = {
     askClaude: 'Asks, except for commands your own Claude allow rules already permit; those run without a card, as in the Claude terminal.',
     askUnchecked: (name: string): string => `Not checked yet that ${name} asks before every command, so the app does not promise it.`,
     askNot: (name: string): string => `${name} runs commands without asking the app in this setup.`,
-    effortYes: 'Set in Chat options; the levels are the ones the agent lists.',
+    effortYes: 'Set at the foot of the model list; the agent lists the levels.',
     contextYes: 'Shown in the chat header after the first reply.',
     forkYes: 'Copies the chat into a new one with its full history.',
     forkApp: (name: string): string => `${name} cannot copy a chat itself, so Fork opens a new ${name} chat with a summary of this one in the message box.`,

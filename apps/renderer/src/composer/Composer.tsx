@@ -1322,7 +1322,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
 });
 
 /**
- * ticket 1877: the permission mode shows when it is not the one new chats start in, and Run without asking always. + ▸ Chat settings and
+ * ticket 1877: the permission mode shows when it is not the one new chats start in, and Run without asking always. + ▸ Permission mode… and
  * Shift+Tab always change it; a change that has to ask first calls the chip up.
  */
 function ModeWhenChanged() {
@@ -1331,10 +1331,11 @@ function ModeWhenChanged() {
   const usual = usePrefs((p) => (p.alwaysBypass ? 'bypass' : p.defaultMode));
   const [called, setCalled] = useState(false);
   useEffect(() => {
-    const on = () => setCalled(true);
+    // Chat columns: a call that names a chat is for that chat's message box only.
+    const on = (e: Event) => { const to = (e as CustomEvent<string | null | undefined>).detail; if (to === undefined || to === chatId) setCalled(true); };
     window.addEventListener(RENDERER.showModeChipEvent, on);
     return () => window.removeEventListener(RENDERER.showModeChipEvent, on);
-  }, []);
+  }, [chatId]);
   useEffect(() => { setCalled(false); }, [chatId, mode]);
   return called || mode === 'bypass' || mode !== usual ? <ModePickerMemo /> : null;
 }

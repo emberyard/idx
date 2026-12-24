@@ -229,7 +229,6 @@ export function CommandPalette() {
       ...CHAT_OPTIONS.effortLevels.map((l) => cmd(`composer.effort.${l.id}`, `Effort: ${l.label}`, () => void actions.setChatOptions({ effort: l.id }))),
       // The CLI is fixed once a chat has started. Before the first send, each account is a row.
       ...(!activeSession ? st.profiles.map((p) => cmd(`composer.cli.${p.id}`, `agent: ${p.label}`, () => actions.setDraftProfile(p.id))) : []),
-      cmd('composer.options', 'Chat options', () => document.querySelector<HTMLElement>('[data-testid="chat-settings-chip"]')?.click()),
       sc('composer.pasteScreenshot', 'Attach latest screenshot', () => { runShortcut('composer.pasteScreenshot'); }),
       sc('close.focused', 'Close the chat, panel or tab in focus', () => void actions.closeFocused('main')),
       ...(turnRunning ? [sc('turn.stop', 'Stop the running reply', () => { if (activeSession) askStop(activeSession); })] : []),

@@ -3,7 +3,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { screen, within } from '@testing-library/react';
-import { describe, expect, it, afterEach } from 'vitest';
+import { describe, expect, it, afterEach, vi } from 'vitest';
 import { createFakeHost } from '../test/fakeHost';
 import { makeMessage, makeProfile, makeProject, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
@@ -12,6 +12,7 @@ import { ModeGlyph } from '../ui/ModeGlyph';
 import { BypassConfirm } from './BypassConfirm';
 import { ChatSettingsChip } from './ChatSettings';
 import { Composer } from './Composer';
+import { ChatScopeProvider } from '../store/chatScope';
 import { ModePicker } from './Pickers';
 import { openChatOptions } from '../test/composerMenus';
 const MODES = PERMISSION_MODES.map((m) => m.id) as PermissionModeId[];
@@ -112,6 +113,19 @@ describe('every mode in every place (ticket 1171)', () => {
     expect(await screen.findByRole('form', { name: 'Composer' })).not.toHaveAttribute('data-mode', 'bypass');
     expect(document.querySelector('[data-bypass-notice]')).toBeNull();
     expect(document.querySelector('[data-picker="mode"] [data-mode-caution-glyph]')).not.toBeNull();
+  });
+  it('with two chat columns, + and Permission mode opens the menu of its own chat (ticket 1953)', async () => {
+    const base = chat(DEFAULT_PREFS.defaultMode as PermissionModeId);
+    const state = { ...base, sessions: { ...base.sessions, s2: { ...base.sessions.s1, id: 's2' } }, live: { s1: true as const, s2: true as const } };
+    const column = (sessionId: string, at: number) => (
+      <ChatScopeProvider value={{ sessionId, focused: at === 0, column: at, columns: 2, rail: false }}><div data-col={sessionId}><Composer /></div></ChatScopeProvider>
+    );
+    const { user } = renderWithIdx(<>{column('s1', 0)}{column('s2', 1)}</>, { client: host(), state });
+    const [first, second] = [...document.querySelectorAll<HTMLElement>('[data-col]')] as [HTMLElement, HTMLElement];
+    await user.click(second.querySelector<HTMLElement>('[data-plus]')!);
+    await user.click(screen.getByRole('menuitem', { name: MODE_MENU.entry }));
+    await vi.waitFor(() => expect(second.querySelector('[data-picker="mode"]')).toHaveAttribute('aria-expanded', 'true'));
+    expect(first.querySelector('[data-picker="mode"]')).toBeNull();
   });
   it('Bypass confirmation names the mode with its icon and word, not the bars', () => {
     renderWithIdx(<BypassConfirm open scope="thisProject" onCancel={() => {}} onConfirm={() => {}} />);
