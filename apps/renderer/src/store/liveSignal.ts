@@ -6,7 +6,7 @@ import type { SessionEvent } from '../host/rpc';
  */
 const last = new Map<string, number>();
 // ticket 839: a CLI's note about a quiet turn is the CLI's own timer firing, not a sign of work: it must not restart the quiet clock it reports on.
-const counts = (ev: SessionEvent): boolean => ev.type === 'delta' || ev.type === 'message' || ev.type === 'permission' || ev.type === 'status' || (ev.type === 'activity' && ev.activity.kind !== 'note') || ev.type === 'message_removed';
+const counts = (ev: SessionEvent): boolean => ev.type === 'delta' || ev.type === 'alive' || ev.type === 'message' || ev.type === 'permission' || ev.type === 'status' || (ev.type === 'activity' && ev.activity.kind !== 'note') || ev.type === 'message_removed';
 
 export function noteSignals(batch: readonly SessionEvent[], at: number = Date.now()): void {
   for (const ev of batch) if (counts(ev)) last.set(ev.sessionId, at);

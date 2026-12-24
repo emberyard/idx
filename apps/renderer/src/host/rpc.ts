@@ -758,6 +758,8 @@ export type SessionEvent =
   | { sessionId: string; type: 'live'; live: boolean; why?: string | undefined }
   /** ticket 62: transient (retrying, compacting); `none` clears it. */
   | { sessionId: string; type: 'activity'; activity: Activity }
+  /** ticket 1886: the CLI says the turn is still going (a long tool's heartbeat); nothing to draw. */
+  | { sessionId: string; type: 'alive' }
   /** ticket 404: tokens the CLI has reported so far for the running turn (absent key = not reported). */
   | { sessionId: string; type: 'turn_usage'; usage: LiveUsage }
   /** ticket 401: the CLI's predicted next messages (Labs: Next-step chips); empty clears. */
