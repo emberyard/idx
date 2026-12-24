@@ -408,6 +408,7 @@ export class SessionStore {
     const said = m.role === 'system' || m.parentToolUseId ? '' : parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n');
     const write = (): MessageRow => this.writeMessage({ ...m, parts });
     const saved = toMessage(said !== '' && hideSecrets(said) !== said ? this.search.hidden(write, { ids: [m.id] }) : write());
+    this.noteSummary(saved);
     const busy = this.busyScans.get(saved.sessionId) ?? this.busyReads.get(saved.sessionId)?.scan; // also one still being read: its row may be behind the read already
     if (busy) noteBusy(busy, saved);
     if ((saved.role === 'user' || saved.role === 'assistant') && saved.parts.some((p) => p.type === 'text' && p.text.trim() !== '')) {
@@ -701,8 +702,25 @@ export class SessionStore {
 
   /** IDX-662: the chat's turn summaries (system rows with a `worked` or `usage` part, main thread only), oldest first. Reads the whole chat. */
   turnSummaries(sessionId: string): Array<{ ts: number; parts: Part[] }> {
-    const rows = this.stmt(`${TURN_SUMMARIES} ORDER BY ts ASC, rowid ASC`).all(sessionId) as Array<{ ts: number; parts: string }>;
-    return rows.map((r) => ({ ts: r.ts, parts: validParts(r.parts) }));
+    const chats = summariesOf(this.db);
+    let held = chats.get(sessionId);
+    if (!held) {
+      const rows = this.stmt(`${TURN_SUMMARIES} ORDER BY ts ASC, rowid ASC`).all(sessionId) as Array<{ id: string; ts: number; parts: string }>;
+      held = rows.map((r) => ({ id: r.id, ts: r.ts, parts: validParts(r.parts) }));
+      chats.set(sessionId, held);
+    }
+    return [...held];
+  }
+
+  /** Keeps a chat's read summaries true after a write: a new newest one is added, a changed one drops them (read again when asked). */
+  private noteSummary(m: Message): void {
+    const held = summariesOf(this.db).get(m.sessionId);
+    if (!held) return;
+    const summary = m.role === 'system' && !m.parentToolUseId && m.parts.some((p) => p.type === 'worked' || p.type === 'usage');
+    const known = held.some((r) => r.id === m.id);
+    if (!known && !summary) return;
+    if (!known && m.ts >= (held.at(-1)?.ts ?? 0)) held.push({ id: m.id, ts: m.ts, parts: m.parts });
+    else forgetTurnSummaries(this.db, m.sessionId);
   }
 
   /**
@@ -844,6 +862,7 @@ export class SessionStore {
   copyMessages(fromSessionId: string, toSessionId: string, beforeMessageId?: string): void {
     this.busyScans.delete(toSessionId);
     this.busyReads.delete(toSessionId);
+    forgetTurnSummaries(this.db, toSessionId);
     this.search.hidden(() => { this.copyRows(fromSessionId, toSessionId, beforeMessageId); }, { sessionId: toSessionId });
   }
 
@@ -1027,8 +1046,18 @@ export class SessionStore {
 }
 
 /** IDX-662: a chat's turn summary rows. */
-const TURN_SUMMARIES = `SELECT ts, parts FROM messages WHERE session_id = ? AND role = 'system' AND parent_tool_use_id IS NULL
+const TURN_SUMMARIES = `SELECT id, ts, parts FROM messages WHERE session_id = ? AND role = 'system' AND parent_tool_use_id IS NULL
       AND (parts LIKE '%"type":"worked"%' OR parts LIKE '%"type":"usage"%')`;
+
+/** Turn summaries already read, per database (several stores share one), so a chat is walked once, not on every finished turn. */
+const summaryCache = new WeakMap<Db, Map<string, Array<{ id: string; ts: number; parts: Part[] }>>>();
+function summariesOf(db: Db): Map<string, Array<{ id: string; ts: number; parts: Part[] }>> {
+  let chats = summaryCache.get(db);
+  if (!chats) summaryCache.set(db, (chats = new Map()));
+  return chats;
+}
+/** For a writer that changes `messages` without this store. */
+export function forgetTurnSummaries(db: Db, sessionId: string): void { summaryCache.get(db)?.delete(sessionId); }
 
 /** IDX-1896: see `busyScanOf`. */
 interface BusyScan { upTo: number; calls: Map<string, Message>; callIds: Set<string>; results: Map<string, Message>; running: Set<string> }
