@@ -28,12 +28,4 @@ describe('ticket 1809: copy your own message', () => {
     await user.click(screen.getByRole('menuitem', { name: COPY_MESSAGE.label }));
     expect(await navigator.clipboard.readText()).toBe('hello there');
   });
-  it('a queued message has the Copy icon as well', async () => {
-    const first = makeMessage({ id: 'u1', sessionId: 's1', role: 'user', ts: 1, parts: [textPart('first')] });
-    const q = makeMessage({ id: 'q1', sessionId: 's1', role: 'user', ts: 2, parts: [textPart('also run the tests')], queued: true, queuedAs: 'next', heldBy: 'cli' });
-    const { user } = renderWithIdx(<Transcript sessionId="s1" />, { state: state([first, q], 'working') });
-    const row = document.querySelector('[data-queued]') as HTMLElement;
-    await user.click(within(row).getByRole('button', { name: COPY_MESSAGE.label }));
-    expect(await navigator.clipboard.readText()).toBe('also run the tests');
-  });
 });

@@ -20,7 +20,7 @@ const hiddenText = (item: TurnFoldItem): string => {
 };
 
 /**
- * ticket 1877: the one line of a turn. Finished: "Worked for 2m 14s · 9 steps · 1 failed". Running: the live line with the steps so far as
+ * ticket 1877: the one line of a turn. Finished: "Worked 2m 14s · 9 steps · 1 failed" (cost, model and what was expected on hover). Running: the live line with the steps so far as
  * a toggle at its end. Open (by hand, or at a Detail level that opens steps) it shows every row the turn had, in order.
  */
 function CalmTurnImpl({ item, sessionId, live, row, reveal = false, onRevealed }: {
@@ -42,31 +42,26 @@ function CalmTurnImpl({ item, sessionId, live, row, reveal = false, onRevealed }
   const exp = item.expected;
   // The red always comes with its word ("1 Failed"), and the step itself is listed below with its cross.
   const failed = item.failed > 0 ? <span data-failed-count className="text-danger-text">{` \u00b7 ${WORK_ROW.failed(item.failed)}`}</span> : null;
+  // ticket 1940: cost, model and what the agent expected are on hover; the line only says "over" when it ran well past that.
   const expectedTitle = exp ? (exp.live ? TURN_ACTUALS.expected.titleLive(exp.label) : TURN_ACTUALS.expected.title(exp.label, formatDuration(exp.actualMs), exp.over)) : '';
-  const button = (
-    <Button look="text" variant="quiet" size="sm" {...fold.buttonProps} data-turn-fold={item.running ? 'live' : 'done'} className={cn('type-ui -mx-2 min-w-0 max-w-full justify-start gap-1.5 self-start text-muted-foreground', item.running ? 'shrink-0' : 'shrink')}>
+  const about = [cost && !item.running ? cost : '', item.modelNote ?? '', expectedTitle].filter(Boolean).join('\n');
+  const line = (
+    <Button look="text" variant="quiet" size="sm" {...fold.buttonProps} data-turn-fold={item.running ? 'live' : 'done'} {...(about ? { 'aria-description': about } : {})} className={cn('type-ui -mx-2 min-w-0 max-w-full justify-start gap-1.5 self-start text-muted-foreground', item.running ? 'shrink-0' : 'shrink')}>
       <span data-work-label className="min-w-0 truncate">
         {item.running ? (steps || WORK_ROW.thought) : (
           <>
-            {item.thoughtOnly ? WORK_ROW.thought : item.ms !== null ? WORK_ROW.workedFor : WORK_ROW.worked}
+            {item.thoughtOnly ? WORK_ROW.thought : WORK_ROW.worked}
             {item.ms !== null && item.ms > 0 ? <span data-work-time className="tabular-nums">{` ${formatDuration(item.ms)}`}</span> : null}
             {steps ? ` \u00b7 ${steps}` : null}
           </>
         )}
         {failed}
-        {cost && !item.running ? <span data-turn-cost>{` \u00b7 ${cost}`}</span> : null}
-        {item.modelNote ? <span data-model-moved>{` \u00b7 ${item.modelNote}`}</span> : null}
+        {exp?.over ? <span data-expected="over">{` \u00b7 ${TURN_ACTUALS.expected.over}`}</span> : null}
       </span>
-      {exp ? (
-        <Tooltip label={expectedTitle}>
-          <span data-expected={exp.live ? 'running' : exp.over ? 'over' : 'within'} aria-description={expectedTitle} className="shrink-0">
-            {`\u00b7 ${TURN_ACTUALS.expected.note(exp.label)}${exp.over ? ` (${TURN_ACTUALS.expected.over})` : ''}`}
-          </span>
-        </Tooltip>
-      ) : null}
       <FoldChevron open={fold.open} />
     </Button>
   );
+  const button = about ? <Tooltip label={about} className="min-w-0 max-w-full self-start">{line}</Tooltip> : line;
   const body = fold.open
     ? <OpenTurnContext.Provider value><div {...fold.panelProps} data-turn-steps className="flex flex-col gap-3">{item.rows.map((r) => <div key={r.id} data-inner-row={r.id}>{row(r)}</div>)}</div></OpenTurnContext.Provider>
     : (

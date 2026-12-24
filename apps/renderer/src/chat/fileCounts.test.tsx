@@ -1,8 +1,8 @@
-import { screen } from '@testing-library/react';
+import { fireEvent, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { makeMessage, makeProject, makeSession, textPart } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
-import { TurnEndCard } from './TurnEndCard';
+import { FilesResult } from './ResultBlock';
 import { buildTimeline } from './timeline';
 import { WorkRow } from './WorkRow';
 
@@ -21,13 +21,14 @@ describe('ticket 505: the Worked row and the changed-files card count the same f
     expect(screen.getByRole('button', { name: /2 files/ })).toBeInTheDocument();
   });
   it('ticket 632: a file outside the project sits under one "Outside the project" sub-header; one inside does not', () => {
-    renderWithIdx(<TurnEndCard sessionId="s1" messageId="turn:1" diffAvailable={false} files={[{ path: '/proj/a.txt', add: 1, del: 0 }, { path: '/elsewhere/b.txt', add: 2, del: 0 }]} />, {
+    renderWithIdx(<FilesResult sessionId="s1" messageId="turn:1" diffAvailable={false} files={[{ path: '/proj/a.txt', add: 1, del: 0 }, { path: '/elsewhere/b.txt', add: 2, del: 0 }]} />, {
       state: { projects: { p1: makeProject({ id: 'p1', path: '/proj' }) }, sessions: { s1: makeSession({ id: 's1', projectId: 'p1' }) }, activeProjectId: 'p1' },
     });
+    fireEvent.click(screen.getByTestId('turn-end-head'));
     const tags = document.querySelectorAll('[data-outside]');
     expect(tags).toHaveLength(1);
     expect(tags[0]).toHaveTextContent('Outside the project');
     expect(document.querySelector('[data-changed-file="/elsewhere/b.txt"]')?.querySelector('[data-outside]')).toBeNull();
-    expect(screen.getByText('2 files changed')).toBeInTheDocument();
+    expect(screen.getByTestId('turn-end-head')).toHaveTextContent('2 files changed');
   });
 });

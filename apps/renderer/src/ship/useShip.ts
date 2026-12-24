@@ -1,7 +1,7 @@
 import type { GitStatus, ReviewGetResult } from '@idx/protocol/schemas';
 import { useEffect, useState } from 'react';
 import { useClient, useIdx } from '../store/context';
-import { useShipUi } from './shipStore';
+import { noteGit, useShipUi } from './shipStore';
 import { useResync } from '../store/resync';
 
 /**
@@ -18,7 +18,7 @@ export function useGitStatus(sessionId: string | null, enabled = true, /** ticke
   useEffect(() => {
     if (!sessionId || !enabled || (running && liveTick === undefined)) return;
     let alive = true;
-    client.call('git.status', { sessionId }).then((r) => { if (alive) setGit(r); }, () => { if (alive) setGit(null); });
+    client.call('git.status', { sessionId }).then((r) => { if (!alive) return; setGit(r); noteGit(sessionId, r); }, () => { if (alive) setGit(null); });
     return () => { alive = false; };
   }, [client, sessionId, enabled, running, nonce, sync, liveTick]);
   return git;
