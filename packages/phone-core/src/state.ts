@@ -237,7 +237,7 @@ export function unreadIds(s: Pick<CoreState, 'attention' | 'sessions'> & Partial
   const snoozed = new Set((s.snoozes ?? []).map((z) => z.sessionId));
   for (const a of s.attention) {
     const x = s.sessions[a.sessionId];
-    if (a.kind === 'done' && x && !x.archived && x.kind !== 'shell' && !snoozed.has(a.sessionId)) out.add(a.sessionId);
+    if (a.kind === 'done' && !a.seen && x && !x.archived && x.kind !== 'shell' && !snoozed.has(a.sessionId)) out.add(a.sessionId);
   }
   return out;
 }
@@ -247,7 +247,7 @@ export function badgeCount(s: Pick<CoreState, 'attention' | 'sessions' | 'projec
   const snoozed = new Set((s.snoozes ?? []).map((z) => z.sessionId));
   return phoneBadgeCount(s.attention.map((a) => {
     const x = s.sessions[a.sessionId];
-    return { sessionId: a.sessionId, kind: a.kind, archived: x?.archived === true, sessionKind: x?.kind ?? 'shell', snoozed: snoozed.has(a.sessionId) };
+    return { sessionId: a.sessionId, kind: a.kind, seen: a.seen, archived: x?.archived === true, sessionKind: x?.kind ?? 'shell', snoozed: snoozed.has(a.sessionId) };
   }));
 }
 

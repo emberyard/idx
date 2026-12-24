@@ -508,7 +508,7 @@ export interface RpcMap {
   'session.models': { params: { profileId?: string; sessionId?: string }; result: ModelInfo[] };
   'session.diff': { params: { sessionId: string; messageId: string }; result: FileDiff[] };
   /** Revert one file of a turn (or one hunk of it, by index) to its pre-turn content. */
-  'session.revert': { params: { sessionId: string; messageId: string; path: string; hunk?: number; scope?: 'turn' | 'commit'; hunkHash?: string }; result: { path: string; reverted: 'file' | 'hunk'; undoToken?: string } };
+  'session.revert': { params: { sessionId: string; messageId: string; path: string; hunk?: number; scope?: 'turn' | 'commit'; hunkHash?: string; nowHash?: string }; result: { path: string; reverted: 'file' | 'hunk'; undoToken?: string } };
   /** ticket 1166: put back what a revert replaced (only while the file still equals what the revert wrote). */
   'session.revertUndo': { params: { sessionId: string; undoToken: string }; result: { path: string } };
   /** ticket 1166: the files of one scope of the Changes view (`unavailable` says why a scope cannot be shown). */
@@ -639,6 +639,7 @@ export interface RpcMap {
   'annotate.resolve': { params: { id: string; resolved: boolean }; result: Annotation };
   'annotate.remove': { params: { id: string }; result: { ok: true } };
   'attention.dismiss': { params: { sessionId: string }; result: void };
+  'attention.seen': { params: { sessionId: string }; result: void };
   'attention.markUnread': { params: { sessionId: string }; result: void };
   'window.list': { params: Empty; result: Window[] };
   /** ticket 7: popped-out views (none = every view is at home in its project window). */

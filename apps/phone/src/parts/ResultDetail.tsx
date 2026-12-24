@@ -1,5 +1,6 @@
 import { resultTotals } from '@idx/phone-core';
 import { PHONE_REMOTE, UNITS } from '@idx/protocol/config';
+import { CALM_SCREEN } from '@idx/protocol/config-calm-screen';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import type { ChatResult } from '@idx/protocol/schemas';
 import { hrefOf } from '../app';
@@ -38,8 +39,11 @@ export function ResultDetail({ result, loading, repeats = false, hideFiles = fal
           <List title={R.notDone} items={d.notDone} testId="result-notdone" />
           <div className="result-block" data-testid="result-checks">
             <h3>{R.checks}</h3>
-            {d.checks.length === 0 ? <Notice>{R.checksNone}</Notice> : (
-              <ul className="checks">{d.checks.map((c) => <li key={c.id} className={c.ok ? 'check-ok' : 'check-bad'}><span aria-hidden>{c.ok ? '✓' : '✗'}</span> {c.label} <span className="check-word">{c.ok ? R.checkPassed : R.checkFailed}</span></li>)}</ul>
+            {d.checks.length === 0 && !d.unproven?.length ? <Notice>{R.checksNone}</Notice> : (
+              <ul className="checks">
+                {d.checks.map((c) => <li key={c.id} className={c.ok ? 'check-ok' : 'check-bad'}><span aria-hidden>{c.ok ? '✓' : '✗'}</span> {c.label} <span className="check-word">{c.ok ? R.checkPassed : R.checkFailed}</span></li>)}
+                {(d.unproven ?? []).map((c) => <li key={c.id}><span aria-hidden>–</span> {CALM_SCREEN.copy.checkUnproven(c.label, c.state)}</li>)}
+              </ul>
             )}
           </div>
         </>

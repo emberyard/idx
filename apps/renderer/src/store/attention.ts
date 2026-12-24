@@ -131,7 +131,7 @@ export function attentionByProject(f: {
   return out;
 }
 
-const unreadIds = (attention: IdxState['attention']): Set<string> => new Set(attention.filter((a) => a.kind === 'done').map((a) => a.sessionId));
+const unreadIds = (attention: IdxState['attention']): Set<string> => new Set(attention.filter((a) => a.kind === 'done' && !a.seen).map((a) => a.sessionId));
 
 /**
  * the map is worked out once per change for the whole window. Every project row, tab and section asks for it, and each used to build its own

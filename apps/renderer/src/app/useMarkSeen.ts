@@ -4,9 +4,9 @@ import { useActions, useIdx } from '../store/context'
 import { isUnread, selectActiveSessionId } from '../store/selectors'
 
 /**
- * ticket 416: a finished reply is unread until the chat has been in front of a focused window for `seenAfterMs`, then it is seen: the
- * host's `done` attention item goes (the sidebar check, the tab check, the Dock badge and the window title all follow it). A reply
- * that arrives while he is looking at the chat is therefore marked seen at once; one that arrives in another chat waits for him.
+ * ticket 416: a finished reply is unread until the chat has been in front of a focused window for `seenAfterMs`, then it is seen (the
+ * sidebar and tab marks follow). ticket 1918: seen is not judged: the result stays in To review until Good, a follow-up or Mark all. A reply
+ * that arrives while he is looking at the chat is marked seen at once; one that arrives in another chat waits for him.
  */
 export function useMarkSeen(): void {
   const actions = useActions()
@@ -27,7 +27,7 @@ export function useMarkSeen(): void {
   }, [])
   useEffect(() => {
     if (!front || !unread || !focused || held.current.hold) return undefined
-    const t = window.setTimeout(() => { void actions.dismissAttention(front) }, ATTENTION.seenAfterMs)
+    const t = window.setTimeout(() => { void actions.seeAttention(front) }, ATTENTION.seenAfterMs)
     return () => window.clearTimeout(t)
   }, [actions, front, unread, focused, marked])
 }

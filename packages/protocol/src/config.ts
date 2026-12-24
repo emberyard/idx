@@ -1894,7 +1894,7 @@ export const PHONE_REMOTE = {
   /** Host methods a phone may call. Everything else is refused before it reaches the host. */
   methods: [
     'host.ping', 'host.version', 'host.hello', 'profile.list', 'project.list', 'session.list', 'session.messages', 'attention.list',
-    'session.create', 'session.quickStart', 'session.send', 'session.interrupt', 'session.answerPermission', 'session.archive', 'attention.dismiss',
+    'session.create', 'session.quickStart', 'session.send', 'session.interrupt', 'session.answerPermission', 'session.archive', 'attention.dismiss', 'attention.seen',
     // Taking back one's own still-queued message (Edit / Remove). It only withdraws a message this chat has not delivered; it sends and approves nothing.
     'session.cancelQueued',
     // IDX-1592: the chat menu on the phone. Rename (a title), Pin (a flag) and Bring back (undo of Archive) change only what the chat is called, whether it is pinned,
@@ -2438,7 +2438,7 @@ export const PHONE_REMOTE = {
       why: 'Why',
       notDone: 'Not done',
       checks: 'Checks',
-      checksNone: 'No checks were run in this reply.',
+      checksNone: 'No check ran',
       checkPassed: 'Passed',
       checkFailed: 'Failed',
       files: 'Files',
@@ -7731,6 +7731,8 @@ export const ATTENTION = {
    */
   /** ticket 1879: the settings row that lists the chats marked unread. */
   markedKey: 'attention.marked',
+  /** ticket 1918: the settings row holding the chats whose finished reply was seen and is still to review. */
+  seenKey: 'attention.seen',
   seenAfterMs: 700,
   /** A notification line leads with the chat's title, cut to this many characters. */
   titleMax: 48,
@@ -12736,6 +12738,8 @@ export const REWIND = {
   noticeIdPrefix: 'rewind:',
   command: { name: 'rewind', description: 'Go back to an earlier prompt: restore files, the conversation, or both' },
   copy: {
+    /** ticket 1918: restoring the code would overwrite work done since; nothing is changed. */
+    newer: (paths: readonly string[]): string => `Nothing was changed: these files were changed outside this chat since, and restoring the code would overwrite that: ${paths.slice(0, 5).join(', ')}${paths.length > 5 ? ` and ${paths.length - 5} more` : ''}.`,
     menuItem: 'Rewind to here',
     /** IDX-230: the hover tooltip of the arrow beside a prompt (it is NOT Retry, which sits under an answer). */
     tooltip: 'Rewind: go back to this prompt, undo what came after',
@@ -12822,6 +12826,8 @@ export const SNAPSHOTS = {
   /** Second-writer records (one JSON line each) beside the stores. */
   oneWriterLog: 'one-writer.jsonl',
   copy: {
+    /** ticket 1918: a file the turn's own edit tools did not write. It starts unticked. */
+    unsure: 'not from its edits: a command, another chat or you',
     title: 'Undo this reply',
     restore: 'Undo this reply',
     restoreDetail: `Puts the files this reply changed back to how they were before it, whichever agent or command changed them. Files changed since stay as they are. ${PRODUCT_NAME} saves the current state first, so you can undo the undo.`,
@@ -16992,6 +16998,15 @@ export const CHAT_FORK = {
       me: 'Me',
       reply: 'Reply',
       pictures: (n: number) => n === 1 ? '[a picture was attached; it is not copied into this text]' : `[${n} pictures were attached; they are not copied into this text]`,
+      /** ticket 1918: how the files stand, so the next agent does not build on work that was put back. */
+      state: {
+        head: 'State of the files now',
+        differs: (paths: string): string => `Changed by this chat and still different on disk: ${paths}.`,
+        back: (paths: string): string => `Changed by this chat, now the same as before it (undone or reverted): ${paths}.`,
+        done: (titles: string): string => `Done in the chat since: ${titles}.`,
+        /** At most this many undo and rewind lines. */
+        doneMax: 5,
+      },
       next: 'Next:',
     },
   },

@@ -41,20 +41,37 @@ export class AttentionService {
    * ticket 1879: chats the person marked unread. Their New reply item is not derived from the status, so a re-sync never takes it; it ends
    * when the chat is opened (dismiss), works again, or asks for the person. Kept in `settings`, so it survives a restart.
    */
-  private marksCache: Set<string> | null = null;
-  private marks(): Set<string> {
-    if (this.marksCache) return this.marksCache;
+  private readonly sets = new Map<string, Set<string>>();
+  private idsIn(key: string): Set<string> {
+    const had = this.sets.get(key);
+    if (had) return had;
     let ids: unknown = [];
-    const row = this.deps.db.prepare('SELECT value FROM settings WHERE key = ?').get(ATTENTION.markedKey) as { value: string } | undefined;
-    try { if (row) ids = JSON.parse(row.value); } catch { /* an unreadable row is no marks */ }
-    return (this.marksCache = new Set(Array.isArray(ids) ? ids.filter((x): x is string => typeof x === 'string') : []));
+    const row = this.deps.db.prepare('SELECT value FROM settings WHERE key = ?').get(key) as { value: string } | undefined;
+    try { if (row) ids = JSON.parse(row.value); } catch { /* an unreadable row is no ids */ }
+    const set = new Set(Array.isArray(ids) ? ids.filter((x): x is string => typeof x === 'string') : []);
+    this.sets.set(key, set);
+    return set;
   }
-  private saveMarks(): void {
+  private save(key: string): void {
     this.deps.db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value')
-      .run(ATTENTION.markedKey, JSON.stringify([...this.marks()]));
+      .run(key, JSON.stringify([...this.idsIn(key)]));
   }
-  private unmark(sessionId: string): void {
-    if (this.marks().delete(sessionId)) this.saveMarks();
+  private marks(): Set<string> { return this.idsIn(ATTENTION.markedKey); }
+  private drop(key: string, sessionId: string): boolean {
+    if (!this.idsIn(key).delete(sessionId)) return false;
+    this.save(key);
+    return true;
+  }
+  private unmark(sessionId: string): void { this.drop(ATTENTION.markedKey, sessionId); }
+
+  /** ticket 1918: the finished reply was in front of the person. The unread mark goes; the item stays until they judge it (`dismiss`). */
+  seen(sessionId: string): void {
+    const current = this.deps.db.prepare('SELECT * FROM attention WHERE session_id = ?').get(sessionId) as AttentionRow | undefined;
+    if (current?.kind !== 'done') return;
+    this.unmark(sessionId);
+    this.idsIn(ATTENTION.seenKey).add(sessionId);
+    this.save(ATTENTION.seenKey);
+    this.changed();
   }
 
   /** ticket 1879: the chat gets its New reply mark again. Never for a chat that works or holds a request or an error. */
@@ -63,7 +80,8 @@ export class AttentionService {
     const current = this.deps.db.prepare('SELECT * FROM attention WHERE session_id = ?').get(session.id) as AttentionRow | undefined;
     if (current && current.kind !== 'done') return false;
     this.marks().add(session.id);
-    this.saveMarks();
+    this.save(ATTENTION.markedKey);
+    this.drop(ATTENTION.seenKey, session.id);
     this.deps.db
       .prepare(`INSERT INTO attention (session_id, project_id, kind, since) VALUES (?, ?, 'done', ?)
         ON CONFLICT(session_id) DO UPDATE SET since = excluded.since`)
@@ -74,7 +92,7 @@ export class AttentionService {
 
   list(): Attention[] {
     return (this.deps.db.prepare('SELECT * FROM attention ORDER BY since ASC, session_id ASC').all() as AttentionRow[]).map((r) => {
-      const a = { ...toAttention(r), ...(r.kind === 'done' && this.marks().has(r.session_id) ? { marked: true } : {}) };
+      const a = { ...toAttention(r), ...(r.kind === 'done' && this.marks().has(r.session_id) ? { marked: true } : {}), ...(r.kind === 'done' && this.idsIn(ATTENTION.seenKey).has(r.session_id) ? { seen: true } : {}) };
       const job = r.kind === 'error' ? this.jobErrors.get(r.session_id) : undefined;
       return job?.summary === undefined ? a : { ...a, summary: job.summary, ...(job.jobId === undefined ? {} : { jobId: job.jobId }), ...(job.jobName === undefined ? {} : { jobName: job.jobName }) };
     });
@@ -88,6 +106,8 @@ export class AttentionService {
   raise(session: Pick<Session, 'id' | 'projectId' | 'status'>, kind: 'error' | 'done', summary?: string, jobId?: string, jobName?: string): boolean {
     const current = this.deps.db.prepare('SELECT * FROM attention WHERE session_id = ?').get(session.id) as AttentionRow | undefined;
     if (kind === 'done') {
+      // A job that ends on a result already seen makes it unread again.
+      if (current?.kind === 'done' && session.status !== 'working' && this.drop(ATTENTION.seenKey, session.id)) { this.changed(); return true; }
       if (current || session.status === 'working') return false;
     } else {
       if (current && current.kind !== 'done' && current.kind !== 'error') return false;
@@ -152,11 +172,13 @@ export class AttentionService {
       }
     }
     if (kind === null) {
-      if (current?.kind === 'done' && session.status !== 'working' && this.marks().has(session.id)) return; // ticket 1879
+      // ticket 1918: a finished reply stays to review until the person judges it, answers, or the chat works again (a resume is not a judgement).
+      if (current?.kind === 'done' && session.status !== 'working') return;
       if (current) this.remove(session.id);
       return;
     }
     if (current?.kind === kind) return;
+    this.drop(ATTENTION.seenKey, session.id);
     if (kind !== 'done') this.unmark(session.id);
     this.deps.db
       .prepare(`INSERT INTO attention (session_id, project_id, kind, since) VALUES (?, ?, ?, ?)
@@ -185,6 +207,7 @@ export class AttentionService {
   private remove(sessionId: string): void {
     this.forgetJob(sessionId);
     this.unmark(sessionId);
+    this.drop(ATTENTION.seenKey, sessionId);
     const res = this.deps.db.prepare('DELETE FROM attention WHERE session_id = ?').run(sessionId);
     if (res.changes > 0) this.changed();
   }

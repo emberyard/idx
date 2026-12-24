@@ -257,6 +257,15 @@ export class ShadowStore {
     return out;
   }
 
+  /** The paths of `paths` that a snapshot holds. */
+  tracked(projectId: string, id: string, paths: readonly string[]): Promise<string[]> {
+    if (paths.length === 0) return Promise.resolve([]);
+    return this.enqueue(projectId, async () => {
+      const r = await this.git(this.gitDir(projectId), this.opts.root, ['ls-tree', '-r', '-z', '--name-only', id, '--', ...paths]);
+      return r.code === 0 ? r.stdout.toString('utf8').split('\0').filter(Boolean) : [];
+    });
+  }
+
   /** One file's unified diff between two snapshots (`from` → `to`), capped. Read-only. */
   fileDiff(projectId: string, from: string, to: string, path: string, ignoreWhitespace = false): Promise<{ patch: string; binary: boolean; truncated: boolean }> {
     return this.enqueue(projectId, async () => {

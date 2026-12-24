@@ -110,6 +110,8 @@ export interface PackInput {
   /** Picture and file lines, placed before the quoted turns. Paths of pictures that travel are not also called "not copied". */
   beforeNext?: readonly string[];
   handledPictures?: ReadonlySet<string>;
+  /** ticket 1918: how the chat's files stand now (`SessionService.fileState`). */
+  state?: readonly string[];
 }
 
 const oneLine = (s: string): string => s.replace(/\s+/g, ' ').trim();
@@ -138,7 +140,8 @@ export function buildForkPack(p: PackInput): ForkPack {
   }
   const files = p.entries.some((e) => e.kind === 'file') ? [] : (p.files ?? []);
   const fileLine = files.length > 0 ? [P.files(files.slice(0, CHAT_FORK.filesMax), Math.max(0, files.length - CHAT_FORK.filesMax)), ''] : [];
-  let text = [...head, ...(lines.length ? [`## ${P.recorded}`, ...lines, ''] : []), ...fileLine].join('\n');
+  const state = p.state && p.state.length > 0 ? [...p.state, ''] : [];
+  let text = [...head, ...state, ...(lines.length ? [`## ${P.recorded}`, ...lines, ''] : []), ...fileLine].join('\n');
   if (len(text) > budget) text = cut(text, budget);
   const all = turnsOf(p.messages, p.handledPictures);
   // Room kept for the turns heading, the left-out count and "and N more" lines and the closing line, so the tail always fits once turns
