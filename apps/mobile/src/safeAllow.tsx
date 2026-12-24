@@ -2,7 +2,8 @@ import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import { View } from 'react-native';
 import { ALLOW_ALL_SAFE } from '@idx/protocol/config-allow-all-safe';
 import { requestTier } from '@idx/protocol/approval-tier';
-import { PHONE_CHAT_V2 } from '@idx/protocol/config';
+import { PHONE_CHAT_V2, SEND_LATENCY } from '@idx/protocol/config';
+import { PHONE_CONNECTION } from '@idx/protocol/config-phone-connection';
 import { APPROVAL_FLOW } from '@idx/protocol/config-approval-card';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
@@ -19,6 +20,7 @@ import {
   type PendingAllows,
 } from '@idx/phone-core';
 import { allowSentHaptic, tapHaptic } from './haptic';
+import { keptStorage } from './phoneStore';
 import { Button, Toast } from './kit';
 import { liveConnection } from './live';
 import { answerRequest, asked, type Answer } from './net';
@@ -44,9 +46,28 @@ export function onAnswerSettled(l: () => void): () => void {
   settled.add(l);
   return () => { settled.delete(l); };
 }
+/**
+ * Ticket 1920: every answer on its way is also written down, so a restart of the app neither loses it in silence nor applies it late or to
+ * a request that changed: it goes only while it is fresh and the request still says the same, and otherwise it is said as not given.
+ */
+interface KeptAnswer { answer: Answer; at: number }
+const KEPT = 'answers';
+const written = new Map<string, KeptAnswer>();
+function writeAnswers(): void {
+  try {
+    if (written.size === 0) keptStorage.removeItem(KEPT);
+    else keptStorage.setItem(KEPT, JSON.stringify([...written.values()]));
+  } catch { /* no room: it still goes while the app is open */ }
+}
 const queue = createAnswerQueue({
   online: () => liveConnection()?.state === 'online',
-  changed: () => { emit(); for (const l of settled) l(); },
+  changed: () => {
+    let gone = false;
+    for (const id of [...written.keys()]) if (!queue.has(id)) { written.delete(id); gone = true; }
+    if (gone) writeAnswers();
+    emit();
+    for (const l of settled) l();
+  },
 });
 
 /** What the request said when Allow was pressed, by request id. */
@@ -72,14 +93,40 @@ export function sendAnswer(conn: Connection, a: Answer, may?: (p: Permission) =>
   if (armedNow?.key === a.permissionId) cancelArmed();
   failure = null;
   useApp.setState({ inboxNote: null });
+  const p = shownRequest(a.sessionId, a.permissionId);
+  // What it said when this was pressed. Without it nothing could tell a changed request after a restart, so none is written.
+  if (p) { written.set(a.permissionId, { answer: { ...a, shown: asked(p) }, at: Date.now() }); writeAnswers(); }
+  queueAnswer(conn, a, Date.now(), may);
+}
+
+function queueAnswer(conn: Connection, a: Answer, at: number, may?: (p: Permission) => boolean): void {
+  let why: string | null = null;
+  const words = PHONE_CONNECTION.sending.copy;
   queue.send({
     key: a.permissionId, chatId: a.sessionId, say: a.decision,
-    run: async (wanted) => { const out = await answerRequest(conn, a, wanted, may); if (out === 'done') linger(a.sessionId); return out; },
-    failed: (why, said) => fail(a.sessionId, a.decision === 'allow' ? APPROVAL_FLOW.copy.failed
-      : why === 'refused' ? PHONE_WEB.copy.approval.unsentFor(PHONE_WORDS.buttons.deny)
-        : said === undefined ? PHONE_WEB.copy.approval.answeredElsewhere : APPROVAL_FLOW.copy.tooLate),
+    run: async (wanted) => {
+      if (Date.now() - at >= SEND_LATENCY.resendAheadMs) { why = words.answerTooOld; return 'refused'; }
+      const out = await answerRequest(conn, a, wanted, may);
+      if (out === 'done') linger(a.sessionId);
+      if (out === 'refused' && a.shown !== undefined) why = words.answerChanged;
+      return out;
+    },
+    failed: (end, said) => fail(a.sessionId, why ?? (a.decision === 'allow' ? APPROVAL_FLOW.copy.failed
+      : end === 'refused' ? PHONE_WEB.copy.approval.unsentFor(PHONE_WORDS.buttons.deny)
+        : said === undefined ? PHONE_WEB.copy.approval.answeredElsewhere : APPROVAL_FLOW.copy.tooLate)),
   });
   emit();
+}
+
+/** The app started (or came back to this Mac): answers that never reached it are tried again, or said as not given. */
+export function restoreAnswers(conn: Connection): void {
+  let kept: KeptAnswer[];
+  try { kept = JSON.parse(keptStorage.getItem(KEPT) ?? '[]') as KeptAnswer[]; } catch { return; }
+  for (const k of kept) {
+    if (!k?.answer?.permissionId || queue.has(k.answer.permissionId)) continue;
+    written.set(k.answer.permissionId, k);
+    queueAnswer(conn, k.answer, k.at);
+  }
 }
 
 /** An action on a chat itself (Archive, Put away), kept the same way. `run` does one try. */
@@ -114,6 +161,7 @@ export const answersLinkBack = (): void => queue.linkBack();
 export const isAnswering = (chatId: string): boolean => queue.answering(chatId);
 /** This Mac is no longer the one in use: nothing meant for it is sent. */
 export function dropHeldAnswers(): void {
+  written.clear(); // first: what is written stays in that Mac's own folder
   store.dropAll();
   cancelArmed();
   queue.dropAll();
@@ -177,6 +225,8 @@ export function bindAllowSender(fn: (item: AllowSend) => void): void {
 
 /** Tests start from an empty window. */
 export function resetPendingAllows(): void {
+  written.clear();
+  writeAnswers();
   store.dropAll();
   queue.dropAll();
   pressed.clear();

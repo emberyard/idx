@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useSyncExternalStore } from 'react';
 import { create } from 'zustand';
 import { File, Paths } from 'expo-file-system';
-import { alreadyDelivered, createSendQueue, PictureGoneError, putPhoneImage, sendMayRepeat, type OutgoingMessage, type OutPicture, type Replaced, type SendDelivery, type SendLink, type SendResult } from '@idx/phone-core';
+import { alreadyDelivered, createSendQueue, outgoingOf, PictureGoneError, putPhoneImage, sendMayRepeat, type OutgoingMessage, type OutPicture, type Replaced, type SendDelivery, type SendLink, type SendResult } from '@idx/phone-core';
 import { newClientId } from '@idx/protocol/client-id';
 import { PHONE_REMOTE, RPC_TIMEOUT_MS } from '@idx/protocol/config';
 import { PHONE_WORK } from '@idx/protocol/config-phone-work';
@@ -135,14 +135,14 @@ function takeOldOutbox(): void {
         for (const text of Array.isArray(list) ? list : []) {
           if (typeof text !== 'string') continue;
           const row = Array.isArray(ids) ? (ids as unknown[]).find((r): r is [string, string, string] => Array.isArray(r) && r[0] === chatId && r[1] === text.trim() && typeof r[2] === 'string' && !added.includes(r[2])) : undefined;
-          const r = queue.add(chatId, { text }, row ? { clientId: row[2], triedAt } : undefined);
+          const r = queue.add(chatId, { text }, { ...(row ? { clientId: row[2], triedAt } : {}), ...(file.exists && file.lastModified ? { at: file.lastModified } : {}) });
           if (r.ok) added.push(r.clientId);
           else if (r.reason !== 'empty') kept = false;
         }
       }
     }
     // All or nothing: with no room to write, the old files stay the one copy and are taken over at the next start.
-    if (!kept) for (const id of added) queue.remove(id, true);
+    if (!kept) for (const id of added) queue.remove(id);
     if (kept) for (const name of ['', '.ids', '.failed']) { const f = old(name); if (f.exists) f.delete(); }
   } catch { /* nothing to take over */ }
 }
@@ -169,7 +169,7 @@ const shown = (m: OutgoingMessage): OutgoingMessage => (m.pictures.some((p) => p
 
 /** Sends a `failed` message again, in its place in line, under the same id. A `queued` one is tried now. */
 export const retryOutgoing = (clientId: string): void => queue.retry(clientId);
-/** Takes a message back before it went (Remove, or Edit: put the returned text in the box). Null = too late: it is being sent, or a try was cut and the Mac may have it (`triedAt` is set: do not offer Remove or Edit). */
+/** Takes a message off the phone (Remove, or Edit: put the returned text in the box). Null = it is being sent. With `triedAt` set the Mac may have it: offer no Edit while it waits. */
 export function removeOutgoing(clientId: string): OutgoingMessage | null {
   const m = queue.remove(clientId);
   return m ? shown(m) : null;
@@ -181,11 +181,7 @@ export function useOutgoing(chatId: string): { items: readonly OutgoingMessage[]
   const all = useSyncExternalStore(queue.subscribe, queue.items);
   const mine = useMemo(() => all.filter((m) => m.chatId === chatId), [all, chatId]);
   const rows = useApp((s) => (mine.length > 0 ? s.chats[chatId]?.messages : undefined)) ?? NO_ROWS;
-  const { items, there } = useMemo(() => {
-    const ids = new Set(rows.flatMap((r) => (r.role === 'user' ? [r.id, ...(r.clientId ? [r.clientId] : [])] : [])));
-    const isRow = (m: OutgoingMessage): boolean => ids.has(m.clientId) || (m.messageId !== undefined && ids.has(m.messageId));
-    return { items: mine.filter((m) => !isRow(m)).map(shown), there: mine.filter((m) => m.state === 'sent' && isRow(m)) };
-  }, [mine, rows]);
+  const { items, there } = useMemo(() => { const o = outgoingOf(mine, chatId, rows); return { items: o.items.map(shown), there: o.there }; }, [mine, chatId, rows]);
   useEffect(() => { for (const m of there) queue.shown(m.clientId); }, [there]);
   return { items, retry: retryOutgoing, remove: removeOutgoing };
 }
