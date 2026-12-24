@@ -26,7 +26,7 @@ export const EVENT_FEED = {
   /** The first pass after a start reads this many past local days (a crash-closed span or a late record lands in its own day's file). */
   startLookbackDays: 7,
   /** ticket 1905: the first pass after a start waits this long; the settings row with the time of the last whole pass, saved this often. */
-  firstPassMs: 6_000,
+  firstPassMs: 20_000,
   /** The whole window is read in pieces: this much of one chat at a time, this long (ms) before a pause of this long. */
   collectSliceMs: 15 * 60_000,
   collectBudgetMs: 12,
