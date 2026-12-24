@@ -77,9 +77,7 @@ try {
   await until('browser tab registered', () => run.main.eval(`(__idxWindows.browserState(${PID}).tabs || []).length >= 1`), 8000).catch(() => null);
 
   const click = (sel, text) => M.eval(`(() => { const els = [...document.querySelectorAll(${JSON.stringify(sel)})]; const el = els.find((e) => ${text ? `new RegExp(${JSON.stringify(text)}, 'i').test(e.innerText || e.getAttribute('aria-label') || '')` : 'true'}); if (!el) return false; el.click(); return true; })()`);
-  const openNow = () => M.eval(`(async () => { window.__idxTest.actions.openNow(${PID}); return true; })()`);
-  const sections = () => M.eval(`(() => Object.fromEntries([...document.querySelectorAll('[data-open-now-section]')].map((s) => [s.dataset.openNowSection, Number(s.dataset.count)])))()`);
-  // IDX-1433: Put away is Archive now (the Open now list calls session.archive; the snooze engine is not used), so this reads the archived chats.
+  // IDX-1433: Put away is Archive now (session.archive; the snooze engine is not used), so this reads the archived chats.
   const snoozed = async () => { const h = await hostRpc(DIR); try { return (await h.call('session.list', { includeArchived: true })).filter((x) => x.archived).map((x) => x.id).sort(); } finally { h.close(); } };
 
   step('close-all asks');
@@ -90,8 +88,6 @@ try {
   await M.shot(join(OUT, '1-close-all.png'));
   await click('[data-close-many=all] button', 'Cancel');
   await untilGone('confirm dialog', () => M.eval(`!!document.querySelector('[data-close-many=all]')`));
-  // IDX-1433: Put away is Archive now, so this reads the archived chats.
-  const snoozed = async () => { const h = await hostRpc(DIR); try { return (await h.call('session.list', { includeArchived: true })).filter((x) => x.archived).map((x) => x.id).sort(); } finally { h.close(); } };
   const putFinished = async (n) => {
     await M.eval(`(() => { window.__idxTest.actions.putAwayFinished(${PID}); return true; })()`);
     await until('confirm chats', () => M.eval(`!!document.querySelector('[data-close-many=chats]')`), WAIT);
