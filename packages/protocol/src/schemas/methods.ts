@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { SIDE_QUESTION } from '../config-side-question.js';
 import { DRAFT_EDIT, OBSERVABILITY, SEND_LATENCY, PERMISSION_ANSWER, PROMPT_HISTORY, SEARCH, SHELL_MODE, TERMINAL, USAGE_LEDGER, USAGE_SAMPLES } from '../config.js';
 import { OUTPUT_KINDS } from '../config-search.js';
 import { ActivityExportParams, ActivityQuery, ActivityResult, MacActivityStatus, DiagnosticsInfo, MetricsWeek, SmokeStatus, UsageCostBar, UsageDailyRow, UsageEaters, UsageStatus } from '../observability.js';
@@ -833,6 +834,16 @@ export const methods = {
   'phone.alerts.fcm.get': { params: z.object({ deviceId: Id }), result: PhoneFcmAlerts },
   'phone.alerts.fcm.subscribe': { params: z.object({ deviceId: Id, subscription: PhoneFcmSubscription }), result: PhoneFcmAlerts },
   'phone.alerts.fcm.unsubscribe': { params: z.object({ deviceId: Id }), result: PhoneFcmAlerts },
+  /** ticket 1887: a side question about one Claude chat. Nothing is added to the chat. A new one for the same chat cancels the one before. */
+  'session.sideAsk': {
+    params: z.object({
+      id: Id, requestId: Id, question: z.string().min(1).max(SIDE_QUESTION.maxQuestionChars),
+      history: z.array(z.object({ question: z.string().max(SIDE_QUESTION.maxQuestionChars), response: z.string().max(SIDE_QUESTION.maxAnswerChars) })).max(SIDE_QUESTION.maxHistory),
+    }),
+    /** `cancelled` = stopped by `session.sideCancel` or a newer question. */
+    result: z.object({ answer: z.string().nullable(), synthetic: z.boolean(), cancelled: z.boolean() }),
+  },
+  'session.sideCancel': { params: z.object({ id: Id, requestId: Id }), result: z.object({ ok: z.literal(true) }) },
   /** IDX-662: what IDX measured for the whole chat (every turn in the database, not just the loaded page). */
   'session.measured': { params: ById, result: ChatMeasured },
   /** IDX-705 O1: the recap card's quotes and counts for one chat (stored rows only, no model). */

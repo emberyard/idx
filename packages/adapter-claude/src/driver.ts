@@ -1,9 +1,11 @@
 import { randomUUID, type UUID } from 'node:crypto';
 import { EventEmitter } from 'node:events';
-import type { ModelInfo, SDKMessage, SDKResultMessage, SDKUserMessage, SlashCommand } from '@anthropic-ai/claude-agent-sdk';
+import type { ModelInfo, Options, SDKMessage, SDKResultMessage, SDKUserMessage, SlashCommand } from '@anthropic-ai/claude-agent-sdk';
 import { AsyncQueue } from './async-queue.js';
 import type { CliLoaded, ContextMap } from '@idx/protocol/schemas';
-import type { ChatOptionsInfo, EffortId, ClaudeSessionDriver, CommandInfo, McpServerInfo, DriverEvents, DriverMessage, HandoffInfo, IdxPermissionMode, InitInfo, ModelOption, Part, PermissionAnswer, RemoteControlInfo, ToolImage, ResumeOptions, RewindOutcome, SendInput, SessionStatus, StartOptions, StatusEvent } from '@idx/protocol/driver';
+import type { ChatOptionsInfo, EffortId, ClaudeSessionDriver, CommandInfo, McpServerInfo, DriverEvents, DriverMessage, HandoffInfo, IdxPermissionMode, InitInfo, ModelOption, Part, PermissionAnswer, RemoteControlInfo, ToolImage, ResumeOptions, RewindOutcome, SendInput, SessionStatus, SideAnswer, SideExchange, StartOptions, StatusEvent } from '@idx/protocol/driver';
+import { SIDE_QUESTION } from '@idx/protocol/config-side-question';
+import { askSide, askSideOnFork, sideForkOptions } from './side-question.js';
 import { CLAUDE_PARITY, CLAUDE_REPORTED, MID_RUN } from '@idx/protocol/config';
 import type { HeldCategory } from '@idx/protocol/config-bypass';
 import { buildUserMessage, type ReadFileFn } from './images.js';
@@ -506,6 +508,35 @@ export class ClaudeDriver implements ClaudeSessionDriver {
     this.#endTasks('The chat was closed');
   }
 
+  /** The CLI options of one launch of this chat (also what a side question's throwaway fork copies). */
+  #queryOptions(opts: StartOptions, ids: { sessionId?: string; resume?: string; fork?: boolean; resumeAt?: string }): Options {
+    return buildQueryOptions({
+      cwd: opts.cwd, claudeExecutable: this.#cfg.claudeExecutable, baseEnv: this.#cfg.baseEnv, thinkingDisplay: opts.thinkingDisplay, chatOptions: opts.chatOptions, rulesAppend: opts.rulesAppend, disallowedTools: opts.disallowedTools,
+      profileEnv: opts.profileEnv, envUnset: opts.envUnset, mcpConfig: opts.mcpConfig, pastChats: opts.pastChats, idxServer: opts.idxServer, clientApp: this.#cfg.clientApp, model: opts.model, mode: opts.mode,
+      sessionId: ids.sessionId, resume: ids.resume, fork: ids.fork, resumeAt: ids.resumeAt, canUseTool: this.#broker.canUseTool, onElicitation: this.#broker.onElicitation,
+      onFileWillChange: (path, toolUseId) => { this.events.emit('fileWillChange', { path, toolUseId }); },
+      macAutomationAllowed: this.#cfg.macAutomationAllowed,
+      bypassPolicy: this.#cfg.bypassPolicy,
+      onBypassRan: (e) => { this.events.emit('bypassRan', e); },
+      onSelfKillUnsure: (e) => { this.events.emit('selfKillUnsure', e); },
+      ...(this.#cfg.agentProgressSummaries === undefined ? {} : { agentProgressSummaries: this.#cfg.agentProgressSummaries() }),
+      ...(this.#cfg.chrome === undefined ? {} : { chrome: this.#cfg.chrome() }),
+      ...(this.#cfg.promptSuggestions === undefined ? {} : { promptSuggestions: this.#cfg.promptSuggestions() }),
+      ...(opts.allowAccountSwitch === true && ids.resume !== undefined && cliHasAccountSwitch(this.#cfg.claudeVersion?.()) ? { allowAccountSwitch: true } : {}),
+      onAutomationAttempt: (command, blocked) => { this.events.emit('automationAttempt', { command, blocked }); },
+      midRun: { tracker: this.#midRun, onAsk: (quotes) => { this.#noteReask(quotes.length); } },
+    });
+  }
+
+  async sideQuestion(input: { question: string; history: readonly SideExchange[]; signal: AbortSignal; stopped?: (() => Promise<ResumeOptions>) | undefined }): Promise<SideAnswer> {
+    const live = this.#live;
+    if (live) return askSide(live.q, input);
+    const stopped = await input.stopped?.();
+    // No look-up first: the CLI runs under the chat's own account folder and says itself when the conversation is not there.
+    if (!stopped) throw new DriverStateError(SIDE_QUESTION.copy.notStarted);
+    return askSideOnFork(this.#query, sideForkOptions(this.#queryOptions(stopped, { resume: stopped.providerSessionId }), stopped.providerSessionId), input);
+  }
+
   async #open(opts: StartOptions, ids: { sessionId?: string; resume?: string; fork?: boolean; resumeAt?: string }): Promise<void> {
     this.#cwd = opts.cwd;
     this.#providerSessionId = undefined;
@@ -524,22 +555,7 @@ export class ClaudeDriver implements ClaudeSessionDriver {
     const input = new AsyncQueue<SDKUserMessage>();
     const onStderr = (d: string): void => { this.#stderrTail = (this.#stderrTail + d).slice(-STDERR_TAIL_CHARS); };
     const tap = newStdoutTap(); // IDX-551: what the CLI printed beside the SDK, to say why a start failed
-    const q = this.#query({ prompt: input, options: { ...buildQueryOptions({
-      cwd: opts.cwd, claudeExecutable: this.#cfg.claudeExecutable, baseEnv: this.#cfg.baseEnv, thinkingDisplay: opts.thinkingDisplay, chatOptions: opts.chatOptions, rulesAppend: opts.rulesAppend, disallowedTools: opts.disallowedTools,
-      profileEnv: opts.profileEnv, envUnset: opts.envUnset, mcpConfig: opts.mcpConfig, pastChats: opts.pastChats, idxServer: opts.idxServer, clientApp: this.#cfg.clientApp, model: opts.model, mode: opts.mode,
-      sessionId: ids.sessionId, resume: ids.resume, fork: ids.fork, resumeAt: ids.resumeAt, canUseTool: this.#broker.canUseTool, onElicitation: this.#broker.onElicitation,
-      onFileWillChange: (path, toolUseId) => { this.events.emit('fileWillChange', { path, toolUseId }); },
-      macAutomationAllowed: this.#cfg.macAutomationAllowed,
-      bypassPolicy: this.#cfg.bypassPolicy,
-      onBypassRan: (e) => { this.events.emit('bypassRan', e); },
-      onSelfKillUnsure: (e) => { this.events.emit('selfKillUnsure', e); },
-      ...(this.#cfg.agentProgressSummaries === undefined ? {} : { agentProgressSummaries: this.#cfg.agentProgressSummaries() }),
-      ...(this.#cfg.chrome === undefined ? {} : { chrome: this.#cfg.chrome() }),
-      ...(this.#cfg.promptSuggestions === undefined ? {} : { promptSuggestions: this.#cfg.promptSuggestions() }),
-      ...(opts.allowAccountSwitch === true && ids.resume !== undefined && cliHasAccountSwitch(this.#cfg.claudeVersion?.()) ? { allowAccountSwitch: true } : {}),
-      onAutomationAttempt: (command, blocked) => { this.events.emit('automationAttempt', { command, blocked }); },
-      midRun: { tracker: this.#midRun, onAsk: (quotes) => { this.#noteReask(quotes.length); } },
-    }), stderr: onStderr, spawnClaudeCodeProcess: groupSpawner(onStderr, tap) } });
+    const q = this.#query({ prompt: input, options: { ...this.#queryOptions(opts, ids), stderr: onStderr, spawnClaudeCodeProcess: groupSpawner(onStderr, tap) } });
     const live: Live = { q, input };
     this.#live = live;
     this.#state = 'running';
@@ -627,12 +643,13 @@ export class ClaudeDriver implements ClaudeSessionDriver {
         case 'task': this.events.emit('message', { id: `task:${ev.part.taskId}`, sessionId: this.sessionId, role: 'system', parts: [ev.part], ts: this.#now() }); break;
         case 'notice':
           this.#onNotice(ev.id, ev.part, ev.deferred === true);
-          // A compaction changes the window at once: ask for the new figure now, not after the next reply.
-          if (ev.part.kind === 'compact' && this.#live) this.#refreshContext(this.#live, ev.id, ev.part.preTokens);
+          // A compaction (or a clear) changes the window at once: ask for the new figure now, not after the next reply.
+          if ((ev.part.kind === 'compact' || ev.part.cleared) && this.#live) this.#refreshContext(this.#live, ev.id, ev.part.preTokens);
           break;
         case 'toolImages': this.#keepImages(ev); break;
         case 'activity': this.#compacting = ev.activity.kind === 'compacting'; this.events.emit('activity', ev.activity); break;
         case 'compacted': break;
+        case 'alive': this.events.emit('alive'); break;
         case 'delta': this.events.emit('delta', { messageId: ev.messageId, kind: ev.part, text: ev.text }); break;
         case 'init': this.#onInit(ev.info); break;
         case 'assistantError': this.events.emit('failure', { message: CLAUDE_REPORTED.words(ev.code), code: ev.code }); break;

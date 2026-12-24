@@ -2,6 +2,7 @@ import { BACKGROUND_REPLY } from '#config';
 import { useMemo } from 'react';
 import { taskEnd } from '../chat/taskEnds';
 import { buildTimeline, type TimelineItem } from '../chat/timeline';
+import { useMessageFacts } from '../chat/useMessageFacts';
 import { useIdx } from '../store/context';
 import { EMPTY_MESSAGES } from '../store/store';
 import type { ToolCall } from '../chat/timeline';
@@ -12,6 +13,13 @@ import { allCalls, chatFiles, findCall, kindOfCall, refOfCall } from './itemKind
 /** The chat's timeline as the thread builds it (the per-turn memo makes a second build cheap). */
 export function useChatTimeline(chat: string | null): TimelineItem[] {
   const messages = useIdx((s) => (chat ? s.messages[chat] ?? EMPTY_MESSAGES : EMPTY_MESSAGES));
+  const working = useIdx((s) => (chat ? s.sessions[chat]?.status === 'working' : false));
+  return useMemo(() => buildTimeline(messages, working), [messages, working]);
+}
+
+/** The same rows for a reader that never shows the agent's words (its sub-agents, their steps): not built again on every streamed token. */
+export function useChatFacts(chat: string | null): TimelineItem[] {
+  const messages = useMessageFacts(chat);
   const working = useIdx((s) => (chat ? s.sessions[chat]?.status === 'working' : false));
   return useMemo(() => buildTimeline(messages, working), [messages, working]);
 }

@@ -100,7 +100,7 @@ export function RecentChats() {
                 {/* ticket 1711: the project, its tab open or closed (a click reopens it), so the latest chats of every project read at a glance. */}
                 <span data-recent-place data-testid="recent-chat-project" className="min-w-0 truncate text-muted-foreground">{x.place}</span>
                 <span data-recent-line className="min-w-0 truncate text-muted-foreground">{step}</span>
-                <time data-recent-age className="type-caption font-mono tabular-nums text-subtle-foreground">{age}</time>
+                <time data-recent-age className="type-caption tabular-nums text-subtle-foreground">{age}</time>
               </Button>
             </li>
           );

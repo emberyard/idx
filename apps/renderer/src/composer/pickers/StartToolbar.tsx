@@ -26,7 +26,7 @@ export function StartToolbar({ onOpen, busy, openRef, testId, label }: { onOpen:
   const modelChip = useRef<HTMLButtonElement>(null);
   const fit = pickersFit(useElementWidth(row), COMPOSER_PICKERS);
   return (
-    <div ref={row} role="group" aria-label="Message options" data-composer-row data-start-toolbar className="relative mt-auto flex flex-nowrap items-center gap-1.5 px-3.5 pb-3">
+    <div ref={row} role="group" aria-label="Message options" data-composer-row data-start-toolbar className="relative mt-auto flex flex-nowrap items-center gap-1.5 px-3.5 pb-2">
       <SwitchTray scope={scope} anchorRef={modelChip} typed="" takeText={() => undefined} focusComposer={() => undefined} />
       <div data-lead className="flex shrink-0 items-center gap-1">
         <span data-slot="plus" className="contents"><DimmedChip toolbar label={COMPOSER.plusMenu} reason={K.inTerminal}><Plus /></DimmedChip></span>

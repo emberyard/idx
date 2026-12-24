@@ -1055,7 +1055,7 @@ export const ENV_CLAUDE_PATH = 'IDX_CLAUDE_PATH';
 /** Slash commands (no leading slash) that only work in the terminal UI; they trigger the pause → terminal handoff. */
 export const CLAUDE_TERMINAL_ONLY_COMMANDS: readonly string[] = [
   'login', 'logout', 'plugin', 'hooks', 'memory', 'voice', 'vim', 'theme', 'statusline', 'terminal-setup', 'ide',
-  'btw', 'add-dir', 'release-notes', 'bug', 'help', 'upgrade', 'privacy-settings', 'install-github-app',
+  'add-dir', 'release-notes', 'bug', 'help', 'upgrade', 'privacy-settings', 'install-github-app',
 ];
 /** How long `pause()` waits for a running turn to finish before closing the query. */
 export const CLAUDE_PAUSE_GRACE_MS = 5000;
@@ -3453,6 +3453,8 @@ export const CHAT_ACTIONS = {
   bringBack: { label: 'Bring back', on: ['header', 'sidebar', 'palette'] },
   /** IDX-1132: one chat, on demand, even if it has been idle. */
   summarise: { label: 'Summarise this chat', on: ['header', 'sidebar', 'palette'] },
+  /** ticket 1887: ask about this chat without adding to it or stopping the agent (words and how: config-side-question.ts). */
+  sideQuestion: { label: 'Ask a side question', shortcut: 'chat.sideQuestion', on: ['header', 'sidebar', 'palette'] },
   /** ticket 1879: the New reply mark again, until the chat is opened next. Never Needs you, no notice. */
   markUnread: { label: 'Mark unread', command: 'chat-mark-unread', on: ALL_SURFACES },
   /** Words for a dimmed action: the reason on hover and focus. */
@@ -8048,8 +8050,8 @@ export const ABOUT = {
  * nothing is blocked by a newer CLI. Bump a value only after the gate and the live harnesses pass on that release.
  */
 export const HARNESS_VERIFIED = {
-  /** IDX-1736 (16 Dec 2026): max moved to 2.1.348 with the Agent SDK 0.3.348 bump (changelogs 2.1.297..2.1.348 read; unit gate green; live suites not run in that PR). */
-  claudeCode: { min: '2.1.283', max: '2.1.348' },
+  /** IDX-1886 (23 Dec 2026): max moved to 2.1.357 with the Agent SDK 0.3.357 bump (changelogs 0.3.349..0.3.357 read; result, interrupt, /clear and retry shapes captured from the bundled CLI against a local fake API). */
+  claudeCode: { min: '2.1.283', max: '2.1.357' },
   /** Real smoke passed (1 Nov 2026, IDX-242): agy 1.4.12. Gemini CLI 0.65.0 passed the same headless prompt; `GEMINI_CLI.verified.max` stays 0.64.0 until an ACP fixture from that CLI is recorded. */
   agy: '1.4.12',
   /** Real smoke passed on these (31 Oct 2026, IDX-709): Grok 1.0.70 and cursor-agent 2026.10.22-27dcf5f. */
@@ -10227,6 +10229,8 @@ export const SHORTCUTS = [
   // IDX-1183 R3-07: the chat-column terminal has one way back at the top of that view. ⌘⇧. was free.
   { id: 'chat.back', keys: ['mod+shift+.'], label: 'Back to chat', scope: 'app' },
   // IDX-1207: the other direction: show the chat in front as its own CLI terminal (⋯ ▸ Show terminal). ⌥⌘. was free in the app and in macOS.
+  // ticket 1887: Claude Desktop opens its side chat with the same chord; free in the app.
+  { id: 'chat.sideQuestion', keys: ['mod+;'], label: 'Ask a side question', scope: 'app' },
   { id: 'chat.showTerminal', keys: ['mod+alt+.'], label: 'Show the chat as its terminal', scope: 'app' },
   // IDX-304: copies the terminal in front as plain text (whole scrollback); the Copy… button and ⌘K offer the other choices. ⌘⇧O was free in the app and is not a macOS-wide shortcut.
   { id: 'terminal.copyOutput', keys: ['mod+shift+o'], label: 'Copy the terminal output (whole scrollback)', scope: 'app', menu: 'edit', menuLabel: 'Copy Terminal Output', command: 'copy-terminal-output' },
@@ -10433,7 +10437,7 @@ export const SHORTCUT_GUIDE: Readonly<Record<ShortcutId, ShortcutGuideInfo>> = {
   'window.new': G('windows'), 'project.open': G('project', true), 'window.close': G('windows', true), 'tabs.closeAll': G('everywhere'),
   'composer.pasteScreenshot': G('chat'), 'sidebar.toggle': G('everywhere'), 'panel.toggle': G('files'), 'panel.maximize': G('files'),
   'panel.files': G('files'), 'panel.browser': G('files'), 'panel.diff': G('files'), 'panel.terminal': G('files'), 'panel.details': G('files'), 'panel.info': G('files'),
-  'chat.back': G('chat'), 'chat.showTerminal': G('chat'), 'terminal.copyOutput': G('terminal'), 'terminal.fontBigger': G('terminal'), 'terminal.fontSmaller': G('terminal'), 'terminal.fontReset': G('terminal'), 'terminal.clear': G('terminal'), 'session.copyMarkdown': G('chat'), 'drawer.toggle': G('terminal'), 'view.popOut': G('windows'), 'view.dockBack': G('windows'), 'turn.stop': G('chat', true), 'turn.stopAsk': G('chat'),
+  'chat.back': G('chat'), 'chat.sideQuestion': G('chat'), 'chat.showTerminal': G('chat'), 'terminal.copyOutput': G('terminal'), 'terminal.fontBigger': G('terminal'), 'terminal.fontSmaller': G('terminal'), 'terminal.fontReset': G('terminal'), 'terminal.clear': G('terminal'), 'session.copyMarkdown': G('chat'), 'drawer.toggle': G('terminal'), 'view.popOut': G('windows'), 'view.dockBack': G('windows'), 'turn.stop': G('chat', true), 'turn.stopAsk': G('chat'),
   'composer.focus': G('chat'), 'chat.width': G('chat'), 'folds.expandAll': G('chat'), 'folds.collapseAll': G('chat'), 'detail.cycle': G('chat'), 'transcript.quote': G('chat'), 'session.rename': G('chat'), 'session.fork': G('chat'), 'session.archive': G('chat'),
   'answer.copy': G('chat'), 'shell.runLast': G('chat'), 'session.copyTranscript': G('chat'), 'transcript.find': G('chat', true), 'transcript.jumpLatest': G('chat'), 'transcript.prevPrompt': G('chat'), 'transcript.nextPrompt': G('chat'),
   'attention.next': G('project'), 'attention.prev': G('project'), 'project.prev': G('project'), 'project.next': G('project'), 'project.quickSwitch': G('project'), 'project.recent': G('project'), 'project.recentBack': G('project'), 'session.prev': G('project'),
@@ -10696,6 +10700,11 @@ export const CHAT_PROCESSES = {
   idleStopAutomatic: -1,
   /** IDX-1821: a worker whose turn finished and that nobody wrote to stops its CLI after this long (the chat stays; a note resumes it). Not the person's idle setting. */
   workerIdleStopMs: 60_000,
+  /**
+   * IDX-1900: "is this chat busy" needs its whole history once after a start. A chat over `inlineRows` messages is read in the background, one chat at
+   * a time, `sliceRows` messages and then a `gapMs` pause, and counts as busy (never stopped) until that is done.
+   */
+  historyRead: { inlineRows: 500, sliceRows: 500, gapMs: 25 },
   /** Choices offered in Settings ▸ Diagnostics after Automatic (minutes; 0 = never). */
   idleStopMinutesChoices: [5, 10, 30, 60, 0] as readonly number[],
   idleStopMinutesMax: 24 * 60,
@@ -11032,6 +11041,7 @@ export const CHAT_STOP = {
       'phone access on': 'Phone access is on for it. Stopping replies that off; the chat is kept.',
       'in a terminal': 'It is open in a terminal. Stopping closes the terminal; the chat is kept.',
       starting: 'It is just starting. Stopping ends the start; the chat is kept.',
+      'reading its history': 'The app is still checking whether something runs in it. Stopping ends whatever does; the chat is kept.',
     } as Readonly<Record<string, string>>)[reason] ?? 'It is busy. Stopping ends what it is doing; the chat is kept.',
     confirmStop: 'Stop chat',
     confirmKeep: 'Keep going',
@@ -11125,8 +11135,8 @@ export const CHAT_OPTIONS = {
 export const CLI_FEATURES = {
   clis: ['claude', 'codex', 'gemini', 'grok', 'cursor', 'kimi', 'opencode', 'dsh', 'antigravity'] as const,
   names: { claude: 'Claude', codex: 'Codex', gemini: 'Gemini', grok: 'Grok', cursor: 'Cursor', kimi: 'Kimi', opencode: 'OpenCode', dsh: DSH_CLI.copy.provider, antigravity: 'Antigravity' } as Readonly<Record<'claude' | 'codex' | 'gemini' | 'grok' | 'cursor' | 'kimi' | 'opencode' | 'dsh' | 'antigravity', string>>,
-  controls: ['effort', 'context', 'fork', 'fastMode', 'outputStyle', 'mcp', 'phone', 'phoneTerminal'] as const,
-  claudeOnly: ['fork', 'fastMode', 'outputStyle', 'mcp', 'phone', 'phoneTerminal'] as const,
+  controls: ['effort', 'context', 'fork', 'fastMode', 'outputStyle', 'mcp', 'phone', 'phoneTerminal', 'sideQuestion'] as const,
+  claudeOnly: ['fork', 'fastMode', 'outputStyle', 'mcp', 'phone', 'phoneTerminal', 'sideQuestion'] as const,
   /** IDX-1269: Kimi added. Its driver reads the context reading from the session log after each turn (adapter-kimi kimi-usage.ts). */
   contextFrom: ['claude', 'codex', 'grok', 'opencode', 'dsh', 'kimi'] as const,
   /**
@@ -11178,6 +11188,7 @@ export const CLI_FEATURES = {
     mcp: (cli: string): string => `The MCP server list is a Claude Code feature; ${cli} chats do not have it.`,
     phone: (cli: string): string => `Phone access is a Claude Code feature; ${cli} has none.`,
     phoneTerminal: (cli: string): string => `Phone access is a Claude Code feature; ${cli} has none.`,
+    sideQuestion: (cli: string): string => `Side questions work in Claude chats only; ${cli} has none.`,
   } as const,
   /** Claude, but not for this model or chat yet. */
   fastNoModel: 'This model has no fast mode.',
@@ -11225,6 +11236,23 @@ export const CHAT_SETTINGS = {
   contextValue: (pct: number): string => `${pct}% full`,
   modelAuto: (who: string): string => `Chosen by ${who}`,
 } as const;
+
+/** IDX-1886: the divider a `/clear` leaves. The CLI starts a new conversation; what is on screen stays. */
+export const CLEARED_ROW = {
+  title: 'Conversation cleared',
+  detail: 'Claude starts fresh from here. Earlier messages stay on screen, but it no longer has them.',
+} as const;
+
+/** IDX-1886: the CLI says it could not save (`session_writes_lost`): the disk or the quota is full. */
+export const WRITES_LOST = {
+  title: (code: string, transcript: boolean): string =>
+    `${code === 'EDQUOT' ? 'Your disk quota is reached' : 'Your disk is full'}: ${transcript ? 'part of this chat was not saved' : 'Claude could not save its settings'}`,
+  detail: (transcript: boolean): string =>
+    `Free some space, then carry on. ${transcript ? 'What was written while it was full is missing from the saved chat, so a resume may not have it.' : 'A change made while it was full may be gone next time.'}`,
+} as const;
+
+/** IDX-1886: how much of a structured tool result is kept beside its text (see `KEPT_RESULTS` in the Claude adapter). */
+export const KEPT_RESULT = { rows: 20, textChars: 300 } as const;
 
 /**
  * ticket 243: the agent's own checklist. Claude's task tools (tools-reference, read 15 Oct 2026: TaskCreate / TaskGet / TaskList /
@@ -11714,6 +11742,8 @@ export const CROSS_ORG_NOTE = {
  * IDX-62: agent activity (subagents, background tasks, context, compaction, retries, limits, hook messages).
  */
 export const AGENT_ACTIVITY = {
+  /** IDX-1886: a helper's line while the API call behind it is being retried (the CLI's `subagent_retry`). */
+  retryLine: (attempt: number, max: number): string => `Retrying · attempt ${attempt} of ${max}`,
   /** SDK tool names that start a subagent (renamed Task → Agent; both are matched). */
   subagentTools: ['Agent', 'Task'],
   /** getContextUsage detail after each turn: 'summary' answers from the last response's usage, no extra API calls. */
@@ -15551,7 +15581,7 @@ export const CHAT_WIDTH = {
   legacy: { normal: 'auto', narrow: 'standard', medium: 'standard' } as Readonly<Record<string, ChatWidthId>>,
   /** Auto is Wide from this window width (real px) up. */
   autoWideFrom: 1600,
-  /** Auto: the column (gutters included) is clamp(autoMin, autoShare% of the chat region, autoMax); Wide goes up to wideMax; a paragraph keeps proseChars characters per line. */
+  /** Auto (ticket 1899): the column is one line of answer text (autoMaxLineChars); a table or code block that needs more grows right to clamp(autoMin, autoShare% of the chat region, autoMax). Wide's column is that clamp up to wideMax, with paragraphs of proseChars characters. */
   autoMin: 820,
   autoShare: 62,
   autoMax: 1200,
@@ -18073,6 +18103,13 @@ export const LABS = {
    * lists as "no flag needed". IDX-705 adds the first two: auto-park (acts on its own) and the reopen cost hint; IDX-716 Chats started elsewhere follows.
    */
   features: [
+    {
+      // ticket 1887: SIDE_QUESTION.labId (config-side-question.ts; a test keeps them equal).
+      id: 'chats.side-question', name: 'Side questions',
+      what: 'Ask about a Claude chat without adding to it or stopping the agent: the chat menu, its shortcut, or /btw in the message box.',
+      writes: 'Writes nothing to the chat or its transcript. Each question uses your Claude plan like a message.',
+      since: '0.1.103', ships: 'on', limited: { kind: 'projects' },
+    },
     {
       // ticket 1877: CALM_SCREEN.labId (config-calm-screen.ts; a test keeps them equal). A layout wave that ships On with its way back.
       id: 'ui.calm-screen', name: 'Calmer screen',

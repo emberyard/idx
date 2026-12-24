@@ -344,8 +344,10 @@ export function keyValues(input: unknown): KeyValue[] {
   });
 }
 
-/** WebSearch: the result's "Links: [{title,url}]" list, if the CLI's text carries one. */
-export function searchLinks(output: string | null): { title: string; url: string }[] {
+/** WebSearch: the pages the result's fields list (IDX-1886); a chat stored before that has the CLI's "Links: [...]" text. */
+export function searchLinks(output: string | null, data?: unknown): { title: string; url: string }[] {
+  const kept = obj(data).links;
+  if (Array.isArray(kept)) return kept.flatMap((l) => (typeof obj(l).url === 'string' ? [{ title: str(l, 'title') ?? String(obj(l).url), url: String(obj(l).url) }] : []));
   if (!output) return [];
   const m = /Links:\s*(\[[\s\S]*?\])\s*(\n|$)/.exec(output);
   if (!m) return [];

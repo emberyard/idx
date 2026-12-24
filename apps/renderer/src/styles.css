@@ -348,22 +348,9 @@ button[data-loading]:not(:has(> [data-button-label] > svg)) > [data-button-loade
   /* The sheet under the front one is not drawn. `inert` already skips it. Visibility, not the hidden attribute, so the stack still exists. */
   visibility: hidden;
 }
-/* ticket 1183 (RM-15): a selected tab is the selected overlay fill, the same one Segmented, rows and menus use (no inset underline). */
+/* Ticket 1899: a pane or terminal tab in front has one mark, the selected fill its wrapper paints (PaneTab, TerminalPanel): no bar, no second fill. */
 .idx-tab {
   position: relative;
-}
-.idx-tab[aria-selected='true'] {
-  background-color: var(--idx-overlay-selected);
-}
-/* ticket 1259 r2: the active tab's accent underline is its own square-ended 2 px bar (primary ink + accent underline, DESIGN-V3). */
-.idx-tab[aria-selected='true']::after {
-  content: '';
-  position: absolute;
-  left: calc(var(--idx-size-spacing) * 2);
-  right: calc(var(--idx-size-spacing) * 2);
-  bottom: 0;
-  height: calc(var(--idx-size-hairline) * 2);
-  background-color: var(--idx-focus);
 }
 /* The message box's bottom row never overlaps. As it narrows it drops, in this order: the hint, the effort word, the words of the mode (its icon stays, with its tooltip).
    The model's name shrinks with an ellipsis and is never hidden. */
@@ -376,12 +363,10 @@ button[data-loading]:not(:has(> [data-button-label] > svg)) > [data-button-loade
 [data-pane-body] { overflow-y: auto; }
 [data-pane-body] [data-empty-page] { padding: calc(var(--idx-size-spacing) * 4); justify-content: safe center; }
 @container (max-width: 17.5rem) { [data-pane-body] [data-empty-page] p { display: none; } }
-/* A group's tabs (drawn in its header by the view): the active one is a faint filled pill, its wrapper; no underline and no second fill. They take their own width. */
-[data-group-tabs] .idx-tab[aria-selected='true'] { background-color: transparent; }
-[data-group-tabs] .idx-tab[aria-selected='true']::after { content: none; }
+/* A group's tabs (drawn in its header by the view) take their own width. */
 [data-group-tabs] [role="tablist"] { flex: 0 1 auto; }
 @utility composer-surface {
-  /* ticket 1259 r2: the message box is its own role (raised, white in light) with the one in-page shadow. */
+  /* ticket 1259 r2: the message box is its own role (raised, white in light); a contact shadow in light, none in dark (ticket 1899). */
   background-color: var(--idx-composer);
   backdrop-filter: none;
   box-shadow: var(--idx-shadow-composer);
@@ -744,10 +729,11 @@ html[data-file-drag] .app-drag { -webkit-app-region: no-drag; }
   /* ticket 801: a wide table or code block scrolls inside this box. width max-content (and a cap wider than the prose) made the prose's
      scroll width the table's, so the answer pushed the column at 1440. The box is the prose's width; the table scrolls inside it. */
   & > [data-wide-block] {
-    /* Real-app sweep 21 Nov: a centred breakout pushed tables LEFT of the reading edge and past the message box. A wide block now keeps the
-       prose's left edge and may grow right only to the message box's right edge (the reading column, `--chat-measure`); past that it
-       scrolls inside its own box, with the edge fade. */
-    --wide-w: max(100%, min(var(--chat-measure), 100cqw - 2 * var(--idx-size-gutter)));
+    /* Ticket 1899: text, code, tables and the message box share one column (`--chat-measure`). A block keeps the text's left edge and grows right
+       only when its content needs it: up to `--chat-block`, never past the chat's right margin or under the summary card (`--card-room` is what the
+       card takes at the right, `--card-pad` how far the column moved over for it; both 0 without a card). Past that it scrolls in its own box, with the edge fade. */
+    --wide-w: max(100%, min(var(--chat-block, var(--chat-measure)), 100cqw - 2 * var(--idx-size-gutter),
+      50cqw + (var(--chat-measure) + var(--card-pad, 0px)) / 2 - var(--card-room, 0px) - var(--idx-size-gutter)));
     /* max-content, not fit-content: fit-content stops at the column, so a table wrapped its cells while the breakout room sat empty. */
     width: max-content;
     min-width: 100%;
@@ -756,20 +742,21 @@ html[data-file-drag] .app-drag { -webkit-app-region: no-drag; }
   /* A table is only as wide as its content (it may be narrower than the column). */
   & > [data-table] { width: max-content; }
   & > [data-table][data-wide-block] { min-width: 0; }
-  /* ticket 926: sentences stop at a readable line; code, tables and cards keep the whole reading column. */
+  /* ticket 926: sentences stop at a readable line. In Auto that line IS the column (ticket 1899). */
   & > p, & > ul, & > ol, & > blockquote, & > h1, & > h2, & > h3, & > h4, & > h5, & > h6 { max-width: min(var(--chat-prose, var(--idx-size-prose-measure)), var(--chat-measure)); }
-  /* ticket 1173: answers read at `read` (15/24) at every width, the size of the message box. Headings step down h1 20 > h2 17 > h3 15 (semibold) > h4 15 (medium),
-     all below the 22 page title, so a heading is a heading and not body text with a heavier weight. Sizes come from the `md-*` type roles in packages/tokens. */
-  & h1 { font-size: var(--idx-text-md-h1); line-height: var(--idx-leading-md-h1); font-weight: 600; }
-  /* ticket 1183 r3: markdown H2 is 15/600 (the reading size), not the 17 section title. Bold is 600, never 700. */
-  & h2 { font-size: var(--idx-text-read); line-height: var(--idx-leading-read); font-weight: 600; }
+  /* Ticket 1899 (this reverses ticket 1183 r3, where h2 and h3 were body text in bold): headings step by size on 16 px text, h1 22/30, h2 19/26, h3 17/24,
+     h4 16/24, all 600. `--read-step` is how far this window's answer text is above its 16 px base (0, 1 or 2 px), so a heading keeps its lead on a large window.
+     Sizes come from the `md-*` type roles in packages/tokens. Bold is 600, never 700. */
+  --read-step: calc(var(--idx-text-read) - var(--idx-text-prose));
+  & h1 { font-size: calc(var(--idx-text-md-h1) + var(--read-step)); line-height: calc(var(--idx-leading-md-h1) + var(--read-step)); font-weight: 600; }
+  & h2 { font-size: calc(var(--idx-text-md-h2) + var(--read-step)); line-height: calc(var(--idx-leading-md-h2) + var(--read-step)); font-weight: 600; }
   & strong, & b { font-weight: 600; }
-  & h3 { font-size: var(--idx-text-read); line-height: var(--idx-leading-read); font-weight: 600; }
-  & h4, & h5, & h6 { font-size: var(--idx-text-read); line-height: var(--idx-leading-read); font-weight: 500; }
-  /* A heading takes room above (it opens a new part) and sits close to what it introduces. */
-  & > * + h1, & > * + h2 { margin-top: 1.5em; }
-  & > * + h3, & > * + h4, & > * + h5, & > * + h6 { margin-top: 1.1em; }
-  & > :is(h1, h2, h3, h4, h5, h6) + * { margin-top: 0.4em; }
+  & h3 { font-size: calc(var(--idx-text-md-h3) + var(--read-step)); line-height: calc(var(--idx-leading-md-h3) + var(--read-step)); font-weight: 600; }
+  & h4, & h5, & h6 { font-size: var(--idx-text-read); line-height: var(--idx-leading-read); font-weight: 600; }
+  /* A heading takes room above (it opens a new part) and sits close to what it introduces: 24 or 20 above, 8 below. */
+  & > * + h1, & > * + h2 { margin-top: calc(var(--idx-size-spacing) * 6); }
+  & > * + h3, & > * + h4, & > * + h5, & > * + h6 { margin-top: calc(var(--idx-size-spacing) * 5); }
+  & > :is(h1, h2, h3, h4, h5, h6) + * { margin-top: calc(var(--idx-size-spacing) * 2); }
   & a { overflow-wrap: anywhere; }
   & ul, & ol { margin: 0; list-style: disc; padding-left: 1.5em; }
   /* ticket 1177 T12: a list after a paragraph keeps the prose gap (the reset above had zeroed it). */
@@ -779,13 +766,13 @@ html[data-file-drag] .app-drag { -webkit-app-region: no-drag; }
   /* ticket 926: a numbered list nested in a numbered list counts a, b, c, then i, ii, iii, so its depth reads at a glance. */
   & ol ol { list-style: lower-alpha; }
   & ol ol ol { list-style: lower-roman; }
-  /* Measured 21 Nov: list items sat loose against the reference; half a step between items, a full step between nested levels. */
-  & li + li { margin-top: calc(var(--idx-size-spacing) / 2); }
+  /* One step (4 px) between items and between nested levels. */
+  & li + li { margin-top: var(--idx-size-spacing); }
   & li > ul, & li > ol { margin-top: var(--idx-size-spacing); }
   & .contains-task-list { list-style: none; padding-left: 0.15em; }
   & .task-list-item { list-style: none; }
   & .task-list-item input { margin-inline-end: 0.4em; accent-color: var(--idx-primary); }
-  & blockquote { margin: 0; border-left: calc(var(--idx-size-focus-ring) * 1.5) solid var(--idx-field-border); padding-left: 0.9em; color: var(--idx-muted-foreground); }
+  & blockquote { margin: 0; border-left: calc(var(--idx-size-hairline) * 2) solid var(--idx-field-border); padding-left: 0.9em; }
   & blockquote p { margin: 0; }
   /* ticket 222 / ticket 801: a wide table scrolls; the first column stays put; rows alternate so cells stay readable. */
   & table { border-collapse: separate; border-spacing: 0; width: auto; min-width: 0; font-size: var(--idx-text-ui); line-height: var(--idx-leading-ui); font-variant-numeric: tabular-nums; }
@@ -830,18 +817,15 @@ html[data-file-drag] .app-drag { -webkit-app-region: no-drag; }
 
 /* ticket 962: the message box is an opaque card. An approval is a normal card with a side rail. */
 .composer-surface {
-  /* ticket 1259 (design v3 + foundations r2): the message box is the one raised thing at the foot of the chat: radius xl (16), its own
-     `composer` fill (raised in dark, white in light), one hairline (on the utility) and the one in-page shadow (`shadow-composer`). */
-  /* Soft: radius 26 on New chat, 24 in a chat; the lifted fill, the faint hairline and one soft shadow, so the box reads as part of the background. */
-  border-radius: calc(var(--idx-size-spacing) * 6.5);
+  /* Ticket 1899: ONE message box on New chat, in a chat and on every start card, so nothing changes size on the first send: radius xl (16), its own
+     `composer` fill (raised in dark, white in light), one hairline (on the utility), 16 above the text, 8 under the row, Send 36. About 86 px with one line. */
+  border-radius: var(--idx-radius-xl);
   background-color: var(--idx-composer);
   backdrop-filter: none;
   box-shadow: var(--idx-shadow-composer);
 }
-.composer-surface[data-in-chat] { border-radius: calc(var(--idx-size-spacing) * 6); }
-/* Typed text and placeholder: 17/26 on New chat, 16/26 in a chat. */
-.composer-surface textarea { font-size: calc(var(--idx-size-spacing) * 4.25); line-height: calc(var(--idx-size-spacing) * 6.5); }
-.composer-surface[data-in-chat] textarea { font-size: calc(var(--idx-size-spacing) * 4); padding-top: calc(var(--idx-size-spacing) * 4); padding-inline-start: calc(var(--idx-size-spacing) * 5.5); min-height: calc(var(--idx-size-spacing) * 12.5); }
+/* Typed text and placeholder: 16/26. One line is 42 tall with the 16 above it. */
+.composer-surface textarea { font-size: calc(var(--idx-size-spacing) * 4); line-height: calc(var(--idx-size-spacing) * 6.5); padding-top: calc(var(--idx-size-spacing) * 4); padding-inline-start: calc(var(--idx-size-spacing) * 5.5); min-height: calc(var(--idx-size-spacing) * 10.5); }
 /* Selectors under the field are words, not chips. The chevron stays at 60% (10 px), including at rest. */
 [data-pickers] {
   gap: calc(var(--idx-size-spacing) * 3);
@@ -872,10 +856,10 @@ button[data-picker] .lucide-chevron-down {
 }
 /* ticket 1259: Send is a round button. With something to send it is the one primary action (solid ink fill); empty, it is a quiet disc that says "nothing yet". */
 .composer-surface [data-send], .composer-surface [data-stop] {
-  /* A true circle, never stretched by the row: 40 on New chat, 36 in a chat (fixed width and height, flex none). */
-  width: calc(var(--idx-size-spacing) * 10);
-  height: calc(var(--idx-size-spacing) * 10);
-  min-width: calc(var(--idx-size-spacing) * 10);
+  /* A true circle, never stretched by the row: 36 everywhere (fixed width and height, flex none). */
+  width: calc(var(--idx-size-spacing) * 9);
+  height: calc(var(--idx-size-spacing) * 9);
+  min-width: calc(var(--idx-size-spacing) * 9);
   flex: none;
   border-radius: var(--idx-radius-full);
   border: 0;
@@ -884,7 +868,6 @@ button[data-picker] .lucide-chevron-down {
   margin-inline-start: var(--idx-size-spacing);
 }
 /* Empty: white at 13%, the arrow in secondary ink. With text: primary ink, a dark arrow. Stop: primary ink with a dark rounded square. */
-.composer-surface[data-in-chat] [data-send], .composer-surface[data-in-chat] [data-stop] { width: calc(var(--idx-size-spacing) * 9); height: calc(var(--idx-size-spacing) * 9); min-width: calc(var(--idx-size-spacing) * 9); }
 .composer-surface [data-send] { background-color: var(--idx-overlay-selected); color: var(--idx-muted-foreground); opacity: 1; }
 .composer-surface [data-send][data-ready], .composer-surface [data-stop] { background-color: var(--idx-foreground); color: var(--idx-background); }
 .composer-surface [data-send][data-ready]:hover, .composer-surface [data-stop]:hover { background-color: var(--idx-foreground); opacity: 0.88; }
@@ -965,8 +948,7 @@ button[data-picker] .lucide-chevron-down {
   outline-offset: var(--idx-size-focus-offset);
 }
 .bg-sidebar-row-active { box-shadow: none; border-radius: var(--idx-radius-md); background-color: var(--idx-overlay-hover); }
-[data-recent-chat] { border-radius: calc(var(--idx-size-spacing) * 2.5); }
-[data-bubble] { background-color: var(--idx-overlay-hover); border-radius: calc(var(--idx-size-spacing) * 5); padding: calc(var(--idx-size-spacing) * 2.5) calc(var(--idx-size-spacing) * 4); }
+[data-recent-chat] { border-radius: var(--idx-radius-md); }
 nav[aria-label='Sidebar'] { padding-top: 0.5rem; }
 [data-settings-layout] { padding-top: 1.5rem; }
 /* ticket 1161 / ticket 1173: everything small in the transcript (steps, cards, notices, times) reads as meta, so the transcript keeps its quiet steps. The one other
@@ -996,11 +978,8 @@ nav[aria-label='Sidebar'] { padding-top: 0.5rem; }
 /* ticket 1259 round 2: with the board under it (what needs you, what runs, what finished) the greeting and box sit higher, at about a fifth of
    the height, so the board starts inside the first screen; the page scrolls when the board is taller than the window. */
 [data-new-chat-page][data-placement='center'] { overflow-y: auto; scrollbar-gutter: stable; }
-/* design v4 (home): the greeting is left-aligned with the box. */
-[data-new-chat-page][data-placement='center'] [data-new-chat-heading] { text-align: left; padding-inline-start: calc(var(--idx-size-gutter) + var(--idx-size-spacing) * 6); font-size: calc(var(--idx-size-spacing) * 7.5); line-height: calc(var(--idx-size-spacing) * 9.5); font-weight: 500; letter-spacing: -0.025em; }
-/* v5 (home): the greeting, the box and the Recent list share one column: clamp(860, 62% of the chat region, 1100), never past the region less 24 px each side (the box, its strip and the list line up). */
-[data-new-chat-page][data-placement='center'] > *,
-[data-new-chat-page][data-placement='center'] [data-home-board] { --chat-measure: calc(min(clamp(calc(var(--idx-size-spacing) * 215), 62cqw, calc(var(--idx-size-spacing) * 275)), 100cqw - var(--idx-size-spacing) * 12) - 2 * var(--idx-size-gutter)); }
+/* Ticket 1899: the greeting, the box and the Recent list stand in the chat's own column, so the first send moves the box down and nowhere else. The greeting starts at the box's left edge. */
+[data-new-chat-page][data-placement='center'] [data-new-chat-heading] { text-align: left; padding-inline-start: var(--idx-size-gutter); font-size: var(--idx-text-title-page); line-height: var(--idx-leading-title-page); font-weight: 500; }
 /* ticket 1162: the "In:" row sits directly above the box; the gap from the top belongs to it. */
 /* ticket 1183: the heading and the In row now sit inside `[data-new-chat-intro]` (ticket 1177), so it is the intro block that goes first, in DOM order with the box
    and the one-time offer under it: heading, In row, box, offer. (The old rule matched the children, which are no longer flex items, and left the box above its heading.) */
@@ -1094,6 +1073,11 @@ nav[aria-label='Sidebar'] { padding-top: 0.5rem; }
   --idx-sidebar-muted-foreground: var(--idx-muted-selected); --idx-sidebar-subtle-foreground: var(--idx-muted-selected);
 }
 
+/* Ticket 1899: on a selected fill that carries none of those attributes, and on a chip inside your message, the third ink steps up to the second (the third would be 4.05 to 4.2:1 there). */
+:is(.bg-overlay-selected, [data-active], [data-bubble]):not([data-selected="true"], [data-highlighted], [aria-selected="true"]) {
+  --idx-subtle-foreground: var(--idx-muted-foreground);
+}
+
 /* Answer tables: no outer box; rows on the quiet separator; headers in secondary ink. */
 .prose-idx [data-table] :is(tr, th, td) { border-color: var(--idx-separator); }
 .prose-idx [data-table] th { color: var(--idx-muted-foreground); font-weight: 500; }
@@ -1113,27 +1097,21 @@ nav[aria-label='Sidebar'] { padding-top: 0.5rem; }
 [data-row-mark] [data-kit="status-glyph"] svg { width: var(--idx-size-icon-sm); height: var(--idx-size-icon-sm); }
 [data-chat-row]:has([data-kit="status-glyph"][data-variant="attn"]) [data-row-title] { font-weight: 600; }
 
-/* Figures in mono, tabular: ages, limits, counts in rows and in Details. */
-:is([data-age], [data-row-age] time, [data-testid="chat-info"] dd) {
-  font-family: var(--idx-font-mono); font-size: 0.92em; font-variant-numeric: tabular-nums; letter-spacing: -0.01em;
-}
+/* Figures line up (ages, limits, counts in rows and in Details). They are interface text: mono is for code, paths and ids (ticket 1899). */
+:is([data-age], [data-row-age] time, [data-testid="chat-info"] dd) { font-variant-numeric: tabular-nums; }
 /* Process lines are lines, not bars. */
 [data-testid="background-work"] { background: transparent; border-color: transparent; }
 
 
 /*
  * v5: the chat thread, the message box and Details.
- * Answer tables: the reading column's full width, no outer box, a 10% rule under the header row, 6% rules between rows, figures in mono.
+ * Answer tables: as wide as their content, no outer box, a rule under the header row, 6% rules between rows, figures right-aligned in the text's own ink and font.
  */
-.prose-idx > [data-table] { width: 100%; max-width: 100%; }
-.prose-idx [data-table] table { width: 100%; }
 .prose-idx [data-table] :is(th, td) {
   border-bottom: var(--idx-size-hairline) solid var(--idx-separator);
   padding: calc(var(--idx-size-spacing) * 1.75) calc(var(--idx-size-spacing) * 3) calc(var(--idx-size-spacing) * 1.75) 0;
 }
 .prose-idx [data-table] th { color: var(--idx-subtle-foreground); font-weight: 500; border-bottom-color: var(--idx-border); padding-block: calc(var(--idx-size-spacing) * 1.5); }
-.prose-idx [data-table] td.num { text-align: start; font-family: var(--idx-font-mono); font-size: var(--idx-text-code-inline); color: var(--idx-muted-foreground); }
-.prose-idx [data-table] th.num { text-align: start; }
 /* The message box: one row of controls inside it. The agent's mark and model read as one chip; the mode and the place are words. */
 [data-composer-row] [data-pickers] { gap: calc(var(--idx-size-spacing) * 1.5); }
 [data-composer-row] button[data-picker] { padding-inline: calc(var(--idx-size-spacing) * 2.5); border-radius: var(--idx-radius-md); }

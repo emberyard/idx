@@ -4,16 +4,16 @@ import { plainSendFailure, plainStop } from '../lib/plainError';
 import { useEffect, useMemo, useState } from 'react';
 import { cn } from '../lib/cn';
 import { useActions, useIdx } from '../store/context';
-import { EMPTY_MESSAGES } from '../store/store';
 import { NO_OUTGOING, type Outgoing, splitStale, visibleOutgoing } from '../store/outgoing';
 import { Button, Tooltip } from '../ui';
 import { BubbleAttachments } from './BubbleAttachments';
 import { SentText } from './SentText';
+import { useMessageFacts } from './useMessageFacts';
 
 /** Ticket 1659: the copies still worth showing, split into old failures (folded above the last turn) and the rest (at the bottom). */
 function useOutgoingSplit(outKey: string, sessionId: string | null) {
   const list = useIdx((s) => s.outgoing[outKey] ?? NO_OUTGOING);
-  const messages = useIdx((s) => (sessionId ? s.messages[sessionId] ?? EMPTY_MESSAGES : EMPTY_MESSAGES));
+  const messages = useMessageFacts(sessionId);
   return useMemo(() => {
     const shown = visibleOutgoing(list, messages);
     // Ticket 777: several copies can be waiting. One Retry, on the oldest, sends them in order.
@@ -70,7 +70,7 @@ function OutgoingBubble({ outKey, out, retry }: { outKey: string; out: Outgoing;
   return (
     <div data-outgoing={out.state} data-outgoing-id={out.id} className="flex items-center justify-end [[data-user-row]+&]:-mt-3 animate-message-in">
       <div className="flex min-w-0 max-w-bubble-max flex-col items-end gap-1">
-        <div data-bubble data-testid="user-message" className={cn('relative flex min-w-0 max-w-full flex-col gap-2 break-words text-pretty rounded-xl bg-message px-3.5 py-2.5 text-read', failed && 'border border-error')}>
+        <div data-bubble data-testid="user-message" className={cn('relative flex min-w-0 max-w-full flex-col gap-2 break-words text-pretty rounded-xl bg-message px-4 py-2.5 text-read', failed && 'border border-error')}>
           <BubbleAttachments paths={images} />
           <SentText text={out.text} />
         </div>

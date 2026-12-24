@@ -101,7 +101,7 @@ function FixConfirm({ sessionId, fixSends }: { sessionId: string; fixSends: numb
 export function ReportFold({ text, error, open }: { text: string | null; error?: string | null; open?: boolean }) {
   return (
     <Fold data-testid="report-fold" defaultOpen={open} label={C.whatAgentGets} className="type-meta" headerClassName="type-meta text-muted-foreground hover:text-foreground">
-      {error ? <p role="alert" className="mt-1 text-error-foreground">{error}</p> : <pre data-testid="report-text" className="mt-1 max-h-60 overflow-auto whitespace-pre-wrap rounded-md bg-well px-3 py-2 type-code text-well-foreground">{text ?? ''}</pre>}
+      {error ? <p role="alert" className="mt-1 text-error-foreground">{error}</p> : <pre data-testid="report-text" className="mt-1 max-h-60 overflow-auto whitespace-pre-wrap rounded-md border border-well-border bg-well px-3 py-2 type-code text-well-foreground">{text ?? ''}</pre>}
     </Fold>
   );
 }
@@ -114,7 +114,7 @@ export function WhatAgentGets({ sessionId }: { sessionId: string }) {
   return (
     <div data-testid="report-lazy" className="type-meta">
       <FoldToggle open={open} onToggle={() => setOpen((v) => !v)} className="text-muted-foreground hover:text-foreground">{C.whatAgentGets}</FoldToggle>
-      {open ? <pre data-testid="report-text" className="mt-1 max-h-60 overflow-auto whitespace-pre-wrap rounded-md bg-well px-3 py-2 type-code text-well-foreground">{report.data?.text ?? report.error ?? '…'}</pre> : null}
+      {open ? <pre data-testid="report-text" className="mt-1 max-h-60 overflow-auto whitespace-pre-wrap rounded-md border border-well-border bg-well px-3 py-2 type-code text-well-foreground">{report.data?.text ?? report.error ?? '…'}</pre> : null}
     </div>
   );
 }
@@ -123,7 +123,7 @@ function RerunConfirm({ sessionId, runIds }: { sessionId: string; runIds: string
   const client = useClient();
   return (
     <ShipConfirm id={`rerun:${sessionId}`} sessionId={sessionId} action="rerun-checks" headline={SHIP_UI.rerunHead} consequence={C.rerun.cost} label={C.card.rerunFailed}
-      detail={<pre data-testid="rerun-commands" className="overflow-x-auto whitespace-pre-wrap rounded-md bg-well px-3 py-2 type-code text-well-foreground">{(runIds.length > 0 ? runIds : ['<id>']).map((id) => C.rerun.confirm(id)).join('\n')}</pre>}
+      detail={<pre data-testid="rerun-commands" className="overflow-x-auto whitespace-pre-wrap rounded-md border border-well-border bg-well px-3 py-2 type-code text-well-foreground">{(runIds.length > 0 ? runIds : ['<id>']).map((id) => C.rerun.confirm(id)).join('\n')}</pre>}
       onConfirm={() => client.call('pr.rerunFailed', { sessionId })} onNotNow={() => closeSheet(sessionId)} onDone={() => { closeSheet(sessionId); refreshShip(sessionId); }} describeError={errorMessage} />
   );
 }

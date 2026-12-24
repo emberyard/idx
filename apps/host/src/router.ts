@@ -822,6 +822,9 @@ export function registerCoreHandlers(
   server.handle('session.setPhoneAccess', (p) => s.sessions.setPhoneAccess(p.id, p.enabled));
   server.handle('session.phoneState', (p) => s.sessions.phoneState(p.id));
   server.handle('session.measured', (p) => s.sessions.measured(p.id));
+  // ticket 1887: a side question never touches the chat.
+  server.handle('session.sideAsk', (p) => s.sessions.side.ask(p));
+  server.handle('session.sideCancel', (p) => s.sessions.side.cancel(p.id, p.requestId));
   server.handle('session.recap', (p) => s.sessions.recap(p.id));
   // IDX-674 P0: the phone's result card and catch-up list (stored rows only, rules only).
   server.handle('session.result', (p) => s.sessions.result(p.id, { detail: p.detail === true }));
