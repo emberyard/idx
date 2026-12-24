@@ -153,6 +153,7 @@ export function presentTool(t: AcpToolCall): { name: string; input: Record<strin
   if (name === 'Write' && diff) input.content = diff.newText
   if (name === 'Edit' && diff) { input.old_string = diff.oldText ?? ''; input.new_string = diff.newText }
   if (t.kind !== undefined) input.kind = t.kind
+  if (t.kind === 'move' && t.locations) input.paths = t.locations.map((l) => l.path) // source first: a move out of the chat folder reads as a delete
   if (t.rawInput !== undefined) input.raw = t.rawInput
   return { name, input }
 }

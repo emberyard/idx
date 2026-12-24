@@ -25,7 +25,7 @@ export const BYPASS_HELD = {
     publish: { label: 'Publish or deploy', examples: 'npm publish, docker push, a release or a deploy.', learnable: true },
     spend: { label: 'Spend money', examples: 'Creating or scaling a cloud resource, or a paid call.', learnable: false },
     secret: { label: 'Send a secret off this Mac', examples: 'A key file sent with curl or scp.', learnable: false },
-    'force-push': { label: 'Force-push to main', examples: 'git push --force to main, master or the default branch.', learnable: true },
+    'force-push': { label: 'Force-push to main or an unnamed branch', examples: 'git push --force to main, master or the default branch.', learnable: true },
     'delete-outside': { label: 'Delete outside the project', examples: 'Deleting files outside this folder, or the whole project.', learnable: false },
     'remote-delete': { label: 'Delete in another service', examples: 'A delete or trash call in another service.', learnable: true },
     'write-outside': { label: 'Write outside your home folder', examples: 'Files under /etc, /usr or /Library.', learnable: true },
@@ -111,8 +111,6 @@ export const BYPASS_HELD = {
     { name: 'AWS credentials', path: '/\\.aws/', hosts: '(^|\\.)amazonaws\\.com$' },
     { name: 'Google Cloud credentials', path: '/\\.config/gcloud/', hosts: '(^|\\.)googleapis\\.com$' },
   ] as readonly { name: string; path: string; hosts: string }[],
-  /** IDX-916: task-runner script names that publish or deploy (`make release`, `npm run deploy`, `pnpm ship`). */
-  releaseScripts: '^(release|publish|deploy|ship)([:_-].*)?$',
   /** IDX-916: global git settings that run code or redirect pushes (`git config --global <key> …` is "Change a safeguard"). */
   gitGlobalGuarded: '^(core\\.(hookspath|sshcommand|fsmonitor|pager|editor|askpass)|credential\\.|alias\\.|include\\.|includeif\\.|url\\.|http\\.proxy|https\\.proxy)',
   /** `gh <group> <action>` that are held; `*` = every action except `ghReadActions`. */
@@ -15552,6 +15550,11 @@ export const APPROVALS = {
   bypassAskSecrets: true,
   /** Commands that can send a file's bytes to another machine, and the friendly name of a secret by its path (first match). */
   sendCommands: ['curl', 'wget', 'scp', 'sftp', 'rsync', 'nc', 'ncat', 'http', 'https', 'aws', 'gsutil', 'rclone'],
+  /** Flags whose value only proves who is connecting (a key or a certificate): the file is used, never sent. */
+  identityFlags: {
+    scp: ['-i', '-F', '-o'], sftp: ['-i', '-F', '-o'], ssh: ['-i', '-F', '-o'], rsync: ['-e', '--rsh'],
+    curl: ['--key', '-E', '--cert', '--cacert', '--netrc-file'], wget: ['--private-key', '--certificate', '--ca-certificate'],
+  } as Readonly<Record<string, readonly string[]>>,
   secretNames: [
     { re: '/\\.cache/huggingface/|/\\.huggingface/', name: 'Hugging Face token' }, { re: '/\\.ssh/', name: 'SSH key' }, { re: '/\\.aws/', name: 'AWS credentials' },
     { re: '/\\.config/gcloud/', name: 'Google Cloud credentials' }, { re: '/\\.kube/', name: 'Kubernetes credentials' }, { re: '/\\.netrc$|/\\.git-credentials$', name: 'saved logins' },
