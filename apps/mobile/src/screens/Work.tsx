@@ -72,7 +72,7 @@ type SwipeAction = { word: string; run: () => void };
 /**
  * A row that moves sideways. Right and left each take an action (or none). The words only show while the row is moving; a tick marks the moment the
  * action is within reach and another confirms it. The action decides what is safe: a swipe here never sends an allow by itself (see `needsSwipeRight`).
- * VoiceOver cannot swipe a row: the same actions are custom actions on it (swipe up or down, then double-tap).
+ * VoiceOver cannot swipe a row: the row's menu has the same actions, and each entry is a custom action on it.
  */
 function Swipe({ right, left, children }: { right?: SwipeAction | undefined; left?: SwipeAction | undefined; children: React.ReactNode }) {
   const settle = (v: Animated.Value) => Animated.spring(v, { toValue: 0, useNativeDriver: true, bounciness: 0, speed: SWIPE_SPEED }).start();
@@ -115,9 +115,7 @@ function Swipe({ right, left, children }: { right?: SwipeAction | undefined; lef
         </Animated.View>
       ) : null}
       {/* The moving layer paints the page, so the words underneath only show once it has moved. */}
-      <Animated.View style={{ transform: [{ translateX: x }], backgroundColor: c.background }} {...pan.panHandlers} testID="swipe-row"
-        accessibilityActions={[...(right ? [{ name: 'swipe-right', label: right.word }] : []), ...(left ? [{ name: 'swipe-left', label: left.word }] : [])]}
-        onAccessibilityAction={(e) => { if (e.nativeEvent.actionName === 'swipe-right') onRight.current?.run(); else if (e.nativeEvent.actionName === 'swipe-left') onLeft.current?.run(); }}>{children}</Animated.View>
+      <Animated.View style={{ transform: [{ translateX: x }], backgroundColor: c.background }} {...pan.panHandlers} testID="swipe-row">{children}</Animated.View>
     </View>
   );
 }
@@ -213,11 +211,13 @@ const NeedRow = memo(function NeedRow({ id, kind, since, summary, why, place, on
   const answers = error || p !== undefined || kind === 'permission' || kind === 'question';
   const open = () => { if (answers) openAnswer(id); else openChat(id); };
   const reading = online && !p && kind === 'permission';
+  /** A plain tool request may be denied from the list; a question or a plan is answered on its sheet. */
+  const deniable = online && !error && needsSwipeLeft(p) === 'deny' ? p : undefined;
   const word = question ? B.answer : error || !answers ? ND.open : B.review;
   const menu: MenuItem[] = [
     { id: 'open', title: V.openChat, icon: 'open', onPress: () => openChat(id) },
     { id: 'last', title: PW.bar.later, icon: 'later', onPress: () => putLast(id, since) },
-    ...(online && p && !error && needsSwipeLeft(p) === 'deny' ? [{ id: 'deny-note', title: APPROVAL_FLOW.copy.denyNote, icon: 'close' as const, onPress: () => act.denyNote(id, p) }] : []),
+    ...(deniable ? [{ id: 'deny', title: B.deny, icon: 'close' as const, onPress: () => act.deny(id, deniable) }, { id: 'deny-note', title: APPROVAL_FLOW.copy.denyNote, icon: 'close' as const, onPress: () => act.denyNote(id, deniable) }] : []),
   ];
   const line = command ? (
     <View>
@@ -232,7 +232,7 @@ const NeedRow = memo(function NeedRow({ id, kind, since, summary, why, place, on
     : allow && p ? <Button variant="primary" label={B.allow} disabled={!online} onPress={() => act.allow(id, p, step)} testID={`row-allow-${id}`} style={st.action} accessibilityLabel={`${B.allow}: ${what}`} />
       : reading ? undefined : <Button label={word} onPress={open} testID={`row-open-${id}`} style={st.action} accessibilityLabel={`${word}: ${title}`} />;
   return (
-    <Swipe right={{ word: PW.bar.later, run: () => putLast(id, since) }} left={online && p && !error && needsSwipeLeft(p) !== null ? { word: B.deny, run: () => act.deny(id, p) } : undefined}>
+    <Swipe right={{ word: PW.bar.later, run: () => putLast(id, since) }} left={deniable ? { word: B.deny, run: () => act.deny(id, deniable) } : undefined}>
       <Row testID={`needs-${id}`} kind={session.kind} title={title} detailFirst detail={what.replace(/\s+/g, ' ')} detailTone={error ? 'error' : 'needs'} eyebrow={place} age={ago(since)} line={line} trailing={trailing} onPress={open} menu={menu} accessibilityLabel={[title, what, command, place, ago(since)].filter(Boolean).join(', ')} />
     </Swipe>
   );
