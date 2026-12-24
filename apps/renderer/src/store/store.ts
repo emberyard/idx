@@ -242,6 +242,8 @@ export interface IdxState {
   composerAttach: { paths: string[]; skipped?: number; nonce: number } | null;
   /** A message to bring into view and highlight (⌘K message hit); `nonce` makes a repeat count. */
   transcriptTarget: { sessionId: string; messageId: string; nonce: number; term?: string } | null;
+  /** ticket 1933: the chat the person was in when a search result took them to another one. */
+  revealedFrom: { from: string; to: string } | null;
   /** Dev-server URL last printed in each project's terminals (audit Later); `dismissed` until a different URL shows up. */
   /** Sessions archived in the UI whose host call waits out the Undo window; hidden from the sidebar. */
   pendingArchive: Record<string, true>;
@@ -386,6 +388,7 @@ export function createIdxStore(windowId: string, init: Partial<IdxState> = {}): 
     liveKnown: false,
     composerAttach: null,
     transcriptTarget: null,
+    revealedFrom: null,
     pendingArchive: {},
     sending: {},
     outgoing: {},
