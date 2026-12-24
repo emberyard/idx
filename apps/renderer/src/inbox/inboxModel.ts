@@ -174,6 +174,21 @@ export function quietMs(lastSignalAt: number | undefined, now: number): number |
   return q >= HOME_PAGE.quietAfterMs ? q : null;
 }
 
+const hasQueued = new WeakMap<readonly unknown[], boolean>();
+/**
+ * ticket 1960: the chats with a message waiting to go, sorted. Each list is looked through once, so a streamed word in one chat
+ * does not rescan the others (select it with `useShallow`).
+ */
+export function queuedChatIds(messages: Readonly<Record<string, readonly { queued?: boolean | undefined; paused?: boolean | undefined }[]>>): string[] {
+  const ids: string[] = [];
+  for (const [id, list] of Object.entries(messages)) {
+    let has = hasQueued.get(list);
+    if (has === undefined) { has = list.some((m) => m.queued === true && m.paused !== true); hasQueued.set(list, has); }
+    if (has) ids.push(id);
+  }
+  return ids.sort();
+}
+
 /* ── done today ─────────────────────────────────────────────────────────────────────────────────────────────── */
 
 export interface DoneRow { result: ChatResult; session: Session; projectId: string; unread: boolean }
