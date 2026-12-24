@@ -1,4 +1,6 @@
 import { useSaidAbove } from '../work/columnOn';
+import { useStandsIn } from '../work/standing';
+import { useCalmScreen } from '../store/calmScreen';
 import { ActionLine } from './ActionLine';
 import { useNeedsYouWaiting } from '../store/attention';
 import { useWaitingChats } from '../store/useWaiting';
@@ -93,9 +95,11 @@ function ChatRowView({ row, active, now, onOpen, duplicate, reorder }: { row: Ch
   const wait = useNeedsYouWaiting(row.session?.id ?? '');
   const saidAbove = useSaidAbove(); // ticket 1903: Needs you at the top of the work column says it
   const actionLine = wait !== undefined && row.session !== undefined && !saidAbove;
+  const group = useStandsIn(useCalmScreen() ? row.session?.id : undefined); // ticket 1903: its row stands in a work group above (see SessionRow)
+  const mark = group === undefined ? rowMark : null;
   return (
     <li data-menu-open={menuOpen || undefined} data-quick-chat={row.project.id} className={cn('group relative flex items-start rounded-md', DROP_LINE)} {...target}>
-      <Row variant="list" size="md" selected={active} trailingOnHover={false} trailingOverlay oneBox={actionLine} className="w-full"
+      <Row variant="list" size="md" selected={active && (group === undefined || group === 'working')} trailingOnHover={false} trailingOverlay oneBox={actionLine} className="w-full"
         editor={renaming ? (
           <InlineEdit value={title} label="Rename chat" className="w-full" onDone={(next) => {
             setRenaming(false);
@@ -113,12 +117,12 @@ function ChatRowView({ row, active, now, onOpen, duplicate, reorder }: { row: Ch
             {secondary ? <span data-chat-secondary data-reveal-in className="min-w-0 max-w-32 truncate">{secondary}</span> : null}
             {/* ticket 1757: the same two right columns as every row: the one quiet mark in R2, the time in R1 (the menu takes R1 on hover). */}
             <RowEnd r1Replaced dropEmptyR2
-              r2={rowMark && !(actionLine && (rowMark === 'needs' || rowMark === 'failed')) ? <RowMark kind={rowMark} label={g.label} {...(limitTip ? { title: `${STATUS_HINTS[g.kind]} \u00b7 ${limitTip}` } : reason ? { title: SIDEBAR_COLUMN.nextUp.reason[reason] } : {})} /> : null}
-              r1={ageOn ? <RestAge at={lastAt} now={now} /> : null} />
+              r2={mark && !(actionLine && (mark === 'needs' || mark === 'failed')) ? <RowMark kind={mark} label={g.label} {...(limitTip ? { title: `${STATUS_HINTS[g.kind]} \u00b7 ${limitTip}` } : reason ? { title: SIDEBAR_COLUMN.nextUp.reason[reason] } : {})} /> : null}
+              r1={ageOn && group === undefined ? <RestAge at={lastAt} now={now} /> : null} />
           </span>
         }
         controlProps={{
-          className: cn(ROW_SHELF, row.session && LEADING, 'gap-0 [&_[data-row-meta]]:pl-0 [&_[data-row-meta]]:shrink-0 [&_[data-row-body]>.flex-1]:min-w-[min(3.5rem,35%)] [&_[data-row-title]]:text-sidebar-muted-foreground', (active || rowMark !== null) && '[&_[data-row-title]]:text-sidebar-foreground'),
+          className: cn(ROW_SHELF, row.session && LEADING, 'gap-0 [&_[data-row-meta]]:pl-0 [&_[data-row-meta]]:shrink-0 [&_[data-row-body]>.flex-1]:min-w-[min(3.5rem,35%)] [&_[data-row-title]]:text-sidebar-muted-foreground', (active || mark !== null) && '[&_[data-row-title]]:text-sidebar-foreground'),
           onDoubleClick: () => setRenaming(true),
           ...pressToDrag,
           onDragStart: (e: DragEvent<HTMLElement>) => { e.dataTransfer.setData(PROJECT_MIME, row.project.id); e.dataTransfer.effectAllowed = 'move'; dragSlop.begin(e); if (reorder) reorderDrag.start(reorder.list, row.project.id); preload().drag.start(row.project.id); },

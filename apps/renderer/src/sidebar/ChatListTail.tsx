@@ -3,6 +3,7 @@ import { ArrowRight, ChevronRight } from 'lucide-react';
 import { Fragment, type ReactNode, useMemo, useState } from 'react';
 import type { Session } from '../host/rpc';
 import { cn } from '../lib/cn';
+import { useCalmScreen } from '../store/calmScreen';
 import { useActions, useIdx } from '../store/context';
 import { chatSections, projectLabel } from '../store/selectors';
 import { effectiveChatSort } from '../store/nav';
@@ -36,12 +37,13 @@ export function AllChatsLine({ projectId, nested = false, noProject = false, idl
   const actions = useActions();
   const n = useAllChatsCount(projectId, noProject);
   const name = useIdx((s) => (projectId ? projectLabel(s.projects[projectId]) : ''));
+  const calm = useCalmScreen(); // the words start under the titles of the chats they count
   const C = SIDEBAR_COLUMN.copy;
   const hidden = n - listed;
   if (hidden <= 0) return null;
   const scope = projectId === null ? C.moreChatsScopeLoose : C.moreChatsScopeProject(name);
   return (
-    <Row variant="list" size="sm" title={C.moreChats(hidden)} titleFull={C.moreChatsHint(scope, n)}
+    <Row variant="list" size="sm" {...(calm ? { leading: <span aria-hidden /> } : {})} title={C.moreChats(hidden)} titleFull={C.moreChatsHint(scope, n)}
       meta={<RowEnd r1={<ArrowRight aria-hidden className="size-icon-status" />} />}
       onClick={() => actions.openAllChats(projectId, undefined, { noProject })}
       controlProps={{ className: cn(nested ? ROW_NESTED : ROW_SHELF, '[&_[data-row-meta]]:shrink-0 [&_[data-row-title]]:type-caption [&_[data-row-title]]:text-sidebar-subtle-foreground'), ...(idle > 0 ? { 'aria-description': CHAT_LIST.copy.idleCount(idle) } : {}), 'data-testid': projectId === null ? 'sidebar-view-all-chats' : `all-chats-line-${projectId}`, 'data-all-chats-line': projectId ?? 'quick', 'data-hidden-count': String(hidden), 'data-roving': 'chat' }} />

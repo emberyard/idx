@@ -2,6 +2,7 @@ import { SIDEBAR_COLUMN, type SidebarSection } from '#config';
 import { ArrowDown, ArrowUp, ChevronRight, EyeOff } from 'lucide-react';
 import { type MouseEvent, type ReactNode, useRef, useState } from 'react';
 import { cn } from '../lib/cn';
+import { useCalmScreen } from '../store/calmScreen';
 import { Disclosure } from '../ui/Disclosure';
 import { DropdownMenu, FoldToggle, type MenuEntry, Reveal, RevealSlot, Truncate } from '../ui';
 import { revealGroup } from '../ui/Reveal';
@@ -34,6 +35,8 @@ export function SectionFold({ id, label, icon, count, needs = 0, open, onOpenCha
     { kind: 'item', id: 'hide', label: C.hide, icon: EyeOff, onSelect: () => hideSection(id) },
   ];
   const panelId = `sidebar-section-${id}`;
+  // ticket 1903: every group of the column (what needs you, what finished, projects, chats) has one heading, the caption in the third ink.
+  const name = useCalmScreen() ? 'sidebar-head text-sidebar-header-foreground group-hover/head:text-sidebar-foreground' : 'group-label text-sidebar-foreground';
   const hasActions = Boolean(add) || Boolean(menu) || Boolean(fold);
   const empty = count === 0 && !hasActions;
   const countText = count ? <span data-section-count>{count}</span> : null;
@@ -43,12 +46,12 @@ export function SectionFold({ id, label, icon, count, needs = 0, open, onOpenCha
       <div ref={head} data-section-head={testId ?? id} data-fold-head data-testid={testId} {...revealGroup(menuOpen)} onContextMenu={(e: MouseEvent) => { e.preventDefault(); setCtx(true); }}
         // ticket 1757: a rule above every shelf but the first, 16 px of air above it and 8 below.
         className="sticky top-0 layer-sticky mt-sidebar-gap-shelf flex shrink-0 flex-col border-t border-sidebar-border bg-sidebar pt-sidebar-gap-shelf-in [section:first-child>&]:mt-sidebar-gap-shelf-in [section:first-child>&]:border-t-0 [section:first-child>&]:pt-0">
-        <div className="relative flex h-control-sm items-center pr-2 pl-2">
+        <div className="group/head relative flex h-control-sm items-center pr-2 pl-2">
           {empty ? (
             // ticket 1617: a section with nothing in it is quiet words, no chevron (there is nothing to fold).
             <span data-section-empty={id} className="flex h-full min-w-0 flex-1 items-center gap-2">
               <span aria-hidden data-shelf-icon className="inline-flex size-icon shrink-0 items-center justify-center text-sidebar-muted-foreground [&_svg]:size-icon">{icon}</span>
-              <Truncate text={label} data-shelf-label="" className="group-label min-w-0 whitespace-nowrap text-sidebar-foreground" />
+              <Truncate text={label} data-shelf-label="" className={cn(name, 'min-w-0 whitespace-nowrap')} />
               <RowEnd r1={countText} />
             </span>
           ) : (
@@ -57,7 +60,7 @@ export function SectionFold({ id, label, icon, count, needs = 0, open, onOpenCha
               <RevealSlot className="size-icon shrink-0 justify-items-center text-sidebar-muted-foreground" rest={<span aria-hidden data-shelf-icon className="inline-flex size-icon items-center justify-center [&_svg]:size-icon">{icon}</span>}>
                 <ChevronRight aria-hidden data-fold-chevron data-chevron-size="md" className={cn('size-icon shrink-0 transition-quick', open && 'rotate-90')} />
               </RevealSlot>
-              <Truncate text={label} data-shelf-label="" className="group-label min-w-0 whitespace-nowrap text-sidebar-foreground" />
+              <Truncate text={label} data-shelf-label="" className={cn(name, 'min-w-0 whitespace-nowrap')} />
               <span className="flex-1" />
               <RowEnd r2={needsDot} r1={countText} r2Replaced={Boolean(add)} r1Replaced={Boolean(menu)} />
             </FoldToggle>

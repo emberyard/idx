@@ -31,9 +31,12 @@ function Bar({ sessionId, pass }: { sessionId: string; pass: number }) {
   const width = useReadingWidth();
   const rows = useReviewRows();
   const sent = useIdx((s) => s.sessions[sessionId]?.status === 'working');
-  const rest = rows.filter((r) => r.session.id !== sessionId).length;
+  const later = useReview((s) => s.later);
+  const others = rows.filter((r) => r.session.id !== sessionId);
+  const rest = others.length;
+  const ahead = others.filter((r) => !later.includes(r.session.id)).length;
   // ticket 1905: the result Good, next opens is read while this one is looked at.
-  const next = nextReview(rows, useReview((s) => s.held))?.session.id ?? null;
+  const next = nextReview(rows, useReview((s) => s.held), later)?.session.id ?? null;
   useEffect(() => { if (next) warmChat(client, store, next); }, [client, store, next]);
   if (rest === 0 && (pass === 0 || sent)) return null;
   const keys = keysFor('review.next');
@@ -42,7 +45,7 @@ function Bar({ sessionId, pass }: { sessionId: string; pass: number }) {
     <div className={cn('mx-auto w-full px-gutter pb-2', width)}>
       <div role="group" aria-label={C.label} data-testid="review-bar" data-rest={rest} className="flex min-w-0 items-center gap-1 pl-3">
         <p className="type-meta min-w-0 flex-1 truncate tabular-nums text-muted-foreground">
-          {last ? C.last : <><span className="text-foreground">{C.at(pass + 1, pass + 1 + rest)}</span> {C.toReview}</>}
+          {last ? C.last : <><span className="text-foreground">{C.at(pass + 1, pass + 1 + ahead)}</span> {C.toReview}</>}
         </p>
         {last || sent ? null : (
           <Tooltip label={C.laterHelp}><Button size="sm" variant="quiet" data-testid="review-later" onClick={() => actions.reviewNext({ later: true })}>{C.later}</Button></Tooltip>

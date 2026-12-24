@@ -72,7 +72,7 @@ function RunningRow({ r }: { r: Running }) {
   return (
     <div data-facts-running={r.id} className="flex min-w-0 flex-col">
       <div className="flex min-w-0 items-center gap-1">
-        <Button look="text" variant="quiet" size="sm" onClick={r.open} className="min-w-0 flex-1 justify-start gap-2 font-normal text-foreground">
+        <Button look="text" variant="quiet" size="sm" onClick={r.open} className={cn(press, 'flex-1 text-foreground')}>
           <span aria-hidden className="inline-flex size-icon-sm shrink-0 items-center justify-center"><span className="size-1.5 rounded-full bg-accent-text" /></span>
           <Truncate text={r.name} className="min-w-0 flex-1 text-left" />
           {r.since !== null ? <span className="shrink-0 tabular-nums text-muted-foreground">{formatDuration(Math.max(0, now - r.since))}</span> : null}
@@ -104,12 +104,12 @@ const MadeRows = memo(function MadeRows({ sessionId, workers }: { sessionId: str
         const name = path.slice(path.lastIndexOf('/') + 1);
         const Icon = r.kind === 'picture' ? ImageIcon : FileText;
         return (
-          <Button key={r.path} look="text" variant="quiet" size="sm" data-facts-made={name} onClick={() => details.open({ kind: 'file', id: r.path })} className="min-w-0 justify-start gap-2 font-normal text-foreground">
+          <Button key={r.path} look="text" variant="quiet" size="sm" data-facts-made={name} onClick={() => details.open({ kind: 'file', id: r.path })} className={cn(press, 'text-foreground')}>
             <Icon aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" /><Truncate text={name} full={hover ? `${name} \u00b7 ${hover}` : path} />
           </Button>
         );
       })}
-      {more > 0 ? <Button look="text" variant="quiet" size="sm" data-facts-made-more aria-label={C.moreMadeLabel(more)} onClick={() => openMade(panes, sessionId)} className="min-w-0 justify-start gap-2 font-normal text-muted-foreground"><span aria-hidden className="size-icon shrink-0" />{C.moreMade(more)}</Button> : null}
+      {more > 0 ? <Button look="text" variant="quiet" size="sm" data-facts-made-more aria-label={C.moreMadeLabel(more)} onClick={() => openMade(panes, sessionId)} className={cn(press, 'text-muted-foreground')}><span aria-hidden className="size-icon shrink-0" />{C.moreMade(more)}</Button> : null}
     </Part>
   );
 });
@@ -121,6 +121,8 @@ function oneTurnWithSteps(messages: readonly Message[]): boolean {
 }
 
 const line = 'flex min-h-control-sm min-w-0 items-center gap-2 px-2';
+/** ticket 1903: every row of the card reads at one size (13 px), a thing to press or a fact alike. */
+const press = 'min-w-0 justify-start gap-2 text-meta font-normal';
 const Part = ({ children }: { children: ReactNode }) => <div className="flex min-w-0 flex-col empty:hidden">{children}</div>;
 const FIGURE_NAME = { context: C.context, plan: C.plan, week: C.week } as const;
 
@@ -193,11 +195,11 @@ export function FactsCard({ sessionId, beside }: { sessionId: string; beside: bo
       <Part>
         {/* A chat with no branch on this Mac has no first row to carry the button, so the card's name does. */}
         {machine || !branch ? <div className="flex min-w-0 items-center"><div className={cn(line, 'flex-1')}>{machine ? <><Server aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" /><Truncate text={machine} /></> : <span className="text-muted-foreground">{C.card}</span>}</div>{hide}</div> : null}
-        {branch ? <div className="flex min-w-0 items-center"><Button look="text" variant="quiet" size="sm" aria-label={`${C.copyBranch}: ${branch}`} onClick={() => void copyText(branch, 'Branch')} className="min-w-0 flex-1 justify-start gap-2 font-normal text-foreground"><GitBranch aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" /><Truncate text={shortBranch(branch)} /></Button>{machine ? null : hide}</div> : null}
+        {branch ? <div className="flex min-w-0 items-center"><Button look="text" variant="quiet" size="sm" aria-label={`${C.copyBranch}: ${branch}`} onClick={() => void copyText(branch, 'Branch')} className={cn(press, 'flex-1 text-foreground')}><GitBranch aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" /><Truncate text={shortBranch(branch)} /></Button>{machine ? null : hide}</div> : null}
         {branch ? (
           <div data-facts-changes className={cn('flex min-w-0 gap-1', state && state.kind !== 'changed' ? 'flex-col items-stretch' : 'items-center')}>
-            <Button look="text" variant="quiet" size="sm" aria-label={C.openChanges} onClick={() => actions.openPanel('diff')} className="min-w-0 flex-1 justify-start gap-2 font-normal text-foreground"><Files aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" /><Truncate text={state && state.kind !== 'changed' ? state.text : changes} /></Button>
-            {state?.action ? <span className="flex shrink-0 justify-end"><ShipAction sessionId={sessionId} state={state} fixSends={ship.review?.fixSends ?? 0} /></span> : null}
+            <Button look="text" variant="quiet" size="sm" aria-label={C.openChanges} onClick={() => actions.openPanel('diff')} className={cn(press, 'flex-1 text-foreground')}><Files aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" /><Truncate text={!state || state.kind === 'changed' ? changes : state.kind === 'committed' && state.sha ? C.committed(state.sha.slice(0, 7)) : state.text} /></Button>
+            {state?.action ? <span className="flex shrink-0 justify-end [&_button]:text-meta"><ShipAction sessionId={sessionId} state={state} fixSends={ship.review?.fixSends ?? 0} /></span> : null}
           </div>
         ) : null}
       </Part>
@@ -216,7 +218,7 @@ export function FactsCard({ sessionId, beside }: { sessionId: string; beside: bo
         {figures.map((f) => <FigureLine key={f.id} f={f} />)}
       </Part>
       <Part>
-        <Button look="text" variant="quiet" size="sm" onClick={() => void startFreshWithNotes(client, actions, store, sessionId)} className="justify-start gap-2 font-normal text-foreground"><NotebookPen aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" />{C.startFresh}</Button>
+        <Button look="text" variant="quiet" size="sm" onClick={() => void startFreshWithNotes(client, actions, store, sessionId)} className={cn(press, 'text-foreground')}><NotebookPen aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" />{C.startFresh}</Button>
       </Part>
     </div>
     </Card>

@@ -270,7 +270,7 @@ const light: Table = {
   /* A text field under the pointer: one step darker than its resting edge. */
   'field-border-hover': n(0.46, 0.012),
   selection: oklch(0.62, 0.07, FOCUS_HUE, 0.24),
-  sidebar: n(0.94, 0.006), 'sidebar-foreground': n(0.27, 0.0075), 'sidebar-muted-foreground': n(0.425, 0.012), 'sidebar-subtle-foreground': n(0.47, 0.012), 'sidebar-header-foreground': n(0.45, 0.012),
+  sidebar: n(0.94, 0.006), 'sidebar-foreground': n(0.27, 0.0075), 'sidebar-muted-foreground': n(0.425, 0.012), 'sidebar-subtle-foreground': n(0.47, 0.012), 'sidebar-header-foreground': n(0.47, 0.012),
   'sidebar-border': n(0.87, 0.012),
   /* IDX-424 layer cues without hue: the hairline that ties a project's chats to it, the one folder colour. (The raised tab and the selected
      row are `overlay-selected` now: IDX-1170.) */
@@ -334,8 +334,8 @@ const dark: Table = {
   'field-border-hover': n(0.95, 0.01, 0.72),
   selection: oklch(0.62, 0.07, FOCUS_HUE, 0.38),
   sidebar: oklch(0.15, 0.0017, 17), 'sidebar-foreground': V5.ink, 'sidebar-muted-foreground': V5.ink2, 'sidebar-subtle-foreground': V5.ink3,
-  /* v5: the small caps header of a sidebar group (the mock's tertiary ink #6f727a, lifted to the 4.5:1 an 11 px label needs on the desk). A NEW role: `sidebar-subtle-foreground` keeps its value (hover glyphs on selected rows). */
-  'sidebar-header-foreground': oklch(0.6, 0.0116, 82),
+  /* The heading of a sidebar group. Ticket 1903: the third ink like its count and the times; a fourth grey made the headings quieter than the numbers beside them. */
+  'sidebar-header-foreground': V5.ink3,
   'sidebar-border': n(0.97, 0.004, 0.12),
   'sidebar-guide': n(0.95, 0.01, 0.12), 'project-icon': n(0.72, 0.02),
   'scrollbar-thumb': n(1, 0, 0.12), 'scrollbar-thumb-hover': n(1, 0, 0.2),

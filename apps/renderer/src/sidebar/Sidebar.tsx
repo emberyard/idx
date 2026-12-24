@@ -33,6 +33,7 @@ import { useChatWarm } from '../store/chatWarm';
 import { NextUpLine } from './NextUpLine';
 import { WorkGroups, WorkNeeds } from '../work/WorkColumn';
 import { useWorkColumn } from '../work/columnOn';
+import { ColumnSettle } from '../work/standing';
 import { RowEnd } from './RowEnd';
 import { AppMasterRow } from '../master/AppMasterRow';
 import { useFrontChatOpensSection, useSectionOpen, useSectionOrder, useSectionShown } from './columnSections';
@@ -135,6 +136,7 @@ export function Sidebar() {
         )}
         {/* ticket 617: each optional part can be hidden (Settings ▸ General ▸ Sidebar, or right-click its header); the engine always runs. */}
         <TurnReminders />
+        {focused || !work ? null : <ColumnSettle column={ref} lists={scroller} />}
         <ObserverEngine />
         <SupervisorEngine />
         <RunWatchEngine />
@@ -151,8 +153,8 @@ export function Sidebar() {
           {/* ticket 1728: a pinned chat stays in its project, first in its list; there is no separate Pinned group. */}
           {/* ticket 1903: finished results to look at, then what runs now; they scroll with the lists. */}
           {focused || !work ? null : <WorkGroups />}
-          <UserSections />
-          <div>
+          <div data-settle="lists">
+            <UserSections />
             {focused ? (
               <>
                 {/* A project's own window: the same sections as the main window, scoped to this one project: its chats, then Recents (chats with no project), then All chats. */}

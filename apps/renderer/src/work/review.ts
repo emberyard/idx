@@ -9,19 +9,21 @@ import { usePrefs } from '../theme/prefs';
  * ticket 1903: finished results you have not looked at. No new stored state: a result is the host's unread `done` item (it goes once the chat has been in
  * front for a moment). The chat in front stays in the list while it is in front (`held`), so the list and the bar do not jump under the reader.
  */
-export interface ReviewRow { session: Session; projectId: string; /** When it finished (the unread item's time). */ at: number }
+export interface ReviewRow { session: Session; projectId: string; /** When it finished. */ at: number }
 
 interface ReviewState {
   /** The result being looked at: it was unread when it came to the front. */
   held: { sessionId: string; at: number } | null;
   /** How many results this walk has already gone through (for "2 of 7"). */
   pass: number;
+  /** Put off in this walk (Later): they come round again once the others are done, and are not counted twice. */
+  later: readonly string[];
   /** The result Good, next is opening: it keeps the count going when it arrives. */
   going: string | null;
   /** A result just opened from the list: the chat shows its last request at the top once. */
   landing: { sessionId: string; nonce: number } | null;
 }
-export const useReview = create<ReviewState>(() => ({ held: null, pass: 0, going: null, landing: null }));
+export const useReview = create<ReviewState>(() => ({ held: null, pass: 0, later: [], going: null, landing: null }));
 
 type Facts = Pick<IdxState, 'sessions' | 'projects' | 'attention' | 'permissions' | 'pendingArchive' | 'snoozes'>;
 const NONE: { has(id: string): boolean } = { has: () => false };
@@ -39,17 +41,21 @@ export function reviewRows(s: Facts, held: ReviewState['held'], parked: Readonly
     const p = x ? s.projects[x.projectId] : undefined;
     if (!x || !p || p.archived || x.archived || s.pendingArchive[id] || x.kind === 'shell' || x.status === 'working' || waiting.has(id)) continue;
     if (s.snoozes[id] || parked[id] || nestedUnder(x, s, NONE)) continue;
-    out.push({ session: x, projectId: x.projectId, at: since });
+    // Marked unread again (Later, or by hand) it is as old as its answer, so it keeps its place instead of leading the list.
+    out.push({ session: x, projectId: x.projectId, at: Math.min(since, x.lastActivityAt ?? since) });
   }
   return out.sort((a, b) => b.at - a.at || a.session.id.localeCompare(b.session.id));
 }
 
-/** The one Good, next opens: the row under the result in front, else the first of the rest; null when nothing else is left. */
-export function nextReview(rows: readonly ReviewRow[], held: ReviewState['held']): ReviewRow | null {
-  const rest = rows.filter((r) => r.session.id !== held?.sessionId);
+/** The one Good, next opens: the row under the result in front, else the first of the rest, the ones put off last; null when nothing else is left. */
+export function nextReview(rows: readonly ReviewRow[], held: ReviewState['held'], later: readonly string[] = useReview.getState().later): ReviewRow | null {
+  const others = rows.filter((r) => r.session.id !== held?.sessionId);
+  const fresh = others.filter((r) => !later.includes(r.session.id));
+  const rest = fresh.length > 0 ? fresh : others;
   if (rest.length === 0) return null;
   if (!held) return rest[0]!;
-  return rest.find((r) => r.at < held.at || (r.at === held.at && r.session.id > held.sessionId)) ?? rest[0]!;
+  const at = rows.find((r) => r.session.id === held.sessionId)?.at ?? held.at;
+  return rest.find((r) => r.at < at || (r.at === at && r.session.id > held.sessionId)) ?? rest[0]!;
 }
 
 /** The chat in front changed (or its unread mark did). */
@@ -60,6 +66,12 @@ export function noteFront(front: string | null, unreadAt: number | null): void {
     return;
   }
   const arrived = front !== null && front === st.going;
-  if (front !== null && unreadAt !== null) useReview.setState({ held: { sessionId: front, at: unreadAt }, pass: arrived ? st.pass : 0, going: null });
-  else if (st.held || (st.going && front !== null && !arrived)) useReview.setState({ held: null, ...(st.going ? {} : { pass: 0 }) });
+  if (front !== null && unreadAt !== null) useReview.setState({ held: { sessionId: front, at: unreadAt }, ...(arrived ? {} : { pass: 0, later: [] }), going: null });
+  else if (st.held || (st.going && front !== null && !arrived)) useReview.setState({ held: null, ...(st.going ? {} : { pass: 0, later: [] }) });
+}
+
+/** "Good" from a row or the look at it: the result in front moves on like the bar's button, any other one just leaves the list. */
+export function markGood(actions: { reviewNext(): void; dismissAttention(sessionId: string): Promise<void> }, sessionId: string): void {
+  if (useReview.getState().held?.sessionId === sessionId) { actions.reviewNext(); return; }
+  void actions.dismissAttention(sessionId);
 }
