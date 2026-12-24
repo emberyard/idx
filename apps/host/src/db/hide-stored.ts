@@ -1,3 +1,4 @@
+import type { Statement } from 'better-sqlite3';
 import { HIDE_STORED } from '@idx/protocol/config-hide-stored';
 import { hideSecrets } from '@idx/protocol/secret-mask';
 import type { HideStoredState, Message, Permission } from '@idx/protocol/schemas';
@@ -19,6 +20,8 @@ type RowData = Record<string, unknown>;
 
 interface Table {
   name: string;
+  /** What rows are walked by: `rowid`, or the text id of a table stored without one. */
+  key: 'rowid' | 'id';
   columns: readonly string[];
   where: string;
   /** The columns that change, or null when the row holds nothing to hide. */
@@ -73,16 +76,16 @@ function cleanRequest(row: RowData): RowData | null {
   return Object.keys(out).length > 0 ? out : null;
 }
 
-const words = (name: string, columns: readonly string[], where = '1 = 1'): Table => ({ name, columns, where, clean: plain(columns) });
+const words = (name: string, columns: readonly string[], key: Table['key'] = 'rowid', where = '1 = 1'): Table => ({ name, key, columns, where, clean: plain(columns) });
 
 const TABLES: readonly Table[] = [
-  { name: 'messages', columns: ['parts'], where: '1 = 1', clean: cleanParts },
-  { name: 'permissions', columns: ['id', 'tool', 'input', 'suggestions', 'meta'], where: 'resolved_as IS NOT NULL', clean: cleanRequest },
+  { name: 'messages', key: 'rowid', columns: ['parts'], where: '1 = 1', clean: cleanParts },
+  { name: 'permissions', key: 'rowid', columns: ['id', 'tool', 'input', 'suggestions', 'meta'], where: 'resolved_as IS NOT NULL', clean: cleanRequest },
   words('sessions', ['title', 'title_full', 'preview', 'last_error']),
-  words('background_jobs', ['command', 'last_output'], "status != 'running'"),
-  words('context_entries', ['text']),
-  words('asks', ['text']),
-  words('decision_notes', ['text']),
+  words('background_jobs', ['command', 'last_output'], 'id', "status != 'running'"),
+  words('context_entries', ['text'], 'id'),
+  words('asks', ['text'], 'id'),
+  words('decision_notes', ['text'], 'id'),
 ];
 
 export interface HideStoredDeps {
@@ -101,11 +104,11 @@ export class HideStored {
   private looked = 0;
   private total = 0;
   private hidden = 0;
-  /** Row numbers with something to hide, per table (in `TABLES` order), from the last whole count. */
-  private found: number[][] = [];
+  /** Keys of the rows with something to hide, per table (in `TABLES` order), from the last whole count. */
+  private found: Array<Array<number | string>> = [];
   private approvalLines = 0;
   private timer: ReturnType<typeof setTimeout> | null = null;
-  private readonly prepared = new Map<string, ReturnType<Db['prepare']>>();
+  private readonly prepared = new Map<string, Statement<unknown[]>>();
 
   constructor(private readonly d: HideStoredDeps) {}
 
@@ -128,7 +131,7 @@ export class HideStored {
     this.state = 'counting';
     const hider = new RecordHider();
     let at = 0;
-    let after = 0;
+    let after: number | string | undefined;
     this.slices(() => {
       const t = TABLES[at];
       if (!t) {
@@ -137,10 +140,10 @@ export class HideStored {
         return true;
       }
       const row = this.next(t, after);
-      if (!row) { at += 1; after = 0; return false; }
-      after = row.rid as number;
+      if (!row) { at += 1; after = undefined; return false; }
+      after = row.rowKey as number | string;
       this.looked += 1;
-      if (t.clean(row, hider) !== null) this.found[at]!.push(after);
+      if (t.clean(row, hider) !== null) this.found[at]!.push(row.rowKey as number | string);
       return false;
     });
     return this.status();
@@ -167,16 +170,16 @@ export class HideStored {
         this.d.log(`hide passwords: ${this.hidden} stored texts changed`);
         return true;
       }
-      const rid = this.found[at]![i];
-      if (rid === undefined) { at += 1; i = 0; return false; }
+      const key = this.found[at]![i];
+      if (key === undefined) { at += 1; i = 0; return false; }
       i += 1;
       this.looked += 1;
-      const row = this.stmt(`SELECT rowid AS rid, ${t.columns.join(', ')} FROM ${t.name} WHERE rowid = ? AND ${t.where}`).get(rid) as RowData | undefined;
+      const row = this.stmt(`SELECT ${t.key} AS rowKey, ${t.columns.join(', ')} FROM ${t.name} WHERE ${t.key} = ? AND ${t.where}`).get(key) as RowData | undefined;
       const next = row ? t.clean(row, hider) : null;
       if (next === null) return false; // gone, or hidden meanwhile
       const cols = Object.keys(next);
-      const values: unknown[] = [...cols.map((c) => next[c]), rid];
-      this.stmt(`UPDATE ${t.name} SET ${cols.map((c) => `${c} = ?`).join(', ')} WHERE rowid = ?`).run(...values);
+      const values: unknown[] = [...cols.map((c) => next[c]), key];
+      this.stmt(`UPDATE ${t.name} SET ${cols.map((c) => `${c} = ?`).join(', ')} WHERE ${t.key} = ?`).run(...values);
       this.hidden += 1;
       return false;
     }, true);
@@ -191,13 +194,13 @@ export class HideStored {
     return this.status();
   }
 
-  private next(t: Table, after: number): RowData | undefined {
-    return this.stmt(`SELECT rowid AS rid, ${t.columns.join(', ')} FROM ${t.name} WHERE rowid > ? AND ${t.where} ORDER BY rowid LIMIT 1`).get(after) as RowData | undefined;
+  private next(t: Table, after: number | string | undefined): RowData | undefined {
+    return this.stmt(`SELECT ${t.key} AS rowKey, ${t.columns.join(', ')} FROM ${t.name} WHERE ${t.key} > ? AND ${t.where} ORDER BY ${t.key} LIMIT 1`).get(after ?? (t.key === 'rowid' ? 0 : '')) as RowData | undefined;
   }
 
-  private stmt(sql: string): ReturnType<Db['prepare']> {
+  private stmt(sql: string): Statement<unknown[]> {
     let s = this.prepared.get(sql);
-    if (!s) this.prepared.set(sql, (s = this.d.db.prepare(sql)));
+    if (!s) this.prepared.set(sql, (s = this.d.db.prepare<unknown[]>(sql)));
     return s;
   }
 
