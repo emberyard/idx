@@ -10,7 +10,8 @@ import type { Usage } from './usage';
 import { summariseTurn, summaryDue, type TurnSummary } from './turnSummary';
 import type { EndOfTurnLimits } from '#config';
 import type { Message, Part } from '../host/rpc';
-import { repairReplays } from './replayRepair';
+import { repairAfterWords, repairReplays } from './replayRepair';
+import { grownWords, onlyChange, type Words } from './messageFacts';
 
 export interface ChangedFile { path: string; add: number; del: number }
 /**
@@ -314,14 +315,15 @@ function forgetResolved(m: Message, open: Map<string, Group>): void {
   for (const p of m.parts) if (p.type === 'tool_result' && p.streaming !== true) open.delete(p.id);
 }
 interface Group { prompt: Message | null; startedAt: number; msgs: Message[]; closed: boolean; /** ticket 1703 */ restart?: boolean }
-interface Cached { lim: string; startedAt: number; msgs: readonly Message[]; deps: readonly Message[]; live: boolean; working: boolean; items: TimelineItem[] }
+interface Cached { startedAt: number; msgs: readonly Message[]; deps: readonly Message[]; live: boolean; working: boolean; items: TimelineItem[] }
 
 /**
  * Per-turn memo keyed by the turn's first message object. Messages are immutable in the store (an update
  * replaces the object), so a turn whose message objects are all the same yields the same item objects, and
  * memoised rows skip re-rendering. While a reply streams only the last turn is rebuilt.
  */
-const turnCache = new WeakMap<Message, Cached>();
+/** One entry per set of summary limits: the thread and a side panel ask with different ones, and must not push each other's turns out. */
+const turnCache = new WeakMap<Message, Map<string, Cached>>();
 /** A finished turn's reply messages, so the next token does not walk them again. `after` is the message that followed the turn. */
 const closedSpan = new WeakMap<Message, { msgs: readonly Message[]; startedAt: number; after: Message | null }>();
 
@@ -457,14 +459,16 @@ function groupItems(g: Group, live: boolean, working: boolean, side: Side, taskM
   if (!key) return [];
   const deps = sideDeps(g, side, taskMsgs);
   const lim = summaryLimits ? `${summaryLimits.minDurationMs}|${summaryLimits.minSteps}` : '';
-  const hit = turnCache.get(key);
-  if (hit && hit.lim === lim && hit.live === live && hit.working === working && hit.startedAt === g.startedAt && sameRefs(hit.msgs, g.msgs) && sameRefs(hit.deps, deps)) return hit.items;
+  let per = turnCache.get(key);
+  if (!per) { per = new Map(); turnCache.set(key, per); }
+  const hit = per.get(lim);
+  if (hit && hit.live === live && hit.working === working && hit.startedAt === g.startedAt && sameRefs(hit.msgs, g.msgs) && sameRefs(hit.deps, deps)) return hit.items;
   const turn: Turn = { startedAt: g.startedAt, promptId: g.prompt?.id ?? null, parts: [] };
   for (const m of g.msgs) for (const part of m.parts) turn.parts.push({ part, messageId: m.id, ts: m.ts });
   // The key is the prompt object itself, so a cached prompt item is still current when only the reply changed.
   const prompt = g.prompt ? (hit?.items[0]?.kind === 'user' ? hit.items[0] : userItem(g.prompt, names)) : null;
   const items = [...(prompt ? [prompt] : []), ...foldTurn(turn, live, side, working, summaryLimits)];
-  turnCache.set(key, { lim, startedAt: g.startedAt, msgs: g.msgs, deps, live, working, items });
+  per.set(lim, { startedAt: g.startedAt, msgs: g.msgs, deps, live, working, items });
   return items;
 }
 
@@ -529,10 +533,69 @@ function repairDividerAt(stored: readonly Message[], firstHiddenId: string, show
  */
 const timelineCache = new WeakMap<object, { key: string; len: number; last: Message | undefined; items: TimelineItem[] }>();
 
+/** The newest build of a chat (by its first message) for each set of options: streamed words are put into it (see `withStreamedWords`). */
+interface Built { stored: readonly Message[]; corrected: readonly Message[]; items: TimelineItem[] }
+const builtByHead = new WeakMap<Message, Map<string, Built>>();
+function noteBuilt(key: string, built: Built): void {
+  const head = built.stored[0];
+  if (!head) return;
+  const per = builtByHead.get(head);
+  if (per) per.set(key, built); else builtByHead.set(head, new Map([[key, built]]));
+}
+
+/**
+ * ticket 1901: while a reply streams, every frame changes the words of one message and nothing else. Nothing in the build reads those words
+ * except the row that shows them, so the last build is taken as it is with that one row replaced: no pass walks the chat again, and every
+ * other row stays the same object. Returns null whenever that is not certain (a new row, a step, a repaired chat, words a rule does read);
+ * the full build below then runs.
+ */
+function withStreamedWords(prev: Built, stored: readonly Message[]): Built | null {
+  const at = onlyChange(prev.stored, stored);
+  if (at < 0) return null;
+  const before = prev.stored[at]!;
+  const msg = stored[at]!;
+  const words = grownWords(before, msg);
+  if (!words || words.was.text.trim() === '' || words.now.text.trim() === '') return null;
+  if (prev.corrected[at] !== before) return null;
+  const items = patchedRow(prev.items, stored, at, words);
+  if (!items) return null;
+  let corrected = stored;
+  if (prev.corrected !== prev.stored) { const copy = prev.corrected.slice(); copy[at] = msg; corrected = copy; }
+  return repairAfterWords(prev.corrected, corrected, at) ? { stored, corrected, items } : null;
+}
+
+function patchedRow(items: readonly TimelineItem[], stored: readonly Message[], at: number, { was, now }: { was: Words; now: Words }): TimelineItem[] | null {
+  const put = (i: number, item: TimelineItem): TimelineItem[] => { const out = items.slice(); out[i] = item; return out; };
+  if (now.type === 'text') {
+    // The words of the running reply; "Expected: …" in them moves the chip on the turn's work row.
+    if (parseExpectation(was.text)?.label !== parseExpectation(now.text)?.label) return null;
+    const i = items.findLastIndex((x) => x.kind === 'text' && x.streaming && x.text === was.text && x.id.startsWith(`${stored[at]!.id}-`));
+    const row = items[i];
+    return row?.kind === 'text' ? put(i, { ...row, text: now.text }) : null;
+  }
+  // A thought is the last entry of the running work row when only waiting messages follow it.
+  for (let i = at + 1; i < stored.length; i++) if (!stored[i]!.queued || stored[i]!.paused) return null;
+  const i = items.findLastIndex((x) => x.kind === 'work' && x.live);
+  const row = items[i];
+  const last = row?.kind === 'work' ? row.entries.at(-1) : undefined;
+  if (row?.kind !== 'work' || last?.kind !== 'thinking') return null;
+  // Thoughts with no step between them are one entry, joined as `workEntries` joins them.
+  const joined = `\n\n${was.text.trimStart()}`;
+  const text = last.text === was.text ? now.text : last.text.endsWith(joined) ? `${last.text.slice(0, -joined.length)}\n\n${now.text.trimStart()}` : null;
+  return text === null ? null : put(i, { ...row, entries: [...row.entries.slice(0, -1), { kind: 'thinking', text }] });
+}
+
 export function buildTimeline(stored: readonly Message[], working: boolean, summaryLimits?: EndOfTurnLimits, rawTranscript = false, agent?: string): TimelineItem[] {
   const cacheKey = `${working}|${rawTranscript}|${agent ?? ''}|${summaryLimits ? `${summaryLimits.minDurationMs}|${summaryLimits.minSteps}` : ''}`;
   const cached = timelineCache.get(stored);
   if (cached && cached.key === cacheKey && cached.len === stored.length && cached.last === stored[stored.length - 1]) return cached.items;
+  const prev = stored[0] ? builtByHead.get(stored[0])?.get(cacheKey) : undefined;
+  const streamed = prev && prev.stored !== stored ? withStreamedWords(prev, stored) : null;
+  if (streamed) {
+    noteBuilt(cacheKey, streamed);
+    timelineCache.set(stored, { key: cacheKey, len: stored.length, last: stored[stored.length - 1], items: streamed.items });
+    return streamed.items;
+  }
   // ticket 1519: older stored replies booked the chat's running total as one reply's cost; show each reply's own share.
   const corrected = withCorrectedCosts(stored, agent);
   const repair = repairReplays(corrected);
@@ -678,6 +741,7 @@ export function buildTimeline(stored: readonly Message[], working: boolean, summ
     out.push(item);
   }
   timelineCache.set(stored, { key: cacheKey, len: stored.length, last: stored[stored.length - 1], items: out });
+  if (raw === corrected && !divider) noteBuilt(cacheKey, { stored, corrected, items: out });
   return out;
 }
 
