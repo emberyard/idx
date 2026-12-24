@@ -2,7 +2,9 @@ import { existsSync } from 'node:fs';
 import { basename } from 'node:path';
 import { CLI_MARK } from '@idx/protocol/config';
 import { HANDOVER } from '@idx/protocol/config-handover';
+import { detectLimitMessage } from '@idx/protocol/config-limit-continue';
 import type { ChatOptions, ForkPack, Message, PermissionMode, Session, SessionKind } from '@idx/protocol/schemas';
+import type { LimitResumeService } from '../sessions/resume-at-reset.js';
 import type { SessionService } from '../sessions/session-service.js';
 import { askOf, buildForkPack } from './fork-pack.js';
 
@@ -27,6 +29,9 @@ export interface HandoverRequest {
   permissionMode?: PermissionMode | undefined;
   chatOptions?: ChatOptions | undefined;
   asPicked?: boolean | undefined;
+  title?: string | undefined;
+  /** The new chat takes the old one's place: the old one is archived after the first message is taken. */
+  replaces?: boolean | undefined;
 }
 
 export interface HandoverResult {
@@ -141,6 +146,14 @@ export function picturePlan(messages: readonly Message[], accepts: boolean, exis
   return { send, lines, handled };
 }
 
+/** A CLI's own "you've hit your limit" reply is about the old account, not the work: the next agent is not told it has none left. */
+function withoutLimitWords(messages: readonly Message[]): Message[] {
+  return messages.map((m) => m.role !== 'assistant' ? m : {
+    ...m,
+    parts: m.parts.map((p) => p.type === 'text' ? { ...p, text: p.text.split('\n').filter((line) => detectLimitMessage(line, m.ts) === null).join('\n') } : p),
+  });
+}
+
 export function composeHandoverPack(p: {
   chatId: string;
   title: string;
@@ -155,9 +168,10 @@ export function composeHandoverPack(p: {
 }): { pack: ForkPack; images: string[] } {
   const pictures = picturePlan(p.messages, p.acceptsPictures, p.exists);
   const notes = [...pictures.lines, ...fileNoteLines(fileMentions(p.messages, p.exists))];
+  const quoted = withoutLimitWords(p.messages);
   const pack = buildForkPack({
     chatId: p.chatId, title: p.title, cli: p.cli, model: p.model, transcriptPath: p.transcriptPath,
-    entries: [], messages: p.messages, files: [],
+    entries: [], messages: quoted, files: [],
     ...(p.preface ? { preface: p.preface } : {}),
     ...(notes.length > 0 ? { beforeNext: notes } : {}),
     handledPictures: pictures.handled,
@@ -215,6 +229,7 @@ export async function runHandover(deps: { sessions: SessionService; ledger: Ledg
   const tryResume = leg !== null && canResumeKind(input.kind) && !!leg.providerSessionId;
   const session = await deps.sessions.create({
     projectId: parent.projectId, profileId: input.profileId, kind: input.kind, asPicked: input.asPicked !== false,
+    ...(input.title ? { title: input.title } : {}),
     continueFrom: input.fromChatId,
     ...(input.model ? { model: input.model } : {}),
     ...(input.permissionMode ? { permissionMode: input.permissionMode } : {}),
@@ -233,6 +248,20 @@ export async function runHandover(deps: { sessions: SessionService; ledger: Ledg
     messages: messagesInScope(legs, leg?.id ?? null, resumed),
     preface, acceptsPictures: acceptsPictures(input.kind), exists: existsSync, state: await deps.sessions.fileState(input.fromChatId),
   });
+  deps.sessions.keepCarried(session.id, { text: pack.text, images, ...(input.replaces ? { replaces: input.fromChatId, at: session.createdAt } : {}) });
   if (fallback && preface) deps.sessions.addRow(session.id, NOTICE(session.id, session.createdAt, preface));
   return { session: deps.sessions.get(session.id), pack, images, resumed, fallback: fallback ? preface : null };
+}
+
+/**
+ * `childId` carries on `parentId`'s work: both chats show the link, and the old one does not start again by itself (a limit reset or a
+ * passing-error retry would have two chats doing the same thing). Every hand-off goes through here.
+ */
+export function linkContinued(deps: { sessions: SessionService; ledger: { linkFork(parentId: string, childId: string): void }; resume?: Pick<LimitResumeService, 'list' | 'clear'> | undefined }, parentId: string, childId: string): void {
+  deps.ledger.linkFork(parentId, childId);
+  deps.sessions.passing.cancel(parentId);
+  if (!deps.resume?.list().some((r) => r.sessionId === parentId && r.state === 'waiting')) return;
+  deps.resume.clear(parentId);
+  const child = deps.sessions.get(childId);
+  deps.sessions.addRow(parentId, { id: `continued-${childId}`, sessionId: parentId, role: 'system', ts: child.createdAt, parts: [{ type: 'notice', kind: 'info', title: HANDOVER.copy.noRestart(child.title) }] });
 }

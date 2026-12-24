@@ -1176,7 +1176,7 @@ export class CliBridge {
     this.notSelf(caller, chatId);
     const x = await this.session(chatId);
     if (x.status !== 'working' && x.status !== 'needs_you') return { chatId, stopped: false, state: controlChatState(x.status, false) };
-    await this.rpc()('session.interrupt', { id: chatId });
+    await this.rpc()('session.interrupt', { id: chatId, everything: true });
     this.record({ key: 'idx_chat_interrupt', tool: 'idx_chat_interrupt', what: 'Stopped a chat\'s turn', caller, group: 'chats' });
     return { chatId, stopped: true };
   }

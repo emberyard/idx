@@ -3,7 +3,7 @@ import { closeSync, fstatSync, openSync, readSync, realpathSync } from 'node:fs'
 import { homedir } from 'node:os';
 import { isAbsolute, resolve } from 'node:path';
 import { zoneOf } from '@idx/protocol/approvals';
-import { BACKGROUND_JOBS } from '@idx/protocol/config';
+import { BACKGROUND_JOBS, WORKFLOW_ROWS } from '@idx/protocol/config';
 import { MASTER_CHAT } from '@idx/protocol/config-master';
 import { serviceName, type ServiceName } from '@idx/protocol/service-name';
 import { detectDetached, endlessJob, jobCpuPercent, jobTitleFrom, nextCpuQuiet, logLines, parseJobCpu, plainCommand, selfMatchingPgrep, tailLines, type JobCpuRow } from '@idx/protocol/jobs';
@@ -247,6 +247,11 @@ export class BackgroundJobs {
   endingWithAgent(): number {
     const now = this.d.now();
     return [...this.sdkRunning].filter(([taskId, sid]) => (this.d.isLive?.(sid) ?? true) && now - (this.sdkSeenAt.get(taskId) ?? now) <= MASTER_CHAT.unconfirmedJobMs).length;
+  }
+
+  /** ticket 1921: the running background agents and workflows of one chat: what a Stop of everything must end. */
+  agentTasks(sessionId: string): string[] {
+    return [...this.sdkRunning].filter(([taskId, sid]) => sid === sessionId && ['local_agent', WORKFLOW_ROWS.taskType as string].includes(this.sdkInfo.get(taskId)?.taskType ?? '')).map(([taskId]) => taskId);
   }
 
   /**

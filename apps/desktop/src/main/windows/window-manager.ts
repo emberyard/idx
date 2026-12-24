@@ -564,7 +564,8 @@ export class WindowManager {
     if (!st?.activeProjectId) return null;
     const by = layoutObj(st.layout)['activeSessionByProject'];
     const sid = by && typeof by === 'object' ? (by as Record<string, unknown>)[st.activeProjectId] : undefined;
-    return { projectId: st.activeProjectId, sessionId: typeof sid === 'string' ? sid : null };
+    // ticket 1921: with Settings, Home or any other view in front, no chat is being looked at.
+    return { projectId: st.activeProjectId, sessionId: typeof sid === 'string' && layoutObj(st.layout)['otherView'] !== true ? sid : null };
   }
 
   /** The first project window (menu routing, relaunch); a view window only when no project window is open. */

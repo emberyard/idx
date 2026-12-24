@@ -39,6 +39,7 @@ export function useCardKeys(active: boolean, id: string, onKey: (e: KeyboardEven
   useEffect(() => {
     if (!active) return;
     const h = (e: KeyboardEvent) => {
+      if (e.repeat) return; // ticket 1921: a held key never walks down the queue of requests
       // ticket 384: not for a key that began before the card appeared, and not while focus sits in some other control.
       if (!armed() || !focusIsIdle()) return;
       // Typing in a field is not an answer; a focused radio / checkbox (after a click on an option) still takes 1/2/3.

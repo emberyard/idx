@@ -57,7 +57,7 @@ import type { LabsService } from './labs/labs-service.js';
 import type { HealthService } from './health/health-service.js';
 import type { ChatTimeline, ContextReviewParams, ContextReviewResult } from '@idx/protocol/schemas';
 import type { ContextLedger } from './context/context-ledger.js';
-import { previewHandoverPack, runHandover } from './context/handover.js';
+import { linkContinued, previewHandoverPack, runHandover } from './context/handover.js';
 import type { ContextChanges } from './context/context-changes.js';
 import type { ContextIntelService } from './sync/context-intel-service.js';
 import type { FrecencyService } from './frecency/frecency-service.js';
@@ -314,7 +314,7 @@ export function registerCoreHandlers(
     if (toProfileId) return known(() => previewHandoverPack({ sessions: s.sessions, ledger: memory() }, p.chatId, toProfileId, r.transcriptPath, state));
     return known(() => memory().pack(p.chatId, r.transcriptPath, r.files.paths, p.before, state));
   });
-  server.handle('context.linkFork', (p) => { known(() => memory().linkFork(p.parentId, p.childId)); return ok; });
+  server.handle('context.linkFork', (p) => { known(() => linkContinued({ sessions: s.sessions, ledger: memory(), resume: s.resumeAt }, p.parentId, p.childId)); return ok; });
   server.handle('context.forks', (p) => memory().forks(p.chatId));
   server.handle('context.layers', (p) => {
     if (!s.contextIntel) throw new RpcError(RpcErrorCode.Conflict, 'Context layers is not available');
@@ -804,7 +804,7 @@ export function registerCoreHandlers(
   server.handle('passingRetry.list', () => s.sessions.passing.list());
   server.handle('passingRetry.cancel', (p) => { s.sessions.passing.drop(p.sessionId); return ok; });
   server.handle('session.interrupt', async (p) => {
-    await s.sessions.interrupt(p.id, p.redirect === true);
+    await s.sessions.interrupt(p.id, p.redirect === true, p.everything !== true);
     return ok;
   });
   server.handle('session.returnToChat', (p) => s.sessions.returnToChat(p.id));
@@ -930,7 +930,7 @@ export function registerCoreHandlers(
   server.handle('attention.seen', (p) => { s.attention.seen(p.sessionId); return ok; });
   server.handle('attention.dismiss', (p) => {
     s.attention.dismiss(p.sessionId);
-    s.sessions.passing.drop(p.sessionId); // IDX-1899: the person dealt with the error
+    s.sessions.dismissed(p.sessionId);
     return ok;
   });
 

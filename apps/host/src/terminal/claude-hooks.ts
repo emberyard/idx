@@ -146,6 +146,10 @@ export function isTyping(data: string): boolean {
   return data.replace(TERMINAL_REPLY, '').length > 0
 }
 
+/** Keys that only move about a dialog (arrows, Home / End, page, Tab): none of them answers it. */
+// eslint-disable-next-line no-control-regex
+const NAVIGATION_KEYS = /^(?:\x1b(?:\[|O)[ABCDHF]|\x1b\[[1-6](?:;\d+)?[~ABCDHF]|\x1b\[Z|\t)+$/
+
 /** Esc or Ctrl-C alone: Claude Code's interrupt keys. */
 const isInterruptKey = (data: string): boolean => data === '\x1b' || data === '\x03'
 
@@ -212,6 +216,7 @@ export class HookSignals {
     const s = this.#state.get(terminalId)
     const interrupt = isInterruptKey(data)
     if (s === 'prompt' || this.#timers.has(terminalId)) {
+      if (NAVIGATION_KEYS.test(data.replace(TERMINAL_REPLY, ''))) return
       // Answered (or declined) in the dialog: Claude carries on, so the chat is working again until a hook says otherwise.
       this.#cancel(terminalId)
       this.#working(terminalId)
