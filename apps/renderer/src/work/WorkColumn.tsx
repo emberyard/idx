@@ -27,7 +27,8 @@ import { AgentSlot, RestAge } from '../sidebar/marks';
 import { waitReason } from '../sidebar/nextUp';
 import { RowActions } from '../sidebar/RowActions';
 import { RowEnd } from '../sidebar/RowEnd';
-import { sessionRowEntries } from '../sidebar/SessionRow';
+import { sessionRowEntries, useWorkers, WorkerRows } from '../sidebar/SessionRow';
+import { useNestFold } from '../sidebar/nest';
 import { useReviewRows } from './useReviewRows';
 import { useWorkingRows } from './useWorkingRows';
 import { markGood, useReview } from './review';
@@ -94,6 +95,10 @@ function WorkRow({ session, look, act, below, size = 'md', selected, title, hove
   const [menuOpen, setMenuOpen] = useState(false);
   const [renaming, setRenaming] = useState(false);
   const dots = useRef<HTMLButtonElement | null>(null);
+  // ticket 1923: the lead's row here carries its workers, closed until asked (no running worker opens it by itself).
+  const workers = useWorkers(session.id);
+  const workerFold = useNestFold(session.id, []);
+  const clock = useNow(RENDERER.ageTickMs);
   useHoldColumn(menuOpen || renaming);
   return (
     <li data-work-row={session.id} data-settle={session.id} className="relative" {...(menuOpen || renaming ? {} : look)}>
@@ -114,6 +119,7 @@ function WorkRow({ session, look, act, below, size = 'md', selected, title, hove
         trailing={<RowActions inRow label="Chat actions" menuOpen={menuOpen} onMenuOpenChange={setMenuOpen} dotsRef={dots} newChat={act}
           entries={() => sessionRowEntries({ store, actions, makeOps, session, inFront: front, rename: () => setRenaming(true), openColumn: null, order: [] })} />} />
       {below}
+      <WorkerRows leadId={session.id} leadName={title} workers={workers} fold={workerFold} now={clock} />
       {handoff.dialog}
     </li>
   );

@@ -181,10 +181,7 @@ export function SessionRow({ session, active: activeIn, slim = false, nested = f
   const ownMark = rowMarkKind(markKind);
   // ticket 1329: a lead chat's workers are listed under its row (tree rows only: a row nested under a project, a section or Settled).
   const tree = nested && !slim && !leaf;
-  useNestRev();
-  const sectionIndex = useSectionIndex();
-  const workerKey = useIdx((s) => (tree ? workersUnder(session.id, s, sectionIndex).map((w) => `${w.id}:${childStatus(w, s)}`).join('|') : ''));
-  const workers = useMemo(() => (workerKey ? workerKey.split('|').map((p) => { const i = p.lastIndexOf(':'); return { id: p.slice(0, i), status: p.slice(i + 1) as ChildStatus }; }) : []), [workerKey]);
+  const workers = useWorkers(session.id, tree);
   const nestFold = useNestFold(session.id, workers.map((w) => w.status));
   // Folded, the lead carries the one mark of the workers under it: needs you beats its own mark, a failure shows when it has none.
   const workerDot = workers.length > 0 && !nestFold.open ? nestDot(workers.map((w) => w.status)) : null;
@@ -321,14 +318,29 @@ export function SessionRow({ session, active: activeIn, slim = false, nested = f
       {/* ticket 704: the chat's sub-agents and background jobs, a closed fold under the row (absent when the CLI reported none). */}
       </Row>
       {/* ticket 1329: the workers one level in, hung from a guide line. After the row, not inside it: a hover on a worker is not a hover on its lead. */}
-      {workers.length > 0 ? (
-        <NestList parentId={session.id} label={LEAD.nest.listLabel(fullName)}>
-          <NestFoldLine parentId={session.id} open={nestFold.open} text={LEAD.nest.countLabel(workers.length)} label={nestFold.open ? LEAD.nest.hide(workers.length) : LEAD.nest.show(workers.length)} onToggle={() => nestFold.set(!nestFold.open)} />
-          {!nestFold.open ? null : workers.map((w) => <NestedWorker key={w.id} id={w.id} now={now} />)}
-        </NestList>
-      ) : null}
+      <WorkerRows leadName={fullName} leadId={session.id} workers={workers} fold={nestFold} now={now} />
       {handoff.dialog}
     </>
+  );
+}
+
+/** ticket 1329: the workers listed under a lead, with each one's state. */
+export function useWorkers(leadId: string, on = true): { id: string; status: ChildStatus }[] {
+  useNestRev();
+  const sectionIndex = useSectionIndex();
+  const key = useIdx((s) => (on ? workersUnder(leadId, s, sectionIndex).map((w) => `${w.id}:${childStatus(w, s)}`).join('|') : ''));
+  return useMemo(() => (key ? key.split('|').map((p) => { const i = p.lastIndexOf(':'); return { id: p.slice(0, i), status: p.slice(i + 1) as ChildStatus }; }) : []), [key]);
+}
+
+/** The "N workers" line under a lead's row and, open, its workers: the same under a project and in the groups above (ticket 1923). */
+export function WorkerRows({ leadId, leadName, workers, fold, now }: { leadId: string; leadName: string; workers: readonly { id: string }[]; fold: { open: boolean; set(open: boolean): void }; now: number }) {
+  if (workers.length === 0) return null;
+  const n = workers.length;
+  return (
+    <NestList parentId={leadId} label={LEAD.nest.listLabel(leadName)}>
+      <NestFoldLine parentId={leadId} open={fold.open} text={LEAD.nest.countLabel(n)} label={fold.open ? LEAD.nest.hide(n) : LEAD.nest.show(n)} onToggle={() => fold.set(!fold.open)} />
+      {!fold.open ? null : workers.map((w) => <NestedWorker key={w.id} id={w.id} now={now} />)}
+    </NestList>
   );
 }
 
