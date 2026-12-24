@@ -1,4 +1,4 @@
-import { AGENT_CHOICE_LABEL, GEMINI_TERMINAL_START, TERMINAL_DRAFT, TERMINAL_START } from '#config';
+import { AGENT_CHOICE_LABEL, TERMINAL_DRAFT } from '#config';
 import { TerminalSquare } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { StartToolbar } from '../composer/pickers/StartToolbar';
@@ -7,7 +7,6 @@ import { cn } from '../lib/cn';
 import { useReadingWidth } from '../lib/readingWidth';
 import { useActions, useIdx } from '../store/context';
 import { agentChoiceOf, canStartInTerminal } from '../store/profiles';
-import { Button } from '../ui';
 import { SwitchNote } from '../composer/SwitchNote';
 import { StartFailure } from '../startfailure/StartFailure';
 import { setDraftStartFailure, useDraftStartFailure } from '../startfailure/failedStarts';
@@ -29,7 +28,6 @@ export function TerminalDraftStart() {
   const actions = useActions();
   const focus = useIdx((s) => s.composerFocus);
   const cli = useIdx((s) => { const p = s.profiles.find((x) => x.id === s.draft.profileId); return AGENT_CHOICE_LABEL[p ? agentChoiceOf(p) : 'claude']; });
-  const hasGemini = useIdx((s) => s.profiles.some((p) => p.provider === 'gemini' && agentChoiceOf(p) === 'gemini'));
   const [busy, setBusy] = useState(false);
   const startRef = useRef<HTMLButtonElement>(null);
   const failure = useDraftStartFailure((s) => s.message);
@@ -57,9 +55,6 @@ export function TerminalDraftStart() {
         <StartToolbar onOpen={start} busy={busy} openRef={startRef} testId="terminal-draft-start" label={busy ? TERMINAL_DRAFT.copy.starting : undefined} />
       </div>
       <SwitchNote />
-      <p data-testid="terminal-draft-trust" className="px-6 pt-2 type-meta text-muted-foreground">{TERMINAL_START.copy.trustNote}</p>
-      {hasGemini ? <p data-testid="terminal-draft-gemini" className="px-6 pt-1 type-meta text-muted-foreground">{GEMINI_TERMINAL_START.card}</p> : null}
-      <div className="px-4 pt-1"><Button size="sm" variant="quiet" onClick={() => actions.switchDraftToChat()}>{TERMINAL_DRAFT.copy.useChat}</Button></div>
     </div>
   );
 }

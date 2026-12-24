@@ -8,9 +8,9 @@ import { useCliReadiness } from '../../home/cliReadinessStore';
 import { cn } from '../../lib/cn';
 import { useChatSessionId } from '../../store/chatScope';
 import { useActions, useIdx, useIdxStore } from '../../store/context';
-import { canStartInTerminal, chatCli, consentedIn, isAntigravityAgent } from '../../store/profiles';
+import { chatCli, consentedIn, isAntigravityAgent } from '../../store/profiles';
 import { usePrefs } from '../../theme/prefs';
-import { Row, SearchField, Segmented, toast } from '../../ui';
+import { Row, SearchField, toast } from '../../ui';
 import { AccountMark, type AccountChoices } from '../switcher/AccountChip';
 import { isLocalAccount } from '../switcher/accountChoices';
 import { useSwitcher } from '../switcher/ModelSwitcher';
@@ -139,7 +139,6 @@ export function HarnessList({ scope, compact = false, onDone, choices, askMetere
           </>
         )}
       </div>
-      {compact ? null : <OpensAs h={h} />}
       {compact ? null : (
         <div className="border-t border-border px-1 pt-1">
           <Row variant="list" size="sm" title={K.addHarness} leading={<Plus aria-hidden className="size-icon-sm" />} onClick={() => { onDone(); actions.openSettings('profiles'); }}
@@ -147,27 +146,6 @@ export function HarnessList({ scope, compact = false, onDone, choices, askMetere
             controlProps={{ 'data-add-agent': '', 'data-testid': 'add-harness' }} />
         </div>
       )}
-    </div>
-  );
-}
-
-/** "Opens as: Chat | Terminal" for a new chat: a harness that cannot start in a terminal here, or Antigravity (terminal only), shows the other choice dimmed with why. */
-export function OpensAs({ h }: { h: HarnessChoices }) {
-  const actions = useActions();
-  if (h.chatId !== null) return null;
-  const terminalBlocked = h.agy ? null : !h.projectId ? K.terminalNeedsProject : !canStartInTerminal(h.profile) ? K.noTerminal(h.name) : null;
-  return (
-    <div data-opens-as className="mt-1 flex flex-col gap-1 border-t border-border px-3 pb-1 pt-2">
-      <div className="flex items-center justify-between gap-3">
-        <span className="type-meta text-muted-foreground">{K.opensAs}</span>
-        <Segmented size="xs" label={K.opensAs} value={h.agy || h.surface === 'terminal' ? 'terminal' : 'chat'}
-          onValueChange={(v) => { if (v === 'chat') actions.switchDraftToChat(); else actions.switchDraftToTerminal(); }}
-          options={[
-            { value: 'chat', label: K.chat, testId: 'opens-as-chat', ...(h.agy ? { disabled: true, hint: K.terminalOnly(h.name) } : {}) },
-            { value: 'terminal', label: K.terminal, testId: 'opens-as-terminal', ...(terminalBlocked ? { disabled: true, hint: terminalBlocked } : {}) },
-          ]} />
-      </div>
-      <p className="type-meta text-subtle-foreground">{h.agy ? K.terminalOnly(h.name) : terminalBlocked ?? K.opensAsHint}</p>
     </div>
   );
 }

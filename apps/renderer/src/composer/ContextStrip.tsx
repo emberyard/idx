@@ -14,6 +14,7 @@ import { Button, DropdownMenu, Truncate, toast } from '../ui';
 import type { MenuEntry } from '../ui/DropdownMenu';
 import { setPendingCopyChoice } from './copyChoiceMemory';
 import { FiguresMeter, StripFigures } from './pickers/Figures';
+import { SurfaceSwitch } from './SurfaceSwitch';
 
 /** ticket 1707: how the figures sit at the right of the row: with their words, short (numbers only), or merged into one meter (narrow). */
 export type FiguresFit = 'full' | 'short' | 'meter';
@@ -29,10 +30,10 @@ const item = 'min-w-0 max-w-full gap-2 px-1.5 text-muted-foreground transition-q
  * project only). It replaces the "project · branch" text that sat in the bottom row. On a new chat each item opens its chooser (the project chooser,
  * where it runs, the branch); a started chat keeps its project and says so, and its branch menu copies the name.
  */
-export function ContextStrip({ sessionId, figures = 'full' }: { sessionId: string | null; figures?: FiguresFit }) {
+export function ContextStrip({ sessionId, figures = 'full', surfaceSwitch = true }: { sessionId: string | null; figures?: FiguresFit; /** ticket 1893: off for an agent that only runs in a terminal. */ surfaceSwitch?: boolean }) {
   // The branch chip reads the project card. The sidebar is not always mounted, so the strip asks for the card itself.
   useProjectCardsSync();
-  return sessionId ? <StartedStrip sessionId={sessionId} figures={figures} /> : <DraftStrip figures={figures} />;
+  return sessionId ? <StartedStrip sessionId={sessionId} figures={figures} /> : <DraftStrip figures={figures} surfaceSwitch={surfaceSwitch} />;
 }
 
 function Shell({ children, chat = false }: { children: ReactNode; chat?: boolean }) {
@@ -45,7 +46,7 @@ function Shell({ children, chat = false }: { children: ReactNode; chat?: boolean
   );
 }
 
-function DraftStrip({ figures }: { figures: FiguresFit }) {
+function DraftStrip({ figures, surfaceSwitch }: { figures: FiguresFit; surfaceSwitch: boolean }) {
   const client = useClient();
   const projects = useIdx((s) => s.projects);
   const target = useIdx((s) => homeTargetProject(s));
@@ -94,6 +95,7 @@ function DraftStrip({ figures }: { figures: FiguresFit }) {
           <Button variant="ghost" size="sm" look="text" {...p} data-strip="branch" aria-label={`${COMPOSER.strip.branch}: ${chip}`} className={`${item} shrink-0`}><GitBranch aria-hidden className="size-icon-sm shrink-0" /><Truncate text={chip} /></Button>
         )} />
       ) : null}
+      {surfaceSwitch ? <SurfaceSwitch /> : null}
       <Figures sessionId={null} fit={figures} />
     </Shell>
   );
