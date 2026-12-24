@@ -361,6 +361,7 @@ export const CONTROL_SETTINGS: Readonly<Record<string, SettingRow>> = {
   composerVim: { access: 'change', default: false, help: 'Vim keys in the message box.' },
   shellModeExplained: { access: 'hidden', default: false, help: '' },
   autoContinueInterrupted: { access: 'change', default: true, help: 'After a restart, chats that were working carry on by themselves. Chats waiting for you ask again.' },
+  retryPassingErrors: { access: 'change', default: true, help: 'After a passing error (busy service, network) a chat carries on by itself, at most twice. Uses plan quota.' },
   autoContinueByProject: { access: 'change', default: null, help: 'Per project (id), override of autoContinueInterrupted.' },
   limitAutoContinue: { access: 'change', default: true, help: 'A chat that hits a usage limit continues once by itself at the reset (not in Run without asking or Auto).' },
   limitContinueMode: { access: 'change', default: 'auto', help: 'Automatic: waits for the reset and carries on (the fallback order, if you set one, comes first). Ask me first is a choice.' },

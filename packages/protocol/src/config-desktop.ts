@@ -338,6 +338,8 @@ export const UPDATE_RESTART_SHEET = {
   /** What a restart does to one chat. A working chat is cut mid-step; it is resumed by itself only while "carry on after a restart" is on. */
   stateWorking: (carryOn: boolean): string => (carryOn ? 'mid-step: will be cut and resumed' : 'mid-step: will be cut'),
   stateWaiting: 'waiting on you: nothing lost',
+  /** IDX-1885: a chat that only holds a scheduled job: it cannot fire until the chat's agent runs again. */
+  stateScheduled: 'scheduled job: will not run until this chat starts again',
   /** IDX-1644: an idle chat with helpers or background jobs still running: they are cut. */
   stateHelpers: (helpers: number, jobs: number): string => {
     return `${helpersJobsWords(helpers, jobs)}: will be cut`;
@@ -407,6 +409,8 @@ export const QUIT_GUARD = {
   checkTimeoutMs: 5_000,
   stateWorking: 'working',
   stateWaiting: 'waiting for you',
+  /** IDX-1885: a chat that only holds a scheduled job. */
+  stateScheduled: 'waiting for a scheduled job',
   unknownMessage: 'IDX could not check whether chats are running.',
   unknownDetail: 'A chat may be working or waiting for you. Quitting stops it midway.',
   /** IDX-1644: a chat that is idle but still has helpers or background jobs running; a quit or restart cuts them. */

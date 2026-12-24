@@ -141,6 +141,8 @@ export interface IdxState {
   chatAgents: Record<string, ChatAgentProc[]>;
   /** Tickets 800 and 897: chats set to continue at a limit reset, by chat id (the host's `limit_resumes`, pushed by `limitResume.changed`). */
   resumeAt: Record<string, LimitResume>;
+  /** ticket 1899: when the host will carry a chat on after a passing error, by chat id (`passingRetry.changed`). */
+  retryAt: Record<string, number>;
   profiles: Profile[];
   /** Last model list the host served (live session or its cache); names models in the picker and sidebar. */
   models: ModelInfo[];
@@ -332,7 +334,7 @@ export function createIdxStore(windowId: string, init: Partial<IdxState> = {}): 
     attention: [],
     snoozes: {},
     chatAgents: {},
-    resumeAt: {},
+    resumeAt: {}, retryAt: {},
     profiles: [],
     models: [],
     modelsAccount: null,
