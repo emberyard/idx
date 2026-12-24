@@ -1,12 +1,13 @@
 import { useCallback, useContext, useEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { AccessibilityInfo, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
+import { create } from 'zustand';
 import { File, Paths } from 'expo-file-system';
 import { allowStep, alwaysAllowOffered, denyNoteMessage, firstPending, imagePreviewParams, needsYou, questionsOf, requestDetail, runDidWork, voiceStatusWords, type Connection, type NeedsYouRow, type OutPicture } from '@idx/phone-core';
 import { newClientId } from '@idx/protocol/client-id';
 import { GLOSSARY, INTERRUPT, PERMISSION_ANSWER, PHONE_CHAT_V2, PHONE_REMOTE, RESTART_RESUME } from '@idx/protocol/config';
 import { APPROVAL_FLOW } from '@idx/protocol/config-approval-card';
-import { joinVoiceText } from '@idx/protocol/config-voice';
+import { joinVoiceText, VOICE_NOTES } from '@idx/protocol/config-voice';
 import { PHONE_CHAT } from '@idx/protocol/config-phone-chat';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
@@ -27,7 +28,7 @@ import { go, useApp } from '../store';
 import { HIT, SPACE, TYPE, useTheme } from '../theme';
 import { failReason } from '../ui';
 import { AnswerRow, cardTitle, CommandWell, RiskLabel, stillAsks, tierOf, useQuestion, type CardKind } from './Approval';
-import { loadSpeech, useMacVoice, useVoiceNote } from './voice';
+import { loadSpeech, useMacVoice, useVoiceNote, useWriting } from './voice';
 import { VoiceMic, VoiceNotice, VoiceRow } from './VoiceNote';
 
 const W = PHONE_WORK.copy.answer;
@@ -53,8 +54,6 @@ interface State {
   /** Try again, Ask it to fix, Continue: a chat that waits without a request. */
   acted: { say: Said; done: boolean } | null;
   problem: string | null;
-  /** "Say what to do instead": the words that go with Deny (or Keep planning). '' = none. */
-  note: string;
   /** The request (its id and what it asks) whose whole text was on the screen, to its end. */
   whole: string | null;
 }
@@ -62,8 +61,17 @@ function start(chatId: string): State {
   // An Allow of this chat that is still in its Undo time: the sheet opens on it.
   const armed = pendingAllows.list().find((r) => r.sessionId === chatId);
   const seen = armed ? known(chatId).find((p) => p.id === armed.requestId) ?? null : null;
-  return { chatId, seen, given: seen ? 'allow' : null, acted: null, problem: null, note: '', whole: null };
+  return { chatId, seen, given: seen ? 'allow' : null, acted: null, problem: null, whole: null };
 }
+
+/**
+ * "Say what to do instead": the words that go with Deny (or Keep planning), by request and what it asks. They outlive the sheet, so
+ * closing it, or going on to another chat and back, loses nothing.
+ */
+const useNotes = create<Partial<Record<string, string>>>(() => ({}));
+useApp.subscribe((s, prev) => { if (s.conn === 'unpaired' && prev.conn !== 'unpaired') useNotes.setState({}, true); });
+/** Spoken words join what is typed; only a tap on Deny or Keep planning sends them. */
+const hear = (key: string, said: string): void => useNotes.setState((all) => ({ [key]: joinVoiceText(all[key] ?? '', said) }));
 
 /** The requests of a chat this phone holds, before the Mac is asked. */
 function known(chatId: string): Permission[] {
@@ -191,12 +199,14 @@ function OpenSheet({ chatId, conn }: { chatId: string; conn: Connection }) {
     pendingAllows.pressAllow(p.id, chatId);
   };
   const question = useQuestion(p && !at.given ? p : undefined, { off, whole: true, onSend: (answers) => say('answer', { decision: 'allow', answers }), onSkip: () => say('skip', { decision: 'deny', message: denyNoteMessage('') }) });
-  // Spoken words join what is typed; only a tap on Deny or Keep planning sends them.
-  const hear = useCallback((said: string) => setHeld((cur) => (cur.chatId === chatId ? { ...cur, note: joinVoiceText(cur.note, said) } : cur)), [chatId]);
-  /** A note is being recorded or written down: an answer now would go without it. */
-  const [speaking, setSpeaking] = useState(false);
-  const noting = at.note.trim() !== '';
-  const instead = (): ReactNode => <Instead key={p!.id} chatId={chatId} conn={conn} value={at.note} onChange={(note) => set({ note })} onSaid={hear} onSpeaking={setSpeaking} />;
+  const noteKey = p ? `${chatId} ${p.id} ${asked(p)}` : '';
+  const note = useNotes((x) => x[noteKey] ?? '');
+  /** A note is being recorded or written down, here or since the sheet was last closed: an answer now would go without it. */
+  const [recording, setSpeaking] = useState(false);
+  const writing = useWriting(`instead:${noteKey}`);
+  const speaking = recording || writing;
+  const noting = note.trim() !== '';
+  const instead = (): ReactNode => <Instead key={noteKey} noteKey={noteKey} conn={conn} value={note} onSpeaking={setSpeaking} />;
   const undo = (): void => { if (seen) pendingAllows.undo(seen.id); set({ given: null }); };
 
   const acting = useRef(false);
@@ -312,7 +322,7 @@ function OpenSheet({ chatId, conn }: { chatId: string; conn: Connection }) {
   } else if (seen && now && !same) {
     spoken = W.changed.title;
     body = <>{heading(W.changed.title)}<T style={quiet} testID="answer-changed">{W.changed.body}</T>{from}</>;
-    foot = <AnswerRow labels={[W.openChat, W.changed.show]}>{openButton}<Button size="big" variant="primary" label={W.changed.show} onPress={() => set({ seen: now, note: '' })} testID="answer-show-new" /></AnswerRow>;
+    foot = <AnswerRow labels={[W.openChat, W.changed.show]}>{openButton}<Button size="big" variant="primary" label={W.changed.show} onPress={() => set({ seen: now })} testID="answer-show-new" /></AnswerRow>;
   } else if (p && p.elicitation && questionsOf(p.input).length === 0) {
     kind = 'question';
     body = <>{heading(cardTitle(p))}<T style={quiet} testID="form-on-mac">{P.formOnMac}</T>{from}</>;
@@ -327,7 +337,7 @@ function OpenSheet({ chatId, conn }: { chatId: string; conn: Connection }) {
     kind = 'plan';
     body = <>{heading(cardTitle(p))}{from}{typeof plan === 'string' && plan ? <View testID="answer-plan"><Prose text={plan} /></View> : null}</>;
     // With words written, Keep planning takes them to the agent and Approve waits: nothing moves under a finger.
-    const feedback = at.note.trim();
+    const feedback = note.trim();
     const keepWords = feedback ? `${PERMISSION_ANSWER.keepPlanning}\n${PERMISSION_ANSWER.keepPlanningFeedbackPrefix}\n${feedback}`.slice(0, PERMISSION_ANSWER.messageMaxChars) : PERMISSION_ANSWER.keepPlanning;
     foot = (
       <>
@@ -358,7 +368,7 @@ function OpenSheet({ chatId, conn }: { chatId: string; conn: Connection }) {
         {instead()}
         <AnswerRow labels={[B.deny, B.allow]}>
           <Button size="big" variant={noting ? 'primary' : 'secondary'} label={B.deny} disabled={off || speaking}
-            onPress={() => say('deny', { decision: 'deny', ...(noting ? { message: denyNoteMessage(at.note) } : {}) })} testID="answer-deny" />
+            onPress={() => say('deny', { decision: 'deny', ...(noting ? { message: denyNoteMessage(note) } : {}) })} testID="answer-deny" />
           <Button size="big" variant={noting ? 'secondary' : 'primary'} label={B.allow} accessibilityLabel={`${B.allow}: ${cardTitle(p)}`} disabled={off || speaking || unread || noting}
             onPress={allow} testID="answer-allow" />
         </AnswerRow>
@@ -436,27 +446,30 @@ const refusal = (r: ReturnType<typeof sendMessage>): string | null => (r.ok ? nu
 /**
  * "Say what to do instead": one line under a request, typed or spoken. The words only land in the line; the answer button sends them.
  */
-function Instead({ chatId, conn, value, onChange, onSaid, onSpeaking }: { chatId: string; conn: Connection; value: string; onChange: (v: string) => void; onSaid: (said: string) => void; onSpeaking: (on: boolean) => void }) {
+function Instead({ noteKey, conn, value, onSpeaking }: { noteKey: string; conn: Connection; value: string; onSpeaking: (on: boolean) => void }) {
   const { c } = useTheme();
   const speech = useMemo(() => loadSpeech(), []);
   const macVoice = useMacVoice(() => conn.call('voice.status', {}));
   const voice = useVoiceNote({
-    speech, keep: `instead:${chatId}`,
+    speech, keep: `instead:${noteKey}`,
     call: (m, p, opts) => conn.call(m, p, opts),
     macReady: async () => { const r = await conn.call('voice.status', {}); return r.ready ? { ready: true } : { ready: false, message: voiceStatusWords(r.reason) }; },
-    onText: (said, left) => { if (!left) onSaid(said); },
+    // Also when the sheet was closed meanwhile: the words wait in the line, and nothing is sent.
+    onText: (said) => hear(noteKey, said),
   });
+  const writing = useWriting(`instead:${noteKey}`);
   const busy = voice.st.phase === 'recording' || voice.st.phase === 'working';
   useEffect(() => { onSpeaking(busy); }, [busy, onSpeaking]);
   useEffect(() => () => onSpeaking(false), [onSpeaking]);
   return (
     <View style={st.instead}>
       {voice.st.phase === 'error' || (voice.st.phase === 'idle' && voice.st.wrote) ? <VoiceNotice v={voice} /> : null}
+      {writing && !busy ? <T style={[TYPE.meta, { color: c['ink-2'] }]} testID="voice-writing">{VOICE_NOTES.copy.writing}</T> : null}
       <View style={st.line}>
         {busy ? <VoiceRow v={voice} /> : (
-          <Textarea value={value} onChangeText={onChange} placeholder={W.instead} accessibilityLabel={W.instead} testID="deny-note-field" style={[st.grow, st.field, { color: c.foreground }]} />
+          <Textarea value={value} onChangeText={(v) => useNotes.setState({ [noteKey]: v })} placeholder={W.instead} accessibilityLabel={W.instead} testID="deny-note-field" style={[st.grow, st.field, { color: c.foreground }]} />
         )}
-        {macVoice === false && !speech ? null : <VoiceMic v={voice} />}
+        {(macVoice === false && !speech) || (writing && !busy) ? null : <VoiceMic v={voice} />}
       </View>
     </View>
   );
