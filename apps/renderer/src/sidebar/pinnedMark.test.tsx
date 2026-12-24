@@ -13,11 +13,10 @@ describe('a pinned chat row shows a quiet pin at rest (ticket 1740)', () => {
   it('pinned: the mark is there with its word; unpinned: none', () => {
     const a = mk('a', true);
     const { unmount } = renderWithIdx(<SessionRow session={a} active={false} now={NOW} onSelect={() => undefined} />, { state: state(a) });
-    const mark = screen.getByTestId('row-pinned-mark');
-    expect(mark).toHaveAttribute('aria-label', PINNED_MARK.label);
+    expect(screen.getByRole('img', { name: PINNED_MARK.label })).toBeInTheDocument();
     unmount();
     const b = mk('b', false);
     renderWithIdx(<SessionRow session={b} active={false} now={NOW} onSelect={() => undefined} />, { state: state(b) });
-    expect(screen.queryByTestId('row-pinned-mark')).toBeNull();
+    expect(screen.queryByRole('img', { name: PINNED_MARK.label })).toBeNull();
   });
 });
