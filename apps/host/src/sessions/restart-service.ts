@@ -94,9 +94,9 @@ export class RestartService {
   // ---- marking ----
 
   /** Marks one chat (once). Returns true when it was newly marked. */
-  mark(session: Session, was: InterruptKind): boolean {
+  mark(session: Session, was: InterruptKind, last: number = session.lastEventAt): boolean {
     if (session.restartInterrupt) return false;
-    const mark = { at: this.p.now(), was, last: session.lastEventAt };
+    const mark = { at: this.p.now(), was, last };
     if (!this.p.store.setRestartInterrupt(session.id, mark)) return false;
     this.keepCut(session.id);
     // A terminal chat shows its terminal, not the transcript: it gets the banner only (no row written into a store the CLI owns).
@@ -124,11 +124,13 @@ export class RestartService {
     for (const s of this.p.store.listSessions({ includeArchived: false })) {
       if (s.restartInterrupt) continue;
       const busy = s.status === 'working' || s.status === 'needs_you';
+      // Ticket 1916: a finished reply with a helper or background job still running is cut off too: the restart ends them.
+      const holding = !busy && s.status !== 'error' && !s.handoff && parseCutTasks(this.p.store.ledgerGet(`${RESTART_RESUME.ledger.liveTasksPrefix}${s.id}`)).length > 0;
       const recent = now - s.lastEventAt <= RESTART_RESUME.transcriptWindowMs;
-      if (!busy && !(opts.fromTranscript && recent && s.status !== 'error' && s.kind !== 'shell' && !s.handoff)) continue; // a terminal chat's rows are the CLI's own: status only
+      if (!busy && !holding && !(opts.fromTranscript && recent && s.status !== 'error' && s.kind !== 'shell' && !s.handoff)) continue; // a terminal chat's rows are the CLI's own: status only
       const tail = !busy && opts.fromTranscript ? transcriptTail(this.p.store.listMessages(s.id, { limit: RESTART_RESUME.transcriptTailRows })) : 'complete';
-      const kind = classifyInterrupted({ session: s, pendingPermissions: s.status === 'needs_you' ? this.p.store.pendingPermissions(s.id).length : 0, tail, now });
-      if (kind && this.mark(s, kind)) { marked++; if (this.isMain(s)) cut.push({ id: s.id, was: kind }); }
+      const kind = holding ? 'working' : classifyInterrupted({ session: s, pendingPermissions: s.status === 'needs_you' ? this.p.store.pendingPermissions(s.id).length : 0, tail, now });
+      if (kind && this.mark(s, kind, holding ? now : s.lastEventAt)) { marked++; if (this.isMain(s)) cut.push({ id: s.id, was: kind }); }
     }
     try { this.recordCutOff(cut, opts.fromTranscript); } catch (err) { this.p.log('recording the chats the restart cut off failed', err); }
     // IDX-1644: at launch nothing runs yet, so a live list of a chat that was not marked is left over from a crash: drop it.
