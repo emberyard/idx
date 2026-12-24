@@ -1084,7 +1084,8 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       starting: sessionId === null || (s0.liveKnown && !s0.live[sessionId]),
     };
     set((s) => ({ outgoing: addOutgoing(s.outgoing, key, out) }));
-    // Ticket 777: an earlier copy that did not go goes first. It is tried on its own once; the new one waits behind it.
+    // Ticket 777: an earlier copy that did not go goes first. It is tried on its own once; the new one waits behind it. ticket 1913: only one of the
+    // same outage: words typed hours or days ago stay "Not sent" until the person presses Retry, and never hold up the new message.
     const place = (id: string): { key: string; sessionId: string | null } => {
       for (const [k, list] of Object.entries(get().outgoing)) {
         if (list.some((o) => o.id === id)) return { key: k, sessionId: get().sessions[k] ? k : null };
@@ -1095,7 +1096,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       const w = place(out.id);
       const list = get().outgoing[w.key] ?? [];
       const idx = list.findIndex((o) => o.id === out.id);
-      return idx < 0 ? [] : list.slice(0, idx).filter((o) => o.state === 'failed');
+      return idx < 0 ? [] : list.slice(0, idx).filter((o) => o.state === 'failed' && out.at - o.at <= SEND_LATENCY.resendAheadMs);
     };
     const holdNew = (reason: string | undefined): SendResult => {
       const w = place(out.id);
