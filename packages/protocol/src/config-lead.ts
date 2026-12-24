@@ -14,7 +14,7 @@ export const LEAD = {
   batchCard: 'Starting workers from this chat. One approval covers the workers this reply starts.',
   needOne: 'Name an agent and a task, or a list of workers.',
   notStarted: 'That worker has not started yet.',
-  capLabel: 'Workers at once',
+  capLabel: 'Helpers at once',
   capHelp: 'How many workers one chat runs at once. Extra workers wait.',
   workersTitle: 'Workers',
   /** ticket 1889: the one message an idle lead gets when workers end or ask. `line` shows in the chat; the rest goes to the agent only. */

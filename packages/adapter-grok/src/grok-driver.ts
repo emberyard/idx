@@ -59,6 +59,8 @@ interface Turn {
   planTs?: number | undefined
   changes: FileChange[]
   interrupted: boolean
+  /** Cut so another message can follow: no "Stopped" row. */
+  redirected?: boolean
   quiet: ReturnType<typeof setTimeout> | undefined
   /** IDX-561: set when Grok announced the end of this turn (or Stop was pressed) and the `session/prompt` answer has not come yet. */
   endTimer?: ReturnType<typeof setTimeout> | undefined
@@ -233,10 +235,11 @@ export class GrokDriver implements SessionDriver {
     return { messageId }
   }
 
-  async interrupt(): Promise<void> {
+  async interrupt(opts?: { redirect?: boolean }): Promise<void> {
     const turn = this.#turn
     if (!turn || !this.#conn) return
     turn.interrupted = true
+    turn.redirected = opts?.redirect === true
     this.#cancelPermissions()
     this.#conn.notify('session/cancel', { sessionId: this.#acpSessionId })
     // IDX-561: Grok answers a cancelled prompt with stopReason `cancelled`. If it never does (it had already finished and the answer was lost,
@@ -800,7 +803,7 @@ export class GrokDriver implements SessionDriver {
       parts.push({ type: 'context', usedTokens: lastCall, maxTokens: windowMax, percentage: (lastCall / windowMax) * 100 })
     }
     const continuing = err === undefined && result?.stopReason !== 'refusal' && this.#waiting.length > 0
-    if (!this.#redirecting && !continuing && err === undefined && (turn.interrupted || result?.stopReason === 'cancelled')) parts.push({ type: 'notice', kind: 'stopped', title: INTERRUPT.copy.stoppedRow })
+    if (!this.#redirecting && !turn.redirected && !continuing && err === undefined && (turn.interrupted || result?.stopReason === 'cancelled')) parts.push({ type: 'notice', kind: 'stopped', title: INTERRUPT.copy.stoppedRow })
     if (parts.length > 0) this.events.emit('message', { id: `turn:${(this.#d.newId ?? randomUUID)()}`, sessionId: this.sessionId, role: 'system', parts, ts: now() })
     if (this.#stopping) return
     // IDX-505: Grok goes on with its own queue after a finished or cancelled turn (docs/user-guide 03: "the rest of the queue keeps running"): the next

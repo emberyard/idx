@@ -180,7 +180,7 @@ function MacScope({ status }: { status: MacActivityStatus | null }) {
     <>
       <p data-testid="activity-scope-mac">{M.scopeMac}</p>
       {labsOff ? (
-        <p data-testid="activity-mac-labs-off">{M.labOff} <Button look="text" variant="quiet" size="sm" data-testid="activity-mac-labs-open" className="inline-flex" onClick={() => actions.openSettings('labs')}>{M.labOffOpen}</Button></p>
+        <p data-testid="activity-mac-labs-off">{M.labOff} <Button look="text" variant="quiet" size="sm" data-testid="activity-mac-labs-open" className="inline-flex" onClick={() => actions.openSettings('data')}>{M.labOffOpen}</Button></p>
       ) : status?.state === 'reading' && status.total !== null && status.done !== null ? (
         <p data-testid="activity-mac-progress" role="status">{M.reading(status.done, status.total)}</p>
       ) : status?.state === 'ready' && status.total !== null ? <MacFound status={status} /> : null}

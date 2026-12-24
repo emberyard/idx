@@ -156,7 +156,7 @@ function PreviewDialog({ sc }: { sc: Scope }) {
           </section>
           <div className="flex justify-end gap-2">
             <Button variant="ghost" onClick={() => setPreview(null)}>{C.cancel}</Button>
-            <Button disabled={busy || preview.blocked || preview.action === 'unchanged'} onClick={() => { const p = preview; setPreview(null); void apply(p); }}>{C.applyButton}</Button>
+            <Button variant="primary" disabled={busy || preview.blocked || preview.action === 'unchanged'} onClick={() => { const p = preview; setPreview(null); void apply(p); }}>{C.applyButton}</Button>
           </div>
         </div>
       ) : null}

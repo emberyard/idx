@@ -366,7 +366,7 @@ export const MASTER_HANDOFF = {
     tooBig: (name: string, label: string): string => `${name} is over ${label}, so it was not passed on.`,
     /** Said with every answer that handed pictures on: an agent that cannot take them says so in its own chat, in the app's own words (`ACP_TURN.imagesLeftOut`, the Codex model notice). */
     pictureNote: `A picture the agent cannot take stays on the message and the agent says so in that chat. (${ACP_TURN.imagesLeftOut.replace('{cli}', 'An agent')})`,
-    attachArchived: 'That chat is archived. Undo the archive (idx_undo) or pick another chat.',
+    attachArchived: 'That chat is archived. The person can bring it back in the app, or pick another chat.',
     attachNote: 'The files are in that chat\'s message box as attachments. Nothing was sent: the person reads them there and sends.',
     listNote: 'Pass the ids in `attachments` of idx_chat_send, idx_worker_start or idx_worker_note. The target gets them as if the person had attached them there.',
     unknownModel: (model: string, account: string): string => `${model} is not a model ${account} offers now. List them with idx_accounts_list.`,
@@ -374,7 +374,7 @@ export const MASTER_HANDOFF = {
     unknownEffort: (effort: string, model: string): string => `${model} does not offer the effort ${effort}.`,
     noEffortAgent: (agent: string): string => `${agent} has no thinking effort setting. Leave the effort empty.`,
     noEffort: (model: string): string => `${model} has no effort setting.`,
-    modeLowered: 'The Worker runs in a stricter mode than you asked for: a coordinator never gives more than the person\'s default for new chats.',
+    modeLowered: 'The Worker runs in a stricter mode than you asked for: a coordinator never gives more than its own chat\'s mode.',
     meteredNeedsPerson: 'That account is billed per token. The person confirms it once for the project, in the app, before a coordinator can use it.',
     workerNotStarted: 'That Worker has not started yet, so it has no chat to change.',
     settingsNone: 'Give model, effort or both.',

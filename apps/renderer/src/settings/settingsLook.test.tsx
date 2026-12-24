@@ -21,7 +21,7 @@ describe('Settings list', () => {
     renderWithIdx(ui, { state: { view: 'settings' } });
     const nav = screen.getByRole('navigation', { name: 'Settings' });
     expect(within(nav).getAllByRole('button').map((b) => b.textContent)).toEqual([
-      'Agents', 'Safety', 'Chats', 'Notifications', 'Appearance', 'Tools and memory', 'Phone', 'Data and about',
+      'Agents', 'Safety', 'Chats', 'Notifications', 'Appearance', 'This Mac', 'Tools and memory', 'Phone', 'Data and about',
     ]);
     expect(nav.textContent ?? '').not.toMatch(/\b(MCP|CLI|bypass)\b/);
   });

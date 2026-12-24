@@ -46,7 +46,7 @@ export function AnotherAccount({ kind, config, title = 'Another account' }: { ki
           </Field>
           <div className="flex justify-end gap-2">
             <Button type="button" variant="secondary" onClick={() => setOpen(false)}>Cancel</Button>
-            <Button type="submit" disabled={busy || name.trim() === ''}>Add</Button>
+            <Button variant="primary" type="submit" disabled={busy || name.trim() === ''}>Add</Button>
           </div>
         </form>
       </Dialog>
