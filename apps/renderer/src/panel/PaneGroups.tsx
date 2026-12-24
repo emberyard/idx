@@ -156,6 +156,10 @@ function Group({ kind, view, expand, onClose, style, idBase }: {
   );
 }
 
+/** The views with something of the person's own in them (a picked file, filter words, a half-written comment, Undo revert): a switch only hides
+ * them. Reports is not one: its page is a native view, drawn over anything that merely hides it. */
+const KEPT_VIEWS: readonly FilesViewName[] = ['files', 'changes'];
+
 /**
  * ticket 1930: Files holds the tree, the changes, the reports and what was opened from the chat, one at a time. The open items' tabs get a row of
  * their own under the header (four view names leave no room for them beside it).
@@ -168,13 +172,26 @@ function FilesGroup({ views, chatKey, expand, onClose, style, idBase }: {
   const [row, setRow] = useState<HTMLElement | null>(null);
   const opened = view === 'opened';
   const value = useMemo(() => ({ kind: 'files' as const, slot: opened ? row : slot, closeGroup: onClose }), [opened, row, slot, onClose]);
+  const behind = useMemo(() => ({ kind: 'files' as const, slot: null, closeGroup: onClose, hidden: true }), [onClose]);
+  // What this chat has had open so far; another chat starts again with the view it is on.
+  const seen = useRef({ chat: chatKey, views: new Set<FilesViewName>() });
+  if (seen.current.chat !== chatKey) seen.current = { chat: chatKey, views: new Set() };
+  seen.current.views.add(view);
+  const mounted = FILES_VIEWS.filter((v) => v === view || (KEPT_VIEWS.includes(v) && seen.current.views.has(v)));
   const onView = (v: FilesViewName) => { if (chatKey) usePaneStore.getState().setFilesView(chatKey, v); };
   return (
     <GroupContext.Provider value={value}>
       <section data-pane="files" data-stack-id="files" aria-label={PANEL_MENU.tabLabel.files} style={style} className="flex min-h-40 min-w-60 flex-col">
         <GroupHeader kind="files" popKind={TAB_OF_VIEW[view]} views={<FilesViews view={view} onView={onView} />} expand={expand} onClose={() => onClose()} onSlot={setSlot} />
         {opened ? <div ref={setRow} data-files-row className="flex h-group-header shrink-0 items-center gap-1 px-2 [&_button]:app-no-drag" /> : null}
-        <div key={view} id={`${idBase}-panel-files`} data-pane-body data-view={view} className="flex min-h-0 flex-1 flex-col">{views[TAB_OF_VIEW[view]] ?? null}</div>
+        <div id={`${idBase}-panel-files`} data-pane-body data-view={view} className="relative flex min-h-0 flex-1 flex-col">
+          {/* Hidden with `invisible`, not `display:none`: the kept view holds its size and scroll place, and takes no focus. */}
+          {mounted.map((v) => (
+            <div key={v} data-files-body={v} className={cn('absolute inset-0 flex flex-col', v !== view && 'invisible')}>
+              <GroupContext.Provider value={v === view ? value : behind}>{views[TAB_OF_VIEW[v]] ?? null}</GroupContext.Provider>
+            </div>
+          ))}
+        </div>
       </section>
     </GroupContext.Provider>
   );

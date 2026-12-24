@@ -3,6 +3,7 @@ import { useChatScope } from '../store/chatScope';
 import { withTimeout } from '../lib/withTimeout';
 import { ChevronRight, FolderTree, MoreHorizontal, Search } from 'lucide-react';
 import { useRegisterPopOut } from './panelPopOut';
+import { useViewShown } from './GroupSlot';
 import { poppedElsewhere } from '../store/selectors';
 import { PoppedOutStub } from '../views/PoppedOutStub';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
@@ -56,6 +57,7 @@ function MatchText({ text, at, offset = 0 }: { text: string; at: ReadonlySet<num
 }
 
 export function FilesView({ projectId }: { projectId: string }) {
+  const shown = useViewShown();
   useEditor(); // loads the installed editors, so the file menu names the right one the first time it opens
   const client = useClient();
   const root = useIdx((s) => s.projects[projectId]?.path ?? '');
@@ -337,7 +339,7 @@ export function FilesView({ projectId }: { projectId: string }) {
     const store = usePaneStore.getState();
     const el = treeBox.current;
     const panel = el?.closest('aside');
-    if (!treeOnly || !el || !panel) { store.setFilesWant(null); return undefined; }
+    if (!shown || !treeOnly || !el || !panel) { store.setFilesWant(null); return undefined; }
     if (filtering) return undefined;
     let most = 0;
     const measure = () => {
@@ -350,7 +352,7 @@ export function FilesView({ projectId }: { projectId: string }) {
     const mo = new MutationObserver(measure);
     mo.observe(el, { subtree: true, childList: true, attributes: true, attributeFilter: ['aria-expanded'] });
     return () => mo.disconnect();
-  }, [treeOnly, filtering, tree.data]);
+  }, [shown, treeOnly, filtering, tree.data]);
   useEffect(() => () => usePaneStore.getState().setFilesWant(null), []);
   const expandFolders = () => {
     const el = treeBox.current;

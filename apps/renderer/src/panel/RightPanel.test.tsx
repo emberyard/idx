@@ -289,6 +289,18 @@ it('the Files header switches its views; the choice is kept per chat and the pan
   expect(store.getState().rightPanel).toMatchObject({ open: true, tab: 'files' });
 });
 
+it('ticket 1930: Files and Changes keep what was typed or picked while another view is in front', async () => {
+  const Typed = ({ label }: { label: string }) => <input aria-label={label} />;
+  const { user } = renderWithIdx(<RightPanel views={{ ...views, files: <Typed label="filter" />, diff: <Typed label="comment" /> }} />, { state: { ...inProject, rightPanel: { open: true, tab: 'files' } } });
+  await user.type(screen.getByRole('textbox', { name: 'filter' }), 'abc');
+  await user.click(screen.getByRole('tab', { name: 'Changes' }));
+  await user.type(screen.getByRole('textbox', { name: 'comment' }), 'half a thought');
+  for (const name of ['Reports', 'Files', 'Changes']) await user.click(screen.getByRole('tab', { name }));
+  expect(screen.getByLabelText('comment')).toHaveValue('half a thought');
+  expect(screen.getByLabelText('filter')).toHaveValue('abc');
+  expect(screen.getByLabelText('filter').closest('[data-files-body]')).toHaveClass('invisible');
+});
+
 it('IDX-1183 r3: under 1200px the Chat button says Writing while a reply is running', () => {
   Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1100 });
   const { store } = renderWithIdx(

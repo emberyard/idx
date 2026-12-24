@@ -14,9 +14,13 @@ export interface GroupContextValue {
   /** Closes the whole group (its pane leaves; shells and pages keep running). */
   /** `emptied`: its last tab went (nobody pressed the group's ×). */
   closeGroup(emptied?: boolean): void;
+  /** ticket 1930: a view of Files kept mounted behind the chosen one: it keeps its state, but nothing on screen may count on it. */
+  hidden?: boolean;
 }
 export const GroupContext = createContext<GroupContextValue | null>(null);
 export const useGroup = (): GroupContextValue | null => useContext(GroupContext);
+/** False only for a view kept mounted behind the one on screen. */
+export const useViewShown = (): boolean => !useContext(GroupContext)?.hidden;
 
 /** The view's tab strip, drawn in its group's header when it has one. */
 export function GroupTabs({ children }: { children: ReactNode }) {
