@@ -22,10 +22,10 @@ const notes = (): string[] => sends().filter((t) => t.startsWith(RESTART_RESUME.
 const restartRow = (id: string) => env.sessions.messages(id).messages.filter((m) => m.parts.some((p) => p.type === 'notice' && p.kind === 'restarted')).at(-1)?.parts[0];
 /** The next launch: the snapshot and settling, then the carry-on pass (its waits recorded instead of slept). */
 const waits: number[] = [];
-const launch = async (projects = new Set([env.projectId]), first: string[] = []) => {
+const launch = async (first: string[] = []) => {
   env.sessions.settleOrphans();
   (env.sessions.restart as unknown as { p: { sleep(ms: number): Promise<void> } }).p.sleep = async (ms) => { waits.push(ms); };
-  return env.sessions.restart.autoContinue(projects, { first });
+  return env.sessions.restart.autoContinue({ first });
 };
 
 const userRow = (sessionId: string, text: string, ts: number): Message => ({ id: `t-${ts}-${text.length}`, sessionId, role: 'user', ts: env.deps.now() + ts, parts: [{ type: 'text', text }] });
@@ -111,8 +111,8 @@ describe('ticket 1382: the note once', () => {
     const s = await quitMidTurn();
     env.sessions.settleOrphans();
     vi.useFakeTimers();
-    const p1 = env.sessions.restart.autoContinue(new Set([env.projectId]));
-    const p2 = env.sessions.restart.autoContinue(new Set([env.projectId]));
+    const p1 = env.sessions.restart.autoContinue();
+    const p2 = env.sessions.restart.autoContinue();
     await vi.advanceTimersByTimeAsync(RESTART_RESUME.autoContinueDelayMs);
     const manual = env.sessions.continueAfterRestart(s.id).catch(() => ({ sent: false }));
     await vi.advanceTimersByTimeAsync(RESTART_RESUME.autoContinueSpacingMs * 4);
@@ -210,7 +210,7 @@ describe('ticket 1382: limits', () => {
       live--;
       return { messageId: `m-${id}` };
     });
-    await launch(new Set([env.projectId]), [ids[0]!]);
+    await launch([ids[0]!]);
     spy.mockRestore();
     expect(order[0]).toBe(ids[0]); // the chat on screen first
     expect(order.slice(1)).toEqual([ids[2], ids[1]]); // then the most recent
@@ -234,7 +234,7 @@ describe('ticket 1382: queued messages survive the restart', () => {
     expect(env.sessions.messages(s.id).messages.filter((m) => m.queued).map((m) => (m.parts[0] as { text: string }).text)).toEqual(['then add tests', 'and update the docs']);
     expect(pausedMessages(env.sessions, s.id)).toEqual([]);
     vi.useFakeTimers();
-    const p = env.sessions.restart.autoContinue(new Set([env.projectId]));
+    const p = env.sessions.restart.autoContinue();
     await vi.advanceTimersByTimeAsync(RESTART_RESUME.autoContinueDelayMs + RESTART_RESUME.autoContinueSpacingMs * 4);
     await p;
     await vi.advanceTimersByTimeAsync(1_000);
@@ -254,7 +254,7 @@ describe('ticket 1382: queued messages survive the restart', () => {
     await env.sessions.stopAll();
     env.sessions.settleOrphans();
     vi.useFakeTimers();
-    const p = env.sessions.restart.autoContinue(new Set([env.projectId]));
+    const p = env.sessions.restart.autoContinue();
     await vi.advanceTimersByTimeAsync(RESTART_RESUME.autoContinueDelayMs + RESTART_RESUME.autoContinueSpacingMs * 4);
     expect(await p).toEqual([s.id]);
     vi.useRealTimers();

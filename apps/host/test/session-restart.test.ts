@@ -145,8 +145,8 @@ describe('IDX-422 Continue', () => {
 });
 
 describe('IDX-422 auto-continue', () => {
-  const run = async (projectIds: Set<string>) => {
-    const p = env.sessions.restart.autoContinue(projectIds);
+  const run = async () => {
+    const p = env.sessions.restart.autoContinue();
     await vi.advanceTimersByTimeAsync(RESTART_RESUME.autoContinueDelayMs + RESTART_RESUME.autoContinueSpacingMs * 4);
     return p;
   };
@@ -157,20 +157,19 @@ describe('IDX-422 auto-continue', () => {
     const s = await quitMidTurn();
     env.sessions.settleOrphans();
     vi.useFakeTimers();
-    expect(await run(new Set([env.projectId]))).toEqual([]);
+    expect(await run()).toEqual([]);
     expect(notes()).toHaveLength(0);
     expect(env.sessions.get(s.id).restartInterrupt).toMatchObject({ was: 'working', held: 'off' });
   });
 
-  it('on: a working chat of a reopened project carries on, once; a project that is not open does not', async () => {
+  it('on: a working chat carries on, once, whatever tabs are open', async () => {
     make({ autoReply: true });
     settings = { autoContinueInterrupted: true };
     const s = await quitMidTurn();
     env.sessions.settleOrphans();
     vi.useFakeTimers();
-    expect(await run(new Set(['some-other-project']))).toEqual([]);
-    expect(await run(new Set([env.projectId]))).toEqual([s.id]);
-    expect(await run(new Set([env.projectId]))).toEqual([]);
+    expect(await run()).toEqual([s.id]);
+    expect(await run()).toEqual([]);
     expect(notes()).toHaveLength(1);
   });
 
@@ -180,17 +179,17 @@ describe('IDX-422 auto-continue', () => {
     const s = await quitMidTurn();
     env.sessions.settleOrphans();
     vi.useFakeTimers();
-    expect(await run(new Set([env.projectId]))).toEqual([]);
+    expect(await run()).toEqual([]);
     expect(env.sessions.get(s.id).restartInterrupt?.held).toBe('off');
     settings = {};
     env.deps.db.prepare("UPDATE sessions SET permission_mode = 'bypass' WHERE id = ?").run(s.id);
-    expect(await run(new Set([env.projectId]))).toEqual([s.id]); // the reason is weighed again; the default carries a Bypass chat on
+    expect(await run()).toEqual([s.id]); // the reason is weighed again; the default carries a Bypass chat on
     // a chat that was waiting on an approval is left for the user
     const w = await env.sessions.create({ projectId: env.projectId, kind: 'claude' });
     env.lastDriver().requestPermission({ id: 'p9', tool: 'Bash' });
     env.sessions.snapshotRunState();
     expect(env.sessions.get(w.id).restartInterrupt?.was).toBe('waiting');
-    expect(await run(new Set([env.projectId]))).toEqual([]);
+    expect(await run()).toEqual([]);
     expect(notes()).toHaveLength(1);
   });
 });

@@ -273,7 +273,8 @@ describe('IDX-199 nothing typed while a turn runs is ever silently dropped', () 
     env.sessions.settleOrphans();
     // Ticket 1382: it waits for the carry-on pass (a chat that carries on sends it after the note); a chat that does not gets it back.
     expect(pausedMessages(env.sessions)).toEqual([]);
-    await env.sessions.restart.autoContinue(new Set()); // its project did not reopen: not carried on
+    env.sessions.dismissRestart(s.id); // the person dismissed it: not carried on
+    await env.sessions.restart.autoContinue();
     const back = pausedMessages(env.sessions);
     expect(back).toEqual([{ sessionId: s.id, messages: [expect.objectContaining({ text: 'held when the app quit', reason: SENDING.returned.restart })] }]);
   });
@@ -392,7 +393,8 @@ describe('IDX-505 Grok queues a message itself: IDX sends it at once and never s
     const { messageId } = await env.sessions.send(s.id, { text: 'queued in grok' });
     await env.sessions.stopAll();
     expect(env.sessions.settleOrphans()).toBeDefined();
-    await env.sessions.restart.autoContinue(new Set()); // ticket 1382: not carried on, so it is handed back at the end of the pass
+    env.sessions.dismissRestart(s.id);
+    await env.sessions.restart.autoContinue(); // ticket 1382: not carried on, so it is handed back at the end of the pass
     const back = pausedMessages(env.sessions, s.id);
     expect(back).toEqual([{ sessionId: s.id, messages: [expect.objectContaining({ id: messageId, text: 'queued in grok' })] }]);
   });

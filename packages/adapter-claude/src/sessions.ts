@@ -1,3 +1,4 @@
+import { open } from 'node:fs/promises';
 import { classifyUserText } from '@idx/protocol/cli-markup';
 import { AGENT_ACTIVITY, INTERRUPT } from '@idx/protocol/config';
 import type { SessionMessage } from '@anthropic-ai/claude-agent-sdk';
@@ -39,6 +40,43 @@ export async function transcriptMark(
   if (opts.known && opts.known.lastModified === info.lastModified && opts.known.fileSize === fileSize) return opts.known;
   const rows = await fns.getSessionMessages(providerSessionId, opts.dir === undefined ? undefined : { dir: opts.dir });
   return { lastModified: info.lastModified, fileSize, leaf: rows.at(-1)?.uuid ?? null, rows: rows.length, ids: rows.slice(-TRANSCRIPT_MARK_IDS).map((r) => r.uuid) };
+}
+
+/** One conversation line added to a transcript: its chain uuid and the id IDX stores it under. */
+export interface AppendedRow { uuid: string; key: string }
+
+/**
+ * ticket 1915: the conversation lines between two sizes of a transcript file, so the end of a turn reads only what that turn wrote.
+ * Null = cannot tell from these bytes (a cut or unreadable line, a compaction): the caller reads the transcript the full way.
+ */
+export async function appendedRows(path: string, from: number, to: number): Promise<AppendedRow[] | null> {
+  let text: string;
+  try {
+    const file = await open(path, 'r');
+    try {
+      const buf = Buffer.alloc(to - from);
+      const { bytesRead } = await file.read(buf, 0, buf.length, from);
+      if (bytesRead !== buf.length) return null;
+      text = buf.toString('utf8');
+    } finally { await file.close(); }
+  } catch { return null; }
+  if (!text.endsWith('\n')) return null;
+  const out: AppendedRow[] = [];
+  for (const line of text.slice(0, -1).split('\n')) {
+    let row: unknown;
+    try { row = JSON.parse(line); } catch { return null; }
+    if (!isObj(row)) return null;
+    if (row.isCompactSummary === true || row.subtype === 'compact_boundary') return null;
+    if ((row.type !== 'user' && row.type !== 'assistant') || row.isSidechain === true || isCliInternalRow(row) || typeof row.uuid !== 'string') continue;
+    const msg = isObj(row.message) ? row.message : {};
+    if (row.type === 'assistant') { out.push({ uuid: row.uuid, key: typeof msg.id === 'string' ? msg.id : row.uuid }); continue; }
+    const result = toolResultBlocks(msg.content).at(-1);
+    if (result) { out.push({ uuid: row.uuid, key: `tool:${result.id}` }); continue; }
+    const words = userText(msg.content);
+    if (words !== '' && classifyUserText(words).kind === 'hidden') continue;
+    out.push({ uuid: row.uuid, key: row.uuid });
+  }
+  return out;
 }
 
 export async function listClaudeSessions(

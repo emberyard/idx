@@ -43,6 +43,8 @@ export class MessageRecords {
   private readonly context = new AsyncLocalStorage<Flight>();
   private readonly flying = new Map<string, Promise<unknown>>();
   private readonly closed = new Set<number>();
+  /** ticket 1915: rows a dead engine only wrote down (never handed to an agent), given back at start. */
+  private readonly unsent = new Set<string>();
   private puts = 0;
 
   constructor(private readonly d: MessageRecordsDeps) {}
@@ -61,8 +63,11 @@ export class MessageRecords {
     const flying = this.flying.get(key);
     if (flying) return flying as Promise<R>;
     // ticket 1878: a paused message is sent only when the person resumes it; any other repeat of its id is answered with the row, never sent.
-    const back = input.clientId === undefined || input.resume !== true ? undefined
-      : this.d.db.prepare("SELECT id, created_at AS at FROM outbox WHERE session_id = ? AND client_id = ? AND state = 'returned' LIMIT 1").get(sessionId, clientId) as { id: string; at: number } | undefined;
+    // ticket 1915: except one that never reached an agent because the engine died: its window sending it again runs it. (An `accepted` row
+    // with nothing in flight can only be such a row.)
+    const row = input.clientId === undefined ? undefined
+      : this.d.db.prepare('SELECT id, state, created_at AS at FROM outbox WHERE session_id = ? AND client_id = ? LIMIT 1').get(sessionId, clientId) as { id: string; state: string; at: number } | undefined;
+    const back = row && (row.state === 'accepted' || (row.state === 'returned' && (input.resume === true || this.unsent.has(row.id)))) ? row : undefined;
     const known = input.clientId === undefined || back ? undefined : this.messageFor(sessionId, clientId);
     if (known !== undefined) return Promise.resolve({ messageId: known } as R);
     const replaces = back ? [...(o.replaces ?? []), back.id] : o.replaces;
@@ -214,13 +219,19 @@ export class MessageRecords {
   }
 
   /**
-   * Host start: rows a dead host left `accepted` or `handed`. A stored message for one (by id, or the same words from that time, or in the
-   * CLI's own transcript) means it arrived; anything else goes back to the person. Never sent again by itself.
+   * Host start: rows a dead host left behind. For a `handed` one a stored message (by id, or the same words from that time, or in the CLI's
+   * own transcript) means it arrived. Anything else goes back to the person, and is only sent again by their Resume or (never handed) their
+   * window's resend.
    */
   async settleDead(transcript: (sessionId: string) => Promise<readonly Message[]>): Promise<void> {
     this.prune();
-    const rows = this.d.db.prepare("SELECT id, session_id AS s, text, created_at AS at, client_id AS c FROM outbox WHERE state IN ('accepted','handed') ORDER BY created_at, rowid").all() as Array<{ id: string; s: string; text: string; at: number; c: string | null }>;
-    for (const row of rows) {
+    const rows = this.d.db.prepare("SELECT id, session_id AS s, text, created_at AS at, client_id AS c, state FROM outbox WHERE state IN ('accepted','handed') ORDER BY created_at, rowid").all() as Array<{ id: string; s: string; text: string; at: number; c: string | null; state: string }>;
+    // Never handed over, so it cannot have arrived: no look-up by words, which could match an earlier message. Before any wait.
+    for (const row of rows.filter((r) => r.state === 'accepted' && !this.flying.has(`${r.s}\n${r.c}`))) {
+      this.unsent.add(row.id);
+      this.giveUp({ sessionId: row.s, clientId: row.c ?? undefined, rowId: row.id, open: false }, SENDING.returned.restart);
+    }
+    for (const row of rows.filter((r) => r.state === 'handed')) {
       if (this.flying.has(`${row.s}\n${row.c}`)) continue;
       const finish = (messageId: string): void => { if (row.c) this.remember(row.s, row.c, messageId); this.drop(row.id); };
       const same = (m: Message): boolean => m.role === 'user' && m.queued !== true && m.ts >= row.at - MESSAGE_RECORD.clockSlackMs && textOf(m.parts).trim() === row.text.trim();
