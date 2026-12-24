@@ -22,6 +22,8 @@ export interface ArchiveEntry {
   lastAt: number;
   project?: Project;
   session?: Session;
+  /** A chat that is not archived itself but sits in an archived project: listed with the archived chats, read only until restored. */
+  viaProject?: boolean;
 }
 
 export const projectEntry = (p: Project): ArchiveEntry => ({
@@ -57,8 +59,19 @@ export function buildArchive(projects: readonly Project[], sessions: readonly Se
   return out.sort((a, b) => (b.archivedAt ?? b.lastAt) - (a.archivedAt ?? a.lastAt));
 }
 
+/** The chats of archived projects that were not archived one by one (a chat with no project archived as a whole is already one entry). */
+export function chatsInArchivedProjects(projects: readonly Project[], sessions: readonly Session[]): ArchiveEntry[] {
+  const archived = new Map(projects.filter((p) => p.archived && !isQuickChat(p)).map((p) => [p.id, p]));
+  return sessions.flatMap((s): ArchiveEntry[] => {
+    const home = archived.get(s.projectId);
+    if (!home || s.archived || s.kind === 'shell') return [];
+    return [{ ...sessionEntry(s, home), viaProject: true, archivedAt: home.archivedAt ?? null }];
+  });
+}
+
 /** "auto-archived: idle 14 days" or "archived by you"; an item from before the host kept this says only that it is archived. */
-export function reasonText(e: Pick<ArchiveEntry, 'reason'>, idleDays?: number): string {
+export function reasonText(e: Pick<ArchiveEntry, 'reason' | 'viaProject'>, idleDays?: number): string {
+  if (e.viaProject) return 'project archived';
   if (e.reason === 'idle') return idleDays && idleDays > 0 ? `auto-archived: idle ${idleDays} days` : 'auto-archived: idle';
   if (e.reason === 'empty') return 'auto-archived: empty chat';
   return e.reason === 'you' ? 'archived by you' : 'archived';

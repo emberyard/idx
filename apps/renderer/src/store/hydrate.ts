@@ -466,7 +466,16 @@ export async function hydrate(client: HostClient, store: IdxStore): Promise<() =
   foldMemory.sweep();
   detailsMemory.sweep();
   // Streaming deltas are applied once per frame; every other event applies at once, in order.
-  const events = createSessionEventQueue((batch) => { noteSignals(batch); set(applySessionEvents(get(), batch)); noteAutoStops(batch); });
+  // Archived lists are read from the host again when something is archived or restored anywhere (another window, an agent, the phone).
+  const archiveMoved = (): void => set((s) => ({ archiveRev: s.archiveRev + 1 }));
+  const events = createSessionEventQueue((batch) => {
+    noteSignals(batch);
+    const before = get().sessions;
+    set(applySessionEvents(get(), batch));
+    const after = get().sessions;
+    if (after !== before && batch.some((ev) => !!before[ev.sessionId]?.archived !== !!after[ev.sessionId]?.archived)) archiveMoved();
+    noteAutoStops(batch);
+  });
   const offs = [
     () => events.dispose(),
     // ticket 1876: the only reconnect path. Every source below (and in the screens) registers with it.
@@ -504,10 +513,13 @@ export async function hydrate(client: HostClient, store: IdxStore): Promise<() =
         preload().closeThisWindow();
         return;
       }
+      const moved = get().projects[project.id]?.archived !== project.archived;
       set(applyProjectChanged(get(), project));
+      if (moved) archiveMoved();
     }),
     // ticket 108: deleted for good (Settings ▸ Archive ▸ Delete…): it leaves every list; its chats go with it.
     client.on('project.removed', ({ id }) => set((s) => {
+      const archiveRev = s.archiveRev + 1;
       const { [id]: _gone, ...projects } = s.projects;
       const gone = Object.values(s.sessions).filter((x) => x.projectId === id).map((x) => x.id);
       // ticket 245: the folds the user left in those chats go with them.
@@ -520,6 +532,7 @@ export async function hydrate(client: HostClient, store: IdxStore): Promise<() =
       const { [id]: _col, ...columns } = s.columns;
       const { [id]: _active, ...activeSessionByProject } = s.activeSessionByProject;
       return {
+        archiveRev,
         projects,
         sessions: Object.fromEntries(Object.entries(s.sessions).filter(([, x]) => x.projectId !== id)),
         windowProjectIds: s.windowProjectIds.filter((p) => p !== id),

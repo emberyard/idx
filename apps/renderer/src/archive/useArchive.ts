@@ -5,11 +5,11 @@ import { errorMessage, useAsync } from '../lib/useAsync';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { projectLabel } from '../store/selectors';
 import { toast } from '../ui';
-import { type ArchiveEntry, buildArchive } from './entries';
+import { type ArchiveEntry, buildArchive, chatsInArchivedProjects } from './entries';
 
 type Client = ReturnType<typeof useClient>;
 
-export interface ArchiveData { entries: ArchiveEntry[]; idleDays: number }
+export interface ArchiveData { entries: ArchiveEntry[]; /** Chats that are out of sight because their project is archived. */ inArchivedProjects: ArchiveEntry[]; idleDays: number }
 
 /** ticket 174: every archived project and chat (the host hides them from every other list), plus the idle-sweep setting. */
 export async function loadArchive(client: Client): Promise<ArchiveData> {
@@ -18,7 +18,7 @@ export async function loadArchive(client: Client): Promise<ArchiveData> {
     client.call('session.list', { includeArchived: true }),
     client.call('settings.get', {}).catch(() => null),
   ]);
-  return { entries: buildArchive(projects, sessions), idleDays: settings?.sandboxCleanupDays ?? 0 };
+  return { entries: buildArchive(projects, sessions), inArchivedProjects: chatsInArchivedProjects(projects, sessions), idleDays: settings?.sandboxCleanupDays ?? 0 };
 }
 
 /** The archive, reloaded whenever something is archived, restored or deleted (`archiveRev`). */
