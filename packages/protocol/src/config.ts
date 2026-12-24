@@ -12668,6 +12668,7 @@ export const RESTART_RESUME = {
       'no-resume': 'this agent cannot reopen it',
       limit: 'its account is at its usage limit, it carries on at the reset',
       failed: 'it could not carry on by itself',
+      endless: 'the restart stopped its server or watcher',
     } as Readonly<Record<string, string>>,
     /** The idx MCP read tool. */
     tool: {
@@ -12733,6 +12734,8 @@ export const RESTART_RESUME = {
     /** IDX-1605: what happens next while the chat carries on by itself (the carry-on setting is on and nothing holds it). */
     carryingOn: 'Carrying on by itself.',
     /** One line under "Interrupted by restart" when it was not carried on by itself. */
+    /** Ticket 1916: the reply was finished and only servers or watchers were running. */
+    rowEndless: 'The restart stopped its server or watcher. Press Continue to have it started again.',
     held: {
       off: 'Carrying on after a restart is off for this chat. Press Continue when you are ready.',
       stale: 'Not carried on by itself: its last activity was more than a day ago.',
