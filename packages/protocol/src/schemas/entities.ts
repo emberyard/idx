@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { quickKeysAllowed } from '../config-quick-entry.js';
 import { AWAY_ANSWER } from '../config-away.js';
 import { LEAD } from '../config-lead.js';
 import { SPEND_ALERTS } from '../config-spend.js';
@@ -1734,6 +1735,8 @@ export const HostSettings = z.object({
   notifyQuietEnd: z.number().int().min(0).max(23).nullable().optional(),
   /** IDX-699: keep the Mac awake while chats work. Absent = KEEP_AWAKE.defaultMode (On power adapter only). */
   keepAwake: z.enum(KEEP_AWAKE.modes).optional(),
+  /** ticket 1908: the key that opens Quick entry from any app, as the app writes keys ("ctrl+alt+space"). Absent = the default; null = no key. */
+  quickEntryKey: z.string().max(40).refine(quickKeysAllowed, 'not a usable key').nullable().optional(),
   /** ticket 190: rule ids the user wants to be asked about every time ("Always ask for this kind"). */
   approvalAlwaysAsk: z.array(z.string().max(64)).max(100).optional(),
   /** IDX-739: per project, the held kinds (learn keys) the person told Bypass to stop asking for. Never secrets, spending or deletes outside. */

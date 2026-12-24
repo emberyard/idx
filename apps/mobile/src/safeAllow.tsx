@@ -74,11 +74,12 @@ export function sendAnswer(conn: Connection, a: Answer, may?: (p: Permission) =>
   useApp.setState({ inboxNote: null });
   queue.send({
     key: a.permissionId, chatId: a.sessionId, say: a.decision,
-    run: (wanted) => answerRequest(conn, a, wanted, may),
+    run: async (wanted) => { const out = await answerRequest(conn, a, wanted, may); if (out === 'done') linger(a.sessionId); return out; },
     failed: (why, said) => fail(a.sessionId, a.decision === 'allow' ? APPROVAL_FLOW.copy.failed
       : why === 'refused' ? PHONE_WEB.copy.approval.unsentFor(PHONE_WORDS.buttons.deny)
         : said === undefined ? PHONE_WEB.copy.approval.answeredElsewhere : APPROVAL_FLOW.copy.tooLate),
   });
+  emit();
 }
 
 /** An action on a chat itself (Archive, Put away), kept the same way. `run` does one try. */
@@ -246,12 +247,13 @@ export function PendingAllowToast({ testID = APPROVAL_TEST_IDS.undo }: { testID?
  * Ticket 1819: arming a second action runs the first at once (its toast promised it), and leaving the screen does not cancel it:
  * the timer lives here, not in the screen, so the action still happens.
  */
-type Armed = { key: string | undefined; run: () => void; timer: ReturnType<typeof setTimeout> };
+type Armed = { key: string | undefined; /** The chat it answers, when it is an answer. */ chatId: string | undefined; run: () => void; timer: ReturnType<typeof setTimeout> };
 let armedNow: Armed | null = null;
 const armedListeners = new Set<(note: string | null) => void>();
 let armedNote: string | null = null;
 function setArmedNote(note: string | null): void {
   armedNote = note;
+  emit();
   for (const l of armedListeners) l(note);
 }
 function commitArmed(): void {
@@ -259,8 +261,8 @@ function commitArmed(): void {
   if (!a) return;
   clearTimeout(a.timer);
   armedNow = null;
-  setArmedNote(null);
   a.run();
+  setArmedNote(null);
 }
 /** Undo: the armed action is dropped and nothing is sent. */
 function cancelArmed(): void {
@@ -277,15 +279,35 @@ export function useArmedAction(ms: number) {
     armedListeners.add(setNote);
     return () => { armedListeners.delete(setNote); };
   }, []);
-  const arm = useCallback((text: string, run: () => void, /** The request it answers, so a later Allow of it takes this back. */ key?: string) => {
+  const arm = useCallback((text: string, run: () => void, /** The request it answers and its chat, so a later Allow of it takes this back. */ of?: { key: string; chatId: string }) => {
     commitArmed();
     tapHaptic();
-    const entry: Armed = { key, run, timer: setTimeout(() => { if (armedNow === entry) commitArmed(); }, ms) };
+    const entry: Armed = { key: of?.key, chatId: of?.chatId, run, timer: setTimeout(() => { if (armedNow === entry) commitArmed(); }, ms) };
     armedNow = entry;
     setArmedNote(text);
   }, [ms]);
   return { note, cancel: cancelArmed, arm };
 }
+
+/**
+ * Chats he has just answered: in the Undo time, or on the way to the Mac. The list does not show them as waiting (a row that still said Allow was pressed twice);
+ * Undo, or an answer that did not go, brings the row back. An answer the Mac took counts a moment longer: the Mac's own word that the chat no longer waits is a
+ * separate message, and the row must not come back between the two.
+ */
+const LINGER_MS = 1200;
+const lingering = new Set<string>();
+function linger(chatId: string): void {
+  lingering.add(chatId);
+  setTimeout(() => { lingering.delete(chatId); emit(); }, LINGER_MS);
+}
+let dealtCache: { key: string; ids: ReadonlySet<string> } = { key: '', ids: new Set() };
+function dealtWith(): ReadonlySet<string> {
+  const ids = [...store.list().map((x) => x.sessionId), ...(armedNow?.chatId ? [armedNow.chatId] : []), ...queue.chats(), ...lingering];
+  const key = [...new Set(ids)].sort().join(' ');
+  if (key !== dealtCache.key) dealtCache = { key, ids: new Set(ids) };
+  return dealtCache.ids;
+}
+export const useDealtWith = (): ReadonlySet<string> => useSyncExternalStore(subscribe, dealtWith);
 
 /** The Undo line for Later. Nothing has been sent yet. */
 export function UndoToast({ note, onUndo, testID }: { note: string | null; onUndo: () => void; testID: string }) {

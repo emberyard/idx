@@ -5,7 +5,7 @@ import { PHONE_WORK } from '@idx/protocol/config-phone-work';
 import { useNeedsFacts } from './attention';
 import { attentionMark, loadWaiting } from './net';
 import { loadHelperLinks, useReview } from './review';
-import { isAnswering, onAnswerSettled } from './safeAllow';
+import { isAnswering, onAnswerSettled, useDealtWith } from './safeAllow';
 import { useApp, type AppState } from './store';
 
 /**
@@ -13,7 +13,7 @@ import { useApp, type AppState } from './store';
  * finger is on the list. What he does himself (a fold, a search, a swipe) shows at once.
  */
 type Facts = Pick<AppState, 'sessions' | 'attention' | 'projects' | 'snoozes'>;
-interface Snap extends Facts { links: readonly HelperLink[]; needs: NeedsYouFacts }
+interface Snap extends Facts { links: readonly HelperLink[]; needs: NeedsYouFacts; /** Answered just now: they leave the list like any news, never under a second tap. */ dealt: ReadonlySet<string> }
 const factsOf = (s: AppState): Facts => ({ sessions: s.sessions, attention: s.attention, projects: s.projects, snoozes: s.snoozes });
 
 /**
@@ -38,9 +38,10 @@ export const putLast = (id: string, since: number): void => useAside.setState((s
 export function useWorkLists(ask: Pick<WorkAsk, 'projectId' | 'kind' | 'query'>): { lists: WorkLists; hold: () => void; release: () => void } {
   const needs = useNeedsFacts().failedSends;
   const links = useReview((x) => x.links);
-  const outside = useRef({ links, needs });
-  outside.current = { links, needs };
-  const read = useCallback((): Snap => ({ ...factsOf(useApp.getState()), links: outside.current.links, needs: outside.current.needs ? { failedSends: outside.current.needs } : {} }), []);
+  const dealt = useDealtWith();
+  const outside = useRef({ links, needs, dealt });
+  outside.current = { links, needs, dealt };
+  const read = useCallback((): Snap => ({ ...factsOf(useApp.getState()), links: outside.current.links, dealt: outside.current.dealt, needs: outside.current.needs ? { failedSends: outside.current.needs } : {} }), []);
   const [snap, setSnap] = useState<Snap>(read);
   const t = useRef({ at: 0, due: false, timer: null as ReturnType<typeof setTimeout> | null, held: false, free: null as ReturnType<typeof setTimeout> | null });
   const take = useCallback(() => {
@@ -67,7 +68,7 @@ export function useWorkLists(ask: Pick<WorkAsk, 'projectId' | 'kind' | 'query'>)
     const x = t.current;
     return () => { off(); if (x.timer) clearTimeout(x.timer); if (x.free) clearTimeout(x.free); x.timer = null; x.free = null; };
   }, [news]);
-  useEffect(() => { news(true); }, [links, needs, news]);
+  useEffect(() => { news(true); }, [links, needs, dealt, news]);
 
   const free = useCallback((ms: number) => {
     const x = t.current;
@@ -84,8 +85,9 @@ export function useWorkLists(ask: Pick<WorkAsk, 'projectId' | 'kind' | 'query'>)
     const all = workOf(snap, { projectId, kind, query, links: snap.links, facts: snap.needs });
     const here = (x: { session: { id: string } }): boolean => { const g = gone[x.session.id]; return !g || g.mark !== attentionMark(snap.attention, x.session.id); };
     const off = (r: WorkLists['needs'][number]): boolean => last[r.session.id] === r.item.since;
+    const needs = all.needs.filter((r) => !snap.dealt.has(r.session.id));
     return {
-      needs: [...all.needs.filter((r) => !off(r)), ...all.needs.filter(off)],
+      needs: [...needs.filter((r) => !off(r)), ...needs.filter(off)],
       review: all.review.filter(here), working: all.working.filter(here), putAway: all.putAway,
       earlier: all.earlier.filter((x) => here({ session: x })),
     };

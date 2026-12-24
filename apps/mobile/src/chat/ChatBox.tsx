@@ -8,7 +8,7 @@ import { PHONE_REMOTE } from '@idx/protocol/config';
 import { useDraft } from '../drafts';
 import { useApp } from '../store';
 import { sendHaptic, tapHaptic } from '../haptic';
-import { sendMessage } from '../sender';
+import { sendMessage, useOutgoing } from '../sender';
 import { useShotFocus } from '../shotFixture';
 import { TYPE, useTheme } from '../theme';
 import { MenuSheet, T, type MenuItem } from '../kit';
@@ -45,6 +45,7 @@ export const ChatBox = memo(function ChatBox({ id, conn, kind, online, working, 
   const [text, setText] = useDraft(id);
   const pictures = useHeldPictures({ key: id });
   const [adding, setAdding] = useState(false);
+  const waits = useOutgoing(id).items.length > 0;
   /** Why the last Send was not taken. Gone with the next letter. */
   const [refused, setRefused] = useState<string | null>(null);
   const autoFocus = useShotFocus((x) => x.focus);
@@ -128,7 +129,8 @@ export const ChatBox = memo(function ChatBox({ id, conn, kind, online, working, 
   const notice = voice.st.phase === 'error' || (voice.st.phase === 'idle' && voice.st.wrote) ? <VoiceNotice v={voice} />
     : refused ? <T style={[TYPE.meta, { color: c['danger-text'] }]} accessibilityRole="alert" testID="send-refused">{refused}</T>
     : error ? <RpcNote raw={error} />
-    : !online ? <T style={[TYPE.meta, { color: c['ink-2'] }]} testID="offline-reason">{CN.offline}</T>
+    // A message that waits says so itself.
+    : !online && !waits ? <T style={[TYPE.meta, { color: c['ink-2'] }]} testID="offline-reason">{CN.offline}</T>
     : null;
 
   // IDX-1343 (pictures build only): where the box starts, to check that a request card ends above it.
@@ -141,7 +143,7 @@ export const ChatBox = memo(function ChatBox({ id, conn, kind, online, working, 
         onSend={() => send()} onHoldSend={canCut ? () => { tapHaptic(); setWays(true); } : undefined} sendEnabled={(!!text.trim() || pictures.count > 0) && !pictures.busy && !pictures.failed} sendLabel={A.send} sendHint={online ? undefined : CN.offline}
         optionsLabel={CN.options} onOptions={() => setAdding(true)} chips={NO_CHIPS}
         attachments={<AttachStrip items={pictures.items} notice={pictures.notice} onRemove={pictures.remove} />}
-        micSlot={macVoice === false ? undefined : <VoiceMic v={voice} />}
+        micSlot={macVoice === false && !speech ? undefined : <VoiceMic v={voice} />}
         voice={voice.st.phase === 'recording' || voice.st.phase === 'working' ? <VoiceRow v={voice} /> : undefined}
         notice={notice} />
       <AttachSheet visible={adding} onClose={() => setAdding(false)} reads={agentReadsImages(kind)} atMax={pictures.items.length >= ATTACH.max} onLibrary={fromLibrary} onCamera={fromCamera} onOptions={onOptions} />

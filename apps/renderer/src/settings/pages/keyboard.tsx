@@ -10,6 +10,7 @@ import { formatShortcut } from '../../lib/format';
 import { Button, Input, toast } from '../../ui';
 import { type Choice, ActionRow, AdvancedFold, KeysRow, Section, Sections, SegmentedRow, SettingRow, SwitchRow } from '../row';
 import { useEffect } from 'react';
+import { QuickEntrySection } from '../QuickEntryRow';
 import { ownModel } from './models';
 import { advancedCount } from './count';
 
@@ -105,6 +106,7 @@ export function Keyboard() {
       <Section name="Hints" heading={false}>
         <SwitchRow k="showShortcutHints" />
       </Section>
+      <QuickEntrySection />
       <ShortcutsFold />
       <AdvancedFold count={advancedCount('shortcuts')}>
         <Section name="Message box">

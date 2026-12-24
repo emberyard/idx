@@ -174,10 +174,11 @@ export function NewChatScreen({ conn, projectId: initialProject, autoFocus = tru
   const models = list && list.account === account?.id ? list.models : null;
   const remembered = agent ? last.models[agent] : undefined;
   const model = pickedModel ?? (remembered && (models === null || models.some((m) => m.id === remembered)) ? remembered : '');
+  // The agent's own "default" row is the "Default model" this list starts with: said once.
   useEffect(() => {
     if (!account || !online) return undefined;
     let live = true;
-    void conn.call('account.models', { id: account.id }).then((r) => { if (live) setList({ account: account.id, models: r.models.map((m) => ({ id: m.value, label: m.displayName })) }); }, () => undefined);
+    void conn.call('account.models', { id: account.id }).then((r) => { if (live) setList({ account: account.id, models: r.models.filter((m) => m.value !== 'default').map((m) => ({ id: m.value, label: m.displayName })) }); }, () => undefined);
     return () => { live = false; };
   }, [conn, account?.id, online]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -346,7 +347,7 @@ function StartBox({ conn, agent, ready, starting, error, record, autoFocus, onSt
       <Composer key={focus ? 'focused' : 'idle'} compact value={starting ? '' : text} onChangeText={change} placeholder={A.firstMessagePlaceholder} onSend={() => { if (canStart) onStart({ text: said, pictures: held.items.filter((i) => i.status === 'ready').map((i) => i.uri) }, held.clear); }}
         sendEnabled={canStart} sendLabel={starting ? A.starting : A.start} working={false} onStop={noop} optionsLabel={ATTACH.copy.add} onOptions={() => { if (!starting) setAdding(true); }}
         attachments={starting ? undefined : <AttachStrip items={held.items} notice={held.notice} onRemove={held.remove} />} chips={NO_CHIPS} autoFocus={focus} notice={starting ? undefined : notice}
-        micSlot={macVoice === false || starting ? undefined : <VoiceMic v={voice} />} voice={recording ? <VoiceRow v={voice} /> : undefined} />
+        micSlot={(macVoice === false && !speech) || starting ? undefined : <VoiceMic v={voice} />} voice={recording ? <VoiceRow v={voice} /> : undefined} />
       <AttachSheet visible={adding} onClose={() => setAdding(false)} reads={agentReadsImages(agent)} atMax={held.items.length >= ATTACH.max}
         onLibrary={() => { void pickers.current.library(ATTACH.max - held.items.length).then((got) => { if (got.length > 0) void held.add(got); }, failed); }}
         onCamera={() => { void pickers.current.camera().then((got) => { if (got) void held.add([got]); }, failed); }} />

@@ -20,7 +20,7 @@ export function useDraftBranch(): string | null {
  * The project chooser of a new chat: the folders open in this window (each with its path, searchable), No project, and Add folder.
  * `trigger` draws whatever opens it (the place chip, or the context strip above the message box).
  */
-export function ProjectMenu({ trigger, side }: { trigger: (p: Record<string, unknown>) => ReactNode; side?: 'top' | 'bottom' }) {
+export function ProjectMenu({ trigger, side, canAdd = true }: { trigger: (p: Record<string, unknown>) => ReactNode; side?: 'top' | 'bottom'; /** ticket 1908: Quick entry only chooses. */ canAdd?: boolean }) {
   const actions = useActions();
   const projects = useIdx((s) => s.projects);
   const here = useIdx((s) => s.windowProjectIds);
@@ -44,7 +44,7 @@ export function ProjectMenu({ trigger, side }: { trigger: (p: Record<string, unk
         onSelect: () => { if (target !== p.id) pick(p.id); },
       })),
       { kind: 'item' as const, id: 'none', label: PROJECTS_PAGE.noProject, checked: target === null, onSelect: () => { if (target !== null) pick(null); } },
-      { kind: 'item' as const, id: 'add-folder', label: ACTION_COPY.addFolder, icon: FolderPlus, pin: 'end' as const, onSelect: () => { void actions.addFolder(); } },
+      ...(canAdd ? [{ kind: 'item' as const, id: 'add-folder', label: ACTION_COPY.addFolder, icon: FolderPlus, pin: 'end' as const, onSelect: () => { void actions.addFolder(); } }] : []),
     ]} search={{ label: PROJECTS_PAGE.inSearch, placeholder: PROJECTS_PAGE.inSearch, empty: PROJECTS_PAGE.inSearchEmpty }} trigger={trigger as never} />
   );
 }
