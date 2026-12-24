@@ -6,14 +6,13 @@ import { makeProject, makeSession } from '../test/fixtures';
 import { getPreloadMock as pm } from '../test/preloadMock';
 import type { Mock } from 'vitest';
 
-const bm = () => pm().browser as unknown as Record<'onState' | 'openTab' | 'closeTab', Mock>;
+const bm = () => pm().browser as unknown as Record<'onState' | 'openTab' | 'closeTab' | 'devServers' | 'stopDevServer', Mock>;
 import { renderWithIdx } from '../test/render';
 import { ToastViewport } from '../ui';
 import { CloseManyDialog } from './closeMany';
-import { OpenNowDialog } from './OpenNowDialog';
-import { forgetHelpers, openPageForChat } from './helpers';
+import { askCloseAll, forgetHelpers, openPageForChat } from './helpers';
 import { archiveMany } from '../store/putAway';
-import { useCloseMany, useOpenNow } from './state';
+import { useCloseMany } from './state';
 import { useLabsStore } from '../store/labs';
 
 const C = CLOSE_MANY.copy;
@@ -30,7 +29,7 @@ const state = (extra: Record<string, unknown> = {}) => ({
   terminals: { p1: [{ id: 't1' }, { id: 't2' }, { id: 'tc', inChat: true as const }] },
   ...extra,
 });
-beforeEach(() => { act(() => { useCloseMany.getState().set(null); useOpenNow.getState().close(); }); forgetHelpers('a'); });
+beforeEach(() => { act(() => { useCloseMany.getState().set(null); }); forgetHelpers('a'); });
 afterEach(() => useLabsStore.setState({ snapshot: null, load: 'loading' }));
 
 describe('ticket 598: close many with a count', () => {
@@ -68,36 +67,19 @@ describe('ticket 598: close many with a count', () => {
   });
 });
 
-describe('ticket 598: the Open now list', () => {
-  it('lists browser tabs, terminals and chats with their idle age; a working chat has no Archive', async () => {
-    bm().onState.mockImplementation(((_p: string, cb: (s: unknown) => void) => { cb({ tabs: [{ id: 'b1', title: 'Docs', url: 'https://d/', loadedAt: T0 - 5 * 60_000 }, { id: 'b2', title: '', url: '', loadedAt: null }] }); return () => undefined; }) as never);
-    renderWithIdx(<OpenNowDialog />, { state: state() as never });
-    act(() => { useOpenNow.getState().open('p1'); });
-    const dlg = await screen.findByRole('dialog');
-    const sec = (k: string) => dlg.querySelector(`[data-open-now-section=${k}]`) as HTMLElement;
-    expect(sec('browser').getAttribute('data-count')).toBe('2');
-    expect(within(sec('browser')).getByText(C.loaded('5m'))).toBeTruthy();
-    expect(within(sec('browser')).getByText(C.ageNone)).toBeTruthy(); // never loaded: no age, not 0
-    expect(sec('terminals').getAttribute('data-count')).toBe('2'); // the chat's own terminal is not listed
-    expect(sec('chats').getAttribute('data-count')).toBe('4');
-    expect(within(sec('chats')).getByText(C.idle('3h'))).toBeTruthy();
-    expect(within(sec('chats')).queryByRole('button', { name: `${C.putAwayRow}: Busy one` })).toBeNull();
-    expect(within(sec('chats')).getByRole('button', { name: `${C.putAwayRow}: Old idea` })).toBeTruthy();
-    expect(sec('servers')).toBeNull();
-  });
-  it('Close all browser tabs closes each one; the count is on the button', async () => {
-    bm().onState.mockImplementation(((_p: string, cb: (s: unknown) => void) => { cb({ tabs: [{ id: 'b1', title: 'A', url: 'https://a/', loadedAt: T0 }, { id: 'b2', title: 'B', url: 'https://b/', loadedAt: T0 }] }); return () => undefined; }) as never);
-    const { user } = renderWithIdx(<OpenNowDialog />, { state: state({ sessions: {}, terminals: {} }) as never });
-    act(() => { useOpenNow.getState().open('p1'); });
-    await user.click(await screen.findByRole('button', { name: C.closeAllIn(2) }));
+describe('ticket 598: Close all', () => {
+  it('confirms once, then closes tabs and panel terminals and stops each dev server once', async () => {
+    bm().onState.mockImplementation(((_p: string, cb: (s: unknown) => void) => { cb({ tabs: [{ id: 'b1', url: 'https://a/' }] }); return () => undefined; }) as never);
+    bm().devServers.mockResolvedValue([{ url: 'http://localhost:5173', port: 5173, pid: 7, process: 'node' }, { url: 'http://localhost:5174', port: 5174, pid: 7, process: 'node' }]);
+    bm().stopDevServer.mockResolvedValue({ ok: true });
+    const client = createFakeHost({ 'terminal.foreground': (() => ({ command: null })) as never });
+    const { store, user } = renderWithIdx(<><CloseManyDialog /><ToastViewport /></>, { client, state: state() as never });
+    await act(async () => { await askCloseAll(client, 'p1', ['t1', 't2'], true); });
+    await user.click(await screen.findByRole('button', { name: C.confirmAllGo }));
     expect(bm().closeTab).toHaveBeenCalledWith('p1', 'b1');
-    expect(bm().closeTab).toHaveBeenCalledWith('p1', 'b2');
-  });
-  it('an empty project says so', async () => {
-    bm().onState.mockImplementation((() => () => undefined) as never);
-    renderWithIdx(<OpenNowDialog />, { state: state({ sessions: {}, terminals: {} }) as never });
-    act(() => { useOpenNow.getState().open('p1'); });
-    expect(await screen.findByText(C.empty)).toBeTruthy();
+    expect(store.getState().terminals.p1?.map((t) => t.id)).toEqual(['tc']);
+    await waitFor(() => expect(bm().stopDevServer).toHaveBeenCalledTimes(1));
+    expect(await screen.findByText(C.closedAll(4))).toBeTruthy();
   });
 });
 

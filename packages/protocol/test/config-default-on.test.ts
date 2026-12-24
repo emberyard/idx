@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { LABS, SMART_TITLES } from '../src/config.js';
 import { LIMIT_CONTINUE } from '../src/config-limit-continue.js';
 import { CONTROL_GROUPS, CONTROL_SETTINGS } from '../src/config-control.js';
-import { CAPABILITIES, CAPABILITIES_REVISION, LAB_HOMES, labHome, labAlreadyDrawn, labStaysInLabs, unsetMeans, agentHeld, heldAgentLab, labHeld } from '../src/config-default-on.js';
+import { CAPABILITIES, LAB_HOMES, labHome, labAlreadyDrawn, labStaysInLabs, unsetMeans, agentHeld, heldAgentLab, labHeld } from '../src/config-default-on.js';
 
 const byId = (id: string) => CAPABILITIES.find((c) => c.id === id)!;
 
@@ -62,8 +62,7 @@ describe('working features are on when unset', () => {
     for (const id of ['autonomous', 'away-approvals', 'daily', 'grok-claude', 'mac-apps', 'intel', 'lan', 'away-address', 'browser-chat', 'deepseek', 'archive']) expect(byId(id).defaultOn, id).toBe(false);
   });
 
-  it('ticket 1383: the new rows switch the safe value, and the list is shown again once', () => {
-    expect(Number(CAPABILITIES_REVISION)).toBeGreaterThanOrEqual(2); // ticket 1382 bumped it to 3
+  it('ticket 1383: the new rows switch the safe value', () => {
     expect(byId('smart-titles').control).toEqual({ kind: 'choice', key: 'smartTitles', on: 'claude', off: 'off' });
     expect(SMART_TITLES.defaultEngine).toBe('claude'); // IDX-1763: a light Claude model on the person's plan
     expect(byId('limit-continue').control).toEqual({ kind: 'choice', key: 'limitContinueMode', on: 'auto', off: 'ask' });

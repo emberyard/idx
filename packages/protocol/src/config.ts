@@ -5096,7 +5096,7 @@ export const PUT_AWAY = {
 } as const;
 
 /**
- * IDX-598: close many at once, and the per-project "Open now" list. Wording and numbers only; the logic is in
+ * IDX-598: close many at once. Wording and numbers only; the logic is in
  * `apps/renderer/src/openNow/`. Browser tabs reuse `BROWSER_LOAD.tabs` (Undo already restores them); terminals and chats ask first
  * with the count; a chat is Put away (the snooze engine), never deleted or archived.
  */
@@ -5104,24 +5104,29 @@ export const CLOSE_MANY = {
   labId: 'chats.close-helpers',
   /** How long to wait for a project's Browser panel to say which tabs it has before treating it as having none. */
   stateWaitMs: 500,
+  /** Close all: how long to wait for a fresh look at the project's dev servers before asking. */
+  serverScanWaitMs: 1500,
   /** A chat counts as "finished" when it is not working, not waiting on you, not pinned, not put away and not the one in front. */
   copy: {
-    openNow: 'Open now…',
-    openNowTitle: (project: string) => `Open now in ${project}`,
-    openNowNote: 'Everything this project has open. Closing a browser tab or terminal never touches your files; a chat is archived, not deleted.',
-    empty: 'Nothing is open in this project.',
-    sections: { browser: 'Browser tabs', terminals: 'Terminals', servers: 'Running dev servers', chats: 'Chats' },
-    closeAllIn: (n: number) => `Close all ${n}`,
-    putAwayAllFinished: (n: number) => `Archive ${n} finished`,
-    closeRow: 'Close',
-    putAwayRow: 'Archive',
-    openRow: 'Go to',
-    startPage: 'New tab',
-    /** The idle age, always said as what it counts. */
-    idle: (age: string) => `idle ${age}`,
-    loaded: (age: string) => `loaded ${age} ago`,
-    ageNone: 'age not reported',
-    serverAge: 'running',
+    menuCloseAll: 'Close all',
+    closeAllNone: 'No tab, terminal or dev server is open',
+    // Main only answers about the projects of this window, so elsewhere there is nothing to look at: say so.
+    closeAllOtherWindow: 'It is open in another window. Close all there.',
+    closeAllNotOpen: 'Open the project first, then Close all.',
+    confirmAllTitle: 'Close everything open?',
+    confirmAllBody: (tabs: number, terminals: number, ports: readonly number[], running: number) => [
+      `Closes ${[
+        tabs > 0 ? `${tabs} browser ${tabs === 1 ? 'tab' : 'tabs'}` : '',
+        terminals > 0 ? `${terminals} ${terminals === 1 ? 'terminal' : 'terminals'}` : '',
+        ports.length > 0 ? `${ports.length} dev ${ports.length === 1 ? 'server' : 'servers'} (${ports.map((p) => `:${p}`).join(', ')})` : '',
+      ].filter(Boolean).join(', ')}.`,
+      running > 0 ? `${running === 1 ? '1 terminal is' : `${running} terminals are`} still running a command.` : '',
+      'Chats and files stay.',
+    ].filter(Boolean).join(' '),
+    confirmAllGo: 'Close all',
+    closedAll: (n: number) => `Closed ${n}`,
+    serversStayStopped: 'Dev servers stay stopped.',
+    serversStillUp: (ports: readonly number[]) => `Could not stop ${ports.map((p) => `localhost:${p}`).join(', ')}.`,
     // Project menu rows
     menuFinished: 'Archive finished chats',
     menuFinishedNone: 'No finished chat to archive',

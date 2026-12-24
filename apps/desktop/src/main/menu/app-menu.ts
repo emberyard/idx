@@ -1,7 +1,6 @@
 import type { MenuItemConstructorOptions } from 'electron';
 import { DATA_REMOVAL, HELP_MENU, UPDATE_NOTICE } from '@idx/protocol/config-desktop';
 import { ABOUT, CHAT_ACTIONS, CHAT_STOP, PANEL_MENU, PROJECT_MENU, WHATS_NEW, OBSERVABILITY, WINDOW_PLACE, menuBarLabel, projectSlotKeys, sessionSlotKeys, slotMenuLabel, type ShortcutId, shortcutAccelerator, shortcutInfo } from '@idx/protocol/config';
-import { GUIDE } from '@idx/protocol/config-guide';
 import { TILES } from '@idx/protocol/config-tiles';
 import type { MenuCommand, ProjectSlot, UpdateStatus } from '../../shared/bridge';
 
@@ -243,7 +242,6 @@ export function buildAppMenuTemplate(d: AppMenuDeps): MenuItemConstructorOptions
       role: 'help',
       submenu: [
         sc('shortcuts.guide'),
-        { label: GUIDE.menuLabel, click: () => d.send(GUIDE.menuCommand) },
         // ticket 639: What closing means… left the chat menu for Help.
         { label: menuBarLabel(CHAT_STOP.closing.menu), click: () => d.send(CHAT_STOP.closing.menuCommand) },
         sep,

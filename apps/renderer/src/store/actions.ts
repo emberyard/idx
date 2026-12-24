@@ -10,9 +10,9 @@ import { markChatSwitch } from '../obs/obs';
 import { resolveSettingsTarget, type Reveal, type SettingsTarget } from '../settings/routes';
 import { useSettingReveal } from '../settings/reveal';
 import { isReportUrl, notePageAsked } from '../panel/reportsModel';
-import { openPageForChat } from '../openNow/helpers';
-import { finishedChats } from '../openNow/model';
-import { askPutAwayFinished, useOpenNow } from '../openNow/state';
+import { askCloseAll, openPageForChat } from '../openNow/helpers';
+import { finishedChats, panelTerminals } from '../openNow/model';
+import { askPutAwayFinished } from '../openNow/state';
 import type { ChatOptions, EffortId, Message, Permission, Profile, Project, RewindMode, RewindResult, Session } from '../host/rpc';
 import { withModels } from '../composer/switcher/carry';
 import type { AttachmentRef, HostClient, RpcMap, OutsideChat, OutsideCli, PanelTab, PermissionAnswerExtra, PermissionDecision, PermissionMode, PhoneState, SendDelivery, TerminalChat } from '../host/rpc';
@@ -157,8 +157,8 @@ export interface Actions {
    * running on the host and it stays in Home's recents and ⌘K. ⌘⇧T brings it back in the same slot.
    */
   closeProject(projectId: string): void;
-  /** ticket 598: the project's Open now list (browser tabs, terminals, dev servers, chats). */
-  openNow(projectId: string): void;
+  /** ticket 598: ask to close the project's browser tabs, terminals and dev servers (the confirm names them); says so when none is open. */
+  closeAllOpen(projectId: string): void;
   /** ticket 598: ask to put away the project's finished chats (the confirm shows the count); says so when there are none. */
   putAwayFinished(projectId: string): void;
   /** ticket 415: the close itself, after the question a project with working or waiting chats asks once. Toast with Undo (position and active state come back). */
@@ -1679,7 +1679,16 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
         set((s) => ({ view: 'chat', composerFocus: s.composerFocus + (asked.movedOn() ? 0 : 1), composerInsert: { text: got.text, nonce: (s.composerInsert?.nonce ?? 0) + 1 } }));
       }
     },
-    openNow: (projectId) => useOpenNow.getState().open(projectId),
+    closeAllOpen(projectId) {
+      const { windowProjectIds, openByWindow, windowId } = get();
+      if (!windowProjectIds.includes(projectId)) {
+        const elsewhere = Object.entries(openByWindow).some(([w, ids]) => w !== windowId && ids.includes(projectId));
+        toast({ title: elsewhere ? CLOSE_MANY.copy.closeAllOtherWindow : CLOSE_MANY.copy.closeAllNotOpen });
+        return;
+      }
+      const terminals = panelTerminals(get(), projectId).map((t) => t.id);
+      void askCloseAll(client, projectId, terminals, !useHostUi.getState().remote).then((asked) => { if (!asked) toast({ title: CLOSE_MANY.copy.closeAllNone }); });
+    },
     putAwayFinished(projectId) {
       const ids = finishedChats(get(), projectId).map((x) => x.id);
       if (!askPutAwayFinished(ids, projectId)) toast({ title: CLOSE_MANY.copy.menuFinishedNone });
