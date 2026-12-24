@@ -98,7 +98,7 @@ export interface TurnEndCardProps {
   /** Tests and the transcript can pin it; absent = the newest `files_changed` message of the chat. */
   latest?: boolean | undefined;
   enter?: boolean | undefined;
-  /** Ticket 1798: the files and Undo live in the answer's chip; this card draws only the commit and pull request line (and what was left out of a commit). */
+  /** Ticket 1798: the files and Undo live in the answer's result block; this card draws only the commit and pull request line (and what was left out of a commit). */
   lean?: boolean | undefined;
 }
 
@@ -177,7 +177,8 @@ export function TurnEndCard({ sessionId, messageId, files, diffAvailable, source
 
   // No files and nothing unknown: no card, the turn footer is unchanged.
   if (files.length === 0 && !unknown) return null;
-  if (lean && !shipState && left.length === 0) return null;
+  // ticket 1918: uncommitted work and its Commit stand in the answer's result block; this row is only for what comes after.
+  if (lean && (!shipState || (shipState.kind === 'changed' && ship.ui.sheet === null)) && left.length === 0) return null;
   // ticket 1877: the summary card holds the state and Commit; this row comes back while its sheet is open, or when checks fail.
   if (lean && cardShown && left.length === 0 && !failing && ship.ui.sheet === null) return null;
   const undoButton = (
