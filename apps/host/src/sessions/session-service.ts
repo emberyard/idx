@@ -4177,7 +4177,7 @@ export class SessionService {
     const sid = session.providerSessionId;
     if (!sid) return false;
     if (session.kind === 'grok') return grokSessionExists(sid);
-    if (session.kind === 'cursor') return cursorChatIds(this.cwdFor(session)).has(sid);
+    if (session.kind === 'cursor') return cursorChatIds(this.cwdFor(session)).includes(sid);
     if (session.kind !== 'claude' || !isPlainSessionId(sid)) return false;
     const dir = findTranscriptDir(await this.claudeConfigDirs(session), this.cwdFor(session), sid);
     return dir !== undefined && (await transcriptFileState(dir, this.cwdFor(session), sid)) === 'conversation';
