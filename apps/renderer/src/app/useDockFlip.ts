@@ -18,39 +18,52 @@ const canAnimate = (): boolean => typeof Element !== 'undefined' && typeof Eleme
 export class DockFlip extends Component<{ target: RefObject<HTMLElement | null>; centred: boolean }> {
   private slide: Animation | null = null;
 
-  override getSnapshotBeforeUpdate(prev: Readonly<{ centred: boolean }>): number | null {
+  override getSnapshotBeforeUpdate(prev: Readonly<{ centred: boolean }>): Spot | null {
     const el = this.props.target.current;
     const column = el?.parentElement;
     if (prev.centred === this.props.centred || !el || !column || !canAnimate()) return null;
-    return layoutGap(el, column) - slidOffset(el);
+    const slid = slidOffset(el);
+    return { gap: layoutGap(el, column) - slid.y, x: boxCentre(el) };
   }
 
-  override componentDidUpdate(_prev: unknown, _state: unknown, before: number | null): void {
+  override componentDidUpdate(_prev: unknown, _state: unknown, before: Spot | null): void {
     const el = this.props.target.current;
     const column = el?.parentElement;
     if (before === null || before === undefined || !el || !column) return;
     // Where the composer was (its distance from the column's bottom, as seen) minus where it is now: the transform that puts it back.
-    const dy = layoutGap(el, column) - before;
+    const dy = layoutGap(el, column) - before.gap;
     this.slide?.cancel();
     this.slide = null;
-    if (Math.abs(dy) < 1) return;
-    this.slide = el.animate([{ transform: `translateY(${dy}px)` }, { transform: 'translateY(0)' }], { duration: Number.parseFloat(motion.slow), easing: ease.drawer });
+    // ticket 1899: the column also moves over for the At a glance card, so the box slides sideways in the same motion.
+    const dx = before.x - boxCentre(el);
+    if (Math.abs(dy) < 1 && Math.abs(dx) < 1) return;
+    this.slide = el.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'translate(0, 0)' }], { duration: Number.parseFloat(motion.slow), easing: ease.drawer });
   }
 
   override render(): null { return null; }
 }
 
+/** Where the box was seen: its distance from the column's bottom, and the middle of its reading column. */
+interface Spot { gap: number; x: number }
+
+/** The middle of the reading column inside the slot, as seen (the slot is as wide as the chat; its padding makes room for the card). */
+function boxCentre(el: HTMLElement): number {
+  const r = (el.firstElementChild ?? el).getBoundingClientRect();
+  return r.left + r.width / 2;
+}
+
 /** The box's distance from the column's bottom edge in the layout (no transform). */
 function layoutGap(el: HTMLElement, column: HTMLElement): number {
   if (el.offsetParent === column) return column.clientHeight - el.offsetTop - el.offsetHeight;
-  return column.getBoundingClientRect().bottom - el.getBoundingClientRect().bottom + slidOffset(el);
+  return column.getBoundingClientRect().bottom - el.getBoundingClientRect().bottom + slidOffset(el).y;
 }
 
 /** How far a running slide has the box from its layout place right now (0 when none runs). */
-function slidOffset(el: HTMLElement): number {
+function slidOffset(el: HTMLElement): { x: number; y: number } {
   const t = getComputedStyle(el).transform;
-  if (!t || t === 'none' || typeof DOMMatrixReadOnly === 'undefined') return 0;
-  return new DOMMatrixReadOnly(t).m42;
+  if (!t || t === 'none' || typeof DOMMatrixReadOnly === 'undefined') return { x: 0, y: 0 };
+  const m = new DOMMatrixReadOnly(t);
+  return { x: m.m41, y: m.m42 };
 }
 
 /**

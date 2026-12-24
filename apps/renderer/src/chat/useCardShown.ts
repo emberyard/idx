@@ -20,8 +20,8 @@ export function useCardShown(sessionId: string | null): boolean {
 
 /**
  * ticket 1872, 1899: what the card takes at the right of the chat (`--card-room`: the card and a gap on both sides) and how far the reading column moves over
- * for it (`--card-pad`, a right padding): nothing while the card fits in the free space beside a centred column, else only as much as it needs. New chat keeps
- * the same room, so the first send never moves the box sideways. Both are read by ChatView and by a wide block (styles.css `--wide-w`).
+ * for it (`--card-pad`, a right padding): nothing while the card fits in the free space beside a centred column, else only as much as it needs. New chat has no
+ * card and stands in the middle; the first send slides the box over (useDockFlip). Both are read by ChatView and by a wide block (styles.css `--wide-w`).
  */
 export function cardRoomVars(calm: boolean, columnWidth: number): Record<string, string> {
   if (!calm || columnWidth < CALM_SCREEN.card.besideFrom) return {};
