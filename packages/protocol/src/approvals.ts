@@ -3,13 +3,16 @@ import { approvalControlOf } from './config-approval-control.js';
 import { ORCH_MCP } from './config-control.js';
 import { hideSecrets } from './secret-mask.js';
 import { cloudAction, downloadsAndRuns, isHelpOnly } from './command-steps.js';
+// A cycle with bypass-policy, safe because neither module reads the other's exports while it loads.
+import { bypassVerdict } from './bypass-policy.js';
 
 /**
  * IDX-179: the risk judge. Pure: it reads a tool request and says how risky it is, with a rule id and a reason. Every
  * list it consults is in config (`APPROVALS`). Paths are resolved by `resolvePath` (symlinks followed by the host).
  * Unknown is never SAFE: an unrecognised command or tool is CAUTION.
  */
-export interface Judgement { level: ApprovalLevel; ruleId: string; reason: string }
+/** `path` = the file a file-tool judgement is about. */
+export interface Judgement { level: ApprovalLevel; ruleId: string; reason: string; path?: string | undefined }
 export interface JudgeContext {
   cwd: string;
   home: string;
@@ -315,6 +318,69 @@ function positionals(words: string[], valueFlags: readonly string[]): string[] {
   return out;
 }
 
+const ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=/;
+/** Words that only change how a program runs, each with its flags that take a value (`nice -n 10`, `timeout -s KILL 60`). */
+const WRAPPERS: Readonly<Record<string, readonly string[]>> = {
+  env: ['-u', '--unset', '-C', '--chdir'], time: ['-o', '--output', '-f', '--format'], nohup: [], command: [], exec: ['-a'], nice: ['-n', '--adjustment'],
+  caffeinate: ['-t', '-w'], stdbuf: ['-i', '-o', '-e'], timeout: ['-s', '--signal', '-k', '--kill-after'], gtimeout: ['-s', '--signal', '-k', '--kill-after'],
+};
+/** The words of one step from the program it really runs: leading `NAME=value` and wrappers left out. The one place that does this. */
+export function stripPrefixes(words: readonly string[]): string[] {
+  const w = [...words];
+  for (;;) {
+    while (w.length > 0 && ASSIGNMENT.test(w[0]!)) w.shift();
+    const name = (w[0] ?? '').split('/').pop()!;
+    if (!Object.hasOwn(WRAPPERS, name)) return w;
+    if (name === 'command' && /^-[vV]$/.test(w[1] ?? '')) return ['which', ...w.slice(2)]; // only looks the name up
+    w.shift();
+    while (w.length > 0 && (isFlag(w[0]!) || ASSIGNMENT.test(w[0]!))) if (WRAPPERS[name]!.includes(w.shift()!)) w.shift();
+    if (name === 'timeout' || name === 'gtimeout') w.shift(); // the duration
+  }
+}
+
+/** A step's words without the values that only say who is connecting (`scp -i KEY`, `curl --cert F`): those files are used, not sent. */
+export function payloadWords(words: readonly string[]): string[] {
+  const start = Math.max(0, words.length - stripPrefixes(words).length);
+  const cmd = (words[start] ?? '').split('/').pop()!;
+  if (!Object.hasOwn(APPROVALS.identityFlags, cmd)) return [...words];
+  const flags = APPROVALS.identityFlags[cmd]!;
+  const out = words.slice(0, start + 1);
+  for (let i = start + 1; i < words.length; i++) {
+    const w = words[i]!;
+    if (flags.some((f) => w === f || (f.length === 2 && /^-[A-Za-z0-9]+$/.test(w) && w.endsWith(f[1]!)))) { out.push(w); i++; continue; }
+    if (flags.some((f) => w.startsWith(`${f}=`) || (f.length === 2 && w.startsWith(f) && /^([~/$]|IdentityFile=)/.test(w.slice(2))))) continue;
+    out.push(w);
+  }
+  return out;
+}
+
+const SHIP_WORD = /^(release|publish|deploy|ship)$/i;
+const PROD_WORD = /^prod(uction)?$/i;
+/** A script that starts like this and only names `prod` builds or runs for production on this Mac; it ships nothing. */
+const LOCAL_FIRST = /^(build|start|serve|dev|preview|lint)$/i;
+/** A script or target whose name says it ships, publishes or touches production: whole words of the name only, and never a `test:` one. */
+export function shipsName(name: string): boolean {
+  const parts = name.split(/[:_.-]|(?<=[a-z])(?=[A-Z])/).filter(Boolean);
+  if (/^tests?$/i.test(parts[0] ?? '')) return false;
+  return parts.some((p) => SHIP_WORD.test(p) || (PROD_WORD.test(p) && !LOCAL_FIRST.test(parts[0]!)));
+}
+
+/** The files a `sed` or `perl` call works on: its script is text, never a path. */
+function scriptedFiles(cmd: string, words: readonly string[]): string[] {
+  const out: string[] = [];
+  let flagged = false;
+  for (let i = 1; i < words.length; i++) {
+    const w = words[i]!;
+    if (/^-[a-zA-Z]*[ef]$/.test(w) || w === '--expression' || w === '--file') { flagged = true; i++; continue; }
+    if (/^--(expression|file)=/.test(w)) { flagged = true; continue; }
+    if (cmd === 'sed' && w === '-i' && /^(\.\w+)?$/.test(words[i + 1] ?? '-')) { i++; continue; } // BSD: `-i ''`, `-i .bak`
+    if (w === '' || isFlag(w)) continue;
+    out.push(w);
+  }
+  if (cmd === 'sed' && !flagged) out.shift();
+  return out;
+}
+
 const secretVar = new RegExp(APPROVALS.secretVar);
 /** A word that names a secret file by its name alone (`secrets.json`, `id_ed25519`, `.env`), wherever it sits. */
 const secretName = (w: string): boolean => { const base = w.replace(/\/+$/, '').split('/').pop() ?? ''; return credFile.test(base) && !credOk.test(base); };
@@ -338,12 +404,7 @@ function printsSecret(cmd: string, words: string[]): Judgement | null {
 export function judgeSegment(seg: Segment, ctx: JudgeContext): Judgement { return segment(seg, ctx); }
 
 function segment(seg: Segment, ctx: JudgeContext): Judgement {
-  let words = [...seg.words];
-  while (words.length > 0 && /^[A-Za-z_][A-Za-z0-9_]*=/.test(words[0]!)) words.shift();
-  while (words.length > 0 && ['env', 'time', 'nohup', 'command', 'exec', 'nice', 'caffeinate'].includes(words[0]!)) {
-    words.shift();
-    while (words.length > 0 && (isFlag(words[0]!) || /^[A-Za-z_][A-Za-z0-9_]*=/.test(words[0]!))) words.shift();
-  }
+  const words = stripPrefixes(seg.words);
   let out = j('safe', 'bash.noop', 'Nothing to run');
   for (const r of seg.redirects) if (r !== '/dev/null' && !r.startsWith('&')) out = worst(out, writePath(r, ctx));
   // IDX-1212: a bare `env` prints every variable, keys and tokens included, into the chat.
@@ -414,9 +475,10 @@ function segment(seg: Segment, ctx: JudgeContext): Judgement {
     if ((recursive || forced) && cmd !== 'unlink') r = worst(r, j('caution', 'delete.recursive-project', `${recursive ? 'Recursive' : 'Forced'} delete: ${targets.join(' ')}`));
     return worst(out, r);
   }
-  if (['mkdir', 'touch', 'cp', 'mv', 'ln', 'tee', 'install', 'chmod', 'chown', 'truncate', 'rsync', 'ditto'].includes(cmd) || (cmd === 'sed' && hasFlag(words, '-i')) || (cmd === 'perl' && hasFlag(words, '-i'))) {
+  const inPlace = (cmd === 'sed' || cmd === 'perl') && (hasFlag(words, '-i') || words.some((w) => w.startsWith('-i') || w.startsWith('--in-place')));
+  if (['mkdir', 'touch', 'cp', 'mv', 'ln', 'tee', 'install', 'chmod', 'chown', 'truncate', 'rsync', 'ditto'].includes(cmd) || inPlace) {
     let r = j('safe', 'write.project', 'Inside the project');
-    const targets = pathArgs(words).filter((w) => !(cmd === 'chmod' && /^[0-7ugoa+=-]/.test(w) && !w.includes('/')) && !(cmd === 'sed' && !w.includes('/') && !w.includes('.')));
+    const targets = inPlace ? scriptedFiles(cmd, words) : pathArgs(words).filter((w) => !(cmd === 'chmod' && /^[0-7ugoa+=-]/.test(w) && !w.includes('/')));
     for (const t of targets) r = worst(r, writePath(t, ctx));
     if ((cmd === 'chmod' || cmd === 'chown') && hasFlag(words, '-R') && RANK[r.level] > 0) r = worst(r, j('serious', 'system.settings', 'Recursive permission change outside the project'));
     if ((cmd === 'mv' || cmd === 'cp') && (targets.length > APPROVALS.moveManyArgs || targets.some((t) => /[*?]/.test(t)))) r = worst(r, j('caution', 'move.many', 'Moves or copies many files'));
@@ -441,7 +503,7 @@ function segment(seg: Segment, ctx: JudgeContext): Judgement {
   }
   if (cmd === 'sed' || cmd === 'awk' || cmd === 'cut') {
     let r = j('safe', 'read.safe', 'Only reads');
-    for (const t of pathArgs(words)) if (t.includes('/') || secretName(t)) r = worst(r, readPath(t, ctx));
+    for (const t of cmd === 'sed' ? scriptedFiles(cmd, words) : pathArgs(words)) if (t.includes('/') || secretName(t)) r = worst(r, readPath(t, ctx));
     return worst(out, r);
   }
   if (cmd === 'find') {
@@ -464,7 +526,7 @@ function segment(seg: Segment, ctx: JudgeContext): Judgement {
     const subc = pos[0] ?? '';
     // ticket 1910: a script or target whose name says it ships, wherever it stands in the command (`npm run build && npm run deploy:prod`, `make release`).
     const script = subc === 'run' || subc === 'run-script' ? pos[1] : PACKAGER_NOT_SCRIPT.includes(subc) ? undefined : subc;
-    const ships = (packager ? [script ?? ''] : ['make', 'just', 'task', 'rake', 'turbo', 'nx'].includes(cmd) ? pos : []).find((w) => SHIPPING_SCRIPT.test(w));
+    const ships = (packager ? [script ?? ''] : ['make', 'just', 'task', 'rake', 'turbo', 'nx'].includes(cmd) ? pos : []).find(shipsName);
     if (ships !== undefined) return worst(out, j('serious', 'publish', `Runs ${ships}: it ships or publishes`));
     // `yarn npm publish`, `pnpm -r publish`: a publish anywhere in a packager's words publishes.
     if (packager && pos.includes('publish')) return worst(out, j('serious', 'publish', 'Publishes a package'));
@@ -513,10 +575,10 @@ function segment(seg: Segment, ctx: JudgeContext): Judgement {
  * scp ~/.ssh/id_rsa host:, …). The one thing Bypass still asks about (setting `approvalBypassAskSecrets`, default on).
  */
 export function secretSend(seg: Segment, ctx: JudgeContext): { what: string; to: string } | null {
-  const words = seg.words;
+  const words = stripPrefixes(seg.words);
   const cmd = (words[0] ?? '').split('/').pop() ?? '';
   if (!(APPROVALS.sendCommands as readonly string[]).includes(cmd)) return null;
-  const candidates = words.slice(1).flatMap((w) => {
+  const candidates = payloadWords(words).slice(1).flatMap((w) => {
     const v = w.replace(/^[A-Za-z_][\w-]*=/, '').replace(/^[@<]/, '').replace(/;.*$/, '').replace(/\$\{HOME\}/g, '$HOME');
     return v.startsWith('/') || v.startsWith('~') || v.startsWith('$HOME') ? [v] : [];
   });
@@ -548,8 +610,6 @@ const DELETE_CMDS = ['rm', 'rmdir', 'unlink', 'trash'];
 const PACKAGERS = ['npm', 'pnpm', 'yarn', 'bun'];
 const PACKAGER_NOT_SCRIPT = ['install', 'i', 'add', 'ci', 'update', 'up', 'upgrade', 'remove', 'rm', 'uninstall', 'link', 'publish', 'dlx', 'x', 'exec'];
 const DELETE_LIST_CAP = 3;
-/** A script whose name says it ships, publishes or touches production is serious, whichever packager runs it. */
-const SHIPPING_SCRIPT = /deploy|publish|release|ship|prod/i;
 /** Files a plain `>` or `truncate` must not empty without a look: manifests, locks, env files, databases, project notes. */
 const PROTECTED_FILE = /(^|\/)(package(-lock)?\.json|pnpm-lock\.yaml|yarn\.lock|bun\.lockb?|tsconfig[^/]*\.json|\.env[^/]*|\.gitignore|CLAUDE\.md|[^/]+\.(sqlite3?|db))$/i;
 
@@ -562,7 +622,7 @@ function discardsWork(command: string, ctx: JudgeContext): { level: ApprovalLeve
   let out: { level: ApprovalLevel; reason: string } | null = null;
   const raise = (level: ApprovalLevel, reason: string): void => { if (!out || RANK[level] > RANK[out.level]) out = { level, reason }; };
   for (const s of splitCommand(command).segments) {
-    const words = s.words;
+    const words = stripPrefixes(s.words);
     const cmd = (words[0] ?? '').split('/').pop() ?? '';
     const args = words.slice(1);
     const positional = args.filter((w) => !w.startsWith('-'));
@@ -590,9 +650,9 @@ function discardsWork(command: string, ctx: JudgeContext): { level: ApprovalLeve
 
 function recursiveDelete(command: string): boolean {
   for (const s of splitCommand(command).segments) {
-    const cmd = (s.words[0] ?? '').split('/').pop() ?? '';
-    if (cmd !== 'rm') continue;
-    if (s.words.some((w) => w === '-r' || w === '-R' || w === '--recursive' || (/^-[a-zA-Z]+$/.test(w) && /[rR]/.test(w)))) return true;
+    const words = stripPrefixes(s.words);
+    if ((words[0] ?? '').split('/').pop() !== 'rm') continue;
+    if (words.some((w) => w === '-r' || w === '-R' || w === '--recursive' || (/^-[a-zA-Z]+$/.test(w) && /[rR]/.test(w)))) return true;
   }
   return false;
 }
@@ -600,7 +660,7 @@ function recursiveDelete(command: string): boolean {
 /** Hard reset, clean, and a force push cannot be undone. The card never treats them as a plain Allow. */
 function irreversibleGit(command: string): boolean {
   for (const s of splitCommand(command).segments) {
-    const words = s.words;
+    const words = stripPrefixes(s.words);
     const cmd = (words[0] ?? '').split('/').pop() ?? '';
     if (cmd !== 'git') continue;
     if (words.includes('reset') && words.includes('--hard')) return true;
@@ -613,7 +673,7 @@ function irreversibleGit(command: string): boolean {
 function scriptName(command: string): string | null {
   const { segments } = splitCommand(command);
   if (segments.length !== 1) return null;
-  const words = segments[0]!.words;
+  const words = stripPrefixes(segments[0]!.words);
   const cmd = (words[0] ?? '').split('/').pop() ?? '';
   if (!PACKAGERS.includes(cmd)) return null;
   const rest = positionals(words, APPROVALS.packagerValueFlags);
@@ -634,9 +694,9 @@ export const worseLevel = (a: ApprovalLevel, b: ApprovalLevel): ApprovalLevel =>
 export function deleteTargets(command: string): string[] {
   const out: string[] = [];
   for (const s of splitCommand(command).segments) {
-    const cmd = (s.words[0] ?? '').split('/').pop() ?? '';
-    if (!DELETE_CMDS.includes(cmd)) continue;
-    for (const w of s.words.slice(1)) if (!w.startsWith('-')) out.push(w);
+    const words = stripPrefixes(s.words);
+    if (!DELETE_CMDS.includes((words[0] ?? '').split('/').pop() ?? '')) continue;
+    for (const w of words.slice(1)) if (!w.startsWith('-')) out.push(w);
   }
   return out;
 }
@@ -645,9 +705,10 @@ function packagerScript(command: string): boolean {
   const { segments } = splitCommand(command);
   if (segments.length === 0) return false;
   return segments.every((s) => {
-    const cmd = (s.words[0] ?? '').split('/').pop() ?? '';
+    const words = stripPrefixes(s.words);
+    const cmd = (words[0] ?? '').split('/').pop() ?? '';
     if (!PACKAGERS.includes(cmd)) return false;
-    const sub = positionals(s.words, APPROVALS.packagerValueFlags)[0] ?? '';
+    const sub = positionals(words, APPROVALS.packagerValueFlags)[0] ?? '';
     return sub !== '' && !PACKAGER_NOT_SCRIPT.includes(sub);
   });
 }
@@ -671,7 +732,7 @@ export function approvalForCommand(command: string, ctx: JudgeContext): { level:
   }
   const script = scriptName(command);
   if (script && packagerScript(command) && paths.length === 0) {
-    if (SHIPPING_SCRIPT.test(script)) {
+    if (shipsName(script)) {
       level = 'serious';
       reason = `Runs the ${script} script from package.json`;
     } else if (judged.level !== 'serious' && judged.ruleId !== 'bash.unknown') reason = 'Runs a script from package.json';
@@ -686,6 +747,9 @@ export function approvalForCommand(command: string, ctx: JudgeContext): { level:
   if (judged.ruleId === 'bash.script') reason = 'Runs a program in this project';
   const discards = discardsWork(command, ctx);
   if (discards && RANK[discards.level] > RANK[worseLevel(judged.level, level)]) { level = discards.level; reason = discards.reason; }
+  // The walker that reads a line step by step (it follows `cd` and opens `bash -c`, `eval`, `$( )`), with every kind held: the worse wins.
+  const walked = bypassVerdict('Bash', { command }, { ...ctx, askSecrets: true });
+  if (RANK[walked.level] > RANK[worseLevel(judged.level, level)]) { level = walked.level; reason = walked.reason; }
   return { level: worseLevel(judged.level, level), reason };
 }
 
@@ -738,6 +802,25 @@ const firstPaths = (input: Record<string, unknown>): string[] => {
   return out;
 };
 
+/**
+ * One judgement for every file a write tool names, not only the first: `changes` (Codex patches, with `move_path`), `paths`, `edits`.
+ * A delete, or a move to somewhere outside the project, is judged as a delete of the file.
+ */
+export function fileJudgements(input: Record<string, unknown>, ctx: JudgeContext): Judgement[] {
+  const at = (p: string, del: boolean): Judgement => ({ ...writePath(p, ctx, del), path: p });
+  const inProject = (p: string): boolean => zoneOf(p, ctx) === 'project';
+  const changes = (Array.isArray(input.changes) ? input.changes : []).flatMap((c) => {
+    if (!isObj(c) || typeof c.path !== 'string') return [];
+    const to = typeof c.move_path === 'string' ? c.move_path : '';
+    const out = [at(c.path, c.kind === 'delete' || (to !== '' && !inProject(to)))];
+    return to === '' ? out : [...out, at(to, false)];
+  });
+  if (changes.length > 0) return changes;
+  const paths = [...new Set(firstPaths(input))];
+  const movedOut = input.kind === 'move' && !(paths.length > 1 && paths.slice(1).every(inProject));
+  return paths.map((p, i) => at(p, input.kind === 'delete' || (movedOut && i === 0)));
+}
+
 /** Judges one tool request by the CLI's own tool name and arguments. */
 export function judgeTool(rawTool: string, rawInput: unknown, ctx: JudgeContext): Judgement {
   const input = isObj(rawInput) ? rawInput : {};
@@ -751,11 +834,9 @@ export function judgeTool(rawTool: string, rawInput: unknown, ctx: JudgeContext)
     return out;
   }
   if ((APPROVALS.writeTools as readonly string[]).includes(tool)) {
-    const paths = firstPaths(input);
-    if (paths.length === 0) return j('caution', 'write.unknown', 'No file path to read');
-    let out = j('safe', 'write.project', 'Inside the project');
-    for (const p of paths) out = worst(out, writePath(p, ctx));
-    return out;
+    const each = fileJudgements(input, ctx);
+    if (each.length === 0) return j('caution', 'write.unknown', 'No file path to read');
+    return each.reduce(worst, j('safe', 'write.project', 'Inside the project'));
   }
   if (tool === 'WebFetch') return j('caution', 'web.fetch', 'Fetches a web page');
   if ((APPROVALS.internalTools as readonly string[]).includes(tool)) return j('safe', 'agent.internal', 'No effect outside the chat');
