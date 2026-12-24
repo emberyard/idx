@@ -1,4 +1,4 @@
-import { USAGE_LEDGER_STORE, USAGE_PRICES } from '@idx/protocol/config-usage-ledger';
+import { priceRowsFor, USAGE_LEDGER_STORE, USAGE_PRICES } from '@idx/protocol/config-usage-ledger';
 import type { ActivityQuery, ActivityResult, ActivityRow, ActivityTotals } from '@idx/protocol/observability';
 import type { UsageLedgerActivity, UsageLedgerActivityParams } from '@idx/protocol/schemas';
 import type { Db } from '../db/database.js';
@@ -74,7 +74,7 @@ export async function ledgerActivity(d: LedgerActivityDeps, p: UsageLedgerActivi
   const stmt = d.db.prepare(`SELECT ${key} AS k, ${CHAT_KEY()} AS ck, account_id AS acct, agent, day, MAX(ts) AS last, MAX(project_id) AS pj, MAX(model) AS md, MAX(outside_key) AS ok,
       COUNT(*) AS replies, SUM(CASE WHEN in_tokens IS NOT NULL OR out_tokens IS NOT NULL OR cache_write_tokens IS NOT NULL OR cache_read_tokens IS NOT NULL THEN 1 ELSE 0 END) AS tracked,
       SUM(in_tokens) AS i, SUM(out_tokens) AS o, SUM(cache_write_tokens) AS cw, SUM(cache_read_tokens) AS cr, SUM(est_micros) AS est,
-      SUM(CASE WHEN est_micros IS NULL THEN 1 ELSE 0 END) AS unpriced
+      SUM(CASE WHEN est_micros IS NULL THEN 1 ELSE 0 END) AS unpriced, SUM(CASE WHEN price_flag = 'family_estimate' THEN 1 ELSE 0 END) AS guessed
     FROM usage_messages INDEXED BY usage_messages_ts WHERE ${where} AND ts >= @from AND ts < @to GROUP BY k, ck, acct, agent, day`);
   const edge = d.db.prepare(`SELECT ts FROM usage_messages INDEXED BY usage_messages_ts WHERE ${where} AND ts >= @from AND ts < @end ORDER BY ts LIMIT 1 OFFSET @skip`);
 
@@ -83,6 +83,7 @@ export async function ledgerActivity(d: LedgerActivityDeps, p: UsageLedgerActivi
   const agents = new Map<string, { replies: number; tracked: number }>();
   const days = new Map<string, { day: string; cli: string; out: Num; turns: number; est: Num }>();
   const accounts = new Map<string | null, number>();
+  let guessedReplies = 0;
   let firstDay: string | null = null;
   let lastDay: string | null = null;
 
@@ -92,6 +93,7 @@ export async function ledgerActivity(d: LedgerActivityDeps, p: UsageLedgerActivi
     if (!g) { g = blank(); groups.set(gk, g); }
     const n = Number(r['replies']);
     const tracked = Number(r['tracked'] ?? 0);
+    guessedReplies += Number(r['guessed'] ?? 0);
     for (const a of [g, all]) {
       a.replies += n; a.tracked += tracked; a.i = add(a.i, r['i']); a.o = add(a.o, r['o']); a.cw = add(a.cw, r['cw']); a.cr = add(a.cr, r['cr']); a.est = add(a.est, r['est']);
       a.unpriced += Number(r['unpriced'] ?? 0);
@@ -180,7 +182,7 @@ export async function ledgerActivity(d: LedgerActivityDeps, p: UsageLedgerActivi
     rows, rowCount: ordered.length, totals: totals(all), previous: null, days: dayRows, options: { cli: [], project: [], model: [] },
     coverage: { rows: all.replies, since: firstLedgerDay, imported: 0 },
     ledger: {
-      from: p.from, to: p.to, firstRowAt: first, coveredFrom: firstDay, coveredTo: lastDay, notRecordedBefore, notReportedBy, planReplies, meteredReplies,
+      from: p.from, to: p.to, firstRowAt: first, coveredFrom: firstDay, coveredTo: lastDay, notRecordedBefore, notReportedBy, planReplies, meteredReplies, guessedReplies,
       older, priceVersion: USAGE_PRICES.version, generatedAt: d.now(), truncated: ordered.length > limit,
     },
   };
@@ -225,7 +227,7 @@ async function readRollup(
       takeGroup({
         k: r['k'], ck: empty(r['chat_key']), acct: empty(r['account_id']), agent: r['agent'], last: r['last_ts'], pj: empty(r['project_id']), md: empty(r['model']),
         replies: r['replies'], tracked: r['tracked'], i: nz(r['n_in'], r['s_in']), o: nz(r['n_out'], r['s_out']), cw: nz(r['n_cw'], r['s_cw']), cr: nz(r['n_cr'], r['s_cr']),
-        est: nz(r['n_est'], r['s_est']), unpriced: r['unpriced'],
+        est: nz(r['n_est'], r['s_est']), unpriced: r['unpriced'], guessed: priceRowsFor(empty(r['model'])).guessed ? r['n_est'] : 0,
       });
     }
     if (rows.length < R.pageRows) break;
