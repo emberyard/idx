@@ -33,7 +33,6 @@ import { SPACE } from '../theme';
 import { ConnectionLine, Screen, s, useKeyboardUp } from '../ui';
 import { copyText, ReadingCtx, type ReadingActions } from './ChatParts';
 
-export { phoneOutbox } from '../outbox';
 export { elapsed, workingLine, workingParts } from '../chat/ChatRows';
 
 /** Each account's own model list, asked once per connection: a name under the title, and the picker. */

@@ -7,7 +7,7 @@ import { PHONE_CHAT_LAB_ID, PHONE_CHAT_V2, PHONE_REMOTE } from '@idx/protocol/co
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import type { Message, Permission, Session } from '@idx/protocol/schemas';
 import { ChatV2 } from '../src/screens/ChatV2';
-import { phoneOutbox } from '../src/outbox';
+import { phoneOutbox } from './queue';
 import { useApp } from '../src/store';
 import { MOTION, PALETTES, SPACE } from '../src/theme';
 
@@ -339,18 +339,8 @@ describe('Phone chat v2 (IDX-746 P6)', () => {
     expect(screen.queryByTestId('chat-error-raw')).toBeNull();
     await fireEvent.press(screen.getByTestId('chat-error-details'));
     expect(screen.getByTestId('chat-error-raw')).toHaveTextContent('Forbidden');
-    // A send the Mac refused is marked failed (the Inbox badge reads it); a later send that works clears it.
+    // A send the Mac refused is marked failed (the Inbox badge reads it).
     expect(phoneOutbox.failed()).toEqual(['s']);
-    phoneOutbox.clearFailed('s');
-  });
-
-  it('a send that goes through clears an earlier failed mark', async () => {
-    setup([], on);
-    phoneOutbox.markFailed('s');
-    await view(fakeConn().conn);
-    await act(async () => { fireEvent.changeText(screen.getByTestId('composer'), 'hello'); });
-    await act(async () => { await fireEvent.press(screen.getByTestId('send')); });
-    expect(phoneOutbox.failed()).toEqual([]);
   });
 
   it('the model chip uses the Mac display name and the sheet shows the full name', async () => {

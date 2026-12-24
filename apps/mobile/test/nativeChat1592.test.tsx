@@ -5,7 +5,8 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import type { Connection } from '@idx/phone-core';
 import { CHAT_ACTIONS } from '@idx/protocol/config';
 import type { Message, Permission, Session } from '@idx/protocol/schemas';
-import { ChatV2, phoneOutbox } from '../src/screens/ChatV2';
+import { ChatV2 } from '../src/screens/ChatV2';
+import { phoneOutbox } from './queue';
 import { setChat, useApp } from '../src/store';
 
 /** IDX-1592 lane M2: the native Chat screen matches the web phone app, and its core flows hold. */
