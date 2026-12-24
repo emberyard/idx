@@ -55,7 +55,7 @@ import { chatTerminalToggle } from './chatTerminalToggle';
 import { TurnTag } from './TurnTag';
 import { JobsChip } from './JobsChip';
 import { LinkedChatsChip } from './LinkedChats';
-import { MeasuredChip } from './MeasuredChip';
+import { MeasuredChip, lastSummaryId } from './MeasuredChip';
 import { ChatStatusPill, usePillState } from './ChatStatusPill';
 import { HistoryButtons } from './HistoryButtons';
 import { isBlocker } from '../store/turn';
@@ -309,8 +309,8 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
   // The one-row header no longer wears a Worked chip. The same total (this app's clock, steps, last turn) is a row of the … menu.
   const [measuredRow, setMeasuredRow] = useState<{ label: string; title: string } | null>(null);
   const awake = useKeepAwake();
-  // Length and the last id: a new message, not a growing text token.
-  const measuredKey = useIdx((st) => { const m = sessionId ? st.messages[sessionId] : undefined; return sessionId ? `${sessionId}:${m?.length ?? 0}:${m?.at(-1)?.id ?? ''}` : ''; });
+  // ticket 1900: once per finished turn (the newest turn summary), like the Worked chip. Every row used to ask, and each answer reads the whole chat.
+  const measuredKey = useIdx((st) => (sessionId ? `${sessionId}:${lastSummaryId(st.messages[sessionId])}` : ''));
   const sync = useResync('header-measured');
   useEffect(() => {
     if (!sessionId) { setMeasuredRow(null); return; }

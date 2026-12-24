@@ -1,3 +1,4 @@
+import { performance } from 'node:perf_hooks';
 import { Worker } from 'node:worker_threads';
 import { HEALTH } from '@idx/protocol/config';
 
@@ -106,8 +107,41 @@ function put(view: Uint8Array, slot: number, name: string): void {
   view[o] = bytes.length;
 }
 
+/**
+ * IDX-1900: the pauses too short for the watch thread (`pauses.minMs` up to `blockedMs`): every chat waits through each of them, and none was ever
+ * logged. The host thread notes them itself and writes one line per `pauses.everyMs` at most, only when there were any: how many, how long in all,
+ * and the places that held it longest. The words must not read like the watch's own ("event loop blocked"): the desktop looks for those.
+ */
+export class PauseNotes {
+  private places = new Map<string, { n: number; total: number; max: number }>();
+  private timer: ReturnType<typeof setTimeout> | null = null;
+  constructor(private readonly write: (line: string) => void, private readonly blockedMs: number, private readonly p: { minMs: number; everyMs: number; names: number } = L.pauses) {}
+
+  add(name: string, ms: number): void {
+    if (ms < this.p.minMs || ms >= this.blockedMs) return; // longer: the watch thread has its own two lines and a profile
+    const x = this.places.get(name) ?? { n: 0, total: 0, max: 0 };
+    this.places.set(name, { n: x.n + 1, total: x.total + ms, max: Math.max(x.max, ms) });
+    if (this.timer) return;
+    this.timer = setTimeout(() => { this.flush(); }, this.p.everyMs);
+    this.timer.unref();
+  }
+
+  flush(): void {
+    if (this.timer) { clearTimeout(this.timer); this.timer = null; }
+    if (this.places.size === 0) return;
+    const all = [...this.places].sort((a, b) => b[1].total - a[1].total);
+    this.places = new Map();
+    const ms = (v: number): string => `${Math.round(v)} ms`;
+    const n = all.reduce((sum, [, x]) => sum + x.n, 0);
+    const total = all.reduce((sum, [, x]) => sum + x.total, 0);
+    const top = all.slice(0, this.p.names).map(([name, x]) => `${x.n}x inside ${name} (longest ${ms(x.max)}, ${ms(x.total)} in all)`);
+    const more = all.length - top.length;
+    this.write(`short engine pauses of ${ms(this.p.minMs)} or more: ${n}, ${ms(total)} in all: ${top.join('; ')}${more > 0 ? `; and ${more} more places` : ''}`);
+  }
+}
+
 /** `file` is the host log (`host.jsonl`). Returns a no-op watch when threads are not available. */
-export function startLoopWatch(file: string, hooks: { onError?: (err: unknown) => void; blockedMs?: number; pollMs?: number; profile?: Partial<typeof L.profile> | false } = {}): LoopWatch {
+export function startLoopWatch(file: string, hooks: { onError?: (err: unknown) => void; /** IDX-1900: takes the line about short pauses (absent = not noted). */ onPauses?: (line: string) => void; blockedMs?: number; pollMs?: number; profile?: Partial<typeof L.profile> | false } = {}): LoopWatch {
   const sab = new SharedArrayBuffer(SIZE);
   const f = new Float64Array(sab, 0, 4);
   const b = new Uint8Array(sab);
@@ -120,16 +154,31 @@ export function startLoopWatch(file: string, hooks: { onError?: (err: unknown) =
   } catch (err) { hooks.onError?.(err); }
   /** Sections nest (a broadcast inside a call): the innermost name is shown, and leaving it shows the one outside again. */
   const stack: string[] = [];
-  const beat = setInterval(() => { f[0] = Date.now(); }, L.beatMs);
+  const pauses = hooks.onPauses ? new PauseNotes(hooks.onPauses, hooks.blockedMs ?? L.blockedMs) : null;
+  /** When the outermost section began, and the thread's busy time at the last beat. */
+  let began = 0;
+  let busy = performance.eventLoopUtilization().active;
+  let lastCall = '';
+  const beat = setInterval(() => {
+    const now = Date.now();
+    if (pauses) {
+      // Late with no section to name (a promise step, an I/O callback). Only when the thread was busy for it: a sleeping or throttled Mac is not a pause.
+      const active = performance.eventLoopUtilization().active;
+      const late = Math.min(now - f[0]! - L.beatMs, active - busy);
+      busy = active;
+      if (stack.length === 0) pauses.add(`no named task${lastCall ? `, last call ${lastCall}` : ''}`, late);
+    }
+    f[0] = now;
+  }, L.beatMs);
   beat.unref();
   return {
-    enter(name) { stack.push(name); put(b, 0, name); f[1] = Date.now(); },
+    enter(name) { if (stack.length === 0) began = Date.now(); stack.push(name); put(b, 0, name); f[1] = Date.now(); },
     leave() {
-      stack.pop();
+      const name = stack.pop();
       const top = stack[stack.length - 1];
-      if (top === undefined) { f[1] = 0; f[0] = Date.now(); } else put(b, 0, top);
+      if (top === undefined) { f[1] = 0; f[0] = Date.now(); if (name !== undefined) pauses?.add(name, f[0] - began); } else put(b, 0, top);
     },
-    call(name) { put(b, 1, name); f[2] = Date.now(); },
-    stop() { clearInterval(beat); void worker?.terminate(); },
+    call(name) { put(b, 1, name); f[2] = Date.now(); lastCall = name; },
+    stop() { clearInterval(beat); pauses?.flush(); void worker?.terminate(); },
   };
 }
