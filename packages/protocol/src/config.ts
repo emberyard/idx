@@ -6226,7 +6226,7 @@ export const PASTE_CHIP = {
 export const SCHEDULED_WORK = {
   labId: 'chats.scheduled-work',
   /** The tools that make or end a job (Claude Code names; /loop schedules through these). */
-  tools: { create: 'CronCreate', remove: 'CronDelete', wakeup: 'ScheduleWakeup' },
+  tools: { create: 'CronCreate', remove: 'CronDelete', list: 'CronList', wakeup: 'ScheduleWakeup' },
   /** A recurring cron job fires one last time and is deleted this long after it was made (docs: 7 days). */
   recurringExpiryMs: 7 * 24 * 60 * 60 * 1000,
   /** A job fires only when the CLI is idle, so it may be late: still counted this long after its time. */
