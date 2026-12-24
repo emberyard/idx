@@ -74,20 +74,17 @@ describe('attach parts', () => {
     await fireEvent.press(screen.getByTestId('attach-remove-1'));
     expect(onRemove).toHaveBeenCalledWith('b');
   });
-  it('the + sheet lists Photo library, Take photo and the chat options', async () => {
-    const calls: string[] = [];
-    await render(<AttachSheet visible onClose={() => undefined} reads atMax={false} onLibrary={() => calls.push('lib')} onCamera={() => calls.push('cam')} onOptions={() => calls.push('opt')} />);
-    for (const id of ['attach-library', 'attach-camera', 'attach-options']) expect(screen.getByTestId(id)).toBeTruthy();
-    await fireEvent.press(screen.getByTestId('attach-options'));
-    expect(calls).toContain('opt');
+  it('the + sheet lists Photo library and Take photo, nothing else', async () => {
+    await render(<AttachSheet visible onClose={() => undefined} reads atMax={false} onLibrary={() => undefined} onCamera={() => undefined} />);
+    for (const id of ['attach-library', 'attach-camera']) expect(screen.getByTestId(id)).toBeTruthy();
+    expect(screen.queryByTestId('attach-options')).toBeNull();
   });
-  it('an agent that cannot read images dims both photo rows and says why; the options stay', async () => {
-    await render(<AttachSheet visible onClose={() => undefined} reads={false} atMax={false} onLibrary={() => undefined} onCamera={() => undefined} onOptions={() => undefined} />);
+  it('an agent that cannot read images dims both photo rows and says why', async () => {
+    await render(<AttachSheet visible onClose={() => undefined} reads={false} atMax={false} onLibrary={() => undefined} onCamera={() => undefined} />);
     for (const id of ['attach-library', 'attach-camera']) {
       expect(screen.getByTestId(id).props.accessibilityState).toMatchObject({ disabled: true });
       expect(screen.getByTestId(id)).toHaveTextContent(new RegExp(ATTACH.copy.noImages));
     }
-    expect(screen.getByTestId('attach-options').props.accessibilityState).toMatchObject({ disabled: false });
   });
 });
 

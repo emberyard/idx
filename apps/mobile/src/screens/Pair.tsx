@@ -199,7 +199,7 @@ export function PairScreen() {
       <KeyboardAvoidingView style={s.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView style={s.fill} contentContainerStyle={st.page} keyboardShouldPersistTaps="handled">
           <T style={[TYPE.largeTitle, { color: c['foreground-strong'] }]} accessibilityRole="header" maxFontSizeMultiplier={MAX_SCALE}>{N.pairTitle}</T>
-          {pairedWith ? <T style={[TYPE.secondary, { color: c['ink-2'] }]} testID="pair-paired-with">{pairedWith.length ? PHONE_DEVICE.copy.pairedWith(pairedWith.join(', ')) : PHONE_DEVICE.copy.notPaired}</T> : null}
+          {pairedWith?.length ? <T style={[TYPE.secondary, { color: c['ink-2'] }]} testID="pair-paired-with">{PHONE_DEVICE.copy.pairedWith(pairedWith.join(', '))}</T> : null}
           {finder && !quiet ? <FindSection nearby={nearby} connecting={finding ? finding.mac.key : null} error={findError} onConnect={(m) => void connectFound(m)} onScan={() => void startScan()} qrOnly={qrOnly} paired={paired} /> : null}
           {/* Shown while typing too, so the form can be closed again (back to the found Mac). */}
           {finder && !scanning && !denied ? <OtherWays open={others} onPress={() => { setOthers((v) => !v); setTyping(false); }} /> : null}

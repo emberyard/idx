@@ -155,7 +155,8 @@ export function ChatsScreen({ conn }: { conn?: Connection | undefined }) {
   const at = `${front}:${homeAt}`;
   const held = (ids: readonly string[]): Session[] => ids.flatMap((id) => { const x = sessions[id]; return x && !x.archived ? [x] : []; });
   const pinned = held(useStill(listed.pinned, at, back));
-  const recent = held(useStill(listed.recent, at, back));
+  // A chat pinned from the Mac while this page stands can reach the pinned group while it is still held below: it is listed once.
+  const recent = held(useStill(listed.recent, at, back)).filter((x) => !pinned.some((p) => p.id === x.id));
   // One row for a chat: one still held above is not also in the fold.
   const above = new Set([...pinned, ...recent].map((x) => x.id));
 

@@ -299,10 +299,10 @@ function Changes({ projectId }: { projectId: string }) {
       setRefused((m) => { const n = new Map(m); n.delete(key); return n; });
       const name = fm.path.slice(fm.path.lastIndexOf('/') + 1);
       // The row now says "Reverted" with its own "Undo revert": one undo control for one action, so the toast only confirms.
-      toast({ title: hunk ? C.revertToast(hunk.index + 1, name) : `Reverted ${name}`, tone: 'success' });
+      toast({ title: hunk ? C.revertToast(hunk.index + 1, name) : `Undid ${name}`, tone: 'success' });
     } catch (e) {
       if (isConflict(e)) setRefused((m) => new Map(m).set(key, true));
-      else fail("Couldn't revert", e);
+      else fail("Couldn't undo", e);
     }
   };
   const undo = async (key: string, info?: RevertInfo): Promise<void> => {
@@ -316,7 +316,7 @@ function Changes({ projectId }: { projectId: string }) {
     } catch (e) {
       // The host keeps the newest 20 undo copies per chat: a gone one is said plainly, not as a failure.
       if ((e as { code?: unknown } | null)?.code === RpcErrorCode.NotFound) { toast({ title: 'Undo no longer available', tone: 'warning' }); setReverted((m) => { const n = new Map(m); n.delete(key); return n; }); }
-      else fail("Couldn't undo the revert", e);
+      else fail("Couldn't undo the undo", e);
     }
   };
 

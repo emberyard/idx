@@ -21,7 +21,6 @@ export const ATTACH = {
   copy: {
     library: 'Photo library',
     camera: 'Take photo',
-    options: 'Chat options',
     add: 'Add a picture',
     noImages: 'This agent cannot read images',
     remove: 'Remove picture',

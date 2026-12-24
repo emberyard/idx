@@ -14,7 +14,6 @@ export type Route =
   | { name: 'project'; id: string }
   | { name: 'new-chat'; projectId?: string }
   | { name: 'changes'; id: string; summaryId: string; /** The file to show first, opened. */ path?: string }
-  | { name: 'usage' }
   | { name: 'settings' };
 /** ticket 1904: pages that are gone. Whoever still asks for one gets what took its place: the list, or the chat itself. */
 export type OldRoute = { name: 'results' } | { name: 'result'; id: string };

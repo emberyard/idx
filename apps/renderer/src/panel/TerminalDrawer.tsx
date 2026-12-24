@@ -27,7 +27,7 @@ export function TerminalDrawer() {
   const projectId = useIdx((s) => s.activeProjectId);
   const cwd = useIdx((s) => (s.activeProjectId ? s.projects[s.activeProjectId]?.path ?? '' : ''));
   // ticket 59: the project's (or quick chat's) name, never its folder's id-like basename ("chat-kqn55y").
-  const name = useIdx((s) => (s.activeProjectId ? projectLabel(s.projects[s.activeProjectId]) : '')) || basename(cwd) || 'Shell';
+  const name = useIdx((s) => (s.activeProjectId ? projectLabel(s.projects[s.activeProjectId]) : '')) || basename(cwd) || 'Terminal';
   const terminalId = useIdx((s) => (s.activeProjectId ? s.drawerTerminals[s.activeProjectId] : undefined));
   const actions = useActions();
   const { height: windowHeight } = useWindowSize();

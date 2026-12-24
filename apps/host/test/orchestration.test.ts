@@ -235,7 +235,7 @@ describe('OrchestrationService', () => {
     const part = h.posted[0]!.parts[0]!;
     expect(part).toMatchObject({ type: 'notice', kind: 'info', linkSessionId: 'child1', childResult: { outcome: 'done', cli: 'claude', filesChanged: 2 } });
     expect((part as { detail: string }).detail).toContain('Added 12 tests; all pass.');
-    expect((part as { title: string }).title).toContain('Worker done');
+    expect((part as { title: string }).title).toContain('Helper done');
     const row = h.svc.collect(h.svc.board('main').rows[0]!.childId);
     expect(row).toMatchObject({ state: 'done', result: { outcome: 'done', filesChanged: 2, text: 'Added 12 tests; all pass.' } });
     // Finishing twice (a repeated status) posts one card.

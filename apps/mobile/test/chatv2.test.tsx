@@ -272,7 +272,7 @@ describe('Phone chat v2 (IDX-746 P6)', () => {
     expect(screen.getByTestId('stop')).toBeTruthy();
     expect(screen.queryByTestId('voice')).toBeNull();
     // The model and mode chips open their own picker; the info button opens the details with both rows.
-    await fireEvent.press(screen.getByTestId('chat-menu-open')); await fireEvent.press(screen.getByTestId('chat-menu-settings'));
+    await fireEvent.press(screen.getByTestId('chat-title'));
     expect(screen.getByTestId('sheet-model')).toHaveTextContent(/Opus/);
     expect(screen.queryByTestId('mode-auto')).toBeNull();
     expect(screen.queryByTestId('mode-dont-ask')).toBeNull();
@@ -282,7 +282,7 @@ describe('Phone chat v2 (IDX-746 P6)', () => {
     expect(screen.getByTestId('mode-bypass')).toHaveTextContent(/Run without asking/);
     expect(screen.getByTestId('mode-bypass').props.accessibilityState).toMatchObject({ disabled: false });
     await fireEvent.press(screen.getByTestId('settings-done'));
-    await fireEvent.press(screen.getByTestId('chat-menu-open')); await fireEvent.press(screen.getByTestId('chat-menu-settings'));
+    await fireEvent.press(screen.getByTestId('chat-title'));
     await fireEvent.press(screen.getByTestId('mode-bypass'));
     expect(screen.getByTestId('bypass-confirm')).toBeTruthy();
     expect(calls.filter(([k]) => k === 'session.setMode')).toHaveLength(1);
@@ -297,7 +297,7 @@ describe('Phone chat v2 (IDX-746 P6)', () => {
     await view(conn);
     expect(screen.queryByTestId('voice')).toBeNull();
     expect(screen.getByTestId('stop')).toBeTruthy();
-    await fireEvent.press(screen.getByTestId('chat-menu-open')); await fireEvent.press(screen.getByTestId('chat-menu-settings'));
+    await fireEvent.press(screen.getByTestId('chat-title'));
     expect(screen.queryByTestId('sheet-stop')).toBeNull();
     expect(screen.queryByTestId('sheet-continue')).toBeNull();
   });
@@ -349,7 +349,7 @@ describe('Phone chat v2 (IDX-746 P6)', () => {
     await view(conn);
     await act(async () => { await Promise.resolve(); });
     // The model is a row in "This chat": the Mac's display name; its picker lists the full name.
-    await fireEvent.press(screen.getByTestId('chat-menu-open')); await fireEvent.press(screen.getByTestId('chat-menu-settings'));
+    await fireEvent.press(screen.getByTestId('chat-title'));
     expect(screen.getByTestId('sheet-model')).toHaveTextContent(/Opus 4.5/);
     // IDX-1689: a Mac that has not said it has `chat.model` (compat unknown) gets no picks; the page names the model.
     await fireEvent.press(screen.getByTestId('sheet-model'));
@@ -372,7 +372,7 @@ describe('Phone chat v2 (IDX-746 P6)', () => {
   const newMac = { features: new Set(['chat.model']) } as never;
   const openModelPage = async () => {
     await act(async () => { await Promise.resolve(); });
-    await fireEvent.press(screen.getByTestId('chat-menu-open')); await fireEvent.press(screen.getByTestId('chat-menu-settings'));
+    await fireEvent.press(screen.getByTestId('chat-title'));
     await fireEvent.press(screen.getByTestId('sheet-model'));
   };
 

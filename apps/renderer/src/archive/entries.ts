@@ -1,6 +1,6 @@
 import { ARCHIVE_PAGE, GLOSSARY } from '#config';
 import type { Project, Session } from '../host/rpc';
-import { isQuickChat, isSandbox, projectLabel, sessionLabel } from '../store/selectors';
+import { isQuickChat, isSandbox, projectLabel, SANDBOX_LABEL, sessionLabel } from '../store/selectors';
 
 /** ticket 174: what the Archive page, ⌘K and the sidebar count list. */
 export type ArchiveGroup = 'Projects' | 'Sandboxes' | 'Chats';
@@ -27,7 +27,7 @@ export interface ArchiveEntry {
 export const projectEntry = (p: Project): ArchiveEntry => ({
   key: `project:${p.id}`, kind: 'project', id: p.id, projectId: p.id, project: p,
   group: isQuickChat(p) ? 'Chats' : isSandbox(p) ? 'Sandboxes' : 'Projects',
-  title: projectLabel(p), where: isQuickChat(p) ? GLOSSARY.chat : isSandbox(p) ? 'Sandbox' : p.path,
+  title: projectLabel(p), where: isQuickChat(p) ? GLOSSARY.chat : isSandbox(p) ? SANDBOX_LABEL : p.path,
   archivedAt: p.archivedAt ?? null, reason: p.archivedReason ?? null, lastAt: p.lastOpenedAt,
 });
 

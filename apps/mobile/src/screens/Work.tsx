@@ -2,7 +2,7 @@ import type { LimitBar } from '@idx/protocol/limit-view';
 import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { create } from 'zustand';
 import { Animated, LayoutAnimation, PanResponder, RefreshControl, SectionList, StyleSheet, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
-import { allowStep, APPROVAL_TEST_IDS, chatLimitGauge, commandClippedOnCard, commandCutByLayout, denyNoteMessage, elapsedText, INBOX_COMMAND_CHARS, INBOX_COMMAND_LINES, lowRiskBatch, needsSwipeLeft, phoneShip, questionsOf, requestDetail, riskKind, safeBatchOf as coreSafeBatchOf, swipeApprovable, swipeDecision, type Connection } from '@idx/phone-core';
+import { allowStep, APPROVAL_TEST_IDS, chatLimitGauge, commandClippedOnCard, commandCutByLayout, elapsedText, INBOX_COMMAND_CHARS, INBOX_COMMAND_LINES, lowRiskBatch, needsSwipeLeft, phoneShip, questionsOf, requestDetail, riskKind, safeBatchOf as coreSafeBatchOf, swipeApprovable, swipeDecision, type Connection } from '@idx/phone-core';
 import { CHAT_ACTIONS, GLOSSARY, PHONE_REMOTE, RESTART_RESUME } from '@idx/protocol/config';
 import { ALLOW_ALL_SAFE } from '@idx/protocol/config-allow-all-safe';
 import { APPROVAL_FLOW } from '@idx/protocol/config-approval-card';
@@ -19,7 +19,6 @@ import { openAnswer } from '../answer';
 import { warmChat } from '../chatLoad';
 import { unpairMac } from '../cache';
 import { cardTitle, tierOf } from '../chat/Approval';
-import { Sheet } from '../kit';
 import { removeOutgoing, retryOutgoing, sendQueue, useWaitsForMac } from '../sender';
 import { allowSentHaptic, denyHaptic, holdStartHaptic } from '../haptic';
 import { asked, attentionMark, laterFromInbox, loadHome, tidyFromInbox } from '../net';
@@ -35,7 +34,7 @@ import { go, upsertSession, useApp } from '../store';
 import { CHROME_SCALE, HAIRLINE, HIT, MOTION, SPACE, TYPE, useReduceMotion, useTheme } from '../theme';
 import { Screen, ago, clock, failReason, s, useLate } from '../ui';
 import { hideRows, markSent, putLast, sameAsSwiped, showRows, undoHidden, useClock, useResultFacts, useWorkLists, useWorkReads } from '../workList';
-import { Button, EmptyState, Loader, MacCard, Press, Row, Skeleton, T, Textarea, TextButton, Toast, type MenuItem } from '../kit';
+import { Button, EmptyState, Loader, MacCard, Press, Row, Skeleton, T, TextButton, Toast, type MenuItem } from '../kit';
 
 /** Every action button on a row has at least this width, so the text beside it does not move when Review becomes Allow. */
 const ACTION_W = HIT * 2;
@@ -180,7 +179,6 @@ interface Acts {
   conn: Connection | undefined;
   allow: (id: string, p: Permission, step: Exclude<RowAllow, null>) => void;
   deny: (id: string, p: Permission) => void;
-  denyNote: (id: string, p: Permission) => void;
   /** A question's option, tapped on its row. */
   choose: (id: string, p: Permission, question: string, label: string) => void;
   carryOn: (id: string) => void;
@@ -241,8 +239,8 @@ const NeedRow = memo(function NeedRow({ id, kind, since, summary, why, place, on
   const word = question ? B.answer : error || !answers ? ND.open : B.review;
   const menu: MenuItem[] = [
     { id: 'open', title: V.openChat, icon: 'open', onPress: () => openChat(id) },
-    { id: 'last', title: PW.bar.later, icon: 'later', onPress: () => putLast(id, since) },
-    ...(deniable ? [{ id: 'deny', title: B.deny, icon: 'close' as const, onPress: () => act.deny(id, deniable) }, { id: 'deny-note', title: APPROVAL_FLOW.copy.denyNote, icon: 'close' as const, onPress: () => act.denyNote(id, deniable) }] : []),
+    { id: 'last', title: PW.bar.later, icon: 'skip', onPress: () => putLast(id, since) },
+    ...(deniable ? [{ id: 'deny', title: B.deny, icon: 'close' as const, onPress: () => act.deny(id, deniable) }, { id: 'deny-note', title: PHONE_WORK.copy.answer.instead, icon: 'rename' as const, onPress: () => { pendingAllows.undo(deniable.id); openAnswer(id); } }] : []),
   ];
   const line = command ? (
     <View>
@@ -359,8 +357,6 @@ export function WorkScreen({ conn }: { conn?: Connection }) {
   const hasChats = useApp((x) => Object.values(x.sessions).some((y) => !y.archived && y.kind !== 'shell'));
   const [open, setOpen] = useState(NONE_OPEN);
   const [refreshing, setRefreshing] = useState(false);
-  const [denyNote, setDenyNote] = useState<{ id: string; permissionId: string } | null>(null);
-  const [denyText, setDenyText] = useState('');
   const { note: undoNote, cancel, arm } = useArmedAction(PHONE_V2.undoMs);
   useWorkReads(conn);
   const { lists, hold, release } = useWorkLists();
@@ -374,7 +370,7 @@ export function WorkScreen({ conn }: { conn?: Connection }) {
   }, [note, front]);
 
   const act = useMemo((): Acts => {
-    const answer = (id: string, permissionId: string, message?: string): void => { if (conn) sendAnswer(conn, { sessionId: id, permissionId, decision: 'deny', message }); };
+    const answer = (id: string, permissionId: string): void => { if (conn) sendAnswer(conn, { sessionId: id, permissionId, decision: 'deny' }); };
     /** Out of the list at once; the Mac hears of it when Undo is over. */
     const tidy = (id: string, words: string, say: string, run: (c: Connection) => Promise<unknown>, failed: string): void => {
       if (!conn) return;
@@ -396,7 +392,6 @@ export function WorkScreen({ conn }: { conn?: Connection }) {
       },
       // Nothing is sent until the Undo time is up. An Allow of the same request still counting down is taken back.
       deny: (id, p) => { pendingAllows.undo(p.id); arm(V.undoDeny, () => answer(id, p.id), { key: p.id, chatId: id }); },
-      denyNote: (id, p) => { setDenyText(''); setDenyNote({ id, permissionId: p.id }); },
       // Like Deny: nothing is sent until the Undo time is up, and only while the request still asks what he saw.
       choose: (id, p, question, label) => {
         arm(PW.answerAsk(label), () => { if (conn) sendAnswer(conn, { sessionId: id, permissionId: p.id, decision: 'allow', answers: { [question]: label } }, (now) => asked(now) === asked(p)); }, { key: p.id, chatId: id });
@@ -518,15 +513,6 @@ export function WorkScreen({ conn }: { conn?: Connection }) {
       {showBar ? <NewChatDock inset={0} onHeight={dock.onHeight} /> : null}
       </View>
       <TabBar on="inbox" />
-      <Sheet visible={!!denyNote} hug onClose={() => setDenyNote(null)} testID={APPROVAL_TEST_IDS.denyNote}>
-        <T style={[TYPE.title3, { color: c['foreground-strong'] }]}>{APPROVAL_FLOW.copy.denyNote}</T>
-        <Textarea value={denyText} onChangeText={setDenyText} placeholder={APPROVAL_FLOW.copy.denyNote} accessibilityLabel={APPROVAL_FLOW.copy.denyNote} testID="deny-note-field" />
-        <Button size="big" variant="primary" label={B.deny} onPress={() => {
-          const row = denyNote;
-          setDenyNote(null);
-          if (row && conn) { denyHaptic(); sendAnswer(conn, { sessionId: row.id, permissionId: row.permissionId, decision: 'deny', message: denyNoteMessage(denyText) }); }
-        }} testID="deny-note-send" />
-      </Sheet>
     </Screen>
   );
 }

@@ -27,7 +27,7 @@ export const CHAT_SURFACE = {
     cancel: 'Cancel',
   },
   switched: (name: string) => `Switched to ${name}`,
-  hand: 'Hand to workers…',
+  hand: 'Give to helpers…',
 } as const;
 
 /** The branch chip: "main", or "main · copy" when this chat works in a copy. */

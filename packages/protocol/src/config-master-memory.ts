@@ -73,7 +73,7 @@ export const MASTER_FRESH = {
       work: (shown: number, total: number): string => (shown < total ? `Work now (${shown} of ${total} shown):` : 'Work now:'),
       workNone: 'Work now: nothing on the list.',
       needs: `Waiting on the ${R.owner}:`,
-      asks: `The ${R.owner}'s asks that are open or handed to a Worker:`,
+      asks: `The ${R.owner}'s asks that are open or handed to a helper:`,
       asksNone: `The ${R.owner}'s asks: none open.`,
       decisions: `Rules the ${R.owner} gave:`,
       inferred: 'Noted by you, not confirmed (not rules):',
@@ -99,7 +99,7 @@ export const MASTER_ASKS = {
   /** How many answered asks the Work column holds behind its "Show answered" fold. */
   answeredShown: 30,
   /** A word in a tool answer for the state of the linked work item. */
-  linked: { review: 'Ready for review', done: 'Done' },
+  linked: { review: 'To review', done: 'Done' },
   copy: {
     groupTitle: 'Your asks',
     showAnswered: (n: number): string => `Show answered (${n})`,
