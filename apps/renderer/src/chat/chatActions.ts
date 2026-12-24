@@ -1,5 +1,5 @@
 import { CHAT_ACTIONS, CHAT_MEMORY, CHAT_STOP, STOP_ERROR, CLI_FEATURES, MENU_DANGER, MODEL_SWITCHER, OBSERVER, TURN, type ChatActionId, type ChatActionSurface, keysFor, type ShortcutId } from '#config';
-import { Archive, ArrowDownToLine, BellOff, Mail, Undo2, Columns2, Copy, GitBranch, GitFork, MessageSquare, Pencil, PictureInPicture2, Pin, PinOff, Play, PowerOff, RefreshCw, Rewind, SquareTerminal, type LucideIcon } from 'lucide-react';
+import { Archive, ArrowDownToLine, BellOff, Mail, MessageCircleQuestion, Undo2, Columns2, Copy, GitBranch, GitFork, MessageSquare, Pencil, PictureInPicture2, Pin, PinOff, Play, PowerOff, RefreshCw, Rewind, SquareTerminal, type LucideIcon } from 'lucide-react';
 import type { MenuEntry } from '../ui';
 import type { Message } from '../host/rpc';
 import type { IdxState } from '../store/store';
@@ -7,6 +7,8 @@ import { isUnread, poppedSession } from '../store/selectors';
 import { type ChatCli, chatCli, featureState } from './cliFeatures';
 import { chatTerminalTab } from './chatTerminalTab';
 import { isAntigravityAgent } from '../store/profiles';
+import { asideReason } from '../aside/ask';
+import { SIDE_QUESTION } from '@idx/protocol/config-side-question';
 import { chatTerminalToggle, type ChatTerminalToggle } from './chatTerminalToggle';
 import { buildTimeline } from './timeline';
 import { turnFor } from '../store/turn';
@@ -69,6 +71,8 @@ export interface ChatFacts {
   masterNamed?: boolean;
   /** ticket 1753: the chat waits on you because it failed (a red Needs you mark the person can clear). Absent = no. */
   errorWaiting?: boolean;
+  /** ticket 1887: why a side question cannot be asked about this chat now; absent = it can. */
+  asideReason?: string;
   /** ticket 1879: the chat waits on the person (a request or an error), and whether it already carries the New reply mark. */
   waiting?: boolean;
   unread?: boolean;
@@ -117,6 +121,8 @@ export interface ChatActionOps {
   bringBack?(): void;
   /** Summarise this chat now. */
   summarise?(): void;
+  /** ticket 1887 */
+  sideQuestion?(): void;
 }
 
 export interface ChatAction {
@@ -145,7 +151,7 @@ export interface ChatAction {
 const DANGER: Partial<Record<ChatActionId, string>> = { retry: MENU_DANGER.retry, rewind: MENU_DANGER.rewind, stop: MENU_DANGER.stop, archive: MENU_DANGER.archive };
 
 const ICON: Partial<Record<ChatActionId, LucideIcon>> = {
-  rename: Pencil, pin: Pin, unpin: PinOff, fork: GitFork, forkTo: GitBranch, markUnread: Mail, retry: RefreshCw, rewind: Rewind, stop: PowerOff, dismissError: BellOff, archive: Archive,
+  rename: Pencil, sideQuestion: MessageCircleQuestion, pin: Pin, unpin: PinOff, fork: GitFork, forkTo: GitBranch, markUnread: Mail, retry: RefreshCw, rewind: Rewind, stop: PowerOff, dismissError: BellOff, archive: Archive,
   showTerminal: SquareTerminal, showChat: MessageSquare, popOut: PictureInPicture2, dockBack: ArrowDownToLine, goToWindow: PictureInPicture2,
   openColumn: Columns2, copyAnswer: Copy, runShell: Play, copyTranscript: Copy, copyMarkdown: Copy, copyId: Copy, copyResume: Copy, bringBack: Undo2,
 };
@@ -164,6 +170,7 @@ export function chatFacts(st: IdxState, sessionId: string, o: { inFront: boolean
   const turn = turnFor(st, session, usePrefs.getState().turnMarks, Date.now());
   const answer = o.inFront ? buildTimeline(messages, false).findLast((i) => i.kind === 'text' && i.answer) : undefined;
   const lastAnswer = answer?.kind === 'text' ? answer.answer : undefined;
+  const noAside = asideReason(st, sessionId);
   return {
     sessionId, cli: chatCli(session.kind, session.kind === 'gemini' && isAntigravityAgent(st.profiles.find((p) => p.id === session.profileId))), started: session.providerSessionId !== undefined, live: st.live[sessionId] === true, pinned: session.pinned === true,
     working: session.status === 'working', inFront: o.inFront, inViewWindow, poppedViewId: poppedSession(st, session.projectId, sessionId)?.id ?? null,
@@ -175,6 +182,7 @@ export function chatFacts(st: IdxState, sessionId: string, o: { inFront: boolean
     chatSnoozed: st.snoozes[sessionId] !== undefined,
     simpler: isSimpler(),
     errorWaiting: waitCauseOf(st, session) === 'error',
+    ...(noAside === null ? {} : { asideReason: noAside }),
     waiting: waitCauseOf(st, session) !== null, unread: isUnread(st, sessionId),
     forkToCli: labs.allows(CHAT_MEMORY.labId, { projectId: session.projectId }),
     masterNamed: session.role === 'master' && session.masterName !== undefined,
@@ -187,7 +195,7 @@ export function coordinatorDraftFacts(o: { inFront: boolean; poppedViewId: strin
   return {
     sessionId: '', cli: null, started: false, live: false, pinned: true, working: false, inFront: o.inFront, inViewWindow: o.inViewWindow, poppedViewId: o.poppedViewId, chatTerm: false,
     toggle: { state: 'hidden' } as ChatTerminalToggle, hasMessages: false, lastPromptId: null, hasAnswer: false, hasShellBlock: false, hasResume: false, flagged: false, turn: null, turnCause: null,
-    coordinator: true, draft: true,
+    coordinator: true, draft: true, asideReason: SIDE_QUESTION.copy.notStarted,
   };
 }
 
@@ -253,6 +261,8 @@ function addTail(f: ChatFacts, ops: ChatActionOps, add: Add): void {
     const forkReason = 'reason' in fork ? fork.reason : !f.started ? R.nothingToFork : undefined;
     add('fork', ops.fork, { disabled: forkReason !== undefined, ...(forkReason ? { reason: forkReason } : { hint: 'Copy into a new chat' }) });
   }
+  // ticket 1887: kept, dimmed with the reason, where it cannot be asked.
+  if (ops.sideQuestion) add('sideQuestion', ops.sideQuestion, f.asideReason ? { disabled: true, reason: f.asideReason, stays: true } : {});
   // ticket 460 A3: hand the chat to another CLI, behind Labs ▸ Chat memory record. Any CLI with something said or started.
   if (ops.forkTo && f.forkToCli) {
     const ready = f.started || f.hasMessages;
