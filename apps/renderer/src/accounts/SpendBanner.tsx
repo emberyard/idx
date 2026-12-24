@@ -2,6 +2,8 @@ import { SPEND_ALERTS, formatUsd, resolveSpendLimits, spendAlerts } from '@idx/p
 import { localDay } from '@idx/protocol/observability';
 import { DollarSign } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { CALM_SCREEN } from '@idx/protocol/config-calm-screen';
+import { SlotItem } from '../chat/slot/Slot';
 import { useLab } from '../store/labs';
 import { useClient, useIdx } from '../store/context';
 import { isMetered } from '../store/profiles';
@@ -45,11 +47,13 @@ export function SpendBanner({ profileId, sessionId = null }: { profileId: string
   if (!active || alert === null || hidden) return null;
   const C = SPEND_ALERTS.copy.banner;
   return (
+    <SlotItem rank="blocker" order={3} line={CALM_SCREEN.slot.spend}>
     <p role="status" data-testid="spend-banner" data-spend-kind={alert.kind} className="mb-2 flex items-center gap-1.5 px-1 text-xs text-muted-foreground">
       <DollarSign aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" />
       <span className="min-w-0 flex-1 truncate">{C[alert.kind](formatUsd(alert.spentUsd), formatUsd(alert.limitUsd))}</span>
       <TextLink className="shrink-0"
         onClick={() => { localStorage.setItem(dismissKey(alert.kind, today()), '1'); setHidden(true); }}>{C.dismiss}</TextLink>
     </p>
+    </SlotItem>
   );
 }

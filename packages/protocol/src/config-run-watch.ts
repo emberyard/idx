@@ -31,27 +31,27 @@ export const RUN_WATCH = {
   rules: {
     long: {
       word: 'Long run', label: 'Has run for hours',
-      help: 'Alive for longer than this. Time the Mac slept is not counted. A chat counts only while a reply is being written, not while it waits for you.',
+      help: 'Running longer than this. Sleep and time spent waiting for you do not count.',
       unit: 'hours', defaultValue: 6, limits: limits(1, 720), push: false,
     },
     silent: {
       word: 'Silent', label: 'Alive, but nothing new',
-      help: 'Alive with no sign of activity for this long. Not applied to a thing whose activity the app cannot see; those say "activity not observed".',
+      help: 'Nothing new for this long.',
       unit: 'minutes', defaultValue: 30, limits: limits(1, 1_440), push: false,
     },
     orphan: {
       word: 'No owner', label: 'Its parent chat is gone',
-      help: 'The chat that started it is archived, deleted or gone, or the Team Lead or CEO that leads this Worker no longer exists.',
+      help: 'The chat that started it is gone.',
       unit: '', defaultValue: 0, limits: limits(0, 0), push: true,
     },
     token: {
       word: 'Token cap', label: 'Used a lot of tokens',
-      help: 'A helper or Worker has used more than this many tokens (input and output, from the per-reply usage record). 0 = no cap.',
+      help: 'A helper has used more than this many tokens (input and output, from the per-reply usage record). 0 = no cap.',
       unit: 'thousand tokens', defaultValue: 5_000, limits: limits(0, 1_000_000), push: true,
     },
     leftover: {
       word: 'Leftover', label: 'Marked running, nothing alive',
-      help: 'A record still says it is running, but no process or sign of life backs it. Clear removes only the stale record.',
+      help: 'Listed as running, but it has stopped. Clear removes it from the list.',
       unit: '', defaultValue: 0, limits: limits(0, 0), push: false,
     },
   } as Readonly<Record<RunRuleId, RuleRow>>,
@@ -141,10 +141,10 @@ export const RUN_WATCH = {
   },
   copy: {
     section: 'Running now',
-    hint: 'Everything the app started that is running: chat programs, replies, helpers, Workers and background jobs. A flag says what it saw; nothing here stops anything by itself.',
+    hint: 'Everything the app started that is running: chat programs, replies, helpers and background tasks. A mark only says what was seen; it stops nothing.',
     empty: 'Nothing is running.',
     off: 'Run watch is off.',
-    kind: { chat: 'Chat', helper: 'Helper', worker: 'Worker', job: 'Background job', detached: 'Detached job', agent: 'Detached agent' } as Readonly<Record<'chat' | 'helper' | 'worker' | 'job' | 'detached' | 'agent', string>>,
+    kind: { chat: 'Chat', helper: 'Helper', worker: 'Helper', job: 'Background task', detached: 'Background task', agent: 'Helper' } as Readonly<Record<'chat' | 'helper' | 'worker' | 'job' | 'detached' | 'agent', string>>,
     startedBy: (who: string): string => `started by ${who}`,
     /** IDX-1620: "Team Lead api", but never "Team Lead Team Lead": a chat whose own name already starts with the role word is named as it is. */
     leadBy: (role: 'ceo' | 'team_lead' | null, who: string): string => {
@@ -184,7 +184,7 @@ export const RUN_WATCH = {
     // The quit and restart dialogs.
     settingsTitle: 'Run watch rules',
     pauseTitle: 'Pause and ask at the token cap',
-    pauseHelp: 'When a Worker passes the token cap, stop its current reply and ask you. Off by default. A helper inside a chat cannot be paused alone.',
+    pauseHelp: 'When a helper chat passes its usage cap, stop it and ask you.',
     on: 'On', off2: 'Off',
     reset: 'Reset to default',
     invalid: (min: number, max: number): string => `Enter a whole number from ${min} to ${max}.`,
@@ -193,7 +193,7 @@ export const RUN_WATCH = {
     cleared: 'Stale record cleared',
     notFound: 'It is not running any more.',
     tool: {
-      stopHelp: 'Stop one background program a chat started (a background shell, a detached job or agent) by its id from idx_running_list. The chat that started it stays. Logged. It never stops a chat or a Worker (use the chat and Worker tools); a Team Lead reaches only its own project.',
+      stopHelp: 'Stop one background program a chat started (a background task, or a helper left running) by its id from idx_running_list. The chat that started it stays. Logged. It never stops a chat or a helper chat (use the chat and helper tools); a Team Lead reaches only its own project.',
       help: 'Everything the app started that is running now: kind, name, who started it, project, when, last activity, tokens, whether its parent is alive, and flags (long run, silent, no owner, token cap, leftover). A Team Lead sees its own project; the CEO sees all.',
     },
   },

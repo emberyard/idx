@@ -90,7 +90,7 @@ export const LIMIT_CONTINUE_COPY = {
   toolStill: 'A tool was still running.',
   noAccount: 'No other account of this agent is ready.',
   noAgent: 'No other agent is ready.',
-  worker: (line: string): string => `A worker hit its limit. ${line}`,
+  worker: (line: string): string => `A helper hit its limit. ${line}`,
   handoffTitle: 'Continued after a limit',
   /** Title of an extra-usage notice. Keeps the words the resume path already skips. */
   extraTitle: "You're out of extra usage",

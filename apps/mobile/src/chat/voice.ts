@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import * as SecureStore from 'expo-secure-store';
 import { File } from 'expo-file-system';
 import { VOICE_NOTES, type VoicePhase } from '@idx/protocol/config-voice';
@@ -135,6 +135,17 @@ export const levelOf = (v: number): number => Math.max(0, Math.min(1, v / 10));
 const kept = new Map<string, { note: { bytes: Uint8Array; durationMs: number }; error: string }>();
 useApp.subscribe((s, prev) => { if (s.conn === 'unpaired' && prev.conn !== 'unpaired') kept.clear(); });
 
+/** A note still being written down, by `keep`: its screen may be gone, with another one open on the same place. */
+const writing = new Set<string>();
+const writingSubs = new Set<() => void>();
+function setWriting(key: string | undefined, on: boolean): void {
+  if (!key || writing.has(key) === on) return;
+  if (on) writing.add(key); else writing.delete(key);
+  for (const fn of writingSubs) fn();
+}
+const onWriting = (fn: () => void) => { writingSubs.add(fn); return () => { writingSubs.delete(fn); }; };
+export const useWriting = (key: string): boolean => useSyncExternalStore(onWriting, () => writing.has(key));
+
 export type ReadFile = (uri: string) => Promise<{ bytes: Uint8Array; remove: () => void }>;
 const readFile: ReadFile = async (uri) => {
   const f = new File(uri);
@@ -206,6 +217,11 @@ export function useVoiceNote(o: {
 
   /** The session ended (Done, release, 5 minutes, or the recognizer stopped on its own). */
   const ended = async (code: string | null) => {
+    const key = cb.current.keep;
+    setWriting(key, true);
+    try { await writeDown(code); } finally { setWriting(key, false); }
+  };
+  const writeDown = async (code: string | null) => {
     live.current = false;
     detach();
     settle.current?.();
@@ -260,7 +276,7 @@ export function useVoiceNote(o: {
     return () => {
       gone.current = true;
       if (starting.current) { cancelled.current = true; return; }
-      if (live.current) { try { cb.current.speech?.stop(); } catch { void ended(null); } }
+      if (live.current) { setWriting(cb.current.keep, true); try { cb.current.speech?.stop(); } catch { void ended(null); } }
     };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -324,6 +340,7 @@ export function useVoiceNote(o: {
     cancelled.current = true;
     last.current = null;
     forget();
+    setWriting(cb.current.keep, false);
     if (live.current) { try { cb.current.speech?.abort(); } catch { /* ended */ } }
     // The aborted session's own end event is not waited for: its listeners go now, and its WAV copy is deleted.
     live.current = false;
@@ -350,7 +367,13 @@ export function useVoiceNote(o: {
     arm: (armed: boolean) => setSt((s) => (s.holding && s.cancelArmed !== armed ? { ...s, cancelArmed: armed } : s)),
     /** A short press: keep recording until Done (tap mode). */
     tapped: () => setSt((s) => (s.holding ? { ...s, holding: false, cancelArmed: false } : s)),
-    retry: () => { if (last.current) { cancelled.current = false; void viaMac(last.current); } },
+    retry: () => {
+      if (!last.current) return;
+      const key = cb.current.keep;
+      cancelled.current = false;
+      setWriting(key, true);
+      void viaMac(last.current).finally(() => setWriting(key, false));
+    },
     dismiss: () => { last.current = null; forget(); setSt(IDLE); },
     clearWrote: () => setSt((s) => (s.wrote ? { ...s, wrote: null } : s)),
   };

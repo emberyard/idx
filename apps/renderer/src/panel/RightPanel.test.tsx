@@ -27,7 +27,7 @@ it('every kind is its own group with its own header; Details is not a group', ()
   expect(groupsIn()).toEqual(['browser', 'terminal', 'files']);
   // The only tabs in a header here are the Files views (ticket 1930): tabs of different kinds are never mixed in one strip.
   expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['Files', 'Changes', 'Reports', 'Opened']);
-  expect(screen.getAllByRole('region').map((r) => r.getAttribute('aria-label'))).toEqual(expect.arrayContaining(['Browser', 'Shell', 'Files']));
+  expect(screen.getAllByRole('region').map((r) => r.getAttribute('aria-label'))).toEqual(expect.arrayContaining(['Browser', 'Terminal', 'Files']));
   expect(screen.queryByRole('region', { name: 'Details' })).toBeNull();
   expect(screen.queryByText('details view')).toBeNull();
 });
@@ -59,7 +59,7 @@ it('close: a press on a header control never captures the pointer on the header'
   try {
     usePaneStore.setState({ byChat: { 'project:p1': parseLayout({ columns: [{ id: 'c', size: 1, stacks: [stack('s', ['terminal', 'files'])] }] }) } });
     const { user } = renderWithIdx(<RightPanel views={views} />, { state: { ...inProject, rightPanel: { open: true, tab: 'files' } } });
-    await user.click(screen.getByRole('button', { name: 'Close Shell' }));
+    await user.click(screen.getByRole('button', { name: 'Close Terminal' }));
     expect(capture).not.toHaveBeenCalled();
   } finally {
     delete (HTMLElement.prototype as unknown as Record<string, unknown>).setPointerCapture;
@@ -72,7 +72,7 @@ it('close: × on a group closes it, the other groups stay, and the last one clos
   await user.click(screen.getByRole('button', { name: 'Close Browser' }));
   expect(groupsIn()).toEqual(['terminal', 'files']);
   expect(usePaneStore.getState().get('project:p1').columns.flatMap((c) => c.stacks.flatMap((s) => s.tabs)).sort()).toEqual(['files', 'info', 'terminal']);
-  await user.click(screen.getByRole('button', { name: 'Close Shell' }));
+  await user.click(screen.getByRole('button', { name: 'Close Terminal' }));
   expect(groupsIn()).toEqual(['files']);
   // Details is still there, so the panel stays open on it; closing the last group leaves only Details.
   await user.click(screen.getByRole('button', { name: 'Close Files' }));
@@ -116,7 +116,7 @@ it('a view draws its tabs in its group header, and the header has expand and clo
   const header = document.querySelector<HTMLElement>('[data-group-header="terminal"]')!;
   expect(within(header).getByRole('tab', { name: 'dev server' })).toBeInTheDocument();
   expect(within(header).getByRole('button', { name: 'Expand' })).toBeInTheDocument();
-  expect(within(header).getByRole('button', { name: 'Close Shell' })).toBeInTheDocument();
+  expect(within(header).getByRole('button', { name: 'Close Terminal' })).toBeInTheDocument();
   expect(header.className).toContain('h-group-header');
   expect(header.className).not.toContain('border-b');
 });
@@ -191,7 +191,7 @@ it('a divider has an 8 px grab area around its 1 px line, a name, and arrow keys
   renderWithIdx(<RightPanel views={views} />, { state: { ...inProject, rightPanel: { open: true, tab: 'browser' } } });
   const dividers = screen.getAllByRole('separator');
   expect(dividers.map((d) => d.getAttribute('aria-orientation')).sort()).toEqual(['horizontal', 'vertical']);
-  expect(dividers.map((d) => d.getAttribute('aria-label')).sort()).toEqual(['Resize Browser and Shell', 'Resize Shell and Files']);
+  expect(dividers.map((d) => d.getAttribute('aria-label')).sort()).toEqual(['Resize Browser and Terminal', 'Resize Terminal and Files']);
   for (const d of dividers) { expect(d.className).toMatch(/\b(w-px|h-px)\b/); expect(d.className).toMatch(/hover:bg-ring/); expect(d.firstElementChild?.className).toMatch(/-inset-[xy]-1/); }
 });
 

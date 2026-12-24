@@ -217,7 +217,7 @@ describe('ScheduleService', () => {
     expect(run.state).toBe('needs_you');
     expect(run.reason).toContain('near its usage limit');
     expect(h.delegated.every((d) => d.confirmQuota === undefined)).toBe(true);
-    expect(h.sent.some((s) => s.text.includes('2 workers are doing this task'))).toBe(true);
+    expect(h.sent.some((s) => s.text.includes('2 helpers are doing this task'))).toBe(true);
   });
 
   it('reuses the same chat, and starts a new one when that chat is gone', async () => {

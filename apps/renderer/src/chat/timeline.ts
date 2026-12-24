@@ -5,6 +5,7 @@ import { AGENT_ACTIVITY, APPROVALS, STEP_ROWS, CHAT_LINKS, CLI_MARKUP, COMPACT_R
 import { FINDINGS } from '@idx/protocol/config-findings';
 import { quietGoal } from '@idx/protocol/config-goal';
 import { type Finding, readFindings } from './findings';
+import { type Shown, shownKey, shownOf } from '../details/shownItems';
 import { DISK_SPACE } from '@idx/protocol/config-disk-space';
 import { isRunningWork } from './runningWork';
 import { formatTokens } from '../lib/format';
@@ -60,6 +61,8 @@ export type TimelineItem =
   | { kind: 'summary'; id: string; summary: TurnSummary }
   /** IDX-1888: a code review's findings, outside the steps fold. */
   | { kind: 'findings'; id: string; findings: Finding[] }
+  /** ticket 1948: a file or page the agent wants seen, with its Open button; outside the steps fold. */
+  | { kind: 'shown'; id: string; shown: Shown }
   /** ticket 62: a subagent (Agent tool call) with its live task state and its own nested steps. */
   | { kind: 'agent'; id: string; call: ToolCall; task: TaskPart | null; steps: WorkEntry[]; live: boolean; /** The background helper's finished reply, folded into its own row (never a second row in the thread). */ reply?: NoticePart | undefined }
   /** ticket 62: a quiet system row (background task finished, compaction, hook, limit, info). */
@@ -87,7 +90,7 @@ interface Switch { to: ReplyModel; from?: ReplyModel }
 
 /** Set on the last prose of a finished turn: the whole answer as markdown and the prompt it answers. */
 /** ticket 187: `usage` on every finished answer (with or without a work row): its footer is always visible. `sameModel`: the previous footer named the same model, so this one leaves the name out. */
-export interface Answer { markdown: string; promptId: string | null; usage?: Usage; sameModel?: true; /** ticket 230: the turn's "Worked for 2m 8s" row already says the time, so the footer leaves it out */ timeShown?: true; /** ticket 1860: the same line for a reply with no work row. */ modelNote?: string; /** ticket 1798: this reply's changed files, shown in the answer's result block. */ changed?: { messageId: string; files: ChangedFile[]; diff: boolean }; /** ticket 1918: how the turn's checks ended, by the same rules as the Mac. */ checks?: TurnChecks }
+export interface Answer { markdown: string; promptId: string | null; usage?: Usage; sameModel?: true; /** ticket 230: the turn's "Worked for 2m 8s" row already says the time, so the footer leaves it out */ timeShown?: true; /** ticket 1860: the same line for a reply with no work row. */ modelNote?: string; /** ticket 1798: this reply's changed files, shown in the answer's result block. */ changed?: { messageId: string; files: ChangedFile[]; diff: boolean }; /** ticket 1918: how the turn's checks ended, by the same rules as the Mac. */ checks?: TurnChecks; /** ticket 1949: the turn's steps and helpers, so its result block lists what it made and nothing leaves an older reply. */ steps?: readonly TimelineItem[] }
 interface Turn { startedAt: number; promptId: string | null; parts: { part: Part; messageId: string; ts: number }[] }
 /** ticket 62: what the turn needs besides its own messages: subagent steps by Agent call, and task state by tool call. */
 interface Side { children: ReadonlyMap<string, readonly Message[]>; tasks: ReadonlyMap<string, TaskPart> }
@@ -298,6 +301,24 @@ function foldTurn(turn: Turn, live: boolean, side: Side, working: boolean, summa
   }
   const last = items.at(-1);
   if (live && last?.kind === 'text' && last.interim !== true) last.streaming = true;
+  // ticket 1948: under the answer, one line for each thing the agent (or a helper it started here) wants seen, the newest of a repeat.
+  const shownLines = new Map<string, Extract<TimelineItem, { kind: 'shown' }>>();
+  const resultOf = new Map(parts.flatMap(({ part }) => (part.type === 'tool_result' && part.streaming !== true ? [[part.id, part] as const] : [])));
+  for (const { part: p } of parts) {
+    if (p.type !== 'tool_use') continue;
+    const inner = isAgentCall(p, side) ? workEntries((side.children.get(p.id) ?? []).flatMap((m) => m.parts.map((part) => ({ part, ts: m.ts })))) : [];
+    const calls = [
+      { id: p.id, name: p.name, result: resultOf.get(p.id) },
+      ...inner.flatMap((e) => (e.kind === 'tool' && e.call.output !== null ? [{ id: e.call.id, name: e.call.name, result: { output: e.call.output, isError: e.call.isError } }] : [])),
+    ];
+    for (const c of calls) {
+      const shown = shownOf(c.name, c.result);
+      if (!shown) continue;
+      shownLines.delete(shownKey(shown));
+      shownLines.set(shownKey(shown), { kind: 'shown', id: `shown-${c.id}`, shown });
+    }
+  }
+  items.push(...shownLines.values());
   // ticket 380: files Claude sent come under the text that introduces them (the turn's last text); with no text they stay under the work row.
   const sent = items.flatMap((i) => (i.kind === 'work' ? sentCalls(i.entries) : []));
   const lastText = finals.at(-1);
@@ -327,6 +348,8 @@ function foldTurn(turn: Turn, live: boolean, side: Side, working: boolean, summa
     final.answer = { markdown: prose.map((p) => p.text.trim()).join('\n\n'), promptId: turn.promptId, ...(usage?.type === 'usage' ? { usage } : {}), ...(timed ? { timeShown: true as const } : {}) };
     const ran = turnChecks(runsFromRows(turn.parts.map((x) => ({ parts: [x.part], ts: x.ts }))));
     if (ran.checks.length > 0 || ran.unproven.length > 0) final.answer.checks = ran;
+    const steps = items.filter((i) => i.kind === 'work' || i.kind === 'agent');
+    if (steps.length > 0) final.answer.steps = steps;
     // ticket 1798: the turn's changed files ride on the answer (its result block, ticket 1918); the files row then draws nothing.
     const fr = items.findLast((i): i is Extract<TimelineItem, { kind: 'files' }> => i.kind === 'files');
     if (fr && fr.files.length > 0) { final.answer.changed = { messageId: fr.messageId, files: fr.files, diff: fr.diff }; fr.inAnswer = true; }

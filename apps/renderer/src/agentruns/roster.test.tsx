@@ -8,7 +8,7 @@ import { PanelToggles } from '../shell/PanelToggles';
 import { createFakeHost } from '../test/fakeHost';
 import { makeMessage, makeProfile, makeProject, makeSession, textPart } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
-import { AgentsPane } from './AgentsPane';
+import { WorkTab } from '../info/WorkTab';
 import { type RosterEntry, behindTotal, flagOf, hasRosterWork, jobsOf, rosterCounts, rosterLine, tokensByModel, workKeys } from './roster';
 
 const MIN = 60_000;
@@ -84,7 +84,7 @@ describe('IDX-1574 one count for the panel, its tab, the chat header button and 
   it('say the same number and the same words for a mixed chat', async () => {
     const rows = [worker(1, 'working', { doing: 'Running tests', model: 'model-x', effort: 'high', tokensIn: 188_000, tokensOut: 21_000, steps: 14, lastActivityAt: NOW - 20_000 }), worker(2, 'queued', { startedAt: null }), worker(3, 'needs_you'), worker(4, 'done')];
     const client = createFakeHost({ 'orchestration.board': () => board(rows) });
-    renderWithIdx(<><PanelToggles /><StatusLine sessionId="s1" /><AgentsPane projectId="p1" /></>, { client, state: st as never });
+    renderWithIdx(<><PanelToggles /><StatusLine sessionId="s1" /><WorkTab sessionId="s1" projectId="p1" /></>, { client, state: st as never });
     // running: 1 reply agent + working + queued + needs you = 4; finished: 1 reply agent + 1 worker.
     await waitFor(() => expect(screen.getAllByTestId('worker-row').length).toBeGreaterThan(0));
     const line = screen.getByTestId('status-line');
@@ -94,13 +94,13 @@ describe('IDX-1574 one count for the panel, its tab, the chat header button and 
     expect(line).toHaveAttribute('aria-label', head!);
     // IDX-1570: no running count on a header button; the same number is the pane's tab and the line under the chat.
     expect(screen.queryByRole('button', { name: /^Agents/ })).toBeNull();
-    expect(document.querySelector('[data-agents-tab="all"]')).toHaveAttribute('data-agents-count', '4');
+    expect(document.querySelector('[data-info-background]')).toHaveAttribute('data-helpers', '4');
   });
 
   it('a row says the model, effort, account, step, steps, tokens in and out, time, last activity, and Not reported for what is unknown', async () => {
     const rows = [worker(1, 'working', { doing: 'Running tests', model: 'model-x', effort: 'high', tokensIn: 188_000, tokensOut: 21_000, steps: 14, lastActivityAt: NOW - 20_000 }), worker(2, 'working')];
     const client = createFakeHost({ 'orchestration.board': () => board(rows) });
-    renderWithIdx(<AgentsPane projectId="p1" />, { client, state: st as never });
+    renderWithIdx(<WorkTab sessionId="s1" projectId="p1" />, { client, state: st as never });
     await waitFor(() => expect(screen.getAllByTestId('worker-row')).toHaveLength(2));
     const known = document.querySelector(`[data-roster-row="${U(1)}"]`)!;
     expect(known.querySelector('[data-roster-identity]')!.textContent).toMatch(/· High · Main$/);
@@ -127,7 +127,7 @@ describe('IDX-1574 one count for the panel, its tab, the chat header button and 
   it('marks a stuck worker and a failing worker in red words, and keeps both in the running count', async () => {
     const rows = [worker(1, 'stuck', { lastActivityAt: NOW - 11 * MIN }), worker(2, 'working', { failedRun: 3 })];
     const client = createFakeHost({ 'orchestration.board': () => board(rows) });
-    renderWithIdx(<AgentsPane projectId="p1" />, { client, state: st as never });
+    renderWithIdx(<WorkTab sessionId="s1" projectId="p1" />, { client, state: st as never });
     await waitFor(() => expect(document.querySelector('[data-roster-mark="stuck"]')).not.toBeNull());
     expect(document.querySelector('[data-roster-mark="stuck"]')).toHaveTextContent('Stuck');
     expect(document.querySelector('[data-roster-mark="failing"]')).toHaveTextContent('3 steps failed');
@@ -141,7 +141,7 @@ describe('IDX-1599 the status line, the panel header and the sidebar badge agree
     const jobTask = (n: number) => makeMessage({ id: `job${n}`, role: 'system', ts: 4, parts: [{ type: 'task', taskId: `j${n}`, taskType: 'local_bash', description: `sleep ${n}`, status: 'running', background: true, startedAt: NOW - MIN }] as never });
     const state = { ...st, messages: { s1: [...reply().map((m) => ({ ...m, sessionId: 's1' })), jobTask(1), jobTask(2)].map((m) => ({ ...m, sessionId: 's1' })) } };
     const client = createFakeHost({ 'orchestration.board': () => board([]) });
-    renderWithIdx(<><StatusLine sessionId="s1" /><BehindMark sessionId="s1" /><AgentsPane projectId="p1" /></>, { client, state: state as never });
+    renderWithIdx(<><StatusLine sessionId="s1" /><BehindMark sessionId="s1" /><WorkTab sessionId="s1" projectId="p1" /></>, { client, state: state as never });
     await waitFor(() => expect(document.querySelector('[data-info-background]')).not.toBeNull());
     const line = screen.getByTestId('status-line').querySelector('[data-roster-line]')!.textContent;
     // ticket 1796: the jobs moved to the header chip; the line above the box speaks of helpers only, the panel header still has both.

@@ -176,7 +176,7 @@ export function isListedSession(x: Session, projects: Record<string, Project>, p
 /** How a quick chat is named wherever a place is shown (its folder name is generated). */
 export const SANDBOX_PLACE = GLOSSARY.chat;
 /** ticket 108: the label a sandbox project carries in every list (its folder is the app's). */
-export const SANDBOX_LABEL = 'Sandbox';
+export const SANDBOX_LABEL = 'Scratch folder';
 /** A quick chat still carrying its generated `chat-<id>` name (no prompt has titled it yet). */
 const PLACEHOLDER_NAME = new RegExp(`^${QUICK_CHAT_NAME_PREFIX}-[a-z0-9]{${QUICK_CHAT_ID_LENGTH}}$`);
 export const hasPlaceholderName = (p: Pick<Project, 'kind' | 'name'> | undefined): boolean => p !== undefined && PLACEHOLDER_NAME.test(p.name);
@@ -191,7 +191,7 @@ export const projectLabel = (p: Pick<Project, 'kind' | 'name' | 'quick'> | undef
 /** ticket 66: a project saved from an untitled quick chat still carries `chat-<id>`; never shown as such. */
 export const UNTITLED_PROJECT = 'Untitled project';
 /** ticket 109: a New sandbox before its first prompt names it. */
-export const UNTITLED_SANDBOX = 'Untitled sandbox';
+export const UNTITLED_SANDBOX = 'Untitled scratch folder';
 export const placeOf = (p: Project | undefined): string => (isQuickChat(p) ? SANDBOX_PLACE : projectLabel(p));
 
 export function homeRecents(s: Pick<IdxState, 'sessions' | 'projects' | 'pendingArchive'>, limit: number): Session[] {
@@ -296,15 +296,6 @@ export function viewWindowTitle(s: Pick<IdxState, 'projects' | 'sessions'>, v: V
     : (v.ref.path?.split('/').pop() ?? 'File');
   if (!project) return `${label} — ${productName}`;
   return `${label} — ${isQuickChat(project) ? productName : projectLabel(project)}`;
-}
-
-/**
- * Polish A: another chat in the same folder is working right now (two chats editing the same files is the known risk).
- * Only Claude chats count; the chat itself, archived chats and terminals do not.
- */
-export function otherChatWorking(s: Pick<IdxState, 'sessions' | 'pendingArchive'>, projectId: string | null, sessionId: string | null): boolean {
-  if (!projectId) return false;
-  return ofProject(s.sessions, projectId).some((x) => x.id !== sessionId && x.kind === 'claude' && x.status === 'working' && !x.archived && !s.pendingArchive[x.id] && !isTryLane(x.id));
 }
 
 // ---- ticket 66 project-first navigation ----

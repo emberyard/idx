@@ -32,7 +32,7 @@ export const STEP_TAGS: Readonly<Record<StepTag, {
   files: { label: 'changes files', count: (n) => `${n} ${n === 1 ? 'changes' : 'change'} files`, one: 'a command that changes files', danger: false, hint: 'Writes, moves or creates files or folders' },
   network: { label: 'network', count: (n) => `${n} ${n === 1 ? 'uses' : 'use'} the network`, one: 'a command that uses the network', danger: false, hint: 'Talks to another machine or service' },
   runs: { label: 'runs code', count: (n) => `${n} ${n === 1 ? 'runs' : 'run'} code`, one: 'a command that runs code', danger: false, hint: 'Runs a program or script; what it does depends on that program' },
-  unknown: { label: 'unknown', count: (n) => `${n} unknown`, one: 'a command it could not classify', danger: false, hint: 'Not a command this card knows; read it before you allow it' },
+  unknown: { label: 'unknown', count: (n) => `${n} unknown`, one: 'a command the app does not know', danger: false, hint: 'Not a command this card knows; read it before you allow it' },
   spend: { label: 'can spend money', count: (n) => `${n} can spend money`, one: 'a command that can spend money', danger: true, hint: 'Creates, starts or changes paid cloud resources' },
   delete: { label: 'deletes', count: (n) => `${n} ${n === 1 ? 'deletes' : 'delete'}`, one: 'a command that deletes', danger: true, hint: 'Removes files or cloud resources' },
 };
@@ -128,6 +128,8 @@ export const APPROVAL_CARD = {
   maxShare: 1,
   /** ...but never less than this many px: room for the header, the question, two options and the answer buttons. */
   minPx: 300,
+  /** ticket 1949: above the message box, the share of the window a plan card may take before its middle scrolls. */
+  dockShare: 0.5,
   /** The quiet decision line in the transcript names the command, cut to this many characters. */
   decisionWhatChars: 120,
   /** Steps shown before "Show all" (and line-clamped text for a single long step). */
@@ -179,7 +181,7 @@ export const APPROVAL_CARD = {
      */
     titles: {
       tests: 'Run tests', lint: 'Check the code', types: 'Check types', build: 'Build the project', dev: 'Start the app',
-      script: (name: string) => `Run the ${name} script`, program: 'Run a script', command: 'Run a shell command', readDatabase: 'Read a database', database: 'Change a database', install: 'Install packages', uninstall: 'Remove packages', globalInstall: 'Install a tool on this Mac',
+      script: (name: string) => `Run the ${name} script`, program: 'Run a script', command: 'Run a command', readDatabase: 'Read a database', database: 'Change a database', install: 'Install packages', uninstall: 'Remove packages', globalInstall: 'Install a tool on this Mac',
       read: 'Read files', search: 'Search files', list: 'List files', gitLook: 'Look at git changes', gitCommit: 'Commit changes', gitStage: 'Stage changes',
       gitSwitch: 'Switch branch', gitPush: 'Push commits', forcePush: 'Force-push commits', gitPull: 'Pull changes', gitRewrite: 'Rewrite git history',
       discard: 'Throw away changes', gitClean: 'Delete untracked files', deleteBranch: 'Delete a branch', createFolder: 'Create a folder', copy: 'Copy files', move: 'Move files',
@@ -278,13 +280,13 @@ export const APPROVAL_FLOW = {
     failed: PHONE_V2.copy.approveFailed,
     denyNote: 'Deny with a note…',
     /** A question has no Deny: you answer it, or skip it and say what to do instead. The note box names the chat's own CLI. */
-    skipNote: 'Skip, with a note…',
-    skip: 'Skip',
+    skipNote: "Don't answer",
+    skip: "Don't answer",
     skipWhy: (agent: string): string => `Tell ${agent} what to do instead`,
     highNote: 'High risk always asks. It never offers "always allow".',
     composerNote: 'Your message is sent after you answer',
     next: PHONE_NATIVE.next.title,
-    nextLine: (title: string): string => `Next: ${title} needs you`,
+    nextLine: (title: string): string => `Next: ${title}`,
     /** ticket 1889: after the last waiting request elsewhere is answered: the way back to the chat the person left to answer it. */
     backTo: (title: string): string => `Back to ${title}`,
     more: (n: number): string => `+${n} more`,

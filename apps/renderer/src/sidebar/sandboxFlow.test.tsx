@@ -16,7 +16,7 @@ const rowOf = (id: string) => document.querySelector<HTMLElement>(`[data-project
 
 describe('ticket 1837: sandbox naming', () => {
   it('the default name is the next free number', () => {
-    expect(SANDBOX_NAMING.defaultName(2)).toBe('Sandbox 2');
+    expect(SANDBOX_NAMING.defaultName(2)).toBe('Scratch 2');
     expect(SANDBOX_NAMING.numberOf('Sandbox 7')).toBe(7);
     expect(SANDBOX_NAMING.numberOf('Sandbox ideas')).toBeNull();
   });

@@ -13,8 +13,8 @@ export const TAB_OF_VIEW = { files: 'files', changes: 'diff', reports: 'reports'
 /** The view a pane name stands for; null for Files itself (the view stays as it was) and for the other panes. */
 export const viewOfTab = (t: PanelTab): FilesViewName | null => (t === 'diff' ? 'changes' : t === 'reports' ? 'reports' : t === 'details' ? 'opened' : null);
 
-/** The pane that shows what `t` asks for. */
-export const paneOfTab = (t: PanelTab): PanelTab => (viewOfTab(t) ? 'files' : t);
+/** The pane that shows what `t` asks for (ticket 1948: a saved Agents pane is Details, where Helpers is). */
+export const paneOfTab = (t: PanelTab): PanelTab => (viewOfTab(t) ? 'files' : t === 'agents' ? 'info' : t);
 
 /** The view a layout saved by an earlier version had open: Changes before Reports before the tree before Opened (which may be empty by now). */
 export function viewInSavedLayout(raw: unknown): FilesViewName | null {

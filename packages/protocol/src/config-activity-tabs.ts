@@ -7,9 +7,9 @@ const DAY = 86_400_000;
 
 export const ACTIVITY_TABS = {
   /** The tabs, in order. The open one is remembered per window. */
-  tabs: [{ id: 'usage', label: 'Usage' }, { id: 'limits', label: 'Limits' }, { id: 'time', label: 'Time' }] as const,
+  tabs: [{ id: 'usage', label: 'Use' }, { id: 'limits', label: 'Limits' }, { id: 'time', label: 'Time' }] as const,
   defaultTab: 'usage' as 'usage' | 'limits' | 'time',
-  tabsLabel: 'Activity',
+  tabsLabel: 'Usage',
   storageKey: 'idx.activity.tab',
 
   /** The range control: presets first, then Custom (one calendar for a range). All time starts at the first record the app holds. */

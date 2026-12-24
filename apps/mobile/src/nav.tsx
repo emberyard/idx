@@ -3,7 +3,7 @@ import { Platform } from 'react-native';
 import { NavigationContainer, StackActions, createNavigationContainerRef } from '@react-navigation/native';
 import { createNativeStackNavigator, type NativeStackNavigationOptions } from '@react-navigation/native-stack';
 import type { Connection } from '@idx/phone-core';
-import { GLOSSARY, PHONE_REMOTE, PHONE_USAGE } from '@idx/protocol/config';
+import { GLOSSARY, PHONE_REMOTE } from '@idx/protocol/config';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import { PHONE_WORK } from '@idx/protocol/config-phone-work';
 import { keepTab, lastTab } from './lastTab';
@@ -13,7 +13,6 @@ import { ChatV2 } from './screens/ChatV2';
 import { NewChatScreen } from './screens/NewChat';
 import { ChatsScreen, ProjectScreen } from './screens/Chats';
 import { SettingsScreen } from './screens/Settings';
-import { UsageScreen } from './screens/Usage';
 import { WorkScreen } from './screens/Work';
 import { HIT, useTheme } from './theme';
 
@@ -25,7 +24,6 @@ export type PhoneParams = {
   project: { id: string };
   'new-chat': { projectId?: string };
   changes: { id: string; summaryId: string; path?: string };
-  usage: undefined;
   settings: undefined;
 };
 
@@ -45,7 +43,6 @@ function routeOf(name: string, params: Partial<PhoneParams[keyof PhoneParams]> |
   if (name === 'project' && p?.id) return { name: 'project', id: p.id };
   if (name === 'new-chat') return p?.projectId ? { name: 'new-chat', projectId: p.projectId } : { name: 'new-chat' };
   if (name === 'changes' && p?.id && p.summaryId) return { name: 'changes', id: p.id, summaryId: p.summaryId, ...(p.path ? { path: p.path } : {}) };
-  if (name === 'usage') return { name: 'usage' };
   if (name === 'settings') return { name: 'settings' };
   return { name: 'inbox' };
 }
@@ -57,7 +54,6 @@ function paramsOf(route: Route): { name: keyof PhoneParams; params?: PhoneParams
     case 'project': return { name: 'project', params: { id: route.id } };
     case 'new-chat': return { name: 'new-chat', params: route.projectId ? { projectId: route.projectId } : {} };
     case 'changes': return { name: 'changes', params: { id: route.id, summaryId: route.summaryId, ...(route.path ? { path: route.path } : {}) } };
-    case 'usage': return { name: 'usage' };
     case 'settings': return { name: 'settings' };
     default: return { name: 'root' };
   }
@@ -128,9 +124,6 @@ function NewChatNav({ route }: { route: { params: PhoneParams['new-chat'] } }) {
 }
 function ChangesNav({ route }: { route: { params: PhoneParams['changes'] } }) {
   return <ChangesScreen conn={useConn()} id={route.params.id} summaryId={route.params.summaryId} path={route.params.path} />;
-}
-function UsageNav() {
-  return <UsageScreen conn={useConn()} />;
 }
 function SettingsNav() {
   const origin = useApp((s) => s.hosts?.[0]?.origin ?? '');
@@ -219,7 +212,6 @@ export function PhoneNav({ conn }: { conn: Connection }) {
           {/* Ticket 1899: New chat is a sheet: Cancel, Start, or swipe it down (what was typed is kept). */}
           <Stack.Screen name="new-chat" component={NewChatNav} options={{ presentation: 'modal' }} />
           <Stack.Screen name="changes" component={ChangesNav} options={pushedOptions(PHONE_REMOTE.app.changesTitle)} />
-          <Stack.Screen name="usage" component={UsageNav} options={pushedOptions(PHONE_USAGE.copy.title)} />
           <Stack.Screen name="settings" component={SettingsNav} options={({ navigation }) => {
             // A tab only when it stands on the Inbox; opened from a project (its Mac card) it is a page, with its Back.
             const { routes, index } = navigation.getState();
