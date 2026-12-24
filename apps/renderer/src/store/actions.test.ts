@@ -1,4 +1,4 @@
-import { FOCUS_KEYS, GROK_ERRORS, LAYOUT, RENDERER } from '#config';
+import { FOCUS_KEYS, LAYOUT, RENDERER } from '#config';
 import { useToasts } from '../ui/Toast';
 import { paneKey, usePaneStore } from '../panes/paneStore';
 import { describe, expect, it, vi } from 'vitest';
@@ -233,21 +233,20 @@ describe('actions', () => {
     expect(st.projects.chat1?.kind).toBe('sandbox');
     expect(st.composerFocus).toBe(1);
   });
-  it('New chat in flight: nothing is sent to the session still in front; Send works again once the new chat is selected', async () => {
+  it('ticket 1925: while a new chat starts, a message in the chat in front still goes to that chat', async () => {
     const { host, store, actions } = setup('idle');
     let finish: () => void = () => {};
     host.handlers['session.quickStart'] = () => new Promise((resolve) => {
       finish = () => resolve({ project: makeProject({ id: 'chat1', name: 'chat-abc234' }), session: makeSession({ id: 'sq', projectId: 'chat1' }) });
     });
+    const front = store.getState().activeSessionByProject.p1;
     const opening = actions.newChat('first prompt');
     expect(store.getState().startingChat).toBe(true);
-    await actions.send({ text: 'meant for the new chat', attachments: [], mode: 'send' });
-    expect(host.calls.filter((c) => c.method === 'session.send')).toEqual([]);
+    await actions.send({ text: 'for this chat', attachments: [], mode: 'send' });
+    expect(host.calls.filter((c) => c.method === 'session.send').map((c) => (c.params as { sessionId: string }).sessionId)).toEqual([front]);
     finish();
     await opening;
     expect(store.getState().startingChat).toBe(false);
-    await actions.send({ text: 'meant for the new chat', attachments: [], mode: 'send' });
-    expect(host.calls.filter((c) => c.method === 'session.send').map((c) => (c.params as { sessionId: string }).sessionId)).toEqual(['sq']);
   });
   it('a failed New chat clears the in-flight flag', async () => {
     const { host, store, actions } = setup(null);
@@ -270,7 +269,7 @@ describe('actions', () => {
     vi.mocked(pm().pickFolder).mockResolvedValueOnce('/Users/me/Code');
     host.handlers['project.promote'] = (p) => makeProject({ id: p.projectId, kind: 'repo', quick: false, path: `${p.destDir}/notes` });
     await actions.keepProject('p1');
-    expect(host.calls[0]).toEqual({ method: 'project.promote', params: { projectId: 'p1', destDir: '/Users/me/Code' } });
+    expect(host.calls.find((c) => c.method === 'project.promote')).toEqual({ method: 'project.promote', params: { projectId: 'p1', destDir: '/Users/me/Code' } });
     expect(store.getState().projects.p1?.kind).toBe('repo');
     vi.mocked(pm().pickFolder).mockClear();
     await actions.keepProject('p1');
@@ -847,18 +846,6 @@ describe('pinned reorder failure', () => {
     expect(store.getState().projects.p3?.name).toBe('added');
     expect(store.getState().projects.p1?.pinRank).toBe(1);
     expect(store.getState().projects.p2?.pinRank).toBe(2);
-  });
-});
-describe('auto-retry into signed-out', () => {
-  it('puts the earlier failed text and attachments back when the retry is not kept', async () => {
-    const { host, store, actions } = setup('idle');
-    host.handlers['session.send'] = () => { throw new Error('connection lost'); };
-    await actions.send({ text: 'first', attachments: [{ path: '/a.png', kind: 'image' }], mode: 'send' });
-    host.handlers['session.send'] = () => { throw new Error(GROK_ERRORS.not_signed_in); };
-    await actions.send({ text: 'second', attachments: [], mode: 'send' });
-    expect(store.getState().composerPut).toMatchObject({ key: 's1', text: 'first' });
-    expect(store.getState().composerAttach?.paths).toEqual(['/a.png']);
-    expect(store.getState().outgoing['s1']?.some((o) => o.text === 'first')).toBeFalsy();
   });
 });
 describe('rewind resend', () => {

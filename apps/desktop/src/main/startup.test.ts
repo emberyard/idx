@@ -45,7 +45,7 @@ describe('startApp', () => {
     const { d, order } = setup();
     await startApp(d);
     expect(order).toEqual(['ipc', 'menu', 'hint.read', 'early:w1', 'supervisor.start', 'connect:4100', 'sub:attention.changed', 'restore',
-      'ready', `send:w1:${IPC.hostChanged}:4100`, 'hint.write:w1', 'attention', 'updater']);
+      'ready', expect.stringContaining(`broadcast:${IPC.hostChanged}:{"url":"ws://127.0.0.1:4100/`), 'hint.write:w1', 'attention', 'updater']);
   });
   it('IDX-30: the first window opens before the host is started, so it paints while the host boots', async () => {
     const { d, order } = setup();
@@ -88,7 +88,7 @@ describe('startApp when the host never becomes ready', () => {
     await vi.advanceTimersByTimeAsync(20_000);
     await expect(p).resolves.toBe(true);
     expect(order).toEqual(['ipc', 'menu', 'hint.read', 'early:w1', 'supervisor.start', 'failed', 'retryNow', 'connect:4300', 'sub:attention.changed', 'restore',
-      'ready', `send:w1:${IPC.hostChanged}:4300`, 'hint.write:w1', 'attention', 'updater']);
+      'ready', expect.stringContaining(`broadcast:${IPC.hostChanged}:{"url":"ws://127.0.0.1:4300/`), 'hint.write:w1', 'attention', 'updater']);
   });
 });
 

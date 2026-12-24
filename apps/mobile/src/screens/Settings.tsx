@@ -7,6 +7,7 @@ import type { PhoneAlertKind, PhoneAlerts } from '@idx/protocol/schemas';
 import { unpairMac } from '../cache';
 import { APP_VERSION } from '../appInfo';
 import { back, go, useApp } from '../store';
+import { TabBar } from '../TabBar';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import { setThemeChoice, SPACE, TYPE, useTheme, useThemeChoice, type ThemeChoice } from '../theme';
 import { ConnectionLine, Screen } from '../ui';
@@ -32,6 +33,7 @@ export function SettingsScreen({ conn, origin }: { conn: Connection; origin: str
   const { c } = useTheme();
   const state = useApp((x) => x.conn);
   const native = useApp((x) => x.nativeChrome);
+  const tab = useApp((x) => (x.history?.length ?? 0) <= 1);
   const host = useApp((x) => x.hosts?.[0] ?? null);
   const compat = useApp((x) => x.compat);
   const theme = useThemeChoice();
@@ -75,7 +77,7 @@ export function SettingsScreen({ conn, origin }: { conn: Connection; origin: str
     ]);
   };
   return (
-    <Screen testID="screen-settings" {...(native ? { edges: ['left', 'right', 'bottom'] } : {})}>
+    <Screen testID="screen-settings" {...(native ? { edges: ['left', 'right'] } : { edges: ['top', 'left', 'right'] })}>
       {native ? null : <NavBar title={S.title} onBack={back} backLabel={PHONE_REMOTE.app.back} />}
       <ConnectionLine />
       <ScrollView ref={viewport} style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: SPACE.xxl }}>
@@ -128,6 +130,7 @@ export function SettingsScreen({ conn, origin }: { conn: Connection; origin: str
           <Fact icon="info" label={S.appVersion} value={APP_VERSION} testID="app-version" first />
         </Section>
       </ScrollView>
+      {tab ? <TabBar on="settings" /> : null}
     </Screen>
   );
 }

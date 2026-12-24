@@ -88,7 +88,7 @@ import { UpdaterController, type UpdateNotice } from './updater/updater';
 import { ReleaseEventTap } from './updater/release-events';
 import { RollbackController, devRollback, type RollbackUpdater } from './updater/rollback';
 import { defaultFeed } from './updater/rollback-feed';
-import { listBackups, readMarker, readVersionSchemas, restoreBackup } from '@idx/host/db-recovery';
+import { listBackups, readMarker, readVersionSchemas, restoreBackup, undoRestore } from '@idx/host/db-recovery';
 import { readSkippedVersion, writeSkippedVersion } from './updater/prefs';
 import { DragCoordinator } from './windows/drag';
 import { createElectronWindowFactory } from './windows/electron-window';
@@ -950,8 +950,8 @@ async function main(): Promise<void> {
     const sha = await lookAtNextNightly();
     return sha !== null && (!applying || isApplying(homedir(), sha)) && (await workRuns());
   };
-  const confirmStopChats = (confirmButton: string, detail?: string, offerKeep = false): Promise<boolean> => mayQuit({
-    working: () => host.activeChatLabels({ scheduled: true }),
+  const confirmStopChats = (confirmButton: string, detail?: string, offerKeep = false, scheduled = true): Promise<boolean> => mayQuit({
+    working: () => host.activeChatLabels({ scheduled }),
     keeps: () => host.keepsRunningLabels(),
     hostDown: () => host.hostDown,
     ...(detail === undefined ? {} : { detail }),
@@ -1051,10 +1051,12 @@ async function main(): Promise<void> {
     currentVersion: app.getVersion(),
     skipStore: { get: () => readSkippedVersion(updatePrefsFile), set: (v) => writeSkippedVersion(updatePrefsFile, v) },
     chatsWorking: async () => (await host.activeChatLabels()).length > 0,
+    working: () => host.activeChatLabels(),
     emit: (s) => { windows.broadcast(IPC.updateStatus, s); if (menuInstalled) rebuildMenu(); const ev = releaseTap.from(s); if (ev) reportRelease(ev); },
     resetNetwork,
     confirmRestart: () => confirmStopChats(C.UPDATE_RESTART_GUARD.confirmButton, C.UPDATE_RESTART_GUARD.detail),
     prepareForQuit: () => shutdown.run(),
+    relaunch: () => { app.relaunch(); app.quit(); },
     log: createLogger('updater'),
     checkDelayMs: C.UPDATE_CHECK_DELAY_MS,
     periodicMs: C.UPDATE_PERIODIC_CHECK_MS,
@@ -1112,7 +1114,11 @@ async function main(): Promise<void> {
     resumeUpdates: () => updater.resume(),
     confirmStop: () => confirmStopChats(C.UPDATE_RESTART_GUARD.confirmButton, C.UPDATE_RESTART_GUARD.detail),
     stopEverything: () => shutdown.run(),
-    restore: (name) => { const cap = readMarker(userData)?.schema; restoreBackup(userData, name, Date.now(), cap); },
+    restore: (name) => {
+      const cap = readMarker(userData)?.schema;
+      const { aside } = restoreBackup(userData, name, Date.now(), cap);
+      return () => { if (aside) undoRestore(userData, aside, Date.now()); };
+    },
     relaunch: () => app.relaunch(),
     quit: () => app.quit(),
     openExternal: (url) => shell.openExternal(url),
@@ -1140,7 +1146,9 @@ async function main(): Promise<void> {
     installConfirmed: () => installConsent.active(),
     ask: async () => {
       keepEngine = await keepForNextNightly(true).catch(() => false);
-      return keepEngine || confirmStopChats(C.QUIT_GUARD.quitButton, undefined, (await engineStays.leaveRefusal()) === null);
+      // ticket 1926: when the Nightly update script asks, only work running now counts: a repeating scheduled job would hold every update.
+      const byScript = FLAVOR === 'nightly' && isApplying(homedir());
+      return keepEngine || confirmStopChats(C.QUIT_GUARD.quitButton, undefined, (await engineStays.leaveRefusal()) === null, !byScript);
     },
     flush: () => flushRendererStorage(session),
     quit: () => app.quit(),

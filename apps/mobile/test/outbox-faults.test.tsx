@@ -25,7 +25,8 @@ jest.mock('expo-file-system', () => ({
   Paths: { cache: {} },
 }));
 
-import { ChatV2, phoneOutbox } from '../src/screens/ChatV2';
+import { ChatV2 } from '../src/screens/ChatV2';
+import { phoneOutbox } from './queue';
 import { useApp } from '../src/store';
 
 const frame = { frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } };
@@ -132,7 +133,7 @@ describe('queued sends', () => {
     mockState.exists = true;
     jest.isolateModules(() => {
       // A fresh module so the disk read at startup sees the saved queue.
-      const loaded = require('../src/screens/ChatV2') as typeof import('../src/screens/ChatV2');
+      const loaded = require('./queue') as typeof import('./queue');
       expect(loaded.phoneOutbox.replay('s1')).toEqual(['hello']);
     });
 

@@ -9,7 +9,7 @@ import type { HostClient } from '../host/rpc';
  */
 
 /** `cut` (ticket 1644): an idle chat whose helpers or background jobs are still running; a restart cuts them. */
-export interface ActiveChat { id: string; title: string; waiting: boolean; cut?: { helpers: number; jobs: number }; scheduled?: boolean }
+export interface ActiveChat { id: string; title: string; waiting: boolean; cut?: { helpers: number; jobs: number }; scheduled?: boolean; /** ticket 1926: the host's word for a working chat. */ after?: 'carries' | 'tab' | 'stops'; /** ticket 1926: a terminal or `!` command, not a chat. */ command?: boolean }
 export type SheetStage = 'closed' | 'checking' | 'chats' | 'unknown' | 'installing';
 
 export interface SheetState {
@@ -19,8 +19,6 @@ export interface SheetState {
   jobsStop: number;
   /** ticket 1604: detached jobs and agents the restart will NOT stop (one label each). */
   keeps: string[];
-  /** ticket 1597: chats continue by themselves after the restart (Settings, "Carry on after a restart"; on unless the person turned it off). */
-  carryOn: boolean;
   /** The control that was pressed; the sheet hangs under it. */
   anchor: HTMLElement | null;
   /** ticket 1911: asked from the sidebar's update card: the card itself becomes the question, nothing opens over it. */
@@ -33,7 +31,7 @@ export interface SheetState {
   armed: boolean;
 }
 
-const fresh = (): SheetState => ({ stage: 'closed', chats: [], jobsStop: 0, keeps: [], carryOn: true, anchor: null, inCard: false, quiet: false, run: 0, armed: false });
+const fresh = (): SheetState => ({ stage: 'closed', chats: [], jobsStop: 0, keeps: [], anchor: null, inCard: false, quiet: false, run: 0, armed: false });
 let state: SheetState = fresh();
 const subs = new Set<() => void>();
 export const sheetState = (): SheetState => state;
@@ -58,7 +56,7 @@ export const closeSheet = (): void => set({ stage: 'closed', chats: [] });
 export const retryCheck = (): void => set({ stage: 'checking', chats: [], run: state.run + 1 });
 export const armUpdate = (): void => set({ armed: true, stage: 'closed', chats: [] });
 export const disarmUpdate = (): void => set({ armed: false });
-export const showChats = (chats: ActiveChat[], extra: { jobsStop?: number; keeps?: string[]; carryOn?: boolean } = {}): void => set({ stage: 'chats', chats, jobsStop: extra.jobsStop ?? 0, keeps: extra.keeps ?? [], carryOn: extra.carryOn ?? true });
+export const showChats = (chats: ActiveChat[], extra: { jobsStop?: number; keeps?: string[] } = {}): void => set({ stage: 'chats', chats, jobsStop: extra.jobsStop ?? 0, keeps: extra.keeps ?? [] });
 export const showUnknown = (): void => set({ stage: 'unknown', chats: [] });
 export const setInstalling = (): void => set({ stage: 'installing' });
 
@@ -84,18 +82,22 @@ export function activeChats(rows: readonly { id: string; title?: string; status?
 /**
  * Asks the host who is working or waiting, and who has helpers or background jobs running. `null` = no answer in time or a failure of either
  * ask: never read as "nobody". A Run watch switched Off adds nothing.
+ * ticket 1926: `restart.preview` says which working chats carry on and which terminal commands end. An older host has no answer: nothing is promised.
  */
 export async function checkChats(client: Pick<HostClient, 'call'>, timeoutMs: number = QUIT_GUARD.checkTimeoutMs, opts: { scheduled?: boolean } = {}): Promise<ActiveChat[] | null> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), timeoutMs); });
   try {
     // ticket 1885: the sheet also names chats that only hold a scheduled job ("Update when they finish" does not wait for them: a repeating job never finishes).
-    const both = Promise.all([client.call('session.list', {}), client.call('running.list', {}), opts.scheduled === true ? client.call('schedule.list', {}).catch(() => null) : null]).catch(() => null);
+    const both = Promise.all([client.call('session.list', {}), client.call('running.list', {}), opts.scheduled === true ? client.call('schedule.list', {}).catch(() => null) : null,
+      client.call('restart.preview', {}).catch(() => null)]).catch(() => null);
     const got = await Promise.race([both, timeout]);
     if (got === null) return null;
-    const [rows, run, schedule] = got;
+    const [rows, run, schedule, preview] = got;
     if (!Array.isArray(rows) || !run || !Array.isArray(run.items)) return null;
-    const chats = activeChats(rows, run.enabled === false ? [] : restartCuts(run.items));
+    const after = new Map((preview?.chats ?? []).map((c) => [c.sessionId, c.after]));
+    const chats: ActiveChat[] = activeChats(rows, run.enabled === false ? [] : restartCuts(run.items)).map((c) => { const a = after.get(c.id); return a === undefined ? c : { ...c, after: a }; });
+    for (const c of preview?.commands ?? []) chats.push({ id: c.id, title: c.command, waiting: false, command: true });
     // An older host without the list: the chats it could name still stand.
     if (!schedule || !Array.isArray(schedule.items)) return chats;
     const listed = new Set(chats.map((c) => c.id));
@@ -109,14 +111,10 @@ export async function checkChats(client: Pick<HostClient, 'call'>, timeoutMs: nu
   } finally { clearTimeout(timer); }
 }
 
-export const stateWord = (c: ActiveChat, carryOn: boolean): string => (c.scheduled ? UPDATE_RESTART_SHEET.stateScheduled : c.cut ? UPDATE_RESTART_SHEET.stateHelpers(c.cut.helpers, c.cut.jobs) : c.waiting ? UPDATE_RESTART_SHEET.stateWaiting : UPDATE_RESTART_SHEET.stateWorking(carryOn));
+export const stateWord = (c: ActiveChat): string => (c.command ? UPDATE_RESTART_SHEET.stateCommand : c.scheduled ? UPDATE_RESTART_SHEET.stateScheduled
+  : c.cut ? UPDATE_RESTART_SHEET.stateHelpers(c.cut.helpers, c.cut.jobs) : c.waiting ? UPDATE_RESTART_SHEET.stateWaiting : UPDATE_RESTART_SHEET.stateWorking(c.after ?? 'stops'));
 
 /** ticket 1604: the detached jobs and agents a restart will not stop, from the host's one running list. A host that cannot say gives none. */
 export async function keepsRunning(client: Pick<HostClient, 'call'>): Promise<string[]> {
   try { const l = await client.call('running.list', {}); return l && Array.isArray(l.items) ? keepsRunningLabels(l.items) : []; } catch { return []; }
-}
-
-/** ticket 1597: "Carry on after a restart" as the host holds it: on unless the person turned it off (an explicit Off stays Off; no answer reads as the default, On). */
-export async function carryOnSetting(client: Pick<HostClient, 'call'>): Promise<boolean> {
-  try { const h = await client.call('settings.get', {}); return h?.autoContinueInterrupted !== false; } catch { return true; }
 }
