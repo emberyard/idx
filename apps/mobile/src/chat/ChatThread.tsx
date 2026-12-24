@@ -6,7 +6,7 @@ import { PHONE_WORK } from '@idx/protocol/config-phone-work';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import type { ChatResult, Message, Permission } from '@idx/protocol/schemas';
 import type { ChatLoad } from '../chatLoad';
-import { draftOf, setDraft } from '../drafts';
+import { addToDraft } from '../drafts';
 import { sendMessage, useOutgoing } from '../sender';
 import { useApp } from '../store';
 import { HIT, MAX_SCALE, SPACE, TYPE, useTheme } from '../theme';
@@ -15,6 +15,7 @@ import { EmptyState, Loader, Skeleton, TextButton } from '../kit';
 import { echoesStopError, INTERRUPT } from '@idx/protocol/config';
 import { failReason, s } from '../ui';
 import { Approval } from './Approval';
+import { ATTACH, heldCount, keepRemoved, putBack, setHeldNotice } from './attach';
 import { OutgoingRow, PausedCtx, QueuedRows, RunFailed, ThreadRow, useLater, type PausedActions } from './ChatRows';
 import { JumpNew } from './JumpNew';
 import { Verdict } from './Verdict';
@@ -47,12 +48,6 @@ const ASK_SHARE_TYPING = 0.14;
  * joined). Not a scroll: one that crosses with the older rows joining would leave him at the start of the chat.
  */
 const ASK_TOP = SPACE.lg + SPACE.xs;
-
-/** Text put into the message box after what is there. */
-export function addToDraft(id: string, text: string): void {
-  const cur = draftOf(id);
-  setDraft(id, cur.trim() ? `${cur.trimEnd()}\n${text}` : text);
-}
 
 /**
  * Ticket 1899: the chat as the thread draws it. A new message, a request or the first load shows at once; text that is still being written shows at
@@ -100,7 +95,7 @@ export interface ChatThreadProps {
   /** The page stands still: older rows may be drawn now. */ settled: boolean;
   /** Drawn over the end of the thread (a short note). */ over?: ReactNode;
   onError: (raw: string | null) => void;
-  /** Edit of a message that did not go: its words and pictures go back to the message box. */ onEditOutgoing: (m: OutgoingMessage) => void;
+  /** There is no message box now (the agent is off or not installed): Edit is not offered, the message stays. */ boxless?: boolean | undefined;
 }
 
 /**
@@ -108,7 +103,7 @@ export interface ChatThreadProps {
  * there); a finished result opens at his request, with the verdict card and the start of the answer under it (ticket 1904). It follows new
  * text only while the reader is at the end, asks for older messages before the top is reached, and draws only the rows that changed.
  */
-export const ChatThread = memo(function ChatThread({ id, at, conn, load, online, working, stopping, failed, retrying, onRetry, onAskFix, onStop, first, more, keyboardUp, result, resultRead, asResult, settled, over, onError, onEditOutgoing }: ChatThreadProps) {
+export const ChatThread = memo(function ChatThread({ id, at, conn, load, online, working, stopping, failed, retrying, onRetry, onAskFix, onStop, first, more, keyboardUp, result, resultRead, asResult, settled, over, onError, boxless }: ChatThreadProps) {
   const { c } = useTheme();
   const chat = usePacedChat(id);
   const outgoing = useOutgoing(id);
@@ -406,6 +401,10 @@ export const ChatThread = memo(function ChatThread({ id, at, conn, load, online,
   const dropBusy = useRef(false);
   const messagesNow = useRef(messages);
   messagesNow.current = messages;
+  const itemsNow = useRef(items);
+  itemsNow.current = items;
+  const mineNow = useRef(mine);
+  mineNow.current = mine;
   const drop = useCallback(async (messageId: string): Promise<boolean> => {
     if (dropBusy.current) return false;
     dropBusy.current = true;
@@ -426,7 +425,11 @@ export const ChatThread = memo(function ChatThread({ id, at, conn, load, online,
     }
   }, [conn, id, onError]);
   const edit = useCallback((item: UserItem) => { void drop(item.key).then((ok) => { if (ok) addToDraft(id, item.text); }); }, [drop, id]);
-  const remove = useCallback((key: string) => { void drop(key); }, [drop]);
+  // Ticket 1970: a removed message's words go to the box, as an edited one's do.
+  const remove = useCallback((key: string) => {
+    const item = itemsNow.current.find((x): x is UserItem => x.kind === 'user' && x.key === key);
+    void drop(key).then((ok) => { if (ok && item) putBack(id, { text: item.text }); });
+  }, [drop, id]);
   // Ticket 1920: a current Mac sends the pictures it holds itself; an older one would send the words without them.
   const pictureResume = useApp((x) => x.compat !== null && has(x.compat, 'paused.pictures'));
   const withPictures = useRef(pictureResume);
@@ -470,15 +473,21 @@ export const ChatThread = memo(function ChatThread({ id, at, conn, load, online,
   const { retry, remove: takeBack } = outgoing;
   const worked = useMemo(() => failed && runDidWork(raw), [failed, raw]);
   const carryOn = useCallback(() => { const r = sendMessage(id, { text: INTERRUPT.continuePrompt }); onError(r.ok ? null : r.message || null); }, [id, onError]);
-  const onEditMine = useCallback((clientId: string) => { const m = takeBack(clientId); if (m) onEditOutgoing(m); }, [takeBack, onEditOutgoing]);
-  const onRemoveMine = useCallback((clientId: string) => { takeBack(clientId); }, [takeBack]);
+  const onEditMine = useCallback((clientId: string) => {
+    // Ticket 1970: the box must have room for every picture, or the message stays where it is.
+    const waits = mineNow.current.find((x) => x.clientId === clientId);
+    if (waits && heldCount(id) + waits.pictures.length > ATTACH.max) { setHeldNotice(id, ATTACH.copy.tooMany(ATTACH.max)); return; }
+    const m = takeBack(clientId);
+    if (m) putBack(id, m);
+  }, [takeBack, id]);
+  const onRemoveMine = useCallback((clientId: string) => { const m = takeBack(clientId); if (m) keepRemoved(id, m); }, [takeBack, id]);
 
   // A message sent to a resting chat stands above the ones that wait; one sent while the agent works stands under them.
   const work = useRef({ on: working, at: 0 });
   if (work.current.on !== working) work.current = { on: working, at: Date.now() };
   const above = working ? mine.filter((m) => m.at < work.current.at) : mine;
   const below = working ? mine.filter((m) => m.at >= work.current.at) : [];
-  const bubble = (m: OutgoingMessage) => <OutgoingRow key={m.clientId} m={m} online={online} onRetry={retry} onEdit={onEditMine} onRemove={onRemoveMine} />;
+  const bubble = (m: OutgoingMessage) => <OutgoingRow key={m.clientId} m={m} online={online} onRetry={retry} onEdit={boxless ? undefined : onEditMine} onRemove={onRemoveMine} />;
 
   const { ref: cardRef, onLayout: cardLaid } = useCardGap();
   const footer = (

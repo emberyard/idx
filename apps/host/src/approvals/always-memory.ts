@@ -32,11 +32,14 @@ export function moreThanAnEdit(tool: string, input: unknown): boolean {
     || ['patch', 'patchText', 'patch_text', 'diff', 'input'].some((k) => typeof raw[k] === 'string' && PATCH_REMOVES.test(raw[k]));
 }
 
+/** What a CLI shows when it names no command (Cursor puts the step's title there): it would cover every later unnamed one. */
+const NO_COMMAND = /^\W*(shell|bash|sh|run|terminal|execute|command|tool)\W*$/i;
+
 /** null = nothing to remember: a shell request that names no command would otherwise cover every later one. */
 function kept(p: AlwaysAsk): Kept | null {
   const c = fields(p.input).command;
   const command = typeof c === 'string' && c !== '' ? c : null;
-  if (p.tool === 'Bash' && command === null) return null;
+  if (p.tool === 'Bash' && (command === null || NO_COMMAND.test(command))) return null;
   if (p.tool === APPROVALS.planTool) return null;
   return { tool: p.tool, command: p.tool === 'Bash' ? command : null, ...(p.title === undefined ? {} : { title: p.title }) };
 }

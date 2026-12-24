@@ -1,5 +1,4 @@
 import { useSectionIndex } from './sections';
-import { useCalmScreen } from '../store/calmScreen';
 import { useWaitingChats } from '../store/useWaiting';
 import { hintSwitch } from '../keys/hints';
 import { ALL_CHATS, CHAT_LIST, GLOSSARY, keysFor, LISTS, RENDERER, SIDEBAR_COLUMN, STATUS_HINTS } from '#config';
@@ -192,7 +191,6 @@ export function ChatsList({ labelled = false, fill = false, section = false }: {
   const [pages, setPages] = useState(0);
   const cap = fill ? CHAT_LIST.chatsSide.firstPage + pages * CHAT_LIST.chatsSide.pageSize : section ? chatsShown : perProjectCap;
   const [extra, setExtra] = useState(0);
-  const [olderOpen, setOlderOpen] = useState(false);
   const parkedIds = usePrefs((p) => p.parked);
   const snoozeIds = useIdx((s) => s.snoozes);
   // ticket 298: the quick chats you moved come first (Manual), then the rest. ticket 617: newest-created first (Recent = newest activity, opt-in).
@@ -329,7 +327,7 @@ export function ChatsList({ labelled = false, fill = false, section = false }: {
           </ul>
         ) : null}
         {open ? (
-          <ChatListTail projectId={null} listed={shown.length} total={rows.length} moreCount={moreCount} older={older} extra={extra} setExtra={setExtra} olderOpen={olderOpen} setOlderOpen={setOlderOpen} cap={cap} idle={idleCount} snoozed={snoozedRows} snoozedId={(r) => r.session?.id ?? r.project.id}
+          <ChatListTail projectId={null} listed={shown.length} older={older} idle={idleCount} snoozed={snoozedRows} snoozedId={(r) => r.session?.id ?? r.project.id}
             renderRow={(row) => <ul key={row.project.id} aria-label={GLOSSARY.chats} className="flex flex-col gap-px">
               <ChatRowView row={row} now={now} active={row.project.id === activeId} duplicate={(titleCount.get(chatTitle(row)) ?? 0) > 1} onOpen={() => void actions.openChat(row.project.id, row.session?.id)} />
             </ul>} />

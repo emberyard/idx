@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { setCalmForTest } from '../store/calmScreen';
 import { makeProfile, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { SessionRow } from './SessionRow';
@@ -14,18 +13,11 @@ const row = () => {
   return document.querySelector<HTMLElement>('[data-chat-row="s1"]')!;
 };
 
-describe('the chat row with Calmer screen', () => {
-  it('On: one slot, the agent mark stays, a failed chat keeps its age', () => {
-    setCalmForTest(true);
+describe('the chat row', () => {
+  it('one slot, the agent mark stays, a failed chat keeps its age', () => {
     const r = row();
     expect(r.querySelector('[data-one-slot]')).not.toBeNull();
     expect(r.querySelector('[data-agent-slot]')).not.toBeNull();
     expect(r.querySelector('[data-failed-age]')?.textContent).toMatch(/^[0-9]+h$/);
-  });
-  it('Off: the two columns as before', () => {
-    setCalmForTest(false);
-    const r = row();
-    expect(r.querySelector('[data-one-slot]')).toBeNull();
-    expect(r.querySelector('[data-failed-age]')).toBeNull();
   });
 });

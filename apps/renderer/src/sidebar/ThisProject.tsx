@@ -118,7 +118,7 @@ export function ThisProject({ projectId, header = true }: { projectId: string; h
         <TryRows projectId={projectId} nested={tree} />
         {pinnedIds.map(row(pinnedGroup))}
         {chats.length === 0 ? null : order.map(row(undefined))}
-        <ChatListTail projectId={projectId} listed={pinnedIds.length + order.length} total={chats.length} moreCount={sections.more.length} older={sections.parked} snoozed={sections.snoozed} idle={sections.idle.length} extra={list.extra} setExtra={list.setExtra} olderOpen={list.olderOpen} setOlderOpen={list.setOlderOpen} cap={list.cap} nested={tree}
+        <ChatListTail projectId={projectId} listed={pinnedIds.length + order.length} older={sections.parked} snoozed={sections.snoozed} idle={sections.idle.length} nested={tree}
           renderRow={(x) => <SessionRow key={x.id} session={x} now={now} nested={tree} active={activeSession === x.id} onSelect={() => { if (activeSession !== x.id) hintSwitch('chat'); void actions.openChat(projectId, x.id); }} />} />
         {/* ticket 716: chats for this folder started outside the app (Labs: Chats started elsewhere). */}
         <StartedElsewhereRow projectId={projectId} nested={tree} />

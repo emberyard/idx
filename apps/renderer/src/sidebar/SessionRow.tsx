@@ -1,5 +1,4 @@
-import { useCalmScreen } from '../store/calmScreen';
-import { ACTION_COPY, CHAT_LINK, chatReferenceText, CHAT_IDENTITY, CHAT_LABELS, CHAT_STOP, type ChatActionId, LAYOUT, LISTS, MOTION_RULES, PINNED_MARK, RESTART_RESUME, SIDEBAR_COLUMN, SMART_TITLES, resolveAboutChars, STATUS_HINTS } from '#config';
+import { ACTION_COPY, CHAT_LINK, chatReferenceText, CHAT_IDENTITY, CHAT_LABELS, CHAT_STOP, type ChatActionId, LAYOUT, LISTS, PINNED_MARK, RESTART_RESUME, SMART_TITLES, resolveAboutChars, STATUS_HINTS } from '#config';
 import { useLimitTip } from '../accounts/limit';
 import { resumeCommand } from '../lib/resumeCommand';
 import { preload } from '../host/preload';
@@ -37,7 +36,6 @@ import { distinctPreview, limitLine, modeBadge, modeHoverLabel, previewLine, row
 import { Age, AgentSlot, LEADING, RestAge, RowMark, rowMarkKind, rowWhenLine, STATE_WORD } from './marks';
 import { RowEnd } from './RowEnd';
 import { FILE_OVER, useRowFileDrop } from './rowFileDrop';
-import { reasonOfGlyph } from './nextUp';
 import { useNeedsYouWaiting } from '../store/attention';
 import { itemShown } from './layout';
 import { useMediaQuery } from '../lib/useMediaQuery';
@@ -57,7 +55,6 @@ import { setSmartTag, useSmartTag } from './smartTag';
 import { useChatAttention } from '../store/attention';
 import { glyphOfRisk, worstRisk } from '../chat/risk';
 import { aboutLine, labelsMeta, withoutInnerCutMark } from './aboutLine';
-import { useSimpler } from '../store/labs';
 import { ICON_SLOT, ROW_NESTED, ROW_NESTED_PAD, ROW_UNDER } from './geometry';
 import { sectionMenuEntry } from './sections';
 import { displayedChatTitle } from './displayedTitle';
@@ -122,10 +119,7 @@ export function SessionRow({ session, active: activeIn, slim = false, nested = f
   const turn = useTurn(session.id, now);
   // ticket 599: what the chat is about, cut from the first and latest message you wrote (rules only). Off in Settings = the row as before.
   // ticket 737 (Simpler layout): ONE line under the title (what the chat did, else what you asked), one switch (`prefs.rowLine`); the title stays the title.
-  const simpler = useSimpler();
-  const rowLineOn = usePrefs((p) => p.rowLine !== false);
-  const legacyAboutOn = usePrefs((p) => p.chatAboutLine !== false);
-  const aboutOn = simpler ? rowLineOn : legacyAboutOn;
+  const aboutOn = usePrefs((p) => p.rowLine !== false);
   const aboutChars = usePrefs((p) => resolveAboutChars(p.chatAboutChars));
   // ticket 617: row details (Settings ▸ General ▸ Sidebar).
   const showModel = usePrefs((p) => p.showRowModel !== false);
@@ -185,8 +179,6 @@ export function SessionRow({ session, active: activeIn, slim = false, nested = f
   const workerDot = workers.length > 0 && !nestFold.open ? nestDot(workers.map((w) => w.status)) : null;
   const rowMark = workerDot === 'needs' ? 'needs' : ownMark ?? (workerDot === 'failed' ? 'failed' : null);
   const markLabel = workerDot !== null && rowMark !== ownMark ? (workerDot === 'needs' ? LEAD.needsYouTitle : LEAD.failedTitle) : glyph.label;
-  // ticket 1748: a waiting or failed chat says why at its right edge (Approve, Question, Plan, Failed) in the place the time takes; the amber or red edge and the shape back it up.
-  const reason = useIdx((s) => (ownMark === 'needs' || ownMark === 'failed' ? reasonOfGlyph(markKind, s.permissions[session.id]) : null));
   const stateWord = STATE_WORD[markKind]?.word ?? '';
   const droppable = false; // ticket 1183: the state word is not drawn on a row (the glyph says it); nothing to drop
   // ticket 1183: the PR number and a quiet mode badge yield after the word: a title is never covered by chips (branch and PR are in the hover text and the chat header).
@@ -202,8 +194,6 @@ export function SessionRow({ session, active: activeIn, slim = false, nested = f
   // ticket 1757: R1 holds the time (the work behind the chat takes its place); a waiting chat counts from when it began to wait.
   const ageAt = attn.state === 'needs_you' && attn.since !== null ? attn.since : activityAt(session);
   const r1 = slim ? null : behind ? <BehindMark sessionId={session.id} /> : ageOn ? <RestAge at={ageAt} now={now} /> : null;
-  // ticket 1877: titles first. One slot at the right (state, else pinned, else what runs behind it, else the age). The agent mark stays on every row.
-  const calm = useCalmScreen();
   const popOut = () => (poppedViewId ? void preload().views.focus(poppedViewId) : void actions.popOut(popOutSpecOf(session)));
   // The title is the stored name; the about line always goes beneath it.
   const fullName = sessionLabel(session);
@@ -267,19 +257,13 @@ export function SessionRow({ session, active: activeIn, slim = false, nested = f
               {slim || !turn || !turn.flagged ? null : <span data-row-turn className="hidden min-w-0 @3xs:flex shrink-[4] justify-end"><TurnTag info={turn} variant="row" now={now} /></span>}
               {!slim && yieldLevel < 2 ? <span data-row-chip className={'inline-flex'}><PrMeta sessionId={session.id} /></span> : null}
             </span>
-            {calm ? <span data-one-slot className="inline-flex shrink-0 items-center gap-1">
+            <span data-one-slot className="inline-flex shrink-0 items-center gap-1">
               {/* A failed chat keeps its age: when it failed is the next thing asked. Its mark stands before the time, so every time ends on one edge. */}
               <RowEnd r1Replaced dropEmptyR2 {...(rowMark === 'failed' && !slim ? {
                 r2: <span data-row-mark className="inline-flex"><RowMark kind={rowMark} label={markLabel} quiet={quietMark} /></span>, r1: <span data-failed-age><RestAge at={ageAt} now={now} /></span>,
               } : { r1: rowMark ? (
                 <span data-row-mark className="inline-flex"><RowMark kind={rowMark} label={markLabel} quiet={quietMark} /></span>
-              ) : session.pinned && !behind ? <Pin role="img" aria-label={PINNED_MARK.label} className="size-icon-status" /> : r1 })} /></span> : <span className="inline-flex shrink-0"><RowEnd r1Replaced dropEmptyR2
-              r2={rowMark ? (
-                <span data-row-mark data-nest-dot={workerDot ?? undefined} className="inline-flex">
-                  <RowMark kind={rowMark} label={markLabel} quiet={quietMark} {...(reason && !quietMark ? { reason } : {})} {...(quietMark ? { title: MOTION_RULES.quietTitle } : reason ? { title: SIDEBAR_COLUMN.nextUp.reason[reason] } : {})} />
-                </span>
-              ) : session.pinned ? <Tooltip bare label={PINNED_MARK.label}><span data-testid="row-pinned-mark" data-row-pinned role="img" aria-label={PINNED_MARK.label} className="inline-flex shrink-0 text-sidebar-subtle-foreground"><Pin aria-hidden className="size-icon-status" /></span></Tooltip> : null}
-              r1={r1} /></span>}
+              ) : session.pinned && !behind ? <Pin role="img" aria-label={PINNED_MARK.label} className="size-icon-status" /> : r1 })} /></span>
           </span>
         }
         controlProps={{

@@ -7,7 +7,7 @@ import { renderWithIdx } from '../test/render';
 import { usedModelEntries } from './usedModels';
 import { Transcript } from './Transcript';
 import { buildTimeline } from './timeline';
-import { modelsUsed, usageBriefLine, type Usage } from './usage';
+import { modelsUsed, type Usage } from './usage';
 beforeEach(() => usePrefs.getState().update({ showTurnUsage: true }));
 afterEach(() => usePrefs.getState().update({ showTurnUsage: false }));
 
@@ -52,9 +52,6 @@ describe('ticket 187: a footer on every reply', () => {
   it('a turn read back from a terminal has no usage: no footer, never a wrong model', () => {
     renderWithIdx(<Transcript sessionId="s1" />, state([prompt(1), ...reply(1, [textPart('from the terminal')])]));
     expect(screen.queryByTestId('answer-usage')).toBeNull();
-  });
-  it('brief line keeps the cost for a metered account', () => {
-    expect(usageBriefLine(usage({ costUsd: 0.02, totalCostUsd: 0.02 }), { metered: true })).toBe('35 out · 2s · ≈ $0.02');
   });
 });
 

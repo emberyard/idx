@@ -39,7 +39,7 @@ export function useChatLinks(sessionId: string | null): { ticket: ChatTicket | n
     return () => { alive = false; };
   }, [client, sessionId, allowed, ticket, status]);
   // ticket 1166: the pull request and its checks come from the host's `pr` event (the host polls `gh`); this reads once on open and once when the turn ends.
-  const { pr, checks } = usePr(sessionId, { ask: allowed, turn: status === 'working' });
+  const { pr, checks } = usePr(sessionId, { ask: allowed });
   return { ticket, pr: allowed ? pr : null, checks };
 }
 

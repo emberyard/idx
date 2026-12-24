@@ -26,7 +26,7 @@ export function ReplyPin({ p, sessionId }: { p: Permission; sessionId: string })
   }
   const ctx = contextOf(p);
   const risk = riskFor(p, ctx);
-  const command = (p.description ?? requestDetail(p.input) ?? title).split('\n')[0] ?? title;
+  const command = (requestDetail(p.input) ?? p.description ?? title).split('\n')[0] ?? title;
   return (
     <div className="reply-pin" data-testid="reply-pin" data-kind="tool">
       <p className="reply-pin-line"><RiskPill risk={risk} /><code className="reply-pin-command" data-testid="reply-pin-command" dir="ltr">{command}</code></p>

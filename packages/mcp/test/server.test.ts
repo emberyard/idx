@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { CLI_BRIDGE, PROTOCOL_VERSION } from '@idx/protocol/config';
+import { SCOPED_REFUSED_TOOLS } from '@idx/protocol/config-control';
 import { CONTROL_TOOLS } from '@idx/protocol/control-tools';
 import { TOOLBOX_COMPAT } from '@idx/protocol/config-toolbox-compat';
 import { startRpcServer } from '@idx/protocol/rpc/server';
@@ -46,7 +47,7 @@ describe('IDX-932 CLI server (fake transport)', () => {
   it('offers exactly the catalogue, in order, with title, help, a strict input schema and honest hints', async () => {
     const c = await connect(async () => ({ ok: true, data: {} }));
     const tools = (await c.listTools()).tools;
-    expect(tools.map((t) => t.name)).toEqual(CONTROL_TOOLS.map((t) => t.name));
+    expect(tools.map((t) => t.name)).toEqual(CONTROL_TOOLS.map((t) => t.name).filter((n) => !SCOPED_REFUSED_TOOLS.includes(n)));
     for (const t of tools) {
       const def = CONTROL_TOOLS.find((x) => x.name === t.name)!;
       expect(t.description).toBe(def.help);
@@ -59,7 +60,7 @@ describe('IDX-932 CLI server (fake transport)', () => {
     }
   });
 
-  it.each(CONTROL_TOOLS.map((t) => [t.name]))('%s forwards its arguments to the app and returns structured content and text', async (tool) => {
+  it.each(CONTROL_TOOLS.filter((t) => !SCOPED_REFUSED_TOOLS.includes(t.name)).map((t) => [t.name]))('%s forwards its arguments to the app and returns structured content and text', async (tool) => {
     const calls: Calls = [];
     const c = await connect(async (t, a) => { calls.push({ tool: t, args: a }); return { ok: true, data: { answered: t } }; });
     const args = MIN[tool] ?? {};

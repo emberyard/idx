@@ -1,7 +1,7 @@
 import { chatClockLabel, chatClockShort, chatWallMs, measuredDuration, measuredTitle, openTurnStartedAt } from '@idx/protocol/measured';
 import { useEffect, useState } from 'react';
 import { MODELS, RENDERER, TIME_LEDGER, TURN_ACTUALS } from '#config';
-import type { ChatMeasured, Message, TimeSessionTotals } from '../host/rpc';
+import type { ChatMeasured, Message, TimeSessionTotals, HostClient } from '../host/rpc';
 import { cn } from '../lib/cn';
 import { Tooltip } from '../ui';
 import { useNow } from '../lib/useNow';
@@ -18,6 +18,22 @@ export function lastSummaryId(messages: readonly Message[] | undefined): string 
     if (m.role === 'system' && m.parts.some((p) => p.type === 'worked' || p.type === 'usage')) return m.id;
   }
   return '';
+}
+
+const asking = new WeakMap<HostClient, Map<string, Promise<ChatMeasured>>>();
+/** The header and the chip ask in the same moment about the same finished turn: one request answers both. Nothing is kept after it. */
+export function readMeasured(client: HostClient, sessionId: string, turnKey: string): Promise<ChatMeasured> {
+  let open = asking.get(client);
+  if (!open) asking.set(client, (open = new Map()));
+  const key = `${sessionId}\n${turnKey}`;
+  let p = open.get(key);
+  if (!p) {
+    p = client.call('session.measured', { sessionId });
+    open.set(key, p);
+    const done = () => { open.delete(key); };
+    p.then(done, done);
+  }
+  return p;
 }
 
 /**
@@ -42,7 +58,7 @@ export function MeasuredChip({ sessionId, className, withSteps = false }: { sess
   useEffect(() => {
     if (turnKey === '') { setM(null); return; }
     let live = true;
-    client.call('session.measured', { sessionId }).then((r) => { if (live) setM(r); }, () => undefined);
+    readMeasured(client, sessionId, turnKey).then((r) => { if (live) setM(r); }, () => undefined);
     return () => { live = false; };
   }, [client, sessionId, turnKey, sync]);
   // ticket 732: one quiet line from the time ledger in the hover text, read when the pointer arrives (never on a timer).

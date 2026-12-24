@@ -180,7 +180,7 @@ export function QueuedRows({ items, kind, off, onNow, onEdit, onRemove }: { item
  * longer; its wait while the Mac is away; and a send the Mac refused with its reason, Retry and Edit. A waiting one whose try was cut (`triedAt`)
  * may be on the Mac already: it can be removed, with that said, but not edited. A held one (ticket 1920) has Send, Edit and Remove.
  */
-export const OutgoingRow = memo(function OutgoingRow({ m, online, onRetry, onEdit, onRemove }: { m: OutgoingMessage; online: boolean; onRetry: (id: string) => void; onEdit: (id: string) => void; onRemove: (id: string) => void }) {
+export const OutgoingRow = memo(function OutgoingRow({ m, online, onRetry, onEdit, onRemove }: { m: OutgoingMessage; online: boolean; onRetry: (id: string) => void; /** Absent: there is no box to edit in. */ onEdit?: ((id: string) => void) | undefined; onRemove: (id: string) => void }) {
   const { c } = useTheme();
   const slow = useLater(m.state === 'sending' || m.state === 'queued', PHONE_CHAT.sendingAfterMs);
   const ours = m.triedAt === undefined && m.takenAt === undefined;
@@ -195,7 +195,7 @@ export const OutgoingRow = memo(function OutgoingRow({ m, online, onRetry, onEdi
           <View style={st.actions}>
             <T style={[TYPE.meta, { color: c['danger-text'] }]}>{W.notSent}</T>
             <TextButton inline label={m.held ? PHONE_CONNECTION.sending.copy.send : W.retry} onPress={() => onRetry(m.clientId)} testID="outgoing-retry" />
-            <TextButton inline label={W.edit} onPress={() => onEdit(m.clientId)} testID="outgoing-edit" />
+            {onEdit ? <TextButton inline label={W.edit} onPress={() => onEdit(m.clientId)} testID="outgoing-edit" /> : null}
             <TextButton inline label={W.remove} onPress={() => onRemove(m.clientId)} testID="outgoing-remove" />
           </View>
           {m.error ? <T style={[TYPE.meta, st.reason, { color: c['ink-2'] }]} testID="outgoing-reason">{rpcReason(m.error).text}</T> : null}
@@ -204,7 +204,7 @@ export const OutgoingRow = memo(function OutgoingRow({ m, online, onRetry, onEdi
         : slow ? (
           <View style={st.actions} testID="outgoing-waiting">
             <T style={[TYPE.meta, { color: c['ink-3'] }]}>{W.waiting}</T>
-            {ours ? <TextButton inline label={W.edit} onPress={() => onEdit(m.clientId)} testID="outgoing-edit" /> : null}
+            {ours && onEdit ? <TextButton inline label={W.edit} onPress={() => onEdit(m.clientId)} testID="outgoing-edit" /> : null}
             <TextButton inline label={W.remove} onPress={() => onRemove(m.clientId)} testID="outgoing-remove" />
             {ours ? null : <T style={[TYPE.meta, st.reason, { color: c['ink-3'] }]}>{PHONE_CONNECTION.sending.copy.mayBeOnMac}</T>}
           </View>

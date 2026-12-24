@@ -31,7 +31,6 @@ import { FixRequestText, isFixRequest } from '../ship/FixRequest';
 import { AgentNoteLine, ReviewCommentsBubble } from '../review/ReviewBubbles';
 import { EditPrompt } from './EditPrompt';
 import { hasTyped, typedId } from '../store/typedDrafts';
-import { SummaryRow } from './TurnSummaryCard';
 import { LazyMarkdown as Markdown } from './LazyMarkdown';
 import { ShellRunRow } from './ShellRunRow';
 import { UnactedRow } from './UnactedRow';
@@ -368,7 +367,7 @@ function Row({ item, sessionId, latest, actionsInFlow, enter: enterProp }: RowPr
     case 'shown':
       return <ShownLine shown={item.shown} sessionId={sessionId} />;
     case 'summary':
-      return <SummaryRow id={item.id} summary={item.summary} />;
+      return null; // the end-of-turn summary is not drawn
     case 'agent':
       // Sub-agents are drawn as the one block of their reply (Transcript groups them); the live line still reads these items.
       return null;

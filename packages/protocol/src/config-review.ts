@@ -326,6 +326,8 @@ export const REVIEW = {
     pollMs: 10_000,
     /** Pending checks on every pull request that is not the one visible, focused chat. 3 minutes keeps 19 of these, plus one fast poll, under 1,500 `gh` calls an hour. */
     idlePollMs: 180_000,
+    /** ticket 1967: a chat being opened reads its pull request again once the last read is older than this. */
+    freshMs: 60_000,
     /** Stop polling this long after the last push. */
     stopAfterMs: 6 * 60 * 60_000,
     /** At most this many PRs polled at once (oldest-pushed dropped first). */
