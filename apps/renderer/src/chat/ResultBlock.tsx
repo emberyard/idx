@@ -1,7 +1,6 @@
 import { CHANGED_FILES, SNAPSHOTS } from '#config';
 import { CALM_SCREEN } from '@idx/protocol/config-calm-screen';
 import { REVIEW } from '@idx/protocol/config-review';
-import type { TurnChecks } from '@idx/protocol/spoken';
 import { Fragment, type KeyboardEvent, memo, useEffect, useRef, useState } from 'react';
 import { cn } from '../lib/cn';
 import { CheckGlyph } from '../ship/CheckGlyph';
@@ -15,7 +14,7 @@ import { Button, FoldChevron, toast, Tooltip, Truncate, useFold } from '../ui';
 import { ChangedRow, fileWasCommitted, type CardFile } from './ChangedRow';
 import { lastSummaryId } from './MeasuredChip';
 import { isInsideProject, projectRelative } from './paths';
-import type { Answer } from './timeline';
+import type { Answer, TurnChecks } from './timeline';
 import { useAnswerResult } from './VerdictRows';
 
 const C = CALM_SCREEN.copy;
