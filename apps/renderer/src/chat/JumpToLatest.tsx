@@ -5,7 +5,9 @@ import { type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useSta
 import { Button } from '../ui';
 import { createPinWriter } from './pinWriter';
 
-const nearBottom = (el: HTMLElement) => el.scrollHeight - el.scrollTop - el.clientHeight <= RENDERER.followLatestPx;
+/** ticket 1975: the thread shows an old part of a long chat (it says so on its scroller): its end is not the chat's end. */
+const moreBelow = (el: HTMLElement) => el.dataset.moreBelow === '1';
+const nearBottom = (el: HTMLElement) => !moreBelow(el) && el.scrollHeight - el.scrollTop - el.clientHeight <= RENDERER.followLatestPx;
 
 /**
  * Keeps the transcript pinned to the newest output while the reader is at the bottom. Scrolling up
@@ -66,7 +68,7 @@ export function useFollowLatest(ref: RefObject<HTMLElement | null>, content: rea
       },
       now: () => performance.now(),
       // ticket 1690: the reader scrolled up while this pin waited: never pull them back down.
-      wanted: () => following.current,
+      wanted: () => following.current && !moreBelow(el),
       later: (fn, ms) => { const id = window.setTimeout(fn, ms); return () => window.clearTimeout(id); },
     }, RENDERER.pinQuietMs);
     return writer.current;
@@ -130,8 +132,9 @@ export function useFollowLatest(ref: RefObject<HTMLElement | null>, content: rea
       const mem = memRef.current;
       const key = keyRef.current;
       if (mem && typeof key === 'string' && restoreTo.current === null) {
-        mem.store.set(key, nearBottom(el) ? null : height - el.clientHeight - top);
+        mem.store.set(key, nearBottom(el) ? null : Math.max(1, height - el.clientHeight - top));
       }
+      if (moreBelow(el)) { following.current = false; setAtBottom(false); setUnseen(true); captureSoon(); return; }
       if (pulledByLayout) return;
       if (following.current && !scrolledUp) { pin(el); setAtBottom(true); setUnseen(false); return; }
       if (scrolledUp) { following.current = false; setAtBottom(false); captureSoon(); return; }
@@ -252,6 +255,8 @@ export function useFollowLatest(ref: RefObject<HTMLElement | null>, content: rea
   const jump = useCallback(() => {
     const el = ref.current;
     if (!el) return;
+    // ticket 1975: the newest rows first; the thread ends at the bottom itself once they are in.
+    if (moreBelow(el)) el.dispatchEvent(new CustomEvent(RENDERER.showLatestEvent));
     pinNow(el);
     following.current = true;
     setAtBottom(true);

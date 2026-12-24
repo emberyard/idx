@@ -26,7 +26,7 @@ import type { ChatSurface } from '../theme/prefs';
 import { useChatAwake } from './chatAwake';
 import { useChatTerminalTab } from './ChatTerminal';
 import { terminalCopyEntries, useOptionalTerminalRegistry } from '../terminal';
-import { copySessionMarkdown, sessionCopyEntries, useSessionCopyPrefs } from './copySession';
+import { assistantName, copySessionMarkdown, sessionCopyEntries, useSessionCopyPrefs } from './copySession';
 import { buildChatActions, chatFacts } from './chatActions';
 import { useChatActionOps } from './useChatActionOps';
 import { useIsAntigravityChat } from '../antigravity/AntigravityChat';
@@ -258,7 +258,7 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
   const live = useIdx((s) => (sessionId ? s.live[sessionId] === true : false));
   const nothingSaid = useIdx((s) => (sessionId ? (s.messages[sessionId]?.length ?? 0) === 0 : false)); // ticket 375
   const widthEntries = useChatWidthEntries(); // ticket 231
-  const detail = useDetailLevelEntries(sessionId); // ticket 247
+  const detail = useDetailLevelEntries(sessionId, menuOpen); // ticket 247
   const phone = useIdx((s) => (sessionId ? s.phone[sessionId] : undefined));
   const chatAwake = useChatAwake(sessionId ?? null);
   // ticket 278: phone access needs a subscription login; on an account without one it is greyed with the reason (never hidden).
@@ -358,7 +358,7 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
   const place = (embedded || inViewWindow) && project && !multi && !(isQuickChat(project) && (project.name === title || hasPlaceholderName(project))) ? project : undefined;
   // The view holds only the loaded pages; the copy fetches the rest so it is still the whole transcript.
   const copyTranscript = () => {
-    void fullHistory(client, store, sessionId).then((messages) => copyText(transcriptMarkdown(title, messages), 'Transcript'));
+    void fullHistory(client, store, sessionId).then((messages) => copyText(transcriptMarkdown(title, messages, assistantName(store.getState(), sessionId)), 'Transcript'));
   };
   const copyAnswer = () => { const md = lastAnswerMarkdown(store.getState().messages[sessionId] ?? []); if (md) void copyText(md, 'Answer'); };
   const cli = chatCli(session.kind, agyChat);

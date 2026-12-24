@@ -1,49 +1,76 @@
 import { LONG_CHAT, RENDERER } from '#config';
-import { useEffect, useState, type RefObject } from 'react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
 import { cn } from '../lib/cn';
+import { useIdxStore } from '../store/context';
 
-/** ticket 802: one tick per prompt you sent. Click jumps there. The active tick is the prompt at the top edge. */
-export function PromptRail({ scroller }: { scroller: RefObject<HTMLElement | null> }) {
-  const [count, setCount] = useState(0);
+/** An even spread of at most `max` of `n` indexes, first and last kept. */
+export function tickIndexes(n: number, max: number): number[] {
+  if (n <= max) return Array.from({ length: n }, (_, i) => i);
+  return Array.from({ length: max }, (_, k) => Math.round((k * (n - 1)) / (max - 1)));
+}
+
+/**
+ * ticket 802: one tick per prompt you sent. Click jumps there. The active tick is the prompt at the top edge.
+ * ticket 1975: the ticks mean the whole loaded chat (the thread lists its prompts), not only the rows on screen.
+ */
+export function PromptRail({ scroller, sessionId }: { scroller: RefObject<HTMLElement | null>; sessionId: string }) {
+  const store = useIdxStore();
+  const [{ list, partial }, setPrompts] = useState<{ list: string; partial: boolean }>({ list: '', partial: false });
   const [active, setActive] = useState(0);
+  const ids = useRef<string[]>([]);
+  ids.current = list ? list.split(' ') : [];
   useEffect(() => {
     const el = scroller.current;
     if (!el) return undefined;
     const read = (): void => {
-      const rows = el.querySelectorAll<HTMLElement>('[data-user-row]');
-      const n = rows.length;
-      setCount((c) => (c === n ? c : n));
-      if (n === 0) return;
+      const log = el.querySelector('[data-prompts]');
+      const next = { list: log?.getAttribute('data-prompts') ?? '', partial: log?.hasAttribute('data-earlier') ?? false };
+      setPrompts((p) => (p.list === next.list && p.partial === next.partial ? p : next));
+      const all = next.list ? next.list.split(' ') : [];
+      if (all.length === 0) return;
       // Pinned to the latest row while a reply streams: the active tick is the last prompt. Do not measure every row.
-      if (el.scrollHeight - el.scrollTop - el.clientHeight < 4) { setActive(n - 1); return; }
+      if (el.dataset.moreBelow !== '1' && el.scrollHeight - el.scrollTop - el.clientHeight < 4) { setActive(all.length - 1); return; }
       const base = el.getBoundingClientRect().top;
-      let at = 0;
-      rows.forEach((row, i) => { if (row.getBoundingClientRect().top - base <= RENDERER.promptJumpMarginPx + 1) at = i; });
-      setActive((a) => (a === at ? a : at));
+      let above = -1;
+      let first = -1;
+      for (const row of el.querySelectorAll<HTMLElement>('[data-user-row]')) {
+        const i = all.indexOf(row.getAttribute('data-prompt-id') ?? '');
+        if (i < 0) continue;
+        if (first < 0) first = i;
+        if (row.getBoundingClientRect().top - base > RENDERER.promptJumpMarginPx + 1) break;
+        above = i;
+      }
+      setActive(above >= 0 ? above : Math.max(0, first - 1));
     };
     read();
     // A streamed token mutates text inside a row. Only a new prompt row (or the log arriving after this effect) changes the ticks.
     const rowChange = (n: Node): boolean => n instanceof Element && (n.getAttribute('role') === 'log' || n.hasAttribute('data-user-row') || !!n.querySelector('[role=log], [data-user-row]'));
     const mo = new MutationObserver((records) => {
-      if (records.some((r) => r.type === 'childList' && (rowChange(r.target) || [...r.addedNodes, ...r.removedNodes].some(rowChange)))) read();
+      if (records.some((r) => r.type === 'attributes' || (rowChange(r.target) || [...r.addedNodes, ...r.removedNodes].some(rowChange)))) read();
     });
-    mo.observe(el, { childList: true, subtree: true });
+    mo.observe(el, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-prompts', 'data-earlier'] });
     el.addEventListener('scroll', read, { passive: true });
     return () => { mo.disconnect(); el.removeEventListener('scroll', read); };
-  }, [scroller]);
+  }, [scroller, sessionId]);
+  const count = ids.current.length;
   if (count < LONG_CHAT.railMinPrompts) return null;
+  const ticks = tickIndexes(count, LONG_CHAT.railMaxTicks);
+  const on = ticks.findLast((i) => i <= active) ?? 0;
   return (
     <nav data-reveal="" data-testid="prompt-rail" aria-label={LONG_CHAT.railLabel} className="absolute bottom-16 right-1 top-8 layer-float flex w-6 flex-col items-center justify-between transition-quick">
-      {Array.from({ length: count }, (_, i) => (
-        <button key={i} type="button" data-prompt-tick={i} aria-current={i === active ? 'true' : undefined} aria-label={LONG_CHAT.promptTick(i + 1)}
+      {ticks.map((i) => (
+        <button key={i} type="button" data-prompt-tick={i} aria-current={i === on ? 'true' : undefined} aria-label={(partial ? LONG_CHAT.promptTickLoaded : LONG_CHAT.promptTick)(i + 1)}
           onClick={() => {
             const el = scroller.current;
-            const row = el?.querySelectorAll<HTMLElement>('[data-user-row]')[i];
-            if (!el || !row) return;
-            el.scrollTop += row.getBoundingClientRect().top - el.getBoundingClientRect().top - RENDERER.promptJumpMarginPx;
+            const id = ids.current[i];
+            if (!el || !id) return;
+            const row = [...el.querySelectorAll<HTMLElement>('[data-user-row]')].find((r) => r.getAttribute('data-prompt-id') === id);
+            if (row) { el.scrollTop += row.getBoundingClientRect().top - el.getBoundingClientRect().top - RENDERER.promptJumpMarginPx; return; }
+            // Not on screen: the thread mounts the part around it (the same jump a search hit makes).
+            store.setState((s) => ({ transcriptTarget: { sessionId, messageId: id, prompt: true, nonce: (s.transcriptTarget?.nonce ?? 0) + 1 } }));
           }}
           className="pointer-events-auto inline-flex size-6 shrink-0 items-center justify-center">
-          <span className={cn('size-1.5 rounded-full', i === active ? 'bg-foreground/80' : 'bg-muted-foreground/40')} />
+          <span className={cn('size-1.5 rounded-full', i === on ? 'bg-foreground/80' : 'bg-muted-foreground/40')} />
         </button>
       ))}
     </nav>

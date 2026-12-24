@@ -4747,6 +4747,8 @@ export const RENDERER = {
   pinQuietMs: 140,
   /** Ticket 356: a prompt jumped to sits this far under the top edge of the transcript; a prompt within this distance of the edge counts as the one you are at. */
   promptJumpMarginPx: 24,
+  /** ticket 1975: the Latest button on an old part of a long chat asks the thread for its newest rows. */
+  showLatestEvent: 'idx:show-latest',
   /** A window event (detail = the chat's session id) the composer fires when you send: that chat's transcript jumps to the bottom and follows again, like the CLI. */
   /** ticket 1877: asks the message box to show its permission mode chip (it is left out while the mode is the usual one). */
   showModeChipEvent: 'idx-show-mode-chip',
@@ -6528,6 +6530,10 @@ export const LONG_CHAT = {
   /** The thin marks beside a long transcript, one per prompt you sent. */
   railLabel: 'Your prompts',
   promptTick: (n: number): string => `Jump to prompt ${n}`,
+  /** ticket 1975: older pages of the chat are not read yet, so the count starts partway. */
+  promptTickLoaded: (n: number): string => `Jump to prompt ${n} of those loaded`,
+  /** ticket 1975: at most this many marks; a chat with more prompts shows an even spread, first and last kept. */
+  railMaxTicks: 24,
   /** The rail appears once a chat has at least this many of your prompts. */
   railMinPrompts: 2,
   /** Loading earlier rows starts once the scroller is within this many pixels of the top. */
@@ -6546,6 +6552,8 @@ export const LONG_CHAT = {
    */
   heldMaxRows: 300,
   showEarlier: 'Show earlier',
+  /** ticket 1975: under an old part of a long chat that was jumped to. */
+  showLater: 'Show later',
 } as const;
 
 /**
@@ -11478,6 +11486,8 @@ export const SEARCH = {
   find: {
     debounceMs: 200,
     older: (n: number, capped: boolean): string => `${n}${capped ? '+' : ''} earlier ${n === 1 && !capped ? 'message matches' : 'messages match'}`,
+    /** ticket 1975: an old part of the chat is on screen, so the matches off screen are before and after it. */
+    offScreen: (n: number, capped: boolean): string => `${n}${capped ? '+' : ''} ${n === 1 && !capped ? 'message off screen matches' : 'messages off screen match'}`,
     open: 'Show',
     none: 'No whole-word match in earlier messages. Earlier tool steps are not searched.',
     failed: 'Only what is on screen was searched.',

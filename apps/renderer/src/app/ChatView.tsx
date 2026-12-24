@@ -17,7 +17,7 @@ import { NextWaitingRow } from '../approval/NextWaitingRow';
 import { IdleLine } from '../chat/IdleLine';
 import { lastAnswerMarkdown, transcriptMarkdown } from '../chat/transcriptMarkdown';
 import { runLastShell } from '../chat/RunShell';
-import { copySessionMarkdown, useSessionCopyPrefs } from '../chat/copySession';
+import { assistantName, copySessionMarkdown, useSessionCopyPrefs } from '../chat/copySession';
 import { useShortcuts } from '../keys/shortcuts';
 import { cycleChatWidth, useChatWidthFrame, useReadingWidth } from '../lib/readingWidth';
 import { cycleChatDetailLevel, setAllFolds } from '../chat/detailLevel';
@@ -126,7 +126,7 @@ export function ChatView() {
     // ticket 541: ⌥⌘R runs the last shell block of the last answer (the block's own confirm still applies).
     'shell.runLast': () => { if (sessionId) runLastShell(projectId, lastAnswerMarkdown(messages)); },
     'session.copyTranscript': () => {
-      if (sessionId) void fullHistory(client, store, sessionId).then((all) => copyText(transcriptMarkdown(sessionTitle || 'Chat', all), 'Transcript'));
+      if (sessionId) void fullHistory(client, store, sessionId).then((all) => copyText(transcriptMarkdown(sessionTitle || 'Chat', all, assistantName(store.getState(), sessionId)), 'Transcript'));
     },
     // ticket 304: ⌥⌘O copies the whole session as Markdown (the menu offers the other choices).
     'session.copyMarkdown': () => {
@@ -270,7 +270,7 @@ export function ChatView() {
           {masterHere.master && !masterHere.draft && sessionId && projectId && !empty ? <ErrorBoundary label="Helper questions"><MasterWorkerAsks sessionId={sessionId} projectId={projectId} /></ErrorBoundary> : null}
           {!centred && follow.showJump ? <JumpToLatest onJump={follow.jump} count={follow.newCount} /> : null}
         </div>
-        {!centred && sessionId && !empty ? <PromptRail scroller={scroller} /> : null}
+        {!centred && sessionId && !empty ? <PromptRail scroller={scroller} sessionId={sessionId} /> : null}
       {!centred && sessionId ? <RewindPanel sessionId={sessionId} boundary={chatRoot} /> : null}
       {!centred && sessionId ? <LimitBanner sessionId={sessionId} /> : null}
       {/* The rewind panel floats; while it is open it has the slot, and what waits there is a line. */}

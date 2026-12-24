@@ -78,8 +78,8 @@ function RailHostEmpty() {
   const ref = useRef<HTMLDivElement>(null);
   return (
     <div>
-      <div ref={ref} data-transcript-scroller />
-      <PromptRail scroller={ref} />
+      <div ref={ref} data-transcript-scroller><div role="log" /></div>
+      <PromptRail scroller={ref} sessionId="s1" />
     </div>
   );
 }
@@ -89,9 +89,9 @@ function RailHost() {
   return (
     <div className="relative">
       <div ref={ref} data-transcript-scroller style={{ height: 40, overflow: 'auto' }}>
-        {Array.from({ length: 8 }, (_, i) => <div key={i} data-user-row>row {i}</div>)}
+        <div role="log" data-prompts="p0 p1 p2 p3 p4 p5 p6 p7">{Array.from({ length: 8 }, (_, i) => <div key={i} data-user-row data-prompt-id={`p${i}`}>row {i}</div>)}</div>
       </div>
-      <PromptRail scroller={ref} />
+      <PromptRail scroller={ref} sessionId="s1" />
     </div>
   );
 }
@@ -109,13 +109,8 @@ describe('IDX-802 prompt rail', () => {
     renderWithIdx(<RailHostEmpty />, { state: { activeProjectId: 'p1', projects: { p1: makeProject({ id: 'p1' }) } } });
     expect(screen.queryByTestId('prompt-rail')).toBeNull();
     act(() => {
-      const el = document.querySelector('[data-transcript-scroller]')!;
-      for (const text of ['one', 'two']) {
-        const row = document.createElement('div');
-        row.setAttribute('data-user-row', '');
-        row.textContent = text;
-        el.append(row);
-      }
+      // The thread lists its prompts on the log.
+      document.querySelector('[data-transcript-scroller] [role=log]')!.setAttribute('data-prompts', 'one two');
     });
     expect((await screen.findByTestId('prompt-rail')).querySelectorAll('[data-prompt-tick]')).toHaveLength(2);
   });

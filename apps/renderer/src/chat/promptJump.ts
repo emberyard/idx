@@ -21,7 +21,8 @@ export function jumpPrompt(scroller: HTMLElement, dir: -1 | 1): 'prompt' | 'top'
   if (at === null) {
     if (dir === -1) { scroller.scrollTop = 0; return 'top'; }
     scroller.scrollTop = scroller.scrollHeight;
-    return 'bottom';
+    // ticket 1975: on an old part of a long chat its end only asks for the next rows.
+    return scroller.dataset.moreBelow === '1' ? 'prompt' : 'bottom';
   }
   scroller.scrollTop += rows[at]!.getBoundingClientRect().top - base - RENDERER.promptJumpMarginPx;
   return 'prompt';
