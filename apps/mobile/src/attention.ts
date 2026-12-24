@@ -5,10 +5,10 @@ import { usePrs } from './ship';
 import { useApp } from './store';
 
 /**
- * Ticket 1375: what opening a chat clears. A New reply mark, and a failed run: it waits in Needs you until the person has opened that
- * chat, then drops back to Recent with its Failed mark (the same Dismiss the Mac does when the chat is opened there).
+ * Ticket 1375: what opening a chat clears: a failed run. It waits in Needs you until the person has opened that chat, then drops back to the list with its
+ * Failed mark. ticket 1904: a finished result keeps its mark until it is judged (Good, a message sent, Mark all): see `review.ts`.
  */
-export const SEEN_ON_OPEN: ReadonlySet<string> = new Set(['done', 'error']);
+export const SEEN_ON_OPEN: ReadonlySet<string> = new Set(['error']);
 /** The attention list without the items that opening `sessionId` clears. */
 export function afterOpen<A extends { sessionId: string; kind: string }>(attention: readonly A[], sessionId: string): A[] {
   return attention.filter((a) => a.sessionId !== sessionId || !SEEN_ON_OPEN.has(a.kind));

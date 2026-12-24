@@ -22,6 +22,7 @@ export const WORK_COLUMN = {
     nothing: 'Nothing to review',
     carryingOn: 'Carries on by itself in a moment',
     dismiss: 'Put this failure aside',
+    walk: 'Go through them one by one',
     clearAll: 'Mark all as reviewed',
     old: 'Use the old column (one line for what needs you)',
     peek: {

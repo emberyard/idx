@@ -14,17 +14,18 @@ export type Route =
   | { name: 'project'; id: string }
   | { name: 'new-chat'; projectId?: string }
   | { name: 'changes'; id: string; summaryId: string; /** The file to show first, opened. */ path?: string }
-  | { name: 'results' }
-  | { name: 'result'; id: string }
   | { name: 'usage' }
   | { name: 'settings' };
+/** ticket 1904: pages that are gone. Whoever still asks for one gets what took its place: the list, or the chat itself. */
+export type OldRoute = { name: 'results' } | { name: 'result'; id: string };
+const today = (r: Route | OldRoute): Route => (r.name === 'results' ? { name: 'inbox' } : r.name === 'result' ? { name: 'chat', id: r.id } : r);
 
 /** Where Back returns: the screen and the tab that were showing. */
 export interface Place { route: Route; tab: Tab }
 
-/** What the Inbox filter menu has picked. */
-export interface InboxFilter { projectId: string | null; kind: string | null }
-export const NO_FILTER: InboxFilter = { projectId: null, kind: null };
+/** What the Work screen's filter has picked: one agent, or all. */
+export interface InboxFilter { kind: string | null }
+export const NO_FILTER: InboxFilter = { kind: null };
 
 export interface AppState extends CoreState {
   /** `null` while the Keychain is read; `[]` = not paired (the pairing screen). */
@@ -65,7 +66,7 @@ export interface AppState extends CoreState {
   v2: boolean;
   /** No longer drawn (no tab bar). Kept so `go` and `back` keep their saved places. */
   tab: Tab;
-  /** The Inbox filter menu: one project and/or one CLI (null = all). Lives here so the navigation bar's menu and the list agree. */
+  /** The Work screen's filter: one CLI (null = all). Lives here so the navigation bar's menu and the list agree. */
   inboxFilter: InboxFilter;
   /** ticket 746: the oldest waiting request of each chat that needs you (its risk chip). A swipe never allows it. */
   waiting: Record<string, Permission>;
@@ -97,12 +98,14 @@ export function setNavDrivers(next: { go: ((route: Route) => boolean) | null; ba
 }
 
 /** Open a screen on top of the current one (Back returns here, on the same tab). */
-export const go = (route: Route): void => {
+export const go = (to: Route | OldRoute): void => {
+  const route = today(to);
   if (goDriver?.(route)) return;
   useApp.setState((s) => ({ history: [...(s.history ?? []), { route: s.route, tab: s.tab }], route }));
 };
 /** Ticket 1375: open a screen IN PLACE of the current one (Back skips it). A chat started from New chat replaces New chat, so Back returns to the Inbox. */
-export const swap = (route: Route): void => {
+export const swap = (to: Route | OldRoute): void => {
+  const route = today(to);
   if (swapDriver?.(route)) return;
   // Nothing under this screen to replace (or no stack): open it on top instead.
   if (goDriver?.(route)) return;

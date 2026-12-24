@@ -5,7 +5,7 @@ import type { Connection } from '@idx/phone-core';
 import type { Attention, Project, Session } from '@idx/protocol/schemas';
 import { PHONE_REMOTE } from '@idx/protocol/config';
 import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
-import { InboxV2 } from '../src/screens/InboxV2';
+import { WorkScreen as InboxV2 } from '../src/screens/Work';
 import { ProjectDetail } from '../src/screens/ProjectDetail';
 import { ProjectsScreen } from '../src/screens/Projects';
 import { useApp } from '../src/store';

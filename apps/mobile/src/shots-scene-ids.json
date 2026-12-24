@@ -69,5 +69,16 @@
  "new-recording",
  "home",
  "home-quiet",
- "chat-voice-wrote"
+ "chat-voice-wrote",
+ "chat-review",
+ "chat-review-long",
+ "chat-others",
+ "chat-works",
+ "chat-asks-keyboard",
+ "chat-changes",
+ "chat-changes-picked",
+ "chat-changes-many",
+ "work-review",
+ "work-many",
+ "work-calm"
 ]

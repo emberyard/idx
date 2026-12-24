@@ -6,7 +6,7 @@ import type { Attention, Project, Session } from '@idx/protocol/schemas';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import { SEND_LATENCY } from '@idx/protocol/config';
 import type { Connection } from '@idx/phone-core';
-import { InboxV2 as InboxScreen } from '../src/screens/InboxV2';
+import { WorkScreen as InboxScreen } from '../src/screens/Work';
 import { ProjectDetail } from '../src/screens/ProjectDetail';
 import { NewChatScreen } from '../src/screens/NewChat';
 import { useApp } from '../src/store';
