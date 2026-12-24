@@ -27,7 +27,7 @@ export function useIdleArchiveNotice(): void {
       addLaunchNote({
           id: 'archive-notice-sandbox',
           text: n === 1 ? '1 idle scratch folder archived' : `${n} idle scratch folders archived`,
-          action: { label: 'View', onClick: () => actions.openArchive() },
+          action: { label: 'View', onClick: () => actions.openArchivedProjects() },
       });
     }, () => undefined);
   }, [client, actions, ready]);

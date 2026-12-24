@@ -37,7 +37,7 @@ interface RecallLines {
 }
 
 interface OutsideHits {
-  withHits(query: string, base: SessionSearchHit[], limit: number): SessionSearchHit[];
+  withHits(query: string, base: SessionSearchHit[], limit: number, projectIds?: string[] | null): SessionSearchHit[];
 }
 
 interface IdxSearch {
@@ -116,7 +116,7 @@ export class LibrarySearch {
               ...(folders && folders.length > 0 ? { folders } : {}),
               ...(since !== undefined ? { since } : {}), ...(until !== undefined ? { until } : {}),
               ...(allow ? { allow } : {}),
-            })) add(line.held ? kept : past, lineHit(line));
+            })) add(line.held ? kept : past, lineHit(line, perChat));
           } catch (err) { this.d.log('past-chat line search failed', err); }
         }
       }
@@ -160,7 +160,7 @@ export class LibrarySearch {
     let out = hits.slice(0, limit);
     if (this.d.outside && !this.d.recall?.enabled()) {
       const rebuilt = [text, ...parsed.projects.map((n) => `in:${JSON.stringify(n)}`), ...agents.map((a) => `cli:${a}`)].join(' ');
-      out = this.d.outside.withHits(rebuilt, out, limit);
+      out = this.d.outside.withHits(rebuilt, out, limit, projectIds); // ticket 1946: a project's search shows no other project's outside chats
     }
     return out;
   }
@@ -282,7 +282,8 @@ function wholeMs(ts: number): number {
   return Number.isFinite(ts) ? Math.round(ts) : 0;
 }
 
-function lineHit(line: RecallLine & { held?: { sessionId: string; projectId: string; messageId?: string }; projectId?: string }): SessionSearchHit {
+/** `used` (All chats, a Mac window): a past chat also says its folder and when it was last used. A phone's search never asks for it. */
+function lineHit(line: RecallLine & { held?: { sessionId: string; projectId: string; messageId?: string }; projectId?: string }, used: boolean): SessionSearchHit {
   const held = line.held;
   const cli = HIT_CLIS.has(line.cli) ? line.cli : 'claude';
   return {
@@ -292,7 +293,7 @@ function lineHit(line: RecallLine & { held?: { sessionId: string; projectId: str
     role: line.role, ts: wholeMs(line.ts), snippet: line.snippet, matchStart: line.matchStart, matchLength: line.matchLength, matches: line.matches,
     cli: cli as SessionSearchHit['cli'], title: line.title,
     ...(line.before ? { before: line.before } : {}), ...(line.after ? { after: line.after } : {}),
-    ...(held ? {} : { past: { id: line.chatId, seq: line.seq } }),
+    ...(held ? {} : { past: { id: line.chatId, seq: line.seq, ...(used ? { folder: line.folder, usedAt: wholeMs(line.usedAt) } : {}) } }),
   };
 }
 

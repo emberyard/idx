@@ -21,17 +21,17 @@ export function groupOf(at: number, now: number): ActivityGroup {
 
 /** ticket 1790: the chats (already newest first) under one plain heading per group of last activity; a group with nothing in it has no heading. */
 export function dayLines(list: readonly AllChatItem[], now: number): ListLine[] {
-  const by = new Map<ActivityGroup, AllChatItem[]>();
+  const by = new Map<ActivityGroup | 'archived', AllChatItem[]>();
   for (const c of list) {
-    const g = groupOf(c.lastAt, now);
+    const g = c.archived ? 'archived' : groupOf(c.lastAt, now); // ticket 1946: archived chats close the list, under one heading
     const got = by.get(g);
     if (got) got.push(c); else by.set(g, [c]);
   }
   const out: ListLine[] = [];
-  for (const g of ALL_CHATS.groups) {
+  for (const g of [...ALL_CHATS.groups, 'archived' as const]) {
     const chats = by.get(g);
     if (!chats) continue;
-    out.push({ t: 'group', id: `group:${g}`, title: ALL_CHATS.copy.groupTitles[g], count: chats.length });
+    out.push({ t: 'group', id: `group:${g}`, title: g === 'archived' ? ALL_CHATS.archivedGroup : ALL_CHATS.copy.groupTitles[g], count: chats.length });
     for (const c of chats) out.push({ t: 'chat', id: c.id, c });
   }
   return out;

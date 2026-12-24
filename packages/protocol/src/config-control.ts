@@ -190,7 +190,7 @@ export const ORCH_MCP = {
   /** ticket 1916: workers over "Helpers at once" wait in the queue; this many may wait per lead, so a runaway lead stops here. */
   queuedWorkersPerLead: 16,
   tooManyWorkers: (n: number) => `This chat already has ${n} helpers waiting for a slot. Wait for one to start, or reuse one: send it a note with idx_worker_note.`,
-  ownApproval: 'Only you can answer a helper’s request.',
+  ownApproval: 'You cannot answer your own helper’s request. The person answers it.',
   orchestrationOff: 'Helpers are off. Ask the person to turn them on in Settings.',
   quotaAsk: (msg: string) => `${msg} The person decides this in the app.`,
   memorySecret: 'Not saved: the text looks like it holds a key or password.',

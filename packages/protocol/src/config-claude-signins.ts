@@ -32,7 +32,7 @@ export const CLAUDE_SIGNINS = {
     heading: 'Use a sign-in already on this Mac',
     /** The three short choices of "Where its sign-in lives" when this one is offered (three long ones do not fit the dialog). */
     sources: { new: 'New sign-in', onMac: 'Already on this Mac', existing: 'Existing folder' },
-    intro: 'Claude logins this Mac already keeps in a Keychain slot or a folder of their own. Only folder names are looked at, never what is in them.',
+    intro: 'Claude sign-ins this Mac already keeps in a Keychain slot or a folder of their own. Only folder names are looked at, never what is in them.',
     find: 'Look for sign-ins',
     looking: 'Looking…',
     none: 'No other Claude sign-in in your home folder.',
@@ -66,7 +66,7 @@ export const CLAUDE_SIGNINS = {
     signedIn: 'Signed in.',
     notSignedIn: 'Not signed in yet. Use Sign in on the account.',
     firstRunHeading: 'Claude sign-ins on this Mac',
-    firstRunLine: (n: number): string => (n === 1 ? 'One more Claude sign-in is on this Mac. Add it to use it in chats.' : `${n} more Claude logins are on this Mac. Add them to use them in chats.`),
+    firstRunLine: (n: number): string => (n === 1 ? 'One more Claude sign-in is on this Mac. Add it to use it in chats.' : `${n} more Claude sign-ins are on this Mac. Add them to use them in chats.`),
     add: 'Add',
     addAs: (label: string): string => `Add as ${label}`,
   },

@@ -34,8 +34,8 @@ export const failed = (e: unknown): Load => ({ status: 'error', error: errorMess
 /** ticket 112: 'chats' = the in-window All chats page of a project (or of quick chats); non-modal, ⌘W / Esc go back. */
 /** ticket 456: 'projects' is the Projects page (the launch page); 'chat' with no project is the New chat page. */
 /** ticket 727: 'home' is Home, where a main window lands with nothing in front (Projects stays one click / ⌘0 away). */
-/** ticket 1165: 'activity' is the Activity place (limits, cost, scheduled work, time). 'archive' is kept as a view id and shows Projects ▸ Archived. */
-export type View = 'chat' | 'settings' | 'chats' | 'archive' | 'activity' | 'projects' | 'home' | 'tiles' | 'outputs' | 'memory' | 'scheduled' | 'running';
+/** ticket 1165: 'activity' is the Activity place (limits, cost, scheduled work, time). */
+export type View = 'chat' | 'settings' | 'chats' | 'activity' | 'projects' | 'home' | 'tiles' | 'outputs' | 'memory' | 'scheduled' | 'running';
 /** A note the person is about to save. The dialog stays closed while this is null. */
 export interface RememberDraft {
   text: string;
@@ -47,8 +47,8 @@ export interface RememberDraft {
   /** The level the page was on when Add a note was used. A message leaves this unset. */
   scope?: 'you' | 'project';
 }
-/** ticket 1165: Projects · Archived. Any other stored word reads as 'projects' (`normalizeProjectsTab`). */
-export type ProjectsTab = 'projects' | 'archived';
+/** ticket 1946: the archived chat being read (no `sessionId` = a chat with no project archived as a whole: its newest chat); `messageId` = the search hit to show. */
+export interface ArchivedRead { projectId: string; sessionId?: string; messageId?: string; ts?: number }
 export { DEFAULT_NAV, navFromSaved, type HomeSort, type ManualOrder, type NavState } from './nav';
 
 /** ticket 1165: the 10 entries and the 3 of Advanced (`SETTINGS_NAV`). Older ids (chats, instructions, context, usage, time, archive, notices) are aliases: see `SETTINGS_ROUTES`. */
@@ -175,10 +175,12 @@ export interface IdxState {
   resizing: boolean;
   diffTarget: DiffTarget | null;
   view: View;
-  /** ticket 456: which tab of the Projects page is showing (not persisted). */
-  projectsTab: ProjectsTab;
+  /** ticket 1946: the fold of archived projects at the foot of Projects is open (not persisted). */
+  archivedProjectsOpen: boolean;
+  /** ticket 1946: the archived chat open read only, or null. */
+  archivedRead: ArchivedRead | null;
   /** ticket 1165, until lane L4 replaces them: the two tabs that left the list (Chats with no project, Found folders) still show from here, so nothing is lost. Not persisted. */
-  projectsLegacyTab: 'found' | null;
+  projectsLegacyTab: 'found' | 'archived' | null;
   /** ticket 706: the "what is this" card of each project, by project id (from the host's cache; not persisted). */
   projectCards: Record<string, ProjectCard>;
   /** Whether the card read has answered. `error` means the cell stays empty instead of "Reading…" forever. */
@@ -302,8 +304,6 @@ export interface IdxState {
   archiveRev: number;
   /** ticket 174: archived chats per project (kept fresh by the sidebar's Archived entry): the project menu's "Archived chats (N)". */
   archiveByProject: Record<string, number>;
-  /** ticket 174: a search the Archive page opens with (the project menu's "Archived chats in this project"). */
-  archiveQuery: string;
 }
 /** ticket 415: `projects` = Go to project…: only projects, recent first (a typed query ranks them). */
 export type PaletteScope = 'all' | 'recent' | 'switch' | 'projects' | 'chat';
@@ -359,7 +359,8 @@ export function createIdxStore(windowId: string, init: Partial<IdxState> = {}): 
     resizing: false,
     diffTarget: null,
     view: 'chat',
-    projectsTab: 'projects',
+    archivedProjectsOpen: false,
+    archivedRead: null,
     projectsLegacyTab: null,
     projectCards: {},
     projectCardsLoad: 'idle',
@@ -416,7 +417,6 @@ export function createIdxStore(windowId: string, init: Partial<IdxState> = {}): 
     outsideRev: 0,
     archiveRev: 0,
     archiveByProject: {},
-    archiveQuery: '',
     ...init,
   }));
   // ticket 1882: every request for the message box is remembered, so a box that mounts later knows whether it still stands.

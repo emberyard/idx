@@ -165,7 +165,7 @@ export const MASTER_CHAT = {
       rowHover: (project: string): string => `${R.teamLead} chat for ${project}. It hands out work to ${R.workers} and tracks it.`,
       /** Shown under the box of a coordinator chat on an agent whose tools cannot be removed (`role`: the CEO or the Team Lead). */
       notEnforced: (agent: string, role: string = R.teamLead): string => `${agent} cannot be limited to reading. The ${role} is asked not to edit files or run commands, but that is not enforced.`,
-      panelTitle: 'Work',
+      panelTitle: 'Work list',
       panelHead: (open: number, needsYou: number): string => (needsYou > 0 ? `${open} open · ${needsYou} need you` : `${open} open`),
       doneOf: (done: number, total: number): string => `Done ${done} of ${total}`,
       panelEmpty: `Nothing on the list yet. Ask the ${R.teamLead} to start work.`,
@@ -184,7 +184,7 @@ export const MASTER_CHAT = {
       /** The word the tools hand the Team Lead for a finished reply nobody has looked at: the app's own attention word. */
       newReply: ATTENTION_STATE.states.new_reply.word,
       /** The Work tab of the right panel switch, shown only in a window too narrow for the Work column. */
-      workTab: 'Work',
+      workTab: 'Work list',
       /** The CEO's Work column: a project header's counts, and the fold for chats nobody put on the list. */
       projectCounts: (working: number, needsYou: number): string => [working > 0 ? `${working} working` : '', needsYou > 0 ? `${needsYou} need you` : ''].filter(Boolean).join(' \u00b7 '),
       showAllChats: (n: number): string => `Show all chats (${n})`,

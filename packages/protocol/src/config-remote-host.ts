@@ -57,7 +57,7 @@ export const REMOTE_HOST = {
     dataDir: 'Data folder on that machine',
     identity: 'Key file (optional)',
     remotePort: 'Port on that machine',
-    signIn: 'Sign in to an agent in a terminal on this host. This app never copies or stores a subscription login.',
+    signIn: 'Sign in to an agent in a terminal on this host. This app never copies or stores a subscription sign-in.',
     tokenHelp: "The token is in ~/.config/idx-host on that machine. It only lets this app connect. It is not an agent login.",
     clone: 'Clone a git URL',
     cloneHelp: 'The folder is created on this host, not on this Mac.',

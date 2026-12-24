@@ -45,7 +45,7 @@ export const WORKTREE_TASK = {
     mergeMessage: (branch: string) => `Bring in changes from ${branch}`,
     noCopy: 'That helper has no copy to bring in.',
     working: 'The helper is still working or waiting on you. Bring its changes in when it is done.',
-    protectedTarget: (branch: string) => `Nothing was saved to ${branch}, which is protected. Add the changes without saving them, or use a new branch.`,
+    protectedTarget: (branch: string) => `Nothing was saved to ${branch}, which is protected. Apply as unsaved changes, or use a new branch.`,
     applyUnsaved: 'Apply as unsaved changes',
     appliedUnsaved: (n: number, branch: string) => (n === 0 ? `Nothing new in ${branch}. Nothing was committed.` : n === 1 ? `Applied 1 file from ${branch} as unsaved work. Nothing was committed.` : `Applied ${n} files from ${branch} as unsaved work. Nothing was committed.`),
     detached: 'This folder is not on a branch. Switch to a branch first.',

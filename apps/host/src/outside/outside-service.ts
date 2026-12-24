@@ -375,7 +375,7 @@ export class OutsideChatsService {
   // ------------------------------------------------------------------ ⌘K
 
   /** Adds hits from chats started elsewhere to IDX's own hits (allowed projects only; `in:` and `cli:` apply). */
-  withHits(query: string, base: SessionSearchHit[], limit: number): SessionSearchHit[] {
+  withHits(query: string, base: SessionSearchHit[], limit: number, projectIds?: readonly string[] | null): SessionSearchHit[] {
     if (!this.deps.labs || !this.deps.search.ready()) return base;
     const q = parseSearchQuery(query);
     const rows = this.deps.search.searchOutside(query, { prefix: OUTSIDE_CHATS.indexPrefix, limit });
@@ -383,7 +383,7 @@ export class OutsideChatsService {
     const hiddenBy = new Map<string, Set<string>>();
     for (const r of rows) {
       const k = parseOutsideKey(r.key);
-      if (!k || !this.allowed(k.projectId)) continue;
+      if (!k || !this.allowed(k.projectId) || (projectIds && !projectIds.includes(k.projectId))) continue;
       let project: Project;
       try { project = this.deps.projects.get(k.projectId); } catch { continue; }
       if (q.projects.length > 0 && !q.projects.some((p) => project.name.toLowerCase().includes(p))) continue;

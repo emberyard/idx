@@ -98,7 +98,7 @@ export const SessionSearchHit = z.object({
   /** A title when the chat itself is not loaded (a past chat, a memory note, a file). */
   title: z.string().optional(),
   /** A past chat that is not held here. Open it read-only at `seq`. */
-  past: z.object({ id: Id, seq: z.number().int().nonnegative() }).optional(),
+  past: z.object({ id: Id, seq: z.number().int().nonnegative(), /** ticket 1946: the chat's folder and when it was last used; only with `perChat`. */ folder: z.string().optional(), usedAt: Timestamp.optional() }).optional(),
 });
 export type SessionSearchHit = z.output<typeof SessionSearchHit>;
 
