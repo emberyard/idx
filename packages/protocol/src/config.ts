@@ -16175,7 +16175,7 @@ export const TERMINAL_DRAFT = {
   copy: {
     /** ticket 476: ⌥⌘T. The CLI chip says which CLI; the title names the surface. */
     title: 'New chat in terminal',
-    hint: (cli: string): string => `Runs the ${cli} agent in a terminal. Nothing is created until you start. Press Enter or Start.`,
+    hint: (cli: string): string => `Opens ${cli} in a terminal here. Press Enter to start.`,
     start: 'Start',
     starting: 'Starting…',
     useChat: 'Write in the chat instead',

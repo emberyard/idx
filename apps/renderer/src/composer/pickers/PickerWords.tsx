@@ -17,7 +17,7 @@ import { accountControlShown } from '../switcher/accountChoices';
 import { AccountList, AccountMark, useAccountChoices, type AccountChoices } from '../switcher/AccountChip';
 import { SwitchChip, useModelLabel, useSwitcher } from '../switcher/ModelSwitcher';
 import { EffortList, useEffortWord } from './EffortPicker';
-import { HandOff, HarnessList, OpensAs, useHarnessChoices } from './HarnessPicker';
+import { HandOff, HarnessList, useHarnessChoices } from './HarnessPicker';
 import { type PickerId, usePickers } from './pickerState';
 
 /**
@@ -176,7 +176,6 @@ export const PickerWords = memo(function PickerWords({ scope, modelAnchor, merge
               <Column title={K.model}><ModelColumn scope={scope} onDone={close} /></Column>
               <Column title={K.effort}><EffortList onDone={() => undefined} /></Column>
             </div>
-            <OpensAs h={h} />
           </div>
         </Popover>
         {dialogs}
