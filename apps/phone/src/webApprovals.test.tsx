@@ -56,8 +56,10 @@ describe('pending allow survives leaving the chat', () => {
     await act(async () => { vi.advanceTimersByTime(PHONE_CHAT_V2.undoMs); });
     expect(answers()).toEqual([]);
     act(() => { usePhone.setState({ conn: 'online' }); });
-    fireEvent.click(screen.getByTestId(APPROVAL_TEST_IDS.allow));
-    fireEvent.click(screen.getByTestId(APPROVAL_TEST_IDS.runNow));
+    // Ticket 1961: the dropped Allow says it did not go; nothing is sent until the person presses Try again.
+    await act(async () => { vi.advanceTimersByTime(PHONE_CHAT_V2.undoMs); });
+    expect(answers()).toEqual([]);
+    await act(async () => { fireEvent.click(screen.getByTestId('answer-retry')); });
     await act(async () => { vi.advanceTimersByTime(PHONE_CHAT_V2.undoMs); });
     expect(answers()).toHaveLength(1);
   });
