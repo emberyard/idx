@@ -142,6 +142,6 @@ describe('the files of a reply', { timeout: 60_000 }, () => {
     await sessions.snapshotRestore(s.id, 'sum-u-1', plan.files.map((f) => f.path));
     expect(readFileSync(join(folder, 'a.md'), 'utf8')).toBe('v1');
     expect(sessions.review.pendingNote(s.id)?.text).toContain('a.md: put back');
-    expect((await sessions.fileState(s.id)).join('\n')).toContain('now the same as before it (undone or reverted): a.md, made.md');
+    expect((await sessions.fileState(s.id)).join('\n')).toContain('now the same as before it (undone): a.md, made.md');
   });
 });

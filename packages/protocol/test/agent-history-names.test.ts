@@ -23,7 +23,7 @@ describe('agents named where the app says which saved chats it reads', () => {
   });
   it('names nothing that has no reader', () => {
     expect(PAST_CHAT_TOOLS.searchHelp).not.toContain('DeepSeek');
-    expect(agentHistoryList()).toBe('Claude Code, Codex, Gemini, Grok, Cursor, Antigravity, Kimi and OpenCode');
+    expect(agentHistoryList()).toBe('Claude, Codex, Gemini, Grok, Cursor, Antigravity, Kimi and OpenCode');
     expect(agentHistoryList(['claude'])).not.toContain('Claude');
   });
 });

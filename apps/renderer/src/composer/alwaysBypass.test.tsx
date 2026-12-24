@@ -80,10 +80,10 @@ describe('Always use Run without asking (IDX-26)', () => {
     expect(chip.className).not.toMatch(/danger/);
   });
 
-  it('Settings ▸ Trust & permissions: the first Full access shows the one-time sheet (Cancel keeps it off); later switches apply directly', async () => {
+  it('Settings ▸ General ▸ New chats: the first Full access shows the one-time sheet (Cancel keeps it off); later switches apply directly', async () => {
     usePrefs.getState().update({ defaultMode: 'ask', rememberModeChoice: false });
-    const { user, store } = renderWithIdx(<SettingsView />, { state: { view: 'settings', settingsSection: 'permissions', draft: { model: null, mode: 'ask', profileId: null } } });
-    expect(screen.getByRole('heading', { name: 'Safety' })).toBeInTheDocument();
+    const { user, store } = renderWithIdx(<SettingsView />, { state: { view: 'settings', settingsSection: 'general', draft: { model: null, mode: 'ask', profileId: null } } });
+    expect(screen.getByRole('heading', { name: 'New chats' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Default permission mode/ })).toBeNull();
     const group = screen.getByRole('radiogroup', { name: 'Trust level' });
     expect(within(group).getByRole('radio', { name: 'Ask first' })).toHaveAttribute('aria-checked', 'true');
@@ -103,7 +103,7 @@ describe('Always use Run without asking (IDX-26)', () => {
     store.setState((s) => ({ draft: { ...s.draft, mode: modeForProject(s.activeProjectId) } }));
     expect(store.getState().draft.mode).toBe('bypass');
 
-    await user.click(within(group).getByRole('radio', { name: 'Edits only' }));
+    await user.click(within(group).getByRole('radio', { name: 'Allow edits' }));
     expect(usePrefs.getState()).toMatchObject({ alwaysBypass: false, defaultMode: 'accept-edits' });
     await user.click(within(group).getByRole('radio', { name: 'Run without asking' }));
     expect(screen.queryByRole('dialog')).toBeNull();
@@ -112,7 +112,7 @@ describe('Always use Run without asking (IDX-26)', () => {
 
   it('with it on, the Run without asking tab stays selected and there is no second mode dropdown', async () => {
     usePrefs.getState().update({ alwaysBypass: true, defaultMode: 'ask' });
-    renderWithIdx(<SettingsView />, { state: { view: 'settings', settingsSection: 'permissions' } });
+    renderWithIdx(<SettingsView />, { state: { view: 'settings', settingsSection: 'general' } });
     expect(screen.queryByRole('button', { name: /Default permission mode/ })).toBeNull();
     expect(screen.getByRole('radio', { name: 'Run without asking' })).toHaveAttribute('aria-checked', 'true');
   });

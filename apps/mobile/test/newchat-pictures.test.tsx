@@ -6,13 +6,18 @@ import type { Session } from '@idx/protocol/schemas';
 import { NewChatScreen } from '../src/screens/NewChat';
 import { ATTACH, pickers, useHeldPictures, type Picked } from '../src/chat/attach';
 import { useApp } from '../src/store';
+import { dropMac, liveMac } from './liveMac';
 
 /** IDX-1528: the "+" on New chat did nothing (its handler was a no-op). Pictures are held on the phone and go to the Mac with the first message. */
 jest.mock('expo-image-manipulator', () => ({
   SaveFormat: { JPEG: 'jpeg' },
   ImageManipulator: { manipulate: () => ({ resize: () => ({}), renderAsync: async () => ({ saveAsync: async () => ({ uri: 'file:///small.jpg' }) }) }) },
 }));
-jest.mock('expo-file-system', () => ({ File: class { async bytes() { return new Uint8Array([0xff, 0xd8, 0xff, 1]); } } }));
+jest.mock('expo-file-system', () => ({
+  File: class { uri = 'file:///kept.jpg'; exists = true; parentDirectory = { create() {} }; copySync() {} delete() {} async bytes() { return new Uint8Array([0xff, 0xd8, 0xff, 1]); } },
+  Directory: class { exists = false; create() {} list() { return []; } },
+  Paths: { cache: {}, document: {} },
+}));
 jest.mock('expo-image-picker', () => ({
   requestMediaLibraryPermissionsAsync: jest.fn(async () => ({ granted: true })),
   requestCameraPermissionsAsync: jest.fn(async () => ({ granted: true })),
@@ -24,7 +29,7 @@ const session = (id: string): Session =>
   ({ id, projectId: 'p', kind: 'claude', title: 'Chat', status: 'idle', archived: false, lastEventAt: 1, model: 'opus', permissionMode: 'ask' } as unknown as Session);
 const pic: Picked = { uri: 'file:///p1.jpg', width: 1000, height: 800 };
 
-afterEach(() => { cleanup(); });
+afterEach(() => { cleanup(); dropMac(); });
 
 describe('IDX-1528 New chat pictures', () => {
   const setup = (putFails: { n: number }) => {
@@ -55,6 +60,7 @@ describe('IDX-1528 New chat pictures', () => {
   it('the + opens the picture sheet; a chosen picture shows, then goes to the Mac after the chat is made and rides the first message', async () => {
     stub();
     const { conn, calls } = setup({ n: 0 });
+    liveMac(conn); // the first message goes through the app's one sender
     await render(<SafeAreaProvider initialMetrics={frame}><NewChatScreen conn={conn} projectId="p" autoFocus={false} /></SafeAreaProvider>);
     expect((screen.getByTestId('composer-options-menu').props.actions as Array<{ id: string }>).map((a) => a.id)).toEqual(['attach-library', 'attach-camera']);
     await act(async () => { await fireEvent(screen.getByTestId('composer-options-menu'), 'pressAction', { nativeEvent: { event: 'attach-library' } }); });

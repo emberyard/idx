@@ -62,6 +62,7 @@ describe('every mode in every place (ticket 1171)', () => {
 
   for (const id of MODES) {
     it(`${id}: composer chip, chat settings row and options, and the line above the box`, async () => {
+      usePrefs.getState().update({ defaultMode: id === 'ask' ? 'plan' : 'ask' }); // ticket 1877: the chip shows when the mode is not the usual one
       const { user } = renderWithIdx(<><Composer /><ChatSettingsChip /></>, { client: host(), state: chat(id) });
       // The chip.
       const chip = await screen.findByRole('button', { name: `Mode: ${info(id).label}` });

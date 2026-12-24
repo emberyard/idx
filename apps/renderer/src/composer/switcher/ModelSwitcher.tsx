@@ -118,7 +118,30 @@ export function useModelLabel(): string {
   const { models, provider, custom } = useChatModels();
   const menu = useMemo(() => menuFor({ provider, agent: agy ? 'antigravity' : cli, cliName }, models, custom), [models, provider, custom, agy, cli, cliName]);
   const answered = useIdx((st) => (chatId ? latestUsage(st.messages[chatId] ?? [])?.model ?? null : null));
-  return chipNameOf({ current, menu, models, answered, agentName: cliName });
+  const usage = useIdx((st) => (chatId ? latestUsage(st.messages[chatId] ?? []) : null));
+  const swapped = modelInUseSwap(session?.kind, typeof current === 'string' ? current : null, usage, models);
+  // ticket 1671: a Claude reply that ran on another model only shows as the mark and the hover; Gemini's CLI really switches the chat's model.
+  return chipNameOf({ current, menu, models, answered, agentName: cliName, ...(swapped && session?.kind !== 'claude' ? { ran: swapped.ran } : {}) });
+}
+
+/** What the model word's hover says beyond its name: another model answered (ticket 1651), the agent is fixed once started, the agent's own words. */
+export function useModelFacts(): { swapped: { asked: string; ran: string } | null; fixed: string | null; said: string | undefined; keys: string } {
+  const chatId = useChatSessionId();
+  const session = useIdx((s) => (chatId ? s.sessions[chatId] : undefined));
+  const profiles = useIdx((s) => s.profiles);
+  const draftProfileId = useIdx((s) => s.draft.profileId);
+  const { profile, cli } = chatCli(profiles, session, draftProfileId);
+  const agy = isAntigravityAgent(profile);
+  const cliName = agy ? AGENT_CHOICE_LABEL.antigravity : AGENT_CHOICE_LABEL[cli];
+  const current = useIdx((s) => chipModel(s, chatId));
+  const { models, provider, custom } = useChatModels();
+  const menu = useMemo(() => menuFor({ provider, agent: agy ? 'antigravity' : cli, cliName }, models, custom), [models, provider, custom, agy, cli, cliName]);
+  const usage = useIdx((st) => (chatId ? latestUsage(st.messages[chatId] ?? []) : null));
+  const swapped = modelInUseSwap(session?.kind, typeof current === 'string' ? current : null, usage, models);
+  const row = menu.rows.find((r) => r.value === current);
+  // The agent's words are quoted from its list, never ours.
+  const said = isAutoChoice(current, menu) ? menu.auto.description : row?.description && !row.unsourced ? row.description.trim() : undefined;
+  return { swapped, fixed: chatId !== null ? CLI_CHIP.fixed(cliName) : null, said, keys: formatShortcut(OPEN_KEYS) };
 }
 
 /** The status-row choice, v5: ONE chip: the agent's real mark, the model's name (weight 500), the effort in quiet ink and a small chevron. It opens the panel. */
@@ -142,7 +165,7 @@ export function SwitchChip({ scope, anchorRef }: { scope: string; anchorRef?: Re
   // The chip names the model the chat runs: when the agent's default has no name yet it says the agent, never "Default model", a raw id or nothing.
   const answered = useIdx((st) => (chatId ? latestUsage(st.messages[chatId] ?? [])?.model ?? null : null));
   const usage = useIdx((st) => (chatId ? latestUsage(st.messages[chatId] ?? []) : null));
-  const swapped = modelInUseSwap(session?.kind, typeof current === 'string' ? current : null, usage, models);
+  const { swapped, said } = useModelFacts();
   // ticket 1671: the chip names the model the person chose (what the next send runs on). For a Claude chat a reply that ran on another model shows as the small mark and the hover only (Gemini's CLI really switches the chat's model).
   const label = chipNameOf({ current, menu, models, answered, agentName: cliName, ...(swapped && session?.kind !== 'claude' ? { ran: swapped.ran } : {}) });
   // The chip names the effort only when one is set and this model lists it (the agent's default otherwise, never invented).
@@ -168,9 +191,7 @@ export function SwitchChip({ scope, anchorRef }: { scope: string; anchorRef?: Re
     if (held.modelsAccount !== (profile?.id ?? null) || (held.models ?? []).length === 0) return;
     if (!menu.rows.some((r) => r.value === current) || needsBilledConfirm(menu, current, projectId)) store.setState((s) => ({ draft: { ...s.draft, model: null } }));
   }, [locked, status, models, current, menu, store, projectId]);
-  // The hover says the model, its effort and the agent's own words about it (quoted from its list, never ours).
-  const row = menu.rows.find((r) => r.value === current);
-  const said = isAutoChoice(current, menu) ? menu.auto.description : row?.description && !row.unsourced ? row.description.trim() : undefined;
+  // The hover says the model, its effort and the agent's own words about it.
   const shown = tag && !accountShown ? `${label} ${MODEL_SWITCHER.copy.chipAccount(tag)}` : label;
   // Ticket 1804: an unread list shows the word Model on the chip; its name says why instead of "Model: Model".
   const named = label === PICK.modelUnreadWord ? shown.replace(label, PICK.modelUnreadName) : shown;
@@ -708,7 +729,8 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
     const keys = cmdHeld && r.header === undefined ? shortcutOf(modelRows.indexOf(r)) : undefined;
     // Ticket 1370: across agents, a signed-out or full account still shows its models, marked (never hidden).
     const acct = accountOf(r.accountId);
-    const flag = !across || !acct ? '' : plan(acct).kind === 'blocked' ? (chatOnly(acct) ? PICK.chatOnly : C.notReady) : acct.limit.tone === 'limited' ? limitShort(acct.limit).text : '';
+    // A dimmed row always says why, also in its agent's own group (a terminal draft and an agent that is chat view only).
+    const flag = !acct ? '' : chatOnly(acct) ? PICK.chatOnly : !across ? '' : plan(acct).kind === 'blocked' ? C.notReady : acct.limit.tone === 'limited' ? limitShort(acct.limit).text : '';
     const tags = [...tagsOf(r), ...(flag ? [flag] : [])];
     const starred = !r.auto && isStarred(r);
     // Ticket 1388: inside an agent's own section the agent's name is the heading, so "OpenCode/Beam Free" reads "Beam Free"; the mixed top sections and search keep it.

@@ -21,21 +21,21 @@ describe('ticket 1837: sandbox naming', () => {
     expect(SANDBOX_NAMING.numberOf('Sandbox ideas')).toBeNull();
   });
 
-  it('New sandbox asks the host for "Sandbox 2" when "Sandbox 1" exists, opens it, and opens its row in rename', async () => {
+  it('New sandbox asks the host for "Scratch 2" when "Sandbox 1" exists, opens it, and opens its row in rename', async () => {
     const client = createFakeHost({ 'project.createSandbox': (p: unknown) => makeProject({ id: 's2', name: (p as { name: string }).name, kind: 'sandbox', quick: false, path: '/s2', createdAt: Date.now() }) } as never);
     const { user, store } = renderWithIdx(<Sidebar />, { client, state: state() as never });
     const before = store.getState().composerFocus;
     await user.click(screen.getByTestId('projects-new-sandbox'));
-    await waitFor(() => expect(client.calls.find((c) => c.method === 'project.createSandbox')?.params).toMatchObject({ name: 'Sandbox 2', asProject: true }));
+    await waitFor(() => expect(client.calls.find((c) => c.method === 'project.createSandbox')?.params).toMatchObject({ name: 'Scratch 2', asProject: true }));
     await waitFor(() => expect(store.getState().activeProjectId).toBe('s2'));
     expect(store.getState().activeSessionByProject.s2 ?? null).toBeNull(); // a draft: no chat yet
     expect(client.calls.some((c) => c.method === 'session.create')).toBe(false);
     expect(store.getState().composerFocus).toBeGreaterThan(before);
     const field = await within(rowOf('s2')).findByTestId('inline-edit');
-    expect(field).toHaveValue('Sandbox 2');
+    expect(field).toHaveValue('Scratch 2');
     expect(field).toHaveFocus();
     expect((field as HTMLInputElement).selectionStart).toBe(0);
-    expect((field as HTMLInputElement).selectionEnd).toBe('Sandbox 2'.length);
+    expect((field as HTMLInputElement).selectionEnd).toBe('Scratch 2'.length);
   });
 
   it('typing names it (Enter renames) and the caret goes to the message box; Esc keeps the default', async () => {

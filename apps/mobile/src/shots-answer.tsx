@@ -5,6 +5,7 @@ import type { Connection } from '@idx/phone-core';
 import { setAnswerSheet, useAnswer } from './answer';
 import { AnswerSheet } from './chat/AnswerSheet';
 import { previewVoice } from './chat/voice';
+import { emitWake } from './live';
 import { closeDrafts } from './drafts';
 import { NewChatScreen, previewStarting } from './screens/NewChat';
 import { useTheme } from './theme';
@@ -12,6 +13,8 @@ import { useTheme } from './theme';
 /** ticket 1904: the pictures of the Answer sheet and of New chat while it records and while it starts (made-up data). `shots.tsx` spreads them into its scenes. */
 const now = Date.now();
 const min = 60_000;
+/** After the sheet has drawn what it read first, and before a picture is taken. */
+const CHANGE_AFTER_MS = 50;
 const proj = (id: string, name: string, ago: number) => ({ id, name, path: `/work/${name}`, kind: 'folder', createdAt: 1, lastOpenedAt: now - ago, pinned: false, archived: false }) as unknown as Project;
 const PROJECTS = [proj('p', 'idx', 0), proj('p2', 'marketing-site', 40 * min), proj('p3', 'billing-service', 90 * min), proj('p4', 'docs-site', 300 * min)];
 const ses = (id: string, projectId: string, title: string, status: string, ago: number) =>
@@ -52,6 +55,20 @@ function Opened({ chatId, conn }: { chatId: string; conn: Connection }) {
   useEffect(() => { setAnswerSheet(true); useAnswer.setState({ chatId }); return () => useAnswer.setState({ chatId: null }); }, [chatId]);
   return <View style={{ flex: 1, backgroundColor: c.background }}><AnswerSheet conn={conn} /></View>;
 }
+/**
+ * The request changes while the sheet is open (ticket 1904: the sheet holds what was read first): the first read answers `before`, then the
+ * app is woken, as on coming back to the front, and every later read answers what waits now.
+ */
+const changing = (chatId: string, before: Permission, after: Permission): Connection => {
+  let asked = 0;
+  const first = connOf({ [chatId]: before });
+  const later = connOf({ [chatId]: after });
+  return { ...later, call: (async (method: string, params: { id?: string } = {}) => {
+    if (method !== 'session.messages' || asked++ > 0) return later.call(method as never, params as never);
+    setTimeout(emitWake, CHANGE_AFTER_MS);
+    return first.call(method as never, params as never);
+  }) as Connection['call'] } as Connection;
+};
 const data = (waiting: Record<string, Permission>) => () => ({ sessions: SESSIONS, attention: ATTENTION, waiting, projects: PROJECTS });
 const sheet = (chatId: string, shown: Permission | null, mac: Permission | null = shown): { data: ReturnType<typeof data>; screen: () => ReactNode } =>
   ({ data: data(shown ? { [chatId]: shown } : {}), screen: () => <Opened chatId={chatId} conn={connOf(mac ? { [chatId]: mac } : {})} /> });
@@ -66,7 +83,7 @@ export const ANSWER_SCENES = {
   'answer-plan': sheet('a3', PLAN),
   'answer-error': sheet('a4', null),
   /** The Mac filled in another command under the same request while the sheet was open. */
-  'answer-changed': sheet('a1', { ...LOW, id: HIGH.id, sessionId: 'a1' }, HIGH),
+  'answer-changed': { data: data({ a1: { ...LOW, id: HIGH.id, sessionId: 'a1' } }), screen: () => <Opened chatId="a1" conn={changing('a1', { ...LOW, id: HIGH.id, sessionId: 'a1' }, HIGH)} /> },
   /** Answered on the Mac meanwhile. */
   'answer-elsewhere': sheet('a2', LOW, null),
   'new-words': newChat(() => undefined),

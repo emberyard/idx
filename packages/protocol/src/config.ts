@@ -14432,9 +14432,9 @@ export const OBSERVABILITY = {
       older: (name: string, n: string) => `${name} (older, ${n})`,
     },
   },
-  /** Per-day aggregates in the host database; never content. */
+  /** Per-day aggregates in the host database; never content. Ten years: a few small rows a day, kept for looking back. */
   metrics: {
-    retentionDays: 90,
+    retentionDays: 3650,
     weekDays: 7,
     /** Tool and model names are stored as keys; anything else (or longer) becomes `other`. */
     namePattern: /^[A-Za-z0-9._:@/-]{1,80}$/,
@@ -14649,8 +14649,8 @@ export const USAGE_SAMPLES = {
   readTimeoutMs: 30 * 1000,
   /** An identical figure for the same window is stored once per this long. */
   dedupeMs: 60 * 1000,
-  /** Samples older than this are pruned. */
-  keepDays: 90,
+  /** Samples older than this are pruned: ten years, so past weeks can be audited (about 45,000 small rows in the first two months). */
+  keepDays: 3650,
   listMax: 2000,
   /** A failed reading's message is cut to this long in the log. */
   logMax: 200,
@@ -18020,7 +18020,7 @@ export const FINISHED_LAB_NAMES = [
   'Supervisor', 'Next-step chips', 'Spend alerts', 'Try it N ways', 'Background agents', 'Found folders',
   'Gemini runs commands through IDX', 'Answer for me when away', 'Agents a chat started', 'Context changes',
   'Review compaction and hand-off', 'Chat memory record', 'Reply snapshots', 'Guide', 'A copy per chat', 'Project memory vectors',
-  'Voice notes from the phone', 'Watch running work', 'Run watch', 'CEO and Team Lead',
+  'Voice notes from the phone', 'Watch running work', 'Run watch', 'CEO and Team Lead', 'Work column',
 ] as const;
 
 /**
@@ -18280,7 +18280,7 @@ export const SIMPLER = {
   /**
    * IDX-1680: rows one Settings section shows before anything is opened, by section. Every section shows at most 7 (the audit's budget), counted in `simpler.test.tsx` before any Advanced fold is opened, with no host data.
    */
-  maxSectionRows: { agents: 7, safety: 7, chats: 7, notifications: 7, appearance: 7, tools: 7, phone: 7, data: 7 } as Readonly<Record<string, number>>,
+  maxSectionRows: { agents: 7, safety: 7, chats: 7, notifications: 7, appearance: 7, mac: 7, tools: 7, phone: 7, data: 7 } as Readonly<Record<string, number>>,
   /** The chat menu budget: rows at the top level (Copy and More are one row each). */
   maxMenuRows: 10,
   copy: {

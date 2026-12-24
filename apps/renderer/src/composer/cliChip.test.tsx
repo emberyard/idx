@@ -1,4 +1,4 @@
-import { GEMINI_TERMINAL_START, ACCOUNT_CAPABILITIES, AGENT_CHOICE_LABEL, BILLED_MODEL_CONFIRM, CLI_CHIP, CURSOR_CLI, MODELS, TERMINAL_START_CLIS } from '#config';
+import { ACCOUNT_CAPABILITIES, AGENT_CHOICE_LABEL, BILLED_MODEL_CONFIRM, CLI_CHIP, CURSOR_CLI, MODELS, TERMINAL_DRAFT, TERMINAL_START_CLIS } from '#config';
 import { screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { AntigravityStart } from '../antigravity/AntigravityChat';
@@ -43,11 +43,11 @@ const order = () => Array.from(document.querySelectorAll<HTMLElement>('[data-pic
 beforeEach(() => usePrefs.setState(sanitizePrefs({ latestModelsFirst: false })));
 
 describe('ticket 472: agent chip first, named by the agent', () => {
-  it('ticket 1707: the message box row is the mode at the left and the four picker words (harness, account, model, effort) at the right; no sliders chip', async () => {
+  it('ticket 1707: the message box row is the mode at the left and the one model word at the right (ticket 1953); no sliders chip', async () => {
     renderWithIdx(<Composer />, { client: host(CLAUDE), state: draftState('personal') as never });
     await waitFor(() => expect(document.querySelector('[data-picker=mode]')).not.toBeNull());
     const shown = Array.from(document.querySelectorAll<HTMLElement>('[data-picker]')).filter((e) => !e.closest('[data-composer-palette]')).map((e) => e.dataset.picker);
-    expect(shown).toEqual(['mode', 'harness', 'account', 'model', 'effort']);
+    expect(shown).toEqual(['mode', 'model', 'all']); // ticket 1953: one model word ('model' is the hidden carrier of the ⌥P key)
     expect(document.querySelector('[data-composer-palette] [data-picker=profile]')).toBeNull();
     expect(document.querySelector('[data-composer-palette] [data-picker=effort]')).toBeNull();
   });
@@ -144,21 +144,17 @@ describe('ticket 472 / ticket 476: the Start card only offers agents that can st
   it('Claude, Antigravity, Grok and Cursor are pickable; Gemini says why it is chat view only and cannot be picked', async () => {
     const { user, store } = renderWithIdx(<TerminalDraftStart />, { client: host(CLAUDE), state: draftState('personal', { surface: 'terminal' }) as never });
     expect(TERMINAL_START_CLIS).toEqual({ claude: true, codex: false, antigravity: true, gemini: false, grok: true, cursor: true, kimi: false, opencode: false, dsh: false, acp: false });
-    // ticket 1707: the Harness picker; on a terminal draft a harness that cannot start there is dimmed with the reason.
-    await user.click(screen.getByRole('button', { name: /^Agent: / }));
-    const menu = await screen.findByRole('dialog', { name: 'Agent' });
-    const row = menu.querySelector<HTMLElement>('[data-harness-row="gemini"]')!;
-    expect(row).toBeDisabled();
-    expect(menu).toHaveTextContent(COMPOSER_PICKERS.copy.noTerminal('Gemini'));
-    for (const id of ['antigravity', 'grok', 'cursor']) expect(menu.querySelector(`[data-harness-row="${id}"]`)).not.toBeDisabled();
-    await user.click(menu.querySelector<HTMLElement>('[data-harness-row="grok"]')!);
-    expect(store.getState().draft.profileId).toBe('grok');
+    // ticket 1953: the one model list; on a terminal draft an agent that cannot start there says Chat only and picking it changes nothing.
+    const tray = await openModelTray(user);
+    const first = (name: RegExp) => within(within(tray).getByRole('group', { name })).getAllByRole('option')[0]!;
+    expect(first(/^Gemini/)).toHaveTextContent(COMPOSER_PICKERS.copy.chatOnly);
+    for (const name of [/^Antigravity/, /^Grok/, /^Cursor/]) expect(first(name)).not.toHaveTextContent(COMPOSER_PICKERS.copy.chatOnly);
+    await user.click(first(/^Gemini/));
+    expect(store.getState().draft.profileId).toBe('personal');
+    await user.click(first(/^Grok/));
+    await waitFor(() => expect(store.getState().draft.profileId).toBe('grok'));
     expect(store.getState().draft.surface).toBe('terminal'); // still the terminal Start card
-    expect(screen.getByTestId('terminal-draft')).toHaveTextContent('Runs the Grok agent in a terminal');
-  });
-  it('the card says in one line that Gemini is chat view only', () => {
-    renderWithIdx(<TerminalDraftStart />, { client: host(CLAUDE), state: draftState('personal', { surface: 'terminal' }) as never });
-    expect(screen.getByTestId('terminal-draft-gemini')).toHaveTextContent(GEMINI_TERMINAL_START.card);
+    expect(screen.getByTestId('terminal-draft')).toHaveTextContent(TERMINAL_DRAFT.copy.hint('Grok'));
   });
 });
 

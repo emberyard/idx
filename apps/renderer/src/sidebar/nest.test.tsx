@@ -30,6 +30,8 @@ const state = (sessions: Record<string, ReturnType<typeof makeSession>> = base) 
 const host = (rows = links) => createFakeHost({ 'orchestration.links': () => ({ rows }) });
 const chatRow = (id: string) => document.querySelector<HTMLElement>(`[data-chat-row="${id}"]`);
 const nestOf = (id: string) => document.querySelector<HTMLElement>(`[data-nest-list="${id}"]`);
+/** The rows drawn under a parent (ticket 1894: the fold line stays when folded). */
+const rowsUnder = (id: string) => nestOf(id)?.querySelector('[data-chat-row], [data-try-lane]') ?? null;
 const toggle = (id: string) => document.querySelector<HTMLElement>(`[data-nest-toggle="${id}"]`)!;
 
 /** ticket 1191: hover text is the kit tooltip now (no browser title): point at the element and read the tooltip it names. */
@@ -96,31 +98,32 @@ describe('IDX-1329 workers under their lead in the sidebar', () => {
     expect(document.querySelectorAll('[data-chat-row="w1"]')).toHaveLength(1); // listed once, under the lead
     expect(chatRow('lead')!.nextElementSibling).toBe(nest); // right under the lead, and not inside its row: a hover on a worker is not a hover on the lead
     expect(chatRow('lead')!.contains(nest)).toBe(false);
-    expect(nest.querySelectorAll('[data-nest-guide]')).toHaveLength(2);
-    expect(nest.querySelectorAll('[data-nest-elbow]')).toHaveLength(2);
-    expect(chatRow('lead')!.querySelector('[data-nest-count]')).toHaveAttribute('data-nest-count', '2');
+    // ticket 1894: the fold line (how many, and the arrow) is the first line under the lead.
+    expect(nest.querySelectorAll('[data-nest-guide]')).toHaveLength(3);
+    expect(nest.querySelectorAll('[data-nest-elbow]')).toHaveLength(3);
+    expect(nest.querySelector('[data-nest-count]')).toHaveTextContent(LEAD.nest.countLabel(2));
     expect(toggle('lead')).toHaveAttribute('aria-expanded', 'true');
     expect(toggle('lead')).toHaveAccessibleName(LEAD.nest.hide(2));
     expect(chatRow('other')!.querySelector('[data-nest-toggle]')).toBeNull();
     // The title is not cut in the markup, and the full title is the hover text of a cut one.
     expect(screen.getByText(base.w2.title)).toBeInTheDocument();
     await user.click(toggle('lead'));
-    expect(nestOf('lead')).toBeNull();
+    expect(rowsUnder('lead')).toBeNull();
     expect(chatRow('w1')).toBeNull();
     expect(toggle('lead')).toHaveAccessibleName(LEAD.nest.show(2));
     expect(usePrefs.getState().nestFolds).toEqual({ lead: false });
   });
   it('is closed when every worker is finished, opens on a click, and the choice is remembered over the default', async () => {
     const { user, store } = renderWithIdx(<><BackgroundEngines /><Sidebar /></>, { client: host(), state: state({ ...base, w1: { ...base.w1, status: 'done' as const } }) });
-    await waitFor(() => expect(chatRow('lead')!.querySelector('[data-nest-count]')).not.toBeNull());
-    expect(nestOf('lead')).toBeNull();
+    await waitFor(() => expect(nestOf('lead')?.querySelector('[data-nest-count]')).toBeTruthy());
+    expect(rowsUnder('lead')).toBeNull();
     expect(toggle('lead')).toHaveAttribute('aria-expanded', 'false');
     await user.click(toggle('lead'));
-    expect(nestOf('lead')).not.toBeNull();
+    expect(rowsUnder('lead')).not.toBeNull();
     expect(usePrefs.getState().nestFolds.lead).toBe(true);
     act(() => { setNestFold('lead', false); });
     act(() => store.setState({ sessions: { ...base, w1: { ...base.w1, status: 'working' as const } } }));
-    expect(nestOf('lead')).toBeNull(); // the person closed it: a worker starting does not open it again
+    expect(rowsUnder('lead')).toBeNull(); // the person closed it: a worker starting does not open it again
   });
   it('a worker that needs the person or failed marks its own row, and the folded lead carries that mark with words', async () => {
     usePrefs.setState({ nestFolds: { lead: true } });
@@ -128,16 +131,16 @@ describe('IDX-1329 workers under their lead in the sidebar', () => {
     const { store } = renderWithIdx(<><BackgroundEngines /><Sidebar /></>, { client: host(), state: state(needs) });
     await waitFor(() => expect(nestOf('lead')).not.toBeNull());
     expect(chatRow('w2')!.querySelector('[data-row-mark-kind="failed"]')).not.toBeNull();
-    expect(chatRow('lead')!.querySelector('[data-nest-dot]')).toBeNull(); // open: each worker says it on its own row
+    expect(chatRow('lead')!.querySelector('[data-row-mark]')).toBeNull(); // open: each worker says it on its own row
     act(() => { setNestFold('lead', false); });
-    const dot = chatRow('lead')!.querySelector('[data-nest-dot="needs"] [data-row-mark-kind="needs"]')!;
+    const dot = chatRow('lead')!.querySelector('[data-row-mark] [data-row-mark-kind="needs"]')!;
     expect(dot).not.toBeNull();
     expect(dot).toHaveAttribute('aria-label', LEAD.needsYouTitle);
     act(() => store.setState({ sessions: { ...needs, w1: { ...needs.w1, status: 'done' as const } } }));
-    const failed = chatRow('lead')!.querySelector('[data-nest-dot="failed"] [data-row-mark-kind="failed"]')!;
+    const failed = chatRow('lead')!.querySelector('[data-row-mark-kind="failed"]')!;
     expect(failed).toHaveAttribute('aria-label', LEAD.failedTitle);
     act(() => store.setState({ sessions: { ...needs, w1: { ...needs.w1, status: 'done' as const }, w2: { ...needs.w2, status: 'done' as const } } }));
-    expect(chatRow('lead')!.querySelector('[data-nest-dot]')).toBeNull();
+    expect(chatRow('lead')!.querySelector('[data-row-mark]')).toBeNull();
   });
   it('without a link from the host every chat is a row of its own', async () => {
     renderWithIdx(<><BackgroundEngines /><Sidebar /></>, { client: host([]), state: state() });
@@ -210,7 +213,7 @@ describe('IDX-1329 a try opens into its runs', () => {
     await user.click(screen.getByText('Explain the flag'));
     expect(currentTryId()).toBe('r1');
     await user.click(toggle('r1'));
-    expect(nestOf('r1')).toBeNull();
+    expect(rowsUnder('r1')).toBeNull();
     expect(document.querySelector('[data-try-row="r1"]')).toHaveAttribute('data-nest-dot', 'needs');
     expect(usePrefs.getState().nestFolds.r1).toBe(false);
     resetTryHide();

@@ -53,7 +53,7 @@ const queue = (): Data => ({
     n1: asks('n1', 'Run the tests', 'pnpm --dir apps/mobile test', 'safe'),
     n2: asks('n2', 'Run the resize script on every image', 'node resize.mjs --all --q 82', 'caution'),
     n3: asks('n3', 'Reset the branch and delete build folders', 'git reset --hard origin/main && rm -rf ./build ./dist', 'serious'),
-    n4: asks('n4', 'Question', '', 'safe', { tool: 'AskUserQuestion', isQuestion: true, input: { questions: [{ question: 'Which crop should the OG image use?', multiSelect: false, options: [{ label: 'The new face box' }, { label: 'The old centre crop' }] }] } }),
+    n4: asks('n4', 'Which crop?', '', 'safe', { tool: 'AskUserQuestion', isQuestion: true, input: { questions: [{ question: 'Which crop should the OG image use?', multiSelect: false, options: [{ label: 'The new face box' }, { label: 'The old centre crop' }] }] } }),
   },
 });
 /** Nothing waits: the results are at the top. */

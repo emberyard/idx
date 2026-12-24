@@ -202,11 +202,12 @@ describe('IDX-115/116 chats in a terminal tab', () => {
     expect(attention.list()).toMatchObject([{ sessionId: s.id, kind: 'done' }]);
     sessions.terminalSignal('term-1', { kind: 'seen' });
     expect(sessions.get(s.id).status).toBe('idle');
-    expect(attention.list()).toEqual([]);
+    // ticket 1918: typing is not a judgement; the finished reply stays to review.
+    expect(attention.list()).toMatchObject([{ sessionId: s.id, kind: 'done' }]);
     sessions.terminalSignal('term-1', { kind: 'session', providerSessionId: 'after-clear', source: 'clear' });
     expect(sessions.get(s.id).providerSessionId).toBe('after-clear');
     sessions.terminalSignal('other-tab', { kind: 'permission' }); // holds no chat: ignored
-    expect(attention.list()).toEqual([]);
+    expect(attention.list()).toMatchObject([{ sessionId: s.id, kind: 'done' }]); // still only the finished reply
   });
 
   it('IDX-416 output-derived activity is for hook-less CLIs only: a Claude chat ignores it (its hooks are exact)', async () => {

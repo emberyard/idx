@@ -7,7 +7,7 @@ import { DockMenuController, buildDockMenu, clip, dockPlaces, waitingLabel, type
 const proj = (id: string, o: Partial<ProjectSummary> = {}): ProjectSummary => ({ id, name: id, archived: false, kind: 'repo', pinned: false, lastOpenedAt: 1, ...o });
 const wait = (n: number): DockEntry[] => Array.from({ length: n }, (_, i) => ({ sessionId: `s${i}`, projectId: 'p1', label: `idx — chat ${i}` }));
 const labels = (rows: DockRow[]): string[] => rows.map((r) => (r.kind === 'separator' ? '—' : r.label));
-const ACTIONS = ['New Chat', 'New Sandbox', 'Search…', 'New Window'];
+const ACTIONS = ['New Chat', 'New Scratch Folder', 'Search…', 'New Window'];
 
 describe('Dock menu (IDX-159)', () => {
   it('nothing waiting, no projects: just the actions', () => {
@@ -68,9 +68,9 @@ describe('Dock menu (IDX-159)', () => {
     expect([...pinned, ...recent].map((p) => p.id)).toEqual(['notes']);
   });
 
-  it('a sandbox project reads "Sandbox · name"; a project row opens by the one open rule', () => {
+  it('a scratch folder reads "Scratch · name"; a project row opens by the one open rule', () => {
     const rows = buildDockMenu({ waiting: [], projects: [proj('notes', { kind: 'sandbox', quick: false })], yantra: false });
-    expect(rows[1]).toEqual({ kind: 'item', label: 'Sandbox · notes', action: { type: 'project', projectId: 'notes' } });
+    expect(rows[1]).toEqual({ kind: 'item', label: 'Scratch · notes', action: { type: 'project', projectId: 'notes' } });
   });
 
   it('cuts long titles; a waiting row keeps its project and gives way in the chat title', () => {
