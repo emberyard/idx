@@ -57,6 +57,8 @@ export const PHONE_NATIVE = {
     plan: 'Has a plan for you to approve',
     form: 'Has a form for you',
     checking: 'Reading the request…',
+    /** A chat in a terminal on the Mac that stopped at a prompt: there is no request to read or answer from the phone. */
+    terminalPrompt: 'Waiting at a prompt in the terminal on your Mac',
     stopped: 'Failed',
     seriousHint: 'Serious: open it to read the whole command first.',
     moreLines: (n: number): string => `${plural(n, 'more line')}`,

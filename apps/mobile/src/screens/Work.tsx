@@ -217,13 +217,15 @@ const NeedRow = memo(function NeedRow({ id, kind, since, summary, why, place, on
   // Review K-12: an open approval or question is the action; Continue is not offered then.
   const restart = why === 'restart' && !p ? session.restartInterrupt : undefined;
   const question = risk === 'question' && p ? (p.elicitation ? ND.form : questionsOf(p.input)[0]?.question ?? ND.question) : null;
-  const what = restart ? (restart.held ? RESTART_RESUME.copy.held[restart.held] : RESTART_RESUME.copy.row)
+  // A terminal chat stopped at a prompt on the Mac: no request is stored for it, so there is nothing to read here or to answer.
+  const terminal = !p && !!session.handoff?.terminalId && (kind === 'permission' || kind === 'question');
+  const what = terminal ? ND.terminalPrompt : restart ? (restart.held ? RESTART_RESUME.copy.held[restart.held] : RESTART_RESUME.copy.row)
     : error ? failReason(summary ?? session.lastError) ?? PHONE_WORDS.state.failed : question ?? (risk === 'plan' ? ND.plan : p ? cardTitle(p) : summary ?? A.waiting);
   const allow = step === 'undo' || step === 'send';
   // A message that did not leave has nothing to answer: the chat itself says what to do.
-  const answers = why !== 'send';
+  const answers = why !== 'send' && !terminal;
   const open = () => { if (answers) openAnswer(id); else openChat(id); };
-  const reading = online && !p && kind === 'permission';
+  const reading = online && !p && !terminal && kind === 'permission';
   /** A plain tool request may be denied from the list; a question or a plan is answered on its sheet. */
   const deniable = online && !error && needsSwipeLeft(p) === 'deny' ? p : undefined;
   const word = question ? B.answer : error || !answers ? ND.open : B.review;

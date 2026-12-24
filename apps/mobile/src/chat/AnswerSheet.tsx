@@ -337,6 +337,9 @@ function OpenSheet({ chatId, conn }: { chatId: string; conn: Connection }) {
         {noting ? null : always ? <AnswerRow labels={[W.openChat, A.always]}>{quietOpen}<Button variant="quiet" label={A.always} disabled={off} onPress={() => say('always', { decision: 'allow', always: true })} testID="answer-always" /></AnswerRow> : quietOpen}
       </>
     );
+  } else if (session?.handoff?.terminalId && (row?.why === 'approval' || row?.why === 'question')) {
+    body = <>{heading(chatName)}<T style={quiet} testID="answer-terminal">{PHONE_NATIVE.needs.terminalPrompt}</T>{from}</>;
+    foot = openButton;
   } else if (list === null && row?.why !== 'error' && row?.why !== 'restart') {
     body = <>{heading(chatName)}{online ? <T style={quiet}>{PHONE_NATIVE.needs.checking}</T> : null}</>;
     foot = openButton;
