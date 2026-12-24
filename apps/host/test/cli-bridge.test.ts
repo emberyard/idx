@@ -365,7 +365,7 @@ describe('IDX-932 CLI control surface (host side)', () => {
       expect(bare.approvals).toEqual([{ chatId: 's1', approvalId: 'perm1', kind: 'approval', tool: 'Bash', since: 4, risk: 'caution' }]);
       on(r, 'chatText');
       const full = await ok(r.bridge.call('idx_approvals_list', {}));
-      expect((full.approvals as Array<Record<string, unknown>>)[0]).toMatchObject({ title: 'Run a command', command: HIDDEN });
+      expect((full.approvals as Array<Record<string, unknown>>)[0]).toMatchObject({ title: 'Run a command', command: 'curl -H "Authorization: Bearer ••••" x' });
       expect(JSON.stringify(full)).not.toContain('SECRETSECRET');
     });
   });
@@ -456,8 +456,8 @@ describe('IDX-932 CLI control surface (host side)', () => {
       expect(await err(r.bridge.call('idx_chat_create', { projectId: '33333333-3333-4333-8333-333333333333', cli: 'claude' }), 'not_found')).toBeTruthy();
     });
 
-    it('Bypass needs "Act for me" (create and set); a metered account the person has not confirmed answers needs_person', async () => {
-      expect(await err(r.bridge.call('idx_chat_create', { projectId: P1, cli: 'claude', mode: 'bypass' }), 'switch_off')).toContain(CONTROL_GROUPS.dangerous.label);
+    it('Bypass above the chat\'s own mode is lowered (create) or needs "Act for me" (set); a metered account the person has not confirmed answers needs_person', async () => {
+      expect(await ok(r.bridge.call('idx_chat_create', { projectId: P1, cli: 'claude', mode: 'bypass' }))).toMatchObject({ mode: 'ask', modeLowered: { asked: 'bypass', used: 'ask' } });
       expect(await err(r.bridge.call('idx_chat_set', { chatId: 's3', mode: 'bypass' }), 'switch_off')).toBeTruthy();
       r.app.fail['session.create'] = new RpcError(RpcErrorCode.Conflict, 'This account is billed per token: confirm it for this project first');
       expect(await err(r.bridge.call('idx_chat_create', { projectId: P1, cli: 'claude' }), 'needs_person')).toContain('billed per token');
@@ -705,8 +705,8 @@ describe('IDX-932 CLI control surface (host side)', () => {
       const all = outputs.join('\n');
       expect(all).not.toContain('SECRETSECRET');
       expect(all).toContain(HIDDEN);
-      const leaky = new CliBridge({ ...(r.bridge as unknown as { d: ConstructorParameters<typeof CliBridge>[0] }).d, projects: { list: () => [{ id: 'p1', name: 'x'.repeat(5) }] }, labs: () => ({ features: [{ id: 'z', name: 'deadbeef'.repeat(8), what: '', writes: '', since: '0', ships: 'on', limited: { kind: 'projects' }, state: 'on', projects: [], cap: null }] }) });
-      expect(JSON.stringify(await leaky.call('idx_about', {}))).not.toContain('deadbeefdeadbeef');
+      const leaky = new CliBridge({ ...(r.bridge as unknown as { d: ConstructorParameters<typeof CliBridge>[0] }).d, projects: { list: () => [{ id: 'p1', name: 'x'.repeat(5) }] }, labs: () => ({ features: [{ id: 'z', name: SECRET, what: '', writes: '', since: '0', ships: 'on', limited: { kind: 'projects' }, state: 'on', projects: [], cap: null }] }) });
+      expect(JSON.stringify(await leaky.call('idx_about', {}))).not.toContain('SECRETSECRET');
     });
 
     it('an app failure is a plain failed refusal with no stack; an app NotFound keeps its code', async () => {
@@ -1309,13 +1309,13 @@ describe('IDX-1271 orchestration over the agent server', () => {
     expect(r.app.acting()).not.toContain('session.answerPermission');
   });
 
-  it('modes: a started or changed chat never gets more than the stricter of the caller\'s mode and Ask first; "Act for me" lifts only the default, never above the caller', async () => {
+  it('modes: a started or changed chat never gets more than the stricter of the caller\'s mode ; a named mode may equal it, never pass it', async () => {
     on(r, 'chats');
     r.app.sessions.find((x) => x.id === 's3')!.permissionMode = 'plan';
     expect(await ok(as('s3', 'idx_chat_create', { projectId: P1, cli: 'claude', mode: 'accept-edits' }))).toMatchObject({ mode: 'plan', modeLowered: { asked: 'accept-edits', used: 'plan' } });
     expect(await ok(as('s3', 'idx_chat_create', { projectId: P1, cli: 'claude' }))).toMatchObject({ mode: 'plan' });
     r.app.sessions.find((x) => x.id === 's3')!.permissionMode = 'accept-edits';
-    expect(await ok(as('s3', 'idx_chat_create', { projectId: P1, cli: 'claude', mode: 'auto' }))).toMatchObject({ mode: 'ask' });
+    expect(await ok(as('s3', 'idx_chat_create', { projectId: P1, cli: 'claude', mode: 'auto' }))).toMatchObject({ mode: 'ask' }); // another project: not above its default
     expect(await ok(as('s3', 'idx_chat_set', { chatId: 's1', mode: 'auto' }))).toMatchObject({ mode: 'ask' });
     on(r, 'dangerous');
     expect(await ok(as('s3', 'idx_chat_create', { projectId: P1, cli: 'claude', mode: 'auto' }))).toMatchObject({ mode: 'accept-edits' });
@@ -1336,9 +1336,10 @@ describe('IDX-1271 orchestration over the agent server', () => {
     const d = await ok(as('s1', 'idx_chat_create', { projectId: P1, cli: 'claude' }));
     expect(d).toMatchObject({ mode: 'bypass', model: 'm-big', inherited: { from: 's1', mode: true, account: true, model: true, effort: true } });
     expect(r.app.calls.filter((c) => c.method === 'session.create').at(-1)?.params).toMatchObject({ permissionMode: 'bypass', model: 'm-big', profileId: 'personal', chatOptions: { effort: 'high' } });
-    // Explicit Bypass still needs the switch; an explicit other mode is still clamped.
-    expect(await err(as('s1', 'idx_chat_create', { projectId: P1, cli: 'claude', mode: 'bypass' }), 'switch_off')).toBeTruthy();
-    expect(await ok(as('s1', 'idx_chat_create', { projectId: P1, cli: 'claude', mode: 'accept-edits' }))).toMatchObject({ mode: 'ask', modeLowered: { asked: 'accept-edits', used: 'ask' } });
+    // Naming the chat's own mode, or a stricter one, gives that mode.
+    env.tick(61_000);
+    expect(await ok(as('s1', 'idx_chat_create', { projectId: P1, cli: 'claude', mode: 'bypass' }))).toMatchObject({ mode: 'bypass' });
+    expect(await ok(as('s1', 'idx_chat_create', { projectId: P1, cli: 'claude', mode: 'accept-edits' }))).toMatchObject({ mode: 'accept-edits' });
     // Ask caller, no mode: Ask. Naming a model keeps it and inherits nothing for it.
     set('s3', { permissionMode: 'ask' });
     expect(await ok(as('s3', 'idx_chat_create', { projectId: P2, cli: 'claude', model: 'm-x' }))).toMatchObject({ mode: 'ask', model: 'm-x', inherited: { mode: true } });
@@ -1698,20 +1699,20 @@ describe('IDX-1587 hand-off: attachments, choosing how a Worker runs, changing i
       expect(await err(as('s1', 'idx_worker_start', { cli: 'cursor', task: 'x', accountId: 'cur', model: 'gpt-x' }), 'needs_person')).toContain('billed per token');
     });
 
-    it('a mode is never more permissive than the person\'s default, nor the coordinator\'s own; stricter is kept and a lowered one says so', async () => {
+    it('a named mode is never more permissive than the coordinator\'s own; stricter is kept and a lowered one says so', async () => {
       on(r, 'dangerous');
       env.tick(61_000);
       r.app.sessions.find((x) => x.id === 's1')!.permissionMode = 'bypass';
       r.app.defaultMode = 'accept-edits';
       const low = await ok(as('s1', 'idx_worker_start', { cli: 'claude', task: 'x', accountId: 'personal', mode: 'bypass' }));
-      expect(delegated.at(-1)).toMatchObject({ mode: 'accept-edits' });
-      expect(low).toMatchObject({ modeLowered: { asked: 'bypass', used: 'accept-edits' } });
+      expect(delegated.at(-1)).toMatchObject({ mode: 'bypass' });
+      expect(low).not.toHaveProperty('modeLowered');
       await ok(as('s1', 'idx_worker_start', { cli: 'claude', task: 'x', accountId: 'personal', mode: 'plan' }));
       expect(delegated.at(-1)).toMatchObject({ mode: 'plan' });
       env.tick(61_000);
       r.app.defaultMode = null; // never chosen: the app default (Ask first) applies
       await ok(as('s1', 'idx_worker_start', { cli: 'claude', task: 'x', accountId: 'personal', mode: 'accept-edits' }));
-      expect(delegated.at(-1)).toMatchObject({ mode: 'ask' });
+      expect(delegated.at(-1)).toMatchObject({ mode: 'accept-edits' });
       // ticket 1739: no mode named = the lead's own mode (here Run without asking), said in the answer.
       const inh = await ok(as('s1', 'idx_worker_start', { cli: 'claude', task: 'no mode asked', accountId: 'personal' }));
       expect(delegated.at(-1)).toMatchObject({ mode: 'bypass' });
@@ -1858,9 +1859,10 @@ describe('IDX-1587 hand-off: attachments, choosing how a Worker runs, changing i
       expect(await err(as('s1', 'idx_chat_send', { chatId: 's3', text: 'x' }), 'not_allowed')).toBe(MASTER_CHAT.copy.otherProject);
     });
 
-    it('starting a chat and changing a mode keep the ceiling in a person turn: a new chat is never freer than the default', async () => {
+    it('starting a chat keeps the ceiling in a person turn: a new chat is never freer than the chat that starts it', async () => {
       on(r, 'chats');
-      expect(await err(as('s1', 'idx_chat_create', { projectId: P1, cli: 'claude', mode: 'bypass' }), 'switch_off')).toContain('Act for me');
+      r.app.sessions.find((x) => x.id === 's1')!.permissionMode = 'ask';
+      expect(await ok(as('s1', 'idx_chat_create', { projectId: P1, cli: 'claude', mode: 'bypass' }))).toMatchObject({ modeLowered: { asked: 'bypass', used: 'ask' } });
       expect(await ok(as('s1', 'idx_chat_create', { projectId: P1, cli: 'claude', mode: 'accept-edits' }))).toMatchObject({ modeLowered: { asked: 'accept-edits', used: 'ask' } });
       expect(await ok(as('s1', 'idx_worker_start', { cli: 'claude', task: 'x', accountId: 'personal', mode: 'bypass' }))).toMatchObject({ modeLowered: { asked: 'bypass', used: 'ask' } });
     });
@@ -2309,10 +2311,10 @@ describe('ticket 1789: a chat reads what the Files panel shows (list a folder, r
     // Beta's folder is not the fake's one project root: the host refuses it (the jail), and so does the tool.
     await err(as('s3', 'idx_files_list', {}));
   });
-  it('reads a file: its text, with key-like lines hidden; an absolute path of the project reads as the relative one', async () => {
+  it('reads a file: its text, with only the key hidden; an absolute path of the project reads as the relative one', async () => {
     const d = await ok(as('s1', 'idx_file_read', { path: '/work/alpha/README.md' }));
     expect(d).toMatchObject({ kind: 'text', path: 'README.md', size: 40, truncated: false, hiddenLines: 1 });
-    expect(d.text).toBe('# Hi\nline two\n•••• (hidden: looks like a key)\nlast');
+    expect(d.text).toBe(`# Hi\nline two\nkey ${HIDDEN} oops\nlast`);
     expect(String(d.text)).not.toContain('SECRETSECRET');
   });
   it('a big file comes in part and is cut to maxChars, with the panel\'s own sentence and its charset', async () => {

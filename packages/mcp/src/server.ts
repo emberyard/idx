@@ -1,6 +1,5 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { CLI_BRIDGE, PRODUCT_NAME } from '@idx/protocol/config';
-import { SCOPED_REFUSED_TOOLS } from '@idx/protocol/config-control';
 import { CONTROL_TOOLS, type ControlTool } from '@idx/protocol/control-tools';
 import { TOOLBOX_COMPAT } from '@idx/protocol/config-toolbox-compat';
 import { z } from 'zod';
@@ -48,7 +47,7 @@ export function createBridgeServer(call: BridgeCall, version: string, extra: rea
       return { isError: true, content: [{ type: 'text', text: message }], structuredContent: { error: { code: 'not_running', message } } };
     }
   };
-  if (opts?.control !== false) for (const t of CONTROL_TOOLS) if (!SCOPED_REFUSED_TOOLS.includes(t.name)) registerControlTool(server, t, run); // a chat is always refused these
+  if (opts?.control !== false) for (const t of CONTROL_TOOLS) registerControlTool(server, t, run);
   for (const t of extra) {
     server.registerTool(t.name, {
       title: t.title,

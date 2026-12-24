@@ -23,12 +23,12 @@ import { CHAT_LINK, chatLinkMarkdown } from '@idx/protocol/config-chat-links';
 import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
 import { HostSettings, type McpAuditRow, type CliBridgeCallResult, type CliBridgeChange, type CliBridgeState, type LabsSnapshot, type OrchBoard, type OrchBringIn, type OrchDelegateParams, type OrchDelegateResult, type OrchRow } from '@idx/protocol/schemas';
 import type { AskRow, DecisionRow, MethodName, MethodParams, MethodResult, ModelInfo, WorkRow } from '@idx/protocol/schemas';
-import { SECRET_MARK, secretSpans } from '@idx/protocol/secret-mask';
+import { secretSpans } from '@idx/protocol/secret-mask';
 import { z } from 'zod';
 import type { Db } from '../db/database.js';
 import { personNamedChat, type ProjectMemory } from '../search/project-memory.js';
 import { isToolboxTool } from '@idx/protocol/toolbox';
-import { clip, ControlError, Idempotency, maskSecrets, RateLimiter, sameJson } from './guard.js';
+import { clip, ControlError, HIDDEN, Idempotency, maskSecrets, RateLimiter, sameJson } from './guard.js';
 import { attachmentCandidates, cursorBilled, defaultStat, mentionsText, withFacts, type AttachmentRow, type StatFn } from './handoff.js';
 import { activityOf, limitOf, type CallerIdentity, type McpAudit, type MemoryItems } from './orchestrate.js';
 import { hideSecrets } from '@idx/protocol/secret-mask';
@@ -1026,11 +1026,11 @@ export class CliBridge {
 
   /**
    * The most permissive mode a chat may NAME for a chat it starts: what it would pass on by naming none (its own mode, under the
-   * other-project rule). A caller nobody verified gets the default, unless "Act for me" is on.
+   * other-project rule). A caller nobody verified gets the default. "Act for me" keeps its own rule: never above the caller.
    */
   private async askedCeiling(sw: Switches, caller: string | undefined, projectId: string | undefined): Promise<string | undefined> {
-    const mine = caller ? await this.inheritedMode(caller, projectId) : undefined;
-    return mine ?? (sw.dangerous ? undefined : DEFAULT_MODE);
+    if (sw.dangerous) return this.modeCeiling(sw, caller);
+    return (caller ? await this.inheritedMode(caller, projectId) : undefined) ?? DEFAULT_MODE;
   }
 
   private async create(a: Record<string, unknown>, sw: Switches, caller: string | undefined, claimed?: string | undefined): Promise<Data> {
@@ -1806,7 +1806,7 @@ export class CliBridge {
       const first = text.split('\n').length;
       const breaks = content.slice(from, to).split('\n').length - 1;
       for (let n = 0; n <= breaks; n++) lines.add(first + n);
-      text += SECRET_MARK + '\n'.repeat(breaks);
+      text += HIDDEN + '\n'.repeat(breaks);
       at = to;
     }
     text += content.slice(at);
