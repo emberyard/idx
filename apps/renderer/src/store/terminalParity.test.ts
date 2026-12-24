@@ -9,6 +9,7 @@ import { syncClaudeDefaults } from './hydrate';
 import { modeForProject, modeFromClaudeSettings } from './modes';
 import { applySessionEvent, applySessionEvents, upsertMessage } from './reduce';
 import { createIdxStore } from './store';
+import { draftMemory } from './restoreMemory';
 
 const defaults = (permissionMode: 'ask' | 'plan' | 'auto' | 'bypass' | null, remoteControlAtStartup = false) =>
   ({ permissionMode, remoteControlAtStartup, showThinkingSummaries: true });
@@ -135,7 +136,7 @@ describe('ticket 63: actions', () => {
     expect(await actions.withdrawQueued('s1', 'q1', true)).toBe(true);
     expect(host.calls).toEqual([{ method: 'session.cancelQueued', params: { sessionId: 's1', messageId: 'q1' } }]);
     expect(store.getState().messages.s1).toEqual([]);
-    expect(store.getState().composerPut).toMatchObject({ key: 's1', text: 'also check tests' });
+    expect(draftMemory.get('s1')?.text).toBe('also check tests');
   });
   it('IDX-1606: Edit puts the pictures back too, after what is typed, and the queue no longer holds it', async () => {
     const { store, host, actions } = setup();
@@ -143,8 +144,8 @@ describe('ticket 63: actions', () => {
     expect(await actions.withdrawQueued('s1', 'q2', true)).toBe(true);
     const s = store.getState();
     expect(s.messages.s1).toEqual([]);
-    expect(s.composerPut).toMatchObject({ key: 's1', text: 'look at these', after: true });
-    expect(s.composerAttach?.paths).toEqual(['/app/a.png', '/app/b.png']);
+    expect(draftMemory.get('s1')?.text).toBe('look at these');
+    expect(draftMemory.get('s1')?.attachments.map((a) => (a.kind === 'text' ? '' : a.path))).toEqual(['/app/a.png', '/app/b.png']);
     // The agent never receives it: only the cancel call went out, no send.
     expect(host.calls.map((c) => c.method)).toEqual(['session.cancelQueued']);
   });
@@ -152,7 +153,7 @@ describe('ticket 63: actions', () => {
     const { store, actions } = setup();
     store.setState((s) => ({ messages: { ...s.messages, s1: [makeMessage({ id: 'q3', sessionId: 's1', role: 'user', parts: [{ type: 'image', path: '/app/c.png' }], queued: true })] } }));
     expect(await actions.withdrawQueued('s1', 'q3', true)).toBe(true);
-    expect(store.getState().composerAttach?.paths).toEqual(['/app/c.png']);
+    expect(draftMemory.get('s1')?.attachments.map((a) => (a.kind === 'text' ? '' : a.path))).toEqual(['/app/c.png']);
   });
   it('IDX-1606: a message this window cannot read back stays queued (nothing is cancelled)', async () => {
     const { store, host, actions } = setup();
