@@ -178,9 +178,10 @@ export function QueuedRows({ items, off, onEdit, onRemove }: { items: readonly U
 
 /**
  * Ticket 1899: a message on its way, in its bubble from the frame Send was pressed. Under it nothing while it goes fast; "Sending" when it takes
- * longer; its wait while the Mac is away; and a send the Mac refused with its reason, Retry and Edit.
+ * longer; its wait while the Mac is away; and a send the Mac refused with its reason, Retry and Edit. A waiting one whose try was cut (`triedAt`)
+ * may be on the Mac already, so it is not offered back.
  */
-export const OutgoingRow = memo(function OutgoingRow({ m, onRetry, onEdit, onRemove }: { m: OutgoingMessage; onRetry: (id: string) => void; onEdit: (id: string) => void; onRemove: (id: string) => void }) {
+export const OutgoingRow = memo(function OutgoingRow({ m, online, onRetry, onEdit, onRemove }: { m: OutgoingMessage; online: boolean; onRetry: (id: string) => void; onEdit: (id: string) => void; onRemove: (id: string) => void }) {
   const { c } = useTheme();
   const slow = useLater(m.state === 'sending' || m.state === 'queued', PHONE_CHAT.sendingAfterMs);
   return (
@@ -198,12 +199,12 @@ export const OutgoingRow = memo(function OutgoingRow({ m, onRetry, onEdit, onRem
           </View>
           {m.error ? <T style={[TYPE.meta, st.reason, { color: c['ink-2'] }]} testID="outgoing-reason">{rpcReason(m.error).text}</T> : null}
         </View>
-      ) : slow && m.state === 'sending' ? <T style={[TYPE.meta, { color: c['ink-3'] }]} testID="outgoing-sending">{W.sending}</T>
-        : slow && m.state === 'queued' ? (
+      ) : slow && (m.state === 'sending' || online) ? <T style={[TYPE.meta, { color: c['ink-3'] }]} testID="outgoing-sending">{W.sending}</T>
+        : slow ? (
           <View style={st.actions} testID="outgoing-waiting">
             <T style={[TYPE.meta, { color: c['ink-3'] }]}>{W.waiting}</T>
-            <TextButton inline label={W.edit} onPress={() => onEdit(m.clientId)} testID="outgoing-edit" />
-            <TextButton inline label={W.remove} onPress={() => onRemove(m.clientId)} testID="outgoing-remove" />
+            {m.triedAt === undefined ? <TextButton inline label={W.edit} onPress={() => onEdit(m.clientId)} testID="outgoing-edit" /> : null}
+            {m.triedAt === undefined ? <TextButton inline label={W.remove} onPress={() => onRemove(m.clientId)} testID="outgoing-remove" /> : null}
           </View>
         ) : null}
     </View>

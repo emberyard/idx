@@ -16,12 +16,15 @@ const P = PHONE_CHAT.picture;
 
 /** The size of a JPEG, read from the first bytes of its base64 text, so its frame has the right shape before it is drawn. Null = not found there. */
 export function jpegSize(base64: string): Shape | null {
-  let bin: string;
-  try { bin = atob(base64.slice(0, HEAD_CHARS)); } catch { return null; }
-  const at = (i: number): number => bin.charCodeAt(i);
+  let bin: string | undefined;
+  // The engine has it; the app's type library does not list it. Without it the frame takes its shape once the picture has loaded.
+  try { bin = (globalThis as { atob?: (s: string) => string }).atob?.(base64.slice(0, HEAD_CHARS)); } catch { return null; }
+  if (!bin) return null;
+  const head = bin;
+  const at = (i: number): number => head.charCodeAt(i);
   if (at(0) !== 0xff || at(1) !== 0xd8) return null;
   let i = 2;
-  while (i + 9 < bin.length && at(i) === 0xff) {
+  while (i + 9 < head.length && at(i) === 0xff) {
     const mark = at(i + 1);
     if (mark >= 0xc0 && mark <= 0xcf && mark !== 0xc4 && mark !== 0xc8 && mark !== 0xcc) return { height: at(i + 5) * 256 + at(i + 6), width: at(i + 7) * 256 + at(i + 8) };
     i += 2 + at(i + 2) * 256 + at(i + 3);

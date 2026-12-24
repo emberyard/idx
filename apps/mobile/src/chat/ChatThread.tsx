@@ -22,7 +22,7 @@ import { ShipCard } from './ShipCard';
 const C = PHONE_CHAT;
 type UserItem = Extract<ThreadItem, { kind: 'user' }>;
 const NO_MESSAGES: readonly Message[] = [];
-const NO_STREAMS = {};
+const NO_STREAMS: Readonly<Record<string, string>> = {};
 /** The first row on screen stays where it is when rows come in above it (older messages, the rest of a chat that opened at its end). */
 const KEEP_PLACE = { minIndexForVisible: 0 } as const;
 
@@ -319,7 +319,7 @@ export const ChatThread = memo(function ChatThread({ id, conn, load, online, wor
   if (work.current.on !== working) work.current = { on: working, at: Date.now() };
   const above = working ? mine.filter((m) => m.at < work.current.at) : mine;
   const below = working ? mine.filter((m) => m.at >= work.current.at) : [];
-  const bubble = (m: OutgoingMessage) => <OutgoingRow key={m.clientId} m={m} onRetry={retry} onEdit={onEditMine} onRemove={onRemoveMine} />;
+  const bubble = (m: OutgoingMessage) => <OutgoingRow key={m.clientId} m={m} online={online} onRetry={retry} onEdit={onEditMine} onRemove={onRemoveMine} />;
 
   // A request was waiting here while the chat was open: once it is answered, "next waiting" may show.
   const answered = useRef(false);
@@ -357,7 +357,7 @@ export const ChatThread = memo(function ChatThread({ id, conn, load, online, wor
     <PausedCtx.Provider value={paused}>
       <View style={st.clip}>
         <FlatList ref={list} style={[s.fill, hasRows && !landed ? st.hidden : null]} data={data} keyExtractor={keyOf} renderItem={renderItem} extraData={fresh}
-          ListHeaderComponent={load.hasEarlier && whole ? <View style={st.older}>{load.loadingEarlier ? <Loader testID="chat-older" /> : null}</View> : null}
+          ListHeaderComponent={load.hasEarlier && whole ? <View style={st.older}>{load.loadingEarlier ? <Loader testID="chat-older" /> : null}</View> : undefined}
           ListFooterComponent={footer} contentContainerStyle={st.thread} keyboardDismissMode="interactive" keyboardShouldPersistTaps="handled" testID="chat-thread"
           maintainVisibleContentPosition={KEEP_PLACE}
           initialNumToRender={C.openRows} maxToRenderPerBatch={LIST_BATCH} updateCellsBatchingPeriod={LIST_BATCH_MS} windowSize={LIST_WINDOW}
