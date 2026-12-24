@@ -1287,6 +1287,8 @@ export const SENDING = {
     /** IDX-839: a Stop from anywhere (phone, a chat's tools) is a real stop: what IDX held is not sent after it. */
     stopped: 'The reply was stopped before the agent read this message.',
     limit: 'A usage limit was reached before the agent read this message.',
+    /** ticket 1932: what IDX held is never sent by itself after the chat moved to its terminal. */
+    terminal: 'The chat moved to the terminal before the agent read this message.',
     /** ticket 1915: nothing proves it was read or not. */
     unsure: 'IDX closed and cannot tell whether the agent read this message.',
   },
@@ -1451,6 +1453,8 @@ export const CHAT_SYNC = {
     notClaude: (agent: string): string => `${agent} in a terminal cannot take messages from a phone. Return the chat to the chat view on the Mac, then send again.`,
   },
   composerPlaceholder: 'Continuing in terminal',
+  /** ticket 1932: Claude left its terminal tab (exit, crash) while a turn or a question was open. */
+  terminalStopped: 'Claude stopped in the terminal before it finished.',
   /** Marker copy (renderer): `Updated from terminal · N new messages`. */
   markerPrefix: 'Updated from terminal',
   /** agy keeps conversations encrypted (agy 1.3.3: conversations/<id>.pb, ~8 bits/byte), so only the change is known. */
@@ -7089,7 +7093,11 @@ export const CLAUDE_HOOKS = {
   // IDX-416: PermissionRequest / Elicitation are the CLI's own "about to ask you" events (earlier and surer than the Notification
   // that follows ~6 s later); PreToolUse says a tool is starting (a turn resumed after a prompt, a long tool). Verified against
   // https://code.claude.com/docs/en/hooks on 22 Oct 2026.
-  events: ['SessionStart', 'UserPromptSubmit', 'PreToolUse', 'PermissionRequest', 'Elicitation', 'Notification', 'PostToolUse', 'PostToolUseFailure', 'Stop', 'StopFailure'],
+  events: ['SessionStart', 'UserPromptSubmit', 'PreToolUse', 'PermissionRequest', 'Elicitation', 'Notification', 'PostToolUse', 'PostToolUseFailure', 'Stop', 'StopFailure', 'SessionEnd'],
+  /** ticket 1932: events Claude Code does not run HTTP hooks for (command and mcp_tool only, docs read 24 Dec 2026): posted with curl instead. */
+  commandEvents: ['SessionStart'] as readonly string[],
+  /** ticket 1932: SessionEnd reasons after which the same CLI carries on (`/clear`, `/resume`). */
+  endStaysReasons: ['clear', 'resume'] as readonly string[],
   /** Claude Code waits on an HTTP hook: a dead host costs at most this per event. */
   timeoutSec: 2,
   /** A Stop event carries the whole last answer. */

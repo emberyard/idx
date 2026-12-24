@@ -17,7 +17,7 @@ import { chatMeasure, measuredContext, turnMeasure, type ChatMeasure, type TurnM
 import type { RulesService } from '../rules/rules-service.js';
 import type { MasterService } from '../work/master-service.js';
 import type { MasterFresh } from '../work/master-fresh.js';
-import { randomUUID } from 'node:crypto';
+import { randomUUID, createHash } from 'node:crypto';
 import { copyFileSync, existsSync, mkdirSync, realpathSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
@@ -388,6 +388,8 @@ export interface HandoffTerminals {
   quietMs?(terminalId: string): number;
   /** IDX-1675: a person has a half-typed line open in the tab (from the keystrokes the host relayed, never the screen). */
   lineOpen?(terminalId: string): boolean;
+  /** ticket 1932: true = no program runs in the tab (a paste would run in the shell); null = cannot tell. */
+  atShellPrompt?(terminalId: string): Promise<boolean | null>;
   writeAgent?(terminalId: string, data: string): void;
 }
 
@@ -471,7 +473,7 @@ interface LiveDriver {
 /** IDX-116: Claude Code's hook events in a terminal tab, reduced to what a chat shows. */
 export type TerminalClaudeSignal =
   | { kind: 'session'; providerSessionId: string; source?: string | undefined }
-  | { kind: 'working' | 'permission' | 'question' | 'done' | 'seen' | 'interrupted' }
+  | { kind: 'working' | 'permission' | 'question' | 'done' | 'seen' | 'interrupted' | 'ended' }
   | { kind: 'error'; message?: string | undefined };
 
 /** IDX-1668: a driver refused an action because of its own state ("Cannot resume: the chat is running"), not because the CLI failed. */
@@ -718,7 +720,11 @@ export class SessionService {
   private readonly terminalTimers = new Map<string, ReturnType<typeof setTimeout>>();
   private readonly terminalTypeDelayMs = RESTART_RESUME.terminalTypeDelayMs;
   /** IDX-77 live follow: rows read back during the current handoff (refreshed in place as the terminal finishes them). */
-  private readonly followed = new Map<string, Set<string>>();
+  private readonly followed = new Map<string, Map<string, string>>();
+  /** ticket 1932: Claude terminal tabs the last sweep found at a bare shell prompt (two in a row = the CLI is gone). */
+  private readonly atPrompt = new Set<string>();
+  /** ticket 1932: texts IDX itself sent to a Claude chat, so the CLI's copy under another id is not read back; each matches once. */
+  private readonly claudeSent = new Map<string, string[]>();
   private readonly followTimers = new Map<string, ReturnType<typeof setInterval>>();
   private readonly following = new Set<string>();
   /** IDX-77: read-backs of a chat run one at a time (a follow tick racing Return never counts rows twice). */
@@ -1240,7 +1246,9 @@ export class SessionService {
   async archive(id: string): Promise<Session> {
     // ticket 174: archiving is not activity: the chat keeps its place in every list, so Restore puts it back where it was.
     const { lastEventAt } = this.get(id);
-    this.stopFollow(id); // IDX-77: an archived chat is not followed (the lock stays until its terminal ends)
+    // ticket 1932: its terminal tab is shown nowhere once the chat is archived: read it back and close it (Restore opens the chat view).
+    if (this.get(id).handoff) await this.returnToChat(id, { noResume: true });
+    this.stopFollow(id); // IDX-77: an archived chat is not followed
     this.deps.orchestration?.cancelQueued?.(id);
     await this.shellRuns.stopSession(id); // IDX-357: its `!` commands end with it
     await this.stop(id);
@@ -1879,7 +1887,9 @@ export class SessionService {
     if (why) throw conflict(why);
     if (this.restart.cliUp(tid) && this.terminals.acceptsPaste && !this.terminals.acceptsPaste(tid)) throw conflict(CHAT_SYNC.phoneTerminal.noPaste);
     const waiting = this.store.outboxQueued(id, 'host').length > 0;
-    if (!waiting && this.terminalIdle(session, tid)) {
+    // ticket 1932: the hooks are not enough: a CLI that exited leaves the shell, which would run the words. Looked at first, then checked again.
+    const running = !waiting && this.terminalIdle(session, tid) && await this.cliRunning(tid);
+    if (running && this.terminalIdle(this.get(id), tid) && this.store.outboxQueued(id, 'host').length === 0) {
       const messageId = randomUUID();
       this.touch(id);
       await this.records.handOver(() => this.typeIntoTerminal(id, tid, input.text));
@@ -1890,6 +1900,11 @@ export class SessionService {
     this.records.own(messageId, () => this.store.outboxAdd({ id: messageId, sessionId: id, text: input.text, images: [], delivery: 'queue', heldBy: 'host', state: 'queued', reason: CHAT_SYNC.phoneTerminal.queueMark, createdAt: this.deps.now() }));
     this.emit(id, { type: 'message', message: this.queuedMessage(this.store.outboxGet(messageId)!) });
     return { messageId };
+  }
+
+  private async cliRunning(terminalId: string): Promise<boolean> {
+    const probe = this.terminals?.atShellPrompt;
+    return !probe || await this.terminals!.atShellPrompt!(terminalId) === false;
   }
 
   /** IDX-1662: Claude in this tab has started (past the trust screen) and its hooks say no turn runs and nothing waits on the person. */
@@ -1953,6 +1968,7 @@ export class SessionService {
     }
     this.terminalTyping.add(id);
     try {
+      if (!await this.cliRunning(tid) || this.store.getSession(id)?.handoff?.terminalId !== tid || !this.terminalIdle(this.get(id), tid)) return; // held
       if (!this.records.hand(next.id)) return; // taken before typing: at most once
       this.emit(id, { type: 'message_removed', messageId: next.id });
       await this.typeIntoTerminal(id, tid, next.text);
@@ -2582,7 +2598,7 @@ export class SessionService {
   /** IDX-561: starts the sweep that sets a chat Working with nothing running a turn back to idle (host start). Idempotent. */
   startWorkingWatchdog(intervalMs: number = WORKING_WATCHDOG.sweepIntervalMs): void {
     if (this.watchdogTimer) return;
-    this.watchdogTimer = setInterval(() => { this.sweepWorking(); }, intervalMs);
+    this.watchdogTimer = setInterval(() => { this.sweepWorking(); void this.sweepTerminals().catch((err: unknown) => this.deps.log('terminal sweep failed', err)); }, intervalMs);
     this.watchdogTimer.unref?.();
   }
 
@@ -2610,6 +2626,29 @@ export class SessionService {
       out.push(s.id);
     }
     return out;
+  }
+
+  /**
+   * ticket 1932: a Claude killed or crashed in its tab sends no hook and the shell stays. A tab whose CLI had started and that two sweeps in
+   * a row find at a bare prompt has lost it; a held phone message is tried again on the same pass.
+   */
+  async sweepTerminals(): Promise<void> {
+    for (const s of this.store.listSessions({ includeArchived: false })) {
+      const tid = s.handoff?.terminalId;
+      if (!tid || s.kind !== 'claude' || !this.restart.cliUp(tid) || !this.terminals?.has(tid)) continue;
+      if (await this.terminals.atShellPrompt?.(tid) !== true) { this.atPrompt.delete(tid); await this.deliverToTerminal(s.id); continue; }
+      if (!this.atPrompt.has(tid)) { this.atPrompt.add(tid); continue; }
+      if (this.store.getSession(s.id)?.handoff?.terminalId === tid) this.cliGone(s.id, tid);
+    }
+  }
+
+  /** ticket 1932: the CLI left its tab: nothing is typed there, and an open turn or question ends with the reason. */
+  private cliGone(id: string, terminalId: string): void {
+    this.atPrompt.delete(terminalId);
+    this.restart.cliGone(terminalId);
+    this.terminalReady.delete(id);
+    const status = this.get(id).status;
+    if (status === 'working' || status === 'needs_you') this.apply(id, { type: 'terminalSignal', signal: 'error', message: CHAT_SYNC.terminalStopped });
   }
 
   /**
@@ -3706,12 +3745,15 @@ export class SessionService {
     if (held?.terminalId && held.terminalId !== terminalId && this.terminals?.has(held.terminalId)) {
       throw conflict('This chat is already open in another terminal tab');
     }
+    // ticket 1932: what IDX holds must not go out by itself after the terminal work (before the stop: its idle would send it).
+    if (!held) this.returnHeld(id, SENDING.returned.terminal);
     const target = await this.pauseForHandoffOnce(id);
     // A turn IDX was running when the terminal took over: its rows in the store are IDX's own, not the terminal's.
     if (this.sentSinceMark.has(id)) await this.recordMark(id);
     // IDX-77: catch up first (anything written outside since IDX's last turn), so the read-back after the terminal
     // starts from exactly what the chat shows now; then lock the chat until Return to chat.
     await this.syncFromStore(id);
+    this.claudeSent.delete(id); // ticket 1932: from here the words come from the terminal
     // No store state known yet (nothing on disk, or a chat from before IDX-77): an empty baseline, so whatever the
     // terminal writes is read back instead of becoming the first sighting.
     if ((this.get(id).kind === 'gemini' || this.get(id).kind === 'grok') && this.store.getTranscriptMark(id) === undefined) {
@@ -3786,7 +3828,7 @@ export class SessionService {
    * terminal (if still running) is closed so it stops writing, the turns it added are read back from the agent's own
    * store behind an "Updated from terminal" marker, and the chat's CLI restarts from that latest state.
    */
-  async returnToChat(id: string, opts: { terminalClosed?: boolean } = {}): Promise<Session> {
+  async returnToChat(id: string, opts: { terminalClosed?: boolean; noResume?: boolean } = {}): Promise<Session> {
     // IDX-1668: a pause still in progress (driver.pause() waits for the interrupt and the turn end) is finished first. Returning before it
     // ended read "no handoff", did nothing, and then the pause locked the chat to a terminal that was already gone.
     const pausing = this.handoffChain.get(id);
@@ -3832,7 +3874,7 @@ export class SessionService {
     const entry = this.live.get(id);
     // A CLI still running from before the handoff holds the old history: restart it from the store.
     if (entry && !entry.paused) await this.stop(id);
-    if (!eagerResumable(after) || !(this.store.hasUserMessage(id) || this.store.getTranscriptMark(id) !== undefined)) return after;
+    if (opts.noResume || !eagerResumable(after) || !(this.store.hasUserMessage(id) || this.store.getTranscriptMark(id) !== undefined)) return after;
     return this.resume(id, { quietIfCliMissing: true });
   }
 
@@ -3880,16 +3922,24 @@ export class SessionService {
       if (s.handoff && s.handoff.agent !== 'started') { const { agentWhy: _why, agentLastLine: _line, ...rest } = s.handoff; this.store.setHandoff(s.id, { ...rest, agent: 'started' }); this.update(s.id, {}); }
       switch (signal.kind) {
         case 'session':
+          if (signal.source === 'compact') return; // the same CLI, mid-turn: not a fresh prompt
           // IDX-422: the CLI in this tab is up: a pending Continue types its note now.
           this.restart.terminalReady(s.id, terminalId);
           // `/clear` (or a fork) in the terminal starts another conversation: the chat follows it, so a later Resume
           // or Return to chat opens what the terminal shows now, never the stale id (Yantra's resume bug).
-          if (s.kind === 'claude' && signal.providerSessionId !== s.providerSessionId && (signal.source === 'clear' || signal.source === 'fork')) {
-            this.store.setTranscriptMark(s.id, { lastModified: 0, fileSize: 0, leaf: null, rows: 0, ids: [] });
-            this.update(s.id, { providerSessionId: signal.providerSessionId });
+          // ticket 1932: `/resume` moves the tab to an existing conversation: followed from where it stands now, so its history is not new.
+          if (s.kind === 'claude' && signal.providerSessionId !== s.providerSessionId) {
+            const owner = this.store.findByProviderSession(signal.providerSessionId);
+            if (!owner || owner.id === s.id) {
+              if (signal.source === 'clear' || signal.source === 'fork') {
+                this.store.setTranscriptMark(s.id, { lastModified: 0, fileSize: 0, leaf: null, rows: 0, ids: [] });
+                this.update(s.id, { providerSessionId: signal.providerSessionId });
+              } else void this.followResumed(s.id, signal.providerSessionId);
+            }
           }
           this.terminalReady.add(s.id); void this.deliverToTerminal(s.id); // IDX-1662: SessionStart = a fresh prompt; a phone message held while the CLI started goes now
           return;
+        case 'ended': this.cliGone(s.id, terminalId); return;
         case 'working': case 'permission': case 'question': case 'error':
           this.terminalReady.delete(s.id);
           this.apply(s.id, { type: 'terminalSignal', signal: signal.kind, ...(signal.kind === 'error' ? { message: signal.message } : {}) });
@@ -3903,6 +3953,22 @@ export class SessionService {
     } catch (err) {
       this.deps.log(`terminal signal ${signal.kind} for ${terminalId} failed`, err);
     }
+  }
+
+  /** ticket 1932: in line with the chat's read-backs, so no follow tick reads the new conversation against the old mark. */
+  private followResumed(id: string, providerSessionId: string): Promise<void> {
+    const prev = this.syncChain.get(id) ?? Promise.resolve();
+    const p = prev.catch(() => undefined).then(async () => {
+      const session = { ...this.get(id), providerSessionId };
+      let mark: Awaited<ReturnType<typeof transcriptMark>>;
+      try { mark = await transcriptMark(providerSessionId, { dir: this.cwdFor(session), fns: await this.transcriptFns(session) }); }
+      catch (err) { this.deps.log(`session ${id}: reading the resumed conversation failed`, err); }
+      this.store.setTranscriptMark(id, mark ?? undefined);
+      this.update(id, { providerSessionId });
+    }).catch((err: unknown) => this.deps.log(`session ${id}: following the terminal's /resume failed`, err));
+    const tail = p.finally(() => { if (this.syncChain.get(id) === tail) this.syncChain.delete(id); });
+    this.syncChain.set(id, tail);
+    return p;
   }
 
   /** IDX-1883: the person pressed Return in the terminal tab that holds a chat: that is their message there. */
@@ -6214,10 +6280,19 @@ export class SessionService {
   }
 
   /** IDX-77: rows to refresh in place (shown during this handoff, possibly half-written then). */
-  private followSet(id: string): Set<string> {
+  private followSet(id: string): Map<string, string> {
     let set = this.followed.get(id);
-    if (!set) { set = new Set(); this.followed.set(id, set); }
+    if (!set) { set = new Map(); this.followed.set(id, set); }
     return set;
+  }
+
+  /** ticket 1932: rewrites and sends a followed row only when what the CLI's store holds for it changed. */
+  private refreshFollowed(id: string, m: { id: string; role: Message['role']; parts: Message['parts'] }, now: number): void {
+    const rows = this.followSet(id);
+    const seen = createHash('sha1').update(JSON.stringify(m.parts)).digest('base64');
+    if (rows.get(m.id) === seen) return;
+    rows.set(m.id, seen);
+    this.emit(id, { type: 'message', message: this.saveMessage({ id: m.id, sessionId: id, role: m.role, parts: m.parts, ts: this.store.getMessage(m.id)?.ts ?? now }) });
   }
 
   /** IDX-77: where a Gemini chat's store lives for this chat's account (GEMINI_CLI_HOME / HOME of its env). */
@@ -6318,7 +6393,7 @@ export class SessionService {
       // Rows shown earlier in this handoff that the terminal has since finished (a longer reply, a tool result).
       const followed = this.followed.get(id);
       const refresh = followed ? grokRecordsToMessages(snap.records.filter((r) => followed.has(r.type === 'tool' ? `tool:${r.callId}` : `grok-file:${r.id}`) && !fresh.includes(r)), id, now) : [];
-      for (const m of refresh) this.emit(id, { type: 'message', message: this.saveMessage({ id: m.id, sessionId: id, role: m.role, parts: m.parts, ts: this.store.getMessage(m.id)?.ts ?? now }) });
+      for (const m of refresh) this.refreshFollowed(id, m, now);
       if (fresh.length === 0 && !fork) return refresh.length > 0;
       const rows = grokRecordsToMessages(fresh, id, now);
       const count = fresh.filter((r) => r.type === 'user' || r.type === 'assistant').length;
@@ -6369,6 +6444,7 @@ export class SessionService {
   /** IDX-77: a prompt IDX hands to a Gemini or Grok CLI: its record (and the reply after it) is IDX's own turn when the store is read back. */
   private noteOwnPrompt(id: string, text: string): void {
     const kind = this.store.getSession(id)?.kind;
+    if (kind === 'claude') this.claudeSent.set(id, [...(this.claudeSent.get(id) ?? []), text.trim()].slice(-CHAT_SYNC.ownCommandLookBack));
     if (kind === 'gemini' || kind === 'grok') this.sentSinceMark.set(id, [...(this.sentSinceMark.get(id) ?? []), text]);
   }
 
@@ -6433,7 +6509,7 @@ export class SessionService {
       // Rows shown earlier in this handoff that the terminal has since finished (tool results, longer text).
       const followed = this.followed.get(id);
       const refresh = followed ? geminiRecordsToMessages(snap.records.filter((r) => followed.has(`gemini-file:${r.id}`) && !fresh.includes(r)), id, now) : [];
-      for (const m of refresh) this.emit(id, { type: 'message', message: this.saveMessage({ id: m.id, sessionId: id, role: m.role, parts: m.parts, ts: this.store.getMessage(m.id)?.ts ?? now }) });
+      for (const m of refresh) this.refreshFollowed(id, m, now);
       if (fresh.length === 0 && !fork) return refresh.length > 0;
       const rows = geminiRecordsToMessages(fresh, id, now);
       this.showSynced(id, rows, { count: rows.length, fork, key: o.markerKey ?? snap.mark.leaf ?? String(now), now });
@@ -6450,7 +6526,7 @@ export class SessionService {
    * IDX-1495: a slash command row the CLI wrote back under its own id ("/model fable") that IDX itself sent as one of the chat's newest
    * prompts. It is already on screen as the person's bubble: never a second bubble, never counted as a turn from a terminal.
    */
-  private isOwnCommand(id: string, m: { role: Message['role']; parts: Message['parts'] }): boolean {
+  private isOwnCommand(id: string, m: { role: Message['role']; parts: Message['parts'] }, fromTerminal: boolean): boolean {
     if (m.role !== 'user' || m.parts.length !== 1) return false;
     const p = m.parts[0]!;
     if (p.type !== 'text') return false;
@@ -6461,7 +6537,14 @@ export class SessionService {
     // new id (the blocks are already stripped from its text). A plain message equal to the chat's newest prompt is that one, already on screen.
     // Only the newest prompt counts for plain text, so a person who types the same words later in a terminal is still seen.
     const recent = this.store.listMessages(id, { limit: CHAT_SYNC.ownCommandLookBack * 4 }).filter((x) => x.role === 'user' && !x.parentToolUseId).slice(slash ? -CHAT_SYNC.ownCommandLookBack : -1);
-    return recent.some((x) => x.parts.some((q) => q.type === 'text' && q.text.trim() === text));
+    const same = recent.some((x) => x.parts.some((q) => q.type === 'text' && q.text.trim() === text));
+    if (slash || !same) return same;
+    // ticket 1932: plain words are an echo only when IDX sent them and no terminal is being read back ("continue", "yes" are typed again and again).
+    const sent = this.claudeSent.get(id);
+    const at = fromTerminal ? -1 : sent?.indexOf(text) ?? -1;
+    if (at < 0) return false;
+    sent!.splice(at, 1);
+    return true;
   }
 
   /** IDX-63/77: the "Updated from terminal" marker, then the rows read back (stored, so they survive a relaunch). */
@@ -6480,7 +6563,7 @@ export class SessionService {
     this.emit(id, { type: 'message', message: this.saveMessage(marker) });
     const followed = this.get(id).handoff ? this.followSet(id) : undefined;
     for (const m of rows) {
-      followed?.add(m.id);
+      followed?.set(m.id, createHash('sha1').update(JSON.stringify(m.parts)).digest('base64'));
       this.emit(id, { type: 'message', message: this.saveMessage({ id: m.id, sessionId: id, role: m.role, parts: m.parts, ts: o.now }) });
     }
     this.update(id, { lastEventAt: o.now, ...(rows.some((m) => isActivityMessage(m)) ? { lastActivityAt: o.now } : {}) });
@@ -6489,35 +6572,37 @@ export class SessionService {
   private async syncFromTranscript(id: string, o: SyncOpts = {}): Promise<boolean> {
     const session = this.get(id);
     if (session.kind !== 'claude' || !session.providerSessionId) return false;
-    if (!this.store.hasUserMessage(id) && this.store.getTranscriptMark(id) === undefined) return false;
+    // ticket 1932: a chat started in the terminal has nothing yet: read against an empty baseline that is stored only once there is a conversation
+    // (a stored empty mark would make the next open `--resume` a conversation that does not exist, IDX-375).
+    const unstarted = !this.store.hasUserMessage(id) && this.store.getTranscriptMark(id) === undefined;
+    if (unstarted && !session.handoff && !o.markerKey?.startsWith('handoff-')) return false;
     const entry = this.live.get(id);
     if (entry && !entry.paused && (entry.driver.status === 'working' || entry.driver.status === 'needs_you')) return false;
     try {
       const dir = this.cwdFor(session);
-      const known = this.store.getTranscriptMark(id);
+      const known = unstarted ? { lastModified: 0, fileSize: 0, leaf: null, rows: 0, ids: [] } : this.store.getTranscriptMark(id);
       const fns = await this.transcriptFns(session); // IDX-1667: the folder that holds this chat's transcript, whichever sign-in wrote it
-      if (known && !session.handoff && !this.followed.has(id) && await this.advanceMark(session, known, fns)) return false;
+      if (known && !unstarted && !session.handoff && !this.followed.has(id) && await this.advanceMark(session, known, fns)) return false;
       const mark = await transcriptMark(session.providerSessionId, { dir, known, fns });
       if (!mark) return false;
       if (!known || mark === known || mark.leaf === known.leaf) {
-        if (mark !== known) this.store.setTranscriptMark(id, mark);
+        if (mark !== known && !unstarted) this.store.setTranscriptMark(id, mark);
         return false;
       }
       if (o.minQuietMs !== undefined && Date.now() - mark.lastModified < o.minQuietMs) return false; // mid-write: next tick
       const now = this.deps.now();
       const history = await loadClaudeHistory(session.providerSessionId, id, { dir, now: () => now, saveImage: this.saveHistoryImage, ...(fns ? { fns } : {}) });
+      if (unstarted && !history.messages.some((m) => m.role !== 'system')) return false;
       this.restoreSubagentSteps(id, history.subagentMessages);
       const known_ = this.store.knownMessageIds(id, history.messages.map((m) => m.id));
       // IDX-77: rows shown earlier in this handoff that grew since (more content blocks of the same reply).
       const followed = this.followed.get(id);
-      for (const m of followed ? history.messages.filter((x) => followed.has(x.id)) : []) {
-        this.emit(id, { type: 'message', message: this.saveMessage({ id: m.id, sessionId: id, role: m.role, parts: m.parts, ts: this.store.getMessage(m.id)?.ts ?? now }) });
-      }
+      for (const m of followed ? history.messages.filter((x) => followed.has(x.id)) : []) this.refreshFollowed(id, m, now);
       // Only what comes after the newest message IDX already shows (older rows IDX hides, e.g. the CLI's
       // "[Request interrupted…]" notes, are not new).
       let lastKnown = -1;
       history.messages.forEach((m, i) => { if (known_.has(m.id)) lastKnown = i; });
-      const fresh = history.messages.slice(lastKnown + 1).filter((m) => !known_.has(m.id) && !this.isOwnCommand(id, m));
+      const fresh = history.messages.slice(lastKnown + 1).filter((m) => !known_.has(m.id) && !this.isOwnCommand(id, m, !!session.handoff || o.markerKey?.startsWith('handoff-') === true));
       this.store.setTranscriptMark(id, mark);
       await this.followTerminalModel(id, fresh);
       // IDX-145: only conversation turns (a prompt, a reply, a tool step) are "added outside IDX". The CLI's own lines

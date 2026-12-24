@@ -23,6 +23,7 @@ export interface RestartTerminals {
   has(terminalId: string): boolean;
   /** The tab came back from a relaunch as a plain shell and has not run its saved command yet. */
   restoredPending(terminalId: string): boolean;
+  atShellPrompt?(terminalId: string): Promise<boolean | null>;
   /** Run the tab's saved command (Resume); resolves when it has been typed into the shell. */
   rerun(terminalId: string): Promise<void>;
   write(terminalId: string, data: string): void;
@@ -90,6 +91,9 @@ export class RestartService {
 
   /** IDX-1662: the CLI in this terminal tab said it started (SessionStart), so it is past any trust screen. */
   cliUp(terminalId: string): boolean { return this.claudeUp.has(terminalId); }
+
+  /** ticket 1932: the CLI left its tab (the shell stays): nothing is typed there until it says it started again. */
+  cliGone(terminalId: string): void { this.claudeUp.delete(terminalId); }
 
   // ---- marking ----
 
@@ -435,6 +439,7 @@ export class RestartService {
     const sleep = this.p.sleep ?? wait;
     await sleep(RESTART_RESUME.terminalTypeDelayMs);
     if (!terminals.has(terminalId)) return false;
+    if (await terminals.atShellPrompt?.(terminalId) === true) return false; // ticket 1932: never typed into the bare shell
     terminals.write(terminalId, restartNoteFor(sessionId === undefined ? [] : this.cutTasks(sessionId), sessionId === undefined ? undefined : lastUserTask(this.recent(sessionId))));
     await sleep(RESTART_RESUME.terminalTypeDelayMs); // typed text and Enter apart: Claude Code reads one chunk as a paste
     if (!terminals.has(terminalId)) return false;

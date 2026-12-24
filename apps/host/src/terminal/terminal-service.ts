@@ -386,6 +386,14 @@ export class TerminalService {
     return probe.foreground(e.pty.pid).catch(() => null)
   }
 
+  /** ticket 1932: true = the tab's shell is at its own prompt (no program runs), false = one runs, null = cannot tell. */
+  async atShellPrompt(id: string): Promise<boolean | null> {
+    const e = this.#terms.get(id)
+    const probe = this.#deps.probe
+    if (!e || !probe?.foreground) return null
+    return probe.foreground(e.pty.pid).then((name) => name === null, () => null)
+  }
+
   /** IDX-67: open PTYs (Settings ▸ Diagnostics). */
   get count(): number { return this.#terms.size }
 
