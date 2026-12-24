@@ -1,7 +1,8 @@
-import { BellRing, CircleAlert, Info, TriangleAlert, X } from 'lucide-react';
+import { BellRing, Info, X } from 'lucide-react';
 import type { ComponentPropsWithoutRef, ReactNode } from 'react';
 import { cn } from '../lib/cn';
 import { IconButton } from './Button';
+import { ErrorIcon, WarnIcon } from './icons';
 
 /**
  * ticket 1164 (wave 3 kit) + ticket 1172 meaning map: a note in the flow. `info` and `warning` are ink plus an icon (no blue, no second amber: a warning that needs
@@ -13,7 +14,7 @@ export const NOTICE_VARIANTS = ['info', 'warning', 'error', 'action'] as const;
 export type NoticeVariant = (typeof NOTICE_VARIANTS)[number];
 /** The least height of a notice, in spacing steps of 4 (10 steps = 40: an icon and one line with its padding). */
 export const NOTICE_MIN_STEPS = 5 * 2;
-const icons = { info: Info, warning: TriangleAlert, error: CircleAlert, action: BellRing } as const;
+const icons = { info: Info, warning: WarnIcon, error: ErrorIcon, action: BellRing } as const;
 const tone: Record<NoticeVariant, string> = {
   info: 'border-border bg-card text-foreground',
   warning: 'border-border bg-card text-foreground',

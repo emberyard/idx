@@ -17,7 +17,7 @@ export function AddProjectDialog({ open, onClose }: { open: boolean; onClose(): 
       <div data-testid="projects-add-dialog" className="flex min-h-0 flex-1 flex-col gap-3 px-4 pb-4">
         <div className="flex flex-wrap items-center gap-3">
           <Tooltip label={ACTION_COPY.addFolderAsProject} keys={keysFor('project.open')}>
-            <Button size="sm" onClick={() => { onClose(); void actions.addFolder(); }}><FolderPlus aria-hidden />{D.choose}</Button>
+            <Button variant="primary" size="sm" onClick={() => { onClose(); void actions.addFolder(); }}><FolderPlus aria-hidden />{D.choose}</Button>
           </Tooltip>
           <p className="text-sm text-muted-foreground">{D.drop}</p>
         </div>

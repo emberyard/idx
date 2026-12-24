@@ -2,7 +2,7 @@ import { FileText, RefreshCw, ShieldCheck } from 'lucide-react';
 import { ApprovalsLog, BypassLog } from './ApprovalSettings';
 import { BYPASS_HELD } from '@idx/protocol/config-bypass';
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
-import { CHAT_PROCESSES, CLAUDE_CLI, FOLDS, GEMINI_CLI, geminiVersionStatus, HEALTH, HOST_WINDOW, LIST_CAPS, MODELS, OBSERVABILITY, PERF, PERMISSIONS, REAL_SMOKE, UNITS } from '#config';
+import { CLAUDE_CLI, FOLDS, GEMINI_CLI, geminiVersionStatus, HEALTH, HOST_WINDOW, LIST_CAPS, MODELS, OBSERVABILITY, PERF, PERMISSIONS, REAL_SMOKE, UNITS } from '#config';
 import { chatHealthLine } from '@idx/protocol/chat-facts';
 import { SYNC_CHECK } from '@idx/protocol/config-sync-check';
 import { useLab } from '../store/labs';
@@ -23,7 +23,6 @@ import { AsyncBoundary, Badge, Button, EmptyState, Fold, FoldAllTextButton, Fold
 import { Card, Row } from './parts';
 import { PageActions } from './pages/headSlot';
 import { ActionRow, Section, Sections, SwitchRow } from './row';
-import { RunningNow } from './RunningNow';
 import { SupervisorCard } from './SupervisorCard';
 import { SyncCheckCard } from './SyncCheckCard';
 import { ListFilter, NoMatches, ShowAllButton, useCappedList } from '../ui/ListControls';
@@ -41,7 +40,7 @@ function SyncCheckSection() {
 }
 
 /**
- * Settings ▸ Diagnostics (tickets 67, 1165): health, what is running, the Supervisor and approvals, the real-CLI check, log health, the Sync check, versions,
+ * Settings ▸ Diagnostics (tickets 67, 1165): health, the Supervisor and approvals, the real-CLI check, log health, the Sync check, versions,
  * budgets vs measured timings, disk use, recent errors, Mac permissions, the tools PATH and the index rebuild. Everything here is local; nothing is sent anywhere.
  * Refresh, Show logs and Report an issue sit in the page head. ticket 1419: Show logs opens the Logs section here (readable lines), never a
  * folder of `.jsonl` files in Finder that macOS has no app for.
@@ -122,7 +121,6 @@ export function Diagnostics() {
           <Row label="Crash reports kept" description={OBSERVABILITY.crashes.kept} compact><Value>{String(d.main.crashDumps)}</Value></Row>
         </Section>
       ) : null}
-      <Section name={CHAT_PROCESSES.section} bare><RunningNow /></Section>
       <Section name={SUPERVISOR.copy.section} bare><SupervisorCard /></Section>
       <Section name="Approvals log"><ApprovalsLog /></Section>
       <Section name={BYPASS_HELD.copy.logTitle} bare><BypassLog /></Section>

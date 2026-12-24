@@ -85,7 +85,7 @@ function AskAnswers({ ask, answer }: { ask: OtherFileAsk; answer: (a: OtherFileA
     <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
       <Button size="sm" variant="ghost" data-other-file-choice="never" onClick={() => answer(ask, 'never')}>{C.never}</Button>
       {isImport(ask) ? null : <Button size="sm" variant="secondary" data-other-file-choice="always" onClick={() => answer(ask, 'always')}>{C.always}</Button>}
-      <Button size="sm" data-other-file-choice="once" onClick={() => answer(ask, 'once')}>{isImport(ask) ? C.importAdd : C.once}</Button>
+      <Button variant="primary" size="sm" data-other-file-choice="once" onClick={() => answer(ask, 'once')}>{isImport(ask) ? C.importAdd : C.once}</Button>
     </div>
   );
 }

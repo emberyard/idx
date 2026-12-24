@@ -1,10 +1,10 @@
-import { Ellipsis, SquarePen } from 'lucide-react';
 import type { DragEvent, MouseEvent, ReactNode, Ref } from 'react';
 import { cn } from '../lib/cn';
 import { CHAT_DRAG_MIME, setDraggedChat } from '../store/columns';
 import { reorderDrag } from './reorder';
 import { dragSlop } from '../lib/clickSlop';
 import { DropdownMenu, IconButton, type MenuEntry, Reveal, Tooltip } from '../ui';
+import { MoreIcon, NewChatIcon } from '../ui/icons';
 
 export const OPEN_NEW_COLUMN = 'Open beside';
 
@@ -29,7 +29,7 @@ export function RowActions({ label, newChat, menuOpen, onMenuOpenChange, entries
 }) {
   const newChatButton = newChat ? (
     <Tooltip label={newChat.label} {...(newChat.keys ? { keys: newChat.keys } : {})}>
-      <IconButton label={newChat.label} size="xs" variant="quiet" {...(newChat.testId ? {} : { 'data-row-new-chat': '' })} data-testid={newChat.testId ?? 'row-new-chat'} onClick={newChat.run}>{newChat.icon ?? <SquarePen />}</IconButton>
+      <IconButton label={newChat.label} size="xs" variant="quiet" {...(newChat.testId ? {} : { 'data-row-new-chat': '' })} data-testid={newChat.testId ?? 'row-new-chat'} onClick={newChat.run}>{newChat.icon ?? <NewChatIcon />}</IconButton>
     </Tooltip>
   ) : null;
   const dots = (
@@ -41,7 +41,7 @@ export function RowActions({ label, newChat, menuOpen, onMenuOpenChange, entries
           if (typeof dotsRef === 'function') dotsRef(el);
           else if (dotsRef) (dotsRef as { current: HTMLButtonElement | null }).current = el;
         }} label={label} size="xs" variant="quiet">
-          <Ellipsis />
+          <MoreIcon />
         </IconButton>
       )} />
   );

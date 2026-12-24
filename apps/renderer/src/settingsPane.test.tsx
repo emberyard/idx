@@ -23,8 +23,8 @@ describe('settings, projects, usage copy', () => {
     expect(screen.queryByText('Accounts & CLIs')).toBeNull();
   });
 
-  it('IDX-1680: the new-chat agent row is on the Agents page, with its one plain line', () => {
-    renderWithIdx(<SettingsShell />, { state: { view: 'settings', settingsSection: 'profiles' } });
+  it('ticket 1928: the new-chat agent row is on the Chats page, with its one plain line', () => {
+    renderWithIdx(<SettingsShell />, { state: { view: 'settings', settingsSection: 'general' } });
     expect(screen.getByText('The agent a new chat starts on. Last used follows you.')).toBeInTheDocument();
   });
 

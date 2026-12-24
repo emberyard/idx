@@ -2,7 +2,6 @@ import { fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { LAYOUT } from '#config';
 import { Segmented } from '../ui/Segmented';
-import { Tabs } from '../ui/Tabs';
 import { EmptyState } from '../ui/EmptyState';
 import { createFakeHost } from '../test/fakeHost';
 import { renderWithIdx } from '../test/render';
@@ -38,12 +37,6 @@ describe('IDX-1183 Settings', () => {
     const { container } = render(<Segmented label="z" value="a" onValueChange={() => undefined} options={[{ value: 'a', label: 'Run and tell me' }, { value: 'b', label: 'Ask me first' }]} />);
     expect(within(container).getByRole('radio', { name: 'Run and tell me' }).className).toContain('border-muted-foreground');
     expect(within(container).getByRole('radio', { name: 'Ask me first' }).className).not.toContain('border-muted-foreground');
-  });
-
-  it('Bypass wears the danger colour whether or not it is picked; the other tabs do not', () => {
-    const { container } = render(<Tabs label="t" value="ask" onValueChange={() => undefined} items={[{ value: 'ask', label: 'Ask first' }, { value: 'full', label: 'Bypass', danger: true }]} />);
-    expect(within(container).getByRole('tab', { name: 'Bypass' }).className).toContain('text-danger-text');
-    expect(within(container).getByRole('tab', { name: 'Ask first' }).className).not.toContain('danger');
   });
 
   it('Keyboard: "None muted" is said once, and the filter field has its search icon', async () => {

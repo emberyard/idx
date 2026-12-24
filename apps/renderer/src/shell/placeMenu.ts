@@ -1,7 +1,7 @@
 import { CLOSE_MANY, ACTION_COPY, AGENT_CHOICE_LABEL, GLOSSARY, OUTSIDE_CHATS, GROK_START, NEW_CHAT_CLI, OPEN_MODE, PROJECT_ACCENT, PROJECT_MENU, TRUST, TRUST_LEVELS, SIDEBAR_NAV, WINDOW_PLACE, keysFor } from '#config';
 import { WORKTREE_TASK } from '@idx/protocol/config-worktree';
 import { BG_AGENTS } from '@idx/protocol/config-bg-agents';
-import { Archive, ArchiveRestore, Bot, ArrowRightFromLine, ArrowRightToLine, ArrowUpDown, AppWindow, Ellipsis, ExternalLink, FolderInput, Import, ListChecks, Lock, Pencil, Pin, PinOff, Plus, Settings2, ShieldCheck, SquareTerminal, Trash2, X } from 'lucide-react';
+import { Archive, ArchiveRestore, Bot, ArrowRightFromLine, ArrowRightToLine, ArrowUpDown, AppWindow, ExternalLink, FolderInput, Import, ListChecks, Lock, Pencil, Pin, PinOff, Plus, Settings2, ShieldCheck, SquareTerminal, Trash2, X } from 'lucide-react';
 import type { Project } from '../host/rpc';
 import { preload } from '../host/preload';
 import type { Actions } from '../store/actions';
@@ -19,6 +19,7 @@ import { type MenuEntry, menuModel } from '../ui';
 import { chosenSlot, setProjectAccent } from '../lib/projectAccent';
 import { resolveSurface, setProjectSurface, usePrefs } from '../theme/prefs';
 import { swatchIcon } from './swatch';
+import { MoreIcon } from '../ui/icons';
 
 /** ticket 113: what a place is called in its menus ("New chat in this sandbox"). A quick chat is a sandbox too. */
 export const placeNoun = (p: Pick<Project, 'kind'> | undefined): 'project' | 'sandbox' => (isSandbox(p) ? 'sandbox' : 'project');
@@ -95,7 +96,7 @@ export function placeMenu(p: Project, actions: Actions, o: PlaceMenuOptions): Me
       { kind: 'item', id: 'setup-command', label: WORKTREE_TASK.copy.setupMenu, icon: SquareTerminal, onSelect: () => useSetupDialog.getState().open(p.id) },
       { kind: 'item', id: 'trust', label: `${TRUST.projectMenuLabel}…`, description: trustWord(p.id), icon: ShieldCheck, onSelect: () => useTrustDialog.getState().open(p.id) },
     ] },
-    { kind: 'item', id: 'more-group', label: PROJECT_MENU.more, icon: Ellipsis, onSelect: () => undefined, submenu: [
+    { kind: 'item', id: 'more-group', label: PROJECT_MENU.more, icon: MoreIcon, onSelect: () => undefined, submenu: [
       ...(sandbox ? [{ kind: 'item' as const, id: 'keep', label: GLOSSARY.moveToProject, description: 'Move its folder where you choose; chats come along', icon: FolderInput, onSelect: () => void actions.keepProject(p.id) }] : []),
       // ticket 598: everything the project has open in one list, and one step to put away its finished chats (both ask or list; neither deletes).
       { kind: 'item', id: 'open-now', label: CLOSE_MANY.copy.openNow, icon: ListChecks, onSelect: () => actions.openNow(p.id) },

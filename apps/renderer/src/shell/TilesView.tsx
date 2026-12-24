@@ -1,6 +1,6 @@
 import { TILES, type TileDensity } from '@idx/protocol/config-tiles';
 import { densityOf, glanceLine, packTiles, planGrid, spanOf, tailLines, type TileDisplay, type TileSpan } from '@idx/protocol/tiles';
-import { MoreHorizontal, Plus, X } from 'lucide-react';
+import { Plus, X } from 'lucide-react';
 import { type DragEvent, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import type { Session } from '../host/rpc';
@@ -33,6 +33,7 @@ import { activityAt, projectLabel, sessionLabel } from '../store/selectors';
 import { tileActions, TILE_DRAG_MIME, runTileCommand, setTileDisplay, syncTiles, useTilesStore } from '../store/tiles';
 import { loadMessages } from '../store/hydrate';
 import { Button, DropdownMenu, IconButton, type MenuEntry, Segmented, Truncate } from '../ui';
+import { MoreIcon } from '../ui/icons';
 
 /** The tile being dragged. A page can read this when the browser hides the drag payload from scripted drops. */
 let draggingTile: string | null = null;
@@ -192,7 +193,7 @@ function TileMenu({ id, name, maximised }: { id: string; name: string; maximised
   ];
   return (
     <DropdownMenu label={TILES.copy.tileMenu(name)} entries={entries}
-      trigger={(p) => <IconButton {...p} label={TILES.copy.tileMenu(name)} size="sm" variant="quiet" data-tile-menu><MoreHorizontal /></IconButton>} />
+      trigger={(p) => <IconButton {...p} label={TILES.copy.tileMenu(name)} size="sm" variant="quiet" data-tile-menu><MoreIcon /></IconButton>} />
   );
 }
 

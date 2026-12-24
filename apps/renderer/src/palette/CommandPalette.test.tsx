@@ -199,7 +199,7 @@ it('ticket 76: 500 projects and 300 "hi" chats stay bounded per group, still off
   expect([...chats.querySelectorAll('[data-option-meta]')].length).toBe(6);
   expect(chats).not.toHaveTextContent('Today');
   await user.click(chatRows[6]!);
-  expect(screen.getByTestId('palette-kind-chats')).toHaveAttribute('aria-selected', 'true');
+  expect(screen.getByTestId('palette-kind-chats')).toHaveAttribute('aria-checked', 'true');
   expect(screen.getByRole('textbox', { name: 'Search projects, chats and commands' })).toHaveFocus();
   expect(screen.queryByRole('group', { name: 'Commands' })).toBeNull();
   await user.click(screen.getByTestId('palette-kind-all'));
@@ -292,17 +292,17 @@ it('a filter lasts while the palette is open; closed any way, it opens next time
   const { user, store } = renderWithIdx(<CommandPalette />, { state });
   const box = screen.getByRole('textbox', { name: 'Search projects, chats and commands' });
   await user.keyboard('{Tab}');
-  expect(screen.getByTestId('palette-kind-chats')).toHaveAttribute('aria-selected', 'true');
+  expect(screen.getByTestId('palette-kind-chats')).toHaveAttribute('aria-checked', 'true');
   expect(box).toHaveFocus();
   await user.keyboard('{Shift>}{Tab}{/Shift}');
-  expect(screen.getByTestId('palette-kind-all')).toHaveAttribute('aria-selected', 'true');
+  expect(screen.getByTestId('palette-kind-all')).toHaveAttribute('aria-checked', 'true');
   await user.click(screen.getByTestId('palette-kind-projects'));
   expect(screen.queryByRole('group', { name: 'Commands' })).toBeNull();
   expect(screen.getByRole('group', { name: 'Projects' })).toBeInTheDocument();
   await user.type(box, 'blog');
   act(() => store.setState({ paletteOpen: false }));
   act(() => store.setState({ paletteOpen: true }));
-  expect(screen.getByTestId('palette-kind-all')).toHaveAttribute('aria-selected', 'true');
+  expect(screen.getByTestId('palette-kind-all')).toHaveAttribute('aria-checked', 'true');
   expect(screen.getByRole('textbox', { name: 'Search projects, chats and commands' })).toHaveValue('');
 });
 

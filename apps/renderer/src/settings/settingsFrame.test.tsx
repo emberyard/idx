@@ -27,7 +27,7 @@ describe('IDX-1165: the frame', () => {
     renderWithIdx(ui, { state: { view: 'settings' } });
     const nav = screen.getByTestId('settings-nav');
     const order = [...nav.querySelectorAll('[data-testid^="settings-nav-"]')].map((e) => e.getAttribute('data-testid'));
-    expect(order).toEqual(['settings-nav-agents', 'settings-nav-safety', 'settings-nav-chats', 'settings-nav-notifications', 'settings-nav-appearance', 'settings-nav-tools', 'settings-nav-phone', 'settings-nav-data']);
+    expect(order).toEqual(['settings-nav-agents', 'settings-nav-safety', 'settings-nav-chats', 'settings-nav-notifications', 'settings-nav-appearance', 'settings-nav-mac', 'settings-nav-tools', 'settings-nav-phone', 'settings-nav-data']);
     expect(screen.queryByTestId('settings-nav-advanced')).toBeNull();
     expect(document.querySelector('[data-testid="settings-group-tabs"]')).toBeNull();
   });

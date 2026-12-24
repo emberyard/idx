@@ -111,7 +111,7 @@ export function TerminalPanel({ projectId }: { projectId: string }) {
       description={`${ask?.command ?? 'A command'} is still running in this terminal. Closing the tab stops it.`}>
       <DialogFooter>
         <Button variant="secondary" onClick={() => setAsk(null)}>Cancel</Button>
-        <Button ref={closeBtn} onClick={() => { const a = ask; setAsk(null); if (a) doClose(a.id, a.closePanel); }}>Close terminal</Button>
+        <Button variant="primary" ref={closeBtn} onClick={() => { const a = ask; setAsk(null); if (a) doClose(a.id, a.closePanel); }}>Close terminal</Button>
       </DialogFooter>
     </Dialog>
   );

@@ -37,6 +37,8 @@ export interface RosterEntry {
   tokensOut: number | null;
   /** Total only (a sub-agent's CLI reports no split). */
   tokensTotal: number | null;
+  /** Estimated cost from the host's per-reply record; absent = not known. */
+  estUsd?: number;
   startedAt: number | null;
   ranMs: number | null;
   lastActivityAt: number | null;
@@ -51,6 +53,8 @@ export interface RosterCounts {
   total: number; running: number; working: number; needs: number; queued: number; stuck: number; failing: number; finished: number;
   /** ticket 1599: helpers working = every helper that runs, waits on you or is queued (the same set as `running`). */
   helpers: number;
+  /** Helpers that ended by failing. */
+  failed?: number;
   /** ticket 1599: background jobs (shells, monitors, programs the chat started). A helper's own jobs are jobs, never added to `helpers`. */
   jobs: number;
 }
@@ -65,7 +69,7 @@ export const isActive = (s: EntryState): boolean => s === 'working' || s === 'ne
 export function rosterCounts(entries: readonly Pick<RosterEntry, 'state' | 'flag'>[], jobs = 0, extraHelpers = 0): RosterCounts {
   const c: RosterCounts = { total: entries.length + extraHelpers, running: extraHelpers, working: extraHelpers, needs: 0, queued: 0, stuck: 0, failing: 0, finished: 0, helpers: extraHelpers, jobs };
   for (const e of entries) {
-    if (!isActive(e.state)) { c.finished += 1; continue; }
+    if (!isActive(e.state)) { c.finished += 1; if (e.state === 'failed') c.failed = (c.failed ?? 0) + 1; continue; }
     c.running += 1;
     c.helpers += 1;
     if (e.state === 'needs') c.needs += 1;
@@ -106,8 +110,9 @@ export const rosterLine = (c: RosterCounts): string => {
   if (c.helpers > 0) parts.push(STEP_ROWS.status.helpers(c.helpers));
   if (c.needs > 0) parts.push(STEP_ROWS.status.needs(c.needs));
   if (c.jobs > 0) parts.push(STEP_ROWS.status.jobs(c.jobs));
-  if (parts.length > 0) return parts.join(' \u00b7 ');
-  return AGENT_RUNS.panel.line(c); // nothing runs: "No agents running" (and how many finished)
+  const failed = c.failed ? STEP_ROWS.status.failed(c.failed) : null;
+  if (parts.length > 0) return [...parts, ...(failed ? [failed] : [])].join(' \u00b7 ');
+  return [AGENT_RUNS.panel.line(c), ...(failed ? [failed] : [])].join(' \u00b7 '); // nothing runs: "No agents running" (and how many finished)
 };
 
 /**

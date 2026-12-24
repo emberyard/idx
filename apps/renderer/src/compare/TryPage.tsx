@@ -1,9 +1,10 @@
 import { WAITING_FOR_ROOM } from '@idx/protocol/config-orchestration';
 import { AGENT_CHOICE_LABEL } from '#config';
 import { TRY_N_WAYS } from '@idx/protocol/config-try-n-ways';
+import { WORKTREE_TASK } from '@idx/protocol/config-worktree';
 import { BRAND_ICON_IDS, type BrandIconId } from '@idx/protocol/brand-icons';
 import { STATUS_RULE } from '@idx/tokens';
-import { ArrowUp, Ellipsis } from 'lucide-react';
+import { ArrowUp } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { CompareLane, CompareRun, Message, Permission, Session } from '../host/rpc';
 import { useFollowLatest } from '../chat/JumpToLatest';
@@ -19,6 +20,7 @@ import { Button, DropdownMenu, IconButton, StatusGlyph, Tabs, Truncate } from '.
 import { laneItems, shownAsk } from './laneAsk';
 import { laneNumbers } from './laneNames';
 import { forgetTry, noteLaneIds, tryById } from './tryHide';
+import { MoreIcon } from '../ui/icons';
 
 const C = TRY_N_WAYS.copy;
 /** Columns sit side by side at this width and above. Narrower, they become tabs. Measured on the page, not the window. */
@@ -125,6 +127,7 @@ export function TryPage({ runId }: { runId: string }) {
   const [note, setNote] = useState<string | null>(null);
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
+  const [offer, setOffer] = useState<number | null>(null);
   const [tab, setTab] = useState('1');
   const [wide, setWide] = useState(true);
   const box = useRef<HTMLDivElement>(null);
@@ -174,6 +177,16 @@ export function TryPage({ runId }: { runId: string }) {
     try { await work(); } catch (e) { setNote((e as Error).message || 'That did not work.'); } finally { setBusy(false); }
   };
 
+  const keep = (n: number, asUncommitted = false): void => {
+    void act(async () => {
+      const next = await client.call('compare.keep', { id: runId, n, ...(asUncommitted ? { asUncommitted: true } : {}) });
+      setRun(next);
+      setOffer(next.applyOffer?.n ?? null);
+      const said = next.applyOffer?.message ?? next.broughtIn;
+      if (said) setNote(said);
+    });
+  };
+
   const column = (lane: CompareLane) => (
     <LaneColumn
       key={lane.n}
@@ -184,7 +197,7 @@ export function TryPage({ runId }: { runId: string }) {
       messages={messages[lane.sessionId] ?? []}
       pending={(permissions[lane.sessionId] ?? []).filter((permission) => permission.resolvedAs === undefined)}
       busy={busy}
-      onKeep={() => { void act(async () => { const next = await client.call('compare.keep', { id: runId, n: lane.n }); setRun(next); if (next.broughtIn) setNote(next.broughtIn); }); }}
+      onKeep={() => keep(lane.n)}
       onStop={() => { void act(async () => { setRun(await client.call('compare.stop', { id: runId, n: lane.n })); }); }}
       onOpen={() => { void actions.openChat(run?.projectId ?? seed?.projectId ?? '', lane.sessionId); }}
     />
@@ -197,7 +210,7 @@ export function TryPage({ runId }: { runId: string }) {
         <DropdownMenu
           label="More"
           entries={[{ kind: 'item', id: 'remove', label: C.removeTry, onSelect: () => { void act(async () => { await client.call('compare.archive', { id: runId }); forgetTry(runId); }); } }]}
-          trigger={(props) => <IconButton {...props} label="More" size="md" variant="quiet"><Ellipsis /></IconButton>}
+          trigger={(props) => <IconButton {...props} label="More" size="md" variant="quiet"><MoreIcon /></IconButton>}
         />
       </header>
       {wide ? (
@@ -228,6 +241,7 @@ export function TryPage({ runId }: { runId: string }) {
         }}
       >
         {note ? <p data-try-note className="mb-2 text-sm text-muted-foreground">{note}</p> : null}
+        {offer !== null && run?.keptLane === null ? <Button type="button" size="sm" variant="primary" className="mb-2" data-try-apply disabled={busy} onClick={() => keep(offer, true)}>{WORKTREE_TASK.bring.applyUnsaved}</Button> : null}
         <div className="composer-surface relative flex flex-col">
           <textarea
             aria-label={C.notePlaceholder}
