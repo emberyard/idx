@@ -686,7 +686,7 @@ export const SANDBOX_CLEANUP_COPY = {
   neverHelp: 'Scratch folders stay until you archive or discard them.',
   daysHelp: (days: number) => `At startup, scratch folders idle for ${days} days are archived (pinned ones never). Their files are kept, and you can restore them from Archive.`,
   tidyLabel: 'Tidy up empty chats',
-  tidyHelp: 'Also archive blank chats that sit idle (no message after 10 minutes). On until you turn it off. They show in Archive as "auto-archived: empty chat" and can be restored.',
+  tidyHelp: 'Also archive blank chats that sit idle (no message after 10 minutes). On until you turn it off. They show in All chats ▸ Archived as "auto-archived: empty chat" and can be restored.',
 } as const;
 /**
  * IDX-108 Keep as project: the folder dialog starts in the first of these (relative to home) that exists, else home.
