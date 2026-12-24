@@ -48,6 +48,7 @@ import { useRawTranscript } from './replayRepair';
 import { useMetered } from './usage';
 import { FindingsList } from './FindingsList';
 import { SentCalls } from './SentFiles';
+import { AnswerProof } from './AnswerProof';
 import { TurnEndCard } from './TurnEndCard';
 import { WorkRow } from './WorkRow';
 import { formatDuration, plural } from '../lib/format';
@@ -510,6 +511,7 @@ function TextRow({ item, sessionId, latest, inFlow = false, ended = false }: { i
     // reshaped in place (which the browser counted as a layout shift of the whole reply).
     <div data-reveal-group="" key="answer" data-answer data-quote-source className="group/answer relative min-w-0 max-w-full">
       {/* ticket 940: the answer shows in full (Settings ▸ Show long answers in full); only a very large one folds (display only; Copy answer keeps all of it). */}
+      {latest ? <AnswerProof sessionId={sessionId} itemId={item.id} /> : null}
       <ReplyBody id={`${item.id}:rest`} text={text} />
       {item.sent ? <SentCalls calls={item.sent} /> : null}
       <NotInEarlier><AnswerActions sessionId={sessionId} answer={item.answer} latest={latest} inFlow={inFlow} ended={ended} /></NotInEarlier>

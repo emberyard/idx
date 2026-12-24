@@ -2,6 +2,8 @@
  * ticket 1877: words and sizes of the calmer main screen (Labs ▸ Calmer screen, ships On): one card for a chat's facts, one line per
  * finished turn, titles-first sidebar, a small message box. With the switch Off the screen is as it was.
  */
+import { PRODUCT_NAME } from './config.js';
+
 const count = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
 
 export const CALM_SCREEN = {
@@ -53,6 +55,22 @@ export const CALM_SCREEN = {
     notDone: 'Not done',
     /** ticket 1918: a check that ran and proves nothing now, and a change nothing checked. */
     noCheck: 'No check ran',
+    /** ticket 1918: the block over the last finished answer (what the app saw, then what the agent says) and the walk's fix button. */
+    saw: `${PRODUCT_NAME} saw`,
+    agentSays: 'The agent says',
+    itAsks: 'It asks',
+    passed: 'passed',
+    failed: 'failed',
+    checksPassed: 'Checks passed',
+    checksUnfinished: 'Checks not finished',
+    checksUnknown: 'Check result not known',
+    noCheckLine: 'No tests, types or build were run',
+    filesChanged: (n: number): string => count(n, 'file changed', 'files changed'),
+    fixFailed: 'Put the error in the box',
+    fixFailedText: (names: string): string => `${names} failed in your last run. Fix the cause, then run it again.`,
+    fixStale: 'Ask it to run them again',
+    fixStaleText: (names: string): string => `Files changed after the last run of: ${names}. Run it again.`,
+    fixHelp: 'Writes it in the box. Nothing is sent.',
     editedAfter: 'Edited after checks',
     checkUnproven: (name: string, state: 'unfinished' | 'unknown' | 'stale'): string => (state === 'unfinished' ? `${name} not finished` : state === 'unknown' ? `${name}: result not known` : `${name}: edited after checks`),
     fewer: 'Show fewer',
