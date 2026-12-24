@@ -1,3 +1,5 @@
+import { PHONE_WEB } from '@idx/protocol/config-phone-web';
+import { openOutbox, sendQueue } from './outbox';
 import type { Connection } from './connection';
 import { NO_SAFETY, usePhone } from './store';
 import { applyTheme, useV2, type ThemeChoice } from './v2';
@@ -148,7 +150,7 @@ export function bootPreview(): boolean {
   const choice: ThemeChoice = theme === 'light' || theme === 'dark' ? theme : 'dark';
   applyTheme(choice);
   useV2.setState({ on: true, checked: true, theme: choice, host: { version: '0.1.78', protocol: 12 }, usage: null, usageAt: null, models: {} });
-  if (name === 'queued') window.localStorage.setItem('idx.phone.outbox', JSON.stringify({ ship: ['Ship the inbox once the Mac is back.'] }));
+  if (name === 'queued') { window.localStorage.removeItem(PHONE_WEB.outbox.queueKey); openOutbox(); sendQueue.add('ship', { text: 'Ship the inbox once the Mac is back.' }); }
   usePhone.setState(sceneOf(name) as unknown as Partial<ReturnType<typeof usePhone.getState>>);
   const hash = name === 'settings' ? '#/settings' : name === 'projects' || name === 'folder' ? '#/projects' : name === 'chat' || name === 'tools' || name === 'queued' || name === 'mode' ? '#/c/ship' : name === 'bypass' ? '#/new-chat' : name === 'alerts' ? '#/alerts' : '#/';
   if (window.location.hash !== hash) window.location.hash = hash;

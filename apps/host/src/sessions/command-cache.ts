@@ -30,6 +30,9 @@ export class CommandCache {
   write(projectId: string, list: readonly SlashCommand[]): void {
     if (list.length === 0) return;
     const c = this.#load();
+    // Asked for on every opening of the `/` menu: the file is several MB, so it is only rewritten when a list changed.
+    const next = JSON.stringify(list);
+    if (JSON.stringify(c.byProject[projectId]) === next && JSON.stringify(c.last) === next) return;
     this.#mem = { byProject: { ...c.byProject, [projectId]: [...list] }, last: [...list] };
     try {
       mkdirSync(dirname(this.file), { recursive: true });

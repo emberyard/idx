@@ -7,7 +7,7 @@ import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
 import { APPROVAL_TEST_IDS } from '@idx/phone-core';
 import { ConnContext } from './app';
 import type { Connection } from './connection';
-import { readOutbox, writeOutbox } from './outbox';
+import { openOutbox, sendQueue } from './outbox';
 import { ChatScreen } from './screens/Chat';
 import { Home } from './screens/Home';
 import { PermissionCard } from './parts/PermissionCard';
@@ -27,7 +27,8 @@ const wrap = (call: unknown, ui: React.ReactNode) => <ConnContext.Provider value
 beforeEach(() => { resetPendingAllows(); });
 afterEach(() => {
   cleanup();
-  writeOutbox({});
+  window.localStorage.clear();
+  openOutbox();
   usePrs.setState({ byChat: {}, fixSentAt: {} });
   usePhone.setState({ conn: 'connecting', projects: [], sessions: {}, attention: [], snoozes: [], profiles: [], chats: {}, safety: NO_SAFETY, results: {}, waiting: {}, catchUp: [], catchUpLoaded: false });
 });
@@ -107,7 +108,7 @@ describe('W-01 / W-03 chat sends', () => {
   const seedChat = (extra: Partial<Session> = {}, messages: unknown[] = []) => usePhone.setState({ conn: 'online', ...baseState, sessions: { s1: { ...session, ...extra } }, chats: { s1: { messages: messages as never, pending: [], streaming: {}, loaded: true } } });
 
   it('a queued message the Mac refuses leaves the queue, is kept with Retry, and the next one still goes', async () => {
-    writeOutbox({ s1: ['bad', 'good'] });
+
     const sent: string[] = [];
     const call = vi.fn(async (method: string, params?: { input?: { text?: string } }) => {
       if (method === 'session.send') {
@@ -118,10 +119,13 @@ describe('W-01 / W-03 chat sends', () => {
       if (method === 'session.messages') return { messages: [], pendingPermissions: [] };
       return null;
     });
+    usePhone.setState({ conn: 'offline' });
+    sendQueue.add('s1', { text: 'bad' });
+    sendQueue.add('s1', { text: 'good' });
     seedChat();
     render(wrap(call, <ChatScreen id="s1" />));
-    await waitFor(() => expect(sent).toEqual(['bad', 'good'])).catch((e) => { console.log('DBG', JSON.stringify(readOutbox()), document.body.textContent?.slice(0, 400)); throw e; });
-    await waitFor(() => expect(readOutbox().s1 ?? []).toEqual([]));
+    await waitFor(() => expect(sent).toEqual(['bad', 'good'])).catch((e) => { console.log('DBG', JSON.stringify(sendQueue.items()), document.body.textContent?.slice(0, 400)); throw e; });
+    await waitFor(() => expect(sendQueue.items().filter((m) => m.state === 'queued')).toEqual([]));
     expect(screen.getByTestId('send-retry')).toBeTruthy();
     // Never twice: nothing else was sent on its own.
     expect(sent).toEqual(['bad', 'good']);

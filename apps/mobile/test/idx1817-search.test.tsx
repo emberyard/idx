@@ -14,9 +14,9 @@ const hit = (over: Partial<SessionSearchHit>): SessionSearchHit =>
 describe('IDX-1817 N11: Inbox message-text search', () => {
   afterEach(async () => { await cleanup(); jest.useRealTimers(); });
 
-  it('keeps one hit per IDX chat and drops outside, past and non-chat hits', () => {
+  it('keeps one hit per chat and kind, archived, file and memory hits included; chats started outside are dropped', () => {
     const out = chatHits([hit({}), hit({ messageId: 'm2' }), hit({ sessionId: 'b', outside: { cli: 'claude', nativeId: 'x', title: 't' } as never }), hit({ sessionId: 'c', source: 'memory' }), hit({ sessionId: 'd', past: { id: 'd', seq: 1 } })]);
-    expect(out.map((h) => h.sessionId)).toEqual(['a']);
+    expect(out.map((h) => h.sessionId)).toEqual(['a', 'c', 'd']);
   });
 
   it('asks the Mac with session.search after the pause and lists the chat with its snippet; a short query asks nothing', async () => {

@@ -318,7 +318,12 @@ export interface ApiUsage {
   helperId?: string | undefined;
 }
 
+/** ticket 1919: what an app-started worker does not load: the person's plugins and these of their MCP servers. */
+export interface LeanLaunch { plugins: readonly string[]; mcpServers: readonly string[] }
+
 export interface StartOptions {
+  /** ticket 1919 (Claude): set for a worker only. */
+  lean?: LeanLaunch | undefined;
   cwd: string;
   mode: IdxPermissionMode;
   model?: string | undefined;

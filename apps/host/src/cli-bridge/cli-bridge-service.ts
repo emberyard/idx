@@ -1547,9 +1547,9 @@ export class CliBridge {
   private async startOne(w: Record<string, unknown>, caller: string, o: NonNullable<CliBridgeDeps['orchestration']>, sw: Switches, record = true): Promise<Data> {
     this.takeStart(caller);
     const cli = w.cli as string;
-    // IDX-1821: a lead keeps at most ORCH_MCP.liveWorkersPerLead workers alive; one more is refused in words (it does not queue).
-    const alive = o.board(caller).rows.filter((r) => r.state === 'queued' || r.state === 'working' || r.state === 'needs_you' || r.state === 'stuck').length;
-    if (alive >= ORCH_MCP.liveWorkersPerLead) throw new ControlError('conflict', ORCH_MCP.tooManyWorkers(alive));
+    // Over the limit a worker waits in the queue (the orchestration service); only a very long queue is refused.
+    const queued = o.board(caller).rows.filter((r) => r.state === 'queued').length;
+    if (queued >= ORCH_MCP.queuedWorkersPerLead) throw new ControlError('conflict', ORCH_MCP.tooManyWorkers(queued));
     const all = await this.rpc()('profile.list', {}).catch(() => []);
     if (all.length === 0) throw new ControlError('not_allowed', CONTROL_COPY.accountsUnknown);
     const wanted = typeof w.accountId === 'string' ? w.accountId : undefined;

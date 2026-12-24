@@ -6,12 +6,17 @@
 
 const MIN = 60_000;
 
+/** ticket 1919: what a worker, a try run or a scheduled run shows while this Mac has no room to start it. */
+export const WAITING_FOR_ROOM = 'Waiting for room';
+
 export const ORCHESTRATION = {
   labId: 'orchestration',
   /** Children running at once for one main chat is the Labs cap (this default, 1 to 8); this many across the whole Mac. The rest wait in the queue (first in, first out). */
   perMainDefault: 4,
   perMainMax: 8,
   machineMax: 8,
+  /** ticket 1919: the app starts at most one agent of its own per this many cores (`Admission`). */
+  coresPerAgent: 4,
   /** Depth: a child cannot hand work on (plan §4.5). */
   maxDepth: 1,
   /** Quota gate (plan §4.4): above either figure the account is not used without asking. Percent of the plan window, as the CLI reported it. */
@@ -21,6 +26,8 @@ export const ORCHESTRATION = {
   /** The board's refresh while open, and how often the host looks for stuck children. */
   boardRefreshMs: 15_000,
   stuckCheckMs: MIN,
+  /** A worker idle this long, with no turn started since, has ended (Send now and a paused process pass through idle for a moment). */
+  idleSettleMs: 5_000,
   /** Limits on stored and shown text. */
   taskMax: 4000,
   titleChars: 60,
@@ -61,6 +68,8 @@ export const ORCHESTRATION = {
       [running > 0 ? `${running} running` : '', needs > 0 ? `${needs} need${needs === 1 ? 's' : ''} you` : '', queued > 0 ? `${queued} queued` : ''].filter(Boolean).join(' · ') || 'All quiet',
     state: { queued: 'Queued', working: 'Working', needs_you: 'Needs you', done: 'Done', failed: 'Failed', stuck: 'Stuck', stopped: 'Stopped' } as Record<string, string>,
     queuedWhy: (n: number) => `Waiting for a free slot (${n} ahead)`,
+    /** ticket 1919: held because this Mac is full, not because of the chat's own worker limit. */
+    queuedRoom: (n: number) => `${WAITING_FOR_ROOM} (${n} ahead)`,
     stuckLine: (min: number) => `No activity for ${min} min`,
     elapsed: (s: string) => `${s}`,
     treeTotal: (tokens: string) => `${tokens} tokens in all`,
@@ -77,6 +86,7 @@ export const ORCHESTRATION = {
     // The summary card that lands in the main chat.
     cardTitle: (state: string, task: string) => `Worker ${state.toLowerCase()}: ${task}`,
     cardNoText: 'The worker finished without a final message.',
+    cardStoppedNoText: 'It stopped before it answered.',
     cardFiles: (n: number) => (n === 1 ? '1 file changed' : `${n} files changed`),
     cardFilesNone: 'No files changed',
     cardBranch: (b: string) => `Branch ${b}`,
@@ -168,7 +178,7 @@ export function quotaGate(accounts: readonly GateAccount[], wanted: string, opts
 }
 
 /** A board row's state from facts the host holds. Needs you beats everything but a finished child; Stuck is a working child silent too long. */
-export function childState(f: { queued: boolean; stopped: boolean; finished: 'done' | 'failed' | null; status: string | null; lastEventAt: number; now: number }): ChildState {
+export function childState(f: { queued: boolean; stopped: boolean; finished: 'done' | 'failed' | 'stopped' | null; status: string | null; lastEventAt: number; now: number }): ChildState {
   if (f.stopped) return 'stopped';
   if (f.finished) return f.finished;
   if (f.queued) return 'queued';

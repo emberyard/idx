@@ -1,3 +1,4 @@
+import { WAITING_FOR_ROOM } from '@idx/protocol/config-orchestration';
 import { MODELS, PERMISSION_MODES } from '#config';
 import {
   SCHEDULES, cadenceError, describeCadence, formatOnce, parseOnce, scheduleTitle,
@@ -12,6 +13,8 @@ import { useActions, useClient, useIdx } from '../store/context';
 import { usePageColumn } from '../shell/pageFrame';
 import { Button, Card, Check, Dialog, DialogFooter, EmptyState, Field, Input, Notice, PageHeader, Row, Segmented, Select, SkeletonList, Textarea } from '../ui';
 import { useCatchUp } from '../store/resync';
+import { newChatAccount } from '../store/profiles';
+import { usePrefs } from '../theme/prefs';
 
 const C = SCHEDULES.copy;
 
@@ -48,9 +51,9 @@ function pad(n: number): string {
   return String(n).padStart(2, '0');
 }
 
-function blank(projectId: string, profileId: string): Form {
+function blank(projectId: string, profileId: string, kind: SessionKind = 'claude', permissionMode: PermissionMode = 'ask'): Form {
   return {
-    prompt: '', projectId, kind: 'claude', profileId, permissionMode: 'ask', allowWithoutAsking: false,
+    prompt: '', projectId, kind, profileId, permissionMode, allowWithoutAsking: false,
     cadenceKind: 'daily', hour: 9, minute: 0, every: 1, onceText: '', cron: '', where: 'new',
     skipIfRunning: true, stopAfter: '', pauseNearLimit: true, catchUp: true, shape: 'one',
     tryCount: SCHEDULES.tryCount.min, workerCount: SCHEDULES.workerCount.min,
@@ -125,6 +128,7 @@ export function ScheduledPage() {
   const actions = useActions();
   const projects = useIdx((s) => s.projects);
   const profiles = useIdx((s) => s.profiles);
+  const frontProject = useIdx((s) => s.activeProjectId);
   const [snap, setSnap] = useState<SchedulesSnapshot | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
@@ -179,12 +183,14 @@ export function ScheduledPage() {
   const patch = (part: Partial<Form>): void => { setDirty(true); setForm((f) => ({ ...f, ...part })); };
 
   const startNew = (): void => {
-    const projectId = listed[0]?.id ?? '';
-    const profileId = profiles.find((p) => p.provider === 'claude')?.id ?? '';
+    // Ticket 1916: start from the project in front and what a new chat there would use; "ask" alone stalls an unattended run.
+    const projectId = listed.find((p) => p.id === frontProject)?.id ?? listed[0]?.id ?? '';
+    const account = profiles.find((p) => p.id === newChatAccount(profiles, projectId || null).id);
+    const prefs = usePrefs.getState();
     setSelected('new');
     setDirty(false);
     setError(null);
-    setForm(blank(projectId, profileId));
+    setForm(blank(projectId, account?.id ?? '', account?.provider, prefs.alwaysBypass ? 'bypass' : prefs.defaultMode));
   };
 
   const pick = (id: string): void => {
@@ -309,7 +315,7 @@ export function ScheduledPage() {
               size="lg"
               title={scheduleTitle(item.prompt)}
               description={item.nextAt === null ? C.notScheduled : describeCadence(item.cadence)}
-              meta={item.needsYou ? <span className="text-attn-text">{C.needsYou}</span> : item.paused ? <span>{C.paused}</span> : undefined}
+              meta={item.needsYou ? <span className="text-attn-text">{C.needsYou}</span> : item.paused ? <span>{C.paused}</span> : item.waitingRoom ? <span>{WAITING_FOR_ROOM}</span> : undefined}
               selected={selected === item.id}
               testId={`schedule-row-${item.id}`}
               onClick={() => pick(item.id)}

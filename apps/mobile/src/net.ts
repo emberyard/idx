@@ -568,6 +568,7 @@ export interface Answer {
   sessionId: string; permissionId: string; decision: 'allow' | 'deny'; message?: string | undefined;
   /** What was picked or typed, per question. */ answers?: Record<string, string | string[]> | undefined;
   /** With `allow`: also from now on. */ always?: boolean | undefined;
+  /** Ticket 1920: put back after a restart: what the request said then. It is sent only if it still says that, Allow or Deny. */ shown?: string | undefined;
 }
 
 /**
@@ -604,6 +605,7 @@ async function tryAnswer(c: Connection, a: Answer, wanted: () => boolean, may: (
     p = r.pendingPermissions.find((x) => x.id === a.permissionId && !x.resolvedAs);
   } catch (e) { return missed(e, false); }
   if (!p) return 'gone';
+  if (a.shown !== undefined && a.shown !== asked(p)) return 'refused';
   if (a.decision === 'allow' && !may(p)) return 'refused';
   if (!wanted()) return 'away'; // taken back while the Mac was asked: nothing is sent
   try {

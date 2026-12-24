@@ -1,3 +1,4 @@
+import { BROWSER } from '@idx/protocol/config';
 import { describe, expect, it } from 'vitest';
 import type { Rect } from '../windows/bounds';
 import type { DeviceMode, DevToolsMode, ThrottleId } from '../../shared/bridge';
@@ -739,5 +740,23 @@ describe('drive', () => {
     expect(r.views[0]!.loadOpts.at(-1)).toBeUndefined();
     r.views[0]!.cb.onNavigated('file:///Users/me/other/page.html');
     expect(r.persisted.at(-1)!.p1!.tabs[0]!.byPage).toBeUndefined();
+  });
+});
+
+describe('ticket 1919: pages nobody is looking at are let go', () => {
+  it('keeps the tab and its address, frees the page, and loads it again when shown', () => {
+    const views: FakeView[] = [];
+    const bm = new BrowserManager({
+      createView: (p, cb) => { const v = new FakeView(p, cb); views.push(v); return v; }, hostFor: () => undefined, emitTabs: () => {}, newId: () => 'x1',
+      searchUrl: 's', homeUrl: 'about:blank', topInset: 0, homeDir: '/Users/me', isProjectOpen: () => false,
+    });
+    bm.openTab('p1', 'http://localhost:5173/');
+    bm.release(Date.now() + BROWSER.release.closedAfterMs / 2);
+    expect(views[0]!.destroyed).toBe(false);
+    bm.release(Date.now() + BROWSER.release.closedAfterMs + 1);
+    expect(views[0]!.destroyed).toBe(true);
+    expect(bm.list('p1').map((t) => t.url)).toEqual(['http://localhost:5173/']);
+    void bm.drive({ id: 'r', projectId: 'p1', op: 'read', tabId: 'x1' } as never);
+    expect(views[1]!.loaded).toEqual(['http://localhost:5173/']);
   });
 });

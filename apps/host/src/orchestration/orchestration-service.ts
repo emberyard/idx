@@ -31,6 +31,8 @@ export interface OrchestrationDeps {
   log: (m: string, e?: unknown) => void;
   /** The Labs switch: whether it is on at all, and the cap (children at once per main chat). */
   lab: () => { on: boolean; cap: number };
+  /** ticket 1919: how many more agents the app may start on this Mac now (`Admission.free`). */
+  roomFor?: (() => number) | undefined;
   session: (id: string) => Session | undefined;
   /** The newest rows of a chat, oldest first. */
   recent: (sessionId: string, limit: number) => Message[];
@@ -82,6 +84,12 @@ export class OrchestrationService {
   private timer: ReturnType<typeof setInterval> | null = null;
   private pumping = false;
   private again = false;
+  /** False until the restart carry-on pass is over: a worker it is about to resume is not ended. */
+  private isReady = false;
+  /** Workers whose first message is still on its way. */
+  private readonly starting = new Set<string>();
+  private readonly lastStatus = new Map<string, SessionStatus>();
+  private readonly settles = new Map<string, ReturnType<typeof setTimeout>>();
   private readonly news: LeadNews | null;
 
   constructor(private readonly d: OrchestrationDeps) {
@@ -206,6 +214,9 @@ export class OrchestrationService {
     return { status: out.state === 'queued' ? 'queued' : 'started', row: out };
   }
 
+  /** ticket 1919: the machine-wide rule; absent (tests) = room. */
+  private noRoom(): boolean { return this.d.roomFor !== undefined && this.d.roomFor() <= 0; }
+
   /** Settles when the pass in flight, including any row added during it, has finished. */
   private pumpWait: Promise<void> = Promise.resolve();
 
@@ -239,7 +250,7 @@ export class OrchestrationService {
       if (!lab.on) return;
       for (;;) {
         const queued = this.d.db.prepare('SELECT * FROM orch_children WHERE session_id IS NULL AND finished_at IS NULL AND stopped = 0 ORDER BY created_at ASC, child_id ASC').all() as Row[];
-        if (queued.length === 0 || this.running() >= ORCHESTRATION.machineMax) return;
+        if (queued.length === 0 || this.running() >= ORCHESTRATION.machineMax || this.noRoom()) return;
         const next = queued.find((q) => this.running(q.main_id) < lab.cap);
         if (!next) return;
         await this.start(next);
@@ -252,6 +263,7 @@ export class OrchestrationService {
     if (!main || main.archived) { this.finishRow(r, { outcome: 'failed', text: '', filesChanged: 0, error: ORCHESTRATION.errors.noMain, finishedAt: this.d.now() }); return; }
     // A reserved slot (so two passes never start the same row): the chat id is filled in below.
     this.d.db.prepare('UPDATE orch_children SET started_at = ? WHERE child_id = ?').run(this.d.now(), r.child_id);
+    this.starting.add(r.child_id);
     try {
       const opts = this.optsOf(r.child_id);
       const mainMode = main.permissionMode ?? 'ask';
@@ -264,6 +276,7 @@ export class OrchestrationService {
       this.d.db.prepare('UPDATE orch_children SET session_id = ? WHERE child_id = ?').run(child.id, r.child_id);
       try { this.d.started?.({ mainId: r.main_id, childId: r.child_id, sessionId: child.id, projectId: main.projectId, task: r.task, itemId: this.itemOf(r.child_id) }); } catch (e) { this.d.log(`orchestration: started hook ${r.child_id}: ${(e as Error).message}`); }
       this.d.changed(r.main_id);
+      if (this.byId(r.child_id)?.stopped === 1) return; // stopped while its chat was being made: nothing is sent
       let text = r.task;
       try {
         const brief = this.d.brief?.(r.main_id)?.trim() ?? '';
@@ -278,7 +291,10 @@ export class OrchestrationService {
       this.d.log(`orchestration: child ${r.child_id} could not start: ${(e as Error).message}`);
       const fresh = this.byId(r.child_id) ?? r;
       this.finishRow(fresh, { outcome: 'failed', text: '', filesChanged: 0, error: clip((e as Error).message, ORCHESTRATION.lastLineChars), finishedAt: this.d.now() });
+    } finally {
+      this.starting.delete(r.child_id);
     }
+    this.settleSoon(r.child_id); // a send that started no turn ends here too
     this.d.changed(r.main_id);
   }
 
@@ -304,6 +320,16 @@ export class OrchestrationService {
       this.d.db.prepare('UPDATE orch_children SET stopped = 1, finished_at = ? WHERE child_id = ?').run(now, r.child_id);
       this.forgetNews(r.child_id);
       if (r.session_id) { try { await this.d.interrupt(r.session_id); } catch (e) { this.d.log(`orchestration: stop all ${r.child_id}: ${(e as Error).message}`); } }
+    }
+    if (rows.length > 0) this.d.changed(mainId);
+  }
+
+  /** The person stopped or archived the lead: workers still waiting for a slot never start. Running ones are left to work. */
+  cancelQueued(mainId: string): void {
+    const rows = this.rows(mainId).filter((r) => r.session_id === null && r.finished_at === null && r.stopped === 0);
+    for (const r of rows) {
+      this.d.db.prepare('UPDATE orch_children SET stopped = 1, finished_at = ? WHERE child_id = ?').run(this.d.now(), r.child_id);
+      this.forgetNews(r.child_id);
     }
     if (rows.length > 0) this.d.changed(mainId);
   }
@@ -334,24 +360,66 @@ export class OrchestrationService {
     this.d.changed(r.main_id);
   }
 
-  /** The session service tells us when a chat's status changes. A child's turn ending is its result; working again after a result reopens it. */
+  /**
+   * The session service tells us when a chat's status changes. A child's turn ending is its result: done, failed, or idle (stopped or cut
+   * off, after a short settle). Working again after a result reopens it, a stopped one included.
+   */
   statusChanged(sessionId: string, status: SessionStatus): void {
     this.news?.moved(sessionId); // ticket 1889: a lead that just went idle can be told
     const r = this.bySession(sessionId);
-    if (!r || r.stopped === 1) return;
-    if (status === 'needs_you') this.noteNeedsYou(r);
-    else { this.noted.delete(r.child_id); this.news?.drop(r.child_id, 'needs'); }
+    if (!r) return;
+    const was = this.lastStatus.get(sessionId);
+    this.lastStatus.set(sessionId, status);
+    const busy = status === 'working' || status === 'needs_you';
+    // After a Stop, only a turn that starts afresh counts: the stopped turn's own late reports change nothing.
+    if (r.stopped === 1 && (!busy || was === 'working' || was === 'needs_you')) return;
     try {
-      if (status === 'working' && r.finished_at !== null) {
-        this.d.db.prepare('UPDATE orch_children SET finished_at = NULL, result_json = NULL WHERE child_id = ?').run(r.child_id);
+      if (busy && r.finished_at !== null) {
+        this.d.db.prepare('UPDATE orch_children SET finished_at = NULL, result_json = NULL, stopped = 0 WHERE child_id = ?').run(r.child_id);
         this.news?.drop(r.child_id, 'end', true);
+      }
+      if (status === 'needs_you') this.noteNeedsYou(r);
+      else { this.noted.delete(r.child_id); this.news?.drop(r.child_id, 'needs'); }
+      if ((status === 'done' || status === 'error') && r.finished_at === null) this.end(r, status === 'done' ? 'done' : 'failed');
+      else {
+        if (status === 'idle' && r.finished_at === null) this.settleSoon(r.child_id);
         this.d.changed(r.main_id);
-      } else if ((status === 'done' || status === 'error') && r.finished_at === null) {
-        const outcome = status === 'done' ? 'done' : 'failed';
-        if (this.d.work && r.session_id) void this.finishWithWork(r, outcome);
-        else { this.finishRow(r, this.resultFor(r, outcome)); void this.pump(); }
-      } else this.d.changed(r.main_id);
+      }
     } catch (e) { this.d.log(`orchestration: status ${sessionId}: ${(e as Error).message}`); }
+  }
+
+  /** The restart carry-on pass is over: whatever it did not resume has ended. Nothing is sent to a lead at launch; the cards are posted. */
+  ready(): void {
+    this.isReady = true;
+    this.reconcile(undefined, false);
+    void this.pump();
+  }
+
+  private settleSoon(childId: string): void {
+    clearTimeout(this.settles.get(childId));
+    const t = setTimeout(() => { this.settles.delete(childId); this.reconcile(childId); }, ORCHESTRATION.idleSettleMs);
+    t.unref?.();
+    this.settles.set(childId, t);
+  }
+
+  /** Every started, unfinished worker whose chat runs no turn gets its final state, so it frees its slot. */
+  private reconcile(childId?: string, tell = true): void {
+    if (!this.isReady) return;
+    try {
+      const open = this.d.db.prepare('SELECT * FROM orch_children WHERE session_id IS NOT NULL AND finished_at IS NULL AND stopped = 0').all() as Row[];
+      for (const r of open) {
+        if ((childId !== undefined && r.child_id !== childId) || this.starting.has(r.child_id)) continue;
+        const s = this.d.session(r.session_id!);
+        const status = !s || s.archived ? 'idle' : s.status;
+        if (status === 'working' || status === 'needs_you') continue;
+        this.end(r, status === 'done' ? 'done' : status === 'error' ? 'failed' : 'stopped', tell);
+      }
+    } catch (e) { this.d.log(`orchestration: reconcile: ${(e as Error).message}`); }
+  }
+
+  private end(r: Row, outcome: OrchResult['outcome'], tell = true): void {
+    if (this.d.work && r.session_id) void this.finishWithWork(r, outcome, tell);
+    else { this.finishRow(r, this.resultFor(r, outcome), tell); void this.pump(); }
   }
 
   /** Workers we already told the lead about, so one wait posts one notice. Cleared when the worker moves on. */
@@ -375,7 +443,7 @@ export class OrchestrationService {
   private readonly sealing = new Set<string>();
 
   /** Put the worker's unsaved work on its branch first, so the card names the real files and the branch holds everything. */
-  private async finishWithWork(r: Row, outcome: 'done' | 'failed'): Promise<void> {
+  private async finishWithWork(r: Row, outcome: OrchResult['outcome'], tell = true): Promise<void> {
     if (this.sealing.has(r.child_id)) return;
     this.sealing.add(r.child_id);
     try {
@@ -386,8 +454,9 @@ export class OrchestrationService {
       } catch (e) { this.d.log(`orchestration: could not save ${r.child_id}'s work: ${(e as Error).message}`); }
       const fresh = this.byId(r.child_id);
       // Stopped, or reopened by a new message, while the work was being saved: the old result no longer applies.
-      if (!fresh || fresh.finished_at !== null || fresh.stopped === 1 || this.d.session(r.session_id!)?.status === 'working') return;
-      this.finishRow(fresh, result);
+      const status = this.d.session(r.session_id!)?.status;
+      if (!fresh || fresh.finished_at !== null || fresh.stopped === 1 || status === 'working' || status === 'needs_you') return;
+      this.finishRow(fresh, result, tell);
     } catch (e) { this.d.log(`orchestration: finish ${r.child_id}: ${(e as Error).message}`); } finally {
       this.sealing.delete(r.child_id);
       void this.pump();
@@ -414,7 +483,7 @@ export class OrchestrationService {
   }
 
   /** The result is the child's own last answer, quoted, plus what it changed. No model summary. */
-  private resultFor(r: Row, outcome: 'done' | 'failed'): OrchResult {
+  private resultFor(r: Row, outcome: OrchResult['outcome']): OrchResult {
     const rows = r.session_id ? this.d.recent(r.session_id, ORCHESTRATION.scan.result) : [];
     const lastText = [...rows].reverse().find((m) => m.role === 'assistant' && textOf(m) !== '');
     const files = new Set<string>();
@@ -426,11 +495,12 @@ export class OrchestrationService {
     };
   }
 
-  private finishRow(r: Row, result: OrchResult): void {
+  /** `tell`: the lead chat is told (a message it pays for). The card is posted either way. */
+  private finishRow(r: Row, result: OrchResult, tell = true): void {
     this.d.db.prepare('UPDATE orch_children SET finished_at = ?, result_json = ? WHERE child_id = ?').run(result.finishedAt, JSON.stringify(result), r.child_id);
     this.postCard(this.byId(r.child_id) ?? r, result);
     this.news?.drop(r.child_id, 'needs', true);
-    this.news?.add(r.main_id, { childId: r.child_id, kind: 'end', task: clip(oneLine(r.task), ORCHESTRATION.titleChars), failed: result.outcome === 'failed', said: result.text || result.error, sessionId: r.session_id });
+    if (tell) this.news?.add(r.main_id, { childId: r.child_id, kind: 'end', task: clip(oneLine(r.task), ORCHESTRATION.titleChars), failed: result.outcome === 'failed', stopped: result.outcome === 'stopped', said: result.text || result.error, sessionId: r.session_id });
     this.d.changed(r.main_id);
   }
 
@@ -443,7 +513,7 @@ export class OrchestrationService {
         id: `child-result:${randomUUID()}`, sessionId: r.main_id, role: 'system', ts: this.d.now(),
         parts: [{
           type: 'notice', kind: 'info', title: c.cardTitle(c.state[result.outcome] ?? result.outcome, task), tone: result.outcome === 'failed' ? 'warning' : 'info',
-          detail: result.text || result.error || c.cardNoText,
+          detail: result.text || result.error || (result.outcome === 'stopped' ? c.cardStoppedNoText : c.cardNoText),
           ...(r.session_id ? { linkSessionId: r.session_id, linkLabel: c.cardOpen } : {}),
           childResult: {
             childId: r.child_id, outcome: result.outcome, cli: r.cli, model: r.model, filesChanged: result.filesChanged,
@@ -487,7 +557,7 @@ export class OrchestrationService {
     const result = r.result_json ? (JSON.parse(r.result_json) as OrchResult) : undefined;
     const state = childState({
       queued: r.session_id === null && r.finished_at === null, stopped: r.stopped === 1,
-      finished: r.finished_at !== null ? (result?.outcome === 'failed' ? 'failed' : 'done') : null,
+      finished: r.finished_at !== null ? (result?.outcome ?? 'done') : null,
       status: s?.status ?? null, lastEventAt: s?.lastEventAt ?? r.started_at ?? r.created_at, now,
     });
     const tokens = this.tokensOf(r);
@@ -500,7 +570,8 @@ export class OrchestrationService {
       childId: r.child_id, ...(r.session_id ? { sessionId: r.session_id } : {}), mainId: r.main_id, task: r.task, cli: r.cli as SessionKind, profileId: r.profile_id, model: facts.model ?? r.model,
       state, createdAt: r.created_at, startedAt: r.started_at, finishedAt: r.finished_at,
       lastLine: state === 'stuck' ? ORCHESTRATION.copy.stuckLine(Math.round((now - (s?.lastEventAt ?? now)) / ORCHESTRATION.minuteMs)) : this.lastLine(r) || (result?.error ?? ''),
-      ...(ahead !== undefined ? { ahead } : {}), ...(tokens !== undefined ? { tokens } : {}), ...(r.note ? { note: r.note } : {}), ...(result ? { result } : {}),
+      ...(ahead !== undefined ? { ahead } : {}),
+      ...(ahead !== undefined && this.running(r.main_id) < this.d.lab().cap && this.noRoom() ? { waitingRoom: true } : {}), ...(tokens !== undefined ? { tokens } : {}), ...(r.note ? { note: r.note } : {}), ...(result ? { result } : {}),
       ...(doing ? { doing } : {}),
       ...(facts.tokensIn !== undefined ? { tokensIn: facts.tokensIn } : {}), ...(facts.tokensOut !== undefined ? { tokensOut: facts.tokensOut } : {}),
       ...(facts.steps !== undefined ? { steps: facts.steps } : {}), ...(facts.failedRun !== undefined && (state === 'working' || state === 'stuck') ? { failedRun: facts.failedRun } : {}),
@@ -565,10 +636,16 @@ export class OrchestrationService {
   /** A timer: starts queued children that now fit and tells windows when a child turned Stuck (a pure time change). */
   start_(): void {
     if (this.timer) return;
-    this.timer = setInterval(() => { void this.pump(); this.stuckSweep(); this.news?.sweep(); }, ORCHESTRATION.stuckCheckMs);
+    this.timer = setInterval(() => { this.reconcile(); void this.pump(); this.stuckSweep(); this.news?.sweep(); }, ORCHESTRATION.stuckCheckMs);
     this.timer.unref?.();
   }
-  stop_(): void { if (this.timer) clearInterval(this.timer); this.timer = null; this.news?.close(); }
+  stop_(): void {
+    if (this.timer) clearInterval(this.timer);
+    this.timer = null;
+    for (const t of this.settles.values()) clearTimeout(t);
+    this.settles.clear();
+    this.news?.close();
+  }
 
   private stuckWas = new Set<string>();
   private stuckSweep(): void {

@@ -1,3 +1,4 @@
+import { SCHEDULES } from '@idx/protocol/config-schedules';
 import { PHONE_REMOTE, PHONE_USAGE, PRODUCT_NAME } from '@idx/protocol/config';
 import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
 import type { Attention, AttentionKind, PhoneAlertKind, PhoneAlertKinds, PhoneAlertState, PhoneAlerts, PhoneFcmAlerts, PhonePushChannel, SessionEvent, SessionStatus } from '@idx/protocol/schemas';
@@ -200,6 +201,7 @@ export class PhonePush {
     try {
       if (event === 'attention.changed') this.onAttention((payload as { items: Attention[] }).items);
       else if (event === 'chat.finished') this.alert('finished', (payload as { sessionId: string }).sessionId);
+      else if (event === 'schedules.notice') this.scheduleAlert(payload as { scheduleId: string; sessionId: string | null; alert: keyof typeof SCHEDULES.copy.alerts; title: string });
       else if (event === 'session.event') {
         const p = payload as { sessionId: string; event: SessionEvent };
         if (p.event.type === 'status') this.onStatus(p.sessionId, p.event.status);
@@ -208,6 +210,23 @@ export class PhonePush {
     } catch (err) {
       this.deps.log('phone alert failed', err);
     }
+  }
+
+  /**
+   * Ticket 1916: a scheduled run that did not end well, under the phone's "failed" switch. It may have no chat. The run's name and state
+   * only, never the error's words. At the Mac the Mac shows it.
+   */
+  private scheduleAlert(n: { scheduleId: string; sessionId: string | null; alert: keyof typeof SCHEDULES.copy.alerts; title: string }): void {
+    if (this.deps.atMac?.() === true) return;
+    const wants = this.deps.store.devices().filter((d) => {
+      const s = alertState(d.alerts);
+      return s.subscribed && s.enabled && s.kinds.failed;
+    });
+    const payload: AlertPayload = {
+      v: 1, kind: 'failed', title: PRODUCT_NAME, body: `${cut(n.title)} · ${SCHEDULES.copy.alerts[n.alert]}`,
+      url: n.sessionId ? P.chatUrl(n.sessionId) : '/', tag: `schedule:${n.scheduleId}`, ...(n.sessionId ? { sessionId: n.sessionId } : {}), badge: this.deps.badge(),
+    };
+    for (const d of wants) void this.deliver(d, payload, 'failed');
   }
 
   /** IDX-674 P0: alerts held while you were at the Mac (tests and Diagnostics). */

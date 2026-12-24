@@ -80,6 +80,7 @@ import { visibleSessionIds } from './sessions/visible-sessions.js';
 import { onRowProblem } from './util/tolerant.js';
 import { reapOrphans } from './sessions/orphans.js';
 import { ChildRegistry } from './proc/child-registry.js';
+import { Admission } from './proc/admission.js';
 import { ResourceBudget, chatSlots, countedTabs, shouldWarnLowMemory, simFromEnv } from './proc/resource-budget.js';
 import type { ChatLifecycleSettings } from './sessions/chat-lifecycle.js';
 import { children } from '@idx/protocol/proc';
@@ -171,6 +172,7 @@ import type { RepeatNotice } from '@idx/protocol/log-dedupe';
 import { AnnotationService } from './annotations/annotation-service.js';
 import { OrchestrationService } from './orchestration/orchestration-service.js';
 import { ScheduleService } from './schedules/schedule-service.js';
+import { stoppedByUser } from './sessions/restart-resume.js';
 import { ORCHESTRATION } from '@idx/protocol/config-orchestration';
 import { workersCap } from '@idx/protocol/config-lead';
 import { leadBrief, type BriefTurn } from '@idx/protocol/lead-brief';
@@ -875,6 +877,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   });
   try { master.fixDefaultNames(); } catch (e) { log('master names could not be fixed', e); }
   let orchestrationRef: OrchestrationService | null = null; // IDX-729: built right after the session service (it needs it)
+  let schedulesRef: ScheduleService | null = null; // ticket 1916: keep awake asks about runs due soon
   // IDX-699: the host decides whether work runs; desktop main holds the power blocker.
   // IDX-1555: a project worked in from a terminal is not Dormant: the cards read the Past chats index's per-folder times (one cached grouped read; built below).
   let recallForCards: RecallService | null = null;
@@ -891,7 +894,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   const keepAwake = new KeepAwakeService({
     mode: () => settings.get().keepAwake,
     chatsWorking: () => sessionsRef?.workingCount() ?? 0,
-    jobsRunning: () => sessionsRef?.jobsRunning() ?? 0,
+    jobsRunning: () => (sessionsRef?.jobsRunning() ?? 0) + (schedulesRef?.dueSoon() ?? 0),
     chatExists: (id) => { if (!sessionsRef) return true; try { return sessionsRef.get(id) !== undefined; } catch { return false; } },
     // IDX-1185: Labs `phone.keep-awake` (ships Off) and a phone that can reach this Mac. Read on every tick, so Off works at once.
     phoneReach: () => labs.state(KEEP_AWAKE.phoneLabId) !== 'off' && (phoneReachRef?.() ?? false),
@@ -1013,6 +1016,8 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     copyWorkspace: (sessionId) => copies?.pathFor(sessionId) ?? null,
     prepareCopy: (session, opts) => copies?.prepare(session, opts) ?? Promise.resolve(),
     copyInFolder: (sessionId) => { copies?.markInProjectFolder(sessionId); },
+    copyRemoved: (sessionId) => copies?.copyRemoved(sessionId) ?? false,
+    restoreCopy: async (sessionId) => { await copies?.restore(sessionId); },
     copyChoice: (projectId) => copies?.ownsCopy(projectId),
     rememberCopyChoice: (projectId, own) => { copies?.choiceSet(projectId, own ? 'copy' : 'folder'); },
     afterLaunch: (session) => copies?.maybeSetup(session),
@@ -1025,7 +1030,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
         return monthStopApplies(monthUsd, limits) ? SPEND_ALERTS.copy.stopped(formatUsd(monthUsd), formatUsd(limits.monthUsd)) : null;
       } catch { return null; }
     },
-    drivers, finish: finishNotices, workChanged: () => keepAwake.refresh(), restartCarriedOn: (ids) => deps.broadcast('restart.carriedOn', { sessionIds: [...ids], at: now() }), restartCutOffChanged: (at) => deps.broadcast('restart.cutOffChanged', { at }), accountAtLimit: (profileId) => resetForResume?.(profileId) !== undefined, agentGone: (agent) => agentCannotRun(agent), agentOff, agentsKnown: () => agentsKnown(), approvals, projects, profiles, attention, snooze, limitResume, limitContinue, orchestration: { statusChanged: (id, st) => orchestrationRef?.statusChanged(id, st), isChild: (id) => orchestrationRef?.isChild(id) ?? false }, memory, contextChanges, settings, rules, labs, answersOnly: (sessionId, tool, input) => answersOnlyGate?.(sessionId, tool, input) ?? null, ...(options.claudePreflight ? { claudeCli, geminiCli, grokCli, cursorCli, kimiCli, codexCli, opencodeCli, dshCli } : {}), ...(modelProbe ? { modelProbe } : {}), ...(options.claudePreflight ? { claudeVersion: () => claudeCli.currentVersion() } : {}), ...(titleCall ? { titleCall } : {}),
+    drivers, finish: finishNotices, workChanged: () => keepAwake.refresh(), restartCarriedOn: (ids) => deps.broadcast('restart.carriedOn', { sessionIds: [...ids], at: now() }), restartCutOffChanged: (at) => deps.broadcast('restart.cutOffChanged', { at }), accountAtLimit: (profileId) => resetForResume?.(profileId) !== undefined, agentGone: (agent) => agentCannotRun(agent), agentOff, agentsKnown: () => agentsKnown(), approvals, projects, profiles, attention, snooze, limitResume, limitContinue, orchestration: { statusChanged: (id, st) => orchestrationRef?.statusChanged(id, st), cancelQueued: (id) => orchestrationRef?.cancelQueued(id), isChild: (id) => orchestrationRef?.isChild(id) ?? false }, memory, contextChanges, settings, rules, labs, answersOnly: (sessionId, tool, input) => answersOnlyGate?.(sessionId, tool, input) ?? null, ...(options.claudePreflight ? { claudeCli, geminiCli, grokCli, cursorCli, kimiCli, codexCli, opencodeCli, dshCli } : {}), ...(modelProbe ? { modelProbe } : {}), ...(options.claudePreflight ? { claudeVersion: () => claudeCli.currentVersion() } : {}), ...(titleCall ? { titleCall } : {}),
     // IDX-63: real Claude settings only where a real CLI runs (tests and fake-driver runs pass their own or none).
     ...(options.claudeDefaults ? { claudeDefaults: options.claudeDefaults } : {}),
     ...(options.checkTranscripts ? { checkTranscripts: true } : {}),
@@ -1068,8 +1073,15 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   copies.startSweep();
   // IDX-729: Orchestration (Labs, Limited by a cap). Constructing it reads nothing; a child starts only when the person presses Start child.
   const memoryItems = new MemoryItems(db, now);
+  // ticket 1919: one admission rule for the agents the app starts by itself. The person's own sends never ask it.
+  const admission = new Admission({
+    slots: () => lifecycle.maxLive(),
+    pressure: () => budget.current().pressure,
+    busy: () => sessions.liveChats().filter((c) => c.busy).map((c) => c.id),
+  });
+  const roomFor = (): number => admission.free();
   const orchestration = new OrchestrationService({
-    db, now, log,
+    db, now, log, roomFor,
     lab: () => ({ on: labs.allows(ORCHESTRATION.labId, { count: 0 }), cap: workersCap(settings.get().workersAtOnce) }),
     session: (id) => { try { return sessions.get(id); } catch { return undefined; } },
     recent: (id, limit) => sessions.messages(id, { limit }).messages,
@@ -1112,7 +1124,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   orchestrationRef = orchestration;
   // Try N ways. Constructing it does nothing. A winner comes back through the same bring-in a worker uses.
   const compare = new CompareService({
-    db, now, log, root: paths.root, labs, projects,
+    db, now, log, root: paths.root, labs, projects, roomFor,
     copies: { bringIn: (id, lead) => copies!.bringIn(id, lead), remove: (id) => copies!.remove(id) },
     sessions: {
       create: (i) => sessions.create(i), send: (id, i) => sessions.send(id, i), get: (id) => sessions.get(id), archive: (id) => sessions.archive(id),
@@ -1390,20 +1402,33 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   });
   supervisor.start();
   const schedules = new ScheduleService({
-    db, now, log,
+    db, now, log, roomFor,
     tryN: (projectId) => labs.allows(TRY_N_WAYS.labId, { projectId }),
     lead: () => labs.allows(ORCHESTRATION.labId),
     accounts: () => gateAccounts(),
     project: (id) => { try { const p = projects.get(id); return { id: p.id, name: p.name }; } catch { return undefined; } },
     profile: (id) => { try { const p = profiles.get(id); return { id: p.id, provider: p.provider, label: p.label }; } catch { return undefined; } },
     profilesFor: (kind) => profiles.listPublic().filter((p) => p.provider === kind).map((p) => ({ id: p.id, provider: p.provider, label: p.label })),
-    session: (id) => { try { const s = sessions.get(id); return { id: s.id, status: s.status, archived: s.archived, projectId: s.projectId, lastError: s.lastError }; } catch { return undefined; } },
+    session: (id) => {
+      try {
+        const s = sessions.get(id);
+        return {
+          id: s.id, status: s.status, archived: s.archived, projectId: s.projectId, lastError: s.lastError, lastEventAt: s.lastEventAt,
+          ...(s.restartInterrupt?.was === 'working' ? { cutOff: { at: s.restartInterrupt.at, held: s.restartInterrupt.held !== undefined } } : {}),
+          youStopped: s.status === 'idle' && stoppedByUser(sessions.messages(id, { limit: 20 }).messages),
+        };
+      } catch { return undefined; }
+    },
     create: (p) => sessions.create(p),
-    send: (id, text) => sessions.send(id, { text }),
+    // Ticket 1916: a scheduled run is something the person asked for: its "finished" notice goes to the Mac and the phone.
+    send: (id, text) => { sessions.personAsked(id); return sessions.send(id, { text }); },
+    notify: (n) => deps.broadcast('schedules.notice', n),
+    stopWorkers: (id) => orchestration.stopAll(id),
     interrupt: (id) => sessions.interrupt(id),
-    compare: (p) => compare.start(p),
+    compare: async (p) => { const run = await compare.start(p); for (const lane of run.lanes) sessions.personAsked(lane.sessionId); return run; },
     delegate: (p) => orchestration.delegate(p),
   });
+  schedulesRef = schedules;
   const contextIntel = new ContextIntelService({
     now, allowed: (projectId) => labs.allows(CONTEXT_INTEL.labId, { projectId }),
     memory, forks: (chatId) => memory.forks(chatId),
@@ -1904,6 +1929,13 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   phase('working watchdog', () => { sessions.startWorkingWatchdog(); }, undefined); // IDX-561
   phase('orchestration', () => { orchestration.start_(); }, undefined); // IDX-729: starts queued children that fit, notices Stuck
   phase('schedules', () => { schedules.start(); }, undefined);
+  admission.add(() => orchestration.runningChildren(ORCHESTRATION.machineMax).map((c) => c.sessionId));
+  admission.add(() => compare.runningAgents());
+  admission.add(() => schedules.runningAgents());
+  // Room can open with nothing of the queue's own finishing (the person's chat ends a turn, memory frees): look again now and then.
+  // (The worker queue has its own timer and schedules their own tick.)
+  const roomCheck = setInterval(() => { void compare.pump().catch((err: unknown) => log('try queue failed', err)); }, CHAT_PROCESSES.budget.refreshMs);
+  roomCheck.unref?.();
   phase('work list', () => { work.start(); }, undefined); // IDX-1587: seeds what is already true (no update for it), then looks again for Stuck on a timer
   phase('snooze', () => { snooze.start(); }, undefined); // IDX-698: wakes every snooze whose time passed while closed, then checks on a timer
   phase('chat agents', () => { chatAgents.start(); }, undefined); // IDX-1399: programs the chats started on their own, one capped scan per poll
@@ -1947,7 +1979,8 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   const reopenedProjects = new Set(phase('reopened projects', () => windows.list().flatMap((w) => w.projectIds), [] as string[]));
   void eagerResume.then(() => sessions.restart.autoContinue(reopenedProjects, { first: onScreen })).then(
     (ids) => { if (ids.length > 0) log(`auto-continued ${ids.length} chat(s) interrupted by the restart`); },
-    (err: unknown) => { log('auto-continue after restart failed', err); });
+    (err: unknown) => { log('auto-continue after restart failed', err); })
+    .then(() => { if (db.open) orchestration.ready(); }); // ticket 1916: only now is a worker that did not resume ended
 
   let closed = false;
   return {
@@ -2021,6 +2054,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
         await subsystemE.dispose();
         await children.killAll(CHAT_PROCESSES.quitKillGraceMs);
         childRegistry.stop();
+        clearInterval(roomCheck);
         budget.stop();
         await server.close();
         disk.stop();

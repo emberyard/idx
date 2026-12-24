@@ -22,7 +22,7 @@ import { HIT, useTheme } from './theme';
 export type PhoneParams = {
   root: undefined;
   projects: undefined;
-  chat: { id: string };
+  chat: { id: string; at?: { id: string; ts: number } };
   project: { id: string };
   'new-chat': { projectId?: string };
   changes: { id: string; summaryId: string; path?: string };
@@ -40,8 +40,8 @@ function useConn(): Connection {
 }
 
 function routeOf(name: string, params: Partial<PhoneParams[keyof PhoneParams]> | undefined): Route {
-  const p = params as { id?: string; projectId?: string; summaryId?: string; path?: string } | undefined;
-  if (name === 'chat' && p?.id) return { name: 'chat', id: p.id };
+  const p = params as { id?: string; projectId?: string; summaryId?: string; path?: string; at?: { id: string; ts: number } } | undefined;
+  if (name === 'chat' && p?.id) return { name: 'chat', id: p.id, ...(p.at ? { at: p.at } : {}) };
   if (name === 'projects') return { name: 'projects' };
   if (name === 'project' && p?.id) return { name: 'project', id: p.id };
   if (name === 'new-chat') return p?.projectId ? { name: 'new-chat', projectId: p.projectId } : { name: 'new-chat' };
@@ -53,7 +53,7 @@ function routeOf(name: string, params: Partial<PhoneParams[keyof PhoneParams]> |
 
 function paramsOf(route: Route): { name: keyof PhoneParams; params?: PhoneParams[keyof PhoneParams] } {
   switch (route.name) {
-    case 'chat': return { name: 'chat', params: { id: route.id } };
+    case 'chat': return { name: 'chat', params: { id: route.id, ...(route.at ? { at: route.at } : {}) } };
     case 'projects': return { name: 'projects' };
     case 'project': return { name: 'project', params: { id: route.id } };
     case 'new-chat': return { name: 'new-chat', params: route.projectId ? { projectId: route.projectId } : {} };
@@ -113,7 +113,7 @@ function ProjectsNav() {
   return <ProjectsScreen conn={useConn()} />;
 }
 function ChatScreenNav({ route }: { route: { params: PhoneParams['chat'] } }) {
-  return <ChatV2 id={route.params.id} conn={useConn()} />;
+  return <ChatV2 id={route.params.id} at={route.params.at} conn={useConn()} />;
 }
 /** ticket 1904: a project's page is Work for that project. */
 function ProjectScreenNav({ route, navigation }: { route: { params: PhoneParams['project'] }; navigation: { setOptions: (o: NativeStackNavigationOptions) => void } }) {
