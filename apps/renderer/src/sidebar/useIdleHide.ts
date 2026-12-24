@@ -44,7 +44,8 @@ export function buildIdleFacts(st: IdleSlices, o: { now: number; hours: number |
       const hit = draftCache.get(id);
       if (hit !== undefined) return hit;
       const text = st.composerDrafts[id];
-      const has = (typeof text === 'string' && text.trim() !== '') || draftMemory.get(id) !== null;
+      // An old draft is still there when the chat opens; it just no longer keeps the chat or its project listed.
+      const has = draftMemory.recent(id) ?? (typeof text === 'string' && text.trim() !== '');
       draftCache.set(id, has);
       return has;
     },

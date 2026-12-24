@@ -1,0 +1,12 @@
+{
+  "headline": "Words and pictures stay in their own chat",
+  "fixed": [
+    "Switching chats during history search (Ctrl+R) no longer replaces that chat's unsent words.",
+    "Words and pictures handed back after a failed or edited message return to the same chat, and are saved.",
+    "An unchanged New chat box in a second window no longer erases what you typed in the first.",
+    "Unsent words no longer expire after 30 days.",
+    "Choosing a project in Quick entry no longer moves another window's unsent words.",
+    "A search hit in another window now jumps to the message there.",
+    "The box offers to skip a waiting card only for agents that can, and Shift+Tab offers only real modes."
+  ]
+}
