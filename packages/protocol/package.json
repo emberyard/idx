@@ -74,6 +74,8 @@
     "./config-recall": { "@idx/source": "./src/config-recall.ts", "types": "./dist/config-recall.d.ts", "default": "./dist/config-recall.js" },
     "./config-usage-ledger": { "@idx/source": "./src/config-usage-ledger.ts", "types": "./dist/config-usage-ledger.d.ts", "default": "./dist/config-usage-ledger.js" },
     "./config-side-question": { "@idx/source": "./src/config-side-question.ts", "types": "./dist/config-side-question.d.ts", "default": "./dist/config-side-question.js" },
+    "./config-work-column": { "@idx/source": "./src/config-work-column.ts", "types": "./dist/config-work-column.d.ts", "default": "./dist/config-work-column.js" },
+    "./config-phone-work": { "@idx/source": "./src/config-phone-work.ts", "types": "./dist/config-phone-work.d.ts", "default": "./dist/config-phone-work.js" },
     "./config-chat-links": { "@idx/source": "./src/config-chat-links.ts", "types": "./dist/config-chat-links.d.ts", "default": "./dist/config-chat-links.js" },
     "./config-search": { "@idx/source": "./src/config-search.ts", "types": "./dist/config-search.d.ts", "default": "./dist/config-search.js" },
     "./config-settings-homes": { "@idx/source": "./src/config-settings-homes.ts", "types": "./dist/config-settings-homes.d.ts", "default": "./dist/config-settings-homes.js" },
@@ -130,6 +132,8 @@
     "./limit-view": { "@idx/source": "./src/limit-view.ts", "types": "./dist/limit-view.d.ts", "default": "./dist/limit-view.js" },
     "./config-claude-signins": { "@idx/source": "./src/config-claude-signins.ts", "types": "./dist/config-claude-signins.d.ts", "default": "./dist/config-claude-signins.js" },
     "./config-desktop-browser": { "@idx/source": "./src/config-desktop-browser.ts", "types": "./dist/config-desktop-browser.d.ts", "default": "./dist/config-desktop-browser.js" },
+    "./config-engine": { "@idx/source": "./src/config-engine.ts", "types": "./dist/config-engine.d.ts", "default": "./dist/config-engine.js" },
+    "./wire-fit": { "@idx/source": "./src/wire-fit.ts", "types": "./dist/wire-fit.d.ts", "default": "./dist/wire-fit.js" },
     "./compat-snapshot": { "@idx/source": "./src/compat-snapshot.ts", "types": "./dist/compat-snapshot.d.ts", "default": "./dist/compat-snapshot.js" },
     "./config-approval-control": { "@idx/source": "./src/config-approval-control.ts", "types": "./dist/config-approval-control.d.ts", "default": "./dist/config-approval-control.js" },
     "./config-control": { "@idx/source": "./src/config-control.ts", "types": "./dist/config-control.d.ts", "default": "./dist/config-control.js" },
@@ -184,7 +188,7 @@
     "./proc": { "@idx/source": "./src/proc.ts", "types": "./dist/proc.d.ts", "default": "./dist/proc.js" }
   },
   "scripts": {
-    "build": "tsc -p tsconfig.build.json",
+    "build": "tsc -p tsconfig.build.json && node scripts/write-wire.mjs",
     "typecheck": "tsc -p tsconfig.json",
     "test": "vitest run"
   },

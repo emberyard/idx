@@ -38,7 +38,7 @@ import type { CliBridgeState, LabsSetParams, LabsSnapshot, RollbackLosses } from
 export type { WorkRow, WorkCounts, WorkCountsRow, WorkUpdate, WorkUpdates };
 import type { AskRow, AsksList, DecisionRow } from '@idx/protocol/schemas';
 export type { AskRow, AsksList, DecisionRow };
-import type { ChatRecap, ChatResult, ChatResultsParams, ChatSuggestion, MergedChat, SuggestParams } from '@idx/protocol/schemas';
+import type { ChatRecap, ChatResult, ChatResultParams, ChatResultsParams, ChatSuggestion, MergedChat, SuggestParams } from '@idx/protocol/schemas';
 import type { ContextAppendParams, ContextChanged, ContextEntry, ContextLayers, ContextReadParams, ContextRecord, ContextUpdateParams, ForkLinks, ForkPack } from '@idx/protocol/schemas';
 export type { ContextEntry, ContextLayers, ContextRecord, ForkLinks, ForkPack };
 import type { ChatTimeline, HealthNotice, HealthSummary } from '@idx/protocol/schemas';
@@ -282,6 +282,8 @@ export interface RpcMap {
   'session.recap': { params: { id: string }; result: ChatRecap };
   'session.suggest': { params: SuggestParams; result: ChatSuggestion[] };
   /** ticket 1163: answers that finished since a time (the Inbox's Done today). */
+  /** ticket 1903: one chat's last finished answer, with its checks and what it says is not done. */
+  'session.result': { params: ChatResultParams; result: ChatResult | null };
   'session.results': { params: ChatResultsParams; result: ChatResult[] };
   'session.mergedPrs': { params: Empty; result: MergedChat[] };
   /** ticket 460: the chat memory record: read a chat or a project roll-up, add / edit / pin / delete a line, rebuild now. */

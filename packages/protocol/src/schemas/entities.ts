@@ -1335,6 +1335,9 @@ export const HostLock = z.object({
   /** IDX-701: the address the host listens on (absent = 127.0.0.1) and this data folder's stable host id. */
   address: z.string().optional(),
   hostId: z.string().optional(),
+  /** IDX-1838: this engine may outlive the app that started it, and the main file it runs (which build it is). */
+  stays: z.literal(true).optional(),
+  entry: z.string().optional(),
 });
 export type HostLock = z.infer<typeof HostLock>;
 /** IDX-1334: the full token a lockfile holds: only an older host's (`token` without a matching `bridgeToken`). */

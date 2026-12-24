@@ -1,7 +1,7 @@
 import { ACTION_COPY, PROJECTS_PAGE, RENDERER } from '#config';
 import { PROJECT_CARDS } from '@idx/protocol/config-project-cards';
 import { FlaskConical, Folder, FolderPlus, GitBranch, MessageSquare, MessageSquarePlus, MessagesSquare, Pin } from 'lucide-react';
-import { type KeyboardEvent, useMemo, useRef, useState } from 'react';
+import { Fragment, type KeyboardEvent, useMemo, useRef, useState } from 'react';
 import { ProjectManageMenu } from '../browse/RowMenus';
 import { folderIdTail, shortPath, useListKeys } from '../browse/Browser';
 import type { ProjectCard } from '../host/rpc';
@@ -23,8 +23,8 @@ import { useOutsideCount, useOutsideCountsSync } from './outsideCounts';
 import { type ProjectRow, projectRows, sortProjectRows, workingByProject } from './table';
 
 /**
- * ticket 1259 round 2: a project row is a plain line on the page, no table around it: the project's mark, its name over one quiet line (path ·
- * branch, and "Unsaved" when there is work not saved), what waits or runs (only then), when it last moved, and on hover its actions. The
+ * ticket 1259 round 2: a project row is a plain line on the page, no table around it: the project's mark, its name over one quiet line that says only
+ * what the name does not (path, a branch other than main, "Unsaved work"), what waits or runs (only then), when it last moved, and on hover its actions. The
  * description is the row's hover text and leads the project page.
  */
 const COL = {
@@ -105,9 +105,15 @@ function StatusCell({ r }: { r: ProjectRow }) {
   );
 }
 
-function Row({ r, now, where, active, selected, card, agents, clash, onHover, onSelect, onAllChats }: {
+/** The branches a line leaves unsaid. */
+const USUAL_BRANCHES: ReadonlySet<string> = new Set(['main', 'master']);
+const folderName = (path: string): string => path.slice(path.lastIndexOf('/') + 1);
+
+function Row({ r, now, where, active, selected, card, agents, clash, sameName, onHover, onSelect, onAllChats }: {
   /** Another row shows the same readable path: add the folder number's last digits. */
   clash: boolean;
+  /** Another project has the same name, so the path is what tells them apart. */
+  sameName: boolean;
   r: ProjectRow; now: number; where: 'here' | 'elsewhere' | null; active: boolean; selected: boolean; card: ProjectCard | undefined; agents: readonly AgentChoice[]; onHover(): void; onSelect(): void; onAllChats(): void;
 }) {
   const actions = useActions();
@@ -116,7 +122,10 @@ function Row({ r, now, where, active, selected, card, agents, clash, onHover, on
   const name = projectLabel(i.project);
   // A sandbox is the app's own folder: its path is an id and its branch says nothing, so the line names it a sandbox instead.
   const sandbox = isSandbox(i.project);
-  const branch = !sandbox && card && card.computedAt !== null && card.git ? card.branch : null;
+  const branch = !sandbox && card && card.computedAt !== null && card.git && card.branch && !USUAL_BRANCHES.has(card.branch) ? card.branch : null;
+  // The path is said only when the name does not already say it.
+  const showPath = !sandbox && (clash || sameName || folderName(i.project.path) !== name);
+  const secondLine = sandbox || showPath || branch !== null || Boolean(card?.unsaved);
   const hover = [hoverText(card, now), where === 'elsewhere' ? PROJECTS_PAGE.window.elsewhere : ''].filter(Boolean).join('\n');
   // The card's reading state on the quiet line: still reading, read with nothing to say, or read. A host that is done never leaves "reading" behind.
   const load = useIdx((s) => s.projectCardsLoad);
@@ -133,20 +142,33 @@ function Row({ r, now, where, active, selected, card, agents, clash, onHover, on
       ) : (
       <button type="button" data-projects-open={i.project.id} onClick={(e) => (e.metaKey ? void actions.openProjectWindow(i.project.id) : e.altKey ? void actions.bringProjectHere(i.project.id) : onSelect())}
         className="flex h-full min-w-16 flex-1 flex-col justify-center gap-0.5 rounded-md text-left outline-none focus-ring @2xl:min-w-40">
-        <span className="flex min-w-0 items-center gap-1.5">
-          <Truncate text={name} className="type-ui font-medium text-foreground" />
-          <SandboxBadge project={i.project} />
-          {i.project.pinned ? <Pin aria-label="Pinned" className="size-icon-status shrink-0 text-muted-foreground" /> : null}
-        </span>
-        {/* ticket 1191: one kit tooltip for the line (the card's hover text, then the full path); the parts keep theirs as descriptions. */}
-        <Tooltip bare label={[hover, i.project.path].filter(Boolean).join('\n')}>
-        <span data-project-about={aboutState} aria-description={hover || undefined} className="flex min-w-0 items-center gap-1.5 type-caption text-subtle-foreground">
-          {sandbox ? <span data-project-path aria-description={i.project.path} className="shrink-0">{PROJECTS_PAGE.page.sandboxLine}</span>
-            : <span data-project-path aria-description={i.project.path} className="flex min-w-0 shrink"><TruncatePath path={`${shortPath(i.project.path)}${clash && folderIdTail(i.project.path) ? ` ${folderIdTail(i.project.path)}` : ''}`} className="pointer-events-none type-caption text-subtle-foreground" /></span>}
-          {branch ? <><span aria-hidden>·</span><span className="flex min-w-0 max-w-1/3 shrink-0 items-center gap-1"><GitBranch aria-hidden className="size-icon-status shrink-0" /><span className="truncate">{branch}</span></span></> : null}
-          {card?.unsaved ? <><span aria-hidden>·</span><Tooltip bare describe={false} label={unsavedWhy(card).join('; ')}><span data-project-unsaved aria-description={unsavedWhy(card).join('; ')} className="shrink-0 text-attn-text">{PROJECT_CARDS.copy.unsaved}</span></Tooltip></> : null}
-        </span>
-        </Tooltip>
+        {/* ticket 1191: one kit tooltip for the line (the card's hover text, then the full path); a row with no second line carries it on the name. */}
+        {(() => {
+          const tip = [hover, i.project.path].filter(Boolean).join('\n');
+          const title = (
+            <span className="flex min-w-0 items-center gap-1.5">
+              <Truncate text={name} className="type-ui font-medium text-foreground" />
+              <SandboxBadge project={i.project} />
+              {i.project.pinned ? <Pin aria-label="Pinned" className="size-icon-status shrink-0 text-muted-foreground" /> : null}
+            </span>
+          );
+          const path = sandbox ? <span data-project-path aria-description={i.project.path} className="shrink-0">{PROJECTS_PAGE.page.sandboxLine}</span>
+            : <span data-project-path aria-description={i.project.path} className={showPath ? 'flex min-w-0 shrink' : 'sr-only'}>{showPath ? <TruncatePath path={`${shortPath(i.project.path)}${clash && folderIdTail(i.project.path) ? ` ${folderIdTail(i.project.path)}` : ''}`} className="pointer-events-none type-caption text-subtle-foreground" /> : i.project.path}</span>;
+          const parts = [
+            sandbox || showPath ? <Fragment key="path">{path}</Fragment> : null,
+            branch ? <span key="branch" className="flex min-w-0 max-w-1/3 shrink-0 items-center gap-1"><GitBranch aria-hidden className="size-icon-status shrink-0" /><span className="truncate">{branch}</span></span> : null,
+            card?.unsaved ? <Tooltip key="unsaved" bare describe={false} label={unsavedWhy(card).join('; ')}><span data-project-unsaved aria-description={unsavedWhy(card).join('; ')} className="shrink-0">{PROJECT_CARDS.copy.unsaved}</span></Tooltip> : null,
+          ].filter((x) => x !== null);
+          const about = (
+            <span data-project-about={aboutState} aria-description={hover || undefined} className={secondLine ? 'flex min-w-0 items-center gap-1.5 type-caption text-subtle-foreground' : 'sr-only'}>
+              {sandbox || showPath ? null : path}
+              {parts.map((part, n) => <Fragment key={part.key}>{n > 0 ? <span aria-hidden>·</span> : null}{part}</Fragment>)}
+            </span>
+          );
+          return secondLine
+            ? <>{title}<Tooltip bare label={tip}>{about}</Tooltip></>
+            : <Tooltip bare label={tip}><span className="flex min-w-0 flex-col">{title}{about}</span></Tooltip>;
+        })()}
       </button>
       )}
       <StateNote card={card} now={now} name={name} />
@@ -256,6 +278,7 @@ export function ProjectsTable({ onAllChats, onAdd, selectedId, onSelect }: { onA
   };
   const keys = useListKeys(items.length, handle, open);
   const shownPaths = useMemo(() => { const m = new Map<string, number>(); for (const it of items) if (it.kind !== 'none') { const k = shortPath(it.r.info.project.path); m.set(k, (m.get(k) ?? 0) + 1); } return m; }, [items]);
+  const sharedNames = useMemo(() => { const seen = new Set<string>(); const twice = new Set<string>(); for (const r of rows) { const n = projectLabel(r.info.project); if (seen.has(n)) twice.add(n); seen.add(n); } return twice; }, [rows]);
   const firstLoad = load.status !== 'ready' && load.status !== 'error' && Object.keys(sessions).length === 0;
   return (
     <div className="@container flex min-h-0 min-w-0 flex-1 flex-col" data-project-browser data-projects-table>
@@ -280,7 +303,7 @@ export function ProjectsTable({ onAllChats, onAdd, selectedId, onSelect }: { onA
             getKey={(it) => (it.kind === 'none' ? 'no-project' : it.r.info.project.id)}
             renderRow={(it, idx) => it.kind === 'none'
               ? <NoProjectRow count={noProject} active={idx === keys.active} onHover={() => keys.setActive(idx)} onOpen={() => onAllChats(null)} />
-              : <Row r={it.r} clash={(shownPaths.get(shortPath(it.r.info.project.path)) ?? 0) > 1} now={now} card={cards[it.r.info.project.id]} agents={agentsBy.get(it.r.info.project.id) ?? []} active={idx === keys.active} onHover={() => keys.setActive(idx)} onAllChats={() => onAllChats(it.r.info.project.id)}
+              : <Row r={it.r} clash={(shownPaths.get(shortPath(it.r.info.project.path)) ?? 0) > 1} sameName={sharedNames.has(projectLabel(it.r.info.project))} now={now} card={cards[it.r.info.project.id]} agents={agentsBy.get(it.r.info.project.id) ?? []} active={idx === keys.active} onHover={() => keys.setActive(idx)} onAllChats={() => onAllChats(it.r.info.project.id)}
                 selected={selectedId === it.r.info.project.id} onSelect={() => onSelect(it.r.info.project.id)}
                 where={here.includes(it.r.info.project.id) ? 'here' : elsewhere.has(it.r.info.project.id) ? 'elsewhere' : null} />} />
         </div>

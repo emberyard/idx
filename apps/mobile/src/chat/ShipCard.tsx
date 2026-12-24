@@ -1,13 +1,14 @@
 import { useEffect, useState } from 'react';
 import { Linking, StyleSheet, View } from 'react-native';
-import { fromTheMac, phoneCard, phoneShip, sendFailureAsk, thirdSendAsk, type Connection, type PhoneShip, type PrGlyph } from '@idx/phone-core';
+import { phoneCard, phoneShip, sendFailureAsk, thirdSendAsk, type Connection, type PhoneShip, type PrGlyph } from '@idx/phone-core';
 import { REVIEW, SHIP_UI } from '@idx/protocol/config-review';
+import { PHONE_INBOX } from '@idx/protocol/config-phone-inbox';
 import type { ChatResult } from '@idx/protocol/schemas';
 import { go, useApp } from '../store';
 import { loadPr, markFixSent, usePr, usePrs } from '../ship';
 import { HAIRLINE, HIT, RADIUS, SEMIBOLD, SPACE, TYPE, useTheme } from '../theme';
 import { s } from '../ui';
-import { ActionRow, Chevron, Press, T, type RowAction } from '../kit';
+import { ActionRow, Chevron, Press, T, TextButton, type RowAction } from '../kit';
 import { Sheet } from './Sheet';
 import { RpcNote } from './RpcNote';
 
@@ -42,9 +43,9 @@ export function useChatPr(conn: Connection, id: string, working: boolean): void 
 type Step = 'closed' | 'loading' | 'ask' | 'third' | 'sending';
 
 /**
- * IDX-1166 (lane F): the turn-end card on the iPhone app, read only. Head and file rows, Review (opens the changes of that turn), the pull
+ * IDX-1166 (lane F): the turn-end card on the iPhone app, read only. Head and file rows (each opens that file's change), the pull
  * request state with its glyph and word, and the one thing a phone may do about it: send the failing checks to the agent (a message).
- * Commit, push, open pull request, revert, accept and undo stay on the Mac and the card says so. Same words as the Mac and the web phone app.
+ * Commit, push, open pull request, revert, accept and undo stay on the Mac. Same words as the Mac and the web phone app.
  */
 /** The last turn's result (files, summary id) once the chat is quiet. The chat reads it for its Changes line; the card reads its own when none is given. */
 export function useChatResult(conn: Connection, id: string, working: boolean, enabled = true): ChatResult | null {
@@ -69,12 +70,11 @@ export function ShipCard({ id, conn, working, compact, result: given, noHead }: 
   const card = result ? phoneCard(result) : null;
   const ship = pr ? phoneShip(pr, checks) : null;
   if (working || (!card && !ship)) return null;
-  const note = fromTheMac(ship);
   const fixing = sentAt !== undefined && Date.now() - sentAt < SHIP_UI.fixTickMs;
+  const openChanges = result?.summaryId && result.files.diff ? (path?: string) => go({ name: 'changes', id, summaryId: result.summaryId!, ...(path ? { path } : {}) }) : undefined;
   if (compact && card) {
-    const openChanges = result?.summaryId && result.files.diff ? () => go({ name: 'changes', id, summaryId: result.summaryId! }) : undefined;
     return (
-      <Press label={`${card.head}, +${card.add} −${card.del}`} onPress={openChanges ?? (() => undefined)} disabled={!openChanges} testID="turn-end-card" hitSlop={0}
+      <Press label={`${card.head}, +${card.add} −${card.del}`} onPress={() => openChanges?.()} disabled={!openChanges} testID="turn-end-card" hitSlop={0}
         style={st.line}>
         <T style={[TYPE.secondary, s.shrink, { color: c['ink-2'] }]} numberOfLines={1} testID="ship-head">{card.head}</T>
         <T style={[TYPE.footnote, TYPE.num, { color: c['ok-text'] }]} testID="ship-counts">+{card.add} <T style={[TYPE.footnote, TYPE.num, { color: c['danger-text'] }]}>−{card.del}</T></T>
@@ -92,19 +92,23 @@ export function ShipCard({ id, conn, working, compact, result: given, noHead }: 
             <T style={[TYPE.meta, TYPE.num, { color: c['ok-text'] }]} testID="ship-counts">+{card.add} <T style={[TYPE.meta, TYPE.num, { color: c['danger-text'] }]}>{`\u2212${card.del}`}</T></T>
             {card.large ? <T style={[TYPE.meta, st.large, { color: c['ink-3'] }]}>{C.card.large}</T> : null}
           </View>}
+          {/* A file's row opens that file's change; "N more files" opens them all. */}
           <View testID="result-files">
             {card.files.map((f) => (
-              <View key={f.path} style={st.file}>
+              <Press key={f.path} label={`${PHONE_INBOX.result.seeChanges}, ${f.path}`} onPress={() => openChanges?.(f.path)} disabled={!openChanges} testID={`ship-file-${f.path}`} hitSlop={0} style={st.file}>
                 <View style={s.grow}>
                   <T style={[TYPE.secondary, { color: c['foreground-strong'] }]} numberOfLines={1} ellipsizeMode="middle" cutOk>{f.name}</T>
                   {f.dir ? <T style={[TYPE.meta, { color: c['ink-3'] }]} numberOfLines={1} ellipsizeMode="middle" cutOk>{f.dir}</T> : null}
                 </View>
                 <T style={[TYPE.meta, TYPE.num, { color: c['ok-text'] }]}>+{f.add}</T>
                 <T style={[TYPE.meta, TYPE.num, { color: c['danger-text'] }]}>{`\u2212${f.del}`}</T>
-              </View>
+                {openChanges ? <Chevron color={c['ink-3']} dir="right" size={SPACE.md} /> : null}
+              </Press>
             ))}
           </View>
-          {card.more > 0 ? <T style={[TYPE.meta, { color: c['ink-3'] }]} testID="ship-more">{card.more} {C.card.moreFiles}</T> : null}
+          {card.more > 0 ? (openChanges
+            ? <TextButton label={`${card.more} ${C.card.moreFiles}`} onPress={() => openChanges()} testID="ship-more" />
+            : <T style={[TYPE.meta, { color: c['ink-3'] }]} testID="ship-more">{card.more} {C.card.moreFiles}</T>) : null}
         </>
       ) : null}
       {ship ? (
@@ -114,8 +118,7 @@ export function ShipCard({ id, conn, working, compact, result: given, noHead }: 
         </View>
       ) : null}
       {fixing ? <T style={[TYPE.meta, { color: c['ink-3'] }]} testID="fix-sent">{C.fixSent('now')}</T> : null}
-      {note ? <T style={[TYPE.meta, { color: c['ink-3'] }]} testID="from-the-mac">{note}</T> : null}
-      <ShipActions id={id} conn={conn} online={online} card={card} result={result} ship={ship} />
+      <ShipActions id={id} conn={conn} online={online} ship={ship} />
     </View>
   );
 }
@@ -124,13 +127,8 @@ export function ShipCard({ id, conn, working, compact, result: given, noHead }: 
  * "Send failure to agent": a sheet with Not now left of the send and the text the agent gets behind a fold. From the 3rd send for one pull
  * request the Mac refuses until asked ("The agent has tried 3 times on this PR. Send again?", Medium risk) and the sheet asks again.
  */
-function ShipActions({ id, conn, online, card, result, ship }: {
-  id: string; conn: Connection; online: boolean; card: ReturnType<typeof phoneCard>; result: ChatResult | null; ship: PhoneShip | null;
-}) {
+function ShipActions({ id, conn, online, ship }: { id: string; conn: Connection; online: boolean; ship: PhoneShip | null }) {
   const leading: RowAction[] = [];
-  if (card && result?.summaryId && result.files.diff) {
-    leading.push({ id: 'review', label: C.review, testID: 'see-changes', onPress: () => go({ name: 'changes', id, summaryId: result.summaryId! }) });
-  }
   // IDX-1529: no Re-run failed checks: `pr.rerunFailed` is on the phone's never-call list, so the Mac refused every tap (silently here).
   if (ship?.url && (ship.kind === 'pending' || ship.kind === 'passing' || ship.kind === 'none')) {
     leading.push({ id: 'open', label: C.card.openPr, testID: 'open-pr', onPress: () => void Linking.openURL(ship.url!) });
@@ -222,7 +220,7 @@ const st = StyleSheet.create({
   line: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, minHeight: HIT - SPACE.xs },
   head: { flexDirection: 'row', alignItems: 'baseline', flexWrap: 'wrap', gap: SPACE.sm },
   large: { marginLeft: 'auto' },
-  file: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, paddingVertical: SPACE.sm },
+  file: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, minHeight: HIT, paddingVertical: SPACE.xs },
   row: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, minHeight: HIT - SPACE.xs },
   report: { borderWidth: HAIRLINE, borderRadius: RADIUS.code, padding: SPACE.md },
 });

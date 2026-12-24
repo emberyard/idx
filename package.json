@@ -133,6 +133,7 @@
     "live:coordinator": "node --no-warnings scripts/live/coordinator-check.mjs",
     "live:token-scope": "node --no-warnings scripts/live/agent-token-scope-check.mjs",
     "live:bgjobs": "node --no-warnings scripts/live/bgjobs-check.mjs",
+    "live:enginestays": "node --no-warnings scripts/live/engine-stays.mjs",
     "live:bgsurvive": "node --no-warnings scripts/live/bgsurvive.mjs",
     "live:devservers": "node --no-warnings scripts/live/dev-servers-check.mjs",
     "live:titles": "node scripts/live/chat-titles-test.mjs",

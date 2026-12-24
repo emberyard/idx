@@ -17,6 +17,7 @@ import { detailsMemory, useChatDetails } from '../details/detailsMemory';
 import { useSubagentBoard } from '../subagents/boardStore';
 import { type PanelExpand, PaneTiles } from './PaneGroups';
 import { focusIsLost } from '../ui/focus';
+import { openedByApp } from '../usage/UsageTimelineRecorder';
 
 /**
  * The right side is a pane area of GROUPS, one per kind of tool (Browser, Terminal, Changes, Files, Reports, Opened). Each group has its own
@@ -57,7 +58,7 @@ export function usePaneCommands() {
       const first = allPanes(next)[0];
       if (!first) { actions.closePanel(); return; }
       // The tab the app thinks is in front must stay in the layout, so the next ask for it opens it again.
-      actions.openPanel(first);
+      openedByApp(() => actions.openPanel(first));
     },
     /** Opens a pane (it joins the open ones) and brings the panel up. */
     open(k: PanelTab) { write(openPane(usePaneStore.getState().get(key), k, ASK_INTO_TABS)); actions.openPanel(k); },
@@ -251,7 +252,7 @@ export function PanesFollowChat() {
     const first = onlyEmptyOpened(l, chatId) ? undefined : allPanes(l)[0];
     // ticket 1273: a chat whose panes were put away (⌘J) keeps them away when it comes to the front again.
     if (!first || usePaneStore.getState().hidden[key]) { actions.closePanel(); return; }
-    actions.openPanel(first);
+    openedByApp(() => actions.openPanel(first));
   }, [key, actions]);
   // Details is a column of the shell, not a group: asking for it (a key, a click in the chat) puts it in this chat's layout even when no group is drawn.
   const tab = useIdx((s) => s.rightPanel.tab);

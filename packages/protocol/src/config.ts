@@ -457,6 +457,8 @@ export const NIGHTLY_CHANNEL = {
   logFile: 'nightly.log',
   /** IDX-1363: the update script's last apply outcome ({ sha, at, ok, why }); a refusal shows its reason on the update pill. */
   applyResultFile: 'apply-result.json',
+  /** IDX-1838: { sha, at }, written by the update script just before it asks the app to quit so that build can be put in place. */
+  applyingFile: 'applying.json',
   stagedDir: 'staged',
   previousDir: 'previous',
   /** Inside Contents/Resources of a Nightly build. */
@@ -1911,6 +1913,8 @@ export const PHONE_REMOTE = {
     // IDX-674 P0: read-only results. A finished answer's short summary and files (`session.result`), what finished while you were away
     // (`session.results`), and a turn's changes (`session.diff`, read only; revert stays on the Mac).
     'session.result', 'session.results', 'session.diff',
+    // ticket 1904: read-only: which chat works for which lead, so the phone counts helpers on their lead's row as the Mac does. The guard sends no params.
+    'orchestration.links',
     // ticket 746 / 747: read-only. Usage and models feed the phone's new screens; phone.usage is the Usage glance; labs.get tells whether Phone chat v2, Phone app v2 and Phone: new screens are on. labs.set stays on the Mac.
     'account.usage', 'account.models', 'phone.usage', 'labs.get',
     // IDX-1530: the chat sheet opening asks for ONE fresh read of its Claude account (`reason: 'details'`, forced by the guard); the Mac keeps the once-a-minute limit.
@@ -2061,7 +2065,9 @@ export const PHONE_REMOTE = {
       maxItems: 6,
       itemChars: 220,
       /** A sentence that starts with one of these (case-insensitive, regex source) is something the agent did not do. */
-      notDoneLead: ['not done', 'not changed', 'not fixed', 'not included', 'not yet', 'left undone', 'left for later', 'still to do', 'todo', 'to do', 'skipped', 'did not', "didn't", 'could not', "couldn't", 'unable to', 'remaining'] as readonly string[],
+      notDoneLead: ['not done', 'not changed', 'not fixed', 'not included', 'not yet', 'left undone', 'left for later', 'still to do', 'todo', 'to do', 'skipped', 'did not', "didn't", 'could not', "couldn't", 'unable to', 'remaining', '(?:i|we) (?:did not|didn\'t|have not|haven\'t|could not|couldn\'t) (?:yet )?(?:run|test|check|touch|change|build|verify|merge|commit|push|deploy|install|finish|edit|open|measure|try|look)'] as readonly string[],
+      /** ticket 1903: a line that is only one of these (regex source) is a label: the list or paragraph under it is what was not done. */
+      notDoneLabels: ['(?:what(?: is|\u2019s|\'s) )?not (?:yet )?(?:done|finished|built|fixed|checked|tested|covered|proven|verified|included)(?: yet)?', 'still (?:open|to do|missing)', 'left (?:open|undone|for later)', 'remaining(?: work)?', 'known (?:gaps|limits)', 'open items?', 'couldn\'t (?:check|do|verify)'] as readonly string[],
       /** A sentence containing one of these (regex source, word-bounded, case-insensitive) says why. */
       whyMarkers: ['because', 'so that', 'in order to', 'since the', 'to avoid', 'to prevent', 'the cause', 'caused by', 'root cause', 'which meant', 'otherwise'] as readonly string[],
       /** Shell commands that count as a check, in the order shown. First match names the check; the last run of a kind wins. */
@@ -3217,10 +3223,10 @@ export const CHAT_INFO = {
   },
   /** Rows shown before Show more (tool servers, used tools, outputs). */
   listMax: 6,
-  /** IDX-1600: the chat column as five flat tabs, one open at a time (remembered per window). No fold sits inside a fold in it. */
+  /** IDX-1600, IDX-1899: the chat column as four flat tabs, one open at a time (remembered per window). No fold sits inside a fold in it. */
   tabs: {
     label: 'Details sections',
-    overview: 'Overview', work: 'Work', outputs: 'Outputs', usage: 'Usage', context: 'Context', tools: 'Tools',
+    overview: 'Overview', work: 'Work', usage: 'Usage', context: 'Context',
     /** The window's own memory of the open tab (sessionStorage key). */
     memoryKey: 'idx.info.tab',
     /** Rows listed before the one "Show all (N)" link. */
@@ -3253,8 +3259,8 @@ export const CHAT_INFO = {
   },
   /**
    * ticket 1725: the Overview tab, first in Details: a calm list of what the chat made, the chats it started and its helpers and jobs. Each part is
-   * left out when it is empty; each row opens the item where it already opens (Outputs file in Details, a Worker chat, the Work tab's own row).
-   * What the app does not keep yet (files read, links opened) is not listed, and says so once.
+   * left out when it is empty; each row opens the item where it already opens (a file in Opened, a Worker chat, the Work tab's own row).
+   * ticket 1899: "Show all" under Made lists every file in place. Files read and links opened are not kept by the app, so they are not listed.
    */
   overview: {
     label: 'Overview of this chat',
@@ -3273,15 +3279,11 @@ export const CHAT_INFO = {
       jobs > 0 ? `${jobs} background job${jobs === 1 ? '' : 's'}` : '',
     ].filter(Boolean).join(' \u00b7 '),
     nothing: 'Nothing made, started or running in this chat yet.',
-    notKept: 'Files read and links opened are not listed here yet.',
     openRow: (name: string): string => `Open ${name}`,
   },
   outputsTab: {
-    lead: 'From this chat and its helpers, newest first',
-    none: 'No reports, pictures or changed files yet.',
     kinds: { report: 'Report', picture: 'Picture', changed: 'Changed file' } as const,
     thisChat: 'This chat',
-    pathNote: 'Paths are shown from the project folder.',
     /** Hover text of a file outside the project: its folder (the row shows the file name only). */
     outside: (folder: string): string => `Outside the project: ${folder}`,
     /** A helper's work files are listed from what it reported; nothing else is read. */
@@ -3305,7 +3307,9 @@ export const CHAT_INFO = {
     free: (tokens: string): string => `Free: ${tokens}`,
     quietFolder: (folder: string): string => `In ${folder}`,
   },
+  /** ticket 1899: the last part of the Context tab. */
   toolsTab: {
+    title: 'Tools',
     lead: 'Tool servers and their tools',
     state: { connected: 'connected', 'needs-auth': 'needs sign-in', failed: 'failed', pending: 'starting', disabled: 'off' } as Readonly<Record<string, string>>,
     tools: (n: number): string => `${n} tool${n === 1 ? '' : 's'}`,
@@ -3324,16 +3328,17 @@ export const CHAT_INFO = {
 export const INFO_TAB_ITEMS = [
   { id: 'overview', label: 'Overview', default: true },
   { id: 'work', label: 'Work', default: true },
-  { id: 'outputs', label: 'Outputs', default: true },
   { id: 'usage', label: 'Usage', default: true },
   { id: 'context', label: 'Context', default: true },
-  { id: 'tools', label: 'Tools', default: true },
 ] as const;
 export type InfoTabId = (typeof INFO_TAB_ITEMS)[number]['id'];
 export const INFO_TAB_IDS: readonly InfoTabId[] = INFO_TAB_ITEMS.map((t) => t.id);
 export const INFO_TABS_LAYOUT = {
-  /** ticket 1805: the least room (px) one tab of the Details overview strip gets; tabs that do not fit fold into the More menu (the tab in front always shows). */
-  tabMinPx: 76,
+  /** ticket 1899: tabs that are now a part of another one; a window that remembers the old one opens where it went. */
+  moved: { outputs: 'overview', tools: 'context' } as Readonly<Record<string, InfoTabId>>,
+  /** ticket 1805: the least room (px) one tab of the Details overview strip gets; tabs that do not fit fold into the More menu (the tab in front always shows).
+   * ticket 1899: 60, so the four tabs (43 to 72 px, measured) stand in the default 300 px column with no More. */
+  tabMinPx: 60,
   copy: {
     more: 'More',
     moreLabel: 'More tabs',
@@ -5979,7 +5984,7 @@ export type SidebarItemId = (typeof SIDEBAR_ITEMS)[number]['id'];
 export const SIDEBAR_ITEM_IDS: readonly SidebarItemId[] = SIDEBAR_ITEMS.map((i) => i.id);
 export const SIDEBAR_LAYOUT = {
   /** The sections that fold (header click), with their default state. Chats and Open projects keep their own remembered folds (nav). */
-  folds: { thisProject: true, watch: true, needsYou: true, pinned: true, settled: false, chats: true, projects: true, nextUp: false } as Readonly<Record<string, boolean>>, // ticket 1747: the Next up list is a fold too (starts folded), so a chat can open or fold it // IDX-1264: Needs you, Pinned and Settled fold too (Settled starts folded)
+  folds: { thisProject: true, watch: true, needsYou: true, pinned: true, settled: false, chats: true, projects: true, nextUp: false, workNeeds: true, workReview: true, workWorking: true } as Readonly<Record<string, boolean>>, // ticket 1747: the Next up list is a fold too (starts folded), so a chat can open or fold it // IDX-1264: Needs you, Pinned and Settled fold too (Settled starts folded)
   copy: {
     title: 'Sidebar',
     reset: 'Reset sidebar',
@@ -10279,6 +10284,8 @@ export const SHORTCUTS = [
   { id: 'attention.next', keys: ['mod+shift+u'], label: NEEDS_YOU.nextChat, scope: 'app', menu: 'go', menuLabel: 'Next Needs You', command: 'next-needs-you' },
   // IDX-1194: the other direction. ⌥⌘U is free in the app. Inside a focused Browser page Chrome keeps ⌥⌘U (view source); that surface does not forward this chord.
   { id: 'attention.prev', keys: ['mod+alt+u'], label: NEEDS_YOU.prevChat, scope: 'app', menu: 'go', menuLabel: 'Previous Needs You', command: 'prev-needs-you' },
+  // ticket 1903: the finished result in front is good: open the next one to review.
+  { id: 'review.next', keys: ['mod+shift+g'], label: 'Good, open the next finished result', scope: 'app', menu: 'go', menuLabel: 'Good, Next Result', command: 'review-next' },
   { id: 'project.prev', keys: ['mod+shift+['], label: 'Previous project tab', scope: 'app', menu: 'go', menuLabel: 'Previous Project', command: 'prev-project' },
   // IDX-182: the quick switcher (VS Code / Cursor / Linear habit): fuzzy projects and chats, open ones marked. ⌘P was free.
   { id: 'project.quickSwitch', keys: ['mod+p'], label: 'Switch project or chat', scope: 'app', menu: 'go', menuLabel: 'Switch Project…', command: 'quick-switch' },
@@ -10440,7 +10447,7 @@ export const SHORTCUT_GUIDE: Readonly<Record<ShortcutId, ShortcutGuideInfo>> = {
   'chat.back': G('chat'), 'chat.sideQuestion': G('chat'), 'chat.showTerminal': G('chat'), 'terminal.copyOutput': G('terminal'), 'terminal.fontBigger': G('terminal'), 'terminal.fontSmaller': G('terminal'), 'terminal.fontReset': G('terminal'), 'terminal.clear': G('terminal'), 'session.copyMarkdown': G('chat'), 'drawer.toggle': G('terminal'), 'view.popOut': G('windows'), 'view.dockBack': G('windows'), 'turn.stop': G('chat', true), 'turn.stopAsk': G('chat'),
   'composer.focus': G('chat'), 'chat.width': G('chat'), 'folds.expandAll': G('chat'), 'folds.collapseAll': G('chat'), 'detail.cycle': G('chat'), 'transcript.quote': G('chat'), 'session.rename': G('chat'), 'session.fork': G('chat'), 'session.archive': G('chat'),
   'answer.copy': G('chat'), 'shell.runLast': G('chat'), 'session.copyTranscript': G('chat'), 'transcript.find': G('chat', true), 'transcript.jumpLatest': G('chat'), 'transcript.prevPrompt': G('chat'), 'transcript.nextPrompt': G('chat'),
-  'attention.next': G('project'), 'attention.prev': G('project'), 'project.prev': G('project'), 'project.next': G('project'), 'project.quickSwitch': G('project'), 'project.recent': G('project'), 'project.recentBack': G('project'), 'session.prev': G('project'),
+  'attention.next': G('project'), 'review.next': G('project'), 'attention.prev': G('project'), 'project.prev': G('project'), 'project.next': G('project'), 'project.quickSwitch': G('project'), 'project.recent': G('project'), 'project.recentBack': G('project'), 'session.prev': G('project'),
   'history.back': G('project'), 'history.forward': G('project'), 'session.next': G('project'), 'session.pin': G('project'), 'archive.go': G('project'), 'sidebar.section': G('project'), 'sidebar.wider': G('windows'), 'sidebar.narrower': G('windows'), 'panel.wider': G('windows'), 'panel.narrower': G('windows'), 'region.next': G('everywhere'), 'region.prev': G('everywhere'), 'column.new': G('chat'), 'column.prev': G('project'), 'column.next': G('project'), 'sidebar.moveUp': G('project'), 'sidebar.moveDown': G('project'), 'tab.moveLeft': G('project'), 'tab.moveRight': G('project'), 'project.switch': G('project', true), 'session.switch': G('project'), 'view.zoomReset': G('windows'), 'view.zoomIn': G('windows', true),
   'view.zoomOut': G('windows', true), 'view.fullscreen': G('windows', true),
   'composer.send': G('chat'), 'composer.sendNow': G('chat'), 'composer.redirect': G('chat'), 'composer.sendAndNew': G('chat'), 'composer.newline': G('chat'), 'composer.history': G('chat'), 'composer.cycleMode': G('chat'), 'composer.acceptNextStep': G('chat'), 'composer.clearDraft': G('chat'), 'composer.clearCtrlC': G('chat'), 'composer.historySearch': G('chat'),
@@ -16961,13 +16968,13 @@ export const MODEL_SWITCHER = {
   recentAcross: 3,
   /** Ticket 1379 (owner: "too big… looking odd"): the picker is a menu, not a panel. One column; its width follows its longest row between
    * `menuMinPx` and `menuMaxPx`; it is at most `menuMaxHeightPx` tall and never more than `menuMaxVh` of the window; the list scrolls inside. */
-  menuMinPx: 440,
+  menuMinPx: 400,
   menuMaxPx: 640,
   /** The height when the room beside the chip is unknown; otherwise the menu takes that room (the search and the effort line stay, the list scrolls), at most `menuMaxVh` of the window, never under the floor of the chrome plus a few rows. */
   menuMaxHeightPx: 440,
   menuMaxVh: 70,
   /** Ticket 1388: the menu never changes size while it is open: one width (between the two above) and one height, fixed when it opens. */
-  menuWidthPx: 480,
+  menuWidthPx: 400,
   /** Space the search, the agent chips and the padding take above the list. */
   menuChromePx: 84,
   /** The effort row under the list: always there, always this tall (ticket 1388). */
@@ -18125,6 +18132,13 @@ export const LABS = {
       since: '0.1.103', ships: 'on', limited: { kind: 'projects' },
     },
     {
+      // ticket 1903: WORK_COLUMN.labId (config-work-column.ts). A layout wave that ships On with its way back.
+      id: 'ui.work-column', name: 'Work column',
+      what: 'The sidebar leads with what needs you, the finished results you have not looked at and what runs now, and a bar above the message box goes from one result to the next. Off brings the one "chats need you" line back.',
+      writes: 'Writes nothing. It only changes what is drawn.',
+      since: '0.1.103', ships: 'on', limited: { kind: 'projects' },
+    },
+    {
       // ticket 1877: CALM_SCREEN.labId (config-calm-screen.ts; a test keeps them equal). A layout wave that ships On with its way back.
       id: 'ui.calm-screen', name: 'Calmer screen',
       what: 'One line per finished reply, a summary card beside the chat, titles-first sidebar and a smaller message box. Off brings the old screen back.',
@@ -18214,6 +18228,13 @@ export const LABS = {
       since: '0.1.93', ships: 'off', limited: { kind: 'projects' },
     },
     {
+      // IDX-1838: ENGINE_STAYS.labId (config-engine.ts). It leaves a process running after the app closes and copies the app into the data folder, so it ships Off.
+      id: 'engine.stays', name: 'Agents keep working through a restart',
+      what: `When ${PRODUCT_NAME} restarts or a Nightly update installs, the chats that are working keep going and the reopened app picks them up. Quitting while chats work also offers to keep them working. A build that cannot talk to the running one waits for the chats, as before. Takes effect the next time ${PRODUCT_NAME} starts.`,
+      writes: 'Keeps one copy of the app per build in the data folder (engine) and removes it when nothing uses it. What the chats run on stays open after the app closes, and ends by itself soon after the last work is done.',
+      since: '0.1.98', ships: 'off', limited: { kind: 'projects' },
+    },
+    {
       // IDX-1540: starts Claude Code with an experimental mode switched on in its terminal. Ships Off like every experimental row.
       id: CODE_MODE.labId, name: 'Code Mode (experimental, Claude Code)',
       what: 'Claude writes one script that makes its tool calls. Fewer round trips on tool-heavy work. May change or be removed by Claude Code.',
@@ -18251,6 +18272,7 @@ export const LABS = {
       'chats.memory-vectors': 'Re-ranks project-memory search with a small local hash.',
       'desktop.browser': 'Opens a chat page in a browser on the phone address.',
       'phone.keep-awake': 'Keeps the Mac awake on the power adapter so the phone can reach it.',
+      'engine.stays': 'Working chats keep going while the app restarts or updates.',
       'claude.code-mode': 'Starts Claude terminal chats in Claude Code\'s experimental Code Mode.',
     } as Readonly<Record<string, string>>,
     empty: 'No Labs features yet. A feature that needs a switch appears here in the release that adds it.',

@@ -13,7 +13,8 @@ import { newChatPrefs, rememberNewChat } from '../newChatPrefs';
 import { useDraft } from '../drafts';
 import { sendMessage } from '../sender';
 import { PHONE_CONNECTION } from '@idx/protocol/config-phone-connection';
-import { Icon, MenuSheet, NavBar, Press, T, TextButton, type IconName, type MenuItem } from '../kit';
+import { Icon, MenuSheet, NavBar, Press, SearchField, T, TextButton, type IconName, type MenuItem } from '../kit';
+import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import { Composer, type ComposerChip } from '../chat/Composer';
 import { AttachSheet, AttachStrip } from '../chat/AttachParts';
 import { agentReadsImages, ATTACH, pickers, useHeldPictures } from '../chat/attach';
@@ -39,6 +40,9 @@ const A = PHONE_REMOTE.app;
 const N = PHONE_REMOTE.native.copy;
 const V = PHONE_REMOTE.v2.newChat;
 const NC = PHONE_NATIVE.newChat;
+const P = PHONE_V2.copy.projects;
+/** More projects than this and the picker gets a search field. */
+const SEARCH_ABOVE = 12;
 
 /**
  * New chat: project, agent, mode, first message. Nothing is made until Start. Ticket 1899: a sheet with Cancel and Start that opens on what
@@ -56,7 +60,9 @@ export function NewChatScreen({ conn, projectId: initialProject, autoFocus }: { 
   const projects = useApp((x) => x.projects);
   const profiles = useApp((x) => x.profiles);
   const safety = useApp((x) => x.safety);
-  const choices = useMemo(() => projects.filter((p) => !p.archived).sort((a, b) => b.lastOpenedAt - a.lastOpenedAt).slice(0, 12), [projects]);
+  // Every project, last used first. The one a chat with no project was made in is not listed (that choice is "No project"), unless opened from it.
+  const choices = useMemo(() => projects.filter((p) => p.id === initialProject || (!p.archived && !p.quick)).sort((a, b) => b.lastOpenedAt - a.lastOpenedAt), [projects, initialProject]);
+  const [query, setQuery] = useState('');
   const agents = useMemo(() => PHONE_REMOTE.kinds.filter((k) => accountFor(profiles, k) !== undefined), [profiles]);
   const quickChat = useApp((x) => has(x.compat, 'quick.chat'));
   const [pickedProject, setProjectId] = useState<string | null | undefined>(initialProject);
@@ -65,19 +71,21 @@ export function NewChatScreen({ conn, projectId: initialProject, autoFocus }: { 
   const [mode, setMode] = useState<string | null>(null);
   // What was typed is kept: Cancel, a swipe down or a restart loses nothing.
   const [text, setText] = useDraft(PHONE_CONNECTION.drafts.newChatKey);
-  const [pickedModel, setModel] = useState<string | null>(null);
-  const [models, setModels] = useState<Array<{ id: string; label?: string }>>([]);
+  // What was picked here, per agent; and the Mac's list, null until it has answered for this account.
+  const [picks, setPicks] = useState<Partial<Record<PhoneKind, string>>>({});
+  const [list, setList] = useState<{ account: string; models: Array<{ id: string; label?: string }> } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState<Picker | null>(() => useShotMenu.getState().newPicker);
   // IDX-1528: pictures wait on the phone until Start makes the chat; then they go to the Mac and ride the first message.
-  const held = useHeldPictures();
+  const held = useHeldPictures({ key: PHONE_CONNECTION.drafts.newChatKey });
   const [attachOpen, setAttachOpen] = useState(false);
   const pid = projectId;
   // The same voice note as the chat's message box: Apple's speech on this iPhone first, the Mac when the iPhone cannot; the words land in the box.
   const speech = useMemo(() => loadSpeech(), []);
   const macVoice = useMacVoice(() => conn.call('voice.status', {}));
   const voice = useVoiceNote({
+    keep: PHONE_CONNECTION.drafts.newChatKey,
     speech, call: (m, p, opts) => conn.call(m, p, opts),
     macReady: async () => { const r = await conn.call('voice.status', {}); return r.ready ? { ready: true } : { ready: false, message: voiceStatusWords(r.reason) }; },
     onText: (said) => setText((cur) => joinVoiceText(cur, said)),
@@ -102,22 +110,22 @@ export function NewChatScreen({ conn, projectId: initialProject, autoFocus }: { 
   const wanted = (picked ?? (pid ? phoneStartMode(safety, pid, startable) : PHONE_REMOTE.defaultMode)) as PermissionModeId;
   const startMode = (wanted === 'bypass' && !bypassOk ? PHONE_REMOTE.defaultMode : wanted) as PermissionModeId;
   const account = agent ? accountFor(profiles, agent) : undefined;
-  // The model picked here, else the one this agent was last started with while the Mac still offers it.
+  // The model picked here, else the one this agent was last started with, until the Mac's list says it is gone.
+  const pickedModel = agent ? picks[agent] : undefined;
+  const models = list && list.account === account?.id ? list.models : null;
   const remembered = agent ? last.models[agent] : undefined;
-  const model = pickedModel ?? (remembered && models.some((m) => m.id === remembered) ? remembered : '');
+  const model = pickedModel ?? (remembered && (models === null || models.some((m) => m.id === remembered)) ? remembered : '');
   useEffect(() => {
-    setModel(null);
-    setModels([]);
-    if (!account) return;
+    if (!account || !online) return undefined;
     let live = true;
-    void conn.call('account.models', { id: account.id }).then((r) => { if (live) setModels(r.models.map((m) => ({ id: m.value, label: m.displayName }))); }, () => undefined);
+    void conn.call('account.models', { id: account.id }).then((r) => { if (live) setList({ account: account.id, models: r.models.map((m) => ({ id: m.value, label: m.displayName })) }); }, () => undefined);
     return () => { live = false; };
-  }, [conn, account?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [conn, account?.id, online]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // A first send that failed keeps the chat it made; the next tap sends into it (never a second chat or folder).
   const made = useRef<FirstSendMade<Session> | null>(null);
   const start = async () => {
-    if (!agent || !text.trim()) return;
+    if (!agent || !text.trim() || held.busy || held.failed) return;
     // IDX-1529: too long for the phone = said here, before a chat is made on the Mac (it used to leave an empty chat behind).
     const tooLong = phoneTooLong(text.trim());
     if (tooLong) { setError(tooLong); return; }
@@ -145,7 +153,7 @@ export function NewChatScreen({ conn, projectId: initialProject, autoFocus }: { 
         },
       });
       made.current = null;
-      rememberNewChat({ projectId: pid, kind: agent, models: { ...last.models, [agent]: model }, mode: picked ? { projectId: pid, id: picked } : last.mode });
+      rememberNewChat({ projectId: pid, kind: agent, models: pickedModel === undefined && !model ? last.models : { ...last.models, [agent]: model }, mode: picked ? { projectId: pid, id: picked } : last.mode });
       // The chat takes New chat's place in the stack, so Back from it returns to the Inbox.
       swap({ name: 'chat', id: session.id });
       setText('');
@@ -160,27 +168,31 @@ export function NewChatScreen({ conn, projectId: initialProject, autoFocus }: { 
 
   const projectLabel = pid ? (choices.find((p) => p.id === pid)?.quick ? GLOSSARY.noProject : choices.find((p) => p.id === pid)?.name ?? N.project) : GLOSSARY.noProject;
   // IDX-1370: the chip names a long local model by its short form with its tag kept (`orchid-c…GGUF:Q5_K_M`), never cut at the end.
-  const modelLabel = model ? compactModelName(models.find((m) => m.id === model)?.label || model, MODEL_CHIP_MAX) : V.modelDefault;
+  const modelLabel = model ? compactModelName(models?.find((m) => m.id === model)?.label || model, MODEL_CHIP_MAX) : V.modelDefault;
   const modeLabel = permissionModeInfo(startMode).label;
-  const canStart = online && !busy && !!agent && !!text.trim() && !held.busy;
+  const canStart = online && !busy && !!agent && !!text.trim() && !held.busy && !held.failed;
   // Said before anything is typed: why Start cannot work yet.
   const why = online ? null : PHONE_INBOX.newChat.offline;
-  const pick = (what: Picker) => setOpen(what);
+  const pick = (what: Picker) => { setQuery(''); setOpen(what); };
   const projectOptions: ReadonlyArray<{ id: string | null; label: string }> = [
     { id: null, label: GLOSSARY.noProject },
     ...choices.map((p) => ({ id: p.id as string | null, label: p.quick ? GLOSSARY.noProject : p.name })),
   ];
+  const searching = open === 'project' && choices.length > SEARCH_ABOVE;
+  const needle = searching ? query.trim().toLowerCase() : '';
+  // The current one stays listed whatever is typed.
+  const shownProjects = needle ? projectOptions.filter((p) => p.id === pid || p.label.toLowerCase().includes(needle)) : projectOptions;
 
   // Inside the box: the model (with the agent's own mark) and the mode, as quiet chips.
   const boxChips: ComposerChip[] = [
-    ...(models.length > 0 ? [{ label: modelLabel, a11y: `${V.model}: ${providerMarkFor(agent, model)?.label ?? modelLabel}`, testID: 'model-picker', ...(agent ? { mark: providerMarkFor(agent, model)?.id ?? agent } : {}), bg: 'transparent', onPress: () => pick('model') }] : []),
+    ...((models?.length ?? 0) > 0 || model ? [{ label: modelLabel, a11y: `${V.model}: ${providerMarkFor(agent, model)?.label ?? modelLabel}`, testID: 'model-picker', ...(agent ? { mark: providerMarkFor(agent, model)?.id ?? agent } : {}), bg: 'transparent', onPress: () => pick('model') }] : []),
     { label: modeLabel, a11y: `${A.mode}: ${modeLabel}`, testID: 'mode-picker', bg: 'transparent', onPress: () => pick('mode') },
   ];
   // The choices of whichever picker is open, as menu rows (a check on the current one).
-  const menuItems: MenuItem[] = open === 'project' ? projectOptions.map((p) => ({ id: p.id ?? 'none', title: p.label, selected: pid === p.id, testID: p.id ? `project-${p.id}` : 'project-none', onPress: () => setProjectId(p.id) }))
+  const menuItems: MenuItem[] = open === 'project' ? shownProjects.map((p) => ({ id: p.id ?? 'none', title: p.label, selected: pid === p.id, testID: p.id ? `project-${p.id}` : 'project-none', onPress: () => setProjectId(p.id) }))
     : open === 'agent' ? agents.map((k) => ({ id: k, title: AGENT_CHOICE_LABEL[k], selected: agent === k, testID: `agent-${k}`, onPress: () => setKind(k) }))
     // IDX-1370: a row's title is the name without its org path (two lines); the whole id is the detail line when it differs, so two long names never look alike.
-    : open === 'model' ? [{ id: '', label: V.modelDefault }, ...models].map((m) => { const name = m.label || m.id; const title = m.id ? compactModelName(name, MODEL_ROW_MAX) : name; const pm = m.id ? providerMarkFor(agent, m.id) : null; return { id: m.id || 'default', title, ...(pm ? { mark: pm.id, markLabel: pm.label } : {}), ...(/[:/]/.test(m.id) && title !== m.id ? { detail: m.id } : {}), selected: model === m.id, testID: m.id ? `model-${m.id}` : 'model-default', onPress: () => setModel(m.id) }; })
+    : open === 'model' ? [{ id: '', label: V.modelDefault }, ...(models ?? (model ? [{ id: model }] : []))].map((m) => { const name = m.label || m.id; const title = m.id ? compactModelName(name, MODEL_ROW_MAX) : name; const pm = m.id ? providerMarkFor(agent, m.id) : null; return { id: m.id || 'default', title, ...(pm ? { mark: pm.id, markLabel: pm.label } : {}), ...(/[:/]/.test(m.id) && title !== m.id ? { detail: m.id } : {}), selected: model === m.id, testID: m.id ? `model-${m.id}` : 'model-default', onPress: () => { if (agent) setPicks((cur) => ({ ...cur, [agent]: m.id })); } }; })
     : open === 'mode' ? modes.map((m) => ({ id: m.id, title: m.label, detail: m.reason ?? m.description, selected: startMode === m.id, disabled: !m.available, testID: `mode-${m.id}`, onPress: () => { if (m.id === 'bypass' && bypassAskNeeded(safety, pid)) setConfirmBypass(true); else setMode(m.id); } }))
     : [];
   return (
@@ -218,7 +230,10 @@ export function NewChatScreen({ conn, projectId: initialProject, autoFocus }: { 
       <AttachSheet visible={attachOpen} onClose={() => setAttachOpen(false)} reads={agentReadsImages(agent)} atMax={held.items.length >= ATTACH.max}
         onLibrary={() => { void pickers.current.library(ATTACH.max - held.items.length).then((got) => { if (got.length > 0) void held.add(got); }, (e: unknown) => held.setNotice(rpcReason(e instanceof Error ? e.message : String(e)).text)); }}
         onCamera={() => { void pickers.current.camera().then((got) => { if (got) void held.add([got]); }, (e: unknown) => held.setNotice(rpcReason(e instanceof Error ? e.message : String(e)).text)); }} />
-      <MenuSheet visible={open !== null} onClose={() => setOpen(null)} testID="new-chat-sheet" title={NC.choose(open === 'project' ? N.project : open === 'agent' ? A.agent : open === 'model' ? V.model : A.mode)} items={menuItems} />
+      <MenuSheet visible={open !== null} onClose={() => setOpen(null)} testID="new-chat-sheet" title={NC.choose(open === 'project' ? N.project : open === 'agent' ? A.agent : open === 'model' ? V.model : A.mode)} items={menuItems}
+        {...(needle && shownProjects.every((p) => p.id === pid) ? { footer: <T style={[TYPE.secondary, st.note, { color: c['ink-2'] }]}>{P.noMatch}</T> } : {})}>
+        {searching ? <SearchField value={query} onChange={setQuery} placeholder={P.filterPlaceholder} testID="new-chat-project-search" /> : null}
+      </MenuSheet>
     </Screen>
   );
 }

@@ -1,3 +1,4 @@
+import { useSaidAbove } from '../work/columnOn';
 import { ActionLine } from './ActionLine';
 import { useNeedsYouWaiting } from '../store/attention';
 import { useWaitingChats } from '../store/useWaiting';
@@ -90,7 +91,8 @@ function ChatRowView({ row, active, now, onOpen, duplicate, reorder }: { row: Ch
   const lastAt = row.activity ?? row.lastAt;
   // ticket 1757: a waiting or failed chat draws the action line under its title (see SessionRow).
   const wait = useNeedsYouWaiting(row.session?.id ?? '');
-  const actionLine = wait !== undefined && row.session !== undefined;
+  const saidAbove = useSaidAbove(); // ticket 1903: Needs you at the top of the work column says it
+  const actionLine = wait !== undefined && row.session !== undefined && !saidAbove;
   return (
     <li data-menu-open={menuOpen || undefined} data-quick-chat={row.project.id} className={cn('group relative flex items-start rounded-md', DROP_LINE)} {...target}>
       <Row variant="list" size="md" selected={active} trailingOnHover={false} trailingOverlay oneBox={actionLine} className="w-full"

@@ -37,6 +37,9 @@ export function ProjectDetail({ id, conn }: { id: string; conn?: Connection | un
   const profiles = useApp((x) => x.profiles);
   const loaded = useApp((x) => x.homeLoaded);
   const state = useApp((x) => x.conn);
+  const native = useApp((x) => x.nativeChrome);
+  const online = state === 'online';
+  const edges = native ? (['left', 'right'] as const) : (['top', 'left', 'right'] as const);
   // IDX-1592: put-away chats leave the list and wait in one fold (a chat that needs you never does), as on the web phone.
   const split = useMemo(() => splitSnoozed(chatsOf({ sessions }, id), { snoozes, attention }), [sessions, id, snoozes, attention]);
   const chats = useMemo(() => split.listed.slice(0, CHATS_MAX), [split]);
@@ -49,20 +52,24 @@ export function ProjectDetail({ id, conn }: { id: string; conn?: Connection | un
     { id: 'working', title: PHONE_WORDS.groups.working, rows: chats.filter((x) => !waiting.has(x.id) && x.status === 'working') },
     { id: 'recent', title: PHONE_REMOTE.native.copy.recent, rows: chats.filter((x) => !waiting.has(x.id) && x.status !== 'working') },
   ].filter((g) => g.rows.length > 0), [chats, waiting]);
-  const [results, setResults] = useState<ChatResult[]>([]);
+  // Null until the Mac has answered: a list not read yet is never shown as empty.
+  const [results, setResults] = useState<ChatResult[] | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const load = useCallback(() => {
     if (!conn) return Promise.resolve();
     void loadCards(conn);
-    return conn.call('session.results', {}).then((r) => setResults(r.filter((x) => x.projectId === id).slice(0, PHONE_V2.projectResultsMax)), () => undefined);
+    return conn.call('session.results', {}).then((r) => setResults(r.filter((x) => x.projectId === id).slice(0, PHONE_V2.projectResultsMax)),
+      // Failed with the Mac there: stop loading. Failed because it went away: keep loading, it is read again when it is back.
+      () => { if (useApp.getState().conn === 'online') setResults((cur) => cur ?? []); });
   }, [conn, id]);
-  useEffect(() => { void load(); }, [load]);
+  // Read when the Mac is there, and again each time it comes back.
+  useEffect(() => { if (online) void load(); }, [load, online]);
   const refresh = async () => { setRefreshing(true); await load(); setRefreshing(false); };
 
   if (!project) {
     return (
-      <Screen testID="screen-project" edges={['top', 'left', 'right']}>
-        <NavBar title="" onBack={back} backLabel={A.back} />
+      <Screen testID="screen-project" edges={[...edges]}>
+        {native ? null : <NavBar title="" onBack={back} backLabel={A.back} />}
         <EmptyState title={P.empty} testID="project-missing" />
       </Screen>
     );
@@ -77,10 +84,10 @@ export function ProjectDetail({ id, conn }: { id: string; conn?: Connection | un
     );
   };
   return (
-    <Screen testID="screen-project" edges={['top', 'left', 'right']}>
-      <NavBar title={project.quick ? GLOSSARY.chats : project.name} subtitle={row ? statusLine(row, null) : undefined} onBack={back} backLabel={A.back} />
+    <Screen testID="screen-project" edges={[...edges]}>
+      {native ? null : <NavBar title={project.quick ? GLOSSARY.chats : project.name} subtitle={row ? statusLine(row, null) : undefined} onBack={back} backLabel={A.back} />}
       <ConnectionLine />
-      <ScrollView ref={viewport} testID="project-detail" contentContainerStyle={{ paddingBottom: SPACE.xxl }}
+      <ScrollView ref={viewport} testID="project-detail" contentContainerStyle={{ paddingBottom: SPACE.xxl }} contentInsetAdjustmentBehavior="automatic"
         refreshControl={conn ? <RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} tintColor={c['ink-2']} /> : undefined}>
         <Section first grouped>
           <Row variant="nav" first title={SIDEBAR_NAV.copy.newChatNamed(project.name)} onPress={() => go({ name: 'new-chat', projectId: id })} testID="project-new-chat"
@@ -89,15 +96,18 @@ export function ProjectDetail({ id, conn }: { id: string; conn?: Connection | un
         {!loaded && state !== 'offline' ? <Skeleton testID="project-loading" rows={4} /> : chats.length === 0 && split.snoozed.length === 0 ? <T style={[TYPE.secondary, { color: c['ink-2'], marginHorizontal: SPACE.lg, marginTop: SPACE.xl }]} testID="project-no-chats">{P.noChats}</T> : null}
         <PutAwayFold items={split.snoozed.map((z) => ({ session: z.chat, project, snooze: z.snooze }))} conn={conn} online={state === 'online'} profiles={profiles} projectName={(p) => (p && !p.quick ? p.name : GLOSSARY.noProject)} />
         {groups.map((g) => <Section key={g.id} title={g.title} count={g.rows.length} testID={`project-group-${g.id}`}>{g.rows.map(chatRow)}</Section>)}
-        <Section grouped title={P.branch} testID="project-branch">
-          <InfoRow testID="project-branch-row" first title={card?.branch ?? P.branchNone} detail={card?.branch ? P.unsaved(card.dirty, card.unpushed) : undefined} />
-        </Section>
-        <Section title={P.results}>
+        {card || results !== null ? (
+          <Section grouped title={P.branch} testID="project-branch">
+            <InfoRow testID="project-branch-row" first title={card?.branch ?? P.branchNone} detail={card?.branch ? P.unsaved(card.dirty, card.unpushed) : undefined} />
+          </Section>
+        ) : null}
+        {results === null && state !== 'offline' ? <Skeleton testID="project-results-loading" rows={2} /> : null}
+        {results === null ? null : <Section title={P.results}>
           {results.length === 0 ? <T style={[TYPE.secondary, { color: c['ink-2'], marginHorizontal: SPACE.lg }]} testID="project-no-results">{P.noResults}</T> : results.map((x, i) => (
             <Row key={x.sessionId} testID={`result-${x.sessionId}`} first={i === 0} age={ago(x.finishedAt)} title={sessions[x.sessionId]?.title || GLOSSARY.newChat}
               detailLines={4} detail={x.spokenSummary ?? undefined} detailTone={x.outcome === 'failed' ? 'error' : undefined} onPress={() => go({ name: 'result', id: x.sessionId })} />
           ))}
-        </Section>
+        </Section>}
       </ScrollView>
     </Screen>
   );

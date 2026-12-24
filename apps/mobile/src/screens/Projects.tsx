@@ -48,7 +48,9 @@ export function ProjectsScreen({ conn }: { conn?: Connection | undefined }) {
     await loadCards(conn);
     setRefreshing(false);
   }, [conn]);
-  useEffect(() => { if (conn) void loadCards(conn); }, [conn]);
+  // The branches: read when the Mac is there, and again each time it comes back.
+  const online = state === 'online';
+  useEffect(() => { if (conn && online) void loadCards(conn); }, [conn, online]);
   const { pinned, rest } = useMemo(() => projectRows({ projects, sessions, attention }), [projects, sessions, attention]);
   const unread = useMemo(() => unreadIds({ attention, sessions }), [attention, sessions]);
   const freshOf = (id: string) => chatsOf({ sessions }, id).filter((x) => unread.has(x.id)).length;

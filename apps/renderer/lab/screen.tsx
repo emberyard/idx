@@ -985,8 +985,8 @@ function groupLayouts(scene: LabScene): Record<string, PaneLayout> {
   return out;
 }
 
-/** ticket 1600: the chat column's five tabs, one scene each (the helpers, their jobs and files, the context and the tool servers of the Agents scenes). */
-const INFO_SCENE_TAB = { 'panes-info-work': 'work', 'panes-info-work-detail': 'work', 'panes-info-outputs': 'outputs', 'panes-info-usage': 'usage', 'panes-info-context': 'context', 'panes-info-tools': 'tools' } as const;
+/** ticket 1600: the chat column's tabs, one scene each (the helpers, their jobs and files, the context and the tool servers of the Agents scenes). */
+const INFO_SCENE_TAB = { 'panes-info-work': 'work', 'panes-info-work-detail': 'work', 'panes-info-outputs': 'overview', 'panes-info-usage': 'usage', 'panes-info-context': 'context', 'panes-info-tools': 'context' } as const;
 const isInfoScene = (scene: LabScene): scene is keyof typeof INFO_SCENE_TAB => scene in INFO_SCENE_TAB;
 const isAgentsScene = (scene: LabScene): boolean => scene === 'panes-agents' || scene === 'panes-agents-run' || isInfoScene(scene);
 

@@ -51,7 +51,9 @@ import { focusAreaItem, focusNewTerminal, frontPanelTab, holdPanelFocus, noteNot
 import { newTarget } from './newByFocus';
 import { applyManualOrder, moveWithin, pruneManual, type MoveTo } from '../sidebar/manualOrder';
 import { isChatWaiting, nextWaiting, prevWaiting } from './needsYou';
-import { byPinRank, closesOnArchive, focusedProjectId, homeTargetProject, isListedProject, isQuickChat, isSandbox, poppedSession, popOutSpecOf, projectChats, projectLabel, sessionLabel, selectActiveSessionId, selectPanelOpen, stripOrder, thisProjectId, windowPlaces } from './selectors';
+import { WORK_COLUMN } from '@idx/protocol/config-work-column';
+import { nextReview, reviewRows, useReview } from '../work/review';
+import { byPinRank, closesOnArchive, focusedProjectId, homeTargetProject, isListedProject, isQuickChat, isSandbox, isUnread, poppedSession, popOutSpecOf, projectChats, projectLabel, sessionLabel, selectActiveSessionId, selectPanelOpen, stripOrder, thisProjectId, windowPlaces } from './selectors';
 import type { ResizablePart } from '../shell/layout';
 import { currentPlace, isStartPlace, moveTo, placeIsOpenable, recordPlace, stepTarget } from './chatHistory';
 import { columnsFromSaved, columnsOf, columnsToSaved, reconcileColumns, visibleSlots, withChatInColumn, withoutColumn } from './columns';
@@ -424,6 +426,10 @@ export interface Actions {
   jumpToNextAttention(): void;
   /** The other way around the same oldest-first list. */
   jumpToPrevAttention(): void;
+  /** ticket 1903: open a finished result to look at it (its last request lands at the top). */
+  reviewOpen(projectId: string, sessionId: string): void;
+  /** ticket 1903: the result in front is reviewed (`later`: it stays in the list): open the next finished one. */
+  reviewNext(opts?: { later?: boolean }): void;
   /** Clears a session's Needs-you item (it stays in the sidebar); restored if the host refuses. */
   dismissAttention(sessionId: string): Promise<void>;
   /** ticket 1879: the chat gets its New reply mark again, in every window, until it is opened next. */
@@ -1124,6 +1130,9 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
         place = s.activeProjectId ?? '';
         const sid = selectActiveSessionId(s);
         if (sid) rememberUsed(s.sessions[sid]); // the next draft starts with what was just sent with
+        // ticket 1903: while walking finished results, the change is sent and the next result comes to the front instead of a new chat.
+        const { held } = useReview.getState();
+        if (sid && held?.sessionId === sid && nextReview(reviewRows(s, held), held)) { api.reviewNext(); return; }
         if (!project || isQuickChat(project)) openNewChat(); else void newSession();
       },
     };
@@ -3028,6 +3037,22 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     },
     jumpToPrevAttention() {
       openWaiting(prevWaiting(get(), selectActiveSessionId(get())));
+    },
+    reviewOpen(projectId, sessionId) {
+      const r = useReview.getState();
+      useReview.setState({ going: sessionId, pass: r.held && r.held.sessionId !== sessionId ? r.pass + 1 : r.pass, landing: { sessionId, nonce: (r.landing?.nonce ?? 0) + 1 } });
+      void api.openChat(projectId, sessionId);
+    },
+    reviewNext(opts) {
+      const { held } = useReview.getState();
+      const to = nextReview(reviewRows(get(), held), held);
+      if (held) {
+        if (opts?.later) void api.markUnread(held.sessionId);
+        else if (isUnread(get(), held.sessionId)) void api.dismissAttention(held.sessionId);
+      }
+      if (to) { api.reviewOpen(to.projectId, to.session.id); return; }
+      if (!held) toast({ title: WORK_COLUMN.copy.nothing });
+      useReview.setState({ held: null, pass: 0, going: null });
     },
     async markUnread(sessionId) {
       try {

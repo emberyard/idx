@@ -208,6 +208,7 @@ export function useGlobalShortcuts() {
     'shortcuts.guide': () => openShortcutsGuide(focusGroupNow(store.getState())),
     'attention.next': () => { actions.jumpToNextAttention(); focusWaitingCardSoon(); },
     'attention.prev': () => { actions.jumpToPrevAttention(); focusWaitingCardSoon(); },
+    'review.next': () => actions.reviewNext(),
     // A popped-out window is a pinned lens. Replacing its chat here is undone by the view staying in front, so the new chat goes to the project window.
     'chat.new': () => {
       const s = store.getState();
