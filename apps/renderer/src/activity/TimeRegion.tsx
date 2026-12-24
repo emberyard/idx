@@ -32,12 +32,12 @@ const dur = (ms: number): string => (ms < UNITS.secondMs ? '0s' : formatDuration
 const share = (n: number): string => `${n * 100}%`;
 
 /**
- * ticket 1165 (wave 4): Activity's Time region (it was Settings > Diagnostics > Time, "Where did my time go"). It follows the page range: Today shows
+ * ticket 1165 (wave 4): Usage's Time region (it was Settings > Diagnostics > Time, "Where did my time go"). It follows the page range: Today shows
  * the day's lanes, 7 days the week's lanes, 30 days one bar per day. Tiles for your time, the agents', waits and review; the stretches nobody
  * measured (idle, locked, asleep, closed, recording off, before recording began) are hatched and named, never zero. Under them, closed folds:
  * by project / chat / CLI / ticket, worklog suggestions, how you use the app, history.
  */
-export function TimeRegion({ from, to, nonce, regionRef }: { from: number; to: number; nonce: number; regionRef?: React.Ref<HTMLElement> }) {
+export function TimeRegion({ from, to, nonce }: { from: number; to: number; nonce: number }) {
   const client = useClient();
   const [tick, setTick] = useState(0);
   useEffect(() => {
@@ -49,8 +49,7 @@ export function TimeRegion({ from, to, nonce, regionRef }: { from: number; to: n
   const data = useLive(() => client.call('time.summary', { from, to }), [client, from, to, tick, nonce]);
   const days = Math.max(1, Math.round((to - from) / (USAGE_TIMELINE.dayMs)));
   return (
-    <div data-testid="activity-time" className="flex min-w-0 flex-col gap-4 scroll-mt-16">
-      <span ref={regionRef as React.Ref<HTMLSpanElement>} aria-hidden className="hidden" />
+    <div data-testid="activity-time" className="flex min-w-0 flex-col gap-4">
       <RefreshLine testId="activity-time-status" updating={data.updating} failed={data.failed} onRetry={data.retry} />
       {data.data ? <Body s={data.data} days={days} from={from} to={to} timelineOn={timelineOn} /> : data.failed === null ? <SkeletonList rows={4} label={T.title} /> : null}
     </div>

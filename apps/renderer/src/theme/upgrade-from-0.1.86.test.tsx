@@ -1,10 +1,5 @@
 import { act } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { CAPABILITIES_REVISION, CAPABILITIES_SEEN_KEY } from '@idx/protocol/config-default-on';
-import { CapabilitiesNotice } from '../shell/CapabilitiesNotice';
-import { makeProject } from '../test/fixtures';
-import { renderWithIdx } from '../test/render';
-import { useLabsStore } from '../store/labs';
 import { DEFAULT_PREFS, sanitizePrefs, usePrefs } from './prefs';
 
 /**
@@ -30,12 +25,5 @@ describe('window prefs from 0.1.86', () => {
     expect(sanitizePrefs(JSON.parse(localStorage.getItem('idx.prefs')!), 'prod').showShortcutHints).toBe(false);
     act(() => { usePrefs.setState(sanitizePrefs(JSON.parse(localStorage.getItem('idx.prefs')!), 'prod')); usePrefs.getState().update({ chatWidth: 'narrow' as never }); });
     expect(sanitizePrefs(JSON.parse(localStorage.getItem('idx.prefs')!), 'prod').showShortcutHints).toBe(false);
-  });
-
-  it('"New things are on" shows once: 0.1.86 stored no seen revision, and the toast records this one', () => {
-    expect(localStorage.getItem(CAPABILITIES_SEEN_KEY)).toBeNull();
-    act(() => { useLabsStore.setState({ snapshot: { features: [] }, load: 'ready' }); });
-    renderWithIdx(<CapabilitiesNotice />, { state: { boot: { status: 'ready' }, projects: { p1: makeProject({ id: 'p1', path: '/w' }) } } as never });
-    expect(localStorage.getItem(CAPABILITIES_SEEN_KEY)).toBe(CAPABILITIES_REVISION);
   });
 });

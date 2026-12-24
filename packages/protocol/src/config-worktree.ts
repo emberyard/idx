@@ -126,7 +126,7 @@ export const WORKTREE_TASK = {
     includeTitle: 'Files a copy brings in',
     includeHelp: 'Ignored files that match a line are copied too. .env is included until you change this. Installs and build output stay out unless a line names them.',
     includeSave: 'Save',
-    includeEdit: 'Edit',
+    includeMenu: 'Files a copy brings in\u2026',
     includePlaceholder: '.env\n.env.*',
   },
   /** Where a new chat works. Unset stays the Labs default (an own copy when that switch is on). */

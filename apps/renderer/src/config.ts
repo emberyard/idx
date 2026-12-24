@@ -23,7 +23,7 @@ export type { GrokContextWindow } from '@idx/protocol/config';
 export { TIME_LEDGER } from '@idx/protocol/config-time-ledger';
 export { APP_MEMORY } from '@idx/protocol/config-memory';
 export { AGENT_FEATURES, EFFORT_CLIS, agentFeatureMatrix, type AgentFeatureState } from '@idx/protocol/config-capabilities';
-export { CAPABILITIES, CAPABILITIES_PAGE, CAPABILITIES_REVISION, CAPABILITIES_SEEN_KEY, unsetMeans, labHome, labStaysInLabs } from '@idx/protocol/config-default-on';
+export { CAPABILITIES, CAPABILITIES_PAGE, unsetMeans, labHome, labStaysInLabs } from '@idx/protocol/config-default-on';
 export { APPROVAL_CONTROL } from '@idx/protocol/config-approval-control';
 export { USAGE_TIMELINE, shortcutFeatureId, menuFeatureId, pageFeatureId, settingsFeatureId, panelFeatureId } from '@idx/protocol/config-usage-timeline';
 export { PROJECT_MENU, WINDOW_PLACE, USAGE_STRIP, STATUS_STRIP, SIDEBAR_FOOTER, PHONE_ENTRY, DEVICES, USAGE_BAR, USAGE_PAGE, USAGE_ACTIVITY, MAC_ACTIVITY, ACTIVITY_TEACH, CHART_AXIS, USAGE_SAMPLES, USAGE_ABSENT, CLI_PATH, CACHE_WARM, COST_BAR, CHAT_HEADER_METER, CHAT_TOTALS, PRICE_TABLE, usagePercent, usageLimitLabel, usageAbsentCommand, USAGE_LIMIT_LABELS, modelScopeOf, MODEL_WINDOW_PREFIX } from '@idx/protocol/config';
@@ -35,7 +35,7 @@ export type { TrustLevelId, PermissionDef, PermissionGroup, PermissionStatus } f
 export { ELICITATION, CHAT_OPTIONS, EFFORT_ONLY_KINDS, CHECKLIST, ATTENTION } from '@idx/protocol/config';
 export { BACKGROUND_JOBS, KEEP_AWAKE } from '@idx/protocol/config';
 export { finishedLab, LABS, BETA_MARK, labStage, LAB_STATES, ROLLBACK, NEW_LOOK, type NewLookPhase } from '@idx/protocol/config';
-export { GUIDE, renderKnowledgeTransfer, type GuideSettingsPage } from '@idx/protocol/config-guide';
+export { renderKnowledgeTransfer, type GuideSettingsPage } from '@idx/protocol/config-guide';
 export type { LabState, LabFeature } from '@idx/protocol/config';
 export type { KeepAwakeMode } from '@idx/protocol/config';
 export { BEHIND_MARK, CHANGELOG_GROUPS, CHANGELOG_SECTIONS } from '@idx/protocol/changelog';

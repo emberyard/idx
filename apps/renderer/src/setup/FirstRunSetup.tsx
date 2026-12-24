@@ -8,7 +8,6 @@ import { copyText } from '../lib/clipboard';
 import { usePrefs } from '../theme/prefs';
 import { Check, Copy } from 'lucide-react';
 import { Button, Dialog, Fold, IconButton, Segmented, Tooltip } from '../ui';
-import { markCapabilitiesSeen } from '../settings/pages/capabilities';
 import { type FirstRunChecks, type FirstRunCli, cliStates, isFreshInstall, readyClis } from './firstRun';
 
 const C = FIRST_RUN.copy;
@@ -123,7 +122,7 @@ export function FirstRunSetup() {
         {/* ticket 1437: the card is one short screen. Switches, imports and extra accounts are one link away, not 40 rows here. */}
         <p data-first-run-more className="text-muted-foreground">
           {C.moreHint}{' '}
-          <Button size="sm" variant="quiet" onClick={() => { markCapabilitiesSeen(); close(); actions.openSettings('capabilities'); }}>{C.moreInSettings}</Button>
+          <Button size="sm" variant="quiet" onClick={() => { close(); actions.openSettings('capabilities'); }}>{C.moreInSettings}</Button>
         </p>
         {/* ticket 925: one way to close (Skip for now) and one next step a first run needs (a first project); ticket 1183: the only filled button. */}
         <div className="-mx-4 -mb-4 flex justify-end gap-2 px-4 py-3">

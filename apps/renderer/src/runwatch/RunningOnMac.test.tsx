@@ -1,4 +1,4 @@
-import { act, screen, waitFor, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { getPreloadMock } from '../test/preloadMock';
 import { RUN_WATCH } from '@idx/protocol/config-run-watch';
@@ -6,7 +6,7 @@ import { EMPTY_RUN_LIST, buildRunList, runningOnMac, type RunFact, type RunList 
 import { RunningNow } from '../settings/RunningNow';
 import { createFakeHost } from '../test/fakeHost';
 import { renderWithIdx } from '../test/render';
-import { RunningFooterLine, RunningOnMac, rowFacts } from './RunningOnMac';
+import { RunningOnMac, rowFacts } from './RunningOnMac';
 
 const H = 3_600_000;
 const NOW = Date.now();
@@ -95,23 +95,6 @@ describe('ticket 1792 Running on this Mac', () => {
     off.unmount();
     renderWithIdx(<RunningOnMac />, { client: createFakeHost({ 'running.list': () => ({ ...listOf([]) }), 'running.resources': () => ({ at: 1, rows: [] }) }) });
     expect(await screen.findByTestId('running-empty')).toBeTruthy();
-  });
-
-  it('the sidebar line shows only while something runs, counts only those programs, and opens the page', async () => {
-    let list = listOf([]);
-    const client = createFakeHost({ 'running.list': () => list });
-    const { store } = renderWithIdx(<RunningFooterLine />, { client });
-    await waitFor(() => expect(client.calls.some((c) => c.method === 'running.list')).toBe(true));
-    expect(screen.queryByTestId('running-footer-line')).toBeNull();
-    list = listOf([fact(), fact({ id: 'task:n', kind: 'job', pid: null }), fact({ id: 'chat:s1', kind: 'chat' })]);
-    await act(async () => { client.emit('running.changed', { at: 1 }); });
-    const line = await screen.findByTestId('running-footer-line');
-    expect(line).toHaveTextContent('2 background programs');
-    line.click();
-    await waitFor(() => expect(store.getState().view).toBe('running'));
-    list = listOf([]);
-    await act(async () => { client.emit('running.changed', { at: 2 }); });
-    await waitFor(() => expect(screen.queryByTestId('running-footer-line')).toBeNull());
   });
 
   it('Diagnostics links to the page', async () => {

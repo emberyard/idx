@@ -6,13 +6,6 @@
  */
 import { PRODUCT_NAME } from './config.js';
 
-/** Bump when an update should show the list once. A stored copy of this means it was shown. */
-/** '2' (ticket 1383): Codex, smart titles, working rules, carrying on after a limit, shortcut hints and phone access are new on the list. */
-/** '3' (ticket 1382): Carry on after a restart is new on the list, after '2' may already have been seen on Nightly. */
-export const CAPABILITIES_REVISION = '3';
-/** This window only. An existing install is not edited. */
-export const CAPABILITIES_SEEN_KEY = 'idx.capabilitiesSeen';
-
 export const CAPABILITIES_PAGE = {
   id: 'capabilities' as const,
   label: `What ${PRODUCT_NAME} can do`,
@@ -24,9 +17,6 @@ export const CAPABILITIES_PAGE = {
     needs: 'Needs a yes first',
   },
   states: { on: 'On', off: 'Off', needs: 'Needs setup', always: 'Always on' },
-  toastTitle: 'New things are on',
-  toastBody: 'Working features are on. Each one has its switch in Settings, on the page it belongs to.',
-  toastAction: 'Open Settings',
   firstRunHeading: 'On for you',
 } as const;
 
@@ -148,7 +138,6 @@ export const CAPABILITIES: readonly Capability[] = [
   { id: 'passing-retry', name: 'Carry on after a passing error', line: 'When the service is busy or the network drops, the chat carries on by itself, using some of your plan.', group: 'chats', control: { kind: 'setting', key: 'retryPassingErrors' }, defaultOn: true, show: show('general', 'retryPassingErrors') },
   { id: 'limit-continue', name: 'Carry on after a usage limit', line: 'At a limit reset the chat carries on by itself, using some of your plan.', group: 'chats', control: { kind: 'choice', key: 'limitContinueMode', on: 'auto', off: 'ask' }, defaultOn: true, show: show('general', 'limitContinueMode') },
   { id: 'shortcut-hints', name: 'Shortcut hints', line: 'A quiet tip, at most once a day, when a button you click has a key.', group: 'chats', control: { kind: 'pref', key: 'showShortcutHints' }, defaultOn: true, show: show('shortcuts', 'showShortcutHints') },
-  { id: 'guide', name: 'Guide', line: 'A short guide from Help and Search.', group: 'chats', control: { kind: 'lab', labId: 'help.guide' }, defaultOn: true, show: show('general') },
   { id: 'voice', name: 'Voice notes from the phone', line: 'A voice note on the phone comes back as text.', group: 'chats', control: { kind: 'lab', labId: 'phone.voice-notes' }, defaultOn: true, show: show('phone') },
   { id: 'run-chats', name: 'Run chats', line: 'An agent can start and message chats. That uses the account’s plan.', group: 'chats', control: { kind: 'setting', key: 'mcpControlChats' }, defaultOn: true, show: show('connections', 'mcpControlChats') },
   { id: 'autonomous', name: 'New chats run without asking', line: 'New chats would start in Run without asking.', group: 'needs', control: { kind: 'setting', key: 'autonomousStart' }, defaultOn: false, reason: 'Run without asking stays a choice on each chat.', show: show('permissions', 'autonomousStart') },

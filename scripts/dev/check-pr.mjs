@@ -109,7 +109,7 @@ const rv = (name, tests, fix, when) => add(name, when ? vitest('apps/renderer', 
 rv('product name + tokens guard (renderer)', ['src/lib/tokenGuard.test.ts'], 'use PRODUCT_NAME / tokens; the literal product name is banned even in comments', flags.rendererGuards);
 rv('wording guards: glossary + plain words (renderer)', ['src/glossary.test.ts', 'src/uxWriting.test.ts'], 'use the GLOSSARY word (see GLOSSARY.banned in packages/protocol/src/config.ts) and the plain wording the failure names; edit the text, not the test', flags.wording);
 rv('one definition of waiting for you (renderer)', ['src/store/needsYouSites.test.ts'], 'count through store/needsYou.ts, or add the file to NOT_A_COUNT with the reason', flags.renderer);
-rv('docs/KT.md in sync', ['src/guide/InAppGuide.test.tsx'], 'UPDATE_KT=1 pnpm --filter @idx/renderer exec vitest run src/guide/InAppGuide.test.tsx', flags.kt);
+rv('docs/KT.md in sync', ['src/settings/knowledgeTransfer.test.tsx'], 'UPDATE_KT=1 pnpm --filter @idx/renderer exec vitest run src/settings/knowledgeTransfer.test.tsx', flags.kt);
 rv('transcript row-count budgets', ['src/chat/TranscriptPaging.test.tsx', 'src/app/perf-budgets.test.tsx'], 'keep rendered rows within the budgets in config.ts (see the failure below)', flags.renderer);
 // ticket 1164 (wave 3 kit): the three ratchets on hand-built controls. Each runs when its own surface (or the scanner) changes; a count may only go down.
 const kitScanner = files.some((f) => /^scripts\/lint\/kit-(scan|baseline)/.test(f));

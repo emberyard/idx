@@ -95,38 +95,20 @@ describe('Activity page: Scheduled opens from its header (the sidebar footer has
 
 
 const T = ACTIVITY_TABS;
-const tabs = (): string[] => screen.getAllByRole('tab').map((t) => t.textContent ?? '');
-const openTab = (id: string): void => window.localStorage.setItem(T.storageKey, id);
 const last7 = (): HTMLElement => screen.getByTestId('activity-range');
 
-describe('ticket 1602: Activity is three tabs', () => {
-  it('Usage, Limits, Time as a tablist; Usage is open by default; the open tab is remembered; Scheduled keeps its header link', async () => {
-    const { user, unmount } = renderWithIdx(<ActivityPage />, { client: host(), state });
-    expect(screen.getByRole('tablist', { name: T.tabsLabel })).toBeInTheDocument();
-    expect(tabs()).toEqual(['Usage', 'Limits', 'Time']);
-    expect(screen.getByRole('tab', { name: 'Usage' })).toHaveAttribute('aria-selected', 'true');
-    expect(screen.getByTestId('activity-open-scheduled')).toBeInTheDocument();
-    await user.click(screen.getByRole('tab', { name: 'Limits' }));
-    expect(screen.getByRole('tab', { name: 'Limits' })).toHaveAttribute('aria-selected', 'true');
+describe('ticket 1950: one Usage page', () => {
+  it('limits first, then use, and Time folded below; no tabs', async () => {
+    const { user } = renderWithIdx(<ActivityPage />, { client: host(), state });
+    expect(screen.queryByRole('tablist')).toBeNull();
     expect(await screen.findByTestId('activity-limits')).toBeInTheDocument();
-    unmount();
-    renderWithIdx(<ActivityPage />, { client: host(), state });
-    expect(screen.getByRole('tab', { name: 'Limits' })).toHaveAttribute('aria-selected', 'true');
-  });
-  it('opening Activity at Time lands on the Time tab', async () => {
-    renderWithIdx(<ActivityPage />, { client: host(), state: { ...state, activityRegion: 'time' } });
-    await waitFor(() => expect(screen.getByRole('tab', { name: 'Time' })).toHaveAttribute('aria-selected', 'true'));
+    expect(screen.queryByTestId('activity-time')).toBeNull();
+    await user.click(screen.getByRole('button', { name: T.sections.time }));
     expect(await screen.findByTestId('activity-time')).toBeInTheDocument();
   });
-});
-
-describe('ticket 1806: one control style per level on Activity', () => {
-  it('the page tabs are one underline tablist and every choice group (range, group by) is the same segmented size (sm; xs would add a text size to the page census)', async () => {
-    renderWithIdx(<ActivityPage />, { client: host(), state });
-    expect(screen.getAllByRole('tablist')).toHaveLength(1);
-    const groups = await screen.findAllByRole('radiogroup');
-    expect(groups.length).toBeGreaterThanOrEqual(2);
-    expect(new Set(groups.map((g) => g.getAttribute('data-size')))).toEqual(new Set(['sm']));
+  it('opening at Time opens the fold', async () => {
+    renderWithIdx(<ActivityPage />, { client: host(), state: { ...state, activityRegion: 'time' } });
+    expect(await screen.findByTestId('activity-time')).toBeInTheDocument();
   });
 });
 
@@ -258,7 +240,6 @@ describe('ticket 1602: the Usage tab', () => {
 describe('ticket 1602: the Limits tab', () => {
   const rows = (): HTMLElement[] => [...document.querySelectorAll<HTMLElement>('[data-testid=limits-row]')];
   it('one table: accounts grouped by agent; the bar fills with what is used and the figure says "N% used"; resets in; other windows as small bars; state in words', async () => {
-    openTab('limits');
     renderWithIdx(<ActivityPage />, { client: host(), state });
     await waitFor(() => expect(rows().length).toBeGreaterThan(0));
     expect(screen.getByRole('table', { name: 'Account and plan' })).toBeInTheDocument();
@@ -274,7 +255,6 @@ describe('ticket 1602: the Limits tab', () => {
     expect(within(work).getByTestId('limits-state')).toHaveTextContent('Limit reached');
   });
   it('higher plans first inside an agent; "Checked N min ago" and Re-check all sit at the top', async () => {
-    openTab('limits');
     useAccountMeta.setState({ details: { light: { plan: 'Pro' } as never, max: { plan: 'Max 20x' } as never, work: { plan: 'Free' } as never } });
     renderWithIdx(<ActivityPage />, { client: host(), state });
     await waitFor(() => expect(rows().length).toBeGreaterThan(2));
@@ -284,7 +264,6 @@ describe('ticket 1602: the Limits tab', () => {
     expect(screen.getByRole('button', { name: /Re-check all/ })).toBeInTheDocument();
   });
   it('accounts with nothing used this week collapse into one line with Show all', async () => {
-    openTab('limits');
     useAccountMeta.setState({ usage: { ...useAccountMeta.getState().usage, light: { accountId: 'light', updatedAt: NOW - 60_000, windows: [{ id: 'five_hour', percent: 0, resetsAt: NOW + 2 * HOUR }, { id: 'seven_day', percent: 0, resetsAt: NOW + 3 * 24 * HOUR }] } } });
     const { user } = renderWithIdx(<ActivityPage />, { client: host(), state });
     await waitFor(() => expect(screen.getByTestId('limits-unused')).toHaveTextContent('1 account unused this week'));
@@ -293,7 +272,6 @@ describe('ticket 1602: the Limits tab', () => {
     expect(rows().some((r) => r.dataset.account === 'light')).toBe(true);
   });
   it('a pay-per-token account keeps its typed balance: Set balance, the estimate tagged, and exactly one control for it (usageCredit)', async () => {
-    openTab('limits');
     const { user } = renderWithIdx(<ActivityPage />, { client: host(), state });
     await waitFor(() => expect(rows().some((r) => r.dataset.account === 'api')).toBe(true));
     const line = await screen.findByTestId('limits-balance');
@@ -305,14 +283,12 @@ describe('ticket 1602: the Limits tab', () => {
     expect(screen.getByTestId('limits-balance')).toHaveTextContent('Estimated');
   });
   it('a reached account names the chats it stopped, as inferred by IDX', async () => {
-    openTab('limits');
     renderWithIdx(<ActivityPage />, { client: host(), state });
     const paused = await screen.findByTestId('limits-paused');
     expect(paused).toHaveAttribute('data-inferred');
     expect(within(paused).getByRole('button', { name: 'Write the release note' })).toBeInTheDocument();
   });
   it('Used before each reset reads the stored history (usage.resets): per account and ended week, "at least N%" from the stored flag, one summary line per account, newest first', async () => {
-    openTab('limits');
     const R = (n: number): number => NOW - n * 7 * 24 * HOUR;
     const stored = (accountId: string, n: number, lastPercent: number | null, earlyH: number, atLeast: boolean) => ({ accountId, windowId: 'seven_day', windowStart: R(n) - 7 * 24 * HOUR, resetAt: R(n), lastPercent, lastReadAt: lastPercent === null ? null : R(n) - earlyH * HOUR, readings: 9, atLeast, source: 'live' as const });
     const rows = [stored('max', 1, 95, 0.1, false), stored('max', 2, 62, 5, true), stored('max', 3, 80, 0.5, false), stored('max', 4, null, 0, false)];
@@ -330,7 +306,6 @@ describe('ticket 1602: the Limits tab', () => {
     expect(calls.map((c) => (c as { windowId: string }).windowId).sort()).toEqual(['seven_day', 'weekly']);
   });
   it('with no stored reset the section says so; a failing host keeps the page and shows one line', async () => {
-    openTab('limits');
     renderWithIdx(<ActivityPage />, { client: host({ 'usage.resets': () => { throw new Error('nope'); } }), state });
     const status = await screen.findByTestId('reset-history-status');
     await waitFor(() => expect(status).toHaveAttribute('data-state', 'failed'));
@@ -340,14 +315,12 @@ describe('ticket 1602: the Limits tab', () => {
 
 describe('ticket 1602: the Time tab', () => {
   it('shows the time numbers of the range, never a made-up zero', async () => {
-    openTab('time');
     renderWithIdx(<ActivityPage />, { client: host(), state });
     expect(await screen.findByTestId('activity-time')).toBeInTheDocument();
     await waitFor(() => expect(document.querySelector('[data-time-tile=focus]')).not.toBeNull());
     expect(screen.getByTestId('activity-time-status')).toBeInTheDocument();
   });
   it('a failed refresh keeps the figures with one line', async () => {
-    openTab('time');
     let fail = false;
     const { user } = renderWithIdx(<ActivityPage />, { client: host({ 'time.summary': (p) => { if (fail) throw new Error('x'); return summary(p.from, p.to); } }), state });
     await waitFor(() => expect(document.querySelector('[data-time-tile=focus]')).not.toBeNull());

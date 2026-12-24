@@ -1,7 +1,7 @@
 import { CLOSE_MANY, ACTION_COPY, AGENT_CHOICE_LABEL, GLOSSARY, OUTSIDE_CHATS, GROK_START, NEW_CHAT_CLI, OPEN_MODE, PROJECT_ACCENT, PROJECT_MENU, TRUST, TRUST_LEVELS, SIDEBAR_NAV, WINDOW_PLACE, keysFor } from '#config';
 import { WORKTREE_TASK } from '@idx/protocol/config-worktree';
 import { BG_AGENTS } from '@idx/protocol/config-bg-agents';
-import { Archive, ArchiveRestore, Bot, ArrowRightFromLine, ArrowRightToLine, ArrowUpDown, AppWindow, ExternalLink, FolderInput, Import, ListChecks, Lock, Pencil, Pin, PinOff, Plus, Settings2, ShieldCheck, SquareTerminal, Trash2, X } from 'lucide-react';
+import { Archive, ArchiveRestore, Bot, ArrowRightFromLine, ArrowRightToLine, ArrowUpDown, AppWindow, ExternalLink, FolderInput, Import, ListX, Lock, Pencil, Pin, PinOff, Plus, Settings2, ShieldCheck, SquareTerminal, Trash2, X } from 'lucide-react';
 import type { Project } from '../host/rpc';
 import { preload } from '../host/preload';
 import type { Actions } from '../store/actions';
@@ -98,8 +98,8 @@ export function placeMenu(p: Project, actions: Actions, o: PlaceMenuOptions): Me
     ] },
     { kind: 'item', id: 'more-group', label: PROJECT_MENU.more, icon: MoreIcon, onSelect: () => undefined, submenu: [
       ...(sandbox ? [{ kind: 'item' as const, id: 'keep', label: GLOSSARY.moveToProject, description: 'Move its folder where you choose; chats come along', icon: FolderInput, onSelect: () => void actions.keepProject(p.id) }] : []),
-      // ticket 598: everything the project has open in one list, and one step to put away its finished chats (both ask or list; neither deletes).
-      { kind: 'item', id: 'open-now', label: CLOSE_MANY.copy.openNow, icon: ListChecks, onSelect: () => actions.openNow(p.id) },
+      // ticket 598: close everything the project has open, and put away its finished chats (both ask first; neither deletes).
+      { kind: 'item', id: 'close-all', label: CLOSE_MANY.copy.menuCloseAll, icon: ListX, onSelect: () => actions.closeAllOpen(p.id) },
       // ticket 236: only while Labs ▸ Background agents allows this project; the view reads the Claude CLI's own list and can stop one.
       ...(labs.allows(BG_AGENTS.labId, { projectId: p.id }) ? [{ kind: 'item' as const, id: 'agents-view', label: BG_AGENTS.copy.menu, icon: Bot, onSelect: () => useBgAgentsView.getState().open(p.id) }] : []),
       { kind: 'item', id: 'put-away-finished', label: CLOSE_MANY.copy.menuFinished, icon: Archive, onSelect: () => actions.putAwayFinished(p.id) },
@@ -125,7 +125,7 @@ export function leafRows(entries: readonly MenuEntry[]): Array<Extract<MenuEntry
 }
 
 /** ticket 639: the project rows ⌘K lists for the project in front (no settings choices, no inline rename; New chat has its own key there). */
-const PALETTE_ROWS: ReadonlySet<string> = new Set(['new-window', 'reattach', 'bring-here', 'pin', 'unpin', 'terminal', 'keep', 'import-terminal', 'archived-chats', 'open-now', 'close', 'archive', 'discard']);
+const PALETTE_ROWS: ReadonlySet<string> = new Set(['new-window', 'reattach', 'bring-here', 'pin', 'unpin', 'terminal', 'keep', 'import-terminal', 'archived-chats', 'close-all', 'close', 'archive', 'discard']);
 export function projectPaletteRows(p: Project, actions: Actions, places: PlaceTargets): Array<Extract<MenuEntry, { kind: 'item' }>> {
   return leafRows(placeMenu(p, actions, { openIn: () => [], places, close: () => actions.closeProject(p.id) })).filter((e) => PALETTE_ROWS.has(e.id));
 }

@@ -4870,13 +4870,11 @@ export const PROJECTS_PAGE = {
   statesColumn: 'State',
   needs: 'Needs you',
   working: 'Working',
-  needsCount: (n: number) => `${n} ${n === 1 ? 'chat needs' : 'chats need'} you`,
   /** IDX-1555: chats the agents saved in this folder outside IDX (Claude Code, Codex, Gemini and the rest), from the Past chats index. Nothing shown when unknown. */
   fromTerminals: (n: number) => (n === 1 ? '1 from a terminal' : `${n.toLocaleString()} from terminals`),
   fromTerminalsHint: 'Chats your agents saved in this folder outside IDX. Open them from All chats, Saved on this Mac.',
   workingCount: (n: number) => `${n} working`,
-  /** IDX-1259 (pages): the Status cell's short words, and the row's one action. */
-  needsShort: (n: number) => `${n} ${n === 1 ? 'needs' : 'need'} you`,
+  /** IDX-1259 (pages): the row's one action. */
   newChat: 'New chat',
   /** The line under the page title: how many projects, and what waits or runs across them. */
   /** IDX-1617: the line carries only what the Active tab's count does not (who needs you, who works); it never repeats the project count. Empty = no line. */
@@ -4918,8 +4916,7 @@ export const PROJECTS_PAGE = {
   /** IDX-1259 (large display): the column beside the projects table that lists one project's chats. */
   detailLabel: 'Chats of the selected project',
   detailNewChat: (name: string): string => `New chat in ${name}`,
-  detailRules: 'Rules & memory',
-  detailScheduled: 'Scheduled',
+  detailRules: 'Memory and rules',
   recentHeading: 'Recent',
   /** v5 New chat: the link at the right of the section label, and the line of a chat that works when its step is not read yet. */
   recentAll: 'All chats',
@@ -5002,13 +4999,6 @@ export const PROJECTS_PAGE = {
     chatsMax: 12,
     noChats: 'No chats here yet. Start one above.',
     allChats: (n: number): string => `All ${n} chats`,
-    about: 'What this project has',
-    rulesNote: 'What every chat here is told',
-    scheduledNone: 'Nothing scheduled',
-    scheduledCount: (n: number): string => `${n} scheduled`,
-    results: 'Finished today',
-    noResults: 'Nothing finished here today',
-    open: 'Open',
     pick: 'Pick a project to see its chats',
     sandboxLine: 'Scratch folder',
   },
@@ -5106,7 +5096,7 @@ export const PUT_AWAY = {
 } as const;
 
 /**
- * IDX-598: close many at once, and the per-project "Open now" list. Wording and numbers only; the logic is in
+ * IDX-598: close many at once. Wording and numbers only; the logic is in
  * `apps/renderer/src/openNow/`. Browser tabs reuse `BROWSER_LOAD.tabs` (Undo already restores them); terminals and chats ask first
  * with the count; a chat is Put away (the snooze engine), never deleted or archived.
  */
@@ -5114,24 +5104,29 @@ export const CLOSE_MANY = {
   labId: 'chats.close-helpers',
   /** How long to wait for a project's Browser panel to say which tabs it has before treating it as having none. */
   stateWaitMs: 500,
+  /** Close all: how long to wait for a fresh look at the project's dev servers before asking. */
+  serverScanWaitMs: 1500,
   /** A chat counts as "finished" when it is not working, not waiting on you, not pinned, not put away and not the one in front. */
   copy: {
-    openNow: 'Open now…',
-    openNowTitle: (project: string) => `Open now in ${project}`,
-    openNowNote: 'Everything this project has open. Closing a browser tab or terminal never touches your files; a chat is archived, not deleted.',
-    empty: 'Nothing is open in this project.',
-    sections: { browser: 'Browser tabs', terminals: 'Terminals', servers: 'Running dev servers', chats: 'Chats' },
-    closeAllIn: (n: number) => `Close all ${n}`,
-    putAwayAllFinished: (n: number) => `Archive ${n} finished`,
-    closeRow: 'Close',
-    putAwayRow: 'Archive',
-    openRow: 'Go to',
-    startPage: 'New tab',
-    /** The idle age, always said as what it counts. */
-    idle: (age: string) => `idle ${age}`,
-    loaded: (age: string) => `loaded ${age} ago`,
-    ageNone: 'age not reported',
-    serverAge: 'running',
+    menuCloseAll: 'Close all',
+    closeAllNone: 'No tab, terminal or dev server is open',
+    // Main only answers about the projects of this window, so elsewhere there is nothing to look at: say so.
+    closeAllOtherWindow: 'It is open in another window. Close all there.',
+    closeAllNotOpen: 'Open the project first, then Close all.',
+    confirmAllTitle: 'Close everything open?',
+    confirmAllBody: (tabs: number, terminals: number, ports: readonly number[], running: number) => [
+      `Closes ${[
+        tabs > 0 ? `${tabs} browser ${tabs === 1 ? 'tab' : 'tabs'}` : '',
+        terminals > 0 ? `${terminals} ${terminals === 1 ? 'terminal' : 'terminals'}` : '',
+        ports.length > 0 ? `${ports.length} dev ${ports.length === 1 ? 'server' : 'servers'} (${ports.map((p) => `:${p}`).join(', ')})` : '',
+      ].filter(Boolean).join(', ')}.`,
+      running > 0 ? `${running === 1 ? '1 terminal is' : `${running} terminals are`} still running a command.` : '',
+      'Chats and files stay.',
+    ].filter(Boolean).join(' '),
+    confirmAllGo: 'Close all',
+    closedAll: (n: number) => `Closed ${n}`,
+    serversStayStopped: 'Dev servers stay stopped.',
+    serversStillUp: (ports: readonly number[]) => `Could not stop ${ports.map((p) => `localhost:${p}`).join(', ')}.`,
     // Project menu rows
     menuFinished: 'Archive finished chats',
     menuFinishedNone: 'No finished chat to archive',
@@ -6311,6 +6306,8 @@ export const SCHEDULED_WORK = {
   /** Ticket 1480: a watch that ends without the agent saying so asks for the person. Only ends this recent (and chats this recently active) count. */
   watch: { lookbackMs: 24 * 60 * 60 * 1000, /** ticket 1921: per chat, the ended jobs already raised. */ ledgerPrefix: 'watchRaised:' },
   copy: {
+    /** ticket 1950: the Scheduled page's heading over the jobs that live inside a chat (opening one goes to that chat, where Cancel is). */
+    fromChats: 'Set up by agents in chats',
     /** The Needs you line and the row's reason: plain, says what stopped and that nothing will check any more. */
     ended: {
       cli_gone: 'This chat stopped watching: its agent is no longer running, so the scheduled check will not happen.',

@@ -1,7 +1,6 @@
 import { keysFor, LAYOUT, NEEDS_YOU, SIDEBAR_NAV, TOP_BAR } from '#config';
 import { TrafficInset } from '../lib/useTrafficInset';
 import { usePaneStore } from '../panes/paneStore';
-import { attentionBadge } from '@idx/protocol/chat-facts';
 import { cn } from '../lib/cn';
 import { useNarrowerThan } from '../lib/useElementWidth';
 import { TILES } from '@idx/protocol/config-tiles';
@@ -9,7 +8,6 @@ import { Coffee, LayoutGrid, PanelLeft, Plus, Search, SquareTerminal } from 'luc
 import { useHostUi } from '../host/hostSession';
 import { HostChip } from './HostsDialog';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
-import { useNeedsYouList } from '../store/attention';
 import { useActions, useIdx, useIdxStore } from '../store/context';
 import { focusedProjectId, projectLabel, selectActiveSessionId, selectPanelOpen } from '../store/selectors';
 import { Button, DropdownMenu, IconButton, type MenuEntry, Tooltip, Truncate } from '../ui';
@@ -24,25 +22,16 @@ import { PanelToggles } from './PanelToggles';
 import { UpdatePill } from './UpdatePill';
 import { LockToggle } from './WindowLock';
 import { useWindowMenuEntries } from './WindowControls';
-import { ErrorIcon, MoreIcon } from '../ui/icons';
+import { MoreIcon } from '../ui/icons';
 
-/** ticket 1581: the sidebar toggle. Drawn once, by `WindowChrome`, whatever the sidebar does. */
+/** ticket 1581: the sidebar toggle. Drawn once, by `WindowChrome`, whatever the sidebar does. ticket 1950: no count; the Inbox button and the Dock carry it. */
 export function SidebarToggle() {
   const actions = useActions();
-  const { wide, rail, overlayOpen, setOverlayOpen } = useShell();
-  // Needs you has one home: the sidebar (or its rail). While neither is on screen, this button stands in for it with the count.
-  const docked = useIdx((s) => wide && s.sidebarOpen);
-  const items = useNeedsYouList();
-  const badge = attentionBadge(items.length, items.filter((i) => i.waiting.cause === 'error').length);
-  const n = docked || rail ? 0 : badge.count;
-  const label = n > 0 ? `${TOP_BAR.copy.toggleSidebar}. ${badge.title}` : TOP_BAR.copy.toggleSidebar;
+  const { wide, overlayOpen, setOverlayOpen } = useShell();
   return (
-    <Tooltip label={label} keys={keysFor('sidebar.toggle')}>
-      <IconButton label={label} size="sm" variant="quiet" className="app-no-drag relative" data-badge-count={n}
-        onClick={() => (wide ? actions.toggleSidebar() : setOverlayOpen(!overlayOpen))}>
+    <Tooltip label={TOP_BAR.copy.toggleSidebar} keys={keysFor('sidebar.toggle')}>
+      <IconButton label={TOP_BAR.copy.toggleSidebar} size="sm" variant="quiet" className="app-no-drag" onClick={() => (wide ? actions.toggleSidebar() : setOverlayOpen(!overlayOpen))}>
         <PanelLeft />
-        {/* When every waiting item is a failure, the count reads as an error (red, with the alert glyph), not as a request. */}
-        {n > 0 ? <span data-testid="sidebar-toggle-badge" data-tone={badge.allFailed ? 'danger' : 'attn'} aria-hidden className={`pointer-events-none absolute -right-0.5 -top-0.5 flex min-w-4 items-center justify-center gap-0.5 rounded-full border px-1 text-2xs tabular-nums ${badge.allFailed ? 'border-danger-text/40 bg-danger-surface text-danger-text' : 'border-attn-text/40 bg-attn-surface text-attn-text'}`}>{badge.allFailed ? <ErrorIcon aria-hidden className="size-icon-status" /> : null}{n}</span> : null}
       </IconButton>
     </Tooltip>
   );
@@ -73,7 +62,7 @@ export function TopBar() {
   const actions = useActions();
   const { wide, rail } = useShell();
   const sidebarShown = useIdx((s) => wide && s.sidebarOpen);
-  // ticket 1183 (R2A2): the icon rail is a sidebar too: it holds the toggle, New chat and the Needs you count, so the bar does not repeat them.
+  // ticket 1183 (R2A2): the icon rail is a sidebar too: it holds the toggle, New chat and the Inbox button, so the bar does not repeat them.
   const sidebarHere = sidebarShown || rail;
   // ticket 1581: the title keeps its place. With the sidebar closed the header leaves the width the sidebar had (never less than the chrome), so the title sits where it sat.
   const winW = useWindowSize().width;
@@ -153,7 +142,7 @@ export function TopBar() {
       <div ref={useHeaderSlot.getState().setEl} data-testid="topbar-chat" className="flex min-w-0 flex-1 items-center overflow-hidden" />
       <LockToggle />
       {/* R3-27: search stays on ⌘K and in the page menu. A second icon in the bar pushed the header past 7 items. */}
-      {/* Needs you lives in the sidebar group and the Inbox only; the Dock badge and the window title carry the count. */}
+      {/* Needs you lives on the Inbox button and page only; the Dock badge carries the count. */}
       {/* The sidebar footer carries the update state; with the sidebar hidden this pill keeps a ready update visible. */}
       {sidebarHere ? null : <span className="mx-1 flex"><UpdatePill compact={compact} /></span>}
       {/* ticket 1259 (header): the right zone is the four panel buttons (the one in front selected), then ⋯. They open beside a chat,

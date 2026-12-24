@@ -229,7 +229,7 @@ describe('IDX-768 batch land', () => {
   it('lists checked-in docs that a test compares to a generator', () => {
     const hits = findPinnedDocTests(repoRoot);
     const files = hits.map((h) => h.file);
-    assert.ok(files.some((f) => f.endsWith('apps/renderer/src/guide/InAppGuide.test.tsx')));
+    assert.ok(files.some((f) => f.endsWith('apps/renderer/src/settings/knowledgeTransfer.test.tsx')));
     assert.ok(files.some((f) => f.endsWith('packages/protocol/test/working-rules.test.ts')));
   });
 });
