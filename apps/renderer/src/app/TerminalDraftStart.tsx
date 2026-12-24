@@ -9,6 +9,7 @@ import { useActions, useIdx } from '../store/context';
 import { agentChoiceOf, canStartInTerminal } from '../store/profiles';
 import { SwitchNote } from '../composer/SwitchNote';
 import { StartFailure } from '../startfailure/StartFailure';
+import { DraftLimit } from '../accounts/LimitReached';
 import { setDraftStartFailure, useDraftStartFailure } from '../startfailure/failedStarts';
 import { preloadTerminalView } from './lazySurfaces';
 import { moveFocus, useFocusRequest } from '../ui/focusPolicy';
@@ -46,6 +47,9 @@ export function TerminalDraftStart() {
   if (failure !== null) return <div data-testid="terminal-draft" className="flex w-full flex-col items-center pb-4"><StartFailure sessionId={null} message={failure} surface="terminal" onRetry={start} retrying={busy} /></div>;
   // ticket 1707: the same box and the same row as the message box (+, Mode, the four picker words, the mic); "Open in terminal" stands where Send is.
   return (
+    <>
+    {/* ticket 1954: a used-up account says so here too, as it does above the message box. */}
+    <DraftLimit />
     <div data-testid="terminal-draft" className={cn('mx-auto flex w-full flex-col px-gutter pb-4 text-left', width)}>
       <div className="composer-surface flex flex-col">
         {/* One line, as tall as the empty message box, so the box and the line under it stay where they were when Chat | Terminal is switched. */}
@@ -59,5 +63,6 @@ export function TerminalDraftStart() {
       <div className="pt-2"><ContextStrip /></div>
       <SwitchNote />
     </div>
+    </>
   );
 }
