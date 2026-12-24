@@ -1,6 +1,6 @@
 import { startSignIn } from '../accounts/signin';
 import { draftPartsOf } from '../composer/paste';
-import { handBack } from '../attachments/draftInsert';
+import { handBack, hasRoom } from '../attachments/draftInsert';
 import { basename } from '../lib/fileUrl';
 import { stashPush } from '../composer/stash';
 import { useAnswered } from '../inbox/answered';
@@ -8,7 +8,7 @@ import { useDismissedErrors } from './dismissedErrors';
 import { SANDBOX_NAMING } from '@idx/protocol/config';
 import { nameHintOf } from '@idx/protocol/name-hint';
 import type { AllChatsFilter } from '#config';
-import { EFFORT_ONLY_KINDS, CHAT_ACTIONS, FOCUS_KEYS, LIBRARY, OUTPUTS, QUOTE, SEARCH, SEND_AND_NEW, SEND_LATENCY, SHELL_MODE, PROJECT_MOVE } from '#config';
+import { COMPOSER, EFFORT_ONLY_KINDS, CHAT_ACTIONS, FOCUS_KEYS, LIBRARY, OUTPUTS, QUOTE, SEARCH, SEND_AND_NEW, SEND_LATENCY, SHELL_MODE, PROJECT_MOVE } from '#config';
 import { AGENT_CHOICE_LABEL, CLOSE_MANY, EDIT_PROMPT, OUTSIDE_CHATS, PERMISSION_MODE_IDS, GLOSSARY, CLAUDE_CLI, OPENCODE_CLI, KIMI_CLI, FOLDER_DROP, PROJECT_CLOSE, GEMINI_CLI, GROK_CLI, GROK_ERRORS, CURSOR_CLI, LIFECYCLE, RENDERER, REWIND, SENDING, sendingCopyFor, SIDEBAR_NAV, START_OVER, STOPPED_ASK, LAST_USED, AGENT_PRESENCE, agyPermissionModes } from '#config';
 import { markChatSwitch } from '../obs/obs';
 import { resolveSettingsTarget, type Reveal, type SettingsTarget } from '../settings/routes';
@@ -581,9 +581,9 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     if (inSend === 0) toast({ title: missingWords(cli), ...(detail ? { description: detail } : {}), tone: 'warning' });
   };
   /** A sent message back into its chat's box as it was typed: the text as text, each long paste as its chip again, its files with it. */
-  const giveBack = (key: string, sent: string, files: readonly AttachmentRef[], after = false): void => {
+  const giveBack = (key: string, sent: string, files: readonly AttachmentRef[], after = false): boolean => {
     const { text, pasted } = draftPartsOf(sent);
-    handBack(store, { key, text, pasted, after, attachments: files.map((f) => ({ kind: f.kind, path: f.path, name: basename(f.path) })) });
+    return handBack(store, { key, text, pasted, after, attachments: files.map((f) => ({ kind: f.kind, path: f.path, name: basename(f.path) })) });
   };
   /** The words that name a no-project chat's folder: what was typed, else the start of the first paste (never the whole expanded message). */
   const namingWords = (sent: string): string => { const { text, pasted } = draftPartsOf(sent); return text.trim() ? text : (pasted[0] ?? sent); };
@@ -1199,9 +1199,10 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       }
     } else if (key.startsWith('moveon:')) {
       const lost = list.find((o) => o.id === move.id)!;
-      giveBack(place, lost.text, lost.attachments, true);
-      set((s) => ({ outgoing: removeOutgoing(s.outgoing, key, lost.id) }));
-      toast({ title: SEND_AND_NEW.notStarted, description: [reason.description, SEND_AND_NEW.backInBox].filter(Boolean).join(' '), tone: 'error' });
+      const back = giveBack(place, lost.text, lost.attachments, true);
+      // No room in the box for its files: the bubble moves to the draft it was typed in, where it can be seen and retried.
+      set((s) => ({ outgoing: back ? removeOutgoing(s.outgoing, key, lost.id) : moveOutgoing(s.outgoing, key, place, lost.id) }));
+      toast({ title: SEND_AND_NEW.notStarted, description: [reason.description, back ? SEND_AND_NEW.backInBox : COMPOSER.handBackFull].filter(Boolean).join(' '), tone: 'error' });
     }
     return { sent: false, cliMissing: false, kept: true };
   };
@@ -2640,7 +2641,12 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
             // Signed out / CLI missing took the bubble off the screen: its text AND its pictures and files go back to the box.
             if (r.kept !== true) {
               // A draft that moved on has no box of its own: its words go to the draft they were typed in.
-              giveBack(at.startsWith('moveon:') ? cur.place ?? '' : at, cur.text, cur.attachments);
+              const home = at.startsWith('moveon:') ? cur.place ?? '' : at;
+              if (!giveBack(home, cur.text, cur.attachments)) {
+                const kept: Outgoing = { ...cur, state: 'failed' };
+                set((s) => ({ outgoing: addOutgoing(s.outgoing, home, kept) }));
+                toast({ title: COMPOSER.handBackFull, tone: 'warning' });
+              }
               set((s) => ({ composerFocus: s.composerFocus + (asked.movedOn() ? 0 : 1) }));
             }
             return r;
@@ -2658,7 +2664,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     editOutgoing(key, id) {
       const out = get().outgoing[key]?.find((o) => o.id === id);
       if (!out) return;
-      giveBack(key, out.text, out.attachments, true);
+      if (!giveBack(key, out.text, out.attachments, true)) { toast({ title: COMPOSER.handBackFull, tone: 'warning' }); return; }
       set((s) => ({ outgoing: removeOutgoing(s.outgoing, key, id), composerFocus: s.composerFocus + 1 }));
     },
     interrupt: withSession((sessionId) => client.call('session.interrupt', { sessionId }).catch(fail("Couldn't stop"))),
@@ -2723,6 +2729,9 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       const paths = msg?.parts.flatMap((p) => (p.type === 'image' ? [p.path] : [])) ?? [];
       // Nothing to put back (this window does not hold the message): it stays queued rather than being taken out and lost.
       if (edit && text.trim() === '' && paths.length === 0) { toast({ title: SENDING.withdraw.nothingToEdit, tone: 'warning' }); return false; }
+      const files = paths.map((path) => ({ path, kind: 'image' as const, name: basename(path) }));
+      // No room in the box for its pictures: it stays queued.
+      if (edit && !hasRoom(draftMemory.get(sessionId)?.attachments ?? [], files)) { toast({ title: COMPOSER.handBackFull, tone: 'warning' }); return false; }
       let cancelled = false;
       try {
         cancelled = (await client.call('session.cancelQueued', { sessionId, messageId }))?.cancelled === true;
@@ -2736,7 +2745,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       if (edit) {
         try {
           // After what is already typed, with a blank line between; the pictures are added to the box's own.
-          giveBack(sessionId, text, paths.map((path) => ({ path, kind: 'image' as const })), true);
+          if (!giveBack(sessionId, text, files, true)) throw new Error(COMPOSER.handBackFull);
           set((s) => ({ composerFocus: s.composerFocus + (asked.movedOn() ? 0 : 1) }));
         } catch {
           // Putting it back failed: it is queued again, never dropped.

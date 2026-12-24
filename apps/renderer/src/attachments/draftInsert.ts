@@ -41,7 +41,7 @@ export function addTextToDraft(store: IdxStore, key: string, text: string): void
 
 export const HAND_BACK_EVENT = 'idx:draft-hand-back';
 /** ticket 1969: a sent message going back to its chat's box. `taken` is set by the box that shows that chat. */
-export interface HandBack { key: string; text: string; pasted: string[]; attachments: DraftAttachment[]; /** After what is typed (a blank line between); else before it, unless already there. */ after: boolean; taken?: boolean }
+export interface HandBack { key: string; text: string; pasted: string[]; attachments: DraftAttachment[]; /** After what is typed (a blank line between); else before it, unless already there. */ after: boolean; taken?: boolean; full?: boolean }
 
 export function mergeWords(now: string, words: string, after?: boolean): string {
   if (!words.trim()) return now;
@@ -58,11 +58,21 @@ export function parkWords(store: IdxStore, key: string, words: string, after?: b
   store.setState((s) => ({ composerDrafts: { ...s.composerDrafts, [key]: text } }));
 }
 
-/** ticket 1969: text and files go back to the same chat together, and are saved before the caller drops its bubble. Nothing is sent. */
-export function handBack(store: IdxStore, back: Omit<HandBack, 'taken'>): void {
+/** Whether a box holding `current` can take all of these files and long pastes too. */
+export function hasRoom(current: readonly SavedAttachment[], files: readonly DraftAttachment[], pasted = 0): boolean {
+  const have = new Set(current.flatMap((a) => (a.kind === 'text' ? [] : [a.path])));
+  const more = new Set(files.flatMap((f) => (have.has(f.path) ? [] : [f.path]))).size + pasted;
+  return more === 0 || current.length + more <= COMPOSER.maxAttachments;
+}
+
+/** ticket 1969: text and files go back to the same chat together, and are saved before the caller drops its bubble. Nothing is sent.
+ * False = the box has no room for every file: nothing was put there, so the caller keeps its bubble. */
+export function handBack(store: IdxStore, back: Omit<HandBack, 'taken' | 'full'>): boolean {
   const detail: HandBack = { ...back };
   window.dispatchEvent(new CustomEvent(HAND_BACK_EVENT, { detail }));
-  if (detail.taken) return;
+  if (detail.taken) return detail.full !== true;
+  if (!hasRoom(draftMemory.get(back.key)?.attachments ?? [], back.attachments)) return false;
   parkWords(store, back.key, back.pasted.length > 0 ? composeMessage(back.text, back.pasted.map((t) => ({ text: t }))) : back.text, back.after);
   if (back.attachments.length > 0) addToDraft(back.key, back.attachments);
+  return true;
 }

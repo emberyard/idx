@@ -6233,6 +6233,8 @@ export const COMPOSER = {
   pastePathsMaxLines: 20,
   /** Attachments per message (images + files + pasted text). */
   maxAttachments: 20,
+  /** ticket 1969: a message handed back would not fit, so its bubble stays. */
+  handBackFull: 'No room for its files. Remove some from the box first.',
   /** Any attached file larger than this is refused (the CLI reads non-image files itself; this guards mistakes). */
   maxFileBytes: 50 * 1024 * 1024,
   maxFileLabel: '50 MB',

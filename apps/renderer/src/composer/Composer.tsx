@@ -21,6 +21,7 @@ import { useLab } from '../store/labs';
 import { ContextReviewAboveSend } from '../chat/ContextReviewCard';
 import { useCliReadiness } from '../home/cliReadinessStore';
 import { type FormEvent, type KeyboardEvent, lazy, memo, type ReactNode, Suspense, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { cn } from '../lib/cn';
 import { useNarrowerThan } from '../lib/useElementWidth';
 import { useReadingWidth } from '../lib/readingWidth';
@@ -47,7 +48,7 @@ import { loadAttachments, saveAttachments, useAttachments } from './attachments'
 import { useBranchBadge } from '../chat/branchBadge';
 import { useHeldSend } from './useHeldSend';
 import { draftMemory, type SavedAttachment, type SavedDraft } from '../store/restoreMemory';
-import { HAND_BACK_EVENT, mergeWords, parkWords, type HandBack } from '../attachments/draftInsert';
+import { HAND_BACK_EVENT, hasRoom, mergeWords, parkWords, type HandBack } from '../attachments/draftInsert';
 import { withWords } from '../attachments/draftInsert';
 import { ATTACH_MOVE } from '@idx/protocol/config-move-attachment';
 import { COMPOSER_CLEAR_EVENT, useNewChatText } from '../store/newChatText';
@@ -255,9 +256,15 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
     onDisk.current.set(key, draftSig(draftMemory.get(key)));
     initial.current = takeDraft(idxStoreForDraft, key);
   }
-  const writeDraft = useCallback((at: string, d: SavedDraft, now = false) => {
+  // `leaving`: words still on screen are compared with what is saved, not with what this box last wrote (another window may have cleared
+  // or replaced it). Its newer words go to this place's stash. An unchanged draft is not rewritten, so its age stays.
+  const writeDraft = useCallback((at: string, d: SavedDraft, now = false, leaving = false) => {
     const sig = draftSig(d);
-    if ((onDisk.current.get(at) ?? '') === sig) { if (now) draftMemory.flush(); return; }
+    const seen = onDisk.current.get(at) ?? '';
+    const there = leaving && sig ? draftMemory.get(at) : null;
+    const known = leaving && sig ? draftSig(there) : seen;
+    if (known === sig) { onDisk.current.set(at, sig); if (now) draftMemory.flush(); return; }
+    if (there && known !== seen) stashPush(at, there);
     onDisk.current.set(at, sig);
     draftMemory.set(at, d, now);
   }, []);
@@ -362,9 +369,10 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
   const idxStore = useIdxStore();
   useEffect(() => {
     if (!insert || !focused) return;
+    endSearch();
     editText((t) => `${t}${t && !/\s$/.test(t) ? ' ' : ''}${insert.text} `);
     idxStore.setState({ composerInsert: null });
-  }, [insert, focused, idxStore, editText]);
+  }, [insert, focused, idxStore, editText, endSearch]);
 
   // ticket 1925: a file that finishes after the box moved on goes to its own draft (and to that chat's box, when one is showing it).
   const att = useAttachments({
@@ -402,7 +410,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
       onDisk.current.set(key, draftSig(draftMemory.get(key)));
       return;
     }
-    writeDraft(prev, { text: boxDraft(), attachments: saveAttachments(attItemsRef.current) }, true);
+    writeDraft(prev, { text: boxDraft(), attachments: saveAttachments(attItemsRef.current) }, true, true);
     searchRef.current = null;
     setSearch(null);
     switching.current = true;
@@ -418,6 +426,11 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
     setTrigger(null);
     setHist(HISTORY_IDLE);
   }, [key, idxStoreForDraft, resetAttachments, attItemsRef, setText, tag, writeDraft, boxDraft]);
+  /** Where the box's words belong. A place change or first send moves them; a box that leaves before it follows must not write them back. */
+  const leavingKey = useCallback(() => {
+    const became = idxStoreForDraft.getState().draftBecame;
+    return became && became !== seenBecame.current && became.from === draftKey.current ? became.to : draftKey.current;
+  }, [idxStoreForDraft]);
   // Every change is written (debounced) so a relaunch, even a crash, finds it; unmount writes at once.
   useEffect(() => {
     if (switching.current) { switching.current = false; return; }
@@ -454,15 +467,22 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
     return () => window.removeEventListener(ATTACH_MOVE.draftEvent, on);
   }, [addAttachments, editText, endSearch]);
   useEffect(() => () => {
-    const k = draftKey.current;
+    const k = leavingKey();
     const value = boxDraft();
-    writeDraft(k, { text: value, attachments: saveAttachments(attItemsRef.current) }, true);
+    writeDraft(k, { text: value, attachments: saveAttachments(attItemsRef.current) }, true, true);
     // Kept in the store too: a send that fails after the composer went away parks its prompt there (ticket 46).
     idxStoreForDraft.setState((s) => {
       const { [k]: _old, ...rest } = s.composerDrafts;
       return { composerDrafts: value.trim() ? { ...rest, [k]: value } : rest };
     });
-  }, [idxStoreForDraft, attItemsRef, writeDraft, boxDraft]);
+  }, [idxStoreForDraft, attItemsRef, writeDraft, boxDraft, leavingKey]);
+
+  // Quit, reload or closing the window is leaving too.
+  useEffect(() => {
+    const on = () => writeDraft(leavingKey(), { text: boxDraft(), attachments: saveAttachments(attItemsRef.current) }, true, true);
+    window.addEventListener('pagehide', on);
+    return () => window.removeEventListener('pagehide', on);
+  }, [writeDraft, boxDraft, attItemsRef, leavingKey]);
 
   // ticket 1917: text parked for this box while it is on screen (a send from a box that is gone failed) appears at once.
   const parked = useIdx((s) => s.composerDrafts[key]);
@@ -481,11 +501,13 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
   useEffect(() => {
     if (!quoted || quoted.key !== draftKey.current) return;
     idxStore.setState({ composerQuote: null });
+    const searching = searchRef.current !== null;
+    endSearch();
     if (shellRef.current) { toast({ title: QUOTE.shellMode, tone: 'warning' }); return; }
-    const next = insertQuote(quoted.text, splitTagged(textRef.current).shown, box.current?.selectionStart ?? splitTagged(textRef.current).shown.length);
+    const next = insertQuote(quoted.text, splitTagged(textRef.current).shown, (searching ? null : box.current?.selectionStart) ?? splitTagged(textRef.current).shown.length);
     editText(splitTagged(next.text).shown);
     requestAnimationFrame(() => { moveFocus(box.current); box.current?.setSelectionRange(next.caret, next.caret); });
-  }, [quoted, idxStore, editText]);
+  }, [quoted, idxStore, editText, endSearch]);
 
   // ticket 63: a queued message taken back to edit lands in its chat's composer, before anything typed since.
   const put = useIdx((s) => s.composerPut);
@@ -513,6 +535,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
       const d = (e as CustomEvent<HandBack>).detail;
       if (d.taken || d.key !== draftKey.current) return;
       d.taken = true;
+      if (!hasRoom(saveAttachments(attItemsRef.current), d.attachments, d.pasted.length)) { d.full = true; return; }
       endSearch();
       const next = mergeWords(textRef.current, d.text, d.after);
       textRef.current = tag(next);
@@ -530,8 +553,9 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
   useEffect(() => {
     if (!attach || !focused) return;
     idxStore.setState({ composerAttach: null });
+    endSearch();
     if (attach.paths.length > 0 || attach.skipped) void addPaths(attach.paths, attach.skipped ?? 0);
-  }, [attach, focused, addPaths, idxStore]);
+  }, [attach, focused, addPaths, idxStore, endSearch]);
   const clearAttachments = att.clear;
   const fileInput = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
@@ -752,6 +776,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
   const submit = async (mode: SendMode, confirmed = false, correction = false, moveOn = false) => {
     if (sessionId && agentGone) return; // Ticket 1387: the line above says why; nothing is sent
     if (handedOff) return; // ticket 77: the terminal holds this chat (the text stays for after Return to chat)
+    if (searchRef.current) { endSearch(); return; } // the box holds a history query: put the draft back, send nothing
     if (editingRef.current) { await finishEdit(); return; } // ticket 358: Enter while the editor holds the draft takes its text back first; a second Enter sends
     if (shell) { await runShell(); return; } // ticket 357: Enter in shell mode runs the command; nothing is sent to the agent
     // ticket 1925: a picture or file still being prepared belongs to this message: it goes when the chip is in.
@@ -1348,7 +1373,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
             {/* The one context and plan readout: the ring (its popover lists the plan limits). */}
             <ContextRingMemo sessionId={sessionId} />
             {shell ? null : <PickerWords scope={switcherScope(sessionId, projectId)} modelAnchor={modelChip} />}
-            {shell ? null : <span data-slot="mic" className="contents"><DictationButton className="ml-0" box={box} disabled={blocked} onText={(t, caret) => { editText(t); requestAnimationFrame(() => { moveFocus(box.current); box.current?.setSelectionRange(caret, caret); }); }} /></span>}
+            {shell ? null : <span data-slot="mic" className="contents"><DictationButton className="ml-0" box={box} ready={() => { if (searchRef.current) flushSync(endSearch); }} disabled={blocked} onText={(t, caret) => { editText(t); requestAnimationFrame(() => { moveFocus(box.current); box.current?.setSelectionRange(caret, caret); }); }} /></span>}
           {/* The send family, right-anchored. The last slot is ONE round 28 box: Send when idle, Stop while a turn runs (ticket 1177 C2), so nothing moves when a turn starts. */}
           <div data-actions data-slot="send" className="flex shrink-0 items-center gap-1">
             {sendMenuOn ? <DropdownMenu label={SEND_MENU.copy.label} entries={sendMenuEntries} anchorRef={sendAnchor} open={sendMenuOpen} onOpenChange={setSendMenuOpen} openOn="first" align="end" /> : null}

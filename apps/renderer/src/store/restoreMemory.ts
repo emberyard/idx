@@ -91,6 +91,15 @@ export const draftMemory = {
     const d = read<SavedDraft>(LIFECYCLE.draftKeyPrefix, key);
     return d && typeof d.text === 'string' && Array.isArray(d.attachments) ? d : null;
   },
+  /** Was the saved draft written within `restoreMaxAgeMs`? null = there is none. An old draft is kept, but no longer counts as activity. */
+  recent(key: string): boolean | null {
+    if (draftMemory.get(key) === null) return null;
+    if (drafts.peek(key)) return true;
+    try {
+      const at = (JSON.parse(storage()?.getItem(LIFECYCLE.draftKeyPrefix + key) ?? 'null') as Entry<SavedDraft> | null)?.at;
+      return typeof at === 'number' && Date.now() - at <= LIFECYCLE.restoreMaxAgeMs;
+    } catch { return null; }
+  },
   /** `now` writes at once (switching chats, unmount); otherwise after the debounce. */
   set(key: string, d: SavedDraft, now = false): void { drafts.write(key, emptyDraft(d) ? null : d, now); },
   flush(): void { drafts.flush(); },
