@@ -12,7 +12,7 @@ export function taskEnd(p: NoticePart): TaskEnd {
   const verb: TaskEndVerb = p.tone === 'error' || title.endsWith('failed') ? 'failed' : title.endsWith('stopped') ? 'stopped' : 'finished';
   const d = p.detail?.trim() ?? '';
   const name = TASK_END_ROWS.namePattern.exec(d)?.[1]?.trim() || null;
-  return { verb, name, agent: TASK_END_ROWS.agentPattern.test(d), orphan: TASK_END_ROWS.orphanNote.test(d), generic: TASK_END_ROWS.genericTitle.test(p.title) };
+  return { verb, name, agent: p.agent === true || TASK_END_ROWS.agentPattern.test(d), orphan: p.orphan === true || TASK_END_ROWS.orphanNote.test(d), generic: TASK_END_ROWS.genericTitle.test(p.title) };
 }
 
 /** ticket 926: a finished background task whose summary is a reply written for the person (not a one-line status). */

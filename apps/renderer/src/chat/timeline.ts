@@ -24,6 +24,8 @@ export interface ToolCall {
   images?: Array<{ path: string; mime: string }> | undefined;
   /** ticket 357: the output so far of a call that has not finished (a `!` command running); `output` stays null until it ends. */
   partial?: string | undefined;
+  /** IDX-1886: the result's kept fields (see `KEPT_RESULTS` in the Claude adapter). */
+  data?: unknown;
 }
 /** The SendUserFile calls of a work row that finished (a failed or still running call sent nothing yet). */
 export function sentCalls(entries: readonly WorkEntry[]): ToolCall[] {
@@ -120,7 +122,7 @@ function workEntries(parts: readonly { part: Part; ts?: number }[], skip: (p: Pa
       const c = calls.get(part.id);
       // ticket 1656: the output so far of a command that is still running: kept as `partial`, the step stays open.
       if (part.streaming === true) { if (c && c.output === null) c.partial = part.output; continue; }
-      if (c) { c.output = stringify(part.output); c.isError = part.isError; if (part.images !== undefined && part.images.length > 0) c.images = part.images; if (ts !== undefined) c.endedAt = ts; }
+      if (c) { c.output = stringify(part.output); c.isError = part.isError; if (part.data !== undefined) c.data = part.data; if (part.images !== undefined && part.images.length > 0) c.images = part.images; if (ts !== undefined) c.endedAt = ts; }
       if (ts !== undefined) lastResultAt = Math.max(lastResultAt, ts);
     } else if (part.type === 'thinking') {
       if (!part.text.trim()) continue;
@@ -220,7 +222,7 @@ function foldTurn(turn: Turn, live: boolean, side: Side, working: boolean, summa
         if (p.type !== 'tool_use' || !isAgentCall(p, side)) continue;
         const r = results.get(p.id);
         const task = side.tasks.get(p.id) ?? null;
-        const call: ToolCall = { id: p.id, name: p.name, input: p.input, output: r ? stringify(r.output) : null, isError: r?.isError ?? false, ...(ts !== undefined ? { startedAt: ts } : {}) };
+        const call: ToolCall = { id: p.id, name: p.name, input: p.input, output: r ? stringify(r.output) : null, isError: r?.isError ?? false, ...(r && 'data' in r && r.data !== undefined ? { data: r.data } : {}), ...(ts !== undefined ? { startedAt: ts } : {}) };
         const steps = workEntries((side.children.get(p.id) ?? []).flatMap((m) => m.parts.map((part) => ({ part, ts: m.ts }))));
         const running = task ? task.status === 'running' : live && r === undefined;
         items.push({ kind: 'agent', id: `agent-${p.id}`, call, task, steps, live: running });
@@ -1041,7 +1043,7 @@ interface ContextRead { ctx: ContextPart | null; updating: boolean }
 const contextHit = new WeakMap<Message, { len: number; prev: Message | undefined; last: Message; read: ContextRead }>();
 const usableContext = (p: Part): p is ContextPart => p.type === 'context' && Number.isFinite(p.usedTokens) && Number.isFinite(p.maxTokens) && Number.isFinite(p.percentage);
 // ticket 1608: a fresh start of a coordinator chat ends the old conversation's window just as a compaction does: the old reading is dropped until the agent reports again.
-const isCompactNotice = (p: Part): boolean => p.type === 'notice' && (p.kind === 'compact' || p.fresh !== undefined);
+const isCompactNotice = (p: Part): boolean => p.type === 'notice' && (p.kind === 'compact' || p.fresh !== undefined || p.cleared === true);
 const hasContext = (m: Message | undefined): boolean => !!m && m.parts.some((p) => usableContext(p) || isCompactNotice(p));
 
 /**

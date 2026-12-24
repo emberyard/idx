@@ -1,4 +1,5 @@
 import { useCallback } from 'react';
+import { askAside } from '../aside/ask';
 import { preload } from '../host/preload';
 import { useRewind } from '../rewind/rewindStore';
 import { useActions, useClient, useIdxStore } from '../store/context';
@@ -54,6 +55,15 @@ export function useChatActionOps(handoff: Pick<ReturnType<typeof useOpenInTermin
         void (async () => {
           if (selectActiveSessionId(store.getState()) !== sessionId) await actions.openChat(s.projectId, sessionId);
           useSwitcher.getState().open(switcherScope(sessionId, s.projectId), 'search', null, true);
+        })();
+      },
+      // ticket 1887: the card opens above the chat's own message box, so the chat comes to the front first.
+      sideQuestion: () => {
+        const s = session();
+        if (!s) return;
+        void (async () => {
+          if (store.getState().view !== 'chat' || selectActiveSessionId(store.getState()) !== sessionId) await actions.openChat(s.projectId, sessionId);
+          askAside(client, store.getState(), sessionId);
         })();
       },
       retry: (promptId) => void sa.retryPrompt(sessionId, promptId),

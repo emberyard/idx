@@ -58,6 +58,11 @@ export interface QueryRuntimeExtras {
    * `get_usage`): plan rate-limit windows without any turn. Optional and `unknown`-typed, so a build that renames or drops it degrades to "Could not check".
    */
   usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET?: ((opts?: { skipBehaviors?: boolean }) => Promise<unknown>) | undefined;
+  /**
+   * ticket 1887: control request `side_question` (what `/btw` sends). In 0.3.348 `sdk.mjs`, not in `sdk.d.ts`; measured against CLI
+   * 2.1.355 (config-side-question.ts). Answers without a turn and without writing to the transcript.
+   */
+  askSideQuestion?: ((question: string, opts?: { history?: { question: string; response: string }[]; signal?: AbortSignal }) => Promise<{ response: string; synthetic: boolean } | null>) | undefined;
   enableRemoteControl?: ((enabled: boolean, name?: string) => Promise<{ session_url?: unknown } | null | undefined>) | undefined;
 }
 

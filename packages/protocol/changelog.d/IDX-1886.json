@@ -1,0 +1,10 @@
+{
+  "headline": "Fewer false marks: the app reads Claude's own signals instead of its sentences",
+  "improved": [
+    "A long command no longer reads as silent: Claude's heartbeat counts as a sign of life.",
+    "A helper whose request is being retried says so on its own line.",
+    "After /clear the chat shows a divider and the context figure starts again.",
+    "If the disk or quota is full and Claude could not save, the chat says so.",
+    "A reply that only quotes a usage-limit sentence is no longer marked as a limit."
+  ]
+}

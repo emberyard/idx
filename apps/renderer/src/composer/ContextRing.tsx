@@ -24,6 +24,8 @@ export function contextFacts(messages: readonly Message[], compacting: boolean):
   for (const m of messages) {
     for (const p of m.parts) {
       if (p.type === 'image' && m.role === 'user') images += 1;
+      // IDX-1886: after a clear there is nothing left to have compacted, and no earlier picture is held.
+      if (p.type === 'notice' && p.cleared) { compact = null; images = 0; }
       if (p.type === 'notice' && p.kind === 'compact') compact = { pre: p.preTokens, post: p.postTokens };
     }
   }
