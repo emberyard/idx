@@ -327,13 +327,13 @@ describe('actions', () => {
   it('IDX-456: Projects in a main window is the Projects page (nothing in front, tabs kept); All projects and All quick chats route there', async () => {
     const { store, actions } = setup(null);
     actions.openProjects();
-    expect(store.getState()).toMatchObject({ activeProjectId: null, view: 'projects', projectsTab: 'projects', windowProjectIds: ['p1'] });
+    expect(store.getState()).toMatchObject({ activeProjectId: null, view: 'projects', windowProjectIds: ['p1'] });
     await actions.newChat();
     expect(store.getState().view).toBe('chat');
     actions.openBrowser({ kind: 'chats', projectId: null });
     expect(store.getState()).toMatchObject({ view: 'projects', projectsLegacyTab: 'noProject' });
     actions.openBrowser({ kind: 'projects' });
-    expect(store.getState()).toMatchObject({ view: 'projects', projectsTab: 'projects' });
+    expect(store.getState()).toMatchObject({ view: 'projects' });
     actions.openBrowser({ kind: 'chats', projectId: 'p1' });
     expect(store.getState()).toMatchObject({ view: 'chats', chatsFor: 'p1' });
   });
@@ -790,7 +790,7 @@ describe('session quick actions', () => {
       expect(t?.secondaryAction?.label).toBe('Archive');
       t?.secondaryAction?.onClick();
       await vi.advanceTimersByTimeAsync(0);
-      expect(store.getState().view).toBe('archive');
+      expect(store.getState()).toMatchObject({ view: 'chats', chatsStartFilter: 'archived' });
       expect(host.calls).toEqual([{ method: 'session.archive', params: { sessionId: 's1' } }]);
       expect(store.getState().archiveRev).toBeGreaterThan(0);
     } finally {

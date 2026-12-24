@@ -648,10 +648,10 @@ export const CHAT_TITLE = {
 export const DATA_PAGE = {
   copy: {
     sections: { backups: 'Backups', archive: 'Archive rules', search: 'Search', recorded: 'Recorded activity', imports: 'Import', storage: 'Storage', removal: 'Remove all data', retention: 'Backup retention' },
-    archiveMore: 'Archived chats, projects and sandboxes are listed in Projects ▸ Archived, where you can restore them.',
+    archiveMore: 'Restore chats in All chats ▸ Archived, projects and sandboxes at the foot of Projects.',
     sandboxHelp: 'Archived at startup, never deleted. Pinned sandboxes stay.',
     tidyHelp: 'Blank chats idle for 10 minutes are archived. You can restore them.',
-    tidyMore: 'They show in Projects ▸ Archived as "auto-archived: empty chat". You can restore them.',
+    tidyMore: 'They show in All chats ▸ Archived as "auto-archived: empty chat". You can restore them.',
     backupsFolder: 'Open backups folder',
     chatsStay: 'Messages are never deleted. A large old tool result may be shortened after a backup. The newest tool result in each chat stays whole.',
     usageDeleteLabel: 'Delete usage ledger',
@@ -3502,7 +3502,7 @@ type ChatActionRow = { readonly label: string; readonly shortcut?: string; reado
  */
 export const MENU_DANGER = {
   bypass: bypassAsksSentence(BYPASS_HELD.defaultHeld),
-  archive: 'Leaves the sidebar. Undo: Archive page, Restore',
+  archive: 'Leaves the sidebar. Undo: All chats, Restore',
   rewind: 'Goes back to an earlier point. Restored files are not un-restored',
   retry: 'Asks the last prompt again. Files it changes stay changed',
   stop: 'Ends its process and frees memory. Stays in the list; sending resumes it',
@@ -4850,10 +4850,12 @@ export const RENDERER = {
 /** IDX-456: the Projects page and the New chat page. The page is "Projects"; "Home" no longer exists. */
 export const PROJECTS_PAGE = {
   title: 'Projects',
-  tabs: { projects: 'Active', archived: 'Archived' },
+  /** ticket 1946: archived projects and sandboxes, folded at the foot of the page. */
+  archivedFold: (n: number): string => `Archived projects \u00b7 ${n.toLocaleString('en-US')}`,
+  archivedNote: 'Hidden, not deleted. Restore puts one back where it was.',
+  restore: 'Restore',
   /** IDX-1165: the sort control, the table columns that are new, and the Add project dialog. */
   sorts: [{ id: 'recent', label: 'Recent' }, { id: 'name', label: 'Name' }, { id: 'status', label: 'Needs you' }] as const,
-  tablist: 'Projects page',
   newSandboxLabel: 'New sandbox',
   addProject: 'Add project',
   addProjectHint: 'Pick a folder, or choose one found on this Mac',
@@ -5270,7 +5272,7 @@ export const CHAT_LIST = {
  */
 export const ALL_CHATS = {
   /** ticket 1580: the page's filters. */
-  filters: ['all', 'app', 'outside', 'pinned'] as const,
+  filters: ['all', 'pinned', 'archived', 'outside'] as const,
   /**
    * IDX-1264 Settled: a chat settles by itself when it is finished and quiet: nothing running, nothing waiting on you, no reply you have not read, not
    * pinned, flagged, snoozed or in front, and idle for `settleIdleMs` (or its own pull request merged and it stayed quiet `settleMergedQuietMs`). It leaves
@@ -5286,6 +5288,8 @@ export const ALL_CHATS = {
   previewMinPx: 1600,
   /** ticket 1790: the list is grouped by when the chat last had activity, newest group first. A chat is in the first group it fits. `weekDays` = days back that still count as this week. */
   groups: ['today', 'yesterday', 'week', 'older'] as const,
+  /** ticket 1946: the archived chats come after every day group. */
+  archivedGroup: 'Archived',
   weekDays: 7,
   /** The last messages the preview pane reads for the highlighted chat, and the wait before it asks (ms) while the arrow keys move. */
   previewMessages: 6,
@@ -5301,10 +5305,30 @@ export const ALL_CHATS = {
   copy: {
     title: 'All chats',
     cut: (n: number): string => `Only the best ${n} matching chats are listed. Add a word.`,
-    archivedMatch: (names: string[], n: number): string => `Also in Archive: ${names.map((t) => `\u201c${t}\u201d`).join(', ')}${n > names.length ? ` and ${n - names.length} more` : ''}.`,
-    openArchive: 'Open Archive',
+    /** ticket 1946: archived chats are listed here, last, and only Restore brings one back. */
+    restore: 'Restore',
+    selectAll: 'Select all',
+    restoreSelected: (n: number): string => `Restore ${n === 1 ? 'selected' : `${n} selected`}`,
+    select: (title: string): string => `Select ${title}`,
+    archivedNote: (why: string, when: string): string => `${why.charAt(0).toUpperCase()}${why.slice(1)} \u00b7 ${when}`,
+    archivedScope: (n: number): string => `${n.toLocaleString('en-US')} archived`,
+    archivedProjects: (n: number): string => (n === 1 ? '1 archived project' : `${n.toLocaleString('en-US')} archived projects`),
+    archivedLoading: 'Reading archived chats\u2026',
+    archivedFailed: 'Archived chats didn\u2019t load.',
+    /** The read-only view of an archived chat. */
+    reader: {
+      note: 'Archived. Restore it to continue.',
+      loading: 'Reading the chat\u2026',
+      failed: 'This chat didn\u2019t load.',
+      retry: 'Try again',
+      empty: 'No messages in this chat.',
+      earlier: 'Show earlier messages',
+      you: 'You',
+      ran: 'You ran',
+      reply: 'Reply',
+    },
     summary: (n: number, waiting: number, working: number): string => [n === 1 ? '1 chat' : `${n.toLocaleString('en-US')} chats`, waiting > 0 ? `${waiting} need you` : '', working > 0 ? `${working} working` : ''].filter(Boolean).join(' \u00b7 '),
-    filters: { all: 'All', app: 'In the app', outside: 'Outside', pinned: 'Pinned' } as Readonly<Record<'all' | 'app' | 'outside' | 'pinned', string>>,
+    filters: { all: 'All', pinned: 'Pinned', archived: 'Archived', outside: 'Outside' } as Readonly<Record<'all' | 'pinned' | 'archived' | 'outside', string>>,
     /** ticket 1580: the table's columns, the two places a chat can start, and the row actions. */
     /** IDX-1711: `project` names where each chat lives (closed projects included), so every project's latest chats read at a glance. */
     columns: { chat: 'Chat', project: 'Project', where: 'Where it started', state: 'State', last: 'Last activity' },
@@ -5361,12 +5385,10 @@ export const ALL_CHATS = {
     messageHit: 'In a message',
     selected: (n: number): string => (n === 1 ? '1 selected' : `${n} selected`),
     selectRow: (title: string): string => `Select ${title}`,
-    selectAll: 'Select all shown',
     clearSelection: 'Clear selection',
     pin: (n: number): string => (n === 1 ? 'Pin' : `Pin ${n}`),
     unpin: (n: number): string => (n === 1 ? 'Unpin' : `Unpin ${n}`),
     archive: (n: number): string => (n === 1 ? 'Archive' : `Archive ${n}`),
-    restore: (n: number): string => (n === 1 ? 'Restore' : `Restore ${n}`),
     confirmArchiveTitle: (n: number): string => `Archive ${n} chats?`,
     confirmArchiveBody: (working: number): string => `They move to Archive, where you can restore them. Nothing is deleted.${working > 0 ? ` ${working === 1 ? '1 of them is' : `${working} of them are`} working and will be left alone.` : ''}`,
     confirmArchiveGo: (n: number): string => (n === 1 ? 'Archive 1 chat' : `Archive ${n} chats`),
@@ -6092,21 +6114,18 @@ export const SIDEBAR_NAV = {
  * strips, Accounts, Diagnostics errors). A list over its cap shows "Show all N"; one over `filterOver` gets a filter box.
  */
 /**
- * IDX-455 (IDX-454 Lane A): the Archive page as one-line sortable table. Column heads and the kind word per entry.
+ * IDX-455 (IDX-454 Lane A): words for archived entries (the kind word and the row menu).
  * IDX-655 (Rahul, 27 Oct): chats are never deleted, only archived. A chat row (in a project or with none) has Restore and
  * nothing else: no ⋯, no Delete…. Delete… stays on project and sandbox rows only.
  */
 export const ARCHIVE_PAGE = {
-  columns: { name: 'Name', kind: 'Kind', project: 'Project', archived: 'Archived', by: 'By' },
   kind: { Projects: 'Project', Sandboxes: 'Sandbox', Chats: 'Chat' },
   menuLabel: (title: string) => `More for ${title}`,
   delete: 'Delete…',
-  intro: 'Archived items are hidden. Chats are never deleted; Restore puts one back where it was.',
   /** IDX-655: a chat whose project was deleted (the chat was kept): where it came from, and what Restore does. */
   deletedProject: (name: string) => `${name} · deleted project`,
-  chatsKept: 'Its chats are kept here in the Archive.',
+  chatsKept: 'Its chats are kept. All chats lists them with the archived ones.',
   restoredWithProject: (name: string) => `Back in ${name}: the project comes back with it.`,
-  settingsIntro: 'Archived projects, sandboxes and chats are hidden. Chats are never deleted. All of them live on the Archive page, where you can search and restore them, or delete a project or sandbox.',
 } as const;
 
 export const LIST_CAPS = {
@@ -10269,7 +10288,7 @@ export const SHORTCUTS = [
   { id: 'session.next', keys: ['mod+alt+down'], label: 'Next chat in the sidebar', scope: 'app', menu: 'go', menuLabel: 'Next Chat', command: 'next-session' },
   // IDX-1183 (UX-62): pin the chat in front (Claude desktop's key); open the Archive; and F6 / ⇧F6 walk the regions (sidebar, chat, message box, panel) as Claude desktop does.
   { id: 'session.pin', keys: ['mod+alt+p'], label: 'Pin or unpin the chat', scope: 'app' },
-  { id: 'archive.go', keys: ['ctrl+mod+a'], label: 'Open the Archive', scope: 'app' },
+  { id: 'archive.go', keys: ['ctrl+mod+a'], label: 'Open archived chats', scope: 'app' },
   { id: 'region.next', keys: ['f6'], label: 'Next area (sidebar, chat, message box, panel)', scope: 'app' },
   { id: 'region.prev', keys: ['shift+f6'], label: 'Previous area', scope: 'app' },
   // ticket 1183 (R2A2, UX-60): the resize handles are not Tab stops (they took focus with no ring, two dead Tabs per cycle), so resizing by keyboard is these keys; a click on a handle still lets the arrow keys nudge it.
@@ -11142,7 +11161,7 @@ export const CHAT_STOP = {
       { label: 'Close the chat (⌘W)', text: 'The view closes and the program stops now, unless the chat is busy (working, waiting for you, running a task, on your phone or in a terminal): then it keeps running and stops by itself once it has been idle. ⌘⇧T opens it again; your next message carries on the same conversation.' },
       { label: 'Close a project tab or a window', text: 'The view goes and the programs of its idle chats stop now, like ⌘W on a chat. A busy chat (working, waiting for you, running a task, on your phone or in a terminal) keeps running and stops by itself once it has been idle (Settings ▸ This Mac: Automatic by default, 5 to 60 minutes by free memory). The conversations stay in the list; your next message resumes them.' },
       { label: 'Stop chat', text: 'Frees the memory now, any time, from the chat menu, its row in the list or ⌘K. A busy chat asks first. The chat stays in the list.' },
-      { label: 'Archive', text: 'Hides the chat and stops its program. Projects ▸ Archived restores it.' },
+      { label: 'Archive', text: 'Hides the chat and stops its program. Restore it in All chats ▸ Archived.' },
       { label: 'Quit', text: 'Stops every program. Everything is still there when you open the app again.' },
     ] as readonly { label: string; text: string }[],
     footer: 'Nothing here deletes a chat. Settings ▸ This Mac lists each running one, with a Stop.',
@@ -11475,8 +11494,6 @@ export const SEARCH = {
   perChatLimit: 500,
   /** ticket 1941: with no index, the message scan of a `perChat` search reads at most this many matching messages. */
   perChatScanRows: 5000,
-  /** ticket 1941: how many archived chats All chats names when the words are found in them. */
-  archivedNamed: 3,
   /** Characters of context kept on each side of the match in a hit's snippet. */
   snippetRadiusChars: 48,
   /** ⌘K waits this long after the last keystroke before asking the host. */
@@ -15244,8 +15261,8 @@ export const DANGER_DIALOGS = {
     deleteTitle: (name: string) => `Delete “${name}”?`,
     removeTitle: (name: string) => `Remove “${name}”?`,
     // IDX-655: chats are never deleted. The project goes; its chats stay in the Archive, and restoring one brings the project back.
-    deleteLost: () => `The sandbox's folder below goes to the Mac's Trash, where you can get it back until you empty it. Its chats are kept in the Archive; restoring one brings the sandbox back with an empty folder.`,
-    removeLost: (path: string) => `The project leaves ${PRODUCT_NAME}. The folder is not touched. Its chats are kept in the Archive; restoring one brings the project back.`,
+    deleteLost: () => `The sandbox's folder below goes to the Mac's Trash, where you can get it back until you empty it. Its chats stay in All chats ▸ Archived. Restoring one brings the sandbox back with an empty folder.`,
+    removeLost: (path: string) => `The project leaves ${PRODUCT_NAME}. The folder is not touched. Its chats stay in All chats ▸ Archived. Restoring one brings the project back.`,
     deleteConfirm: 'Delete',
     removeConfirm: 'Remove',
     folderLabel: 'Folder',
@@ -17273,7 +17290,7 @@ export const MODEL_SWITCHER = {
       leftOut: (n: number) => `${n} earlier ${n === 1 ? 'exchange is' : 'exchanges are'} listed by name, not copied; ${n === 1 ? 'it stays' : 'they stay'} in this chat.`,
       typed: 'What you typed stays in the box. Nothing is sent until you send it.',
       mode: (mode: string, cli: string) => `Starts in ${mode}, the mode ${cli} uses here. Change it after if you want.`,
-      kept: 'The earlier part stays readable here, and the chat it ran in is kept in the Archive.',
+      kept: 'The earlier part stays readable here, and the chat it ran in is archived, not deleted.',
       account: (account: string) => `Account: ${account}.`,
       go: 'Continue there',
       cancel: 'Cancel',
