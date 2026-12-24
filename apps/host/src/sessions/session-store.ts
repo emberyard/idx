@@ -491,13 +491,13 @@ export class SessionStore {
    * Full-text search (audit Later): user/assistant messages whose text parts contain `query` (case-insensitive for
    * ASCII, LIKE wildcards literal), in sessions and projects that are not archived, newest first, one hit per message.
    */
-  searchMessages(query: string, opts: { limit: number; radius: number }): SessionSearchHit[] {
+  searchMessages(query: string, opts: { limit: number; radius: number; sessionId?: string | undefined }): SessionSearchHit[] {
     const pattern = `%${query.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
     const rows = this.stmt(`SELECT m.id, m.session_id, m.role, m.ts, m.parts, s.project_id, s.kind FROM messages m
       JOIN sessions s ON s.id = m.session_id JOIN projects p ON p.id = s.project_id
-      WHERE s.archived = 0 AND p.archived = 0 AND m.role IN ('user', 'assistant') AND m.parent_tool_use_id IS NULL
+      WHERE ${opts.sessionId === undefined ? 's.archived = 0 AND p.archived = 0' : 'm.session_id = @sid'} AND m.role IN ('user', 'assistant') AND m.parent_tool_use_id IS NULL
         AND EXISTS (SELECT 1 FROM json_each(m.parts) j WHERE j.value ->> '$.type' = 'text' AND j.value ->> '$.text' LIKE @pattern ESCAPE '\\')
-      ORDER BY m.ts DESC, m.rowid DESC LIMIT @limit`).all({ pattern, limit: opts.limit }) as Array<Omit<MessageRow, 'checkpoint_id'> & { project_id: string; kind: SessionKind }>;
+      ORDER BY m.ts DESC, m.rowid DESC LIMIT @limit`).all({ pattern, limit: opts.limit, ...(opts.sessionId === undefined ? {} : { sid: opts.sessionId }) }) as Array<Omit<MessageRow, 'checkpoint_id'> & { project_id: string; kind: SessionKind }>;
     const needle = query.toLowerCase();
     return rows.flatMap((r) => {
       for (const part of validParts(r.parts)) { // IDX-550: a message with unreadable parts is skipped, not a failed search
@@ -520,9 +520,18 @@ export class SessionStore {
    * reminders) and empty rows are not prompts. `scanRows` bounds the work on a huge project.
    */
   promptHistory(projectId: string, limit: number): string[] {
-    const rows = this.stmt(`SELECT m.parts FROM messages m JOIN sessions s ON s.id = m.session_id
-      WHERE s.project_id = @projectId AND ((m.role = 'user' AND m.parent_tool_use_id IS NULL) OR m.id LIKE 'shell:%')
-      ORDER BY m.ts DESC, m.rowid DESC LIMIT @scan`).all({ projectId, scan: PROMPT_HISTORY.scanRows }) as Array<{ parts: string }>;
+    // ticket 1936: asked on every chat switch and sorts the whole project, so it is read once; later asks look only at rows added since.
+    const top = this.topRow();
+    const kept = this.prompts.get(projectId);
+    const have = kept && kept.limit === limit ? kept : undefined;
+    if (have && have.upTo >= top) return have.list;
+    const what = `s.project_id = @projectId AND ((m.role = 'user' AND m.parent_tool_use_id IS NULL) OR m.id LIKE 'shell:%')`;
+    const rows = (have
+      // CROSS JOIN: walk the new rows by rowid, never the project's whole history.
+      ? this.stmt(`SELECT m.parts FROM messages m CROSS JOIN sessions s ON s.id = m.session_id
+          WHERE m.rowid > @upTo AND ${what} ORDER BY m.ts DESC, m.rowid DESC LIMIT @scan`).all({ projectId, scan: PROMPT_HISTORY.scanRows, upTo: have.upTo })
+      : this.stmt(`SELECT m.parts FROM messages m JOIN sessions s ON s.id = m.session_id
+          WHERE ${what} ORDER BY m.ts DESC, m.rowid DESC LIMIT @scan`).all({ projectId, scan: PROMPT_HISTORY.scanRows })) as Array<{ parts: string }>;
     const seen = new Set<string>();
     const out: string[] = [];
     for (const r of rows) {
@@ -535,7 +544,9 @@ export class SessionStore {
       out.push(text);
       if (out.length >= limit) break;
     }
-    return out;
+    const list = have ? [...out, ...have.list.filter((t) => !seen.has(t))].slice(0, limit) : out;
+    this.prompts.set(projectId, { upTo: top, limit, list });
+    return list;
   }
 
   /** Prepared statements are compiled once per SQL text (better-sqlite3 statements are reusable). */
@@ -717,6 +728,13 @@ export class SessionStore {
     return after.ts - ts < ts - before.ts ? after.id : before.id;
   }
 
+  /** ticket 1936: the chat's own user rows, oldest first: turn numbers without parsing every row of a long chat (and right past 20,000 rows). */
+  userRows(sessionId: string): Message[] {
+    const rows = this.stmt(`SELECT id, session_id, role, parts, ts, checkpoint_id, parent_tool_use_id, delivered FROM messages
+      WHERE session_id = ? AND role = 'user' AND parent_tool_use_id IS NULL ORDER BY ts ASC, rowid ASC`).all(sessionId) as MessageRow[];
+    return rows.map(toMessage);
+  }
+
   /** IDX-1166: the chat's messages that carry a `files_changed` part (the turn summaries the review reads), oldest first. */
   filesChangedMessages(sessionId: string): Message[] {
     const rows = this.db.prepare(`SELECT * FROM messages WHERE session_id = ? AND role = 'system' AND parts LIKE '%"type":"files_changed"%' ORDER BY ts ASC, rowid ASC`).all(sessionId) as MessageRow[];
@@ -893,6 +911,7 @@ export class SessionStore {
    * version was thrown away on every new row, so a busy chat of 95,000 messages was read again and again and froze the engine for seconds.
    */
   private readonly busyScans = new Map<string, BusyScan>();
+  private readonly prompts = new Map<string, { upTo: number; limit: number; list: string[] }>();
 
   private busyScanOf(sessionId: string): BusyScan {
     const top = this.topRow();

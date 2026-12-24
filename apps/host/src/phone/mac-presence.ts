@@ -43,6 +43,12 @@ export class MacPresence {
     return !l.sample.locked && !l.sample.asleep && l.sample.idleMs + age < Q.idleMs;
   }
 
+  /** ticket 1936: the person used this Mac (keyboard or pointer) after `ts`, by the newest sample. */
+  usedSince(ts: number): boolean {
+    const l = this.last;
+    return l !== null && !l.sample.locked && !l.sample.asleep && l.at - l.sample.idleMs > ts;
+  }
+
   /** IDX-957: the IDX window is in front right now (a fresh sample says so). Emails about chats stay quiet then. */
   appFocused(): boolean {
     const l = this.last;

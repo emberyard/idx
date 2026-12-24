@@ -1,6 +1,6 @@
 import { act, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { DEVICES, PHONE_REMOTE } from '#config';
+import { DEVICES, PHONE_REMOTE, SETTINGS_NAV } from '#config';
 import type { PhoneDevice, PhoneRemoteStatus } from '@idx/protocol/schemas';
 import { createFakeHost } from '../test/fakeHost';
 import { renderWithIdx } from '../test/render';
@@ -86,7 +86,7 @@ describe('Settings ▸ Phone: devices', () => {
   it('keeps the phone settings in one closed fold below; a search that lands inside it opens it', async () => {
     const client = createFakeHost({ 'phone.status': () => status() });
     renderWithIdx(ui, { ...phone, client });
-    const more = await screen.findByRole('button', { name: DEVICES.more });
+    const more = await screen.findByRole('button', { name: SETTINGS_NAV.copy.moreSettings });
     expect(more).toHaveAttribute('aria-expanded', 'false');
     expect(screen.queryByTestId('phone-turn-off')).toBeNull();
     act(() => { useSettingReveal.getState().showRoute('phone', { section: 'Run without asking' }); });

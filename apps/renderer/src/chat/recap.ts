@@ -134,6 +134,8 @@ export function handoffMessage(facts: ChatRecap, chat: { id: string; title: stri
     out.push(H.files(shown, f.files.count - shown.length));
   }
   if (v.started) out.push('', `${H.started}:`, quote(v.started));
+  if (f.compactSummary) out.push('', `${H.summary}:`, quote(f.compactSummary));
+  if (f.notes?.length) out.push('', `${H.notes}:`, ...f.notes.map((n) => `- ${n}`));
   const lastAsks = asks(f.lastAsks).slice(-RECAP.handoffTurns);
   if (lastAsks.length > 0 || f.lastReply) {
     out.push('', `${H.turnsHeading}:`);

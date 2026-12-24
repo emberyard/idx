@@ -2,7 +2,7 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeF
 import { dirname } from 'node:path';
 import { APPROVALS, DATA_PERMISSIONS, type ApprovalLevel } from '@idx/protocol/config';
 import { type Judgement, approvalForCommand, judgeTool, summarizeTool, worseLevel } from '@idx/protocol/approvals';
-import { bypassVerdict, type BypassNotice, type BypassVerdict } from '@idx/protocol/bypass-policy';
+import { bypassVerdict, heldSteps, type BypassContext, type BypassNotice, type BypassVerdict } from '@idx/protocol/bypass-policy';
 import { BYPASS_HELD, heldKeyLabel } from '@idx/protocol/config-bypass';
 import { REVIEW } from '@idx/protocol/config-review';
 import { APPROVAL_CARD } from '@idx/protocol/config-approval-card';
@@ -180,10 +180,14 @@ export class ApprovalService {
   }
 
   /** IDX-739: the Bypass verdict for a request in this chat (settings applied: the kinds set to Hold and ask, "Always ask for this kind"). */
-  bypassVerdict(tool: string, input: unknown, cwd: string): BypassVerdict {
+  bypassVerdict(tool: string, input: unknown, cwd: string): BypassVerdict { return bypassVerdict(tool, input, this.#bypassContext(cwd)); }
+
+  heldSteps(tool: string, input: unknown, cwd: string): BypassVerdict[] { return heldSteps(tool, input, this.#bypassContext(cwd)); }
+
+  #bypassContext(cwd: string): BypassContext {
     const s = this.d.settings.get();
     // IDX-916: secrets are always looked for; the secret kind's own row decides whether it waits or runs and is reported.
-    return bypassVerdict(tool, input, { cwd, home: this.d.home, resolvePath: this.d.resolvePath, askSecrets: true, alwaysAsk: s.approvalAlwaysAsk ?? [], heldCategories: s.approvalBypassHeld ?? BYPASS_HELD.defaultHeld });
+    return { cwd, home: this.d.home, resolvePath: this.d.resolvePath, askSecrets: true, alwaysAsk: s.approvalAlwaysAsk ?? [], heldCategories: s.approvalBypassHeld ?? BYPASS_HELD.defaultHeld };
   }
 
   /**
@@ -297,7 +301,11 @@ export class ApprovalService {
     const definite = selfWarn !== null && selfWarn.kind !== 'unreadable';
     const selfNotice: BypassNotice | null = definite ? { category: 'system', key: SELF_KILL.ruleId, reason: selfWarn!.reason, ruleId: SELF_KILL.ruleId } : null;
     const selfMark = selfWarn === null ? {} : { selfKillWarned: { warned: definite, ...(definite ? { hits: selfWarn.reason } : {}), ...(selfWarn.pid === undefined ? {} : { pid: selfWarn.pid }) } };
-    const v = this.bypassVerdict(permission.tool, permission.input, info.cwd);
+    let v = this.bypassVerdict(permission.tool, permission.input, info.cwd);
+    // Every held step of the line must be one the person said to stop asking about; the card is about the first that is not.
+    const remembered = (info.projectId === undefined ? undefined : this.d.settings.get().approvalBypassAllowed?.[info.projectId]) ?? [];
+    const unlearned = v.held ? this.heldSteps(permission.tool, permission.input, info.cwd).find((h) => h.key === undefined || !remembered.includes(h.key)) : undefined;
+    if (unlearned !== undefined) v = unlearned;
     const entry = {
       id: permission.id, ts: this.d.now(), sessionId, tool: permission.tool, summary: summarizeTool(permission.tool, permission.input), level: v.level, ruleId: v.ruleId, reason: v.reason,
       ...(info.projectId === undefined ? {} : { projectId: info.projectId }),
@@ -305,8 +313,7 @@ export class ApprovalService {
     if (v.held) {
       // IDX-891: a key is in this list only because the person chose "Always allow" on its card (any kind) or accepted the learn offer (learnable
       // kinds), so the list alone decides; a kind that is never OFFERED for learning still sticks once he explicitly chose Always for that exact key.
-      const learned = v.key !== undefined && info.projectId !== undefined && (this.d.settings.get().approvalBypassAllowed?.[info.projectId] ?? []).includes(v.key);
-      if (!learned) {
+      if (unlearned !== undefined || v.key === undefined || !remembered.includes(v.key)) {
         this.#record({ ...entry, outcome: 'held', bypassKey: v.key, learnable: v.learnable });
         return false;
       }
@@ -446,6 +453,7 @@ export class ApprovalService {
   #cautionDue(sessionId: string, id: string, timeoutSec: number): void {
     const s = this.d.settings.get();
     if (!(s.approvalCautionWhenAway ?? APPROVALS.cautionWhenAway)) return;
+    // The words on screen: only when no window of the app is in focus. An idle Mac with the card in front is not that.
     if (!this.#appFocused()) { this.#fire(sessionId, id, timeoutSec); return; }
     this.#timer(id, APPROVALS.cautionRecheckMs, () => this.#cautionDue(sessionId, id, timeoutSec));
   }
@@ -462,7 +470,9 @@ export class ApprovalService {
     const e = hideSecretsIn(entry); // ticket 1909: memory, the host log and approvals.jsonl
     this.#entries.set(e.id, e);
     if (this.#entries.size > APPROVALS.logMax * 2) {
-      for (const k of [...this.#entries.keys()].slice(0, this.#entries.size - APPROVALS.logMax)) this.#entries.delete(k);
+      // A card still waiting is never dropped: its countdown, its "held" reason and "Always allow" all read this entry.
+      const answered = [...this.#entries].filter(([, x]) => x.outcome !== 'asked' && x.outcome !== 'held');
+      for (const [k] of answered.slice(0, this.#entries.size - APPROVALS.logMax)) this.#entries.delete(k);
     }
     this.d.log(`approval ${e.level}/${e.ruleId} ${e.outcome}: ${e.summary.slice(0, APPROVALS.logLineChars)}`);
     if (this.d.file) {

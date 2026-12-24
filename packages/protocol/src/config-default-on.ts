@@ -46,12 +46,15 @@ export const LAB_HOMES = {
   'phone.keep-awake': 'phone',
   'claude.code-mode': 'general',
   'ui.calm-screen': 'general',
+  'engine.stays': 'general',
+  'chats.side-question': 'general',
+  'ui.work-column': 'general',
 } as const;
 export type LabHomeId = keyof typeof LAB_HOMES;
 export type LabHome = (typeof LAB_HOMES)[LabHomeId];
 
 /** Drawn by their own card, so the placed list does not draw a second switch. */
-export const LAB_ALREADY_DRAWN = ['settings.cli-bridge', 'app.signals'] as const;
+export const LAB_ALREADY_DRAWN = ['settings.cli-bridge', 'app.signals', 'agents.codex'] as const;
 
 export const labHome = (id: string): LabHome | 'labs' => (id in LAB_HOMES ? LAB_HOMES[id as LabHomeId] : 'labs');
 /**

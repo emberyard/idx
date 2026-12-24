@@ -410,7 +410,7 @@ function AddAccountDialog({ open, onOpenChange, initialKind, onAdded, existing }
           {FIELDS[kind].some((f) => f.secret) ? <SecretsNote status={secrets} /> : null}
           <div className="flex justify-end gap-2">
             <Button type="button" variant="secondary" disabled={busy} onClick={close}>Cancel</Button>
-            <Button type="submit" disabled={busy || blocked || clash !== undefined || label.trim() === '' || (useExisting && !folderOk) || (fromMac && !onMac)}>Add</Button>
+            <Button variant="primary" type="submit" disabled={busy || blocked || clash !== undefined || label.trim() === '' || (useExisting && !folderOk) || (fromMac && !onMac)}>Add</Button>
           </div>
         </form>
       </Dialog>
@@ -564,7 +564,7 @@ function AccountRow({ account, status, checking, onCheck, onChanged, onDiagnose,
           </Fold>
           <div className="flex justify-end gap-2">
             <Button variant="secondary" onClick={closeEdit}>Cancel</Button>
-            <Button onClick={() => void save()}>Save</Button>
+            <Button variant="primary" onClick={() => void save()}>Save</Button>
           </div>
         </div>
       </Dialog>
@@ -840,7 +840,7 @@ function DiagnoseDialog({ target, onClose }: { target: { id: string; label: stri
                       <div data-testid="repair-ask" className="mt-2 flex flex-col gap-2 rounded-md bg-muted p-2">
                         <p>{C.repairAsk(f.repair.willDo)}</p>
                         <div className="flex gap-2">
-                          <Button size="sm" onClick={() => { if (target && d.id === target.id) repair(target.id, f.repair!.id); }}>{C.repairConfirm}</Button>
+                          <Button variant="primary" size="sm" onClick={() => { if (target && d.id === target.id) repair(target.id, f.repair!.id); }}>{C.repairConfirm}</Button>
                           <Button size="sm" variant="secondary" onClick={() => setAsking(null)}>{C.repairCancel}</Button>
                         </div>
                       </div>
@@ -859,7 +859,7 @@ function DiagnoseDialog({ target, onClose }: { target: { id: string; label: stri
         <div className="flex justify-end gap-2">
           <Button variant="secondary" disabled={!text} onClick={() => { void navigator.clipboard?.writeText(text ?? '').then(() => toast({ title: 'Copied' }), () => toast({ title: "Couldn't copy", tone: 'error' })); }}>Copy</Button>
           <Button variant="secondary" disabled={report.busy || !target} onClick={() => target && run(target.id)}>Run again</Button>
-          <Button ref={close} onClick={onClose}>Close</Button>
+          <Button variant="primary" ref={close} onClick={onClose}>Close</Button>
         </div>
       </div>
     </Dialog>

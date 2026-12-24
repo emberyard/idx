@@ -12,8 +12,8 @@ import { useActions } from '../../store/context';
 import { DATA_PAGE, PHONE_REMOTE } from '#config';
 
 /**
- * Data (ticket 1165, L1; ticket 1680): in view are Back up now, the record switch, the anonymous counts switch and Remove all data. Archive rules, search,
- * hiding passwords in stored chats, ledger size and deletes, Yantra import, storage, the local-network line and backup retention sit in one closed Advanced fold.
+ * Data: in view are Back up now, the record switch, the anonymous counts switch and Remove all data. Archive rules, search, hiding passwords in stored
+ * chats, ledger size and deletes, Yantra import, storage, the local-network line and backup retention sit behind More settings.
  */
 export function Data() {
   const plan = useDataPlan();
@@ -25,7 +25,7 @@ export function Data() {
       <RecordedActivity />
       <UsageSignals />
       <RemovalSection plan={plan.data} />
-      <AdvancedFold count={13}>
+      <AdvancedFold>
         <ArchiveRules />
         <PlacedLabs home="data" name="Kept chats" />
         <Section name={DATA_PAGE.copy.sections.search}>
