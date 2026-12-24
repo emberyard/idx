@@ -51,6 +51,8 @@ export const KeepAwakeWorkSchema = z.object({ chats: z.number().int().nonnegativ
 
 export const events = {
   'session.event': z.object({ sessionId: Id, event: SessionEvent }),
+  /** ticket 1899: saved messages were changed in place (Hide passwords in stored chats): a window reads the chats it holds again. */
+  'chats.rewritten': z.object({}),
   /** `offset` = absolute stream offset of `data`, so a reattaching window drops what its replay already showed. */
   'terminal.data': z.object({ terminalId: Id, offset: z.number().int().nonnegative(), data: z.string() }),
   /** `closed` = a client called terminal.close (exitCode null): every other window attached to it drops the view. */

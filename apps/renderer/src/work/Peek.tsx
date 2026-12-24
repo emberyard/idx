@@ -2,6 +2,7 @@ import { WORK_COLUMN } from '@idx/protocol/config-work-column';
 import { REFUSAL, RENDERER, STOP_ERROR } from '#config';
 import { type FocusEvent, type PointerEvent, type RefObject, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { parseExpectation } from '@idx/protocol/measured';
+import { isFailureText } from '@idx/protocol/passing-retry';
 import { spokenSummary } from '@idx/protocol/spoken';
 import type { Message } from '../host/rpc';
 import { useNow } from '../lib/useNow';
@@ -17,6 +18,7 @@ import { useOtherModel } from '../chat/otherModel';
 import { ContinueButton, useRetry, useTurn } from '../chat/StopErrorCard';
 import { useAnswerResult, Verdict } from '../chat/VerdictRows';
 import { markGood } from './review';
+import { useHoldColumn } from './standing';
 
 const P = WORK_COLUMN.peek;
 const C = WORK_COLUMN.copy.peek;
@@ -183,7 +185,7 @@ export function runningFacts(list: readonly Message[]): { asked: string; said: s
     if (m.role === 'user' && text) return { asked: text, said, steps, expected };
     if (m.role !== 'assistant') continue;
     steps += m.parts.filter((p) => p.type === 'tool_use').length;
-    if (!text) continue;
+    if (!text || isFailureText(text)) continue;
     if (!said) said = spokenSummary(text) ?? '';
     expected = parseExpectation(text)?.label ?? expected;
   }
@@ -198,6 +200,7 @@ function Reply({ sessionId, title, placeholder, review, peek }: { sessionId: str
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const { hold, close } = peek;
+  useHoldColumn(text.trim() !== ''); // the look hangs on its row: a row that moved away took the words with it
   const type = (v: string): void => { hold.current = v.trim() !== ''; setText(v); };
   const send = (): void => {
     const t = text.trim();

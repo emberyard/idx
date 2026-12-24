@@ -1440,7 +1440,7 @@ export class SessionService {
     stillWanted: (id, error) => {
       const s = this.store.getSession(id);
       return s !== undefined && s.status === 'error' && s.lastError === error && !s.archived && !s.handoff && this.deps.settings?.get().retryPassingErrors !== false
-        && this.agentOffFor(s) === undefined && this.store.pendingPermissions(id).length === 0 && !this.atPlanLimit(id);
+        && this.agentOffFor(s) === null && this.store.pendingPermissions(id).length === 0 && !this.atPlanLimit(id);
     },
     carryOn: async (id) => {
       const messages = this.store.listMessages(id, { limit: LIMIT_CARD.resume.tailRows });

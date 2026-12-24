@@ -1,8 +1,9 @@
 import { aliasKey, aliasVersion, movedText, type ModelSeen, type SeenAlias } from '@idx/protocol/model-alias';
 import { MODEL_ALIAS } from '@idx/protocol/config-model-alias';
-import { useEffect } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { create } from 'zustand';
 import { useClient } from '../store/context';
+import { usePrefs } from '../theme/prefs';
 
 /** ticket 1860: the window's copy of the host's record of which exact model each alias last answered as. */
 const useStore = create<{ seen: ModelSeen }>(() => ({ seen: {} }));
@@ -25,11 +26,28 @@ export function besideAlias(name: string, value: string | null | undefined, reco
 }
 
 /** The picker's lines for aliases that moved, each with the key that marks it as read. */
-export function movedNotices(records: Record<string, SeenAlias> | undefined, accountId: string): Array<{ key: string; text: string }> {
+function movedNotices(records: Record<string, SeenAlias> | undefined, accountId: string): Array<{ key: string; text: string }> {
   return Object.entries(records ?? {}).flatMap(([alias, r]) => {
     const text = r.change ? movedText(alias, r.change.model, r.change.was) : null;
     return text === null ? [] : [{ key: `${accountId}:${alias}:${r.change!.model}`, text }];
   });
+}
+
+/**
+ * What a model picker says once: the aliases that moved on since a picker was last looked at. The lines stay while it is open; closing it marks
+ * them read. `name` stands behind the line where the agent has several accounts.
+ */
+export function useMovedNotices(seen: ModelSeen, accounts: ReadonlyArray<{ id: string; name?: string | undefined }>): Array<{ key: string; text: string }> {
+  const [readBefore] = useState(() => usePrefs.getState().modelNoticesSeen);
+  const notices = accounts.flatMap((a) => movedNotices(seen[a.id], a.id).map((n) => ({ key: n.key, text: a.name ? `${n.text} \u00b7 ${a.name}` : n.text }))).filter((n) => !readBefore.includes(n.key));
+  const keys = useRef<string[]>([]);
+  keys.current = notices.map((n) => n.key);
+  useEffect(() => () => {
+    if (keys.current.length === 0) return;
+    const prefs = usePrefs.getState();
+    prefs.update({ modelNoticesSeen: [...new Set([...prefs.modelNoticesSeen, ...keys.current])].slice(-40) });
+  }, []);
+  return notices;
 }
 
 /** The end line of the turn on which the alias moved; undefined on every other turn. */

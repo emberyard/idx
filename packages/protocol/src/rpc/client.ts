@@ -6,6 +6,8 @@ import { decodeLenient } from './lenient.js';
 import { RpcError, RpcErrorCode, decodeFrame, encodeRequest } from './wire.js';
 
 const OPEN = 1;
+/** IDX-1899: on a `Closed` error: the request was never written to the socket, so the host cannot have acted on it and it is safe to ask again. */
+const UNSENT = { unsent: true } as const;
 
 export interface WebSocketLike {
   readonly readyState: number;
@@ -59,7 +61,7 @@ export function createRpcClient(socket: WebSocketLike, options: RpcClientOptions
       return;
     }
     socket.addEventListener('open', () => resolve());
-    socket.addEventListener('close', () => reject(new RpcError(RpcErrorCode.Closed, 'Connection closed before open')));
+    socket.addEventListener('close', () => reject(new RpcError(RpcErrorCode.Closed, 'Connection closed before open', UNSENT)));
   });
   ready.catch(() => undefined);
 
@@ -132,7 +134,7 @@ export function createRpcClient(socket: WebSocketLike, options: RpcClientOptions
 
   async function call<M extends MethodName>(method: M, params: MethodParams<M>, callOptions: CallOptions = {}): Promise<MethodResult<M>> {
     await ready;
-    if (closed) throw new RpcError(RpcErrorCode.Closed, 'Connection closed');
+    if (closed) throw new RpcError(RpcErrorCode.Closed, 'Connection closed', UNSENT);
     const id = nextId++;
     return new Promise<MethodResult<M>>((resolve, reject) => {
       const timer = setTimeout(() => {

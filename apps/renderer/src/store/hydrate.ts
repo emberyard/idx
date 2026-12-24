@@ -8,7 +8,7 @@ import { startAccountMetaFeed } from '../accounts/meta';
 import { startUiPrefsFeed } from './uiPrefs';
 import { startSafetyFeed } from './safetyPrefs';
 import { startLabsFeed } from './labs';
-import { type Current, registerSource, registerTasks, type SyncTask, watchConnection } from './resync';
+import { type Current, registerSource, registerTasks, runResync, type SyncTask, watchConnection } from './resync';
 import { AGENT_CHOICE_LABEL, AGENT_PRESENCE, CHAT_STOP, HISTORY, RESYNC, SEARCH, SENDING } from '#config';
 import { toast } from '../ui/Toast';
 import { foldMemory } from './foldMemory';
@@ -458,6 +458,8 @@ export async function hydrate(client: HostClient, store: IdxStore): Promise<() =
       if (!acceptTileDelta(ev, here.view, useTilesStore.getState().layout, projectId)) return;
       events.push(ev);
     }),
+    // ticket 1899: saved messages changed in place: every chat held here is read again from its newest page, and none of its older rows stays.
+    client.on('chats.rewritten', () => { unread.set(store, new Map(Object.keys(get().messagesLoad).map((id) => [id, new Set<string>()]))); void runResync(); }),
     client.on('attention.changed', ({ items }) => set({ attention: items })),
     client.on('snooze.changed', ({ items }) => set({ snoozes: snoozeMap(items) })),
     // ticket 1399: programs the chats started on their own (the host scans; windows never do).

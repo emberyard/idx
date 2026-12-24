@@ -155,7 +155,8 @@ export function LinkWithBar({ tip, other, extra, hint, copy, children }: {
         onFocus: () => { if (quiet.current) { quiet.current = false; return; } if (keyboardLast) enter(0); },
         onBlur: (e: FocusEvent) => { if (!inside(e.relatedTarget)) leave(); },
         onKeyDown: (e: KeyboardEvent<HTMLElement>) => { onLinkKey(e); own.onKeyDown?.(e); },
-        onClick: (e: MouseEvent<HTMLElement>) => { setOpen(false); own.onClick?.(e); },
+        // The bar still on its way is dropped too: it came up after the click, over the next line of the text.
+        onClick: (e: MouseEvent<HTMLElement>) => { window.clearTimeout(show.current); setOpen(false); own.onClick?.(e); },
       })}
       <span ref={end} aria-hidden data-link-end className="inline-block h-4 w-0 align-text-bottom" />
       <HoverLayer anchor={end} open={open} layerRef={bar} onLost={() => setOpen(false)} data-link-bar=""

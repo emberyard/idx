@@ -23,7 +23,7 @@ export function setDrawn(group: WorkGroupId, ids: readonly string[]): void {
 /** The group this chat's row stands in on this screen, if it is drawn there (not under "n more", not in a folded group). */
 export const useStandsIn = (sessionId: string | undefined): WorkGroupId | undefined => useStanding((s) => (sessionId === undefined ? undefined : s.at[sessionId]));
 
-const useMoving = create<{ moving: boolean }>(() => ({ moving: false }));
+const useMoving = create<{ moving: boolean; /** Rows in use (`useHoldColumn`). */ held: number }>(() => ({ moving: false, held: 0 }));
 /** Is the pointer moving over the column? True until it rests, presses or leaves, so a row is never exchanged for another on the way to a click. */
 function useColumnPointer(ref: RefObject<HTMLElement | null>): void {
   useEffect(() => {
@@ -47,11 +47,19 @@ function useColumnPointer(ref: RefObject<HTMLElement | null>): void {
     return () => { still(); el.removeEventListener('pointermove', move); el.removeEventListener('pointerdown', still); el.removeEventListener('pointerleave', still); };
   }, [ref]);
 }
-/** The value as it was when the pointer began to move; the latest one as soon as it rests. */
+/** A row with its menu or name field open, or with words typed in its look, keeps every row where it is: a chat that finishes would take what was typed with it. */
+export function useHoldColumn(on: boolean): void {
+  useEffect(() => {
+    if (!on) return undefined;
+    useMoving.setState((s) => ({ held: s.held + 1 }));
+    return () => useMoving.setState((s) => ({ held: s.held - 1 }));
+  }, [on]);
+}
+/** The value as it was when the pointer began to move or a row was held; the latest one as soon as it rests. */
 export function useWhileStill<T>(value: T): T {
-  const moving = useMoving((s) => s.moving);
+  const wait = useMoving((s) => s.moving || s.held > 0);
   const last = useRef(value);
-  if (!moving) last.current = value;
+  if (!wait) last.current = value;
   return last.current;
 }
 

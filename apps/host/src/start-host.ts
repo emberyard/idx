@@ -1557,7 +1557,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   server.handle('db.setBackupKeep', (p) => backups.setKeep(p.keep, p.shortenDays));
   // Ticket 1909: Settings > Data > Hide passwords in stored chats. Nothing here starts by itself.
   hideStored = new HideStored({
-    db, log, approvals: (write) => approvals.hideStored(write),
+    db, log, approvals: (write) => approvals.hideStored(write), rewritten: () => deps.broadcast('chats.rewritten', {}),
     refreshSearch: () => {
       const index = sessions.searchIndex();
       const dropOutside = (): void => { if (index.dropOutsideChunk('outside|', 200) === 200) setTimeout(dropOutside, 20).unref?.(); else index.epoch += 1; };

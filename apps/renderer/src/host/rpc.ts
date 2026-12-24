@@ -773,6 +773,7 @@ export type SessionEvent =
 
 export interface EventMap {
   'session.event': SessionEvent;
+  'chats.rewritten': Record<string, never>;
   'terminal.data': { terminalId: string; offset: number; data: string };
   'terminal.exit': { terminalId: string; exitCode: number | null; signal?: number; closed?: true };
   'terminal.resized': { terminalId: string; cols: number; rows: number };

@@ -22,10 +22,13 @@ export function turnPrompt(messages: readonly Message[]): Message | undefined {
   return messages.findLast((m) => m.role === 'user' && m.parentToolUseId === undefined && m.queued !== true && m.paused === undefined && textOf(m) !== INTERRUPT.continuePrompt);
 }
 
-/** Did the agent run a tool or write text since that message? An "API Error" line is the failure itself, not work. */
+/** The failure itself, as Claude Code writes it into the chat ("API Error: 500 {…}"): not something the agent said. */
+export const isFailureText = (text: string): boolean => /^(API Error|Error:)/i.test(text.trim());
+
+/** Did the agent run a tool or write text since that message? */
 export function turnDidWork(messages: readonly Message[]): boolean {
   const prompt = turnPrompt(messages);
   if (!prompt) return false;
   return messages.slice(messages.indexOf(prompt) + 1).some((m) => m.role === 'assistant' && m.parentToolUseId === undefined
-    && m.parts.some((p) => p.type === 'tool_use' || (p.type === 'text' && p.text.trim() !== '' && !/^(API Error|Error:)/i.test(p.text.trim()))));
+    && m.parts.some((p) => p.type === 'tool_use' || (p.type === 'text' && p.text.trim() !== '' && !isFailureText(p.text))));
 }

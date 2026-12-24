@@ -30,7 +30,7 @@ import { useReviewRows } from './useReviewRows';
 import { useWorkingRows } from './useWorkingRows';
 import { markGood, useReview } from './review';
 import { Peek, usePeek } from './Peek';
-import { useDrawn, useWhileStill, type WorkGroupId } from './standing';
+import { useDrawn, useHoldColumn, useWhileStill, type WorkGroupId } from './standing';
 
 const W = WORK_COLUMN;
 const C = W.copy;
@@ -92,6 +92,7 @@ function WorkRow({ session, look, act, size = 'md', selected, title, hover, spok
   const [menuOpen, setMenuOpen] = useState(false);
   const [renaming, setRenaming] = useState(false);
   const dots = useRef<HTMLButtonElement | null>(null);
+  useHoldColumn(menuOpen || renaming);
   return (
     <li data-work-row={session.id} data-settle={session.id} className="relative" {...(menuOpen || renaming ? {} : look)}>
       <PeekAnchor />

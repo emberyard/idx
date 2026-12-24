@@ -10,6 +10,9 @@ import { createRpcClient, RpcErrorCode, type RpcClient, type WebSocketLike } fro
 export const isConnectionClosed = (e: unknown): boolean =>
   typeof e === 'object' && e !== null && (e as { code?: unknown }).code === RpcErrorCode.Closed;
 
+/** ticket 1899: ... and the request never left this window, so asking again cannot do it twice. */
+export const isUnsent = (e: unknown): boolean => isConnectionClosed(e) && (e as { data?: { unsent?: unknown } | null }).data?.unsent === true;
+
 /** ticket 46: the host found no usable `claude` CLI (start, quick start or send). The UI offers install / set path. */
 export const isClaudeNotFound = (e: unknown): boolean =>
   typeof e === 'object' && e !== null && (e as { code?: unknown }).code === RpcErrorCode.ClaudeNotFound;

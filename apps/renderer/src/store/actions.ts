@@ -17,7 +17,7 @@ import type { ChatOptions, EffortId, Message, Permission, Profile, Project, Rewi
 import { withModels } from '../composer/switcher/carry';
 import type { AttachmentRef, HostClient, RpcMap, OutsideChat, OutsideCli, PanelTab, PermissionAnswerExtra, PermissionDecision, PermissionMode, PhoneState, SendDelivery, TerminalChat } from '../host/rpc';
 import { type DockedView, preload, type ViewSpec } from '../host/preload';
-import { claudeNotFoundDetail, cliNotFound, isConnectionClosed } from '../host/client';
+import { claudeNotFoundDetail, cliNotFound, isConnectionClosed, isUnsent } from '../host/client';
 import { plural } from '../lib/format';
 import { uid } from '../lib/uid';
 import { REMOTE_HOST } from '@idx/protocol/config-remote-host';
@@ -507,13 +507,14 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
   };
   /**
    * ticket 1834: an idempotent call that hit a closed socket (the host restarting) waits for the reconnect and goes again once, silently.
-   * Only a second failure reaches the caller (and its toast).
+   * Only a second failure reaches the caller (and its toast). ticket 1899: a call that is not safe to repeat (it makes a chat) passes `isUnsent`:
+   * it goes again only when it never left this window.
    */
-  const callAfterReconnect = async <M extends keyof RpcMap>(method: M, params: RpcMap[M]['params']): Promise<RpcMap[M]['result']> => {
+  const callAfterReconnect = async <M extends keyof RpcMap>(method: M, params: RpcMap[M]['params'], mayRepeat: (e: unknown) => boolean = isConnectionClosed): Promise<RpcMap[M]['result']> => {
     try {
       return await client.call(method, params);
     } catch (e) {
-      if (!isConnectionClosed(e)) throw e;
+      if (!mayRepeat(e)) throw e;
       await new Promise<void>((resolve) => {
         let off: () => void = () => undefined;
         const timer = setTimeout(() => { off(); resolve(); }, RENDERER.reconnect.retryWaitMs);
@@ -874,7 +875,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       // ticket 1587: the draft of a project's Master row: its first send makes the master chat (the host links it before its CLI starts). The same picks apply.
       const session = asMaster
         ? (await client.call('master.ensure', { projectId: createParams.projectId, profileId: createParams.profileId, kind: createParams.kind, permissionMode: createParams.permissionMode, asPicked: true, ...(s.draft.model && !agy ? { model: s.draft.model } : {}), ...('chatOptions' in createParams && createParams.chatOptions ? { chatOptions: createParams.chatOptions as ChatOptions } : {}) })).session
-        : await client.call('session.create', createParams);
+        : await callAfterReconnect('session.create', createParams, isUnsent);
       if (asMaster) set({ masterPending: null });
       openedDrafts.delete(session.projectId);
       const here = opts.background ? false : stillHere(s);
@@ -965,7 +966,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     // ticket 1879: a background start never holds the next draft's Send back.
     if (!background) set({ startingChat: true });
     try {
-      const { project, session } = await client.call('session.quickStart', {
+      const { project, session } = await callAfterReconnect('session.quickStart', {
         permissionMode: draft.mode,
         asPicked: true,
         ...(firstPrompt?.trim() ? { firstPrompt: nameHintOf(namingWords(firstPrompt)) } : {}),
@@ -973,7 +974,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
         ...(draft.profileId && draft.consentFor === draft.profileId ? { meteredConsent: true } : {}),
         ...(draft.model ? { model: draft.model } : {}),
         ...sendableOptions(draft.chatOptions, get().profiles.find((p) => p.id === draft.profileId)?.provider),
-      });
+      }, isUnsent);
       const here = background ? false : stillHere(from);
       set((st) => ({
         projects: { ...st.projects, [project.id]: project },
