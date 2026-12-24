@@ -12,6 +12,8 @@ export const INCIDENTS = {
   kinds: [
     'start-failure', 'terminal-start-timeout', 'host-missed-ping', 'host-restart',
     'renderer-error', 'send-failed', 'host-error',
+    // ticket 1906: a chat's turn that ended in an error (the chat then stands still until someone acts), by its kind.
+    'turn-stopped',
   ] as const,
   /** A code is letters, digits and `._:-` only, at most this long. Anything else is stored as `unknown`. */
   codePattern: /^[A-Za-z0-9][A-Za-z0-9._:-]{0,47}$/,

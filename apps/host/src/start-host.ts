@@ -1915,6 +1915,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   signals.start();
   // IDX-1866: once, rows copied by older forks that still say Running are settled, well after start.
   setTimeout(() => { try { if (db.open) sessions.settleOldCopiedRuns(); } catch (err) { log('settling copied rows failed', err); } }, TASK_ENDS.copiedSettleDelayMs).unref();
+  setTimeout(() => { if (db.open) sessions.sweepOldTasks(); }, TASK_ENDS.sweepDelayMs).unref();
   const eagerCount = options.eagerResume ?? EAGER_RESUME_COUNT;
   // Polish A: CLIs a hard-killed previous host left running are stopped before any chat resumes (one CLI per chat).
   const providerIds = new Set(sessions.list({ includeArchived: true }).flatMap((s) => (s.providerSessionId ? [s.providerSessionId] : [])));

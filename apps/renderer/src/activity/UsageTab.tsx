@@ -131,12 +131,13 @@ export function UsageTab({ filters, set, query, nonce, now, enabled, health }: {
       {enabled === false ? (
         <p className="flex flex-wrap items-center gap-3 type-ui text-muted-foreground" data-testid="activity-ledger-off">{C.recordingOff}<Button size="sm" variant="secondary" loading={turning} onClick={turnOn}>{C.turnOn}</Button></p>
       ) : null}
-      <section aria-label={T.numbers.out} data-testid="activity-numbers" className="grid grid-cols-2 gap-y-4 @2xl:grid-cols-4">
+      {/* ticket 1899: nothing in the period = the one sentence below, not four zeros above it. */}
+      {empty ? null : <section aria-label={T.numbers.out} data-testid="activity-numbers" className="grid grid-cols-2 gap-y-4 @2xl:grid-cols-4">
         <Figure id="out" label={T.numbers.out} value={nums?.out == null ? null : formatTokens(nums.out)} />
         <Figure id="replies" label={T.numbers.replies} value={nums ? nums.replies.toLocaleString('en-US') : null} />
         <Figure id="chats" label={T.numbers.chats} value={nums ? nums.chats.toLocaleString('en-US') : null} />
         <Figure id="cost" label={T.numbers.cost} value={nums?.cost == null ? null : formatUsd(nums.cost)} {...(data ? { note: data.ledger.planReplies > 0 ? T.numbers.costPlan : T.numbers.costList } : {})} />
-      </section>
+      </section>}
       <section aria-label={T.by.label} className="flex min-w-0 flex-col gap-3">
         <div data-testid="activity-group" className="flex flex-wrap items-center gap-3">
           <Segmented label={T.by.label} value={group} onValueChange={(g) => { set({ group: g as ActivityFilters['group'] }); setAll(false); setSort(null); }} options={T.by.options.map((o) => ({ value: o.id, label: o.label }))} />

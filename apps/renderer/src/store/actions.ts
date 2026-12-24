@@ -215,7 +215,7 @@ export interface Actions {
    * ticket 456 Projects (⌘0, ⌘⇧H, the launch page): the full-width table of every project and the chats with no project. Nothing is
    * in front, the strip keeps its tabs. A project's own window has no such page: it opens the project switcher.
    */
-  openProjects(tab?: 'projects' | 'idx' | 'past' | 'archived'): void;
+  openProjects(tab?: 'projects' | 'archived'): void;
   /** ticket 727: Home, like Projects: nothing in front, the tabs stay. */
   openHome(): void;
   /** ticket 697: Back (-1) / Forward (1) through the chats and projects this window opened. False when there is nowhere to go. Never reorders the sidebar. */
@@ -1490,14 +1490,14 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
   };
 
   /** ticket 456: the Projects page in a main window (nothing in front; the tabs stay); a project's own window opens its switcher. */
-  const openProjects = (tab: 'projects' | 'idx' | 'past' | 'archived' | 'noProject' = 'projects') => {
+  const openProjects = (tab: 'projects' | 'archived' = 'projects') => {
     // A popped-out window is one view. The Projects page cannot stay there (the view is put back in front).
     // The project switcher is what the Projects chord does in a project's own window.
     if (get().windowKind === 'view' || focusedProjectId(get())) { set({ paletteOpen: true, paletteScope: 'recent' }); return; }
     set((s) => ({
       activeProjectId: null,
       windowProjectIds: windowPlaces(s.windowProjectIds, s.projects, null),
-      view: 'projects', projectsTab: normalizeProjectsTab(tab), projectsLegacyTab: tab === 'noProject' ? 'noProject' : null, paletteOpen: false,
+      view: 'projects', projectsTab: normalizeProjectsTab(tab), projectsLegacyTab: null, paletteOpen: false,
     }));
   };
 
@@ -1622,9 +1622,8 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     },
     openBrowser(spec) {
       if (!spec) { if (get().view === 'chats') set((s) => ({ view: 'chat', composerFocus: s.composerFocus + 1 })); return; }
-      // ticket 456: the chats with no project are a tab of the Projects page (a project's own window has no such page: the old list).
-      if (spec.kind === 'chats' && spec.projectId === null && !focusedProjectId(get())) { openProjects('noProject'); return; }
-      if (spec.kind === 'chats') { api.openAllChats(spec.projectId); return; }
+      // ticket 1899: every list of chats is the All chats page, on the chats asked for.
+      if (spec.kind === 'chats') { api.openAllChats(spec.projectId, undefined, { noProject: spec.projectId === null && !focusedProjectId(get()) }); return; }
       openProjects();
     },
     openAllChats: (projectId, filter, opts) => set((s) => ({ view: 'chats', chatsFor: projectId ?? null, chatsNoProject: opts?.noProject === true && !projectId, chatsStartFilter: filter ?? null, chatsOpened: s.chatsOpened + 1, paletteOpen: false })),
@@ -2917,6 +2916,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     openSettings(section, opts) {
       const r = resolveSettingsTarget(section ?? get().settingsSection);
       if (r.view === 'activity') { api.openActivity(r.region); return; }
+      if (r.view === 'chats') { api.openAllChats(null, r.filter); return; }
       if (r.view === 'projects') { api.openArchive(opts?.query ? { query: opts.query } : undefined); return; }
       const reveal = opts?.reveal ?? r.reveal;
       if (reveal) useSettingReveal.getState().showRoute(r.section, reveal);

@@ -23,7 +23,7 @@ export function periodWords(f: ActivityFilters, now: number): string {
 }
 
 /** The two days (YYYY-MM-DD) a preset stands for today; All time needs the first record. Null when it cannot be worked out yet. */
-export function presetDays(id: string, now: number, first: string, ledgerFirst = ''): readonly [string, string] | null {
+export function presetDays(id: string, now: number, first: string): readonly [string, string] | null {
   const today = dayString(now);
   const back = (n: number): string => dayString(now - n * DAY_MS);
   switch (id) {
@@ -32,7 +32,6 @@ export function presetDays(id: string, now: number, first: string, ledgerFirst =
     case 'month': return [back(29), today];
     case 'thisMonth': { const d = new Date(now); return [dayString(new Date(d.getFullYear(), d.getMonth(), 1).getTime()), today]; }
     case 'all': return Number.isFinite(parseDay(first)) ? [first, today] : null;
-    case 'lifetime': return Number.isFinite(parseDay(ledgerFirst)) ? [ledgerFirst, today] : null;
     default: return null;
   }
 }
@@ -46,10 +45,10 @@ export function sinceWords(first: string): string {
 }
 
 /** When the typed range is one of the presets exactly, which one; else custom. Used when the person picks days in the calendar that equal a preset. */
-export function presetFor(from: string, to: string, now: number, first: string, ledgerFirst = ''): string {
+export function presetFor(from: string, to: string, now: number, first: string): string {
   for (const p of ACTIVITY_TABS.range.presets) {
     if (p.id === 'custom') continue;
-    const d = presetDays(p.id, now, first, ledgerFirst);
+    const d = presetDays(p.id, now, first);
     if (d && d[0] === from && d[1] === to) return p.id;
   }
   return 'custom';

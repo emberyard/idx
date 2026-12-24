@@ -113,6 +113,16 @@ export function WorkNeeds() {
   );
 }
 
+/** The right end of a row: the project where the sidebar is wide enough for the title to keep its room, then the time. */
+function End({ where, time }: { where: string; time: ReactNode }) {
+  return (
+    <span className="inline-flex min-w-0 items-center justify-end gap-1.5">
+      {where ? <span data-work-where className="hidden max-w-32 truncate type-caption text-sidebar-subtle-foreground @xs:inline">{where}</span> : null}
+      <RowEnd dropEmptyR2 r1={time} />
+    </span>
+  );
+}
+
 /** Where the look at a row (and the answer card) opens: beside the column at the row's own height, never over the rows below it. */
 const PeekAnchor = () => <span aria-hidden data-peek-anchor className="absolute top-0 right-0 h-0 w-px" />;
 
@@ -139,7 +149,7 @@ function ReviewGroup({ peek }: { peek: ReturnType<typeof usePeek> }) {
             <PeekAnchor />
             <Row variant="list" size="md" selected={r.session.id === front} title={name} titleFull={[name, where].filter(Boolean).join(' \u00b7 ')} onClick={() => actions.reviewOpen(r.projectId, r.session.id)}
               controlProps={{ className: rowClass, 'data-roving': 'chat', 'aria-label': C.openReview(name) }}
-              leading={<AgentSlot session={r.session} />} meta={<RowEnd dropEmptyR2 r1={<RestAge at={r.at} now={now} />} />} />
+              leading={<AgentSlot session={r.session} />} meta={<End where={where} time={<RestAge at={r.at} now={now} />} />} />
           </li>
         );
       })}
@@ -159,7 +169,10 @@ function WorkingGroup({ peek }: { peek: ReturnType<typeof usePeek> }) {
   const front = useIdx((s) => (s.view === 'chat' ? selectActiveSessionId(s) : null));
   const now = useNow(RENDERER.ageTickMs);
   const nest = useNestRev();
+  const review = useReviewRows();
   const rows = useMemo(() => {
+    // A chat stands in one group: a finished answer nobody has looked at is To review, even while programs it started still run.
+    const finished = new Set(review.map((r) => r.session.id));
     const waiting = new Set(needs.map((e) => e.sessionId));
     const out = new Map<string, { session: Session; startedAt: number; helpers: number }>();
     for (const r of workingRows({ sessions, projects, pendingArchive, waiting, agents })) {
@@ -169,9 +182,9 @@ function WorkingGroup({ peek }: { peek: ReturnType<typeof usePeek> }) {
       const helpers = (had?.helpers ?? 0) + (lead ? 1 : r.agents.length);
       out.set(session.id, { session, startedAt: had && lead ? had.startedAt : lead ? r.startedAt : Math.min(r.startedAt, had?.startedAt ?? Infinity), helpers });
     }
-    return [...out.values()].filter((r) => !waiting.has(r.session.id));
+    return [...out.values()].filter((r) => !waiting.has(r.session.id) && !finished.has(r.session.id));
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `nest`: which chats are workers is module state (nest.ts)
-  }, [needs, sessions, projects, pendingArchive, agents, nest]);
+  }, [needs, sessions, projects, pendingArchive, agents, nest, review]);
   return (
     <Group id="working" label={C.working} count={rows.length} cap={W.rows.working}>
       {(shown) => rows.slice(0, shown).map((r) => {
@@ -184,7 +197,7 @@ function WorkingGroup({ peek }: { peek: ReturnType<typeof usePeek> }) {
             <Row variant="list" size="md" selected={r.session.id === front} title={name} titleFull={[name, where, step].filter(Boolean).join(' \u00b7 ')}
               onClick={() => { if (front !== r.session.id) hintSwitch('chat'); void actions.openChat(r.session.projectId, r.session.id); }}
               controlProps={{ className: rowClass, 'data-roving': 'chat', 'aria-label': [name, where, C.working, step].filter(Boolean).join(', ') }}
-              leading={<RowMark kind="running" label={C.working} />} meta={<RowEnd dropEmptyR2 r1={<RestAge at={r.startedAt} now={now} />} />} />
+              leading={<RowMark kind="running" label={C.working} />} meta={<End where={where} time={<RestAge at={r.startedAt} now={now} />} />} />
           </li>
         );
       })}
