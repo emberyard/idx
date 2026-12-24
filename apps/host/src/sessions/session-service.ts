@@ -11,6 +11,7 @@ import { failureClassOf } from '@idx/protocol/config-incidents';
 import { redactCliOutput } from '@idx/protocol/observability';
 import { ChatLabeler } from './chat-labeler.js';
 import { promptTaken, MessageRecords } from './message-record.js';
+import { alwaysAllowed, moreThanAnEdit, rememberAlways } from '../approvals/always-memory.js';
 import { SmartTitles } from './smart-title.js';
 import { completeFor, localModels } from './smart-engines.js';
 import { chatMeasure, measuredContext, turnMeasure, type ChatMeasure, type TurnMeasure } from '@idx/protocol/measured';
@@ -317,7 +318,7 @@ export interface SessionServiceDeps extends HostDeps {
   /** IDX-157: idle stop (ms; 0 = never) and the live cap, read at each check (Settings may change the first). */
   readonly lifecycle?: ChatLifecycleSettings | undefined;
   /** ticket 190: smart approvals (judge, timeout, away). Absent in tests that don't check them. */
-  readonly approvals?: (Pick<ApprovalService, 'plan' | 'resolved'> & Partial<Pick<ApprovalService, 'answeredFromSidebar' | 'riskOf' | 'bypassAllows' | 'heldOf' | 'answerOffer' | 'watchAway' | 'ranInBypass' | 'noticesOf' | 'revealCommand' | 'rejudge' | 'selfKillUnsure'>>) | undefined;
+  readonly approvals?: (Pick<ApprovalService, 'plan' | 'resolved'> & Partial<Pick<ApprovalService, 'answeredFromSidebar' | 'riskOf' | 'bypassAllows' | 'heldOf' | 'answerOffer' | 'watchAway' | 'ranInBypass' | 'noticesOf' | 'revealCommand' | 'rejudge' | 'selfKillUnsure' | 'mayRepeat'>>) | undefined;
   /**
    * An answers-only run. `allow` and `refuse` are answered here, before Run without asking.
    * `ask` and null follow the chat's own mode. Absent outside that feature.
@@ -934,6 +935,7 @@ export class SessionService {
       agentGone: (s) => this.agentGoneFor(s),
       ...(deps.agentsKnown ? { agentsKnown: deps.agentsKnown } : {}),
       raiseNeedsYou: (s, line) => { this.deps.attention.raiseRestart(s, line); },
+      limitArmed: (sessionId) => this.deps.limitResume?.list().some((r) => r.sessionId === sessionId && r.state !== 'stopped') === true,
       clearNeedsYou: (sessionId) => { this.deps.attention.clearRestart(sessionId); },
       isGeminiTerminal: (s) => hooklessKind(s.kind) && s.handoff !== undefined && !this.isAntigravity(s), // IDX-468: Grok and Cursor terminals have no Claude hooks either
     });
@@ -999,6 +1001,12 @@ export class SessionService {
     return this.withTurnStart(s);
   }
 
+  /** ticket 1959: the last row before the turn each chat is in began: a self-started turn adds no prompt row to mark its start. */
+  private readonly turnFrom = new Map<string, string | undefined>();
+
+  /** ticket 1959: each chat's count of messages not sent, as the windows were last told. */
+  private readonly unsentTold = new Map<string, number>();
+
   /** IDX-1163: the running turn's start (kept in memory, so a restart never shows a stale one) on a working chat. Every chat sent out goes through here: one without it takes the step and the time off the row that shows it. */
   private withTurnStart(s: Session): Session {
     // Ticket 1750: a named stop rides on the session while it is in error (memory only; a restart leaves the plain error card).
@@ -1006,6 +1014,10 @@ export class SessionService {
     // ticket 1906: after a restart a refusal is read back from the driver's own sentence, so the card still offers another model.
     const stop = s.status === 'error' ? named ?? refusalOf(s.lastError) : undefined;
     if (stop !== undefined) s = { ...s, lastStop: stop };
+    // ticket 1959: messages that did not go show outside their own chat too.
+    const unsent = this.store.outboxUnsent(s.id, this.deps.now() - SENDING.paused.askMs);
+    this.unsentTold.set(s.id, unsent);
+    if (unsent > 0) s = { ...s, unsent };
     if (s.status !== 'working' || at === undefined) return s;
     return { ...s, turnStartedAt: at, ...(activity ? { activity } : {}) };
   }
@@ -1592,9 +1604,10 @@ export class SessionService {
     carryOn: async (id) => {
       const messages = this.store.listMessages(id, { limit: LIMIT_CARD.resume.tailRows });
       const text = lineToSend(this.get(id).kind, messages, toolStillOpen(messages));
-      this.addRow(id, { id: newId(), sessionId: id, role: 'system', ts: this.deps.now(), parts: [{ type: 'notice', kind: 'info', title: PASSING_RETRY.copy.carried }] });
-      // Ahead of what was queued behind the failed turn: that goes when this one ends.
-      await this.sendAhead(id, () => this.sendAgain(id, text));
+      const say = (title: string): void => this.addRow(id, { id: newId(), sessionId: id, role: 'system', ts: this.deps.now(), parts: [{ type: 'notice', kind: 'info', title }] });
+      // Ahead of what was queued behind the failed turn: that goes when this one ends. The row is written once the line has really gone.
+      try { await this.sendAhead(id, () => this.sendAgain(id, text)); } catch (e) { say(PASSING_RETRY.copy.failed); throw e; }
+      say(PASSING_RETRY.copy.carried);
     },
     changed: (items) => { this.deps.broadcast('passingRetry.changed', { items }); this.deps.workChanged?.(); },
     gaveUp: (id) => this.returnHeld(id, SENDING.returned.exited),
@@ -1778,6 +1791,8 @@ export class SessionService {
     }
     const driver = this.requireLive(id);
     this.touch(id);
+    // ticket 1959: the person wrote, so they took over: also in a turn the agent started by itself, where no new turn begins.
+    if (byPerson || input.via === 'phone') { try { this.deps.limitResume?.turnStarted(id); } catch (e) { this.deps.log(`limit resume hook failed: ${(e as Error).message}`); } }
     this.stoppers.delete(id); // a stop asked for before this message can no longer name a row of its turn
     this.lastPrompt.delete(id); // ticket 1865: only a message of this send or later can be the one a refusal left unsent
     this.store.ledgerSet(`${SIGN_IN_UNSENT_KEY}${id}`, undefined);
@@ -2310,9 +2325,12 @@ export class SessionService {
     }
   }
 
-  /** Ticket 1869: a row already shown as sent that the agent never took (the person stopped first): it moves from the chat to the message box. */
-  private returnShown(sessionId: string, m: { id: string; text: string; images: string[] }): void {
-    if (!this.store.returnMessage({ id: m.id, sessionId, text: m.text, images: m.images, delivery: 'queue', heldBy: 'cli', state: 'returned', reason: SENDING.returned.stopped, createdAt: this.deps.now() })) return;
+  /** Tickets 1869 / 1956: a steered message the agent never took (the person stopped first) pauses in the chat, queued or already stored. */
+  private returnShown(sessionId: string, m: { id: string; text: string; images: string[]; maybeRead?: boolean | undefined }): void {
+    if (this.stopping) return; // the app is closing: it stays queued, and the next start decides (carry on, or pause)
+    const reason = m.maybeRead ? SENDING.returned.stoppedUnsure : SENDING.returned.stopped;
+    if (!this.store.returnMessage({ id: m.id, sessionId, text: m.text, images: m.images, delivery: 'queue', heldBy: 'cli', state: 'returned', reason, createdAt: this.deps.now() })
+      && !this.store.outboxReturn(m.id, reason)) return;
     this.giveBack(sessionId, m.id);
   }
 
@@ -2680,6 +2698,8 @@ export class SessionService {
     if (!redirect) this.noteStopper(id, byChat);
     if (!redirect && byChat === undefined) this.deps.finish?.forget(id); // IDX-1883: the person stopped it: nothing "finished" to tell
     if (!redirect) this.passing.stop(id); // IDX-1899
+    // ticket 1959: the person's Stop ends a limit wait too: nothing may send into a chat they stopped.
+    if (!redirect) { try { this.deps.limitResume?.forget(id); } catch (e) { this.deps.log(`limit resume hook failed: ${(e as Error).message}`); } }
     if (!redirect) this.deps.orchestration?.cancelQueued?.(id);
     if (!redirect && session.status === 'working') {
       this.apply(id, { type: 'stopAsked' });
@@ -2858,6 +2878,21 @@ export class SessionService {
     return rows.slice(from).some((m) => m.parts.some((p) => p.type === 'notice' && p.kind === 'limit' && p.limitStatus === 'rejected' && (forAccount === undefined || p.accountId === forAccount)));
   }
 
+  /**
+   * ticket 1959: the agent answered or acted in this turn and nothing in it was refused at a limit. Only the turn's own rows count: an
+   * older refusal says nothing about it. The spoken refusal is read here too, because its notice is not written twice.
+   */
+  private turnWentThrough(sessionId: string): boolean {
+    if (!this.turnFrom.has(sessionId)) return false;
+    const rows = this.store.listMessages(sessionId, { limit: LIMIT_CARD.turnScanRows });
+    const from = this.turnFrom.get(sessionId);
+    const own = rows.slice(rows.findIndex((m) => m.id === from) + 1).filter((m) => m.parentToolUseId === undefined);
+    const claude = this.store.getSession(sessionId)?.kind === 'claude';
+    const refused = own.some((m) => m.parts.some((p) => (p.type === 'notice' && p.kind === 'limit' && p.limitStatus === 'rejected')
+      || (claude && m.role === 'assistant' && p.type === 'text' && detectLimitMessage(p.text, this.deps.now()) !== null)));
+    return !refused && own.some((m) => m.role === 'assistant' || m.role === 'tool');
+  }
+
   private limitAccountPart(sessionId: string): { accountId?: string } {
     const accountId = this.limitAccountOf(sessionId);
     return accountId ? { accountId } : {};
@@ -3027,6 +3062,7 @@ export class SessionService {
       : decision === 'allow'
         ? { decision, ...(extra.answers ? { answers: extra.answers } : {}), ...(extra.mode ? { mode: extra.mode } : {}) }
         : { decision });
+    if (decision === 'always' && this.get(id).kind !== 'claude') rememberAlways(this.store, id, permission);
     if (decision === 'allow' && extra.mode) {
       if (extra.mode === 'bypass' && this.get(id).permissionMode !== 'bypass') this.noteBypassFromPhone(id, extra.via === 'phone' ? extra.phoneName : undefined);
       this.update(id, { permissionMode: extra.mode });
@@ -4992,10 +5028,13 @@ export class SessionService {
     const busy = this.busyReason(id);
     if (busy && !opts.force) return { stopped: false, reason: busy };
     const working = this.get(id).status === 'working';
+    // lifecycle-8: a turn the agent started by itself keeps the limit wait; the person's Stop of that turn ends it.
+    if (opts.force && working) this.deps.limitResume?.turnStarted(id);
     const onCard = opts.byChat !== undefined && this.waitsOnCard(id);
     await this.quietStop(id, opts.force ? 'stopped from Diagnostics' : 'chat closed');
     // A message sent while the old CLI was ending started a new one: that one's state stands.
-    if ((working || onCard) && !this.live.has(id)) this.apply(id, { type: 'chatClosed' });
+    // ticket 1959: a stopped chat with no card left to answer never stays "Needs you" (a card that is still open keeps it).
+    if ((working || onCard || opts.force) && !this.live.has(id) && (this.get(id).status === 'working' || this.store.pendingPermissions(id).length === 0)) this.apply(id, { type: 'chatClosed' });
     if ((working && opts.byChat !== undefined) || onCard) this.noteStopped(id);
     return { stopped: true };
   }
@@ -5517,12 +5556,16 @@ export class SessionService {
         this.partials.delta(sessionId, d, this.deps.now(), (mid) => this.store.getMessage(mid) !== undefined);
         deltas.push(d);
       }),
-      on('permission', (p) => this.onPermission(sessionId, p, entry.run)),
+      on('permission', (p) => {
+        try { this.onPermission(sessionId, p, entry.run); } catch (err) { this.refuseUnsaved(sessionId, driver, p, err); }
+      }),
       on('messageReturned', (m) => this.returnShown(sessionId, m)),
       on('permissionResolved', (r) => this.onPermissionResolved(sessionId, r.id, r.resolvedAs)),
       on('status', (st) => {
         this.touch(sessionId);
         const was = this.store.getSession(sessionId)?.status;
+        const selfStarted = this.facts(sessionId).origin === undefined;
+        if (st.status === 'working' && was !== 'working' && was !== 'needs_you') this.turnFrom.set(sessionId, this.store.listMessages(sessionId, { limit: 1 }).at(-1)?.id);
         if (st.status === 'error') { this.noteAccountRefused(sessionId, entry, st.detail); this.noteSignInRefused(sessionId, st.detail); }
         const { run } = entry;
         this.apply(sessionId,
@@ -5533,6 +5576,15 @@ export class SessionService {
         // IDX-839: a working CLI's own words about a quiet turn ("Still waiting on Gemini. It retries quietly when it is rate-limited") used to
         // stop here (only an error keeps its detail). They reach the chat's live line now, until the CLI's next output.
         if (st.status === 'working' && st.detail !== undefined && st.detail.trim() !== '') this.emit(sessionId, { type: 'activity', activity: { kind: 'note', text: st.detail } });
+        // ticket 1959: a turn that stopped at a limit of its own, or ended with no reply, says so in the chat: it never looks simply done.
+        if (st.status === 'done' && st.detail?.trim() && (was === 'working' || was === 'needs_you')) {
+          this.addRow(sessionId, { id: newId(), sessionId, role: 'system', ts: this.deps.now(), parts: [{ type: 'notice', kind: 'info', title: st.detail, tone: 'warning' }] });
+        }
+        // ticket 1959: a turn the agent started by itself that went through: the account has room, so the limit wait has nothing left to do.
+        const wentThrough = selfStarted && (st.status === 'done' || st.status === 'idle') && (was === 'working' || was === 'needs_you') && this.turnWentThrough(sessionId);
+        if (wentThrough) {
+          try { this.deps.limitResume?.turnStarted(sessionId); } catch (e) { this.deps.log(`limit resume hook failed: ${(e as Error).message}`); }
+        }
         // IDX-1899: looked at before the queued messages go back to the box (a waiting message of the person's means they decide what is next).
         if (st.status === 'error') this.notePassingError(sessionId, st.stop?.kind);
         // Only a turn that ran and ended well starts the count again: a CLI that reports idle while it starts must not.
@@ -5540,7 +5592,7 @@ export class SessionService {
         // IDX-199: the turn is over: what IDX held for an agent that cannot take a message mid-turn goes now; a dead agent gives it back.
         // With a carry-on coming, what IDX itself holds stays queued and goes after it.
         if (st.status === 'error') this.returnQueued(sessionId, SENDING.returned.exited, this.passing.isWaiting(sessionId));
-        else if (st.status !== 'working' && st.status !== 'needs_you' && this.atPlanLimit(sessionId)) void this.pauseForLimit(sessionId).catch((err: unknown) => this.deps.log(`messages of ${sessionId} not paused at the limit`, err));
+        else if (st.status !== 'working' && st.status !== 'needs_you' && !wentThrough && this.atPlanLimit(sessionId)) void this.pauseForLimit(sessionId).catch((err: unknown) => this.deps.log(`messages of ${sessionId} not paused at the limit`, err));
         else if (st.status !== 'working' && st.status !== 'needs_you') void this.dispatchHeld(sessionId);
         // IDX-63: a turn IDX ran is over: remember where the transcript stands (outside changes show as a moved leaf).
         // IDX-625: the turn's end snapshot (every CLI); a wait on a permission is still the same turn.
@@ -5950,6 +6002,18 @@ export class SessionService {
     return idxReadToolOf(tool, CLI_BRIDGE.serverName, spec.idxServer.readTools);
   }
 
+  /** ticket 1959: a request that could not be stored (a full disk) would never get a card: it is refused, in words, so the turn ends. */
+  private refuseUnsaved(sessionId: string, driver: SessionDriver, p: DriverPermission, err: unknown): void {
+    if (this.store.getPermission(p.id)) throw err; // stored: the card is there to answer
+    this.deps.log(`session ${sessionId}: a request was not saved and is refused`, err);
+    this.deps.onWriteFailed?.();
+    // The answer first: on a full disk the row below may not be written either, and the agent must not wait for ever.
+    driver.answerPermission(p.id, p.elicitation === undefined ? { decision: 'deny', message: APPROVALS.copy.unsavedDetail } : { decision: 'elicitation', action: 'cancel' });
+    try {
+      this.addRow(sessionId, { id: newId(), sessionId, role: 'system', ts: this.deps.now(), parts: [{ type: 'notice', kind: 'info', tone: 'error', title: APPROVALS.copy.unsavedTitle, detail: APPROVALS.copy.unsavedDetail }] });
+    } catch (e) { this.deps.log(`session ${sessionId}: the refusal was not written in the chat`, e); }
+  }
+
   private onPermission(sessionId: string, p: DriverPermission, run: number): void {
     const permission: Permission = {
       id: p.id, sessionId, tool: p.tool, input: p.input, suggestions: p.suggestions, ts: this.deps.now(),
@@ -5963,6 +6027,8 @@ export class SessionService {
       ...(p.autoModeUnchecked === true ? { autoModeUnchecked: true } : {}),
       ...(p.worker ? { worker: p.worker } : {}),
     };
+    // ticket 1956: no "Always allow Edit" on a card that deletes or moves. A card held in Run without asking keeps its own held key.
+    if (permission.allowAlways && moreThanAnEdit(permission.tool, permission.input) && this.get(sessionId).permissionMode !== 'bypass') permission.allowAlways = false;
     const earlier = this.store.getPermission(permission.id);
     if (earlier) { this.onPermissionRevised(sessionId, earlier, p); return; }
     if (permission.elicitation === undefined && isWorkerStartTool(permission.tool)) {
@@ -6020,6 +6086,11 @@ export class SessionService {
       void this.answerPermission(sessionId, permission.id, 'allow', extra).catch((err) => this.deps.log(`bypass allow failed for ${sessionId}`, err));
       return;
     }
+    // ticket 1956: what the person said to always allow in this chat is answered Allow once here. No card, no row.
+    if (this.allowedBefore(sessionId, permission)) {
+      void this.answerPermission(sessionId, permission.id, 'allow').catch((err) => this.deps.log(`always-allow answer failed for ${sessionId}`, err));
+      return;
+    }
     // ticket 190: the judge decides whether this waits, counts down or is answered at once; a failure never blocks the card.
     let plan: { autoAllowAt?: number } = {};
     // IDX-234: an MCP elicitation is never judged, timed out or auto-answered: only the person answers it.
@@ -6029,6 +6100,20 @@ export class SessionService {
     this.apply(sessionId, { type: 'permissionAsked', run });
     // IDX-742: a non-critical question or plan may be answered with its recommended option while the person is away (Labs switch); never a form, a tool approval or a held request.
     try { if (permission.elicitation === undefined) this.deps.approvals?.watchAway?.(sessionId, permission); } catch (err) { this.deps.log(`approvals away watch failed for ${sessionId}`, err); }
+  }
+
+  /** ticket 1956. Claude keeps its own rules; a question, plan or form is never answered from memory. Any failure shows the card. */
+  private allowedBefore(sessionId: string, permission: Permission): boolean {
+    if (!permission.allowAlways || permission.isQuestion === true || permission.elicitation !== undefined) return false;
+    try {
+      const session = this.get(sessionId);
+      if (session.kind === 'claude') return false;
+      if (this.deps.approvals?.mayRepeat?.(sessionId, permission.tool, permission.input) === false) return false;
+      return alwaysAllowed(this.store, sessionId, session.kind, this.cwdFor(session), permission);
+    } catch (err) {
+      this.deps.log(`always-allow check failed for ${sessionId}`, err);
+      return false;
+    }
   }
 
   /**
@@ -6965,7 +7050,10 @@ export class SessionService {
           this.passing.cancel(id); // IDX-1899: something is running again: no carry-on on top of it
           this.restart.clear(id); // IDX-422: a turn running again (here or in the terminal) ends the interruption mark.
           // IDX-897: a turn running again ends a wait the person did not start (they took over); the host's own continue is kept.
-          try { this.deps.limitResume?.turnStarted(id); } catch (e) { this.deps.log(`limit resume hook failed: ${(e as Error).message}`); }
+          // ticket 1959: not for a turn the agent started by itself (a finished background task): nobody took over, so the wait stays.
+          if (this.facts(id).origin !== undefined || session.handoff) {
+            try { this.deps.limitResume?.turnStarted(id); } catch (e) { this.deps.log(`limit resume hook failed: ${(e as Error).message}`); }
+          }
           this.turnRanWith.set(id, { model: before.model, chatOptions: before.chatOptions });
           break;
         case 'workChanged': this.deps.workChanged?.(); break;
@@ -6996,7 +7084,15 @@ export class SessionService {
     this.live.get(sessionId)?.deltas.flush();
     const event: SessionEvent = raw.type === 'message' && raw.message.role === 'user' ? { ...raw, message: this.records.stamp([raw.message])[0]! } : raw;
     this.deps.broadcast('session.event', { sessionId, event });
+    if (event.type === 'message_removed' || (event.type === 'message' && event.message.role === 'user')) this.tellUnsent(sessionId);
     if (event.type === 'message' && (this.deps.limitResume || this.deps.limitContinue)) this.noteLimitForResume(sessionId, event.message);
+  }
+
+  /** ticket 1959: a paused message came or went: the chat is sent out again when its count of unsent messages changed. */
+  private tellUnsent(sessionId: string): void {
+    if (this.store.outboxUnsent(sessionId, this.deps.now() - SENDING.paused.askMs) === (this.unsentTold.get(sessionId) ?? 0)) return;
+    const s = this.store.getSession(sessionId);
+    if (s) this.emit(sessionId, { type: 'session', session: this.withTurnStart(s) });
   }
 
   /**

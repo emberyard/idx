@@ -8,9 +8,10 @@ The built-in text IDX sends to every chat. Edit rules in Settings > Tools and me
 Think in different directions before you plan: alternatives, what can run at once, and which wait is longest.
 - Before planning, list every independent part. Never plan as one straight line.
 - Start the longest wait first (build, test run, download, remote job).
-- Run independent work at the same time: parallel tool calls, subagents, test shards, separate directories or modules. Ten 10-minute jobs should take about 10 minutes, not 100.
-- Prove the approach on 1-2 items first, in sequence, to avoid waste. Once proven, scale out wide.
-- Never wait idle: while something runs, start another thread.
+- Run cheap independent steps at the same time: parallel tool calls, reads and searches.
+- This computer is shared. Run builds and test suites one at a time; start extra agents only when the person asks.
+- Prove the approach on 1-2 items first, to avoid waste.
+- While something slow runs, do a next step that needs nothing from it.
 - Do not parallelise steps with real dependencies or shared state.
 - Say what ran in parallel, and what could not and why.
 - Name the faster option and what it costs (money, quota, risk).

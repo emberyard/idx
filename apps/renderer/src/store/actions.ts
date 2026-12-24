@@ -1,3 +1,4 @@
+import { startSignIn } from '../accounts/signin';
 import { draftPartsOf } from '../composer/paste';
 import { stashPush } from '../composer/stash';
 import { useAnswered } from '../inbox/answered';
@@ -1017,6 +1018,12 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
   const runInTerminal = async (file: string, args: readonly string[]): Promise<string | null> =>
     openLaunchTab({ type: 'command', file, args: [...args] });
   const openLaunchTab = async (launch: NonNullable<TerminalTab['launch']>): Promise<string | null> => {
+    // ticket 1958: a popped-out window has no terminal panel, so a tab here would never start. Accounts has its own sign-in terminal.
+    if (get().windowKind === 'view') {
+      if (launch.type === 'account-login') startSignIn(client, { id: launch.accountId }, launch.logout ? 'logout' : 'login');
+      api.openSettings('profiles');
+      return null;
+    }
     // Home has no project to host a terminal: a throwaway sandbox does (a quick chat, archived like any idle one).
     const projectId = get().activeProjectId ?? await sandboxFromHome("Couldn't open a terminal");
     if (!projectId) return null;

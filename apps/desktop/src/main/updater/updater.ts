@@ -170,6 +170,8 @@ export class UpdaterController {
   constructor(private readonly d: UpdaterDeps) {}
 
   getStatus(): UpdateStatus { return this.status; }
+  /** IDX-1958: false while `install` would be ignored. */
+  canInstall(): boolean { return !this.paused && !this.confirming && this.status.phase === 'ready'; }
 
   /** IDX-708: hand the updater to Install previous version (no checks, events ignored) until `resume()`. */
   pause(): void { this.paused = true; this.clearRetryTimer(); }

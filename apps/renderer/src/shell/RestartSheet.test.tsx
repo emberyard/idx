@@ -9,7 +9,7 @@ import { renderWithIdx } from '../test/render';
 import { RestartSheet } from './RestartSheet';
 import { UpdatePill } from './UpdatePill';
 import { UpdateProgress } from './UpdateProgress';
-import { activeChats, armUpdate, requestRestart, resetRestartSheet, sheetState } from './restartSheetState';
+import { activeChats, requestRestart, resetRestartSheet, sheetState } from './restartSheetState';
 
 const S = UPDATE_RESTART_SHEET;
 const row = (id: string, status: string, over: Record<string, unknown> = {}) => ({ id, title: `Chat ${id}`, status, archived: false, ...over }) as unknown as Session;
@@ -125,79 +125,4 @@ describe('IDX-1558: Restart to Update asks in the app, at once', () => {
     expect(p.update.install).toHaveBeenCalledWith({ confirmed: true });
   });
 
-  describe('Update when they finish', () => {
-    it('installs only after the last working chat ends, never before', async () => {
-      vi.useFakeTimers({ shouldAdvanceTime: true });
-      let rows = [row('a', 'working'), row('b', 'needs_you')];
-      const { p } = setup(() => rows);
-      await act(async () => { requestRestart(document.body); });
-      await act(async () => { await vi.advanceTimersByTimeAsync(10); });
-      await act(async () => { armUpdate(); });
-      expect(sheetState()).toMatchObject({ armed: true, stage: 'closed' });
-      await act(async () => { await vi.advanceTimersByTimeAsync(S.armedPollMs * 3); });
-      expect(p.update.install).not.toHaveBeenCalled();
-      rows = [row('b', 'needs_you')]; // one chat ended, one still waits for the person
-      await act(async () => { await vi.advanceTimersByTimeAsync(S.armedPollMs * 2); });
-      expect(p.update.install).not.toHaveBeenCalled();
-      rows = [row('a', 'idle'), row('b', 'idle')];
-      await act(async () => { await vi.advanceTimersByTimeAsync(S.armedPollMs * 2); });
-      expect(p.update.install).toHaveBeenCalledTimes(1);
-      expect(p.update.install).toHaveBeenCalledWith({ confirmed: true });
-      expect(sheetState().armed).toBe(false);
-    });
-
-    it('a host that stops answering keeps it waiting; a new send keeps it waiting too (it is not cancelled, it just does not install)', async () => {
-      vi.useFakeTimers({ shouldAdvanceTime: true });
-      let mode: 'idle' | 'silent' | 'working' = 'silent';
-      const { p } = setup(() => (mode === 'silent' ? new Promise<Session[]>(() => {}) : mode === 'idle' ? [] : [row('a', 'working')]));
-      await act(async () => { requestRestart(document.body); });
-      await act(async () => { await vi.advanceTimersByTimeAsync(QUIT_GUARD.checkTimeoutMs + 50); });
-      await act(async () => { screen.getByRole('button', { name: S.retry }).click(); mode = 'working'; });
-      await act(async () => { await vi.advanceTimersByTimeAsync(10); });
-      await act(async () => { armUpdate(); });
-      mode = 'silent';
-      await act(async () => { await vi.advanceTimersByTimeAsync(QUIT_GUARD.checkTimeoutMs * 3); });
-      expect(p.update.install).not.toHaveBeenCalled();
-      expect(sheetState().armed).toBe(true);
-      mode = 'working'; // the person sent a new message
-      await act(async () => { await vi.advanceTimersByTimeAsync(S.armedRetryMs * 2); });
-      expect(p.update.install).not.toHaveBeenCalled();
-    });
-
-    it('ticket 1926: a dev server in a terminal tab does not hold it for ever; only a chat does', async () => {
-      vi.useFakeTimers({ shouldAdvanceTime: true });
-      const { p, host } = setup(() => []);
-      host.handlers['restart.preview'] = () => ({ chats: [], commands: [{ id: 't1', command: 'node', projectId: 'p1' }] });
-      await act(async () => { armUpdate(); });
-      await act(async () => { await vi.advanceTimersByTimeAsync(S.armedPollMs); });
-      expect(p.update.install).toHaveBeenCalledWith({ confirmed: true });
-    });
-
-    it('Cancel update disarms it, and nothing installs afterwards', async () => {
-      vi.useFakeTimers({ shouldAdvanceTime: true });
-      let rows = [row('a', 'working')];
-      const { p } = setup(() => rows);
-      await act(async () => { requestRestart(document.body); });
-      await act(async () => { await vi.advanceTimersByTimeAsync(10); });
-      await act(async () => { armUpdate(); });
-      const { disarmUpdate } = await import('./restartSheetState');
-      await act(async () => { disarmUpdate(); });
-      rows = [];
-      await act(async () => { await vi.advanceTimersByTimeAsync(S.armedPollMs * 4); });
-      expect(p.update.install).not.toHaveBeenCalled();
-    });
-  });
-
-  it('while armed the card says why it waits and offers Restart now and Cancel; Cancel stops it', async () => {
-    const { p } = setup(() => [row('a', 'working')]);
-    const ui = renderWithIdx(<UpdateProgress />, { state: { sessions: { a: row('a', 'working') } } });
-    await act(async () => { armUpdate(); });
-    const card = await ui.findByTestId('update-progress');
-    expect(card.getAttribute('data-waiting')).toBe('true');
-    expect(within(card).getByTestId('update-ready-reason')).toHaveTextContent('Waiting for 1 chat to finish.');
-    expect(within(card).getByRole('button', { name: UPDATE_READY.restartNow })).toBeTruthy();
-    await userEvent.click(within(card).getByTestId('update-ready-cancel'));
-    expect(sheetState().armed).toBe(false);
-    expect(p.update.install).not.toHaveBeenCalled();
-  });
 });

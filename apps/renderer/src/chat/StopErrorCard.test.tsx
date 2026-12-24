@@ -2,6 +2,7 @@ import { act, fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { REFUSAL, STOP_ERROR, SIGN_IN_STOP, refusalMessage } from '#config';
+import { useSignIn } from '../accounts/signin';
 import { useSwitcher } from '../composer/switcher/ModelSwitcher';
 import { CLAUDE_REPORTED } from '@idx/protocol/config';
 import { SIGN_IN_SWITCH } from '@idx/protocol/config-start-failure';
@@ -189,6 +190,15 @@ describe('ticket 1743: a chat that says it is signed out asks the account before
     await vi.waitFor(() => expect(screen.getByTestId('stop-reason')).toHaveTextContent(SIGN_IN_STOP.copy.signedOut('Dubmate')));
     expect(screen.getByRole('button', { name: new RegExp(`^${STOP_ERROR.retry}$`) })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: SIGN_IN_STOP.copy.signIn }));
+  });
+
+  it('in a popped-out window Sign in opens Accounts and starts the sign-in there (there is no terminal panel)', async () => {
+    const client = createFakeHost(status('not-signed-in'));
+    const { user, store } = renderWithIdx(<TranscriptStopError sessionId="s1" />, { client, state: { ...withAccount('Not logged in · Please run /login'), windowKind: 'view' } });
+    await user.click(await screen.findByRole('button', { name: SIGN_IN_STOP.copy.signIn }));
+    expect(store.getState().view).toBe('settings');
+    expect(store.getState().terminals).toEqual({});
+    expect(Object.values(useSignIn.getState().byAccount)).toMatchObject([{ phase: 'running' }]);
   });
 
   it('a check that fails or times out never says signed out', async () => {

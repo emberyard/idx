@@ -230,19 +230,15 @@ describe('update centre: screens (IDX-1113)', () => {
     expect(p.update.install).not.toHaveBeenCalled();
     // the host finishes: the agents are done, no chat works, the app restarts
     await act(async () => { setCentre({ agents: agents([row({ status: 'updated', installed: '1.20.0' })], { running: false, done: 1, total: 1 }) }); });
-    await waitFor(() => expect(p.update.install).toHaveBeenCalledOnce());
+    await waitFor(() => expect(p.update.arm).toHaveBeenCalledWith(true));
   });
 
-  it('IDX-1597: with a chat working the card says Update ready and why it waits, and restarts only when the chat stops', async () => {
-    const { p, ui } = setup(READY, NO_AGENTS, true);
+  it('IDX-1958: the app step is the wish main holds; the window never installs by itself', async () => {
+    const { p } = setup(READY, NO_AGENTS, true);
     await act(async () => {});
     await act(async () => { setCentre({ phase: 'app-wait', withApp: true }); });
-    expect(await screen.findByTestId('update-ready-title')).toHaveTextContent(UPDATE_READY.title('0.9.2'));
-    expect(screen.getByTestId('update-ready-reason')).toHaveTextContent('Waiting for 1 chat to finish.');
-    expect(screen.queryByText('Updating…')).toBeNull();
+    await waitFor(() => expect(p.update.arm).toHaveBeenCalledWith(true));
     expect(p.update.install).not.toHaveBeenCalled();
-    await act(async () => { ui.store.setState({ sessions: {} }); });
-    await waitFor(() => expect(p.update.install).toHaveBeenCalledOnce());
   });
 
   it('a failed agent says what failed in plain words, with Try again that runs just that agent', async () => {
