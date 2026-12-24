@@ -17,8 +17,9 @@ import { WORK_COLUMN } from '@idx/protocol/config-work-column';
 import type { Attention, Permission, Project } from '@idx/protocol/schemas';
 import { openAnswer } from '../answer';
 import { warmChat } from '../chatLoad';
-import { unpairMac } from '../cache';
+import { pairAgain } from '../cache';
 import { cardTitle, tierOf } from '../chat/Approval';
+import { putBack } from '../chat/attach';
 import { removeOutgoing, retryOutgoing, sendQueue, useWaitsForMac } from '../sender';
 import { allowSentHaptic, denyHaptic, holdStartHaptic } from '../haptic';
 import { asked, attentionMark, laterFromInbox, loadHome, tidyFromInbox } from '../net';
@@ -225,12 +226,14 @@ const NeedRow = memo(function NeedRow({ id, kind, since, summary, why, place, on
   const question = risk === 'question' && p ? (p.elicitation ? ND.form : questionsOf(p.input)[0]?.question ?? ND.question) : null;
   // A terminal chat stopped at a prompt on the Mac: no request is stored for it, so there is nothing to read here or to answer.
   const terminal = !stalled && !p && !!session.handoff?.terminalId && (kind === 'permission' || kind === 'question');
+  // A finished chat whose pull request checks fail: there is nothing to answer, the chat is where it is read.
+  const checks = why === 'checks';
   const what = why === 'send' ? STALL.unsent
-    : terminal ? ND.terminalPrompt : restart ? (restart.held ? RESTART_RESUME.copy.held[restart.held] : RESTART_RESUME.copy.row)
+    : checks ? ND.extra.checks : terminal ? ND.terminalPrompt : restart ? (restart.held ? RESTART_RESUME.copy.held[restart.held] : RESTART_RESUME.copy.row)
       : error ? failReason(summary ?? session.lastError) ?? PHONE_WORDS.state.failed : question ?? (risk === 'plan' ? ND.plan : p ? cardTitle(p) : summary ?? A.waiting);
   const allow = step === 'undo' || step === 'send';
   // Nothing to answer on a sheet: the chat itself is where it is read.
-  const answers = !stalled && !terminal;
+  const answers = !stalled && !terminal && !checks;
   const open = () => { if (answers) openAnswer(id); else openChat(id); };
   const reading = online && !stalled && !p && !terminal && kind === 'permission';
   /** A plain tool request may be denied from the list; a question or a plan is answered on its sheet. */
@@ -256,7 +259,7 @@ const NeedRow = memo(function NeedRow({ id, kind, since, summary, why, place, on
     <Button key={testID} {...(o.primary ? { variant: 'primary' as const } : {})} label={label} disabled={o.off ?? false} onPress={run} testID={testID} style={st.action} accessibilityLabel={o.spoken ?? `${label}: ${title}`} />
   );
   const steps = why === 'send' && unsent ? [
-    act1(`row-discard-${id}`, STALL.discard, () => { removeOutgoing(unsent.clientId); }),
+    act1(`row-discard-${id}`, STALL.discard, () => { const m = removeOutgoing(unsent.clientId); if (m) putBack(id, m); }),
     act1(`row-open-${id}`, STALL.edit, open),
     // The same message under the same id: the Mac answers a repeat with the one it has.
     act1(`row-send-${id}`, STALL.send, () => retryOutgoing(unsent.clientId), { primary: true }),
@@ -420,7 +423,7 @@ export function WorkScreen({ conn }: { conn?: Connection }) {
     await loadHome(conn).catch(() => undefined);
     setRefreshing(false);
   };
-  const pairAgain = () => { if (origin) void unpairMac(origin); };
+  const again = () => { if (origin) void pairAgain(origin); };
 
   const parts = useMemo((): Part[] => {
     const at = (id: string): string | undefined => placeOf(projects, id);
@@ -478,7 +481,7 @@ export function WorkScreen({ conn }: { conn?: Connection }) {
   const top = (
     <>
       <MacLine />
-      {online || state === 'connecting' ? null : <MacCard onRetry={() => void refresh()} onPairAgain={pairAgain} onOpen={() => go({ name: 'settings' })} />}
+      {online || state === 'connecting' ? null : <MacCard onRetry={() => void refresh()} onPairAgain={again} onOpen={() => go({ name: 'settings' })} />}
       {!loaded
         // Away or removed, the Mac card above says so and offers the one next step.
         ? (state === 'offline' || state === 'unpaired' ? null : <Skeleton testID="inbox-loading" rows={4} />)

@@ -1,6 +1,6 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState, type ComponentRef, type RefObject } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import { StyleSheet, View, type TextInput } from 'react-native';
-import { rpcReason, voiceStatusWords, type Connection, type OutgoingMessage, type SendDelivery } from '@idx/phone-core';
+import { rpcReason, voiceStatusWords, type Connection, type SendDelivery } from '@idx/phone-core';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import { PHONE_WORK } from '@idx/protocol/config-phone-work';
 import { joinVoiceText } from '@idx/protocol/config-voice';
@@ -13,7 +13,7 @@ import { useShotFocus } from '../shotFixture';
 import { TYPE, useTheme } from '../theme';
 import { T, type MenuItem } from '../kit';
 import { useBoxFocus } from './boxFocus';
-import { addToDraft, noteBoxTop } from './ChatThread';
+import { noteBoxTop } from './ChatThread';
 import { attachItems, AttachStrip } from './AttachParts';
 import { agentReadsImages, ATTACH, pickers, useHeldPictures } from './attach';
 import { Composer } from './Composer';
@@ -26,18 +26,14 @@ const CN = PHONE_NATIVE.chat;
 const S = PHONE_WORK.copy.send;
 const words = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
-/** What the thread asks of the box: an unsent message goes back into it. */
-export interface ChatBoxApi { putBack: (m: OutgoingMessage) => void }
-
 /**
  * Ticket 1899: the message box of the open chat. It holds the draft, the pictures and the voice note itself, so a letter typed here draws nothing else.
  * Send hands the message to the app's one sender and empties the box in the same frame; the sender puts the pictures on the Mac and says how it went
  * under the bubble. A message it did not take stays here with the reason.
  */
-export const ChatBox = memo(function ChatBox({ id, conn, kind, online, working, error, onError, api }: {
+export const ChatBox = memo(function ChatBox({ id, conn, kind, online, working, error, onError }: {
   id: string; conn: Connection; kind: string | undefined; online: boolean; working: boolean;
   /** A call that failed in this chat, in the Mac's words. */ error: string | null; onError: (raw: string | null) => void;
-  api: RefObject<ChatBoxApi | null>;
 }) {
   const { c } = useTheme();
   const [text, setText] = useDraft(id);
@@ -47,16 +43,6 @@ export const ChatBox = memo(function ChatBox({ id, conn, kind, online, working, 
   const autoFocus = useShotFocus((x) => x.focus);
 
   const { add } = pictures;
-  useEffect(() => {
-    api.current = {
-      putBack: (m) => {
-        if (m.text) addToDraft(id, m.text);
-        // The size is read again when the picture is prepared.
-        if (m.pictures.length > 0) void add(m.pictures.map((p) => ({ uri: p.uri, width: 0, height: 0 })));
-      },
-    };
-    return () => { api.current = null; };
-  }, [api, id, add]);
 
   const type = useCallback((t: string) => { setText(t); setRefused(null); }, [setText]);
   const send = (delivery?: SendDelivery) => {

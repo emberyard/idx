@@ -6,7 +6,7 @@ import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import { PHONE_WORK } from '@idx/protocol/config-phone-work';
 import type { FileDiff } from '@idx/protocol/schemas';
 import { focusBox } from '../chat/boxFocus';
-import { addToDraft } from '../chat/ChatThread';
+import { addToDraft } from '../drafts';
 import { useReviewRest } from '../chat/WalkBar';
 import { tapHaptic } from '../haptic';
 import { keptStorage } from '../phoneStore';

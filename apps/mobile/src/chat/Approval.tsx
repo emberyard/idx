@@ -340,7 +340,10 @@ export function Approval({ p, sessionId, conn, more, sheet, openSheet: openSheet
       </>
     );
   } else {
-    const detail = p.description ?? requestDetail(p.input);
+    // Ticket 1970: the exact command, file or address is what is read before Allow. The agent's own words about it are only a note above it.
+    const exact = requestDetail(p.input);
+    const detail = exact ?? p.description;
+    const said = exact && p.description && p.description !== exact && p.description !== title ? p.description : null;
     const command = detail ?? title;
     const sendAllow = () => { allowSentHaptic(); setConfirm(null); answer('allow'); };
     const reason = p.risk?.reason;
@@ -361,6 +364,7 @@ export function Approval({ p, sessionId, conn, more, sheet, openSheet: openSheet
     body = (
       <>
         {reason ? <T style={muted} testID="risk-reason">{reason}</T> : null}
+        {said ? <T style={muted} testID="request-note">{said}</T> : null}
         {detail ? <CommandWell text={detail} /> : null}
         {confirm === 'medium' ? (
         <Sheet visible hug onClose={() => setConfirm(null)} title={C.confirmTitle} testID={APPROVAL_TEST_IDS.confirm}
