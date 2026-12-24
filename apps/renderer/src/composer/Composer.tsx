@@ -992,7 +992,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
     }
     // Ticket 351: Shift+Tab cycles the permission mode, like the CLI. With no other mode to go to (Gemini) it keeps its normal job (focus back).
     if (hitShortcut(e.nativeEvent, 'composer.cycleMode') && !e.nativeEvent.isComposing) {
-      const next = nextMode(mode, allowedModes);
+      const next = nextMode(mode, allowedModes as readonly (typeof mode)[]);
       if (next) {
         e.preventDefault();
         void actions.setMode(next);
