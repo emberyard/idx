@@ -17,6 +17,10 @@ export interface ChatState {
   /** Text streamed for a reply not yet delivered as a whole message (by message id). */
   streaming: Record<string, string>;
   loaded: boolean;
+  /** Ticket 1899: there are rows on the Mac above the oldest one held (undefined = not known yet). */
+  earlier?: boolean | undefined;
+  /** Ticket 1899: events may have been missed after this row (a reconnect, or a copy saved earlier) until the next snapshot. */
+  gapAfter?: string | null | undefined;
 }
 
 export interface CoreState {
@@ -79,6 +83,11 @@ export function applySessionEvent(s: CoreState, sessionId: string, e: SessionEve
     default:
       return {};
   }
+}
+
+/** Ticket 1899: the phone was away: from here on each chat held may miss rows after its last one, until it is read again. */
+export function markGaps(chats: Record<string, ChatState>): Record<string, ChatState> {
+  return Object.fromEntries(Object.entries(chats).map(([id, c]) => [id, c.gapAfter != null || c.messages.length === 0 ? c : { ...c, gapAfter: c.messages.at(-1)!.id }]));
 }
 
 const urgent = new Set<string>(URGENT_ATTENTION_KINDS);

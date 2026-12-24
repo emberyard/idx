@@ -1,7 +1,10 @@
-import { PHONE_CHAT_V2 } from '@idx/protocol/config';
+import { PHONE_CHAT_V2, PHONE_REMOTE } from '@idx/protocol/config';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import { newClientId } from '@idx/protocol/client-id';
-import { queueSend } from './thread.ts';
+import { PHONE_CONNECTION } from '@idx/protocol/config-phone-connection';
+import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
+import { phoneTooLong } from './first-send.ts';
+import { isReachabilityError, queueSend } from './thread.ts';
 
 /**
  * IDX-1185 PH-59: messages typed while the Mac is away, kept by a storage adapter.
@@ -115,6 +118,8 @@ function readIds(storage: OutboxStorage, key: string): string[] {
  */
 export interface SendIds {
   idFor(sessionId: string, text: string): string;
+  /** The id this message was already tried under, or null. */
+  held(sessionId: string, text: string): string | null;
   done(sessionId: string, text: string): void;
 }
 
@@ -133,6 +138,7 @@ export function createSendIds(storage: OutboxStorage, key: string): SendIds {
   };
   const find = (sessionId: string, text: string): number => kept.findIndex((r) => r[0] === sessionId && r[1] === text.trim());
   return {
+    held(sessionId, text) { const at = text.trim() === '' ? -1 : find(sessionId, text); return at < 0 ? null : kept[at]![2]; },
     idFor(sessionId, text) {
       // No words (a picture alone): it is never queued to go again, and two such messages look the same here. A kept id would swallow the next one.
       if (text.trim() === '') return newClientId();
@@ -183,7 +189,258 @@ export interface OutgoingMessage {
   /** When it was typed (this phone's clock). */
   at: number;
   state: OutgoingState;
+  /** The row it became on the Mac, once `sent`. */
+  messageId?: string | undefined;
   error?: string | undefined;
 }
 /** `ok: false`: the message was not taken; the text stays in the box and `message` is the sentence to show. */
 export type SendResult = { ok: true; clientId: string } | { ok: false; reason: 'empty' | 'full' | 'tooLong' | 'notKept'; message: string };
+
+/** What the queue needs from the app: is there a connection, put a picture on the Mac, send, and (an older Mac only) did it arrive already. */
+export interface SendLink {
+  online(): boolean;
+  /** Puts one picture of the message on the Mac and returns its id there. */
+  putPicture(chatId: string, uri: string): Promise<string>;
+  send(chatId: string, input: { text: string; clientId: string; attachments?: string[] }): Promise<unknown>;
+  /**
+   * Asked before a message whose first try was cut goes again: `yes` = the Mac has it. A Mac that knows `clientId` takes a repeat once by
+   * itself, so the app answers `no` there without asking; `unknown` = it could not look (the message waits).
+   */
+  arrived(m: OutgoingMessage, firstTryAt: number): Promise<'yes' | 'no' | 'unknown'>;
+}
+
+interface Kept extends OutgoingMessage {
+  /** Set before the first try and saved: from then on the Mac may have it. */
+  triedAt?: number | undefined;
+  /** When each picture with an id was put on the Mac, by uri. */
+  putAt?: Readonly<Record<string, number>> | undefined;
+}
+
+export interface SendQueue {
+  /** Every message not yet a row of its chat, oldest first. A new array on each change. */
+  items(): readonly OutgoingMessage[];
+  /** `was` only for a message that was already tried under that id (`triedAt` = when, at the earliest). */
+  add(chatId: string, input: { text: string; pictures?: readonly OutPicture[] | undefined }, was?: { clientId: string; triedAt?: number | undefined }): SendResult;
+  retry(clientId: string): void;
+  /** Takes a message back (null = too late: it is on its way or there). */
+  remove(clientId: string): OutgoingMessage | null;
+  /** Its row is in the thread: the bubble can go. */
+  shown(clientId: string): void;
+  /** Connected (again), or something changed: every waiting message is tried now. */
+  kick(): void;
+  /** Reads the queue of this storage (another Mac, or after a restart), or lets go of everything in memory (`null`). */
+  open(storage: OutboxStorage | null): void;
+  subscribe(listener: () => void): () => void;
+}
+
+const PICTURES = PHONE_REMOTE.attachments.copy;
+/**
+ * The Mac did not refuse the message: the connection was cut, it took too long, or the Mac asked to slow down. It goes again, same id.
+ * Words are read only for an error the phone itself made ("offline"): a refusal of the Mac that names a network is still a refusal.
+ */
+export function sendMayRepeat(e: unknown): boolean {
+  if (e instanceof RpcError) {
+    if (e.code === RpcErrorCode.Closed || e.code === RpcErrorCode.Timeout) return true;
+    return e.message === PICTURES.busy || (e.code === RpcErrorCode.Forbidden && /too many requests/i.test(e.message));
+  }
+  return isReachabilityError(e instanceof Error ? e.message : String(e));
+}
+
+/** A picture of a message is no longer on this phone: trying again cannot help. */
+export class PictureGoneError extends Error {
+  constructor() { super(PHONE_CONNECTION.sending.copy.pictureGone); }
+}
+
+/**
+ * Ticket 1899: the one queue every message of the phone goes through, whichever screen is open. One message at a time per chat, in order;
+ * chats do not wait for each other. A message is written down before it is tried, keeps one `clientId` for every try, and leaves only when
+ * the Mac took it or the person removed it. A refused message stays as `failed` and does not hold the ones after it.
+ */
+export function createSendQueue(link: SendLink, o: { key: string; now?: () => number; newId?: () => string }): SendQueue {
+  const S = PHONE_CONNECTION.sending;
+  const now = o.now ?? Date.now;
+  const newId = o.newId ?? newClientId;
+  let storage: OutboxStorage | null = null;
+  let items: readonly Kept[] = [];
+  /** What the disk holds, so an unchanged queue is not written again. */
+  let saved: string | null = null;
+  const listeners = new Set<() => void>();
+  const running = new Set<string>();
+  /** Failed tries in a row and the planned next one, per chat. */
+  const waits = new Map<string, { tries: number; timer: ReturnType<typeof setTimeout> }>();
+  const lingers = new Map<string, ReturnType<typeof setTimeout>>();
+  /** Bumped by `kick`: a try that was cut while the phone reconnected goes again at once. */
+  let kicks = 0;
+  /** Bumped by `open`: an answer for another Mac's queue is not applied to this one. */
+  let gen = 0;
+
+  const save = (): boolean => {
+    if (!storage) return false;
+    try {
+      const kept = items.filter((m) => m.state !== 'sent').map((m) => (m.state === 'sending' ? { ...m, state: 'queued' as const } : m));
+      const text = kept.length === 0 ? '' : JSON.stringify(kept);
+      if (text === saved) return true;
+      if (text === '') storage.removeItem(o.key);
+      else storage.setItem(o.key, text);
+      saved = text;
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  const tell = (): void => { for (const l of [...listeners]) l(); };
+  const put = (next: readonly Kept[]): void => { items = next; save(); tell(); };
+  const patch = (id: string, over: Partial<Kept>): void => put(items.map((m) => (m.clientId === id ? { ...m, ...over } : m)));
+  const find = (id: string): Kept | undefined => items.find((m) => m.clientId === id);
+  const waiting = (chatId: string): number => items.filter((m) => m.chatId === chatId && m.state !== 'sent').length;
+  const stopWait = (chatId: string): void => { const w = waits.get(chatId); if (w) clearTimeout(w.timer); waits.delete(chatId); };
+
+  const tryOne = async (m: Kept, mine: () => boolean, fresh = false): Promise<'done' | 'wait'> => {
+    const id = m.clientId;
+    const firstTryAt = m.triedAt;
+    let asked = false;
+    patch(id, { state: 'sending', error: undefined });
+    try {
+      if (firstTryAt !== undefined && !fresh) {
+        const there = await link.arrived(m, firstTryAt);
+        if (!mine()) return 'done';
+        if (there === 'unknown') { patch(id, { state: 'queued' }); return 'wait'; }
+        if (there === 'yes') { sent(id); return 'done'; }
+      }
+      const attachments: string[] = [];
+      for (const p of m.pictures) {
+        const cur = find(id);
+        const held = cur?.pictures.find((x) => x.uri === p.uri);
+        const at = cur?.putAt?.[p.uri];
+        if (held?.id && at !== undefined && now() - at < S.pictureFreshMs) { attachments.push(held.id); continue; }
+        const there = await link.putPicture(m.chatId, p.uri);
+        if (!mine()) return 'done';
+        const cur2 = find(id);
+        patch(id, { pictures: (cur2?.pictures ?? m.pictures).map((x) => (x.uri === p.uri ? { ...x, id: there } : x)), putAt: { ...cur2?.putAt, [p.uri]: now() } });
+        attachments.push(there);
+      }
+      // Written down before it goes: after a crash the phone still knows the Mac may have it.
+      if (find(id)?.triedAt === undefined) patch(id, { triedAt: now() });
+      asked = attachments.length > 0;
+      const r = await link.send(m.chatId, { text: m.text, clientId: id, ...(attachments.length > 0 ? { attachments } : {}) });
+      const messageId = (r as { messageId?: unknown } | null | undefined)?.messageId;
+      if (mine()) sent(id, typeof messageId === 'string' ? messageId : undefined);
+      return 'done';
+    } catch (e) {
+      if (!mine()) return 'done';
+      if (sendMayRepeat(e)) { patch(id, { state: 'queued' }); return 'wait'; }
+      // A picture's id is good for one send, and a try that was cut may have used it up. The pictures are put there again and the message
+      // goes under the same `clientId`: if that first try did arrive, the Mac answers with the message it has.
+      if (asked && !fresh && e instanceof Error && e.message === PICTURES.expired) { patch(id, { putAt: undefined }); return tryOne(find(id)!, mine, true); }
+      patch(id, { state: 'failed', error: e instanceof Error ? e.message : String(e), putAt: undefined, ...(e instanceof RpcError ? { triedAt: undefined } : {}) });
+      return 'done';
+    }
+  };
+
+  function sent(id: string, messageId?: string): void {
+    patch(id, { state: 'sent', error: undefined, ...(messageId ? { messageId } : {}) });
+    lingers.set(id, setTimeout(() => gone(id), S.sentLingerMs));
+  }
+  function gone(id: string): void {
+    const t = lingers.get(id);
+    if (t) clearTimeout(t);
+    lingers.delete(id);
+    if (find(id)?.state === 'sent') put(items.filter((m) => m.clientId !== id));
+  }
+
+  const run = async (chatId: string): Promise<void> => {
+    if (running.has(chatId)) return;
+    const g = gen;
+    const mine = (): boolean => g === gen;
+    running.add(chatId);
+    let tries = waits.get(chatId)?.tries ?? 0;
+    stopWait(chatId);
+    try {
+      while (mine() && link.online()) {
+        const m = items.find((x) => x.chatId === chatId && x.state === 'queued');
+        if (!m) return;
+        const k = kicks;
+        if (await tryOne(m, mine) === 'done') { tries = 0; continue; }
+        if (!mine() || !link.online()) return; // the next connection tries it at once
+        if (k !== kicks) continue; // reconnected while it was cut
+        const wait = S.retryMs[Math.min(tries, S.retryMs.length - 1)]!;
+        waits.set(chatId, { tries: tries + 1, timer: setTimeout(() => { void run(chatId); }, wait) });
+        return;
+      }
+    } finally {
+      if (mine()) running.delete(chatId);
+    }
+  };
+  const runAll = (): void => { for (const id of new Set(items.filter((m) => m.state === 'queued').map((m) => m.chatId))) void run(id); };
+
+  return {
+    items: () => items,
+    add(chatId, input, was) {
+      const text = input.text.trim();
+      const pictures = input.pictures ?? [];
+      if (text === '' && pictures.length === 0) return { ok: false, reason: 'empty', message: '' };
+      const tooLong = phoneTooLong(text);
+      if (tooLong) return { ok: false, reason: 'tooLong', message: tooLong };
+      if (waiting(chatId) >= OUTBOX_QUEUE_MAX) return { ok: false, reason: 'full', message: S.copy.full(OUTBOX_QUEUE_MAX) };
+      const at = now();
+      const m: Kept = { clientId: was?.clientId ?? newId(), chatId, text, pictures: pictures.map((p) => ({ ...p })), at, state: 'queued', ...(was?.triedAt !== undefined ? { triedAt: was.triedAt } : {}), putAt: Object.fromEntries(pictures.filter((p) => p.id).map((p) => [p.uri, at])) };
+      const before = items;
+      items = [...items, m];
+      // It must be on this phone's disk before the box is cleared. Connected, it is on its way now: a full disk does not stop it.
+      if (!save() && !link.online()) { items = before; return { ok: false, reason: 'notKept', message: S.copy.notKept }; }
+      tell();
+      void run(chatId);
+      return { ok: true, clientId: m.clientId };
+    },
+    retry(clientId) {
+      const m = find(clientId);
+      if (!m || m.state === 'sending' || m.state === 'sent') return;
+      if (m.state === 'failed') patch(clientId, { state: 'queued', error: undefined });
+      stopWait(m.chatId);
+      void run(m.chatId);
+    },
+    remove(clientId) {
+      const m = find(clientId);
+      if (!m || m.state === 'sending' || m.state === 'sent') return null;
+      put(items.filter((x) => x.clientId !== clientId));
+      return m;
+    },
+    shown: gone,
+    kick() {
+      kicks += 1;
+      for (const id of [...waits.keys()]) stopWait(id);
+      runAll();
+    },
+    open(next) {
+      gen += 1;
+      running.clear();
+      for (const id of [...waits.keys()]) stopWait(id);
+      for (const t of lingers.values()) clearTimeout(t);
+      lingers.clear();
+      storage = next;
+      saved = null;
+      items = next ? readKept(read(next, o.key)) : [];
+      tell();
+      runAll();
+    },
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => { listeners.delete(listener); };
+    },
+  };
+}
+
+/** The saved queue, checked field by field: a damaged row is left out, the good ones stay. */
+function readKept(raw: unknown): Kept[] {
+  if (!Array.isArray(raw)) return [];
+  return (raw as Array<Partial<Kept> | null>).flatMap((r): Kept[] => {
+    if (!r || typeof r.clientId !== 'string' || typeof r.chatId !== 'string' || typeof r.text !== 'string') return [];
+    const pictures = Array.isArray(r.pictures) ? r.pictures.filter((p): p is OutPicture => typeof (p as OutPicture | null)?.uri === 'string') : [];
+    if (r.text === '' && pictures.length === 0) return [];
+    return [{
+      clientId: r.clientId, chatId: r.chatId, text: r.text, pictures, at: typeof r.at === 'number' ? r.at : 0, state: r.state === 'failed' ? 'failed' : 'queued',
+      ...(typeof r.error === 'string' ? { error: r.error } : {}), ...(typeof r.triedAt === 'number' ? { triedAt: r.triedAt } : {}),
+      ...(typeof r.putAt === 'object' && r.putAt !== null ? { putAt: r.putAt } : {}),
+    }];
+  });
+}
