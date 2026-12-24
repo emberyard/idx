@@ -1,4 +1,6 @@
 import { CALM_SCREEN } from '@idx/protocol/config-calm-screen';
+import { ReviewBar } from '../work/ReviewBar';
+import { useReviewLanding } from '../work/useReviewLanding';
 import { FactsCard } from '../chat/FactsCard';
 import { cardRoomVars, useCardShown } from '../chat/useCardShown';
 import { useCalmScreen, useCalmSeen } from '../store/calmScreen';
@@ -110,6 +112,7 @@ export function ChatView() {
   // The jump control counts what arrived since the reader scrolled away: their messages and the agent's replies (not each step).
   const arrivals = useMemo(() => countArrivals(messages), [messages]);
   const follow = useFollowLatest(scroller, [messages, pending, empty, firstPageIn], sessionId, working, olderOnly, { store: scrollMemory, ready: firstPageIn }, arrivals);
+  useReviewLanding(scroller, sessionId, firstPageIn);
   // Sending a message (typed, queued, or sent now) from the composer takes the reader to the bottom, like the CLI: it never leaves them reading old output with their own message below the fold.
   useEffect(() => {
     const on = (e: Event) => { if (sessionId && (e as CustomEvent<string>).detail === sessionId) follow.jump(); };
@@ -232,6 +235,7 @@ export function ChatView() {
         {inViewWindow ? null : <SessionHeader />}
         {askHere ? <OtherFileAskBar projectId={projectId} /> : null}
         <ChatTerminal projectId={projectId} tab={chatTerm} />
+        {sessionId ? <div className="pt-2"><ReviewBar sessionId={sessionId} /></div> : null}
       </div>
     );
   }
@@ -288,6 +292,7 @@ export function ChatView() {
       ) : null}
       <div ref={composerSlot} style={factsPad} data-testid="composer-slot" className={cn(!centred && 'mt-auto shrink-0', !centred && sessionId && 'pt-6')}>
         {asideOpen && sessionId ? <Suspense fallback={null}><AsideCard key={`aside-${sessionId}`} sessionId={sessionId} /></Suspense> : null}
+        {!centred && sessionId ? <ReviewBar sessionId={sessionId} /> : null}
         {termDraft ? <TerminalDraftStart /> : agyDraft ? <AntigravityStart /> : <Composer />}
       </div>
       {/* R2-16: the one-time "Start new chats in Run without asking?" offer is gone from this screen; the choice lives in Settings ▸ Trust ▸ New chats start in. */}

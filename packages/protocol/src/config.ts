@@ -5979,7 +5979,7 @@ export type SidebarItemId = (typeof SIDEBAR_ITEMS)[number]['id'];
 export const SIDEBAR_ITEM_IDS: readonly SidebarItemId[] = SIDEBAR_ITEMS.map((i) => i.id);
 export const SIDEBAR_LAYOUT = {
   /** The sections that fold (header click), with their default state. Chats and Open projects keep their own remembered folds (nav). */
-  folds: { thisProject: true, watch: true, needsYou: true, pinned: true, settled: false, chats: true, projects: true, nextUp: false } as Readonly<Record<string, boolean>>, // ticket 1747: the Next up list is a fold too (starts folded), so a chat can open or fold it // IDX-1264: Needs you, Pinned and Settled fold too (Settled starts folded)
+  folds: { thisProject: true, watch: true, needsYou: true, pinned: true, settled: false, chats: true, projects: true, nextUp: false, workNeeds: true, workReview: true, workWorking: true } as Readonly<Record<string, boolean>>, // ticket 1747: the Next up list is a fold too (starts folded), so a chat can open or fold it // IDX-1264: Needs you, Pinned and Settled fold too (Settled starts folded)
   copy: {
     title: 'Sidebar',
     reset: 'Reset sidebar',
@@ -10279,6 +10279,8 @@ export const SHORTCUTS = [
   { id: 'attention.next', keys: ['mod+shift+u'], label: NEEDS_YOU.nextChat, scope: 'app', menu: 'go', menuLabel: 'Next Needs You', command: 'next-needs-you' },
   // IDX-1194: the other direction. ⌥⌘U is free in the app. Inside a focused Browser page Chrome keeps ⌥⌘U (view source); that surface does not forward this chord.
   { id: 'attention.prev', keys: ['mod+alt+u'], label: NEEDS_YOU.prevChat, scope: 'app', menu: 'go', menuLabel: 'Previous Needs You', command: 'prev-needs-you' },
+  // ticket 1903: the finished result in front is good: open the next one to review.
+  { id: 'review.next', keys: ['mod+shift+g'], label: 'Good, open the next finished result', scope: 'app', menu: 'go', menuLabel: 'Good, Next Result', command: 'review-next' },
   { id: 'project.prev', keys: ['mod+shift+['], label: 'Previous project tab', scope: 'app', menu: 'go', menuLabel: 'Previous Project', command: 'prev-project' },
   // IDX-182: the quick switcher (VS Code / Cursor / Linear habit): fuzzy projects and chats, open ones marked. ⌘P was free.
   { id: 'project.quickSwitch', keys: ['mod+p'], label: 'Switch project or chat', scope: 'app', menu: 'go', menuLabel: 'Switch Project…', command: 'quick-switch' },
@@ -10440,7 +10442,7 @@ export const SHORTCUT_GUIDE: Readonly<Record<ShortcutId, ShortcutGuideInfo>> = {
   'chat.back': G('chat'), 'chat.sideQuestion': G('chat'), 'chat.showTerminal': G('chat'), 'terminal.copyOutput': G('terminal'), 'terminal.fontBigger': G('terminal'), 'terminal.fontSmaller': G('terminal'), 'terminal.fontReset': G('terminal'), 'terminal.clear': G('terminal'), 'session.copyMarkdown': G('chat'), 'drawer.toggle': G('terminal'), 'view.popOut': G('windows'), 'view.dockBack': G('windows'), 'turn.stop': G('chat', true), 'turn.stopAsk': G('chat'),
   'composer.focus': G('chat'), 'chat.width': G('chat'), 'folds.expandAll': G('chat'), 'folds.collapseAll': G('chat'), 'detail.cycle': G('chat'), 'transcript.quote': G('chat'), 'session.rename': G('chat'), 'session.fork': G('chat'), 'session.archive': G('chat'),
   'answer.copy': G('chat'), 'shell.runLast': G('chat'), 'session.copyTranscript': G('chat'), 'transcript.find': G('chat', true), 'transcript.jumpLatest': G('chat'), 'transcript.prevPrompt': G('chat'), 'transcript.nextPrompt': G('chat'),
-  'attention.next': G('project'), 'attention.prev': G('project'), 'project.prev': G('project'), 'project.next': G('project'), 'project.quickSwitch': G('project'), 'project.recent': G('project'), 'project.recentBack': G('project'), 'session.prev': G('project'),
+  'attention.next': G('project'), 'review.next': G('project'), 'attention.prev': G('project'), 'project.prev': G('project'), 'project.next': G('project'), 'project.quickSwitch': G('project'), 'project.recent': G('project'), 'project.recentBack': G('project'), 'session.prev': G('project'),
   'history.back': G('project'), 'history.forward': G('project'), 'session.next': G('project'), 'session.pin': G('project'), 'archive.go': G('project'), 'sidebar.section': G('project'), 'sidebar.wider': G('windows'), 'sidebar.narrower': G('windows'), 'panel.wider': G('windows'), 'panel.narrower': G('windows'), 'region.next': G('everywhere'), 'region.prev': G('everywhere'), 'column.new': G('chat'), 'column.prev': G('project'), 'column.next': G('project'), 'sidebar.moveUp': G('project'), 'sidebar.moveDown': G('project'), 'tab.moveLeft': G('project'), 'tab.moveRight': G('project'), 'project.switch': G('project', true), 'session.switch': G('project'), 'view.zoomReset': G('windows'), 'view.zoomIn': G('windows', true),
   'view.zoomOut': G('windows', true), 'view.fullscreen': G('windows', true),
   'composer.send': G('chat'), 'composer.sendNow': G('chat'), 'composer.redirect': G('chat'), 'composer.sendAndNew': G('chat'), 'composer.newline': G('chat'), 'composer.history': G('chat'), 'composer.cycleMode': G('chat'), 'composer.acceptNextStep': G('chat'), 'composer.clearDraft': G('chat'), 'composer.clearCtrlC': G('chat'), 'composer.historySearch': G('chat'),
@@ -18122,6 +18124,13 @@ export const LABS = {
       id: 'chats.side-question', name: 'Side questions',
       what: 'Ask about a Claude chat without adding to it or stopping the agent: the chat menu, its shortcut, or /btw in the message box.',
       writes: 'Writes nothing to the chat or its transcript. Each question uses your Claude plan like a message.',
+      since: '0.1.103', ships: 'on', limited: { kind: 'projects' },
+    },
+    {
+      // ticket 1903: WORK_COLUMN.labId (config-work-column.ts). A layout wave that ships On with its way back.
+      id: 'ui.work-column', name: 'Work column',
+      what: 'The sidebar leads with what needs you, the finished results you have not looked at and what runs now, and a bar above the message box goes from one result to the next. Off brings the one "chats need you" line back.',
+      writes: 'Writes nothing. It only changes what is drawn.',
       since: '0.1.103', ships: 'on', limited: { kind: 'projects' },
     },
     {

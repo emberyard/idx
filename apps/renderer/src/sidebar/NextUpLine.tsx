@@ -29,12 +29,12 @@ import { waitReason } from './nextUp';
  * Nothing renders when nothing waits.
  */
 const COPY = SIDEBAR_COLUMN.nextUp;
-const markOf = (e: NeedsYouEntry): RowMarkKind => (e.reason === 'error' ? 'failed' : 'needs');
+export const markOf = (e: NeedsYouEntry): RowMarkKind => (e.reason === 'error' ? 'failed' : 'needs');
 /** ticket 1889: the kinds whose card answers by itself; the rest (plan, form, several questions, a failure) are read in their chat. */
-const INLINE: ReadonlySet<NeedsKind> = new Set<NeedsKind>(['tool', 'edit', 'question']);
+export const INLINE: ReadonlySet<NeedsKind> = new Set<NeedsKind>(['tool', 'edit', 'question']);
 
 /** ticket 1889: the existing Needs you card, inside the popover. It listens to no keys and takes no focus. */
-function AnswerCard({ entry, kind, onOpen }: { entry: NeedsYouEntry; kind: NeedsKind; onOpen(): void }) {
+export function AnswerCard({ entry, kind, onOpen }: { entry: NeedsYouEntry; kind: NeedsKind; onOpen(): void }) {
   const now = useNow(RENDERER.ageTickMs);
   return (
     <>

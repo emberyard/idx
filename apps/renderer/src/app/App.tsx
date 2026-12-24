@@ -123,6 +123,7 @@ import { projectLabel, windowTitle } from '../store/selectors';
 import { markedWindowTitle } from '../lib/devMarker';
 import { useNeedsYouSurfaces } from './useNeedsYouSurfaces';
 import { useMarkSeen } from './useMarkSeen';
+import { useReviewHold } from '../work/useReviewHold';
 import { createLazyRegistry, TerminalCopyKeys, TerminalRegistryProvider } from '../terminal';
 import { modeForProject } from '../store/modes';
 import { FocusReporter } from '../settings/ApprovalSettings';
@@ -248,6 +249,7 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
   useObservability();
   useIdleArchiveNotice();
   useMarkSeen();
+  useReviewHold(); // ticket 1903: the finished result in front stays in To review while it is in front
   useLastKnownChatsSnapshot();
   // the native title names the chat and project, so the Window menu and ⌘` can tell windows apart.
   // ticket 636: its "(N)" and the Dock badge are both the single Needs you list (a finished reply never counts).
