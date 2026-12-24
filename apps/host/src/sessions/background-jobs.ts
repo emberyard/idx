@@ -188,7 +188,7 @@ export class BackgroundJobs {
       } else if (p.type === 'task' && !p.detached) {
         if (p.background && p.status === 'running') {
           this.sdkSeenAt.set(p.taskId, this.d.now());
-          this.sdkInfo.set(p.taskId, { name: p.purpose ?? plainCommand(p.description), startedAt: p.startedAt ?? this.d.now(), taskType: p.taskType, tokens: p.tokens ?? null, endless: p.taskType !== 'local_agent' && endlessJob(this.sdkCommands.get(p.toolUseId ?? '') ?? p.description) !== null });
+          this.sdkInfo.set(p.taskId, { name: p.purpose ?? plainCommand(p.description), startedAt: p.startedAt ?? this.d.now(), taskType: p.taskType, tokens: p.tokens ?? null, endless: p.persistent === true || p.taskType !== 'local_agent' && endlessJob(this.sdkCommands.get(p.toolUseId ?? '') ?? p.description) !== null });
           if (!this.sdkRunning.has(p.taskId)) {
             this.sdkRunning.set(p.taskId, sessionId); this.d.changed?.(); this.d.sdkChanged?.(sessionId);
             if (p.taskType !== 'local_agent') this.d.history?.jobStart({ id: p.taskId, sessionId, kind: 'sdk', taskType: p.taskType, at: p.startedAt ?? this.d.now(), stuck: selfMatchingPgrep(p.description) === null ? null : 'self-match' });

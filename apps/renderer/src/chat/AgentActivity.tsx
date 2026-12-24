@@ -287,10 +287,10 @@ function NoticeRowImpl({ part, group, id, repeat = 1, sessionId }: { part: Notic
   if (part.kind === 'limit' && part.limitStatus === 'rejected') return <LimitStoppedRow part={part} sessionId={sessionId} />;
   if (isHookBlockNotice(part)) return <HookBlockNotice part={part} id={id} repeat={repeat} />;
   // One quiet divider for thread events: a compaction and usage coming back read as markers, like a change of agent.
-  if ((part.kind === 'compact' && part.tone !== 'error') || (part.kind === 'limit' && part.limitStatus === 'allowed')) {
+  if ((part.kind === 'compact' && part.tone !== 'error') || (part.kind === 'limit' && part.limitStatus === 'allowed') || part.cleared) {
     return (
       <div data-notice={part.kind}>
-        <ThreadMarker kind={part.kind === 'compact' ? 'compacted' : 'resumed'} label={titleOf(part)} detail={noticeSuffix(part) ?? undefined} foldId={id}>
+        <ThreadMarker kind={part.cleared ? 'event' : part.kind === 'compact' ? 'compacted' : 'resumed'} label={titleOf(part)} detail={noticeSuffix(part) ?? undefined} foldId={id}>
           {detail ? <p className="whitespace-pre-line text-center">{detail}</p> : undefined}
         </ThreadMarker>
       </div>
