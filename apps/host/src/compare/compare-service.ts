@@ -68,6 +68,8 @@ export interface CompareDeps {
   } | undefined;
   git?: Git | undefined;
   shell?: Shell | undefined;
+  /** ticket 1919: how many more agents the app may start on this Mac now (`Admission.free`). */
+  roomFor?: (() => number) | undefined;
   /** Changed notice for the renderer (a lane's session moved or a run changed). */
   changed?: ((runId: string) => void) | undefined;
 }
@@ -301,6 +303,7 @@ export class CompareService {
         ms: m && m.turns > 0 ? m.ms : null, costUsd: m?.costUsd ?? null, outTokens: m?.outTokens ?? null,
         risks: riskNotes(diff),
         queued, halted,
+        ...(queued && this.slotsUsed() < T.caps.lanesAtOnce && (this.d.roomFor?.() ?? 1) <= 0 ? { waitingRoom: true } : {}),
         summary: summaryOf(answer),
         previewUrl: cmds.dev && row.port ? `http://127.0.0.1:${row.port}` : null,
       });
@@ -665,7 +668,7 @@ export class CompareService {
     const launchRoom = Math.max(0, T.caps.lanesAtOnce - live - this.heldLaunch);
     const queueRoom = Math.max(0, T.caps.queueMax - waiting - this.heldQueue);
     if (total > launchRoom + queueRoom) throw err(T.copy.capFull(live + this.heldLaunch, waiting + this.heldQueue));
-    const launch = Math.min(total, launchRoom);
+    const launch = Math.min(total, launchRoom, this.d.roomFor?.() ?? total);
     this.heldLaunch += launch;
     this.heldQueue += total - launch;
     return { launch };
@@ -684,13 +687,20 @@ export class CompareService {
     } catch { return { dev: null, test: null }; }
   }
 
-  private async pump(): Promise<void> {
+  /** ticket 1919: the lanes running or claimed now, for the machine-wide count. */
+  runningAgents(): Array<string | null> {
+    this.liveSlots(); // drops the ones that have ended
+    return [...this.running, ...Array.from({ length: this.heldLaunch }, () => null)];
+  }
+
+  /** Start waiting lanes if there is room now (called when room may have opened). */
+  async pump(): Promise<void> {
     if (this.pumping) { this.pumpAgain = true; return; }
     this.pumping = true;
     try {
       do {
         this.pumpAgain = false;
-        while (this.slotsUsed() < T.caps.lanesAtOnce) {
+        while (this.slotsUsed() < T.caps.lanesAtOnce && (this.d.roomFor?.() ?? 1) > 0) {
           const next = this.oldestQueued();
           if (!next) break;
           this.clearFlag(this.qKey(next.run_id, next.n));

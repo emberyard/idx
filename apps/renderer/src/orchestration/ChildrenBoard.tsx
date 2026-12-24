@@ -39,7 +39,7 @@ function ChildRow({ row, now, onStop }: { row: OrchRow; now: number; onStop: (id
       </>}>
       <span className="flex min-w-0 items-center gap-2 pl-8 pr-2 type-meta text-muted-foreground">
         {row.model ? <span className="shrink-0">{row.model}</span> : null}
-        {row.state === 'queued' && row.ahead !== undefined ? <span data-orch-queued>{C.queuedWhy(row.ahead)}</span> : null}
+        {row.state === 'queued' && row.ahead !== undefined ? <span data-orch-queued>{row.waitingRoom ? C.queuedRoom(row.ahead) : C.queuedWhy(row.ahead)}</span> : null}
         {row.lastLine && row.state !== 'queued' ? <Truncate data-orch-last="" text={row.lastLine} className="min-w-0 flex-1" /> : <span className="flex-1" />}
         {row.tokens !== undefined ? <span className="shrink-0 tabular-nums">{row.tokens.toLocaleString()} tokens</span> : null}
       </span>

@@ -20,7 +20,7 @@ interface Harness {
   setNow: (n: number) => void;
   advance: (ms: number) => void;
   accounts: { percent: number }[];
-  flags: { tryN: boolean; lead: boolean; compare: boolean; delegate: 'start' | 'ask' | 'off' };
+  flags: { room: number; tryN: boolean; lead: boolean; compare: boolean; delegate: 'start' | 'ask' | 'off' };
 }
 
 const open: Db[] = [];
@@ -37,7 +37,7 @@ function harness(start = at(2026, 11, 20, 8, 0)): Harness {
   const compared: unknown[] = [];
   const delegated: Harness['delegated'] = [];
   const accounts = [{ percent: 10 }];
-  const flags: Harness['flags'] = { tryN: true, lead: true, compare: true, delegate: 'start' };
+  const flags: Harness['flags'] = { room: 1, tryN: true, lead: true, compare: true, delegate: 'start' };
   const deps: ScheduleDeps = {
     db, now: () => now, log: () => {},
     tryN: () => flags.tryN,
@@ -53,6 +53,7 @@ function harness(start = at(2026, 11, 20, 8, 0)): Harness {
       sessions.set(chat.id, chat);
       return chat;
     },
+    roomFor: () => flags.room,
     send: async (id, text) => { sent.push({ id, text }); },
     interrupt: async (id) => { interrupted.push(id); },
     compare: (p) => {
@@ -293,3 +294,21 @@ function flagsOff(h: Harness): void {
   h.flags.compare = false;
   h.flags.delegate = 'off';
 }
+
+describe('ticket 1919: a due run waits for room on the Mac', () => {
+  it('says so, starts when there is room, and is never counted as missed', async () => {
+    const h = harness();
+    const item = h.svc.save(draft({ catchUp: false }));
+    h.flags.room = 0;
+    h.setNow(item.nextAt!);
+    await h.svc.tick();
+    expect(h.sent).toHaveLength(0);
+    expect(h.svc.list().items[0]!.waitingRoom).toBe(true);
+    h.advance(3 * 60 * 60_000); // far past the grace for a late run
+    h.flags.room = 1;
+    await h.svc.tick();
+    expect(h.sent).toHaveLength(1);
+    expect(h.svc.list().items[0]!.waitingRoom).toBeUndefined();
+    expect(h.svc.list().runs.map((r) => r.state)).toEqual(['running']);
+  });
+});
