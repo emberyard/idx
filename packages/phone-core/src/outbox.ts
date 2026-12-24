@@ -165,3 +165,25 @@ function read(storage: OutboxStorage, key: string): unknown {
     return null;
   }
 }
+
+/**
+ * Ticket 1899: one message on its way from the phone. `queued` = kept on this phone, goes by itself when it can. `sending` = on its way now.
+ * `sent` = the Mac has it and its row is about to arrive in the thread (draw it as a plain bubble). `failed` = the Mac refused it, `error`
+ * says why (raw: put it through `rpcReason`); it stays until Retry or Remove.
+ */
+export type OutgoingState = 'queued' | 'sending' | 'sent' | 'failed';
+/** A picture of a message: a JPEG file on this phone (already shrunk), and the Mac's id for it when it was put there already. */
+export interface OutPicture { uri: string; id?: string | undefined }
+export interface OutgoingMessage {
+  /** The message's one identity, on the phone and on the Mac, for every try. */
+  clientId: string;
+  chatId: string;
+  text: string;
+  pictures: readonly OutPicture[];
+  /** When it was typed (this phone's clock). */
+  at: number;
+  state: OutgoingState;
+  error?: string | undefined;
+}
+/** `ok: false`: the message was not taken; the text stays in the box and `message` is the sentence to show. */
+export type SendResult = { ok: true; clientId: string } | { ok: false; reason: 'empty' | 'full' | 'tooLong' | 'notKept'; message: string };
