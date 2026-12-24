@@ -826,7 +826,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
   sendNext.current = sendAndNew;
   useEffect(() => {
     if (!sessionId) return undefined;
-    const on = (e: Event) => { if ((e as CustomEvent<string>).detail === sessionId) sendNext.current(); };
+    const on = (e: Event) => { if ((e as CustomEvent<string>).detail !== sessionId) return; e.stopImmediatePropagation(); /* one box sends, once */ sendNext.current(); };
     window.addEventListener(SEND_NEXT_EVENT, on);
     return () => window.removeEventListener(SEND_NEXT_EVENT, on);
   }, [sessionId]);
