@@ -8,6 +8,7 @@ import { useActions, useIdx } from '../store/context';
 import { EMPTY_MESSAGES } from '../store/store';
 import { usePrefs } from '../theme/prefs';
 import { Fold, Truncate } from '../ui';
+import { turnOpen } from './turnOpen';
 import { NoticeRow } from './AgentActivity';
 import { foldIdentical, plainNote, workModel, type WorkItem } from './backgroundGroups';
 import { lastUserAt, plainJobName, tailNotes, useBackgroundCount } from './backgroundCount';
@@ -45,7 +46,7 @@ function Row({ item, sessionId, messages, now }: { item: WorkItem; sessionId: st
 export function BackgroundList({ sessionId }: { sessionId: string }) {
   const actions = useActions();
   const messages = useIdx((s) => s.messages[sessionId] ?? EMPTY_MESSAGES);
-  const working = useIdx((s) => s.sessions[sessionId]?.status === 'working');
+  const working = useIdx((s) => turnOpen(s, sessionId));
   const count = useBackgroundCount(sessionId);
   const procs = useChatAgents(sessionId);
   const now = useNow(count.running > 0 ? 1000 : 30_000);
