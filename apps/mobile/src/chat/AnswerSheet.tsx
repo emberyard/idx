@@ -218,6 +218,8 @@ function OpenSheet({ chatId, conn }: { chatId: string; conn: Connection }) {
     if (next) useAnswer.setState({ chatId: next.session.id });
   };
   const nextName = more ? session?.title || GLOSSARY.newChat : next ? next.session.title || GLOSSARY.newChat : null;
+  // Passing one without answering: the one after this, round the list, so a second tap never comes straight back.
+  const after = place < 0 ? undefined : [...rows.slice(place + 1), ...rows.slice(0, place)].find((r) => !isAnswering(r.session.id) && !pendingAllows.list().some((a) => a.sessionId === r.session.id));
   const openChat = (): void => {
     closeAnswer();
     const { route } = useApp.getState();
@@ -252,7 +254,10 @@ function OpenSheet({ chatId, conn }: { chatId: string; conn: Connection }) {
   // Over that very chat there is nothing to open.
   const here = useApp((x) => x.route.name === 'chat' && x.route.id === chatId);
   const openButton = here ? null : <Button size="big" variant="secondary" label={W.openChat} onPress={openChat} testID="answer-open" />;
-  const quietOpen = here ? null : <Button variant="quiet" label={W.openChat} onPress={openChat} testID="answer-open" />;
+  const pass = after && !at.given ? <Button variant="quiet" label={PHONE_WORK.copy.bar.next} accessibilityLabel={W.next(after.session.title || GLOSSARY.newChat)} onPress={() => useAnswer.setState({ chatId: after.session.id })} testID="answer-pass" /> : null;
+  const openQuiet = here ? null : <Button variant="quiet" label={W.openChat} onPress={openChat} testID="answer-open" />;
+  /** The quiet row under an unanswered request: its chat, and on to the next one without an answer. */
+  const quietOpen = pass && openQuiet ? <AnswerRow labels={[W.openChat, PHONE_WORK.copy.bar.next]}>{openQuiet}{pass}</AnswerRow> : openQuiet ?? pass;
   /** After an answer: on to the next one with a tap, or done. */
   const onward = (left: ReactNode, leftWord: string): ReactNode => (
     <>
@@ -303,7 +308,7 @@ function OpenSheet({ chatId, conn }: { chatId: string; conn: Connection }) {
   } else if (p && p.elicitation && questionsOf(p.input).length === 0) {
     kind = 'question';
     body = <>{heading(cardTitle(p))}<T style={quiet} testID="form-on-mac">{P.formOnMac}</T>{from}</>;
-    foot = openButton;
+    foot = <>{openButton}{pass}</>;
   } else if (p && p.isQuestion) {
     const qs = questionsOf(p.input);
     kind = 'question';
@@ -347,12 +352,13 @@ function OpenSheet({ chatId, conn }: { chatId: string; conn: Connection }) {
           <Button size="big" variant="primary" label={noting ? B.deny : B.allow} accessibilityLabel={noting ? B.deny : `${B.allow}: ${cardTitle(p)}`} disabled={off || (unread && !noting)}
             onPress={noting ? () => say('deny', { decision: 'deny', message: denyNoteMessage(at.note ?? '') }) : allow} testID={noting ? 'deny-note-send' : 'answer-allow'} />
         </AnswerRow>
-        {noting ? null : always ? <AnswerRow labels={[W.openChat, A.always]}>{quietOpen}<Button variant="quiet" label={A.always} disabled={off} onPress={() => say('always', { decision: 'allow', always: true })} testID="answer-always" /></AnswerRow> : quietOpen}
+        {noting ? null : always ? <AnswerRow labels={[W.openChat, A.always]}>{openQuiet}<Button variant="quiet" label={A.always} disabled={off} onPress={() => say('always', { decision: 'allow', always: true })} testID="answer-always" /></AnswerRow> : quietOpen}
+        {noting || !always ? null : pass}
       </>
     );
   } else if (session?.handoff?.terminalId && (row?.why === 'approval' || row?.why === 'question')) {
     body = <>{heading(chatName)}<T style={quiet} testID="answer-terminal">{PHONE_NATIVE.needs.terminalPrompt}</T>{from}</>;
-    foot = openButton;
+    foot = <>{openButton}{pass}</>;
   } else if (list === null && row?.why !== 'error' && row?.why !== 'restart') {
     body = <>{heading(chatName)}{online ? <T style={quiet}>{PHONE_NATIVE.needs.checking}</T> : null}</>;
     foot = openButton;

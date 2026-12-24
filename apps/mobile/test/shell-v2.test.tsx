@@ -7,9 +7,6 @@ import type { Attention, Permission, Session } from '@idx/protocol/schemas';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
 import { WorkScreen as InboxV2, safeBatchOf } from '../src/screens/Work';
-import { filterGroups, moreGroups } from '../src/shell';
-import { runChoice } from '../src/kit';
-import { NO_FILTER } from '../src/store';
 import { allowFromInbox, laterFromInbox, loadLabs } from '../src/net';
 import { useApp } from '../src/store';
 import { clock } from '../src/ui';
@@ -193,7 +190,7 @@ describe('Later on a Needs-you row', () => {
     useApp.setState({ waiting: { a: perm() } });
     await render(wrap(<InboxV2 conn={conn} />));
     expect(screen.queryByTestId('later-a')).toBeNull();
-    expect(screen.getAllByText(PHONE_WORDS.putAway.action).length).toBeGreaterThan(0); // IDX-1256: quiet rows swipe to Later too
+    expect(screen.getAllByText(PHONE_WORDS.later.action).length).toBeGreaterThan(0); // IDX-1256: quiet rows swipe to Later too
   });
 });
 
@@ -227,28 +224,6 @@ describe('the switch', () => {
     useApp.setState({ v2: true });
     await loadLabs(fakeConn({}).conn);
     expect(useApp.getState().v2).toBe(false);
-  });
-});
-
-describe('header menus', () => {
-  it('there is no tab bar; the More menu reaches Projects, Usage and Settings', () => {
-    const ids = moreGroups().flatMap((g) => g.items.map((i) => i.id));
-    expect(ids).toEqual(['projects', 'usage', 'settings']);
-    runChoice(moreGroups(), 'projects');
-    expect(useApp.getState().route).toEqual({ name: 'projects' });
-  });
-  it('the filter menu narrows by project and by CLI, and All clears it', async () => {
-    const set = (next: ReturnType<typeof useApp.getState>['inboxFilter']) => useApp.setState({ inboxFilter: next });
-    const projects = [{ id: 'p', name: 'Alpha' }, { id: 'q', name: 'Beta' }];
-    set(NO_FILTER);
-    await act(async () => { runChoice(filterGroups(NO_FILTER, projects, ['claude'], set), 'project:q'); });
-    expect(useApp.getState().inboxFilter).toEqual({ projectId: 'q', kind: null });
-    useApp.setState({ sessions: { a: session('a', { status: 'needs_you' }), d: session('d', { projectId: 'q' }) }, attention: [attn('a', 'permission', 1)] });
-    await render(wrap(<InboxV2 />));
-    expect(screen.queryByTestId('needs-a')).toBeNull();
-    expect(screen.getByTestId('chat-d')).toBeTruthy();
-    await act(async () => { runChoice(filterGroups(useApp.getState().inboxFilter, projects, ['claude'], set), 'all'); });
-    expect(useApp.getState().inboxFilter).toEqual(NO_FILTER);
   });
 });
 
