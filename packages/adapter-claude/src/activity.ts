@@ -262,6 +262,12 @@ export class ActivityMapper {
     return { kind: 'task', part };
   }
 
+  /** ticket 1921: what a task (a sub-agent's id is its task id) is doing, in the words of its row. */
+  taskName(id: string): string | undefined {
+    const t = this.#tasks.get(id);
+    return (t?.purpose ?? t?.description) || undefined;
+  }
+
   #task(m: Obj): TaskPartShape | undefined {
     const id = str(m.task_id);
     if (!id || this.#hidden.has(id)) return undefined;

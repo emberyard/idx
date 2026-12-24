@@ -7,7 +7,8 @@ import { sentences, plainText } from '@idx/protocol/spoken';
  * message (typed on the Mac or a phone). It is paid once, when the chat has been quiet for `settleMs`: no turn, and no helper, worker or
  * background job of that chat running. A turn the chat starts by itself (a hand-back, a task notification, a schedule, another chat's
  * note) owes nothing. Errors and requests have their own notices; a stop, an archive or a reply already seen pays nothing.
- * Memory only: a restart drops what was owed, so it can never start a burst.
+ * The debt outlives an error and a restart (ticket 1921): work the app carries on by itself still tells the person. It is paid only after
+ * the chat is seen working again, so a restart can never start a burst.
  */
 export interface FinishNoticesDeps {
   now(): number;
@@ -19,6 +20,9 @@ export interface FinishNoticesDeps {
   reply(sessionId: string): string | null;
   send(notice: { sessionId: string; projectId: string; body: string; tookMs: number }): void;
   log?: ((msg: string, err?: unknown) => void) | undefined;
+  /** What is owed, chat id to the time of the message, kept across restarts. */
+  load?: (() => Record<string, number>) | undefined;
+  save?: ((owed: Record<string, number>) => void) | undefined;
   settleMs?: number | undefined;
   maxJobHoldMs?: number | undefined;
   maxHelperHoldMs?: number | undefined;
@@ -50,18 +54,26 @@ export class FinishNotices {
   private readonly owed = new Map<string, Owed>();
   private timer: unknown = null;
 
-  constructor(private readonly d: FinishNoticesDeps) {}
+  constructor(private readonly d: FinishNoticesDeps) {
+    for (const [id, sentAt] of Object.entries(d.load?.() ?? {})) this.owed.set(id, { sentAt, turned: false });
+    if (this.owed.size > 0) this.arm();
+  }
+
+  private keep(): void {
+    try { this.d.save?.(Object.fromEntries([...this.owed].map(([id, o]) => [id, o.sentAt]))); } catch (err) { this.d.log?.('finish notices were not saved', err); }
+  }
 
   /** The person sent this chat a message. A newer message replaces what was owed: one notice. */
   owe(sessionId: string): void {
     const now = this.d.look(sessionId);
     this.owed.set(sessionId, { sentAt: this.d.now(), turned: now !== null && busy(now.status) });
+    this.keep();
     this.arm();
   }
 
   /** Nothing is owed any more: the person stopped the chat, or the message never reached the agent. */
   forget(sessionId: string): void {
-    this.owed.delete(sessionId);
+    if (this.owed.delete(sessionId)) this.keep();
     this.disarm();
   }
 
@@ -71,7 +83,7 @@ export class FinishNotices {
     const p = payload as { sessionId: string; event: SessionEvent };
     const o = this.owed.get(p.sessionId);
     if (!o || p.event.type !== 'status') return;
-    if (p.event.status === 'error') { this.forget(p.sessionId); return; }
+    if (p.event.status === 'error') { this.wait(o); return; }
     if (busy(p.event.status)) { o.turned = true; o.restedAt = undefined; o.quietAt = undefined; }
   }
 
@@ -79,9 +91,11 @@ export class FinishNotices {
   get pending(): number { return this.owed.size; }
 
   tick(): void {
+    const had = this.owed.size;
     for (const [id, o] of [...this.owed]) {
       try { this.consider(id, o); } catch (err) { this.owed.delete(id); this.d.log?.(`finish notice for ${id} dropped`, err); }
     }
+    if (this.owed.size !== had) this.keep();
     this.disarm();
   }
 
@@ -92,10 +106,11 @@ export class FinishNotices {
 
   private consider(id: string, o: Owed): void {
     const s = this.d.look(id);
-    if (!s || s.status === 'error') { this.owed.delete(id); return; }
-    if (busy(s.status)) { o.turned = true; o.restedAt = undefined; o.quietAt = undefined; return; }
-    if (!o.turned) return;
+    if (!s) { this.owed.delete(id); return; }
     const now = this.d.now();
+    if (s.status === 'error') this.wait(o);
+    else if (busy(s.status)) { o.turned = true; o.restedAt = undefined; o.quietAt = undefined; return; }
+    if (!o.turned) { if (now - o.sentAt > FINISH_NOTICE.maxOwedMs) this.owed.delete(id); return; }
     o.restedAt ??= now;
     const rested = now - o.restedAt;
     const h = this.d.holding(id);
@@ -109,6 +124,13 @@ export class FinishNotices {
     if (now - o.quietAt < (this.d.settleMs ?? FINISH_NOTICE.settleMs)) return;
     this.owed.delete(id);
     this.d.send({ sessionId: id, projectId: s.projectId, body: finishBody(this.d.reply(id)), tookMs: now - o.sentAt });
+  }
+
+  /** A failed turn pays nothing; the next one that works does. */
+  private wait(o: Owed): void {
+    o.turned = false;
+    o.restedAt = undefined;
+    o.quietAt = undefined;
   }
 
   private arm(): void {

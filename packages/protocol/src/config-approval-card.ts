@@ -151,6 +151,8 @@ export const APPROVAL_CARD = {
     previewLabel: (option: string): string => `Preview of ${option}`,
     /** An option with no preview, when other options of the question have one. */
     previewNone: 'This option has no preview.',
+    /** ticket 1921: who asks, when it is a helper of the chat rather than the agent itself. */
+    asker: (agent: string, worker: string | undefined): string => (worker ? `${agent} helper “${worker}”` : agent),
     /**
      * The plain-words line for a command whose every step IDX can name ("Claude wants to create the folder notes and write notes/today.md").
      * A command it cannot name keeps the count line above; nothing is guessed.

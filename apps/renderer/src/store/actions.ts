@@ -26,7 +26,7 @@ import { dismissSessionToasts, toast } from '../ui/Toast';
 import { redactCliOutput } from '@idx/protocol/observability';
 import { plainSendFailure, plainStop } from '../lib/plainError';
 import { useCloseConfirm } from '../shell/closeProjectConfirm';
-import { isChatStopped, stoppedAnswerText } from '../chat/stoppedAsk';
+import { isChatStopped } from '../chat/stoppedAsk';
 import { parseQuestions } from '../chat/toolSteps';
 import { clearAnswerDraft, clearQuestionDrafts } from './answerDrafts';
 import { isAdopting, nextWindowRev, seenWindowSeq, windowRevFailed } from './adoptEcho';
@@ -1040,23 +1040,6 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     }
   };
 
-  /** ticket 371: resume a stopped chat and deliver the answer to its dead request as the next message. True when it went. */
-  const answerStopped = async (sessionId: string, permission: Permission, decision: PermissionDecision, extra: PermissionAnswerExtra): Promise<boolean> => {
-    bumpSending(sessionId, 1);
-    try {
-      await client.call('session.send', { sessionId, text: stoppedAnswerText(permission, decision, extra), attachments: [] });
-      clearAnswerDraft(permission.id);
-      clearQuestionDrafts(permission.sessionId);
-      toast({ title: STOPPED_ASK.copy.sent, description: STOPPED_ASK.copy.sentDetail, tone: 'success' });
-      return true;
-    } catch (e) {
-      toast({ title: STOPPED_ASK.copy.failed, description: `${e instanceof Error ? e.message : String(e)} ${STOPPED_ASK.copy.failedDetail}`, tone: 'error' });
-      return false;
-    } finally {
-      bumpSending(sessionId, -1);
-    }
-  };
-
   /** ticket 663: a draft's first send in flight, per draft key: a second Enter meanwhile goes to the same new chat, never a second one. */
   const creating = new Map<string, Promise<Session | null>>();
   /** ticket 663: the CLI's name for a chat (or the draft's account) on the "Starting <CLI>…" line. */
@@ -1313,6 +1296,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       terminals: s.terminals, drawerTerminals: s.drawerTerminals,
       // Polish A: a window whose tabs were all closed is still open (on Home) and restores after ⌘Q.
       ...(s.windowProjectIds.length === 0 ? { emptyHome: true as const } : {}),
+      ...(s.view !== 'chat' ? { otherView: true as const } : {}),
     },
   });
   let lastWindow = JSON.stringify(windowState(get()));
@@ -2813,23 +2797,22 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     async answerPermission(sessionId, permissionId, decision, extra = {}) {
       const st = get();
       const permission = st.permissions[sessionId]?.find((p) => p.id === permissionId);
-      // ticket 371: the chat is not running, so the request died with it. This click resumes the chat and sends the answer as the next
-      // message (the request quoted). Never without a click, and the card's own choices stay if it fails.
-      if (permission && isChatStopped(st, sessionId)) { if (!(await answerStopped(sessionId, permission, decision, extra))) useAnswered.getState().clear(sessionId); return; }
+      // ticket 371: the chat is not running, so the request died with it. The host resumes it on this click and sends the answer as the next
+      // message (the request quoted). The card's own choices stay if that fails.
+      const stopped = permission !== undefined && !permissionId.startsWith('host-ask:') && isChatStopped(st, sessionId);
+      if (stopped) bumpSending(sessionId, 1);
       try {
         await client.call('session.answerPermission', { sessionId, permissionId, decision, ...extra });
         clearAnswerDraft(permissionId);
         clearQuestionDrafts(sessionId);
+        if (stopped) toast({ title: STOPPED_ASK.copy.sent, description: STOPPED_ASK.copy.sentDetail, tone: 'success' });
       } catch (e) {
         // Nothing was answered: no row may go on to say it was.
         useAnswered.getState().clear(sessionId);
-        // The list said it ran but it had stopped meanwhile: the card flips to its stopped state and keeps the answer.
-        if (permission && /not running/i.test(e instanceof Error ? e.message : String(e))) {
-          set((s) => { const { [sessionId]: _gone, ...rest } = s.live; return { live: rest, liveKnown: true }; });
-          toast({ title: STOPPED_ASK.copy.title, description: STOPPED_ASK.copy.noteShort, tone: 'warning' });
-          return;
-        }
-        fail("Answer wasn't delivered")(e);
+        if (stopped) toast({ title: STOPPED_ASK.copy.failed, description: `${e instanceof Error ? e.message : String(e)} ${STOPPED_ASK.copy.failedDetail}`, tone: 'error' });
+        else fail("Answer wasn't delivered")(e);
+      } finally {
+        if (stopped) bumpSending(sessionId, -1);
       }
     },
     async setModel(model) {
