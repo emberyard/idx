@@ -12495,7 +12495,7 @@ export const LIMIT_CARD = {
    * - freshMs: only a limit notice written this recently arms a continue (an old notice read back from history never does).
    * - tailRows: how many of the chat's last rows are read to find a prompt the CLI refused before answering.
    */
-  resume: { autoKey: 'limitAutoContinue', maxPending: 50, maxAheadMs: 8 * 24 * 3_600_000, graceMs: 60_000, checkMs: 30_000, maxOverdueMs: LIMIT_RESUME_OVERDUE_HOURS * 3_600_000, maxTries: LIMIT_RESUME_TRIES, freshMs: 10 * 60_000, tailRows: 12 },
+  resume: { autoKey: 'limitAutoContinue', maxPending: 50, maxAheadMs: 8 * 24 * 3_600_000, graceMs: 60_000, checkMs: 30_000, maxOverdueMs: LIMIT_RESUME_OVERDUE_HOURS * 3_600_000, maxTries: LIMIT_RESUME_TRIES, freshMs: 10 * 60_000, tailRows: 12, perCheck: 3 },
   copy: {
     next: (cli: string, resets: string | null) => (resets ? `${cli} waits until ${resets}.` : `${cli} waits until the limit resets. ${cli} did not say when.`),
     continueElsewhere: 'Switch agent',
@@ -12892,6 +12892,7 @@ export const REWIND = {
     noFiles: 'No files needed restoring.',
     geminiUnavailable: 'Gemini checkpoints are not available in chat view; open in terminal and use /restore.',
     grokUnavailable: 'Grok keeps no checkpoints IDX can rewind to yet.',
+    cannot: (agent: string) => `${agent} cannot go back in a conversation.`,
     continueInTerminal: 'Continue in terminal',
     /** IDX-1269: the app's way back for an agent that cannot rewind a conversation: a new chat on the same agent from before this message. */
     restartHere: 'Start a new chat from here',

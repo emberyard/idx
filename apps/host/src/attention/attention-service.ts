@@ -143,6 +143,9 @@ export class AttentionService {
     this.remove(sessionId);
   }
 
+  /** ticket 1972: the app is about to carry this chat on after a passing error, so the error asks for nobody yet. */
+  retrying: ((sessionId: string) => boolean) | null = null;
+
   /**
    * Re-derive the attention item for a session. `reported` is the kind the driver attached to its
    * status event (contract `StatusEvent.attention`); it wins over the derived kind, except that
@@ -175,6 +178,10 @@ export class AttentionService {
         if (kind !== 'permission' && kind !== 'question' && !turnEndedWell) return;
         this.forgetJob(session.id);
       }
+    }
+    if (kind === 'error' && this.retrying?.(session.id)) {
+      if (current && current.kind !== 'done') this.remove(session.id);
+      return;
     }
     if (kind === null) {
       // ticket 1918: a finished reply stays to review until the person judges it, answers, or the chat works again (a resume is not a judgement).
