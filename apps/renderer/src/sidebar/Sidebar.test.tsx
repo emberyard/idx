@@ -78,7 +78,6 @@ describe('Sidebar (ticket 66): project-first', () => {
     const recents = screen.getByRole('region', { name: SIDEBAR_COLUMN.chats });
     expect(within(recents).getByRole('button', { name: /Quick one/ })).toBeInTheDocument();
     expect(within(recents).getByTestId('chats-head-menu')).toBeInTheDocument(); // ticket 1757: + and a ⋯ menu (the All chats page is an entry in it)
-    expect(within(recents).getByTestId('chats-head-new')).toBeInTheDocument();
     expect(within(recents).queryByTestId('chats-head-all-chats')).toBeNull();
     expect(within(recents).getByTestId('recents-head')).toHaveTextContent(SIDEBAR_COLUMN.chats);
     expect(within(recents).getByTestId('recents-head').querySelector('[data-section-count]')).toHaveTextContent('1'); // only the chats with no project
@@ -282,7 +281,7 @@ describe('ticket 925: a first run sidebar holds only what can be used', () => {
     const footer = screen.getByTestId('sidebar-footer');
     expect(footer).toHaveClass('h-11');
     const icons = [...footer.querySelectorAll('button')];
-    expect(icons.map((b) => b.getAttribute('data-testid'))).toEqual(['nav-inbox', 'nav-activity', 'memory-button', 'settings-button', 'phone-entry-button']);
+    expect(icons.map((b) => b.getAttribute('data-testid'))).toEqual(['nav-inbox', 'nav-activity', 'settings-button']);
     // Every icon is the same kit size, has a name, and is a normal Tab stop.
     for (const b of icons) { expect(b).toHaveAttribute('data-kit', 'icon-button'); expect(b).toHaveAttribute('data-size', 'md'); expect(b.getAttribute('aria-label')).toBeTruthy(); expect(b.tabIndex).toBe(0); expect(b.hasAttribute('title')).toBe(false); }
     expect(screen.queryByTestId('activity-button')).toBeNull();

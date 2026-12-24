@@ -1,4 +1,4 @@
-import { LAST_USED, SETTING_HOMES, SETTINGS_NAV, type AgentChoice } from '#config';
+import { AGENT_PRESENCE, LAST_USED, SETTING_HOMES, SETTINGS_NAV, type AgentChoice } from '#config';
 import { brandIconForAgent } from '@idx/protocol/brand-icons';
 import { Ellipsis } from 'lucide-react';
 import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
@@ -6,6 +6,7 @@ import { resetCliMemory } from '../composer/cliMemory';
 import { agentOf } from '../store/modes';
 import { Button, DropdownMenu, FoldToggle, IconButton, type MenuEntry, Card as KitCard } from '../ui';
 import { BrandIcon } from '../ui/BrandIcon';
+import { AgentSwitch, useAgentOff } from './AgentSwitches';
 import { type AnyCliPath, pathStatus } from './CliPathField';
 import { useSettingReveal } from './reveal';
 
@@ -75,6 +76,7 @@ export function CliCard({ id, title, brand, mark, cli, forget, rows, more, moreK
 }) {
   const box = useRef<HTMLDivElement>(null);
   const [confirming, setConfirming] = useState(false);
+  const off = useAgentOff(id);
   const painted = mark ? null : brandIconForAgent(brand);
   const forgetHome = SETTING_HOMES['action:forgetCliMemory'];
   const forgetLabel = forgetHome?.kind === 'setting' ? forgetHome.label : 'Forget remembered choices…';
@@ -93,7 +95,7 @@ export function CliCard({ id, title, brand, mark, cli, forget, rows, more, moreK
           <h3 className="card-title">{title}</h3>
           <CliChip cli={cli ?? null} />
           <span className="flex-1" />
-          {entries.length > 0 ? (
+          {entries.length > 0 && !off ? (
             <DropdownMenu label={`${title} agent menu`} align="end" entries={entries}
               trigger={(p) => (
                 <IconButton {...p} label={`${title} agent: more`} size="xs" variant="quiet" {...(forget ? { 'data-setting-action': 'action:forgetCliMemory' } : {})}
@@ -103,14 +105,19 @@ export function CliCard({ id, title, brand, mark, cli, forget, rows, more, moreK
                 </IconButton>
               )} />
           ) : null}
+          {/* A command that was not found has nothing to switch; its line below says so. */}
+          {cli?.check && !cli.check.found && !off ? null : <AgentSwitch id={id} />}
         </header>
       )}
+      {/* Off: the card is its name, the switch and one line; nothing about an agent that is never looked for. */}
+      {off ? <p data-agent-off className="px-4 py-2 type-meta text-muted-foreground">{AGENT_PRESENCE.offShort(title)}</p> : <>
       {confirming && forget ? <ForgetConfirm cli={forget} name={title} onDone={() => setConfirming(false)} /> : null}
       {cli && cli.check && !cli.check.found ? <p role="status" data-testid={cli.spec.statusTestId} data-found="false" className="border-b border-border/70 px-4 py-2 type-meta text-muted-foreground">{pathStatus(cli)}</p> : null}
       {rows ? <div data-cli-card-rows>{rows}</div> : null}
       {children}
       {more ? <CardMore keys={moreKeys}>{more}</CardMore> : null}
       {foot ? <footer className="flex items-center border-t border-border/70 px-4 py-2">{foot}</footer> : null}
+      </>}
     </KitCard>
   );
 }

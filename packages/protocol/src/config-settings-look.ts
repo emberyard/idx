@@ -19,8 +19,6 @@ export interface SettingsLookItem {
   also?: readonly SettingsEntryId[];
   /** The `also` pages that sit behind one row each, named after the page, closed until asked for (a click, a search result or a link that names the page opens it in place). */
   closedPages?: readonly SettingsEntryId[];
-  /** Rows of the old "What it can do" page that have no control of their own (`CAPABILITIES` ids), drawn in one closed fold at the end. */
-  notes?: readonly string[];
   /** Pieces that moved here from Diagnostics. */
   extras?: readonly LookExtra[];
   /** False: the page is not in the list (it opens from Help, ⌘K and links). */
@@ -56,13 +54,13 @@ export const SETTINGS_LOOK = {
   /** Held groups that can spend money or cannot be undone. */
   dangerGroups: ['money', 'undo'] as const,
   items: [
-    { id: 'agents', label: 'Agents', section: 'profiles', notes: ['deepseek'], words: 'accounts logins sign in claude gemini grok cursor kimi codex agents add agent on off', icon: 'UserRound' },
+    { id: 'agents', label: 'Agents', section: 'profiles', words: 'accounts logins sign in claude gemini grok cursor kimi codex agents add agent on off', icon: 'UserRound' },
     // IDX-1439: the safety rows (how new chats start, approvals, Run without asking, held kinds, shell commands, always allowed) have their own section near the top.
     { id: 'safety', label: TRUST_LABEL, section: 'permissions', extras: ['macPermissions'], words: 'trust approvals approve allow deny ask safety permission permissions run without asking held modes shell commands always allowed away mac permissions', icon: 'ShieldCheck' },
-    { id: 'chats', label: 'Chats', section: 'general', also: ['labs'], notes: ['try', 'schedule'], words: 'new chats links files restart terminals browser general voice dictation microphone speech usage limit carry on', icon: 'MessageSquare' },
+    { id: 'chats', label: 'Chats', section: 'general', also: ['labs'], words: 'new chats links files restart terminals browser general voice dictation microphone speech usage limit carry on', icon: 'MessageSquare' },
     { id: 'notifications', label: 'Notifications', section: 'notifications', words: 'alerts sound banner email watch phone spend money budget usage cap dollars limits', icon: 'Bell' },
     { id: 'appearance', label: 'Appearance', section: 'appearance', also: ['shortcuts'], words: 'look theme colours colors dark light display size zoom font keyboard shortcuts', icon: 'Palette' },
-    { id: 'tools', label: 'Tools and memory', section: 'connections', also: ['rules'], notes: ['workers', 'subagents'], words: 'connections tools jira integrations mcp toolbox memory instructions rules lessons context', icon: 'Plug' },
+    { id: 'tools', label: 'Tools and memory', section: 'connections', also: ['rules'], words: 'connections tools jira integrations mcp toolbox memory instructions rules lessons context', icon: 'Plug' },
     { id: 'phone', label: 'Phone', section: 'phone', words: 'mobile iphone remote pair voice notes', icon: 'Smartphone' },
     { id: 'data', label: 'Data and about', section: 'data', also: ['about'], extras: ['report'], words: 'storage backups disk delete uninstall privacy archive version updates licence notices report problem', icon: 'HardDrive' },
     { id: 'diagnostics', label: 'Diagnostics', section: 'diagnostics', listed: false, words: 'health logs errors debug versions running supervisor approvals log', icon: 'Activity' },

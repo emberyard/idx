@@ -99,7 +99,7 @@ function PausedLine({ id, now }: { id: string; now: number }) {
   );
 }
 
-function Row({ r, now, busy, onRecheck, spend }: { r: LimitsRow; now: number; busy: boolean; onRecheck: () => void; spend: number | null | undefined }) {
+function Row({ r, agent, now, busy, onRecheck, spend }: { r: LimitsRow; /** The agent's name, when no heading above says it. */ agent: string | null; now: number; busy: boolean; onRecheck: () => void; spend: number | null | undefined }) {
   const main = r.main;
   const bar = main ? windowBar(main) : null;
   const used = main ? limitUsed(main.percent) : undefined;
@@ -107,7 +107,7 @@ function Row({ r, now, busy, onRecheck, spend }: { r: LimitsRow; now: number; bu
   return (
     <div role="row" data-testid="limits-row" data-account={r.id} data-state={r.state} data-kind={r.kind} className={cn(GRID, 'min-h-12 border-t border-border px-2 py-2 type-ui')}>
       <span role="cell" className="flex min-w-0 flex-col">
-        <span className="flex min-w-0 items-center gap-2"><Truncate text={r.label} className="min-w-0 font-medium" /></span>
+        <span className="flex min-w-0 items-center gap-2">{agent ? <span data-testid="limits-agent" className="shrink-0 font-medium">{agent}</span> : null}<Truncate text={r.label} className={cn('min-w-0', agent ? 'text-muted-foreground' : 'font-medium')} /></span>
         {r.plan ? <Truncate text={r.plan} className="type-meta text-muted-foreground" data-testid="limits-plan" /> : null}
       </span>
       <span role="cell" data-col="window" data-usage-window={main?.id} className="flex min-w-0 flex-col gap-1">
@@ -128,7 +128,7 @@ function Row({ r, now, busy, onRecheck, spend }: { r: LimitsRow; now: number; bu
         {r.state === 'low' ? <span aria-hidden data-testid="limits-dot" className={cn('size-1.5 shrink-0 rounded-full', limitDotTone('near'))} /> : null}
         {r.state === 'failed' ? (
           <Tooltip bare label={r.failure ?? ''}><span className="flex flex-wrap items-baseline gap-x-2"><span className="text-muted-foreground">{L.state.failed}</span><span aria-hidden>·</span><Button size="sm" variant="ghost" disabled={busy} onClick={onRecheck}>{L.tryAgain}</Button></span></Tooltip>
-        ) : <span className={stateTone(r.state)}>{L.state[r.state]}</span>}
+        ) : r.state === 'notReported' ? null : <span className={stateTone(r.state)}>{L.state[r.state]}</span>}
       </span>
     </div>
   );
@@ -180,10 +180,11 @@ export function LimitsTab({ nonce }: { nonce: number }) {
             </div>
             {groups.map((g) => (
               <Fragment key={g.agent}>
-                <div role="row" className="px-2 pt-4 pb-1"><h3 role="rowheader" data-testid="limits-agent" className="group-label text-muted-foreground">{g.agent} <span className="font-normal">· {L.accounts(g.rows.length)}</span></h3></div>
+                {/* ticket 1899: a heading only where it groups something; an agent's one account says the agent itself. */}
+                {g.rows.length > 1 ? <div role="row" className="px-2 pt-4 pb-1"><h3 role="rowheader" data-testid="limits-agent" className="group-label text-muted-foreground">{g.agent} <span className="font-normal">· {L.accounts(g.rows.length)}</span></h3></div> : null}
                 {g.rows.map((r) => (
                   <Fragment key={r.id}>
-                    <Row r={r} now={now} busy={busy === r.id || busy === 'all'} onRecheck={() => void run(r.id)} spend={spend(r.id)} />
+                    <Row r={r} agent={g.rows.length === 1 && g.agent !== r.label ? g.agent : null} now={now} busy={busy === r.id || busy === 'all'} onRecheck={() => void run(r.id)} spend={spend(r.id)} />
                     {r.kind === 'metered' ? <BalanceLine id={r.id} spend={daily.data ?? []} month={spend(r.id) ?? null} now={now} /> : null}
                     {r.state === 'reached' ? <PausedLine id={r.id} now={now} /> : null}
                   </Fragment>

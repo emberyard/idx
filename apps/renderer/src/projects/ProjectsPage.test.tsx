@@ -214,46 +214,21 @@ describe('Projects page (ticket 1165)', () => {
 });
 
 describe('old routes land on the right place (ticket 1165)', () => {
-  it('a stored "noProject" or "found" tab reads as Projects, then opens the chats list / the Add dialog once', async () => {
-    const a = renderWithIdx(<ProjectsPage />, { state: { ...state, projectsLegacyTab: 'noProject' } });
-    expect(await screen.findByTestId('projects-chats-drill')).toHaveAttribute('data-drill', 'none');
-    expect(a.store.getState().projectsLegacyTab).toBeNull();
-    a.unmount();
+  it('a stored "found" tab reads as Projects, then opens the Add dialog once', async () => {
     renderWithIdx(<ProjectsPage />, { state: { ...state, projectsLegacyTab: 'found' }, client: createFakeHost({ 'found.list': () => ({ enabled: false, cap: null, folders: [], ignored: 0, scan: { running: false, startedAt: null, finishedAt: null, dirsListed: 0, reading: 0, partial: false, skippedHuge: 0, error: null } }) }) });
     expect(await screen.findByTestId('projects-add-dialog')).toBeInTheDocument();
   });
 
-  it('openArchive (view "archive", Settings > Archive, the project menu) shows Archived with its search; openProjects("past") shows Past chats', async () => {
+  it('openArchive (view "archive", Settings > Archive, the project menu) shows Archived with its search', async () => {
     const Go = () => { const actions = useActions(); return <button type="button" onClick={() => actions.openArchive({ query: 'idx' })}>go archive</button>; };
     const r = renderWithIdx(<><Go /><ProjectsPage /></>, { state });
     await r.user.click(screen.getByRole('button', { name: 'go archive' }));
     expect(r.store.getState().view).toBe('archive');
     expect(await screen.findByTestId('projects-archived')).toBeInTheDocument();
-    expect(screen.getByTestId('projects-tab-chats')).toHaveAttribute('aria-selected', 'true');
-    expect(screen.getByRole('radio', { name: /^Archived/ })).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByTestId('projects-tab-archived')).toHaveAttribute('aria-selected', 'true');
     await r.user.click(screen.getByTestId('projects-tab-projects'));
     expect(r.store.getState().view).toBe('projects');
     expect(screen.getByRole('table', { name: 'Projects' })).toBeInTheDocument();
-    await r.user.click(screen.getByTestId('projects-tab-chats'));
-    // All chats opens on the chats IDX itself runs; the CLIs' saved history is one filter away.
-    expect(screen.getByRole('radio', { name: 'In IDX' })).toHaveAttribute('aria-checked', 'true');
-    await r.user.click(screen.getByRole('radio', { name: 'Saved on this Mac' }));
-    expect(await screen.findByTestId('projects-past')).toBeInTheDocument();
-  });
-
-  it('All chats lists IDX\'s own chats from every project first, then the saved history and Archived as filters', async () => {
-    const r = renderWithIdx(<ProjectsPage />, { state });
-    await r.user.click(screen.getByTestId('projects-tab-chats'));
-    const list = await screen.findByRole('listbox', { name: /chats/i });
-    for (const title of ['Fix login', 'Hero', 'Footer']) expect(within(list).getByText(title)).toBeInTheDocument();
-    expect(screen.queryByText(/Reading CLI stores/)).toBeNull();
-    expect(screen.getByRole('radio', { name: 'Saved on this Mac' })).toBeInTheDocument();
-    expect(screen.getByRole('radio', { name: /^Archived/ })).toBeInTheDocument();
-    // the agent mark is at the left of the title (as in the sidebar rows), not at the right
-    const row = list.querySelector('[data-browser-chat]') as HTMLElement;
-    const mark = row.querySelector('[data-all-chats-agent]') as HTMLElement;
-    expect(mark).not.toBeNull();
-    expect(mark.compareDocumentPosition(row.querySelector('[data-testid], button, .truncate') as HTMLElement) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it('IDX-1183: one centred column; every row action, the menu included, shows on hover or focus', () => {
@@ -266,15 +241,5 @@ describe('old routes land on the right place (ticket 1165)', () => {
       const open = within(row).getByTestId('projects-new-chat');
       expect(open.closest('[data-reveal]')).not.toBeNull();
     }
-  });
-});
-
-describe('ticket 1352: the All chats tab names each of its filters once', () => {
-  it('the chat source filter and the status filter have different names (a probe or a screen reader never takes one for the other)', () => {
-    renderWithIdx(<ProjectsPage />, { state: { ...state, projectsTab: 'idx' as const } });
-    const names = screen.getAllByRole('radiogroup').map((g) => g.getAttribute('aria-label'));
-    expect(names).toContain(PROJECTS_PAGE.chatFilters.label);
-    expect(names).toContain('Status');
-    expect(new Set(names).size).toBe(names.length);
   });
 });

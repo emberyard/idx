@@ -1,33 +1,24 @@
 import { ACTION_COPY, keysFor, PRODUCT_NAME, PROJECTS_PAGE } from '#config';
-import { ArrowLeft, FlaskConical, FolderPlus, MessageSquarePlus } from 'lucide-react';
-import { type ReactNode, useEffect, useMemo, useState } from 'react';
+import { FlaskConical, FolderPlus } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
 import { usePageColumn } from '../shell/pageFrame';
-import { ChatBrowserList } from '../browse/Browser';
-import { PlaceIcon, SandboxBadge } from '../shell/PlaceIcon';
 import { useArchive } from '../archive/useArchive';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { loadAllSessions } from '../store/hydrate';
-import { isListedProject, projectLabel } from '../store/selectors';
-import { Button, IconButton, PageHeader, Segmented, Tabs, Tooltip, Truncate } from '../ui';
+import { isListedProject } from '../store/selectors';
+import { Button, PageHeader, Tabs, Tooltip } from '../ui';
 import { AddProjectDialog } from './AddProjectDialog';
 import { ArchivedTabView } from './ArchivedTab';
 import { useProjectCardsSync } from './cards';
-import { PastChatsTab } from './PastChatsTab';
 import { ProjectsTable } from './ProjectsTable';
 import { ProjectPage } from './ProjectPage';
-import { useTryHideRev } from '../compare/tryHide';
-import { workingByProject } from './table';
-import { useNeedsYouList } from '../store/attention';
 
-type ShownTab = 'projects' | 'idx' | 'past' | 'archived';
-/** The page has two tabs; the saved and archived lists are the two filters of the second. */
-type PageTab = 'projects' | 'chats';
+type PageTab = 'projects' | 'archived';
 
 /**
- * ticket 1165 (wave 4): Projects, the one place to manage every project and find old work. Two tabs: Projects (a table with what needs you and what is
- * working) and All chats, one list with a filter: saved on this Mac (every CLI's chats) or Archived (restore, delete). It is not the sidebar: no chat list beside the table. "All chats…" and the
- * "No project" row open one project's chats here, with Back to the table. Old links (the Archive view, Settings > Archive, the Chats-with-no-project and Found
- * folders tabs) land on the matching tab or dialog.
+ * ticket 1165 (wave 4): Projects, the one place to manage every project. Two tabs: the projects (a table with what needs you and what is working) and
+ * Archived (restore, delete). ticket 1899: chats have ONE list, the All chats page (⌘⇧K); a project's "All chats" and the "No project" row open it on
+ * their chats. Old links (the Archive view, Settings > Archive, Found folders) land on the matching tab or dialog.
  */
 export function ProjectsPage() {
   const { ref: columnRef, max: columnMax, split } = usePageColumn<HTMLElement>();
@@ -41,76 +32,48 @@ export function ProjectsPage() {
   const archive = useArchive();
   const total = useMemo(() => Object.values(projects).filter(isListedProject).length, [projects]);
   const archivedCount = archive.data?.entries.length ?? null;
-  const needsTotal = useNeedsYouList().length;
-  const sessions = useIdx((s) => s.sessions);
-  const pendingArchive = useIdx((s) => s.pendingArchive);
-  const hideRev = useTryHideRev();
-  const workingTotal = useMemo(() => [...workingByProject({ sessions, pendingArchive }).values()].reduce((a, b) => a + b, 0), [sessions, pendingArchive, hideRev]);
-  // null = the chats with no project; a string = one project's chats; undefined = the table.
-  const [drill, setDrill] = useState<string | null | undefined>(legacy === 'noProject' ? null : undefined);
   const [adding, setAdding] = useState(legacy === 'found');
   // An old link's legacy tab is used once.
   useEffect(() => { if (legacy) store.setState({ projectsLegacyTab: null }); }, [legacy, store]);
-  const shown: ShownTab = archiveView ? 'archived' : tab === 'idx' || tab === 'past' || tab === 'archived' ? tab : 'projects';
-  useEffect(() => { if (shown !== 'projects') setDrill(undefined); }, [shown]);
-  // Chats of projects that are not open in this window are not in the store yet: loaded once, and only for the tabs that count or list them (Past chats and Archived read the host themselves).
-  useEffect(() => { if ((shown === 'projects' || shown === 'idx') && store.getState().recentLoad.status === 'idle') void loadAllSessions(client, store); }, [client, store, shown]);
+  const shown: PageTab = archiveView || tab === 'archived' ? 'archived' : 'projects';
+  const allChats = (id: string | null): void => actions.openAllChats(id, undefined, { noProject: id === null });
+  // Chats of projects that are not open in this window are not in the store yet: loaded once, and only for the tab that counts them.
+  useEffect(() => { if (shown === 'projects' && store.getState().recentLoad.status === 'idle') void loadAllSessions(client, store); }, [client, store, shown]);
   useProjectCardsSync();
-  const choose = (id: ShownTab) => store.setState((s) => ({
+  const choose = (id: PageTab) => store.setState((s) => ({
     projectsTab: id,
     projectsLegacyTab: null,
     // The page can be showing as the Archive view (an old link opened it): any tab click makes it the Projects page.
     ...(s.view === 'archive' ? { view: 'projects' as const } : {}),
   }));
-  const pageTab: PageTab = shown === 'projects' ? 'projects' : 'chats';
   // ticket 1259 (large display): on a big window the Projects tab is list + detail: the table at the left, one project's chats beside it (the most
-  // recently opened project until "All chats…" on a row picks another), instead of the chats replacing the table.
+  // recently opened project until another is picked).
   const recentId = useMemo(() => Object.values(projects).filter(isListedProject).sort((a, b) => (b.lastOpenedAt ?? 0) - (a.lastOpenedAt ?? 0))[0]?.id, [projects]);
   // ticket 1259 round 2: picking a project shows its page: beside the list on a big window (the most recently opened one until another is picked),
-  // instead of the list on a smaller one (with Back). "All chats" of a project still opens its full chat list here.
+  // instead of the list on a smaller one (with Back).
   const [picked, setPicked] = useState<string | null>(null);
   const sideBySide = split !== null && shown === 'projects' && total > 0;
   const pageId = picked && projects[picked] ? picked : sideBySide ? recentId ?? null : null;
-  const drillProject = typeof drill === 'string' ? projects[drill] : undefined;
-  const list = <ProjectsTable onAllChats={setDrill} onAdd={() => setAdding(true)} selectedId={pageId} onSelect={setPicked} />;
+  const list = <ProjectsTable onAllChats={allChats} onAdd={() => setAdding(true)} selectedId={pageId} onSelect={setPicked} />;
   const panel = (
     <>
-        {shown === 'archived' ? <ChatsFilter shown={shown} archivedCount={archivedCount} choose={choose}><ArchivedTabView data={archive} /></ChatsFilter>
-          : shown === 'idx' ? <ChatsFilter shown={shown} archivedCount={archivedCount} choose={choose}><ChatBrowserList projectId={null} everywhere /></ChatsFilter>
-          : shown === 'past' ? <ChatsFilter shown={shown} archivedCount={archivedCount} choose={choose}><PastChatsTab /></ChatsFilter>
-            : drill !== undefined ? (
-              <div className="flex min-h-0 flex-1 flex-col" data-testid="projects-chats-drill" data-drill={drill ?? 'none'}>
-                <div className="flex items-center gap-2 border-b border-border px-3 py-2">
-                  <Tooltip label={PROJECTS_PAGE.backToProjects}>
-                    <IconButton label={PROJECTS_PAGE.backToProjects} size="sm" variant="quiet" data-testid="projects-chats-back" onClick={() => setDrill(undefined)}><ArrowLeft /></IconButton>
-                  </Tooltip>
-                  <h2 className="flex min-w-0 items-center gap-2 card-title text-foreground">
-                    {drillProject ? <PlaceIcon project={drillProject} className="size-icon shrink-0 text-muted-foreground" /> : null}
-                    <Truncate text={drillProject ? projectLabel(drillProject) : PROJECTS_PAGE.noProject} />
-                    <span className="font-normal text-muted-foreground">{'· All chats'}</span>
-                    <SandboxBadge project={drillProject} />
-                  </h2>
-                </div>
-                <ChatBrowserList key={drill ?? 'quick'} projectId={drill} onDone={() => undefined} autoFocus />
-              </div>
-            )
+        {shown === 'archived' ? <ArchivedTabView data={archive} />
             : sideBySide ? (
               <div data-projects-split className="grid min-h-0 flex-1 grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
                 <div className="flex min-h-0 min-w-0 flex-col pr-10">{list}</div>
                 {/* ticket 1345: pr-2 is the room for the quiet buttons that pull 8 px past the column (-mr-2, text on the edge); a scroller cut their fill. */}
                 <div data-testid="projects-detail" data-drill={pageId ?? 'none'} className="min-h-0 min-w-0 overflow-y-auto border-l border-border pl-10 pr-2">
-                  {pageId ? <ProjectPage projectId={pageId} onAllChats={() => setDrill(pageId)} /> : <p className="type-meta text-muted-foreground">{PROJECTS_PAGE.page.pick}</p>}
+                  {pageId ? <ProjectPage projectId={pageId} onAllChats={() => allChats(pageId)} /> : <p className="type-meta text-muted-foreground">{PROJECTS_PAGE.page.pick}</p>}
                 </div>
               </div>
             )
-            : pageId ? <ProjectPage projectId={pageId} onBack={() => setPicked(null)} onAllChats={() => setDrill(pageId)} />
+            : pageId ? <ProjectPage projectId={pageId} onBack={() => setPicked(null)} onAllChats={() => allChats(pageId)} />
             : list}
     </>
   );
   return (
     <section ref={columnRef} aria-label={PROJECTS_PAGE.title} data-projects-page data-page-column data-testid="projects-page" style={{ maxWidth: sideBySide ? split ?? columnMax : columnMax }} className="scrollbar-gutter-stable @container mx-auto flex h-full min-h-0 min-w-0 w-full flex-col gap-4 overflow-y-auto px-page-gutter pb-12 pt-8">
       <PageHeader testId="projects-header" title={PROJECTS_PAGE.title}
-        description={PROJECTS_PAGE.summary(needsTotal, workingTotal) ? <span data-testid="projects-summary">{PROJECTS_PAGE.summary(needsTotal, workingTotal)}</span> : null}
         actions={<>
         <Tooltip label={ACTION_COPY.newSandboxHint(PRODUCT_NAME)} keys={keysFor('sandbox.new')}>
           <Button size="sm" variant="quiet" onClick={() => void actions.newSandbox()}><FlaskConical aria-hidden />{PROJECTS_PAGE.newSandboxLabel}</Button>
@@ -119,24 +82,13 @@ export function ProjectsPage() {
           <Button size="sm" variant="quiet" data-testid="projects-add" onClick={() => setAdding(true)}><FolderPlus aria-hidden />{PROJECTS_PAGE.addProject}</Button>
         </Tooltip>
         </>}
-        tabs={<Tabs label={PROJECTS_PAGE.tablist} variant="underline" idBase="projects" value={pageTab} onValueChange={(t: PageTab) => choose(t === 'chats' ? (shown === 'archived' || shown === 'past' ? shown : 'idx') : 'projects')}
+        tabs={<Tabs label={PROJECTS_PAGE.tablist} variant="underline" idBase="projects" value={shown} onValueChange={choose}
         items={[
           { value: 'projects', label: PROJECTS_PAGE.tabs.projects, badge: total, testId: 'projects-tab-projects', keys: keysFor('projects.go') },
-          { value: 'chats', label: PROJECTS_PAGE.tabs.chats, testId: 'projects-tab-chats', keys: keysFor('chats.go') },
+          { value: 'archived', label: PROJECTS_PAGE.tabs.archived, testId: 'projects-tab-archived', ...(archivedCount ? { badge: archivedCount } : {}) },
         ]} />} />
-      <div key={pageTab} id={`projects-panel-${pageTab}`} role="tabpanel" aria-labelledby={`projects-tab-${pageTab}`} className="tab-in flex min-h-0 min-w-0 flex-1 flex-col">{panel}</div>
+      <div key={shown} id={`projects-panel-${shown}`} role="tabpanel" aria-labelledby={`projects-tab-${shown}`} className="tab-in flex min-h-0 min-w-0 flex-1 flex-col">{panel}</div>
       <AddProjectDialog open={adding} onClose={() => setAdding(false)} />
     </section>
-  );
-}
-
-/** The All chats tab: one filter between the chats the CLIs saved on this Mac and the ones archived here. */
-function ChatsFilter({ shown, archivedCount, choose, children }: { shown: ShownTab; archivedCount: number | null; choose(t: ShownTab): void; children: ReactNode }) {
-  return (
-    <div className="flex min-h-0 flex-1 flex-col gap-2" data-testid="projects-chats-filter" data-filter={shown}>
-      <Segmented label={PROJECTS_PAGE.chatFilters.label} size="xs" className="ml-3 self-start" value={shown} onValueChange={(v) => choose(v)}
-        options={[{ value: 'idx', label: PROJECTS_PAGE.chatFilters.inIdx }, { value: 'past', label: PROJECTS_PAGE.chatFilters.saved }, { value: 'archived', label: PROJECTS_PAGE.chatFilters.archived, ...(archivedCount ? { badge: archivedCount } : {}) }]} />
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col">{children}</div>
-    </div>
   );
 }
