@@ -57,6 +57,8 @@ const queue = (): Data => ({
 });
 /** Nothing waits: the results are at the top. */
 const review = (): Data => { const d = queue(); return { ...d, sessions: d.sessions.filter((x) => x.status !== 'needs_you'), attention: d.attention.filter((a) => a.kind === 'done'), waiting: {} }; };
+/** Nothing to answer, judge or follow. */
+const calm = (): Data => { const d = review(); return { ...d, sessions: d.sessions.filter((x) => x.status !== 'working'), attention: [] }; };
 /** Nine requests: four rows and "5 more". */
 const many = (): Data => {
   const d = queue();
@@ -105,6 +107,7 @@ type Scene = { data: () => Data; net?: 'online' | 'connecting' | 'offline' | 'un
 export const WORK_SCENES: Record<string, Scene> = {
   inbox: { data: queue, screen: work(queue) },
   'work-review': { data: review, screen: work(review) },
+  'work-calm': { data: calm, screen: work(calm) },
   'work-many': { data: many, screen: work(many) },
   'inbox-empty': { data: EMPTY, screen: work(EMPTY) },
   'inbox-offline': { data: EMPTY, net: 'offline', loaded: false, screen: work(EMPTY) },
