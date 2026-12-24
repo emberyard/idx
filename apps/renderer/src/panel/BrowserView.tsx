@@ -320,7 +320,15 @@ export function BrowserView({ projectId, tabId: onlyTab, kind = 'sites' }: { pro
   // ticket 87: the start page has no address field of its own; a new tab (or an empty panel) puts the caret in the
   // toolbar's address bar, as the start page's own field used to.
   const startShown = known && (!active || !page);
-  useEffect(() => { if (startShown) moveFocus(addressRef.current, undefined, {}); }, [startShown, active?.id]);
+  // ticket 1954: opening the panel leaves the caret where it is; only a tab made (or picked) once it is open takes it.
+  const seenTab = useRef<{ project: string; tab: string | null } | null>(null);
+  useEffect(() => {
+    if (!known) return;
+    const was = seenTab.current;
+    const tab = active?.id ?? null;
+    seenTab.current = { project: projectId, tab };
+    if (startShown && was && was.project === projectId && was.tab !== tab) moveFocus(addressRef.current, undefined, {});
+  }, [known, startShown, projectId, active?.id]);
   const throttleLabel = BROWSER_THROTTLE.find((t) => t.id === (active?.throttle ?? 'none'))?.label ?? '';
   const bar = BROWSER_LOAD.bar;
   // ticket 639: the panel menus follow the menu model (rows that cannot work now are left out, one line per row).
@@ -423,7 +431,7 @@ export function BrowserView({ projectId, tabId: onlyTab, kind = 'sites' }: { pro
         </PaneTabList>
           {allTabs(tabStrip.overflow.length > 0, compact)}
           {tabClose.more}
-          <span data-strip-tail className="flex shrink-0"><Tooltip label={bar.newTab} keys={keysFor('session.new')}><IconButton label={bar.newTab} size="xs" variant="quiet" onClick={() => api.newTab(projectId)}><Plus /></IconButton></Tooltip></span>
+          <span data-strip-tail className="flex shrink-0"><Tooltip label={bar.newTab} keys={keysFor('session.new')}><IconButton label={bar.newTab} size="xs" variant="quiet" onClick={() => { api.newTab(projectId); moveFocus(addressRef.current, undefined, {}); addressRef.current?.select(); }}><Plus /></IconButton></Tooltip></span>
         </div>
     </>
   );
