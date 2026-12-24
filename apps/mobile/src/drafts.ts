@@ -50,13 +50,18 @@ export function closeDrafts(): void {
 
 export const draftOf = (key: string): string => useDraftStore.getState().drafts[key] ?? '';
 
+/** Typed into a request (chat/Approval.tsx, chat/AnswerSheet.tsx), not into a message box. */
+const sideText = (key: string): boolean => key.startsWith('answer:') || key.startsWith('note:');
+
 export function setDraft(key: string, text: string): void {
   if (text === draftOf(key)) return;
   useDraftStore.setState((s) => {
     const { [key]: _old, ...rest } = s.drafts;
     const next = text === '' ? rest : { ...rest, [key]: text };
     const keys = Object.keys(next);
-    return { drafts: keys.length > D.max ? Object.fromEntries(Object.entries(next).slice(keys.length - D.max)) : next };
+    // Over the cap, an old answer or Deny note goes before any message: many of them are long answered.
+    const over = keys.length > D.max ? [...keys.filter((k) => k !== key && sideText(k)), ...keys.filter((k) => k !== key && !sideText(k))].slice(0, keys.length - D.max) : [];
+    return { drafts: over.length ? Object.fromEntries(Object.entries(next).filter(([k]) => !over.includes(k))) : next };
   });
   dirty = true;
   // Emptied = sent or cleared by the person: saved now, so a restart never brings a sent message back into the box.

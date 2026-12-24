@@ -15,7 +15,7 @@ import { EmptyState, Loader, Skeleton, TextButton } from '../kit';
 import { echoesStopError, INTERRUPT } from '@idx/protocol/config';
 import { failReason, s } from '../ui';
 import { Approval } from './Approval';
-import { ATTACH, heldCount, keepRemoved, putBack, setHeldNotice } from './attach';
+import { keepRemoved, noRoomFor, putBack, setHeldNotice } from './attach';
 import { OutgoingRow, PausedCtx, QueuedRows, RunFailed, ThreadRow, useLater, type PausedActions } from './ChatRows';
 import { JumpNew } from './JumpNew';
 import { Verdict } from './Verdict';
@@ -457,7 +457,7 @@ export const ChatThread = memo(function ChatThread({ id, at, conn, load, online,
       }
     })();
   }, [conn, id, onError]);
-  const pausedOn = useMemo<PausedActions>(() => ({ resume, edit, remove }), [resume, edit, remove]);
+  const pausedOn = useMemo<PausedActions>(() => ({ resume, edit: boxless ? undefined : edit, remove }), [resume, edit, remove, boxless]);
   const pausedKeys = useMemo(() => items.flatMap((x) => (x.kind === 'user' && x.paused ? [x.key] : [])), [items]);
   const off = dropping || !online;
   const paused = useMemo(() => ({ on: pausedOn, off, keys: pausedKeys, pictures: pictureResume }), [pausedOn, off, pausedKeys, pictureResume]);
@@ -473,27 +473,27 @@ export const ChatThread = memo(function ChatThread({ id, at, conn, load, online,
   const { retry, remove: takeBack } = outgoing;
   const worked = useMemo(() => failed && runDidWork(raw), [failed, raw]);
   const carryOn = useCallback(() => { const r = sendMessage(id, { text: INTERRUPT.continuePrompt }); onError(r.ok ? null : r.message || null); }, [id, onError]);
-  const onEditMine = useCallback((clientId: string) => {
-    // Ticket 1970: the box must have room for every picture, or the message stays where it is.
+  // Edit and Remove of a message on this phone: it goes to the box, which must have room for every picture, or it stays where it is.
+  const takeMine = useCallback((clientId: string) => {
     const waits = mineNow.current.find((x) => x.clientId === clientId);
-    if (waits && heldCount(id) + waits.pictures.length > ATTACH.max) { setHeldNotice(id, ATTACH.copy.tooMany(ATTACH.max)); return; }
+    const full = waits ? noRoomFor(id, waits) : null;
+    if (full) { setHeldNotice(id, full); return; }
     const m = takeBack(clientId);
-    if (m) putBack(id, m);
+    if (m) keepRemoved(id, m);
   }, [takeBack, id]);
-  const onRemoveMine = useCallback((clientId: string) => { const m = takeBack(clientId); if (m) keepRemoved(id, m); }, [takeBack, id]);
 
   // A message sent to a resting chat stands above the ones that wait; one sent while the agent works stands under them.
   const work = useRef({ on: working, at: 0 });
   if (work.current.on !== working) work.current = { on: working, at: Date.now() };
   const above = working ? mine.filter((m) => m.at < work.current.at) : mine;
   const below = working ? mine.filter((m) => m.at >= work.current.at) : [];
-  const bubble = (m: OutgoingMessage) => <OutgoingRow key={m.clientId} m={m} online={online} onRetry={retry} onEdit={boxless ? undefined : onEditMine} onRemove={onRemoveMine} />;
+  const bubble = (m: OutgoingMessage) => <OutgoingRow key={m.clientId} m={m} online={online} onRetry={retry} onEdit={boxless ? undefined : takeMine} onRemove={takeMine} />;
 
   const { ref: cardRef, onLayout: cardLaid } = useCardGap();
   const footer = (
     <View>
       {above.map(bubble)}
-      <QueuedRows items={waiting} kind={kind} off={off} onNow={working ? sendNow : undefined} onEdit={edit} onRemove={remove} />
+      <QueuedRows items={waiting} kind={kind} off={off} onNow={working ? sendNow : undefined} onEdit={boxless ? undefined : edit} onRemove={remove} />
       {below.map(bubble)}
       {failed && mine.length === 0 ? <RunFailed why={failReason(failedWith ?? stopRaw)} onRetry={onRetry} onAskFix={onAskFix} busy={retrying} onContinue={worked ? carryOn : undefined} /> : null}
     </View>

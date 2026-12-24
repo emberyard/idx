@@ -37,6 +37,7 @@ import { useApp } from '../store';
 import { BIG, CHROME_SCALE, HAIRLINE, HIT, RADIUS, SEMIBOLD, SPACE, TYPE, useTheme, type Palette } from '../theme';
 import { s } from '../ui';
 import { Button, CodeWell, Icon, Input, Press, StripeCard, T, TextButton, type IconName } from '../kit';
+import { setDraft, useDrafts } from '../drafts';
 import { Sheet } from '../kit';
 
 const A = PHONE_REMOTE.app;
@@ -147,11 +148,13 @@ export function CommandWell({ text, full, testID = 'command' }: { text: string; 
 /** The request, as the Mac has it at the moment of sending, still asks for what the person was shown when they answered. */
 export const stillAsks = (shown: Permission) => (now: Permission): boolean => asked(now) === asked(shown) && (!now.held || !!shown.held);
 
-interface QuestionState { picked: Record<string, string[]>; other: Record<string, string>; more: boolean; /** IDX-1817 N13: the question being answered (0-based); the number of questions is the review step. */ step: number }
-/** Ticket 1961: picks and typed answers, by request and what it asks. They outlive the card and the sheet, like the Deny note. */
+interface QuestionState { picked: Record<string, string[]>; more: boolean; /** IDX-1817 N13: the question being answered (0-based); the number of questions is the review step. */ step: number }
+/** Ticket 1961: picks, by request and what it asks. They outlive the card and the sheet, like the Deny note. */
 const useQuestions = create<Partial<Record<string, QuestionState>>>(() => ({}));
 useApp.subscribe((s, prev) => { if (s.conn === 'unpaired' && prev.conn !== 'unpaired') useQuestions.setState({}, true); });
-const FRESH: QuestionState = { picked: {}, other: {}, more: false, step: 0 };
+const FRESH: QuestionState = { picked: {}, more: false, step: 0 };
+/** His own words for one question: saved with the drafts, so a restart keeps them. */
+const otherKey = (id: string | undefined, question: string): string => `answer:${id} ${question}`;
 
 /**
  * The questions of a request, one at a time, then a review step when there are several. A tap on an option only picks it; the button sends.
@@ -162,19 +165,21 @@ export function useQuestion(p: Permission | undefined, o: { off: boolean; whole?
   const { c } = useTheme();
   const key = p ? `${p.id} ${asked(p)}` : '';
   const mine = useQuestions((x) => x[key]) ?? FRESH;
+  const drafts = useDrafts();
+  const own = (question: string): string => drafts[otherKey(p?.id, question)] ?? '';
   const set = (next: (cur: QuestionState) => Partial<QuestionState>) => useQuestions.setState((all) => { const base = all[key] ?? FRESH; return { [key]: { ...base, ...next(base) } }; });
   const qs = p?.isQuestion ? questionsOf(p.input) : [];
   const n = qs.length;
   if (n === 0) return { body: null, actions: null };
   const { off } = o;
   const size = o.whole ? 'big' as const : 'regular' as const;
-  const choiceOf = (q: (typeof qs)[number]) => ({ question: q.question, multi: q.multiSelect, picked: mine.picked[q.question] ?? [], other: mine.other[q.question] ?? '' });
+  const choiceOf = (q: (typeof qs)[number]) => ({ question: q.question, multi: q.multiSelect, picked: mine.picked[q.question] ?? [], other: own(q.question) });
   const answered = (q: (typeof qs)[number]) => answerQuestion([choiceOf(q)]).ok;
   const send = () => { const built = answerQuestion(qs.map(choiceOf)); if (built.ok) o.onSend(built.answers); };
   const toggle = (question: string, label: string, multi: boolean) => set((cur) => {
     const was = cur.picked[question] ?? [];
     // One answer only: the last thing he did counts, an option or his own words, never both on the screen.
-    if (!multi) return { picked: { ...cur.picked, [question]: [label] }, other: { ...cur.other, [question]: '' } };
+    if (!multi) { setDraft(otherKey(p?.id, question), ''); return { picked: { ...cur.picked, [question]: [label] } }; }
     return { picked: { ...cur.picked, [question]: was.includes(label) ? was.filter((x) => x !== label) : [...was, label] } };
   });
   const answerText = (q: (typeof qs)[number]) => {
@@ -234,7 +239,7 @@ export function useQuestion(p: Permission | undefined, o: { off: boolean; whole?
           );
         })}
         {all ? null : <Button variant="quiet" label={P.moreOptions} onPress={() => set(() => ({ more: true }))} testID="more-options" />}
-        <Input value={mine.other[cur.question] ?? ''} onChangeText={(t) => set((x) => ({ other: { ...x.other, [cur.question]: t }, ...(cur.multiSelect || !t.trim() ? {} : { picked: { ...x.picked, [cur.question]: [] } }) }))} placeholder={A.otherAnswer}
+        <Input value={own(cur.question)} onChangeText={(t) => { setDraft(otherKey(p?.id, cur.question), t); if (!cur.multiSelect && t.trim()) set((x) => ({ picked: { ...x.picked, [cur.question]: [] } })); }} placeholder={A.otherAnswer}
           accessibilityLabel={A.otherAnswer} testID={APPROVAL_TEST_IDS.questionOther} />
       </View>
     ),
