@@ -536,6 +536,19 @@ describe('turns: steer, stop, resume, fork, errors', () => {
     expect(second.params!.sandboxPolicy).toEqual({ type: 'readOnly', networkAccess: false })
   })
 
+  it('ticket 1926: a refused steer goes back to the box after Stop, and starts no new turn', async () => {
+    const { server, d } = make({ override: { 'turn/steer': () => { throw { code: -32600, message: 'activeTurnNotSteerable' } } } })
+    const returned: string[] = []
+    d.events.on('messageReturned', (m) => { returned.push(m.text) })
+    await start(d)
+    await turn(d, server, (id) => { server.turnStarted(id) })
+    await d.send({ text: 'second' })
+    await d.interrupt()
+    server.turnCompleted('turn-1', 'interrupted')
+    await until('returned', () => returned.length === 1)
+    expect(server.sent('turn/start')).toHaveLength(1)
+  })
+
   it('a thread ends with its id as the chat id; resume sends thread/resume with that id and the same safe settings; fork sends thread/fork', async () => {
     const { server, d } = make()
     await d.resume({ cwd: CWD, mode: 'plan', profileEnv: {}, providerSessionId: 'thr-123' })

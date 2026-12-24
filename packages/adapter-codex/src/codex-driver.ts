@@ -60,6 +60,8 @@ interface Turn {
   /** Items IDX answered Allow for (by a card, by Bypass, or by Accept edits). A file change that completes without one is flagged. */
   approved: Set<string>
   interrupted: boolean
+  /** ticket 1926: the person's own Stop (a redirect interrupts but is not one). */
+  stopped: boolean
   /** Set when a message did not match the schema: the turn is being stopped, nothing more from it is shown, every request is cancelled. */
   aborted: string | undefined
   usage: ThreadTokenUsage | undefined
@@ -135,7 +137,7 @@ export class CodexDriver implements SessionDriver {
     this.#require()
     if (this.#turn) {
       if (input.redirect === true) {
-        await this.interrupt()
+        await this.interrupt({ redirect: true })
         await this.#turn?.done
       } else return this.#steer(input)
     }
@@ -174,7 +176,7 @@ export class CodexDriver implements SessionDriver {
     let markReady: () => void = () => undefined
     const turn: Turn = {
       id: undefined, ready: new Promise<void>((r) => { markReady = r }), markReady, startedAt: now(), open: undefined, toolCount: 0, changes: [], text: '', streamed: new Set(), approved: new Set(),
-      interrupted: false, aborted: undefined, usage: undefined, baseline: this.#baselineKnown ? this.#lastTotal ?? ZERO_USAGE : undefined, quiet: undefined, endTimer: undefined,
+      interrupted: false, stopped: false, aborted: undefined, usage: undefined, baseline: this.#baselineKnown ? this.#lastTotal ?? ZERO_USAGE : undefined, quiet: undefined, endTimer: undefined,
       done: new Promise<void>((r) => { finish = r }), finish, retryError: undefined,
     }
     this.#turn = turn
@@ -197,26 +199,33 @@ export class CodexDriver implements SessionDriver {
   async #steer(input: SendInput): Promise<{ messageId: string }> {
     const turn = this.#turn!
     const { messageId, items } = this.#message(input)
+    // ticket 1926: a message Codex did not take goes as the next turn, unless the person pressed Stop: then it goes back to their box.
+    const next = async (): Promise<void> => {
+      await turn.done
+      if (turn.stopped) this.events.emit('messageReturned', { id: messageId, text: input.text, images: input.imagePaths ?? [] })
+      else if (!this.#stopping && this.#conn && !this.#conn.closed) this.#begin(items)
+    }
     void (async () => {
       await turn.ready
-      if (this.#turn !== turn || turn.id === undefined || turn.aborted !== undefined) { await turn.done; if (!this.#stopping && this.#conn && !this.#conn.closed) this.#begin(items); return }
+      if (this.#turn !== turn || turn.id === undefined || turn.aborted !== undefined) return next()
       try {
         await this.#request(this.#require(), 'turn/steer', { threadId: this.#threadId!, input: items, expectedTurnId: turn.id })
       } catch (e) {
-        if (this.#stopping) return
-        this.#note(`Codex did not take the message into the running turn (${errMsg(e)}); it will go as the next turn.`)
-        await turn.done
-        if (!this.#stopping && this.#conn && !this.#conn.closed) this.#begin(items)
+        // Only an error answer says "not taken": after anything else Codex may have it, so it is not sent again.
+        if (this.#stopping || !(e instanceof CodexRequestError)) return
+        this.#note(`Codex did not take the message into the running turn (${errMsg(e)}).`)
+        await next()
       }
     })()
     return { messageId }
   }
 
-  async interrupt(): Promise<void> {
+  async interrupt(opts?: { redirect?: boolean }): Promise<void> {
     const turn = this.#turn
     const conn = this.#conn
     if (!turn || !conn) return
     turn.interrupted = true
+    if (opts?.redirect !== true) turn.stopped = true
     this.#cancelPending()
     this.#armEnd(turn, this.#d.cancelGraceMs ?? CODEX_CLI.cancelGraceMs)
     await turn.ready
