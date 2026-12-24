@@ -23,10 +23,12 @@ export function snoozeWhen(z: Pick<Snooze, 'wakeAt'>, now: number = Date.now()):
  * IDX-1592: the chats put off for later as one quiet fold ("Later · N"), closed until opened, each row saying when it comes back, with Show now (44 pt) when
  * the Mac can do it. It stands at the foot of Chats (ticket 1943) and of a project's page. Never loud: these are not Needs you.
  */
-export function LaterFold({ items, conn, online, profiles, projectName }: {
+export function LaterFold({ items, conn, online, profiles, projectName, onShow }: {
   items: ReadonlyArray<{ session: Session; project: Project | undefined; snooze: Snooze }>;
   conn?: Connection | undefined; online: boolean; profiles: readonly Profile[];
   projectName: (p: Project | undefined) => string | undefined;
+  /** He pressed Show now on this chat. */
+  onShow: (id: string) => void;
 }) {
   const [open, setOpen] = useState(false);
   if (items.length === 0) return null;
@@ -43,7 +45,7 @@ export function LaterFold({ items, conn, online, profiles, projectName }: {
               <Row testID={`away-${id}`} first={i === 0} kind={r.session.kind} eyebrow={projectName(r.project)} detail={snoozeWhen(r.snooze)}
                 title={r.session.title || GLOSSARY.newChat} macLine={mac} onPress={() => go({ name: 'chat', id })} />
             </View>
-            {conn ? <View style={{ paddingRight: SPACE.md }}><TextButton label={PHONE_WORDS.later.back} disabled={!online} onPress={() => void wakeFromInbox(conn, id)} testID={`away-wake-${id}`} accessibilityLabel={`${PHONE_WORDS.later.back}: ${r.session.title || GLOSSARY.newChat}`} /></View> : null}
+            {conn ? <View style={{ paddingRight: SPACE.md }}><TextButton label={PHONE_WORDS.later.back} disabled={!online} onPress={() => { onShow(id); void wakeFromInbox(conn, id); }} testID={`away-wake-${id}`} accessibilityLabel={`${PHONE_WORDS.later.back}: ${r.session.title || GLOSSARY.newChat}`} /></View> : null}
           </View>
         );
       }) : null}

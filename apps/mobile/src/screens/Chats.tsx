@@ -30,12 +30,31 @@ const I = PHONE_NATIVE.inbox;
 
 /**
  * The order held while he looks: an agent at work never moves a row under him. It is taken again when the page comes to the front and when
- * the lists are read from the Mac. A row that is gone leaves; nothing is added until then.
+ * the lists are read from the Mac. A row that is gone leaves; nothing is added until then, except a chat he brought back himself with
+ * Show now (`back`), which goes to its place and moves no other row against another.
  */
-function useStill(ids: readonly string[], at: string): readonly string[] {
+function useStill(ids: readonly string[], at: string, back: ReadonlySet<string>): readonly string[] {
   const held = useRef<{ at: string; ids: readonly string[] } | null>(null);
   if (!held.current || held.current.at !== at || held.current.ids.length === 0) held.current = { at, ids };
+  else {
+    const have = held.current.ids;
+    const add = ids.filter((id) => back.has(id) && !have.includes(id));
+    if (add.length > 0) {
+      const next = [...have];
+      for (const id of add) {
+        const after = ids.slice(ids.indexOf(id) + 1).find((x) => next.includes(x));
+        next.splice(after === undefined ? next.length : next.indexOf(after), 0, id);
+      }
+      held.current = { at, ids: next };
+    }
+  }
   return held.current.ids;
+}
+
+/** The chats he brought back with Show now while this page stood. */
+function useBroughtBack(): [ReadonlySet<string>, (id: string) => void] {
+  const [back, setBack] = useState<ReadonlySet<string>>(() => new Set());
+  return [back, useCallback((id: string) => setBack((was) => new Set(was).add(id)), [])];
 }
 
 /** A chat's one mark: it waits for him, it works, or it answered and he has not looked. */
@@ -132,18 +151,20 @@ export function ChatsScreen({ conn }: { conn?: Connection | undefined }) {
     const on = chats.filter((x) => !off.has(x.projectId));
     return { pinned: on.filter((x) => x.pinned).map((x) => x.id), recent: on.filter((x) => !x.pinned).slice(0, PHONE_V2.recentMax).map((x) => x.id) };
   }, [projects, chats]);
-  // Held until he comes back to the page, the lists are read again, or what is under Later changes (Show now puts its chat back at once).
-  const at = `${front}:${homeAt}:${later.map((r) => r.session.id).join()}`;
+  const [back, bringBack] = useBroughtBack();
+  const at = `${front}:${homeAt}`;
   const held = (ids: readonly string[]): Session[] => ids.flatMap((id) => { const x = sessions[id]; return x && !x.archived ? [x] : []; });
-  const pinned = held(useStill(listed.pinned, at));
-  const recent = held(useStill(listed.recent, at));
+  const pinned = held(useStill(listed.pinned, at, back));
+  const recent = held(useStill(listed.recent, at, back));
+  // One row for a chat: one still held above is not also in the fold.
+  const above = new Set([...pinned, ...recent].map((x) => x.id));
 
   // Pinned by the Mac's pin order, then by the time each row shows; held like the chats, so work going on never moves a row under him.
   const all = useMemo(() => {
     const r = projectRows({ projects, sessions, attention });
     return [...r.pinned, ...[...r.rest].sort((a, b) => b.lastAt - a.lastAt || a.project.name.localeCompare(b.project.name))];
   }, [projects, sessions, attention]);
-  const order = useStill(all.map((r) => r.project.id), `${front}:${homeAt}`);
+  const order = useStill(all.map((r) => r.project.id), at, back);
   const rows = useMemo(() => order.flatMap((id) => all.find((r) => r.project.id === id) ?? []), [order, all]);
   // Every chat with no project is under one row. Its page is that of any such folder (`inProject`).
   const loose = useMemo(() => {
@@ -197,7 +218,7 @@ export function ChatsScreen({ conn }: { conn?: Connection | undefined }) {
                       {rows.map((r, i) => project(r, loose ? i + 1 : i))}
                     </Section>
                   ) : <EmptyState icon="folder" variant="compact" title={P.empty} testID="projects-empty" />}
-                  <LaterFold items={later} conn={conn} online={online} profiles={profiles} projectName={nameOf} />
+                  <LaterFold items={later.filter((r) => !above.has(r.session.id))} onShow={bringBack} conn={conn} online={online} profiles={profiles} projectName={nameOf} />
                 </>
               )}
         </ScrollView>
@@ -229,7 +250,9 @@ export function ProjectScreen({ conn, projectId }: { conn?: Connection | undefin
   useEffect(() => { if (conn && online) void loadCards(conn); }, [conn, online]);
 
   const here = useMemo(() => { const mine = inProject(projects, projectId); return { chats: chats.filter(mine).map((x) => x.id), later: later.filter((r) => mine(r.session)) }; }, [projects, projectId, chats, later]);
-  const shown = useStill(here.chats, `${front}:${homeAt}:${here.later.map((r) => r.session.id).join()}`).flatMap((id) => { const x = sessions[id]; return x && !x.archived ? [x] : []; });
+  const [back, bringBack] = useBroughtBack();
+  const shown = useStill(here.chats, `${front}:${homeAt}`, back).flatMap((id) => { const x = sessions[id]; return x && !x.archived ? [x] : []; });
+  const folded = here.later.filter((r) => !shown.some((x) => x.id === r.session.id));
   const project = projects.find((p) => p.id === projectId);
   const unsaved = card ? [card.dirty ? PHONE_WORK.copy.changed(card.dirty) : null, card.unpushed ? PHONE_WORK.copy.notPushed(card.unpushed) : null].filter(Boolean).join(' \u00b7 ') : '';
   const top = (
@@ -254,7 +277,7 @@ export function ProjectScreen({ conn, projectId }: { conn?: Connection | undefin
         <FlatList ref={viewport as never} style={st.grow} testID="project-list" data={loaded && project ? shown : []} keyExtractor={(x) => x.id} renderItem={({ item, index }) => chat(item, index)}
           // The system header insets the list for the home indicator itself.
           contentContainerStyle={[st.list, { paddingBottom: dock.listEnd - inset }]} contentInsetAdjustmentBehavior="automatic" keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag"
-          ListHeaderComponent={top} ListFooterComponent={loaded && project ? <LaterFold items={here.later} conn={conn} online={online} profiles={profiles} projectName={() => undefined} /> : undefined}
+          ListHeaderComponent={top} ListFooterComponent={loaded && project ? <LaterFold items={folded} onShow={bringBack} conn={conn} online={online} profiles={profiles} projectName={() => undefined} /> : undefined}
           refreshControl={conn ? <RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} tintColor={c['ink-2']} /> : undefined} />
         {showBar ? <NewChatDock project={project} inset={inset} onHeight={dock.onHeight} /> : null}
       </View>
