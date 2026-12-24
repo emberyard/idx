@@ -597,10 +597,11 @@ function handlers(scene: PageScene, world: World): Parameters<typeof createFakeH
 /** View and selection put back after hydration. */
 export function placeFor(scene: PageScene): Partial<IdxState> {
   const activity = scene.startsWith('activity-');
-  const projects = scene.startsWith('projects-') || scene === 'archived';
+  const projects = scene.startsWith('projects-');
   const view: IdxState['view'] = scene === 'inbox' || scene === 'inbox-many' || scene === 'inbox-empty' || scene === 'home-master' ? 'home'
     : scene === 'memory' || scene === 'scheduled' || scene === 'outputs' ? scene
     : scene === 'projects-tiles' ? 'tiles'
+      : scene === 'archived' ? 'chats'
       : activity ? 'activity'
         : projects ? 'projects'
           : 'chat';
@@ -611,7 +612,7 @@ export function placeFor(scene: PageScene): Partial<IdxState> {
   return {
     view,
     settingsSection: 'general',
-    projectsTab: scene === 'archived' ? 'archived' : 'projects',
+    ...(scene === 'archived' ? { chatsStartFilter: 'archived' as const } : {}),
     projectsLegacyTab: null,
     activeProjectId,
     paletteOpen: scene === 'search' || scene === 'palette',
@@ -651,7 +652,7 @@ export function buildPage(scene: PageScene): { host: HostClient; store: IdxStore
     sidebarOpen: true,
     ...demoNav,
     view: place.view ?? 'chat',
-    projectsTab: place.projectsTab ?? 'projects',
+    ...(place.chatsStartFilter ? { chatsStartFilter: place.chatsStartFilter } : {}),
     paletteOpen: place.paletteOpen ?? false,
     paletteScope: 'all',
     ...(place.homeIn === null ? { homeIn: null } : {}),
