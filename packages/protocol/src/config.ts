@@ -457,6 +457,8 @@ export const NIGHTLY_CHANNEL = {
   logFile: 'nightly.log',
   /** IDX-1363: the update script's last apply outcome ({ sha, at, ok, why }); a refusal shows its reason on the update pill. */
   applyResultFile: 'apply-result.json',
+  /** IDX-1838: { sha, at }, written by the update script just before it asks the app to quit so that build can be put in place. */
+  applyingFile: 'applying.json',
   stagedDir: 'staged',
   previousDir: 'previous',
   /** Inside Contents/Resources of a Nightly build. */
@@ -18222,6 +18224,13 @@ export const LABS = {
       since: '0.1.93', ships: 'off', limited: { kind: 'projects' },
     },
     {
+      // IDX-1838: ENGINE_STAYS.labId (config-engine.ts). It leaves a process running after the app closes and copies the app into the data folder, so it ships Off.
+      id: 'engine.stays', name: 'Agents keep working through a restart',
+      what: `When ${PRODUCT_NAME} restarts or a Nightly update installs, the chats that are working keep going and the reopened app picks them up. Quitting while chats work also offers to keep them working. A build that cannot talk to the running one waits for the chats, as before. Takes effect the next time ${PRODUCT_NAME} starts.`,
+      writes: 'Keeps one copy of the app per build in the data folder (engine) and removes it when nothing uses it. What the chats run on stays open after the app closes, and ends by itself soon after the last work is done.',
+      since: '0.1.98', ships: 'off', limited: { kind: 'projects' },
+    },
+    {
       // IDX-1540: starts Claude Code with an experimental mode switched on in its terminal. Ships Off like every experimental row.
       id: CODE_MODE.labId, name: 'Code Mode (experimental, Claude Code)',
       what: 'Claude writes one script that makes its tool calls. Fewer round trips on tool-heavy work. May change or be removed by Claude Code.',
@@ -18259,6 +18268,7 @@ export const LABS = {
       'chats.memory-vectors': 'Re-ranks project-memory search with a small local hash.',
       'desktop.browser': 'Opens a chat page in a browser on the phone address.',
       'phone.keep-awake': 'Keeps the Mac awake on the power adapter so the phone can reach it.',
+      'engine.stays': 'Working chats keep going while the app restarts or updates.',
       'claude.code-mode': 'Starts Claude terminal chats in Claude Code\'s experimental Code Mode.',
     } as Readonly<Record<string, string>>,
     empty: 'No Labs features yet. A feature that needs a switch appears here in the release that adds it.',

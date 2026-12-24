@@ -19,6 +19,10 @@ export interface ChildLike {
 }
 
 export interface SupervisorDeps {
+  /** IDX-1838: work to finish before the host can be started (its own copy of the app). Undefined = nothing to wait for. Never rejects. */
+  prepare?: (() => Promise<void> | undefined) | undefined;
+  /** IDX-1838: why this app cannot use a proven host that is already running (another build whose messages differ); null = it can. */
+  refusal?: ((lock: HostLock) => string | null) | undefined;
   command(): HostCommand;
   spawn(cmd: HostCommand): ChildLike;
   readLock(): Promise<HostLock | null>;
@@ -116,6 +120,8 @@ export class HostSupervisor {
   private sleepSentinel: ReturnType<typeof setInterval> | null = null;
   private restartTimer: ReturnType<typeof setTimeout> | null = null;
   private stopping = false;
+  /** IDX-1838: a start is being prepared, or a running host is being replaced: no second start meanwhile. */
+  private starting = false;
   private lockPoll: AbortController | null = null;
   private readonly readyListeners = new Set<(endpoint: HostEndpoint) => void>();
   private readonly fatalWaiters = new Set<(code: number) => void>();
@@ -144,8 +150,8 @@ export class HostSupervisor {
   }
 
   /** IDX-1334: a live host this desktop cannot talk to (it holds the data folder): SIGTERM, wait out the grace, then SIGKILL. */
-  private async stopStray(pid: number): Promise<void> {
-    this.deps.log('info', `host pid=${pid} from an earlier run cannot be adopted (it did not prove it holds this desktop's token); stopping it`);
+  private async stopStray(pid: number, why = "it did not prove it holds this desktop's token"): Promise<void> {
+    this.deps.log('info', `host pid=${pid} from an earlier run cannot be adopted (${why}); stopping it`);
     this.deps.killPid(pid, 'SIGTERM');
     for (let waited = 0; this.deps.isPidAlive(pid) && waited < this.opts.stopGraceMs; waited += STRAY_POLL_MS) {
       await new Promise<void>((r) => { setTimeout(r, STRAY_POLL_MS); });
@@ -180,7 +186,7 @@ export class HostSupervisor {
 
   /** User asked to retry: skip the pending backoff and spawn now with a fresh backoff. */
   retryNow(): void {
-    if (this.stopping || this.child || this.adoptedPid !== null) return;
+    if (this.stopping || this.starting || this.child || this.adoptedPid !== null) return;
     if (this.restartTimer) { clearTimeout(this.restartTimer); this.restartTimer = null; }
     this.backoff.reset();
     void this.spawnOnce();
@@ -197,7 +203,8 @@ export class HostSupervisor {
       await new Promise<void>((r) => { setTimeout(r, ADOPT_RETRY_MS); });
       answers = await this.deps.ping(this.endpointOf(lock));
     }
-    if (lock && alive && proven && answers) {
+    const refusal = lock && alive && proven && answers ? (this.deps.refusal?.(lock) ?? null) : null;
+    if (lock && alive && proven && answers && refusal === null) {
       this.deps.log('info', `adopting running host pid=${lock.pid} port=${lock.port}`);
       this.adoptedPid = lock.pid;
       this.markReady(this.endpointOf(lock));
@@ -206,11 +213,39 @@ export class HostSupervisor {
     if (lock && alive && lock.pid !== process.pid) {
       // IDX-1411: a pid read from host.json is signalled only when it really is an IDX host; anything else makes the lock stale.
       const isHost = this.deps.isHostPid === undefined ? false : await this.deps.isHostPid(lock.pid).catch(() => false);
-      if (isHost) await this.stopStray(lock.pid);
+      if (isHost) await this.stopStray(lock.pid, ...(refusal === null ? [] : [`this build cannot use it: ${refusal}`]));
       else this.deps.log('warn', `host.json names pid=${lock.pid}, which is not an IDX host; treating the lockfile as stale and not signalling it`);
     }
     void this.spawnOnce();
     return this.firstReady;
+  }
+
+  /** IDX-1838: this app goes, the host stays: nothing is signalled, only the watching ends. The host ends itself when its work is done (orphan-watch.ts). */
+  leave(): void {
+    this.stopping = true;
+    this.stopPing();
+    this.clearGrace();
+    this.lockPoll?.abort();
+    if (this.restartTimer) { clearTimeout(this.restartTimer); this.restartTimer = null; }
+    this.deps.log('info', `leaving host pid=${this.currentPid ?? '?'} running`);
+  }
+
+  /** IDX-1838: ends an adopted host cleanly and starts this app's own. The old one is gone before the new one starts (never two on one database). */
+  async replaceAdopted(why: string): Promise<void> {
+    const pid = this.adoptedPid;
+    if (pid === null || this.stopping || this.starting) return;
+    this.starting = true;
+    this.deps.log('info', `replacing host pid=${pid}: ${why}`);
+    this.pingEpoch += 1;
+    this.misses = 0;
+    this.stopPing();
+    try {
+      this.deps.killPid(pid, 'SIGTERM');
+      await this.waitForPid(pid);
+    } finally { this.starting = false; }
+    this.adoptedPid = null;
+    this.backoff.reset();
+    void this.spawnOnce();
   }
 
   async stop(): Promise<void> {
@@ -307,7 +342,7 @@ export class HostSupervisor {
     this.graceTimer = setTimeout(() => {
       this.graceTimer = null;
       // only a host that is actually up (spawned or adopted) is watched; a pending restart owns the rest
-      if (this.endpoint !== undefined && !this.stopping && !this.asleep && (this.child !== null || this.adoptedPid !== null) && this.restartTimer === null) this.startPing();
+      if (this.endpoint !== undefined && !this.stopping && !this.asleep && (this.child !== null || this.adoptedPid !== null) && !this.starting && this.restartTimer === null) this.startPing();
     }, this.opts.resumeGraceMs);
   }
 
@@ -330,7 +365,13 @@ export class HostSupervisor {
 
   private async spawnOnce(): Promise<void> {
     this.restartTimer = null;
-    if (this.stopping) return;
+    if (this.stopping || this.starting) return;
+    const prepared = this.deps.prepare?.();
+    if (prepared !== undefined) {
+      this.starting = true;
+      try { await prepared; } catch { /* it logs its own failure; the host then starts from the app */ } finally { this.starting = false; }
+      if (this.stopping) return;
+    }
     const poll = new AbortController();
     this.lockPoll = poll;
     let child: ChildLike;

@@ -24,6 +24,8 @@ import { checkHealth } from './headless/health.js';
 import { detachAndWait } from './headless/detach.js';
 import { HostAlreadyRunningError, readLock } from './lockfile.js';
 import { startOrphanWatch } from './lifecycle/orphan-watch.js';
+import { engineMayStay } from './lifecycle/engine-stays.js';
+import { ENGINE_STAYS } from '@idx/protocol/config-engine';
 import { headlessSecretsKey } from './secrets/headless-key.js';
 
 // IDX-774: Node writes NODE_V8_COVERAGE only on a normal exit. The live harness stops this process by signal, so flush on a timer while coverage is on.
@@ -176,7 +178,7 @@ const shutdown = (signal: string): void => {
 if (!headless) {
   const startPpid = process.ppid;
   startOrphanWatch({
-    ...HOST_ORPHAN, startPpid, selfPid: process.pid, now: Date.now, log: obs.log,
+    ...HOST_ORPHAN, ...(engineMayStay() ? { graceMs: ENGINE_STAYS.graceMs } : {}), startPpid, selfPid: process.pid, now: Date.now, log: obs.log,
     ppid: () => process.ppid,
     fullClients: () => host.context.server.fullClientCount(),
     busy: () => host.busy(),

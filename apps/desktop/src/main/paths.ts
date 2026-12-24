@@ -5,12 +5,17 @@ import { SIGNALS } from '@idx/protocol/config-signals';
 import { ENV_HOST_NODE, ENV_RENDERER_URL } from '@idx/protocol/config-desktop';
 import { APP_ENTRY_URL } from './app-scheme/plan';
 
+/** The host's main file inside an app folder. */
+export const hostEntry = (appPath: string): string => join(appPath.replace(/app\.asar$/, 'app.asar.unpacked'), 'node_modules/@idx/host/dist/main.js');
+
 export interface HostCommand {
   command: string;
   args: string[];
   env: Record<string, string>;
   /** Written to the child's stdin, then stdin is closed (IDX-34 provider token). Absent = stdin ignored. */
   stdin?: string | undefined;
+  /** IDX-1838: the engine may outlive the app: its own process group, and its output goes straight to the log file (no pipe to a process that ends). */
+  detached?: boolean | undefined;
 }
 
 /**
@@ -27,8 +32,7 @@ export function resolveHostCommand(o: {
   /** IDX-624: the built phone app (packaged: `Resources/phone`); absent = the host's own default (`apps/phone/dist` in dev). */
   phoneDir?: string | undefined;
 }): HostCommand {
-  const root = o.appPath.replace(/app\.asar$/, 'app.asar.unpacked');
-  const entry = join(root, 'node_modules/@idx/host/dist/main.js');
+  const entry = hostEntry(o.appPath);
   const env: Record<string, string> = { [ENV_DATA_DIR]: o.dataDir, ...(o.phoneDir ? { [ENV_PHONE_DIR]: o.phoneDir } : {}) };
   const node = o.env[ENV_HOST_NODE];
   if (node) return { command: node, args: [entry], env };

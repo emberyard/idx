@@ -26,6 +26,7 @@ import { clearAck, clearProblem, recordVersionSchema } from './db/recovery-files
 import { DiskWatch, type DiskNotice } from './health/disk-watch.js';
 import { BackupService, preflightDatabase, problemFromOpenError, recordCleanState } from './db/safety.js';
 import { releaseLock, reserveLock, writeLock } from './lockfile.js';
+import { engineLockFields, engineMayStay } from './lifecycle/engine-stays.js';
 import { AgentPresence, type PresenceAgent } from './profiles/agent-presence.js';
 import { ProfileService } from './profiles/profile-service.js';
 import { AccountService, type AccountProbe, type AccountServiceDeps, type EnvRun, type FetchFn } from './accounts/account-service.js';
@@ -1853,7 +1854,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     // IDX-1334: `token` carries the BRIDGE-only token, never the full one. An older build (a rollback) reads `token` as required: with it the
     // lock parses, the live pid is seen and the older host refuses to start a second host on this database (it used to treat a token-less
     // lock as no lock). An older desktop's ping with it is refused (scoped), so it never adopts this host either.
-    writeLock(paths.lockfile, { pid: process.pid, port: server.port, token: bridgeToken, bridgeToken, version: HOST_VERSION, protocol: PROTOCOL_VERSION, startedAt: now(), address: bind, hostId });
+    writeLock(paths.lockfile, { pid: process.pid, port: server.port, token: bridgeToken, bridgeToken, version: HOST_VERSION, protocol: PROTOCOL_VERSION, startedAt: now(), address: bind, hostId, ...engineLockFields() });
     // IDX-700: past chat text is indexed once, in the background, in short chunks (a no-op when it is already done or switched off).
     sessions.searchIndex().startBackfill();
     costRepair.start(); // IDX-1519: stored cost figures, once, in short chunks (a no-op when every chat is done)
@@ -1951,6 +1952,9 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
         const open = (db.prepare('SELECT COUNT(*) AS n FROM work_schedule_runs WHERE finished_at IS NULL').get() as { n: number }).n;
         if (open > 0) out.push(`${open} scheduled run(s) open`);
       } catch (err) { log('busy check: schedules', err); }
+      // IDX-1838: an engine the app may leave running also stays for the jobs and helpers inside its agents (they end with it).
+      const inside = engineMayStay() ? sessions.jobs.endingWithAgent() : 0;
+      if (inside > 0) out.push(`${inside} background job(s) or helper(s)`);
       const phones = phone.liveConnections();
       if (phones > 0) out.push(`${phones} phone connection(s)`);
       return out;

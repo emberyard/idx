@@ -3,6 +3,7 @@ import { createRequire } from 'node:module';
 import { homedir, userInfo } from 'node:os';
 import { CLI_BRIDGE } from '@idx/protocol/config';
 import { ENV_CONTROL_CALLER, ENV_CONTROL_TOKEN } from '@idx/protocol/config-control';
+import { installedPath } from '../lifecycle/engine-stays.js';
 
 const quote = (s: string): string => `'${s.replace(/'/g, `'\\''`)}'`;
 
@@ -32,7 +33,7 @@ export function cliBridgeCommand(o: { dataDir: string; execPath?: string; binPat
   const bin = o.binPath ?? resolveBin();
   const embedded = o.embedded ?? (process.versions.electron !== undefined);
   const path = (p: string): string => shellPath(p, o.home);
-  return ['claude mcp add', CLI_BRIDGE.serverName, '--scope user', embedded ? '-e ELECTRON_RUN_AS_NODE=1' : '', '--', path(exec), path(bin), CLI_BRIDGE.dataDirFlag, path(o.dataDir)]
+  return ['claude mcp add', CLI_BRIDGE.serverName, '--scope user', embedded ? '-e ELECTRON_RUN_AS_NODE=1' : '', '--', path(installedPath(exec)), path(installedPath(bin)), CLI_BRIDGE.dataDirFlag, path(o.dataDir)]
     .filter((p) => p !== '').join(' ');
 }
 

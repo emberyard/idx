@@ -131,6 +131,7 @@
     "./limit-view": { "@idx/source": "./src/limit-view.ts", "types": "./dist/limit-view.d.ts", "default": "./dist/limit-view.js" },
     "./config-claude-signins": { "@idx/source": "./src/config-claude-signins.ts", "types": "./dist/config-claude-signins.d.ts", "default": "./dist/config-claude-signins.js" },
     "./config-desktop-browser": { "@idx/source": "./src/config-desktop-browser.ts", "types": "./dist/config-desktop-browser.d.ts", "default": "./dist/config-desktop-browser.js" },
+    "./config-engine": { "@idx/source": "./src/config-engine.ts", "types": "./dist/config-engine.d.ts", "default": "./dist/config-engine.js" },
     "./wire-fit": { "@idx/source": "./src/wire-fit.ts", "types": "./dist/wire-fit.d.ts", "default": "./dist/wire-fit.js" },
     "./compat-snapshot": { "@idx/source": "./src/compat-snapshot.ts", "types": "./dist/compat-snapshot.d.ts", "default": "./dist/compat-snapshot.js" },
     "./config-approval-control": { "@idx/source": "./src/config-approval-control.ts", "types": "./dist/config-approval-control.d.ts", "default": "./dist/config-approval-control.js" },

@@ -1,6 +1,7 @@
 import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
+import { ENGINE_STAYS } from '@idx/protocol/config-engine';
 import { NIGHTLY_CHANNEL, type NightlyAction, type NightlyBuildRef, type NightlyApplyFailure, type NightlyBuildInfo, type NightlyInfo, type NightlySeedRecord } from '@idx/protocol/config';
 
 /**
@@ -49,7 +50,21 @@ export function applyFailure(home: string, stagedSha: string | undefined): Night
   return { sha: r.sha, at: r.at, why: r.why };
 }
 
-export interface Activity { pid: number; at: number; focused: boolean; lastFocusedAt: number; chats: number; jobs: number }
+export interface Activity { pid: number; at: number; focused: boolean; lastFocusedAt: number; chats: number; jobs: number;
+  /** IDX-1838: only while the engine may stay running: the build (full sha) that can be put in place without stopping the chats, or null. */
+  keeps?: string | null }
+
+/** IDX-1838: the build a restart would open (the staged one, or files already replaced under this app) and where its files are. */
+export function nextNightly(i: NightlyInfo, o: { home: string; bundle: string; appPath: string }): { sha: string; appPath: string } | null {
+  if (i.staged) return { sha: i.staged.sha, appPath: join(channelDir(o.home), NIGHTLY_CHANNEL.stagedDir, basename(o.bundle), o.appPath.slice(o.bundle.length)) };
+  return i.swapped ? { sha: i.swapped.sha, appPath: o.appPath } : null;
+}
+
+/** IDX-1838: the update script said, moments ago, that it is about to put this build in place. */
+export function isApplying(home: string, sha: string, now: number = Date.now()): boolean {
+  const m = readJson<{ sha?: string; at?: number }>(join(channelDir(home), NIGHTLY_CHANNEL.applyingFile));
+  return m?.sha === sha && typeof m.at === 'number' && Math.abs(now - m.at) <= ENGINE_STAYS.applyMarkerMs;
+}
 
 /**
  * IDX-1603: what the update script reads as "running". The power-blocker snapshot counts only chats that are Working and tracked jobs; the quit
