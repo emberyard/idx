@@ -75,7 +75,7 @@ export function toUnpark(parked: Readonly<Record<string, number>>, sessions: Rea
   return Object.keys(parked).filter((id) => blocked.has(id) || sessions[id]?.status === 'working');
 }
 
-/** One per window (in the sidebar): clear the park flag of a chat that waits on you or starts working, so it is back in its list for good. */
+/** One per window (app/BackgroundEngines): clear the park flag of a chat that waits on you or starts working, so it is back in its list for good. */
 export function useAutoUnpark(): void {
   const parked = usePrefs((p) => p.parked);
   const sessions = useIdx((s) => s.sessions);

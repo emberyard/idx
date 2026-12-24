@@ -15,9 +15,6 @@ const toItem = (r: Row): LimitResume => ({
   tries: r.tries, ...(r.reason ? { reason: r.reason } : {}), since: r.since,
 });
 
-/** Modes that run tools without asking: the host never arms a continue for them by itself (the person's tick still does). */
-const UNATTENDED: readonly PermissionMode[] = ['bypass', 'auto'];
-
 type ChatFacts = Pick<Session, 'id' | 'projectId' | 'profileId' | 'kind' | 'status' | 'archived'> & { permissionMode?: PermissionMode | undefined };
 
 export interface LimitResumeDeps {
@@ -63,7 +60,10 @@ const cliName = (kind: string): string => CLI_MARK.names[kind as keyof typeof CL
 export class LimitResumeService {
   private timer: ReturnType<typeof setInterval> | null = null;
 
-  constructor(private readonly d: LimitResumeDeps) {}
+  /** When this host began: a reset that passed while it ran was slept through, not missed. */
+  private readonly startedAt: number;
+
+  constructor(private readonly d: LimitResumeDeps) { this.startedAt = d.now(); }
 
   list(): LimitResume[] {
     return (this.d.db.prepare('SELECT * FROM limit_resumes ORDER BY reset_at ASC, session_id ASC').all() as Row[]).map(toItem);
@@ -124,7 +124,13 @@ export class LimitResumeService {
   }
 
   /** A chat's turn hit a usage limit (a `limit` notice with status rejected). */
-  limitHit(sessionId: string, hit: LimitHit): void {
+  limitHit(sessionId: string, hit: LimitHit): number | undefined {
+    this.noteHit(sessionId, hit);
+    const r = this.row(sessionId);
+    return r?.state === 'waiting' ? r.reset_at : undefined;
+  }
+
+  private noteHit(sessionId: string, hit: LimitHit): void {
     const now = this.d.now();
     if (now - hit.ts > R.freshMs) return;
     const s = this.d.session(sessionId);
@@ -144,7 +150,6 @@ export class LimitResumeService {
       return;
     }
     if (!this.d.autoOn()) return;
-    if (s.permissionMode !== undefined && UNATTENDED.includes(s.permissionMode)) return;
     if (at === undefined || !this.validAt(at)) return;
     if (this.waitingCount(sessionId) >= R.maxPending) { this.d.log(`limit resume ${sessionId}: not armed, too many chats waiting`); return; }
     this.put(s, at, 'auto', hit.text?.trim() ? hit.text : INTERRUPT.continuePrompt, 0);
@@ -197,7 +202,8 @@ export class LimitResumeService {
       changed = true;
       const s = this.d.session(r.session_id);
       if (!s || s.archived) { this.drop(r.session_id); continue; }
-      if (now - r.reset_at > R.maxOverdueMs) { this.stopRow(r.session_id, W.overdue); continue; }
+      // Asleep: sent at the first check after wake, however late. Only a reset long past when the app was opened is not.
+      if (this.startedAt - r.reset_at > R.maxOverdueMs) { this.stopRow(r.session_id, W.overdue); continue; }
       if (s.profileId !== r.profile_id) { this.stopRow(r.session_id, W.moved); continue; }
       if (this.d.agentGone?.(s)) { this.stopRow(r.session_id, W.agentGone); continue; }
       if (s.status === 'needs_you' || this.d.pendingApprovals(s.id) > 0) { this.stopRow(r.session_id, W.approval); continue; }

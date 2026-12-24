@@ -7,7 +7,6 @@ import { productName } from '../lib/productName';
 const cleanKeys = (v: unknown): string[] => (Array.isArray(v) ? [...new Set(v.filter((x): x is string => typeof x === 'string' && x.length > 0 && x.length <= 200))].slice(0, MODEL_SWITCHER.scopeMaxKeys) : []);
 import type { EffortId, PermissionMode } from '../host/rpc';
 import { pruneMarks, type TurnMark } from '../store/turnMarks';
-import { parseExpectations, parseObserverLimits, parseObserverOff, pruneSnoozes, type Expectation } from '../store/observerPrefs';
 import type { SafetyPrefsPatch as SafetyPatch } from '@idx/protocol/schemas';
 import { LEAD } from '@idx/protocol/config-lead';
 import { UI_HOST_PREFS, UI_HOST_PREF_KEYS } from '@idx/protocol/config-control';
@@ -198,9 +197,7 @@ export interface Prefs {
   /** ticket 502: what the person marked per chat: "Come back to this" (with an optional reminder) and "Mark as handled". Local only. */
   turnMarks: Record<string, TurnMark>;
   /** ticket 514: Settings ▸ General ▸ Watch alerts: the rules turned off (ids), and the thresholds changed from their defaults. */
-  observerOff: string[];
   /** ticket 617: the rules that are off by default (Waiting) that the person turned on. */
-  observerOn: string[];
   /** ticket 626: Settings ▸ General ▸ Usage strip: where the always-visible usage strip lives (sidebar footer, top bar, off). */
   usageStrip: 'sidebar' | 'topbar' | 'off';
   /** ticket 747: Settings ▸ Usage: what a key-billed account's balance was when the person started counting (dollars) and when. Local only; Clear removes it. */
@@ -219,10 +216,7 @@ export interface Prefs {
   nestFolds: Record<string, boolean>;
   /** ticket 1264: the sections the person made in the sidebar chat list, in order (sidebar/sections.ts). */
   chatSections: ChatSection[];
-  observerLimits: Record<string, number>;
   /** ticket 514: per chat, snoozed until (ms) and what the person expects of it. Local only; never reset with a section. */
-  observerSnooze: Record<string, number>;
-  observerExpect: Record<string, Expectation>;
   /** ticket 1778: the Files tree's width (px) per project, once the person dragged the divider; absent = FILES_PANEL.tree.default. */
   filesTreeWidth: Record<string, number>;
   /** ticket 1782: the Files list shows files git ignores, dimmed (on by default; the Files panel menu switches it). */
@@ -308,7 +302,7 @@ export const DEFAULT_PREFS: Prefs = {
 defaultMode: trustLevelMode(DEFAULT_TRUST_LEVEL), defaultProfileId: null, chatWidth: CHAT_WIDTH.default, chatWidthByProject: {}, chatWidthByWindow: {}, detailLevel: DETAIL_LEVEL.default, sessionHeader: true, showTurnUsage: false, openBackgroundReplies: false, showLongAnswersInFull: true, latestModelsFirst: true, modelListSort: 'recent', pinnedModels: [], starredModels: {}, recentModelIds: [], pickerInclude: [], pickerHidden: [], modelNoticesSeen: [], pickerOnlyModels: {}, profileByProject: {}, defaultAccountByProject: {}, accentByProject: {}, modeByProject: {}, bypassConfirmed: {}, billedModelsConfirmed: {}, alwaysBypass: false, alwaysBypassIntroduced: false,
   lastModel: null, lastMode: null, lastGeminiMode: null, lastGrokMode: null, lastCursorMode: null, lastKimiMode: null, lastOpenCodeMode: null, lastDshMode: null, lastAcpMode: null, newChatCli: NEW_CHAT_CLI.default, newChatCliByProject: {}, grokStart: { model: null, effort: null }, grokContextWindow: grokContextWindow(undefined), grokStartByProject: {}, lastProfileId: null, lastProfileByCli: {}, lastTerminalProfileId: null, lastWorking: null, editor: null, geminiSignIn: {},
   chatSurface: OPEN_MODE.default, chatSurfaceChosen: false, chatSurfaceByProject: {}, lastSurfaceByProject: {}, lastSurface: null, autoResumeClaude: true, showShortcutHints: true, prefsChosen: [], bypassNoticeDismissed: false, runWithoutAskingSeen: false, moreModesInMenu: false, shortcutHintMode: SHORTCUT_LEARNING.hints.defaultMode, trustByProject: {}, rememberModeChoice: true, permissionsIntroSeen: false, firstRunSeen: false, tuning: {}, permissionsSeenGranted: {}, permissionsDriftHidden: {},
-  displaySize: DISPLAY.default, displaySizeByWindow: {}, chatColumns: true, stopWithSingleEsc: false, terminalScrollback: TERMINAL.scrollbackLines, terminalCopyOnSelect: true, terminalFontStep: 0, linkMode: OPEN_LINKS.default, linkModeChosen: false, fileOpen: FILE_OPEN.default, openPins: {}, linkSites: {}, runShellEnabled: true, runShellConfirmAll: false, runShellOff: [], runShellCustom: [], browserSearch: null, browserStart: null, browserAttachErrors: null, chatListPerProject: null, chatsSectionShown: null, chatIdleHideHours: null, projectQuietDays: null, sidebarSectionOrder: [], chatOrder: null, chatAboutLine: null, chatHeaderLabels: null, chatAboutChars: null, endOfTurnSeconds: null, endOfTurnSteps: null, stuckJobMinutes: null, recapOn: true, recapMinutes: null, newChatSuggest: true, autoParkStamps: {}, cliMarkColour: null, showRowModel: null, autoParkConfirmed: false, turnMarks: {}, observerOff: [], observerOn: [], parked: {}, sidebarItems: {}, sidebarFolds: {}, infoTabOrder: [], infoTabHidden: [], nestFolds: {}, chatSections: [], observerLimits: {}, observerSnooze: {}, observerExpect: {}, filesTreeWidth: {}, filesShowIgnored: true, filesAutoReveal: true, filesCompactFolders: true, filesNesting: true, filesSort: {}, putAwayMigrated: null, putAwayArchived: null, simplerSeenAt: null, calmSeenAt: null, rowLine: null, usageStrip: USAGE_STRIP.default, usageCredit: {},
+  displaySize: DISPLAY.default, displaySizeByWindow: {}, chatColumns: true, stopWithSingleEsc: false, terminalScrollback: TERMINAL.scrollbackLines, terminalCopyOnSelect: true, terminalFontStep: 0, linkMode: OPEN_LINKS.default, linkModeChosen: false, fileOpen: FILE_OPEN.default, openPins: {}, linkSites: {}, runShellEnabled: true, runShellConfirmAll: false, runShellOff: [], runShellCustom: [], browserSearch: null, browserStart: null, browserAttachErrors: null, chatListPerProject: null, chatsSectionShown: null, chatIdleHideHours: null, projectQuietDays: null, sidebarSectionOrder: [], chatOrder: null, chatAboutLine: null, chatHeaderLabels: null, chatAboutChars: null, endOfTurnSeconds: null, endOfTurnSteps: null, stuckJobMinutes: null, recapOn: true, recapMinutes: null, newChatSuggest: true, autoParkStamps: {}, cliMarkColour: null, showRowModel: null, autoParkConfirmed: false, turnMarks: {}, parked: {}, sidebarItems: {}, sidebarFolds: {}, infoTabOrder: [], infoTabHidden: [], nestFolds: {}, chatSections: [], filesTreeWidth: {}, filesShowIgnored: true, filesAutoReveal: true, filesCompactFolders: true, filesNesting: true, filesSort: {}, putAwayMigrated: null, putAwayArchived: null, simplerSeenAt: null, calmSeenAt: null, rowLine: null, usageStrip: USAGE_STRIP.default, usageCredit: {},
 };
 const isTrust = (v: unknown): v is TrustLevelId => typeof v === 'string' && (TRUST_LEVEL_IDS as readonly string[]).includes(v);
 const isDisplaySize = (v: unknown): v is DisplaySizeId => typeof v === 'string' && (DISPLAY_SIZE_IDS as readonly string[]).includes(v);
@@ -500,8 +494,6 @@ function sanitizeKnown(raw: unknown): Prefs {
     openPins: openPins(r.openPins),
     linkSites: linkSites(r.linkSites),
     turnMarks: turnMarks(r.turnMarks),
-    observerOff: parseObserverOff(r.observerOff),
-    observerOn: parseObserverOff(r.observerOn),
     usageCredit: parseUsageCredit(r.usageCredit),
     usageStrip: (USAGE_STRIP.places as readonly unknown[]).includes(r.usageStrip) ? (r.usageStrip as Prefs['usageStrip']) : USAGE_STRIP.default,
     parked: parseParked(r.parked),
@@ -511,9 +503,6 @@ function sanitizeKnown(raw: unknown): Prefs {
     infoTabHidden: infoTabIds(r.infoTabHidden),
     nestFolds: parseNestFolds(r.nestFolds),
     chatSections: parseChatSections(r.chatSections),
-    observerLimits: parseObserverLimits(r.observerLimits),
-    observerSnooze: pruneSnoozes(r.observerSnooze, Date.now()),
-    observerExpect: parseExpectations(r.observerExpect),
     filesTreeWidth: isRecord(r.filesTreeWidth) ? Object.fromEntries(Object.entries(r.filesTreeWidth).filter((e): e is [string, number] => typeof e[1] === 'number' && Number.isFinite(e[1]) && e[1] > 0)) : {},
     filesShowIgnored: r.filesShowIgnored !== false,
     filesAutoReveal: r.filesAutoReveal !== false,

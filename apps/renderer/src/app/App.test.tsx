@@ -28,8 +28,8 @@ describe('App', () => {
     // ticket 1259: the header no longer repeats the open projects as tabs while the sidebar lists them.
     await waitFor(() => expect(document.querySelector('[data-project-row]')).not.toBeNull());
     expect(screen.getByRole('navigation', { name: 'Sidebar' })).toBeInTheDocument();
-    // IDX-1163: a main window opens on the Inbox, not on the chat; the project's chat is one click on its tab.
-    expect(screen.getByTestId('inbox-page')).toBeInTheDocument();
+    // ticket 1923: a window with projects opens on its chat (or New chat), never on Home.
+    expect(screen.queryByTestId('inbox-page')).toBeNull();
   });
   it('ticket 1504: All chats is not a chat, so the chat Details column is not drawn beside it and is back with the chat', async () => {
     mockMatchMedia(() => true);

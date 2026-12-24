@@ -20,7 +20,8 @@ import { placeOf, sessionLabel } from '../store/selectors';
 import { Button, DropdownMenu, IconButton, Input, Kbd, type MenuEntry, Skeleton, StatusGlyph, TextLink, toast, Tooltip } from '../ui';
 import { CliMark } from '../ui/CliMark';
 import { decisionOfTarget, useAnswered } from './answered';
-import { askText, type NeedsKind, riskTier, singleQuestion } from './inboxModel';
+import { askText, needsAsk, type NeedsKind, riskTier, singleQuestion } from './inboxModel';
+import { StallActions } from '../work/StallActions';
 import { handoffText } from './handoff';
 import { isLimitText } from '../accounts/limitText';
 import { LimitLine, LimitSwitch, useCanSwitchAgent } from './LimitNeeds';
@@ -101,7 +102,7 @@ export const NeedsRow = memo(function NeedsRow({ entry, kind, now, active, liste
   // ticket 1880: a newer request in the same chat takes this card's place; a press aimed at the old one must not answer it.
   const swap = useSwapGuard(request?.id);
   // ticket 371: a question left waiting when its chat stopped says so here ("Stopped · question waiting"); one click resumes it in the chat.
-  const stoppedWords = useIdx((s) => (isChatStopped(s, sessionId) ? stoppedRailLabel(waiting.cause) : null)) || null;
+  const stoppedWords = useIdx((s) => (isChatStopped(s, sessionId) && waiting.cause !== 'quiet' && waiting.cause !== 'unsent' ? stoppedRailLabel(waiting.cause) : null)) || null;
   const tier = request && (kind === 'tool' || kind === 'edit') ? riskTier(request) : null;
   const open = (): void => void actions.openChat(projectId, sessionId);
   const [menu, setMenu] = useState(false);
@@ -173,6 +174,21 @@ export const NeedsRow = memo(function NeedsRow({ entry, kind, now, active, liste
   /** "Not ready yet", not "disabled": the buttons keep their look and a thin bar fills under the row for the arming window. */
   const arming = disarmed ? <span aria-hidden data-testid="row-arming" className="arming-bar pointer-events-none absolute inset-x-5 bottom-0 h-0.5 rounded-full bg-foreground/30" style={{ animationDuration: `${APPROVALS.armMs}ms` }} /> : null;
   const menuNode = <DropdownMenu label={C.menu} entries={menu ? entries() : []} anchorRef={anchor} open={menu} onOpenChange={setMenu} />;
+  if (kind === 'quiet' || kind === 'unsent') {
+    return (
+      <li ref={root} data-testid="inbox-row" data-session={sessionId} data-kind={kind} data-active={active || undefined} tabIndex={-1} className={cn('group/row relative flex flex-col rounded-lg', !active && 'outline-none', active && 'row-current', arrived && 'rail-in')}>
+        <CardFrame tier="medium" variant="row" className="flex flex-col gap-1">
+          <div className="flex min-h-6 min-w-0 items-center gap-2 type-meta text-muted-foreground">
+            {showProject ? <span data-testid="row-project" className="max-w-1/3 shrink-0 truncate">{placeOf(project) || C.noProject}</span> : null}
+            <CliMark session={session} surface="panel" />
+            <TextLink tone="inherit" data-testid="row-title" onClick={open} className="block min-w-0 flex-1 text-left text-foreground no-underline hover:underline"><span className="card-title line-clamp-2 min-w-0">{sessionLabel(session)}</span></TextLink>
+          </div>
+          <p data-testid="row-ask" className="text-sm text-foreground">{needsAsk(waiting, kind, null)}</p>
+          <StallActions entry={entry} />
+        </CardFrame>
+      </li>
+    );
+  }
   if ((kind === 'tool' || kind === 'edit') && request) {
     // Lane A's row form is the whole card (head, risk chip and consequence, command, answer slots, undo / confirm / review states).
     return (

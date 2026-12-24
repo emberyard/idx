@@ -97,7 +97,7 @@ export function assertSafeRequest(method: string, params: JsonObject): void {
 }
 
 const LIMIT_INFOS = new Set(['usageLimitExceeded', 'rateLimitExceeded', 'sessionBudgetExceeded'])
-export type CodexErrorCode = 'not_signed_in' | 'rate_limit' | 'context_window' | 'network' | 'unsupported' | 'unsafe_config' | 'protocol' | 'exited'
+export type CodexErrorCode = 'not_signed_in' | 'rate_limit' | 'context_window' | 'network' | 'server_error' | 'unsupported' | 'unsafe_config' | 'protocol' | 'exited'
 
 /** `codexErrorInfo` (CodexErrorInfo.ts: a string, or an object with one key) -> its name. */
 export function errorInfoName(info: unknown): string | undefined {
@@ -115,6 +115,8 @@ export function classifyCodexError(message: string, info: unknown, bin: string):
   if (name === 'httpConnectionFailed' || name === 'responseStreamConnectionFailed' || name === 'responseStreamDisconnected' || name === 'responseTooManyFailedAttempts') {
     return { text: `Couldn't reach Codex. Check your connection and send again. (${message})`, code: 'network' }
   }
+  if (name === 'serverOverloaded') return { text: `Codex is overloaded. (${message})`, code: 'server_error' }
+  if (name === 'internalServerError') return { text: `Codex had a server error. (${message})`, code: 'server_error' }
   return { text: message, code: undefined }
 }
 
