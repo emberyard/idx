@@ -706,11 +706,9 @@ export function registerCoreHandlers(
     return s.projects.create({ path: dest, ...(p.name ? { name: p.name } : {}) });
   });
   server.handle('project.createSandbox', (p) => s.projects.createSandbox(p));
-  server.handle('project.promote', async (p) => {
-    await s.sessions.stopProject(p.id);
+  server.handle('project.promote', (p) =>
     // IDX-108: the CLIs keep their sessions under the folder path: they move with the folder so every chat resumes.
-    return s.projects.promote(p, (from, to) => s.sessions.moveSessionStores(p.id, from, to));
-  });
+    s.projects.promote(p, (from, to) => s.sessions.moveSessionStores(p.id, from, to), () => s.sessions.stopProject(p.id)));
   server.handle('project.delete', async (p) => {
     await s.sessions.stopProject(p.id);
     s.views.closeForProject(p.id);
@@ -806,6 +804,7 @@ export function registerCoreHandlers(
   server.handle('session.returnToChat', (p) => s.sessions.returnToChat(p.id));
   server.handle('session.continueAfterRestart', async (p) => { const out = await s.sessions.continueAfterRestart(p.id); s.sessions.personAsked(p.id); return out; });
   server.handle('session.restartCarriedOn', () => s.sessions.restartCarriedOn());
+  server.handle('restart.preview', () => s.sessions.restartPreview());
   server.handle('restart.cutOff', () => s.sessions.restartCutOff());
   server.handle('restart.cutOffDismiss', (p) => { s.sessions.dismissRestartCutOff(p.sessionId); return ok; });
   server.handle('session.dismissRestart', (p) => { s.sessions.dismissRestart(p.id); return ok; });

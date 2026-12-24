@@ -51,7 +51,7 @@ describe('IDX-1558: Restart to Update asks in the app, at once', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Restart' }));
     const list = await screen.findByTestId('restart-sheet-chats');
     expect(within(list).getByText('Chat a')).toBeTruthy();
-    expect(within(list).getByText(S.stateWorking(true))).toBeTruthy();
+    expect(within(list).getByText(S.stateWorking('stops'))).toBeTruthy();
     expect(within(list).getByText('Chat b')).toBeTruthy();
     expect(within(list).getByText(S.stateWaiting)).toBeTruthy();
     expect(within(list).queryByText('Chat c')).toBeNull();
