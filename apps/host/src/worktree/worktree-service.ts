@@ -162,7 +162,7 @@ export class WorktreeService {
     if (!existsSync(row.path)) {
       mkdirSync(dirname(row.path), { recursive: true });
       await this.git(await this.repoRoot(project.path), ['worktree', 'add', row.path, row.branch]);
-      // ticket 1968: set up like a new copy: its kept files, the listed files still missing, and the setup command again.
+      // ticket 1968: its kept files, then the listed files still missing.
       this.putBackKept(row.path);
       try { await seedIncluded(project.path, row.path); } catch (e) { this.d.log('copy seed failed', e); }
     }
@@ -179,10 +179,14 @@ export class WorktreeService {
     return lane ? { projectId: lane.projectId, branch: lane.branch, path: lane.path ?? join(this.d.root, TRY_N_WAYS.folder, lane.runId, `lane-${lane.n}`) } : null;
   }
 
-  /** Kept files go back into a copy that was just made again. A failure leaves them kept. */
+  /**
+   * Kept files go back into a copy that was just made again. A failure leaves them kept. The setup command runs again only when nothing
+   * was kept: it can write over the person's own files (an ignored `.env`, a local database).
+   */
   private putBackKept(path: string): void {
-    try { restoreKept(this.d.root, path); } catch (e) { this.d.log(`kept files of ${path} were not all put back`, e); }
-    this.d.db.prepare('DELETE FROM worktree_setup_ran WHERE path = ?').run(path);
+    let kept = true;
+    try { kept = restoreKept(this.d.root, path); } catch (e) { this.d.log(`kept files of ${path} were not all put back`, e); }
+    if (!kept) this.d.db.prepare('DELETE FROM worktree_setup_ran WHERE path = ?').run(path);
   }
 
   /** The live copy for this chat, or null. */

@@ -96,10 +96,11 @@ function moveInto(from: string, to: string): void {
   try { rmdirSync(from); } catch { /* something stayed: it is kept */ }
 }
 
-/** After the copy is made again: the kept files go back, the newest first. */
-export function restoreKept(root: string, copyPath: string): void {
+/** After the copy is made again: the kept files go back, the newest first. False when nothing was kept for it. */
+export function restoreKept(root: string, copyPath: string): boolean {
   const dir = keptDir(root, copyPath);
-  if (!statOf(dir)) return;
+  if (!statOf(dir)) return false;
   for (const batch of readdirSync(dir).sort().reverse()) moveInto(join(dir, batch), copyPath);
   try { rmdirSync(dir); } catch { /* something stayed: it is kept */ }
+  return true;
 }
