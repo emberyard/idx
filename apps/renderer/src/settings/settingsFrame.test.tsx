@@ -83,11 +83,6 @@ describe('IDX-1165: the frame', () => {
     expect(await screen.findByTestId('activity-page')).toBeInTheDocument();
     expect(document.querySelector('[data-archived-entry]')).toBeNull();
   });
-  it('view: archive shows projects-archived', async () => {
-    const client = createFakeHost({ 'project.list': () => [], 'session.list': () => [], 'settings.get': () => ({ sandboxCleanupDays: 14 }) as never });
-    renderWithIdx(<ProjectsPage />, { client, state: { view: 'archive', projectsTab: 'archived' } });
-    expect(await screen.findByTestId('projects-archived')).toBeInTheDocument();
-  });
 });
 
 describe('IDX-1165: the row components', () => {

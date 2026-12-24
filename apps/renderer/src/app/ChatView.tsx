@@ -1,11 +1,6 @@
-import { CALM_SCREEN } from '@idx/protocol/config-calm-screen';
 import { ReviewBar } from '../work/ReviewBar';
 import { useReviewLanding } from '../work/useReviewLanding';
-import { FactsCard } from '../chat/FactsCard';
-import { cardRoomVars, useCardShown } from '../chat/useCardShown';
 import { asideChunk, quoteChunk } from './lazySurfaces';
-import { useCalmScreen, useCalmSeen } from '../store/calmScreen';
-import { useElementWidth } from '../lib/useElementWidth';
 import { FOLDER_DROP, RENDERER } from '#config';
 import { runFoldAllInRegion } from '../store/foldRegions';
 import { countArrivals, JumpToLatest, useFollowLatest } from '../chat/JumpToLatest';
@@ -44,7 +39,7 @@ import { poppedSession } from '../store/selectors';
 import { useChatFocused, useChatScope, useChatSessionId } from '../store/chatScope';
 import { PoppedOutStub } from '../views/PoppedOutStub';
 import { EMPTY_MESSAGES, EMPTY_PERMISSIONS } from '../store/store';
-import { type DragEvent, lazy, memo, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { type DragEvent, lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { RewindPanel } from '../rewind/RewindPanel';
 import { useRewind } from '../rewind/rewindStore';
 import { FindBar } from '../chat/FindBar';
@@ -77,9 +72,6 @@ const AsideCard = lazy(asideChunk.page((m) => m.default));
 /** Loaded with the first chat that shows text: nothing to quote before that, and the first window's script has a size budget. */
 const QuoteSelection = lazy(quoteChunk.page((m) => m.QuoteSelection));
 
-/** Ticket 1901: this view renders on every streamed token; the card reads the store itself and skips it. */
-const FactsCardMemo = memo(FactsCard);
-
 export function ChatView() {
   const projectId = useIdx((s) => s.activeProjectId);
   const openTryId = useOpenTryFor(projectId);
@@ -95,11 +87,6 @@ export function ChatView() {
   const scroller = useRef<HTMLDivElement>(null);
   const chatRoot = useRef<HTMLDivElement>(null);
   const widthFrame = useChatWidthFrame();
-  // ticket 1877: the chat's facts in one card, beside the chat when its column is wide enough, else one line.
-  const cardShown = useCardShown(sessionId);
-  const calm = useCalmScreen();
-  useCalmSeen();
-  const columnWidth = useElementWidth(chatRoot);
   // ticket 697: a two-finger sideways swipe on the chat area goes Back / Forward (the same trail as ⌘[ / ⌘]).
   useSwipeHistory(chatRoot);
   const messages = useIdx((s) => (sessionId ? s.messages[sessionId] ?? EMPTY_MESSAGES : EMPTY_MESSAGES));
@@ -216,9 +203,6 @@ export function ChatView() {
   // One tree for the New chat page, an empty chat and a chat, so the Composer keeps its draft, attachments and focus when
   // it docks (Home → the new sandbox's transcript too): centred, the space below it grows as much as the
   // space above; a chat docks it. On Home the space below holds the recents.
-  const facts = cardShown && !centred;
-  const factsBeside = facts && (columnWidth ?? 0) >= CALM_SCREEN.card.besideFrom;
-  const factsPad = { paddingRight: 'var(--card-pad, 0px)' };
   if (openTryId) return <div data-placement="dock" className="relative flex min-h-0 flex-1 flex-col"><TryPage runId={openTryId} /></div>;
   if (popped) return <div className="flex min-h-0 flex-1 flex-col"><PoppedOutStub view={popped} /></div>;
   if (agyChat && projectId && sessionId) {
@@ -242,7 +226,7 @@ export function ChatView() {
   }
   return (
     // `@container`: the reading width (`max-w-chat-fluid`) is a share of this column, not of the window.
-    <div ref={chatRoot} data-placement={centred ? 'center' : 'dock'} data-new-chat-page={(home || (centred && !sessionId)) || undefined} data-chat-width={widthFrame.drawn} style={{ ...widthFrame.style, ...cardRoomVars(calm && !centred, columnWidth ?? 0) }} className="@container relative flex min-h-0 flex-1 flex-col" {...{ [FOLDER_DROP.ownerAttr]: 'chat' }}
+    <div ref={chatRoot} data-placement={centred ? 'center' : 'dock'} data-new-chat-page={(home || (centred && !sessionId)) || undefined} data-chat-width={widthFrame.drawn} style={widthFrame.style} className="@container relative flex min-h-0 flex-1 flex-col" {...{ [FOLDER_DROP.ownerAttr]: 'chat' }}
       onDragEnter={(e) => { if (hasFiles(e)) setDragDepth((d) => d + 1); }}
       onDragLeave={(e) => { if (hasFiles(e)) setDragDepth((d) => Math.max(0, d - 1)); }}
       onDragOver={(e) => { if (hasFiles(e)) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; } }}
@@ -257,8 +241,7 @@ export function ChatView() {
       {/* A popped-out chat shows this row in its title bar (ViewWindow), not twice. */}
       {/* ticket 793: an empty chat that already exists still has its header (title, menu). Home and a draft do not. */}
       {inViewWindow || (centred && !sessionId) ? null : <SessionHeader />}
-      {facts && sessionId ? <FactsCardMemo key={`facts-${sessionId}`} sessionId={sessionId} beside={factsBeside} /> : null}
-      <div style={factsPad} className={cn('group/thread relative flex min-h-0 flex-col', (home && !draftSending) || (centred && !sessionId) ? 'flex-initial' : 'flex-1 basis-0')}>
+      <div className={cn('group/thread relative flex min-h-0 flex-col', (home && !draftSending) || (centred && !sessionId) ? 'flex-initial' : 'flex-1 basis-0')}>
         {!centred && findOpen ? <FindBar key={find} scope={scroller} version={messages} sessionId={sessionId} onClose={() => { setFindOpen(false); actions.focusComposer(); }} /> : null}
         {sessionId && !centred ? <Suspense fallback={null}><QuoteSelection scroller={scroller} sessionId={sessionId} focused={focused} /></Suspense> : null}
         <div ref={scroller} data-transcript-scroller
@@ -271,7 +254,7 @@ export function ChatView() {
           {/* ticket 1587 slice 6: what reached the master (one digest card per burst), in a strip above the message box so it never changes the transcript's scroll; display only. */}
           {masterHere.master && !masterHere.draft && sessionId && projectId && !empty ? <ErrorBoundary label="What reached you"><MasterDigest sessionId={sessionId} projectId={projectId} /></ErrorBoundary> : null}
           {/* ticket 1587 (hand-off): a Worker's question or approval, answered here by the person, labelled with the Worker and its work item. */}
-          {masterHere.master && !masterHere.draft && sessionId && projectId && !empty ? <ErrorBoundary label="Worker questions"><MasterWorkerAsks sessionId={sessionId} projectId={projectId} /></ErrorBoundary> : null}
+          {masterHere.master && !masterHere.draft && sessionId && projectId && !empty ? <ErrorBoundary label="Helper questions"><MasterWorkerAsks sessionId={sessionId} projectId={projectId} /></ErrorBoundary> : null}
           {!centred && follow.showJump ? <JumpToLatest onJump={follow.jump} count={follow.newCount} /> : null}
         </div>
         {!centred && sessionId && !empty ? <PromptRail scroller={scroller} /> : null}
@@ -291,7 +274,7 @@ export function ChatView() {
       {masterHere.master && masterHere.kind !== null && masterHere.kind !== 'claude' ? (
         <p data-master-notice role="note" className="px-gutter pb-1 text-xs text-muted-foreground">{MASTER_CHAT.master.copy.notEnforced((AGENT_CHOICE_LABEL as Readonly<Record<string, string>>)[masterHere.kind] ?? masterHere.kind, masterHere.all ? MASTER_CHAT.appMaster.title : undefined)}</p>
       ) : null}
-      <div ref={composerSlot} style={factsPad} data-testid="composer-slot" className={cn(!centred && 'mt-auto shrink-0', !centred && sessionId && 'pt-6')}>
+      <div ref={composerSlot} data-testid="composer-slot" className={cn(!centred && 'mt-auto shrink-0', !centred && sessionId && 'pt-6')}>
         {asideOpen && sessionId ? <Suspense fallback={null}><AsideCard key={`aside-${sessionId}`} sessionId={sessionId} /></Suspense> : null}
         {!centred && sessionId ? <ReviewBar sessionId={sessionId} /> : null}
         {termDraft ? <TerminalDraftStart /> : agyDraft ? <AntigravityStart /> : <Composer />}

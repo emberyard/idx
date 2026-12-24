@@ -9,7 +9,8 @@ import { cn } from '../../lib/cn';
 import { useChatSessionId } from '../../store/chatScope';
 import { useActions, useIdx } from '../../store/context';
 import { chatCli, isAntigravityAgent } from '../../store/profiles';
-import { Button, Popover, Row, Tooltip } from '../../ui';
+import { Button, limitTextTone, Popover, Row, Tooltip } from '../../ui';
+import { useLimitChip } from '../../usage/useLimitChip';
 import { chipModel, isAutoChoice, shortModelName, useChatModels } from '../models';
 import { menuFor } from '../switcher/switcherModel';
 import { needsBilledConfirm } from '../billedModel';
@@ -152,6 +153,10 @@ export const PickerWords = memo(function PickerWords({ scope, modelAnchor, merge
   const usualAccount = h.profile === undefined || siblingsOf(h.profile, h.profiles)[0]?.id === h.profile.id;
   const mark = h.profile ? <AccountMark profile={h.profile} /> : null;
   const modelName = shortModelName(useModelLabel());
+  // Near a plan limit the model word turns amber; its hover names the window and what is left.
+  const chosen = useIdx((s) => chipModel(s, chatId));
+  const planChip = useLimitChip(h.profile, typeof chosen === 'string' ? chosen : null);
+  const near = planChip && (planChip.low || planChip.reached) ? planChip : undefined;
   const dialogs = (
     <>
       {choices.dialogs}
@@ -166,11 +171,11 @@ export const PickerWords = memo(function PickerWords({ scope, modelAnchor, merge
       <>
         {/* The model word stays mounted (its ⌥P key and its check that a new chat keeps only a model its harness offers), out of sight. */}
         <span hidden><SwitchChip scope={scope} anchorRef={hiddenModel} /></span>
-        <Tooltip label={K.merged(summary)} className="min-w-0 shrink">
-          <Button look="text" ref={modelAnchor} variant="ghost" size="sm" data-picker="all" data-slot="pickers" data-merged aria-label={K.merged(summary)} aria-haspopup="dialog" aria-expanded={which === 'all' || modelOpen}
+        <Tooltip label={near ? `${K.merged(summary)}. ${near.hover}` : K.merged(summary)} className="min-w-0 shrink">
+          <Button look="text" ref={modelAnchor} variant="ghost" size="sm" data-picker="all" data-slot="pickers" data-merged aria-label={K.merged(summary)} {...(near ? { 'aria-description': near.hover } : {})} aria-haspopup="dialog" aria-expanded={which === 'all' || modelOpen}
             onClick={() => toggle('all')} className={cn(wordClass, 'gap-2 text-foreground')}>
             {mark}
-            <span data-picker-label className="min-w-6 truncate font-medium whitespace-nowrap">{modelName}</span>
+            <span data-picker-label data-limit-near={near ? '' : undefined} className={cn('min-w-6 truncate font-medium whitespace-nowrap', near && limitTextTone(near.reached ? 'reached' : 'near'))}>{modelName}</span>
             {calm && h.profile && !usualAccount ? <span data-picker-account className="min-w-0 truncate text-muted-foreground">{accountName}</span> : null}
             <span className={cn('shrink-0 whitespace-nowrap', effort.dimmed ? 'text-subtle-foreground' : 'text-muted-foreground')}>{effort.word}</span>
           </Button>

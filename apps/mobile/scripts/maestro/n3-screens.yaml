@@ -14,8 +14,4 @@ appId: dev.emberyard.idx.phone
 - tapOn:
     id: "tab-settings"
 - assertVisible:
-    id: "settings-usage"
-- tapOn:
-    id: "settings-usage"
-- assertVisible:
-    id: "screen-usage"
+    id: "settings-limits"

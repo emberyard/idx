@@ -117,16 +117,6 @@ describe('ticket 1941 All chats searches what was said', () => {
     await user.keyboard('{Enter}');
     await waitFor(() => expect(store.getState().activeProjectId).toBe('p1'));
   });
-  it('names an archived chat that has the word, so it never looks as if it does not exist', async () => {
-    noOutside();
-    const gone = { ...Object.values(state.sessions!)[0]!, id: 'old1', title: 'Quokka notes', projectId: 'p1', archived: true };
-    const client = createFakeHost({ 'session.search': () => [{ ...said, sessionId: 'old1' }], 'session.list': () => [gone], 'project.list': () => Object.values(state.projects!) } as never);
-    renderWithIdx(<AllChatsPage />, { state, client });
-    await userEvent.type(screen.getByRole('searchbox'), 'quokka');
-    await waitFor(() => expect(screen.getByTestId('all-chats-archived')).toHaveTextContent('Also in Archive: “Quokka notes”.'));
-    expect(client.calls.find((c) => c.method === 'session.search')!.params).toMatchObject({ perChat: true });
-    expect(screen.getByTestId('all-chats-open-archive')).toBeInTheDocument();
-  });
   it('opens with the words ⌘K handed over', async () => {
     noOutside();
     const client = createFakeHost({ 'session.search': () => [said] } as never);

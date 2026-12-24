@@ -1,0 +1,13 @@
+{
+  "headline": "Archived chats live in All chats",
+  "changed": [
+    "All chats has All, Pinned, Archived and Outside. Archived chats come last and are searched too.",
+    "Opening an archived chat shows it read only. Only Restore brings it back.",
+    "Archived projects are folded at the foot of Projects. The Archive tab is gone."
+  ],
+  "fixed": [
+    "Return in All chats opens only a chat that matches the words in the box.",
+    "All chats says when past chats are still being read.",
+    "With past chats off, a project's All chats no longer shows another project's chats."
+  ]
+}

@@ -245,7 +245,7 @@ describe('IDX-398 / IDX-403 / IDX-1627 background jobs through the session servi
     d.events.emit('message', { id: 'task:b1', sessionId: s.id, role: 'system', ts: 1003, parts: [{ ...task('running'), description: 'cat > cf.py' }] });
     d.events.emit('message', { id: 'task:b1', sessionId: s.id, role: 'system', ts: 1009, parts: [{ ...task('running'), description: 'cat > cf.py', status: 'failed' }] });
     await waitFor(() => (env.attention.list().length > 0 ? true : undefined), 3000);
-    expect(env.attention.list()).toMatchObject([{ sessionId: s.id, kind: 'error', summary: JOB_FAILURE.line('Background job') }]);
+    expect(env.attention.list()).toMatchObject([{ sessionId: s.id, kind: 'error', summary: JOB_FAILURE.line('Background task') }]);
     d.events.emit('status', { status: 'working' });
     d.events.emit('status', { status: 'done' });
     expect(env.attention.list().some((a) => a.kind === 'error')).toBe(false);
@@ -262,6 +262,6 @@ describe('IDX-398 / IDX-403 / IDX-1627 background jobs through the session servi
     // once slept. Wait for the ended line itself (returns as soon as it is written; the cap only bounds a hang).
     const msgs = await waitFor(() => { const m = env.sessions.messages(s.id).messages; return m.some((x) => x.id === 'job-ended:job:tu_d:0') ? m : undefined; }, 8000);
     expect(msgs.find((m) => m.id === 'job:tu_d:0')?.parts[0]).toMatchObject({ type: 'task', status: 'completed', exitUnknown: true, detached: true });
-    expect(msgs.find((m) => m.id === 'job-ended:job:tu_d:0')?.parts[0]).toMatchObject({ title: 'Background job ended: idx-no-such-job-398.sh' });
+    expect(msgs.find((m) => m.id === 'job-ended:job:tu_d:0')?.parts[0]).toMatchObject({ title: 'Background task ended: idx-no-such-job-398.sh' });
   }, 15000);
 });

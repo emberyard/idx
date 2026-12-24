@@ -1,6 +1,5 @@
 import { render, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { PILL_GLYPH, pillState } from '../chat/ChatStatusPill';
 import { DEFAULT_NAV } from '../store/nav';
 import { makeAttention, makePermission, makeProject, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
@@ -46,17 +45,6 @@ describe('IDX-1183 (R2A2): every state has one sign (a list row)', () => {
   it('no two states share a sign', () => {
     const signs = Object.values(SIGN).filter((s): s is Exclude<typeof s, null> => s !== null);
     expect(new Set(signs).size).toBe(signs.length);
-  });
-});
-
-describe('IDX-1183 (R2A2): the header pill wears the same sign as the row', () => {
-  it('needs you, failed and limit map to the row signs; working and done show no pill', () => {
-    expect(PILL_GLYPH[pillState('needs_you')!]).toBe(SIGN['needs you']);
-    expect(PILL_GLYPH[pillState('error')!]).toBe(SIGN.failed);
-    expect(PILL_GLYPH[pillState('idle', true)!]).toBe(SIGN.limit);
-    expect(pillState('working')).toBeNull();
-    expect(pillState('idle')).toBeNull();
-    expect(pillState('done')).toBeNull();
   });
 });
 

@@ -423,7 +423,7 @@ export const DEFAULT_SESSION_TITLE = 'New chat';
  * project's name, a sandbox project is "Sandbox · <name>", a pop-out chat is the chat's title, the main window is the
  * product name. Main truncates to `maxChars` and numbers duplicates ("IDX", "IDX 2"), never "Untitled".
  */
-export const WINDOW_TITLE = { sandbox: 'Sandbox', sandboxPrefix: 'Sandbox · ', maxChars: 60, chatFallback: 'Chat' } as const;
+export const WINDOW_TITLE = { sandbox: 'Scratch folder', sandboxPrefix: 'Scratch · ', maxChars: 60, chatFallback: 'Chat' } as const;
 /**
  * Ticket 773: a dev-flavor build puts `word` at the front of the window title and a sidebar-footer badge
  * "<short> · main <age>". A prod build passes `dev: false` and shows neither. Age units are the suffixes here.
@@ -648,10 +648,10 @@ export const CHAT_TITLE = {
 export const DATA_PAGE = {
   copy: {
     sections: { backups: 'Backups', archive: 'Archive rules', search: 'Search', recorded: 'Recorded activity', imports: 'Import', storage: 'Storage', removal: 'Remove all data', retention: 'Backup retention' },
-    archiveMore: 'Archived chats, projects and sandboxes are listed in Projects ▸ Archived, where you can restore them.',
-    sandboxHelp: 'Archived at startup, never deleted. Pinned sandboxes stay.',
+    archiveMore: 'Restore chats in All chats ▸ Archived, projects and scratch folders at the foot of Projects.',
+    sandboxHelp: 'Archived at startup, never deleted. Pinned scratch folders stay.',
     tidyHelp: 'Blank chats idle for 10 minutes are archived. You can restore them.',
-    tidyMore: 'They show in Projects ▸ Archived as "auto-archived: empty chat". You can restore them.',
+    tidyMore: 'They show in All chats ▸ Archived as "auto-archived: empty chat". You can restore them.',
     backupsFolder: 'Open backups folder',
     chatsStay: 'Messages are never deleted. A large old tool result may be shortened after a backup. The newest tool result in each chat stays whole.',
     usageDeleteLabel: 'Delete usage ledger',
@@ -681,12 +681,12 @@ export const SANDBOX_CLEANUP_MAX_DAYS = 3650;
 /** Settings > Data and about > Archive rules > "Archive idle sandboxes after": Never first; a saved custom number is added to the list. */
 export const SANDBOX_CLEANUP_CHOICES: readonly number[] = [0, 14, 30, 90, 180, 365];
 export const SANDBOX_CLEANUP_COPY = {
-  label: 'Archive idle sandboxes after',
+  label: 'Archive idle scratch folders after',
   never: 'Never',
-  neverHelp: 'Sandboxes stay until you archive or discard them.',
-  daysHelp: (days: number) => `At startup, sandboxes idle for ${days} days are archived (pinned ones never). Their files are kept, and you can restore them from Archive.`,
+  neverHelp: 'Scratch folders stay until you archive or discard them.',
+  daysHelp: (days: number) => `At startup, scratch folders idle for ${days} days are archived (pinned ones never). Their files are kept, and you can restore them from Archive.`,
   tidyLabel: 'Tidy up empty chats',
-  tidyHelp: 'Also archive blank chats that sit idle (no message after 10 minutes). On until you turn it off. They show in Archive as "auto-archived: empty chat" and can be restored.',
+  tidyHelp: 'Also archive blank chats that sit idle (no message after 10 minutes). On until you turn it off. They show in All chats ▸ Archived as "auto-archived: empty chat" and can be restored.',
 } as const;
 /**
  * IDX-108 Keep as project: the folder dialog starts in the first of these (relative to home) that exists, else home.
@@ -696,11 +696,11 @@ export const SANDBOX_KEEP_DEFAULT_DIRS: readonly string[] = ['code'];
 export const SANDBOX_FOLDER_WORD = 'sandbox';
 /** IDX-1837 New sandbox: it opens with a default name ("Sandbox 1", "Sandbox 2", next free number) and its sidebar row opens in rename. */
 export const SANDBOX_NAMING = {
-  word: 'Sandbox',
+  word: 'Scratch folder',
   /** The default name for the Nth sandbox. */
-  defaultName: (n: number): string => `Sandbox ${n}`,
-  /** The default names already taken: the number in "Sandbox N", else null. */
-  numberOf: (name: string): number | null => { const m = /^Sandbox (\d+)$/.exec(name.trim()); return m ? Number(m[1]) : null; },
+  defaultName: (n: number): string => `Scratch ${n}`,
+  /** The default names already taken: the number in "Scratch N" (or "Sandbox N", as older ones are named), else null. */
+  numberOf: (name: string): number | null => { const m = /^(?:Scratch|Sandbox) (\d+)$/.exec(name.trim()); return m ? Number(m[1]) : null; },
   renameLabel: 'Rename project',
 } as const;
 /**
@@ -1112,7 +1112,7 @@ export function scrubClaudeSessionEnv(env: Record<string, string | undefined>): 
 /** Rahul (13 Oct): a chat whose transcript Claude Code is not writing says so; it never fails silently. */
 export const TRANSCRIPT_CHECK = {
   notSavedTitle: "Claude Code isn't saving this chat",
-  notSavedDetail: 'No transcript was written for the last reply, so this chat cannot be resumed or opened in a terminal later. '
+  notSavedDetail: 'The last reply was not saved, so this chat cannot be continued later. '
     + 'Restart the app; if it keeps happening, check that CLAUDE_CODE_FORCE_SESSION_PERSISTENCE is not overridden in your profile env.',
 } as const;
 
@@ -1223,26 +1223,17 @@ export const SENDING = {
     step: 'Current step',
     turn: 'This reply',
     turnValue: (time: string, steps: number) => `${time} · ${steps} ${steps === 1 ? 'step' : 'steps'}`,
-    agents: 'Sub-agents working',
-    background: 'Background jobs',
+    agents: 'Helpers working',
+    background: 'Background tasks',
     lastOutput: 'Last output',
     lastOutputValue: (ago: string) => `${ago} ago`,
     none: 'Thinking or writing (no step running)',
     note: 'Your message still goes to the agent at its next step.',
   },
   /**
-   * ticket 340: managing the line of queued messages. Never reordered by itself: only by the person (buttons, the handle's keys, drag), and
-   * every move is announced. A message the agent read meanwhile is left alone and said so.
+   * ticket 340: why the host refuses to move a queued message.
    */
   queue: {
-    position: (at: number, total: number) => `${at} of ${total} in line`,
-    moveEarlier: 'Move earlier',
-    moveLater: 'Move later',
-    handle: 'Reorder (drag, or Option with the up and down arrows)',
-    handleLabel: (at: number, total: number) => `Reorder, ${at} of ${total}`,
-    moved: (at: number, total: number) => `Moved to ${at} of ${total} in line`,
-    alreadyRead: (n: number) => (n === 1 ? 'The agent already read 1 of them, so it stayed where it was. The rest follow your order.' : `The agent already read ${n} of them, so they stayed where they were. The rest follow your order.`),
-    couldNot: "Couldn't change the order",
     mixed: 'These messages are held in different places, so their order cannot be changed.',
     unsupported: 'This agent cannot change the order of queued messages.',
     busy: 'The next message is being sent right now. Try again in a moment.',
@@ -1271,9 +1262,6 @@ export const SENDING = {
     skipClis: ['claude'] as readonly string[],
     /** IDX-1407: on a message already queued behind a card. */
     skipQueuedDetail: 'Dismisses the card (nothing is approved) and the agent reads this message now.',
-    answerQueuedDetail: 'Answers the question with this message. The agent gets it once, as the answer.',
-    answerFailed: "Couldn't use it as the answer",
-    answerBack: 'The question is still waiting. Your message is back in the message box.',
   },
   /** Why a message came back to the message box. */
   /** ticket 1878: why a message the agent never read is paused in the chat. */
@@ -1609,7 +1597,7 @@ export const YANTRA_IMPORT = {
     search: 'Search Yantra projects',
     missing: 'folder missing',
     already: `Already in ${PRODUCT_NAME}`,
-    sandbox: 'Sandbox',
+    sandbox: 'Scratch folder',
     openAfter: 'Open after adding',
     settingsLabel: 'Projects from Yantra',
     settingsDescription: 'Pick folders you used in Yantra and add them here under the same names. Yantra is only read.',
@@ -2288,7 +2276,7 @@ export const PHONE_REMOTE = {
     start: 'Start a chat',
     starting: 'Starting…',
     fromFolder: 'From a folder',
-    sandbox: 'New sandbox',
+    sandbox: 'New scratch folder',
     sandboxHelp: 'An empty folder made for you, with git.',
     searchFolders: 'Search folders',
     noFolders: 'No folders found next to your projects.',
@@ -2366,7 +2354,7 @@ export const PHONE_REMOTE = {
     noSummary: 'Finished without a written answer.',
     seeChanges: 'See changes',
     changesTitle: 'Changes',
-    changesReadOnly: 'Read only. Undo and revert are on your Mac.',
+    changesReadOnly: 'Read only. Undo is on your Mac.',
     noChanges: 'No changes to show for this answer.',
     changesUnavailable: 'The changes for this answer are not kept any more.',
     moreOnMac: (n: number): string => `${n} more line${n === 1 ? '' : 's'}. See the rest on your Mac.`,
@@ -2735,7 +2723,7 @@ export const PERMISSION_ANSWER = {
    */
   planChoices: [
     { id: 'auto', label: 'Approve and switch to Auto', mode: 'auto' },
-    { id: 'auto-edits', label: 'Approve and switch to Edits only', mode: 'accept-edits' },
+    { id: 'auto-edits', label: 'Approve and switch to Allow edits', mode: 'accept-edits' },
     { id: 'manual', label: 'Approve and switch to Ask first', mode: 'ask' },
     { id: 'keep', label: 'Keep planning', mode: null },
   ],
@@ -2847,7 +2835,7 @@ export const TOP_BAR = {
     label: 'More',
     aria: 'More panels and where this chat runs',
     menuLabel: 'More panels',
-    what: { work: 'The work list', info: 'This chat at a glance', files: 'Files, changes and reports', browser: 'Web pages and dev servers', terminal: 'A shell beside the chat' } as Readonly<Record<string, string>>,
+    what: { work: 'Who is working for this chat', info: 'This chat at a glance', files: 'Files, changes and reports', browser: 'Web pages and dev servers', terminal: 'A terminal beside the chat' } as Readonly<Record<string, string>>,
     hostLine: 'Where this chat runs',
   },
   /** IDX-1259: Settings has no entry: it is a dialog over the page behind it, and the bar keeps that page's own title. */
@@ -2867,8 +2855,8 @@ export const TOP_BAR = {
 } as const;
 
 export const GLOSSARY = {
-  /** IDX-1602: the page behind the bell (it was called Inbox); its title and nav word are `HOME_PAGE.copy`. */
-  home: 'Home',
+  /** IDX-1602: the page behind the bell; its title and nav word are `HOME_PAGE.copy`. */
+  home: 'Inbox',
   chat: 'Chat',
   chats: 'Chats',
   newChat: 'New chat',
@@ -2909,12 +2897,16 @@ export const GLOSSARY = {
    * the one coordinator above all projects, a Team Lead the coordinator of one project, Workers the chats they hand work to. The internal
    * identifiers keep `master`; only the words a person (or an agent) reads use these.
    */
-  roles: { owner: 'Owner', ceo: 'CEO', teamLead: 'Team Lead', worker: 'Worker', workers: 'Workers' },
+  roles: { owner: 'Owner', ceo: 'CEO', teamLead: 'Team Lead', worker: 'helper', workers: 'helpers' },
   /** Old user-visible terms (regexes). The glossary test fails when one appears in renderer / desktop / protocol copy. */
   banned: [
     /quick chat/i, /All projects/, /projects home/i, /show archived/i, /view archived/i, /\bArchived \(/, /archived chats in this/i,
     /(?:from|under|in) Archived\b/, /Open project(?:…|\\u2026)/, /['"`]From Yantra/, /Add projects from Yantra/, /full access/i, /open here/i, /ask something quick/i, /keep (?:it )?as (?:a )?project/i, /['"`]Idle['"`]/, /\bIdle: ready/,
-    /config directory/i, /share your setup/i, /\bLog in\b/, /Accept edits/, // IDX-1406: the mode is Edits only
+    /config directory/i, /share your setup/i, /\bLog in\b/, /Accept edits/, /Edits only/, /Claude logins/, // the mode is Allow edits
+    // ticket 1945: one word per idea (Inbox, To review, Helper, Background task, Later, Undo, Terminal, Usage, Scratch folder)
+    /(?:title|label|navLabel|paletteCommand|home|inbox): ['"`]Home['"`]/, /['"`]Ready for review/, /\bsub-agents?\b/i, /['"`]Background (?:job|shell)\b/,
+    /['"`](?:Snooze|Snoozed|Put away)\b/, /Revert (?:file|hunk|this)|Undo revert/, /Show Shell|Shell mode|['"`]Shell['"`]/,
+    /Open Activity|label(?:: |=)['"]Activity['"]/, /New [Ss]andbox|idle sandbox/,
     /Context pointers/, /Terminal scrollback/, /Refresh login shell/, /Fresh starts for the CEO/, /\(AppleScript\)/, /Data and about [>▸] Labs/, // IDX-1680: plain words
     /Master chat/, /Master (?:\u00b7|\\u00b7|›)/, /Back to master/i, /\bthe master\b/i, // IDX-1587: the coordinators are the CEO and Team Leads, their chats Workers
   ] as readonly RegExp[],
@@ -2953,10 +2945,10 @@ export const ACTION_COPY = {
   unpin: 'Unpin',
   addFolder: 'Add folder',
   addFolderAsProject: 'Add folder as project',
-  newSandbox: 'New sandbox',
+  newSandbox: 'New scratch folder',
   /** IDX-469: the one line a search with no hit shows, in every list: plural noun, the query in curly quotes, a full stop. */
   noMatch: (nounPlural: string, query: string) => `No ${nounPlural} match \u201c${query.trim()}\u201d.`,
-  newSandboxHint: (product: string) => `New sandbox: a project in a folder ${product} keeps for you`,
+  newSandboxHint: (product: string) => `New scratch folder: a project in a folder ${product} keeps for you`,
 } as const;
 
 /**
@@ -2966,7 +2958,7 @@ export const ACTION_COPY = {
  */
 /** ticket 1247 r2: every right-panel tab's empty state: one sentence of what the tab is for, and one action that fills it. */
 export const PANEL_EMPTY = {
-  terminal: { title: 'No terminal yet', body: 'A shell in the project folder, beside the chat.', action: 'New terminal', claude: 'New Claude chat in a terminal' },
+  terminal: { title: 'No terminal yet', body: 'A terminal in the project folder, beside the chat.', action: 'New terminal', claude: 'New Claude chat in a terminal' },
   browser: { title: 'Nothing open yet', body: 'Web pages and the dev servers this project runs show here.', action: 'Type an address' },
   reports: { action: 'Ask for a report', prompt: 'Write an HTML report in this project about ' },
   opened: { action: 'Browse files' },
@@ -2974,7 +2966,7 @@ export const PANEL_EMPTY = {
 
 export const PANEL_MENU = {
   label: 'Panel menu',
-  popOutWhat: { agents: 'Agents have no window of their own', work: 'The work list has no window of its own', info: 'Details has no window of its own', files: 'Opens the file shown in its own window', browser: 'Opens this browser tab in its own window', diff: 'Opens the changes in their own window', terminal: 'Opens this terminal in its own window', details: 'Opens this item in its own window', reports: 'Opens this report in its own window' },
+  popOutWhat: { agents: 'Helpers have no window of their own', work: 'The work list has no window of its own', info: 'Details has no window of its own', files: 'Opens the file shown in its own window', browser: 'Opens this browser tab in its own window', diff: 'Opens the changes in their own window', terminal: 'Opens this terminal in its own window', details: 'Opens this item in its own window', reports: 'Opens this report in its own window' },
   /**
    * IDX-1247 (owner issue 3): the panel's tabs are words, never a row of bare icons. Changes first (what the agent did), then the project's
    * Files, the Browser (web pages only), Reports (the HTML reports the agent wrote, apart from the browser), the Terminal, and Opened (what you
@@ -2984,7 +2976,7 @@ export const PANEL_MENU = {
   resizeDetails: 'Resize Details',
   /** ticket 1930: the names of the Files views are the old panel names below (Files, Changes, Reports, Opened). */
   filesViews: 'Views of Files',
-  tabLabel: { info: 'Details', diff: 'Changes', files: 'Files', browser: 'Browser', reports: 'Reports', terminal: 'Terminal', details: 'Opened', agents: 'Agents', work: 'Work' },
+  tabLabel: { info: 'Details', diff: 'Changes', files: 'Files', browser: 'Browser', reports: 'Reports', terminal: 'Terminal', details: 'Opened', agents: 'Helpers', work: 'Work list' },
   tabOrder: ['info', 'diff', 'files', 'browser', 'reports', 'terminal', 'details', 'agents', 'work'] as const,
   /** Tabs always in the row while the panel is narrow; the rest go under More (the tab in front always shows). */
   tabsFirst: ['diff', 'files', 'browser'] as const,
@@ -3153,7 +3145,7 @@ export const CHAT_INFO = {
   /** v5: the agents in this chat: the one it runs on now, and the earlier ones (each its own chat, openable). */
   agents: { current: 'current', open: 'open' },
   env: {
-    agent: 'Agent', account: 'Account', folder: 'Folder', branch: 'Branch', worktree: 'own copy', worktreeHelp: 'This chat works in its own copy of the project (a worktree)', runsOn: 'Runs on', thisMac: 'This Mac',
+    agent: 'Agent', account: 'Account', folder: 'Folder', branch: 'Branch', worktree: 'own copy', worktreeHelp: 'This chat works in its own copy of the project ', runsOn: 'Runs on', thisMac: 'This Mac',
     phone: 'Phone access', phoneHelp: 'Follow and answer this chat from your phone', phoneNeedsStart: 'Available after the first reply',
     switchAccount: 'Change', unsaved: 'unsaved',
   },
@@ -3286,13 +3278,13 @@ export const CHAT_INFO = {
     /** Rows shown per part before its one "Show all" link. */
     rowsMax: 3,
     showAllOutputs: (n: number): string => `Show all (${n})`,
-    showAllWork: (n: number): string => `Show all in Helpers (${n})`,
+    showAllWork: (n: number): string => `Show all helpers (${n})`,
     /** "3 running \u00b7 13 done": a zero part is left out. */
     counts: (running: number, done: number, failed: number, jobs: number): string => [
       running > 0 ? `${running} running` : '',
       done > 0 ? `${done} done` : '',
       failed > 0 ? `${failed} failed` : '',
-      jobs > 0 ? `${jobs} background job${jobs === 1 ? '' : 's'}` : '',
+      jobs > 0 ? `${jobs} background task${jobs === 1 ? '' : 's'}` : '',
     ].filter(Boolean).join(' \u00b7 '),
     nothing: 'Nothing made, started or running in this chat yet.',
     openRow: (name: string): string => `Open ${name}`,
@@ -3467,12 +3459,12 @@ export const CHAT_ACTIONS = {
   copyAnswer: { label: 'Copy last answer', shortcut: 'answer.copy', on: ['header', 'palette', 'menubar'] },
   copyTranscript: { label: 'Copy transcript', shortcut: 'session.copyTranscript', on: ['header', 'palette', 'menubar'] },
   copyMarkdown: { label: 'Copy chat as Markdown', shortcut: 'session.copyMarkdown', on: ['header', 'palette', 'menubar'] },
-  runShell: { label: 'Run last shell command', shortcut: 'shell.runLast', on: ['header', 'palette', 'menubar'] },
+  runShell: { label: 'Run last command', shortcut: 'shell.runLast', on: ['header', 'palette', 'menubar'] },
   /** ticket 1758: one action for pointing a chat at another: a Markdown idx://chat link with the title (IDX-1884: the link alone; its address holds the id). */
   copyId: { label: 'Copy chat reference', on: ['header', 'sidebar', 'palette'] },
   copyResume: { label: 'Copy resume command', on: ['header', 'sidebar'] },
-  /** IDX-737: a chat that is already put away (snoozed, or parked by an older build) keeps its Bring back; nothing new is put away from a menu (Archive is the one way out of view). Words: `PUT_AWAY`. */
-  bringBack: { label: 'Bring back', on: ['header', 'sidebar', 'palette'] },
+  /** IDX-737: a chat that is already put away (snoozed, or parked by an older build) keeps its Show now; nothing new is put away from a menu (Archive is the one way out of view). Words: `PUT_AWAY`. */
+  bringBack: { label: 'Show now', on: ['header', 'sidebar', 'palette'] },
   /** IDX-1132: one chat, on demand, even if it has been idle. */
   summarise: { label: 'Summarise this chat', on: ['header', 'sidebar', 'palette'] },
   /** ticket 1887: ask about this chat without adding to it or stopping the agent (words and how: config-side-question.ts). */
@@ -3497,7 +3489,7 @@ export const CHAT_ACTIONS = {
     copyEmpty: 'Nothing said yet',
     notWaiting: 'Nothing is waiting on you here',
     answerFirst: 'Answer the request first',
-    noShellBlock: 'No shell command in the last answer',
+    noShellBlock: 'No command in the last answer',
     nothingToSummarise: 'Nothing said yet',
     /** IDX-1587: a CEO or Team Lead chat is not archived from its row. */
     coordinatorArchive: 'A CEO or Team Lead chat is not archived from here',
@@ -3514,7 +3506,7 @@ type ChatActionRow = { readonly label: string; readonly shortcut?: string; reado
  */
 export const MENU_DANGER = {
   bypass: bypassAsksSentence(BYPASS_HELD.defaultHeld),
-  archive: 'Leaves the sidebar. Undo: Archive page, Restore',
+  archive: 'Leaves the sidebar. Undo: All chats, Restore',
   rewind: 'Goes back to an earlier point. Restored files are not un-restored',
   retry: 'Asks the last prompt again. Files it changes stay changed',
   stop: 'Ends its process and frees memory. Stays in the list; sending resumes it',
@@ -3583,7 +3575,7 @@ export const ATTENTION_STATE = {
   states: {
     needs_you: { word: 'Needs you', loud: true },
     running: { word: 'Working', loud: false },
-    snoozed: { word: 'Snoozed', loud: false },
+    snoozed: { word: 'Later', loud: false },
     parked: { word: 'Archived', loud: false },
     new_reply: { word: 'New reply', loud: false },
     quiet: { word: '', loud: false },
@@ -3712,7 +3704,7 @@ export const MODE_ROW_PREFIX = 'Mode:';
 /** Picker order (Rahul, IDX-12): Ask first, Accept edits, Auto, Don't ask, Plan only, Bypass. */
 export const PERMISSION_MODES: readonly PermissionModeInfo[] = [
   { id: 'ask', label: 'Ask first', icon: 'shield-question', description: 'Asks before edits and commands your settings do not allow', step: 1, dangerous: false },
-  { id: 'accept-edits', label: 'Edits only', icon: 'file-pen', description: 'Approves file edits; asks for commands and anything outside the project', step: 2, dangerous: false },
+  { id: 'accept-edits', label: 'Allow edits', icon: 'file-pen', description: 'Approves file edits; asks for commands and anything outside the project', step: 2, dangerous: false },
   { id: 'auto', label: 'Auto', icon: 'shield-half', description: 'A classifier approves safe calls and asks when it is unsure', step: 3, dangerous: false },
   { id: 'dont-ask', label: "Don't ask", icon: 'shield-x', description: 'Never asks, and denies anything that was not approved ahead of time', step: 1, dangerous: false },
   { id: 'plan', label: 'Plan only', icon: 'list-checks', description: 'Plans the work and does not run tools', step: 0, dangerous: false },
@@ -3728,7 +3720,7 @@ export const MODE_BARS = 4;
  * red is a failed chat, an error, or a destructive confirm. The icon, the word and the bars say which mode it is.
  */
 /**
- * IDX-793: the mode menu shows Ask first, Edits only, Plan only and Run without asking.
+ * IDX-793: the mode menu shows Ask first, Allow edits, Plan only and Run without asking.
  * IDX-1406 (owner, 25 Nov: "why so complex"): those four are the whole menu, each with one short line. Auto and Don't ask leave it: they
  * come back under More modes only with Settings ▸ Safety ▸ More settings ▸ `moreModesInMenu` on. A chat already on one keeps
  * it and the menu shows that row, checked, with `advancedNote`. Nothing stored changes. A mode the CLI cannot do stays dimmed in the list.
@@ -4862,11 +4854,13 @@ export const RENDERER = {
 /** IDX-456: the Projects page and the New chat page. The page is "Projects"; "Home" no longer exists. */
 export const PROJECTS_PAGE = {
   title: 'Projects',
-  tabs: { projects: 'Active', archived: 'Archived' },
+  /** ticket 1946: archived projects and sandboxes, folded at the foot of the page. */
+  archivedFold: (n: number): string => `Archived projects \u00b7 ${n.toLocaleString('en-US')}`,
+  archivedNote: 'Hidden, not deleted. Restore puts one back where it was.',
+  restore: 'Restore',
   /** IDX-1165: the sort control, the table columns that are new, and the Add project dialog. */
   sorts: [{ id: 'recent', label: 'Recent' }, { id: 'name', label: 'Name' }, { id: 'status', label: 'Needs you' }] as const,
-  tablist: 'Projects page',
-  newSandboxLabel: 'New sandbox',
+  newSandboxLabel: 'New scratch folder',
   addProject: 'Add project',
   addProjectHint: 'Pick a folder, or choose one found on this Mac',
   noProjectRow: (n: number) => `${GLOSSARY.noProject} \u00b7 ${n} ${n === 1 ? 'chat' : 'chats'}`,
@@ -4888,7 +4882,7 @@ export const PROJECTS_PAGE = {
   /** IDX-1617: the line carries only what the Active tab's count does not (who needs you, who works); it never repeats the project count. Empty = no line. */
   rowActions: 'Actions',
   removeFromList: 'Remove from list\u2026',
-  deleteSandbox: 'Delete sandbox\u2026',
+  deleteSandbox: 'Delete scratch folder\u2026',
   reveal: 'Reveal in Finder',
   afterRestart: 'After a restart',
   afterRestartChoices: [{ id: 'follow', label: 'Follow the setting' }, { id: 'on', label: 'Continue where it stopped' }, { id: 'off', label: "Don't continue" }] as const,
@@ -4902,12 +4896,12 @@ export const PROJECTS_PAGE = {
   window: { here: GLOSSARY.window.here, elsewhere: GLOSSARY.window.elsewhere, closed: '' },
   recentTitle: 'Recent chats',
   recentEmpty: 'No chats yet.',
-  empty: 'No projects yet. Add a folder (or drop one here), or start a sandbox.',
+  empty: 'No projects yet. Add a folder (or drop one here), or start a scratch folder.',
   /** IDX-1178 (polish E1): first launch. */
   emptyTitle: 'Add your first project',
-  emptyHint: 'Pick a folder to work in (or drop one here), or start a sandbox to try it with no setup.',
+  emptyHint: 'Pick a folder to work in (or drop one here), or start a scratch folder to try it with no setup.',
   /** What a project gives you, one line each (the first-run Projects page). */
-  emptyBenefits: ['Every chat about a folder stays together, in the sidebar and here', 'Chats see the branch and the changes in that folder', 'A sandbox is a throwaway folder to try something safely'],
+  emptyBenefits: ['Every chat about a folder stays together, in the sidebar and here', 'Chats see the branch and the changes in that folder', 'A scratch folder is a throwaway folder to try something safely'],
   noChatsEmpty: 'No chats without a project yet. Use New chat and leave it on No project.',
   /** The New chat page: where the chat goes (no visible label: the choice speaks for itself, R2-16). */
   noProject: GLOSSARY.noProject,
@@ -4980,7 +4974,7 @@ export const PROJECTS_PAGE = {
     limitWait: (when: string): string => `Waits for the limit · continues ${when}`,
     /** The same, short enough for the row's right side in a narrow column (the glyph's label keeps the full sentence). */
     limitShort: (when: string): string => `Limit · back ${when}`,
-    openActivity: 'Open Activity',
+    openActivity: 'Open Usage',
     openInbox: 'Open Inbox',
     summary: (needs: number, working: number, done: number): string =>
       [`${needs} ${needs === 1 ? 'needs' : 'need'} you`, `${working} working`, `${done} finished today`].join(' · '),
@@ -5016,7 +5010,7 @@ export const PROJECTS_PAGE = {
     noResults: 'Nothing finished here today',
     open: 'Open',
     pick: 'Pick a project to see its chats',
-    sandboxLine: 'Sandbox',
+    sandboxLine: 'Scratch folder',
   },
 } as const;
 
@@ -5056,26 +5050,26 @@ export const SNOOZE = {
   pickDefaultMs: 3_600_000,
   maxDays: 365,
   copy: {
-    menu: 'Snooze',
-    row: (n: number) => `${n} snoozed`,
-    rowHint: 'Chats you snoozed. They come back with a New reply dot at their time, or when they reply. A chat that needs you is always listed. Nothing is archived.',
-    wakeNow: 'Wake now',
+    menu: 'Later',
+    row: (n: number) => `${n} later`,
+    rowHint: 'Each comes back when it replies or at its time.',
+    wakeNow: 'Show now',
     untilReply: 'Until it replies',
     tomorrow: 'Tomorrow',
     until: (when: string) => `Until ${when}`,
-    snoozed: (title: string, when: string) => `Snoozed \u201c${title}\u201d \u00b7 ${when}`,
+    snoozed: (title: string, when: string) => `Later: \u201c${title}\u201d \u00b7 ${when}`,
     woke: (title: string) => `\u201c${title}\u201d is back`,
     undo: 'Undo',
-    pickTitle: 'Snooze until\u2026',
-    pickLabel: 'Wake at',
+    pickTitle: 'Later, until\u2026',
+    pickLabel: 'Show at',
     pickPast: 'Pick a time that has not passed yet.',
     pickFar: (days: number) => `Pick a time within ${days} days.`,
-    pickConfirm: 'Snooze',
+    pickConfirm: 'Later',
     cancel: 'Cancel',
     /** The phone app. */
-    phoneState: 'Snoozed',
-    phoneWake: 'Wake',
-    phoneHint: 'Snoozed on the Mac',
+    phoneState: 'Later',
+    phoneWake: 'Show now',
+    phoneHint: 'Set to later on the Mac',
   },
 } as const;
 export type SnoozePresetId = (typeof SNOOZE.presets)[number]['id'];
@@ -5091,12 +5085,12 @@ export const PUT_AWAY = {
   /** The submenu under Put away, in order: the snooze presets with "Until it replies" first (a plain click picks it). */
   presets: ['reply', 'hour', 'evening', 'morning', 'pick'] as readonly SnoozePresetId[],
   copy: {
-    menu: 'Archive',
-    back: 'Bring back',
+    menu: 'Later',
+    back: 'Show now',
     untilReply: 'Until it replies',
-    row: (n: number) => `${n} archived`,
-    rowHint: 'Chats you archived. Each comes back at its time, or when it replies; a chat that needs you is always listed. Nothing is stopped or deleted.',
-    putAway: (title: string, when: string) => `Archived “${title}” · ${when}`,
+    row: (n: number) => `${n} later`,
+    rowHint: 'Each comes back when it replies or at its time.',
+    putAway: (title: string, when: string) => `Later: “${title}” · ${when}`,
     putAwayMany: (n: number) => (n === 1 ? 'Archive 1 chat' : `Archive ${n} chats`),
     undo: 'Undo',
     state: 'Archive',
@@ -5106,8 +5100,8 @@ export const PUT_AWAY = {
     bulkPreview: (n: number) => (n === 0 ? 'No chat in the open projects matches.' : n === 1 ? '1 chat will be archived:' : `${n} chats will be archived:`),
     bulkConfirm: (n: number) => (n === 1 ? 'Archive 1 chat' : `Archive ${n} chats`),
     autoPutAway: (n: number) => (n === 1 ? 'Archived 1 old chat' : `Archived ${n} old chats`),
-    pickTitle: 'Snooze until…',
-    pickConfirm: 'Snooze',
+    pickTitle: 'Later, until…',
+    pickConfirm: 'Later',
   },
 } as const;
 
@@ -5260,7 +5254,7 @@ export const CHAT_LIST = {
     perProjectLabel: 'Chats shown per project',
     perProjectHelp: 'How many chats each project lists in the sidebar before its All chats line. Pinned chats, chats that work or wait on you, and the one in front are always listed.',
     idleHideLabel: 'Hide idle chats after',
-    idleHideHelp: 'Chats with no activity for this long leave the sidebar and stay in All chats and search. They come back by themselves when something happens in them. Chats that work, wait on you, have a helper or background job running, are pinned, in front or have an unsent draft are never hidden. Nothing is archived or deleted.',
+    idleHideHelp: 'Quiet chats leave the sidebar; nothing is archived or deleted. Find them in All chats. Working, waiting, pinned and draft chats always stay.',
     idleHideUnit: 'hours',
     quietLabel: 'Quiet projects after',
     quietHelp: 'A project with no chat activity for this long moves into one closed Quiet projects group at the bottom of the list. It comes back by itself when something happens in it or when you open a chat in it.',
@@ -5282,7 +5276,7 @@ export const CHAT_LIST = {
  */
 export const ALL_CHATS = {
   /** ticket 1580: the page's filters. */
-  filters: ['all', 'app', 'outside', 'pinned'] as const,
+  filters: ['all', 'pinned', 'archived', 'outside'] as const,
   /**
    * IDX-1264 Settled: a chat settles by itself when it is finished and quiet: nothing running, nothing waiting on you, no reply you have not read, not
    * pinned, flagged, snoozed or in front, and idle for `settleIdleMs` (or its own pull request merged and it stayed quiet `settleMergedQuietMs`). It leaves
@@ -5298,6 +5292,8 @@ export const ALL_CHATS = {
   previewMinPx: 1600,
   /** ticket 1790: the list is grouped by when the chat last had activity, newest group first. A chat is in the first group it fits. `weekDays` = days back that still count as this week. */
   groups: ['today', 'yesterday', 'week', 'older'] as const,
+  /** ticket 1946: the archived chats come after every day group. */
+  archivedGroup: 'Archived',
   weekDays: 7,
   /** The last messages the preview pane reads for the highlighted chat, and the wait before it asks (ms) while the arrow keys move. */
   previewMessages: 6,
@@ -5313,10 +5309,30 @@ export const ALL_CHATS = {
   copy: {
     title: 'All chats',
     cut: (n: number): string => `Only the best ${n} matching chats are listed. Add a word.`,
-    archivedMatch: (names: string[], n: number): string => `Also in Archive: ${names.map((t) => `\u201c${t}\u201d`).join(', ')}${n > names.length ? ` and ${n - names.length} more` : ''}.`,
-    openArchive: 'Open Archive',
+    /** ticket 1946: archived chats are listed here, last, and only Restore brings one back. */
+    restore: 'Restore',
+    selectAll: 'Select all',
+    restoreSelected: (n: number): string => `Restore ${n === 1 ? 'selected' : `${n} selected`}`,
+    select: (title: string): string => `Select ${title}`,
+    archivedNote: (why: string, when: string): string => `${why.charAt(0).toUpperCase()}${why.slice(1)} \u00b7 ${when}`,
+    archivedScope: (n: number): string => `${n.toLocaleString('en-US')} archived`,
+    archivedProjects: (n: number): string => (n === 1 ? '1 archived project' : `${n.toLocaleString('en-US')} archived projects`),
+    archivedLoading: 'Reading archived chats\u2026',
+    archivedFailed: 'Archived chats didn\u2019t load.',
+    /** The read-only view of an archived chat. */
+    reader: {
+      note: 'Archived. Restore it to continue.',
+      loading: 'Reading the chat\u2026',
+      failed: 'This chat didn\u2019t load.',
+      retry: 'Try again',
+      empty: 'No messages in this chat.',
+      earlier: 'Show earlier messages',
+      you: 'You',
+      ran: 'You ran',
+      reply: 'Reply',
+    },
     summary: (n: number, waiting: number, working: number): string => [n === 1 ? '1 chat' : `${n.toLocaleString('en-US')} chats`, waiting > 0 ? `${waiting} need you` : '', working > 0 ? `${working} working` : ''].filter(Boolean).join(' \u00b7 '),
-    filters: { all: 'All', app: 'In the app', outside: 'Outside', pinned: 'Pinned' } as Readonly<Record<'all' | 'app' | 'outside' | 'pinned', string>>,
+    filters: { all: 'All', pinned: 'Pinned', archived: 'Archived', outside: 'Outside' } as Readonly<Record<'all' | 'pinned' | 'archived' | 'outside', string>>,
     /** ticket 1580: the table's columns, the two places a chat can start, and the row actions. */
     /** IDX-1711: `project` names where each chat lives (closed projects included), so every project's latest chats read at a glance. */
     columns: { chat: 'Chat', project: 'Project', where: 'Where it started', state: 'State', last: 'Last activity' },
@@ -5373,12 +5389,10 @@ export const ALL_CHATS = {
     messageHit: 'In a message',
     selected: (n: number): string => (n === 1 ? '1 selected' : `${n} selected`),
     selectRow: (title: string): string => `Select ${title}`,
-    selectAll: 'Select all shown',
     clearSelection: 'Clear selection',
     pin: (n: number): string => (n === 1 ? 'Pin' : `Pin ${n}`),
     unpin: (n: number): string => (n === 1 ? 'Unpin' : `Unpin ${n}`),
     archive: (n: number): string => (n === 1 ? 'Archive' : `Archive ${n}`),
-    restore: (n: number): string => (n === 1 ? 'Restore' : `Restore ${n}`),
     confirmArchiveTitle: (n: number): string => `Archive ${n} chats?`,
     confirmArchiveBody: (working: number): string => `They move to Archive, where you can restore them. Nothing is deleted.${working > 0 ? ` ${working === 1 ? '1 of them is' : `${working} of them are`} working and will be left alone.` : ''}`,
     confirmArchiveGo: (n: number): string => (n === 1 ? 'Archive 1 chat' : `Archive ${n} chats`),
@@ -6057,7 +6071,7 @@ export const SIDEBAR_NAV = {
   copy: {
     needsYou: NEEDS_YOU.label,
     /** The row beside New chat and Search that opens Home; its count is the one Needs you count, in words on hover. */
-    inbox: 'Home',
+    inbox: 'Inbox',
     thisProject: 'This project',
     otherProjects: 'Other projects',
     /** The same list when no project is in front (Home): there is no "other". */
@@ -6104,21 +6118,18 @@ export const SIDEBAR_NAV = {
  * strips, Accounts, Diagnostics errors). A list over its cap shows "Show all N"; one over `filterOver` gets a filter box.
  */
 /**
- * IDX-455 (IDX-454 Lane A): the Archive page as one-line sortable table. Column heads and the kind word per entry.
+ * IDX-455 (IDX-454 Lane A): words for archived entries (the kind word and the row menu).
  * IDX-655 (Rahul, 27 Oct): chats are never deleted, only archived. A chat row (in a project or with none) has Restore and
  * nothing else: no ⋯, no Delete…. Delete… stays on project and sandbox rows only.
  */
 export const ARCHIVE_PAGE = {
-  columns: { name: 'Name', kind: 'Kind', project: 'Project', archived: 'Archived', by: 'By' },
-  kind: { Projects: 'Project', Sandboxes: 'Sandbox', Chats: 'Chat' },
+  kind: { Projects: 'Project', Sandboxes: 'Scratch folder', Chats: 'Chat' },
   menuLabel: (title: string) => `More for ${title}`,
   delete: 'Delete…',
-  intro: 'Archived items are hidden. Chats are never deleted; Restore puts one back where it was.',
   /** IDX-655: a chat whose project was deleted (the chat was kept): where it came from, and what Restore does. */
   deletedProject: (name: string) => `${name} · deleted project`,
-  chatsKept: 'Its chats are kept here in the Archive.',
+  chatsKept: 'Its chats are kept. All chats lists them with the archived ones.',
   restoredWithProject: (name: string) => `Back in ${name}: the project comes back with it.`,
-  settingsIntro: 'Archived projects, sandboxes and chats are hidden. Chats are never deleted. All of them live on the Archive page, where you can search and restore them, or delete a project or sandbox.',
 } as const;
 
 export const LIST_CAPS = {
@@ -6337,7 +6348,7 @@ export const SCHEDULED_WORK = {
  */
 /** IDX-393: the Background work list above the message box: shells, monitors and workflows the agent started and left running. */
 export const BACKGROUND_WORK = {
-  title: 'Background work',
+  title: 'Background tasks',
   /** Rows shown before "and N more" (the header chip's tray lists them all). */
   maxRows: 4,
   titleMaxChars: 90,
@@ -6345,12 +6356,12 @@ export const BACKGROUND_WORK = {
   shortNameMax: 44,
   /** IDX-884: the words after the target for a job that never finishes on its own ("Console dev server"). */
   endlessKinds: { dev: 'dev server', watch: 'watcher', server: 'server' },
-  untitled: 'Background job',
+  untitled: 'Background task',
   stop: 'Stop',
   openOutput: 'Open output',
   /** IDX-632 (H2): the same count and words as the header chip (`TASKS_CHIP.running`): shells, monitors and sub-agents left running. */
   count: (n: number): string => `${n} running`,
-  more: (n: number): string => `and ${n} more in Background jobs (chat menu)`,
+  more: (n: number): string => `and ${n} more in Background tasks (chat menu)`,
   /** A sub-agent row opens it in Details (its output lives there, not in a file). */
   openAgent: 'Open in Details',
   /** IDX-398: the state word of a detached job that ended (its exit code is not known). */
@@ -6397,9 +6408,9 @@ export const BACKGROUND_WORK = {
   /** Stop. It still asks first (the question opens in the row); the word carries no ellipsis. */
   stopAsk: 'Stop',
   /** The one block's header: the one count, then the notes folded inside it. */
-  head: (running: number, finished: number, notes: number): string => ['Background work', BACKGROUND_WORK.counts(running, finished) || null, notes > 0 ? `${notes} ${notes === 1 ? 'note' : 'notes'}` : null].filter(Boolean).join(' · '),
+  head: (running: number, finished: number, notes: number): string => ['Background tasks', BACKGROUND_WORK.counts(running, finished) || null, notes > 0 ? `${notes} ${notes === 1 ? 'note' : 'notes'}` : null].filter(Boolean).join(' · '),
   oldest: (age: string): string => `oldest ${age}`,
-  notesFold: (n: number): string => `${n} ${n === 1 ? 'note' : 'notes'} from background work`,
+  notesFold: (n: number): string => `${n} ${n === 1 ? 'note' : 'notes'} from background tasks`,
   notesHelp: 'Commands helpers ran on their own, and jobs that ended. Nothing here needs you.',
   finishedNames: (names: readonly string[]): string => `${names.length} finished: ${names.slice(0, 3).join(', ')}${names.length > 3 ? ` and ${names.length - 3} more` : ''}`,
   /** A row named by a raw command line reads as its program; the whole line stays on hover. */
@@ -6411,7 +6422,7 @@ export const BACKGROUND_WORK = {
     // IDX-755: the count first and in the one phrase every surface uses (`count`); the rows say which is a job and which a sub-agent.
     let line = running > 0 ? BACKGROUND_WORK.count(running) : '';
     if (oldest) line += `${line ? ' · ' : ''}oldest ${oldest}`;
-    if (failed > 0) line += `${line ? ' · ' : ''}${failed === 1 ? '1 background job failed' : `${failed} background jobs failed`}`;
+    if (failed > 0) line += `${line ? ' · ' : ''}${failed === 1 ? '1 background task failed' : `${failed} background tasks failed`}`;
     return line;
   },
   /** Names the job and how long it has run. Stop is the destructive button; Cancel is focused. */
@@ -6419,7 +6430,7 @@ export const BACKGROUND_WORK = {
   /** IDX-399: the job's raw command, shown on hover over its name (the name is the plain one). */
   commandHover: (command: string): string => `Command: ${command}`,
   /** IDX-398: hover note on a job IDX found in the command itself (the agent does not track it). */
-  detachedNote: `Started with & in a shell command. The agent does not track it; ${PRODUCT_NAME} checks its process.`,
+  detachedNote: `Started with & in a command. The agent does not track it; ${PRODUCT_NAME} checks its process.`,
   /** IDX-399: estimated time left, as the job wrote it. */
   eta: (eta: string): string => `ETA ${eta}`,
   /** IDX-399: "12 of 50", from a 12/50 counter in the job's output. */
@@ -6455,7 +6466,7 @@ export const JOB_FAILURE = {
     quietHover: 'The agent has the result or is still working. Nothing needs you.',
     stoppedByRestart: 'Stopped by restart',
     /** Put in the message box by Tell the agent (sends nothing). */
-    tell: (name: string, lines: readonly string[]): string => `The background job "${name}" failed.${lines.length > 0 ? ` Its last lines:\n${lines.join('\n')}` : ''}\nPlease look at it.`,
+    tell: (name: string, lines: readonly string[]): string => `The background task "${name}" failed.${lines.length > 0 ? ` Its last lines:\n${lines.join('\n')}` : ''}\nPlease look at it.`,
   },
 } as const;
 
@@ -6468,18 +6479,18 @@ export const PLAIN_TOOLS = {
   idx: {
     idx_about: 'Reading about the app', idx_status: 'Checking the app status', idx_settings_list: 'Listing settings', idx_settings_get: 'Reading a setting',
     idx_projects_list: 'Listing projects', idx_overview: 'Looking over the projects', idx_chats_list: 'Listing chats', idx_chat_status: 'Checking a chat',
-    idx_chat_wait: 'Waiting for a chat to finish', idx_jobs_list: 'Listing background jobs', idx_running_list: 'Checking what is still running', idx_restart_cutoff: 'Checking which chats the restart cut off',
+    idx_chat_wait: 'Waiting for a chat to finish', idx_jobs_list: 'Listing background tasks', idx_running_list: 'Checking what is still running', idx_restart_cutoff: 'Checking which chats the restart cut off',
     idx_approvals_list: 'Listing approvals', idx_alerts_get: 'Reading alert settings', idx_accounts_list: 'Listing accounts',
     idx_my_attachments: 'Reading attachments', idx_changes_list: 'Listing changes', idx_search: 'Searching the project', idx_list_chats: 'Listing chats',
-    idx_read_chat: 'Reading a chat', idx_project_summary: 'Summarising the project', idx_events: 'Reading the event file', idx_day_summary: 'Summing up a day', idx_incidents_list: 'Reading the incident list', idx_swarm: 'Looking at every chat and worker',
+    idx_read_chat: 'Reading a chat', idx_project_summary: 'Summarising the project', idx_events: 'Reading the event file', idx_day_summary: 'Summing up a day', idx_incidents_list: 'Reading the incident list', idx_swarm: 'Looking at every chat and helper',
     idx_memory_search: 'Searching memory', idx_memory_propose: 'Suggesting a memory', idx_work_list: 'Reading the work list', idx_work_find: 'Finding work items',
     idx_work_add: 'Adding to the work list', idx_work_update: 'Updating a work item', idx_ask_note: 'Noting what was asked', idx_ask_update: 'Updating an ask',
-    idx_asks_list: 'Listing asks', idx_decision_note: 'Noting a decision', idx_worker_review: 'Reviewing a worker', idx_brief: 'Briefing on the project',
-    idx_worker_start: 'Starting a worker', idx_workers: 'Listing workers', idx_worker_stop: 'Stopping a worker', idx_worker_note: 'Steering a worker',
-    idx_worker_set: 'Changing a worker', idx_worker_bring_in: 'Bringing a worker in', idx_settings_set: 'Changing a setting', idx_settings_reset: 'Resetting a setting',
+    idx_asks_list: 'Listing asks', idx_decision_note: 'Noting a decision', idx_worker_review: 'Reviewing a helper', idx_brief: 'Briefing on the project',
+    idx_worker_start: 'Starting a helper', idx_workers: 'Listing helpers', idx_worker_stop: 'Stopping a helper', idx_worker_note: 'Steering a helper',
+    idx_worker_set: 'Changing a helper', idx_worker_bring_in: 'Bringing a helper in', idx_settings_set: 'Changing a setting', idx_settings_reset: 'Resetting a setting',
     idx_alerts_set: 'Changing alerts', idx_undo: 'Undoing a change', idx_team_lead: 'Finding the team lead', idx_chat_open: 'Showing a chat',
     idx_chat_create: 'Starting a chat', idx_chat_send: 'Sending a message to a chat', idx_chat_attach: 'Putting an attachment in a chat\'s box', idx_chat_interrupt: 'Stopping a chat', idx_chat_archive: 'Archiving a chat', idx_chat_dismiss_error: 'Dismissing a chat error',
-    idx_chat_rename: 'Renaming a chat', idx_chat_set: 'Changing a chat', idx_job_stop: 'Stopping a background job', idx_running_stop: 'Stopping a running program', idx_approval_answer: 'Answering an approval',
+    idx_chat_rename: 'Renaming a chat', idx_chat_set: 'Changing a chat', idx_job_stop: 'Stopping a background task', idx_running_stop: 'Stopping a running program', idx_approval_answer: 'Answering an approval',
     idx_chat_pin: 'Pinning a chat', idx_chat_put_away: 'Putting a chat away', idx_chat_bring_back: 'Bringing a chat back', idx_chat_move: 'Moving a chat to a section', idx_project_pin: 'Pinning a project',
     idx_project_order: 'Ordering pinned projects', idx_project_rename: 'Renaming a project', idx_project_colour: 'Colouring a project', idx_sidebar_fold: 'Folding a sidebar section', idx_sidebar_projects_fold: 'Folding project rows',
     idx_browser: 'Using the browser', idx_files_list: 'Listing a folder', idx_file_read: 'Reading a file', idx_file_reveal: 'Offering a file to open', idx_chats_search: 'Searching chats', idx_chats_read: 'Reading a chat',
@@ -6504,7 +6515,7 @@ export const BACKGROUND_CALM = {
   more: (n: number): string => `+${n}`,
   /** The list's region in Details: its height is this share of the window height, then it scrolls. */
   regionMaxVh: 45,
-  regionLabel: 'Background work list',
+  regionLabel: 'Background task list',
   /** Identical jobs (the same plain name) fold into one row when there are at least this many. */
   foldIdenticalFrom: 3,
   identical: (name: string, n: number, running: number): string => `${name} \u00d7${n}${running > 0 ? ` \u00b7 ${running} running` : ''}`,
@@ -6533,9 +6544,9 @@ export const BACKGROUND_CALM = {
  */
 export const LONG_CHAT = {
   /** One row for idle or finished sub-agents. A single one stays its own chip. */
-  finishedAgents: (n: number): string => (n === 1 ? '1 sub-agent finished' : `${n} sub-agents finished`),
-  showFinished: 'Show finished sub-agents',
-  hideFinished: 'Hide finished sub-agents',
+  finishedAgents: (n: number): string => (n === 1 ? '1 helper finished' : `${n} helpers finished`),
+  showFinished: 'Show finished helpers',
+  hideFinished: 'Hide finished helpers',
   /** Sits above the first message that arrived while this chat was not the one in front, or the window was unfocused. */
   newSince: 'New since you left',
   /** The thin marks beside a long transcript, one per prompt you sent. */
@@ -6601,8 +6612,8 @@ export const STUCK_JOBS = {
     /** Title of the amber label's Stop button (the plain Stop confirm follows). */
     stop: 'Stop',
     reasonSelfMatch: (pattern: string): string => `It waits for a process matching "${pattern}", but that text is in its own command, so it can never finish.`,
-    settingLabel: 'Mark a quiet background job as stuck after',
-    settingHelp: 'A background job with no new output and almost no processor use for this long is marked "Possibly stuck". A job that is still using the processor stays quiet. Nothing is stopped for you.',
+    settingLabel: 'Mark a quiet background task as stuck after',
+    settingHelp: 'A background task with no new output and almost no processor use for this long is marked "Possibly stuck". A task that is still using the processor stays quiet. Nothing is stopped for you.',
     invalid: (min: number, max: number): string => `Enter a whole number from ${min} to ${max}.`,
     reset: 'Reset to default',
   },
@@ -6655,7 +6666,7 @@ export const BACKGROUND_JOBS = {
   logFollowSlackPx: 24,
   copy: {
     /** IDX-398: the quiet row when a detached job's process is gone. Its exit code cannot be known (it is not IDX's child). */
-    ended: (name: string): string => `Background job ended: ${name}`,
+    ended: (name: string): string => `Background task ended: ${name}`,
     endedDetail: 'Its exit code is not known: it ran in the background, so only its end can be seen.',
     /** IDX-398: Stop on a detached job ends its process (SIGTERM), like Stop on any other job. */
     stoppedByYou: 'Stopped by you',
@@ -6956,17 +6967,17 @@ export const RUN_SHELL = {
     confirmRemember: 'Asked once per kind until you quit.',
     noProject: 'Open a project first: the terminal starts in its folder.',
     noShell: 'The terminal did not start in time. Try again.',
-    noBracketed: 'This shell cannot take several lines in one go, so nothing was sent. Copy the block and paste it yourself.',
+    noBracketed: 'This terminal cannot take several lines in one go, so nothing was sent. Copy the block and paste it yourself.',
     failed: 'Could not send to the terminal',
-    nothingToRun: 'No shell command in the last answer',
+    nothingToRun: 'No command in the last answer',
     reviewFirst: 'This command needs a look first: scroll to it in the chat',
     disabled: 'Run is off in Settings',
   },
   settings: {
-    group: 'Shell commands',
-    section: 'Run shell commands from chat',
-    sectionHint: 'Run and Paste on the shell blocks of an answer, when Run asks first, and commands you start with !.',
-    enabled: { label: 'Run and Paste on shell blocks', description: 'Shows Run and Paste without running on shell code blocks in an answer. Run always needs your click and sends the text to a project terminal.' },
+    group: 'Commands',
+    section: 'Run commands from chat',
+    sectionHint: 'Run and Paste on the command blocks of an answer, when Run asks first, and commands you start with !.',
+    enabled: { label: 'Run and Paste on commands', description: 'Shows Run and Paste without running on commands in an answer. Run always needs your click and sends the text to a project terminal.' },
     confirmAll: { label: 'Ask before every Run', description: 'Off: only commands that look risky ask first (once per kind until you quit).' },
     risky: { label: 'Ask first when a command', description: 'Tick the kinds that ask before Run. Your own words below ask too.' },
     custom: { label: 'Your own words', description: 'Asks when the command contains any of these (not case sensitive).', placeholder: 'terraform destroy', add: 'Add', remove: (w: string) => `Remove ${w}` },
@@ -7478,8 +7489,6 @@ export const CHANGED_FILES = {
   less: 'Show fewer',
   /** Hover text on the line count of one edit. Not the file's total for the turn. */
   thisEdit: 'Lines this edit added or removed',
-  /** Lines this file changed across the whole reply. Not one edit. */
-  thisTurn: 'this reply',
   /** IDX-926: the Diff panel when the host no longer has a turn's snapshot ("Unknown diff: <id>" was shown as is). */
   diffGone: 'The saved copy of this reply is gone. Your files are not affected.',
 } as const;
@@ -7735,7 +7744,7 @@ export const QUOTE = {
   menuCopy: 'Copy',
   copied: 'selection',
   nothing: 'Select text in a reply first',
-  shellMode: 'Leave shell mode to quote',
+  shellMode: 'Leave command mode to quote',
   /** Space between the selection and the button, px. */
   gap: 6,
 } as const;
@@ -8105,7 +8114,7 @@ export const REAL_SMOKE = {
   copy: {
     section: 'Real agent check',
     switchLabel: 'Daily real-agent check',
-    switchOn: `On: once a day ${PRODUCT_NAME} sends one tiny prompt to each agent you have installed and records whether it still answers. It uses your existing logins and a few cents of your own plans.`,
+    switchOn: `On: once a day ${PRODUCT_NAME} sends one tiny prompt to each agent you have installed and records whether it still answers. It uses your existing sign-ins and a few cents of your own plans.`,
     switchOff: 'Off. Turn it on to learn early when an agent update breaks something.',
     none: 'No check has run yet.',
     lastRun: (when: string): string => `Last check ${when}`,
@@ -8586,7 +8595,7 @@ export const GEMINI_CLI = {
 /** User-facing Gemini failure copy, keyed by the cause IDX recognised (driver `failure.code`). Calm and specific. */
 export const GEMINI_ERRORS = {
   not_signed_in: 'Gemini isn\'t signed in. Add a free API key from Google AI Studio in Settings ▸ Agents, or sign in from New chat.',
-  quota: 'Gemini\'s quota or rate limit was reached. Wait a minute and send again, or use a key with a higher limit.',
+  quota: 'Gemini\'s limit was reached. Wait a minute and send again, or use a key with a higher limit.',
   network: 'Couldn\'t reach Gemini. Check your connection and send again.',
   exited: 'Gemini CLI stopped unexpectedly.',
   timeout: 'Gemini CLI did not answer in time.',
@@ -8881,7 +8890,7 @@ export const CURSOR_CLI = {
     modeNeedsNewChat: 'Cursor applies Plan and Ask when a chat starts; the running chat keeps its mode.',
     /** IDX-711: Smart Auto is a launch flag; a running chat takes it the next time its process starts. */
     autoNeedsNewBuild: 'Smart Auto needs a newer Cursor CLI (build 2026.10.22 has it); update it yourself in a terminal: `cursor-agent update`.',
-    autoNeedsRestart: 'Cursor applies Smart Auto when its process starts; this chat switches the next time it starts (Stop chat, then send).',
+    autoNeedsRestart: 'Cursor applies Smart Auto when its process starts; this chat switches the next time it starts (Stop, then send).',
   },
   /**
    * IDX mode -> how Cursor runs it. Cursor ACP has no mode switch in 2026.01.23 (its `modes` are the model list), so Ask, Accept
@@ -10182,7 +10191,7 @@ export const FOCUS_NAV = { viewFocusFrames: 12, cardFocusFrames: 60, typeAheadMs
 export const BRANCH_BADGE = { maxChars: 24, head: 14, tail: 9 } as const;
 
 export const SHORTCUTS = [
-  { id: 'palette', keys: ['mod+k'], label: 'Command palette', scope: 'app', menu: 'view', menuLabel: 'Command Palette…', command: 'command-palette' },
+  { id: 'palette', keys: ['mod+k'], label: 'Search', scope: 'app', menu: 'view', menuLabel: 'Search…', command: 'command-palette' },
   // IDX-167: the shortcuts guide (Help ▸ Keyboard Shortcuts, ⌘K). ⌘/ is free in the app and in macOS; the composer's bare `/` is a slash command, not this chord.
   { id: 'shortcuts.guide', keys: ['mod+/'], label: 'Keyboard shortcuts', scope: 'app', menu: 'help', menuLabel: 'Keyboard Shortcuts', command: 'shortcuts-guide' },
   { id: 'chat.new', keys: ['mod+n'], label: 'New chat', scope: 'app', menu: 'file', menuLabel: 'New Chat', command: 'new-chat' },
@@ -10190,7 +10199,7 @@ export const SHORTCUTS = [
   { id: 'session.new', keys: ['mod+t'], label: 'New chat, terminal or browser tab (follows focus)', scope: 'app', menu: 'file', menuLabel: 'New Chat or Tab', command: 'new-session' },
   // IDX-109: an empty sandbox project (IDX owns its folder). ⌃⌘N was free in the app and is not a macOS-wide shortcut (Finder's
   // "New Folder with Selection" applies only in Finder); ⌘⇧N is New window and ⌥⌘N is Pop out.
-  { id: 'sandbox.new', keys: ['ctrl+mod+n'], label: 'New sandbox', scope: 'app', menu: 'file', menuLabel: 'New Sandbox', command: 'new-sandbox' },
+  { id: 'sandbox.new', keys: ['ctrl+mod+n'], label: 'New scratch folder', scope: 'app', menu: 'file', menuLabel: 'New Scratch Folder', command: 'new-sandbox' },
   // IDX-115: the real `claude` CLI in a terminal, as a chat of this project (Chat ↔ Terminal switch in the chat row). ⌥⌘T was free.
   { id: 'claude.terminal', keys: ['mod+alt+t'], label: 'New chat in terminal', scope: 'app', menu: 'file', menuLabel: 'New Chat in Terminal', command: 'new-claude-terminal' },
   { id: 'window.new', keys: ['mod+shift+n'], label: 'New window', scope: 'app', menu: 'file', menuLabel: 'New Window' },
@@ -10223,7 +10232,7 @@ export const SHORTCUTS = [
   { id: 'panel.files', keys: ['ctrl+mod+1'], label: 'Show Files', scope: 'app', menu: 'view', menuLabel: 'Files', command: 'panel-files' },
   { id: 'panel.browser', keys: ['ctrl+mod+2'], label: 'Show Browser', scope: 'app', menu: 'view', menuLabel: 'Browser', command: 'panel-browser' },
   { id: 'panel.diff', keys: ['ctrl+mod+3'], label: 'Show Changes', scope: 'app', menu: 'view', menuLabel: 'Changes', command: 'panel-diff' },
-  { id: 'panel.terminal', keys: ['ctrl+mod+4'], label: 'Show Shell', scope: 'app', menu: 'view', menuLabel: 'Shell', command: 'panel-terminal' },
+  { id: 'panel.terminal', keys: ['ctrl+mod+4'], label: 'Show Terminal panel', scope: 'app', menu: 'view', menuLabel: 'Terminal Panel', command: 'panel-terminal' },
   { id: 'panel.details', keys: ['ctrl+mod+5'], label: 'Show Opened', scope: 'app', menu: 'view', menuLabel: 'Opened', command: 'panel-details' },
   // IDX-1265: the chat's Details (environment, context, limits, what it used, tool servers, outputs). ⌃⌘6 was free.
   { id: 'panel.info', keys: ['ctrl+mod+6'], label: 'Show Details', scope: 'app', menu: 'view', menuLabel: 'Details', command: 'panel-info' },
@@ -10275,7 +10284,7 @@ export const SHORTCUTS = [
   { id: 'projects.go', keys: ['mod+0'], label: 'Projects', scope: 'app', menu: 'go', menuLabel: 'Projects', command: 'go-projects' },
   // IDX-1163: the Inbox (every chat that needs you, what works, what finished today) replaces Home and Board. Its own name finds it in the palette.
   // IDX-1165: Activity (limits, cost, scheduled work and time) is a place, not a Settings page. ⌘⇧Y was free (checked by the conflict test).
-  { id: 'activity.go', keys: ['mod+shift+y'], label: 'Activity', scope: 'app', menu: 'go', menuLabel: 'Activity', command: 'go-activity' },
+  { id: 'activity.go', keys: ['mod+shift+y'], label: 'Usage', scope: 'app', menu: 'go', menuLabel: 'Usage', command: 'go-activity' },
   { id: 'inbox.go', keys: ['mod+shift+i', 'mod+shift+h'], label: 'Inbox', scope: 'app', menu: 'go', menuLabel: 'Inbox', command: 'go-inbox' },
   // IDX-1264: All chats, the full list of every chat (search, filters, select many). ⌘⇧K was free (checked by the conflict test); ⌘K searches everything.
   { id: 'chats.go', keys: ['mod+shift+k'], label: 'All chats', scope: 'app', menu: 'go', menuLabel: 'All Chats', command: 'go-all-chats' },
@@ -10283,7 +10292,7 @@ export const SHORTCUTS = [
   // IDX-1194: the other direction. ⌥⌘U is free in the app. Inside a focused Browser page Chrome keeps ⌥⌘U (view source); that surface does not forward this chord.
   { id: 'attention.prev', keys: ['mod+alt+u'], label: NEEDS_YOU.prevChat, scope: 'app', menu: 'go', menuLabel: 'Previous Needs You', command: 'prev-needs-you' },
   // ticket 1903: the finished result in front is good: open the next one to review.
-  { id: 'review.next', keys: ['mod+shift+g'], label: 'Good, open the next finished result', scope: 'app', menu: 'go', menuLabel: 'Good, Next Result', command: 'review-next' },
+  { id: 'review.next', keys: ['mod+shift+g'], label: 'Done, open the next finished result', scope: 'app', menu: 'go', menuLabel: 'Done, Next Result', command: 'review-next' },
   { id: 'project.prev', keys: ['mod+shift+['], label: 'Previous project tab', scope: 'app', menu: 'go', menuLabel: 'Previous Project', command: 'prev-project' },
   // IDX-182: the quick switcher (VS Code / Cursor / Linear habit): fuzzy projects and chats, open ones marked. ⌘P was free.
   { id: 'project.quickSwitch', keys: ['mod+p'], label: 'Switch project or chat', scope: 'app', menu: 'go', menuLabel: 'Switch Project…', command: 'quick-switch' },
@@ -10298,7 +10307,7 @@ export const SHORTCUTS = [
   { id: 'session.next', keys: ['mod+alt+down'], label: 'Next chat in the sidebar', scope: 'app', menu: 'go', menuLabel: 'Next Chat', command: 'next-session' },
   // IDX-1183 (UX-62): pin the chat in front (Claude desktop's key); open the Archive; and F6 / ⇧F6 walk the regions (sidebar, chat, message box, panel) as Claude desktop does.
   { id: 'session.pin', keys: ['mod+alt+p'], label: 'Pin or unpin the chat', scope: 'app' },
-  { id: 'archive.go', keys: ['ctrl+mod+a'], label: 'Open the Archive', scope: 'app' },
+  { id: 'archive.go', keys: ['ctrl+mod+a'], label: 'Open archived chats', scope: 'app' },
   { id: 'region.next', keys: ['f6'], label: 'Next area (sidebar, chat, message box, panel)', scope: 'app' },
   { id: 'region.prev', keys: ['shift+f6'], label: 'Previous area', scope: 'app' },
   // ticket 1183 (R2A2, UX-60): the resize handles are not Tab stops (they took focus with no ring, two dead Tabs per cycle), so resizing by keyboard is these keys; a click on a handle still lets the arrow keys nudge it.
@@ -10341,14 +10350,14 @@ export const SHORTCUTS = [
   { id: 'composer.newline', keys: ['shift+enter'], label: 'New line', scope: 'composer' },
   { id: 'composer.history', keys: ['up', 'down'], label: 'Previous / next prompt', scope: 'composer' },
   // IDX-351: the CLI's own keys, verified against its interactive-mode doc: Shift+Tab cycles the permission mode; Esc Esc and Ctrl+C clear the draft (↑ brings it back; Ctrl+C on an empty box while a turn runs asks to stop).
-  { id: 'composer.cycleMode', keys: ['shift+tab'], label: 'Cycle the permission mode: Ask first, Edits only, Plan only', scope: 'composer' },
+  { id: 'composer.cycleMode', keys: ['shift+tab'], label: 'Cycle the permission mode: Ask first, Allow edits, Plan only', scope: 'composer' },
   { id: 'composer.acceptNextStep', keys: ['tab'], label: 'Put the first next-step chip in the box (never sends)', scope: 'composer' },
   { id: 'composer.clearDraft', keys: ['esc'], label: 'Press Esc twice with text in the message box to clear it (↑ brings it back)', scope: 'composer' },
   // IDX-352: Ctrl+R searches earlier prompts (the CLI's reverse search): type to filter, ↑↓ choose, ↵ or Tab puts it in the box (never sends), Esc keeps your draft, Ctrl+R again goes to the next older match.
   { id: 'composer.historySearch', keys: ['ctrl+r'], label: 'Search earlier prompts (↵ puts one in the box, Esc keeps your draft)', scope: 'composer' },
   { id: 'composer.clearCtrlC', keys: ['ctrl+c'], label: 'Clear the message box (↑ brings it back)', scope: 'composer' },
   // IDX-357: `!` first switches the message box to shell mode (runs on this Mac, in the project folder). Esc, or Backspace on an empty box, leaves it; Ctrl+C stops the command that is running.
-  { id: 'composer.shellMode', keys: ['!'], label: 'Shell mode: type ! first to run a command on this Mac (Esc or Backspace on an empty box leaves)', scope: 'composer' },
+  { id: 'composer.shellMode', keys: ['!'], label: 'Command mode: type ! first to run a command on this Mac (Esc or Backspace on an empty box leaves)', scope: 'composer' },
   // IDX-358: more of the CLI's own keys (verified against its interactive-mode doc). Ctrl+S stashes the draft and clears the box; on an empty box it brings the last stash back (with its shell mode and attachments). Ctrl+G opens the draft in the editor chosen in Settings and takes the text back when the file is saved. Option+P opens the model list. Ctrl+L (redraw) has nothing to do in a window; ⌘L focuses the box.
   { id: 'composer.stash', keys: ['ctrl+s'], label: 'Stash the draft; on an empty box bring the stash back', scope: 'composer' },
   // IDX-1268: dictation in the message box. ⌘⇧Space is free in the app and in macOS (Spotlight is ⌘Space, emoji ⌃⌘Space).
@@ -10411,7 +10420,7 @@ export const SHORTCUTS = [
   { id: 'details.back', keys: ['alt+left'], label: 'Back to the item shown before in Details', scope: 'details' },
   { id: 'details.forward', keys: ['alt+right'], label: 'Forward to the next item in Details', scope: 'details' },
   // ticket 365: not a bare letter (an F typed while the panel had focus switched it on, unseen, and it stayed on).
-  { id: 'details.follow', keys: ['alt+f'], label: 'Follow the running sub-agent in Details (on or off)', scope: 'details' },
+  { id: 'details.follow', keys: ['alt+f'], label: 'Follow the running helper in Details (on or off)', scope: 'details' },
 ] as const satisfies readonly ShortcutInfo[];
 
 export type ShortcutId = (typeof SHORTCUTS)[number]['id'];
@@ -11156,10 +11165,10 @@ export const CHAT_STOP = {
       starting: 'It is just starting. Stopping ends the start; the chat is kept.',
       'reading its history': 'The app is still checking whether something runs in it. Stopping ends whatever does; the chat is kept.',
     } as Readonly<Record<string, string>>)[reason] ?? 'It is busy. Stopping ends what it is doing; the chat is kept.',
-    confirmStop: 'Stop chat',
+    confirmStop: 'Stop',
     confirmKeep: 'Keep going',
     tipTitle: 'A chat was stopped to free memory',
-    tipDetail: 'It stays in the list and resumes when you send a message. Stop chat in its menu does the same on demand.',
+    tipDetail: 'It stays in the list and resumes when you send a message. Stop in its menu does the same on demand.',
     guideLine: 'Stopping a chat frees its memory and keeps it in the list: it resumes when you send a message. Nothing is deleted or archived for you.',
   },
   closing: {
@@ -11170,13 +11179,13 @@ export const CHAT_STOP = {
     title: 'What closing means',
     intro: 'A chat is a conversation (always kept, in the list until you archive it) plus a background program that runs it and uses memory. Closing things affects the program, never the conversation.',
     rows: [
-      { label: 'Close the chat (⌘W)', text: 'The view closes and the program stops now, unless the chat is busy (working, waiting for you, running a task, on your phone or in a terminal): then it keeps running and stops by itself once it has been idle. ⌘⇧T opens it again; your next message carries on the same conversation.' },
+      { label: 'Close the chat (⌘W)', text: 'Closes the view. A working chat keeps working. ⌘⇧T opens it again.' },
       { label: 'Close a project tab or a window', text: 'The view goes and the programs of its idle chats stop now, like ⌘W on a chat. A busy chat (working, waiting for you, running a task, on your phone or in a terminal) keeps running and stops by itself once it has been idle (Settings ▸ This Mac: Automatic by default, 5 to 60 minutes by free memory). The conversations stay in the list; your next message resumes them.' },
-      { label: 'Stop chat', text: 'Frees the memory now, any time, from the chat menu, its row in the list or ⌘K. A busy chat asks first. The chat stays in the list.' },
-      { label: 'Archive', text: 'Hides the chat and stops its program. Projects ▸ Archived restores it.' },
+      { label: 'Stop', text: 'Frees the memory now, any time, from the chat menu, its row in the list or ⌘K. A busy chat asks first. The chat stays in the list.' },
+      { label: 'Archive', text: 'Hides the chat and stops its program. Restore it in All chats ▸ Archived.' },
       { label: 'Quit', text: 'Stops every program. Everything is still there when you open the app again.' },
     ] as readonly { label: string; text: string }[],
-    footer: 'Nothing here deletes a chat. Settings ▸ This Mac lists each running one, with a Stop.',
+    footer: 'Closing never deletes a chat.',
   },
 } as const;
 
@@ -11506,8 +11515,6 @@ export const SEARCH = {
   perChatLimit: 500,
   /** ticket 1941: with no index, the message scan of a `perChat` search reads at most this many matching messages. */
   perChatScanRows: 5000,
-  /** ticket 1941: how many archived chats All chats names when the words are found in them. */
-  archivedNamed: 3,
   /** Characters of context kept on each side of the match in a hit's snippet. */
   snippetRadiusChars: 48,
   /** ⌘K waits this long after the last keystroke before asking the host. */
@@ -11737,6 +11744,7 @@ export const CONTEXT_RING = {
   tooltip: (used: string, max: string): string => `Context ${used} of ${max}`,
   title: (used: string, max: string): string => `Context ${used}/${max}`,
   bar: 'How full the window is',
+  limits: 'Plan limits',
   /** IDX-1259 (owner issue 8): the ring is always there for a chat; with no reading it is an empty ring that says so plainly. */
   unknownLabel: 'Context: not reported yet',
   /** v5 (owner, 21 Nov): the ring is never hidden. Empty: just the outline, and these words on hover. */
@@ -12027,10 +12035,10 @@ export const SHELL_MODE = {
   /** Wraps what the agent reads so a replay of the CLI's transcript hides it (the `system-reminder` rule of CLI_MARKUP). */
   contextTag: 'system-reminder',
   copy: {
-    label: (folder: string) => `Shell \u00b7 runs on this Mac in ${folder}`,
-    labelShort: 'Shell',
+    label: (folder: string) => `Command \u00b7 runs on this Mac in ${folder}`,
+    labelShort: 'Command',
     leave: 'Esc leaves',
-    placeholder: 'A command to run on this Mac. Esc leaves shell mode.',
+    placeholder: 'A command to run on this Mac. Esc leaves command mode.',
     rowTitle: 'You ran',
     running: 'Running',
     done: 'Done',
@@ -12046,7 +12054,7 @@ export const SHELL_MODE = {
     contextUnsupported: 'Gemini cannot read this yet, so it stays on your screen only.',
     runHere: 'Runs on this Mac, in this folder.',
     firstUseTitle: 'Run commands from the message box?',
-    firstUseDetail: (folder: string) => `Shell mode runs what you type on this Mac, in ${folder}, with the same setup as the Terminal tab, like ! in the Claude Code agent. It never runs anything the agent suggested. The agent reads the output with your next message. You can turn it off in Settings.`,
+    firstUseDetail: (folder: string) => `Command mode runs what you type on this Mac, in ${folder}, with the same setup as the Terminal tab, like ! in the Claude Code agent. It never runs anything the agent suggested. The agent reads the output with your next message. You can turn it off in Settings.`,
     firstUseRun: 'Run it',
     firstUseCancel: 'Cancel',
     needsChat: 'Send a first message to start this chat, then ! commands run here.',
@@ -12055,7 +12063,7 @@ export const SHELL_MODE = {
     /** IDX-1183 (UX-28): the inline way out of that dead end. */
     sendAsMessage: 'Send as message',
     toolbarHint: 'The agent reads the output with your next message',
-    off: 'Shell mode is off. Turn it on in Settings \u25b8 Safety \u25b8 Shell commands.',
+    off: 'Command mode is off. Turn it on in Settings \u25b8 Safety \u25b8 Commands.',
     waitingApproval: 'An approval is waiting. Answer it first, then run the command.',
     tooMany: (n: number) => `${n} commands are already running in this chat. Stop one or wait.`,
     notRunning: 'That command is not running any more.',
@@ -12210,7 +12218,7 @@ export const BACKGROUND_REPLY = {
   showReply: 'Show reply',
   hideReply: 'Hide reply',
   setting: {
-    label: 'Open replies from background work',
+    label: 'Open replies from background tasks',
     description: 'Off (default): a finished background reply is one line; click it to read the full report in Details, or use the arrow to open it in the chat. On: it shows in full in the chat.',
   },
   /** Ticket 1724: the Details tab and viewer for a finished reply. */
@@ -12300,8 +12308,8 @@ export const STEP_ROWS = {
   },
   /** IDX-1643: the one quiet line for a command that ran in Run without asking; the reason and the undo advice sit behind opening it. IDX-1651: a held-list category name never sits on the finished line (it read as if that had happened); only the opened note says what the check matched. */
   ranLine: (hint: string): string => `Ran: ${hint || 'a command'}`,
-  ranBackgroundJob: 'Ran a background job',
-  stoppedBackgroundJob: 'Stopped a background job',
+  ranBackgroundJob: 'Ran a background task',
+  stoppedBackgroundJob: 'Stopped a background task',
   /** IDX-1605: the word beside a job that the app's restart ended (its result was never seen). */
   stoppedByRestart: 'stopped by restart',
   /** The first words of the command as quiet secondary text: at most this many characters, and never a shell variable. */
@@ -12672,7 +12680,7 @@ export const RESTART_RESUME = {
     continue: 'Continue',
     /** The one sidebar line. */
     line: (n: number): string => `${n} ${n === 1 ? 'chat' : 'chats'} cut off by the restart`,
-    lineHelp: 'Show them on Home',
+    lineHelp: 'Show them in the Inbox',
     lineLabel: 'Cut off',
     /** The most rows the card shows; the rest are counted. */
     maxRows: 50,
@@ -12680,7 +12688,7 @@ export const RESTART_RESUME = {
     /** Helpers and background jobs of a listed chat that the restart cut off. A job's exit is unknown, so it reads Ended, never Done. */
     tasks: {
       helpers: (names: readonly string[], more: number): string => `${names.length + more === 1 ? 'Helper' : 'Helpers'} cut off: ${names.join(', ')}${more > 0 ? ` and ${more} more` : ''}`,
-      jobs: (names: readonly string[], more: number): string => `${names.length + more === 1 ? 'Background job' : 'Background jobs'} ended: ${names.join(', ')}${more > 0 ? ` and ${more} more` : ''}`,
+      jobs: (names: readonly string[], more: number): string => `${names.length + more === 1 ? 'Background task' : 'Background tasks'} ended: ${names.join(', ')}${more > 0 ? ` and ${more} more` : ''}`,
     },
     outcome: {
       carried: 'Carried on',
@@ -12705,7 +12713,7 @@ export const RESTART_RESUME = {
     /** The idx MCP read tool. */
     tool: {
       title: 'Chats cut off by the restart',
-      help: 'Your own chats that were working, or waiting on the person, when the app last restarted, and what happened to each: carried on, asking again, or not continued (with the reason). With "Chat titles and text" on, also titles and the helpers and background jobs cut off. Never workers or shells. Read only; the person continues a chat in the app.',
+      help: 'Your own chats that were working, or waiting on the person, when the app last restarted, and what happened to each: carried on, asking again, or not continued (with the reason). With "Chat titles and text" on, also titles and the helpers and background tasks cut off. Never helper chats or terminals. Read only; the person continues a chat in the app.',
     },
   },
   /**
@@ -12721,10 +12729,10 @@ export const RESTART_RESUME = {
     maxNames: 6,
     nameChars: 80,
     block: (names: readonly string[], more: number): string =>
-      `These helpers and background jobs were running when the app restarted and are no longer running: ${names.map((n) => `"${n}"`).join(', ')}${more > 0 ? ` and ${more} more` : ''}. Check whether each finished; start again the ones that did not; do not repeat steps that already completed.`,
+      `These helpers and background tasks were running when the app restarted and are no longer running: ${names.map((n) => `"${n}"`).join(', ')}${more > 0 ? ` and ${more} more` : ''}. Check whether each finished; start again the ones that did not; do not repeat steps that already completed.`,
     /** IDX-1644: detached jobs whose process survived the restart (IDX watches them again): the agent must not start them a second time. */
     runningBlock: (names: readonly string[], more: number): string =>
-      `These background jobs are still running after the restart (IDX is watching them again); do not start them again: ${names.map((n) => `"${n}"`).join(', ')}${more > 0 ? ` and ${more} more` : ''}.`,
+      `These background tasks are still running after the restart (IDX is watching them again); do not start them again: ${names.map((n) => `"${n}"`).join(', ')}${more > 0 ? ` and ${more} more` : ''}.`,
   },
   /** Ticket 1382 (review K-6): the outbox reason of a message the agent itself held when the app stopped; checked against its own transcript before it is sent again. */
   agentQueueMark: 'restart:agent-queue',
@@ -12851,7 +12859,7 @@ export const REWIND = {
     cancel: 'Never mind',
     previewTitle: 'Files that would change',
     previewNone: 'No files would change.',
-    notTracked: 'Not undone: changes made by commands the agent ran, by subagents, or outside the agent, and linked files.',
+    notTracked: 'Not undone: changes made by commands the agent ran, by helpers, or outside the agent, and linked files.',
     retention: (days: number) => `Restore points are kept for about ${days} days.`,
     noCheckpoint: 'No code restore: no restore point was saved for this prompt.',
     swept: 'No code restore: this restore point is gone (older than about 30 days, or already cleaned up).',
@@ -13306,18 +13314,18 @@ export const SUBAGENT_BOARD = {
   treeMaxRows: 6,
   lastLineMaxChars: 120,
   copy: {
-    title: 'Sub-agents',
-    open: 'Sub-agents',
+    title: 'Helpers',
+    open: 'Helpers',
     close: 'Back to items',
-    command: 'Show sub-agents and background jobs',
-    hint: 'Sub-agents and background jobs of the chats open in this window. Read-only; it refreshes about once a minute.',
+    command: 'Show helpers and background tasks',
+    hint: 'Helpers and background tasks of the chats open in this window. Read-only; it refreshes about once a minute.',
     none: 'Nothing is running in the chats open in this window.',
-    noneHint: 'Sub-agents and background jobs show here while they run, and for a while after.',
-    notReported: (cli: string): string => `${cli} does not report sub-agents, so none can be shown.`,
+    noneHint: 'Helpers and background tasks show here while they run, and for a while after.',
+    notReported: (cli: string): string => `${cli} does not report helpers, so none can be shown.`,
     notReportedShort: 'not reported',
     scopeNote: 'Only chats opened in this window are listed.',
     running: (n: number): string => BACKGROUND_WORK.count(n),
-    treeLabel: (n: number): string => `${n} sub-agent${n === 1 ? '' : 's'}`,
+    treeLabel: (n: number): string => `${n} helper${n === 1 ? '' : 's'}`,
     more: (n: number): string => `and ${n} more`,
     states: { running: 'Running', done: 'Done', failed: 'Failed', stopped: 'Stopped' } as const,
     /**
@@ -13325,7 +13333,7 @@ export const SUBAGENT_BOARD = {
      * first one. Seconds read as a frozen "Running · 0s" on every row for that minute.
      */
     underAMinute: 'under 1m',
-    kinds: { agent: 'Sub-agent', job: 'Background job' } as const,
+    kinds: { agent: 'Helper', job: 'Background task' } as const,
     openChat: 'Open chat',
     openAgent: 'Open',
     fresh: (age: string): string => `updated ${age} ago`,
@@ -13467,8 +13475,8 @@ export const AGENT_RUNS = {
 
 export const ACCOUNT_KIND_INFO: Record<AccountKindId, AccountKindInfo> = {
   'claude-default': { provider: 'claude', agent: 'claude', label: 'Claude (your setup)', description: 'Whatever plain `claude` uses on this Mac.', metered: false, signIn: true, addable: false },
-  'claude-subscription': { provider: 'claude', agent: 'claude', label: 'Claude subscription', description: 'Another Pro / Max / Team login, kept in its own Claude Code config folder.', metered: false, signIn: true, addable: true },
-  'claude-keychain': { provider: 'claude', agent: 'claude', label: 'Claude sign-in on this Mac', description: 'A Claude login already on this Mac in its own Keychain slot. It shares your Claude folder: chats, memory files and settings are the same as your own setup.', metered: false, signIn: true, addable: true },
+  'claude-subscription': { provider: 'claude', agent: 'claude', label: 'Claude subscription', description: 'Another Pro / Max / Team sign-in, kept in its own Claude Code config folder.', metered: false, signIn: true, addable: true },
+  'claude-keychain': { provider: 'claude', agent: 'claude', label: 'Claude sign-in on this Mac', description: 'A Claude sign-in already on this Mac in its own Keychain slot. It shares your Claude folder: chats, memory files and settings are the same as your own setup.', metered: false, signIn: true, addable: true },
   'claude-api-key': { provider: 'claude', agent: 'claude', label: 'Claude API key', description: 'A Claude Console API key. Billed per token.', metered: true, signIn: false, addable: true },
   'claude-bedrock': { provider: 'claude', agent: 'claude', label: 'Claude via Amazon Bedrock', description: 'Your AWS account. Billed per token by AWS.', metered: true, signIn: false, addable: true },
   'claude-vertex': { provider: 'claude', agent: 'claude', label: "Claude via Google Cloud (Vertex)", description: 'Your Google Cloud project. Billed per token by Google.', metered: true, signIn: false, addable: true },
@@ -13534,9 +13542,9 @@ export const CAPABILITY_LABELS: Readonly<Record<CapabilityId, { label: string; h
   webSearch: { label: 'Web search', hint: "The agent's own web search tool" },
 };
 const cell = (state: CapabilityState, src: string, extra: { reason?: string; note?: string; billing?: string } = {}): CapabilityCell => ({ state, src, ...extra });
-const NEEDS_LOGIN = 'Needs a subscription login: this account does not use one';
-const NEEDS_LOGIN_KEY = 'Needs a subscription login: this account uses an API key';
-const NEEDS_LOGIN_CLOUD = 'Needs a subscription login: this account bills through your cloud';
+const NEEDS_LOGIN = 'Needs a subscription sign-in: this account does not use one';
+const NEEDS_LOGIN_KEY = 'Needs a subscription sign-in: this account uses an API key';
+const NEEDS_LOGIN_CLOUD = 'Needs a subscription sign-in: this account bills through your cloud';
 const CLAUDE_ONLY = 'A Claude Code feature';
 const claudeOnly: Record<CapabilityId, CapabilityCell> = {
   phoneAccess: cell('no', 'code', { reason: CLAUDE_ONLY }), connectors: cell('no', 'code', { reason: CLAUDE_ONLY }),
@@ -13694,7 +13702,7 @@ export const CAPABILITY_COPY = {
 export const ACCOUNT_WIZARD = {
   choices: [
     {
-      id: 'claude-subscription', kinds: ['claude-subscription'], title: 'Claude subscription', pitch: 'Your Pro, Max or Team login: a new one, or one already on this Mac.',
+      id: 'claude-subscription', kinds: ['claude-subscription'], title: 'Claude subscription', pitch: 'Your Pro, Max or Team sign-in: a new one, or one already on this Mac.',
       signIn: 'browser', signInText: 'Sign in opens your browser for the Claude page.',
       // IDX-1340: "Use a sign-in already on this Mac" under this choice adds a Keychain slot as its own kind.
       via: ['claude-keychain'],
@@ -13763,7 +13771,7 @@ export const GOOGLE_ROUTES = {
     unconfirmed: "Google's pages do not say that Gemini included in a Workspace plan works here. Free, Google AI Pro and Google AI Ultra accounts moved to Antigravity on 18 Jun 2026. Add it as a note below if it has a Code Assist licence, or use Antigravity.",
     antigravity: 'Opens in the chat view (or the terminal if you turn that off), with no automatic switching.',
     own: 'Depends on how your own setup signs in.',
-    twoRoutes: 'The same Google login can be added once per route: two accounts, two folders, named so you can tell them apart.',
+    twoRoutes: 'The same Google account can be added once per route: two accounts, two folders, named so you can tell them apart.',
   },
 } as const;
 
@@ -14233,7 +14241,7 @@ export const ACCOUNTS = {
     } as Record<'claude' | 'codex' | 'gemini' | 'antigravity' | 'grok' | 'cursor' | 'kimi' | 'opencode' | 'dsh' | 'acp', string>,
     agentLabel: { claude: 'Claude Code', codex: 'Codex', gemini: 'Gemini CLI', antigravity: 'Antigravity', grok: 'Grok', cursor: 'Cursor', kimi: 'Kimi', opencode: 'OpenCode', acp: 'Agent' } as Record<'claude' | 'codex' | 'gemini' | 'antigravity' | 'grok' | 'cursor' | 'kimi' | 'opencode' | 'dsh' | 'acp', string>,
     signInMethod: {
-      'claude-default': 'Your own setup', 'claude-subscription': 'Subscription login', 'claude-keychain': 'Keychain slot, shared folder', 'claude-api-key': 'API key', 'claude-bedrock': 'Amazon Bedrock',
+      'claude-default': 'Your own setup', 'claude-subscription': 'Subscription sign-in', 'claude-keychain': 'Keychain slot, shared folder', 'claude-api-key': 'API key', 'claude-bedrock': 'Amazon Bedrock',
       'claude-vertex': 'Google Vertex', 'claude-custom': 'Custom address', 'gemini-default': 'Your own setup', 'cursor-default': 'Your own setup', 'gemini-api-key': 'API key',
       'gemini-google': 'Google account', 'gemini-vertex': 'Google Vertex', 'antigravity-default': 'Your own setup', 'antigravity-google': 'Google account', 'grok-default': 'Your own setup', 'dsh-default': 'Your own DeepSeek key',
       'codex-home': 'Own folder', 'kimi-home': 'Own folder', 'grok-home': 'Own folder', 'cursor-home': 'Own folder', 'opencode-config': 'Extra settings folder',
@@ -14310,7 +14318,7 @@ export const ACCOUNTS = {
       sameIdentity: (other: string) => `This is the same sign-in as ${other}. Both count the same usage.`,
       sameAsDefault: (other: string) => `${other} is already signed in as this account. Adding it again keeps a second copy of the sign-in.`,
       removeTitle: (name: string) => `Remove ${name} from IDX?`,
-      removeBody: "Its saved keys are forgotten here and its chats move to your default account. The folder and the Mac's saved sign-in are not touched: nothing is deleted. Sign out with the agent first if you want the login revoked.",
+      removeBody: "Its saved keys are forgotten here and its chats move to your default account. The folder and the Mac's saved sign-in are not touched: nothing is deleted. Sign out with the agent first if you want the sign-in revoked.",
       removed: (name: string) => `${name} removed`,
       removedBody: 'Its chats now use your default account. Its folder stays on your Mac.',
       retiredHeading: 'Folders IDX no longer uses',
@@ -14348,12 +14356,12 @@ export const ACCOUNTS = {
     /** Not a project: the sign-in terminal's owner id (the terminal service needs one; it is never opened as a project). */
     terminalProjectId: '00000000-0000-4000-8000-00000000a274',
     claudeInstruction: 'Finish signing in in your browser. If the agent shows a code, paste it here. This window will check automatically when you are done.',
-    claudeBrowserHint: 'If your browser did not open, press c in the terminal to copy the login link.',
+    claudeBrowserHint: 'If your browser did not open, press c in the terminal to copy the sign-in link.',
     geminiInstruction: 'Choose "Sign in with Google" below and finish in your browser. When you close Gemini, this window checks automatically; you can also press Check now.',
     /** The terminal output kept to look for the sign-in link (it may wrap over a few lines). */
     linkScanChars: 4000,
-    honestNote: `Sign-in uses the agent’s own login. ${PRODUCT_NAME} never sees the token.`,
-    credentialsNote: `On a Mac Claude keeps the login in the Keychain, in an entry named for this account's folder; if the Keychain refuses the write, it keeps a credentials file inside the folder instead. ${PRODUCT_NAME} opens neither.`,
+    honestNote: `Sign-in uses the agent’s own sign-in. ${PRODUCT_NAME} never sees the token.`,
+    credentialsNote: `On a Mac Claude keeps the sign-in in the Keychain, in an entry named for this account's folder; if the Keychain refuses the write, it keeps a credentials file inside the folder instead. ${PRODUCT_NAME} opens neither.`,
     geminiCredentialsNote: `The Gemini CLI keeps its Google sign-in in this account's own folder (or the Keychain). ${PRODUCT_NAME} opens neither, only the account email the agent caches beside them.`,
     /** Files named in Diagnose when present (names only; never a login file). */
     folderFiles: ['.claude.json', 'projects', 'sessions', '.gemini'] as readonly string[],
@@ -14526,7 +14534,7 @@ export const USAGE_BAR = {
     rechecking: 'Checking…',
     panelTitle: 'Usage',
     /** ticket 1165: the last row of the footer popover. */
-    openActivity: 'Open Activity',
+    openActivity: 'Open Usage',
     notChecked: 'Not checked yet',
     reported: (time: string) => `Reported ${time}`,
     nextCheck: (time: string) => `next check ${time}`,
@@ -14813,7 +14821,7 @@ export const CHART_AXIS = { niceSteps: [1, 2, 2.5, 5, 10] as readonly number[], 
 /** IDX-1259 round 2: Activity before anything was recorded: what the page will show, one step, and a small invented picture of it in use. */
 export const ACTIVITY_TEACH = {
   title: 'Cost, limits and time, once your agents run',
-  meaning: 'Activity adds up what every chat did: what it cost, how close each account is to its limit, and where the time went.',
+  meaning: 'Usage adds up what every chat did: what it cost, how close each account is to its limit, and where the time went.',
   benefits: [
     'What each agent, chat and project cost',
     'Every account\'s limits, and when they reset',
@@ -14844,7 +14852,7 @@ export const MAC_ACTIVITY = {
   /** The page asks for the index's progress this often while it reads. */
   pollMs: 2500,
   copy: {
-    app: 'This app', mac: 'Whole Mac', switchLabel: 'What Activity covers',
+    app: 'This app', mac: 'Whole Mac', switchLabel: 'What Usage covers',
     scopeApp: 'This page covers chats run in this app.',
     scopeMac: 'This page covers chats run in this app and the chats the agents saved on this Mac.',
     outside: 'outside', outsideHint: 'Saved by the agent outside this app',
@@ -14903,7 +14911,7 @@ export const USAGE_ACTIVITY = {
     promptChars: 160,
     /** Chats whose cost is listed under the headline when the range shows no chats yet. */
     copy: {
-      title: 'Activity',
+      title: 'Usage',
       stepBack: 'Earlier period', stepForward: 'Later period', stepToday: 'Back to now',
       refresh: 'Refresh',
       more: 'More',
@@ -14968,11 +14976,11 @@ export const USAGE_ACTIVITY = {
         byProject: 'By project', byChat: 'By chat', byCli: 'By agent', byTicket: 'By ticket', worklog: 'Worklog suggestions', history: 'History',
         ticketAddress: 'Ticket address', daily: 'Per day', total: 'Total', name: 'Name', perDay: (day: string, parts: string) => `${day}: ${parts}`,
       },
-      go: { palette: 'Activity' },
+      go: { palette: 'Usage' },
     },
   },
   copy: {
-    title: 'Activity',
+    title: 'Usage',
     lead: 'Where the time and tokens went, from the chats you ran in the app. Work done in a terminal or another app is not counted here.',
     scope: 'App chats only',
     scopeWithImports: 'App chats and imported chats',
@@ -15011,7 +15019,7 @@ export const USAGE_ACTIVITY = {
     colTurns: 'Replies', colChats: 'Chats', colOut: 'Output', colIn: 'Input', colCost: 'Cost', colTime: 'Working', colLast: 'Last reply', colCli: 'Agent', colProject: 'Project', colState: 'State',
     unknown: { day: 'Unknown day', cli: 'Unknown agent', project: 'Deleted or unknown project', model: 'Unknown model', chat: 'Deleted chat', account: 'Unknown account', work: 'Chats outside any thread of work' },
     loading: 'Loading…',
-    failed: (why: string) => (why ? `Activity didn't load. ${why}` : "Activity didn't load."),
+    failed: (why: string) => (why ? `Usage didn't load. ${why}` : "Usage didn't load."),
     retry: 'Try again',
     ledgerOffTitle: 'Usage recording is off',
     ledgerOff: 'Turn on usage recording in Settings > Data and about > Recorded activity to see activity here.',
@@ -15061,7 +15069,7 @@ export const HEALTH = {
   timeline: { maxEvents: 400, minWaitMs: 1_000 },
   /** Plain explanations, first match wins. Matched against the message text. */
   explanations: [
-    { id: 'emfile', pattern: /EMFILE|ENFILE|too many open files/i, text: `The Mac ran out of open-file slots. ${PRODUCT_NAME} falls back to refreshing folders when you open them; closing big projects or other apps that watch files helps.` },
+    { id: 'emfile', pattern: /EMFILE|ENFILE|too many open files/i, text: 'Too many files are open on this Mac. Close a big project or another app.' },
     { id: 'enospc', pattern: /ENOSPC|no space left|inotify/i, text: 'The disk is full or a file-watching limit was reached. Free some space; nothing is lost.' },
     { id: 'eacces', pattern: /EACCES|EPERM|operation not permitted/i, text: 'macOS or the folder permissions refused access. Check Settings > Safety.' },
     { id: 'timeout', pattern: /timed? ?out|ETIMEDOUT/i, text: 'Something took too long to answer. It is retried; if it keeps repeating, check the network or restart the agent.' },
@@ -15261,20 +15269,20 @@ export const DANGER_DIALOGS = {
     confirm: `Turn on ${GLOSSARY.bypass}`,
   },
   revert: {
-    fileTitle: 'Revert this file?',
-    hunkTitle: 'Revert this change?',
+    fileTitle: 'Undo this file?',
+    hunkTitle: 'Undo this change?',
     fileLost: (path: string) => `${path} goes back to how it was before this reply. Edits made to it in this reply are lost.`,
     hunkLost: (n: number, path: string) => `Change ${n} in ${path} goes back to how it was before this reply. That change is lost.`,
     fileSafe: 'If the file changed since this reply, nothing is touched.',
-    hunkSafe: 'If the file changed since this reply (other than changes reverted here), nothing is touched.',
-    confirm: 'Revert',
+    hunkSafe: 'If the file changed since this reply (other than changes undone here), nothing is touched.',
+    confirm: 'Undo',
   },
   archiveDelete: {
     deleteTitle: (name: string) => `Delete “${name}”?`,
     removeTitle: (name: string) => `Remove “${name}”?`,
     // IDX-655: chats are never deleted. The project goes; its chats stay in the Archive, and restoring one brings the project back.
-    deleteLost: () => `The sandbox's folder below goes to the Mac's Trash, where you can get it back until you empty it. Its chats are kept in the Archive; restoring one brings the sandbox back with an empty folder.`,
-    removeLost: (path: string) => `The project leaves ${PRODUCT_NAME}. The folder is not touched. Its chats are kept in the Archive; restoring one brings the project back.`,
+    deleteLost: () => `The scratch folder below goes to the Mac's Trash, where you can get it back until you empty it. Its chats stay in All chats ▸ Archived. Restoring one brings it back with an empty folder.`,
+    removeLost: (path: string) => `The project leaves ${PRODUCT_NAME}. The folder is not touched. Its chats stay in All chats ▸ Archived. Restoring one brings the project back.`,
     deleteConfirm: 'Delete',
     removeConfirm: 'Remove',
     folderLabel: 'Folder',
@@ -15962,7 +15970,7 @@ export const DETAILS = {
     /** IDX-1247: the tab holds what you opened from the chat (a file, an output, a change, a plan, a sub-agent), so it says so. */
     tab: 'Opened',
     empty: 'Nothing opened yet',
-    emptyHint: 'Click a file, output, change, plan or sub-agent in the chat to read it here. Nothing opens by itself.',
+    emptyHint: 'Click a file, output, change, plan or helper in the chat to read it here. Nothing opens by itself.',
     gone: 'This item is no longer available',
     goneHint: 'It is not in the part of this chat that is loaded. Scroll up in the chat to load earlier messages.',
     open: 'Open',
@@ -15987,14 +15995,14 @@ export const DETAILS = {
     followLabel: 'Follow',
     more: 'More',
     follow: 'Follow agent',
-    followOn: 'Following the running sub-agent. Details changes on its own; your focus and scroll do not.',
-    followIdle: 'Following: no sub-agent is running now. The next one shows here.',
+    followOn: 'Following the running helper. Details changes on its own; your focus and scroll do not.',
+    followIdle: 'Following: no helper is running now. The next one shows here.',
     followPaused: 'Paused, because you opened something yourself.',
     resumeFollow: 'Resume following',
-    followHint: 'Show the running sub-agent here as it works. Off by default; it never moves your focus or the chat.',
+    followHint: 'Show the running helper here as it works. Off by default; it never moves your focus or the chat.',
     /** The one word a thread chip or step button says (a sub-agent chip says it with a chevron). */
     openIn: 'Open in Details',
-    kindLabel: { agent: 'Sub-agent', output: 'Output', diff: 'Changes', plan: 'Plan', todos: 'To-do', file: 'File', job: 'Log', reply: 'Report' } as Readonly<Record<string, string>>,
+    kindLabel: { agent: 'Helper', output: 'Output', diff: 'Changes', plan: 'Plan', todos: 'To-do', file: 'File', job: 'Log', reply: 'Report' } as Readonly<Record<string, string>>,
     /** ticket 261: the long-output chip in a tool step and the viewer's controls. */
     openOutput: 'Open full output',
     /** IDX-1161: the end of a new file's short preview in a chat. */
@@ -16058,7 +16066,7 @@ export const DETAILS = {
       /** ticket 1247: a file the panel cannot show (a PDF, an archive, a design file, a video format the app cannot play): what it is, and ways to open it. Nothing opens by itself. */
       noPreviewTitle: 'No preview for this file',
       noPreviewWhy: (kind: string) => `${kind} files are not shown inside the app. Open it in the app your Mac uses for it.`,
-      cannotShow: 'This picture did not open here. Open it in the app your Mac uses for it.',
+      cannotShow: 'This picture did not open. Open it in the app your Mac uses for it.',
       cannotPlay: 'This file did not play here. Open it in the app your Mac uses for it.',
       openWithDefault: 'Open in default app',
       firstPage: (name: string) => `First page of ${name}`,
@@ -16285,7 +16293,7 @@ export const CHAT_TERMINAL = {
     title: 'Switch now?',
     working: 'This chat is working. Switching now stops its current step.',
     waiting: 'This chat is waiting on you. Switching now drops the question or approval it is holding.',
-    background: 'This chat has background work running. Switching now stops it.',
+    background: 'This chat has a background task running. Switching now stops it.',
     keep: 'Keep working',
     go: 'Switch anyway',
   },
@@ -16436,7 +16444,7 @@ export const START_OVER = {
     action: 'Start this chat over',
     menuHint: 'A new conversation for this chat; the agent has none to continue',
     menuNotEmpty: 'Only for a chat the agent cannot open',
-    inUse: 'Claude cannot open this chat: its saved history is empty. Starting it over keeps the title and settings but not earlier history, which the agent does not have.',
+    inUse: 'Claude has no history for this chat. Start over keeps the title, the settings and your messages here; Claude will not remember the earlier ones.',
     noConversation: 'Claude has no saved conversation for this chat. Starting it over keeps the title and settings but not earlier history, which the agent does not have.',
     working: 'Starting over…',
     /** IDX-1667: Claude's own screen "This session belongs to another account". IDX never answers it; the note names the cause and the way back. */
@@ -16457,20 +16465,20 @@ export const START_OVER = {
 export const TASKS_CHIP = {
   /** IDX-632 (H2): the one running count of a chat; the header chip and the Background work list say it in the same words. */
   running: (n: number): string => BACKGROUND_WORK.count(n),
-  listLabel: 'Jobs and sub-agents of this chat',
+  listLabel: 'Helpers and background tasks of this chat',
   /** IDX-632 (H3): finished jobs are no longer a header chip; the chat menu opens the same list. */
-  menu: 'Background jobs\u2026',
+  menu: 'Background tasks\u2026',
   /** A running task the current turn is waiting on: listed (it can move to the background) but not counted as running work. */
   inTurn: 'Part of this reply',
-  title: (running: number, finished: number): string => `Jobs and sub-agents of this chat: ${running} running, ${finished} finished. Click for the list.`,
+  title: (running: number, finished: number): string => `Helpers and background tasks of this chat: ${running} running, ${finished} finished. Click for the list.`,
   /**
    * IDX-1796: the quiet chip in the chat header's right group (the card above the message box is gone). Layers icon, the count, the word "running"
    * only while the header has room; the hover names the first `namedInHover` jobs, then "and N more". Never amber or red: a failed job still raises Needs you.
    */
   jobsChip: {
     namedInHover: 3,
-    label: (n: number): string => `${n} ${n === 1 ? 'job' : 'jobs'}`,
-    hover: (n: number, names: readonly string[], more: number): string => `${n} background ${n === 1 ? 'job' : 'jobs'} running${names.length > 0 ? `: ${names.join(', ')}` : ''}${more > 0 ? ` and ${more} more` : ''}. Click to open the Work list.`,
+    label: (n: number): string => `${n} background ${n === 1 ? 'task' : 'tasks'}`,
+    hover: (n: number, names: readonly string[], more: number): string => `${n} background ${n === 1 ? 'task' : 'tasks'} running${names.length > 0 ? `: ${names.join(', ')}` : ''}${more > 0 ? ` and ${more} more` : ''}. Click to see them.`,
   },
 } as const;
 
@@ -16897,8 +16905,8 @@ export const RECAP = {
     fresh: 'Start fresh with notes',
     done: 'Done with this',
     freshHelp: 'Opens a new chat in this project on the same agent, with notes from this chat (your asks, the last reply, files changed and a link back) in the box. Nothing is sent until you press Enter.',
-    archiveHint: 'Archive. Restore it from Projects ▸ All chats ▸ Archived.',
-    doneHelp: 'Archives the chat. Restore it from Projects ▸ All chats ▸ Archived. Nothing is deleted.',
+    archiveHint: 'Archive. Restore it from All chats ▸ Archived.',
+    doneHelp: 'Archives the chat. Restore it from All chats ▸ Archived. Nothing is deleted.',
     continueHelp: 'Hides this card; the chat goes on as it is.',
     settingLabel: 'Chat recap',
     settingHelp: 'Opening a chat that has been idle for a while shows where it stands: whose turn it is, how long it has been idle, the files it changed, the ticket or pull request it names and how big it has grown. Rules only, no model.',
@@ -17101,7 +17109,7 @@ export const CHAT_FORK = {
       state: {
         head: 'State of the files now',
         differs: (paths: string): string => `Changed by this chat and still different on disk: ${paths}.`,
-        back: (paths: string): string => `Changed by this chat, now the same as before it (undone or reverted): ${paths}.`,
+        back: (paths: string): string => `Changed by this chat, now the same as before it (undone): ${paths}.`,
         done: (titles: string): string => `Done in the chat since: ${titles}.`,
         /** At most this many undo and rewind lines. */
         doneMax: 5,
@@ -17201,7 +17209,7 @@ export const MODEL_SWITCHER = {
     scopeLabel: 'Show models from',
     scopeAll: 'All',
     scopeLocal: 'Local only',
-    scopeQuota: 'Has quota left',
+    scopeQuota: 'Has room left',
     scopeChipTip: (name: string) => `Show only ${name}. Option-click or press Delete to hide ${name}.`,
     scopeHide: (name: string) => `Hide ${name}`,
     scopeHidden: (n: number) => `${n} hidden`,
@@ -17316,7 +17324,7 @@ export const MODEL_SWITCHER = {
       leftOut: (n: number) => `${n} earlier ${n === 1 ? 'exchange is' : 'exchanges are'} listed by name, not copied; ${n === 1 ? 'it stays' : 'they stay'} in this chat.`,
       typed: 'What you typed stays in the box. Nothing is sent until you send it.',
       mode: (mode: string, cli: string) => `Starts in ${mode}, the mode ${cli} uses here. Change it after if you want.`,
-      kept: 'The earlier part stays readable here, and the chat it ran in is kept in the Archive.',
+      kept: 'The earlier part stays readable here, and the chat it ran in is archived, not deleted.',
       account: (account: string) => `Account: ${account}.`,
       go: 'Continue there',
       cancel: 'Cancel',
@@ -17653,7 +17661,7 @@ export const TUNING = {
     { id: 'toolOutputLines', label: 'Tool output lines shown', help: 'Lines of a tool’s output shown in a chat before “Show more”.', unit: 'lines', default: RENDERER.toolOutputPreviewLines, min: 3, max: 200 },
     { id: 'toolDiffLines', label: 'Edit lines shown', help: 'Lines of an edit’s diff shown in a chat before “Show more”.', unit: 'lines', default: RENDERER.toolDiffPreviewLines, min: 3, max: 400 },
     { id: 'promptHistory', label: 'Prompts remembered', help: 'How many earlier prompts the message box can recall with the Up key.', unit: 'prompts', default: RENDERER.historyLimit, min: 10, max: 2000 },
-    { id: 'paletteResults', label: '⌘K results', help: 'Most results the command palette lists.', unit: 'results', default: RENDERER.paletteLimit, min: 10, max: 200 },
+    { id: 'paletteResults', label: '⌘K results', help: 'Most results Search lists.', unit: 'results', default: RENDERER.paletteLimit, min: 10, max: 200 },
   ] as readonly TuningRow[],
   copy: {
     section: 'Fine tuning',
@@ -17851,7 +17859,7 @@ export const KEEP_AWAKE = {
   /** Test hook only: a hold must be released within this long of idle (grace + one tick). */
   copy: {
     label: 'Keep the Mac awake while chats work',
-    help: `While a chat of any agent is working, or a background job it tracks is running, the app stops the Mac from going to sleep on its own, and lets go a few seconds after the work ends. It also holds while a chat is due to carry on by itself. For a usage limit that is only when the reset is at most ${KEEP_AWAKE_MAX_WAIT_HOURS} hours away: further off, the Mac may sleep, and the chat carries on the first time it is awake after the reset with the app open. With a paired phone, a chat waiting for your answer holds it on the power adapter for up to ${KEEP_AWAKE_MAX_WAIT_HOURS} hours. The screen may still turn off. You can always sleep the Mac yourself: the Apple menu > Sleep, and closing a MacBook lid, still sleep it.`,
+    help: `While a chat of any agent is working, or a background task it tracks is running, the app stops the Mac from going to sleep on its own, and lets go a few seconds after the work ends. It also holds while a chat is due to carry on by itself. For a usage limit that is only when the reset is at most ${KEEP_AWAKE_MAX_WAIT_HOURS} hours away: further off, the Mac may sleep, and the chat carries on the first time it is awake after the reset with the app open. With a paired phone, a chat waiting for your answer holds it on the power adapter for up to ${KEEP_AWAKE_MAX_WAIT_HOURS} hours. The screen may still turn off. You can always sleep the Mac yourself: the Apple menu > Sleep, and closing a MacBook lid, still sleep it.`,
     modeLabels: { always: 'Always', ac: 'On power adapter only', never: 'Never' } as Readonly<Record<'always' | 'ac' | 'never', string>>,
     reset: 'Reset',
     /** IDX-1265: the chat menu's switch. Only for this run of the app: quitting lets go. */
@@ -17859,7 +17867,7 @@ export const KEEP_AWAKE = {
     chatSwitchHelp: 'Even while the chat is idle, until you turn it off or quit the app',
     indicatorText: 'Keeping the Mac awake',
     indicatorTitle: (chats: number, jobs: number, waiting = 0): string => {
-      const parts = [chats > 0 ? `${chats} chat${chats === 1 ? '' : 's'} working` : '', jobs > 0 ? `${jobs} background job${jobs === 1 ? '' : 's'} running` : '', waiting > 0 ? `${waiting} waiting to carry on` : ''].filter(Boolean);
+      const parts = [chats > 0 ? `${chats} chat${chats === 1 ? '' : 's'} working` : '', jobs > 0 ? `${jobs} background task${jobs === 1 ? '' : 's'} running` : '', waiting > 0 ? `${waiting} waiting to carry on` : ''].filter(Boolean);
       return `Keeping the Mac awake: ${parts.join(' and ')}. It lets go a few seconds after the work ends. You can still sleep the Mac yourself.`;
     },
   },
@@ -18088,10 +18096,13 @@ export const FINISHED_LABS = [
   // IDX-1680: shipped On for weeks; the switch is gone (`labs.allows` now answers On, so a stored Off is no longer read).
   'chats.gemini-terminal', 'approvals.away-answer', 'chats.started-agents', 'chats.context-changes', 'chats.context-review',
   'chats.memory-record', 'files.turn-snapshots', 'help.guide', 'chats.worktree-per-task', 'chats.memory-vectors', 'phone.voice-notes', 'run.watch',
+  // ticket 1944: the calmer screen is the only one; its stored value is kept and no longer read.
+  'ui.calm-screen',
 ] as const;
 export const finishedLab = (id: string): boolean => (FINISHED_LABS as readonly string[]).includes(id);
 /** Names those rows used in older release notes. They are not switches anymore. */
 export const FINISHED_LAB_NAMES = [
+  'Calmer screen',
   'Phone app v2', 'Layered defaults', 'Usage timeline', 'Cost bar', 'Usage bar', 'Usage page', 'Keep usage up to date',
   'Close helper pages with their chat', 'Scheduled work', 'Limit card', 'Workflow rows', 'Phone usage', 'Correct course',
   'Lessons', 'Frecency', 'Context layers', 'Jira and PR beside the chat', 'Orchestration', 'Annotate', 'Sync check',
@@ -18178,13 +18189,6 @@ export const LABS = {
       writes: 'Writes nothing to the chat or its transcript. Each question uses your Claude plan like a message.',
       since: '0.1.103', ships: 'on', limited: { kind: 'projects' },
     },
-    {
-      // ticket 1877: CALM_SCREEN.labId (config-calm-screen.ts; a test keeps them equal). A layout wave that ships On with its way back.
-      id: 'ui.calm-screen', name: 'Calmer screen',
-      what: 'One line per finished reply, a summary card beside the chat, titles-first sidebar and a smaller message box. Off brings the old screen back.',
-      writes: 'Writes nothing. It only changes what is drawn.',
-      since: '0.1.103', ships: 'on', limited: { kind: 'projects' },
-    },
 {
       // IDX-1167 shipped it Off before any real run. Ticket 1383: it ran against a real Codex 0.171.0 (#1200), so it ships On; a stored Off stays off.
       id: 'agents.codex', name: 'Codex as an agent',
@@ -18201,14 +18205,14 @@ export const LABS = {
     },
 {
       id: 'chats.auto-park', name: 'Auto-archive old chats',
-      what: 'Moves a chat to Archive on its own after 7 idle days, or once the chat merged its own pull request. Never a chat that works, waits on you, is flagged, pinned or snoozed. Restore it from Archive.',
+      what: 'Archives a chat after 7 quiet days, or when its pull request merges. Never one that is working, pinned or waiting.',
       writes: 'Archives the chat in IDX (the same as Archive in its menu). Nothing is stopped or deleted.',
       since: '0.1.57', ships: 'off', limited: { kind: 'projects' },
     },
 {
       // IDX-1587: IDX's own rows only (the work list); rules only, no model. Off answers empty and keeps every row.
       id: 'master.chat', name: 'Chats that hand out work',
-      what: 'Keeps a list of pieces of work outside any chat\'s memory, each tied to the chats that work on it, with a state read from those chats (needs you, working, stuck, open, done) and a short note when one needs you or ends. Also the CEO chat above all projects and a Team Lead chat for each project, which hand work to Workers.',
+      what: 'Keeps a list of pieces of work outside any chat\'s memory, each tied to the chats that work on it, with a state read from those chats (needs you, working, stuck, open, done) and a short note when one needs you or ends. Also the CEO chat above all projects and a Team Lead chat for each project, which hand work to Helpers.',
       writes: 'Writes only its own rows in the IDX database. Starts nothing and sends nothing to a chat. Switching it off keeps every row.',
       since: '0.1.86', ships: 'off', limited: { kind: 'projects' }, stage: 'beta',
     },
@@ -18296,7 +18300,6 @@ export const LABS = {
     lineMax: 80,
     /** ticket 1165: the one line under each row's name (80 characters at most); the long words sit behind More. */
     lines: {
-      'ui.calm-screen': 'One line per reply, a summary card and a smaller box.',
       'master.chat': 'Off hides the CEO, the Team Leads and their work list. Nothing is deleted.',
       'chats.auto-park': 'Archives a chat on its own after 7 idle days.',
       'agents.codex': 'Chat with Codex here. You approve each change.',
@@ -18307,7 +18310,7 @@ export const LABS = {
       'chats.context-review': 'Asks you to check a shorter note before the next message.',
       'chats.memory-record': 'Records what each chat is about, with its sources.',
       'files.turn-snapshots': 'Saves the project folder before and after each reply.',
-      'help.guide': 'Opens a short guide from Help and the command palette.',
+      'help.guide': 'Opens a short guide from Help and Search.',
       'chats.worktree-per-task': 'A new chat in a git project works in its own copy.',
       'chats.memory-vectors': 'Re-ranks project-memory search with a small local hash.',
       'desktop.browser': 'Opens a chat page in a browser on the phone address.',
@@ -18413,7 +18416,7 @@ export const SETTINGS_NAV = {
     title: 'Settings',
     /** The close button in the dialog header: where it and Esc go. `place` is the view the person came from. */
     backTo: (place: string) => `Back to ${place}`,
-    places: { chat: 'chat', home: 'Home', projects: 'Projects', activity: 'Activity', chats: 'All chats', tiles: 'Tiles', archive: 'Projects' } as Readonly<Record<string, string>>,
+    places: { chat: 'chat', home: 'Inbox', projects: 'Projects', activity: 'Usage', chats: 'All chats', tiles: 'Tiles', archive: 'Projects' } as Readonly<Record<string, string>>,
     /** The 1024 fallback: the nav is a Select at the top of the column and search is an icon that opens its field in place. */
     topNavLabel: 'Settings page',
     searchOpen: 'Search settings',
@@ -18499,7 +18502,7 @@ export const ROLLBACK = {
     lostNothing: 'Nothing: no chat was started or written to since that backup.',
     lostUnknown: 'Could not count the chats since then; everything after that backup is lost.',
     lostSettings: 'Settings changed since then go back to how they were.',
-    keptAside: (name: string) => `The current file is kept beside it (idx.db.replaced-…), never deleted. Backup used: ${name}.`,
+    keptAside: (name: string) => `Your current file is kept, never deleted. Backup used: ${name}.`,
     noBackupShort: (v: string) => `No backup ${v} can open, so it is not offered.`,
     unknownSchemaShort: (v: string) => `${v}'s data format is unknown, so it is not offered.`,
     noBackup: (v: string) => `There is no backup ${v} can open (backups are kept for a limited number of days). Going back would leave ${v} unable to start, so it is not offered.`,

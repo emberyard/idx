@@ -32,7 +32,7 @@ describe('chat details limits (IDX-1529)', () => {
         { accountId: 'work', updatedAt: now, windows: [{ id: 'seven_day', percent: 81, at: now - 40 * 60_000, resetsAt: now + 86_400_000 }, { id: 'five_hour', percent: 12, at: now }, { id: 'seven_day_opus', percent: 99, at: now }] },
       ],
     });
-    await render(wrap(<SettingsSheet visible session={session} safety={NO_SAFETY} onClose={() => {}} onMode={() => {}} error={null} />));
+    await render(wrap(<SettingsSheet conn={{} as never} online={false} visible session={session} safety={NO_SAFETY} onClose={() => {}} onMode={() => {}} error={null} />));
     expect(screen.getByTestId('sheet-account')).toHaveTextContent('Work');
     // The binding window first, in the desktop's words: 81% used = "19% left"; never Personal's 95%.
     expect(screen.getByTestId('sheet-limit-row-seven_day-figure')).toHaveTextContent('81% used · 19% left');
@@ -47,7 +47,7 @@ describe('chat details limits (IDX-1529)', () => {
 
   it('shows no limits when the phone holds no reading for the chat\'s account (never 0% or another account\'s)', async () => {
     useApp.setState({ profiles: [], usage: null, accountUsage: [{ accountId: 'personal', updatedAt: Date.now(), windows: [{ id: 'seven_day', percent: 50 }] }] });
-    await render(wrap(<SettingsSheet visible session={session} safety={NO_SAFETY} onClose={() => {}} onMode={() => {}} error={null} />));
+    await render(wrap(<SettingsSheet conn={{} as never} online={false} visible session={session} safety={NO_SAFETY} onClose={() => {}} onMode={() => {}} error={null} />));
     expect(screen.queryByTestId('sheet-limits')).toBeNull();
   });
 });

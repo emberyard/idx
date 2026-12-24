@@ -1,8 +1,7 @@
 import { cn } from '../lib/cn';
-import { CALM_SCREEN } from '@idx/protocol/config-calm-screen';
 import { QUICK_ENTRY } from '@idx/protocol/config-quick-entry';
-import { backToOldScreen, isCalmScreen, wayBackOpen } from '../store/calmScreen';
 import { ACTION_COPY, CHAT_LINK, chatReferenceText, ALL_CHATS, ATTENTION_STATE, CLI_MARK, GLOSSARY, LIBRARY, OUTSIDE_CHATS, OUTPUTS, parseSearchQuery, revealInFolderLabel, splitLabelFilters, labelsMatch, CHAT_OPTIONS, CHAT_MENU, CHAT_STOP, CHAT_WIDTH, CHAT_WIDTH_IDS, DETAIL_LEVEL, DETAIL_LEVEL_IDS, NEEDS_YOU, OPEN_LINKS, SIDEBAR_NAV, SUBAGENT_BOARD } from '#config';
+import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import { useSubagentBoard } from '../subagents/boardStore';
 import { openLastTheOtherWay } from '../links/openLink';
 import { useClosingHelp } from '../chat/stopChat';
@@ -66,6 +65,7 @@ import { shortPath } from '../browse/Browser';
 import { hitLine } from '../browse/allChats';
 import { type ArchiveEntry, matchesArchive, reasonText } from '../archive/entries';
 import { type ArchiveData, loadArchive, useArchiveOps } from '../archive/useArchive';
+import { useIndexNote } from '../browse/indexNote';
 import { CliMark } from '../ui/CliMark';
 import { REMOTE_HOST } from '@idx/protocol/config-remote-host';
 import { TILES } from '@idx/protocol/config-tiles';
@@ -74,9 +74,9 @@ import { runTileCommand } from '../store/tiles';
 
 const LIST_ID = 'palette-list';
 const ALL_RESULTS = 'all-results';
-/** ticket 1941: a row All chats lists too. Archived chats, memory notes, files and terminal-only rows are not listed there. */
+/** ticket 1941: a row All chats lists too. Memory notes, files and terminal-only rows are not listed there. */
 const inAllChats = (r: PaletteItem): boolean => !r.more && (
-  (r.group === 'Chats' && r.tag !== GLOSSARY.archive) || r.group === 'Past chats' || (r.group === 'Messages' && /^(outside|past-line):/.test(r.id)));
+  r.group === 'Chats' || r.group === 'Past chats' || (r.group === 'Messages' && /^(outside|past-line):/.test(r.id)));
 /** ticket 1327: a row's tag, with the count when it stands for several hits in one chat ("Archived · 3 matches"); one hit shows as its line. */
 const hitTag = (r: PaletteItem): string => [r.tag, r.repeats && r.repeats > 1 ? SEARCH.copy.sameLine(r.repeats) : ''].filter(Boolean).join(' · ');
 /** Words that find the Inbox command beside its own name. */
@@ -115,7 +115,7 @@ export function CommandPalette() {
   const [active, setActive] = useState<string | null>(null);
   const input = useRef<HTMLInputElement>(null);
 
-  // ticket 174: archived items are hidden everywhere else; ⌘K finds them (tagged Archived) and Enter restores and opens one.
+  // ticket 174: archived items are hidden everywhere else; ⌘K finds them (tagged Archived). ticket 1946: Enter reads an archived chat (it stays archived) and restores an archived project.
   const client0 = useClient();
   const archiveOps = useArchiveOps();
   const [archive, setArchive] = useState<ArchiveData | null>(null);
@@ -277,7 +277,7 @@ export function CommandPalette() {
       ...chatItems,
       sc('settings.open', 'Open settings', () => actions.openSettings()),
       // ticket 1165: Activity (limits, cost, scheduled work, time) and Past chats are places; "Usage", "Time ledger" and "Archive" below open them too.
-      sc('activity.go', 'Activity', () => actions.openActivity()),
+      sc('activity.go', 'Usage', () => actions.openActivity()),
       cmd('memory', APP_MEMORY.copy.pageTitle, () => actions.openMemory()),
       cmd('hosts', REMOTE_HOST.copy.palette, () => useHostUi.getState().setOpen(true)),
       ...(st.windowProjectIds.length > 1 || st.view === 'tiles' ? [cmd('tiles', st.view === 'tiles' ? TILES.copy.toggleBack : TILES.copy.toggle, () => { const own = focusedProjectId(st); if (st.view === 'tiles') { if (own) void actions.openProject(own); else store.setState({ view: 'chat' }); } else store.setState({ view: 'tiles' }); })] : []),
@@ -289,7 +289,6 @@ export function CommandPalette() {
       // ticket 732: the time ledger's view.
       cmd('time-ledger', TIME_LEDGER.copy.paletteCommand, () => actions.openActivity('time')),
       // ticket 1877: the one-click way back to the old screen, while it is offered.
-      ...(wayBackOpen(isCalmScreen(), usePrefs.getState().calmSeenAt, Date.now()) ? [cmd('calm-screen.off', CALM_SCREEN.wayBack.palette, () => void backToOldScreen())] : []),
 
       // ticket 1908: Quick entry, for the day its key is off or taken.
       ...(preload().quickEntry ? [cmd('quick-entry', QUICK_ENTRY.copy.command, () => void preload().quickEntry?.summon())] : []),
@@ -379,22 +378,7 @@ export function CommandPalette() {
     return () => { live = false; clearTimeout(timer); };
   }, [client, open, parsed, labelFiltering, chatScope]);
   // ticket 700: while the index is first being built, say so (older chats may be missing from the results).
-  const [indexNote, setIndexNote] = useState<string | null>(null);
-  useEffect(() => {
-    if (!open || chatScope || query.trim().length < SEARCH.minQueryChars) { setIndexNote(null); return; }
-    let live = true;
-    Promise.all([
-      client.call('search.status', {}).catch(() => null),
-      client.call('recall.status', {}).catch(() => null),
-    ]).then(([search, recall]) => {
-      if (!live) return;
-      if (search?.state === 'building') setIndexNote(SEARCH.copy.paletteBuilding(search.indexed, search.total));
-      else if (recall && recall.enabled === false) setIndexNote(LIBRARY.copy.indexOff);
-      else if (recall && recall.state === 'building') setIndexNote(LIBRARY.copy.recallBuilding);
-      else setIndexNote(null);
-    });
-    return () => { live = false; };
-  }, [client, open, query, chatScope]);
+  const indexNote = useIndexNote(open && !chatScope && query.trim().length >= SEARCH.minQueryChars, query);
   // a hit is drawn as the row of what it is in (a chat's title, project, agent, age), with the matching text on a second, quieter line.
   const messageItems = useMemo(() => hits.flatMap((h): PaletteItem[] => {
     const snippet = hitLine(h);
@@ -446,9 +430,9 @@ export function CommandPalette() {
       project: projectName, meta: <Age at={h.ts} now={Date.now()} />,
       ...(session ? { sessionId: session.id } : {}),
       recency: h.ts, running: false,
-      run: archivedEntry ? () => void archiveOps.restore([archivedEntry]).then((done) => { if (done.length > 0) return reveal(); return undefined; }) : () => void reveal(),
+      run: () => void reveal(),
     }];
-  }), [hits, sessions, projects, actions, archive, archiveOps, parsed.text]);
+  }), [hits, sessions, projects, actions, archive, parsed.text]);
   const pastItems = useMemo(() => {
     const now = Date.now();
     // A line already shown under Messages covers that chat, so the folded row is left out.
@@ -488,9 +472,9 @@ export function CommandPalette() {
   }, [terminalChats, projects, actions]);
   const archivedItems = useMemo(() => (query.trim() && !chatScope ? (archive?.entries ?? []).filter((e) => matchesArchive(e, query)).map((e: ArchiveEntry): PaletteItem => ({
     id: `archived:${e.key}`, group: 'Archive', label: e.title, tag: GLOSSARY.archive,
-    project: e.where, hint: `${reasonText(e, archive?.idleDays)} · Enter restores`, recency: e.archivedAt ?? e.lastAt, running: false,
-    run: () => void archiveOps.restore([e], { open: true }),
-  })) : []), [archive, query, archiveOps, chatScope]);
+    project: e.where, hint: `${reasonText(e, archive?.idleDays)} · ${e.group === 'Chats' ? 'Enter reads it' : 'Enter restores'}`, recency: e.archivedAt ?? e.lastAt, running: false,
+    run: () => void (e.group === 'Chats' ? actions.openChat(e.projectId, e.session?.id) : archiveOps.restore([e], { open: true })),
+  })) : []), [archive, query, actions, archiveOps, chatScope]);
   // ticket 935: Settings pages and single settings, by name or a plainer word ("zoom", "theme"), with the value each has now.
   const settingHits = useSettingSearch(rankQuery, SETTINGS_SEARCH.paletteLimit, open && !recentOnly && !chatScope && !labelFiltering);
   const openSetting = useOpenSetting();
@@ -610,7 +594,7 @@ export function CommandPalette() {
 
   return (
     <>
-        <Dialog open={open} onOpenChange={(o) => !o && close()} title={scope === 'chat' ? CHAT_MENU.paletteChat : scope === 'switch' ? 'Switch project or chat' : scope === 'projects' ? 'Go to a project' : 'Command palette'} hideTitle placement="top" className="max-w-palette ![background-color:var(--idx-popover)] ![backdrop-filter:none]" initialFocusRef={input}>
+        <Dialog open={open} onOpenChange={(o) => !o && close()} title={scope === 'chat' ? CHAT_MENU.paletteChat : scope === 'switch' ? 'Switch project or chat' : scope === 'projects' ? 'Go to a project' : 'Search'} hideTitle placement="top" className="max-w-palette ![background-color:var(--idx-popover)] ![backdrop-filter:none]" initialFocusRef={input}>
       <div className={cn('flex min-h-control shrink-0 items-center gap-2 px-4 py-2', !filtersShown && 'border-b border-border')}>
         <Search aria-hidden className="size-icon text-muted-foreground" />
         <input ref={input} aria-label={prompt} placeholder={prompt}

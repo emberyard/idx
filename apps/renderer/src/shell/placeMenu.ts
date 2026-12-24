@@ -22,7 +22,7 @@ import { swatchIcon } from './swatch';
 import { MoreIcon } from '../ui/icons';
 
 /** ticket 113: what a place is called in its menus ("New chat in this sandbox"). A quick chat is a sandbox too. */
-export const placeNoun = (p: Pick<Project, 'kind'> | undefined): 'project' | 'sandbox' => (isSandbox(p) ? 'sandbox' : 'project');
+export const placeNoun = (p: Pick<Project, 'kind'> | undefined): 'project' | 'scratch folder' => (isSandbox(p) ? 'scratch folder' : 'project');
 
 export interface PlaceMenuOptions {
   /** Starts an inline rename where the menu was opened. A list with no inline rename (the Projects page, the project browser) leaves it out. */
@@ -106,7 +106,7 @@ export function placeMenu(p: Project, actions: Actions, o: PlaceMenuOptions): Me
       { kind: 'item', id: 'import-terminal', label: OUTSIDE_CHATS.copy.menuItem, icon: Import, onSelect: () => actions.openImport(p.id) },
       // ticket 174: archived chats are hidden, never deleted: the project's own menu says how many and where.
       { kind: 'item', id: 'archived-chats', label: `${GLOSSARY.archive} of this ${noun}${archived > 0 ? ` (${archived})` : ''}`, icon: ArchiveRestore,
-        onSelect: () => actions.openArchive({ query: projectLabel(p) }) },
+        onSelect: () => actions.openArchive(p.id) },
       // ticket 298: Move to top / up / down for the list this row sits in (the keys stay on the rows).
       ...(o.move && o.move.length > 0 ? [{ kind: 'item' as const, id: 'move-group', label: PROJECT_MENU.move, icon: ArrowUpDown, onSelect: () => undefined, submenu: o.move }] : []),
     ] },
@@ -114,7 +114,7 @@ export function placeMenu(p: Project, actions: Actions, o: PlaceMenuOptions): Me
     { kind: 'separator', id: 'sep-end' },
     ...(o.close ? [{ kind: 'item' as const, id: 'close', label: 'Close project', description: 'Leaves the sidebar and tabs; chats keep running', icon: X, onSelect: o.close }] : []),
     sandbox
-      ? { kind: 'item', id: 'discard', label: 'Discard sandbox', description: 'Moves it to the Archive', icon: Trash2, onSelect: () => void actions.discardProject(p.id) }
+      ? { kind: 'item', id: 'discard', label: 'Discard scratch folder', description: 'Archives it; restore from Projects', icon: Trash2, onSelect: () => void actions.discardProject(p.id) }
       : { kind: 'item', id: 'archive', label: 'Archive project', description: 'Hide everywhere; the folder is kept', icon: Archive, onSelect: () => void actions.archiveProject(p.id) },
   ]);
 }
