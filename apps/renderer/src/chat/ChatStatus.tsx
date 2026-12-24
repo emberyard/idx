@@ -15,7 +15,6 @@ import { formatDuration, formatTokens } from '../lib/format';
 import { useNow } from '../lib/useNow';
 import { useActions, useIdx } from '../store/context';
 import { useDetails } from '../details/useDetails';
-import { EMPTY_MESSAGES } from '../store/store';
 import { Button, contextFillTone, contextTextTone, IconButton, Popover as KitPopover, StatusGlyph, Tooltip, Truncate } from '../ui';
 import { contextLevel } from '@idx/protocol/limit-view';
 import { resetLabel, taskElapsed, taskState } from './AgentActivity';
@@ -24,6 +23,7 @@ import { chatTasks, latestContext, latestLimit, type TaskPart } from './timeline
 import { runningWork } from './jobs';
 import { useFootInView } from './footInView';
 import { chatChecklist, type ItemStatus } from './checklist';
+import { useMessageFacts } from './useMessageFacts';
 
 export const chip = 'inline-flex min-h-control-xs min-w-0 shrink items-center gap-1 overflow-hidden rounded-md px-1.5 text-xs text-muted-foreground transition-quick hover:bg-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&_svg]:size-icon-sm [&_svg]:shrink-0';
 
@@ -146,7 +146,7 @@ export function nestUnder(tasks: readonly TaskPart[]): Array<{ task: TaskPart; n
  * The chip's ring is static (ticket 630: the only spinner of a chat is the header's working ring).
  */
 export function RunningTray({ sessionId, open: openProp, onOpenChange, anchor: anchorProp, chip = true }: { sessionId: string; open?: boolean; onOpenChange?: (open: boolean) => void; anchor?: React.RefObject<HTMLElement | null>; /** ticket 1183 (R2A2): false = no chip of its own (the chat menu's Background jobs row opens the list). */ chip?: boolean }) {
-  const messages = useIdx((s) => s.messages[sessionId] ?? EMPTY_MESSAGES);
+  const messages = useMessageFacts(sessionId);
   const working = useIdx((s) => s.sessions[sessionId]?.status === 'working');
   const tasks = useMemo(() => chatTasks(messages), [messages]);
   const running = useMemo(() => runningWork(messages, working), [messages, working]);
@@ -237,7 +237,7 @@ export function ChecklistItemRow({ text, activeText, status, blocked }: { text: 
  * the item being worked on first in the tooltip. A chip with a small list, not a second inspector; hidden until the agent makes one.
  */
 export function ChecklistChip({ sessionId }: { sessionId: string }) {
-  const messages = useIdx((s) => s.messages[sessionId] ?? EMPTY_MESSAGES);
+  const messages = useMessageFacts(sessionId);
   const list = useMemo(() => chatChecklist(messages), [messages]);
   const [open, setOpen] = useState(false);
   const anchor = useRef<HTMLButtonElement>(null);
@@ -273,7 +273,7 @@ export function ChecklistChip({ sessionId }: { sessionId: string }) {
  * `anchor` while the chip is hidden).
  */
 export function ContextMeter({ sessionId, open: openProp, onOpenChange, anchor: anchorProp, showChip = true }: { sessionId: string; open?: boolean; onOpenChange?: (open: boolean) => void; anchor?: React.RefObject<HTMLElement | null>; showChip?: boolean }) {
-  const messages = useIdx((s) => s.messages[sessionId] ?? EMPTY_MESSAGES);
+  const messages = useMessageFacts(sessionId);
   const ctx = useMemo(() => latestContext(messages), [messages]);
   const working = useIdx((s) => s.sessions[sessionId]?.status === 'working');
   const actions = useActions();
