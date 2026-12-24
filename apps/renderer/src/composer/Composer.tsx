@@ -315,7 +315,9 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
   const modelChip = useRef<HTMLButtonElement>(null);
   const compact = useNarrowerThan(hintRow, LAYOUT.composerCompactMaxWidth);
   // A helper that needs the person keeps its line here; everything else that runs is the thread's one live line.
-  const { counts: rosterCounts } = useChatRoster(sessionId ?? '');
+  const { entries: rosterEntries } = useChatRoster(sessionId ?? '');
+  // ticket 1953: a helper of this chat asks on the card in the slot; the helper line is only for one whose request is not drawn here.
+  const helperUnshown = useIdx((s) => rosterEntries.some((e) => e.state === 'needs' && e.kind === 'worker' && !(masterHere.master && (s.permissions[e.key]?.length ?? 0) > 0)));
   const readingWidth = useReadingWidth();
   // Only a NEW nudge (or this composer mounting after one) takes the caret: a column becoming the focused one because a menu
   // or the pointer went into it must not pull the caret out of that menu.
@@ -1097,7 +1099,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
             onRun={() => { void saveShellSettings(client, { shellModeExplained: true }).then(() => runShell(true)); }} />
         </SlotItem>
       ) : null}
-      {sessionId && !shell && rosterCounts.needs > 0 ? <SlotItem rank="request" order={4} line={CALM_SCREEN.slot.helper}><StatusLine sessionId={sessionId} /></SlotItem> : null}
+      {sessionId && !shell && helperUnshown ? <SlotItem rank="request" order={4} line={CALM_SCREEN.slot.helper}><StatusLine sessionId={sessionId} /></SlotItem> : null}
       {sessionId ? <RequestDockSlot sessionId={sessionId} /> : null}
       <form
         aria-label="Composer"

@@ -97,7 +97,8 @@ export function focusMainSoon(): void {
  */
 export function focusWaitingCardSoon(): void {
   chaseFocus(
-    () => document.querySelector<HTMLElement>('main [data-permission-card]'),
+    // ticket 1953: a card that lost the slot above the box is hidden and cannot take focus.
+    () => Array.from(document.querySelectorAll<HTMLElement>('main [data-permission-card]')).find((c) => !c.closest('[hidden], [inert]')) ?? null,
     FOCUS_NAV.cardFocusFrames,
     (card) => { if (!card.hasAttribute('tabindex')) card.setAttribute('tabindex', '-1'); card.focus({ preventScroll: true }); },
   );

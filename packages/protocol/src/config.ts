@@ -1254,6 +1254,8 @@ export const SENDING = {
     useAsAnswerDetail: 'Sends your text as the answer to the question.',
     skipCard: 'Skip the card and send now',
     skipCardDetail: 'Dismisses the card (nothing is approved) and sends this next.',
+    /** ticket 1953: with a question waiting, the same words as the card's own button. */
+    dontAnswer: "Don't answer and send now",
     /**
      * IDX-1407: the CLIs whose Send now dismisses a waiting card (never approves it) AND can turn a queued message into Send now. Claude only:
      * the 'now' dismissal was verified against the real binary (CLAUDE_PARITY, 15 Oct 2026) and only its driver has `promoteQueued`. Codex,
@@ -1309,7 +1311,7 @@ export const SENDING = {
   /** The message box while an approval or a question waits: typing is allowed, it is held for after the answer. */
   waitingPlaceholder: 'Add a note for after you answer',
   /** IDX-1407: a question waits in a chat whose CLI can skip it: Enter Enter skips the question and sends. */
-  waitingQuestionPlaceholder: 'Answer the question, or type to skip it and send',
+  waitingQuestionPlaceholder: "Answer above, or type: Don't answer and send",
 } as const;
 
 /**

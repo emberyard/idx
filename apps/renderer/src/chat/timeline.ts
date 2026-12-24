@@ -1,4 +1,5 @@
 import { CALM_SCREEN } from '@idx/protocol/config-calm-screen';
+import { chatOutputs } from '../info/outputs';
 import { runsFromRows } from '@idx/protocol/check-runs';
 import { turnChecks } from '@idx/protocol/spoken';
 import { AGENT_ACTIVITY, APPROVALS, STEP_ROWS, CHAT_LINKS, CLI_MARKUP, COMPACT_ROW, EMPTY_REPLIES, UNACTED_TURN, INTERRUPT, PROVENANCE, RESTART_RESUME, THINKING_SWITCH, LIMIT_CONTINUE_COPY, MODELS, TRANSCRIPT_REPAIR } from '#config';
@@ -55,7 +56,7 @@ export type TimelineItem =
   | { kind: 'work'; id: string; lead?: Lead; /** ticket 505: the turn's changed-file count, said once on this row. */ fileCount?: number; /** Message id for Open diff, when the host kept snapshots. The files card is not drawn again. */ diffMessageId?: string; durationMs: number | null; startedAt: number; /** ticket 661: a reply split by the agent's sentences: when this run of steps began (`durationMs` is then the run's own). */ runStartedAt?: number; entries: WorkEntry[]; live: boolean; usage?: Usage; /** ticket 380: the reply's sent files show under its answer text, not under this row. */ sentBelow?: true; /** ticket 187: a finished turn with no prose answer (tool-only, error, thought only): its footer sits under this row. */ footer?: true; sameModel?: true; /** ticket 693: the last row of a finished turn whose CLI reported a cost: the row shows it (metered accounts only). */ turnEnd?: true; /** ticket 693: the agent's own "Expected: …" for this reply against the app's clock for the whole turn. */ expected?: TurnExpected; /** ticket 1860: this turn's alias answered as a newer model: one quiet line. */ modelNote?: string }
   /** ticket 661: `interim`: what the agent said between its steps (always in the flow, never the turn's answer). */
   | { kind: 'text'; id: string; lead?: Lead; text: string; streaming: boolean; answer?: Answer; interim?: true; /** ticket 380: the files Claude sent this turn (SendUserFile), shown under this text, the last of the turn. */ sent?: ToolCall[]; /** ticket 1917: part of the answer, though not its last words: never folded. */ answerPart?: true }
-  | { kind: 'files'; id: string; messageId: string; files: ChangedFile[]; diff: boolean; source?: 'cli' | 'snapshot'; /** ticket 1940: the answer's result block shows these files, so the row draws nothing. */ inAnswer?: true }
+  | { kind: 'files'; id: string; messageId: string; files: ChangedFile[]; diff: boolean; source?: 'cli' | 'snapshot'; /** ticket 1940: the answer's result block shows these files, so the row draws nothing. */ inAnswer?: true; /** ticket 1953: a turn that ended with no answer: its steps, so the block still lists what it made. `messageId` is '' when it changed nothing. */ steps?: readonly TimelineItem[] }
   /** ticket 402: the end-of-turn card, last of a finished turn that left something to say and passed the thresholds (only when `buildTimeline` is given them). */
   | { kind: 'summary'; id: string; summary: TurnSummary }
   /** IDX-1888: a code review's findings, outside the steps fold. */
@@ -335,6 +336,13 @@ function foldTurn(turn: Turn, live: boolean, side: Side, working: boolean, summa
   } else if (!live && !final && usage?.type === 'usage') {
     const work = items.findLast((i): i is Extract<TimelineItem, { kind: 'work' }> => i.kind === 'work');
     if (work) work.footer = true;
+  }
+  // ticket 1953: a reply that was stopped or failed after making a file still lists it.
+  if (!live && !final) {
+    const steps = items.filter((i) => i.kind === 'work' || i.kind === 'agent');
+    const fr = items.findLast((i): i is Extract<TimelineItem, { kind: 'files' }> => i.kind === 'files');
+    if (fr) { if (steps.length > 0) fr.steps = steps; }
+    else if (chatOutputs(steps, '').some((r) => r.kind !== 'changed' && !r.sent)) items.push({ kind: 'files', id: `made-${parts[0]?.messageId ?? turn.startedAt}`, messageId: '', files: [], diff: false, steps });
   }
   // ticket 693: the app owns actuals. The turn's last Worked row carries its cost and, when the agent wrote "Expected: …" in this turn, that
   // expectation against the app's own clock for the whole turn (never a figure the agent wrote about itself).
