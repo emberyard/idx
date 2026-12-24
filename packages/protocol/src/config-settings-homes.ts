@@ -63,6 +63,7 @@ export const SETTING_HOMES: Readonly<Record<string, Home>> = {
   mcpProposeMemory: set('connections', 'Let agents talk to IDX', 'Suggest memories', 'An agent may suggest something to remember; nothing is kept until you keep it.'),
   mcpOrchestrate: retired('Replaced by the per-chat switch Let this chat start workers. The stored value is kept and no longer gates workers.'),
   workersAtOnce: set('connections', 'Workers', 'Workers at once', 'How many workers one chat runs at once. Extra workers wait.'),
+  tellLeadAboutWorkers: set('connections', 'Workers', 'Tell the lead chat about its workers', 'An idle lead gets one message when workers finish, fail or ask. Uses tokens.'),
   projectMemory: set('connections', 'Let agents talk to IDX', 'Project memory', 'A chat may search its own project’s chats and text files.'),
   recallTools: set('connections', 'Past chats tools', 'Chats can look up past chats', 'Gives a chat two read-only tools for past chats.'),
   recallIndex: set('data', 'Search', 'Search all past chats on this Mac', 'Reads other agents’ saved chats so they can be found.'),

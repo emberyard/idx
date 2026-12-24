@@ -5416,6 +5416,10 @@ export const SIDEBAR_COLUMN = {
     open: (title: string): string => `Open ${title}`,
     noProject: 'No project',
     listLabel: 'Chats that need you',
+    /** ticket 1889: answering another chat's request from the Next up line, without leaving the chat in front. */
+    answerHere: 'Answer',
+    answerHereLabel: (title: string): string => `Answer ${title} without leaving this chat`,
+    answerPanel: (title: string): string => `Request from ${title}`,
     reason: { approve: 'Approve', question: 'Question', plan: 'Plan', error: 'Failed', limit: 'Limit' },
   },
   /**

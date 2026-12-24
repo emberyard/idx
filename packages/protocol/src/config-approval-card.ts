@@ -283,6 +283,8 @@ export const APPROVAL_FLOW = {
     composerNote: 'Your message is sent after you answer',
     next: PHONE_NATIVE.next.title,
     nextLine: (title: string): string => `Next: ${title} needs you`,
+    /** ticket 1889: after the last waiting request elsewhere is answered: the way back to the chat the person left to answer it. */
+    backTo: (title: string): string => `Back to ${title}`,
     more: (n: number): string => `+${n} more`,
     open: PHONE_NATIVE.next.open,
     /** Row form: the line before the command when the request is an edit. */
