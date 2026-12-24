@@ -53,6 +53,7 @@ export const RESYNC_EXCEPTIONS: Readonly<Record<string, string>> = {
   'shell/UpdateProgress.tsx': SELF,
   'chat/ForkToCli.tsx': CLICK,
   'chat/NoAnswerCard.tsx': CLICK,
+  'chat/RetryButton.tsx': CLICK,
   'chat/WorktreeDialogs.tsx': CLICK,
   'chat/copySession.ts': CLICK,
   'chat/useChatActionOps.ts': CLICK,
