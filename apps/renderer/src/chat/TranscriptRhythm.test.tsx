@@ -112,7 +112,7 @@ describe('transcript rhythm (IDX-27)', () => {
     renderWithIdx(<Transcript sessionId="s1" />, chat(msgs, 'idle', [makePermission({ sessionId: 's1' })]));
     // ticket 1798: this turn's files are a chip on the answer; the card itself (no answer to carry a chip) keeps the same shape.
     expect(screen.queryByRole('region', { name: 'Changed files' })).toBeNull();
-    expect(screen.getByTestId('changed-chip')).toBeInTheDocument();
+    expect(screen.getByTestId('result-block')).toBeInTheDocument();
     const files = document.createElement('div');
     files.className = 'transcript-card';
     const perm = screen.getByRole('group', { name: 'Permission request' });

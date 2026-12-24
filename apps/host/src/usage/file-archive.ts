@@ -36,6 +36,8 @@ export interface ArchiveDeps {
   busy?: (() => boolean) | undefined;
   /** ticket 1867: true while free disk space is low: nothing new is copied. */
   lowSpace?: (() => boolean) | undefined;
+  /** ticket 1933: a pass left files uncopied because of the size limit (the windows say so once). */
+  full?: ((line: string, capBytes: number) => void) | undefined;
   list?: ((skip: ReadonlySet<string>) => Promise<ChatFile[]>) | undefined;
   sleep?: ((ms: number) => Promise<void>) | undefined;
 }
@@ -146,6 +148,8 @@ export class FileArchive {
       await this.#pause(W.pauseMs);
     }
     this.#lastAt = this.d.now();
+    const line = this.capLine();
+    if (this.#capReached && line) this.d.full?.(line, cap);
     return out;
   }
 
