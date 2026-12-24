@@ -267,6 +267,8 @@ export interface SessionServiceDeps extends HostDeps {
   readonly master?: Pick<MasterService, 'link' | 'restrictionFor'> | undefined;
   /** IDX-1608: a coordinator chat starts a new conversation by rule, handed a brief built from stored rows. Absent in tests that do not use it. */
   readonly fresh?: Pick<MasterFresh, 'turnEnded' | 'beforeSend' | 'takeBrief'> | undefined;
+  /** ticket 1967: a chat stopped working (reply, stop or failure): its pull request is read again. */
+  readonly turnOver?: ((sessionId: string) => void) | undefined;
   /**
    * Notes the app keeps, handed to every agent with no extra step. Claude gets them in the system prompt; the others get them
    * once, ahead of the first message. Absent in tests that do not use it, so a chat starts exactly as before.
@@ -7061,6 +7063,9 @@ export class SessionService {
         }
         case 'emit':
           if (before.status === status && before.lastError === session.lastError) break;
+          if (before.status !== status && (status === 'idle' || status === 'done' || status === 'error')) {
+            try { this.deps.turnOver?.(id); } catch (e) { this.deps.log(`turn over hook failed: ${(e as Error).message}`); }
+          }
           this.emit(id, {
             type: 'status', status,
             ...(status === 'error' && facts.stop !== undefined ? { stop: facts.stop } : {}),

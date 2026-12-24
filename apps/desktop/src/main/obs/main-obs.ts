@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { basename, join, relative } from 'node:path';
 import { DATA_PERMISSIONS, OBSERVABILITY } from '@idx/protocol/config';
+import { DISK_SPACE, diskParts } from '@idx/protocol/config-disk-space';
 import { ErrorStore, RotatingFile, createJsonLogger, folderUsageAsync, readTail, type JsonLog } from '@idx/protocol/log-file';
 import { isLogName } from '@idx/protocol/log-view';
 import type { LogRead } from '../../shared/bridge';
@@ -224,13 +225,13 @@ export class MainObservability {
 
   private measureDisk(): void {
     const root = this.d.dataDir;
-    const labels: Array<[string, string]> = [['Logs', 'logs'], ['Diagnostics', E.dir], ['Crash reports', OBSERVABILITY.crashes.dir], ['Chats with no project', 'sandboxes'], ['Screenshots', 'screenshots']];
     this.diskRun = (async () => {
       try {
-        const u = await folderUsageAsync(root, labels.map(([, rel]) => rel));
-        const dbBytes = ['idx.db', 'idx.db-wal', 'idx.db-shm'].reduce((n, f) => { try { return n + statSync(join(root, f)).size; } catch { return n; } }, 0);
-        const parts = [{ label: 'Database', bytes: dbBytes }, ...labels.map(([label, rel]) => ({ label, bytes: u.groups[rel] ?? 0 }))];
-        this.diskCache = { totalBytes: u.total, parts: [...parts, { label: 'Other', bytes: Math.max(0, u.total - parts.reduce((n, p) => n + p.bytes, 0)) }] };
+        // Ticket 1967: every top-level name is its own group, so each part is named the same here as in the low-disk notice.
+        const names = readdirSync(root);
+        const u = await folderUsageAsync(root, names, DISK_SPACE.maxEntries);
+        const all = diskParts(u.groups);
+        this.diskCache = { totalBytes: u.total, parts: all.parts.map((p) => ({ label: p.label.charAt(0).toUpperCase() + p.label.slice(1), bytes: p.bytes })) };
         this.diskAt = this.now();
       } catch { /* keep the last figures */ } finally { this.diskRun = null; }
     })();

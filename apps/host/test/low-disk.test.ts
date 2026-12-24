@@ -42,7 +42,7 @@ describe('ticket 1867: the low-disk check', () => {
     await disk.check();
     expect(sent.map((n) => n.level)).toEqual(['low', 'very-low']);
     expect(sent[0]!.appBytes).toBe(90e9);
-    expect(sent[0]!.parts.map((p) => p.label)).toEqual(['sandboxes', 'saved chat files', 'backups']);
+    expect(sent[0]!.parts.map((p) => p.label)).toEqual(['scratch folders', 'saved chat files', 'backups']);
     expect(measure).toHaveBeenCalledTimes(1);
     expect(disk.low()).toBe(true);
   });

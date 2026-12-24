@@ -1,4 +1,5 @@
 import { QuestionDockSlot } from '../chat/questionDock';
+import { useOpenInTerminalConfirm } from '../chat/OpenInTerminalConfirm';
 import { AgentStateLine, AllAgentsOffLine, agentLineShown, everyAgentOff } from '../chat/AgentStateLine';
 import { MASTER_CHAT } from '@idx/protocol/config-master';
 import { useMasterHere } from '../master/useMaster';
@@ -201,6 +202,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
   /** ticket 77: the chat continues in a terminal tab: one writer at a time, so the composer waits for Return to chat. */
   const handedOff = useIdx((s) => (sessionId ? s.sessions[sessionId]?.handoff !== undefined : false));
   const [returning, setReturning] = useState(false);
+  const leaveTerminal = useOpenInTerminalConfirm();
   const blocked = handedOff;
   // Length and history signature stay put while a reply streams, so the box does not re-render on every token.
   const messageCount = useIdx((s) => (sessionId ? s.messages[sessionId]?.length ?? 0 : 0));
@@ -1076,7 +1078,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
           <SquareTerminal aria-hidden className="size-icon-sm shrink-0" />
           <span className="min-w-0 flex-1"><span className="font-medium text-foreground">{CHAT_SYNC.bannerTitle}</span> · {CHAT_SYNC.bannerDetail}</span>
           <Button size="sm" variant="secondary" disabled={returning}
-            onClick={() => { setReturning(true); void actions.returnToChat(sessionId).finally(() => setReturning(false)); }}>
+            onClick={() => leaveTerminal.confirmSwitch(sessionId, () => { setReturning(true); void actions.returnToChat(sessionId).finally(() => setReturning(false)); })}>
             {CHAT_SYNC.returnLabel}
           </Button>
         </div>
@@ -1102,6 +1104,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
   return (
     <div className={cn('mx-auto w-full', coordinator ? 'pb-2' : cn('px-gutter pb-4', readingWidth))}>
       {slotChat !== null ? <SlotLines chat={slotChat} /> : null}
+      {leaveTerminal.dialog}
       <HighRiskArrivalsMemo sessionId={sessionId} />
       {blocker ? <SlotItem rank="blocker" order={blocker.order} line={blocker.line}>{blocker.node}</SlotItem> : null}
       <SpendBannerMemo profileId={accountId} sessionId={sessionId} />
