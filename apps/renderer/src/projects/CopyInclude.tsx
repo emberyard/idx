@@ -9,9 +9,11 @@ const S = WORKTREE_TASK.seed;
 export function CopyIncludeDialog({ projectId, onClose }: { projectId: string; onClose(): void }) {
   const client = useClient();
   const [text, setText] = useState('');
+  // Nothing is saved over the project's file before its list has been read.
+  const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState('');
   useEffect(() => {
-    void client.call('worktree.includeGet', { projectId }).then((r) => { setText(r.text); }, (e: unknown) => setError(e instanceof Error ? e.message : S.badPattern));
+    void client.call('worktree.includeGet', { projectId }).then((r) => { setText(r.text); setLoaded(true); }, (e: unknown) => setError(e instanceof Error ? e.message : S.badPattern));
   }, [client, projectId]);
   const save = (): void => {
     setError('');
@@ -24,7 +26,7 @@ export function CopyIncludeDialog({ projectId, onClose }: { projectId: string; o
         <Textarea value={text} rows={6} spellCheck={false} placeholder={S.includePlaceholder} aria-label={S.includeTitle} onChange={(e) => setText(e.target.value)} />
         <div className="flex justify-end gap-2">
           <Button variant="ghost" onClick={onClose}>{WORKTREE_TASK.copy.cancel}</Button>
-          <Button variant="primary" data-copy-include-save onClick={save}>{S.includeSave}</Button>
+          <Button variant="primary" data-copy-include-save disabled={!loaded} onClick={save}>{S.includeSave}</Button>
         </div>
       </div>
     </Dialog>
