@@ -34,6 +34,8 @@ import { checkChats } from '../shell/restartSheetState';
 import { isChatStopped } from '../chat/stoppedAsk';
 import { parseQuestions } from '../chat/toolSteps';
 import { clearAnswerDraft, clearQuestionDrafts } from './answerDrafts';
+import { markAnsweredHere, unmarkAnsweredHere } from './answeredHere';
+import { clearTyped, typedId } from './typedDrafts';
 import { isAdopting, nextWindowRev, seenWindowSeq, windowRevFailed } from './adoptEcho';
 import { closeTry, isTryLane } from '../compare/tryHide';
 import { loadMessages, loadSessions, loadUntilMessage, profilesPatch } from './hydrate';
@@ -2852,15 +2854,19 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       // message (the request quoted). The card's own choices stay if that fails.
       const stopped = permission !== undefined && !permissionId.startsWith('host-ask:') && isChatStopped(st, sessionId);
       if (stopped) bumpSending(sessionId, 1);
+      markAnsweredHere(permissionId);
       try {
         await client.call('session.answerPermission', { sessionId, permissionId, decision, ...extra });
         clearAnswerDraft(permissionId);
         clearQuestionDrafts(sessionId);
+        clearTyped(typedId.why(permissionId));
+        clearTyped(typedId.form(permissionId));
         if (stopped) toast({ title: STOPPED_ASK.copy.sent, description: STOPPED_ASK.copy.sentDetail, tone: 'success' });
         return true;
       } catch (e) {
         // Nothing was answered: no row may go on to say it was.
         useAnswered.getState().clear(sessionId);
+        unmarkAnsweredHere(permissionId);
         if (stopped) toast({ title: STOPPED_ASK.copy.failed, description: `${e instanceof Error ? e.message : String(e)} ${STOPPED_ASK.copy.failedDetail}`, tone: 'error' });
         else fail("Answer wasn't delivered")(e);
         return false;

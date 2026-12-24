@@ -7,6 +7,7 @@ import { preload } from '../host/preload';
 import type { Permission } from '../host/rpc';
 import { cn } from '../lib/cn';
 import { useActions } from '../store/context';
+import { loadTyped, saveTyped, typedId } from '../store/typedDrafts';
 import { Button, Check, DateTime, Input, Radio, RadioGroup, Select, Tooltip } from '../ui';
 import { buildContent, type Field, fieldError, type FieldValue, type FormValues, initialValues, parseSchema, urlParts } from './elicitationForm';
 import { CardShell, StoppedNote } from './PermissionCard';
@@ -46,7 +47,9 @@ function FormCard({ permission, active, enter }: { permission: Permission; activ
   const req = permission.elicitation!;
   const reply = useReply(permission);
   const { fields, total } = useMemo(() => parseSchema(req), [req]);
-  const [values, setValues] = useState<FormValues>(() => initialValues(fields));
+  // ticket 1971: what was typed stays until the form is answered; a password-like field is never written to disk.
+  const draftId = typedId.form(permission.id);
+  const [values, setValues] = useState<FormValues>(() => ({ ...initialValues(fields), ...loadTyped<FormValues>(draftId) }));
   const [touched, setTouched] = useState<Record<string, boolean>>({});
   const [tried, setTried] = useState(false);
   const root = useRef<HTMLFormElement>(null);
@@ -57,7 +60,11 @@ function FormCard({ permission, active, enter }: { permission: Permission; activ
     // ticket 384: and only when nothing else has focus: a form that arrives while you type in the composer must not take the keys.
     if (active && focusIsIdle()) (root.current?.querySelector<HTMLElement>('input:not([type=hidden]), select, textarea') ?? root.current?.closest<HTMLElement>('[data-permission-card]'))?.focus({ focusVisible: false });
   }, [active, permission.id]);
-  const set = (name: string, v: FieldValue) => setValues((s) => ({ ...s, [name]: v }));
+  const set = (name: string, v: FieldValue) => {
+    const next = { ...values, [name]: v };
+    setValues(next);
+    saveTyped(draftId, Object.fromEntries(Object.entries(next).filter(([n]) => fields.some((f) => f.name === n && !f.secret))));
+  };
   const submit = (e?: FormEvent) => {
     e?.preventDefault();
     if (valid) { reply('accept', buildContent(fields, values)); return; }
