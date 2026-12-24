@@ -1,4 +1,3 @@
-import type { LimitBar } from '@idx/protocol/limit-view';
 import { useEffect, useState, type ReactNode } from 'react';
 import { WAY_COPY, clockDay, relTime } from '@idx/phone-core';
 import { Keyboard, Platform, StyleSheet, View, type NativeSyntheticEvent, type NativeScrollEvent } from 'react-native';
@@ -9,7 +8,7 @@ import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
 import { PHONE_INBOX } from '@idx/protocol/config-phone-inbox';
 import type { Session } from '@idx/protocol/schemas';
-import { Button, Chevron, Loader, Meter, Press, Row, T } from './kit';
+import { Button, Chevron, Loader, Press, T } from './kit';
 import { useApp, type Place } from './store';
 import { CHROME_SCALE, HAIRLINE, HIT, RADIUS, SEMIBOLD, SPACE, TYPE, useTheme } from './theme';
 import { ProbeLayer, useOwnLayer, useProbe } from './probe';
@@ -124,19 +123,6 @@ export function Group({ children, tone, testID, raised }: { children: ReactNode;
   return <View style={[s.group, look]} testID={testID} accessibilityLabel={tone === 'needs' ? 'needs' : undefined}>{children}</View>;
 }
 
-/** Inbox usage: one quiet row at the end of the list (no box). A short meter, the words in the second ink, a chevron. At least 44 pt. */
-export function UsageGlance({ text, bar, onPress }: { text: string; bar: LimitBar; onPress: () => void }) {
-  const { c } = useTheme();
-  return (
-    <Row variant="nav" first testID="usage-glance" onPress={onPress} accessibilityLabel={text}>
-      <View style={s.glanceBody}>
-        <Meter bar={bar} width={SPACE.xxl} />
-        <T style={[TYPE.secondary, TYPE.num, s.shrink, s.grow, { color: c['ink-2'] }]} numberOfLines={1}>{text}</T>
-      </View>
-    </Row>
-  );
-}
-
 /** True while the iOS keyboard is up (the composer then drops the home-indicator padding: the keyboard covers it). */
 export function useKeyboardUp(): boolean {
   const [up, setUp] = useState(false);
@@ -227,6 +213,5 @@ export const s = StyleSheet.create({
   /** One quiet line on the page edge: a dot (or a spinner) and the words. No pill. */
   conn: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: SPACE.sm, marginTop: SPACE.xs, marginHorizontal: SPACE.lg, minHeight: SPACE.xl },
   empty: { marginHorizontal: SPACE.lg, marginVertical: SPACE.sm },
-  glanceBody: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: SPACE.md },
   pad: { padding: SPACE.lg, gap: SPACE.md },
 });

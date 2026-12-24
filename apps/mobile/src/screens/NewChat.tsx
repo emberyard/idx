@@ -1,5 +1,4 @@
 import { useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { newClientId } from '@idx/protocol/client-id';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { accountFor, bypassAskNeeded, bypassFlag, firstSend, firstSendKey, has, rememberBypass, rpcReason, type Connection, type FirstSendMade } from '@idx/phone-core';
@@ -11,7 +10,7 @@ import { CHROME_SCALE, HIT, MEDIUM, SPACE, TYPE, useTheme } from '../theme';
 import { RpcNote } from '../chat/RpcNote';
 import { ConnectionLine, Screen, s, useKeyboardHeight } from '../ui';
 import { newChatPrefs, rememberNewChat } from '../newChatPrefs';
-import { setDraft, useDraft } from '../drafts';
+import { useDraft } from '../drafts';
 import { sendMessage } from '../sender';
 import { PHONE_CONNECTION } from '@idx/protocol/config-phone-connection';
 import { Icon, MenuSheet, NavBar, Press, T, TextButton, type IconName, type MenuItem } from '../kit';
@@ -134,19 +133,15 @@ export function NewChatScreen({ conn, projectId: initialProject, autoFocus }: { 
         const scratch = await conn.call('project.createSandbox', {});
         return conn.call('session.create', { projectId: scratch.id, ...opts });
       };
-      // Ticket 1899: words alone go to the app's sender, so the chat opens at once with the bubble. Pictures go up first, from here.
-      const words = held.items.length === 0;
+      // Ticket 1899: the first message goes to the app's sender, so the chat opens at once with the bubble. The sender keeps a copy of
+      // each picture and puts it on the Mac itself.
       const session = await firstSend({
         made: made.current, key: firstSendKey([pid, agent, account?.id, model, startMode]), create,
         onMade: (m) => { made.current = m; upsertSession(m.session); },
         send: async (s) => {
-          if (words) {
-            // Not taken (the queue is full): the text waits in that chat's own message box.
-            if (!sendMessage(s.id, { text: text.trim() }).ok) setDraft(s.id, text);
-            return undefined;
-          }
-          const ids = await held.upload((m, p) => conn.call(m, { ...p, deviceId: 'self' }), s.id);
-          return conn.call('session.send', { id: s.id, input: { text: text.trim(), clientId: newClientId(), ...(ids.length > 0 ? { attachments: ids } : {}) } });
+          const r = sendMessage(s.id, { text: text.trim(), pictures: held.items.filter((i) => i.status === 'ready').map((i) => ({ uri: i.uri })) });
+          // Not taken: the words stay here with the reason, and the next Start goes into the same chat.
+          if (!r.ok) throw new Error(r.message);
         },
       });
       made.current = null;

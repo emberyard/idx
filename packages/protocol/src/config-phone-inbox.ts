@@ -4,7 +4,7 @@
  */
 export const PHONE_INBOX = {
   /** From this text size up, a row's title and quiet line may take a second line instead of being cut. */
-  stackScale: 1.3,
+  stackScale: 1.2,
   /** A command on a list row is one line; a longer one is read whole (Review) before it can be allowed. */
   commandLines: 1,
   /** The one clock the working rows share. */
