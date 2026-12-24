@@ -808,7 +808,7 @@ export class SessionService {
           ...(patch.labels === undefined ? {} : { labels: Object.keys(patch.labels).length > 0 ? patch.labels : undefined }),
           ...(patch.title === undefined ? {} : { title: patch.title }),
         });
-        this.emit(id, { type: 'session', session });
+        this.emit(id, { type: 'session', session: this.withTurnStart(session) });
       },
       branch: deps.labelBranch,
       log: deps.log,
@@ -823,7 +823,7 @@ export class SessionService {
       messagesSince: (id, after) => this.store.messagesSince(id, after),
       save: (id, smart) => {
         const session = this.store.updateSession(id, { smart });
-        this.emit(id, { type: 'session', session });
+        this.emit(id, { type: 'session', session: this.withTurnStart(session) });
         return session;
       },
       index: (id, text, ts) => this.store.search.indexSmart(id, text, ts),
@@ -849,7 +849,7 @@ export class SessionService {
       now: () => deps.now(),
       log: deps.log,
       settings: () => deps.settings?.get() ?? {},
-      emitSession: (session) => { this.emit(session.id, { type: 'session', session }); },
+      emitSession: (session) => { this.emit(session.id, { type: 'session', session: this.withTurnStart(session) }); },
       emitMessage: (sessionId, message) => { this.emit(sessionId, { type: 'message', message }); },
       send: async (sessionId, text) => {
         // Ticket 1382: the note goes ahead of what was queued before the restart (those wait for the reply to the note).
@@ -943,7 +943,7 @@ export class SessionService {
     return this.withTurnStart(s);
   }
 
-  /** IDX-1163: the running turn's start (kept in memory, so a restart never shows a stale one) on a working chat. */
+  /** IDX-1163: the running turn's start (kept in memory, so a restart never shows a stale one) on a working chat. Every chat sent out goes through here: one without it takes the step and the time off the row that shows it. */
   private withTurnStart(s: Session): Session {
     // Ticket 1750: a named stop rides on the session while it is in error (memory only; a restart leaves the plain error card).
     const { stop: named, since: at, step: activity } = this.facts(s.id);
@@ -5102,7 +5102,8 @@ export class SessionService {
 
   /** The newest tool step of a running turn, in words, so a phone's Working row can say what is happening. Sent to phones as the chat's own update, only when the step changed. */
   private noteStep(sessionId: string, m: DriverMessage): void {
-    if (m.partial || m.queued || m.role !== 'assistant' || this.facts(sessionId).since === undefined) return;
+    // A step that runs is still `partial` (the agent closes the message when the step's result is there): waiting for the whole one said the last step, never this one.
+    if (m.queued || m.role !== 'assistant' || this.facts(sessionId).since === undefined) return;
     const use = [...m.parts].reverse().find((p) => p.type === 'tool_use');
     if (!use || use.type !== 'tool_use') return;
     const step = stepTitleNow(use.name, use.input);

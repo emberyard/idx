@@ -63,11 +63,11 @@ export function SettingsScreen({ conn, origin }: { conn: Connection; origin: str
   const alertNote = alertError ? NS.alertsSaveFailed : alerts && !alerts.subscribed ? NS.alertsNotHereNote : alerts?.subscribed ? S.alertsFootnote : state === 'online' ? '' : NS.alertsOffline;
   const status = state === 'online' ? S.online : state === 'connecting' ? S.connecting : state === 'unpaired' ? S.notPaired : S.offline;
   const tone = state === 'online' ? 'ok' : state === 'connecting' ? 'wait' : 'bad';
-  // ticket 1904: one bar per account, the window that runs out first; the page behind it has every window.
+  // ticket 1904: one bar per account that reports a figure, the window that runs out first; the page behind it has every account and window.
   const usage = useApp((x) => x.usage);
   const accountUsage = useApp((x) => x.accountUsage);
   const profiles = useApp((x) => x.profiles);
-  const accounts = useMemo(() => usageView(usage, Date.now(), { profiles, usage: accountUsage }), [usage, accountUsage, profiles]);
+  const accounts = useMemo(() => usageView(usage, Date.now(), { profiles, usage: accountUsage }).filter((a) => a.windows.some((w) => w.percent !== null)), [usage, accountUsage, profiles]);
   const remove = () => {
     Alert.alert(S.removeMac, NS.forgetConfirm, [
       { text: C.keep, style: 'cancel' },
@@ -138,24 +138,15 @@ const TIGHT: Readonly<Record<UsageWindowView['state'], number>> = { limited: 0, 
 /** An account and its limit that runs out first, as one bar. A tap opens all of them. */
 function LimitOf({ account, first }: { account: UsageAccountView; first: boolean }) {
   const { c } = useTheme();
-  const w = [...account.windows].sort((a, b) => TIGHT[a.state] - TIGHT[b.state] || (b.percent ?? 0) - (a.percent ?? 0))[0];
-  const quiet = account.provider === 'claude' ? PHONE_USAGE.copy.unknown : PHONE_USAGE.copy.notReported;
+  const w = account.windows.filter((x) => x.percent !== null).sort((a, b) => TIGHT[a.state] - TIGHT[b.state] || (b.percent ?? 0) - (a.percent ?? 0))[0];
+  if (!w) return null;
   return (
-    <Row variant="nav" first={first} onPress={openUsage} testID={first ? 'settings-usage' : `settings-usage-${account.label}`} accessibilityLabel={[account.label, w ? `${w.label}, ${limitWords(w.bar)}` : quiet].join(', ')}>
-      {w && w.percent !== null ? (
-        <>
-          <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: SPACE.md }}>
-            <T style={[TYPE.rowTitle, { flex: 1, color: c['foreground-strong'] }]} numberOfLines={1} cutOk>{account.label}</T>
-            <T style={[TYPE.secondary, TYPE.num, { color: limitTone(c, w.bar.state).text }]}>{w.bar.short}</T>
-          </View>
-          <Meter bar={w.bar} />
-        </>
-      ) : (
-        <>
-          <T style={[TYPE.rowTitle, { color: c['foreground-strong'] }]} numberOfLines={1}>{account.label}</T>
-          <T style={[TYPE.secondary, { color: c['ink-2'] }]}>{quiet}</T>
-        </>
-      )}
+    <Row variant="nav" first={first} onPress={openUsage} testID={first ? 'settings-usage' : `settings-usage-${account.label}`} accessibilityLabel={`${account.label}, ${w.label}, ${limitWords(w.bar)}`}>
+      <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: SPACE.md }}>
+        <T style={[TYPE.rowTitle, { flex: 1, color: c['foreground-strong'] }]} numberOfLines={1} cutOk>{account.label}</T>
+        <T style={[TYPE.secondary, TYPE.num, { color: limitTone(c, w.bar.state).text }]}>{w.bar.short}</T>
+      </View>
+      <Meter bar={w.bar} />
     </Row>
   );
 }

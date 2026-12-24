@@ -1,5 +1,6 @@
 import type { LimitBar } from '@idx/protocol/limit-view';
 import { memo, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { create } from 'zustand';
 import { Animated, LayoutAnimation, PanResponder, RefreshControl, SectionList, StyleSheet, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import { allowStep, APPROVAL_TEST_IDS, chatLimitGauge, commandClippedOnCard, commandCutByLayout, dayOf, denyNoteMessage, elapsedText, INBOX_COMMAND_CHARS, INBOX_COMMAND_LINES, lowRiskBatch, needsSwipeLeft, phoneShip, questionsOf, requestDetail, riskKind, safeBatchOf as coreSafeBatchOf, swipeApprovable, swipeDecision, type Connection } from '@idx/phone-core';
@@ -162,6 +163,16 @@ export function safeBatchOf(sessionIds: readonly string[], waiting: Readonly<Rec
   return lowRiskBatch(coreSafeBatchOf(sessionIds, waiting).map((x) => ({ requestId: x.requestId, sessionId: x.sessionId, risk: 'low' as const })));
 }
 
+/** Requests whose own row offers Allow behind Undo now, so their whole command is on the screen. "Allow all safe" takes only these: never one he could not read there. */
+const useOneTap = create<{ ids: Readonly<Record<string, true>> }>(() => ({ ids: {} }));
+function useOffersAllow(requestId: string | undefined): void {
+  useEffect(() => {
+    if (!requestId) return undefined;
+    useOneTap.setState((x) => ({ ids: { ...x.ids, [requestId]: true } }));
+    return () => useOneTap.setState((x) => { const { [requestId]: _gone, ...ids } = x.ids; return { ids }; });
+  }, [requestId]);
+}
+
 /** What the rows can do. One object per connection, so a row is only drawn again when its own chat changed. */
 interface Acts {
   conn: Connection | undefined;
@@ -196,17 +207,18 @@ const NeedRow = memo(function NeedRow({ id, kind, since, summary, why, place, on
   const session = useApp((x) => x.sessions[id]);
   const p = useApp((x) => x.waiting[id]);
   const [measured, setMeasured] = useState<{ text: string; lines: number } | null>(null);
-  if (!session) return null;
   const error = kind === 'error';
   const risk = error ? null : riskKind(p);
+  const command = !error && p && risk !== 'question' && risk !== 'plan' ? requestDetail(p.input) ?? p.description ?? null : null;
+  const step = error ? null : rowAllow(p, command === null ? undefined : measured?.text === command ? measured.lines : null);
+  useOffersAllow(step === 'undo' ? p?.id : undefined);
+  if (!session) return null;
   const title = session.title || GLOSSARY.newChat;
   // Review K-12: an open approval or question is the action; Continue is not offered then.
   const restart = why === 'restart' && !p ? session.restartInterrupt : undefined;
   const question = risk === 'question' && p ? (p.elicitation ? ND.form : questionsOf(p.input)[0]?.question ?? ND.question) : null;
   const what = restart ? (restart.held ? RESTART_RESUME.copy.held[restart.held] : RESTART_RESUME.copy.row)
     : error ? summary ?? PHONE_WORDS.state.failed : question ?? (risk === 'plan' ? ND.plan : p ? cardTitle(p) : summary ?? A.waiting);
-  const command = !error && p && !question && risk !== 'plan' ? requestDetail(p.input) ?? p.description ?? null : null;
-  const step = error ? null : rowAllow(p, command === null ? undefined : measured?.text === command ? measured.lines : null);
   const allow = step === 'undo' || step === 'send';
   // A message that did not leave has nothing to answer: the chat itself says what to do.
   const answers = why !== 'send';
@@ -307,7 +319,8 @@ const EarlierRow = memo(function EarlierRow({ id, place, act }: { id: string; pl
 /** "Allow all safe (n)": only requests on rows he can see, never one behind "n more". One request has its own button. */
 function AllowAll({ ids, online }: { ids: readonly string[]; online: boolean }) {
   const waiting = useApp((x) => x.waiting);
-  const batch = safeBatchOf(ids, waiting);
+  const oneTap = useOneTap((x) => x.ids);
+  const batch = safeBatchOf(ids, waiting).filter((x) => oneTap[x.requestId]);
   if (batch.length < 2) return null;
   return <TextButton align="flex-end" label={ALLOW_ALL_SAFE.copy.button(batch.length)} disabled={!online} onPress={() => { pendingAllows.pressAllowAll(batch); }} testID={APPROVAL_TEST_IDS.allowAll} />;
 }
@@ -404,7 +417,7 @@ export function WorkScreen({ conn, native, projectId }: { conn?: Connection; /**
         sendAnswer(conn, { sessionId: id, permissionId: p.id, decision: 'allow' }, (now) => swipeApprovable(now) && asked(now) === asked(p));
       },
       // Nothing is sent until the Undo time is up. An Allow of the same request still counting down is taken back.
-      deny: (id, p) => { pendingAllows.undo(p.id); arm(V.undoDeny, () => answer(id, p.id), p.id); },
+      deny: (id, p) => { pendingAllows.undo(p.id); arm(V.undoDeny, () => answer(id, p.id), { key: p.id, chatId: id }); },
       denyNote: (id, p) => { setDenyText(''); setDenyNote({ id, permissionId: p.id }); },
       // Ticket 1382: Continue on a chat a restart cut off (the Mac sends its one restart note; nothing is answered for you).
       carryOn: (id) => {
