@@ -17,9 +17,10 @@ export class RecordHider {
   private readonly held = new Map<string, readonly string[]>();
   constructor(private readonly max = 500) {}
 
-  parts(list: Message['parts']): Message['parts'] {
+  /** A driver's parts and a stored message's differ only in optional fields; the same list comes back when nothing changed. */
+  parts<P extends { type: Part['type'] }>(list: P[]): P[] {
     let changed = false;
-    const next = list.map((p) => { const q = this.part(p); if (q !== p) changed = true; return q; });
+    const next = list.map((p) => { const q = this.part(p as unknown as Part) as unknown as P; if (q !== p) changed = true; return q; });
     return changed ? next : list;
   }
 

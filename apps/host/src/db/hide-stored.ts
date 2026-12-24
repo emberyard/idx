@@ -175,7 +175,8 @@ export class HideStored {
       const next = row ? t.clean(row, hider) : null;
       if (next === null) return false; // gone, or hidden meanwhile
       const cols = Object.keys(next);
-      this.stmt(`UPDATE ${t.name} SET ${cols.map((c) => `${c} = ?`).join(', ')} WHERE rowid = ?`).run(...cols.map((c) => next[c]), rid);
+      const values: unknown[] = [...cols.map((c) => next[c]), rid];
+      this.stmt(`UPDATE ${t.name} SET ${cols.map((c) => `${c} = ?`).join(', ')} WHERE rowid = ?`).run(...values);
       this.hidden += 1;
       return false;
     }, true);
