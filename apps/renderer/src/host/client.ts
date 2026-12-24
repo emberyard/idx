@@ -10,6 +10,10 @@ import { createRpcClient, RpcErrorCode, type RpcClient, type WebSocketLike } fro
 export const isConnectionClosed = (e: unknown): boolean =>
   typeof e === 'object' && e !== null && (e as { code?: unknown }).code === RpcErrorCode.Closed;
 
+/** ticket 1915: no answer in time. The request may well have arrived. */
+export const isTimedOut = (e: unknown): boolean =>
+  typeof e === 'object' && e !== null && (e as { code?: unknown }).code === RpcErrorCode.Timeout;
+
 /** ticket 1899: ... and the request never left this window, so asking again cannot do it twice. */
 export const isUnsent = (e: unknown): boolean => isConnectionClosed(e) && (e as { data?: { unsent?: unknown } | null }).data?.unsent === true;
 

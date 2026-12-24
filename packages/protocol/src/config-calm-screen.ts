@@ -12,6 +12,16 @@ export const CALM_SCREEN = {
   packageManagers: ['pnpm', 'npm', 'yarn'],
   /** The days after it is first seen during which Settings ▸ Chats and ⌘K offer the old screen in one click. */
   wayBackDays: 7,
+  /** ticket 1917: what counts as a finished turn's answer, so a report is never folded away behind a last step and a short line. */
+  answer: {
+    /** A tool that only keeps the agent's own books: words before it are still the answer. */
+    bookkeepingTools: ['TodoWrite', 'write_todos', 'TaskCreate', 'TaskUpdate', 'TaskList', 'TaskGet', 'SendUserFile'] as readonly string[],
+    /** A write to the agent's own memory folder is bookkeeping too. */
+    memoryPath: /\/\.claude\/(projects\/[^/]+\/)?memory\//,
+    /** Characters: closing words this short do not replace a report at least this long. */
+    closingMaxChars: 240,
+    reportMinChars: 600,
+  },
   card: {
     /** px: the card, and the chat column width from which it stands beside the chat (narrower: one line). */
     width: 280,

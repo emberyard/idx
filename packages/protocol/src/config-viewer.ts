@@ -50,6 +50,8 @@ export const VIEWER = {
     ask: 'Ask',
     askHelp: 'Put this file in the message box and write what to change. Nothing is sent.',
     askSelection: 'Ask about this',
+    askInTerminal: 'This chat is in the terminal. Switch to Chat to ask from here.',
+    askInAntigravity: 'Antigravity runs in its own terminal. Type your note there.',
     point: 'Point at a part', pointHelp: 'Mark a part to ask about. Nothing is sent.',
     pointOff: 'Stop pointing',
     pointPicture: 'Drag over the part you mean. Esc stops.',
