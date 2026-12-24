@@ -1,6 +1,6 @@
 import { CALM_SCREEN } from '@idx/protocol/config-calm-screen';
 import { ChevronDown, Files, FileText, GitBranch, Image as ImageIcon, NotebookPen, Server, Square } from 'lucide-react';
-import { memo, type ReactNode, useMemo, useState } from 'react';
+import { memo, type ReactNode, useEffect, useMemo, useState } from 'react';
 import { useChatRoster } from '../agentruns/useRoster';
 import { showAgentRun, showAllAgents } from '../agentruns/agentsMemory';
 import { isActive } from '../agentruns/roster';
@@ -154,6 +154,13 @@ export function FactsCard({ sessionId, beside }: { sessionId: string; beside: bo
   const actions = useActions();
   const client = useClient();
   const store = useIdxStore();
+  // ticket 1903: the rows that read the whole chat come once the chat itself is on screen, so opening a chat never waits for them (the card is keyed by chat).
+  const [settled, setSettled] = useState(false);
+  useEffect(() => {
+    if (typeof requestIdleCallback !== 'function') { setSettled(true); return undefined; }
+    const id = requestIdleCallback(() => setSettled(true), { timeout: P.settleMs });
+    return () => cancelIdleCallback(id);
+  }, []);
   // Folded state per way of standing: the card starts open beside the chat and closed as a line.
   const [open, setOpen] = useState<{ beside: boolean; line: boolean }>({ beside: true, line: false });
   const shown = beside ? open.beside : open.line;
@@ -193,8 +200,7 @@ export function FactsCard({ sessionId, beside }: { sessionId: string; beside: bo
           </div>
         ) : null}
       </Part>
-      <VerdictRows sessionId={sessionId} />
-      <MadeRows sessionId={sessionId} workers={workers} />
+      {settled ? <><VerdictRows sessionId={sessionId} /><MadeRows sessionId={sessionId} workers={workers} /></> : null}
       {rows.length > 0 ? (
         <Part>
           <div className={cn(line, 'text-muted-foreground')}>{C.running}</div>
