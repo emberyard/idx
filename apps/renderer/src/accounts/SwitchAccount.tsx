@@ -42,6 +42,7 @@ export function useSwitchFlow(sessionId: string | null): { ask(to: Profile): voi
   // ticket 1652: a Claude terminal chat does not switch while its turn runs or it waits on the person (the host refuses it too).
   const waiting = useIdx((s) => (sessionId ? isChatWaiting(s, sessionId) : false));
   const busyInTerminal = session?.handoff !== undefined && session.kind === 'claude' && (session.status === 'working' || waiting);
+  const stopsTurn = session !== undefined && session.handoff === undefined && (session.status === 'working' || waiting);
   const contextLine = warning ? switchContextLine(used, targetWindow, warning.label) : null;
   const proceed = (p: Profile) => {
     if (!session || !sessionId) return;
@@ -54,7 +55,7 @@ export function useSwitchFlow(sessionId: string | null): { ask(to: Profile): voi
         <Dialog open onOpenChange={(o) => { if (!o) setWarning(null); }} title={CAPABILITY_COPY.switch.title(from.label, warning.label)}>
           <div className="flex flex-col gap-3 p-4">
             <ul data-testid="switch-warning" className="flex list-disc flex-col gap-1 pl-4 text-sm">
-              {[...switchLines(from, warning, used), ...(contextLine ? [contextLine] : []), ...(busyInTerminal ? [CHAT_TERMINAL.accountSwitch.busy] : [])].map((l) => <li key={l}>{l}</li>)}
+              {[...switchLines(from, warning, used), ...(contextLine ? [contextLine] : []), ...(busyInTerminal ? [CHAT_TERMINAL.accountSwitch.busy] : []), ...(stopsTurn ? [CAPABILITY_COPY.switch.stopsTurn] : [])].map((l) => <li key={l}>{l}</li>)}
             </ul>
             <div className="flex justify-end gap-2">
               <Button variant="secondary" onClick={() => setWarning(null)}>{CAPABILITY_COPY.switch.cancel}</Button>

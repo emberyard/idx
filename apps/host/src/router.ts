@@ -57,7 +57,7 @@ import type { LabsService } from './labs/labs-service.js';
 import type { HealthService } from './health/health-service.js';
 import type { ChatTimeline, ContextReviewParams, ContextReviewResult } from '@idx/protocol/schemas';
 import type { ContextLedger } from './context/context-ledger.js';
-import { previewHandoverPack, runHandover } from './context/handover.js';
+import { linkContinued, previewHandoverPack, runHandover } from './context/handover.js';
 import type { ContextChanges } from './context/context-changes.js';
 import type { ContextIntelService } from './sync/context-intel-service.js';
 import type { FrecencyService } from './frecency/frecency-service.js';
@@ -177,6 +177,8 @@ export interface HostServices {
   chatAgents?: ChatAgentsService | undefined;
   /** Ticket 800, IDX-897: one Continue at a limit reset, kept in the host database. */
   resumeAt?: ResumeAtReset | undefined;
+  /** The person's own account switch: a chat that stood at a limit goes on there. Absent = a plain switch. */
+  moveAccount?: ((id: string, profileId: string, meteredConsent?: boolean) => ReturnType<SessionService['setAccount']>) | undefined;
   /** IDX-1113: the update centre's agent rows (real app only). */
   agentUpdates?: AgentUpdatesService | undefined;
   /** Agents added by command. Absent in a host that was wired before this existed. */
@@ -307,11 +309,12 @@ export function registerCoreHandlers(
   // IDX-460 A3: Fork to another CLI. The transcript path comes from the recap (only the session service knows the account's folder).
   server.handle('context.pack', async (p) => {
     const r = await s.sessions.recap(p.chatId);
+    const state = await s.sessions.fileState(p.chatId);
     const toProfileId = p.toProfileId;
-    if (toProfileId) return known(() => previewHandoverPack({ sessions: s.sessions, ledger: memory() }, p.chatId, toProfileId, r.transcriptPath));
-    return known(() => memory().pack(p.chatId, r.transcriptPath, r.files.paths, p.before));
+    if (toProfileId) return known(() => previewHandoverPack({ sessions: s.sessions, ledger: memory() }, p.chatId, toProfileId, r.transcriptPath, state));
+    return known(() => memory().pack(p.chatId, r.transcriptPath, r.files.paths, p.before, state));
   });
-  server.handle('context.linkFork', (p) => { known(() => memory().linkFork(p.parentId, p.childId)); return ok; });
+  server.handle('context.linkFork', (p) => { known(() => linkContinued({ sessions: s.sessions, ledger: memory(), resume: s.resumeAt }, p.parentId, p.childId)); return ok; });
   server.handle('context.forks', (p) => memory().forks(p.chatId));
   server.handle('context.layers', (p) => {
     if (!s.contextIntel) throw new RpcError(RpcErrorCode.Conflict, 'Context layers is not available');
@@ -607,7 +610,7 @@ export function registerCoreHandlers(
     if (!s.accounts) throw new Error('Account checks are not available in this host');
     return s.accounts.checkGateway(p);
   });
-  server.handle('session.setAccount', (p) => s.sessions.setAccount(p.id, p.profileId, p.meteredConsent));
+  server.handle('session.setAccount', (p) => (s.moveAccount ?? s.sessions.setAccount.bind(s.sessions))(p.id, p.profileId, p.meteredConsent));
   server.handle('secrets.status', () => s.secrets.status());
   server.handle('secrets.provide', (p) => {
     s.secrets.authorize(p.providerToken);
@@ -799,9 +802,9 @@ export function registerCoreHandlers(
     return ok;
   });
   server.handle('passingRetry.list', () => s.sessions.passing.list());
-  server.handle('passingRetry.cancel', (p) => { s.sessions.passing.cancel(p.sessionId); return ok; });
+  server.handle('passingRetry.cancel', (p) => { s.sessions.passing.drop(p.sessionId); return ok; });
   server.handle('session.interrupt', async (p) => {
-    await s.sessions.interrupt(p.id, p.redirect === true);
+    await s.sessions.interrupt(p.id, p.redirect === true, p.everything !== true);
     return ok;
   });
   server.handle('session.returnToChat', (p) => s.sessions.returnToChat(p.id));
@@ -862,7 +865,7 @@ export function registerCoreHandlers(
   server.handle('session.models', (p) => s.sessions.models(p.sessionId, p.profileId));
   // Per-turn diffs from host snapshots; a turn without them is NotFound (the UI hides "Open diff").
   server.handle('session.diff', (p) => s.sessions.diff(p.sessionId, p.messageId));
-  server.handle('session.revert', (p) => s.sessions.revert(p.sessionId, p.messageId, p.path, p.hunk, { scope: p.scope, hunkHash: p.hunkHash }));
+  server.handle('session.revert', (p) => s.sessions.revert(p.sessionId, p.messageId, p.path, p.hunk, { scope: p.scope, hunkHash: p.hunkHash, nowHash: p.nowHash }));
   // IDX-1166 (wave 5 lane B): review of what the agent changed.
   server.handle('session.revertUndo', (p) => s.sessions.review.revertUndo(p));
   server.handle('session.changes', (p) => s.sessions.review.changes(p));
@@ -924,9 +927,10 @@ export function registerCoreHandlers(
 
   server.handle('attention.list', () => s.attention.list());
   server.handle('attention.markUnread', (p) => { s.markUnread?.(p.sessionId); return ok; });
+  server.handle('attention.seen', (p) => { s.attention.seen(p.sessionId); return ok; });
   server.handle('attention.dismiss', (p) => {
     s.attention.dismiss(p.sessionId);
-    s.sessions.passing.cancel(p.sessionId); // IDX-1899: the person dealt with the error
+    s.sessions.dismissed(p.sessionId);
     return ok;
   });
 

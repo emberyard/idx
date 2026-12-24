@@ -1,14 +1,13 @@
-import { act, screen, waitFor, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { ACCOUNTS } from '#config';
 import type { AccountUsage, Profile } from '../host/rpc';
 import { SettingsView } from '../settings/SettingsView';
 import { createFakeHost } from '../test/fakeHost';
-import { makeMessage, makeProfile, makeSession } from '../test/fixtures';
+import { makeProfile } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
-import { resetUsageAnnouncements, useAccountMeta } from './meta';
+import { useAccountMeta } from './meta';
 import { useSignIn } from './signin';
-import { UsageWarning } from './UsageWarning';
 
 const FUTURE = Date.now() + 3 * 3_600_000;
 const usage = (id: string, five: number, week: number): AccountUsage => ({
@@ -116,38 +115,6 @@ describe('ticket 198: accounts with no plan limit say why in one line', () => {
   });
 });
 
-describe('ticket 78: the calm usage warning near the composer', () => {
-  it('appears when a window first crosses 80% while the chat is open, with the reset time, and not below', () => {
-    resetUsageAnnouncements();
-    const s = makeSession({ id: 's1', profileId: 'personal' });
-    const profiles = [makeProfile({ id: 'personal', label: 'Personal', kind: 'claude-default' })];
-    useAccountMeta.setState({ usage: { personal: usage('personal', 79, 50) } });
-    renderWithIdx(<UsageWarning profileId="personal" sessionId="s1" />, { state: { sessions: { s1: s }, profiles } });
-    expect(screen.queryByTestId('usage-warning')).toBeNull();
-    act(() => useAccountMeta.setState({ usage: { personal: usage('personal', 84, 50) } }));
-    // Spend alerts left Labs and stay on, so a window that runs out before its reset uses the pace line.
-    expect(screen.getByTestId('usage-warning')).toHaveTextContent(/Personal: 5-hour 16% left\. At this pace it runs out ~.+?, before the .+ reset\./);
-    // ticket 81: the weekly window reads as a plain phrase. A further rise does not invent a second line.
-    act(() => useAccountMeta.setState({ usage: { personal: usage('personal', 10, 90) } }));
-    expect(screen.getAllByTestId('usage-warning')).toHaveLength(1);
-    expect(screen.getByTestId('usage-warning')).toHaveTextContent(/Approaching your weekly limit/);
-  });
-
-  it('uses the account reading, not the percent frozen in an older notice (ticket 754)', () => {
-    resetUsageAnnouncements();
-    const s = makeSession({ id: 's1', profileId: 'personal' });
-    const profiles = [makeProfile({ id: 'personal', label: 'Personal', kind: 'claude-default' })];
-    const limit = makeMessage({ id: 'l1', sessionId: 's1', role: 'system', parts: [{ type: 'notice', kind: 'limit', title: 'Approaching your 5-hour limit · 86% used', limitStatus: 'allowed_warning', resetsAt: FUTURE, tone: 'warning' }] });
-    useAccountMeta.setState({ usage: { personal: usage('personal', 70, 40) } });
-    renderWithIdx(<UsageWarning profileId="personal" sessionId="s1" />, { state: { sessions: { s1: s }, profiles, messages: { s1: [limit] } } });
-    expect(screen.queryByTestId('usage-warning')).toBeNull();
-    act(() => useAccountMeta.setState({ usage: { personal: usage('personal', 96, 50) } }));
-    expect(screen.getAllByTestId('usage-warning')).toHaveLength(1);
-    expect(screen.getByTestId('usage-warning')).toHaveTextContent(/Personal: 5-hour 4% left\. At this pace it runs out/);
-    expect(screen.getByTestId('usage-warning')).not.toHaveTextContent('86%');
-    expect(screen.getByTestId('usage-warning')).not.toHaveTextContent('Personal has used');
-  });
-});
 
 describe('IDX-1688: gateway address on a Claude subscription account', () => {
   it('lives under Advanced in Edit, saves with the account, and Check says Reachable or Not reachable', async () => {

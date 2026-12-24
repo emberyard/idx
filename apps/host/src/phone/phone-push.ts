@@ -265,7 +265,12 @@ export class PhonePush {
       // IDX-1883: "finished" is not read from the unread mark: one alert per message the person sent, from `chat.finished`.
       if (item.kind !== 'done') this.alert(alertKindOf(item.kind), item.sessionId);
     }
-    for (const id of [...this.attention.keys()]) if (!seen.has(id)) this.attention.delete(id);
+    for (const id of [...this.attention.keys()]) {
+      if (seen.has(id)) continue;
+      this.attention.delete(id);
+      // ticket 1921: the last request was dealt with: the next one is never swallowed by its cooldown.
+      for (const kind of ['approval', 'failed'] as const) this.lastSent.delete(`${id}:${kind}`);
+    }
   }
 
   /** IDX-747 P6: a `limit` notice with a rejected status is a chat that hit a usage limit (the alert never carries the CLI's words). */

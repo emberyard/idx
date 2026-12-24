@@ -116,6 +116,8 @@ export interface RendererLayout {
   drawerTerminals?: Record<string, string>;
   /** Polish A: the window has no tabs (it is on Home) but is open: restore it after ⌘Q. */
   emptyHome?: true;
+  /** ticket 1921: something other than the chat is in front (Settings, Home…): no chat is being looked at. */
+  otherView?: true;
   /** ticket 66: sidebar expansion, Quick chats section, projects home sort and filter. */
   nav?: { expanded: string[]; quickOpen: boolean; quickAll: boolean; homeSort: 'recent' | 'name' | 'status'; homeFilter: string };
   /** ticket 697: the places this window opened, for Back / Forward. */
@@ -296,7 +298,7 @@ export interface RpcMap {
   'context.pack': { params: { chatId: string; before?: string; toProfileId?: string }; result: ForkPack };
   /** Continue this chat in another agent. Resumes that agent's own session when it can, and returns the pack and pictures for the next message. */
   'session.handover': {
-    params: { fromChatId: string; profileId: string; kind: 'claude' | 'codex' | 'gemini' | 'grok' | 'cursor' | 'kimi' | 'opencode' | 'dsh' | 'acp'; model?: string; permissionMode?: PermissionMode; chatOptions?: ChatOptions; asPicked?: boolean };
+    params: { fromChatId: string; profileId: string; kind: 'claude' | 'codex' | 'gemini' | 'grok' | 'cursor' | 'kimi' | 'opencode' | 'dsh' | 'acp'; model?: string; permissionMode?: PermissionMode; chatOptions?: ChatOptions; asPicked?: boolean; replaces?: boolean };
     result: { session: Session; pack: ForkPack; images: string[]; resumed: boolean; fallback: string | null };
   };
   'context.linkFork': { params: { parentId: string; childId: string }; result: { ok: true } };
@@ -506,7 +508,7 @@ export interface RpcMap {
   'session.models': { params: { profileId?: string; sessionId?: string }; result: ModelInfo[] };
   'session.diff': { params: { sessionId: string; messageId: string }; result: FileDiff[] };
   /** Revert one file of a turn (or one hunk of it, by index) to its pre-turn content. */
-  'session.revert': { params: { sessionId: string; messageId: string; path: string; hunk?: number; scope?: 'turn' | 'commit'; hunkHash?: string }; result: { path: string; reverted: 'file' | 'hunk'; undoToken?: string } };
+  'session.revert': { params: { sessionId: string; messageId: string; path: string; hunk?: number; scope?: 'turn' | 'commit'; hunkHash?: string; nowHash?: string }; result: { path: string; reverted: 'file' | 'hunk'; undoToken?: string } };
   /** ticket 1166: put back what a revert replaced (only while the file still equals what the revert wrote). */
   'session.revertUndo': { params: { sessionId: string; undoToken: string }; result: { path: string } };
   /** ticket 1166: the files of one scope of the Changes view (`unavailable` says why a scope cannot be shown). */
@@ -637,6 +639,7 @@ export interface RpcMap {
   'annotate.resolve': { params: { id: string; resolved: boolean }; result: Annotation };
   'annotate.remove': { params: { id: string }; result: { ok: true } };
   'attention.dismiss': { params: { sessionId: string }; result: void };
+  'attention.seen': { params: { sessionId: string }; result: void };
   'attention.markUnread': { params: { sessionId: string }; result: void };
   'window.list': { params: Empty; result: Window[] };
   /** ticket 7: popped-out views (none = every view is at home in its project window). */

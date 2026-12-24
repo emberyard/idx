@@ -153,7 +153,7 @@ describe('D: Switch agent offers another account of the same agent first', () =>
   });
 
   it('the Run without asking note says what to press, and keeps the rule', () => {
-    expect(LIMIT_CONTINUE_COPY.unattended).toBe('It will not switch account by itself in Run without asking. Pick another account or agent in the message box to continue.');
+    expect(LIMIT_CONTINUE_COPY.unattended).toBe('It will not switch account or agent by itself in Run without asking or Auto.');
     expect(LIMIT_CONTINUE_COPY.cardTitle('Claude', 'Personal', undefined, true)).toBe('Claude Personal hit its limit · reset time not reported');
     expect(LIMIT_CONTINUE_COPY.cardTitle('Claude', 'Personal', '3:30pm', true)).toBe('Claude Personal hit its limit · resets 3:30pm');
   });

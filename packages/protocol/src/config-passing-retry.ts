@@ -1,6 +1,9 @@
 /*
  * IDX-1899: the waits and words for carrying on after a passing error (the rules are in passing-retry.ts). A leaf file: imports nothing.
  */
+/** The agent's own process ended. Only a turn that was running is carried on. */
+export const AGENT_EXIT = /(process exited|stopped) unexpectedly|\b(acp|agent) exited \(/i;
+
 export const PASSING_RETRY = {
   /** ticket 1915: where the waits under way are kept, so a restart does not forget a promised carry-on. */
   ledgerKey: 'passingRetry.waits',

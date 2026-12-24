@@ -184,7 +184,7 @@ export function needsYou(s: Pick<CoreState, 'attention' | 'sessions' | 'projects
     const session = liveSession(s, item.sessionId);
     if (!session) continue;
     // The Mac also raises an error for a chat it did not carry on after a restart. That is not a failed run: Continue is its answer.
-    if (item.kind === 'error' && session.status !== 'error' && session.restartInterrupt?.held) push(session, { ...item, kind: 'done', since: session.restartInterrupt.at }, 'restart');
+    if (item.kind === 'error' && session.status !== 'error' && session.restartInterrupt?.held && !session.restartInterrupt.seen) push(session, { ...item, kind: 'done', since: session.restartInterrupt.at }, 'restart');
     else if (urgent.has(item.kind)) push(session, item, whyOf(item.kind));
     // An unread reply is marked in place on its row (and adds nothing to the badge); only failing checks on it ask for you.
     else if (item.kind === 'done' && !snoozed.has(item.sessionId) && facts?.failingChecks?.has(session.id)) push(session, item, 'checks');
@@ -205,7 +205,7 @@ export function needsYou(s: Pick<CoreState, 'attention' | 'sessions' | 'projects
   for (const session of Object.values(s.sessions)) {
     const mark = session.restartInterrupt;
     // A chat held at its usage limit is the limit flow's (it carries on at the reset and the phone shows that wait); it is not listed here.
-    if (!mark || (mark.was === 'working' && (mark.held === undefined || mark.held === 'limit')) || seen.has(session.id) || !liveSession(s, session.id)) continue;
+    if (!mark || mark.seen || (mark.was === 'working' && (mark.held === undefined || mark.held === 'limit')) || seen.has(session.id) || !liveSession(s, session.id)) continue;
     push(session, { sessionId: session.id, projectId: session.projectId, kind: 'done', since: mark.at, summary: PHONE_WEB.copy.needs.restart }, 'restart');
   }
   return orderByProjectNewest(rows.map((row) => ({
@@ -237,7 +237,7 @@ export function unreadIds(s: Pick<CoreState, 'attention' | 'sessions'> & Partial
   const snoozed = new Set((s.snoozes ?? []).map((z) => z.sessionId));
   for (const a of s.attention) {
     const x = s.sessions[a.sessionId];
-    if (a.kind === 'done' && x && !x.archived && x.kind !== 'shell' && !snoozed.has(a.sessionId)) out.add(a.sessionId);
+    if (a.kind === 'done' && !a.seen && x && !x.archived && x.kind !== 'shell' && !snoozed.has(a.sessionId)) out.add(a.sessionId);
   }
   return out;
 }
@@ -247,7 +247,7 @@ export function badgeCount(s: Pick<CoreState, 'attention' | 'sessions' | 'projec
   const snoozed = new Set((s.snoozes ?? []).map((z) => z.sessionId));
   return phoneBadgeCount(s.attention.map((a) => {
     const x = s.sessions[a.sessionId];
-    return { sessionId: a.sessionId, kind: a.kind, archived: x?.archived === true, sessionKind: x?.kind ?? 'shell', snoozed: snoozed.has(a.sessionId) };
+    return { sessionId: a.sessionId, kind: a.kind, seen: a.seen, archived: x?.archived === true, sessionKind: x?.kind ?? 'shell', snoozed: snoozed.has(a.sessionId) };
   }));
 }
 

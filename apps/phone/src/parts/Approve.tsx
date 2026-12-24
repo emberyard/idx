@@ -7,7 +7,7 @@ import { PHONE_CHAT_V2, PHONE_REMOTE } from '@idx/protocol/config';
 import { BYPASS_HELD } from '@idx/protocol/config-bypass';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
-import { answeredElsewhere, answerWord, clearAnswerUnsent, markAnsweredElsewhere, markAnswerUnsent, resetUnsent, setUnsentListener, answerUnsent, forgetRequest } from '../unsent';
+import { type Answer, answeredElsewhere, answerWord, clearAnswerUnsent, markAnsweredElsewhere, markAnswerUnsent, resetUnsent, setUnsentListener, answerUnsent, forgetRequest } from '../unsent';
 import type { Permission, PermissionDecision } from '@idx/protocol/schemas';
 import { useConn } from '../app';
 import { usePhone } from '../store';
@@ -82,10 +82,10 @@ setUnsentListener(bumpAllows);
  * One place that settles a failed answer. The Mac did not get it: keep it for Try again. The Mac already has an answer: the card
  * says so and can be dismissed. Any other refusal: the card stays and shows why.
  */
-export function settleAnswerFailure(err: unknown, requestId: string, decision: PermissionDecision): string | null {
+export function settleAnswerFailure(err: unknown, requestId: string, answer: Answer): string | null {
   const raw = err instanceof Error ? err.message : String(err);
   const kind = answerFailure(raw);
-  if (kind === 'unreached') { markAnswerUnsent(requestId, decision); return null; }
+  if (kind === 'unreached') { markAnswerUnsent(requestId, answer); return null; }
   if (kind === 'answered') { clearAnswerUnsent(requestId); markAnsweredElsewhere(requestId); return null; }
   return friendlyRpc(raw).text;
 }
@@ -99,7 +99,7 @@ async function denyFromToast(conn: ReturnType<typeof useConn>, sessionId: string
     await conn.call('session.answerPermission', { id: sessionId, permissionId: requestId, decision: 'deny' });
     clearAnswerUnsent(requestId);
   } catch (e) {
-    if (settleAnswerFailure(e, requestId, 'deny') !== null) markAnswerUnsent(requestId, 'deny');
+    if (settleAnswerFailure(e, requestId, { decision: 'deny' }) !== null) markAnswerUnsent(requestId, { decision: 'deny' });
   }
 }
 
@@ -218,7 +218,7 @@ export function PendingAllowHost() {
   const prev = useRef(state);
   useEffect(() => {
     setAllowSender((item) => {
-      void conn.call('session.answerPermission', { id: item.sessionId, permissionId: item.requestId, decision: 'allow' }).then(() => clearAnswerUnsent(item.requestId), (e: unknown) => { settleAnswerFailure(e, item.requestId, 'allow'); });
+      void conn.call('session.answerPermission', { id: item.sessionId, permissionId: item.requestId, decision: 'allow' }).then(() => clearAnswerUnsent(item.requestId), (e: unknown) => { settleAnswerFailure(e, item.requestId, { decision: 'allow' }); });
     });
   }, [conn]);
   useEffect(() => {
@@ -292,7 +292,7 @@ export function ToolActions({ p, sessionId, variant, onLater, onReview, ctx = nu
   const elsewhere = answeredElsewhere(p.id);
   useEffect(() => {
     setAllowSender((item) => {
-      void conn.call('session.answerPermission', { id: item.sessionId, permissionId: item.requestId, decision: 'allow' }).then(() => clearAnswerUnsent(item.requestId), (e: unknown) => { settleAnswerFailure(e, item.requestId, 'allow'); });
+      void conn.call('session.answerPermission', { id: item.sessionId, permissionId: item.requestId, decision: 'allow' }).then(() => clearAnswerUnsent(item.requestId), (e: unknown) => { settleAnswerFailure(e, item.requestId, { decision: 'allow' }); });
     });
   }, [conn]);
   const risk = riskFor(p, ctx);
@@ -307,7 +307,7 @@ export function ToolActions({ p, sessionId, variant, onLater, onReview, ctx = nu
       await conn.call('session.answerPermission', { id: sessionId, permissionId: p.id, decision, ...(message ? { message } : {}) });
       clearAnswerUnsent(p.id);
     } catch (e) {
-      setError(settleAnswerFailure(e, p.id, decision));
+      setError(settleAnswerFailure(e, p.id, { decision, ...(message ? { message } : {}) }));
     } finally {
       // IDX-942: never left disabled. An answered card goes away with its permission event; if that event is lost, the buttons work again.
       setBusy(false);
@@ -339,9 +339,9 @@ export function ToolActions({ p, sessionId, variant, onLater, onReview, ctx = nu
     <>
       {elsewhere ? <AnsweredNotice sessionId={sessionId} requestId={p.id} /> : missed ? (
         <div role="alert" data-testid="answer-unsent">
-          <p className="error-text">{W.unsentFor(answerWord(missed))}</p>
+          <p className="error-text">{W.unsentFor(answerWord(missed.decision))}</p>
           <div className="actions actions-row">
-            <Button variant="primary" data-testid="answer-retry" disabled={busy || !online} onClick={() => void answer(missed)}>{W.unsentRetry}</Button>
+            <Button variant="primary" data-testid="answer-retry" disabled={busy || !online} onClick={() => void answer(missed.decision, missed.message)}>{W.unsentRetry}</Button>
             <Button variant="quiet" data-testid="answer-change" disabled={busy} onClick={() => clearAnswerUnsent(p.id)}>{W.changeAnswer}</Button>
           </div>
         </div>

@@ -5,7 +5,7 @@ import { makeMessage, makeSession } from '../test/fixtures';
 import { createFakeHost } from '../test/fakeHost';
 import { renderWithIdx } from '../test/render';
 import { BackgroundWork, useDismissedJobs } from './BackgroundWork';
-import { BackgroundList } from './BackgroundCalm';
+import { WorkTab } from '../info/WorkTab';
 import { backgroundJobs, failedJobs, jobPercent, jobTitle, runningWork, stuckVerdict } from './jobs';
 import type { TaskPart } from './timeline';
 import { tipOf } from '../test/tooltip';
@@ -21,7 +21,7 @@ const state = (tasks: TaskPart[], extra = [use('toolu_A', 'Upload the raw files'
 
 /* IDX-1552: the thread says one line (BackgroundWork); the rows live in the Details list (BackgroundList). Both are rendered, as the window does. */
 function Both() {
-  return <div data-testid="bgboth"><BackgroundWork sessionId="s1" /><BackgroundList sessionId="s1" /></div>;
+  return <div data-testid="bgboth"><BackgroundWork sessionId="s1" /><WorkTab sessionId="s1" projectId="p1" /></div>;
 }
 /** The rows are in the Details list: nothing to open. */
 async function openJobs(_user: unknown): Promise<HTMLElement> {

@@ -180,7 +180,7 @@ export interface DoneRow { result: ChatResult; session: Session; projectId: stri
 
 /** Done today: newest first, one row per chat. Failed and still-working (including a queued send) stay out, and so does a chat an older build put away or parked (until the move to Archive takes it). */
 export function doneRows(results: readonly ChatResult[], f: { sessions: Readonly<Record<string, Session>>; projects: Readonly<Record<string, Project>>; pendingArchive: Readonly<Record<string, unknown>>; attention: readonly AttentionItem[]; busy: ReadonlySet<string>; queued?: ReadonlySet<string>; away?: ReadonlySet<string> }): DoneRow[] {
-  const unread = new Set(f.attention.filter((a) => a.kind === 'done').map((a) => a.sessionId));
+  const unread = new Set(f.attention.filter((a) => a.kind === 'done' && !a.seen).map((a) => a.sessionId));
   const seen = new Set<string>();
   const out: DoneRow[] = [];
   for (const r of [...results].sort((a, b) => b.finishedAt - a.finishedAt)) {
@@ -212,7 +212,7 @@ const RANK: Readonly<Record<TicketState, number>> = { needs_you: 3, running: 2, 
 
 /** My tickets: every ticket the chats name, newest activity first; each with its chats and the loudest state among them. */
 export function ticketRows(chats: readonly Session[], f: { waiting: ReadonlySet<string>; attention: readonly AttentionItem[]; now: number }): TicketRow[] {
-  const unread = new Set(f.attention.filter((a) => a.kind === 'done').map((a) => a.sessionId));
+  const unread = new Set(f.attention.filter((a) => a.kind === 'done' && !a.seen).map((a) => a.sessionId));
   const by = new Map<string, Session[]>();
   for (const x of chats) {
     const key = x.labels?.ticket;
@@ -234,8 +234,8 @@ export function ticketRows(chats: readonly Session[], f: { waiting: ReadonlySet<
 /* ── the keyboard order across columns ──────────────────────────────────────────────────────────────────────── */
 
 /** Rows in reading order, top to bottom across the columns: Needs you, Working, Done today. J / K walk this list. */
-export function walkOrder(needs: readonly string[], working: readonly string[], done: readonly string[]): string[] {
-  return [...needs.map((id) => `n:${id}`), ...working.map((id) => `w:${id}`), ...done.map((id) => `d:${id}`)];
+export function walkOrder(needs: readonly string[], review: readonly string[], working: readonly string[], done: readonly string[]): string[] {
+  return [...needs.map((id) => `n:${id}`), ...review.map((id) => `d:${id}`), ...working.map((id) => `w:${id}`), ...done.map((id) => `d:${id}`)];
 }
 
 /**

@@ -6,7 +6,6 @@ import { renderWithIdx } from '../test/render';
 import { useToasts } from '../ui/Toast';
 import { DEFAULT_NAV } from '../store/nav';
 import { Sidebar } from './Sidebar';
-import { ProjectStrip } from '../shell/ProjectStrip';
 import { CloseProjectDialog, useCloseConfirm } from '../shell/closeProjectConfirm';
 import { stripProjectIds } from '../store/selectors';
 
@@ -24,6 +23,11 @@ const sessions = {
 };
 const state = { ...ready, projects, sessions, activeProjectId: 'p1', windowProjectIds: ['p1', 'p2'], activeSessionByProject: { p1: 'a' } };
 afterEach(() => useCloseConfirm.getState().close());
+const closeFromRow = async (user: ReturnType<typeof renderWithIdx>['user'], id: string) => {
+  const row = document.querySelector<HTMLElement>(`[data-project-row="${id}"]`)!;
+  await user.click(within(row).getByRole('button', { name: 'Project actions' }));
+  await user.click(await screen.findByRole('menuitem', { name: /^Close project/ }));
+};
 const rowsOf = () => [...document.querySelectorAll('[data-sidebar-section="other-projects"] [data-project-row]')].map((e) => e.getAttribute('data-project-row'));
 
 describe('ticket 1841: only the project you are in has the strong name', () => {
@@ -44,19 +48,9 @@ describe('ticket 415: the sidebar lists open projects only', () => {
     expect(screen.getByRole('region', { name: 'Projects' })).toBeInTheDocument();
   });
 
-  it('the strip and the sidebar show the same set in the same order, in Recent and in Manual', () => {
-    const s = { ...state, windowProjectIds: ['p2', 'p3', 'p1'], activeProjectId: null };
-    const { store } = renderWithIdx(<><ProjectStrip /><Sidebar /></>, { state: s });
-    const tabs = () => screen.getAllByRole('tab').filter((t) => t.hasAttribute('data-strip-tab')).map((t) => t.getAttribute('data-strip-tab'));
-    expect(tabs()).toEqual(rowsOf());
-    act(() => store.getState().nav.projectSort === null && store.setState({ nav: { ...store.getState().nav, projectSort: 'manual', order: { projects: ['p1', 'p3'], chats: {} } } }));
-    expect(tabs()).toEqual(rowsOf());
-    expect(tabs()[0]).toBe('p1');
-  });
-
-  it('closing a tab removes the project from the sidebar at once and shows Closed <name> with Undo (8 s); Undo puts it back in place', async () => {
-    const { user, store } = renderWithIdx(<><ProjectStrip /><Sidebar /></>, { state: { ...state, windowProjectIds: ['p1', 'p2', 'p3'] } });
-    await user.click(screen.getByRole('button', { name: 'Close website' }));
+  it('closing a project removes it from the sidebar at once and shows Closed <name> with Undo (8 s); Undo puts it back in place', async () => {
+    const { user, store } = renderWithIdx(<Sidebar />, { state: { ...state, windowProjectIds: ['p1', 'p2', 'p3'] } });
+    await closeFromRow(user, 'p2');
     expect(rowsOf()).toEqual(['p1', 'p3']);
     expect(stripProjectIds(store.getState().windowProjectIds, store.getState().projects)).toEqual(['p1', 'p3']);
     const t = useToasts.getState().items.find((i) => i.title === PROJECT_CLOSE.copy.toast('website'));
@@ -70,8 +64,8 @@ describe('ticket 415: the sidebar lists open projects only', () => {
 
   it('closing a project with a working or waiting chat asks once (listing the chats); nothing closes until confirmed, then Undo is offered', async () => {
     const busy = { ...sessions, c: { ...sessions.c, status: 'working' as const } };
-    const { user, store } = renderWithIdx(<><ProjectStrip /><Sidebar /><CloseProjectDialog /></>, { state: { ...state, sessions: busy, windowProjectIds: ['p1', 'p2'] } });
-    await user.click(screen.getByRole('button', { name: 'Close website' }));
+    const { user, store } = renderWithIdx(<><Sidebar /><CloseProjectDialog /></>, { state: { ...state, sessions: busy, windowProjectIds: ['p1', 'p2'] } });
+    await closeFromRow(user, 'p2');
     expect(store.getState().windowProjectIds).toEqual(['p1', 'p2']);
     expect(useCloseConfirm.getState().pending).toEqual({ projectId: 'p2', chats: ['Hero copy'] });
     expect(await screen.findByTestId('close-project-confirm')).toHaveTextContent('Hero copy');

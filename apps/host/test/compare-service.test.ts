@@ -357,6 +357,17 @@ describe('Try it N ways (IDX-597)', { timeout: 30_000 }, () => {
     expect(existsSync(run.lanes[1]!.worktree!)).toBe(true);
   });
 
+  it('ticket 1922: Clean up keeps a branch that holds work which was never picked', async () => {
+    const r = rig();
+    const run = await r.svc.start({ projectId: 'p1', task: 't', mode: 'code', lanes: lanes(2) });
+    await settle();
+    const lane = run.lanes[1]!;
+    writeFileSync(join(lane.worktree!, 'only-here.txt'), 'work');
+    await r.svc.discard(run.id, 2);
+    await r.svc.cleanup();
+    expect(git(r.path, 'show', `${lane.branch}:only-here.txt`).trim()).toBe('work');
+  });
+
   it('Clean up deletes a discarded branch and leaves a live copy, and ages tries past the newest dozen', async () => {
     const r = rig();
     const run = await r.svc.start({ projectId: 'p1', task: 't', mode: 'code', lanes: lanes(2) });
@@ -369,10 +380,10 @@ describe('Try it N ways (IDX-597)', { timeout: 30_000 }, () => {
     expect(git(r.path, 'branch', '--list', drop!.branch!).trim()).toBe('');
     expect(git(r.path, 'branch', '--list', keep!.branch!).trim()).not.toBe('');
     expect(existsSync(keep!.worktree!)).toBe(true);
+    // ticket 1922: a branch with no lane row here is not ours to delete (the other install may have made it).
     git(r.path, 'branch', 'idx/try-orphan-1');
-    const again = await r.svc.cleanup();
-    expect(again.branches).toBeGreaterThan(0);
-    expect(git(r.path, 'branch', '--list', 'idx/try-orphan-1').trim()).toBe('');
+    await r.svc.cleanup();
+    expect(git(r.path, 'branch', '--list', 'idx/try-orphan-1').trim()).not.toBe('');
     r.db.prepare('UPDATE compare_runs SET created_at = 1 WHERE id = ?').run(run.id);
     r.sessions.get(keep!.sessionId)!.status = 'working';
     for (let i = 0; i < 13; i++) await r.svc.start({ projectId: 'p1', task: `old ${i}`, mode: 'research', lanes: lanes(2) });

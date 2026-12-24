@@ -63,7 +63,7 @@ describe('pr.plan: what the Ship sheet shows, and the plain refusals (nothing is
     expect(p.body.split('\n')[0]).not.toBe(p.title);
     expect(p.body).toContain('Files: 1 (+1 −3)');
     expect(p.body).toContain('- src/a.txt +1 −3');
-    expect(p.body).toContain('Checks run in the chat: none recorded');
+    expect(p.body).toContain('No check ran in the chat');
     expect(p.token).toMatch(/^[0-9a-f]{32}$/);
     // Reading only: gh was asked about the repository, nothing was pushed or created.
     expect(ghWrites()).toEqual([]);

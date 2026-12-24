@@ -128,7 +128,7 @@ const agy: LimitAccount = { id: 'agy', label: 'Agy', agent: 'antigravity', meter
 function input(over: Partial<ResolveLimitInput> = {}): ResolveLimitInput {
   return {
     mode: 'auto', unattended: false, order: [], resetsAt: now + 3_600_000, now,
-    currentProfileId: 'personal', currentAgent: 'claude', accounts: [personal, work, api, gem, agy], claimed: new Set(),
+    currentProfileId: 'personal', currentAgent: 'claude', accounts: [personal, work, api, gem, agy],
     ...over,
   };
 }
@@ -138,7 +138,7 @@ describe('what happens next', () => {
     expect(resolveLimitAction(input({ mode: 'ask' })).action).toBe('ask');
     expect(resolveLimitAction(input({ mode: 'ask' })).notes).toContain(LIMIT_CONTINUE_COPY.waitingForYou);
     const unattended = resolveLimitAction(input({ unattended: true, order: [{ kind: 'account', profileId: 'work' }] }));
-    expect(unattended.action).toBe('ask');
+    expect(unattended.action).toBe('wait');
     expect(unattended.notes[0]).toBe(LIMIT_CONTINUE_COPY.unattended);
   });
 
@@ -160,14 +160,11 @@ describe('what happens next', () => {
     expect(onlyMetered.notes).toContain(LIMIT_CONTINUE_COPY.payPerUse('API'));
   });
 
-  it('skips an account another chat already holds, and never picks Antigravity', () => {
-    const held = resolveLimitAction(input({ order: [{ kind: 'account', profileId: 'work' }], claimed: new Set(['work']) }));
-    expect(held.action).toBe('ask');
-    expect(held.notes).toContain(LIMIT_CONTINUE_COPY.claimed('Work'));
+  it('never picks Antigravity', () => {
     const anti = resolveLimitAction(input({
       currentProfileId: 'gem', currentAgent: 'gemini', order: [{ kind: 'account', profileId: 'agy' }], accounts: [gem, agy],
     }));
-    expect(anti.action).toBe('ask');
+    expect(anti.action).toBe('wait');
     expect(anti.profileId).toBeUndefined();
   });
 

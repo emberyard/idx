@@ -270,6 +270,11 @@ export function buildQueryOptions(i: BuildOptionsInput): Options {
     // person) instead of being refused and ending the run with an error (0.3.337). It acts only in Auto mode, so it is set for every chat: a
     // chat switched to Auto mid-run has it too. Bypass and the other modes never run that check, so nothing changes for them.
     askWhenAutoModeCannotCheck: true,
+    // ticket 1921: IDX shows a Stop for each running task, so a Stop or a redirect of the turn leaves background agents running
+    // (without this the CLI kills them). A Stop that must end them too does it through `stopTask` in the host.
+    perTaskStopAffordance: true,
+    // ticket 1921: an option of a question may come with a small example (code, a layout), shown on the card in a monospace box.
+    toolConfig: { askUserQuestion: { previewFormat: 'markdown' } },
     // IDX-1736: today's delivery, written out. `settingsDelivery` unset is deprecated (0.3.345; its default is still 'argv'); the MCP default
     // moved to 'initialize' in 0.3.333, which needs Claude Code 2.1.326+ and IDX still supports older CLIs (HARNESS_VERIFIED.claudeCode.min).
     settingsDelivery: 'argv',

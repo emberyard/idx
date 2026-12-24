@@ -10,7 +10,6 @@ import { makeProfile } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { sanitizePrefs, usePrefs } from '../theme/prefs';
 import { sidebarUsageLine, UsageBar } from './UsageBar';
-import { UsageStrip } from './UsageStrip';
 import { bestNow, checkedText, headlineWindow, headroomOf, headerMeterWindows } from './barModel';
 import { setUsagePanelOpen } from './usagePanel';
 import { stripAccounts } from './stripModel';
@@ -103,13 +102,6 @@ describe('IDX-747: the usage bar', () => {
   const seed = () => useAccountMeta.setState({
     usage: { personal: usage('personal', 93, 61, { check: { at: NOW - 2 * 60_000, source: 'sdk-usage', basis: 'measured', ok: true } }), work: usage('work', 18, 10) },
     details: { gemini: { plan: 'Google' } as never },
-  });
-  it('is always on: the bar is the readout and the strip never renders, even when a snapshot says the lab is off', () => {
-    seed();
-    setLab('off');
-    renderWithIdx(<><UsageBar /><UsageStrip place="sidebar" /></>, { state: { profiles } });
-    expect(screen.getByTestId('thin-usage-bar')).toBeTruthy();
-    expect(screen.queryByTestId('usage-strip')).toBeNull();
   });
   it('one line: each reported account with its weekly limit, percent, reset, "Checked N min ago" and Re-check all; the small bar fills with what is left and carries no pace mark', () => {
     seed(); setLab('on');

@@ -1,8 +1,5 @@
-import { CHAT_LABELS, labelsMatch, splitLabelFilters } from '#config';
-import { screen, within } from '@testing-library/react';
+import { labelsMatch, splitLabelFilters } from '#config';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { LabelChips } from '../chat/LabelChips';
-import { CommandPalette } from '../palette/CommandPalette';
 import { DEFAULT_NAV } from '../store/nav';
 import { makeMessage, makeProject, makeSession, textPart } from '../test/fixtures';
 import { mockMatchMedia } from '../test/media';
@@ -71,75 +68,4 @@ describe('sidebar row', () => {
   });
 });
 
-describe('header chips', () => {
-  it('shows ticket, branch, area and PR; the did line is on the group tooltip; none when nothing is known', () => {
-    const { unmount } = renderWithIdx(<LabelChips sessionId="a" />, { state: { sessions: { a: makeSession({ id: 'a', labels: LABELS }) } } });
-    const group = screen.getByRole('group', { name: CHAT_LABELS.copy.chipsLabel });
-    expect(within(group).queryByText('IDX-123')).toBeNull();
-    expect(within(group).getByText('feat/IDX-123-sidebar')).toBeInTheDocument();
-    expect(within(group).getByText('apps/host')).toBeInTheDocument();
-    expect(within(group).queryByText('PR #9')).toBeNull();
-    expect(group.getAttribute('aria-description')).toContain('7 files · +210 −40 · PR #9');
-    unmount();
-    renderWithIdx(<LabelChips sessionId="a" />, { state: { sessions: { a: makeSession({ id: 'a', labels: { cli: 'claude' } }) } } });
-    expect(screen.queryByTestId('label-chips')).toBeNull();
-  });
 
-  it('ticket 819: every chip is a button with a tooltip that says what a click does; system folders are not areas; PR opens its page when known', async () => {
-    const labels = { ...LABELS, areas: ['Users', 'apps/host'] };
-    const { user } = renderWithIdx(<LabelChips sessionId="a" pr={{ number: 9, url: 'https://example.test/pull/9', state: 'OPEN', draft: false, checks: 'none' } as never} />, { state: { sessions: { a: makeSession({ id: 'a', labels }) } } });
-    const group = screen.getByRole('group', { name: CHAT_LABELS.copy.chipsLabel });
-    expect(within(group).queryByText('Users')).toBeNull();
-    const buttons = within(group).getAllByRole('button');
-    expect(buttons.map((b) => b.getAttribute('data-label'))).toEqual(['branch', 'area', 'pr']);
-    for (const b of buttons) expect(b.getAttribute('aria-label')).toMatch(/Click to/);
-    expect(buttons[2]!.getAttribute('aria-label')).toBe(`PR #9. ${CHAT_LABELS.copy.prOpenTip(9)}`);
-    await user.click(buttons[0]!);
-    expect(await navigator.clipboard.readText()).toBe('feat/IDX-123-sidebar');
-  });
-
-  it('IDX-1183: each fact once: a branch label that repeats the header badge is no second chip', () => {
-    renderWithIdx(<LabelChips sessionId="a" branch="feat/IDX-123-sidebar" />, { state: { sessions: { a: makeSession({ id: 'a', labels: LABELS }) } } });
-    const group = screen.getByRole('group', { name: CHAT_LABELS.copy.chipsLabel });
-    expect(within(group).queryByText('feat/IDX-123-sidebar')).toBeNull();
-    expect(within(group).getByText('apps/host')).toBeInTheDocument();
-  });
-
-  it('ticket 819: a PR number read from chat text with no lookup result shows no PR chip, and no ticket chip', () => {
-    renderWithIdx(<LabelChips sessionId="a" />, { state: { sessions: { a: makeSession({ id: 'a', labels: { ticket: 'ABC-1', pr: 123 } }) } } });
-    expect(screen.queryByTestId('label-chips')).toBeNull();
-  });
-
-  it('ticket 819: the Settings switch hides all chips', () => {
-    usePrefs.getState().update({ chatHeaderLabels: false });
-    renderWithIdx(<LabelChips sessionId="a" />, { state: { sessions: { a: makeSession({ id: 'a', labels: LABELS }) } } });
-    expect(screen.queryByTestId('label-chips')).toBeNull();
-    usePrefs.getState().update({ chatHeaderLabels: null });
-  });
-});
-
-describe('⌘K filters', () => {
-  it('ticket: and label: list only the chats whose labels match, with no message search', async () => {
-    const state = {
-      paletteOpen: true, activeProjectId: 'p1',
-      projects: { p1: makeProject({ id: 'p1', name: 'idx', lastOpenedAt: 2 }) },
-      sessions: {
-        s1: makeSession({ id: 's1', projectId: 'p1', title: 'Alpha work', labels: { ticket: 'IDX-1', areas: ['apps/host'] } }),
-        s2: makeSession({ id: 's2', projectId: 'p1', title: 'Beta work', labels: { ticket: 'IDX-2', areas: ['docs'] } }),
-        s3: makeSession({ id: 's3', projectId: 'p1', title: 'Gamma work' }),
-      },
-    };
-    const { user, client } = renderWithIdx(<CommandPalette />, { state });
-    const input = screen.getByRole('textbox', { name: 'Search projects, chats and commands' });
-    await user.type(input, 'ticket:idx-1');
-    expect(screen.getAllByRole('option')).toHaveLength(1);
-    expect(screen.getByRole('option')).toHaveTextContent('Alpha work');
-    await user.clear(input);
-    await user.type(input, 'label:docs');
-    expect(screen.getByRole('option')).toHaveTextContent('Beta work');
-    await user.clear(input);
-    await user.type(input, 'label:apps work');
-    expect(screen.getByRole('option')).toHaveTextContent('Alpha work');
-    expect(client.calls.some((c) => c.method === 'session.search')).toBe(false);
-  });
-});

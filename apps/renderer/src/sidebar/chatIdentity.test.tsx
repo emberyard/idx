@@ -1,6 +1,6 @@
-import { CHAT_IDENTITY, CHAT_LIST, LAYOUT, SIMPLER, TURN } from '#config';
+import { CHAT_IDENTITY, LAYOUT, TURN } from '#config';
 import { fireEvent, screen, within } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { DEFAULT_NAV, navFromSaved } from '../store/nav';
 import { makeAttention, makeMessage, makeProfile, makeProject, makeSession, textPart } from '../test/fixtures';
 import { mockMatchMedia } from '../test/media';

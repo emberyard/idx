@@ -75,6 +75,8 @@ export const ChatResultDetail = z.object({
   notDone: DETAIL_LIST,
   question: DETAIL_ITEM.nullable(),
   checks: z.array(z.object({ id: z.string().min(1).max(40), label: z.string().min(1).max(40), ok: z.boolean() }).strict()).max(PHONE_REMOTE.results.detail.checks.length),
+  /** ticket 1918, additive: checks that ran and prove nothing (not finished, result not known, edited after). Absent from an older Mac. */
+  unproven: z.array(z.object({ id: z.string().min(1).max(40), label: z.string().min(1).max(40), state: z.enum(['unfinished', 'unknown', 'stale']), ok: z.boolean() }).strict()).max(PHONE_REMOTE.results.detail.checks.length).optional(),
 }).strict();
 export type ChatResultDetail = z.infer<typeof ChatResultDetail>;
 export const ChatResultParams = z.object({ id: Id, detail: z.boolean().optional() });

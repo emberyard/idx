@@ -1894,7 +1894,7 @@ export const PHONE_REMOTE = {
   /** Host methods a phone may call. Everything else is refused before it reaches the host. */
   methods: [
     'host.ping', 'host.version', 'host.hello', 'profile.list', 'project.list', 'session.list', 'session.messages', 'attention.list',
-    'session.create', 'session.quickStart', 'session.send', 'session.interrupt', 'session.answerPermission', 'session.archive', 'attention.dismiss',
+    'session.create', 'session.quickStart', 'session.send', 'session.interrupt', 'session.answerPermission', 'session.archive', 'attention.dismiss', 'attention.seen',
     // Taking back one's own still-queued message (Edit / Remove). It only withdraws a message this chat has not delivered; it sends and approves nothing.
     'session.cancelQueued',
     // IDX-1592: the chat menu on the phone. Rename (a title), Pin (a flag) and Bring back (undo of Archive) change only what the chat is called, whether it is pinned,
@@ -2438,7 +2438,7 @@ export const PHONE_REMOTE = {
       why: 'Why',
       notDone: 'Not done',
       checks: 'Checks',
-      checksNone: 'No checks were run in this reply.',
+      checksNone: 'No check ran',
       checkPassed: 'Passed',
       checkFailed: 'Failed',
       files: 'Files',
@@ -2778,6 +2778,10 @@ export const STOPPED_ASK = {
     railApproval: '',
     railPlan: 'Stopped · plan waiting',
     railOpen: 'Open to resume and answer',
+    /** ticket 1921: a coordinator's "Send / Don't send" card whose note was lost with the last run of the app. */
+    hostAskLost: { title: 'The note was not sent', detail: 'The app restarted before this was answered. Ask the chat to send it again.' },
+    /** ticket 1921: the words typed on a card could not be handed to the agent; they are shown under this title. */
+    noteLost: 'Your note did not reach the agent',
   },
   /** The next-message wording (plain, so the agent has the context it lost). */
   text: {
@@ -2789,6 +2793,7 @@ export const STOPPED_ASK = {
     toolAllowed: 'I allow it, go ahead.',
     toolDenied: 'I do not allow it.',
     because: (reason: string) => ` My reason: ${reason}`,
+    stillWaiting: (asked: readonly string[]) => `Also waiting when the chat stopped, and not answered yet: ${asked.join('; ')}`,
     form: (server: string, verdict: string) => `Re: the input ${server} asked for — ${verdict}`,
   },
 } as const;
@@ -5987,7 +5992,7 @@ export type SidebarItemId = (typeof SIDEBAR_ITEMS)[number]['id'];
 export const SIDEBAR_ITEM_IDS: readonly SidebarItemId[] = SIDEBAR_ITEMS.map((i) => i.id);
 export const SIDEBAR_LAYOUT = {
   /** The sections that fold (header click), with their default state. Chats and Open projects keep their own remembered folds (nav). */
-  folds: { thisProject: true, watch: true, needsYou: true, pinned: true, settled: false, chats: true, projects: true, nextUp: false, workNeeds: true, workReview: true, workWorking: true } as Readonly<Record<string, boolean>>, // ticket 1747: the Next up list is a fold too (starts folded), so a chat can open or fold it // IDX-1264: Needs you, Pinned and Settled fold too (Settled starts folded)
+  folds: { thisProject: true, watch: true, needsYou: true, pinned: true, settled: false, chats: true, projects: true, nextUp: false } as Readonly<Record<string, boolean>>, // ticket 1747: the Next up list is a fold too (starts folded), so a chat can open or fold it // IDX-1264: Needs you, Pinned and Settled fold too (Settled starts folded)
   copy: {
     title: 'Sidebar',
     reset: 'Reset sidebar',
@@ -6256,7 +6261,7 @@ export const SCHEDULED_WORK = {
   /** Prompt text shown per row; the full text is the hover title. */
   promptChars: 120,
   /** Ticket 1480: a watch that ends without the agent saying so asks for the person. Only ends this recent (and chats this recently active) count. */
-  watch: { lookbackMs: 24 * 60 * 60 * 1000 },
+  watch: { lookbackMs: 24 * 60 * 60 * 1000, /** ticket 1921: per chat, the ended jobs already raised. */ ledgerPrefix: 'watchRaised:' },
   copy: {
     /** The Needs you line and the row's reason: plain, says what stopped and that nothing will check any more. */
     ended: {
@@ -7702,6 +7707,10 @@ export const FINISH_NOTICE = {
    */
   maxJobHoldMs: 30 * 60_000,
   maxHelperHoldMs: 2 * 60 * 60_000,
+  /** ticket 1921: a notice owed across an error or a restart waits this long for the chat to work again, then is dropped. */
+  maxOwedMs: 24 * 60 * 60_000,
+  /** The settings row that keeps what is owed across a restart. */
+  owedKey: 'finish.owed',
   /** The notice's body: the reply's first sentence, cut here. */
   bodyMax: 160,
   fallbackBody: 'Finished',
@@ -7722,6 +7731,8 @@ export const ATTENTION = {
    */
   /** ticket 1879: the settings row that lists the chats marked unread. */
   markedKey: 'attention.marked',
+  /** ticket 1918: the settings row holding the chats whose finished reply was seen and is still to review. */
+  seenKey: 'attention.seen',
   seenAfterMs: 700,
   /** A notification line leads with the chat's title, cut to this many characters. */
   titleMax: 48,
@@ -7736,6 +7747,12 @@ export const ATTENTION = {
   reportMax: 500,
   /** Settings ▸ Notifications ▸ On this Mac (host settings `notifyAttention`, `notifySound`, IDX-636 `notifyFinished`). */
   copy: {
+    /** ticket 1921: one notice for what the burst limit held back. */
+    summary: (finished: number, need: number): string => {
+      if (finished === 0) return `${need === 1 ? '1 more chat needs' : `${need} more chats need`} you`;
+      const done = finished === 1 ? '1 chat finished' : `${finished} chats finished`;
+      return need === 0 ? done : `${done}, ${need === 1 ? '1 needs you' : `${need} need you`}`;
+    },
     settingLabel: 'Notify when a chat needs me',
     settingHelp: 'A macOS notification and one Dock bounce when a chat needs you (approve, answer, error, stuck, failing), only while you are not looking at that chat. The Dock badge counts these chats. Do Not Disturb is honoured by macOS.',
     finishedLabel: 'Notify when a chat finishes',
@@ -10197,7 +10214,7 @@ export const SHORTCUTS = [
   // IDX-1163: the Inbox (every chat that needs you, what works, what finished today) replaces Home and Board. Its own name finds it in the palette.
   // IDX-1165: Activity (limits, cost, scheduled work and time) is a place, not a Settings page. ⌘⇧Y was free (checked by the conflict test).
   { id: 'activity.go', keys: ['mod+shift+y'], label: 'Activity', scope: 'app', menu: 'go', menuLabel: 'Activity', command: 'go-activity' },
-  { id: 'inbox.go', keys: ['mod+shift+i', 'mod+shift+h'], label: 'Home', scope: 'app', menu: 'go', menuLabel: 'Home', command: 'go-inbox' },
+  { id: 'inbox.go', keys: ['mod+shift+i', 'mod+shift+h'], label: 'Inbox', scope: 'app', menu: 'go', menuLabel: 'Inbox', command: 'go-inbox' },
   // IDX-1264: All chats, the full list of every chat (search, filters, select many). ⌘⇧K was free (checked by the conflict test); ⌘K searches everything.
   { id: 'chats.go', keys: ['mod+shift+k'], label: 'All chats', scope: 'app', menu: 'go', menuLabel: 'All Chats', command: 'go-all-chats' },
   { id: 'attention.next', keys: ['mod+shift+u'], label: NEEDS_YOU.nextChat, scope: 'app', menu: 'go', menuLabel: 'Next Needs You', command: 'next-needs-you' },
@@ -11001,11 +11018,14 @@ export function describeStopError(raw: string, opts: { gatewayHost?: string | un
 /** Host conditions the person can try again. These are Stopped (ink), not a failed result. */
 const RETRYABLE_STOP_STATUS = new Set<number>([408, 429, 500, 502, 503, 504, 529]);
 
+/** A busy service or a dropped network, in the words agents use beyond an HTTP status or a socket code. */
+const PASSING_WORDS = /\boverloaded\b|\bserver_error\b|API Error: (connection error|server error)|unable to connect to api|no response from api|stream idle timeout|mid-response|mid-stream|temporarily limiting requests|couldn't reach [\w ]+\. check your connection|codex had a server error/i;
+
 export function stopIsRetryable(raw: string): boolean {
   if (openCodeFailureOf(raw)) return openCodeFailurePasses(raw);
   const { status } = describeStopError(raw);
   if (status !== null && RETRYABLE_STOP_STATUS.has(status)) return true;
-  return STOP_ERROR.networkPattern.test(raw) || STOP_ERROR.serverDownPattern.test(raw);
+  return STOP_ERROR.networkPattern.test(raw) || STOP_ERROR.serverDownPattern.test(raw) || PASSING_WORDS.test(raw);
 }
 
 /**
@@ -12377,7 +12397,7 @@ export const LIMIT_CARD = {
     setting: {
       label: 'Continue chats when a usage limit resets',
       help: 'Sends Continue once at the reset, even after a restart.',
-      more: `Chats in Run without asking or Auto continue only when you tick it on that chat. A chat waiting for an approval never continues by itself. At most ${LIMIT_RESUME_TRIES} tries per chat.`,
+      more: `Chats in Run without asking or Auto wait and continue too, on their own account. A chat waiting for an approval never continues by itself. At most ${LIMIT_RESUME_TRIES} tries per chat.`,
     },
   },
 } as const;
@@ -12405,6 +12425,8 @@ export const WORKING_WATCHDOG = {
   redirectGraceMs: 5000,
   /** The note in the host log. */
   logNote: 'was Working with nothing running a reply; set to idle',
+  /** ticket 1921: the row and the error of a turn whose end was lost with no finished reply. */
+  cutOff: 'The reply was cut off',
 } as const;
 
 export const INTERRUPT = {
@@ -12716,6 +12738,8 @@ export const REWIND = {
   noticeIdPrefix: 'rewind:',
   command: { name: 'rewind', description: 'Go back to an earlier prompt: restore files, the conversation, or both' },
   copy: {
+    /** ticket 1918: restoring the code would overwrite work done since; nothing is changed. */
+    newer: (paths: readonly string[]): string => `Nothing was changed: these files were changed outside this chat since, and restoring the code would overwrite that: ${paths.slice(0, 5).join(', ')}${paths.length > 5 ? ` and ${paths.length - 5} more` : ''}.`,
     menuItem: 'Rewind to here',
     /** IDX-230: the hover tooltip of the arrow beside a prompt (it is NOT Retry, which sits under an answer). */
     tooltip: 'Rewind: go back to this prompt, undo what came after',
@@ -12802,6 +12826,8 @@ export const SNAPSHOTS = {
   /** Second-writer records (one JSON line each) beside the stores. */
   oneWriterLog: 'one-writer.jsonl',
   copy: {
+    /** ticket 1918: a file the turn's own edit tools did not write. It starts unticked. */
+    unsure: 'not from its edits: a command, another chat or you',
     title: 'Undo this reply',
     restore: 'Undo this reply',
     restoreDetail: `Puts the files this reply changed back to how they were before it, whichever agent or command changed them. Files changed since stay as they are. ${PRODUCT_NAME} saves the current state first, so you can undo the undo.`,
@@ -13543,6 +13569,7 @@ export const CAPABILITY_COPY = {
     noFeatures: 'Nothing you use here goes away.',
     history: 'The chat history is shared, so switching back works and nothing is lost.',
     slower: 'The first reply may be slower: the new account re-reads the conversation without its saved speed-up.',
+    stopsTurn: 'The running reply stops. Messages waiting to be sent go back to the message box.',
     /** Ticket 1649: the chat already holds more than the target's window (both figures are the app's own readings). */
     contextTooBig: (used: string, window: string, to: string): string => `This chat holds about ${used} tokens, more than ${to} can take here (${window}). The first reply may fail with "Prompt is too long". Compact the chat first.`,
     /** Ticket 1660: Claude to another Claude account (the organization is not known, so every such switch). `tokens` is the chat's own context reading, or null when unknown. */
@@ -16971,6 +16998,15 @@ export const CHAT_FORK = {
       me: 'Me',
       reply: 'Reply',
       pictures: (n: number) => n === 1 ? '[a picture was attached; it is not copied into this text]' : `[${n} pictures were attached; they are not copied into this text]`,
+      /** ticket 1918: how the files stand, so the next agent does not build on work that was put back. */
+      state: {
+        head: 'State of the files now',
+        differs: (paths: string): string => `Changed by this chat and still different on disk: ${paths}.`,
+        back: (paths: string): string => `Changed by this chat, now the same as before it (undone or reverted): ${paths}.`,
+        done: (titles: string): string => `Done in the chat since: ${titles}.`,
+        /** At most this many undo and rewind lines. */
+        doneMax: 5,
+      },
       next: 'Next:',
     },
   },
@@ -17697,7 +17733,10 @@ export const BROWSER_REPORTS = {
  * display sleep; `prevent-display-sleep` would also keep the screen on and wins over the other, so it is NOT used.
  * It never stops a manual sleep: Apple menu > Sleep and closing the lid on a MacBook still sleep the Mac (macOS ignores power assertions there).
  */
+/** Ticket 1914: the Mac is held for a limit reset, or an unanswered question, for at most this many hours. */
+const KEEP_AWAKE_MAX_WAIT_HOURS = 12;
 export const KEEP_AWAKE = {
+  maxWaitMs: KEEP_AWAKE_MAX_WAIT_HOURS * 3_600_000,
   /** Settings ▸ Chats (host setting `keepAwake`): Always / only on the power adapter / Never. */
   modes: ['always', 'ac', 'never'] as const,
   defaultMode: 'ac' as 'always' | 'ac' | 'never',
@@ -17713,15 +17752,15 @@ export const KEEP_AWAKE = {
   /** Test hook only: a hold must be released within this long of idle (grace + one tick). */
   copy: {
     label: 'Keep the Mac awake while chats work',
-    help: 'While a chat of any agent is working, or a background job it tracks is running, the app stops the Mac from going to sleep on its own, and lets go a few seconds after the work ends. The screen may still turn off. You can always sleep the Mac yourself: the Apple menu > Sleep, and closing a MacBook lid, still sleep it.',
+    help: `While a chat of any agent is working, or a background job it tracks is running, the app stops the Mac from going to sleep on its own, and lets go a few seconds after the work ends. It also holds while a chat is due to carry on by itself. For a usage limit that is only when the reset is at most ${KEEP_AWAKE_MAX_WAIT_HOURS} hours away: further off, the Mac may sleep, and the chat carries on the first time it is awake after the reset with the app open. With a paired phone, a chat waiting for your answer holds it on the power adapter for up to ${KEEP_AWAKE_MAX_WAIT_HOURS} hours. The screen may still turn off. You can always sleep the Mac yourself: the Apple menu > Sleep, and closing a MacBook lid, still sleep it.`,
     modeLabels: { always: 'Always', ac: 'On power adapter only', never: 'Never' } as Readonly<Record<'always' | 'ac' | 'never', string>>,
     reset: 'Reset',
     /** IDX-1265: the chat menu's switch. Only for this run of the app: quitting lets go. */
     chatSwitch: 'Keep this Mac awake for this chat',
     chatSwitchHelp: 'Even while the chat is idle, until you turn it off or quit the app',
     indicatorText: 'Keeping the Mac awake',
-    indicatorTitle: (chats: number, jobs: number): string => {
-      const parts = [chats > 0 ? `${chats} chat${chats === 1 ? '' : 's'} working` : '', jobs > 0 ? `${jobs} background job${jobs === 1 ? '' : 's'} running` : ''].filter(Boolean);
+    indicatorTitle: (chats: number, jobs: number, waiting = 0): string => {
+      const parts = [chats > 0 ? `${chats} chat${chats === 1 ? '' : 's'} working` : '', jobs > 0 ? `${jobs} background job${jobs === 1 ? '' : 's'} running` : '', waiting > 0 ? `${waiting} waiting to carry on` : ''].filter(Boolean);
       return `Keeping the Mac awake: ${parts.join(' and ')}. It lets go a few seconds after the work ends. You can still sleep the Mac yourself.`;
     },
   },
@@ -17730,8 +17769,8 @@ export type KeepAwakeMode = (typeof KEEP_AWAKE.modes)[number];
 /** What the host tells main (event `power.keepAwake`, method `power.keepAwake`), and what main tells the windows. */
 /** `held` (IDX-1265): chats the person asked to keep the Mac awake for, counted even while idle and whatever the mode (their explicit choice). */
 /** `phone` (IDX-1185): the Labs switch `phone.keep-awake` is on and a phone can reach this Mac; main holds only on the power adapter, never with Never. */
-export interface KeepAwakeWork { chats: number; jobs: number; mode: KeepAwakeMode; held?: number | undefined; phone?: boolean | undefined }
-export interface KeepAwakeNote { holding: boolean; chats: number; jobs: number }
+export interface KeepAwakeWork { chats: number; jobs: number; waiting?: number | undefined; mode: KeepAwakeMode; held?: number | undefined; phone?: boolean | undefined }
+export interface KeepAwakeNote { holding: boolean; chats: number; jobs: number; waiting?: number | undefined }
 
 // ---------------------------------------------------------------------------------------------------------------------
 // IDX-708 "Don't break my main tool": Settings ▸ Chats ▸ Beta features and the rollback kit.
@@ -18038,13 +18077,6 @@ export const LABS = {
       id: 'chats.side-question', name: 'Side questions',
       what: 'Ask about a Claude chat without adding to it or stopping the agent: the chat menu, its shortcut, or /btw in the message box.',
       writes: 'Writes nothing to the chat or its transcript. Each question uses your Claude plan like a message.',
-      since: '0.1.103', ships: 'on', limited: { kind: 'projects' },
-    },
-    {
-      // ticket 1903: WORK_COLUMN.labId (config-work-column.ts). A layout wave that ships On with its way back.
-      id: 'ui.work-column', name: 'Work column',
-      what: 'The sidebar leads with what needs you, the finished results you have not looked at and what runs now, and a bar above the message box goes from one result to the next. Off brings the one "chats need you" line back.',
-      writes: 'Writes nothing. It only changes what is drawn.',
       since: '0.1.103', ships: 'on', limited: { kind: 'projects' },
     },
     {
