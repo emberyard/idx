@@ -1,5 +1,5 @@
 import { WORK_COLUMN } from '@idx/protocol/config-work-column';
-import { RENDERER, STOP_ERROR } from '#config';
+import { REFUSAL, RENDERER, STOP_ERROR } from '#config';
 import { type FocusEvent, type PointerEvent, type RefObject, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { parseExpectation } from '@idx/protocol/measured';
 import { spokenSummary } from '@idx/protocol/spoken';
@@ -13,6 +13,7 @@ import { isQuickChat, projectLabel, sessionLabel } from '../store/selectors';
 import { Button, Input, Popover, Tooltip } from '../ui';
 import { toast } from '../ui/Toast';
 import { plainStop } from '../lib/plainError';
+import { useOtherModel } from '../chat/otherModel';
 import { ContinueButton, useRetry, useTurn } from '../chat/StopErrorCard';
 import { useAnswerResult, Verdict } from '../chat/VerdictRows';
 import { useReview } from './review';
@@ -149,16 +150,17 @@ function Failed({ sessionId }: { sessionId: string }) {
   );
 }
 
-/** The two ways on, as on the chat's own card: Continue where the turn had already done something, else the whole message again. */
+/** The ways on, as on the chat's own card: another model where this one refused or cannot go on, Continue where the turn had already done something, else the whole message again. */
 function FailedActions({ sessionId, close }: { sessionId: string; close(): void }) {
   const actions = useActions();
   const ready = useIdx((s) => s.messagesLoad[sessionId]?.status === 'ready');
   const { lastPromptId, worked } = useTurn(sessionId);
   const { retry, busy } = useRetry(sessionId, lastPromptId);
+  const other = useOtherModel(sessionId, { lastPromptId, worked });
   return (
     <>
       <Button size="sm" variant="quiet" data-testid="work-peek-aside" onClick={() => { close(); void actions.dismissAttention(sessionId); }}>{C.putAside}</Button>
-      {!ready ? null : worked ? <ContinueButton sessionId={sessionId} variant="primary" /> : !lastPromptId ? null : <Button size="sm" variant="primary" data-testid="work-peek-retry" disabled={busy} aria-busy={busy} onClick={retry}>{STOP_ERROR.retry}</Button>}
+      {!ready ? null : other.why ? <Tooltip label={other.carriesOn ? REFUSAL.chooseModelHintWorked : REFUSAL.chooseModelHint}><Button size="sm" variant="primary" data-testid="work-peek-other-model" onClick={() => { close(); other.open(); }}>{REFUSAL.chooseModel}</Button></Tooltip> : worked ? <ContinueButton sessionId={sessionId} variant="primary" /> : !lastPromptId ? null : <Button size="sm" variant="primary" data-testid="work-peek-retry" disabled={busy} aria-busy={busy} onClick={retry}>{STOP_ERROR.retry}</Button>}
     </>
   );
 }
