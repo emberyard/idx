@@ -96,6 +96,10 @@ export function QuickEntry() {
   const kept = useRef(false);
   useEffect(() => { if (ready && !kept.current) { kept.current = true; freshPlace(); } }, [ready, freshPlace]);
 
+  // Its project was archived or deleted meanwhile: the words stay and go where a new chat goes now.
+  const gone = projectId !== null && (project === undefined || !isListedProject(project));
+  useEffect(() => { if (ready && gone && !busy.current) freshPlace(); }, [ready, gone, freshPlace]);
+
   /** Nothing said or opened last time is there next time. */
   const closeLists = (): void => {
     usePickers.getState().close();

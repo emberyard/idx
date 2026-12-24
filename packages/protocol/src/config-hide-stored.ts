@@ -23,7 +23,7 @@ export const HIDE_STORED = {
     hiding: (done: number, total: number) => `Hiding… ${n(done)} of ${n(total)}`,
     none: 'Nothing found.',
     found: (count: number) => `Found in ${rows(count)}. Nothing is changed yet.`,
-    done: (count: number) => `Hidden in ${rows(count)}. An open chat shows it after you reopen it.`,
+    done: (count: number) => `Hidden in ${rows(count)}.`,
     stopped: (count: number) => `Stopped. Hidden in ${rows(count)} so far.`,
     failed: 'This stopped with an error. Check again to go on; what was hidden stays hidden.',
     confirmTitle: 'Hide passwords in stored chats?',

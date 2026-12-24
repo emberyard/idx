@@ -1,4 +1,4 @@
-import { openCodeFailureOf, SEND_LATENCY } from '#config';
+import { describeStopError, openCodeFailureOf, SEND_LATENCY, STOP_ERROR } from '#config';
 import { START_FAILURE, classifyStartFailure } from '@idx/protocol/config-start-failure';
 /**
  * ticket 1350: what a person may read about a failure. A message that is a plain sentence is kept; anything that reads like a program talking to a
@@ -79,6 +79,9 @@ export function plainStop(text: string | null | undefined): string {
   const named = openCodeFailureOf(text); // ticket 1906: already a plain sentence; the provider's words behind it are for Details
   if (named) return named.reason;
   if (!looksRaw(text) && !/\bstderr:/.test(text)) return text;
+  // ticket 1899: the reason the chat's own card gives; "Could not start" is only for a failure that has no name there.
+  const { reason } = describeStopError(text);
+  if (reason !== STOP_ERROR.fallback && !looksRaw(reason)) return reason;
   const k = START_FAILURE.kinds[classifyStartFailure(text)];
   return `${k.title}. ${k.reason}`;
 }

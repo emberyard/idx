@@ -13,6 +13,7 @@ import { Button, Popover, Row, Tooltip } from '../../ui';
 import { chipModel, isAutoChoice, shortModelName, useChatModels } from '../models';
 import { menuFor } from '../switcher/switcherModel';
 import { needsBilledConfirm } from '../billedModel';
+import { besideAlias, useModelSeen, useMovedNotices } from '../modelSeen';
 import { accountControlShown } from '../switcher/accountChoices';
 import { AccountList, AccountMark, useAccountChoices, type AccountChoices } from '../switcher/AccountChip';
 import { SwitchChip, useModelLabel, useSwitcher } from '../switcher/ModelSwitcher';
@@ -100,15 +101,21 @@ function ModelColumn({ scope, onDone }: { scope: string; onDone: () => void }) {
   const head = rows.slice(0, P.narrowModelRows);
   const cur = rows.find((r) => r.value === current);
   const shown = cur && !head.includes(cur) ? [...head.slice(0, -1), cur] : head;
+  // ticket 1860: which exact model an alias answers as, and once when that moved on.
+  const seen = useModelSeen(profile?.id);
+  const own = cli === 'claude' && !agy && profile ? profile.id : null;
+  const notices = useMovedNotices(seen, own ? [{ id: own }] : []);
+  const named = (label: string, value: string): string => [label, own ? besideAlias(label, value, seen[own]) : null].filter(Boolean).join(' ');
   const openAll = () => { onDone(); useSwitcher.getState().open(scope, 'search'); };
   const pick = (value: string) => { if (needsBilledConfirm(menu, value, projectId)) { openAll(); return; } void actions.setModel(value); };
   return (
     <div data-model-column className="flex min-w-0 flex-col py-1">
       <Row variant="list" size="sm" title={K.searchModels} leading={<Search aria-hidden className="size-icon-sm" />} onClick={openAll} controlProps={{ 'data-testid': 'narrow-search-models' }} />
+      {notices.map((n) => <p key={n.key} data-model-moved className="px-3 py-1 type-meta text-muted-foreground">{n.text}</p>)}
       <div role="radiogroup" aria-label={K.model} className="flex flex-col">
         {shown.map((r) => {
           const on = r.value === current || (r === menu.auto && isAutoChoice(current, menu));
-          return <Row key={r.value} variant="selectable" size="sm" title={shortModelName(r.label)} selected={on} onClick={() => pick(r.value)} controlProps={{ role: 'radio', 'aria-checked': on, 'data-model-row': r.value }} />;
+          return <Row key={r.value} variant="selectable" size="sm" title={named(shortModelName(r.label), r.value)} selected={on} onClick={() => pick(r.value)} controlProps={{ role: 'radio', 'aria-checked': on, 'data-model-row': r.value }} />;
         })}
       </div>
     </div>

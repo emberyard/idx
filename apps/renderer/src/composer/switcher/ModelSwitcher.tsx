@@ -44,7 +44,7 @@ import { latestUsage } from '../../chat/usage';
 import { accountSignedOut } from '@idx/protocol/limit-view';
 import { startSignIn } from '../../accounts/signin';
 import { kindInfo } from '../../store/profiles';
-import { besideAlias, movedNotices, useModelSeen } from '../modelSeen';
+import { besideAlias, useModelSeen, useMovedNotices } from '../modelSeen';
 import { useLimitChip } from '../../usage/useLimitChip';
 import { accountControlShown, isLocalAccount } from './accountChoices';
 
@@ -675,17 +675,9 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
     const res = resolveProviderMark({ provider: ps?.provider, model: r.value });
     return res.known || ps ? <ProviderMark provider={ps?.provider} model={r.value} name={ps?.name ?? r.label} /> : <AgentMark agent={r.agent} mark={r.mark} />;
   };
-  // ticket 1860: aliases that moved on since the picker was last looked at. Fixed while it is open; closing marks them read.
-  const [readBefore] = useState(() => usePrefs.getState().modelNoticesSeen);
+  // ticket 1860: aliases that moved on since a picker was last looked at.
   const listed = agentViews.flatMap((v) => [v.account, ...v.extra]);
-  const notices = listed.filter((a) => a.cli === 'claude').flatMap((a) => movedNotices(seenModels[a.id], a.id).map((n) => ({ key: n.key, text: multi(a.agent) ? `${n.text} \u00b7 ${a.short ?? a.label}` : n.text }))).filter((n) => !readBefore.includes(n.key));
-  const noticeKeys = useRef<string[]>([]);
-  noticeKeys.current = notices.map((n) => n.key);
-  useEffect(() => () => {
-    if (noticeKeys.current.length === 0) return;
-    const prefs = usePrefs.getState();
-    prefs.update({ modelNoticesSeen: [...new Set([...prefs.modelNoticesSeen, ...noticeKeys.current])].slice(-40) });
-  }, []);
+  const notices = useMovedNotices(seenModels, listed.filter((a) => a.cli === 'claude').map((a) => ({ id: a.id, name: multi(a.agent) ? a.short ?? a.label : undefined })));
   // ticket 1860: a signed-out account of an agent listed here stays in the picker, with its Sign in.
   const signedOut = searching ? [] : groups.filter((g) => agentViews.some((v) => v.key === groupKey(g))).flatMap((g) => g.accounts)
     .filter((a) => accountSignedOut(signStatus[a.id], usage[a.id]) && kindInfo(a.profile).signIn);

@@ -7,5 +7,13 @@
     "Activity shows a control only on the tab it changes, and Limits names each agent once.",
     "Under New chat, Recent leaves out chats the sidebar already lists as waiting, working or to review.",
     "A file an agent made opens in one viewer, whatever it is: reports, PDFs, pictures, videos, tables. It fills the panel, has one toolbar, updates by itself when the file changes, and Next and Previous step through the answer's files. Ask puts the file, or the part you select, in the message box."
+  ],
+  "fixed": [
+    "After a busy service or a dropped network, a chat now really carries on by itself. The countdown was shown, and then nothing was sent.",
+    "A first message sent while the engine restarts, also from Quick entry, waits for it and goes once.",
+    "The everyday model picker shows the exact version behind a name, and says once when it moved.",
+    "Hide passwords in stored chats also changes the chats that are open.",
+    "A name you are typing on a sidebar row, or a line in the look beside it, stays when that chat finishes.",
+    "Quick entry leaves a project that was archived meanwhile, and keeps your words."
   ]
 }

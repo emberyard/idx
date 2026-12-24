@@ -95,6 +95,8 @@ export interface HideStoredDeps {
   approvals?: ((write: boolean) => number) | undefined;
   /** Search copies kept outside these tables: built again from the masked text. */
   refreshSearch?: (() => void) | undefined;
+  /** Saved texts changed (the pass ended, was stopped or failed after some): windows that hold them read them again. */
+  rewritten?: (() => void) | undefined;
   sliceMs?: number | undefined;
   pauseMs?: number | undefined;
 }
@@ -168,6 +170,7 @@ export class HideStored {
         this.state = 'done';
         try { this.d.refreshSearch?.(); } catch (err) { this.d.log('search was not refreshed after hiding passwords', err); }
         this.d.log(`hide passwords: ${this.hidden} stored texts changed`);
+        this.tell();
         return true;
       }
       const key = this.found[at]![i];
@@ -190,7 +193,7 @@ export class HideStored {
   stop(): HideStoredState {
     if (this.timer) clearTimeout(this.timer);
     this.timer = null;
-    if (this.state === 'counting') { this.state = 'idle'; this.found = []; } else if (this.state === 'hiding') { this.state = 'stopped'; this.found = []; this.approvalLines = 0; }
+    if (this.state === 'counting') { this.state = 'idle'; this.found = []; } else if (this.state === 'hiding') { this.state = 'stopped'; this.found = []; this.approvalLines = 0; this.tell(); }
     return this.status();
   }
 
@@ -230,6 +233,9 @@ export class HideStored {
     this.state = 'failed';
     this.found = [];
     this.approvalLines = 0;
+    this.tell();
     return this.status();
   }
+
+  private tell(): void { if (this.hidden > 0) this.d.rewritten?.(); }
 }
