@@ -16,6 +16,7 @@ import {
   wrappedCommandLines,
   type Connection,
 } from '@idx/phone-core';
+import { create } from 'zustand';
 import { useShotSheet } from '../shotFixture';
 import { APPROVAL_CARD, APPROVAL_FLOW } from '@idx/protocol/config-approval-card';
 import { judgeContextOf, requestTier, shellCommandOf, type RequestTier } from '@idx/protocol/approval-tier';
@@ -146,18 +147,22 @@ export function CommandWell({ text, full, testID = 'command' }: { text: string; 
 /** The request, as the Mac has it at the moment of sending, still asks for what the person was shown when they answered. */
 export const stillAsks = (shown: Permission) => (now: Permission): boolean => asked(now) === asked(shown) && (!now.held || !!shown.held);
 
-interface QuestionState { id: string; picked: Record<string, string[]>; other: Record<string, string>; more: boolean; /** IDX-1817 N13: the question being answered (0-based); the number of questions is the review step. */ step: number }
+interface QuestionState { picked: Record<string, string[]>; other: Record<string, string>; more: boolean; /** IDX-1817 N13: the question being answered (0-based); the number of questions is the review step. */ step: number }
+/** Ticket 1961: picks and typed answers, by request and what it asks. They outlive the card and the sheet, like the Deny note. */
+const useQuestions = create<Partial<Record<string, QuestionState>>>(() => ({}));
+useApp.subscribe((s, prev) => { if (s.conn === 'unpaired' && prev.conn !== 'unpaired') useQuestions.setState({}, true); });
+const FRESH: QuestionState = { picked: {}, other: {}, more: false, step: 0 };
+
 /**
  * The questions of a request, one at a time, then a review step when there are several. A tap on an option only picks it; the button sends.
  * `whole`: every option is listed at once and the buttons are the sheet's big ones. The state belongs to one request: another one starts empty.
+ * The card and the Answer sheet share it.
  */
 export function useQuestion(p: Permission | undefined, o: { off: boolean; whole?: boolean; onSend: (answers: Record<string, string | string[]>) => void; onSkip: () => void }): { body: ReactNode; actions: ReactNode } {
   const { c } = useTheme();
-  const id = p?.id ?? '';
-  const fresh: QuestionState = { id, picked: {}, other: {}, more: false, step: 0 };
-  const [held, setHeld] = useState<QuestionState>(fresh);
-  const mine = held.id === id ? held : fresh;
-  const set = (next: (cur: QuestionState) => Partial<QuestionState>) => setHeld((cur) => { const base = cur.id === id ? cur : fresh; return { ...base, ...next(base) }; });
+  const key = p ? `${p.id} ${asked(p)}` : '';
+  const mine = useQuestions((x) => x[key]) ?? FRESH;
+  const set = (next: (cur: QuestionState) => Partial<QuestionState>) => useQuestions.setState((all) => { const base = all[key] ?? FRESH; return { [key]: { ...base, ...next(base) } }; });
   const qs = p?.isQuestion ? questionsOf(p.input) : [];
   const n = qs.length;
   if (n === 0) return { body: null, actions: null };
