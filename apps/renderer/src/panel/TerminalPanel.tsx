@@ -10,7 +10,7 @@ import { CLOSE_MANY, keysFor, LIST_CAPS, RENDERER, TAB_CLOSE, TERMINAL, PANEL_EM
 import { splitTabs, TabOverflowMenu } from '../ui/TabOverflow';
 import { cn } from '../lib/cn';
 import { basename } from '../lib/fileUrl';
-import { useActions, useClient, useIdx } from '../store/context';
+import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { type PanelCloseResult, registerPanelCloser } from '../store/closeFocused';
 import { Dialog } from '../ui/Dialog';
 import { BrandIcon } from '../ui/BrandIcon';
@@ -55,6 +55,9 @@ export function TerminalPanel({ projectId }: { projectId: string }) {
   const actions = useActions();
   const registry = useTerminalRegistry();
   const autoResume = usePrefs((p) => p.autoResumeClaude);
+  // ticket 1917: a sign-in command that ends makes the set-up notices look again.
+  const store = useIdxStore();
+  const recheckClis = () => store.setState((s) => ({ claudeCheckNonce: s.claudeCheckNonce + 1 }));
   const [active, setActive] = useState<string | null>(null);
   // ticket 541: "Show" on a Run / Paste note selects the tab that got the text.
   const select = useIdx((s) => s.terminalSelect);
@@ -196,7 +199,8 @@ export function TerminalPanel({ projectId }: { projectId: string }) {
           const open: OpenSpec = { projectId, cwd, ...RENDERER.terminalInitial, ...(t.launch ? { launch: t.launch } : {}), ...(t.restored ? { restore: true } : {}) };
           return (
             <div key={t.id} role="tabpanel" id={`terminal-panel-${t.id}`} aria-labelledby={`terminal-tab-${t.id}`} hidden={t.id !== current} className={cn('absolute inset-0 flex flex-col', popped[t.id] ? 'bg-background' : 'bg-well p-3')}>
-              {popped[t.id] ? <PoppedOutStub view={popped[t.id]!} /> : <TerminalView terminalId={t.id} open={open} visible={t.id === current} autoResume={autoResume} toolbar={false} />}
+              {popped[t.id] ? <PoppedOutStub view={popped[t.id]!} /> : <TerminalView terminalId={t.id} open={open} visible={t.id === current} autoResume={autoResume} toolbar={false}
+                onExit={t.launch?.type === 'command' || t.launch?.type === 'account-login' ? recheckClis : undefined} />}
             </div>
           );
         })}

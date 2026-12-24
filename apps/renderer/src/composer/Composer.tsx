@@ -357,13 +357,17 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
     const saved = initial.current?.attachments;
     if (saved && saved.length > 0) resetAttachments(loadAttachments(saved));
   }, [resetAttachments]);
+  /** ticket 1917: the `draftBecame` marker this box already saw: each one is honoured once, at the switch it was made for. */
+  const seenBecame = useRef(idxStoreForDraft.getState().draftBecame);
   // Switching chats: park this chat's text and attachments, bring the next chat's back (before paint: no flash).
   useLayoutEffect(() => {
     const prev = draftKey.current;
     if (prev === key) return;
     // ticket 1182: the draft just became this chat (its first send created it): what was typed since stays in the box, and the draft is left empty.
     const became = idxStoreForDraft.getState().draftBecame;
-    if (became && became.from === prev && became.to === key) {
+    const fresh = became !== seenBecame.current;
+    seenBecame.current = became;
+    if (fresh && became && became.from === prev && became.to === key) {
       draftKey.current = key;
       draftMemory.set(prev, { text: '', attachments: [] }, true);
       return;
@@ -422,6 +426,17 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
       return { composerDrafts: value.trim() ? { ...rest, [k]: value } : rest };
     });
   }, [idxStoreForDraft, attItemsRef]);
+
+  // ticket 1917: text parked for this box while it is on screen (a send from a box that is gone failed) appears at once.
+  const parked = useIdx((s) => s.composerDrafts[key]);
+  useEffect(() => {
+    const now = idxStore.getState().composerDrafts[key];
+    if (now === undefined || draftKey.current !== key) return;
+    idxStore.setState((s) => { const { [key]: _taken, ...rest } = s.composerDrafts; return { composerDrafts: rest }; });
+    const back = decodeBox(now);
+    if (!textRef.current.trim()) setShell(back.shell);
+    setText((typed) => (!typed.trim() ? blankless(back.text) : typed.includes(back.text) ? typed : `${back.text}\n${typed}`));
+  }, [parked, key, idxStore, setText]);
 
   // ticket 1879: a quote from a reply goes above the caret's line; what is typed stays.
   const quoted = useIdx((s) => s.composerQuote);
@@ -781,6 +796,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
       const next = before.trim() ? (body ? `${body}\n${before}` : before) : body;
       draftMemory.set(from, { text: next, attachments: [...saveAttachments(snapshot), ...(saved?.attachments ?? [])] }, true);
       if (next) idxStore.setState((s) => ({ composerDrafts: { ...s.composerDrafts, [from]: next } }));
+      if (snapshot.length > 0) window.dispatchEvent(new CustomEvent(ATTACH_MOVE.draftEvent, { detail: { key: from, attachments: saveAttachments(snapshot) } }));
       return;
     }
     setText((now) => (now.trim() ? `${body}\n${now}` : body));
