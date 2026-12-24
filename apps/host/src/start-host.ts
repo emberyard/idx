@@ -528,6 +528,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   }
   // ticket 1867: the one low-disk check (the windows are told through `disk.low`, set up with the other broadcasts below).
   let diskNotice: (n: DiskNotice) => void = () => undefined;
+  let archiveFull: (line: string, capBytes: number) => void = () => undefined;
   const disk = new DiskWatch({ dataDir: paths.root, now, log, broadcast: (n) => diskNotice(n), free: options.freeBytes });
   const backups = new BackupService({ db, dataDir: paths.root, now, log, onWriteFailed: () => disk.writeFailed(), ...(options.backupTiming ?? {}) });
   /** Review D-4: set once the phone service exists (the window that asked for a pairing code closed). */
@@ -697,6 +698,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   const health = new HealthService({ paths, errors, now, allowed: () => labs.allows(HEALTH.labId), broadcast: (n) => deps.broadcast('health.notice', n) });
   options.logRepeats?.onRepeat((n) => health.notice(n));
   diskNotice = (n) => deps.broadcast('disk.low', n);
+  archiveFull = (line, capBytes) => deps.broadcast('usage.archiveFull', { line, capBytes });
   // IDX-522: the lessons ledger, behind Labs ▸ Lessons (checked on every call).
   const lessons = new LessonsService({
     db, now, allowed: (pid) => labs.allows(LESSONS.labId, { projectId: pid }),
@@ -1084,10 +1086,12 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     allows: (projectId) => labs.allows(WORKTREE_TASK.labId, { projectId }),
     projects,
     chats: () => sessions.list({ includeArchived: false }),
+    running: (id) => (sessions.jobs.runningBySession().get(id)?.live ?? 0) > 0,
     cwd: (session) => sessions.cwdFor(session),
     note: (sessionId, command, output, failed, durationMs) => sessions.recordSetup(sessionId, command, output, failed, durationMs),
   });
   copies.startSweep();
+  sessions.turnSnaps.startPruning(); // ticket 1933
   // IDX-729: Orchestration (Labs, Limited by a cap). Constructing it reads nothing; a child starts only when the person presses Start child.
   const memoryItems = new MemoryItems(db, now);
   // ticket 1919: one admission rule for the agents the app starts by itself. The person's own sends never ask it.
@@ -1288,6 +1292,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     db, dataDir: paths.root, now, log, homes: usageHomes, skip: usageAgentsOff,
     enabled: () => usage.enabled() && labs.state(USAGE_LEDGER_STORE.archiveLabId) !== 'off',
     lowSpace: () => disk.low(),
+    full: (line, capBytes) => archiveFull(line, capBytes),
     capBytes: () => (settings.get().usageArchiveCapGb ?? USAGE_LEDGER_STORE.capGb.default) * 1e9,
   });
   const usageRollup = new UsageRollup({ db, now, log });
@@ -1301,7 +1306,6 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     } });
   onAccountAnswered = (id) => { void usageMonitor.afterReply(id); };
   // IDX-625: a removed sandbox's folder goes into its turn snapshots first (when Turn snapshots is on for it).
-  projects.beforeRemoveFolder = async (projectId, path) => { await sessions.turnSnaps.before(projectId, path, 'before-delete'); };
   // IDX-716: chats started elsewhere (read-only over the CLIs' own stores; lazy, plus a slow background pass for Labs-allowed projects).
   const outside = new OutsideChatsService({ db, log, now, projects, sessions, search: sessions.searchIndex(), labs, recallOn: () => settings.get().recallIndex ?? RECALL.defaults.index, ...(options.outsideHomes ? { homes: options.outsideHomes } : {}) });
   // IDX-920: Past chats (every CLI's saved chats on this Mac, read-only, in an index file of its own; the pass starts after a delay).
@@ -2061,6 +2065,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
         limitResume.stop();
         agentUpdates?.stop();
         copies?.stopSweep();
+        sessions.turnSnaps.stopPruning();
         orchestration.stop_();
         outside.stop();
         unnameTimers?.(); loopWatch?.stop();

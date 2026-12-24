@@ -1144,12 +1144,17 @@ export class SessionService {
     this.copyPending.delete(id);
     this.copyFolderChosen.add(id);
     this.deps.copyInFolder?.(id);
+    this.copyNote(id, 'copy-in-folder', COPY_FAILURE.inFolderNote);
+    return this.resume(id, { restart: true });
+  }
+
+  /** One quiet line in the chat about where it works now. Never fails the start. */
+  private copyNote(id: string, key: string, title: string): void {
     try {
       const ts = this.deps.now();
-      const message: Message = { id: `copy-in-folder:${newId()}`, sessionId: id, role: 'system', ts, parts: [{ type: 'notice', kind: 'info', title: COPY_FAILURE.inFolderNote, detail: new Date(ts).toISOString(), tone: 'info' }] };
+      const message: Message = { id: `${key}:${newId()}`, sessionId: id, role: 'system', ts, parts: [{ type: 'notice', kind: 'info', title, detail: new Date(ts).toISOString(), tone: 'info' }] };
       this.emit(id, { type: 'message', message: this.saveMessage(message) });
     } catch (e) { this.deps.log(`session ${id}: folder line failed: ${(e as Error).message}`); }
-    return this.resume(id, { restart: true });
   }
 
   /**
@@ -1166,8 +1171,10 @@ export class SessionService {
   private async copyGate(session: Session): Promise<void> {
     if (!this.copyBlocked(session)) return;
     try {
-      if (this.deps.copyRemoved?.(session.id)) await this.deps.restoreCopy?.(session.id);
-      else await this.deps.prepareCopy?.(session, this.copyPending.get(session.id) ?? { ownCopy: true });
+      if (this.deps.copyRemoved?.(session.id)) {
+        await this.deps.restoreCopy?.(session.id);
+        this.copyNote(session.id, 'copy-restored', COPY_FAILURE.restoredNote);
+      } else await this.deps.prepareCopy?.(session, this.copyPending.get(session.id) ?? { ownCopy: true });
       this.copyPending.delete(session.id);
     } catch (err) {
       this.deps.log('per-chat copy was not made (retry)', err);

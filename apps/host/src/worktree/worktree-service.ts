@@ -99,6 +99,8 @@ export interface WorktreeDeps {
   allows: (projectId: string) => boolean;
   projects: { get(id: string): { id: string; path: string } };
   chats: () => Array<Pick<Session, 'id' | 'projectId' | 'status'>>;
+  /** ticket 1933: does this chat have a program or helper still running in the background? */
+  running?: ((sessionId: string) => boolean) | undefined;
   cwd: (session: Pick<Session, 'id' | 'projectId'>) => string;
   note: (sessionId: string, command: string, output: string, failed: boolean, durationMs: number) => void;
   git?: Git;
@@ -567,6 +569,8 @@ export class WorktreeService {
       const chat = this.d.chats().find((c) => c.id === row.session_id);
       if (chat && (chat.status === 'working' || chat.status === 'needs_you')) continue;
       if (this.working(row.path)) continue;
+      // ticket 1933: a preview or a job left running in the copy keeps it.
+      if (this.d.running?.(row.session_id) || this.d.chats().some((c) => this.d.running?.(c.id) && this.safeCwd(c) === row.path)) continue;
       let at = this.usedAt(row.session_id);
       if (at <= 0) {
         try { at = statSync(row.path).mtimeMs; } catch { continue; }

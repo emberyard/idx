@@ -1,4 +1,4 @@
-import { appendFile, lstat, mkdir } from 'node:fs/promises';
+import { appendFile, lstat, mkdir, readdir } from 'node:fs/promises';
 import { realpathSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { DAY_MS, LINE_WHY, SNAPSHOTS } from '@idx/protocol/config';
@@ -82,6 +82,39 @@ export class SnapshotService {
     this.lastPrune.set(projectId, now);
     void this.store.prune(projectId, now - SNAPSHOTS.retentionDays * DAY_MS)
       .catch((err: unknown) => this.deps.log(`pruning turn snapshots of ${projectId} failed`, err));
+  }
+
+  /**
+   * ticket 1933: the age limit for every project's store, one after the other. Before this, a project that took no new snapshot kept its old
+   * ones for good. Only snapshots past `SNAPSHOTS.retentionDays` are dropped; a project whose snapshots are switched off is left alone.
+   */
+  async pruneAll(): Promise<void> {
+    const names = await readdir(this.deps.root).catch(() => [] as string[]);
+    for (const name of names) {
+      if (!name.endsWith('.git')) continue;
+      const projectId = name.slice(0, -'.git'.length);
+      let allowed = false;
+      try { allowed = this.deps.allows(projectId); } catch { allowed = false; }
+      if (!allowed) continue;
+      this.lastPrune.set(projectId, this.deps.now());
+      await this.store.prune(projectId, this.deps.now() - SNAPSHOTS.retentionDays * DAY_MS)
+        .catch((err: unknown) => this.deps.log(`pruning turn snapshots of ${projectId} failed`, err));
+    }
+  }
+
+  #pruneTimers: NodeJS.Timeout[] = [];
+
+  /** `pruneAll` a while after the start, then once a day. */
+  startPruning(): void {
+    this.stopPruning();
+    const run = (): void => { void this.pruneAll().catch((err: unknown) => this.deps.log('pruning turn snapshots failed', err)); };
+    this.#pruneTimers = [setTimeout(run, SNAPSHOTS.firstPruneMs), setInterval(run, SNAPSHOTS.pruneEveryMs)];
+    for (const t of this.#pruneTimers) t.unref?.();
+  }
+
+  stopPruning(): void {
+    for (const t of this.#pruneTimers) clearTimeout(t);
+    this.#pruneTimers = [];
   }
 
   // ---- turn edges (never awaited by the caller) ----
