@@ -54,7 +54,7 @@ import { newTarget } from './newByFocus';
 import { applyManualOrder, moveWithin, pruneManual, type MoveTo } from '../sidebar/manualOrder';
 import { isChatWaiting, nextWaiting, prevWaiting } from './needsYou';
 import { WORK_COLUMN } from '@idx/protocol/config-work-column';
-import { nextReview, reviewRows, useReview } from '../work/review';
+import { landOn, nextReview, reviewRows, useReview } from '../work/review';
 import { byPinRank, closesOnArchive, focusedProjectId, homeTargetProject, isListedProject, isQuickChat, isSandbox, isUnread, poppedSession, popOutSpecOf, projectChats, projectLabel, sessionLabel, selectActiveSessionId, selectPanelOpen, stripOrder, thisProjectId, windowPlaces } from './selectors';
 import type { ResizablePart } from '../shell/layout';
 import { currentPlace, isStartPlace, moveTo, placeIsOpenable, recordPlace, stepTarget } from './chatHistory';
@@ -98,6 +98,8 @@ export interface Actions {
   selectSession(projectId: string, sessionId: string | null): void;
   /** Opens the session, loads history back to `messageId` and asks the transcript to scroll to and highlight it. */
   revealMessage(hit: { projectId: string; sessionId: string; messageId: string; ts: number; term?: string }): Promise<void>;
+  /** ticket 1936: the same for the chat already in front, in this window (⌘F's earlier matches): nothing is moved or selected. */
+  revealHere(hit: { sessionId: string; messageId: string; ts: number; term?: string }): Promise<void>;
   /** `as`: ticket 115: open it in the chat view or as `claude` in the chat column's terminal (default: the project's choice). */
   newSession(opts?: { as?: ChatSurface }): Promise<Session | null>;
   /** ticket 461 ⌘T: a new item of the kind that has focus (terminal tab, Browser tab), else a new chat (`newSession`). See store/newByFocus.ts. */
@@ -755,6 +757,11 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
    * folder): true when the project belongs in this window (already here, or main said "here"); false when main focused
    * another window or opened a new one for it (with `sessionId` in front).
    */
+  /** Loads back to a message and highlights it; says so when it cannot be reached. */
+  const showInTranscript = async (sessionId: string, messageId: string, ts: number, term?: string): Promise<void> => {
+    if (!(await loadUntilMessage(client, store, sessionId, messageId, ts))) { toast({ title: SEARCH.copy.notReached, description: SEARCH.copy.notReachedHint, tone: 'warning' }); return; }
+    set((s) => ({ transcriptTarget: { sessionId, messageId, ...(term ? { term } : {}), nonce: (s.transcriptTarget?.nonce ?? 0) + 1 } }));
+  };
   const placeHere = async (projectId: string, sessionId?: string): Promise<boolean> =>
     get().windowProjectIds.includes(projectId) || (await preload().openPlace(projectId, sessionId ? { sessionId } : {})).here;
 
@@ -2432,12 +2439,9 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       void openProject(projectId);
       selectSession(projectId, sessionId);
       if (from && from !== sessionId) set({ revealedFrom: { from, to: sessionId } });
-      if (await loadUntilMessage(client, store, sessionId, messageId, ts)) {
-        set((s) => ({ transcriptTarget: { sessionId, messageId, ...(term ? { term } : {}), nonce: (s.transcriptTarget?.nonce ?? 0) + 1 } }));
-      } else {
-        toast({ title: SEARCH.copy.notReached, description: SEARCH.copy.notReachedHint, tone: 'warning' });
-      }
+      await showInTranscript(sessionId, messageId, ts, term);
     },
+    revealHere: ({ sessionId, messageId, ts, term }) => showInTranscript(sessionId, messageId, ts, term),
     // ticket 1917: with no message box in front, nothing is left pending: it would land in whichever chat's box came next.
     attachToComposer: (paths, skipped = 0) => {
       const why = noMessageBoxReason(get(), get().activeProjectId, selectActiveSessionId(get()));
@@ -3083,7 +3087,8 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     },
     reviewOpen(projectId, sessionId) {
       const r = useReview.getState();
-      useReview.setState({ going: sessionId, walking: true, pass: r.held && r.held.sessionId !== sessionId ? r.pass + 1 : r.pass, later: r.later.filter((x) => x !== sessionId), landing: { sessionId, nonce: (r.landing?.nonce ?? 0) + 1 } });
+      useReview.setState({ going: sessionId, walking: true, pass: r.held && r.held.sessionId !== sessionId ? r.pass + 1 : r.pass, later: r.later.filter((x) => x !== sessionId) });
+      landOn(sessionId);
       void api.openChat(projectId, sessionId);
     },
     reviewNext(opts) {

@@ -1108,6 +1108,8 @@ export const methods = {
       limit: z.number().int().positive().max(SEARCH.maxLimit).optional(),
       /** Explicit filters win over the same prefix typed in `query`. All optional, so an older caller still parses. */
       projectId: ProjectId.optional(),
+      /** ticket 1936: one chat only (⌘F on a long chat: its messages that are not on screen). */
+      sessionId: Id.optional(),
       agent: z.string().trim().min(1).max(40).optional(),
       accountId: Id.optional(),
       since: z.number().int().nonnegative().optional(),
@@ -1450,7 +1452,7 @@ export const methods = {
   /** IDX-972: the same rows (no row limit) written as CSV or JSON to the Downloads folder; the first lines say the filter and what the numbers cover. */
   'usage.activityExport': { params: ActivityExportParams, result: z.object({ path: z.string(), rows: z.number().int().nonnegative() }) },
   /** ticket 1165 (wave 4): the jobs (/loop, CronCreate, ScheduleWakeup) waiting in the running chats' CLIs, soonest first. Read from each chat's own tool calls; nothing is guessed. */
-  'schedule.list': { params: Empty, result: ScheduleListResult },
+  'schedule.list': { params: z.object({ sessionId: Id.optional() }), result: ScheduleListResult },
   /** IDX-732: the time ledger's state (recording follows `usageTracking`), how many spans it holds, the idle limit. */
   'time.status': { params: Empty, result: TimeStatus },
   /** IDX-732: "Where did my time go" for [from, to) (local day or week from the renderer): totals, groups, per-day swimlanes, gaps by cause. */

@@ -204,6 +204,42 @@ export function compactSummaryText(row: object): string | null {
   return text || null;
 }
 
+/**
+ * ticket 1936: the newest compaction summary in a transcript file, read backwards from its end in chunks (it was just written, so it is near
+ * the end). The whole conversation is never parsed. Null = none within `maxBytes`, or the file cannot be read.
+ */
+export async function latestCompactSummary(path: string, chunkBytes = 1 << 20, maxBytes = 32 << 20): Promise<string | null> {
+  try {
+    const file = await open(path, 'r');
+    try {
+      let end = (await file.stat()).size;
+      let read = 0;
+      // The first part of a line cut by the chunk edge, kept for the chunk before it.
+      let rest = Buffer.alloc(0);
+      while (end > 0 && read < maxBytes) {
+        const from = Math.max(0, end - chunkBytes);
+        const chunk = Buffer.alloc(end - from);
+        if ((await file.read(chunk, 0, chunk.length, from)).bytesRead !== chunk.length) return null;
+        read += chunk.length;
+        end = from;
+        const data = Buffer.concat([chunk, rest]);
+        const cut = from === 0 ? -1 : data.indexOf(10);
+        if (from > 0 && cut < 0) { rest = data; continue; }
+        rest = from === 0 ? Buffer.alloc(0) : data.subarray(0, cut + 1);
+        const lines = data.subarray(cut + 1).toString('utf8').split('\n');
+        for (let i = lines.length - 1; i >= 0; i--) {
+          if (!lines[i]!.includes('"isCompactSummary"')) continue;
+          let row: unknown;
+          try { row = JSON.parse(lines[i]!); } catch { continue; }
+          const text = isObj(row) ? compactSummaryText(row) : null;
+          if (text) return text;
+        }
+      }
+      return null;
+    } finally { await file.close(); }
+  } catch { return null; }
+}
+
 export function isCliInternalRow(row: object): boolean {
   const r = row as { isCompactSummary?: unknown; isMeta?: unknown; is_meta?: unknown; isVisibleInTranscriptOnly?: unknown };
   return r.isCompactSummary === true || r.isMeta === true || r.is_meta === true;

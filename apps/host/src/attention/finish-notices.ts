@@ -6,14 +6,20 @@ import { sentences, plainText } from '@idx/protocol/spoken';
  * IDX-1883: the one place that decides "this chat finished, tell the person". A chat OWES a notice from the moment the person sends it a
  * message (typed on the Mac or a phone). It is paid once, when the chat has been quiet for `settleMs`: no turn, and no helper, worker or
  * background job of that chat running. A turn the chat starts by itself (a hand-back, a task notification, a schedule, another chat's
- * note) owes nothing. Errors and requests have their own notices; a stop, an archive or a reply already seen pays nothing.
+ * note) owes nothing. Errors and requests have their own notices; a stop, an archive, a judged reply or one read at this Mac
+ * pays nothing.
  * The debt outlives an error and a restart (ticket 1921): work the app carries on by itself still tells the person. It is paid only after
  * the chat is seen working again, so a restart can never start a burst.
  */
 export interface FinishNoticesDeps {
   now(): number;
-  /** Null = the chat is gone or archived. `unread` = its finished reply has not been seen. */
-  look(sessionId: string): { status: SessionStatus; projectId: string; unread: boolean } | null;
+  /**
+   * Null = the chat is gone or archived. `result` = its finished reply: `unread`, `seen` (a window or a phone showed it) or `none`
+   * (judged, or there never was one).
+   */
+  look(sessionId: string): { status: SessionStatus; projectId: string; result: 'unread' | 'seen' | 'none' } | null;
+  /** Keyboard or pointer input at this Mac after `ts`. */
+  usedMacSince(ts: number): boolean;
   /** What runs inside the chat now. `jobs` leaves out jobs known to never end. */
   holding(sessionId: string): { helpers: boolean; jobs: boolean };
   /** The newest reply's text, or null. */
@@ -118,8 +124,9 @@ export class FinishNotices {
       o.quietAt = undefined;
       return;
     }
-    // Neither a finished reply waiting to be read nor a done chat: the person has seen it (or stopped it).
-    if (s.status !== 'done' && !s.unread) { this.owed.delete(id); return; }
+    // A chat read stays `done`, so the status says nothing. `seen` alone only means a focused window had it in front, maybe with
+    // nobody there (or the message was sent from the phone): input since the reply is what says the person really read it.
+    if (s.result === 'none' || (s.result === 'seen' && this.d.usedMacSince(o.restedAt))) { this.owed.delete(id); return; }
     o.quietAt ??= now;
     if (now - o.quietAt < (this.d.settleMs ?? FINISH_NOTICE.settleMs)) return;
     this.owed.delete(id);

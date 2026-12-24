@@ -994,6 +994,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   });
   // IDX-1883: one "finished" notice per message the person sent, told once the chat is quiet. The Mac, the phone and email all read this.
   let chatAgentsRef: ChatAgentsService | null = null;
+  const macPresence = new MacPresence(now);
   const settleFromEnv = Number(process.env[FINISH_NOTICE.envSettleMs]);
   const finishNotices = new FinishNotices({
     now, log: (m, e) => log(m, e),
@@ -1001,9 +1002,12 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     look: (id) => {
       try {
         const s = sessions.get(id);
-        return s.archived ? null : { status: s.status, projectId: s.projectId, unread: attention.list().some((a) => a.sessionId === id && a.kind === 'done' && !a.seen) };
+        if (s.archived) return null;
+        const done = attention.list().find((a) => a.sessionId === id && a.kind === 'done');
+        return { status: s.status, projectId: s.projectId, result: !done ? 'none' : done.seen ? 'seen' : 'unread' };
       } catch { return null; }
     },
+    usedMacSince: (ts) => macPresence.usedSince(ts),
     holding: (id) => {
       const own = sessions.jobs.snapshot().filter((j) => j.sessionId === id && j.proven);
       const detached = chatAgentsRef?.runningBySession().get(id);
@@ -1366,7 +1370,6 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   });
   attention.onDismiss = (id) => { time.noteDismiss(id); };
   // IDX-674 P0: whether the person is at this Mac (phone alerts stay quiet then), from the same presence samples as the time ledger.
-  const macPresence = new MacPresence(now);
   // Ticket 1583: anonymous daily counts. Off under the fake driver, off on anything but macOS, off in an unpackaged run unless IDX_SIGNALS=1; every count and send re-checks the switches.
   const signalsEnv = options.signals?.env ?? process.env;
   const signalsMachine = { app: HOST_VERSION, osVersion: '0.0', arch: process.arch, locale: Intl.DateTimeFormat().resolvedOptions().locale };
