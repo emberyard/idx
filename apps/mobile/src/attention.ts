@@ -31,5 +31,6 @@ export function useAttentionCount(): number {
   const projects = useApp((x) => x.projects);
   const snoozes = useApp((x) => x.snoozes);
   const facts = useNeedsFacts();
-  return useMemo(() => attentionLoad({ sessions, attention, projects, snoozes }, facts).count, [sessions, attention, projects, snoozes, facts]);
+  // Ticket 1970: the rows of the Inbox's Needs you, nothing else (a Mac that is away is said on the page, not counted).
+  return useMemo(() => attentionLoad({ sessions, attention, projects, snoozes }, facts).rows.length, [sessions, attention, projects, snoozes, facts]);
 }

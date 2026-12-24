@@ -2,7 +2,6 @@ import { SIDEBAR_COLUMN, type SidebarSection } from '#config';
 import { ArrowDown, ArrowUp, ChevronRight, EyeOff } from 'lucide-react';
 import { type MouseEvent, type ReactNode, useRef, useState } from 'react';
 import { cn } from '../lib/cn';
-import { useCalmScreen } from '../store/calmScreen';
 import { Disclosure } from '../ui/Disclosure';
 import { DropdownMenu, FoldToggle, type MenuEntry, Reveal, RevealSlot, Truncate } from '../ui';
 import { revealGroup } from '../ui/Reveal';
@@ -36,7 +35,7 @@ export function SectionFold({ id, label, icon, count, needs = 0, open, onOpenCha
   ];
   const panelId = `sidebar-section-${id}`;
   // ticket 1903: every group of the column (what needs you, what finished, projects, chats) has one heading, the caption in the third ink.
-  const name = useCalmScreen() ? 'sidebar-head text-sidebar-header-foreground group-hover/head:text-sidebar-foreground' : 'group-label text-sidebar-foreground';
+  const name = 'sidebar-head text-sidebar-header-foreground group-hover/head:text-sidebar-foreground';
   const hasActions = Boolean(add) || Boolean(menu) || Boolean(fold);
   const empty = count === 0 && !hasActions;
   const countText = count ? <span data-section-count>{count}</span> : null;

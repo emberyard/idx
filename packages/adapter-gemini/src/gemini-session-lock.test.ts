@@ -1,7 +1,7 @@
 import { EventEmitter } from 'node:events'
 import { PassThrough } from 'node:stream'
 import { describe, expect, it } from 'vitest'
-import type { AcpProcess, AcpSpawn } from './acp-connection.js'
+import type { AcpProcess, AcpSpawn } from '@idx/acp'
 import { GeminiSession } from './gemini-session.js'
 
 // IDX-1366 review P-8 (reviewer's tests, adopted): the start lock frees after a failed start, and waits at most the start timeout.

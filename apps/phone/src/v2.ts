@@ -5,7 +5,7 @@ import { limitPercentText, limitView, type LimitBar } from '@idx/protocol/limit-
 import { phoneBar } from '@idx/phone-core';
 import { PHONE_COMPAT, legacyFeatures } from '@idx/protocol/config-compat';
 import { phoneLabFromSnapshot } from '@idx/protocol/config-phone-v2';
-import type { AccountUsage, ChatResult, ModelInfo, Profile } from '@idx/protocol/schemas';
+import type { AccountUsage, ModelInfo, Profile } from '@idx/protocol/schemas';
 import type { Connection } from './connection';
 
 /**
@@ -135,17 +135,4 @@ export function usageGlanceLine(rows: readonly UsageRow[]): string | null {
   let best: { name: string; m: UsageMeter } | null = null;
   for (const r of rows) for (const m of r.meters) if (!best || m.percent > best.m.percent) best = { name: r.profile.label, m };
   return best ? V.usage.glance(`${best.name} · ${best.m.label}`, limitPercentText(best.m.percent)) : null;
-}
-
-// ---- Result --------------------------------------------------------------------------------------------------------------------
-
-export type NextAction = { kind: 'reply'; question: string } | { kind: 'review' } | { kind: 'failed' } | { kind: 'done' };
-
-/** The one next action the bottom bar offers: answer its question; else look through the changes; else nothing. */
-export function nextAction(r: Pick<ChatResult, 'files' | 'summaryId' | 'detail' | 'outcome'>): NextAction {
-  // IDX-922: a turn that stopped with an error asks how to go on, never "answer its question" (its last sentence is not a question to you).
-  if (r.outcome === 'failed') return { kind: 'failed' };
-  if (r.detail?.question) return { kind: 'reply', question: r.detail.question };
-  if (r.outcome === 'done' && r.files.count > 0 && r.files.diff && r.summaryId) return { kind: 'review' };
-  return { kind: 'done' };
 }

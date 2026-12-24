@@ -15,7 +15,7 @@ import type {
 } from '@idx/protocol/driver'
 import { acpMcpServers } from '@idx/protocol/driver'
 import type { DriverStop } from '@idx/protocol/driver'
-import { AcpClosedError, AcpConnection, AcpRequestError, realAcpSpawn, type AcpSpawn } from './acp-connection.js'
+import { AcpClosedError, AcpConnection, AcpRequestError, realAcpSpawn, type AcpSpawn } from '@idx/acp'
 import { AcpTerminals, type AcpTerminal, type TerminalSpawn } from './acp-terminals.js'
 import { ACP_MODE, aggregateChanges, fileChanges, geminiFailureText, geminiToolName, isUntrustedFolderError, permissionOutcome, planAsTodos, planFileText, presentTool, toolOutput } from './acp-map.js'
 import type {
@@ -360,7 +360,7 @@ export class GeminiAcpDriver implements SessionDriver {
       request: (m, p) => this.#onRequest(m, p),
       notification: (m, p) => this.#onNotification(m, p),
       exit: (x) => this.#onExit(conn, x),
-    })
+    }, 'gemini --acp')
     this.#conn = conn
     this.#openConn = conn
     const ms = this.#handshakeMs()

@@ -1,12 +1,12 @@
 import { CHAT_LIST, DAY_MS, PUT_AWAY } from '#config';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { makeAttention, makeProject, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { parseParked, usePrefs } from '../theme/prefs';
 import { useToasts } from '../ui/Toast';
 import { keepIds, resetKept } from './listKeep';
-import { parkCandidates, parkChats, parkManyWithUndo, parkWithUndo, toUnpark } from './park';
+import { parkCandidates, toUnpark } from './park';
 import { BackgroundEngines } from '../app/BackgroundEngines';
 import { Sidebar } from './Sidebar';
 
@@ -53,38 +53,6 @@ const state = (sessions: Record<string, ReturnType<typeof makeSession>>, extra: 
 });
 const rows = (): string[] => [...document.querySelectorAll('[data-sidebar-section="other-projects"] [data-chat-row]')].map((e) => e.getAttribute('data-chat-row')!);
 
-describe('park undo (IDX-1196)', () => {
-  afterEach(() => { vi.restoreAllMocks(); });
-
-  it('Undo of one park leaves a chat parked later still parked', () => {
-    let t = 1_700_000_000_000;
-    vi.spyOn(Date, 'now').mockImplementation(() => t);
-    parkWithUndo({ id: 'a', title: 'Alpha' });
-    const undo = useToasts.getState().items.at(-1)!.action!.onClick;
-    t = 1_700_000_000_500;
-    parkChats(['b']);
-    const kept = usePrefs.getState().parked.b;
-    act(() => undo());
-    expect(usePrefs.getState().parked.a).toBeUndefined();
-    expect(usePrefs.getState().parked.b).toBe(kept);
-  });
-
-  it('Undo of a bulk park leaves a chat that was parked again, and a chat parked after it', () => {
-    let t = 1_700_000_000_000;
-    vi.spyOn(Date, 'now').mockImplementation(() => t);
-    parkManyWithUndo(['a', 'b']);
-    const undo = useToasts.getState().items.at(-1)!.action!.onClick;
-    t = 1_700_000_000_800;
-    parkChats(['b', 'c']);
-    const b = usePrefs.getState().parked.b;
-    const c = usePrefs.getState().parked.c;
-    act(() => undo());
-    expect(usePrefs.getState().parked.a).toBeUndefined();
-    expect(usePrefs.getState().parked.b).toBe(b);
-    expect(usePrefs.getState().parked.c).toBe(c);
-  });
-});
-
 describe('park in the sidebar', () => {
   it('a chat parked by an older build is listed like any other (no put-away fold) and Bring back clears its flag; no menu offers Put away', async () => {
     const sessions = { a: s('a', { createdAt: now - 1000 }), b: s('b', { createdAt: now - 2000 }), c: s('c', { createdAt: now - 3000 }) };
@@ -96,7 +64,7 @@ describe('park in the sidebar', () => {
     expect(screen.queryByRole('option', { name: PUT_AWAY.copy.menu })).toBeNull();
     expect(client.calls.some((c) => c.method === 'snooze.set')).toBe(false);
     fireEvent.keyDown(screen.getByRole('textbox', { name: 'Actions for this chat' }), { key: 'Escape' });
-    act(() => { parkChats(['b']); });
+    act(() => { usePrefs.getState().update({ parked: { b: now } }); });
     expect(screen.queryByRole('button', { name: PUT_AWAY.copy.row(1) })).toBeNull();
     expect(rows()).toEqual(['a', 'c', 'b']);
     fireEvent.contextMenu(screen.getByRole('button', { name: /Chat b/ }));

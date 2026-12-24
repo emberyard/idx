@@ -123,9 +123,34 @@ export const scrollMemory = {
   flush(): void { scrolls.flush(); },
   };
 
+const tails = createWriter(LIFECYCLE.tailKeyPrefix, LIFECYCLE.draftSaveDebounceMs);
+const tailCache = new Map<string, number | null>();
+if (typeof window !== 'undefined') {
+  window.addEventListener('pagehide', () => { tails.flush(); });
+  window.addEventListener('beforeunload', () => { tails.flush(); });
+}
+
+/** How many rows were mounted where a chat was left scrolled up (null = the usual tail). */
+export const tailMemory = {
+  get(key: string): number | null {
+    if (tailCache.has(key)) return tailCache.get(key) ?? null;
+    const v = read<number>(LIFECYCLE.tailKeyPrefix, key);
+    const ok = typeof v === 'number' && Number.isInteger(v) && v > 0 ? v : null;
+    tailCache.set(key, ok);
+    return ok;
+  },
+  set(key: string, rows: number | null): void {
+    if (tailCache.get(key) === rows) return;
+    tailCache.set(key, rows);
+    tails.write(key, rows);
+  },
+};
+
 /** Tests: forget everything pending or cached in this module (local storage is cleared by the test setup). */
 export function resetRestoreMemoryForTests(): void {
   drafts.discard();
   scrolls.discard();
   scrollCache.clear();
+  tails.discard();
+  tailCache.clear();
 }

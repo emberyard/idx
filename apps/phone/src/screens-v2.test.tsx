@@ -6,14 +6,13 @@ import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import type { AccountUsage, ChatResult, Profile, Project, Session } from '@idx/protocol/schemas';
 import { ConnContext, hrefOf, loadHome, parseRoute } from './app';
 import type { Connection } from './connection';
-import { ResultDetail } from './parts/ResultDetail';
 import { ChatScreen } from './screens/Chat';
 import { Home } from './screens/Home';
 import { NewChat } from './screens/NewChat';
 import { SettingsScreen } from './screens/Settings';
 import { UsageScreen } from './screens/Usage';
 import { NO_SAFETY, usePhone } from './store';
-import { loadV2, nextAction, readTheme, useV2, usageGlanceLine, usageRows } from './v2';
+import { loadV2, readTheme, useV2, usageGlanceLine, usageRows } from './v2';
 
 /** IDX-746 P7: the phone's New chat sheet, detailed Result, Usage and Settings (Labs ▸ Phone: new screens). */
 const V = PHONE_REMOTE.v2;
@@ -163,32 +162,6 @@ describe('New chat sheet', () => {
 });
 
 describe('Result detail', () => {
-  it('leads with what happened, why, not done, checks, files and one next action', () => {
-    render(<ResultDetail result={result()} loading={false} />);
-    expect(screen.getByTestId('result-happened').textContent).toContain('Cropped the hero.');
-    expect(screen.getByTestId('result-why').textContent).toContain('Faces were cut off.');
-    expect(screen.getByTestId('result-notdone').textContent).toContain('Not done: OG image.');
-    expect(screen.getByTestId('result-checks').textContent).toContain(`Tests ${V.result.checkPassed}`);
-    expect(screen.getByTestId('result-checks').textContent).toContain(`Build ${V.result.checkFailed}`);
-    expect(screen.getByTestId('result-files').textContent).toContain('a.ts');
-    expect(screen.getByTestId('see-changes').getAttribute('href')).toBe(hrefOf({ name: 'changes', id: 'a', summaryId: 'sum' }));
-  });
-
-  it('a question it ended on is the next action; no detail from the Mac falls back to the short summary', () => {
-    const q = result({ detail: { happened: [], why: [], notDone: [], question: 'Change the OG image?', checks: [] } });
-    expect(nextAction(q)).toEqual({ kind: 'reply', question: 'Change the OG image?' });
-    render(<ResultDetail result={q} loading={false} />);
-    expect(screen.getByTestId('result-next').textContent).toContain('Change the OG image?');
-    expect(screen.getByTestId('result-checks').textContent).toContain(V.result.checksNone);
-    expect(screen.queryByTestId('see-changes')).toBeNull();
-    cleanup();
-    const bare = result(); delete bare.detail;
-    render(<ResultDetail result={bare} loading />);
-    expect(screen.getByTestId('result-summary').textContent).toBe('Fixed it.');
-    expect(screen.queryByTestId('result-happened')).toBeNull();
-    expect(nextAction(result({ files: { count: 0, add: 0, del: 0, list: [], diff: false }, detail: undefined as never }))).toEqual({ kind: 'done' });
-  });
-
   it('the chat asks for the detail only while the switch is On', async () => {
     seed({ chats: { a: { messages: [], pending: [], streaming: {}, loaded: true } } });
     const { spy, unmount } = withConn((m) => (m === 'session.result' ? result() : m === 'session.messages' ? { messages: [], pendingPermissions: [] } : {}), <ChatScreen id="a" />);
