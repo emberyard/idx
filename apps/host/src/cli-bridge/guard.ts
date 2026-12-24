@@ -62,7 +62,8 @@ export const HIDDEN = '•••• (hidden)';
  * the app keeps (`secret-mask`), first on every string and key, then by field name (`password`, `apiKey`).
  */
 export function maskSecrets<T>(v: T): T {
-  const hide = (s: string): string => hideSecrets(s, { mark: HIDDEN });
+  // A long bare hex string may be a key: hidden here as before, where another agent reads the answer.
+  const hide = (s: string): string => hideSecrets(s, { mark: HIDDEN }).replace(/\b[a-f0-9]{48,}\b/gi, HIDDEN);
   const walk = (x: unknown): unknown => {
     if (typeof x === 'string') return hide(x);
     if (Array.isArray(x)) return x.map(walk);
