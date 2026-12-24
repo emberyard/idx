@@ -1,13 +1,14 @@
 import { SCHEDULED_WORK } from '#config';
 import { endedWatches, scheduledJobs, type ScheduledJob } from '@idx/protocol/scheduled';
 import { CalendarClock } from 'lucide-react';
-import { useMemo } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { compactTime } from '../lib/format';
+import { useAsync } from '../lib/useAsync';
 import { useNow } from '../lib/useNow';
 import { useClient, useIdx } from '../store/context';
 import { useLab } from '../store/labs';
 import { EMPTY_MESSAGES } from '../store/store';
-import { Button, Tooltip, Truncate } from '../ui';
+import { Button, toast, Tooltip, Truncate } from '../ui';
 
 const C = SCHEDULED_WORK.copy;
 
@@ -29,7 +30,23 @@ export function ScheduledWork({ sessionId }: { sessionId: string }) {
   const live = useIdx((s) => s.live[sessionId] === true);
   const client = useClient();
   const now = useNow(SCHEDULED_WORK.clockTickMs);
-  const jobs = useMemo(() => (on && live ? scheduledJobs(messages, now) : []), [on, live, messages, now]);
+  const local = useMemo(() => (on && live ? scheduledJobs(messages, now) : []), [on, live, messages, now]);
+  // IDX-1885: the host knows when this agent process started, so its list is the truth: a job that died with the old one is not shown as
+  // scheduled. Asked again when the chat's own calls change. The chat's own reading stands in until it answers, or when it cannot.
+  const calls = local.map((j) => `${j.key}:${j.jobId ?? ''}`).join('|');
+  const listed = useAsync(async () => (on && live ? client.call('schedule.list', {}) : null), [client, sessionId, on, live, calls, now]);
+  const jobs = useMemo(() => {
+    const items = listed.data?.items;
+    return on && live && Array.isArray(items) ? items.filter((i) => i.sessionId === sessionId).map((i) => i.job) : local;
+  }, [on, live, listed.data, local, sessionId]);
+  // IDX-1885: Cancel says it is on its way until the agent's turn is over (the row goes when the CronDelete result arrives).
+  const [cancelling, setCancelling] = useState<ReadonlySet<string>>(new Set());
+  const working = useIdx((s) => s.sessions[sessionId]?.status === 'working');
+  const wasWorking = useRef(working);
+  useEffect(() => {
+    if (wasWorking.current && !working) setCancelling(new Set());
+    wasWorking.current = working;
+  }, [working]);
   // ticket 1480: a watch that stopped without a word keeps its row, with the reason, until the chat moves on.
   const ended = useMemo(() => {
     if (!on) return [];
@@ -57,7 +74,14 @@ export function ScheduledWork({ sessionId }: { sessionId: string }) {
   }
   const shown = jobs.slice(0, SCHEDULED_WORK.maxRows);
   const cancel = (j: ScheduledJob): void => {
-    void client.call('session.send', { sessionId, text: C.cancelMessage(j.jobId, j.kind, j.prompt), attachments: [] }).catch(() => undefined);
+    setCancelling((c) => new Set(c).add(j.key));
+    void client.call('session.send', { sessionId, text: C.cancelMessage(j.jobId, j.kind, j.prompt), attachments: [] }).then(
+      () => toast({ title: C.asked }),
+      () => {
+        setCancelling((c) => new Set([...c].filter((k) => k !== j.key)));
+        toast({ title: C.askFailed, tone: 'error' });
+      },
+    );
   };
   return (
     <section data-testid="scheduled-work" aria-label={C.title} className="transcript-card min-w-0 shrink-0 border-border bg-card text-xs">
@@ -73,7 +97,7 @@ export function ScheduledWork({ sessionId }: { sessionId: string }) {
               <p className="truncate text-muted-foreground">{jobLine(j, now)}</p>
               <Truncate text={j.prompt.slice(0, SCHEDULED_WORK.promptChars)} full={j.prompt.length > SCHEDULED_WORK.promptChars ? j.prompt : undefined} className="block" />
             </div>
-            <Tooltip label={C.cancelHint}><Button size="sm" variant="ghost" onClick={() => cancel(j)}>{C.cancel}</Button></Tooltip>
+            <Tooltip label={C.cancelHint}><Button size="sm" variant="ghost" disabled={cancelling.has(j.key)} onClick={() => cancel(j)}>{cancelling.has(j.key) ? C.cancelling : C.cancel}</Button></Tooltip>
           </li>
         ))}
       </ul>
