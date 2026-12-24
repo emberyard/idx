@@ -57,7 +57,7 @@ export function ScheduledWork({ sessionId }: { sessionId: string }) {
   }
   const shown = jobs.slice(0, SCHEDULED_WORK.maxRows);
   const cancel = (j: ScheduledJob): void => {
-    void client.call('session.send', { sessionId, text: C.cancelMessage(j.kind === 'cron' ? j.jobId : null), attachments: [] }).catch(() => undefined);
+    void client.call('session.send', { sessionId, text: C.cancelMessage(j.jobId, j.kind, j.prompt), attachments: [] }).catch(() => undefined);
   };
   return (
     <section data-testid="scheduled-work" aria-label={C.title} className="transcript-card min-w-0 shrink-0 border-border bg-card text-xs">
