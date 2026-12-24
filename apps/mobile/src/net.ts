@@ -8,6 +8,7 @@ import { PHONE_COMPAT } from '@idx/protocol/config-compat';
 import { APP_IDENTITY, APP_VERSION } from './appInfo';
 import { deviceInfo } from './deviceInfo';
 import { PHONE_REMOTE } from '@idx/protocol/config';
+import { PHONE_CONNECTION } from '@idx/protocol/config-phone-connection';
 import { PHONE_RELAY } from '@idx/protocol/config-phone-relay';
 import type { WebSocketLike } from '@idx/protocol/rpc';
 import { FIND_ID_RE, keptAddresses, loadHosts, originsOf, updateAddresses, type PairedHost } from './hosts';
@@ -15,7 +16,7 @@ import { addressProblem, wayOf, type Way } from '@idx/protocol/phone-ways';
 import { firstPending, swipeApprovable } from '@idx/phone-core';
 import type { SessionSearchHit } from '@idx/protocol/schemas';
 import { phoneLabFromSnapshot, PHONE_V2 } from '@idx/protocol/config-phone-v2';
-import { setChat, setHome, useApp } from './store';
+import { addEarlier, setChat, setHome, useApp } from './store';
 
 const auth = (h: PairedHost): Record<string, string> => ({ Authorization: `Bearer ${h.token}` });
 
@@ -116,35 +117,53 @@ export function connect(h: PairedHost): PhoneConnection {
   const ref: SecureRef = { host: h, unpaired: false };
   const notKnown = (v: boolean): void => { if (v !== (useApp.getState().sealNotKnown === true)) useApp.setState({ sealNotKnown: v }); };
   // A removed phone: the Mac answers 401 to its token (any other answer, or none, means "try again").
-  // IDX-1113: every address is asked in order; the first that answers decides. Unreachable ones are skipped; none answering throws (= try again).
+  // IDX-1113: unreachable addresses are skipped; none answering = try again.
   // IDX-1344: the list can change while the app runs (the Mac sends its current addresses): the probe reads the live one.
   let conn: PhoneConnection | null = null;
   const refusals = new Map<string, string>();
+  /** One address: true = still paired, false = 401, null = no answer in time. */
+  const ask = async (o: string): Promise<boolean | null> => {
+    // IDX-1693: a dead address must not hold the answer back (the system's own wait is a minute or more).
+    const ctl = typeof AbortController === 'function' ? new AbortController() : null;
+    const abort = ctl ? setTimeout(() => ctl.abort(), PHONE_CONNECTION.race.probeEachMs) : null;
+    try {
+      const r = await fetch(`${o}/`, { method: 'HEAD', headers: auth(ref.host), ...(ctl ? { signal: ctl.signal } : {}) });
+      // IDX-1347: plain home Wi-Fi is off on the Mac: still paired, but home needs a sealed pairing. One line says so.
+      if (wayOf(o) === 'home') {
+        const plainOff = r.status === PHONE_REMOTE.http.forbidden;
+        if (plainOff !== (useApp.getState().plainOffAtHome === true)) useApp.setState({ plainOffAtHome: plainOff });
+      }
+      return r.status !== PHONE_REMOTE.http.unauthorized;
+    } catch {
+      return null; // this address is not reachable from here
+    } finally {
+      if (abort) clearTimeout(abort);
+    }
+  };
   const probe = async (): Promise<boolean> => {
     // IDX-1347: the Mac said so inside the seal. A sealed home address is never asked with the token in the clear.
     if (ref.unpaired) return false;
-    let sawHttp = false;
     let sealedOnly = false;
     let sawRelay = false;
+    const plain: string[] = [];
     for (const o of (conn ? conn.addresses.map(originOfSocketUrl) : originsOf(h))) {
       // The relay has no page to ask: it answers only inside the seal (an unpaired phone learns it there: `ref.unpaired`).
       if (o.startsWith(PHONE_RELAY.originPrefix)) { sawRelay = sawRelay || h.relay !== undefined; continue; }
       if (sealedPlain(ref, o)) { sealedOnly = true; continue; }
-      sawHttp = true;
-      try {
-        // IDX-1693: a dead address must not hold the rest back (the system's own wait is a minute or more).
-        const ctl = typeof AbortController === 'function' ? new AbortController() : null;
-        const abort = ctl ? setTimeout(() => ctl.abort(), PHONE_REMOTE.app.probeMs) : null;
-        const r = await fetch(`${o}/`, { method: 'HEAD', headers: auth(ref.host), ...(ctl ? { signal: ctl.signal } : {}) }).finally(() => { if (abort) clearTimeout(abort); });
-        // IDX-1347: plain home Wi-Fi is off on the Mac: still paired, but home needs a sealed pairing. One line says so.
-        const plainOff = r.status === PHONE_REMOTE.http.forbidden && wayOf(o) === 'home';
-        if (plainOff !== (useApp.getState().plainOffAtHome === true)) useApp.setState({ plainOffAtHome: plainOff });
-        return r.status !== PHONE_REMOTE.http.unauthorized;
-      } catch { /* this address is not reachable from here */ }
+      plain.push(o);
     }
-    if (!sawHttp && !sealedOnly && !sawRelay) return false;
+    if (plain.length === 0 && !sealedOnly && !sawRelay) return false;
+    // Ticket 1899: the same addresses as before, asked together. One that knows this phone settles it; "removed" counts only when no
+    // other address says otherwise (another machine at an old home address may answer 401).
+    const refused = await new Promise<boolean>((resolve) => {
+      let left = plain.length;
+      let no = false;
+      if (left === 0) resolve(false);
+      for (const o of plain) void ask(o).then((v) => { if (v === true) resolve(false); no = no || v === false; left -= 1; if (left === 0) resolve(no); });
+    });
+    if (refused) return false;
     if (sealedOnly) void strandedCheck(conn ? conn.addresses.map(originOfSocketUrl) : originsOf(h));
-    throw new Error('unreachable');
+    return true;
   };
   conn = new PhoneConnection(originsOf(h).map(socketUrlOf), probe, (url) => {
     if (isRelaySocket(url)) {
@@ -433,7 +452,17 @@ export async function loadChat(c: Connection, id: string): Promise<void> {
   chatSeq.set(id, seq);
   const { messages, pendingPermissions } = await c.call('session.messages', { id, limit: PHONE_REMOTE.app.pageSize });
   if (wave !== phoneLoadWave || chatSeq.get(id) !== seq) return;
-  setChat(id, messages, pendingPermissions);
+  setChat(id, messages, pendingPermissions, PHONE_REMOTE.app.pageSize);
+}
+
+/** Ticket 1899: the page of rows before the oldest one held, put above it. False = nothing was added (the start, or the thread changed). */
+export async function loadEarlierPage(c: Connection, id: string): Promise<boolean> {
+  const wave = phoneLoadWave;
+  const oldest = useApp.getState().chats[id]?.messages[0];
+  if (!oldest) return false;
+  const limit = PHONE_REMOTE.app.pageSize;
+  const { messages } = await c.call('session.messages', { id, beforeTs: oldest.ts, beforeId: oldest.id, limit });
+  return wave === phoneLoadWave && addEarlier(id, oldest.id, messages, limit);
 }
 
 /**
