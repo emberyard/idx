@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet, useWindowDimensions, View } from 'react-native';
+import { PHONE_CHAT } from '@idx/protocol/config-phone-chat';
 import { HAIRLINE, HIT, RADIUS, SPACE, TYPE, useTheme } from '../theme';
 import { Chevron, Icon, T } from './base';
 import { Press } from './Press';
@@ -25,12 +26,14 @@ export function WorkLine({ label, meta, running, children, testID, defaultOpen, 
   const { c } = useTheme();
   const [open, setOpen] = useState(!!defaultOpen);
   const opens = !onPress && !!children;
+  // One line of text; at the large text sizes it wraps instead of losing its middle.
+  const lines = useWindowDimensions().fontScale >= PHONE_CHAT.wrapFromScale ? 3 : 1;
   return (
     <View testID={testID}>
       <Press label={meta ? `${label}, ${meta}` : label} state={opens ? { expanded: open } : {}} onPress={onPress ?? (() => setOpen((o) => !o))} testID={`${testID}-toggle`} hitSlop={0}
         disabled={!onPress && !children} style={st.work}>
         {running ? <Loader size="tiny" testID={`${testID}-spinner`} /> : null}
-        <T style={[running ? TYPE.secondary : TYPE.secondary, st.shrink, { color: running ? c.foreground : c['ink-2'] }]} numberOfLines={1} ellipsizeMode="middle" cutOk>
+        <T style={[TYPE.secondary, st.shrink, { color: running ? c.foreground : c['ink-2'] }]} numberOfLines={lines} ellipsizeMode={lines === 1 ? 'middle' : 'tail'} cutOk>
           {label}{meta ? <T style={[TYPE.meta, TYPE.num, { color: c['ink-3'] }]}>{`  ${meta}`}</T> : null}
         </T>
         {onPress ? <Chevron color={c['ink-3']} dir="right" size={SPACE.md} /> : opens ? <Chevron color={c['ink-3']} dir={open ? 'up' : 'down'} size={SPACE.md} /> : null}
@@ -94,7 +97,7 @@ export function RiskLine({ word, color, facts, testID }: { word: string; color: 
 const st = StyleSheet.create({
   shrink: { flexShrink: 1 },
   bubble: { alignSelf: 'flex-end', maxWidth: '82%', paddingHorizontal: SPACE.lg, paddingVertical: SPACE.sm + SPACE.xs / 2, borderRadius: RADIUS.bubble, gap: SPACE.sm },
-  work: { minHeight: HIT - SPACE.xs, alignSelf: 'flex-start', maxWidth: '100%', flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },
+  work: { minHeight: HIT, alignSelf: 'flex-start', maxWidth: '100%', flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },
   steps: { gap: SPACE.md, marginTop: SPACE.xs, marginLeft: SPACE.xs, paddingLeft: SPACE.md, paddingVertical: SPACE.xs, borderLeftWidth: HAIRLINE * 2 },
   step: { gap: SPACE.xs / 2 },
   well: { borderRadius: RADIUS.well, paddingHorizontal: SPACE.md, paddingVertical: SPACE.md, gap: SPACE.sm },
