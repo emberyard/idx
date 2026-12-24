@@ -1,0 +1,7 @@
+{
+  "headline": "Fewer chats standing still",
+  "improved": [
+    "After a busy service or a dropped network a chat tries again for up to about two hours, not twice in two minutes.",
+    "A chat that stopped with an error can be continued from the sidebar in one click."
+  ]
+}
