@@ -212,7 +212,9 @@ export function next(state: TurnState, event: TurnEvent): TurnAnswer {
       return { state: answer.state, effects: [...stopRow, ...answer.effects] };
     }
 
-    case 'sendNotStarted': case 'chatClosed': case 'terminalClosed': case 'hostStarted': return only('idle', 'working');
+    case 'sendNotStarted': case 'terminalClosed': case 'hostStarted': return only('idle', 'working');
+    // ticket 1959: the caller sends this for a waiting chat only when no card is left to answer.
+    case 'chatClosed': return only('idle', 'working', 'needs_you');
     case 'sendFailed': case 'launchFailed': return to('error', { error: event.error });
     case 'launchSkipped': return event.why === 'noClaude' ? only('idle', 'working') : only('idle', 'working', 'error');
     case 'chatResumed': {
