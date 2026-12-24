@@ -10696,6 +10696,11 @@ export const CHAT_PROCESSES = {
   idleStopAutomatic: -1,
   /** IDX-1821: a worker whose turn finished and that nobody wrote to stops its CLI after this long (the chat stays; a note resumes it). Not the person's idle setting. */
   workerIdleStopMs: 60_000,
+  /**
+   * IDX-1900: "is this chat busy" needs its whole history once after a start. A chat over `inlineRows` messages is read in the background, one chat at
+   * a time, `sliceRows` messages and then a `gapMs` pause, and counts as busy (never stopped) until that is done.
+   */
+  historyRead: { inlineRows: 500, sliceRows: 500, gapMs: 25 },
   /** Choices offered in Settings ▸ Diagnostics after Automatic (minutes; 0 = never). */
   idleStopMinutesChoices: [5, 10, 30, 60, 0] as readonly number[],
   idleStopMinutesMax: 24 * 60,
@@ -11032,6 +11037,7 @@ export const CHAT_STOP = {
       'phone access on': 'Phone access is on for it. Stopping replies that off; the chat is kept.',
       'in a terminal': 'It is open in a terminal. Stopping closes the terminal; the chat is kept.',
       starting: 'It is just starting. Stopping ends the start; the chat is kept.',
+      'reading its history': 'The app is still checking whether something runs in it. Stopping ends whatever does; the chat is kept.',
     } as Readonly<Record<string, string>>)[reason] ?? 'It is busy. Stopping ends what it is doing; the chat is kept.',
     confirmStop: 'Stop chat',
     confirmKeep: 'Keep going',

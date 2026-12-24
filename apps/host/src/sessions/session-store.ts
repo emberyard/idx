@@ -402,7 +402,7 @@ export class SessionStore {
     const row = this.db.prepare('SELECT * FROM messages WHERE id = ?').get(m.id) as MessageRow | undefined;
     if (!row || row.session_id !== m.sessionId) throw new Error(`Message id collision: ${m.id}`);
     const saved = toMessage(row);
-    const busy = this.busyScans.get(saved.sessionId);
+    const busy = this.busyScans.get(saved.sessionId) ?? this.busyReads.get(saved.sessionId)?.scan; // also one still being read: its row may be behind the read already
     if (busy) noteBusy(busy, saved);
     if ((saved.role === 'user' || saved.role === 'assistant') && saved.parts.some((p) => p.type === 'text' && p.text.trim() !== '')) {
       try { this.onChatText?.(saved.sessionId); } catch { /* a listener must not fail the write */ }
@@ -710,11 +710,14 @@ export class SessionStore {
   /**
    * IDX-62: task rows still marked running whose CLI process is gone (the host quit or crashed mid-task) are marked
    * stopped, so no chat shows a phantom "Running". Returns the rewritten messages. `sessionId` limits it to one chat.
-   * IDX-1900: every chat at once runs at each start, so the ids come from the primary-key index first and only task rows are read.
+   * IDX-1900: every chat at once runs at each start, so the ids come from the primary-key index first and only task rows are read. For one chat
+   * the busy scan already knows which tasks run, when it has read that chat.
    */
   stopStaleTasks(reason: string, now: number, sessionId?: string): Message[] {
+    const known = sessionId !== undefined && this.busyScans.has(sessionId) ? [...this.busyScanOf(sessionId).running] : null;
     const rows = (sessionId === undefined
       ? this.db.prepare(`SELECT * FROM messages WHERE id IN (SELECT id FROM messages WHERE id LIKE 'task:%' OR id LIKE '%:task:%') AND parts LIKE '%"status":"running"%' ORDER BY rowid`).all()
+      : known !== null ? this.db.prepare('SELECT * FROM messages WHERE id IN (SELECT value FROM json_each(?)) AND +session_id = ? ORDER BY ts, rowid').all(JSON.stringify(known), sessionId)
       : this.db.prepare(`SELECT * FROM messages WHERE session_id = ? AND (id LIKE 'task:%' OR id LIKE '%:task:%') AND parts LIKE '%"status":"running"%'`).all(sessionId)) as MessageRow[];
     const out: Message[] = [];
     for (const row of rows) {
@@ -783,6 +786,7 @@ export class SessionStore {
   /** `beforeMessageId` (IDX-77): only the rows stored before that one (a chat's own branch, above a terminal's). */
   copyMessages(fromSessionId: string, toSessionId: string, beforeMessageId?: string): void {
     this.busyScans.delete(toSessionId);
+    this.busyReads.delete(toSessionId);
     if (beforeMessageId === undefined) {
       this.db.prepare(`INSERT INTO messages (id, session_id, role, parts, ts, parent_tool_use_id)
         SELECT ? || ':' || id, ?, role, parts, ts, parent_tool_use_id FROM messages WHERE session_id = ? ORDER BY ts, rowid`)
@@ -840,7 +844,7 @@ export class SessionStore {
   private readonly busyScans = new Map<string, BusyScan>();
 
   private busyScanOf(sessionId: string): BusyScan {
-    const top = Number((this.stmt('SELECT max(rowid) AS r FROM messages').get() as { r: number | null }).r ?? 0);
+    const top = this.topRow();
     const have = this.busyScans.get(sessionId);
     if (have) {
       // Rows another writer added. Read by rowid (`+` keeps SQLite off the chat's index): only the newest rows are touched.
@@ -865,6 +869,73 @@ export class SessionStore {
     this.busyScans.set(sessionId, scan);
     return scan;
   }
+
+  /** IDX-1900: the big chats whose history is being read in the background, in the order they were asked for; the first one is under way. */
+  private readonly busyReads = new Map<string, BusyRead>();
+  private readonly busyReadFailed = new Set<string>();
+  private busyTimer: ReturnType<typeof setTimeout> | null = null;
+
+  /**
+   * IDX-1900: whether the busy checks can answer for this chat now without holding the engine. The first read of a chat of 95,000 messages takes
+   * over half a second, and after a start every running chat needs one: a big chat is read in slices in the background instead, and this says false
+   * until that is done (the caller then counts the chat as busy). A small chat is always ready: the check itself reads it.
+   */
+  busyReady(sessionId: string): boolean {
+    if (this.busyScans.has(sessionId) || this.busyReadFailed.has(sessionId)) return true;
+    if (this.busyReads.has(sessionId)) return false;
+    if (this.stmt('SELECT 1 FROM messages WHERE session_id = ? LIMIT 1 OFFSET ?').get(sessionId, CHAT_PROCESSES.historyRead.inlineRows) === undefined) return true;
+    this.busyReads.set(sessionId, { scan: { upTo: this.topRow(), calls: new Map(), callIds: new Set(), results: new Map(), running: new Set() }, results: false, ts: Number.MIN_SAFE_INTEGER, row: 0 });
+    this.armBusyRead();
+    return false;
+  }
+
+  private armBusyRead(): void {
+    if (this.busyTimer) return;
+    this.busyTimer = setTimeout(() => {
+      this.busyTimer = null;
+      if (!this.db.open) { this.busyReads.clear(); return; }
+      const next = this.busyReads.entries().next().value;
+      if (!next) return;
+      const [id, read] = next;
+      try {
+        // A check that could not wait has read it meanwhile: nothing left to do here.
+        const done = this.busyScans.has(id) || this.readBusySlice(id, read);
+        if (done) { this.busyReads.delete(id); if (!this.busyScans.has(id)) this.busyScans.set(id, read.scan); }
+      } catch { // unreadable: the check reads it itself and its caller deals with the error, as before
+        this.busyReads.delete(id);
+        this.busyReadFailed.add(id);
+      }
+      if (this.busyReads.size > 0) this.armBusyRead();
+    }, CHAT_PROCESSES.historyRead.gapMs);
+    this.busyTimer.unref();
+  }
+
+  /** The next slice of a chat's history, oldest first: once through for the calls and the running tasks, then (if there were calls) for their results. True = done. */
+  private readBusySlice(sessionId: string, read: BusyRead): boolean {
+    const { scan } = read;
+    const range = 'session_id = ? AND ts >= ? AND (ts > ? OR rowid > ?)';
+    const end = (this.stmt(`SELECT ts, rowid AS r FROM messages WHERE ${range} ORDER BY ts, rowid LIMIT 1 OFFSET ?`).get(sessionId, read.ts, read.ts, read.row, CHAT_PROCESSES.historyRead.sliceRows - 1)
+      ?? this.stmt(`SELECT ts, rowid AS r FROM messages WHERE ${range} ORDER BY ts DESC, rowid DESC LIMIT 1`).get(sessionId, read.ts, read.ts, read.row)) as { ts: number; r: number } | undefined;
+    if (end) {
+      const ids = [...scan.callIds];
+      const what = read.results
+        ? { sql: `parts LIKE '%"type":"tool_result"%' AND (${ids.map(() => 'parts LIKE ?').join(' OR ')})`, args: ids.map((i) => `%"id":${JSON.stringify(i)}%`) }
+        : { sql: `(${SCHEDULE_TOOLS.map(() => 'parts LIKE ?').join(' OR ')}) OR ((id LIKE 'task:%' OR id LIKE '%:task:%') AND parts LIKE '%"status":"running"%')`, args: SCHEDULE_TOOLS.map((n) => `%"name":"${n}"%`) };
+      const rows = this.db.prepare(`SELECT ${BUSY_COLS} FROM messages WHERE ${range} AND ts <= ? AND (ts < ? OR rowid <= ?) AND (${what.sql}) ORDER BY ts, rowid`)
+        .all(sessionId, read.ts, read.ts, read.row, end.ts, end.ts, end.r, ...what.args) as MessageRow[];
+      for (const row of rows) noteBusy(scan, toMessage(row));
+      read.ts = end.ts;
+      read.row = end.r;
+      return false;
+    }
+    if (read.results || scan.callIds.size === 0) return true;
+    read.results = true;
+    read.ts = Number.MIN_SAFE_INTEGER;
+    read.row = 0;
+    return false;
+  }
+
+  private topRow(): number { return Number((this.stmt('SELECT max(rowid) AS r FROM messages').get() as { r: number | null }).r ?? 0); }
 
   /**
    * IDX-235: the messages that schedule or cancel a job (CronCreate / CronDelete / ScheduleWakeup calls) and the results of those calls,
@@ -891,6 +962,8 @@ const TURN_SUMMARIES = `SELECT ts, parts FROM messages WHERE session_id = ? AND 
 
 /** IDX-1896: see `busyScanOf`. */
 interface BusyScan { upTo: number; calls: Map<string, Message>; callIds: Set<string>; results: Map<string, Message>; running: Set<string> }
+/** IDX-1900: a background read of one chat: what it found so far, whether it is on its second pass (the results), and the last row it read. */
+interface BusyRead { scan: BusyScan; results: boolean; ts: number; row: number }
 const BUSY_COLS = 'id, session_id, role, parts, ts, checkpoint_id, parent_tool_use_id, delivered';
 const SCHEDULE_TOOLS: readonly string[] = Object.values(SCHEDULED_WORK.tools);
 
