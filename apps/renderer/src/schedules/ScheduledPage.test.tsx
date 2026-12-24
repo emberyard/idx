@@ -59,7 +59,7 @@ describe('Scheduled page', () => {
     await user.click(screen.getByTestId('schedule-save'));
     const call = client.calls.find((c) => c.method === 'schedules.save');
     expect(call?.params).toMatchObject({
-      prompt: 'Say pong', projectId: project.id, kind: 'claude', profileId: 'personal', permissionMode: 'ask', where: 'new', shape: 'one',
+      prompt: 'Say pong', projectId: project.id, kind: 'claude', profileId: 'personal', permissionMode: 'accept-edits', where: 'new', shape: 'one',
     });
     expect(await screen.findByTestId(`schedule-row-${saved.id}`)).toBeInTheDocument();
   });

@@ -57,12 +57,32 @@ export interface ScheduleChat {
   archived: boolean;
   projectId: string;
   lastError?: string | undefined;
+  lastEventAt?: number | undefined;
+  /** A restart cut its turn off (`held`: it will not carry on by itself). */
+  cutOff?: { at: number; held: boolean } | undefined;
+  /** The person pressed Stop on the last turn. */
+  youStopped?: boolean | undefined;
+}
+
+export type ScheduleAlert = keyof typeof SCHEDULES.copy.alerts;
+
+/** A run that did not end well: told on the Mac (with the reason) and the phone (name and state only). */
+export interface ScheduleNotice {
+  scheduleId: string;
+  projectId: string;
+  sessionId: string | null;
+  alert: ScheduleAlert;
+  title: string;
+  body: string;
 }
 
 export interface ScheduleDeps {
   db: Db;
   now: () => number;
   log: (msg: string, err?: unknown) => void;
+  notify?: ((n: ScheduleNotice) => void) | undefined;
+  /** Stops a lead chat's workers, queued ones included. */
+  stopWorkers?: ((mainId: string) => Promise<unknown>) | undefined;
   tryN: (projectId: string) => boolean;
   lead: () => boolean;
   accounts: () => readonly GateAccount[];
@@ -112,11 +132,14 @@ function readIds(json: string): string[] {
 export class ScheduleService {
   private timer: ReturnType<typeof setInterval> | null = null;
   private busy = false;
+  private startedAt: number | null = null;
+  private notices: ScheduleNotice[] = [];
 
   constructor(private readonly d: ScheduleDeps) {}
 
   start(): void {
     if (this.timer) return;
+    this.startedAt = this.d.now();
     void this.tick();
     this.timer = setInterval(() => { void this.tick(); }, SCHEDULES.tickMs);
     this.timer.unref?.();
@@ -138,7 +161,25 @@ export class ScheduleService {
     } catch (err) {
       this.d.log('schedules tick failed', err);
     } finally {
+      this.flushNotices();
       this.busy = false;
+    }
+  }
+
+  /** An unpaused run is due soon (the Mac is worth keeping awake for it). */
+  dueSoon(): number {
+    const now = this.d.now();
+    return (this.d.db.prepare('SELECT COUNT(*) AS n FROM work_schedules WHERE paused = 0 AND next_at BETWEEN ? AND ?').get(now - SCHEDULES.graceMs, now + SCHEDULES.awakeAheadMs) as { n: number }).n;
+  }
+
+  private tell(row: SchedRow, alert: ScheduleAlert, body: string, sessionId: string | null = null): void {
+    this.notices.push({ scheduleId: row.id, projectId: row.project_id, sessionId, alert, title: scheduleTitle(row.prompt), body });
+  }
+
+  private flushNotices(): void {
+    if (this.startedAt !== null && this.d.now() - this.startedAt < SCHEDULES.noticeHoldMs) return;
+    for (const n of this.notices.splice(0)) {
+      try { this.d.notify?.(n); } catch (err) { this.d.log('schedule notice failed', err); }
     }
   }
 
@@ -249,17 +290,26 @@ export class ScheduleService {
       this.setNext(row.id, decision.nextAt);
       if (decision.action === 'skip') {
         this.insertRun(row.id, 'skipped', decision.reason, [], false);
+        this.tell(row, 'skipped', decision.reason);
         continue;
       }
-      if (row.skip_if_running === 1 && this.isOpen(this.latestReal(row.id))) {
-        this.insertRun(row.id, 'skipped', SCHEDULES.copy.skippedRunning, [], false);
+      const previous = this.latestReal(row.id);
+      if (row.skip_if_running === 1 && this.isOpen(previous)) {
+        const why = previous!.state === 'needs_you' ? SCHEDULES.copy.skippedWaiting : SCHEDULES.copy.skippedRunning;
+        this.insertRun(row.id, 'skipped', why, [], false);
+        this.tell(row, 'skipped', why, readIds(previous!.session_ids)[0] ?? null);
         continue;
       }
       try {
-        await this.fireOne(row);
+        const run = await this.fireOne(row);
+        // A chat that started and failed already raises its own "failed" notice.
+        if (run.state === 'failed' && !run.sessionIds.some((id) => this.d.session(id)?.status === 'error')) {
+          this.tell(row, 'failed', SCHEDULES.copy.didNotRun(run.reason ?? SCHEDULES.copy.runFailed), run.sessionIds[0] ?? null);
+        }
       } catch (err) {
         this.d.log('schedule fire failed', err);
         this.insertRun(row.id, 'failed', plain(err), [], false);
+        this.tell(row, 'failed', SCHEDULES.copy.didNotRun(plain(err)));
       }
     }
   }
@@ -323,7 +373,7 @@ export class ScheduleService {
       await this.d.send(made.id, `${row.prompt}\n\n${SCHEDULES.copy.leadNote(n)}`);
       for (let i = 0; i < n; i++) {
         const res = await this.d.delegate({ mainId: made.id, task: row.prompt, cli: row.kind as SessionKind, profileId: row.profile_id });
-        if (res.status === 'ask') return this.insertRun(row.id, 'needs_you', res.message, ids, true);
+        if (res.status === 'ask') return this.insertRun(row.id, 'failed', res.message, ids, false); // no worker was started: never counted as done later
         if (res.row.sessionId) ids.push(res.row.sessionId);
       }
       return this.insertRun(row.id, 'running', null, ids, true);
@@ -336,28 +386,25 @@ export class ScheduleService {
     const open = this.d.db.prepare('SELECT * FROM work_schedule_runs WHERE finished_at IS NULL').all() as RunRow[];
     for (const run of open) {
       const ids = this.mergeIds(run);
-      const statuses = ids.map((id) => {
-        const chat = this.d.session(id);
-        if (!chat || chat.archived) return 'missing';
-        return chat.status;
-      });
-      if (statuses.some((s) => s === 'error')) {
-        this.finish(run.id, 'failed', SCHEDULES.copy.chatFailed, ids);
-        continue;
-      }
-      if (statuses.some((s) => s === 'needs_you')) {
-        this.touch(run.id, 'needs_you', run.reason, ids);
-        continue;
-      }
-      if (statuses.some((s) => s === 'working') || this.d.now() - run.started_at < SCHEDULES.settleMs) {
-        this.touch(run.id, 'running', run.reason, ids);
-        continue;
-      }
-      if (ids.length > 0 && statuses.every((s) => s === 'missing')) {
-        this.finish(run.id, 'failed', SCHEDULES.copy.chatGone, ids);
-        continue;
-      }
-      this.finish(run.id, 'done', run.reason, ids);
+      const chats = ids.map((id) => this.d.session(id)).filter((c): c is ScheduleChat => c !== undefined && !c.archived);
+      const is = (status: string): boolean => chats.some((c) => c.status === status);
+      const now = this.d.now();
+      const cut = chats.find((c) => c.cutOff !== undefined && c.status !== 'working');
+      const end = (state: ScheduleRunState, reason: string | null, alert?: ScheduleAlert): void => {
+        this.finish(run.id, state, reason, ids);
+        const row = this.row(run.schedule_id);
+        if (alert && row) this.tell(row, alert, reason ?? SCHEDULES.copy.runFailed, ids[0] ?? null);
+      };
+      if (is('error')) end('failed', SCHEDULES.copy.chatFailed); // the chat's own failure notice tells
+      else if (is('needs_you')) this.touch(run.id, 'needs_you', run.reason, ids);
+      else if (is('working') || this.queuedWorkers(ids) > 0 || now - run.started_at < SCHEDULES.settleMs
+        || chats.some((c) => now - (c.lastEventAt ?? 0) < SCHEDULES.settleMs)) this.touch(run.id, 'running', run.reason, ids);
+      else if (cut) {
+        if (!cut.cutOff!.held && now - cut.cutOff!.at < SCHEDULES.cutOffWaitMs) this.touch(run.id, 'running', run.reason, ids);
+        else end('stopped', SCHEDULES.copy.cutOff, 'stopped');
+      } else if (chats.some((c) => c.youStopped)) end('stopped', SCHEDULES.copy.youStopped);
+      else if (ids.length > 0 && chats.length === 0) end('failed', SCHEDULES.copy.chatGone, 'failed');
+      else end('done', run.reason); // the chat's own "finished" notice tells
     }
   }
 
@@ -369,9 +416,13 @@ export class ScheduleService {
       if (this.d.now() - run.started_at < row.stop_after_min * 60_000) continue;
       const ids = this.mergeIds(run);
       for (const id of ids) {
-        try { await this.d.interrupt(id); } catch (err) { this.d.log('stop interrupt failed', err); }
+        try {
+          await this.d.stopWorkers?.(id);
+          await this.d.interrupt(id);
+        } catch (err) { this.d.log('stop interrupt failed', err); }
       }
       this.finish(run.id, 'stopped', SCHEDULES.copy.stopped(row.stop_after_min), ids);
+      this.tell(row, 'stopped', SCHEDULES.copy.stopped(row.stop_after_min), ids[0] ?? null);
     }
   }
 
@@ -384,6 +435,7 @@ export class ScheduleService {
       if (row.pause_near_limit === 1 && over && row.paused === 0) {
         const reason = SCHEDULES.copy.limit(account!.label, over.percent, windowWord(over.window));
         this.d.db.prepare(`UPDATE work_schedules SET paused = 1, paused_by = 'limit', pause_reason = ?, updated_at = ? WHERE id = ?`).run(reason, now, row.id);
+        this.tell(row, 'paused', reason);
       } else if (row.paused_by === 'limit' && (row.pause_near_limit !== 1 || !over)) {
         this.d.db.prepare('UPDATE work_schedules SET paused = 0, paused_by = NULL, pause_reason = NULL, updated_at = ? WHERE id = ?').run(now, row.id);
       }
@@ -412,6 +464,16 @@ export class ScheduleService {
       return out;
     } catch {
       return [];
+    }
+  }
+
+  /** Workers of these chats still waiting for a slot: the run is not over. */
+  private queuedWorkers(mainIds: readonly string[]): number {
+    try {
+      const q = this.d.db.prepare('SELECT COUNT(*) AS n FROM orch_children WHERE main_id = ? AND session_id IS NULL AND finished_at IS NULL AND stopped = 0');
+      return mainIds.reduce((n, id) => n + (q.get(id) as { n: number }).n, 0);
+    } catch {
+      return 0;
     }
   }
 

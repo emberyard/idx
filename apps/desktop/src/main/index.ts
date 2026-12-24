@@ -907,6 +907,7 @@ async function main(): Promise<void> {
     log: createLogger('attention'),
   });
   host.onChatFinished((n) => { void attention.finished(n); });
+  host.onScheduleNotice((n) => { void attention.scheduled(n, (id) => openProjectFromDock(id, false)); });
   app.on('browser-window-focus', () => { attention.looked(); });
 
   const menuBar = startMenuBar({

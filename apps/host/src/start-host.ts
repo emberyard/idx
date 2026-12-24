@@ -171,6 +171,7 @@ import type { RepeatNotice } from '@idx/protocol/log-dedupe';
 import { AnnotationService } from './annotations/annotation-service.js';
 import { OrchestrationService } from './orchestration/orchestration-service.js';
 import { ScheduleService } from './schedules/schedule-service.js';
+import { stoppedByUser } from './sessions/restart-resume.js';
 import { ORCHESTRATION } from '@idx/protocol/config-orchestration';
 import { workersCap } from '@idx/protocol/config-lead';
 import { leadBrief, type BriefTurn } from '@idx/protocol/lead-brief';
@@ -875,6 +876,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   });
   try { master.fixDefaultNames(); } catch (e) { log('master names could not be fixed', e); }
   let orchestrationRef: OrchestrationService | null = null; // IDX-729: built right after the session service (it needs it)
+  let schedulesRef: ScheduleService | null = null; // ticket 1916: keep awake asks about runs due soon
   // IDX-699: the host decides whether work runs; desktop main holds the power blocker.
   // IDX-1555: a project worked in from a terminal is not Dormant: the cards read the Past chats index's per-folder times (one cached grouped read; built below).
   let recallForCards: RecallService | null = null;
@@ -891,7 +893,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   const keepAwake = new KeepAwakeService({
     mode: () => settings.get().keepAwake,
     chatsWorking: () => sessionsRef?.workingCount() ?? 0,
-    jobsRunning: () => sessionsRef?.jobsRunning() ?? 0,
+    jobsRunning: () => (sessionsRef?.jobsRunning() ?? 0) + (schedulesRef?.dueSoon() ?? 0),
     chatExists: (id) => { if (!sessionsRef) return true; try { return sessionsRef.get(id) !== undefined; } catch { return false; } },
     // IDX-1185: Labs `phone.keep-awake` (ships Off) and a phone that can reach this Mac. Read on every tick, so Off works at once.
     phoneReach: () => labs.state(KEEP_AWAKE.phoneLabId) !== 'off' && (phoneReachRef?.() ?? false),
@@ -1399,13 +1401,26 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     project: (id) => { try { const p = projects.get(id); return { id: p.id, name: p.name }; } catch { return undefined; } },
     profile: (id) => { try { const p = profiles.get(id); return { id: p.id, provider: p.provider, label: p.label }; } catch { return undefined; } },
     profilesFor: (kind) => profiles.listPublic().filter((p) => p.provider === kind).map((p) => ({ id: p.id, provider: p.provider, label: p.label })),
-    session: (id) => { try { const s = sessions.get(id); return { id: s.id, status: s.status, archived: s.archived, projectId: s.projectId, lastError: s.lastError }; } catch { return undefined; } },
+    session: (id) => {
+      try {
+        const s = sessions.get(id);
+        return {
+          id: s.id, status: s.status, archived: s.archived, projectId: s.projectId, lastError: s.lastError, lastEventAt: s.lastEventAt,
+          ...(s.restartInterrupt?.was === 'working' ? { cutOff: { at: s.restartInterrupt.at, held: s.restartInterrupt.held !== undefined } } : {}),
+          youStopped: s.status === 'idle' && stoppedByUser(sessions.messages(id, { limit: 20 }).messages),
+        };
+      } catch { return undefined; }
+    },
     create: (p) => sessions.create(p),
-    send: (id, text) => sessions.send(id, { text }),
+    // Ticket 1916: a scheduled run is something the person asked for: its "finished" notice goes to the Mac and the phone.
+    send: (id, text) => { sessions.personAsked(id); return sessions.send(id, { text }); },
+    notify: (n) => deps.broadcast('schedules.notice', n),
+    stopWorkers: (id) => orchestration.stopAll(id),
     interrupt: (id) => sessions.interrupt(id),
-    compare: (p) => compare.start(p),
+    compare: async (p) => { const run = await compare.start(p); for (const lane of run.lanes) sessions.personAsked(lane.sessionId); return run; },
     delegate: (p) => orchestration.delegate(p),
   });
+  schedulesRef = schedules;
   const contextIntel = new ContextIntelService({
     now, allowed: (projectId) => labs.allows(CONTEXT_INTEL.labId, { projectId }),
     memory, forks: (chatId) => memory.forks(chatId),
