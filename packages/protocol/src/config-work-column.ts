@@ -9,6 +9,8 @@ export const WORK_COLUMN = {
   rows: { needs: 4, review: 5, working: 5 },
   /** Resting the pointer on a row opens a look at it beside the column. */
   peek: { openMs: 350, switchMs: 60, closeMs: 260, lines: 6 },
+  /** Rows wait while the pointer moves over the column (until it rests this long), then slide; the rows a window starts with do not move. */
+  settle: { restMs: 900, afterStartMs: 1500, fadeMs: 180 },
   folds: { needs: 'workNeeds', review: 'workReview', working: 'workWorking' },
   copy: {
     needs: 'Needs you',
@@ -22,7 +24,9 @@ export const WORK_COLUMN = {
     nothing: 'Nothing to review',
     carryingOn: 'Carries on by itself in a moment',
     dismiss: 'Put this failure aside',
-    walk: 'Go through them one by one',
+    walk: 'Go through',
+    walkHelp: 'Open the results one after another',
+    toReviewLabel: (n: number): string => (n === 1 ? 'To review, 1 result' : `To review, ${n} results`),
     clearAll: 'Mark all as reviewed',
     old: 'Use the old column (one line for what needs you)',
     peek: {

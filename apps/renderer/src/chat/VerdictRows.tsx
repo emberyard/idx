@@ -1,5 +1,5 @@
 import { CALM_SCREEN } from '@idx/protocol/config-calm-screen';
-import { Check, CircleDashed, X } from 'lucide-react';
+import { Check, CircleDashed, FileDiff, X } from 'lucide-react';
 import { memo, useEffect, useState } from 'react';
 import type { ChatResult } from '@idx/protocol/schemas';
 import { cn } from '../lib/cn';
@@ -48,7 +48,8 @@ export function Verdict({ r, onFiles }: { r: ChatResult | null; onFiles?: () => 
   return (
     <div data-facts-verdict className="flex min-w-0 flex-col">
       {files ? (
-        <Button look="text" variant="quiet" size="sm" data-facts-answer-files disabled={!onFiles} onClick={onFiles} className="min-w-0 justify-start gap-2 font-normal text-muted-foreground">
+        <Button look="text" variant="quiet" size="sm" data-facts-answer-files disabled={!onFiles} onClick={onFiles} className="min-w-0 justify-start gap-2 text-meta font-normal text-muted-foreground">
+          <FileDiff aria-hidden className="size-icon-sm shrink-0" />
           <span className="flex-1 text-left">{C.lastAnswer}</span>
           <span className="tabular-nums text-foreground">{C.answerFiles(files.count)}</span>
           <span className="tabular-nums text-success-foreground">+{files.add}</span>
@@ -72,7 +73,7 @@ export function Verdict({ r, onFiles }: { r: ChatResult | null; onFiles?: () => 
               <CircleDashed aria-hidden className="mt-0.5 size-icon-sm shrink-0 text-muted-foreground" /><Truncate text={t} lines={2} className="min-w-0 flex-1" />
             </div>
           ))}
-          {notDone.length > MAX ? <Button look="text" variant="quiet" size="sm" aria-expanded={all} onClick={() => setAll(!all)} className="justify-start pl-8 font-normal text-muted-foreground">{all ? C.fewer : C.moreNotDone(notDone.length - MAX)}</Button> : null}
+          {notDone.length > MAX ? <Button look="text" variant="quiet" size="sm" aria-expanded={all} onClick={() => setAll(!all)} className="justify-start pl-8 text-meta font-normal text-muted-foreground">{all ? C.fewer : C.moreNotDone(notDone.length - MAX)}</Button> : null}
         </>
       ) : null}
     </div>

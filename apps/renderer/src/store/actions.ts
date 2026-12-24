@@ -3092,19 +3092,25 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     },
     reviewOpen(projectId, sessionId) {
       const r = useReview.getState();
-      useReview.setState({ going: sessionId, pass: r.held && r.held.sessionId !== sessionId ? r.pass + 1 : r.pass, landing: { sessionId, nonce: (r.landing?.nonce ?? 0) + 1 } });
+      useReview.setState({ going: sessionId, pass: r.held && r.held.sessionId !== sessionId ? r.pass + 1 : r.pass, later: r.later.filter((x) => x !== sessionId), landing: { sessionId, nonce: (r.landing?.nonce ?? 0) + 1 } });
       void api.openChat(projectId, sessionId);
     },
     reviewNext(opts) {
-      const { held } = useReview.getState();
+      const { held, later } = useReview.getState();
       const to = nextReview(reviewRows(get(), held), held);
       if (held) {
         if (opts?.later) void api.markUnread(held.sessionId);
         else if (isUnread(get(), held.sessionId)) void api.dismissAttention(held.sessionId);
       }
-      if (to) { api.reviewOpen(to.projectId, to.session.id); return; }
+      if (to) {
+        // Only results put off are left: they are gone through again, counted from one.
+        if (later.includes(to.session.id)) useReview.setState((r) => ({ pass: later.length > 1 ? -1 : r.pass, later: [] }));
+        if (held && opts?.later) useReview.setState((r) => ({ later: [...r.later, held.sessionId] }));
+        api.reviewOpen(to.projectId, to.session.id);
+        return;
+      }
       if (!held) toast({ title: WORK_COLUMN.copy.nothing });
-      useReview.setState({ held: null, pass: 0, going: null });
+      useReview.setState({ held: null, pass: 0, later: [], going: null });
     },
     async markUnread(sessionId) {
       try {

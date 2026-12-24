@@ -3,7 +3,10 @@
   "new": [
     "Needs you, To review and Working stand at the top of the sidebar. Rest on a row for a look at it: what the answer says, its files and checks, what is not done. Say Good or type a reply there, without leaving the chat you are in.",
     "Good, next (Command Shift G) walks the finished results one by one. Later keeps one in the list.",
-    "The summary card says the last answer in one look: files changed, which checks passed, what is not done."
+    "The summary card says the last answer in one look: files changed, which checks passed, what is not done.",
+    "A chat stands out once in the sidebar: in its work group. Its row in the project is quiet meanwhile.",
+    "Rows slide to their new place, and wait while your pointer moves over the column.",
+    "Work rows have the full chat menu (right-click or the dots), a tick that says reviewed, and To review shows Go through. In a narrow window the icon column counts the results too."
   ],
   "switches": [
     "Work column"

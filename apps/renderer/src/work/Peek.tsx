@@ -15,7 +15,7 @@ import { toast } from '../ui/Toast';
 import { plainStop } from '../lib/plainError';
 import { ContinueButton, useRetry, useTurn } from '../chat/StopErrorCard';
 import { useAnswerResult, Verdict } from '../chat/VerdictRows';
-import { useReview } from './review';
+import { markGood } from './review';
 
 const P = WORK_COLUMN.peek;
 const C = WORK_COLUMN.copy.peek;
@@ -83,16 +83,15 @@ function Body({ target, title, peek }: { target: PeekTarget; title: string; peek
   };
   const good = (): void => {
     peek.close();
-    if (useReview.getState().held?.sessionId === sessionId) { actions.reviewNext(); return; }
-    void actions.dismissAttention(sessionId);
+    markGood(actions, sessionId);
   };
   return (
     <>
       <div className="flex min-w-0 items-baseline gap-2">
-        <h3 className="card-title line-clamp-2 min-w-0 flex-1 break-words">{title}</h3>
+        <h3 className="type-ui font-semibold line-clamp-2 min-w-0 flex-1 break-words">{title}</h3>
         <span className="shrink-0 type-meta tabular-nums text-muted-foreground">{[where, kind !== 'working' ? '' : formatElapsed(Math.max(0, now - target.startedAt))].filter(Boolean).join(' \u00b7 ')}</span>
       </div>
-      {review ? <Finished sessionId={sessionId} startedAt={target.startedAt} onFiles={files} /> : kind === 'failed' ? <Failed sessionId={sessionId} /> : <Running sessionId={sessionId} now={now} />}
+      {review ? <Finished sessionId={sessionId} startedAt={target.startedAt} onFiles={files} /> : kind === 'failed' ? <Failed sessionId={sessionId} title={title} /> : <Running sessionId={sessionId} title={title} now={now} />}
       <Reply sessionId={sessionId} title={title} placeholder={review ? C.replyReview : kind === 'failed' ? C.replyFailed : C.replyWorking} review={review} peek={peek} />
       <div className="flex justify-end gap-1">
         <Button size="sm" variant="quiet" data-testid="work-peek-open" onClick={openIt}>{C.open}</Button>
@@ -118,7 +117,14 @@ function Finished({ sessionId, startedAt, onFiles }: { sessionId: string; starte
   );
 }
 
-function Running({ sessionId, now }: { sessionId: string; now: number }) {
+/** The request, unless it is word for word the name of the chat above it. */
+function Asked({ text, title }: { text: string; title: string }) {
+  const plain = (t: string): string => t.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+  if (!text || plain(text) === plain(title)) return null;
+  return <p className="type-ui line-clamp-3 break-words text-foreground"><span className="text-muted-foreground">{C.asked}: </span>{text}</p>;
+}
+
+function Running({ sessionId, title, now }: { sessionId: string; title: string; now: number }) {
   const store = useIdxStore();
   useWorkingMessages([sessionId]);
   const step = liveStepOf(store.getState(), sessionId, now);
@@ -127,7 +133,7 @@ function Running({ sessionId, now }: { sessionId: string; now: number }) {
   const figures = [facts.steps > 0 ? C.steps(facts.steps) : '', facts.expected ? C.expected(facts.expected) : ''].filter(Boolean).join(' \u00b7 ');
   return (
     <>
-      {facts.asked ? <p className="type-ui line-clamp-3 break-words text-foreground"><span className="text-muted-foreground">{C.asked}: </span>{facts.asked}</p> : null}
+      <Asked text={facts.asked} title={title} />
       {facts.said ? <p data-peek-last className="type-ui line-clamp-4 break-words text-foreground"><span className="text-muted-foreground">{C.lastSaid}: </span>{facts.said}</p> : null}
       <p data-peek-step className="type-meta line-clamp-2 break-words tabular-nums text-muted-foreground">{[step ?? WORK_COLUMN.copy.working, figures].filter(Boolean).join(' \u00b7 ')}</p>
     </>
@@ -135,7 +141,7 @@ function Running({ sessionId, now }: { sessionId: string; now: number }) {
 }
 
 /** Why it stopped, in the words its own card uses, what was asked and the last thing it said. */
-function Failed({ sessionId }: { sessionId: string }) {
+function Failed({ sessionId, title }: { sessionId: string; title: string }) {
   useWorkingMessages([sessionId]);
   const reason = useIdx((s) => plainStop(s.sessions[sessionId]?.lastError ?? ''));
   const list = useIdx((s) => s.messages[sessionId]);
@@ -143,7 +149,7 @@ function Failed({ sessionId }: { sessionId: string }) {
   return (
     <>
       <p data-peek-reason className="type-ui line-clamp-5 break-words text-danger-text">{reason || C.stopped}</p>
-      {facts.asked ? <p className="type-ui line-clamp-3 break-words text-foreground"><span className="text-muted-foreground">{C.asked}: </span>{facts.asked}</p> : null}
+      <Asked text={facts.asked} title={title} />
       {facts.said ? <p className="type-ui line-clamp-3 break-words text-foreground"><span className="text-muted-foreground">{C.lastSaid}: </span>{facts.said}</p> : null}
     </>
   );

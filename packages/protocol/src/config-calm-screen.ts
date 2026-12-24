@@ -35,6 +35,8 @@ export const CALM_SCREEN = {
     changedFiles: (n: number): string => count(n, 'file changed', 'files changed'),
     noChanges: 'No changes',
     /** ticket 1903: the last answer in one look: its checks, its files and what it says is not done. */
+    /** On the card the branch stands on the row above. */
+    committed: (sha: string): string => `Committed ${sha}`,
     lastAnswer: 'Last answer',
     checkOk: (name: string): string => `${name} passed`,
     checkFailed: (name: string): string => `${name} failed`,

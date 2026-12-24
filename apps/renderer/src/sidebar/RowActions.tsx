@@ -18,7 +18,7 @@ export const OPEN_NEW_COLUMN = 'Open beside';
 export function RowActions({ label, newChat, menuOpen, onMenuOpenChange, entries, dotsRef, className, inRow = false }: {
   label: string;
   /** ticket 382: a project row's second action (a new chat in it): on hover and focus only (ticket 1757: it sits in R2, over the quiet mark). */
-  newChat?: { label: string; keys?: string | undefined; run: () => void; icon?: ReactNode } | undefined;
+  newChat?: { label: string; keys?: string | undefined; run: () => void; icon?: ReactNode; /** Another row kind's second action (put aside, reviewed). */ testId?: string } | undefined;
   menuOpen: boolean;
   onMenuOpenChange(open: boolean): void;
   entries: () => MenuEntry[];
@@ -29,7 +29,7 @@ export function RowActions({ label, newChat, menuOpen, onMenuOpenChange, entries
 }) {
   const newChatButton = newChat ? (
     <Tooltip label={newChat.label} {...(newChat.keys ? { keys: newChat.keys } : {})}>
-      <IconButton label={newChat.label} size="xs" variant="quiet" data-row-new-chat data-testid="row-new-chat" onClick={newChat.run}>{newChat.icon ?? <SquarePen />}</IconButton>
+      <IconButton label={newChat.label} size="xs" variant="quiet" {...(newChat.testId ? {} : { 'data-row-new-chat': '' })} data-testid={newChat.testId ?? 'row-new-chat'} onClick={newChat.run}>{newChat.icon ?? <SquarePen />}</IconButton>
     </Tooltip>
   ) : null;
   const dots = (
