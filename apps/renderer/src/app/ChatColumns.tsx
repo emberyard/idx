@@ -74,7 +74,8 @@ export function ChatColumns() {
   // ticket 1403: a row of chats keeps Details at the default width (the dragged width is for the one chat beside it).
   const opts = { chatMin: GROUPS.chatMin, detailsPx: PANES.detailsWidth, paneMin: GROUPS.paneMin, chatIdeal: GROUPS.chatIdeal, colIdeal: PANES.colIdeal };
   const row = multi && width ? planRow(width - GROUPS.gapPx * (cols.slots.length - 1), needs, cols.focus, opts, cols.weights) : null;
-  const owners = liveOwners(layouts, cols.focus);
+  const filesViews = usePaneStore((s) => s.filesViews);
+  const owners = liveOwners(layouts, cols.focus, keys.map((k) => !!k && filesViews[k] === 'reports'));
   const chatTitles = useIdx(useShallow((s) => cols.slots.map((c) => (c ? s.sessions[c]?.title ?? '' : ''))));
   // ticket 1917: a column keeps its key when its new-chat page becomes the chat its first send made, so the message box is not rebuilt
   // (what is typed meanwhile, and a failed first message, stay in it). Any other change of chat is a new key.

@@ -50,7 +50,7 @@ describe('ticket 261: a long output is a chip, not an unbounded Show more', () =
     expect(detailsMemory.tabs('s1')).toEqual([]);
     const inStep = () => document.querySelector('[data-output-chip] [data-detail-chip]') as HTMLElement;
     await user.click(inStep());
-    expect(store.getState().rightPanel).toEqual({ open: true, tab: 'details' });
+    expect(store.getState().rightPanel).toEqual({ open: true, tab: 'files' });
     expect(detailsMemory.get('s1').active).toEqual({ kind: 'output', id: 't_bash' });
     await user.click(inStep());
     expect(detailsMemory.tabs('s1')).toEqual([]);

@@ -65,8 +65,8 @@ describe('chat groups', () => {
   it('each group shows its own panes and lights only its own pane buttons; the window panel steps aside', () => {
     usePaneStore.setState({ byChat: {
       'chat:a': { columns: [{ id: 'c', size: 1, stacks: [{ id: 's', size: 1, tabs: ['files'], active: 'files' }] }] },
-      'chat:b': { columns: [{ id: 'c', size: 1, stacks: [{ id: 's', size: 1, tabs: ['diff'], active: 'diff' }] }] },
-    }, hidden: {} });
+      'chat:b': { columns: [{ id: 'c', size: 1, stacks: [{ id: 's', size: 1, tabs: ['files'], active: 'files' }] }] },
+    }, filesViews: { 'chat:b': 'changes' }, hidden: {} });
     const views = { diff: <p>diff of the chat</p>, files: <p>files of the chat</p>, info: <p>info</p> };
     renderWithIdx(<PaneViewsContext.Provider value={() => views}><ChatColumns /></PaneViewsContext.Provider>, { state: two({ rightPanel: { open: true, tab: 'files' } }) });
     ro.resizeAll(2000);
@@ -74,11 +74,11 @@ describe('chat groups', () => {
     const a = document.querySelector('[data-chat-column="0"]') as HTMLElement;
     const b = document.querySelector('[data-chat-column="1"]') as HTMLElement;
     expect(within(a).getByRole('region', { name: 'Files' })).toHaveTextContent('files of the chat');
-    expect(within(b).getByRole('region', { name: 'Changes' })).toHaveTextContent('diff of the chat');
+    expect(within(b).getByRole('region', { name: 'Files' })).toHaveTextContent('diff of the chat');
     expect(within(a).getByRole('button', { name: 'Files' })).toHaveAttribute('aria-pressed', 'true');
-    // ticket 1600: Changes is a row of the chat menu's Panels group; there is no More button (the column's own panes light its named buttons only).
+    // ticket 1930: Changes is a view of Files; there is no More button (the column's own panes light its named buttons only).
     expect(within(a).queryByTestId('panel-more')).toBeNull();
-    expect(within(b).getByRole('button', { name: 'Files' })).toHaveAttribute('aria-pressed', 'false');
+    expect(within(b).getByRole('button', { name: 'Files' })).toHaveAttribute('aria-pressed', 'true');
     // ids stay unique on the page: only the focused group carries the window panel's ids.
     expect(document.querySelectorAll('[data-panel-toggle="files"]')).toHaveLength(1);
     expect(a.querySelector('[data-panel-toggle="files"]')).not.toBeNull();

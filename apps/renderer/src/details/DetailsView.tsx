@@ -407,5 +407,5 @@ export function DetailsView({ projectId }: { projectId: string }) {
 /** ticket 1247 r2: the empty Opened tab's one action: the project's files, where most things to read are. */
 function BrowseFilesButton() {
   const actions = useActions();
-  return <Button size="sm" variant="secondary" onClick={() => actions.openPanel('files')}>{PANEL_EMPTY.opened.action}</Button>;
+  return <Button size="sm" variant="secondary" onClick={() => actions.openPanel('files', 'files')}>{PANEL_EMPTY.opened.action}</Button>;
 }
