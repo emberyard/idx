@@ -48,6 +48,8 @@ export interface AcpHarnessDeps {
 const IMAGE_MIME: Record<string, string> = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp' }
 const defaultReadImage = async (path: string) => ({ data: (await readFile(path)).toString('base64'), mimeType: IMAGE_MIME[extname(path).toLowerCase()] ?? 'image/png' })
 const errMsg = (e: unknown): string => (e instanceof Error ? e.message : String(e))
+/** A turn that ends in IDX's own sentence: it is shown as written, never read as the CLI's error and wrapped again. */
+class OwnWords extends Error {}
 
 interface Turn {
   startedAt: number
@@ -235,17 +237,17 @@ export class AcpHarnessDriver implements SessionDriver {
         answered()
         const busy = err instanceof AcpRequestError && ACP_TURN.busyPattern.test(err.message)
         if (!busy || this.#turn !== turn || turn.interrupted || this.#stopping || conn.closed) {
-          this.#endTurn(turn, undefined, busy ? new Error(ACP_TURN.copy.stillBusy(this.#cfg.label)) : err)
+          this.#endTurn(turn, undefined, busy ? new OwnWords(ACP_TURN.copy.stillBusy(this.#cfg.label)) : err)
           return
         }
         if (attempt >= 1) {
-          this.#endTurn(turn, undefined, new Error(ACP_TURN.copy.stillBusy(this.#cfg.label)))
+          this.#endTurn(turn, undefined, new OwnWords(ACP_TURN.copy.stillBusy(this.#cfg.label)))
           return
         }
         conn.notify('session/cancel', { sessionId: this.#acpSessionId })
         await new Promise<void>((r) => { const t = setTimeout(r, this.#d.busyRetryMs ?? ACP_TURN.busyRetryMs); t.unref?.() })
         if (this.#turn !== turn || turn.interrupted || this.#stopping || conn.closed) {
-          this.#endTurn(turn, undefined, new Error(ACP_TURN.copy.stillBusy(this.#cfg.label)))
+          this.#endTurn(turn, undefined, new OwnWords(ACP_TURN.copy.stillBusy(this.#cfg.label)))
           return
         }
       }
@@ -949,7 +951,7 @@ export class AcpHarnessDriver implements SessionDriver {
     if (this.#stopping) return
     if (err !== undefined) {
       if (err instanceof AcpClosedError) return // #onExit reports it
-      const { text, cause, refused } = this.#classify(errMsg(err), errInfo(err))
+      const { text, cause, refused } = err instanceof OwnWords ? { text: err.message, cause: undefined, refused: false } : this.#classify(errMsg(err), errInfo(err))
       if (refused) { this.#refused(); return }
       this.events.emit('failure', { message: text, ...(cause ? { code: cause } : {}) })
       this.#setStatus('error', text)
