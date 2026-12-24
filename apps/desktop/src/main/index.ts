@@ -708,7 +708,7 @@ async function main(): Promise<void> {
     },
     chatChainMax: C.DEV_SERVER.chatChainMax,
     emit: (projectId, servers) => { const wid = windows.windowOf(projectId); if (wid) windows.send(wid, IPC.browserDevServersChanged, { projectId, servers }); },
-  }, C.DEV_SERVER.scanIntervalMs);
+  }, C.DEV_SERVER.scanIntervalMs, C.DEV_SERVER.idleScanIntervalMs);
   devScanner.start();
   let stopMenuBar: (() => void) | null = null;
   app.on('will-quit', () => { stopMenuBar?.(); devScanner.stop(); saveBrowserState.flush(); reports.stop(); saveReports.flush(); });
@@ -1216,7 +1216,7 @@ async function main(): Promise<void> {
         const wc = fresh ? factory.browserWindow(wid)?.webContents : undefined;
         if (wc) wc.once('did-finish-load', deliver); else deliver();
       },
-      devServers: (projectId) => devScanner.current(projectId),
+      devServers: (projectId) => devScanner.watch(projectId),
       stopDevServer: (projectId, pid) => devScanner.stopServer(projectId, pid, stopDeps),
       reports,
       openInChrome: async (url) => {
