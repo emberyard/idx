@@ -6,7 +6,7 @@ import { PHONE_CHAT } from '@idx/protocol/config-phone-chat';
 import { PHONE_CONNECTION } from '@idx/protocol/config-phone-connection';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import { PHONE_WORK } from '@idx/protocol/config-phone-work';
-import { canTakeBackQueued, PHONE_CHAT_V2, PHONE_REMOTE, SENDING, UNITS } from '@idx/protocol/config';
+import { canTakeBackQueued, PHONE_CHAT_V2, PHONE_REMOTE, SENDING, sendingCopyFor, UNITS } from '@idx/protocol/config';
 import { PERF_ON, perfCount } from '../perfCount';
 import { HIT, RADIUS, SPACE, TYPE, useTheme } from '../theme';
 import { s } from '../ui';
@@ -161,7 +161,8 @@ export function QueuedRows({ items, kind, off, onNow, onEdit, onRemove }: { item
                 {/* Its words alone go again: a message with pictures or line comments keeps its place. */}
                 {onNow && item.text && !item.pictures && !item.files && !item.comments ? (
                   <>
-                    <TextButton inline label={PHONE_WORK.copy.send.now} disabled={off} onPress={() => onNow(item, 'now')} testID={`queue-now-${item.key}`} />
+                    {/* The Mac refuses "now" for an agent that reads a message only at its own next step. */}
+                    {sendingCopyFor(kind).steerOnly ? null : <TextButton inline label={PHONE_WORK.copy.send.now} disabled={off} onPress={() => onNow(item, 'now')} testID={`queue-now-${item.key}`} />}
                     <TextButton inline label={PHONE_WORK.copy.send.stop} disabled={off} onPress={() => onNow(item, 'redirect')} testID={`queue-stop-${item.key}`} />
                   </>
                 ) : null}
