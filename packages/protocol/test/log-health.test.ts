@@ -21,7 +21,7 @@ describe('summarizeHealth (ticket 521)', () => {
     const g = summarizeHealth({ lines }, NOW, HEALTH.windows.hour);
     expect(g).toHaveLength(2);
     expect(g[0]).toMatchObject({ level: 'warn', count: 686, firstTs: NOW - 50 * M, lastTs: NOW - 30 * M });
-    expect(g[0]!.explanation).toMatch(/open-file/);
+    expect(g[0]!.explanation).toMatch(/Too many files are open/);
     expect(g[1]).toMatchObject({ level: 'error', count: 1 });
   });
 
