@@ -3,10 +3,10 @@ import { APP_MEMORY } from '#config';
 import { useState } from 'react';
 import { errorMessage, useAsync } from '../lib/useAsync';
 import { useActions, useClient, useIdx } from '../store/context';
-import { Button, Segmented } from '../ui';
+import { Button, FoldChevron, Segmented } from '../ui';
 
 /**
- * Lines found at the end of a chat. Nothing is stored until the person saves one.
+ * Lines found at the end of a chat: one closed line, "2 things to remember"; opening it shows the form. Nothing is stored until the person saves one.
  * A missing answer (an older host, a test double) draws nothing, so the chat still renders.
  */
 export function MemorySuggestions({ sessionId }: { sessionId: string }) {
@@ -19,6 +19,7 @@ export function MemorySuggestions({ sessionId }: { sessionId: string }) {
     [sessionId, tick],
   );
   const [scope, setScope] = useState<'you' | 'project'>(projectId ? 'project' : 'you');
+  const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const rows = pending.data?.suggestions ?? [];
@@ -38,9 +39,13 @@ export function MemorySuggestions({ sessionId }: { sessionId: string }) {
   };
 
   return (
-    <section data-testid="memory-suggestions" className="mx-auto mt-3 w-full max-w-reading rounded-lg border border-border px-4 py-3">
-      <h2 className="header-title">{APP_MEMORY.copy.suggestionsTitle}</h2>
-      <p className="mt-0.5 type-meta text-muted-foreground">{APP_MEMORY.copy.suggestionsHelp}</p>
+    <section data-testid="memory-suggestions" className="flex w-full min-w-0 flex-col">
+      <Button look="text" variant="quiet" size="sm" aria-expanded={open} onClick={() => setOpen((v) => !v)} className="type-meta -mx-2 gap-1.5 self-start text-muted-foreground">
+        <FoldChevron open={open} />
+        {APP_MEMORY.copy.toRemember(rows.length)}
+      </Button>
+      {open ? (<>
+      <p className="mt-1 type-meta text-muted-foreground">{APP_MEMORY.copy.suggestionsHelp}</p>
       <div className="mt-2">
         <Segmented label={APP_MEMORY.copy.pageTitle} size="sm" value={scope} onValueChange={setScope} options={[
           { value: 'you', label: APP_MEMORY.scope.you },
@@ -63,6 +68,7 @@ export function MemorySuggestions({ sessionId }: { sessionId: string }) {
         </div>
       ) : null}
       {error ? <p className="mt-1 flex items-center gap-1 type-meta text-danger-text" role="alert"><CircleAlert aria-hidden className="size-icon-sm shrink-0" />{error}</p> : null}
+      </>) : null}
     </section>
   );
 }

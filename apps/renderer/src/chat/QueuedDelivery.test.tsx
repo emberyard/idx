@@ -10,8 +10,7 @@ const { Transcript } = await import('./Transcript');
 
 /**
  * ticket 689 (Rahul, 28 Oct 02:43): "status and eta??" sent with Enter while one 8-minute shell command ran sat as "Claude will see it at its
- * next step" with no hint that the step was the whole wait. The queued row now names the step and its time, offers Send now on the message
- * after a while (in a place it already holds, so nothing moves), and a pure status question gets the app's own answer at once.
+ * next step" with no hint that the step was the whole wait. The queued row's hover names the step and its time and offers Send now on the message, and a pure status question gets the app's own answer at once.
  */
 const T0 = Date.UTC(2026, 9, 28, 21, 0, 0);
 const ready = { status: 'ready' as const, error: null };
@@ -50,27 +49,18 @@ describe('ticket 689: a message waiting behind a long step says what it waits fo
     expect(stateLine()).not.toBe(sendingCopyFor('claude').state.sent);
   });
 
-  it('Send now holds its place, invisible, for the first 30 s, then shows and sends the message as Send now', async () => {
+  it('Send now sends the queued message as Send now', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(T0);
     const { client } = renderWithIdx(<Transcript sessionId="s1" />, { state: state([prompt, longBash, queued('please also add captions', T0 - 5_000)]) });
-    expect(nowButton()?.dataset.queuedNow).toBe('held');
-    expect(nowButton()?.className).toMatch(/invisible/);
-    expect(nowButton()?.disabled).toBe(true);
-    vi.setSystemTime(T0 + SENDING.queuedNow.afterMs);
-    // Any re-render picks up the new time (the row's clock ticks once a second in the app).
-    act(() => { fireEvent.focus(window); });
-    await act(async () => { await new Promise((r) => setTimeout(r, 1100)); });
-    expect(nowButton()?.dataset.queuedNow).toBe('shown');
-    expect(nowButton()?.className).not.toMatch(/invisible/);
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: SENDING.queuedNow.label })); });
     expect(client.calls.find((c) => c.method === 'session.promoteQueued')?.params).toEqual({ sessionId: 's1', messageId: 'q1' });
     expect(client.calls.map((c) => c.method)).not.toContain('session.interrupt');
   });
 
-  it('no running step (Claude is writing): the plain line, and no Send now button', () => {
+  it('no running step (Claude is writing): Queued, and no Send now button', () => {
     renderWithIdx(<Transcript sessionId="s1" />, { state: state([prompt, queued('also this', T0)]) });
-    expect(stateLine()).toBe(sendingCopyFor('claude').state.sent);
+    expect(stateLine()).toBe('Queued');
     expect(nowButton()).toBeNull();
   });
 
@@ -78,7 +68,8 @@ describe('ticket 689: a message waiting behind a long step says what it waits fo
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(T0 + 10_000);
     renderWithIdx(<Transcript sessionId="s1" />, { state: state([prompt, longBash, makeMessage({ id: 'q1', sessionId: 's1', role: 'user', parts: [textPart('status?')], ts: T0, queued: true, heldBy: 'host' })], 'gemini') });
-    expect(stateLine()).toBe(sendingCopyFor('gemini').state.heldFor('10m 10s'));
+    expect(stateLine()).toBe('Queued');
+    expect(document.querySelector('[data-queued-state]')?.getAttribute('aria-description')).toContain(sendingCopyFor('gemini').state.heldFor('10m 10s'));
     expect(nowButton()).toBeNull();
     expect(document.querySelector('[data-status-answer]')).toBeNull();
   });

@@ -119,7 +119,7 @@ export function AnswerRow({ tier, state, allowLabel, notNowLabel = APPROVAL_FLOW
         <Button size="md" variant="primary" data-testid="approval-review" data-review disabled={disabled || allowDisabled} className={SLOT} onClick={click}>
           {SERIOUS_APPROVAL.copy.review}</Button>
       ) : (
-        <Button size="md" data-testid="approval-allow" className={SLOT} disabled={disabled || allowDisabled} onClick={click}>{allowLabel}</Button>
+        <Button size="md" variant="primary" data-testid="approval-allow" className={SLOT} disabled={disabled || allowDisabled} onClick={click}>{allowLabel}</Button>
       )}
     </div>
   );

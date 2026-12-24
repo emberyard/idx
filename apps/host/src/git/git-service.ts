@@ -143,7 +143,7 @@ export class GitService {
     const lastCommit: GitStatus['lastCommit'] = l && l.code === 0 && sha ? { sha, subject: subject ?? '', pushed } : null;
     const name = branch ?? 'HEAD';
     const copy = this.d.host.isCopy?.(sessionId) ?? name.startsWith(REVIEW.chatCopyBranchPrefix);
-    return { repo: true, branch: name, copy, protected: branch !== null && isProtectedBranch(branch, defaultBranch), defaultBranch, upstream, ahead, behind, dirty, lastCommit };
+    return { repo: true, branch: name, copy, protected: branch !== null && isProtectedBranch(branch, defaultBranch), defaultBranch, upstream, ahead, behind, dirty, dirtyFiles: entries.slice(0, SHIP_HOST.limits.dirtyFilesMax).map((e) => e.path), folder: repo.folder, lastCommit };
   }
 
   // ---- git.commitPlan -----------------------------------------------------------------------------------------------------------

@@ -695,7 +695,7 @@ export const SHIP_HOST = {
     /** The shas of its own commits kept per chat. */
     keptCommits: 50,
     /** Output caps of the small reads: a count of commits, the commits of a plan, a numstat. */
-    countBytes: 100_000, logBytes: 200_000, statBytes: 1_000_000,
+    countBytes: 100_000, dirtyFilesMax: 2_000, logBytes: 200_000, statBytes: 1_000_000,
     /** `git diff -- <paths>` is run in groups of this many paths. */
     pathsPerDiff: 200,
     /** Messages of a chat read for the turn lines and the commands. */

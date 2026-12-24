@@ -345,7 +345,7 @@ export function AllowAllSafeButton({ className }: { className?: string }) {
           </ul>
           <div className="mt-3 flex items-center justify-end gap-2">
             <Button data-testid="allow-all-safe-cancel" variant="secondary" onClick={closeFlow}>{C.confirmCancel}</Button>
-            <Button data-testid="allow-all-safe-go" disabled={chosen.length === 0} onClick={() => start(client, store)}>{C.confirmGo(chosen.length)}</Button>
+            <Button variant="primary" data-testid="allow-all-safe-go" disabled={chosen.length === 0} onClick={() => start(client, store)}>{C.confirmGo(chosen.length)}</Button>
           </div>
         </Card>
         )}</AnchoredLayer>

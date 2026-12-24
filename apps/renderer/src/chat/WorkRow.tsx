@@ -132,7 +132,7 @@ export function WorkRow({ item, now, metered = false, sessionId, ended = false }
   // v5: a running block never names its step: the one running line at the foot of the thread says it. The dot between parts: none before the first.
   const sep = (after: boolean): string => (item.live && !after ? '' : ' \u00b7 ');
   const took = !item.live && item.durationMs !== null && item.durationMs > 0 ? formatDuration(item.durationMs) : null;
-  const lead = took ? WORK_ROW.workedFor : head;
+  const lead = took ? WORK_ROW.worked : head;
   // ticket 1259 polish: a finished run with nothing to open is quiet meta on the reading edge ("Worked for 18s"), not a fold header with
   // an empty chevron slot that reads as an indented, broken row.
   const metaOnly = empty && !item.live && !exp;

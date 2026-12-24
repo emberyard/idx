@@ -1210,12 +1210,8 @@ export const SENDING = {
     waitingStep: (step: string, time: string | null) => `${QUEUED_WORD} · waits for the current step: ${step}${time ? ` · ${time}` : ''}`,
     waitingStepHint: 'Send now moves that step to the background (it keeps running).',
   },
-  /**
-   * IDX-689: Send now on a queued message. The button shows once it has waited this long behind a running step (before that the ⌃↵ hint
-   * is enough); it sits in the row that is already there, so nothing moves.
-   */
+  /** ticket 689: Send now on a queued message, on the bubble's hover. */
   queuedNow: {
-    afterMs: 30_000,
     label: 'Send now',
     title: 'Send this now: the running step moves to the background and keeps running. Nothing is stopped.',
     read: 'The agent already read it.',
@@ -1311,6 +1307,8 @@ export const SENDING = {
   },
   /** IDX-839: Cancel on a waiting message always answers, including when it is too late. */
   withdraw: {
+    /** ticket 1940: the × on a queued message. */
+    takeBack: 'Take back into the message box',
     edit: 'Edit',
     cancel: 'Cancel',
     cancelled: 'Cancelled · not sent',
@@ -12755,12 +12753,6 @@ export type RestartHeld = keyof typeof RESTART_RESUME.copy.held;
 /** IDX-1183 (UX-31): edit a prompt in its own bubble and resend it. */
 /** IDX-1183 (R2-13): the compact card under an answer that waits on a plain-words reply. */
 export const REPLY_CARD = {
-  title: 'Reply to go ahead',
-  goAhead: 'Go ahead',
-  notNow: 'Not now',
-  /** What each button sends, in the person's voice. */
-  goAheadText: 'Go ahead.',
-  notNowText: 'Not now.',
   failed: "Couldn't send",
 } as const;
 
@@ -15864,8 +15856,6 @@ export const WORK_ROW = {
   /** A row names the run. The clock sits in a fixed slot on the same line. */
   working: 'Working',
   worked: 'Worked',
-  /** Finished run: the word before the duration slot. */
-  workedFor: 'Worked for',
   thought: 'Thought',
   /** A thinking entry in the step list (the label before its one-line summary). */
   thoughtStep: 'Thought',
@@ -16728,12 +16718,6 @@ export type WorkingRuleId = (typeof WORKING_RULES.rules)[number]['id'];
  * answer it. Rules only: no model call, no regex on the message. At most one such ask per turn.
  */
 export const MID_RUN = {
-  /** The chip on a message that was waiting and is now with the agent. */
-  deliveredChip: 'Delivered',
-  deliveredTitle: 'Sent while the agent was working; the agent has now received it.',
-  /** IDX-839: the same chip once the agent has written a reply after the message: the last step of its life. */
-  answeredChip: 'Answered',
-  answeredTitle: (cli: string): string => `${cli} has replied since this message reached it.`,
   /** Longest quote of the person's message put into the ask. */
   quoteMaxChars: 240,
   /** How many of the newest messages the host looks through to find the one it just handed to an agent. */
