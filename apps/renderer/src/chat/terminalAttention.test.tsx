@@ -101,7 +101,8 @@ describe('ticket 416 terminal attention', () => {
     expect(r.store.getState().attention).toHaveLength(2); // window not focused: nothing is seen
     act(() => { window.dispatchEvent(new Event('focus')); });
     act(() => { vi.advanceTimersByTime(2000); });
-    expect(r.store.getState().attention.map((a) => a.sessionId)).toEqual(['s2']); // only the chat in front
+    // Only the chat in front, and it is seen, not judged: the result stays to review (ticket 1918).
+    expect(r.store.getState().attention.map((a) => [a.sessionId, a.seen === true])).toEqual([['s1', true], ['s2', false]]);
     focus.mockRestore();
     vi.useRealTimers();
   });

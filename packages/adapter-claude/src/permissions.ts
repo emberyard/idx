@@ -23,6 +23,8 @@ const PERMISSION_DENIED = 'The user denied this action.';
 export class UnknownPermissionError extends Error { name = 'UnknownPermissionError'; }
 
 export interface BrokerHooks {
+  /** ticket 1921: what the helper with this id is doing, if known. */
+  workerName?(agentId: string): string | undefined;
   onRequest(permission: DriverPermission): void;
   onResolved(id: string, resolvedAs: PermissionResolution): void;
 }
@@ -69,6 +71,8 @@ export class PermissionBroker {
         defaultToNo: options.defaultToNo === true, isQuestion,
         ...(unchecked ? { autoModeUnchecked: true } : {}),
       };
+      const worker = options.agentID === undefined ? undefined : this.#hooks.workerName?.(options.agentID);
+      if (worker) permission.worker = worker;
       this.#pending.set(permission.id, { permission, input, suggestions, resolve });
       // An already-aborted signal never fires its listener, so the card would sit forever.
       if (options.signal.aborted) { this.#cancel(permission.id, 'Request cancelled'); return; }

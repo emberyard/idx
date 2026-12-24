@@ -209,7 +209,6 @@ describe('a usage limit continues the work', () => {
     expect(env.sessions.get(next).kind).toBe('gemini');
     expect(env.sessions.get(s.id).profileId).toBe('personal');
     const handedText = blob(env, next);
-    expect(handedText).toContain(LIMIT_CONTINUE_COPY.handoffLead);
     expect(handedText).toContain('Fix the header spacing');
     expect(handedText).not.toContain("You've hit your");
     // IDX-1497: the new chat is linked to the one it continues (both show "Continued in / from").

@@ -1,3 +1,4 @@
+import { judgeRun, type CheckState } from '@idx/protocol/check-runs';
 import { JIRA_LINKS } from '@idx/protocol/config-jira';
 import { REVIEW, SHIP_HOST, shipDecision } from '@idx/protocol/config-review';
 import { checksOf } from '@idx/protocol/jira-links';
@@ -182,10 +183,17 @@ export class PrService {
     const stat = await this.d.runner.git(repo.folder, ['diff', '--numstat', '--no-renames', '--no-ext-diff', '--no-textconv', ...(haveBase ? [`${baseRef}...HEAD`] : ['HEAD~1', 'HEAD'])], { maxBytes: SHIP_HOST.limits.statBytes });
     const files = stat.stdout.split('\n').map((l) => /^(\d+|-)\t(\d+|-)\t(.+)$/.exec(l)).filter((m): m is RegExpExecArray => m !== null)
       .map((m) => ({ path: m[3]!, add: m[1] === '-' ? 0 : Number(m[1]), del: m[2] === '-' ? 0 : Number(m[2]) }));
-    const ran = [...new Set(this.d.host.commands(sessionId).filter((c) => new RegExp(`\\b(?:${REVIEW.checkCommands})\\b`).test(c)).map((c) => c.trim().split('\n')[0]!.slice(0, SHIP_HOST.limits.commandChars)))].slice(0, 6);
+    // ticket 1918: each command with how it ended; the last run of the same command line wins.
+    const ran = new Map<string, CheckState>();
+    const isCheck = new RegExp(`\\b(?:${REVIEW.checkCommands})\\b`);
+    for (const run of this.d.host.commands(sessionId)) {
+      const hits = judgeRun(run, (step) => isCheck.test(step));
+      const worst = hits.find((h) => h.state === 'failed') ?? hits.find((h) => h.state !== 'passed') ?? hits[0];
+      if (worst) ran.set(run.command.trim().split('\n')[0]!.slice(0, SHIP_HOST.limits.commandChars), worst.state);
+    }
     const body = REVIEW.copy.ship.body({
       title: s.title, what: this.d.host.turns(sessionId).map((t) => t.line).slice(-REVIEW.commit.prWhatMax), files,
-      add: files.reduce((n, f) => n + f.add, 0), del: files.reduce((n, f) => n + f.del, 0), checks: ran,
+      add: files.reduce((n, f) => n + f.add, 0), del: files.reduce((n, f) => n + f.del, 0), checks: [...ran].slice(-6).map(([command, state]) => ({ command, state })),
     });
     const remote = await this.d.runner.git(repo.folder, ['rev-parse', '--verify', '-q', `refs/remotes/origin/${head}`]);
     const pushed = remote.code === 0 && remote.stdout.trim() === repo.head;

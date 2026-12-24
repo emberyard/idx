@@ -1,3 +1,4 @@
+import type { ShellRun } from '@idx/protocol/check-runs';
 import type { ReviewMark } from '@idx/protocol/schemas';
 import { SHIP_HOST } from '@idx/protocol/config-review';
 
@@ -18,7 +19,7 @@ export interface ShipHost {
   /** One line per turn that changed files: when it ended and the first sentence of its summary (`spokenSummary`). Oldest first. */
   turns(id: string): Array<{ ts: number; line: string }>;
   /** The shell commands this chat ran. */
-  commands(id: string): string[];
+  commands(id: string): ShellRun[];
   /** The title of ANOTHER chat that is working in this folder, or null. */
   otherWriter(id: string, cwd: string): string | null;
   /** The ticket key the owner tagged the chat with (Jira), or null. */

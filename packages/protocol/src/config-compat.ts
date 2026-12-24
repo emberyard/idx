@@ -85,6 +85,8 @@ export const PHONE_COMPAT = {
     { id: 'output.tail', since: '0.1.102', methods: ['session.toolOutput'] },
     // Ticket 1904: which chat works for which lead. An older Mac does not list it; every chat is then a chat of its own.
     { id: 'orchestration.links', since: '0.1.102', methods: ['orchestration.links'] },
+    // ticket 1918: looking at a finished reply only clears its unread mark. An older Mac does not list it; the phone then leaves the mark.
+    { id: 'attention.seen', since: '0.1.103', methods: ['attention.seen'] },
   ],
   /** TestFlight's own link scheme: opens the TestFlight app (the phone's update path). */
   testflightUrl: 'itms-beta://',

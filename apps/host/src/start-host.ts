@@ -140,6 +140,7 @@ import { PlanBook } from './git/plan-book.js';
 import { ShipRunner, ghBinaryFor } from './git/git-run.js';
 import { buildShipHost } from './git/ship-wiring.js';
 import { PrService } from './links/pr-service.js';
+import { REVIEW } from '@idx/protocol/config-review';
 import { shipHoldReason } from './git/ship-hold.js';
 import { SelfKillGuard } from './approvals/self-kill-guard.js';
 import { SyncCheckService } from './sync/sync-check-service.js';
@@ -164,6 +165,7 @@ import { MasterFresh } from './work/master-fresh.js';
 import { MASTER_FRESH } from '@idx/protocol/config-master-memory';
 import { MASTER_CHAT } from '@idx/protocol/config-master';
 import { LimitContinueService } from './sessions/limit-continue.js';
+import { linkContinued, runHandover } from './context/handover.js';
 import { LimitResumeService } from './sessions/resume-at-reset.js';
 import { AgentUpdatesService } from './agent-updates/agent-updates-service.js';
 import { HealthService } from './health/health-service.js';
@@ -978,9 +980,12 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     setAccount: (id, profileId, meteredConsent) => sessions.setAccount(id, profileId, meteredConsent),
     stoppedAtLimit: (id) => sessions.atPlanLimit(id),
     resetFor: (profileId) => resetForResume?.(profileId),
-    send: async (id, text) => { const sent = await sessions.send(id, { text }); await sessions.resumeLimitPaused(id); return sent; },
-    create: (input) => sessions.create(input),
-    linkChats: (parentId, childId) => memory.linkFork(parentId, childId),
+    send: async (id, text) => { const sent = await sessions.sendAgain(id, text); await sessions.resumeLimitPaused(id); return sent; },
+    handOff: async (fromChatId, to) => {
+      const { session } = await runHandover({ sessions, ledger: memory }, { fromChatId, ...to, permissionMode: 'ask' });
+      try { linkContinued({ sessions, ledger: memory, resume: limitResume }, fromChatId, session.id); } catch (e) { log(`limit continue ${fromChatId}: link failed: ${e instanceof Error ? e.message : String(e)}`); }
+      return session;
+    },
     addRow: (id, message) => sessions.addRow(id, message),
     limitHit: (id, hit, arm) => { arming.current = arm; try { return limitResume.limitHit(id, hit); } finally { arming.current = false; } },
     parentOf: (id) => { const row = orchestrationRef?.mainOf(id); return row ? { mainId: row.mainId, task: row.task } : undefined; },
@@ -994,7 +999,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     look: (id) => {
       try {
         const s = sessions.get(id);
-        return s.archived ? null : { status: s.status, projectId: s.projectId, unread: attention.list().some((a) => a.sessionId === id && a.kind === 'done') };
+        return s.archived ? null : { status: s.status, projectId: s.projectId, unread: attention.list().some((a) => a.sessionId === id && a.kind === 'done' && !a.seen) };
       } catch { return null; }
     },
     holding: (id) => {
@@ -1006,6 +1011,10 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
       };
     },
     reply: (id) => sessions.lastReply(id),
+    load: () => {
+      try { return JSON.parse((db.prepare('SELECT value FROM settings WHERE key = ?').get(FINISH_NOTICE.owedKey) as { value: string } | undefined)?.value ?? '{}') as Record<string, number>; } catch { return {}; }
+    },
+    save: (owed) => { db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run(FINISH_NOTICE.owedKey, JSON.stringify(owed)); },
     send: (n) => deps.broadcast('chat.finished', n),
   });
   sessions = new SessionService({
@@ -1169,7 +1178,9 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   const shipRunner = new ShipRunner({ ghBinary: () => ghBinaryFor(process.env, paths.root) });
   const shipPlans = new PlanBook(now);
   const gitService = new GitService({ db, now, log, host: shipHost, runner: shipRunner, store: shipStore, plans: shipPlans });
-  const prService = new PrService({ db, now, log, host: shipHost, runner: shipRunner, core: gitService.core, store: shipStore, plans: shipPlans, broadcast: (e, payload) => deps.broadcast(e, payload) });
+  const prService = new PrService({ db, now, log, host: shipHost, runner: shipRunner, core: gitService.core, store: shipStore, plans: shipPlans, broadcast: (e, payload) => deps.broadcast(e, payload),
+    // ticket 1921: failing checks put the chat in Needs you, so the Mac and phone notices and their switches apply.
+    notify: (n) => { try { attention.raise(sessions.get(n.sessionId), 'error', REVIEW.copy.notify(n.number, n.failing)); } catch (err) { log('ship: could not raise failing checks', err); } } });
   prService.resume();
   // IDX-520: Sync check (Labs, Limited). Constructing it reads and runs nothing; a run starts only when Diagnostics asks.
   const syncCheck = new SyncCheckService({ db, now, log, labs, projects, recap: new ChatRecapReader(db), jira: links });
@@ -1957,7 +1968,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     return ends.length > 0 ? Math.max(...ends) : undefined;
   };
   // ticket 1878: a chat that continues at its reset then sends what was waiting when the limit hit.
-  sendForResume = async (sessionId, text) => { await sessions.send(sessionId, { text }); await sessions.resumeLimitPaused(sessionId); };
+  sendForResume = async (sessionId, text) => { await sessions.sendAgain(sessionId, text); await sessions.resumeLimitPaused(sessionId); };
   repaintPaused = () => { sessions.repaintPaused(); };
   phase('limit resume', () => { limitResume.start(); }, undefined);
   phase('agent updates', () => { agentUpdates?.start(); }, undefined);

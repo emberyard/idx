@@ -281,6 +281,7 @@ export class GeminiAcpDriver implements SessionDriver {
     if (!conn) return
     this.#stopping = true
     this.#cancelPermissions()
+    if (this.#turn) this.#closeOpen(this.#turn) // the reply so far is kept: after this only the stored rows remain
     this.#teardown()
     conn.kill('SIGTERM')
     const t = setTimeout(() => conn.kill('SIGKILL'), GEMINI_CLI.killGraceMs)

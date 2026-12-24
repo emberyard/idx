@@ -2,9 +2,12 @@ import type { PermissionDecision } from '@idx/protocol/schemas';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
 
-/** Allow or Deny that did not reach the Mac. Kept until the Mac accepts it, including after a reload. */
+/** The whole answer as it was pressed: a decision alone would send a question back with nothing picked. */
+export type Answer = { decision: PermissionDecision; answers?: Record<string, string | string[]>; message?: string };
+
+/** An answer that did not reach the Mac. Kept until the Mac accepts it, including after a reload. */
 const UNSENT_KEY = PHONE_WEB.unsentKey;
-const unsent = new Map<string, PermissionDecision>();
+const unsent = new Map<string, Answer>();
 /** Requests the Mac says already have an answer (this visit only). */
 const elsewhere = new Set<string>();
 let onChange: () => void = () => {};
@@ -15,8 +18,9 @@ function readUnsent(): void {
   try {
     const raw = JSON.parse(globalThis.localStorage?.getItem(UNSENT_KEY) ?? 'null') as unknown;
     if (!raw || typeof raw !== 'object') return;
-    for (const [id, decision] of Object.entries(raw)) {
-      if (decision === 'allow' || decision === 'deny' || decision === 'always') unsent.set(id, decision);
+    for (const [id, kept] of Object.entries(raw)) {
+      const a = kept as Answer | null;
+      if (a && (a.decision === 'allow' || a.decision === 'deny' || a.decision === 'always')) unsent.set(id, a);
     }
   } catch { /* private mode: this visit still remembers */ }
 }
@@ -28,8 +32,8 @@ function writeUnsent(): void {
 }
 readUnsent();
 
-export function markAnswerUnsent(requestId: string, decision: PermissionDecision = 'allow'): void {
-  unsent.set(requestId, decision);
+export function markAnswerUnsent(requestId: string, answer: Answer): void {
+  unsent.set(requestId, answer);
   writeUnsent();
   onChange();
 }
@@ -38,7 +42,7 @@ export function clearAnswerUnsent(requestId: string): void {
   writeUnsent();
   onChange();
 }
-export function answerUnsent(requestId: string): PermissionDecision | undefined {
+export function answerUnsent(requestId: string): Answer | undefined {
   return unsent.get(requestId);
 }
 export function markAnsweredElsewhere(requestId: string): void {

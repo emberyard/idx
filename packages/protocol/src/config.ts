@@ -1894,7 +1894,7 @@ export const PHONE_REMOTE = {
   /** Host methods a phone may call. Everything else is refused before it reaches the host. */
   methods: [
     'host.ping', 'host.version', 'host.hello', 'profile.list', 'project.list', 'session.list', 'session.messages', 'attention.list',
-    'session.create', 'session.quickStart', 'session.send', 'session.interrupt', 'session.answerPermission', 'session.archive', 'attention.dismiss',
+    'session.create', 'session.quickStart', 'session.send', 'session.interrupt', 'session.answerPermission', 'session.archive', 'attention.dismiss', 'attention.seen',
     // Taking back one's own still-queued message (Edit / Remove). It only withdraws a message this chat has not delivered; it sends and approves nothing.
     'session.cancelQueued',
     // IDX-1592: the chat menu on the phone. Rename (a title), Pin (a flag) and Bring back (undo of Archive) change only what the chat is called, whether it is pinned,
@@ -2438,7 +2438,7 @@ export const PHONE_REMOTE = {
       why: 'Why',
       notDone: 'Not done',
       checks: 'Checks',
-      checksNone: 'No checks were run in this reply.',
+      checksNone: 'No check ran',
       checkPassed: 'Passed',
       checkFailed: 'Failed',
       files: 'Files',
@@ -2778,6 +2778,10 @@ export const STOPPED_ASK = {
     railApproval: '',
     railPlan: 'Stopped · plan waiting',
     railOpen: 'Open to resume and answer',
+    /** ticket 1921: a coordinator's "Send / Don't send" card whose note was lost with the last run of the app. */
+    hostAskLost: { title: 'The note was not sent', detail: 'The app restarted before this was answered. Ask the chat to send it again.' },
+    /** ticket 1921: the words typed on a card could not be handed to the agent; they are shown under this title. */
+    noteLost: 'Your note did not reach the agent',
   },
   /** The next-message wording (plain, so the agent has the context it lost). */
   text: {
@@ -2789,6 +2793,7 @@ export const STOPPED_ASK = {
     toolAllowed: 'I allow it, go ahead.',
     toolDenied: 'I do not allow it.',
     because: (reason: string) => ` My reason: ${reason}`,
+    stillWaiting: (asked: readonly string[]) => `Also waiting when the chat stopped, and not answered yet: ${asked.join('; ')}`,
     form: (server: string, verdict: string) => `Re: the input ${server} asked for — ${verdict}`,
   },
 } as const;
@@ -6256,7 +6261,7 @@ export const SCHEDULED_WORK = {
   /** Prompt text shown per row; the full text is the hover title. */
   promptChars: 120,
   /** Ticket 1480: a watch that ends without the agent saying so asks for the person. Only ends this recent (and chats this recently active) count. */
-  watch: { lookbackMs: 24 * 60 * 60 * 1000 },
+  watch: { lookbackMs: 24 * 60 * 60 * 1000, /** ticket 1921: per chat, the ended jobs already raised. */ ledgerPrefix: 'watchRaised:' },
   copy: {
     /** The Needs you line and the row's reason: plain, says what stopped and that nothing will check any more. */
     ended: {
@@ -7702,6 +7707,10 @@ export const FINISH_NOTICE = {
    */
   maxJobHoldMs: 30 * 60_000,
   maxHelperHoldMs: 2 * 60 * 60_000,
+  /** ticket 1921: a notice owed across an error or a restart waits this long for the chat to work again, then is dropped. */
+  maxOwedMs: 24 * 60 * 60_000,
+  /** The settings row that keeps what is owed across a restart. */
+  owedKey: 'finish.owed',
   /** The notice's body: the reply's first sentence, cut here. */
   bodyMax: 160,
   fallbackBody: 'Finished',
@@ -7722,6 +7731,8 @@ export const ATTENTION = {
    */
   /** ticket 1879: the settings row that lists the chats marked unread. */
   markedKey: 'attention.marked',
+  /** ticket 1918: the settings row holding the chats whose finished reply was seen and is still to review. */
+  seenKey: 'attention.seen',
   seenAfterMs: 700,
   /** A notification line leads with the chat's title, cut to this many characters. */
   titleMax: 48,
@@ -7736,6 +7747,12 @@ export const ATTENTION = {
   reportMax: 500,
   /** Settings ▸ Notifications ▸ On this Mac (host settings `notifyAttention`, `notifySound`, IDX-636 `notifyFinished`). */
   copy: {
+    /** ticket 1921: one notice for what the burst limit held back. */
+    summary: (finished: number, need: number): string => {
+      if (finished === 0) return `${need === 1 ? '1 more chat needs' : `${need} more chats need`} you`;
+      const done = finished === 1 ? '1 chat finished' : `${finished} chats finished`;
+      return need === 0 ? done : `${done}, ${need === 1 ? '1 needs you' : `${need} need you`}`;
+    },
     settingLabel: 'Notify when a chat needs me',
     settingHelp: 'A macOS notification and one Dock bounce when a chat needs you (approve, answer, error, stuck, failing), only while you are not looking at that chat. The Dock badge counts these chats. Do Not Disturb is honoured by macOS.',
     finishedLabel: 'Notify when a chat finishes',
@@ -12408,6 +12425,8 @@ export const WORKING_WATCHDOG = {
   redirectGraceMs: 5000,
   /** The note in the host log. */
   logNote: 'was Working with nothing running a reply; set to idle',
+  /** ticket 1921: the row and the error of a turn whose end was lost with no finished reply. */
+  cutOff: 'The reply was cut off',
 } as const;
 
 export const INTERRUPT = {
@@ -12719,6 +12738,8 @@ export const REWIND = {
   noticeIdPrefix: 'rewind:',
   command: { name: 'rewind', description: 'Go back to an earlier prompt: restore files, the conversation, or both' },
   copy: {
+    /** ticket 1918: restoring the code would overwrite work done since; nothing is changed. */
+    newer: (paths: readonly string[]): string => `Nothing was changed: these files were changed outside this chat since, and restoring the code would overwrite that: ${paths.slice(0, 5).join(', ')}${paths.length > 5 ? ` and ${paths.length - 5} more` : ''}.`,
     menuItem: 'Rewind to here',
     /** IDX-230: the hover tooltip of the arrow beside a prompt (it is NOT Retry, which sits under an answer). */
     tooltip: 'Rewind: go back to this prompt, undo what came after',
@@ -12805,6 +12826,8 @@ export const SNAPSHOTS = {
   /** Second-writer records (one JSON line each) beside the stores. */
   oneWriterLog: 'one-writer.jsonl',
   copy: {
+    /** ticket 1918: a file the turn's own edit tools did not write. It starts unticked. */
+    unsure: 'not from its edits: a command, another chat or you',
     title: 'Undo this reply',
     restore: 'Undo this reply',
     restoreDetail: `Puts the files this reply changed back to how they were before it, whichever agent or command changed them. Files changed since stay as they are. ${PRODUCT_NAME} saves the current state first, so you can undo the undo.`,
@@ -13546,6 +13569,7 @@ export const CAPABILITY_COPY = {
     noFeatures: 'Nothing you use here goes away.',
     history: 'The chat history is shared, so switching back works and nothing is lost.',
     slower: 'The first reply may be slower: the new account re-reads the conversation without its saved speed-up.',
+    stopsTurn: 'The running reply stops. Messages waiting to be sent go back to the message box.',
     /** Ticket 1649: the chat already holds more than the target's window (both figures are the app's own readings). */
     contextTooBig: (used: string, window: string, to: string): string => `This chat holds about ${used} tokens, more than ${to} can take here (${window}). The first reply may fail with "Prompt is too long". Compact the chat first.`,
     /** Ticket 1660: Claude to another Claude account (the organization is not known, so every such switch). `tokens` is the chat's own context reading, or null when unknown. */
@@ -16974,6 +16998,15 @@ export const CHAT_FORK = {
       me: 'Me',
       reply: 'Reply',
       pictures: (n: number) => n === 1 ? '[a picture was attached; it is not copied into this text]' : `[${n} pictures were attached; they are not copied into this text]`,
+      /** ticket 1918: how the files stand, so the next agent does not build on work that was put back. */
+      state: {
+        head: 'State of the files now',
+        differs: (paths: string): string => `Changed by this chat and still different on disk: ${paths}.`,
+        back: (paths: string): string => `Changed by this chat, now the same as before it (undone or reverted): ${paths}.`,
+        done: (titles: string): string => `Done in the chat since: ${titles}.`,
+        /** At most this many undo and rewind lines. */
+        doneMax: 5,
+      },
       next: 'Next:',
     },
   },

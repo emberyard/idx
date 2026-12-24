@@ -322,7 +322,6 @@
     "packages/adapter-cursor/src/cursor-driver.test.ts": "Names another package in a string or imports it; no file of it is read (traced 2026-11-11).",
     "packages/adapter-cursor/src/cursor-map.test.ts": "Names another package in a string or imports it; no file of it is read (traced 2026-11-11).",
     "packages/adapter-dsh/src/dsh.test.ts": "Names another package in a string or imports it; no file of it is read (traced 2026-11-11).",
-    "packages/adapter-gemini/src/agy-stream-driver.test.ts": "Names another package in a string or imports it; no file of it is read (traced 2026-11-11).",
     "packages/adapter-kimi/src/kimi-driver.test.ts": "Names another package in a string or imports it; no file of it is read (traced 2026-11-11).",
     "packages/adapter-opencode/src/opencode-driver.test.ts": "Names another package in a string or imports it; no file of it is read (traced 2026-11-11).",
     "packages/protocol/test/compat-fixtures.test.ts": "Names another package in a string or imports it; no file of it is read (traced 2026-11-11).",

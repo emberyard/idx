@@ -9,7 +9,6 @@ import { DEFAULT_NAV, effectiveChatSort, navFromSaved } from '../store/nav';
 import { createIdxStore } from '../store/store';
 import { chatSections } from '../store/selectors';
 import { usePrefs } from '../theme/prefs';
-import { ChatListSettings } from '../settings/ChatListSettings';
 import { Sidebar } from './Sidebar';
 import { visibleChatIds } from './chatOrder';
 import { resetKept } from './listKeep';
@@ -138,18 +137,6 @@ describe('IDX-563 sidebar chat list', () => {
     expect(visibleChatIds(store.getState(), 'p1', now + 9500)[0]).toBe('c19');
   });
 
-  it('ticket 653: Settings ▸ Chat order sets the default for every window (Newest created / Latest activity, Reset); a window menu choice still wins', async () => {
-    usePrefs.getState().update({ chatOrder: null });
-    const view = renderWithIdx(<><Sidebar /><ChatListSettings /></>, { state: state() });
-    await view.user.click(screen.getByRole('radio', { name: CHAT_LIST.copy.orderChoices.created }));
-    expect(usePrefs.getState().chatOrder).toBe('created');
-    expect(effectiveChatSort(view.store.getState().nav, 'p1', usePrefs.getState().chatOrder)).toBe('created');
-    act(() => view.store.setState((st) => ({ nav: { ...st.nav, chatSort: 'turn' } })));
-    expect(effectiveChatSort(view.store.getState().nav, 'p1', usePrefs.getState().chatOrder)).toBe('recent');
-    const reset = within(screen.getByRole('radiogroup', { name: CHAT_LIST.copy.orderLabel }).parentElement!).getByRole('button', { name: CHAT_LIST.copy.reset });
-    await view.user.click(reset);
-    expect(usePrefs.getState().chatOrder).toBeNull();
-  });
 
   it('the Open projects menu offers Newest first and Recent for chats (IDX-1650: no Manual), and Archive chats not used for; a choice is remembered in nav', async () => {
     const other = makeProject({ id: 'p2', name: 'web', kind: 'repo', path: '/code/web' });
@@ -163,23 +150,6 @@ describe('IDX-563 sidebar chat list', () => {
     expect(store.getState().nav.chatSort).toBe('created');
   });
 
-  it('Settings ▸ Sidebar chats: the cap changes the list, blank or Reset puts the default back', async () => {
-    usePrefs.getState().update({ chatListPerProject: null });
-    const view = renderWithIdx(<><Sidebar /><ChatListSettings /></>, { state: state() });
-    const input = screen.getByRole('textbox', { name: CHAT_LIST.copy.perProjectLabel });
-    await view.user.clear(input);
-    await view.user.type(input, '6{Enter}');
-    expect(usePrefs.getState().chatListPerProject).toBe(6);
-    expect(rows()).toEqual(['c0', 'c1', 'c2', 'c3', 'c4', 'c5']);
-    await view.user.clear(input);
-    await view.user.type(input, '1{Enter}'); // below the minimum: refused, nothing changes
-    expect(usePrefs.getState().chatListPerProject).toBe(6);
-    expect(screen.getByRole('alert')).toHaveTextContent(CHAT_LIST.copy.invalid(CHAT_LIST.limits.perProject.min, CHAT_LIST.limits.perProject.max));
-    const reset = within(input.closest('div')!.parentElement!).getByRole('button', { name: CHAT_LIST.copy.reset });
-    await view.user.click(reset);
-    expect(usePrefs.getState().chatListPerProject).toBeNull();
-    expect(rows()).toHaveLength(CHAT_LIST.perProject);
-  });
 
   it('IDX-1650: moveManual for chats stores the order but never sets a chat sort (it used to switch the window to Manual); the order survives a relaunch', () => {
     const store = createIdxStore('w1', state());

@@ -87,6 +87,7 @@ export function layoutToWire(l: RendererLayout): PanelLayout {
     ...(l.terminals ? { terminalTabs: Object.fromEntries(Object.entries(l.terminals).map(([pid, tabs]) => [pid, tabs.map((t) => ({ id: t.id, ...(t.launch ? { launch: t.launch } : {}), ...(t.inChat ? { inChat: true } : {}) }))])) } : {}),
     ...(l.drawerTerminals ? { drawerTerminals: { ...l.drawerTerminals } } : {}),
     ...(l.emptyHome ? { emptyHome: true } : {}),
+    ...(l.otherView ? { otherView: true } : {}),
     ...(l.nav ? { nav: { ...l.nav, expanded: [...l.nav.expanded] } } : {}),
     ...(l.chatHistory ? { chatHistory: l.chatHistory } : {}),
     ...(l.dedicatedProjectId ? { dedicatedProjectId: l.dedicatedProjectId } : {}),
@@ -263,6 +264,7 @@ const T: Partial<Record<keyof RpcMap, Translator>> = {
   'files.watch': { result: (r?: { fallback?: 'budget' | 'emfile' | null }) => ({ fallback: r?.fallback ?? null }) },
   'files.watchDirs': { result: (r?: { fallback?: 'budget' | 'emfile' | null }) => ({ fallback: r?.fallback ?? null }) },
   'attention.dismiss': { result: ok },
+  'attention.seen': { result: ok },
   'attention.markUnread': { result: ok },
   'window.list': { result: (r: WireWindow[]) => r.map(windowFromWire) },
 };

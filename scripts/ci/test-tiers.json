@@ -147,7 +147,6 @@
         "apps/host/test/approvals.test.ts",
         "apps/host/test/bypass-held.test.ts",
         "apps/renderer/src/approval/noUnattendedAnswer.test.tsx",
-        "apps/renderer/src/approval/answerable.test.ts",
         "apps/renderer/src/approval/approvalLock.test.tsx",
         "apps/renderer/src/ship/shipSafety.test.tsx",
         "apps/phone/src/approvalLock.test.tsx",

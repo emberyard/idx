@@ -58,6 +58,8 @@ export function OutputsPage() {
 
   const groups = useMemo(() => groupFiles(load.files, by), [load.files, by]);
   const current = load.files.find((f) => f.id === selected) ?? null;
+  const chat = useIdx((s) => (current ? s.sessions[current.sessionId] : undefined));
+  const madeBy = preview?.preview?.id === current?.id ? preview?.preview?.madeBy : undefined;
   const place = project ? projectLabel(project) : OUTPUTS.copy.allProjects;
 
   const fail = (err: unknown) => toast({ title: OUTPUTS.copy.missing, description: err instanceof Error ? err.message : String(err), tone: 'error' });
@@ -102,7 +104,10 @@ export function OutputsPage() {
             </div>
             {current ? (
               <div className="flex flex-wrap items-center gap-2 border-t border-border p-3">
-                <Button size="sm" data-testid="outputs-continue" onClick={() => void actions.continueFromOutput(current.id)}>{OUTPUTS.copy.continue}</Button>
+                {chat ? (
+                  <Button size="sm" data-testid="outputs-go-to-chat" onClick={() => void (madeBy ? actions.revealMessage({ projectId: chat.projectId, sessionId: chat.id, ...madeBy }) : actions.openChat(chat.projectId, chat.id))}>{OUTPUTS.copy.goToChat}</Button>
+                ) : null}
+                <Button size="sm" variant={chat ? 'secondary' : 'primary'} data-testid="outputs-continue" onClick={() => void actions.continueFromOutput(current.id)}>{OUTPUTS.copy.continue}</Button>
                 <Button size="sm" variant="secondary" data-testid="outputs-open" onClick={() => void client.call('output.open', { id: current.id }).catch(fail)}>{OUTPUTS.copy.open}</Button>
                 <Button size="sm" variant="quiet" data-testid="outputs-reveal" onClick={() => void client.call('output.reveal', { id: current.id }).catch(fail)}>{OUTPUTS.copy.reveal}</Button>
               </div>
@@ -119,7 +124,7 @@ function PreviewBody({ preview }: { preview: OutputPreview }) {
   return (
     <div className="flex flex-col gap-2">
       {preview.sourceGone ? <p className="type-caption text-muted-foreground">{OUTPUTS.copy.sourceGone}</p> : null}
-      {preview.note && !preview.text && !preview.dataUrl ? <p className="type-meta text-muted-foreground">{preview.note}</p> : null}
+      {preview.note && (preview.cut || (!preview.text && !preview.dataUrl)) ? <p className="type-meta text-muted-foreground" data-testid="outputs-note">{preview.note}</p> : null}
       {preview.kind === 'markdown' && preview.text ? <Markdown text={preview.text} /> : null}
       {preview.kind === 'document' && preview.text ? <pre className="whitespace-pre-wrap type-ui text-foreground">{preview.text}</pre> : null}
       {preview.kind === 'html' && preview.text ? <iframe title={preview.name} sandbox="" srcDoc={preview.text} className="min-h-48 w-full bg-card" /> : null}

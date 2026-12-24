@@ -7,7 +7,7 @@ import type {
 import { GeminiAcpDriver, type GeminiAcpDeps } from './acp-driver.js'
 import { AcpHarnessDriver } from '@idx/acp'
 import { createAgyAcpDriver } from './agy-acp.js'
-import type { AgyStreamDeps } from './agy-stream-driver.js'
+import type { AgyDeps } from './agy-acp.js'
 import { GeminiDriver, type GeminiDriverDeps } from './gemini-driver.js'
 
 /**
@@ -20,7 +20,7 @@ export interface GeminiSessionDeps {
   acp: GeminiAcpDeps
   terminal: GeminiDriverDeps
   /** agy over ACP (`agy acp`); absent = `agy` chats stay in the terminal. */
-  agy?: AgyStreamDeps | undefined
+  agy?: AgyDeps | undefined
   /** Which transport a launch uses. A resumed `agy:` chat is never handed to the gemini CLI (`acp`). */
   choose(o: { profileEnv: Record<string, string>; providerSessionId?: string | undefined }): Promise<GeminiTransport>
 }

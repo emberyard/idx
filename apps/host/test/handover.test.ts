@@ -151,7 +151,7 @@ describe('coming back to an agent', () => {
     expect(back.pack.text).not.toContain('build the button');
     expect(back.pack.text).not.toContain(other);
     expect(back.pack.text).not.toContain(HANDOVER.copy.fresh);
-    expect(back.images).toEqual([other]);
+    expect(back.images).toEqual([pic, other]); // ticket 1922: the carried picture travelled with that chat's first message
     const turnsAt = back.pack.text.indexOf(`## ${CHAT_FORK.copy.pack.turns}`);
     expect(back.pack.text.indexOf(HANDOVER.copy.pictureSent('other.png'))).toBeLessThan(turnsAt);
     const resumed = env.made.filter((d) => d.sessionId === back.session.id).at(-1)!;
@@ -165,7 +165,7 @@ describe('coming back to an agent', () => {
 
     await env.sessions.send(back.session.id, { text: `${back.pack.text}\nkeep going`, images: back.images });
     const sent = resumed.calls.find((c) => c.method === 'send');
-    expect(sent?.args[0]).toMatchObject({ imagePaths: [other] });
+    expect(sent?.args[0]).toMatchObject({ imagePaths: [pic, other] });
 
     await env.sessions.archive(claude.id);
     await env.sessions.archive(away.session.id);
