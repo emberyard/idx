@@ -75,6 +75,8 @@ export class PrService {
   /** ticket 1967: when each chat's pull request was last asked of gh, and the chats being re-read now. */
   private readonly readAt = new Map<string, number>();
   private readonly rereading = new Set<string>();
+  /** Chats whose turn ended while a read was running: read once more when it finishes. */
+  private readonly again = new Set<string>();
 
   constructor(private readonly d: PrDeps) {
     this.t = d.timers ?? { set: (fn, ms) => { const h = setTimeout(fn, ms); h.unref?.(); return h; }, clear: (x) => clearTimeout(x as ReturnType<typeof setTimeout>) };
@@ -315,18 +317,30 @@ export class PrService {
     return { pr: info, checks };
   }
 
-  /** ticket 1967: ask gh again about a cached pull request, at most once a minute per chat. */
-  private reread(sessionId: string): void {
+  /** ticket 1967: the chat's turn ended (the agent may have pushed): read its pull request now, however recent the last read. */
+  turnEnded(sessionId: string): void {
+    if (this.d.store.get(sessionId)?.prNumber != null) this.reread(sessionId, true);
+  }
+
+  /** ticket 1967: ask gh again about a cached pull request; an open chat asks at most once a minute. */
+  private reread(sessionId: string, turnEnd = false): void {
+    if (this.rereading.has(sessionId)) { if (turnEnd) this.again.add(sessionId); return; }
     const last = this.readAt.get(sessionId);
-    if (this.rereading.has(sessionId) || (last !== undefined && this.d.now() - last < REVIEW.checks.freshMs)) return;
+    if (!turnEnd && last !== undefined && this.d.now() - last < REVIEW.checks.freshMs) return;
     this.readAt.set(sessionId, this.d.now());
     this.rereading.add(sessionId);
     void this.readAgain(sessionId)
       .catch((err: unknown) => this.d.log(`ship: re-read of ${sessionId} failed`, err))
-      .finally(() => this.rereading.delete(sessionId));
+      .finally(() => {
+        this.rereading.delete(sessionId);
+        if (this.again.delete(sessionId)) this.reread(sessionId, true);
+      });
   }
 
-  /** A read gh could not answer changes nothing. A merged or closed PR also looks for a newer open one on the chat's branch. */
+  /**
+   * A read gh could not answer changes nothing. A merged or closed PR also looks for a newer open one from the same head branch: the folder
+   * may be shared and on another branch by now, and that pull request is not this chat's.
+   */
   private async readAgain(sessionId: string): Promise<void> {
     const s = this.d.host.session(sessionId);
     const number = this.d.store.get(sessionId)?.prNumber;
@@ -336,12 +350,13 @@ export class PrService {
     if (v === null) return;
     if (v.info.state !== 'OPEN') {
       const own = await this.view(repo.folder, null);
-      if (own?.info.state === 'OPEN') v = own;
+      if (own?.info.state === 'OPEN' && own.branch === v.branch) v = own;
     }
     const c = await this.readChecks(repo.folder, v.info.number);
     if ('error' in c) return;
     const row = this.d.store.get(sessionId);
-    if (row === null || row === undefined) return;
+    // A pull request opened from IDX while gh was answering wins over this older read.
+    if (row === null || row === undefined || row.prNumber !== number) return;
     const info: PrInfo = { ...v.info, checks: checksSummary(c.checks, undefined) === 'none' ? v.info.checks : checksSummary(c.checks, undefined) };
     const newPr = row.prNumber !== info.number;
     const moved = info.state === 'OPEN' && (newPr || this.moved(row.lastChecksJson, v.sha));
