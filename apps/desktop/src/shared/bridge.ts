@@ -6,6 +6,7 @@ import type { NightlyAction, NightlyInfo, PermissionStatus } from '@idx/protocol
 import type { OBSERVABILITY } from '@idx/protocol/config';
 import type { ErrorRecord } from '@idx/protocol/observability';
 import type { RecoveryReport } from '@idx/protocol/config-db-safety';
+import type { QuickKeyState } from '@idx/protocol/config-quick-entry';
 import type { AnnotateTake } from '@idx/protocol/annotate-page';
 export type { AnnotateTake, AnnotatePick } from '@idx/protocol/annotate-page';
 /** IDX-516: the box of an Annotate pick in the page's CSS px (viewport-relative), and the viewport's width (to scale the screenshot). */
@@ -263,6 +264,11 @@ export type RollbackResult = { ok: true } | { ok: false; cancelled?: true; fallb
 export interface PermissionState { id: string; status: PermissionStatus; detail?: string | undefined }
 
 /** Exposed by the preload as `window.idx`. Every window gets the same API. */
+/** ticket 1908: the panel is on screen; `zoom` is the page zoom it shares with the app's windows. */
+export interface QuickShow { zoom: number }
+/** What the panel opens in the main window. */
+export type QuickTarget = { to: 'chat'; projectId: string; sessionId: string } | { to: 'settings' };
+
 export interface IdxBridge {
   /** False when the window opened before the host was ready: connect on the first `onHost` instead. */
   readonly hostReady: boolean;
@@ -402,6 +408,18 @@ export interface IdxBridge {
   /** IDX-314: "notify me when it resets": main shows a local notification at `at` (while IDX is open); false when refused (past, too far, too many). */
   /** IDX-636: this window's Needs you list (chat ids) for the Dock badge; main counts the union over its windows. */
   readonly attention?: { report(sessionIds: string[]): Promise<void> };
+  /** ticket 1908 Quick entry. `onShow` / `hide` / `open` / `passClicks` / `notStarted` are for its own page; every window may summon it and read its key. */
+  readonly quickEntry?: {
+    summon(): Promise<void>;
+    keyState(): Promise<QuickKeyState>;
+    onKeyState(cb: (s: QuickKeyState) => void): Unsubscribe;
+    onShow(cb: (s: QuickShow) => void): Unsubscribe;
+    onHidden(cb: () => void): Unsubscribe;
+    hide(): Promise<void>;
+    open(t: QuickTarget): Promise<void>;
+    passClicks(on: boolean): Promise<void>;
+    notStarted(): Promise<void>;
+  };
   readonly reminders?: {
     set(r: { key: string; at: number; title: string; body: string; projectId?: string; sessionId?: string }): Promise<boolean>;
     cancel(key: string): Promise<void>;

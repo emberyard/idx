@@ -75,6 +75,7 @@
     "./config-usage-ledger": { "@idx/source": "./src/config-usage-ledger.ts", "types": "./dist/config-usage-ledger.d.ts", "default": "./dist/config-usage-ledger.js" },
     "./config-side-question": { "@idx/source": "./src/config-side-question.ts", "types": "./dist/config-side-question.d.ts", "default": "./dist/config-side-question.js" },
     "./config-work-column": { "@idx/source": "./src/config-work-column.ts", "types": "./dist/config-work-column.d.ts", "default": "./dist/config-work-column.js" },
+    "./config-quick-entry": { "@idx/source": "./src/config-quick-entry.ts", "types": "./dist/config-quick-entry.d.ts", "default": "./dist/config-quick-entry.js" },
     "./config-phone-work": { "@idx/source": "./src/config-phone-work.ts", "types": "./dist/config-phone-work.d.ts", "default": "./dist/config-phone-work.js" },
     "./config-chat-links": { "@idx/source": "./src/config-chat-links.ts", "types": "./dist/config-chat-links.d.ts", "default": "./dist/config-chat-links.js" },
     "./config-search": { "@idx/source": "./src/config-search.ts", "types": "./dist/config-search.d.ts", "default": "./dist/config-search.js" },

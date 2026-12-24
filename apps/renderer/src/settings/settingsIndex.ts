@@ -100,6 +100,7 @@ const WORDS: Readonly<Record<string, string>> = {
   theme: 'theme dark mode light mode colour scheme color scheme appearance night',
   chatWidth: 'reading width narrow wide column', detailLevel: 'verbosity steps tool calls summary everything',
   notifyAttention: 'notifications alerts approval banner', notifyFinished: 'notifications alerts done complete', notifySound: 'audio chime beep noise',
+  quickEntryKey: 'global shortcut hotkey anywhere spotlight launcher panel start chat from any app',
   keepAwake: 'sleep power caffeinate battery', editor: 'editor vscode cursor zed xcode', linkMode: 'browser safari chrome built-in urls',
   newChatCli: 'default cli agent claude gemini grok cursor antigravity kimi opencode deepseek',
   rememberModeChoice: 'permission mode default bypass run without asking ask accept edits plan trust', approvalBypassHeld: 'bypass run without asking hold ask money secrets force push delete',

@@ -555,6 +555,8 @@ button[data-loading]:not(:has(> [data-button-label] > svg)) > [data-button-loade
 @utility app-drag { -webkit-app-region: drag; }
 @utility app-no-drag { -webkit-app-region: no-drag; }
 /* ticket 390: a native title-bar drag region swallows drag events; while a file is dragged over the window it steps aside so the bar takes the drop too. */
+/* ticket 1908: the Quick entry window is clear around its panel. */
+html[data-quick-entry], html[data-quick-entry] body { background: transparent; }
 html[data-file-drag] .app-drag { -webkit-app-region: no-drag; }
 /* The one card shape in the transcript: changed files and permission requests (colours set per card). */
 @utility transcript-card {

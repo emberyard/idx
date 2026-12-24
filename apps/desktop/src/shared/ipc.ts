@@ -143,6 +143,17 @@ export const IPC = {
   obsNotice: 'idx:obs:notice',
   /** IDX-549: the Recovery screen's report (or null: it is over). */
   recoveryChanged: 'idx:recovery:changed',
+  /** ticket 1908 Quick entry: main -> its page (shown, put away) and its page -> main. */
+  quickShow: 'idx:quick:show',
+  quickHidden: 'idx:quick:hidden',
+  quickHide: 'idx:quick:hide',
+  quickOpen: 'idx:quick:open',
+  quickPassClicks: 'idx:quick:pass-clicks',
+  quickNotStarted: 'idx:quick:not-started',
+  /** Any window: open it, and how its key stands. */
+  quickSummon: 'idx:quick:summon',
+  quickKeyState: 'idx:quick:key-state',
+  quickKeyChanged: 'idx:quick:key-changed',
   hostsList: 'idx:hosts:list',
   hostsCurrent: 'idx:hosts:current',
   hostsAddAddress: 'idx:hosts:add-address',

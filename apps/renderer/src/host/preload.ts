@@ -56,6 +56,8 @@ export interface IdxPreload {
   windowKind: 'project' | 'view';
   /** `process.platform` from the preload. Shortcuts treat Command as the modifier only on `darwin`. */
   platform?: string;
+  /** ticket 1908 Quick entry (absent in the browser and in older mains). */
+  quickEntry?: IdxBridge['quickEntry'];
   /** ticket 7: pop out / dock back. Main owns the windows; the host owns the views (one window per view). */
   views: {
     popOut(spec: ViewSpec): Promise<PopOutOutcome>;
@@ -318,6 +320,7 @@ export function adaptBridge(b: IdxBridge): IdxPreload {
       focus: (viewId) => b.views.focus(viewId).catch(() => false),
       onDocked: (cb) => b.views.onDocked(cb),
     },
+    ...(b.quickEntry ? { quickEntry: b.quickEntry } : {}),
     hostReady: b.hostReady,
     hostPort: b.hostPort,
     hostToken: b.hostToken,
