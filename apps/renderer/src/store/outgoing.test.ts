@@ -232,6 +232,15 @@ describe('ticket 777: a later message retries the failed one first', () => {
     expect(store.getState().outgoing['s1']).toBeUndefined();
   });
 
+  it('ticket 1913: words that did not go hours ago stay Not sent: a new message never sends them and never waits for them', async () => {
+    const { store, host, actions } = setup();
+    const old: Outgoing = { id: 'old', text: 'yesterday', attachments: [], mode: 'send', at: Date.now() - SEND_LATENCY.resendAheadMs - 1, state: 'failed', cli: 'Gemini', starting: false, tried: true };
+    store.setState({ outgoing: { s1: [old] } });
+    expect(await actions.send({ text: 'today', attachments: [], mode: 'send' })).toEqual({ sent: true });
+    expect(texts(host)).toEqual(['today']);
+    expect(store.getState().outgoing['s1']).toMatchObject([{ id: 'old', state: 'failed' }]);
+  });
+
   it('Retry on the oldest sends every failed copy in order, and stops without dropping the rest', async () => {
     const { store, host, actions } = setup();
     host.handlers['session.send'] = () => { throw new Error('down'); };

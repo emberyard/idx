@@ -1351,6 +1351,8 @@ export const SEND_LATENCY = {
   echoSkewMs: 10_000,
   /** IDX-1891: a window waits this long after opening before it takes over messages a closed window could not send (other windows are opening too). */
   adoptFailedAfterMs: 5_000,
+  /** IDX-1913: a message that did not go is sent ahead of the next one by itself only this long after it was typed (the same short outage). An older one waits for Retry. */
+  resendAheadMs: 10 * 60_000,
   /** The phone's own limit: one message travels in one frame (`PHONE_REMOTE.limits.maxFrameBytes`, 1 MB, up to 4 bytes a character). */
   phoneMaxChars: 200_000,
   copy: {
