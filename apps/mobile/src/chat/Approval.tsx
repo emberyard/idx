@@ -35,7 +35,7 @@ import { useApp } from '../store';
 import { BIG, CHROME_SCALE, HAIRLINE, HIT, RADIUS, SEMIBOLD, SPACE, TYPE, useTheme, type Palette } from '../theme';
 import { s } from '../ui';
 import { Button, CodeWell, Icon, Input, Press, StripeCard, T, TextButton, Textarea, type IconName } from '../kit';
-import { Sheet } from './Sheet';
+import { Sheet } from '../kit';
 
 const A = PHONE_REMOTE.app;
 const C = PHONE_CHAT_V2.copy;

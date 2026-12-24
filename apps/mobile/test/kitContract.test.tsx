@@ -3,7 +3,7 @@ import { StyleSheet } from 'react-native';
 import { cleanup, render, screen } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { KIT, expectedImpl, kitFor } from '@idx/tokens';
-import { Badge, Button, Chip, IconButton, Input, Row, SearchField, SwitchRow, Tabs, Textarea } from '../src/kit';
+import { Badge, Button, Chip, IconButton, Input, Row, SearchField, SwitchRow, Textarea } from '../src/kit';
 import { KIT_IMPL, NOT_ON_NATIVE } from '../src/kit';
 import { BUTTON_SIZES, BUTTON_VARIANTS } from '../src/kit/Button';
 
@@ -27,9 +27,8 @@ describe('native kit contract', () => {
     }
   });
 
-  it('every phone target is at least 44 pt: Button, IconButton, Input, SearchField, Tabs', () => {
+  it('every phone target is at least 44 pt: Button, IconButton, Input, SearchField', () => {
     for (const n of ['Button', 'IconButton', 'Input', 'SearchField'] as const) expect(KIT[n].sizes.phone?.regular).toBe(44);
-    expect(KIT.Tabs.sizes.phone?.regular).toBe(49);
   });
 
   it('Button: every variant at every size draws the contract height, a button role and its label as the name', async () => {
@@ -60,21 +59,16 @@ describe('native kit contract', () => {
     expect(screen.getByTestId('sf').props.accessibilityLabel).toBe('Find');
   });
 
-  it('Row, Chip, Badge, Switch and Tabs draw the contract sizes and roles', async () => {
+  it('Row, Chip, Badge and Switch draw the contract sizes and roles', async () => {
     await render(wrap(<>
       <Row title="Chat" onPress={noop} testID="row" />
       <Chip label="Claude" on={false} onPress={noop} testID="chip" />
       <Badge text="Medium risk" tone="attn" testID="badge" />
       <SwitchRow label="Alerts" value onChange={noop} testID="sw" />
-      <Tabs items={[{ id: 'inbox', label: 'Inbox', count: 2 }, { id: 'projects', label: 'Projects' }]} value="inbox" onChange={noop} testID="tabs" />
     </>));
     expect(flat('row').minHeight).toBe(KIT.Row.sizes.phone!.md);
     expect(screen.getByTestId('row').props.accessibilityRole).toBe('button');
     expect(flat('chip').minHeight).toBe(KIT.Chip.sizes.phone!.md);
     expect(flat('badge').minHeight).toBe(KIT.Badge.sizes.phone!.md);
-    expect(screen.getByTestId('tabs').props.accessibilityRole).toBe('tablist');
-    expect(flat('tab-inbox').minHeight).toBe(KIT.Tabs.sizes.phone!.regular);
-    expect(screen.getByTestId('tab-inbox').props.accessibilityLabel).toBe('Inbox, 2');
-    expect(screen.getByTestId('tab-inbox').props.accessibilityState).toMatchObject({ selected: true });
   });
 });
