@@ -1,3 +1,4 @@
+import { CALM_SCREEN } from '@idx/protocol/config-calm-screen';
 import { CHAT_ACTIONS } from '@idx/protocol/config';
 import type { ChatResult, Message, Session } from '@idx/protocol/schemas';
 
@@ -50,7 +51,7 @@ export interface DetailsView {
   hiddenFiles: number;
   /** Pictures and documents among the changed files (what the turn made, not code). */
   pictures: readonly string[];
-  checks: ReadonlyArray<{ id: string; label: string; ok: boolean }>;
+  checks: Array<{ id: string; label: string; ok: boolean | null }>;
   /** The "Open in Changes" target: needs the turn's summary row and snapshots the Mac kept. */
   canOpenChanges: boolean;
 }
@@ -63,7 +64,8 @@ export function detailsOf(r: ChatResult | null): DetailsView {
     files: list,
     hiddenFiles: Math.max(0, count - list.length),
     pictures: list.filter((f) => DOC.test(f.path)).map((f) => f.path),
-    checks: r?.detail?.checks ?? [],
+    // ticket 1918: a check that proves nothing now is listed with its words and no mark (`ok` null).
+    checks: [...(r?.detail?.checks ?? []), ...(r?.detail?.unproven ?? []).map((c) => ({ id: c.id, label: CALM_SCREEN.copy.checkUnproven(c.label, c.state), ok: null }))],
     canOpenChanges: !!r && r.files.diff && !!r.summaryId && list.length > 0,
   };
 }

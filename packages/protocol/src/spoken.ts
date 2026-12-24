@@ -1,3 +1,4 @@
+import { judgeRun, type CheckState, type ShellRun } from './check-runs.js';
 import { plainChatText } from './config-chat-links.js';
 import { PHONE_REMOTE } from './config.js';
 import { hideSecrets } from './secret-mask.js';
@@ -115,7 +116,10 @@ export interface ResultDetailShape {
   why: string[];
   notDone: string[];
   question: string | null;
+  /** Checks whose last run proves something: passed or failed, with nothing changed after it. */
   checks: Array<{ id: string; label: string; ok: boolean }>;
+  /** Checks that ran and prove nothing now (ticket 1918). `ok`: how a run that is now out of date ended. */
+  unproven: Array<{ id: string; label: string; state: Exclude<CheckState, 'passed' | 'failed'>; ok: boolean }>;
 }
 
 function clip(s: string): string {
@@ -126,12 +130,43 @@ function clip(s: string): string {
 }
 
 /**
+ * The turn's checks from its shell calls, in order: the last run of each kind wins, so a failure that was fixed and run again reads as passed. A
+ * failed chain of two checks says "Types or Tests failed" (the exit code does not say which).
+ */
+export function turnChecks(runs: readonly ShellRun[]): Pick<ResultDetailShape, 'checks' | 'unproven'> {
+  const kinds = new Map<string, { state: CheckState; ok: boolean; group: number | null }>();
+  runs.forEach((run, n) => {
+    for (const hit of judgeRun(run, (step) => CHECKS.some((c) => c.re.test(step)))) {
+      for (const c of CHECKS) if (c.re.test(hit.step)) kinds.set(c.id, { state: hit.state, ok: hit.ok, group: hit.together && hit.state === 'failed' ? n : null });
+    }
+  });
+  const out: Pick<ResultDetailShape, 'checks' | 'unproven'> = { checks: [], unproven: [] };
+  const done = new Set<number>();
+  for (const c of CHECKS) {
+    const k = kinds.get(c.id);
+    if (!k) continue;
+    let { id, label } = c;
+    let state = k.state;
+    if (k.group !== null) {
+      if (done.has(k.group)) continue;
+      const with_ = CHECKS.filter((x) => kinds.get(x.id)?.group === k.group);
+      // One of the pair ran again since: whether this one ever ran is not known.
+      const whole = runs[k.group] && judgeRun(runs[k.group]!, (step) => CHECKS.some((x) => x.re.test(step))).filter((h) => h.together).length === with_.length;
+      if (whole) { done.add(k.group); id = with_.map((x) => x.id).join('+'); label = with_.map((x) => x.label).join(' or '); }
+      else state = 'unknown';
+    }
+    if (state === 'passed' || state === 'failed') out.checks.push({ id, label, ok: state === 'passed' });
+    else out.unproven.push({ id, label, state, ok: k.ok });
+  }
+  return out;
+}
+
+/**
  * IDX-746 P7: the detailed summary of a finished answer, by rules only. Every item is a sentence of the reply itself (a list item is one
  * sentence), sorted into: not done (starts with a "not done" phrase), why (carries a reason word), else what happened. `question` is the
- * last sentence ending in a question mark when the reply ends on it. `runs` are the turn's shell calls (command + whether it failed):
- * the last run of each kind of check wins, so a failure that was fixed and run again reads as passed.
+ * last sentence ending in a question mark when the reply ends on it. `runs` are the turn's shell calls (`turnChecks`).
  */
-export function resultDetail(reply: string | null | undefined, runs: ReadonlyArray<{ command: string; failed: boolean }> = []): ResultDetailShape {
+export function resultDetail(reply: string | null | undefined, runs: readonly ShellRun[] = []): ResultDetailShape {
   const all = reply ? sentences(plainText(reply)).map((x) => x.trim()).filter(Boolean) : [];
   const happened: string[] = [];
   const why: string[] = [];
@@ -147,13 +182,7 @@ export function resultDetail(reply: string | null | undefined, runs: ReadonlyArr
   }
   const last = all[all.length - 1];
   const question = last && /\?["')\]]*$/.test(last) ? clip(last) : null;
-  const kinds = new Map<string, { id: string; label: string; ok: boolean }>();
-  for (const r of runs) {
-    const hit = CHECKS.find((c) => c.re.test(r.command));
-    if (hit) kinds.set(hit.id, { id: hit.id, label: hit.label, ok: !r.failed });
-  }
-  const checks = CHECKS.flatMap((c) => (kinds.has(c.id) ? [kinds.get(c.id)!] : []));
   const cap = (a: string[]) => a.slice(0, D.maxItems);
   // The closing question stays out of the lists: it is the next action, shown on its own.
-  return { happened: cap(question ? happened.filter((x) => x !== question) : happened), why: cap(why), notDone: cap(notDone), question, checks };
+  return { happened: cap(question ? happened.filter((x) => x !== question) : happened), why: cap(why), notDone: cap(notDone), question, ...turnChecks(runs) };
 }
