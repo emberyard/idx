@@ -88,6 +88,7 @@ export const RESYNC_EXCEPTIONS: Readonly<Record<string, string>> = {
   'chat/branchBadge.tsx': SELF,
   'chat/ChatLinks.tsx': SELF,
   'compare/TryPage.tsx': SELF,
+  'settings/HideStoredPasswords.tsx': SELF,
   'archive/useArchive.ts': VIA_ASYNC,
   'panel/FileTree.tsx': VIA_ASYNC,
   'settings/ClaudeCodePath.tsx': VIA_ASYNC,

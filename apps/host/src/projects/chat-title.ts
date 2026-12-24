@@ -1,6 +1,7 @@
 import { basename } from 'node:path';
 import { CHAT_TITLE, DEFAULT_SESSION_TITLE } from '@idx/protocol/config';
 import { plainChatText } from '@idx/protocol/config-chat-links';
+import { hideSecrets } from '@idx/protocol/secret-mask';
 
 /**
  * IDX-180: the one place a chat title is made from text. Pure (no model call, no I/O): a first message, a CLI's own
@@ -104,7 +105,8 @@ const PASTE_BLOCK_RE = /(?:^|\n)Pasted text(?: \d+)?:\n(`{3,})\n([\s\S]*?)(?:\n\
 const PASTE_LABEL_RE = /^Pasted text(?: \d+)?:[ \t]*$/gmu;
 
 /** The cleaned, uncut text of the first meaningful line/sentence, or '' when nothing usable is left. */
-export function cleanChatText(text: string): string {
+export function cleanChatText(raw: string): string {
+  const text = hideSecrets(raw); // ticket 1909: before any cut
   const lead = cleanHead(text);
   if (lead) return lead;
   // A message that is only a paste is named from the paste's first words, never from its label.
