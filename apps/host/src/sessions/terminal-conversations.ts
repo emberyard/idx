@@ -26,7 +26,8 @@ export async function readHead(file: string): Promise<TerminalConversation | und
       if (o.entrypoint !== undefined && o.entrypoint !== 'cli') return undefined;
       const c = o.message?.content;
       const text = typeof c === 'string' ? c : Array.isArray(c) ? (c as Array<{ type?: string; text?: string }>).map((p) => (p.type === 'text' ? p.text ?? '' : '')).join(' ') : '';
-      const words = text.replace(/\s+/g, ' ').trim();
+      // Pasted text is wrapped in a tag of its own: it is the person's message. Any other tag is the app's or the CLI's.
+      const words = text.replace(/<\/?pasted_content\b[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
       const startedAt = typeof o.timestamp === 'string' ? Date.parse(o.timestamp) : NaN;
       if (words === '' || words.startsWith('<') || Number.isNaN(startedAt)) continue;
       return { id, startedAt, lastAt: mtimeMs, words: words.slice(0, TERMINAL_CONVERSATION.wordsChars) };
