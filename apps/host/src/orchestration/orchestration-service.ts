@@ -31,6 +31,8 @@ export interface OrchestrationDeps {
   log: (m: string, e?: unknown) => void;
   /** The Labs switch: whether it is on at all, and the cap (children at once per main chat). */
   lab: () => { on: boolean; cap: number };
+  /** ticket 1919: how many more agents the app may start on this Mac now (`Admission.free`). */
+  roomFor?: (() => number) | undefined;
   session: (id: string) => Session | undefined;
   /** The newest rows of a chat, oldest first. */
   recent: (sessionId: string, limit: number) => Message[];
@@ -212,6 +214,9 @@ export class OrchestrationService {
     return { status: out.state === 'queued' ? 'queued' : 'started', row: out };
   }
 
+  /** ticket 1919: the machine-wide rule; absent (tests) = room. */
+  private noRoom(): boolean { return this.d.roomFor !== undefined && this.d.roomFor() <= 0; }
+
   /** Settles when the pass in flight, including any row added during it, has finished. */
   private pumpWait: Promise<void> = Promise.resolve();
 
@@ -245,7 +250,7 @@ export class OrchestrationService {
       if (!lab.on) return;
       for (;;) {
         const queued = this.d.db.prepare('SELECT * FROM orch_children WHERE session_id IS NULL AND finished_at IS NULL AND stopped = 0 ORDER BY created_at ASC, child_id ASC').all() as Row[];
-        if (queued.length === 0 || this.running() >= ORCHESTRATION.machineMax) return;
+        if (queued.length === 0 || this.running() >= ORCHESTRATION.machineMax || this.noRoom()) return;
         const next = queued.find((q) => this.running(q.main_id) < lab.cap);
         if (!next) return;
         await this.start(next);
@@ -555,7 +560,8 @@ export class OrchestrationService {
       childId: r.child_id, ...(r.session_id ? { sessionId: r.session_id } : {}), mainId: r.main_id, task: r.task, cli: r.cli as SessionKind, profileId: r.profile_id, model: facts.model ?? r.model,
       state, createdAt: r.created_at, startedAt: r.started_at, finishedAt: r.finished_at,
       lastLine: state === 'stuck' ? ORCHESTRATION.copy.stuckLine(Math.round((now - (s?.lastEventAt ?? now)) / ORCHESTRATION.minuteMs)) : this.lastLine(r) || (result?.error ?? ''),
-      ...(ahead !== undefined ? { ahead } : {}), ...(tokens !== undefined ? { tokens } : {}), ...(r.note ? { note: r.note } : {}), ...(result ? { result } : {}),
+      ...(ahead !== undefined ? { ahead } : {}),
+      ...(ahead !== undefined && this.running(r.main_id) < this.d.lab().cap && this.noRoom() ? { waitingRoom: true } : {}), ...(tokens !== undefined ? { tokens } : {}), ...(r.note ? { note: r.note } : {}), ...(result ? { result } : {}),
       ...(doing ? { doing } : {}),
       ...(facts.tokensIn !== undefined ? { tokensIn: facts.tokensIn } : {}), ...(facts.tokensOut !== undefined ? { tokensOut: facts.tokensOut } : {}),
       ...(facts.steps !== undefined ? { steps: facts.steps } : {}), ...(facts.failedRun !== undefined && (state === 'working' || state === 'stuck') ? { failedRun: facts.failedRun } : {}),
