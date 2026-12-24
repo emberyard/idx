@@ -5,7 +5,7 @@ import { SANDBOX_NAMING } from '@idx/protocol/config';
 import { nameHintOf } from '@idx/protocol/name-hint';
 import type { AllChatsFilter } from '#config';
 import { EFFORT_ONLY_KINDS, CHAT_ACTIONS, FOCUS_KEYS, LIBRARY, OUTPUTS, SEND_AND_NEW, SEND_LATENCY, SHELL_MODE, PROJECT_MOVE } from '#config';
-import { AGENT_CHOICE_LABEL, CLOSE_MANY, EDIT_PROMPT, OUTSIDE_CHATS, PERMISSION_MODE_IDS, GLOSSARY, CLAUDE_CLI, OPENCODE_CLI, KIMI_CLI, FOLDER_DROP, PROJECT_CLOSE, GEMINI_CLI, GROK_CLI, GROK_ERRORS, CURSOR_CLI, LIFECYCLE, RENDERER, REWIND, SENDING, sendingCopyFor, SIDEBAR_NAV, START_OVER, STOPPED_ASK, LAST_USED, AGENT_PRESENCE, agyPermissionModes } from '#config';
+import { AGENT_CHOICE_LABEL, CLOSE_MANY, EDIT_PROMPT, OUTSIDE_CHATS, PERMISSION_MODE_IDS, GLOSSARY, CLAUDE_CLI, OPENCODE_CLI, KIMI_CLI, FOLDER_DROP, PROJECT_CLOSE, GEMINI_CLI, GROK_CLI, GROK_ERRORS, CURSOR_CLI, LIFECYCLE, RENDERER, REWIND, SENDING, sendingCopyFor, SIDEBAR_NAV, START_OVER, STOPPED_ASK, LAST_USED, AGENT_PRESENCE, agyPermissionModes, SEARCH } from '#config';
 import { markChatSwitch } from '../obs/obs';
 import { normalizeProjectsTab, resolveSettingsTarget, type Reveal, type SettingsTarget } from '../settings/routes';
 import { useSettingReveal } from '../settings/reveal';
@@ -98,6 +98,8 @@ export interface Actions {
   selectSession(projectId: string, sessionId: string | null): void;
   /** Opens the session, loads history back to `messageId` and asks the transcript to scroll to and highlight it. */
   revealMessage(hit: { projectId: string; sessionId: string; messageId: string; ts: number; term?: string }): Promise<void>;
+  /** ticket 1936: the same for the chat already in front, in this window (⌘F's earlier matches): nothing is moved or selected. */
+  revealHere(hit: { sessionId: string; messageId: string; ts: number; term?: string }): Promise<void>;
   /** `as`: ticket 115: open it in the chat view or as `claude` in the chat column's terminal (default: the project's choice). */
   newSession(opts?: { as?: ChatSurface }): Promise<Session | null>;
   /** ticket 461 ⌘T: a new item of the kind that has focus (terminal tab, Browser tab), else a new chat (`newSession`). See store/newByFocus.ts. */
@@ -753,6 +755,11 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
    * folder): true when the project belongs in this window (already here, or main said "here"); false when main focused
    * another window or opened a new one for it (with `sessionId` in front).
    */
+  /** ticket 1936: loads back to a message and highlights it; says so when it cannot be reached (it did nothing before). */
+  const showInTranscript = async (sessionId: string, messageId: string, ts: number, term?: string): Promise<void> => {
+    if (!(await loadUntilMessage(client, store, sessionId, messageId, ts))) { toast({ title: SEARCH.revealFailed, tone: 'warning' }); return; }
+    set((s) => ({ transcriptTarget: { sessionId, messageId, ...(term ? { term } : {}), nonce: (s.transcriptTarget?.nonce ?? 0) + 1 } }));
+  };
   const placeHere = async (projectId: string, sessionId?: string): Promise<boolean> =>
     get().windowProjectIds.includes(projectId) || (await preload().openPlace(projectId, sessionId ? { sessionId } : {})).here;
 
@@ -2421,10 +2428,9 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       if (!(await placeHere(projectId, sessionId))) return;
       void openProject(projectId);
       selectSession(projectId, sessionId);
-      if (await loadUntilMessage(client, store, sessionId, messageId, ts)) {
-        set((s) => ({ transcriptTarget: { sessionId, messageId, ...(term ? { term } : {}), nonce: (s.transcriptTarget?.nonce ?? 0) + 1 } }));
-      }
+      await showInTranscript(sessionId, messageId, ts, term);
     },
+    revealHere: ({ sessionId, messageId, ts, term }) => showInTranscript(sessionId, messageId, ts, term),
     // ticket 1917: with no message box in front, nothing is left pending: it would land in whichever chat's box came next.
     attachToComposer: (paths, skipped = 0) => {
       const why = noMessageBoxReason(get(), get().activeProjectId, selectActiveSessionId(get()));

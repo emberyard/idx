@@ -145,7 +145,7 @@ export async function loadUntilMessage(client: HostClient, store: IdxStore, sess
   for (let i = 0; i < SEARCH.revealMaxPages && !has(); i++) {
     const oldest = store.getState().messages[sessionId]?.[0];
     if (!oldest || oldest.ts < ts || !store.getState().history[sessionId]?.hasMore) break;
-    if ((await loadOlderMessages(client, store, sessionId)) === 0) break;
+    if ((await loadOlderMessages(client, store, sessionId, HISTORY.revealPageSize)) === 0) break;
   }
   return has();
 }
@@ -370,7 +370,7 @@ function concatByTs(older: readonly Message[], current: readonly Message[]): Mes
  * The page before the oldest loaded message, prepended. No-op while one is in flight or once a short page
  * said there is nothing older, so scroll events can call it freely.
  */
-export async function loadOlderMessages(client: HostClient, store: IdxStore, sessionId: string): Promise<number> {
+export async function loadOlderMessages(client: HostClient, store: IdxStore, sessionId: string, size: number = HISTORY.pageSize): Promise<number> {
   const s0 = store.getState();
   const h = s0.history[sessionId];
   const from = h?.cursor ?? cursorOf(s0.messages[sessionId] ?? []);
@@ -378,7 +378,7 @@ export async function loadOlderMessages(client: HostClient, store: IdxStore, ses
   const setHistory = (next: History) => store.setState((s) => ({ history: { ...s.history, [sessionId]: next } }));
   setHistory({ hasMore: true, loadingOlder: true, cursor: from });
   try {
-    const { messages: page } = await client.call('session.messages', { sessionId, beforeTs: from.ts, beforeId: from.id, limit: HISTORY.pageSize });
+    const { messages: page } = await client.call('session.messages', { sessionId, beforeTs: from.ts, beforeId: from.id, limit: size });
     const next = cursorOf(page);
     let added = 0;
     store.setState((s) => {
@@ -388,7 +388,7 @@ export async function loadOlderMessages(client: HostClient, store: IdxStore, ses
       added = older.length;
       return {
         messages: { ...s.messages, [sessionId]: concatByTs(older, current) },
-        history: { ...s.history, [sessionId]: { hasMore: page.length >= HISTORY.pageSize && older.length > 0, loadingOlder: false, cursor: next ?? from } },
+        history: { ...s.history, [sessionId]: { hasMore: page.length >= size && older.length > 0, loadingOlder: false, cursor: next ?? from } },
       };
     });
     return added;

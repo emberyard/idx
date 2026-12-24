@@ -6535,6 +6535,8 @@ export const LONG_CHAT = {
   tailRows: 48,
   /** How many older rows one "Show earlier" or a scroll to the top mounts. */
   tailPage: 32,
+  /** ticket 1936: this long at the bottom and the older rows a jump or scrolling up mounted are let go, so a chat in front does not stay heavy. */
+  releaseAfterMs: 20_000,
   /**
    * Ticket 1869: while you read further up, rows stay mounted as new ones arrive. Past this many, the ones above what you see are trimmed
    * (never the one on screen, and one page above it stays).
@@ -11469,8 +11471,18 @@ export const SEARCH = {
   searchingAfterMs: 200,
   /** Opening a message hit highlights its row this long. */
   revealHighlightMs: 2000,
-  /** Opening a hit loads at most this many older history pages to reach it. */
-  revealMaxPages: 50,
+  /** Opening a hit loads at most this many older history pages (`HISTORY.revealPageSize` each) to reach it. */
+  revealMaxPages: 40,
+  /** ticket 1936: said when the message of a hit could not be reached. */
+  revealFailed: 'That message could not be opened. It may be too far back in this chat.',
+  /** ticket 1936: ⌘F on a long chat: matches in the messages that are not on screen, from the search index. */
+  find: {
+    debounceMs: 200,
+    older: (n: number, capped: boolean): string => `${n}${capped ? '+' : ''} earlier ${n === 1 && !capped ? 'message matches' : 'messages match'}`,
+    open: 'Show',
+    none: 'No earlier messages match. Earlier tool output is not searched.',
+    failed: 'Only what is on screen was searched.',
+  },
   /**
    * IDX-700: the search index (SQLite FTS5 in the host database, never leaves the Mac). It holds user and assistant TEXT only
    * (never tool output), for every chat including archived ones, filled once in the background and then by database triggers.
@@ -11567,6 +11579,8 @@ export const RESYNC = {
 export const HISTORY = {
   /** Messages per page; the first page is the newest this many. */
   pageSize: 60,
+  /** ticket 1936: opening an old hit reads bigger pages (the host's page limit is 1000), so a message weeks back is reached. */
+  revealPageSize: 500,
   /** Fetch the previous page when the scroller is within this many px of its top. */
   loadOlderPx: 600,
   /** The first page shows a skeleton only if it takes longer than this. */
@@ -11738,7 +11752,8 @@ export const CONTEXT_REVIEW = {
   ticketPattern: /\b([A-Z][A-Z0-9]{1,9}-\d{1,6})\b/g,
   titleCompaction: 'Review the compaction',
   titleFork: 'Review the hand-off',
-  applied: 'The agent already applied this summary. A note you write is for you and the next fork. It does not replace the summary inside the agent.',
+  applied: 'The agent already applied this summary. A note you write is kept in this chat’s memory and goes with a hand-off or a fork. It does not replace the summary inside the agent.',
+  noteFailed: 'The note was not saved',
   approve: 'Approve',
   edit: 'Edit',
   dismiss: 'Dismiss',
@@ -16799,6 +16814,10 @@ export const RECAP = {
   /** Hand-off: the last turns quoted verbatim (person and reply), each cut at `handoffTurnChars`. */
   handoffTurns: 3,
   handoffTurnChars: 600,
+  /** ticket 1936: what the hand-off adds after a long chat: the agent's last compaction summary and the chat's memory lines. */
+  handoffSummaryChars: 4_000,
+  handoffNotesMax: 12,
+  handoffNoteChars: 240,
   handoffFilesMax: 10,
   /** IDX-1409: how many of the newest file names the card's Changed line lists in its hover text. */
   hoverNames: 10,
@@ -16844,6 +16863,8 @@ export const RECAP = {
       ticket: (key: string) => `Ticket: ${key}.`,
       pr: (url: string, merged: boolean) => `Pull request: ${url}${merged ? ' (merged)' : ''}.`,
       turnsHeading: 'Last replies, verbatim',
+      summary: 'The summary of the earlier part of that chat',
+      notes: 'Kept from that chat',
       you: 'Me',
       reply: 'Reply',
       next: 'Next:',

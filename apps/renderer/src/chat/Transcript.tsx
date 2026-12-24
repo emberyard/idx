@@ -213,6 +213,19 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
   const startRef = useRef(start);
   startRef.current = start;
   const windowed = start === 0 ? shown : shown.slice(start);
+  // ticket 1936: where the screen starts in time, for ⌘F (absent = the whole chat is mounted).
+  const firstMounted = shown[start]?.id;
+  const findFrom = useMemo(() => {
+    if (start === 0) return history.hasMore ? messages[0]?.ts : undefined;
+    const at = new Map(messages.map((m) => [m.id, m.ts]));
+    for (let k = start; k < shown.length; k++) {
+      for (const row of calmRows(shown[k]!)) {
+        const ts = at.get(row.id) ?? at.get(row.id.replace(/-[^-]*$/, ''));
+        if (ts !== undefined) return ts;
+      }
+    }
+    return undefined;
+  }, [start, firstMounted, messages.length, history.hasMore]);
   // Notes under the last answer about work behind the chat (helpers' own commands, jobs that ended) live in the Background work block, not here.
   const notes = useMemo(() => tailNotes(items, working), [items, working]);
   const noteIds = useMemo(() => new Set(notes.map((n) => n.id)), [notes]);
@@ -263,13 +276,20 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
   useEffect(() => {
     const scroller = scrollParent(logRef.current);
     if (!scroller) return;
+    let release: number | undefined;
+    const atBottom = (): boolean => scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight <= RENDERER.followLatestPx;
     const onScroll = (): void => {
+      // ticket 1936: back at the bottom for a while = done looking back.
+      if (!atBottom()) { window.clearTimeout(release); release = undefined; }
+      else if (release === undefined && mountedRef.current > LONG_CHAT.tailRows) {
+        release = window.setTimeout(() => { release = undefined; if (atBottom()) setTail(LONG_CHAT.tailRows); }, LONG_CHAT.releaseAfterMs);
+      }
       if (scroller.scrollTop > LONG_CHAT.nearTopPx) return;
       if (scroller.scrollHeight <= scroller.clientHeight + 1) return;
       setTail((t) => (mountedRef.current >= shownLen.current ? t : Math.min(shownLen.current, Math.max(t, mountedRef.current) + LONG_CHAT.tailPage)));
     };
     scroller.addEventListener('scroll', onScroll, { passive: true });
-    return () => scroller.removeEventListener('scroll', onScroll);
+    return () => { window.clearTimeout(release); scroller.removeEventListener('scroll', onScroll); };
   }, [sessionId, ready]);
 
   useEffect(() => {
@@ -369,7 +389,7 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
       ) : null}
       {/* ticket 1738: shrink-0. A short chat's scroller is a flex column (bottom-aligned); this column used to shrink to the window's height while a
           tall card overflowed it, so the sticky bottom fade (placed after it) sat in the middle of the card as a hard band. */}
-      <div ref={logRef} data-transcript-log role="log" aria-label="Transcript" aria-relevant="additions" aria-atomic="false" className={cn('mx-auto flex min-h-full w-full shrink-0 flex-col justify-start gap-transcript px-gutter pb-6 pt-6 [overflow-anchor:none] [&>:empty]:hidden', width)}>
+      <div ref={logRef} data-transcript-log data-find-from={findFrom} role="log" aria-label="Transcript" aria-relevant="additions" aria-atomic="false" className={cn('mx-auto flex min-h-full w-full shrink-0 flex-col justify-start gap-transcript px-gutter pb-6 pt-6 [overflow-anchor:none] [&>:empty]:hidden', width)}>
         <div aria-hidden className="pointer-events-none sticky top-0 layer-sticky -mb-4 h-4 shrink-0 bg-linear-to-b from-background to-transparent" />
         <h2 className="sr-only">Transcript</h2>
         {/* ticket 1266: the earlier part of a chat that went on in another agent, as it was, above this chat's own messages. */}
