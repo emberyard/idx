@@ -1,3 +1,4 @@
+import { PHONE_REMOTE } from '@idx/protocol/config';
 import { EMAIL } from '@idx/protocol/config-email';
 import { changelogEntry, compareVersions } from '@idx/protocol/changelog';
 import { renderChatDigest, renderRelease, renderUsageLimit, type ChatResult, type ReleaseNote } from '@idx/protocol/email';
@@ -15,8 +16,10 @@ export interface EventMailerDeps {
   releaseSeen: { get(): string; set(version: string): void };
   /** Builds and sends through the same address, key and senders as the Bypass emails. */
   mail: Mail;
-  /** The IDX window is in front right now: the person is looking, so no email. */
-  focused(): boolean;
+  /** The person is at this Mac now (input lately, not locked or asleep): the Mac shows it, so the email is held until they step away. */
+  atMac(): boolean;
+  /** The chat's one attention item now (null = nothing): what a held email is checked against. */
+  attention(sessionId: string): { kind: string; seen?: boolean | undefined; since: number } | null;
   /** The account a chat runs on, by the name the person gave it (null = unknown). */
   accountOf(sessionId: string): string | null;
   /** The running version (HOST_VERSION). */
@@ -27,12 +30,15 @@ export interface EventMailerDeps {
 }
 
 type Outcome = ChatResult['outcome'];
+interface Item { sessionId: string; outcome: Outcome; ts: number; tookMs?: number | undefined }
+const waits = (kind: string | undefined): boolean => kind === 'permission' || kind === 'question';
 
 /**
  * IDX-957: the emails that are not about Bypass: a chat you left running finished or failed, an account hit a usage limit, a new version
  * is installed. The same email system and the same address, key and senders as the Bypass emails; each kind has its own switch in
- * Settings (on by default; an email still needs an address and a key). Built so it never spams:
- *   - quiet while IDX is in front (you are looking at it);
+ * Settings (on by default; an email still needs an address and a key). A question or command still unanswered after `waitingMs` with you
+ * away gets one too, under the "failed" switch (both mean: the chat stopped and needs you). Built so it never spams:
+ *   - held while you are at the Mac, sent when you step away if it still applies (`releaseHeld`);
  *   - a chat that ran less than `EMAIL.events.minRunMs` is not "left running";
  *   - results that land within `batchMs` leave as one email; failures first;
  *   - one email per chat per kind per `perChatGapMs`; one usage-limit email per account and window per `limitGapMs`;
@@ -43,7 +49,14 @@ export class EventMailer {
   readonly #started = new Map<string, number>();
   readonly #sent = new Map<string, number>();
   readonly #limitSeen = new Set<string>();
-  #pending: Array<{ sessionId: string; outcome: Outcome; ts: number; tookMs: number }> = [];
+  #pending: Item[] = [];
+  /** Waiting for the person to step away: one per chat and kind. */
+  readonly #held = new Map<string, Item>();
+  readonly #limitHeld = new Map<string, { sessionId: string; ts: number; resetsAt: number | undefined; id: string }>();
+  /** Requests waiting on the person, by chat: the timer runs until the email is due (undefined = due or sent). */
+  readonly #waits = new Map<string, { since: number; timer: unknown; sent: boolean }>();
+  /** Requests older than this run of the host were there before it: no email after a restart. */
+  readonly #bornAt: number;
   #timer: unknown = undefined;
   #day = '';
   #count = 0;
@@ -51,6 +64,7 @@ export class EventMailer {
   readonly #t: NonNullable<EventMailerDeps['timers']>;
 
   constructor(private readonly d: EventMailerDeps) {
+    this.#bornAt = d.now();
     this.#t = d.timers ?? { set: (fn, ms) => setTimeout(fn, ms), clear: (t) => clearTimeout(t as ReturnType<typeof setTimeout>) };
   }
 
@@ -59,6 +73,7 @@ export class EventMailer {
     try {
       if (typeof payload !== 'object' || payload === null) return;
       if (event === 'chat.finished') { this.#onFinished(payload as { sessionId?: unknown; tookMs?: unknown }); return; }
+      if (event === 'attention.changed') { this.#onAttention(payload as { items?: unknown }); return; }
       if (event !== 'session.event') return;
       const p = payload as { sessionId?: unknown; event?: unknown };
       const ev = p.event;
@@ -77,6 +92,54 @@ export class EventMailer {
     return this.#sendChats(items);
   }
 
+  /** The person stepped away from the Mac: what was held and still applies is sent now; a waiting request gets its few minutes first. */
+  releaseHeld(): void {
+    const now = this.d.now();
+    const held = [...this.#held.values()];
+    this.#held.clear();
+    for (const h of held) {
+      const a = this.d.attention(h.sessionId);
+      // The same rule as a held phone alert: a failure while it still stands, a reply while it is unread and recent.
+      const still = h.outcome === 'finished' ? a?.kind === 'done' && a.seen !== true && now - h.ts <= PHONE_REMOTE.quiet.holdMs : a?.kind === 'error';
+      if (still) this.#queue(h.sessionId, h.outcome, h.tookMs, h.ts);
+    }
+    const limits = [...this.#limitHeld.values()];
+    this.#limitHeld.clear();
+    for (const l of limits) if (now - l.ts <= PHONE_REMOTE.quiet.holdMs && (l.resetsAt === undefined || l.resetsAt > now)) this.#limit(l.sessionId, l.id, l.resetsAt);
+    for (const [sessionId, w] of this.#waits) if (w.timer === undefined && !w.sent) this.#armWait(sessionId, w);
+  }
+
+  #onAttention(p: { items?: unknown }): void {
+    if (!Array.isArray(p.items)) return;
+    const open = new Set<string>();
+    for (const item of p.items as Array<{ sessionId?: unknown; kind?: unknown; since?: unknown }>) {
+      if (typeof item?.sessionId !== 'string' || typeof item.since !== 'number' || typeof item.kind !== 'string' || !waits(item.kind)) continue;
+      open.add(item.sessionId);
+      const was = this.#waits.get(item.sessionId);
+      if (was?.since === item.since || item.since < this.#bornAt) continue;
+      if (was?.timer !== undefined) this.#t.clear(was.timer);
+      const w = { since: item.since, timer: undefined, sent: false };
+      this.#waits.set(item.sessionId, w);
+      this.#armWait(item.sessionId, w);
+    }
+    for (const [sessionId, w] of this.#waits) {
+      if (open.has(sessionId)) continue;
+      if (w.timer !== undefined) this.#t.clear(w.timer);
+      this.#waits.delete(sessionId);
+    }
+  }
+
+  #armWait(sessionId: string, w: { since: number; timer: unknown; sent: boolean }): void {
+    w.timer = this.#t.set(() => {
+      w.timer = undefined;
+      const a = this.d.attention(sessionId);
+      // At the Mac: it stays due, and `releaseHeld` starts the few minutes again when the person leaves.
+      if (!waits(a?.kind) || this.d.atMac()) return;
+      w.sent = true;
+      this.#queue(sessionId, 'waiting');
+    }, EV.waitingMs);
+  }
+
   #on(key: 'emailChatFinished' | 'emailChatFailed' | 'emailUsageLimit' | 'emailRelease'): boolean { return this.d.settings.get()[key] ?? true; }
 
   #onStatus(sessionId: string, status: string): void {
@@ -93,15 +156,15 @@ export class EventMailer {
     if (typeof p.sessionId === 'string' && p.sessionId !== '' && typeof p.tookMs === 'number') this.#queue(p.sessionId, 'finished', p.tookMs);
   }
 
-  #queue(sessionId: string, outcome: Outcome, tookMs: number): void {
+  #queue(sessionId: string, outcome: Outcome, tookMs?: number, at?: number): void {
     const now = this.d.now();
     if (!this.#on(outcome === 'finished' ? 'emailChatFinished' : 'emailChatFailed')) return;
-    if (tookMs < EV.minRunMs) return;
-    if (this.d.focused()) return;
+    if (tookMs !== undefined && tookMs < EV.minRunMs) return;
+    if (this.d.atMac()) { this.#held.set(`${sessionId}:${outcome}`, { sessionId, outcome, ts: at ?? now, tookMs }); return; }
     const key = `${sessionId}:${outcome}`;
     if (now - (this.#sent.get(key) ?? -Infinity) < EV.perChatGapMs) return;
     this.#sent.set(key, now);
-    this.#pending.push({ sessionId, outcome, ts: now, tookMs });
+    this.#pending.push({ sessionId, outcome, ts: at ?? now, tookMs });
     if (this.#timer === undefined) this.#timer = this.#t.set(() => { this.#timer = undefined; void this.flush(); }, EV.batchMs);
   }
 
@@ -117,8 +180,20 @@ export class EventMailer {
     return true;
   }
 
-  async #sendChats(items: ReadonlyArray<{ sessionId: string; outcome: Outcome; ts: number; tookMs: number }>): Promise<void> {
-    if (items.length === 0 || this.d.focused() || !this.d.mail.canSend() || !this.#allow()) return;
+  async #sendChats(batch: readonly Item[]): Promise<void> {
+    // Answered or back at work during the batch window: nothing to say about waiting any more.
+    const items = batch.filter((i) => i.outcome !== 'waiting' || waits(this.d.attention(i.sessionId)?.kind));
+    if (items.length === 0) return;
+    // Back at the Mac during the batch window: hold them again (and they do not count against the per-chat gap).
+    if (this.d.atMac()) {
+      for (const i of items) {
+        this.#sent.delete(`${i.sessionId}:${i.outcome}`);
+        const w = i.outcome === 'waiting' ? this.#waits.get(i.sessionId) : undefined;
+        if (w) w.sent = false; else this.#held.set(`${i.sessionId}:${i.outcome}`, i);
+      }
+      return;
+    }
+    if (!this.d.mail.canSend() || !this.#allow()) return;
     const base = await this.d.mail.linkBase();
     const results: ChatResult[] = items.map((i) => ({ chat: this.d.mail.emailChat(i.sessionId, base), outcome: i.outcome, ts: i.ts, tookMs: i.tookMs }));
     const m = renderChatDigest(results, { now: this.d.now(), home: this.d.home, timeZone: this.d.timeZone });
@@ -128,19 +203,24 @@ export class EventMailer {
   #onMessage(sessionId: string, m: { id: string; parts: ReadonlyArray<{ type: string; kind?: string; limitStatus?: string; resetsAt?: number }> }): void {
     if (!Array.isArray(m.parts)) return;
     const hit = m.parts.find((p) => typeof p === 'object' && p !== null && p.type === 'notice' && p.kind === 'limit' && p.limitStatus === 'rejected');
-    if (!hit || !this.#on('emailUsageLimit') || this.d.focused()) return;
+    if (hit) this.#limit(sessionId, m.id, hit.resetsAt);
+  }
+
+  #limit(sessionId: string, id: string, resetsAt: number | undefined): void {
+    if (!this.#on('emailUsageLimit') || this.#limitSeen.has(id)) return;
     const now = this.d.now();
+    if (this.d.atMac()) { this.#limitHeld.set(sessionId, { sessionId, id, resetsAt, ts: now }); return; }
     const account = this.d.accountOf(sessionId) ?? 'Your account';
     // The notice does not name the window: a reset more than a day away is the weekly one.
-    const window = hit.resetsAt === undefined ? 'current' : hit.resetsAt - now > EV.weeklyAfterMs ? 'weekly' : '5-hour';
+    const window = resetsAt === undefined ? 'current' : resetsAt - now > EV.weeklyAfterMs ? 'weekly' : '5-hour';
     const key = `${account}|${window}`;
-    if (now - (this.#sent.get(key) ?? -Infinity) < EV.limitGapMs || this.#limitSeen.has(m.id)) return;
-    this.#limitSeen.add(m.id);
+    if (now - (this.#sent.get(key) ?? -Infinity) < EV.limitGapMs) return;
+    this.#limitSeen.add(id);
     if (!this.d.mail.canSend() || !this.#allow()) return;
     this.#sent.set(key, now);
     void (async () => {
       const base = await this.d.mail.linkBase();
-      const email = renderUsageLimit({ account, window, percent: 100, resetsAt: hit.resetsAt, state: 'hit', chats: [this.d.mail.emailChat(sessionId, base)] }, { now, home: this.d.home, timeZone: this.d.timeZone });
+      const email = renderUsageLimit({ account, window, percent: 100, resetsAt, state: 'hit', chats: [this.d.mail.emailChat(sessionId, base)] }, { now, home: this.d.home, timeZone: this.d.timeZone });
       await this.d.mail.deliver(email, 'usage-limit');
     })();
   }

@@ -27,7 +27,7 @@ function setup(over: Partial<HostSettings> = {}, opts: { focused?: boolean; key?
     transport: async (_k, mail) => { mails.push(mail); return 200; },
   });
   const m = new EventMailer({
-    now: () => now, log: (x) => logs.push(x), mail: notifier, focused: () => focused, version: opts.version ?? '0.1.75',
+    now: () => now, log: (x) => logs.push(x), mail: notifier, atMac: () => focused, attention: () => ({ kind: 'done', since: now }), version: opts.version ?? '0.1.75',
     settings: { get: () => settings as HostSettings },
     releaseSeen: { get: () => seen, set: (v) => { seen = v; } },
     accountOf: () => 'Claude Max',
@@ -91,11 +91,15 @@ describe('IDX-957 event emails', () => {
     expect(mails).toHaveLength(0);
   });
 
-  it('is quiet while the app is in front, at queue time and at send time', async () => {
+  it('is held while the person is at the Mac, at queue time and at send time, and sent when they step away', async () => {
     const a = setup({}, { focused: true });
     a.run('s1', 'done');
     await a.advance(EV.batchMs);
     expect(a.mails).toHaveLength(0);
+    a.setFocused(false);
+    a.m.releaseHeld();
+    await a.advance(EV.batchMs);
+    expect(a.mails).toHaveLength(1);
     const b = setup();
     b.run('s1', 'done');
     b.setFocused(true);
