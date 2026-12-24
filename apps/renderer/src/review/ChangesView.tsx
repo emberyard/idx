@@ -493,8 +493,8 @@ function Changes({ projectId }: { projectId: string }) {
 
   return (
     <div ref={rootRef} data-testid="changes-view" data-state={state} data-scope={scope} data-layout={column ? 'column' : 'stacked'} data-mode={mode} data-fold-region="diff" className="flex min-h-0 flex-1 flex-col">
-      {/* The Changes group has one tab: how many files. */}
-      {showFiles ? <GroupTabs><span data-group-tab="changes" className="inline-flex h-7 items-center rounded-md bg-overlay-selected px-2.5 text-sm text-foreground">{PANES.copy.fileCount(fileCount)}</span></GroupTabs> : null}
+      {/* The Changes group's header says how many files (ticket 1899: plain words, nothing to press). */}
+      {showFiles ? <GroupTabs><span data-group-tab="changes" className="inline-flex min-w-0 items-center truncate type-meta text-muted-foreground">{PANES.copy.fileCount(fileCount)}</span></GroupTabs> : null}
       <ScopeBar scope={scope} onScope={pickScope} disabled={disabled} turns={turnChoices} turnLabel={turnLabel} onTurn={(id) => setPicked(id)}
         mode={mode} splitOff={splitOff} onMode={setModeChoice} wrap={wrap} onWrap={setWrap} whitespaceHidden={ignoreWs} onWhitespace={() => setIgnoreWs((v) => !v)} menu={menu} />
       {working && scope === 'turn' && state !== 'empty' ? <p data-testid="turn-running" className="shrink-0 border-b border-border px-3 py-1 type-meta text-muted-foreground">{C.turnRunning}</p> : null}

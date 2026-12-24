@@ -3217,10 +3217,10 @@ export const CHAT_INFO = {
   },
   /** Rows shown before Show more (tool servers, used tools, outputs). */
   listMax: 6,
-  /** IDX-1600: the chat column as five flat tabs, one open at a time (remembered per window). No fold sits inside a fold in it. */
+  /** IDX-1600, IDX-1899: the chat column as four flat tabs, one open at a time (remembered per window). No fold sits inside a fold in it. */
   tabs: {
     label: 'Details sections',
-    overview: 'Overview', work: 'Work', outputs: 'Outputs', usage: 'Usage', context: 'Context', tools: 'Tools',
+    overview: 'Overview', work: 'Work', usage: 'Usage', context: 'Context',
     /** The window's own memory of the open tab (sessionStorage key). */
     memoryKey: 'idx.info.tab',
     /** Rows listed before the one "Show all (N)" link. */
@@ -3253,8 +3253,8 @@ export const CHAT_INFO = {
   },
   /**
    * ticket 1725: the Overview tab, first in Details: a calm list of what the chat made, the chats it started and its helpers and jobs. Each part is
-   * left out when it is empty; each row opens the item where it already opens (Outputs file in Details, a Worker chat, the Work tab's own row).
-   * What the app does not keep yet (files read, links opened) is not listed, and says so once.
+   * left out when it is empty; each row opens the item where it already opens (a file in Opened, a Worker chat, the Work tab's own row).
+   * ticket 1899: "Show all" under Made lists every file in place. Files read and links opened are not kept by the app, so they are not listed.
    */
   overview: {
     label: 'Overview of this chat',
@@ -3273,15 +3273,11 @@ export const CHAT_INFO = {
       jobs > 0 ? `${jobs} background job${jobs === 1 ? '' : 's'}` : '',
     ].filter(Boolean).join(' \u00b7 '),
     nothing: 'Nothing made, started or running in this chat yet.',
-    notKept: 'Files read and links opened are not listed here yet.',
     openRow: (name: string): string => `Open ${name}`,
   },
   outputsTab: {
-    lead: 'From this chat and its helpers, newest first',
-    none: 'No reports, pictures or changed files yet.',
     kinds: { report: 'Report', picture: 'Picture', changed: 'Changed file' } as const,
     thisChat: 'This chat',
-    pathNote: 'Paths are shown from the project folder.',
     /** Hover text of a file outside the project: its folder (the row shows the file name only). */
     outside: (folder: string): string => `Outside the project: ${folder}`,
     /** A helper's work files are listed from what it reported; nothing else is read. */
@@ -3305,7 +3301,9 @@ export const CHAT_INFO = {
     free: (tokens: string): string => `Free: ${tokens}`,
     quietFolder: (folder: string): string => `In ${folder}`,
   },
+  /** ticket 1899: the last part of the Context tab. */
   toolsTab: {
+    title: 'Tools',
     lead: 'Tool servers and their tools',
     state: { connected: 'connected', 'needs-auth': 'needs sign-in', failed: 'failed', pending: 'starting', disabled: 'off' } as Readonly<Record<string, string>>,
     tools: (n: number): string => `${n} tool${n === 1 ? '' : 's'}`,
@@ -3324,16 +3322,17 @@ export const CHAT_INFO = {
 export const INFO_TAB_ITEMS = [
   { id: 'overview', label: 'Overview', default: true },
   { id: 'work', label: 'Work', default: true },
-  { id: 'outputs', label: 'Outputs', default: true },
   { id: 'usage', label: 'Usage', default: true },
   { id: 'context', label: 'Context', default: true },
-  { id: 'tools', label: 'Tools', default: true },
 ] as const;
 export type InfoTabId = (typeof INFO_TAB_ITEMS)[number]['id'];
 export const INFO_TAB_IDS: readonly InfoTabId[] = INFO_TAB_ITEMS.map((t) => t.id);
 export const INFO_TABS_LAYOUT = {
-  /** ticket 1805: the least room (px) one tab of the Details overview strip gets; tabs that do not fit fold into the More menu (the tab in front always shows). */
-  tabMinPx: 76,
+  /** ticket 1899: tabs that are now a part of another one; a window that remembers the old one opens where it went. */
+  moved: { outputs: 'overview', tools: 'context' } as Readonly<Record<string, InfoTabId>>,
+  /** ticket 1805: the least room (px) one tab of the Details overview strip gets; tabs that do not fit fold into the More menu (the tab in front always shows).
+   * ticket 1899: 60, so the four tabs (43 to 72 px, measured) stand in the default 300 px column with no More. */
+  tabMinPx: 60,
   copy: {
     more: 'More',
     moreLabel: 'More tabs',
@@ -16963,13 +16962,13 @@ export const MODEL_SWITCHER = {
   recentAcross: 3,
   /** Ticket 1379 (owner: "too big… looking odd"): the picker is a menu, not a panel. One column; its width follows its longest row between
    * `menuMinPx` and `menuMaxPx`; it is at most `menuMaxHeightPx` tall and never more than `menuMaxVh` of the window; the list scrolls inside. */
-  menuMinPx: 440,
+  menuMinPx: 400,
   menuMaxPx: 640,
   /** The height when the room beside the chip is unknown; otherwise the menu takes that room (the search and the effort line stay, the list scrolls), at most `menuMaxVh` of the window, never under the floor of the chrome plus a few rows. */
   menuMaxHeightPx: 440,
   menuMaxVh: 70,
   /** Ticket 1388: the menu never changes size while it is open: one width (between the two above) and one height, fixed when it opens. */
-  menuWidthPx: 480,
+  menuWidthPx: 400,
   /** Space the search, the agent chips and the padding take above the list. */
   menuChromePx: 84,
   /** The effort row under the list: always there, always this tall (ticket 1388). */

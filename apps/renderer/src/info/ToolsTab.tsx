@@ -72,7 +72,8 @@ export function ServerList({ sessionId, servers, onChanged }: { sessionId: strin
   );
 }
 
-export function ToolsTab({ sessionId }: { sessionId: string }) {
+/** ticket 1899: the last part of the Context tab: the chat's tool servers and how many steps used a tool. */
+export function ToolsPart({ sessionId }: { sessionId: string }) {
   const { key, name } = useChatCli(sessionId);
   const claude = key === 'claude';
   const { servers, running, error, reload } = useMcpServers(sessionId, claude);
@@ -84,7 +85,8 @@ export function ToolsTab({ sessionId }: { sessionId: string }) {
   const hostNone = running && servers !== null && servers.length === 0;
   const idleUsed = claude && !error && (!running || hostNone) && used.servers.length > 0;
   return (
-    <div className="flex flex-col gap-3">
+    <section aria-label={CHAT_INFO.toolsTab.title} data-info-tools className="flex flex-col gap-1">
+      <div role="heading" aria-level={3} className="type-caption text-muted-foreground">{CHAT_INFO.toolsTab.title}</div>
       <div>
         {!claude ? <Note>{CHAT_INFO.connectors.notReported(name)}</Note>
           : error ? <p role="alert" className="py-1 text-sm text-danger-text"><CircleAlert aria-hidden className="mr-1 inline size-icon-sm align-text-bottom" />{error}</p>
@@ -101,6 +103,6 @@ export function ToolsTab({ sessionId }: { sessionId: string }) {
           : servers ? <ServerList sessionId={sessionId} servers={servers} onChanged={reload} /> : null}
       </div>
       <p data-tools-used className="type-meta text-muted-foreground">{CHAT_INFO.toolsTab.usedSteps(steps)}</p>
-    </div>
+    </section>
   );
 }

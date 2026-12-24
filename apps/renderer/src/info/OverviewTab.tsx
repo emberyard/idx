@@ -9,12 +9,13 @@ import { useChatRoster } from '../agentruns/useRoster';
 import { detailsMemory } from '../details/detailsMemory';
 import { useChatTimeline } from '../details/useChatItems';
 import { liveStepOf } from '../inbox/liveStep';
+import { compactTime } from '../lib/format';
 import { useNow } from '../lib/useNow';
 import { useActions, useIdx, useIdxStore } from '../store/context';
 import { Button, Row } from '../ui';
-import { chatOutputs, type OutputKind } from './outputs';
+import { chatOutputs, type OutputKind, type OutputRow } from './outputs';
 import { shownPath } from './paths';
-import type { InfoTab } from './infoTab';
+import { type InfoTab, useMadeAll } from './infoTab';
 
 const ICON: Record<OutputKind, typeof FileText> = { report: FileText, picture: ImageIcon, changed: FileCode };
 const dotOf = (e: RosterEntry): RunState => (e.state === 'needs' ? 'needs' : e.state === 'failed' || e.state === 'stopped' ? 'stopped' : e.state === 'done' ? 'done' : 'working');
@@ -31,6 +32,39 @@ function RunningNow({ sessionId }: { sessionId: string }) {
   const store = useIdxStore();
   const now = useNow(RENDERER.clockTickMs);
   return <p data-testid="info-overview-now" className="py-1 type-meta text-muted-foreground">{liveStepOf(store.getState(), sessionId, now) ?? PROJECTS_PAGE.recentWorking}</p>;
+}
+
+/**
+ * What the chat and its helpers made, newest first. ticket 1899: "Show all" lists every file in place (it had a tab of its own), and the full list
+ * also says when each was written and which ones the chat itself wrote.
+ */
+function Made({ sessionId, rows, root, onOpen }: { sessionId: string; rows: readonly OutputRow[]; root: string; onOpen(path: string): void }) {
+  const T = CHAT_INFO.overview;
+  const O = CHAT_INFO.outputsTab;
+  const now = useNow(RENDERER.clockTickMs);
+  const all = useMadeAll((s) => s.chat === sessionId);
+  const more = rows.length > T.rowsMax;
+  const full = all && more;
+  return (
+    <Part id="made" title={T.made}>
+      <ul data-info-outputs className="flex flex-col">
+        {(full ? rows : rows.slice(0, T.rowsMax)).map((r) => {
+          const shown = shownPath(r.path, root);
+          const Icon = ICON[r.kind];
+          const who = r.by ?? (full ? O.thisChat : null);
+          return (
+            <li key={r.path}>
+              <Row size="lg" title={shown.name} {...(shown.hover ? { titleFull: `${shown.name} \u00b7 ${shown.hover}` } : {})} leading={<Icon aria-hidden className="size-icon-sm text-subtle-foreground" />}
+                note={<span className="type-caption text-subtle-foreground">{O.kinds[r.kind]}{who ? ` \u00b7 ${who}` : ''}</span>}
+                meta={full && r.at !== null ? <span className="type-caption tabular-nums">{compactTime(r.at, now).replace(/^Today /, '')}</span> : undefined}
+                onClick={() => onOpen(r.path)} controlProps={{ 'aria-label': CHAT_INFO.outputs.open(shown.name), 'data-overview-output': shown.name }} />
+            </li>
+          );
+        })}
+      </ul>
+      {more ? <div><Button size="sm" variant="quiet" data-overview-more="outputs" aria-expanded={full} onClick={() => useMadeAll.getState().set(full ? null : sessionId)}>{full ? CHAT_INFO.tabs.showLess : T.showAllOutputs(rows.length)}</Button></div> : null}
+    </Part>
+  );
 }
 
 /**
@@ -60,24 +94,7 @@ export function OverviewTab({ sessionId, projectId, goTo }: { sessionId: string;
   }
   return (
     <div data-info-overview aria-label={T.label} className="flex flex-col">
-      {outputs.length > 0 ? (
-        <Part id="made" title={T.made}>
-          <ul className="flex flex-col">
-            {outputs.slice(0, T.rowsMax).map((r) => {
-              const shown = shownPath(r.path, root);
-              const Icon = ICON[r.kind];
-              return (
-                <li key={r.path}>
-                  <Row size="lg" title={shown.name} leading={<Icon aria-hidden className="size-icon-sm text-subtle-foreground" />}
-                    note={<span className="type-caption text-subtle-foreground">{CHAT_INFO.outputsTab.kinds[r.kind]}{r.by ? ` · ${r.by}` : ''}</span>}
-                    onClick={() => openFile(r.path)} controlProps={{ 'aria-label': CHAT_INFO.outputs.open(shown.name), 'data-overview-output': shown.name }} />
-                </li>
-              );
-            })}
-          </ul>
-          {outputs.length > T.rowsMax ? <div><Button size="sm" variant="quiet" data-overview-more="outputs" onClick={() => goTo('outputs')}>{T.showAllOutputs(outputs.length)}</Button></div> : null}
-        </Part>
-      ) : null}
+      {outputs.length > 0 ? <Made sessionId={sessionId} rows={outputs} root={root} onOpen={openFile} /> : null}
       {chats.length > 0 ? (
         <Part id="chats" title={T.chats}>
           <ul className="flex flex-col">
@@ -107,7 +124,6 @@ export function OverviewTab({ sessionId, projectId, goTo }: { sessionId: string;
           {workTotal > helperRows.length ? <div><Button size="sm" variant="quiet" data-overview-more="work" onClick={() => goTo('work')}>{T.showAllWork(workTotal)}</Button></div> : null}
         </Part>
       ) : null}
-      <p data-overview-notkept className="type-caption text-pretty text-subtle-foreground [overflow-wrap:anywhere]">{T.notKept}</p>
     </div>
   );
 }
