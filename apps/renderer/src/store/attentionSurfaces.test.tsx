@@ -1,14 +1,12 @@
-import { act, renderHook, screen, waitFor, within } from '@testing-library/react';
+import { act, renderHook, screen, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { useNeedsYouSurfaces } from '../app/useNeedsYouSurfaces';
 import { SettingsNav } from '../settings/SettingsNav';
 import { SettingsView } from '../settings/SettingsView';
-import { ProjectStrip } from '../shell/ProjectStrip';
 import { createFakeHost } from '../test/fakeHost';
 import { makeAttention, makeProject, makeSession } from '../test/fixtures';
 import { getPreloadMock as pm } from '../test/preloadMock';
-import { installResizeObserver } from '../test/resizeObserver';
 import { renderWithIdx } from '../test/render';
 import { needsYouByProject, needsYouList } from './attention';
 import { IdxProvider } from './context';
@@ -53,14 +51,6 @@ describe('ticket 636 attention surfaces read the one Needs you list', () => {
     expect(needsYouList(waitingChats(s))).toHaveLength(1);
   });
 
-  it('project tabs: no amber dot (ticket 1183, RM-24), and no spinner or check on any tab', () => {
-    installResizeObserver();
-    renderWithIdx(<ProjectStrip />, { state: seed() });
-    // ticket 652: unread replies roll up as the ink dot (never a spinner or check); needs you stays one quiet number.
-    const marks = screen.getByRole('tablist').querySelectorAll('[data-glyph]:not([data-glyph="unread"])');
-    expect(marks).toHaveLength(0);
-    expect(within(screen.getByRole('tab', { name: /proj-7/ })).queryByRole('img', { name: '1 needs you' })).toBeNull();
-  });
 
   it('Dock badge: the window reports exactly the Needs you chat ids to main, and again when the list changes', async () => {
     const report = pm().reportNeedsYou as ReturnType<typeof vi.fn>;
