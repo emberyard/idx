@@ -266,6 +266,19 @@ export const WALKS = {
       await turn('delta by hand');
       await back(); await app.inChat('reply to: delta by hand'); await goOn('continue delta');
     });
+    await step('started by hand, then the tab is closed', async () => {
+      await toTerminal();
+      const exits = app.fakeLog().filter((e) => e.event === 'exit').length;
+      await key('exit\r');
+      await until('the CLI to quit', () => app.fakeLog().filter((e) => e.event === 'exit').length > exits, 8000, 100);
+      const ready = app.fakeLog().filter((e) => e.event === 'ready').length;
+      await sleep(500); await key('claude\r');
+      await until('the hand-started CLI', () => app.fakeLog().filter((e) => e.event === 'ready').length > ready, 15000, 100);
+      await turn('mu by hand'); await sleep(500);
+      await app.host.call('terminal.close', { terminalId: (await session()).handoff.terminalId });
+      await until('the chat to be back', async () => !(await session()).handoff, 8000, 100);
+      await app.inChat('reply to: mu by hand'); await goOn('continue mu');
+    });
     await step('an app restart while the chat is in its terminal', async () => {
       await toTerminal(); await turn('epsilon before restart');
       await app.quit(); await app.stopHost(); await app.boot(); await app.openProjects();

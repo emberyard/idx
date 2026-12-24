@@ -159,3 +159,22 @@ it('a first line longer than the head, or only commands, is still found', async 
   const { list } = await folderConversations([cfg], env.root, 0);
   expect(list.map((c) => [c.id, c.words]).sort()).toEqual([[u(1), ''], [u(2), '']]);
 });
+
+it('keeps what the tab had open when Return was pressed, for a tab closed afterwards', async () => {
+  setup(); const id = await chat(); await sessions.pauseForHandoff(id, 't1');
+  write(u(7), Date.now()); await tab([{ sessionId: u(7), entrypoint: 'cli' }]);
+  sessions.terminalPerson('t1');
+  await new Promise((r) => setTimeout(r, 500));
+  pid = undefined; // closed
+  await sessions.returnToChat(id, { terminalClosed: true });
+  expect(sessions.get(id).providerSessionId).toBe(u(7));
+});
+
+it('does not nag a healthy chat held in a terminal across the update', async () => {
+  setup(); const id = await chat(u(1)); write(u(1), Date.now() - 3_600_000, 'sdk-ts', Date.now() - 3_600_000); said(id);
+  await sessions.pauseForHandoff(id, 't1'); env.deps.db.prepare("DELETE FROM settings WHERE key LIKE 'terminal%'").run();
+  write(u(9), Date.now(), 'cli', Date.now() + 1000);
+  host();
+  await sessions.returnToChat(id, { noResume: true });
+  expect(notices(id)).toEqual([]);
+});

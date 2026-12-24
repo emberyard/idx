@@ -467,6 +467,8 @@ export interface CreateSessionInput {
 }
 
 /** How to bring a driver up: fresh, or from a provider transcript (optionally forked). */
+/** `open`: the conversation the tab's CLI was last seen with, kept for a tab that is closed or crashes. `entered`: Return was pressed there. */
+type TerminalStay = { since: number; submitted?: boolean; entered?: boolean; open?: string };
 /** A send into a chat that asks which conversation it has: the message is kept, unsent. */
 class ChooseFirst extends Error {}
 type LaunchFrom = { kind: 'start' } | { kind: 'resume'; providerSessionId: string; fork: boolean; at?: string | undefined };
@@ -532,7 +534,7 @@ const isClaudeDriver = (d: SessionDriver): d is ClaudeSessionDriver =>
 const errorMessage = (err: unknown): string => (err instanceof Error ? err.message : String(err));
 /** ticket 1865: settings-table keys, one per chat: the person's last account move, and the message a sign-in refusal left unsent. */
 const ACCOUNT_MOVE_KEY = 'accountMove:';
-/** Ticket 1977 (the rule is at the top of terminal-conversations.ts): the latest stay in a terminal, {since, submitted}. */
+/** Ticket 1977 (the rule is at the top of terminal-conversations.ts): the latest stay in a terminal (`TerminalStay`). */
 const TERMINAL_STAY_KEY = 'terminalStay:';
 /** A prompt was once sent from a terminal of this chat, and the person has not chosen since. */
 const TERMINAL_SUBMITTED_KEY = 'terminalSubmitted:';
@@ -767,6 +769,8 @@ export class SessionService {
   private readonly atPrompt = new Set<string>();
   /** ticket 1932: texts IDX itself sent to a Claude chat, so the CLI's copy under another id is not read back; each matches once. */
   private readonly claudeSent = new Map<string, string[]>();
+  /** Ticket 1977: chats whose tab is being asked for its conversation. */
+  private readonly noting = new Set<string>();
   /** Ticket 1977: one Return to chat at a time per chat. */
   private readonly returning = new Map<string, Promise<Session>>();
   private readonly followTimers = new Map<string, ReturnType<typeof setInterval>>();
@@ -4130,7 +4134,7 @@ export class SessionService {
     for (const s of this.store.listSessions({ includeArchived: true })) {
       if (!s.handoff) continue;
       // Held by a terminal since before stays were recorded: taken as used.
-      if (!this.terminalStay(s.id)) { this.store.ledgerSet(`${TERMINAL_STAY_KEY}${s.id}`, JSON.stringify({ since: s.handoff.since })); this.noteSubmitted(s.id); }
+      if (!this.terminalStay(s.id)) { this.store.ledgerSet(`${TERMINAL_STAY_KEY}${s.id}`, JSON.stringify({ since: s.handoff.since })); this.store.ledgerSet(`${TERMINAL_SUBMITTED_KEY}${s.id}`, '1'); }
       this.startFollow(s.id);
     }
   }
@@ -4154,8 +4158,8 @@ export class SessionService {
     const pausing = this.handoffChain.get(id);
     if (pausing) await pausing.catch(() => undefined);
     // Ticket 1977: before the tab closes, ask the CLI in it which conversation it has open (its hook may never have arrived).
-    const tab = opts.terminalClosed ? undefined : this.get(id).handoff?.terminalId;
-    if (tab && this.get(id).kind === 'claude') await this.followTabConversation(id, tab);
+    const tab = this.get(id).handoff?.terminalId;
+    if (tab && this.get(id).kind === 'claude') await this.followTabConversation(id, opts.terminalClosed ? undefined : tab);
     const session = this.get(id);
     const h = session.handoff;
     const screen = h?.terminalId ? (this.terminals?.text?.(h.terminalId) ?? '') : '';
@@ -4190,6 +4194,7 @@ export class SessionService {
     if (h && session.kind === 'claude') {
       await this.endClearedMark(this.get(id));
       await this.warnOtherConversation(id, h.since);
+      if (opts.terminalClosed) await this.warnUnseenTab(id, h.since);
     }
     this.followed.delete(id);
     // IDX-561: the terminal's "working" (read from its output) ends with its tab; nothing runs a turn for the chat until the next send.
@@ -4205,16 +4210,34 @@ export class SessionService {
     return this.resume(id, { quietIfCliMissing: true });
   }
 
-  private terminalStay(id: string): { since: number; submitted?: boolean } | undefined {
+  private terminalStay(id: string): TerminalStay | undefined {
     const raw = this.store.ledgerGet(`${TERMINAL_STAY_KEY}${id}`);
-    return raw === undefined ? undefined : JSON.parse(raw) as { since: number; submitted?: boolean };
+    return raw === undefined ? undefined : JSON.parse(raw) as TerminalStay;
+  }
+
+  private noteStay(id: string, add: Partial<TerminalStay>): void {
+    const stay = this.terminalStay(id);
+    if (stay && Object.entries(add).every(([k, v]) => stay[k as keyof TerminalStay] === v)) return;
+    this.store.ledgerSet(`${TERMINAL_STAY_KEY}${id}`, JSON.stringify({ since: this.deps.now(), ...stay, ...add }));
+  }
+
+  /** Return was pressed in the chat's tab (no polling): ask the CLI there which conversation it has open, and keep the answer. */
+  private async noteTabConversation(id: string, terminalId: string): Promise<void> {
+    if (this.noting.has(id)) return;
+    this.noting.add(id);
+    try {
+      const pid = this.terminals?.shellPid?.(terminalId);
+      const session = this.get(id);
+      if (pid === undefined || session.kind !== 'claude') return;
+      const open = await tabConversation(await this.claudeConfigDirs(session), this.cwdFor(session), pid);
+      if (open && this.store.getSession(id)?.handoff) this.noteStay(id, { open });
+    } catch (err) { this.deps.log(`session ${id}: noting the terminal's conversation failed`, err); } finally { this.noting.delete(id); }
   }
 
   /** A prompt was submitted in the chat's terminal (the CLI said so; a Return alone is not one). */
   private noteSubmitted(id: string): void {
-    const stay = this.terminalStay(id);
-    if (stay?.submitted) return;
-    this.store.ledgerSet(`${TERMINAL_STAY_KEY}${id}`, JSON.stringify({ since: stay?.since ?? this.deps.now(), submitted: true }));
+    if (this.terminalStay(id)?.submitted) return;
+    this.noteStay(id, { submitted: true });
     this.store.ledgerSet(`${TERMINAL_SUBMITTED_KEY}${id}`, '1');
   }
 
@@ -4310,12 +4333,14 @@ export class SessionService {
   }
 
   /** Rule A: the CLI in the chat's tab has another conversation open than the one stored: the chat continues it and reads it in. */
-  private async followTabConversation(id: string, terminalId: string): Promise<void> {
+  private async followTabConversation(id: string, terminalId: string | undefined): Promise<void> {
     try {
-      const pid = this.terminals?.shellPid?.(terminalId);
-      if (pid === undefined) return;
+      const pid = terminalId === undefined ? undefined : this.terminals?.shellPid?.(terminalId);
       const session = this.get(id);
-      const real = await tabConversation(await this.claudeConfigDirs(session), this.cwdFor(session), pid);
+      const live = pid === undefined ? undefined : await tabConversation(await this.claudeConfigDirs(session), this.cwdFor(session), pid);
+      // Nothing runs there now (quit, closed, crashed): the one seen last, unless the stored one was written after it.
+      const noted = this.terminalStay(id)?.open;
+      const real = live ?? (noted && (await this.writtenAt(session, noted)) >= (await this.writtenAt(session, session.providerSessionId)) ? noted : undefined);
       if (!real || real === session.providerSessionId || (await this.conversationsOfOthers(id)).has(real)) return;
       // Nothing typed in it yet: the stored conversation, which may hold the history, stays.
       if (!(await this.hasSavedConversation({ ...session, providerSessionId: real }))) return;
@@ -4323,6 +4348,29 @@ export class SessionService {
       this.store.setTranscriptMark(id, { lastModified: 0, fileSize: 0, leaf: null, rows: 0, ids: [] });
       this.update(id, { providerSessionId: real });
     } catch (err) { this.deps.log(`session ${id}: asking the terminal for its conversation failed`, err); }
+  }
+
+  /** When a conversation of the chat's folder was last written; 0 = never. */
+  private async writtenAt(session: Session, sid: string | undefined): Promise<number> {
+    if (!sid || !isPlainSessionId(sid)) return 0;
+    const dir = findTranscriptDir(await this.claudeConfigDirs(session), this.cwdFor(session), sid);
+    return dir === undefined ? 0 : (await stat(transcriptFilePath(dir, this.cwdFor(session), sid))).mtimeMs;
+  }
+
+  /**
+   * A closed tab whose CLI was never seen (no hooks, no note caught), Return pressed there, and the chat has no conversation: what was
+   * written there meanwhile is pointed to, never taken.
+   */
+  private async warnUnseenTab(id: string, since: number): Promise<void> {
+    try {
+      const session = this.get(id);
+      const stay = this.terminalStay(id);
+      if (!stay?.entered || stay.open || await this.hasSavedConversation(session)) return;
+      const others = (await folderConversations(await this.claudeConfigDirs(session), this.cwdFor(session), since, await this.conversationsOfOthers(id))).list;
+      if (others.length === 0) return;
+      this.store.ledgerSet(`${TERMINAL_ASK_KEY}${id}`, '1');
+      this.terminalNote(id, `other-${others[0]!.id}`, TERMINAL_CONVERSATION.copy.otherTitle, TERMINAL_CONVERSATION.copy.otherDetail);
+    } catch (err) { this.deps.log(`session ${id}: looking for other terminal conversations failed`, err); }
   }
 
   /** Rule C: a prompt was sent during this stay, the stored conversation was not written in it, and another one was. */
@@ -4437,6 +4485,7 @@ export class SessionService {
           const moved = s.kind === 'claude' && signal.providerSessionId !== s.providerSessionId;
           // ticket 1932 / 1977: the tab shows another chat's conversation: nothing is typed there until it is back on this one's.
           if (moved && this.store.conversationsOfOthers(s.id).has(signal.providerSessionId)) { this.restart.cliGone(terminalId); this.terminalReady.delete(s.id); return; }
+          if (s.kind === 'claude') this.noteStay(s.id, { open: signal.providerSessionId });
           // IDX-422: the CLI in this tab is up: a pending Continue types its note now.
           this.restart.terminalReady(s.id, terminalId);
           // `/clear` (or a fork) in the terminal starts another conversation: the chat follows it, so a later Resume
@@ -4488,7 +4537,10 @@ export class SessionService {
   /** IDX-1883: the person pressed Return in the terminal tab that holds a chat: that is their message there. */
   terminalPerson(terminalId: string): void {
     const s = this.store.findByHandoffTerminal(terminalId);
-    if (s && !s.archived) this.deps.finish?.owe(s.id);
+    if (!s || s.archived) return;
+    this.deps.finish?.owe(s.id);
+    this.noteStay(s.id, { entered: true });
+    void this.noteTabConversation(s.id, terminalId);
   }
 
   /** IDX-1883: a person's click that sends the chat work (review comments, a failing check, Continue) owes a notice like a typed message. */
