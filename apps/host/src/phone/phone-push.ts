@@ -34,6 +34,8 @@ export interface PhonePushDeps {
   atMac?: (() => boolean) | undefined;
   /** IDX-747 P6: a chat hitting a usage limit alerts only while this says so (Labs ▸ Phone usage). Absent = never. */
   limitAlerts?: (() => boolean) | undefined;
+  /** ticket 1959: the account of a chat whose last turn a plan limit refused; undefined for any other chat. */
+  limitedAccount?: ((sessionId: string) => string | undefined) | undefined;
 }
 
 /** The alert kind an attention item means (a permission and a question both wait for an answer). */
@@ -263,7 +265,11 @@ export class PhonePush {
       if (this.attention.get(item.sessionId) === item.kind) continue;
       this.attention.set(item.sessionId, item.kind);
       // IDX-1883: "finished" is not read from the unread mark: one alert per message the person sent, from `chat.finished`.
-      if (item.kind !== 'done') this.alert(alertKindOf(item.kind), item.sessionId);
+      if (item.kind === 'done') continue;
+      const kind = alertKindOf(item.kind);
+      // ticket 1959: a turn a limit refused is the limit alert, not an error too.
+      const limit = kind === 'failed' && this.deps.limitAlerts?.() === true && this.deps.limitedAccount?.(item.sessionId) !== undefined;
+      this.alert(limit ? 'limit' : kind, item.sessionId);
     }
     for (const id of [...this.attention.keys()]) {
       if (seen.has(id)) continue;
@@ -320,11 +326,14 @@ export class PhonePush {
       this.held.set(key, { kind, sessionId, at: t, ...(line === undefined ? {} : { line }) });
       return wants.length > 0;
     }
-    if (t - (this.lastSent.get(key) ?? -Infinity) < P.cooldownMs) return false;
+    // ticket 1959: one limit is one alert, however many chats of the account it stops.
+    const account = kind === 'limit' ? this.deps.limitedAccount?.(sessionId) : undefined;
+    const sentKey = account === undefined ? key : `${account}:limit`;
+    if (t - (this.lastSent.get(sentKey) ?? -Infinity) < P.cooldownMs) return false;
     if (wants.length === 0) return false;
     const names = this.deps.describe(sessionId);
     if (!names) return false;
-    this.lastSent.set(key, t);
+    this.lastSent.set(sentKey, t);
     const payload: AlertPayload = {
       v: 1, kind, title: cut(names.project), body: `${cut(names.chat)} · ${cut(line ?? P.copy.state[kind])}`,
       url: P.chatUrl(sessionId), tag: `chat:${sessionId}`, sessionId, badge: this.deps.badge(),

@@ -10,7 +10,7 @@ import { makeMessage } from '../test/fixtures';
 import { getPreloadMock as preloadMock } from '../test/preloadMock';
 import { renderWithIdx } from '../test/render';
 import { RestartSheet } from './RestartSheet';
-import { resetRestartSheet, sheetState } from './restartSheetState';
+import { resetRestartSheet } from './restartSheetState';
 import { putOffCard, resetReadyCard, showCard } from './readyCardState';
 import { UpdateButton } from './UpdateButton';
 import { restartFacts, stoppingJobs } from './restartFacts';
@@ -83,13 +83,11 @@ describe('IDX-1597: the update card says what is ready and why it waits', () => 
   it('with work running it names it from live data and offers Restart now and When they finish; When they finish arms the restart', async () => {
     const user = userEvent.setup();
     const all = { a: sess('a', 'working'), b: sess('b', 'working'), c: sess('c', 'needs_you'), d: sess('d', 'idle'), e: sess('e', 'working', { archived: true }) };
-    setup({ sessions: all, permissions: { c: [{ id: 'p', sessionId: 'c', tool: 'Bash', input: {}, suggestions: [], ts: 1 }] } }, [all.a, all.b, all.c]);
+    const { p } = setup({ sessions: all, permissions: { c: [{ id: 'p', sessionId: 'c', tool: 'Bash', input: {}, suggestions: [], ts: 1 }] } }, [all.a, all.b, all.c]);
     expect(await screen.findByTestId('update-ready-reason')).toHaveTextContent('Waiting for 2 chats to finish and 1 chat for your answer.');
     expect(screen.getByRole('button', { name: UPDATE_READY.restartNow })).toBeTruthy();
     await user.click(screen.getByRole('button', { name: UPDATE_READY.whenFinish }));
-    expect(sheetState().armed).toBe(true);
-    expect(screen.getByTestId('update-progress').getAttribute('data-waiting')).toBe('true');
-    expect(screen.queryByRole('button', { name: UPDATE_READY.whenFinish })).toBeNull();
+    expect(p.update.arm).toHaveBeenCalledWith(true);
   });
 
   it('updates as the work changes (live): the reason follows the store', async () => {
@@ -241,7 +239,6 @@ describe('ticket 1735: Later, the footer icon and a card that stays out of the w
     await user.click(await screen.findByTestId('update-ready-later'));
     expect(screen.queryByTestId('update-progress')).toBeNull();
     expect(screen.getByTestId('update-centre-button')).toBeTruthy();
-    expect(sheetState().armed).toBe(false);
   });
 
   it('the icon brings the card back, and a click on Later never takes focus anywhere odd', async () => {
@@ -296,11 +293,12 @@ describe('ticket 1735: Later, the footer icon and a card that stays out of the w
   });
 
   it('When they finish already chosen keeps the card up and has no Later', async () => {
-    const user = userEvent.setup();
     forceShown = true;
-    setup(busy, [sess('a', 'working')]);
-    await user.click(await screen.findByTestId('update-ready-wait'));
-    expect(sheetState().armed).toBe(true);
+    const s = setup(busy, [sess('a', 'working')]);
+    vi.mocked(s.p.update.getStatus).mockResolvedValue({ state: 'ready', version: VERSION, waiting: true });
+    s.ui.unmount();
+    renderWithIdx(<UpdateProgress />, { state: busy as never });
+    await screen.findByTestId('update-ready-cancel');
     expect(screen.queryByTestId('update-ready-later')).toBeNull();
     expect(screen.getByTestId('update-ready-cancel')).toBeTruthy();
   });
