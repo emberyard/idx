@@ -1,5 +1,5 @@
 import { registerSource } from '../store/resync';
-import { ACCOUNT_REFUSED, ACCOUNTS, LIMIT_VIEW, usageLimitLabel } from '#config';
+import { ACCOUNT_REFUSED, ACCOUNTS, AGENT_CHOICE_LABEL, LIMIT_VIEW, usageLimitLabel } from '#config';
 import { limitApplies, limitClockText, limitReached, limitResetText, limitUsed, limitWindowIdentity } from '@idx/protocol/limit-view';
 import { useEffect } from 'react';
 import { create } from 'zustand';
@@ -82,7 +82,7 @@ export const shortEmail = (e: string): string => {
 
 /** The auto label from what the CLI reports: "Claude · Max · rah…@x.com" / "Gemini · Google work sign-in · my-proj". */
 export function autoLabel(account: Pick<Profile, 'provider' | 'kind'>, d: AccountDetails | undefined): string {
-  const provider = account.provider === 'gemini' ? 'Gemini' : account.provider === 'cursor' ? 'Cursor' : account.provider === 'kimi' ? 'Kimi' : account.provider === 'opencode' ? 'OpenCode' : 'Claude';
+  const provider = AGENT_CHOICE_LABEL[kindInfo(account).agent];
   if (!d) return kindInfo(account).label;
   const who = d.email ? shortEmail(d.email) : d.endpoint ?? d.project ?? d.organization;
   return [provider, d.plan, who, d.endpoint && d.project ? d.project : undefined].filter(Boolean).join(' · ');
