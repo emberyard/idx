@@ -5,7 +5,8 @@ import { DISPLAY, resolveSearchTemplate, resolveStartUrl, type NightlyAction, ty
 import { IPC } from '../../shared/ipc';
 import type { BrowserManager } from '../browser/browser-manager';
 import { isSafeExternalUrl } from '../browser/url';
-import type { DevServer, StopDevServerResult } from '../../shared/bridge';
+import type { DevServer, QuickTarget, StopDevServerResult } from '../../shared/bridge';
+import { QUICK_ENTRY, type QuickKeyState } from '@idx/protocol/config-quick-entry';
 import type { ReportsStore } from '../browser/reports';
 import type { Log } from '../log';
 import type { UpdaterController } from '../updater/updater';
@@ -56,6 +57,12 @@ export interface IpcDeps {
   /** IDX-314: local notification at a time (absent in tests that predate it). */
   /** IDX-636: a window's Needs you list for the Dock badge. */
   attention?: { report(windowId: string, sessionIds: readonly string[]): void; looked?(): void };
+  /** ticket 1908 Quick entry (absent in tests that predate it). */
+  quick?: {
+    summon(): void; state(): QuickKeyState;
+    /** From its own page only. */
+    hide(): void; open(t: QuickTarget): void; passClicks(on: boolean): void; notStarted(): void;
+  };
   reminders?: { set(r: { key: string; at: number; title: string; body: string; projectId?: string | undefined; sessionId?: string | undefined }): boolean; cancel(key: string): void };
   pickFolder(windowId: string, opts?: PickFolderOptions): Promise<string | null>;
   /** ticket 304: save text the user chose a place for (Desktop first); never overwrites without the dialog's own confirmation. */
@@ -284,6 +291,16 @@ export function registerIpc(ipc: IpcLike, d: IpcDeps): void {
   handle(IPC.browserReports, (e, [projectId]) => { own(e, projectId); return d.reports ? d.reports.list(projectId) : []; });
   handle(IPC.browserRemoveReport, (e, [projectId, path]) => { own(e, projectId); d.reports?.remove(projectId, path); });
 
+  const quick = d.quick;
+  if (quick) {
+    const panel = (e: SenderEvent): void => { if (who(e) !== QUICK_ENTRY.windowId) throw new Error('only the Quick entry panel may do this'); };
+    handle(IPC.quickSummon, (e) => { who(e); quick.summon(); });
+    handle(IPC.quickKeyState, (e) => { who(e); return quick.state(); });
+    handle(IPC.quickHide, (e) => { panel(e); quick.hide(); });
+    handle(IPC.quickOpen, (e, [t]) => { panel(e); quick.open(t); });
+    handle(IPC.quickPassClicks, (e, [on]) => { panel(e); quick.passClicks(on); });
+    handle(IPC.quickNotStarted, (e) => { panel(e); quick.notStarted(); });
+  }
   handle(IPC.reminderSet, (e, [r]) => { who(e); return d.reminders ? d.reminders.set(r) : false; });
   handle(IPC.reminderCancel, (e, [key]) => { who(e); d.reminders?.cancel(key); });
   handle(IPC.attentionReport, (e, [ids]) => { d.attention?.report(who(e), ids); });

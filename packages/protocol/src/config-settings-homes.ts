@@ -1,3 +1,4 @@
+import { QUICK_ENTRY } from './config-quick-entry.js';
 import { PASSING_RETRY } from './config-passing-retry.js';
 import { LIMIT_CONTINUE } from './config-limit-continue.js';
 
@@ -133,6 +134,7 @@ export const SETTING_HOMES: Readonly<Record<string, Home>> = {
   notifyQuietStart: set('notifications', 'On this Mac', 'Quiet hours start', 'Banners stay quiet from this hour.'),
   notifyQuietEnd: set('notifications', 'On this Mac', 'Quiet hours end', 'Banners start again at this hour.'),
   keepAwake: set('general', 'This Mac', 'Keep the Mac awake while chats work', 'A closed lid or a manual sleep still sleeps the Mac.'),
+  quickEntryKey: set('shortcuts', 'Quick entry', QUICK_ENTRY.copy.settings.label, QUICK_ENTRY.copy.settings.help),
   agentsControlMacApps: adv('permissions', 'Agents on this Mac', 'Let agents control other Mac apps', 'Off by default.'),
   agentProgressSummaries: adv('general', 'Sub-agent progress lines', 'Sub-agent progress lines', 'A short model-written line on a running sub-agent.'),
   claudeChrome: adv('general', 'Claude in Chrome', 'Claude in Chrome', 'Claude chats may use the Claude extension in your Chrome.'),

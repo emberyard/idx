@@ -122,7 +122,7 @@ const Column = ({ title, children }: { title: string; children: ReactNode }) => 
   </section>
 );
 
-export const PickerWords = memo(function PickerWords({ scope, modelAnchor, merged, calm = false }: { scope: string; modelAnchor: RefObject<HTMLButtonElement | null>; merged: boolean; /** ticket 1877: name the account when it is not the agent's first one. */ calm?: boolean }) {
+export const PickerWords = memo(function PickerWords({ scope, modelAnchor, merged, calm = false, brief = false }: { scope: string; modelAnchor: RefObject<HTMLButtonElement | null>; merged: boolean; /** ticket 1877: name the account when it is not the agent's first one. */ calm?: boolean; /** ticket 1908 Quick entry: agent and model only (the account when it is not the usual one). */ brief?: boolean }) {
   const chatId = useChatSessionId();
   const which = usePickers((s) => (s.scope === scope ? s.which : null));
   const toggle = (id: PickerId) => { useSwitcher.getState().close(); usePickers.getState().toggle(scope, id); };
@@ -187,11 +187,10 @@ export const PickerWords = memo(function PickerWords({ scope, modelAnchor, merge
     <div role="group" aria-label={K.group} data-picker-words className="flex min-w-0 shrink items-center gap-0">
       <Word id="harness" label={K.harness} value={h.name} open={which === 'harness'} onClick={() => toggle('harness')} anchor={harnessRef}>{mark}</Word>
       {/* ticket 1824: the only account is named like its harness ("Gemini · Gemini · Gemini 4 Neon"): the account word adds nothing, so it is left out (with several accounts it stays: it is how one is chosen). */}
-      {sameAsHarness ? null : <><Dot /><Word id="account" label={K.account} value={accountName} open={which === 'account'} onClick={() => toggle('account')} anchor={accountRef} /></>}
+      {sameAsHarness || (brief && usualAccount) ? null : <><Dot /><Word id="account" label={K.account} value={accountName} open={which === 'account'} onClick={() => toggle('account')} anchor={accountRef} /></>}
       <Dot />
       <SwitchChip scope={scope} anchorRef={modelAnchor} />
-      <Dot />
-      <Word id="effort" label={K.effort} value={effort.word} open={which === 'effort'} onClick={() => toggle('effort')} anchor={effortRef} dimmed={effort.dimmed} reason={effort.reason} />
+      {brief ? null : <><Dot /><Word id="effort" label={K.effort} value={effort.word} open={which === 'effort'} onClick={() => toggle('effort')} anchor={effortRef} dimmed={effort.dimmed} reason={effort.reason} /></>}
       <Panel open={which === 'harness'} anchor={harnessRef} label={K.harness} width={P.widths.harness} onClose={close} side={side}>
         <HarnessList scope={scope} onDone={close} choices={choices} askMetered={setAskMetered} />
       </Panel>
