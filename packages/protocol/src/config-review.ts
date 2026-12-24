@@ -464,6 +464,8 @@ export const REVIEW = {
       asIs: 'Retry as they are',
       cancel: 'Cancel',
       notSaved: 'not saved in the snapshot, so it cannot be put back',
+      left: 'left as it is: the reply did not write it with its edit tools',
+      noneOwn: 'No file here was written by the reply\'s edit tools.',
       blocked: 'Not every file can be safely put back. To choose files, use Undo under the reply, then Retry.',
       partial: 'Some files could not be put back, so nothing was sent. Use Undo under the reply, then Retry.',
     },

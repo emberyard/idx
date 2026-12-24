@@ -70,6 +70,8 @@ export const SETTINGS_SEARCH = {
   highlightMs: 2400,
   /** How long the page waits for a setting that loads late (host settings) before it gives up and leaves the page at its top. */
   findWithinMs: 2000,
+  /** How long it looks in the open part of the page first, before it opens "More settings" to look there too. */
+  unfoldAfterMs: 400,
   copy: {
     paletteGroup: 'Settings',
     boxPlaceholder: 'Search settings',

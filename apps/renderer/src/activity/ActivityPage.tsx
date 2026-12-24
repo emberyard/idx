@@ -1,4 +1,4 @@
-import { ACTIVITY_TEACH, DAY_MS, keysFor, MAC_ACTIVITY, TIME_LEDGER, USAGE_ACTIVITY, USAGE_PAGE } from '#config';
+import { ACTIVITY_TEACH, DAY_MS, keysFor, MAC_ACTIVITY, OUTSIDE_CHATS, TIME_LEDGER, USAGE_ACTIVITY, USAGE_PAGE } from '#config';
 import { ACTIVITY_TABS } from '@idx/protocol/config-activity-tabs';
 import { CalendarClock, Clock, DollarSign, Gauge } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -181,7 +181,7 @@ function MacScope({ status }: { status: MacActivityStatus | null }) {
     <>
       <p data-testid="activity-scope-mac">{M.scopeMac}</p>
       {labsOff ? (
-        <p data-testid="activity-mac-labs-off">{M.labOff} <Button look="text" variant="quiet" size="sm" data-testid="activity-mac-labs-open" className="inline-flex" onClick={() => actions.openSettings('data')}>{M.labOffOpen}</Button></p>
+        <p data-testid="activity-mac-labs-off">{M.labOff} <Button look="text" variant="quiet" size="sm" data-testid="activity-mac-labs-open" className="inline-flex" onClick={() => actions.openSettings('data', { reveal: { lab: OUTSIDE_CHATS.labId } })}>{M.labOffOpen}</Button></p>
       ) : status?.state === 'reading' && status.total !== null && status.done !== null ? (
         <p data-testid="activity-mac-progress" role="status">{M.reading(status.done, status.total)}</p>
       ) : status?.state === 'ready' && status.total !== null ? <MacFound status={status} /> : null}

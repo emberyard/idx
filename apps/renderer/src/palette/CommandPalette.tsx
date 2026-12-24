@@ -61,7 +61,7 @@ import { Tooltip } from '../ui/Tooltip';
 import { refreshFrecency, useFrecencyScores } from '../store/frecency';
 import { capWithMore, foldHitsIntoChats, fullTitle, headingOf, inDrawnOrder, kindOf, oncePerChat, type PaletteItem, paletteCounts, rankPalette } from './palette';
 import { shortPath } from '../browse/Browser';
-import { hitLine } from '../browse/allChats';
+import { hitLine, isSummaryHit, titleHas } from '../browse/allChats';
 import { type ArchiveEntry, matchesArchive, reasonText } from '../archive/entries';
 import { type ArchiveData, loadArchive, useArchiveOps } from '../archive/useArchive';
 import { useIndexNote } from '../browse/indexNote';
@@ -72,6 +72,8 @@ import { useHostUi } from '../host/hostSession';
 import { runTileCommand } from '../store/tiles';
 
 const LIST_ID = 'palette-list';
+/** A closed palette builds no rows. */
+const NO_ITEMS: PaletteItem[] = [];
 const ALL_RESULTS = 'all-results';
 /** ticket 1941: a row All chats lists too. Memory notes, files and terminal-only rows are not listed there. */
 const inAllChats = (r: PaletteItem): boolean => !r.more && (
@@ -131,6 +133,7 @@ export function CommandPalette() {
   const fre = useFrecencyScores();
   useEffect(() => { if (open) void refreshFrecency(); }, [open]);
   const items = useMemo<PaletteItem[]>(() => {
+    if (!open) return NO_ITEMS;
     const st = store.getState();
     // D1: quick chats have no strip tab; ⌘K labels them "Quick chat" and opening one selects its newest session.
     // ticket 58: a quick chat named after its only session (the usual case) shows once, as that session, not also as a
@@ -377,7 +380,9 @@ export function CommandPalette() {
   // ticket 700: while the index is first being built, say so (older chats may be missing from the results).
   const indexNote = useIndexNote(open && !chatScope && query.trim().length >= SEARCH.minQueryChars, query);
   // a hit is drawn as the row of what it is in (a chat's title, project, agent, age), with the matching text on a second, quieter line.
-  const messageItems = useMemo(() => hits.flatMap((h): PaletteItem[] => {
+  // A chat's summary row is left out where a line that was said matched too: that line is the one a jump can reach.
+  const saidIn = useMemo(() => new Set(hits.filter((h) => !isSummaryHit(h)).map((h) => h.sessionId)), [hits]);
+  const messageItems = useMemo(() => hits.filter((h) => !isSummaryHit(h) || !saidIn.has(h.sessionId)).flatMap((h): PaletteItem[] => {
     const snippet = hitLine(h);
     // ticket 716: a hit in a chat started elsewhere (not a chat of this app yet): Enter opens Started elsewhere with that chat's preview.
     if (h.outside) {
@@ -415,12 +420,13 @@ export function CommandPalette() {
       }];
     }
     const session = sessions[h.sessionId];
-    const archivedEntry = session ? undefined : archive?.entries.find((e) => e.key === `session:${h.sessionId}`);
+    const archivedEntry = session ? undefined : [...(archive?.entries ?? []), ...(archive?.inArchivedProjects ?? [])].find((e) => e.key === `session:${h.sessionId}`);
     const chat = session ?? archivedEntry?.session;
     if (!chat && !archivedEntry) return [];
     const chatName = chat ? fullTitle(sessionLabel(chat), chat.preview) : archivedEntry!.title;
     const projectName = projects[h.projectId] ? chatProject(projects[h.projectId]) : archivedEntry?.where ?? chatProject(undefined);
-    const reveal = () => actions.revealMessage({ projectId: h.projectId, sessionId: h.sessionId, messageId: h.messageId, ts: h.ts, term: parsed.text });
+    // Words in the chat's name open the chat where it was left; other words jump to the line that has them.
+    const reveal = () => (titleHas(parsed.text, chatName) ? actions.openChat(h.projectId, h.sessionId) : actions.revealMessage({ projectId: h.projectId, sessionId: h.sessionId, messageId: h.messageId, ts: h.ts, term: parsed.text }));
     return [{
       // A hit in a chat of this app is a row of the one Chats group: the chat, then the matching text.
       id: `message:${h.messageId}`, group: 'Chats', label: chatName, snippet, chatKey: `session:${h.sessionId}`, ...(archivedEntry ? { tag: GLOSSARY.archive } : {}),
@@ -429,7 +435,7 @@ export function CommandPalette() {
       recency: h.ts, running: false,
       run: () => void reveal(),
     }];
-  }), [hits, sessions, projects, actions, archive, parsed.text]);
+  }), [hits, saidIn, sessions, projects, actions, archive, parsed.text]);
   const pastItems = useMemo(() => {
     const now = Date.now();
     // A line already shown under Messages covers that chat, so the folded row is left out.
@@ -446,7 +452,7 @@ export function CommandPalette() {
       recency: p.updatedAt, running: false,
       // Held by a chat here: open that chat at the message; otherwise the read-only reader, at the message.
       run: p.held
-        ? () => { const h = p.held!; if (h.messageId) void actions.revealMessage({ projectId: h.projectId, sessionId: h.sessionId, messageId: h.messageId, ts: p.ts, term: parsed.text }); else void actions.openChat(h.projectId, h.sessionId); }
+        ? () => { const h = p.held!; if (h.messageId && !titleHas(parsed.text, p.title)) void actions.revealMessage({ projectId: h.projectId, sessionId: h.sessionId, messageId: h.messageId, ts: p.ts, term: parsed.text }); else void actions.openChat(h.projectId, h.sessionId); }
         : () => openPastChat(p.id, p.seq, parsed.text),
     }));
   }, [past, hits, actions, parsed.text]);
@@ -467,7 +473,7 @@ export function CommandPalette() {
       run: () => void actions.openTerminalChat(t),
     }));
   }, [terminalChats, projects, actions]);
-  const archivedItems = useMemo(() => (query.trim() && !chatScope ? (archive?.entries ?? []).filter((e) => matchesArchive(e, query)).map((e: ArchiveEntry): PaletteItem => ({
+  const archivedItems = useMemo(() => (query.trim() && !chatScope ? [...(archive?.entries ?? []), ...(archive?.inArchivedProjects ?? [])].filter((e) => matchesArchive(e, query)).map((e: ArchiveEntry): PaletteItem => ({
     id: `archived:${e.key}`, group: 'Archive', label: e.title, tag: GLOSSARY.archive,
     project: e.where, hint: `${reasonText(e, archive?.idleDays)} · ${e.group === 'Chats' ? 'Enter reads it' : 'Enter restores'}`, recency: e.archivedAt ?? e.lastAt, running: false,
     run: () => void (e.group === 'Chats' ? actions.openChat(e.projectId, e.session?.id) : archiveOps.restore([e], { open: true })),
@@ -495,7 +501,10 @@ export function CommandPalette() {
   // At rest the dialog is the box and the list: the kind filters and the in: / cli: hint come with the first letter (or with Tab).
   const filtersShown = !recentOnly && !chatScope && (query !== '' || kind !== 'all');
   // ticket 935: in the order drawn (each heading once), so the arrow keys walk the list top to bottom.
+  // While the palette closes, the rows it showed stay as they were; nothing is ranked again until it opens.
+  const lastResults = useRef<PaletteItem[]>(NO_ITEMS);
   const results = useMemo(() => {
+    if (!open) return lastResults.current;
     const limit = tuned('paletteResults');
     const inKind = (r: PaletteItem) => kind === 'all' || kindOf(r, elsewhereOn) === kind;
     if (chatScope) return inDrawnOrder(rankPalette(ranked, rankQuery, Date.now(), Number.POSITIVE_INFINITY));
@@ -513,7 +522,8 @@ export function CommandPalette() {
     const folded = foldHitsIntoChats(top, messageItems.filter(inKind));
     const rows = inDrawnOrder([...folded.top, ...folded.hits.slice(0, LIST_CAPS.palette.Messages), ...oncePerChat(pastItems.filter(inKind)).slice(0, LIST_CAPS.palette['Past chats'])]);
     return kind === 'all' ? capWithMore(rows, PALETTE_VIEW.typedCaps, elsewhereOn) : rows;
-  }, [ranked, rankQuery, messageItems, pastItems, kind, elsewhereOn, recentOnly, typed, chatScope]);
+  }, [open, ranked, rankQuery, messageItems, pastItems, kind, elsewhereOn, recentOnly, typed, chatScope]);
+  if (open) lastResults.current = results;
   const counts = useMemo(() => paletteCounts(results, elsewhereOn), [results, elsewhereOn]);
   // ticket 1941: a typed search that lists chats ends with the same words in All chats.
   const rows = useMemo(() => {

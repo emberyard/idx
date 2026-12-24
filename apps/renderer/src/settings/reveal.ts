@@ -19,10 +19,10 @@ const pick = (e: Shown): Omit<RevealTarget, 'nonce'> => ({
   ...(e.key ? { key: e.key } : {}), ...(e.section ? { section: e.section } : {}), ...(e.row ? { row: e.row } : {}), ...(e.block ? { block: e.block } : {}),
   ...(e.fold ? { fold: e.fold } : {}), ...(e.lab ? { lab: e.lab } : {}), ...(e.isPage ? { isPage: true } : {}),
 });
-export const useSettingReveal = create<{ target: RevealTarget | null; show(e: Shown): void; showRoute(page: SettingsSection, r: { section?: string; key?: string }): void; done(): void }>((set, get) => ({
+export const useSettingReveal = create<{ target: RevealTarget | null; show(e: Shown): void; showRoute(page: SettingsSection, r: { section?: string; key?: string; lab?: string }): void; done(): void }>((set, get) => ({
   target: null,
   show: (e) => set({ target: { ...pick(e), nonce: (get().target?.nonce ?? 0) + 1 } }),
-  showRoute: (page, r) => set({ target: { page, ...(r.key ? { key: r.key } : {}), ...(r.section ? { section: r.section } : {}), nonce: (get().target?.nonce ?? 0) + 1 } }),
+  showRoute: (page, r) => set({ target: { page, ...(r.key ? { key: r.key } : {}), ...(r.section ? { section: r.section } : {}), ...(r.lab ? { lab: r.lab } : {}), nonce: (get().target?.nonce ?? 0) + 1 } }),
   done: () => set({ target: null }),
 }));
 
@@ -67,9 +67,14 @@ export function useRevealOnPage(root: RefObject<HTMLElement | null>, scroller: R
     const asked = focusAsk();
     const started = performance.now();
     const look = () => {
-      const el = root.current ? findTarget(root.current, target) : null;
+      const found = root.current ? findTarget(root.current, target) : null;
+      // A card's More keeps its rows in the page while shut: it is not there until it opens.
+      const el = found?.closest('[hidden]') ? null : found;
       if (!el) {
-        if (performance.now() - started < SETTINGS_SEARCH.findWithinMs) frame = requestAnimationFrame(look);
+        const waited = performance.now() - started;
+        // Not in view: it may sit behind the page's "More settings", whose rows are not drawn while shut. Open it and keep looking.
+        if (waited >= SETTINGS_SEARCH.unfoldAfterMs) root.current?.querySelector<HTMLElement>('[data-advanced-toggle][aria-expanded="false"]')?.click();
+        if (waited < SETTINGS_SEARCH.findWithinMs) frame = requestAnimationFrame(look);
         else useSettingReveal.getState().done();
         return;
       }

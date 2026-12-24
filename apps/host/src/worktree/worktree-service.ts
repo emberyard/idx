@@ -1,15 +1,17 @@
 import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync, type Dirent } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync, type Dirent } from 'node:fs';
 import { lstat, readdir, realpath, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve, sep } from 'node:path';
+import { TRY_N_WAYS } from '@idx/protocol/config-try-n-ways';
 import { WORKTREE_TASK, copyIsIdle, effectivePatterns, parseIncludeText, resolvePrompt, safeCopyRel, setupCommand } from '@idx/protocol/config-worktree';
 import type { OrchBringIn, OrchWorkFile, Session } from '@idx/protocol/schemas';
 import { isProtectedBranch } from '../git/git-allow.js';
 import type { Db } from '../db/database.js';
 import { projectCanBeCopied } from './can-copy.js';
-import { cloneFile, seedCopy } from './copy-seed.js';
+import { cloneFile, seedCopy, seedIncluded } from './copy-seed.js';
+import { keepUnheld, restoreKept, statusZ } from './keep-files.js';
 import { gitGuard, guardArgs, levelFor } from '../git/safe-git.js';
 import { SHIP_HOST } from '@idx/protocol/config-review';
 
@@ -160,6 +162,9 @@ export class WorktreeService {
     if (!existsSync(row.path)) {
       mkdirSync(dirname(row.path), { recursive: true });
       await this.git(await this.repoRoot(project.path), ['worktree', 'add', row.path, row.branch]);
+      // ticket 1968: its kept files, then the listed files still missing.
+      this.putBackKept(row.path);
+      try { await seedIncluded(project.path, row.path); } catch (e) { this.d.log('copy seed failed', e); }
     }
     this.d.db.prepare('INSERT OR REPLACE INTO chat_copies (session_id, project_id, path, branch, removed_at) VALUES (?, ?, ?, ?, NULL)').run(sessionId, row.projectId, row.path, row.branch);
     this.cache.clear();
@@ -168,9 +173,20 @@ export class WorktreeService {
   private gone(sessionId: string): { projectId: string; path: string; branch: string } | null {
     const own = this.d.db.prepare('SELECT project_id AS projectId, path, branch FROM chat_copies WHERE session_id = ? AND removed_at IS NOT NULL').get(sessionId) as { projectId: string; path: string; branch: string } | undefined;
     if (own) return own;
-    const lane = this.d.db.prepare("SELECT r.project_id AS projectId, l.worktree AS path, l.branch FROM compare_lanes l JOIN compare_runs r ON r.id = l.run_id WHERE l.session_id = ? AND l.state = 'discarded' AND l.branch IS NOT NULL")
-      .get(sessionId) as { projectId: string; path: string | null; branch: string } | undefined;
-    return lane ? { ...lane, path: lane.path ?? join(this.d.root, W.folder, sessionId) } : null;
+    // ticket 1968: a kept run whose copy was brought in (kept, no folder) is gone too: it never runs in the project folder unasked.
+    const lane = this.d.db.prepare("SELECT r.project_id AS projectId, l.worktree AS path, l.branch, l.run_id AS runId, l.n FROM compare_lanes l JOIN compare_runs r ON r.id = l.run_id WHERE l.session_id = ? AND (l.state = 'discarded' OR (l.state = 'kept' AND l.worktree IS NULL)) AND l.branch IS NOT NULL")
+      .get(sessionId) as { projectId: string; path: string | null; branch: string; runId: string; n: number } | undefined;
+    return lane ? { projectId: lane.projectId, branch: lane.branch, path: lane.path ?? join(this.d.root, TRY_N_WAYS.folder, lane.runId, `lane-${lane.n}`) } : null;
+  }
+
+  /**
+   * Kept files go back into a copy that was just made again. A failure leaves them kept. The setup command runs again only when nothing
+   * was kept: it can write over the person's own files (an ignored `.env`, a local database).
+   */
+  private putBackKept(path: string): void {
+    let kept = true;
+    try { kept = restoreKept(this.d.root, path); } catch (e) { this.d.log(`kept files of ${path} were not all put back`, e); }
+    if (!kept) this.d.db.prepare('DELETE FROM worktree_setup_ran WHERE path = ?').run(path);
   }
 
   /** The live copy for this chat, or null. */
@@ -294,9 +310,14 @@ export class WorktreeService {
     const repo = await this.repoRoot(copy.path);
     const shared = !copy.lane && (this.d.db.prepare('SELECT COUNT(*) AS n FROM chat_copies WHERE path = ? AND removed_at IS NULL AND session_id != ?').get(copy.path, sessionId) as { n: number }).n > 0;
     if (!shared) {
+      // ticket 1968: what git does not hold leaves the copy first. When it cannot, the copy stays.
+      const putBack = await keepUnheld((cwd, args) => this.git(cwd, args), this.d.root, copy.path);
       this.allowRemove = true;
       try {
         await this.git(repo, ['worktree', 'remove', copy.path], true);
+      } catch (e) {
+        putBack();
+        throw e;
       } finally { this.allowRemove = false; }
     }
     if (copy.lane) this.d.db.prepare("UPDATE compare_lanes SET state = 'discarded' WHERE session_id = ? AND worktree = ?").run(sessionId, copy.path);
@@ -316,7 +337,7 @@ export class WorktreeService {
     if (!copy) return null;
     await this.commitUnsaved(copy.path);
     const base = await this.startOf(copy.path, copy.branch, leadFolder);
-    const files = base ? await this.changedFiles(copy.path, base, copy.branch) : [];
+    const files = base ? await this.changedFiles(copy.path, base, copy.branch).catch(() => []) : [];
     return { branch: copy.branch, folder: copy.path, base: base ?? '', files };
   }
 
@@ -347,11 +368,13 @@ export class WorktreeService {
       await this.commitUnsaved(copy.path);
       const alreadyIn = await this.git(leadFolder, ['merge-base', '--is-ancestor', copy.branch, 'HEAD']).then(() => true, () => false);
       const base = (await this.git(leadFolder, ['merge-base', copy.branch, 'HEAD'])).trim();
-      const files = alreadyIn ? [] : (await this.changedFiles(leadFolder, base, copy.branch)).map((f) => f.path);
+      const changed = alreadyIn ? [] : await this.changedFiles(leadFolder, base, copy.branch);
+      const files = changed.map((f) => f.path);
       // Unsaved work of the lead on a file the merge touches would be overwritten: stop before git does, and say which.
-      const unsaved = (await this.git(leadFolder, ['status', '--porcelain'])).split('\n').map((l) => l.replace(/\r$/, '')).filter((l) => l.length > 3)
-        .map((l) => l.slice(3).replace(/^.* -> /, '').replace(/^"|"$/g, ''));
+      const unsaved = (await statusZ((cwd, args) => this.git(cwd, args), leadFolder)).map((e) => e.path);
       const clash = files.filter((f) => unsaved.some((u) => u === f || (u.endsWith('/') && f.startsWith(u))));
+      // ticket 1968: git writes over an ignored file without a word, so those count too.
+      if (clash.length === 0) clash.push(...await this.unheld(leadFolder, changed));
       if (clash.length > 0) return no('dirty', B.dirty(clash), clash);
       if (!alreadyIn && files.length > 0) {
         try {
@@ -360,7 +383,7 @@ export class WorktreeService {
           const half = await this.git(leadFolder, ['rev-parse', '-q', '--verify', 'MERGE_HEAD']).then(() => true, () => false);
           let conflicted: string[] = [];
           if (half) {
-            conflicted = (await this.git(leadFolder, ['diff', '--name-only', '--diff-filter=U']).catch(() => '')).split('\n').map((l) => l.trim()).filter(Boolean);
+            conflicted = (await this.git(leadFolder, ['diff', '--name-only', '-z', '--diff-filter=U']).catch(() => '')).split('\0').filter(Boolean);
             await this.git(leadFolder, ['merge', '--abort']);
           }
           this.cache.clear();
@@ -411,11 +434,8 @@ export class WorktreeService {
       const base = (await this.git(leadFolder, ['merge-base', branch, 'HEAD'])).trim();
       if (base) for (const f of await this.changedFiles(leadFolder, base, branch)) names.add(f.path);
     } catch { /* no shared history yet */ }
-    const porcelain = await this.git(copyPath, ['status', '--porcelain', '--no-renames']).catch(() => '');
-    for (const raw of porcelain.split('\n')) {
-      const line = raw.replace(/\r$/, '');
-      if (line.length < 4) continue;
-      const path = safeCopyRel(line.slice(3).replace(/^.* -> /, '').replace(/^"|"$/g, ''));
+    for (const e of await statusZ((cwd, args) => this.git(cwd, args), copyPath, ['--untracked-files=all']).catch(() => [])) {
+      const path = safeCopyRel(e.path);
       if (path) names.add(path);
     }
     return [...names];
@@ -429,18 +449,19 @@ export class WorktreeService {
     const B = W.bring;
     const no = (reason: Extract<OrchBringIn, { ok: false }>['reason'], message: string, files: string[] = []): OrchBringIn => ({ ok: false, reason, files, message });
     const preview = await this.previewNames(copy.path, copy.branch, leadFolder);
-    const unsaved = (await this.git(leadFolder, ['status', '--porcelain', '--no-renames'])).split('\n').map((l) => l.replace(/\r$/, '')).filter((l) => l.length > 3)
-      .map((l) => safeCopyRel(l.slice(3).replace(/^.* -> /, '').replace(/^"|"$/g, '')) ?? '');
+    const unsaved = (await statusZ((cwd, args) => this.git(cwd, args), leadFolder, ['--untracked-files=all'])).map((e) => e.path);
     const clash = preview.filter((f) => unsaved.some((u) => u === f || (u.endsWith('/') && f.startsWith(u))));
     if (clash.length > 0) return no('dirty', B.dirty(clash), clash);
     await this.commitUnsaved(copy.path);
     const base = (await this.git(leadFolder, ['merge-base', copy.branch, 'HEAD'])).trim();
     const files = await this.changedFiles(copy.path, base, copy.branch);
+    const over = await this.unheld(leadFolder, files);
+    if (over.length > 0) return no('dirty', B.dirty(over), over);
     const conflicts: string[] = [];
     const plans: { path: string; op: 'copy' | 'delete' | 'merge'; body?: string }[] = [];
     for (const f of files) {
       const rel = safeCopyRel(f.path);
-      if (!rel) continue;
+      if (rel !== f.path) return no('failed', B.badName(f.path), [f.path]);
       const touched = await this.leadTouched(leadFolder, base, rel);
       if (!touched) { plans.push({ path: rel, op: f.status === 'deleted' ? 'delete' : 'copy' }); continue; }
       if (f.status === 'deleted') { conflicts.push(rel); continue; }
@@ -449,23 +470,47 @@ export class WorktreeService {
       else plans.push({ path: rel, op: 'merge', body });
     }
     if (conflicts.length > 0) return no('conflict', B.conflict(conflicts), conflicts);
+    // All or nothing: every source is looked at before the first write.
     for (const p of plans) {
-      if (p.op !== 'delete') continue;
-      const abs = inside(leadFolder, p.path);
-      if (abs) { try { rmSync(abs, { force: true }); } catch { /* already gone */ } }
+      if (p.op !== 'copy') continue;
+      let found = false;
+      try { const st = lstatSync(join(copy.path, p.path)); found = st.isFile() || st.isSymbolicLink(); } catch { /* not there */ }
+      if (!found) return no('failed', B.badName(p.path), [p.path]);
     }
-    for (const p of plans) {
-      if (p.op === 'delete') continue;
-      const abs = inside(leadFolder, p.path);
-      if (!abs) continue;
-      if (p.op === 'merge') { mkdirSync(dirname(abs), { recursive: true }); writeFileSync(abs, p.body ?? ''); }
-      else cloneFile(join(copy.path, p.path), abs);
+    try {
+      for (const p of plans) {
+        if (p.op !== 'delete') continue;
+        const abs = inside(leadFolder, p.path);
+        if (abs) rmSync(abs, { force: true });
+      }
+      for (const p of plans) {
+        if (p.op === 'delete') continue;
+        const abs = inside(leadFolder, p.path);
+        if (!abs) continue;
+        if (p.op === 'merge') { mkdirSync(dirname(abs), { recursive: true }); writeFileSync(abs, p.body ?? ''); continue; }
+        const from = join(copy.path, p.path);
+        if (!lstatSync(from).isSymbolicLink()) { cloneFile(from, abs); continue; }
+        mkdirSync(dirname(abs), { recursive: true });
+        rmSync(abs, { force: true });
+        symlinkSync(readlinkSync(from), abs);
+      }
+    } catch (e) {
+      this.cache.clear();
+      return no('failed', `${B.partly} ${(e as Error).message}`);
     }
     this.cache.clear();
     let copyRemoved = false;
     try { await this.remove(workerSessionId); copyRemoved = true; } catch (e) { this.d.log('bring in: could not remove the worker copy', e); }
     const paths = files.map((f) => f.path);
     return { ok: true, branch: copy.branch, files: paths, alreadyIn: paths.length === 0, copyRemoved, uncommitted: true, message: B.appliedUnsaved(paths.length, copy.branch) };
+  }
+
+  /** ticket 1968: added files that would land on a file of the lead that git does not hold (ignored or untracked). */
+  private async unheld(lead: string, files: readonly OrchWorkFile[]): Promise<string[]> {
+    const there = files.filter((f) => f.status === 'added' && existsSync(join(lead, f.path))).map((f) => f.path);
+    if (there.length === 0) return [];
+    const held = new Set((await this.git(lead, ['ls-files', '-z', '--', ...there.map((p) => `:(literal)${p}`)])).split('\0'));
+    return there.filter((p) => !held.has(p));
   }
 
   /** True when the lead has committed a change to this path since `base`. A throw (the path differs, or git failed) counts as changed. */
@@ -520,27 +565,26 @@ export class WorktreeService {
   }
 
   private async changedFiles(cwd: string, base: string, branch: string): Promise<OrchWorkFile[]> {
-    const out = await this.git(cwd, ['diff', '--name-status', '--no-renames', `${base}..${branch}`]).catch(() => '');
+    // ticket 1968: `-z`, so a name with accents or spaces arrives as it is on disk. A failure is a failure, never "no files".
+    const out = (await this.git(cwd, ['diff', '--name-status', '--no-renames', '-z', `${base}..${branch}`])).split('\0');
     const kind: Record<string, OrchWorkFile['status']> = { A: 'added', M: 'modified', D: 'deleted', T: 'modified' };
-    return out.split('\n').map((l) => l.replace(/\r$/, '')).filter(Boolean).flatMap((l) => {
-      const [st, ...rest] = l.split('\t');
-      const path = rest.join('\t');
-      return st && path && kind[st[0]!] ? [{ path, status: kind[st[0]!]! }] : [];
-    });
+    const files: OrchWorkFile[] = [];
+    for (let i = 0; i + 1 < out.length; i += 2) {
+      const status = kind[out[i]![0] ?? ''];
+      if (status && out[i + 1]) files.push({ path: out[i + 1]!, status });
+    }
+    return files;
   }
 
   /** Unmerged files in this chat's copy, and the prompt that fills the message box. Empty when there is no conflict. */
   async conflicts(sessionId: string): Promise<{ files: { path: string; markers: number }[]; prompt: string }> {
     const copy = this.copyOf(sessionId);
     if (!copy) return { files: [], prompt: '' };
-    let status = '';
-    try { status = await this.git(copy.path, ['status', '--porcelain']); } catch { return { files: [], prompt: '' }; }
+    const status = await statusZ((cwd, args) => this.git(cwd, args), copy.path).catch(() => []);
     const files: { path: string; markers: number }[] = [];
-    for (const raw of status.split('\n')) {
-      const line = raw.replace(/\r$/, '');
-      // Porcelain v1: two columns, one space. A content conflict is `UU`. `AA`/`DD` and a single `U` are unmerged too.
-      if (!/^([AUD]U|U[AUD ]|AA|DD) /.test(line)) continue;
-      const rel = line.slice(3).replace(/^"|"$/g, '').replace(/\\"/g, '"');
+    for (const { xy, path: rel } of status) {
+      // Porcelain v1: two columns. A content conflict is `UU`. `AA`/`DD` and a single `U` are unmerged too.
+      if (!/^([AUD]U|U[AUD ]|AA|DD)$/.test(xy)) continue;
       if (rel === '' || rel.includes('..') || rel.startsWith('/') || rel.split('/').includes('.git')) continue;
       files.push({ path: rel, markers: this.markerCount(join(copy.path, rel)) });
       if (files.length >= W.maxConflictFiles) break;
@@ -712,6 +756,7 @@ export class WorktreeService {
     const row = this.undos.get(undoId);
     if (!row || this.d.now() - row.at > W.undoMs) return { restored: false };
     await this.git(row.repo, ['worktree', 'add', row.path, row.branch]);
+    this.putBackKept(row.path);
     if (row.lane) this.d.db.prepare("UPDATE compare_lanes SET state = 'active', worktree = ? WHERE session_id = ?").run(row.path, row.sessionId);
     else this.d.db.prepare('UPDATE chat_copies SET removed_at = NULL WHERE session_id = ?').run(row.sessionId);
     this.undos.delete(undoId);
@@ -832,7 +877,7 @@ export class WorktreeService {
   }
 
   private async facts(cwd: string, branch: string): Promise<Pick<CopyPreview, 'dirtyLines' | 'unpushed' | 'unpushedNote'>> {
-    const dirtyLines = (await this.git(cwd, ['status', '--porcelain'])).split('\n').map((l) => l.trimEnd()).filter((l) => l !== '');
+    const dirtyLines = (await statusZ((dir, args) => this.git(dir, args), cwd)).map((e) => `${e.xy} ${e.path}`);
     let unpushed: string[] = [];
     let unpushedNote = '';
     try {

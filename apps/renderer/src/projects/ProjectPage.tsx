@@ -1,11 +1,12 @@
 import { keysFor, PROJECTS_PAGE, RENDERER } from '#config';
 import { ArrowLeft, ArrowUp, BookOpen, GitBranch, Paperclip } from 'lucide-react';
-import { useMemo } from 'react';
+import { useMemo, useRef } from 'react';
 import { worstRisk, glyphOfRisk } from '../chat/risk';
 import { formatAge } from '../lib/format';
 import { useNow } from '../lib/useNow';
 import { PlaceIcon, SandboxBadge } from '../shell/PlaceIcon';
 import { ChatMark } from '../sidebar/marks';
+import { useSidebarHold, useStableOrder } from '../sidebar/stableOrder';
 import { glyphFor } from '../sidebar/status';
 import { useActions, useIdx } from '../store/context';
 import { useWaitingChats } from '../store/useWaiting';
@@ -36,7 +37,12 @@ export function ProjectPage({ projectId, onBack, onAllChats }: { projectId: stri
   const chatAgents = useIdx((s) => s.chatAgents);
   const hideRev = useTryHideRev();
   const chats = useMemo(() => projectChats({ sessions, pendingArchive }, projectId), [sessions, pendingArchive, projectId, hideRev]);
-  const shown = chats.slice(0, P.chatsMax);
+  // No row changes place while the pointer or the keyboard is in the list, as in the sidebar.
+  const listRef = useRef<HTMLElement>(null);
+  const held = useSidebarHold(listRef);
+  const order = useStableOrder(chats.map((c) => c.id), projectId, { holding: held, newOnTop: true });
+  const byId = new Map(chats.map((c) => [c.id, c]));
+  const shown = order.flatMap((id) => byId.get(id) ?? []).slice(0, P.chatsMax);
   if (!project) return null;
   const name = projectLabel(project);
   const branch = card && card.computedAt !== null && card.git ? card.branch : null;
@@ -70,7 +76,7 @@ export function ProjectPage({ projectId, onBack, onAllChats }: { projectId: stri
         </span>
       </div>
 
-      <section aria-label={P.chats} data-project-chats className="flex min-w-0 flex-col gap-2">
+      <section ref={listRef} aria-label={P.chats} data-project-chats className="flex min-w-0 flex-col gap-2">
         <div className="flex items-center gap-2">
           <h3 className="mr-auto flex items-baseline gap-2 card-title text-foreground">{P.chats}{chats.length > 0 ? <span className="font-normal tabular-nums text-muted-foreground">{chats.length}</span> : null}</h3>
           <Button size="sm" variant="quiet" data-testid="project-memory" onClick={() => actions.openMemory('project', projectId)} className="-mr-2 text-muted-foreground"><BookOpen aria-hidden />{PROJECTS_PAGE.detailRules}</Button>

@@ -192,8 +192,12 @@ export class SnapshotService {
     });
   }
 
-  /** ticket 1918: files changed while this chat was not running, since `messageId`'s turn (between its turns, and after the last one). */
-  async changedBetweenTurns(owner: TurnOwner, messageId: string): Promise<Set<string>> {
+  /**
+   * ticket 1918: files changed while this chat was not running, since `messageId`'s turn (between its turns, and after the last one).
+   * ticket 1968: a gap that cannot be checked counts as changed. A late start snapshot is still compared, and a turn with none counts
+   * every file its own edit tools (`mine`) did not report.
+   */
+  async changedBetweenTurns(owner: TurnOwner, messageId: string, mine: (promptId: string) => ReadonlySet<string> = () => new Set()): Promise<Set<string>> {
     const out = new Set<string>();
     if (!this.active(owner.projectId)) return out;
     const all = this.turnsOf(owner);
@@ -203,7 +207,11 @@ export class SnapshotService {
     const add = async (a: string, b: string): Promise<void> => { for (const c of await this.store.changes(owner.projectId, a, b)) out.add(c.path); };
     for (const t of all.slice(from)) {
       const rec = this.store.turn(owner.projectId, owner.sessionId, t.messageId);
-      if (end && rec.turn?.startValid && rec.turn.start) await add(end, rec.turn.start);
+      if (end && rec.turn?.start) await add(end, rec.turn.start);
+      else if (end && rec.end) {
+        const own = mine(t.messageId);
+        for (const c of await this.store.changes(owner.projectId, end, rec.end.end)) if (!own.has(c.path)) out.add(c.path);
+      }
       end = rec.end?.end ?? null;
     }
     if (end) {

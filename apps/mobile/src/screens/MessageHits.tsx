@@ -61,7 +61,8 @@ export function MessageHits({ conn, query, named = false }: { conn?: Connection 
         const label = h.past ? W.hitKind.past : h.source === 'memory' ? W.hitKind.memory : h.source === 'output' ? W.hitKind.output : chat?.archived ? W.hitKind.archived : null;
         const prefix = [h.close ? SEARCH.copy.closeMatch : null, label].filter(Boolean).map((w) => `${w} \u00b7 `).join('');
         // Only a line of a chat has a place to open at.
-        const at = h.source && h.source !== 'chat' ? {} : { at: { id: h.messageId, ts: h.ts } };
+        // A hit on the chat's summary row is no message, so it has no place either.
+        const at = (h.source && h.source !== 'chat') || h.messageId.startsWith('smart:') ? {} : { at: { id: h.messageId, ts: h.ts } };
         return <Row key={`${h.sessionId}:${h.messageId}`} {...(h.past ? {} : { onPress: () => go({ name: 'chat', id: h.sessionId, ...at }) })} testID={`hit-${h.sessionId}`} {...(chat ? { kind: chat.kind } : {})} title={chat?.title || h.title || GLOSSARY.newChat} age={ago(h.ts)} detail={`${prefix}${h.snippet}`} detailMark={q} detailLines={SNIPPET_LINES} />;
       })}
       {note ? <T style={[TYPE.meta, st.note, { color: c['ink-3'] }]} testID="message-hits-note">{note}</T> : null}
