@@ -247,7 +247,7 @@ describe('IDX-1196 approval edges', () => {
     const EV = EMAIL.events;
     const MIN = 60_000;
     const mailer = new EventMailer({
-      now: () => now, log: (m) => logs.push(m), mail: n, focused: () => false, version: '0.1.75',
+      now: () => now, log: (m) => logs.push(m), mail: n, atMac: () => false, attention: () => null, version: '0.1.75',
       settings: { get: () => ({ bypassNoticeEmail: 'me@example.com' }) as HostSettings },
       releaseSeen: { get: () => '', set: () => {} },
       accountOf: () => 'Claude Max',

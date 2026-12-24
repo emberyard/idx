@@ -26,6 +26,6 @@ describe('mode scale (ticket 1171)', () => {
     expect(MODE_RISK.cautionTag).toBe('Approves on its own');
     expect(MODE_RISK.caution).toEqual(['auto']);
     for (const id of PHONE_REMOTE.modes) expect(permissionModeInfo(id).label.length).toBeGreaterThan(0);
-    expect([...MODE_MENU.primary, ...MODE_MENU.extra].sort()).toEqual(PERMISSION_MODES.map((m) => m.id).sort());
+    expect([...MODE_MENU.primary, ...MODE_MENU.second, ...MODE_MENU.extra].sort()).toEqual(PERMISSION_MODES.map((m) => m.id).sort());
   });
 });

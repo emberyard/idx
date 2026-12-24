@@ -59,7 +59,7 @@ describe('claude driver config', () => {
     const c = await import('../src/config.js');
     expect(c.CLAUDE_TERMINAL_ONLY_COMMANDS).toEqual([
       'login', 'logout', 'plugin', 'hooks', 'memory', 'voice', 'vim', 'theme', 'statusline', 'terminal-setup', 'ide',
-      'btw', 'add-dir', 'release-notes', 'bug', 'help', 'upgrade', 'privacy-settings', 'install-github-app',
+      'add-dir', 'release-notes', 'bug', 'help', 'upgrade', 'privacy-settings', 'install-github-app',
     ]);
     expect(c.CLAUDE_TERMINAL_ONLY_COMMANDS.some((n) => n.startsWith('/'))).toBe(false);
     expect(c.CLAUDE_PAUSE_GRACE_MS).toBe(5000);

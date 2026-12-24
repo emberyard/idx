@@ -311,7 +311,7 @@ describe('IDX-1196 git edges', () => {
     writeCommits(JSON.stringify([second.sha, first.sha]));
     expect(h.store.get('s1')?.commits).toEqual([second.sha, first.sha]);
     await expect(h.svc.undoCommit('s1', second.sha)).rejects.toThrow(/Only the last commit made from this chat/);
-    await expect(h.svc.undoCommit('s1', first.sha)).rejects.toThrow(/no longer that commit/);
+    await expect(h.svc.undoCommit('s1', first.sha)).rejects.toThrow(/There are newer commits/);
     expect(head(h)).toBe(second.sha);
     expect(count()).toBe('3');
     expect(h.store.get('s1')?.commits).toEqual([second.sha, first.sha]);
@@ -323,7 +323,7 @@ describe('IDX-1196 git edges', () => {
     expect(readFileSync(join(h.repo, 'b.txt'), 'utf8')).toBe('b\n');
     expect(h.git(['status', '--porcelain=v1', '-z'])).toContain('b.txt');
     expect(h.store.get('s1')?.commits).toEqual([second.sha]);
-    await expect(h.svc.undoCommit('s1', second.sha)).rejects.toThrow(/no longer that commit/);
+    await expect(h.svc.undoCommit('s1', second.sha)).rejects.toThrow(/There are newer commits/);
     expect(head(h)).toBe(first.sha);
     expect(count()).toBe('2');
 
@@ -337,7 +337,7 @@ describe('IDX-1196 git edges', () => {
     const prefix = second.sha.slice(0, 10);
     writeCommits(JSON.stringify([prefix]));
     expect(h.store.get('s1')?.commits).toEqual([prefix]);
-    await expect(h.svc.undoCommit('s1', prefix)).rejects.toThrow(/no longer that commit/);
+    await expect(h.svc.undoCommit('s1', prefix)).rejects.toThrow(/There are newer commits/);
     await expect(h.svc.undoCommit('s1', second.sha)).rejects.toThrow(/Only the last commit made from this chat/);
     expect(head(h)).toBe(first.sha);
     expect(count()).toBe('2');

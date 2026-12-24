@@ -59,7 +59,7 @@ describe('IDX-398 detached shell jobs', () => {
     r.jobs.tick();
     expect(r.task('detached-tu1-0')).toMatchObject({ status: 'completed', exitUnknown: true, endedAt: 15_000 });
     const notice = r.stored.get('job-ended:job:tu1:0')?.parts[0];
-    expect(notice).toMatchObject({ type: 'notice', kind: 'task_done', title: 'Background job ended: python3 pull2.py', tone: 'info' });
+    expect(notice).toMatchObject({ type: 'notice', kind: 'task_done', title: 'Background task ended: python3 pull2.py', tone: 'info' });
     expect(r.ended).toEqual([{ sessionId: 's1', taskId: 'detached-tu1-0', outcome: 'ended' }]);
   });
 
