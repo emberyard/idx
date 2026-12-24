@@ -191,7 +191,7 @@ export const TIME_LEDGER = {
     releaseDownload: (t: string) => `download ${t}`,
     releaseRestart: (t: string) => `restart ${t}`,
     coverageTitle: 'Share of the day measured',
-    coverageBlurb: `Hours ${PRODUCT_NAME} could measure. The rest it was closed, asleep or locked.`,
+    coverageBlurb: 'Hours the app could measure. The rest it was closed, asleep or locked.',
     coverageNone: 'Nothing recorded yet.',
     coverageDay: (measured: string, total: string) => `${measured} of ${total}`,
   },
