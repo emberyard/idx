@@ -1,13 +1,14 @@
 import { SHORTCUT_LEARNING, SHORTCUT_SCOPE_LABELS, SHORTCUTS, type ShortcutScope, shortcutInfo, type ShortcutId, INTERRUPT } from '#config';
 import { Search } from 'lucide-react';
 import { useId, useState } from 'react';
-import { muteShortcut } from '../../keys/hints';
+import { muteShortcut, resetShortcutHints } from '../../keys/hints';
 import { useLearn } from '../../keys/learnStore';
 import { loadVimSettings, saveVimSettings, useVimSettings } from '../../composer/vimSettings';
 import { useClient } from '../../store/context';
+import { usePrefs } from '../../theme/prefs';
 import { formatShortcut } from '../../lib/format';
 import { Button, Input, toast } from '../../ui';
-import { AdvancedFold, KeysRow, Section, Sections, SettingRow, SwitchRow } from '../row';
+import { type Choice, ActionRow, AdvancedFold, KeysRow, Section, Sections, SegmentedRow, SettingRow, SwitchRow } from '../row';
 import { useEffect } from 'react';
 import { QuickEntrySection } from '../QuickEntryRow';
 import { ownModel } from './models';
@@ -15,6 +16,7 @@ import { ownModel } from './models';
 const C = SHORTCUT_LEARNING.copy;
 /** ticket 1327: the one row that stands for the shortcut list until it is opened. */
 const SHORTCUT_LIST_ROW = { label: 'Keyboard shortcuts', help: (n: number) => `${n} shortcuts, grouped by where each one works.`, show: 'Show all', hide: 'Hide' } as const;
+const MODES: readonly Choice<'normal' | 'relentless'>[] = SHORTCUT_LEARNING.hints.modeIds.map((id) => ({ value: id as 'normal' | 'relentless', label: C.modeLabels[id] }));
 
 /** ticket 359: vim keys in the message box. Off until turned on, because it changes what typing does. Kept by the composer's own store so the box changes at once. */
 function VimRow() {
@@ -28,28 +30,25 @@ function VimRow() {
   return <SwitchRow k="composerVim" model={ownModel<boolean>({ value: on, default: false, ready: loaded, set: save, label: 'Vim keys in the message box' })} />;
 }
 
-/** ticket 498: shortcuts the person asked not to be reminded about, each with a way back. Nothing while there are none. */
-function MutedSection() {
+/** ticket 498: shortcuts the person asked not to be reminded about, each with a way back. */
+function MutedRow() {
   const mutedMap = useLearn((l) => l.state.muted);
   const muted = Object.keys(mutedMap) as ShortcutId[];
-  if (muted.length === 0) return null;
   return (
-    <Section name="Hints">
-      <SettingRow k="mutedShortcuts"
-        below={(
-          // ticket 1259: each muted hint is a full 40 px line with a hairline, its way back a quiet text button (three stacked buttons read as cramped).
-          <ul data-testid="muted-hints" className="-mx-4 -mb-2 flex flex-col border-t border-border">
-            {muted.map((id) => (
-              <li key={id} className="flex min-h-10 items-center justify-between gap-3 border-b border-border px-4 type-ui last:border-b-0">
-                <span className="min-w-0 truncate text-foreground">{shortcutInfo(id).label}</span>
-                <Button size="sm" variant="quiet" onClick={() => muteShortcut(id, false)}>{C.unmute}</Button>
-              </li>
-            ))}
-          </ul>
-        )}>
-        <span data-setting-key="action:unmuteHint" className="type-meta text-muted-foreground">{`${muted.length} muted`}</span>
-      </SettingRow>
-    </Section>
+    <SettingRow k="mutedShortcuts"
+      below={muted.length === 0 ? null : (
+        // ticket 1259: each muted hint is a full 40 px line with a hairline, its way back a quiet text button (three stacked buttons read as cramped).
+        <ul data-testid="muted-hints" className="-mx-4 -mb-2 flex flex-col border-t border-border">
+          {muted.map((id) => (
+            <li key={id} className="flex min-h-10 items-center justify-between gap-3 border-b border-border px-4 type-ui last:border-b-0">
+              <span className="min-w-0 truncate text-foreground">{shortcutInfo(id).label}</span>
+              <Button size="sm" variant="quiet" onClick={() => muteShortcut(id, false)}>{C.unmute}</Button>
+            </li>
+          ))}
+        </ul>
+      )}>
+      <span data-setting-key="action:unmuteHint" {...(muted.length === 0 ? { 'data-testid': 'muted-none' } : {})} className="type-meta text-muted-foreground">{muted.length === 0 ? C.mutedNone : `${muted.length} muted`}</span>
+    </SettingRow>
   );
 }
 
@@ -100,6 +99,7 @@ function ShortcutsFold() {
  * The Shortcuts section is the read-only list, grouped by where each key works, with a filter box.
  */
 export function Keyboard() {
+  const hintsOn = usePrefs((s) => s.showShortcutHints);
   return (
     <Sections>
       <Section name="Hints" heading={false}>
@@ -112,7 +112,11 @@ export function Keyboard() {
           <SwitchRow k="stopWithSingleEsc" more={INTERRUPT.setting.description} />
           <VimRow />
         </Section>
-        <MutedSection />
+        <Section name="Hints">
+          <SegmentedRow<'normal' | 'relentless'> k="shortcutHintMode" options={MODES} disabled={!hintsOn} more={C.modeDescription} />
+          <ActionRow k="action:resetShortcutHints" action={C.resetHints} onClick={resetShortcutHints} more={C.resetHintsDescription} />
+          <MutedRow />
+        </Section>
       </AdvancedFold>
     </Sections>
   );

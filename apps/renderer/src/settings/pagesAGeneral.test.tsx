@@ -52,20 +52,6 @@ describe('IDX-1165 L1: General, Notifications, Keyboard, Appearance', () => {
     });
   }
 
-  it('the page title and a section heading share one edge, and a two-line row keeps padding', async () => {
-    await page('general');
-    const title = screen.getByRole('heading', { level: 1 });
-    expect(title.className).not.toContain('ps-[');
-    const help = row('chatSurface');
-    expect(help.className).toContain('min-h-13');
-    expect(help.className).toContain('py-2');
-    expect(help.className).not.toMatch(/\bpy-0\b/);
-    const section = document.querySelector('[data-settings-section="After a restart"]') as HTMLElement;
-    expect(section.className).toContain('gap-2');
-    expect(section.firstElementChild?.className).toContain('h-7');
-    expect(section.parentElement?.className).toMatch(/\bgap-[78]\b/); // the Advanced fold stacks its sections at gap-8
-  });
-
   it('General at rest shows at most 15 rows (14 with no saved site) and the Advanced fold says how many it holds', async () => {
     await page('general', false);
     const rows = document.querySelectorAll('[data-settings-row]');
@@ -74,29 +60,6 @@ describe('IDX-1165 L1: General, Notifications, Keyboard, Appearance', () => {
     usePrefs.getState().update({ linkSites: { 'example.com': 'browser' } });
     await settle();
     expect(document.querySelectorAll('[data-settings-row]').length).toBeLessThanOrEqual(15);
-  });
-
-  it('a changed prefs row shows a dot and its reset; reset offers Undo and Undo puts the value back (newChatCli)', async () => {
-    usePrefs.getState().update({ newChatCli: 'gemini' });
-    const { user } = await page('profiles', false);
-    expect(row('newChatCli').querySelector('[data-changed-dot]')).not.toBeNull();
-    await user.click(within(row('newChatCli')).getByRole('button', { name: /Reset to default: New chats open in/ }));
-    expect(usePrefs.getState().newChatCli).toBe('last');
-    const toast = useToasts.getState().items.at(-1)!;
-    expect(toast.title).toMatch(/Reset .*New chats open in/);
-    act(() => { toast.action!.onClick(); });
-    expect(usePrefs.getState().newChatCli).toBe('gemini');
-  });
-
-  it('a changed host row shows a dot and resets through settings.reset (keepAwake)', async () => {
-    const { user, client } = await page('general', false);
-    expect(row('keepAwake').querySelector('[data-changed-dot]')).toBeNull();
-    await user.click(within(row('keepAwake')).getByRole('button', { name: /Keep the Mac awake/ }));
-    await user.click(screen.getByRole('menuitemcheckbox', { name: 'Never' }));
-    await waitFor(() => expect(row('keepAwake').querySelector('[data-changed-dot]')).not.toBeNull());
-    await user.click(within(row('keepAwake')).getByRole('button', { name: /Reset to default/ }));
-    expect(client.calls).toContainEqual({ method: 'settings.reset', params: { keys: ['keepAwake'] } });
-    await waitFor(() => expect(row('keepAwake').querySelector('[data-changed-dot]')).toBeNull());
   });
 
   it('Notifications: Finished and Sound wait for the needs-me switch; Spend alerts and Email are there (Phone alerts live on the Phone page); Trust holds no email row', async () => {

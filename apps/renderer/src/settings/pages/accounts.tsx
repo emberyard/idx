@@ -116,7 +116,7 @@ function Body({ tick, onChanged }: { tick: number; onChanged(): void }) {
   const usage = (k: string) => <SwitchRow key={k} k={k} label="Read plan usage" />;
   const path = (c: AnyCliPath) => <CliPathLine key="path" cli={c} />;
   const main = [
-    { id: 'claude', gone: gone(claude), node: <CliCard id="claude" title="Claude" brand="claude" cli={claude} forget="claude" rows={ver('claude')} more={<>{path(claude)}<PhoneAccessDefault /></>} moreKeys={['claudePath', 'phoneAccessDefault']}><AccountList provider="claude" /></CliCard> },
+    { id: 'claude', gone: gone(claude), node: <CliCard id="claude" title="Claude" brand="claude" cli={claude} forget="claude" rows={ver('claude')} more={<>{path(claude)}<PhoneAccessDefault /><SwitchRow k="showLocalModels" /></>} moreKeys={['claudePath', 'phoneAccessDefault', 'showLocalModels']}><AccountList provider="claude" /></CliCard> },
     { id: 'codex', gone: notHere('codex'), node: <CliCard id="codex" title="Codex" brand="codex" rows={ver('codex')} foot={homeFoot('codex-home')}><AccountList provider="codex" /></CliCard> },
     { id: 'gemini', gone: gone(gemini), node: <CliCard id="gemini" title="Gemini" brand="gemini" cli={gemini} forget="gemini" rows={ver('gemini')} more={path(gemini)} moreKeys={['geminiPath']}><AccountList provider="gemini" /></CliCard> },
     { id: 'grok', gone: gone(grok), node: <CliCard id="grok" title="Grok" brand="grok" cli={grok} forget="grok" rows={ver('grok')} foot={homeFoot('grok-home')} more={<>{path(grok)}{usage('readGrokUsage')}<GrokClaudeSetupRow /></>} moreKeys={['grokPath', 'readGrokUsage', 'grokUseClaudeSetup']}><AccountList provider="grok" /></CliCard> },

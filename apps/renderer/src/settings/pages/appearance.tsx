@@ -1,8 +1,10 @@
-import { CHAT_LIST, CHAT_WIDTH, CHAT_WIDTH_IDS, DETAIL_LEVEL, DETAIL_LEVEL_IDS, DISPLAY, DISPLAY_SIZE_IDS, keysFor, type DisplaySizeId } from '#config';
+import { CHAT_LIST, CHAT_WIDTH, CHAT_WIDTH_IDS, CLI_MARK, DETAIL_LEVEL, DETAIL_LEVEL_IDS, DISPLAY, DISPLAY_SIZE_IDS, keysFor, type AgentChoice, type DisplaySizeId } from '#config';
 import { preload } from '../../host/preload';
+import { CliMark } from '../../ui/CliMark';
 import { formatShortcut } from '../../lib/format';
 import { usePrefs } from '../../theme/prefs';
-import { type Choice, ActionRow, AdvancedFold, NULL_IS_ON, OpenListRow, Section, Sections, SegmentedRow, SelectRow, SwitchRow } from '../row';
+import { Segmented } from '../../ui';
+import { type Choice, ActionRow, AdvancedFold, NULL_IS_ON, OpenListRow, Section, Sections, SegmentedRow, SelectRow, SettingRow, SwitchRow, useHomeValue } from '../row';
 
 /**
  * Appearance: theme, size, width, detail and what chat rows show; the keyboard shortcuts page is drawn under it.
@@ -18,6 +20,7 @@ const ORDERS: readonly Choice<'recent' | 'created'>[] = CHAT_LIST.settingsSorts.
 const ROW_SHOWS = { label: 'What chat rows show', help: 'The line under a chat, its model, age, mode, agent mark and empty-chat offer.' } as const;
 const ROW_KEYS = ['rowLine', 'showRowModel', 'sidebarItems.rowAge', 'sidebarItems.cliMark', 'sidebarItems.emptyChats'] as const;
 
+const MARK_COLOUR = { read: (raw: unknown) => (raw === false ? 'mono' : 'colour') as 'mono' | 'colour', write: (v: 'mono' | 'colour') => (v === 'mono' ? false : null), default: 'colour' as const };
 const ORDER = { read: (raw: unknown) => (raw === 'created' ? 'created' : CHAT_LIST.defaultSort) as 'recent' | 'created', write: (v: 'recent' | 'created') => (v === CHAT_LIST.defaultSort ? null : v), default: CHAT_LIST.defaultSort as 'recent' | 'created' };
 
 /** The size this window chose for itself (⌘+ / ⌘−), said under Display size with the way back. */
@@ -30,6 +33,20 @@ function WindowSize() {
   const keys = `${formatShortcut(keysFor('view.zoomIn'))} / ${formatShortcut(keysFor('view.zoomOut'))}`;
   const clearOwn = () => { const rest = { ...byWindow }; delete rest[windowId]; update({ displaySizeByWindow: rest }); };
   return <ActionRow k="displaySizeByWindow" help={DISPLAY.copy.windowOwn(DISPLAY.labels[own], keys)} action={DISPLAY.copy.useEverywhere} onClick={clearOwn} />;
+}
+
+/** Which CLI marks look like, beside the choice (colour only where it reaches 3:1; the words always name the CLI). */
+function CliMarkColour() {
+  const m = useHomeValue<'mono' | 'colour'>('cliMarkColour', MARK_COLOUR);
+  const C = CLI_MARK.copy;
+  return (
+    <SettingRow k="cliMarkColour" changed={m.changed} defaultLabel={C.colour} onReset={() => m.reset()}>
+      <span data-cli-mark-preview className="flex items-center gap-2.5">
+        {(Object.keys(CLI_MARK.marks) as AgentChoice[]).map((a) => <CliMark key={a} agent={a} always surface="panel" className="[&>svg]:size-4" />)}
+      </span>
+      <Segmented label={C.section} value={m.value} onValueChange={(v) => m.set(v)} options={[{ value: 'mono', label: C.mono }, { value: 'colour', label: C.colour }]} />
+    </SettingRow>
+  );
 }
 
 export function Appearance() {
@@ -50,7 +67,16 @@ export function Appearance() {
       </Section>
       <AdvancedFold>
         <Section name="Size"><WindowSize /></Section>
-        <Section name="Chat list"><SegmentedRow<'recent' | 'created'> k="chatOrder" enc={ORDER} options={ORDERS} /></Section>
+        <Section name="Agent marks"><CliMarkColour /></Section>
+        <Section name="Chat">
+          <SwitchRow k="chatHeaderLabels" enc={NULL_IS_ON} />
+          <SegmentedRow<'recent' | 'created'> k="chatOrder" enc={ORDER} options={ORDERS} />
+          <SwitchRow k="chatColumns" />
+        </Section>
+        <Section name="Replies">
+          <SwitchRow k="openBackgroundReplies" />
+          <SwitchRow k="showLongAnswersInFull" />
+        </Section>
       </AdvancedFold>
     </Sections>
   );

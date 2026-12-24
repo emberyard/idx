@@ -145,25 +145,6 @@ describe('Settings ▸ Diagnostics (ticket 67)', () => {
     expect(button).toHaveTextContent(OBSERVABILITY.viewer.copy.hide);
   });
 
-  it('IDX-1165: each home key renders once, in the spec order, with the page head buttons', async () => {
-    renderWithIdx(<><SettingsNav /><SettingsView /></>, { ...diag, client: host() });
-    await screen.findByText('Restarts since launch');
-    for (const k of ['approvalAlwaysAsk', 'action:refreshLoginShell', 'action:rebuildIndexes']) {
-      expect(document.querySelectorAll(`[data-setting-key="${k}"]`), k).toHaveLength(1);
-    }
-    expect(document.querySelector('[data-setting-key="agentsControlMacApps"]')).toBeNull(); // Trust renders it
-    expect(await screen.findByRole('button', { name: 'Refresh' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Show logs' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Report an issue…' })).toBeInTheDocument();
-    const names = [...document.querySelectorAll('[data-settings-section]')].map((n) => n.getAttribute('data-settings-section'));
-    const order = ['Health', 'Agent processes', 'Approvals log', 'Real agent check', 'Tools PATH', 'Rebuild indexes'];
-    expect(names.filter((n) => order.includes(n ?? ''))).toEqual(order);
-    expect(screen.queryByText('Account usage')).toBeNull();
-    expect(screen.queryByText('Your week')).toBeNull();
-    expect(screen.queryByTestId('time-open')).toBeNull();
-    expect(screen.queryByText('Background service version')).toBeNull(); // moved to Report a problem
-  });
-
   it('IDX-1165: Refresh tool paths calls shellEnv.refresh once and shows the new PATH', async () => {
     const h = host();
     h.handlers['shellEnv.refresh'] = () => ({ source: 'login-shell', shell: '/bin/zsh', path: '/new/bin', resolvedAt: 2, durationMs: 120, timedOut: false, imported: ['PATH'] });

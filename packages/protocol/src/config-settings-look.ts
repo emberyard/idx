@@ -34,7 +34,7 @@ export const SETTINGS_LOOK = {
     reportButton: 'Report an issue\u2026',
     versionsFold: 'Versions',
     errorsFold: 'Recent errors',
-    reportHelp: 'Builds a report on this Mac. You see it before anything is saved; nothing is uploaded.',
+    reportHelp: 'Builds a report on this Mac. You see it first; nothing is uploaded.',
     reportLoading: 'Loading\u2026',
     reportNotLoaded: 'Not loaded.',
     show: 'Show',
