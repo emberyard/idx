@@ -373,7 +373,9 @@ export class PrService {
   /** The head commit is not the one last read: someone pushed (the agent's own `git push` included). */
   private moved(json: string | null, sha: string): boolean {
     if (sha === '') return false;
-    try { return (JSON.parse(json ?? '{}') as { sha?: unknown }).sha !== sha; } catch { return true; }
+    if (json === null) return true;
+    // A row stored before the commit was kept: unknown is not a push, or every old chat would ask for the person once after the update.
+    try { const was = (JSON.parse(json) as { sha?: unknown }).sha; return was !== undefined && was !== sha; } catch { return true; }
   }
 
   /** Start (or restart) watching a PR. Only PRs of chats that IDX opened or found; at most `maxPolled` at once (the one pushed longest ago is dropped first). */
