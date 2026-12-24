@@ -13,15 +13,15 @@ import { useWorkingRows } from '../work/useWorkingRows';
 
 const G = WORK_COLUMN.copy;
 
-/** ticket 1908: under an empty box, one line per group of the work column (its words, its rules): how many, and the chat that comes first. */
+/** ticket 1908: under an empty box, one line per group of the work column (its words, its rules): the chat that comes first, and how many (ticket 1950: not for Needs you). */
 export function WorkLines({ onOpen, onLeave }: { onOpen: (chat: { projectId: string; sessionId: string }) => void; onLeave: () => void }) {
   const needs = useNeedsYouList();
   const review = useReviewRows();
   const working = useWorkingRows();
   const first = needs[0];
   const reason = first ? waitReason(first.waiting.cause, first.waiting.requests) : null;
-  const lines: { id: string; label: string; count: number; session: Session; mark: React.ReactNode }[] = [
-    ...(first && reason ? [{ id: 'needs', label: G.needs, count: needs.length, session: first.session, mark: <RowMark kind={first.reason === 'error' ? 'failed' : 'needs'} label={SIDEBAR_COLUMN.nextUp.reason[reason]} reason={reason} /> }] : []),
+  const lines: { id: string; label: string; count: number | null; session: Session; mark: React.ReactNode }[] = [
+    ...(first && reason ? [{ id: 'needs', label: G.needs, count: null, session: first.session, mark: <RowMark kind={first.reason === 'error' ? 'failed' : 'needs'} label={SIDEBAR_COLUMN.nextUp.reason[reason]} reason={reason} /> }] : []),
     ...(review[0] ? [{ id: 'review', label: G.review, count: review.length, session: review[0].session, mark: <AgentSlot session={review[0].session} /> }] : []),
     ...(working[0] ? [{ id: 'working', label: G.working, count: working.length, session: working[0].session, mark: <RowMark kind="running" label={G.working} /> }] : []),
   ];
@@ -43,7 +43,7 @@ export function WorkLines({ onOpen, onLeave }: { onOpen: (chat: { projectId: str
         return (
           <li key={l.id}>
             <Row variant="list" size="md" title={name} titleFull={name} leading={l.mark} onClick={() => onOpen({ projectId: l.session.projectId, sessionId: l.session.id })}
-              meta={<span className="type-ui text-muted-foreground">{l.label} <span className="tabular-nums">{l.count}</span></span>}
+              meta={<span className="type-ui text-muted-foreground">{l.label}{l.count === null ? null : <> <span className="tabular-nums">{l.count}</span></>}</span>}
               controlProps={{ 'data-quick-line': l.id, 'aria-label': QUICK_ENTRY.copy.row(l.label, l.count, name) }} />
           </li>
         );

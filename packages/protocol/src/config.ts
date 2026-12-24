@@ -4870,13 +4870,11 @@ export const PROJECTS_PAGE = {
   statesColumn: 'State',
   needs: 'Needs you',
   working: 'Working',
-  needsCount: (n: number) => `${n} ${n === 1 ? 'chat needs' : 'chats need'} you`,
   /** IDX-1555: chats the agents saved in this folder outside IDX (Claude Code, Codex, Gemini and the rest), from the Past chats index. Nothing shown when unknown. */
   fromTerminals: (n: number) => (n === 1 ? '1 from a terminal' : `${n.toLocaleString()} from terminals`),
   fromTerminalsHint: 'Chats your agents saved in this folder outside IDX. Open them from All chats, Saved on this Mac.',
   workingCount: (n: number) => `${n} working`,
-  /** IDX-1259 (pages): the Status cell's short words, and the row's one action. */
-  needsShort: (n: number) => `${n} ${n === 1 ? 'needs' : 'need'} you`,
+  /** IDX-1259 (pages): the row's one action. */
   newChat: 'New chat',
   /** The line under the page title: how many projects, and what waits or runs across them. */
   /** IDX-1617: the line carries only what the Active tab's count does not (who needs you, who works); it never repeats the project count. Empty = no line. */
@@ -4918,8 +4916,7 @@ export const PROJECTS_PAGE = {
   /** IDX-1259 (large display): the column beside the projects table that lists one project's chats. */
   detailLabel: 'Chats of the selected project',
   detailNewChat: (name: string): string => `New chat in ${name}`,
-  detailRules: 'Rules & memory',
-  detailScheduled: 'Scheduled',
+  detailRules: 'Memory and rules',
   recentHeading: 'Recent',
   /** v5 New chat: the link at the right of the section label, and the line of a chat that works when its step is not read yet. */
   recentAll: 'All chats',
@@ -5002,13 +4999,6 @@ export const PROJECTS_PAGE = {
     chatsMax: 12,
     noChats: 'No chats here yet. Start one above.',
     allChats: (n: number): string => `All ${n} chats`,
-    about: 'What this project has',
-    rulesNote: 'What every chat here is told',
-    scheduledNone: 'Nothing scheduled',
-    scheduledCount: (n: number): string => `${n} scheduled`,
-    results: 'Finished today',
-    noResults: 'Nothing finished here today',
-    open: 'Open',
     pick: 'Pick a project to see its chats',
     sandboxLine: 'Scratch folder',
   },
@@ -6316,6 +6306,8 @@ export const SCHEDULED_WORK = {
   /** Ticket 1480: a watch that ends without the agent saying so asks for the person. Only ends this recent (and chats this recently active) count. */
   watch: { lookbackMs: 24 * 60 * 60 * 1000, /** ticket 1921: per chat, the ended jobs already raised. */ ledgerPrefix: 'watchRaised:' },
   copy: {
+    /** ticket 1950: the Scheduled page's heading over the jobs that live inside a chat (opening one goes to that chat, where Cancel is). */
+    fromChats: 'Set up by agents in chats',
     /** The Needs you line and the row's reason: plain, says what stopped and that nothing will check any more. */
     ended: {
       cli_gone: 'This chat stopped watching: its agent is no longer running, so the scheduled check will not happen.',

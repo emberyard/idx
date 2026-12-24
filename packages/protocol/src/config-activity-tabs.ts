@@ -1,16 +1,13 @@
 /**
- * ticket 1602: the Activity page as three tabs (Usage, Limits, Time). Words and numbers only; the page and its models read this table.
+ * ticket 1602, ticket 1950: the words of the Usage page (limits, use, time). Words and numbers only; the page and its models read this table.
  * One file (not config.ts) so parallel work does not collide. Browser-safe: no node built-ins.
  */
 
 const DAY = 86_400_000;
 
 export const ACTIVITY_TABS = {
-  /** The tabs, in order. The open one is remembered per window. */
-  tabs: [{ id: 'usage', label: 'Use' }, { id: 'limits', label: 'Limits' }, { id: 'time', label: 'Time' }] as const,
-  defaultTab: 'usage' as 'usage' | 'limits' | 'time',
-  tabsLabel: 'Usage',
-  storageKey: 'idx.activity.tab',
+  /** ticket 1950: the headings of the one page, in order. Time is folded. */
+  sections: { limits: 'Limits', use: 'Use', time: 'Time' },
 
   /** The range control: presets first, then Custom (one calendar for a range). All time starts at the first record the app holds. */
   range: {
@@ -175,6 +172,5 @@ export const ACTIVITY_TABS = {
   dayMs: DAY,
 } as const;
 
-export type ActivityTabId = (typeof ACTIVITY_TABS.tabs)[number]['id'];
 export type ActivityBreakdownId = (typeof ACTIVITY_TABS.by.options)[number]['id'];
 export type ActivityPresetId = (typeof ACTIVITY_TABS.range.presets)[number]['id'];

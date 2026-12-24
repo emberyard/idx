@@ -172,15 +172,18 @@ export const matchesFilter = (c: AllChatItem, f: AllChatsFilter): boolean =>
 // ticket 1711: the project name is searched too (a project name finds that project's chats, its tab open or closed).
 const blob = (c: AllChatItem): string => `${c.title}\n${c.summary}\n${c.projectName}`.toLowerCase();
 
+/** When an archived chat was archived (items from before that was kept: when it was last used); 0 for the others. */
+const archivedAt = (c: AllChatItem): number => (c.archived ? c.archived.archivedAt ?? c.archived.lastAt : 0);
+
 /**
  * The chats a query shows: those with a message hit (`withMatches`), and those where every word (any order) is in the title, the one line of what
- * the chat did or the project name. Newest first, the archived chats after all the others.
+ * the chat did or the project name. Newest first, the archived chats after all the others, the newest archived of them first.
  */
 export function listChats(items: readonly AllChatItem[], q: ChatQuery): AllChatItem[] {
   const words = q.query.trim().toLowerCase().split(/\s+/).filter(Boolean);
   return items
     .filter((c) => matchesFilter(c, q.filter) && (words.length === 0 || c.match !== undefined || words.every((w) => blob(c).includes(w))))
-    .sort((a, b) => Number(!!a.archived) - Number(!!b.archived) || b.lastAt - a.lastAt || a.id.localeCompare(b.id));
+    .sort((a, b) => Number(!!a.archived) - Number(!!b.archived) || archivedAt(b) - archivedAt(a) || b.lastAt - a.lastAt || a.id.localeCompare(b.id));
 }
 
 /**

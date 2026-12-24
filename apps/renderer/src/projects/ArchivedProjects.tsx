@@ -4,7 +4,7 @@ import { Ellipsis } from 'lucide-react';
 import { useRef, useState } from 'react';
 import type { Project } from '../host/rpc';
 import { type ArchiveData, useArchiveOps } from '../archive/useArchive';
-import { type ArchiveEntry, canDelete, reasonText } from '../archive/entries';
+import { type ArchiveEntry, canDelete, matchesArchive, reasonText } from '../archive/entries';
 import { compactTime, plainWhen } from '../lib/format';
 import { useNow } from '../lib/useNow';
 import { PlaceIcon } from '../shell/PlaceIcon';
@@ -17,7 +17,7 @@ import { DropdownMenu } from '../ui/DropdownMenu';
  * ticket 1946: archived projects and sandboxes, folded at the foot of Projects (they had a tab; archived chats are in All chats). Restore puts one back;
  * Delete… (in the row's ⋯ menu, after a confirm) is the only way anything is deleted. ticket 655: chats are never deleted.
  */
-export function ArchivedProjects({ data }: { data: ArchiveData | null }) {
+export function ArchivedProjects({ data, query }: { data: ArchiveData | null; /** ticket 1950: the page's search; it narrows the fold and opens it. */ query: string }) {
   const actions = useActions();
   const ops = useArchiveOps();
   const store = useIdxStore();
@@ -25,13 +25,14 @@ export function ArchivedProjects({ data }: { data: ArchiveData | null }) {
   const now = useNow(RENDERER.ageTickMs);
   const [deleting, setDeleting] = useState<Project | null>(null);
   const [busy, setBusy] = useState(false);
-  const entries = (data?.entries ?? []).filter((e) => e.kind === 'project' && e.group !== 'Chats');
+  const entries = (data?.entries ?? []).filter((e) => e.kind === 'project' && e.group !== 'Chats' && matchesArchive(e, query));
+  const searching = query.trim() !== '';
   const idleDays = data?.idleDays ?? 0;
   if (entries.length === 0) return null;
   const restore = async (e: ArchiveEntry) => { setBusy(true); await ops.restore([e]); setBusy(false); };
   return (
     <div data-testid="projects-archived" className="shrink-0">
-      <Fold label={PROJECTS_PAGE.archivedFold(entries.length)} memory={{ value: open, set: (v) => store.setState({ archivedProjectsOpen: v }) }}>
+      <Fold label={PROJECTS_PAGE.archivedFold(entries.length)} memory={{ value: searching || open, set: (v) => store.setState({ archivedProjectsOpen: v }) }}>
         <p className="py-1 type-meta text-muted-foreground" data-testid="projects-archive-rule">
           {PROJECTS_PAGE.archivedNote} {idleDays > 0 ? PROJECTS_PAGE.archivedRule(idleDays) : PROJECTS_PAGE.archivedRuleOff}{' \u00b7 '}
           <TextLink data-testid="projects-archive-rule-change" onClick={() => actions.openSettings('data', { reveal: { key: 'sandboxCleanupDays' } })}>{PROJECTS_PAGE.archivedRuleChange}</TextLink>

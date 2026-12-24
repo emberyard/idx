@@ -135,11 +135,11 @@ function Row({ r, agent, now, busy, onRecheck, spend }: { r: LimitsRow; /** The 
 }
 
 /**
- * ticket 1602: the Limits tab. One table: accounts grouped by agent (higher plans first), the tightest window as a bar that fills with what is used,
+ * ticket 1602: the limits, first on the Usage page. One table: accounts grouped by agent (higher plans first), the tightest window as a bar that fills with what is used,
  * when it resets, the other windows as small bars in the same row, and the state in words. Accounts that used nothing this week are one line. Under
  * it, "Used before each reset" from the stored readings.
  */
-export function LimitsTab({ nonce }: { nonce: number }) {
+export function LimitsTab({ nonce, title }: { nonce: number; title: string }) {
   const client = useClient();
   const profiles = useIdx((s) => s.profiles);
   const usage = useAccountMeta((s) => s.usage);
@@ -163,7 +163,8 @@ export function LimitsTab({ nonce }: { nonce: number }) {
   return (
     <div data-testid="activity-limits" className="@container flex min-w-0 flex-col gap-8">
       <section aria-label={L.columns.account} className="flex min-w-0 flex-col gap-3">
-        <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-1">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <h2 className="mr-auto card-title text-foreground">{title}</h2>
           <span data-testid="limits-checked" className="type-meta text-muted-foreground">{checked === undefined ? L.neverChecked : checkedHuman(checked, now)}</span>
           {canCheck ? <Button size="sm" variant="ghost" disabled={busy !== null} onClick={() => void run()}><RetryIcon aria-hidden className="size-icon-sm" />{busy === 'all' ? L.rechecking : L.recheckAll}</Button> : null}
         </div>

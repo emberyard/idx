@@ -176,21 +176,3 @@ function OldPreviews({ items, now, onClose, onDone }: { items: RunItem[]; now: n
     </Dialog>
   );
 }
-
-/**
- * ticket 1792: the one quiet sidebar line "N running", only while N is above 0 (nothing otherwise, and nothing before the host answers). Click opens
- * the page. Plain muted text; never a badge, never amber.
- */
-export function RunningFooterLine() {
-  const actions = useActions();
-  const { list } = useRunList();
-  const n = list && list.enabled ? runningOnMac(list.items).length : 0;
-  if (n === 0) return null;
-  return (
-    <Tooltip label={RUN_WATCH.view.copy.footerHelp}>
-      <Button look="text" variant="quiet" size="sm" data-testid="running-footer-line" onClick={() => actions.openRunning()} className="mx-2 mb-1 max-w-full justify-start tabular-nums text-muted-foreground">
-        {RUN_WATCH.view.copy.footerLine(n)}
-      </Button>
-    </Tooltip>
-  );
-}

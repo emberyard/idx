@@ -1,15 +1,12 @@
 import { useEffect } from 'react';
 import { preload } from '../host/preload';
-import { type NeedsYouEntry, useNeedsYouList } from '../store/attention';
+import { useNeedsYouList } from '../store/attention';
 
 /**
- * ticket 636: the window-level attention surfaces read the single Needs you list (`needsYouList`: approve, answer, error):
- * the list is reported to main for the Dock badge (main counts the union over its windows) and returned for the window title's "(N)".
- * A finished reply is never in it.
+ * ticket 636: the single Needs you list (`needsYouList`: approve, answer, error) is reported to main for the Dock badge (main counts the union over
+ * its windows). A finished reply is never in it. ticket 1950: the window title says no number.
  */
-export function useNeedsYouSurfaces(): NeedsYouEntry[] {
-  const list = useNeedsYouList();
-  const ids = list.map((e) => e.sessionId).join('\n');
+export function useNeedsYouSurfaces(): void {
+  const ids = useNeedsYouList().map((e) => e.sessionId).join('\n');
   useEffect(() => { preload().reportNeedsYou(ids ? ids.split('\n') : []); }, [ids]);
-  return list;
 }
