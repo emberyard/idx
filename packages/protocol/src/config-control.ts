@@ -22,7 +22,7 @@ export const CONTROL_GROUPS = {
   // IDX-1271: suggestions only; nothing is remembered until the person keeps it, so it can ship on.
   memory: { setting: 'mcpProposeMemory', default: true, label: 'Suggest memories', help: 'An agent may suggest something for the app to remember. Nothing is kept until you keep it below.' },
   // A lead chat may hand tasks to worker chats through the orchestration queue (its caps, quota check and mode ceiling). On when unset.
-  orchestrate: { setting: 'mcpOrchestrate', default: true, label: 'Let a lead agent start workers', help: 'A chat inside the app may start worker chats on any agent, message and stop its own workers. Workers never get more permission than the lead, and their requests still come to you.' },
+  orchestrate: { setting: 'mcpOrchestrate', default: true, label: 'Let chats start helpers', help: 'A chat inside the app may start helper chats on any agent, message and stop its own helpers. Helpers never get more permission than the chat, and their requests still come to you.' },
 } as const;
 export type ControlGroup = keyof typeof CONTROL_GROUPS;
 export const CONTROL_GROUP_IDS = Object.keys(CONTROL_GROUPS) as ControlGroup[];
@@ -179,19 +179,19 @@ export const ORCH_MCP = {
   /** Phase 2: a worker only on an agent whose approvals the app controls (config-approval-control.ts). */
   uncontrolledCaution: 'This agent may run commands without asking.',
   notControlled: (agent: string, state: string) => state === 'not_controlled'
-    ? `Workers cannot run on ${agent}: it runs commands without the app's approval card.`
-    : `Workers cannot run on ${agent} yet: the app has not checked that its commands come to the person for approval. Pick another agent.`,
-  notVerified: 'This tool works only from a chat the app started (its id and token come from the app). Run it from a chat in the app.',
-  notYourWorker: 'That worker belongs to another lead chat.',
+    ? `Helpers cannot run on ${agent}: it runs commands without the app's approval card.`
+    : `Helpers cannot run on ${agent} yet: the app has not checked that its commands come to the person for approval. Pick another agent.`,
+  notVerified: `This only works from a chat inside ${PRODUCT_NAME}.`,
+  notYourWorker: 'That helper belongs to another chat.',
   giveOne: 'Give chatId or workerId.',
   otherProject: 'That chat is in another project.',
   briefCut: 'Cut to fit maxChars: ask for more with a bigger maxChars or fetch detail by id.',
-  workerCannotLead: 'A worker chat cannot start workers of its own.',
+  workerCannotLead: 'A helper cannot start its own helpers.',
   /** ticket 1916: workers over "Helpers at once" wait in the queue; this many may wait per lead, so a runaway lead stops here. */
   queuedWorkersPerLead: 16,
-  tooManyWorkers: (n: number) => `This chat already has ${n} workers waiting for a slot. Wait for one to start, or reuse one: send it a note with idx_worker_note.`,
-  ownApproval: 'A lead cannot answer requests of its own workers. They come to the person.',
-  orchestrationOff: 'Orchestration is off in Labs. Ask the person to turn it on.',
+  tooManyWorkers: (n: number) => `This chat already has ${n} helpers waiting for a slot. Wait for one to start, or reuse one: send it a note with idx_worker_note.`,
+  ownApproval: 'Only you can answer a helper’s request.',
+  orchestrationOff: 'Helpers are off. Ask the person to turn them on in Settings.',
   quotaAsk: (msg: string) => `${msg} The person decides this in the app.`,
   memorySecret: 'Not saved: the text looks like it holds a key or password.',
   memoryProposed: 'Saved as a suggestion. The person keeps or dismisses it in Settings > Tools and memory.',
@@ -218,7 +218,7 @@ export const ORCH_MCP = {
   scope: { user: 'For you', project: 'For this project' } as Record<string, string>,
   activity: {
     approve: 'waiting for you to approve', answer: 'waiting for your answer', error: 'stopped with an error', limit: 'waiting for a usage limit to reset',
-    queued: 'waiting for a free worker slot', idle: 'idle', writing: 'writing an answer', thinking: 'thinking', command: 'running a command',
+    queued: 'waiting for a free helper slot', idle: 'idle', writing: 'writing an answer', thinking: 'thinking', command: 'running a command',
     editing: 'editing files', reading: 'reading files', searching: 'searching', web: 'looking something up on the web', agent: 'running a helper agent', tool: 'using a tool',
   },
 } as const;
@@ -294,7 +294,7 @@ export const CONTROL_SETTINGS: Readonly<Record<string, SettingRow>> = {
   mcpOrchestrate: { access: 'hidden', default: CONTROL_GROUPS.orchestrate.default, help: '' },
   /** How many workers one chat runs at once. Hidden from agents so a chat cannot raise its own cap. */
   workersAtOnce: { access: 'hidden', default: LEAD.capDefault, help: '' },
-  tellLeadAboutWorkers: { access: 'person', why: 'spend', default: true, help: 'Send an idle lead chat one message when its workers finish, fail or ask. Uses tokens.' },
+  tellLeadAboutWorkers: { access: 'person', why: 'spend', default: true, help: 'Tell the chat when its helpers finish or need something. Uses some of your plan.' },
   // IDX-920: Past chats. A CLI never turns its own access to past chats on or off.
   recallIndex: { access: 'hidden', default: true, help: '' },
   recallTools: { access: 'hidden', default: true, help: '' },
@@ -340,7 +340,7 @@ export const CONTROL_SETTINGS: Readonly<Record<string, SettingRow>> = {
   supervisorLimits: { access: 'person', why: 'alerts', default: null, help: 'Supervisor thresholds per rule (whole numbers).' },
   runWatchOff: { access: 'person', why: 'alerts', default: [], help: 'Run watch rules turned off (long, silent, orphan, token, leftover).' },
   runWatchLimits: { access: 'person', why: 'alerts', default: null, help: 'Run watch thresholds per rule (whole numbers: long in hours, silent in minutes, token in thousand tokens).' },
-  runWatchPause: { access: 'person', why: 'spend', default: false, help: 'Stop a Worker\'s current reply and ask when it passes the token cap.' },
+  runWatchPause: { access: 'person', why: 'spend', default: false, help: 'Stop a helper\'s current reply and ask when it passes the token cap.' },
   notifyAttention: { access: 'person', why: 'alerts', default: true, help: 'Notify when a chat needs you and you are not looking at it.' },
   notifySound: { access: 'person', why: 'alerts', default: true, help: 'The notification plays a sound.' },
   notifyFinished: { access: 'person', why: 'alerts', /** IDX-1593: on (a helpful alert, no spend/delete/publish). It never fires for the chat in front of a focused window. Only a hand-set false turns it off. */ default: true, help: 'Also notify when a reply finishes in a chat you are not looking at.' },
@@ -348,7 +348,7 @@ export const CONTROL_SETTINGS: Readonly<Record<string, SettingRow>> = {
   notifyKindQuestion: { access: 'person', why: 'alerts', default: true, help: 'A banner when a chat is waiting for an answer.' },
   notifyKindFailure: { access: 'person', why: 'alerts', default: true, help: 'A banner when a chat stops with an error.' },
   notifyKindLimit: { access: 'person', why: 'alerts', default: true, help: 'A banner when an account hits a limit.' },
-  notifyKindWorker: { access: 'person', why: 'alerts', default: true, help: 'A banner when a worker is waiting to start or waiting on you.' },
+  notifyKindWorker: { access: 'person', why: 'alerts', default: true, help: 'A banner when a helper is waiting to start or waiting on you.' },
   notifyQuietStart: { access: 'person', why: 'alerts', default: null, help: 'The local hour banners go quiet. Off until an end hour is set too.' },
   notifyQuietEnd: { access: 'person', why: 'alerts', default: null, help: 'The local hour banners start again. The same hour as the start means off.' },
   keepAwake: { access: 'change', default: KEEP_AWAKE.defaultMode, help: 'Keep the Mac awake while chats work: always, ac (on power adapter only) or never.' },
@@ -360,11 +360,11 @@ export const CONTROL_SETTINGS: Readonly<Record<string, SettingRow>> = {
   agentsControlMacApps: { access: 'person', why: 'safety', default: false, help: 'Agents may script other Mac apps (osascript).' },
   agentProgressSummaries: { access: 'change', default: true, help: 'A running helper shows a short progress line.' },
   claudeChrome: { access: 'hidden', default: true, help: '' }, // IDX-1566: browser control; only the Settings switch changes it, never a tool
-  shellMode: { access: 'person', why: 'safety', default: true, help: '! shell mode in the message box.' },
+  shellMode: { access: 'person', why: 'safety', default: true, help: '! command mode in the message box.' },
   composerVim: { access: 'change', default: false, help: 'Vim keys in the message box.' },
   shellModeExplained: { access: 'hidden', default: false, help: '' },
   autoContinueInterrupted: { access: 'change', default: true, help: 'After a restart, chats that were working carry on by themselves. Chats waiting for you ask again.' },
-  retryPassingErrors: { access: 'change', default: true, help: 'After a passing error (busy service, network) a chat carries on by itself, at most twice. Uses plan quota.' },
+  retryPassingErrors: { access: 'change', default: true, help: 'After a passing error (busy service, network) a chat carries on by itself, at most twice. Uses some of your plan.' },
   autoContinueByProject: { access: 'change', default: null, help: 'Per project (id), override of autoContinueInterrupted.' },
   limitAutoContinue: { access: 'change', default: true, help: 'A chat that hits a usage limit continues once by itself at the reset.' },
   limitContinueMode: { access: 'change', default: 'auto', help: 'Automatic: waits for the reset and carries on (the fallback order, if you set one, comes first). Ask me first is a choice.' },
@@ -380,7 +380,7 @@ export const CONTROL_SETTINGS: Readonly<Record<string, SettingRow>> = {
   // Ticket 1747 (phase 1a): the sidebar prefs the host owns. A chat may change all of them (layout only; nothing is deleted).
   uiSidebarItems: { access: 'change', default: {}, help: 'Which optional parts of the sidebar are shown or hidden (part id -> true/false). Only differences from the default are kept.' },
   uiSidebarFolds: { access: 'change', default: {}, help: 'Which sidebar sections are open or folded (section id -> open). Only differences from the default are kept.' },
-  uiNestFolds: { access: 'change', default: {}, help: 'Which lead chats and tries show their workers in the sidebar (chat id -> open).' },
+  uiNestFolds: { access: 'change', default: {}, help: 'Which chats and tries show their helpers in the sidebar (chat id -> open).' },
   uiSidebarSectionOrder: { access: 'change', default: [], help: 'The order of the sidebar sections when you moved one (empty = the default order).' },
   uiChatOrder: { access: 'change', default: null, help: 'How chats are ordered in the sidebar: recent (latest activity) or created (newest first). Null = the default.' },
   uiChatListPerProject: { access: 'change', default: null, help: 'Chats listed per project in the sidebar before "See more". Null = the default.' },

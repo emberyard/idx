@@ -63,7 +63,7 @@ export const REMOTE_HOST = {
     cloneHelp: 'The folder is created on this host, not on this Mac.',
     cloneAction: 'Clone on this host',
     dropRefused: 'Drop a git URL instead. Folders from this Mac are not on that host.',
-    healthDown: 'This host is not answering.',
+    healthDown: 'That computer is not answering.',
     /** ticket 1926: a window set to another machine that cannot be reached at start. */
     unreachableTitle: (label: string): string => `${label} is not answering`,
     unreachable: 'This window runs its chats there. Try again, or use this Mac.',
@@ -73,7 +73,7 @@ export const REMOTE_HOST = {
     already: 'This host is already running.',
     catchingUp: 'Opening this host…',
     detachPort: '--detach needs a fixed --port (not 0).',
-    detachSlow: 'The host did not answer its health check in time.',
+    detachSlow: 'That computer did not answer in time.',
     previewNone: 'No preview port yet. Start the app in a terminal on this host, then open its port.',
     openPort: 'Open port',
     openTerminal: 'Open a terminal',

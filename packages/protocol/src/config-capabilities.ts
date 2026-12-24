@@ -60,7 +60,7 @@ export const AGENT_FEATURES = {
     rewindApp: (name: string, extra: string): string => `${name} cannot go back in a conversation. Reply snapshots put the project files back to any reply.${extra ? ` ${extra}` : ''}`,
     limitYes: 'When the agent stops at a limit, the chat offers another account or agent, or Continue when it resets.',
     limitNo: (name: string): string => `${name} does not report a limit the app can recognise, so a limit stop shows as a plain error.`,
-    planYes: 'Shown on Activity and in the usage bar.',
+    planYes: 'Shown on the Usage page and in the usage bar.',
     whileSteer: (name: string): string => `${name} reads it at its next step.`,
     whileQueue: (name: string): string => `${name} keeps it in its own queue and runs it next.`,
   },
