@@ -7,6 +7,8 @@ export const WORK_COLUMN = {
   labId: 'ui.work-column',
   /** Rows shown per group before "N more". */
   rows: { needs: 4, review: 5, working: 5 },
+  /** Resting the pointer on a row opens a look at it beside the column. */
+  peek: { openMs: 350, switchMs: 60, closeMs: 260, lines: 6 },
   folds: { needs: 'workNeeds', review: 'workReview', working: 'workWorking' },
   copy: {
     needs: 'Needs you',
@@ -21,6 +23,22 @@ export const WORK_COLUMN = {
     dismiss: 'Put this failure aside',
     clearAll: 'Mark all as reviewed',
     old: 'Use the old column (one line for what needs you)',
+    peek: {
+      label: (title: string): string => `A look at ${title}`,
+      good: 'Good',
+      goodHelp: 'Reviewed: it leaves the list.',
+      open: 'Open',
+      loading: 'Reading the answer\u2026',
+      noAnswer: 'It ended without a written answer.',
+      asks: 'It asks',
+      doing: 'Doing now',
+      asked: 'You asked',
+      replyReview: 'Ask for a change',
+      replyWorking: 'Add a message; it is read at the next step',
+      send: 'Send',
+      sent: (title: string): string => `Sent to ${title}`,
+      notSent: 'Not sent. Your words are still in the box.',
+    },
     bar: {
       label: 'Review finished results',
       at: (at: number, of: number): string => `${at} of ${of}`,
