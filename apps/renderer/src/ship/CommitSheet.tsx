@@ -71,6 +71,13 @@ function SheetBody({ sessionId, plan }: { sessionId: string; plan: CommitPlan })
   const [newName, setNewName] = useState(suggested);
   const [subject, setSubject] = useState(plan.draft.subject);
   const [body, setBody] = useState(plan.draft.body);
+  // A plan read again on another branch starts that branch's choice over.
+  const [planBranch, setPlanBranch] = useState(plan.branch.name);
+  if (planBranch !== plan.branch.name) {
+    setPlanBranch(plan.branch.name);
+    setTarget(protectedBranch ? 'new' : 'here');
+    setNewName(suggested);
+  }
   const onProtected = protectedBranch && target === 'here';
   const asNew = protectedBranch && target === 'new';
   const findings: SecretFinding[] = plan.secrets.filter((f) => ticked.has(f.path));
