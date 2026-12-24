@@ -220,7 +220,7 @@ export function registerSubsystemE(ctx: SubsystemEContext): SubsystemE {
 
 /** Builds the context from A's running host: rpc server, profile store, session service. */
 export function subsystemEContextFrom(
-  host: Pick<HostContext, 'server' | 'profiles' | 'projects' | 'sessions' | 'deps'> & { settings?: Pick<SettingsService, 'get'> | undefined; labs?: Pick<LabsService, 'allows'> | undefined; accounts?: Pick<AccountService, 'login'> | undefined; geminiCli?: Pick<GeminiCliService, 'path' | 'choose' | 'agyPath' | 'agyModels'> | undefined; version?: string | undefined },
+  host: Pick<HostContext, 'server' | 'profiles' | 'projects' | 'sessions' | 'deps'> & { settings?: Pick<SettingsService, 'get'> | undefined; labs?: Pick<LabsService, 'allows'> | undefined; accounts?: Pick<AccountService, 'login'> | undefined; geminiCli?: Pick<GeminiCliService, 'path' | 'choose' | 'agyPath' | 'agyModels'> | undefined; version?: string | undefined; worktrees?: { folders(): string[] } | undefined },
   extra: Partial<Pick<SubsystemEContext, 'spawn' | 'exec' | 'onClaudeSession' | 'onTerminalOpened' | 'onAgentTerminal' | 'onPersonLine' | 'geminiWhich'>> = {},
 ): SubsystemEContext {
   return {
@@ -239,7 +239,7 @@ export function subsystemEContextFrom(
     ...(host.accounts ? { accountLogin: (id: string, logout?: boolean) => host.accounts!.login(id, logout) } : {}),
     profileModelFor: (sessionId) => host.profiles.get(host.sessions.get(sessionId).profileId).model,
     projectIdFor: (sessionId) => host.sessions.get(sessionId).projectId,
-    projectRoots: () => host.projects.list().map((p) => p.path),
+    projectRoots: () => [...host.projects.list().map((p) => p.path), ...(host.worktrees?.folders() ?? [])],
     log: host.deps.log,
     dataDir: host.deps.paths.root,
     ...(host.geminiCli ? { geminiAcp: {

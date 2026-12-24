@@ -59,6 +59,8 @@ export interface BranchBadge {
   ahead: number | null;
   behind: number | null;
   copy: boolean;
+  /** ticket 1925: the folder of this chat's own copy. */
+  folder?: string;
 }
 
 export interface CopyPreview {
@@ -170,6 +172,11 @@ export class WorktreeService {
   }
 
   /** The live copy for this chat, or null. */
+  /** ticket 1925: every chat's own copy that is there now: windows may list files in them. */
+  folders(): string[] {
+    return (this.d.db.prepare('SELECT DISTINCT path FROM chat_copies WHERE removed_at IS NULL').all() as { path: string }[]).map((r) => r.path);
+  }
+
   pathFor(sessionId: string): string | null {
     const r = this.d.db.prepare('SELECT path FROM chat_copies WHERE session_id = ? AND removed_at IS NULL').get(sessionId) as { path: string } | undefined;
     return r?.path ?? null;
@@ -252,9 +259,10 @@ export class WorktreeService {
       if (!cwd) continue;
       const badge = await this.readBadge(cwd);
       if (!badge) continue;
-      const copy = this.pathFor(id) !== null || this.lane(id) !== null;
+      const folder = this.pathFor(id);
+      const copy = folder !== null || this.lane(id) !== null;
       if (!badge.worktree && badge.branch === badge.base) continue;
-      out.push({ sessionId: id, branch: badge.branch, worktree: badge.worktree, dirty: badge.dirty, ahead: badge.ahead, behind: badge.behind, copy });
+      out.push({ sessionId: id, branch: badge.branch, worktree: badge.worktree, dirty: badge.dirty, ahead: badge.ahead, behind: badge.behind, copy, ...(folder ? { folder } : {}) });
     }
     return { badges: out };
   }
