@@ -1,3 +1,4 @@
+import { isSlashCommand } from '@idx/protocol/driver';
 import { randomUUID, type UUID } from 'node:crypto';
 import { EventEmitter } from 'node:events';
 import type { ModelInfo, Options, SDKMessage, SDKResultMessage, SDKUserMessage, SlashCommand } from '@anthropic-ai/claude-agent-sdk';
@@ -26,7 +27,7 @@ import { TurnTracker, turnDurationMs } from './turn.js';
 import type { SaveImage } from './sessions.js';
 import { diagnoseStart, startNoOutputMs } from '@idx/protocol/config-start-failure';
 import { compareVersions } from '@idx/protocol/config-compat';
-import { groupSpawner, newStdoutTap, realQuery, realSessionFns, type QueryFn, type QueryHandle, type SessionStoreFns } from './transport.js';
+import { groupSpawner, newStdoutTap, realQuery, realSessionFns, scopedSessionFns, type QueryFn, type QueryHandle, type SessionStoreFns } from './transport.js';
 
 export interface ClaudeDriverConfig {
   sessionId: string;
@@ -183,7 +184,10 @@ export class ClaudeDriver implements ClaudeSessionDriver {
       return;
     }
     this.#assertState(['new', 'paused', 'dead'], 'resume');
-    const info = await this.#sessions.getSessionInfo(opts.providerSessionId);
+    // Looked up in the launch's own account folder: an account on an existing Claude folder keeps its chats there, not in ~/.claude.
+    const folder = opts.profileEnv.CLAUDE_CONFIG_DIR;
+    const sessions = folder ? scopedSessionFns(this.#sessions, folder) : this.#sessions;
+    const info = await sessions.getSessionInfo(opts.providerSessionId);
     if (info === undefined) {
       this.#state = 'dead';
       throw this.#startFailure(`Claude Code conversation ${opts.providerSessionId} was not found on this Mac`);
@@ -212,7 +216,7 @@ export class ClaudeDriver implements ClaudeSessionDriver {
     const unread: string[] = [];
     // IDX-662: a slash command (/compact, /cost, /clear…) runs only when the message starts with '/'. Hidden context in front of it
     // turned /compact into plain text the model answered. A command goes alone; the next ordinary message carries the context.
-    const isCommand = input.text.trimStart().startsWith('/');
+    const isCommand = isSlashCommand(input.text);
     const message = await buildUserMessage({ uuid: id, text: input.context && !isCommand ? `${input.context}\n\n${input.text}` : input.text, imagePaths, readFile: this.#cfg.readFile, unread });
     // Nothing left to send (no text, every picture gone): say which picture, never push an empty message.
     if (unread.length > 0 && unread.length === imagePaths.length && input.text.trim() === '') throw new Error(unreadablePictures(unread));

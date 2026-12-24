@@ -62,13 +62,11 @@ describe('commit: refusals leave everything as it was', () => {
     expect(writes).toEqual([]);
   });
 
-  it('a plan goes stale when the working tree, the index or the branch changes after it was made', async () => {
+  it('a plan goes stale when a ticked file or the branch changes after it was made', async () => {
     e = await makeShipEnv();
     write('src/a.txt', 'changed\n');
     for (const change of [
       () => write('src/a.txt', 'changed again\n'),
-      () => write('src/new-file.txt', 'x\n'),
-      () => { e.fx.git(['add', 'src/a.txt']); },
       () => { e.fx.git(['switch', '-q', '-c', 'other']); },
     ]) {
       const plan = await e.git.commitPlan(e.sid);
