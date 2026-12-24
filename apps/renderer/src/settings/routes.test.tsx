@@ -1,6 +1,6 @@
 import { SETTINGS_PAGES } from '@idx/protocol/config-settings-look';
 import { describe, expect, it } from 'vitest';
-import { ABOUT, DATA_REMOVAL, GUIDE, LABS } from '#config';
+import { ABOUT, DATA_REMOVAL, LABS } from '#config';
 import { createFakeHost } from '../test/fakeHost';
 import { createActions } from '../store/actions';
 import { createIdxStore } from '../store/store';
@@ -53,8 +53,7 @@ describe('IDX-1165: SETTINGS_ROUTES', () => {
     expect(sites).toBeGreaterThan(20);
     for (const id of seen) expect(Object.hasOwn(SETTINGS_ROUTES, id), id).toBe(true);
   });
-  it('the guide, the Labs links and the menu commands name ids the table resolves', () => {
-    for (const t of GUIDE.topics) expect(Object.hasOwn(SETTINGS_ROUTES, t.settings), t.settings).toBe(true);
+  it('the Labs links and the menu commands name ids the table resolves', () => {
     for (const l of LABS.links) expect(Object.hasOwn(SETTINGS_ROUTES, l.section), l.section).toBe(true);
     expect(ABOUT.menuCommand).toBeTruthy();
     expect(DATA_REMOVAL.menuCommand).toBeTruthy();

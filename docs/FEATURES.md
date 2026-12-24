@@ -219,7 +219,7 @@ Ticket keys: open keys come from Jira; keys of closed tickets are the ones cited
 | First launch empty state | "Add your first project" with folder and sandbox choices. | ✅ done | packages/protocol/src/config.ts | IDX-1178 |
 | Chats page | A separate "Chats" page lists every chat of a project or no-project, searchable, with Back; duplicates the drill-down. | 🟡 partial | apps/renderer/src/browse/Browser.tsx | IDX-76 |
 | Chat list filters | All / Needs you / Working filter, archived toggle, sort, open, open in window, pin, rename, archive. | ✅ done | apps/renderer/src/browse/Browser.tsx |  |
-| Open now | One list per project of its Browser tabs, terminals, dev servers and chats with idle age; close many at once. | ✅ done | apps/renderer/src/openNow/OpenNowDialog.tsx | IDX-598 |
+| Close all | Close a project's browser tabs, terminals and dev servers in one confirm. | ✅ done | apps/renderer/src/openNow/closeMany.tsx | IDX-1951 |
 | Close many | One confirm with the count, then one toast with Undo for the batch. | ✅ done | apps/renderer/src/openNow/closeMany.tsx | IDX-598 |
 | Background agents dialog | Lists the Claude CLI's own background agents for a project and can stop one. | ✅ done | apps/renderer/src/bgagents/BgAgentsDialog.tsx | IDX-236 |
 | Chats started elsewhere dialog | Preview, Open here or Hide chats the CLIs saved for this folder outside the app. | ✅ done | apps/renderer/src/shell/StartedElsewhere.tsx | IDX-716 |
@@ -585,7 +585,6 @@ How verified (this section only, 20 Nov 2026, against `origin/dev`): a ✅ row w
 | Keyboard shortcuts guide | Cmd+/ opens every key by area, searchable, listing the focused area first, with a "feels wrong" note. | ✅ done | apps/renderer/src/keys/ShortcutsGuide.tsx | IDX-167 |
 | Shortcut hints that learn | A tip shows the key after mouse use, paced Normal or Relentless, muted per key, quiet when a chat waits. | ✅ done | apps/renderer/src/keys/hintEngine.ts | IDX-183 |
 | Shortcuts settings page | Settings Keyboard lists all keys as a long list with no search of its own. | 🟡 partial | apps/renderer/src/settings/SettingsView.tsx | IDX-1100 |
-| Guide | Help Guide: eight short topics, each with real keys and a link to its Settings page. | ✅ done | apps/renderer/src/guide/InAppGuide.tsx | IDX-205 |
 | Esc behaviour | First Esc closes an open layer; then sends queued messages; stops only if single-Esc stop is on. | ✅ done | packages/protocol/src/config.ts | IDX-1183 |
 | Roving Tab stops | The sidebar is one Tab stop with arrows inside; other tab strips lack the same. | 🟡 partial | apps/renderer/src/sidebar/roving.ts | IDX-1039 |
 | Shortcuts held until the window is ready | Keys and menu commands pressed during "Starting…" are queued and run in order after boot. | ✅ done | apps/renderer/src/app/App.tsx | IDX-66 |

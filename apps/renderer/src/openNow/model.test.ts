@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { BrowserTab } from '../host/preload';
 import { makeAttention, makePermission, makeSession } from '../test/fixtures';
-import { browserRows, chatRows, finishedChats, idleMs, panelTerminals } from './model';
+import { finishedChats, panelTerminals } from './model';
 
 const NOW = 1_000_000_000;
 const facts = (sessions: ReturnType<typeof makeSession>[], over: Record<string, unknown> = {}) => ({
@@ -35,22 +34,7 @@ describe('ticket 598: finished chats', () => {
   });
 });
 
-describe('ticket 598: Open now rows', () => {
-  it('a chat row says its idle age; a closable one is a finished chat', () => {
-    const f = facts([makeSession({ id: 'a', projectId: 'p1', lastEventAt: NOW - 60_000 }), makeSession({ id: 'b', projectId: 'p1', status: 'working', lastEventAt: NOW - 1000 })]);
-    const rows = chatRows(f, 'p1', NOW);
-    expect(rows.map((r) => [r.id, r.idleMs, r.closable])).toEqual([['b', 1000, false], ['a', 60_000, true]]);
-  });
-  it('a put-away chat is not listed', () => {
-    expect(chatRows(facts([makeSession({ id: 'a', projectId: 'p1' })], { snoozes: { a: { sessionId: 'a', wakeAt: null } } }), 'p1', NOW)).toEqual([]);
-  });
-  it('a browser tab that never loaded has no age (never 0)', () => {
-    const tab = (id: string, loadedAt: number | null) => ({ id, url: `https://x/${id}`, title: '', loadedAt } as unknown as BrowserTab);
-    const rows = browserRows([tab('t1', NOW - 120_000), tab('t2', null)], 'New tab', NOW);
-    expect(rows.map((r) => [r.label, r.idleMs, r.ageKind])).toEqual([['https://x/t1', 120_000, 'loaded'], ['https://x/t2', null, 'none']]);
-    expect(idleMs(0, NOW)).toBeNull();
-    expect(idleMs(NOW + 5, NOW)).toBe(0);
-  });
+describe('ticket 598: panel terminals', () => {
   it("a chat's own terminal is not a panel terminal", () => {
     const s = { terminals: { p1: [{ id: 't1' }, { id: 't2', inChat: true as const }] } };
     expect(panelTerminals(s as never, 'p1').map((t) => t.id)).toEqual(['t1']);

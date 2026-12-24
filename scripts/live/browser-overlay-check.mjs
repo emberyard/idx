@@ -75,13 +75,6 @@ try {
   const pageBounds = () => run.main.eval(`__idxWindows.browserPages().find((p) => p.url.startsWith(${JSON.stringify(FIX)}))?.bounds ?? null`);
   await until('page attached', async () => (await attached()) === 1, WAIT);
   await sleep(800);
-  // IDX-1259 / CapabilitiesNotice: a fresh data folder shows the "Working features are on" toast top right, over the page; a toast is an overlay, so it would
-  // hold the still up for the whole run. The check is about menus: dismiss that one notice (by its own Dismiss button) before the control step.
-  await until('capabilities toast', () => M.eval(`!!document.querySelector('[data-kit=toast]')`), 4000).catch(() => {});
-  await M.eval(`document.querySelectorAll('[data-kit=toast] button[aria-label=Dismiss]').forEach((b) => b.click())`);
-  await until('toast gone', () => M.eval(`!document.querySelector('[data-kit=toast]')`), 4000).catch(() => {});
-  await sleep(300);
-
   const hostBox = () => M.eval(`(() => { const h = document.querySelector('[data-testid=native-view-host]'); if (!h) return null; const r = h.getBoundingClientRect(); return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, state: h.dataset.native ?? null }; })()`);
   const menuBox = () => M.eval(`(() => { const m = document.querySelector('[role=menu]'); if (!m) return null; const r = m.getBoundingClientRect(); return { left: r.left, top: r.top, right: r.right, bottom: r.bottom }; })()`);
   const intersects = (a, b) => !!a && !!b && a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;

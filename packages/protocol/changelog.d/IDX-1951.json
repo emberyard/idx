@@ -1,0 +1,11 @@
+{
+  "headline": "Close a whole project's tabs and servers in one step",
+  "improved": [
+    "Project menu, More: Close all closes browser tabs, terminals and dev servers after one question."
+  ],
+  "removed": [
+    "The Open now list. Close all and Archive finished chats are in the project menu.",
+    "The Guide. Keys are in Keyboard Shortcuts, and each switch is in Settings.",
+    "The notice about new things after an update. What's New stays."
+  ]
+}

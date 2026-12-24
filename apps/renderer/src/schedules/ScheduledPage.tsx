@@ -1,5 +1,5 @@
 import { WAITING_FOR_ROOM } from '@idx/protocol/config-orchestration';
-import { MODELS, PERMISSION_MODES } from '#config';
+import { MODELS, PERMISSION_MODES, SCHEDULED_WORK } from '#config';
 import {
   SCHEDULES, cadenceError, describeCadence, formatOnce, oncePresets, parseOnce, scheduleTitle,
   type ScheduleCadence,
@@ -7,7 +7,10 @@ import {
 import type { PermissionMode, ScheduleDraft, ScheduleItem, ScheduleRunState, SchedulesSnapshot, SessionKind } from '@idx/protocol/schemas';
 import { useCallback, useEffect, useId, useState } from 'react';
 import { CalendarClock } from 'lucide-react';
-import { errorMessage } from '../lib/useAsync';
+import { errorMessage, useAsync } from '../lib/useAsync';
+import { useNow } from '../lib/useNow';
+import { jobLine } from '../chat/ScheduledWork';
+import { projectLabel, sessionLabel } from '../store/selectors';
 import { cn } from '../lib/cn';
 import { useActions, useClient, useIdx } from '../store/context';
 import { usePageColumn } from '../shell/pageFrame';
@@ -134,6 +137,7 @@ export function ScheduledPage() {
   const client = useClient();
   const actions = useActions();
   const projects = useIdx((s) => s.projects);
+  const sessions = useIdx((s) => s.sessions);
   const profiles = useIdx((s) => s.profiles);
   const frontProject = useIdx((s) => s.activeProjectId);
   const [snap, setSnap] = useState<SchedulesSnapshot | null>(null);
@@ -156,6 +160,9 @@ export function ScheduledPage() {
     }
   }, [client]);
   useCatchUp('schedules', reload);
+  // ticket 1950: the jobs agents set up inside chats are listed here too, so no repeating prompt is only visible in its own chat.
+  const now = useNow(SCHEDULED_WORK.clockTickMs);
+  const fromChats = useAsync(() => client.call('schedule.list', {}), [client, now]).data?.items ?? [];
 
   useEffect(() => {
     let live = true;
@@ -306,10 +313,10 @@ export function ScheduledPage() {
   return (
     <div ref={columnRef} data-testid="scheduled-page" data-page-column style={{ maxWidth: max }} className="mx-auto flex h-0 min-h-0 w-full flex-1 flex-col gap-4 px-page-gutter pt-8 pb-4">
       <PageHeader testId="scheduled-header" title={C.title} description={C.subtitle}
-        actions={snap && snap.items.length > 0 ? <Button variant={showEditor ? 'secondary' : 'primary'} data-testid="schedule-new" onClick={startNew}>{C.new}</Button> : null} />
+        actions={snap && (snap.items.length > 0 || fromChats.length > 0) ? <Button variant={showEditor ? 'secondary' : 'primary'} data-testid="schedule-new" onClick={startNew}>{C.new}</Button> : null} />
       {problem ? <Notice variant="error" title={C.loadFailed} action={<Button size="sm" variant="secondary" onClick={() => void reload()}>{C.tryAgain}</Button>}>{problem}</Notice> : null}
       {/* ticket 1350: nothing yet is one kit empty state across the card (not a line in each pane), with the one action that fills it. */}
-      {!snap && problem ? null : snap && snap.items.length === 0 && !showEditor ? (
+      {!snap && problem ? null : snap && snap.items.length === 0 && fromChats.length === 0 && !showEditor ? (
         <EmptyState variant="page" testId="scheduled-empty" icon={CalendarClock} title={C.empty} description={C.emptyHint} action={<Button variant="primary" size="sm" onClick={startNew}>{C.new}</Button>} />
       ) : (
       <Card variant="plain" padded={false} className="flex min-h-0 flex-1 overflow-hidden">
@@ -328,6 +335,22 @@ export function ScheduledPage() {
               onClick={() => pick(item.id)}
             />
           ))}
+          {fromChats.length > 0 ? <h2 className="px-3 pt-3 pb-1 group-label text-muted-foreground">{SCHEDULED_WORK.copy.fromChats}</h2> : null}
+          {fromChats.map(({ sessionId, projectId, job }) => {
+            const chat = sessions[sessionId];
+            const project = projects[projectId];
+            return (
+              <Row
+                key={`${sessionId}:${job.key}`}
+                variant="selectable"
+                size="lg"
+                title={scheduleTitle(job.prompt)}
+                description={[project ? projectLabel(project) : null, chat ? sessionLabel(chat) : null, jobLine(job, now)].filter(Boolean).join(' · ')}
+                testId={`schedule-chat-job-${job.key}`}
+                onClick={() => void actions.openChat(projectId, sessionId)}
+              />
+            );
+          })}
         </div>
         <div className="min-w-0 flex-1 overflow-y-auto p-4">
           {!showEditor ? (

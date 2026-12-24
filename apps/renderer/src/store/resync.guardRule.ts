@@ -73,7 +73,6 @@ export const RESYNC_EXCEPTIONS: Readonly<Record<string, string>> = {
   'sidebar/SupervisorEngine.tsx': ON_EVENT,
   'runwatch/RunWatchEngine.tsx': ON_EVENT,
   'attachments/AttachDeliveryEngine.tsx': COMMAND,
-  'files/FileRevealEngine.tsx': COMMAND,
   'sidebar/SidebarFoldEngine.tsx': COMMAND,
   'settings/ChatChangedSetting.tsx': COMMAND,
   'shell/SignalsNotice.tsx': COMMAND,

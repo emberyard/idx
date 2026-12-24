@@ -58,7 +58,6 @@ Ticket IDX-1207. Basis: `origin/dev` 38d07fb53, read from code (nothing run); op
 | Chat terminal view | Header control "Show as <CLI>", palette "Show terminal", Cmd+Opt+T "New chat in terminal" | See the chat as its real CLI | "Back to chat" or Cmd+Shift+. | Called Chat or Terminal switch in docs, "Show as Claude" and "Back to chat" in UI; chat and CLI choice also in composer (IDX-1061) |
 | Overlay Command palette | Cmd+K; top-bar More "Search…"; Dock menu "Search…" | Search and run everything | Esc | Modes: all, projects ("Go to a project"), switch ("Switch project or chat", Cmd+P), recent ("Open a recent project or chat"); placeholder "Search projects, chats and commands" |
 | Overlay Shortcuts guide | Cmd+/ , Help ▸ Keyboard Shortcuts, palette "Keyboard shortcuts" | Learn keys by area | Esc | No sidebar icon any more (IDX-1159); duplicates Settings Keyboard |
-| Overlay In-app Guide | Help ▸ Guide, palette "Guide" | Eight short topics | Close | Labs "Guide" (on); each topic links to a Settings page |
 | Overlay Past chat viewer | Palette hit under "Past chats" or "From terminal" | Read a past chat read-only | Close | Can quote a message into a draft; "Open the chat" opens it |
 | Overlay Snooze picker | Chat menu "Put away" ▸ Pick a time… | Choose a wake time | Cancel | Date picker arrives with #1062 |
 | Overlay Fork to another CLI | Chat menu "Fork to another CLI…" | Start a hand-off chat on another CLI | Cancel | Behind Labs memory record (on) |

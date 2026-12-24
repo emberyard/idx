@@ -14,7 +14,7 @@ import { ProjectsTable } from './ProjectsTable';
 import { ProjectPage } from './ProjectPage';
 
 /**
- * ticket 1165 (wave 4): Projects, the one place to manage every project: a table with what needs you and what is working, and (ticket 1946) the archived
+ * ticket 1165 (wave 4): Projects, the one place to manage every project: a table with what is working, and (ticket 1946) the archived
  * ones folded at its foot. ticket 1899: chats have ONE list, the All chats page (⌘⇧K); a project's "All chats" and the "No project" row open it on
  * their chats. Old links (Found folders) land on the matching dialog.
  */
@@ -28,6 +28,8 @@ export function ProjectsPage() {
   const archive = useArchive();
   const total = useMemo(() => Object.values(projects).filter(isListedProject).length, [projects]);
   const [adding, setAdding] = useState(legacy === 'found');
+  // With no listed project there is no search box, so a stored search narrows nothing.
+  const query = useIdx((s) => s.nav.homeFilter);
   const allChats = (id: string | null): void => actions.openAllChats(id, undefined, { noProject: id === null });
   // Chats of projects that are not open in this window are not in the store yet: loaded once.
   useEffect(() => { if (store.getState().recentLoad.status === 'idle') void loadAllSessions(client, store); }, [client, store]);
@@ -74,7 +76,7 @@ export function ProjectsPage() {
         </Tooltip>
         </>} />
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">{panel}</div>
-      {pageId && !sideBySide ? null : <ArchivedProjects data={archive.data ?? null} />}
+      {pageId && !sideBySide ? null : <ArchivedProjects data={archive.data ?? null} query={total > 0 ? query : ''} />}
       <AddProjectDialog open={adding} onClose={() => setAdding(false)} />
     </section>
   );

@@ -10,7 +10,6 @@ import { PlugZap } from 'lucide-react';
 import { YantraPickerHost } from '../yantra-import/YantraPicker';
 import { CompareDialogHost } from '../compare/CompareDialog';
 import { AttachDeliveryEngine } from '../attachments/AttachDeliveryEngine';
-import { FileRevealEngine } from '../files/FileRevealEngine';
 import { SidebarFoldEngine } from '../sidebar/SidebarFoldEngine';
 import { BackgroundEngines } from './BackgroundEngines';
 import { AttachTargetDialog } from '../attachments/AttachTargetDialog';
@@ -28,7 +27,6 @@ import { ArchivedChat } from '../browse/ArchivedChat';
 import { CommandPalette } from '../palette/CommandPalette';
 import { RememberDialog } from '../memory/RememberDialog';
 import { ShortcutsGuide } from '../keys/ShortcutsGuide';
-import { InAppGuide } from '../guide/InAppGuide';
 import { StopChatDialogs } from '../chat/stopChat';
 import { SnoozePicker } from '../chat/SnoozePicker';
 import { ForkToCli } from '../chat/ForkToCli';
@@ -126,7 +124,6 @@ const OutputsPage = lazy(outputsChunk.page((m) => m.OutputsPage));
 const TilesView = lazy(tilesChunk.page((m) => m.TilesView));
 import { ProjectsPage } from '../projects/ProjectsPage';
 import { InboxPage } from '../inbox/InboxPage';
-import { AgentsPane } from '../agentruns/AgentsPane';
 import { DetailsView } from '../details/DetailsView';
 import { ChatInfoView } from '../info/ChatInfoView';
 import { FilesView } from '../panel/FilesView';
@@ -151,7 +148,6 @@ import { FocusReporter } from '../settings/ApprovalSettings';
 import { FirstRunSetup } from '../setup/FirstRunSetup';
 import { DriftBanner, PermissionsIntro, PermissionsWatcher } from '../settings/Permissions';
 import { CloseManyDialog } from '../openNow/closeMany';
-import { OpenNowDialog } from '../openNow/OpenNowDialog';
 import { BgAgentsDialog } from '../bgagents/BgAgentsDialog';
 import { ProjectTrustDialog, TrustEffects } from '../settings/TrustSettings';
 import { createIdxStore, type IdxStore } from '../store/store';
@@ -162,7 +158,6 @@ import { Button, EmptyState, Fold, ToastViewport } from '../ui';
 import { Truncate } from '../ui/Truncate';
 import { readLastKnownChats, useLastKnownChatsSnapshot } from './lastKnownChats';
 import { BootSkeleton, BootVeil } from '../shell/BootSkeleton';
-import { CapabilitiesNotice } from '../shell/CapabilitiesNotice';
 import { SignalsNotice } from '../shell/SignalsNotice';
 import { ChatChangedSetting } from '../settings/ChatChangedSetting';
 import { PhoneFindPrompt } from '../shell/PhoneFindPrompt';
@@ -240,7 +235,7 @@ function useDesktopSignals() {
     const offDocked = preload().views.onDocked((v) => { void actions.adoptDockedView(v); });
     // ticket 104: "New chat in this project" from another window: the chat starts here, composer focused.
     const offNewChat = preload().onNewChatIn(({ projectId }) => { void actions.startNewChatHere(projectId); });
-    // ticket 1812: a chat drives the browser in the background; the panel shows only when its project is already in front.
+    // ticket 1948: only a link the person clicked in a viewed file asks for this; an agent driving the browser never opens the panel.
     const offBrowser = preload().onBrowserShow(({ projectId }) => {
       if (!showBrowserHere(store.getState().activeProjectId, projectId)) return;
       const key = paneKey(store.getState());
@@ -277,9 +272,8 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
   useReviewHold(); // ticket 1903: the finished result in front stays in To review while it is in front
   useLastKnownChatsSnapshot();
   // the native title names the chat and project, so the Window menu and ⌘` can tell windows apart.
-  // ticket 636: its "(N)" and the Dock badge are both the single Needs you list (a finished reply never counts).
-  const needsYou = useNeedsYouSurfaces();
-  const title = useIdx((s) => windowTitle(s, productName(), needsYou.length));
+  useNeedsYouSurfaces(); // ticket 636: the Dock badge
+  const title = useIdx((s) => windowTitle(s, productName()));
   const shownTitle = markedWindowTitle(title);
   useEffect(() => { document.title = shownTitle; }, [shownTitle]);
   // Polish A: fetch the markdown chunk early, so no transcript ever renders through its fallback…
@@ -371,7 +365,6 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
       <UnlockPrompt />
       <ReportIssueDialog />
       <ShortcutsGuide />
-      <InAppGuide />
       <StopChatDialogs />
       <SnoozePicker />
       <ForkToCli />
@@ -382,11 +375,9 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
       <CompareDialogHost />
       <AttachTargetDialog />
       <AttachDeliveryEngine />
-      <FileRevealEngine />
       <SidebarFoldEngine />
       <BackgroundEngines />
       <ProjectTrustDialog />
-      <OpenNowDialog />
       <BgAgentsDialog />
       <CloseManyDialog />
       <PermissionsWatcher />
@@ -400,7 +391,6 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
       <ChatChangedSetting />
       <WorktreeDialogs />
       <WhatsNewCard />
-      <CapabilitiesNotice />
       <SignalsNotice />
       {/* ticket 1356: a phone on this Wi-Fi asks to pair; shown over any page until answered, expired or gone. */}
       <PhoneFindPrompt />
@@ -519,7 +509,6 @@ const paneViews: PaneViews = (projectId) => ({
   diff: <LazySlot label="Loading changes"><LazyDiffView projectId={projectId} /></LazySlot>,
   terminal: <LazySlot label="Loading terminal"><LazyTerminalPanel projectId={projectId} /></LazySlot>,
   details: <DetailsView projectId={projectId} />,
-  agents: <AgentsPane projectId={projectId} />,
   work: <MasterWorkPanel projectId={projectId} fill />, // ticket 1587: the work list as a tab, shown only where the Work column does not fit
   info: <ChatInfoView />,
 });
