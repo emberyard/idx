@@ -119,7 +119,7 @@ describe('actions', () => {
     expect(store.getState().windowProjectIds).toEqual(['p1', 'p2']);
     expect(store.getState().activeProjectId).toBe('p1');
     await actions.reopenClosed();
-    expect(store.getState().rightPanel).toEqual({ open: true, tab: 'diff' });
+    expect(store.getState().rightPanel).toEqual({ open: true, tab: 'files' });
     await actions.reopenClosed();
     expect(store.getState().drawer.open).toBe(true);
     await actions.reopenClosed();
@@ -349,13 +349,13 @@ describe('actions', () => {
     const { actions } = setup('idle');
     actions.openPanel('diff');
     expect(pm().persistWindow).toHaveBeenLastCalledWith({
-      projectIds: ['p1'], activeProjectId: 'p1', layout: expect.objectContaining({ sidebarOpen: true, rightPanel: { open: true, tab: 'diff' }, sizes: DEFAULT_SIZES, drawer: CLOSED_DRAWER }),
+      projectIds: ['p1'], activeProjectId: 'p1', layout: expect.objectContaining({ sidebarOpen: true, rightPanel: { open: true, tab: 'files' }, sizes: DEFAULT_SIZES, drawer: CLOSED_DRAWER }),
       rev: expect.any(Number), seenSeq: expect.any(Number), // ticket 731: numbered changes
     });
   });
   it('an expanded panel is part of the window record, and only while the panel is open', async () => {
     const { actions } = setup('idle');
-    actions.openPanel('diff');
+    actions.openPanel('terminal');
     actions.toggleMaximizePanel();
     expect(pm().persistWindow).toHaveBeenLastCalledWith(expect.objectContaining({ layout: expect.objectContaining({ panelExpanded: true }) }));
     actions.closePanel();

@@ -1,9 +1,8 @@
 import type { LimitBar } from '@idx/protocol/limit-view';
-import { memo, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { create } from 'zustand';
 import { Animated, LayoutAnimation, PanResponder, RefreshControl, SectionList, StyleSheet, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
-import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
-import { allowStep, APPROVAL_TEST_IDS, chatLimitGauge, commandClippedOnCard, commandCutByLayout, dayOf, denyNoteMessage, elapsedText, INBOX_COMMAND_CHARS, INBOX_COMMAND_LINES, lowRiskBatch, needsSwipeLeft, phoneShip, questionsOf, requestDetail, riskKind, safeBatchOf as coreSafeBatchOf, swipeApprovable, swipeDecision, type Connection } from '@idx/phone-core';
+import { allowStep, APPROVAL_TEST_IDS, chatLimitGauge, commandClippedOnCard, commandCutByLayout, denyNoteMessage, elapsedText, INBOX_COMMAND_CHARS, INBOX_COMMAND_LINES, lowRiskBatch, needsSwipeLeft, phoneShip, questionsOf, requestDetail, riskKind, safeBatchOf as coreSafeBatchOf, swipeApprovable, swipeDecision, type Connection } from '@idx/phone-core';
 import { CHAT_ACTIONS, GLOSSARY, PHONE_REMOTE, RESTART_RESUME } from '@idx/protocol/config';
 import { ALLOW_ALL_SAFE } from '@idx/protocol/config-allow-all-safe';
 import { APPROVAL_FLOW } from '@idx/protocol/config-approval-card';
@@ -21,10 +20,9 @@ import { warmChat } from '../chatLoad';
 import { unpairMac } from '../cache';
 import { cardTitle, tierOf } from '../chat/Approval';
 import { Sheet } from '../kit';
-import { useDrafts } from '../drafts';
 import { removeOutgoing, retryOutgoing, sendQueue, useWaitsForMac } from '../sender';
 import { allowSentHaptic, denyHaptic, holdStartHaptic } from '../haptic';
-import { asked, attentionMark, laterFromInbox, loadCards, loadHome, tidyFromInbox } from '../net';
+import { asked, attentionMark, laterFromInbox, loadHome, tidyFromInbox } from '../net';
 import { macLineOf } from '../macOnly';
 import { NewChatDock, useDockRoom } from '../NewChatDock';
 import { openNewChat } from '../newChatOpen';
@@ -33,12 +31,11 @@ import { useProbe } from '../probe';
 import { openReview, reviewed } from '../review';
 import { bindAllowSender, PendingAllowToast, pendingAllows, sendAnswer, sendArmedAllow, sendTidy, UndoToast, useArmedAction } from '../safeAllow';
 import { usePr } from '../ship';
-import { go, NO_FILTER, upsertSession, useApp } from '../store';
+import { go, upsertSession, useApp } from '../store';
 import { CHROME_SCALE, HAIRLINE, HIT, MOTION, SPACE, TYPE, useReduceMotion, useTheme } from '../theme';
-import { Screen, ago, clock, failReason, s, statusWord, useLate } from '../ui';
+import { Screen, ago, clock, failReason, s, useLate } from '../ui';
 import { hideRows, markSent, putLast, sameAsSwiped, showRows, undoHidden, useClock, useResultFacts, useWorkLists, useWorkReads } from '../workList';
-import { Button, EmptyState, Icon, Loader, MacCard, Press, Row, Skeleton, T, Textarea, TextButton, Toast, type MenuItem } from '../kit';
-import { PutAwayFold } from './PutAway';
+import { Button, EmptyState, Loader, MacCard, Press, Row, Skeleton, T, Textarea, TextButton, Toast, type MenuItem } from '../kit';
 
 /** Every action button on a row has at least this width, so the text beside it does not move when Review becomes Allow. */
 const ACTION_W = HIT * 2;
@@ -49,13 +46,12 @@ const ND = PHONE_NATIVE.needs;
 const MC = PHONE_NATIVE.mac;
 const PW = PHONE_WORK.copy;
 const B = PHONE_WORDS.buttons;
-const PUT = PHONE_WORDS.putAway;
+const LATER = PHONE_WORDS.later;
 const STALL = WORK_COLUMN.copy.stall;
 /** List moves (a row leaving, one arriving): between the fast and base motion tokens, about 210 ms. */
 const LIST_MS = Math.round((MOTION.fast + MOTION.base) / 2);
 /** A command on a list row is one short line: anything longer is read whole before it can be allowed (`rowAllow`). */
 const ROW_COMMAND_LINES = PHONE_INBOX.commandLines;
-const PI = PHONE_INBOX.inbox;
 const ST = PHONE_INBOX.state;
 /** Scrolled this far down, rows that arrive above do not push what he reads. */
 const DOWN_PT = SPACE.xxl;
@@ -188,14 +184,14 @@ interface Acts {
   /** A question's option, tapped on its row. */
   choose: (id: string, p: Permission, question: string, label: string) => void;
   carryOn: (id: string) => void;
-  putAway: (id: string) => void;
+  later: (id: string) => void;
   archive: (id: string) => void;
   good: (ids: readonly string[]) => void;
 }
 
 const openChat = (id: string): void => go({ name: 'chat', id });
-/** The project a row names: none on a project's own page, and none for a chat without one. */
-const placeOf = (projects: readonly Project[], projectId: string, own: boolean): string | undefined => { const p = own ? undefined : projects.find((x) => x.id === projectId); return p && !p.quick ? p.name : undefined; };
+/** The project a row names: none for a chat without one. */
+const placeOf = (projects: readonly Project[], projectId: string): string | undefined => { const p = projects.find((x) => x.id === projectId); return p && !p.quick ? p.name : undefined; };
 /** An account near or at its limit shows on the row (IDX-1529: the limit of that chat's own account and model). */
 function useGauge(id: string): LimitBar | undefined {
   const usage = useApp((x) => x.accountUsage);
@@ -208,7 +204,7 @@ function useGauge(id: string): LimitBar | undefined {
  * A chat that waits on him: its title, what it asks (amber) with the project and the age, the command where there is one, and under them the next steps,
  * on the right where the thumb is: Deny and Allow (only when the whole command fits its line; Low behind Undo), the options of a short question, Send for
  * a message that did not go, else Review or Answer. A tap anywhere else opens the whole of it.
- * Swipe left: Deny, behind Undo. Swipe right: Later, which moves it to the end of the group.
+ * Swipe left: Deny, behind Undo. Swipe right: Skip, which moves it to the end of the group.
  */
 const NeedRow = memo(function NeedRow({ id, kind, since, summary, why, place, online, act }: { id: string; kind: Attention['kind']; since: number; summary: string | undefined; why: string | undefined; place: string | undefined; online: boolean; act: Acts }) {
   const { c } = useTheme();
@@ -286,7 +282,7 @@ function usePrFailing(id: string): boolean {
   return pr ? phoneShip(pr, checks).kind === 'failing' : false;
 }
 
-/** A finished answer nobody has looked at: how old it is, how many files it changed, and in red what did not pass. Swipe right: Good. */
+/** A finished answer nobody has looked at: how old it is, how many files it changed, and in red what did not pass. Swipe right: Done. */
 const ReviewRowView = memo(function ReviewRowView({ id, at, place, act }: { id: string; at: number; place: string | undefined; act: Acts }) {
   useClock(PHONE_WORK.ageMs);
   const session = useApp((x) => x.sessions[id]);
@@ -317,32 +313,11 @@ const WorkingRow = memo(function WorkingRow({ id, helpers, place, act }: { id: s
   if (!session) return null;
   const since = session.activity?.since ?? session.turnStartedAt ?? session.lastEventAt;
   const step = session.activity?.step ?? (helpers > 0 ? undefined : ST.working);
-  const away = () => act.putAway(id);
+  const later = () => act.later(id);
   return (
-    <Swipe left={{ word: PUT.action, run: away }}>
+    <Swipe left={{ word: LATER.action, run: later }}>
       <Row testID={`chat-${id}`} kind={session.kind} title={session.title || GLOSSARY.newChat} eyebrow={place} age={elapsedText(now - since)} detailFirst detail={held ? PHONE_CHAT.copy.waiting : [helpers > 0 ? PW.helpers(helpers) : null, step].filter(Boolean).join(' \u00b7 ')} gauge={gauge} macLine={macLineOf(session, profiles)}
-        onPress={() => openChat(id)} onPressIn={() => warmChat(id)} menu={[{ id: 'open', title: V.open, icon: 'open', onPress: () => openChat(id) }, { id: 'later', title: PUT.action, icon: 'later', onPress: away }]} />
-    </Swipe>
-  );
-});
-
-/** Everything else. Something typed there and not sent is the thing to know about a chat; then a failure. */
-const EarlierRow = memo(function EarlierRow({ id, place, act }: { id: string; place: string | undefined; act: Acts }) {
-  useClock(PHONE_WORK.ageMs);
-  const session = useApp((x) => x.sessions[id]);
-  const profiles = useApp((x) => x.profiles);
-  const draft = useDrafts()[id]?.trim();
-  const held = useWaitsForMac(id);
-  const prFails = usePrFailing(id);
-  const gauge = useGauge(id);
-  if (!session) return null;
-  const failed = session.status === 'error' ? ST.failed : prFails ? PW.checksFailing : undefined;
-  const archive = () => act.archive(id);
-  return (
-    <Swipe left={act.conn ? { word: CHAT_ACTIONS.archive.label, run: archive } : undefined}>
-      <Row testID={`chat-${id}`} kind={session.kind} title={session.title || GLOSSARY.newChat} eyebrow={place} age={ago(session.lastEventAt)} detail={held ? PHONE_CHAT.copy.waiting : draft ? ST.draft(draft) : failed ?? statusWord(session.status) ?? undefined} detailTone={!held && !draft && failed ? 'error' : undefined}
-        pinned={session.pinned} gauge={gauge} macLine={macLineOf(session, profiles)} onPress={() => openChat(id)} onPressIn={() => warmChat(id)}
-        menu={[{ id: 'open', title: V.open, icon: 'open', onPress: () => openChat(id) }, { id: 'archive', title: CHAT_ACTIONS.archive.label, icon: 'archive', onPress: archive }]} />
+        onPress={() => openChat(id)} onPressIn={() => warmChat(id)} menu={[{ id: 'open', title: V.open, icon: 'open', onPress: () => openChat(id) }, { id: 'later', title: LATER.action, icon: 'later', onPress: later }]} />
     </Swipe>
   );
 });
@@ -356,65 +331,40 @@ function AllowAll({ ids, online }: { ids: readonly string[]; online: boolean }) 
   return <TextButton align="flex-end" label={ALLOW_ALL_SAFE.copy.button(batch.length)} disabled={!online} onPress={() => { pendingAllows.pressAllowAll(batch); }} testID={APPROVAL_TEST_IDS.allowAll} />;
 }
 
-/** One project: its branch and what is not saved there, in one line under the title. */
-function ProjectLine({ id }: { id: string }) {
-  const { c } = useTheme();
-  const card = useApp((x) => x.cards[id]);
-  if (!card?.branch) return null;
-  const rest = [card.dirty ? PW.changed(card.dirty) : null, card.unpushed ? PW.notPushed(card.unpushed) : null].filter(Boolean).join(' \u00b7 ');
-  return (
-    <View style={st.projectLine} testID="project-line">
-      <T style={[TYPE.secondary, s.shrink, { color: c['ink-2'] }]} numberOfLines={1} ellipsizeMode="middle" cutOk>{card.branch}</T>
-      {rest ? <T style={[TYPE.secondary, TYPE.num, { color: c['ink-3'] }]} numberOfLines={1}>{`\u00b7 ${rest}`}</T> : null}
-    </View>
-  );
-}
-
-type Group = 'needs' | 'review' | 'working' | 'earlier';
+type Group = 'needs' | 'review' | 'working';
 type Item =
   | { t: 'needs'; id: string; kind: Attention['kind']; since: number; summary: string | undefined; why: string | undefined; place: string | undefined }
   | { t: 'review'; id: string; at: number; place: string | undefined }
   | { t: 'working'; id: string; helpers: number; place: string | undefined }
-  | { t: 'earlier'; id: string; place: string | undefined }
-  | { t: 'day'; id: string; label: string }
   | { t: 'more'; id: string; group: Group; label: string; open: boolean };
 interface Part { id: Group; title: string; count: number; /** The chats of its drawn rows. */ shown: string[]; data: Item[] }
-const NONE_OPEN: Readonly<Record<Group, boolean>> = { needs: false, review: false, working: false, earlier: false };
+const NONE_OPEN: Readonly<Record<Group, boolean>> = { needs: false, review: false, working: false };
 
 /**
- * ticket 1904: the Inbox, a queue he empties: what needs him, results to judge, what runs, then everything else. With `projectId` it is the same screen for
- * one project. A group with nothing in it is not drawn; a long one shows its first rows and says how many more there are. The title and the
- * ⋯ menu are the system's header (`workOptions`); without the stack (tests, some pictures) the screen draws its own. It never says "nothing needs you" about
- * lists it does not have.
+ * ticket 1904: the Inbox, a queue he empties: what needs him, results to judge, what runs, and nothing else (ticket 1943). A group with nothing in it is
+ * not drawn; a long one shows its first rows and says how many more there are. The title is the system's header (`workOptions`); without the stack (tests,
+ * some pictures) the screen draws its own. It never says "nothing needs you" about lists it does not have.
  */
-export function WorkScreen({ conn, projectId }: { conn?: Connection; projectId?: string | undefined }) {
+export function WorkScreen({ conn }: { conn?: Connection }) {
   const viewport = useProbe('viewport', 'inbox-list', 'work');
   const { c } = useTheme();
-  const root = projectId === undefined;
   const projects = useApp((x) => x.projects);
-  const profiles = useApp((x) => x.profiles);
   const note = useApp((x) => x.inboxNote);
   const loaded = useApp((x) => x.homeLoaded);
   const homeAt = useApp((x) => x.homeAt);
   const state = useApp((x) => x.conn);
   const origin = useApp((x) => x.hosts?.[0]?.origin ?? null);
   const online = state === 'online';
-  const kind = useApp((x) => (root ? x.inboxFilter.kind : null));
-  const front = useApp((x) => (root ? x.route.name === 'inbox' : x.route.name === 'project'));
+  const front = useApp((x) => x.route.name === 'inbox');
   const hasChats = useApp((x) => Object.values(x.sessions).some((y) => !y.archived && y.kind !== 'shell'));
   const [open, setOpen] = useState(NONE_OPEN);
   const [refreshing, setRefreshing] = useState(false);
   const [denyNote, setDenyNote] = useState<{ id: string; permissionId: string } | null>(null);
   const [denyText, setDenyText] = useState('');
-  // The tab bar (on the Inbox itself) takes the home indicator's room.
-  const inset = useContext(SafeAreaInsetsContext)?.bottom ?? 0;
-  const bottomInset = root ? 0 : inset;
   const { note: undoNote, cancel, arm } = useArmedAction(PHONE_V2.undoMs);
-  useWorkReads(root ? conn : undefined);
-  const { lists, hold, release } = useWorkLists({ projectId, kind });
+  useWorkReads(conn);
+  const { lists, hold, release } = useWorkLists();
 
-  // The project's branch line: read when the Mac is there, and again each time it comes back.
-  useEffect(() => { if (!root && conn && online) void loadCards(conn); }, [root, conn, online]);
   useEffect(() => { if (conn) bindAllowSender((item) => sendArmedAllow(conn, item)); }, [conn]);
   // A note clears by itself, but only once the person has had it in front of them.
   useEffect(() => {
@@ -457,7 +407,7 @@ export function WorkScreen({ conn, projectId }: { conn?: Connection; projectId?:
         useApp.setState({ inboxNote: null });
         conn.call('session.continueAfterRestart', { id }).catch(() => useApp.setState({ inboxNote: PHONE_WEB.copy.needs.restartFailed }));
       },
-      putAway: (id) => tidy(id, PUT.undo, 'later', (k) => laterFromInbox(k, id), PUT.failed),
+      later: (id) => tidy(id, LATER.undo, 'later', (k) => laterFromInbox(k, id), LATER.failed),
       archive: (id) => tidy(id, I.undoArchive, 'archive', async (k) => { upsertSession(await k.call('session.archive', { id })); }, V.archiveFailed),
       // A chat that finished again meanwhile has a new result: that one is not judged. Without the Mac nothing is marked, and it says so.
       good: (ids) => {
@@ -472,35 +422,25 @@ export function WorkScreen({ conn, projectId }: { conn?: Connection; projectId?:
     if (!conn) return;
     setRefreshing(true);
     await conn.resume().catch(() => undefined);
-    await Promise.all([loadHome(conn).catch(() => undefined), root ? undefined : loadCards(conn)]);
+    await loadHome(conn).catch(() => undefined);
     setRefreshing(false);
   };
   const pairAgain = () => { if (origin) void unpairMac(origin); };
 
   const parts = useMemo((): Part[] => {
-    const now = Date.now();
-    const at = (id: string): string | undefined => placeOf(projects, id, !root);
-    const cap = <T,>(group: Group, rows: T[]): T[] => (open[group] ? rows : rows.slice(0, PHONE_WORK.rows[group]));
+    const at = (id: string): string | undefined => placeOf(projects, id);
     const part = <T,>(id: Group, title: string, rows: T[], item: (r: T) => Item): Part => {
-      const drawn = cap(id, rows).map(item);
+      const drawn = (open[id] ? rows : rows.slice(0, PHONE_WORK.rows[id])).map(item);
       const more = rows.length - PHONE_WORK.rows[id];
-      const fold: Item[] = more <= 0 ? [] : [{ t: 'more', id: `more-${id}`, group: id, open: open[id], label: open[id] ? PW.fewer : id === 'earlier' ? PW.seeAllOf(rows.length) : PW.more(more) }];
+      const fold: Item[] = more <= 0 ? [] : [{ t: 'more', id: `more-${id}`, group: id, open: open[id], label: open[id] ? PW.fewer : PW.more(more) }];
       return { id, title, count: rows.length, shown: drawn.map((x) => x.id), data: [...drawn, ...fold] };
     };
-    const earlier = part('earlier', PW.earlier, lists.earlier, (x): Item => ({ t: 'earlier', id: x.id, place: at(x.projectId) }));
-    // The whole list is long: a small line says where each day starts.
-    if (open.earlier) {
-      let was = '';
-      const by = new Map(lists.earlier.map((x) => [x.id, x.pinned ? PW.pinned : PW.days[dayOf(x.lastEventAt, now)]]));
-      earlier.data = earlier.data.flatMap((x): Item[] => { const label = by.get(x.id); if (x.t !== 'earlier' || !label || label === was) return [x]; was = label; return [{ t: 'day', id: `day-${label}`, label }, x]; });
-    }
     return [
       part('needs', PW.needs, lists.needs, (r): Item => ({ t: 'needs', id: r.session.id, kind: r.item.kind, since: r.item.since, summary: r.item.summary ?? undefined, why: r.why, place: at(r.session.projectId) })),
       part('review', PW.review, lists.review, (r): Item => ({ t: 'review', id: r.session.id, at: r.at, place: at(r.projectId) })),
       part('working', PW.working, lists.working, (r): Item => ({ t: 'working', id: r.session.id, helpers: r.helpers, place: at(r.projectId) })),
-      earlier,
     ].filter((x) => x.data.length > 0);
-  }, [lists, projects, root, open]);
+  }, [lists, projects, open]);
 
   // IDX-1256: a row that leaves (or arrives) moves the list in about 200 ms instead of jumping. Reduce Motion: no animation.
   const reduce = useReduceMotion();
@@ -524,11 +464,9 @@ export function WorkScreen({ conn, projectId }: { conn?: Connection; projectId?:
       case 'needs': return <NeedRow id={item.id} kind={item.kind} since={item.since} summary={item.summary} why={item.why} place={item.place} online={online} act={act} />;
       case 'review': return <ReviewRowView id={item.id} at={item.at} place={item.place} act={act} />;
       case 'working': return <WorkingRow id={item.id} helpers={item.helpers} place={item.place} act={act} />;
-      case 'earlier': return <EarlierRow id={item.id} place={item.place} act={act} />;
-      case 'day': return <T style={[TYPE.meta, st.day, { color: c['ink-3'] }]} accessibilityRole="header" maxFontSizeMultiplier={CHROME_SCALE}>{item.label}</T>;
       case 'more': return <View style={st.more}><TextButton label={item.label} expanded={item.open} onPress={() => setOpen((o) => ({ ...o, [item.group]: !o[item.group] }))} testID={`work-more-${item.group}`} /></View>;
     }
-  }, [online, act, c]);
+  }, [online, act]);
   const first = parts[0]?.id;
   const heading = (part: Part) => (
     <View style={[st.sectionHead, part.id === first ? null : st.sectionNext]} testID={`work-${part.id}`}>
@@ -540,66 +478,46 @@ export function WorkScreen({ conn, projectId }: { conn?: Connection; projectId?:
     </View>
   );
 
-  const project = root ? undefined : projects.find((p) => p.id === projectId);
-  const total = parts.length + lists.putAway.length;
-  const narrowed = !!kind;
   // A first-time person (the Mac answered and has no chats at all, archived ones aside): a welcome with New chat in the middle, and no field at the foot.
-  const firstRun = root && loaded && online && !hasChats && !narrowed;
-  // Nothing to answer, judge or follow: said once, in a line.
-  const calm = parts.every((x) => x.id === 'earlier');
+  const firstRun = loaded && online && !hasChats;
   const top = (
     <>
-      {root ? <MacLine /> : <ProjectLine id={projectId} />}
-      {kind ? (
-        <View style={st.filtered}>
-          <T style={[TYPE.meta, s.grow, { color: c['ink-2'] }]} testID="inbox-filtered">{PI.filtered}</T>
-          <TextButton label={PI.clearFilter} onPress={() => useApp.setState({ inboxFilter: NO_FILTER })} testID="inbox-clear-filter" />
-        </View>
-      ) : null}
+      <MacLine />
       {online || state === 'connecting' ? null : <MacCard onRetry={() => void refresh()} onPairAgain={pairAgain} onOpen={() => go({ name: 'settings' })} />}
       {!loaded ? (state === 'offline'
         // The Mac card above already offers Try again: one next action on the screen, not two.
         ? <EmptyState variant="compact" title={I.offlineTitle} testID="inbox-offline" />
         : state === 'unpaired' ? null : <Skeleton testID="inbox-loading" rows={4} />)
-        : !root && !project ? <EmptyState icon="folder" title={V.projects.empty} testID="project-missing" />
-          : firstRun ? <EmptyState icon="compose" title={I.welcomeTitle} hint={I.welcomeHint} actionLabel={I.compose} onAction={() => openNewChat()} testID="inbox-welcome" />
-            : total === 0 && narrowed && online ? <EmptyState title={PHONE_REMOTE.native.copy.emptyTitle} hint={PHONE_REMOTE.native.copy.emptyHint} testID="inbox-empty" />
-              // Offline it is only true as of the saved lists, so it says when.
-              : total === 0 && online ? <EmptyState icon="check" title={root ? PW.allClear : V.projects.noChats} {...(root ? { hint: PW.allClearBody } : {})} testID="needs-you-empty" />
-                : root && calm && !narrowed && online ? <View style={st.calm} testID="needs-you-empty"><Icon name="check" color={c['ink-3']} size={SPACE.lg} /><T style={[TYPE.secondary, { color: c['ink-2'] }]}>{PW.allClear}</T></View>
-                : parts[0]?.id !== 'needs' && !narrowed && !online && homeAt !== null ? <T style={[TYPE.secondary, st.quiet, { color: c['ink-2'] }]} testID="needs-you-empty">{I.nothingNeededAt(clock(homeAt))}</T> : null}
-    </>
-  );
-  const foot = (
-    <>
-      {loaded && !firstRun ? <PutAwayFold items={lists.putAway} conn={conn} online={online} profiles={profiles} projectName={(p) => (p ? placeOf(projects, p.id, !root) : undefined)} /> : null}
+        : firstRun ? <EmptyState icon="compose" title={I.welcomeTitle} hint={I.welcomeHint} actionLabel={I.compose} onAction={() => openNewChat()} testID="inbox-welcome" />
+          // Offline it is only true as of the saved lists, so it says when.
+          : parts.length === 0 && online ? <EmptyState icon="check" title={PW.allClear} testID="needs-you-empty" />
+            : parts[0]?.id !== 'needs' && !online && homeAt !== null ? <T style={[TYPE.secondary, st.quiet, { color: c['ink-2'] }]} testID="needs-you-empty">{I.nothingNeededAt(clock(homeAt))}</T> : null}
     </>
   );
 
-  const showBar = !firstRun && state !== 'unpaired' && (root || project !== undefined);
-  const dock = useDockRoom(showBar, bottomInset);
-  // The system header insets the list for the home indicator itself.
-  const listEnd = dock.listEnd - bottomInset;
+  const showBar = !firstRun && state !== 'unpaired';
+  // The tab bar takes the home indicator's room.
+  const dock = useDockRoom(showBar, 0);
   return (
-    <Screen testID={root ? 'screen-inbox' : 'screen-project'} edges={['left', 'right']}>
+    <Screen testID="screen-inbox" edges={['left', 'right']}>
       <View style={s.grow}>
       <SectionList<Item, Part> ref={viewport as never} style={s.grow} testID="inbox-list" keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentInsetAdjustmentBehavior="automatic"
         sections={loaded && !firstRun ? parts : []} keyExtractor={(item) => `${item.t}-${item.id}`} renderItem={renderItem} renderSectionHeader={({ section }) => heading(section)}
-        stickySectionHeadersEnabled={false} ListHeaderComponent={top} ListFooterComponent={foot}
-        contentContainerStyle={[st.list, firstRun ? st.listFirst : null, { paddingBottom: listEnd }]}
+        stickySectionHeadersEnabled={false} ListHeaderComponent={top}
+        contentContainerStyle={[st.list, firstRun ? st.listFirst : null, { paddingBottom: dock.listEnd }]}
         // Nothing moves under his finger: news is taken in once it has left the list.
         onTouchStart={hold} onTouchEnd={release} onTouchCancel={release} onScrollBeginDrag={hold} onScrollEndDrag={release} onMomentumScrollBegin={hold} onMomentumScrollEnd={release}
         onScroll={onScroll} scrollEventThrottle={32} {...(down ? { maintainVisibleContentPosition: KEEP_PLACE } : {})}
         refreshControl={conn ? <RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} tintColor={c['ink-2']} /> : undefined} />
       {/* The toasts float over the list, just above the New chat field, so a row never jumps while one is up. */}
-      <View style={[st.toasts, { bottom: (showBar ? dock.height : bottomInset) + SPACE.sm }]} pointerEvents="box-none">
+      <View style={[st.toasts, { bottom: dock.height + SPACE.sm }]} pointerEvents="box-none">
         <PendingAllowToast />
         <Toast variant="error" note={note} testID="inbox-note" />
         <UndoToast note={undoNote} onUndo={() => { cancel(); undoHidden(); }} testID="inbox-undo" />
       </View>
-      {showBar ? <NewChatDock project={root ? undefined : project} inset={bottomInset} onHeight={dock.onHeight} /> : null}
+      {showBar ? <NewChatDock inset={0} onHeight={dock.onHeight} /> : null}
       </View>
-      {root ? <TabBar on="inbox" /> : null}
+      <TabBar on="inbox" />
       <Sheet visible={!!denyNote} hug onClose={() => setDenyNote(null)} testID={APPROVAL_TEST_IDS.denyNote}>
         <T style={[TYPE.title3, { color: c['foreground-strong'] }]}>{APPROVAL_FLOW.copy.denyNote}</T>
         <Textarea value={denyText} onChangeText={setDenyText} placeholder={APPROVAL_FLOW.copy.denyNote} accessibilityLabel={APPROVAL_FLOW.copy.denyNote} testID="deny-note-field" />
@@ -634,18 +552,14 @@ export function MacLine() {
 const st = StyleSheet.create({
   /** The Mac line: quiet, one line, a full touch target tall, lined up with the title. */
   macLine: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, alignSelf: 'flex-start', maxWidth: '100%', minHeight: HIT - SPACE.md, paddingHorizontal: SPACE.lg, marginBottom: SPACE.xs },
-  projectLine: { flexDirection: 'row', alignItems: 'center', gap: SPACE.xs, paddingHorizontal: SPACE.lg, paddingBottom: SPACE.sm },
   /** The first-run welcome, a clear step under the title. Not centred: the system counts the title's own room in the list's height, and the middle of that is too low. */
   listFirst: { flexGrow: 0, paddingTop: SPACE.xxl * 3 },
-  filtered: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, paddingHorizontal: SPACE.lg },
   list: { flexGrow: 1 },
-  calm: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, minHeight: HIT, paddingHorizontal: SPACE.lg },
   quiet: { marginHorizontal: SPACE.lg, marginTop: SPACE.md },
   /** At the largest text the action takes a line of its own; the title is never squeezed. */
   sectionTitle: { flexGrow: 1, flexShrink: 0 },
   sectionHead: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: SPACE.sm, minHeight: HIT, paddingHorizontal: SPACE.lg },
   sectionNext: { marginTop: SPACE.md },
-  day: { paddingHorizontal: SPACE.lg, paddingTop: SPACE.md, paddingBottom: SPACE.xs },
   more: { paddingHorizontal: SPACE.lg },
   reveal: { position: 'absolute', left: 0, top: 0, bottom: 0, width: SWIPE_PX + SPACE.lg, justifyContent: 'center', paddingLeft: SPACE.lg },
   revealEnd: { left: undefined, right: 0, paddingLeft: 0, paddingRight: SPACE.lg, alignItems: 'flex-end' },

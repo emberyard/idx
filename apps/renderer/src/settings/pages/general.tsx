@@ -1,7 +1,5 @@
 import { AGENT_ACTIVITY, AGENT_CHOICE_LABEL, LIMIT_CONTINUE, MODEL_MENU, NEW_CHAT_CLI, RESTART_RESUME, OPEN_MODE, SUGGEST, TERMINAL, TERMINAL_COPY_ON_SELECT, type OpenModeId } from '#config';
 import { DICTATION } from '@idx/protocol/config-voice';
-import { CALM_SCREEN } from '@idx/protocol/config-calm-screen';
-import { backToOldScreen, useCalmScreen, wayBackOpen } from '../../store/calmScreen';
 import { usePrefs } from '../../theme/prefs';
 import { Button } from '../../ui';
 import { Row } from '../parts';
@@ -40,23 +38,10 @@ function Terminals() {
   );
 }
 
-/** ticket 1877: the way back to the old screen, at the top of Chats for CALM_SCREEN.wayBackDays after the calmer one was first seen. */
-function WayBackRow() {
-  const on = useCalmScreen();
-  const seen = usePrefs((p) => p.calmSeenAt);
-  if (!wayBackOpen(on, seen, Date.now())) return null;
-  return (
-    <Row label={CALM_SCREEN.wayBack.title}>
-      <Button size="sm" variant="secondary" data-calm-way-back onClick={() => void backToOldScreen()}>{CALM_SCREEN.wayBack.button}</Button>
-    </Row>
-  );
-}
-
 export function General() {
   return (
     <Sections>
       <Section name="New chats">
-        <WayBackRow />
         <NewChatCliRow />
         <SelectRow<OpenModeId> k="chatSurface" options={SURFACES} more={OPEN_MODE.copy.settingsHint} />
         <TrustLevelRow />

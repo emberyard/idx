@@ -137,7 +137,7 @@ export function fileMenu(d: FileOpenDeps, t: FileTarget, extra: MenuEntry[] = []
     // ticket 634: the macOS default app for the file type, one row away when the editor setting is something else.
     ...(editor.choice !== 'default' ? [{ kind: 'item' as const, id: 'file-open-default', label: C.openWithDefault, icon: ExternalLink, onSelect: () => { void preload().openInEditor(t.abs, 'default'); } }] : []),
     { kind: 'separator', id: 'file-sep-reveal' },
-    ...(revealable ? [{ kind: 'item' as const, id: 'file-reveal-files', label: C.revealInFiles, icon: FolderTree, onSelect: () => { d.actions.openPanel('files'); revealInTree(d.projectId!, revealable); } }] : []),
+    ...(revealable ? [{ kind: 'item' as const, id: 'file-reveal-files', label: C.revealInFiles, icon: FolderTree, onSelect: () => { d.actions.openPanel('files', 'files'); revealInTree(d.projectId!, revealable); } }] : []),
     { kind: 'item', id: 'file-reveal', label: revealInFolderLabel(uiPlatform()), icon: FolderOpen, onSelect: () => { void preload().revealInFinder(t.abs); } },
     { kind: 'item', id: 'file-copy-path', label: C.copyPath, icon: Copy, onSelect: () => { void copyText(t.abs, 'Path'); } },
     ...(t.line !== undefined ? [{ kind: 'item' as const, id: 'file-copy-path-line', label: C.copyPathLine, icon: Copy, onSelect: () => { void copyText(pathWithLine(t), 'Path'); } }] : []),

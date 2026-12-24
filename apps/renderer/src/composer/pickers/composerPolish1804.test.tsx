@@ -10,7 +10,6 @@ import { renderWithIdx } from '../../test/render';
 import { sanitizePrefs, usePrefs } from '../../theme/prefs';
 import { Composer } from '../Composer';
 import { useSwitcher } from '../switcher/ModelSwitcher';
-import { StripFigures } from './Figures';
 import { usePickers } from './pickerState';
 
 /** ticket 1804: composer polish. Toolbar words, the model box height and marks, wrapping hints, quiet figures, one selection mark. */
@@ -56,15 +55,6 @@ describe('ticket 1804: composer polish', () => {
     const note = within(await screen.findByRole('dialog', { name: K.harness })).getByText(K.keepsHarness);
     expect(note.className).not.toContain('type-caption'); // type-caption never wraps
     expect(screen.getByTestId('hand-off-continue').querySelector('[data-row-description]')).toHaveAttribute('data-variant', 'multi-line');
-  });
-
-  it('a figure with no value waits (no bare "Context", "Plan", "Week" in the short form); the wide form says why', async () => {
-    const wide = renderWithIdx(<StripFigures sessionId={null} short={false} />, { client: host(), state: draft('gem') });
-    expect(wide.container.querySelectorAll('[data-figure]').length).toBeGreaterThan(0);
-    wide.unmount();
-    const short = renderWithIdx(<StripFigures sessionId={null} short />, { client: host(), state: draft('gem') });
-    for (const f of Array.from(short.container.querySelectorAll('[data-figure]'))) expect(f).toHaveAttribute('data-known');
-    expect(short.container.textContent).not.toMatch(/^(Context|Plan|Week)$/);
   });
 
   it('one selection mark: a check on the current account and the current agent, no radio dot', async () => {

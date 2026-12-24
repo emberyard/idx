@@ -17,7 +17,7 @@ import { WorkScreen as InboxV2 } from '../src/screens/Work';
 import { afterOpen, SEEN_ON_OPEN } from '../src/attention';
 import { applyLink } from '../src/links';
 import { PhoneNav, navigationRef } from '../src/nav';
-import { back, NO_FILTER, swap, useApp } from '../src/store';
+import { back, swap, useApp } from '../src/store';
 
 const now = Date.now();
 const session = (id: string, over: Partial<Session> = {}): Session =>
@@ -31,7 +31,7 @@ const wrap = (el: React.ReactElement) => <SafeAreaProvider initialMetrics={frame
 const I = PHONE_NATIVE.inbox;
 
 const full = () => ({
-  conn: 'online' as const, way: 'home' as const, homeLoaded: true, homeAt: now, inboxFilter: NO_FILTER, inboxNote: null, route: { name: 'inbox' as const }, history: [],
+  conn: 'online' as const, way: 'home' as const, homeLoaded: true, homeAt: now, inboxNote: null, route: { name: 'inbox' as const }, history: [],
   hosts: [{ origin: 'https://studio.local:47700', deviceId: 'd', token: 't', label: 'Demo Studio.local:47700', pairedAt: 1 }],
   projects: [project('p', 'Landing page', now - 1000), project('p2', 'Billing service', now - 5000)],
   snoozes: [],
@@ -118,12 +118,6 @@ describe('Inbox as the app root', () => {
     expect(row()).toHaveTextContent('1m 15s', { exact: false });
   });
 
-  it('a finished chat with an unread reply is marked in Recent', async () => {
-    await render(wrap(<InboxV2 />));
-    expect(screen.getByTestId('chat-fin')).toHaveTextContent(PHONE_REMOTE.app.newReply, { exact: false });
-    expect(screen.getByTestId('chat-quiet')).not.toHaveTextContent(PHONE_REMOTE.app.newReply, { exact: false });
-  });
-
   it('the New chat bar opens New chat; holding it offers New chat in a recent project', async () => {
     await render(wrap(<InboxV2 />));
     const bar = screen.getByTestId('new-chat');
@@ -157,14 +151,6 @@ describe('a failed run', () => {
     expect(useApp.getState().route).toEqual({ name: 'chat', id: 'bad' });
   });
 
-  it('once its chat was opened (the item cleared): back in Recent with the Failed mark, not in Needs you', async () => {
-    const withItem = [...full().attention, attn('bad', 'error', now - 30_000)];
-    useApp.setState({ ...failed(), attention: afterOpen(withItem, 'bad') });
-    await render(wrap(<InboxV2 />));
-    expect(screen.queryByTestId('needs-bad')).toBeNull();
-    expect(screen.getByTestId('chat-bad')).toHaveTextContent(PHONE_WORDS.state.failed, { exact: false });
-  });
-
   it('opening a chat clears its New reply and its failure, and nothing else', () => {
     const list = [attn('bad', 'error', 1), attn('fin', 'done', 2), attn('new', 'permission', 3), attn('fin2', 'done', 4)];
     expect(afterOpen(list, 'bad').map((a) => a.sessionId)).toEqual(['fin', 'new', 'fin2']);
@@ -194,15 +180,6 @@ describe('first run', () => {
     expect(screen.queryByTestId('new-chat')).toBeNull();
     fireEvent.press(screen.getByTestId('inbox-welcome-action'));
     expect(useApp.getState().route).toEqual({ name: 'new-chat' });
-  });
-
-  it('chats that are all older than a day are not a first run: a note points to Projects and the bar stays', async () => {
-    useApp.setState({ sessions: { x: session('x', { lastEventAt: now - 3 * 86_400_000 }) }, attention: [], waiting: {} });
-    await render(wrap(<InboxV2 />));
-    expect(screen.queryByTestId('inbox-welcome')).toBeNull();
-    expect(screen.getByTestId('inbox-nothing-recent')).toHaveTextContent(I.nothingRecent);
-    expect(screen.getByTestId('home-projects')).toBeTruthy();
-    expect(screen.getByTestId('new-chat')).toBeTruthy();
   });
 });
 

@@ -108,9 +108,6 @@ export const PHONE_V2 = {
     approveFailed: 'Could not allow that. Open the chat to look at it.',
     /** IDX-1529: Later and Archive failed (they used to say "Could not allow that"). */
     laterFailed: 'Could not move that chat to Later. Try again.',
-    /** IDX-1828 N10: the native app's put-away sentences, in the desktop's PUT_AWAY words (Archive / Bring back). The web phone keeps Later until its own ticket. */
-    undoPutAway: 'Archived. Undo to bring it back.',
-    putAwayFailed: 'Could not archive that chat. Try again.',
     archiveFailed: 'Could not archive that chat. Try again.',
     /** IDX-1529: the Working row's long-press menu (was a literal "Open"). */
     open: 'Open',
@@ -120,8 +117,6 @@ export const PHONE_V2 = {
     activityToday: 'Today',
     activityEarlier: 'Earlier',
     event: { needs: 'Asked for you', done: 'Finished', failed: 'Failed', working: 'Working' },
-    /** IDX-1247: the Inbox's two header menus. Project, Agent, Projects, Usage, Settings and Recent reuse the words other screens already have. */
-    inbox: { filter: 'Filter', more: 'More', all: 'All' },
     results: 'Results',
     /** Phone v2 Settings section names (the rest of its words are in PHONE_REMOTE.v2.settings and PHONE_NATIVE.settings). */
     settingsSections: { mac: 'Mac', notifications: 'Notifications' },

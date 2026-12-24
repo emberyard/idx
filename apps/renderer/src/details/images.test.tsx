@@ -40,7 +40,7 @@ describe('ticket 271: pictures a tool returned', () => {
     const thumb = document.querySelector('[data-tool-images] [data-detail-chip]') as HTMLElement;
     expect(thumb).toHaveAttribute('data-detail-chip', `file:${SHOT}`);
     await user.click(thumb);
-    expect(store.getState().rightPanel).toEqual({ open: true, tab: 'details' });
+    expect(store.getState().rightPanel).toEqual({ open: true, tab: 'files' });
     const v = await screen.findByTestId('file-view');
     expect(v).toHaveAttribute('data-kind', 'image');
     expect(within(v).getByTestId('image-stage').querySelector('img')).toHaveAttribute('src', expect.stringContaining('abc123.png'));

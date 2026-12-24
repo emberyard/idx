@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createFakeHost } from '../test/fakeHost';
-import { makeMessage, makeSession, textPart } from '../test/fixtures';
+import { makeSession, } from '../test/fixtures';
 import { createActions } from './actions';
-import { applySessionEvents } from './reduce';
 import { createIdxStore } from './store';
 
 const working = () => createIdxStore('w1', {
@@ -44,19 +43,5 @@ describe('ticket 199: sending modes reach the host', () => {
     const { host, actions } = setup('working');
     host.handlers['session.send'] = () => { throw new Error('the CLI refused it'); };
     expect(await actions.send({ text: 'x', attachments: [], mode: 'now' })).toMatchObject({ sent: false, error: 'the CLI refused it' });
-  });
-});
-
-describe('ticket 199: "Seen"', () => {
-  it("remembers a queued message as seen when its un-queued copy arrives (not for ordinary messages)", () => {
-    const s = working().getState();
-    const q = makeMessage({ id: 'q1', sessionId: 's1', role: 'user', parts: [textPart('x')], ts: 2, queued: true });
-    const withQ = applySessionEvents(s, [{ sessionId: 's1', type: 'message', message: q }]);
-    expect(withQ.seenMidTurn).toEqual({});
-    const mid = { ...s, ...withQ };
-    const delivered = applySessionEvents(mid, [{ sessionId: 's1', type: 'message', message: { ...q, queued: undefined } }]);
-    expect(delivered.seenMidTurn).toEqual({ q1: true });
-    const plain = applySessionEvents({ ...s, ...delivered }, [{ sessionId: 's1', type: 'message', message: makeMessage({ id: 'u2', sessionId: 's1', role: 'user', parts: [textPart('y')], ts: 5 }) }]);
-    expect(plain.seenMidTurn).toEqual({ q1: true });
   });
 });

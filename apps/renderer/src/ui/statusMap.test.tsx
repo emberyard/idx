@@ -2,7 +2,6 @@ import { CHAT_PILL } from '#config';
 import { COLOR_ROLES } from '@idx/tokens';
 import { act, render, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { ChatStatusPill } from '../chat/ChatStatusPill';
 import { CommandPalette } from '../palette/CommandPalette';
 import { AppShell } from '../shell/AppShell';
 import { TopBar } from '../shell/TopBar';
@@ -120,9 +119,6 @@ describe('IDX-1172: greyscale - with colour removed every meaning keeps its own 
     }
     expect(byShape.get('triangle')!.sort()).toEqual(['answer', 'approval', 'input', 'plan']);
   });
-  it('the header pill carries a word in every state, besides its mark and hue', () => {
-    expect(Object.values(CHAT_PILL.label).every((w) => w.length > 2)).toBe(true);
-  });
 });
 
 describe('IDX-1172: Badge tones', () => {
@@ -143,23 +139,6 @@ describe('IDX-1172: Badge tones', () => {
     expect(container.querySelector('[data-badge]')).toHaveAttribute('data-badge-tone', 'attn');
     expect(markOf(container)).toMatchObject({ shape: 'triangle', hue: 'attn' });
   });
-});
-
-describe('IDX-1172: the header pill', () => {
-  const EXPECT: Record<string, { shape: string; hue: Mark['hue']; tone: string; word: string }> = {
-    needs_you: { shape: 'triangle', hue: 'attn', tone: 'bg-attn-surface text-attn-text', word: 'Needs you' },
-    error: { shape: 'cross', hue: 'danger', tone: 'bg-danger-surface text-danger-text', word: 'Failed' },
-  };
-  for (const [status, want] of Object.entries(EXPECT)) {
-    it(`${status}: ${want.word} with a ${want.shape}, in ${want.hue}`, () => {
-      renderWithIdx(<ChatStatusPill sessionId="s1" />, { state: { sessions: { s1: makeSession({ id: 's1', status: status as never }) } } });
-      const pill = screen.getByTestId('chat-status-pill');
-      expect(pill).toHaveTextContent(want.word);
-      for (const c of want.tone.split(' ')) expect(pill.className).toContain(c);
-      expect(markOf(pill)).toMatchObject({ shape: want.shape, hue: want.hue === 'ink' ? 'ink' : want.hue });
-      expect(pill.className).not.toMatch(/status-working|bg-hover|warning|error-surface|success/);
-    });
-  }
 });
 
 // ---------------------------------------------------------------------------------------------------------------------------------

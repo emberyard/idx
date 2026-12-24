@@ -5,7 +5,7 @@ import { LogBox, Settings, Text, View } from 'react-native';
 LogBox.ignoreAllLogs();
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
-import type { Attention, ChatResult, Message, Permission, PrCheck, PrInfo, Profile, Project, Session } from '@idx/protocol/schemas';
+import type { Attention, ChatResult, Message, Permission, PrCheck, PrInfo, Profile, Project, Session, Snooze } from '@idx/protocol/schemas';
 import type { Connection } from '@idx/phone-core';
 import { featureSince } from '@idx/protocol/config-compat';
 import { useShotFind, useShotFocus, useShotMenu, useShotSheet } from './shotFixture';
@@ -15,7 +15,7 @@ import { NewChatScreen } from './screens/NewChat';
 import { WorkScreen } from './screens/Work';
 import { ChatV2 } from './screens/ChatV2';
 import { PairScreen } from './screens/Pair';
-import { ChatsScreen } from './screens/Chats';
+import { ChatsScreen, ProjectScreen } from './screens/Chats';
 import { SettingsScreen } from './screens/Settings';
 import { UpdateNeededScreen } from './screens/UpdateNeeded';
 import { UsageScreen } from './screens/Usage';
@@ -110,7 +110,7 @@ const P_SER = perm('ps', 'n3', { title: 'Reset the branch and delete build folde
 const P_Q = perm('pq', 'n4', { tool: 'AskUserQuestion', isQuestion: true, input: { questions: [{ question: 'Which crop should the OG image use?', multiSelect: false, options: [{ label: 'The new face box', description: 'Same as the phone' }, { label: 'Keep the old centre crop' }] }] } });
 const P_PLAN = perm('pp', 'n5', { tool: 'ExitPlanMode', title: 'Plan', input: { plan: '1. Move the crop into one helper.\n2. Use it for the hero and the OG image.\n3. Add a picture test at 375, 402 and 440 points.\n4. Update the changelog.' } });
 
-type Data = { sessions: Session[]; attention: Attention[]; waiting: Record<string, Permission>; projects: Project[] };
+type Data = { sessions: Session[]; attention: Attention[]; waiting: Record<string, Permission>; projects: Project[]; snoozes?: Snooze[] };
 const base = (): Data => {
   const sessions = [
     ses('n1', 'p', 'claude', L('Run the mobile tests after the tab bar fix', `${'Run the mobile tests after the tab bar fix'} and then check every screen size on the small phone before the release goes out`), 'needs_you', 2 * min),
@@ -436,7 +436,7 @@ export const SCENES: Record<string, SceneDef> = {
   home: { data: base, screen: () => inbox(<WorkScreen conn={conn} />) },
   'home-quiet': { data: quiet, screen: () => inbox(<WorkScreen conn={conn} />) },
   chats: { data: base, tab: 'chats', screen: () => chatsPage(<ChatsScreen conn={conn} />) },
-  project: { data: base, tab: 'chats', screen: () => projectPage(<WorkScreen projectId="p" conn={conn} />) },
+  project: { data: base, tab: 'chats', screen: () => projectPage(<ProjectScreen projectId="p" conn={conn} />) },
   results: { data: base, screen: () => inbox(<WorkScreen conn={conn} />) },
   result: { data: base, screen: chat('d1') },
   usage: { data: base, screen: () => page(PHONE_USAGE.copy.title, <UsageScreen conn={conn} />) },
@@ -489,7 +489,7 @@ export function seed(id: string): void {
     conn: net, offlineSince: net === 'offline' ? now - 18 * min : null, homeLoaded: loaded, homeAt: loaded ? now - (net === 'online' ? 0 : 21 * min) : null, v2: true, labs: [],
     projects: loaded ? d.projects : [], profiles: [profile],
     sessions: loaded ? Object.fromEntries(d.sessions.map((x) => [x.id, x])) : {},
-    attention: loaded ? d.attention : [], snoozes: [], waiting: loaded ? d.waiting : {}, inboxNote: null,
+    attention: loaded ? d.attention : [], snoozes: loaded ? d.snoozes ?? [] : [], waiting: loaded ? d.waiting : {}, inboxNote: null,
     chats: loaded ? Object.fromEntries(d.sessions.map((x) => [x.id, { messages: chatMessages(x.id), pending: pendingFor[x.id] ?? [], streaming: x.id === 'r1' ? { live: 'The footer links now stack under 600 points. Running the footer tests to check nothing else moved' } : {}, loaded: true }])) : {},
     usage: { enabled: true, accounts: [
       { label: L('Claude · Personal', 'Claude · Personal account for the long-running agency work'), provider: 'claude', windows: [{ id: 'five_hour', percent: 42 }, { id: 'seven_day', percent: 81 }] },

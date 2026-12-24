@@ -902,7 +902,7 @@ How verified (this section only, 20 Nov 2026, against `origin/dev`): a ✅ row w
 | Projects tab | Project list with chat, needs-you and running counts, New project button | ✅ done | apps/phone/src/screens/Projects.tsx | IDX-922 |
 | Bottom tab bar | Two tabs, Inbox and Projects; Inbox shows the needs-you count | ✅ done | apps/phone/src/parts/TabBar.tsx | IDX-922, IDX-1111 |
 | Mac card | Shows Mac online, connecting, offline or unpaired, last seen, Try again, Pair again | ✅ done | apps/phone/src/parts/MacCard.tsx | IDX-922 |
-| Needs-you cards | Card per waiting request with risk chip, command, Allow, Deny, Review or Answer | ✅ done | apps/phone/src/parts/NeedsCard.tsx | IDX-922 |
+| Needs-you cards | Risk chip, command, Allow, Deny, Review, Answer, Open per card | ✅ done | apps/mobile/src/screens/Work.tsx | IDX-1185 |
 | Allow all safe | One button allows every low-risk waiting request in the Inbox | ✅ done | apps/phone/src/screens/Home.tsx | IDX-1185 |
 | Later (snooze) | Swipe a needs-you card right to move it to Later; undo shown | ✅ done | apps/phone/src/parts/NeedsCard.tsx | IDX-698, IDX-1185 |
 | Put-away list | Lists snoozed chats with wake time inside Done section | 🟡 partial | apps/phone/src/screens/Home.tsx | IDX-698 |
@@ -957,14 +957,15 @@ How verified (this section only, 20 Nov 2026, against `origin/dev`): a ✅ row w
 
 | Feature | What it does | Status | Evidence | Ticket |
 |---|---|---|---|---|
-| Inbox tab | Needs you, Working, Done; large title with system search bar | ✅ done | apps/mobile/src/screens/InboxV2.tsx | IDX-1185 |
+| Inbox tab | Needs you, To review and Working, nothing else; empty says Nothing needs you; New chat field at the foot | ✅ done | apps/mobile/src/screens/Work.tsx | IDX-1943 |
 | Chats tab | Search (names and message text), recent chats with one mark each, projects and chats with no project | ✅ done | apps/mobile/src/screens/Chats.tsx | IDX-1942 |
 | Bottom tab bar | Chats, Inbox (needs-you count), Settings; opens on the tab used last | ✅ done | apps/mobile/src/TabBar.tsx | IDX-1942 |
 | Needs-you cards | Risk chip, command, Allow, Deny, Review, Answer, Open per card | ✅ done | apps/mobile/src/screens/InboxV2.tsx | IDX-1185 |
-| Swipe on Inbox row | Swipe moves a request to Later; a swipe never approves | ✅ done | apps/mobile/src/screens/InboxV2.tsx | IDX-746 |
-| Allow all safe | One button allows all low-risk waiting requests | ✅ done | apps/mobile/src/screens/InboxV2.tsx | IDX-1185 |
-| Inbox search | Header search bar filters chat titles and projects on the phone | 🟡 partial | apps/mobile/src/nav.tsx | IDX-1185 |
-| Message-text search | Host search call exists in the app but no screen uses it | 🟡 partial | apps/mobile/src/net.ts | IDX-746 |
+| Swipe on Inbox row | Skip moves a waiting request to the end; Done marks a result; Later hides a working chat until it replies; a swipe never approves | ✅ done | apps/mobile/src/screens/Work.tsx | IDX-1943 |
+| Later fold | Chats put off for later, folded at the foot of Chats and of a project, each with Show now | ✅ done | apps/mobile/src/screens/PutAway.tsx | IDX-1943 |
+| Project page | That project's chats, newest first, then the New chat field | ✅ done | apps/mobile/src/screens/Chats.tsx | IDX-1943 |
+| Allow all safe | One button allows all low-risk waiting requests | ✅ done | apps/mobile/src/screens/Work.tsx | IDX-1185 |
+| Message-text search | Search on Chats shows the messages that match; a tap opens the chat at that message | ✅ done | apps/mobile/src/screens/MessageHits.tsx | IDX-1943 |
 | Offline saved lists | Saved lists shown until the Mac answers; one Mac per phone | ✅ done | apps/mobile/src/cache.ts | IDX-1185 |
 | Chat screen | Live thread, folded steps, code blocks with full screen and Copy, tables, jump to Latest | ✅ done | apps/mobile/src/screens/ChatV2.tsx | IDX-1185 |
 | Live line and agent notes | Running step with elapsed time; expandable agent notes | ✅ done | apps/mobile/src/screens/ChatV2.tsx | IDX-1185 |

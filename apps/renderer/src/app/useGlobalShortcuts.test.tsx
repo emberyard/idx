@@ -1,3 +1,5 @@
+import { paneOfTab, viewOfTab } from '../panes/filesViews';
+import { filesViewOf, usePaneStore } from '../panes/paneStore';
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import type { MenuCommand } from '../host/preload';
@@ -140,7 +142,9 @@ describe('ticket 530: a shortcut per right-panel tab, and Pop out panel uses the
     const tabs = ['files', 'browser', 'diff', 'terminal', 'details'] as const;
     tabs.forEach((tab, i) => {
       fireEvent.keyDown(window, { key: String(i + 1), code: `Digit${i + 1}`, metaKey: true, ctrlKey: true });
-      expect(store.getState().rightPanel).toEqual({ open: true, tab });
+      // ticket 1930: Changes and Opened are views of Files.
+      expect(store.getState().rightPanel).toEqual({ open: true, tab: paneOfTab(tab) });
+      if (viewOfTab(tab)) expect(filesViewOf('chat:s1') === viewOfTab(tab) || Object.values(usePaneStore.getState().filesViews).includes(viewOfTab(tab)!)).toBe(true);
     });
     act(() => fire('panel-files'));
     expect(store.getState().rightPanel.tab).toBe('files');

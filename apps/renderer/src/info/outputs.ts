@@ -22,6 +22,8 @@ export interface OutputRow {
   /** The helper's name, or null for the chat itself. */
   by: string | null;
   at: number | null;
+  /** Sent with `SendUserFile`: it already stands in that reply's answer. */
+  sent?: true;
 }
 
 const IMAGE = /\.(png|jpe?g|gif|webp|svg)$/i;
@@ -38,7 +40,7 @@ function fromCall(call: ToolCall, root: string, by: string | null, out: OutputRo
   if (call.name === CHAT_LINKS.sendFileTool && call.output !== null && !call.isError) {
     for (const f of sentFiles(call.input)?.files ?? []) {
       const p = resolveMentioned(root, f);
-      if (p) out.push({ path: p, kind: kindOfFile(p), by, at: callAt(call) });
+      if (p) out.push({ path: p, kind: kindOfFile(p), by, at: callAt(call), sent: true });
     }
   }
 }
@@ -64,7 +66,7 @@ export function chatOutputs(items: readonly TimelineItem[], root: string, worker
     }
   }
   const latest = new Map<string, { row: OutputRow; i: number }>();
-  all.forEach((row, i) => { latest.set(row.path, { row, i }); });
+  all.forEach((row, i) => { latest.set(row.path, { row: latest.get(row.path)?.row.sent ? { ...row, sent: true } : row, i }); });
   return [...latest.values()]
     .sort((a, b) => (b.row.at ?? -1) - (a.row.at ?? -1) || b.i - a.i)
     .map((x) => x.row);

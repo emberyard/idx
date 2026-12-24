@@ -94,62 +94,62 @@ export interface WorkLists {
   needs: NeedsYouRow[];
   review: ReviewRow[];
   working: WorkingChat[];
-  /** Every other live chat: pinned first, then the newest. */
-  earlier: Session[];
-  putAway: Inbox['putAway'];
 }
 export interface WorkAsk {
-  projectId?: string | undefined;
-  kind?: string | null | undefined;
-  /** Words of a chat's name. A search also finds helper chats. */
-  query?: string | undefined;
   links?: readonly HelperLink[] | undefined;
   facts?: NeedsYouFacts | undefined;
 }
+type Listed = Pick<CoreState, 'attention' | 'sessions' | 'projects' | 'snoozes'>;
 
 /**
- * ticket 1904: the Work screen's groups. A chat is in exactly one of them; a helper that does not need him is in none (its lead says how many run). Working
- * stands by when each turn began, so a row keeps its place while its agent works.
+ * ticket 1904: the Inbox's three groups, a queue he empties. A chat is in one of them at most; a helper that does not need him is in none (its lead says how
+ * many run). Working stands by when each turn began, so a row keeps its place while its agent works.
  */
-export function workOf(s: Pick<CoreState, 'attention' | 'sessions' | 'projects' | 'snoozes'>, ask: WorkAsk = {}): WorkLists {
+export function workOf(s: Listed, ask: WorkAsk = {}): WorkLists {
   const links = ask.links ?? [];
-  const query = (ask.query ?? '').trim().toLowerCase();
-  // Ticket 1942: a chat with no project may have a folder of its own: the page of one such folder is the page of all of them.
-  const loose = new Set(s.projects.filter((p) => p.quick).map((p) => p.id));
-  const mine = (x: Session): boolean => !ask.projectId || x.projectId === ask.projectId || (loose.has(ask.projectId) && loose.has(x.projectId));
-  const keep = (x: Session): boolean => mine(x) && (!ask.kind || x.kind === ask.kind) && (!query || (x.title ?? '').toLowerCase().includes(query));
-  const all = needsYou(s, ask.facts);
-  const used = new Set(all.map((r) => r.session.id));
-  const take = <R extends { session: Session }>(rows: R[]): R[] => { for (const r of rows) used.add(r.session.id); return rows.filter((r) => keep(r.session)); };
-  const away = new Map(s.snoozes.map((z) => [z.sessionId, z]));
-  const review = take(reviewRows(s, null, links).filter((r) => !used.has(r.session.id)));
+  const needs = needsYou(s, ask.facts);
+  const used = new Set(needs.map((r) => r.session.id));
+  const review = reviewRows(s, null, links).filter((r) => !used.has(r.session.id));
+  for (const r of review) used.add(r.session.id);
+  const later = new Set(s.snoozes.map((z) => z.sessionId));
   const began = (x: Session): number => x.turnStartedAt ?? x.createdAt;
-  const working = take(workingChats(s, links).filter((r) => !used.has(r.session.id) && !away.has(r.session.id)))
+  const working = workingChats(s, links).filter((r) => !used.has(r.session.id) && !later.has(r.session.id))
     .sort((a, b) => began(b.session) - began(a.session) || a.session.id.localeCompare(b.session.id));
-  const projects = new Map(s.projects.map((p) => [p.id, p]));
-  const helpers = new Set(links.map((l) => l.sessionId));
-  const putAway: WorkLists['putAway'] = [];
-  const earlier: Session[] = [];
-  for (const x of Object.values(s.sessions)) {
-    if (used.has(x.id) || x.archived || x.kind === 'shell' || !keep(x)) continue;
-    const z = away.get(x.id);
-    if (z && x.status !== 'needs_you' && x.status !== 'error') { putAway.push({ session: x, project: projects.get(x.projectId), snooze: z }); continue; }
-    if (projects.get(x.projectId)?.archived) continue;
-    if (!query && (x.status === 'working' || (helpers.has(x.id) && leadOf(x, s.sessions, links)))) continue;
-    earlier.push(x);
-  }
-  putAway.sort((a, b) => (a.snooze.wakeAt ?? Infinity) - (b.snooze.wakeAt ?? Infinity));
-  earlier.sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.lastEventAt - a.lastEventAt || a.id.localeCompare(b.id));
-  return { needs: all.filter((r) => keep(r.session)), review, working, earlier, putAway };
+  return { needs, review, working };
 }
 
-/** The day group of an earlier chat. */
-export function dayOf(at: number, now: number): 'today' | 'yesterday' | 'older' {
-  const day = new Date(now);
-  day.setHours(0, 0, 0, 0);
-  if (at >= day.getTime()) return 'today';
-  day.setDate(day.getDate() - 1);
-  return at >= day.getTime() ? 'yesterday' : 'older';
+/** When a chat last did something: the time its row shows, and what a list of chats is ordered by. */
+export const lastActive = (x: Session): number => x.lastActivityAt ?? x.lastEventAt;
+
+export interface BrowseLists {
+  /** Chats to browse, newest first: no helper (its lead stands for it), none put off for later. */
+  chats: Session[];
+  /** Put off for later, the one that comes back soonest first. */
+  later: Inbox['putAway'];
+}
+
+/** Ticket 1943: what Chats and a project's page list. A chat that waits for him is never under Later. */
+export function browseOf(s: Listed, links: readonly HelperLink[] = [], facts?: NeedsYouFacts): BrowseLists {
+  const waits = new Set(needsYou(s, facts).map((r) => r.session.id));
+  const away = new Map(s.snoozes.map((z) => [z.sessionId, z]));
+  const projects = new Map(s.projects.map((p) => [p.id, p]));
+  const chats: Session[] = [];
+  const later: BrowseLists['later'] = [];
+  for (const x of Object.values(s.sessions)) {
+    if (x.archived || x.kind === 'shell') continue;
+    const z = away.get(x.id);
+    if (z && !waits.has(x.id) && x.status !== 'needs_you' && x.status !== 'error') later.push({ session: x, project: projects.get(x.projectId), snooze: z });
+    else if (!leadOf(x, s.sessions, links)) chats.push(x);
+  }
+  chats.sort((a, b) => lastActive(b) - lastActive(a) || a.id.localeCompare(b.id));
+  later.sort((a, b) => (a.snooze.wakeAt ?? Infinity) - (b.snooze.wakeAt ?? Infinity));
+  return { chats, later };
+}
+
+/** Whether a chat belongs on a project's page. Ticket 1942: a chat with no project may have a folder of its own: the page of one such folder is the page of all of them. */
+export function inProject(projects: CoreState['projects'], projectId: string): (x: Pick<Session, 'projectId'>) => boolean {
+  const loose = new Set(projects.filter((p) => p.quick).map((p) => p.id));
+  return (x) => x.projectId === projectId || (loose.has(projectId) && loose.has(x.projectId));
 }
 
 /**

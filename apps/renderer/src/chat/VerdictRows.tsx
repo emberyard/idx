@@ -7,7 +7,7 @@ import { useClient, useIdx } from '../store/context';
 import { Button, Truncate } from '../ui';
 
 const C = CALM_SCREEN.copy;
-const MAX = CALM_SCREEN.card.maxNotDone;
+const MAX = CALM_SCREEN.maxNotDone;
 const line = 'flex min-h-control-sm min-w-0 items-center gap-2 px-2';
 
 const seen = new WeakMap<object, ChatResult | null>();

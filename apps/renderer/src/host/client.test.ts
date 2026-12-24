@@ -67,7 +67,7 @@ describe('createHostClient', () => {
     const { client } = setup();
     expect(await client.call('files.read', { root: '/w/p', path: 'a.png' })).toEqual({ kind: 'binary', mime: 'image/png', size: 1 });
     const [w] = await client.call('window.list', {});
-    expect(w?.layout).toEqual({ sidebarOpen: true, rightPanel: { open: true, tab: 'diff' }, sizes: { ...DEFAULT_SIZES, sidebar: 300 }, drawer: { open: false, height: LAYOUT.drawer.default } });
+    expect(w?.layout).toEqual({ sidebarOpen: true, rightPanel: { open: true, tab: 'files' }, sizes: { ...DEFAULT_SIZES, sidebar: 300 }, drawer: { open: false, height: LAYOUT.drawer.default } });
   });
 
   it('flattens session.event payloads', () => {

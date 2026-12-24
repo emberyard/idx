@@ -96,14 +96,4 @@ describe('whose turn it is: chat header (IDX-502)', () => {
     expect(screen.queryByTestId('chat-status-pill')).toBeNull(); // Working is not a pill either
   });
 
-  it('a Grok chat in a terminal that went quiet shows no tag in front; an unfocused column still says Not sure, judged from the output', () => {
-    header(makeSession({ id: 'g', projectId: 'p1', kind: 'grok', profileId: 'grok', status: 'done', providerSessionId: 'x', handoff: { terminalId: 't', since: now } }));
-    expect(screen.getByRole('banner', { name: 'Chat' }).querySelector('[data-turn-tag]')).toBeNull();
-    const info = { turn: 'unknown', cause: 'quiet', text: TURN.cli.grok.quiet, basis: 'output', flagged: false, remindAt: null, reminderDue: false } as never;
-    const { container } = render(<TurnTag info={info} variant="header" column now={now} />);
-    const tag = container.querySelector('[data-turn-tag]')!;
-    expect(within(tag as HTMLElement).getByText(TURN.label.unknown)).toBeInTheDocument();
-    expect(tag.getAttribute('aria-description')).toContain(TURN.fromOutput);
-  });
-
 });

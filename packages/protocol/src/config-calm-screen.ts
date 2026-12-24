@@ -1,19 +1,15 @@
 /**
- * ticket 1877: words and sizes of the calmer main screen (Labs ▸ Calmer screen, ships On): one card for a chat's facts, one line per
- * finished turn, titles-first sidebar, a small message box. With the switch Off the screen is as it was.
+ * ticket 1877, 1944: words and sizes of the main screen: one line per finished turn, one result block, one live line, titles-first sidebar.
  */
-import { PRODUCT_NAME } from './config.js';
 
 const count = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
 
 export const CALM_SCREEN = {
-  /** The Labs row (config.ts LABS, which imports nothing; a test keeps them equal). */
+  /** The finished Labs id (config.ts FINISHED_LABS). */
   labId: 'ui.calm-screen',
   /** A later passing run of one of these clears an earlier failed one it covers; `test` counts after a package manager. */
   testRunners: ['vitest', 'jest', 'pytest'],
   packageManagers: ['pnpm', 'npm', 'yarn'],
-  /** The days after it is first seen during which Settings ▸ Chats and ⌘K offer the old screen in one click. */
-  wayBackDays: 7,
   /** ticket 1917: what counts as a finished turn's answer, so a report is never folded away behind a last step and a short line. */
   answer: {
     /** A tool that only keeps the agent's own books: words before it are still the answer. */
@@ -24,31 +20,17 @@ export const CALM_SCREEN = {
     closingMaxChars: 240,
     reportMinChars: 600,
   },
-  card: {
-    /** px: the card, and the chat column width from which it stands beside the chat (narrower: one line). */
-    width: 280,
-    besideFrom: 1000,
-    /** px: the card's margin to the window's edge, and the least space between it and the reading column. */
-    gap: 12,
-    /** Helpers and jobs listed before "N more". */
-    maxRows: 4,
-    /** The longest the rows that read the whole chat wait for a quiet moment after the chat opens. */
+  /** ticket 1903: sentences of the last answer that say something was not done, before "N more". */
+  maxNotDone: 2,
+  /** px: the least room beside the message box for a toast to stand there. */
+  toastBesideMinPx: 280,
+  made: {
+    /** ticket 1899: reports and pictures the chat made, listed in the result block before "N more". */
+    max: 3,
+    /** The longest the list, which reads the whole chat, waits for a quiet moment after the chat opens. */
     settleMs: 500,
-    /** ticket 1903: sentences of the last answer that say something was not done, before "N more". */
-    maxNotDone: 2,
-    /** ticket 1899: reports and pictures the chat made, listed before "N more". */
-    maxMade: 3,
   },
   copy: {
-    card: 'At a glance',
-    hide: 'Hide the summary card',
-    show: 'Show the summary card',
-    where: 'This Mac',
-    changedFiles: (n: number): string => count(n, 'file changed', 'files changed'),
-    noChanges: 'No changes',
-    /** ticket 1903: the last answer in one look: its checks, its files and what it says is not done. */
-    /** On the card the branch stands on the row above. */
-    committed: (sha: string): string => `Committed ${sha}`,
     lastAnswer: 'Last answer',
     checkOk: (name: string): string => `${name} passed`,
     checkFailed: (name: string): string => `${name} failed`,
@@ -67,30 +49,11 @@ export const CALM_SCREEN = {
     fewer: 'Show fewer',
     moreNotDone: (n: number): string => `${n} more`,
     answerFiles: (n: number): string => count(n, 'file', 'files'),
-    changes: 'Changes',
-    openChanges: 'Open changes',
-    running: 'Running',
-    helpers: (n: number): string => count(n, 'helper', 'helpers'),
-    jobs: (n: number): string => count(n, 'job', 'jobs'),
-    moreRunning: (n: number): string => `${n} more`,
     moreMade: (n: number): string => `${n} more`,
     moreMadeLabel: (n: number): string => `Show ${n} more ${n === 1 ? 'file' : 'files'} in Details`,
-    worked: 'Worked',
-    context: 'Context',
-    plan: 'Plan',
-    week: 'Week',
-    /** The plan and week lines say the used share, which is what their bar draws; the hover keeps what is left and the reset. */
-    used: (n: number): string => `${n}% used`,
+    timeAndCost: 'Time and cost',
     startFresh: 'Start fresh with notes',
-    stop: (name: string): string => `Stop ${name}`,
-    stopAsk: (name: string): string => `Stop ${name}?`,
-    copyBranch: 'Copy branch name',
-  },
-  wayBack: {
-    title: 'Calmer screen is on',
-    body: 'A finished reply is one line and the answer, a card beside the chat holds its branch, changes and limits, the sidebar shows titles first and the message box has about five items. Nothing was removed.',
-    button: 'Use the old screen',
-    done: 'The old screen is back. Settings > Chats > Beta features > Calmer screen switches this on again.',
-    palette: 'Use the old screen (Calmer screen off)',
+    /** The live line's words for what is alive behind a chat. */
+    alive: (helpers: number, tasks: number): string => [helpers > 0 ? count(helpers, 'helper working', 'helpers working') : '', tasks > 0 ? count(tasks, 'background task', 'background tasks') : ''].filter(Boolean).join(' \u00b7 '),
   },
 } as const;

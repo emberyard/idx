@@ -116,13 +116,13 @@ describe('limitsFor (width breakpoints)', () => {
 
 describe('persist and restore', () => {
   it('a saved layout round-trips through JSON', () => {
-    const l = build('info', 'diff', 'terminal');
+    const l = build('info', 'files', 'terminal');
     expect(parseLayout(JSON.parse(JSON.stringify(l)))).toEqual(l);
   });
   it('untrusted input: unknown panes, duplicates, bad sizes and junk are dropped', () => {
     const l = parseLayout({ columns: [{ id: 'c', size: -3, stacks: [{ id: 's', tabs: ['diff', 'nope', 'diff'], active: 'nope', size: 'x' }] }, 7, { stacks: [{ tabs: ['diff'] }] }, { stacks: [] }] });
-    expect(shape(l)).toEqual([[['diff']]]);
-    expect(l.columns[0]!.stacks[0]!.active).toBe('diff');
+    expect(shape(l)).toEqual([[['files']]]);
+    expect(l.columns[0]!.stacks[0]!.active).toBe('files');
     expect(parseLayout(null)).toEqual(EMPTY_LAYOUT);
     expect(parseLayout({ columns: 'x' })).toEqual(EMPTY_LAYOUT);
   });

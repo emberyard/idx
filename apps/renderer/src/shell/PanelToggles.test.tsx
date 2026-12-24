@@ -70,18 +70,12 @@ describe('IDX-1570 header panel group', () => {
     } finally { HTMLElement.prototype.getBoundingClientRect = proto; }
   });
   const withChat = { ...base, activeSessionByProject: { p1: 's1' }, sessions: { s1: makeSession({ id: 's1', projectId: 'p1', title: 'x', providerSessionId: 'prov' }) } };
-  it('ticket 1600: Changes and the machine row are the chat menu\'s Panels group (no More button); Changes opens and closes its pane', async () => {
-    usePaneStore.setState({ byChat: {} });
-    const { user, store } = renderWithIdx(<SessionHeader />, { state: { ...withChat, rightPanel: { open: false, tab: 'files' } } });
+  it('ticket 1600: the machine row is the chat menu\'s Panels group (no More button); Changes is a view of Files, not a row (ticket 1930)', async () => {
+    const { user } = renderWithIdx(<SessionHeader />, { state: { ...withChat, rightPanel: { open: false, tab: 'files' } } });
     await user.click(screen.getByRole('button', { name: 'More chat actions' }));
     const menu = screen.getByRole('menu', { name: 'Chat' });
-    const changes = within(menu).getByRole('menuitemcheckbox', { name: /Changes/ });
-    expect(changes).toHaveTextContent(TOP_BAR.panelMore.what.diff!);
+    expect(within(menu).queryByRole('menuitemcheckbox', { name: /Changes/ })).toBeNull();
     expect(within(menu).getByRole('menuitem', { name: /This Mac|Where this chat runs/ })).toBeInTheDocument();
-    await user.click(changes);
-    expect(store.getState().rightPanel).toEqual({ open: true, tab: 'diff' });
-    await user.click(screen.getByRole('button', { name: 'More chat actions' }));
-    expect(within(screen.getByRole('menu')).getByRole('menuitemcheckbox', { name: /Changes/ })).toHaveAttribute('aria-checked', 'true');
   });
   it('Work is a Panels row only while the chat has agents, with no running count anywhere in the group', async () => {
     const { user } = renderWithIdx(<SessionHeader />, { state: withChat });

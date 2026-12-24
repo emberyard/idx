@@ -1231,18 +1231,9 @@ export const SENDING = {
     note: 'Your message still goes to the agent at its next step.',
   },
   /**
-   * ticket 340: managing the line of queued messages. Never reordered by itself: only by the person (buttons, the handle's keys, drag), and
-   * every move is announced. A message the agent read meanwhile is left alone and said so.
+   * ticket 340: why the host refuses to move a queued message.
    */
   queue: {
-    position: (at: number, total: number) => `${at} of ${total} in line`,
-    moveEarlier: 'Move earlier',
-    moveLater: 'Move later',
-    handle: 'Reorder (drag, or Option with the up and down arrows)',
-    handleLabel: (at: number, total: number) => `Reorder, ${at} of ${total}`,
-    moved: (at: number, total: number) => `Moved to ${at} of ${total} in line`,
-    alreadyRead: (n: number) => (n === 1 ? 'The agent already read 1 of them, so it stayed where it was. The rest follow your order.' : `The agent already read ${n} of them, so they stayed where they were. The rest follow your order.`),
-    couldNot: "Couldn't change the order",
     mixed: 'These messages are held in different places, so their order cannot be changed.',
     unsupported: 'This agent cannot change the order of queued messages.',
     busy: 'The next message is being sent right now. Try again in a moment.',
@@ -1271,9 +1262,6 @@ export const SENDING = {
     skipClis: ['claude'] as readonly string[],
     /** IDX-1407: on a message already queued behind a card. */
     skipQueuedDetail: 'Dismisses the card (nothing is approved) and the agent reads this message now.',
-    answerQueuedDetail: 'Answers the question with this message. The agent gets it once, as the answer.',
-    answerFailed: "Couldn't use it as the answer",
-    answerBack: 'The question is still waiting. Your message is back in the message box.',
   },
   /** Why a message came back to the message box. */
   /** ticket 1878: why a message the agent never read is paused in the chat. */
@@ -2847,7 +2835,7 @@ export const TOP_BAR = {
     label: 'More',
     aria: 'More panels and where this chat runs',
     menuLabel: 'More panels',
-    what: { diff: 'What this chat changed in files', agents: 'Helpers and their chats', work: 'The work list', info: 'This chat at a glance', files: 'The project folder', browser: 'Web pages and dev servers', terminal: 'A shell beside the chat' } as Readonly<Record<string, string>>,
+    what: { agents: 'Helpers and their chats', work: 'The work list', info: 'This chat at a glance', files: 'Files, changes and reports', browser: 'Web pages and dev servers', terminal: 'A shell beside the chat' } as Readonly<Record<string, string>>,
     hostLine: 'Where this chat runs',
     needsYou: (n: number): string => `${NEEDS_YOU.label}, ${n}`,
   },
@@ -2983,6 +2971,8 @@ export const PANEL_MENU = {
    */
   /** IDX-1403: the drag handle on the Details column's left edge. */
   resizeDetails: 'Resize Details',
+  /** ticket 1930: the names of the Files views are the old panel names below (Files, Changes, Reports, Opened). */
+  filesViews: 'Views of Files',
   tabLabel: { info: 'Details', diff: 'Changes', files: 'Files', browser: 'Browser', reports: 'Reports', terminal: 'Shell', details: 'Opened', agents: 'Agents', work: 'Work' },
   tabOrder: ['info', 'diff', 'files', 'browser', 'reports', 'terminal', 'details', 'agents', 'work'] as const,
   /** Tabs always in the row while the panel is narrow; the rest go under More (the tab in front always shows). */
@@ -3026,6 +3016,8 @@ export type PanelMenuCommand = (typeof PANEL_MENU)['popOutCommand'];
  */
 export const PANES = {
   storageKey: 'idx.paneLayout.v1',
+  /** ticket 1930: the view Files shows, per chat, on this Mac. */
+  filesViewKey: 'idx.filesView.v1',
   /** The sizes the person dragged, per chat (the panes' width and each group's share), on this Mac. */
   sizesKey: 'idx.paneSizes.v1',
   /** The chat column never goes under this width (CSS px). */
@@ -3045,6 +3037,8 @@ export const PANES = {
   areaShare: 0.4,
   /** IDX-1467 (P2): Files alone, undragged and showing only its tree, is as wide as its longest shown row plus this (CSS px), within the panel's bounds and never wider than the default. */
   filesFitPadPx: 16,
+  /** ticket 1930: and never narrower than the four view names in its header need. */
+  filesViewsMinPx: 400,
   /** The Browser's share against another group, until dragged. */
   bigShare: 1.5,
   /** A group's header height (CSS px). */
@@ -7478,8 +7472,6 @@ export const CHANGED_FILES = {
   less: 'Show fewer',
   /** Hover text on the line count of one edit. Not the file's total for the turn. */
   thisEdit: 'Lines this edit added or removed',
-  /** Lines this file changed across the whole reply. Not one edit. */
-  thisTurn: 'this reply',
   /** IDX-926: the Diff panel when the host no longer has a turn's snapshot ("Unknown diff: <id>" was shown as is). */
   diffGone: 'The saved copy of this reply is gone. Your files are not affected.',
 } as const;
@@ -11733,6 +11725,7 @@ export const CONTEXT_RING = {
   tooltip: (used: string, max: string): string => `Context ${used} of ${max}`,
   title: (used: string, max: string): string => `Context ${used}/${max}`,
   bar: 'How full the window is',
+  limits: 'Plan limits',
   /** IDX-1259 (owner issue 8): the ring is always there for a chat; with no reading it is an empty ring that says so plainly. */
   unknownLabel: 'Context: not reported yet',
   /** v5 (owner, 21 Nov): the ring is never hidden. Empty: just the outline, and these words on hover. */
@@ -16466,8 +16459,8 @@ export const TASKS_CHIP = {
    */
   jobsChip: {
     namedInHover: 3,
-    label: (n: number): string => `${n} ${n === 1 ? 'job' : 'jobs'}`,
-    hover: (n: number, names: readonly string[], more: number): string => `${n} background ${n === 1 ? 'job' : 'jobs'} running${names.length > 0 ? `: ${names.join(', ')}` : ''}${more > 0 ? ` and ${more} more` : ''}. Click to open the Work list.`,
+    label: (n: number): string => `${n} background ${n === 1 ? 'task' : 'tasks'}`,
+    hover: (n: number, names: readonly string[], more: number): string => `${n} background ${n === 1 ? 'task' : 'tasks'} running${names.length > 0 ? `: ${names.join(', ')}` : ''}${more > 0 ? ` and ${more} more` : ''}. Click to open the Work list.`,
   },
 } as const;
 
@@ -18085,10 +18078,13 @@ export const FINISHED_LABS = [
   // IDX-1680: shipped On for weeks; the switch is gone (`labs.allows` now answers On, so a stored Off is no longer read).
   'chats.gemini-terminal', 'approvals.away-answer', 'chats.started-agents', 'chats.context-changes', 'chats.context-review',
   'chats.memory-record', 'files.turn-snapshots', 'help.guide', 'chats.worktree-per-task', 'chats.memory-vectors', 'phone.voice-notes', 'run.watch',
+  // ticket 1944: the calmer screen is the only one; its stored value is kept and no longer read.
+  'ui.calm-screen',
 ] as const;
 export const finishedLab = (id: string): boolean => (FINISHED_LABS as readonly string[]).includes(id);
 /** Names those rows used in older release notes. They are not switches anymore. */
 export const FINISHED_LAB_NAMES = [
+  'Calmer screen',
   'Phone app v2', 'Layered defaults', 'Usage timeline', 'Cost bar', 'Usage bar', 'Usage page', 'Keep usage up to date',
   'Close helper pages with their chat', 'Scheduled work', 'Limit card', 'Workflow rows', 'Phone usage', 'Correct course',
   'Lessons', 'Frecency', 'Context layers', 'Jira and PR beside the chat', 'Orchestration', 'Annotate', 'Sync check',
@@ -18173,13 +18169,6 @@ export const LABS = {
       id: 'chats.side-question', name: 'Side questions',
       what: 'Ask about a Claude chat without adding to it or stopping the agent: the chat menu, its shortcut, or /btw in the message box.',
       writes: 'Writes nothing to the chat or its transcript. Each question uses your Claude plan like a message.',
-      since: '0.1.103', ships: 'on', limited: { kind: 'projects' },
-    },
-    {
-      // ticket 1877: CALM_SCREEN.labId (config-calm-screen.ts; a test keeps them equal). A layout wave that ships On with its way back.
-      id: 'ui.calm-screen', name: 'Calmer screen',
-      what: 'One line per finished reply, a summary card beside the chat, titles-first sidebar and a smaller message box. Off brings the old screen back.',
-      writes: 'Writes nothing. It only changes what is drawn.',
       since: '0.1.103', ships: 'on', limited: { kind: 'projects' },
     },
 {
@@ -18293,7 +18282,6 @@ export const LABS = {
     lineMax: 80,
     /** ticket 1165: the one line under each row's name (80 characters at most); the long words sit behind More. */
     lines: {
-      'ui.calm-screen': 'One line per reply, a summary card and a smaller box.',
       'master.chat': 'Off hides the CEO, the Team Leads and their work list. Nothing is deleted.',
       'chats.auto-park': 'Archives a chat on its own after 7 idle days.',
       'agents.codex': 'Chat with Codex here. You approve each change.',

@@ -2,10 +2,10 @@ import type { ReactNode } from 'react';
 import { View } from 'react-native';
 import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
-import type { Attention, Permission, Project, Session } from '@idx/protocol/schemas';
+import type { Attention, Permission, Project, Session, Snooze } from '@idx/protocol/schemas';
 import type { Connection } from '@idx/phone-core';
 import { largeOptions, chatsOptions, workOptions } from './nav';
-import { ChatsScreen } from './screens/Chats';
+import { ChatsScreen, ProjectScreen } from './screens/Chats';
 import { WorkScreen } from './screens/Work';
 import { useTheme } from './theme';
 
@@ -24,13 +24,14 @@ const mark = (sessionId: string, projectId: string, kind: string, ago: number, s
 const asks = (sessionId: string, title: string, command: string, level: string, extra: Partial<Permission> = {}): Permission =>
   ({ id: `w-${sessionId}`, sessionId, ts: now - 2 * min, tool: 'Bash', title, input: { command }, isQuestion: false, risk: { level, reason: '' }, ...extra }) as unknown as Permission;
 
-type Data = { sessions: Session[]; attention: Attention[]; waiting: Record<string, Permission>; projects: Project[] };
+type Data = { sessions: Session[]; attention: Attention[]; waiting: Record<string, Permission>; projects: Project[]; snoozes?: Snooze[] };
 const RESULTS: Array<[string, string, string, string, number]> = [
   ['d1', 'p', 'claude', 'Hero image crop', 9], ['d2', 'p2', 'cursor', 'Rewrite the pricing table for the small phone', 14], ['d4', 'p', 'claude', 'Add an is_sorted helper', 31],
   ['d5', 'p4', 'gemini', 'Draft the follow-up email', 48], ['d6', 'p', 'claude', 'Move the approval rules into one place', 75], ['d7', 'p3', 'codex', 'Totals are off by one cent', 130], ['d8', 'p2', 'claude', 'Alt text for every picture', 200],
 ];
 const queue = (): Data => ({
   projects: PROJECTS,
+  snoozes: [{ sessionId: 'o1', projectId: 'p2', wakeAt: null, since: now - hour } as Snooze, { sessionId: 'o4', projectId: 'p', wakeAt: null, since: now - hour } as Snooze],
   sessions: [
     chat('n1', 'p', 'claude', 'Run the mobile tests after the tab bar fix', 'needs_you', 2 * min),
     chat('n2', 'p2', 'cursor', 'Resize the hero images for the new landing page', 'needs_you', 4 * min),
@@ -69,6 +70,7 @@ const many = (): Data => {
     waiting: { ...d.waiting, ...Object.fromEntries(ids.map((id) => [id, asks(id, 'Install packages', 'npm install --no-audit', 'safe')])) },
   };
 };
+const few = (): Data => { const d = queue(); return { ...d, projects: d.projects.slice(0, 2), sessions: d.sessions.filter((x) => ['n1', 'e1', 'd1', 'o1', 'o4'].includes(x.id)), attention: d.attention.filter((a) => a.sessionId === 'n1' || a.sessionId === 'd1') }; };
 const EMPTY = (): Data => ({ sessions: [], attention: [], waiting: {}, projects: [] });
 
 const connOf = (data: () => Data): Connection => ({
@@ -113,6 +115,8 @@ export const WORK_SCENES: Record<string, Scene> = {
   'inbox-offline': { data: EMPTY, net: 'offline', loaded: false, screen: work(EMPTY) },
   'inbox-cached': { data: queue, net: 'offline', screen: work(queue) },
   'inbox-unpaired': { data: queue, net: 'unpaired', screen: work(queue) },
-  project: { data: queue, screen: () => <Under options={largeOptions('idx')} pushed><WorkScreen conn={conn} projectId="p" /></Under> },
+  project: { data: queue, screen: () => <Under options={largeOptions('idx')} pushed><ProjectScreen conn={conn} projectId="p" /></Under> },
+  /** Few chats, so the Later fold at the foot is on the first screen. */
+  'chats-later': { data: few, screen: () => <Under options={chatsOptions()} pushed><ChatsScreen conn={conn} /></Under> },
   chats: { data: queue, screen: () => <Under options={chatsOptions()} pushed><ChatsScreen conn={conn} /></Under> },
 };

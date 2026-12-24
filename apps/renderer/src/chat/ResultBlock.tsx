@@ -1,16 +1,27 @@
 import { CHANGED_FILES, SNAPSHOTS } from '#config';
 import { CALM_SCREEN } from '@idx/protocol/config-calm-screen';
 import { REVIEW } from '@idx/protocol/config-review';
-import { Fragment, type KeyboardEvent, memo, useEffect, useRef, useState } from 'react';
+import { Ellipsis, FileText, Image as ImageIcon } from 'lucide-react';
+import { Fragment, type KeyboardEvent, memo, useEffect, useMemo, useRef, useState } from 'react';
+import { create } from 'zustand';
+import { useChatRoster } from '../agentruns/useRoster';
+import { useDetails } from '../details/useDetails';
+import { openMade } from '../info/infoTab';
+import { chatOutputs, type OutputRow } from '../info/outputs';
+import { shownPath } from '../info/paths';
+import { usePaneCommands } from '../panel/RightPanel';
 import { cn } from '../lib/cn';
 import { CheckGlyph } from '../ship/CheckGlyph';
 import { DiffCounts } from '../ship/DiffCounts';
 import { failingRunIds, FixStatus, RerunLink, ShipAction, ShipSheets, UndoCommit, useShipRun, useShipState, WhatAgentGets } from '../ship/ShipParts';
 import { markUndone, openSheet, useHasShipBar } from '../ship/shipStore';
 import { UndoTurn } from '../ship/UndoTurn';
+import type { Message, OrchRow } from '../host/rpc';
 import { useActions, useClient, useIdx } from '../store/context';
 import { useLab } from '../store/labs';
-import { Button, FoldChevron, toast, Tooltip, Truncate, useFold } from '../ui';
+import { Button, DropdownMenu, FoldChevron, IconButton, toast, Tooltip, Truncate, useFold } from '../ui';
+import { buildTimeline } from './timeline';
+import { useMessageFacts } from './useMessageFacts';
 import { ChangedRow, fileWasCommitted, type CardFile } from './ChangedRow';
 import { lastSummaryId } from './MeasuredChip';
 import { isInsideProject, projectRelative } from './paths';
@@ -38,13 +49,62 @@ interface BlockProps {
   enter?: boolean | undefined;
 }
 
+/** After a commit the block offers one undo (Undo commit); the files' Undo waits here for the reply's ... menu, by `files_changed` message. */
+export const useMovedUndo = create<{ open: Record<string, () => void> }>(() => ({ open: {} }));
+
+const NO_WORKERS: readonly OrchRow[] = [];
+const NO_MADE: readonly OutputRow[] = [];
+const toolResults = (messages: readonly Message[]): number => messages.reduce((n, m) => n + m.parts.filter((p) => p.type === 'tool_result' && p.streaming !== true).length, 0);
+
+/**
+ * The reports and pictures this chat and its helpers made, newest first, also ones outside the project. Sent files stand in their own answer.
+ * The list reads the whole chat, so it waits for a quiet moment and is built again only when a step has finished, never while words stream.
+ */
+function useMadeFiles(sessionId: string): readonly OutputRow[] {
+  const [settled, setSettled] = useState(false);
+  useEffect(() => {
+    if (typeof requestIdleCallback !== 'function') { setSettled(true); return undefined; }
+    const id = requestIdleCallback(() => setSettled(true), { timeout: CALM_SCREEN.made.settleMs });
+    return () => cancelIdleCallback(id);
+  }, []);
+  const { board } = useChatRoster(sessionId);
+  const workers = board && !board.child ? board.rows : NO_WORKERS;
+  const root = useIdx((s) => { const id = s.sessions[sessionId]?.projectId; return id ? s.projects[id]?.path ?? '' : ''; });
+  const messages = useMessageFacts(sessionId);
+  const finished = useMemo(() => toolResults(messages), [messages]);
+  return useMemo(() => (settled ? chatOutputs(buildTimeline(messages, false), root, workers).filter((r) => r.kind !== 'changed' && !r.sent) : NO_MADE),
+    [settled, finished, root, workers]); // eslint-disable-line react-hooks/exhaustive-deps
+}
+
+function MadeRow({ sessionId, made, root }: { sessionId: string; made: readonly OutputRow[]; root: string }) {
+  const details = useDetails(sessionId);
+  const panes = usePaneCommands();
+  const more = made.length - CALM_SCREEN.made.max;
+  return (
+    <div data-testid="result-made" className="-ml-2 flex min-w-0 flex-wrap items-center gap-1">
+      {made.slice(0, CALM_SCREEN.made.max).map((r) => {
+        const { name: path, hover } = shownPath(r.path, root);
+        const name = path.slice(path.lastIndexOf('/') + 1);
+        const Icon = r.kind === 'picture' ? ImageIcon : FileText;
+        return (
+          <Button key={r.path} look="text" variant="quiet" size="sm" data-made={name} onClick={() => details.open({ kind: 'file', id: r.path })} className="min-w-0 max-w-64 gap-2 type-meta font-normal text-foreground">
+            <Icon aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" /><Truncate text={name} full={hover ? `${name} \u00b7 ${hover}` : path} />
+          </Button>
+        );
+      })}
+      {more > 0 ? <Button look="text" variant="quiet" size="sm" data-made-more aria-label={C.moreMadeLabel(more)} onClick={() => openMade(panes, sessionId)} className="type-meta font-normal text-muted-foreground">{C.moreMade(more)}</Button> : null}
+    </div>
+  );
+}
+
 /**
  * ticket 1918, 1940: the one result block of a reply, the same on every turn: what the app saw itself (files, how each check ended) in one calm
- * line, and the few things to do about it. It is drawn with the reply from the turn's own rows. No files and no checks: nothing.
+ * line, and the few things to do about it. It is drawn with the reply from the turn's own rows; the newest one also lists the reports and pictures the
+ * chat made. No files, no checks, nothing made: nothing.
  */
 export const ResultBlock = memo(function ResultBlock({ sessionId, itemId, answer, latest }: { sessionId: string; itemId: string; answer: Answer; latest: boolean }) {
   const changed = answer.changed;
-  if ((changed?.files.length ?? 0) === 0 && !answer.checks) return null;
+  if (!latest && (changed?.files.length ?? 0) === 0 && !answer.checks) return null;
   const props: BlockProps = { sessionId, messageId: changed?.messageId ?? '', files: changed?.files ?? NONE, diffAvailable: changed?.diff === true, checks: answer.checks, answered: true, newestAnswer: latest };
   return latest ? <Latest {...props} itemId={itemId} /> : <Block {...props} />;
 });
@@ -55,7 +115,10 @@ function Latest({ itemId, ...props }: BlockProps & { itemId: string }) {
   const turn = useIdx((s) => lastSummaryId(s.messages[props.sessionId]));
   const { result } = useAnswerResult(props.sessionId, turn);
   const d = result?.replyId && itemId.startsWith(`${result.replyId}-`) ? result.detail : undefined;
-  return <Block {...props} checks={d ? { checks: d.checks, unproven: d.unproven ?? [] } : props.checks} />;
+  const made = useMadeFiles(props.sessionId);
+  const checks = d ? { checks: d.checks, unproven: d.unproven ?? [] } : props.checks;
+  if (props.files.length === 0 && !checks && made.length === 0) return null;
+  return <Block {...props} checks={checks} made={made} />;
 }
 
 /** A turn that changed files and ended with no answer to stand under: the same block on its own. */
@@ -74,7 +137,7 @@ function useIsNewestChange(sessionId: string, messageId: string, override: boole
   return override ?? (newest === null || newest === messageId);
 }
 
-function Block({ sessionId, messageId, files, diffAvailable, unknownEdits = false, checks: ran, answered = false, newestAnswer = false, newestChange, enter = false }: BlockProps) {
+function Block({ sessionId, messageId, files, diffAvailable, unknownEdits = false, checks: ran, answered = false, newestAnswer = false, newestChange, enter = false, made = NO_MADE }: BlockProps & { made?: readonly OutputRow[] }) {
   const actions = useActions();
   const client = useClient();
   const changes = files.length > 0 || unknownEdits;
@@ -123,6 +186,8 @@ function Block({ sessionId, messageId, files, diffAvailable, unknownEdits = fals
     ...unproven.map((c) => ({ key: c.id, ok: null, text: C.checkUnproven(c.label, c.state) })),
     ...(answered && files.length > 0 && checks.length === 0 && unproven.length === 0 ? [{ key: 'none', ok: null, text: C.noCheck }] : []),
     ...(accepted > 0 && undone === null ? [{ key: 'accepted', ok: null, text: R.card.accepted(accepted) }] : []),
+    // ticket 1934: work newer than the pull request still says where the pull request stands.
+    ...(shipState?.kind === 'changed' && shipState.note ? [{ key: 'pr', ok: null, text: shipState.note }] : []),
   ];
   const head = unknownEdits ? R.card.unknownEdits : undone ? R.answerChip.undone(undone.files) : reverted > 0 ? R.card.partlyReverted(files.length, reverted) : C.filesChanged(files.length);
 
@@ -149,12 +214,23 @@ function Block({ sessionId, messageId, files, diffAvailable, unknownEdits = fals
   const shown = all.open ? ordered : ordered.slice(0, CHANGED_FILES.shown);
   const row = (f: CardFile) => { const rel = projectRelative(root, f.path); return <ChangedRow key={f.path} showCounts={files.length > 1} file={f} rel={rel} sessionId={sessionId} messageId={messageId} diffAvailable={diffAvailable} reverted={revertedAt(f, rel)} commit={latest && inCommit(f) ? ship.ui.committed?.sha.slice(0, 7) ?? null : null} />; };
   const runIds = failingRunIds(ship.checks);
+  // Committed: Undo commit is the one undo on show; the files' Undo moves into the ... menu (the reply's, else one of the block's own).
+  const moved = shipState?.kind === 'committed' && Boolean(shipState.sha) && files.length > 0 && snaps && !undone && !working;
+  useEffect(() => {
+    if (!moved || !answered) return undefined;
+    useMovedUndo.setState((s) => ({ open: { ...s.open, [messageId]: () => setUndoOpen(true) } }));
+    return () => useMovedUndo.setState((s) => { const { [messageId]: _gone, ...open } = s.open; return { open }; });
+  }, [moved, answered, messageId]);
+  // Reports and pictures not already among this reply's files.
+  const listed = new Set(files.map((f) => projectRelative(root, f.path)));
+  const extra = made.filter((r) => !listed.has(projectRelative(root, r.path)));
   const failing = shipState?.kind === 'pr-failing';
 
   return (
     <div data-testid="result-block" data-files={files.length} data-latest={latest || undefined} data-session={sessionId}
       {...(changes ? { role: 'region', 'aria-label': R.tabLabel, tabIndex: 0, onKeyDown: key } : {})}
       className={cn('focus-ring mt-2 flex min-w-0 flex-col gap-1 rounded-sm', enter && 'animate-message-in')}>
+      {changes || words.length > 0 ? (
       <div className="flex min-h-control-sm min-w-0 flex-wrap items-center gap-x-2 gap-y-1 type-meta text-muted-foreground">
         {changes ? (
           files.length > 0 ? (
@@ -177,11 +253,16 @@ function Block({ sessionId, messageId, files, diffAvailable, unknownEdits = fals
             <Tooltip label={C.askToFixHelp}><Button size="sm" variant="secondary" data-testid="answer-fix" onClick={() => actions.mentionInComposer(C.fixText(failed.join(', ')))}>{C.askToFix}</Button></Tooltip>
           ) : null}
           {changes ? <Button size="sm" variant="quiet" data-testid="result-changes" onClick={review}>{unknownEdits ? R.card.showUncommitted : C.seeChanges}</Button> : null}
-          {files.length > 0 && snaps && !undone ? (working ? <Tooltip label={SNAPSHOTS.copy.working}>{undo}</Tooltip> : undo) : null}
+          {files.length > 0 && snaps && !undone && !moved ? (working ? <Tooltip label={SNAPSHOTS.copy.working}>{undo}</Tooltip> : undo) : null}
+          {moved && !answered ? (
+            <DropdownMenu label={R.card.more} align="end" entries={[{ kind: 'item', id: 'undo-files', label: R.card.undoFiles, onSelect: () => setUndoOpen(true) }]}
+              trigger={(p) => <IconButton {...p} label={R.card.more} size="sm" variant="quiet"><Ellipsis /></IconButton>} />
+          ) : null}
           {undone ? <Button size="sm" variant="quiet" data-testid="result-undo-the-undo" onClick={undoTheUndo}>{R.card.undoTheUndo}</Button> : null}
           {shipState?.kind === 'changed' && left.length === 0 ? <ShipAction sessionId={sessionId} state={shipState} fixSends={ship.review?.fixSends ?? 0} /> : null}
         </span>
       </div>
+      ) : null}
       {files.length > 0 && list.open ? (
         <ul {...list.panelProps}>
           {shown.map((f, i) => (
@@ -200,6 +281,7 @@ function Block({ sessionId, messageId, files, diffAvailable, unknownEdits = fals
           ) : null}
         </ul>
       ) : null}
+      {extra.length > 0 ? <MadeRow sessionId={sessionId} made={extra} root={root} /> : null}
       {left.length > 0 ? (
         <div data-testid="turn-end-left" className="flex min-h-control-sm min-w-0 items-center gap-2 type-meta text-muted-foreground">
           <span className="min-w-0 flex-1 truncate">{R.card.notCommitted(left.length)}</span>
