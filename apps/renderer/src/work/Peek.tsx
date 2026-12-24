@@ -1,5 +1,5 @@
 import { WORK_COLUMN } from '@idx/protocol/config-work-column';
-import { RENDERER } from '#config';
+import { RENDERER, STOP_ERROR } from '#config';
 import { type FocusEvent, type PointerEvent, type RefObject, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { parseExpectation } from '@idx/protocol/measured';
 import { spokenSummary } from '@idx/protocol/spoken';
@@ -12,13 +12,15 @@ import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { isQuickChat, projectLabel, sessionLabel } from '../store/selectors';
 import { Button, Input, Popover, Tooltip } from '../ui';
 import { toast } from '../ui/Toast';
+import { plainStop } from '../lib/plainError';
+import { ContinueButton, useRetry, useTurn } from '../chat/StopErrorCard';
 import { useAnswerResult, Verdict } from '../chat/VerdictRows';
 import { useReview } from './review';
 
 const P = WORK_COLUMN.peek;
 const C = WORK_COLUMN.copy.peek;
 
-export interface PeekTarget { sessionId: string; projectId: string; kind: 'review' | 'working'; startedAt: number }
+export interface PeekTarget { sessionId: string; projectId: string; kind: 'review' | 'working' | 'failed'; startedAt: number }
 
 /**
  * ticket 1903: a look at a row without leaving the chat in front. It opens after the pointer rests on a row, moves at once to the next row while it is open, and
@@ -88,12 +90,13 @@ function Body({ target, title, peek }: { target: PeekTarget; title: string; peek
     <>
       <div className="flex min-w-0 items-baseline gap-2">
         <h3 className="card-title line-clamp-2 min-w-0 flex-1 break-words">{title}</h3>
-        <span className="shrink-0 type-meta tabular-nums text-muted-foreground">{[where, review ? '' : formatElapsed(Math.max(0, now - target.startedAt))].filter(Boolean).join(' \u00b7 ')}</span>
+        <span className="shrink-0 type-meta tabular-nums text-muted-foreground">{[where, kind !== 'working' ? '' : formatElapsed(Math.max(0, now - target.startedAt))].filter(Boolean).join(' \u00b7 ')}</span>
       </div>
-      {review ? <Finished sessionId={sessionId} startedAt={target.startedAt} onFiles={files} /> : <Running sessionId={sessionId} now={now} />}
-      <Reply sessionId={sessionId} title={title} review={review} peek={peek} />
+      {review ? <Finished sessionId={sessionId} startedAt={target.startedAt} onFiles={files} /> : kind === 'failed' ? <Failed sessionId={sessionId} /> : <Running sessionId={sessionId} now={now} />}
+      <Reply sessionId={sessionId} title={title} placeholder={review ? C.replyReview : kind === 'failed' ? C.replyFailed : C.replyWorking} review={review} peek={peek} />
       <div className="flex justify-end gap-1">
         <Button size="sm" variant="quiet" data-testid="work-peek-open" onClick={openIt}>{C.open}</Button>
+        {kind === 'failed' ? <FailedActions sessionId={sessionId} close={peek.close} /> : null}
         {review ? <Tooltip label={C.goodHelp}><Button size="sm" variant="secondary" data-testid="work-peek-good" onClick={good}>{C.good}</Button></Tooltip> : null}
       </div>
     </>
@@ -131,6 +134,35 @@ function Running({ sessionId, now }: { sessionId: string; now: number }) {
   );
 }
 
+/** Why it stopped, in the words its own card uses, what was asked and the last thing it said. */
+function Failed({ sessionId }: { sessionId: string }) {
+  useWorkingMessages([sessionId]);
+  const reason = useIdx((s) => plainStop(s.sessions[sessionId]?.lastError ?? ''));
+  const list = useIdx((s) => s.messages[sessionId]);
+  const facts = useMemo(() => runningFacts(list ?? []), [list]);
+  return (
+    <>
+      <p data-peek-reason className="type-ui line-clamp-5 break-words text-danger-text">{reason || C.stopped}</p>
+      {facts.asked ? <p className="type-ui line-clamp-3 break-words text-foreground"><span className="text-muted-foreground">{C.asked}: </span>{facts.asked}</p> : null}
+      {facts.said ? <p className="type-ui line-clamp-3 break-words text-foreground"><span className="text-muted-foreground">{C.lastSaid}: </span>{facts.said}</p> : null}
+    </>
+  );
+}
+
+/** The two ways on, as on the chat's own card: Continue where the turn had already done something, else the whole message again. */
+function FailedActions({ sessionId, close }: { sessionId: string; close(): void }) {
+  const actions = useActions();
+  const ready = useIdx((s) => s.messagesLoad[sessionId]?.status === 'ready');
+  const { lastPromptId, worked } = useTurn(sessionId);
+  const { retry, busy } = useRetry(sessionId, lastPromptId);
+  return (
+    <>
+      <Button size="sm" variant="quiet" data-testid="work-peek-aside" onClick={() => { close(); void actions.dismissAttention(sessionId); }}>{C.putAside}</Button>
+      {!ready ? null : worked ? <ContinueButton sessionId={sessionId} variant="primary" /> : !lastPromptId ? null : <Button size="sm" variant="primary" data-testid="work-peek-retry" disabled={busy} aria-busy={busy} onClick={retry}>{STOP_ERROR.retry}</Button>}
+    </>
+  );
+}
+
 /** Where a running chat stands, from its own rows: what was asked, the last thing it said, its steps so far and the time it expected to need. Pure. */
 export function runningFacts(list: readonly Message[]): { asked: string; said: string; steps: number; expected: string | null } {
   let said = '';
@@ -150,7 +182,7 @@ export function runningFacts(list: readonly Message[]): { asked: string; said: s
 }
 
 /** One line to that chat, sent as the person (the same `session.send` as its own message box); it works on while you stay where you are. */
-function Reply({ sessionId, title, review, peek }: { sessionId: string; title: string; review: boolean; peek: ReturnType<typeof usePeek> }) {
+function Reply({ sessionId, title, placeholder, review, peek }: { sessionId: string; title: string; placeholder: string; review: boolean; peek: ReturnType<typeof usePeek> }) {
   const client = useClient();
   const actions = useActions();
   const [text, setText] = useState('');
@@ -168,7 +200,7 @@ function Reply({ sessionId, title, review, peek }: { sessionId: string; title: s
   };
   return (
     <form className="flex items-center gap-2" onSubmit={(e) => { e.preventDefault(); send(); }}>
-      <Input size="sm" className="min-w-0 flex-1" value={text} data-testid="work-peek-reply" onChange={(e) => type(e.target.value)} placeholder={review ? C.replyReview : C.replyWorking} aria-label={review ? C.replyReview : C.replyWorking} />
+      <Input size="sm" className="min-w-0 flex-1" value={text} data-testid="work-peek-reply" onChange={(e) => type(e.target.value)} placeholder={placeholder} aria-label={placeholder} />
       {text.trim() !== '' ? <Button type="submit" size="sm" variant="primary" disabled={busy}>{C.send}</Button> : null}
     </form>
   );
