@@ -175,7 +175,7 @@ export interface RpcMap {
   'project.promote': { params: { projectId: string; destDir: string }; result: Project };
   /** A project-less chat: new sandbox + Claude session, in one host call. */
   'session.quickStart': {
-    params: { profileId?: string; permissionMode: PermissionMode; model?: string; chatOptions?: ChatOptions; firstPrompt?: string; meteredConsent?: boolean; asPicked?: boolean };
+    params: { clientId?: string; profileId?: string; permissionMode: PermissionMode; model?: string; chatOptions?: ChatOptions; firstPrompt?: string; meteredConsent?: boolean; asPicked?: boolean };
     result: { project: Project; session: Session };
   };
   'settings.get': { params: Empty; result: HostSettings };
@@ -217,7 +217,7 @@ export interface RpcMap {
   /** One history page, oldest first; the cursor is the oldest loaded message (`beforeTs` + `beforeId`). */
   'session.messages': { params: { sessionId: string; beforeTs?: number; beforeId?: string; limit?: number }; result: { messages: Message[]; pendingPermissions: Permission[] } };
   'session.create': {
-    params: { projectId: string; profileId: string; kind: 'claude' | 'codex' | 'gemini' | 'grok' | 'cursor' | 'kimi' | 'opencode' | 'dsh' | 'acp'; permissionMode: PermissionMode; model?: string; chatOptions?: ChatOptions; meteredConsent?: boolean; deferStart?: boolean; asPicked?: boolean; ownCopy?: boolean; rememberCopy?: boolean; copyFromSessionId?: string; continueFrom?: string };
+    params: { clientId?: string; projectId: string; profileId: string; kind: 'claude' | 'codex' | 'gemini' | 'grok' | 'cursor' | 'kimi' | 'opencode' | 'dsh' | 'acp'; permissionMode: PermissionMode; model?: string; chatOptions?: ChatOptions; meteredConsent?: boolean; deferStart?: boolean; asPicked?: boolean; ownCopy?: boolean; rememberCopy?: boolean; copyFromSessionId?: string; continueFrom?: string };
     result: Session;
   };
   'session.send': {
@@ -501,7 +501,7 @@ export interface RpcMap {
   'session.lineWhy': { params: { sessionId: string; messageId: string; path: string; side: 'new' | 'old'; line: number }; result: LineWhy };
   'session.snapshotUndo': { params: { sessionId: string; messageId: string; undoId: string }; result: SnapshotRestoreResult };
   'session.setPinned': { params: { sessionId: string; pinned: boolean }; result: Session };
-  'session.commands': { params: { projectId?: string; sessionId?: string }; result: SlashCommand[] };
+  'session.commands': { params: { projectId?: string; sessionId?: string; kind?: Session['kind'] }; result: SlashCommand[] };
   'session.models': { params: { profileId?: string; sessionId?: string }; result: ModelInfo[] };
   'session.diff': { params: { sessionId: string; messageId: string }; result: FileDiff[] };
   /** Revert one file of a turn (or one hunk of it, by index) to its pre-turn content. */
@@ -710,7 +710,7 @@ export interface RpcMap {
   'yantra.projects': { params: Empty; result: { found: boolean; projects: YantraProject[] } };
   'yantra.add': { params: { paths: string[] }; result: { added: Project[]; already: Project[]; skipped: Array<{ path: string; reason: string }> } };
   /** Ticket 625. */
-  'branch.badges': { params: { ids: string[] }; result: { badges: Array<{ sessionId: string; branch: string; worktree: boolean; dirty: boolean; ahead: number | null; behind: number | null; copy: boolean }> } };
+  'branch.badges': { params: { ids: string[] }; result: { badges: Array<{ sessionId: string; branch: string; worktree: boolean; dirty: boolean; ahead: number | null; behind: number | null; copy: boolean; folder?: string }> } };
   'worktree.setupGet': { params: { projectId: string }; result: { command: string } };
   'worktree.setupSet': { params: { projectId: string; command: string }; result: { command: string } };
   'worktree.preview': { params: { id: string }; result: { sessionId: string; branch: string; path: string; dirtyLines: string[]; unpushed: string[]; unpushedNote: string; working: boolean } };

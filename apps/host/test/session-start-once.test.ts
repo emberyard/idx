@@ -87,3 +87,17 @@ describe('IDX-713: Retry always starts a fresh attempt', () => {
     expect(env.sessions.isLive(s.id)).toBe(true);
   });
 });
+
+describe('ticket 1925: a chat asked for again under the same message id is the same chat', () => {
+  const clientId = '0b5c6f3e-1d2a-4c3b-9e8f-7a6b5c4d3e2f';
+  it('two asks while it starts, and one after, give one chat; once the message reaches it the id is let go', async () => {
+    env = makeSessionEnv({});
+    const ask = () => env.sessions.create({ projectId: env.projectId, kind: 'claude', clientId });
+    const [a, b] = await Promise.all([ask(), ask()]);
+    expect((await ask()).id).toBe(a.id);
+    expect(b.id).toBe(a.id);
+    expect(env.sessions.list()).toHaveLength(1);
+    await env.sessions.send(a.id, { text: 'hello', clientId });
+    expect((await ask()).id).not.toBe(a.id);
+  });
+});

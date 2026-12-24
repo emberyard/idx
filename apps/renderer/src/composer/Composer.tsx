@@ -41,6 +41,7 @@ import { preload } from '../host/preload';
 import { hitShortcut, useShortcuts } from '../keys/shortcuts';
 import { toast } from '../ui';
 import { loadAttachments, saveAttachments, useAttachments } from './attachments';
+import { useBranchBadge } from '../chat/branchBadge';
 import { draftMemory, type SavedAttachment, type SavedDraft } from '../store/restoreMemory';
 import { ATTACH_MOVE } from '@idx/protocol/config-move-attachment';
 import { COMPOSER_CLEAR_EVENT, useNewChatText } from '../store/newChatText';
@@ -223,6 +224,8 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
   const [cleared, setCleared] = useState<readonly string[]>([]);
   // ticket 1183 (UX-37): Esc Esc clears the draft; for a few seconds one line says Up brings it back.
   const [clearedNote, setClearedNote] = useState(false);
+  // ticket 1925: Enter was pressed while a file was still being prepared.
+  const [heldSend, setHeldSend] = useState<{ mode: SendMode; confirmed: boolean; correction: boolean; moveOn: boolean; key: string; refusals: number } | null>(null);
   useEffect(() => {
     if (!clearedNote) return;
     const t = window.setTimeout(() => setClearedNote(false), COMPOSER.draftCleared.ms);
@@ -244,8 +247,6 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
   const emptySandbox = useIdx((s) => (s.activeProjectId ? isQuickChat(s.projects[s.activeProjectId]) : true)) && messageCount === 0;
   const focusNonce = useIdx((s) => s.composerFocus);
   const startingChat = useIdx((s) => s.startingChat);
-  // A second Enter on the New chat page with No project joins the chat the first one is starting (same as a project draft).
-  const startBlocks = startingChat && !(!sessionId && !projectId);
   // Polish A: the draft belongs to the chat in front (else the project, '' = Home), and survives switching and relaunch.
   const key = sessionId ?? (coordinator ? COORDINATOR_DRAFT_KEY : projectId) ?? '';
   const draftKey = useRef(key);
@@ -348,7 +349,16 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
     idxStore.setState({ composerInsert: null });
   }, [insert, focused, idxStore, editText]);
 
-  const att = useAttachments();
+  // ticket 1925: a file that finishes after the box moved on goes to its own draft (and to that chat's box, when one is showing it).
+  const att = useAttachments({
+    key: () => draftKey.current,
+    elsewhere: (at, ready) => {
+      const saved = draftMemory.get(at);
+      const added = saveAttachments(ready);
+      draftMemory.set(at, { text: saved?.text ?? '', attachments: [...(saved?.attachments ?? []), ...added] }, true);
+      window.dispatchEvent(new CustomEvent(ATTACH_MOVE.draftEvent, { detail: { key: at, attachments: added } }));
+    },
+  });
   const attachmentRefs = att.refs;
   const resetAttachments = att.reset;
   const attItemsRef = att.itemsRef;
@@ -497,24 +507,31 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
   const sizing = useComposerResize();
   useShortcuts({
     'composer.pasteScreenshot': () => {
-      void preload().pasteLastScreenshot().then((path) => {
-        if (path) void att.addPaths([path]);
+      const at = draftKey.current;
+      void att.track(preload().pasteLastScreenshot()).then((path) => {
+        if (path) void att.addPaths([path], 0, at);
         else toast({ title: 'No recent screenshot found', tone: 'warning' });
       });
     },
   }, focused);
   const [trigger, setTrigger] = useState<Trigger | null>(null);
+  const menuKind = useIdx((s) => (sessionId ? undefined : s.profiles.find((p) => p.id === s.draft.profileId)?.provider));
   const [menuOptions, setMenuOptions] = useState<ListboxOption[]>([]);
   const [activeOpt, setActiveOpt] = useState<string | null>(null);
   const menuOpen = trigger !== null && (trigger.kind === '/' || projectId !== null);
   // Terminal-only names the host flagged for this session (sending one alone opens a terminal).
   const terminalNames = useRef<ReadonlySet<string>>(new Set());
   const commandNames = useRef<readonly string[]>([]);
+  const commandList = useRef<readonly SlashCommand[]>([]);
+  const heldTypo = useRef<string | null>(null);
   const [unknownCmd, setUnknownCmd] = useState<{ typed: string; suggestion: string } | null>(null);
   const onCommands = useCallback((list: readonly SlashCommand[]) => {
+    commandList.current = list;
     commandNames.current = list.map((c) => c.name);
     terminalNames.current = new Set(list.filter(isTerminalOnly).map((c) => c.name));
   }, []);
+  // ticket 1925: the names seen belong to the chat or CLI they were listed for.
+  useEffect(() => { commandList.current = []; commandNames.current = []; terminalNames.current = new Set(); }, [sessionId, menuKind]);
   const onOptions = useCallback((opts: ListboxOption[]) => {
     setMenuOptions(opts);
     setActiveOpt((cur) => (opts.some((o) => o.id === cur) ? cur : opts[0]?.id ?? null));
@@ -530,7 +547,9 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
   // ---- ticket 357: `!` shell mode (runs on this Mac in the project folder; the agent reads the output with the next message) ----
   const shellOn = useShellSettings((s) => s.enabled);
   const projectEntry = useIdx((s) => (s.activeProjectId ? s.projects[s.activeProjectId] : undefined));
-  const folderName = projectEntry ? projectEntry.path.split('/').filter(Boolean).pop() ?? projectEntry.path : '';
+  // ticket 1925: a chat with its own copy runs there, so `!` names that folder and `@` lists it.
+  const chatFolder = useBranchBadge(sessionId)?.folder ?? projectEntry?.path;
+  const folderName = chatFolder ? chatFolder.split('/').filter(Boolean).pop() ?? chatFolder : '';
   const [explaining, setExplaining] = useState(false);
   /** The newest `!` command of this chat that is still running: Ctrl+C in shell mode stops it. */
   const runningShell = useIdx((s) => {
@@ -661,7 +680,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
   const correctLab = useLab(CORRECT_COURSE.labId);
   const correctPlan = correctionPlan(kind);
   // ticket 1579: Send now and Correct course live in a menu on the Send button (right-click, press and hold, context-menu key), not as buttons.
-  const sendMenuOn = midTurn && !shell && hasContent && !(startBlocks || blocked);
+  const sendMenuOn = midTurn && !shell && hasContent && !blocked;
   const [sendMenuOpen, setSendMenuOpen] = useState(false);
   const holdTimer = useRef<number | null>(null);
   const holdFired = useRef(false);
@@ -693,10 +712,11 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
   };
   const submit = async (mode: SendMode, confirmed = false, correction = false, moveOn = false) => {
     if (sessionId && agentGone) return; // Ticket 1387: the line above says why; nothing is sent
-    if (startBlocks) return; // keep the text; Send comes back once the new chat is in front
     if (handedOff) return; // ticket 77: the terminal holds this chat (the text stays for after Return to chat)
     if (editingRef.current) { await finishEdit(); return; } // ticket 358: Enter while the editor holds the draft takes its text back first; a second Enter sends
     if (shell) { await runShell(); return; } // ticket 357: Enter in shell mode runs the command; nothing is sent to the agent
+    // ticket 1925: a picture or file still being prepared belongs to this message: it goes when the chip is in.
+    if (att.preparingRef.current > 0) { setHeldSend({ mode, confirmed, correction, moveOn, key: draftKey.current, refusals: att.refusals.current }); return; }
     // State still holds the text until the next paint. A second submit in this same turn must see the box as already taken.
     const body = textRef.current.trim();
     if (!body && att.itemsRef.current.length === 0) return;
@@ -743,14 +763,17 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
       return;
     }
     // ticket 1843: a typo of a command (`/compat`) is not sent to the agent as a message: the box offers the real name.
-    const typo = att.texts.length === 0 && att.items.length === 0 ? unknownCommand(body, commandNames.current) : null;
-    if (typo) { setUnknownCmd(typo); return; }
+    // ticket 1925: it is held once; Enter again on the same text sends it as typed (a custom command near a known name).
+    const typo = att.texts.length === 0 && att.items.length === 0 && heldTypo.current !== body ? unknownCommand(body, commandNames.current) : null;
+    if (typo) { heldTypo.current = body; setUnknownCmd(typo); return; }
     setUnknownCmd(null);
     const termCmd = att.texts.length === 0 ? terminalCommand(body, terminalNames.current) : null;
     if (termCmd) {
+      // ticket 1925: the app opens the chat in its terminal; the command is typed there by the person. The text stays when nothing can open.
+      if (!sessionId || (await actions.openTerminal(sessionId)) === null) { toast({ title: RENDERER.terminalCommand.needsChat(termCmd), tone: 'warning' }); return; }
       setText('');
-      await actions.openTerminal(sessionId ?? undefined);
-      toast({ title: `/${termCmd} opened in a terminal` });
+      const copied = await navigator.clipboard.writeText(`/${termCmd}`).then(() => true, () => false);
+      toast({ title: RENDERER.terminalCommand.typeThere(termCmd, copied) });
       return;
     }
     // ticket 199: Gemini takes no message while it works. Say so; nothing is faked as sent. (Before the ticket 1407 switch below, so a Skip
@@ -803,6 +826,13 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
     att.add(snapshot);
   };
 
+  useEffect(() => {
+    if (!heldSend || att.preparing > 0) return;
+    setHeldSend(null);
+    // Not sent when the box moved on, or when one of the files could not be attached (its toast says why).
+    if (heldSend.key === draftKey.current && heldSend.refusals === att.refusals.current) void submit(heldSend.mode, heldSend.confirmed, heldSend.correction, heldSend.moveOn);
+  });
+
   /** ticket 1879: send and start the next chat (the key, and its row in the command list). */
   const sendAndNew = () => void submit(midTurn ? 'queue' : 'send', false, false, true);
   useShortcuts({ 'composer.sendAndNew': sendAndNew }, focused);
@@ -818,8 +848,14 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
       const body = text.trim();
       if (!q || !waitingCard || !sessionId || !body) return;
       setChoice(null);
-      setText('');
-      void actions.answerPermission(sessionId, waitingCard.id, 'allow', { answers: { [q.question]: q.multiSelect ? [body] : body } });
+      // ticket 1925: the text stays until the answer is delivered; typed words are never dropped with a failed answer.
+      const at = draftKey.current;
+      void actions.answerPermission(sessionId, waitingCard.id, 'allow', { answers: { [q.question]: q.multiSelect ? [body] : body } }).then((delivered) => {
+        if (!delivered) return;
+        if (draftKey.current === at && textRef.current.trim() === body) { textRef.current = ''; setText(''); return; }
+        const saved = draftMemory.get(at);
+        if (draftKey.current !== at && saved?.text.trim() === body) draftMemory.set(at, { ...saved, text: '' }, true);
+      });
       focusBox();
       return;
     }
@@ -835,7 +871,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
    */
   const runShell = async (confirmed = false) => {
     const command = text.trim();
-    if (command === '' || startingChat || handedOff) return;
+    if (command === '' || handedOff) return;
     if (!sessionId) { setShellNote(true); return; } // ticket 1183 (UX-28): the reason shows under the box, not in a corner toast
     if (pending && questions === null) { toast({ title: SHELL_MODE.copy.waitingApproval, tone: 'warning' }); return; }
     if (!useShellSettings.getState().loaded) await loadShellSettings(client);
@@ -863,13 +899,17 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
       if (e.key === 'Enter' || e.key === 'Tab') { e.preventDefault(); take(search.active); return; }
       if (e.key === 'Escape') { e.preventDefault(); setSearch(null); putBox(search.draft); return; }
     }
+    let typedWhole = false;
     if (menuOpen && trigger) {
       const menuKeys = shortcutInfo('composer.menu').keys;
       const menuName = e.key === 'ArrowDown' ? 'down' : e.key === 'ArrowUp' ? 'up' : e.key === 'Enter' ? 'enter' : e.key === 'Tab' ? 'tab' : e.key === 'Escape' ? 'esc' : '';
       const menuHit = menuName !== '' && menuKeys.includes(menuName);
       if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && menuHit) { e.preventDefault(); setActiveOpt(moveActive(menuOptions, activeOpt, e.key === 'ArrowDown' ? 1 : -1)); return; }
       if (e.key === 'PageDown' || e.key === 'PageUp') { e.preventDefault(); setActiveOpt(jumpActive(menuOptions, activeOpt, e.key === 'PageDown' ? 'pageDown' : 'pageUp')); return; }
-      if ((e.key === 'Enter' || e.key === 'Tab') && activeOpt && menuHit) { e.preventDefault(); const opt = menuOptions.find((o) => o.id === activeOpt); if (opt) complete(trigger.kind === '@' ? `@${opt.id}` : `/${opt.id}`); return; }
+      // ticket 1925: a command typed in full that takes nothing after it is sent by this Enter (Tab still completes it).
+      typedWhole = e.key === 'Enter' && trigger.kind === '/' && menuHit && commandList.current.some((c) => c.name === activeOpt && !c.argumentHint && !c.insert && text.trim() === `/${c.name}`);
+      if (typedWhole) setTrigger(null);
+      else if ((e.key === 'Enter' || e.key === 'Tab') && activeOpt && menuHit) { e.preventDefault(); const opt = menuOptions.find((o) => o.id === activeOpt); if (opt) complete(trigger.kind === '@' ? `@${opt.id}` : `/${opt.id}`); return; }
       // Nothing to pick ("No matching …"): the menu closes and Enter does what it does without one (send).
       if (e.key === 'Enter' && !activeOpt && menuHit) setTrigger(null);
       // ticket 1353: the Esc that closes the / or @ menu is never the first of an Esc Esc (the next one must not clear the text).
@@ -1003,7 +1043,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
     }
     const intent = keyIntent(
       { key: e.key, shiftKey: e.shiftKey, metaKey: e.metaKey, ctrlKey: e.ctrlKey, isComposing: e.nativeEvent.isComposing },
-      { working: midTurn, menuOpen: menuOpen && !(e.key === 'Enter' && !activeOpt), caretAtStart: el.selectionStart === 0 && el.selectionEnd === 0, caretAtEnd: el.selectionStart === el.value.length, empty: text.length === 0, browsingHistory: hist.index !== null, ...(rows ? { firstRow: rows.first, lastRow: rows.last } : {}) },
+      { working: midTurn, menuOpen: menuOpen && !typedWhole && !(e.key === 'Enter' && !activeOpt), caretAtStart: el.selectionStart === 0 && el.selectionEnd === 0, caretAtEnd: el.selectionStart === el.value.length, empty: text.length === 0, browsingHistory: hist.index !== null, ...(rows ? { firstRow: rows.first, lastRow: rows.last } : {}) },
     );
     if (intent === 'none') return;
     e.preventDefault();
@@ -1150,11 +1190,12 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
         {shell ? (
           <div data-shell-label className="flex min-w-0 items-center gap-2 px-4 pt-2.5 text-xs font-medium text-foreground">
             <SquareTerminal aria-hidden className="size-icon-sm shrink-0" />
-            <Truncate text={folderName ? SHELL_MODE.copy.label(folderName) : SHELL_MODE.copy.labelShort} {...(projectEntry?.path ? { full: projectEntry.path } : {})} />
+            <Truncate text={folderName ? SHELL_MODE.copy.label(folderName) : SHELL_MODE.copy.labelShort} {...(chatFolder ? { full: chatFolder } : {})} />
             <span className="ml-auto shrink-0 font-normal text-muted-foreground">{SHELL_MODE.copy.leave}</span>
           </div>
         ) : null}
         {clearedNote && text === '' ? <p data-draft-cleared role="status" className="px-4 pt-2 text-xs text-muted-foreground">{COMPOSER.draftCleared.text}</p> : null}
+        {heldSend && att.preparing > 0 ? <p data-send-held role="status" className="px-4 pt-2 text-xs text-muted-foreground">{COMPOSER.sendWhenAttached}</p> : null}
         {shell && shellNote ? (
           <p data-shell-note role="status" className="flex flex-wrap items-center gap-2 px-4 pt-1 text-xs text-muted-foreground">
             <span className="min-w-0">{SHELL_MODE.copy.needsChat}</span>
@@ -1173,7 +1214,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
           </p>
         ) : null}
         {menuOpen && trigger ? (
-          <ComposerMenu trigger={trigger} projectId={projectId} sessionId={sessionId} activeId={activeOpt}
+          <ComposerMenu trigger={trigger} projectId={projectId} sessionId={sessionId} folder={chatFolder} activeId={activeOpt}
             onActiveChange={setActiveOpt} onOptions={onOptions} onSelect={complete} onCommands={onCommands} />
         ) : null}
         <AttachmentStrip items={att.items} onRemove={att.remove} onReplace={att.replace} onInline={(a) => {
@@ -1211,9 +1252,8 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
             };
             if (kind.kind === 'text') { att.addText(pasted); return; }
             // Absolute paths / file URLs: attach the ones that exist; if none do, it was just text.
-            void preload().prepareAttachments(kind.paths).then((results) => {
-              if (draftKey.current !== pastedKey) return;
-              if (results.some((r) => r.ok)) void att.addPaths(kind.paths);
+            void att.track(preload().prepareAttachments(kind.paths)).then((results) => {
+              if (results.some((r) => r.ok)) void att.addPaths(kind.paths, 0, pastedKey);
               else inline();
             }, inline);
           }}
@@ -1246,7 +1286,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
           aria-activedescendant={search ? (searchHits[search.active] ? optionDomId(HISTORY_SEARCH_ID, String(search.active)) : undefined) : menuOpen && activeOpt ? optionDomId(COMPOSER_MENU_ID, activeOpt) : undefined}
           aria-autocomplete="list"
           onKeyDown={onKeyDown}
-          placeholder={search ? COMPOSER.historySearchPlaceholder : shell ? SHELL_MODE.copy.placeholder : handedOff ? CHAT_SYNC.composerPlaceholder : pending ? (enterSkips ? SENDING.waitingQuestionPlaceholder : SENDING.waitingPlaceholder) : startingChat ? COMPOSER.startingPlaceholder : limitReached ? LIMIT_REACHED.copy.hint(chatLimit.reach?.resetsAt !== undefined ? whenText(chatLimit.reach.resetsAt, chatLimit.now) : null) : working ? COMPOSER.steerPlaceholder : coordinator ? MASTER_CHAT.home.copy.boxPlaceholder : masterHere.master ? MASTER_CHAT.master.copy.placeholder : composerPlaceholder(emptySandbox)}
+          placeholder={search ? COMPOSER.historySearchPlaceholder : shell ? SHELL_MODE.copy.placeholder : handedOff ? CHAT_SYNC.composerPlaceholder : pending ? (enterSkips ? SENDING.waitingQuestionPlaceholder : SENDING.waitingPlaceholder) : startingChat && !sessionId && !projectId ? COMPOSER.startingPlaceholder : limitReached ? LIMIT_REACHED.copy.hint(chatLimit.reach?.resetsAt !== undefined ? whenText(chatLimit.reach.resetsAt, chatLimit.now) : null) : working ? COMPOSER.steerPlaceholder : coordinator ? MASTER_CHAT.home.copy.boxPlaceholder : masterHere.master ? MASTER_CHAT.master.copy.placeholder : composerPlaceholder(emptySandbox)}
           style={sizing.style}
           className={cn('field-sizing-content w-full resize-none bg-transparent px-4 font-normal text-foreground outline-none placeholder:font-normal placeholder:text-composer-placeholder disabled:opacity-(--idx-effect-disabled-opacity)', shell ? 'pt-1.5 type-code-inline' : 'text-read pe-3.5')}
         />
@@ -1274,13 +1314,13 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
             {sendMenuOn ? <DropdownMenu label={SEND_MENU.copy.label} entries={sendMenuEntries} anchorRef={sendAnchor} open={sendMenuOpen} onOpenChange={setSendMenuOpen} openOn="first" align="end" /> : null}
             {shell && working && text.trim() ? (
               <Tooltip label={COMPOSER.shellRunTooltip}>
-                <IconButton type="submit" label={COMPOSER.shellRun} shape="round" size="md" variant="primary" className={FAMILY_IN} disabled={blocked || startBlocks}><Play /></IconButton>
+                <IconButton type="submit" label={COMPOSER.shellRun} shape="round" size="md" variant="primary" className={FAMILY_IN} disabled={blocked}><Play /></IconButton>
               </Tooltip>
             ) : null}
             {/* Typing mid-turn: Send fades in to the LEFT of the Stop slot. */}
             {!shell && working && hasContent ? (
               <Tooltip label={sendHoverText}>
-                <IconButton type="submit" label={words.sendLabel} shape="round" size="md" variant="ghost" data-testid="composer-send" data-send className={FAMILY_IN} disabled={blocked || startBlocks} {...sendMenuProps}>
+                <IconButton type="submit" label={words.sendLabel} shape="round" size="md" variant="ghost" data-testid="composer-send" data-send className={FAMILY_IN} disabled={blocked} {...sendMenuProps}>
                   <ArrowUp />
                 </IconButton>
               </Tooltip>
@@ -1295,12 +1335,12 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
             ) : shell ? (
               text.trim() ? (
                 <Tooltip label={COMPOSER.shellRunTooltip}>
-                  <IconButton type="submit" label={COMPOSER.shellRun} shape="round" size="md" variant="primary" disabled={blocked || startBlocks}><Play /></IconButton>
+                  <IconButton type="submit" label={COMPOSER.shellRun} shape="round" size="md" variant="primary" disabled={blocked}><Play /></IconButton>
                 </Tooltip>
               ) : <span aria-hidden className="size-control shrink-0" />
             ) : (
               <Tooltip label={midTurn ? sendHoverText : `Send (${SEND_KEY})`}>
-                <IconButton type="submit" label={midTurn ? words.sendLabel : 'Send'} shape="round" size="md" variant={hasContent ? 'primary' : 'secondary'} data-testid="composer-send" data-send data-ready={hasContent || undefined} className="relative" disabled={blocked || startBlocks || !hasContent} {...(midTurn ? sendMenuProps : {})}>
+                <IconButton type="submit" label={midTurn ? words.sendLabel : 'Send'} shape="round" size="md" variant={hasContent ? 'primary' : 'secondary'} data-testid="composer-send" data-send data-ready={hasContent || undefined} className="relative" disabled={blocked || !hasContent} {...(midTurn ? sendMenuProps : {})}>
                   <SlotIcon on><ArrowUp /></SlotIcon><SlotIcon on={false}><Square className="fill-current" /></SlotIcon>
                 </IconButton>
               </Tooltip>

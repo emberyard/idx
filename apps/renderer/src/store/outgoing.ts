@@ -17,11 +17,8 @@ export interface Outgoing {
   /** Wall clock (ms) when it was sent; the host stamps its row with the same clock (same Mac). */
   at: number;
   state: 'sending' | 'failed';
-  /**
-   * Ticket 777: this copy was already sent again on its own when a later message was typed.
-   * A later message does not try it again; Retry sends the failed copies in order.
-   */
-  tried?: boolean;
+  /** ticket 1925: send and move on: the draft it was typed in, where the copy comes back if the window goes before the chat exists. */
+  place?: string;
   /** The CLI's name for the "Starting <CLI>…" line. */
   cli: string;
   /** True when the CLI has to start first (a new chat or a chat whose process is not running). */
@@ -106,8 +103,9 @@ export function splitStale(shown: readonly Outgoing[], messages: readonly Messag
 }
 
 /**
- * A bubble that did not go survives a reload or a quit (nothing typed is ever silently lost): the failed ones are kept per window in
- * local storage and come back as they were. A sending one is the host's business by then (it either has the row or it failed).
+ * A bubble survives a reload, a quit or a crash (nothing typed is ever silently lost): every one the host's row has not answered yet is
+ * kept per window in local storage, a sending one too, and comes back as Not sent. Nothing is sent again on its own; Retry keeps the same
+ * id, so a message the host already has is never run twice.
  */
 const FAILED_PREFIX = 'idx.outgoing.failed.';
 const failedKey = (windowId: string) => `${FAILED_PREFIX}${windowId}`;
@@ -121,9 +119,12 @@ export function loadFailedOutgoing(windowId: string): OutgoingMap {
     const out: Record<string, Outgoing[]> = {};
     for (const [key, list] of Object.entries(parsed as Record<string, unknown>)) {
       if (!Array.isArray(list)) continue;
-      const ok = list.filter((o): o is Outgoing => !!o && typeof o === 'object' && typeof (o as Outgoing).id === 'string' && typeof (o as Outgoing).text === 'string' && Array.isArray((o as Outgoing).attachments))
-        .map((o) => ({ ...o, state: 'failed' as const }));
-      if (ok.length > 0) out[key] = ok;
+      for (const o of list as Outgoing[]) {
+        if (!o || typeof o !== 'object' || typeof o.id !== 'string' || typeof o.text !== 'string' || !Array.isArray(o.attachments)) continue;
+        // A move-on draft's own key is shown nowhere: the copy goes back to the draft it was typed in.
+        const at = key.startsWith('moveon:') && typeof o.place === 'string' ? o.place : key;
+        (out[at] ??= []).push({ ...o, state: 'failed' });
+      }
     }
     return out;
   } catch { return {}; }
@@ -132,16 +133,15 @@ export function loadFailedOutgoing(windowId: string): OutgoingMap {
 export function saveFailedOutgoing(windowId: string, map: OutgoingMap): void {
   const s = storage();
   if (!s) return;
-  const failed: Record<string, Outgoing[]> = Object.fromEntries(Object.entries(map).map(([k, list]) => [k, list.filter((o) => o.state === 'failed')] as const).filter(([, list]) => list.length > 0));
   try {
-    if (Object.keys(failed).length === 0) s.removeItem(failedKey(windowId));
-    else s.setItem(failedKey(windowId), JSON.stringify(failed));
+    if (Object.keys(map).length === 0) s.removeItem(failedKey(windowId));
+    else s.setItem(failedKey(windowId), JSON.stringify(map));
   } catch {
     // Storage full or blocked: the bubble still shows for this run. The OLD list must not stay stored as if it were current (a bubble
     // sent since would come back as Not sent after a reload and be sent twice), so it is removed, then the largest bubbles are left
     // out one by one until the rest fits.
     try { s.removeItem(failedKey(windowId)); } catch { return; }
-    const rows = Object.entries(failed).flatMap(([k, list]) => list.map((o) => [k, o] as const)).sort((a, b) => b[1].text.length - a[1].text.length);
+    const rows = Object.entries(map).flatMap(([k, list]) => list.map((o) => [k, o] as const)).sort((a, b) => b[1].text.length - a[1].text.length);
     while (rows.length > 1) {
       rows.shift();
       const fit: Record<string, Outgoing[]> = {};

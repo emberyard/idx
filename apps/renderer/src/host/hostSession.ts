@@ -42,7 +42,7 @@ export function notifyHostSwitch(): void {
   for (const fn of listeners) fn();
 }
 
-/** Drop everything that belonged to the previous machine, then hydrate again. */
+/** Drop everything that belonged to the previous machine, then hydrate again. Unsent messages stay: they are the person's words (ticket 1925). */
 export function forgetHost(store: IdxStore): void {
   const next: Partial<IdxState> = {
     projects: {},
@@ -56,7 +56,6 @@ export function forgetHost(store: IdxStore): void {
     liveUsage: {},
     live: {},
     sending: {},
-    outgoing: {},
     columns: {},
     activeSessionByProject: {},
     windowProjectIds: [],
