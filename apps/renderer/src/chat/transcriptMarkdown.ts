@@ -1,6 +1,7 @@
 import { SESSION_COPY } from '#config';
 import type { Message } from '../host/rpc';
 import { buildTimeline, type TimelineItem, type WorkEntry } from './timeline';
+import { hideSecrets, hideSecretsIn } from '@idx/protocol/secret-mask';
 
 export interface MarkdownOptions {
   /** Include the commands run, files edited and their results (long ones cut). Default: the conversation only. */
@@ -15,7 +16,8 @@ const fence = (s: string): string => {
   const f = '`'.repeat(longest + 1);
   return `${f}\n${s}\n${f}`;
 };
-const inputText = (v: unknown): string => (typeof v === 'string' ? v : JSON.stringify(v, null, 2) ?? '');
+/** Ticket 1909: hidden before the cut; older rows still hold what was typed. */
+const inputText = (v: unknown): string => { const h = hideSecretsIn(v); return typeof h === 'string' ? h : JSON.stringify(h, null, 2) ?? ''; };
 
 function toolBlock(e: WorkEntry): string | null {
   if (e.kind !== 'tool') return null;
@@ -23,7 +25,7 @@ function toolBlock(e: WorkEntry): string | null {
   const parts = [`**${c.name}**${c.isError ? ' (failed)' : ''}`];
   const input = inputText(c.input);
   if (input && input !== '{}') parts.push(fence(cut(input, SESSION_COPY.toolInputMaxChars)));
-  if (c.output) parts.push(fence(cut(c.output, SESSION_COPY.toolOutputMaxChars)));
+  if (c.output) parts.push(fence(cut(hideSecrets(c.output), SESSION_COPY.toolOutputMaxChars)));
   return parts.join('\n\n');
 }
 
@@ -67,7 +69,7 @@ export function transcriptMarkdown(title: string, messages: readonly Message[], 
       speaker = 'assistant';
     }
   }
-  return `${blocks.join('\n\n')}\n`;
+  return `${hideSecrets(blocks.join('\n\n'))}\n`;
 }
 
 /** The newest finished answer as markdown, or null while none exists. */

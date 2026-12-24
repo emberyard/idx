@@ -122,6 +122,9 @@ function useRowMenu(menu: readonly MenuItem[] | undefined, title: string, testID
 
 /** How far a chat row's touch area reaches under the action at its right (the action itself wins). */
 const REACH = SPACE.xxl * 5;
+/** Text this large (the first accessibility size) puts a row's button under its words. */
+const ACTION_UNDER_SCALE = 1.5;
+
 /**
  * ticket 1904: a chat. Everything starts on the page's left edge: the title, then one quiet line (project, time, facts, the state in words; only the state words
  * are coloured), and a third line where one is needed. The agent is named by its mark where it is not the default one (as in the Mac's lists).
@@ -129,7 +132,10 @@ const REACH = SPACE.xxl * 5;
 function ChatRow({ title = '', eyebrow, kind, age, note, detail, detailTone, detailLines = 2, detailMark, strong, detailFirst, line, trailing, pinned, onPress, onPressIn, testID, accessibilityLabel, accessibilityHint, accessibilityState, disabled, footer, menu, gauge, macLine }: RowProps & { kind: string }) {
   const { c } = useTheme();
   // Ticket 1899: at large text sizes a title and its quiet line take a second line instead of being cut.
-  const lines = useWindowDimensions().fontScale >= PHONE_INBOX.stackScale ? 2 : 1;
+  const { fontScale } = useWindowDimensions();
+  const lines = fontScale >= PHONE_INBOX.stackScale ? 2 : 1;
+  // From the accessibility sizes up the action stands under the words: beside them it left two words to a line.
+  const below = !!trailing && fontScale >= ACTION_UNDER_SCALE;
   const [pressed, setPressed] = useState(false);
   const m = useRowMenu(menu, title, testID);
   const probe = useProbe('target', testID, accessibilityLabel ?? title, { row: true });
@@ -167,12 +173,12 @@ function ChatRow({ title = '', eyebrow, kind, age, note, detail, detailTone, det
   if (!onPress) return <View><View accessibilityRole="text" accessibilityLabel={accessibilityLabel} testID={testID} style={[st.chatRow, st.chatPad, tall]}>{text}{end}</View>{under}</View>;
   return (
     <View>
-      <View style={[st.chatRow, pressed ? { backgroundColor: c.pressed } : null]}>
+      <View style={[below ? null : st.chatRow, pressed ? { backgroundColor: c.pressed } : null]}>
         <Pressable ref={probe} accessibilityRole="button" accessibilityLabel={accessibilityLabel} accessibilityHint={accessibilityHint} accessibilityState={{ ...accessibilityState, ...(disabled ? { disabled: true } : null) }} disabled={disabled}
-          onPress={onPress} onPressIn={() => { setPressed(true); onPressIn?.(); }} onPressOut={() => setPressed(false)} {...m.props} testID={testID} hitSlop={trailing ? { right: REACH } : undefined} style={[st.chatPress, st.chatPad, tall, trailing ? st.chatPressNarrow : null]}>
+          onPress={onPress} onPressIn={() => { setPressed(true); onPressIn?.(); }} onPressOut={() => setPressed(false)} {...m.props} testID={testID} hitSlop={trailing && !below ? { right: REACH } : undefined} style={[below ? st.chatRow : st.chatPress, st.chatPad, tall, trailing && !below ? st.chatPressNarrow : null]}>
           {text}{end}
         </Pressable>
-        {trailing ? <View style={st.chatAction} pointerEvents="box-none">{trailing}</View> : null}
+        {trailing ? <View style={below ? st.chatActionBelow : st.chatAction} pointerEvents="box-none">{trailing}</View> : null}
       </View>
       {under}
       {m.sheet}
@@ -316,6 +322,7 @@ const st = StyleSheet.create({
   /** The text ends 12 pt before the action at the right. */
   chatPressNarrow: { paddingRight: SPACE.md },
   chatAction: { alignSelf: 'stretch', justifyContent: 'center', paddingRight: SPACE.lg },
+  chatActionBelow: { alignItems: 'flex-start', paddingHorizontal: SPACE.lg, paddingBottom: SPACE.md },
   chatMain: { flex: 1, minWidth: 0, gap: SPACE.xs / 2 },
   chatLine: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm - SPACE.xs / 2 },
   chatFooter: { marginTop: -SPACE.xs, marginBottom: SPACE.md, paddingHorizontal: SPACE.lg },

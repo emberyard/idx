@@ -107,8 +107,8 @@ function Quiet({ id, conn, held }: { id: string; conn: Connection; held: boolean
   if (held && (unread || rest > 0)) {
     const last = rest === 0;
     return (
-      <View style={st.bar} testID="bar-review-walk" accessibilityLabel={W.bar.label} {...pan.panHandlers}>
-        <T style={[TYPE.secondary, TYPE.num, s.grow, { color: c['ink-2'] }]} numberOfLines={2} testID="review-at">{last ? W.bar.last : `${W.bar.at(pass + 1, pass + 1 + rest)} ${W.bar.toReview}`}</T>
+      <View style={[st.bar, st.wraps]} testID="bar-review-walk" accessibilityLabel={W.bar.label} {...pan.panHandlers}>
+        <T style={[TYPE.secondary, TYPE.num, st.at, { color: c['ink-2'] }]} testID="review-at">{last ? W.bar.last : `${W.bar.at(pass + 1, pass + 1 + rest)} ${W.bar.toReview}`}</T>
         {last ? null : <Button variant="quiet" label={W.bar.later} accessibilityHint={W.bar.laterHelp} onPress={() => reviewNext(conn, { later: true })} testID="review-later" style={st.keep} />}
         <Button label={last ? W.bar.goodLast : W.bar.good} accessibilityHint={last ? W.bar.goodLastHelp : W.bar.goodHelp} onPress={() => reviewNext(conn)} testID="review-next" style={st.keep} />
       </View>
@@ -126,6 +126,9 @@ function Quiet({ id, conn, held }: { id: string; conn: Connection; held: boolean
 
 const st = StyleSheet.create({
   bar: { minHeight: PHONE_WORK.barHeight, flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, paddingHorizontal: SPACE.lg },
+  /** At the largest text the count takes a line of its own above the two buttons. */
+  wraps: { flexWrap: 'wrap' },
+  at: { flexGrow: 1 },
   step: { flex: 1, minHeight: HIT, flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },
   keep: { flexShrink: 0 },
   dim: { opacity: 0.38 },

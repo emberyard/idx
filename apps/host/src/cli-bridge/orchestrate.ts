@@ -2,6 +2,7 @@ import { createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypt
 import { CONTROL_LIMITS as L, ORCH_MCP } from '@idx/protocol/config-control';
 import type { McpAuditRow, MemoryItem, Message } from '@idx/protocol/schemas';
 import type { Db } from '../db/database.js';
+import { hideSecrets } from '@idx/protocol/secret-mask';
 
 /**
  * IDX-1271: who is calling. The app gives every agent program it starts `IDX_CHAT_ID` and `IDX_CHAT_TOKEN` (an HMAC of the chat id with a
@@ -53,7 +54,7 @@ export class McpAudit {
       if (last) { this.db.prepare('UPDATE mcp_audit SET count = count + 1, ms = ? WHERE id = ?').run(Math.round(e.ms), last.id); return; }
     }
     this.db.prepare('INSERT INTO mcp_audit (at, tool, grp, caller, verified, outcome, ms, target) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
-      .run(at, e.tool, e.group, e.caller ?? null, e.verified ? 1 : 0, e.outcome, Math.max(0, Math.round(e.ms)), e.target ?? null);
+      .run(at, e.tool, e.group, e.caller ?? null, e.verified ? 1 : 0, e.outcome, Math.max(0, Math.round(e.ms)), e.target === undefined ? null : hideSecrets(e.target));
     this.db.prepare('DELETE FROM mcp_audit WHERE id <= (SELECT id FROM mcp_audit ORDER BY id DESC LIMIT 1 OFFSET ?)').run(L.auditKeep);
   }
 

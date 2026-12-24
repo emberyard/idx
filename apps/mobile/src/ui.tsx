@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { WAY_COPY, clockDay, relTime } from '@idx/phone-core';
 import { Keyboard, Platform, StyleSheet, View, type NativeSyntheticEvent, type NativeScrollEvent } from 'react-native';
 import { SafeAreaView, type Edge } from 'react-native-safe-area-context';
-import { GLOSSARY, PHONE_REMOTE, PHONE_USAGE } from '@idx/protocol/config';
+import { GLOSSARY, PHONE_REMOTE, PHONE_USAGE, describeStopError } from '@idx/protocol/config';
 import { REVIEW } from '@idx/protocol/config-review';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
@@ -154,6 +154,9 @@ export function useLate(active: boolean, ms: number): boolean {
   }, [active, ms]);
   return active && late;
 }
+
+/** Why a run failed, in the Mac's plain words ("The model service is overloaded."), never the raw error; null when nothing is known. */
+export const failReason = (raw: string | null | undefined): string | null => (raw?.trim() ? describeStopError(raw).reason : null);
 
 export function statusWord(st: Session['status']): string | null {
   return st === 'working' ? A.working : st === 'needs_you' ? A.waiting : st === 'error' ? PHONE_WORDS.state.failed : null;

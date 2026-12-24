@@ -18,13 +18,13 @@ const TABLE: { [K in TurnEvent['type']]: Row[] } = {
   turnStarted: [['driver status working', { type: 'turnStarted', run: RUN }, 'w w w w w'], ['driver status, old run', { type: 'turnStarted', run: 0 }, '- - - - -']],
   turnBlocked: [['driver status needs_you', { type: 'turnBlocked', run: RUN }, 'n n n n n'], ['old run', { type: 'turnBlocked', run: 0 }, '- - - - -']],
   turnEnded: [
-    ['driver status idle', { type: 'turnEnded', run: RUN, outcome: 'idle' }, 'i i i i i'],
+    ['driver status idle (a failure stays, ticket 1906)', { type: 'turnEnded', run: RUN, outcome: 'idle' }, 'i i i i ='],
     ['driver status done', { type: 'turnEnded', run: RUN, outcome: 'done' }, 'd d d d d'],
     ['old run', { type: 'turnEnded', run: 0, outcome: 'done' }, '- - - - -'],
   ],
   turnFailed: [['driver status error', { type: 'turnFailed', run: RUN, error: 'x' }, 'e e e e e'], ['old run', { type: 'turnFailed', run: 0 }, '- - - - -']],
   processFailed: [['driver failure', { type: 'processFailed', run: RUN, error: 'x' }, 'e e e e e'], ['old run', { type: 'processFailed', run: 0, error: 'x' }, '- - - - -']],
-  processPaused: [['driver paused', { type: 'processPaused', run: RUN }, 'i i i i i'], ['CHANGED old run (was i i i i i)', { type: 'processPaused', run: 0 }, '- - - - -']],
+  processPaused: [['driver paused (a failure stays, ticket 1906)', { type: 'processPaused', run: RUN }, 'i i i i ='], ['CHANGED old run (was i i i i i)', { type: 'processPaused', run: 0 }, '- - - - -']],
   permissionAsked: [['onPermission', { type: 'permissionAsked', run: RUN }, 'n n n n n'], ['CHANGED old run (was n n n n n)', { type: 'permissionAsked', run: 0 }, '- - - - -']],
   compactionChanged: [
     ['driver activity', { type: 'compactionChanged', run: RUN, on: true }, '= = = = ='],

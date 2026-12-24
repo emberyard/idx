@@ -11,6 +11,8 @@ import { skipLead } from '@idx/protocol/config-chatstd';
 import { plainChatText } from '@idx/protocol/config-chat-links';
 import { MASTER_CHAT } from '@idx/protocol/config-master';
 import { titleFromPrompt } from '../projects/sandbox.js';
+import { hideSecrets } from '@idx/protocol/secret-mask';
+import { hidePermission, RecordHider } from './hide-records.js';
 import type { Db } from '../db/database.js';
 import { ChatSearchIndex } from '../search/chat-search-index.js';
 
@@ -112,6 +114,9 @@ const COLUMNS = {
   chatOptions: 'chat_options', pinned: 'pinned', archived: 'archived', archivedAt: 'archived_at', archivedReason: 'archived_reason', profileId: 'profile_id', phoneAccess: 'phone_access', labels: 'labels', smart: 'smart',
 } as const;
 
+/** Ticket 1909: columns made from chat words or an agent's error text. */
+const RECORD_TEXT: ReadonlySet<string> = new Set(['title', 'titleFull', 'lastError']);
+
 export type SessionPatch = { [K in keyof typeof COLUMNS]?: Session[K] | undefined };
 
 const toSqlValue = (v: unknown): string | number | null =>
@@ -144,7 +149,7 @@ function toSession(r: SessionRow): Session {
 }
 
 /** IDX-76: a chat's preview from its first prompt (whitespace collapsed, cut to LISTS.previewChars at a word). */
-export const previewFromPrompt = (text: string): string => titleFromPrompt(plainChatText(skipLead(text).slice(0, LISTS.previewChars * 20)), LISTS.previewChars);
+export const previewFromPrompt = (text: string): string => titleFromPrompt(plainChatText(skipLead(hideSecrets(text)).slice(0, LISTS.previewChars * 20)), LISTS.previewChars);
 
 /**
  * IDX-80: a stored part that no longer matches the wire schema (e.g. a context reading saved with missing numbers,
@@ -182,13 +187,15 @@ export class SessionStore {
   onChatText: ((sessionId: string) => void) | undefined;
   /** Ticket 1583: a chat row was just stored (for the anonymous daily counts; the session's id and kind only are read). */
   onCreated: ((s: Session) => void) | undefined;
+  /** Ticket 1909: what a stored row may hold (passwords and tokens are hidden before a row is written). */
+  readonly hider = new RecordHider();
   constructor(private readonly db: Db) { this.search = new ChatSearchIndex(db); }
 
   insertSession(s: Session): void {
     this.db.prepare(`INSERT INTO sessions (id, project_id, profile_id, kind, title, status, provider_session_id, model,
       permission_mode, last_error, created_at, updated_at, last_event_at, last_activity_at, pinned, archived, chat_options, title_source)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
-      s.id, s.projectId, s.profileId, s.kind, s.title, s.status, s.providerSessionId ?? null, s.model ?? null,
+      s.id, s.projectId, s.profileId, s.kind, hideSecrets(s.title), s.status, s.providerSessionId ?? null, s.model ?? null,
       s.permissionMode ?? null, s.lastError ?? null, s.createdAt, s.updatedAt, s.lastEventAt, s.lastActivityAt ?? null, s.pinned ? 1 : 0, s.archived ? 1 : 0,
       s.chatOptions && Object.keys(s.chatOptions).length > 0 ? JSON.stringify(s.chatOptions) : null, s.titleSource ?? null,
     );
@@ -277,7 +284,7 @@ export class SessionStore {
     const entries = Object.entries(patch).filter(([k]) => k in COLUMNS) as Array<[keyof typeof COLUMNS, unknown]>;
     if (entries.length > 0) {
       const sets = entries.map(([k]) => `${COLUMNS[k]} = ?`).join(', ');
-      this.db.prepare(`UPDATE sessions SET ${sets} WHERE id = ?`).run(...entries.map(([, v]) => toSqlValue(v)), id);
+      this.db.prepare(`UPDATE sessions SET ${sets} WHERE id = ?`).run(...entries.map(([k, v]) => toSqlValue(RECORD_TEXT.has(k) && typeof v === 'string' ? hideSecrets(v) : v)), id);
     }
     const s = this.getSession(id);
     if (!s) throw new Error(`Unknown session ${id}`);
@@ -391,6 +398,20 @@ export class SessionStore {
 
   /** IDX-941: a context reading keeps one row per id and moves to the newest time, so a long chat's history page still holds the latest reading. */
   upsertMessage(m: Message): Message {
+    const parts = this.hider.parts(m.parts);
+    // Ticket 1909: what was said is stored as said, but its copy in the search index is not.
+    const said = m.role === 'system' || m.parentToolUseId ? '' : parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n');
+    const write = (): MessageRow => this.writeMessage({ ...m, parts });
+    const saved = toMessage(said !== '' && hideSecrets(said) !== said ? this.search.hidden(write, { ids: [m.id] }) : write());
+    const busy = this.busyScans.get(saved.sessionId) ?? this.busyReads.get(saved.sessionId)?.scan; // also one still being read: its row may be behind the read already
+    if (busy) noteBusy(busy, saved);
+    if ((saved.role === 'user' || saved.role === 'assistant') && saved.parts.some((p) => p.type === 'text' && p.text.trim() !== '')) {
+      try { this.onChatText?.(saved.sessionId); } catch { /* a listener must not fail the write */ }
+    }
+    return saved;
+  }
+
+  private writeMessage(m: Message): MessageRow {
     this.db.prepare(`INSERT INTO messages (id, session_id, role, parts, ts, checkpoint_id, parent_tool_use_id, delivered) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(id) DO UPDATE SET role = excluded.role, parts = excluded.parts,
         ts = CASE WHEN excluded.parts LIKE '[{"type":"context"%' THEN excluded.ts ELSE messages.ts END,
@@ -401,13 +422,7 @@ export class SessionStore {
       .run(m.id, m.sessionId, m.role, JSON.stringify(m.parts), m.ts, m.checkpointId ?? null, m.parentToolUseId ?? null, m.delivered ? 1 : null);
     const row = this.db.prepare('SELECT * FROM messages WHERE id = ?').get(m.id) as MessageRow | undefined;
     if (!row || row.session_id !== m.sessionId) throw new Error(`Message id collision: ${m.id}`);
-    const saved = toMessage(row);
-    const busy = this.busyScans.get(saved.sessionId) ?? this.busyReads.get(saved.sessionId)?.scan; // also one still being read: its row may be behind the read already
-    if (busy) noteBusy(busy, saved);
-    if ((saved.role === 'user' || saved.role === 'assistant') && saved.parts.some((p) => p.type === 'text' && p.text.trim() !== '')) {
-      try { this.onChatText?.(saved.sessionId); } catch { /* a listener must not fail the write */ }
-    }
-    return saved;
+    return row;
   }
 
   /**
@@ -806,6 +821,10 @@ export class SessionStore {
   copyMessages(fromSessionId: string, toSessionId: string, beforeMessageId?: string): void {
     this.busyScans.delete(toSessionId);
     this.busyReads.delete(toSessionId);
+    this.search.hidden(() => { this.copyRows(fromSessionId, toSessionId, beforeMessageId); }, { sessionId: toSessionId });
+  }
+
+  private copyRows(fromSessionId: string, toSessionId: string, beforeMessageId: string | undefined): void {
     if (beforeMessageId === undefined) {
       this.db.prepare(`INSERT INTO messages (id, session_id, role, parts, ts, parent_tool_use_id)
         SELECT ? || ':' || id, ?, role, parts, ts, parent_tool_use_id FROM messages WHERE session_id = ? ORDER BY ts, rowid`)
@@ -823,7 +842,8 @@ export class SessionStore {
     return row ? toMessage(row) : undefined;
   }
 
-  insertPermission(p: Permission): void {
+  insertPermission(asked: Permission): void {
+    const p = hidePermission(asked, asked.resolvedAs === undefined);
     const meta = permissionMeta(p);
     this.db.prepare('INSERT INTO permissions (id, session_id, tool, input, suggestions, resolved_as, ts, meta) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
       .run(
@@ -834,10 +854,11 @@ export class SessionStore {
 
   /** IDX-1002: the CLI sent the real arguments after the card was stored. The id stays; the input is replaced. */
   replacePermissionInput(id: string, input: unknown): Permission {
-    this.db.prepare('UPDATE permissions SET input = ? WHERE id = ?').run(JSON.stringify(input ?? null), id);
     const p = this.getPermission(id);
     if (!p) throw new Error(`Unknown permission ${id}`);
-    return p;
+    const next = hidePermission({ ...p, input }, p.resolvedAs === undefined).input;
+    this.db.prepare('UPDATE permissions SET input = ? WHERE id = ?').run(JSON.stringify(next ?? null), id);
+    return { ...p, input: next };
   }
 
   getPermission(id: string): Permission | undefined {
@@ -849,7 +870,13 @@ export class SessionStore {
     this.db.prepare('UPDATE permissions SET resolved_as = ? WHERE id = ?').run(resolution, id);
     const p = this.getPermission(id);
     if (!p) throw new Error(`Unknown permission ${id}`);
-    return p;
+    // Ticket 1909: answered, so it is a record now and nothing has to stay visible for a decision.
+    const record = hidePermission(p, false);
+    if (record === p) return p;
+    const meta = permissionMeta(record);
+    this.db.prepare('UPDATE permissions SET input = ?, suggestions = ?, meta = ? WHERE id = ?').run(
+      JSON.stringify(record.input ?? null), record.suggestions === undefined ? null : JSON.stringify(record.suggestions), meta === null ? null : JSON.stringify(meta), id);
+    return record;
   }
 
   /** IDX-157: a task row (subagent, background shell) of this chat is still running (its CLI must not be stopped). */

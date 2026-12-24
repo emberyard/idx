@@ -27,13 +27,13 @@ import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import type { Permission } from '@idx/protocol/schemas';
 import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
 import { allowSentHaptic, denyHaptic } from '../haptic';
+import { hasAnswerSheet, openAnswer } from '../answer';
 import { asked } from '../net';
 import { bindAllowSender, isAnswering, onAnswerSettled, pendingAllows, PendingAllowToast, sendAnswer, sendArmedAllow } from '../safeAllow';
 import { copyText } from '../screens/ChatParts';
 import { useApp } from '../store';
 import { BIG, CHROME_SCALE, HAIRLINE, HIT, RADIUS, SEMIBOLD, SPACE, TYPE, useTheme, type Palette } from '../theme';
 import { s } from '../ui';
-import { AGENT_CHOICE_LABEL } from '@idx/protocol/config';
 import { Button, CodeWell, Icon, Input, Press, StripeCard, T, TextButton, Textarea, type IconName } from '../kit';
 import { Sheet } from './Sheet';
 
@@ -42,6 +42,8 @@ const C = PHONE_CHAT_V2.copy;
 const P = PHONE_NATIVE.approval;
 /** A command longer than this many lines folds behind "Show the whole command" on the card (the sheets always show all of it). */
 export const COMMAND_FOLD_LINES = 6;
+/** One or two lines more are simply shown: the word that opens them would take as much room. */
+const COMMAND_WHOLE_LINES = COMMAND_FOLD_LINES + 2;
 /** About this many characters fit one line of the code well on the smallest iPhone. */
 const LINE_CHARS = 38;
 /** The card title shows at most this many lines. */
@@ -119,7 +121,7 @@ export function CommandWell({ text, full, testID = 'command' }: { text: string; 
   const { c } = useTheme();
   const [open, setOpen] = useState(false);
   const lines = commandLines(text);
-  const folds = !full && lines > COMMAND_FOLD_LINES;
+  const folds = !full && lines > COMMAND_WHOLE_LINES;
   const shown = !folds || open;
   const moreLabel = open ? P.showLess : `${P.showAll} · ${PHONE_NATIVE.needs.moreLines(lines - COMMAND_FOLD_LINES)}`;
   // Phone v2: the command sits in the kit well (no header row); copy is a quiet icon in its corner; a long one folds with a fade.
@@ -255,8 +257,6 @@ export function useQuestion(p: Permission | undefined, o: { off: boolean; whole?
 export function Approval({ p, sessionId, conn, more, sheet, openSheet: openSheetProp, cap, holdPreview: holdPreviewProp, onSheetClose }: { p: Permission; sessionId: string; conn: Connection; more?: number; sheet?: boolean; /** Starts with a sheet open (the layout inventory). */ openSheet?: 'medium' | 'serious'; /** Pinned: the most the request part may take before it scrolls; the answers stay below it. */ cap?: number; /** Pictures: opens the Review sheet. Sends nothing. */ holdPreview?: number; /** IDX-1343: sheet only (the Inbox's Review): the card is not drawn, and this is called when the sheet closes. */ onSheetClose?: () => void }) {
   const { c } = useTheme();
   const online = useApp((x) => x.conn === 'online');
-  const agent = useApp((x) => x.sessions[sessionId]?.kind);
-  const cli = agent ? (AGENT_CHOICE_LABEL as Partial<Record<string, string>>)[agent] : undefined;
   const shot = useShotSheet((x) => x.sheet);
   const openSheet = openSheetProp ?? shot?.open;
   const holdPreview = holdPreviewProp ?? shot?.hold;
@@ -299,7 +299,7 @@ export function Approval({ p, sessionId, conn, more, sheet, openSheet: openSheet
   const kind: CardKind = p.isQuestion || formOnMac ? 'question' : isPlan ? 'plan' : serious ? 'high' : risk;
   const stripe = kindInk(c, kind).stripe;
   const muted = [TYPE.secondary, { color: c['ink-2'] }];
-  const head = <RiskLabel kind={kind} facts={sheet ? undefined : cli} />;
+  const head = <RiskLabel kind={kind} />;
   const heading = (
     <>
       <T style={[TYPE.cardTitle, { color: c['foreground-strong'] }]} accessibilityRole="header" numberOfLines={TITLE_LINES}>{title}</T>
@@ -339,9 +339,11 @@ export function Approval({ p, sessionId, conn, more, sheet, openSheet: openSheet
     const sendAllow = () => { allowSentHaptic(); setConfirm(null); answer('allow'); };
     const reason = p.risk?.reason;
     // The whole command is on the card when the well does not fold it (or there is no command beyond the title, which shows in full).
-    const whole = detail ? commandLines(detail) <= COMMAND_FOLD_LINES : commandLines(title) <= TITLE_LINES;
+    const whole = detail ? commandLines(detail) <= COMMAND_WHOLE_LINES : commandLines(title) <= TITLE_LINES;
     const step = allowStep(serious ? 'high' : risk, whole);
     const press = () => {
+      // ticket 1904: a request is read whole and answered in one place, the Answer sheet, from here as from the list.
+      if (step !== 'undo' && step !== 'send' && hasAnswerSheet()) { openAnswer(sessionId); return; }
       if (step === 'review') { setConfirm('serious'); return; }
       if (step === 'undo') { pendingAllows.pressAllow(p.id, sessionId); return; }
       if (step === 'send') { sendAllow(); return; }

@@ -238,13 +238,13 @@ function sameChatRow(a: ChatRow, b: ChatRow): boolean {
  * The rows of a thread. `items` come from `threadItems` (without streams), `streams` are the texts being written (by message id), `partial`
  * the ids of messages still being written. A row that did not change is the same object as in `prev`, so the list redraws only what moved.
  */
-export function chatRows(items: readonly ThreadItem[], o: { streams?: readonly { id: string; text: string }[]; partial?: ReadonlySet<string>; working: boolean; prev?: ReadonlyMap<string, ChatRow> }): ChatRows {
+export function chatRows(items: readonly ThreadItem[], o: { streams?: readonly { id: string; text: string }[]; partial?: ReadonlySet<string>; working: boolean; /** A request of this chat waits: the step it is about has not run, and its card says what it is. */ asks?: boolean; prev?: ReadonlyMap<string, ChatRow> }): ChatRows {
   const out: ChatRow[] = [];
   let lead = true;
   let steps: ToolCardData[] = [];
   /** Running now, while the turn runs: the live line's, never a row that reads as done. */
   let running: ToolCardData[] = [];
-  const take = (card: ToolCardData) => { if (o.working && card.state === 'running') running.push(card); else steps.push(card); };
+  const take = (card: ToolCardData) => { if ((o.working || o.asks) && card.state === 'running') running.push(card); else steps.push(card); };
   let worked: number | null = null;
   let sumKey = '';
   let files = 0;
