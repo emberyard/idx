@@ -26,6 +26,7 @@ import { STEP_GRID } from './stepGrid';
 import { basename, fileUrl } from '../lib/fileUrl';
 import { IMAGE_LOAD_FAILED } from './ImageChip';
 import type { ToolCall } from './timeline';
+import { useIdxOr } from '../store/context';
 
 import {
   bashExit, bashHeadline, bashOutput, bashTitle, failureReason, reasonInLastLines, isBackgroundBash, retryReason, editPairs, EDIT_TOOLS, formatElapsed, keyValues, matchCount, previewText, readRange, SEARCH_TOOLS,
@@ -533,6 +534,8 @@ export function ToolStep({ call, live, now }: { call: ToolCall; live: boolean; n
   const detailsItem = useMemo(() => refOfCall(call), [call.name, call.input, call.output, call.isError]); // eslint-disable-line react-hooks/exhaustive-deps
   const bash = call.name === 'Bash' ? bashTitle(call.input) : null;
   const running = status === 'running';
+  // ticket 1925: the step the approval card asks about has not run: it says it waits, with no running clock.
+  const waiting = useIdxOr((s) => running && Object.values(s.permissions).some((list) => list.some((p) => p.toolUseId === call.id)), false);
   const verbs = running ? QUIET_WORK.stepVerbNow : QUIET_WORK.stepVerb;
   const verb = verbs[call.name as keyof typeof verbs] ?? toolTitle(call.name, call.input);
   // ticket 392: what was retried and why, in the header (the tool's own words, one line); the full text stays in the detail.
@@ -560,7 +563,7 @@ export function ToolStep({ call, live, now }: { call: ToolCall; live: boolean; n
         : plainBash ? <ResultMark result={bashResult.result} />
         : <Icon aria-hidden data-step-icon className={cn(STEP_GRID.icon, failed ? 'text-error-foreground' : 'text-muted-foreground')} />}
       {plainBash ? <><span data-step-label className="type-ui min-w-0 shrink truncate text-muted-foreground group-hover/step:text-foreground">{plainName}</span>{hint ? <span data-tool-summary className="type-meta min-w-0 truncate text-subtle-foreground">{hint}</span> : null}{bgUnknown ? <span data-result-words className="shrink-0 text-xs text-muted-foreground">{STEP_ROWS.marks.unknown.toLowerCase()}</span> : null}</> : null}
-      {plainBash ? null : <span data-step-label className="type-ui shrink-0 text-muted-foreground">{unrun ? toolTitle(call.name, call.input) : verb}</span>}
+      {plainBash ? null : <span data-step-label className="type-ui shrink-0 text-muted-foreground">{unrun ? toolTitle(call.name, call.input) : waiting ? QUIET_WORK.stepWaiting : verb}</span>}
       {plainBash ? null : unrun ? <span data-tool-summary className="type-ui min-w-0 truncate text-muted-foreground">{retriedText}</span>
         : detail.path ? <span data-tool-summary className="flex min-w-0"><TruncatePath path={detail.text} className="type-code min-w-0 text-muted-foreground group-hover/step:text-foreground" /></span>
         : detail.mono ? <span data-tool-summary title={detail.full} className="type-code min-w-0 truncate text-muted-foreground group-hover/step:text-foreground">{detail.text}</span>
@@ -570,7 +573,7 @@ export function ToolStep({ call, live, now }: { call: ToolCall; live: boolean; n
       {blocked ? <span data-blocked className="shrink-0 text-xs text-muted-foreground">{HOOK_BLOCK.copy.blocked.toLowerCase()}</span> : null}
       <Reveal shown={open} className={STEP_GRID.icon}><FoldChevron open={open} className="text-muted-foreground" /></Reveal>
       {/* A live row passes now 0, so the step keeps its own clock (StepClock) and a running tool still shows its time. */}
-      <StepClock call={call} status={status} now={now} />
+      {waiting ? null : <StepClock call={call} status={status} now={now} />}
     </>
   );
   const headButton = <button {...fold.buttonProps} className={cn(FOLD_HEADER, 'min-h-control-sm min-w-0 flex-1 rounded-md', STEP_GRID.row)}>{head}</button>;

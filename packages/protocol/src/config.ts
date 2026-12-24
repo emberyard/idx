@@ -1351,7 +1351,7 @@ export const SEND_LATENCY = {
   echoSkewMs: 10_000,
   /** IDX-1891: a window waits this long after opening before it takes over messages a closed window could not send (other windows are opening too). */
   adoptFailedAfterMs: 5_000,
-  /** IDX-1913: a message that did not go is sent ahead of the next one by itself only this long after it was typed (the same short outage). An older one waits for Retry. */
+  /** IDX-1913: a waiting message goes by itself only this long after it was typed (the phone's queue; on the Mac, Continue on sign-in). An older one waits for a tap. */
   resendAheadMs: 10 * 60_000,
   /** ticket 1915: tries for a send that got no answer (`RPC_TIMEOUT_MS` each): together they outlast `HOST_STALLED_KILL_MS` and the restart. */
   timedOutTries: 4,
@@ -4657,6 +4657,16 @@ export const TAB_MODE_MARK = {
  */
 export const STRIP_SLOTS = { holdMs: 300, max: 9 } as const;
 
+/** ticket 1926: asked before a sandbox is moved while something runs in it: the move stops every chat of the project. */
+export const PROJECT_MOVE = {
+  title: (name: string): string => `Move \u201c${name}\u201d now?`,
+  body: 'These chats stop, with anything running in them, preview servers included.',
+  unknown: 'Could not check what is running. Any running chat stops, with its preview server.',
+  confirm: 'Stop and move',
+  cancel: 'Cancel',
+  stopped: 'What was running in it stopped.',
+} as const;
+
 export const PROJECT_CLOSE = {
   /** Close button hit target (square, px) and the gap (px) between it and the tab body / menu button. */
   hit: 24,
@@ -4755,7 +4765,12 @@ export const RENDERER = {
   /** IDX-104: a window asked (from another window) to start a new chat waits at most this long for its own boot. */
   newChatInBootWaitMs: 30_000,
   /** IDX-1843: a message that is only `/word`, not a command of this chat's CLI but within `maxDistance` edits of one, is not sent: the box says so and offers the real name. */
-  unknownCommand: { maxDistance: 2, before: (typed: string): string => `Unknown command /${typed}. Did you mean `, after: '?' },
+  unknownCommand: { maxDistance: 2, before: (typed: string): string => `Unknown command /${typed}. Did you mean `, after: '? Enter again sends it as typed.' },
+  /** ticket 1925: a command that only works in the CLI's own terminal: nothing types it there, so the line says to. */
+  terminalCommand: {
+    needsChat: (name: string): string => `/${name} runs in a terminal. Start the chat first.`,
+    typeThere: (name: string, copied: boolean): string => `Type /${name} in the terminal.${copied ? ' It is copied.' : ''}`,
+  },
   terminalOnlyCommands: ['login', 'logout', 'plugin', 'hooks', 'memory', 'voice', 'vim', 'theme', 'config', 'doctor'],
   fileUrlScheme: 'idx-file',
   storage: { theme: 'idx.theme', prefs: 'idx.prefs', bootLayout: 'idx.layout.boot', updateDismissed: 'idx.update.dismissed', whatsNewSeen: 'idx.whatsnew.seen', windowsTipDismissed: 'idx.tip.windows', windowsTipCollapsed: 'idx.tip.windows.collapsed', windowsTipSeen: 'idx.tip.windows.seen' },
@@ -6121,6 +6136,12 @@ export const LIST_CAPS = {
 export const COMPOSER = {
   /** IDX-1183 (UX-37): after Esc Esc clears the draft, this line says how to get it back, for this long. */
   draftCleared: { text: 'Draft cleared · ↑ to restore', ms: 4000 },
+  /** ticket 1925: Enter was pressed while a picture or file was still being prepared. */
+  sendWhenAttached: 'Attaching. It sends when the file is in.',
+  attachStuck: 'The file is taking too long. Your message is still here.',
+  sendWithoutIt: 'Send without it',
+  /** ticket 1925: how long a held send waits for a file. */
+  attachWaitMs: 15_000,
   /** IDX-230: neutral (many chats are not about code), the same for Claude and Gemini. The first is a new chat nobody has typed in. */
   placeholder: 'Ask anything',
   placeholderNew: 'Ask anything',
@@ -12149,6 +12170,8 @@ export const QUIET_WORK = {
     LS: 'Listed',
   },
   /** The same label while the step runs (present tense, said once). */
+  /** ticket 1925: the step an approval card is asking about. */
+  stepWaiting: 'Waiting for you',
   stepVerbNow: {
     Bash: 'Running',
     Read: 'Reading',
@@ -18166,6 +18189,9 @@ export const CLI_BRIDGE = {
     unknownTool: (name: string) => `Unknown tool "${name}".`,
     withheld: 'Withheld: the answer looked like it held a secret.',
     notRunning: `${PRODUCT_NAME} is not running on this Mac. Open it, then try again.`,
+    /** ticket 1926: the app is there but has not answered yet. */
+    noAnswer: `${PRODUCT_NAME} did not answer in time. Try again.`,
+    outcomeUnknown: `${PRODUCT_NAME} has not answered yet and may still be doing this. Do not repeat it: check with idx_chats_list or idx_chat_status first.`,
   },
 } as const;
 

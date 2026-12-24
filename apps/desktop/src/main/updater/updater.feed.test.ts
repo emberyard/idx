@@ -79,7 +79,7 @@ describe('UpdaterController against a fake localhost feed with the real electron
     let skipped: string | undefined;
     const c = new UpdaterController({
       updater: u as unknown as UpdaterLike, isDev: false, currentVersion: '0.1.22', now: () => 1_700_000_000_000,
-      emit: (s) => { statuses.push(s); }, resetNetwork: async () => {}, prepareForQuit: async () => {}, log: () => {},
+      emit: (s) => { statuses.push(s); }, resetNetwork: async () => {}, prepareForQuit: async () => {}, relaunch: () => {}, log: () => {},
       notify: (n) => { notices.push(n); }, skipStore: { get: () => skipped, set: (v) => { skipped = v; } },
       checkDelayMs: 0, periodicMs: 1e9, installDelayMs: 0, retryBackoffMs: [], checkRetryMs: [],
     });

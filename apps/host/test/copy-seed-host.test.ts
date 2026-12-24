@@ -64,6 +64,8 @@ describe('a host copies unsaved work into a new chat', { timeout: 60_000 }, () =
     const status = await app.call('git.status', { sessionId: director.id });
     expect(status.copy).toBe(true);
     const copy = worktreePath(project, status.branch);
+    // ticket 1925: `@` lists the chat's own copy, through the host's real file guard.
+    await expect(app.call('files.tree', { root: copy, dir: '', depth: 1 })).resolves.toMatchObject({ entries: expect.any(Array) });
     expect(readFileSync(join(copy, 'a.txt'), 'utf8')).toBe('UNCOMMITTED\n');
     expect(readFileSync(join(copy, 'note.txt'), 'utf8')).toBe('note\n');
     expect(readFileSync(join(copy, '.env'), 'utf8')).toBe('SECRET\n');
