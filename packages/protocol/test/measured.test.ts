@@ -104,6 +104,19 @@ describe('IDX-693 the agent\'s expectation, read from its reply', () => {
 });
 
 describe('IDX-739 the Expected line is display-only', () => {
+  it('ticket 1925: keeps a line that is part of the answer', () => {
+    const keep = [
+      'Expected: the page loads in under 2 seconds\nActual: 9 seconds',
+      '- Expected 10 min, took 40 min',
+      'Expected: 10 min, actual: 40 min',
+      'Expected: 2s response from the server',
+      '```\nExpected: 5 min\n```',
+      'One.\nTwo.\nThree.\nFour.\nFive.\nExpected: 5 min\nSeven.',
+    ];
+    for (const t of keep) expect(withoutExpectation(t)).toBe(t);
+    expect(withoutExpectation('One.\nTwo.\nThree.\nFour.\nFive.\nExpected: 5 min')).toBe('One.\nTwo.\nThree.\nFour.\nFive.');
+  });
+
   it('drops only the line parseExpectation reads, keeping every other word and line', () => {
     expect(withoutExpectation('Checking.\nExpected: about 8 minutes\nStarting.')).toBe('Checking.\nStarting.');
     expect(withoutExpectation('Expected: 3-4 min')).toBe('');
