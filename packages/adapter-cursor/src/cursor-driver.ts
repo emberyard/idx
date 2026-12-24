@@ -61,7 +61,7 @@ interface Turn {
   endTimer: ReturnType<typeof setTimeout> | undefined
   done: Promise<void>
 }
-interface PendingPermission { options: AcpRequestPermission['options']; key: string; resolve(o: AcpPermissionOutcome): void }
+interface PendingPermission { options: AcpRequestPermission['options']; resolve(o: AcpPermissionOutcome): void }
 interface PendingPlan { resolve(accepted: boolean | 'cancelled'): void }
 /** IDX-949: a `cursor/ask_question` waiting for the person. `options` maps each question's labels back to the ids Cursor wants in the answer. */
 interface PendingQuestion { questions: Array<{ id: string; prompt: string; options: Array<{ id: string; label: string }> }>; resolve(outcome: unknown): void }
@@ -109,9 +109,8 @@ export class CursorAcpDriver implements SessionDriver {
   #stopping = false
   /** A model Cursor runs that is not in the included set and could not be switched: sends are refused (never billed silently). */
   #blocked: string | undefined
-  #alwaysAllowed = new Set<string>()
   #shipHold: ((tool: string, input: unknown) => string | null) | undefined
-  /** IDX-1411: the host's ship-hold check; a held request is never answered from the Always memory or an auto-approve rule. */
+  /** IDX-1411: the host's ship-hold check; a held request is never answered from an auto-approve rule. */
   setShipHold(check: (tool: string, input: unknown) => string | null): void { this.#shipHold = check }
   #shipHeld(tool: string, input: unknown): boolean {
     if (!this.#shipHold) return false
@@ -212,7 +211,6 @@ export class CursorAcpDriver implements SessionDriver {
     const p = this.#permissions.get(permissionId)
     if (!p) return
     this.#permissions.delete(permissionId)
-    if (answer.decision === 'always') this.#alwaysAllowed.add(p.key)
     p.resolve(permissionOutcome(p.options, answer))
     this.events.emit('permissionResolved', { id: permissionId, resolvedAs: answer.decision === 'elicitation' ? 'cancelled' : answer.decision })
     if (this.#turn && this.#permissions.size === 0 && this.#plans.size === 0 && this.#questions.size === 0) this.#setStatus('working')
@@ -450,8 +448,7 @@ export class CursorAcpDriver implements SessionDriver {
     const kind = req.toolCall.kind
     const { name, input } = presentTool(req.toolCall)
     // IDX-1411: Always binds the command the card shows, never a title the CLI may share between commands.
-    const key = `${kind ?? 'other'}:${kind === 'execute' && typeof input.command === 'string' ? input.command : req.toolCall.title ?? req.toolCall.toolCallId}`
-    if (!this.#shipHeld(name, input) && (this.#alwaysAllowed.has(key) || autoApproves(this.#mode, kind, this.#cwd, editPathsOf(before, known, req.toolCall)))) return Promise.resolve(permissionOutcome(req.options, { decision: 'allow' }))
+    if (!this.#shipHeld(name, input) && autoApproves(this.#mode, kind, this.#cwd, editPathsOf(before, known, req.toolCall))) return Promise.resolve(permissionOutcome(req.options, { decision: 'allow' }))
     const id = (this.#d.newId ?? randomUUID)()
     const permission: DriverPermission = {
       id, sessionId: this.sessionId, tool: name, input, suggestions: [], toolUseId: req.toolCall.toolCallId,
@@ -459,7 +456,7 @@ export class CursorAcpDriver implements SessionDriver {
       allowAlways: req.options.some((o) => o.kind === 'allow_always'), defaultToNo: false, isQuestion: false,
     }
     return new Promise((resolve) => {
-      this.#permissions.set(id, { options: req.options, key, resolve })
+      this.#permissions.set(id, { options: req.options, resolve })
       this.events.emit('permission', permission)
       // ticket 838: Bypass may answer inside the emit above; a late needs_you would then outlive the request
       if (this.#permissions.has(id)) this.#setStatus('needs_you')

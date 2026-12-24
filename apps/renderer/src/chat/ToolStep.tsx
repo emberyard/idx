@@ -30,7 +30,7 @@ import { useIdxOr } from '../store/context';
 
 import {
   bashExit, bashHeadline, bashOutput, bashTitle, failureReason, reasonInLastLines, isBackgroundBash, retryReason, editPairs, EDIT_TOOLS, formatElapsed, keyValues, matchCount, previewText, readRange, SEARCH_TOOLS,
-  closeOpenFence, collapseRepeats, resultFormat, searchLinks, type StepStatus, stepElapsed, stepStatus, str, todos, toolSummary, toolTitle, toolUseError, isPastChatTool, pastChatLine, pastChatCount,
+  closeOpenFence, collapseRepeats, resultFormat, searchLinks, type StepStatus, stepElapsed, stepStatus, str, todos, foundText, toolSummary, toolTitle, toolUseError, isPastChatTool, pastChatLine, pastChatCount,
 } from './toolSteps';
 import { plural } from '../lib/format';
 import { QuietFailuresContext, useFoldDefault } from './detailLevel';
@@ -529,7 +529,7 @@ export function ToolStep({ call, live, now }: { call: ToolCall; live: boolean; n
   const open = fold.open && !(status === 'running' && call.name !== 'Bash' && (call.output === null || call.output.trim() === ''));
   // ticket 1718: a closed step's output is not in the page; find counts it from the stored result and opens this step for a match in it.
   const stepRef = useRef<HTMLDivElement>(null);
-  useFindHidden(stepRef, !open && call.output !== null && call.output.trim() !== '', () => call.output ?? '', () => { if (!fold.open) fold.toggle(); });
+  useFindHidden(stepRef, !open && foundText(call).trim() !== '', () => foundText(call, stepRef.current), () => { if (!fold.open) fold.toggle(); });
   const rel = useRel();
   const detailsItem = useMemo(() => refOfCall(call), [call.name, call.input, call.output, call.isError]); // eslint-disable-line react-hooks/exhaustive-deps
   const bash = call.name === 'Bash' ? bashTitle(call.input) : null;

@@ -77,6 +77,17 @@ export const WORK_COLUMN = {
       laterHelp: 'Keep it in To review and open the next one.',
       next: 'Next',
       nextHelp: 'Open the next finished result.',
+      sendNext: 'Send, next',
+      sendNextHelp: 'Send what is in the box and open the next one.',
+      send: 'Send',
+      sendHelp: 'Send what is in the box.',
+    },
+    /** ticket 1960: the one line on a To review row when something is wrong, asked or still going. */
+    row: {
+      asks: (question: string): string => `Asks: ${question}`,
+      failed: (n: number): string => (n === 1 ? '1 check failed' : `${n} checks failed`),
+      notDone: (n: number): string => `${n} not done`,
+      running: (n: number): string => `${n} still running`,
     },
   },
 } as const;

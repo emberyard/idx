@@ -11,7 +11,7 @@ import { movedTabs } from './tab-order';
 import { classifyNetError } from './load-error';
 import { hasBlockedScheme, isNavigableInPanel, isPageOpenableUrl, normalizeAddress, partitionFor, sanitizeAddressInput } from './url';
 import { clampViewRect } from './view-bounds';
-import { clickPageScript, parsePageAnswer, readPageScript, typePageScript } from './drive-page';
+import { actBefore, clickPageScript, parsePageAnswer, readPageScript, typePageScript } from './drive-page';
 
 export interface ViewHandle {
   /** IDX-1360 (L3-4): `byPage` = a restored tab a page navigated to (not the owner): loaded without the owner's rights. */
@@ -406,6 +406,7 @@ export class BrowserManager {
 
   /** Open, move or read a page in this project's browser. `ok: false` carries a sentence the person can read. */
   async drive(req: BrowserDriveEvent): Promise<BrowserDriveResult> {
+    const actBy = Date.now() + PANES_DRIVE.actByMs; // the host started its own, longer, clock just before this
     const fail = (error: string, extra?: { tabId?: string; url?: string }): BrowserDriveResult => ({
       id: req.id, ok: false, error: error.slice(0, PANES_DRIVE.errorMax),
       ...(extra?.tabId ? { tabId: extra.tabId } : {}),
@@ -423,8 +424,7 @@ export class BrowserManager {
         if (t.error?.kind === 'unsupported') return fail(PANES_DRIVE.copy.unsupported, { tabId: id, url: t.error.url });
         this.agentTab.set(req.projectId, id);
         const view = this.drivenView(t);
-        await this.settle(view);
-        return this.told(req.id, t);
+        return this.settled(req.id, t, await this.settle(view));
       }
       const t = this.tabFor(req.projectId, req.tabId);
       if (!t) return fail(PANES_DRIVE.copy.noTab);
@@ -434,20 +434,24 @@ export class BrowserManager {
         if (req.op === 'back') { if (view.canGoBack()) view.goBack(); }
         else if (req.op === 'forward') { if (view.canGoForward()) view.goForward(); }
         else view.reload();
-        await this.settle(view);
-        return this.told(req.id, t);
+        return this.settled(req.id, t, await this.settle(view));
       }
       if ((req.op === 'click' || req.op === 'type') && !req.selector) return fail(PANES_DRIVE.copy.needSelector);
       if (req.op === 'type' && req.text === undefined) return fail(PANES_DRIVE.copy.needText);
       const view = this.drivenView(t);
-      await this.settle(view);
-      const script = req.op === 'read' ? readPageScript() : req.op === 'click' ? clickPageScript(req.selector!) : typePageScript(req.selector!, req.text ?? '');
-      let raw: string;
-      try { raw = await view.run(script); } catch { return fail(PANES_DRIVE.copy.noAnswer, { tabId: t.id }); }
+      const loaded = await this.settle(view);
+      const script = req.op === 'read' ? readPageScript() : actBefore(actBy, req.op === 'click' ? clickPageScript(req.selector!) : typePageScript(req.selector!, req.text ?? ''));
+      let raw: string | null;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const late = new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), Math.max(0, actBy - Date.now())); });
+      try { raw = await Promise.race([view.run(script), late]); } catch { return fail(PANES_DRIVE.copy.noAnswer, { tabId: t.id }); } finally { clearTimeout(timer); }
+      // No answer by now is not "nothing happened": a click that opened a dialog cannot return. Only the page's own late answer says so.
+      if (raw === null) return fail(req.op !== 'read' ? PANES_DRIVE.copy.unsure : loaded ? PANES_DRIVE.copy.noAnswer : PANES_DRIVE.copy.stillLoading, { tabId: t.id });
       const parsed = parsePageAnswer(raw);
       const base = this.told(req.id, t);
       if (!parsed.ok) return { ...base, ok: false, error: parsed.error ?? PANES_DRIVE.copy.noAnswer };
-      return { ...base, ...(parsed.text ? { text: parsed.text } : {}) };
+      const text = [loaded ? '' : PANES_DRIVE.copy.stillLoading, parsed.text ?? ''].filter(Boolean).join('\n').slice(0, PANES_DRIVE.textMax);
+      return { ...base, ...(text ? { text } : {}) };
     } catch {
       return fail(PANES_DRIVE.copy.noAnswer);
     }
@@ -511,12 +515,18 @@ export class BrowserManager {
     return { id, ok: true, tabId: t.id, ...(url !== '' ? { url } : {}), ...(title !== '' ? { title } : {}) };
   }
 
-  private async settle(view: ViewHandle): Promise<void> {
+  private settled(id: string, t: Tab, loaded: boolean): BrowserDriveResult {
+    return { ...this.told(id, t), ...(loaded ? {} : { text: PANES_DRIVE.copy.stillLoading }) };
+  }
+
+  /** True once the page stopped loading; false when it was still loading at the limit. */
+  private async settle(view: ViewHandle): Promise<boolean> {
     const start = Date.now();
     while (view.loading()) {
-      if (Date.now() - start >= PANES_DRIVE.waitMs) return;
+      if (Date.now() - start >= PANES_DRIVE.settleMs) return false;
       await new Promise((resolve) => setTimeout(resolve, PANES_DRIVE.pollMs));
     }
+    return true;
   }
 
   /**

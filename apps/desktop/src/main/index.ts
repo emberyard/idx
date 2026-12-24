@@ -82,6 +82,7 @@ import { createHostsController } from './hosts/controller';
 import { createShutdown, startApp } from './startup';
 import { busyCounts, isApplying, nextNightly, nightlyBuildFile, readNightlyBuild, readNightlyInfo, startNightlyScript, writeActivity } from './nightly/channel';
 import { createNightlyUpdater } from './nightly/updater';
+import { createArmedRestart } from './updater/armed';
 import { CopyStableError, seedFromStable } from './nightly/copy-stable';
 import { electronUpdaterLike, resetNetwork } from './updater/electron';
 import { UpdaterController, type UpdateNotice } from './updater/updater';
@@ -950,6 +951,7 @@ async function main(): Promise<void> {
   };
   const confirmStopChats = (confirmButton: string, detail?: string, offerKeep = false, scheduled = true): Promise<boolean> => mayQuit({
     working: () => host.activeChatLabels({ scheduled }),
+    ...(scheduled ? { due: () => host.dueScheduleTitles() } : {}),
     keeps: () => host.keepsRunningLabels(),
     hostDown: () => host.hostDown,
     ...(detail === undefined ? {} : { detail }),
@@ -1050,7 +1052,7 @@ async function main(): Promise<void> {
     skipStore: { get: () => readSkippedVersion(updatePrefsFile), set: (v) => writeSkippedVersion(updatePrefsFile, v) },
     chatsWorking: async () => (await host.activeChatLabels()).length > 0,
     working: () => host.activeChatLabels(),
-    emit: (s) => { windows.broadcast(IPC.updateStatus, s); if (menuInstalled) rebuildMenu(); const ev = releaseTap.from(s); if (ev) reportRelease(ev); },
+    emit: (s) => { windows.broadcast(IPC.updateStatus, armedRestart.mark(s)); if (menuInstalled) rebuildMenu(); const ev = releaseTap.from(s); if (ev) reportRelease(ev); },
     resetNetwork,
     confirmRestart: () => confirmStopChats(C.UPDATE_RESTART_GUARD.confirmButton, C.UPDATE_RESTART_GUARD.detail),
     prepareForQuit: () => shutdown.run(),
@@ -1073,10 +1075,33 @@ async function main(): Promise<void> {
     keeps: () => nightlyKeeps,
     restart: restartNightly,
     consent: installConsent,
-    changed: (s) => { windows.broadcast(IPC.updateStatus, s); if (menuInstalled) rebuildMenu(); },
+    changed: (s) => { windows.broadcast(IPC.updateStatus, armedRestart.mark(s)); if (menuInstalled) rebuildMenu(); },
     log: createLogger('updater'),
   });
-  const nightlyAwareUpdater: Pick<UpdaterController, 'check' | 'install' | 'skip' | 'getStatus'> = nightlyUpdater ?? updater;
+  const installer = nightlyUpdater ?? updater;
+  const armedRestart = createArmedRestart({
+    status: () => installer.getStatus(),
+    canInstall: () => installer.canInstall(),
+    // Everything the restart question would name. A repeating app schedule is stored and runs after the restart, so only one-off ones count.
+    working: async () => [
+      ...(await host.activeChatLabels({ scheduled: true })),
+      ...(await host.commandTitles()).map(C.QUIT_GUARD.commandRow),
+      ...(await host.dueScheduleTitles({ oneOff: true })).map(C.QUIT_GUARD.dueRow),
+    ],
+    inUse: () => BrowserWindow.getFocusedWindow() !== null && powerMonitor.getSystemIdleTime() < C.UPDATE_ARMED_QUIET_S,
+    install: (opts) => installer.install(opts),
+    changed: () => { windows.broadcast(IPC.updateStatus, armedRestart.mark(installer.getStatus())); },
+    log: (m) => createLogger('updater')('info', m),
+    pollMs: C.UPDATE_RESTART_SHEET.armedPollMs,
+    retryMs: C.UPDATE_RESTART_SHEET.armedRetryMs,
+  });
+  const nightlyAwareUpdater = {
+    check: (opts?: Parameters<UpdaterController['check']>[0]) => installer.check(opts),
+    install: (opts?: { confirmed?: boolean }) => installer.install(opts),
+    skip: () => installer.skip(),
+    getStatus: () => armedRestart.mark(installer.getStatus()),
+    arm: (on: boolean) => armedRestart.set(on),
+  };
   // The menu's own Check for Updates: Nightly runs its script in the background, so it says what happened.
   const checkFromMenu = (): void => {
     if (!nightlyUpdater) { updater.check({ manual: true }); return; }

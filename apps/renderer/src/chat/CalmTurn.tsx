@@ -9,6 +9,7 @@ import { OpenTurnContext, QuietFailuresContext, useFoldDefault } from './detailL
 import type { QuietItem } from './longChat';
 import { ToolImages } from './ToolStep';
 import { TurnAuthor } from './TurnAuthor';
+import { foundText } from './toolSteps';
 import { TurnFooter } from './TurnFooter';
 import { useMetered } from './usage';
 import { Entry } from './WorkRow';
@@ -16,7 +17,7 @@ import { Entry } from './WorkRow';
 /** The words a closed fold hides, so Find still opens it. */
 const hiddenText = (item: TurnFoldItem): string => {
   const seen = new Set(item.inView);
-  return item.rows.flatMap((r) => (r.kind === 'text' ? [r.text] : r.kind === 'work' ? r.entries.filter((e) => !seen.has(e)).map((e) => (e.kind === 'tool' ? e.call.output ?? '' : e.text)) : [])).join('\n');
+  return item.rows.flatMap((r) => (r.kind === 'text' ? [r.text] : r.kind === 'work' ? r.entries.filter((e) => !seen.has(e)).map((e) => (e.kind === 'tool' ? foundText(e.call) : e.text)) : [])).join('\n');
 };
 
 /**

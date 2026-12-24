@@ -25,6 +25,9 @@ export function OutputsPage() {
   const [query, setQuery] = useState('');
   const [by, setBy] = useState<GroupBy>('chat');
   const [attempt, setAttempt] = useState(0);
+  // ticket 1962: a file written while the page is open shows, at the top, without leaving and coming back.
+  const [changes, setChanges] = useState(0);
+  useEffect(() => client.on('outputs.changed', () => setChanges((n) => n + 1)), [client]);
   const [load, setLoad] = useState<{ status: 'loading' | 'ready' | 'failed'; files: OutputFile[] }>({ status: 'loading', files: [] });
   const [selected, setSelected] = useState<string | null>(focus);
   const [preview, setPreview] = useState<{ status: 'loading' | 'ready' | 'failed'; preview?: OutputPreview } | null>(null);
@@ -39,7 +42,7 @@ export function OutputsPage() {
       .then((files) => { if (live) setLoad({ status: 'ready', files }); })
       .catch(() => { if (live) setLoad({ status: 'failed', files: [] }); });
     return () => { live = false; };
-  }, [client, ask, opened, attempt]);
+  }, [client, ask, opened, attempt, changes]);
   useCatchUp('outputs', async () => { setLoad({ status: 'ready', files: await client.call('output.list', ask) }); });
 
   useEffect(() => {
@@ -55,12 +58,12 @@ export function OutputsPage() {
   useEffect(() => {
     if (!selected) { setPreview(null); return; }
     let live = true;
-    setPreview({ status: 'loading' });
+    setPreview((p) => (p?.preview?.id === selected ? p : { status: 'loading' }));
     client.call('output.preview', { id: selected })
       .then((p) => { if (live) setPreview({ status: 'ready', preview: p }); })
       .catch(() => { if (live) setPreview({ status: 'failed' }); });
     return () => { live = false; };
-  }, [client, selected, previewSync]);
+  }, [client, selected, previewSync, changes]);
 
   const groups = useMemo(() => groupFiles(load.files, by), [load.files, by]);
   const current = load.files.find((f) => f.id === selected) ?? null;

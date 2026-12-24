@@ -45,6 +45,8 @@ export type WaitFacts = Pick<IdxState, 'sessions' | 'attention'> & Partial<Pick<
 function stallOf(s: WaitFacts, session: Session): Omit<WaitingChat, 'session' | 'sessionId' | 'projectId'> | null {
   const unsent = s.outgoing?.[session.id]?.find((o) => o.state === 'failed');
   if (unsent) return { cause: 'unsent', since: unsent.at, requests: [], attention: undefined };
+  // ticket 1959: the host's paused rows: the window has no copy of these.
+  if (session.unsent !== undefined) return { cause: 'unsent', since: session.lastEventAt, requests: [], attention: undefined };
   const lastAt = s.quiet?.[session.id];
   // Anything newer than what the host saw ends the silence at once, before its next look.
   if (lastAt === undefined || session.status !== 'working' || session.lastEventAt > lastAt) return null;
@@ -77,7 +79,8 @@ function waitOf(session: Session, items: readonly AttentionItem[], requestsIn: r
   const held = session.restartInterrupt?.held;
   const restartHold = held !== undefined && !session.restartInterrupt?.seen && !RESTART_RESUME.needsYouSkip.includes(held) && session.status !== 'working' && urgent.length === 0 && requests.length === 0 && !statusOnly;
   if (urgent.length === 0 && requests.length === 0 && !statusOnly && !restartHold) return null;
-  if (restartHold) return { cause: 'error', since: session.restartInterrupt?.at ?? session.lastEventAt, requests: [], attention: undefined };
+  // ticket 1959: one that waits for its terminal tab has not failed: it reads as Needs you.
+  if (restartHold) return { cause: held === 'terminal' ? 'question' : 'error', since: session.restartInterrupt?.at ?? session.lastEventAt, requests: [], attention: undefined };
   const newest = [...urgent].sort((a, b) => b.since - a.since)[0];
   const since = statusOnly ? session.lastEventAt : Math.min(...urgent.map((a) => a.since), ...requests.map((p) => p.ts));
   const cause: WaitCause = statusOnly ? 'question' : newest && URGENT_ATTENTION_KINDS.includes(newest.kind as WaitCause) ? (newest.kind as WaitCause) : requests[0] ? causeOf(requests[0]) : 'permission';

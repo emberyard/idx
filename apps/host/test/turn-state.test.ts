@@ -58,7 +58,7 @@ const TABLE: { [K in TurnEvent['type']]: Row[] } = {
     ['CHANGED the new process has a turn open (was i i i i i)', { type: 'chatResumed', was: 'error', hadPending: false }, 'i - - i i', { turnRun: RUN }],
     ['CHANGED the new process failed (was i i i i i)', { type: 'chatResumed', was: 'error', hadPending: false }, 'i i i i -', { failedRun: RUN }],
   ],
-  chatClosed: [['release', { type: 'chatClosed' }, '- i - - -']],
+  chatClosed: [['release', { type: 'chatClosed' }, '- i i - -']],
   archived: [['archive', { type: 'archived' }, 'i i i i i']],
   terminalClosed: [['returnFromTerminal', { type: 'terminalClosed' }, '- i - - -']],
   hostStarted: [['settleOrphans', { type: 'hostStarted' }, '- i - - -']],

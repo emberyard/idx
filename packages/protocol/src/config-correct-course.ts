@@ -12,7 +12,7 @@
  *  - Gemini, Cursor: a second prompt aborts the running one, so IDX holds the message and sends it when the turn ends. Method `queue`.
  *  - Antigravity (agy): terminal only, IDX never types into it. Not offered, with the reason.
  */
-import { MODELS, PRODUCT_NAME, SEND_MODE, isSendingKind, type SendingKind } from './config.js';
+import { MODELS, PRODUCT_NAME, SEND_MODE, isSendingKind, sendingCopy, type SendingKind } from './config.js';
 
 export const CORRECT_COURSE = {
   /** Labs switch id (`LABS.features`). Off = the action is not shown. */
@@ -63,6 +63,7 @@ export function correctionPlan(kind: string | undefined): { ok: true; plan: Corr
   }
   const name = MODELS.providerLabel[kind];
   const mode = SEND_MODE[kind as SendingKind];
+  if (mode === 'steer' && sendingCopy(kind as SendingKind).noNow !== undefined) return { ok: true, plan: { method: 'queue', when: `${name} reads it at its next step. ${CORRECT_COURSE.copy.redirectNote}` } };
   if (mode === 'steer') return { ok: true, plan: { method: 'now', when: `${name} reads it in this reply; a running command or agent moves to the background and keeps running.` } };
   if (mode === 'native-queue') return { ok: true, plan: { method: 'queue', when: `${name} queues it and runs it when this reply ends (it cannot take one mid-step yet). ${CORRECT_COURSE.copy.redirectNote}` } };
   return { ok: true, plan: { method: 'queue', when: `${name} cannot take a message midway, so IDX holds it and sends it when the reply ends. ${CORRECT_COURSE.copy.redirectNote}` } };

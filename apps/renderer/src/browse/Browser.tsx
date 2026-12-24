@@ -18,9 +18,12 @@ export function shortPath(path: string): string {
 }
 
 /** Arrow keys move the highlighted row (wrapping), ↵ opens it, ⌘↵ opens it in a new window. */
-export function useListKeys(count: number, list: React.RefObject<VirtualListHandle | null>, open: (i: number, mode: OpenMode) => void) {
-  const [active, setActive] = useState(0);
-  useEffect(() => { if (active >= count) setActive(Math.max(0, count - 1)); }, [count, active]);
+export function useListKeys(ids: readonly string[], list: React.RefObject<VirtualListHandle | null>, open: (i: number, mode: OpenMode) => void) {
+  // ticket 1960: the highlight is a row's id, so a re-sort never hands Enter to a different row.
+  const [activeId, setActiveId] = useState<string | null>(null);
+  const count = ids.length;
+  const active = Math.max(0, activeId === null ? 0 : ids.indexOf(activeId));
+  const setActive = (i: number) => setActiveId(ids[i] ?? null);
   const move = (i: number) => { setActive(i); list.current?.scrollToIndex(i); };
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
     if (count === 0) return;

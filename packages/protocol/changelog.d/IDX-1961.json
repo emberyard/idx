@@ -1,0 +1,12 @@
+{
+  "headline": "Phone apps keep your typed words and taps",
+  "fixed": [
+    "The web phone keeps what you typed in each chat when you leave it.",
+    "Picks and typed answers to a question stay when the answer sheet closes.",
+    "Retry no longer sends a waiting message, or the same one twice.",
+    "An Allow that did not go says so and offers Try again.",
+    "The web phone notices a lost connection while it stays open.",
+    "A new project on the web phone opens New chat.",
+    "Search on the iPhone marks close matches."
+  ]
+}

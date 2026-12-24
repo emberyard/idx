@@ -3,7 +3,7 @@ import { AccessibilityInfo, ScrollView, StyleSheet, useWindowDimensions, View } 
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import { create } from 'zustand';
 import { File, Paths } from 'expo-file-system';
-import { allowStep, alwaysAllowOffered, denyNoteMessage, firstPending, imagePreviewParams, needsYou, questionsOf, requestDetail, runDidWork, voiceStatusWords, type Connection, type NeedsYouRow, type OutPicture } from '@idx/phone-core';
+import { allowStep, alwaysAllowOffered, denyNoteMessage, firstPending, imagePreviewParams, lastSentByPerson, needsYou, questionsOf, requestDetail, runDidWork, voiceStatusWords, type Connection, type NeedsYouRow, type OutPicture } from '@idx/phone-core';
 import { newClientId } from '@idx/protocol/client-id';
 import { GLOSSARY, INTERRUPT, PERMISSION_ANSWER, PHONE_CHAT_V2, PHONE_REMOTE, RESTART_RESUME } from '@idx/protocol/config';
 import { APPROVAL_FLOW } from '@idx/protocol/config-approval-card';
@@ -396,7 +396,7 @@ function OpenSheet({ chatId, conn }: { chatId: string; conn: Connection }) {
         {at.problem ? <T style={[TYPE.secondary, { color: c['danger-text'] }]} accessibilityRole="alert" testID="answer-problem">{at.problem}</T> : null}
       </>
     );
-    const fix = <Button size="big" variant="secondary" label={W.fix} disabled={!online || busy} onPress={() => act('fix', async () => refusal(sendMessage(chatId, { text: PHONE_CHAT_V2.copy.askFixText })))} testID="answer-fix" />;
+    const fix = <Button size="big" variant="secondary" label={W.fix} disabled={!online || busy} onPress={() => act('fix', async () => refusal(sendMessage(chatId, { text: PHONE_CHAT_V2.copy.askFixText, once: true })))} testID="answer-fix" />;
     foot = failed ? (
       <>
         {/* A failed background job is not a failed run: there is no message to send again. */}
@@ -481,7 +481,7 @@ function Instead({ noteKey, conn, value, onSpeaking }: { noteKey: string; conn: 
 /** The last message of the chat again, with its pictures. When one cannot be read back nothing is sent: the agent would answer to half a message. */
 async function sendLastAgain(conn: Connection, id: string): Promise<string | null> {
   const { messages } = await conn.call('session.messages', { id, limit: PHONE_REMOTE.app.pageSize });
-  const last = messages.findLast((m) => m.role === 'user' && !m.queued);
+  const last = lastSentByPerson(messages);
   if (!last) return W.noLast;
   const text = last.parts.flatMap((x) => (x.type === 'text' ? [x.text] : [])).join('\n').trim();
   const pictures: OutPicture[] = [];
@@ -493,7 +493,7 @@ async function sendLastAgain(conn: Connection, id: string): Promise<string | nul
       pictures.push({ uri: file.uri });
     }
   } catch { return PHONE_CHAT.copy.picturesGone; }
-  return refusal(sendMessage(id, { text, pictures }));
+  return refusal(sendMessage(id, { text, pictures, once: true }));
 }
 
 const st = StyleSheet.create({

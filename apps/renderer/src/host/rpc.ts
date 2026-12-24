@@ -826,6 +826,7 @@ export interface EventMap {
   'ui.chatAttach': { projectId: string; sessionId: string; paths: string[] };
   /** Ticket 1791: a chat asked to fold or unfold the sidebar's project rows (all, or the named ones). */
   'ui.sidebarProjectsFold': { open: boolean; projectIds?: string[] };
+  'outputs.changed': { at: number };
   'running.changed': { at: number };
   'running.flag': { id: string; name: string; sessionId: string | null; projectId: string | null; flag: RunFlag };
   'context.changed': ContextChanged;

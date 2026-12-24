@@ -12,6 +12,7 @@ import { AGENT_CHOICE_LABEL, DANGER_DIALOGS, GLOSSARY, PHONE_REMOTE, permissionM
 import { joinVoiceText } from '@idx/protocol/config-voice';
 import { compactModelName } from '@idx/protocol/model-search';
 import { nameHintOf } from '@idx/protocol/name-hint';
+import { phoneModelChoices } from '@idx/protocol/phone-model';
 import type { Session } from '@idx/protocol/schemas';
 import { attachItems, AttachStrip } from '../chat/AttachParts';
 import { agentReadsImages, ATTACH, pickers, useHeldPictures } from '../chat/attach';
@@ -181,7 +182,7 @@ export function NewChatScreen({ conn, projectId: initialProject, autoFocus = tru
   useEffect(() => {
     if (!account || !online) return undefined;
     let live = true;
-    void conn.call('account.models', { id: account.id }).then((r) => { if (live) setList({ account: account.id, models: r.models.filter((m) => m.value !== 'default').map((m) => ({ id: m.value, label: m.displayName })) }); }, () => undefined);
+    void conn.call('account.models', { id: account.id }).then((r) => { if (live) setList({ account: account.id, models: phoneModelChoices(account.provider, r.models).filter((m) => m.value !== 'default').map((m) => ({ id: m.value, label: m.displayName })) }); }, () => undefined);
     return () => { live = false; };
   }, [conn, account?.id, online]); // eslint-disable-line react-hooks/exhaustive-deps
 
