@@ -32,7 +32,7 @@ export { MOTION_RULES } from '@idx/protocol/config';
 export type { ProjectMenuCommand } from '@idx/protocol/config';
 export type { CliId, StartCliId } from '@idx/protocol/config';
 export type { TrustLevelId, PermissionDef, PermissionGroup, PermissionStatus } from '@idx/protocol/config';
-export { ELICITATION, CHAT_OPTIONS, CHECKLIST, ATTENTION } from '@idx/protocol/config';
+export { ELICITATION, CHAT_OPTIONS, EFFORT_ONLY_KINDS, CHECKLIST, ATTENTION } from '@idx/protocol/config';
 export { BACKGROUND_JOBS, KEEP_AWAKE } from '@idx/protocol/config';
 export { finishedLab, LABS, BETA_MARK, labStage, LAB_STATES, ROLLBACK, NEW_LOOK, type NewLookPhase } from '@idx/protocol/config';
 export { GUIDE, renderKnowledgeTransfer, type GuideSettingsPage } from '@idx/protocol/config-guide';

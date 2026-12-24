@@ -93,6 +93,8 @@ export interface ScheduleDeps {
   create: (p: { projectId: string; kind: SessionKind; profileId: string; title: string; permissionMode: PermissionMode; meteredConsent: true; asPicked: true }) => Promise<ScheduleChat>;
   send: (id: string, text: string) => Promise<unknown>;
   interrupt: (id: string) => Promise<unknown>;
+  /** ticket 1919: how many more agents the app may start on this Mac now (`Admission.free`). */
+  roomFor?: (() => number) | undefined;
   compare?: ((p: CompareStartParams) => Promise<{ lanes: { sessionId: string }[] }>) | undefined;
   delegate?: ((p: OrchDelegateParams) => Promise<OrchDelegateResult>) | undefined;
 }
@@ -130,6 +132,8 @@ function readIds(json: string): string[] {
  * time jumps forward, so a long gap never replays every slot. The clock is injected so tests move it.
  */
 export class ScheduleService {
+  /** ticket 1919: due schedules held because this Mac is full; they start on a later tick, not counted as missed. */
+  private readonly waitingRoom = new Set<string>();
   private timer: ReturnType<typeof setInterval> | null = null;
   private busy = false;
   private startedAt: number | null = null;
@@ -164,6 +168,12 @@ export class ScheduleService {
       this.flushNotices();
       this.busy = false;
     }
+  }
+
+  /** ticket 1919: chats of runs that are working, for the machine-wide count. */
+  runningAgents(): string[] {
+    const rows = this.d.db.prepare("SELECT session_ids FROM work_schedule_runs WHERE state = 'running' AND finished_at IS NULL").all() as Array<{ session_ids: string }>;
+    return rows.flatMap((r) => readIds(r.session_ids)).filter((id) => this.d.session(id)?.status === 'working');
   }
 
   /** An unpaused run is due soon (the Mac is worth keeping awake for it). */
@@ -286,9 +296,16 @@ export class ScheduleService {
       const cadence = readCadence(row.cadence_json);
       if (!cadence) continue;
       const decision = fireDecision({ nextAt: row.next_at, now: this.d.now(), catchUp: row.catch_up === 1, cadence });
-      if (decision.action === 'wait') continue;
+      if (decision.action === 'wait') { this.waitingRoom.delete(row.id); continue; }
+      const run = decision.action === 'run' || this.waitingRoom.has(row.id);
+      // A try queues its own runs. A run that the open-run rule below would skip is skipped, not held.
+      if (run && row.shape !== 'try' && this.d.roomFor !== undefined && this.d.roomFor() <= 0 && !(row.skip_if_running === 1 && this.isOpen(this.latestReal(row.id)))) {
+        this.waitingRoom.add(row.id);
+        continue;
+      }
+      this.waitingRoom.delete(row.id);
       this.setNext(row.id, decision.nextAt);
-      if (decision.action === 'skip') {
+      if (!run && decision.action === 'skip') {
         this.insertRun(row.id, 'skipped', decision.reason, [], false);
         this.tell(row, 'skipped', decision.reason);
         continue;
@@ -555,6 +572,7 @@ export class ScheduleService {
       createdAt: row.created_at,
       updatedAt: row.updated_at,
       needsYou: this.needsYou(row),
+      ...(this.waitingRoom.has(row.id) ? { waitingRoom: true } : {}),
     };
   }
 

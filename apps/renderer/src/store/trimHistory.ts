@@ -1,3 +1,4 @@
+import { cursorOf } from './reduce';
 import { HISTORY } from '#config';
 import { ancestorsOf } from '../chat/earlierChain';
 import { lastSeenRow } from '../chat/longChat';
@@ -105,7 +106,7 @@ export function trimPass(store: IdxStore, awaySince: Map<string, number>, now: n
     for (const [id, n] of drop) {
       messages[id] = s.messages[id]!.slice(n);
       // A chat that was never opened has no page yet: opening it reads one.
-      if (history[id]) history[id] = { hasMore: true, loadingOlder: false };
+      if (history[id]) history[id] = { hasMore: true, loadingOlder: false, cursor: cursorOf(messages[id]!) };
     }
     return { messages, history };
   });

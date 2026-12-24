@@ -157,7 +157,7 @@ export function calmTurns(items: readonly QuietItem[], { working, held }: CalmOp
     // Drawn as while running: the words stay in the flow and only the steps sit behind the line.
     const inPlace = running || (held?.has(id) ?? false);
     // With no answer, the last words are all there is to read: they stay.
-    const folds = (r: QuietItem): boolean => candidate(r) || (!inPlace && answerAt >= 0 && r.kind === 'text');
+    const folds = (r: QuietItem): boolean => candidate(r) || (!inPlace && answerAt >= 0 && r.kind === 'text' && !r.answerPart);
     const rowsHeld = inside.filter(folds);
     const entries = rowsHeld.filter(isWork).flatMap((w) => w.entries);
     const calls = entries.flatMap((e) => (e.kind === 'tool' ? [e.call] : []));
@@ -190,6 +190,8 @@ export function calmTurns(items: readonly QuietItem[], { working, held }: CalmOp
 
   items.forEach((item, i) => {
     if (isBoundary(item)) { flush(); out.push(item); return; }
+    // ticket 1917: a turn the agent starts on its own has no prompt, only its lead: an answer already given is its own turn, never folded.
+    if (leadOf(item) !== undefined && seg.some((r) => r.kind === 'text' && r.answer !== undefined)) flush();
     if (seg.length === 0) segFrom = i;
     seg.push(item);
   });

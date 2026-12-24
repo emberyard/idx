@@ -18,7 +18,11 @@ import { EMPTY_CHAT_HISTORY, type ChatHistory } from './chatHistory';
  */
 export interface CarriedChat { text: string; chars: number; turns: number; omitted: number; title: string; cli: string; model: string | null; images?: string[] }
 
-export interface History { hasMore: boolean; loadingOlder: boolean }
+export interface History {
+  hasMore: boolean; loadingOlder: boolean;
+  /** ticket 1917: where the next older page starts: the oldest stored row of the pages read. Only page reads set it, never a live event. */
+  cursor?: { ts: number; id: string } | undefined;
+}
 export const NO_HISTORY: History = Object.freeze({ hasMore: false, loadingOlder: false });
 
 export interface Load { status: 'idle' | 'loading' | 'ready' | 'error'; error: string | null; /** ticket 1350: the raw message, only for a Details toggle (never in a sentence). */ detail?: string }
