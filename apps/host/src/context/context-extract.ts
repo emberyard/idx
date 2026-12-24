@@ -2,6 +2,7 @@ import { CHAT_MEMORY, RECAP, type ChatMemoryKind } from '@idx/protocol/config';
 import { chatChecklist } from '@idx/protocol/checklist';
 import type { ChatLabels, ContextDetail, ContextSource, Message, Permission, Session } from '@idx/protocol/schemas';
 import { relativePath } from '../sessions/chat-labels.js';
+import { hideSecrets } from '@idx/protocol/secret-mask';
 
 /*
  * IDX-460 A1: what IDX knows about a chat, read ONLY from rows the host already stores (messages and their parts, approvals,
@@ -65,7 +66,7 @@ export function extractChatContext(input: ExtractInput): Observed[] {
   const { session, messages, permissions } = input;
   const main = messages.filter((m) => m.parentToolUseId === undefined);
   const out: Observed[] = [];
-  const add = (o: Observed): void => { if (o.text.trim() !== '') out.push({ ...o, text: o.text.trim() }); };
+  const add = (o: Observed): void => { if (o.text.trim() !== '') out.push({ ...o, text: hideSecrets(o.text.trim()) }); };
 
   // Tool calls and their results, by tool call id.
   const uses = new Map<string, { m: Message; name: string; input: unknown }>();

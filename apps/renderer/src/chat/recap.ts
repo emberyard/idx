@@ -1,6 +1,7 @@
 import { CHAT_LINK, chatLinkMarkdown, RECAP, REOPEN_COST, resolveRecapMinutes, UNITS } from '#config';
 import type { ChatRecap } from '@idx/protocol/schemas';
 import { cleanAsk, cutLine, isAck } from '../sidebar/aboutLine';
+import { hideSecretsIn } from '@idx/protocol/secret-mask';
 
 /*
  * ticket 705 O1: the recap card's words, from the host's facts (quotes, counts, patterns). Pure: the clock and the switches are passed in.
@@ -120,8 +121,9 @@ export function costHint(f: Pick<ChatRecap, 'contextTokens' | 'compacted'>, idle
 }
 
 /** The hand-off message for a fresh chat: quoted facts, the last asks and reply verbatim, and where the full transcript is. */
-export function handoffMessage(f: ChatRecap, chat: { id: string; title: string }, texts: Readonly<Record<string, string>> = {}): string {
+export function handoffMessage(facts: ChatRecap, chat: { id: string; title: string }, texts: Readonly<Record<string, string>> = {}): string {
   const H = { ...RECAP.copy.handoff, heading: texts['template:handoff.heading'] ?? RECAP.copy.handoff.heading, noTranscript: texts['template:handoff.noTranscript'] ?? RECAP.copy.handoff.noTranscript, next: texts['template:handoff.next'] ?? RECAP.copy.handoff.next };
+  const f = hideSecretsIn(facts); // ticket 1909: a hand-off goes to another agent
   const v = recapView(f);
   const link = chatLinkMarkdown(chat.title, chat.id);
   const out: string[] = [H.heading, '', H.from(chat.title, chat.id), ...(link ? [CHAT_LINK.copy.sourceLine(link), CHAT_LINK.copy.readIt] : []), f.transcriptPath ? H.transcript(f.transcriptPath) : H.noTranscript];

@@ -8,6 +8,7 @@ import { MASTER_CHAT } from '@idx/protocol/config-master';
 import { detectDetached, endlessJob, jobCpuPercent, jobTitleFrom, nextCpuQuiet, logLines, parseJobCpu, plainCommand, selfMatchingPgrep, tailLines, type JobCpuRow } from '@idx/protocol/jobs';
 import type { Message, Part } from '@idx/protocol/schemas';
 import type { LedgerJob } from './job-ledger.js';
+import { SECRET_MARK } from '@idx/protocol/secret-mask';
 
 type TaskPart = Extract<Part, { type: 'task' }>;
 
@@ -133,7 +134,7 @@ function sameProcess(rec: LedgerJob, row: ProcRow, now: number): boolean {
 const base = (p: string): string => p.split('/').filter(Boolean).pop() ?? p;
 /** The words a process list line must hold to be this job: its program and its first argument, by base name. */
 function signature(command: string): string[] {
-  return plainCommand(command).split(/\s+/).filter((w) => w !== '' && !w.startsWith('-')).slice(0, 2).map(base);
+  return plainCommand(command).split(/\s+/).filter((w) => w !== '' && !w.startsWith('-') && !w.includes(SECRET_MARK)).slice(0, 2).map(base);
 }
 
 /** The SDK's "Output is being written to: <path>" line in the tool result that started a task. */

@@ -21,7 +21,7 @@ import type { UsageTimeline } from '@idx/protocol/usage-timeline';
 import type { SignalFeature } from '@idx/protocol/config-signals';
 import type { SignalsDoc } from '@idx/protocol/signals';
 export type { UsageTimeline };
-import type { SharedCliRow, SharedPreview, SharedScopeView, ChatMeasured, DbBackupStatus, IntelPreview, IntelRemoveResult, PhoneAlertKinds, PhoneAlerts, PhonePairing, PhoneRemoteStatus } from '@idx/protocol/schemas';
+import type { SharedCliRow, SharedPreview, SharedScopeView, ChatMeasured, DbBackupStatus, HideStoredState, IntelPreview, IntelRemoveResult, PhoneAlertKinds, PhoneAlerts, PhonePairing, PhoneRemoteStatus } from '@idx/protocol/schemas';
 import type { TimingName } from '#config';
 import type { BgAgentsResult, BgPeekResult, CompareCleanupResult, CompareListResult, CompareRun, CompareStartParams, FoundConfigSchema, FoundListResult, ProjectCardsResult, SyncCheckResult } from '@idx/protocol/schemas';
 export type { CompareLane, CompareRun } from '@idx/protocol/schemas';
@@ -332,6 +332,11 @@ export interface RpcMap {
   /** ticket 549: backups of idx.db (Settings > Data). */
   'db.status': { params: Empty; result: DbBackupStatus };
   'db.backupNow': { params: Empty; result: { backup: DbBackupStatus['backups'][number] } };
+  /** ticket 1909: hide passwords in stored chats (Settings > Data). */
+  'hideStored.status': { params: Empty; result: HideStoredState };
+  'hideStored.count': { params: Empty; result: HideStoredState };
+  'hideStored.apply': { params: Empty; result: HideStoredState };
+  'hideStored.stop': { params: Empty; result: HideStoredState };
   'db.setBackupKeep': { params: { keep: number | null; shortenDays?: number | null }; result: { keep: number; shortenDays: number } };
   /** ticket 157: the CLI processes running now (Diagnostics ▸ Running now). */
   'processes.list': { params: Empty; result: RunningProcesses };

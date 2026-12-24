@@ -328,6 +328,7 @@ export const SETTING_HOMES: Readonly<Record<string, Home>> = {
   'action:refreshLoginShell': set('diagnostics', 'Tools PATH', 'Refresh tool paths', 'Reads your shell’s PATH again.'),
   'action:rebuildIndexes': set('diagnostics', 'Rebuild indexes', 'Rebuild search indexes', 'Rebuilds chat text and past chats search.'),
   'action:backupNow': set('data', 'Backups', 'Back up now', 'Copies your data to the backups folder.'),
+  'action:hideStoredPasswords': adv('data', 'Passwords in chats', 'Hide passwords in stored chats', 'Finds passwords in saved chats and hides them.'),
   'action:importYantra': set('data', 'Import', 'Import from Yantra', 'Brings projects across from Yantra.'),
   'action:removeAllData': set('data', 'Remove all data', 'Remove all data', 'Deletes everything IDX stores. Asks you to type a name.'),
   'action:unmuteHint': set('shortcuts', 'Hints', 'Unmute a hint', 'Brings one muted hint back.'),

@@ -35,6 +35,7 @@ import { ACCOUNTS, CLAUDE_CLI, HOST_MAC_NAME_TIMEOUT_MS, KEEP_AWAKE, OUTSIDE_CHA
 import { RECALL } from '@idx/protocol/config-recall';
 import { AccountMetaStore } from './accounts/account-meta.js';
 import { CostRepair } from './usage/cost-repair.js';
+import { HideStored } from './db/hide-stored.js';
 import { repairRecency } from './sessions/recency-repair.js';
 import { read as readAgyUsage } from './usage-readers/agy.js';
 import { cursorSessionHttp, read as readCursorUsage, readCursorKeychain } from './usage-readers/cursor.js';
@@ -656,6 +657,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   try { repairRecency(db, log); } catch (err) { log('recency repair skipped', err); }
   // IDX-1519: rewrites cost figures stored before the driver fix, once, in the background after start (see cost-repair.ts).
   const costRepair = new CostRepair(db, { log });
+  let hideStored: HideStored | undefined;
   // IDX-709: Off until the person switches it on (Settings > Diagnostics); results live in the data folder.
   const smokeStore = new SmokeStore(join(paths.root, REAL_SMOKE.fileName));
   const smokeScheduler = new RealSmokeScheduler({ enabled: () => settings.get().dailyRealCliCheck === true, store: smokeStore, run: async () => {
@@ -1556,6 +1558,21 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   server.handle('db.status', () => backups.status());
   server.handle('db.backupNow', async () => ({ backup: await backups.backupNow('manual') }));
   server.handle('db.setBackupKeep', (p) => backups.setKeep(p.keep, p.shortenDays));
+  // Ticket 1909: Settings > Data > Hide passwords in stored chats. Nothing here starts by itself.
+  hideStored = new HideStored({
+    db, log, approvals: (write) => approvals.hideStored(write),
+    refreshSearch: () => {
+      const index = sessions.searchIndex();
+      const dropOutside = (): void => { if (index.dropOutsideChunk('outside|', 200) === 200) setTimeout(dropOutside, 20).unref?.(); else index.epoch += 1; };
+      dropOutside();
+      if (recall.enabled()) recall.rebuild();
+    },
+  });
+  const hiding = hideStored;
+  server.handle('hideStored.status', () => hiding.status());
+  server.handle('hideStored.count', () => hiding.count());
+  server.handle('hideStored.apply', () => hiding.apply());
+  server.handle('hideStored.stop', () => hiding.stop());
   // IDX-708: Install previous version lists what restoring a backup would lose (read only).
   server.handle('rollback.losses', (p) => rollbackLosses(db, p.since));
   server.handle('draft.editCreate', (p) => draftEdit.create(p.text));
@@ -1987,6 +2004,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
         supervisor.stop();
         runWatch.stop();
         costRepair.stop();
+        hideStored?.stop();
         chatAgents.dispose();
         finishNotices.dispose();
         projectCards.dispose();

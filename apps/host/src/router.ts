@@ -98,6 +98,7 @@ import { listChildListenPorts } from './preview/ports.js';
 import type { BrowserDriveResult } from '@idx/protocol/browser-drive';
 import type { ScheduleService } from './schedules/schedule-service.js';
 import { SCHEDULES } from '@idx/protocol/config-schedules';
+import { RecordHider } from './sessions/hide-records.js';
 
 export interface HostServices {
   profiles: ProfileService;
@@ -809,7 +810,11 @@ export function registerCoreHandlers(
   server.handle('restart.cutOffDismiss', (p) => { s.sessions.dismissRestartCutOff(p.sessionId); return ok; });
   server.handle('session.dismissRestart', (p) => { s.sessions.dismissRestart(p.id); return ok; });
   server.handle('runstate.snapshot', () => ({ marked: s.sessions.snapshotRunState() }));
-  server.handle('session.transcript', (p) => s.sessions.transcriptMessages(p.id));
+  server.handle('session.transcript', async (p) => {
+    const read = await s.sessions.transcriptMessages(p.id);
+    const hider = new RecordHider(); // ticket 1909: the agent's own file is never changed; what is shown and copied from it is
+    return { ...read, messages: read.messages.map((m) => ({ ...m, parts: hider.parts(m.parts) })) };
+  });
   server.handle('session.keepChatBranch', (p) => s.sessions.keepChatBranch(p.id, p.messageId));
   server.handle('session.startOver', (p) => s.sessions.startOver(p.id));
   server.handle('session.continueOnSignIn', (p) => s.sessions.continueOnSignIn(p.id));

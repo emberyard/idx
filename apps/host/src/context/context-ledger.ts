@@ -5,6 +5,7 @@ import type { ContextAppendParams, ContextDetail, ContextEntry, ContextKind, Con
 import type { Db } from '../db/database.js';
 import { extractChatContext, type Observed } from './context-extract.js';
 import { buildForkPack } from './fork-pack.js';
+import { hideSecrets } from '@idx/protocol/secret-mask';
 
 /*
  * IDX-460 A1: the chat memory record, IDX's own copy of what a chat is about. Built only from rows the host already stores
@@ -200,7 +201,7 @@ export class ContextLedger {
     const id = randomUUID();
     this.d.db.prepare(`INSERT INTO context_entries (id, session_id, project_id, key, kind, text, detail, source_kind, source_id, source_message_id, source_role, source_ts, origin, pinned, deleted, written_at)
       VALUES (?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, 'user', ?, 0, ?)`).run(
-      id, p.chatId, session.projectId, `user:${id}`, p.entry.kind, p.entry.text, msg ? 'message' : 'user', msg ? msg.id : 'you', msg?.id ?? null, msg?.role ?? null,
+      id, p.chatId, session.projectId, `user:${id}`, p.entry.kind, hideSecrets(p.entry.text), msg ? 'message' : 'user', msg ? msg.id : 'you', msg?.id ?? null, msg?.role ?? null,
       msg?.ts ?? now, p.entry.pinned ? 1 : 0, now);
     this.d.changed(p.chatId, session.projectId);
     return this.get(id)!;

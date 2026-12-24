@@ -7,6 +7,7 @@
  */
 import { z } from 'zod';
 import { DAY_MS, OBSERVABILITY, USAGE_PAGE } from './config.js';
+import { hideSecrets } from './secret-mask.js';
 
 export const LogLevel = z.enum(['debug', 'info', 'warn', 'error']);
 export type LogLevel = z.infer<typeof LogLevel>;
@@ -92,6 +93,7 @@ export function redact(text: string, opts: RedactOptions = {}): string {
   out = out.replace(/\/(Users|home)\/(?!~|Shared\b)[^/\s"'`:]+/gi, '/$1/~');
   out = out.replace(/\/Volumes\/(?!~)[^/\n"'`]+(?=\/)/g, '/Volumes/~');
   for (const [re, to] of SECRET_PATTERNS) out = out.replace(re, to);
+  out = hideSecrets(out, { mark: '[redacted]' }); // ticket 1909: a password inside a command (`echo … | sudo -S`, `sshpass -p`, `--password`)
   const max = opts.maxChars;
   if (max !== undefined && out.length > max) out = `${out.slice(0, max)}…[+${out.length - max} chars]`;
   return out;
