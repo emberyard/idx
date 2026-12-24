@@ -196,19 +196,32 @@ export async function addHeld(at: string, picked: readonly Picked[], prepare: Pr
   }));
 }
 
+const appWords = (text: string): boolean => text === INTERRUPT.continuePrompt || text === PHONE_CHAT_V2.copy.askFixText;
+
 /**
  * Ticket 1970: a message taken off its way (Edit, Remove, Discard) goes back onto the message being written for that chat: its words after what
  * is there, its pictures with the chosen ones. Nothing is sent. Words the app wrote itself (Continue, Fix it) are not put there.
  */
 export function putBack(chatId: string, m: { text: string; pictures?: ReadonlyArray<{ uri: string }> }): void {
-  if (m.text && m.text !== INTERRUPT.continuePrompt && m.text !== PHONE_CHAT_V2.copy.askFixText) addToDraft(chatId, m.text);
+  if (m.text && !appWords(m.text)) addToDraft(chatId, m.text);
   // The size is read again when the picture is prepared.
   if (m.pictures?.length) void addHeld(chatId, m.pictures.map((p) => ({ uri: p.uri, width: 0, height: 0 })));
 }
 
-/** Remove and Discard. One that stands for a waiting message on the Mac ("Send now") leaves that one in line there, so its words are not doubled. */
-export function keepRemoved(chatId: string, m: { text: string; pictures: ReadonlyArray<{ uri: string }>; replaces?: unknown; takenAt?: number | undefined }): void {
-  if (!m.replaces || m.takenAt !== undefined) putBack(chatId, m);
+type Taken = { text: string; pictures: ReadonlyArray<{ uri: string }>; replaces?: unknown; takenAt?: number | undefined };
+
+/** A stand-in for a message that still waits on the Mac ("Send now"): that one stays in line there, so nothing of it goes to the box. */
+export const standsIn = (m: Taken): boolean => !!m.replaces && m.takenAt === undefined;
+
+/** Taking it off its way puts something into the box. */
+export const comesBack = (m: Taken): boolean => !standsIn(m) && (m.pictures.length > 0 || (m.text !== '' && !appWords(m.text)));
+
+/** Why it cannot be taken off now (its pictures would not all fit, and would be lost), else null: it then stays where it is. */
+export const noRoomFor = (chatId: string, m: Taken): string | null => (comesBack(m) && heldCount(chatId) + m.pictures.length > ATTACH.max ? ATTACH.copy.tooMany(ATTACH.max) : null);
+
+/** Edit, Remove and Discard of a message that waits on this phone. */
+export function keepRemoved(chatId: string, m: Taken): void {
+  if (!standsIn(m)) putBack(chatId, m);
 }
 
 /**

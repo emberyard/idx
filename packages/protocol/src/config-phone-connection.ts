@@ -32,6 +32,9 @@ export const PHONE_CONNECTION = {
     copy: {
       full: (n: number): string => `${n} messages are already waiting to send. This one stays here until some have gone.`,
       notKept: 'This iPhone could not save the message. It stays here; send it again when the Mac is back.',
+      pictureNotKept: 'This iPhone could not save a picture. Nothing was sent.',
+      /** On a row that did not send: the message leaves the line and is put in the chat's box. */
+      toBox: 'Move to box',
       pictureGone: 'A picture is no longer on this iPhone. Remove the message, then add the picture again.',
       /** Ticket 1920: a waiting message older than `SEND_LATENCY.resendAheadMs` waits for a tap. */
       tooOld: 'It waited too long to send by itself.',
