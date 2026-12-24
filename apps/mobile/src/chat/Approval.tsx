@@ -440,7 +440,9 @@ export function Approval({ p, sessionId, conn, more, sheet, openSheet: openSheet
 export function AnswerRow({ labels, children, onLayout }: { labels: readonly string[]; children: ReactNode; onLayout?: (e: LayoutChangeEvent) => void }) {
   const [width, setWidth] = useState(0);
   const { fontScale } = useWindowDimensions();
-  const stacked = stackAnswers({ width, labels, fontScale, gap: SPACE.sm, pad: SPACE.lg });
+  // Side by side each takes half, so both halves must hold the longer word.
+  const longest = labels.reduce((a, b) => (b.length > a.length ? b : a), '');
+  const stacked = stackAnswers({ width, labels: labels.map(() => longest), fontScale, gap: SPACE.sm, pad: SPACE.md });
   return (
     <View style={[st.actions, stacked ? st.stacked : null]} testID="answer-row" accessibilityHint={stacked ? 'stacked' : undefined} onLayout={(e) => { setWidth(e.nativeEvent.layout.width); onLayout?.(e); }}>
       {Children.map(children, (child) => (isValidElement(child) ? cloneElement(child as ReactElement<{ style?: unknown }>, { style: stacked ? st.answerFull : st.answer }) : child))}

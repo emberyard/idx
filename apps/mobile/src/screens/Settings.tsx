@@ -10,7 +10,7 @@ import { back, go, useApp } from '../store';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import { setThemeChoice, SPACE, TYPE, useTheme, useThemeChoice, type ThemeChoice } from '../theme';
 import { ConnectionLine, Screen } from '../ui';
-import { Grouped, LimitRow, limitWords, NavBar, Row, Section, Segmented, SwitchRow, T, type IconName } from '../kit';
+import { Grouped, limitTone, limitWords, Meter, NavBar, Row, Section, Segmented, SwitchRow, T, type IconName } from '../kit';
 import { PHONE_WORK } from '@idx/protocol/config-phone-work';
 import { VOICE_NOTES } from '@idx/protocol/config-voice';
 import { setSendStraightAway, useSendStraightAway } from '../chat/voice';
@@ -142,7 +142,15 @@ function LimitOf({ account, first }: { account: UsageAccountView; first: boolean
   const quiet = account.provider === 'claude' ? PHONE_USAGE.copy.unknown : PHONE_USAGE.copy.notReported;
   return (
     <Row variant="nav" first={first} onPress={openUsage} testID={first ? 'settings-usage' : `settings-usage-${account.label}`} accessibilityLabel={[account.label, w ? `${w.label}, ${limitWords(w.bar)}` : quiet].join(', ')}>
-      {w ? <LimitRow name={account.label} bar={w.bar} /> : (
+      {w && w.percent !== null ? (
+        <>
+          <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: SPACE.md }}>
+            <T style={[TYPE.rowTitle, { flex: 1, color: c['foreground-strong'] }]} numberOfLines={1} cutOk>{account.label}</T>
+            <T style={[TYPE.secondary, TYPE.num, { color: limitTone(c, w.bar.state).text }]}>{w.bar.short}</T>
+          </View>
+          <Meter bar={w.bar} />
+        </>
+      ) : (
         <>
           <T style={[TYPE.rowTitle, { color: c['foreground-strong'] }]} numberOfLines={1}>{account.label}</T>
           <T style={[TYPE.secondary, { color: c['ink-2'] }]}>{quiet}</T>

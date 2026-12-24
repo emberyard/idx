@@ -24,7 +24,7 @@ import { VoiceMic, VoiceNotice, VoiceRow } from '../chat/VoiceNote';
 import { loadSpeech, useMacVoice, useVoiceNote } from '../chat/voice';
 import { setDraft, useDraft } from '../drafts';
 import { sendHaptic } from '../haptic';
-import { Bubble, Icon, MenuSheet, NavBar, Press, SearchField, T, TextButton, WorkLine, type MenuItem } from '../kit';
+import { Bubble, Chevron, Icon, MenuSheet, NavBar, Press, SearchField, T, TextButton, WorkLine, type MenuItem } from '../kit';
 import { takeRecord } from '../newChatOpen';
 import { newChatPrefs, rememberNewChat, type NewChatPrefs } from '../newChatPrefs';
 import { useProbe } from '../probe';
@@ -257,8 +257,9 @@ export function NewChatScreen({ conn, projectId: initialProject, autoFocus = tru
           ))}
           {choices.length > 0 ? (
             <Press onPress={() => pick('project')} testID="project-picker" label={W.allProjects} hitSlop={0} style={st.project}>
-              <Icon name="more" color={c['ink-3']} size={SPACE.lg + SPACE.xs / 2} />
+              <Icon name="folder" color={c['ink-3']} size={SPACE.lg + SPACE.xs / 2} />
               <T style={[TYPE.rowTitle, s.grow, { color: c['ink-2'] }]} numberOfLines={1}>{W.allProjects}</T>
+              <Chevron color={c['ink-3']} dir="right" size={SPACE.md} />
             </Press>
           ) : null}
         </ScrollView>

@@ -280,8 +280,8 @@ function OpenSheet({ chatId, conn }: { chatId: string; conn: Connection }) {
       ? <AnswerRow labels={[W.openChat, W.failed.again]}>{openButton}<Button size="big" variant="primary" label={W.failed.again} onPress={() => { set({ given: null }); void read(); }} testID="answer-again" /></AnswerRow>
       : onward(openButton, W.openChat);
   } else if (seen && now && !same) {
-    spoken = W.changed.line;
-    body = <>{heading(W.changed.line)}{from}</>;
+    spoken = W.changed.title;
+    body = <>{heading(W.changed.title)}<T style={quiet} testID="answer-changed">{W.changed.body}</T>{from}</>;
     foot = <AnswerRow labels={[W.openChat, W.changed.show]}>{openButton}<Button size="big" variant="primary" label={W.changed.show} onPress={() => set({ seen: now, note: null })} testID="answer-show-new" /></AnswerRow>;
   } else if (p && p.elicitation && questionsOf(p.input).length === 0) {
     kind = 'question';
