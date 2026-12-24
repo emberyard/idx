@@ -41,6 +41,8 @@ export interface RecallLine {
   seq: number;
   role: 'user' | 'assistant';
   ts: number;
+  /** ticket 1946: when the chat was last used. */
+  usedAt: number;
   snippet: string;
   matches: Array<[number, number]>;
   matchStart: number;
@@ -66,7 +68,7 @@ export interface SearchLinesArgs {
 
 interface LineRow {
   chat: number; seq: number; role: string; ts: number; cli: RecallCli; native_id: string; folder: string;
-  title: string; custom_title: string; first_prompt: string; snip: string;
+  title: string; custom_title: string; first_prompt: string; updated: number; snip: string;
 }
 
 const SCHEMA = `
@@ -545,7 +547,7 @@ export class RecallIndex {
         if (picked.length >= limit) break;
       }
       const one = this.db.prepare(`SELECT m.chat AS chat, m.seq AS seq, m.role AS role, m.ts AS ts, c.cli AS cli, c.native_id AS native_id, c.folder AS folder,
-          c.title AS title, c.custom_title AS custom_title, c.first_prompt AS first_prompt,
+          c.title AS title, c.custom_title AS custom_title, c.first_prompt AS first_prompt, c.updated AS updated,
           snippet(msg_fts, 0, char(1), char(2), '…', @tokens) AS snip
         FROM msg_fts JOIN msg m ON m.id = msg_fts.rowid JOIN chats c ON c.id = m.chat
         WHERE msg_fts MATCH @match AND msg_fts.rowid = CAST(@id AS INTEGER)`);
@@ -562,7 +564,7 @@ export class RecallIndex {
       out.push({
         chatId: String(r.chat), cli: r.cli, nativeId: r.native_id, folder: r.folder,
         title: chatTitle({ custom_title: r.custom_title, title: r.title, first_prompt: r.first_prompt }),
-        seq: r.seq, role: r.role === 'user' ? 'user' : 'assistant', ts: r.ts,
+        seq: r.seq, role: r.role === 'user' ? 'user' : 'assistant', ts: r.ts, usedAt: r.updated,
         snippet: marked.snippet, matches: marked.matches.length > 0 ? marked.matches : [first], matchStart: first[0], matchLength: first[1],
         before: before ? oneLine(scrubSecrets(before.text), LIBRARY.lines.contextChars) : '',
         after: after ? oneLine(scrubSecrets(after.text), LIBRARY.lines.contextChars) : '',

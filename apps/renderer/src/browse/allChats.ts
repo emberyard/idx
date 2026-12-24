@@ -1,5 +1,7 @@
 import { type AgentChoice, ALL_CHATS, type AllChatsFilter, OUTSIDE_CHATS, SEARCH } from '#config';
+import { type ArchiveEntry, reasonText } from '../archive/entries';
 import type { Profile, Project, RecallHit, Session, SessionSearchHit } from '../host/rpc';
+import { shortDate } from '../recall/pastChat';
 import { agentOfSession } from '../ui/CliMark';
 import { isTryLane } from '../compare/tryHide';
 import { activityAt, isQuickChat, projectLabel, sessionLabel } from '../store/selectors';
@@ -32,6 +34,10 @@ export interface AllChatItem {
   working: boolean;
   waiting: boolean;
   agent: AgentChoice | null;
+  /** ticket 1946: set on an archived chat: what Restore brings back. */
+  archived?: ArchiveEntry;
+  /** ticket 1946: why and when it was archived, shown on its row. Not searched. */
+  note?: string;
   /** ticket 1941: the message that has the searched words; only while searching. */
   match?: { text: string; marks: ReadonlyArray<readonly [number, number]>; hit: SessionSearchHit };
 }
@@ -63,9 +69,11 @@ export function withMatches(items: readonly AllChatItem[], hits: readonly Sessio
     if (!found.has(id)) found.set(id, h);
   }
   const out = items.map((c) => {
-    const h = found.get(c.id);
+    // A chat with no project archived as a whole is one row for all its chats.
+    const key = c.archived?.kind === 'project' ? [...found].find(([, x]) => x.projectId === c.archived?.projectId)?.[0] : c.id;
+    const h = key === undefined ? undefined : found.get(key);
     if (!h) return c;
-    found.delete(c.id);
+    found.delete(key!);
     return { ...c, match: { ...fromMatch(hitLine(h)), hit: h } };
   });
   if (!outsideToo) return out;
@@ -75,8 +83,9 @@ export function withMatches(items: readonly AllChatItem[], hits: readonly Sessio
     out.push({
       id, kind: 'outside', quick: false,
       title: (h.outside?.title || h.title || '').trim() || OUTSIDE_CHATS.copy.untitled,
-      summary: '', projectName: project ? projectLabel(project) : '',
-      lastAt: h.ts, pinned: false, working: false, waiting: false,
+      summary: '', projectName: h.past?.folder ? folderLast(h.past.folder) : project ? projectLabel(project) : '',
+      // ticket 1946: when the chat was last used, not when the matching line was said.
+      lastAt: h.past?.usedAt ?? h.ts, pinned: false, working: false, waiting: false,
       agent: (h.outside?.cli ?? h.cli) as AgentChoice,
       match: { ...fromMatch(hitLine(h)), hit: h },
     });
@@ -96,6 +105,21 @@ export function toItem(session: Session, project: Project, waiting: ReadonlySet<
     working: session.status === 'working',
     waiting: waiting.has(session.id),
     agent: agentOfSession(session, profiles),
+  };
+}
+
+/** ticket 1946: an archived chat (or a chat with no project archived as a whole) as a row of the list. */
+export function toArchivedItem(e: ArchiveEntry, profiles: readonly Profile[], idleDays: number): AllChatItem {
+  const quick = e.kind === 'project' || (e.project ? isQuickChat(e.project) : false);
+  return {
+    id: e.session ? e.id : e.key, kind: 'app', ...(e.session ? { session: e.session } : {}), quick, archived: e,
+    title: e.title,
+    summary: e.session ? oneLine(e.session.smart?.summary ?? e.session.preview ?? '', e.title) : '',
+    note: ALL_CHATS.copy.archivedNote(reasonText(e, idleDays), shortDate(e.archivedAt ?? e.lastAt)),
+    projectName: quick ? ALL_CHATS.copy.noProject : e.where,
+    lastAt: e.lastAt,
+    pinned: false, working: false, waiting: false,
+    agent: e.session ? agentOfSession(e.session, profiles) : null,
   };
 }
 
@@ -140,9 +164,9 @@ export function liveItems(st: { sessions: Readonly<Record<string, Session>>; pro
 export interface ChatQuery { filter: AllChatsFilter; query: string }
 
 export const matchesFilter = (c: AllChatItem, f: AllChatsFilter): boolean =>
-  f === 'app' ? c.kind === 'app'
-    : f === 'outside' ? c.kind === 'outside'
-      : f === 'pinned' ? c.pinned
+  f === 'outside' ? c.kind === 'outside'
+    : f === 'pinned' ? c.pinned
+      : f === 'archived' ? c.archived !== undefined
         : true;
 
 // ticket 1711: the project name is searched too (a project name finds that project's chats, its tab open or closed).
@@ -150,13 +174,13 @@ const blob = (c: AllChatItem): string => `${c.title}\n${c.summary}\n${c.projectN
 
 /**
  * The chats a query shows: those with a message hit (`withMatches`), and those where every word (any order) is in the title, the one line of what
- * the chat did or the project name. Newest first.
+ * the chat did or the project name. Newest first, the archived chats after all the others.
  */
 export function listChats(items: readonly AllChatItem[], q: ChatQuery): AllChatItem[] {
   const words = q.query.trim().toLowerCase().split(/\s+/).filter(Boolean);
   return items
     .filter((c) => matchesFilter(c, q.filter) && (words.length === 0 || c.match !== undefined || words.every((w) => blob(c).includes(w))))
-    .sort((a, b) => b.lastAt - a.lastAt || a.id.localeCompare(b.id));
+    .sort((a, b) => Number(!!a.archived) - Number(!!b.archived) || b.lastAt - a.lastAt || a.id.localeCompare(b.id));
 }
 
 /**

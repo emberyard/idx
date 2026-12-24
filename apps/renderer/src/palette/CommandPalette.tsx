@@ -66,6 +66,7 @@ import { shortPath } from '../browse/Browser';
 import { hitLine } from '../browse/allChats';
 import { type ArchiveEntry, matchesArchive, reasonText } from '../archive/entries';
 import { type ArchiveData, loadArchive, useArchiveOps } from '../archive/useArchive';
+import { useIndexNote } from '../browse/indexNote';
 import { CliMark } from '../ui/CliMark';
 import { REMOTE_HOST } from '@idx/protocol/config-remote-host';
 import { TILES } from '@idx/protocol/config-tiles';
@@ -74,9 +75,9 @@ import { runTileCommand } from '../store/tiles';
 
 const LIST_ID = 'palette-list';
 const ALL_RESULTS = 'all-results';
-/** ticket 1941: a row All chats lists too. Archived chats, memory notes, files and terminal-only rows are not listed there. */
+/** ticket 1941: a row All chats lists too. Memory notes, files and terminal-only rows are not listed there. */
 const inAllChats = (r: PaletteItem): boolean => !r.more && (
-  (r.group === 'Chats' && r.tag !== GLOSSARY.archive) || r.group === 'Past chats' || (r.group === 'Messages' && /^(outside|past-line):/.test(r.id)));
+  r.group === 'Chats' || r.group === 'Past chats' || (r.group === 'Messages' && /^(outside|past-line):/.test(r.id)));
 /** ticket 1327: a row's tag, with the count when it stands for several hits in one chat ("Archived · 3 matches"); one hit shows as its line. */
 const hitTag = (r: PaletteItem): string => [r.tag, r.repeats && r.repeats > 1 ? SEARCH.copy.sameLine(r.repeats) : ''].filter(Boolean).join(' · ');
 /** Words that find the Inbox command beside its own name. */
@@ -115,7 +116,7 @@ export function CommandPalette() {
   const [active, setActive] = useState<string | null>(null);
   const input = useRef<HTMLInputElement>(null);
 
-  // ticket 174: archived items are hidden everywhere else; ⌘K finds them (tagged Archived) and Enter restores and opens one.
+  // ticket 174: archived items are hidden everywhere else; ⌘K finds them (tagged Archived). ticket 1946: Enter reads an archived chat (it stays archived) and restores an archived project.
   const client0 = useClient();
   const archiveOps = useArchiveOps();
   const [archive, setArchive] = useState<ArchiveData | null>(null);
@@ -379,22 +380,7 @@ export function CommandPalette() {
     return () => { live = false; clearTimeout(timer); };
   }, [client, open, parsed, labelFiltering, chatScope]);
   // ticket 700: while the index is first being built, say so (older chats may be missing from the results).
-  const [indexNote, setIndexNote] = useState<string | null>(null);
-  useEffect(() => {
-    if (!open || chatScope || query.trim().length < SEARCH.minQueryChars) { setIndexNote(null); return; }
-    let live = true;
-    Promise.all([
-      client.call('search.status', {}).catch(() => null),
-      client.call('recall.status', {}).catch(() => null),
-    ]).then(([search, recall]) => {
-      if (!live) return;
-      if (search?.state === 'building') setIndexNote(SEARCH.copy.paletteBuilding(search.indexed, search.total));
-      else if (recall && recall.enabled === false) setIndexNote(LIBRARY.copy.indexOff);
-      else if (recall && recall.state === 'building') setIndexNote(LIBRARY.copy.recallBuilding);
-      else setIndexNote(null);
-    });
-    return () => { live = false; };
-  }, [client, open, query, chatScope]);
+  const indexNote = useIndexNote(open && !chatScope && query.trim().length >= SEARCH.minQueryChars, query);
   // a hit is drawn as the row of what it is in (a chat's title, project, agent, age), with the matching text on a second, quieter line.
   const messageItems = useMemo(() => hits.flatMap((h): PaletteItem[] => {
     const snippet = hitLine(h);
@@ -446,9 +432,9 @@ export function CommandPalette() {
       project: projectName, meta: <Age at={h.ts} now={Date.now()} />,
       ...(session ? { sessionId: session.id } : {}),
       recency: h.ts, running: false,
-      run: archivedEntry ? () => void archiveOps.restore([archivedEntry]).then((done) => { if (done.length > 0) return reveal(); return undefined; }) : () => void reveal(),
+      run: () => void reveal(),
     }];
-  }), [hits, sessions, projects, actions, archive, archiveOps, parsed.text]);
+  }), [hits, sessions, projects, actions, archive, parsed.text]);
   const pastItems = useMemo(() => {
     const now = Date.now();
     // A line already shown under Messages covers that chat, so the folded row is left out.
@@ -488,9 +474,9 @@ export function CommandPalette() {
   }, [terminalChats, projects, actions]);
   const archivedItems = useMemo(() => (query.trim() && !chatScope ? (archive?.entries ?? []).filter((e) => matchesArchive(e, query)).map((e: ArchiveEntry): PaletteItem => ({
     id: `archived:${e.key}`, group: 'Archive', label: e.title, tag: GLOSSARY.archive,
-    project: e.where, hint: `${reasonText(e, archive?.idleDays)} · Enter restores`, recency: e.archivedAt ?? e.lastAt, running: false,
-    run: () => void archiveOps.restore([e], { open: true }),
-  })) : []), [archive, query, archiveOps, chatScope]);
+    project: e.where, hint: `${reasonText(e, archive?.idleDays)} · ${e.group === 'Chats' ? 'Enter reads it' : 'Enter restores'}`, recency: e.archivedAt ?? e.lastAt, running: false,
+    run: () => void (e.group === 'Chats' ? actions.openChat(e.projectId, e.session?.id) : archiveOps.restore([e], { open: true })),
+  })) : []), [archive, query, actions, archiveOps, chatScope]);
   // ticket 935: Settings pages and single settings, by name or a plainer word ("zoom", "theme"), with the value each has now.
   const settingHits = useSettingSearch(rankQuery, SETTINGS_SEARCH.paletteLimit, open && !recentOnly && !chatScope && !labelFiltering);
   const openSetting = useOpenSetting();
