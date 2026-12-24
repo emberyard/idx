@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { RpcNote } from '../parts/RpcNote';
-import { AGENT_CHOICE_LABEL, canTakeBackQueued, GLOSSARY, LIVE_STATUS, PHONE_REMOTE, SENDING, STOP_ERROR, UNITS, permissionModeDescription, permissionModeInfo, type PermissionModeId } from '@idx/protocol/config';
+import { AGENT_CHOICE_LABEL, canTakeBackQueued, GLOSSARY, LIVE_STATUS, notSentWords, PHONE_REMOTE, SENDING, STOP_ERROR, UNITS, permissionModeDescription, permissionModeInfo, type PermissionModeId } from '@idx/protocol/config';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import { limitWhenLabel } from '@idx/protocol/config-limit-continue';
@@ -498,7 +498,7 @@ export function ChatScreen({ id }: { id: string }) {
         {shown.map((m) => (m.paused ? (
           <div key={m.id} className="will-send-item" data-testid="paused-message">
             <MessageView m={m} results={results} sessionId={id} />
-            <p className="msg-meta msg-meta-end" title={m.paused.reason}>{m.paused.resumeAt !== undefined ? SENDING.paused.sendsAt(limitWhenLabel(m.paused.resumeAt)) : SENDING.paused.label}</p>
+            <p className="msg-meta msg-meta-end" title={m.paused.reason}>{notSentWords(m.paused.reason) ?? (m.paused.resumeAt !== undefined ? SENDING.paused.sendsAt(limitWhenLabel(m.paused.resumeAt)) : SENDING.paused.label)}</p>
             <div className="will-send-actions">
               <Button variant="quiet" small data-testid="paused-resume" disabled={dropping || !online} onClick={() => { void resumePaused([m]); }}>{SENDING.paused.resume}</Button>
               {pausedNotes.length > 1 && m === pausedNotes.at(-1) ? <Button variant="quiet" small data-testid="paused-resume-all" disabled={dropping || !online} onClick={() => { void resumePaused(pausedNotes); }}>{SENDING.paused.resumeAll}</Button> : null}

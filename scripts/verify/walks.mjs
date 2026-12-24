@@ -1,6 +1,6 @@
 // The named walks. Each drives the scratch app the way a person does and throws at the first thing that is not so.
 // They can run alone or in this order; `restart` is last because it quits the app.
-import { rmSync, writeFileSync } from 'node:fs';
+import { rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { APPROVALS, BOX, FINISHED, QUESTIONS, QUIET, LONG, CARRIED, sleep, until } from './app.mjs';
 
@@ -281,7 +281,6 @@ export const WALKS = {
         await back(); await app.inChat('reply to: zeta without hooks'); await goOn('continue zeta');
       } finally { rmSync(join(app.home, 'no-claude-hooks'), { force: true }); }
     });
-    const sendFails = () => app.host.call('session.send', { id, input: { text: 'are you there' } }).then(() => { throw new Error('something was started'); }, (e) => { if (!/was not found/.test(String(e.message))) throw e; });
     await step('a helper the CLI in the tab started is never taken for the chat', async () => {
       await newTerminalChat();
       await turn('theta mine');
@@ -316,11 +315,16 @@ export const WALKS = {
       app.db((db) => {
         db.prepare('UPDATE sessions SET provider_session_id = ?, handoff = NULL, transcript_mark = NULL WHERE id = ?').run(empty, id);
         db.prepare('DELETE FROM messages WHERE session_id = ?').run(id);
-        for (const key of ['terminalSpan:', 'terminalAsk:', 'heldConversations:']) db.prepare('DELETE FROM settings WHERE key = ?').run(key + id);
+        for (const key of ['terminalStay:', 'terminalSubmitted:', 'terminalAsk:', 'heldConversations:']) db.prepare('DELETE FROM settings WHERE key = ?').run(key + id);
       });
       await app.boot(); await app.openProjects();
       await app.open({ id, title: 'the hit chat' });
-      await sendFails(); await sendFails();
+      // A message from the phone (and its repeat) waits, unsent, with words that make sense there.
+      const phone = () => app.host.call('session.send', { id, input: { text: 'are you there', clientId: '55555555-5555-4555-8555-555555555555', via: 'phone' } });
+      await phone(); await phone();
+      await app.inChat('Open this chat on your Mac to choose its conversation.');
+      const agentGot = () => app.fakeLog().filter((e) => e.event === 'replay' && e.text === 'are you there').length;
+      if (agentGot() !== 0) throw new Error('the message went before the pick');
       const found = await app.host.call('session.terminalConversations', { id });
       if (!found.offer || !found.items.some((c) => c.words === 'eta the lost work')) throw new Error(`offer ${found.offer}, ${found.items.length} found, not this one`);
       await app.click('[aria-label="More chat actions"]');
@@ -328,6 +332,31 @@ export const WALKS = {
       await app.see('the list', '[data-testid=terminal-conversations]');
       await app.eval(`[...document.querySelectorAll('[data-testid=terminal-conversations] li')].find((li) => li.innerText.includes('eta the lost work')).querySelector('button').click()`);
       await app.inChat('reply to: eta the lost work');
+      await app.inChat('fake reply to: are you there');
+      if (agentGot() !== 1) throw new Error(`the waiting message was sent ${agentGot()} times`);
+    });
+    await step('a healthy chat is left alone; a prompt that went elsewhere gets one quiet note and Keep this one', async () => {
+      await newTerminalChat();
+      await turn('kappa mine');
+      const { providerSessionId: mine } = await session();
+      const cwd = starts().at(-1).cwd;
+      const folder = join(app.home, '.claude', 'projects', cwd.replace(/[^A-Za-z0-9]/g, '-'));
+      const elsewhere = (id_, words) => writeFileSync(join(folder, `${id_}.jsonl`), JSON.stringify({ type: 'user', sessionId: id_, cwd, entrypoint: 'cli', timestamp: new Date().toISOString(), uuid: id_, message: { role: 'user', content: words } }) + '\n');
+      elsewhere('33333333-3333-4333-8333-333333333333', 'someone else again');
+      await back();
+      if ((await app.host.call('session.terminalConversations', { id })).offer) throw new Error('a healthy chat is nagged');
+      await toTerminal(); await turn('kappa more');
+      // As if that prompt had gone elsewhere: the chat's own was not written during this stay.
+      utimesSync(join(folder, `${mine}.jsonl`), 1, 1);
+      elsewhere('44444444-4444-4444-8444-444444444444', 'where it went');
+      await back();
+      await app.inChat('The terminal also used another conversation');
+      await app.click('[aria-label="More chat actions"]');
+      await app.click('[role^=menuitem]', 'Find the terminal conversation');
+      await app.click('[data-testid=terminal-conversations-keep]');
+      await app.expect('the list to close', `!document.querySelector('[data-testid=terminal-conversations]')`);
+      const after = await app.host.call('session.terminalConversations', { id });
+      if (after.offer || (await session()).providerSessionId !== mine) throw new Error('Keep this one did not keep it');
     });
     await step('nothing typed beside someone else’s terminal conversation: the chat stays usable, also after Start over', async () => {
       await newTerminalChat();

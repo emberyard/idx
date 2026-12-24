@@ -1414,6 +1414,9 @@ export const TERMINAL_CONVERSATION = {
     description: 'Choose the one this chat continues. Nothing is deleted.',
     use: 'Use this one',
     startNew: 'Start a new one',
+    keep: 'Keep this one',
+    /** Under a message that waits for the pick; read on a phone too. */
+    notSent: 'Open this chat on your Mac to choose its conversation.',
     unnamed: (size: string) => `Conversation, ${size}`,
     failed: 'Could not use that conversation',
     chooseFirst: 'The terminal conversation of this chat was not found, so nothing was started. Choose it in the chat’s ⋯ menu: Find the terminal conversation.',
@@ -1425,6 +1428,9 @@ export const TERMINAL_CONVERSATION = {
     clearedDetail: 'This starts a clean conversation. Nothing is lost: the earlier one is in the chat’s ⋯ menu, Find the terminal conversation.',
   },
 } as const;
+
+/** Ticket 1977: a message that waits for that pick says why in the chat, not only on hover (a phone has no hover). */
+export const notSentWords = (reason: string): string | undefined => (reason === TERMINAL_CONVERSATION.copy.notSent ? `Not sent. ${reason}` : undefined);
 
 export const CHAT_SYNC = {
   bannerTitle: 'Continuing in terminal',

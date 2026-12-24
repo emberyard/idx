@@ -38,6 +38,9 @@ const notices = (id: string) => sessions.store.listMessages(id, { limit: 50 }).f
 const said = (id: string) => sessions.store.saveMessage?.({ id: 'u' + id, sessionId: id, role: 'user', ts: Date.now(), parts: [{ type: 'text', text: 'hi' }] }) ?? sessions.saveMessage({ id: 'u' + id, sessionId: id, role: 'user', ts: Date.now(), parts: [{ type: 'text', text: 'hi' }] });
 const tryIt = (p: Promise<unknown>) => p.then(() => 'sent', (e: Error) => e.message);
 const send = (id: string) => tryIt(sessions.send(id, { text: 'go on' }));
+/** The CLI's own word that a prompt was submitted in the tab. */
+const submit = (tabId: string) => sessions.terminalSignal(tabId, { kind: 'working' });
+const unsent = (id: string) => sessions.store.outboxPaused(id).map((e: { text: string }) => e.text);
 const offer = (id: string) => sessions.terminalConversations(id) as Promise<{ offer: boolean; items: Array<{ id: string }> }>;
 
 /** A tab: a shell, and what it started. Each gets the note a Claude CLI keeps about itself. */
@@ -65,22 +68,35 @@ it('a terminal nothing was typed in refuses nothing, before and after Start over
   expect(await send(id)).toBe('sent');
 });
 
-it('a typed terminal with no conversation found under its id stays refused, until the person chooses', async () => {
-  setup(); const id = await chat(); await sessions.pauseForHandoff(id, 't1'); sessions.terminalPerson('t1'); write(u(7), Date.now() + 10);
+it('a prompt sent in a terminal whose conversation is not there: messages wait, and go once after the pick', async () => {
+  setup(); const id = await chat(); await sessions.pauseForHandoff(id, 't1'); submit('t1'); write(u(7), Date.now() + 10);
   // Programs' runs in the same folder, newer than the person's: left out before anything is counted.
   for (let i = 0; i < 201; i++) write(u(1000 + i), Date.now(), 'sdk-ts', Date.now() + 5000);
   await sessions.returnToChat(id);
-  expect(await send(id)).toContain('was not found');
-  expect(await send(id)).toContain('was not found'); // again: a scheduled message or a carry-on waits too
-  expect(await offer(id)).toMatchObject({ offer: true, items: [{ id: u(7) }] });
-  await sessions.useConversation(id);
-  expect(await send(id)).toBe('sent');
+  await sessions.send(id, { text: 'from the phone', via: 'phone', clientId: 'c1' });
+  await sessions.send(id, { text: 'from the phone', via: 'phone', clientId: 'c1' });
+  expect(unsent(id)).toEqual(['from the phone']);
+  expect(made).toHaveLength(0);
+  expect((await offer(id)).items.map((c) => c.id)).toEqual([u(7)]);
+  await sessions.useConversation(id, u(7));
+  expect(unsent(id)).toEqual([]);
+  const said_ = sessions.store.listMessages(id, { limit: 20 }).filter((m: { role: string }) => m.role === 'user');
+  expect(said_.map((m: { parts: Array<{ text?: string }> }) => m.parts[0]!.text)).toEqual(['from the phone']);
 });
 
-it('is caught for a chat from before the terminal stay was recorded', async () => {
+it('is caught for a chat from before stays were recorded, by what the database kept', async () => {
   setup(); const id = await chat(); await sessions.pauseForHandoff(id, 't1'); await sessions.returnToChat(id); write(u(8), Date.now());
-  sessions.store.ledgerSet(`terminalSpan:${id}`, undefined);
-  expect(await send(id)).toContain('was not found');
+  sessions.store.ledgerSet(`terminalStay:${id}`, undefined);
+  env.deps.db.prepare("INSERT INTO time_spans (id, kind, start_ts, day, session_id) VALUES ('s', 'agent', 1, '2026-01-01', ?)").run(id);
+  await sessions.send(id, { text: 'go on' });
+  expect(unsent(id)).toEqual(['go on']);
+});
+
+it('starts as always with no sign that a prompt was sent in a terminal', async () => {
+  setup(); const id = await chat(u(40)); write(u(9), Date.now()); // an id, never written, beside someone else's
+  expect(await send(id)).toBe('sent');
+  expect(made).toHaveLength(1);
+  expect(await offer(id)).toMatchObject({ offer: false });
 });
 
 it('never offers a conversation another chat had before its /clear, archived or not', async () => {
@@ -95,14 +111,32 @@ it('never offers a conversation another chat had before its /clear, archived or 
 
 it('says so, with the menu entry, when an older conversation was used by hand', async () => {
   setup(); const id = await chat(u(1)); write(u(1), Date.now()); said(id);
-  await sessions.pauseForHandoff(id, 't1'); write(u(3), Date.now() - 86_400_000, 'cli', Date.now() + 3000);
+  await sessions.pauseForHandoff(id, 't1'); submit('t1'); write(u(3), Date.now() - 86_400_000, 'cli', Date.now() + 3000);
+  utimesSync(transcriptFilePath(cfg, realpathSync(env.root), u(1)), 1, 1);
   await sessions.returnToChat(id, { noResume: true });
   expect(notices(id)).toContain('The terminal also used another conversation');
   expect(await offer(id)).toMatchObject({ offer: true, items: [{ id: u(3) }] });
 });
 
+it('leaves a healthy chat alone, whatever else is written in its folder', async () => {
+  setup(); const id = await chat(u(1)); write(u(1), Date.now(), 'sdk-ts', Date.now() + 9000); said(id);
+  await sessions.pauseForHandoff(id, 't1'); submit('t1'); write(u(9), Date.now(), 'cli', Date.now() + 2000);
+  await sessions.returnToChat(id, { noResume: true });
+  expect(notices(id)).toEqual([]);
+  expect(await offer(id)).toMatchObject({ offer: false });
+});
+
+it('a /resume in the tab never takes a conversation another chat had', async () => {
+  setup(); const a = await chat(u(1)); write(u(1), Date.now()); said(a); await sessions.pauseForHandoff(a, 'tA');
+  sessions.terminalSignal('tA', { kind: 'session', providerSessionId: u(6), source: 'clear' });
+  const b = await chat(u(2)); write(u(2), Date.now()); said(b); await sessions.pauseForHandoff(b, 'tB');
+  sessions.terminalSignal('tB', { kind: 'session', providerSessionId: u(1), source: 'resume' });
+  await new Promise((r) => setTimeout(r, 200));
+  expect(sessions.get(b).providerSessionId).toBe(u(2));
+});
+
 it('starts clean after a /clear with nothing said, and keeps the earlier one reachable', async () => {
-  setup(); const id = await chat(u(1)); write(u(1), Date.now()); said(id);
+  setup(); const id = await chat(u(1)); write(u(1), Date.now(), 'sdk-ts'); said(id); // begun in the chat view
   await sessions.pauseForHandoff(id, 't1'); sessions.terminalSignal('t1', { kind: 'session', providerSessionId: u(2), source: 'clear' });
   await sessions.returnToChat(id);
   expect(await send(id)).toBe('sent');
@@ -112,7 +146,7 @@ it('starts clean after a /clear with nothing said, and keeps the earlier one rea
 });
 
 it('a host killed while the chat is in its terminal resumes that conversation', async () => {
-  setup(); const id = await chat(); await sessions.pauseForHandoff(id, 't1'); sessions.terminalPerson('t1');
+  setup(); const id = await chat(); await sessions.pauseForHandoff(id, 't1'); submit('t1');
   const mine = sessions.get(id).providerSessionId as string; write(mine, Date.now());
   host(); // the old one is gone without a word
   await sessions.returnToChat(id, { terminalClosed: true });

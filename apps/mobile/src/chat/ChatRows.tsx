@@ -6,7 +6,7 @@ import { PHONE_CHAT } from '@idx/protocol/config-phone-chat';
 import { PHONE_CONNECTION } from '@idx/protocol/config-phone-connection';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import { PHONE_WORK } from '@idx/protocol/config-phone-work';
-import { canTakeBackQueued, PHONE_CHAT_V2, PHONE_REMOTE, SENDING, sendingCopyFor, UNITS } from '@idx/protocol/config';
+import { canTakeBackQueued, notSentWords, PHONE_CHAT_V2, PHONE_REMOTE, SENDING, sendingCopyFor, UNITS } from '@idx/protocol/config';
 import { PERF_ON, perfCount } from '../perfCount';
 import { HIT, RADIUS, SPACE, TYPE, useTheme } from '../theme';
 import { s } from '../ui';
@@ -133,7 +133,7 @@ function PausedRow({ item }: { item: UserItem }) {
   return (
     <View testID={`paused-${item.key}`} style={st.user}>
       <UserRow item={item} />
-      <T style={[TYPE.meta, { color: c['ink-3'] }]}>{item.paused?.resumeAt !== undefined ? P.sendsAt(limitWhenLabel(item.paused.resumeAt)) : P.label}</T>
+      <T style={[TYPE.meta, { color: c['ink-3'] }]}>{notSentWords(item.paused?.reason ?? '') ?? (item.paused?.resumeAt !== undefined ? P.sendsAt(limitWhenLabel(item.paused.resumeAt)) : P.label)}</T>
       {pictures && !ctx?.pictures ? <T style={[TYPE.meta, { color: c['ink-3'] }]}>{P.picturesOnMac}</T> : null}
       <View style={st.actions}>
         {pictures && !ctx?.pictures ? null : <TextButton inline label={P.resume} disabled={off} onPress={() => ctx?.on.resume([item.key])} testID={`paused-resume-${item.key}`} />}

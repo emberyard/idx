@@ -29,6 +29,11 @@ export function TerminalConversationsDialog({ sessionId, found, onClose }: { ses
   );
   return (
     <Dialog open onOpenChange={(o) => { if (!o) onClose(); }} title={TERMINAL_CONVERSATION.copy.title} description={TERMINAL_CONVERSATION.copy.description}>
+      {found.current ? (
+        <div className="px-4 pt-4">
+          <Button size="sm" variant="primary" data-testid="terminal-conversations-keep" onClick={() => void use(found.current)}>{TERMINAL_CONVERSATION.copy.keep}</Button>
+        </div>
+      ) : null}
       <ul data-testid="terminal-conversations" className="flex max-h-96 flex-col gap-1 overflow-y-auto p-4">
         {found.items.map((c) => (
           <li key={c.id} className="flex items-center justify-between gap-3">
@@ -40,9 +45,11 @@ export function TerminalConversationsDialog({ sessionId, found, onClose }: { ses
           </li>
         ))}
       </ul>
-      <div className="flex justify-end px-4 pb-4">
-        <Button size="sm" variant="quiet" data-testid="terminal-conversations-new" onClick={() => void use()}>{TERMINAL_CONVERSATION.copy.startNew}</Button>
-      </div>
+      {found.current ? null : (
+        <div className="flex justify-end px-4 pb-4">
+          <Button size="sm" variant="quiet" data-testid="terminal-conversations-new" onClick={() => void use()}>{TERMINAL_CONVERSATION.copy.startNew}</Button>
+        </div>
+      )}
       {error ? <p role="alert" className="px-4 pb-4 text-sm text-muted-foreground">{error}</p> : null}
     </Dialog>
   );

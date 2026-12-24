@@ -1,5 +1,10 @@
 /**
- * Ticket 1977: which Claude conversation a terminal tab really used. Read-only: nothing here writes a transcript or deletes anything.
+ * Ticket 1977, the whole rule (the host applies it; nothing here writes a transcript or deletes anything):
+ *  A. Back from a terminal, the chat continues what the person's own CLI in its tab had open (its note, or its hook), and reads it in.
+ *  B. A conversation another chat has, has had, or has open in its tab is never followed, offered or linked.
+ *  C. A chat whose conversation exists is never refused or nagged; one quiet note only when a prompt went elsewhere during this stay.
+ *  D. No conversation on disk and a prompt once sent in a terminal: ask first (pick one, or a new one); messages meanwhile wait, unsent.
+ *  E. A `/clear` with nothing after it starts clean; the first thing written ends that.
  */
 import { execFile } from 'node:child_process';
 import { open, readFile, readdir, realpath, stat } from 'node:fs/promises';
@@ -12,8 +17,8 @@ export interface TerminalConversation { id: string; startedAt: number; lastAt: n
 
 interface Line { type?: unknown; entrypoint?: unknown; isSidechain?: unknown; isMeta?: unknown; timestamp?: unknown; message?: { content?: unknown } }
 
-/** A conversation typed at a terminal (never one a program started), read from the head of its file only and no further than needed. */
-export async function readHead(file: string): Promise<TerminalConversation | undefined> {
+/** A conversation typed at a terminal, read from the head of its file only. `any`: also one a program or the chat view began. */
+export async function readHead(file: string, any = false): Promise<TerminalConversation | undefined> {
   const id = file.slice(file.lastIndexOf('/') + 1, -'.jsonl'.length);
   if (!isPlainSessionId(id)) return undefined;
   let handle;
@@ -36,7 +41,7 @@ export async function readHead(file: string): Promise<TerminalConversation | und
         from = nl + 1;
         let o: Line;
         try { o = JSON.parse(line) as Line; } catch { continue; }
-        if (typeof o.entrypoint === 'string' && o.entrypoint !== 'cli') return undefined;
+        if (!any && typeof o.entrypoint === 'string' && o.entrypoint !== 'cli') return undefined;
         const ts = typeof o.timestamp === 'string' ? Date.parse(o.timestamp) : NaN;
         if ((o.type !== 'user' && o.type !== 'assistant') || o.isSidechain === true || o.isMeta === true) continue;
         talked = true;
@@ -53,7 +58,7 @@ export async function readHead(file: string): Promise<TerminalConversation | und
     // A line longer than the head (or one still being written): what its start says.
     const cut = Buffer.concat(rest).subarray(0, TERMINAL_CONVERSATION.chunkBytes).toString('utf8');
     const entry = /"entrypoint"\s*:\s*"([^"]*)"/.exec(cut)?.[1];
-    if (entry !== undefined && entry !== 'cli') return undefined;
+    if (!any && entry !== undefined && entry !== 'cli') return undefined;
     if (/"type"\s*:\s*"(user|assistant)"/.test(cut)) talked = true;
     return talked ? found('') : undefined;
   } catch { return undefined; } finally { await handle?.close(); }

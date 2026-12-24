@@ -239,7 +239,7 @@ export interface RpcMap {
   /** ticket 422: Continue on a chat marked "Interrupted by restart": the restart note is sent once (typed into a terminal chat's CLI). */
   'session.continueAfterRestart': { params: { sessionId: string }; result: { sent: boolean; typed?: 'now' | 'later' | 'no' } };
   'session.dismissRestart': { params: { sessionId: string }; result: void };
-  'session.terminalConversations': { params: { sessionId: string }; result: { offer: boolean; items: Array<{ id: string; startedAt: number; words: string; bytes: number }> } };
+  'session.terminalConversations': { params: { sessionId: string }; result: { offer: boolean; current?: string; items: Array<{ id: string; startedAt: number; words: string; bytes: number }> } };
   'session.useConversation': { params: { sessionId: string; providerSessionId?: string }; result: Session };
   /** ticket 1765: the main chats the last restart cut off and what happened to each; the dismiss removes one row (or all) from that list. */
   'restart.cutOff': { params: Record<string, never>; result: RestartCutOff };
