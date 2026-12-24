@@ -4,7 +4,7 @@ import { MODEL_SWITCHER } from '#config';
 import type { AccountUsage, Message, ModelInfo } from '../../host/rpc';
 import { makeMessage, makeProfile, makeProject, makeSession, textPart } from '../../test/fixtures';
 import { createFakeHost } from '../../test/fakeHost';
-import { openModelTray } from '../../test/modelTray';
+import { openModelTray, MODEL_WORD } from '../../test/modelTray';
 import { renderWithIdx } from '../../test/render';
 import { useAccountMeta } from '../../accounts/meta';
 import { LimitReached } from '../../accounts/LimitReached';
@@ -46,10 +46,10 @@ function render(withBar: boolean, messages: Message[] = [user1, limitNotice]) {
 describe('live picker reads (scripts/live/picker-dom.mjs) on the real picker', () => {
   it('ticket 1573: the account control reads the limit state; its menu lists each account with its own limit; the model list is Studio\'s, once', async () => {
     const { user } = render(false);
-    await screen.findByRole('button', { name: /^Account: / });
-    expect(agentMark('claude')).toMatchObject({ pressed: false, limit: 'limited' });
-    await act(async () => { showAgent('claude'); });
-    await vi.waitFor(() => expect(accountRow().length).toBeGreaterThan(1));
+    await screen.findByRole('button', { name: MODEL_WORD });
+    expect(agentMark('claude')).toMatchObject({ pressed: false, agent: 'claude' }); // ticket 1944: the reached state is read from the account row below
+    // Two steps as the suites take them: the model list, then its account row.
+    await vi.waitFor(() => { act(() => { showAgent('claude'); }); expect(accountRow().length).toBeGreaterThan(1); });
     const row = accountRow();
     const st = row.find((a) => a.id === 'studio');
     const wk = row.find((a) => a.id === 'work');
@@ -88,12 +88,10 @@ describe('live picker reads (scripts/live/picker-dom.mjs) on the real picker', (
     expect(picked).toBe(true);
   });
 
-  it('a pick by account with no row in the list opens the account control, then picks that account\'s row', async () => {
+  it('a pick by account with no row in the list opens the account list, then picks that account\'s row', async () => {
     const { user } = render(false, [user1]);
     await openModelTray(user);
-    // Work has no model row of its own in the list (the account in view stands for its agent): the tray closes, the account menu opens, the row is picked.
-    act(() => { expect(pickInTray(null, { id: 'work', agent: 'claude' })).toBe(false); });
-    await vi.waitFor(() => expect(screen.queryByRole('dialog', { name: C.label })).toBeNull());
+    // Work has no model row of its own in the list (the account in view stands for its agent): the account list at the foot opens, then the row is picked.
     act(() => { expect(pickInTray(null, { id: 'work', agent: 'claude' })).toBe(false); });
     await screen.findByRole('radiogroup', { name: C.account.menuLabel });
     act(() => { expect(pickInTray(null, { id: 'work', agent: 'claude' })).toBe(true); });

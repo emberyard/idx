@@ -18280,7 +18280,7 @@ export const SIMPLER = {
   /**
    * IDX-1680: rows one Settings section shows before anything is opened, by section. Every section shows at most 7 (the audit's budget), counted in `simpler.test.tsx` before any Advanced fold is opened, with no host data.
    */
-  maxSectionRows: { agents: 7, safety: 7, chats: 7, notifications: 7, appearance: 7, tools: 7, phone: 7, data: 7 } as Readonly<Record<string, number>>,
+  maxSectionRows: { agents: 7, safety: 7, chats: 7, notifications: 7, appearance: 7, mac: 7, tools: 7, phone: 7, data: 7 } as Readonly<Record<string, number>>,
   /** The chat menu budget: rows at the top level (Copy and More are one row each). */
   maxMenuRows: 10,
   copy: {

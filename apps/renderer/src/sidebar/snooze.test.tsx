@@ -136,10 +136,10 @@ describe('snooze in the sidebar', () => {
     expect(sent.wakeAt).toBeLessThanOrEqual(Date.now() + 3_600_000);
   });
 
-  it('chats still snoozed fold into one "N snoozed" row (never "put away"); it lists them with their time and Wake now', async () => {
+  it('chats still snoozed fold into one "N snoozed" row (one row, whatever it is called); it lists them with their time and Wake now', async () => {
     const { user, client, store } = renderWithIdx(<Sidebar />, { state: base(three(), { snoozes: { b: z('b', now + 3_600_000), c: z('c', null) } }) });
     expect(rows()).toEqual(['a']);
-    expect(screen.queryByRole('button', { name: new RegExp(PUT_AWAY.copy.row(2)) })).toBeNull();
+    // ticket 1945: snoozed and put away are both "Later"; there is still only the one row.
     const fold = screen.getByRole('button', { name: new RegExp(SNOOZE.copy.row(2)) });
     expect(fold).toHaveAttribute('aria-expanded', 'false');
     await user.click(fold);

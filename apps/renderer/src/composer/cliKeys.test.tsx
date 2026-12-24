@@ -12,6 +12,7 @@ import { useToasts } from '../ui/Toast';
 import { Composer } from './Composer';
 import { useShellSettings } from './shellMode';
 import { stashPop, stashed, useStash } from './stash';
+import { MODEL_WORD } from '../test/modelTray';
 
 const state = (extra = {}) => ({
   activeProjectId: 'p1', activeSessionByProject: { p1: 's1' },
@@ -199,7 +200,7 @@ describe('ticket 358: Option+P opens the model list', () => {
   it('Option+P opens the same menu the model chip does', async () => {
     const { user } = renderWithIdx(<Composer />, { state: state() });
     await user.click(box());
-    const chip = screen.getByRole('button', { name: /^Model/ });
+    const chip = screen.getByRole('button', { name: MODEL_WORD });
     expect(chip).toHaveAttribute('aria-expanded', 'false');
     await user.keyboard('{Alt>}p{/Alt}');
     expect(chip).toHaveAttribute('aria-expanded', 'true');

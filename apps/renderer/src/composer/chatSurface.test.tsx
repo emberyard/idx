@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { COMPOSER, PERMISSION_MODES } from '#config';
+import { COMPOSER, PERMISSION_MODES, STEP_ROWS } from '#config';
 import { CHAT_SURFACE } from '@idx/protocol/config-chatstd';
 import { ORCHESTRATION } from '@idx/protocol/config-orchestration';
 import { screen, waitFor, within } from '@testing-library/react';
@@ -38,7 +38,7 @@ describe('the chat surface', () => {
     usePrefs.setState({ ...DEFAULT_PREFS, runWithoutAskingSeen: true });
     const { user } = renderWithIdx(<Composer />, { client: createFakeHost({}), state: draft() });
     const box = form();
-    expect(strip().nextElementSibling).toBe(document.querySelector('.composer-surface'));
+    expect(strip().previousElementSibling).toBe(document.querySelector('.composer-surface')); // ticket 1953: under the box
     expect(screen.queryByTestId('status-line')).toBeNull();
     gone('[data-bypass-notice]');
     gone('[data-carry-chip]');
@@ -53,7 +53,7 @@ describe('the chat surface', () => {
     expect(box.textContent ?? '').not.toMatch(/worker/i);
   });
 
-  it('a chat with three workers shows one line, the width of the box, directly above the context row', async () => {
+  it('a chat with three workers shows one line, the width of the box, above the message box', async () => {
     usePrefs.setState({ ...DEFAULT_PREFS, runWithoutAskingSeen: true });
     const rows = [row(1, 'working'), row(2, 'working'), row(3, 'needs_you')];
     const client = createFakeHost({ 'orchestration.board': () => board(rows) });
@@ -67,14 +67,12 @@ describe('the chat surface', () => {
     expect(line).toHaveAttribute('aria-label', '3 helpers working \u00b7 1 needs you');
     expect(line.querySelectorAll('.text-attn-text')).toHaveLength(1);
     expect(line.querySelector('.text-attn-text')).toHaveTextContent('1 needs you');
-    expect(form().contains(line)).toBe(true);
-    expect(document.querySelector('.composer-surface')!.contains(line)).toBe(false);
-    expect(line.nextElementSibling).toBe(strip());
-    expect(strip().nextElementSibling).toBe(document.querySelector('.composer-surface'));
+    // ticket 1949, 1953: one slot above the message box holds the line, only while a helper's request is not on screen.
+    expect(form().contains(line)).toBe(false);
+    expect(line.compareDocumentPosition(form()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(line.className).toContain('w-full');
     expect(line.className).not.toMatch(/\bmx-|w-screen/);
-    expect(strip().className).toContain('mx-5');
-    await user.click(within(line).getByRole('button', { name: 'Open the Work list' }));
+    await user.click(within(line).getByRole('button', { name: STEP_ROWS.status.openLabel }));
     expect(store.getState().rightPanel).toMatchObject({ open: true, tab: 'info' });
     await user.click(within(form()).getByRole('button', { name: COMPOSER.plusMenu }));
     await user.click(await screen.findByRole('menuitem', { name: CHAT_SURFACE.hand }));
@@ -89,7 +87,7 @@ describe('the chat surface', () => {
     });
     await waitFor(() => expect(client.calls.some((c) => c.method === 'orchestration.board')).toBe(true));
     expect(screen.queryByTestId('status-line')).toBeNull();
-    expect(strip().nextElementSibling).toBe(document.querySelector('.composer-surface'));
+    expect(screen.queryByRole('group', { name: COMPOSER.strip.label })).toBeNull(); // ticket 1944
   });
 
   it('the first time Run without asking is chosen, the confirm stays in the menu and is remembered once', async () => {

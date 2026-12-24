@@ -12,6 +12,9 @@ export function useHeldSend<A>(att: ReturnType<typeof useAttachments>, key: stri
   const busy = held !== null && att.busy(held.key);
   const sendRef = useRef(send);
   sendRef.current = send;
+  // `att` is a new object on every render: kept in a ref, or any redraw of the box would start the wait over and it would never end.
+  const attRef = useRef(att);
+  attRef.current = att;
   useEffect(() => {
     if (!held) return undefined;
     if (held.key !== key) { setHeld(null); return undefined; }
@@ -22,9 +25,9 @@ export function useHeldSend<A>(att: ReturnType<typeof useAttachments>, key: stri
     }
     setHeld(null);
     // Not sent after a long wait, or when one of the files could not be attached (its toast says why).
-    if (!held.stuck && held.refusals === att.refusals(key)) sendRef.current(held.args);
+    if (!held.stuck && held.refusals === attRef.current.refusals(key)) sendRef.current(held.args);
     return undefined;
-  }, [held, key, busy, att]);
+  }, [held, key, busy]);
   const shown = held && held.key === key && busy ? held : null;
   return {
     /** True when the send is held: the caller stops there. */
