@@ -59,7 +59,6 @@ describe('IDX-1558: Restart to Update asks in the app, at once', () => {
     expect(screen.queryByRole('button', { name: UPDATE_READY.whenFinish })).toBeNull();
     expect(screen.getByRole('heading', { name: S.title(PRODUCT_NAME) })).toBeTruthy();
     expect(screen.getByRole('button', { name: S.restartNow }).className).not.toMatch(/danger/);
-    expect(screen.getByTestId('restart-sheet-after')).toHaveTextContent(S.afterOn);
     expect(screen.getByRole('button', { name: S.restartNow })).toBeTruthy();
     expect(document.activeElement).toBe(screen.getByTestId('restart-sheet-cancel'));
     await userEvent.keyboard('{Escape}');
@@ -79,8 +78,7 @@ describe('IDX-1558: Restart to Update asks in the app, at once', () => {
     renderWithIdx(<><UpdatePill /><RestartSheet /></>, { client: host });
     await userEvent.click(await screen.findByRole('button', { name: 'Restart' }));
     const keeps = await screen.findByTestId('restart-sheet-keeps');
-    expect(keeps).toHaveTextContent(QUIT_GUARD.keepsRunningHeader);
-    expect(keeps).toHaveTextContent('npm run dev (Alpha)');
+    expect(keeps).toHaveTextContent(QUIT_GUARD.keepsRunning(1));
   });
 
   it('Update now installs, and tells main the window already asked (no native box)', async () => {

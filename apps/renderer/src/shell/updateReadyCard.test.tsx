@@ -145,10 +145,13 @@ describe('IDX-1597: the confirm after Restart now', () => {
     await open({ sessions: { a: list[0], b: list[1] }, messages: { a: [msg('m', 'a', [task('t1'), task('t2')])] }, live: { a: true } }, list);
     const sheet = await screen.findByTestId('restart-sheet-chats');
     expect(screen.getByRole('heading', { name: `Restart ${PRODUCT_NAME} now?` })).toBeTruthy();
-    expect(within(sheet).getByText('Chat a').parentElement).toHaveTextContent('mid-step: will be cut and resumed');
-    expect(within(sheet).getByText('Chat b').parentElement).toHaveTextContent('waiting on you: nothing lost');
+    expect(within(sheet).getByText('Chat a').parentElement).toHaveTextContent('Continues by itself after');
+    expect(within(sheet).getByText('Chat b').parentElement).toHaveTextContent('Still waits for you after');
     expect(screen.getByTestId('restart-sheet-jobs')).toHaveTextContent('2 background jobs will stop');
-    expect(screen.getByTestId('restart-sheet-after')).toHaveTextContent(UPDATE_RESTART_SHEET.afterOn);
+    expect(screen.queryByTestId('restart-sheet-after')).toBeNull(); // the rows say it
+    // ticket 1911: the card is the question: one pair of buttons, nothing opened over it.
+    expect(screen.getAllByRole('button', { name: UPDATE_RESTART_SHEET.restartNow })).toHaveLength(1);
+    expect(screen.queryByRole('dialog')).toBeNull();
     const now = screen.getByTestId('restart-sheet-now');
     expect(now).toHaveTextContent(UPDATE_RESTART_SHEET.restartNow);
     expect(now.className).not.toMatch(/danger/);
@@ -166,8 +169,8 @@ describe('IDX-1597: the confirm after Restart now', () => {
     await open({ sessions: { a: sess('a', 'working') } }, [sess('a', 'working')], { autoContinueInterrupted: false });
     const sheet = await screen.findByTestId('restart-sheet-chats');
     expect(screen.getByTestId('restart-sheet-after')).toHaveTextContent(UPDATE_RESTART_SHEET.afterOff);
-    expect(within(sheet).getByText('Chat a').parentElement).toHaveTextContent('mid-step: will be cut');
-    expect(within(sheet).getByText('Chat a').parentElement).not.toHaveTextContent('resumed');
+    expect(within(sheet).getByText('Chat a').parentElement).toHaveTextContent('Stops mid-step');
+    expect(within(sheet).getByText('Chat a').parentElement).not.toHaveTextContent('Continues');
   });
 });
 
@@ -205,7 +208,7 @@ describe('IDX-1644: the card never says "Nothing is running" while a helper or b
     setup({ sessions: { a: sess('a', 'idle') } }, [sess('a', 'idle')], {}, runList([live('helper', 'h1'), live('job', 'j1')]));
     await user.click(await screen.findByTestId('update-ready-restart'));
     const sheet = await screen.findByTestId('restart-sheet-chats');
-    expect(within(sheet).getByText('Chat a').parentElement).toHaveTextContent('1 helper and 1 background job: will be cut');
+    expect(within(sheet).getByText('Chat a').parentElement).toHaveTextContent('1 helper and 1 background job stop');
   });
 
   it('the sheet check fails closed: a failed running list is "could not check", not an install', async () => {

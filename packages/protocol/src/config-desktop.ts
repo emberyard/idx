@@ -332,23 +332,21 @@ export const UPDATE_RESTART_SHEET = {
   checking: 'Checking chats\u2026',
   /** IDX-1597: one word for the act, everywhere: Restart. */
   title: (name: string): string => `Restart ${name} now?`,
-  lead: 'What stopping costs, chat by chat:',
   /** Titles listed in the sheet; the rest are counted. */
   maxListed: 5,
   /** What a restart does to one chat. A working chat is cut mid-step; it is resumed by itself only while "carry on after a restart" is on. */
-  stateWorking: (carryOn: boolean): string => (carryOn ? 'mid-step: will be cut and resumed' : 'mid-step: will be cut'),
-  stateWaiting: 'waiting on you: nothing lost',
+  stateWorking: (carryOn: boolean): string => (carryOn ? 'Continues by itself after' : 'Stops mid-step'),
+  stateWaiting: 'Still waits for you after',
   /** IDX-1885: a chat that only holds a scheduled job: it cannot fire until the chat's agent runs again. */
-  stateScheduled: 'scheduled job: will not run until this chat starts again',
+  stateScheduled: 'Its scheduled job will not run until this chat starts again',
   /** IDX-1644: an idle chat with helpers or background jobs still running: they are cut. */
   stateHelpers: (helpers: number, jobs: number): string => {
-    return `${helpersJobsWords(helpers, jobs)}: will be cut`;
+    return `${helpersJobsWords(helpers, jobs)} ${helpers + jobs === 1 ? 'stops' : 'stop'}`;
   },
   more: (n: number) => `and ${n} more`,
   /** Only background jobs the app knows will stop (the CLI's own tracked jobs end with it); nothing is said about jobs it does not know. */
   jobsStop: (n: number): string => (n === 1 ? '1 background job will stop' : `${n} background jobs will stop`),
-  /** One sentence about what happens after. */
-  afterOn: 'Chats continue by themselves after the restart.',
+  /** Only when a chat is cut mid-step and does not go on by itself (the row says it otherwise). */
   afterOff: 'After the restart, press Continue on each chat.',
   restartNow: 'Restart now',
   restartAnyway: 'Restart anyway',
@@ -421,9 +419,8 @@ export const QUIT_GUARD = {
   maxListed: 5,
   message: (n: number) => (n === 1 ? 'A chat is working or waiting for you.' : `${n} chats are working or waiting for you.`),
   detail: 'Quitting stops them midway. IDX saves where each one was first and marks it "Interrupted by restart"; after reopening, press Continue on it (or turn on Settings > Chats > After a restart).',
-  /** IDX-1604: what a quit or restart does NOT stop: detached jobs and agents that run on their own, listed under the chats that will stop. */
-  keepsRunningHeader: 'These keep running (IDX does not stop them):',
-  keepsRunningMore: (n: number): string => `and ${n} more`,
+  /** IDX-1604: what a quit or restart does NOT stop: detached jobs and agents that run on their own, one line, never a list (ticket 1911): nothing happens to them. */
+  keepsRunning: (n: number): string => (n === 1 ? '1 other program your chats started keeps running.' : `${n} other programs your chats started keep running.`),
   /** IDX-422: how long quit / restart waits for the host to write the run-state snapshot. A slow host never blocks the quit. */
   snapshotTimeoutMs: 3_000,
   quitButton: 'Quit Anyway',
