@@ -29,7 +29,7 @@ describe('a rejected answer stays on the card', () => {
     expect(screen.getByTestId('answer-unsent').textContent).toContain(PHONE_WEB.copy.approval.unsentFor(PHONE_WORDS.buttons.allow));
     expect(screen.queryByTestId('allow')).toBeNull();
     expect(screen.queryByTestId('deny')).toBeNull();
-    expect(answerUnsent('perm1')).toBe('allow');
+    expect(answerUnsent('perm1')?.decision).toBe('allow');
     expect(window.localStorage.getItem(PHONE_WEB.unsentKey)).toContain('perm1');
     call.mockImplementationOnce(async () => ({}));
     fireEvent.click(screen.getByTestId('answer-retry'));

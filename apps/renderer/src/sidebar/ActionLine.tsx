@@ -169,7 +169,8 @@ function ChoiceLine({ permission }: { permission: Permission }) {
   const pick = (label: string) => {
     if (sent.current) return;
     sent.current = true;
-    void actions.answerPermission(permission.sessionId, permission.id, 'allow', { answers: { [q.question]: label }, via: 'sidebar' });
+    // Freed again when the call ends: after a failed send the buttons must work (a sent answer takes the line away).
+    void actions.answerPermission(permission.sessionId, permission.id, 'allow', { answers: { [q.question]: label }, via: 'sidebar' }).finally(() => { sent.current = false; });
   };
   return (
     <div data-action-line data-action-kind="question" className={LINE}>
@@ -234,11 +235,11 @@ export function ActionLine({ wait, nested, under = false }: { wait: WaitingChat;
   const level = under ? '[--ps:3rem]' : nested ? '[--ps:calc(var(--spacing-tree-indent)*2+2rem)]' : '[--ps:calc(var(--spacing-tree-indent)+2rem)]';
   let line: React.ReactNode;
   if (stopped && kind !== 'error') line = <OpenLine lead={C.asks} text={C.stopped} kind="stopped" open={open} />;
-  else if ((kind === 'tool' || kind === 'edit') && p) line = <ToolLine permission={p} edit={kind === 'edit'} wait={wait} />;
+  else if ((kind === 'tool' || kind === 'edit') && p) line = <ToolLine key={p.id} permission={p} edit={kind === 'edit'} wait={wait} />;
   else if (kind === 'question' && p) {
     const q = singleQuestion(p);
     const short = q !== null && q.options.length > 0 && q.options.length <= A.maxChoices && q.options.every((o) => o.label.length <= A.maxChoiceChars);
-    line = short ? <ChoiceLine permission={p} /> : <OpenLine lead={C.asks} text={oneLine(q?.question ?? '')} button={C.answer} kind="question-open" open={open} />;
+    line = short ? <ChoiceLine key={p.id} permission={p} /> : <OpenLine lead={C.asks} text={oneLine(q?.question ?? '')} button={C.answer} kind="question-open" open={open} />;
   } else if (kind === 'questions' && p) line = <OpenLine lead={C.asks} text={C.asksMany(parseQuestions(p.input).length)} button={C.answer} kind="questions" open={open} />;
   else if (kind === 'plan' && p) {
     const plan = typeof (p.input as { plan?: unknown } | null)?.plan === 'string' ? (p.input as { plan: string }).plan.split('\n').find((l) => l.trim() !== '') ?? '' : '';

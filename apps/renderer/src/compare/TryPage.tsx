@@ -106,7 +106,7 @@ function LaneColumn({ run, lane, number, session, messages, pending, busy, onKee
           {items.map((item) => item.kind === 'ask'
             ? <PromptBubble key={item.id} id={item.id} text={item.text} />
             : <div key={item.id} data-lane-answer className="min-w-0"><ReplyBody id={item.id} text={item.text} /></div>)}
-          {pending.map((permission) => <PermissionCard key={permission.id} permission={permission} active />)}
+          {pending.map((permission) => <PermissionCard key={permission.id} permission={permission} active={false} />)}
           {state.working && !answered && pending.length === 0 ? <StatusGlyph kind="working" label={STATUS_RULE.running.label} /> : null}
         </div>
       </div>

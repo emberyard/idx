@@ -76,7 +76,7 @@ describe('W-06 Deny on the Allowing undo row', () => {
     render(wrap(call, <PermissionCard p={tool} sessionId="s1" />));
     fireEvent.click(screen.getByTestId('allow'));
     fireEvent.click(within(await screen.findByTestId('pending-allows')).getByTestId(APPROVAL_TEST_IDS.deny));
-    await waitFor(() => expect(answerUnsent('perm9')).toBe('deny'));
+    await waitFor(() => expect(answerUnsent('perm9')?.decision).toBe('deny'));
   });
 });
 
