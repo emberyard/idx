@@ -15,7 +15,7 @@ import { EmptyState, Loader, Skeleton, TextButton } from '../kit';
 import { echoesStopError, INTERRUPT } from '@idx/protocol/config';
 import { failReason, s } from '../ui';
 import { Approval } from './Approval';
-import { ATTACH, heldCount, putBack, setHeldNotice } from './attach';
+import { ATTACH, heldCount, keepRemoved, putBack, setHeldNotice } from './attach';
 import { OutgoingRow, PausedCtx, QueuedRows, RunFailed, ThreadRow, useLater, type PausedActions } from './ChatRows';
 import { JumpNew } from './JumpNew';
 import { Verdict } from './Verdict';
@@ -480,8 +480,7 @@ export const ChatThread = memo(function ChatThread({ id, at, conn, load, online,
     const m = takeBack(clientId);
     if (m) putBack(id, m);
   }, [takeBack, id]);
-  // One that stands for a waiting message on the Mac ("Send now") leaves that one in line there: its words are not doubled into the box.
-  const onRemoveMine = useCallback((clientId: string) => { const m = takeBack(clientId); if (m && (!m.replaces || m.takenAt !== undefined)) putBack(id, m); }, [takeBack, id]);
+  const onRemoveMine = useCallback((clientId: string) => { const m = takeBack(clientId); if (m) keepRemoved(id, m); }, [takeBack, id]);
 
   // A message sent to a resting chat stands above the ones that wait; one sent while the agent works stands under them.
   const work = useRef({ on: working, at: 0 });

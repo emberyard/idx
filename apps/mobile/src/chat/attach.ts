@@ -206,6 +206,11 @@ export function putBack(chatId: string, m: { text: string; pictures?: ReadonlyAr
   if (m.pictures?.length) void addHeld(chatId, m.pictures.map((p) => ({ uri: p.uri, width: 0, height: 0 })));
 }
 
+/** Remove and Discard. One that stands for a waiting message on the Mac ("Send now") leaves that one in line there, so its words are not doubled. */
+export function keepRemoved(chatId: string, m: { text: string; pictures: ReadonlyArray<{ uri: string }>; replaces?: unknown; takenAt?: number | undefined }): void {
+  if (!m.replaces || m.takenAt !== undefined) putBack(chatId, m);
+}
+
 /**
  * IDX-1528: pictures on a message being written (`key` = the chat's id, or New chat's draft key). The message goes to the app's sender with the
  * pictures' addresses, which copies them and puts them on the Mac.

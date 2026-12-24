@@ -19,7 +19,7 @@ import { openAnswer } from '../answer';
 import { warmChat } from '../chatLoad';
 import { pairAgain } from '../cache';
 import { cardTitle, tierOf } from '../chat/Approval';
-import { putBack } from '../chat/attach';
+import { keepRemoved } from '../chat/attach';
 import { removeOutgoing, retryOutgoing, sendQueue, useWaitsForMac } from '../sender';
 import { allowSentHaptic, denyHaptic, holdStartHaptic } from '../haptic';
 import { asked, attentionMark, laterFromInbox, loadHome, tidyFromInbox } from '../net';
@@ -259,7 +259,7 @@ const NeedRow = memo(function NeedRow({ id, kind, since, summary, why, place, on
     <Button key={testID} {...(o.primary ? { variant: 'primary' as const } : {})} label={label} disabled={o.off ?? false} onPress={run} testID={testID} style={st.action} accessibilityLabel={o.spoken ?? `${label}: ${title}`} />
   );
   const steps = why === 'send' && unsent ? [
-    act1(`row-discard-${id}`, STALL.discard, () => { const m = removeOutgoing(unsent.clientId); if (m) putBack(id, m); }),
+    act1(`row-discard-${id}`, STALL.discard, () => { const m = removeOutgoing(unsent.clientId); if (m) keepRemoved(id, m); }),
     act1(`row-open-${id}`, STALL.edit, open),
     // The same message under the same id: the Mac answers a repeat with the one it has.
     act1(`row-send-${id}`, STALL.send, () => retryOutgoing(unsent.clientId), { primary: true }),
