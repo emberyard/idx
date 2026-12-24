@@ -54,6 +54,7 @@ import { AttachmentStrip } from './AttachmentStrip';
 import { useComposerResize } from './ComposerResize';
 import { COMPOSER_MENU_ID, ComposerMenu } from './ComposerMenu';
 import { ComposerPlus } from './ComposerPlus';
+import { DraftLimit } from '../accounts/LimitReached';
 import { ContextStrip } from './ContextStrip';
 
 import { ModePicker } from './Pickers';
@@ -1085,6 +1086,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
       <HighRiskArrivalsMemo sessionId={sessionId} />
       {blocker ? <SlotItem rank="blocker" order={blocker.order} line={blocker.line}>{blocker.node}</SlotItem> : null}
       <SpendBannerMemo profileId={accountId} sessionId={sessionId} />
+      {sessionId ? null : <DraftLimit />}
       {choice !== null && pending ? <SendChoice question={questions !== null} canAnswer={canAnswer} mode={choice} enterSkips={enterSkips} onPick={pick} /> : null}
       <span aria-live="polite" className="sr-only">{modeNote}</span>
       {sessionId ? null : <SwitchNote />}

@@ -1,10 +1,11 @@
-import { CLI_MARK, LIMIT_CARD, LIMIT_CONTINUE_COPY, LIMIT_REACHED } from '#config';
+import { CLI_MARK, LIMIT_CARD, LIMIT_CONTINUE_COPY, LIMIT_REACHED, MODEL_SWITCHER, USAGE_STRIP } from '#config';
 import { ArrowRightLeft, ExternalLink } from 'lucide-react';
 import { useState } from 'react';
 import { CALM_SCREEN } from '@idx/protocol/config-calm-screen';
 import { SlotItem } from '../chat/slot/Slot';
 import { preload } from '../host/preload';
-import { useClient, useIdxStore } from '../store/context';
+import { useActions, useClient, useIdxStore } from '../store/context';
+import { useNow } from '../lib/useNow';
 import { cn } from '../lib/cn';
 import { useReadingWidth } from '../lib/readingWidth';
 import { openLink } from '../links/openLink';
@@ -171,6 +172,40 @@ function LimitReachedCard({ sessionId, dismissed, setDismissed }: { sessionId: s
         </span>
       </Notice>
     </div>
+    </SlotItem>
+  );
+}
+
+/**
+ * ticket 1953: New chat on a used-up account says so before anything is sent: one line in the slot, with the other account of the same agent
+ * that has room. The person presses it; the draft never moves by itself.
+ */
+export function DraftLimit() {
+  const actions = useActions();
+  const profiles = useIdx((s) => s.profiles);
+  const draftProfileId = useIdx((s) => s.draft.profileId);
+  const usage = useAccountMeta((s) => s.usage);
+  const status = useAccountMeta((s) => s.status);
+  const sessions = useIdx((s) => s.sessions);
+  const messages = useIdx((s) => limitMessages(s.messages));
+  const width = useReadingWidth();
+  const now = useNow(USAGE_STRIP.tickMs);
+  const current = profiles.find((p) => p.id === draftProfileId);
+  if (!current) return null;
+  const same = profiles.filter((p) => kindInfo(p).agent === kindInfo(current).agent && p.off !== true);
+  const reaches = accountReaches(same, usage, chatsForReach(sessions, messages), now, null);
+  const accounts = same.map((p) => switchAccount(p, usage[p.id], now, (at) => whenText(at, now), reaches[p.id], status[p.id]));
+  const mine = accounts.find((a) => a.id === current.id);
+  if (!mine || mine.limit.tone !== 'limited') return null;
+  const roomy = roomyAccount(accounts, mine);
+  const resetsAt = reaches[current.id]?.resetsAt;
+  const line = `${current.label}: ${MODEL_SWITCHER.copy.limit.limited(resetsAt !== undefined ? whenText(resetsAt, now) : null)}`;
+  return (
+    <SlotItem rank="blocker" order={4} line={CALM_SCREEN.slot.limit}>
+      <div data-testid="draft-limit" role="status" className={cn('mx-auto flex w-full min-w-0 items-center gap-2 px-gutter pb-2 type-meta text-muted-foreground', width)}>
+        <span className="min-w-0 flex-1 truncate">{line}</span>
+        {roomy ? <Button size="sm" variant="secondary" data-testid="draft-limit-use" onClick={() => actions.setDraftProfile(roomy.id)}>{CALM_SCREEN.slot.useAccount(roomy.short ?? roomy.label)}</Button> : null}
+      </div>
     </SlotItem>
   );
 }
