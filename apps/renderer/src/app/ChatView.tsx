@@ -26,6 +26,8 @@ import { useSessionActions } from '../store/sessionActions';
 import { Transcript } from '../chat/Transcript';
 import { OutgoingRows } from '../chat/OutgoingRows';
 import { Composer } from '../composer/Composer';
+import { askAside } from '../aside/ask';
+import { useAside } from '../aside/store';
 import { cn } from '../lib/cn';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { HomeHero } from '../home/HomeHero';
@@ -66,6 +68,8 @@ import { MasterWorkerAsks } from '../master/MasterWorkerAsks';
 import { useMasterHere } from '../master/useMaster';
 import { mayMoveFocus } from '../ui/focusPolicy';
 
+/** ticket 1887: loaded on the first side question. */
+const AsideCard = lazy(() => import('../aside/AsideCard'));
 /** Loaded with the first chat that shows text: nothing to quote before that, and the first window's script has a size budget. */
 const QuoteSelection = lazy(() => import('../chat/QuoteSelection').then((m) => ({ default: m.QuoteSelection })));
 
@@ -115,6 +119,7 @@ export function ChatView() {
   const sa = useSessionActions();
   // Session keys from the shortcut table (⌘⇧D/C/M/L); rename (⌘⇧E) is bound by the session header.
   useShortcuts({
+    'chat.sideQuestion': () => { askAside(client, store.getState(), sessionId ?? null); },
     'session.fork': () => { if (sessionId) void sa.forkSession(sessionId); },
     'session.archive': () => { if (sessionId) void sa.archiveSession(sessionId); },
     'answer.copy': () => {
@@ -171,6 +176,7 @@ export function ChatView() {
   });
   // Polish A: docking moves the composer with a transform (no layout shift), not an animated flex-grow (<DockFlip> below).
   const composerSlot = useRef<HTMLDivElement>(null);
+  const asideOpen = useAside((s) => sessionId !== null && sessionId !== undefined && s.chats[sessionId] !== undefined);
   // ticket 7: the chat is popped out into its own window: it lives there (composer, approvals), not here.
   const popped = useIdx((s) => (projectId ? poppedSession(s, projectId, sessionId) : null));
   // ticket 115: a chat shown as its terminal: the real `claude` CLI takes the transcript's and composer's place.
@@ -279,6 +285,7 @@ export function ChatView() {
         <p data-master-notice role="note" className="px-gutter pb-1 text-xs text-muted-foreground">{MASTER_CHAT.master.copy.notEnforced((AGENT_CHOICE_LABEL as Readonly<Record<string, string>>)[masterHere.kind] ?? masterHere.kind, masterHere.all ? MASTER_CHAT.appMaster.title : undefined)}</p>
       ) : null}
       <div ref={composerSlot} style={factsPad} data-testid="composer-slot" className={cn(!centred && 'mt-auto shrink-0', !centred && sessionId && 'pt-6')}>
+        {asideOpen && sessionId ? <Suspense fallback={null}><AsideCard key={`aside-${sessionId}`} sessionId={sessionId} /></Suspense> : null}
         {termDraft ? <TerminalDraftStart /> : agyDraft ? <AntigravityStart /> : <Composer />}
       </div>
       {/* R2-16: the one-time "Start new chats in Run without asking?" offer is gone from this screen; the choice lives in Settings ▸ Trust ▸ New chats start in. */}
