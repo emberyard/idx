@@ -413,13 +413,14 @@ export const BETA_SECTION = 'Beta features';
  * One per page, after the last section: "Advanced · n settings", closed by default and opened by a search result. It holds titled sections with the same
  * card and row anatomy, so its children are `Section`s.
  */
-export function AdvancedFold({ count, children }: { count: number; children: ReactNode }) {
+export function AdvancedFold({ count, sections = [], children }: { count: number; /** Sections behind the fold that a link may name. */ sections?: readonly string[]; children: ReactNode }) {
   const [open, setOpen] = useState(false);
   const page = useContext(PageContext);
   const filter = useContext(SettingsFilterContext);
   const wanted = useFoldWanted(page ?? '');
   const betaWanted = useSectionWanted(BETA_SECTION);
-  useEffect(() => { if (wanted || betaWanted) setOpen(true); }, [wanted, betaWanted]);
+  const sectionWanted = useSettingReveal((s) => s.target?.section !== undefined && sections.includes(s.target.section));
+  useEffect(() => { if (wanted || betaWanted || sectionWanted) setOpen(true); }, [wanted, betaWanted, sectionWanted]);
   const id = useId();
   if (filter && page) {
     const names = [...new Set(settingsOf(page).filter((row) => row.home.advanced).map((row) => row.home.section))];

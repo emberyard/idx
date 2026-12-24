@@ -20,6 +20,8 @@ export const CALM_SCREEN = {
     gap: 12,
     /** Helpers and jobs listed before "N more". */
     maxRows: 4,
+    /** The longest the rows that read the whole chat wait for a quiet moment after the chat opens. */
+    settleMs: 500,
     /** ticket 1903: sentences of the last answer that say something was not done, before "N more". */
     maxNotDone: 2,
     /** ticket 1899: reports and pictures the chat made, listed before "N more". */

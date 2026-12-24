@@ -1,5 +1,5 @@
 import { limitBar, limitFigureText, limitReached, limitUsed } from '@idx/protocol/limit-view';
-import { ACCOUNTS, ANTIGRAVITY, CLI_MARK, UNITS, type AccountKindId, type AgentChoice } from '#config';
+import { ACCOUNTS, ANTIGRAVITY, CLI_MARK, type AccountKindId, type AgentChoice } from '#config';
 import { brandIconForAccountKind, type BrandIconId } from '@idx/protocol/brand-icons';
 import { BrandIcon } from '../ui/BrandIcon';
 import { DollarSign } from 'lucide-react';
@@ -125,8 +125,6 @@ export function clockText(at: number, now = Date.now()): string {
   const time = d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
   return new Date(now).toDateString() === d.toDateString() ? time : `${d.toLocaleDateString(undefined, { weekday: 'short' })} ${time}`;
 }
-/** "in 0.3 s" style duration for a check. */
-const tookText = (ms: number): string => `${(ms / UNITS.secondMs).toFixed(ms < UNITS.secondMs ? 1 : 0)} s`;
 export function StatusLine({ status, pending = false, omit, compact = false, hideDetail = false, agent }: { status: AccountStatus | null | undefined; pending?: boolean; omit?: string; compact?: boolean; hideDetail?: boolean; agent?: AgentChoice }) {
   // ticket 274: a check in progress always says so, even when an older answer is on screen.
   if (pending) return <span role="status" data-testid="account-checking" className="text-xs text-muted-foreground">Checking…{status ? ` (last: ${stateLabel(status, agent).toLowerCase()}, ${clockText(status.checkedAt)})` : ''}</span>;
@@ -134,7 +132,7 @@ export function StatusLine({ status, pending = false, omit, compact = false, hid
   const usageUnknown = status.detail === ANTIGRAVITY.copy.unknownCheck;
   const label = usageUnknown ? ANTIGRAVITY.copy.unknownCheck : stateLabel(status, agent);
   const detail = usageUnknown || hideDetail ? '' : detailWithout(status.detail, omit);
-  const when = `checked ${clockText(status.checkedAt)}${status.elapsedMs !== undefined ? ` in ${tookText(status.elapsedMs)}` : ''}`;
+  const when = `checked ${clockText(status.checkedAt)}`;
   return (
     <span data-account-state={status.state} data-account-problem={status.problem} className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
       <span aria-hidden className={cn('size-1.5 shrink-0 rounded-full', status.problem ? 'bg-muted-foreground' : STATE_TONE[status.state])} />

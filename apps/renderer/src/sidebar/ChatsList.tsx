@@ -13,7 +13,7 @@ import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { loadAllSessions } from '../store/hydrate';
 import { isTryLane, useTryHideRev } from '../compare/tryHide';
 import { type ChatRow, chatTitle, isProjectBusy, isSandbox, sidebarChats } from '../store/selectors';
-import { Clock, Ellipsis, FolderInput, List, ListStart, MessageSquare, Plus } from 'lucide-react';
+import { Clock, Ellipsis, FolderInput, List, ListStart, MessageSquare } from 'lucide-react';
 import { useLimitTip } from '../accounts/limit';
 import { Fold, Row } from '../ui';
 import { InlineEdit } from '../ui/InlineEdit';
@@ -271,12 +271,7 @@ export function ChatsList({ labelled = false, fill = false, section = false }: {
     if (rows.length === 0 && total === 0) return null;
     return (
       <SectionFold id="chats" icon={<MessageSquare />} label={SIDEBAR_COLUMN.chats} count={allCount > 0 ? allCount : rows.length} needs={waiting} open={open} onOpenChange={sectionOpen.set} testId="recents-head"
-        // ticket 1757: the same two hover actions as the Projects shelf: + (a new chat with no project) in R2, the ⋯ menu (All chats page, the chat sort) in R1.
-        add={(
-          <Tooltip label={SIDEBAR_COLUMN.copy.newLoose} keys={keysFor('chat.new')}>
-            <IconButton label={SIDEBAR_COLUMN.copy.newLoose} size="xs" variant="quiet" data-testid="chats-head-new" onClick={() => void actions.newChat()}><Plus /></IconButton>
-          </Tooltip>
-        )}
+        // ticket 1757: the ⋯ menu (All chats page, the chat sort) in R1. ticket 1899: no New chat here, the row at the top of the sidebar starts the same chat.
         menu={(m) => <ChatsMenu open={m.open} onOpenChange={m.setOpen} hint={idleCount > 0 ? `${SIDEBAR_COLUMN.copy.allHint} \u00b7 ${CHAT_LIST.copy.idleCount(idleCount)}` : SIDEBAR_COLUMN.copy.allHint} />}>
         <div className="relative">
           <IndentGuide shelf />

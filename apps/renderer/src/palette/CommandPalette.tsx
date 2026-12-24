@@ -19,7 +19,6 @@ import { buildTimeline } from '../chat/timeline';
 import { openYantraPicker, useYantraFound } from '../yantra-import/YantraPicker';
 import { APP_MEMORY, keysFor, GUIDE, PROJECT_CLOSE, LAYOUT, LIST_CAPS, RENDERER, SEARCH, type ShortcutId, shortcutInfo, TERMINAL, TERMINAL_CHATS, TERMINAL_COPY, YANTRA_IMPORT, TIME_LEDGER, SIMPLER, USAGE_PAGE, LESSONS } from '#config';
 import { isGuideOn, labs, setLab, useLab } from '../store/labs';
-import { CAPABILITIES_PAGE } from '@idx/protocol/config-default-on';
 import { TRY_N_WAYS } from '@idx/protocol/config-try-n-ways';
 import { RUN_WATCH } from '@idx/protocol/config-run-watch';
 import { SCHEDULES } from '@idx/protocol/config-schedules';
@@ -55,7 +54,7 @@ import { type KeyboardEvent, type ReactNode, useEffect, useMemo, useRef, useStat
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { copyTerminalOutput, saveTerminalOutput, useOptionalTerminalRegistry } from '../terminal';
 import { useTryHideRev } from '../compare/tryHide';
-import { activityAt, isListedSession, isProjectBusy, isQuickChat, isSandbox, isUnread, poppedSession, popOutSpecOf, projectLabel, SANDBOX_LABEL, SANDBOX_PLACE, selectActiveSessionId, sessionLabel } from '../store/selectors';
+import { activityAt, focusedProjectId, isListedSession, isProjectBusy, isQuickChat, isSandbox, isUnread, poppedSession, popOutSpecOf, projectLabel, SANDBOX_LABEL, SANDBOX_PLACE, selectActiveSessionId, sessionLabel } from '../store/selectors';
 import { placeNoun, placeTargets, projectPaletteRows } from '../shell/placeMenu';
 import { PlaceIcon } from '../shell/PlaceIcon';
 import { useTheme } from '../theme/theme';
@@ -70,7 +69,9 @@ import { shortPath } from '../browse/Browser';
 import { type ArchiveEntry, matchesArchive, reasonText } from '../archive/entries';
 import { type ArchiveData, loadArchive, useArchiveOps } from '../archive/useArchive';
 import { CliMark } from '../ui/CliMark';
+import { REMOTE_HOST } from '@idx/protocol/config-remote-host';
 import { TILES } from '@idx/protocol/config-tiles';
+import { useHostUi } from '../host/hostSession';
 import { runTileCommand } from '../store/tiles';
 
 const LIST_ID = 'palette-list';
@@ -291,13 +292,14 @@ export function CommandPalette() {
       // ticket 529: pop out / dock back, rename, fork, pin, retry, rewind, stop, archive, show terminal and the copy actions: one builder (chat/chatActions.ts).
       ...chatItems,
       sc('settings.open', 'Open settings', () => actions.openSettings()),
-      cmd('capabilities', CAPABILITIES_PAGE.palette, () => actions.openSettings('capabilities')),
       // ticket 1165: Activity (limits, cost, scheduled work, time) and Past chats are places; "Usage", "Time ledger" and "Archive" below open them too.
       sc('activity.go', 'Activity', () => actions.openActivity()),
       cmd('memory', APP_MEMORY.copy.pageTitle, () => actions.openMemory()),
+      cmd('hosts', REMOTE_HOST.copy.palette, () => useHostUi.getState().setOpen(true)),
+      ...(st.windowProjectIds.length > 1 || st.view === 'tiles' ? [cmd('tiles', st.view === 'tiles' ? TILES.copy.toggleBack : TILES.copy.toggle, () => { const own = focusedProjectId(st); if (st.view === 'tiles') { if (own) void actions.openProject(own); else store.setState({ view: 'chat' }); } else store.setState({ view: 'tiles' }); })] : []),
       cmd('running-on-mac', RUN_WATCH.view.copy.command, () => actions.openRunning()),
       cmd('scheduled', SCHEDULES.copy.palette, () => actions.openScheduled()),
-      { ...cmd('past-chats', RECALL.page.title, () => actions.openProjects('past')), hint: RECALL.page.paletteHint, match: RECALL.page.paletteMatch }, // ticket 1405
+      { ...cmd('past-chats', RECALL.page.title, () => actions.openAllChats(null, 'outside')), hint: RECALL.page.paletteHint, match: RECALL.page.paletteMatch }, // ticket 1405
       // ticket 522: the lessons ledger (Labs ▸ Lessons), on demand only.
       ...(labs.allows(LESSONS.labId, { projectId: st.activeProjectId }) ? [{ ...cmd('lessons', LESSONS.copy.palette, openLessons), hint: LESSONS.copy.paletteHint }] : []),
       // ticket 732: the time ledger's view.
@@ -305,8 +307,6 @@ export function CommandPalette() {
       // ticket 1877: the one-click way back to the old screen, while it is offered.
       ...(wayBackOpen(isCalmScreen(), usePrefs.getState().calmSeenAt, Date.now()) ? [cmd('calm-screen.off', CALM_SCREEN.wayBack.palette, () => void backToOldScreen())] : []),
       ...(isWorkColumn() ? [cmd('work-column.off', WORK_COLUMN.copy.old, () => void setLab({ id: WORK_COLUMN.labId, state: 'off' }))] : []),
-      // ticket 747: the Usage page (Labs `usage.page`).
-      ...(labs.allows(USAGE_PAGE.labId) ? [cmd('usage-page', USAGE_PAGE.copy.paletteCommand, () => actions.openActivity())] : []),
 
       // ticket 167: every key-only action has a click path: the guide, reopen-closed and find-in-transcript were menu/key only.
       sc('shortcuts.guide', 'Keyboard shortcuts', () => openShortcutsGuide(focusGroupNow(store.getState()))),

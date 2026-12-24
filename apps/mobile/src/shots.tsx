@@ -24,6 +24,7 @@ import { Gallery } from './screens/Gallery';
 import { putPr, usePrs } from './ship';
 import { setChat, useApp, type AppState } from './store';
 import { pickers } from './chat/attach';
+import { ANSWER_SCENES } from './shots-answer';
 import { SHOT_PICTURE, SHOT_PICTURE_URI } from './shotsPicture';
 import { WORK_SCENES } from './shots-work';
 import { useTheme } from './theme';
@@ -442,6 +443,7 @@ export const SCENES: Record<string, SceneDef> = {
   'pair-find-looking': { data: () => EMPTY, find: 'none', screen: () => <PairScreen /> },
   gallery: { data: base, screen: () => <Gallery /> },
   update: { data: base, screen: () => <UpdateNeededScreen kind="macOld" hostVersion="0.1.40" minVersion={featureSince('pair.native')} origin="http://shot.local" onTryAgain={() => undefined} /> },
+  ...ANSWER_SCENES,
   ...WORK_SCENES,
 };
 

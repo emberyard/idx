@@ -207,8 +207,8 @@ const NeedRow = memo(function NeedRow({ id, kind, since, summary, why, place, on
   const command = !error && p && !question && risk !== 'plan' ? requestDetail(p.input) ?? p.description ?? null : null;
   const step = error ? null : rowAllow(p, command === null ? undefined : measured?.text === command ? measured.lines : null);
   const allow = step === 'undo' || step === 'send';
-  // Nothing to answer (a message that did not leave, a chat cut off by a restart): the chat itself says what to do.
-  const answers = error || p !== undefined || kind === 'permission' || kind === 'question';
+  // A message that did not leave has nothing to answer: the chat itself says what to do.
+  const answers = why !== 'send';
   const open = () => { if (answers) openAnswer(id); else openChat(id); };
   const reading = online && !p && kind === 'permission';
   /** A plain tool request may be denied from the list; a question or a plan is answered on its sheet. */

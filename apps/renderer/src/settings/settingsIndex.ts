@@ -138,7 +138,7 @@ function placeEntries(): SettingEntry[] {
     P('activity', 'Activity', 'usage limits quota plan cost spend tokens scheduled', { view: 'activity' }, 'Activity'),
     P('activity-time', 'Time', 'time ledger where did my time go worklog hours week focus', { view: 'activity', region: 'time' }, 'Activity'),
     P('archived', 'Archived', 'archive archived restore delete projects chats sandboxes', { view: 'projects', tab: 'archived' }, 'Projects › Archived'),
-    P('past', 'Past chats', 'archive past chats found folders other clis history resume', { view: 'projects', tab: 'past' }, 'Projects › Past chats'),
+    P('past', 'Past chats', 'archive past chats found folders other clis history resume', { view: 'chats', filter: 'outside' }, 'All chats › Outside'),
     // ticket 1268: the voice card (desktop dictation and phone voice notes) has no home key of its own: found by its section on both pages.
     { id: 'section:dictation', page: 'general', title: DICTATION.copy.settings.title, section: DICTATION.copy.settings.name, words: DICTATION.copy.searchWords, sometimes: true },
     { id: 'section:voice-notes', page: 'phone', title: VOICE_NOTES.copy.settings.title, section: 'Voice notes', words: DICTATION.copy.searchWords, sometimes: true },

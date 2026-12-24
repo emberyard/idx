@@ -111,9 +111,9 @@ export function CliBridge() {
               <KeySwitchRow key={g.id} k={g.setting} checked={g.on} onChange={(v) => { void flip(g, v); }} switchProps={{ 'data-cli-group': g.id }}
                 {...(dangerous(g) ? { legacyHelp: <><span className="font-medium text-foreground" data-cli-group-risk><TriangleAlert aria-hidden className="mr-1 inline size-icon-sm align-text-bottom" />{C.actsAsYou}</span> {homeHelp(g.setting)}</> } : {})} />
             ))}<p data-cli-master-note className="px-4 py-2 type-meta text-muted-foreground">{MASTER_CHAT.master.copy.toolboxNote}</p></div> : null}
-            <SettingRow label={C.command} help={C.commandHelp}
-              below={<Tooltip bare label={st.command}><code data-cli-bridge-command className="block truncate type-code">{st.command}</code></Tooltip>}>
-              <Button size="sm" variant="secondary" onClick={() => { void navigator.clipboard?.writeText(st.command).then(() => toast({ title: C.copied }), () => toast({ title: C.copyFailed, tone: 'error' })); }}>{C.copyCommand}</Button>
+            <SettingRow label={C.command} help={C.commandHelp}>
+              {/* ticket 1899: the command is copied, not read; the hover shows it. */}
+              <Tooltip label={st.command}><Button data-cli-bridge-command={st.command} size="sm" variant="secondary" onClick={() => { void navigator.clipboard?.writeText(st.command).then(() => toast({ title: C.copied }), () => toast({ title: C.copyFailed, tone: 'error' })); }}>{C.copyCommand}</Button></Tooltip>
             </SettingRow>
             <div className="border-b border-border/70 px-4 py-2 last:border-b-0">
               <FoldToggle open={toolsOpen} controls={toolsId} onToggle={() => setToolsOpen(!toolsOpen)}>{`${C.toolsTitle} (${st.tools.length})`}</FoldToggle>

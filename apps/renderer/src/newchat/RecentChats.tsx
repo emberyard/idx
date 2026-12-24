@@ -11,12 +11,16 @@ import { cn } from '../lib/cn';
 import { formatAge } from '../lib/format';
 import { useReadingWidth } from '../lib/readingWidth';
 import { useNow } from '../lib/useNow';
+import { nestedUnder } from '../sidebar/nest';
 import { RowAgentMark, RowMark, type RowMarkKind } from '../sidebar/marks';
 import { type NeedsYouEntry, useNeedsYouList } from '../store/attention';
+import { useShell } from '../shell/AppShell';
 import { useActions, useIdx, useIdxStore } from '../store/context';
 import { useNewChatText } from '../store/newChatText';
 import { placeOf, sessionLabel } from '../store/selectors';
 import { Button, TextLink } from '../ui';
+import { useSaidAbove } from '../work/columnOn';
+import { useReviewRows } from '../work/useReviewRows';
 
 /** The state of a Recent row, in the order the rows are listed: needs you, working, failed, finished. */
 type State = 'needs' | 'working' | 'failed' | 'done';
@@ -53,6 +57,11 @@ export function RecentChats() {
   const needsAll = useNeedsYouList();
   const fetched = usePendingRequests(needsAll);
   const done = useDoneToday();
+  // ticket 1899: with the sidebar open, what waits on you, works or is ready to review stands in it, a hand's width away: Recent is then the rest.
+  const { wide } = useShell();
+  const beside = useSaidAbove() && wide;
+  const docked = useIdx((s) => s.sidebarOpen) && beside;
+  const review = useReviewRows();
   const now = useNow(RENDERER.ageTickMs);
   const items = useMemo<Item[]>(() => {
     const listed = (x: NeedsYouEntry['session']): boolean => !x.archived && !pendingArchive[x.id] && projects[x.projectId] !== undefined && !projects[x.projectId]!.archived;
@@ -73,8 +82,12 @@ export function RecentChats() {
     });
     // Needs you first (the inbox's own order, most urgent first), then working, failed and finished, each newest first.
     const order = new Map(asked.map((x, i) => [x.id, i]));
-    return [...asked, ...rest].sort((a, b) => RANK[a.state] - RANK[b.state] || (a.state === 'needs' ? (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0) : b.at - a.at)).slice(0, PROJECTS_PAGE.recentMax);
-  }, [needsAll, fetched, sessions, projects, pendingArchive, done.results]);
+    const inSidebar = new Set<string>(docked ? review.map((r) => r.session.id) : []);
+    // A lead stands under Working while a worker of its runs.
+    if (docked) for (const x of rest) if (x.state === 'working') { const lead = nestedUnder(x.session, { sessions, pendingArchive }, { has: () => false }); if (lead) inSidebar.add(lead); }
+    const kept = docked ? rest.filter((x) => x.state !== 'working' && !inSidebar.has(x.id)) : [...asked, ...rest];
+    return kept.sort((a, b) => RANK[a.state] - RANK[b.state] || (a.state === 'needs' ? (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0) : b.at - a.at)).slice(0, PROJECTS_PAGE.recentMax);
+  }, [needsAll, fetched, sessions, projects, pendingArchive, done.results, docked, review]);
   const workingIds = useMemo(() => items.filter((i) => i.state === 'working').map((i) => i.id), [items]);
   useWorkingMessages(workingIds);
   if (typing || items.length === 0) return null;
