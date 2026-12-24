@@ -62,6 +62,7 @@ const connOf = (messages: readonly Message[], pending: readonly Permission[] = [
     if (method === 'session.diff') return diff;
     if (method === 'account.models') return { models: [{ value: 'opus', displayName: 'Opus 5.5' }], source: 'cli' };
     if (method === 'session.send') return { messageId: 'm1' };
+    if (method === 'voice.status') return { ready: true };
     return null;
   },
   on: () => () => undefined, onState: () => () => undefined, onCompat: () => () => undefined, onOnline: () => () => undefined,

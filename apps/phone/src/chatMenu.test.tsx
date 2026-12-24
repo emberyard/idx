@@ -1,7 +1,7 @@
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { PHONE_REMOTE } from '@idx/protocol/config';
+import { ALL_CHATS, PHONE_REMOTE } from '@idx/protocol/config';
 import type { Message, Project, Session } from '@idx/protocol/schemas';
 import { ConnContext } from './app';
 import type { Connection } from './connection';
@@ -86,14 +86,14 @@ describe('chat menu', () => {
     await userEvent.click(screen.getByTestId('chat-menu-copyAnswer'));
     expect(writeText).toHaveBeenCalledWith('Done. The hero is now 1200 x 1200.');
   });
-  it('Archive hides the chat (session.archive), says so, and the menu then offers Bring back, which calls unarchive', async () => {
+  it('Archive hides the chat (session.archive), says so, and the menu then offers Restore, which calls unarchive', async () => {
     open(conn());
     await userEvent.click(screen.getByTestId('chat-menu-open'));
     await userEvent.click(screen.getByTestId('chat-menu-archive'));
     await waitFor(() => expect(usePhone.getState().sessions.s1!.archived).toBe(true));
     expect(calls).toContainEqual(['session.archive', { id: 's1' }]);
     await userEvent.click(screen.getByTestId('chat-menu-open'));
-    expect(screen.getByTestId('chat-menu-archive')).toHaveTextContent('Bring back');
+    expect(screen.getByTestId('chat-menu-archive')).toHaveTextContent(ALL_CHATS.copy.restore);
     await userEvent.click(screen.getByTestId('chat-menu-archive'));
     await waitFor(() => expect(usePhone.getState().sessions.s1!.archived).toBe(false));
     expect(calls).toContainEqual(['session.unarchive', { id: 's1' }]);

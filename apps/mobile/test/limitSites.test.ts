@@ -33,7 +33,7 @@ describe('one limit view on the iPhone app (IDX-1529)', () => {
     const read = (rel: string): string => readFileSync(join(ROOT, rel), 'utf8');
     expect(read('chat/SettingsSheet.tsx')).toMatch(/chatLimitView\(/);
     expect(read('chat/SettingsSheet.tsx')).not.toMatch(/provider === session\?\.kind/);
-    expect(read('screens/InboxV2.tsx')).toMatch(/chatLimitGauge\(/);
-    expect(read('screens/InboxV2.tsx')).not.toMatch(/near\[r\.session\.kind\]/);
+    expect(read('screens/Work.tsx')).toMatch(/chatLimitGauge\(/);
+    expect(read('screens/Work.tsx')).not.toMatch(/near\[r\.session\.kind\]/);
   });
 });

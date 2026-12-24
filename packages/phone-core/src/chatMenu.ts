@@ -1,10 +1,10 @@
 import { CALM_SCREEN } from '@idx/protocol/config-calm-screen';
-import { CHAT_ACTIONS } from '@idx/protocol/config';
+import { ALL_CHATS, CHAT_ACTIONS } from '@idx/protocol/config';
 import type { ChatResult, Message, Session } from '@idx/protocol/schemas';
 
 /**
  * IDX-1592 (phone mocks area 3 and 5): the chat menu and the read-only Details sheet, as plain logic.
- * Names come from the Mac's one chat-actions table (`CHAT_ACTIONS`), so the phone never spells its own.
+ * Names come from the Mac's tables (`CHAT_ACTIONS`; `ALL_CHATS` for Restore), so the phone never spells its own.
  */
 export type ChatMenuId = 'pin' | 'rename' | 'copyAnswer' | 'archive' | 'stop';
 export interface ChatMenuItem { id: ChatMenuId; label: string; danger?: boolean; disabled?: string | undefined }
@@ -20,15 +20,15 @@ export interface ChatMenuFacts {
   noAnswerReason: string;
 }
 
-/** Order as in the approved mock: Pin, Rename, Copy last answer · Archive / Bring back · Stop. Stop only while the chat works. */
+/** Order as in the approved mock: Pin, Rename, Copy last answer · Archive / Restore · Stop. Stop only while the chat works. */
 export function chatMenuItems(f: ChatMenuFacts): ChatMenuItem[] {
   const old = f.macSupports ? undefined : f.macOldReason;
   const items: ChatMenuItem[] = [
     { id: 'pin', label: f.pinned ? CHAT_ACTIONS.unpin.label : CHAT_ACTIONS.pin.label, disabled: old },
     { id: 'rename', label: CHAT_ACTIONS.rename.label, disabled: old },
     { id: 'copyAnswer', label: CHAT_ACTIONS.copyAnswer.label, disabled: f.hasAnswer ? undefined : f.noAnswerReason },
-    // Archive is the Mac's own word for hiding a chat; its undo is Bring back (CHAT_ACTIONS.archive / bringBack).
-    { id: 'archive', label: f.archived ? CHAT_ACTIONS.bringBack.label : CHAT_ACTIONS.archive.label, disabled: f.archived ? old : undefined },
+    // Archive is the Mac's own word for hiding a chat; its undo is Restore, as in All chats. (`bringBack` is Show now: it wakes a chat put off for later.)
+    { id: 'archive', label: f.archived ? ALL_CHATS.copy.restore : CHAT_ACTIONS.archive.label, disabled: f.archived ? old : undefined },
   ];
   if (f.working && !f.archived) items.push({ id: 'stop', label: CHAT_ACTIONS.stop.label, danger: true });
   return items;

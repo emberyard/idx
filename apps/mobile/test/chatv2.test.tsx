@@ -7,6 +7,7 @@ import { PHONE_CHAT_LAB_ID, PHONE_CHAT_V2, PHONE_REMOTE } from '@idx/protocol/co
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import type { Message, Permission, Session } from '@idx/protocol/schemas';
 import { ChatV2 } from '../src/screens/ChatV2';
+import { dropMac, forgetSent, liveMac, macBack } from './liveMac';
 import { phoneOutbox } from './queue';
 import { useApp } from '../src/store';
 import { MOTION, PALETTES } from '../src/theme';
@@ -35,16 +36,19 @@ const setup = (pending: Permission[], labs: unknown, over: Partial<Session> = {}
     chats: { s: { messages: thread, pending, streaming: {}, loaded: true } }, safety: { trustByProject: {}, bypassConfirmed: {}, alwaysBypass: false, defaultMode: null } });
 };
 const on = [{ id: PHONE_CHAT_LAB_ID, state: 'on', projects: [] }];
-const view = async (conn: Connection) => render(<SafeAreaProvider initialMetrics={frame}><ChatV2 id="s" conn={conn} /></SafeAreaProvider>);
+const view = async (conn: Connection) => render(<SafeAreaProvider initialMetrics={frame}><ChatV2 id="s" conn={liveMac(conn)} /></SafeAreaProvider>);
 
 describe('Phone chat v2 (IDX-746 P6)', () => {
   // The first render loads the whole screen; on a busy CI box that can pass jest's 5 s default. Fake timers only where the hold needs them.
   jest.setTimeout(30_000);
-  afterEach(() => { cleanup(); jest.useRealTimers(); jest.restoreAllMocks(); useApp.setState({ conn: 'online', compat: null }); });
+  afterEach(() => { cleanup(); dropMac(); jest.useRealTimers(); jest.restoreAllMocks(); useApp.setState({ conn: 'online', compat: null }); });
 
   it('On: tool steps are cards; a tap opens a read-only diff or the output tail', async () => {
     setup([], on);
     await view(fakeConn().conn);
+    // The turn is over: the failed last step stands in the open, the rest are folded into one line (ticket 1904).
+    expect(screen.getAllByTestId('step')).toHaveLength(1);
+    await fireEvent.press(screen.getByTestId('tool-fold-toggle'));
     expect(screen.getAllByTestId('step')).toHaveLength(2);
     await fireEvent.press(screen.getByTestId('tool-e'));
     expect(screen.getAllByTestId('diff-add')).toHaveLength(2);
@@ -73,6 +77,8 @@ describe('Phone chat v2 (IDX-746 P6)', () => {
     expect(screen.getByTestId('tool-b')).toHaveTextContent(PHONE_CHAT_V2.copy.showDetails);
     await act(async () => { await fireEvent.press(screen.getByTestId('error-ask-fix')); });
     expect(calls.filter(([k]) => k === 'session.send').at(-1)).toEqual(['session.send', { id: 's', input: { text: PHONE_CHAT_V2.copy.askFixText, clientId: expect.any(String) } }]);
+    // His own new message stands there now instead of the failed line; once its row has arrived the line is back.
+    await act(async () => { forgetSent(); });
     await act(async () => { await fireEvent.press(screen.getByTestId('error-retry')); });
     expect(calls.filter(([k]) => k === 'session.send').at(-1)).toEqual(['session.send', { id: 's', input: { text: 'run the tests', clientId: expect.any(String) } }]);
     await fireEvent.press(screen.getByTestId('tool-b'));
@@ -108,20 +114,23 @@ describe('Phone chat v2 (IDX-746 P6)', () => {
       safety: { trustByProject: {}, bypassConfirmed: {}, alwaysBypass: false, defaultMode: null } });
     await view(fakeConn().conn);
     expect(screen.getByTestId('live-line')).toHaveTextContent(new RegExp(`^${PHONE_CHAT_V2.copy.runningMany(3)}`));
-    await fireEvent.press(screen.getByTestId('live-line-toggle'));
-    const list = screen.getByTestId('live-line-steps');
-    for (const f of ['a.ts', 'b.ts', 'c.ts']) expect(list).toHaveTextContent(new RegExp(`Reading ${f}`));
     expect(screen.queryByTestId('step')).toBeNull();
+    // A tap on the line above the box opens this turn's steps.
+    await fireEvent.press(screen.getByTestId('live-line'));
+    for (const id of ['r0', 'r1', 'r2']) expect(screen.getByTestId(`tool-${id}`)).toBeTruthy();
+    for (const f of ['a.ts', 'b.ts', 'c.ts']) expect(screen.getByTestId('live-steps')).toHaveTextContent(new RegExp(f.replace('.', '\\.')), { exact: false });
   });
 
-  it('a group of finished steps does not say Done while the turn still runs', async () => {
+  it('finished steps are not folded into a line that reads as done while the turn still runs', async () => {
     const cmds = ['a', 'b'].map((x, i) => ({ type: 'tool_use' as const, id: `c${i}`, name: 'Bash', input: { command: x } }));
     const done = ['c0', 'c1'].map((id) => ({ type: 'tool_result' as const, id, output: 'ok', isError: false }));
     useApp.setState({ conn: 'online', hosts: [], sessions: { s: session({ status: 'working' }) }, projects: [], attention: [], labs: on as never,
       chats: { s: { messages: [m('1', 'user', [{ type: 'text', text: 'go' }]), m('2', 'assistant', cmds), m('3', 'tool', done)], pending: [], streaming: {}, loaded: true } },
       safety: { trustByProject: {}, bypassConfirmed: {}, alwaysBypass: false, defaultMode: null } });
     await view(fakeConn().conn);
-    expect(screen.getByTestId('tool-fold-toggle')).toHaveAccessibleName('Ran 2 commands');
+    expect(screen.queryByTestId('tool-fold')).toBeNull();
+    expect(screen.queryByText(/Ran 2 commands|Done/)).toBeNull();
+    expect(screen.getByTestId('live-line')).toBeTruthy();
   });
 
   it('under a failed run the first button says "Send again" (it resends the message, it does not retry the step) and keeps room below', async () => {
@@ -301,23 +310,23 @@ describe('Phone chat v2 (IDX-746 P6)', () => {
     expect(screen.queryByTestId('sheet-continue')).toBeNull();
   });
 
-  it('offline Send says why and keeps the message to retry', async () => {
+  it('offline Send says why and keeps the message; it goes once the Mac is back', async () => {
     setup([], on);
     const { conn, calls } = fakeConn();
     useApp.setState({ conn: 'offline' });
     await view(conn);
-    // IDX-1113 look pass: Send is always in the pill, dimmed until there is text.
-    expect(screen.getByTestId('send').props.accessibilityState).toMatchObject({ disabled: true });
+    // With nothing typed the mic has the right edge (ticket 1899); Send appears with something to send.
     await act(async () => { fireEvent.changeText(screen.getByTestId('composer'), 'hello'); });
-    expect(screen.getByTestId('send').props.accessibilityLabel).toBe(PHONE_NATIVE.chat.offline);
+    expect(screen.getByTestId('send').props.accessibilityHint).toBe(PHONE_NATIVE.chat.offline);
     await act(async () => { await fireEvent.press(screen.getByTestId('send')); });
     expect(calls.filter(([k]) => k === 'session.send')).toHaveLength(0);
-    useApp.setState({ conn: 'online' });
+    expect(screen.getByTestId('outgoing')).toHaveTextContent(/hello/);
+    await act(async () => { macBack(); });
     await act(async () => { await Promise.resolve(); });
-    expect(calls.some(([k, p]) => k === 'session.send' && (p as { input: { text: string } }).input.text === 'hello')).toBe(true);
+    expect(calls.filter(([k, p]) => k === 'session.send' && (p as { input: { text: string } }).input.text === 'hello')).toHaveLength(1);
   });
 
-  it('a raw RPC error is a plain sentence until Details', async () => {
+  it('a send the Mac refuses stays on the phone with a plain reason', async () => {
     setup([], on);
     const conn = { call: jest.fn(async (method: string) => {
       if (method === 'session.send') throw new Error('Forbidden');
@@ -327,12 +336,25 @@ describe('Phone chat v2 (IDX-746 P6)', () => {
     await view(conn);
     await act(async () => { fireEvent.changeText(screen.getByTestId('composer'), 'hello'); });
     await act(async () => { await fireEvent.press(screen.getByTestId('send')); });
+    expect(await screen.findByTestId('outgoing-reason')).toHaveTextContent(/This phone cannot do that/);
+    expect(screen.getByTestId('outgoing-retry')).toBeTruthy();
+    // A send the Mac refused is marked failed (the Inbox badge reads it).
+    expect(phoneOutbox.failed()).toEqual(['s']);
+  });
+
+  it('a raw RPC error of any other call is a plain sentence until Details', async () => {
+    setup([], on, { status: 'working' });
+    const conn = { call: jest.fn(async (method: string) => {
+      if (method === 'session.interrupt') throw new Error('Forbidden');
+      if (method === 'session.messages') { const chat = useApp.getState().chats.s; return { messages: chat?.messages ?? [], pendingPermissions: chat?.pending ?? [] }; }
+      return {};
+    }) } as unknown as Connection;
+    await view(conn);
+    await act(async () => { await fireEvent.press(screen.getByTestId('stop')); });
     expect(screen.getByTestId('chat-error')).toHaveTextContent(/This phone cannot do that/);
     expect(screen.queryByTestId('chat-error-raw')).toBeNull();
     await fireEvent.press(screen.getByTestId('chat-error-details'));
     expect(screen.getByTestId('chat-error-raw')).toHaveTextContent('Forbidden');
-    // A send the Mac refused is marked failed (the Inbox badge reads it).
-    expect(phoneOutbox.failed()).toEqual(['s']);
   });
 
   it('the model chip uses the Mac display name and the sheet shows the full name', async () => {
