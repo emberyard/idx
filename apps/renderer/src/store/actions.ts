@@ -883,6 +883,8 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
         asPicked: true,
         ...(s.draft.model && !agy ? { model: s.draft.model } : {}),
         ...sendableOptions(s.draft.chatOptions, agyAgent ? 'antigravity' : kind),
+        // A fork or hand-off draft keeps the folder of the chat it comes from.
+        ...(fork && fork.projectId === s.activeProjectId ? { continueFrom: fork.parentId } : {}),
         // ticket 115: no SDK process: the terminal's `claude --session-id` starts the conversation.
         ...(inTerminal ? { deferStart: true } : {}),
         ...(copyChoice ? { ownCopy: copyChoice === 'copy', rememberCopy: true } : {}),
@@ -2205,7 +2207,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       let result: { session: Session; pack: { text: string; turns: number; omittedTurns: number }; images: string[]; fallback: string | null };
       try {
         result = await client.call('session.handover', {
-          fromChatId: parentId, profileId: target.id, kind: target.provider, permissionMode: p.mode, asPicked: true,
+          fromChatId: parentId, profileId: target.id, kind: target.provider, permissionMode: p.mode, asPicked: true, replaces: true,
           ...(p.model ? { model: p.model } : {}), ...sendableOptions(options, target.provider),
         });
       } catch (e) {
@@ -2231,14 +2233,13 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
           ...(notice && !have ? { messages: { ...s.messages, [session.id]: [...existing, notice] } } : {}),
         };
       });
-      // The same place in the list: the new chat takes the title; the earlier one is archived (restorable) and linked both ways.
+      // The same place in the list: the new chat takes the title and is linked to the earlier one both ways.
       if (parent.title) void api.renameSession(session.id, parent.title).catch(() => undefined);
       void client.call('context.linkFork', { parentId, childId: session.id }).catch(() => undefined);
       selectSession(parent.projectId, session.id);
       if (p.typed.trim()) set((s) => ({ composerPut: { key: session.id, text: p.typed, nonce: (s.composerPut?.nonce ?? 0) + 1 } }));
       set((s) => ({ composerFocus: s.composerFocus + 1 }));
-      void commitArchive(parentId);
-      return session;
+      return session; // the host archives the earlier chat once this one has taken its first message
     },
     async forkSession(sessionId) {
       try {

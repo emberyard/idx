@@ -10,6 +10,7 @@ import { RulesService } from '../src/rules/rules-service.js';
 import { AppMemoryService } from '../src/memory/app-memory-service.js';
 import { FakeDriver } from '../src/sessions/fake-driver.js';
 import { LimitContinueService } from '../src/sessions/limit-continue.js';
+import { runHandover } from '../src/context/handover.js';
 import { LimitResumeService } from '../src/sessions/resume-at-reset.js';
 import { MasterService } from '../src/work/master-service.js';
 import { AsksService } from '../src/work/asks-service.js';
@@ -161,11 +162,14 @@ export function makeSessionEnv(opts: {
     setAccount: (id, profileId, consent) => sessions.setAccount(id, profileId, consent),
     stoppedAtLimit: (id) => sessions.atPlanLimit(id),
     send: (id, text) => sessions.send(id, { text }),
-    create: (input) => sessions.create(input),
+    handOff: async (fromChatId, to) => {
+      const { session } = await runHandover({ sessions, ledger: { forks: () => ({ parent: null }) } }, { fromChatId, ...to, permissionMode: 'ask' });
+      opts.linkChats?.(fromChatId, session.id);
+      return session;
+    },
     addRow: (id, message) => sessions.addRow(id, message),
     limitHit: (id, hit, arm) => { arming.current = arm; try { return limitResume?.limitHit(id, hit); } finally { arming.current = false; } },
     parentOf: (id) => opts.parentOf?.(id),
-    ...(opts.linkChats ? { linkChats: opts.linkChats } : {}),
   }) : undefined;
   const appMemory = opts.appMemory ? new AppMemoryService({
     root: env.deps.paths.root, home: join(env.root, 'home'), now: env.deps.now, log: () => undefined,

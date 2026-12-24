@@ -13563,6 +13563,7 @@ export const CAPABILITY_COPY = {
     noFeatures: 'Nothing you use here goes away.',
     history: 'The chat history is shared, so switching back works and nothing is lost.',
     slower: 'The first reply may be slower: the new account re-reads the conversation without its saved speed-up.',
+    stopsTurn: 'The running reply stops. Messages waiting to be sent go back to the message box.',
     /** Ticket 1649: the chat already holds more than the target's window (both figures are the app's own readings). */
     contextTooBig: (used: string, window: string, to: string): string => `This chat holds about ${used} tokens, more than ${to} can take here (${window}). The first reply may fail with "Prompt is too long". Compact the chat first.`,
     /** Ticket 1660: Claude to another Claude account (the organization is not known, so every such switch). `tokens` is the chat's own context reading, or null when unknown. */
