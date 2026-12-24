@@ -17,14 +17,14 @@ export function activeGoal(messages: readonly Message[]): string | null {
   return null;
 }
 
-/** IDX-1888: the chat's active `/goal`, one quiet line of its summary card. */
+/** IDX-1888: the chat's active `/goal`, one quiet line of Details Overview (the live line has it in its hover). */
 export function GoalLine({ sessionId }: { sessionId: string }) {
   const messages = useMessageFacts(sessionId);
   const goal = useMemo(() => activeGoal(messages), [messages]);
   if (goal === null) return null;
   return (
     <Tooltip label={goal}>
-      <div data-facts-goal className="flex min-w-0 items-start gap-2 px-2 text-muted-foreground">
+      <div data-info-goal className="flex min-w-0 items-start gap-2 pb-3 type-meta text-muted-foreground">
         <Target aria-hidden className="mt-0.5 size-icon-sm shrink-0" />
         <p className="line-clamp-2 min-w-0 wrap-anywhere">{GOAL.copy.card(goal)}</p>
       </div>

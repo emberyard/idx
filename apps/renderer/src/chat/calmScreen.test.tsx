@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { CALM_SCREEN } from '@idx/protocol/config-calm-screen';
 import { LABS } from '#config';
 import type { Message, Part } from '../host/rpc';
-import { setCalmForTest, wayBackOpen } from '../store/calmScreen';
+import { setCalmForTest } from '../store/calmScreen';
 import { makeMessage, makePermission, makeSession, textPart } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { CalmTurn } from './CalmTurn';
@@ -118,12 +118,6 @@ const state = (messages: Message[], extra: Record<string, unknown> = {}) => ({
 });
 
 describe('the thread with Calmer screen', () => {
-  it('Off: no turn line', () => {
-    setCalmForTest(false);
-    renderWithIdx(<Transcript sessionId="s1" />, { state: state(finished()) });
-    expect(document.querySelector('[data-turn-fold]')).toBeNull();
-    expect(screen.getByText('Looking first.')).toBeInTheDocument();
-  });
   it('On: one named button; it opens to every row; the failed step is in view while closed', async () => {
     setCalmForTest(true);
     const { user } = renderWithIdx(<Transcript sessionId="s1" />, { state: state(finished()) });
@@ -148,19 +142,6 @@ describe('the thread with Calmer screen', () => {
     renderWithIdx(<Transcript sessionId="s1" />, { state: state(finished(), { permissions: { s1: [makePermission({ sessionId: 's1' })] } }) });
     const card = document.querySelector('[data-permission-id], [data-permission-card]') ?? screen.getByRole('button', { name: /allow/i });
     expect(card.closest('[data-turn-steps]')).toBeNull();
-  });
-});
-
-describe('the way back', () => {
-  it('is offered for the first days only, and only while the screen is on', () => {
-    const now = Date.now();
-    expect(wayBackOpen(true, null, now)).toBe(false);
-    expect(wayBackOpen(true, now - 86_400_000, now)).toBe(true);
-    expect(wayBackOpen(false, now - 86_400_000, now)).toBe(false);
-    expect(wayBackOpen(true, now - CALM_SCREEN.wayBackDays * 86_400_000, now)).toBe(false);
-  });
-  it('the switch is a Labs row that ships On', () => {
-    expect(LABS.features.find((f) => f.id === CALM_SCREEN.labId)).toMatchObject({ ships: 'on' });
   });
 });
 

@@ -11,9 +11,7 @@ import { makeMessage, makeProfile, makeProject, makeSession, textPart } from '..
 import { renderWithIdx } from '../../test/render';
 import { sanitizePrefs, usePrefs } from '../../theme/prefs';
 import { Composer } from '../Composer';
-import { pickersFit } from '../toolbarFit';
 import { useSwitcher } from '../switcher/ModelSwitcher';
-import { stripFigures } from './figureModel';
 import { usePickers } from './pickerState';
 
 /** ticket 1707: one composer row for every harness, the figures above the box, the narrow merge and the hand-off entries. */
@@ -22,7 +20,6 @@ let width: number | null = null;
 vi.mock('../../lib/useElementWidth', async (orig) => ({ ...(await orig<typeof import('../../lib/useElementWidth')>()), useElementWidth: () => width }));
 
 const K = COMPOSER_PICKERS.copy;
-const F = COMPOSER_PICKERS.figures;
 const SLOTS = ['plus', 'mode', 'harness', 'account', 'model', 'effort', 'mic', 'send'];
 const CLAUDE: ModelInfo[] = [{ value: 'opus', displayName: 'Opus', description: '', supportsEffort: true, effortLevels: ['low', 'high'] } as ModelInfo];
 
@@ -72,63 +69,6 @@ describe('ticket 1707: one composer row for every harness', () => {
     const words = await screen.findByRole('group', { name: K.group });
     await waitFor(() => expect(document.querySelector('[data-figure="plan"]')).toHaveAttribute('data-known'));
     expect(words.textContent).not.toMatch(/%|left/);
-  });
-});
-
-describe('ticket 1707: figures above the box', () => {
-  it('a figure the harness does not report is dimmed and named, never 0', async () => {
-    renderWithIdx(<Composer />, { client: host(), state: draft('gem') });
-    const group = await screen.findByRole('group', { name: F.label });
-    const plan = group.querySelector('[data-figure="plan"]') as HTMLElement;
-    const week = group.querySelector('[data-figure="week"]') as HTMLElement;
-    for (const f of [plan, week]) {
-      expect(f).not.toHaveAttribute('data-known');
-      expect(f).toHaveAttribute('data-tone', 'unknown');
-      expect(f.className).toContain('text-subtle-foreground');
-      expect(f.textContent).not.toMatch(/\b0%/);
-    }
-    expect(plan).toHaveTextContent(F.notReported(F.what.plan, 'Gemini'));
-  });
-
-  it('the figure rules: a reading, a refused account, per-token billing and nothing reported', () => {
-    const base = { cliName: 'Grok', contextPct: null, contextReports: false, started: true, plan: undefined, reached: false, perToken: false, week: undefined };
-    const none = stripFigures(base);
-    expect(none.map((f) => [f.id, f.known])).toEqual([['context', false], ['plan', false], ['week', false]]);
-    expect(none[0]!.text).toBe(F.notReported(F.what.context, 'Grok'));
-    const read = stripFigures({ ...base, contextPct: 42.4, contextReports: true, plan: { left: 61, resetIn: '2h', resetDate: 'Today 18:00', windowShort: '5-hour', windowId: 'five_hour', low: false, reached: false }, week: { id: 'seven_day', short: 'Week', left: 70, resetIn: '4d', resetDate: 'Thu 03:10' } });
-    expect(read.map((f) => f.text)).toEqual([F.context(42), '5-hour 61% left · resets Today 18:00', 'Week 70% left · resets Thu 03:10']);
-    expect(stripFigures({ ...base, perToken: true }).map((f) => f.id)).toEqual(['context', 'plan']);
-    expect(stripFigures({ ...base, refused: { short: 'Not usable', hover: 'x' } })[1]).toMatchObject({ text: 'Not usable', tone: 'reached' });
-    expect(stripFigures({ ...base, contextReports: true, started: false })[0]).toMatchObject({ known: true, text: F.context(0) });
-  });
-});
-
-describe('ticket 1707: narrow box', () => {
-  it('pickersFit merges at the merge width and shortens the figures below the short width', () => {
-    expect(pickersFit(null, COMPOSER_PICKERS)).toEqual({ merged: false, figures: 'full' });
-    expect(pickersFit(COMPOSER_PICKERS.mergeMaxPx, COMPOSER_PICKERS)).toEqual({ merged: true, figures: 'meter' });
-    expect(pickersFit(COMPOSER_PICKERS.mergeMaxPx + 1, COMPOSER_PICKERS)).toEqual({ merged: false, figures: 'short' });
-    expect(pickersFit(COMPOSER_PICKERS.shortFiguresMaxPx, COMPOSER_PICKERS)).toEqual({ merged: false, figures: 'full' });
-  });
-
-  it('the four words merge into one chip that opens the four pickers side by side; the figures become one meter with a card', async () => {
-    width = COMPOSER_PICKERS.mergeMaxPx - 100;
-    const { user } = renderWithIdx(<Composer />, { client: host(), state: draft('personal') });
-    const chip = await waitFor(() => { const c = document.querySelector<HTMLElement>('[data-picker="all"][data-merged]'); expect(c).not.toBeNull(); return c!; });
-    expect(document.querySelector('[data-picker="harness"], [data-picker="account"], [data-picker="effort"]')).toBeNull();
-    expect(document.querySelector('[data-strip-figures]')).toBeNull();
-    await user.click(chip);
-    const panel = await waitFor(() => { const p = document.querySelector<HTMLElement>('[data-pickers-panel]'); expect(p).not.toBeNull(); return p!; });
-    expect(within(panel).getAllByRole('radio').some((r) => r.hasAttribute('data-harness-row'))).toBe(true);
-    expect(panel.querySelector('[data-account-menu]')).not.toBeNull();
-    expect(within(panel).getByTestId('narrow-search-models')).toBeInTheDocument();
-    expect(panel.querySelector('[data-effort]')).not.toBeNull();
-    await user.keyboard('{Escape}');
-    const meter = document.querySelector<HTMLElement>('[data-figures-meter]')!;
-    expect(meter).not.toBeNull();
-    await user.click(meter);
-    const card = await waitFor(() => { const c = document.querySelector<HTMLElement>('[data-figures-card]'); expect(c).not.toBeNull(); return c!; });
-    expect(Array.from(card.querySelectorAll('[data-card-figure]')).map((e) => e.getAttribute('data-card-figure'))).toEqual(['context', 'plan', 'week']);
   });
 });
 

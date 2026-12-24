@@ -735,10 +735,9 @@ html[data-file-drag] .app-drag { -webkit-app-region: no-drag; }
      scroll width the table's, so the answer pushed the column at 1440. The box is the prose's width; the table scrolls inside it. */
   & > [data-wide-block] {
     /* Ticket 1899: text, code, tables and the message box share one column (`--chat-measure`). A block keeps the text's left edge and grows right
-       only when its content needs it: up to `--chat-block`, never past the chat's right margin or under the summary card (`--card-room` is what the
-       card takes at the right, `--card-pad` how far the column moved over for it; both 0 without a card). Past that it scrolls in its own box, with the edge fade. */
+       only when its content needs it: up to `--chat-block`, never past the chat's right margin. Past that it scrolls in its own box, with the edge fade. */
     --wide-w: max(100%, min(var(--chat-block, var(--chat-measure)), 100cqw - 2 * var(--idx-size-gutter),
-      50cqw + (var(--chat-measure) + var(--card-pad, 0px)) / 2 - var(--card-room, 0px) - var(--idx-size-gutter)));
+      50cqw + var(--chat-measure) / 2 - var(--idx-size-gutter)));
     /* max-content, not fit-content: fit-content stops at the column, so a table wrapped its cells while the breakout room sat empty. */
     width: max-content;
     min-width: 100%;

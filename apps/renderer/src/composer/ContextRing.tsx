@@ -1,4 +1,4 @@
-import { ACCOUNTS, AGENT_ACTIVITY, AGENT_CHOICE_LABEL, CONTEXT_MAP, CONTEXT_RING } from '#config';
+import { ACCOUNTS, AGENT_ACTIVITY, AGENT_CHOICE_LABEL, ACCOUNT_REFUSED, CONTEXT_MAP, CONTEXT_RING, LIMITS_TABLE, USAGE_STRIP } from '#config';
 import { CircleAlert } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Message } from '../host/rpc';
@@ -10,8 +10,14 @@ import { useIsAntigravityChat } from '../antigravity/AntigravityChat';
 import type { ContextMap } from '../host/rpc';
 import { errorMessage } from '../lib/useAsync';
 import { cn } from '../lib/cn';
-import { Meter, Tooltip, Truncate } from '../ui';
-import { contextLevel } from '@idx/protocol/limit-view';
+import { LimitRow, Meter, Tooltip, Truncate } from '../ui';
+import { contextLevel, limitBar, limitHoverText, limitView } from '@idx/protocol/limit-view';
+import { limitTimeLeft } from '@idx/protocol/limit-table';
+import { capabilitiesOf } from '../accounts/capabilities';
+import { accountRefusal, useAccountMeta } from '../accounts/meta';
+import { latestUsage } from '../chat/usage';
+import { useNow } from '../lib/useNow';
+import { chatCli as accountOf } from '../store/profiles';
 import { CacheWarmChip } from '../chat/CacheWarmChip';
 import { formatTokens } from '../lib/format';
 import { EMPTY_MESSAGES } from '../store/store';
@@ -112,6 +118,7 @@ export function ContextRing({ sessionId: given, text, short }: { sessionId: stri
             </p>
           )}
           {known ? (cli ? <RingBreakdown sessionId={sessionId} cli={cli} open={open} /> : <p className="text-xs text-muted-foreground">{CONTEXT_MAP.summary(used, max, Math.round(pct))}</p>) : null}
+          <PlanLimits sessionId={given} />
           {/* Owner 21 Nov: how long a resend stays fast is a context fact, so it lives here, not beside the attach button. */}
           <div data-ring-cache className="empty:hidden"><CacheWarmChip sessionId={sessionId} /></div>
           {facts.length > 0 ? (
@@ -123,6 +130,32 @@ export function ContextRing({ sessionId: given, text, short }: { sessionId: stri
         </div>
       </Popover>
     </>
+  );
+}
+
+/** The plan limits of this chat's account, every window the agent reports (drawn only while the popover is open). Nothing reported: nothing. */
+function PlanLimits({ sessionId }: { sessionId: string | null }) {
+  const profiles = useIdx((s) => s.profiles);
+  const session = useIdx((s) => (sessionId ? s.sessions[sessionId] : undefined));
+  const draftProfileId = useIdx((s) => s.draft.profileId);
+  const model = useIdx((s) => (sessionId ? latestUsage(s.messages[sessionId] ?? EMPTY_MESSAGES)?.model ?? s.sessions[sessionId]?.model ?? null : null));
+  const { profile } = accountOf(profiles, session, draftProfileId);
+  const usage = useAccountMeta((s) => (profile ? s.usage[profile.id] : undefined));
+  const now = useNow(usage ? USAGE_STRIP.tickMs : 0);
+  if (!profile || capabilitiesOf(profile).usageStyle !== 'plan-windows') return null;
+  const refused = accountRefusal(usage);
+  if (refused !== undefined) return <p data-ring-limits className="border-t border-border pt-2 text-sm text-danger-text">{ACCOUNT_REFUSED.hover(profile.label, refused)}</p>;
+  const windows = limitView(usage, now, { model }).windows.filter((w) => w.used !== undefined);
+  if (windows.length === 0) return null;
+  return (
+    <section data-ring-limits aria-label={CONTEXT_RING.limits} className="flex w-56 max-w-full flex-col gap-2 border-t border-border pt-2">
+      <p className="text-xs font-medium text-muted-foreground">{CONTEXT_RING.limits}</p>
+      {windows.map((w) => {
+        const left = limitTimeLeft(w.resetsAt, now);
+        return <LimitRow key={w.id} className="type-caption font-normal" label={w.name} bar={limitBar({ percent: w.used!, reached: w.reached })} hover={limitHoverText(w, now)}
+          name={<span className="text-muted-foreground">{w.name}</span>} meta={[left ? LIMITS_TABLE.copy.resetsIn(left) : null, w.age ?? null].filter(Boolean).join(' · ') || undefined} />;
+      })}
+    </section>
   );
 }
 

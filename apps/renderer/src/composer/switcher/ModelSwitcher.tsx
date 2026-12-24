@@ -26,7 +26,7 @@ import { ProviderMark } from '../../ui/ProviderMark';
 import { resolveProviderMark } from '@idx/protocol/provider-marks';
 import { ModelName } from '../../ui/ModelName';
 import { useCmdHeld } from '../../shell/useCmdHeld';
-import { Button, Dialog, IconButton, Listbox, type ListboxOption, Loader, Popover as KitPopover, SearchField, Segmented, TextLink, Tooltip, toast } from '../../ui';
+import { Button, Dialog, IconButton, Listbox, type ListboxOption, Loader, Popover as KitPopover, SearchField, Segmented, TextLink, Tooltip, toast, limitTextTone } from '../../ui';
 import { COMPOSER_PICKERS } from '@idx/protocol/config-pickers';
 import { BilledModelConfirm } from '../BilledModelConfirm';
 import { confirmBilledModel, needsBilledConfirm } from '../billedModel';
@@ -194,7 +194,7 @@ export function SwitchChip({ scope, anchorRef }: { scope: string; anchorRef?: Re
   // ticket 1860: an alias (Opus, Sonnet, Auto) also says the version that really answered last on this account.
   const seen = useModelSeen(usage);
   const beside = cli === 'claude' && profile ? besideAlias(label, isAutoChoice(current, menu) ? menu.auto.value : current, seen[profile.id]) : null;
-  const tipWithKeys = `Model: ${named}${beside ? ` ${beside}` : ''} (${formatShortcut(OPEN_KEYS)})`;
+  const tipWithKeys = `Model: ${named}${beside ? ` ${beside}` : ''} (${formatShortcut(OPEN_KEYS)})${limitOwn?.low || limitOwn?.reached ? `. ${limitOwn.hover}` : ''}`;
   // ticket 1707: the model is one word of the "Harness · Account · Model · Effort" group: its name only (the harness, account and effort are
   // their own words, the figures sit in the folder row above the box). The hover keeps everything the old chip said.
   return (
@@ -203,7 +203,7 @@ export function SwitchChip({ scope, anchorRef }: { scope: string; anchorRef?: Re
         aria-haspopup="dialog" aria-expanded={open} aria-controls={open ? trayId(scope) : undefined}
         onClick={toggle} size="sm" className="min-w-0 max-w-96 shrink gap-1.5 border-0 text-foreground shadow-none">
         {/* ticket 1370: a long name reads short (the part after its org path), cut in the middle with its tag kept; the hover has the whole name. */}
-        <span data-picker-label className="flex min-w-6 max-w-56 shrink font-medium text-foreground"><ModelName text={shortModelName(label)} lead={cliName} className="min-w-0" /></span>
+        <span data-picker-label data-limit-near={limitOwn?.low || limitOwn?.reached ? '' : undefined} className={cn('flex min-w-6 max-w-56 shrink font-medium', limitOwn?.low || limitOwn?.reached ? limitTextTone(limitOwn.reached ? 'reached' : 'near') : 'text-foreground')}><ModelName text={shortModelName(label)} lead={cliName} className="min-w-0" /></span>
         {/* ticket 1651: a small mark when the CLI answered on another model than this chat asked for (the hover says both). */}
         {swapped ? <CornerDownRight aria-hidden data-picker-ran className="size-icon-sm shrink-0" /> : null}
       </Button>
