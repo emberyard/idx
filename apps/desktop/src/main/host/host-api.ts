@@ -1,10 +1,11 @@
 import { ATTENTION_INBOX } from '@idx/protocol/config-attention-inbox';
 import { DEFAULT_SESSION_TITLE } from '@idx/protocol/config';
 import { QUIT_GUARD } from '@idx/protocol/config-desktop';
+import { dueSchedules, scheduleTitle } from '@idx/protocol/config-schedules';
 import { jobsARestartCuts, keepsRunningLabels, restartCuts, type RunItem } from '@idx/protocol/run-watch';
 import type { KeepAwakeWork } from '@idx/protocol/config';
 import { BrowserDriveEvent, type BrowserDriveResult } from '@idx/protocol/browser-drive';
-import { KeepAwakeWorkSchema, SecretsStatus, type EventName, type MethodName } from '@idx/protocol/schemas';
+import { KeepAwakeWorkSchema, SecretsStatus, type EventName, type MethodName, type ScheduleItem } from '@idx/protocol/schemas';
 import type { SecretsHost } from '../secrets/secret-key';
 import type { SavedWindow, ViewKind, ViewRecord, ViewSpec } from '../windows/types';
 import type { HostEndpoint } from './supervisor';
@@ -85,7 +86,9 @@ export interface HostApi {
   sessionTitles(): Promise<Record<string, string>>;
   /** Ticket 385: labels of chats working or waiting on the user, for the quit guard. */
   /** `scheduled` (IDX-1885): also name chats that only hold a scheduled job. The quit and restart dialogs ask for it. */
-  activeChatLabels(opts?: { scheduled?: boolean }): Promise<string[]>;
+  activeChatLabels(opts?: { scheduled?: boolean; oneOff?: boolean }): Promise<string[]>;
+  /** IDX-1958: titles of the app's own schedules due soon; `oneOff` = only the ones that run once. */
+  dueScheduleTitles(opts?: { oneOff?: boolean }): Promise<string[]>;
   /** ticket 1863: of the tracked background jobs, how many a restart would cut (detached ones keep running). */
   cutJobCount(tracked: number): Promise<number>;
   /** IDX-422: ask the host to write the run-state snapshot (marks every working or waiting chat) just before quit / restart. */
@@ -487,7 +490,13 @@ export class HostConnection implements HostApi {
    * with helpers or background jobs still running. The quit guard and the updater both ask this one answer. A failed or empty-shaped answer from the
    * host's running list throws, so the callers read it as "could not check", never as "nothing is running". A Run watch that is switched Off adds nothing.
    */
-  async activeChatLabels(opts: { scheduled?: boolean } = {}): Promise<string[]> {
+  async dueScheduleTitles(opts: { oneOff?: boolean } = {}): Promise<string[]> {
+    const answer = await this.call('schedules.list', {});
+    if (!isObj(answer) || !Array.isArray(answer['items'])) throw new Error('schedules.list gave no list');
+    const items = answer['items'] as ScheduleItem[];
+    return dueSchedules(items, Date.now()).filter((i) => opts.oneOff !== true || i.cadence.kind === 'once').map((i) => scheduleTitle(i.prompt));
+  }
+  async activeChatLabels(opts: { scheduled?: boolean; oneOff?: boolean } = {}): Promise<string[]> {
     const rows = listFrom(await this.call('session.list', {}), 'sessions');
     const run = await this.call('running.list', {});
     if (!isObj(run) || !Array.isArray(run['items'])) throw new Error('running.list gave no list');
@@ -512,11 +521,14 @@ export class HostConnection implements HostApi {
       }
     }
     // IDX-1885: a chat that only waits for a scheduled job loses it too (the job runs inside the agent a quit stops).
-    if (opts.scheduled === true) {
+    if (opts.scheduled === true || opts.oneOff === true) {
       const answer = await this.call('schedule.list', {});
       if (!isObj(answer) || !Array.isArray(answer['items'])) throw new Error('schedule.list gave no list');
       for (const i of answer['items']) {
         if (!isObj(i) || typeof i['sessionId'] !== 'string' || listed.has(i['sessionId'])) continue;
+        // IDX-1958: "When they finish" waits for a one-time job only; a repeating one never finishes, and a wake-up is how a loop repeats.
+        const job = i['job'];
+        if (opts.scheduled !== true && !(isObj(job) && job['kind'] === 'cron' && job['recurring'] === false)) continue;
         listed.add(i['sessionId']);
         labels.push(`${titles.get(i['sessionId']) ?? DEFAULT_SESSION_TITLE} (${QUIT_GUARD.stateScheduled})`);
       }

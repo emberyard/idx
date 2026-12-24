@@ -1,13 +1,14 @@
 import { NIGHTLY_CHANNEL, UPDATE_CENTRE, UPDATE_PILL, UPDATE_READY, UPDATE_RESTART_SHEET } from '#config';
 import { Download } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import { preload } from '../host/preload';
 import { cn } from '../lib/cn';
 import { useClient, useIdx } from '../store/context';
 import { useShallow } from 'zustand/react/shallow';
 import { Button, Loader, Meter, Tooltip } from '../ui';
 import { autoOpenCard, putOffCard, useReadyCard } from './readyCardState';
 import { RestartQuestion } from './RestartSheet';
-import { armUpdate, closeSheet, disarmUpdate, requestRestart, sheetState, useRestartSheet } from './restartSheetState';
+import { closeSheet, requestRestart, sheetState, useRestartSheet } from './restartSheetState';
 import { type RestartFacts, type RunCuts, restartFacts, runCuts } from './restartFacts';
 import { useRunList } from '../runwatch/useRunList';
 import { startUpdate } from './UpdateCentre';
@@ -26,13 +27,15 @@ export function UpdateProgress() {
   const client = useClient();
   const app = useUpdateStatus();
   const s = useCentre();
-  const armed = useRestartSheet().armed;
+  const armed = app.state === 'ready' && app.waiting === true;
   const p = progressOf(s, app);
   const { stage, inCard } = useRestartSheet();
   const asking = inCard && stage !== 'closed';
   // ticket 1597: the app's own update is one card from the first second: ready, why it waits, what the buttons do. Agents updating, a download and a failure keep their lines.
   const waiting = armed || p?.kind === 'waiting';
-  if (appReady(app) && (asking || (stage !== 'installing' && (waiting || p === null)))) return <ReadyGate version={app.version} notes={app.notes} restartOnly={app.restartOnly} applyError={app.applyError} waiting={waiting} asking={asking} onCancel={() => { disarmUpdate(); if (s.phase === 'app-wait') setCentre({ phase: 'idle' }); }} />;
+  // ticket 1958: the app is being replaced: said once, with no buttons left to press.
+  if (app.state === 'ready' && app.installing) return <section aria-label="Update" role="status" data-testid="update-progress" className="mx-2 mb-1 flex items-center gap-2 rounded-md border border-sidebar-border px-2.5 py-2 type-meta text-sidebar-foreground"><Loader className="size-icon-status" />{UPDATE_PILL.restarting}</section>;
+  if (appReady(app) && (asking || (stage !== 'installing' && (waiting || p === null)))) return <ReadyGate version={app.version} notes={app.notes} restartOnly={app.restartOnly} applyError={app.applyError} waiting={waiting} asking={asking} onCancel={() => { void preload().update.arm(false); if (s.phase === 'app-wait') setCentre({ phase: 'idle' }); }} />;
   if (!p) return null;
   const G = C.progress;
   const row = (icon: React.ReactNode, text: string, action?: React.ReactNode, extra?: React.ReactNode) => (
@@ -109,7 +112,7 @@ function useCommandCount(paused: boolean): number | null {
 function AskingCard() {
   const cancel = useRef<HTMLButtonElement>(null);
   const { stage } = useRestartSheet();
-  useEffect(() => { if (!sheetState().quiet) cancel.current?.focus({ preventScroll: true }); }, [stage]);
+  useEffect(() => { cancel.current?.focus({ preventScroll: true }); }, [stage]);
   // The card went away under the question (the update changed, the sidebar was hidden): the question goes with it.
   const here = useRef(false);
   useEffect(() => { here.current = true; return () => { here.current = false; queueMicrotask(() => { if (!here.current && sheetState().inCard && sheetState().stage !== 'installing') closeSheet(); }); }; }, []);
@@ -141,12 +144,12 @@ export function ReadyCard({ version, notes, restartOnly, applyError, commands = 
         </Tooltip>
       </div>
       {applyError ? <p data-testid="update-ready-error" className="text-foreground [overflow-wrap:anywhere]">{applyError}</p> : null}
-      <p data-testid="update-ready-reason" className="text-muted-foreground">{reasonOf(facts, run, commands)}</p>
+      <p data-testid="update-ready-reason" className="text-muted-foreground">{waiting && idle ? UPDATE_READY.quiet : reasonOf(facts, run, commands)}</p>
       <div className="flex flex-wrap items-center gap-2">
         <Button size="sm" data-testid="update-ready-restart" onClick={(e) => requestRestart(e.currentTarget)}>{applyError ? UPDATE_PILL.tryAgain : UPDATE_READY.restartNow}</Button>
         {waiting
           ? <Button size="sm" variant="secondary" data-testid="update-ready-cancel" onClick={onCancel}>{UPDATE_RESTART_SHEET.armedCancel}</Button>
-          : idle || busyless ? null : <Button size="sm" variant="secondary" data-testid="update-ready-wait" onClick={() => armUpdate()}>{UPDATE_READY.whenFinish}</Button>}
+          : idle || busyless ? null : <Button size="sm" variant="secondary" data-testid="update-ready-wait" onClick={() => { closeSheet(); void preload().update.arm(true); }}>{UPDATE_READY.whenFinish}</Button>}
         {waiting ? null : <Button size="sm" variant="quiet" data-testid="update-ready-later" onClick={() => putOffCard(version)}>{UPDATE_READY.later}</Button>}
       </div>
     </section>
