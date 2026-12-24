@@ -38,7 +38,7 @@ export function createBridgeServer(call: BridgeCall, version: string, extra: rea
       const r = await call(tool, args);
       if (r.ok) {
         const data = asObject(r.data);
-        return { content: [{ type: 'text', text: JSON.stringify(data, null, 2) }], structuredContent: data };
+        return { content: [{ type: 'text', text: JSON.stringify(data) }], structuredContent: data };
       }
       const error = { code: r.code ?? 'failed', message: r.error, ...(r.retryAfterMs !== undefined ? { retryAfterMs: r.retryAfterMs } : {}) };
       return { isError: true, content: [{ type: 'text', text: r.error }], structuredContent: { error } };

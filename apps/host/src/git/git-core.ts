@@ -1,6 +1,5 @@
-import { createHash } from 'node:crypto';
 import { GUARD_REFUSED, GUARD_UNKNOWN } from './safe-git.js';
-import { realpathSync, statSync } from 'node:fs';
+import { lstatSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, relative, resolve, sep, parse } from 'node:path';
 import { DIFFS } from '@idx/protocol/config';
@@ -122,23 +121,14 @@ export class GitCore {
     return name && mail;
   }
 
-  /** A short text that changes when the folder's files, index state, HEAD or branch change: what a plan is bound to. */
-  async fingerprint(repo: Repo, extra: readonly string[] = []): Promise<string> {
-    const h = createHash('sha256');
-    const add = (s: string): void => { h.update(String(s.length)); h.update('\0'); h.update(s); h.update('\0'); };
-    add(await this.branch(repo.folder) ?? '(detached)');
-    add(repo.head ?? '');
-    const st = await this.runner.git(repo.top, ['status', '--porcelain=v1', '-z', '--untracked-files=all', '--no-renames'], { maxBytes: DIFFS.gitStatusMaxBytes });
-    add(st.stdout);
-    if (repo.head !== null) {
-      const d = await this.runner.git(repo.top, ['diff', 'HEAD', '--no-color', '--no-ext-diff', '--no-textconv'], { maxBytes: DIFFS.gitStatusMaxBytes * 4 });
-      add(d.stdout);
-    }
-    for (const e of st.stdout.split('\0')) {
-      if (!e.startsWith('?? ')) continue;
-      try { const s = statSync(join(repo.top, e.slice(3))); add(`${e}:${s.size}:${Math.round(s.mtimeMs)}`); } catch { add(`${e}:gone`); }
-    }
-    for (const x of extra) add(x);
-    return h.digest('hex');
+  /** What a commit plan is bound to: the branch and HEAD. The ticked files are checked one by one (`stamp`). */
+  async planKey(repo: Repo): Promise<string> {
+    return [await this.branch(repo.folder) ?? '(detached)', repo.head ?? ''].join('\0');
   }
+
+  /** One file as it is now: changes when it is written, deleted or its mode changes. `rel` is relative to the chat's folder. */
+  stamp(repo: Repo, rel: string): string {
+    try { const s = lstatSync(join(repo.folder, rel)); return `${s.mode}:${s.size}:${s.mtimeMs}`; } catch { return 'gone'; }
+  }
+
 }

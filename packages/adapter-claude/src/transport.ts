@@ -113,3 +113,24 @@ export interface SessionStoreFns {
 }
 
 export const realSessionFns: SessionStoreFns = { listSessions, getSessionInfo, getSessionMessages, listSubagents, getSubagentMessages };
+
+/**
+ * IDX-1667: the Agent SDK's session readers take no config folder: they read `CLAUDE_CONFIG_DIR` (else ~/.claude) of the host process
+ * at the moment of the call (resolved before the call's first await). These fns run each call with that variable set to `configDir`
+ * and put it back before any await, so nothing else in the host ever sees the changed value. Read-only.
+ */
+export function scopedSessionFns<T extends object>(base: T, configDir: string): T {
+  const out: Record<string, unknown> = {};
+  for (const [k, fn] of Object.entries(base)) {
+    if (typeof fn !== 'function') continue;
+    out[k] = (...args: unknown[]) => {
+      const had = Object.prototype.hasOwnProperty.call(process.env, 'CLAUDE_CONFIG_DIR');
+      const prev = process.env.CLAUDE_CONFIG_DIR;
+      process.env.CLAUDE_CONFIG_DIR = configDir;
+      try { return (fn as (...a: unknown[]) => unknown)(...args); } finally {
+        if (had) process.env.CLAUDE_CONFIG_DIR = prev; else delete process.env.CLAUDE_CONFIG_DIR;
+      }
+    };
+  }
+  return out as T;
+}

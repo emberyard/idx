@@ -17,7 +17,7 @@ function sleepArgSeconds(arg: string): number | null {
 /** The longest foreground `sleep` in a command, in seconds (0 when none). `sleep 30 60` sleeps their sum. */
 function longestSleep(command: string): number {
   let longest = 0;
-  for (const m of command.matchAll(/(?:^|[\s;&|(`])sleep((?:\s+[^\s;&|)`]+)+)/g)) {
+  for (const m of command.matchAll(/(?:^|[\s;&|(`])sleep((?:[^\S\n]+[^\s;&|)`]+)+)/g)) {
     const args = (m[1] ?? '').trim().split(/\s+/);
     let total = 0;
     for (const a of args) { const s = sleepArgSeconds(a); if (s === null) { total = 0; break; } total += s; }

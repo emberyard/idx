@@ -109,7 +109,7 @@ export const APP_MEMORY = {
     givenNone: 'This chat cannot take notes.',
     givenUnread: 'Notes could not be read for this chat. The chat still started.',
     openPage: 'Open Memory',
-    suggestionsTitle: 'Save any of these?',
+    toRemember: (n: number): string => (n === 1 ? '1 thing to remember' : `${n} things to remember`),
     suggestionsHelp: 'Found in this chat. Nothing is saved until you say so.',
     accept: 'Save',
     reject: 'Skip',

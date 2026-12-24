@@ -4,9 +4,9 @@ import { EventEmitter } from 'node:events'
 import { mkdir, readFile, stat, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { dirname, extname, isAbsolute, join } from 'node:path'
-import { ACP_TURN, resolvedChangePath, takeFileMentions, unreadablePictures } from '@idx/protocol'
+import { resolvedChangePath, takeFileMentions, unreadablePictures } from '@idx/protocol'
 import { buildBundle } from '@idx/protocol/send-bundle'
-import { CHAT_SYNC, GEMINI_CLI, GEMINI_ERRORS, GEMINI_TERMINAL, INTERRUPT, MODELS, refusalMessage, safeModelId } from '@idx/protocol/config'
+import { ACP_TURN, CHAT_SYNC, GEMINI_CLI, GEMINI_ERRORS, GEMINI_TERMINAL, INTERRUPT, MODELS, refusalMessage, safeModelId } from '@idx/protocol/config'
 import { agentPathInside } from '@idx/protocol/safe-path'
 import { AlwaysAllowMemory } from '@idx/protocol/command-steps'
 import { diagnoseStart, startNoOutputMs } from '@idx/protocol/config-start-failure'
@@ -47,6 +47,8 @@ export interface GeminiAcpDeps {
   quietHintMs?: number | undefined
   /** Overrides `ACP_TURN.cancelGraceMs` in tests. */
   cancelGraceMs?: number | undefined
+  /** Overrides `ACP_TURN.settleWaitMs` in tests. */
+  settleWaitMs?: number | undefined
   /** File writes the agent routes through the client (ACP fs/write_text_file); injectable for tests. */
   writeTextFile?: ((path: string, content: string) => Promise<void>) | undefined
   readImage?: ((path: string) => Promise<{ data: string; mimeType: string }>) | undefined
@@ -85,6 +87,8 @@ interface Turn {
   /** ticket 269: files written this turn (path to new text): the plan Gemini wrote before exit_plan_mode comes from here. */
   written: Map<string, string>
   interrupted: boolean
+  /** The person's own Stop ended it (a redirect also interrupts, and writes no "Stopped" row). */
+  stopped?: boolean
   quiet: ReturnType<typeof setTimeout> | undefined
   endTimer: ReturnType<typeof setTimeout> | undefined
   done: Promise<void>
@@ -124,6 +128,8 @@ export class GeminiAcpDriver implements SessionDriver {
   #commands: CommandInfo[] = []
   #version = ''
   #turn: Turn | null = null
+  /** Settles when the last `session/prompt` is answered, also after the turn was ended here; null once it has. */
+  #inflight: Promise<void> | null = null
   #permissions = new Map<string, PendingPermission>()
   #replaying = false
   #replayTimer: ReturnType<typeof setTimeout> | undefined
@@ -181,8 +187,18 @@ export class GeminiAcpDriver implements SessionDriver {
     const conn = this.#require()
     if (this.#turn?.ambient) this.#endAmbient(this.#turn) // IDX-238: the CLI's own reply gives way to the person's message
     if (this.#turn) {
-      if (input.redirect === true) await this.interrupt()
+      if (input.redirect === true) await this.interrupt({ redirect: true })
       await this.#turn?.done
+    }
+    // A turn ended on this side (Stop, then the cancel grace ran out) may still be open on the CLI: wait for its answer first, or its
+    // late text lands in this reply.
+    if (this.#inflight) {
+      conn.notify('session/cancel', { sessionId: this.#acpSessionId })
+      let t: ReturnType<typeof setTimeout> | undefined
+      await Promise.race([this.#inflight, new Promise<void>((r) => { t = setTimeout(r, this.#d.settleWaitMs ?? ACP_TURN.settleWaitMs); t.unref?.() })])
+      if (t) clearTimeout(t)
+      this.#inflight = null
+      if (this.#turn?.ambient) this.#endAmbient(this.#turn)
     }
     const now = this.#d.now ?? Date.now
     const messageId = (this.#d.newId ?? randomUUID)()
@@ -204,17 +220,19 @@ export class GeminiAcpDriver implements SessionDriver {
     this.#turn = turn
     this.#setStatus('working')
     this.#armQuiet(turn)
-    conn.request<AcpPromptResult>('session/prompt', { sessionId: this.#acpSessionId, prompt: prompt.blocks }).then(
+    const open: Promise<void> = conn.request<AcpPromptResult>('session/prompt', { sessionId: this.#acpSessionId, prompt: prompt.blocks }).then(
       (result) => this.#endTurn(turn, result, undefined),
       (err: unknown) => this.#endTurn(turn, undefined, err),
-    ).finally(finish)
+    ).finally(() => { if (this.#inflight === open) this.#inflight = null; finish() })
+    this.#inflight = open
     return { messageId }
   }
 
-  async interrupt(): Promise<void> {
+  async interrupt(opts?: { redirect?: boolean }): Promise<void> {
     const turn = this.#turn
     if (!turn || !this.#conn) return
     turn.interrupted = true
+    if (opts?.redirect !== true) turn.stopped = true
     this.#cancelPermissions()
     this.#conn.notify('session/cancel', { sessionId: this.#acpSessionId })
     this.#armEnd(turn, this.#d.cancelGraceMs ?? ACP_TURN.cancelGraceMs)
@@ -750,7 +768,7 @@ export class GeminiAcpDriver implements SessionDriver {
         ...(reasoning !== undefined ? { reasoningTokens: reasoning } : {}), ...(cacheRead !== undefined ? { cacheReadTokens: cacheRead } : {}), ...(cacheWrite !== undefined ? { cacheWriteTokens: cacheWrite } : {}),
       })
     }
-    if (err === undefined && (turn.interrupted || result?.stopReason === 'cancelled')) parts.push({ type: 'notice', kind: 'stopped', title: INTERRUPT.copy.stoppedRow })
+    if (err === undefined && (turn.stopped === true || (!turn.interrupted && result?.stopReason === 'cancelled'))) parts.push({ type: 'notice', kind: 'stopped', title: INTERRUPT.copy.stoppedRow })
     if (parts.length > 0) this.events.emit('message', { id: `turn:${(this.#d.newId ?? randomUUID)()}`, sessionId: this.sessionId, role: 'system', parts, ts: now() })
     if (this.#stopping) return
     if (turn.ambient?.silent) return // a late update for an old tool: the chat never turned Working for it, so nothing to settle
@@ -819,6 +837,7 @@ export class GeminiAcpDriver implements SessionDriver {
     this.#endReplay()
     this.#conn = null
     this.#turn = null
+    this.#inflight = null
   }
 
   #require(): AcpConnection {

@@ -1,4 +1,4 @@
-import { CLI_MARKUP, INTERRUPT } from './config.js';
+import { CLI_MARKUP, INTERRUPT, SHELL_MODE } from './config.js';
 
 /**
  * IDX-144: what a user-role transcript row really is. Claude Code writes its own bookkeeping as user rows wrapped in
@@ -20,6 +20,16 @@ export type CliRow =
 // eslint-disable-next-line no-control-regex
 const ANSI = /\u001b\[[0-9;?]*[A-Za-z]|\u001b\][^\u0007]*\u0007/g;
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+const HIDDEN_TAG = SHELL_MODE.contextTag;
+const HIDDEN_EDGES = new RegExp(`</?${HIDDEN_TAG}(?:\\s[^>]*)?>`, 'g');
+const HIDDEN_AHEAD = new RegExp(`^(?:\\s*<${HIDDEN_TAG}>[\\s\\S]*?</${HIDDEN_TAG}>)+\\s*`);
+
+/** IDX-1935: everything an agent reads ahead of the person's words, as ONE hidden block, so a read-back of its store can take it off again. */
+export const hiddenContext = (context: string): string => `<${HIDDEN_TAG}>\n${context.replace(HIDDEN_EDGES, '').trim()}\n</${HIDDEN_TAG}>`;
+
+/** A stored prompt without the hidden block(s) in front of it. Only the front is touched: the person's own words stay whole. */
+export const withoutHiddenContext = (text: string): string => text.replace(HIDDEN_AHEAD, '');
 
 /** The text inside the first `<tag>…</tag>` (attributes allowed), or null when the tag is absent. */
 export function tagText(text: string, tag: string): string | null {

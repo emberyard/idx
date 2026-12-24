@@ -1,5 +1,6 @@
 import { INTERRUPT, RESTART_RESUME } from '#config';
 import { useMemo } from 'react';
+import { retryCheck } from '../chat/RetryAsk';
 import type { AttachmentRef, HostClient, Session } from '../host/rpc';
 import { toast } from '../ui/Toast';
 import type { Actions } from './actions';
@@ -104,10 +105,14 @@ export function createSessionActions(client: HostClient, store: IdxStore, action
       if (get().messages[sessionId]?.some((m) => m.queued === true && !m.paused && m.role === 'user' && textOf(m) === text)) return false;
       const attachments: AttachmentRef[] = prompt.parts.flatMap((p) => (p.type === 'image' ? [{ path: p.path, kind: 'image' as const }] : []));
       inFlight.add(sessionId);
-      return client.call('session.send', { sessionId, text, attachments }).then(() => true, (e: unknown) => {
+      const send = (): Promise<boolean> => client.call('session.send', { sessionId, text, attachments }).then(() => true, (e: unknown) => {
         toast({ title: "Couldn't retry", description: e instanceof Error ? e.message : String(e), tone: 'error', sessionId });
         return false;
-      }).finally(() => { inFlight.delete(sessionId); });
+      });
+      // ticket 1934: asked here, so every Retry (the reply, the menus, the cards) asks the same way.
+      const check = retryCheck(client, store, sessionId, promptId);
+      const sent = check === null ? send() : check().then((go) => (go && get().sessions[sessionId]?.status !== 'working' ? send() : false));
+      return sent.finally(() => { inFlight.delete(sessionId); });
     },
     async stopTurn(sessionId) {
       // The host takes every queued message back (from any CLI, Grok's own queue included) and then stops the turn. Always through the host:

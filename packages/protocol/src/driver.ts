@@ -514,3 +514,10 @@ export interface ClaudeSessionDriver extends SessionDriver {
 /** How the host instantiates drivers; adapters are registered by kind. */
 export type DriverFactory = (sessionId: string) => SessionDriver;
 export type DriverRegistry = Partial<Record<SessionDriver['kind'], DriverFactory>>;
+
+/**
+ * A message that runs as a slash command (`/compact`, `/plugin:cmd`): it starts with `/` and its first word holds no second `/`, so a
+ * pasted path (`/Users/...`) is an ordinary message. Shared by the Claude driver (a command goes alone) and the host (which then hands
+ * it nothing hidden, so nothing is marked as delivered).
+ */
+export const isSlashCommand = (text: string): boolean => /^\/[^\s/]*(?:\s|$)/.test(text.trimStart());
