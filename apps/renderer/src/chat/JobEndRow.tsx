@@ -42,7 +42,7 @@ export function JobEndRow({ part, task, id }: { part: NoticePart; task: TaskPart
   // The CLI sometimes repeats the command as its note: the script shows once, under What ran.
   const tail = command !== null && rawTail.trim() === command ? '' : rawTail;
   const { result, code } = jobResult(part, tail);
-  const stopped = end.verb === 'stopped' || /^Background job stopped/i.test(part.title);
+  const stopped = end.verb === 'stopped' || /^Background (?:job|task) stopped/i.test(part.title);
   const byRestart = stopped && (task?.error === AGENT_RUNS.restartReason || detail.includes(AGENT_RUNS.restartReason));
   const name = task?.purpose?.trim() || (stopped ? STEP_ROWS.stoppedBackgroundJob : STEP_ROWS.ranBackgroundJob);
   // ticket 1605: when the first words are variables or flags, the job's plain name stands in (never an echo or a redirect fragment).

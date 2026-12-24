@@ -44,7 +44,7 @@ export const WORK_COLUMN = {
     clearAll: 'Mark all as reviewed',
     peek: {
       label: (title: string): string => `A look at ${title}`,
-      good: 'Good',
+      good: 'Done',
       goodHelp: 'Reviewed: it leaves the list.',
       open: 'Open',
       loading: 'Reading the answer\u2026',

@@ -57,18 +57,18 @@ const ROWS: Readonly<Record<ShipActionId, ShipActionRow>> = {
     mustNever: 'touch git or files',
   },
   'revert-hunk': {
-    action: 'Revert hunk', risk: 'low', riskText: 'Low', asks: 'never', asksText: 'no (press = done)', confirmationShows: 'toast with the file and change number',
-    undo: '"Undo revert" (host restores the bytes it replaced, only while the file still equals what the revert wrote)',
+    action: 'Undo hunk', risk: 'low', riskText: 'Low', asks: 'never', asksText: 'no (press = done)', confirmationShows: 'toast with the file and change number',
+    undo: '"Undo the undo" (host restores the bytes it replaced, only while the file still equals what the revert wrote)',
     mustNever: 'write when the region changed since; revert while Whitespace is hidden',
   },
   'revert-file': {
-    action: 'Revert file', risk: 'low', riskText: 'Low', asks: 'never', asksText: 'no', confirmationShows: 'toast', undo: 'same',
+    action: 'Undo file', risk: 'low', riskText: 'Low', asks: 'never', asksText: 'no', confirmationShows: 'toast', undo: 'same',
     mustNever: 'delete a file the reply did not create; touch files outside the chat\'s folder (`relativeIn`)',
   },
   'revert-untracked': {
-    action: 'Revert untracked file (Since last commit)', risk: 'medium', riskText: 'Medium', asks: 'always', asksText: 'yes',
+    action: 'Undo untracked file (Since last commit)', risk: 'medium', riskText: 'Medium', asks: 'always', asksText: 'yes',
     confirmationShows: 'path + "This file is not in git; it will be deleted"',
-    undo: 'snapshot before (`snapshotBefore \'before-revert\'`) + Undo revert', mustNever: 'delete without the pre-revert snapshot succeeding',
+    undo: 'snapshot before (`snapshotBefore \'before-revert\'`) + Undo the undo', mustNever: 'delete without the pre-revert snapshot succeeding',
   },
   'undo-turn': {
     action: 'Undo this turn', risk: 'medium', riskText: 'Medium', asks: 'always', asksText: 'yes', confirmationShows: 'per-file plan (existing `SnapshotRestore` preview)',
@@ -223,7 +223,7 @@ export interface SecretPattern { id: string; label: string; /** RegExp source. F
 /** Numbers the word builders need; `REVIEW` re-exports them where lanes read them. */
 const LIMITS = { maxQuotedLines: 6, bodyTurnsMax: 8, prWhatMax: 8, prFilesMax: 30, subjectMax: 72, errorChars: 300 } as const;
 const AGENT_NOTE = {
-  head: 'Note from IDX: since your last reply the owner reverted some of your changes.',
+  head: 'Note from IDX: since your last reply the owner undid some of your changes.',
   tail: 'Re-read these files before editing them again.',
 } as const;
 
@@ -373,8 +373,8 @@ export const REVIEW = {
     card: {
       files: (n: number): string => `${n} ${n === 1 ? 'file' : 'files'} changed`,
       large: 'Large change',
-      partlyReverted: (n: number, reverted: number): string => `${n} ${n === 1 ? 'file' : 'files'} changed · ${reverted} reverted`,
-      revertedWord: 'Reverted',
+      partlyReverted: (n: number, reverted: number): string => `${n} ${n === 1 ? 'file' : 'files'} changed · ${reverted} undone`,
+      revertedWord: 'Undone',
       /** Accept stages a change: the card counts the files with something accepted, and the commit sheet starts from them. */
       accepted: (n: number): string => `${n} accepted`,
       /** After a partial commit: the files the commit left out, said on the card with the way to commit them. */
@@ -430,7 +430,7 @@ export const REVIEW = {
     scopeLatestTurn: 'Latest reply',
     scopeTurnPick: (n: number, files: number): string => `Reply ${n} · ${files} ${files === 1 ? 'file' : 'files'}`,
     scopeDisabled: { notGit: 'Not a git repository', couldNotCheck: 'Could not check this folder\'s git settings', snapshotsOff: 'Snapshots are off for this project', tooOld: 'The start of this chat is older than 30 days of snapshots' },
-    chatReadOnly: 'Read only: revert in This reply or Since last commit',
+    chatReadOnly: 'Read only: undo in This reply or Since last commit',
     notFromChat: 'Not from this chat',
     notReviewed: (n: number): string => `Not reviewed (${n} ${n === 1 ? 'change' : 'changes'})`,
     untracked: 'Untracked',
@@ -442,16 +442,16 @@ export const REVIEW = {
     tooNarrow: 'Too narrow for side by side',
     foldGenerated: 'Fold generated', collapseAll: 'Collapse all', openInEditor: 'Open in editor',
     accept: 'Accept', acceptFile: 'Accept file', accepted: 'Accepted', unaccept: 'Unaccept',
-    revert: 'Revert', revertFile: 'Revert file', deleteFile: 'Delete file', reverted: 'Reverted',
-    revertToast: (change: number, file: string): string => `Reverted change ${change} in ${file}`,
-    undoRevert: 'Undo revert',
-    needWhitespace: 'Show whitespace to revert',
+    revert: 'Undo', revertFile: 'Undo file', deleteFile: 'Delete file', reverted: 'Undone',
+    revertToast: (change: number, file: string): string => `Undid change ${change} in ${file}`,
+    undoRevert: 'Undo the undo',
+    needWhitespace: 'Show whitespace to undo',
     /** The card above lists files but there is no per-turn copy to compare with (the files were read from the folder, not reported by the tool): say so, and where they can be seen. */
     turnNotSaved: 'No line-by-line view of this reply',
     /** Review opened on "Since last commit" because this turn has no copy to compare with. */
     turnFellBack: 'No line-by-line view of this reply. Showing the changes since the last commit.',
-    turnNotSavedWhy: 'This reply did not report its edits one by one, so there is no copy to compare with. The files it changed are in Since last commit and Whole chat.',
-    revertRefused: 'Changed since this reply. Revert it in Since last commit, or by hand.',
+    turnNotSavedWhy: 'No before-and-after for this reply. See “Since last commit”.',
+    revertRefused: 'This file changed again after the reply. Undo it under “Since last commit”.',
     /** ticket 1934: a diff read from snapshots has no per-file copies to revert from. */
     revertByDiscard: 'To put these files back, use Undo this turn under the reply.',
     /** ticket 1934: Retry of a reply that changed files. */
@@ -471,15 +471,15 @@ export const REVIEW = {
       noUndo: 'A copy to undo from could not be saved, so nothing was changed.',
       outside: 'That file is not inside this chat\'s folder.',
       notCreatedHere: 'This file was not created by this chat, so it is not deleted.',
-      stagedInGit: 'This file is staged in git. Unstage it first, then revert it.',
+      stagedInGit: 'This file is staged in git. Unstage it first, then undo it.',
       noSnapshot: 'A copy of the folder could not be saved first, so the file was not deleted.',
       notGit: 'This folder is not a git repository.',
-      nothingToRevert: 'There is nothing to revert in that file.',
-      cannotRevert: (path: string): string => `${path} cannot be reverted here.`,
+      nothingToRevert: 'There is nothing to undo in that file.',
+      cannotRevert: (path: string): string => `${path} cannot be undone here.`,
       /** IDX-1183: the same refusals with their reason and the way on, so the owner is never left guessing. */
-      untrackedWhole: (path: string): string => `${path} is not in git, so a single change cannot be put back. Revert the whole file to delete it.`,
+      untrackedWhole: (path: string): string => `${path} is not in git, so a single change cannot be put back. Undo the whole file to delete it.`,
       tooLarge: (path: string): string => `${path} is too large to put back from here. Restore it with git.`,
-      notText: (path: string): string => `${path} is not plain text, so one change cannot be put back. Revert the whole file instead.`,
+      notText: (path: string): string => `${path} is not plain text, so one change cannot be put back. Undo the whole file instead.`,
     },
     showInSinceLastCommit: 'Show in Since last commit',
     untrackedRevert: 'This file is not in git; it will be deleted',
@@ -512,7 +512,7 @@ export const REVIEW = {
     resolve: 'Resolve', reopen: 'Reopen', delete: 'Delete',
     showResolved: (n: number): string => `Show resolved (${n})`,
     reviewCommentsBubble: (n: number): string => `Review comments (${n})`,
-    toldTheAgent: (n: number): string => `Told the agent: ${n} ${n === 1 ? 'file' : 'files'} reverted`,
+    toldTheAgent: (n: number): string => `Told the agent: ${n} ${n === 1 ? 'file' : 'files'} undone`,
     /** 4.3: the first sentence of the message the agent receives. */
     commentsHead,
     /**
@@ -566,7 +566,7 @@ export const REVIEW = {
       pushCannotUndo: 'Pushes cannot be undone from IDX',
     },
     /** ticket 1918: a file the folder shows as changed that no edit of the agent reported. */
-    changedInFolder: { word: 'Changed in this folder', why: 'Changed during this reply while another chat or you could have written it. It is not counted as this chat\'s.' },
+    changedInFolder: { word: 'Changed in this folder', why: 'Something else may have changed this file, so it is not counted for this chat.' },
     foundOnDisk: { word: 'Found on disk', why: 'Changed during this reply, not by an edit the agent reported. Undo this turn on the reply puts it back.' },
     ship: {
       push: 'Push and open PR',
@@ -730,14 +730,14 @@ export const SHIP_HOST = {
     notGit: 'This folder is not a git repository.',
     ownProgram: 'This folder sets its own git filter or signing program; commit it in your terminal.',
     settingsUnchecked: 'Could not check this folder\'s git settings, so nothing was run.',
-    detached: 'This folder is not on a branch (detached HEAD). Switch to a branch, then try again.',
+    detached: 'This folder is not on a branch. Pick a branch, then try again.',
     conflicts: 'This folder has files with merge conflicts. Resolve them by hand, then try again.',
     noRemote: 'This repository has no remote called origin, so there is nowhere to push.',
     noNetwork: 'Could not reach the remote. Check the network, then try again.',
     onlyGithub: 'Only GitHub through gh is supported',
     noPlan: 'Open Commit again: there is no plan to commit from.',
     noPrPlan: 'Open Push and open PR again: there is no plan to open from.',
-    planForged: 'That plan is not the one IDX made. Open it again.',
+    planForged: 'Something changed. Open Commit again.',
     planStale: 'The files or the branch changed since the plan was made. Open it again.',
     prGone: 'That pull request could not be confirmed as open, so nothing was pushed. Check what will be sent and try again.',
     planExpired: 'The plan is out of date. Open it again.',
@@ -752,7 +752,7 @@ export const SHIP_HOST = {
     nothingToCommit: 'Nothing to commit.',
     commitFailed: (tail: string): string => `Git could not commit:\n${tail}`,
     undoNotOurs: 'Only the last commit made from this chat can be undone.',
-    undoMoved: 'HEAD is no longer that commit, so it cannot be undone from here.',
+    undoMoved: 'There are newer commits, so this one cannot be undone here.',
     undoPushed: 'That commit is already pushed. Pushes cannot be undone from IDX.',
     undoNoParent: 'This is the first commit in the repository; it cannot be undone from here.',
     renamePushed: 'This branch is already pushed, so its name is fixed.',
